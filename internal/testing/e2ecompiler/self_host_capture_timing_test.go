@@ -88,6 +88,22 @@ const captureTimingProgram = `import "core/map";
     if (observe_float(read) != 2.0) { return 8; }
     return 0;
 }
+@noinline function outer_block_assignment(n: i32): i32 {
+    let x: i32 = 1;
+    let y: i32 = 1;
+    let read: () => i32 = (): i32 => 0;
+    let loop_read: () => i32 = (): i32 => 0;
+    if (n > 0) {
+        if (n > 1) { read = (): i32 => x; }
+        let i: i32 = 0;
+        while (i < 1) { loop_read = (): i32 => y; i = i + 1; }
+    }
+    x = 5;
+    y = 6;
+    if (observe(read) != 5) { return 13; }
+    if (observe(loop_read) != 6) { return 14; }
+    return 0;
+}
 function main(): i32 {
     let result: i32 = map_before_read(512 + args().len());
     if (result != 0) { return result; }
@@ -104,6 +120,8 @@ function main(): i32 {
     if (result != 0) { return result; }
     result = wide_capture();
     if (result != 0) { return result; }
+    result = outer_block_assignment(2 + args().len());
+    if (result != 0) { return result; }
     print("ok");
     return 0;
 }
@@ -111,6 +129,6 @@ function main(): i32 {
 
 func TestSelfHostCaptureAfterLastWrite(t *testing.T) {
 	runSemanticProgram(t, "capture-timing", captureTimingProgram,
-		[]string{"observe", "observe_float", "map_before_read", "array_before_read", "fresh_loop", "later_assignment", "loop_backedge", "deferred_reader", "shared_writes", "wide_capture"},
+		[]string{"observe", "observe_float", "map_before_read", "array_before_read", "fresh_loop", "later_assignment", "loop_backedge", "deferred_reader", "shared_writes", "wide_capture", "outer_block_assignment"},
 		semInlineWants("ok\n"), "observe", "observe_float")
 }

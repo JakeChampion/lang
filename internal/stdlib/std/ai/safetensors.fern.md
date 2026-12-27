@@ -84,8 +84,8 @@ import "core/map";
 import "std/array";
 import "std/ai/tensor";
 import "std/binary";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/utf8";
 ```
 
@@ -269,7 +269,7 @@ function whole(v: json.JsonValue): Option[i32] {
   let json.JNumber(text) = v else {
     return None;
   };
-  let Ok(n) = i32.parse_i32(text) else {
+  let Ok(n) = text.parse[i32]() else {
     return None;
   };
   return Some(n);

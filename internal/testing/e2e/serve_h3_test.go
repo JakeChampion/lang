@@ -84,7 +84,7 @@ func newServeH3WorldWithConfig(t *testing.T, config string) *serveH3World {
 	return w
 }
 
-const serveH3Source = `import "std/i32";
+const serveH3Source = `import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/headers";
@@ -139,7 +139,7 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
     return http.chunks_with_trailers(200, part, parts_trailers);
   }
   if (req.path.starts_with("/stream?n=")) {
-    let n: i32 = i32.parse_i32(req.path.drop(10)).unwrap_or(0);
+    let n: i32 = req.path.drop(10).parse[i32]().unwrap_or(0);
     return http.chunks(200, (i: i32): Option[u8[]] => piece(n, i));
   }
   if (req.headers.has("early-data")) {
@@ -167,7 +167,7 @@ function main(): i32 {
 // The client: ten requests at once on one HTTP/3 connection, each answer
 // printed in the order asked once all are in, then a close.
 const serveH3ClientSource = `import "std/time";
-import "std/i32";
+import "std/number_parse";
 import "std/net";
 import "std/quic/conn";
 import "std/quic/params";
@@ -276,7 +276,7 @@ function main(): i32 {
   };
   let budget: i64 = 60i64;
   if (argv.len() > 5) {
-    let Ok(b) = i32.parse_i32(argv[5]) else {
+    let Ok(b) = argv[5].parse[i32]() else {
       return 2;
     };
     budget = b as i64;
@@ -294,7 +294,7 @@ function main(): i32 {
     return 2;
   };
   let nb: Result[void, net.NetError] = net.set_nonblocking(sock, true);
-  let Ok(upload) = i32.parse_i32(argv[3]) else {
+  let Ok(upload) = argv[3].parse[i32]() else {
     return 2;
   };
   let reqs: HttpRequest[] = [request("GET", "/hello", []), request("POST", "/upload", __alloc_u8(upload)), request("GET", "/slow", []), request("GET", "/chunks", []), request("GET", "/stream?n=" + argv[4], []), request("HEAD", "/hello", []), request("HEAD", "/chunks", []), request("HEAD", "/stream?n=2", []), request("GET", "/no-content-chunks", []), request("GET", "/not-modified-chunks", [])];

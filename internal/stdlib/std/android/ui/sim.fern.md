@@ -50,7 +50,7 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/painter";
 import "std/android/ui/scene";
-import "std/i32";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/worker";
@@ -124,7 +124,7 @@ function pointers(notes: Notes, name: string): ui.Pointer[] {
   for line in notes.get(name).split("\n") {
     let w = line.split(" ");
     if (w.len() == 4) {
-      out = out.append(ui.Pointer { id: i32.parse_i32(w[0]).unwrap_or(0), x: i32.parse_i32(w[1]).unwrap_or(0), y: i32.parse_i32(w[2]).unwrap_or(0), down: w[3] == "1" });
+      out = out.append(ui.Pointer { id: w[0].parse[i32]().unwrap_or(0), x: w[1].parse[i32]().unwrap_or(0), y: w[2].parse[i32]().unwrap_or(0), down: w[3] == "1" });
     }
   }
   return out;

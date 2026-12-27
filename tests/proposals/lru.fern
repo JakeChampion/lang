@@ -27,7 +27,7 @@
 
 import "std/result";
 import "std/test";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 function str_gt(a: string, b: string): boolean {
@@ -491,7 +491,7 @@ function main(): i32 {
   while (i < script.len()) {
     let f = script[i].split(":");
     if (f[0] == "p") {
-      c = put(c, f[1], i32.parse_i32(f[2]).unwrap_or(0));
+      c = put(c, f[1], f[2].parse[i32]().unwrap_or(0));
       eprint("put " + f[1] + "=" + f[2] + "  -> [" + order(c) + "]");
     } else {
       let (c2, got) = get(c, f[1]);

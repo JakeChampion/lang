@@ -82,8 +82,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
 import "std/http";
+import "std/number_parse";
 import "std/string";
 import "core/int";
 import "core/error";
@@ -129,7 +129,7 @@ pub function (p: Params) param(name: string): Result[string, http.HttpError] {
 
 pub function (p: Params) int(name: string): Result[i32, http.HttpError] {
   let v = p.param(name)?;
-  match (i32.parse_i32_radix(v, 10)) {
+  match (v.parse_radix[i32](10)) {
     Ok(n) => {
       return Ok(n);
     },

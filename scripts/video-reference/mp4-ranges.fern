@@ -1,6 +1,6 @@
 // Measure sample-table containment with one frozen compiler and two stdlib trees.
 import "std/audio/mp4/tables";
-import "std/i32";
+import "std/number_parse";
 
 function run(ranges: i32, count: i32, rounds: i32, scattered: boolean): i32 {
   let media: tables.Media[] = [];
@@ -40,13 +40,13 @@ function main(): i32 {
   if (argv.len() != 5) {
     return 1;
   }
-  let Ok(ranges) = i32.parse_i32(argv[1]) else {
+  let Ok(ranges) = argv[1].parse[i32]() else {
     return 2;
   };
-  let Ok(count) = i32.parse_i32(argv[2]) else {
+  let Ok(count) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(rounds) = i32.parse_i32(argv[3]) else {
+  let Ok(rounds) = argv[3].parse[i32]() else {
     return 2;
   };
   if (!bounded(ranges, count, rounds)) {

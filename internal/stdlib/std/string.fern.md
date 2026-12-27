@@ -129,7 +129,6 @@ import "core/cmp";
 import "std/number_parse";
 import "core/int";
 import "core/utf8_scalar";
-import "std/i32";
 import "std/array";
 import "std/u8";
 ```
@@ -1259,7 +1258,7 @@ pub function (s: string) is_ascii_alphanumeric(): boolean {
 }
 
 pub function (s: string) is_int(): boolean {
-  match (i32.parse_i32(s)) {
+  match (i32.from_text(s)) {
     Ok(_) => {
       return true;
     },

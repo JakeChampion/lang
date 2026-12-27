@@ -18,7 +18,7 @@
 // may carry are unbounded as the servers it is compared with leave them:
 // under the default of 1,000 a TLS connection re-handshakes every
 // thousand requests, which the others never do.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/serve";
@@ -50,7 +50,7 @@ function env_int(name: string, dflt: i32): i32 {
   let Some(p) = env(name) else {
     return dflt;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(dflt);
+  return p.parse_radix[i32](10).unwrap_or(dflt);
 }
 
 function identity_from(cert_path: string, key_path: string): Result[identity.Identity, string] {

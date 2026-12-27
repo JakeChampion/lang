@@ -157,11 +157,30 @@ pub function scores(parts: [string], question: string): f64[] {
   return out;
 }
 
+// `some` numbers from 0 to `all` - 1 at equal distances, with the first
+// and the last.
+function spread(all: i32, some: i32): i32[] {
+  let out: i32[] = [];
+  if (some < 2 || all < 2) {
+    return [0];
+  }
+  for j in 0..some {
+    let at = (2 * j * (all - 1) + some - 1) / (2 * (some - 1));
+    if (!out.contains(at)) {
+      out = out.append(at);
+    }
+  }
+  return out;
+}
+
 // The parts of `parts` for the model to read with `question`, in the
 // sequence of the text, with `most` words at most. The parts that fit
 // best come first into the selection. `had` tells which parts the model
 // has from an earlier question. They are not selected again. When no part
-// fits and the model has none, the result is the start of the text.
+// fits and the model has none, the result has parts at equal distances
+// from the start to the end of the text. When
+// all the parts that the model does not have are in the limit, the result
+// has them all.
 pub function pick(parts: [string], question: string, had: [boolean], most: i32): i32[] {
   let fit = scores(parts, question);
   let order: i32[] = [];
@@ -173,10 +192,18 @@ pub function pick(parts: [string], question: string, had: [boolean], most: i32):
     }
   }
   order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a] > fit[b]) { -1 } else if (fit[a] < fit[b]) { 1 } else { a - b });
-  if (order.len() == 0 && !any) {
-    for i in 0..parts.len() {
-      order = order.append(i);
+  let rest: i32[] = [];
+  let size = 0;
+  for i in 0..parts.len() {
+    if (!had[i]) {
+      rest = rest.append(i);
+      size += count(parts[i]);
     }
+  }
+  if (size <= most) {
+    order = rest;
+  } else if (order.len() == 0 && !any) {
+    order = spread(parts.len(), most / SIZE);
   }
   let out: i32[] = [];
   let words = 0;
@@ -189,6 +216,48 @@ pub function pick(parts: [string], question: string, had: [boolean], most: i32):
     words += size;
   }
   return cmp.sort_by(out, (a: i32, b: i32): i32 => a - b);
+}
+
+// True when `question` asks about the whole of a text, and not about a
+// part of it.
+pub function wants_all(question: string): boolean {
+  let low = question.to_ascii_lower();
+  return low.contains("summar") || low.contains("overview") || low.contains("main points") || low.contains("key points");
+}
+
+// The most sections of a text that the model reads for a summary.
+pub const SECTIONS: i32 = 8;
+
+// The sections of `parts`: the parts in sequence, in groups of `most`
+// words at most.
+pub function sections(parts: [string], most: i32): string[] {
+  let out: string[] = [];
+  let lines: string[] = [];
+  let words = 0;
+  for part in parts {
+    let size = count(part);
+    if (lines.len() > 0 && words + size > most) {
+      out = out.append(lines.join("\n"));
+      lines = [];
+      words = 0;
+    }
+    lines = lines.append(part);
+    words += size;
+  }
+  if (lines.len() > 0) {
+    out = out.append(lines.join("\n"));
+  }
+  return out;
+}
+
+// The sections of `all` that the model reads for a summary: `SECTIONS`
+// of them at most, at equal distances.
+pub function sampled(all: [string]): string[] {
+  let out: string[] = [];
+  for i in spread(all.len(), SECTIONS.min(all.len())) {
+    out = out.append(all[i]);
+  }
+  return out;
 }
 
 // The text of the parts `picked` of `parts` for the model. A line with

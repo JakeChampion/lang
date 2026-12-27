@@ -19,6 +19,7 @@ aac_cce_shard3 1335
 aac_crc 110
 aac_kernel 51
 aac_pce 110
+aac_ps 60
 aac_sbr 60
 aac_smoke 10
 aes 19
@@ -127,6 +128,7 @@ encoding 15
 enum_payload_sort_rc 4
 env_unreachable 4
 envflag 4
+f32_math 3
 f64_special 4
 fail_fast 4
 fdt 3

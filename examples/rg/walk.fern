@@ -47,7 +47,7 @@ const DT_REG: u32 = 0o100000u32;
 
 const DT_LNK: u32 = 0o120000u32;
 
-function file(path: string, explicit: boolean): Item {
+pub function file(path: string, explicit: boolean): Item {
   return Item { path: path, explicit: explicit, message: "", error: false, log: false };
 }
 
@@ -182,6 +182,15 @@ function entries(w: Walk, dir: string): Result[DirEntry[], IoError] {
   return Ok(list);
 }
 
+// The ignore files that a directory with the entries `listed` can have. It
+// can have each of them when its entries cannot be read.
+function ignore_names(listed: Result[DirEntry[], IoError]): ignore.Names {
+  return match (listed) {
+    Ok(list) => list.fold(ignore.NO_NAMES, (n: ignore.Names, e: DirEntry): ignore.Names => n.with_entry(e.name)),
+    Err(_) => ignore.ALL_NAMES,
+  };
+}
+
 // Search the directories entered by this walk, starting with the nearest parent.
 function ancestor_path(stack: ignore.Stack, device: i64, inode: i64): Option[string] {
   let i = stack.levels.len();
@@ -245,7 +254,7 @@ function entry(w: Walk, dir: string, e: DirEntry, stack: ignore.Stack, depth: i3
   if (ignore.verdict(stack, w.cfg, path, is_dir) == ignore.IGNORE) {
     if (is_dir && w.log > 0) {
       // ripgrep reads the ignore files of a directory that it skips.
-      let (skipped, why) = ignore.level(w.cfg, path, false);
+      let (skipped, why) = ignore.level(w.cfg, path, false, ignore.ALL_NAMES);
       items = level_logs(w, skipped, items);
     }
     return items;
@@ -294,13 +303,14 @@ function on_device(path: string, dev: i64): boolean {
 
 // Adds the items of the directory `dir`, whose entries are at `depth`.
 function directory(w: Walk, dir: string, parent: ignore.Stack, depth: i32, later: Option[Cell[Pending[]]], own items: Item[]): Item[] {
-  let (l, why) = ignore.level(w.cfg, dir, false);
+  let listed = entries(w, dir);
+  let (l, why) = ignore.level(w.cfg, dir, false, if (w.log > 0) { ignore.ALL_NAMES } else { ignore_names(listed) });
   items = level_logs(w, l, items);
   if (why != "") {
     items = items.append(message(why, false));
   }
   let stack = parent.push(l);
-  match (entries(w, dir)) {
+  match (listed) {
     Ok(list) => {
       for e in list {
         items = entry(w, dir, e, stack, depth, later, items);

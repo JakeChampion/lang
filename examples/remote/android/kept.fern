@@ -3,8 +3,8 @@
 // Android code, so its tests run on the host. The app seals the record
 // with a key of the Android Keystore.
 import "std/hex";
-import "std/i32";
 import "std/kv";
+import "std/number_parse";
 import "std/utf8";
 import "../discovery";
 import "../session";
@@ -63,7 +63,7 @@ function host(text: string): Option[Host] {
   if (fields.len() != 3 || fields[0] == "") {
     return None;
   }
-  let Ok(port) = i32.parse_i32(fields[1]) else {
+  let Ok(port) = fields[1].parse[i32]() else {
     return None;
   };
   let Ok(key) = hex.decode(fields[2]) else {

@@ -4,7 +4,7 @@ import "./gas";
 import "./macsign";
 import "std/string";
 import "std/option";
-import "std/u64";
+import "std/number_parse";
 
 function arm64_x0(): i32 {
   return 0;
@@ -9103,7 +9103,7 @@ function arm64_gas_literal_value(operand: string): Option[i64] {
   if (digits == s.len() || util.hex_value(s[digits]) < 0) {
     return None;
   }
-  let Ok(value) = u64.parse_u64_radix(slice_unchecked(s, digits, s.len()), if (hex) { 16 } else { 10 }) else {
+  let Ok(value) = u64.from_radix(slice_unchecked(s, digits, s.len()), if (hex) { 16 } else { 10 }) else {
     return None;
   };
   return Some((if (negative) { 0u64 - value } else { value }) as i64);

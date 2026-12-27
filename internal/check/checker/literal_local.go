@@ -1751,6 +1751,7 @@ func (c *checker) stampInnerStructLits(sl *ast.StructLit, t ast.StructType) {
 }
 
 func (c *checker) settleLitLocals(body *ast.Block) {
+	defer func() { c.onLitSettled = nil }()
 	if len(c.litLocals) == 0 {
 		return
 	}
@@ -1776,6 +1777,9 @@ func (c *checker) settleLitLocals(body *ast.Block) {
 	}
 	c.propagateLitLocals(body)
 	c.stampLitArraySteps()
+	for _, f := range c.onLitSettled {
+		f()
+	}
 	c.litLocals = nil
 	c.litLocalOf = nil
 	c.litIdents = nil
@@ -2475,7 +2479,7 @@ func (c *checker) openCompositeTypeArg(fn *ast.FuncDecl, call *ast.Call, tp stri
 			c.walkLitInitParts(a.arg, append(slices.Clone(a.path), path...), func(e ast.Expr, rest []int) {
 				switch {
 				case len(rest) == 0:
-					open = open && (unsettledNumericShape(e) || !toFloat && c.literalArg(e))
+					open = open && (unsettledNumericShape(e) || !toFloat && c.openNumericArg(e))
 				default:
 					open = open && c.litReadPart(e, rest) != nil
 				}

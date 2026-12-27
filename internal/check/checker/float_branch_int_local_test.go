@@ -103,8 +103,8 @@ func TestIntegerArrayLocalStaysAnIntegerArray(t *testing.T) {
 }
 
 // A join does not build an array literal again, so an integer literal local
-// that it reads keeps its type beside a float. A tuple or a variant call at
-// the join is built again, unless it is inside an array.
+// that it reads keeps its type beside a float. A tuple or a variant call that
+// a branch gives is built again, unless it is inside an array.
 func TestArrayLiteralBranchKeepsAnIntegerLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, body, codes string
@@ -121,8 +121,8 @@ func TestArrayLiteralBranchKeepsAnIntegerLocal(t *testing.T) {
 		{"array of tuple arrays", "let a = [[(x, 1)], [(2.5, 1)]];", "E034"},
 		{"array of payload arrays", "let a = [[Some(x)], [Some(2.5)]];", "E034"},
 		{"tuple branch", "let a = if (true) { (x, 1) } else { (2.5, 1) };", ""},
-		{"tuple elements", "let a = [(x, 1), (2.5, 1)];", ""},
-		{"payload elements", "let a = [Some(x), Some(2.5)];", ""},
+		{"tuple elements", "let a = [(x, 1), (2.5, 1)];", "E034"},
+		{"payload elements", "let a = [Some(x), Some(2.5)];", "E034"},
 		{"integer branch", "let a = if (true) { [x] } else { [3000000000] };", ""},
 		{"float in another part", "let a = if (true) { [(x, 1.5)] } else { [(2, 2.5)] };", ""},
 	} {
@@ -288,20 +288,22 @@ func TestStructLiteralBranchFollowsItsLinkedLocal(t *testing.T) {
 	}
 }
 
-// The elements of an array literal join as branches do. An element reads a
-// tuple or an enum local of integer literals again with the float parts of
-// the join, and the local stays an integer. A local with an integer part
-// inside an array or a struct keeps its type, so the element does not fit.
-func TestArrayElementReadsAnIntegerLocalAsAFloat(t *testing.T) {
+// An array element that reads an integer literal local, or a part of one,
+// has the type of the local. A float element beside it does not fit. The
+// branches of an if read the local as a float.
+func TestArrayElementKeepsAnIntegerLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, src, codes string
 	}{
-		{"tuple local before a float literal", "function main(): i32 { let t = (1, 2); let a = [t, (2.5, 3)]; let u: u8 = t.0; let z: f64 = a[0].0; return 0; }\n", ""},
-		{"tuple local after a float literal", "function main(): i32 { let t = (1, 2); let a = [(2.5, 3), t]; let u: u8 = t.0; return 0; }\n", ""},
-		{"tuple local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let t = (1, 2); let a = [t, (y, 3)]; let u: u8 = t.0; return 0; }\n", ""},
-		{"nested tuple local", "function main(): i32 { let t = (1, (2, 3)); let a = [t, (2.5, (3, 4.5))]; let u: u8 = t.1.1; return 0; }\n", ""},
-		{"enum local beside a float literal", "function main(): i32 { let o = Some(1); let a = [o, Some(2.5)]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
-		{"enum local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let o = Some(1); let a = [Some(y), o]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"tuple local before a float literal", "function main(): i32 { let t = (1, 2); let a = [t, (2.5, 3)]; let u: u8 = t.0; return 0; }\n", "E034"},
+		{"tuple local after a float literal", "function main(): i32 { let t = (1, 2); let a = [(2.5, 3), t]; let u: u8 = t.0; return 0; }\n", "E034"},
+		{"tuple local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let t = (1, 2); let a = [t, (y, 3)]; let u: u8 = t.0; return 0; }\n", "E034"},
+		{"nested tuple local", "function main(): i32 { let t = (1, (2, 3)); let a = [t, (2.5, (3, 4.5))]; let u: u8 = t.1.1; return 0; }\n", "E034"},
+		{"enum local beside a float literal", "function main(): i32 { let o = Some(1); let a = [o, Some(2.5)]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", "E034"},
+		{"enum local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let o = Some(1); let a = [Some(y), o]; let u: u8 = match (o) { Some(v) => v, None => 0 }; return 0; }\n", "E034"},
+		{"error local with an open type", "function main(): i32 { let o = Err(1); let a = [o, Err(2.5)]; return 0; }\n", "E034"},
+		{"open value before the local", "function main(): i32 { let o = Some(1); let a = [None, o, Some(2.5)]; return 0; }\n", "E034"},
+		{"integer literals beside a float literal", "function main(): i32 { let a = [(5, 1), (2.5, 3)]; let b = [Some(1), None, Some(2.5)]; let y: f32 = a[0].0; let z: Option[f32][] = b; return 0; }\n", ""},
 		{"array local", "function main(): i32 { let x = [1, 2]; let a = [x, [2.5]]; return 0; }\n", "E034"},
 		{"array local after a float", "function main(): i32 { let y: f64 = 2.5; let x = [1, 2]; let a = [[y], x]; return 0; }\n", "E034"},
 		{"struct local", "struct Box[T] { v: T }\nfunction main(): i32 { let x = Box { v: 1 }; let a = [x, Box { v: 2.5 }]; return 0; }\n", "E034"},
@@ -318,22 +320,22 @@ func TestArrayElementReadsAnIntegerLocalAsAFloat(t *testing.T) {
 	}
 }
 
-func TestJoinReadsAPartOfALiteralLocalAsAFloat(t *testing.T) {
+func TestJoinOfAPartOfALiteralLocal(t *testing.T) {
 	for _, test := range []struct {
 		name, src, codes string
 	}{
-		{"array element of a tuple array local", "function main(): i32 { let p = [(1, 2)]; let q = [p[0], (2.5, 3)]; let u: u8 = p[0].0; let z: f64 = q[0].0; return 0; }\n", ""},
+		{"array element of a tuple array local", "function main(): i32 { let p = [(1, 2)]; let q = [p[0], (2.5, 3)]; let u: u8 = p[0].0; return 0; }\n", "E034"},
 		{"if branch element of a tuple array local", "function main(): i32 { let p = [(1, 2)]; let q = if (true) { p[0] } else { (2.5, 3) }; let u: u8 = p[0].0; let z: f64 = q.0; return 0; }\n", ""},
-		{"array part of a tuple local", "function main(): i32 { let t = ((1, 2), 3); let q = [t.0, (2.5, 3)]; let u: u8 = t.0.0; return 0; }\n", ""},
+		{"array part of a tuple local", "function main(): i32 { let t = ((1, 2), 3); let q = [t.0, (2.5, 3)]; let u: u8 = t.0.0; return 0; }\n", "E034"},
 		{"match branch part of a tuple local", "function main(): i32 { let t = ((1, 2), 3); let q = match (1) { 1 => t.0, _ => (2.5, 3) }; let u: u8 = t.0.0; return 0; }\n", ""},
-		{"array field of a struct local", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box { v: (1, 2) }; let q = [b.v, (2.5, 3)]; let u: u8 = b.v.0; return 0; }\n", ""},
-		{"array element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [(1, 2)]; let q = [p[0], (y, 3)]; let u: u8 = p[0].0; return 0; }\n", ""},
+		{"array field of a struct local", "struct Box[T] { v: T }\nfunction main(): i32 { let b = Box { v: (1, 2) }; let q = [b.v, (2.5, 3)]; let u: u8 = b.v.0; return 0; }\n", "E034"},
+		{"array element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [(1, 2)]; let q = [p[0], (y, 3)]; let u: u8 = p[0].0; return 0; }\n", "E034"},
 		{"if branch field beside a typed float", "struct Box[T] { v: T }\nfunction main(): i32 { let y: f64 = 2.5; let b = Box { v: (1, 2) }; let q = if (true) { b.v } else { (y, 3) }; let u: u8 = b.v.0; return 0; }\n", ""},
-		{"array element of an enum array local", "function main(): i32 { let p = [Some(1)]; let q = [p[0], Some(2.5)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
-		{"enum element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [Some(1)]; let q = [p[0], Some(y)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
+		{"array element of an enum array local", "function main(): i32 { let p = [Some(1)]; let q = [p[0], Some(2.5)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", "E034"},
+		{"enum element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [Some(1)]; let q = [p[0], Some(y)]; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", "E034"},
 		{"if branch enum element beside a typed float", "function main(): i32 { let y: f64 = 2.5; let p = [Some(1)]; let q = if (true) { p[0] } else { Some(y) }; let u: u8 = match (p[0]) { Some(v) => v, None => 0 }; return 0; }\n", ""},
 		{"scalar local in a tuple beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = if (true) { (x, 1) } else { (y, 2) }; let u: u8 = x; return 0; }\n", ""},
-		{"scalar local in a constructor beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = [Some(x), Some(y)]; let u: u8 = x; return 0; }\n", ""},
+		{"scalar local in a constructor beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = [Some(x), Some(y)]; let u: u8 = x; return 0; }\n", "E034"},
 		{"scalar local beside a typed float", "function main(): i32 { let y: f64 = 2.5; let x = 4; let q = [x, y]; return 0; }\n", "E034"},
 		{"array element of an array array local", "function main(): i32 { let p = [[1]]; let q = [p[0], [2.5]]; return 0; }\n", "E034"},
 		{"array literal of a tuple local", "function main(): i32 { let t = (1, 2); let q = [[t], [(2.5, 3)]]; return 0; }\n", "E034"},

@@ -11,8 +11,8 @@
 // display: the client does not check the pictures, and it prints their size.
 import "std/clock";
 import "std/hex";
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "./endpoint";
 import "./link";
 import "./peer";
@@ -86,7 +86,7 @@ function main(): i32 {
   let Ok(address) = net.ip_parse(argv[1]) else {
     return usage();
   };
-  let Ok(port) = i32.parse_i32(argv[2]) else {
+  let Ok(port) = argv[2].parse[i32]() else {
     return usage();
   };
   let Ok(key) = hex.decode(argv[3]) else {
@@ -95,7 +95,7 @@ function main(): i32 {
   let Ok(other) = hex.decode(argv[5]) else {
     return usage();
   };
-  let Ok(want) = i32.parse_i32(argv[6]) else {
+  let Ok(want) = argv[6].parse[i32]() else {
     return usage();
   };
   let Ok(id) = session.identity(key) else {

@@ -203,7 +203,7 @@ func ktlsPattern(n int) []byte {
 	return b
 }
 
-const ktlsConnSource = `import "std/i32";
+const ktlsConnSource = `import "std/number_parse";
 import "std/net";
 import "std/string";
 import "std/time";
@@ -270,7 +270,7 @@ function answer(c: server.Connection, line: string): Result[server.Connection, s
   let conn: server.Connection = c;
   if (line.starts_with("big ")) {
     let n: i32 = 0;
-    match (i32.parse_i32(line.drop(4))) {
+    match (line.drop(4).parse[i32]()) {
       Ok(v) => {
         n = v;
       },
@@ -522,7 +522,7 @@ function dial(port: i32): i32 {
 function main(): i32 {
   let argv: string[] = args();
   if (argv.len() >= 2 && argv[argv.len() - 2] == "client") {
-    match (i32.parse_i32(argv[argv.len() - 1])) {
+    match (argv[argv.len() - 1].parse[i32]()) {
       Ok(port) => {
         return dial(port);
       },
@@ -533,7 +533,7 @@ function main(): i32 {
   }
   let count: i32 = 1;
   if (argv.len() >= 1) {
-    match (i32.parse_i32(argv[argv.len() - 1])) {
+    match (argv[argv.len() - 1].parse[i32]()) {
       Ok(n) => {
         count = n;
       },

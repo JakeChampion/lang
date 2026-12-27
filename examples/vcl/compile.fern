@@ -26,11 +26,9 @@
 // The state machine is NOT generated: `machine.fern` takes a `Driver`, and
 // generated code supplies its own dispatcher. The graph is the same for
 // every policy, so there is one copy of it.
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/utf8";
-import "std/i64";
-import "std/f64";
 import "std/array";
 import "core/cmp";
 import "./ast";
@@ -269,13 +267,13 @@ function bind_checked(ind: string, n: i32, expr: string): Emit {
 
 function num_literal(text: string): Option[string] {
   if (text.contains(".")) {
-    return match (f64.parse_f64(text)) { Ok(f) => Some(f"VReal({f})"), Err(_) => None };
+    return match (text.parse[f64]()) { Ok(f) => Some(f"VReal({f})"), Err(_) => None };
   }
-  return match (i32.parse_i32(text)) { Ok(v) => Some(f"VInt({v})"), Err(_) => None };
+  return match (text.parse[i32]()) { Ok(v) => Some(f"VInt({v})"), Err(_) => None };
 }
 
 function qty_number(text: string): f64 {
-  return match (f64.parse_f64(text)) { Ok(f) => f, Err(_) => 0.0 };
+  return match (text.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -625,7 +623,7 @@ function emit_acl(a: ast.AclDecl): Result[string, string] {
     };
     let bits = 32;
     if (e.mask != "") {
-      let Ok(b) = i32.parse_i32(e.mask) else {
+      let Ok(b) = e.mask.parse[i32]() else {
         return Err(f"ACL mask '{e.mask}' is not a number");
       };
       bits = b;

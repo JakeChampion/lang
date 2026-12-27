@@ -712,26 +712,54 @@ function message_of(errors: string[]): string {
   return errors.join("\n");
 }
 
+// Which of the ignore files a directory can have. A name that the directory
+// does not list needs no open.
+pub struct Names { rgignore: boolean, ignore: boolean, gitignore: boolean, git: boolean }
+
+pub const ALL_NAMES: Names = Names { rgignore: true, ignore: true, gitignore: true, git: true };
+
+pub const NO_NAMES: Names = Names { rgignore: false, ignore: false, gitignore: false, git: false };
+
+// `n` with the entry `name` of the directory. A file system can ignore the
+// case of a name.
+pub function (n: Names) with_entry(name: string): Names {
+  if (!name.starts_with(".")) {
+    return n;
+  }
+  return match (name.to_lower()) {
+    ".rgignore" => Names { ...n, rgignore: true },
+    ".ignore" => Names { ...n, ignore: true },
+    ".gitignore" => Names { ...n, gitignore: true },
+    ".git" => Names { ...n, git: true },
+    _ => n,
+  };
+}
+
+function load_listed(listed: boolean, dir: string, name: string, ci: boolean): Loaded {
+  return if (listed) { load(dir, join(dir, name), ci) } else { Loaded { m: empty(dir), errors: [] } };
+}
+
 // The level of `dir` and the message of its ignore files ("" for none).
-pub function level(cfg: Config, dir: string, absolute: boolean): (Level, string) {
+// `names` tells which files the directory can have.
+pub function level(cfg: Config, dir: string, absolute: boolean, names: Names): (Level, string) {
   let errors: string[] = [];
   let custom = empty(dir);
   let dot = empty(dir);
   let git = empty(dir);
   let ex = empty(dir);
   if (cfg.dot) {
-    let c = load(dir, join(dir, ".rgignore"), cfg.ci);
-    let d = load(dir, join(dir, ".ignore"), cfg.ci);
+    let c = load_listed(names.rgignore, dir, ".rgignore", cfg.ci);
+    let d = load_listed(names.ignore, dir, ".ignore", cfg.ci);
     custom = c.m;
     dot = d.m;
     errors = array_concat(array_concat(errors, c.errors), d.errors);
   }
   if (cfg.vcs) {
-    let g = load(dir, join(dir, ".gitignore"), cfg.ci);
+    let g = load_listed(names.gitignore, dir, ".gitignore", cfg.ci);
     git = g.m;
     errors = array_concat(errors, g.errors);
   }
-  if (cfg.exclude) {
+  if (cfg.exclude && names.git) {
     match (git_dir(cfg, dir)) {
       Ok(Some(gd)) => {
         let x = load(dir, join(gd, "info/exclude"), cfg.ci);
@@ -745,7 +773,7 @@ pub function level(cfg: Config, dir: string, absolute: boolean): (Level, string)
     }
   }
   let check = if (absolute) { cfg.vcs } else { cfg.vcs || cfg.exclude };
-  let has_git = cfg.require_git && check && exists(join(dir, ".git"));
+  let has_git = cfg.require_git && check && names.git && exists(join(dir, ".git"));
   let l = Level { dir: dir, custom: custom, dot: dot, git: git, exclude: ex, has_git: has_git, absolute: absolute };
   return (l, message_of(errors));
 }
@@ -771,7 +799,7 @@ pub function parents(cfg: Config, root: string): (Stack, string) {
   let levels: Level[] = [];
   let errors: string[] = [];
   for d in dirs {
-    let (l, why) = level(cfg, d, true);
+    let (l, why) = level(cfg, d, true, ALL_NAMES);
     levels = levels.append(l);
     if (why != "") {
       errors = errors.append(why);

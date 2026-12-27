@@ -3768,7 +3768,7 @@ function has_wide_cap_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, gfns: string[],
 }
 
 function box_wide_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
-  let atargets = irtables.body_assign_targets(fd.body);
+  let atargets = util.distinct(irtables.body_assign_targets(fd.body));
   if (!has_wide_cap_stmts(fd.body, fd, gfns, structs, mfuncs, atargets)) {
     return fd;
   }

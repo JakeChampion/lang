@@ -21,6 +21,13 @@ pub function prune(f: ssasem.Func): Pruned {
   return Pruned { f: ssasem.Func { ...f, graph: g }, removed: removed };
 }
 
+// For each value, whether only dead values read it. The base of an update is
+// not a read here: the caller gives an update with a dead base another base.
+// The result is empty when no value is a candidate.
+pub function unread(f: ssasem.Func): boolean[] {
+  return dead_cycles(f, f.graph, ssa.use_counts(f.graph), false);
+}
+
 struct Round { g: ssa.SFunc, removed: i32 }
 
 function reads(g: ssa.SFunc): i32[] {
@@ -37,7 +44,7 @@ function reads(g: ssa.SFunc): i32[] {
 }
 
 function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
-  let dead = dead_cycles(f, g, uses);
+  let dead = dead_cycles(f, g, uses, true);
   let blocks = g.blocks;
   let removed = 0;
   for bi in 0..g.blocks.len() {
@@ -46,7 +53,7 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
     let before = removed;
     for i in 0..b.insts.len() {
       let ins = b.insts[i];
-      if (unread_construction(f, uses, ins) || droppable(ins.kind_tag) && in_range(ins.result, dead.len()) && dead[ins.result]) {
+      if (unread_construction(f, uses, ins) || droppable(ins) && in_range(ins.result, dead.len()) && dead[ins.result]) {
         if (removed == before) {
           kept = b.insts.take(i);
         }
@@ -68,13 +75,13 @@ function prune_round(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): Round {
 // A candidate stays dead while only dead candidates read it. A worklist
 // takes each candidate that something else reads out of the set, and then
 // the candidates that it read.
-function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
+function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[], bases: boolean): boolean[] {
   let c = candidates(f, g, uses.len());
   let dead = c.dead;
   if (dead.len() == 0) {
     return dead;
   }
-  let by_dead = reads_by(c.insts, dead.len());
+  let by_dead = reads_by(c.insts, dead.len(), bases);
   let work: i32[] = [];
   for v in 0..dead.len() {
     if (dead[v] && uses[v] != by_dead[v]) {
@@ -91,9 +98,11 @@ function dead_cycles(f: ssasem.Func, g: ssa.SFunc, uses: i32[]): boolean[] {
           by_dead = counted(by_dead, a, -1);
           next = with_dead(next, dead, a);
         }
-        let base = ssasem.update_base(ins);
-        by_dead = counted(by_dead, base, -1);
-        next = with_dead(next, dead, base);
+        if (bases) {
+          let base = ssasem.update_base(ins);
+          by_dead = counted(by_dead, base, -1);
+          next = with_dead(next, dead, base);
+        }
       }
     }
     work = next;
@@ -109,7 +118,7 @@ function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
   let c = Candidates { dead: [], insts: [], at: [] };
   for b in g.blocks {
     for ins in b.insts {
-      if (droppable(ins.kind_tag) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result])) {
+      if (droppable(ins) && in_range(ins.result, n) && !ssasem.has_finalizer(f, f.values[ins.result])) {
         if (c.dead.len() == 0) {
           c = Candidates { dead: __alloc_bool(n), insts: [], at: util.minus_ones(n) };
         }
@@ -120,13 +129,15 @@ function candidates(f: ssasem.Func, g: ssa.SFunc, n: i32): Candidates {
   return c;
 }
 
-function reads_by(insts: ssa.SInst[], n: i32): i32[] {
+function reads_by(insts: ssa.SInst[], n: i32, bases: boolean): i32[] {
   let out = __alloc_i32(n);
   for ins in insts {
     for a in ins.args {
       out = counted(out, a, 1);
     }
-    out = counted(out, ssasem.update_base(ins), 1);
+    if (bases) {
+      out = counted(out, ssasem.update_base(ins), 1);
+    }
   }
   return out;
 }
@@ -149,9 +160,11 @@ function in_range(v: i32, n: i32): boolean {
   return v >= 0 && v < n;
 }
 
-function droppable(k: i32): boolean {
+function droppable(ins: ssa.SInst): boolean {
+  let k = ins.kind_tag;
   return k == ssa.PHI || k == ssa.COPY || k == ssasem.record_new() || k == ssasem.tuple_new() || k == ssasem.variant_new()
-    || k == ssasem.checked_present() || k == ssasem.checked_value() || k == ssasem.map_slot_get();
+    || k == ssasem.checked_present() || k == ssasem.checked_value() || k == ssasem.map_slot_get()
+    || k == ssasem.closure_new() && ins.args.len() == 0;
 }
 
 function unread_construction(f: ssasem.Func, uses: i32[], ins: ssa.SInst): boolean {

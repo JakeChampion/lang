@@ -139,7 +139,7 @@ function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
   return last;
 }
 
-function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): i32[] {
+pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): i32[] {
   let types = filled_i32(n_locals, 0);
   for s in i64_slots {
     types = types.with(s, 1);

@@ -47,7 +47,16 @@ function main(): i32 {
     let g: f32 = M.c_load_g(p);
   }
   let off: usize = M.c_offset_g();
+  let third: usize = M.c_at(p, 2);
   return 0;
+}
+@norc
+function next(p: usize, n: i32): i64 {
+  unsafe {
+    let m = M.c_at(p, n) + M.c_offset_a();
+    M.c_store_d(m, M.c_load_g(m) as f64);
+    return M.c_load_h(m + M.c_size());
+  }
 }`
 	if err := checkSource(t, src); err != nil {
 		t.Fatalf("@derive(CLayout) should type-check, got: %v", err)
@@ -64,6 +73,22 @@ function main(): i32 {
 		err := checkSource(t, clayoutTrait+c.src+"\nfunction main(): i32 { return 0; }")
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("got %v, want an error containing %q\nsrc: %s", err, c.want, c.src)
+		}
+	}
+}
+
+// Some programs are checked two times, and the derive runs only the first time.
+func TestDeriveCLayoutSecondCheck(t *testing.T) {
+	prog, err := parser.Parse(clayoutTrait + `@derive(CLayout) struct M { a: i32 }
+@norc
+function next(p: usize, n: i32): usize { return M.c_at(p, n); }
+function main(): i32 { return 0; }`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	for n := range 2 {
+		if _, err := Check(prog); err != nil {
+			t.Fatalf("check %d: %v", n+1, err)
 		}
 	}
 }

@@ -3,7 +3,7 @@ import "std/audio/qoa";
 import "std/audio/pcm";
 import "std/bench";
 import "std/io";
-import "std/i32";
+import "std/number_parse";
 import "core/cmp";
 import "std/clock";
 
@@ -82,7 +82,7 @@ function peak_rss(): i32 {
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:")) {
       for part in line.split(" ") {
-        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        let value = part.parse_radix[i32](10).unwrap_or(0);
         if (value > 0) {
           return value;
         }
@@ -97,7 +97,7 @@ function main(): i32 {
   if (argv.len() != 3) {
     return 1;
   }
-  let rounds = i32.parse_i32_radix(argv[2], 10).unwrap_or(0);
+  let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
   if (rounds < 1 || rounds > 100000) {
     return 1;
   }

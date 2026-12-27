@@ -13,6 +13,7 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 3. Each edge votes for the lines through it. The table of the votes has one cell for each direction and each distance from the corner of the picture. The cells with the most votes are the long straight lines of the picture. This is the Hough transform.
 4. It moves each line to the middle of the edges near it. The edges of a line do not vote for a second line.
 5. It examines each group of four lines as the four sides of a page. A side must have edges along most of its length. The score of a group is its area times the part of each side that has edges. The page is the group with the largest score.
+6. When no group is a page, it searches again for a page with an object on its sides. A side then needs edges along 35 percent of its length, and the color of the picture must change at the sides.
 
 `flatten(g, q, width, height)` gives a picture of `width` by `height` pixels in which the page fills the rectangle. `Quad.size()` gives a width and a height for it from the lengths of the sides.
 
@@ -29,8 +30,10 @@ A `Quad` has the four corners of a page in a picture. `find(g)` gives the `Quad`
 - A side of the page can be lighter than what is behind it, and a second side can be darker.
 - `find_color` takes chroma planes with half the width and half the height of the luma. Half of an odd dimension can be the smaller or the larger number. `find_color` gives `None` for chroma planes of a different size.
 - `find_color` gives the page of `find` when each chroma plane has one value.
-- 70 percent or more of each side has an edge. A second sheet or an object that hides more of a side hides the page.
-- `find` examines the 24 lines with the most votes. A pattern of many long lines behind the page can use all of them, and `find` then gives `None`.
+- 70 percent or more of each side has an edge. When an object hides more of a side, `find` does a second search. In that search, 35 percent or more of each side has an edge. Each corner is from 70 to 110 degrees, and the page fills 10 percent or more of the picture.
+- The second search can give a different thing with four sides and one color, such as a box with a color on a page. In a grey picture, it does not find a page with the brightness of the table. `find_color` finds such a page when one chroma plane changes by 3 or more.
+- The second search takes more time than the first. A picture with no page always uses the two.
+- The first search examines the 24 lines with the most votes, and the second search examines 64 lines. A pattern of many long lines behind the page can use all of them, and `find` then gives `None`.
 - `find` gives `None` when a dimension of the reduced picture is below 24 pixels.
 - A corner is correct to about one pixel of the reduced picture. In a picture of 4000 pixels, that is about 16 pixels.
 - `flatten` interpolates between the four pixels around a point, and it calculates a position in parts of 1/256 of a pixel. A position is correct to 1/32 of a pixel. It gives `None` for a width or a height below 1, and for a `Quad` with three corners on one line.
@@ -87,6 +90,8 @@ function main(): i32 {
 <<support>>
 
 <<quadrilateral>>
+
+<<hidden>>
 
 <<find>>
 
@@ -355,6 +360,11 @@ function change(p: [u8], up: i32, row: i32, down: i32, left: i32, x: i32, right:
   return (c + 2 * (p[row + right] as i32) + r - a - 2 * (p[row + left] as i32) - q, q + 2 * (p[down + x] as i32) + r - a - 2 * (p[up + x] as i32) - c);
 }
 
+// The list of the edges of the picture `g` before the first scan.
+function no_edges(g: vision.Gray): Edges {
+  return Edges { width: g.width, height: g.height, number: __alloc_i32(g.width * g.height), xs: [], ys: [], turns: [] };
+}
+
 // `e` with the edges of a rectangle of the picture `g`: the columns from
 // `x0` to `x1 - 1` of the rows from `y0` to `y1 - 1`. `cb` and `cr` are
 // the chroma planes of the picture, or two empty planes.
@@ -410,7 +420,7 @@ function edges(g: vision.Gray, cb: [u8], cr: [u8]): Edges {
   let w = g.width;
   let h = g.height;
   let band = CLOSE + 1;
-  let e = Edges { width: w, height: h, number: __alloc_i32(w * h), xs: [], ys: [], turns: [] };
+  let e = no_edges(g);
   e = e.scan(closed(g, CLOSE), cb, cr, band, w - band, band, h - band);
   e = e.scan(g, cb, cr, 0, w, 0, band);
   e = e.scan(g, cb, cr, 0, w, h - band, h);
@@ -438,6 +448,9 @@ After the votes, the line is moved to the edges near it: it goes through their m
 <<lines>>=
 // The most lines that `find` examines.
 const LINES: i32 = 24;
+
+// The most lines that `find` examines for a page with hidden sides.
+const MANY: i32 = 64;
 
 // An edge votes for the directions this many degrees from its own.
 const TURN: i32 = 4;
@@ -559,18 +572,18 @@ function tops_of(cells: [i32], columns: i32): Tops {
   return tops;
 }
 
-// The lines with the most votes, the best first.
-function lines(e: Edges): Line[] {
+// The lines with the most votes, the best first: `most` lines at most. Each
+// has votes from `least` edges or more.
+function lines(e: Edges, most: i32, least: i32): Line[] {
   let reach = ((e.width * e.width + e.height * e.height) as f64).sqrt().ceil() as i32;
   let columns = 2 * reach + 1;
   let of = turns();
   let cells = table(e, reach, of);
   let tops = tops_of(cells, columns);
-  let least = e.width.min(e.height) / 6;
   let voted = __alloc_u8(e.xs.len());
   let out: Line[] = [];
   let tries = 0;
-  while (out.len() < LINES && tries < 2 * LINES) {
+  while (out.len() < most && tries < 2 * most) {
     tries += 1;
     let t = tops.best();
     if (tops.votes[t] < least) {
@@ -821,6 +834,230 @@ function best_page(e: Edges, found: [Line]): Option[(f64, f64)[]] {
 }
 ```
 
+### A page with hidden sides
+
+A finger, a pen or a second sheet can hide a part of a side. The steps before this one then find no page. A second search accepts a side with edges along 35 percent of its length. Many groups of four lines pass that test: a block of text, a table of numbers, or the things on a desk. These tests select the page:
+
+- Paper has one color near its sides, except where an object is on it. `paper` reads the pixels in a strip 4 pixels inside the four sides. A group needs 80 percent of the strip in that color.
+- The color changes at the side of a page. It does not change at the side of a block of text. Thus 80 percent of a strip 4 pixels outside the four sides has a different color.
+- Each corner of the page is from 70 to 110 degrees in the picture, and the page fills 10 percent or more of the picture.
+- The edges of a side stop at its corners. An edge that goes on after a corner decreases the score more than in the first search.
+
+The closing joins a sheet to the light objects near it. Thus this search reads the edges of the picture before the closing. The text gives more lines, so it examines 64 lines and not 24.
+
+```fern
+<<hidden>>=
+// The least part of a side with edges, when an object can hide the side.
+const SEEN: f64 = 0.35;
+
+// The largest angle between two opposite sides, in degrees. Four corners from
+// 70 to 110 degrees permit no larger one.
+const TILT: i32 = 40;
+
+// The largest cosine of the angle of a corner: 70 degrees.
+const CORNER: f64 = 0.35;
+
+// The least part of the picture that a page with hidden sides fills.
+const FILLS: f64 = 0.1;
+
+// The distance from a side to each of the two strips that `paper` reads, in
+// pixels.
+const STRIP: f64 = 4.0;
+
+// The number of the points of a strip along one side.
+const POINTS: i32 = 16;
+
+// The least part of the strip inside the sides with the color of the paper,
+// and the least part of the strip outside them with a different color.
+const PAPER: f64 = 0.8;
+
+// The largest difference between two pixels of one color: of the luma, and
+// of a chroma plane.
+struct Near { luma: i32, chroma: i32 }
+
+// The places in a plane of `width` by `height` pixels of the points of the
+// strip that is `inside` pixels inside the four sides of `c`. The strip is
+// outside them for a negative number.
+function strip(c: [(f64, f64)], inside: f64, width: i32, height: i32): i32[] {
+  let out: i32[] = [];
+  // The sides of a convex shape have its middle on one side.
+  let sign = if (turn_of(c[0], c[1], c[2]) > 0.0) { inside } else { -inside };
+  for n in 0..4 {
+    let (px, py) = c[n];
+    let (qx, qy) = c[(n + 1) % 4];
+    let long = distance(c[n], c[(n + 1) % 4]);
+    let inx = (py - qy) / long * sign;
+    let iny = (qx - px) / long * sign;
+    for k in 0..POINTS {
+      let t = (k as f64 + 0.5) / (POINTS as f64) * 0.9 + 0.05;
+      let x = (px + (qx - px) * t + inx).floor() as i32;
+      let y = (py + (qy - py) * t + iny).floor() as i32;
+      out = out.append(y.max(0).min(height - 1) * width + x.max(0).min(width - 1));
+    }
+  }
+  return out;
+}
+
+// The middle value of the pixels of the plane `p` at the places `at`.
+function median(p: [u8], at: [i32]): i32 {
+  let seen = __alloc_i32(256);
+  for k in at {
+    seen = seen.with(p[k] as i32, seen[p[k] as i32] + 1);
+  }
+  let value = 0;
+  let sum = seen[0];
+  while (sum * 2 < at.len()) {
+    value += 1;
+    sum += seen[value];
+  }
+  return value;
+}
+
+// The part of the places `at` that have the color `color`, from 0 to 1.
+// `planes` has the luma, and then the chroma planes of a picture with color.
+function colored(planes: [vision.Gray], color: [i32], at: [i32], near: Near): f64 {
+  let good = 0;
+  for k in at {
+    let same = true;
+    for n in 0..planes.len() {
+      let most = if (n == 0) { near.luma } else { near.chroma };
+      same = same && (planes[n].pixels[k] as i32 - color[n]).abs() <= most;
+    }
+    if (same) {
+      good += 1;
+    }
+  }
+  return good as f64 / (at.len() as f64);
+}
+
+// How well the four sides are the sides of paper: the part of the strip
+// inside them that has the color of the paper, or 0 when they are not. The
+// color of the paper is the middle value of each plane on that strip.
+function paper(planes: [vision.Gray], c: [(f64, f64)]): f64 {
+  let inside = strip(c, STRIP, planes[0].width, planes[0].height);
+  let color: i32[] = [];
+  for p in planes {
+    color = color.append(median(p.pixels, inside));
+  }
+  let good = colored(planes, color, inside, Near { luma: 20, chroma: 6 });
+  if (good < PAPER) {
+    return 0.0;
+  }
+  let outside = strip(c, -STRIP, planes[0].width, planes[0].height);
+  if (colored(planes, color, outside, Near { luma: 8, chroma: 3 }) > 1.0 - PAPER) {
+    return 0.0;
+  }
+  return good;
+}
+
+// Whether each corner is from 70 to 110 degrees.
+function square(c: [(f64, f64)]): boolean {
+  for n in 0..4 {
+    let (ax, ay) = c[(n + 3) % 4];
+    let (bx, by) = c[n];
+    let (cx, cy) = c[(n + 1) % 4];
+    let dot = (ax - bx) * (cx - bx) + (ay - by) * (cy - by);
+    if (dot.abs() > CORNER * distance(c[n], c[(n + 3) % 4]) * distance(c[n], c[(n + 1) % 4])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// A line across two opposite sides: its index, the points where it meets
+// them, and the part between these points that has an edge.
+struct Cross { track: i32, a: (f64, f64), b: (f64, f64), part: f64 }
+
+// Whether the point is in the picture, or 2 pixels or less from it.
+function in_picture(e: Edges, p: (f64, f64)): boolean {
+  let (x, y) = p;
+  return x >= -2.0 && y >= -2.0 && x <= e.width as f64 + 2.0 && y <= e.height as f64 + 2.0;
+}
+
+// The lines that can be a side between the lines `i` and `j`.
+function crossing(e: Edges, tracks: [Track], i: i32, j: i32): Cross[] {
+  let out: Cross[] = [];
+  for k in 0..tracks.len() {
+    if (k == i || k == j) {
+      continue;
+    }
+    let Some(a) = meet(tracks[i].line, tracks[k].line) else {
+      continue;
+    };
+    let Some(b) = meet(tracks[j].line, tracks[k].line) else {
+      continue;
+    };
+    if (in_picture(e, a) && in_picture(e, b)) {
+      let part = tracks[k].part(tracks[k].index(a), tracks[k].index(b));
+      if (part >= SEEN) {
+        out = out.append(Cross { track: k, a: a, b: b, part: part });
+      }
+    }
+  }
+  return out;
+}
+
+// `best`, or the page of the lines `i` and `j` as opposite sides, and `u`
+// and `v` as the sides between them, when that page has a larger score. The
+// score decreases at each step, so the function stops when it is too small.
+function better(e: Edges, tracks: [Track], planes: [vision.Gray], i: i32, j: i32, u: Cross, v: Cross, best: Candidate): Candidate {
+  let c = [u.a, u.b, v.b, v.a];
+  let area = area_of(c, e.width, e.height);
+  if (area < FILLS * ((e.width * e.height) as f64) || area * u.part * v.part <= best.score || !square(c)) {
+    return best;
+  }
+  let first = tracks[i].part(tracks[i].index(u.a), tracks[i].index(v.a));
+  let second = tracks[j].part(tracks[j].index(u.b), tracks[j].index(v.b));
+  let sides = area * u.part * v.part * first * second;
+  if (first < SEEN || second < SEEN || sides <= best.score || !long_sides(c, e)) {
+    return best;
+  }
+  let after = tracks[u.track].after(u.a, u.b) + tracks[j].after(u.b, v.b) + tracks[v.track].after(v.b, v.a) + tracks[i].after(v.a, u.a);
+  // `after` is 8 at most. A line that goes on after both ends of each side
+  // is not a side, and the score is then below 0.
+  let score = sides * (1.0 - 0.2 * after);
+  if (score <= best.score) {
+    return best;
+  }
+  let white = paper(planes, c);
+  if (score * white * white <= best.score) {
+    return best;
+  }
+  return Candidate { corners: c, score: score * white * white };
+}
+
+// The best page of the lines when an object can hide a part of a side, or
+// `None`.
+function hidden_page(e: Edges, found: [Line], planes: [vision.Gray]): Option[(f64, f64)[]] {
+  let tracks: Track[] = [];
+  for l in found {
+    tracks = tracks.append(track(e, l));
+  }
+  let best = Candidate { corners: [], score: 0.0 };
+  for i in 0..tracks.len() {
+    for j in i + 1..tracks.len() {
+      if (between(tracks[i].line.degrees, tracks[j].line.degrees) > TILT) {
+        continue;
+      }
+      let across = crossing(e, tracks, i, j);
+      for k in 0..across.len() {
+        for l in k + 1..across.len() {
+          // The two pairs of a group come as `i` and `j` in turn. The pair
+          // with the first line of the four is the one to examine.
+          if (across[k].track > i) {
+            best = better(e, tracks, planes, i, j, across[k], across[l], best);
+          }
+        }
+      }
+    }
+  }
+  if (best.score == 0.0) {
+    return None;
+  }
+  return Some(best.corners);
+}
+```
+
 ### `find`
 
 A camera gives each chroma plane with half the width and half the height of the luma. `chroma_small` gives a chroma plane the size of the reduced picture.
@@ -875,6 +1112,25 @@ function chroma_small(c: vision.Gray, width: i32, height: i32, k: i32): vision.G
   return vision.Gray { width: width, height: height, pixels: out };
 }
 
+// The pixels of the chroma plane `n` of `chroma`, or none for a grey picture.
+function chroma_pixels(chroma: [vision.Gray], n: i32): u8[] {
+  if (chroma.len() == 0) {
+    return [];
+  }
+  return chroma[n].pixels;
+}
+
+// The corners of a page with hidden sides in the reduced picture `luma`, with
+// its chroma planes in `chroma`.
+function second_search(luma: vision.Gray, chroma: [vision.Gray]): Option[(f64, f64)[]] {
+  let e = no_edges(luma).scan(luma, chroma_pixels(chroma, 0), chroma_pixels(chroma, 1), 0, luma.width, 0, luma.height);
+  let planes = [closed(luma, CLOSE)];
+  for c in chroma {
+    planes = planes.append(c);
+  }
+  return hidden_page(e, lines(e, MANY, luma.width.min(luma.height) / 12), planes);
+}
+
 // The page in the luma picture `g`. `chroma` has the two chroma planes of
 // the picture, or it is empty.
 function page_in(g: vision.Gray, chroma: [vision.Gray]): Option[Quad] {
@@ -885,15 +1141,17 @@ function page_in(g: vision.Gray, chroma: [vision.Gray]): Option[Quad] {
   // The mean of the reduction removes the steps of an edge that is not
   // along a row or a column. A picture with no reduction has them.
   let luma = if (k == 1) { smooth(picture) } else { picture };
-  let none: u8[] = [];
-  let e = if (chroma.len() == 2) {
-    let cb = chroma_small(chroma[0], picture.width, picture.height, k);
-    let cr = chroma_small(chroma[1], picture.width, picture.height, k);
-    if (k == 1) { edges(luma, smooth(cb).pixels, smooth(cr).pixels) } else { edges(luma, cb.pixels, cr.pixels) }
-  } else {
-    edges(luma, none, none)
-  };
-  let Some(corners) = best_page(e, lines(e)) else {
+  let planes: vision.Gray[] = [];
+  let even: vision.Gray[] = [];
+  for c in chroma {
+    let plane = chroma_small(c, picture.width, picture.height, k);
+    planes = planes.append(plane);
+    even = even.append(if (k == 1) { smooth(plane) } else { plane });
+  }
+  let e = edges(luma, chroma_pixels(even, 0), chroma_pixels(even, 1));
+  let first = best_page(e, lines(e, LINES, luma.width.min(luma.height) / 6));
+  let found = if (first.is_some()) { first } else { second_search(luma, planes) };
+  let Some(corners) = found else {
     return None;
   };
   return Some(Quad { corners: ordered(corners, k as f64, g.width, g.height) });

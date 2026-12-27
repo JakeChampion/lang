@@ -2,8 +2,7 @@
 // FILES_SMB_SERVER is as in smb_live.fern. FILES_STREAM holds the path of
 // the file on the share, its size, the token and the port, with spaces
 // between them.
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "./smb";
@@ -17,7 +16,7 @@ function main(): i32 {
     print("set FILES_SMB_SERVER and FILES_STREAM");
     return 2;
   }
-  let server = smb.Server { host: s[0], port: i32.parse_i32(s[1]).unwrap_or(445), share: s[2], user: s[3], password: s[4], domain: "" };
-  print(stream.serve_file(store.Remote(store.Smb(server)), f[0], i64.parse_i64(f[1]).unwrap_or(0i64), f[2], i32.parse_i32(f[3]).unwrap_or(0), false));
+  let server = smb.Server { host: s[0], port: s[1].parse[i32]().unwrap_or(445), share: s[2], user: s[3], password: s[4], domain: "" };
+  print(stream.serve_file(store.Remote(store.Smb(server)), f[0], f[1].parse[i64]().unwrap_or(0i64), f[2], f[3].parse[i32]().unwrap_or(0), false));
   return 1;
 }

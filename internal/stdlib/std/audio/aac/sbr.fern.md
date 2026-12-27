@@ -1,6 +1,6 @@
 # AAC spectral band replication
 
-This module decodes the spectral band replication (SBR) tool of HE-AAC v1, as ISO/IEC 14496-3, 4.6.18 gives it.
+This module decodes the spectral band replication (SBR) tool of HE-AAC, as ISO/IEC 14496-3, 4.6.18 gives it.
 SBR rebuilds the high band of a channel from its low band.
 The output has twice the sample rate of the AAC-LC core, and 2048 samples for each 1024-sample core frame.
 
@@ -14,16 +14,21 @@ The QMF banks are the complex sums of the standard, with coefficients that `kern
 Before analysis, each core sample is scaled to the 16-bit range that the SBR envelope scale assumes. After synthesis, the scale is removed.
 
 A payload with an invalid header, grid, envelope, noise floor or frequency table returns `Header`.
-A parametric stereo extension (HE-AAC v2) returns `Unsupported`.
-The decoder reads the CRC field of a protected SBR payload and does not check it.
+A payload whose CRC does not match returns `Checksum`.
 A frame with SBR data before the first header gets only the filter banks.
+
+The extended data of a single channel element can hold parametric stereo (HE-AAC v2), which `ps` decodes.
+`is_stereo` then gives true, and `apply` writes two output channels for the element.
+Until the first parametric stereo data, the element keeps no state for the second output.
 A frame with no SBR data after a header turns SBR off until the next header.
 
 ```fern
 <<*>>=
-// Spectral band replication for HE-AAC v1, as ISO/IEC 14496-3, 4.6.18 gives it.
+// Spectral band replication for HE-AAC, as ISO/IEC 14496-3, 4.6.18 gives it.
 
 import "std/audio/aac/bits";
+import "std/audio/aac/ps";
+import "std/audio/aac/sbr_codes" as codes;
 import "std/audio/aac/sbr_tables" as tab;
 import "std/audio/pcm" as audio;
 import "std/f32";
@@ -87,9 +92,11 @@ struct Data { grid: Grid, df_env: i32[], df_noise: i32[], invf: i32[], invf_prev
 // `w` and `y` each hold two frames of QMF values, and `ypos` selects the current one.
 struct Signal { analysis: f32[], w: f32[], y: f32[], synth: f32[], synth_at: i32, ypos: i32, g_temp: f32[], q_temp: f32[] }
 
-pub opaque struct Kernel { analysis_re: f32[], analysis_im: f32[], synthesis_re: f32[], synthesis_im: f32[] }
+// `stereo` stays empty until an element holds parametric stereo.
+pub opaque struct Kernel { analysis_re: f32[], analysis_im: f32[], synthesis_re: f32[], synthesis_im: f32[], stereo: ps.Kernel }
 
-pub opaque struct Element { kind: i32, rate: i32, start: boolean, ready: boolean, reset: boolean, coupling: boolean, header: Header, bands: Bands, kx: i32, m: i32, kx_prev: i32, m_prev: i32, pushed: boolean, data: Data[], signals: Signal[] }
+// `wide` is true from the first parametric stereo data. `right` is then the synthesis history of the right channel.
+pub opaque struct Element { kind: i32, rate: i32, start: boolean, ready: boolean, reset: boolean, coupling: boolean, header: Header, bands: Bands, kx: i32, m: i32, kx_prev: i32, m_prev: i32, pushed: boolean, data: Data[], signals: Signal[], wide: boolean, stereo: ps.Stereo, right: f32[], right_at: i32 }
 
 // The adjustment values of one channel and frame: a row of 48 for each envelope.
 struct Adjust { e_orig: f32[], q_mapped: f32[], s_mapped: i32[], e_curr: f32[], gain: f32[], q_m: f32[], s_m: f32[] }
@@ -151,7 +158,7 @@ function new_signal(): Signal {
 // `kind` is 0 for a single channel element, 1 for a channel pair and 3 for an LFE element. `rate` is the output rate.
 // The state of each channel is made when the element first needs it.
 pub function create(kind: i32, rate: i32): Element {
-  return Element { kind: kind, rate: rate, start: false, ready: false, reset: false, coupling: false, header: no_header(), bands: Bands { k0: 0, master: [], low: [0], high: [0], noise: [0], limiter: [0, 0], patch_size: [], patch_start: [] }, kx: 32, m: 0, kx_prev: 0, m_prev: 0, pushed: false, data: [], signals: [] };
+  return Element { kind: kind, rate: rate, start: false, ready: false, reset: false, coupling: false, header: no_header(), bands: Bands { k0: 0, master: [], low: [0], high: [0], noise: [0], limiter: [0, 0], patch_size: [], patch_start: [] }, kx: 32, m: 0, kx_prev: 0, m_prev: 0, pushed: false, data: [], signals: [], wide: false, stereo: ps.idle(), right: [], right_at: 0 };
 }
 
 function ready_channels(own e: Element): Element {
@@ -169,7 +176,7 @@ function ready_channels(own e: Element): Element {
 }
 
 pub function empty_kernel(): Kernel {
-  return Kernel { analysis_re: [], analysis_im: [], synthesis_re: [], synthesis_im: [] };
+  return Kernel { analysis_re: [], analysis_im: [], synthesis_re: [], synthesis_im: [], stereo: ps.empty_kernel() };
 }
 
 pub function (k: Kernel) is_empty(): boolean {
@@ -198,7 +205,29 @@ pub function kernel(): Kernel {
       sim = sim.append((angle.sin() / 64.0) as f32);
     }
   }
-  return Kernel { analysis_re: are, analysis_im: aim, synthesis_re: sre, synthesis_im: sim };
+  return Kernel { analysis_re: are, analysis_im: aim, synthesis_re: sre, synthesis_im: sim, stereo: ps.empty_kernel() };
+}
+
+// Add the constants of parametric stereo.
+pub function with_stereo_kernel(own k: Kernel): Kernel {
+  return if (k.stereo.is_empty()) { Kernel { ...k, stereo: ps.kernel() } } else { k };
+}
+
+pub function (e: Element) is_stereo(): boolean {
+  return e.wide;
+}
+
+// Give a single channel element a right output, which continues from the output that it has.
+pub function with_stereo(own e: Element): Element {
+  if (e.wide) {
+    return e;
+  }
+  e = ready_channels(e);
+  let right: f32[] = [];
+  for value in e.signals[0].synth {
+    right = right.append(value);
+  }
+  return Element { ...e, wide: true, stereo: ps.create(), right: right, right_at: e.signals[0].synth_at };
 }
 
 // Place the element in pure upsampling mode until the next header.
@@ -208,25 +237,6 @@ function turn_off(own e: Element): Element {
     data = data.append(Data { ...d, grid: Grid { ...d.grid, e_a1: -1 } });
   }
   return Element { ...e, start: false, ready: false, kx: 32, m: 0, header: Header { ...e.header, start: -1, stop: -1, xover: -1, scale: -1, alter: -1, noise_bands: -1 }, data: data };
-}
-
-function read(input: [u8], reader: bits.Reader, count: i32): Result[(bits.Reader, i32), audio.AudioError] {
-  let (next, value) = bits.read(input, reader, count)?;
-  return Ok((next, value as i32));
-}
-
-function huffman(input: [u8], reader: bits.Reader, book: i32): Result[(bits.Reader, i32), audio.AudioError] {
-  let node = tab.HUFF_STARTS[book];
-  for _ in 0..24 {
-    let (next, bit) = bits.read(input, reader, 1)?;
-    reader = next;
-    let child = tab.HUFF_CHILDREN[2 * node + bit as i32];
-    if (child < 0) {
-      return Ok((reader, -child - 1 + tab.HUFF_OFFSETS[book]));
-    }
-    node = child;
-  }
-  return Err(audio.Header);
 }
 ```
 
@@ -594,26 +604,26 @@ Its envelopes and noise floors are balance values.
 <<*>>=
 // fern-lint: allow cyclomatic-complexity
 function read_header(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
-  let (b1, amp) = read(input, at, 1)?;
-  let (b2, start) = read(input, b1, 4)?;
-  let (b3, stop) = read(input, b2, 4)?;
-  let (b4, xover) = read(input, b3, 3)?;
-  let (b5, extra1) = read(input, bits.skip(input, b4, 2)?, 1)?;
-  let (b6, extra2) = read(input, b5, 1)?;
+  let (b1, amp) = codes.read(input, at, 1)?;
+  let (b2, start) = codes.read(input, b1, 4)?;
+  let (b3, stop) = codes.read(input, b2, 4)?;
+  let (b4, xover) = codes.read(input, b3, 3)?;
+  let (b5, extra1) = codes.read(input, bits.skip(input, b4, 2)?, 1)?;
+  let (b6, extra2) = codes.read(input, b5, 1)?;
   let reader = b6;
   let h = Header { ...e.header, amp_res: amp, start: start, stop: stop, xover: xover, scale: 2, alter: 1, noise_bands: 2, limiter_bands: 2, limiter_gains: 2, interpolate: 1, smoothing: 1 };
   if (extra1 == 1) {
-    let (c1, scale) = read(input, reader, 2)?;
-    let (c2, alter) = read(input, c1, 1)?;
-    let (c3, noise) = read(input, c2, 2)?;
+    let (c1, scale) = codes.read(input, reader, 2)?;
+    let (c2, alter) = codes.read(input, c1, 1)?;
+    let (c3, noise) = codes.read(input, c2, 2)?;
     reader = c3;
     h = Header { ...h, scale: scale, alter: alter, noise_bands: noise };
   }
   if (extra2 == 1) {
-    let (c1, bands) = read(input, reader, 2)?;
-    let (c2, gains) = read(input, c1, 2)?;
-    let (c3, interpolate) = read(input, c2, 1)?;
-    let (c4, smoothing) = read(input, c3, 1)?;
+    let (c1, bands) = codes.read(input, reader, 2)?;
+    let (c2, gains) = codes.read(input, c1, 2)?;
+    let (c3, interpolate) = codes.read(input, c2, 1)?;
+    let (c4, smoothing) = codes.read(input, c3, 1)?;
     reader = c4;
     h = Header { ...h, limiter_bands: bands, limiter_gains: gains, interpolate: interpolate, smoothing: smoothing };
   }
@@ -629,7 +639,7 @@ function read_header(input: [u8], at: bits.Reader, own e: Element): Result[(bits
 
 function borders(input: [u8], reader: bits.Reader, own t: i32[], from: i32, count: i32, step: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
   for i in 0..count {
-    let (next, v) = read(input, reader, 2)?;
+    let (next, v) = codes.read(input, reader, 2)?;
     reader = next;
     let at = from + step * i;
     t = t.with(at + step, t[at] + step * (2 * v + 2));
@@ -640,7 +650,7 @@ function borders(input: [u8], reader: bits.Reader, own t: i32[], from: i32, coun
 function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i32, backward: boolean): Result[(bits.Reader, i32[]), audio.AudioError] {
   let values = ints(count);
   for i in 0..count {
-    let (next, v) = read(input, reader, 1)?;
+    let (next, v) = codes.read(input, reader, 1)?;
     reader = next;
     values = values.with(if (backward) { count - 1 - i } else { i }, v);
   }
@@ -653,7 +663,7 @@ function resolutions(input: [u8], reader: bits.Reader, own res: i32[], count: i3
 // Read the time borders of the envelopes and the noise floors.
 // fern-lint: allow cyclomatic-complexity
 function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): Result[(bits.Reader, Grid), audio.AudioError] {
-  let (b1, class) = read(input, at, 2)?;
+  let (b1, class) = codes.read(input, at, 2)?;
   let reader = b1;
   let trail = 16;
   let count = 0;
@@ -662,8 +672,8 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
   let t: i32[] = [];
   let res: i32[] = [prev.freq_res[prev.envelopes]];
   if (class == 0) {
-    let (b2, exponent) = read(input, reader, 2)?;
-    let (b3, r) = read(input, b2, 1)?;
+    let (b2, exponent) = codes.read(input, reader, 2)?;
+    let (b3, r) = codes.read(input, b2, 1)?;
     reader = b3;
     count = 1 << exponent;
     if (count > 5) {
@@ -685,22 +695,22 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
     let lead = 0;
     let rel = 0;
     if (class != 1) {
-      let (b2, value) = read(input, reader, 2)?;
+      let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       lead_border = value;
     }
     if (class != 2) {
-      let (b2, value) = read(input, reader, 2)?;
+      let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       trail += value;
     }
     if (class != 1) {
-      let (b2, value) = read(input, reader, 2)?;
+      let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       lead = value;
     }
     if (class != 2) {
-      let (b2, value) = read(input, reader, 2)?;
+      let (b2, value) = codes.read(input, reader, 2)?;
       reader = b2;
       rel = value;
     }
@@ -711,7 +721,7 @@ function read_grid(input: [u8], at: bits.Reader, prev: Grid, amp_header: i32): R
     t = ints(count + 1).with(0, lead_border).with(count, trail);
     let (b3, forward) = borders(input, reader, t, 0, lead, 1)?;
     let (b4, both) = borders(input, b3, forward, count, rel, -1)?;
-    let (b5, p) = read(input, b4, CEIL_LOG2[count])?;
+    let (b5, p) = codes.read(input, b4, CEIL_LOG2[count])?;
     let (b6, all) = resolutions(input, b5, res, count, class == 1)?;
     reader = b6;
     t = both;
@@ -756,7 +766,7 @@ function shared_grid(prev: Grid, source: Grid): Grid {
 function flags(input: [u8], reader: bits.Reader, count: i32): Result[(bits.Reader, i32[]), audio.AudioError] {
   let values: i32[] = [];
   for _ in 0..count {
-    let (next, v) = read(input, reader, 1)?;
+    let (next, v) = codes.read(input, reader, 1)?;
     reader = next;
     values = values.append(v);
   }
@@ -773,7 +783,7 @@ function read_invf(input: [u8], reader: bits.Reader, own d: Data, n_q: i32): Res
   let previous = d.invf;
   let modes = d.invf;
   for i in 0..n_q {
-    let (next, v) = read(input, reader, 2)?;
+    let (next, v) = codes.read(input, reader, 2)?;
     reader = next;
     modes = modes.with(i, v);
   }
@@ -800,17 +810,17 @@ function coded_value(input: [u8], reader: bits.Reader, c: Coding, q: [i32], earl
   let next = reader;
   let v = 0;
   if (earlier >= 0) {
-    let (b1, value) = huffman(input, reader, c.t_book)?;
+    let (b1, value) = codes.huffman(input, reader, c.t_book)?;
     next = b1;
     v = value;
     base = q[earlier];
   } else if (before >= 0) {
-    let (b1, value) = huffman(input, reader, c.f_book)?;
+    let (b1, value) = codes.huffman(input, reader, c.f_book)?;
     next = b1;
     v = value;
     base = q[before];
   } else {
-    let (b1, value) = read(input, reader, c.width)?;
+    let (b1, value) = codes.read(input, reader, c.width)?;
     next = b1;
     v = value;
   }
@@ -869,7 +879,7 @@ function read_noise(input: [u8], reader: bits.Reader, own d: Data, n_q: i32, bal
 }
 
 function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i32): Result[(bits.Reader, Data), audio.AudioError] {
-  let (b1, flag) = read(input, reader, 1)?;
+  let (b1, flag) = codes.read(input, reader, 1)?;
   if (flag == 0) {
     return Ok((b1, Data { ...d, harmonic: false }));
   }
@@ -878,7 +888,7 @@ function read_harmonics(input: [u8], reader: bits.Reader, own d: Data, n_high: i
 }
 
 function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
-  let (b1, extra) = read(input, at, 1)?;
+  let (b1, extra) = codes.read(input, at, 1)?;
   let reader = if (extra == 1) { bits.skip(input, b1, 4)? } else { b1 };
   let b = e.bands;
   let n_q = b.noise.len() - 1;
@@ -894,8 +904,8 @@ function read_single(input: [u8], at: bits.Reader, own e: Element): Result[(bits
 
 // fern-lint: allow cyclomatic-complexity
 function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
-  let (b1, extra) = read(input, at, 1)?;
-  let (b2, coupling) = read(input, if (extra == 1) { bits.skip(input, b1, 8)? } else { b1 }, 1)?;
+  let (b1, extra) = codes.read(input, at, 1)?;
+  let (b2, coupling) = codes.read(input, if (extra == 1) { bits.skip(input, b1, 8)? } else { b1 }, 1)?;
   let reader = b2;
   let b = e.bands;
   let n_q = b.noise.len() - 1;
@@ -946,28 +956,42 @@ function read_pair(input: [u8], at: bits.Reader, own e: Element): Result[(bits.R
   return Ok((d6, Element { ...e, coupling: coupling == 1, data: [l5, r5] }));
 }
 
-// Skip the extended data. A parametric stereo extension is HE-AAC v2, which this decoder does not support.
-function extensions(input: [u8], at: bits.Reader): Result[bits.Reader, audio.AudioError] {
-  let (b1, present) = read(input, at, 1)?;
+// Read parametric stereo from the extended data, and skip each other extension.
+function extensions(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
+  let (b1, present) = codes.read(input, at, 1)?;
   if (present == 0) {
-    return Ok(b1);
+    return Ok((b1, e));
   }
-  let (b2, size) = read(input, b1, 4)?;
-  let reader = b2;
-  if (size == 15) {
-    let (b3, more) = read(input, reader, 8)?;
-    reader = b3;
-    size += more;
-  }
-  let left = size * 8;
-  if (left > 7) {
-    let (b4, id) = read(input, reader, 2)?;
-    if (id == PS_EXTENSION) {
-      return Err(audio.Unsupported);
+  let (reader, size) = codes.size(input, b1)?;
+  let end = bits.skip(input, reader, size * 8)?;
+  while (bits.left(input, reader) - bits.left(input, end) > 7i64) {
+    let (b4, id) = codes.read(input, reader, 2)?;
+    if (id != PS_EXTENSION) {
+      break;
     }
-    return bits.skip(input, b4, left - 2);
+    let (b5, next) = parametric(input, b4, e)?;
+    reader = b5;
+    e = next;
   }
-  return bits.skip(input, reader, left);
+  if (bits.left(input, reader) < bits.left(input, end)) {
+    return Err(audio.Header);
+  }
+  return Ok((end, e));
+}
+
+// A payload holds parametric stereo once at most, and only for a single channel element.
+function parametric(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
+  if (e.kind != 0) {
+    return Err(audio.Header);
+  }
+  e = with_stereo(e);
+  if (e.stereo.is_fresh()) {
+    return Err(audio.Header);
+  }
+  let stereo = e.stereo;
+  e = Element { ...e, stereo: ps.idle() };
+  let (reader, next) = ps.read(input, at, stereo)?;
+  return Ok((reader, Element { ...e, stereo: next }));
 }
 
 function used(from: bits.Reader, to: bits.Reader): i32 {
@@ -976,7 +1000,7 @@ function used(from: bits.Reader, to: bits.Reader): i32 {
 
 // Read the optional header, and derive the frequency tables again when it changes them.
 function read_tables(input: [u8], at: bits.Reader, own e: Element): Result[(bits.Reader, Element), audio.AudioError] {
-  let (reader, header) = read(input, at, 1)?;
+  let (reader, header) = codes.read(input, at, 1)?;
   if (header == 1) {
     let (b1, next) = read_header(input, reader, e)?;
     reader = b1;
@@ -993,18 +1017,28 @@ function read_tables(input: [u8], at: bits.Reader, own e: Element): Result[(bits
   return Ok((reader, Element { ...e, bands: bands, kx: kx, m: m, data: data }));
 }
 
+// Check the CRC of the `count` bits after it, which include the alignment bits.
+function verified(input: [u8], at: bits.Reader, count: i32): Result[bits.Reader, audio.AudioError] {
+  let (reader, expected) = codes.read(input, at, 10)?;
+  if (codes.checksum(input, reader, count)? != expected) {
+    return Err(audio.Checksum);
+  }
+  return Ok(reader);
+}
+
 // Read one SBR payload. `at` is just after the extension type, and `bytes` is the length of the fill payload.
 // `kind` is the element that the payload follows: 0 for a single channel element and 1 for a channel pair.
 pub function read_payload(input: [u8], at: bits.Reader, bytes: i32, crc: boolean, own e: Element): Result[Element, audio.AudioError] {
   e = ready_channels(Element { ...e, reset: false });
-  let reader = if (crc) { bits.skip(input, at, 10)? } else { at };
+  let reader = if (crc) { verified(input, at, bytes * 8 - 14)? } else { at };
   let (b1, next) = read_tables(input, reader, Element { ...e, kx_prev: e.kx, m_prev: e.m, pushed: true })?;
   reader = b1;
   e = next;
   if (e.start) {
     let (b3, next) = if (e.kind == 1) { read_pair(input, reader, e)? } else { read_single(input, reader, e)? };
-    reader = extensions(input, b3)?;
-    e = Element { ...next, ready: true };
+    let (b4, extended) = extensions(input, b3, next)?;
+    reader = b4;
+    e = Element { ...extended, ready: true };
   }
   if (used(at, reader) > bytes * 8 - 4) {
     return Err(audio.Header);
@@ -1610,13 +1644,13 @@ function subbands(y: [f32], ypos: i32, x: [f32], d: Data, kx_prev: i32, m_prev: 
 ## Applying SBR
 
 `apply` turns the element off when a frame after a header has no SBR data.
-It then dequantizes the values of the frame and processes each channel in turn: analysis, the low band, high frequency generation, envelope adjustment and synthesis.
-`outputs` gives the interleaved output channel of each channel of the element.
+It then dequantizes the values of the frame and processes each channel in turn: analysis, the low band, high frequency generation, envelope adjustment, parametric stereo and synthesis.
+`outputs` gives the interleaved output channel of each channel of the element, or of the left and the right channel of parametric stereo.
 
 ```fern
 <<*>>=
 // fern-lint: allow cyclomatic-complexity
-function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32, stride: i32, output: i32): Result[(Element, f32[]), audio.AudioError] {
+function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32, stride: i32, outputs: [i32]): Result[(Element, f32[]), audio.AudioError] {
   let signals = e.signals;
   let data = e.data;
   e = Element { ...e, signals: [], data: [] };
@@ -1643,7 +1677,18 @@ function channel(own e: Element, side: i32, k: Kernel, own pcm: f32[], base: i32
   }
   let Signal { analysis: x2, w: w2, y: y2, synth: buffer, synth_at: at, ypos: ypos2, g_temp: g2, q_temp: q2 } = s;
   let (xre, xim) = subbands(y2, ypos2, low, d, e.kx_prev, e.m_prev, e.kx, e.m);
-  let (next_buffer, next_at, next_pcm) = synthesis(buffer, at, xre, xim, k, pcm, base, stride, output)?;
+  if (e.wide) {
+    let stereo = e.stereo;
+    let right_synth = e.right;
+    e = Element { ...e, stereo: ps.idle(), right: [] };
+    let (next_stereo, left, right) = ps.apply(stereo, k.stereo, ps.Signal { re: xre, im: xim }, e.kx + e.m);
+    xre = left.re;
+    xim = left.im;
+    let (right_buffer, end, right_pcm) = synthesis(right_synth, e.right_at, right.re, right.im, k, pcm, base, stride, outputs[1])?;
+    pcm = right_pcm;
+    e = Element { ...e, stereo: next_stereo, right: right_buffer, right_at: end };
+  }
+  let (next_buffer, next_at, next_pcm) = synthesis(buffer, at, xre, xim, k, pcm, base, stride, outputs[side])?;
   signals = signals.with(side, Signal { analysis: x2, w: w2, y: y2, synth: next_buffer, synth_at: next_at, ypos: ypos2, g_temp: g2, q_temp: q2 });
   return Ok((Element { ...e, signals: signals, data: data.with(side, d) }, next_pcm));
 }
@@ -1669,7 +1714,7 @@ function dequantize(own e: Element): Element {
 // Write 2048 samples of each channel of the element, at `base + n * stride + outputs[side]`.
 pub function apply(own e: Element, k: Kernel, own pcm: f32[], base: i32, stride: i32, outputs: [i32]): Result[(Element, f32[]), audio.AudioError] {
   e = ready_channels(e);
-  if (!fits(outputs.len(), e.signals.len(), pcm.len(), base, stride)) {
+  if (!fits(outputs.len(), e.signals.len() + (if (e.wide) { 1 } else { 0 }), pcm.len(), base, stride)) {
     return Err(audio.Buffer);
   }
   if (e.start && !e.ready) {
@@ -1682,8 +1727,8 @@ pub function apply(own e: Element, k: Kernel, own pcm: f32[], base: i32, stride:
   if (e.start) {
     e = dequantize(e);
   }
-  for side in 0..outputs.len() {
-    let (next, out) = channel(e, side, k, pcm, base, stride, outputs[side])?;
+  for side in 0..e.signals.len() {
+    let (next, out) = channel(e, side, k, pcm, base, stride, outputs)?;
     e = next;
     pcm = out;
   }

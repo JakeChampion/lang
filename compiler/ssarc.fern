@@ -1,6 +1,7 @@
 import "./ast";
 import "./sourcepos";
 import "./ir";
+import "./ireffects";
 import "./irtables";
 import "./ssa";
 import "./ssadeps";
@@ -3660,7 +3661,7 @@ function drop_fields(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Fun
 }
 
 function optimized_helper(h: irtables.LowerResult): irtables.LowerResult {
-  let optimized = ir.optimize_ops(h.ops, h.n_params, h.n_locals);
+  let optimized = ireffects.optimize_ops(h.name, h.ops, h.n_params, h.n_locals);
   return irtables.LowerResult { ...h, ops: optimized.ops, n_locals: optimized.n_locals };
 }
 
@@ -9888,7 +9889,7 @@ function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: ir
   e = Emit { ...e, r: place_views(e.r) };
   let unsuspended = irtables.no_unsuspended();
   if (susp.on && susp.rows.has(f.graph.name)) {
-    let before = ir.optimize_ops(e.r.ops, e.r.n_params, e.r.n_locals);
+    let before = ireffects.optimize_ops(e.r.name, e.r.ops, e.r.n_params, e.r.n_locals);
     unsuspended = irtables.Unsuspended { ops: before.ops, n_locals: before.n_locals };
     suspend.dump_state_if_asked(e.r, "before");
     e = Emit { ...e, r: suspend.transform_state(e.r, susp) };
@@ -9897,7 +9898,7 @@ function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: ir
       return e.r;
     }
   }
-  let optimized = ir.optimize_ops(e.r.ops, e.r.n_params, e.r.n_locals);
+  let optimized = ireffects.optimize_ops(e.r.name, e.r.ops, e.r.n_params, e.r.n_locals);
   return irtables.LowerState { ...e.r, ops: optimized.ops, n_locals: optimized.n_locals, unsuspended: unsuspended };
 }
 

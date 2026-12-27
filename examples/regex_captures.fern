@@ -7,7 +7,7 @@
 // `(` from 1, and a `(?<name>…)` group is ALSO reachable by name. None of this
 // is built into the language — it is ordinary Fern over the raw-byte matcher,
 // and it lowers on every backend (interp / x86-64 / arm64 / wasm).
-import "std/i32";
+import "std/number_parse";
 import "std/regex" as regex;
 import "std/result";
 import "std/string";
@@ -22,8 +22,8 @@ function main(): i32 {
 
   // Named extraction — `.group_named` resolves the label to its span. The
   // same groups are still positional: `.group_index("status")` is Some(3).
-  let status = i32.parse_i32(group_text(m, "status")).unwrap_or(0);  // 200
-  let ms = i32.parse_i32(group_text(m, "ms")).unwrap_or(0);  // 15
+  let status = group_text(m, "status").parse[i32]().unwrap_or(0);  // 200
+  let ms = group_text(m, "ms").parse[i32]().unwrap_or(0);  // 15
 
   // `${name}` template substitution: swap each `k=v` pair to `v=k`.
   let swapped = match (compiled("(?<k>\\w+)=(?<v>\\d+)").replace_all_groups("a=1 b=2", "${v}=${k}")) { Ok(text) => text, Err(e) => { eprint(e.to_string()); return 98; } };

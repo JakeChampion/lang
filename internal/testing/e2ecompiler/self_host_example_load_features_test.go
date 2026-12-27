@@ -655,7 +655,7 @@ print("ok")
 
 // loadH3Server is a std/serve server of HTTP/3: PORT CERT KEY.
 const loadH3Server = `import "std/http";
-import "std/i32";
+import "std/number_parse";
 import "std/platform";
 import "std/rand";
 import "std/result";
@@ -676,7 +676,7 @@ function handle(req: HttpRequest, plat: platform.Host): HttpResponse {
 
 function main(): i32 {
   let argv = args();
-  let port = i32.parse_i32(argv[1]).unwrap_or(0);
+  let port = argv[1].parse[i32]().unwrap_or(0);
   let Ok(cert) = read_file(argv[2]) else {
     return 2;
   };

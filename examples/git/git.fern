@@ -26,7 +26,7 @@ import "../../coreutils/lib/gnu";
 import "std/io";
 import "std/io_buffered";
 import "std/string";
-import "std/u64";
+import "std/number_parse";
 import "std/worker";
 import "core/cmp";
 import "core/map";
@@ -1623,7 +1623,7 @@ function short_length(s: store.Store, flag: string): i32 {
   while (i < flag.len() && flag[i] >= b'0' && flag[i] <= b'9') {
     i += 1;
   }
-  let Ok(magnitude) = u64.parse_u64(slice_unchecked(flag, start, i)) else {
+  let Ok(magnitude) = slice_unchecked(flag, start, i).parse[u64]() else {
     return 4;
   };
   let value = if (negative) { 0u64 - magnitude } else { magnitude };

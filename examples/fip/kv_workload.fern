@@ -1,5 +1,5 @@
 import "./kv_config_core";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 
 pub struct Config {
@@ -26,7 +26,7 @@ pub function universe(c: Config): i32 {
 }
 
 function number(argv: string[], at: i32): Option[i32] {
-  return match (i32.parse_i32(argv[at])) { Ok(n) => Some(n), Err(_) => None };
+  return match (argv[at].parse[i32]()) { Ok(n) => Some(n), Err(_) => None };
 }
 
 pub function parse(argv: string[]): Option[Config] {

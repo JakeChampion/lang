@@ -3,7 +3,7 @@
 // its left half "half", and a color glyph for each kind of paint.
 import "std/array";
 import "std/base64";
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -42,7 +42,7 @@ function near(got: string, want: string): boolean {
     return false;
   }
   for i in 0..4 {
-    let (x, y) = (i32.parse_i32(a[i]).unwrap_or(-99), i32.parse_i32(b[i]).unwrap_or(99));
+    let (x, y) = (a[i].parse[i32]().unwrap_or(-99), b[i].parse[i32]().unwrap_or(99));
     if ((x - y).abs() > 3) {
       return false;
     }
@@ -104,7 +104,7 @@ function test_transforms(): test.TestOutcome {
   let outside = [("G", 250, 500), ("H", 100, 900), ("I", 500, 750), ("J", 750, 500), ("K", 500, 250)];
   for line in color_vectors.boxes().split("\n") {
     let p = line.split(" ");
-    let v = p.drop(1).map((s: string): i32 => i32.parse_i32(s).unwrap_or(0));
+    let v = p.drop(1).map((s: string): i32 => s.parse[i32]().unwrap_or(0));
     out = out + wrong(f, [(p[0], (v[0] + v[2]) / 2 + 5, (v[1] + v[3]) / 2 + 5, "0,255,0,255")]);
   }
   for (c, x, y) in outside {

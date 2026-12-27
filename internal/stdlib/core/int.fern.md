@@ -13,11 +13,11 @@ Typed numeric parsers belong to the scalar modules. This module contains shared 
 ## Executable example
 
 ```fern test name=core-int-example
-import "std/i32";
+import "std/number_parse";
 
 function main(): i32 {
   if ((-42).to_string() != "-42" || (42).to_string_radix(16) != "2a") { return 1; }
-  match (i32.parse_i32_radix("2a", 16)) { Ok(n) => { if (n != 42) { return 2; } }, Err(_) => { return 3; } }
+  match ("2a".parse_radix[i32](16)) { Ok(n) => { if (n != 42) { return 2; } }, Err(_) => { return 3; } }
   return 0;
 }
 ```

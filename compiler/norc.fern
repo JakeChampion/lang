@@ -1,4 +1,5 @@
 import "./ast";
+import "./derive";
 import "./parser";
 import "./util";
 import "./sysreg";
@@ -7,14 +8,21 @@ import "std/string";
 // A `@norc` function allocates nothing and does no RC operation, so it can run
 // before the heap exists, in the top half of an interrupt handler, or on DMA
 // memory. Every value in it is a scalar, and it calls only `@norc` functions,
-// direct C imports and the raw memory intrinsics. The checker reports each breach as E102.
+// direct C imports and the raw memory intrinsics. It can return two to four
+// scalars as a tuple that its caller takes apart at once, because such a
+// result travels in registers. The checker reports each breach as E102.
 // `@interrupt` implies `@norc`, and E103 reports a handler of the wrong shape
 // or with a recursion.
 // `@early` implies `@norc` too, and E104 reports a hook of the wrong shape.
 
 // `methods` has the key of each method of a scalar that a `@norc` function
-// may call.
-struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[] }
+// may call. `tuples` has the key of each `@norc` function that returns a tuple.
+// `layouts` has the key of each function of `@derive(ffi.CLayout)` that takes
+// and returns scalars only.
+// `tables` has the name of each constant array of scalars.
+// `in_value` is true in the body of an `if` that gives a value, whose returns
+// give that value.
+struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[], tuples: string[], layouts: string[], tables: string[], in_value: boolean }
 
 // The breaches that the walk of a body finds, and the key of each function
 // that the body calls.
@@ -224,6 +232,18 @@ function interrupt_shape(mod: parser.Module, m: parser.FuncMark, what: string, m
   return out;
 }
 
+// The most scalars that a function returns in registers.
+const MAX_RESULTS: i32 = 4;
+
+// `ty` is a tuple of two to four scalars.
+pub function scalar_tuple(ty: string): boolean {
+  if (!ty.starts_with("(") || !ty.ends_with(")")) {
+    return false;
+  }
+  let parts = ty.remove_prefix("(").remove_suffix(")").split(", ");
+  return parts.len() >= 2 && parts.len() <= MAX_RESULTS && parts.all(scalar);
+}
+
 pub function scalar(ty: string): boolean {
   return util.has_str(["i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "usize", "f32", "f64", "boolean", "char"], ty);
 }
@@ -235,7 +255,7 @@ pub function intrinsics(): string[] {
     "__load_u8", "__load_i32", "__load_i64", "__load_ptr", "__store_u8", "__store_i32", "__store_i64", "__store_ptr",
     "__mmio_load8", "__mmio_load16", "__mmio_load32", "__mmio_load64", "__mmio_store8", "__mmio_store16", "__mmio_store32", "__mmio_store64",
     "__mem_load8", "__mem_load16", "__mem_load32", "__mem_load64", "__mem_store8", "__mem_store16", "__mem_store32", "__mem_store64",
-    "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64",
+    "__fence", "__wfi", "__hvc", "__smc", "__boot_info", "__sysreg_read", "__sysreg_write", "__cache_clean", "__cache_flush", "__cache_sync_code", "__atomic_load_acquire", "__atomic_store_release", "__atomic_fetch_add", "__atomic_cas", "__secondary_entry", "__user_run", "__tlb_flush", "__tlb_flush_all", "__breakpoint", "__irq_mask", "__irq_unmask", "__irq_wait", "__irq_pending", "__port_in8", "__port_in16", "__port_in32", "__port_out8", "__port_out16", "__port_out32", "__clz32", "__clz64", "__ctz32", "__ctz64", "__popcount32", "__popcount64", "__mulhi_u64",
     "f32_bits", "f32_from_bits", "f64_bits", "f64_from_bits", "__abs_f64", "__sqrt_f64", "__floor_f64", "__ceil_f64", "__round_f64", "__trunc_f64", "__fma_f64", "__fma_f32",
   ];
 }
@@ -274,18 +294,35 @@ pub function diags(mod: parser.Module): util.Diag[] {
     }
   }
   let methods = scalar_methods(mod, rule);
+  let tuples = tuple_functions(mod, rule);
+  let layouts = mod.funcs.filter(derive.clayout_scalar_function).map((fd: ast.FuncDecl): string => method_key(fd.receiver_type, fd.name));
+  let tables = mod.funcs.filter((fd: ast.FuncDecl): boolean => fd.is_const && fd.ret_type.ends_with("[]") && scalar(fd.ret_type.remove_suffix("[]"))).map((fd: ast.FuncDecl): string => fd.name);
   let bodies: Body[] = [];
   for m in rule {
     for fd in mod.funcs {
       if (marks_function(fd, m)) {
-        let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods }, m, Found { diags: out, calls: [] });
+        let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods, tuples: tuples, layouts: layouts, tables: tables, in_value: false }, m, Found { diags: out, calls: [] });
         out = found.diags;
-        let key = if (fd.receiver_name.len() > 0) { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
-        bodies = bodies.append(Body { mark: m, key: key, calls: found.calls });
+        bodies = bodies.append(Body { mark: m, key: function_key(fd), calls: found.calls });
       }
     }
   }
   return recursion_diags(bodies, out);
+}
+
+// The key of `fd` in the calls that a body makes.
+function function_key(fd: ast.FuncDecl): string {
+  return if (fd.receiver_name.len() > 0) { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
+}
+
+function tuple_functions(mod: parser.Module, rule: parser.FuncMark[]): string[] {
+  let out: string[] = [];
+  for fd in mod.funcs {
+    if (scalar_tuple(fd.ret_type) && marked_by(rule, fd)) {
+      out = out.append(function_key(fd));
+    }
+  }
+  return out;
 }
 
 struct Body { mark: parser.FuncMark, key: string, calls: string[] }
@@ -403,8 +440,8 @@ function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: 
       out = bad(cx, "takes \"" + p.name + "\" of type " + p.type_name + ", which is not a scalar", p.line, p.col, out);
     }
   }
-  if (fd.ret_type != "void" && !scalar(fd.ret_type)) {
-    out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar", m.line, m.col, out);
+  if (fd.ret_type != "void" && !scalar(fd.ret_type) && !scalar_tuple(fd.ret_type)) {
+    out = bad(cx, "returns " + fd.ret_type + ", which is not a scalar or a tuple of two to four scalars", m.line, m.col, out);
   }
   return check_block(fd.body, cx, out);
 }
@@ -419,7 +456,10 @@ function check_block(body: ast.Stmt[], cx: Ctx, own out: Found): own Found {
 function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
   match (s) {
     ast.StmtVar(v) => {
-      if (v.type_name.len() > 0 && !scalar(v.type_name)) {
+      if (ast.destructures(v) && v.destr.at.len() == 0) {
+        return check_results(v.init, cx, out);
+      }
+      if (!ast.destructures(v) && v.type_name.len() > 0 && !scalar(v.type_name)) {
         out = bad(cx, "declares \"" + v.name + "\" of type " + v.type_name + ", which is not a scalar", v.line, v.col, out);
       }
       return check_expr(v.init, cx, out);
@@ -431,10 +471,19 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
       return check_expr(a.value, cx, out);
     },
     ast.StmtExpr(e) => {
-      return check_expr(e.value, cx, out);
+      return check_results(e.value, cx, out);
     },
     ast.StmtReturn(r) => {
-      return check_expr(r.value, cx, out);
+      if (cx.in_value) {
+        return check_expr(r.value, cx, out);
+      }
+      if let ast.ExprTuple(t) = r.value {
+        for part in t.elements {
+          out = check_expr(part, cx, out);
+        }
+        return out;
+      }
+      return check_results(r.value, cx, out);
     },
     ast.StmtIf(i) => {
       out = check_expr(i.cond, cx, out);
@@ -539,12 +588,54 @@ function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
       return check_expr(u.operand, cx, out);
     },
     ast.ExprCall(c) => {
+      if (util.has_str(cx.tuples, called_key(c))) {
+        out = bad(cx, "must take the results of \"" + result_name(c) + "\" apart at once, as in `let (a, b) = f();`", c.line, c.col, out);
+      }
       return check_call(c, cx, out);
+    },
+    ast.ExprIndex(ix) => {
+      if (!constant_table(ix.array, cx)) {
+        return bad(cx, "may use an index only on a constant array of scalars", ix.line, ix.col, out);
+      }
+      return check_expr(ix.index, cx, out);
     },
     _ => {
       return bad(cx, "may not use " + form(e), ast.expr_line(e), ast.expr_col(e), out);
     }
   }
+}
+
+function constant_table(e: ast.Expr, cx: Ctx): boolean {
+  if let ast.ExprIdent(id) = e {
+    return util.has_str(cx.tables, id.name);
+  }
+  return false;
+}
+
+// `e` stands where the results of a function are taken apart, passed on or
+// dropped, so no tuple is made.
+function check_results(e: ast.Expr, cx: Ctx, own out: Found): own Found {
+  if let ast.ExprCall(c) = e {
+    return check_call(c, cx, out);
+  }
+  return check_expr(e, cx, out);
+}
+
+function called_key(c: ast.ExprCall): string {
+  if let ast.ExprIdent(id) = c.callee {
+    return id.name;
+  }
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return method_key(receiver_type(fa.obj), fa.field);
+  }
+  return "";
+}
+
+function result_name(c: ast.ExprCall): string {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    return fa.field;
+  }
+  return util.mangled_name(called_key(c));
 }
 
 // The body of an `if` that gives a value. The parser makes such an `if` a
@@ -562,7 +653,7 @@ function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
 
 function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
   if let Some(body) = value_if(c) {
-    return check_block(body, cx, out);
+    return check_block(body, Ctx { ...cx, in_value: true }, out);
   }
   match (c.callee) {
     ast.ExprIdent(id) => {
@@ -572,6 +663,9 @@ function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
       out = Found { ...out, calls: out.calls.append(id.name) };
     },
     ast.ExprFieldAccess(fa) => {
+      if (layout_call(fa, cx)) {
+        return check_args(c, cx, out);
+      }
       let key = method_key(receiver_type(fa.obj), fa.field);
       if (!util.has_str(cx.methods, key)) {
         return bad(cx, "may call a method only when it is a `@norc` method of a scalar, not \"" + fa.field + "\"", c.line, c.col, out);
@@ -582,10 +676,22 @@ function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
       return bad(cx, "may not call a function value", c.line, c.col, out);
     }
   }
+  return check_args(c, cx, out);
+}
+
+function check_args(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
   for i in register_args(c)..c.args.len() {
     out = check_expr(c.args[i], cx, out);
   }
   return out;
+}
+
+// `fa` names a derived function of a struct, as in `Voice.c_load_pitch(v)`.
+function layout_call(fa: ast.ExprFieldAccess, cx: Ctx): boolean {
+  if let ast.ExprIdent(id) = fa.obj {
+    return id.ty.len() == 0 && util.has_str(cx.layouts, method_key(id.name, fa.field));
+  }
+  return false;
 }
 
 // The register of a system-register intrinsic is a literal that the
@@ -627,9 +733,6 @@ function form(e: ast.Expr): string {
     },
     ast.ExprFieldAccess(_) => {
       return "a field access";
-    },
-    ast.ExprIndex(_) => {
-      return "an index";
     },
     ast.ExprSlice(_) => {
       return "a slice";

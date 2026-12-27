@@ -33,7 +33,7 @@ The `std parse limits` suite runs natively on x86-64 and on arm64 under QEMU, an
 - `json.decode_with_depth` reads a record that holds an array of records with an array each at a limit of 4, and refuses it at a limit of 3. `json.decode_array_with_depth` reads an array at a limit of 1 and refuses it at a limit of 0.
 - With a limit of 5, the grammar of nested parentheses parses 4 levels. With a limit of 4, it refuses them. A limit of 100000 gives the limit of the module.
 - `utf8.from_bytes` refuses a truncated sequence, an overlong encoding, and a surrogate, and accepts a valid three-byte sequence.
-- `parse_i32` refuses a value above the range and below it, and accepts the maximum.
+- `parse[i32]` refuses a value above the range and below it, and accepts the maximum.
 - A two-billion width and a fourteen-digit width pad to one million bytes, an eleven-digit precision stays within that bound, and a small width is unchanged.
 - Two fuzz runs of 2000 iterations each drive `json.parse` and `utf8.from_bytes` with mutated seeds. Every input must answer a result or an error, and a decoded string must keep its byte length.
 

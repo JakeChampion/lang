@@ -28,8 +28,8 @@ function show[T:Display](value:T):string {return value.to_string();}
 function main():i32 {write(show(Label {text:"label"}));return 0;}`, "label", nil},
 		{"function-value", `function convert(value:i32):string {return value.to_string();}
 function main():i32 {let f:(i32)=>string=convert;write(f(args().len()+6));return 0;}`, "7", []string{"f32", "f64", "char"}},
-		{"module-free-function", `import "std/i32";
-function main():i32 {match(i32.parse_i32_radix("7",10)){Ok(value)=>write(value.to_string()),Err(_)=>{return 1;}}return 0;}`, "7", nil},
+		{"module-free-function", `import "std/number_parse";
+function main():i32 {match("7".parse_radix[i32](10)){Ok(value)=>write(value.to_string()),Err(_)=>{return 1;}}return 0;}`, "7", nil},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

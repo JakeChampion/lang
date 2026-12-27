@@ -9,6 +9,19 @@ import (
 func TestNoRCAcceptsScalarCode(t *testing.T) {
 	src := `const UART: usize = 4096;
 @norc
+function split(n: i32): (i32, i64) {
+  if (n > 9) {
+    return split(n - 1);
+  }
+  return (n, 1i64);
+}
+@norc
+function joined(n: i32): i32 {
+  let (a, b) = split(n);
+  split(a);
+  return a + b as i32;
+}
+@norc
 function put(b: i32): void {
   unsafe {
     while ((__mmio_load32(UART + 24) & 32) != 0) {

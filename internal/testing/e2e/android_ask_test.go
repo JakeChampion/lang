@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 40\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 41\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -39,12 +39,12 @@ func TestAndroidAskModules(t *testing.T) {
 		{"calc_test.fern", "# pass 3\n"},
 		{"document_test.fern", "# pass 3\n"},
 		{"markdown_test.fern", "# pass 6\n"},
-		{"passages_test.fern", "# pass 4\n"},
+		{"passages_test.fern", "# pass 5\n"},
 		{"score_test.fern", "# pass 3\n"},
 		{"store_test.fern", "# pass 9\n"},
 		{"tools_test.fern", "# pass 11\n"},
 		{"weather_test.fern", "# pass 3\n"},
-		{"websearch_test.fern", "# pass 5\n"},
+		{"websearch_test.fern", "# pass 6\n"},
 	} {
 		t.Run(m.name, func(t *testing.T) {
 			out := askProgram(t, m.name)

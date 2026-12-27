@@ -1,6 +1,6 @@
 import "std/test";
 import "std/string";
-import "std/i32";
+import "std/number_parse";
 
 enum Edit {
   Keep(i32, i32),
@@ -344,7 +344,7 @@ function parse_header(h: string): Result[i32[], string] {
   let out: i32[] = [];
   let raw: string[] = [a_nums[0], a_nums[1], b_nums[0], b_nums[1]];
   for k in 0..4 {
-    match (i32.parse_i32(raw[k])) {
+    match (raw[k].parse[i32]()) {
       Err(_) => {
         return Err("non-numeric range in: " + h);
       },

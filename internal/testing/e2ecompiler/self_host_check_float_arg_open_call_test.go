@@ -121,8 +121,17 @@ function main(): i32 {
     return 10;
   }
   let m = pr(mk(idt(2) + 1), mk(2.5));
-  if (m.v / 4.0 != 0.75 || pr(mk(-idt(2)), mk(2.5)).v / 4.0 != -0.5 || gr(mk(idt(2) + 1), 2.5) / 4.0 != 0.75) {
+  if (m.v / 4.0 != 0.75f32 || pr(mk(-idt(2)), mk(2.5)).v / 4.0 != -0.5 || gr(mk(idt(2) + 1), 2.5) / 4.0 != 0.75) {
     return 12;
+  }
+  if (pr([idt(2) + 1], [2.5])[0] / 4.0 != 0.75 || pr(Box { v: idt(2) + 1 }, Box { v: 2.5 }).v / 4.0 != 0.75) {
+    return 13;
+  }
+  let narrow: f32 = mk(3).v;
+  let element: f32 = mk([2.5]).v[0];
+  let part: Box[f32] = m;
+  if (narrow / 4.0f32 != 0.75f32 || element != 2.5f32 || part.v / 4.0f32 != 0.75f32) {
+    return 14;
   }
   let u = pr(idt(2) + 1, 3);
   let w: u8 = u;
@@ -140,6 +149,27 @@ const floatJoinedPartsBefore = "struct Box[T] { v: T }\nfunction idt[T](v: T): T
 // where the call has no destination and is not the value of a `let` (#21304).
 func TestSelfHostCheckFloatJoinedCallPartsAgreeWithGo(t *testing.T) {
 	linesAgreeWithGo(t, floatJoinedPartsBefore, floatArgOpenCallAfter, []string{
+		"print(pr([idt(2) + 1], [2.5])[0]);",
+		"print(pr([-idt(2)], [2.5])[0]);",
+		"print(pr([1, 2.5], [idt(2) + 1])[1]);",
+		"print(pr([[idt(2) + 1]], [[2.5]])[0][0]);",
+		"let u: u8 = 1; print(pr([idt(2) + 1], [u])[0]);",
+		"print(pr(Box { v: idt(2) + 1 }, Box { v: 2.5 }).v);",
+		"print(pr((idt(2) + 1, 1), (2.5, 1)).0);",
+		"let z: f32 = pr(mk(2), mk(2.5)).v;",
+		"let x: f32 = mk(2).v;",
+		"let x: f32 = idt(mk(2)).v;",
+		"let x: f64 = 1.0 + mk(2).v;",
+		"let x: u8 = mk([2]).v[0];",
+		"let x: f32 = mk([2.5]).v[0];",
+		"let q = [idt(2) + 1]; let z: u8[] = q;",
+		"let q = pr([idt(2) + 1], [2.5]); let z: f32[] = q;",
+		"let q = pr(idt(2) + 1, 2.5); let z: f32 = q;",
+		"let q = pr(mk(idt(2) + 1), mk(2.5)); let z: Box[f32] = q;",
+		"let q = pr(Box { v: idt(2) + 1 }, Box { v: 2.5 }); let z: Box[f32] = q;",
+		"let q = pr((mk(2), 1), (mk(2.5), 1)); let z: (Box[f32], i32) = q;",
+		"let q = pr(idt(2) + 1.0, idt(2)); print(q / 4.0);",
+		"let b = idt(mk(2)); let f = gr(b, 2.5);",
 		"print(pr(mk(2), mk(2.5)).v);",
 		"print(pr([2], [2.5])[0]);",
 		"print(pr(Box { v: 2 }, Box { v: 2.5 }).v);",

@@ -12,8 +12,8 @@
 // query. It stops after SECONDS.
 import "std/clock";
 import "std/hex";
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "../discovery";
 
 function usage(): i32 {
@@ -29,16 +29,16 @@ function main(): i32 {
   let Ok(address) = net.ip_parse(argv[2]) else {
     return usage();
   };
-  let Ok(port) = i32.parse_i32(argv[3]) else {
+  let Ok(port) = argv[3].parse[i32]() else {
     return usage();
   };
   let Ok(key) = hex.decode(argv[4]) else {
     return usage();
   };
-  let Ok(seconds) = i32.parse_i32(argv[5]) else {
+  let Ok(seconds) = argv[5].parse[i32]() else {
     return usage();
   };
-  let Ok(iface) = i32.parse_i32(argv[6]) else {
+  let Ok(iface) = argv[6].parse[i32]() else {
     return usage();
   };
   let b = match (discovery.open(discovery.service(argv[1], port, key, [address]), iface)) {

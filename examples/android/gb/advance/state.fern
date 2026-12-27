@@ -72,8 +72,9 @@ pub const SHIFT_CARRY: i32 = 18;
 // 1 while the processor waits for an interrupt.
 pub const HALTED: i32 = 48;
 
-// The cycles since `run` started.
-pub const SPENT: i32 = 49;
+// The cycles that a call of the system took and that the clock did not
+// count yet.
+pub const OWED: i32 = 49;
 
 // 1 while the program waits in the call 4 or 5 of the system.
 pub const WAITING: i32 = 50;
@@ -115,6 +116,24 @@ pub const ROM_BYTES: i32 = 141;
 pub const UNTIL: i32 = 142;
 
 // video.fern names the words from 144 to 148.
+
+// The cycles that the accesses to slow memory added to an instruction.
+pub const PENALTY: i32 = 153;
+
+// The cycles that the cartridge is ahead of the processor with the
+// instructions that it reads.
+pub const AHEAD: i32 = 161;
+
+// The byte offset of the cycles of an access to each region of the
+// address space: 16 bytes for an access that follows the one before it,
+// and 16 for an access that follows none. waits.fern sets them.
+pub const COSTS: i32 = 0x400;
+
+// The filter of the sound. audio.fern names the words from 154 to 160.
+pub const FILTER: i32 = 154;
+
+// The word that tells the form of a state of the machine.
+pub const FORM: i32 = 152;
 
 pub function get(g: Gba, word: i32): i32 {
   unsafe {

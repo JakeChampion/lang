@@ -40,7 +40,7 @@ func TestF32ParserCorrectlyRounded(t *testing.T) {
 			}
 		}
 	}
-	source.WriteString("];\nlet index: i32 = 0;\nfor c in cases {\nmatch (f32.parse_f32(c.text)) {\n")
+	source.WriteString("];\nlet index: i32 = 0;\nfor c in cases {\nmatch (c.text.parse[f32]()) {\n")
 	source.WriteString("Ok(n) => { if (c.ranged || f32_bits(n) != c.bits) { print(index); return 1; } },\n")
 	source.WriteString("Err(e) => { if (!c.ranged) { print(index); return 2; } match (e) { number_parse.OutOfRange => {}, _ => { return 3; } } }\n")
 	source.WriteString("}\nindex = index + 1;\n}\nreturn 0;\n}\n")

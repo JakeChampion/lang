@@ -5,15 +5,15 @@ import "std/audio/aac/dsp";
 import "std/audio/pcm";
 import "std/bench";
 import "std/io";
-import "std/i32";
+import "std/number_parse";
 import "core/cmp";
 import "std/clock";
 
-struct Pass { decoder: aac.Decoder, output: f32[], frames: i64, packets: i32, observed: i32 }
+struct Pass { decoder: aac.Decoder, output: f32[], frames: i64, samples: i64, packets: i32, observed: i32 }
 
 // Decodes every ADTS frame of the file into the reusable output of the state.
 function pass(own state: Pass, input: [u8]): Result[Pass, pcm.AudioError] {
-  let Pass { decoder, output, frames, packets, observed } = state;
+  let Pass { decoder, output, frames, samples, packets, observed } = state;
   let limits = pcm.default_limits();
   let at = 0;
   while (at < input.len()) {
@@ -21,18 +21,19 @@ function pass(own state: Pass, input: [u8]): Result[Pass, pcm.AudioError] {
     decoder = next;
     output = frame.samples;
     frames += frame.frames as i64;
+    samples += frame.frames as i64 * (frame.channels as i64);
     packets += 1;
     observed ^= f32_bits(output[0]);
     at += frame.bytes_read;
   }
-  return Ok(Pass { decoder: decoder, output: output, frames: frames, packets: packets, observed: observed });
+  return Ok(Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed });
 }
 
 struct Timed { state: Pass, times: i64[] }
 
 // Decodes every frame of the file in each round and records the time of each frame decode.
 function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Result[Timed, pcm.AudioError] {
-  let Pass { decoder, output, frames, packets, observed } = state;
+  let Pass { decoder, output, frames, samples, packets, observed } = state;
   let limits = pcm.default_limits();
   let times: i64[] = [];
   for _ in 0..count {
@@ -61,7 +62,7 @@ function time_frames(own state: Pass, input: [u8], rounds: i32, count: i32): Res
   if (index != count) {
     return Err(pcm.AudioError.Buffer);
   }
-  return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, packets: packets, observed: observed }, times: cmp.sort(times) });
+  return Ok(Timed { state: Pass { decoder: decoder, output: output, frames: frames, samples: samples, packets: packets, observed: observed }, times: cmp.sort(times) });
 }
 
 // Decodes the file once with a fresh decoder and returns its interleaved PCM as little-endian f32 bytes.
@@ -89,7 +90,7 @@ function peak_rss(): i32 {
   for line in status.split("\n") {
     if (line.starts_with("VmHWM:")) {
       for part in line.split(" ") {
-        let value = i32.parse_i32_radix(part, 10).unwrap_or(0);
+        let value = part.parse_radix[i32](10).unwrap_or(0);
         if (value > 0) {
           return value;
         }
@@ -105,7 +106,7 @@ function rounds_of(argv: [string]): i32 {
   if (argv.len() != 3 && argv.len() != 4) {
     return 0;
   }
-  let rounds = i32.parse_i32_radix(argv[2], 10).unwrap_or(0);
+  let rounds = argv[2].parse_radix[i32](10).unwrap_or(0);
   return if (rounds < 1 || rounds > 100000) { 0 } else { rounds };
 }
 
@@ -136,8 +137,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   let Ok(decoder) = aac.create(c, pcm.default_limits()) else {
     return 3;
   };
-  let channels = c.channels;
-  let state = Pass { decoder: decoder, output: dsp.zeros(1024 * 4 * channels), frames: 0i64, packets: 0, observed: 0 };
+  let state = Pass { decoder: decoder, output: dsp.zeros(1024 * 4 * 2 * c.channels), frames: 0i64, samples: 0i64, packets: 0, observed: 0 };
   for _ in 0..4 {
     let Ok(next) = pass(state, input) else {
       return 4;
@@ -151,7 +151,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
     return 5;
   }
   let count = observations as i32;
-  state = Pass { ...state, frames: 0i64, packets: 0 };
+  state = Pass { ...state, frames: 0i64, samples: 0i64, packets: 0 };
   let allocs = bench.alloc_count();
   let fresh = bench.bump_bytes();
   let started = clock.monotonic_nanos();
@@ -168,7 +168,7 @@ function measure(input: [u8], c: config.Config, rounds: i32): i32 {
   if (state.frames != expected * (rounds as i64) || state.packets != count) {
     return 5;
   }
-  let samples = state.frames * (channels as i64);
+  let samples = state.samples;
   let Ok(timed) = time_frames(state, input, rounds, count) else {
     return 4;
   };

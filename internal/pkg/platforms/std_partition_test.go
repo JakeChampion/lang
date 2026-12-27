@@ -140,6 +140,8 @@ var stdlibModuleReach = map[string]string{
 	"std/audio/aac/dsp":                       "",
 	"std/audio/aac/ics":                       "",
 	"std/audio/aac/sbr":                       "",
+	"std/audio/aac/ps":                        "",
+	"std/audio/aac/sbr_codes":                 "",
 	"std/audio/aac/sbr_tables":                "",
 	"std/audio/aac/stereo":                    "",
 	"std/audio/aac/tables":                    "",

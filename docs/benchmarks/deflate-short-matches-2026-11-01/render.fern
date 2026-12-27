@@ -1,6 +1,5 @@
 import "../../../examples/fractal/fractal";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/result";
 
 function main(): i32 {
@@ -8,9 +7,9 @@ function main(): i32 {
   if (argv.len() != 5) {
     return 1;
   }
-  let z: i32 = i32.parse_i32(argv[1]).unwrap_or(-1);
-  let x: i64 = i64.parse_i64(argv[2]).unwrap_or(-1);
-  let y: i64 = i64.parse_i64(argv[3]).unwrap_or(-1);
+  let z: i32 = argv[1].parse[i32]().unwrap_or(-1);
+  let x: i64 = argv[2].parse[i64]().unwrap_or(-1);
+  let y: i64 = argv[3].parse[i64]().unwrap_or(-1);
   match (fractal.render_reference(z, x, y)) {
     Ok(tile) => {
       match (write_file_bytes(argv[4], tile.png)) {
