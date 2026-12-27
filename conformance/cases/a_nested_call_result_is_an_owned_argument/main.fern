@@ -1,0 +1,36 @@
+// A call that is an argument gives an owned value when no name holds what
+// the result has. The nested form has the same rule as a `let` for the
+// result of the inner call.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): void {}
+
+struct Box { h: Handle }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function make(fd: i32): Handle {
+  return Handle { fd: fd };
+}
+
+function wrap(h: Handle): Box {
+  return Box { h: h };
+}
+
+function (own b: Box) done(): i32 {
+  return b.h.fd;
+}
+
+function consume(own h: Handle): i32 {
+  return h.fd;
+}
+
+function main(): void {
+  print(consume(id(make(1))));
+  print(wrap(make(2)).done());
+  print(id(id(wrap(id(make(3))))).done());
+  let h = make(4);
+  print(wrap(h).done());
+}
