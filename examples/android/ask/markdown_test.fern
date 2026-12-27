@@ -38,7 +38,8 @@ function shown(text: string): string {
         "P " + parts.join(" / ")
       },
       markdown.Item(depth, mark, spans) => "I" + depth.to_string() + " " + mark + " " + line(spans),
-      markdown.Code(text) => "C " + text.replace("\n", " / "),
+      markdown.Code(language, text) => "C[" + language + "] " + text.replace("\n", " / "),
+      markdown.Table(head, rows) => "T " + [head].concat(rows).map((row: markdown.Span[][]): string => row.map(line).join(" ; ")).join(" / "),
       markdown.Rule => "R",
     });
   }
@@ -78,7 +79,7 @@ function test_incomplete_spans(): test.TestOutcome {
 
 function test_blocks(): test.TestOutcome {
   let text = "# Ferns\n\nA fern is a plant.\nIt has **fronds**.\n\n- one\n- two\n  - deep\n1. first\n2) second\n\n---\n### Small\n```fern\nlet a = 1;\n\n  print(a);\n```\nThe end.";
-  let want = "H1 Ferns\nP A fern is a plant. / It has {B:fronds}.\nI0 • one\nI0 • two\nI1 • deep\nI0 1. first\nI0 2. second\nR\nH3 Small\nC let a = 1; /  /   print(a);\nP The end.";
+  let want = "H1 Ferns\nP A fern is a plant. / It has {B:fronds}.\nI0 • one\nI0 • two\nI1 • deep\nI0 1. first\nI0 2. second\nR\nH3 Small\nC[fern] let a = 1; /  /   print(a);\nP The end.";
   return test.assert_eq(shown(text), want);
 }
 
@@ -86,7 +87,30 @@ function test_blocks(): test.TestOutcome {
 // text, and an empty text has no blocks.
 function test_odd_blocks(): test.TestOutcome {
   let got = [shown("Start\n```\ncode"), shown("#hashtag\n-5 degrees\n1.5 litres\n2026. A year"), markdown.blocks("").len().to_string(), markdown.blocks("\n\n").len().to_string()];
-  return test.assert_eq(got.join("\n--\n"), "P Start\nC code\n--\nP #hashtag / -5 degrees / 1.5 litres / 2026. A year\n--\n0\n--\n0");
+  return test.assert_eq(got.join("\n--\n"), "P Start\nC[] code\n--\nP #hashtag / -5 degrees / 1.5 litres / 2026. A year\n--\n0\n--\n0");
+}
+
+// A table has a header, a line of dashes and rows. Each row has the
+// cells of the header: a short row gets empty cells, and a long row
+// loses cells. A row with no line of dashes below it is a paragraph.
+function test_tables(): test.TestOutcome {
+  let got = [
+    shown("Compare:\n| Plant | Height | Light |\n|---|:--:|--:|\n| **Fern** | 1 m | Shade |\n| Oak | 20 m |\n| Moss | 2 cm | Shade | more |\nThe end."),
+    shown("| A \\| B | `c` |\n| --- | --- |"),
+    shown("| not | a table |\nnext line"),
+    shown("```\n| a | b |\n|---|---|\n```"),
+    shown("|\n|---|"),
+    markdown.spoken("| Plant | Height |\n|---|---|\n| Fern | 1 m |"),
+  ];
+  let want = [
+    "P Compare:\nT Plant ; Height ; Light / {B:Fern} ; 1 m ; Shade / Oak ; 20 m ;  / Moss ; 2 cm ; Shade\nP The end.",
+    "T A | B ; {C:c}",
+    "P | not | a table | / next line",
+    "C[] | a | b | / |---|---|",
+    "P | / |---|",
+    "Plant, Height\nFern, 1 m",
+  ];
+  return test.assert_eq(got.join("\n--\n"), want.join("\n--\n"));
 }
 
 function test_spoken(): test.TestOutcome {
@@ -100,6 +124,7 @@ function main(): i32 {
   r = r.it("spans that are not complete", test_incomplete_spans);
   r = r.it("the blocks of a text", test_blocks);
   r = r.it("blocks that are odd or not complete", test_odd_blocks);
+  r = r.it("a table has a header and rows of the same width", test_tables);
   r = r.it("the words of a text for a voice", test_spoken);
   return r.finish();
 }

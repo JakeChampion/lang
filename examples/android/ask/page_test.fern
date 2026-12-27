@@ -18,6 +18,7 @@ import "std/i32";
 import "std/result";
 import "std/test";
 import "std/worker";
+import "./document";
 import "./page";
 import "./actions";
 import "./store";
@@ -441,6 +442,76 @@ function test_links(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "|https://www.wired.com|true|true|false|false");
 }
 
+// A table shows its cells and not its bars. A block of code shows its
+// language, and its Copy button asks for only the code. With ASK_UI_PNG,
+// the test saves the picture of the page in that directory.
+function test_tables_and_code(): test.TestOutcome {
+  let answer = "Compare:\n\n| Plant | Height | Light |\n|---|---|---|\n| **Fern** | 1 m | Shade |\n| Oak | 20 m | Sun |\n\n```python\nprint(1)\n```\n\n```\nplain\n```";
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Which plant?", answer)], hears: true, voice: page.VOICE_QUIET };
+  let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
+  if let Some(dir) = env("ASK_UI_PNG") {
+    let fr = sim.picture(s);
+    let saved = testkit.save_png(fr, dir + "/table.png");
+    draw.release(fr);
+  }
+  let order = [at(s, "Compare:"), at(s, "Plant"), at(s, "Height"), at(s, "Light"), at(s, "Fern"), at(s, "1 m"), at(s, "Shade"), at(s, "Oak"), at(s, "20 m"), at(s, "Sun"), at(s, "python"), at(s, "print(1)"), at(s, page.CODE_LABEL), at(s, "plain")];
+  let rises = true;
+  for i in 1..order.len() {
+    rises = rises && order[i - 1] >= 0 && order[i] > order[i - 1];
+  }
+  let marks = sim.texts(s).join("\n");
+  // The first Copy button of the page is that of the first block of code.
+  s = sim.tap(s, page.COPY_LABEL);
+  let got = [rises.to_string(), marks.contains("|").to_string(), marks.contains("---").to_string(), marks.contains("```").to_string(), s.shell.app.clip];
+  return test.assert_eq(got.join(" "), "true false false false print(1)");
+}
+
+// The list of the conversations has a search, which finds a word that is
+// only in an answer. A pin puts a conversation first, and a title names
+// it. They stay after the process stops. Share gives the conversation as
+// Markdown to a different app.
+function test_the_list_of_conversations(): test.TestOutcome {
+  let talks = new_dir("listed");
+  let offer = new_dir("offer") + "/text";
+  let sys = page.System { ...searches(""), share: (text: string): boolean => write_file(offer, text).is_ok() };
+  let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
+  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.READY);
+  s = sim.tap(s, page.TALKS_LABEL);
+  let all = shown_list(s);
+  s = sim.type_in(s, "find", "paris");
+  let found = shown_list(s) + " " + sim.shows(s, "I am vegetarian.").to_string();
+  s = sim.type_in(s, "find", "no such word");
+  let none = shown_list(s) + sim.texts(s).join(" ").contains(page.NO_MATCH).to_string();
+  s = sim.type_in(s, "find", "");
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 1), page.PIN_LABEL);
+  let pinned = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.RENAME_LABEL);
+  let before = s.shell.app.title;
+  s = sim.tap(sim.type_in(s, "title", "Capitals"), page.SAVE_LABEL);
+  let named = shown_list(s) + " " + sim.shows(s, "Capitals").to_string();
+  s = sim.frame(sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.SHARE_LABEL));
+  let text = read_file(offer).unwrap_or("");
+  let shared = [text.starts_with("# Capitals\n\n**Question:** What is the capital of France?\n\nParis.").to_string(), text.contains("<think>").to_string()].join(" ");
+  s = sim.event(s, android.Destroy);
+  s = sim.tap(ready_in(talks, sys), page.TALKS_LABEL);
+  let later = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.UNPIN_LABEL);
+  let unpinned = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.event(s, android.Destroy);
+  let got = [all, found, none, pinned, before, named, shared, later, unpinned];
+  let want = ["I am vegetarian.,What is the capital of France?", "What is the capital of France? false", "true", "What is the capital of France?,I am vegetarian. true", "What is the capital of France?", "Capitals,I am vegetarian. true", "true false", "Capitals,I am vegetarian. true", "I am vegetarian.,Capitals false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The titles of the list of the conversations on the page of `s`.
+function shown_list(s: sim.Sim[page.Page, page.Msg]): string {
+  let out: string[] = [];
+  for item in s.shell.app.list {
+    out = out.append(item.title);
+  }
+  return out.join(",");
+}
+
 // A page with a model and no conversation shows the hint.
 function test_the_hint_shows(): test.TestOutcome {
   let s = ready();
@@ -545,9 +616,9 @@ function test_conversations_are_kept(): test.TestOutcome {
   s = sim.tap(s, "What is a fern?");
   let p = s.shell.app;
   let open = [p.listing.to_string(), p.talk.to_string(), p.past.len().to_string(), p.past[0].question, p.prompt, sim.shows(s, "Why?").to_string()].join(" ");
-  s = sim.tap_nth(sim.tap(s, page.TALKS_LABEL), page.DELETE_LABEL, 0);
+  s = sim.tap(sim.tap_nth(sim.tap(s, page.TALKS_LABEL), page.MORE_LABEL, 0), page.DELETE_LABEL);
   let less = kept_in(talks) + " " + s.shell.app.talk.to_string();
-  s = sim.tap(s, page.DELETE_LABEL);
+  s = sim.tap(sim.tap(s, page.MORE_LABEL), page.DELETE_LABEL);
   let q = s.shell.app;
   let none = [kept_in(talks), q.talk.to_string(), q.prompt, q.past.len().to_string(), q.listing.to_string(), sim.texts(s).join(" ").contains(page.NO_TALKS).to_string()].join("|");
   s = sim.back(s);
@@ -587,6 +658,9 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "The notes say that ferns are old.<|im_end|>\n<|im_start|>user\nHow old?", text: "<think>\nThe file tells.\n</think>\n\nVery old." },
+    session.Line { has: talk.FILE_HEAD + "notes.txt:\nFerns are very old.<|im_end|>", text: "<think>\nI read the file.\n</think>\n\nThe notes say that ferns are old." },
+    session.Line { has: talk.NEXT_ASK, text: "1. What about tomorrow?\n2. Is it cold there?\n" },
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
     session.Line { has: "Set a timer for ten minutes.<|im_end|>\n<|im_start|>assistant\n", text: TIMER },
@@ -737,6 +811,44 @@ function test_actions(): test.TestOutcome {
   return test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.");
 }
 
+// The page after the model wrote the next questions, or stopped.
+function settled(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while ((s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// After an answer the model writes two next questions, and a tap asks
+// one. A question that comes while the model writes them stops that work
+// and gets its answer. With the setting off, the model writes none.
+function test_nexts(): test.TestOutcome {
+  let talks = new_dir("nexts");
+  let sys = page.System { ...searches(""), spare: (): boolean => true };
+  let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
+  let early = [s.shell.app.answer, (s.shell.app.hinting || s.shell.app.hint_due).to_string(), sim.shows(s, "What about tomorrow?").to_string()];
+  s = settled(s);
+  let shown = [sim.shows(s, "What about tomorrow?").to_string(), sim.shows(s, "Is it cold there?").to_string(), s.shell.app.nexts.len().to_string()];
+  s = until(until(sim.tap(s, "Is it cold there?"), page.WRITING), page.READY);
+  let tapped = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.past.len().to_string()];
+  // No wait for the next questions before this question.
+  s = until(until(ask(s, "And France again?"), page.WRITING), page.READY);
+  let quick = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.past.len().to_string()];
+  s = settled(s);
+  let again = sim.shows(s, "What about tomorrow?").to_string();
+  s = sim.tap(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SUGGEST_STOP), page.CLOSE_LABEL);
+  s = sim.tap(s, page.CLOSE_LABEL);
+  s = settled(until(until(ask(s, "France once more?"), page.WRITING), page.READY));
+  let off = [store.person(talks).suggests.to_string(), s.shell.app.answer, sim.shows(s, "What about tomorrow?").to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [early.join("|"), shown.join("|"), tapped.join("|"), quick.join("|"), again, off.join("|")];
+  let want = ["Paris.|true|false", "true|true|2", "Is it cold there?|Paris.|1", "And France again?|Paris.|2", "true", "false|Paris.|false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // A search gives its sources to the answer. The page shows them below the
 // answer, a tap gives the link to the browser, and the file keeps them.
 function test_sources(): test.TestOutcome {
@@ -784,6 +896,31 @@ function test_shared(): test.TestOutcome {
   s = sim.event(s, android.Destroy);
   let got = [read.join("|"), next, failed.join("|"), text.join("|")];
   let want = ["Give a summary of this page: https://f.example/a|The page tells that ferns are old.|Read the page: https://f.example/a|1|https://f.example/a|The page https://f.example/a has this text:\nFerns are old.|0", "true", "I could not read it.|0|1", "A text from a different app.||0|true"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// A file from a different app starts a conversation that asks for a
+// summary, and the model gets the text of the file with the question.
+// The page shows the name of the file. The text stays with the turn for
+// the next questions. A file that the app cannot read gives its message,
+// and the conversation stays. The person can take the file away.
+function test_a_shared_file(): test.TestOutcome {
+  let talks = new_dir("filed-talks");
+  let s = sim.send(ready_in(talks, searches("")), page.Filed("notes.txt", "Ferns are very old."));
+  s = until(until(sim.after(s, 30i64), page.WRITING), page.READY);
+  let p = s.shell.app;
+  let read = [p.prompt, p.answer, p.attached, p.file + p.held, sim.shows(s, page.FILE_LABEL + "notes.txt").to_string(), sim.shows(s, page.UNFILE_LABEL).to_string()];
+  s = until(ask(s, "How old?"), page.READY);
+  let kept = store.load(talks, s.shell.app.talk).unwrap_or([]);
+  let next = [s.shell.app.answer, kept.len().to_string(), kept[0].attached, kept[1].attached, sim.shows(s, page.FILE_LABEL + "notes.txt").to_string()];
+  s = sim.send(s, page.Unfiled(document.NOT_TEXT));
+  let bad = [s.shell.app.note, s.shell.app.past.len().to_string()];
+  s = sim.tap(sim.send(s, page.Filed("", "Other text.")), page.UNFILE_LABEL);
+  let gone = [s.shell.app.file + s.shell.app.held, s.shell.app.eager.to_string(), s.shell.app.past.len().to_string()];
+  s = sim.event(s, android.Destroy);
+  let text = "The text of the file notes.txt:\nFerns are very old.";
+  let got = [read.join("|"), next.join("|"), bad.join("|"), gone.join("|")];
+  let want = [page.FILE_SUMMARY + "|The notes say that ferns are old.|" + text + "||true|false", "Very old.|2|" + text + "||true", document.NOT_TEXT + "|1", "|false|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -882,6 +1019,82 @@ function test_voice(): test.TestOutcome {
   return test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true");
 }
 
+// Adds `line` to the file `log`.
+function logged(log: string, line: string): boolean {
+  return write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok();
+}
+
+// The page of `s` after some steps of the loop.
+function stepped(own s: sim.Sim[page.Page, page.Msg], steps: i32): sim.Sim[page.Page, page.Msg] {
+  for i in 0..steps {
+    clock.sleep_millis(5i64);
+    s = sim.after(s, 30i64);
+  }
+  return s;
+}
+
+// A conversation by voice needs no tap for a turn: the page listens, asks
+// the words that it hears, says the answer and listens again. The model
+// writes no thoughts. Words of the person stop the voice, and words of
+// the voice do not. The conversation ends after two times with no
+// words, with the word "goodbye", and with a tap.
+function test_a_conversation_by_voice(): test.TestOutcome {
+  let log = new_dir("hands") + "/log";
+  let sys = page.System {
+    ...searches(""),
+    hears: true,
+    listen: (): i32 => if (logged(log, "listen")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED },
+    deafen: (): boolean => logged(log, "deafen"),
+    say: (text: string): boolean => logged(log, "say " + text),
+    hush: (): boolean => logged(log, "hush"),
+  };
+  let question = "What is the capital of France?";
+  let s = stepped(sim.send(ready_on(sys), page.CanSpeak), 2);
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  let p = s.shell.app;
+  let on = [p.hands.to_string(), p.fast.to_string(), (p.ear == page.EAR_LISTENING).to_string(), p.note, sim.shows(s, page.HANDS_END_LABEL).to_string(), sim.shows(s, page.HANDS_LABEL).to_string()];
+  s = stepped(until(until(sim.send(s, page.Heard(question)), page.WRITING), page.READY), 4);
+  let first = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.thought, (s.shell.app.voice == page.VOICE_SPEAKING).to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(sim.send(s, page.Hearing("paris")), 2);
+  let echo = (s.shell.app.voice == page.VOICE_SPEAKING).to_string();
+  s = stepped(sim.send(s, page.Hearing("wait")), 2);
+  let barged = [(s.shell.app.voice == page.VOICE_QUIET).to_string(), s.shell.app.draft];
+  s = stepped(until(until(sim.send(s, page.Heard("And " + question)), page.WRITING), page.READY), 4);
+  s = stepped(sim.send(s, page.Spoken), 3);
+  let second = [s.shell.app.prompt, s.shell.app.past.len().to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(until(until(sim.send(s, page.Heard("Again: " + question)), page.WRITING), page.READY), 4);
+  s = stepped(sim.send(s, page.Spoken), 3);
+  let third = [s.shell.app.past.len().to_string(), s.shell.app.hands.to_string()];
+  s = stepped(sim.send(s, page.Deaf), 3);
+  let once = [s.shell.app.hands.to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(sim.send(s, page.Deaf), 3);
+  let quiet = [s.shell.app.hands.to_string(), s.shell.app.fast.to_string(), s.shell.app.note, (s.shell.app.ear == page.EAR_QUIET).to_string()];
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  s = stepped(sim.send(s, page.Heard("Goodbye.")), 3);
+  let bye = [s.shell.app.hands.to_string(), s.shell.app.note, s.shell.app.past.len().to_string()];
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  s = stepped(sim.send(stepped(sim.tap(s, page.HANDS_END_LABEL), 3), page.Deaf), 2);
+  let tapped = [s.shell.app.hands.to_string(), sim.shows(s, page.HANDS_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let all = read_file(log).unwrap_or("");
+  let calls = [all.split("say Fast Paris.").len().to_string(), all.contains("hush").to_string(), all.starts_with("listen\n").to_string()];
+  let got = [on.join("|"), first.join("|"), echo, barged.join("|"), second.join("|"), third.join("|"), once.join("|"), quiet.join("|"), bye.join("|"), tapped.join("|"), calls.join("|")];
+  let want = [
+    "true|true|true|" + page.NOTE_HANDS + "|true|false",
+    question + "|Fast Paris.||true|true",
+    "true",
+    "true|wait",
+    "And " + question + "|1|true|true",
+    "2|true",
+    "true|true",
+    "false|false|" + page.NOTE_HANDS_QUIET + "|true",
+    "false|" + page.NOTE_HANDS_ENDED + "|2",
+    "false|true",
+    "4|true|true",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function test_speech(): test.TestOutcome {
   let none = sim.shows(ready(), page.SPEAK_LABEL).to_string();
   let log = new_dir("speech") + "/log";
@@ -943,7 +1156,9 @@ function main(): i32 {
   r = r.it("the settings: a name, instructions, and a delete of all", test_settings);
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
+  r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
   r = r.it("the microphone", test_speech);
+  r = r.it("a conversation by voice needs no tap for a turn", test_a_conversation_by_voice);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);
   r = r.it("a button reads an answer aloud", test_voice);
@@ -952,5 +1167,8 @@ function main(): i32 {
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
+  r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
+  r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
+  r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
   return r.finish();
 }
