@@ -5,6 +5,7 @@ import "std/ai/chat";
 import "std/test";
 import "std/time";
 import "std/tz";
+import "./actions";
 import "./talk";
 import "./tools";
 import "./websearch";
@@ -94,7 +95,7 @@ function test_the_prompt(): test.TestOutcome {
   for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list(false).len().to_string(), "true true true true true true true true 5");
+  return test.assert_eq(got.join(" ") + " " + tools.list(false).len().to_string(), "true true true true true true true true 10");
 }
 
 // The memory: a fact goes in one time, the oldest fact goes when there
@@ -120,7 +121,7 @@ function test_memory(): test.TestOutcome {
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(true).len().to_string(),
   ];
-  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|6");
+  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|11");
 }
 
 function step(n: talk.Next): string {
@@ -167,7 +168,7 @@ function test_summary(): test.TestOutcome {
     ask.contains("\nEarlier: The person likes plants.\n\nPerson: What is a fern?\nAssistant: A plant.\n<|im_end|>").to_string(),
     ask.contains("Where?").to_string(),
     ask.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n").to_string(),
-    with.contains("Answer other simple questions directly.\n\n" + talk.SUMMARY_HEAD + "The person asked about ferns.").to_string(),
+    with.contains("Answer other simple questions directly." + actions.WHEN + "\n\n" + talk.SUMMARY_HEAD + "The person asked about ferns.").to_string(),
     with.contains("What is a fern?").to_string(),
     without.contains(talk.SUMMARY_HEAD).to_string(),
     talk.estimate(turns, "123456").to_string(),

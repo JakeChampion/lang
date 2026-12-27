@@ -1,6 +1,6 @@
 // The functions that the model of the ask app can call: a search of the
-// web, a calculator, a conversion of units, the weather, the clock, and
-// the memory of facts about the person. This module has the
+// web, a calculator, a conversion of units, the weather, the clock, the
+// memory of facts about the person, and the tasks of actions.fern. This module has the
 // description of each function for the prompt, and it does the work of a
 // call.
 import "std/ai/chat";
@@ -11,6 +11,7 @@ import "std/json";
 import "std/string";
 import "std/time";
 import "std/tz";
+import "./actions";
 import "./calc";
 import "./weather";
 import "./websearch";
@@ -58,7 +59,7 @@ pub function list(remembers: boolean): chat.Tool[] {
     one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
-  ].concat(memory);
+  ].concat(memory).concat(actions.list());
 }
 
 // The name of the argument of the function `name`, or "" for none.
@@ -93,6 +94,12 @@ pub function use_of(c: chat.Call): Option[Use] {
     let to = value_of(c, "to")?;
     return Some(Use { name: CONVERT, text: amount + " " + from + " to " + to });
   }
+  if (c.name == actions.MESSAGE) {
+    return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?) });
+  }
+  if let Some(argument) = actions.argument_of(c.name) {
+    return Some(Use { name: c.name, text: value_of(c, argument)? });
+  }
   let argument = argument_of(c.name)?;
   if (argument == "") {
     return Some(Use { name: c.name, text: "" });
@@ -106,6 +113,9 @@ pub function use_of(c: chat.Call): Option[Use] {
 
 // The line that tells a person about the use `u`.
 pub function label(u: Use): string {
+  if (actions.has(u.name)) {
+    return actions.label(u.name, u.text);
+  }
   if (u.name == SEARCH) {
     return "Searched the web: " + u.text;
   }
@@ -235,7 +245,7 @@ pub const WHEN_TO_REMEMBER: string = " When the person tells you something about
 // text.
 pub function system(context: string, remembers: boolean): string {
   let memory = if (remembers) { WHEN_TO_REMEMBER } else { "" };
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + memory;
+  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + memory;
 }
 
 // A page that an answer comes from: its title, and its address.
@@ -281,8 +291,12 @@ pub function page_read(link: string, text: Option[string]): Outcome {
 pub const REMEMBERED: string = "The app keeps this fact for later conversations. Do not save it again. Tell the person in a few words that you will remember it.";
 
 // Does the work of the use `u`. A search, a page and the weather wait for
-// the network.
+// the network. A task of actions.fern starts nothing here: the result is
+// that of a phone with an app for the task.
 pub function run(u: Use): Outcome {
+  if (actions.has(u.name)) {
+    return only(actions.done(u.name, u.text, (a: actions.Action): boolean => true));
+  }
   if (u.name == SEARCH) {
     return searched(websearch.search(u.text));
   }

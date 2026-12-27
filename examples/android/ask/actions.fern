@@ -1,0 +1,222 @@
+// The functions of the model that do a task with a different app of the
+// phone: a timer, an alarm, a map, a call and a message. Each one is an
+// intent. The other app shows the task, and the person completes it
+// there: this app never calls a number and never sends a message.
+import "std/ai/chat";
+import "std/android/intents";
+import "std/f64";
+import "std/i32";
+import "std/string";
+import "std/url";
+
+pub const TIMER: string = "set_timer";
+
+pub const ALARM: string = "set_alarm";
+
+pub const MAP: string = "open_map";
+
+pub const DIAL: string = "dial_number";
+
+pub const MESSAGE: string = "send_text";
+
+// The intent of a task: its action, its data or "", and its extras.
+pub struct Action { action: string, uri: string, extras: intents.Extra[] }
+
+function one(name: string, description: string, argument: string, about: string): chat.Tool {
+  return chat.Tool { name: name, description: description, parameters: "{\"type\": \"object\", \"properties\": {\"" + argument + "\": {\"type\": \"string\", \"description\": \"" + about + "\"}}, \"required\": [\"" + argument + "\"]}" };
+}
+
+// The description of each function for the prompt.
+pub function list(): chat.Tool[] {
+  return [
+    one(TIMER, "Start a timer on the phone.", "minutes", "The length in minutes, for example 10 or 0.5"),
+    one(ALARM, "Set an alarm on the phone.", "time", "The time of the day as hours and minutes of 24 hours, for example 07:30"),
+    one(MAP, "Show a place, or the way to it, on the map of the phone.", "place", "The name or the address of the place"),
+    chat.Tool { name: MESSAGE, description: "Send a text message (SMS) to a telephone number. Use it when the person says text or message.", parameters: "{\"type\": \"object\", \"properties\": {\"number\": {\"type\": \"string\", \"description\": \"The telephone number\"}, \"text\": {\"type\": \"string\", \"description\": \"The message\"}}, \"required\": [\"text\"]}" },
+    one(DIAL, "Make a voice call to a telephone number. Use it only when the person says call, phone or dial.", "number", "The telephone number"),
+  ];
+}
+
+// The part of the system message that tells the model when to call each
+// function.
+pub const WHEN: string = " To start a timer, call " + TIMER + ". To set an alarm, call " + ALARM + ". To show a place or the way to it, call " + MAP + ". To text or message a number, call " + MESSAGE + ". To make a voice call, call " + DIAL + ".";
+
+// The name of the one argument of the function `name`. `MESSAGE` has two
+// arguments and is not here.
+pub function argument_of(name: string): Option[string] {
+  for (known, argument) in [(TIMER, "minutes"), (ALARM, "time"), (MAP, "place"), (DIAL, "number")] {
+    if (known == name) {
+      return Some(argument);
+    }
+  }
+  return None;
+}
+
+// The text of a use of `MESSAGE`: the number, a line break, and the
+// message.
+pub function message_text(number: string, text: string): string {
+  return number.replace("\n", " ") + "\n" + text;
+}
+
+// True for a function of this module.
+pub function has(name: string): boolean {
+  return name == MESSAGE || argument_of(name).is_some();
+}
+
+// The seconds of a timer of `text` minutes, such as "10", "0.5" or
+// "10 minutes". A timer has 1 second at least and 24 hours at most.
+pub function seconds_of(text: string): Option[i32] {
+  let number = text.trim().split(" ")[0];
+  let minutes = f64.parse_f64(number).ok()?;
+  let seconds = (minutes * 60.0 + 0.5).floor();
+  if (seconds < 1.0 || seconds > 86400.0) {
+    return None;
+  }
+  return Some(seconds as i32);
+}
+
+// The hour and the minute of a time such as "07:30", "7:30", "7.30 pm",
+// "19:30:00" or "7 am".
+pub function time_of(text: string): Option[(i32, i32)] {
+  let low = text.trim().to_ascii_lower().replace(".", ":");
+  let late = low.contains("pm") || low.contains("p:m");
+  let early = low.contains("am") || low.contains("a:m");
+  let bytes = low.as_bytes();
+  let from = 0;
+  while (from < bytes.len() && (bytes[from] < 48 || bytes[from] > 58)) {
+    from += 1;
+  }
+  let to = from;
+  while (to < bytes.len() && bytes[to] >= 48 && bytes[to] <= 58) {
+    to += 1;
+  }
+  let digits = low.slice_snap(from, to);
+  let parts = digits.split(":");
+  let hour = i32.parse_i32(parts[0]).ok()?;
+  let minute = if (parts.len() > 1 && parts[1] != "") { i32.parse_i32(parts[1]).ok()? } else { 0 };
+  if (late && hour < 12) {
+    hour += 12;
+  }
+  if (early && hour == 12) {
+    hour = 0;
+  }
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return None;
+  }
+  return Some((hour, minute));
+}
+
+// The telephone number of `text` with only its digits, `+`, `*` and `#`,
+// when it has 3 digits at least and no letter.
+pub function number_of(text: string): Option[string] {
+  let out = "";
+  let digits = 0;
+  let bytes = text.as_bytes();
+  for i in 0..bytes.len() {
+    let ch = bytes[i];
+    if (ch >= 48 && ch <= 57) {
+      digits += 1;
+      out += text.slice_snap(i, i + 1);
+    } else if (ch == 43 || ch == 42 || ch == 35) {
+      out += text.slice_snap(i, i + 1);
+    } else if (ch != 32 && ch != 45 && ch != 40 && ch != 41 && ch != 46) {
+      return None;
+    }
+  }
+  if (digits < 3) {
+    return None;
+  }
+  return Some(out);
+}
+
+function two(n: i32): string {
+  return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
+}
+
+// A length of `seconds` seconds as a person reads it.
+function length(seconds: i32): string {
+  if (seconds % 60 != 0) {
+    return if (seconds < 60) { seconds.to_string() + " seconds" } else { (seconds / 60).to_string() + " minutes " + (seconds % 60).to_string() + " seconds" };
+  }
+  return if (seconds == 60) { "1 minute" } else { (seconds / 60).to_string() + " minutes" };
+}
+
+// The number and the message of the text of a use of `MESSAGE`.
+function message_of(text: string): (string, string) {
+  return match (text.index_of("\n")) {
+    Some(at) => (text.slice_snap(0, at).to_owned(), text.slice_snap(at + 1, text.len()).to_owned()),
+    None => ("", text),
+  };
+}
+
+// The intent for the function `name` with the argument `text`, when the
+// argument is correct.
+pub function of(name: string, text: string): Option[Action] {
+  if (name == TIMER) {
+    let seconds = seconds_of(text)?;
+    return Some(Action { action: "android.intent.action.SET_TIMER", uri: "", extras: [intents.Whole("android.intent.extra.alarm.LENGTH", seconds), intents.Flag("android.intent.extra.alarm.SKIP_UI", false)] });
+  }
+  if (name == ALARM) {
+    let (hour, minute) = time_of(text)?;
+    return Some(Action { action: "android.intent.action.SET_ALARM", uri: "", extras: [intents.Whole("android.intent.extra.alarm.HOUR", hour), intents.Whole("android.intent.extra.alarm.MINUTES", minute), intents.Flag("android.intent.extra.alarm.SKIP_UI", false)] });
+  }
+  if (name == MAP) {
+    return Some(Action { action: "android.intent.action.VIEW", uri: "geo:0,0?q=" + url.encode(text), extras: [] });
+  }
+  if (name == DIAL) {
+    return Some(Action { action: "android.intent.action.DIAL", uri: "tel:" + url.encode(number_of(text)?), extras: [] });
+  }
+  if (name == MESSAGE) {
+    let (number, message) = message_of(text);
+    let to = if (number.trim() == "") { "" } else { url.encode(number_of(number)?) };
+    return Some(Action { action: "android.intent.action.SENDTO", uri: "smsto:" + to, extras: [intents.Text("sms_body", message)] });
+  }
+  return None;
+}
+
+// The line that tells a person about the function `name` with the
+// argument `text`.
+pub function label(name: string, text: string): string {
+  if (name == TIMER) {
+    return "Timer: " + match (seconds_of(text)) {
+      Some(seconds) => length(seconds),
+      None => text,
+    };
+  }
+  if (name == ALARM) {
+    return "Alarm: " + match (time_of(text)) {
+      Some((hour, minute)) => two(hour) + ":" + two(minute),
+      None => text,
+    };
+  }
+  if (name == MAP) {
+    return "Map: " + text;
+  }
+  if (name == DIAL) {
+    return "Call: " + text;
+  }
+  let (number, message) = message_of(text);
+  return if (number.trim() == "") { "Message: " + message } else { "Message to " + number + ": " + message };
+}
+
+pub const NO_APP: string = "No app of this phone can do this task. Tell the person.";
+
+pub const BAD_ARGUMENT: string = "The app did not understand the argument, so it did nothing. Tell the person, or call the function again with a correct argument.";
+
+// The text that the model reads after the function `name`. `start` asks
+// the phone to start the intent, and tells whether an app took it.
+pub function done(name: string, text: string, start: (Action) => boolean): string {
+  let Some(action) = of(name, text) else {
+    return BAD_ARGUMENT;
+  };
+  if (!start(action)) {
+    return NO_APP;
+  }
+  if (name == DIAL) {
+    return "The phone app shows the number. The call starts when the person taps the call button. Tell the person in a few words.";
+  }
+  if (name == MESSAGE) {
+    return "The messages app shows the message. It goes when the person taps the send button. Tell the person in a few words.";
+  }
+  return "The phone shows it: " + label(name, text) + ". Tell the person in a few words.";
+}

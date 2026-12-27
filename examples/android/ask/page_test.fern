@@ -19,6 +19,7 @@ import "std/result";
 import "std/test";
 import "std/worker";
 import "./page";
+import "./actions";
 import "./store";
 import "./talk";
 import "./tools";
@@ -575,6 +576,8 @@ const DATE: string = "25 December 2026";
 
 const KEEP: string = "<think>\nA fact.\n</think>\n\n<tool_call>\n{\"name\": \"save_fact\", \"arguments\": {\"fact\": \"The person is vegetarian\"}}\n</tool_call>";
 
+const TIMER: string = "<think>\nA timer.\n</think>\n\n<tool_call>\n{\"name\": \"set_timer\", \"arguments\": {\"minutes\": 10}}\n</tool_call>";
+
 const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\": \"web_search\", \"arguments\": {\"query\": \"Boston weather\"}}\n</tool_call>";
 
 // A system whose model can search. The model is scripted: it calls the
@@ -584,6 +587,9 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
+    session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
+    session.Line { has: "Set a timer for ten minutes.<|im_end|>\n<|im_start|>assistant\n", text: TIMER },
     session.Line { has: tools.REMEMBERED, text: "<think>\nKept.\n</think>\n\nI will remember that." },
     session.Line { has: "I am vegetarian.<|im_end|>\n<|im_start|>assistant\n", text: KEEP },
     session.Line { has: "- The person is vegetarian\nYou do not know", text: "<think>\nI know a fact.\n</think>\n\nVegetables." },
@@ -713,6 +719,22 @@ function test_memory(): test.TestOutcome {
   let got = [told.join("|"), next, shown.join("|"), stopped.join("|"), quiet.join("|")];
   let want = ["I will remember that.|Remembered: The person is vegetarian|The person is vegetarian", "Vegetables.", "true|true", "0|false|true|false", "0|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The model starts a timer. The system gets the intent, the page shows a
+// line, and the model reads what the phone did. A phone with no app for
+// the task tells the model so.
+function test_actions(): test.TestOutcome {
+  let asked = new_dir("asked") + "/action";
+  let sys = page.System { ...searches(""), act: (a: actions.Action): boolean => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
+  let s = until(ask(ready_in(new_dir("actions"), sys), "Set a timer for ten minutes."), page.READY);
+  let p = s.shell.app;
+  let done = [p.answer, p.sought.join(","), read_file(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
+  s = sim.event(s, android.Destroy);
+  let none = until(ask(ready_in(new_dir("no clock"), searches("")), "Set a timer for ten minutes."), page.READY);
+  let refused = none.shell.app.answer;
+  none = sim.event(none, android.Destroy);
+  return test.assert_eq(done.join("|") + "\n" + refused, "The timer runs.|Timer: 10 minutes|android.intent.action.SET_TIMER 2|true\nThe phone has no clock app.");
 }
 
 // A search gives its sources to the answer. The page shows them below the
@@ -929,5 +951,6 @@ function main(): i32 {
   r = r.it("the free storage for a download", test_room);
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
+  r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   return r.finish();
 }
