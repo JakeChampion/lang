@@ -5371,12 +5371,17 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameIndex, errs: ut
       return callgate_expr(fa.obj, g, bound, errs);
     },
     ast.ExprLambda(lm) => {
-      let lb = bound.names;
-      for pi in 0..lm.params.len() {
-        lb = lb.append(lm.params[pi].name);
+      let own_names: string[] = [];
+      for p in lm.params {
+        own_names = own_names.append(p.name);
       }
-      lb = astwalk.collect_bound_stmts(lm.body, lb);
-      return callgate_stmts(lm.body, g, util.name_index(lb), errs);
+      let inner = bound;
+      for name in astwalk.collect_bound_stmts(lm.body, own_names) {
+        if (!inner.has(name)) {
+          inner = inner.added(name);
+        }
+      }
+      return callgate_stmts(lm.body, g, inner, errs);
     },
     _ => {
       return errs;
