@@ -4363,7 +4363,11 @@ function invoke_method(recv: i32, args: ast.Expr[], contract: ssasem.Contract, s
     return refused(s, written.why);
   }
   let kept = keeps(s, contract, 0);
-  let v = lend(Value { s: s, id: recv }, contract.params[0], contract.modes[0], kept);
+  let v = Value { s: s, id: recv };
+  if (semtypes.concrete(contract.params[0], false)) {
+    v = widen(v, contract.params[0]);
+  }
+  v = lend(v, contract.params[0], contract.modes[0], kept);
   s = v.s;
   if (!s.ok) {
     return v;
