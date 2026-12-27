@@ -2113,13 +2113,15 @@ function __effort(level: i32): __Effort {
 // Both hashes have bounded chains. Each ring entry stores the four-byte
 // link in its low word and the three-byte link in its high word. Heads
 // refer only to positions whose ring entries have already been written.
+// A head is a position plus 1, so the zero of a new array is no position.
+// A position of an input shorter than the window is its own ring index.
 // Positions before `start` are a dictionary: they enter the hashes, and they
 // give no token.
 function __tokens(input: [u8], window: i32, depth: i32, nice: i32, start: i32): i32[] {
   let n = input.len();
-  let head3 = __filled(32768, -1);
-  let head4 = __filled(65536, -1);
-  let prev = __alloc_i64(window);
+  let head3 = __alloc_i32(32768);
+  let head4 = __alloc_i32(65536);
+  let prev = __alloc_i64(cmp.min(window, n));
   let out: i32[] = [];
   let held = (-1, 0);
   let skip = 0;
@@ -2129,9 +2131,9 @@ function __tokens(input: [u8], window: i32, depth: i32, nice: i32, start: i32): 
     let w = __le32(input, pos);
     let h3 = ((w << 8) * 506832829u32 >> 17) as i32;
     let h4 = (w * 506832829u32 >> 16) as i32;
-    prev = prev.with(pos & window - 1, head3[h3] as i64 << 32 | (head4[h4] as u32) as i64);
-    head3 = head3.with(h3, pos);
-    head4 = head4.with(h4, pos);
+    prev = prev.with(pos & window - 1, (head3[h3] - 1) as i64 << 32 | ((head4[h4] - 1) as u32) as i64);
+    head3 = head3.with(h3, pos + 1);
+    head4 = head4.with(h4, pos + 1);
     pos += 1;
   }
   pos = start;
@@ -2142,10 +2144,10 @@ function __tokens(input: [u8], window: i32, depth: i32, nice: i32, start: i32): 
       let w = __le32(input, pos);
       let h3 = ((w << 8) * 506832829u32 >> 17) as i32;
       let h4 = (w * 506832829u32 >> 16) as i32;
-      c3 = head3[h3];
-      c4 = head4[h4];
-      head3 = head3.with(h3, pos);
-      head4 = head4.with(h4, pos);
+      c3 = head3[h3] - 1;
+      c4 = head4[h4] - 1;
+      head3 = head3.with(h3, pos + 1);
+      head4 = head4.with(h4, pos + 1);
       prev = prev.with(pos & window - 1, c3 as i64 << 32 | (c4 as u32) as i64);
     }
     let cur = (0, 0);
@@ -2179,12 +2181,13 @@ function __tokens(input: [u8], window: i32, depth: i32, nice: i32, start: i32): 
 ```fern
 <<33 function __fast_tokens(input: [u8], start: i32): i32[]>>=
 function __fast_tokens(input: [u8], start: i32): i32[] {
-  let head = __filled(32768, -1);
+  // A head is a position plus 1, so the zero of a new array is no position.
+  let head = __alloc_i32(32768);
   let out: i32[] = [];
   let pos = 0;
   while (pos < start) {
     if (pos + 2 < input.len()) {
-      head = head.with(__hash3(input, pos), pos);
+      head = head.with(__hash3(input, pos), pos + 1);
     }
     pos += 1;
   }
@@ -2192,7 +2195,7 @@ function __fast_tokens(input: [u8], start: i32): i32[] {
     let length = 0;
     let distance = 0;
     if (pos + 2 < input.len()) {
-      let candidate = head[__hash3(input, pos)];
+      let candidate = head[__hash3(input, pos)] - 1;
       if (candidate >= 0 && pos - candidate <= 32768) {
         length = __common(input, candidate, pos);
         distance = pos - candidate;
@@ -2207,7 +2210,7 @@ function __fast_tokens(input: [u8], start: i32): i32[] {
     let end = pos + length;
     while (pos < end) {
       if (pos + 2 < input.len()) {
-        head = head.with(__hash3(input, pos), pos);
+        head = head.with(__hash3(input, pos), pos + 1);
       }
       pos += 1;
     }
