@@ -1,7 +1,6 @@
 import "core/cmp";
 import "std/deflate";
-import "std/i64";
-import "std/i32";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/clock";
@@ -59,7 +58,7 @@ function main(): i32 {
   let argv = args();
   if (argv.len() >= 5 && argv[1] == "c") {
     let input = load(argv[2]);
-    let runs = i32.parse_i32(argv[3]).unwrap_or(1);
+    let runs = argv[3].parse[i32]().unwrap_or(1);
     let times: i64[] = [];
     let stream: u8[] = [];
     for _ in 0..runs {
@@ -76,7 +75,7 @@ function main(): i32 {
     return 0;
   }
   if (argv.len() >= 5 && argv[1] == "d") {
-    let d = decode_runs(load(argv[2]), load(argv[3]), i32.parse_i32(argv[4]).unwrap_or(1));
+    let d = decode_runs(load(argv[2]), load(argv[3]), argv[4].parse[i32]().unwrap_or(1));
     print(f"decomp_ns={d}");
     return 0;
   }

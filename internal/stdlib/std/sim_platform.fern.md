@@ -163,6 +163,14 @@ impl platform.Platform for SimPlatform {
     return fetch.send_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
   }
 
+  function (self: SimPlatform) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
+    self.mock.record("http", req.method + " " + req.url);
+    let drv = self.drv;
+    let e = self.mock.envs;
+    let proxies = fetch.proxy_env_from(e.get("http_proxy"), e.get("https_proxy"), e.get("HTTPS_PROXY"), e.get("no_proxy"), e.get("NO_PROXY"), e.get("REQUEST_METHOD"));
+    return fetch.open_on(self.net, platform.traced(req, self.trace, (): i32 => drv.next_i32()), fetch.Policy { ...fetch.public_policy_via(proxies), jar: self.jar, allow: self.allow });
+  }
+
   function (self: SimPlatform) stat(path: string): Result[FileStat, IoError] {
     return self.mock.stat(path);
   }

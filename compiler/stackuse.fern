@@ -1,7 +1,7 @@
 import "core/map";
 import "std/array";
-import "std/i32";
 import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -725,7 +725,7 @@ pub function bounds(text: string): Result[Bound[], string] {
     if (words.len() == 0) {
       continue;
     }
-    let calls = i32.parse_i32(words[0]).unwrap_or(0);
+    let calls = i32.from_text(words[0]).unwrap_or(0);
     if (calls < 1 || words.len() < 2) {
       return Err("this line needs a number of calls and the names of functions: " + line.trim());
     }

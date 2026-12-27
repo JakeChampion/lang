@@ -279,7 +279,7 @@ that contain commas or newlines, into one `string[]` per record.
 <FernPlayground
   code={`import "std/csv";
 import "std/string";
-import "std/i32";
+import "std/number_parse";
 
 function main(): i32 {
     let text: string = "name,qty\\n\\"Smith, J\\",3\\nLee,4\\n";
@@ -292,7 +292,7 @@ function main(): i32 {
     while (i < rows.len()) {
         let row: string[] = rows[i];
         if (row.len() == 2) {
-            match (i32.parse_i32(row[1])) {
+            match (row[1].parse[i32]()) {
                 Ok(n) => { total = total + n; },
                 Err(_) => { eprint("bad qty on row " + i.to_string()); return 1; },
             }

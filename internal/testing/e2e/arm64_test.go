@@ -6206,14 +6206,14 @@ function main(): i32 {
 func TestArm64StdlibBundle22(t *testing.T) {
 	src := `
 import "std/num";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 function main(): i32 {
     // parse_hex_int / parse_bin_int
-    match (i32.parse_i32_radix("ff", 16)) { Ok(v) => { if (v != 255) { return 1; } }, Err(_) => { return 2; }, }
-    match (i32.parse_i32_radix("1010", 2)) { Ok(v) => { if (v != 10) { return 3; } }, Err(_) => { return 4; }, }
-    match (i32.parse_i32_radix("xyz", 16)) { Ok(_) => { return 5; }, Err(_) => { } }
-    match (i32.parse_i32_radix("2", 2)) { Ok(_) => { return 6; }, Err(_) => { } }
+    match ("ff".parse_radix[i32](16)) { Ok(v) => { if (v != 255) { return 1; } }, Err(_) => { return 2; }, }
+    match ("1010".parse_radix[i32](2)) { Ok(v) => { if (v != 10) { return 3; } }, Err(_) => { return 4; }, }
+    match ("xyz".parse_radix[i32](16)) { Ok(_) => { return 5; }, Err(_) => { } }
+    match ("2".parse_radix[i32](2)) { Ok(_) => { return 6; }, Err(_) => { } }
 
     // is_in_range — half-open
     if (!(5).is_in_range(0, 10)) { return 7; }
@@ -7398,27 +7398,27 @@ function main(): i32 {
 
 func TestArm64Radix(t *testing.T) {
 	src := `
-import "std/i32";
+import "std/number_parse";
 import "std/format";
 function main(): i32 {
     // Parse — bases 2 / 8 / 10 / 16 / 36.
-    match (i32.parse_i32_radix("ff", 16))   { Ok(v) => { if (v != 255) { return 1; } }, Err(_) => { return 2; }, }
-    match (i32.parse_i32_radix("FF", 16))   { Ok(v) => { if (v != 255) { return 3; } }, Err(_) => { return 4; }, }
-    match (i32.parse_i32_radix("1010", 2))  { Ok(v) => { if (v != 10) { return 5; } }, Err(_) => { return 6; }, }
-    match (i32.parse_i32_radix("777", 8))   { Ok(v) => { if (v != 511) { return 7; } }, Err(_) => { return 8; }, }
-    match (i32.parse_i32_radix("12345", 10)){ Ok(v) => { if (v != 12345) { return 9; } }, Err(_) => { return 10; }, }
-    match (i32.parse_i32_radix("z", 36))    { Ok(v) => { if (v != 35) { return 11; } }, Err(_) => { return 12; }, }
+    match ("ff".parse_radix[i32](16))   { Ok(v) => { if (v != 255) { return 1; } }, Err(_) => { return 2; }, }
+    match ("FF".parse_radix[i32](16))   { Ok(v) => { if (v != 255) { return 3; } }, Err(_) => { return 4; }, }
+    match ("1010".parse_radix[i32](2))  { Ok(v) => { if (v != 10) { return 5; } }, Err(_) => { return 6; }, }
+    match ("777".parse_radix[i32](8))   { Ok(v) => { if (v != 511) { return 7; } }, Err(_) => { return 8; }, }
+    match ("12345".parse_radix[i32](10)){ Ok(v) => { if (v != 12345) { return 9; } }, Err(_) => { return 10; }, }
+    match ("z".parse_radix[i32](36))    { Ok(v) => { if (v != 35) { return 11; } }, Err(_) => { return 12; }, }
 
     // Sign handling.
-    match (i32.parse_i32_radix("-ff", 16))  { Ok(v) => { if (v != (0 - 255)) { return 13; } }, Err(_) => { return 14; }, }
-    match (i32.parse_i32_radix("+ff", 16))  { Ok(v) => { if (v != 255) { return 15; } }, Err(_) => { return 16; }, }
+    match ("-ff".parse_radix[i32](16))  { Ok(v) => { if (v != (0 - 255)) { return 13; } }, Err(_) => { return 14; }, }
+    match ("+ff".parse_radix[i32](16))  { Ok(v) => { if (v != 255) { return 15; } }, Err(_) => { return 16; }, }
 
     // Malformed input — None for every shape.
-    match (i32.parse_i32_radix("", 10))     { Ok(_) => { return 17; }, Err(_) => { } }
-    match (i32.parse_i32_radix("-", 10))    { Ok(_) => { return 18; }, Err(_) => { } }
-    match (i32.parse_i32_radix("gg", 16))   { Ok(_) => { return 19; }, Err(_) => { } }
-    match (i32.parse_i32_radix("12", 1))    { Ok(_) => { return 20; }, Err(_) => { } }
-    match (i32.parse_i32_radix("12", 37))   { Ok(_) => { return 21; }, Err(_) => { } }
+    match ("".parse_radix[i32](10))     { Ok(_) => { return 17; }, Err(_) => { } }
+    match ("-".parse_radix[i32](10))    { Ok(_) => { return 18; }, Err(_) => { } }
+    match ("gg".parse_radix[i32](16))   { Ok(_) => { return 19; }, Err(_) => { } }
+    match ("12".parse_radix[i32](1))    { Ok(_) => { return 20; }, Err(_) => { } }
+    match ("12".parse_radix[i32](37))   { Ok(_) => { return 21; }, Err(_) => { } }
 
     // Format — same base spread, plus sign + zero + negative.
     if (255.to_string_radix(16) != "ff") { return 22; }
@@ -7430,7 +7430,7 @@ function main(): i32 {
     if ((0 - 255).to_string_radix(16) != "-ff") { return 28; }
 
     // Round-trip — parse(format.format(n)) == Some(n).
-    match (i32.parse_i32_radix((0 - 12345).to_string_radix(16), 16)) {
+    match ((0 - 12345).to_string_radix(16).parse_radix[i32](16)) {
         Ok(v) => { if (v != (0 - 12345)) { return 29; } },
         Err(_) => { return 30; },
     }
@@ -9559,9 +9559,9 @@ function main(): i32 {
     return 1;
 }`},
 		{"qualified_int_call", `
-import "std/i32";
+import "std/number_parse";
 function main(): i32 {
-    match (i32.parse_i32_radix("ff", 16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
+    match ("ff".parse_radix[i32](16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
     return 1;
 }`},
 		{"mixed_stdlib", `

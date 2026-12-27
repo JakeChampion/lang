@@ -137,6 +137,45 @@ function test_page_and_object(): test.TestOutcome {
   return corners_near(page.find(vision.Gray { width: 240, height: 180, pixels: pixels }), q, 1.5);
 }
 
+// A page with text whose right side has a round object in front of it. The
+// object hides 80 of the 150 rows of the side.
+function test_hidden_side(): test.TestOutcome {
+  let q = [(60.0, 15.0), (180.0, 15.0), (180.0, 165.0), (60.0, 165.0)];
+  let base = scene(240, 180, q, 230, 90, true);
+  let pixels = base.pixels;
+  for y in 0..180 {
+    for x in 0..240 {
+      if ((x - 185) * (x - 185) + (y - 85) * (y - 85) < 1600) {
+        pixels = pixels.with(y * 240 + x, 30u8);
+      }
+    }
+  }
+  return corners_near(page.find(vision.Gray { width: 240, height: 180, pixels: pixels }), q, 2.5);
+}
+
+// A page whose top right corner is on a second sheet of the same brightness.
+// The shadow of the page is a dark line on that sheet.
+function test_page_on_sheet(): test.TestOutcome {
+  let q = [(60.0, 40.0), (170.0, 40.0), (170.0, 160.0), (60.0, 160.0)];
+  let base = scene(240, 180, q, 225, 90, true);
+  let pixels = base.pixels;
+  for y in 0..180 {
+    for x in 0..240 {
+      // The sheet is turned from the page by about 15 degrees.
+      if (box(x + y / 4, y - x / 4 + 50, 150, 10, 250, 100) && !box(x, y, 60, 40, 170, 160)) {
+        pixels = pixels.with(y * 240 + x, if (box(x, y, 60, 38, 172, 160)) { 150u8 } else { 225u8 });
+      }
+    }
+  }
+  return corners_near(page.find(vision.Gray { width: 240, height: 180, pixels: pixels }), q, 3.0);
+}
+
+// Paper fills the picture. A block of text on it is not a page.
+function test_text_block(): test.TestOutcome {
+  let block = picture(240, 180, (x: i32, y: i32) => if (box(x, y, 50, 30, 190, 150) && y % 6 < 3 && (x + y / 6 * 5) % 11 < 8) { 60 } else { 225 });
+  return test.assert_eq(page.find(block).is_none(), true);
+}
+
 function test_no_page(): test.TestOutcome {
   let flat = picture(160, 120, (x: i32, y: i32) => 128);
   let gradient = picture(160, 120, (x: i32, y: i32) => 40 + x);
@@ -613,6 +652,9 @@ function main(): i32 {
   r = r.it("the first corner is the nearest to the top left", test_first_corner);
   r = r.it("a large picture", test_large_picture);
   r = r.it("a page, a figure on it and an object near it", test_page_and_object);
+  r = r.it("an object in front of a side", test_hidden_side);
+  r = r.it("a page on a sheet of the same brightness", test_page_on_sheet);
+  r = r.it("a block of text is not a page", test_text_block);
   r = r.it("a picture with no page", test_no_page);
   r = r.it("paper that is a little lighter than the table", test_low_contrast);
   r = r.it("sides that are lighter and sides that are darker", test_mixed_sides);

@@ -2,8 +2,8 @@
 // Each conversation is one JSON file with a number for its name. A larger
 // number is a more recent change.
 import "core/cmp";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/string";
 import "./talk";
 import "./tools";
@@ -68,7 +68,7 @@ function ids(dir: string): i32[] {
   let out: i32[] = [];
   for name in read_dir(dir).unwrap_or([]) {
     if (name.ends_with(".json")) {
-      if let Ok(id) = i32.parse_i32(name.take(name.len() - 5)) {
+      if let Ok(id) = name.take(name.len() - 5).parse[i32]() {
         out = out.append(id);
       }
     }

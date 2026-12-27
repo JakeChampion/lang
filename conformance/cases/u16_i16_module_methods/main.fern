@@ -3,6 +3,7 @@
 // an expression.
 import "core/map";
 import "std/i16";
+import "std/number_parse";
 import "std/option";
 import "std/u16";
 
@@ -21,10 +22,10 @@ function first[T](xs: T[]): T {
 }
 
 function main(): i32 {
-  let Ok(n) = u16.parse_u16("65535") else {
+  let Ok(n) = "65535".parse[u16]() else {
     return 1;
   };
-  let Ok(m) = i16.parse_i16("-32768") else {
+  let Ok(m) = "-32768".parse[i16]() else {
     return 2;
   };
   print(f"{n.to_hex()} {m.to_hex()} {n.count_ones()} {m.count_ones()}");

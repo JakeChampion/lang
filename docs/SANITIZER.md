@@ -26,6 +26,7 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
 | raw read after free | a raw load or an atomic load reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
 | raw write after free | a raw store or an atomic store, add or compare-and-swap writes a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
+| uninitialized read | a raw load, a vector load or an atomic load reads a word of an `__alloc` block that no write reached | `fern-sanitizer: uninitialized read (a raw block was read before it was written)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -46,7 +47,9 @@ a sanitized binary drops into an existing harness unchanged.
 The two fatal checks route through `__fern_report`, the same abort path the
 bounds and arena checks use, so each names its cause on stderr and prints the
 frame-pointer backtrace under it. Build with `-g` and the addresses resolve to
-functions through `addr2line` / `nm`. Under gdb, `break __fern_report` stops
+functions and lines through `addr2line`. The first frame of a report about a
+raw access, a misaligned atomic or a raw release is the access itself
+(`TestSelfHostSanitizeReportNamesTheLine`). Under gdb, `break __fern_report` stops
 with the offending frame still on the stack — the old bare-`ud2` recipe's
 answer, without needing gdb to get it. (`-backtrace=false` suppresses the walk
 for size-critical builds — see `ARRAY-BOUNDS.md`. Turning it off under
@@ -176,11 +179,18 @@ Real, and the reason this is opt-in:
   with the write check (the `atomic-after-free` case). A write by a vector
   store or the kernel is found at the eviction or at exit. A read
   or a write of a block that the quarantine evicted is not found.
-- **A fresh raw block holds the poison pattern.** `__alloc(n)` fills the `n`
-  bytes rounded to 8, and `__alloc_u8_uninit(n)` fills its elements. Without
-  the fill, a fresh block comes from new pages and reads as zero. Thus a read
-  of memory that the program never wrote looks correct. With the fill, the read
-  gives `0x7EEDFACE7EEDFACE` on each run (`TestSanitizeFillsFreshRawBlocks`).
+- **A fresh raw block holds the poison pattern, and a read of it reports.**
+  `__alloc(n)` fills the `n` bytes rounded to 8, and marks their words fresh in
+  the shadow map. A raw store, a vector store, an atomic write, a `__memset` or
+  a `__memcpy` into a word ends its fresh state. A load of a fresh word that
+  still holds the pattern reports `fern-sanitizer: uninitialized read`
+  (the `uninitialized-read` case of `TestSelfHostQuarantinePolicy`). A word that
+  the kernel or C code wrote has lost the pattern, so it makes no report. The
+  unit is the word: a write of one byte makes the 8 bytes written. A `__memcpy`
+  out of fresh words makes no report, and its destination counts as written.
+  `__alloc_u8_uninit(n)` fills its elements with the pattern, but a read of an
+  element makes no report. The pattern is `0x7EEDFACE7EEDFACE` on each run
+  (`TestSanitizeFillsFreshRawBlocks`).
 
 With the flag **off**, none of this exists: every check is unemitted and the
 asm is byte-identical to a build from a compiler that never had the feature.
@@ -291,8 +301,10 @@ check to each block that is still in the quarantine.
 
 A bitmap marks the words of each block in the quarantine, one bit for each
 word. Its directory has a slot for each MiB of memory. A slot holds a leaf of
-16 KiB or zero, as the raw-free bitmap does. `__fern_san_mark` takes a leaf
-from the heap cursor the first time a release marks a word of its MiB. A
+32 KiB or zero: 16 KiB for this bitmap, then 16 KiB for the fresh words. The
+runtime takes a leaf from the heap cursor the first time that it marks a word of
+its MiB. `__alloc` takes the leaf before its block, so that no leaf is between a
+block and the link record before it. A
 release into the quarantine sets the bits of its block, and an eviction clears
 them. Each raw load passes its address through `__fern_san_rd` first. A set
 bit reports `fern-sanitizer: use-after-free (a released block was read)`.
@@ -347,7 +359,9 @@ The redzone and the fill follow the native design:
   and the 16 bytes after the class. It keeps the block at its whole size, so
   eviction hands the block to the free list that the allocation takes from.
 - A user `__alloc` calls `__fern_raw_alloc_san`, and `__alloc_u8_uninit` calls
-  `__fern_san_fill`. Each fills its bytes with `0x7EEDFACE7EEDFACE`.
+  `__fern_san_fill`. Each fills its bytes with `0x7EEDFACE7EEDFACE`. The first
+  also sets the bits of its words in a second bitmap, which holds the fresh
+  state (`TestWasmSanitizeReportsUninitializedRead`).
 
 `TestSanitizeFillsFreshRawBlocks` and `TestSanitizeTypedBoxOverflowReported`
 run on wasm32 as on the native targets. `TestWasmSanitizeReportsSlackWrite`
@@ -416,9 +430,11 @@ A native worker emits `rctrace u …` only after a successful region removal.
 Its first two fields give the region address and byte length. The census
 retires allocations inside that range and preserves every allocation outside it.
 
-An over-release or use-after-free names a frame directly, and that frame is
-almost always the answer: the function whose `dec` was wrong, or the holder
-whose reference outlived the count.
+The first frame of a raw memory report is the line of the access. A count
+report starts at the innermost call that has a frame. The count helpers and the
+inline count checks have none, so the operation can be in the function that the
+first frame calls. That function is the one whose `dec` was wrong, or the
+holder whose reference outlived the count.
 
 ## What this does not catch
 
@@ -426,11 +442,10 @@ whose reference outlived the count.
   reference cycle (E048, E057, `docs/CYCLE-COLLECTION-ANALYSIS.md`). A cycle
   is thus a compiler bug, and the census names the shapes of its blocks but
   not which of them make the cycle.
-- **Uninitialised reads.** The fill makes a read of unwritten raw memory give
-  the poison pattern, but nothing reports the read. A report must tell an
-  unwritten byte from a byte that holds the pattern. The shadow map holds only
-  whether a word is released, not whether it was written. A typed box is not filled: the language writes
-  each field and each element before a read.
+- **Some uninitialized reads.** The check covers words of an `__alloc` block. It
+  does not see an unwritten byte in a word that has a written byte, a read
+  through a `__memcpy`, or an element of `__alloc_u8_uninit`. A typed box is not
+  filled: the language writes each field and each element before a read.
 - **A write through a stale reference that has no store check.** A write by
   a vector store or the kernel into a released block has no check
   at the store. The eviction or the exit scan finds the write.

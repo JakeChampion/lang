@@ -20,6 +20,22 @@ const CHANNELS: i32 = state.AUDIO + 6;
 // The cycles that the four channels did not get yet.
 const REST: i32 = state.AUDIO + 8;
 
+// The filter of the two queues, with the left side one word after the
+// right side. SUM is the sum of the level in each cycle of the frame of
+// sound that the machine makes now, and COUNT the count of those cycles. LOW and
+// LOWER are the two steps of a low-pass filter, 256 times the level.
+const SUM: i32 = state.FILTER;
+
+const COUNT: i32 = state.FILTER + 2;
+
+const LOW: i32 = state.FILTER + 3;
+
+const LOWER: i32 = state.FILTER + 5;
+
+// The frequency in Hz at which each step of the low-pass filter halves
+// the power of a tone, times 2 pi.
+const CUT: i32 = 75398;
+
 // The register of the first machine for each byte from 04000060, or -1.
 const SAME: i32[] = [0x10, -1, 0x11, 0x12, 0x13, 0x14, -1, -1, 0x16, 0x17, -1, -1, 0x18, 0x19, -1, -1, 0x1A, -1, 0x1B, 0x1C, 0x1D, 0x1E, -1, -1, 0x20, 0x21, -1, -1, 0x22, 0x23, -1, -1, 0x24, 0x25, -1, -1, 0x26, -1];
 
@@ -93,19 +109,46 @@ function level(g: state.Gba, side: i32): i32 {
   return sum;
 }
 
-// The sound goes on by `cycles` cycles of the clock. The four channels
-// run at a quarter of the clock. When they make a frame of sound, the
-// level of the queues goes in the same place of the sound that waits.
+// The level of the queues on the side `side` for one frame of sound: the
+// mean of the levels in the time of the frame, through the low-pass
+// filter. The filter takes away the steps of a queue that plays slower
+// than the frames of sound. `part` is 256 times the part of a new level
+// that a step of the filter takes.
+function frame_level(g: state.Gba, side: i32, part: i32): i32 {
+  let cycles = state.get(g, COUNT);
+  let mean = if (cycles > 0) { state.get(g, SUM + side) / cycles } else { level(g, side) };
+  state.set(g, SUM + side, 0);
+  let low = state.get(g, LOW + side);
+  low += (mean * 256 - low) * part >> 8;
+  state.set(g, LOW + side, low);
+  let lower = state.get(g, LOWER + side);
+  lower += (low - lower) * part >> 8;
+  state.set(g, LOWER + side, lower);
+  return lower + 128 >> 8;
+}
+
+// The sound goes on by `cycles` cycles of the clock, in which no queue
+// changes its level. The four channels run at a quarter of the clock.
+// When they make a frame of sound, the level of the queues goes in the
+// same place of the sound that waits.
 pub function tick(g: state.Gba, cycles: i32): void {
   let block = channels(g);
   let rest = state.get(g, REST) + cycles;
+  let left = level(g, 1);
+  let right = level(g, 0);
+  let rate = mem.get(block, apu.RATE);
+  let part = (256i64 * (CUT as i64) / ((rate + CUT) as i64)) as i32;
+  state.set(g, SUM, state.get(g, SUM) + right * cycles);
+  state.set(g, SUM + 1, state.get(g, SUM + 1) + left * cycles);
+  state.set(g, COUNT, state.get(g, COUNT) + cycles);
   while (rest >= 256) {
     rest -= 256;
     let n = mem.get(block, apu.WAITING);
     apu.tick(block, 64);
     if (mem.get(block, apu.WAITING) > n) {
-      state.set_word(g, state.SOUND + n * 8, level(g, 1));
-      state.set_word(g, state.SOUND + n * 8 + 4, level(g, 0));
+      state.set_word(g, state.SOUND + n * 8, frame_level(g, 1, part));
+      state.set_word(g, state.SOUND + n * 8 + 4, frame_level(g, 0, part));
+      state.set(g, COUNT, 0);
     }
   }
   state.set(g, REST, rest);
@@ -149,4 +192,25 @@ pub function write8(g: state.Gba, a: i32, v: i32): void {
 // The register that tells which channels are on.
 pub function status(g: state.Gba): i32 {
   return apu.read(channels(g), 0x26) & 0x8F;
+}
+
+// The bytes of a state of the four channels.
+pub const STATE_BYTES: i32 = mem.ROM;
+
+// The four channels and the queues go back to a state. `bytes` has the
+// state of the four channels. The block of the machine has the words of
+// that state already, with the address of a block that is not there now:
+// `block` is the block of this machine.
+pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): void {
+  let rate = mem.get(block, apu.RATE);
+  mem.put(block, 0, bytes);
+  mem.set(block, apu.RATE, rate);
+  unsafe {
+    __store_i64(g.p + (CHANNELS * 4) as usize, block.p as i64);
+  }
+}
+
+// The block of the four channels.
+pub function block(g: state.Gba): mem.Gb {
+  return channels(g);
 }

@@ -100,6 +100,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<41 pub function send_on[T: Transport](tr: T, req: Request, policy: Policy): Result[HttpResponse, FetchError]>>
 
+<<the body of a response in pieces>>
+
 <<42 function __with_jar[T: Transport](tr: T, req: Request, jar: Option[cookie.Jar]): Request>>
 
 <<43 function __send_once[T: Transport](tr: T, req: Request, started: i64, policy: Policy): Result[HttpResponse,...>>
@@ -161,7 +163,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module provides an HTTP client.
 
-import "std/i32";
+import "std/number_parse";
 import "std/unicode";
 // This module provides an HTTP client.
 ```
@@ -199,7 +201,6 @@ import "std/http/h2";
 import "std/http/h3";
 import "std/http/h3q";
 import "std/quic/conn" as quic;
-import "std/i64";
 import "core/cmp";
 ```
 
@@ -371,7 +372,7 @@ pub function timeouts(): Timeouts {
 
 ```fern
 <<9 pub struct Request>>=
-pub struct Request { method: string, url: string, headers: HeaderMap, body: Body, timeouts: Timeouts, limits: http.HttpLimits, redirects: i32, decoding: Decoding, ktls: boolean }
+pub struct Request { method: string, url: string, headers: HeaderMap, body: Body, timeouts: Timeouts, limits: http.HttpLimits, redirects: i32, decoding: Decoding, ktls: boolean, http1: boolean }
 
 pub struct Decoding { depth: i32, ratio: i32 }
 
@@ -388,7 +389,7 @@ pub function decoding(): Decoding {
 
 pub function request(method: string, url: string): Request {
   let none: u8[] = [];
-  return Request { method: method, url: url, headers: headers.new(), body: BodyBytes(none), timeouts: timeouts(), limits: http.limits(), redirects: 10, decoding: decoding(), ktls: false };
+  return Request { method: method, url: url, headers: headers.new(), body: BodyBytes(none), timeouts: timeouts(), limits: http.limits(), redirects: 10, decoding: decoding(), ktls: false, http1: false };
 }
 
 pub function get(url: string): Request {
@@ -429,6 +430,11 @@ pub function (r: Request) with_decoding(d: Decoding): Request {
 
 pub function (r: Request) with_ktls(): Request {
   return Request { ...r, ktls: true };
+}
+
+// Asks for HTTP/1.1 only: the request does not go over HTTP/2 or HTTP/3.
+pub function (r: Request) with_http1(): Request {
+  return Request { ...r, http1: true };
 }
 
 pub function (r: HttpResponse) ok_or_status(): Result[HttpResponse, i32] {
@@ -1695,7 +1701,7 @@ function __alt_h3_port(host: string, alternative: string): i32 {
   if (alt_host.len() > 0 && !alt_host.eq_ignore_ascii_case(host)) {
     return 0;
   }
-  let Ok(port) = i32.parse_i32(authority.drop(colon + 1)) else {
+  let Ok(port) = i32.from_text(authority.drop(colon + 1)) else {
     return 0;
   };
   if (port <= 0 || port > 65535) {
@@ -1708,7 +1714,7 @@ function __alt_max_age(parts: string[]): time.Duration {
   for i in 1..parts.len() {
     let p = parts[i].trim();
     if (p.starts_with("ma=")) {
-      let Ok(seconds) = i64.parse_i64(p.drop(3)) else {
+      let Ok(seconds) = i64.from_text(p.drop(3)) else {
         return ALT_SVC_DAY;
       };
       if (seconds >= 0) {
@@ -2144,7 +2150,7 @@ function __allow_port(s: string): i32 {
   if (s.len() == 0 || s.len() > 5 || s.starts_with("0") || !s.contains_only("0123456789")) {
     return 0 - 1;
   }
-  match (i32.parse_i32(s)) {
+  match (i32.from_text(s)) {
     Ok(n) => {
       if (n <= 65535) {
         return n;
@@ -2200,6 +2206,344 @@ pub function send_on[T: Transport](tr: T, req: Request, policy: Policy): Result[
     }
     hops += 1;
     cur = __next_hop(cur, resp)?;
+  }
+}
+```
+
+### The body of a response in pieces
+
+`open` gives the status and the headers of a response when its head arrives.
+The caller then reads the body a piece at a time with `next`, so the client
+does not hold the body in memory. The body limit of the request does not
+apply, and the client asks for no content coding. The request goes over
+HTTP/1.1. A caller that stops before the end calls `close`. The total
+timeout covers the body also.
+
+On `wasi-http` the host gives the body to the client whole, so the body
+limit applies there and `next` gives the body as one piece.
+
+```fern
+<<the body of a response in pieces>>=
+// A response whose body the caller reads in pieces.
+pub struct Reply { status: i32, headers: HeaderMap, pull: () => Result[Option[u8[]], FetchError], shut: () => void }
+
+// The next piece of the body, or None at its end. After an error the
+// connection is closed and each later call gives None.
+pub function (r: Reply) next(): Result[Option[u8[]], FetchError] {
+  let pull = r.pull;
+  return pull();
+}
+
+// Closes the connection of a body that the caller did not read to its end.
+pub function (r: Reply) close(): void {
+  let shut = r.shut;
+  shut();
+}
+
+// Sends `req` and gives the response when its head arrives. Private
+// addresses are allowed, as with `send`.
+pub function open(req: Request): Result[Reply, FetchError] {
+  return open_on(Sockets { ...sockets(), pool: idle_limited(0, time.duration_seconds(0)) }, req, Policy { ...public_policy(), public_only: false });
+}
+
+pub function open_on[T: Transport](tr: T, req: Request, policy: Policy): Result[Reply, FetchError] {
+  let started = time.instant_nanos(tr.now());
+  let cur = Request { ...req, http1: true, decoding: Decoding { ...req.decoding, depth: 0 } };
+  let hops = 0;
+  while (true) {
+    let hop = __with_jar(tr, cur, policy.jar);
+    let reply = __open_once(tr, hop, started, policy)?;
+    __stored(tr, policy.jar, hop.url, reply.headers);
+    if (!__redirects(reply.status) || req.redirects == 0) {
+      return Ok(reply);
+    }
+    reply.close();
+    if (hops >= req.redirects) {
+      return Err(Redirect("more than " + req.redirects.to_string() + " redirects"));
+    }
+    hops += 1;
+    let none: u8[] = [];
+    cur = __next_hop(cur, HttpResponse { status: reply.status, body: BodyBytes(none), headers: reply.headers, trailers: headers.new(), background: None })?;
+  }
+}
+
+function __open_once[T: Transport](tr: T, req: Request, started: i64, policy: Policy): Result[Reply, FetchError] {
+  let t = __target_of(req.url, policy)?;
+  match (__request_ok(req)) {
+    Ok(_) => {},
+    Err(e) => {
+      return Err(e);
+    }
+  }
+  if (target_os() == "wasi-http") {
+    return Ok(reply_of(__send_hosted(req, t)?));
+  } else {
+    return __open_dialled(tr, req, t, started, policy);
+  }
+}
+
+// A response that the program holds whole, as a Reply of one piece.
+pub function reply_of(resp: HttpResponse): Reply {
+  let left = cell_new(Some(resp.body_bytes()));
+  return Reply { status: resp.status, headers: resp.headers, pull: (): Result[Option[u8[]], FetchError] => Ok(__taken(left)), shut: (): void => { let dropped = __taken(left); } };
+}
+
+function __taken(left: Cell[Option[u8[]]]): Option[u8[]] {
+  let piece = left.get();
+  left.set(None);
+  if let Some(bytes) = piece {
+    if (bytes.len() == 0) {
+      return None;
+    }
+  }
+  return piece;
+}
+
+function __open_dialled[T: Transport](tr: T, req: Request, t: __Target, started: i64, policy: Policy): Result[Reply, FetchError] {
+  let up = __upload(req)?;
+  __origin_checked(tr, t, policy)?;
+  let guard = policy.public_only && t.direct;
+  match (__open_attempt(tr, req, t, started, guard, policy.roots, true)) {
+    Err(e) => {
+      if (__reset(e) && http.method_idempotent(req.method)) {
+        return __open_attempt(tr, req, t, started, guard, policy.roots, false);
+      }
+      return Err(e);
+    },
+    Ok(reply) => {
+      return Ok(reply);
+    }
+  }
+}
+
+function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Result[Reply, FetchError] {
+  let place = __place_of(t, guard, roots);
+  let conn = __no_conn();
+  if (reuse && http.method_idempotent(req.method)) {
+    conn = __take_idle_for(tr, place, req);
+  }
+  if (conn.fd < 0) {
+    conn = __connect(tr, t, req, guard, roots)?;
+  }
+  match (__h1_sent(tr, conn, req, t, started)) {
+    Ok(c) => {
+      conn = c;
+    },
+    Err(e) => {
+      tr.close(conn.fd);
+      return Err(e);
+    }
+  }
+  let opened = __open_head(tr, conn, req, t, started, place);
+  if (opened.is_err()) {
+    tr.close(conn.fd);
+  }
+  return opened;
+}
+
+// An HTTP/1.x connection as a cell can hold it.
+struct __Line { fd: i32, tls: Option[client.Session], closed: boolean, heard: HeaderMap }
+
+function __line_of(conn: __Conn): __Line {
+  return __Line { fd: conn.fd, tls: conn.tls, closed: conn.closed, heard: conn.heard };
+}
+
+function __conn_of(f: __Flow): __Conn {
+  let l = f.line.get();
+  return __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard };
+}
+
+struct __Flow { line: Cell[__Line], pending: Cell[u8[]], left: Cell[i64], chunks: Cell[http.ChunkDecoder], kind: http.ResponseBody, done: Cell[boolean], keep: boolean, place: __Place, timeouts: Timeouts, started: i64 }
+
+function __open_head[T: Transport](tr: T, conn: __Conn, req: Request, t: __Target, started: i64, place: __Place): Result[Reply, FetchError] {
+  let buf: u8[] = [];
+  let from = 0;
+  let eof = false;
+  while (true) {
+    match (http.parse_response_head_from(buf, from, req.method, req.limits, conn.heard)) {
+      HeadComplete(head) => {
+        if (head.status == 101) {
+          return Err(Protocol("a protocol switch the client did not ask for"));
+        }
+        if (!__interim(head.status)) {
+          __note_alternatives(tr, t, head.headers);
+          return Ok(__reply_of(tr, __Conn { ...conn, heard: head.headers }, head, __tail(buf, from + head.len), req, started, place));
+        }
+        from += head.len;
+        if (from > req.limits.header_bytes) {
+          return Err(Protocol("interim responses past the header budget"));
+        }
+        continue;
+      },
+      HeadIncomplete => {
+        if (eof) {
+          return Err(__ended_short(conn, buf.len() - from));
+        }
+      },
+      HeadMalformed(code) => {
+        return Err(__rejected(code));
+      }
+    }
+    let got = __recv_bounded(tr, conn, req.timeouts, started, __read_size(buf.len()))?;
+    conn = got.conn;
+    if (got.bytes.len() == 0) {
+      eof = true;
+    } else {
+      buf = __append_bytes(buf, got.bytes);
+    }
+  }
+}
+
+function __tail(buf: u8[], at: i32): u8[] {
+  let b = buf_new(buf.len() - at);
+  buf_push_bytes_range(b, buf, at, buf.len());
+  let out = buf_take_bytes(b);
+  buf_free(b);
+  return out;
+}
+
+function __reply_of[T: Transport](tr: T, conn: __Conn, head: http.HttpResponseHead, rest: u8[], req: Request, started: i64, place: __Place): Reply {
+  let left = 0i64;
+  if let BodyOfLength(n) = head.body {
+    left = n;
+  }
+  let alone = rest.len() == 0;
+  let none: u8[] = [];
+  let f = __Flow { line: cell_new(__line_of(__no_conn())), pending: cell_new(none), left: cell_new(left), chunks: cell_new(http.chunk_decoder(req.limits)), kind: head.body, done: cell_new(false), keep: head.keep_alive, place: place, timeouts: req.timeouts, started: started };
+  f.line.set(__line_of(conn));
+  f.pending.set(rest);
+  if (__no_body(head.body)) {
+    __flow_end(tr, f, f.keep && alone);
+  }
+  return Reply { status: head.status, headers: http.end_to_end(head.headers), pull: (): Result[Option[u8[]], FetchError] => __flow_next(tr, f), shut: (): void => __flow_end(tr, f, false) };
+}
+
+function __no_body(kind: http.ResponseBody): boolean {
+  match (kind) {
+    BodyNone => {
+      return true;
+    },
+    BodyOfLength(n) => {
+      return n == 0i64;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+// Ends the body: the connection goes to the idle set when `keep` is true,
+// and closes if not.
+function __flow_end[T: Transport](tr: T, f: __Flow, keep: boolean): void {
+  if (f.done.get()) {
+    return;
+  }
+  f.done.set(true);
+  let conn = __conn_of(f);
+  if (keep && !conn.closed) {
+    __park(tr, f.place, conn);
+  } else {
+    __close(tr, conn);
+  }
+}
+
+function __flow_next[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
+  if (f.done.get()) {
+    return Ok(None);
+  }
+  match (__flow_step(tr, f)) {
+    Ok(piece) => {
+      return Ok(piece);
+    },
+    Err(e) => {
+      __flow_end(tr, f, false);
+      return Err(e);
+    }
+  }
+}
+
+function __flow_take[T: Transport](tr: T, f: __Flow): Result[u8[], FetchError] {
+  let pending = f.pending.get();
+  if (pending.len() > 0) {
+    let none: u8[] = [];
+    f.pending.set(none);
+    return Ok(pending);
+  }
+  let got = __recv_bounded(tr, __conn_of(f), f.timeouts, f.started, 65536)?;
+  f.line.set(__line_of(got.conn));
+  return Ok(got.bytes);
+}
+
+function __flow_step[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
+  match (f.kind) {
+    BodyNone => {
+      return Ok(None);
+    },
+    BodyOfLength(n) => {
+      return __flow_counted(tr, f);
+    },
+    BodyToClose => {
+      let bytes = __flow_take(tr, f)?;
+      if (bytes.len() > 0) {
+        return Ok(Some(bytes));
+      }
+      if (__cut(__conn_of(f))) {
+        return Err(Tls(tls.Truncated));
+      }
+      __flow_end(tr, f, false);
+      return Ok(None);
+    },
+    BodyChunked => {
+      return __flow_chunked(tr, f);
+    }
+  }
+}
+
+function __flow_counted[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
+  let bytes = __flow_take(tr, f)?;
+  if (bytes.len() == 0) {
+    return Err(__ended_short(__conn_of(f), 1));
+  }
+  let left = f.left.get();
+  if (bytes.len() as i64 > left) {
+    // Bytes after the body: the connection is not usable again.
+    let piece = bytes.slice(0, left as i32);
+    __flow_end(tr, f, false);
+    return Ok(Some(piece));
+  }
+  f.left.set(left - bytes.len() as i64);
+  if (left == bytes.len() as i64) {
+    __flow_end(tr, f, f.keep);
+  }
+  return Ok(Some(bytes));
+}
+
+function __flow_chunked[T: Transport](tr: T, f: __Flow): Result[Option[u8[]], FetchError] {
+  while (true) {
+    let bytes = __flow_take(tr, f)?;
+    if (bytes.len() == 0) {
+      return Err(__ended_short(__conn_of(f), 1));
+    }
+    match (f.chunks.get().feed(bytes)) {
+      ChunkData(d, out) => {
+        // The decoder counts the room of one body in memory. This body
+        // goes to the caller, so each piece starts with the whole room.
+        f.chunks.set(http.ChunkDecoder { ...d, room: 2147483647 });
+        if (out.len() > 0) {
+          return Ok(Some(out));
+        }
+      },
+      ChunkEnd(out, trailers, rest) => {
+        __flow_end(tr, f, f.keep && rest.len() == 0);
+        if (out.len() > 0) {
+          return Ok(Some(out));
+        }
+        return Ok(None);
+      },
+      ChunkRefused(code) => {
+        return Err(__rejected(code));
+      }
+    }
   }
 }
 ```
@@ -2408,12 +2752,14 @@ function __reset(e: FetchError): boolean {
 
 function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64, guard: boolean, roots: Option[verify.Roots], reuse: boolean): Result[HttpResponse, FetchError] {
   let place = __place_of(t, guard, roots);
-  if let Some(r) = __over_h3(tr, req, t, started, place, guard, roots, reuse) {
-    return r;
+  if (!req.http1) {
+    if let Some(r) = __over_h3(tr, req, t, started, place, guard, roots, reuse) {
+      return r;
+    }
   }
   let conn = __no_conn();
   if (reuse && http.method_idempotent(req.method)) {
-    conn = __take_idle(tr, place);
+    conn = __take_idle_for(tr, place, req);
   }
   if (conn.fd < 0) {
     if (__shares(req, t)) {
@@ -2432,7 +2778,41 @@ function __attempt[T: Transport](tr: T, req: Request, t: __Target, started: i64,
 // A body from a file has a connection of its own: the task feeds the pieces,
 // and a shared connection takes a whole body from its loop.
 function __shares(req: Request, t: __Target): boolean {
-  return t.tls && async.in_task() && !__from_file(req);
+  return t.tls && async.in_task() && !__from_file(req) && !req.http1;
+}
+
+// An idle connection for `req`. A request for HTTP/1.1 only leaves an idle
+// HTTP/2 connection where it is. Each other request takes an HTTP/2
+// connection before an HTTP/1.1 connection.
+function __take_idle_for[T: Transport](tr: T, place: __Place, req: Request): __Conn {
+  let rows = __live_kept(tr);
+  let pick = -1;
+  if (!req.http1) {
+    pick = __kept_at(rows, place, true);
+  }
+  if (pick < 0) {
+    pick = __kept_at(rows, place, false);
+  }
+  if (pick < 0) {
+    tr.idle().kept.set(rows);
+    return __no_conn();
+  }
+  let conn = __kept_conn(rows[pick]);
+  tr.idle().kept.set(__kept_without(rows, pick));
+  return conn;
+}
+
+// The newest row of `rows` for `place` that is an HTTP/2 connection, or
+// that is not one, as `h2` says. -1 when there is none.
+function __kept_at(rows: Kept[], place: __Place, h2: boolean): i32 {
+  let pick = rows.len() - 1;
+  while (pick >= 0) {
+    if (__place_eq(rows[pick].place, place) && rows[pick].h2.is_some() == h2) {
+      return pick;
+    }
+    pick -= 1;
+  }
+  return -1;
 }
 
 function __from_file(req: Request): boolean {
@@ -2689,13 +3069,17 @@ function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Cal
 // origin itself. A proxy's answer and a plain-http origin offer nothing: the
 // alternative's certificate is checked against the origin's name.
 function __noted[T: Transport](tr: T, t: __Target, resp: HttpResponse): HttpResponse {
+  __note_alternatives(tr, t, resp.headers);
+  return resp;
+}
+
+function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): void {
   if (!t.tls || !t.direct) {
-    return resp;
+    return;
   }
-  for v in resp.headers.get_all("alt-svc") {
+  for v in h.get_all("alt-svc") {
     tr.idle().note_alt_svc(t.origin, t.port, v, tr.now());
   }
-  return resp;
 }
 ```
 
@@ -3304,7 +3688,7 @@ function __secured[T: Transport](tr: T, fd: i32, t: __Target, deadline: i64, roo
   if (!t.direct) {
     __tunnel(tr, fd, t, deadline)?;
   }
-  let shook = __tls_handshake(tr, fd, t.origin, deadline, roots)?;
+  let shook = __tls_handshake(tr, fd, t.origin, deadline, roots, req.http1)?;
   return Ok(__Shook { ...shook, session: __kernel_session(tr.socket(fd), shook.session, req)? });
 }
 
@@ -3468,9 +3852,13 @@ function __tunnel_status(head: string): Result[void, FetchError] {
   return Ok(());
 }
 
-function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i64, given: Option[verify.Roots]): Result[__Shook, FetchError] {
+function __tls_handshake[T: Transport](tr: T, fd: i32, host: string, deadline: i64, given: Option[verify.Roots], http1: boolean): Result[__Shook, FetchError] {
   let roots = __roots(given)?;
-  let cfg = client.config(__tls_name(host), roots).with_alpn(["h2", "http/1.1"]);
+  let offered = ["h2", "http/1.1"];
+  if (http1) {
+    offered = ["http/1.1"];
+  }
+  let cfg = client.config(__tls_name(host), roots).with_alpn(offered);
   let step = __tls(client.start(cfg, tr.random_bytes(client.entropy(cfg)), tr.wall()))?;
   __write_all(tr, fd, step.output)?;
   let s = step.session;
@@ -4382,7 +4770,7 @@ function __block_of(block: string): __Match {
     return Nothing;
   };
   let bits = -1;
-  match (i32.parse_i32_radix(slice_unchecked(block, slash + 1, block.len()).to_owned(), 10)) {
+  match (i32.from_radix(slice_unchecked(block, slash + 1, block.len()), 10)) {
     Ok(n) => {
       bits = n;
     },
@@ -4478,7 +4866,7 @@ function __rule_port(rest: string): i32 {
   if (!rest.starts_with(":")) {
     return -1;
   }
-  match (i32.parse_i32_radix(slice_unchecked(rest, 1, rest.len()).to_owned(), 10)) {
+  match (i32.from_radix(slice_unchecked(rest, 1, rest.len()), 10)) {
     Ok(n) => {
       if (n > 0 && n < 65536) {
         return n;

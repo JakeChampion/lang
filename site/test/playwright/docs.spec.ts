@@ -411,13 +411,13 @@ test("the home page shows captured diagnostics with the suggested fix", async ({
 test("the function search finds a declaration and links to its entry", async ({ page }) => {
   await page.goto("stdlib/functions/");
   await expect(page.locator("#fn-status")).toContainText("declarations in the index");
-  await page.locator("#fn-query").fill("parse_i32");
+  await page.locator("#fn-query").fill("levenshtein");
   const first = page.locator("#fn-results a").first();
-  await expect(first).toHaveText("parse_i32");
+  await expect(first).toHaveText("levenshtein");
   const href = (await first.getAttribute("href"))!;
-  expect(href).toMatch(/\/stdlib\/i32\/#parse_i32$/);
+  expect(href).toMatch(/\/stdlib\/strdist\/#levenshtein$/);
   await first.click();
-  await expect(page.locator("#parse_i32")).toBeVisible();
+  await expect(page.locator("#levenshtein")).toBeVisible();
 });
 
 test("a stdlib page links each declaration and its edit link to the source", async ({ page }) => {

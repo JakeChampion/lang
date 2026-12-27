@@ -4,8 +4,8 @@ import "core/cmp";
 import "std/array";
 import "std/f64";
 import "std/http";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "./histogram";
 
 // The error of a request that was in flight when the -z time ended.
@@ -360,7 +360,7 @@ pub function (t: Tally) styled_summary(elapsed_ns: i64, unit_name: string, style
   out += "  DNS-lookup:\t" + triple(t.lookup, u) + "\n";
   out += "\n" + style.heading("Status code distribution:") + "\n";
   for row in t.codes() {
-    let code = match (i32.parse_i32(row.1)) {
+    let code = match (row.1.parse[i32]()) {
       Ok(n) => n,
       Err(_) => 0,
     };
@@ -574,7 +574,7 @@ pub function plain(x: f64): string {
   let negative = text.starts_with("-");
   let mantissa = if (negative) { text.take(e).drop(1) } else { text.take(e) };
   let exp = text.drop(e + 1);
-  let shift = match (i32.parse_i32(exp)) {
+  let shift = match (exp.parse[i32]()) {
     Ok(n) => n,
     Err(_) => 0,
   };

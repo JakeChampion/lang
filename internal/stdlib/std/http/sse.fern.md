@@ -55,8 +55,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
-import "std/i32";
 import "std/http";
+import "std/number_parse";
 import "std/time";
 import "std/utf8";
 import "std/array";
@@ -280,7 +280,7 @@ function __field(d: Decoder, field: string, value: string): Decoder {
     return Decoder { ...d, last_id: value };
   }
   if (field == "retry" && value.is_ascii_digits()) {
-    match (i32.parse_i32(value)) {
+    match (value.parse[i32]()) {
       Ok(ms) => {
         return Decoder { ...d, retry: Some(time.duration_millis(ms as i64)) };
       },

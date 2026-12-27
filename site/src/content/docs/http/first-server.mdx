@@ -155,6 +155,7 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
 | `next_i32()` | A CSPRNG value |
 | `sleep(d)` | Wait; parks the handler under the server loop |
 | `http(req)` | An outgoing request — [Calling other services](../client/) |
+| `http_open(req)` | An outgoing request whose body the handler reads in pieces |
 | `stat(path)` | File metadata |
 | `peer()` | The client's socket address |
 | `deadline()` / `cancelled()` | The handler's deadline, and whether it has passed or the client left |

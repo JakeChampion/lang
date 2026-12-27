@@ -3,8 +3,7 @@ import "./simulation_fbip";
 import "./simulation_persistent";
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -220,10 +219,10 @@ function main(): i32 {
   if (argv[1] != "fip" && argv[1] != "fbip" && argv[1] != "persistent") {
     return 2;
   }
-  let Ok(count) = i32.parse_i32(argv[2]) else {
+  let Ok(count) = argv[2].parse[i32]() else {
     return 2;
   };
-  let Ok(ticks) = i32.parse_i32(argv[3]) else {
+  let Ok(ticks) = argv[3].parse[i32]() else {
     return 2;
   };
   if (count < 0 || count > 4096 || ticks <= 0 || ticks > 999999) {

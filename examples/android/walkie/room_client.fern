@@ -3,7 +3,7 @@
 //   room_client HOST PORT ROOTS.pem LINE
 //
 // It prints the reply line. ROOTS.pem holds the certificates to trust.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/tls/verify";
 import "./internet";
@@ -20,7 +20,7 @@ pub function main(): i32 {
     eprint("usage: room_client HOST PORT ROOTS.pem LINE\n");
     return 2;
   }
-  let port = i32.parse_i32(argv[2]).unwrap_or(0);
+  let port = argv[2].parse[i32]().unwrap_or(0);
   if (port <= 0 || port > 65535) {
     eprint("room_client: the port must be a number from 1 to 65535\n");
     return 2;

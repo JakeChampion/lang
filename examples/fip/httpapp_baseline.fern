@@ -2,8 +2,7 @@ import "core/cmp";
 import "std/bench";
 import "std/headers";
 import "std/http";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -57,7 +56,7 @@ function literal_body(status: i32): string {
 }
 
 function counter_id(path: string): i32 {
-  let Ok(id) = i32.parse_i32(slice_unchecked(path, 9, path.len()).to_owned()) else {
+  let Ok(id) = slice_unchecked(path, 9, path.len()).to_owned().parse[i32]() else {
     return -1;
   };
   if (id < 0 || id >= id_space()) {

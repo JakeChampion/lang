@@ -3,7 +3,7 @@ import "./ssadecrementtext" as text;
 import "./ssaproofnames" as names;
 import "./ssainlineuniqueisa" as registers;
 import "./util";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 
 pub struct WideOp { instruction: isa.Op, immediate: i64 }
@@ -28,7 +28,7 @@ function literal(operand: string): Option[i64] {
     return None;
   }
   let spelling = slice_unchecked(operand, 1, operand.len()).to_owned();
-  if let Ok(value) = i64.parse_i64(spelling) {
+  if let Ok(value) = i64.from_text(spelling) {
     return if (value.to_string() == spelling) { Some(value) } else { None };
   }
   return None;

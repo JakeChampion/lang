@@ -4,7 +4,7 @@
 // each kind of host key. FILES_SFTP_KEY holds the seed of the key that
 // the server takes for the user. With FILES_SFTP_LINE_OF, the program
 // only prints the public key line of that seed.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/test";
@@ -19,7 +19,7 @@ function unpinned(): ssh.Server {
   if (parts.len() != 4) {
     return ssh.Server { host: "", port: 0, user: "", password: "", root: "", pin: "", key: "" };
   }
-  return ssh.Server { host: parts[0], port: i32.parse_i32(parts[1]).unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" };
+  return ssh.Server { host: parts[0], port: parts[1].parse[i32]().unwrap_or(22), user: parts[2], password: parts[3], root: "", pin: "", key: "" };
 }
 
 function server(): ssh.Server {

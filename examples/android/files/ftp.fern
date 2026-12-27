@@ -5,9 +5,8 @@ import "std/array";
 import "std/clock";
 import "std/dns";
 import "std/hex";
-import "std/i32";
-import "std/i64";
 import "std/net";
+import "std/number_parse";
 import "std/result";
 import "std/string";
 import "std/time";
@@ -153,7 +152,7 @@ function reply(c: Conn): Result[(Conn, Reply), string] {
     let (after, text) = line(now)?;
     now = after;
     if (text.len() >= 4 && text.bytes()[3] == 32u8 || text.len() == 3) {
-      if let Ok(code) = i32.parse_i32(text.take(3)) {
+      if let Ok(code) = text.take(3).parse[i32]() {
         return Ok((now, Reply { code: code, text: text.drop(3).trim().to_owned() }));
       }
     }
@@ -381,7 +380,7 @@ pub function data_port(code: i32, text: string): i32 {
   if (code == 229) {
     let inside = text.split_once("(").map((p: (string, string)): string => p.1).unwrap_or("");
     let parts = inside.split("|");
-    return if (parts.len() >= 4) { i32.parse_i32(parts[3]).unwrap_or(0) } else { 0 };
+    return if (parts.len() >= 4) { parts[3].parse[i32]().unwrap_or(0) } else { 0 };
   }
   let digits = "";
   for b in text.bytes() {
@@ -392,7 +391,7 @@ pub function data_port(code: i32, text: string): i32 {
     return 0;
   }
   let n = numbers.len();
-  return i32.parse_i32(numbers[n - 2]).unwrap_or(0) * 256 + i32.parse_i32(numbers[n - 1]).unwrap_or(0);
+  return numbers[n - 2].parse[i32]().unwrap_or(0) * 256 + numbers[n - 1].parse[i32]().unwrap_or(0);
 }
 
 // Opens a passive data connection. The address is the address of the
@@ -491,7 +490,7 @@ pub function stamp(text: string): i64 {
   if (text.len() < 14) {
     return 0i64;
   }
-  let part = (from: i32, n: i32): i64 => i64.parse_i64(text.drop(from).take(n)).unwrap_or(0i64);
+  let part = (from: i32, n: i32): i64 => text.drop(from).take(n).parse[i64]().unwrap_or(0i64);
   return time.days_from_civil(part(0, 4), part(4, 2) as i32, part(6, 2) as i32) * 86400i64 + part(8, 2) * 3600i64 + part(10, 2) * 60i64 + part(12, 2);
 }
 
@@ -511,7 +510,7 @@ pub function fact_entry(text: string): Option[smb.Entry] {
     if (k == "type") {
       kind = value.to_lower();
     } else if (k == "size") {
-      entry = smb.Entry { ...entry, size: i64.parse_i64(value).unwrap_or(0i64) };
+      entry = smb.Entry { ...entry, size: value.parse[i64]().unwrap_or(0i64) };
     } else if (k == "modify") {
       entry = smb.Entry { ...entry, modified: stamp(value) };
     }
@@ -534,11 +533,11 @@ function unix_stamp(month: string, day: string, last: string, now: i64): i64 {
     return 0i64;
   }
   let m = at / 3 + 1;
-  let d = i32.parse_i32(day).unwrap_or(1);
+  let d = day.parse[i32]().unwrap_or(1);
   let Some((hour, minute)) = last.split_once(":") else {
-    return time.days_from_civil(i64.parse_i64(last).unwrap_or(1970i64), m, d) * 86400i64;
+    return time.days_from_civil(last.parse[i64]().unwrap_or(1970i64), m, d) * 86400i64;
   };
-  let clock = i64.parse_i64(hour).unwrap_or(0i64) * 3600i64 + i64.parse_i64(minute).unwrap_or(0i64) * 60i64;
+  let clock = hour.parse[i64]().unwrap_or(0i64) * 3600i64 + minute.parse[i64]().unwrap_or(0i64) * 60i64;
   let year = time.timestamp_from_unix(now).to_datetime().date.year as i64;
   let this_year = time.days_from_civil(year, m, d) * 86400i64 + clock;
   // A day of slack is for a server whose clock is in a different zone.
@@ -566,7 +565,7 @@ pub function unix_entry(text: string, now: i64): Option[smb.Entry] {
     return None;
   }
   let shown = if (kind == "l") { name.split_once(" -> ").map((p: (string, string)): string => p.0).unwrap_or(name) } else { name };
-  return Some(smb.Entry { name: shown, dir: kind == "d", size: i64.parse_i64(words[4]).unwrap_or(0i64), modified: unix_stamp(words[5], words[6], words[7], now) });
+  return Some(smb.Entry { name: shown, dir: kind == "d", size: words[4].parse[i64]().unwrap_or(0i64), modified: unix_stamp(words[5], words[6], words[7], now) });
 }
 
 const LIST_MOST: i32 = 16777216;
@@ -637,7 +636,7 @@ pub function read(s: Server, path: string, offset: i64, limit: i32): Result[smb.
     if (sized.code != 213) {
       return Err(refusal(sized.code, sized.text));
     }
-    let size = i64.parse_i64(sized.text).unwrap_or(0i64);
+    let size = sized.text.parse[i64]().unwrap_or(0i64);
     if (offset >= size || limit <= 0) {
       return Ok((c1, smb.Part { data: [], size: size }));
     }

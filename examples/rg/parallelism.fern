@@ -2,13 +2,13 @@
 // bandwidth limit of the process's cgroup and all its ancestors.
 import "std/path";
 import "std/string";
-import "std/u64";
+import "std/number_parse";
 
 function capped(count: i32, limit: string, period: string): i32 {
-  let Ok(n) = u64.parse_u64(limit) else {
+  let Ok(n) = limit.parse[u64]() else {
     return count;
   };
-  let Ok(d) = u64.parse_u64(period) else {
+  let Ok(d) = period.parse[u64]() else {
     return count;
   };
   if (d == 0u64) {

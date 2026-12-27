@@ -173,3 +173,32 @@ pub function restore(m: Machine, bytes: [u8]): boolean {
   cart.set_clock(m.g, bytes[ram:bytes.len()]);
   return true;
 }
+
+// The word of the block that tells the form of a state.
+const FORM: i32 = 120;
+
+const FORM_NOW: i32 = 0x46470001;
+
+// The word `k` of the bytes `bytes`.
+function word_of(bytes: [u8], k: i32): i32 {
+  return bytes[k * 4] as i32 | bytes[k * 4 + 1] as i32 << 8 | bytes[k * 4 + 2] as i32 << 16 | bytes[k * 4 + 3] as i32 << 24;
+}
+
+// The whole state of the machine, without the ROM.
+pub function snapshot(m: Machine): u8[] {
+  mem.set(m.g, FORM, FORM_NOW);
+  return mem.take(m.g, 0, mem.ROM);
+}
+
+// The machine goes back to the state `bytes` of `snapshot`. The result is
+// false for bytes that are not a state of a ROM of this size.
+pub function resume(m: Machine, bytes: [u8]): boolean {
+  if (bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES)) {
+    return false;
+  }
+  let rate = mem.get(m.g, apu.RATE);
+  mem.put(m.g, 0, bytes);
+  mem.set(m.g, apu.RATE, rate);
+  mem.set(m.g, mem.RAM_DIRTY, 1);
+  return true;
+}

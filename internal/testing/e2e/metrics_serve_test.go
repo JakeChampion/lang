@@ -18,7 +18,7 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const metricsServeSource = `import "std/i32";
+const metricsServeSource = `import "std/number_parse";
 import "std/http";
 import "std/platform";
 import "std/serve";
@@ -30,7 +30,7 @@ function main(): i32 {
   let workers: i32 = 1;
   match (env("WORKERS")) {
     Some(w) => {
-      match (i32.parse_i32_radix(w, 10)) {
+      match (w.parse_radix[i32](10)) {
         Ok(n) => { workers = n; },
         Err(_) => {}
       }

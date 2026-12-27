@@ -2,15 +2,14 @@
 // SIZE bytes on a bidirectional stream, check they come back with the
 // stream's end, close, and exit 0 when they did.
 //   client PORT NAME CA.pem SIZE
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "std/quic/conn";
 import "std/tls/verify";
 import "std/async";
 import "std/clock";
 import "std/time";
 import "std/option";
-import "std/i64";
 import "std/string";
 import "std/rand";
 
@@ -165,7 +164,7 @@ function main(): i32 {
     return 2;
   };
   let _ = net.set_nonblocking(sock, true);
-  let Ok(size) = i32.parse_i32(argv[4]) else {
+  let Ok(size) = argv[4].parse[i32]() else {
     return 2;
   };
   if (ran(c0, sock, peer, size)) {

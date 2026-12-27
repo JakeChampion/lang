@@ -200,6 +200,30 @@ function show(label: string, r: Result[HttpResponse, fetch.FetchError]): void {
   }
 }
 
+// opened reads the body of a response a piece at a time.
+function opened(label: string, r: Result[fetch.Reply, fetch.FetchError]): void {
+  let Ok(reply) = r else {
+    print(label + ": did not open");
+    return;
+  };
+  let all: u8[] = [];
+  while (true) {
+    match (reply.next()) {
+      Ok(Some(piece)) => {
+        all = all.concat(piece);
+      },
+      Ok(None()) => {
+        break;
+      },
+      Err(e) => {
+        print(label + ": error " + e.message());
+        return;
+      }
+    }
+  }
+  print(label + ": " + reply.status.to_string() + " " + unsafe { string_from_bytes_unchecked(all) });
+}
+
 function proxies(https_proxy: string): fetch.Policy {
   return fetch.Policy { public_only: false, proxies: fetch.proxies("", https_proxy, ""), roots: None, jar: None, allow: None };
 }
@@ -464,6 +488,8 @@ function main(): i32 {
   show("h2", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/k").with_header("X-Fern", "yes"), proxies("")));
   show("h2 again", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/l").with_body(BodyText("body-bytes")), proxies("")));
   show("h2 file", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/m").with_body(BodyFile(upload_file())), proxies("")));
+  opened("open beside h2", fetch.open_on(over_h2, interop_get("https://localhost:@H2@/q"), proxies("")));
+  show("h2 kept", fetch.send_on(over_h2, interop_get("https://localhost:@H2@/r"), proxies("")));
   fetch.close_idle(over_h2);
   match (verify.system_roots()) {
     Some(roots) => {
@@ -512,6 +538,8 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 		"h2: 200 /k HTTP/2.0 h2 body=0 x-fern=yes",
 		"h2 again: 200 /l HTTP/2.0 h2 body=10 x-fern=-",
 		"h2 file: 200 /m HTTP/2.0 h2 body=300000 x-fern=-",
+		"open beside h2: 200 /q HTTP/1.1 http/1.1 body=0 x-fern=-",
+		"h2 kept: 200 /r HTTP/2.0 h2 body=0 x-fern=-",
 		"TLS 1.3 only: tls handshake: the peer sent alert 70",
 		"given: " + ok("/h", "X25519MLKEM768"),
 		"none: error TLS: the peer's certificate is not trusted: tls verify: no path from the certificate reaches a trusted root",
@@ -534,8 +562,8 @@ func (w *tlsWorld) check(t *testing.T, got string, mainConns int64) {
 	if n := w.sunk.Swap(0); n != 262144 {
 		t.Errorf("the sink server read %d bytes, want 262144", n)
 	}
-	if n := w.h2Conns.Swap(0); n != 1 {
-		t.Errorf("the HTTP/2 server took %d connections, want 1", n)
+	if n := w.h2Conns.Swap(0); n != 2 {
+		t.Errorf("the HTTP/2 server took %d connections, want 2", n)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()

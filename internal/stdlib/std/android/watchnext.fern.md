@@ -42,8 +42,8 @@ Declare `com.android.providers.tv.permission.WRITE_EPG_DATA` in the app manifest
 import "std/android";
 import "std/android/watchnext/bindings";
 import "std/clock";
-import "std/i64";
 import "std/jni";
+import "std/number_parse";
 import "std/result";
 ```
 
@@ -184,7 +184,7 @@ pub function add_channel(ctx: usize, name: string, link: string): i64 {
   let Ok(segment) = tv.c.uri.get_last_path_segment(e, row) else {
     return -1i64;
   };
-  let Ok(id) = i64.parse_i64(segment) else {
+  let Ok(id) = segment.parse[i64]() else {
     return -1i64;
   };
   let asked = tv.c.tv_contract.request_channel_browsable(e, tv.app, id);

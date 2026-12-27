@@ -12,8 +12,7 @@
 // number of --least-function or of --least-answer.
 import "std/ai/session";
 import "std/cli";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/path";
 import "std/string";
 import "./answer";
@@ -55,7 +54,7 @@ function number(a: cli.CliArgs, name: string, otherwise: i32): Option[i32] {
   let Some(text) = a.value(name) else {
     return Some(otherwise);
   };
-  return i32.parse_i32(text).ok();
+  return text.parse[i32]().ok();
 }
 
 function names(uses: tools.Use[]): string[] {
@@ -118,7 +117,7 @@ function asked(a: cli.CliArgs): Option[Asked] {
   if (operands.len() != 2) {
     return None;
   }
-  let seed = i64.parse_i64(a.value("seed").unwrap_or("0")).ok()?;
+  let seed = a.value("seed").unwrap_or("0").parse[i64]().ok()?;
   let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed).remembering(true);
   return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
 }

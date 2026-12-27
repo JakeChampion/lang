@@ -3,7 +3,7 @@ package e2e
 import "testing"
 
 const i32ToStringRadixProg = `
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 function main(): i32 {
     if ((255).to_string_radix(16) != "ff") { return 1; }
@@ -16,13 +16,13 @@ function main(): i32 {
     if ((5).to_string_radix(37) != "") { return 8; }       // base too large -> ""
     // round-trips through parse_int_radix at the same base
     let s: string = (1234567).to_string_radix(36);
-    match (i32.parse_i32_radix(s, 36)) {
+    match (s.parse_radix[i32](36)) {
         Ok(v) => { if (v != 1234567) { return 9; } },
         Err(_) => { return 10; }
     }
     // negative round-trip
     let t: string = (0 - 9999).to_string_radix(16);
-    match (i32.parse_i32_radix(t, 16)) {
+    match (t.parse_radix[i32](16)) {
         Ok(v) => { if (v != 0 - 9999) { return 11; } },
         Err(_) => { return 12; }
     }

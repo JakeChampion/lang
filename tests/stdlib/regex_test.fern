@@ -602,19 +602,171 @@ function test_folded_inner(): test.TestOutcome {
 }
 
 // The places where one of the alternatives can start, from probes of their
-// first bytes, and of the bytes of a prefix. The first four bytes of an
-// alternative make a candidate. When each alternative is one literal, each
-// byte counts. The probes of a literal of two or three bytes test each byte.
+// bytes, and of the bytes of a literal. Each byte of the literal counts. The
+// probes of a literal of two or three bytes test each byte.
 function test_probed_starts(): test.TestOutcome {
   let got = [
-    candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 0), candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 3),
+    candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher John Watson", 0), candidate("Sherlock Holmes\\d|John Watson\\d", "x John W Sher", 3),
     candidate("Sherlock Holmes|John Watson", "x John W Sher John Watson", 0),
     candidate("Sherlock Holmes|John Watson", "x Jo Sh", 0), candidate("(?i)abc|xyz", "..XyZ", 0), candidate("abc|xyz|j", "..j", 0),
     candidate("the water", "a th water the water", 0), candidate("the water", "the wate", 0), candidate("(?i)the water", "THE WATER", 0),
     candidate("\\bfoo|bar", "a bar foo", 0), candidate("the", "a th the", 0), candidate("the", "eht th", 0),
     candidate("at", "a ta at", 0), candidate("at", "ta a", 0), candidate("the", "the", 1),
   ];
-  return test.assert_eq_array(got, [2, 9, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1]);
+  return test.assert_eq_array(got, [14, -1, 14, -1, 2, 2, 11, -1, 0, 2, 5, -1, 5, -1, -1]);
+}
+
+// The first match of `pattern`, after 40 bytes that hold no match, so that
+// a probe reads them in a block.
+function after_block(pattern: string, text: string): string {
+  let Ok(compiled) = regex.compile(pattern) else {
+    return "error";
+  };
+  let head = "инс про дж ше ир, so john. ";
+  let Some(m) = compiled.find(head + text) else {
+    return "";
+  };
+  return slice_unchecked(head + text, m.start, m.end).to_owned();
+}
+
+// The literals of a pattern under (?i) hold the cases of a letter outside
+// ASCII, and also a case of another length.
+function test_folded_starts(): test.TestOutcome {
+  let names = "(?i)Шерлок Холмс|Джон Уотсон|Ирен Адлер|инспектор";
+  let got = [
+    after_block(names, "x ШЕРЛОК холмс"), after_block(names, "джон уотсон"), after_block(names, "ИРен аДЛЕр"), after_block(names, "ин ИНСПЕКТОР"),
+    after_block(names, "ин инспекто"), after_block(names, "ᲁжᲂн уотсон"), after_block(names, "инᲃпектор"),
+    after_block("(?i)Шерлок", "шерл ШеРлОк"), after_block("(?i)шерлᲂк", "ШЕРЛОК"),
+    after_block("(?i)sherlock|kim|ab", "ſherlocK"), after_block("(?i)sherlock|kim|ab", "Kim"), after_block("(?i)skiss", "SKiſſ"),
+    after_block("(?i)straße\\d|façade\\d", "STRASSE1 FAÇADE2"), after_block("(?i)Ωmega|ångstrom", "ωMEGA"), after_block("(?i)Ωmega|ångstrom", "ÅNGSTROM"),
+    after_block("(?i)\\w+ Холмы", "x ХОЛМЫ"), after_block("(?i)[éè]té", "ÈTÉ"), after_block("[éa]bc", "zabc"), after_block("[éa]bc", "ébc"),
+  ];
+  let want = [
+    "ШЕРЛОК холмс", "джон уотсон", "ИРен аДЛЕр", "ИНСПЕКТОР", "", "ᲁжᲂн уотсон", "инᲃпектор", "ШеРлОк", "ШЕРЛОК", "ſherlocK", "Kim", "SKiſſ",
+    "FAÇADE2", "ωMEGA", "ÅNGSTROM", "x ХОЛМЫ", "ÈTÉ", "abc", "ébc",
+  ];
+  return test.assert_eq_array(got, want);
+}
+
+// The lines of `text` with a match, from `next_end` over the whole text.
+function lines_at_once(prog: regex.Regex, text: string): i32[] {
+  let out: i32[] = [];
+  let from = 0;
+  while (from <= text.len()) {
+    let e = prog.next_end(text, from);
+    if (e < 0) {
+      return out;
+    }
+    let start = from;
+    let next = __memchr(text, 10, start);
+    while (next >= 0 && next < e) {
+      start = next + 1;
+      next = __memchr(text, 10, start);
+    }
+    out = out.append(start);
+    from = if (next < 0) { text.len() + 1 } else { next + 1 };
+  }
+  return out;
+}
+
+function lines_one_by_one(prog: regex.Regex, text: string): i32[] {
+  let out: i32[] = [];
+  let start = 0;
+  for line in text.split("\n") {
+    if (prog.is_match(line)) {
+      out = out.append(start);
+    }
+    start += line.len() + 1;
+  }
+  return out;
+}
+
+// A search of many lines at once finds the lines that a search of each line
+// finds, with a full table and with the lazy DFA.
+function test_next_end(): test.TestOutcome {
+  let text = "";
+  let words = ["alpha", "be", "Gamma12", "délta", "x", "zürich", "seven", "", "9", "words of five"];
+  for i in 0..400 {
+    text = text + words[i * 7 % 10] + (if (i % 3 == 0) { "\n" } else { " " }) + words[(i * i + 3) % 10] + (if (i % 5 == 0) { "\n" } else { "  " });
+  }
+  for pattern in ["(?-u)\\w{5}[ \\t]+\\w{5}", "\\w{5}[ \\t]+\\w{5}", "[A-Z]\\w*[0-9]", "[^a-z\\n]{2}", "[0-9]", "(?m)[a-z]$", "(?m)^[a-z][ \\t]", "[xyz][^\\n]*[xyz]"] {
+    let Ok(prog) = regex.compile(pattern) else {
+      return Fail(pattern + " does not compile");
+    };
+    if (pattern.starts_with("(?m)") == prog.searches_lines(10u8)) {
+      return Fail(pattern + " gives a wrong searches_lines");
+    }
+    if (prog.searches_lines(10u8)) {
+      let want = lines_one_by_one(prog, text);
+      if (want.len() == 0 || lines_at_once(prog, text) != want) {
+        return Fail(pattern + " finds other lines in the whole text");
+      }
+    }
+  }
+  return Pass;
+}
+
+// `next_end` runs the DFA over two parts of a long text at once. A match in
+// each part, at the start and at the end of a part, and in a line that is
+// longer than a part, is in the line that a search of each line finds.
+function test_next_end_of_a_long_text(): test.TestOutcome {
+  let filler = "to be or a be to 12 élan\n";
+  let near = regex_patterns("[A-Z]\\w*[0-9]", "(?-u)\\w{5}[ \\t]+\\w{5}", "\\w{5}[ \\t]+\\w{5}");
+  if (near.len() != 3) {
+    return Fail("a pattern does not search lines");
+  }
+  for gap in [0, 40, 41, 300, 2600, 6000] {
+    for long in [false, true] {
+      let text = filler.repeat(50);
+      for k in 0..4 {
+        text = text + filler.repeat(gap * (k + 1)) + "Alpha12 gamma\n";
+        if (long && k == 1) {
+          text = text + "no ".repeat(30000) + "\n" + "no ".repeat(30000) + "Gamma7 delta\n";
+        }
+      }
+      for prog in near {
+        for tail in ["", filler.repeat(gap), "Alpha12 gamma"] {
+          let all = text + tail;
+          let want = lines_one_by_one(prog, all);
+          if (want.len() < 4 || lines_at_once(prog, all) != want) {
+            return Fail("a gap of " + gap.to_string() + " lines finds other lines");
+          }
+        }
+      }
+    }
+  }
+  return Pass;
+}
+
+function regex_patterns(a: string, b: string, c: string): regex.Regex[] {
+  let out: regex.Regex[] = [];
+  for pattern in [a, b, c] {
+    if let Ok(prog) = regex.compile(pattern) {
+      if (prog.searches_lines(10u8)) {
+        out = out.append(prog);
+      }
+    }
+  }
+  return out;
+}
+
+// A search that fills the table of the lazy DFA still finds the match.
+function test_next_end_with_full_table(): test.TestOutcome {
+  let Ok(prog) = regex.compile("[ac][ab]{18}[0-9]") else {
+    return Fail("the pattern does not compile");
+  };
+  let h = buf_new(200000);
+  let x = 1u32;
+  for _ in 0..150000 {
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    buf_push_byte(h, if ((x & 1u32) == 0u32) { 97 } else { 98 });
+  }
+  let head = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
+  buf_free(h);
+  let line = "\ncababababababababab7";
+  return test.assert_eq(prog.next_end(head + line, 0), head.len() + line.len());
 }
 
 // A match must start with the literal prefix, folded under (?i).
@@ -878,6 +1030,10 @@ function main(): i32 {
   r = r.it("next_candidate", test_next_candidate);
   r = r.it("folded inner literal", test_folded_inner);
   r = r.it("probed starts", test_probed_starts);
+  r = r.it("folded starts", test_folded_starts);
+  r = r.it("next_end", test_next_end);
+  r = r.it("next_end of a long text", test_next_end_of_a_long_text);
+  r = r.it("next_end with a full table", test_next_end_with_full_table);
   r = r.it("literal prefix", test_literal_prefix);
   r = r.it("rare byte of a prefix", test_rare_prefix);
   r = r.it("inner literal", test_inner_literal);

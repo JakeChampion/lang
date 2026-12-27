@@ -7,6 +7,7 @@ import "./asmcore";
 import "./util";
 import "./rtbytecopy";
 import "./ir";
+import "./ireffects";
 import "./irtables";
 import "./lift";
 import "./irfipverify";
@@ -862,7 +863,7 @@ pub function inline_tiny_leaves(mod: parser.Module, cache: irtables.LowerResult[
       let sp = splice_leaves(r, self, reg, at, cache, budget);
       budget = sp.budget;
       if (sp.changed) {
-        let opt = ir.optimize_ops(sp.r.ops, sp.r.n_params, sp.r.n_locals);
+        let opt = ireffects.optimize_ops(self, sp.r.ops, sp.r.n_params, sp.r.n_locals);
         r = irtables.LowerResult { ...sp.r, ops: opt.ops, n_locals: opt.n_locals };
       }
     }
@@ -970,6 +971,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
   let scalar_words: i32[] = [-1, -1, -1];
   let after_leaf = false;
   let source = r.source_positions;
+  let typed = r;
   for j in first..r.ops.len() {
     let o = r.ops[j];
     if (after_leaf && o.kind_tag == ir.K_CALL_WORD) {
@@ -999,8 +1001,9 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
       out = out.append(ir.op_store_local(base + p));
       p -= 1;
     }
+    typed = with_leaf_slots(typed, leaf, base, ret);
     for z in leaf.n_params..leaf.n_locals {
-      out = out.append(ir.op_const_i32(0));
+      out = util.append_all(out, slot_zero(leaf, z));
       out = out.append(ir.op_store_local(base + z));
     }
     out = out.append(ir.op_block(0));
@@ -1016,6 +1019,11 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     out = out.append(ir.op_end());
     out = out.append(ir.op_load_local(ret));
     n_locals = ret + 1;
+    for word in body.scalar_words {
+      if (word > ret) {
+        typed = irtables.LowerResult { ...typed, i64_slots: typed.i64_slots.append(word) };
+      }
+    }
     for lane in util.append_all(words, scalar_words) {
       if (lane >= n_locals) {
         n_locals = lane + 1;
@@ -1025,7 +1033,45 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     changed = true;
     after_leaf = true;
   }
-  return Spliced { r: irtables.LowerResult { ...r, ops: out, n_locals: n_locals, source_positions: source }, changed: changed, budget: budget };
+  return Spliced { r: irtables.LowerResult { ...typed, ops: out, n_locals: n_locals, source_positions: source }, changed: changed, budget: budget };
+}
+
+// `r` with the classes of the locals of a leaf spliced at `base`, and of `ret`,
+// which holds the result of the leaf.
+function with_leaf_slots(r: irtables.LowerResult, leaf: irtables.LowerResult, base: i32, ret: i32): irtables.LowerResult {
+  let i64s = moved_slots(r.i64_slots, leaf.i64_slots, base);
+  let f64s = moved_slots(r.f64_slots, leaf.f64_slots, base);
+  let v128s = moved_slots(r.v128_slots, leaf.v128_slots, base);
+  if (leaf.result_kind == irtables.result_i64()) {
+    i64s = i64s.append(ret);
+  } else if (leaf.result_kind == irtables.result_f64()) {
+    f64s = f64s.append(ret);
+  } else if (leaf.result_kind == irtables.result_v128()) {
+    v128s = v128s.append(ret);
+  }
+  return irtables.LowerResult { ...r, i64_slots: i64s, f64_slots: f64s, v128_slots: v128s };
+}
+
+function moved_slots(to: i32[], slots: i32[], base: i32): i32[] {
+  let out = to;
+  for s in slots {
+    out = out.append(base + s);
+  }
+  return out;
+}
+
+// The ops that push the zero of the class of local `z`.
+function slot_zero(r: irtables.LowerResult, z: i32): ir.Op[] {
+  if (util.index_of_i32(r.i64_slots, z) >= 0) {
+    return [ir.op_const_i64(0i64)];
+  }
+  if (util.index_of_i32(r.f64_slots, z) >= 0) {
+    return [ir.op_const_f64(0.0)];
+  }
+  if (util.index_of_i32(r.v128_slots, z) >= 0) {
+    return [ir.op_const_f64(0.0), ir.op_lane("vsplat", 64)];
+  }
+  return [ir.op_const_i32(0)];
 }
 
 // `out` with the body of the inlined call `scope`.

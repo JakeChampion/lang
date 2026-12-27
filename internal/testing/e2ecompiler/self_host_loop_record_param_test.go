@@ -14,6 +14,10 @@ import (
 // record with a counted field travels whole. Its loop carries the fields, and
 // the exit puts them back into the caller's box. A record that returns in an
 // enum payload stays whole too: the pair words carry it as a box.
+//
+// A record that two nested loops carry has a cycle of two phis. The split
+// makes that cycle dead, and a cycle that stays holds the arrays of the
+// record, so the append after the loops copies one at each call.
 const loopRecordParamLib = `pub struct Cursor { at: i32, bit: i32 }
 
 pub struct Named { name: string, at: i32 }
@@ -39,6 +43,30 @@ pub struct Named { name: string, at: i32 }
     used += 1;
   }
   return (n, acc);
+}
+
+pub struct Tape { out: u64[], heads: i32[], names: string[], parts: u64[], cuts: i32[] }
+
+function put(own t: Tape, w: u64): Tape {
+  return Tape { ...t, out: t.out.append(w) };
+}
+
+@noinline pub function emit(own t: Tape): Tape {
+  let head = t.out.len();
+  t = put(t, 0u64);
+  let k = t.cuts.len() - 1;
+  while (k >= 0) {
+    let last = if (k + 1 < t.cuts.len()) { t.cuts[k + 1] } else { t.parts.len() };
+    let i = t.cuts[k];
+    while (i < last) {
+      let w = t.parts[i];
+      t = put(t, w);
+      i = i + 1;
+    }
+    k = k - 1;
+  }
+  let n = (t.out.len() - head) as u64;
+  return Tape { ...t, out: t.out.with(head, n), heads: t.heads.append(head) };
 }
 
 @noinline pub function checked(input: [u8], c: Cursor, count: i32): Result[(Cursor, i32), string] {
@@ -96,6 +124,18 @@ function main(): i32 {
     r = lib.Cursor { at: s.at % 200, bit: s.bit };
   }
   let a3: i64 = bench.alloc_count();
+  let t = lib.Tape { out: [], heads: [], names: ["a"], parts: [1u64, 2u64, 3u64], cuts: [0, 1] };
+  for k in 0..200 {
+    t = lib.emit(t);
+  }
+  let a4: i64 = bench.alloc_count();
+  if (t.out.len() != 800 || t.out[796] != 4u64 || t.out[797] != 2u64 || t.heads[199] != 796) {
+    return 1;
+  }
+  if (a4 - a3 > 40) {
+    print("tape allocs " + (a4 - a3).to_string());
+    return 5;
+  }
   print(total.to_string() + " " + n.at.to_string() + " " + r.at.to_string());
   if (total != 166219 || n.at != 199 || r.at != 100) {
     return 1;
@@ -130,7 +170,7 @@ func TestSelfHostLoopRecordParam(t *testing.T) {
 			}
 			stderr, code := cli.exitOfFile(t, src, target, nil, "FERN_LEAKCHECK=1", "FERN_STRICT_IR=1")
 			if code != 0 {
-				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a scalar record took a box, 3: a counted record lost its reuse, 4: an enum result made an extra box)\n%s", code, stderr)
+				t.Errorf("exit %d, want 0 (1: a wrong value, 2: a scalar record took a box, 3: a counted record lost its reuse, 4: an enum result made an extra box, 5: a dead cycle holds an array)\n%s", code, stderr)
 			}
 			if !strings.Contains(stderr, "live_bytes=0") {
 				t.Errorf("%q, want every block freed", stderr)

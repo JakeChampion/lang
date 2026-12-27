@@ -10,7 +10,7 @@ import "std/crypto";
 import "std/fetch";
 import "std/hex";
 import "std/http";
-import "std/i64";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -165,7 +165,7 @@ function text_of(xml: string, tag: string): string {
 
 // The seconds from 1970 of a time such as 2013-05-24T00:00:00.000Z.
 function seconds_of(text: string): i64 {
-  let part = (from: i32, count: i32): i64 => i64.parse_i64(text.drop(from).take(count)).unwrap_or(0i64);
+  let part = (from: i32, count: i32): i64 => text.drop(from).take(count).parse[i64]().unwrap_or(0i64);
   if (text.len() < 19) {
     return 0i64;
   }
@@ -197,7 +197,7 @@ pub function entries(xml: string, prefix: string): smb.Entry[] {
     let full = text_of(item, "Key");
     // The key of the folder itself is a mark that the folder is there.
     if (full.starts_with(prefix) && full.len() > prefix.len() && !full.ends_with("/")) {
-      out = out.append(smb.Entry { name: full.drop(prefix.len()), dir: false, size: i64.parse_i64(text_of(item, "Size")).unwrap_or(0i64), modified: seconds_of(text_of(item, "LastModified")) });
+      out = out.append(smb.Entry { name: full.drop(prefix.len()), dir: false, size: text_of(item, "Size").parse[i64]().unwrap_or(0i64), modified: seconds_of(text_of(item, "LastModified")) });
     }
   }
   return out;

@@ -3,8 +3,6 @@
 // The flags, their values and their messages are those of ripgrep 14.1.0.
 import "core/cmp";
 import "std/result";
-import "std/u64";
-import "std/u8";
 import "std/number_parse";
 import "std/string";
 import "std/utf8";
@@ -476,7 +474,7 @@ function set_switch(o: Options, name: string, flag: string): Result[Options, str
 
 // A decimal count as ripgrep reads it, or the reason it is not one.
 pub function parse_count(text: string): Result[i32, string] {
-  let n = match (u64.parse_u64(text)) {
+  let n = match (text.parse[u64]()) {
     Ok(value) => value,
     Err(number_parse.EmptyInput) => { return Err("cannot parse integer from empty string"); },
     Err(number_parse.OutOfRange) => { return Err("number too large to fit in target type"); },
@@ -519,7 +517,7 @@ function size_digits(digits: str): Result[u64, boolean] {
   if (digits.len() > 0 && digits[0] == b'+') {
     return Err(true);
   }
-  return match (u64.parse_u64(digits)) {
+  return match (digits.parse[u64]()) {
     Ok(n) => Ok(n),
     Err(number_parse.OutOfRange) => Err(false),
     Err(_) => Err(true),

@@ -1780,9 +1780,9 @@ function main(): i32 {
     return 1;
 }`},
 		{"qualified_int_call", `
-import "std/i32";
+import "std/number_parse";
 function main(): i32 {
-    match (i32.parse_i32_radix("ff", 16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
+    match ("ff".parse_radix[i32](16)) { Ok(v) => { if (v == 255) { return 0; } }, Err(_) => { } }
     return 1;
 }`},
 		{"mixed_stdlib", `

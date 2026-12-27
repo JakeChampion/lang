@@ -1,11 +1,11 @@
-import "std/i32";
 import "std/io";
+import "std/number_parse";
 import "std/string";
 
 function main(): i32 {
   match (io.read_line(stdin())) {
     Ok(Some(line)) => {
-      match (i32.parse_i32(line.trim())) {
+      match (line.trim().parse[i32]()) {
         Ok(n) => {
           return n * 2;
         },

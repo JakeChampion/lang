@@ -1,6 +1,6 @@
 import "std/android/ui";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 import "std/string";
 import "./api";
 import "../look_ui";
@@ -158,7 +158,7 @@ pub function choice_caption(key: string, value: string, cards: api.Card[]): stri
     return "Custom shortcut";
   }
   if (key == "displayDimTimeout" || key == "shutdownTimeout") {
-    if let Ok(seconds) = i32.parse_i32(value) {
+    if let Ok(seconds) = value.parse[i32]() {
       if (seconds > 0 && seconds % 3600 == 0) {
         return (seconds / 3600).to_string() + " hours";
       }
@@ -197,13 +197,13 @@ function clock_time(s: string): boolean {
   if (parts.len() != 2 || parts[0].len() != 2 || parts[1].len() != 2) {
     return false;
   }
-  let h = i32.parse_i32(parts[0]).unwrap_or(-1);
-  let m = i32.parse_i32(parts[1]).unwrap_or(-1);
+  let h = parts[0].parse[i32]().unwrap_or(-1);
+  let m = parts[1].parse[i32]().unwrap_or(-1);
   return h >= 0 && h < 24 && m >= 0 && m < 60;
 }
 
 function valid(field: Field, text: string): boolean {
-  let n = i32.parse_i32(text).unwrap_or(-1);
+  let n = text.parse[i32]().unwrap_or(-1);
   match (field.kind) {
     Text => {
       return text.len() > 0 && text.len() <= 80;
@@ -253,7 +253,7 @@ pub function changes(config: api.PlayerConfig, draft: Map[string, string]): Resu
         }
         let value = match (old) {
           json.JBool(_) => json.JBool(text == "1"),
-          json.JNumber(_) => if (i32.parse_i32(text).is_ok()) { json.JNumber(i32.parse_i32(text).unwrap_or(0).to_string()) } else { json.JString(text) },
+          json.JNumber(_) => if (text.parse[i32]().is_ok()) { json.JNumber(text.parse[i32]().unwrap_or(0).to_string()) } else { json.JString(text) },
           _ => json.JString(text),
         };
         out = out.append((field.key, value));
@@ -289,7 +289,7 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
   }
   if let Brightness | Limit = field.kind {
     let max = if let Limit = field.kind { 16 } else { 100 };
-    let at = i32.parse_i32(value).unwrap_or(max).min(max).max(0);
+    let at = value.parse[i32]().unwrap_or(max).min(max).max(0);
     let head: ui.El[M][] = [ui.text[M](label).wide(), ui.text[M](value).colored(ui.MUTED)];
     if ((key == "dayDisplayBrightness" || key == "nightDisplayBrightness") && value != "auto") {
       head = head.append(ui.text_button("Auto", edit(key, "auto")));
@@ -311,7 +311,7 @@ function field_view[M](field: Field, value: string, edit: (string, string) => M)
 // percent. A display on "auto" starts from 100. A display at `target` or
 // below stays as it is.
 pub function dimmed(from: string, step: i32, target: i32): string {
-  let start = i32.parse_i32(from).unwrap_or(100);
+  let start = from.parse[i32]().unwrap_or(100);
   if (start <= target) {
     return from;
   }
@@ -321,7 +321,7 @@ pub function dimmed(from: string, step: i32, target: i32): string {
 // The number of the steps of 1 from the brightness setting `from` down to
 // `target` percent.
 pub function dim_steps(from: string, target: i32): i32 {
-  return (i32.parse_i32(from).unwrap_or(100) - target).max(0);
+  return (from.parse[i32]().unwrap_or(100) - target).max(0);
 }
 
 // The clock time `value`, as HH:MM, after `minutes` more minutes. The time
@@ -330,7 +330,7 @@ pub function shifted_time(value: string, minutes: i32): string {
   let parts = value.trim().split(":");
   let at = 420;
   if (parts.len() == 2) {
-    at = i32.parse_i32(parts[0]).unwrap_or(7) * 60 + i32.parse_i32(parts[1]).unwrap_or(0);
+    at = parts[0].parse[i32]().unwrap_or(7) * 60 + parts[1].parse[i32]().unwrap_or(0);
   }
   let total = ((at + minutes) % 1440 + 1440) % 1440;
   return (total / 60).to_string().pad_start(2, '0') + ":" + (total % 60).to_string().pad_start(2, '0');
@@ -370,7 +370,7 @@ pub function alarm_change(config: api.PlayerConfig, draft: Map[string, string], 
       let time = draft.get("alarm-time").unwrap_or("07:00").trim();
       let days = draft.get("alarm-days").unwrap_or("1111111").trim();
       let card = draft.get("alarm-card").unwrap_or("").trim();
-      let volume = i32.parse_i32(draft.get("alarm-volume").unwrap_or("5")).unwrap_or(-1);
+      let volume = draft.get("alarm-volume").unwrap_or("5").parse[i32]().unwrap_or(-1);
       if (items.len() == 10) {
         return Err("This player already has ten alarms.");
       }

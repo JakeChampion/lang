@@ -2,7 +2,7 @@
 // echo at /ws with compression on and a 16 MiB message, which the
 // suite's largest cases send; /ok for the readiness probe. PORT names
 // its port, 9001 by default.
-import "std/i32";
+import "std/number_parse";
 import "std/result";
 import "std/http";
 import "std/serve";
@@ -33,7 +33,7 @@ function port(): i32 {
   let Some(p) = env("PORT") else {
     return 9001;
   };
-  return i32.parse_i32_radix(p, 10).unwrap_or(9001);
+  return p.parse_radix[i32](10).unwrap_or(9001);
 }
 
 function main(): i32 {

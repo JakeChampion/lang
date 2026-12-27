@@ -1,7 +1,5 @@
 import "std/string";
-import "std/i32";
-import "std/i64";
-import "std/f64";
+import "std/number_parse";
 import "./runtime";
 
 struct Cur { at: i32, ok: boolean }
@@ -47,7 +45,7 @@ function read_int(s: string, cur: Cur): IntRead {
     return failed;
   };
   let digits = slice_unchecked(s, cur.at, nl).to_owned();
-  return match (i32.parse_i32(digits)) { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed };
+  return match (digits.parse[i32]()) { Ok(n) => IntRead { value: n, cur: Cur { at: nl + 1, ok: true } }, Err(_) => failed };
 }
 
 struct StrRead { value: string, cur: Cur }
@@ -65,11 +63,11 @@ function read_field(s: string, cur: Cur): StrRead {
 }
 
 function to_i64(s: string): i64 {
-  return match (i32.parse_i32(s)) { Ok(n) => n as i64, Err(_) => 0 };
+  return match (s.parse[i32]()) { Ok(n) => n as i64, Err(_) => 0 };
 }
 
 function to_f64(s: string): f64 {
-  return match (f64.parse_f64(s)) { Ok(f) => f, Err(_) => 0.0 };
+  return match (s.parse[f64]()) { Ok(f) => f, Err(_) => 0.0 };
 }
 
 struct EntryRead { entry: runtime.CacheEntry, cur: Cur }

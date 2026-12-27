@@ -63,7 +63,7 @@ x86_64/deflate_encode.ir	35329089
 x86_64/deflate_encode.text	7154
 x86_64/enum_match.text	1088
 x86_64/enum_match.ir	13050096
-x86_64/http_hello.text	18631
+x86_64/http_hello.text	18866
 x86_64/http_hello.ir	19804352
 x86_64/int_loop.text	298
 x86_64/int_loop.ir	12000077
@@ -75,7 +75,7 @@ x86_64/map_string.text	6501
 x86_64/map_string.ir	42700000	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62559047
-x86_64/pmap_insert.text	4088
+x86_64/pmap_insert.text	4013
 x86_64/pmap_insert.ir	47377552
 x86_64/pvec_with.text	3440
 x86_64/pvec_with.ir	38546309
@@ -92,7 +92,7 @@ x86_64/string_build.ir	38936928
 x86_64/string_count_byte.text	1491
 x86_64/string_count_byte.ir	41173368
 x86_64/string_find_byte.text	1858
-x86_64/string_find_byte.ir	43687425
+x86_64/string_find_byte.ir	22003434
 x86_64/string_rfind_byte.text	1944
 x86_64/string_rfind_byte.ir	43695768
 x86_64/string_scan.text	2431
@@ -126,7 +126,7 @@ aarch64/array_scale_f64.text	1670
 aarch64/array_scale_f64.ir	25339496
 aarch64/array_with.text	1431
 aarch64/array_with.ir	21309961
-aarch64/ascii_scan.text	2446
+aarch64/ascii_scan.text	2400
 aarch64/ascii_scan.ir	39925138
 aarch64/byte_copy_append.text	1694
 aarch64/byte_copy_append.ir	8636141
@@ -136,14 +136,14 @@ aarch64/call_overhead.text	457
 aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1373
 aarch64/closure_call.ir	38814191
-aarch64/deflate_decode.ir	22658585
+aarch64/deflate_decode.ir	22327812
 aarch64/deflate_decode.text	14580
-aarch64/deflate_encode.ir	36522912
+aarch64/deflate_encode.ir	35811384
 aarch64/deflate_encode.text	7548
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20183
-aarch64/http_hello.ir	22188520
+aarch64/http_hello.ir	21588520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	5168
@@ -151,10 +151,10 @@ aarch64/map_int.ir	19924629
 aarch64/map_probe_chain.text	5179
 aarch64/map_probe_chain.ir	186048249
 aarch64/map_string.text	6532
-aarch64/map_string.ir	40502476	2
+aarch64/map_string.ir	39348358	2
 aarch64/ordmap_insert.text	6823
 aarch64/ordmap_insert.ir	77030651
-aarch64/pmap_insert.text	4392
+aarch64/pmap_insert.text	4310
 aarch64/pmap_insert.ir	51972617
 aarch64/pvec_with.text	3685
 aarch64/pvec_with.ir	38792456
@@ -220,17 +220,17 @@ aarch64/hex_encode.ir	32405092
 aarch64/base64_encode.ir	44373864
 x86_64/hex_decode.text	2268
 x86_64/hex_decode.ir	106768512
-aarch64/hex_decode.text	2425
+aarch64/hex_decode.text	2453
 x86_64/base64_decode.text	2913
 x86_64/base64_decode.ir	262813819
 aarch64/base64_decode.text	2976
-aarch64/base64_decode.ir	205610159
-x86_64/gather_many.text	6669
-x86_64/gather_many.ir	33321849
-aarch64/gather_many.text	7158
-aarch64/gather_many.ir	37653771
-aarch64/hex_decode.ir	111686820
-aarch64/utf8_validate.text	2837
+aarch64/base64_decode.ir	197210549
+x86_64/gather_many.text	6577
+x86_64/gather_many.ir	32556459
+aarch64/gather_many.text	7079
+aarch64/gather_many.ir	36942453
+aarch64/hex_decode.ir	81269930
+aarch64/utf8_validate.text	2771
 aarch64/utf8_validate.ir	197031027
 x86_64/utf8_validate.text	2402
 x86_64/utf8_validate.ir	143657096
@@ -245,13 +245,13 @@ aarch64/byte_copy_append.dr	3226435
 aarch64/byte_copy_with.dr	3127460
 aarch64/call_overhead.dr	187566
 aarch64/closure_call.dr	4842023
-aarch64/deflate_decode.dr	2243890
-aarch64/deflate_encode.dr	5144316
+aarch64/deflate_decode.dr	2203270
+aarch64/deflate_encode.dr	5047326
 aarch64/enum_match.dr	225004
 aarch64/gather_many.dr	9499085
 aarch64/hex_decode.dr	4212834
 aarch64/hex_encode.dr	1061680
-aarch64/http_hello.dr	4012093
+aarch64/http_hello.dr	3864093
 aarch64/int_loop.dr	3
 aarch64/map_int.dr	4406513
 aarch64/map_probe_chain.dr	37272767
@@ -294,7 +294,7 @@ x86_64/closure_call.dr	4878023
 x86_64/deflate_decode.dr	4268170
 x86_64/deflate_encode.dr	8857991
 x86_64/enum_match.dr	225002
-x86_64/gather_many.dr	9724293
+x86_64/gather_many.dr	9920305
 x86_64/hex_decode.dr	11554916
 x86_64/hex_encode.dr	2110771
 x86_64/http_hello.dr	4740038
@@ -341,9 +341,9 @@ x86_64/draw_mask.dr	8106710
 x86_64/draw_rgba.text	2399
 x86_64/draw_rgba.ir	117834512
 x86_64/draw_rgba.dr	11668870
-x86_64/jpeg_decode.text	16814
-x86_64/jpeg_decode.ir	270443414
-x86_64/jpeg_decode.dr	54989857
+x86_64/jpeg_decode.text	16766
+x86_64/jpeg_decode.ir	146425206
+x86_64/jpeg_decode.dr	27229714
 aarch64/draw_fill.text	1979
 aarch64/draw_fill.ir	61847450
 aarch64/draw_fill.dr	4032493
@@ -353,7 +353,7 @@ aarch64/draw_mask.dr	4708685
 aarch64/draw_rgba.text	2533
 aarch64/draw_rgba.ir	98902311
 aarch64/draw_rgba.dr	6867517
-aarch64/jpeg_decode.text	17545
+aarch64/jpeg_decode.text	17319
 aarch64/jpeg_decode.ir	254369307
 aarch64/jpeg_decode.dr	32449506
 aarch64/draw_image.text	2008

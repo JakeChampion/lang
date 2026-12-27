@@ -13398,10 +13398,18 @@ function collect_tvars(name: string, acc: string[]): string[] {
   return acc;
 }
 
+const SMM_PREFIX: string = "__smm_";
+
 // The methods of `str` and of `string` are in one namespace.
 pub function smm_name(base: string, method: string): string {
   let owner = if (base == "str") { "string" } else { base };
-  return "__smm_" + owner + "_" + method;
+  return SMM_PREFIX + owner + "_" + method;
+}
+
+// The name of a generic method, or of an instance of it. Only calls that the
+// program makes name it.
+pub function is_smm_name(name: string): boolean {
+  return name.starts_with(SMM_PREFIX);
 }
 
 pub function smm_any(fns: MFns, field: string): boolean {
@@ -17932,10 +17940,23 @@ function settle_field_type(structs: SettleStructs, type_name: string, field: str
   return "";
 }
 
-struct SettleLocals { names: string[], types: string[], by_name: util.LastIndex }
+struct SettleFrame { names: string[], types: string[], by_name: util.LastIndex }
+
+// The locals of the innermost lambda or function, and in `outer` a frame for
+// each function around it.
+struct SettleLocals { outer: SettleFrame[], names: string[], types: string[], by_name: util.LastIndex }
 
 function no_settle_locals(): SettleLocals {
-  return SettleLocals { names: [], types: [], by_name: util.no_last_index() };
+  return SettleLocals { outer: [], names: [], types: [], by_name: util.no_last_index() };
+}
+
+// The locals of a lambda in the scope of `l`. No array of `l` is copied.
+function (l: SettleLocals) entered(): SettleLocals {
+  if (l.names.len() == 0) {
+    return l;
+  }
+  let frame = SettleFrame { names: l.names, types: l.types, by_name: l.by_name };
+  return SettleLocals { outer: l.outer.append(frame), names: [], types: [], by_name: util.no_last_index() };
 }
 
 function (l: SettleLocals) bound(name: string, type_name: string): SettleLocals {
@@ -17968,7 +17989,15 @@ function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocal
 }
 
 function (l: SettleLocals) has(name: string): boolean {
-  return l.by_name.find(l.names, name) >= 0;
+  if (l.by_name.find(l.names, name) >= 0) {
+    return true;
+  }
+  for frame in l.outer {
+    if (frame.by_name.find(frame.names, name) >= 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The declared parameters of the callee of a call. A local has none, also
@@ -17992,10 +18021,17 @@ function settle_callee_params(callee: ast.Expr, locals: SettleLocals, fns: Settl
 
 function settle_local_type(locals: SettleLocals, name: string): string {
   let i = locals.by_name.find(locals.names, name);
-  if (i < 0) {
-    return "";
+  if (i >= 0) {
+    return locals.types[i];
   }
-  return locals.types[i];
+  for k in 0..locals.outer.len() {
+    let frame = locals.outer[locals.outer.len() - 1 - k];
+    let at = frame.by_name.find(frame.names, name);
+    if (at >= 0) {
+      return frame.types[at];
+    }
+  }
+  return "";
 }
 
 function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs: SettleStructs): ast.Expr {
@@ -18057,7 +18093,7 @@ function settle_expr(e: ast.Expr, locals: SettleLocals, fns: SettleFns, structs:
       return ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: settle_expr(fa.obj, locals, fns, structs) });
     },
     ast.ExprLambda(lm) => {
-      let inner = locals;
+      let inner = locals.entered();
       for lpi in 0..lm.params.len() {
         inner = inner.bound(lm.params[lpi].name, lm.params[lpi].type_name);
       }

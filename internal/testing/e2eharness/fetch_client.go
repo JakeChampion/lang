@@ -379,6 +379,25 @@ function show(name: string, answer: Result[HttpResponse, fetch.FetchError]): voi
     }
 }
 
+function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): void {
+    match (answer) {
+        Ok(reply) => {
+            let all: u8[] = [];
+            let failed: string = "";
+            let more: boolean = true;
+            while (more) {
+                match (reply.next()) {
+                    Ok(Some(piece)) => { all = all.concat(piece); },
+                    Ok(None()) => { more = false; },
+                    Err(e) => { failed = " error " + e.message(); more = false; }
+                }
+            }
+            print(name + ": " + reply.status.to_string() + " " + all.len().to_string() + " bytes" + failed);
+        },
+        Err(e) => { print(name + ": error " + e.message()); }
+    }
+}
+
 function main(): i32 {
     show("plain", fetch.send(fetch.get(base() + "/plain")));
     show("chunked", fetch.send(fetch.get(base() + "/chunked")));
@@ -491,6 +510,12 @@ function main(): i32 {
         },
         Err(e) => { print("status: error " + e.message()); }
     }
+    opened("openplain", fetch.open(fetch.get(base() + "/plain")));
+    opened("openchunked", fetch.open(fetch.get(base() + "/chunked")));
+    opened("openredirect", fetch.open(fetch.get(base() + "/redir")));
+    opened("openbig", fetch.open(fetch.get(base() + "/big")));
+    opened("opentruncated", fetch.open(fetch.get(base() + "/truncated")));
+    opened("opengzip", fetch.open(fetch.get(base() + "/gzip")));
     return 0;
 }
 `, port, closedPort, RepoPath("internal", "testing", "e2eharness", "testdata", "fetch-body.txt"))
@@ -526,6 +551,25 @@ function line(name: string, answer: Result[HttpResponse, fetch.FetchError]): str
                 i = i + 1;
             }
             return name + ": " + resp.status.to_string() + " [" + text + "] headers:" + fields + " trailers:" + trailers + "\n";
+        },
+        Err(e) => { return name + ": error " + e.message() + "\n"; }
+    }
+    return "";
+}
+
+function opened(name: string, answer: Result[fetch.Reply, fetch.FetchError]): string {
+    match (answer) {
+        Ok(reply) => {
+            let total: i32 = 0;
+            let pieces: i32 = 0;
+            let more: boolean = true;
+            while (more) {
+                match (reply.next()) {
+                    Ok(Some(piece)) => { total = total + piece.len(); pieces = pieces + 1; },
+                    _ => { more = false; }
+                }
+            }
+            return name + ": " + reply.status.to_string() + " " + total.to_string() + " bytes in " + pieces.to_string() + "\n";
         },
         Err(e) => { return name + ": error " + e.message() + "\n"; }
     }
@@ -609,6 +653,9 @@ function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
     out = out + line("sameorigin", plat.http(fetch.get(base() + "/sameorigin").with_header("Authorization", "Bearer t").with_header("Cookie", "a=1")));
     out = out + line("reset", plat.http(fetch.get(base() + "/reset")));
     out = out + line("resetpost", plat.http(fetch.request("POST", base() + "/reset-post").with_text("once")));
+    out = out + opened("openplain", plat.http_open(fetch.get(base() + "/plain")));
+    out = out + opened("openbig", plat.http_open(fetch.get(base() + "/big")));
+    out = out + opened("openclosed", plat.http_open(fetch.get("http://127.0.0.1:%[2]d/")));
     return http.ok(out);
 }
 `, port, closedPort, port2)
@@ -668,6 +715,9 @@ xorigin: 201 [XORIGIN] headers: content-length=XORIGINLEN trailers:
 sameorigin: 201 [SAMEORIGIN] headers: content-length=SAMEORIGINLEN trailers:
 reset: error protocol: the host read a malformed response
 resetpost: error protocol: the host read a malformed response
+openplain: 200 5 bytes in 1
+openbig: 200 312000 bytes in 1
+openclosed: error connect: Connection refused
 `
 
 func CheckFetchHosted(t *testing.T, up *FetchUpstream, body string) {
@@ -768,6 +818,12 @@ kept1: 200 [req=1] headers: Content-Length=5 trailers:
 kept2: 200 [req=2] headers: Content-Length=5 trailers:
 keptredir: 200 [req=2] headers: Content-Length=5 trailers:
 status: 404
+openplain: 200 5 bytes
+openchunked: 200 5 bytes
+openredirect: 200 5 bytes
+openbig: 200 312000 bytes
+opentruncated: 200 13 bytes error protocol: the connection closed before the response ended
+opengzip: 200 GZLEN bytes
 `
 
 func CheckFetchClient(t *testing.T, up *FetchUpstream, stdout string, exit int) {

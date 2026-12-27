@@ -45,7 +45,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<module introduction>>=
 // This module connects HTTP/3 protocol state to a QUIC connection.
 
-import "std/i32";
+import "std/number_parse";
 import "std/unicode";
 // This module connects HTTP/3 protocol state to a QUIC connection.
 ```
@@ -576,7 +576,7 @@ function __response(fields: qpack.Field[], body: u8[], trailers: qpack.Field[]):
   let hs = headers.new();
   for f in fields {
     if (f.name == ":status") {
-      status = i32.parse_i32(f.value).unwrap_or(0);
+      status = i32.from_text(f.value).unwrap_or(0);
     } else if (!f.name.starts_with(":")) {
       hs = hs.append(f.name, f.value);
     }

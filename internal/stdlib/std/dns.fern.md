@@ -227,7 +227,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/net";
 import "std/time";
 import "std/async";
-import "std/i32";
+import "std/number_parse";
 import "std/string";
 import "std/array";
 import "core/error";
@@ -1302,7 +1302,7 @@ function parse_options(f: string[], rc0: ResolvConf): ResolvConf {
 }
 
 function option_value(o: string, at: i32, lo: i32, hi: i32, current: i32): i32 {
-  match (i32.parse_i32(slice_unchecked(o, at, o.len()) + "")) {
+  match (i32.from_text(slice_unchecked(o, at, o.len()))) {
     Ok(n) => {
       if (n < lo) {
         return lo;

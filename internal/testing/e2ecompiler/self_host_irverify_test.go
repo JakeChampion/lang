@@ -38,6 +38,25 @@ func TestSelfHostIRVerifyStructure(t *testing.T) {
 	}
 }
 
+// The effect table of the ops, and the check that a pass over an op list keeps
+// the effects of the body. Each invalid pass has a valid control.
+func TestSelfHostIREffects(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	if len(runner) != 0 {
+		t.Skip("ireffects_run driver runs natively; skipping under an exec runner")
+	}
+	dir := t.TempDir()
+	copySelfHostDriver(t, dir, "drivers/ireffects_run.fern")
+	bin := buildSelfHostBin(t, gcc, dir, "drivers/ireffects_run.fern", "ireffects_run")
+	out, err := exec.Command(bin).CombinedOutput()
+	if err != nil {
+		t.Fatalf("ireffects_run: %v\n%s", err, out)
+	}
+	if want := "ireffects: all effect checks agree"; !strings.Contains(string(out), want) {
+		t.Errorf("ireffects_run printed %q, want it to contain %q", out, want)
+	}
+}
+
 func TestSelfHostIRVerifyStack(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	if len(runner) != 0 {

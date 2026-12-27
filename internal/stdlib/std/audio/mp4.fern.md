@@ -83,23 +83,14 @@ pub(package) function packet_config(track: Track): Result[aac_config.Config, pcm
   return Ok(first);
 }
 
-// The container clock and edit list refer to output PCM, while the AAC decoder uses the core configuration.
-pub(package) function output_rate(c: aac_config.Config): i32 {
-  return if (c.sbr) { 2 * c.sample_rate } else { c.sample_rate };
-}
-
-pub(package) function packet_frames(c: aac_config.Config): i32 {
-  return if (c.sbr) { 2 * c.frame_size } else { c.frame_size };
-}
-
 // Decode each packet once and copy only its intersections with presentation spans.
 // fern-lint: allow cyclomatic-complexity
 function render(input: [u8], track: Track, configuration: aac_config.Config, plan: presentation.Plan, limits: pcm.Limits): Result[f32[], pcm.AudioError] {
   let decoder = aac.create(configuration, limits)?;
-  let size = packet_frames(configuration) as i64;
-  let count = pcm.sample_count(packet_frames(configuration), configuration.channels, limits)?;
+  let size = configuration.output_frames() as i64;
+  let count = pcm.sample_count(configuration.output_frames(), configuration.output_channels(), limits)?;
   let buffer = dsp.zeros(count);
-  let samples = dsp.zeros(pcm.sample_count(plan.frames, configuration.channels, limits)?);
+  let samples = dsp.zeros(pcm.sample_count(plan.frames, configuration.output_channels(), limits)?);
   for packet_no in 0..track.packets.len() {
     let packet = track.packets[packet_no];
     if (packet.description < 0 || packet.description >= track.configurations.len()) {
@@ -109,7 +100,7 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
       return Err(pcm.Header);
     }
     let first = packet_no as i64 * size;
-    let position = time.rescale(packet.position, output_rate(configuration) as u32, track.clock.scale)?;
+    let position = time.rescale(packet.position, configuration.output_rate() as u32, track.clock.scale)?;
     if (position < first - 1i64 || position > first + 1i64) {
       return Err(pcm.Unsupported);
     }
@@ -117,16 +108,16 @@ function render(input: [u8], track: Track, configuration: aac_config.Config, pla
     let (next, frame) = decoder.decode_packet_into(input[at:at + packet.bytes], buffer, limits)?;
     decoder = next;
     buffer = frame.samples;
-    if (frame.frames as i64 != size) {
+    if (frame.frames as i64 != size || frame.channels != configuration.output_channels()) {
       return Err(pcm.Unsupported);
     }
     for span in plan.spans {
       let start = if (span.start > first) { span.start } else { first };
       let end = if (span.end < first + size) { span.end } else { first + size };
       if (end > start) {
-        let from = ((start - first) * (configuration.channels as i64)) as i32;
-        let to = span.output + ((start - span.start) * (configuration.channels as i64)) as i32;
-        let length = ((end - start) * (configuration.channels as i64)) as i32;
+        let from = ((start - first) * (configuration.output_channels() as i64)) as i32;
+        let to = span.output + ((start - span.start) * (configuration.output_channels() as i64)) as i32;
+        let length = ((end - start) * (configuration.output_channels() as i64)) as i32;
         for i in 0..length {
           samples = samples.with(to + i, buffer[from + i]);
         }
@@ -148,9 +139,9 @@ pub function decode_track(input: [u8], index: Index, track_number: i32, limits: 
     return Err(pcm.Limit);
   }
   let configuration = packet_config(track)?;
-  let plan = presentation.create(track.packets, track.edits, track.clock, index.movie, output_rate(configuration), configuration.channels, track.packets.len() as i64 * (packet_frames(configuration) as i64), limits.audio)?;
+  let plan = presentation.create(track.packets, track.edits, track.clock, index.movie, configuration.output_rate(), configuration.output_channels(), track.packets.len() as i64 * (configuration.output_frames() as i64), limits.audio)?;
   let samples = render(input, track, configuration, plan, limits.audio)?;
-  return Ok(Decoded { sample_rate: output_rate(configuration), channels: configuration.channels, channel_config: configuration.channel_config, track_id: track.id, frames: (samples.len() / configuration.channels) as i64, samples: samples });
+  return Ok(Decoded { sample_rate: configuration.output_rate(), channels: configuration.output_channels(), channel_config: configuration.channel_config, track_id: track.id, frames: (samples.len() / configuration.output_channels()) as i64, samples: samples });
 }
 
 pub function decode(input: [u8], limits: container.Limits): Result[Decoded, pcm.AudioError] {

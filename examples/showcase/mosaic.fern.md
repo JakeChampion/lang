@@ -31,7 +31,6 @@ import "std/option";
 import "std/array";
 import "std/http/sse";
 import "std/json";
-import "std/i64";
 import "std/number_parse";
 import "std/png";
 import "std/time";
@@ -163,11 +162,11 @@ pub function changes(room: Room, after: Option[i64]): Option[sse.Event] {
 }
 
 pub function events(room: Room, req: HttpRequest): HttpResponse {
-  let cursor = cell_new(i64.parse_i64(sse.last_event_id(req).unwrap_or("")).ok());
+  let cursor = cell_new(sse.last_event_id(req).unwrap_or("").parse[i64]().ok());
   return sse.respond_with(time.duration_seconds(15), (index: i32): Option[sse.Event] => {
     while (!async.task_cancelled()) {
       if let Some(event) = changes(room, cursor.get()) {
-        cursor.set(i64.parse_i64(event.id).ok());
+        cursor.set(event.id.parse[i64]().ok());
         return Some(event);
       }
       let ready = async.wait_any([], Some(clock.instant().add(time.duration_millis(100))));
@@ -241,7 +240,7 @@ function send_pending(room: Room, cursor: Cell[Option[i64]], connection: websock
       connection.close(1013, "canvas receiver is too slow");
       return;
     }
-    cursor.set(i64.parse_i64(event.id).ok());
+    cursor.set(event.id.parse[i64]().ok());
   }
 }
 

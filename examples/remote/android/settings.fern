@@ -1,8 +1,8 @@
 // The settings of one connection from the client to a host. This module
 // has no Android code, so its tests run on the host.
 import "std/hex";
-import "std/i32";
 import "std/net";
+import "std/number_parse";
 import "std/option";
 import "std/result";
 import "../endpoint";
@@ -23,7 +23,7 @@ pub function parse(address: string, port: string, secret: string): Result[Settin
   let Ok(ip) = net.ip_parse(address) else {
     return Err("the address of the host is not valid");
   };
-  let Ok(number) = i32.parse_i32(port) else {
+  let Ok(number) = port.parse[i32]() else {
     return Err("the port of the host is not valid");
   };
   if (number < 1 || number > 65535) {

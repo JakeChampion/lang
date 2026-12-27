@@ -66,8 +66,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<dependencies>>=
 import "core/cmp";
 import "core/error";
-import "std/i32";
 import "std/json";
+import "std/number_parse";
 ```
 
 ### `messages`
@@ -418,7 +418,7 @@ function token(v: json.JsonValue): Result[i32, Error] {
   let json.JNumber(text) = v else {
     return Err(BadField("eos_token_id"));
   };
-  let Ok(id) = i32.parse_i32(text) else {
+  let Ok(id) = text.parse[i32]() else {
     return Err(BadField("eos_token_id"));
   };
   if (id < 0) {

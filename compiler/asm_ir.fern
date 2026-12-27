@@ -330,8 +330,8 @@ function emit_quarantine(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The user `__alloc`. It clears the raw-free bit of the block. Under
-// -sanitize a fresh raw block also holds the poison pattern, so a read of a
-// byte that the program never wrote gives the same value on each run.
+// -sanitize a fresh raw block also holds the poison pattern, and its words are
+// fresh in the shadow map.
 function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("__fern_raw_alloc:\n");
   s = s.write("    pushq %rdi\n    pushq %rdi\n    call __fern_alloc\n    popq %rdi\n    popq %rdi\n    pushq %rcx\n");
@@ -339,6 +339,7 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    addq $7, %rdi\n    andq $-8, %rdi\n    movabs $" + rc_poison64() + ", %rdx\n");
     s = s.write("    xorl %ecx, %ecx\n.Lraw_san_fill:\n    cmpq %rdi, %rcx\n    jae .Lraw_san_filled\n");
     s = s.write("    movq %rdx, (%rax,%rcx)\n    addq $8, %rcx\n    jmp .Lraw_san_fill\n.Lraw_san_filled:\n");
+    s = s.write("    pushq %rsi\n    movq %rdi, %rsi\n    shrq $3, %rsi\n    movq %rax, %rdi\n    movl $" + util.i32_to_string(asmcore.SAN_FRESH) + ", %edx\n    call __fern_san_shadow_set\n    popq %rsi\n");
   }
   s = s.write("    movq %rax, %rcx\n    subq __fern_rawmap_lo(%rip), %rcx\n    jb .Lraw_alloc_ret\n    cmpq __fern_heap_end(%rip), %rax\n    jae .Lraw_alloc_ret\n");
   s = s.write("    shrq $3, %rcx\n    movq __fern_rawmap(%rip), %rdi\n    btrq %rcx, (%rdi)\n");
@@ -355,7 +356,7 @@ function san_redzone_on(s: asmcore.EmitState): boolean {
 }
 
 // Under -sanitize the arena mapping ends with a shadow map: one byte for each
-// word of the arena. A byte that is not 0 marks a word of a released block.
+// word of the arena (asmcore.SAN_RELEASED and asmcore.SAN_FRESH).
 function san_shadow_bytes(s: asmcore.EmitState): i64 {
   return if (san_redzone_on(s)) { s.heap_limit / 8i64 } else { 0i64 };
 }
@@ -370,13 +371,15 @@ function san_probe(s: asmcore.EmitState, probe: string, at: string): asmcore.Emi
 }
 
 // A vector access of `bytes` bytes at the address in `base` checks the word of
-// its first byte, of its middle byte and of its last byte.
+// its first byte, of its middle byte and of its last byte. A load can read past
+// the written part of a block, so only its first word must be written.
 function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
   s = san_probe(s, probe, "(" + base + ")");
+  let rest = if (probe == "rd") { "held" } else { probe };
   if (bytes > 8) {
-    s = san_probe(s, probe, "8(" + base + ")");
+    s = san_probe(s, rest, "8(" + base + ")");
   }
-  return san_probe(s, probe, util.i32_to_string(bytes - 1) + "(" + base + ")");
+  return san_probe(s, rest, util.i32_to_string(bytes - 1) + "(" + base + ")");
 }
 
 function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
@@ -387,20 +390,39 @@ function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
   return san_probe(s, "wr", at);
 }
 
-// The shadow check `probe`: %rax is an address in a released block, or the
-// check returns. `abort` names the report.
-function san_probe_body(probe: string, abort: string): string {
+// The shadow check `probe` of the address in %rax. A word of a released block
+// goes to the report `abort`, and a fresh word to the code `fresh`, which has
+// the address of the shadow byte in %rax.
+function san_probe_body(probe: string, abort: string, fresh: string): string {
   let ret = ".Lsan_" + probe + "_ret";
   let o = "__fern_san_" + probe + ":\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae " + ret + "\n    subq __fern_san_lo(%rip), %rax\n    jb " + ret + "\n";
-  o = o + "    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $0, (%rax)\n    jne __fern_san_abort_" + abort + "\n";
-  return o + ret + ":\n    popfq\n    ret\n";
+  o = o + "    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $" + util.i32_to_string(asmcore.SAN_RELEASED) + ", (%rax)\n    je .Lsan_" + probe + "_released\n    ja .Lsan_" + probe + "_fresh\n";
+  o += ret + ":\n    popfq\n    ret\n";
+  o = o + ".Lsan_" + probe + "_released:\n" + san_site_frame(8, abort);
+  return o + ".Lsan_" + probe + "_fresh:\n" + fresh + "    jmp " + ret + "\n";
+}
+
+// Leaves a check that has `pushed` bytes on the stack for the report `abort`.
+// The frame that it builds gives the backtrace the address of the access first.
+function san_site_frame(pushed: i32, abort: string): string {
+  return "    addq $" + util.i32_to_string(pushed) + ", %rsp\n    pushq %rbp\n    movq %rsp, %rbp\n    jmp __fern_san_abort_" + abort + "\n";
+}
+
+// A fresh word that lost the poison was written by code with no check, such as
+// the kernel. A read of a fresh word that still holds it reports.
+function san_unwritten_check(): string {
+  let o = "    subq __fern_san_shadow(%rip), %rax\n    shlq $3, %rax\n    addq __fern_san_lo(%rip), %rax\n";
+  return o + "    pushq %rdx\n    movabs $" + rc_poison64() + ", %rdx\n    cmpq %rdx, (%rax)\n    popq %rdx\n    jne .Lsan_rd_ret\n" + san_site_frame(8, "unwritten");
 }
 
 // __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
 // the byte to write into their shadow. A block outside the arena has no shadow.
 // __fern_san_rd and __fern_san_wr: %rax is an address. A load from a released
-// block or a store to it reports. __fern_san_rd_n and __fern_san_wr_n check
-// the %r10 bytes from %rax in the same way.
+// block or a store to it reports. A load from a word that no store wrote
+// reports too, and a store ends the fresh state of its word. __fern_san_held
+// is the load check with no report for a fresh word. __fern_san_rd_n and
+// __fern_san_wr_n make the checks of __fern_san_held and __fern_san_wr on the
+// %r10 bytes from %rax.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
@@ -408,22 +430,24 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    movq %rsi, %rcx\n    testq %rcx, %rcx\n    jz .Lsan_set_ret\n");
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
-  s = s.write(san_probe_body("rd", "raf") + san_probe_body("wr", "waf"));
-  s = s.write(san_range_body("rd", "raf") + san_range_body("wr", "waf"));
+  s = s.write(san_probe_body("rd", "raf", san_unwritten_check()) + san_probe_body("held", "raf", "") + san_probe_body("wr", "waf", "    movb $0, (%rax)\n"));
+  s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n"));
+  s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
 
-// The check `probe` of each word of the %r10 bytes from %rax. The part of the
-// range past the arena has no shadow. It keeps each register but %rax.
-function san_range_body(probe: string, abort: string): string {
+// The check `probe` of each word of the %r10 bytes from %rax. `each` runs on a
+// word that is not released. The part of the range past the arena has no
+// shadow. It keeps each register but %rax.
+function san_range_body(probe: string, abort: string, each: string): string {
   let l = ".Lsan_" + probe + "_n";
   let o = "__fern_san_" + probe + "_n:\n    pushfq\n    pushq %r10\n    pushq %r11\n    testq %r10, %r10\n    jz " + l + "_ret\n";
   o += "    cmpq __fern_san_hi(%rip), %rax\n    jae " + l + "_ret\n    subq __fern_san_lo(%rip), %rax\n    jb " + l + "_ret\n";
   o += "    leaq -1(%rax,%r10), %r10\n    movq __fern_san_hi(%rip), %r11\n    subq __fern_san_lo(%rip), %r11\n    subq $1, %r11\n";
   o += "    cmpq %r11, %r10\n    cmovaq %r11, %r10\n    shrq $3, %rax\n    shrq $3, %r10\n";
   o += "    movq __fern_san_shadow(%rip), %r11\n    addq %r11, %rax\n    addq %r11, %r10\n";
-  o += l + "_loop:\n    cmpb $0, (%rax)\n    jne __fern_san_abort_" + abort + "\n    addq $1, %rax\n    cmpq %r10, %rax\n    jbe " + l + "_loop\n";
-  return o + l + "_ret:\n    popq %r11\n    popq %r10\n    popfq\n    ret\n";
+  o += l + "_loop:\n    cmpb $" + util.i32_to_string(asmcore.SAN_RELEASED) + ", (%rax)\n    je " + l + "_released\n" + each + "    addq $1, %rax\n    cmpq %r10, %rax\n    jbe " + l + "_loop\n";
+  return o + l + "_ret:\n    popq %r11\n    popq %r10\n    popfq\n    ret\n" + l + "_released:\n" + san_site_frame(24, abort);
 }
 
 // %rsi words to the words of their size class, as the allocator rounds them.
@@ -1872,7 +1896,7 @@ function emit_san_mis_abort(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lsan_mis:\n    .ascii \"" + msg + "\\n\"\n");
   s = s.write("    .section .text\n");
   s = s.write("    .globl __fern_san_abort_mis\n");
-  s = s.write("__fern_san_abort_mis:\n");
+  s = s.write("__fern_san_abort_mis:\n    pushq %rbp\n    movq %rsp, %rbp\n");
   s = s.write("    leaq .Lsan_mis(%rip), %rsi\n");
   s = s.write("    movq $" + util.i32_to_string(msg.len() + 1) + ", %rdx\n");
   s = s.write("    movq $2, %rdi\n");
@@ -5620,6 +5644,9 @@ function emit_ir_runtime_part_4(s: asmcore.EmitState): asmcore.EmitState {
     s = emit_freelist_take(s);
   }
   s = s.write("__fern_raw_free:\n");
+  if (san_redzone_on(s)) {
+    s = s.write("    pushq %rbp\n    movq %rsp, %rbp\n    call .Lrawfree_checked\n    popq %rbp\n    ret\n.Lrawfree_checked:\n");
+  }
   s = s.write("    testq %rdi, %rdi\n");
   s = s.write("    jz .Lrawfree_ret\n");
   if (s.has_need("heap_adopt")) {
@@ -7400,7 +7427,13 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     let l_avx_done = mlo9.name;
     let mlo10 = asmcore.fresh_label(mlo9.state);
     let l_bytes = mlo10.name;
-    s = mlo10.state;
+    let mlo11 = asmcore.fresh_label(mlo10.state);
+    let l_block = mlo11.name;
+    let mlo12 = asmcore.fresh_label(mlo11.state);
+    let l_block_next = mlo12.name;
+    let mlo13 = asmcore.fresh_label(mlo12.state);
+    let l_avx_out = mlo13.name;
+    s = mlo13.state;
     s = flat_in(f, ["%rax", "%rcx", "%rdx"], s);
     if (o.kind_tag == ir.K_MEMCHR_BYTES) {
       s = s.write("    movq (%rax), %r8\n    addq $8, %rax\n");
@@ -7419,12 +7452,19 @@ function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState
     }
     s = s.write("    movd %ecx, %xmm1\n    vpbroadcastb %xmm1, %ymm1\n");
     s = s.write("    leaq (%rax,%rdx), %r9\n    leaq -32(%rax,%r8), %r10\n");
-    s = s.write("    cmpq %r10, %r9\n    jg " + l_avx_done + "\n");
+    // Blocks of 128 bytes. The blocks of 32 find the byte in the first block that holds it.
+    s = s.write("    jmp " + l_block_next + "\n" + l_block + ":\n    vpcmpeqb (%r9), %ymm1, %ymm0\n");
+    for off in ["32", "64", "96"] {
+      s = s.write("    vpcmpeqb " + off + "(%r9), %ymm1, %ymm2\n    vpor %ymm2, %ymm0, %ymm0\n");
+    }
+    s = s.write("    vpmovmskb %ymm0, %r11d\n    testl %r11d, %r11d\n    jnz " + l_avx + "\n    addq $128, %r9\n");
+    s = s.write(l_block_next + ":\n    leaq 96(%r9), %r11\n    cmpq %r10, %r11\n    jle " + l_block + "\n");
+    s = s.write("    cmpq %r10, %r9\n    jg " + l_avx_out + "\n");
     s = s.write(l_avx + ":\n");
     s = s.write("    vpcmpeqb (%r9), %ymm1, %ymm0\n");
     s = s.write("    vpmovmskb %ymm0, %r11d\n    testl %r11d, %r11d\n    jnz " + l_hit32 + "\n");
     s = s.write("    addq $32, %r9\n    cmpq %r10, %r9\n    jle " + l_avx + "\n");
-    s = s.write("    subq %rax, %r9\n    movq %r9, %rdx\n    jmp " + l_avx_done + "\n");
+    s = s.write(l_avx_out + ":\n    subq %rax, %r9\n    movq %r9, %rdx\n    jmp " + l_avx_done + "\n");
     s = s.write(l_hit32 + ":\n    vzeroupper\n    bsfl %r11d, %r11d\n");
     s = s.write("    subq %rax, %r9\n    leaq (%r9,%r11), %rdx\n    jmp " + l_done + "\n");
     s = s.write(l_avx_done + ":\n    vzeroupper\n");
@@ -11535,7 +11575,8 @@ function san_atomic_access(s: asmcore.EmitState, write: boolean): asmcore.EmitSt
   if (!asmcore.san_atomic_check(s)) {
     return s;
   }
-  s = s.need("san_misaligned").write("    testb $7, %cl\n    jnz __fern_san_abort_mis\n");
+  let ok = asmcore.fresh_label(s);
+  s = ok.state.need("san_misaligned").write("    testb $7, %cl\n    jz " + ok.name + "\n    call __fern_san_abort_mis\n" + ok.name + ":\n");
   return if (write) { san_write(s, "(%rcx)") } else { san_read(s, "(%rcx)") };
 }
 
@@ -14609,7 +14650,7 @@ function emit_function_via_ir_named(r: irtables.LowerResult, selected: physicalb
     }
   }
 
-  irverifygate.verify_or_refuse(label_name, body.ops, body.n_params, body.n_locals, vgate);
+  irverifygate.verify_or_refuse(label_name, body, vgate);
   return emit_ssa_function(body, selected, pre, label_name, s, vgate);
 }
 

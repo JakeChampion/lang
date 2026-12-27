@@ -1,8 +1,7 @@
 import "./bounded_ring";
 import "core/cmp";
 import "std/bench";
-import "std/i32";
-import "std/i64";
+import "std/number_parse";
 import "std/string";
 import "std/clock";
 
@@ -97,10 +96,10 @@ function main(): i32 {
   if (argv.len() < 5 || argv.len() > 6) {
     return 2;
   }
-  let Ok(capacity) = i32.parse_i32(argv[1]) else {
+  let Ok(capacity) = argv[1].parse[i32]() else {
     return 2;
   };
-  let Ok(turns) = i32.parse_i32(argv[2]) else {
+  let Ok(turns) = argv[2].parse[i32]() else {
     return 2;
   };
   if (capacity < 1 || capacity > 4096 || turns < 1 || turns > 1000000) {
