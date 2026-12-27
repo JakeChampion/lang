@@ -98,10 +98,11 @@ pub struct Radio { title: string, artist: string, seed: music.Track[] }
 // What the device must do: load the track at a place of the queue and
 // play it, load it to follow the track that ends in the same stream of
 // sound, play on, stop the sound, go to a part of the track from 0 to 1,
-// keep the sign-in, the settings or the queue for the next start, put the
+// keep the sign-in, the settings, the queue or the list of the downloads
+// for the next start, put the
 // app behind the other apps, or tell the workers the keys of the tracks
 // whose files the player waits for.
-pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, KeepPrefs, KeepPlace, ToBack, Wanted(string) }
+pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, KeepPrefs, KeepPlace, KeepPins, ToBack, Wanted(string) }
 
 // The work of a worker: send a request and give its reply under a name,
 // with a time limit in seconds, get the file of a track, or get the
@@ -134,7 +135,8 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // `art_of`, and `accent` is the color that it shows most. `detail` has the
 // gains of the track. `have` has the keys of the tracks whose files the
 // phone has, and `fetching` has the keys of those that a worker gets.
-// `failed` has the keys of those that no worker could get.
+// `failed` has the keys of those that no worker could get. `pins` has the
+// tracks that the person downloads: the phone keeps their files.
 // `wanted` is what the player told the workers last. `reported` and
 // `reported_ms` are the state and the time of the last report to the
 // server, and `scrobbled` is the key of the track that the player marked
@@ -218,6 +220,7 @@ pub struct Model {
   have: string[],
   fetching: string[],
   failed: string[],
+  pins: music.Track[],
   wanted: string,
   reported: string,
   reported_ms: i64,
@@ -250,6 +253,9 @@ pub enum Msg {
   LibraryRadio,
   TrackRadio,
   Menu(music.Track),
+  Pin,
+  PinTrack,
+  Downloads,
   MenuClosed,
   PlayNext,
   Enqueue,
@@ -434,6 +440,58 @@ function track_from(line: string): Option[music.Track] {
   return Some(music.Track { key: f[0], title: f[1], artist: f[2], album: f[3], album_key: f[4], artist_key: f[5], thumb: f[6], ms: long(f[7]), number: whole(f[8]), disc: whole(f[9]), part: f[10], container: f[11], size: long(f[12]), rating: whole(f[13]), item: f[14] });
 }
 
+// The kind of the page of the downloads.
+pub const DOWNLOADS: string = "downloads";
+
+// The tracks that the person downloads: a line for each track.
+pub function pins_text(m: Model): string {
+  return m.pins.map((t: music.Track): string => track_line(t) + "\n").join("");
+}
+
+// The keys of the tracks of a text of `pins_text`.
+pub function pin_keys(text: string): string[] {
+  let out: string[] = [];
+  for line in text.split("\n") {
+    if let Some(t) = track_from(line) {
+      out = out.append(t.key);
+    }
+  }
+  return out;
+}
+
+// The player with the downloads of the text `text`.
+pub function pinned(m: Model, text: string): Model {
+  let pins: music.Track[] = [];
+  for line in text.split("\n") {
+    if let Some(t) = track_from(line) {
+      pins = pins.append(t);
+    }
+  }
+  return Model { ...m, pins: pins };
+}
+
+function is_pinned(m: Model, key: string): boolean {
+  return m.pins.any((t: music.Track): boolean => t.key == key);
+}
+
+// The player with each track of `tracks` in its downloads, or with none
+// of them there when it has each of them.
+function repinned(m: Model, tracks: music.Track[]): Model {
+  let all = tracks.len() > 0 && tracks.all((t: music.Track): boolean => is_pinned(m, t.key));
+  let pins = m.pins;
+  if (all) {
+    pins = pins.filter((p: music.Track): boolean => !tracks.any((t: music.Track): boolean => t.key == p.key));
+  } else {
+    for t in tracks {
+      if (!pins.any((p: music.Track): boolean => p.key == t.key) && music.extension(t).len() > 0) {
+        pins = pins.append(t);
+      }
+    }
+  }
+  let pages = m.pages.map((p: Page): Page => if (p.entry.kind == DOWNLOADS) { Page { ...p, tracks: pins } } else { p });
+  return Model { ...m, pins: pins, pages: pages, failed: [], wants: m.wants.append(KeepPins) };
+}
+
 // Where the player is: a line with the place in the queue, the time in
 // the track and the name of the queue, and then a line for each track.
 pub function place_text(m: Model): string {
@@ -549,7 +607,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     lost: false,
     have: [],
     fetching: [],
-    failed: [],
+    failed: [], pins: [],
     wanted: "",
     reported: "",
     reported_ms: 0i64,
@@ -1210,6 +1268,26 @@ function supplied(m: Model): Model {
       }
     }
   }
+  // One download at a time, after the tracks that play.
+  if (m.stage == READY && !next.fetching.any((k: string): boolean => is_pinned(m, k))) {
+    for t in m.pins {
+      if (!next.have.contains(t.key) && !next.failed.contains(t.key)) {
+        if (!keys.contains(t.key)) {
+          keys = keys.append(t.key);
+        }
+        if (!next.fetching.contains(t.key)) {
+          next = Model { ...next, fetching: next.fetching.append(t.key), jobs: next.jobs.append(Fetch(m.client, m.base, t)) };
+        }
+        break;
+      }
+    }
+  } else {
+    for k in next.fetching {
+      if (is_pinned(m, k) && !keys.contains(k)) {
+        keys = keys.append(k);
+      }
+    }
+  }
   let wanted = keys.join(" ");
   if (wanted != m.wanted) {
     next = Model { ...next, wanted: wanted, wants: next.wants.append(Wanted(wanted)) };
@@ -1326,7 +1404,7 @@ function machine_of(body: string): string {
 
 function signed_out(m: Model): Model {
   let empty = start(m.client.id, m.client.device, Session { ...no_session(), id: m.client.id }, prefs(m));
-  return Model { ...empty, now_ms: m.now_ms, sound: m.sound, awake: m.awake, covers: [], wants: m.wants.append(Hold).append(KeepSession).append(KeepPlace) };
+  return Model { ...empty, now_ms: m.now_ms, sound: m.sound, awake: m.awake, covers: [], wants: m.wants.append(Hold).append(KeepSession).append(KeepPlace).append(KeepPins) };
 }
 
 // The values of the crossfade in seconds, and of the sleep timer in
@@ -1511,6 +1589,19 @@ function changed(own m: Model, msg: Msg): Model {
     },
     MenuClosed => {
       return Model { ...m, chosen: [] };
+    },
+    Pin => {
+      let Some(p) = top(m) else {
+        return m;
+      };
+      return repinned(m, p.tracks);
+    },
+    PinTrack => {
+      return Model { ...repinned(m, m.chosen), chosen: [] };
+    },
+    Downloads => {
+      let e = music.Entry { ...music.no_entry(), kind: DOWNLOADS, title: "Downloads" };
+      return Model { ...m, pages: m.pages.append(Page { entry: e, entries: [], tracks: m.pins, loaded: true }), chosen: [], open: false, settings: false };
     },
     PlayNext => {
       return queued(m, m.spot + 1);
@@ -1943,7 +2034,11 @@ function content(m: Model, s: ui.Screen): ui.El[Msg] {
     let field: ui.El[Msg] = ui.row([ui.field("search", m.query, "Artists, albums and songs").on_edit((text: string): Msg => Search(text)).rounded(24.0)]).padding_xy(16.0, 0.0);
     return shelves_view(m, m.found, [field], "found");
   }
-  let radio: ui.El[Msg] = ui.row([ui.button("Library Radio", LibraryRadio), ui.space()]).padding_xy(16.0, 0.0);
+  let lead: ui.El[Msg][] = [ui.button("Library Radio", LibraryRadio)];
+  if (m.pins.len() > 0) {
+    lead = lead.append(ui.outlined_button("Downloads", Downloads));
+  }
+  let radio: ui.El[Msg] = ui.row(lead.append(ui.space())).spaced(8.0).padding_xy(16.0, 0.0);
   return shelves_view(m, m.shelves, [radio], "home");
 }
 
@@ -1959,12 +2054,23 @@ function page_head(m: Model, p: Page): ui.El[Msg] {
   } else if (p.tracks.len() > 0) {
     detail = if (e.kind == music.ALBUM && album_detail(e).len() > 0) { album_detail(e) + " · " + count(p.tracks.len(), "song") } else { count(p.tracks.len(), "song") };
   }
-  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), thumb(m, e.thumb, e.title, 72.0), ui.column([ui.text(e.title).sized(22.0).weighted(500).clamped(2), ui.text(told(m, detail)).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide()]).spaced(12.0).aligned(ui.CENTER);
   let keys: ui.El[Msg][] = [ui.button("Play", PlayAll(false)), ui.outlined_button("Shuffle", PlayAll(true))];
   if (e.kind == music.ARTIST) {
     keys = keys.append(ui.outlined_button("Radio", ArtistRadio));
+  } else if (p.tracks.len() > 0) {
+    let kept = p.tracks.filter((t: music.Track): boolean => is_pinned(m, t.key));
+    if (kept.len() == p.tracks.len()) {
+      keys = keys.append(ui.text_button("Remove download", Pin));
+    } else if (e.kind != DOWNLOADS) {
+      keys = keys.append(ui.text_button("Download", Pin));
+    }
+    if (kept.len() > 0 && m.error.len() == 0 && m.note.len() == 0) {
+      let here = kept.filter((t: music.Track): boolean => m.have.contains(t.key)).len();
+      detail = if (here == kept.len()) { count(p.tracks.len(), "song") + " · On the phone" } else { "Downloading " + (here + 1).to_string() + " of " + kept.len().to_string() };
+    }
   }
-  return ui.column([head, ui.row(keys).spaced(8.0)]).spaced(12.0).padding_xy(16.0, 0.0);
+  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), thumb(m, e.thumb, e.title, 72.0), ui.column([ui.text(e.title).sized(22.0).weighted(500).clamped(2), ui.text(told(m, detail)).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide()]).spaced(12.0).aligned(ui.CENTER);
+  return ui.column([head, ui.row(keys).spaced(8.0).scroll("page-keys")]).spaced(12.0).padding_xy(16.0, 0.0);
 }
 
 function page_list(m: Model, p: Page, width: f64): ui.El[Msg] {
@@ -2005,7 +2111,7 @@ function menu(m: Model): ui.El[Msg] {
   let t = m.chosen[0];
   let head = ui.row([ui.column([ui.text(t.title).weighted(700).clamped(1), ui.text(music.byline(t)).sized(13.0).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide(), ui.text_button("Close", MenuClosed)]).spaced(8.0).aligned(ui.CENTER);
   let first = ui.row([ui.text_button("Play next", PlayNext), ui.text_button("Add to queue", Enqueue)]).spaced(8.0).aligned(ui.CENTER);
-  let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
+  let more = ui.row([ui.text_button("Album", ToAlbum), ui.text_button("Artist", ToArtist), ui.text_button("Track radio", TrackRadio), ui.text_button(if (is_pinned(m, t.key)) { "Remove download" } else { "Download" }, PinTrack)]).spaced(8.0).aligned(ui.CENTER).scroll("menu");
   let sheet = ui.column([head, first, more]).spaced(4.0).padding_xy(20.0, 16.0).background(ui.SURFACE).rounded(28.0);
   return ui.column([sheet]).padding_xy(12.0, 0.0);
 }
@@ -2324,6 +2430,12 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
   if (m.open && m.spot >= 0) {
     return now_playing(m, s);
   }
+  if let Some(p) = top(m) {
+    if (p.entry.kind == DOWNLOADS) {
+      // The downloads show with no server.
+      return library(m, s);
+    }
+  }
   if (m.stage == SIGNED_OUT) {
     return lobby(m, s, "Fern Music", [ui.text("A music player for your Plex library.").colored(ui.MUTED).wrapped()], [ui.button("Sign in", SignIn)]);
   }
@@ -2332,7 +2444,11 @@ pub function view(m: Model, s: ui.Screen): ui.El[Msg] {
     return lobby(m, s, "Sign in", [ui.text("Type this code at " + plex.LINK_PAGE).colored(ui.MUTED).wrapped(), ui.text(code).sized(56.0).weighted(700).described("Code " + code)], [ui.text_button("Cancel", Up)]);
   }
   if (m.stage == FINDING) {
-    return lobby(m, s, "Fern Music", [], [ui.button("Try again", Retry), ui.text_button("Sign out", SignOut)]);
+    let keys: ui.El[Msg][] = [ui.button("Try again", Retry)];
+    if (m.pins.len() > 0) {
+      keys = keys.append(ui.outlined_button("Downloads", Downloads));
+    }
+    return lobby(m, s, "Fern Music", [], keys.append(ui.text_button("Sign out", SignOut)));
   }
   if (m.stage == SERVERS) {
     return chooser(m, "Choose a server", m.servers.map((v: plex.Server): string => v.name), (i: i32): Msg => PickServer(i));

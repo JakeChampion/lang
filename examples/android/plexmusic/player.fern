@@ -82,6 +82,12 @@ pub function want_path(dir: string): string {
   return dir + "/want.txt";
 }
 
+// The file with the tracks that the person downloads. The phone keeps
+// their files.
+pub function pins_path(dir: string): string {
+  return dir + "/pins.txt";
+}
+
 // The bytes of the first request for a file, and of each request after
 // it. The first one is small, so the track starts soon.
 const FIRST: i64 = 524288i64;
@@ -107,10 +113,11 @@ function wanted(dir: string, key: string): boolean {
 }
 
 // Removes the oldest files of the tracks until the directory has at most
-// KEEP bytes. The files of the tracks that the player waits for stay.
+// KEEP bytes. The files of the tracks that the player waits for stay,
+// and those of the downloads.
 function trimmed(dir: string): void {
   let names = read_dir(dir).unwrap_or([]);
-  let keys = read_file(want_path(dir)).unwrap_or("").split(" ");
+  let keys = read_file(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(read_file(pins_path(dir)).unwrap_or("")));
   let total = 0i64;
   let files: (i64, i64, string)[] = [];
   for name in names {
@@ -118,7 +125,7 @@ function trimmed(dir: string): void {
       if (!s.is_dir) {
         total += s.size as i64;
         let key = name.split(".")[0];
-        if (!keys.contains(key) && name != "want.txt") {
+        if (!keys.contains(key) && name != "want.txt" && name != "pins.txt") {
           files = files.append((s.mtime, s.size as i64, name));
         }
       }
@@ -169,6 +176,11 @@ function fetched(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.C
   trimmed(dir);
   if (file_size(info_path(dir, t)) == 0i64) {
     informed(send, dir, c, b, t);
+  }
+  // The pictures of the track go to the phone with its file, so the
+  // track has them with no server.
+  if (t.thumb.len() > 0) {
+    let kept = pictured(send, dir, [jukebox.Picture { thumb: "", url: music.cover_url(b, t.thumb, jukebox.THUMB) }, jukebox.Picture { thumb: "", url: music.cover_url(b, t.thumb, jukebox.ART) }]);
   }
   let part = part_path(dir, t);
   let have = file_size(part);
@@ -272,6 +284,14 @@ pub struct Incoming { spot: i32, voice: engine.Voice, pending: i32[], detail: mu
 // negative number. `incoming` is the next track while the end of this one
 // fades into it.
 pub struct Player { model: jukebox.Model, deck: Option[engine.Voice], loading: i32, whole: boolean, later: f64, incoming: Option[Incoming] }
+
+// The state `m` with the downloads that the phone kept.
+pub function with_pins(dev: Device, own m: jukebox.Model): jukebox.Model {
+  let text = utf8.from_bytes(dev.read(pins_path(dev.dir))).unwrap_or("");
+  let next = jukebox.pinned(m, text);
+  let have = next.pins.filter((t: music.Track): boolean => dev.size(whole_path(dev.dir, t)) > 0i64).map((t: music.Track): string => t.key);
+  return jukebox.Model { ...next, have: have };
+}
 
 // A player with the state `model` and no deck.
 pub function wrap(own model: jukebox.Model): Player {
@@ -433,6 +453,9 @@ function done(dev: Device, own p: Player, want: jukebox.Want): Player {
     },
     jukebox.KeepPlace => {
       dev.keep_place(jukebox.place_text(p.model));
+    },
+    jukebox.KeepPins => {
+      dev.write_text(pins_path(dev.dir), jukebox.pins_text(p.model));
     },
     jukebox.ToBack => {
       dev.to_back();

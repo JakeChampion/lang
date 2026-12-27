@@ -354,7 +354,7 @@ function app_main(ctx: usize): usize {
   let dev = device(ctx, home, dir, media);
   log.info("plexmusic: starts");
   let first = jukebox.start(new_id(), "Android", kept_session(ctx, home), jukebox.prefs_from(read_file(home + "/settings.txt").unwrap_or("")));
-  first = jukebox.placed(first, read_file(home + "/place.txt").unwrap_or(""));
+  first = player.with_pins(dev, jukebox.placed(first, read_file(home + "/place.txt").unwrap_or("")));
   let ran = app.run(ctx, player.wrap(first), player.program(dev).with_system(system));
   let last = ran.model;
   log.info("plexmusic: closed with " + last.queue.len().to_string() + " tracks in the queue at " + last.spot.to_string() + ", playing " + last.playing.to_string());
