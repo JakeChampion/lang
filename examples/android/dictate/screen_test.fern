@@ -11,6 +11,7 @@ import "./models";
 import "./recognizer";
 import "./screen";
 import "./settings";
+import "./theme";
 
 // The number of pixels of the colour `color` in the rectangle `r`.
 function count(f: draw.Frame, r: look.Rect, color: i32): i32 {
@@ -43,7 +44,7 @@ function test_fonts(): text.Fonts {
 }
 
 function paint(f: draw.Frame, m: board.Model, below: i32): void {
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], keys.no_popup(), below);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, [], [], keys.no_popup(), below);
 }
 
 function button(m: board.Model, key_label: string): look.Rect {
@@ -82,7 +83,7 @@ function test_labels(): test.TestOutcome {
   let small = count(f, q, look.surface());
   paint(f, shifted, 0);
   let capital = count(f, q, look.surface());
-  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), m, [], [], keys.no_popup(), 0);
+  let kept = screen.paint(text.new_cache(), f, text.from_faces([], []), theme.dark(), m, [], [], keys.no_popup(), 0);
   let dots = count(f, q, look.ink());
   return test.assert_true(small != capital && small < q.w * q.h && dots > 0);
 }
@@ -93,9 +94,9 @@ function test_fix_line(): test.TestOutcome {
   defer draw.release(f);
   let (m, _) = board.update(board.start(), board.Corrects("the"));
   let strip = keys.middle(1080, 660);
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["then", "there"], [], keys.no_popup(), 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, ["then", "there"], [], keys.no_popup(), 0);
   let none = count(f, strip, look.red());
-  let more = screen.paint(text.new_cache(), f, test_fonts(), m, ["the", "then"], [], keys.no_popup(), 0);
+  let more = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, ["the", "then"], [], keys.no_popup(), 0);
   let left = count(f, keys.hint_rect(1080, 660, 2, 0), look.red());
   let right = count(f, keys.hint_rect(1080, 660, 2, 1), look.red());
   return test.assert_true(none == 0 && left > 0 && right == 0);
@@ -148,7 +149,7 @@ function test_popup(): test.TestOutcome {
   let buttons = m.buttons(1080, 660);
   let e = button(m, "e");
   let found = keys.held(1080, buttons, (e.x + e.w / 2) as f32, (e.y + e.h / 2) as f32).at((e.x + e.w / 2) as f32);
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], found, 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, [], [], found, 0);
   let picked = found.cells[found.pick].rect;
   let other = found.cells[0].rect;
   let corner = look.Rect { x: e.x + e.w / 2, y: e.y, w: e.w / 2, h: e.h / 2 };
@@ -182,7 +183,7 @@ function test_menu(): test.TestOutcome {
   let off = button(open, "Number row");
   let undo = button(open, "Undo");
   let icon = look.Rect { ...undo, w: undo.h };
-  let out = [seen, cross > 0 && cross != squares, count(f, on, screen.raised()) > on.w * on.h / 2, count(f, off, look.surface()) > off.w * off.h / 2, count(f, off, look.ink()) > 0, count(f, icon, look.ink()) > 0];
+  let out = [seen, cross > 0 && cross != squares, count(f, on, theme.dark().on) > on.w * on.h / 2, count(f, off, theme.dark().off) > off.w * off.h / 2, count(f, off, look.ink()) > 0, count(f, icon, look.ink()) > 0];
   return test.assert_eq(score(out), "6 of 6");
 }
 
@@ -192,7 +193,7 @@ function test_hand(): test.TestOutcome {
   let f = draw.offscreen(1116, 660);
   defer draw.release(f);
   let (m, _) = board.update(board.start(), board.Prefs(settings.Settings { ...settings.defaults(), hand: 1 }, 260));
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello"], [], keys.no_popup(), 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, ["hello"], [], keys.no_popup(), 0);
   let at = m.shape(1116, 660);
   let empty = look.Rect { x: 0, y: 0, w: at.x, h: 660 };
   let icons_in = 0;
@@ -260,7 +261,7 @@ function test_trail(): test.TestOutcome {
   let p = button(m, "p");
   paint(f, m, 0);
   let before = count(f, q, look.red()) + count(f, p, look.red());
-  let kept = screen.paint(text.new_cache(), f, test_fonts(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], keys.no_popup(), 0);
+  let kept = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, [], [q.x + q.w / 2, q.y + q.h / 2, p.x + p.w / 2, p.y + p.h / 2], keys.no_popup(), 0);
   return test.assert_true(before == 0 && count(f, q, look.red()) > 0 && count(f, p, look.red()) > 0);
 }
 
@@ -272,13 +273,13 @@ function test_hints(): test.TestOutcome {
   let m = board.start();
   let left = keys.hint_rect(1080, 660, 2, 0);
   let right = keys.hint_rect(1080, 660, 2, 1);
-  let none = screen.paint(text.new_cache(), f, test_fonts(), m, [], [], keys.no_popup(), 0);
+  let none = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, [], [], keys.no_popup(), 0);
   let empty = count(f, keys.middle(1080, 660), look.ink());
-  let two = screen.paint(text.new_cache(), f, test_fonts(), m, ["hello", "help"], [], keys.no_popup(), 0);
+  let two = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), m, ["hello", "help"], [], keys.no_popup(), 0);
   let shown = [count(f, left, look.ink()) > 0, count(f, right, look.ink()) > 0];
   let (asking, _) = board.update(m, board.Pressed(keys.Mic));
   let (heard, _) = board.update(asking, board.Before(""));
-  let busy = screen.paint(text.new_cache(), f, test_fonts(), heard, ["hello", "help"], [], keys.no_popup(), 0);
+  let busy = screen.paint(text.new_cache(), f, test_fonts(), theme.dark(), heard, ["hello", "help"], [], keys.no_popup(), 0);
   let out = [empty == 0, shown[0], shown[1], count(f, left, look.ink()) == 0];
   return test.assert_eq(score(out), "4 of 4");
 }
@@ -303,7 +304,7 @@ function test_inset(): test.TestOutcome {
   paint(f, m, 126);
   let go = button(m, "enter");
   let bar = look.Rect { x: 0, y: 660, w: 1080, h: 126 };
-  return test.assert_true(count(f, go, screen.raised()) > go.w * go.h / 2 && count(f, bar, look.bg()) == 1080 * 126);
+  return test.assert_true(count(f, go, theme.dark().raised) > go.w * go.h / 2 && count(f, bar, look.bg()) == 1080 * 126);
 }
 
 // The meter has one red dot for each step of the level.
@@ -460,7 +461,7 @@ function test_features(): test.TestOutcome {
   let list = screen.features_rect(1080, 2400);
   let line = screen.line_rect(1080, 2400, 3);
   out = out.append(count(f, list, look.bg()) < list.w * list.h).append(count(f, line, look.bg()) < line.w * line.h);
-  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 29");
+  return test.assert_eq(score(out) + " " + screen.features().len().to_string(), "26 of 26 30");
 }
 
 // The page of the speech models draws a card for each model. Only the
@@ -487,6 +488,71 @@ function test_models_page(): test.TestOutcome {
   return test.assert_eq(score(out), "57 of 57");
 }
 
+// The light theme has the background and the keys in the places of the
+// dark theme, on each panel of the keyboard, and no dark background.
+function test_themes(): test.TestOutcome {
+  let (f, g) = (draw.offscreen(1080, 660), draw.offscreen(1080, 660));
+  defer draw.release(f);
+  defer draw.release(g);
+  let (d, l) = (theme.dark(), theme.light());
+  let out: boolean[] = [];
+  for panel in [keys.Shift, keys.Marks, keys.Clips, keys.Mic] {
+    let m = board.update(board.update(board.start(), board.Copied("a text")).0, board.Pressed(panel)).0;
+    let one = screen.paint(text.new_cache(), f, test_fonts(), d, m, ["the"], [], keys.no_popup(), 60);
+    let two = screen.paint(text.new_cache(), g, test_fonts(), l, m, ["the"], [], keys.no_popup(), 60);
+    let (wrong, seen, black) = (0, 0, 0);
+    for y in 0..660 {
+      for x in 0..1080 {
+        let (was, now) = (f.pixel(x, y), g.pixel(x, y));
+        if (now == d.back) {
+          black += 1;
+        }
+        if (was == d.back || was == d.key) {
+          seen += 1;
+          if (now != (if (was == d.back) { l.back } else { l.key })) {
+            wrong += 1;
+          }
+        }
+      }
+    }
+    // The edge of a letter can have the color of a key by chance.
+    out = out.append(seen > 100000 && wrong < seen / 200).append(black == 0);
+  }
+  return test.assert_eq(score(out), "8 of 8");
+}
+
+// The luminance of `color`, from 0 to 1.
+function luminance(color: i32): f64 {
+  let part = (v: i32): f64 => {
+    let x = v as f64 / 255.0;
+    return if (x <= 0.04045) { x / 12.92 } else { ((x + 0.055) / 1.055).pow(2.4) };
+  };
+  return 0.2126 * part(color & 255) + 0.7152 * part(color >> 8 & 255) + 0.0722 * part(color >> 16 & 255);
+}
+
+function contrast(a: i32, b: i32): f64 {
+  let (x, y) = (luminance(a), luminance(b));
+  return (x.max(y) + 0.05) / (x.min(y) + 0.05);
+}
+
+// Each label is clear on what is behind it: 4.5 to 1 for a text.
+function test_contrast(): test.TestOutcome {
+  let out: boolean[] = [];
+  for t in [theme.dark(), theme.light()] {
+    for behind in [t.back, t.key, t.raised, t.edge, t.on, t.off] {
+      out = out.append(contrast(t.ink, behind) >= 4.5);
+    }
+    out = out.append(contrast(t.dim, t.key) >= 4.5).append(contrast(t.dim, t.off) >= 4.5).append(contrast(t.dim, t.back) >= 4.5).append(contrast(t.on_live, t.live) >= 4.5);
+  }
+  return test.assert_eq(score(out), "20 of 20");
+}
+
+function test_theme_of(): test.TestOutcome {
+  let light = (kind: i32, night: boolean): boolean => theme.of(kind, night).light;
+  let got = [light(theme.DARK, false), light(theme.LIGHT, true), light(theme.PHONE, true), light(theme.PHONE, false)];
+  return test.assert_true(!got[0] && got[1] && !got[2] && got[3]);
+}
+
 function main(): i32 {
   let r = test.new("dictate screen");
   r = r.it("the keys for text, the red microphone and the shift key", test_typing_keys);
@@ -509,5 +575,8 @@ function main(): i32 {
   r = r.it("the page of the settings", test_settings_page);
   r = r.it("the page of the speech models", test_models_page);
   r = r.it("the font draws each word of the app", test_words);
+  r = r.it("the light theme has the places of the dark theme", test_themes);
+  r = r.it("each label is clear in each theme", test_contrast);
+  r = r.it("the setting gives the theme", test_theme_of);
   return r.finish();
 }

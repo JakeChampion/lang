@@ -280,6 +280,7 @@ var stdlibModuleReach = map[string]string{
 	"std/crypto/field25519":                   "",
 	"std/crypto/hpke":                         "random",
 	"std/crypto/legacy/des":                   "",
+	"std/crypto/legacy/rc4":                   "",
 	"std/crypto/mldsa":                        "random",
 	"std/crypto/mlkem768":                     "",
 	"std/crypto/montgomery":                   "",

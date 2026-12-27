@@ -3257,11 +3257,11 @@ function c_tx_create(): usize;`)
 		t.Fatalf("weak @import should parse: %v", err)
 	}
 	fn := prog.Funcs[0]
-	if fn.ImportIface != "libandroid.so" || fn.ImportWITName != "ASurfaceTransaction_create" || !fn.ImportWeak {
-		t.Errorf("import = {%q %q weak %v}", fn.ImportIface, fn.ImportWITName, fn.ImportWeak)
+	if fn.ImportIface != "libandroid.so" || fn.ImportWITName != "ASurfaceTransaction_create" || !fn.ImportForm.Weak {
+		t.Errorf("import = {%q %q weak %v}", fn.ImportIface, fn.ImportWITName, fn.ImportForm.Weak)
 	}
 	strong, err := Parse(`@import("libm.so.6", "ldexp") function f(x: f64, e: i32): f64;`)
-	if err != nil || strong.Funcs[0].ImportWeak {
+	if err != nil || strong.Funcs[0].ImportForm != (ast.ImportForm{}) {
 		t.Errorf("a plain @import is strong: %v", err)
 	}
 	for _, src := range []string{
@@ -3273,6 +3273,34 @@ function c_tx_create(): usize;`)
 		if _, err := Parse(src); err == nil {
 			t.Errorf("%s: want a parse error", src)
 		}
+	}
+}
+
+// `data` and `variadic(n)` of a C @import, and the source text that a printer
+// writes for them.
+func TestImportFormParses(t *testing.T) {
+	for args, want := range map[string]ast.ImportForm{
+		"data":              {Data: true},
+		"weak, data":        {Weak: true, Data: true},
+		"variadic(3)":       {Variadic: true, Fixed: 3},
+		"weak, variadic(0)": {Variadic: true, Weak: true},
+	} {
+		prog, err := Parse(`@import("libc.so.6", "sym", ` + args + `) function f(): usize;`)
+		if err != nil {
+			t.Errorf("%s: %v", args, err)
+			continue
+		}
+		if got := prog.Funcs[0].ImportForm; got != want {
+			t.Errorf("%s: got %+v, want %+v", args, got, want)
+		}
+	}
+	for _, args := range []string{"data, data", "data, variadic(1)", "variadic(1), weak", "data, weak", "variadic", "variadic()", "variadic(1), variadic(2)", "variadic(-1)"} {
+		if _, err := Parse(`@import("libc.so.6", "sym", ` + args + `) function f(): usize;`); err == nil {
+			t.Errorf("%s: want a parse error", args)
+		}
+	}
+	if _, err := Parse(`@import("a:b/c", "d", data) function f(): usize;`); err == nil {
+		t.Error("a WIT import has no data form")
 	}
 }
 

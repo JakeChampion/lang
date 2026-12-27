@@ -62,7 +62,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdXz` | the xz decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern xz` | the same |
 | `FuzzSelfHostStdLzma` | the `.lzma` decoder of `std/xz` under the same limit | `tests/fuzz/stdparse.fern lzma` | the same |
 | `FuzzSelfHostStdZip` | the ZIP reader of `std/zip`, and a read of each entry whose size is under the limit | `tests/fuzz/stdparse.fern zip` | the same |
-| `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, and the first 32 objects, streams and pages. Also the text of those pages from `std/pdf/text`: the fonts, the character maps and the forms | `tests/fuzz/stdparse.fern pdf` | the same |
+| `FuzzSelfHostStdPDF` | the PDF reader of `std/pdf/read` under the same limit: the cross-reference data, the object streams, the search for objects, the encryption with each revision of the standard security handler, and the first 32 objects, streams and pages. Also the text of those pages from `std/pdf/text`: the fonts, the character maps and the forms | `tests/fuzz/stdparse.fern pdf` | the same |
 | `FuzzSelfHostStdXML` | the XML parser of `std/xml` on the bytes of a document, with namespaces and without them: the encoding, the prolog, the entities of the internal subset and the tree. Also a write and a second read of each document that it accepts | `tests/fuzz/stdparse.fern xml` | the same, and the same document from the second read |
 
 The verifier driver decodes the input bytes into ops.

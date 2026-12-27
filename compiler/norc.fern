@@ -8,12 +8,17 @@ import "std/string";
 // before the heap exists, in the top half of an interrupt handler, or on DMA
 // memory. Every value in it is a scalar, and it calls only `@norc` functions,
 // direct C imports and the raw memory intrinsics. The checker reports each breach as E102.
-// `@interrupt` implies `@norc`, and E103 reports a handler of the wrong shape.
+// `@interrupt` implies `@norc`, and E103 reports a handler of the wrong shape
+// or with a recursion.
 // `@early` implies `@norc` too, and E104 reports a hook of the wrong shape.
 
 // `methods` has the key of each method of a scalar that a `@norc` function
 // may call.
 struct Ctx { attr: string, fname: string, module: string, callable: string[], methods: string[] }
+
+// The breaches that the walk of a body finds, and the key of each function
+// that the body calls.
+struct Found { diags: util.Diag[], calls: string[] }
 
 // The marks that the `@norc` rule checks: each `@norc`, `@interrupt`, `@early`
 // and `@secondary`.
@@ -269,14 +274,67 @@ pub function diags(mod: parser.Module): util.Diag[] {
     }
   }
   let methods = scalar_methods(mod, rule);
+  let bodies: Body[] = [];
   for m in rule {
     for fd in mod.funcs {
       if (marks_function(fd, m)) {
-        out = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods }, m, out);
+        let found = check_function(fd, Ctx { attr: m.attr, fname: util.mangled_name(fd.name), module: util.mangled_module(fd.name), callable: callable, methods: methods }, m, Found { diags: out, calls: [] });
+        out = found.diags;
+        let key = if (fd.receiver_name.len() > 0) { method_key(fd.receiver_type, util.mangled_name(fd.name)) } else { fd.name };
+        bodies = bodies.append(Body { mark: m, key: key, calls: found.calls });
       }
     }
   }
+  return recursion_diags(bodies, out);
+}
+
+struct Body { mark: parser.FuncMark, key: string, calls: string[] }
+
+// The place in `bodies` of each function that the function `from` calls,
+// and that those functions call.
+function reached(bodies: Body[], from: i32): i32[] {
+  let out = called_places(bodies, from, []);
+  for read in 0..bodies.len() {
+    if (read < out.len()) {
+      out = called_places(bodies, out[read], out);
+    }
+  }
   return out;
+}
+
+function called_places(bodies: Body[], from: i32, own out: i32[]): own i32[] {
+  for k in 0..bodies.len() {
+    if (util.has_str(bodies[from].calls, bodies[k].key) && !out.contains(k)) {
+      out = out.append(k);
+    }
+  }
+  return out;
+}
+
+// E103: a handler that reaches a recursion has no bound for the stack that it
+// takes from the code that it interrupts. The report names the first function
+// of the recursion in the order of the source.
+function recursion_diags(bodies: Body[], own out: util.Diag[]): util.Diag[] {
+  for k in 0..bodies.len() {
+    let m = bodies[k].mark;
+    if (m.attr != "interrupt") {
+      continue;
+    }
+    let first = -1;
+    for v in reached(bodies, k).append(k) {
+      if (reached(bodies, v).contains(v) && (first < 0 || earlier(bodies[v].mark, bodies[first].mark))) {
+        first = v;
+      }
+    }
+    if (first >= 0) {
+      out = out.append(util.violation_diag("E103", handler_text(m) + "reaches \"" + util.mangled_name(bodies[first].mark.func_name) + "\", which can call itself again before it returns, so the handler has no bound for its stack", util.mangled_module(m.func_name), m.line, m.col));
+    }
+  }
+  return out;
+}
+
+function earlier(a: parser.FuncMark, b: parser.FuncMark): boolean {
+  return a.line < b.line || a.line == b.line && a.col < b.col;
 }
 
 function method_key(receiver: string, name: string): string {
@@ -316,10 +374,10 @@ function scalar_methods(mod: parser.Module, rule: parser.FuncMark[]): string[] {
 pub const DIRECT_C_IMPORT: string = "direct_c_import";
 
 // `fd` is an import from a C library that passes at most six integers and
-// returns a scalar or nothing. Its call moves registers only: it makes no
+// returns a scalar or nothing, and is not variadic. Its call moves registers only: it makes no
 // argument block, so it touches no heap.
 pub function direct_c_import(fd: ast.FuncDecl): boolean {
-  if (!parser.is_c_library(fd.import_iface) || fd.params.len() > 6) {
+  if (!parser.is_c_library(fd.import_iface) || fd.params.len() > 6 || fd.import_form.fixed >= 0) {
     return false;
   }
   for p in fd.params {
@@ -330,11 +388,11 @@ pub function direct_c_import(fd: ast.FuncDecl): boolean {
   return fd.ret_type == "void" || fd.ret_type == "" || scalar(fd.ret_type);
 }
 
-function bad(cx: Ctx, what: string, line: i32, col: i32, own out: util.Diag[]): util.Diag[] {
-  return out.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col));
+function bad(cx: Ctx, what: string, line: i32, col: i32, own out: Found): own Found {
+  return Found { ...out, diags: out.diags.append(util.violation_diag("E102", "`@" + cx.attr + "` function \"" + cx.fname + "\" " + what, cx.module, line, col)) };
 }
 
-function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: util.Diag[]): util.Diag[] {
+function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: Found): own Found {
   // The parser erases a type parameter that binds nothing, so the written
   // list tells that the function is generic.
   if (fd.all_type_params.len() > 0 || fd.receiver_name.len() > 0 && !scalar(fd.receiver_type)) {
@@ -351,14 +409,14 @@ function check_function(fd: ast.FuncDecl, cx: Ctx, m: parser.FuncMark, own out: 
   return check_block(fd.body, cx, out);
 }
 
-function check_block(body: ast.Stmt[], cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_block(body: ast.Stmt[], cx: Ctx, own out: Found): own Found {
   for s in body {
     out = check_stmt(s, cx, out);
   }
   return out;
 }
 
-function check_stmt(s: ast.Stmt, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_stmt(s: ast.Stmt, cx: Ctx, own out: Found): own Found {
   match (s) {
     ast.StmtVar(v) => {
       if (v.type_name.len() > 0 && !scalar(v.type_name)) {
@@ -407,7 +465,7 @@ function check_stmt(s: ast.Stmt, cx: Ctx, own out: util.Diag[]): util.Diag[] {
 
 // A `for` over a range is a counter and a compare. Each other `for` iterates
 // a value.
-function check_for(f: ast.StmtFor, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_for(f: ast.StmtFor, cx: Ctx, own out: Found): own Found {
   if (ast.range_call_name(f.iter) == "") {
     return bad(cx, "may not use a `for` loop that iterates a value; use a range or `while`", f.line, f.col, out);
   }
@@ -419,7 +477,7 @@ function check_for(f: ast.StmtFor, cx: Ctx, own out: util.Diag[]): util.Diag[] {
 }
 
 // A `match` whose arms are literals and `_` is a chain of compares.
-function check_match(m: ast.StmtMatch, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_match(m: ast.StmtMatch, cx: Ctx, own out: Found): own Found {
   out = check_expr(m.scrutinee, cx, out);
   for arm in m.arms {
     match (arm.pattern) {
@@ -453,7 +511,7 @@ function stmt_line(s: ast.Stmt): i32 {
   }
 }
 
-function check_expr(e: ast.Expr, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_expr(e: ast.Expr, cx: Ctx, own out: Found): own Found {
   match (e) {
     ast.ExprNumber(_) => {
       return out;
@@ -502,7 +560,7 @@ function value_if(c: ast.ExprCall): Option[ast.Stmt[]] {
   return None;
 }
 
-function check_call(c: ast.ExprCall, cx: Ctx, own out: util.Diag[]): util.Diag[] {
+function check_call(c: ast.ExprCall, cx: Ctx, own out: Found): own Found {
   if let Some(body) = value_if(c) {
     return check_block(body, cx, out);
   }
@@ -511,12 +569,14 @@ function check_call(c: ast.ExprCall, cx: Ctx, own out: util.Diag[]): util.Diag[]
       if (!util.has_str(cx.callable, id.name)) {
         return bad(cx, "may call only `@norc` functions, C imports of at most six integers and the raw memory intrinsics, not \"" + util.mangled_name(id.name) + "\"", c.line, c.col, out);
       }
+      out = Found { ...out, calls: out.calls.append(id.name) };
     },
     ast.ExprFieldAccess(fa) => {
-      if (!util.has_str(cx.methods, method_key(receiver_type(fa.obj), fa.field))) {
+      let key = method_key(receiver_type(fa.obj), fa.field);
+      if (!util.has_str(cx.methods, key)) {
         return bad(cx, "may call a method only when it is a `@norc` method of a scalar, not \"" + fa.field + "\"", c.line, c.col, out);
       }
-      out = check_expr(fa.obj, cx, out);
+      out = check_expr(fa.obj, cx, Found { ...out, calls: out.calls.append(key) });
     },
     _ => {
       return bad(cx, "may not call a function value", c.line, c.col, out);

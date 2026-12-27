@@ -22,6 +22,40 @@ function main(): i32 {
     let inside: i32 = g(a);
     return inside + a.get();
 }`},
+	{"unsafe_value_block_after_defer", `function g(p: usize, a: Cell[i32]): i32 {
+    defer a.set(a.get() + 1);
+    let x: i32 = unsafe { __load_i32(p) };
+    let y: i32 = unsafe { let q = __load_i32(p); q + a.get() };
+    return x * 10 + y;
+}
+function main(): i32 {
+    let a: Cell[i32] = cell_new(0);
+    unsafe {
+        let p: usize = __alloc(8);
+        __store_i32(p, 4);
+        let got: i32 = g(p, a);
+        __free(p, 8);
+        return got * 10 + a.get();
+    }
+}`},
+	{"unsafe_value_block_in_a_loop_with_defer", `function g(p: usize, a: Cell[i32]): i32 {
+    let t: i32 = 0;
+    for i in 0..3 {
+        defer a.set(a.get() + 1);
+        t = t + unsafe { __load_i32(p) } * i;
+    }
+    return t;
+}
+function main(): i32 {
+    let a: Cell[i32] = cell_new(0);
+    unsafe {
+        let p: usize = __alloc(8);
+        __store_i32(p, 4);
+        let got: i32 = g(p, a);
+        __free(p, 8);
+        return got * 10 + a.get();
+    }
+}`},
 	{"loop_body_value_block", `function g(a: Cell[i32]): i32 {
     let t: i32 = 0;
     let i: i32 = 0;

@@ -1,0 +1,31 @@
+// The colors of the keyboard, in a dark theme and in a light theme.
+import "std/android/draw";
+import "../look";
+
+// `back` is behind the keys, `key` is a letter, and `raised` is a key that
+// is not for text. `edge` is a line or a cell, `ink` is a label, and `dim`
+// is a second label. `on` and `off` are a setting in the menu. `live` is
+// what is active, and `on_live` is a label on it. `light` tells that the
+// background is light.
+pub struct Theme { light: boolean, back: i32, key: i32, raised: i32, edge: i32, ink: i32, dim: i32, on: i32, off: i32, live: i32, on_live: i32 }
+
+// The values of the setting for the theme.
+pub const DARK: i32 = 0;
+
+pub const LIGHT: i32 = 1;
+
+pub const PHONE: i32 = 2;
+
+pub function dark(): Theme {
+  return Theme { light: false, back: look.bg(), key: look.surface(), raised: draw.rgb(62, 62, 62), edge: look.outline(), ink: look.ink(), dim: look.muted(), on: draw.rgb(62, 62, 62), off: look.surface(), live: look.red(), on_live: look.ink() };
+}
+
+pub function light(): Theme {
+  return Theme { light: true, back: draw.rgb(228, 229, 232), key: draw.rgb(255, 255, 255), raised: draw.rgb(196, 199, 205), edge: draw.rgb(178, 182, 189), ink: draw.rgb(18, 18, 18), dim: draw.rgb(80, 82, 86), on: draw.rgb(255, 255, 255), off: draw.rgb(206, 208, 213), live: draw.rgb(190, 18, 28), on_live: draw.rgb(255, 255, 255) };
+}
+
+// The theme for the setting `kind`. `night` tells that the phone uses its
+// dark theme.
+pub function of(kind: i32, night: boolean): Theme {
+  return if (kind == LIGHT || kind == PHONE && !night) { light() } else { dark() };
+}

@@ -1,0 +1,298 @@
+// Tests of the encrypted files of std/pdf/read: each revision of the
+// standard security handler, the two passwords, and damaged encryption
+// dictionaries. scripts/gen-pdf-encrypted-fixtures.py writes the files.
+import "std/base64";
+import "std/fuzz";
+import "std/i32";
+import "std/option";
+import "std/pdf";
+import "std/pdf/read";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+
+const RC4_40: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgMyAwIFIgL1BhZ2VzIDQgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9BdXRob3IgPDA2NjkyMjBkNDlmMzNjMjBjMWVlYjZlYjVkZjQ+IC9UaXRsZSA8YjliNjUxODEyYWY1NTkzYmUxZjNkZmYzMzFmND4gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxMTQgPj4Kc3RyZWFtCkM/tykwbx+eRWo8/AeeI/+Wo/UJuZisrcOAx3uXzd4cKcO/HSkWOeIWLYVSfYM7b3bpPyZf1thQpFJPSSqLblzz3KmmBdpqLrvBzvfqy5pix5EBuqSQbQy2UmLsPnncTV8OKVpid/AeD3XdvPOrvCh/CgplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyA1IDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKNSAwIG9iago8PCAvQ29udGVudHMgNiAwIFIgL01lZGlhQm94IFsgMCAwIDIwMCAxMDAgXSAvUGFyZW50IDQgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCA0MyA+PgpzdHJlYW0KyzD6rlhH6EjjjFE4JP64R5I5G9NEnT/BIuNfe/1cJo8TYJNQL/njOscXkgplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCA0MCAvTyA8OTRlODA5NDQxOTY2MmE3NzQ0NDJmYjA3MmUzZDlmMTllOWQxMzBlYzA5YTRkMDA2MWU3OGZlOTIwZjdhYjYyZj4gL1AgLTEyIC9SIDIgL1UgPGNjNWNkY2VjMDJmMzE3MTliMTg5OGY3NjQ2YWFkN2U0OTU3YzA1YTI1Y2I2ODcxZGM4Y2VlOGMxNjk1ZjFmZWU+IC9WIDEgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDgwIDAwMDAwIG4gCjAwMDAwMDAxNzggMDAwMDAgbiAKMDAwMDAwMDM3MyAwMDAwMCBuIAowMDAwMDAwNDMyIDAwMDAwIG4gCjAwMDAwMDA1MzggMDAwMDAgbiAKMDAwMDAwMDYzMSAwMDAwMCBuIAp0cmFpbGVyIDw8IC9JbmZvIDIgMCBSIC9Sb290IDEgMCBSIC9TaXplIDggL0lEIFs8MzE0MTU5MjY1MzU4OTc5MzIzODQ2MjY0MzM4MzI3OTU+PDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1Pl0gL0VuY3J5cHQgNyAwIFIgPj4Kc3RhcnR4cmVmCjgzOAolJUVPRgo=";
+
+const RC4_128: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgMyAwIFIgL1BhZ2VzIDQgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9BdXRob3IgPGQ0YzJhYTdlNjdmYTA5ZGM3YjE5YjQxODhjNjI+IC9UaXRsZSA8NmIxZGQ5ZjIwNGZjNmNjNzViMDRkZDAwZTA2Mj4gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxMTQgPj4Kc3RyZWFtCkeHW0nQy+V5zGmBZaLbsc6SzBjY4b2urrofZNlvqQ+Z2uGZnpax+JBOx8hzhp5HwzFgrh/e4VsAanCByL/rpA96pUH1VP52frwBqCFvax5A/HELENpY8NW6R7k/q06oh0zrBPBERqeSQ7pqW6jcXvQjGAplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyA1IDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKNSAwIG9iago8PCAvQ29udGVudHMgNiAwIFIgL01lZGlhQm94IFsgMCAwIDIwMCAxMDAgXSAvUGFyZW50IDQgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCA0MyA+PgpzdHJlYW0KrO9yOQpxeHdfOAVeYtrvSgvK8NakqTDX16GvIVNz2wCrkQQU4WKreSn4/gplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCAxMjggL08gPDU2NmZhODczZWUzM2M3OTdjZDNiOTA0ZmRhZGY4MTRhZmEzNGRmOWEzOGY2ZWQ0MWI5ODRlMmM2ZGEyYWE2ZjU+IC9QIC0xMDI4IC9SIDMgL1UgPGRlNzNkY2RjNTc4ZDU1MjljN2NjN2E4OWMyMzE5ODM4MDAyMTQ0Njk5MGI5ZTQxMTQwNzFhNGQ5MTA0OTg0YzE+IC9WIDIgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDgwIDAwMDAwIG4gCjAwMDAwMDAxNzggMDAwMDAgbiAKMDAwMDAwMDM3MyAwMDAwMCBuIAowMDAwMDAwNDMyIDAwMDAwIG4gCjAwMDAwMDA1MzggMDAwMDAgbiAKMDAwMDAwMDYzMSAwMDAwMCBuIAp0cmFpbGVyIDw8IC9JbmZvIDIgMCBSIC9Sb290IDEgMCBSIC9TaXplIDggL0lEIFs8MzE0MTU5MjY1MzU4OTc5MzIzODQ2MjY0MzM4MzI3OTU+PDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1Pl0gL0VuY3J5cHQgNyAwIFIgPj4Kc3RhcnR4cmVmCjg0MQolJUVPRgo=";
+
+const RC4_FILTER: string = "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL01ldGFkYXRhIDUgMCBSID4+CmVuZG9iagoyIDAgb2JqCjw8IC9UeXBlIC9QYWdlcyAvS2lkcyBbMyAwIFJdIC9Db3VudCAxID4+CmVuZG9iagozIDAgb2JqCjw8IC9UeXBlIC9QYWdlIC9QYXJlbnQgMiAwIFIgL01lZGlhQm94IFswIDAgMjAwIDEwMF0gL0NvbnRlbnRzIDQgMCBSID4+CmVuZG9iago0IDAgb2JqCjw8ICAvTGVuZ3RoIDQzID4+CnN0cmVhbQpa+eOi054GJp1YqbpvT7MExRzacaExgbUZiv5EIb8/lttAcdG1G+FTJO6FCmVuZHN0cmVhbQplbmRvYmoKNSAwIG9iago8PCAvVHlwZSAvTWV0YWRhdGEgL1N1YnR5cGUgL1hNTCAvRmlsdGVyIC9DcnlwdCAvRGVjb2RlUGFybXMgPDwgL1R5cGUgL0NyeXB0RmlsdGVyRGVjb2RlUGFybXMgL05hbWUgL0lkZW50aXR5ID4+IC9MZW5ndGggMTE0ID4+CnN0cmVhbQo8eDp4bXBtZXRhIHhtbG5zOng9ImFkb2JlOm5zOm1ldGEvIj48cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiLz48L3g6eG1wbWV0YT4KZW5kc3RyZWFtCmVuZG9iago2IDAgb2JqCjw8IC9UaXRsZSA8YjBiNWMxYzgxNzM4MWIyNjZlNDRhZmNlY2Y1ZD4gL0F1dGhvciA8MGY2YWIyNDQ3NDNlN2UzZDRlNTljNmQ2YTM1ZD4gPj4KZW5kb2JqCjcgMCBvYmoKPDwgL0ZpbHRlciAvU3RhbmRhcmQgL1YgNCAvUiA0IC9MZW5ndGggMTI4IC9DRiA8PCAvU3RkQ0YgPDwgL0NGTSAvVjIgL0xlbmd0aCAxNiA+PiA+PiAvU3RtRiAvU3RkQ0YgL1N0ckYgL1N0ZENGIC9PIDwwYmEzODM1Zjg4ZjkwMzg4ZTc0ZTU0NTg0MTI1Y2UxNDJiZTBkZTI0YzZiMGQzNzc0NmUwNzViODkxNzU2NjcxPiAvVSA8MmExNGYxYzAxMzA2ZTM1Mjg0YmJjYTY3NjY0Zjg5N2EwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMD4gL1AgLTQ0ID4+CmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMDkgMDAwMDAgbiAKMDAwMDAwMDA3NCAwMDAwMCBuIAowMDAwMDAwMTMxIDAwMDAwIG4gCjAwMDAwMDAyMTggMDAwMDAgbiAKMDAwMDAwMDMxMiAwMDAwMCBuIAowMDAwMDAwNTg3IDAwMDAwIG4gCjAwMDAwMDA2ODUgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA4IC9Sb290IDEgMCBSIC9JbmZvIDYgMCBSIC9FbmNyeXB0IDcgMCBSIC9JRCBbPDAwMDEwMjAzMDQwNTA2MDcwODA5MGEwYjBjMGQwZTBmPjwwMDAxMDIwMzA0MDUwNjA3MDgwOTBhMGIwYzBkMGUwZj5dID4+CnN0YXJ0eHJlZgo5NjIKJSVFT0YK";
+
+const AES_128: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgNiAwIFIgL1BhZ2VzIDMgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9UeXBlIC9PYmpTdG0gL0xlbmd0aCAyNDAgL04gMyAvRmlyc3QgMTUgPj4Kc3RyZWFtCkOSdweUx7jZpwqmh9JxF4eppz/il1s8ilwmL1HcZ8t7+zbrI4PYWZDvcIMCCcqsyvdGPoQynChMLc90aKNAVhSvtvuUT/tbq/6VFd2JCW3zp62BD7ZcT5sn3S7tvGxDULk+lIKUXJmrg6RSN9vdvADbtFJ0amnATYXgC5VTbl8ff/a5JM3jHg0/TPFb2hcKX/KFa4l+hIBRjsAH5C4jhmQfbZBBzqIWKKc3g7WTesqgpM6tRL0QvGDNA1AgNlXUKXa8+Byzg77sYLOJqwBJY1u51frrqJjhu03LluCfsVSIo2d1bkMkyFZ8uIRU6XvLOgplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxNDQgPj4Kc3RyZWFtCgFyaKgVC/Dbe2LzkH3sa1sBjYKuAMKCi5GnvaQS0Rgb8NcchAG3VOsQ80oDnAJ9tFdEV/ieVIUV44Bbg/fxgZL6Ag4Tp8ucY2X8NE6NnxUh/us3iCssRhgPaScs7XHWvZDMhGyBqmrj0sc0rA9mzVw1Go5SM6Glnw/hOIp6VX7clp6polJRSuDfaOyWJ72qSwplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0xlbmd0aCA2NCA+PgpzdHJlYW0KHoN5+PFaaixRiW+o2wvl3d5tl2FZM4BxNEvBGxKPHOzktmk6BVufgiYwoaoZs/0rPk9nXtou5iZUpkPYy54+ygplbmRzdHJlYW0KZW5kb2JqCjggMCBvYmoKPDwgL0NGIDw8IC9TdGRDRiA8PCAvQXV0aEV2ZW50IC9Eb2NPcGVuIC9DRk0gL0FFU1YyIC9MZW5ndGggMTYgPj4gPj4gL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCAxMjggL08gPDU2NmZhODczZWUzM2M3OTdjZDNiOTA0ZmRhZGY4MTRhZmEzNGRmOWEzOGY2ZWQ0MWI5ODRlMmM2ZGEyYWE2ZjU+IC9PRSA8PiAvUCAtMTAyOCAvUiA0IC9TdG1GIC9TdGRDRiAvU3RyRiAvU3RkQ0YgL1UgPGRlNzNkY2RjNTc4ZDU1MjljN2NjN2E4OWMyMzE5ODM4MDAyMTQ0Njk5MGI5ZTQxMTQwNzFhNGQ5MTA0OTg0YzE+IC9VRSA8PiAvViA0ID4+CmVuZG9iago5IDAgb2JqCjw8IC9UeXBlIC9YUmVmIC9MZW5ndGggNDAgL1cgWyAxIDIgMSBdIC9JbmZvIDUgMCBSIC9Sb290IDEgMCBSIC9TaXplIDEwIC9JRCBbPDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1PjwzMTQxNTkyNjUzNTg5NzkzMjM4NDYyNjQzMzgzMjc5NT5dIC9FbmNyeXB0IDggMCBSID4+CnN0cmVhbQoAAAAAAQAPAAEAUAACAAIAAgACAQIAAgIBAZAAAQJxAAEC4wABBB8ACmVuZHN0cmVhbQplbmRvYmoKc3RhcnR4cmVmCjEwNTUKJSVFT0YK";
+
+const AES_128_CLEAR_METADATA: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvTWV0YWRhdGEgMyAwIFIgL1BhZ2VzIDQgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9BdXRob3IgPGQ5Y2JjMDFhYjgyMDhkMmMwYWVjNTJlZjFmNDU4ZTgzZTBkNDEyZmQzMTA5MjM5OTkyNGIzZDljNTI2MGI0MjY+IC9UaXRsZSA8MDQxMjhiNjlhODlmZjVmN2I5NjJhM2QzYjU4NTY2MzgxYWU5YmUxZDg5ZGFhMTUyZDY3ZjQyOWY0MWE5OTRhYz4gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxMTQgPj4Kc3RyZWFtCjx4OnhtcG1ldGEgeG1sbnM6eD0iYWRvYmU6bnM6bWV0YS8iPjxyZGY6UkRGIHhtbG5zOnJkZj0iaHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyIvPjwveDp4bXBtZXRhPgplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyA1IDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKNSAwIG9iago8PCAvQ29udGVudHMgNiAwIFIgL01lZGlhQm94IFsgMCAwIDIwMCAxMDAgXSAvUGFyZW50IDQgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCA2NCA+PgpzdHJlYW0KyN7Dr8dF2RQ0+1cxecYZ7JRSXJGkBkhlQT7Lce+Ljw8o0VF7acQ3plg5EdnHuKObQHKtySJuvFtNjfeu90bt4gplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0NGIDw8IC9TdGRDRiA8PCAvQXV0aEV2ZW50IC9Eb2NPcGVuIC9DRk0gL0FFU1YyIC9MZW5ndGggMTYgPj4gPj4gL0VuY3J5cHRNZXRhZGF0YSBmYWxzZSAvRmlsdGVyIC9TdGFuZGFyZCAvTGVuZ3RoIDEyOCAvTyA8MGJhMzgzNWY4OGY5MDM4OGU3NGU1NDU4NDEyNWNlMTQyYmUwZGUyNGM2YjBkMzc3NDZlMDc1Yjg5MTc1NjY3MT4gL09FIDw+IC9QIC0xMDI4IC9SIDQgL1N0bUYgL1N0ZENGIC9TdHJGIC9TdGRDRiAvVSA8YTI0ZjUzNzYxZTExODc3YTlmNWVmMWMyYmJkZTY4NjgwMDIxNDQ2OTkwYjllNDExNDA3MWE0ZDkxMDQ5ODRjMT4gL1VFIDw+IC9WIDQgPj4KZW5kb2JqCnhyZWYKMCA4CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAxNSAwMDAwMCBuIAowMDAwMDAwMDgwIDAwMDAwIG4gCjAwMDAwMDAyNTAgMDAwMDAgbiAKMDAwMDAwMDQ0NSAwMDAwMCBuIAowMDAwMDAwNTA0IDAwMDAwIG4gCjAwMDAwMDA2MTAgMDAwMDAgbiAKMDAwMDAwMDcyNCAwMDAwMCBuIAp0cmFpbGVyIDw8IC9JbmZvIDIgMCBSIC9Sb290IDEgMCBSIC9TaXplIDggL0lEIFs8MzE0MTU5MjY1MzU4OTc5MzIzODQ2MjY0MzM4MzI3OTU+PDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1Pl0gL0VuY3J5cHQgNyAwIFIgPj4Kc3RhcnR4cmVmCjEwNjMKJSVFT0YK";
+
+const AES_256_REVISION_5: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvRXh0ZW5zaW9ucyA8PCAvQURCRSA8PCAvQmFzZVZlcnNpb24gLzEuNyAvRXh0ZW5zaW9uTGV2ZWwgMyA+PiA+PiAvTWV0YWRhdGEgMyAwIFIgL1BhZ2VzIDQgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9BdXRob3IgPGIyOTEzN2E5NzUyMDIxMGEzYWRjOWU5YTgwMmUyNmI2NzhlNTZjYjcxYzAwNTc5MmFkNDVhYzUzMjIzOWI3OTc+IC9UaXRsZSA8NTRiNmRkZmFlMjhiNDIzMGY3MzhiM2M1OThhMzE0MmY0ZjIxN2QwOGY5YWYxNjJiNzZjM2NkZjU2Yzg0YzFmOT4gPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxNDQgPj4Kc3RyZWFtCn57hzglhfu8a5fVEEBuOWGiix9pvNVaH94/pqhEirmkpmPt5vxDpSiXqrAaw0Io2N2U3lXFZ6uRDwKL/Ge6zRLCjl93aHoCfHhONsZf0MnBvAMch/+Awz/cGNh+fjJDOZGYU2OMBwvdNw+BSwVBaw6p16rWa6lP0q3xQIR2boaGQxpptNoCVUNTrPUKZ/ZZsgplbmRzdHJlYW0KZW5kb2JqCjQgMCBvYmoKPDwgL0NvdW50IDEgL0tpZHMgWyA1IDAgUiBdIC9UeXBlIC9QYWdlcyA+PgplbmRvYmoKNSAwIG9iago8PCAvQ29udGVudHMgNiAwIFIgL01lZGlhQm94IFsgMCAwIDIwMCAxMDAgXSAvUGFyZW50IDQgMCBSIC9SZXNvdXJjZXMgPDwgPj4gL1R5cGUgL1BhZ2UgPj4KZW5kb2JqCjYgMCBvYmoKPDwgL0xlbmd0aCA2NCA+PgpzdHJlYW0Kt83DoXuBAJ5fItBCrpzqRW2WERBMrEmUnYtFxsV1FrTK/yAFYM2E/7h4OU3725QbKsnrCKMrpNv1Q9zCAb6+JgplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0NGIDw8IC9TdGRDRiA8PCAvQXV0aEV2ZW50IC9Eb2NPcGVuIC9DRk0gL0FFU1YzIC9MZW5ndGggMzIgPj4gPj4gL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCAyNTYgL08gPDJiNDc4ZGI0ZWFjYWIyNzIxNTk3MDBhMWQ4ZTEyYzlhY2FkMjkyZmRjMjUxMDhiMjQxMDE3YmVjYjgzYTRiMjg1ZjI2MDc1M2JmOTcyYTlhMjM0MGIyOTExNzE5MzQxNz4gL09FIDxhOTZlNmZkOGI5MDYyMGRkZTk1NTk4ZmVmZWE2M2FlYzFlMWEyNTYxNjAxZGM3MzQ2MmExYWNiNmJiMTI0N2ZhPiAvUCAtMTAyOCAvUGVybXMgPGY4NGRlOTJhY2NjMDY0YzQ5OTBlZmE3MTJkM2M3ODcwPiAvUiA1IC9TdG1GIC9TdGRDRiAvU3RyRiAvU3RkQ0YgL1UgPDJiMWVjZGVlZTJiOGVmODlmY2VhZjRhZDU5N2RmYTZiYzgyMGZhOTA4MGQxMGI5ZjdkYjU5ZjU0M2E3MTFlY2JlZjc4YzA1ZDNiYjM3YjM5MDZiYjg5OWQwMWQxYzNmMz4gL1VFIDw3MWMwOGVmMGJkNDNkMmFmNmY4YjBjNTMxYTk2YjdlNDYzMGI2YjUzOTc5NDRhZjZkYTAwMWNmZDYzN2YwOTJhPiAvViA1ID4+CmVuZG9iagp4cmVmCjAgOAowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTUgMDAwMDAgbiAKMDAwMDAwMDE0NiAwMDAwMCBuIAowMDAwMDAwMzE2IDAwMDAwIG4gCjAwMDAwMDA1NDEgMDAwMDAgbiAKMDAwMDAwMDYwMCAwMDAwMCBuIAowMDAwMDAwNzA2IDAwMDAwIG4gCjAwMDAwMDA4MjAgMDAwMDAgbiAKdHJhaWxlciA8PCAvSW5mbyAyIDAgUiAvUm9vdCAxIDAgUiAvU2l6ZSA4IC9JRCBbPDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1PjwzMTQxNTkyNjUzNTg5NzkzMjM4NDYyNjQzMzgzMjc5NT5dIC9FbmNyeXB0IDcgMCBSID4+CnN0YXJ0eHJlZgoxMzcwCiUlRU9GCg==";
+
+const AES_256: string = "JVBERi0xLjcKJb/3ov4KMSAwIG9iago8PCAvRXh0ZW5zaW9ucyA8PCAvQURCRSA8PCAvQmFzZVZlcnNpb24gLzEuNyAvRXh0ZW5zaW9uTGV2ZWwgOCA+PiA+PiAvTWV0YWRhdGEgNiAwIFIgL1BhZ2VzIDMgMCBSIC9UeXBlIC9DYXRhbG9nID4+CmVuZG9iagoyIDAgb2JqCjw8IC9UeXBlIC9PYmpTdG0gL0xlbmd0aCAyNDAgL04gMyAvRmlyc3QgMTUgPj4Kc3RyZWFtCu1s1T0o2uPiNX5DnpFf7ncb5Ze+1bR4jFBpIorDB1Po+90iZ3Alcb6+aT1/ne4SBrgNNO1XeeBkCg8pmcEZWeQvyNap/YxpjmNLA9tDXvQzJ4ZUrCg6LzlQB2TeJmSVlBGqinVV+IeOLCBW/1+4DOvSGc8VjySMbcWnU8+0UTaSIDsYFFZ455NZaCNSSQq1TJwCpuYeQgsLqh8RM8vzsbAnvfT6KdJVU73NDPD0ROFyRBFjZb5VSlNbTie0K+S1ibvcB2ttU2xxJIq9C27DdC2aSG6b9feU2+xWbHW6QP9Lz3ScoR55Z2nbxex3LomTfQplbmRzdHJlYW0KZW5kb2JqCjYgMCBvYmoKPDwgL1N1YnR5cGUgL1hNTCAvVHlwZSAvTWV0YWRhdGEgL0xlbmd0aCAxNDQgPj4Kc3RyZWFtCn4PKRoCEL9uYwezBNJuuS9mHy4q7Y1uXloMlDxK9qR0KiAwsjwjNWGQp89da2KsZ+FNmetTD3znLahp/TuHpR4lYx2CVvqu80SiThRIIe3hSUSdz1elAtZq/3YXRJflMHZwoFTvMgIhNRmVNEIMuxihEZGoGREYbGJML1nEGXrfDggeECDxy9PSGbeQvfeENQplbmRzdHJlYW0KZW5kb2JqCjcgMCBvYmoKPDwgL0xlbmd0aCA2NCA+PgpzdHJlYW0KJ1Xb+yYkiHLnWcqKFq1zEt9z0smvLS1taeBstBXdOXBvgaIPOmlbjWkVLc1Yo1jko5mTeufoYWWFRHqh72jOsAplbmRzdHJlYW0KZW5kb2JqCjggMCBvYmoKPDwgL0NGIDw8IC9TdGRDRiA8PCAvQXV0aEV2ZW50IC9Eb2NPcGVuIC9DRk0gL0FFU1YzIC9MZW5ndGggMzIgPj4gPj4gL0ZpbHRlciAvU3RhbmRhcmQgL0xlbmd0aCAyNTYgL08gPDAyMTQ0Mjc4YzAxYmI3ZGRlMjgyNWQyMjFlMzIxOWVhMzlkODI0MzkyZGIwYjAxM2U4YjhiY2ViZTE2ZWNmNzFjNTNjMTQ5NzdjODE2Yjc0ZTQ4OTZjOGNjNWM3NzYyMT4gL09FIDwxODExZDU1OTFmYTEwNjFlMWM3YzMyMTRiZDRhNzU0NmI0MjRkM2UwOTQ0ZTY0NDI1MTI1NWU0OTJlMDRkMGJmPiAvUCAtMTAyOCAvUGVybXMgPDUzOTlhNWRhYWI2YTYzMDkxYWQ3NzMzY2Q5OTI5NTVhPiAvUiA2IC9TdG1GIC9TdGRDRiAvU3RyRiAvU3RkQ0YgL1UgPDhjZDQ4MjIzYWMxODE5NzhjM2E2YWIwYWZiZjM2NWU4ZDFhNzcwZTRhZGViYTM2MzEzOWQ1NmJjODgzZjg2Nzc2YjQzNmFlMzAzY2JmOTlkZDViYzBmY2JjODgzNmVjYT4gL1VFIDxjZmFhMWY2MzBmZmUzZTk3NWUyYjA1NmQ1NDdhNmY2YWNjYmU2MmQwODM2MTZjMjM4MTIwNTExMjljZGI3NmM5PiAvViA1ID4+CmVuZG9iago5IDAgb2JqCjw8IC9UeXBlIC9YUmVmIC9MZW5ndGggNDAgL1cgWyAxIDIgMSBdIC9JbmZvIDUgMCBSIC9Sb290IDEgMCBSIC9TaXplIDEwIC9JRCBbPDMxNDE1OTI2NTM1ODk3OTMyMzg0NjI2NDMzODMyNzk1PjwzMTQxNTkyNjUzNTg5NzkzMjM4NDYyNjQzMzgzMjc5NT5dIC9FbmNyeXB0IDggMCBSID4+CnN0cmVhbQoAAAAAAQAPAAEAkgACAAIAAgACAQIAAgIBAdIAAQKzAAEDJQABBUsACmVuZHN0cmVhbQplbmRvYmoKc3RhcnR4cmVmCjEzNTUKJSVFT0YK";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The bytes of the file `encoded`.
+function file(encoded: string): u8[] {
+  match (base64.decode(encoded)) {
+    Ok(bytes) => {
+      return bytes;
+    },
+    Err(_) => {
+      return [];
+    }
+  }
+}
+
+function with_password(password: string): read.Options {
+  return read.Options { ...read.options(), password: password };
+}
+
+// What a document shows: its permissions, the title and the author of its
+// information dictionary, the content of its first page, and the first
+// bytes of its metadata stream.
+function shown(d: read.Document): string {
+  let content = "no page";
+  if let Some(p) = d.page(0) {
+    content = d.contents(p).map((b: u8[]): string => utf8.from_bytes_lossy(b)).unwrap_or("no content");
+  }
+  let metadata = "no metadata";
+  if let pdf.Ref(n) = read.get(d.catalog(), "Metadata") {
+    metadata = d.stream(n).map((data: read.Data): string => utf8.from_bytes_lossy(data.bytes[0:data.bytes.len().min(10)])).unwrap_or("no stream");
+  }
+  let info = d.info();
+  return d.permissions().to_string() + " " + info.title + " " + info.author + " " + content + " " + metadata;
+}
+
+// What `open_with` gives for the bytes `bytes` and the password
+// `password`: what the document shows, or the reason of the error. A `!`
+// is before the reason when the error is for the password.
+function opened(bytes: u8[], password: string): string {
+  match (read.open_with(bytes, with_password(password))) {
+    Ok(d) => {
+      return if (d.is_encrypted()) { shown(d) } else { "not encrypted" };
+    },
+    Err(e) => {
+      return (if (e.password) { "!" } else { "" }) + e.reason;
+    }
+  }
+}
+
+const TEXT: string = " A secret title étoile BT /F1 12 Tf 20 50 Td (The page text) Tj ET <x:xmpmeta";
+
+function test_rc4(): test.TestOutcome {
+  return test.assert_eq_array(
+    [
+      opened(file(RC4_40), "user"),
+      opened(file(RC4_40), "owner"),
+      opened(file(RC4_40), ""),
+      opened(file(RC4_40), "User"),
+      opened(file(RC4_128), ""),
+      opened(file(RC4_128), "owner"),
+      opened(file(RC4_128), "user"),
+    ],
+    [
+      "-12" + TEXT,
+      "-1" + TEXT,
+      "!the file needs a password",
+      "!the password is not correct",
+      "-1028" + TEXT,
+      "-1" + TEXT,
+      "!the password is not correct",
+    ],
+  );
+}
+
+// The metadata stream of `RC4_FILTER` has the `Crypt` filter with the
+// name `Identity`. The file `AES_128` has an object stream and a
+// cross-reference stream.
+function test_crypt_filters(): test.TestOutcome {
+  return test.assert_eq_array(
+    [
+      opened(file(RC4_FILTER), "user"),
+      opened(file(RC4_FILTER), "owner"),
+      opened(file(RC4_FILTER), "wrong"),
+      opened(file(AES_128), ""),
+      opened(file(AES_128), "owner"),
+      opened(file(AES_128_CLEAR_METADATA), "user"),
+      opened(file(AES_128_CLEAR_METADATA), "owner"),
+      opened(file(AES_128_CLEAR_METADATA), ""),
+    ],
+    [
+      "-44" + TEXT,
+      "-1" + TEXT,
+      "!the password is not correct",
+      "-1028" + TEXT,
+      "-1" + TEXT,
+      "-1028" + TEXT,
+      "-1" + TEXT,
+      "!the file needs a password",
+    ],
+  );
+}
+
+// The user password of `AES_256` has a character that is not ASCII. The
+// key of that file takes much work, so the test opens it one time.
+// `TestSelfHostStdPDFReaderSeeds` opens it with each password.
+function test_aes_256(): test.TestOutcome {
+  return test.assert_eq_array(
+    [
+      opened(file(AES_256_REVISION_5), ""),
+      opened(file(AES_256_REVISION_5), "owner"),
+      opened(file(AES_256_REVISION_5), "user"),
+      opened(file(AES_256), "usér"),
+    ],
+    [
+      "-1028" + TEXT,
+      "-1" + TEXT,
+      "!the password is not correct",
+      "-1028" + TEXT,
+    ],
+  );
+}
+
+// `open` reads a file with the empty user password, and a file with no
+// encryption has each permission.
+function test_open(): test.TestOutcome {
+  let plain = pdf.document([]);
+  let clear = read.open(plain).map((d: read.Document): string => d.is_encrypted().to_string() + " " + d.permissions().to_string()).unwrap_or("no file");
+  let empty = read.open(file(AES_128)).map((d: read.Document): string => shown(d)).unwrap_or("no file");
+  let needed = read.open(file(RC4_40)).map((d: read.Document): string => "opened").unwrap_or_else((e: read.ReadError): string => e.message());
+  return test.assert_eq_array([clear, empty, needed], ["false -1", "-1028" + TEXT, "pdf: the file needs a password at byte 0"]);
+}
+
+// `bytes` with the first `from` replaced by `to`, which has the same
+// length. The offsets of the file thus stay correct.
+function replaced(bytes: u8[], from: string, to: string): u8[] {
+  let text = from.as_bytes();
+  for at in 0..bytes.len() - text.len() + 1 {
+    let equal = true;
+    for k in 0..text.len() {
+      if (bytes[at + k] != text[k]) {
+        equal = false;
+        break;
+      }
+    }
+    if (equal) {
+      let out = bytes;
+      for k in 0..text.len() {
+        out = out.with(at + k, to.as_bytes()[k]);
+      }
+      return out;
+    }
+  }
+  return [];
+}
+
+function test_damage(): test.TestOutcome {
+  let old = file(RC4_FILTER);
+  let unread = "the file has an encryption that the module does not read";
+  let damaged = "the encryption dictionary is damaged";
+  return test.assert_eq_array(
+    [
+      opened(replaced(old, "/Filter /Standard", "/Filter /Standarx"), "user"),
+      opened(replaced(old, "/V 4", "/V 3"), "user"),
+      opened(replaced(old, "/V 4", "/V 9"), "user"),
+      opened(replaced(old, "/R 4", "/R 5"), "user"),
+      opened(replaced(old, "/R 4", "/R 1"), "user"),
+      opened(replaced(old, "/Length 128", "/Length 127"), "user"),
+      opened(replaced(old, "/Length 128", "/Length 512"), "user"),
+      opened(replaced(old, "/O <", "/X <"), "user"),
+      opened(replaced(old, "/U <", "/X <"), "user"),
+      opened(replaced(old, "/CFM /V2", "/CFM /V9"), "user"),
+      // The file has no object 9.
+      opened(replaced(old, "/Encrypt 7 0 R", "/Encrypt 9 0 R"), "user"),
+      // A different revision, key length, identifier or permission gives a
+      // different key.
+      opened(replaced(old, "/R 4", "/R 2"), "user"),
+      opened(replaced(old, "/Length 128", "/Length 120"), "user"),
+      opened(replaced(old, "/ID [<00", "/ID [<01"), "user"),
+      opened(replaced(old, "/P -44", "/P -45"), "user"),
+      // The strings are then clear, so the title is the encrypted bytes.
+      opened(replaced(old, "/StrF /StdCF", "/StrF /Other"), "user").contains("A secret title").to_string(),
+      opened(replaced(old, "/StmF /StdCF", "/StmF /Other"), "user").contains("The page text").to_string(),
+      opened(replaced(old, "/StmF /StdCF", "/StmF /Other"), "user").contains("A secret title").to_string(),
+    ],
+    [
+      unread,
+      unread,
+      unread,
+      damaged,
+      damaged,
+      damaged,
+      damaged,
+      damaged,
+      damaged,
+      unread,
+      unread,
+      "!the password is not correct",
+      "!the password is not correct",
+      "!the password is not correct",
+      "!the password is not correct",
+      "false",
+      "false",
+      "true",
+    ],
+  );
+}
+
+// What the test reads of a document that opens with the password
+// `password`: its streams, its objects and what it shows.
+function read_all(bytes: u8[], password: string): i32 {
+  let total = 0;
+  if let Ok(d) = read.open_with(bytes, read.Options { limit: 65536, password: password }) {
+    for n in 0..d.object_count().min(40) {
+      if let Ok(got) = d.stream_with_limit(n, 65536) {
+        total += got.bytes.len();
+      }
+      if let pdf.Dict(entries) = d.object(n) {
+        total += entries.len();
+      }
+    }
+    total += shown(d).len();
+  }
+  return total;
+}
+
+// A file opens or gives an error.
+function check_open(bytes: u8[]): test.TestOutcome {
+  if (read_all(bytes, "user") < 0) {
+    return test.fail("a negative total");
+  }
+  return test.pass();
+}
+
+// The file with 24 bytes cut out, for each place of the cut. The trailer
+// is at the end of the file, so each file but the last ones still has its
+// encryption dictionary, and the reader finds its objects by a search.
+function test_cuts(): test.TestOutcome {
+  let bytes = file(RC4_FILTER);
+  let at = 0;
+  while (at < bytes.len()) {
+    let part: u8[] = [];
+    part = part.concat(bytes[0:at]).concat(bytes[(at + 24).min(bytes.len()):bytes.len()]);
+    if let test.Fail(why) = check_open(part) {
+      return test.fail("cut at " + at.to_string() + ": " + why);
+    }
+    at += 24;
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/read, encrypted files");
+  r = r.it("RC4 with keys of 40 and of 128 bits", test_rc4);
+  r = r.it("crypt filters with RC4 and with AES", test_crypt_filters);
+  r = r.it("AES with a key of 256 bits", test_aes_256);
+  r = r.it("open reads a file with the empty password", test_open);
+  r = r.it("a damaged encryption dictionary", test_damage);
+  r = r.it("a file with a part cut out gives a result", test_cuts);
+  // `FuzzSelfHostStdPDF` has each file of the test, and it runs for
+  // longer.
+  let seeds = [file(RC4_40), file(RC4_FILTER), file(AES_128_CLEAR_METADATA)];
+  r = r.fuzz("open gives a result for any bytes", seeds, 96, check_open);
+  return r.finish();
+}

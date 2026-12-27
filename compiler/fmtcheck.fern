@@ -625,7 +625,7 @@ function params_shape(params: ast.ParamDecl[]): string {
 
 function func_shape(f: ast.FuncDecl, own out: Entry[]): Entry[] {
   let head = "function " + f.receiver_name + ": " + f.receiver_type + flag("own", f.receiver_own) + " ." + f.name + words(f.type_params) + params_shape(f.params) + ": " + f.ret_type + flag("own", f.ret_own);
-  let marks = flag("pub", f.is_pub) + flag("package", f.is_package) + flag("const", f.is_const) + flag("async", f.async) + flag("unsafe", f.is_unsafe) + flag("fip", f.fip) + flag("fbip", f.fbip) + flag("noinline", f.no_inline) + flag("inline", f.always_inline) + flag("weak", f.import_weak) + " " + f.import_iface + " " + f.import_wit;
+  let marks = flag("pub", f.is_pub) + flag("package", f.is_package) + flag("const", f.is_const) + flag("async", f.async) + flag("unsafe", f.is_unsafe) + flag("fip", f.fip) + flag("fbip", f.fbip) + flag("noinline", f.no_inline) + flag("inline", f.always_inline) + flag("weak", f.import_form.weak) + flag("data", f.import_form.data) + " " + f.import_form.fixed.to_string() + " " + f.import_iface + " " + f.import_wit;
   out = out.append(Entry { line: f.line, text: head + marks + " " + num(f.body.len()) });
   for p in f.params {
     if (p.has_default) {

@@ -259,6 +259,32 @@ memory is its limit: a second pass through the same keys adds a third of
 the time of the first pass. Thus the next step is a cache with fewer
 bytes, or more than one core.
 
+The record of the kernels of the attention is from 2026-12-27, later on
+the same day. The computer was faster then, so "before" is a new run of
+the build of the record above. The prompt and the answer of 24 tokens are
+the same. Each cell has the two runs of the smaller model, or the one run
+of the larger model.
+
+| Model | Prompt of 1,010 tokens | Its answer | Answer, empty cache |
+| --- | --- | --- | --- |
+| Qwen3-0.6B Q8_0, before | 38.2 and 38.2 | 12.7 and 12.5 | 27.9 and 29.0 |
+| Qwen3-0.6B Q8_0, after | 54.3 and 55.1 | 23.6 and 23.6 | 31.4 and 31.3 |
+| Qwen3-1.7B Q8_0, before | 20.7 | 7.5 | 10.6 |
+| Qwen3-1.7B Q8_0, after | 24.5 | 9.8 | 10.9 |
+
+"After" has the builtins `__attend_dots` and `__attend_sums`
+("The kernels of the attention" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). A helper thread takes one head
+of the attention, so the 4 cores read the cache together. The speed with
+1,010 tokens in the cache is a part of the speed with an empty cache. It
+is 75% for the smaller model and 90% for the larger model.
+
+A sum of a query with a key now has 16 parts, not 4 sums of 4 lanes. Thus
+the last bits of the scores changed. The answer of the smaller model has
+the same first 9 tokens, and then other words. The answer of the larger
+model has the same first 10 tokens. The scores of the two test
+fixtures stay within 5e-5 of the `transformers` library.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
@@ -380,9 +406,8 @@ one run, from a picture of the page.
 
 ## Memory for each length of the context
 
-The cache of SmolLM2-360M has 81,924 bytes for each token of room: two
-arrays of 32 blocks, 5 key-value heads and 64 values, and one score, each
-of 4 bytes. `ask --room N` makes a cache for `N` tokens. The first row is the workload
+The cache of SmolLM2-360M has 81,920 bytes for each token of room: two
+arrays of 32 blocks, 5 key-value heads and 64 values, each of 4 bytes. `ask --room N` makes a cache for `N` tokens. The first row is the workload
 above. Each other row is one run with a prompt of 31 tokens and an answer
 of 4 tokens.
 

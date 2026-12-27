@@ -83,6 +83,7 @@ func TestSelfHostInterruptRules(t *testing.T) {
 		"a parameter":   {"@interrupt(\"irq\")\nfunction h(n: i32): void {}" + main, "E103", "must take no parameters and return void"},
 		"a result":      {"@interrupt(\"irq\")\nfunction h(): i32 {\n  return 1;\n}" + main, "E103", "must take no parameters and return void"},
 		"implies @norc": {"@interrupt(\"irq\")\nfunction h(): void {\n  let s = \"x\";\n}" + main, "E102", "`@interrupt` function \"h\" may not use a string"},
+		"a recursion":   {"@norc\nfunction walk(n: i64): i64 {\n  if (n == 0i64) {\n    return 0i64;\n  }\n  return step(n);\n}\n@norc\nfunction step(n: i64): i64 {\n  return walk(n - 1i64);\n}\n@norc\nfunction (n: i64) start(): i64 {\n  return step(n);\n}\n@interrupt(\"irq\")\nfunction h(): void {\n  let n = 9i64;\n  n.start();\n}" + main, "E103", "`@interrupt` function \"h\" reaches \"walk\", which can call itself again before it returns"},
 	} {
 		src := filepath.Join(dir, strings.ReplaceAll(name, " ", "_")+".fern")
 		if err := os.WriteFile(src, []byte(c.src), 0o644); err != nil {
