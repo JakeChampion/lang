@@ -10,6 +10,7 @@ import "std/dns";
 import "std/tls";
 import "std/http/trace";
 import "std/option";
+import "std/utf8";
 
 function handle(req: HttpRequest, plat: platform.Platform): HttpResponse {
   let region = "nowhere";
@@ -33,6 +34,42 @@ function __fetched(plat: platform.Platform, url: string): string {
     }
   }
   return "";
+}
+
+// Reads the body of an opened response through the platform: the status,
+// the text, the count of pieces, and the message of an error.
+function __pieces(plat: platform.Platform, url: string): string {
+  match (plat.http_open(fetch.get(url))) {
+    Ok(reply) => {
+      let all: u8[] = [];
+      let count = 0;
+      while (true) {
+        match (reply.next()) {
+          Ok(Some(piece)) => {
+            all = all.concat(piece);
+            count += 1;
+          },
+          Ok(None()) => {
+            break;
+          },
+          Err(e) => {
+            return e.message();
+          }
+        }
+      }
+      return reply.status.to_string() + " " + utf8.from_bytes_lossy(all) + " in " + count.to_string();
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+  return "";
+}
+
+function test_http_open_answers_what_was_canned(): test.TestOutcome {
+  let m = mock_platform.new().with_http("GET", "http://up.test/file", Ok(http.text(200, "canned"))).with_http("GET", "http://up.test/slow", Err(fetch.Timeout(fetch.Connecting)));
+  let got = __pieces(m, "http://up.test/file") + "|" + __pieces(m, "http://up.test/slow") + "|" + __pieces(m, "http://up.test/none");
+  return test.assert_eq(got, "200 canned in 1|timed out connecting|connect: Connection refused");
 }
 
 function test_defaults_without_canned_answers(): test.TestOutcome {
@@ -329,6 +366,7 @@ function main(): i32 {
   t = t.it("a log message is recorded verbatim", test_a_log_message_is_recorded_verbatim);
   t = t.it("a recorded argument with a tab is not split", test_a_recorded_argument_with_a_tab_is_not_split);
   t = t.it("config and secret answer what was canned", test_config_and_secret_answer_what_was_canned);
+  t = t.it("http_open answers what was canned", test_http_open_answers_what_was_canned);
   t = t.it("a secret is logged by name only", test_a_secret_is_logged_by_name_only);
   t = t.it("the peer answers what was canned", test_the_peer_answers_what_was_canned);
   t = t.it("files and directories answer stat", test_files_and_directories_answer_stat);

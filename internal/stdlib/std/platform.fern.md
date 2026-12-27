@@ -74,6 +74,10 @@ pub trait Platform {
 
   function (self: Self) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError];
 
+  // As `http`, but gives the response when its head arrives. The caller
+  // reads the body in pieces.
+  function (self: Self) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError];
+
   function (self: Self) stat(path: string): Result[FileStat, IoError];
 
   function (self: Self) peer(): Option[net.SocketAddr];
@@ -190,6 +194,10 @@ impl Platform for Host {
 
   function (self: Host) http(req: fetch.Request): Result[HttpResponse, fetch.FetchError] {
     return fetch.send_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow });
+  }
+
+  function (self: Host) http_open(req: fetch.Request): Result[fetch.Reply, fetch.FetchError] {
+    return fetch.open_on(fetch.sockets_with(self.pool), traced(req, self.trace, (): i32 => random_i32()), fetch.Policy { ...fetch.public_policy_via(self.pool.proxy_env()), jar: self.jar, allow: self.allow });
   }
 
   function (self: Host) stat(path: string): Result[FileStat, IoError] {
