@@ -1213,7 +1213,7 @@ function dw_sleb(b: i32[], v: i32): i32[] {
   return out;
 }
 
-function elf_debug_abbrev(lines: boolean, vars: boolean): i32[] {
+function elf_debug_abbrev(lines: boolean, vars: boolean, inlines: boolean): i32[] {
   let b: i32[] = [];
   b = dw_uleb(b, 1);
   b = dw_uleb(b, 17);
@@ -1235,10 +1235,12 @@ function elf_debug_abbrev(lines: boolean, vars: boolean): i32[] {
   b = dw_attr(b, 17, 1);
   b = dw_attr(b, 18, 1);
   b = dw_attr(b, 0, 0);
-  if (vars) {
+  if (vars || inlines) {
     b = dw_uleb(dw_uleb(b, 3), 46).append(1);
     b = dw_attr(dw_attr(dw_attr(b, 3, 8), 17, 1), 18, 1);
     b = dw_attr(b, 0, 0);
+  }
+  if (vars) {
     b = dw_uleb(dw_uleb(b, 4), 36).append(0);
     b = dw_attr(dw_attr(dw_attr(b, 3, 8), 11, 11), 62, 11);
     b = dw_attr(b, 0, 0);
@@ -1250,7 +1252,31 @@ function elf_debug_abbrev(lines: boolean, vars: boolean): i32[] {
     b = dw_attr(b, 0, 0);
     b = dw_type_abbrevs(b);
   }
+  if (inlines) {
+    b = dw_inline_abbrevs(b);
+  }
   return dw_uleb(b, 0);
+}
+
+// 12 is the function that an inlined call names. An inlined call is 13 when
+// its code is one range, 14 when it has a list of ranges, and 15 or 16 when it
+// has inlined calls of its own.
+function dw_inline_abbrevs(b: i32[]): i32[] {
+  b = dw_uleb(dw_uleb(b, 12), 46).append(0);
+  b = dw_attr(dw_attr(b, 3, 8), 32, 11);
+  b = dw_attr(b, 0, 0);
+  for k in 0..4 {
+    b = dw_uleb(dw_uleb(b, 13 + k), 29).append(k / 2);
+    b = dw_attr(b, 49, 19);
+    if (k % 2 == 0) {
+      b = dw_attr(dw_attr(b, 17, 1), 18, 1);
+    } else {
+      b = dw_attr(b, 85, 23);
+    }
+    b = dw_attr(dw_attr(dw_attr(b, 88, 15), 89, 15), 87, 15);
+    b = dw_attr(b, 0, 0);
+  }
+  return b;
 }
 
 function dw_type_abbrevs(b: i32[]): i32[] {
@@ -1579,6 +1605,116 @@ function dw_hex_digit(c: u8): i32 {
   return (c - b'0') as i32;
 }
 
+// The inlined calls of the assembler: the operands of each .fern_inline row,
+// "parent file line column symbol", and the call that each .loc row is in.
+pub struct InlineRows { calls: string[], at: i32[] }
+
+// `lo` and `hi` are the ranges of all calls, and `spans[c]` the ranges of the
+// call c + 1. `roots[f]` are the calls directly in the function f, and
+// `kids[c]` the calls directly in the call c + 1.
+struct Inlines { calls: string[][], lo: i32[], hi: i32[], spans: i32[][], roots: i32[][], kids: i32[][], count: i32 }
+
+function dw_inlines(rows: InlineRows, loc_offs: i32[], sym_offs: i32[], sym_sizes: i32[]): Inlines {
+  let none: i32[][] = [];
+  let calls: string[][] = [];
+  for row in rows.calls {
+    calls = calls.append(row.split(" "));
+    none = none.append([]);
+  }
+  let out = Inlines { calls: calls, lo: [], hi: [], spans: none, roots: [], kids: none, count: 0 };
+  for f in 0..sym_offs.len() {
+    out = Inlines { ...out, roots: out.roots.append([]) };
+  }
+  if (calls.len() == 0) {
+    return out;
+  }
+  let f = 0;
+  for i in 0..rows.at.len() {
+    let lo = loc_offs[i];
+    for next in f + 1..sym_offs.len() {
+      if (sym_offs[next] > lo) {
+        break;
+      }
+      f = next;
+    }
+    if (rows.at[i] == 0 || f >= sym_offs.len() || lo < sym_offs[f]) {
+      continue;
+    }
+    let end = sym_offs[f] + sym_sizes[f];
+    let hi = if (i + 1 < loc_offs.len() && loc_offs[i + 1] < end) { loc_offs[i + 1] } else { end };
+    if (hi > lo) {
+      out = out.with_span(f, rows.at[i], lo, hi);
+    }
+  }
+  return out;
+}
+
+// Adds a range to the call `c` and to each call around it.
+function (own t: Inlines) with_span(f: i32, c: i32, lo: i32, hi: i32): Inlines {
+  while (c > 0) {
+    let spans = t.spans[c - 1];
+    let parent = dw_atoi(t.calls[c - 1][0]);
+    if (spans.len() == 0) {
+      t = Inlines { ...t, count: t.count + 1 };
+      if (parent > 0) {
+        t = Inlines { ...t, kids: t.kids.with(parent - 1, t.kids[parent - 1].append(c)) };
+      } else {
+        t = Inlines { ...t, roots: t.roots.with(f, t.roots[f].append(c)) };
+      }
+    }
+    if (spans.len() > 0 && t.hi[spans[spans.len() - 1]] == lo) {
+      t = Inlines { ...t, hi: t.hi.with(spans[spans.len() - 1], hi) };
+    } else {
+      t = Inlines { ...t, spans: t.spans.with(c - 1, spans.append(t.lo.len())), lo: t.lo.append(lo), hi: t.hi.append(hi) };
+    }
+    c = parent;
+  }
+  return t;
+}
+
+struct InlineDies { die: i32[], ranges: i32[], names: util.NameIndex, origins: i32[] }
+
+// One entry for each function that an inlined call names.
+function dw_origins(own d: InlineDies, t: Inlines): InlineDies {
+  for c in 0..t.calls.len() {
+    let name = t.calls[c][4];
+    if (t.spans[c].len() > 0 && !d.names.has(name)) {
+      d = InlineDies { ...d, names: util.grown(d.names, name), origins: d.origins.append(11 + d.die.len()) };
+      d = InlineDies { ...d, die: dw_source_name(dw_uleb(d.die, 12), name).append(1) };
+    }
+  }
+  return d;
+}
+
+function dw_inlined(own d: InlineDies, t: Inlines, calls: i32[], text_vaddr: i64): InlineDies {
+  for c in calls {
+    let f = t.calls[c - 1];
+    let spans = t.spans[c - 1];
+    let kids = t.kids[c - 1];
+    let kind = (if (kids.len() > 0) { 15 } else { 13 }) + (if (spans.len() > 1) { 1 } else { 0 });
+    let die = util.le32(dw_uleb(d.die, kind), d.origins[d.names.find(f[4])]);
+    let ranges = d.ranges;
+    if (spans.len() == 1) {
+      die = elf_le64(elf_le64(die, text_vaddr + t.lo[spans[0]] as i64), text_vaddr + t.hi[spans[0]] as i64);
+    } else {
+      die = util.le32(die, ranges.len());
+      for k in spans {
+        ranges = elf_le64(elf_le64(ranges, t.lo[k] as i64), t.hi[k] as i64);
+      }
+      ranges = elf_le64(elf_le64(ranges, 0i64), 0i64);
+    }
+    die = dw_uleb(dw_uleb(dw_uleb(die, dw_atoi(f[1])), dw_atoi(f[2])), dw_atoi(f[3]));
+    d = InlineDies { ...d, die: die, ranges: ranges };
+    if (kids.len() > 0) {
+      d = dw_inlined(d, t, kids, text_vaddr);
+      d = InlineDies { ...d, die: dw_uleb(d.die, 0) };
+    }
+  }
+  return d;
+}
+
+struct DwInfo { info: i32[], ranges: i32[] }
+
 function dw_source_name(b: i32[], sym: string): i32[] {
   if (sym.len() > 5 && sym[0] == b'_' && sym[1] == b'_' && sym[2] == b'f' && sym[3] == b'n' && sym[4] == b'_') {
     return elf_str_bytes_from(b, sym, 5);
@@ -1586,7 +1722,7 @@ function dw_source_name(b: i32[], sym: string): i32[] {
   return elf_str_bytes(b, sym);
 }
 
-function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, lines: boolean, vars: DwVars): i32[] {
+function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, lines: boolean, vars: DwVars, inlines: Inlines): DwInfo {
   let die: i32[] = [];
   die = dw_uleb(die, 1);
   die = elf_str_bytes(die, "fern");
@@ -1618,12 +1754,14 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
     }
   }
   let emitted = dw_types_emit(DwEmit { die: die, offs: [], p_at: [], p_key: [] }, tys);
-  die = emitted.die;
+  let named = dw_origins(InlineDies { die: emitted.die, ranges: [], names: util.name_index([]), origins: [] }, inlines);
+  die = named.die;
   let by_fn = dw_fn_vars(vars);
   for i in 0..sym_names.len() {
     let f = by_fn.fns.find(sym_names[i]);
     let has_vars = f >= 0;
-    if (has_vars) {
+    let has_children = has_vars || inlines.roots[i].len() > 0;
+    if (has_children) {
       die = dw_uleb(die, 3);
     } else {
       die = dw_uleb(die, 2);
@@ -1644,6 +1782,12 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
         die = util.le32(die, vars.loc_at[v]);
         v = by_fn.next[v];
       }
+    }
+    if (inlines.roots[i].len() > 0) {
+      named = dw_inlined(InlineDies { ...named, die: die }, inlines, inlines.roots[i], text_vaddr);
+      die = named.die;
+    }
+    if (has_children) {
       die = dw_uleb(die, 0);
     }
   }
@@ -1654,7 +1798,7 @@ function elf_debug_info(text_vaddr: i64, text_len: i32, sym_names: string[], sym
   body = body.append(8);
   body = util.append_all(body, die);
   let out = util.le32([], body.len());
-  return util.append_all(out, body);
+  return DwInfo { info: util.append_all(out, body), ranges: named.ranges };
 }
 
 function dw_dir_index(dirs: string[], dir: string): i32 {
@@ -1757,24 +1901,27 @@ function elf_debug_line(text_vaddr: i64, text_len: i32, files: string[], loc_off
   return util.append_all(out, body);
 }
 
-pub struct DwSections { abbrev: i32[], info: i32[], line: i32[], loc: i32[] }
+pub struct DwSections { abbrev: i32[], info: i32[], line: i32[], loc: i32[], ranges: i32[] }
 
-pub function dw_sections(text_vaddr: i64, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], vars: VarRanges): DwSections {
+pub function dw_sections(text_vaddr: i64, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], inlines: InlineRows, vars: VarRanges): DwSections {
   let lines = loc_offs.len() > 0;
   let dv = dw_vars(vars);
   let dline: i32[] = [];
   if (lines) {
     dline = elf_debug_line(text_vaddr, text_len, files, loc_offs, loc_files, loc_lines, loc_cols, loc_flags);
   }
+  let calls = dw_inlines(inlines, loc_offs, sym_offs, sym_sizes);
+  let info = elf_debug_info(text_vaddr, text_len, sym_names, sym_offs, sym_sizes, cu_name, comp_dir, lines, dv, calls);
   return DwSections {
-    abbrev: elf_debug_abbrev(lines, dv.fns.len() > 0),
-    info: elf_debug_info(text_vaddr, text_len, sym_names, sym_offs, sym_sizes, cu_name, comp_dir, lines, dv),
+    abbrev: elf_debug_abbrev(lines, dv.fns.len() > 0, calls.count > 0),
+    info: info.info,
     line: dline,
     loc: dv.loc,
+    ranges: info.ranges,
   };
 }
 
-pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], frame: i32[], vars: VarRanges): i32[] {
+pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_len: i32, sym_names: string[], sym_offs: i32[], sym_sizes: i32[], cu_name: string, comp_dir: string, files: string[], loc_offs: i32[], loc_files: i32[], loc_lines: i32[], loc_cols: i32[], loc_flags: i32[], inlines: InlineRows, frame: i32[], vars: VarRanges): i32[] {
   if (sym_names.len() == 0) {
     return img;
   }
@@ -1807,9 +1954,11 @@ pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_l
   shstrtab = elf_opt_str(shstrtab, ".debug_line", lines);
   let n_debug_frame = shstrtab.len();
   shstrtab = elf_opt_str(shstrtab, ".debug_frame", frame.len() > 0);
-  let dw = dw_sections(text_vaddr as i64, text_len, sym_names, sym_offs, sym_sizes, cu_name, comp_dir, files, loc_offs, loc_files, loc_lines, loc_cols, loc_flags, vars);
+  let dw = dw_sections(text_vaddr as i64, text_len, sym_names, sym_offs, sym_sizes, cu_name, comp_dir, files, loc_offs, loc_files, loc_lines, loc_cols, loc_flags, inlines, vars);
   let n_debug_loc = shstrtab.len();
   shstrtab = elf_opt_str(shstrtab, ".debug_loc", dw.loc.len() > 0);
+  let n_debug_ranges = shstrtab.len();
+  shstrtab = elf_opt_str(shstrtab, ".debug_ranges", dw.ranges.len() > 0);
 
   let out = elf_align8_buf(img);
 
@@ -1844,6 +1993,8 @@ pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_l
   out = util.append_all(out, frame);
   let loc_off = out.len();
   out = util.append_all(out, dw.loc);
+  let ranges_off = out.len();
+  out = util.append_all(out, dw.ranges);
 
   out = elf_align8_buf(out);
   let sh_off = out.len();
@@ -1858,6 +2009,7 @@ pub function elf_append_debug(img: i32[], text_vaddr: i32, text_off: i32, text_l
   out = elf_opt_shdr(out, lines, n_debug_line, dline_off, dw.line.len(), 1);
   out = elf_opt_shdr(out, frame.len() > 0, n_debug_frame, frame_off, frame.len(), 8);
   out = elf_opt_shdr(out, dw.loc.len() > 0, n_debug_loc, loc_off, dw.loc.len(), 1);
+  out = elf_opt_shdr(out, dw.ranges.len() > 0, n_debug_ranges, ranges_off, dw.ranges.len(), 1);
   let nsh = (out.len() - sh_off) / elf_sh_size();
 
   out = elf_patch_le32(out, 40, sh_off);

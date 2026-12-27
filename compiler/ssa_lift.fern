@@ -3,7 +3,8 @@ import "./ssa";
 import "./util";
 import "std/string";
 
-pub struct ReturnPos { block: i32, line: i32, col: string }
+// source is a position as sourcepos.pack gives it.
+pub struct ReturnPos { block: i32, source: i64 }
 
 pub struct Lifted { func: ssa.SFunc, seen_vals: i32[], seen_slots: i32[], source_returns: ReturnPos[], source_values: i64[] }
 
@@ -1219,7 +1220,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
         stack = stack.truncate(stack.len() - 1);
         cur_term = STerm_ret(rv);
         if (op.source > 0) {
-          source_returns = source_returns.append(ReturnPos { block: cur_id, line: (op.source >> 32) as i32, col: util.i64_to_string(op.source & 4294967295i64) });
+          source_returns = source_returns.append(ReturnPos { block: cur_id, source: op.source });
         }
       }
     } else if (tag == t_if) {

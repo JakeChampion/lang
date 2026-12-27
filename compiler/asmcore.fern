@@ -160,7 +160,9 @@ pub struct EmitState {
   cpu_limit: i64,
   quarantine: i64,
   dw_first: boolean,
+  // The last position, as sourcepos.pack gives it.
   dw_pos: i64,
+  inlines: InlineTab,
   line_maps: util.LineMap[],
   debug_rows: string[],
   rt_owned_allocs: boolean,
@@ -738,6 +740,7 @@ pub function new_state(): EmitState {
     var_rows: false,
     dw_first: false,
     dw_pos: 0,
+    inlines: InlineTab { names: util.name_index([]), rows: [], marks: [], base: 0, total: 0 },
     line_maps: [],
     debug_rows: [],
     rt_owned_allocs: false,
@@ -867,9 +870,87 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 }
 
 // A `.loc` row names the document line of a literate module, not its tangled line.
-pub function loc_row(s: EmitState, line: i32, col: string): string {
-  let (at, c) = util.doc_pos(s.line_maps, line, util.digits_to_i32(col));
-  return "    .loc " + util.i32_to_string(util.pos_file_index(line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c);
+// `inline` names the inlined call, for the assembler of this compiler only.
+pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
+  let row = "    .loc " + place(s, pos);
+  if (s.var_rows && pos.scope > 0) {
+    return row + " inline " + util.i32_to_string(s.inlines.base + pos.scope);
+  }
+  return row;
+}
+
+function place(s: EmitState, pos: sourcepos.SourcePos): string {
+  let (at, c) = util.doc_pos(s.line_maps, pos.line, util.digits_to_i32(pos.col));
+  return util.i32_to_string(util.pos_file_index(pos.line) + 1) + " " + util.i32_to_string(util.pos_line(at)) + " " + util.i32_to_string(c);
+}
+
+// The inlined calls of the functions emitted so far. Each call has a number
+// from 1, and the calls of the current function start at base + 1. `total` is
+// the last number in use. A profile keeps `rows`, the name and the
+// parent of each call, and `marks`, the call at each .Linl_ label.
+pub struct InlineTab { names: util.NameIndex, rows: InlineRow[], marks: i32[], base: i32, total: i32 }
+
+struct InlineRow { name: i32, parent: i32 }
+
+// Records the inlined calls of the next function.
+function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
+  let base = s.inlines.total;
+  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, base: base, total: base + inlined.len() } };
+  for i in 0..inlined.len() {
+    let row = inlined[i];
+    let parent = if (row.call.scope > 0) { base + row.call.scope } else { 0 };
+    let symbol = "__fn_" + sanitize_label(row.name);
+    if (s.var_rows) {
+      s = s.write("    .fern_inline " + util.i32_to_string(parent) + " " + place(s, row.call) + " " + symbol + "\n");
+    }
+    if (s.profile > 0) {
+      let names = if (s.inlines.names.has(symbol)) { s.inlines.names } else { s.inlines.names.added(symbol) };
+      s = EmitState { ...s, inlines: InlineTab { ...s.inlines, names: names, rows: s.inlines.rows.append(InlineRow { name: names.find(symbol), parent: parent }) } };
+    }
+  }
+  return s;
+}
+
+// Marks the change from the position `from` to `to` for a profile, when they
+// are in different inlined calls.
+function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
+  let scope = sourcepos.scope_of(to);
+  if (s.profile == 0 || sourcepos.scope_of(from) == scope) {
+    return s;
+  }
+  let call = if (scope > 0) { s.inlines.base + scope } else { 0 };
+  let label = ".Linl_" + util.i32_to_string(s.inlines.marks.len());
+  s = EmitState { ...s, inlines: InlineTab { ...s.inlines, marks: s.inlines.marks.append(call) } };
+  return s.write(label + ":\n");
+}
+
+// Ends the last inlined call of a function body.
+pub function close_inlines(s: EmitState): EmitState {
+  return EmitState { ...mark_inline(s, s.dw_pos, 0i64), dw_pos: 0i64 };
+}
+
+// The table that __fern_profile_scope reads: the number of marks and of
+// inlined calls, then 16 bytes for each mark (address, call) and 24 bytes for
+// each call (name, parent, and a word that the pprof writer uses).
+pub function inline_table(s: EmitState): string {
+  let t = s.inlines;
+  let out = ".Lprofile_inline: .quad " + util.i32_to_string(t.marks.len()) + ", " + util.i32_to_string(t.rows.len()) + "\n";
+  let lines: string[] = [out];
+  for i in 0..t.marks.len() {
+    lines = lines.append("    .quad .Linl_" + util.i32_to_string(i) + ", " + util.i32_to_string(t.marks[i]) + "\n");
+  }
+  for row in t.rows {
+    lines = lines.append("    .quad .Linl_name_" + util.i32_to_string(row.name) + ", " + util.i32_to_string(row.parent) + ", 0\n");
+  }
+  for k in 0..t.names.names.len() {
+    lines = lines.append(".Linl_name_" + util.i32_to_string(k) + ":\n    .byte ");
+    for c in t.names.names[k] {
+      lines = lines.append(util.i32_to_string(c as i32) + ", ");
+    }
+    lines = lines.append("0\n");
+  }
+  lines = lines.append("    .p2align 3\n");
+  return lines.join("");
 }
 
 function flag01(on: boolean): string {
@@ -1113,7 +1194,7 @@ pub function (s: EmitState) cold_begin(): ColdStart {
   }
   s = EmitState { ...s, cold_in: true, cold_dw: main, slot_load_at: -1 };
   if (main != 0) {
-    s = s.write(loc_row(s, (main >> 32) as i32, util.i32_to_string((main & 4294967295i64) as i32)) + "\n");
+    s = mark_inline(s.write(loc_row(s, sourcepos.unpack(main)) + "\n"), 0i64, main);
   }
   return ColdStart { state: s, moved: true };
 }
@@ -1123,6 +1204,7 @@ pub function (s: EmitState) cold_end(moved: boolean): EmitState {
   if (!moved) {
     return s;
   }
+  s = mark_inline(s, s.dw_pos, 0i64);
   if (s.cold_home != 0 as usize) {
     s = EmitState { ...s, capture: s.cold_out, cold_out: s.capture };
   } else {
@@ -6422,18 +6504,19 @@ pub function ssa_lane_spill(f: ssa.SFunc, nspill: i32): i32 {
   return nspill;
 }
 
-pub function ssa_line_loc(ins: ssa.SInst, s: EmitState): EmitState {
-  let pos = ins.imm as i64 << 32 | util.digits_to_i32(ins.str) as i64;
-  if (s.dw_pos == pos) {
+pub function ssa_line_loc(pos: sourcepos.SourcePos, s: EmitState): EmitState {
+  let last = s.dw_pos;
+  let packed = sourcepos.pack(pos);
+  if (last == packed) {
     return s;
   }
-  s = EmitState { ...s, dw_pos: pos };
-  let row = loc_row(s, ins.imm, ins.str);
+  s = EmitState { ...s, dw_pos: packed };
+  let row = loc_row(s, pos);
   if (s.dw_first) {
     row += " prologue_end";
     s = EmitState { ...s, dw_first: false };
   }
-  return s.write(row + "\n");
+  return mark_inline(s.write(row + "\n"), last, packed);
 }
 
 // The row at the symbol start names the declaration, so a stop on the function's name
@@ -6442,8 +6525,8 @@ pub function ssa_entry_loc(source: sourcepos.SourceInfo, s: EmitState): EmitStat
   if (source.entry.line <= 0) {
     return s;
   }
-  s = EmitState { ...s, dw_pos: source.entry.line as i64 << 32 | util.digits_to_i32(source.entry.col) as i64 };
-  return s.write(loc_row(s, source.entry.line, source.entry.col) + "\n");
+  s = open_inlines(EmitState { ...s, dw_pos: sourcepos.pack(source.entry) }, source.inlined);
+  return s.write(loc_row(s, source.entry) + "\n");
 }
 
 pub function ssa_move_blocked(srcs: i32[], dsts: i32[], done: boolean[], i: i32, parking: boolean, parked: i32): boolean {
@@ -6459,8 +6542,7 @@ pub function ssa_prepared_loc(rows: sourcepos.SourcePos[], id: i32, s: EmitState
   if (id < 0 || id >= rows.len() || rows[id].line <= 0) {
     return s;
   }
-  let pos = rows[id];
-  return ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+  return ssa_line_loc(rows[id], s);
 }
 
 pub function ssa_sext32(ins: ssa.SInst): boolean {

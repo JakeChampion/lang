@@ -1515,7 +1515,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+    s = asmcore.ssa_line_loc(pos, s);
   }
   return ssa_exit(fr, s, target);
 }
@@ -5443,7 +5443,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
     return ssa_agg_lit(ins, reg_of, s);
   }
   if (k == ssa.LINE) {
-    return asmcore.ssa_line_loc(ins, s);
+    return asmcore.ssa_line_loc(sourcepos.SourcePos { line: ins.imm, col: ins.str, scope: 0 }, s);
   }
   if (ssa_lane_arm_at(ins, fr)) {
     return ssa_lane_arm(ins, reg_of, fr.imm, s);
@@ -6572,7 +6572,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
       s = ssa_term(f, if (early) { fr_early } else { fr }, blk, reg_of, lp, next, fu, s);
     }
   }
-  s = asmcore.dbg_label(s, dbg, fn_label, end);
+  s = asmcore.close_inlines(asmcore.dbg_label(s, dbg, fn_label, end));
   if (split.early.len() > 0) {
     s = ssa_cfi(s, 8, "", 0);
   }
@@ -15884,14 +15884,14 @@ function emit_profile_alloc_runtime(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_profile_runtime(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState {
-  s = s.write("    .bss\n    .p2align 3\n.Lprofile_ring: .zero 4337824\n    .data\n    .p2align 3\n");
+  s = s.write("    .bss\n    .p2align 3\n.Lprofile_ring: .zero 4337832\n    .data\n    .p2align 3\n");
   let target = rt_key(darwin);
   if (darwin) {
     s = s.write(".Lprofile_action: .quad __fern_profile_signal, __fern_profile_trampoline\n    .long 0, 66\n");
   } else {
     s = s.write(".Lprofile_action: .quad __fern_profile_signal, 268435460, 0, 0\n");
   }
-  s = s.write(".Lprofile_timer: .quad 0, 10000, 0, 10000\n    .text\n");
+  s = s.write(".Lprofile_timer: .quad 0, 10000, 0, 10000, .Lprofile_inline\n" + asmcore.inline_table(s) + "    .text\n");
   s = emit_runtime("__fern_profile_start __fern_profile_sample __fern_profile_finish", s);
   s = profile_frame(s, "__fern_profile_signal");
   s = s.write("    adrp x12, .Lprofile_ring\n    add x12, x12, :lo12:.Lprofile_ring\n    ldr x13, [x12, #24]\n    cbz x13, .Lprofile_signal_return\n    mov x8, #172\n").svc(172).write("    ldr x13, [x12, #128]\n    cmp x0, x13\n    b.ne .Lprofile_signal_return\n    mov x8, #178\n").svc(178).write("    mov x14, x0\n    add x15, x12, #40\n    mov x13, xzr\n    casal x13, x14, [x15]\n    cbnz x13, .Lprofile_busy\n" + profile_interrupted_state(darwin) + "    mov x11, x12\n    mov x12, #1\n    bl __fn___fern_profile_sample.r\n    cbz x0, .Lprofile_signal_unlock\n    bl .Lprofile_drop\n.Lprofile_signal_unlock:\n    adrp x12, .Lprofile_ring\n    add x12, x12, :lo12:.Lprofile_ring\n    add x15, x12, #40\n    stlr xzr, [x15]\n    b .Lprofile_signal_return\n.Lprofile_busy:\n    bl .Lprofile_drop\n.Lprofile_signal_return:\n");

@@ -88,6 +88,7 @@ function arm64_with_debug(bin: u8[], p: arm64_native.Arm64GasProg, tv: i64, dv: 
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     pa2.files, pa2.loc_offs, pa2.loc_files, pa2.loc_lines, pa2.loc_cols, pa2.loc_flags,
+    elf.InlineRows { calls: pa2.inlines, at: pa2.loc_inlines },
     arm64_native.arm64_debug_frame(p, tv),
     arm64_var_ranges(p),
   );
@@ -235,6 +236,7 @@ pub function x86_elf_binary(asm: string, words: u8[], emit_syms: boolean, sectio
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,
+    elf.InlineRows { calls: a.inlines, at: a.loc_inlines },
     x86_native.x86_debug_frame(a, tv),
     x86_var_ranges(a),
   );

@@ -3,6 +3,8 @@ function __fern_profile_start(base: usize, hi: usize, act: usize, timer: usize):
   __raw_store_ptr(base + 16, 0, hi);
   __raw_store_ptr(base + 24, 0, 1);
   __raw_store_ptr(base + 136, 0, __FERN_PROFILE_MODE);
+  // The timer is followed by the address of the table of inlined calls.
+  __raw_store_ptr(base + 4337824, 0, __load_i64(timer + 32) as usize);
   if (__FERN_PROFILE_MODE != 1 && __FERN_PROFILE_MODE != 3) {
     return;
   }

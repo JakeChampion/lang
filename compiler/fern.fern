@@ -784,9 +784,10 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,
+    elf.InlineRows { calls: a.inlines, at: a.loc_inlines },
     elfimage.arm64_var_ranges(p),
   );
-  return [dw.abbrev, dw.info, dw.line, dw.loc];
+  return [dw.abbrev, dw.info, dw.line, dw.loc, dw.ranges];
 }
 
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that

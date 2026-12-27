@@ -797,12 +797,15 @@ function source_digest(d: i64, source: sourcepos.SourceInfo): i64 {
   if (source.entry.line == 0) {
     return d;
   }
-  d = util.roll_text(util.roll(d, source.entry.line), source.entry.col);
+  d = util.roll_wide(d, sourcepos.pack(source.entry));
   for pos in source.values {
-    d = util.roll_text(util.roll(d, pos.line), pos.col);
+    d = util.roll_wide(d, sourcepos.pack(pos));
   }
   for pos in source.terms {
-    d = util.roll_text(util.roll(d, pos.line), pos.col);
+    d = util.roll_wide(d, sourcepos.pack(pos));
+  }
+  for row in source.inlined {
+    d = util.roll_text(util.roll_wide(d, sourcepos.pack(row.call)), row.name);
   }
   return d;
 }
@@ -966,6 +969,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
   let words: i32[] = [-1, -1];
   let scalar_words: i32[] = [-1, -1, -1];
   let after_leaf = false;
+  let source = r.source_positions;
   for j in first..r.ops.len() {
     let o = r.ops[j];
     if (after_leaf && o.kind_tag == ir.K_CALL_WORD) {
@@ -1001,7 +1005,12 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     }
     out = out.append(ir.op_block(0));
     let body = splice_leaf_body(leaf, base, ret, words, scalar_words);
-    out = util.append_all(out, body.ops);
+    if (source.entry.line > 0 && leaf.source_positions.entry.line > 0) {
+      source = sourcepos.SourceInfo { ...source, inlined: sourcepos.with_inlined(source.inlined, leaf.source_positions.inlined, o.str, sourcepos.unpack(o.source)) };
+      out = with_scoped(out, body.ops, source.inlined.len() - leaf.source_positions.inlined.len());
+    } else {
+      out = util.append_all(out, body.ops);
+    }
     words = body.words;
     scalar_words = body.scalar_words;
     out = out.append(ir.op_end());
@@ -1016,7 +1025,15 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     changed = true;
     after_leaf = true;
   }
-  return Spliced { r: irtables.LowerResult { ...r, ops: out, n_locals: n_locals }, changed: changed, budget: budget };
+  return Spliced { r: irtables.LowerResult { ...r, ops: out, n_locals: n_locals, source_positions: source }, changed: changed, budget: budget };
+}
+
+// `out` with the body of the inlined call `scope`.
+function with_scoped(own out: ir.Op[], body: ir.Op[], scope: i32): ir.Op[] {
+  for op in body {
+    out = out.append(if (op.source == 0i64) { op } else { ir.Op { ...op, source: sourcepos.rescoped(op.source, scope) } });
+  }
+  return out;
 }
 
 // A call_word after a spliced leaf reads the local that the leaf's ret_word

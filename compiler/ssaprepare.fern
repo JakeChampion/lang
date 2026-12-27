@@ -128,7 +128,7 @@ pub struct SourceLines { values: sourcepos.SourcePos[], terms: sourcepos.SourceP
 function blank_positions(n: i32): sourcepos.SourcePos[] {
   let out: sourcepos.SourcePos[] = [];
   for i in 0..n {
-    out = out.append(sourcepos.SourcePos { line: 0, col: "0" });
+    out = out.append(sourcepos.nowhere());
   }
   return out;
 }
@@ -147,7 +147,7 @@ function source_lines(r: irtables.Lowered, lifted: ssa_lift.Lifted, formed: ssa.
   out = source_values(out, lifted.source_values, formed.repl);
   for row in lifted.source_returns {
     if (row.block < out.terms.len()) {
-      out = SourceLines { ...out, terms: out.terms.with(row.block, sourcepos.SourcePos { line: row.line, col: row.col }) };
+      out = SourceLines { ...out, terms: out.terms.with(row.block, sourcepos.unpack(row.source)) };
     }
   }
   if (!has_source_instruction(formed.f, out.values)) {
@@ -199,7 +199,7 @@ function source_values(own out: SourceLines, positions: i64[], repl: i32[]): Sou
   for i in 0..positions.len() {
     let packed = positions[i];
     if (packed > 0) {
-      out = source_value(out, i, repl, sourcepos.SourcePos { line: (packed >> 32) as i32, col: util.i64_to_string(packed & 4294967295i64) });
+      out = source_value(out, i, repl, sourcepos.unpack(packed));
     }
   }
   return out;
