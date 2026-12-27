@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Measure std/pdf/read against MuPDF and qpdf.
+"""Measure std/pdf/read and std/pdf/text against MuPDF and qpdf.
 
 Usage: scripts/bench-pdf [FILE...]
 
-With no FILE, the script makes two files of 20000 pages with reportlab and
-qpdf: one with a cross-reference table, and one with object streams and a
-cross-reference stream. bench/pdf/open.fern gives the least time of 20 runs
-of three steps on each file: `open`, a read of each page, and a read of each
-stream through its filters.
+With no FILE, the script makes three files with reportlab and qpdf. Two
+have 20000 pages with one short line each: one with a cross-reference
+table, and one with object streams and a cross-reference stream. The third
+has 200 pages with 50 lines of words each. bench/pdf/open.fern gives the
+least time of 20 runs of three steps on each file: `open`, a read of each
+page, and a read of each stream through its filters. bench/pdf/text.fern
+gives the least time of 20 runs of a read of the text of each page.
 
 MuPDF (the Python package pymupdf) and qpdf (the Python package pikepdf)
 then read the same bytes, and the report has the least time of 20 runs of
@@ -15,7 +17,9 @@ two steps. `open` is the open of the document and the count of its pages.
 `streams` is a read of each stream through its filters, and its time has
 one call through the Python binding for each stream. The report has no time
 of the pages for them, because one such call for each page is most of that
-time.
+time. `text` is the text of each page from MuPDF, in the order of the
+content. Its time has one such call for each page also. MuPDF also sorts
+the text into blocks and lines, and std/pdf/text does not.
 
 Without a package, the report has no times for its library. The script
 needs reportlab and pikepdf only to make the two files. FERN names the
@@ -36,6 +40,7 @@ from bench_hash import sha
 
 RUNS = 20
 PAGES = 20000
+WORD_PAGES = 200
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -75,10 +80,17 @@ def made(tmp):
         page.drawString(72, 720, f'Page {number + 1}')
         page.showPage()
     page.save()
-    paths = [tmp / 'table.pdf', tmp / 'object_streams.pdf']
+    paths = [tmp / 'table.pdf', tmp / 'object_streams.pdf', tmp / 'words.pdf']
     with pikepdf.open(io.BytesIO(data.getvalue())) as pdf:
         pdf.save(paths[0], object_stream_mode=pikepdf.ObjectStreamMode.disable)
         pdf.save(paths[1], object_stream_mode=pikepdf.ObjectStreamMode.generate)
+    page = canvas.Canvas(str(paths[2]), pageCompression=1)
+    for number in range(WORD_PAGES):
+        page.setFont('Times-Roman', 11)
+        for line in range(50):
+            page.drawString(72, 760 - 14 * line, ' '.join(f'word{(number * 50 + line) * 9 + k}' for k in range(9)))
+        page.showPage()
+    page.save()
     return paths
 
 
@@ -86,7 +98,8 @@ def mupdf(data):
     doc = pymupdf.open(stream=data, filetype='pdf')
     numbers = [n for n in range(1, doc.xref_length()) if doc.xref_is_stream(n)]
     return {'open': least(lambda: pymupdf.open(stream=data, filetype='pdf').page_count),
-            'streams': least(lambda: [doc.xref_stream(n) for n in numbers])}
+            'streams': least(lambda: [doc.xref_stream(n) for n in numbers]),
+            'text': least(lambda: [page.get_text() for page in doc])}
 
 
 def qpdf(data):
@@ -107,9 +120,11 @@ with tempfile.TemporaryDirectory() as tmp:
     tmp = Path(tmp)
     paths = [Path(arg).resolve() for arg in sys.argv[1:]] or made(tmp)
     subprocess.run([compiler, *build_flags, '-o', str(tmp / 'open'), 'bench/pdf/open.fern'], check=True)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'text'), 'bench/pdf/text.fern'], check=True)
     lines = subprocess.check_output([str(tmp / 'open'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    texts = subprocess.check_output([str(tmp / 'text'), str(RUNS), *map(str, paths)], text=True).splitlines()
     files = {}
-    for path, line in zip(paths, lines):
+    for path, line, text in zip(paths, lines, texts):
         words = line.split()
         row = {'sha256': sha(path), 'bytes': path.stat().st_size}
         if words[0] != 'ok' or len(words) != 9:
@@ -118,11 +133,14 @@ with tempfile.TemporaryDirectory() as tmp:
             continue
         row.update({'pages': int(words[1]), 'objects': int(words[2]), 'streams': int(words[3]), 'stream_bytes': int(words[4]),
                     'fern_ns': {'open': int(words[5]), 'pages': int(words[6]), 'streams': int(words[7])}})
+        if text.startswith('ok '):
+            row['text_bytes'] = int(text.split()[2])
+            row['fern_ns']['text'] = int(text.split()[3])
         data = path.read_bytes()
         for name, package, read in (('mupdf', pymupdf, mupdf), ('qpdf', pikepdf, qpdf)):
             if package is not None:
                 row[name + '_ns'] = read(data)
-                row['fern_over_' + name] = {step: row['fern_ns'][step] / row[name + '_ns'][step] for step in ('open', 'streams')}
+                row['fern_over_' + name] = {step: row['fern_ns'][step] / took for step, took in row[name + '_ns'].items() if step in row['fern_ns']}
         files[path.name] = row
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'mupdf': pymupdf.mupdf_version if pymupdf is not None else None,

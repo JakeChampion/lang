@@ -681,6 +681,52 @@ function test_text(): test.TestOutcome {
   ]);
 }
 
+// The operations of the content `content`: each operator with its
+// operands, and the position after the last operation.
+function operations(content: string): string {
+  let out: string[] = [];
+  let at = 0;
+  loop {
+    let Some(op) = read.operation_at(content.as_bytes(), at) else {
+      break;
+    };
+    let operands: string[] = [];
+    for o in op.operands {
+      operands = operands.append(shown(o));
+    }
+    out = out.append(op.operator + "[" + operands.join(" ") + "]");
+    at = op.next;
+  }
+  return out.join(" ") + " @" + at.to_string();
+}
+
+function test_content(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(operations("1 0 0 1 72.5 -720 cm /F#31 12 Tf (Hi) Tj [(a) -20 <62>]TJ"), "cm[1 0 0 1 72.5 -720] Tf[/F1 12] Tj[(Hi)] TJ[[(a) -20 (b)]] @57"),
+    test.assert_eq(operations("true false null x % a comment (\n q\n"), "x[true false null] q[] @34"),
+    test.assert_eq(operations("T* (a) ' 1 2 (b) \" b* << /MCID 0 >> BDC"), "T*[] '[(a)] \"[1 2 (b)] b*[] BDC[<< /MCID 0 >>] @39"),
+    // An inline image is one operation.
+    test.assert_eq(operations("q BI /W 2 /H 1 /BPC 8 /CS /G ID a) EI Q"), "q[] BI[<< /W 2 /H 1 /BPC 8 /CS /G >> (a\\))] Q[] @39"),
+    // The bytes of an image can have `EI` in them.
+    test.assert_eq(operations("BI /W 1 ID xEIx EI\nQ"), "BI[<< /W 1 >> (xEIx)] Q[] @20"),
+    test.assert_eq(operations("BI /W 1 ID abc"), "BI[<< /W 1 >> (abc)] @14"),
+    test.assert_eq(operations("BI /W (no end"), "BI[<< >> (\\(no end)] @13"),
+    // Bytes that start no operand and no operator, and a string with a
+    // byte that is not a digit.
+    test.assert_eq(operations("1 2 ) ] > } m <4x> Tj + - . 3 w"), "m[1 2] x[] Tj[] w[3] @31"),
+    // A string, an array and a dictionary with no end stop the content.
+    test.assert_eq(operations("q (no end Tj"), "q[] @1"),
+    test.assert_eq(operations("q [1 2"), "q[] @1"),
+    test.assert_eq(operations("q << /A 1"), "q[] @1"),
+    // An operator in an array or in a dictionary ends that operand.
+    test.assert_eq(operations("q [1 2 Tj"), "q[] Tj[] @9"),
+    test.assert_eq(operations("q << /A 1 Tj"), "q[] Tj[] @12"),
+    test.assert_eq(operations(""), " @0"),
+    test.assert_eq(read.operation_at("q Q".as_bytes(), -5).map((op: read.Operation): string => op.operator).unwrap_or(""), "q"),
+    test.assert_eq(read.operation_at("q Q".as_bytes(), 99).is_none(), true),
+  ]);
+}
+
 // Opens the bytes and reads each object, each stream and each page. A
 // file of any bytes must give a result.
 function check_open(bytes: u8[]): test.TestOutcome {
@@ -738,6 +784,7 @@ function main(): i32 {
   r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));
   r = r.it("text strings", test_text);
+  r = r.it("the operations of content", test_content);
   r = r.it("each prefix of a file gives a result", test_each_prefix);
   let seeds = [one_page().table("/Root 1 0 R"), packed_file(true), packed_file(false)];
   r = r.fuzz("open gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_open);

@@ -1,0 +1,16 @@
+internal/stdlib/std/pdf/text.fern.md holds a part of the Adobe Glyph List: the constants NAMES and POINTS.
+Reference: https://github.com/adobe-type-tools/agl-aglfn
+Table version: 2.0
+
+Copyright 2002-2019 Adobe (http://www.adobe.com/).
+The list has the BSD 3-Clause license. The full license text is in LICENSE.txt.
+
+The constants have the names of the list for the characters in these ranges:
+- U+0020 to U+024F
+- U+02B0 to U+02FF
+- U+0370 to U+04FF
+- U+2000 to U+23FF
+- U+25A0 to U+266F
+- U+FB00 to U+FB06
+They also have each name of the encodings of the fonts Symbol and ZapfDingbats.
+scripts/gen-pdf-text-tables.py writes the constants from the copy of the list in the Python package reportlab.
