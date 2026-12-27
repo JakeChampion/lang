@@ -931,6 +931,7 @@ func checkImpl(ctx context.Context, prog *ast.Program, target string) (*Info, er
 	c.info.FuncSigs["__half_of"] = &ast.FuncType{Params: []ast.Type{ast.SliceType{Elem: f32}}, Result: u8Arr}
 	c.info.FuncSigs["__half_rows"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}
 	c.info.FuncSigs["__block_rows"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}
+	c.info.FuncSigs["__nibble_rows"] = &ast.FuncType{Params: []ast.Type{u8View, u8View, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}
 	for _, n := range []string{"__attend_dots", "__attend_sums"} {
 		f32View := ast.SliceType{Elem: f32}
 		c.info.FuncSigs[n] = &ast.FuncType{Params: []ast.Type{f32View, f32View, rangeBound, rangeBound, rangeBound}, Result: ast.ArrayType{Elem: f32}}

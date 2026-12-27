@@ -1114,6 +1114,16 @@ the Go model against sums that an `f32` holds with no rounding.
 `TestSelfHostBlockKernelCensus` and `TestSelfHostBlockKernelMisuse` are the
 leak census and the lengths that do not agree.
 
+`TestSelfHostNibbleKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
+`TestSelfHostInterpNibbleKernel` check the kernel over blocks of 4 bits
+(`__nibble_rows`) with the same counts and scales. `TestNibbleRowsModel`
+checks that the Go model gives the bits of `BlockRows` for the blocks with
+the same values. `TestSelfHostNibbleKernelCensus` and
+`TestSelfHostNibbleKernelMisuse` are the leak census and the lengths that
+do not agree. `tests/stdlib/ai_gguf_test.fern` checks the values of the
+types Q4_0, Q4_1 and Q6_K against the `gguf` library of `llama.cpp`
+(`scripts/gen-ai-gguf-vectors.py` makes the blocks and their values).
+
 `TestSelfHostAttendKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
 `TestSelfHostInterpAttendKernel` check the two kernels of the attention
 (`__attend_dots` and `__attend_sums`) in the same way. The numbers of a

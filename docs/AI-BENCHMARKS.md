@@ -285,6 +285,54 @@ the same first 9 tokens, and then other words. The answer of the larger
 model has the same first 10 tokens. The scores of the two test
 fixtures stay within 5e-5 of the `transformers` library.
 
+### Qwen3-1.7B with weights of 4 bits
+
+Two runs of each file on 2026-12-27, one after the other, on the x86-64
+container with 4 cores. The build is the same, and it has the kernel
+`__nibble_rows` ("CPU baseline" in [BACKEND-PARITY.md](BACKEND-PARITY.md)).
+The Q4_0 file is `Qwen3-1.7B-Q4_0.gguf` of `unsloth/Qwen3-1.7B-GGUF`. The
+question is "Write three sentences about ferns.", and the answer stops at
+48 tokens.
+
+| Qwen3-1.7B | Q8_0 | Q4_0 |
+| --- | --- | --- |
+| File of the weights | 1,834 MB | 1,057 MB |
+| Load | 0.59 and 0.61 s | 2.66 and 2.70 s |
+| Prompt of 19 tokens | 24.9 and 25.5 tokens for each second | 26.7 and 27.1 |
+| Answer of 48 tokens | 10.7 and 10.7 tokens for each second | 12.7 and 12.8 |
+| Peak resident memory | 2,053 MB | 1,319 MB |
+| Largest difference of a score from the reference | 0.38 | 1.24 |
+
+The two files give the same 48 tokens for this question. With the prompt
+of 1,010 tokens of "A long prompt", the Q4_0 file reads the prompt at 25.5
+and 25.9 tokens for each second and writes at 11.5. The Q8_0 file reads
+it at 24.7 and 25.5 and writes at 9.4 and 9.8.
+
+The load is longer because the embedding of the file has the type Q6_K.
+`std/ai` makes blocks of 8 bits from its 311 million values
+("Weights of 4 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)).
+
+Qwen3-4B has 36 layers of 2,560 values, which is 2.3 times the weights of
+Qwen3-1.7B. Two runs of `Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF`
+with the same question, on the same day and computer:
+
+| Qwen3-4B | Q4_0 |
+| --- | --- |
+| File of the weights | 2,376 MB |
+| Load | 3.83 and 3.85 s |
+| Prompt of 19 tokens | 11.9 and 12.0 tokens for each second |
+| Answer of 48 tokens | 6.0 and 6.0 tokens for each second |
+| Peak resident memory | 2,704 MB |
+
+An answer of 400 tokens with thoughts ran at 5.5 tokens for each second,
+with 2,815 MB at the peak. No phone has run this model. The app offers it
+on a phone with 12 GB of memory or more.
+
+The answer of Qwen3-1.7B with the Q4_0 file is 19% faster, not 2 times
+faster, because the kernel is not the only cost. The processor reads less memory for each token. But it
+does the same count of multiplications, and the attention and the Fern
+code between the kernels do not change.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

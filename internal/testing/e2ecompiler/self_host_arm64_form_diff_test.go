@@ -215,6 +215,13 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// The forms of the kernel over blocks of 4 bits, __fern_nibble_rows.
+	for _, f := range []string{
+		"ldr q0, [x10], #16", "ushr v1.16b, v0.16b, #4", "and v0.16b, v0.16b, v22.16b", "sub v0.16b, v0.16b, v23.16b",
+		"sub v1.16b, v1.16b, v23.16b", "movi v22.16b, #15", "movi v23.16b, #8",
+	} {
+		add("%s", f)
+	}
 	// The forms of the kernels of the attention, __fern_attend_dots and
 	// __fern_attend_sums.
 	for _, f := range []string{

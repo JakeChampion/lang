@@ -332,7 +332,7 @@ function test_half_matrix(): test.TestOutcome {
     same = same && f32_bits(w.at(i)) == f32_bits(kept[i]);
   }
   let odd = tensor.of_half([5, 19], bytes.truncate(bytes.len() - 1));
-  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0, narrow: false, blocks: [] };
+  let both = tensor.Tensor { shape: [5, 19], data: kept, half: bytes, file: "", start: 0, narrow: false, blocks: [], nibbles: [] };
   let flags = [same, w.is_matrix(5, 19), w.is_matrix(19, 5), w.is_vector(95), odd.is_matrix(5, 19), both.is_matrix(5, 19)];
   let text: string[] = [];
   for flag in flags {
@@ -540,6 +540,89 @@ function test_blocks_matrix(): test.TestOutcome {
   return test.assert_eq(inside.to_string() + " " + small.to_string() + " " + alone.to_string() + " " + why(tensor.linear(x, 3, short, none)) + " " + why(tensor.linear(x, 4, w, none)), "true true true tensor: linear: the weights are not a matrix tensor: linear: the input does not have the rows for the matrix");
 }
 
+// `count` small blocks. Each has a different scale, and the bytes have
+// each value of 4 bits in each half.
+function small_blocks(count: i32): u8[] {
+  let out: u8[] = [];
+  let x = 11u32;
+  for b in 0..count {
+    let sign = if (b % 3 == 1) { -1.0f32 } else { 1.0f32 };
+    out = out.concat(__half_of([sign * 0.25f32 / ((1 + b % 7) as f32)]));
+    for i in 0..16 {
+      x = x * 1664525u32 + 1013904223u32;
+      out = out.append((x >> 16u32 & 255u32) as u8);
+    }
+  }
+  return out.with(2, 0u8).with(3, 255u8).with(4, 15u8).with(5, 240u8);
+}
+
+// The blocks of 8 bits with the values and the scales of the small
+// blocks `small`.
+function widened(small: u8[]): u8[] {
+  let out: u8[] = [];
+  for b in 0..small.len() / 18 {
+    out = out.append(small[18 * b]).append(small[18 * b + 1]);
+    for half in 0..2 {
+      for i in 0..16 {
+        let both = small[18 * b + 2 + i] as i32;
+        let four = if (half == 0) { both & 15 } else { both >> 4 };
+        out = out.append((four - 8 & 255) as u8);
+      }
+    }
+  }
+  return out;
+}
+
+// A matrix of small blocks gives the bits of the matrix of blocks with
+// the same values, and thus the rows of its values within the bound.
+function test_nibbles_matrix(): test.TestOutcome {
+  let bytes = small_blocks(25);
+  let w = tensor.of_nibbles([5, 160], bytes);
+  let wide = tensor.of_blocks([5, 160], widened(bytes));
+  let x = values(3 * 160, 5);
+  let bias = values(5, 2);
+  let Ok(got) = tensor.linear(x, 3, w, bias) else {
+    return test.fail("linear refuses the matrix of small blocks");
+  };
+  let Ok(want) = tensor.linear(x, 3, wide, bias) else {
+    return test.fail("linear refuses the matrix of blocks");
+  };
+  let same = got.len() == 15;
+  for i in 0..got.len().min(15) {
+    same = same && f32_bits(got[i]) == f32_bits(want[i]);
+  }
+  let values_same = true;
+  for i in 0..800 {
+    values_same = values_same && f32_bits(w.at(i)) == f32_bits(wide.at(i));
+  }
+  let inside = true;
+  for row in 0..3 {
+    for o in 0..5 {
+      let exact = bias[o] as f64;
+      for i in 0..160 {
+        exact += x[row * 160 + i] as f64 * (w.at(o * 160 + i) as f64);
+      }
+      inside = inside && (got[row * 5 + o] as f64 - exact).abs() <= step_bound(x, row, w, o) + 0.00001;
+    }
+  }
+  let none: f32[] = [];
+  let Ok(one) = tensor.linear(x[160:320], 1, w, bias) else {
+    return test.fail("linear refuses one row");
+  };
+  let alone = true;
+  for o in 0..5 {
+    alone = alone && f32_bits(one[o]) == f32_bits(got[5 + o]);
+  }
+  let short = tensor.of_nibbles([5, 160], bytes.truncate(bytes.len() - 18));
+  let both = tensor.Tensor { shape: [5, 160], data: [], half: [], file: "", start: 0, narrow: false, blocks: widened(bytes), nibbles: bytes };
+  let flags = [same, values_same, inside, alone, w.is_matrix(5, 160), w.is_matrix(160, 5), short.is_matrix(5, 160), both.is_matrix(5, 160), tensor.of_nibbles([8, 100], bytes).is_matrix(8, 100), tensor.of_nibbles([800], bytes).is_vector(800)];
+  let text: string[] = [];
+  for flag in flags {
+    text = text.append(flag.to_string());
+  }
+  return test.assert_eq(text.join(" ") + " " + w.at(0).to_string() + " " + w.at(1).to_string() + " " + w.at(17).to_string() + " " + why(tensor.linear(x, 3, short, none)), "true true true true true false false false false false -2 1.75 1.75 tensor: linear: the weights are not a matrix");
+}
+
 // The bytes of a block have each value from -128 to 127, and an input
 // has a value that is not a number.
 function test_blocks_ends(): test.TestOutcome {
@@ -593,5 +676,6 @@ function main(): i32 {
   r = r.it("blocks_of gives the scale and the bytes of each block", test_blocks_of);
   r = r.it("a matrix of blocks gives the rows of its values within the bound", test_blocks_matrix);
   r = r.it("a matrix of blocks reads each byte value and an input that is not a number", test_blocks_ends);
+  r = r.it("a matrix of small blocks gives the bits of the blocks with its values", test_nibbles_matrix);
   return r.finish();
 }
