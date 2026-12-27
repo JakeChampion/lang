@@ -1,0 +1,25 @@
+// An integer literal local does not become a float in a tuple or in an enum
+// that is an element of an array literal. The rule is that of a local which
+// is an element itself. A whole local, a part of one and a sum with one have
+// the same rule.
+enum One[A] { Nil, Has(Option[A]) }
+
+function main(): void {
+  let y: f64 = 2.5;
+  let v = 5;
+  let a = [Some(v), Some(0.5)];
+  let w = 7;
+  let b = [(w, 3), (2.5, 2)];
+  let c = [Some(v + 1), Some(0.5)];
+  let t = (1, 2);
+  let d = [t, (0.5, 3)];
+  let u = (3, (4, 5));
+  let e = [(y, (6, 1.5)), u];
+  let o = Some(7);
+  let f = [o, Some(y)];
+  let p = [(1, 2)];
+  let g = [p[0], (2.5, 3)];
+  let q = 2;
+  let h = [One.Has(Some(q)), One.Has(Some(1.5))];
+  let k = [Some(Some(q)), Some(Some(1.5))];
+}
