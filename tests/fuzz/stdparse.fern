@@ -11,6 +11,7 @@ import "std/fdt";
 import "std/hash/crc32";
 import "std/hex";
 import "std/http";
+import "std/hyphen";
 import "std/jpeg";
 import "std/png";
 import "std/http/h2";
@@ -52,8 +53,8 @@ import "std/zstd";
 // reader, the TLS record and handshake readers, the X.509 reader, the
 // DEFLATE, gzip, zlib, zstd and Brotli decoders, the DNS message reader, the
 // protobuf reader, the JPEG decoder, the ELF64 reader, the cpio, class file,
-// device tree, TrueType, TZif, CSV and PDF readers, the JSON parser, or the
-// URL and query parsers. Each refuses malformed bytes with an
+// device tree, TrueType, TZif, CSV and PDF readers, the JSON parser, the
+// URL and query parsers, or the compiler of hyphenation patterns. Each refuses malformed bytes with an
 // error value, so the accepted outcome is exit 0 with a summary on stdout.
 // Exit 2 is a usage or read error.
 
@@ -1479,10 +1480,56 @@ function utf8_summary(raw: u8[]): string {
   }
 }
 
+// The end of the line of `raw` that starts at `from`.
+function line_end(raw: u8[], from: i32): i32 {
+  let i = from;
+  while (i < raw.len() && raw[i] != 10u8) {
+    i += 1;
+  }
+  return i;
+}
+
+// The text of `raw` from `from` to `to`. The text is empty when `from` is
+// after the end.
+function text_from(raw: u8[], from: i32, to: i32): string {
+  let out = __alloc_u8(0);
+  for i in from..to {
+    out = out.append(raw[i]);
+  }
+  return text_of(out);
+}
+
+// The first line of the file is a word, the second line is a list of
+// exceptions, and the other lines are a list of patterns. The summary has
+// each break of the word with 1 character at the least at each end, and the
+// count of the breaks with the counts of TeX.
+function hyphen_summary(raw: u8[]): string {
+  let first = line_end(raw, 0);
+  let second = line_end(raw, first + 1);
+  let word = text_from(raw, 0, first);
+  let exceptions = text_from(raw, first + 1, second);
+  let patterns = text_from(raw, second + 1, raw.len());
+  match (hyphen.compile(patterns, exceptions)) {
+    Err(e) => {
+      return "hyphen refused " + e.list + " " + e.offset.to_string() + " " + e.reason;
+    },
+    Ok(p) => {
+      let found = "";
+      let all = p.with_min(1, 1);
+      for at in all.breaks(word) {
+        found = found + " " + at.to_string();
+      }
+      let marked = all.hyphenated(word, "--");
+      let same = marked.len() == word.len() + 2 * all.breaks(word).len();
+      return "hyphen ok" + found + " usual " + p.breaks(word).len().to_string() + " marks " + (if (same) { "same" } else { "different" });
+    }
+  }
+}
+
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8|hyphen FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1653,6 +1700,10 @@ function main(): i32 {
   }
   if (av[1] == "utf8") {
     print(utf8_summary(raw));
+    return 0;
+  }
+  if (av[1] == "hyphen") {
+    print(hyphen_summary(raw));
     return 0;
   }
   eprint("stdparse: unknown reader " + av[1]);

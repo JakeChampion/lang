@@ -105,6 +105,11 @@ Use a checked UTF-8 conversion for external bytes before you treat them as text.
 String byte offsets and Unicode character positions are different units.
 The `std/utf8` and `std/unicode` modules describe code-point and text operations.
 
+`std/hyphen` finds the places where a word can break at the end of a line, from the hyphenation patterns of TeX.
+`hyphen.compile(patterns, exceptions)` and `hyphen.compile_tex(source)` make the patterns of a language.
+`p.breaks(word)` gives the byte offsets of the breaks, and `p.hyphenated(word, mark)` gives the word with a mark at each break.
+`std/hyphen/en_us` has the patterns of American English.
+
 `i64.parse_i64(text)` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.
