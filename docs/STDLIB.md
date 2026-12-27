@@ -269,8 +269,10 @@ A `css.Styler` has the style sheets of a document, each with its origin.
 `styler.declarations(document, path, inline)` gives the declarations that apply to an element in the order of the cascade.
 A hash table of the IDs, the classes and the types of the selectors finds the selectors that the styler tries for an element.
 
-The module does not read the value of a declaration.
-It does not expand a shorthand property, and it does not have inheritance.
+`css.parts(value)` gives the component values of a value.
+`css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
+`css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
+The module does not have inheritance.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.

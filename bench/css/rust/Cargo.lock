@@ -74,6 +74,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "csscolorparser"
+version = "0.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5fda6aace1fbef3aa217b27f4c8d7d071ef2a70a5ca51050b1f17d40299d3f16"
+dependencies = [
+ "phf 0.11.3",
+]
+
+[[package]]
 name = "cssparser"
 version = "0.33.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -110,6 +119,15 @@ dependencies = [
  "itoa",
  "phf 0.14.0",
  "smallvec",
+]
+
+[[package]]
+name = "cssparser-color"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "556c099a61d85989d7af52b692e35a8d68a57e7df8c6d07563dc0778b3960c9f"
+dependencies = [
+ "cssparser 0.33.0",
 ]
 
 [[package]]
@@ -217,7 +235,9 @@ name = "fern-css-comparison"
 version = "0.1.0"
 dependencies = [
  "css-inline",
+ "csscolorparser",
  "cssparser 0.33.0",
+ "cssparser-color 0.1.0",
  "lightningcss",
 ]
 
@@ -447,7 +467,7 @@ dependencies = [
  "bitflags",
  "const-str",
  "cssparser 0.37.0",
- "cssparser-color",
+ "cssparser-color 0.5.0",
  "data-encoding",
  "getrandom 0.3.4",
  "indexmap",

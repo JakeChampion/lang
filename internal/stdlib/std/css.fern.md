@@ -1,6 +1,6 @@
 # Style sheets
 
-This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`. It decides media queries and the conditions of `@supports` rules, and it gives the declarations of an element in the order of the cascade.
+This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`. It decides media queries and the conditions of `@supports` rules, and it gives the declarations of an element in the order of the cascade. It reads the lengths and the colours of a value, and it gives the longhand declarations of a shorthand property.
 
 ## Model
 
@@ -8,7 +8,7 @@ This module reads a CSS style sheet. It gives the rules of the style sheet, thei
 
 A rule of a style sheet is a number, and so is a selector. The methods of the style sheet read a rule or a selector. `rules()` gives the rules at the top of the style sheet. `rules_in(r)` gives the rules in the block of a `@media` rule or of a `@supports` rule.
 
-A style rule has a list of selectors and a list of declarations. `selectors(r)` gives the selectors, and `declarations(r)` gives the declarations in the order of the style sheet. A `Declaration` has the name of a property in lower case, the text of the value, and `important`. The module does not read the value. A value is the text between the colon and the end of the declaration. It has no white space and no comment at its two ends, and it does not have `!important`.
+A style rule has a list of selectors and a list of declarations. `selectors(r)` gives the selectors, and `declarations(r)` gives the declarations in the order of the style sheet. A `Declaration` has the name of a property in lower case, the text of the value, and `important`. A value is the text between the colon and the end of the declaration. It has no white space and no comment at its two ends, and it does not have `!important`.
 
 `matches(sel, d, path)` tells if the selector `sel` matches an element of the XML document `d`. `path` has the elements from the element of the document down to the element: the document has no pointer from an element to its parent. `specificity(sel)` gives the specificity of a selector as one number, thus a program can sort the declarations that match an element. `pseudo_element(sel)` gives the pseudo-element of a selector, for example `before`.
 
@@ -19,6 +19,10 @@ A style rule has a list of selectors and a list of declarations. `selectors(r)` 
 A `Styler` has the style sheets of a document. `styler(m)` makes one for a media, and `add(sheet, origin)` adds a style sheet of the program, of the user or of the author.
 
 `declarations(d, path, inline)` gives the declarations that apply to an element, in the order of the cascade: the origin and `!important`, then the specificity, then the order of the rules. A declaration wins over each declaration before it in the list. Thus a program applies the list from its start to its end, and it does not compare the declarations. `inline` is the value of the `style` attribute of the element. `pseudo_declarations(d, path, pseudo)` gives the declarations of a pseudo-element.
+
+`parts(value)` gives the component values of a value: `1px solid rgb(1, 2, 3)` has three parts. `length(text)` reads a length, a percentage or a number, and `pixels` gives the CSS pixels of a `Length` for a font size and a media. `color(text)` reads a colour and gives its red, green, blue and alpha.
+
+`expand(declaration)` gives the longhand declarations of a shorthand property: `margin: 1px 2px` becomes four declarations. A program expands each declaration of the cascade in its order, and then it reads only longhand properties.
 
 The style sheet keeps its text and three arrays of numbers. A rule, a declaration and a part of a selector are not objects in the heap: each is some words of an array, and each name is a range of the text.
 
@@ -43,7 +47,15 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - A part of a condition that the module cannot read has a value that is not known, as the specifications tell. `not` of such a value is not known, and a condition whose value is not known is not true. A part that is deeper than `NESTING` pairs of parentheses is such a part.
 - `supports` reads `not`, `and`, `or`, a declaration in parentheses, and `selector()`. `selector()` is true for one selector that the module can read.
 - The cascade is that of CSS Cascading and Inheritance Level 3 without animations. The declarations of the program are first, then those of the user, then those of the author. The `!important` declarations of the author are next, then those of the user, then those of the program. The `style` attribute is after the rules of the author. For one origin, a larger specificity is later, and for one specificity, a later rule is later. A rule that has more than one selector that matches has the largest specificity of those selectors.
-- The module does not expand a shorthand property, and it does not have inheritance or the initial values. `declarations` gives each declaration that applies, thus a program that applies the list in its order gets the correct value of each property.
+- The module does not have inheritance. `declarations` gives each declaration that applies, and it does not expand a shorthand. A program that applies the list in its order gets the correct value of each property.
+- `length` reads one number with one of the units of a media query, with `%` or with no unit. An absolute unit becomes CSS pixels: an inch is 96 pixels. `calc()` and the other functions are not lengths.
+- `color` reads the 148 names of CSS Color Level 4 and `transparent`, without the case of the ASCII letters. It reads `#` with 3, 4, 6 or 8 hexadecimal digits. It reads `rgb()`, `rgba()`, `hsl()` and `hsla()` with commas or with spaces and `/`. `currentcolor`, a system colour and each other function are not colours.
+- `color` is not a validator. It takes a mix of numbers and percentages, and `none`, in each form of a function. A channel outside its range becomes the nearest value of the range, and a channel rounds to the nearest byte.
+- The shorthand properties of `expand` are `margin`, `padding`, `border`, the border of one side, `border-width`, `border-style`, `border-color`, `font`, `list-style` and `background`. They follow CSS 2.1, and `font` also takes `font-stretch`. A longhand that the value does not give gets its initial value.
+- `expand` gives an empty list for a shorthand whose value is not correct, because CSS ignores such a declaration. It does not examine the family of a `font` value or the image of a value.
+- Three values of a shorthand stay as they are: a value with `var()`, a system font such as `caption`, and a `background` value with a size or with more than one layer. One of `inherit`, `initial`, `unset` and `revert` goes to each longhand.
+- `length` and `color` read a text with no comment and no escape from its bytes, and each other text from its tokens. The two give the same value.
+- The time of `parts`, of `length`, of `color` and of `expand` is in proportion to the size of the value.
 - A styler does not open the file of an `@import` rule. A program adds the style sheet of the file before the style sheet that imports it.
 - The time of `media_matches` and of `supports` is in proportion to the size of the text times `NESTING` at the most. The time of `add` is in proportion to the size of the style sheet.
 - The time of `declarations` is in proportion to the count of the selectors that the styler tries, times the time of a match. The count of the declarations in the result adds to it. The styler tries the selectors whose key the element has. In the worst case, these are all the selectors of the styler.
@@ -56,9 +68,9 @@ The table has megabytes each second on one x86-64 host on 2026-12-27: the least 
 
 | Parser | Components | Selectors | Media rules | Minified |
 | --- | --- | --- | --- | --- |
-| `std/css`: rules, declarations, selectors | 186 | 115 | 172 | 178 |
-| cssparser 0.33: tokens | 143 | 119 | 136 | 148 |
-| lightningcss 1.0.0-alpha.72: rules, selectors, values | 29 | 42 | 27 | 26 |
+| `std/css`: rules, declarations, selectors | 195 | 125 | 181 | 187 |
+| cssparser 0.33: tokens | 148 | 124 | 145 | 154 |
+| lightningcss 1.0.0-alpha.72: rules, selectors, values | 29 | 42 | 27 | 28 |
 
 cssparser is the tokenizer of Servo. Its row is a pass through the tokens, and it makes no rule. lightningcss also reads the value of each declaration, which `std/css` does not.
 
@@ -66,10 +78,20 @@ cssparser is the tokenizer of Servo. Its row is a pass through the tokens, and i
 
 | Program | Milliseconds | Work |
 | --- | --- | --- |
-| `std/css` with `std/xml` | 83 | reads the two texts, makes the index, and gives each element its declarations |
-| css-inline 1.0.3 | 119 | reads the two texts, gives each element the declarations of its rules, and writes the document |
+| `std/css` with `std/xml` | 81 | reads the two texts, makes the index, and gives each element its declarations |
+| css-inline 1.0.3 | 115 | reads the two texts, gives each element the declarations of its rules, and writes the document |
 
-The two rows are not the same work. css-inline reads the document as HTML, and it writes the document with a `style` attribute on each element. `std/css` gives 984693 declarations in 79 of its 83 milliseconds.
+The two rows are not the same work. css-inline reads the document as HTML, and it writes the document with a `style` attribute on each element. `std/css` gives 984693 declarations in 78 of its 81 milliseconds.
+
+`scripts/bench-css` also makes three files of 4000 colours each. The third table has nanoseconds for one colour on the same host: the least time of 12 passes through a file.
+
+| Parser | Names | Hexadecimal | `rgb()` and `hsl()` |
+| --- | --- | --- | --- |
+| `std/css`: `color` | 34 | 20 | 136 |
+| csscolorparser 0.7.2 | 61 | 22 | 153 |
+| cssparser-color 0.1.0 | 71 | 76 | 244 |
+
+Each parser reads each of the 12000 lines as a colour. `color` reads a plain colour from its bytes, and it reads a colour with a comment or an escape from its tokens.
 
 ## Executable example
 
@@ -127,6 +149,33 @@ function main(): i32 {
     text += decl.name + ": " + decl.value + "; ";
   }
   return if (text == "margin: 1em 0; margin: 0; color: red; color: gray; ") { 0 } else { 3 };
+}
+```
+
+The third example reads the values of the cascade for an element.
+
+```fern test name=std-css-values-example
+import "std/css";
+import "std/option";
+
+function main(): i32 {
+  let media = css.screen(1024.0, 768.0);
+  let width = 0.0;
+  let ink = css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 };
+  for d in css.parse_declarations("border: 0.25em solid #369; border-left-color: rgb(100% 0% 0% / 50%)") {
+    for long in css.expand(d) {
+      if let Some(l) = css.length(long.value) {
+        width = if (long.name == "border-left-width") { l.pixels(16.0, 16.0, 0.0, media) } else { width };
+      }
+      if (long.name == "border-left-color") {
+        ink = css.color(long.value).unwrap_or(ink);
+      }
+    }
+  }
+  if (width != 4.0) {
+    return 1;
+  }
+  return if (ink.r == 255u8 && ink.g == 0u8 && ink.b == 0u8 && ink.a == 128u8) { 0 } else { 2 };
 }
 ```
 
@@ -189,6 +238,10 @@ import "std/xml";
 
 <<the cascade>>
 
+<<values>>
+
+<<shorthands>>
+
 <<encodings>>
 ```
 
@@ -212,14 +265,17 @@ A selector has three words and then two words for each of its parts. The three w
 ```fern
 <<tapes>>=
 // A word of a tape: two numbers of 32 bits.
+@inline
 function pair(low: i32, high: i32): u64 {
   return (low as u32) as u64 | (high as u32) as u64 << 32 as u64;
 }
 
+@inline
 function low(w: u64): i32 {
   return (w & 0xFFFFFFFFu64) as i32;
 }
 
+@inline
 function high(w: u64): i32 {
   return (w >> 32 as u64) as i32;
 }
@@ -544,6 +600,7 @@ function starts(s: string, i: i32, word: string): boolean {
 }
 
 // The end of the white space at `i`.
+@inline
 function spaces(s: string, i: i32): i32 {
   let at = i;
   while ((bits(s, at) & SPACE) != 0) {
@@ -719,6 +776,16 @@ function starts_number(s: string, i: i32): boolean {
   return byte(s, at) == 46 && (bits(s, at + 1) & DIGIT) != 0;
 }
 
+// Do the bytes at `i` start the exponent of a number?
+@inline
+function exponent_at(s: string, i: i32): boolean {
+  if ((byte(s, i) | 32) != 101) {
+    return false;
+  }
+  let sign = byte(s, i + 1);
+  return (bits(s, if (sign == 43 || sign == 45) { i + 2 } else { i + 1 }) & DIGIT) != 0;
+}
+
 // The end of the number at `i`.
 function number_end(s: string, i: i32): i32 {
   let b = byte(s, i);
@@ -726,12 +793,11 @@ function number_end(s: string, i: i32): i32 {
   if (byte(s, at) == 46 && (bits(s, at + 1) & DIGIT) != 0) {
     at = digits(s, at + 2);
   }
-  if ((byte(s, at) | 32) != 101) {
+  if (!exponent_at(s, at)) {
     return at;
   }
   let sign = byte(s, at + 1);
-  let power = if (sign == 43 || sign == 45) { at + 2 } else { at + 1 };
-  return if ((bits(s, power) & DIGIT) != 0) { digits(s, power + 1) } else { at };
+  return digits(s, if (sign == 43 || sign == 45) { at + 3 } else { at + 2 });
 }
 
 // The token of the number at `i`.
@@ -1048,11 +1114,9 @@ function push_character(h: usize, c: i32): void {
 }
 
 // The number of the hexadecimal digit `b`.
+@inline
 function hex_value(b: i32): i32 {
-  if (b <= 57) {
-    return b - 48;
-  }
-  return (b | 32) - 87;
+  return (b & 15) + (b >> 6) * 9;
 }
 
 // The character of the hexadecimal digits at `i`. U+FFFD for 0, for a
@@ -2711,6 +2775,9 @@ const Q_RATIO: i32 = 3;
 
 const Q_RESOLUTION: i32 = 4;
 
+// A percentage in the arguments of a colour function.
+const Q_PERCENT: i32 = 5;
+
 // The features that have a range, in the order that `ranged` reads.
 const RANGED: string[] = ["width", "height", "device-width", "device-height", "aspect-ratio", "device-aspect-ratio", "color", "color-index", "monochrome", "resolution"];
 
@@ -2774,11 +2841,60 @@ function (m: Media) pixels(k: i32): f64 {
   return (if (k == 13) { m.width.min(m.height) } else { m.width.max(m.height) }) / 100.0;
 }
 
+// The letters of each unit of `UNITS` in one number, with the first
+// letter in the highest byte that the unit uses.
+const UNIT_KEYS: u32[] = [0x7078u32, 0x636Du32, 0x6D6Du32, 0x71u32, 0x696Eu32, 0x7074u32, 0x7063u32, 0x656Du32, 0x72656Du32, 0x6578u32, 0x6368u32, 0x7677u32, 0x7668u32, 0x766D696Eu32, 0x766D6178u32, 0x64707078u32, 0x78u32, 0x647069u32, 0x6470636Du32];
+
+// Is `b` an ASCII letter?
+@inline
+function is_letter(b: i32): boolean {
+  let c = (b | 32) - 97;
+  return c >= 0 && c < 26;
+}
+
+// The letters `s[from:to]` in lower case in one number, or 0 when the
+// range is not one to four ASCII letters.
+@inline
+function unit_key(s: string, from: i32, to: i32): u32 {
+  if (to <= from || to - from > 4) {
+    return 0u32;
+  }
+  let key = 0u32;
+  for k in from..to {
+    if (!is_letter(s[k] as i32)) {
+      return 0u32;
+    }
+    key = key << 8u32 | s[k] as u32 | 32u32;
+  }
+  return key;
+}
+
+// The place in `UNITS` of the unit with the key `key`, or -1.
+@inline
+function unit_place(key: u32): i32 {
+  for k in 0..UNIT_KEYS.len() {
+    if (UNIT_KEYS[k] == key) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The place in `UNITS` of the unit `s[from:to]`, or -1.
+function unit_of(s: string, from: i32, to: i32): i32 {
+  let key = unit_key(s, from, to);
+  if (key != 0u32) {
+    return unit_place(key);
+  }
+  return UNITS.index_of(lowered(s, from, to)).unwrap_or(-1);
+}
+
 // The quantity of the number `v` with the unit `s[from:to]`.
 function (m: Media) measured(v: f64, s: string, from: i32, to: i32): Quantity {
-  let Some(k) = UNITS.index_of(lowered(s, from, to)) else {
+  let k = unit_of(s, from, to);
+  if (k < 0) {
     return Quantity { kind: Q_NONE, v: 0.0, end: to };
-  };
+  }
   if (k < U_RESOLUTION) {
     return Quantity { kind: Q_LENGTH, v: v * m.pixels(k), end: to };
   }
@@ -2791,9 +2907,56 @@ function lowered(s: string, from: i32, to: i32): string {
   return unescaped(s, from, to, true).to_ascii_lower();
 }
 
+// The powers of ten that a number of 15 digits can need.
+const POWERS: f64[] = [1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0, 10000000.0, 100000000.0, 1000000000.0, 10000000000.0, 100000000000.0, 1000000000000.0, 10000000000000.0, 100000000000000.0, 1000000000000000.0];
+
+// The low 56 bits of a number.
+const LOW56: u64 = 0xFFFFFFFFFFFFFFu64;
+
+// The digits at `at` after the digits of `start`. The number of all the
+// digits is in the low 56 bits, and the count of the digits is above
+// them. The count stays less than 256.
+@inline
+function more_digits(s: string, at: i32, start: u64): u64 {
+  let whole = start & LOW56;
+  let k = at;
+  let c = byte(s, k) - 48;
+  while (c >= 0 && c <= 9) {
+    whole = whole * 10u64 + c as u64;
+    k += 1;
+    c = byte(s, k) - 48;
+  }
+  return (start >> 56u64) + (k - at).min(100) as u64 << 56u64 | whole & LOW56;
+}
+
+// The number at `at` when it has 15 digits at the most and no exponent.
+// One division of two numbers that are exact gives such a number. `kind`
+// is `Q_NUMBER`, and `end` is the position after the number. `kind` is
+// `Q_NONE` for a different number, and when no number is at `at`.
+@inline
+function plain_number(s: string, at: i32): Quantity {
+  let b = byte(s, at);
+  let from = if (b == 43 || b == 45) { at + 1 } else { at };
+  let first = more_digits(s, from, 0u64);
+  let n1 = (first >> 56u64) as i32;
+  let dotted = byte(s, from + n1) == 46 && (bits(s, from + n1 + 1) & DIGIT) != 0;
+  let all = if (dotted) { more_digits(s, from + n1 + 1, first) } else { first };
+  let n = (all >> 56u64) as i32;
+  let end = if (dotted) { from + n + 1 } else { from + n };
+  if (n == 0 || n > 15 || exponent_at(s, end)) {
+    return Quantity { kind: Q_NONE, v: 0.0, end: at };
+  }
+  let size = ((all & LOW56) as i64) as f64 / POWERS[n - n1];
+  return Quantity { kind: Q_NUMBER, v: if (b == 45) { -size } else { size }, end: end };
+}
+
 // The number of the token at `at`, which is a number or a dimension.
 function number_at(s: string, at: i32): Option[f64] {
-  return slice_unchecked(s, at, number_end(s, at)).parse[f64]().ok();
+  let q = plain_number(s, at);
+  if (q.kind == Q_NONE) {
+    return slice_unchecked(s, at, number_end(s, at)).parse[f64]().ok();
+  }
+  return Some(q.v);
 }
 
 // The ratio whose first number is `v` and whose `/` is at `slash`.
@@ -3648,6 +3811,999 @@ pub function (st: Styler) pseudo_declarations(d: xml.Document, path: i32[], pseu
     return [];
   }
   return st.cascaded(keyed_tree(d, path), which + 1, "");
+}
+```
+
+### Values
+
+The value of a declaration is text. `parts` gives its component values. `length` and `color` read one component. `expand` gives the longhand declarations of a shorthand property, thus a program reads only longhand properties.
+
+```fern
+<<values>>=
+// The range of each part of `value`: the positions of its start and its
+// end.
+function part_spans(value: string): u64[] {
+  let out: u64[] = [];
+  let at = skip(value, 0);
+  while (at < value.len()) {
+    let end = past(value, token(value, at));
+    out = out.append(pair(at, end));
+    at = skip(value, end);
+  }
+  return out;
+}
+
+// The parts of the value of a declaration: the text of each component
+// value. White space and comments are between two parts, and they are in
+// no part. A function with its arguments is one part, and so is a block.
+// A `,` and a `/` are parts of their own.
+pub function parts(value: string): string[] {
+  let out: string[] = [];
+  for span in part_spans(value) {
+    out = out.append(slice_unchecked(value, low(span), high(span)).to_owned());
+  }
+  return out;
+}
+
+// The unit of a length. `Px` is for each absolute unit, `Percent` for a
+// percentage, and `Unitless` for a number with no unit.
+@derive(cmp.Eq)
+pub enum Unit {
+  Px,
+  Em,
+  Rem,
+  Ex,
+  Ch,
+  Vw,
+  Vh,
+  Vmin,
+  Vmax,
+  Percent,
+  Unitless,
+}
+
+// A length, a percentage or a number. A length in an absolute unit is in
+// CSS pixels.
+pub struct Length { number: f64, unit: Unit }
+
+// The unit of the unit `k` of `UNITS`, from `em` to `vmax`.
+function relative(k: i32): Unit {
+  return match (k) {
+    7 => Em,
+    8 => Rem,
+    9 => Ex,
+    10 => Ch,
+    11 => Vw,
+    12 => Vh,
+    13 => Vmin,
+    _ => Vmax,
+  };
+}
+
+// The length of the number `v` with the unit `k` of `UNITS`, or -1.
+function with_unit(v: f64, k: i32): Option[Length] {
+  if (k < 0 || k >= U_RESOLUTION) {
+    return None;
+  }
+  return Some(if (k < 7) { Length { number: v * PIXELS[k], unit: Px } } else { Length { number: v, unit: relative(k) } });
+}
+
+// The length that all of `text` is, from its tokens.
+function token_length(text: string): Option[Length] {
+  let at = skip(text, 0);
+  let t = token(text, at);
+  let kind = low(t);
+  if (skip(text, high(t)) < text.len() || kind < T_NUMBER || kind > T_DIMENSION) {
+    return None;
+  }
+  let Some(v) = number_at(text, at) else {
+    return None;
+  };
+  if (kind == T_DIMENSION) {
+    return with_unit(v, unit_of(text, number_end(text, at), high(t)));
+  }
+  return Some(Length { number: v, unit: if (kind == T_NUMBER) { Unitless } else { Percent } });
+}
+
+// The end of `text` without the white space before it, which is not
+// before `from`.
+@inline
+function back(text: string, from: i32): i32 {
+  let to = text.len();
+  while (to > from && (bits(text, to - 1) & SPACE) != 0) {
+    to -= 1;
+  }
+  return to;
+}
+
+// The length, the percentage or the number that all of `text` is. A
+// length has one of the units of a media query. `calc()` is not a length.
+pub function length(text: string): Option[Length] {
+  let from = spaces(text, 0);
+  let to = back(text, from);
+  let q = plain_number(text, from);
+  let key = unit_key(text, q.end, to);
+  let percent = to == q.end + 1 && byte(text, q.end) == 37;
+  if (q.kind == Q_NONE || q.end < to && key == 0u32 && !percent) {
+    return if (is_letter(byte(text, from))) { None } else { token_length(text) };
+  }
+  if (key != 0u32) {
+    return with_unit(q.v, unit_place(key));
+  }
+  return Some(Length { number: q.v, unit: if (percent) { Percent } else { Unitless } });
+}
+
+// The CSS pixels of one of a unit of the viewport.
+function (m: Media) viewport(unit: Unit): f64 {
+  let side = match (unit) {
+    Vw => m.width,
+    Vh => m.height,
+    Vmin => m.width.min(m.height),
+    _ => m.width.max(m.height),
+  };
+  return side / 100.0;
+}
+
+// The CSS pixels of the length. `em` is the font size of the element and
+// `rem` that of the root element, in CSS pixels. `whole` is the length
+// that a percentage is a part of. `ex` and `ch` are one half of `em`. A
+// number with no unit gives that number.
+pub function (l: Length) pixels(em: f64, rem: f64, whole: f64, m: Media): f64 {
+  let one = match (l.unit) {
+    Px => 1.0,
+    Unitless => 1.0,
+    Em => em,
+    Rem => rem,
+    Ex => em * 0.5,
+    Ch => em * 0.5,
+    Percent => whole / 100.0,
+    _ => m.viewport(l.unit),
+  };
+  return l.number * one;
+}
+
+// A colour: red, green, blue and alpha, each from 0 to 255. An alpha of 0
+// is transparent.
+pub struct Color { r: u8, g: u8, b: u8, a: u8 }
+
+// The names of the colours of CSS Color Level 4 and `transparent`, in the
+// order of the alphabet.
+const COLOR_NAMES: string[] = [
+  "aliceblue", "antiquewhite", "aqua", "aquamarine", "azure", "beige",
+  "bisque", "black", "blanchedalmond", "blue", "blueviolet", "brown",
+  "burlywood", "cadetblue", "chartreuse", "chocolate", "coral", "cornflowerblue",
+  "cornsilk", "crimson", "cyan", "darkblue", "darkcyan", "darkgoldenrod",
+  "darkgray", "darkgreen", "darkgrey", "darkkhaki", "darkmagenta", "darkolivegreen",
+  "darkorange", "darkorchid", "darkred", "darksalmon", "darkseagreen", "darkslateblue",
+  "darkslategray", "darkslategrey", "darkturquoise", "darkviolet", "deeppink", "deepskyblue",
+  "dimgray", "dimgrey", "dodgerblue", "firebrick", "floralwhite", "forestgreen",
+  "fuchsia", "gainsboro", "ghostwhite", "gold", "goldenrod", "gray",
+  "green", "greenyellow", "grey", "honeydew", "hotpink", "indianred",
+  "indigo", "ivory", "khaki", "lavender", "lavenderblush", "lawngreen",
+  "lemonchiffon", "lightblue", "lightcoral", "lightcyan", "lightgoldenrodyellow", "lightgray",
+  "lightgreen", "lightgrey", "lightpink", "lightsalmon", "lightseagreen", "lightskyblue",
+  "lightslategray", "lightslategrey", "lightsteelblue", "lightyellow", "lime", "limegreen",
+  "linen", "magenta", "maroon", "mediumaquamarine", "mediumblue", "mediumorchid",
+  "mediumpurple", "mediumseagreen", "mediumslateblue", "mediumspringgreen", "mediumturquoise", "mediumvioletred",
+  "midnightblue", "mintcream", "mistyrose", "moccasin", "navajowhite", "navy",
+  "oldlace", "olive", "olivedrab", "orange", "orangered", "orchid",
+  "palegoldenrod", "palegreen", "paleturquoise", "palevioletred", "papayawhip", "peachpuff",
+  "peru", "pink", "plum", "powderblue", "purple", "rebeccapurple",
+  "red", "rosybrown", "royalblue", "saddlebrown", "salmon", "sandybrown",
+  "seagreen", "seashell", "sienna", "silver", "skyblue", "slateblue",
+  "slategray", "slategrey", "snow", "springgreen", "steelblue", "tan",
+  "teal", "thistle", "tomato", "transparent", "turquoise", "violet",
+  "wheat", "white", "whitesmoke", "yellow", "yellowgreen",
+];
+
+// The red, the green, the blue and the alpha of each name of
+// `COLOR_NAMES`, from the highest byte to the lowest.
+const COLOR_VALUES: u32[] = [
+  0xF0F8FFFFu32, 0xFAEBD7FFu32, 0x00FFFFFFu32, 0x7FFFD4FFu32, 0xF0FFFFFFu32, 0xF5F5DCFFu32,
+  0xFFE4C4FFu32, 0x000000FFu32, 0xFFEBCDFFu32, 0x0000FFFFu32, 0x8A2BE2FFu32, 0xA52A2AFFu32,
+  0xDEB887FFu32, 0x5F9EA0FFu32, 0x7FFF00FFu32, 0xD2691EFFu32, 0xFF7F50FFu32, 0x6495EDFFu32,
+  0xFFF8DCFFu32, 0xDC143CFFu32, 0x00FFFFFFu32, 0x00008BFFu32, 0x008B8BFFu32, 0xB8860BFFu32,
+  0xA9A9A9FFu32, 0x006400FFu32, 0xA9A9A9FFu32, 0xBDB76BFFu32, 0x8B008BFFu32, 0x556B2FFFu32,
+  0xFF8C00FFu32, 0x9932CCFFu32, 0x8B0000FFu32, 0xE9967AFFu32, 0x8FBC8FFFu32, 0x483D8BFFu32,
+  0x2F4F4FFFu32, 0x2F4F4FFFu32, 0x00CED1FFu32, 0x9400D3FFu32, 0xFF1493FFu32, 0x00BFFFFFu32,
+  0x696969FFu32, 0x696969FFu32, 0x1E90FFFFu32, 0xB22222FFu32, 0xFFFAF0FFu32, 0x228B22FFu32,
+  0xFF00FFFFu32, 0xDCDCDCFFu32, 0xF8F8FFFFu32, 0xFFD700FFu32, 0xDAA520FFu32, 0x808080FFu32,
+  0x008000FFu32, 0xADFF2FFFu32, 0x808080FFu32, 0xF0FFF0FFu32, 0xFF69B4FFu32, 0xCD5C5CFFu32,
+  0x4B0082FFu32, 0xFFFFF0FFu32, 0xF0E68CFFu32, 0xE6E6FAFFu32, 0xFFF0F5FFu32, 0x7CFC00FFu32,
+  0xFFFACDFFu32, 0xADD8E6FFu32, 0xF08080FFu32, 0xE0FFFFFFu32, 0xFAFAD2FFu32, 0xD3D3D3FFu32,
+  0x90EE90FFu32, 0xD3D3D3FFu32, 0xFFB6C1FFu32, 0xFFA07AFFu32, 0x20B2AAFFu32, 0x87CEFAFFu32,
+  0x778899FFu32, 0x778899FFu32, 0xB0C4DEFFu32, 0xFFFFE0FFu32, 0x00FF00FFu32, 0x32CD32FFu32,
+  0xFAF0E6FFu32, 0xFF00FFFFu32, 0x800000FFu32, 0x66CDAAFFu32, 0x0000CDFFu32, 0xBA55D3FFu32,
+  0x9370DBFFu32, 0x3CB371FFu32, 0x7B68EEFFu32, 0x00FA9AFFu32, 0x48D1CCFFu32, 0xC71585FFu32,
+  0x191970FFu32, 0xF5FFFAFFu32, 0xFFE4E1FFu32, 0xFFE4B5FFu32, 0xFFDEADFFu32, 0x000080FFu32,
+  0xFDF5E6FFu32, 0x808000FFu32, 0x6B8E23FFu32, 0xFFA500FFu32, 0xFF4500FFu32, 0xDA70D6FFu32,
+  0xEEE8AAFFu32, 0x98FB98FFu32, 0xAFEEEEFFu32, 0xDB7093FFu32, 0xFFEFD5FFu32, 0xFFDAB9FFu32,
+  0xCD853FFFu32, 0xFFC0CBFFu32, 0xDDA0DDFFu32, 0xB0E0E6FFu32, 0x800080FFu32, 0x663399FFu32,
+  0xFF0000FFu32, 0xBC8F8FFFu32, 0x4169E1FFu32, 0x8B4513FFu32, 0xFA8072FFu32, 0xF4A460FFu32,
+  0x2E8B57FFu32, 0xFFF5EEFFu32, 0xA0522DFFu32, 0xC0C0C0FFu32, 0x87CEEBFFu32, 0x6A5ACDFFu32,
+  0x708090FFu32, 0x708090FFu32, 0xFFFAFAFFu32, 0x00FF7FFFu32, 0x4682B4FFu32, 0xD2B48CFFu32,
+  0x008080FFu32, 0xD8BFD8FFu32, 0xFF6347FFu32, 0x00000000u32, 0x40E0D0FFu32, 0xEE82EEFFu32,
+  0xF5DEB3FFu32, 0xFFFFFFFFu32, 0xF5F5F5FFu32, 0xFFFF00FFu32, 0x9ACD32FFu32,
+];
+
+// A hash table of `COLOR_NAMES`: 0, or 1 plus the place of a name. A name
+// is in the first free slot at or after the slot of its hash.
+const COLOR_SLOTS: u8[] = [
+  0, 0, 4, 115, 0, 40, 0, 83, 0, 21, 0, 0, 0, 70, 148, 0,
+  110, 146, 0, 2, 0, 0, 77, 120, 38, 0, 0, 0, 126, 0, 8, 0,
+  0, 32, 11, 63, 6, 35, 89, 17, 74, 97, 123, 14, 125, 60, 129, 66,
+  0, 53, 76, 98, 0, 0, 111, 101, 0, 61, 87, 0, 57, 109, 140, 0,
+  0, 0, 51, 142, 0, 0, 0, 42, 0, 45, 67, 0, 0, 84, 0, 47,
+  15, 0, 0, 0, 100, 0, 136, 0, 0, 36, 73, 113, 116, 12, 31, 82,
+  143, 0, 0, 56, 128, 137, 105, 0, 0, 24, 0, 25, 3, 69, 29, 117,
+  37, 99, 132, 72, 80, 0, 86, 39, 55, 49, 65, 139, 114, 0, 0, 0,
+  0, 0, 0, 78, 0, 0, 0, 0, 18, 7, 0, 0, 0, 135, 144, 0,
+  16, 10, 95, 0, 0, 0, 0, 0, 149, 108, 0, 44, 0, 0, 0, 141,
+  30, 81, 94, 54, 19, 85, 0, 0, 133, 33, 58, 131, 71, 75, 48, 0,
+  112, 0, 34, 130, 0, 92, 13, 0, 0, 0, 0, 0, 0, 0, 147, 0,
+  20, 79, 134, 0, 43, 103, 0, 0, 0, 0, 9, 0, 102, 0, 5, 26,
+  64, 23, 119, 121, 50, 106, 91, 124, 68, 22, 138, 145, 0, 62, 0, 107,
+  0, 0, 0, 0, 0, 0, 0, 90, 0, 93, 52, 0, 127, 46, 88, 1,
+  104, 59, 0, 0, 27, 0, 0, 118, 41, 0, 28, 96, 122, 0, 0, 0,
+];
+
+// The colour of the four bytes of `v`.
+@inline
+function unpacked(v: u32): Color {
+  return Color { r: (v >> 24u32) as u8, g: (v >> 16u32 & 255u32) as u8, b: (v >> 8u32 & 255u32) as u8, a: (v & 255u32) as u8 };
+}
+
+// The four bytes of a colour in one number.
+@inline
+function rgba(r: u8, g: u8, b: u8, a: u8): i64 {
+  return (r as u32 << 24u32 | g as u32 << 16u32 | b as u32 << 8u32 | a as u32) as i64;
+}
+
+// Are the bytes of `s` at `from` the letters of `word`, without the case
+// of the ASCII letters? `word` is in lower case.
+@inline
+function letters_are(s: string, from: i32, word: string): boolean {
+  for k in 0..word.len() {
+    if ((s[from + k] as i32 | 32) != word[k] as i32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The end of the ASCII letters of `s` at `from`, which is not after `to`,
+// and a hash of the letters in lower case.
+@inline
+function letters(s: string, from: i32, to: i32): u64 {
+  let h = 2166136261u32;
+  let at = from;
+  while (at < to && is_letter(s[at] as i32)) {
+    h = (h ^ (s[at] as u32 | 32u32)) * 16777619u32;
+    at += 1;
+  }
+  return pair(h as i32, at);
+}
+
+// The colour of the name `s[from:to]`, which has the hash `h`, or -1.
+function named_color(s: string, from: i32, to: i32, h: u32): i64 {
+  let at = ((h >> 4u32 ^ h) & 255u32) as i32;
+  while (COLOR_SLOTS[at] != 0u8) {
+    let k = COLOR_SLOTS[at] as i32 - 1;
+    if (COLOR_NAMES[k].len() == to - from && letters_are(s, from, COLOR_NAMES[k])) {
+      return COLOR_VALUES[k] as i64;
+    }
+    at = at + 1 & 255;
+  }
+  return -1;
+}
+
+// The byte of the number `v`, which rounds to the nearest byte from 0 to
+// 255.
+@inline
+function channel(v: f64): u8 {
+  return ((v.max(0.0).min(255.0) + 0.5) as i32) as u8;
+}
+
+// The colour of the hexadecimal digits `text[from:to]`, or -1. A colour
+// has 3, 4, 6 or 8 digits.
+function hex_color(text: string, from: i32, to: i32): i64 {
+  let n = to - from;
+  if (n != 3 && n != 4 && n != 6 && n != 8) {
+    return -1;
+  }
+  let v = 0u32;
+  let class = HEX;
+  for k in from..to {
+    let b = text[k] as i32;
+    class &= CLASS[b] as i32;
+    v = v << 4u32 | hex_value(b) as u32;
+  }
+  if (class == 0) {
+    return -1;
+  }
+  if (n >= 6) {
+    return (if (n == 6) { v << 8u32 | 255u32 } else { v }) as i64;
+  }
+  let w = if (n == 3) { v << 4u32 | 15u32 } else { v };
+  let wide = (w & 0xF000u32) << 12u32 | (w & 0xF00u32) << 8u32 | (w & 0xF0u32) << 4u32 | w & 15u32;
+  return (wide * 17u32) as i64;
+}
+
+// The arguments of a colour function: four numbers at the most. `n` is
+// the count of the numbers, and a bit of `percent` tells that a number
+// is a percentage. `commas` is the count of the commas, and `slash` is
+// the count of the numbers before the `/`, or -1. `ok` is false when an
+// argument is not a number.
+struct Arguments { v0: f64, v1: f64, v2: f64, v3: f64, n: i32, percent: i32, commas: i32, slash: i32, ok: boolean }
+
+// `a` with one more number.
+function (own a: Arguments) pushed(v: f64, percent: boolean): Arguments {
+  let bits = if (percent) { a.percent | 1 << a.n } else { a.percent };
+  return match (a.n) {
+    0 => Arguments { ...a, v0: v, n: 1, percent: bits },
+    1 => Arguments { ...a, v1: v, n: 2, percent: bits },
+    2 => Arguments { ...a, v2: v, n: 3, percent: bits },
+    3 => Arguments { ...a, v3: v, n: 4, percent: bits },
+    _ => Arguments { ...a, ok: false },
+  };
+}
+
+// The number `k` of the arguments.
+@inline
+function (a: Arguments) number(k: i32): f64 {
+  return match (k) {
+    0 => a.v0,
+    1 => a.v1,
+    2 => a.v2,
+    _ => a.v3,
+  };
+}
+
+// `a` with the token of the kind `kind` at `at`, which is a number, a
+// percentage or an angle in degrees.
+function (own a: Arguments) with_number(text: string, at: i32, kind: i32, end: i32): Arguments {
+  let angle = kind == T_DIMENSION && word_is(text, number_end(text, at), end, "deg");
+  let Some(v) = number_at(text, at) else {
+    return Arguments { ...a, ok: false };
+  };
+  if (kind != T_NUMBER && kind != T_PERCENT && !angle) {
+    return Arguments { ...a, ok: false };
+  }
+  return a.pushed(v, kind == T_PERCENT);
+}
+
+// `a` with the token of the kind `kind` at `at`.
+function (own a: Arguments) with_token(text: string, at: i32, kind: i32, end: i32): Arguments {
+  if (kind == T_COMMA) {
+    return Arguments { ...a, commas: a.commas + 1 };
+  }
+  if (kind == T_DELIM && byte(text, at) == 47 && a.slash < 0) {
+    return Arguments { ...a, slash: a.n };
+  }
+  if (kind == T_IDENT && word_is(text, at, end, "none")) {
+    return a.pushed(0.0, false);
+  }
+  return a.with_number(text, at, kind, end);
+}
+
+// The arguments `text[from:to]` of a colour function, from their tokens.
+function token_arguments(text: string, from: i32, to: i32): Arguments {
+  let a = Arguments { v0: 0.0, v1: 0.0, v2: 0.0, v3: 0.0, n: 0, percent: 0, commas: 0, slash: -1, ok: true };
+  let at = skip(text, from);
+  while (at < to && a.ok) {
+    let t = token(text, at);
+    a = a.with_token(text, at, low(t), high(t));
+    at = skip(text, past(text, t));
+  }
+  return a;
+}
+
+// Does the byte `i` of `s` end an argument: white space, `,` or `/`?
+@inline
+function ends_argument(s: string, i: i32): boolean {
+  return (bits(s, i) & SPACE) != 0 || byte(s, i) == 44 || byte(s, i) == 47;
+}
+
+// The argument at `at` of a colour function, which ends at `to`: a
+// number, a percentage or an angle in degrees. `kind` is `Q_NUMBER` or
+// `Q_PERCENT`, and `end` is the position after the argument. `kind` is
+// `Q_NONE` for an argument that needs its tokens.
+function plain_argument(text: string, at: i32, to: i32): Quantity {
+  let q = plain_number(text, at);
+  let b = byte(text, q.end);
+  let angle = (b | 32) == 100 && to - q.end >= 3 && letters_are(text, q.end, "deg");
+  let after = if (b == 37) { q.end + 1 } else if (angle) { q.end + 3 } else { q.end };
+  if (q.kind == Q_NONE || after < to && !ends_argument(text, after)) {
+    return Quantity { ...q, kind: Q_NONE, end: to };
+  }
+  return Quantity { ...q, kind: if (b == 37) { Q_PERCENT } else { Q_NUMBER }, end: after };
+}
+
+// The white space at `at` with one `,` or one `/` in it: 1 for a comma, 2
+// for a `/`, 3 for the start of a comment and 0 for white space only, and
+// the position after them.
+@inline
+function separator(text: string, at: i32): u64 {
+  let p = spaces(text, at);
+  let b = byte(text, p);
+  if (b == 44) {
+    return pair(1, spaces(text, p + 1));
+  }
+  if (b == 47) {
+    return pair(if (byte(text, p + 1) == 42) { 3 } else { 2 }, spaces(text, p + 1));
+  }
+  return pair(0, p);
+}
+
+// 1 when the separator `s` is a comma.
+@inline
+function comma(s: u64): i32 {
+  return if (low(s) == 1) { 1 } else { 0 };
+}
+
+// The bit `k` when the argument `q` is a percentage.
+@inline
+function percent_bit(q: Quantity, k: i32): i32 {
+  return if (q.kind == Q_PERCENT) { 1 << k } else { 0 };
+}
+
+// Is each of the four arguments a number or a percentage?
+@inline
+function numbered(a: Quantity, b: Quantity, c: Quantity, d: Quantity): boolean {
+  return a.kind != Q_NONE && b.kind != Q_NONE && c.kind != Q_NONE && d.kind != Q_NONE;
+}
+
+// Are the three separators white space or a comma, with a `/` only
+// before a fourth number? `more` tells that the fourth number is there.
+@inline
+function separated(s1: u64, s2: u64, s3: u64, more: boolean): boolean {
+  return low(s1) < 2 && low(s2) < 2 && low(s3) < 3 && (more || low(s3) == 0);
+}
+
+// The arguments `text[from:to]` of a colour function, from their bytes:
+// three numbers, and a fourth one when more text is there. `ok` is false
+// for arguments that need their tokens: a name, a comment, an escape, a
+// function, or a `/` that is not before the fourth number.
+function plain_arguments(text: string, from: i32, to: i32): Arguments {
+  let a = plain_argument(text, spaces(text, from), to);
+  let s1 = separator(text, a.end);
+  let b = plain_argument(text, high(s1), to);
+  let s2 = separator(text, b.end);
+  let c = plain_argument(text, high(s2), to);
+  let s3 = separator(text, c.end);
+  let more = high(s3) < to;
+  let d = if (more) { plain_argument(text, high(s3), to) } else { Quantity { kind: Q_NUMBER, v: 0.0, end: to } };
+  return Arguments {
+    v0: a.v,
+    v1: b.v,
+    v2: c.v,
+    v3: d.v,
+    n: if (more) { 4 } else { 3 },
+    percent: percent_bit(a, 0) | percent_bit(b, 1) | percent_bit(c, 2) | percent_bit(d, 3),
+    commas: comma(s1) + comma(s2) + (if (more) { comma(s3) } else { 0 }),
+    slash: if (low(s3) == 2) { 3 } else { -1 },
+    ok: spaces(text, d.end) == to && numbered(a, b, c, d) && separated(s1, s2, s3, more),
+  };
+}
+
+// Are the arguments three or four numbers, with a comma between each two
+// of them, or with no comma and a `/` before the fourth one?
+@inline
+function (a: Arguments) correct(): boolean {
+  if (!a.ok || a.n != 3 && a.n != 4) {
+    return false;
+  }
+  if (a.commas > 0) {
+    return a.commas == a.n - 1 && a.slash < 0;
+  }
+  return if (a.n == 4) { a.slash == 3 } else { a.slash < 0 };
+}
+
+// The alpha of the arguments, from 0 to 255.
+@inline
+function (a: Arguments) alpha(): u8 {
+  if (a.n < 4) {
+    return 255u8;
+  }
+  return channel(if ((a.percent & 8) != 0) { a.v3 / 100.0 * 255.0 } else { a.v3 * 255.0 });
+}
+
+// `v` in the range from 0 to `period`, less a whole number of periods.
+@inline
+function wrapped(v: f64, period: f64): f64 {
+  return v - period * (v / period).floor();
+}
+
+// The part of red, of green or of blue of a colour with the hue `h` in
+// degrees: `n` is 0, 8 or 4.
+function hsl_part(h: f64, s: f64, l: f64, n: f64): f64 {
+  let k = wrapped(n + h / 30.0, 12.0);
+  let a = s * l.min(1.0 - l);
+  return l - a * (k - 3.0).min(9.0 - k).min(1.0).max(-1.0);
+}
+
+// The colour of the arguments of `hsl()`.
+function (a: Arguments) from_hsl(): i64 {
+  let h = wrapped(a.v0, 360.0);
+  let s = (a.v1 / 100.0).max(0.0).min(1.0);
+  let l = (a.v2 / 100.0).max(0.0).min(1.0);
+  return rgba(channel(hsl_part(h, s, l, 0.0) * 255.0), channel(hsl_part(h, s, l, 8.0) * 255.0), channel(hsl_part(h, s, l, 4.0) * 255.0), a.alpha());
+}
+
+// The byte of the argument `k` of `rgb()`.
+@inline
+function (a: Arguments) byte_of(k: i32): u8 {
+  return channel(if ((a.percent >> k & 1) != 0) { a.number(k) / 100.0 * 255.0 } else { a.number(k) });
+}
+
+// The colour of the arguments of a function, or -1 when the arguments
+// are not correct. `hsl` tells that the function is `hsl()`.
+function (a: Arguments) colour(hsl: boolean): i64 {
+  if (!a.correct()) {
+    return -1;
+  }
+  return if (hsl) { a.from_hsl() } else { rgba(a.byte_of(0), a.byte_of(1), a.byte_of(2), a.alpha()) };
+}
+
+// The kind of the colour function with the name `s[from:to]`: 1 for
+// `rgb` and `rgba`, 2 for `hsl` and `hsla`, and 0 for a different name.
+function color_function(s: string, from: i32, to: i32): i32 {
+  let n = to - from;
+  if (n != 3 && n != 4 || n == 4 && (s[to - 1] as i32 | 32) != 97) {
+    return 0;
+  }
+  return if (letters_are(s, from, "rgb")) { 1 } else if (letters_are(s, from, "hsl")) { 2 } else { 0 };
+}
+
+// The colour that all of `text` is, from its tokens, or -1.
+function token_color(text: string): i64 {
+  let at = skip(text, 0);
+  let t = token(text, at);
+  let end = past(text, t);
+  if (skip(text, end) < text.len()) {
+    return -1;
+  }
+  if (low(t) == T_HASH) {
+    return hex_color(text, at + 1, end);
+  }
+  let name = lowered(text, at, high(t));
+  if (low(t) == T_IDENT) {
+    return named_color(name, 0, name.len(), low(letters(name, 0, name.len())) as u32);
+  }
+  let kind = if (low(t) == T_FUNCTION && byte(text, end - 1) == 41) { color_function(name, 0, name.len() - 1) } else { 0 };
+  return if (kind == 0) { -1 } else { token_arguments(text, high(t), end - 1).colour(kind == 2) };
+}
+
+// The colour of `text[from:to]`, which has no white space at its ends,
+// from its bytes. -1 for a text that is not a colour, and -2 for a text
+// that needs its tokens.
+function plain_color(text: string, from: i32, to: i32): i64 {
+  if (byte(text, from) == 35) {
+    let v = hex_color(text, from + 1, to);
+    return if (v < 0) { -2 } else { v };
+  }
+  let found = letters(text, from, to);
+  let end = high(found);
+  if (end == to && end > from) {
+    return named_color(text, from, to, low(found) as u32);
+  }
+  let kind = if (byte(text, end) == 40 && byte(text, to - 1) == 41) { color_function(text, from, end) } else { 0 };
+  if (kind == 0) {
+    return -2;
+  }
+  let a = plain_arguments(text, end + 1, to - 1);
+  return if (a.ok && a.correct()) { a.colour(kind == 2) } else { -2 };
+}
+
+// The colour that all of `text` is: a name of CSS Color Level 4,
+// `transparent`, `#` with 3, 4, 6 or 8 hexadecimal digits, `rgb()`,
+// `rgba()`, `hsl()` or `hsla()`. `currentcolor` and a system colour are
+// not colours here.
+pub function color(text: string): Option[Color] {
+  let from = spaces(text, 0);
+  let plain = plain_color(text, from, back(text, from));
+  let v = if (plain == -2) { token_color(text) } else { plain };
+  return if (v < 0) { None } else { Some(unpacked(v as u32)) };
+}
+```
+
+A shorthand property sets some longhand properties. `expand` follows CSS 2.1 for the box, the border, the font, the list and the background. A longhand that the value does not give gets its initial value.
+
+```fern
+<<shorthands>>=
+// The shorthand properties that `expand` knows.
+const SHORTHANDS: string[] = ["margin", "padding", "border-width", "border-style", "border-color", "border", "border-top", "border-right", "border-bottom", "border-left", "font", "list-style", "background"];
+
+const MARGIN_NAMES: string[] = ["margin-top", "margin-right", "margin-bottom", "margin-left"];
+
+const PADDING_NAMES: string[] = ["padding-top", "padding-right", "padding-bottom", "padding-left"];
+
+const WIDTH_NAMES: string[] = ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
+
+const STYLE_NAMES: string[] = ["border-top-style", "border-right-style", "border-bottom-style", "border-left-style"];
+
+const COLOR_PROPERTY_NAMES: string[] = ["border-top-color", "border-right-color", "border-bottom-color", "border-left-color"];
+
+// The width, the style and the colour of each side of a border.
+const BORDER_NAMES: string[] = [
+  "border-top-width", "border-top-style", "border-top-color", "border-right-width", "border-right-style", "border-right-color",
+  "border-bottom-width", "border-bottom-style", "border-bottom-color", "border-left-width", "border-left-style", "border-left-color",
+];
+
+const BORDER_INITIAL: string[] = ["medium", "none", "currentcolor"];
+
+const LINE_STYLES: string[] = ["none", "hidden", "dotted", "dashed", "solid", "double", "groove", "ridge", "inset", "outset"];
+
+const LINE_WIDTHS: string[] = ["thin", "medium", "thick"];
+
+const FONT_NAMES: string[] = ["font-style", "font-variant", "font-weight", "font-stretch", "font-size", "line-height", "font-family"];
+
+const FONT_WEIGHTS: string[] = ["bold", "bolder", "lighter"];
+
+const FONT_STRETCHES: string[] = ["ultra-condensed", "extra-condensed", "condensed", "semi-condensed", "semi-expanded", "expanded", "extra-expanded", "ultra-expanded"];
+
+const FONT_SIZES: string[] = ["xx-small", "x-small", "small", "medium", "large", "x-large", "xx-large", "xxx-large", "larger", "smaller"];
+
+const LIST_NAMES: string[] = ["list-style-type", "list-style-position", "list-style-image"];
+
+const BACKGROUND_NAMES: string[] = ["background-color", "background-image", "background-repeat", "background-attachment", "background-position"];
+
+const REPEATS: string[] = ["repeat", "repeat-x", "repeat-y", "no-repeat", "space", "round"];
+
+const ATTACHMENTS: string[] = ["scroll", "fixed", "local"];
+
+const POSITIONS: string[] = ["left", "right", "top", "bottom", "center"];
+
+const WIDE: string[] = ["inherit", "initial", "unset", "revert"];
+
+const SYSTEM_FONTS: string[] = ["caption", "icon", "menu", "message-box", "small-caption", "status-bar"];
+
+// Is `part` the word `word`, without the case of the ASCII letters?
+// `word` is in lower case.
+function same_word(part: string, word: string): boolean {
+  if (part.len() != word.len()) {
+    return false;
+  }
+  for k in 0..word.len() {
+    let b = part[k] as i32;
+    if ((if (b >= 65 && b <= 90) { b + 32 } else { b }) != word[k] as i32) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Is `part` a word of `list`, without the case of the ASCII letters?
+function has(list: string[], part: string): boolean {
+  for word in list {
+    if (same_word(part, word)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The lists of the longhand properties of the shorthands `k` of
+// `SHORTHANDS`. The shorthands 5 to 9 have their names in `BORDER_NAMES`.
+function longhands(k: i32): string[] {
+  if (k < 2) {
+    return if (k == 0) { MARGIN_NAMES } else { PADDING_NAMES };
+  }
+  if (k < 5) {
+    return if (k == 2) { WIDTH_NAMES } else if (k == 3) { STYLE_NAMES } else { COLOR_PROPERTY_NAMES };
+  }
+  if (k < 10) {
+    return BORDER_NAMES;
+  }
+  return if (k == 10) { FONT_NAMES } else if (k == 11) { LIST_NAMES } else { BACKGROUND_NAMES };
+}
+
+// A declaration for each longhand property of the shorthand `k` of
+// `SHORTHANDS`, with the value of `values` at the same place. The
+// border of one side has three names of `BORDER_NAMES`.
+function declared_each(k: i32, values: string[], important: boolean): Declaration[] {
+  let names = longhands(k);
+  let from = if (k > 5 && k < 10) { (k - 6) * 3 } else { 0 };
+  let count = if (k > 5 && k < 10) { 3 } else { names.len() };
+  let out: Declaration[] = [];
+  for i in 0..count {
+    out = out.append(Declaration { name: names[from + i], value: values[i % values.len()], important: important });
+  }
+  return out;
+}
+
+// Is the length `l` a length or a percentage that is not negative? A
+// number with no unit is a length only when it is 0.
+function (l: Length) sized(percent: boolean): boolean {
+  if (l.unit == Unitless) {
+    return l.number == 0.0;
+  }
+  return l.number >= 0.0 && (percent || l.unit != Percent);
+}
+
+// Is `part` a width of a border?
+function is_line_width(part: string): boolean {
+  let Some(l) = length(part) else {
+    return has(LINE_WIDTHS, part);
+  };
+  return l.sized(false);
+}
+
+// Is `part` a colour, or `currentcolor`?
+function is_color(part: string): boolean {
+  return same_word(part, "currentcolor") || color(part).is_some();
+}
+
+// Is `part` a value for one side of the shorthand `k` of `SHORTHANDS`,
+// which is less than 5?
+function fits_side(k: i32, part: string): boolean {
+  if (k >= 2) {
+    return if (k == 2) { is_line_width(part) } else if (k == 3) { has(LINE_STYLES, part) } else { is_color(part) };
+  }
+  let Some(l) = length(part) else {
+    return k == 0 && same_word(part, "auto");
+  };
+  return if (k == 0) { l.unit != Unitless || l.number == 0.0 } else { l.sized(true) };
+}
+
+// The values of the four sides from one to four parts, or an empty list
+// when a part is not a value of the shorthand `k`.
+function four_sides(k: i32, given: string[]): string[] {
+  let n = given.len();
+  if (n < 1 || n > 4) {
+    return [];
+  }
+  for part in given {
+    if (!fits_side(k, part)) {
+      return [];
+    }
+  }
+  let right = if (n > 1) { given[1] } else { given[0] };
+  return [given[0], right, if (n > 2) { given[2] } else { given[0] }, if (n > 3) { given[3] } else { right }];
+}
+
+// The place of a part of a border value: 0 for a width, 1 for a style
+// and 2 for a colour, or -1.
+function border_part(part: string): i32 {
+  if (has(LINE_STYLES, part)) {
+    return 1;
+  }
+  if (is_line_width(part)) {
+    return 0;
+  }
+  return if (is_color(part)) { 2 } else { -1 };
+}
+
+// The width, the style and the colour of a border from one to three
+// parts, or an empty list when the parts are not such a value.
+function border_values(given: string[]): string[] {
+  let out = BORDER_INITIAL;
+  let seen = 0;
+  for part in given {
+    let k = border_part(part);
+    if (k < 0 || (seen >> k & 1) != 0) {
+      return [];
+    }
+    seen |= 1 << k;
+    out = out.with(k, part);
+  }
+  return if (given.len() == 0) { [] } else { out };
+}
+
+// Is `part` a weight of a font: a word, or a number from 1 to 1000?
+function is_weight(part: string): boolean {
+  let Some(l) = length(part) else {
+    return has(FONT_WEIGHTS, part);
+  };
+  return l.unit == Unitless && l.number >= 1.0 && l.number <= 1000.0;
+}
+
+// The place in `FONT_NAMES` of a part before the size of a `font` value,
+// 7 for `normal`, or -1.
+function font_part(part: string): i32 {
+  if (same_word(part, "normal")) {
+    return 7;
+  }
+  if (same_word(part, "italic") || same_word(part, "oblique")) {
+    return 0;
+  }
+  if (same_word(part, "small-caps")) {
+    return 1;
+  }
+  if (is_weight(part)) {
+    return 2;
+  }
+  return if (has(FONT_STRETCHES, part)) { 3 } else { -1 };
+}
+
+// Is `part` a size of a font?
+function is_font_size(part: string): boolean {
+  let Some(l) = length(part) else {
+    return has(FONT_SIZES, part);
+  };
+  return l.sized(true);
+}
+
+// Is `part` a height of a line?
+function is_line_height(part: string): boolean {
+  let Some(l) = length(part) else {
+    return same_word(part, "normal");
+  };
+  return l.number >= 0.0;
+}
+
+// The values of `FONT_NAMES` from the value `value` of `font`, or an
+// empty list when the value is not correct.
+function font_values(value: string): string[] {
+  let spans = part_spans(value);
+  let out = ["normal", "normal", "normal", "normal", "", "normal", ""];
+  let seen = 0;
+  let i = 0;
+  while (i < spans.len() && i < 4) {
+    let part = slice_unchecked(value, low(spans[i]), high(spans[i]));
+    let k = font_part(part);
+    if (k < 0) {
+      break;
+    }
+    if (k < 7 && (seen >> k & 1) != 0) {
+      return [];
+    }
+    seen |= 1 << k;
+    out = if (k < 7) { out.with(k, part.to_owned()) } else { out };
+    i += 1;
+  }
+  return font_tail(value, spans, i, out);
+}
+
+// `out` with the size, the height of a line and the family of a `font`
+// value, whose size is the part `i`.
+function font_tail(value: string, spans: u64[], i: i32, own out: string[]): string[] {
+  if (i >= spans.len() || !is_font_size(slice_unchecked(value, low(spans[i]), high(spans[i])))) {
+    return [];
+  }
+  out = out.with(4, slice_unchecked(value, low(spans[i]), high(spans[i])).to_owned());
+  let at = i + 1;
+  if (at + 1 < spans.len() && slice_unchecked(value, low(spans[at]), high(spans[at])) == "/") {
+    let height = slice_unchecked(value, low(spans[at + 1]), high(spans[at + 1]));
+    if (!is_line_height(height)) {
+      return [];
+    }
+    out = out.with(5, height.to_owned());
+    at += 2;
+  }
+  if (at >= spans.len()) {
+    return [];
+  }
+  return out.with(6, slice_unchecked(value, low(spans[at]), high(spans[spans.len() - 1])).to_owned());
+}
+
+// The place in `LIST_NAMES` of a part of a `list-style` value, or -1. A
+// type is a name or a string, and an image is a function.
+function list_part(part: string): i32 {
+  if (same_word(part, "inside") || same_word(part, "outside")) {
+    return 1;
+  }
+  if (part.ends_with(")")) {
+    return 2;
+  }
+  let kind = low(token(part, 0));
+  return if (kind == T_IDENT || kind == T_STRING) { 0 } else { -1 };
+}
+
+// The type, the position and the image of a list from one to three
+// parts, or an empty list when the parts are not such a value.
+function list_values(given: string[]): string[] {
+  let out = ["", "", ""];
+  for part in given {
+    let k = list_part(part);
+    let at = if (same_word(part, "none") && out[0] != "") { 2 } else { k };
+    if (k < 0 || out[at] != "") {
+      return [];
+    }
+    out = out.with(at, part);
+  }
+  if (given.len() == 0) {
+    return [];
+  }
+  return [if (out[0] == "") { "disc" } else { out[0] }, if (out[1] == "") { "outside" } else { out[1] }, if (out[2] == "") { "none" } else { out[2] }];
+}
+
+// The place in `BACKGROUND_NAMES` of a part of a `background` value, or
+// -1.
+function background_part(part: string): i32 {
+  if (same_word(part, "none") || part.ends_with(")") && color(part).is_none()) {
+    return 1;
+  }
+  if (is_color(part)) {
+    return 0;
+  }
+  if (has(REPEATS, part)) {
+    return 2;
+  }
+  if (has(ATTACHMENTS, part)) {
+    return 3;
+  }
+  return if (has(POSITIONS, part) || length(part).is_some()) { 4 } else { -1 };
+}
+
+// The values of `BACKGROUND_NAMES` from the parts of a `background`
+// value with one layer, or an empty list when the parts are not such a
+// value. A repeat and a position can have two parts.
+function background_values(given: string[]): string[] {
+  let out = ["", "", "", "", ""];
+  for part in given {
+    let k = background_part(part);
+    if (k < 0 || out[k] != "" && k != 2 && k != 4) {
+      return [];
+    }
+    out = out.with(k, if (out[k] == "") { part } else { out[k] + " " + part });
+  }
+  if (given.len() == 0) {
+    return [];
+  }
+  let initial = ["transparent", "none", "repeat", "scroll", "0% 0%"];
+  for k in 0..5 {
+    out = if (out[k] == "") { out.with(k, initial[k]) } else { out };
+  }
+  return out;
+}
+
+// The values of the longhand properties of the shorthand `k` of
+// `SHORTHANDS`, or an empty list when the value is not correct.
+function expanded(k: i32, value: string, given: string[]): string[] {
+  if (given.len() == 1 && has(WIDE, given[0])) {
+    return given;
+  }
+  if (k < 5) {
+    return four_sides(k, given);
+  }
+  if (k < 10) {
+    return if (given.len() > 3) { [] } else { border_values(given) };
+  }
+  if (k == 10) {
+    return font_values(value);
+  }
+  return if (k == 11) { list_values(given) } else { background_values(given) };
+}
+
+// Does `value` have `var(`, without the case of the ASCII letters?
+function has_var(value: string): boolean {
+  for i in 0..value.len() - 3 {
+    if ((value[i] as i32 | 32) == 118 && value[i + 3] as i32 == 40 && letters_are(value, i, "var")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// Does the shorthand `k` of `SHORTHANDS` stay as it is for the value
+// with the parts `given`?
+function stays(k: i32, value: string, given: string[]): boolean {
+  if (has_var(value)) {
+    return true;
+  }
+  if (k == 10) {
+    return given.len() == 1 && has(SYSTEM_FONTS, given[0]);
+  }
+  return k == 12 && (has(given, ",") || has(given, "/"));
+}
+
+// The longhand declarations of the declaration `d`. For a property that
+// is not a shorthand of `SHORTHANDS`, the list has `d`. For a shorthand
+// whose value is not correct, the list is empty, because CSS ignores the
+// declaration. Three values stay as they are: a value with `var()`, a
+// system font, and a `background` value with a size or with more than one
+// layer. The name of `d` is in lower case, as a parse gives it.
+pub function expand(d: Declaration): Declaration[] {
+  let Some(k) = SHORTHANDS.index_of(d.name) else {
+    return [d];
+  };
+  let given = parts(d.value);
+  if (stays(k, d.value, given)) {
+    return [d];
+  }
+  let values = expanded(k, d.value, given);
+  return if (values.len() == 0) { [] } else { declared_each(k, values, d.important) };
 }
 ```
 

@@ -1519,7 +1519,7 @@ function css_declaration_rereads(d: css.Declaration): boolean {
 function css_rule(sheet: css.Stylesheet, r: i32): string {
   let out = sheet.name(r) + "[" + sheet.prelude(r) + "]" + sheet.url(r) + "{";
   for d in sheet.declarations(r) {
-    out += d.name + "=" + d.value + (if (d.important) { "!important" } else { "" }) + ";";
+    out += d.name + "=" + d.value + (if (d.important) { "!important" } else { "" }) + ";" + css_values(d);
   }
   for sel in sheet.selectors(r) {
     out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
@@ -1527,11 +1527,57 @@ function css_rule(sheet: css.Stylesheet, r: i32): string {
   return out + "}";
 }
 
+// The longhand declarations of `d`, and then the colour, the length and
+// the count of the parts of each value.
+function css_values(d: css.Declaration): string {
+  let out = "";
+  for long in css.expand(d) {
+    out += long.name + "=" + long.value + "/" + css.parts(long.value).len().to_string() + css_value(long.value) + ";";
+  }
+  return out;
+}
+
+// The colour and the length of `text` as text.
+function css_value(text: string): string {
+  let out = "";
+  if let Some(c) = css.color(text) {
+    out += "#" + (c.r as u32 << 24u32 | c.g as u32 << 16u32 | c.b as u32 << 8u32 | c.a as u32).to_string();
+  }
+  if let Some(l) = css.length(text) {
+    out += "@" + l.pixels(16.0, 16.0, 100.0, css.screen(800.0, 600.0)).to_string();
+  }
+  return out;
+}
+
+// Is `text` not a colour and a length, and does it give the same value
+// after a comment? The comment makes the module read the tokens of the
+// text, and not its bytes.
+function css_value_holds(text: string): boolean {
+  let value = css_value(text);
+  return !(value.starts_with("#") && value.contains("@")) && css_value("/**/" + text) == value;
+}
+
+// Is each longhand declaration of `d` a declaration that `expand` gives
+// as it is, and does each value hold?
+function css_values_hold(d: css.Declaration): boolean {
+  let longs = css.expand(d);
+  for long in longs {
+    let again = css.expand(long);
+    if (longs.len() > 1 && (again.len() != 1 || again[0].name != long.name || again[0].value != long.value)) {
+      return false;
+    }
+    if (!css_value_holds(long.value)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // Does each selector and each declaration of the rule `r` read again as
-// it is?
+// it is, and do the values of the declarations hold?
 function css_rule_rereads(sheet: css.Stylesheet, r: i32): boolean {
   for d in sheet.declarations(r) {
-    if (!css_declaration_rereads(d)) {
+    if (!css_declaration_rereads(d) || !css_values_hold(d)) {
       return false;
     }
   }

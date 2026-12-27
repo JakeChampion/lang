@@ -3,7 +3,7 @@ name = "fern-css-comparison"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "The Rust half of bench/css: lightningcss and the tokenizer of cssparser on the style sheets of bench/css/parse.fern, and css-inline on the document of bench/css/cascade.fern"
+description = "The Rust half of bench/css: lightningcss and the tokenizer of cssparser on the style sheets of bench/css/parse.fern, css-inline on the document of bench/css/cascade.fern, and csscolorparser and cssparser-color on the colours of bench/css/values.fern"
 
 [[bin]]
 name = "fern-css-comparison"
@@ -13,10 +13,16 @@ path = "src/main.rs"
 name = "fern-css-inline"
 path = "src/inline.rs"
 
+[[bin]]
+name = "fern-css-color"
+path = "src/color.rs"
+
 [dependencies]
 lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
 cssparser = "0.33"
 css-inline = { version = "=1.0.3", default-features = false }
+csscolorparser = "=0.7.2"
+cssparser-color = "=0.1.0"
 
 [profile.release]
 debug = false

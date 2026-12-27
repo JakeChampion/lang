@@ -473,6 +473,8 @@ func cssSeeds(testing.TB) [][]byte {
 		"@media (width>=30em) and (not (height<10px)){p{a:1}}@media print,(orientation:landscape){li{a:2}}@media not all{a{a:3}}@media ((((x)))) or (color){div{a:4}}",
 		"@supports (a:b) and ((c:d) or (not (e:fg))){p{a:1}}@supports selector(a>b){li{a:2}}@supports not (x:y){@media screen{a{a:3!important}}}@supports (((({p{a:4}}",
 		"a{b:\";!\";c:'<!>!'}[d='>!']{e:\"}!\"}",
+		"a{margin:1px 2em 3% auto;padding:0;border:thin solid hsl(120 100% 50% / .5);border-left:0;border-color:red #abc rgb(1,2,3) transparent;font:italic small-caps bold condensed 12px/1.5 'A B', serif}",
+		"a{list-style:square inside url(a.png);background:url(a.png) no-repeat #fff left top fixed;margin:inherit;font:caption;border:1px var(--a);background:red, blue;width:calc(1px + 2em);color:#12345}",
 	} {
 		seeds = append(seeds, []byte(s))
 	}
@@ -480,14 +482,15 @@ func cssSeeds(testing.TB) [][]byte {
 }
 
 // cssRereads requires that each selector and each declaration of a style
-// sheet reads again from its text as it is. It also requires that the
-// styler gives the declarations of the cascade with no index.
+// sheet reads again from its text as it is, and that a longhand declaration
+// of a shorthand is not a shorthand. It also requires that the styler gives
+// the declarations of the cascade with no index.
 func cssRereads(r readerRun) string {
 	if strings.Contains(r.summary, " unlike") {
 		return fmt.Sprintf("css reads %d bytes, and the styler and the cascade with no index give different declarations: %s\ninput: %q", len(r.input), r.summary, r.input)
 	}
 	if strings.Contains(r.summary, " different") {
-		return fmt.Sprintf("css reads %d bytes, and a selector or a declaration changes in a second parse: %s\ninput: %q", len(r.input), r.summary, r.input)
+		return fmt.Sprintf("css reads %d bytes, and a selector, a declaration or a longhand declaration changes in a second read: %s\ninput: %q", len(r.input), r.summary, r.input)
 	}
 	return ""
 }
@@ -535,6 +538,12 @@ func TestSelfHostStdCSSCost(t *testing.T) {
 		{"media queries", "@media " + many("x,") + "x{a{}}", 2},
 		{"a condition in parentheses", "@supports " + many("(") + "a:b" + many(")") + "{a{}}", 2},
 		{"a condition of terms", "@supports (a:b)" + many(" and (a:b)") + "{a{}}", 2},
+		{"the sides of a margin", "a{margin:" + many("1px ") + "}", 1},
+		{"the parts of a font", "a{font:" + many("normal ") + "}", 1},
+		{"the family of a font", "a{font:1px " + many("a, ") + "b}", 1},
+		{"the parts of a background", "a{background:" + many("repeat ") + "}", 1},
+		{"the arguments of a colour", "a{color:rgb(" + many("1 ") + ")}", 1},
+		{"shorthand declarations", "a{" + many("border:1px solid red;") + "}", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			summary := runStdReader(t, bin, "css", []byte(c.text))

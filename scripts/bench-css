@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure std/css against lightningcss, cssparser and css-inline.
+"""Measure std/css against lightningcss, cssparser, css-inline and csscolorparser.
 
 Usage: scripts/bench-css [FILE...]
 
@@ -23,6 +23,12 @@ the least time of 12 runs. The time is for the parse of the two texts,
 the index of the style sheet, and the declarations of each element.
 css-inline does the same work on the same bytes, and also writes the
 document with a `style` attribute on each element.
+
+With no FILE, the script also makes three files of 4000 colours each:
+names, hexadecimal forms, and `rgb()` and `hsl()` functions.
+bench/css/values.fern reads each line with `css.color`, and the report
+has the least time of 12 passes for each line. csscolorparser and the
+colour parser of cssparser read the same lines.
 
 FERN names the compiler. The default is the compiler of
 bootstrap/bootstrap.sh stage0.
@@ -54,6 +60,12 @@ TYPES = 'p h1 h2 h3 li a em strong span div td blockquote section ul table tr im
 BOOK_PROPERTIES = 'display margin padding color background font-size line-height text-align text-indent font-style font-weight'.split()
 BOOK_VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '1em 0', 'italic', 'bold', 'justify', '1px solid #ccc')
 BOOK_STATES = (':first-child', ':last-child', ':nth-child(2n+1)', ':not(.btn-card)')
+
+COLORS = 4000
+COLOR_NAMES = ('black white red green blue gray silver navy teal maroon olive purple orange transparent rebeccapurple '
+               'lightgoldenrodyellow darkslategray whitesmoke cornflowerblue mediumaquamarine').split()
+COLOR_FORMS = ('rgb({r}, {g}, {b})', 'rgba({r}, {g}, {b}, 0.{a})', 'rgb({r} {g} {b} / {p}%)', 'rgb({p}%, {q}%, {p}%)',
+               'hsl({h}, {p}%, {q}%)', 'hsla({h}, {p}%, {q}%, 0.{a})', 'hsl({h}deg {p}% {q}% / {p}%)')
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -198,6 +210,48 @@ def cascade(tmp, rust):
     return report | {'elements': int(words[1]), 'declarations': int(words[2]), 'ns': times}
 
 
+def color_lines(r, kind):
+    """The lines of one file of colours."""
+    for _ in range(COLORS):
+        if kind == 'names':
+            name = r.choice(COLOR_NAMES)
+            yield r.choice((name, name, name.upper(), name.capitalize()))
+        elif kind == 'hexadecimal':
+            yield '#' + ''.join(r.choice('0123456789abcdefABCDEF') for _ in range(r.choice((3, 4, 6, 6, 8))))
+        else:
+            yield r.choice(COLOR_FORMS).format(r=r.randrange(256), g=r.randrange(256), b=r.randrange(256), a=r.randrange(1, 10),
+                                               h=r.randrange(360), p=r.randrange(101), q=r.randrange(101))
+
+
+def colors(tmp, rust):
+    """The report of bench/css/values.fern and the two Rust parsers on three files of colours."""
+    r = random.Random(20261229)
+    paths = []
+    for kind in ('names', 'hexadecimal', 'functions'):
+        paths.append(tmp / (kind + '.txt'))
+        paths[-1].write_text('\n'.join(color_lines(r, kind)) + '\n', encoding='utf-8')
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'values'), 'bench/css/values.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'values'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    theirs = None
+    if rust is not None:
+        theirs = subprocess.check_output([str(tmp / 'rust/release/fern-css-color'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    report = {}
+    for number, (path, line) in enumerate(zip(paths, lines)):
+        words = line.split()
+        row = {'sha256': sha(path), 'texts': COLORS}
+        report[path.name] = row
+        if words[0] != 'ok' or len(words) != 4:
+            row['fern'] = line
+            continue
+        times, found = {'fern': int(words[3])}, {'fern': int(words[1])}
+        if theirs is not None:
+            first, count, second, parsed = map(int, theirs[number].split())
+            times.update({'csscolorparser': first, 'cssparser_color': second})
+            found.update({'csscolorparser': count, 'cssparser_color': parsed})
+        row.update({'colors': found, 'ns_for_each_text': {name: round(took / COLORS, 1) for name, took in times.items()}})
+    return report
+
+
 def made(tmp):
     """The paths of the four style sheets that the script makes."""
     r = random.Random(20261227)
@@ -243,4 +297,5 @@ with tempfile.TemporaryDirectory() as tmp:
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'rust': 'bench/css/rust/Cargo.lock' if rust is not None else None, 'runs': RUNS,
                       'scope': 'the least time of one parse of the text of a style sheet in memory, on one thread',
-                      'files': files, 'cascade': cascade(tmp, rust) if len(sys.argv) == 1 else None}, indent=2))
+                      'files': files, 'cascade': cascade(tmp, rust) if len(sys.argv) == 1 else None,
+                      'colors': colors(tmp, rust) if len(sys.argv) == 1 else None}, indent=2))
