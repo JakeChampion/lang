@@ -680,7 +680,9 @@ locals sit above `nvals`. It emits:
   through the view's own release where a container holds it. A `[T]` of any
   element type is an untagged lent box or a descriptor, tagged with bit 1,
   that points into its source (`ssabytes`); a byte view's tagged arm may
-  also be a string. Reads decode a view once, where it is defined; an
+  also be a string. A byte view of a string whose every use reads it within
+  one instruction borrows the string, with no retain and no release
+  (`ssaunits.lent_byte_views`). Reads decode a view once, where it is defined; an
   element read takes the array read a box would, offset from the decoded
   data. The release frees a descriptor, and an untagged view whose elements
   are counted drops as the owned array (`__sem_release_$view$…`). A slice

@@ -5379,6 +5379,11 @@ function container(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, s
   return container_access(r, f, ins);
 }
 
+// The view of the bytes of the string on the stack: its box with bit 1 set.
+function byte_view_tag(own r: irtables.LowerState): irtables.LowerState {
+  return emit(emit(r, ir.op_const_i32(2)), ir.op_raw_addr());
+}
+
 function container_access(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
   if (ins.kind_tag == ssasem.storage_bytes()) {
     return emit(r, ir.op_storage_bytes());
@@ -5399,9 +5404,7 @@ function container_access(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.S
     return emit(r, ir.op_call_direct(ssabytes.slice_name(elem_width(typeinfo.array_elem(f.values[ins.result]))), 3));
   }
   if (ins.kind_tag == ssasem.str_byte_view()) {
-    r = emit(r, ir.op_call_direct("__fern_rc_inc", 1));
-    r = emit(r, ir.op_const_i32(2));
-    return emit(r, ir.op_raw_addr());
+    return byte_view_tag(emit(r, ir.op_call_direct("__fern_rc_inc", 1)));
   }
   if (ins.kind_tag == ssasem.str_bytes()) {
     return emit(r, ir.packed(ir.op_str_bytes()));
@@ -6332,6 +6335,8 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     }
   } else if (p.constants[ins.result] != "") {
     r = static_box(r, f, p, ins);
+  } else if (ins.kind_tag == ssasem.str_byte_view() && !p.owned[ins.result]) {
+    r = byte_view_tag(r);
   } else if (container_op(ins.kind_tag)) {
     r = container(r, f, ins, structs);
   }
