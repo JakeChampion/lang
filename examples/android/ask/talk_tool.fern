@@ -69,7 +69,7 @@ function main(): i32 {
   };
   if let Some(text) = a.value("use") {
     let (name, argument) = text.split_once("=").unwrap_or((text, ""));
-    let o = tools.run(tools.Use { name: name, text: argument });
+    let o = tools.run(tools.Use { name: name, text: argument, about: "" });
     print(o.text);
     for s in o.sources {
       print("source: " + s.title + " <" + s.link + ">");
