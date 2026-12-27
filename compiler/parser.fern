@@ -138,6 +138,30 @@ function opens_non_block(t: lexer.Token): boolean {
   return false;
 }
 
+// Whether the `{` at i opens a struct literal or a struct pattern: a field
+// with a value, a field and a `,`, or a spread. `name: for` is a loop label.
+function opens_literal(toks: lexer.Token[], i: i32): boolean {
+  if (i + 2 >= toks.len()) {
+    return false;
+  }
+  if let lexer.TokPunct(x) = toks[i + 1] {
+    return x.text == "...";
+  }
+  let lexer.TokIdent(_) = toks[i + 1] else {
+    return false;
+  };
+  let lexer.TokPunct(x) = toks[i + 2] else {
+    return false;
+  };
+  if (x.text != ":" || i + 3 >= toks.len()) {
+    return x.text == ",";
+  }
+  if let lexer.TokKeyword(k) = toks[i + 3] {
+    return k.name != "for" && k.name != "while" && k.name != "loop";
+  }
+  return true;
+}
+
 function block_spans(toks: lexer.Token[]): BlockSpans {
   let opens: i32[] = [];
   let firsts: i32[] = [];
@@ -163,7 +187,7 @@ function block_spans(toks: lexer.Token[]): BlockSpans {
         let at = -1;
         if (skip_at == nest) {
           skip_at = -1;
-        } else {
+        } else if (!opens_literal(toks, i)) {
           let first = 0;
           if (i + 1 < toks.len()) {
             first = token_line(toks[i + 1]);

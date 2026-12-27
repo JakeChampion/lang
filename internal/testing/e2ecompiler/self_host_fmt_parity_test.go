@@ -67,6 +67,36 @@ pub function (p: Pool) log(): usize {
   return p.base;
 }
 `},
+	{"struct-literal-whose-first-field-is-an-if", `struct P { a: i32, b: i32, c: i32 }
+
+function f(v: boolean, s: i32): P {
+  return P {
+    a: if (v) { 3 } else { s }, b: s,
+    c: 1,
+  };
+}
+
+function g(p: P, v: boolean): P {
+  return P {
+    ...if (v) { p } else { f(v, 1) },
+    c: if (v) { 3 } else { 4 },
+  };
+}
+
+function h(n: i32): i32 {
+  let out = 0;
+  if (n > 0) {
+    outer: for i in 0..n {
+      if (i == 3) {
+        break outer;
+      }
+      out += i;
+    }
+  }
+  return out;
+}
+
+function main(): i32 { return f(true, 2).a; }`},
 	{"let-else-value-branch", `enum Shape { Circle(i32), Square(i32), Dot }
 
 function two(a: Option[i32], b: Option[i32]): i32 {
