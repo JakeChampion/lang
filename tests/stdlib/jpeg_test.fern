@@ -257,6 +257,60 @@ function test_encode_rgb_and_rgba(): test.TestOutcome {
   return test.assert_eq(rgb.len() > 0 && rgb == rgba, true);
 }
 
+// The conversion takes 8 pixels at a time. Each width leaves a different rest,
+// and the pixels of RGB and RGBA have different places in the loads.
+function test_encode_widths(): test.TestOutcome {
+  let wrong = "";
+  for w in 1..35 {
+    let h = w % 19 + 1;
+    let px: u8[] = [];
+    let rgb: u8[] = [];
+    for y in 0..h {
+      for x in 0..w {
+        let (red, green, blue) = ((40 + 3 * x) as u8, (200 - 3 * y) as u8, (90 + x + y) as u8);
+        px = px.append(red).append(green).append(blue).append(255u8);
+        rgb = rgb.append(red).append(green).append(blue);
+      }
+    }
+    for sub in [jpeg.S444, jpeg.S420] {
+      let opts = jpeg.Options { quality: 95, subsampling: sub };
+      let file = encoded(w, h, px, 95, sub);
+      let Ok(same) = jpeg.encode_rgb8(w, h, rgb, opts) else {
+        return test.fail("encode_rgb8");
+      };
+      if (same != file || round_trip_diff(file, w, h, px) > 8) {
+        wrong += f"{w}x{h} ";
+      }
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+// Noise fills most of the coefficients and gives bytes of 255 in the data. The
+// file must be the same on each target.
+function test_encode_noise(): test.TestOutcome {
+  let px: u8[] = [];
+  let s = 7i64;
+  for i in 0..40 * 24 * 3 {
+    s = (s * 1103515245i64 + 12345i64) % 2147483648i64;
+    px = px.append((s >> 16i64 & 255i64) as u8);
+  }
+  let sums = "";
+  for sub in [jpeg.S444, jpeg.S420] {
+    for quality in [30, 100] {
+      let Ok(file) = jpeg.encode_rgb8(40, 24, px, jpeg.Options { quality: quality, subsampling: sub }) else {
+        return test.fail("encode");
+      };
+      let sum = 0i64;
+      for x in file {
+        sum = (sum * 31i64 + x as i64) % 1000000007i64;
+      }
+      sums += f"{file.len()}:{sum} ";
+    }
+  }
+  return test.assert_eq(sums, "772:899936921 3094:485499292 656:132779691 2025:837354634 ");
+}
+
 function test_encode_quality(): test.TestOutcome {
   let px = smooth(24, 16, 4);
   let low = encoded(24, 16, px, 20, jpeg.S420).len();
@@ -325,6 +379,8 @@ function main(): i32 {
   r = r.it("encode 4:2:0", test_encode_420);
   r = r.it("encode odd sizes", test_encode_odd_sizes);
   r = r.it("encode RGB and RGBA", test_encode_rgb_and_rgba);
+  r = r.it("encode widths", test_encode_widths);
+  r = r.it("encode noise", test_encode_noise);
   r = r.it("encode quality", test_encode_quality);
   r = r.it("encode errors", test_encode_errors);
   r = r.it("encode frame", test_encode_frame);

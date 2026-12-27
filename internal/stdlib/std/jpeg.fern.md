@@ -14,7 +14,9 @@ The transform and the conversion are the integer forms of the Independent JPEG G
 
 ## Contracts
 
-The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit` takes the limit, and `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold. Data that ends early gives `Truncated`. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels are RGBA, and each alpha is 255.
+The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit` takes the limit, and `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
+
+Data that ends early gives `Truncated`. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels are RGBA, and each alpha is 255.
 
 The encoder accepts a width and a height from 1 to 65535, and pixels with three or four bytes each. Other dimensions give `InvalidDimensions`, and pixels of a different length give `InvalidBufferLength`. A quality below 1 is 1, and a quality above 100 is 100.
 
@@ -1272,9 +1274,7 @@ function encode(width: i32, height: i32, pixels: [u8], opts: Options, bpp: i32):
   let mcu = if (half) { 16 } else { 8 };
   let mcux = (width + mcu - 1) / mcu;
   let mcuy = (height + mcu - 1) / mcu;
-  let y_plane = luma_plane(src, mcux * mcu, mcuy * mcu);
-  let (cb_plane, cr_plane) = chroma_planes(src, mcux * 8, mcuy * 8, half);
-  let (tokens, counts) = tokenize(y_plane, cb_plane, cr_plane, mcux, mcuy, half, multipliers(lq), multipliers(cq));
+  let (tokens, counts) = tokenize(planes(src, mcux, mcuy, half), mcux, mcuy, half, multipliers(lq), multipliers(cq));
   let tables: Table[] = [];
   for t in 0..4 {
     tables = tables.append(optimal_table(counts, t));
@@ -1301,6 +1301,8 @@ struct Source { pixels: [u8], width: i32, height: i32, bpp: i32 }
 ### `quantization`
 
 The AAN transform gives each coefficient times a scale factor. The multiplier of each coefficient removes the scale and divides by the quantizer, so the quantization is one multiplication.
+
+The transform leaves its result turned: the coefficient of row `r` and column `c` is at `c * 8 + r`. The multipliers and the zigzag order of the encoder use the same places, so nothing has to turn the block back.
 
 ```fern
 <<quantization>>=
@@ -1339,12 +1341,12 @@ function aan_scale(): f64[] {
 
 // The factor for each coefficient of the AAN transform that divides it by
 // its quantizer and removes the scale of the transform.
-function multipliers(q: [i32]): f64[] {
+function multipliers(q: [i32]): f32[] {
   let aan = aan_scale();
-  let out: f64[] = [];
+  let out = __alloc_f32(64);
   for r in 0..8 {
     for c in 0..8 {
-      out = out.append(1.0 / (q[r * 8 + c] as f64 * aan[r] * aan[c] * 8.0));
+      out = out.with(c * 8 + r, (1.0 / (q[r * 8 + c] as f64 * aan[r] * aan[c] * 8.0)) as f32);
     }
   }
   return out;
@@ -1360,56 +1362,200 @@ function at_most(v: i32, most: i32): i32 {
 
 ### `the samples`
 
-The conversion uses the coefficients of JFIF in fixed point with 16 fraction bits. The Independent JPEG Group code does the same.
+The conversion uses the coefficients of JFIF in fixed point with 16 fraction bits. The Independent JPEG Group code does the same. One pass over the image makes the three planes, 8 pixels at a time.
 
 ```fern
 <<the samples>>=
-// The Y samples of JFIF, at w by h. A sample past the edge of the image
-// repeats the last column or row.
-function luma_plane(s: Source, w: i32, h: i32): u8[] {
-  let out = __alloc_u8(w * h);
-  let px = s.pixels;
-  for y in 0..h {
-    let row = at_most(y, s.height - 1) * s.width;
-    for x in 0..w {
-      let at = (row + at_most(x, s.width - 1)) * s.bpp;
-      let r = px[at] as i32;
-      let g = px[at + 1] as i32;
-      let b = px[at + 2] as i32;
-      out = out.with(y * w + x, (19595 * r + 38470 * g + 7471 * b + 32768 >> 16) as u8);
+// The samples of the three components. Each row of a plane ends with PAD
+// bytes, because the lane loads and stores run past the last sample.
+struct Planes { y: u8[], cb: u8[], cr: u8[], y_stride: i32, c_stride: i32 }
+
+const PAD: i32 = 16;
+
+// The lane selectors that collect one channel of 8 pixels from two loads of 16
+// bytes: 32 bytes for each of red, green and blue. The even pixels come first,
+// then the odd pixels, so that the sum of the halves joins the pixel pairs.
+function selectors(bpp: i32): u8[] {
+  let out: u8[] = [];
+  for channel in 0..3 {
+    for load in 0..2 {
+      for i in 0..16 {
+        let pixel = if (i < 4) { 2 * i } else { 2 * i - 7 };
+        let at = pixel * bpp + channel;
+        let from = load * second_load(bpp);
+        // The first load gives the bytes that both loads have.
+        let mine = i < 8 && at >= from && at < from + 16 && (load == 0 || at >= 16);
+        out = out.append(if (mine) { (at - from) as u8 } else { 128u8 });
+      }
     }
   }
   return out;
 }
 
-// The Cb and Cr samples of JFIF, at w by h. With `half`, each sample is the
-// mean of a block of 2 by 2 pixels.
-function chroma_planes(s: Source, w: i32, h: i32, half: boolean): (u8[], u8[]) {
-  let cb = __alloc_u8(w * h);
-  let cr = __alloc_u8(w * h);
-  let px = s.pixels;
-  let step = if (half) { 2 } else { 1 };
-  let shift = if (half) { 18 } else { 16 };
-  let round = (128 << shift) + (1 << shift - 1) - 1;
-  for y in 0..h {
-    for x in 0..w {
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      for dy in 0..step {
-        let row = at_most(y * step + dy, s.height - 1) * s.width;
-        for dx in 0..step {
-          let at = (row + at_most(x * step + dx, s.width - 1)) * s.bpp;
-          r += px[at] as i32;
-          g += px[at + 1] as i32;
-          b += px[at + 2] as i32;
-        }
-      }
-      cb = cb.with(y * w + x, (-11059 * r - 21709 * g + 32768 * b + round >> shift) as u8);
-      cr = cr.with(y * w + x, (32768 * r - 27439 * g - 5329 * b + round >> shift) as u8);
+// The second load of 16 bytes ends with the last byte of the 8 pixels.
+function second_load(bpp: i32): i32 {
+  return 8 * bpp - 16;
+}
+
+// The samples of one channel of 8 pixels, from their two loads and the two
+// selectors of the channel.
+@inline
+function channel_of(first: u8x16, last: u8x16, sel: u8x16, sel_last: u8x16): u16x8 {
+  return __u8x16_widen_lo(__u8x16_or(__u8x16_swizzle(first, sel), __u8x16_swizzle(last, sel_last)));
+}
+
+@inline
+function luma(r: u32x4, g: u32x4, b: u32x4): u32x4 {
+  return __u32x4_shr(r * __u32x4_splat(19595u32) + g * __u32x4_splat(38470u32) + b * __u32x4_splat(7471u32) + __u32x4_splat(32768u32), 16);
+}
+
+// The Cb samples from sums of 1 << (shift - 16) pixels. `round` keeps the sum
+// above zero.
+@inline
+function blue_chroma(r: u32x4, g: u32x4, b: u32x4, round: u32x4, shift: i32): u32x4 {
+  return __u32x4_shr(__u32x4_shl(b, 15) + round - r * __u32x4_splat(11059u32) - g * __u32x4_splat(21709u32), shift);
+}
+
+@inline
+function red_chroma(r: u32x4, g: u32x4, b: u32x4, round: u32x4, shift: i32): u32x4 {
+  return __u32x4_shr(__u32x4_shl(r, 15) + round - g * __u32x4_splat(27439u32) - b * __u32x4_splat(5329u32), shift);
+}
+
+// The bytes of two groups of samples, in the order of the pixels.
+@inline
+function in_order(even: u32x4, odd: u32x4): u8x16 {
+  let bytes = __u16x8_narrow(__u32x4_narrow(even, odd), __u16x8_splat(0));
+  return __u8x16_swizzle(bytes, __u8x16_of(0, 4, 1, 5, 2, 6, 3, 7, 128, 128, 128, 128, 128, 128, 128, 128));
+}
+
+// Adds `groups` groups of 8 pixels to the planes, for one row of a 4:4:4
+// image. The pixels start at byte `at`, and their samples at `to`.
+function row_444(own p: Planes, px: [u8], at: i32, groups: i32, to: i32, bpp: i32, sel: [u8]): Planes {
+  let (y, cb, cr) = (p.y, p.cb, p.cr);
+  let second = second_load(bpp);
+  let red = __u8x16_load_view(sel, 0);
+  let red_last = __u8x16_load_view(sel, 16);
+  let green = __u8x16_load_view(sel, 32);
+  let green_last = __u8x16_load_view(sel, 48);
+  let blue = __u8x16_load_view(sel, 64);
+  let blue_last = __u8x16_load_view(sel, 80);
+  let round = __u32x4_splat(8421375u32);
+  for i in 0..groups {
+    let from = at + i * 8 * bpp;
+    let first = __u8x16_load_view(px, from);
+    let last = __u8x16_load_view(px, from + second);
+    let r = channel_of(first, last, red, red_last);
+    let g = channel_of(first, last, green, green_last);
+    let b = channel_of(first, last, blue, blue_last);
+    let r0 = __u16x8_widen_lo(r);
+    let r1 = __u16x8_widen_hi(r);
+    let g0 = __u16x8_widen_lo(g);
+    let g1 = __u16x8_widen_hi(g);
+    let b0 = __u16x8_widen_lo(b);
+    let b1 = __u16x8_widen_hi(b);
+    y = __u8x16_with(y, to + i * 8, in_order(luma(r0, g0, b0), luma(r1, g1, b1)));
+    cb = __u8x16_with(cb, to + i * 8, in_order(blue_chroma(r0, g0, b0, round, 16), blue_chroma(r1, g1, b1, round, 16)));
+    cr = __u8x16_with(cr, to + i * 8, in_order(red_chroma(r0, g0, b0, round, 16), red_chroma(r1, g1, b1, round, 16)));
+  }
+  return Planes { ...p, y: y, cb: cb, cr: cr };
+}
+
+// The same for two rows of a 4:2:0 image, whose pixels start at `at` and
+// `below`. Each chroma sample is the mean of 2 by 2 pixels.
+function rows_420(own p: Planes, px: [u8], at: i32, below: i32, groups: i32, to: i32, cto: i32, bpp: i32, sel: [u8]): Planes {
+  let (y, cb, cr) = (p.y, p.cb, p.cr);
+  let second = second_load(bpp);
+  let under = to + p.y_stride;
+  let red = __u8x16_load_view(sel, 0);
+  let red_last = __u8x16_load_view(sel, 16);
+  let green = __u8x16_load_view(sel, 32);
+  let green_last = __u8x16_load_view(sel, 48);
+  let blue = __u8x16_load_view(sel, 64);
+  let blue_last = __u8x16_load_view(sel, 80);
+  let round = __u32x4_splat(33685503u32);
+  for i in 0..groups {
+    let from = at + i * 8 * bpp;
+    let first = __u8x16_load_view(px, from);
+    let last = __u8x16_load_view(px, from + second);
+    let r = channel_of(first, last, red, red_last);
+    let g = channel_of(first, last, green, green_last);
+    let b = channel_of(first, last, blue, blue_last);
+    y = __u8x16_with(y, to + i * 8, in_order(
+      luma(__u16x8_widen_lo(r), __u16x8_widen_lo(g), __u16x8_widen_lo(b)),
+      luma(__u16x8_widen_hi(r), __u16x8_widen_hi(g), __u16x8_widen_hi(b)),
+    ));
+    let next = below + i * 8 * bpp;
+    let first2 = __u8x16_load_view(px, next);
+    let last2 = __u8x16_load_view(px, next + second);
+    let r2 = channel_of(first2, last2, red, red_last);
+    let g2 = channel_of(first2, last2, green, green_last);
+    let b2 = channel_of(first2, last2, blue, blue_last);
+    y = __u8x16_with(y, under + i * 8, in_order(
+      luma(__u16x8_widen_lo(r2), __u16x8_widen_lo(g2), __u16x8_widen_lo(b2)),
+      luma(__u16x8_widen_hi(r2), __u16x8_widen_hi(g2), __u16x8_widen_hi(b2)),
+    ));
+    let rs = r + r2;
+    let gs = g + g2;
+    let bs = b + b2;
+    let r4 = __u16x8_widen_lo(rs) + __u16x8_widen_hi(rs);
+    let g4 = __u16x8_widen_lo(gs) + __u16x8_widen_hi(gs);
+    let b4 = __u16x8_widen_lo(bs) + __u16x8_widen_hi(bs);
+    let zero = __u32x4_splat(0u32);
+    let cbs = __u32x4_narrow(blue_chroma(r4, g4, b4, round, 18), zero);
+    let crs = __u32x4_narrow(red_chroma(r4, g4, b4, round, 18), zero);
+    cb = __u8x16_with(cb, cto + i * 4, __u16x8_narrow(cbs, cbs));
+    cr = __u8x16_with(cr, cto + i * 4, __u16x8_narrow(crs, crs));
+  }
+  return Planes { ...p, y: y, cb: cb, cr: cr };
+}
+
+// The pixels of row `y` from column `from` to column `to`. A pixel past the
+// edge of the image repeats the last column. `out` gets them at `at`.
+function edge(own out: u8[], at: i32, s: Source, y: i32, from: i32, to: i32): u8[] {
+  for x in from..to {
+    let pixel = (y * s.width + at_most(x, s.width - 1)) * s.bpp;
+    for i in 0..s.bpp {
+      out = out.with(at + (x - from) * s.bpp + i, s.pixels[pixel + i]);
     }
   }
-  return (cb, cr);
+  return out;
+}
+
+// The samples of the image, for `mcux` by `mcuy` units. A row past the edge of
+// the image repeats the last row.
+function planes(s: Source, mcux: i32, mcuy: i32, half: boolean): Planes {
+  let cw = mcux * 8;
+  let w = if (half) { cw * 2 } else { cw };
+  let h = if (half) { mcuy * 16 } else { mcuy * 8 };
+  let ys = w + PAD;
+  let cs = cw + PAD;
+  let p = Planes { y: __alloc_u8(ys * h), cb: __alloc_u8(cs * mcuy * 8), cr: __alloc_u8(cs * mcuy * 8), y_stride: ys, c_stride: cs };
+  let sel = selectors(s.bpp);
+  let whole = s.width / 8;
+  let rest = w / 8 - whole;
+  let last = s.height - 1;
+  let row = s.width * s.bpp;
+  // The pixels of two rows from the last whole group of 8.
+  let side = rest * 8 * s.bpp;
+  let tail = __alloc_u8(side * 2);
+  let y = 0;
+  while (y < h) {
+    let y0 = at_most(y, last);
+    tail = edge(tail, 0, s, y0, whole * 8, w);
+    if (half) {
+      let y1 = at_most(y + 1, last);
+      tail = edge(tail, side, s, y1, whole * 8, w);
+      let cto = y / 2 * cs;
+      p = rows_420(p, s.pixels, y0 * row, y1 * row, whole, y * ys, cto, s.bpp, sel);
+      p = rows_420(p, tail, 0, side, rest, y * ys + whole * 8, cto + whole * 4, s.bpp, sel);
+      y += 2;
+    } else {
+      p = row_444(p, s.pixels, y0 * row, whole, y * ys, s.bpp, sel);
+      p = row_444(p, tail, 0, rest, y * ys + whole * 8, s.bpp, sel);
+      y += 1;
+    }
+  }
+  return p;
 }
 ```
 
@@ -1432,173 +1578,245 @@ const AC_CHROMA: i32 = 3;
 // point that Annex K keeps free, so that no code is all ones.
 const SYMBOLS: i32 = 257;
 
+// The tokens of the blocks so far, and the count of each symbol of each table.
+struct Tokens { list: i32[], counts: i32[] }
+
 // Each block of each component, in the order of the scan, as tokens. A
 // token is the table << 28, the symbol << 16 and the extra bits of the
 // value. The counts give how often each symbol of each table comes.
-function tokenize(y: [u8], cb: [u8], cr: [u8], mcux: i32, mcuy: i32, half: boolean, lm: [f64], cm: [f64]): (i32[], i32[]) {
-  let zz = zigzag();
-  let tokens: i32[] = [];
-  let counts = __alloc_i32(4 * SYMBOLS);
-  let buf: f64[] = [];
-  for i in 0..64 {
-    buf = buf.append(0.0);
-  }
-  let yw = if (half) { mcux * 16 } else { mcux * 8 };
-  let cw = mcux * 8;
+function tokenize(p: Planes, mcux: i32, mcuy: i32, half: boolean, lq: [f32], cq: [f32]): (i32[], i32[]) {
+  let zz = turned_zigzag();
+  let places = places_of(zz);
+  let out = Tokens { list: [], counts: __alloc_i32(4 * SYMBOLS) };
+  let work = __alloc_u8(512);
   let py = 0;
   let pb = 0;
   let pr = 0;
+  let blocks = if (half) { 4 } else { 1 };
+  let unit = if (half) { 16 } else { 8 };
   for my in 0..mcuy {
     for mx in 0..mcux {
-      if (half) {
-        for k in 0..4 {
-          buf = fdct(gather(buf, y, yw, mx * 16 + k % 2 * 8, my * 16 + k / 2 * 8));
-          let (t, c, p) = encode_block(tokens, counts, buf, lm, zz, py, DC_LUMA);
-          tokens = t;
-          counts = c;
-          py = p;
-        }
-      } else {
-        buf = fdct(gather(buf, y, yw, mx * 8, my * 8));
-        let (t, c, p) = encode_block(tokens, counts, buf, lm, zz, py, DC_LUMA);
-        tokens = t;
-        counts = c;
-        py = p;
+      let at = my * unit * p.y_stride + mx * unit;
+      for k in 0..blocks {
+        work = forward(work, p.y, at + k % 2 * 8 + k / 2 * 8 * p.y_stride, p.y_stride);
+        let (w, mask) = quantize(work, lq);
+        work = w;
+        out = encode_block(out, work, mask, zz, places, py, DC_LUMA);
+        py = coefficient(work, 0);
       }
-      buf = fdct(gather(buf, cb, cw, mx * 8, my * 8));
-      let (t1, c1, p1) = encode_block(tokens, counts, buf, cm, zz, pb, DC_CHROMA);
-      buf = fdct(gather(buf, cr, cw, mx * 8, my * 8));
-      let (t2, c2, p2) = encode_block(t1, c1, buf, cm, zz, pr, DC_CHROMA);
-      tokens = t2;
-      counts = c2;
-      pb = p1;
-      pr = p2;
+      let cat = (my * p.c_stride + mx) * 8;
+      work = forward(work, p.cb, cat, p.c_stride);
+      let (w1, mask1) = quantize(work, cq);
+      work = w1;
+      out = encode_block(out, work, mask1, zz, places, pb, DC_CHROMA);
+      pb = coefficient(work, 0);
+      work = forward(work, p.cr, cat, p.c_stride);
+      let (w2, mask2) = quantize(work, cq);
+      work = w2;
+      out = encode_block(out, work, mask2, zz, places, pr, DC_CHROMA);
+      pr = coefficient(work, 0);
     }
   }
-  return (tokens, counts);
+  return (out.list, out.counts);
 }
 
-// The 64 samples of the block at x0 and y0 of `plane`, less 128.
-function gather(own buf: f64[], plane: [u8], stride: i32, x0: i32, y0: i32): f64[] {
-  for y in 0..8 {
-    let row = (y0 + y) * stride + x0;
-    for x in 0..8 {
-      buf = buf.with(y * 8 + x, (plane[row + x] as i32 - 128) as f64);
-    }
+// The place of each coefficient in the zigzag order, for a turned block.
+function turned_zigzag(): i32[] {
+  let out: i32[] = [];
+  for k in zigzag() {
+    out = out.append(k % 8 * 8 + k / 8);
   }
-  return buf;
+  return out;
 }
 
-// The AAN forward transform of the block: each row, then each column.
-function fdct(own b: f64[]): f64[] {
-  for r in 0..8 {
-    b = fdct8(b, r * 8, 1);
+// The place in the zigzag order of each coefficient of a turned block.
+function places_of(zz: [i32]): i32[] {
+  let out = __alloc_i32(64);
+  for i in 0..64 {
+    out = out.with(zz[i], i);
   }
-  for c in 0..8 {
-    b = fdct8(b, c, 8);
-  }
-  return b;
+  return out;
 }
 
-// The transform of the eight values from `at`, `step` apart, in place.
-function fdct8(own b: f64[], at: i32, step: i32): f64[] {
-  let d0 = b[at];
-  let d1 = b[at + step];
-  let d2 = b[at + 2 * step];
-  let d3 = b[at + 3 * step];
-  let d4 = b[at + 4 * step];
-  let d5 = b[at + 5 * step];
-  let d6 = b[at + 6 * step];
-  let d7 = b[at + 7 * step];
-  let t0 = d0 + d7;
-  let t7 = d0 - d7;
-  let t1 = d1 + d6;
-  let t6 = d1 - d6;
-  let t2 = d2 + d5;
-  let t5 = d2 - d5;
-  let t3 = d3 + d4;
-  let t4 = d3 - d4;
-  let e10 = t0 + t3;
-  let e13 = t0 - t3;
-  let e11 = t1 + t2;
-  let e12 = t1 - t2;
-  b = b.with(at, e10 + e11);
-  b = b.with(at + 4 * step, e10 - e11);
-  let z1 = (e12 + e13) * 0.707106781;
-  b = b.with(at + 2 * step, e13 + z1);
-  b = b.with(at + 6 * step, e13 - z1);
+// The f32 lanes of `v`, less 256. The bits of a small integer plus those of
+// 2^23 are the value 2^23 plus the integer.
+@inline
+function centered(v: u32x4): f32x4 {
+  return __f32x4_from_bits(v + __u32x4_splat(1258291200u32)) - __f32x4_splat(8388864.0f32);
+}
+
+// The AAN forward transform of the block of `plane` at `at`: the columns, then
+// the rows. The coefficients go to `work` from byte 256, as turned f32 values.
+function forward(own work: u8[], plane: [u8], at: i32, stride: i32): u8[] {
+  let d0 = __u8x16_widen_lo(__u8x16_load_view(plane, at));
+  let d1 = __u8x16_widen_lo(__u8x16_load_view(plane, at + stride));
+  let d2 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 2 * stride));
+  let d3 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 3 * stride));
+  let d4 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 4 * stride));
+  let d5 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 5 * stride));
+  let d6 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 6 * stride));
+  let d7 = __u8x16_widen_lo(__u8x16_load_view(plane, at + 7 * stride));
+  // A sum of two samples has the level 256. A difference gets the same level,
+  // which keeps it above zero.
+  let level = __u16x8_splat(256);
+  let s0 = d0 + d7;
+  let s1 = d1 + d6;
+  let s2 = d2 + d5;
+  let s3 = d3 + d4;
+  let t4 = d3 + level - d4;
+  let t5 = d2 + level - d5;
+  let t6 = d1 + level - d6;
+  let t7 = d0 + level - d7;
+  work = even(centered(__u16x8_widen_lo(s0)), centered(__u16x8_widen_lo(s1)), centered(__u16x8_widen_lo(s2)), centered(__u16x8_widen_lo(s3)), work, 0);
+  work = even(centered(__u16x8_widen_hi(s0)), centered(__u16x8_widen_hi(s1)), centered(__u16x8_widen_hi(s2)), centered(__u16x8_widen_hi(s3)), work, 16);
+  work = odd(centered(__u16x8_widen_lo(t4)), centered(__u16x8_widen_lo(t5)), centered(__u16x8_widen_lo(t6)), centered(__u16x8_widen_lo(t7)), work, 0);
+  work = odd(centered(__u16x8_widen_hi(t4)), centered(__u16x8_widen_hi(t5)), centered(__u16x8_widen_hi(t6)), centered(__u16x8_widen_hi(t7)), work, 16);
+  return rows(rows(work, 0), 1);
+}
+
+// The second pass, for rows 0 to 3 or rows 4 to 7. The zips turn each group of
+// 4 by 4 lanes, so that each lane holds one row.
+function rows(own work: u8[], half: i32): u8[] {
+  let o = half * 128;
+  let a0 = __f32x4_load_bytes(work, o);
+  let a1 = __f32x4_load_bytes(work, o + 32);
+  let a2 = __f32x4_load_bytes(work, o + 64);
+  let a3 = __f32x4_load_bytes(work, o + 96);
+  let b0 = __f32x4_load_bytes(work, o + 16);
+  let b1 = __f32x4_load_bytes(work, o + 48);
+  let b2 = __f32x4_load_bytes(work, o + 80);
+  let b3 = __f32x4_load_bytes(work, o + 112);
+  let a02 = __f32x4_zip_lo(a0, a2);
+  let a13 = __f32x4_zip_lo(a1, a3);
+  let a46 = __f32x4_zip_hi(a0, a2);
+  let a57 = __f32x4_zip_hi(a1, a3);
+  let b02 = __f32x4_zip_lo(b0, b2);
+  let b13 = __f32x4_zip_lo(b1, b3);
+  let b46 = __f32x4_zip_hi(b0, b2);
+  let b57 = __f32x4_zip_hi(b1, b3);
+  let d0 = __f32x4_zip_lo(a02, a13);
+  let d1 = __f32x4_zip_hi(a02, a13);
+  let d2 = __f32x4_zip_lo(a46, a57);
+  let d3 = __f32x4_zip_hi(a46, a57);
+  let d4 = __f32x4_zip_lo(b02, b13);
+  let d5 = __f32x4_zip_hi(b02, b13);
+  let d6 = __f32x4_zip_lo(b46, b57);
+  let d7 = __f32x4_zip_hi(b46, b57);
+  let to = 256 + half * 16;
+  work = even(d0 + d7, d1 + d6, d2 + d5, d3 + d4, work, to);
+  return odd(d3 - d4, d2 - d5, d1 - d6, d0 - d7, work, to);
+}
+
+// The coefficients 0, 2, 4 and 6 of four transforms, from the sums of the
+// values 0 and 7, 1 and 6, 2 and 5, and 3 and 4. Coefficient `k` goes to byte
+// at + 32 * k.
+function even(s0: f32x4, s1: f32x4, s2: f32x4, s3: f32x4, own work: u8[], at: i32): u8[] {
+  let e10 = s0 + s3;
+  let e13 = s0 - s3;
+  let e11 = s1 + s2;
+  let e12 = s1 - s2;
+  let z1 = (e12 + e13) * __f32x4_splat(0.707106781f32);
+  work = __f32x4_with_bytes(work, at, e10 + e11);
+  work = __f32x4_with_bytes(work, at + 64, e13 + z1);
+  work = __f32x4_with_bytes(work, at + 128, e10 - e11);
+  return __f32x4_with_bytes(work, at + 192, e13 - z1);
+}
+
+// The coefficients 1, 3, 5 and 7, from the differences of the values 3 and 4,
+// 2 and 5, 1 and 6, and 0 and 7.
+function odd(t4: f32x4, t5: f32x4, t6: f32x4, t7: f32x4, own work: u8[], at: i32): u8[] {
   let o10 = t4 + t5;
-  let o11 = t5 + t6;
   let o12 = t6 + t7;
-  let z5 = (o10 - o12) * 0.382683433;
-  let z2 = 0.5411961 * o10 + z5;
-  let z4 = 1.306562965 * o12 + z5;
-  let z3 = o11 * 0.707106781;
+  let z5 = (o10 - o12) * __f32x4_splat(0.382683433f32);
+  let z2 = o10 * __f32x4_splat(0.5411961f32) + z5;
+  let z4 = o12 * __f32x4_splat(1.306562965f32) + z5;
+  let z3 = (t5 + t6) * __f32x4_splat(0.707106781f32);
   let z11 = t7 + z3;
   let z13 = t7 - z3;
-  b = b.with(at + 5 * step, z13 + z2);
-  b = b.with(at + 3 * step, z13 - z2);
-  b = b.with(at + step, z11 + z4);
-  return b.with(at + 7 * step, z11 - z4);
+  work = __f32x4_with_bytes(work, at + 32, z11 + z4);
+  work = __f32x4_with_bytes(work, at + 96, z13 - z2);
+  work = __f32x4_with_bytes(work, at + 160, z13 + z2);
+  return __f32x4_with_bytes(work, at + 224, z11 - z4);
+}
+
+// Four coefficients at `at` of `work` times `factor`, rounded, plus 32768. The
+// low bits of the sum with 1.5 * 2^23 are the integer, also below zero.
+@inline
+function rounded(work: u8[], at: i32, factor: f32x4): u32x4 {
+  let sum = __f32x4_load_bytes(work, at) * factor + __f32x4_splat(12582912.0f32);
+  return __f32x4_to_bits(sum) - __u32x4_splat(1262452736u32);
+}
+
+// Divides the coefficients at byte 256 of `work` by their quantizers. The results, plus
+// 32768, take 16 bits each at the start of `work`. Bit k of the mask is set
+// when coefficient k is not zero.
+function quantize(own work: u8[], factors: [f32]): (u8[], u64) {
+  let mask = 0u64;
+  let zero = __u16x8_splat(32768);
+  for row in 0..8 {
+    let v = __u32x4_narrow(
+      rounded(work, 256 + row * 32, __f32x4_load_view(factors, row * 8)),
+      rounded(work, 272 + row * 32, __f32x4_load_view(factors, row * 8 + 4)),
+    );
+    work = __u16x8_with(work, row * 16, v);
+    mask |= __u16x8_bitmask(__u16x8_ne(v, zero)) as u64 << (row * 8) as u64;
+  }
+  return (work, mask);
+}
+
+// Coefficient `k` from the results of `quantize`.
+@inline
+function coefficient(work: [u8], k: i32): i32 {
+  return (work[2 * k] as i32 | work[2 * k + 1] as i32 << 8) - 32768;
 }
 
 // The count of bits of the magnitude of `v`.
+@inline
 function magnitude(v: i32): i32 {
   let a = if (v < 0) { -v } else { v };
-  let n = 0;
-  while (a > 0) {
-    a >>= 1;
-    n += 1;
-  }
-  return n;
+  return 32 - __clz32(a as u32);
 }
 
-// The token of `symbol` in `table` with the value `v` of `size` bits.
-function token(table: i32, symbol: i32, v: i32, size: i32): i32 {
+// Adds the token of `symbol` in `table` with the value `v` of `size` bits.
+@inline
+function add_token(own t: Tokens, table: i32, symbol: i32, v: i32, size: i32): Tokens {
   let bits = if (v < 0) { v + (1 << size) - 1 } else { v };
-  return table << 28 | symbol << 16 | bits & 65535;
+  let at = table * SYMBOLS + symbol;
+  return Tokens { list: t.list.append(table << 28 | symbol << 16 | bits & 65535), counts: t.counts.with(at, t.counts[at] + 1) };
 }
 
-// Quantizes the transformed block `b` and adds its tokens. `pred` is the
-// DC value of the block before it in the component. It gives the tokens,
-// the counts and the DC value of this block.
-function encode_block(own tokens: i32[], own counts: i32[], b: [f64], mul: [f64], zz: [i32], pred: i32, dc_table: i32): (i32[], i32[], i32) {
+// Adds the tokens of the quantized block `work`. `pred` is the DC value of the
+// block before it in the component.
+function encode_block(own t: Tokens, work: [u8], mask: u64, zz: [i32], places: [i32], pred: i32, dc_table: i32): Tokens {
   let ac_table = dc_table + 1;
-  let dc = quantize(b[0] * mul[0]);
-  let diff = dc - pred;
+  let diff = coefficient(work, 0) - pred;
   let size = magnitude(diff);
-  tokens = tokens.append(token(dc_table, size, diff, size));
-  counts = counts.with(dc_table * SYMBOLS + size, counts[dc_table * SYMBOLS + size] + 1);
-  let run = 0;
-  for i in 1..64 {
-    let k = zz[i];
-    let v = quantize(b[k] * mul[k]);
-    if (v == 0) {
-      run += 1;
-    } else {
-      while (run > 15) {
-        tokens = tokens.append(token(ac_table, 240, 0, 0));
-        counts = counts.with(ac_table * SYMBOLS + 240, counts[ac_table * SYMBOLS + 240] + 1);
-        run -= 16;
-      }
-      let s = magnitude(v);
-      let symbol = run << 4 | s;
-      tokens = tokens.append(token(ac_table, symbol, v, s));
-      counts = counts.with(ac_table * SYMBOLS + symbol, counts[ac_table * SYMBOLS + symbol] + 1);
-      run = 0;
+  t = add_token(t, dc_table, size, diff, size);
+  // The mask of the AC coefficients in the zigzag order.
+  let natural = mask >> 1 << 1;
+  let order = 0u64;
+  while (natural != 0u64) {
+    order |= 1u64 << places[__ctz64(natural)] as u64;
+    natural &= natural - 1u64;
+  }
+  let before = 0;
+  while (order != 0u64) {
+    let i = __ctz64(order);
+    order &= order - 1u64;
+    let run = i - before - 1;
+    before = i;
+    while (run > 15) {
+      t = add_token(t, ac_table, 240, 0, 0);
+      run -= 16;
     }
+    let v = coefficient(work, zz[i]);
+    let s = magnitude(v);
+    t = add_token(t, ac_table, run << 4 | s, v, s);
   }
-  if (run > 0) {
-    tokens = tokens.append(token(ac_table, 0, 0, 0));
-    counts = counts.with(ac_table * SYMBOLS, counts[ac_table * SYMBOLS] + 1);
+  if (before < 63) {
+    t = add_token(t, ac_table, 0, 0, 0);
   }
-  return (tokens, counts, dc);
-}
-
-// `v` rounded to the nearest integer, with a half away from zero rounded
-// up, as in the Independent JPEG Group code.
-function quantize(v: f64): i32 {
-  return (v + 16384.5).floor() as i32 - 16384;
+  return t;
 }
 ```
 
@@ -1779,43 +1997,52 @@ function headers(width: i32, height: i32, half: boolean, lq: [i32], cq: [i32], t
 // The entropy-coded data of the tokens: each code, then its extra bits.
 // A byte 255 takes a 0 after it, and the last byte ends with one bits.
 function scan_bytes(own out: u8[], tokens: [i32], tables: [Table]): u8[] {
-  let codes: i32[] = [];
-  let sizes: i32[] = [];
-  for t in tables {
-    for i in 0..256 {
-      codes = codes.append(t.codes[i]);
-      sizes = sizes.append(t.sizes[i]);
-    }
-  }
-  let acc = 0i64;
-  let n = 0;
-  for tk in tokens {
-    let table = tk >> 28;
-    let symbol = tk >> 16 & 255;
-    let at = table * 256 + symbol;
-    let extra = if (table % 2 == 0) { symbol } else { symbol & 15 };
-    acc = acc << sizes[at] as i64 | codes[at] as i64;
-    n += sizes[at];
-    if (extra > 0) {
-      acc = acc << extra as i64 | (tk & (1 << extra) - 1) as i64;
-      n += extra;
-    }
-    while (n >= 8) {
-      n -= 8;
-      let byte = (acc >> n as i64 & 255i64) as i32;
-      out = out.append(byte as u8);
-      if (byte == 255) {
-        out = out.append(0u8);
+  // For the table and the symbol of a token: the code << 10, the count of
+  // extra bits << 5, and the count of bits of the code and the extra bits.
+  let entries = __alloc_i32(1024);
+  for t in 0..4 {
+    for symbol in 0..256 {
+      let extra = if (t % 2 == 0) { symbol } else { symbol & 15 };
+      if (tables[t].sizes[symbol] > 0) {
+        entries = entries.with(t * 256 + symbol, tables[t].codes[symbol] << 10 | extra << 5 | tables[t].sizes[symbol] + extra);
       }
     }
-    acc &= (1i64 << n as i64) - 1i64;
+  }
+  // The low `n` bits of `acc` wait for the output. The bits above them are
+  // already written.
+  let acc = 0u64;
+  let n = 0;
+  for tk in tokens {
+    let entry = entries[tk >> 28 << 8 | tk >> 16 & 255];
+    let extra = entry >> 5 & 31;
+    let size = entry & 31;
+    acc = acc << size as u64 | (entry >> 10 << extra | tk & (1 << extra) - 1) as u64;
+    n += size;
+    if (n >= 32) {
+      n -= 32;
+      let word = (acc >> n as u64) as u32;
+      if ((~word - 16843009u32 & word & 2155905152u32) == 0u32) {
+        out = out.append((word >> 24) as u8).append((word >> 16) as u8).append((word >> 8) as u8).append(word as u8);
+      } else {
+        out = put_stuffed(put_stuffed(put_stuffed(put_stuffed(out, word >> 24), word >> 16), word >> 8), word);
+      }
+    }
+  }
+  while (n >= 8) {
+    n -= 8;
+    out = put_stuffed(out, (acc >> n as u64) as u32);
   }
   if (n > 0) {
-    let byte = (acc as i32 << 8 - n | (1 << 8 - n) - 1) & 255;
-    out = out.append(byte as u8);
-    if (byte == 255) {
-      out = out.append(0u8);
-    }
+    out = put_stuffed(out, acc as u32 << (8 - n) as u32 | (1 << 8 - n) as u32 - 1u32);
+  }
+  return out;
+}
+
+// Adds the low byte of `v`, and a 0 after a byte 255.
+function put_stuffed(own out: u8[], v: u32): u8[] {
+  out = out.append(v as u8);
+  if (v as u8 == 255u8) {
+    out = out.append(0u8);
   }
   return out;
 }

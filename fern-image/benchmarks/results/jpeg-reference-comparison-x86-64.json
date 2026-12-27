@@ -4,24 +4,26 @@
  "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
  "pinned_cpu": 3,
  "load_before": [
-  1.423828125,
-  0.8779296875,
-  0.4296875
+  1.7255859375,
+  0.69287109375,
+  0.26025390625
  ],
  "load_after": [
-  1.32958984375,
-  0.884765625,
-  0.43994140625
+  1.564453125,
+  0.708984375,
+  0.2734375
  ],
- "fern_version": "fern 4cc569818a14-dirty",
- "fern_sha256": "12eda95605471a6f52c740864e18840b76104fa855a2695a63f4ba9833c3e224",
- "std_jpeg_sha256": "6a30026ae27066c5cc14b125546627bb6cda8a951d0be8efc0c74bf67c813aaf",
+ "fern_version": "fern d4bf2164657b-dirty",
+ "fern_sha256": "c5024f7a49b46f9c2df37cbaf55b712ba022eb4c51700a3c9e0f1b1cc1140f30",
+ "std_jpeg_sha256": "f66c6526696394f22d3d597b193e3044205d26d66e9db510f0a0dddbd519f750",
  "cc_version": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0",
  "libjpeg_turbo_version": "2.1.5",
  "mozjpeg_package_sha256": "aee20943cae353f28271e042415fac42876e6dd553310d1d406442ee2a097f9c",
  "iterations": 20,
  "trials": 4,
- "max_difference": 4,
+ "max_difference": {
+  "fern-image": 4
+ },
  "images": {
   "ulc-readme": "0a563be7e30194dfa139d900b447a2a5294e61ca114dc469247b6ca1067c80bb",
   "astronaut": "a8c429c18afa7b0fd5673e598d73a21225d94c864a71bbb3885126fdecb41071",
@@ -37,8 +39,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 45824,
-   "median_ns": 49256,
+   "min_ns": 45764,
+   "median_ns": 49978,
    "largest_difference": 0
   },
   {
@@ -49,8 +51,8 @@
    "quality": 75,
    "implementation": "fern-image",
    "calls": 16,
-   "min_ns": 418238,
-   "median_ns": 444780,
+   "min_ns": 424962,
+   "median_ns": 559064,
    "largest_difference": 1
   },
   {
@@ -61,8 +63,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 44220,
-   "median_ns": 48894,
+   "min_ns": 44389,
+   "median_ns": 47358,
    "largest_difference": 0
   },
   {
@@ -73,8 +75,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 33608,
-   "median_ns": 34292,
+   "min_ns": 33629,
+   "median_ns": 34494,
    "largest_difference": 0
   },
   {
@@ -85,8 +87,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 41492,
-   "median_ns": 47968,
+   "min_ns": 42416,
+   "median_ns": 46826,
    "largest_difference": 0
   },
   {
@@ -97,8 +99,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 105739,
-   "median_ns": 117386,
+   "min_ns": 105198,
+   "median_ns": 125213,
    "largest_difference": 0
   },
   {
@@ -109,8 +111,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 81056,
-   "median_ns": 90105,
+   "min_ns": 80157,
+   "median_ns": 91452,
    "largest_difference": 0
   },
   {
@@ -121,8 +123,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 79875,
-   "median_ns": 88599,
+   "min_ns": 82578,
+   "median_ns": 107060,
    "largest_difference": 0
   },
   {
@@ -133,8 +135,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 63668,
-   "median_ns": 78600,
+   "min_ns": 67158,
+   "median_ns": 95096,
    "largest_difference": 0
   },
   {
@@ -145,8 +147,8 @@
    "quality": 50,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 166516,
-   "median_ns": 172778,
+   "min_ns": 69072,
+   "median_ns": 72194,
    "bytes": 1991,
    "psnr_db": 28.103
   },
@@ -158,8 +160,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 55223,
-   "median_ns": 59164,
+   "min_ns": 55321,
+   "median_ns": 58974,
    "bytes": 2010,
    "psnr_db": 28.118
   },
@@ -171,8 +173,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 102716,
-   "median_ns": 111412,
+   "min_ns": 102043,
+   "median_ns": 109464,
    "bytes": 2010,
    "psnr_db": 28.118
   },
@@ -184,8 +186,8 @@
    "quality": 50,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 36023,
-   "median_ns": 41684,
+   "min_ns": 36048,
+   "median_ns": 41130,
    "bytes": 2010,
    "psnr_db": 28.118
   },
@@ -197,8 +199,8 @@
    "quality": 50,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 965035,
-   "median_ns": 998082,
+   "min_ns": 964675,
+   "median_ns": 984434,
    "bytes": 1552,
    "psnr_db": 23.474
   },
@@ -210,10 +212,10 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 184524,
-   "median_ns": 193257,
+   "min_ns": 75696,
+   "median_ns": 80509,
    "bytes": 2581,
-   "psnr_db": 33.159
+   "psnr_db": 33.155
   },
   {
    "operation": "encode",
@@ -223,8 +225,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 59919,
-   "median_ns": 63620,
+   "min_ns": 60554,
+   "median_ns": 63658,
    "bytes": 2597,
    "psnr_db": 33.159
   },
@@ -236,8 +238,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 108658,
-   "median_ns": 117235,
+   "min_ns": 108121,
+   "median_ns": 115796,
    "bytes": 2597,
    "psnr_db": 33.159
   },
@@ -249,8 +251,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 43665,
-   "median_ns": 50625,
+   "min_ns": 45100,
+   "median_ns": 49912,
    "bytes": 2597,
    "psnr_db": 33.159
   },
@@ -262,8 +264,8 @@
    "quality": 75,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 1373865,
-   "median_ns": 1428676,
+   "min_ns": 1359471,
+   "median_ns": 1400520,
    "bytes": 2074,
    "psnr_db": 27.342
   },
@@ -275,8 +277,8 @@
    "quality": 90,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 197019,
-   "median_ns": 207435,
+   "min_ns": 83553,
+   "median_ns": 90332,
    "bytes": 3381,
    "psnr_db": 40.902
   },
@@ -288,8 +290,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 63702,
-   "median_ns": 75664,
+   "min_ns": 64072,
+   "median_ns": 79216,
    "bytes": 3404,
    "psnr_db": 40.945
   },
@@ -301,8 +303,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 111377,
-   "median_ns": 131370,
+   "min_ns": 110241,
+   "median_ns": 133978,
    "bytes": 3404,
    "psnr_db": 40.945
   },
@@ -314,8 +316,8 @@
    "quality": 90,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 52640,
-   "median_ns": 59678,
+   "min_ns": 52581,
+   "median_ns": 71346,
    "bytes": 3404,
    "psnr_db": 40.945
   },
@@ -327,8 +329,8 @@
    "quality": 90,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 1742393,
-   "median_ns": 1807210,
+   "min_ns": 1752218,
+   "median_ns": 2231909,
    "bytes": 2871,
    "psnr_db": 32.533
   },
@@ -340,8 +342,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 1825893,
-   "median_ns": 1893770,
+   "min_ns": 1815939,
+   "median_ns": 1880394,
    "largest_difference": 0
   },
   {
@@ -352,8 +354,8 @@
    "quality": 75,
    "implementation": "fern-image",
    "calls": 16,
-   "min_ns": 11344837,
-   "median_ns": 11528845,
+   "min_ns": 11387566,
+   "median_ns": 11434335,
    "largest_difference": 3
   },
   {
@@ -364,8 +366,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 732460,
-   "median_ns": 776912,
+   "min_ns": 710887,
+   "median_ns": 768425,
    "largest_difference": 0
   },
   {
@@ -376,8 +378,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 1043349,
-   "median_ns": 1072391,
+   "min_ns": 1043129,
+   "median_ns": 1073020,
    "largest_difference": 0
   },
   {
@@ -388,8 +390,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 764882,
-   "median_ns": 812070,
+   "min_ns": 720294,
+   "median_ns": 766558,
    "largest_difference": 0
   },
   {
@@ -400,8 +402,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 3332271,
-   "median_ns": 3440592,
+   "min_ns": 3327695,
+   "median_ns": 3397626,
    "largest_difference": 0
   },
   {
@@ -412,8 +414,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1936119,
-   "median_ns": 2044284,
+   "min_ns": 1939655,
+   "median_ns": 2002092,
    "largest_difference": 0
   },
   {
@@ -424,8 +426,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 2221964,
-   "median_ns": 2283716,
+   "min_ns": 2223981,
+   "median_ns": 2265597,
    "largest_difference": 0
   },
   {
@@ -436,8 +438,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1976384,
-   "median_ns": 2069696,
+   "min_ns": 1959638,
+   "median_ns": 2025069,
    "largest_difference": 0
   },
   {
@@ -448,10 +450,10 @@
    "quality": 50,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 4021250,
-   "median_ns": 4086641,
-   "bytes": 27009,
-   "psnr_db": 32.055
+   "min_ns": 1236140,
+   "median_ns": 1266798,
+   "bytes": 27013,
+   "psnr_db": 32.056
   },
   {
    "operation": "encode",
@@ -461,8 +463,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1174917,
-   "median_ns": 1202736,
+   "min_ns": 1180064,
+   "median_ns": 1208941,
    "bytes": 27092,
    "psnr_db": 32.063
   },
@@ -474,8 +476,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 3658291,
-   "median_ns": 3703956,
+   "min_ns": 3662936,
+   "median_ns": 3709433,
    "bytes": 27092,
    "psnr_db": 32.063
   },
@@ -487,8 +489,8 @@
    "quality": 50,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1431936,
-   "median_ns": 1485132,
+   "min_ns": 1419849,
+   "median_ns": 1475310,
    "bytes": 27092,
    "psnr_db": 32.063
   },
@@ -500,8 +502,8 @@
    "quality": 50,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 12651595,
-   "median_ns": 12793880,
+   "min_ns": 12522181,
+   "median_ns": 12702678,
    "bytes": 21646,
    "psnr_db": 31.407
   },
@@ -513,10 +515,10 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 4493823,
-   "median_ns": 4557986,
-   "bytes": 39568,
-   "psnr_db": 33.999
+   "min_ns": 1432712,
+   "median_ns": 1510959,
+   "bytes": 39572,
+   "psnr_db": 34.0
   },
   {
    "operation": "encode",
@@ -526,8 +528,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1401924,
-   "median_ns": 1437286,
+   "min_ns": 1397639,
+   "median_ns": 1447544,
    "bytes": 39713,
    "psnr_db": 34.001
   },
@@ -539,8 +541,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 4111328,
-   "median_ns": 4156052,
+   "min_ns": 4104462,
+   "median_ns": 4155164,
    "bytes": 39713,
    "psnr_db": 34.001
   },
@@ -552,8 +554,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1657843,
-   "median_ns": 1705283,
+   "min_ns": 1650911,
+   "median_ns": 1714413,
    "bytes": 39713,
    "psnr_db": 34.001
   },
@@ -565,8 +567,8 @@
    "quality": 75,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 17445540,
-   "median_ns": 17561197,
+   "min_ns": 17289126,
+   "median_ns": 17547396,
    "bytes": 32943,
    "psnr_db": 33.556
   },
@@ -578,9 +580,9 @@
    "quality": 90,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 5447039,
-   "median_ns": 5555867,
-   "bytes": 66066,
+   "min_ns": 1865374,
+   "median_ns": 1903102,
+   "bytes": 66055,
    "psnr_db": 36.682
   },
   {
@@ -591,8 +593,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 2002030,
-   "median_ns": 2052702,
+   "min_ns": 2013340,
+   "median_ns": 2054924,
    "bytes": 66489,
    "psnr_db": 36.691
   },
@@ -604,8 +606,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 4729969,
-   "median_ns": 4786818,
+   "min_ns": 4727156,
+   "median_ns": 4805273,
    "bytes": 66489,
    "psnr_db": 36.691
   },
@@ -617,8 +619,8 @@
    "quality": 90,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 2131622,
-   "median_ns": 2189354,
+   "min_ns": 2128825,
+   "median_ns": 2200733,
    "bytes": 66489,
    "psnr_db": 36.691
   },
@@ -630,8 +632,8 @@
    "quality": 90,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 26478099,
-   "median_ns": 26677599,
+   "min_ns": 26281235,
+   "median_ns": 26406215,
    "bytes": 56006,
    "psnr_db": 36.227
   },
@@ -643,8 +645,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 975492,
-   "median_ns": 1001706,
+   "min_ns": 979240,
+   "median_ns": 1015500,
    "largest_difference": 0
   },
   {
@@ -655,8 +657,8 @@
    "quality": 75,
    "implementation": "fern-image",
    "calls": 16,
-   "min_ns": 6071878,
-   "median_ns": 6196478,
+   "min_ns": 5996421,
+   "median_ns": 6150036,
    "largest_difference": 3
   },
   {
@@ -667,8 +669,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 416410,
-   "median_ns": 464384,
+   "min_ns": 433028,
+   "median_ns": 458397,
    "largest_difference": 0
   },
   {
@@ -679,8 +681,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 538268,
-   "median_ns": 575556,
+   "min_ns": 538498,
+   "median_ns": 563432,
    "largest_difference": 0
   },
   {
@@ -691,8 +693,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 441077,
-   "median_ns": 473254,
+   "min_ns": 406575,
+   "median_ns": 446670,
    "largest_difference": 0
   },
   {
@@ -703,8 +705,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 1752929,
-   "median_ns": 1814148,
+   "min_ns": 1748103,
+   "median_ns": 1809429,
    "largest_difference": 0
   },
   {
@@ -715,8 +717,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1018771,
-   "median_ns": 1046960,
+   "min_ns": 1016281,
+   "median_ns": 1038728,
    "largest_difference": 0
   },
   {
@@ -727,8 +729,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 1157885,
-   "median_ns": 1183282,
+   "min_ns": 1158465,
+   "median_ns": 1179156,
    "largest_difference": 0
   },
   {
@@ -739,8 +741,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 994929,
-   "median_ns": 1015386,
+   "min_ns": 992469,
+   "median_ns": 1018619,
    "largest_difference": 0
   },
   {
@@ -751,10 +753,10 @@
    "quality": 50,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 2130652,
-   "median_ns": 2178009,
-   "bytes": 12983,
-   "psnr_db": 33.896
+   "min_ns": 669373,
+   "median_ns": 694100,
+   "bytes": 12973,
+   "psnr_db": 33.894
   },
   {
    "operation": "encode",
@@ -764,8 +766,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 666767,
-   "median_ns": 697450,
+   "min_ns": 663384,
+   "median_ns": 702744,
    "bytes": 13024,
    "psnr_db": 33.9
   },
@@ -777,8 +779,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 2041721,
-   "median_ns": 2089646,
+   "min_ns": 2042782,
+   "median_ns": 2084622,
    "bytes": 13024,
    "psnr_db": 33.9
   },
@@ -790,8 +792,8 @@
    "quality": 50,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 710810,
-   "median_ns": 767910,
+   "min_ns": 709629,
+   "median_ns": 753332,
    "bytes": 13024,
    "psnr_db": 33.9
   },
@@ -803,8 +805,8 @@
    "quality": 50,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 6194502,
-   "median_ns": 6380244,
+   "min_ns": 6221604,
+   "median_ns": 6308406,
    "bytes": 9772,
    "psnr_db": 33.181
   },
@@ -816,10 +818,10 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 2420021,
-   "median_ns": 2467484,
-   "bytes": 20089,
-   "psnr_db": 35.967
+   "min_ns": 788983,
+   "median_ns": 819188,
+   "bytes": 20088,
+   "psnr_db": 35.968
   },
   {
    "operation": "encode",
@@ -829,8 +831,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 804512,
-   "median_ns": 834208,
+   "min_ns": 806426,
+   "median_ns": 833556,
    "bytes": 20142,
    "psnr_db": 35.973
   },
@@ -842,8 +844,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 2220408,
-   "median_ns": 2255938,
+   "min_ns": 2220501,
+   "median_ns": 2269096,
    "bytes": 20142,
    "psnr_db": 35.973
   },
@@ -855,8 +857,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 855292,
-   "median_ns": 890513,
+   "min_ns": 857810,
+   "median_ns": 896884,
    "bytes": 20142,
    "psnr_db": 35.973
   },
@@ -868,8 +870,8 @@
    "quality": 75,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 8797493,
-   "median_ns": 8902430,
+   "min_ns": 8800984,
+   "median_ns": 8885658,
    "bytes": 15927,
    "psnr_db": 35.421
   },
@@ -881,10 +883,10 @@
    "quality": 90,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 2940762,
-   "median_ns": 2994876,
-   "bytes": 34240,
-   "psnr_db": 39.071
+   "min_ns": 1049413,
+   "median_ns": 1087982,
+   "bytes": 34237,
+   "psnr_db": 39.07
   },
   {
    "operation": "encode",
@@ -894,8 +896,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1069391,
-   "median_ns": 1095888,
+   "min_ns": 1069244,
+   "median_ns": 1416639,
    "bytes": 34306,
    "psnr_db": 39.071
   },
@@ -907,8 +909,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 2537912,
-   "median_ns": 2591019,
+   "min_ns": 2548756,
+   "median_ns": 2640978,
    "bytes": 34306,
    "psnr_db": 39.071
   },
@@ -920,8 +922,8 @@
    "quality": 90,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1124201,
-   "median_ns": 1152862,
+   "min_ns": 1122316,
+   "median_ns": 1170410,
    "bytes": 34306,
    "psnr_db": 39.071
   },
@@ -933,8 +935,8 @@
    "quality": 90,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 13574445,
-   "median_ns": 13679179,
+   "min_ns": 13575913,
+   "median_ns": 13711502,
    "bytes": 28728,
    "psnr_db": 38.508
   },
@@ -946,8 +948,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 1877020,
-   "median_ns": 1959612,
+   "min_ns": 1896864,
+   "median_ns": 1958208,
    "largest_difference": 0
   },
   {
@@ -958,8 +960,8 @@
    "quality": 75,
    "implementation": "fern-image",
    "calls": 16,
-   "min_ns": 11308808,
-   "median_ns": 11430719,
+   "min_ns": 11388832,
+   "median_ns": 11914019,
    "largest_difference": 3
   },
   {
@@ -970,8 +972,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 734307,
-   "median_ns": 770767,
+   "min_ns": 723629,
+   "median_ns": 761060,
    "largest_difference": 0
   },
   {
@@ -982,8 +984,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 1044961,
-   "median_ns": 1065154,
+   "min_ns": 1046461,
+   "median_ns": 1085578,
    "largest_difference": 0
   },
   {
@@ -994,8 +996,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 727869,
-   "median_ns": 775556,
+   "min_ns": 713906,
+   "median_ns": 750044,
    "largest_difference": 0
   },
   {
@@ -1006,8 +1008,8 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 3348097,
-   "median_ns": 3439232,
+   "min_ns": 3339011,
+   "median_ns": 3414140,
    "largest_difference": 0
   },
   {
@@ -1018,8 +1020,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 2092137,
-   "median_ns": 2145122,
+   "min_ns": 2090497,
+   "median_ns": 2155408,
    "largest_difference": 0
   },
   {
@@ -1030,8 +1032,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 2215674,
-   "median_ns": 2264978,
+   "min_ns": 2205156,
+   "median_ns": 2278632,
    "largest_difference": 0
   },
   {
@@ -1042,8 +1044,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 2036145,
-   "median_ns": 2098456,
+   "min_ns": 2019454,
+   "median_ns": 2093109,
    "largest_difference": 0
   },
   {
@@ -1054,9 +1056,9 @@
    "quality": 50,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 3868483,
-   "median_ns": 3934280,
-   "bytes": 26443,
+   "min_ns": 1219624,
+   "median_ns": 1249634,
+   "bytes": 26434,
    "psnr_db": 30.503
   },
   {
@@ -1067,8 +1069,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1161515,
-   "median_ns": 1191378,
+   "min_ns": 1162436,
+   "median_ns": 1197264,
    "bytes": 26362,
    "psnr_db": 30.503
   },
@@ -1080,8 +1082,8 @@
    "quality": 50,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 3461966,
-   "median_ns": 3501235,
+   "min_ns": 3463646,
+   "median_ns": 3538008,
    "bytes": 26362,
    "psnr_db": 30.503
   },
@@ -1093,8 +1095,8 @@
    "quality": 50,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1396189,
-   "median_ns": 1443410,
+   "min_ns": 1389258,
+   "median_ns": 1429896,
    "bytes": 26362,
    "psnr_db": 30.503
   },
@@ -1106,8 +1108,8 @@
    "quality": 50,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 12111429,
-   "median_ns": 12233586,
+   "min_ns": 12069691,
+   "median_ns": 12176298,
    "bytes": 20226,
    "psnr_db": 29.888
   },
@@ -1119,10 +1121,10 @@
    "quality": 75,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 4453351,
-   "median_ns": 4520629,
-   "bytes": 40912,
-   "psnr_db": 32.432
+   "min_ns": 1456380,
+   "median_ns": 1493763,
+   "bytes": 40917,
+   "psnr_db": 32.433
   },
   {
    "operation": "encode",
@@ -1132,8 +1134,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 1439703,
-   "median_ns": 1470948,
+   "min_ns": 1443446,
+   "median_ns": 1483388,
    "bytes": 40865,
    "psnr_db": 32.431
   },
@@ -1145,8 +1147,8 @@
    "quality": 75,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 3967793,
-   "median_ns": 4012742,
+   "min_ns": 3969045,
+   "median_ns": 4016842,
    "bytes": 40865,
    "psnr_db": 32.431
   },
@@ -1158,8 +1160,8 @@
    "quality": 75,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 1671257,
-   "median_ns": 1732690,
+   "min_ns": 1673121,
+   "median_ns": 1721496,
    "bytes": 40865,
    "psnr_db": 32.431
   },
@@ -1171,8 +1173,8 @@
    "quality": 75,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 17724156,
-   "median_ns": 17848296,
+   "min_ns": 17730603,
+   "median_ns": 17851874,
    "bytes": 33174,
    "psnr_db": 31.775
   },
@@ -1184,10 +1186,10 @@
    "quality": 90,
    "implementation": "std/jpeg",
    "calls": 80,
-   "min_ns": 5590433,
-   "median_ns": 5691846,
-   "bytes": 71220,
-   "psnr_db": 35.508
+   "min_ns": 1950295,
+   "median_ns": 2015810,
+   "bytes": 71188,
+   "psnr_db": 35.507
   },
   {
    "operation": "encode",
@@ -1197,8 +1199,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo",
    "calls": 80,
-   "min_ns": 2108402,
-   "median_ns": 2154018,
+   "min_ns": 2105057,
+   "median_ns": 2202906,
    "bytes": 71303,
    "psnr_db": 35.505
   },
@@ -1210,8 +1212,8 @@
    "quality": 90,
    "implementation": "libjpeg-turbo-scalar",
    "calls": 80,
-   "min_ns": 4698707,
-   "median_ns": 4752783,
+   "min_ns": 4687260,
+   "median_ns": 4760125,
    "bytes": 71303,
    "psnr_db": 35.505
   },
@@ -1223,8 +1225,8 @@
    "quality": 90,
    "implementation": "mozjpeg",
    "calls": 80,
-   "min_ns": 2248522,
-   "median_ns": 2315104,
+   "min_ns": 2232686,
+   "median_ns": 2272112,
    "bytes": 71303,
    "psnr_db": 35.505
   },
@@ -1236,8 +1238,8 @@
    "quality": 90,
    "implementation": "mozjpeg-default",
    "calls": 16,
-   "min_ns": 31357804,
-   "median_ns": 31674466,
+   "min_ns": 31431986,
+   "median_ns": 31611130,
    "bytes": 59811,
    "psnr_db": 34.51
   }
