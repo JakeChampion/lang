@@ -14,6 +14,8 @@ A value in an object can be a reference to an indirect object. `Document.resolve
 
 The pages of a document are the leaves of a tree, and a node of the tree gives some values to the pages below it. `open` reads the nodes of the tree, and it does not read the pages. `Document.page_count()` is the number of the pages. `Document.page(index)` reads one page and gives a `Page`: its boxes, its rotation, its resources and the numbers of its content streams. `Document.contents(page)` gives the bytes of the content of a page.
 
+The *content* of a page is a list of operations. An operation is its operands and then its operator. `Document.contents(page)` gives the bytes of the content, and `operation_at(content, at)` reads one operation. `std/pdf/text` reads the text of a page from its operations.
+
 `text(bytes)` gives the text of a text string, for example a title. `Document.info()` gives the title, the author and the creator.
 
 ## Contracts
@@ -37,6 +39,8 @@ The pages of a document are the leaves of a tree, and a node of the tree gives s
 - A page with no `MediaBox` has a box of 612 by 792 points. The crop box of a page is in its media box. The rotation is 0, 90, 180 or 270.
 - An object is one page at most. A tree with a loop does not repeat a page.
 - A node whose `Count` is the number of its `Kids` has only pages below it, and `open` does not read those objects. `Document.page` reads the object of a page as a page, also when the object is not one.
+- `operation_at` reads content that has errors. An operand with an error is not an operand of the operation, and the next operand or operator starts at the byte of the error. A string, an array or a dictionary with no end stops the content.
+- An inline image is the operation `BI`. Its operands are the dictionary of the image and the bytes of the image. The bytes go to the first `EI` that has white space before it and after it.
 - `text` reads UTF-16 with a byte order mark, UTF-8 with a byte order mark, and PDFDocEncoding.
 
 ## Executable example
@@ -91,6 +95,8 @@ function main(): i32 {
 <<repair>>
 
 <<pages>>
+
+<<content>>
 
 <<open>>
 
@@ -2168,6 +2174,112 @@ pub function (d: Document) contents(p: Page): Result[u8[], ReadError] {
     out = out.concat(got.bytes);
   }
   return Ok(out);
+}
+```
+
+### Content
+
+The operands of an operation come before its operator. The operator is a keyword, for example `Tj` or `re`. The keywords `true`, `false` and `null` are operands.
+
+An inline image does not have that form. The operator `BI` starts the keys of the image, with no `<<`. The operator `ID` ends the keys, and the bytes of the image follow one white-space byte. The operator `EI` ends the bytes. `operation_at` gives the full image as one operation.
+
+```fern
+<<content>>=
+// One operation of a content stream: its operator, its operands, and the
+// position after it.
+pub struct Operation { operator: string, operands: pdf.Object[], next: i32 }
+
+// The position after the regular characters at `at`.
+function word_end(b: [u8], at: i32): i32 {
+  let i = at;
+  while (i < b.len() && is_regular(b[i])) {
+    i += 1;
+  }
+  return i;
+}
+
+// The keys of the inline image whose first key is at or after `at`, and
+// the position after the `ID` that ends them. The keys stop at a byte
+// that starts no key.
+function image_keys(b: [u8], at: i32): (pdf.Entry[], i32) {
+  let entries: pdf.Entry[] = [];
+  let i = skip(b, at);
+  while (i < b.len() && b[i] == 47u8) {
+    let (key, after) = name_at(b, i + 1);
+    let Ok((value, next)) = object_at(b, after, 0) else {
+      return (entries, after);
+    };
+    entries = entries.append(pdf.entry(key, value));
+    i = skip(b, next);
+  }
+  return (entries, if (keyword(b, i, "ID")) { i + 2 } else { i });
+}
+
+// The position of the `EI` that ends the image bytes at `from`, or the
+// length of `b`.
+function image_end(b: [u8], from: i32): i32 {
+  let i = from;
+  loop {
+    i = find(b, i, "EI");
+    if (i < 0) {
+      return b.len();
+    }
+    if (i > 0 && is_space(b[i - 1]) && (i + 2 >= b.len() || is_space(b[i + 2]))) {
+      return i;
+    }
+    i += 2;
+  }
+}
+
+// The operation of the inline image whose `BI` ends at `at`.
+function image_at(b: [u8], at: i32): Operation {
+  let (entries, after) = image_keys(b, at);
+  let from = if (after < b.len() && is_space(b[after])) { after + 1 } else { after };
+  let end = image_end(b, from);
+  let last = if (end > from && end < b.len()) { end - 1 } else { end };
+  let data: u8[] = [];
+  return Operation { operator: "BI", operands: [pdf.Dict(entries), pdf.Text(data.concat(b[from:last.max(from)]))], next: (end + 2).min(b.len()) };
+}
+
+// Whether an operand can start with the byte `c`.
+function starts_operand(c: u8): boolean {
+  return c == 47u8 || c == 40u8 || c == 60u8 || c == 91u8 || starts_number(c);
+}
+
+// The operand at `i` and the position after it. `None` for bytes that
+// are not an operand: `next` is then the position to continue from.
+function operand_at(b: [u8], i: i32): (Option[pdf.Object], i32) {
+  match (object_at(b, i, 0)) {
+    Ok((value, next)) => {
+      return (Some(value), next);
+    },
+    Err(e) => {
+      return (None, e.offset.max(i + 1));
+    }
+  }
+}
+
+// The operation at or after `at`, or `None` when no operator is there.
+pub function operation_at(content: [u8], at: i32): Option[Operation] {
+  let operands: pdf.Object[] = [];
+  let i = skip(content, at.max(0));
+  while (i < content.len()) {
+    let end = word_end(content, i);
+    if (starts_operand(content[i]) || keyword(content, i, "true") || keyword(content, i, "false") || keyword(content, i, "null")) {
+      let (value, next) = operand_at(content, i);
+      if let Some(operand) = value {
+        operands = operands.append(operand);
+      }
+      i = skip(content, next);
+    } else if (end == i) {
+      i = skip(content, i + 1);
+    } else if (end == i + 2 && at_word(content, i, "BI")) {
+      return Some(image_at(content, end));
+    } else {
+      return Some(Operation { operator: name_text(content[i:end]), operands: operands, next: end });
+    }
+  }
+  return None;
 }
 ```
 

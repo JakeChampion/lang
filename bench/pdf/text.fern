@@ -1,0 +1,72 @@
+// Reads the text of PDF files with std/pdf/text. `text RUNS FILE...`
+// prints one line for each file: `ok`, the count of the pages, the bytes
+// of their text, and the least time in nanoseconds of RUNS runs of a read
+// of the text of each page. A file that does not open gives `bad`.
+// scripts/bench-pdf runs it and compares the time with MuPDF.
+import "std/clock";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/text";
+import "std/result";
+
+// The decimal number of a text, or 1.
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The bytes of the text of the pages of `d`.
+function words(d: read.Document): i64 {
+  let bytes = 0i64;
+  let known = text.fonts();
+  for k in 0..d.page_count() {
+    let Some(p) = d.page(k) else {
+      continue;
+    };
+    match (text.page_with(d, p, known)) {
+      Ok((found, fonts)) => {
+        bytes += found.len() as i64;
+        known = fonts;
+      },
+      Err(_) => {
+        known = text.fonts();
+      }
+    }
+  }
+  return bytes;
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 3) {
+    print("usage: text RUNS FILE...");
+    return 2;
+  }
+  let runs = count_of(argv[1]);
+  for i in 2..argv.len() {
+    let Ok(bytes) = read_file_bytes(argv[i]) else {
+      print("bad");
+      continue;
+    };
+    let Ok(d) = read.open(bytes) else {
+      print("bad");
+      continue;
+    };
+    let least = 0i64;
+    let total = 0i64;
+    for run in 0..runs {
+      let start = clock.monotonic_nanos();
+      total = words(d);
+      let took = clock.monotonic_nanos() - start;
+      least = if (run == 0 || took < least) { took } else { least };
+    }
+    print(["ok", d.page_count().to_string(), total.to_string(), least.to_string()].join(" "));
+  }
+  return 0;
+}

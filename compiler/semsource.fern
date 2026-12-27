@@ -7787,7 +7787,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
       if (!typeinfo.is_env(row.env_ty)) {
         continue;
       }
-      let key = typeinfo.spelling(row.env_ty);
+      let key = ssasem.env_key(row.env_ty);
       if (rows.has_keyed(key, row.fn_ty, row.env_ty)) {
         continue;
       }

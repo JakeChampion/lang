@@ -100,6 +100,9 @@ type pdfSeed struct {
 	objects int
 	pages   int
 	streams map[int][]byte
+	// text is the text of the pages, with a form feed after each page. An
+	// empty text is not compared.
+	text string
 }
 
 // pdfPlain is the data of the streams: text that repeats with a change, so
@@ -200,11 +203,28 @@ func pdfGoodSeeds(tb testing.TB) []pdfSeed {
 	pdfPages(bare, 1, 4)
 	bare.stream(4, "", short)
 
+	// Text in a simple font, in a composite font with a character map,
+	// and in a form.
+	words := newPDF()
+	words.object(1, "<< /Type /Catalog /Pages 2 0 R >>")
+	words.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>")
+	words.object(3, "<< /Type /Page /Parent 2 0 R /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /X 9 0 R >> >> >>")
+	shows := []byte("BT /F1 12 Tf 72 720 Td [(Hel) -20 (lo) -300 (page)] TJ /F2 12 Tf 0 -14 Td <00010002> Tj ET q 1 0 0 1 0 -40 cm /X Do Q")
+	words.stream(4, "", shows)
+	words.object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [65 /alpha /f_i] >> /FirstChar 32 /LastChar 34 /Widths [278 278 355] >>")
+	words.object(6, "<< /Type /Font /Subtype /Type0 /BaseFont /Sans /Encoding /Identity-H /DescendantFonts [7 0 R] /ToUnicode 8 0 R >>")
+	words.object(7, "<< /Type /Font /Subtype /CIDFontType2 /DW 1000 /W [1 [500 600] 3 5 250] >>")
+	cmap := []byte("1 begincodespacerange <0000> <FFFF> endcodespacerange 1 beginbfchar <0001> <00660066> endbfchar 1 beginbfrange <0002> <0005> <0048> endbfrange")
+	words.stream(8, "", cmap)
+	form := []byte("BT /F1 10 Tf 72 700 Td (form) Tj ET /X Do")
+	words.stream(9, "/Subtype /Form /Matrix [1 0 0 1 0 0]", form)
+
 	return []pdfSeed{
-		{"filters", filters.table("/Root 1 0 R"), 13, 2, map[int][]byte{5: plain, 6: plain, 7: plain, 8: short, 9: plain, 10: plain[:16*1000], 11: short, 12: pdfPlainLines(1200)}},
-		{"streams", withStreams, 7, 1, map[int][]byte{4: short}},
-		{"update", updated, 5, 1, map[int][]byte{4: short}},
-		{"search", bare.b.Bytes(), 5, 1, map[int][]byte{4: short}},
+		{"words", words.table("/Root 1 0 R"), 10, 1, map[int][]byte{4: shows, 8: cmap, 9: form}, "Hello page\nffH\nform\f"},
+		{"filters", filters.table("/Root 1 0 R"), 13, 2, map[int][]byte{5: plain, 6: plain, 7: plain, 8: short, 9: plain, 10: plain[:16*1000], 11: short, 12: pdfPlainLines(1200)}, ""},
+		{"streams", withStreams, 7, 1, map[int][]byte{4: short}, ""},
+		{"update", updated, 5, 1, map[int][]byte{4: short}, ""},
+		{"search", bare.b.Bytes(), 5, 1, map[int][]byte{4: short}, ""},
 	}
 }
 
@@ -242,8 +262,8 @@ func FuzzSelfHostStdPDF(f *testing.F) {
 
 // TestSelfHostStdPDFReaderSeeds runs each seed in a plain test run. A seed
 // must give a summary with exit 0. A file that Go wrote without damage must
-// give its count of objects and of pages, and each of its streams must have
-// the bytes that Go gave to the encoder.
+// give its count of objects and of pages, each of its streams must have the
+// bytes that Go gave to the encoder, and its pages must have their text.
 func TestSelfHostStdPDFReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
 	refused := 0
@@ -264,6 +284,9 @@ func TestSelfHostStdPDFReaderSeeds(t *testing.T) {
 			summary := runStdReader(t, bin, "pdf", s.file)
 			if want := fmt.Sprintf("pdf ok %d %d sum ", s.objects, s.pages); !strings.HasPrefix(summary, want) {
 				t.Fatalf("the summary is %q, and it does not start with %q", summary, want)
+			}
+			if want := fmt.Sprintf(" text %d", crc32.ChecksumIEEE([]byte(s.text))); s.text != "" && !strings.HasSuffix(summary, want) {
+				t.Errorf("the text of the pages is not %q: the summary %q does not end with %q", s.text, summary, want)
 			}
 			for n, plain := range s.streams {
 				want := fmt.Sprintf(" %d=%d crc %d", n, len(plain), crc32.ChecksumIEEE(plain))
