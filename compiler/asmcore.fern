@@ -881,7 +881,7 @@ pub function with_switches(s: EmitState, sw: Switches): EmitState {
 pub function loc_row(s: EmitState, pos: sourcepos.SourcePos): string {
   let row = "    .loc " + place(s, pos);
   if (s.var_rows && pos.scope > 0) {
-    return row + " inline " + util.i32_to_string(s.inlines.base + pos.scope);
+    return row + " inline " + number_text(s, "i", s.inlines.base + pos.scope);
   }
   return row;
 }
@@ -908,7 +908,8 @@ function open_inlines(s: EmitState, inlined: sourcepos.Inlined[]): EmitState {
     let parent = if (row.call.scope > 0) { base + row.call.scope } else { 0 };
     let symbol = "__fn_" + sanitize_label(row.name);
     if (s.var_rows) {
-      s = s.write("    .fern_inline " + util.i32_to_string(parent) + " " + place(s, row.call) + " " + symbol + "\n");
+      let above = if (parent > 0) { number_text(s, "i", parent) } else { "0" };
+      s = s.write("    .fern_inline " + above + " " + place(s, row.call) + " " + symbol + "\n");
     }
     if (s.profile > 0) {
       let names = if (s.inlines.names.has(symbol)) { s.inlines.names } else { s.inlines.names.added(symbol) };
@@ -926,7 +927,7 @@ function mark_inline(s: EmitState, from: i64, to: i64): EmitState {
     return s;
   }
   let call = if (scope > 0) { s.inlines.base + scope } else { 0 };
-  let label = ".Linl_" + util.i32_to_string(s.inlines.marks.len());
+  let label = ".Linl_" + number_text(s, "p", s.inlines.marks.len());
   s = EmitState { ...s, inlines: InlineTab { ...s.inlines, marks: s.inlines.marks.append(call) } };
   return s.write(label + ":\n");
 }
@@ -4137,21 +4138,21 @@ pub function part_state(p: PartSource): EmitState {
 }
 
 // The text, the words and the tables of a part of the output.
-pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: boolean, debug_rows: string[], syscalls: i32[], raw_syscall: string, memo: rcmemo.Branch }
+pub struct Part { text: string, words: u8[], label_n: i32, nlab: i32, string_lits: string[], const_aggs: string[], shuffle_masks: string[], needed: string[], sym_addrs: string[], cfi_stubs: string[], cfi_sigs: i32[], lane_consts: boolean, debug_rows: string[], syscalls: i32[], raw_syscall: string, inlines: InlineTab, memo: rcmemo.Branch }
 
 pub function part_of(s: EmitState): Part {
   let words: u8[] = [];
   if (s.recs != 0 as usize) {
     words = buf_take_bytes(s.recs);
   }
-  return Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, memo: rcmemo.branch_of(s.memo) };
+  return Part { text: s.take_text(), words: words, label_n: s.label_n, nlab: s.nlab, string_lits: s.string_lits, const_aggs: s.const_aggs, shuffle_masks: s.shuffle_masks, needed: s.needed, sym_addrs: s.sym_addrs, cfi_stubs: s.cfi_stubs, cfi_sigs: s.cfi_sigs, lane_consts: s.lane_consts, debug_rows: s.debug_rows, syscalls: s.syscalls, raw_syscall: s.raw_syscall, inlines: s.inlines, memo: rcmemo.branch_of(s.memo) };
 }
 
 // Adds a part that another process emitted. The result is the state that
 // `s` has after it emits the same functions, because the parts come in the
 // order of the functions and each table keeps the order of its first uses.
 pub function with_part(own s: EmitState, p: Part): EmitState {
-  let numbers = PartNumbers { labels: s.label_n, strings: [], aggs: [], masks: [] };
+  let numbers = PartNumbers { labels: s.label_n, calls: s.inlines.total, marks: s.inlines.marks.len(), strings: [], aggs: [], masks: [] };
   for text in p.string_lits {
     let lit = add_string_lit(s, text);
     s = lit.state;
@@ -4197,11 +4198,31 @@ pub function with_part(own s: EmitState, p: Part): EmitState {
   if (s.recs != 0 as usize) {
     s = s.lab_base(0);
   }
-  return EmitState { ...s, debug_rows: rows, lane_consts: s.lane_consts || p.lane_consts, label_n: s.label_n + p.label_n, nlab: s.nlab + p.nlab, slot_load_at: -1, ssa_x0: -1 };
+  return EmitState { ...s, debug_rows: rows, inlines: joined_inlines(s.inlines, p.inlines), lane_consts: s.lane_consts || p.lane_consts, label_n: s.label_n + p.label_n, nlab: s.nlab + p.nlab, slot_load_at: -1, ssa_x0: -1 };
+}
+
+// The inlined calls of `s`, then those of the part `p`.
+function joined_inlines(s: InlineTab, p: InlineTab): InlineTab {
+  let names = s.names;
+  for name in p.names.names {
+    if (!names.has(name)) {
+      names = names.added(name);
+    }
+  }
+  let rows = s.rows;
+  for row in p.rows {
+    let parent = if (row.parent > 0) { s.total + row.parent } else { 0 };
+    rows = rows.append(InlineRow { name: names.find(p.names.names[row.name]), parent: parent });
+  }
+  let marks = s.marks;
+  for call in p.marks {
+    marks = marks.append(if (call > 0) { s.total + call } else { 0 });
+  }
+  return InlineTab { names: names, rows: rows, marks: marks, base: s.total, total: s.total + p.total };
 }
 
 // The number that the whole output gives to each table entry of a part.
-struct PartNumbers { labels: i32, strings: i32[], aggs: i32[], masks: i32[] }
+struct PartNumbers { labels: i32, calls: i32, marks: i32, strings: i32[], aggs: i32[], masks: i32[] }
 
 function final_text(text: string, numbers: PartNumbers): string {
   let at = __memchr(text, 14, 0);
@@ -4221,6 +4242,10 @@ function final_text(text: string, numbers: PartNumbers): string {
       n = numbers.aggs[n];
     } else if (kind == b'm') {
       n = numbers.masks[n];
+    } else if (kind == b'i') {
+      n += numbers.calls;
+    } else if (kind == b'p') {
+      n += numbers.marks;
     } else {
       n += numbers.labels;
     }

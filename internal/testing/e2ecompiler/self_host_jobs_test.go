@@ -72,6 +72,13 @@ func TestSelfHostJobsKeepTheOutput(t *testing.T) {
 			}
 		}
 	}
+	t.Run("profile", func(t *testing.T) {
+		t.Setenv("FERN_PROFILE", "cpu")
+		one := jobsCompile(t, h, dir, src, "one", "-target", "x86-64-linux", "-jobs", "1")
+		if many := jobsCompile(t, h, dir, src, "many", "-target", "x86-64-linux", "-jobs", "4"); !bytes.Equal(one, many) {
+			t.Errorf("-jobs 4 changes the output (%d and %d bytes)", len(one), len(many))
+		}
+	})
 	for _, bad := range []string{"0", "65", "two", "-1"} {
 		out, err := exec.Command(h.cli, "-jobs", bad, "-o", filepath.Join(dir, "bad"), src, h.stdlib).CombinedOutput()
 		if err == nil || !strings.Contains(string(out), "-jobs takes a number from 1 to 64") {
