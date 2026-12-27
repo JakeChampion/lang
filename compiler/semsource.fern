@@ -11034,7 +11034,6 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   let inlinable: boolean[] = [];
   let rewrite: boolean[] = [];
   let unnamed: boolean[] = [];
-  let uncalled: boolean[] = [];
   let always: boolean[] = [];
   let idle: boolean[] = [];
   let late = util.name_index(late_named(all));
@@ -11050,14 +11049,13 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
     modes = modes.append(p.modes);
     rewrite = rewrite.append(usable);
     inlinable = inlinable.append(usable && d >= 0 && inlinable_decl(mod.funcs[d]) && !lowered.has(names[i]) && optbisect.allowed_by(sw, "inline", names[i]));
-    uncalled = uncalled.append(outside_uncalled(p, names[i], i, mod, late));
-    unnamed = unnamed.append(uncalled[i] && !(layouts.has(names[i]) && (semndlayout.names_layout(names[i]) || semndarray.kernel_name(names[i]))));
+    unnamed = unnamed.append(outside_uncalled(p, names[i], i, mod, late) && !(layouts.has(names[i]) && semndlayout.reads_call(names[i])));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
     idle = idle.append(p.idle);
     i += 1;
   }
   funcs = with_flat_records(funcs, all, names, opts.passes);
-  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, uncalled, always, idle, opts.size, opts.whole, roots);
+  let out = seminline.inline_leaves(funcs, names, modes, inlinable, rewrite, unnamed, always, idle, opts.size, opts.whole, roots);
   let result: Produced[] = [];
   for i in 0..all.len() {
     let p = Produced { ...all[i], func: out.funcs[i], modes: out.modes[i] };

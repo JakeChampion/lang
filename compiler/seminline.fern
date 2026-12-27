@@ -84,7 +84,7 @@ pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolea
 struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], uncalled: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, roots, idle);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
@@ -92,7 +92,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
   let rounds = unrolled_all(done.out, rewrite, sp);
   sp = grown_leaves(rounds, done.sp, all_of(rounds.funcs.len()));
   let ctors = constructor_leaves(rounds.funcs, sp, constructor_bodies(rounds.funcs, sp, all_of(rounds.funcs.len()), none_of(rounds.funcs.len())));
-  let scalars = scalar_all(rounds, names, rewrite, uncalled, modes);
+  let scalars = scalar_all(rounds, names, rewrite, unnamed, modes);
   let laid = fields_all(scalars.out, names, rewrite);
   // Layout analysis needs the result of a trusted ndarray call as a record.
   // Preserve the same calls here that the splice plan keeps above.
