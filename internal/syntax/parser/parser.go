@@ -444,7 +444,7 @@ func (p *parser) parseProgram() *ast.Program {
 			continue
 		}
 		derives := attr.derives
-		importIface, importWIT, importWeak := attr.importIface, attr.importWIT, attr.importWeak
+		importIface, importWIT, importForm := attr.importIface, attr.importWIT, attr.importForm
 		exportIface, exportWIT := attr.exportIface, attr.exportWIT
 		jniClass, jniDecl := attr.jniClass, attr.jniDecl
 		mustConsume := attr.mustConsume
@@ -735,7 +735,7 @@ func (p *parser) parseProgram() *ast.Program {
 				}
 				fn.ImportIface = importIface
 				fn.ImportWITName = importWIT
-				fn.ImportWeak = importWeak
+				fn.ImportForm = importForm
 			} else if exportIface != "" {
 				if fn.Body == nil {
 					p.errors = append(p.errors, p.errorfCode(fn.P, "P001",
@@ -1386,7 +1386,7 @@ type declAttr struct {
 	derives     []string
 	importIface string
 	importWIT   string
-	importWeak  bool
+	importForm  ast.ImportForm
 	exportIface string
 	exportWIT   string
 	jniClass    string
@@ -1473,7 +1473,7 @@ func mergeAttr(acc, a declAttr) declAttr {
 		acc.derives = a.derives
 	}
 	if a.importIface != "" {
-		acc.importIface, acc.importWIT, acc.importWeak = a.importIface, a.importWIT, a.importWeak
+		acc.importIface, acc.importWIT, acc.importForm = a.importIface, a.importWIT, a.importForm
 	}
 	if a.exportIface != "" {
 		acc.exportIface, acc.exportWIT = a.exportIface, a.exportWIT
@@ -1563,11 +1563,11 @@ func (p *parser) parseAttribute() (declAttr, error) {
 	case "secondary":
 		return declAttr{name: attr, secondary: true}, nil
 	case "import":
-		iface, name, weak, err := p.parseImportArgs()
+		iface, name, form, err := p.parseImportArgs()
 		if err != nil {
 			return declAttr{}, err
 		}
-		return declAttr{name: attr, importIface: iface, importWIT: name, importWeak: weak}, nil
+		return declAttr{name: attr, importIface: iface, importWIT: name, importForm: form}, nil
 	case "export", "jni":
 		iface, name, err := p.parseIfaceNamePair()
 		if err != nil {
@@ -1656,37 +1656,77 @@ func (p *parser) parseStringArg() (string, error) {
 	return t.Text, nil
 }
 
-// parseImportArgs reads @import(iface, name) or @import(library, symbol, weak).
-// A WIT interface has no weak form.
-func (p *parser) parseImportArgs() (iface, name string, weak bool, err error) {
+// parseImportArgs reads @import(iface, name), or @import(library, symbol, ...)
+// with `weak`, and then `data` or `variadic(n)`. A WIT interface has none of
+// them.
+func (p *parser) parseImportArgs() (iface, name string, form ast.ImportForm, err error) {
+	fail := func(err error) (string, string, ast.ImportForm, error) {
+		return "", "", ast.ImportForm{}, err
+	}
 	if _, err := p.expect(lexer.Punct, "("); err != nil {
-		return "", "", false, err
+		return fail(err)
 	}
 	it, err := p.expect(lexer.String, "")
 	if err != nil {
-		return "", "", false, err
+		return fail(err)
 	}
 	if _, err := p.expect(lexer.Punct, ","); err != nil {
-		return "", "", false, err
+		return fail(err)
 	}
 	nt, err := p.expect(lexer.String, "")
 	if err != nil {
-		return "", "", false, err
+		return fail(err)
 	}
-	if _, ok := p.accept(lexer.Punct, ","); ok {
-		wt, err := p.expect(lexer.Ident, "weak")
+	for {
+		if _, ok := p.accept(lexer.Punct, ","); !ok {
+			break
+		}
+		word, err := p.expect(lexer.Ident, "")
 		if err != nil {
-			return "", "", false, err
+			return fail(err)
 		}
-		if strings.Contains(it.Text, ":") {
-			return "", "", false, p.errorfCode(wt.Pos, "P001", "@import(..., weak) applies to a C library; the WIT interface %s has no weak import", it.Text)
+		known := word.Text == "weak" || word.Text == "data" || word.Text == "variadic"
+		if known && strings.Contains(it.Text, ":") {
+			return fail(p.errorfCode(word.Pos, "P001", "@import(..., %s) applies to a C library; the WIT interface %s has no %s import", word.Text, it.Text, word.Text))
 		}
-		weak = true
+		switch {
+		case word.Text == "weak" && form == (ast.ImportForm{}):
+			form.Weak = true
+		case word.Text == "data" && !form.Data && !form.Variadic:
+			form.Data = true
+		case word.Text == "variadic" && !form.Data && !form.Variadic:
+			fixed, err := p.parseVariadicCount()
+			if err != nil {
+				return fail(err)
+			}
+			form.Variadic, form.Fixed = true, fixed
+		default:
+			return fail(p.errorfCode(word.Pos, "P001", "expected `weak`, and then `data` or `variadic(n)`, got %q", word.Text))
+		}
 	}
 	if _, err := p.expect(lexer.Punct, ")"); err != nil {
-		return "", "", false, err
+		return fail(err)
 	}
-	return it.Text, nt.Text, weak, nil
+	return it.Text, nt.Text, form, nil
+}
+
+// parseVariadicCount reads the `(n)` of variadic(n).
+func (p *parser) parseVariadicCount() (int, error) {
+	fail := func() (int, error) {
+		return 0, p.errorfCode(p.peek().Pos, "P001", "expected \"variadic(n)\" with the count of the fixed parameters, got %s", tokenDesc(p.peek()))
+	}
+	if _, ok := p.accept(lexer.Punct, "("); !ok {
+		return fail()
+	}
+	fixed, err := strconv.Atoi(p.peek().Text)
+	if err != nil || !p.match(lexer.Number, "") {
+		return fail()
+	}
+	p.advance()
+	if _, ok := p.accept(lexer.Punct, ")"); !ok {
+		return fail()
+	}
+	return fixed, nil
 }
 
 func (p *parser) parseIfaceNamePair() (iface, name string, err error) {

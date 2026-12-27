@@ -331,6 +331,8 @@ An attribute starts with `@` and applies to the declaration after it.
 | `@inline` / `@noinline` | function | lift the inliner's size limit, or never inline |
 | `@import("iface", "name")` | body-less function | binds a WebAssembly component import |
 | `@export("iface", "name")` | function | binds a WebAssembly component export |
+| `@import("library", "symbol", …)` | body-less function | calls a C function. `weak`, `data` and `variadic(n)` can follow the symbol — see [Tooling](../tooling/) |
+| `@callback("name")` | body-less function | gives C code the address of a function — see [Tooling](../tooling/) |
 
 Any other name is a parse error.
 
