@@ -74,6 +74,7 @@ The loop thread is attached to the JVM from its start until the function of the 
 ```fern
 <<module introduction>>=
 // This module runs an Android app with no Java code, through NativeActivity.
+import "core/cmp";
 import "std/android/bindings";
 import "std/android/draw";
 import "std/android/trace";
@@ -294,7 +295,7 @@ Before Android 15, the keyboard counts only for an activity with `android:window
 
 An app adds a descriptor of its own with `watch`, such as a socket that does not block. While the descriptor has bytes to read, the loop gives `Ready` with the ident that the app gave. So an app with a connection does not need a short `timeout` to read it: it reads when `Ready` comes. The idents from `IDENT_APP` are free for the app. `unwatch` takes the descriptor from the looper. Call it before the descriptor closes.
 
-`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35, 59, 61 and 62 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. Kind 61, `CONFIGURATION`, tells that the configuration changed, and kind 62, `MEMORY`, tells that the system needs memory. The kinds from 63 to 72 belong to `std/android/ble`. The kinds from 73 to 81 belong to `std/android/ime`. The kinds 82 and 83 belong to `std/android/hce`, and the kinds from 84 to 87 belong to `std/android/nfc`. The kinds from 88 to 97 belong to `std/android/ble/peripheral`. The kinds 98 and 99 belong to `std/android/voice`. The kinds from 100 are free for the app.
+`Posted` has the kind and the argument of a message that another module sent with `send`. The kinds from 1 to 12, from 24 to 27, 35, 59, 61 and 62 belong to this module. The kinds from 13 to 23 belong to `std/android/service`, `std/android/p2p`, `std/android/focus` and `std/android/player`. The kinds from 28 to 33 belong to `std/android/session`, and kind 34 belongs to `std/android/noisy`. The kinds from 36 to 38 belong to `std/android/location`, and the kinds from 39 to 41 belong to `std/android/browse`. The kinds from 42 to 45 belong to `std/android/speech`, and the kinds from 46 to 53 belong to `std/android/wallpaper`. The kinds from 54 to 58 belong to `std/android/tile`. Kind 59, `FRONT`, tells that another activity of the app is now in front of the loop. Kind 60 belongs to `std/android/intents`. Kind 61, `CONFIGURATION`, tells that the configuration changed, and kind 62, `MEMORY`, tells that the system needs memory. The kinds from 63 to 72 belong to `std/android/ble`. The kinds from 73 to 81 and the kind -1 belong to `std/android/ime`. The kinds 82 and 83 belong to `std/android/hce`, and the kinds from 84 to 87 belong to `std/android/nfc`. The kinds from 88 to 97 belong to `std/android/ble/peripheral`. The kinds 98 and 99 belong to `std/android/voice`. The kinds from 100 are free for the app.
 
 ```fern
 <<events>>=
@@ -467,7 +468,7 @@ Only the UI thread can change the views of the activity. `immersive` sets bit 0 
 <<the UI thread>>=
 // The context block of an activity, which both threads share.
 @derive(ffi.CLayout)
-struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, focused: i32, host: usize, provider: usize, delegate_class: usize, tree_class: usize, tree: usize, hovered: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, input: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64, back_from: i32, ime: i32, back_ime: i32, window: usize, queue: usize, seats: usize, entry: usize }
+struct Context { message_read: i32, message_write: i32, reply_read: i32, reply_write: i32, activity: usize, thread: usize, env: usize, flags: i32, vsync_ns: i64, frame: i32, choreographer: usize, ui_read: i32, ui_write: i32, field: usize, watcher: usize, quiet: i32, ime: i32, window: usize, queue: usize, seats: usize, entry: usize, tree: usize, back_from: i32, back_ime: i32, sent: i64, kept: i32, app: usize, vm: usize, sdk: i32, input: usize, back_class: usize, insets_class: usize, windowed: i32, senders: usize, held: i32, back_ns: i64 }
 
 // ANativeActivity.
 @derive(ffi.CLayout)
@@ -765,7 +766,7 @@ function free_context(ctx: usize): void {
 function new_bare_context(activity: usize, vm: usize, sdk: i32): usize {
   unsafe {
     let ctx: usize = __alloc(Context.c_size() as i32);
-    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, input: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8), entry: 0 as usize }.c_store(ctx);
+    Context { message_read: 0, message_write: 0, reply_read: 0, reply_write: 0, activity: activity, thread: 0 as usize, env: 0 as usize, flags: 0, vsync_ns: 0i64, frame: 0, choreographer: 0 as usize, ui_read: 0, ui_write: 0, field: 0 as usize, watcher: 0 as usize, quiet: 0, tree: 0 as usize, sent: 0i64, kept: 0, app: 0 as usize, vm: vm, sdk: sdk, input: 0 as usize, back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, senders: __alloc(SENDERS * 8), held: 0, back_ns: 0i64, back_from: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize, seats: __alloc(SEATS * 8), entry: 0 as usize }.c_store(ctx);
     for k in 0..SENDERS {
       __store_i64(Context.c_load_senders(ctx) + (k * 8) as usize, 0i64);
     }
@@ -815,7 +816,7 @@ function taken_over(activity: usize, ctx: usize): boolean {
 // state of an older activity, and tells the loop.
 function enter_new(activity: usize, ctx: usize): void {
   unsafe {
-    Context { ...Context.c_load(ctx), activity: activity, field: 0 as usize, watcher: 0 as usize, quiet: 0, focused: NO_ITEM, host: 0 as usize, provider: 0 as usize, delegate_class: 0 as usize, tree_class: 0 as usize, tree: 0 as usize, hovered: NO_ITEM, sdk: NativeActivity.c_load_sdk_version(activity), back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize }.c_store(ctx);
+    Context { ...Context.c_load(ctx), activity: activity, field: 0 as usize, watcher: 0 as usize, quiet: 0, tree: 0 as usize, sdk: NativeActivity.c_load_sdk_version(activity), back_class: 0 as usize, insets_class: 0 as usize, windowed: 0, ime: 0, back_ime: 0, window: 0 as usize, queue: 0 as usize }.c_store(ctx);
   }
   hook(activity, ctx);
   hook_views(activity, ctx);
@@ -919,7 +920,7 @@ function enter_seat(ctx: usize, block: usize): void {
   unsafe {
     let s = Context.c_load(block);
     __free(block, Context.c_size() as i32);
-    Context { ...Context.c_load(ctx), activity: s.activity, field: s.field, watcher: s.watcher, quiet: s.quiet, focused: s.focused, host: s.host, provider: s.provider, delegate_class: s.delegate_class, tree_class: s.tree_class, tree: s.tree, hovered: s.hovered, back_class: s.back_class, insets_class: s.insets_class, windowed: s.windowed, ime: s.ime, back_ime: s.back_ime, window: s.window, queue: s.queue }.c_store(ctx);
+    Context { ...Context.c_load(ctx), activity: s.activity, field: s.field, watcher: s.watcher, quiet: s.quiet, tree: s.tree, back_class: s.back_class, insets_class: s.insets_class, windowed: s.windowed, ime: s.ime, back_ime: s.back_ime, window: s.window, queue: s.queue }.c_store(ctx);
     let told = deliver(ctx, FRONT, 0 as usize);
     if (s.queue != 0 as usize) {
       let a = deliver(ctx, INPUT_CREATED, s.queue);
@@ -3916,7 +3917,7 @@ function decor_size(e: jni.Env, activity: bindings.Activity): Result[(i32, i32),
 
 An accessibility service, such as TalkBack, reads the views of a window. A NativeActivity draws its own pixels, so the service finds no view to read. `std/android/access` gives the service a tree of items. The app gives each item an id, a rectangle in the pixels of the window, a text, and the actions that the item takes.
 
-This section keeps the parts of the tree that use the context of the activity. The first tree adds a plain `View` that covers the window. That view has a delegate, the class `dev.fern.android.AccessDelegate`, which gives the service a provider, `dev.fern.android.AccessTree`. The provider makes a node for each item from the last tree.
+A `Tree` is the block of one view that holds a tree. The context of an activity has one, and so has the view of an input method (`std/android/ime/access`). The first tree of an activity adds a plain `View` that covers the window. That view has a delegate, the class `dev.fern.android.AccessDelegate`, which gives the service a provider, `dev.fern.android.AccessTree`. The provider makes a node for each item from the last tree.
 
 The loop thread sends each tree as a request to the UI thread, through the pipe of the text fields. It sends a tree only when the bytes of the tree change. A hover pointer, which TalkBack makes when it explores by touch, also goes to the UI thread. The item under the pointer gets the hover event that moves the focus of the service. A click or a long click of the service comes to the loop thread as an `Access` event.
 
@@ -3963,18 +3964,28 @@ const EVENT_FOCUSED: i32 = 32768;
 
 const EVENT_FOCUS_CLEARED: i32 = 65536;
 
+// The item is a key of a keyboard. TalkBack can type such a key when the
+// finger goes up, as its settings tell.
+pub const ACCESS_KEY: i32 = 256;
+
 // An item of the tree: its id, its rectangle in the pixels of the window,
-// the text that the service reads, and its actions, a sum of ACCESS_CLICK
-// and ACCESS_LONG_CLICK.
+// the text that the service reads, and its actions, a sum of ACCESS_CLICK,
+// ACCESS_LONG_CLICK and ACCESS_KEY.
+@derive(cmp.Eq)
 pub struct AccessItem { id: i32, x: i32, y: i32, w: i32, h: i32, text: string, actions: i32 }
+
+// One view with a tree. `owner` is the Java context of the view, and `items`
+// is the buffer of the last items. With `inside`, the places of the items are
+// in the pixels of the view, and not of the window.
+@derive(ffi.CLayout)
+struct Tree { owner: usize, host: usize, provider: usize, delegate_class: usize, tree_class: usize, items: usize, hovered: i32, focused: i32, inside: i32 }
 
 // The bytes of each item: its id, x, y, w, h and actions, and the length of
 // its text, then its text.
 const ITEM_HEAD: i32 = 28;
 
-// Sends the tree `items` to the UI thread when it differs from the last
-// tree. Call it on the loop thread.
-pub(package) function publish_tree(ctx: usize, items: AccessItem[]): void {
+// The bytes of the tree `items`.
+function tree_bytes(items: AccessItem[]): u8[] {
   let b: u8[] = [];
   b = put_i32(b, items.len());
   for it in items {
@@ -3983,6 +3994,13 @@ pub(package) function publish_tree(ctx: usize, items: AccessItem[]): void {
     }
     b = b.concat(it.text.as_bytes());
   }
+  return b;
+}
+
+// Sends the tree `items` to the UI thread when it differs from the last
+// tree. Call it on the loop thread.
+pub(package) function publish_tree(ctx: usize, items: AccessItem[]): void {
+  let b = tree_bytes(items);
   let hash = fnv(b);
   unsafe {
     if (Context.c_load_sent(ctx) == hash) {
@@ -4094,43 +4112,88 @@ function access_request(ctx: usize, r: UiRequest): boolean {
   unsafe {
     let activity: usize = Context.c_load_activity(ctx);
     let e = jni.Env { ptr: NativeActivity.c_load_env(activity) };
-    if (r.op == ACCESS_TREE && Context.c_load_host(ctx) == 0 as usize) {
+    if (r.op == ACCESS_TREE && Context.c_load_tree(ctx) == 0 as usize) {
       new_access_host(ctx, e, NativeActivity.c_load_clazz(activity));
     }
-    let host: usize = Context.c_load_host(ctx);
-    if (host == 0 as usize) {
+    let at: usize = Context.c_load_tree(ctx);
+    if (at == 0 as usize) {
       return false;
     }
     if (r.op == ACCESS_TREE) {
-      store_tree(ctx, e, host, r.data);
+      store_items(at, e, r.data);
       return true;
     }
-    let id = NO_ITEM;
     if (r.op == ACCESS_HOVER) {
-      id = item_under(Context.c_load_tree(ctx), r.a, r.b);
+      hover_tree(at, e, r.a, r.b);
+    } else {
+      hover_item(at, e, NO_ITEM);
     }
-    hover_item(ctx, e, id);
     return false;
   }
 }
 
-// Keeps the tree `tree` in place of the last tree. The focus and the hover
-// end on an item that the new tree does not hold.
-function store_tree(ctx: usize, e: jni.Env, host: usize, tree: usize): void {
+// A new tree for the view `host`, a global reference, with no items. `owner`
+// is its Java context, and `provider` is a global reference to the object
+// that gives the nodes. The view keeps the owner.
+pub(package) function new_tree(owner: usize, host: usize, provider: usize, inside: boolean): usize {
   unsafe {
-    let old: usize = Context.c_load_tree(ctx);
+    let at: usize = __alloc(Tree.c_size() as i32);
+    Tree { owner: owner, host: host, provider: provider, delegate_class: 0 as usize, tree_class: 0 as usize, items: 0 as usize, hovered: NO_ITEM, focused: NO_ITEM, inside: if (inside) { 1 } else { 0 } }.c_store(at);
+    return at;
+  }
+}
+
+// Frees the tree `at` and its items, and deletes its references to the view
+// and to the provider.
+pub(package) function free_tree(e: jni.Env, at: usize): void {
+  unsafe {
+    for r in [Tree.c_load_host(at), Tree.c_load_provider(at)] {
+      if (r != 0 as usize) {
+        let d: usize = jni.delete_global_ref(e, r);
+      }
+    }
+    let items: usize = Tree.c_load_items(at);
+    if (items != 0 as usize) {
+      free_bytes(items);
+    }
+    __free(at, Tree.c_size() as i32);
+  }
+}
+
+// Gives the tree `at` the items `items`, on the UI thread.
+pub(package) function set_tree(e: jni.Env, at: usize, items: AccessItem[]): void {
+  store_items(at, e, bytes_buffer(tree_bytes(items)));
+}
+
+// Moves the hover of the tree `at` to the item at the place x and y.
+pub(package) function hover_tree(at: usize, e: jni.Env, x: i32, y: i32): void {
+  unsafe {
+    hover_item(at, e, item_under(Tree.c_load_items(at), x, y));
+  }
+}
+
+// Ends the hover of the tree `at`.
+pub(package) function leave_tree(at: usize, e: jni.Env): void {
+  hover_item(at, e, NO_ITEM);
+}
+
+// Keeps the items `items` in place of the last items. The focus and the
+// hover end on an item that is not in the new ones.
+function store_items(at: usize, e: jni.Env, items: usize): void {
+  unsafe {
+    let old: usize = Tree.c_load_items(at);
     if (old != 0 as usize) {
       free_bytes(old);
     }
-    Context.c_store_tree(ctx, tree);
-    if (item_offset(tree, Context.c_load_focused(ctx)) < 0) {
-      Context.c_store_focused(ctx, NO_ITEM);
+    Tree.c_store_items(at, items);
+    if (item_offset(items, Tree.c_load_focused(at)) < 0) {
+      Tree.c_store_focused(at, NO_ITEM);
     }
-    if (item_offset(tree, Context.c_load_hovered(ctx)) < 0) {
-      Context.c_store_hovered(ctx, NO_ITEM);
+    if (item_offset(items, Tree.c_load_hovered(at)) < 0) {
+      Tree.c_store_hovered(at, NO_ITEM);
     }
+    let _ = notify_tree_changed(e, bindings.View { ref: Tree.c_load_host(at) });
   }
-  let _ = notify_tree_changed(e, bindings.View { ref: host });
 }
 
 function notify_tree_changed(e: jni.Env, host: bindings.View): Result[void, jni.JavaError] {
@@ -4145,19 +4208,19 @@ function notify_tree_changed(e: jni.Env, host: bindings.View): Result[void, jni.
 
 // Moves the hover to the item `id`, or NO_ITEM, with the exit and the enter
 // events.
-function hover_item(ctx: usize, e: jni.Env, id: i32): void {
+function hover_item(at: usize, e: jni.Env, id: i32): void {
   unsafe {
-    let was: i32 = Context.c_load_hovered(ctx);
+    let was: i32 = Tree.c_load_hovered(at);
     if (id == was) {
       return;
     }
     if (was != NO_ITEM) {
-      send_item_event(ctx, e, was, EVENT_HOVER_EXIT);
+      send_item_event(at, e, was, EVENT_HOVER_EXIT);
     }
     if (id != NO_ITEM) {
-      send_item_event(ctx, e, id, EVENT_HOVER_ENTER);
+      send_item_event(at, e, id, EVENT_HOVER_ENTER);
     }
-    Context.c_store_hovered(ctx, id);
+    Tree.c_store_hovered(at, id);
   }
 }
 
@@ -4194,11 +4257,11 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
       let set: usize = jni.set_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"), ctx);
     }
     views.set_accessibility_delegate(e, view, bindings.View_AccessibilityDelegate { ref: delegate })?;
+    let at = new_tree(activity.ref, jni.new_global_ref(e, view.ref), jni.new_global_ref(e, provider), false);
     unsafe {
-      Context.c_store_host(ctx, jni.new_global_ref(e, view.ref));
-      Context.c_store_provider(ctx, jni.new_global_ref(e, provider));
-      Context.c_store_delegate_class(ctx, jni.new_global_ref(e, delegate_class.ref));
-      Context.c_store_tree_class(ctx, jni.new_global_ref(e, tree_class.ref));
+      Tree.c_store_delegate_class(at, jni.new_global_ref(e, delegate_class.ref));
+      Tree.c_store_tree_class(at, jni.new_global_ref(e, tree_class.ref));
+      Context.c_store_tree(ctx, at);
     }
   }
   let cleared: usize = jni.exception_clear(e);
@@ -4223,11 +4286,11 @@ function item_class(it: Item): string {
 
 // Sends the accessibility event `kind` for the item `id` from the view that
 // holds the tree.
-function send_item_event(ctx: usize, e: jni.Env, id: i32, kind: i32): void {
-  let _ = dispatch_item_event(ctx, e, id, kind);
+function send_item_event(at: usize, e: jni.Env, id: i32, kind: i32): void {
+  let _ = dispatch_item_event(at, e, id, kind);
 }
 
-function dispatch_item_event(ctx: usize, e: jni.Env, id: i32, kind: i32): Result[void, jni.JavaError] {
+function dispatch_item_event(at: usize, e: jni.Env, id: i32, kind: i32): Result[void, jni.JavaError] {
   if (!jni.push_local_frame(e, 16)) {
     return Ok(());
   }
@@ -4241,15 +4304,15 @@ function dispatch_item_event(ctx: usize, e: jni.Env, id: i32, kind: i32): Result
   let record = ev.as_accessibility_record();
   let records = bindings.accessibility_record_class(e)?;
   defer records.release(e);
-  events.set_package_name(e, ev, access_package(e, ctx)?)?;
+  events.set_package_name(e, ev, access_package(e, at)?)?;
   unsafe {
-    let tree = Context.c_load_tree(ctx);
+    let tree = Tree.c_load_items(at);
     let off = item_offset(tree, id);
     if (off >= 0) {
       let it = item_at(tree, off);
       set_event_text(e, records, record, it)?;
     }
-    let host = bindings.View { ref: Context.c_load_host(ctx) };
+    let host = bindings.View { ref: Tree.c_load_host(at) };
     records.set_enabled(e, record, true)?;
     records.set_source(e, record, host, id)?;
     return send_to_parent(e, host, ev);
@@ -4277,54 +4340,68 @@ function send_to_parent(e: jni.Env, host: bindings.View, ev: bindings.Accessibil
   return Ok(());
 }
 
+// The tree of the class of `thiz`, or 0.
+function static_tree(env: jni.Env, thiz: usize): usize {
+  let ctx = static_context(env, thiz);
+  if (ctx == 0 as usize) {
+    return 0 as usize;
+  }
+  unsafe {
+    return Context.c_load_tree(ctx);
+  }
+}
+
 // The provider of the view that holds the tree, for the delegate.
 pub(package) function access_provider(env: jni.Env, thiz: usize): usize {
-  let ctx = static_context(env, thiz);
-  if (ctx == 0 as usize) {
+  return tree_provider(static_tree(env, thiz), env);
+}
+
+// The provider of the tree `at` as a local reference, or 0.
+pub(package) function tree_provider(at: usize, env: jni.Env): usize {
+  if (at == 0 as usize) {
     return 0 as usize;
   }
   unsafe {
-    return jni.new_local_ref(env, Context.c_load_provider(ctx));
+    return jni.new_local_ref(env, Tree.c_load_provider(at));
   }
 }
 
-// The node of the item `id`, or of the view that holds the tree for
-// HOST_ID, as a local reference, or 0.
 pub(package) function access_node(env: jni.Env, thiz: usize, id: i32): usize {
-  let ctx = static_context(env, thiz);
-  if (ctx == 0 as usize) {
-    return 0 as usize;
-  }
-  return item_node(ctx, env, id);
+  return item_node(static_tree(env, thiz), env, id);
 }
 
-// The node that has the focus of the service, or 0.
 pub(package) function access_focus(env: jni.Env, thiz: usize, kind: i32): usize {
-  let ctx = static_context(env, thiz);
-  if (ctx == 0 as usize || kind != FOCUS_ACCESSIBILITY) {
+  return focused_node(static_tree(env, thiz), env, kind);
+}
+
+// The node of the tree `at` that has the focus of the service, or 0.
+pub(package) function focused_node(at: usize, env: jni.Env, kind: i32): usize {
+  if (at == 0 as usize || kind != FOCUS_ACCESSIBILITY) {
     return 0 as usize;
   }
   unsafe {
-    let id: i32 = Context.c_load_focused(ctx);
+    let id: i32 = Tree.c_load_focused(at);
     if (id == NO_ITEM) {
       return 0 as usize;
     }
-    return item_node(ctx, env, id);
+    return item_node(at, env, id);
   }
 }
 
-function item_node(ctx: usize, e: jni.Env, id: i32): usize {
-  if (!jni.push_local_frame(e, 16)) {
+// The node of the item `id` of the tree `at`, or of the view that holds the
+// tree for HOST_ID, as a local reference, or 0.
+pub(package) function item_node(at: usize, e: jni.Env, id: i32): usize {
+  if (at == 0 as usize || !jni.push_local_frame(e, 16)) {
     return 0 as usize;
   }
-  let result = build_access_node(ctx, e, id).unwrap_or(0 as usize);
+  let result = build_access_node(at, e, id).unwrap_or(0 as usize);
   return jni.pop_local_frame(e, result);
 }
 
-function build_access_node(ctx: usize, e: jni.Env, id: i32): Result[usize, jni.JavaError] {
+function build_access_node(at: usize, e: jni.Env, id: i32): Result[usize, jni.JavaError] {
   unsafe {
-    let host = bindings.View { ref: Context.c_load_host(ctx) };
-    let tree = Context.c_load_tree(ctx);
+    let host = bindings.View { ref: Tree.c_load_host(at) };
+    let tree = Tree.c_load_items(at);
     let nodes = bindings.accessibility_node_info_class(e)?;
     defer nodes.release(e);
     let views = bindings.view_class(e)?;
@@ -4341,9 +4418,9 @@ function build_access_node(ctx: usize, e: jni.Env, id: i32): Result[usize, jni.J
     if (info.is_null()) {
       return Ok(0 as usize);
     }
-    set_node_text(e, ctx, host, nodes, info, it)?;
-    set_node_bounds(e, it, views, host, nodes, info)?;
-    set_node_actions(e, nodes, info, it.actions, Context.c_load_focused(ctx) == id)?;
+    set_node_text(e, at, host, nodes, info, it)?;
+    set_node_bounds(e, it, Tree.c_load_inside(at) != 0, views, host, nodes, info)?;
+    set_node_actions(e, nodes, info, it.actions, Tree.c_load_focused(at) == id)?;
     return Ok(info.ref);
   }
 }
@@ -4362,16 +4439,17 @@ function host_node(e: jni.Env, host: bindings.View, tree: usize, nodes: bindings
   }
 }
 
-function access_package(e: jni.Env, ctx: usize): Result[bindings.CharSequence, jni.JavaError] {
+function access_package(e: jni.Env, at: usize): Result[bindings.CharSequence, jni.JavaError] {
   let contexts = bindings.context_class(e)?;
   defer contexts.release(e);
-  let package = contexts.get_package_name(e, bindings.Context { ref: activity_object(ctx) })?;
+  let owner: usize = unsafe { Tree.c_load_owner(at) };
+  let package = contexts.get_package_name(e, bindings.Context { ref: owner })?;
   return Ok(bindings.CharSequence { ref: jni.checked_string(e, package)? });
 }
 
-function set_node_text(e: jni.Env, ctx: usize, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, it: Item): Result[void, jni.JavaError] {
+function set_node_text(e: jni.Env, at: usize, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, it: Item): Result[void, jni.JavaError] {
   nodes.set_parent(e, info, host)?;
-  nodes.set_package_name(e, info, access_package(e, ctx)?)?;
+  nodes.set_package_name(e, info, access_package(e, at)?)?;
   nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
   nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)? })?;
   nodes.set_visible_to_user(e, info, true)?;
@@ -4387,6 +4465,10 @@ function set_node_actions(e: jni.Env, nodes: bindings.AccessibilityNodeInfoClass
     nodes.add_action(e, info, ACCESS_LONG_CLICK)?;
     nodes.set_long_clickable(e, info, true)?;
   }
+  // Android 10 and later have the method.
+  if ((actions & ACCESS_KEY) != 0 && nodes.has_set_text_entry_key()) {
+    nodes.set_text_entry_key(e, info, true)?;
+  }
   if (focused) {
     nodes.set_accessibility_focused(e, info, true)?;
     nodes.add_action(e, info, ACTION_CLEAR_ACCESSIBILITY_FOCUS)?;
@@ -4396,9 +4478,10 @@ function set_node_actions(e: jni.Env, nodes: bindings.AccessibilityNodeInfoClass
   return Ok(());
 }
 
-// Item coordinates are relative to the window. The host starts below the
-// status bar, so its local and screen bounds use different offsets.
-function set_node_bounds(e: jni.Env, it: Item, views: bindings.ViewClass, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo): Result[void, jni.JavaError] {
+// The places of the items of an activity are in its window. Its view starts
+// below the status bar, so the two rectangles of a node use different
+// offsets.
+function set_node_bounds(e: jni.Env, it: Item, inside: boolean, views: bindings.ViewClass, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo): Result[void, jni.JavaError] {
   let rects = bindings.rect_class(e)?;
   defer rects.release(e);
   let rect = rects.new(e, it.x, it.y, it.x + it.w, it.y + it.h)?;
@@ -4407,44 +4490,72 @@ function set_node_bounds(e: jni.Env, it: Item, views: bindings.ViewClass, host: 
   if (rect.is_null() || place.ref == 0 as usize) {
     return Err(jni.JavaError { text: "cannot allocate accessibility bounds" });
   }
-  views.get_location_in_window(e, host, place)?;
-  let inside = jni.int_array_region(e, place.ref, 0, 2);
-  jni.check(e)?;
+  if (!inside) {
+    views.get_location_in_window(e, host, place)?;
+    let from = jni.int_array_region(e, place.ref, 0, 2);
+    jni.check(e)?;
+    rects.offset(e, rect, -from[0], -from[1])?;
+  }
   views.get_location_on_screen(e, host, place)?;
-  let at = jni.int_array_region(e, place.ref, 0, 2);
+  let screen = jni.int_array_region(e, place.ref, 0, 2);
   jni.check(e)?;
-  rects.offset(e, rect, -inside[0], -inside[1])?;
   nodes.set_bounds_in_parent(e, info, rect)?;
-  rects.offset(e, rect, at[0], at[1])?;
+  rects.offset(e, rect, screen[0], screen[1])?;
   return nodes.set_bounds_in_screen(e, info, rect);
 }
 
 // The action `action` of the service on the item `id`. It is true when the
-// item takes the action.
+// item takes the action. A click comes to the loop thread.
 pub(package) function access_action(env: jni.Env, thiz: usize, id: i32, action: i32, args: usize): boolean {
   let ctx = static_context(env, thiz);
-  if (ctx == 0 as usize) {
+  let at = static_tree(env, thiz);
+  if (!tree_clicks(at, id, action)) {
+    return tree_action(at, env, id, action, args);
+  }
+  unsafe {
+    let got = deliver(ctx, ACCESS, id as usize << 8 | action as usize);
+  }
+  tree_clicked(at, env, id, action);
+  return true;
+}
+
+// Whether `action` is a click or a long click that the item `id` of the tree
+// `at` takes. The caller gives it to the loop thread, and then calls
+// `tree_clicked`.
+pub(package) function tree_clicks(at: usize, id: i32, action: i32): boolean {
+  if (at == 0 as usize || action != ACCESS_CLICK && action != ACCESS_LONG_CLICK) {
+    return false;
+  }
+  unsafe {
+    let items: usize = Tree.c_load_items(at);
+    let off = item_offset(items, id);
+    return off >= 0 && (item_at(items, off).actions & action) != 0;
+  }
+}
+
+// Tells the service that the item `id` took the click `action`.
+pub(package) function tree_clicked(at: usize, env: jni.Env, id: i32, action: i32): void {
+  send_item_event(at, env, id, if (action == ACCESS_LONG_CLICK) { EVENT_LONG_CLICKED } else { EVENT_CLICKED });
+}
+
+// An action of the service on the tree `at` that is not a click of an item.
+pub(package) function tree_action(at: usize, env: jni.Env, id: i32, action: i32, args: usize): boolean {
+  if (at == 0 as usize) {
     return false;
   }
   unsafe {
     if (id == HOST_ID) {
-      let host = bindings.View { ref: Context.c_load_host(ctx) };
+      let host = bindings.View { ref: Tree.c_load_host(at) };
       return host_access_action(env, host, action, bindings.Bundle { ref: args }).unwrap_or(false);
     }
-    let tree: usize = Context.c_load_tree(ctx);
-    let off = item_offset(tree, id);
-    if (off < 0) {
+    if (item_offset(Tree.c_load_items(at), id) < 0) {
       return false;
     }
-    if (action == ACTION_ACCESSIBILITY_FOCUS || action == ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
-      return focus_action(ctx, env, id, action == ACTION_ACCESSIBILITY_FOCUS);
-    }
-    if ((action == ACCESS_CLICK || action == ACCESS_LONG_CLICK) && (item_at(tree, off).actions & action) != 0) {
-      click_action(ctx, env, id, action);
-      return true;
-    }
-    return false;
   }
+  if (action == ACTION_ACCESSIBILITY_FOCUS || action == ACTION_CLEAR_ACCESSIBILITY_FOCUS) {
+    return focus_action(at, env, id, action == ACTION_ACCESSIBILITY_FOCUS);
+  }
+  return false;
 }
 
 function host_access_action(e: jni.Env, host: bindings.View, action: i32, args: bindings.Bundle): Result[boolean, jni.JavaError] {
@@ -4459,54 +4570,37 @@ function host_access_action(e: jni.Env, host: bindings.View, action: i32, args: 
 
 // Gives the accessibility focus to the item `id`, or takes it away. It is
 // false when the focus does not change.
-function focus_action(ctx: usize, env: jni.Env, id: i32, take: boolean): boolean {
+function focus_action(at: usize, env: jni.Env, id: i32, take: boolean): boolean {
   unsafe {
-    let focused: i32 = Context.c_load_focused(ctx);
+    let focused: i32 = Tree.c_load_focused(at);
     if (focused == id == take) {
       return false;
     }
     if (!take) {
-      Context.c_store_focused(ctx, NO_ITEM);
-      send_item_event(ctx, env, id, EVENT_FOCUS_CLEARED);
+      Tree.c_store_focused(at, NO_ITEM);
+      send_item_event(at, env, id, EVENT_FOCUS_CLEARED);
       return true;
     }
-    Context.c_store_focused(ctx, id);
+    Tree.c_store_focused(at, id);
     if (focused != NO_ITEM) {
-      send_item_event(ctx, env, focused, EVENT_FOCUS_CLEARED);
+      send_item_event(at, env, focused, EVENT_FOCUS_CLEARED);
     }
-    send_item_event(ctx, env, id, EVENT_FOCUSED);
+    send_item_event(at, env, id, EVENT_FOCUSED);
     return true;
   }
-}
-
-// Gives the click or the long click `action` on the item `id` to the loop
-// thread, and tells the service.
-function click_action(ctx: usize, env: jni.Env, id: i32, action: i32): void {
-  unsafe {
-    let got = deliver(ctx, ACCESS, id as usize << 8 | action as usize);
-  }
-  let kind = EVENT_CLICKED;
-  if (action == ACCESS_LONG_CLICK) {
-    kind = EVENT_LONG_CLICKED;
-  }
-  send_item_event(ctx, env, id, kind);
 }
 
 // Releases the view that holds the tree, and the tree, of the activity
 // whose fields are in `own`. `ctx` and `last` are those of `close_views`.
 function close_access(e: jni.Env, own: usize, ctx: usize, last: boolean): void {
   unsafe {
-    for r in [Context.c_load_host(own), Context.c_load_provider(own)] {
-      if (r != 0 as usize) {
-        let d: usize = jni.delete_global_ref(e, r);
-      }
+    let at: usize = Context.c_load_tree(own);
+    if (at == 0 as usize) {
+      return;
     }
-    release_class(e, jni.Class { ref: Context.c_load_delegate_class(own) }, ctx, last);
-    release_class(e, jni.Class { ref: Context.c_load_tree_class(own) }, ctx, last);
-    let tree: usize = Context.c_load_tree(own);
-    if (tree != 0 as usize) {
-      free_bytes(tree);
-    }
+    release_class(e, jni.Class { ref: Tree.c_load_delegate_class(at) }, ctx, last);
+    release_class(e, jni.Class { ref: Tree.c_load_tree_class(at) }, ctx, last);
+    free_tree(e, at);
   }
 }
 ```

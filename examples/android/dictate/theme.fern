@@ -17,7 +17,7 @@ pub const LIGHT: i32 = 1;
 pub const PHONE: i32 = 2;
 
 pub function dark(): Theme {
-  return Theme { light: false, back: look.bg(), key: look.surface(), raised: draw.rgb(62, 62, 62), edge: look.outline(), ink: look.ink(), dim: look.muted(), on: draw.rgb(62, 62, 62), off: look.surface(), live: look.red(), on_live: look.ink() };
+  return Theme { light: false, back: look.bg(), key: look.surface(), raised: draw.rgb(62, 62, 62), edge: look.outline(), ink: look.ink(), dim: draw.rgb(172, 172, 172), on: draw.rgb(62, 62, 62), off: look.surface(), live: look.red(), on_live: look.ink() };
 }
 
 pub function light(): Theme {

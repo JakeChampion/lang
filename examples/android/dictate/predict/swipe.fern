@@ -28,8 +28,8 @@ struct Found { keys: string[], forms: string[], costs: f32[] }
 // `found` with the word `form` at its cost, the least cost first, at most
 // `most` words, and no word two times.
 function placed(own found: Found, key: string, form: string, value: f32, most: i32): Found {
-  for have in found.keys {
-    if (have == key) {
+  for k in 0..found.keys.len() {
+    if (found.keys[k] == key || found.forms[k] == form) {
       return found;
     }
   }
@@ -127,7 +127,8 @@ function tried(own found: Found, model: learned.Model, r: Reading, key: string, 
 
 // At most `most` words of the language `l` for the path `points` of a finger
 // on the keys `board`, the best first. Each word that the person typed is
-// there, also a word that the person typed one time. `before` has the words
+// there, also a word that the person typed one time, and each word of the names of the
+// contacts. `before` has the words
 // before the cursor, in the form of lexicon.context.
 pub function decode(l: language.Language, net: finger.Net, words: lexicon.Lexicon, mine: learned.Learned, before: string, board: Board, points: finger.Point[], most: i32): string[] {
   if (points.len() == 0 || board.left.len() != 3 || board.y.len() != 3 || board.key_w <= 0.0f32 || board.y[1] <= board.y[0]) {
@@ -141,9 +142,11 @@ pub function decode(l: language.Language, net: finger.Net, words: lexicon.Lexico
   let r = Reading { path: finger.read(net, at, centres, board.key_w), starts: near(centres, at[0], board.key_w), ends: near(centres, at[at.len() - 1], board.key_w), own: finger.slots(l, false), plain: finger.slots(l, true) };
   let found = Found { keys: [], forms: [], costs: [] };
   let model = learned.model(words, mine, before);
-  for k in 0..mine.keys.len() {
-    let key = mine.keys[k];
-    found = tried(found, model, r, key, words.find(key), mine.forms[k], most);
+  let keys = mine.keys.concat(mine.names);
+  let forms = mine.forms.concat(mine.name_forms);
+  for k in 0..keys.len() {
+    let key = keys[k];
+    found = tried(found, model, r, key, words.find(key), forms[k], most);
   }
   for c in l.letters() {
     if (!r.starts[r.own.signs(c)[0]] && !r.starts[r.plain.signs(c)[0]]) {

@@ -44,5 +44,5 @@ android.view.accessibility.AccessibilityEvent obtain(I)Landroid/view/accessibili
 android.view.accessibility.AccessibilityRecord setClassName getText setEnabled setSource(Landroid/view/View;I)V
 android.view.ViewParent requestSendAccessibilityEvent
 java.util.List add(Ljava/lang/Object;)Z
-android.view.accessibility.AccessibilityNodeInfo obtain(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo; obtain(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo; addChild(Landroid/view/View;I)V setParent(Landroid/view/View;)V setPackageName setClassName setText setVisibleToUser setEnabled setBoundsInParent setBoundsInScreen addAction(I)V setClickable setLongClickable setAccessibilityFocused
+android.view.accessibility.AccessibilityNodeInfo obtain(Landroid/view/View;)Landroid/view/accessibility/AccessibilityNodeInfo; obtain(Landroid/view/View;I)Landroid/view/accessibility/AccessibilityNodeInfo; addChild(Landroid/view/View;I)V setParent(Landroid/view/View;)V setPackageName setClassName setText setVisibleToUser setEnabled setBoundsInParent setBoundsInScreen addAction(I)V setClickable setLongClickable setAccessibilityFocused setTextEntryKey(Z)V?
 android.graphics.Rect <init>(IIII)V offset

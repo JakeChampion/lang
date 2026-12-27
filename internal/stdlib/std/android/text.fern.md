@@ -22,7 +22,9 @@ The Indic scripts are Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Tel
 
 A mark sits on its base at the anchors of the font. As in Minikin, a mark takes the font of its base when that font has the mark, so that the two can attach. The run has no letter spacing, so that its letters stay joined. Outside such a run, a mark of the font has no advance.
 
-A glyph with colors in the `COLR` table of its font draws in its colors and not in the color of the text. An emoji is such a glyph. Its `Placed` holds its premultiplied colors, and a sprite holds them as a second layer that `put` draws over the text.
+A glyph with colors in its font draws in its colors and not in the color of the text. An emoji is such a glyph. Its `Placed` holds its premultiplied colors, and a sprite holds them as a second layer that `put` draws over the text.
+
+An emoji can be a sequence of code points: a flag, a digit in a key, an emoji with a skin tone, and emoji with a ZWJ between them. A selector U+FE0F after a character such as the heart asks for the emoji of that character. `covering` gives such a sequence a fallback font that has the glyph of its first character in colors, or of the whole sequence. `std/shape` then makes one glyph of the sequence. When the font does not have a sequence with a ZWJ, each emoji of the sequence draws. `is_picture` tells if a text draws as one emoji.
 
 `std/truetype` draws each glyph one time for each size, weight and quarter of a pixel. A `Cache` keeps the glyphs. It also keeps a `Sprite` for each text: the coverage of the whole text, which `put` draws on a frame in a color. `layout` gives the glyphs of a text with their positions, for a painter that draws glyphs from an atlas on the GPU.
 
@@ -43,6 +45,8 @@ Each function that makes a glyph or a sprite takes the `Cache` and gives it back
 <<fonts>>
 
 <<measurement>>
+
+<<emoji>>
 
 <<lines>>
 
@@ -155,8 +159,19 @@ function face_of(fs: Fonts, w: i32, cp: i32): i32 {
 // fonts to try for a weight and a code point, in order.
 pub function (fs: Fonts) covering(w: i32, s: string, find: (i32, i32) => fonts.Found[]): Fonts {
   let out = fs;
-  for c in s.chars() {
-    out = covered(out, w, c as i32, find);
+  let cs = chars_of(s);
+  let i = 0;
+  while (i < cs.len()) {
+    let end = emoji_end(cs, i);
+    if (end > i) {
+      out = covered_emoji(out, w, cs, i, end, find);
+      if (emoji_font(out, w, cs, i) >= 0) {
+        i = end;
+        continue;
+      }
+    }
+    out = covered(out, w, cs[i] as i32, find);
+    i += 1;
   }
   return out;
 }
@@ -413,11 +428,16 @@ function nearest(fs: Fonts, weight: i32, slanted: boolean): i32 {
 // characters, in thousandths of the em, as Android's letterSpacing does.
 struct Pens { ids: i32[], glyphs: i32[], at: f64[], ys: f64[], pen: f64 }
 
-function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
+function chars_of(s: string): char[] {
   let cs: char[] = [];
   for c in s.chars() {
     cs = cs.append(c);
   }
+  return cs;
+}
+
+function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
+  let cs = chars_of(s);
   let spacing = px as f64 * (track as f64) / 1000.0;
   let p = Pens { ids: [], glyphs: [], at: [], ys: [], pen: 0.0 };
   let prev = -1;
@@ -460,10 +480,17 @@ function pen_glyph(own p: Pens, id: i32, g: i32, x: f64, y: f64, next: f64): Pen
 }
 
 // The end of the run of letters to shape from `cs[i]`, the font that
-// shapes it, and its script: "arab" or the tag of block_script. The font is that of the
-// first letter. It is `i`, -1 and "" when no such run starts there. The run
+// shapes it, and its script: "arab", the tag of block_script, or "DFLT" for
+// a sequence of an emoji. The font is that of the first letter. It is `i`, -1 and "" when no such run starts there. The run
 // can hold marks and joiners, and it holds at least one letter.
 function run_end(fs: Fonts, w: i32, cs: char[], i: i32): (i32, i32, string) {
+  let sequence = emoji_end(cs, i);
+  if (sequence > i) {
+    let colors = emoji_font(fs, w, cs, i);
+    if (colors >= 0) {
+      return (sequence, colors, "DFLT");
+    }
+  }
   let (id, script) = run_font(fs, w, cs, i);
   let k = i;
   let letters = 0;
@@ -637,6 +664,155 @@ pub function fit_end(fs: Fonts, w: i32, px: i32, s: string, room: i32): string {
   let cut = (n: i32): string => "…" + cs.drop(cs.len() - n).join("");
   let n = most(cs.len(), (n: i32): boolean => width(fs, w, px, cut(n)) <= room);
   return if (n < 1) { "" } else { cut(n) };
+}
+```
+
+### `emoji`
+
+The sequences are those of UTS #51. An emoji of one code point is not a sequence: it goes the way of each other character.
+
+A character such as the heart is in the fonts for symbols also, with no colors. So the font for a sequence has a key of its own in the fallback. The matcher of the system gives the font for one character. When that font has no colors for the character, the fallback asks for the font of a face, which is the font for emoji.
+
+```fern
+<<emoji>>=
+const SELECTOR: i32 = 0xFE0F;
+
+const JOINER: i32 = 0x200D;
+
+const KEYCAP: i32 = 0x20E3;
+
+// The grinning face, which each font for emoji has.
+const FACE: i32 = 0x1F600;
+
+// Added to the code point of the first character of a sequence in a key
+// of `by_char`. No character has a code point as large.
+const IN_COLORS: i32 = 0x200000;
+
+function at_char(cs: char[], i: i32): i32 {
+  return if (i < cs.len()) { cs[i] as i32 } else { 0 };
+}
+
+function regional(n: i32): boolean {
+  return n >= 0x1F1E6 && n <= 0x1F1FF;
+}
+
+// Whether `n` can start a sequence with a selector, a skin tone or a ZWJ.
+function pictured(n: i32): boolean {
+  return n >= 0x1F000 && n <= 0x1FAFF || n >= 0x203C && n <= 0x3299 || n == 0xA9 || n == 0xAE;
+}
+
+// The end of one emoji of a sequence from `cs[i]`, or `i`: a character
+// with its selector, its skin tone or its tags.
+function element_end(cs: char[], i: i32): i32 {
+  let n = at_char(cs, i);
+  if (!pictured(n)) {
+    return i;
+  }
+  let k = i + 1;
+  let next = at_char(cs, k);
+  if (next == SELECTOR || next >= 0x1F3FB && next <= 0x1F3FF) {
+    k += 1;
+  }
+  while (at_char(cs, k) >= 0xE0020 && at_char(cs, k) <= 0xE007F) {
+    k += 1;
+  }
+  return k;
+}
+
+// Whether `n` is a digit, "#" or "*", the start of a key of the emoji.
+function key_char(n: i32): boolean {
+  return n >= 48 && n <= 57 || n == 35 || n == 42;
+}
+
+// The end of the sequence of an emoji that starts at `cs[i]`, or `i` when
+// the characters there are no sequence of two or more code points.
+function emoji_end(cs: char[], i: i32): i32 {
+  let n = at_char(cs, i);
+  if (n < 0x80) {
+    return if (key_char(n) && at_char(cs, i + 1) == SELECTOR && at_char(cs, i + 2) == KEYCAP) { i + 3 } else { i };
+  }
+  if (regional(n)) {
+    return if (regional(at_char(cs, i + 1))) { i + 2 } else { i };
+  }
+  let end = element_end(cs, i);
+  while (end > i && at_char(cs, end) == JOINER) {
+    let next = element_end(cs, end + 1);
+    if (next == end + 1) {
+      break;
+    }
+    end = next;
+  }
+  return if (end > i + 1) { end } else { i };
+}
+
+// The font that draws the sequence of an emoji from `cs[i]` in colors, or
+// -1. `covering` found it.
+function emoji_font(fs: Fonts, w: i32, cs: char[], i: i32): i32 {
+  let at = fs.more.by_char.get(char_key(fs, w, cs[i] as i32 + IN_COLORS)).unwrap_or(-1);
+  return if (at < 0) { -1 } else { FALLBACK + at };
+}
+
+// Whether `f` draws the first glyph of the sequence `s` in colors.
+function in_colors(f: truetype.Font, s: string): boolean {
+  let glyphs = shape.shape(f, s, "DFLT").glyphs;
+  return glyphs.len() > 0 && f.has_colors(glyphs[0]);
+}
+
+// Whether `s` draws as one glyph in colors, as an emoji that the fonts have.
+// A font can keep a glyph with no width for a selector. Call `covering` for
+// `s` first.
+pub function is_picture(fs: Fonts, w: i32, s: string): boolean {
+  if (!has(fs)) {
+    return false;
+  }
+  let p = pens(fs, w, 16, 0, s);
+  let count = 0;
+  for k in 0..p.glyphs.len() {
+    if (p.glyphs[k] != 0 && font(fs, p.ids[k]).has_colors(p.glyphs[k])) {
+      count += 1;
+    } else if (p.at[k + 1] > p.at[k]) {
+      return false;
+    }
+  }
+  return count == 1;
+}
+
+// `fs` with the fallback font of the sequence `cs[i..end]`.
+function covered_emoji(fs: Fonts, w: i32, cs: char[], i: i32, end: i32, find: (i32, i32) => fonts.Found[]): Fonts {
+  if (!has(fs)) {
+    return fs;
+  }
+  let first = cs[i] as i32;
+  let key = char_key(fs, w, first + IN_COLORS);
+  if (fs.more.by_char.get(key).is_some()) {
+    return fs;
+  }
+  let s = "";
+  for k in i..end {
+    s += cs[k].to_string();
+  }
+  let more = fs.more;
+  let at = colored(more, s);
+  for cp in [first, FACE] {
+    if (at < 0) {
+      for f in find(weight_of(fs, w), cp) {
+        more = loaded_font(more, f).0;
+      }
+      at = colored(more, s);
+    }
+  }
+  return Fonts { ...fs, more: Fallback { ...more, by_char: more.by_char.insert(key, at), looked: more.looked + 1 } };
+}
+
+// The index of the first loaded font that draws the sequence `s` in
+// colors, or -1.
+function colored(more: Fallback, s: string): i32 {
+  for i in 0..more.faces.len() {
+    if (in_colors(more.faces[i], s)) {
+      return i;
+    }
+  }
+  return -1;
 }
 ```
 
