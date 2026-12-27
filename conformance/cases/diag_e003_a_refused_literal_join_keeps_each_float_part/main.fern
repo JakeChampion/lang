@@ -11,5 +11,6 @@ function main(): i32 {
   let c: Option[(u8, u8)] = first([Some((1, 2)), Some((2, 2.5))]);
   let d: Option[u8] = first([Some(1), Some(2.5)]);
   let e: Option[(u8, u8)] = first([Some((1, 2)), Some((2.5, 2)), None]);
+  let f: Option[(u8, u8)] = first([Some((2, 2.5)), Some((1.5, 2))]);
   return 0;
 }
