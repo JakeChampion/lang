@@ -7,7 +7,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -22,6 +21,8 @@ const connCostTicks = 150
 const connCostCycles = 2000
 
 const connCostRatio = 1.5
+
+const connCostRounds = 3
 
 // PerConnectionCostServerSource serves with a per-client cap of perIP, and 0
 // turns the cap off.
@@ -60,9 +61,12 @@ func RaiseConnCostLimit(t *testing.T) {
 	}
 }
 
-// CheckPerConnectionCostFlat holds connCostHeld idle connections. With peers
-// above 0, they come from that many loopback addresses, so a per-client cap
-// sees that many peer keys.
+// CheckPerConnectionCostFlat compares the costs with connCostHeld idle
+// connections to the costs with none. With peers above 0, the connections
+// come from that many loopback addresses, so a per-client cap sees that many
+// peer keys. Other work on the machine can make one measure larger, and a loop
+// that walks each connection makes every measure larger. Thus a high ratio is
+// a failure only when each round has one.
 func CheckPerConnectionCostFlat(t *testing.T, pid int, addr string, peers int) {
 	t.Helper()
 	WaitServerReady(t, addr)
@@ -85,13 +89,31 @@ func CheckPerConnectionCostFlat(t *testing.T, pid int, addr string, peers int) {
 	for i := 0; i < 500; i++ {
 		connCostCycle(t, addr, "/")
 	}
-	alone := connCostMeasure(t, pid, addr, keepAlive)
-	held := make([]net.Conn, 0, connCostHeld)
-	defer func() {
+	var request, cycle float64
+	for round := 1; round <= connCostRounds; round++ {
+		alone := connCostMeasure(t, pid, addr, keepAlive)
+		held := connCostHold(t, addr, peers)
+		busy := connCostMeasure(t, pid, addr, keepAlive)
 		for _, c := range held {
 			c.Close()
 		}
-	}()
+		t.Logf("alone: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", alone.request, alone.cycle, alone.allocs)
+		t.Logf("%d held: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", connCostHeld, busy.request, busy.cycle, busy.allocs)
+		if busy.allocs > alone.allocs+1 {
+			t.Fatalf("a connection cycle allocates %.2f times with %d connections open and %.2f with none: closing or accepting one rebuilds the table", busy.allocs, connCostHeld, alone.allocs)
+		}
+		request, cycle = busy.request/alone.request, busy.cycle/alone.cycle
+		if request <= connCostRatio && cycle <= connCostRatio {
+			return
+		}
+	}
+	t.Errorf("with %d idle connections open, a keep-alive request costs %.2f times as much and a connection cycle %.2f times: a loop pass walks every open connection", connCostHeld, request, cycle)
+}
+
+// connCostHold opens connCostHeld connections, and each completes one request.
+func connCostHold(t *testing.T, addr string, peers int) []net.Conn {
+	t.Helper()
+	held := make([]net.Conn, 0, connCostHeld)
 	for len(held) < connCostHeld {
 		d := net.Dialer{Timeout: 5 * time.Second}
 		if peers > 0 {
@@ -108,19 +130,7 @@ func CheckPerConnectionCostFlat(t *testing.T, pid int, addr string, peers int) {
 		}
 		connCostRead(t, bufio.NewReader(c))
 	}
-	busy := connCostMeasure(t, pid, addr, keepAlive)
-	runtime.KeepAlive(held)
-	t.Logf("alone: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", alone.request, alone.cycle, alone.allocs)
-	t.Logf("%d held: %.4f ticks/request, %.4f ticks/cycle, %.2f allocations/cycle", connCostHeld, busy.request, busy.cycle, busy.allocs)
-	if busy.allocs > alone.allocs+1 {
-		t.Errorf("a connection cycle allocates %.2f times with %d connections open and %.2f with none: closing or accepting one rebuilds the table", busy.allocs, connCostHeld, alone.allocs)
-	}
-	if busy.request > alone.request*connCostRatio {
-		t.Errorf("a keep-alive request costs %.2f times as much with %d idle connections open: a loop pass walks every open connection", busy.request/alone.request, connCostHeld)
-	}
-	if busy.cycle > alone.cycle*connCostRatio {
-		t.Errorf("a connection cycle costs %.2f times as much with %d idle connections open", busy.cycle/alone.cycle, connCostHeld)
-	}
+	return held
 }
 
 func connCostMeasure(t *testing.T, pid int, addr string, keepAlive func()) connCost {
