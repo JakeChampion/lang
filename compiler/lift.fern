@@ -3768,7 +3768,7 @@ function has_wide_cap_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, gfns: string[],
 }
 
 function box_wide_captures(fd: ast.FuncDecl, gfns: string[], structs: irtables.StructTab, mfuncs: MFuncs): ast.FuncDecl {
-  let atargets = irtables.body_assign_targets(fd.body);
+  let atargets = util.distinct(irtables.body_assign_targets(fd.body));
   if (!has_wide_cap_stmts(fd.body, fd, gfns, structs, mfuncs, atargets)) {
     return fd;
   }
@@ -4187,7 +4187,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
   let gset = irtables.sig_reg_of(gfns);
   let acc = LiftAcc { funcs: [], counter: 0 };
   let newfuncs: ast.FuncDecl[] = [];
-  let hoisted: string[] = [];
+  let hoisted = util.name_index([]);
   let worklist: ast.FuncDecl[] = [];
   for wlcp in 0..mod.funcs.len() {
     let wf = mod.funcs[wlcp];
@@ -4216,8 +4216,8 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
     if (ic_funcs.len() > 0) {
       fd = ast.FuncDecl { ...fd, body: ic_stmts };
       for icf in ic_funcs {
-        if (!util.has_str(hoisted, icf.name)) {
-          hoisted = hoisted.append(icf.name);
+        if (!hoisted.has(icf.name)) {
+          hoisted = util.grown(hoisted, icf.name);
           acc = LiftAcc { funcs: acc.funcs.append(icf), counter: acc.counter + 1 };
         }
       }

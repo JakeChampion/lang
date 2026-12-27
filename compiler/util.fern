@@ -316,6 +316,17 @@ pub function grown(own ix: NameIndex, name: string): NameIndex {
   return NameIndex { names: ix.names.append(name), head: ix.head, next: ix.next.with(t, k).append(-1) };
 }
 
+// Each name of `names` one time, in the order of its first place.
+pub function distinct(names: string[]): string[] {
+  let seen = name_index([]);
+  for name in names {
+    if (!seen.has(name)) {
+      seen = grown(seen, name);
+    }
+  }
+  return seen.names;
+}
+
 // A name index for each scope around a point, the innermost in `top`.
 pub struct NameLayers { below: NameIndex[], top: NameIndex }
 
