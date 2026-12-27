@@ -315,6 +315,69 @@ pub function grown(own ix: NameIndex, name: string): NameIndex {
   return NameIndex { names: ix.names.append(name), head: ix.head, next: ix.next.with(t, k).append(-1) };
 }
 
+// Each name of `names` one time, in the order of its first place.
+pub function distinct(names: string[]): string[] {
+  let seen = name_index([]);
+  for name in names {
+    if (!seen.has(name)) {
+      seen = grown(seen, name);
+    }
+  }
+  return seen.names;
+}
+
+// A name index for each scope around a point, the innermost in `top`.
+pub struct NameLayers { below: NameIndex[], top: NameIndex }
+
+pub function name_layers(names: string[]): NameLayers {
+  return NameLayers { below: [], top: name_index(names) };
+}
+
+pub function (l: NameLayers) has(name: string): boolean {
+  if (l.top.has(name)) {
+    return true;
+  }
+  for layer in l.below {
+    if (layer.has(name)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The names of each layer, the outermost first.
+pub function (l: NameLayers) all_names(): string[] {
+  if (l.below.len() == 0) {
+    return l.top.names;
+  }
+  let out: string[] = [];
+  for layer in l.below {
+    out = append_all(out, layer.names);
+  }
+  return append_all(out, l.top.names);
+}
+
+// The layers of a scope in `l` that binds `names`. No index of `l` is copied.
+pub function (l: NameLayers) entered(names: string[]): NameLayers {
+  if (l.top.names.len() == 0) {
+    return NameLayers { below: l.below, top: name_index(names) };
+  }
+  return NameLayers { below: l.below.append(l.top), top: name_index(names) };
+}
+
+pub function (l: NameLayers) added(name: string): NameLayers {
+  return NameLayers { below: l.below, top: l.top.added(name) };
+}
+
+// `l` with `names` in its innermost scope, for a caller that gives up `l`.
+pub function layers_grown(own l: NameLayers, names: string[]): NameLayers {
+  let top = l.top;
+  for name in names {
+    top = grown(top, name);
+  }
+  return NameLayers { ...l, top: top };
+}
+
 pub function lit_to_i32(s: string): i32 {
   if (s.len() == 0) {
     return 0;
