@@ -383,7 +383,7 @@ const ENGINE_CTOR: string = "(Landroid/service/wallpaper/WallpaperService;)V";
 
 // The table of the engine class `class`, which this call makes when
 // `make` is true and the class has none. It is 0 when there is none.
-function table_of(e: usize, class: usize, make: boolean): usize {
+function table_of(e: usize, class: jni.Class, make: boolean): usize {
   let field = jni.get_static_field_id(e, class, "fern", "J");
   if (jni.check(e).is_err()) {
     return 0 as usize;
@@ -448,9 +448,9 @@ function set_slot(table: usize, slot: i32, ref: usize, window: usize): void {
 // The table and the slot of the engine `engine`. The slot is -1 when the
 // engine has none.
 function place(e: usize, engine: usize): (usize, i32) {
-  let class: usize = jni.get_object_class(e, engine);
+  let class = jni.get_object_class(e, engine);
   let table = table_of(e, class, false);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (table == 0 as usize) {
     return (table, 0 - 1);
   }
@@ -478,11 +478,11 @@ function send(e: usize, ev: Event): boolean {
 // android.os.Handler$Callback.
 function handler_of(e: usize, engine: usize): usize {
   let callbacks = jni.find_class(e, "android/os/Handler$Callback");
-  if (jni.check(e).is_err() || callbacks == 0 as usize) {
+  if (jni.check(e).is_err() || callbacks.is_null()) {
     return 0 as usize;
   }
   let takes = jni.is_instance_of(e, engine, callbacks) != 0;
-  let dropped: usize = jni.delete_local_ref(e, callbacks);
+  let dropped: usize = jni.delete_local_ref(e, callbacks.ref);
   if (!takes) {
     return 0 as usize;
   }
@@ -498,24 +498,23 @@ function handler_of(e: usize, engine: usize): usize {
 // 0 when the class cannot make one.
 pub function engine(e: usize, service: usize, class_name: string, thread_main: usize): usize {
   android.start_alone(e, service, thread_main, android.HOLDER_WALLPAPER);
-  let class: usize = jni.load_class(e, service, class_name);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  let class = jni.load_class(e, service, class_name);
+  if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
   }
-  let ctor = jni.optional_id(e, jni.get_method_id(e, class, "<init>", ENGINE_CTOR));
-  if (ctor == 0 as usize) {
-    let dropped: usize = jni.delete_local_ref(e, class);
+  let Some(ctor) = jni.optional_method_id(e, class, "<init>", ENGINE_CTOR) else {
+    let dropped: usize = jni.delete_local_ref(e, class.ref);
     return 0 as usize;
-  }
+  };
   let args: usize = jni.jvalues([service]);
   let made: usize = jni.new_object_a(e, class, ctor, args);
   jni.free_buffer(args);
   if (jni.check(e).is_err() || made == 0 as usize) {
-    let dropped: usize = jni.delete_local_ref(e, class);
+    let dropped: usize = jni.delete_local_ref(e, class.ref);
     return 0 as usize;
   }
   let table = table_of(e, class, true);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (table != 0 as usize) {
     for slot in 0..SLOTS {
       if (ref_at(table, slot) == 0 as usize) {
@@ -536,11 +535,11 @@ pub function created(e: usize, engine: usize, holder: usize): void {
   if (slot < 0) {
     return;
   }
-  let class: usize = jni.get_object_class(e, engine);
+  let class = jni.get_object_class(e, engine);
   let none: usize = jni.jvalue_alloc(0);
   let preview: i32 = jni.call_boolean_method_a(e, engine, jni.get_method_id(e, class, "isPreview", "()Z"), none);
   jni.free_buffer(none);
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
   if (jni.check(e).is_err()) {
     preview = 0;
   }
@@ -664,7 +663,7 @@ pub function service_destroyed(e: usize, service: usize): void {
   if (jni.check(e).is_ok()) {
     let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
     let checked = jni.check(e).is_ok();
-    let dropped: usize = jni.delete_local_ref(e, class);
+    let dropped: usize = jni.delete_local_ref(e, class.ref);
   }
   android.hold_loop(e, android.HOLDER_WALLPAPER, false);
 }
@@ -684,7 +683,7 @@ const COLORS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;La
 const COLORS_HINTS_CTOR: string = "(Landroid/graphics/Color;Landroid/graphics/Color;Landroid/graphics/Color;I)V";
 
 // The android.graphics.Color of the pixel word `color`, or 0 for None.
-function java_color(e: usize, class: usize, value_of: usize, color: Option[i32]): usize {
+function java_color(e: usize, class: jni.Class, value_of: jni.StaticMethodId, color: Option[i32]): usize {
   let Some(word) = color else {
     return 0 as usize;
   };
@@ -702,11 +701,11 @@ const HINTS_SDK: i32 = 31;
 // such class. `hinted` tells that the constructor takes the hints.
 function java_colors(e: usize, c: Colors, hinted: boolean): usize {
   let class = jni.find_class(e, "android/app/WallpaperColors");
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  if (jni.check(e).is_err() || class.is_null()) {
     return 0 as usize;
   }
   let color = jni.find_class(e, "android/graphics/Color");
-  if (jni.check(e).is_err() || color == 0 as usize) {
+  if (jni.check(e).is_err() || color.is_null()) {
     return 0 as usize;
   }
   let value_of = jni.get_static_method_id(e, color, "valueOf", COLOR_OF);
@@ -751,8 +750,8 @@ pub function set_colors(ctx: usize, class_name: string, en: Engine, c: Colors): 
 // Sends a new WallpaperColors of `c` to the Handler of the slot `slot` of
 // the engine class `class_name`.
 function colors_sent(e: usize, context: usize, class_name: string, slot: i32, c: Colors, hinted: boolean): boolean {
-  let class: usize = jni.load_class(e, context, class_name);
-  if (jni.check(e).is_err() || class == 0 as usize) {
+  let class = jni.load_class(e, context, class_name);
+  if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
   let table = table_of(e, class, false);
