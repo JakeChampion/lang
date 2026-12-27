@@ -752,3 +752,15 @@ grpc/special_status_message	1
 grpc/custom_metadata	1
 grpc/unimplemented_method	1
 grpc/unimplemented_service	1
+
+# lane: net-tls-interop
+tls/client/openssl.bulk_mbytes_per_s	699.1
+tls/client/openssl.handshakes_per_s	125.0
+tls/client/go.bulk_mbytes_per_s	493.4
+tls/client/go.handshakes_per_s	122.7
+tls/client/rustls.handshakes_per_s	129.9
+tls/client/bssl.handshakes_per_s	128.2
+tls/server/go.bulk_mbytes_per_s	258.1
+tls/server/curl.bulk_mbytes_per_s	345.6
+tls/server/handshakes_per_s	607.3
+tls/server/resumed_handshakes_per_s	720.8
