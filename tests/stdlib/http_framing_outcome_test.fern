@@ -98,11 +98,74 @@ function test_response_keep_alive(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "false|true|true|true|true|false");
 }
 
+function response_head(wire: string, method: string): string {
+  match (http.parse_response_head_from(wire.bytes(), 0, method, http.limits(), headers.new())) {
+    HeadComplete(h) => {
+      let body = "none";
+      match (h.body) {
+        BodyNone => {},
+        BodyOfLength(n) => {
+          body = "length " + n.to_string();
+        },
+        BodyChunked => {
+          body = "chunked";
+        },
+        BodyToClose => {
+          body = "to close";
+        }
+      }
+      return h.status.to_string() + " " + body + " keep " + h.keep_alive.to_string() + " at " + h.len.to_string();
+    },
+    HeadIncomplete => {
+      return "Incomplete";
+    },
+    HeadMalformed(status) => {
+      return "Malformed " + status.to_string();
+    }
+  }
+  return "";
+}
+
+function test_response_head_outcomes(): test.TestOutcome {
+  let got: string[] = [
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5000000000\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n", "HEAD"),
+    response_head("HTTP/1.1 204 No Content\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Len", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Length: 6\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: x\r\n\r\n", "GET"),
+    response_head("HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n", "GET"),
+    response_head("HTTP/1.0 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", "GET"),
+    response_head("NOT-HTTP\r\n\r\n", "GET"),
+  ];
+  let want: string[] = [
+    "200 length 5 keep true at 38",
+    "200 length 5000000000 keep true at 47",
+    "200 chunked keep true at 47",
+    "200 to close keep false at 19",
+    "200 none keep true at 38",
+    "204 none keep true at 27",
+    "200 length 5 keep false at 57",
+    "Incomplete",
+    "Malformed 400",
+    "Malformed 400",
+    "Malformed 400",
+    "Malformed 400",
+    "Malformed 400",
+  ];
+  return test.assert_eq(got.join("|"), want.join("|"));
+}
+
 function main(): i32 {
   let r = test.new("HTTP framing outcome");
   r = r.it("request framing gives Complete, Incomplete and Malformed", test_request_framing_outcomes);
   r = r.it("request head gives Complete, Incomplete and Malformed", test_request_head_outcomes);
   r = r.it("response framing gives Complete, Incomplete and Malformed", test_response_framing_outcomes);
   r = r.it("a body that ends at the close does not keep the connection", test_response_keep_alive);
+  r = r.it("response head gives the body kind with no body bytes", test_response_head_outcomes);
   return r.finish();
 }
