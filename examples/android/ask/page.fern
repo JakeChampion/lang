@@ -232,6 +232,13 @@ pub struct Page {
   // True after the first of the two taps that delete the model.
   dropping: boolean,
   list: store.Summary[],
+  // The words that the list of the conversations has a search for.
+  find: string,
+  // The conversation of the list that shows its buttons, or 0.
+  chosen: i32,
+  // The person writes the title `title` for the conversation `chosen`.
+  renaming: boolean,
+  title: string,
   // The text that the page gives to the clipboard at its next step.
   clip: string,
   // The link that the page opens at its next step.
@@ -317,7 +324,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -353,7 +360,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -604,7 +611,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 c";
+pub const BUILD: string = "build 2026-12-27 d";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -998,19 +1005,55 @@ function settings_view(p: Page): ui.El[Msg] {
   return ui.column(rows.concat(memory_rows(p)).concat(suggest_rows(p)).concat(model_rows(p)).concat(last)).spaced(12.0).padding(16.0).aligned(ui.STRETCH);
 }
 
+pub const FIND_HINT: string = "Search the conversations";
+
+pub const NO_MATCH: string = "No conversation has these words.";
+
+pub const MORE_LABEL: string = "More";
+
+pub const PIN_LABEL: string = "Pin";
+
+pub const UNPIN_LABEL: string = "Unpin";
+
+pub const PINNED: string = "Pinned";
+
+pub const RENAME_LABEL: string = "Rename";
+
+pub const TITLE_HINT: string = "A title";
+
+pub const SAVE_LABEL: string = "Save";
+
+// The rows of the conversation `item` in the list: its title, and its
+// buttons or the field for its title when the person selected it.
+function talk_rows(p: Page, item: store.Summary): ui.El[Msg][] {
+  let weight = if (item.id == p.talk) { 700 } else { 400 };
+  let words: ui.El[Msg][] = [ui.text(item.title).sized(TEXT_SP).weighted(weight).clamped(2)];
+  if (item.pinned) {
+    words = words.append(ui.text(PINNED).sized(12.0).colored(ui.MUTED));
+  }
+  let title: ui.El[Msg] = ui.column(words).justified(ui.CENTER).height(56.0).grow(1.0).on_tap(Open(item.id));
+  let rows: ui.El[Msg][] = [ui.row([title, ui.text_button(MORE_LABEL, More(item.id))]).spaced(8.0).aligned(ui.CENTER)];
+  if (p.chosen != item.id) {
+    return rows;
+  }
+  if (p.renaming) {
+    return rows.append(ui.row([ui.field("title", p.title, TITLE_HINT).on_edit((text: string): Msg => Title(text)).on_submit(Retitle).grow(1.0), ui.text_button(SAVE_LABEL, Retitle)]).spaced(8.0).aligned(ui.CENTER));
+  }
+  return rows.append(ui.row([ui.text_button(if (item.pinned) { UNPIN_LABEL } else { PIN_LABEL }, Pin(item.id)), ui.text_button(RENAME_LABEL, Rename(item.id)), ui.text_button(SHARE_LABEL, Export(item.id)), ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(4.0));
+}
+
 function list_view(p: Page): ui.El[Msg] {
   let rows: ui.El[Msg][] = [];
   if (p.list.len() == 0) {
-    rows = [ui.text(NO_TALKS).colored(ui.MUTED).wrapped()];
+    rows = [ui.text(if (p.find == "") { NO_TALKS } else { NO_MATCH }).colored(ui.MUTED).wrapped()];
   }
   for item in p.list {
-    let weight = if (item.id == p.talk) { 700 } else { 400 };
-    let title: ui.El[Msg] = ui.row([ui.text(item.title).sized(TEXT_SP).weighted(weight).clamped(2)]).aligned(ui.CENTER).height(56.0).grow(1.0).on_tap(Open(item.id));
-    rows = rows.append(ui.row([title, ui.text_button(DELETE_LABEL, Delete(item.id))]).spaced(8.0).aligned(ui.CENTER));
+    rows = rows.concat(talk_rows(p, item));
   }
   return ui.column(
     [
       ui.row([ui.text("Conversations").sized(20.0).weighted(700), ui.space(), ui.text_button(SETTINGS_LABEL, Settings), ui.text_button(CLOSE_LABEL, Close)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.field("find", p.find, FIND_HINT).on_edit((text: string): Msg => Find(text)),
       ui.column(rows).aligned(ui.STRETCH).scroll("talks").tall(),
     ],
   ).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
@@ -1071,7 +1114,7 @@ function opened(own p: Page, id: i32): Page {
     return Page { ...p, listing: false };
   }
   let Some(all) = store.load(p.dirs.talks, id) else {
-    return Page { ...p, list: store.list(p.dirs.talks) };
+    return relisted(p);
   };
   if (all.len() == 0) {
     return Page { ...p, listing: false };
@@ -1087,7 +1130,7 @@ function deleted(own p: Page, id: i32): Page {
     return p;
   }
   let gone = store.delete(p.dirs.talks, id);
-  let list = store.list(p.dirs.talks);
+  let list = store.find(p.dirs.talks, p.find);
   if (id != p.talk) {
     return Page { ...p, list: list };
   }
@@ -1186,11 +1229,35 @@ function asking(can: boolean, own p: Page, want: i32): Page {
   return Page { ...p, want: want };
 }
 
+// The page with the list of the conversations that its search finds.
+function relisted(own p: Page): Page {
+  let list = store.find(p.dirs.talks, p.find);
+  return Page { ...p, list: list };
+}
+
+function pinned_in(list: store.Summary[], id: i32): boolean {
+  for item in list {
+    if (item.id == id) {
+      return item.pinned;
+    }
+  }
+  return false;
+}
+
+function title_in(list: store.Summary[], id: i32): string {
+  for item in list {
+    if (item.id == id) {
+      return item.title;
+    }
+  }
+  return "";
+}
+
 // The page after a message of the list of the conversations.
 function listed(own p: Page, msg: Msg): own Page {
   match (msg) {
     Talks => {
-      return Page { ...p, listing: true, list: store.list(p.dirs.talks) };
+      return relisted(Page { ...p, listing: true, find: "", chosen: 0, renaming: false });
     },
     Close => {
       return if (p.setting) { Page { ...p, setting: false, sure: false, dropping: false } } else { Page { ...p, listing: false } };
@@ -1199,7 +1266,32 @@ function listed(own p: Page, msg: Msg): own Page {
       return opened(p, id);
     },
     Delete(id) => {
-      return deleted(p, id);
+      return deleted(Page { ...p, chosen: 0, renaming: false }, id);
+    },
+    Find(words) => {
+      return relisted(Page { ...p, find: words, chosen: 0, renaming: false });
+    },
+    More(id) => {
+      return Page { ...p, chosen: if (p.chosen == id) { 0 } else { id }, renaming: false };
+    },
+    Pin(id) => {
+      let now = !pinned_in(p.list, id);
+      let done = store.pin(p.dirs.talks, id, now);
+      return relisted(Page { ...p, chosen: 0 });
+    },
+    Rename(id) => {
+      return Page { ...p, chosen: id, renaming: true, title: title_in(p.list, id) };
+    },
+    Title(text) => {
+      return Page { ...p, title: text };
+    },
+    Retitle => {
+      let done = store.retitle(p.dirs.talks, p.chosen, p.title);
+      return relisted(Page { ...p, chosen: 0, renaming: false });
+    },
+    Export(id) => {
+      let text = store.markdown(p.dirs.talks, id);
+      return Page { ...p, offer: text, chosen: 0 };
     },
     _ => {
       return on_settings(p, msg);

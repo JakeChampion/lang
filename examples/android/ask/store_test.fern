@@ -81,6 +81,46 @@ function test_person(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "0true|Has a dog;Lives in \"Leeds\"falsefalse|Bo0truetrue|true|Ada \"L\"|Be brief.\nUse metres.|1:One||true||true|true|false|false");
 }
 
+// A title and a pin stay in the file, and a save keeps them. The pinned
+// conversations are first. An empty title gives the first question again.
+function test_title_and_pin(): test.TestOutcome {
+  let d = dir("pins");
+  let a = store.save(d, 0, [turn("First question", "One")]);
+  let b = store.save(d, 0, [turn("Second question", "Two")]);
+  let named = store.retitle(d, a, "  My plants\nmore ");
+  let pinned = store.pin(d, a, true);
+  let first = shown(store.list(d));
+  let moved = store.save(d, a, [turn("First question", "One"), turn("Next", "Three")]);
+  let after = store.list(d);
+  let bare = store.retitle(d, moved, "") && store.pin(d, moved, false);
+  let got = [named.to_string(), pinned.to_string(), first, shown(after), after[0].pinned.to_string() + after[1].pinned.to_string(), bare.to_string(), shown(store.list(d)), store.retitle(d, 99, "x").to_string(), store.pin(d, 99, true).to_string(), store.retitle(d, b, "x".repeat(200)).to_string(), store.list(d)[1].title.len().to_string()];
+  let want = ["true", "true", a.to_string() + ":My plants | " + b.to_string() + ":Second question", moved.to_string() + ":My plants | " + b.to_string() + ":Second question", "truefalse", "true", moved.to_string() + ":First question | " + b.to_string() + ":Second question", "false", "false", "true", "80"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// A search finds a word of a title, of a question or of an answer, in
+// each case of the letters. Each word must be in the conversation.
+function test_find(): test.TestOutcome {
+  let d = dir("find");
+  let a = store.save(d, 0, [turn("What is a fern?", "A plant with Fronds."), turn("More?", "It has spores.")]);
+  let b = store.save(d, 0, [turn("What is an oak?", "A tree.")]);
+  let named = store.retitle(d, b, "Trees");
+  let got = [shown(store.find(d, "fronds")), shown(store.find(d, "SPORES  plant")), shown(store.find(d, "trees")), shown(store.find(d, "what")), shown(store.find(d, "oak fern")), shown(store.find(d, "  "))];
+  let fern = a.to_string() + ":What is a fern?";
+  let oak = b.to_string() + ":Trees";
+  return test.assert_eq(got.join("\n"), [fern, fern, oak, oak + " | " + fern, "", oak + " | " + fern].join("\n"));
+}
+
+// The shared text has each question and each answer with its sources,
+// and no thoughts.
+function test_markdown(): test.TestOutcome {
+  let d = dir("markdown");
+  let with_source = talk.Turn { ...turn("What is a fern?", "A plant."), thought: "A secret thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }] };
+  let a = store.save(d, 0, [with_source, turn("And an oak?", "A tree.\n")]);
+  let got = store.markdown(d, a) + "|" + store.markdown(d, 99);
+  return test.assert_eq(got, "# What is a fern?\n\n**Question:** What is a fern?\n\nA plant.\n\nSources:\n- [Ferns](https://f.example)\n\n**Question:** And an oak?\n\nA tree.\n|");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/store");
   r = r.it("a save gives a number, and the list has the newest first", test_save_and_list);
@@ -88,5 +128,8 @@ function main(): i32 {
   r = r.it("bad files are not conversations", test_bad_files);
   r = r.it("the title is the start of the first question", test_titles);
   r = r.it("the person, and a delete of all", test_person);
+  r = r.it("a title and a pin stay, and the pinned are first", test_title_and_pin);
+  r = r.it("a search finds a word of a title, a question or an answer", test_find);
+  r = r.it("the Markdown of a conversation for a different app", test_markdown);
   return r.finish();
 }

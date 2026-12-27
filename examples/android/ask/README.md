@@ -317,8 +317,24 @@ recent change first. The title of a conversation is the start of its
 first question.
 
 A tap on a title opens that conversation, and the next question continues
-it. "Delete" deletes the file of a conversation. The back key closes the
-list.
+it. The back key closes the list.
+
+The field above the list is a search. The list then shows the
+conversations that have each word in the title, in a question or in an
+answer. The case of a letter of ASCII does not matter.
+
+"More" shows four buttons for a conversation:
+
+- "Pin" puts the conversation before the others. "Unpin" takes the pin
+  away.
+- "Rename" gives the conversation a title of 80 characters at most. An
+  empty title gives the title of the first question again.
+- "Share" gives the conversation to a different app as Markdown. The
+  text has the title, and each question with its answer and its sources.
+  It has no thoughts.
+- "Delete" deletes the file of the conversation.
+
+The file of a conversation keeps its title and its pin.
 
 When the system stops the process, the app opens the same conversation
 and the same draft at its next start.
@@ -563,6 +579,9 @@ One case is for a tap on a link of an answer.
 One case is for a table and a block of code. With `ASK_UI_PNG`, it
 saves `table.png`.
 
+One case is for the list of the conversations: the search, a pin, a
+title, the share, and a second start of the app.
+
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
@@ -601,7 +620,7 @@ The other three checks are these:
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
-| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, and the Markdown of a conversation. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |

@@ -465,6 +465,52 @@ function test_tables_and_code(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "true false false false print(1)");
 }
 
+// The list of the conversations has a search, which finds a word that is
+// only in an answer. A pin puts a conversation first, and a title names
+// it. They stay after the process stops. Share gives the conversation as
+// Markdown to a different app.
+function test_the_list_of_conversations(): test.TestOutcome {
+  let talks = new_dir("listed");
+  let offer = new_dir("offer") + "/text";
+  let sys = page.System { ...searches(""), share: (text: string): boolean => write_file(offer, text).is_ok() };
+  let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
+  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.READY);
+  s = sim.tap(s, page.TALKS_LABEL);
+  let all = shown_list(s);
+  s = sim.type_in(s, "find", "paris");
+  let found = shown_list(s) + " " + sim.shows(s, "I am vegetarian.").to_string();
+  s = sim.type_in(s, "find", "no such word");
+  let none = shown_list(s) + sim.texts(s).join(" ").contains(page.NO_MATCH).to_string();
+  s = sim.type_in(s, "find", "");
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 1), page.PIN_LABEL);
+  let pinned = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.RENAME_LABEL);
+  let before = s.shell.app.title;
+  s = sim.tap(sim.type_in(s, "title", "Capitals"), page.SAVE_LABEL);
+  let named = shown_list(s) + " " + sim.shows(s, "Capitals").to_string();
+  s = sim.frame(sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.SHARE_LABEL));
+  let text = read_file(offer).unwrap_or("");
+  let shared = [text.starts_with("# Capitals\n\n**Question:** What is the capital of France?\n\nParis.").to_string(), text.contains("<think>").to_string()].join(" ");
+  s = sim.event(s, android.Destroy);
+  s = sim.tap(ready_in(talks, sys), page.TALKS_LABEL);
+  let later = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.tap(sim.tap_nth(s, page.MORE_LABEL, 0), page.UNPIN_LABEL);
+  let unpinned = shown_list(s) + " " + sim.shows(s, page.PINNED).to_string();
+  s = sim.event(s, android.Destroy);
+  let got = [all, found, none, pinned, before, named, shared, later, unpinned];
+  let want = ["I am vegetarian.,What is the capital of France?", "What is the capital of France? false", "true", "What is the capital of France?,I am vegetarian. true", "What is the capital of France?", "Capitals,I am vegetarian. true", "true false", "Capitals,I am vegetarian. true", "I am vegetarian.,Capitals false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The titles of the list of the conversations on the page of `s`.
+function shown_list(s: sim.Sim[page.Page, page.Msg]): string {
+  let out: string[] = [];
+  for item in s.shell.app.list {
+    out = out.append(item.title);
+  }
+  return out.join(",");
+}
+
 // A page with a model and no conversation shows the hint.
 function test_the_hint_shows(): test.TestOutcome {
   let s = ready();
@@ -569,9 +615,9 @@ function test_conversations_are_kept(): test.TestOutcome {
   s = sim.tap(s, "What is a fern?");
   let p = s.shell.app;
   let open = [p.listing.to_string(), p.talk.to_string(), p.past.len().to_string(), p.past[0].question, p.prompt, sim.shows(s, "Why?").to_string()].join(" ");
-  s = sim.tap_nth(sim.tap(s, page.TALKS_LABEL), page.DELETE_LABEL, 0);
+  s = sim.tap(sim.tap_nth(sim.tap(s, page.TALKS_LABEL), page.MORE_LABEL, 0), page.DELETE_LABEL);
   let less = kept_in(talks) + " " + s.shell.app.talk.to_string();
-  s = sim.tap(s, page.DELETE_LABEL);
+  s = sim.tap(sim.tap(s, page.MORE_LABEL), page.DELETE_LABEL);
   let q = s.shell.app;
   let none = [kept_in(talks), q.talk.to_string(), q.prompt, q.past.len().to_string(), q.listing.to_string(), sim.texts(s).join(" ").contains(page.NO_TALKS).to_string()].join("|");
   s = sim.back(s);
@@ -1017,5 +1063,6 @@ function main(): i32 {
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
+  r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
   return r.finish();
 }
