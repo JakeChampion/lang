@@ -44223,7 +44223,7 @@ function e049_body_stores(fn: ast.FuncDecl, mod: parser.Module, env: ModuleEnv):
   }
   let vars = e049_lambda_var_types(fn.body, e049_scope(fn.body, None));
   let sc = build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
-  return e049_store_walk(fn.body, sc, vars, captured, fn.type_params, mod, []);
+  return e049_store_walk(fn.body, sc, vars, util.name_index(captured), fn.type_params, mod, []);
 }
 
 function e049_lambda_at(n: ast.Expr, own acc: ast.ExprLambda[]): ast.ExprLambda[] {
@@ -44328,7 +44328,7 @@ function e049_lambda_init_names(stmts: ast.Stmt[]): string[] {
   return out;
 }
 
-function e049_store_walk(stmts: ast.Stmt[], sc: Scope, vars: NameTy[], captured: string[], tparams: string[], mod: parser.Module, own out: util.Diag[]): util.Diag[] {
+function e049_store_walk(stmts: ast.Stmt[], sc: Scope, vars: NameTy[], captured: util.NameIndex, tparams: string[], mod: parser.Module, own out: util.Diag[]): util.Diag[] {
   for st in stmts {
     for vb in e049_value_blocks(st) {
       out = e049_store_walk(vb.body, sc, vars, captured, tparams, mod, out);
@@ -44337,7 +44337,7 @@ function e049_store_walk(stmts: ast.Stmt[], sc: Scope, vars: NameTy[], captured:
       ast.StmtAssign(a) => {
         let ty = e049_var_type(vars, a.target);
         let vty = e049_value_type(a.value, sc, ty);
-        if (util.has_str(captured, a.target) && e049_is_ref(ty) && e049_type_reaches_fn(vty, tparams, mod, [])
+        if (captured.has(a.target) && e049_is_ref(ty) && e049_type_reaches_fn(vty, tparams, mod, [])
           && !e049_lambda_cannot_reach(a.value, a.target, vars, tparams, mod)) {
           out = out.append(dg_at("E049", "cannot assign a value of type " + vty + " to captured \"" + a.target + "\": a captured variable is shared by reference, so storing a value that can reach a closure would close a reference cycle the runtime cannot collect; keep the closure in a variable it does not capture", a.target_line, a.target_col));
         }

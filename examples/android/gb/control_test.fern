@@ -425,6 +425,34 @@ function test_import_advance(): test.TestOutcome {
   return test.assert_eq(got + s.touched.to_string(), "1 WIDE true true 240 256 512");
 }
 
+// SAVE keeps the state of the machine in a file of the ROM, and LOAD
+// takes the machine back to it. The state is there when the ROM starts
+// again. FAST runs the machine at three times its speed with no sound.
+function test_state_and_fast(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = frames(control.imported(shown(f, l), "game.gb", demo.rom()), 0, 10);
+  let lay = ui.layout(W, H, 0);
+  let got = s.state.len().to_string() + " ";
+  s = at(s, android.Touch(0, (lay.load.x + 10) as f32, (lay.load.y + 10) as f32));
+  s = at(s, android.Touch(0, (lay.save.x + 10) as f32, (lay.save.y + 10) as f32));
+  let then = pictures(s);
+  got += (file(l, "/data/GAME.state").len() > 100000).to_string() + " " + s.lit.to_string() + " ";
+  s = frames(s, 10, 30);
+  save(f, "state");
+  got += (pictures(s) - then).to_string() + " " + s.lit.to_string() + " ";
+  s = at(s, android.Touch(0, (lay.load.x + 10) as f32, (lay.load.y + 10) as f32));
+  got += (pictures(s) == then).to_string() + " " + s.lit.to_string() + " ";
+  let sounds = l.sounds.get();
+  s = at(s, android.Touch(0, (lay.fast.x + 10) as f32, (lay.fast.y + 10) as f32));
+  s = frames(s, 40, 10);
+  got += s.fast.to_string() + " " + (pictures(s) - then).to_string() + " " + (l.sounds.get() - sounds).to_string() + " ";
+  s = control.imported(back(s), "game.gb", demo.rom());
+  defer free_machine(s);
+  return test.assert_eq(got + (s.state.len() > 100000).to_string() + " " + s.fast.to_string(), "0 true 3 30 0 true 4 true 30 0 true false");
+}
+
 // A file that is not a ROM leaves a note on the list, and no file.
 function test_refused(): test.TestOutcome {
   let f = frame();
@@ -539,6 +567,7 @@ function main(): i32 {
   r = r.it("a ROM whose file is not there", test_lost_file);
   r = r.it("the file of a battery", test_battery_file);
   r = r.it("the file of a battery when the app stops", test_battery_on_stop);
+  r = r.it("a state and the fast speed", test_state_and_fast);
   r = r.it("the names of files", test_file_names);
   r = r.it("a list that moves", test_list_moves);
   return r.finish();

@@ -30,7 +30,7 @@ function free_frame(own f: draw.Frame): void {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { page: page, top: 0, rows: ["DEMO"], scroll: 0, note: "", sound: true, palette: 0, keys: 0, name: "DEMO", machine: None };
+  return ui.View { page: page, top: 0, rows: ["DEMO"], scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -131,6 +131,20 @@ function test_play_buttons(): test.TestOutcome {
   let down = colours_at("play-down", W, H, ui.View { ...view(ui.PLAY), keys: console.A | console.RIGHT | console.START }, points);
   let got = same(up[0], look.surface()) + " " + same(down[0], look.ink()) + " " + same(down[1], look.surface()) + " " + same(up[2], look.outline()) + " " + same(down[2], look.ink()) + " " + same(down[3], look.outline()) + " " + same(up[4], look.bg()) + " " + same(down[4], look.ink()) + " " + same(up[5], look.muted());
   return test.assert_eq(got, "true true true true true true true true true");
+}
+
+// The bar has four buttons in the window that do not touch. FAST is
+// white while the machine runs fast, a button that the person used is
+// white for a moment, and LOAD is dim with no state.
+function test_bar(): test.TestOutcome {
+  let l = ui.layout(W, H, 0);
+  let got = (l.menu.x + l.menu.w < l.fast.x && l.fast.x + l.fast.w < l.save.x && l.save.x + l.save.w < l.load.x && l.load.x + l.load.w <= W).to_string() + " ";
+  got += ui.bar_button(l, (l.menu.x + 5) as f32, (l.menu.y + 5) as f32).to_string() + ui.bar_button(l, (l.fast.x + 5) as f32, (l.fast.y + 5) as f32).to_string() + ui.bar_button(l, (l.save.x + 5) as f32, (l.save.y + 5) as f32).to_string() + ui.bar_button(l, (l.load.x + 5) as f32, (l.load.y + 5) as f32).to_string() + ui.bar_button(l, 0.0f32, 0.0f32).to_string() + " ";
+  let points = [[l.fast.x + l.fast.h / 2, l.fast.y + l.fast.h / 2], [l.save.x + l.save.h / 2, l.save.y + l.save.h / 2], [l.load.x + l.load.w / 2, l.load.y + 1]];
+  let plain = colours_at("bar", W, H, view(ui.PLAY), points);
+  let used = colours_at("bar-used", W, H, ui.View { ...view(ui.PLAY), fast: true, kept: true, lit: ui.SAVE }, points);
+  got += same(plain[0], look.bg()) + " " + same(used[0], look.ink()) + " " + same(plain[1], look.bg()) + " " + same(used[1], look.ink()) + " " + same(plain[2], look.outline()) + " " + same(used[2], look.muted());
+  return test.assert_eq(got, "true 12340 true true true true true true");
 }
 
 // The list has a card for each row, its two buttons and the note.
@@ -263,5 +277,6 @@ function main(): i32 {
   r = r.it("the display of the Game Boy Advance console", test_wide_display);
   r = r.it("small and wide windows", test_small_and_wide_windows);
   r = r.it("the icon", test_icon);
+  r = r.it("the buttons of the bar", test_bar);
   return r.finish();
 }
