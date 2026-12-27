@@ -18,22 +18,22 @@ function notice(): service.Notice {
 }
 
 pub function begin(ctx: usize): i32 {
-  if (!service.start_media(ctx, CLASS, 77 as usize)) {
+  if (!service.start_media(ctx, CLASS, jni.Global { ref: 77 as usize })) {
     return 1;
   }
-  service.publish_media(ctx, CLASS, notice(), 77 as usize, [service.MediaButton { label: "Next", action: "dev.fern.app.NEXT", icon: 5 }]);
+  service.publish_media(ctx, CLASS, notice(), jni.Global { ref: 77 as usize }, [service.MediaButton { label: "Next", action: "dev.fern.app.NEXT", icon: 5 }]);
   let awake = service.stay_awake(ctx, "keep");
-  if (awake.wake == 0 as usize || awake.wifi == 0 as usize) {
+  if (awake.wake.is_null() || awake.wifi.is_null()) {
     return 2;
   }
   service.release_awake(ctx, awake);
   let cpu = service.cpu_awake(ctx, "keep");
-  if (cpu.wake == 0 as usize || cpu.wifi != 0 as usize) {
+  if (cpu.wake.is_null() || !cpu.wifi.is_null()) {
     return 4;
   }
   service.release_awake(ctx, cpu);
   let multicast = service.receive_multicast(ctx, "mdns");
-  if (multicast.lock == 0 as usize) {
+  if (multicast.lock.is_null()) {
     return 3;
   }
   service.release_multicast(ctx, multicast);
@@ -44,7 +44,7 @@ pub function begin(ctx: usize): i32 {
 pub function no_wifi(ctx: usize): i32 {
   let multicast = service.receive_multicast(ctx, "mdns");
   service.release_multicast(ctx, multicast);
-  return if (multicast.lock == 0 as usize) { 0 } else { 1 };
+  return if (multicast.lock.is_null()) { 0 } else { 1 };
 }
 
 pub function halt(ctx: usize): void {

@@ -124,7 +124,7 @@ A callback needs a thread with a Java looper. The loop thread has none, so the c
 ```fern
 <<the session>>=
 // Global references of the session and of its callback.
-pub struct Session { obj: usize, callback: usize }
+pub struct Session { obj: jni.Global, callback: jni.Global }
 
 // The room of the local frame of one call of this module.
 const FRAME: i32 = 32;
@@ -134,7 +134,7 @@ function end_frame(e: jni.Env): void {
 }
 
 function session_of(s: Session): bindings.MediaSession {
-  return bindings.MediaSession { ref: s.obj };
+  return bindings.MediaSession { ref: s.obj.ref };
 }
 
 // Gives `session` one callback of the class `class`, on a handler of the
@@ -299,19 +299,19 @@ pub function set_transport_actions(ctx: usize, s: Session, state: i32, at_ms: i6
 // A global reference of the token of the session, for the notification of
 // a foreground service. The caller keeps it for the life of the session.
 // It is 0 when Android gives no token.
-pub function token(ctx: usize, s: Session): usize {
+pub function token(ctx: usize, s: Session): jni.Global {
   let e = android.env(ctx);
   let Ok(sessions) = bindings.media_session_class(e) else {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   };
   defer sessions.release(e);
   let Ok(local) = sessions.get_session_token(e, session_of(s)) else {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   };
   if (local.is_null()) {
-    return 0 as usize;
+    return jni.Global { ref: 0 as usize };
   }
-  let global: usize = jni.new_global_ref(e, local.ref);
+  let global = jni.new_global_ref(e, local.ref);
   let _ = jni.delete_local_ref(e, local.ref);
   return global;
 }

@@ -1,0 +1,684 @@
+// What the music player does on the device for the state of jukebox.fern:
+// its workers get the files of the tracks from the server, and it gives
+// the samples of a file to a stream of sound. The device is a set of
+// functions, so a test gives one that plays nothing.
+import "std/android/draw";
+import "std/array";
+import "std/android/ui";
+import "std/audio/spectrum";
+import "std/i32";
+import "std/i64";
+import "std/jni";
+import "std/option";
+import "std/result";
+import "std/utf8";
+import "std/worker";
+import "../plex/plex";
+import "../tune/engine";
+import "../tune/library";
+import "../tune/player" as deck;
+import "../tune/tune";
+import "./jukebox";
+import "./music";
+
+// `now` is the time in ns. `dir` is the directory of the files of the
+// tracks. `spawn` gives a worker that does a job. `decode` gives an image
+// from the bytes of a JPEG or a PNG file, at a size. `keep_session`,
+// `keep_prefs` and `keep_place` keep a text for the next start.
+// `write_text` writes a text file. `to_back` puts the app behind the other
+// apps. `show` tells Android the track that plays and its state. `wake`
+// keeps the phone awake until `sleep`. `quit` gives back what the app
+// holds of Android, and takes the title of the last track. `answer` gives
+// a media browser the items that it asked for. `size` gives the number of bytes of a file, or 0 for
+// no file, and `part` gives at most a number of its bytes from an offset.
+// `read` gives each byte of it. The other functions are those of the same
+// names of ../tune/player.fern.
+pub struct Device {
+  now: () => i64,
+  dir: string,
+  spawn: (jukebox.Job) => own worker.Worker[jukebox.Msg],
+  decode: (u8[], i32, i32) => Option[draw.Image],
+  keep_session: (string) => void,
+  keep_prefs: (string) => void,
+  keep_place: (string) => void,
+  write_text: (string, string) => void,
+  to_back: () => void,
+  show: (tune.Now) => void,
+  quit: (string) => void,
+  answer: (i32, jukebox.Shown[]) => void,
+  wake: () => tune.Awake,
+  sleep: (tune.Awake) => void,
+  size: (string) => i64,
+  part: (string, i64, i32) => u8[],
+  read: (string) => u8[],
+  open: (i32, i32) => tune.Sound,
+  rerouted: (tune.Sound) => tune.Sound,
+  start: (tune.Sound) => void,
+  pause: (tune.Sound) => void,
+  flush: (tune.Sound) => void,
+  close: (tune.Sound) => void,
+  write: (tune.Sound, [i32]) => i32,
+  queued: (tune.Sound) => i32,
+  recent: (tune.Sound, i32) => i32[],
+}
+
+// --- the files of the tracks
+
+// The file of a track when the phone has each byte of it.
+pub function whole_path(dir: string, t: music.Track): string {
+  return dir + "/" + music.file_name(t);
+}
+
+// The file of a track while a worker gets it.
+pub function part_path(dir: string, t: music.Track): string {
+  return whole_path(dir, t) + ".part";
+}
+
+// The file with the gains and the lyrics of a track.
+pub function info_path(dir: string, t: music.Track): string {
+  return dir + "/" + t.key + ".info";
+}
+
+// The file with the keys of the tracks that the player waits for. A
+// worker stops when its track is not there.
+pub function want_path(dir: string): string {
+  return dir + "/want.txt";
+}
+
+// The file with the tracks that the person downloads. The phone keeps
+// their files.
+pub function pins_path(dir: string): string {
+  return dir + "/pins.txt";
+}
+
+// The bytes of the first request for a file, and of each request after
+// it. The first one is small, so the track starts soon.
+const FIRST: i64 = 524288i64;
+
+const CHUNK: i64 = 4194304i64;
+
+// The most bytes of the files of the tracks that the phone keeps.
+const KEEP: i64 = 2147483648i64;
+
+function file_size(path: string): i64 {
+  match (stat(path)) {
+    Ok(s) => {
+      return s.size as i64;
+    },
+    Err(_) => {
+      return 0i64;
+    }
+  }
+}
+
+function wanted(dir: string, key: string): boolean {
+  return read_file(want_path(dir)).unwrap_or("").split(" ").contains(key);
+}
+
+// Removes the oldest files of the tracks until the directory has at most
+// KEEP bytes. The files of the tracks that the player waits for stay,
+// and those of the downloads.
+function trimmed(dir: string): void {
+  let names = read_dir(dir).unwrap_or([]);
+  let keys = read_file(want_path(dir)).unwrap_or("").split(" ").concat(jukebox.pin_keys(read_file(pins_path(dir)).unwrap_or("")));
+  let total = 0i64;
+  let files: (i64, i64, string)[] = [];
+  for name in names {
+    if let Ok(s) = stat(dir + "/" + name) {
+      if (!s.is_dir) {
+        total += s.size as i64;
+        let key = name.split(".")[0];
+        if (!keys.contains(key) && name != "want.txt" && name != "pins.txt") {
+          files = files.append((s.mtime, s.size as i64, name));
+        }
+      }
+    }
+  }
+  while (total > KEEP && files.len() > 0) {
+    let oldest = 0;
+    for i in 1..files.len() {
+      if (files[i].0 < files[oldest].0) {
+        oldest = i;
+      }
+    }
+    let (_, size, name) = files[oldest];
+    let gone = remove_file(dir + "/" + name);
+    total -= size;
+    files = files.take(oldest).concat(files.drop(oldest + 1));
+  }
+}
+
+// Gets the gains and the lyrics of the track `t`, and writes them beside
+// its file. A server that does not give them changes nothing.
+function informed(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.Client, b: plex.Base, t: music.Track): void {
+  let reply = send(music.named(music.detail(c, b, t.key)), 20);
+  if (!reply.ok()) {
+    return;
+  }
+  let d = music.parse_detail(reply.text());
+  let words = "";
+  if (d.lyrics.len() > 0) {
+    let sung = send(music.named(music.lyrics(c, b, d.lyrics)), 20);
+    if (sung.ok()) {
+      words = music.lyrics_text(sung.text());
+    }
+  }
+  let kept = write_file(info_path(dir, t), music.info_text(d, words));
+}
+
+// Gets the file of the track `t` a part at a time, and tells the result.
+// The bytes go to the end of a part file, which the player can read while
+// it grows, and which gets the name of the file at its end. The work goes
+// on from a part file that is there. It stops with no error when the
+// player does not wait for the track.
+function fetched(send: (plex.Request, i32) => plex.Reply, dir: string, c: plex.Client, b: plex.Base, t: music.Track): jukebox.Msg {
+  let path = whole_path(dir, t);
+  if (file_size(path) > 0i64) {
+    return jukebox.Fetched(t.key, true, "");
+  }
+  trimmed(dir);
+  if (file_size(info_path(dir, t)) == 0i64) {
+    informed(send, dir, c, b, t);
+  }
+  // The pictures of the track go to the phone with its file, so the
+  // track has them with no server.
+  if (t.thumb.len() > 0) {
+    let kept = pictured(send, dir, [jukebox.Picture { thumb: "", url: music.cover_url(b, t.thumb, jukebox.THUMB) }, jukebox.Picture { thumb: "", url: music.cover_url(b, t.thumb, jukebox.ART) }]);
+  }
+  let part = part_path(dir, t);
+  let have = file_size(part);
+  let problem = "Fern Music cannot get " + t.title;
+  // A file of an unknown size comes in one reply.
+  let size = music.bytes(t);
+  while (size <= 0i64 || have < size) {
+    if (!wanted(dir, t.key)) {
+      return jukebox.Fetched(t.key, false, "");
+    }
+    let step = if (have == 0i64) { FIRST } else { CHUNK };
+    let to = if (size > 0i64) { (have + step).min(size) - 1i64 } else { -1i64 };
+    let reply = send(music.named(music.file(c, b, t, have, to)), 120);
+    if (!reply.ok()) {
+      return jukebox.Fetched(t.key, false, problem + ": " + reply.problem());
+    }
+    if (reply.status == 200 || size <= 0i64) {
+      // The server gave the file from its start.
+      if (write_file_bytes(part, reply.body).is_err()) {
+        return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
+      }
+      break;
+    }
+    if (reply.body.len() == 0) {
+      return jukebox.Fetched(t.key, false, problem + ": the server gave no bytes");
+    }
+    let Ok(out) = open_appender(part) else {
+      return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
+    };
+    let wrote = out.write_bytes(reply.body);
+    let closed = out.close();
+    if (wrote.is_err() || closed.is_err()) {
+      return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
+    }
+    have += reply.body.len() as i64;
+  }
+  if (rename(part, path).is_err()) {
+    return jukebox.Fetched(t.key, false, problem + ": the phone did not keep it");
+  }
+  return jukebox.Fetched(t.key, true, "");
+}
+
+// Gets the pictures `pictures`. A picture that the directory `art` of
+// `dir` has comes from there, and a new one goes there. A picture that
+// the server does not give has no bytes.
+function pictured(send: (plex.Request, i32) => plex.Reply, dir: string, pictures: jukebox.Picture[]): jukebox.Msg {
+  let out: jukebox.Raw[] = [];
+  for p in pictures {
+    let path = dir + "/art/" + plex.cache_name(p.url);
+    let bytes = read_file_bytes(path).unwrap_or([]);
+    if (bytes.len() == 0) {
+      let reply = send(plex.Request { method: "GET", url: p.url, headers: [], body: "" }, 20);
+      if (reply.ok()) {
+        bytes = reply.body;
+        let kept = write_file_bytes(path, bytes);
+      }
+    }
+    out = out.append(jukebox.Raw { thumb: p.thumb, bytes: bytes });
+  }
+  return jukebox.Pictured(out);
+}
+
+// Does the job `job` and gives its message. It runs in a worker, so it can
+// wait for the network. `send` sends a request with a time limit in
+// seconds, and `dir` is the directory of the files of the tracks.
+pub function work(send: (plex.Request, i32) => plex.Reply, dir: string, job: jukebox.Job): jukebox.Msg {
+  match (job) {
+    jukebox.Ask(tag, r, seconds) => {
+      return jukebox.Reply(tag, send(r, seconds));
+    },
+    jukebox.Fetch(c, b, t) => {
+      return fetched(send, dir, c, b, t);
+    },
+    jukebox.Art(pictures) => {
+      return pictured(send, dir, pictures);
+    }
+  }
+}
+
+// --- the sound
+
+// The samples that the player keeps ready, as a part of a second.
+const READY_PARTS: i32 = 5;
+
+// The bytes that the deck of a file reads at a time while a worker gets
+// the file. They are few, so the track starts when the phone has START
+// bytes: the first bytes that a deck reads, and one window after them.
+const PART_WINDOW: i32 = 131072;
+
+const START: i64 = 393216i64;
+
+// The next track of a crossfade: its place in the queue, its deck, the
+// samples of its deck that the sound did not take yet, and what the
+// player shows for it.
+pub struct Incoming { spot: i32, voice: engine.Voice, pending: i32[], detail: music.Detail, lyrics: tune.Line[], length_ms: i64 }
+
+// The player on a device: the state of jukebox.fern, and the deck that
+// reads the file of the track that plays. `loading` is the place in the
+// queue of the track that the player waits for the file of, or -1. While
+// `whole` is false, a worker gets the file of the deck. `later` is the
+// part of the track that the player goes to when it has the file, or a
+// negative number. `incoming` is the next track while the end of this one
+// fades into it.
+pub struct Player { model: jukebox.Model, deck: Option[engine.Voice], loading: i32, whole: boolean, later: f64, incoming: Option[Incoming] }
+
+// The state `m` with the downloads that the phone kept.
+pub function with_pins(dev: Device, own m: jukebox.Model): jukebox.Model {
+  let text = utf8.from_bytes(dev.read(pins_path(dev.dir))).unwrap_or("");
+  let next = jukebox.pinned(m, text);
+  let have = next.pins.filter((t: music.Track): boolean => dev.size(whole_path(dev.dir, t)) > 0i64).map((t: music.Track): string => t.key);
+  return jukebox.Model { ...next, have: have };
+}
+
+// A player with the state `model` and no deck.
+pub function wrap(own model: jukebox.Model): Player {
+  return Player { model: model, deck: None, loading: -1, whole: false, later: -1.0, incoming: None };
+}
+
+// A file of a track that the player opened, with what it shows for it.
+struct Opened { deck: engine.Deck, whole: boolean, detail: music.Detail, lyrics: tune.Line[] }
+
+// Reads the file of the track `t`: the file, or the part file while a
+// worker gets it.
+function source(dev: Device, t: music.Track): (i64, i32) => u8[] {
+  let path = whole_path(dev.dir, t);
+  let part = part_path(dev.dir, t);
+  return (at: i64, n: i32): u8[] => {
+    if (dev.size(path) > 0i64) {
+      return dev.part(path, at, n);
+    }
+    return dev.part(part, at, n);
+  };
+}
+
+// The track `t` opened, or None while the phone does not have enough of
+// its file. With `partly`, a file that a worker gets can open: only the
+// formats that play from their start, when the phone has the first bytes.
+function opened(dev: Device, t: music.Track, partly: boolean): Option[Opened] {
+  let size = dev.size(whole_path(dev.dir, t));
+  let whole = size > 0i64;
+  if (!whole) {
+    if (!partly || !music.streams(t) || music.bytes(t) <= 0i64 || dev.size(part_path(dev.dir, t)) < START.min(music.bytes(t))) {
+      return None;
+    }
+    size = music.bytes(t);
+  }
+  let Some(d) = engine.open_file(size, source(dev, t), if (whole) { engine.WINDOW } else { PART_WINDOW }) else {
+    return None;
+  };
+  let detail = music.no_detail();
+  let words = "";
+  if let Ok(text) = utf8.from_bytes(dev.read(info_path(dev.dir, t))) {
+    let (gains, sung) = music.info_from(text);
+    detail = gains;
+    words = sung;
+  }
+  // A file that an older build kept has the reply of the server as it came.
+  return Some(Opened { deck: d, whole: whole, detail: detail, lyrics: library.lrc(music.lyrics_text(words)) });
+}
+
+// True when the phone has the bytes of the file of the track that plays
+// at the part `part`, with 2 windows of a deck after them. The formats
+// that play while a worker gets them have their sound in the order of
+// their bytes.
+function reaches(dev: Device, m: jukebox.Model, part: f64): boolean {
+  let Some(t) = jukebox.current(m) else {
+    return false;
+  };
+  let (complete, have) = arrived(dev, t);
+  let size = music.bytes(t);
+  return complete || size > 0i64 && have >= ((part * (size as f64)) as i64 + 2i64 * (PART_WINDOW as i64)).min(size);
+}
+
+// The player at the part `part` of its track, from 0 to 1. A track whose
+// file a worker gets goes there when the phone has that part of the file.
+function sought(dev: Device, own p: Player, part: f64): Player {
+  let Player { model: m, deck, loading, whole, later, incoming } = p;
+  let Some(d) = deck else {
+    return Player { model: m, deck: None, loading: loading, whole: whole, later: part, incoming: None };
+  };
+  if (!whole && part > 0.0 && !reaches(dev, m, part)) {
+    return Player { model: m, deck: Some(d), loading: loading, whole: whole, later: part, incoming: None };
+  }
+  if (m.sound.ptr != 0 as usize) {
+    dev.pause(m.sound);
+    dev.flush(m.sound);
+    if (m.playing) {
+      dev.start(m.sound);
+    }
+  }
+  let moved = d.seek(part);
+  let at = moved.deck.position_ms();
+  return Player { model: jukebox.Model { ...m, pending: [], at_ms: at, told: "" }, deck: Some(moved), loading: loading, whole: whole, later: -1.0, incoming: None };
+}
+
+// The player with the deck of the track that it waits for, when the phone
+// has enough of its file. With `follow`, the track goes on in the stream
+// of sound that the player has, when the stream has its rate and its
+// channels.
+function loaded(dev: Device, own p: Player, follow: boolean): Player {
+  let Player { model: m, deck, loading, whole, later, incoming } = p;
+  if (loading < 0 || loading >= m.queue.len()) {
+    return Player { model: m, deck: deck, loading: -1, whole: whole, later: later, incoming: incoming };
+  }
+  let t = m.queue[loading];
+  let Some(o) = opened(dev, t, true) else {
+    if (m.have.contains(t.key)) {
+      return Player { model: jukebox.update(m, jukebox.Gone(t.key)), deck: None, loading: loading, whole: false, later: later, incoming: None };
+    }
+    let waits = m.playing || m.waiting;
+    return Player { model: jukebox.Model { ...m, waiting: waits }, deck: None, loading: loading, whole: false, later: later, incoming: None };
+  };
+  let Opened { deck: d, whole: all, detail, lyrics: words } = o;
+  let sound = m.sound;
+  if (!follow || sound.ptr == 0 as usize || sound.rate != d.rate || sound.channels != d.channels) {
+    dev.close(m.sound);
+    sound = dev.open(d.rate, d.channels);
+    if (sound.ptr == 0 as usize) {
+      return wrap(jukebox.update(jukebox.Model { ...m, sound: sound, pending: [] }, jukebox.Failed("The phone gave no sound")));
+    }
+    if (m.playing) {
+      dev.start(sound);
+    }
+    m = jukebox.Model { ...m, pending: [] };
+  }
+  let length = d.duration_ms();
+  if (length <= 0i64) {
+    length = t.ms;
+  }
+  let next = Player { model: jukebox.Model { ...m, sound: sound, waiting: false, at_ms: 0i64, length_ms: length, detail: detail, lyrics: words, told: "" }, deck: Some(engine.voice(d)), loading: -1, whole: all, later: -1.0, incoming: None };
+  if (later > 0.0) {
+    return sought(dev, next, later);
+  }
+  return next;
+}
+
+// The player that waits for the file of the track at the place `spot`.
+// With no `follow`, the stream of the track before it closes, so its
+// sound stops at once.
+function waited(dev: Device, own p: Player, spot: i32, follow: boolean): Player {
+  let Player { model: m, deck, loading, whole, later, incoming } = p;
+  if (follow) {
+    if let Some(inc) = incoming {
+      if (inc.spot == spot) {
+        let Incoming { spot: place, voice, pending, detail, lyrics: words, length_ms } = inc;
+        let at = voice.deck.position_ms();
+        return Player { model: jukebox.Model { ...m, pending: pending, waiting: false, at_ms: at, length_ms: length_ms, detail: detail, lyrics: words, told: "" }, deck: Some(voice), loading: -1, whole: true, later: -1.0, incoming: None };
+      }
+    }
+    return loaded(dev, Player { model: m, deck: None, loading: spot, whole: false, later: -1.0, incoming: None }, true);
+  }
+  dev.close(m.sound);
+  return loaded(dev, Player { model: jukebox.Model { ...m, sound: tune.no_sound(), pending: [] }, deck: None, loading: spot, whole: false, later: -1.0, incoming: None }, false);
+}
+
+// fern-lint: allow cyclomatic-complexity
+// One arm for each thing that the state can want.
+function done(dev: Device, own p: Player, want: jukebox.Want): Player {
+  match (want) {
+    jukebox.Load(spot) => {
+      return waited(dev, p, spot, false);
+    },
+    jukebox.Follow(spot) => {
+      return waited(dev, p, spot, true);
+    },
+    jukebox.Seek(part) => {
+      return sought(dev, p, part);
+    },
+    jukebox.Resume => {
+      if (p.model.sound.ptr != 0 as usize) {
+        dev.start(p.model.sound);
+      }
+    },
+    jukebox.Hold => {
+      if (p.model.sound.ptr != 0 as usize) {
+        dev.pause(p.model.sound);
+      }
+    },
+    jukebox.KeepSession => {
+      dev.keep_session(jukebox.session_text(jukebox.session(p.model)));
+    },
+    jukebox.KeepPrefs => {
+      dev.keep_prefs(jukebox.prefs_text(jukebox.prefs(p.model)));
+    },
+    jukebox.KeepPlace => {
+      dev.keep_place(jukebox.place_text(p.model));
+    },
+    jukebox.KeepPins => {
+      dev.write_text(pins_path(dev.dir), jukebox.pins_text(p.model));
+    },
+    jukebox.ToBack => {
+      dev.to_back();
+    },
+    jukebox.Wanted(keys) => {
+      dev.write_text(want_path(dev.dir), keys);
+    },
+    jukebox.Answer(id, items) => {
+      dev.answer(id, items);
+    }
+  }
+  return p;
+}
+
+// The next track opened to fade in, when the track that plays is in its
+// last `fade_ms`, the phone has each byte of the two files, and the next
+// track plays at the rate of the sound.
+function fading_in(dev: Device, m: jukebox.Model, whole: boolean, left_ms: i64, fade_ms: i64, own incoming: Option[Incoming]): Option[Incoming] {
+  if (incoming.is_some() || !whole || fade_ms <= 0i64 || left_ms > fade_ms) {
+    return incoming;
+  }
+  let next = jukebox.following(m);
+  if (next < 0 || next == m.spot) {
+    return None;
+  }
+  let Some(o) = opened(dev, m.queue[next], false) else {
+    return None;
+  };
+  let Opened { deck: d, whole: all, detail, lyrics: words } = o;
+  if (d.rate != m.sound.rate || d.channels != m.sound.channels) {
+    return None;
+  }
+  let length = d.duration_ms();
+  return Some(Incoming { spot: next, voice: engine.voice(d), pending: [], detail: detail, lyrics: words, length_ms: length });
+}
+
+// The samples `ready`, with the next track faded in over its new samples
+// from `fresh` on when a next track fades in. The samples of the next
+// track past the end of `ready` wait in its pending.
+function faded(own incoming: Option[Incoming], ready: i32[], fresh: i32, t0: f64, t1: f64, m: jukebox.Model): (Option[Incoming], i32[]) {
+  let Some(inc) = incoming else {
+    return (None, ready);
+  };
+  if (ready.len() <= fresh) {
+    return (Some(inc), ready);
+  }
+  let Incoming { spot, voice, pending, detail, lyrics: words, length_ms } = inc;
+  let n = ready.len() - fresh;
+  let (moved, theirs) = deck.filled(voice, pending, n, 1.0, 0, jukebox.leveled(m, detail));
+  let take = n.min(theirs.len());
+  let out = array.slice(ready, 0, fresh).concat(deck.crossed(array.slice(ready, fresh, ready.len()), array.slice(theirs, 0, take), t0, t1, m.sound.channels));
+  return (Some(Incoming { spot: spot, voice: moved, pending: array.slice(theirs, take, theirs.len()), detail: detail, lyrics: words, length_ms: length_ms }), out);
+}
+
+// The bytes of the file of the track that plays that the phone has.
+function arrived(dev: Device, t: music.Track): (boolean, i64) {
+  let size = dev.size(whole_path(dev.dir, t));
+  if (size > 0i64) {
+    return (true, size);
+  }
+  return (false, dev.size(part_path(dev.dir, t)));
+}
+
+// While a track plays: reads the file until the player has enough samples
+// ready, gives the sound what it takes, and tells the time of the track.
+// A file that a worker gets gives samples only while the phone has the
+// bytes of the next window of the deck. In the last seconds of a
+// crossfade, the next track fades in over the track.
+function pumped(dev: Device, own p: Player): Player {
+  if (p.loading >= 0 && p.deck.is_none()) {
+    p = loaded(dev, p, true);
+  }
+  let Player { model: m, deck: held, loading, whole, later, incoming } = p;
+  let Some(first) = held else {
+    return Player { model: m, deck: None, loading: loading, whole: whole, later: later, incoming: incoming };
+  };
+  let Some(t) = jukebox.current(m) else {
+    return wrap(m);
+  };
+  let all = whole;
+  let enough = true;
+  if (!all) {
+    let (complete, have) = arrived(dev, t);
+    all = complete;
+    enough = complete || have >= music.bytes(t).min((first.deck.base + first.deck.bytes.len() + first.deck.window) as i64);
+  }
+  if (later >= 0.0 && (all || reaches(dev, m, later))) {
+    return pumped(dev, sought(dev, Player { model: m, deck: Some(first), loading: loading, whole: all, later: -1.0, incoming: incoming }, later));
+  }
+  if (!m.playing) {
+    return Player { model: m, deck: Some(first), loading: loading, whole: all, later: later, incoming: incoming };
+  }
+  let sound = dev.rerouted(m.sound);
+  if (sound.ptr != m.sound.ptr) {
+    dev.start(sound);
+    m = jukebox.Model { ...m, sound: sound };
+  }
+  let fresh = m.pending.len();
+  let goal = if (enough) { sound.rate * sound.channels / READY_PARTS } else { 0 };
+  let (d, ready) = deck.filled(first, m.pending, goal, 1.0, 0, jukebox.leveled(m, m.detail));
+  let fade_ms = m.fade_s as i64 * 1000i64;
+  let left = d.deck.duration_ms() - d.deck.position_ms();
+  let each = (sound.rate * sound.channels).max(1) as i64;
+  let each_ms = (ready.len() - fresh) as i64 * 1000i64 / each;
+  let (inc, out) = faded(fading_in(dev, m, all, left, fade_ms, incoming), ready, fresh, deck.fade_part(left + each_ms, fade_ms), deck.fade_part(left, fade_ms), m);
+  let (filters, heard) = deck.equalized(deck.tuned(m.filters, sound, m.tone), out, fresh);
+  let wrote = dev.write(sound, heard);
+  let kept = deck.rest(heard, wrote);
+  let bars = if (m.settings && m.tuning) { tune.fallen(m.bars, spectrum.levels(dev.recent(sound, spectrum.SIZE * sound.channels), sound.channels, sound.rate, tune.BARS)) } else { m.bars };
+  let late = (kept.len() as i64 + dev.queued(sound) as i64 * (sound.channels as i64)) * 1000i64 / each;
+  let at = (d.deck.position_ms() - late).max(0i64);
+  let length = d.deck.duration_ms();
+  if (length <= 0i64) {
+    length = t.ms;
+  }
+  let ended = d.deck.done && kept.len() == 0;
+  let after = jukebox.Model { ...m, pending: kept, waiting: !enough && kept.len() == 0, at_ms: at, length_ms: length, filters: filters, bars: bars };
+  if (after.sleep_us > 0i64) {
+    after = jukebox.update(after, jukebox.Slept(wrote as i64 * 1000000i64 / each));
+  }
+  if (ended) {
+    after = jukebox.update(after, jukebox.Finished);
+  }
+  return Player { model: after, deck: Some(d), loading: loading, whole: all, later: later, incoming: inc };
+}
+
+// The player after the device did each thing that the state wants.
+function turn(dev: Device, own p: Player): Player {
+  let wants = p.model.wants;
+  let state = Player { ...p, model: jukebox.Model { ...p.model, wants: [] } };
+  for want in wants {
+    state = done(dev, state, want);
+  }
+  return pumped(dev, state);
+}
+
+// The player with one picture that a worker gave as an image. The name of
+// the picture of the track that plays starts with BIG.
+function drawn(dev: Device, own m: jukebox.Model): jukebox.Model {
+  if (m.raw.len() == 0) {
+    return m;
+  }
+  let raw = m.raw[0];
+  let side = if (raw.thumb.starts_with(jukebox.BIG)) { jukebox.ART } else { jukebox.THUMB };
+  let image: Option[draw.Image] = None;
+  if (raw.bytes.len() > 0) {
+    image = dev.decode(raw.bytes, side, side);
+  }
+  return jukebox.with_cover(jukebox.Model { ...m, raw: m.raw.drop(1) }, raw.thumb, image);
+}
+
+// Tells Android the track and the state of the player when one of them is
+// new, and keeps the phone awake while a track plays.
+function shown(dev: Device, own m: jukebox.Model): jukebox.Model {
+  let Some(t) = jukebox.current(m) else {
+    return m;
+  };
+  let key = t.key + "|" + m.playing.to_string() + "|" + m.art_of;
+  if (key == m.told) {
+    return m;
+  }
+  dev.show(tune.Now { title: t.title, artist: t.artist, album: t.album, length_ms: m.length_ms, at_ms: m.at_ms, playing: m.playing, art: m.art });
+  let awake = m.awake;
+  if (m.playing && awake.wake.is_null()) {
+    awake = dev.wake();
+  } else if (!m.playing && !awake.wake.is_null()) {
+    dev.sleep(awake);
+    awake = tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } };
+  }
+  return jukebox.Model { ...m, told: key, awake: awake };
+}
+
+// The player after the message `msg`: `jukebox.update` gives the next
+// state, and then the device does what that state wants. A thing that the
+// device did can make the state want one more thing. The jobs of the state
+// are those of this message only.
+pub function step(dev: Device, own p: Player, msg: jukebox.Msg): own Player {
+  let before = jukebox.Model { ...p.model, now_ms: dev.now() / 1000000i64, jobs: [] };
+  let state = turn(dev, Player { ...p, model: jukebox.update(before, msg) });
+  let turns = 1;
+  while (turns < 4 && state.model.wants.len() > 0) {
+    state = turn(dev, state);
+    turns += 1;
+  }
+  return Player { ...state, model: shown(dev, drawn(dev, state.model)) };
+}
+
+// The state after the player gave back the sound, the locks that keep the
+// phone awake, and what it holds of Android. The program does that in the
+// Destroy that ends its loop. A track that plays keeps the loop alive.
+pub function closed(dev: Device, own m: jukebox.Model): jukebox.Model {
+  dev.keep_place(jukebox.place_text(m));
+  dev.close(m.sound);
+  if (!m.awake.wake.is_null()) {
+    dev.sleep(m.awake);
+  }
+  dev.quit(jukebox.current(m).map((t: music.Track): string => t.title).unwrap_or(music.PRODUCT));
+  return jukebox.Model { ...m, sound: tune.no_sound(), pending: [], awake: tune.Awake { wake: jni.Global { ref: 0 as usize }, wifi: jni.Global { ref: 0 as usize } } };
+}
+
+pub function program(dev: Device): ui.Program[Player, jukebox.Msg] {
+  return ui.program((p: Player, s: ui.Screen): ui.El[jukebox.Msg] => jukebox.view(p.model, s), (own p: Player, msg: jukebox.Msg): own Player => step(dev, p, msg)).with_jobs((p: Player, msg: jukebox.Msg): own worker.Worker[jukebox.Msg][] => {
+    let out: worker.Worker[jukebox.Msg][] = [];
+    for job in p.model.jobs {
+      out = out.append(dev.spawn(job));
+    }
+    return out;
+  }).with_visible((p: Player, s: ui.Screen, layout: ui.Layout, input: ui.Input): Option[jukebox.Msg] => jukebox.visible(p.model, layout)).with_tick((p: Player): i32 => jukebox.beat(p.model), jukebox.Beat).with_back((p: Player): Option[jukebox.Msg] => jukebox.back(p.model)).with_theme_of((p: Player, dark: boolean): ui.Theme => jukebox.theme(p.model, dark)).with_close((own p: Player): own Player => wrap(closed(dev, p.model)));
+}

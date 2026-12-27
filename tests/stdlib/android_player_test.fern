@@ -1,5 +1,6 @@
 import "std/android";
 import "std/android/player";
+import "std/jni";
 import "std/test";
 
 function simple_events(): test.TestOutcome {
@@ -108,7 +109,7 @@ function error_events(): test.TestOutcome {
 // The bits above the low 8 of the kind hold the slot of the player that
 // sent the event. Each kind decodes the same, and `sent` names the player.
 function slot_events(): test.TestOutcome {
-  let first = player.Player { obj: 0 as usize, listener: 0 as usize, slot: 0 };
+  let first = player.Player { obj: jni.Global { ref: 0 as usize }, listener: jni.Global { ref: 0 as usize }, slot: 0 };
   let second = player.Player { ...first, slot: 1 };
   let prepared = android.Posted(19 | 1 << 8, 0 as usize);
   match (player.event(prepared)) {

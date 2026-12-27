@@ -13,20 +13,21 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: jni.Class, id_get_package_name: jni.MethodId }
+pub struct ContextClass { class: jni.GlobalClass, id_get_package_name: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/Context")?;
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
   let id_get_package_name = jni.get_method_id(e, class, "getPackageName", "()Ljava/lang/String;");
-  jni.check_lookup(e, class)?;
-  return Ok(ContextClass { class: class, id_get_package_name: id_get_package_name });
+  jni.check_lookup(e, held)?;
+  return Ok(ContextClass { class: held, id_get_package_name: id_get_package_name });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.Context.getPackageName()Ljava/lang/String;
@@ -44,10 +45,10 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
 pub struct Classes { context: ContextClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -58,7 +59,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   return Ok(Classes { context: context });
 }

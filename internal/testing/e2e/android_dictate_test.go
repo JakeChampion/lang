@@ -103,8 +103,8 @@ func TestAndroidDictateMoonshineTool(t *testing.T) {
 }
 
 // fern -apk builds the keyboard from its fern.toml. The manifest declares
-// the input method. The microphone is the only permission of the app, so
-// the app cannot reach the network.
+// the input method. The app has the permissions for the microphone and for
+// the contacts only, so it cannot reach the network.
 func TestAndroidDictateApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "dictate.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -131,7 +131,7 @@ func TestAndroidDictateApk(t *testing.T) {
 		}
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board", "dev/fern/android/Speech"} {
+	for _, class := range []string{"dev/fern/dictate/Keys", "dev/fern/dictate/Board", "dev/fern/android/Speech", "dev/fern/android/TextField"} {
 		if !bytes.Contains(dex, []byte(class)) {
 			t.Errorf("classes.dex has no class %s", class)
 		}
@@ -143,7 +143,17 @@ func TestAndroidDictateApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.permission.RECORD_AUDIO")) {
 		t.Error("the manifest does not ask for the microphone")
 	}
-	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 2 {
-		t.Errorf("the manifest names %d permissions, want the microphone and the bind permission only", n)
+	if !bytes.Contains(manifest, utf16le("android.permission.READ_CONTACTS")) {
+		t.Error("the manifest does not ask for the contacts")
 	}
+	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 3 {
+		t.Errorf("the manifest names %d permissions, want the microphone, the contacts and the bind permission only", n)
+	}
+}
+
+// reader_test.fern checks what a screen reader finds on the keyboard: the
+// name, the place and the actions of each item, and the contrast of the
+// colors of the two themes.
+func TestAndroidDictateReader(t *testing.T) {
+	runAppSuite(t, dictateApp, "reader_test.fern")
 }

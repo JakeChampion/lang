@@ -74,8 +74,8 @@ pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): void {
     return;
   }
   let uri = jni.call_object(e, data, "getData", "()Landroid/net/Uri;", []);
-  let ref = if (healthy(e, uri)) { jni.new_global_ref(e, uri) } else { 0 as usize };
-  if (!android.tell(e, kind, ref) && ref != 0 as usize) {
+  let ref = if (healthy(e, uri)) { jni.new_global_ref(e, uri) } else { jni.Global { ref: 0 as usize } };
+  if (!android.tell(e, kind, ref.ref) && !ref.is_null()) {
     jni.delete_global_ref(e, ref);
   }
 }
@@ -86,7 +86,7 @@ pub function picked(e: jni.Env, kind: i32, result: i32, data: usize): void {
 // parts. A document of more than `most` bytes is not read.
 pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(string, u8[])] {
   let e = android.env(ctx);
-  defer jni.delete_global_ref(e, uri);
+  defer jni.delete_global_ref(e, jni.Global { ref: uri });
   let name = cell_new("");
   let copied = framed(e, 32, (): boolean => {
     let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);

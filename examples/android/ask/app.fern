@@ -10,9 +10,12 @@ import "std/android/thermal";
 import "std/android/launch";
 import "std/android/notify";
 import "std/android/service";
+import "std/android/shortcuts";
 import "std/android/speech";
+import "std/android/tile";
 import "std/android/ui/app";
 import "std/android/voice";
+import "std/android/widget";
 import "std/jni";
 import "std/log";
 import "./actions";
@@ -26,6 +29,40 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 
 @callback("app_main")
 function app_main_entry(): usize;
+
+// The activity of the app. Android gives an intent to an activity that
+// runs with this call.
+@jni("dev.fern.ask.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+  intents.arrived(env, thiz, intent);
+}
+
+// The actions that open a new conversation: with the keyboard, and with the
+// microphone.
+const QUESTION: string = "dev.fern.ask.QUESTION";
+
+const SPEAK: string = "dev.fern.ask.SPEAK";
+
+const NEW_QUESTION: string = "New question";
+
+const SPEAK_QUESTION: string = "Speak a question";
+
+// The tile of the Quick Settings panel opens a new conversation.
+@jni("dev.fern.ask.Question extends android.service.quicksettings.TileService", "void onClick()")
+pub function question_click(env: jni.Env, thiz: usize): void {
+  let opened = tile.open(env, thiz, QUESTION);
+}
+
+const WIDGET: string = "dev.fern.ask.Widget";
+
+// The widget of the home screen: the item 0 is a field, and the item 1 is
+// the button of the microphone.
+@jni("dev.fern.ask.Widget extends android.appwidget.AppWidgetProvider", "void onReceive(android.content.Context, android.content.Intent)")
+pub function widget_receive(env: jni.Env, thiz: usize, context: usize, intent: usize): void {
+  if (widget.action(env, intent) == widget.UPDATE) {
+    let shown = widget.show(env, context, WIDGET, widget.Look { texts: [], actions: [], opens: [], starts: [(0, QUESTION), (1, SPEAK)] });
+  }
+}
 
 // The foreground service that keeps the model at work while the window of
 // the app is away.
@@ -49,7 +86,7 @@ const COMPLETE: i32 = 2;
 // The work of the model, as the system knows it: the service runs, the
 // lock that keeps the CPU awake or 0, the app asked for the permission to
 // notify, and the window of the app is away.
-struct Work { running: Cell[boolean], lock: Cell[usize], asked: Cell[boolean], away: Cell[boolean] }
+struct Work { running: Cell[boolean], lock: Cell[jni.Global], asked: Cell[boolean], away: Cell[boolean] }
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
@@ -59,8 +96,8 @@ function rest(ctx: usize, w: Work): void {
     w.running.set(false);
     log.info("ask: the service stopped");
   }
-  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: 0 as usize });
-  w.lock.set(0 as usize);
+  service.release_awake(ctx, service.Awake { wake: w.lock.get(), wifi: jni.Global { ref: 0 as usize } });
+  w.lock.set(jni.Global { ref: 0 as usize });
 }
 
 // The model starts the work for an answer, or the work ended. During the
@@ -104,14 +141,20 @@ const STREAM: string = "android.intent.extra.STREAM";
 
 const TEXT: string = "android.intent.extra.TEXT";
 
-// The message for what another app gave with the intent of the activity:
-// a file of the model, a file to ask about, or a text. The intent gives
-// them one time. The message is a new look for the model when the intent
-// gave nothing.
+// The message for the intent of the activity. A shortcut, the tile or the
+// widget asks for a new conversation. Another app gives a file of the model,
+// a file to ask about, or a text. The intent gives it one time. The message
+// is a new look for the model when the intent gave nothing.
 function given(ctx: usize): page.Msg {
   let Some(i) = intents.take(ctx) else {
     return page.Look;
   };
+  let action = intents.action(ctx, i);
+  if (action == QUESTION || action == SPEAK) {
+    intents.release(ctx, i);
+    log.info("ask: a new conversation from " + action);
+    return page.New(action == SPEAK);
+  }
   let uri = intents.extra_uri(ctx, i, STREAM);
   if (uri == "") {
     uri = intents.data(ctx, i);
@@ -220,8 +263,12 @@ function app_main(ctx: usize): usize {
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);
-  let work = Work { running: cell_new(false), lock: cell_new(0 as usize), asked: cell_new(false), away: cell_new(false) };
+  let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false) };
   notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.DEFAULT });
+  let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);
+  if (!listed) {
+    log.warn("ask: the launcher did not take the shortcuts");
+  }
   let sys = page.System {
     ...page.system(fetch(ctx)),
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),

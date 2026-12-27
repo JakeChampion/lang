@@ -1,4 +1,5 @@
 import "./ssa";
+import "./ssadeps";
 import "./ssasem";
 import "./sourcepos";
 import "./typeinfo";
@@ -19,9 +20,16 @@ pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
   let values = f.values;
   let calls = f.calls;
   let changed = false;
+  let dom = ssadeps.no_dom();
   for h in f.graph.blocks {
+    if (h.preds.len() < 2 || !carries_array(f, h)) {
+      continue;
+    }
+    if (dom.pre.len() == 0) {
+      dom = ssadeps.dominates_at(f.graph, at);
+    }
     let hi = at[h.id];
-    let entry = entry_pred(at, h, hi);
+    let entry = entry_pred(at, h, dom);
     if (entry < 0 || !jumps_only_to(f.graph.blocks[at[h.preds[entry]]], h.id)) {
       continue;
     }
@@ -31,7 +39,7 @@ pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
       }
       let phi = blocks[hi].insts[k];
       let e = phi.args[entry];
-      if (wanted(f, phi, e, hi) && owned_entry(f, modes, e) && !used_after(f.graph, at, h.preds[entry], e, phi.result)) {
+      if (wanted(f, phi, e, dom, hi) && owned_entry(f, modes, e) && !used_after(f.graph, at, h.preds[entry], e, phi.result)) {
         let v = values.len();
         let t = f.values[e];
         values = values.append(t);
@@ -53,13 +61,25 @@ pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
   return Hoisted { func: ssasem.Func { ...f, values: values, calls: calls, graph: graph, source_positions: sourcepos.pad_values(f.source_positions, values.len()) }, changed: true };
 }
 
-// The one predecessor placed before a loop header, when every other
-// predecessor is a back edge, or -1.
-function entry_pred(at: i32[], h: ssa.SBlock, hi: i32): i32 {
+function carries_array(f: ssasem.Func, h: ssa.SBlock): boolean {
+  for ins in h.insts {
+    if (ins.kind_tag != ssa.PHI) {
+      return false;
+    }
+    if (typeinfo.is_owned_array(f.values[ins.result])) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The one predecessor of a loop header that is not a back edge, or -1. The
+// header dominates the start of each back edge.
+function entry_pred(at: i32[], h: ssa.SBlock, dom: ssadeps.Dom): i32 {
   let entry: i32 = -1;
   let back = false;
   for k in 0..h.preds.len() {
-    if (at[h.preds[k]] < hi) {
+    if (!ssadeps.dom_holds(dom, at[h.preds[k]], at[h.id])) {
       if (entry >= 0) {
         return -1;
       }
@@ -78,8 +98,8 @@ function jumps_only_to(b: ssa.SBlock, target: i32): boolean {
   return b.term.kind_tag == ssa.TERM_BR && b.term.target == target;
 }
 
-function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, hi: i32): boolean {
-  return typeinfo.is_owned_array(f.values[phi.result]) && !fresh(f, e) && grown_in_loop(f.graph, phi.result, hi);
+function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i32): boolean {
+  return typeinfo.is_owned_array(f.values[phi.result]) && !fresh(f, e) && grown_in_loop(f.graph, phi.result, dom, hi);
 }
 
 // The check consumes its array. An array the function only borrows would
@@ -234,13 +254,27 @@ function reads(b: ssa.SBlock, at: i32[], reached: boolean[], v: i32, phi: i32): 
   return b.term.kind_tag == ssa.TERM_RET && b.term.value == v || b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == v;
 }
 
-// Whether a block from the header on grows the phi itself: an append, a
-// write, or a byte-copy helper whose receiver it is.
-function grown_in_loop(g: ssa.SFunc, phi: i32, hi: i32): boolean {
-  for i in hi..g.blocks.len() {
-    for ins in g.blocks[i].insts {
-      if (ins.args.len() > 0 && ins.args[0] == phi && grows(ins)) {
-        return true;
+// Whether a block that the header dominates grows the array of the phi: an
+// append, a write, or a byte-copy helper whose receiver is the phi. The
+// receiver can also be a phi that the first one goes into. An inner loop
+// makes such a phi, and so do the arms of a branch.
+function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): boolean {
+  let held: i32[] = [phi];
+  let seen = 0;
+  while (seen < held.len()) {
+    seen = held.len();
+    for i in 0..g.blocks.len() {
+      if (!ssadeps.dom_holds(dom, i, hi)) {
+        continue;
+      }
+      for ins in g.blocks[i].insts {
+        if (ins.kind_tag == ssa.PHI) {
+          if (ins.args.any((v: i32): boolean => util.has_i32(held, v)) && !util.has_i32(held, ins.result)) {
+            held = held.append(ins.result);
+          }
+        } else if (ins.args.len() > 0 && grows(ins) && util.has_i32(held, ins.args[0])) {
+          return true;
+        }
       }
     }
   }

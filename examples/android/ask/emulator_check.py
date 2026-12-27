@@ -16,7 +16,14 @@ the enter key, and requires the line of the app in logcat for an answer
 with tokens. It asks again and taps the button, which is then the Stop
 button, and it asks a third time and requires a third answer. Each answer
 needs the foreground service of the app, so the script requires the lines
-of the app for its start and for its stop. It fails on a crash in logcat.
+of the app for its start and for its stop.
+
+At the end it opens a new conversation with the intent of a shortcut, while
+the app runs. It types a question with no tap on the field, so the question
+gets an answer only when the app gave the field the focus. Then it requires
+the two shortcuts in the shortcut service, and taps the Quick Settings tile
+behind the home screen, which must open the app again. It fails on a crash
+in logcat.
 OUT_DIR gets the frames and logcat.
 """
 
@@ -29,7 +36,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"
 from emulator import adb, crashes, fail, failures, finish, lines, logcat, screen, wait_for, wait_more  # noqa: E402
 
 PACKAGE = "dev.fern.ask"
-ACTIVITY = PACKAGE + "/android.app.NativeActivity"
+ACTIVITY = PACKAGE + "/" + PACKAGE + ".Main"
+TILE = PACKAGE + "/" + PACKAGE + ".Question"
+QUESTION = PACKAGE + ".QUESTION"
 SHARED = "/sdcard/Android/data/" + PACKAGE + "/files"
 FILES = ("config.json", "generation_config.json", "tokenizer.json", "model.safetensors")
 # The primary color of the light theme and of the dark theme of the page.
@@ -87,6 +96,37 @@ def answer(before, name):
     return f"{cause}, {tokens} tokens"
 
 
+def entries(out):
+    """Opens a new conversation with a shortcut and with the tile."""
+    opened = "ask: a new conversation from " + QUESTION
+    adb("shell", "am", "start", "-W", "-a", QUESTION, "-n", ACTIVITY)
+    if not wait_for(opened, timeout=30):
+        fail("the shortcut opened no conversation")
+        return
+    time.sleep(3)
+    screen(out, "shortcut")
+    adb("shell", "input", "text", "leaf")
+    time.sleep(1)
+    adb("shell", "input", "keyevent", "66")
+    fourth = answer(3, "fourth")
+    if fourth:
+        print(f"answer after the shortcut: {fourth}", flush=True)
+    listed = adb("shell", "dumpsys", "shortcut", check=False)
+    for action in (QUESTION, PACKAGE + ".SPEAK"):
+        if action not in listed:
+            fail(f"the launcher has no shortcut for {action}")
+    adb("shell", "input", "keyevent", "KEYCODE_HOME")
+    adb("shell", "cmd", "statusbar", "add-tile", TILE)
+    adb("shell", "cmd", "statusbar", "expand-settings")
+    time.sleep(5)
+    screen(out, "tile")
+    adb("shell", "cmd", "statusbar", "click-tile", TILE)
+    if not wait_more(opened, 1, timeout=30):
+        fail("the tile opened no conversation")
+    screen(out, "after-tile")
+    adb("shell", "cmd", "statusbar", "remove-tile", TILE)
+
+
 def main(apk, model, out):
     subprocess.run(["mkdir", "-p", out], check=True)
     # A person who allowed the notifications of the app sees no question
@@ -134,6 +174,8 @@ def main(apk, model, out):
                 if third:
                     print(f"third answer: {third}", flush=True)
                 screen(out, "third")
+        if not failures:
+            entries(out)
 
     log = logcat()
     with open(f"{out}/logcat.txt", "w") as f:

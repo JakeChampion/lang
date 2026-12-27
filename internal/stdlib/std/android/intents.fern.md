@@ -90,7 +90,7 @@ An exception that waits on the thread stops each JNI call, so `begin` refuses it
 const ARRIVED: i32 = 60;
 
 // An intent that started an activity of the app.
-pub struct Intent { held: usize }
+pub struct Intent { held: jni.Global }
 
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
@@ -163,7 +163,7 @@ pub function current(ctx: usize): Option[Intent] {
     return None;
   }
   let held = jni.new_global_ref(e, got.ref);
-  if (held == 0 as usize) {
+  if (held.is_null()) {
     return None;
   }
   return Some(Intent { held: held });
@@ -184,7 +184,7 @@ function mark(ctx: usize, i: Intent): boolean {
     return false;
   };
   defer c.release(e);
-  let x = bindings.Intent { ref: i.held };
+  let x = bindings.Intent { ref: i.held.ref };
   if (c.get_boolean_extra(e, x, TAKEN, false).unwrap_or(true)) {
     return false;
   }
@@ -236,7 +236,7 @@ function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bi
     return "";
   };
   defer c.release(e);
-  return match (read(e, c, bindings.Intent { ref: i.held })) {
+  return match (read(e, c, bindings.Intent { ref: i.held.ref })) {
     Ok(text) => text,
     Err(_) => "",
   };
@@ -295,7 +295,7 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
     return otherwise;
   };
   defer c.release(e);
-  return match (c.get_int_extra(e, bindings.Intent { ref: i.held }, name, otherwise)) {
+  return match (c.get_int_extra(e, bindings.Intent { ref: i.held.ref }, name, otherwise)) {
     Ok(n) => n,
     Err(_) => otherwise,
   };
@@ -303,7 +303,7 @@ pub function extra_int(ctx: usize, i: Intent, name: string, otherwise: i32): i32
 
 // Deletes the reference of the intent `i`. Do not use `i` after this call.
 pub function release(ctx: usize, i: Intent): void {
-  let dropped: usize = jni.delete_global_ref(android.env(ctx), i.held);
+  jni.delete_global_ref(android.env(ctx), i.held);
 }
 
 // A file descriptor that reads the content of the URI `uri`, such as

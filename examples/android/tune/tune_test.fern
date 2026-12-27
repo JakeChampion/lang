@@ -18,6 +18,7 @@ import "std/audio/tags";
 import "std/audio/wire";
 import "std/i32";
 import "std/i64";
+import "std/jni";
 import "std/result";
 import "std/test";
 import "./fixture";
@@ -192,7 +193,7 @@ function device(): player.Device {
     put: (name: string, bytes: u8[]): void => {},
     show: (now: tune.Now): void => {},
     quit: (title: string): void => {},
-    wake: (): tune.Awake => tune.Awake { wake: 1 as usize, wifi: 1 as usize },
+    wake: (): tune.Awake => tune.Awake { wake: jni.Global { ref: 1 as usize }, wifi: jni.Global { ref: 1 as usize } },
     sleep: (a: tune.Awake): void => {},
     size: (path: string): i64 => read(path).len() as i64,
     part: (path: string, at: i64, n: i32): u8[] => library.parts_of(read(path))(at, n),
@@ -416,11 +417,11 @@ function test_a_person_chooses_the_folder_of_the_library(): test.TestOutcome {
 // track plays.
 function test_the_media_buttons_of_android(): test.TestOutcome {
   let s = sim.after(sim.tap(started(), "Slow Water"), 100i64);
-  let on = s.shell.app.model.told + " " + (s.shell.app.model.awake.wake != 0 as usize).to_string();
+  let on = s.shell.app.model.told + " " + (!s.shell.app.model.awake.wake.is_null()).to_string();
   let again = sim.send(s, tune.Play(true));
   let same = again.shell.app.model.playing;
   let held = sim.send(again, tune.Play(false));
-  let off = held.shell.app.model.told + " " + (held.shell.app.model.awake.wake != 0 as usize).to_string() + " " + held.shell.app.model.playing.to_string();
+  let off = held.shell.app.model.told + " " + (!held.shell.app.model.awake.wake.is_null()).to_string() + " " + held.shell.app.model.playing.to_string();
   let length = held.shell.app.model.length_ms;
   let moved = sim.send(held, tune.SeekMs(length / 2i64));
   let at = moved.shell.app.model.at_ms;
@@ -508,7 +509,7 @@ function test_the_picture_of_an_album(): test.TestOutcome {
 // The sound, the wake locks and the deck of the player, as a text.
 function held(s: sim.Sim[player.Player, tune.Msg]): string {
   let m = s.shell.app.model;
-  return (m.sound.ptr != 0 as usize).to_string() + " " + (m.awake.wake != 0 as usize).to_string() + " " + s.shell.app.deck.is_some().to_string();
+  return (m.sound.ptr != 0 as usize).to_string() + " " + (!m.awake.wake.is_null()).to_string() + " " + s.shell.app.deck.is_some().to_string();
 }
 
 // When Android destroys the activity, a track that plays keeps the loop

@@ -13,20 +13,21 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId }
+pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/content/Context")?;
+  let held = jni.global_class(e, "android/content/Context")?;
+  let class = held.borrow();
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
-  jni.check_lookup(e, class)?;
-  return Ok(ContextClass { class: class, id_get_class_loader: id_get_class_loader });
+  jni.check_lookup(e, held)?;
+  return Ok(ContextClass { class: held, id_get_class_loader: id_get_class_loader });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
@@ -50,20 +51,21 @@ pub function (x: ClassLoader) object(): jni.Object {
 }
 
 // The class java.lang.ClassLoader and the IDs of its members.
-pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
+pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/ClassLoader")?;
+  let held = jni.global_class(e, "java/lang/ClassLoader")?;
+  let class = held.borrow();
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClassLoaderClass { class: class, id_load_class: id_load_class });
+  jni.check_lookup(e, held)?;
+  return Ok(ClassLoaderClass { class: held, id_load_class: id_load_class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassLoaderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
@@ -90,20 +92,21 @@ pub function (x: Class) object(): jni.Object {
 }
 
 // The class java.lang.Class and the IDs of its members.
-pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
+pub struct ClassClass { class: jni.GlobalClass, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/lang/Class")?;
+  let held = jni.global_class(e, "java/lang/Class")?;
+  let class = held.borrow();
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
-  jni.check_lookup(e, class)?;
-  return Ok(ClassClass { class: class, id_new_instance: id_new_instance });
+  jni.check_lookup(e, held)?;
+  return Ok(ClassClass { class: held, id_new_instance: id_new_instance });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ClassClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
@@ -127,20 +130,21 @@ pub function (x: Uri) object(): jni.Object {
 }
 
 // The class android.net.Uri and the IDs of its members.
-pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
+pub struct UriClass { class: jni.GlobalClass, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/net/Uri")?;
+  let held = jni.global_class(e, "android/net/Uri")?;
+  let class = held.borrow();
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
-  jni.check_lookup(e, class)?;
-  return Ok(UriClass { class: class, id_parse: id_parse });
+  jni.check_lookup(e, held)?;
+  return Ok(UriClass { class: held, id_parse: id_parse });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: UriClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
@@ -149,7 +153,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);
+  let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Uri { ref: got });
@@ -171,18 +175,18 @@ pub const AUDIO_ATTRIBUTES_CONTENT_TYPE_MOVIE: i32 = 3;
 pub const AUDIO_ATTRIBUTES_USAGE_MEDIA: i32 = 1;
 
 // The class android.media.AudioAttributes and the IDs of its members.
-pub struct AudioAttributesClass { class: jni.Class }
+pub struct AudioAttributesClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_class(e: jni.Env): Result[AudioAttributesClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioAttributes")?;
-  return Ok(AudioAttributesClass { class: class });
+  let held = jni.global_class(e, "android/media/AudioAttributes")?;
+  return Ok(AudioAttributesClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributesClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.AudioAttributes.Builder.
@@ -197,32 +201,33 @@ pub function (x: AudioAttributes_Builder) object(): jni.Object {
 }
 
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
-pub struct AudioAttributes_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
+pub struct AudioAttributes_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function audio_attributes_builder_class(e: jni.Env): Result[AudioAttributes_BuilderClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/AudioAttributes$Builder")?;
+  let held = jni.global_class(e, "android/media/AudioAttributes$Builder")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_build = jni.get_method_id(e, class, "build", "()Landroid/media/AudioAttributes;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_content_type = jni.get_method_id(e, class, "setContentType", "(I)Landroid/media/AudioAttributes$Builder;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_usage = jni.get_method_id(e, class, "setUsage", "(I)Landroid/media/AudioAttributes$Builder;");
-  jni.check_lookup(e, class)?;
-  return Ok(AudioAttributes_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
+  jni.check_lookup(e, held)?;
+  return Ok(AudioAttributes_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_content_type: id_set_content_type, id_set_usage: id_set_usage });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -269,28 +274,29 @@ pub function (x: PlaybackParams) object(): jni.Object {
 }
 
 // The class android.media.PlaybackParams and the IDs of its members.
-pub struct PlaybackParamsClass { class: jni.Class, id_new: jni.MethodId, id_set_speed: jni.MethodId }
+pub struct PlaybackParamsClass { class: jni.GlobalClass, id_new: jni.MethodId, id_set_speed: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function playback_params_class(e: jni.Env): Result[PlaybackParamsClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/PlaybackParams")?;
+  let held = jni.global_class(e, "android/media/PlaybackParams")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_speed = jni.get_method_id(e, class, "setSpeed", "(F)Landroid/media/PlaybackParams;");
-  jni.check_lookup(e, class)?;
-  return Ok(PlaybackParamsClass { class: class, id_new: id_new, id_set_speed: id_set_speed });
+  jni.check_lookup(e, held)?;
+  return Ok(PlaybackParamsClass { class: held, id_new: id_new, id_set_speed: id_set_speed });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: PlaybackParamsClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.PlaybackParams.<init>()V
 pub function (c: PlaybackParamsClass) new(e: jni.Env): Result[PlaybackParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PlaybackParams { ref: got });
@@ -318,22 +324,23 @@ pub function (x: MediaTimestamp) object(): jni.Object {
 }
 
 // The class android.media.MediaTimestamp and the IDs of its members.
-pub struct MediaTimestampClass { class: jni.Class, id_get_anchor_media_time_us: jni.MethodId, id_get_anchor_sytem_nano_time: jni.MethodId }
+pub struct MediaTimestampClass { class: jni.GlobalClass, id_get_anchor_media_time_us: jni.MethodId, id_get_anchor_sytem_nano_time: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_timestamp_class(e: jni.Env): Result[MediaTimestampClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaTimestamp")?;
+  let held = jni.global_class(e, "android/media/MediaTimestamp")?;
+  let class = held.borrow();
   let id_get_anchor_media_time_us = jni.get_method_id(e, class, "getAnchorMediaTimeUs", "()J");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_anchor_sytem_nano_time = jni.get_method_id(e, class, "getAnchorSytemNanoTime", "()J");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaTimestampClass { class: class, id_get_anchor_media_time_us: id_get_anchor_media_time_us, id_get_anchor_sytem_nano_time: id_get_anchor_sytem_nano_time });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaTimestampClass { class: held, id_get_anchor_media_time_us: id_get_anchor_media_time_us, id_get_anchor_sytem_nano_time: id_get_anchor_sytem_nano_time });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaTimestampClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.MediaTimestamp.getAnchorMediaTimeUs()J
@@ -368,20 +375,21 @@ pub function (x: MediaPlayer_TrackInfo) object(): jni.Object {
 pub const MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO: i32 = 2;
 
 // The class android.media.MediaPlayer.TrackInfo and the IDs of its members.
-pub struct MediaPlayer_TrackInfoClass { class: jni.Class, id_get_track_type: jni.MethodId }
+pub struct MediaPlayer_TrackInfoClass { class: jni.GlobalClass, id_get_track_type: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_track_info_class(e: jni.Env): Result[MediaPlayer_TrackInfoClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$TrackInfo")?;
+  let held = jni.global_class(e, "android/media/MediaPlayer$TrackInfo")?;
+  let class = held.borrow();
   let id_get_track_type = jni.get_method_id(e, class, "getTrackType", "()I");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaPlayer_TrackInfoClass { class: class, id_get_track_type: id_get_track_type });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaPlayer_TrackInfoClass { class: held, id_get_track_type: id_get_track_type });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_TrackInfoClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.MediaPlayer.TrackInfo.getTrackType()I
@@ -405,18 +413,18 @@ pub function (x: MediaPlayer_OnPreparedListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnPreparedListener and the IDs of its members.
-pub struct MediaPlayer_OnPreparedListenerClass { class: jni.Class }
+pub struct MediaPlayer_OnPreparedListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_on_prepared_listener_class(e: jni.Env): Result[MediaPlayer_OnPreparedListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$OnPreparedListener")?;
-  return Ok(MediaPlayer_OnPreparedListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaPlayer$OnPreparedListener")?;
+  return Ok(MediaPlayer_OnPreparedListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnPreparedListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.MediaPlayer.OnCompletionListener.
@@ -431,18 +439,18 @@ pub function (x: MediaPlayer_OnCompletionListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnCompletionListener and the IDs of its members.
-pub struct MediaPlayer_OnCompletionListenerClass { class: jni.Class }
+pub struct MediaPlayer_OnCompletionListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_on_completion_listener_class(e: jni.Env): Result[MediaPlayer_OnCompletionListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$OnCompletionListener")?;
-  return Ok(MediaPlayer_OnCompletionListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaPlayer$OnCompletionListener")?;
+  return Ok(MediaPlayer_OnCompletionListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnCompletionListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.MediaPlayer.OnErrorListener.
@@ -457,18 +465,18 @@ pub function (x: MediaPlayer_OnErrorListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnErrorListener and the IDs of its members.
-pub struct MediaPlayer_OnErrorListenerClass { class: jni.Class }
+pub struct MediaPlayer_OnErrorListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_on_error_listener_class(e: jni.Env): Result[MediaPlayer_OnErrorListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$OnErrorListener")?;
-  return Ok(MediaPlayer_OnErrorListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaPlayer$OnErrorListener")?;
+  return Ok(MediaPlayer_OnErrorListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnErrorListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.MediaPlayer.OnInfoListener.
@@ -483,18 +491,18 @@ pub function (x: MediaPlayer_OnInfoListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnInfoListener and the IDs of its members.
-pub struct MediaPlayer_OnInfoListenerClass { class: jni.Class }
+pub struct MediaPlayer_OnInfoListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_on_info_listener_class(e: jni.Env): Result[MediaPlayer_OnInfoListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$OnInfoListener")?;
-  return Ok(MediaPlayer_OnInfoListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaPlayer$OnInfoListener")?;
+  return Ok(MediaPlayer_OnInfoListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnInfoListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.MediaPlayer.OnSeekCompleteListener.
@@ -509,18 +517,18 @@ pub function (x: MediaPlayer_OnSeekCompleteListener) object(): jni.Object {
 }
 
 // The class android.media.MediaPlayer.OnSeekCompleteListener and the IDs of its members.
-pub struct MediaPlayer_OnSeekCompleteListenerClass { class: jni.Class }
+pub struct MediaPlayer_OnSeekCompleteListenerClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_on_seek_complete_listener_class(e: jni.Env): Result[MediaPlayer_OnSeekCompleteListenerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer$OnSeekCompleteListener")?;
-  return Ok(MediaPlayer_OnSeekCompleteListenerClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaPlayer$OnSeekCompleteListener")?;
+  return Ok(MediaPlayer_OnSeekCompleteListenerClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayer_OnSeekCompleteListenerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.graphics.SurfaceTexture.
@@ -535,35 +543,36 @@ pub function (x: SurfaceTexture) object(): jni.Object {
 }
 
 // The class android.graphics.SurfaceTexture and the IDs of its members.
-pub struct SurfaceTextureClass { class: jni.Class, id_new: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_transform_matrix: jni.MethodId, id_release_: jni.MethodId, id_update_tex_image: jni.MethodId }
+pub struct SurfaceTextureClass { class: jni.GlobalClass, id_new: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_transform_matrix: jni.MethodId, id_release_: jni.MethodId, id_update_tex_image: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function surface_texture_class(e: jni.Env): Result[SurfaceTextureClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/graphics/SurfaceTexture")?;
+  let held = jni.global_class(e, "android/graphics/SurfaceTexture")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_timestamp = jni.get_method_id(e, class, "getTimestamp", "()J");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_transform_matrix = jni.get_method_id(e, class, "getTransformMatrix", "([F)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_update_tex_image = jni.get_method_id(e, class, "updateTexImage", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(SurfaceTextureClass { class: class, id_new: id_new, id_get_timestamp: id_get_timestamp, id_get_transform_matrix: id_get_transform_matrix, id_release_: id_release_, id_update_tex_image: id_update_tex_image });
+  jni.check_lookup(e, held)?;
+  return Ok(SurfaceTextureClass { class: held, id_new: id_new, id_get_timestamp: id_get_timestamp, id_get_transform_matrix: id_get_transform_matrix, id_release_: id_release_, id_update_tex_image: id_update_tex_image });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SurfaceTextureClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.graphics.SurfaceTexture.<init>(I)V
 pub function (c: SurfaceTextureClass) new(e: jni.Env, a0: i32): Result[SurfaceTexture, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(SurfaceTexture { ref: got });
@@ -618,29 +627,30 @@ pub function (x: Surface) object(): jni.Object {
 }
 
 // The class android.view.Surface and the IDs of its members.
-pub struct SurfaceClass { class: jni.Class, id_new: jni.MethodId, id_release_: jni.MethodId }
+pub struct SurfaceClass { class: jni.GlobalClass, id_new: jni.MethodId, id_release_: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function surface_class(e: jni.Env): Result[SurfaceClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/view/Surface")?;
+  let held = jni.global_class(e, "android/view/Surface")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/graphics/SurfaceTexture;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(SurfaceClass { class: class, id_new: id_new, id_release_: id_release_ });
+  jni.check_lookup(e, held)?;
+  return Ok(SurfaceClass { class: held, id_new: id_new, id_release_: id_release_ });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: SurfaceClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.view.Surface.<init>(Landroid/graphics/SurfaceTexture;)V
 pub function (c: SurfaceClass) new(e: jni.Env, a0: SurfaceTexture): Result[Surface, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Surface { ref: got });
@@ -671,80 +681,81 @@ pub const MEDIA_PLAYER_SEEK_CLOSEST: i32 = 3;
 pub const MEDIA_PLAYER_SEEK_CLOSEST_SYNC: i32 = 2;
 
 // The class android.media.MediaPlayer and the IDs of its members.
-pub struct MediaPlayerClass { class: jni.Class, id_new: jni.MethodId, id_get_audio_session_id: jni.MethodId, id_get_current_position: jni.MethodId, id_get_duration: jni.MethodId, id_get_selected_track: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_track_info: jni.MethodId, id_get_video_height: jni.MethodId, id_get_video_width: jni.MethodId, id_is_playing: jni.MethodId, id_pause: jni.MethodId, id_prepare_async: jni.MethodId, id_release_: jni.MethodId, id_reset: jni.MethodId, id_seek_to: jni.MethodId, id_select_track: jni.MethodId, id_set_audio_attributes: jni.MethodId, id_set_data_source: jni.MethodId, id_set_next_media_player: jni.MethodId, id_set_on_completion_listener: jni.MethodId, id_set_on_error_listener: jni.MethodId, id_set_on_info_listener: jni.MethodId, id_set_on_prepared_listener: jni.MethodId, id_set_on_seek_complete_listener: jni.MethodId, id_set_playback_params: jni.MethodId, id_set_surface: jni.MethodId, id_set_volume: jni.MethodId, id_start: jni.MethodId }
+pub struct MediaPlayerClass { class: jni.GlobalClass, id_new: jni.MethodId, id_get_audio_session_id: jni.MethodId, id_get_current_position: jni.MethodId, id_get_duration: jni.MethodId, id_get_selected_track: jni.MethodId, id_get_timestamp: jni.MethodId, id_get_track_info: jni.MethodId, id_get_video_height: jni.MethodId, id_get_video_width: jni.MethodId, id_is_playing: jni.MethodId, id_pause: jni.MethodId, id_prepare_async: jni.MethodId, id_release_: jni.MethodId, id_reset: jni.MethodId, id_seek_to: jni.MethodId, id_select_track: jni.MethodId, id_set_audio_attributes: jni.MethodId, id_set_data_source: jni.MethodId, id_set_next_media_player: jni.MethodId, id_set_on_completion_listener: jni.MethodId, id_set_on_error_listener: jni.MethodId, id_set_on_info_listener: jni.MethodId, id_set_on_prepared_listener: jni.MethodId, id_set_on_seek_complete_listener: jni.MethodId, id_set_playback_params: jni.MethodId, id_set_surface: jni.MethodId, id_set_volume: jni.MethodId, id_start: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_player_class(e: jni.Env): Result[MediaPlayerClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaPlayer")?;
+  let held = jni.global_class(e, "android/media/MediaPlayer")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_audio_session_id = jni.get_method_id(e, class, "getAudioSessionId", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_current_position = jni.get_method_id(e, class, "getCurrentPosition", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_duration = jni.get_method_id(e, class, "getDuration", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_selected_track = jni.get_method_id(e, class, "getSelectedTrack", "(I)I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_timestamp = jni.get_method_id(e, class, "getTimestamp", "()Landroid/media/MediaTimestamp;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_track_info = jni.get_method_id(e, class, "getTrackInfo", "()[Landroid/media/MediaPlayer$TrackInfo;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_video_height = jni.get_method_id(e, class, "getVideoHeight", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_get_video_width = jni.get_method_id(e, class, "getVideoWidth", "()I");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_is_playing = jni.get_method_id(e, class, "isPlaying", "()Z");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_pause = jni.get_method_id(e, class, "pause", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_prepare_async = jni.get_method_id(e, class, "prepareAsync", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_release_ = jni.get_method_id(e, class, "release", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_reset = jni.get_method_id(e, class, "reset", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_seek_to = jni.get_method_id(e, class, "seekTo", "(JI)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_select_track = jni.get_method_id(e, class, "selectTrack", "(I)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_audio_attributes = jni.get_method_id(e, class, "setAudioAttributes", "(Landroid/media/AudioAttributes;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_data_source = jni.get_method_id(e, class, "setDataSource", "(Landroid/content/Context;Landroid/net/Uri;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_next_media_player = jni.get_method_id(e, class, "setNextMediaPlayer", "(Landroid/media/MediaPlayer;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_completion_listener = jni.get_method_id(e, class, "setOnCompletionListener", "(Landroid/media/MediaPlayer$OnCompletionListener;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_error_listener = jni.get_method_id(e, class, "setOnErrorListener", "(Landroid/media/MediaPlayer$OnErrorListener;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_info_listener = jni.get_method_id(e, class, "setOnInfoListener", "(Landroid/media/MediaPlayer$OnInfoListener;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_prepared_listener = jni.get_method_id(e, class, "setOnPreparedListener", "(Landroid/media/MediaPlayer$OnPreparedListener;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_on_seek_complete_listener = jni.get_method_id(e, class, "setOnSeekCompleteListener", "(Landroid/media/MediaPlayer$OnSeekCompleteListener;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_playback_params = jni.get_method_id(e, class, "setPlaybackParams", "(Landroid/media/PlaybackParams;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_surface = jni.get_method_id(e, class, "setSurface", "(Landroid/view/Surface;)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_volume = jni.get_method_id(e, class, "setVolume", "(FF)V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_start = jni.get_method_id(e, class, "start", "()V");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaPlayerClass { class: class, id_new: id_new, id_get_audio_session_id: id_get_audio_session_id, id_get_current_position: id_get_current_position, id_get_duration: id_get_duration, id_get_selected_track: id_get_selected_track, id_get_timestamp: id_get_timestamp, id_get_track_info: id_get_track_info, id_get_video_height: id_get_video_height, id_get_video_width: id_get_video_width, id_is_playing: id_is_playing, id_pause: id_pause, id_prepare_async: id_prepare_async, id_release_: id_release_, id_reset: id_reset, id_seek_to: id_seek_to, id_select_track: id_select_track, id_set_audio_attributes: id_set_audio_attributes, id_set_data_source: id_set_data_source, id_set_next_media_player: id_set_next_media_player, id_set_on_completion_listener: id_set_on_completion_listener, id_set_on_error_listener: id_set_on_error_listener, id_set_on_info_listener: id_set_on_info_listener, id_set_on_prepared_listener: id_set_on_prepared_listener, id_set_on_seek_complete_listener: id_set_on_seek_complete_listener, id_set_playback_params: id_set_playback_params, id_set_surface: id_set_surface, id_set_volume: id_set_volume, id_start: id_start });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaPlayerClass { class: held, id_new: id_new, id_get_audio_session_id: id_get_audio_session_id, id_get_current_position: id_get_current_position, id_get_duration: id_get_duration, id_get_selected_track: id_get_selected_track, id_get_timestamp: id_get_timestamp, id_get_track_info: id_get_track_info, id_get_video_height: id_get_video_height, id_get_video_width: id_get_video_width, id_is_playing: id_is_playing, id_pause: id_pause, id_prepare_async: id_prepare_async, id_release_: id_release_, id_reset: id_reset, id_seek_to: id_seek_to, id_select_track: id_select_track, id_set_audio_attributes: id_set_audio_attributes, id_set_data_source: id_set_data_source, id_set_next_media_player: id_set_next_media_player, id_set_on_completion_listener: id_set_on_completion_listener, id_set_on_error_listener: id_set_on_error_listener, id_set_on_info_listener: id_set_on_info_listener, id_set_on_prepared_listener: id_set_on_prepared_listener, id_set_on_seek_complete_listener: id_set_on_seek_complete_listener, id_set_playback_params: id_set_playback_params, id_set_surface: id_set_surface, id_set_volume: id_set_volume, id_start: id_start });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaPlayerClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.MediaPlayer.<init>()V
 pub function (c: MediaPlayerClass) new(e: jni.Env): Result[MediaPlayer, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaPlayer { ref: got });
@@ -1014,10 +1025,10 @@ pub function (c: MediaPlayerClass) start(e: jni.Env, self: MediaPlayer): Result[
 pub struct Classes { context: ContextClass, class_loader: ClassLoaderClass, class: ClassClass, uri: UriClass, audio_attributes: AudioAttributesClass, audio_attributes_builder: AudioAttributes_BuilderClass, playback_params: PlaybackParamsClass, media_timestamp: MediaTimestampClass, media_player_track_info: MediaPlayer_TrackInfoClass, media_player_on_prepared_listener: MediaPlayer_OnPreparedListenerClass, media_player_on_completion_listener: MediaPlayer_OnCompletionListenerClass, media_player_on_error_listener: MediaPlayer_OnErrorListenerClass, media_player_on_info_listener: MediaPlayer_OnInfoListenerClass, media_player_on_seek_complete_listener: MediaPlayer_OnSeekCompleteListenerClass, surface_texture: SurfaceTextureClass, surface: SurfaceClass, media_player: MediaPlayerClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -1028,7 +1039,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let class_loader = deleted_on_error(e, class_loader_class(e), made)?;

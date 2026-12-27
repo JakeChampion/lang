@@ -1831,15 +1831,19 @@ func generate() (string, genStats) {
 	bidiClasses, bidiBrackets, bidiMirrors, joins, widths, bidiVersion := parseBidiData()
 	bidiClassT, bidiBracketT, bidiMirrorT := encodeBidi(bidiClasses, bidiBrackets, bidiMirrors)
 	verifyBidi(bidiClassT, bidiBracketT, bidiMirrorT, bidiClasses, bidiBrackets, bidiMirrors)
-	joinT := encodeRuns(joins)
-	verifyRuns(joinT, joins, joiningNames, "Joining_Type")
+	joinClass := map[rune]int{}
+	for _, r := range joins {
+		for cp := r.lo; cp <= r.hi; cp++ {
+			joinClass[cp] = r.class
+		}
+	}
 	widthT := encodeRuns(widths)
 	verifyRuns(widthT, widths, widthNames, "East_Asian_Width")
 	scripts := scriptRuns()
 	scriptNames, scriptIndex := scriptCodes()
 	scriptT := encodeRuns(scripts)
 	verifyRuns(scriptT, scripts, scriptNames, "Script")
-	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(joinT) + len(widthT) + len(scriptT)
+	stats.tableBytes += len(bidiClassT) + len(bidiBracketT) + len(bidiMirrorT) + len(widthT) + len(scriptT)
 
 	var b strings.Builder
 	fmt.Fprintf(&b, `// This module converts Unicode case and classifies characters.
@@ -1880,8 +1884,8 @@ import "std/utf8" as utf8;
 
 	stats.tableBytes += emitIndexed(&b, "_bidi_ranges", "_bidi_index", bidiClassT, 3*fieldChars, 1)
 	emitTable(&b, "_bidi_bracket_table", bidiBracketT)
-	emitTable(&b, "_bidi_mirror_table", bidiMirrorT)
-	stats.tableBytes += emitIndexed(&b, "_joining_ranges", "_joining_index", joinT, 3*fieldChars, 1)
+	stats.tableBytes += emitIndexed(&b, "_bidi_mirror_table", "_bidi_mirror_index", bidiMirrorT, 2*fieldChars, 0)
+	stats.tableBytes += emitStaged(&b, "_joining", stageTable("joining", false, func(r rune) int { return joinClass[r] }))
 	stats.tableBytes += emitIndexed(&b, "_width_ranges", "_width_index", widthT, 3*fieldChars, 1)
 	stats.tableBytes += emitIndexed(&b, "_script_ranges", "_script_index", scriptT, 3*fieldChars, 1)
 	emitTable(&b, "_script_code_table", strings.Join(scriptNames, ""))
@@ -2716,15 +2720,20 @@ pub function reverse_graphemes(s: string): string {
 
 // The start of the record of width fields whose first field is n, or -1.
 function _record_of(t: string, width: i32, n: i32): i32 {
+    return _record_in(t, width, n, 0, t.len() / (width * 4) - 1);
+}
+
+// _record_of, with a search of the records from first to last only.
+function _record_in(t: string, width: i32, n: i32, first: i32, last: i32): i32 {
     let size = width * 4;
-    let lo = 0;
-    let hi = t.len() / size - 1;
+    let lo = first;
+    let hi = last;
     while (lo <= hi) {
         let mid = lo + (hi - lo) / 2;
         let base = mid * size;
-        let first = _fld(t, base);
-        if (n < first) { hi = mid - 1; }
-        else if (n > first) { lo = mid + 1; }
+        let key = _fld(t, base);
+        if (n < key) { hi = mid - 1; }
+        else if (n > key) { lo = mid + 1; }
         else { return base; }
     }
     return -1;
@@ -2772,7 +2781,8 @@ pub function bidi_bracket_type(c: char): i32 {
 // The Bidi_Mirroring_Glyph of c, or -1 when it has none.
 pub function bidi_mirror(c: char): i32 {
     let t = _bidi_mirror_table();
-    let at = _record_of(t, 2, c as i32);
+    let (lo, hi) = _rows(_bidi_mirror_index(), t.len() / 8, c as i32);
+    let at = _record_in(t, 2, c as i32, lo, hi);
     if (at < 0) { return -1; }
     return _fld(t, at + 4);
 }
@@ -2781,10 +2791,7 @@ pub function bidi_mirror(c: char): i32 {
 // (dual joining), 3 R (right joining), 4 L (left joining) or 5 T
 // (transparent).
 pub function joining_type(c: char): i32 {
-    let t = _joining_ranges();
-    let at = _range_of(t, _joining_index(), c as i32);
-    if (at < 0) { return 0; }
-    return _fld(t, at + 8);
+    return _staged(_joining_index(), _joining_pages(), _joining_table(), c as i32);
 }
 
 // The values of East_Asian_Width (UAX #11).

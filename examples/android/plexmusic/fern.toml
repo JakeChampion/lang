@@ -1,0 +1,13 @@
+# The settings of `fern -apk` for the music player for Plex.
+[package]
+name = "plexmusic"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.plexmusic"
+label = "Fern Music for Plex"
+icon = "icon.png"
+min_sdk = 30
+cleartext = true
+permissions = ["INTERNET", "ACCESS_NETWORK_STATE", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK", "POST_NOTIFICATIONS", "WAKE_LOCK"]
+widget = ["text:title:Fern Music", "button:previous:Prev", "button:toggle:Play", "button:next:Next"]

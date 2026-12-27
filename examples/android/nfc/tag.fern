@@ -1,6 +1,7 @@
 // What the app knows of a tag, and what it asks of the phone for a tag.
 // It has no Android code: tags.fern makes these values from the values of
 // std/android/nfc, and a test makes them with no phone.
+import "std/jni";
 
 // The technology of a link to a tag.
 pub enum Tech {
@@ -13,7 +14,7 @@ pub enum Tech {
 }
 
 // A link to one technology of a tag. `held` is its reference on the phone.
-pub struct Link { held: usize, tech: Tech }
+pub struct Link { held: jni.Global, tech: Tech }
 
 // The room of a tag for an NDEF message.
 pub enum Store {
@@ -29,7 +30,7 @@ pub enum Store {
 // A tag that came near. `held` is the reference of the tag on the phone.
 // `card` is true for a tag with ISO-DEP, which can be the card of a phone.
 // `lines` are the lines of the screen for the tag.
-pub struct Tag { held: usize, card: boolean, lines: string[], store: Store }
+pub struct Tag { held: jni.Global, card: boolean, lines: string[], store: Store }
 
 // The NDEF message of a tag that has the NDEF format.
 pub function (t: Tag) message(): Option[u8[]] {
@@ -60,7 +61,7 @@ pub struct Device {
   // when NFC is off.
   listen: () => boolean,
   stop: () => void,
-  link: (usize, Tech) => Option[Link],
+  link: (jni.Global, Tech) => Option[Link],
   // Sets the time that the phone waits for an answer of a link, in
   // milliseconds.
   wait: (Link, i32) => boolean,
@@ -72,5 +73,5 @@ pub struct Device {
   lock: (Link) => boolean,
   close: (Link) => void,
   // Lets go of a tag that the app does not use.
-  release: (usize) => void,
+  release: (jni.Global) => void,
 }
