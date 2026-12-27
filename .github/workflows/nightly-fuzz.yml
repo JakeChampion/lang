@@ -474,6 +474,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: pdf, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdPDF, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: hyphen, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdHyphen, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: paragraph, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdParagraph, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: linebreak, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdLinebreak, wasmtime: "false" }
     name: nightly-fuzz-${{ matrix.slug }}-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 65

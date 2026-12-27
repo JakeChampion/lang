@@ -114,6 +114,10 @@ The `std/utf8` and `std/unicode` modules describe code-point and text operations
 A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.lines(it, width, o)` gives the same lines as TeX.
 `paragraph.lines_shaped(it, widths, o)` takes a width for each line.
 
+`std/linebreak` finds the places where a line of text can break, with the Unicode Line Breaking Algorithm (UAX #14) of Unicode 18.0.0.
+`linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
+`std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
+
 `i64.parse_i64(text)` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.
