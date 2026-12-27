@@ -1,0 +1,153 @@
+#!/usr/bin/env python3
+"""Measure std/css against lightningcss and the tokenizer of cssparser.
+
+Usage: scripts/bench-css [FILE...]
+
+With no FILE, the script makes four style sheets. `components.css` has
+rules with class selectors and many declarations, as a framework has.
+`selectors.css` has lists of selectors with combinators, attributes and
+pseudo-classes. `responsive.css` has rules in `@media` and `@supports`
+blocks. `minified.css` has the rules of `components.css` with no white
+space. bench/css/parse.fern gives the least time of 12 runs of
+`css.parse` on the text of each style sheet.
+
+bench/css/rust then reads the same bytes, and the report has the least
+time of 12 runs. The parse of lightningcss makes each rule and also reads
+each value, which std/css does not. The tokenizer of cssparser makes no
+rule and no selector. Without cargo, the report has no time for the two.
+FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+
+from bench_hash import sha
+
+RUNS = 12
+PROPERTIES = ('display position top left margin padding border color background font-size line-height width height '
+              'flex-grow gap opacity transform transition z-index overflow text-align').split()
+VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '#0d6efd', 'rgba(0, 0, 0, .125)', 'var(--bs-gutter-x)',
+          'calc(1.5em + .75rem + 2px)', '1px solid #dee2e6', 'inline-block', 'translate(-50%, -50%) rotate(45deg)',
+          'color .15s ease-in-out, background-color .15s ease-in-out', 'url("data:image/svg+xml,%3csvg%3e%3c/svg%3e")',
+          '"Helvetica Neue", Arial, sans-serif', '1 1 auto', 'relative', '!important')
+WORDS = 'btn card nav list form table modal alert badge grid row col item link text title body header footer'.split()
+MATCHES = ('', '=x', "~='y'", '^="z" i')
+STATES = ':hover :focus :active :disabled :first-child :last-child :nth-child(2n+1) :not(.active) ::before ::after'.split()
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+
+def declarations(r, low, high, joint):
+    parts = []
+    for _ in range(r.randint(low, high)):
+        value = r.choice(VALUES[:-1]) + (' !important' if r.random() < 0.05 else '')
+        parts.append(f'{r.choice(PROPERTIES)}:{joint}{value}')
+    return parts
+
+
+def name(r):
+    return f'.{r.choice(WORDS)}-{r.choice(WORDS)}' + (f'-{r.randint(1, 12)}' if r.random() < 0.3 else '')
+
+
+def components(r, pretty=True):
+    for _ in range(40000):
+        parts = declarations(r, 2, 9, ' ' if pretty else '')
+        if pretty:
+            yield name(r) + ' {\n  ' + ';\n  '.join(parts) + ';\n}\n\n'
+        else:
+            yield name(r) + '{' + ';'.join(parts) + '}'
+
+
+def compound(r):
+    choice = r.random()
+    if choice < 0.2:
+        return r.choice(('a', 'p', 'li', 'td', 'input', 'svg|rect', '*')) + (name(r) if r.random() < 0.5 else '')
+    if choice < 0.35:
+        return f'{name(r)}[data-{r.choice(WORDS)}{r.choice(MATCHES)}]'
+    if choice < 0.55:
+        return name(r) + r.choice(STATES)
+    return name(r) + (name(r) if r.random() < 0.3 else '')
+
+
+def selectors(r):
+    yield '@namespace svg "http://www.w3.org/2000/svg";\n'
+    for _ in range(60000):
+        chains = []
+        for _ in range(r.randint(1, 5)):
+            chain = compound(r)
+            for _ in range(r.randint(0, 3)):
+                chain += r.choice((' ', ' > ', ' + ', ' ~ ')) + compound(r)
+            chains.append(chain)
+        yield ',\n'.join(chains) + ' { ' + '; '.join(declarations(r, 1, 2, ' ')) + ' }\n'
+
+
+def responsive(r):
+    for number in range(12000):
+        query = f'(min-width: {r.choice((576, 768, 992, 1200, 1400))}px)'
+        if number % 7 == 0:
+            yield f'@supports (display: grid) {{\n@media {query} {{\n'
+        else:
+            yield f'@media {query} and (prefers-reduced-motion: no-preference) {{\n'
+        for _ in range(r.randint(1, 6)):
+            yield f'  {name(r)} {{ ' + '; '.join(declarations(r, 1, 5, ' ')) + ' }\n'
+        yield '}\n}\n' if number % 7 == 0 else '}\n'
+
+
+def made(tmp):
+    """The paths of the four style sheets that the script makes."""
+    r = random.Random(20261227)
+    paths = []
+    for file, parts in (('components.css', components(r)), ('selectors.css', selectors(r)), ('responsive.css', responsive(r)),
+                        ('minified.css', components(r, pretty=False))):
+        paths.append(tmp / file)
+        paths[-1].write_text(''.join(parts), encoding='utf-8')
+    return paths
+
+
+def others(tmp, paths):
+    """The lines of bench/css/rust for the paths, or None without cargo."""
+    if shutil.which('cargo') is None:
+        return None
+    subprocess.run(['cargo', 'build', '--release', '--quiet', '--locked', '--manifest-path', 'bench/css/rust/Cargo.toml',
+                    '--target-dir', str(tmp / 'rust')], check=True)
+    return subprocess.check_output([str(tmp / 'rust/release/fern-css-comparison'), str(RUNS), *map(str, paths)], text=True).splitlines()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    paths = [Path(arg).resolve() for arg in sys.argv[1:]] or made(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'parse'), 'bench/css/parse.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'parse'), str(RUNS), *map(str, paths)], text=True).splitlines()
+    rust = others(tmp, paths)
+    files = {}
+    for number, (path, line) in enumerate(zip(paths, lines)):
+        words = line.split()
+        size = path.stat().st_size
+        row = {'sha256': sha(path), 'bytes': size}
+        files[path.name] = row
+        if words[0] != 'ok' or len(words) != 4:
+            row['fern'] = line
+            continue
+        times = {'fern': int(words[3])}
+        if rust is not None:
+            parse, rules, scan, tokens = map(int, rust[number].split())
+            times.update({'lightningcss': parse, 'cssparser_tokens': scan})
+            row.update({'lightningcss_top_rules': rules, 'cssparser_tokens': tokens})
+        row.update({'rules': int(words[1]), 'selectors_and_declarations': int(words[2]), 'ns': times,
+                    'mib_per_second': {name: round(size / 1048576 * 1e9 / took, 1) for name, took in times.items()}})
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'rust': 'bench/css/rust/Cargo.lock' if rust is not None else None, 'runs': RUNS,
+                      'scope': 'the least time of one parse of the text of a style sheet in memory, on one thread',
+                      'files': files}, indent=2))

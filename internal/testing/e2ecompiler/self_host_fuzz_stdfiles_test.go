@@ -447,12 +447,93 @@ func FuzzSelfHostStdXML(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the seven readers, and each
+func cssSeeds(testing.TB) [][]byte {
+	seeds := [][]byte{
+		utf16Of(`a{b:c}`, false),
+		utf16Of(`a{b:c}`, true),
+		[]byte("\xef\xbb\xbfa{b:c}"),
+		[]byte("@charset \"windows-1252\";a{b:'\xe9'}"),
+		[]byte("a{b:'\xff'}"),
+		{0, '{', '}', '@', 0, '{', '}', '.', 0, '{', '}'},
+	}
+	for _, s := range []string{
+		"@namespace svg 'http://www.w3.org/2000/svg';\n@namespace 'http://www.w3.org/1999/xhtml';\nsvg|a > b ~ c + d e:not(.f, #g)[h|='i' i]:nth-child(2n + 1)::before, *|* { j: k !important; l: url(m) }",
+		"@import url(a.css) screen;@import 'b.css';@media (min-width: 30em) { @supports (display: grid) { c { d: e } } }\n@font-face { font-family: f; src: url('g.woff') }\n@page :first { margin: 1in }",
+		"a { b: 'c\\\nd'; e: \\66 oo; f: rgb(1, 2, 3); --g: { h: [i] }; j: k ! important }/* l */<!-- m { n: o } -->",
+		":lang(en):root:empty:link:first-child:nth-last-of-type(-n+3):only-child,[a~=b],[c^=d],[e$=f],[g*=h s],#i.j.k{}",
+		"a{b:'x\ny;c:d;e:f}g{h:url(i j);k:l}m{n:url( 'o' )}p{q:r;;s:t;u}v{w:x}}y{z:0}",
+		"@media x{" + strings.Repeat("@media y{", 300) + "a{b:c}",
+		strings.Repeat("a,", 400) + "a{" + strings.Repeat("b:c;", 400) + "}",
+		"a{b:" + strings.Repeat("([{", 300) + "}",
+		strings.Repeat(":not(", 200) + "a" + strings.Repeat(")", 200) + "{}",
+		"", "a", "a{", "a{b", "a{b:", "@", "@a", "@a{", "}", "{}", "a{}}b{}", "/*", "a{b:c/*", "a\\", "a{b:\\", "\\{}", "#1{}", ".1{}", "a||b{}", "a>{}", ">a{}",
+		":nth-child(){}", ":nth-child(n-){}", ":nth-child(99999999999999999999n+99999999999999999999){}", ":not(){}", ":not(a b){}", "::a::b{}", "::before:hover{}",
+		"[a{}", "[a=]{}", "[a='b' x]{}", "x|a{}", "@namespace;a{}", "@charset \"utf-8\";a{}", "@import;", "@media{", "@font-face{a:b",
+	} {
+		seeds = append(seeds, []byte(s))
+	}
+	return seeds
+}
+
+// cssRereads requires that each selector and each declaration of a style
+// sheet reads again from its text as it is.
+func cssRereads(r readerRun) string {
+	if strings.Contains(r.summary, " different") {
+		return fmt.Sprintf("css reads %d bytes, and a selector or a declaration changes in a second parse: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdCSS feeds hostile style sheets to the CSS parser of std/css.
+func FuzzSelfHostStdCSS(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdCSSCost runs the CSS reader on texts that are made to cost
+// much. Each text has 200000 parts. A run must give the count of the rules
+// of the text inside the budgets of a fuzz run.
+func TestSelfHostStdCSSCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	const n = 200000
+	many := func(part string) string { return strings.Repeat(part, n) }
+	for _, c := range []struct {
+		name, text string
+		rules      int
+	}{
+		{"open parentheses", many("("), 0},
+		{"open braces", many("{"), 0},
+		{"open brackets", many("[") + "{}", 0},
+		{"open negations", many(":not(") + "{}", 0},
+		{"a value of open parentheses", "a{b:" + many("("), 1},
+		{"a value of open blocks", "a{b:" + many("{[(") + "}", 1},
+		{"open style rules", many("a{"), 1},
+		{"open media rules", many("@media x{") + "a{b:c}", n + 1},
+		{"close braces", many("}") + "a{}", 0},
+		{"a comment with no end", "/*" + many("*"), 0},
+		{"a string with no end", "a{b:'" + many(`\'`), 1},
+		{"a name of backslashes", many(`\`) + "{}", 1},
+		{"rules", many("a{b:c}"), n},
+		{"selectors", many("a,") + "a{}", 1},
+		{"declarations", "a{" + many("b:c;") + "}", 1},
+		{"statements", many("@a;") + "b{}", 1},
+		{"compound selectors", many("a ") + "{}", 0},
+		{"pieces of a compound selector", "a" + many(".b") + "{}", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "css", []byte(c.text))
+			if !strings.HasPrefix(summary, fmt.Sprintf("css ok %d crc ", c.rules)) || !strings.HasSuffix(summary, " same") {
+				t.Errorf("the text has %d rules, and the summary is %q", c.rules, summary)
+			}
+		})
+	}
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the eight readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0

@@ -2,6 +2,7 @@ import "std/brotli";
 import "std/bzip2";
 import "std/classfile";
 import "std/cpio";
+import "std/css";
 import "std/csv";
 import "std/deflate";
 import "std/dns";
@@ -1472,6 +1473,76 @@ function xml_read(raw: u8[], o: xml.Options): string {
   }
 }
 
+// Does the selector `sel` read again from its text as one selector with the
+// same specificity? A selector with `|` can need an `@namespace` rule. The
+// selector is in the second rule, because a parse ignores a byte order mark
+// at the start of a text.
+function css_selector_rereads(sheet: css.Stylesheet, sel: i32): boolean {
+  let text = sheet.selector_text(sel);
+  if (text.contains("|")) {
+    return true;
+  }
+  let again = css.parse("x{}" + text + "{}");
+  let rules = again.rules();
+  if (rules.len() != 2 || again.selectors(rules[1]).len() != 1) {
+    return false;
+  }
+  let one = again.selectors(rules[1])[0];
+  return again.selector_text(one) == text && again.specificity(one) == sheet.specificity(sel)
+    && again.pseudo_element(one) == sheet.pseudo_element(sel);
+}
+
+// Does the declaration `d` read again from its name and its value? A name
+// with other bytes than small letters and hyphens can need an escape.
+function css_declaration_rereads(d: css.Declaration): boolean {
+  for b in d.name.bytes() {
+    if (b != 45u8 && (b < 97u8 || b > 122u8)) {
+      return true;
+    }
+  }
+  let again = css.parse_declarations(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+  return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
+}
+
+// The rule `r` as text, without the rules of its block, and "!" when a
+// selector or a declaration of the rule changes in a second read.
+function css_rule(sheet: css.Stylesheet, r: i32): string {
+  let out = sheet.name(r) + "[" + sheet.prelude(r) + "]" + sheet.url(r) + "{";
+  for d in sheet.declarations(r) {
+    out += d.name + "=" + d.value + (if (d.important) { "!important" } else { "" }) + ";";
+    out += if (css_declaration_rereads(d)) { "" } else { "!" };
+  }
+  for sel in sheet.selectors(r) {
+    out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
+    out += if (css_selector_rereads(sheet, sel)) { "" } else { "!" };
+  }
+  return out + "}";
+}
+
+// The count of the rules of a style sheet and a checksum of their text, and
+// "same" when each selector and each declaration reads again as it is.
+function css_summary(raw: u8[]): string {
+  let sheet = css.parse_bytes(raw);
+  let level = sheet.rules();
+  let count = 0;
+  let sum = 0u32;
+  let same = true;
+  while (level.len() > 0) {
+    let next: i32[] = [];
+    for r in level {
+      let text = css_rule(sheet, r);
+      same = same && !text.contains(">!") && !text.contains(";!");
+      sum = crc32.of((sum.to_string() + text).as_bytes());
+      count += 1;
+      for inner in sheet.rules_in(r) {
+        next = next.append(inner);
+      }
+    }
+    level = next;
+  }
+  return "css ok " + count.to_string() + " crc " + sum.to_string() + (if (same) { " same" } else { " different" });
+}
+
 // A read with namespaces, and a read without them and with the named
 // character references of HTML.
 function xml_summary(raw: u8[]): string {
@@ -1522,7 +1593,7 @@ function utf8_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|url|utf8 FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|url|utf8 FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1685,6 +1756,10 @@ function main(): i32 {
   }
   if (av[1] == "xml") {
     print(xml_summary(raw));
+    return 0;
+  }
+  if (av[1] == "css") {
+    print(css_summary(raw));
     return 0;
   }
   if (av[1] == "url") {

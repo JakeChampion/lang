@@ -296,6 +296,7 @@ var stdlibModuleReach = map[string]string{
 	"std/crypto/sha2":                         "",
 	"std/crypto/stream":                       "random",
 	"std/crypto/x25519":                       "",
+	"std/css":                                 "",
 	"std/csv":                                 "",
 	"std/datamatrix":                          "",
 	"std/datamatrix/scan":                     "",

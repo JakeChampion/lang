@@ -236,6 +236,18 @@ It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their t
 `woff.decode_with_limit(bytes, limit)` sets the largest font that the module gives. `woff.LIMIT` is 64 MiB.
 The module does not read a WOFF2 file of a font collection.
 
+`std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
+A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
+A rule of the `Stylesheet` is a number, and so is a selector.
+The methods give the kind, the selectors, the declarations and the inner rules of a rule.
+
+`matches(selector, document, path)` tests a selector of Selectors Level 3 against an element of a `std/xml` document.
+`specificity(selector)` gives the number that sorts two selectors.
+`parse_declarations(text)` reads the value of a `style` attribute.
+
+The module does not read the value of a declaration, a media query or the prelude of another at-rule.
+It does not have the cascade.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.

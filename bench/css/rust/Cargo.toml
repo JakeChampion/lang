@@ -1,0 +1,15 @@
+[package]
+name = "fern-css-comparison"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The Rust half of bench/css: the parse of lightningcss and the tokenizer of cssparser on the style sheets bench/css/parse.fern reads"
+
+[dependencies]
+lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
+cssparser = "0.33"
+
+[profile.release]
+debug = false
+lto = true
+codegen-units = 1
