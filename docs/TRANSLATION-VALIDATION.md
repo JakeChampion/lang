@@ -1,7 +1,10 @@
 # Translation validation
 
-Status: [reference] first slice (#5543). One pass is validated: strength reduction
-(`reduce_strength_ex` in `compiler/ir.fern`).
+Status: [reference] Two parts of the compiler are validated: strength reduction
+(`reduce_strength_ex` in `compiler/ir.fern`, #5543), and the removal of bounds
+checks (`compiler/ssabounds.fern` and `compiler/semversion.fern`, #13514).
+"Removed bounds checks" below has the second one. The other sections are about
+strength reduction.
 
 The e2e corpus, the fixpoint and the differential oracles find a miscompile
 only when some test runs the input that triggers it. Translation validation
@@ -94,8 +97,65 @@ pass deliberately refuses, because `div_s` rounds toward zero and `shr_s`
 rounds toward negative infinity. The oracle refuted it on seed 9 of 256, with
 a model in which the dividend is negative and not a multiple of 8.
 
+## Removed bounds checks
+
+`FERN_DEBUG_TV_DUMP=bounds` makes the compiler write each function that has
+less checks after a pass (`compiler/boundsdump.fern`). A **claim** is an access
+that lost its check, or a part of it. The dump has the graph after the pass and
+the claims, and not the reasons of the pass.
+
+| Name in the dump | The pass |
+| --- | --- |
+| `indices` | An index with a proof that it is in range |
+| `sign` | An index with a proof that it is 0 or more, which keeps the test of the length |
+| `group` | One check for some accesses near each other |
+| `version` | A copy of a loop with no checks, after one test before the loop |
+
+`internal/testing/tv/bounds.go` reads the dump and writes Horn clauses for each
+claim. Each block has one relation over the numbers that the claim needs: the
+values of integers, the lengths of arrays and strings, and a lower and an upper
+bound of the elements of an array of integers. Z3 finds an invariant for each
+loop (`sat`, the claim is proved), or a path to an access out of range
+(`unsat`, the claim is refuted). It can also reach its time limit, and then the
+claim is undecided. Arithmetic wraps, as in `docs/INTEGER-SEMANTICS.md`.
+
+The clauses of a claim take each access before it as in range. This is sound
+when each claim of a function is proved. The first access of a run that is out
+of range is a claim, because each other access has its check. Each access before
+it is in range. Thus the clauses of that claim have a path to the failure.
+
+An instruction that the model does not have gives any value of its type. This
+can make a proof fail. It cannot make a false claim true.
+
+The model has these assumptions:
+
+- **A fact from a different function.** The passes use what each caller gives
+  to a function, what a function gives back, and the lengths that a field of a
+  record can have. The dump has these as `fact` lines. The prover takes them as
+  true, and does not prove them at the calls.
+- **The lengths of the runtime calls.** `__alloc_i32(n)` gives `n` elements or
+  stops the program. A copy for one owner, and a fill of a range, keep the
+  length.
+- **The copy test of a loop version is the code that it is.** The prover reads
+  the instructions of the test. It does not know what the pass wanted to test.
+
+The tests are in `internal/testing/e2ecompiler`:
+
+- `TestSelfHostRemovedBoundsChecksProved` proves each claim of the programs of
+  the range proof differential. An undecided claim is a failure.
+- `TestSelfHostKeptBoundsChecksNotProved` puts a claim on a check that the
+  compiler keeps because the access can fail. The prover must refuse it.
+- `TestSelfHostRemovedBoundsChecksOfPrograms` reads `examples/pigz` and
+  `examples/rg`. A refuted claim is a failure. An undecided claim is not, and
+  the log has the number. On 2026-12-27, Z3 proved 538 of 559 claims of pigz and
+  973 of 995 claims of rg with a limit of one second for each try. It refuted none.
+
+`internal/testing/tv` has tests of the clauses on small graphs. They include a
+loop that is out of range only in its second turn.
+
 ## CI
 
+- `test-e2e-selfhost`: the three tests of removed bounds checks.
 - `test-e2e-differential`: 256 seeds per PR, split across that lane's shards.
 - `nightly-fuzz`: the whole 2048-seed window, which moves forward each night.
 - `test-units`: `internal/testing/tv`'s own tests. They prove every rewrite in
