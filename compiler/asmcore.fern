@@ -6444,6 +6444,15 @@ pub function ssa_open_marks(op: string, s: EmitState): EmitState {
   return s.need("heap").need("open_file");
 }
 
+// The need of a string helper that a lifted call names, or "".
+pub function ssa_string_need(op: string): string {
+  if (op == "str_to_upper" || op == "str_to_lower") {
+    return "str_case";
+  }
+  let same: string[] = ["str_bytes", "str_bytes_u8", "str_split", "str_repeat", "str_trim", "str_replace", "str_lines"];
+  return if (util.has_str(same, op)) { op } else { "" };
+}
+
 // The kind of the socket call that a lifted call names, or -1. A packed form ends in `_u8`.
 function ssa_socket_kind(op: string): i32 {
   let n = op.len();
