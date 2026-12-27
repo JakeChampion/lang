@@ -396,7 +396,7 @@ function reserved(f: ssasem.Func, p: Plan): ssasem.Func {
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {
-      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.SourcePos { line: 0, col: "0" }) };
+      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.nowhere()) };
     }
   }
   return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values, source_positions: source };

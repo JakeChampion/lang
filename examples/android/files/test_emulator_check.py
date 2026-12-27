@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
 import zlib
 
 
@@ -46,6 +47,51 @@ class VideoTests(unittest.TestCase):
         full = tree(("dev.fern.files", "", f"Video {check.FILM}, full screen", "[0,0][1080,2400]"))
         self.assertTrue(check.film_fills(full))
         self.assertFalse(check.film_fills(tree(("dev.fern.files", "", f"Video {check.FILM}", "[0,100][1080,900]"))))
+
+
+class Film:
+    """The Video page: the controls hide 3 seconds after a touch, a dump
+    takes `slow` seconds, and the video has 20 seconds."""
+
+    def __init__(self, slow, at):
+        self.slow, self.now, self.at, self.seen = slow, 0.0, at, 0.0
+        self.playing, self.bare = True, False
+
+    def wait(self, seconds):
+        self.now += seconds
+        if self.playing:
+            self.at += seconds
+            self.bare = self.bare or self.now - self.seen >= 3
+        if self.at >= 20:
+            self.at, self.playing, self.bare = 0, False, False
+
+    def dump(self, out, step):
+        self.wait(self.slow)
+        if self.bare:
+            return tree(("dev.fern.files", "", f"Video {check.FILM}, full screen", "[0,0][1080,2400]"))
+        return tree(("dev.fern.files", f"0:{int(self.at):02d} / 0:20", "", "[0,2000][1080,2100]"),
+                    ("dev.fern.files", "Pause" if self.playing else "Play", "", "[400,2200][600,2300]"))
+
+    def press(self, point):
+        self.seen = self.now
+        if self.bare:
+            self.bare = False
+        elif point == (500, 2250):
+            self.playing = not self.playing
+        else:
+            self.bare = True
+        self.wait(0.5)
+
+
+class PauseTests(unittest.TestCase):
+    def test_the_controls_hide_before_the_tap(self):
+        for slow in (0.5, 2.0, 3.5, 6.0):
+            for at in (2.0, 19.0):
+                film = Film(slow, at)
+                with mock.patch.multiple(check, dump=film.dump, press=film.press), mock.patch.object(check.time, "monotonic", lambda: film.now):
+                    self.assertTrue(check.pause_film("out"), (slow, at))
+                self.assertFalse(film.playing)
+                self.assertGreater(film.at, 0)
 
 
 class NodeTests(unittest.TestCase):

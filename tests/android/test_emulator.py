@@ -156,6 +156,22 @@ class EmulatorTest(unittest.TestCase):
             emulator.finish()
 
 
+class TouchedPackageTest(unittest.TestCase):
+    BAR = "      0: name='a1 StatusBar', id=1, displayId=0, inputConfig=NOT_FOCUSABLE, alpha=1.00\n"
+    PICKER = "      1: name='b2 com.android.documentsui/com.android.documentsui.picker.PickActivity', id=2, displayId=0, inputConfig=%s, alpha=1.00\n"
+    APP = "      2: name='c3 dev.fern.gb/dev.fern.gb.MainActivity', id=3, displayId=0, inputConfig=0x0, alpha=1.00\n"
+
+    def test_a_window_above_the_app_gets_the_touch(self):
+        self.assertEqual(emulator.touched_package(self.BAR + self.PICKER % "0x0" + self.APP), "com.android.documentsui")
+
+    def test_a_window_that_does_not_show_gets_no_touch(self):
+        self.assertEqual(emulator.touched_package(self.BAR + self.PICKER % "NOT_VISIBLE | NOT_FOCUSABLE" + self.APP), "dev.fern.gb")
+        self.assertEqual(emulator.touched_package(self.BAR + self.APP), "dev.fern.gb")
+
+    def test_no_activity(self):
+        self.assertEqual(emulator.touched_package(self.BAR), "")
+
+
 class NoDeviceTest(unittest.TestCase):
     def test_the_nodes_with_a_name_have_the_middle_of_their_bounds(self):
         found = emulator.buttons(PREVIEW)

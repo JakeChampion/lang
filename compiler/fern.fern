@@ -56,6 +56,7 @@ import "./semarrayreport";
 import "./stackuse";
 import "./phasereport";
 import "./semlower";
+import "./semsource";
 import "./cover";
 import "./lsp";
 import "./fmtcheck";
@@ -784,9 +785,10 @@ function darwin_dwarf(p: arm64_native.Arm64GasProg, tv: i64, dv: i64, cu_name: s
     sym_names, sym_offs, sym_sizes,
     cu_name, dir,
     a.files, a.loc_offs, a.loc_files, a.loc_lines, a.loc_cols, a.loc_flags,
+    elf.InlineRows { calls: a.inlines, at: a.loc_inlines },
     elfimage.arm64_var_ranges(p),
   );
-  return [dw.abbrev, dw.info, dw.line, dw.loc];
+  return [dw.abbrev, dw.info, dw.line, dw.loc, dw.ranges];
 }
 
 // A kernel image: the position-independent layout at `base`, as an ET_EXEC that
@@ -2623,6 +2625,21 @@ function pie_refused(pie: boolean, target: string, shared: boolean): boolean {
   return true;
 }
 
+// The count of processes that emit code, or -1 for a value that -jobs does not
+// take. With no value it is the count of the processors, and not more than 4,
+// because each process adds to the memory of the compile.
+function job_count(text: string): i32 {
+  if (text.len() == 0) {
+    return cpu_count().max(1).min(4);
+  }
+  let n = if (text.len() < 4 && util.is_all_digits(text)) { util.digits_to_i32(text) } else { 0 };
+  if (n < 1 || n > 64) {
+    eprint("fern: -jobs takes a number from 1 to 64, not \"" + text + "\"");
+    return -1;
+  }
+  return n;
+}
+
 // The -cpu-limit value in seconds: zero without the flag, below zero after a
 // refusal. Only the Linux kernel of a process target takes the limit at startup.
 function cpu_limit_seconds(text: string, target: string): i64 {
@@ -3016,6 +3033,8 @@ function flag_groups(): FlagGroup[] {
       cli_flag("-sanitize", "", "the heap memory-safety detectors (also FERN_SANITIZE=1)"),
       cli_flag("-cover", "", "count line and branch hits, reported to stderr at exit (also FERN_COVER=1)"),
       cli_flag("-phase-report", "", "print a row on stderr for each phase of the compile: its wall time, its processor time, the peak resident memory at its end, and the heap growth; the last row is the total"),
+      CliFlag { ...cli_flag("-quick", "", "a quick compile: skip the passes that only make the program faster, and the checks of the compiler on its own output (default FERN_QUICK)"), not_with: ["-O", "-size"] },
+      cli_flag("-jobs", "N", "the largest number of processes that emit the code of a native target, from 1 to 64 (default: the processors, 4 at most); the output does not depend on it"),
       CliFlag { ...cli_flag("-stack-report", "", "the largest stack use of a program for a native target, on stdout, writing no output: the bytes and the deepest path of calls from each root"), mode: true, not_with: ["-o", "-emit", "-run"] },
       sub_flag("-stack-limit", "SIZE", ["-stack-report"], "with -stack-report: exit 1 when a root needs more than SIZE bytes, or has no bound; SIZE is digits with an optional K, M or G suffix"),
       sub_flag("-stack-bounds", "FILE", ["-stack-report"], "with -stack-report: the most calls at one time of functions that call each other; a line has the number and the names of all the functions, and # starts a comment"),
@@ -8312,6 +8331,8 @@ struct CliFlags {
   stack_limit: string,
   stack_bounds: string,
   phase_report: boolean,
+  quick: boolean,
+  jobs_text: string,
   have_entry: boolean,
   target_given: boolean,
   prog_sep: boolean,
@@ -8322,7 +8343,7 @@ const CLI_FLAGS_1: string[] = ["-check"];
 
 const CLI_FLAGS_2: string[] = ["-interp", "-repl", "-fmt", "-w", "-d", "-backend", "-cover", "-g", "-backtrace", "-sections"];
 
-const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-stack-report", "-stack-limit", "-stack-bounds"];
+const CLI_FLAGS_3: string[] = ["-size", "-sanitize", "-harden", "-heap-limit", "-cpu-limit", "-ram", "-quarantine", "-pie", "-remap-path-prefix", "-phase-report", "-quick", "-jobs", "-stack-report", "-stack-limit", "-stack-bounds"];
 
 const CLI_FLAGS_4: string[] = ["-profile", "-manifest", "-sign-index", "-index-keygen", "-key", "-shared", "-export"];
 
@@ -8403,6 +8424,12 @@ function cli_flags_3(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-phase-report") {
     return CliFlags { ...o, phase_report: f.on };
+  }
+  if (f.name == "-quick") {
+    return CliFlags { ...o, quick: f.on };
+  }
+  if (f.name == "-jobs") {
+    return CliFlags { ...o, jobs_text: f.value };
   }
   if (f.name == "-stack-report") {
     return CliFlags { ...o, stack_report: f.on, emit: if (f.on) { "asm" } else { o.emit } };
@@ -8583,6 +8610,8 @@ function parse_cli_flags(av: string[], embedded_root: string): CliFlags {
     stack_limit: "",
     stack_bounds: "",
     phase_report: false,
+    quick: util.quick_on(),
+    jobs_text: "",
     have_entry: false,
     target_given: false,
     prog_sep: false,
@@ -8893,6 +8922,10 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let heap_limit = heap_limit_bytes(heap_limit_text, target);
   let quarantine = quarantine_bytes(quarantine_text, sanitize_flag || asmcore.sanitize_on());
   let cpu_limit = cpu_limit_seconds(cpu_limit_text, target);
+  let jobs = job_count(o.jobs_text);
+  if (jobs < 1) {
+    return 2;
+  }
   if (switches_refused(harden, pie, target, shared, heap_limit, quarantine, cpu_limit)) {
     return 2;
   }
@@ -9052,7 +9085,8 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let full = viewerase.erase_view_module(typed);
   pc = phasereport.mark(pc, "prepare");
   let debug_lines = emit_syms && (target == "x86-64-linux" || target == "arm64-linux" || target == "arm64-android" || target == "arm64-darwin");
-  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, semlower.build_opts(debug_lines, size, true, array_report)), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged) } };
+  let opts = semlower.build_opts(debug_lines, size, true, array_report);
+  let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if (o.quick) { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
   if (array_report == semarrayreport.to_stdout()) {
     return 0;

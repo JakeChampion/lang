@@ -1,0 +1,10 @@
+// `print` needs `Display` of its argument, and a type parameter with no bound
+// does not have it.
+function show[T](v: T): void {
+  print(v);
+}
+
+function main(): i32 {
+  show(1);
+  return 0;
+}

@@ -1050,6 +1050,37 @@ function fdt_summary(raw: u8[]): string {
   }
 }
 
+// The glyphs, the clusters and the positions of `r`.
+function run_summary(r: truetype.Run): string {
+  let out = "";
+  for i in 0..r.glyphs.len() {
+    out = out + r.glyphs[i].to_string() + ":" + r.clusters[i].to_string() + ":" + r.pos.advances[i].to_string() + ":" + r.pos.dx[i].to_string() + ":" + r.pos.dy[i].to_string() + ",";
+  }
+  return out;
+}
+
+// Whether a shaper of `script` gives the run of `shape.shape` for `text`.
+function shaper_agrees(f: truetype.Font, text: string, script: string): boolean {
+  return run_summary(shape.shaper(f, script).shape(text)) == run_summary(shape.shape(f, text, script));
+}
+
+// Whether the character table of `f` gives the glyphs of the search of its
+// character map.
+function table_agrees(f: truetype.Font): boolean {
+  let t = f.with_character_table();
+  for cp in [0, 32, 65, 97, 233, 0x628, 0x4e2d, 0xfffd, 0xffff, 0x10000, 0x1f600, 0x10ffff] {
+    if (t.glyph(cp) != f.glyph(cp)) {
+      return false;
+    }
+  }
+  for cp in 0x600..0x700 {
+    if (t.glyph(cp) != f.glyph(cp)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The glyphs of some characters, their metrics, and a bitmap of each one.
 function truetype_summary(raw: u8[]): string {
   let Some(f) = truetype.parse(raw) else {
@@ -1074,6 +1105,15 @@ function truetype_summary(raw: u8[]): string {
   pixels += heavy.render(heavy.glyph(65), 12.0, 0.0).coverage.len();
   // The GSUB lookups of the font, for an Arabic word and a Latin one.
   let shaped = shape.shape(f, "السَّلام", "arab").glyphs.len() + shape.shape(f, "office", "latn").glyphs.len();
+  // The prepared shapers and the character table agree with the searches.
+  for script in ["arab", "latn", "deva"] {
+    if (!shaper_agrees(f, "السَّلام office कर्म", script)) {
+      return "truetype differs in the shaper of " + script;
+    }
+  }
+  if (!table_agrees(f)) {
+    return "truetype differs in the character table";
+  }
   // The color glyphs of the font, from COLR and CPAL or from CBDT.
   for g in [f.glyph(0x1F600), f.glyph(65), f.glyphs - 1] {
     pixels += f.render_color(g, 12.0, 0.25, -1).rgba.len();

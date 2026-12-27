@@ -23,7 +23,7 @@ pub function contract_runtime_payload(): i32 {
     ops: [ir.Op { ...ir.op_const_i64(17i64), source: 123i64, decl: 19 }, ir.op_return()],
     arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], f32_params: [5], str_slots: [4],
     dbg_slots: [1], dbg_names: ["value"], dbg_types: ["i64"],
-    source_positions: sourcepos.SourceInfo { entry: sourcepos.SourcePos { line: 40, col: "1" }, values: [sourcepos.SourcePos { line: 41, col: "2" }], terms: [sourcepos.SourcePos { line: 42, col: "3" }] },
+    source_positions: sourcepos.SourceInfo { entry: sourcepos.SourcePos { line: 40, col: "1", scope: 0 }, values: [sourcepos.SourcePos { line: 41, col: "2", scope: 0 }], terms: [sourcepos.SourcePos { line: 42, col: "3", scope: 0 }], inlined: [] },
   });
   match (complete_runtime_helpers([proto], [cached_failure, first, duplicate, last])) {
     Ok(done) => {

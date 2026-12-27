@@ -1,0 +1,23 @@
+import "std/array";
+import "std/ndarray";
+
+@noinline
+function product(a: ndarray.NdArray[f64], b: ndarray.NdArray[f64], init: f64): ndarray.NdArray[f64] {
+  return a.inner(b, init, (x: f64, y: f64): f64 => x * y, (x: f64, y: f64): f64 => x + y);
+}
+
+@noinline
+function flat(a: f64[], b: f64[], rows: i32, extent: i32, columns: i32): string {
+  let out = a.inner_mul_add(b, rows, extent, columns, 0.5);
+  return out.map((x: f64): string => x.to_string()).join(" ") + " " + (rows + extent + columns).to_string();
+}
+
+function main(): void {
+  let xs = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+  let ys = [1.0, 0.0, 2.0, 0.0, 1.0, 3.0, 2.0, 2.0, 1.0];
+  let out = product(ndarray.from_flat(xs, [2, 3]), ndarray.from_flat(ys, [3, 3]), 0.5);
+  print(out.shape().map((n: i32): string => n.to_string()).join("x"));
+  print(out.to_flat().map((x: f64): string => x.to_string()).join(" "));
+  print(flat(xs, ys, 2, 3, 3));
+  print(flat(xs, xs, 3, 2, 3));
+}

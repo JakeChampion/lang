@@ -259,6 +259,8 @@ The script then builds the tools and makes seven comparisons:
 | The eight largest scores of Qwen3-0.6B after each of three prompts, within 0.001 | `scripts/gen-ai-logits.py`, in `examples/ai/checkpoints/qwen3.logits.tsv` |
 | The tokens of the answer of Qwen3-1.7B with weights of 8 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
 | The eight largest scores of Qwen3-1.7B with weights of 8 bits, within 1 | `scripts/gen-ai-logits.py` with the BF16 weights, in `examples/ai/checkpoints/qwen3-1.7b.logits.tsv` |
+| The tokens of the answer of Qwen3-1.7B with weights of 4 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
+| The eight largest scores of Qwen3-1.7B with weights of 4 bits, within 2 | The same file |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
@@ -591,10 +593,48 @@ not distribute them. `files.open` reads the weights from `model.gguf` when
 the directory has that file. The configuration, the tokenizer and the stop
 tokens come from the files of the checkpoint, as before.
 
-| Qwen3 | BF16 file | Q8_0 file |
+| Qwen3 | BF16 file | Q8_0 file | Q4_0 file |
+| --- | --- | --- | --- |
+| 0.6B | 1,503 MB | 639 MB | Not in use |
+| 1.7B | 3,443 MB, more than the reader takes | 1,834 MB | 1,057 MB |
+| 4B | About 8 GB, in three files | Not in use | 2,376 MB |
+
+### Weights of 4 bits
+
+A Q4_0 file has blocks of 18 bytes for 32 values: a scale as an F16 value,
+then 4 bits for each value. A matrix uses 4.5 bits for each value.
+`tensor.Tensor.nibbles` keeps such a matrix as the bytes of the file, and
+`linear` gives it to the builtin `__nibble_rows`. That kernel has the
+arithmetic of `__block_rows`, so the steps of the input have the same
+bound.
+
+The repository of Qwen has no Q4_0 file. The pinned file is
+`Qwen3-1.7B-Q4_0.gguf` of `unsloth/Qwen3-1.7B-GGUF`, with the Apache-2.0
+licence of the model. It has matrices of three types:
+
+| Type | Matrices | What `std/ai` does |
 | --- | --- | --- |
-| 0.6B | 1,503 MB | 639 MB |
-| 1.7B | 3,443 MB, more than the reader takes | 1,834 MB |
+| Q4_0 | 193 | Keeps the blocks of the file |
+| Q4_1 | 3 | Makes blocks of 8 bits |
+| Q6_K | 1, the embedding | Makes blocks of 8 bits |
+
+A Q4_1 block has a scale and a least value. A Q6_K block has 256 values of
+6 bits, with a scale for each 16 values. `std/ai/gguf` reads the two
+types, and it gives the bits that the `gguf` library of `llama.cpp`
+gives. `files.load_blocks` then makes blocks of 8 bits from one part of
+the file at a time (`tensor.blocks_of`). A value moves by 1/254 of the
+largest value of its 32 values at most, which is much less than a step
+of the file. The embedding has 311 million values, so the load of this
+file takes 2.7 s on the x86-64 container, and the Q8_0 file takes 0.6 s.
+
+`Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF` has the same three types.
+The file is larger than 2 GB. `files.load_blocks` reads it in parts with
+64-bit places, and no tensor of it is larger than 2 GB, so no change was
+necessary for its size. The check has no reference for the scores of this
+model: its weights as 32-bit floats are 16 GB, which is more than the
+memory of the computer of the check. `scripts/ai-checkpoints` has the
+tokens of two answers of the weights in Fern. The same reader and the
+same kernel have the reference of Qwen3-1.7B.
 
 ### The kernel
 
@@ -640,6 +680,7 @@ reference for the BF16 weights of the same model. The figures are from
 | Qwen3-0.6B, Q8_0 as 32-bit floats, with the exact input | 0.42 |
 | Qwen3-0.6B, Q8_0 with the kernel | 0.42 |
 | Qwen3-1.7B, Q8_0 with the kernel | 0.45 |
+| Qwen3-1.7B, Q4_0 with the kernel | 1.24 |
 
 The steps of the weights make the largest difference, and the steps of the
 input do not make it larger. The scores of Qwen3-0.6B are between -20 and

@@ -48,9 +48,46 @@ Each workload compiles to `x86-64-linux` with `-o`.
 | `generated`: 2,000 units of structs, loops and strings | 55,791 | 19,590 | 5.4 |
 | `hello`: a program of 4 lines | 4 | 111 | n/a |
 
-Each compile runs on one core, so the processor time is almost equal to the wall time.
+The compiler of that commit runs on one core, so the processor time is almost equal to the wall time.
 `plan` is 45% of the self-build, and the peak RSS grows by 1.8 GB in it.
 In `hello`, `emit` is 32 of the 36 ms: the fixed cost of one compile is the code of the runtime.
+
+## Parallel code generation
+
+On a native target, more than one process makes the code of a large module.
+`-jobs N` sets the largest count. The default is the count of the processors, and not more than 4.
+
+The compiler divides the functions into parts of almost equal numbers of IR operations.
+The parent process emits the first part, and `std/worker` processes emit the other parts.
+Each process has its own heap, so the reference counts stay non-atomic.
+
+A part writes a mark in place of each label number and each table index.
+The parent merges the parts in the order of the functions and puts the final numbers in.
+Thus the output is byte-identical for each count, and `TestSelfHostJobsKeepTheOutput` checks this.
+A small module has only one part and starts no process.
+
+## Quick builds
+
+`-quick` makes a compile faster and the program slower.
+It keeps each pass that a correct program needs: ownership, reference counts, reuse and register allocation.
+It skips two groups of work:
+
+- The passes that only make the program faster: inlining, range proofs, array fusion, the array kernels and flat arrays.
+- The IR verifier and the certifier of reference counts. They find defects of the compiler, and they do not change the output.
+
+`FERN_IR_VERIFY` and `FERN_RC_CERTIFY` turn the second group on again.
+`-quick` and `-O`, and `-quick` and `-size`, are not permitted together.
+
+One self-build of `compiler/fern.fern` for `x86-64-linux`, on a 4-core x86-64 Linux container, with the certifier memo off:
+
+| Phase | `-jobs 1` ms | `-jobs 4` ms | `-quick -jobs 1` ms | `-quick -jobs 4` ms |
+| --- | --: | --: | --: | --: |
+| `check` | 10,668 | 10,346 | 10,557 | 10,518 |
+| `plan` | 36,483 | 34,806 | 16,948 | 17,134 |
+| `emit` | 19,154 | 9,004 | 8,691 | 4,880 |
+| `link` | 1,497 | 1,688 | 1,387 | 1,494 |
+| total | 75,704 | 62,435 | 44,383 | 40,478 |
+| peak RSS of the parent, MB | 2,787 | 2,740 | 2,225 | 2,203 |
 
 ## Measurements
 

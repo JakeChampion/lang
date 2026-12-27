@@ -752,6 +752,10 @@ pub struct Arm64Asm {
   loc_lines: i32[],
   loc_cols: i32[],
   loc_flags: i32[],
+  // The number of the inlined call that each row is in, or 0.
+  loc_inlines: i32[],
+  // The operands of each .fern_inline row.
+  inlines: string[],
   dvars: string[],
   lab_head: i32[],
   lab_next: i32[],
@@ -801,15 +805,19 @@ function arm64_loc_row(own a: Arm64Asm, line: string): Arm64Asm {
     col = arm64_gas_atoi(f[3]);
   }
   let flags = 0;
+  let inlined = 0;
   for i in 3..f.len() {
     if (f[i] == "prologue_end") {
       flags = 1;
+    } else if (f[i] == "inline" && i + 1 < f.len()) {
+      inlined = arm64_gas_atoi(f[i + 1]);
     }
   }
   return Arm64Asm {
     ...a,
     loc_offs: a.loc_offs.append(buf_len(a.code)), loc_files: a.loc_files.append(arm64_gas_atoi(f[1])),
     loc_lines: a.loc_lines.append(arm64_gas_atoi(f[2])), loc_cols: a.loc_cols.append(col), loc_flags: a.loc_flags.append(flags),
+    loc_inlines: a.loc_inlines.append(inlined),
   };
 }
 
@@ -819,7 +827,7 @@ function arm64_asm_new(): Arm64Asm {
 
 function arm64_asm_vacant(): Arm64Asm {
   return Arm64Asm {
-    code: 0 as usize, text: [], patq: 0 as usize, lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], dvars: [],
+    code: 0 as usize, text: [], patq: 0 as usize, lab_names: [], lab_offs: [], files: [], loc_offs: [], loc_files: [], loc_lines: [], loc_cols: [], loc_flags: [], loc_inlines: [], inlines: [], dvars: [],
     lab_head: gas.empty_buckets(), lab_next: [], lab_tail: gas.empty_buckets(),
     fixq: 0 as usize, fix_names: [], lid_offs: [], unres: [], oor: [], twice: [],
     relax: false, far: [], far_at: 0, cond_ats: [], far_next: [],
@@ -9424,17 +9432,24 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
   let srcn = src.len();
   let pos = 0;
   let wi = 0;
+  let base = 0;
   while (pos <= srcn) {
     let mark: u8 = 0;
     if (pos < srcn) {
       mark = src[pos];
+    }
+    if (mark == 16) {
+      let end = arm64_gas_line_end(src, pos + 1);
+      base = util.digits_to_i32(slice_unchecked(src, pos + 1, end).to_owned());
+      pos = end + 1;
+      continue;
     }
     if (mark == 1 || mark == 2 || mark == 4 || mark == 5 || mark == 6) {
       let end = arm64_gas_line_end(src, pos + 1);
       if (section != 0 || wi + 8 > words.len()) {
         p = Arm64GasProg { ...p, unknown: p.unknown.append("word record outside .text or past the words") };
       } else if (mark == 4) {
-        a = arm64_asm_label_id(a, gas.words_i32(words, wi));
+        a = arm64_asm_label_id(a, base + gas.words_i32(words, wi));
       } else if (mark == 6) {
         let w0 = gas.words_i32(words, wi);
         let cfi_bad_before = cfi.bad.len();
@@ -9458,7 +9473,7 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
             pf_kinds = pf_kinds.append(pk);
           }
         } else if (mark == 5) {
-          a = arm64_asm_fixup_id(a, gas.words_i32(words, wi + 4), arm64_branch_kind(words[wi + 3]));
+          a = arm64_asm_fixup_id(a, base + gas.words_i32(words, wi + 4), arm64_branch_kind(words[wi + 3]));
         }
       }
       wi += 8;
@@ -9495,6 +9510,8 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
     if (line[0] == b'.') {
       if (line.starts_with(".loc ")) {
         a = arm64_loc_row(a, line);
+      } else if (line.starts_with(".fern_inline ")) {
+        a = Arm64Asm { ...a, inlines: a.inlines.append(slice_unchecked(line, 13, line.len()).to_owned()) };
       } else if (line.starts_with(".fern_var ")) {
         a = Arm64Asm { ...a, dvars: a.dvars.append(slice_unchecked(line, 10, line.len()).to_owned()) };
       } else if (line.starts_with(".file ")) {
@@ -9959,7 +9976,7 @@ function macho_text_off(has_data: boolean, has_eh: boolean, dwarf: boolean, dyli
 }
 
 function macho_dwarf_sects(): string[] {
-  return ["__debug_abbrev", "__debug_info", "__debug_line", "__debug_loc"];
+  return ["__debug_abbrev", "__debug_info", "__debug_line", "__debug_loc", "__debug_ranges"];
 }
 
 function macho_eh_off(text_len: i32, has_data: boolean, has_eh: boolean, dwarf: boolean, dylibs: string[]): i32 {
