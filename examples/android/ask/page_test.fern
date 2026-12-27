@@ -447,7 +447,7 @@ function test_links(): test.TestOutcome {
 // the test saves the picture of the page in that directory.
 function test_tables_and_code(): test.TestOutcome {
   let answer = "Compare:\n\n| Plant | Height | Light |\n|---|---|---|\n| **Fern** | 1 m | Shade |\n| Oak | 20 m | Sun |\n\n```python\nprint(1)\n```\n\n```\nplain\n```";
-  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Which plant?", answer)] };
+  let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Which plant?", answer)], hears: true, voice: page.VOICE_QUIET };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
   if let Some(dir) = env("ASK_UI_PNG") {
     let fr = sim.picture(s);
@@ -1019,6 +1019,82 @@ function test_voice(): test.TestOutcome {
   return test.assert_eq([none, can, reads.join(" "), stopped.join(" "), ended.join(" "), again, asked.join(" ")].join("|"), "false|true|true true true|hush true true|true true|true|hush true");
 }
 
+// Adds `line` to the file `log`.
+function logged(log: string, line: string): boolean {
+  return write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok();
+}
+
+// The page of `s` after some steps of the loop.
+function stepped(own s: sim.Sim[page.Page, page.Msg], steps: i32): sim.Sim[page.Page, page.Msg] {
+  for i in 0..steps {
+    clock.sleep_millis(5i64);
+    s = sim.after(s, 30i64);
+  }
+  return s;
+}
+
+// A conversation by voice needs no tap for a turn: the page listens, asks
+// the words that it hears, says the answer and listens again. The model
+// writes no thoughts. Words of the person stop the voice, and words of
+// the voice do not. The conversation ends after two times with no
+// words, with the word "goodbye", and with a tap.
+function test_a_conversation_by_voice(): test.TestOutcome {
+  let log = new_dir("hands") + "/log";
+  let sys = page.System {
+    ...searches(""),
+    hears: true,
+    listen: (): i32 => if (logged(log, "listen")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED },
+    deafen: (): boolean => logged(log, "deafen"),
+    say: (text: string): boolean => logged(log, "say " + text),
+    hush: (): boolean => logged(log, "hush"),
+  };
+  let question = "What is the capital of France?";
+  let s = stepped(sim.send(ready_on(sys), page.CanSpeak), 2);
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  let p = s.shell.app;
+  let on = [p.hands.to_string(), p.fast.to_string(), (p.ear == page.EAR_LISTENING).to_string(), p.note, sim.shows(s, page.HANDS_END_LABEL).to_string(), sim.shows(s, page.HANDS_LABEL).to_string()];
+  s = stepped(until(until(sim.send(s, page.Heard(question)), page.WRITING), page.READY), 4);
+  let first = [s.shell.app.prompt, s.shell.app.answer, s.shell.app.thought, (s.shell.app.voice == page.VOICE_SPEAKING).to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(sim.send(s, page.Hearing("paris")), 2);
+  let echo = (s.shell.app.voice == page.VOICE_SPEAKING).to_string();
+  s = stepped(sim.send(s, page.Hearing("wait")), 2);
+  let barged = [(s.shell.app.voice == page.VOICE_QUIET).to_string(), s.shell.app.draft];
+  s = stepped(until(until(sim.send(s, page.Heard("And " + question)), page.WRITING), page.READY), 4);
+  s = stepped(sim.send(s, page.Spoken), 3);
+  let second = [s.shell.app.prompt, s.shell.app.past.len().to_string(), (s.shell.app.voice == page.VOICE_QUIET).to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(until(until(sim.send(s, page.Heard("Again: " + question)), page.WRITING), page.READY), 4);
+  s = stepped(sim.send(s, page.Spoken), 3);
+  let third = [s.shell.app.past.len().to_string(), s.shell.app.hands.to_string()];
+  s = stepped(sim.send(s, page.Deaf), 3);
+  let once = [s.shell.app.hands.to_string(), (s.shell.app.ear == page.EAR_LISTENING).to_string()];
+  s = stepped(sim.send(s, page.Deaf), 3);
+  let quiet = [s.shell.app.hands.to_string(), s.shell.app.fast.to_string(), s.shell.app.note, (s.shell.app.ear == page.EAR_QUIET).to_string()];
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  s = stepped(sim.send(s, page.Heard("Goodbye.")), 3);
+  let bye = [s.shell.app.hands.to_string(), s.shell.app.note, s.shell.app.past.len().to_string()];
+  s = stepped(sim.tap(s, page.HANDS_LABEL), 3);
+  s = stepped(sim.send(stepped(sim.tap(s, page.HANDS_END_LABEL), 3), page.Deaf), 2);
+  let tapped = [s.shell.app.hands.to_string(), sim.shows(s, page.HANDS_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let all = read_file(log).unwrap_or("");
+  let calls = [all.split("say Fast Paris.").len().to_string(), all.contains("hush").to_string(), all.starts_with("listen\n").to_string()];
+  let got = [on.join("|"), first.join("|"), echo, barged.join("|"), second.join("|"), third.join("|"), once.join("|"), quiet.join("|"), bye.join("|"), tapped.join("|"), calls.join("|")];
+  let want = [
+    "true|true|true|" + page.NOTE_HANDS + "|true|false",
+    question + "|Fast Paris.||true|true",
+    "true",
+    "true|wait",
+    "And " + question + "|1|true|true",
+    "2|true",
+    "true|true",
+    "false|false|" + page.NOTE_HANDS_QUIET + "|true",
+    "false|" + page.NOTE_HANDS_ENDED + "|2",
+    "false|true",
+    "4|true|true",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function test_speech(): test.TestOutcome {
   let none = sim.shows(ready(), page.SPEAK_LABEL).to_string();
   let log = new_dir("speech") + "/log";
@@ -1082,6 +1158,7 @@ function main(): i32 {
   r = r.it("a link and a text from a different app", test_shared);
   r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
   r = r.it("the microphone", test_speech);
+  r = r.it("a conversation by voice needs no tap for a turn", test_a_conversation_by_voice);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);
   r = r.it("a button reads an answer aloud", test_voice);

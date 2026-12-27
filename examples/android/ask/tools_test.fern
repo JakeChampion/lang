@@ -189,6 +189,18 @@ function test_nexts(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The words that end a conversation by voice, the words of the voice
+// that the microphone hears, and the end of the last complete sentence.
+function test_voice_words(): test.TestOutcome {
+  let text = "Paris is the capital. It is large! Is it old? Yes, it";
+  let got = [
+    talk.ends_talk(" Stop. ").to_string() + talk.ends_talk("Goodbye!").to_string() + talk.ends_talk("stop the timer").to_string() + talk.ends_talk("").to_string(),
+    talk.echo("the capital", "**Paris** is the capital.").to_string() + talk.echo("Capital is", "Paris is the capital.").to_string() + talk.echo("", "Paris").to_string() + talk.echo("paris is the capital of", "Paris is the capital.").to_string(),
+    talk.said_end(text, 0, false).to_string() + " " + talk.said_end(text, 46, false).to_string() + " " + talk.said_end(text, 46, true).to_string() + " " + talk.said_end("One\nTwo", 0, false).to_string() + " " + talk.said_end("Version 1.5 is", 0, false).to_string() + " " + talk.said_end("", 0, true).to_string(),
+  ];
+  return test.assert_eq(got.join("\n"), ["truetruefalsefalse", "truefalsefalsefalse", "46 46 " + text.len().to_string() + " 4 0 0"].join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/tools");
   r = r.it("the use that a call asks for", test_uses);
@@ -201,5 +213,6 @@ function main(): i32 {
   r = r.it("what follows a text of the model", test_answer);
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);
+  r = r.it("the words of a conversation by voice", test_voice_words);
   return r.finish();
 }

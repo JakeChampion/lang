@@ -263,6 +263,32 @@ The app needs no permission for the voice. The button comes when the
 engine tells that it is ready, so a phone with no engine does not show
 it.
 
+## A conversation by voice
+
+"Voice chat" starts a conversation that needs no tap for a turn. The
+button shows when the phone can write speech and has a voice, and the
+model is ready.
+
+The app listens. When the person stops, the app asks the words that it
+heard. The voice says each sentence of the answer when the sentence is
+complete, and the app then listens again. The model writes no thoughts
+in this conversation, so the answer starts sooner. The page shows no
+next questions.
+
+The microphone also listens while the voice speaks. Words of the person
+stop the voice, and the app asks them as the next question. If the
+model still writes, the app stops that answer first. The microphone
+also hears the voice of the phone, so the app ignores words that are in
+sequence in the text that the voice says.
+
+A tap on "End" ends the conversation. The word "stop" or "goodbye" also
+ends it. It also ends when the app waits for a question and hears no
+words two times in sequence.
+
+No phone ran this conversation. The beep of a recognizer at each start,
+and how well a phone keeps its own voice out of the microphone, are not
+known.
+
 ## An answer while the app is away
 
 Android stops the work of an app whose window is away. The model then
@@ -608,6 +634,9 @@ One case is for a file from a different app: the summary, the name on
 the page, a next question, a file that the app cannot read, and the
 "Remove" button.
 
+One case is for a conversation by voice: three turns with no tap, words
+that stop the voice, words of the voice, and the three ends.
+
 One case is for the list of the conversations: the search, a pin, a
 title, the share, and a second start of the app.
 
@@ -651,7 +680,7 @@ The other three checks are these:
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, and the Markdown of a conversation. |
-| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 

@@ -161,6 +161,67 @@ pub function nexts(raw: string): string[] {
   return out;
 }
 
+// The words of `text` in small letters, with no marks.
+function plain_words(text: string): string[] {
+  let low = text.to_ascii_lower();
+  let out: string[] = [];
+  for part in low.replace("\n", " ").replace("'", "").split(" ") {
+    let kept = part.trim_start_chars(".,!?;:\"()[]*_`-").trim_end_chars(".,!?;:\"()[]*_`-");
+    if (kept != "") {
+      out = out.append(kept.to_owned());
+    }
+  }
+  return out;
+}
+
+// True when the words `heard` end a conversation by voice.
+pub function ends_talk(heard: string): boolean {
+  return ["stop", "goodbye", "good bye", "bye", "stop listening"].contains(plain_words(heard).join(" "));
+}
+
+// True when the microphone heard the voice of the phone: the words
+// `heard` are in sequence in the text `said` that the voice says.
+pub function echo(heard: string, said: string): boolean {
+  let h = plain_words(heard);
+  let s = plain_words(said);
+  if (h.len() == 0 || h.len() > s.len()) {
+    return false;
+  }
+  for at in 0..s.len() - h.len() + 1 {
+    let same = true;
+    for i in 0..h.len() {
+      if (s[at + i] != h[i]) {
+        same = false;
+        break;
+      }
+    }
+    if (same) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The index after the last complete sentence or line of `text` at or
+// after `from`. It is `from` when no sentence is complete. All of a text
+// that is `done` is complete.
+pub function said_end(text: string, from: i32, done: boolean): i32 {
+  if (done || from >= text.len()) {
+    return text.len().max(from);
+  }
+  let bytes = text.as_bytes();
+  let end = from;
+  for i in from..bytes.len() {
+    let b = bytes[i];
+    if (b == 10u8) {
+      end = i + 1;
+    } else if ((b == 46u8 || b == 33u8 || b == 63u8) && i + 1 < bytes.len() && bytes[i + 1] == 32u8) {
+      end = i + 2;
+    }
+  }
+  return end;
+}
+
 pub const FILE_HEAD: string = "The text of the file ";
 
 // The text that the model reads with a question about the file `name`

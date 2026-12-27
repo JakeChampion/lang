@@ -263,6 +263,17 @@ pub struct Page {
   // The state of the voice, a VOICE_ value, and the turn that it reads.
   voice: i32,
   reading: i32,
+  // A conversation by voice: the page listens, asks, reads the answer
+  // aloud and listens again.
+  hands: boolean,
+  // The bytes of the answer that the voice got in that conversation, and
+  // the text that the voice says.
+  told: i32,
+  saying: string,
+  // The times in sequence that the device heard no words.
+  silent: i32,
+  // The value of `fast` before the conversation by voice.
+  was_fast: boolean,
   // The page told the system that the model is at work for an answer.
   working: boolean,
   // The draft before the device started to listen.
@@ -328,7 +339,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
 
 // The microphone is off.
 pub const EAR_QUIET: i32 = 0;
@@ -364,7 +375,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -607,7 +618,7 @@ function wait_ms(p: Page): i32 {
   if (p.phase == DOWNLOADING && p.want == NOTHING) {
     return FETCH_MS;
   }
-  if (at_work(p) || p.hinting || p.hint_due || p.want != NOTHING) {
+  if (at_work(p) || p.hinting || p.hint_due || p.hands || p.want != NOTHING) {
     return POLL_MS;
   }
   return -1;
@@ -615,7 +626,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 e";
+pub const BUILD: string = "build 2026-12-27 f";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -635,9 +646,21 @@ function action(p: Page): ui.El[Msg] {
   return ui.button("Ask", Ask);
 }
 
-// The field of the question and its buttons. A device that can write
+pub const HANDS_LABEL: string = "Voice chat";
+
+pub const HANDS_END_LABEL: string = "End";
+
+pub const HANDS_ON: string = "A conversation by voice. The app listens.";
+
+// The field of the question and its buttons. In a conversation by voice
+// the row shows the words that the app hears, and the button that ends
+// the conversation. A device that can write
 // speech has a microphone button.
 function entry(p: Page): ui.El[Msg][] {
+  if (p.hands) {
+    let words = if (p.draft == "") { HANDS_ON } else { p.draft };
+    return [ui.text(words).sized(TEXT_SP).wrapped().grow(1.0), ui.button(HANDS_END_LABEL, Hands)];
+  }
   let row: ui.El[Msg][] = [ui.field("prompt", p.draft, "A question").on_edit((text: string): Msg => Draft(text)).on_submit(Ask)];
   if (p.hears) {
     row = row.append(ui.text_button(if (p.ear == EAR_QUIET) { SPEAK_LABEL } else { HEAR_STOP_LABEL }, Listen));
@@ -1094,7 +1117,12 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
     rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).grow(1.0), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
   }
   rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER));
-  rows = rows.append(ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY)]).aligned(ui.CENTER).height(32.0).on_tap(Fast));
+  let below: ui.El[Msg][] = [ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY).wrapped().grow(1.0)]).aligned(ui.CENTER).height(32.0).grow(1.0).on_tap(Fast)];
+  // The button that starts a conversation by voice.
+  if (!p.hands && p.hears && p.voice != VOICE_NONE && p.phase == READY && p.ear == EAR_QUIET) {
+    below = below.append(ui.text_button(HANDS_LABEL, Hands));
+  }
+  rows = rows.append(ui.row(below).spaced(8.0).aligned(ui.CENTER));
   return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
@@ -1493,6 +1521,108 @@ function speaker(own p: Page, sys: System): Page {
   return p;
 }
 
+pub const NOTE_HANDS: string = "Say a question. Say \"stop\" to end.";
+
+pub const NOTE_HANDS_ENDED: string = "The conversation by voice ended.";
+
+pub const NOTE_HANDS_QUIET: string = "The app heard no words, and the conversation by voice ended.";
+
+// The times in sequence with no words that end a conversation by voice.
+const SILENT_MOST: i32 = 2;
+
+// All of an answer: the voice says no more of it.
+const TOLD_ALL: i32 = 2147483647;
+
+// Starts a conversation by voice, when the device can write speech and
+// has a voice, and the model is ready. The model then writes no thoughts,
+// so the answer starts sooner.
+function hands_on(own p: Page): Page {
+  if (!p.hears || p.voice == VOICE_NONE || p.phase != READY) {
+    return p;
+  }
+  let fast = p.fast;
+  return Page { ...p, hands: true, was_fast: fast, fast: true, form: p.form.thinking(false), told: TOLD_ALL, saying: "", silent: 0, said: "", draft: "", voice: hushed(p.voice), note: NOTE_HANDS };
+}
+
+// Ends the conversation by voice, with the line `note`.
+function hands_off(own p: Page, note: string): Page {
+  let ear = if (p.ear == EAR_LISTENING) { EAR_STOP } else if (p.ear == EAR_START) { EAR_QUIET } else { p.ear };
+  let fast = p.was_fast;
+  return Page { ...p, hands: false, fast: fast, form: p.form.thinking(!fast), ear: ear, voice: hushed(p.voice), saying: "", note: note };
+}
+
+// True while the voice says a part of an answer.
+function speaks(p: Page): boolean {
+  return p.voice == VOICE_START || p.voice == VOICE_SPEAKING;
+}
+
+// The page after the recognizer heard something in a conversation by
+// voice. Words of the person stop the voice and ask the next question.
+// Words that the voice says are not words of the person.
+function hands_heard(own p: Page, msg: Msg): own Page {
+  match (msg) {
+    Hearing(words) => {
+      if (words.trim() == "" || talk.echo(words, p.saying)) {
+        return p;
+      }
+      return Page { ...p, voice: hushed(p.voice), told: TOLD_ALL, draft: words };
+    },
+    Heard(words) => {
+      if (words.trim() == "" || talk.echo(words, p.saying)) {
+        return Page { ...p, ear: EAR_QUIET };
+      }
+      if (talk.ends_talk(words)) {
+        return hands_off(Page { ...p, ear: EAR_QUIET, draft: "" }, NOTE_HANDS_ENDED);
+      }
+      let want = if (answers(p)) { CANCEL } else { p.want };
+      return Page { ...p, ear: EAR_QUIET, silent: 0, voice: hushed(p.voice), told: TOLD_ALL, draft: words, eager: true, want: want };
+    },
+    _ => {
+      // The time with no words counts only while the page waits for a
+      // question.
+      if (answers(p) || speaks(p) || p.eager) {
+        return Page { ...p, ear: EAR_QUIET };
+      }
+      if (p.silent + 1 >= SILENT_MOST) {
+        return hands_off(Page { ...p, ear: EAR_QUIET }, NOTE_HANDS_QUIET);
+      }
+      return Page { ...p, ear: EAR_QUIET, silent: p.silent + 1 };
+    }
+  }
+}
+
+// The voice and the microphone of a conversation by voice. The voice
+// says each sentence of the answer when it is complete. The microphone
+// listens while the page waits for a question, and also while the voice
+// speaks, so that the person can stop it.
+function talker(own p: Page, sys: System): Page {
+  if (p.phase != READY && !answers(p)) {
+    return hands_off(p, NOTE_HANDS_ENDED);
+  }
+  if (p.voice == VOICE_STOP) {
+    let hush = sys.hush;
+    let stopped = hush();
+    return Page { ...p, voice: VOICE_QUIET };
+  }
+  if (p.voice == VOICE_QUIET && p.told < p.answer.len()) {
+    let upto = talk.said_end(p.answer, p.told, !answers(p));
+    if (upto > p.told) {
+      let text = markdown.spoken(p.answer.slice_snap(p.told, upto));
+      if (text.trim() == "") {
+        return Page { ...p, told: upto };
+      }
+      let say = sys.say;
+      return Page { ...p, told: upto, saying: text, voice: if (say(text)) { VOICE_SPEAKING } else { VOICE_QUIET } };
+    }
+  }
+  if (p.ear == EAR_QUIET && p.want == NOTHING && !p.eager) {
+    // After the voice, the microphone hears only the person.
+    let saying = if (p.voice == VOICE_QUIET) { "" } else { p.saying };
+    return Page { ...p, ear: EAR_START, saying: saying };
+  }
+  return p;
+}
+
 // The page after the words of the recognizer, while it listens.
 function with_speech(own p: Page, msg: Msg): own Page {
   if (p.ear == EAR_QUIET) {
@@ -1516,7 +1646,18 @@ function with_speech(own p: Page, msg: Msg): own Page {
 
 // The page after a message of the microphone.
 function on_speech(own p: Page, msg: Msg): own Page {
+  if (p.hands) {
+    match (msg) {
+      Hearing(_) | Heard(_) | Deaf => {
+        return hands_heard(p, msg);
+      },
+      _ => {}
+    }
+  }
   match (msg) {
+    Hands => {
+      return if (p.hands) { hands_off(p, NOTE_HANDS_ENDED) } else { hands_on(p) };
+    },
     Try(question) => {
       return asking(p.phase == READY, Page { ...p, draft: question }, ASK);
     },
@@ -1682,6 +1823,8 @@ function ask(own p: Page): Page {
     past: past,
     listing: false,
     eager: false,
+    told: 0,
+    saying: "",
     attached: if (p.held == "") { "" } else { talk.filed(p.file, p.held) },
     file: "",
     held: "",
@@ -1910,7 +2053,8 @@ function given(own p: Page, sys: System): Page {
     let done = sys.copy(p.clip);
     return Page { ...p, clip: "", note: if (done) { NOTE_COPIED } else { NOTE_NOT_COPIED } };
   }
-  return speaker(microphone(p, sys), sys);
+  let heard = microphone(p, sys);
+  return if (heard.hands) { talker(heard, sys) } else { speaker(heard, sys) };
 }
 
 // Starts or stops the microphone.
@@ -1922,7 +2066,7 @@ function microphone(own p: Page, sys: System): Page {
     let listen = sys.listen;
     let got = listen();
     if (got == LISTEN_STARTED) {
-      return Page { ...p, ear: EAR_LISTENING, note: NOTE_LISTENING };
+      return Page { ...p, ear: EAR_LISTENING, note: if (p.hands) { NOTE_HANDS } else { NOTE_LISTENING } };
     }
     return Page { ...p, ear: EAR_QUIET, said: "", note: if (got == LISTEN_ASKED) { NOTE_ALLOW } else { NOTE_NO_WORDS } };
   }
@@ -2017,7 +2161,7 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
     talk.Answer(text) => {
       let used = used_of(at.model);
       let done = kept(Page { ...at, answer: text, used: used });
-      let due = done.who.suggests && text != "" && match (cause) {
+      let due = done.who.suggests && !done.hands && text != "" && match (cause) {
         session.Stopped(_) => true,
         _ => false,
       };
