@@ -5575,7 +5575,7 @@ function callgate_undefined_error(g: CallGate, name: string, line: i32, col: i32
   return util.Diag { related: [], length: 0, code: "E001", message: out, line: line, col: col, fix: None };
 }
 
-function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameIndex, errs: util.Diag[]): util.Diag[] {
+function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameLayers, errs: util.Diag[]): util.Diag[] {
   match (e) {
     ast.ExprCall(c) => {
       match (c.callee) {
@@ -5657,13 +5657,7 @@ function callgate_expr(e: ast.Expr, g: CallGate, bound: util.NameIndex, errs: ut
       for p in lm.params {
         own_names = own_names.append(p.name);
       }
-      let inner = bound;
-      for name in astwalk.collect_bound_stmts(lm.body, own_names) {
-        if (!inner.has(name)) {
-          inner = inner.added(name);
-        }
-      }
-      return callgate_stmts(lm.body, g, inner, errs);
+      return callgate_stmts(lm.body, g, bound.entered(astwalk.collect_bound_stmts(lm.body, own_names)), errs);
     },
     _ => {
       return errs;
@@ -5681,7 +5675,7 @@ function callgate_known_callee(name: string, known: string[]): boolean {
   return util.has_str(known, name);
 }
 
-function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameIndex, errs: util.Diag[]): util.Diag[] {
+function callgate_stmts(stmts: ast.Stmt[], g: CallGate, bound: util.NameLayers, errs: util.Diag[]): util.Diag[] {
   for i in 0..stmts.len() {
     match (stmts[i]) {
       ast.StmtVar(v) => {
@@ -5759,7 +5753,7 @@ function callgate_run(mod: parser.Module, g: CallGate): util.Diag[] {
       bound = bound.append(fd.params[pi].name);
     }
     bound = astwalk.collect_bound_stmts(fd.body, bound);
-    errs = callgate_stmts(fd.body, g, util.name_index(bound), errs);
+    errs = callgate_stmts(fd.body, g, util.name_layers(bound), errs);
   }
   return errs;
 }

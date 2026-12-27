@@ -29630,7 +29630,7 @@ function lu_typed(ctx: OwnCtx): ast.FuncDecl {
   return lu.typed_fn;
 }
 
-struct OwnCtx { factories: OclFactoryState, result_body: ast.Stmt[], ret_own: boolean, value_proofs: Cell[OwnDataProofs], owned: string[], borrowed: string[], ofuncs: OwnFuncs, structs: ast.StructDecl[], enums: parser.EnumDecl[], snames: util.NameIndex, decls: OwnDecls, admit: string, admit_fields: string[], fresh: util.NameIndex, fresh_methods: util.NameIndex, fresh_scrut: util.NameIndex, bound: util.NameIndex, scope: Scope, last_use: Cell[LastUses], returns: Cell[OwnReturns], deferred: Cell[MovedEntry[]], in_loop: boolean, noret: util.NameIndex, loops: string[], jumps: Cell[OwnJump[]], replaced: Cell[OwnReplaced], sends: string[], lends: Cell[OwnLends] }
+struct OwnCtx { factories: OclFactoryState, result_body: ast.Stmt[], ret_own: boolean, value_proofs: Cell[OwnDataProofs], owned: string[], borrowed: string[], ofuncs: OwnFuncs, structs: ast.StructDecl[], enums: parser.EnumDecl[], snames: util.NameIndex, decls: OwnDecls, admit: string, admit_fields: string[], fresh: util.NameIndex, fresh_methods: util.NameIndex, fresh_scrut: util.NameIndex, bound: util.NameLayers, scope: Scope, last_use: Cell[LastUses], returns: Cell[OwnReturns], deferred: Cell[MovedEntry[]], in_loop: boolean, noret: util.NameIndex, loops: string[], jumps: Cell[OwnJump[]], replaced: Cell[OwnReplaced], sends: string[], lends: Cell[OwnLends] }
 
 // The state of the loans of locals for one function. Each row has a position
 // of a consume. takers names a local that took the consumed value.
@@ -30224,7 +30224,7 @@ function ow_nested_ctx(ctx: OwnCtx, lm: ast.ExprLambda, repeatable: boolean): Ow
   }
   if (lm.ret_own) {
     names = [];
-    for name in ctx.bound.names {
+    for name in ctx.bound.all_names() {
       if (!util.has_str(borrowed, name)) {
         borrowed = borrowed.append(name);
       }
@@ -30249,12 +30249,13 @@ function ow_nested_ctx(ctx: OwnCtx, lm: ast.ExprLambda, repeatable: boolean): Ow
       borrowed = ow_names_del(borrowed, name);
     }
   }
-  let bound = ctx.bound;
+  let own_names: string[] = [];
   for p in params {
-    if (!bound.has(p.name)) {
-      bound = util.grown(bound, p.name);
+    if (!ctx.bound.has(p.name) && !util.has_str(own_names, p.name)) {
+      own_names = own_names.append(p.name);
     }
   }
+  let bound = ctx.bound.entered(own_names);
   let nested = OwnCtx { factories: ctx.factories, result_body: lm.body, ret_own: lm.ret_own, value_proofs: ctx.value_proofs, owned: names, borrowed: borrowed, ofuncs: ctx.ofuncs, structs: ctx.structs, enums: ctx.enums, snames: ctx.snames, decls: ctx.decls, admit: ctx.admit, admit_fields: [], fresh: ctx.fresh, fresh_methods: ctx.fresh_methods, fresh_scrut: ctx.fresh_scrut, bound: bound, scope: lambda_body_scope(lm, ctx.scope), last_use: ctx.last_use, returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: ctx.in_loop, noret: ctx.noret, loops: [], jumps: ow_fresh_jumps(), replaced: ctx.replaced, sends: ctx.sends, lends: ctx.lends };
   return nested;
 }
@@ -43783,7 +43784,7 @@ pub function own_diags(mod: parser.Module, env: ModuleEnv, focus: util.NameIndex
         borrowed = borrowed.append(param.name);
       }
     }
-    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_index(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: cell_new(OwnReplaced { known: false, body: fn.body, reads: [] }), sends: send_params(fn), lends: ow_fresh_lends() };
+    let ctx = OwnCtx { factories: factories, result_body: fn.body, ret_own: fn.ret_own, value_proofs: s.proofs, owned: owned, borrowed: borrowed, ofuncs: s.ofuncs, structs: mod.structs, enums: mod.enums, snames: s.snames, decls: s.decls, admit: "", admit_fields: [], fresh: s.fresh, fresh_methods: s.fresh_methods, fresh_scrut: s.fresh_scrut, bound: util.name_layers(ow_param_names(fn)), scope: build_func_scope(fn, env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs), last_use: lu_pending(fn, lu_fn, s.ofuncs, s.handle_borrows, s.lenders, s.builtins, s.noret), returns: cell_new(OwnReturns { synthetic: false, moved: [] }), deferred: ow_fresh_deferred(), in_loop: false, noret: s.noret, loops: [], jumps: ow_fresh_jumps(), replaced: cell_new(OwnReplaced { known: false, body: fn.body, reads: [] }), sends: send_params(fn), lends: ow_fresh_lends() };
     ctx = ow_cell_loan_params(ctx, lu_fn.body, resolved.bindings);
     let nomoved: MovedEntry[] = [];
     let r = ow_stmts(fn.body, nomoved, ctx);
