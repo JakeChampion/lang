@@ -1,3 +1,4 @@
+import "std/shape";
 import "std/test";
 import "std/truetype";
 import "./image_vectors";
@@ -9,7 +10,7 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  return truetype.Font { data: [], cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] }, classes: [], slant: 0.0 };
+  return truetype.Font { data: [], cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] }, classes: [], mapped: [], slant: 0.0 };
 }
 
 function test_metrics(): test.TestOutcome {
@@ -318,6 +319,119 @@ function test_group_count_past_the_font(): test.TestOutcome {
   return test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(66).to_string() + " " + f.glyph(0x10ffff).to_string(), "7 0 0");
 }
 
+// A font with one cmap subtable: `sub`, of format 4, or of format 12 when
+// `wide`.
+function font_of_cmap(wide: boolean, sub: u8[]): Option[truetype.Font] {
+  let glyf = triangle(100);
+  let loca = be16(be16([], 0), glyf.len() / 2);
+  let cmap = cat(be32(be16(be16(be16(be16([], 0), 1), 3), if (wide) { 10 } else { 1 }), 12), sub);
+  return truetype.parse(font_of_tables(1000, 1, loca, glyf, [], [], cmap));
+}
+
+// A cmap subtable of format 4. A segment is four values: its first code
+// point, its last code point, its delta and its range offset. `ids` is the
+// array of glyphs after the segments.
+function segments(segs: i32[], ids: i32[]): u8[] {
+  let n = segs.len() / 4;
+  let out = be16(be16(be16(be16([], 4), 16 + 8 * n + 2 * ids.len()), 0), 2 * n);
+  out = zeros(out, 6);
+  for field in [1, 0, 2, 3] {
+    for k in 0..n {
+      out = be16(out, segs[4 * k + field]);
+    }
+    out = if (field == 1) { be16(out, 0) } else { out };
+  }
+  for id in ids {
+    out = be16(out, id);
+  }
+  return out;
+}
+
+// A cmap subtable of format 12. A group is three values: its first code
+// point, its last code point and its first glyph.
+function groups(gs: i32[]): u8[] {
+  let out = be32(be32(be32(be16(be16([], 12), 0), 16 + 4 * gs.len()), 0), gs.len() / 3);
+  for g in gs {
+    out = be32(out, g);
+  }
+  return out;
+}
+
+// The count of the code points from `from` up to `to` for which the
+// character table of `f` and the search of its character map give
+// different glyphs, then the length of the table.
+function table_report(font: Option[truetype.Font], from: i32, to: i32): string {
+  let Some(f) = font else {
+    return "parse refused the font";
+  };
+  let t = f.with_character_table();
+  let differ = 0;
+  for cp in from..to {
+    differ += if (t.glyph(cp) == f.glyph(cp)) { 0 } else { 1 };
+  }
+  return differ.to_string() + " " + t.mapped.len().to_string();
+}
+
+function glyphs_of(font: Option[truetype.Font], cps: i32[]): string {
+  let Some(f) = font else {
+    return "parse refused the font";
+  };
+  let t = f.with_character_table();
+  let out: string[] = [];
+  for cp in cps {
+    out = out.append(t.glyph(cp).to_string());
+  }
+  return out.join(",");
+}
+
+// The segments give "A" to "F" by a delta, and three code points from the
+// array of glyphs, where a glyph 0 stays 0. The last segment is the one
+// that each format 4 subtable ends with.
+function test_character_table_of_segments(): test.TestOutcome {
+  let sub = segments([65, 70, 65476, 0, 100, 102, 1, 4, 65535, 65535, 1, 0], [9, 0, 11]);
+  let got = table_report(font_of_cmap(false, sub), 0, 300) + " " + table_report(font_of_cmap(false, sub), 65000, 66000) + " " + glyphs_of(font_of_cmap(false, sub), [64, 65, 70, 71, 100, 101, 102, 65535, 65536]);
+  return test.assert_eq(got, "0 65536 0 65536 0,5,10,0,10,0,12,0,0");
+}
+
+// The table ends after the last code point of the Basic Multilingual Plane
+// that a group holds. The search finds the code points above it.
+function test_character_table_of_groups(): test.TestOutcome {
+  let sub = groups([65, 70, 5, 12288, 12290, 30, 128512, 128513, 20]);
+  let got = table_report(font_of_cmap(true, sub), 0, 300) + " " + table_report(font_of_cmap(true, sub), 12000, 13000) + " " + table_report(font_of_cmap(true, sub), 128500, 128520);
+  let far = groups([65, 70, 5, 128512, 128513, 20]);
+  return test.assert_eq(got + " " + table_report(font_of_cmap(true, far), 0, 300) + " " + glyphs_of(font_of_cmap(true, sub), [65, 70, 12290, 12291, 128513]), "0 12291 0 12291 0 12291 0 71 5,10,32,0,21");
+}
+
+// A character map that the search can read in two ways gives no table:
+// segments or groups that are not in order, a group whose glyphs are not in
+// 16 bits, and a group whose first glyph is not in 31 bits. The glyphs stay
+// those of the search.
+function test_character_table_refuses(): test.TestOutcome {
+  let unordered = segments([100, 102, 1, 0, 65, 70, 65476, 0, 65535, 65535, 1, 0], []);
+  let overlap = groups([65, 70, 5, 68, 72, 40]);
+  let large = groups([65, 70, 65534]);
+  let negative = groups([65, 70, -2147483648]);
+  let got = [table_report(font_of_cmap(false, unordered), 0, 300), table_report(font_of_cmap(true, overlap), 0, 300), table_report(font_of_cmap(true, large), 0, 300), table_report(font_of_cmap(true, negative), 0, 300)];
+  return test.assert_eq(got.join(" ") + " " + glyphs_of(font_of_cmap(true, large), [65, 70]), "0 0 0 0 0 0 0 0 65534,65539");
+}
+
+// The character map gives the glyph 2000000000 to the letter ka. The
+// Devanagari shaper keeps a table of its consonants by glyph, which once
+// grew to that glyph.
+function test_shaper_of_a_glyph_above_16_bits(): test.TestOutcome {
+  let Some(f) = font_of_cmap(true, groups([0x915, 0x915, 2000000000, 0x94d, 0x94d, 5])) else {
+    return test.fail("parse refused the font");
+  };
+  let run = shape.shaper(f, "deva").shape("क्क");
+  let plain = shape.shape(f, "क्क", "deva");
+  let got: string[] = [];
+  for g in run.glyphs {
+    got = got.append(g.to_string());
+  }
+  let same = run.glyphs.len() == plain.glyphs.len() && run.glyphs[0] == plain.glyphs[0];
+  return test.assert_eq(got.join(",") + " " + same.to_string(), "2000000000,5,2000000000 true");
+}
+
 // One contour of `points` points: each point goes from one corner of a
 // square of 255 units to the opposite corner.
 function zigzag(points: i32): u8[] {
@@ -541,6 +655,10 @@ function main(): i32 {
   r = r.it("contour ends that fall", test_contour_ends_fall);
   r = r.it("a feature that a language system lists many times", test_repeated_feature);
   r = r.it("a count of groups past the end of the font", test_group_count_past_the_font);
+  r = r.it("the character table of a format 4 subtable gives the glyphs of the search", test_character_table_of_segments);
+  r = r.it("the character table of a format 12 subtable gives the glyphs of the search", test_character_table_of_groups);
+  r = r.it("a character map with two readings gives no table", test_character_table_refuses);
+  r = r.it("a shaper of a font with a glyph above 16 bits", test_shaper_of_a_glyph_above_16_bits);
   r = r.it("lines that cross the bitmap many times", test_lines_cross_the_bitmap);
   r = r.it("a composite glyph with more points than a glyph can have", test_composite_point_limit);
   r = r.it("an incorrect part takes the points that it says it has", test_incorrect_part_takes_its_points);

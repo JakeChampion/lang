@@ -1,0 +1,51 @@
+trait Read {
+  function read(s: str): Option[Self];
+}
+
+impl Read for i32 {
+  function read(s: str): Option[Self] {
+    return Some(s.len());
+  }
+}
+
+impl Read for u8 {
+  function read(s: str): Option[Self] {
+    return if (s.len() > 3) { Some(s[0]) } else { None };
+  }
+}
+
+function (s: str) read_as[T: Read](): Option[T] {
+  return T.read(s);
+}
+
+function (s: str) beside[T](x: T): (i32, T) {
+  return (s.len(), x);
+}
+
+function (s: str) other[T](x: T): T {
+  return x;
+}
+
+function last[T: Read](words: string[], zero: T): T {
+  let found = zero;
+  for w in words {
+    if let Some(v) = w.read_as[T]() {
+      found = v;
+    }
+  }
+  return found;
+}
+
+function main(): void {
+  let owned = "ab" + "cd";
+  let view: str = owned;
+  print(match (owned.read_as[i32]()) { Some(n) => n.to_string(), None => "none" });
+  print(match (view.read_as[u8]()) { Some(n) => n.to_string(), None => "none" });
+  print(match ("xyz".read_as[u8]()) { Some(n) => n.to_string(), None => "none" });
+  let wanted: Option[i32] = owned.read_as();
+  print(match (wanted) { Some(n) => n.to_string(), None => "none" });
+  let (size, word) = owned.beside("z" + "y");
+  print(size.to_string() + " " + word);
+  print(owned.other(7).to_string() + " " + "lit".other(view.len()).to_string());
+  print(last(["a", "abc", "abcde"], 0 as u8).to_string() + " " + last(["abc", "a"], 0).to_string());
+}

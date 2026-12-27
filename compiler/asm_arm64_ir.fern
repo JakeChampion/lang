@@ -26,6 +26,7 @@ import "./physicalbody";
 import "./ssaprepare";
 import "./ssastride";
 import "std/string";
+import "std/worker";
 
 function fr_sub_imm(s: asmcore.EmitState, dst: string, base: string, imm: i32): asmcore.EmitState {
   if (imm <= 4095) {
@@ -367,7 +368,7 @@ function set_entry_load(o: ir.Op, set: string, idx: string): string {
   return "    add x5, " + set + ", " + idx + ", lsl #3\n    ldr x7, [x5, #8]\n";
 }
 
-function emit_scan_set_blocks(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_scan_set_blocks(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let names: string[] = [];
   while (names.len() < 7) {
     let lo = asmcore.fresh_label(s);
@@ -377,18 +378,18 @@ function emit_scan_set_blocks(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState
   let lit = asmcore.add_string_lit(asmcore.EmitState { ...s }, asmcore.scan_set_tables(o.str));
   s = lit.state;
   let tables = asmcore.str_lit_label(s, lit.idx);
-  s = s.write(scan_set_operands(o) + "    cmp x1, #0\n    b.ge " + names[6] + "\n    mov x1, #0\n");
+  s = scan_set_operands(o, f, s).write("    cmp x1, #0\n    b.ge " + names[6] + "\n    mov x1, #0\n");
   s = s.write(names[6] + ":\n    adrp x9, " + tables + "\n    add x9, x9, :lo12:" + tables + "\n");
   let shape = asmcore.scan_set_shape(o.str);
-  return s.write(scan_set_loop(names, shape, scan_set_setup(shape)) + "    str x1, [sp, #-16]!\n");
+  return flat_out(f, "x1", s.write(scan_set_loop(names, shape, scan_set_setup(shape))));
 }
 
-function scan_set_operands(o: ir.Op): string {
-  let r = "    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n";
+function scan_set_operands(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
+  s = flat_in(f, ["x0", "x1", "x2"], s);
   if (o.kind_tag == ir.K_SCAN_SET_BYTES || o.kind_tag == ir.K_SCAN_MASKS_BYTES) {
-    return r + "    ldr x3, [x0]\n    add x0, x0, #8\n";
+    return s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
   }
-  return r + "    ldr x3, [x0, #8]\n    ldr x0, [x0]\n";
+  return s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
 }
 
 // The block scan of a byte set. x0 holds the bytes, x1 the start, x3 the length
@@ -448,12 +449,11 @@ function scan_set_classify(shape: asmcore.ScanShape): string {
   return r;
 }
 
-function emit_mismatch_arm64(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_mismatch_arm64(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let mlo = asmcore.fresh_label(s);
   let lb = mlo.name;
   s = mlo.state;
-  s = s.write("    ldr x4, [sp], #16\n    ldr x3, [sp], #16\n    ldr x2, [sp], #16\n");
-  s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1", "x2", "x3", "x4"], s);
   if (o.kind_tag == ir.K_MISMATCH_BYTES || o.kind_tag == ir.K_MISMATCH_BYTES_STR) {
     s = s.write("    ldr x5, [x0]\n    add x0, x0, #8\n");
   } else {
@@ -478,7 +478,7 @@ function emit_mismatch_arm64(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState 
     s = s.write(lb + "_slots:\n    cmp x10, x4\n    b.ge " + lb + "_slots_done\n");
     s = s.write("    add x11, x8, x10, lsl #3\n    ldrb w11, [x11]\n    add x14, x9, x10, lsl #3\n    ldrb w14, [x14]\n");
     s = s.write("    cmp w11, w14\n    b.ne " + lb + "_slots_done\n    add x10, x10, #1\n    b " + lb + "_slots\n");
-    return s.write(lb + "_slots_done:\n    str x10, [sp, #-16]!\n");
+    return flat_out(f, "x10", s.write(lb + "_slots_done:\n"));
   }
   s = s.write("    add x8, x0, x1\n    add x9, x2, x3\n");
   s = s.write("    mov x12, x8\n    add x13, x8, x4\n");
@@ -520,17 +520,17 @@ function emit_mismatch_arm64(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState 
   s = s.write("    add x8, x8, #1\n    add x9, x9, #1\n    b " + lb + "_tail\n");
   s = s.write(lb + "_th:\n    sub x2, x8, x12\n    b " + lb + "_done\n");
   s = s.write(lb + "_eq:\n    mov x2, x4\n");
-  s = s.write(lb + "_done:\n    str x2, [sp, #-16]!\n");
+  s = flat_out(f, "x2", s.write(lb + "_done:\n"));
   return s;
 }
 
-function emit_outer_mul_f64(s: asmcore.EmitState): asmcore.EmitState {
+function emit_outer_mul_f64(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let a = asmcore.fresh_label(s);
   let b = asmcore.fresh_label(a.state);
   let c = asmcore.fresh_label(b.state);
   let d = asmcore.fresh_label(c.state);
   s = d.state;
-  s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    stp x1, x2, [sp, #-16]!\n");
+  s = flat_in(f, ["x1", "x2"], s).write("    stp x1, x2, [sp, #-16]!\n");
   s = s.write("    ldr x3, [x1]\n    ldr x4, [x2]\n    mul x0, x3, x4\n    mov x5, #1\n    lsl x5, x5, #31\n    sub x5, x5, #1\n    cmp x0, x5\n");
   s = ssa_trap_guard(s, CC_LS, "__fern_oob_abort");
   s = s.write("    bl __fern_arr_box\n    ldp x1, x2, [sp], #16\n    ldr x4, [x1]\n    ldr x5, [x2]\n    add x7, x0, #8\n    mov x3, #0\n    cmp x5, #0\n    b.eq " + d.name + "\n    and x8, x5, #-2\n");
@@ -541,15 +541,15 @@ function emit_outer_mul_f64(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(c.name + ":\n    cmp x6, x5\n    b.ge " + c.name + "_next\n");
   s = s.write("    add x9, x2, x6, lsl #3\n    add x9, x9, #8\n    ldr d0, [x9]\n    fmul d2, d1, d0\n    str d2, [x7]\n    add x7, x7, #8\n");
   s = s.write(c.name + "_next:\n    add x3, x3, #1\n    b " + a.name + "\n");
-  s = s.write(d.name + ":\n    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s.write(d.name + ":\n"));
   return s.need("heap");
 }
 
-function emit_inner_mul_add_f64(s: asmcore.EmitState): asmcore.EmitState {
+function emit_inner_mul_add_f64(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let label = asmcore.fresh_label(s);
   s = label.state;
   let lb = label.name;
-  s = s.write("    ldr x6, [sp], #16\n    ldr x5, [sp], #16\n    ldr x4, [sp], #16\n    ldr x3, [sp], #16\n    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n");
+  s = flat_in(f, ["x1", "x2", "x3", "x4", "x5", "x6"], s);
   s = s.write("    cmp w3, #0\n");
   s = ssa_trap_guard(s, CC_GE, "__fern_oob_abort");
   s = s.write("    cmp w4, #0\n");
@@ -570,13 +570,13 @@ function emit_inner_mul_add_f64(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(lb + "_store:\n    st1 {v2.2d}, [x8]\n    add x8, x8, #16\n    add x9, x9, #2\n    b " + lb + "_pair\n");
   s = s.write(lb + "_tail:\n    cmp x9, x5\n    b.ge " + lb + "_next\n    add x11, x2, x9, lsl #3\n    fmov d2, d3\n    mov x10, #0\n");
   s = s.write(lb + "_scalar:\n    cmp x10, x4\n    b.ge " + lb + "_scalar_store\n    add x12, x7, x10, lsl #3\n    ldr d1, [x12]\n    ldr d0, [x11]\n    fmul d1, d1, d0\n    fadd d2, d2, d1\n    add x11, x11, x5, lsl #3\n    add x10, x10, #1\n    b " + lb + "_scalar\n");
-  s = s.write(lb + "_scalar_store:\n    str d2, [x8]\n    add x8, x8, #8\n" + lb + "_next:\n    add x7, x7, x4, lsl #3\n    sub x3, x3, #1\n    cmp x3, #0\n    b.ne " + lb + "_row\n" + lb + "_done:\n    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s.write(lb + "_scalar_store:\n    str d2, [x8]\n    add x8, x8, #8\n" + lb + "_next:\n    add x7, x7, x4, lsl #3\n    sub x3, x3, #1\n    cmp x3, #0\n    b.ne " + lb + "_row\n" + lb + "_done:\n"));
   return s.need("heap");
 }
 
 // cmhi compares two words at a time as unsigned, and each lane of the mask it
 // gives is -1 or 0, so subtracting the masks counts the words below.
-function emit_count_below_u64_arm64(s: asmcore.EmitState): asmcore.EmitState {
+function emit_count_below_u64_arm64(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let lo1 = asmcore.fresh_label(s);
   let c_vec = lo1.name;
   let lo2 = asmcore.fresh_label(lo1.state);
@@ -584,7 +584,7 @@ function emit_count_below_u64_arm64(s: asmcore.EmitState): asmcore.EmitState {
   let lo3 = asmcore.fresh_label(lo2.state);
   let c_done = lo3.name;
   s = lo3.state;
-  s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1"], s);
   s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n    mov x2, #0\n");
   s = s.write("    dup v1.2d, x1\n    eor v3.16b, v3.16b, v3.16b\n");
   s = s.write(c_vec + ":\n    sub x4, x3, x2\n    cmp x4, #2\n    b.lt " + c_tail + "\n");
@@ -594,48 +594,36 @@ function emit_count_below_u64_arm64(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(c_tail + ":\n    umov x7, v3.d[0]\n    umov x4, v3.d[1]\n    add x7, x7, x4\n");
   s = s.write("    cmp x2, x3\n    b.ge " + c_done + "\n");
   s = s.write("    add x5, x0, x2, lsl #3\n    ldr x4, [x5]\n    cmp x4, x1\n    cinc x7, x7, lo\n");
-  return s.write(c_done + ":\n    str x7, [sp, #-16]!\n");
+  return flat_out(f, "x7", s.write(c_done + ":\n"));
 }
 
 function result_word_reg(word: i32): string {
   return "x" + util.i32_to_string(word + 1);
 }
 
-function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
-  if (o.kind_tag == ir.K_AREA_SET) {
-    return s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [x0, #" + util.i32_to_string(8 * o.i32_imm) + "]\n    str x1, [sp, #-16]!\n");
-  }
-  if (o.kind_tag == ir.K_RET_WORD || o.kind_tag == ir.K_CALL_WORD) {
-    let reg = result_word_reg(o.i32_imm);
-    if (o.kind_tag == ir.K_RET_WORD) {
-      return s.write("    ldr " + reg + ", [sp], #16\n    str " + reg + ", [sp, #-16]!\n");
-    }
-    return s.write("    str " + reg + ", [sp, #-16]!\n");
-  }
+function emit_str_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   if (o.kind_tag == ir.K_ARR_RESERVE) {
-    s = s.write("    ldr x0, [sp], #16\n    cmp w0, #0\n");
+    s = flat_in(f, ["x0"], s).write("    cmp w0, #0\n");
     s = ssa_trap_guard(s, CC_GE, "__fern_oob_abort");
     s = s.write("    mov w0, w0\n");
-    s = s.write(reserve_words(o) + "    bl __fern_arr_box\n    str xzr, [x0]\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write(reserve_words(o) + "    bl __fern_arr_box\n    str xzr, [x0]\n"));
     return s.need("heap");
   }
   if (o.kind_tag == ir.K_INNER_MUL_ADD_F64) {
-    return emit_inner_mul_add_f64(s);
+    return emit_inner_mul_add_f64(f, s);
   }
   if (ir.is_aes_gcm_op(o.kind_tag)) {
-    return emit_aes_gcm_op(o, s);
+    return emit_aes_gcm_op(o, f, s);
   }
   let kernel = ir.kernel_need(o.kind_tag);
   if (kernel != "") {
     s = s.need(kernel).need("heap");
-    let pops = "";
-    for k in 0..ir.kernel_arity(o.kind_tag) {
-      pops = "    ldr x" + util.i32_to_string(k) + ", [sp], #16\n" + pops;
-    }
-    return s.write(pops + "    bl " + ir.kernel_symbol(o.kind_tag) + "\n    str x0, [sp, #-16]!\n");
+    let regs: string[] = ["x0", "x1", "x2", "x3", "x4", "x5", "x6"];
+    s = flat_in(f, regs.truncate(ir.kernel_arity(o.kind_tag)), s);
+    return flat_out(f, "x0", s.write("    bl " + ir.kernel_symbol(o.kind_tag) + "\n"));
   }
   if (o.kind_tag == ir.K_OUTER_MUL_F64) {
-    return emit_outer_mul_f64(s);
+    return emit_outer_mul_f64(f, s);
   }
   if (o.kind_tag == ir.K_MEMCHR || o.kind_tag == ir.K_MEMCHR_BYTES) {
     let mlo = asmcore.fresh_label(s);
@@ -659,7 +647,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let mlo10 = asmcore.fresh_label(mlo9.state);
     let l_bytes = mlo10.name;
     s = mlo10.state;
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1", "x2"], s);
     if (o.kind_tag == ir.K_MEMCHR_BYTES) {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
@@ -673,7 +661,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.eq " + l_done + "\n");
       s = s.write("    add x2, x2, #1\n    b " + l_tail + "\n");
       s = s.write(l_none + ":\n    mov x2, #-1\n");
-      return s.write(l_done + ":\n    str x2, [sp, #-16]!\n");
+      return flat_out(f, "x2", s.write(l_done + ":\n"));
     }
     s = s.write("    cmp x2, x3\n    b.ge " + l_none + "\n");
     s = s.write("    add x5, x0, x2\n    add x6, x0, x3\n    sub x8, x6, #32\n");
@@ -715,11 +703,11 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    add x5, x5, #1\n    b " + l_bytes + "\n");
     s = s.write(l_hit + ":\n    sub x2, x5, x0\n    b " + l_done + "\n");
     s = s.write(l_none + ":\n    mov x2, #-1\n");
-    s = s.write(l_done + ":\n    str x2, [sp, #-16]!\n");
+    s = flat_out(f, "x2", s.write(l_done + ":\n"));
     return s;
   }
   if (o.kind_tag == ir.K_MISMATCH || o.kind_tag == ir.K_MISMATCH_BYTES || o.kind_tag == ir.K_MISMATCH_BYTES_STR) {
-    return emit_mismatch_arm64(o, s);
+    return emit_mismatch_arm64(o, f, s);
   }
   if (o.kind_tag == ir.K_RMEMCHR || o.kind_tag == ir.K_RMEMCHR_BYTES) {
     let rlo = asmcore.fresh_label(s);
@@ -741,7 +729,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let rlo9 = asmcore.fresh_label(rlo8.state);
     let r_lane = rlo9.name;
     s = rlo9.state;
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1", "x2"], s);
     if (o.kind_tag == ir.K_RMEMCHR_BYTES) {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
@@ -756,7 +744,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.eq " + r_done + "\n");
       s = s.write("    sub x2, x2, #1\n    b " + r_tail + "\n");
       s = s.write(r_none + ":\n    mov x2, #-1\n");
-      return s.write(r_done + ":\n    str x2, [sp, #-16]!\n");
+      return flat_out(f, "x2", s.write(r_done + ":\n"));
     }
     s = s.write("    dup v1.16b, w1\n");
     s = s.write("    cmp x2, #0\n    b.lt " + r_tail + "\n");
@@ -785,7 +773,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    cmp x4, x1\n    b.eq " + r_done + "\n");
     s = s.write("    sub x2, x2, #1\n    cmp x2, #0\n    b.ge " + r_loop + "\n");
     s = s.write(r_none + ":\n    mov x2, #-1\n");
-    s = s.write(r_done + ":\n    str x2, [sp, #-16]!\n");
+    s = flat_out(f, "x2", s.write(r_done + ":\n"));
     return s;
   }
   if (o.kind_tag == ir.K_COUNT_BYTE || o.kind_tag == ir.K_COUNT_BYTE_BYTES) {
@@ -798,7 +786,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let clo4 = asmcore.fresh_label(clo3.state);
     let c_done = clo4.name;
     s = clo4.state;
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1"], s);
     if (o.kind_tag == ir.K_COUNT_BYTE_BYTES) {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
@@ -812,7 +800,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
       s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w4, [x5]\n    cmp x4, x1\n    b.ne " + c_next + "\n");
       s = s.write("    add x7, x7, #1\n");
       s = s.write(c_next + ":\n    add x2, x2, #1\n    b " + c_tail + "\n");
-      return s.write(c_done + ":\n    str x7, [sp, #-16]!\n");
+      return flat_out(f, "x7", s.write(c_done + ":\n"));
     }
     let clo5 = asmcore.fresh_label(s);
     let c_wide = clo5.name;
@@ -846,11 +834,11 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    cmp x4, x1\n    b.ne " + c_next + "\n");
     s = s.write("    add x7, x7, #1\n");
     s = s.write(c_next + ":\n    add x5, x5, #1\n    b " + c_tail + "\n");
-    s = s.write(c_done + ":\n    str x7, [sp, #-16]!\n");
+    s = flat_out(f, "x7", s.write(c_done + ":\n"));
     return s;
   }
   if (o.kind_tag == ir.K_COUNT_BELOW_U64) {
-    return emit_count_below_u64_arm64(s);
+    return emit_count_below_u64_arm64(f, s);
   }
   if (o.kind_tag == ir.K_SCALE_F64) {
     let flo = asmcore.fresh_label(s);
@@ -862,7 +850,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let flo4 = asmcore.fresh_label(flo3.state);
     let sf_tail = flo4.name;
     s = flo4.state;
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1"], s);
     if (o.i32_imm == 1) {
       s = s.write("    mov x2, x0\n");
     } else {
@@ -879,12 +867,12 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(sf_loop + ":\n");
     s = s.write("    ldr d0, [x6], #8\n    fmul d0, d0, d1\n    str d0, [x7], #8\n");
     s = s.write("    subs x3, x3, #1\n    b.ne " + sf_loop + "\n");
-    s = s.write(sf_done + ":\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write(sf_done + ":\n"));
     s = s.need("heap");
     return s;
   }
   if (o.kind_tag == ir.K_STR_HASH) {
-    return str_hash_kernel(s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n"), 0i64, false).write("    str x2, [sp, #-16]!\n");
+    return flat_out(f, "x2", str_hash_kernel(flat_in(f, ["x0", "x1"], s), 0i64, false));
   }
   if (o.kind_tag == ir.K_BSD_SUM || o.kind_tag == ir.K_BSD_SUM_BYTES) {
     let blo = asmcore.fresh_label(s);
@@ -892,7 +880,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let blo2 = asmcore.fresh_label(blo.state);
     let b_done = blo2.name;
     s = blo2.state;
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1"], s);
     if (o.kind_tag == ir.K_BSD_SUM_BYTES) {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
@@ -909,7 +897,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    lsr x9, x1, #1\n    orr x1, x9, x1, lsl #15\n");
     s = s.write("    add x1, x1, x6\n    and x1, x1, #0xffff\n");
     s = s.write("    add x2, x2, #1\n    b " + b_loop + "\n");
-    s = s.write(b_done + ":\n    str x1, [sp, #-16]!\n");
+    s = flat_out(f, "x1", s.write(b_done + ":\n"));
     return s;
   }
   if (o.kind_tag == ir.K_COUNT_RUNS || o.kind_tag == ir.K_COUNT_RUNS_BYTES) {
@@ -920,7 +908,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let clo3 = asmcore.fresh_label(clo2.state);
     let c_done = clo3.name;
     s = clo3.state;
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1", "x2"], s);
     if (o.kind_tag == ir.K_COUNT_RUNS_BYTES) {
       s = s.write("    ldr x3, [x0]\n    add x0, x0, #8\n");
     } else {
@@ -942,45 +930,45 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(c_flag + ":\n");
     s = s.write("    bic x10, x9, x7\n    add x8, x8, x10\n    mov x9, x7\n");
     s = s.write("    add x1, x1, #1\n    b " + c_loop + "\n");
-    s = s.write(c_done + ":\n    str x8, [sp, #-16]!\n");
+    s = flat_out(f, "x8", s.write(c_done + ":\n"));
     return s;
   }
   if (o.kind_tag == ir.K_SCAN_SET || o.kind_tag == ir.K_SCAN_SET_BYTES) {
-    return emit_scan_set(o, s);
+    return emit_scan_set(o, f, s);
   }
   if (o.kind_tag == ir.K_SCAN_MASKS || o.kind_tag == ir.K_SCAN_MASKS_BYTES) {
-    return s.write(scan_set_operands(o) + "    bl __fern_scan_masks\n    str x1, [sp, #-16]!\n").need("scan_masks");
+    return flat_out(f, "x1", scan_set_operands(o, f, s).write("    bl __fern_scan_masks\n")).need("scan_masks");
   }
   if (o.kind_tag == ir.K_STR_FROM_BYTES_RANGE && !ir.is_packed(o)) {
     let loop_label = asmcore.fresh_label(s);
     let done_label = asmcore.fresh_label(loop_label.state);
     s = done_label.state;
-    s = s.write("    ldr x0, [sp], #16\n    ldr x3, [x0]\n    add x0, x0, #8\n    mov x2, #0\n    mov w1, #0\n");
+    s = flat_in(f, ["x0"], s).write("    ldr x3, [x0]\n    add x0, x0, #8\n    mov x2, #0\n    mov w1, #0\n");
     s = s.write(loop_label.name + ":\n    cmp x2, x3\n    b.ge " + done_label.name + "\n");
     s = s.write("    add x5, x0, x2, lsl #3\n    ldrb w6, [x5]\n    add w1, w1, w6\n    add x2, x2, #1\n    b " + loop_label.name + "\n");
-    return s.write(done_label.name + ":\n    sxtw x1, w1\n    str x1, [sp, #-16]!\n");
+    return flat_out(f, "x1", s.write(done_label.name + ":\n    sxtw x1, w1\n"));
   }
   if (o.kind_tag == ir.K_UTF8_BLOCKS) {
     s = s.need("utf8_blocks");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl __fern_utf8_blocks\n");
-    return s.write("    str x0, [sp, #-16]!\n");
+    s = flat_in(f, ["x0", "x1", "x2"], s).write("    bl __fern_utf8_blocks\n");
+    return flat_out(f, "x0", s);
   }
   if (o.kind_tag == ir.K_SUM_BYTES || o.kind_tag == ir.K_SUM_BYTES_ARRAY) {
     s = s.need("sum_bytes");
-    s = s.write("    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0"], s);
     if (o.kind_tag == ir.K_SUM_BYTES_ARRAY) {
       s = s.write("    ldr x6, [x0]\n    add x8, x0, #8\n    bl __fern_sum_bytes_data\n");
     } else {
       s = s.write("    bl __fern_sum_bytes\n");
     }
-    s = s.write("    sxtw x0, w0\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write("    sxtw x0, w0\n"));
     return s;
   }
   if (o.kind_tag == ir.K_CRC32_CKSUM_ARRAY && !ir.is_packed(o)) {
     let loop_label = asmcore.fresh_label(s);
     let done_label = asmcore.fresh_label(loop_label.state);
     s = done_label.state;
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    ldr x6, [x1]\n    add x1, x1, #8\n    mov x2, #0\n");
+    s = flat_in(f, ["x0", "x1"], s).write("    ldr x6, [x1]\n    add x1, x1, #8\n    mov x2, #0\n");
     s = s.write("    movz w5, #0x1db7\n    movk w5, #0x04c1, lsl #16\n");
     s = s.write(loop_label.name + ":\n    cmp x2, x6\n    b.ge " + done_label.name + "\n");
     s = s.write("    add x3, x1, x2, lsl #3\n    ldrb w3, [x3]\n    eor w0, w0, w3, lsl #24\n");
@@ -988,7 +976,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
       s = s.write("    asr w4, w0, #31\n    and w4, w4, w5\n    lsl w0, w0, #1\n    eor w0, w0, w4\n");
     }
     s = s.write("    add x2, x2, #1\n    b " + loop_label.name + "\n");
-    return s.write(done_label.name + ":\n    sxtw x0, w0\n    str x0, [sp, #-16]!\n");
+    return flat_out(f, "x0", s.write(done_label.name + ":\n    sxtw x0, w0\n"));
   }
   if (ir.is_crc32_op(o.kind_tag)) {
     let kernel = "crc32_cksum";
@@ -998,13 +986,13 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     } else {
       s = s.need("crc32_cksum");
     }
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1"], s);
     if (o.kind_tag == ir.K_CRC32_CKSUM_ARRAY || o.kind_tag == ir.K_CRC32_IEEE_ARRAY) {
       s = s.write("    ldr x6, [x1]\n    add x7, x1, #8\n    bl __fern_" + kernel + "_data\n");
     } else {
       s = s.write("    bl __fern_" + kernel + "\n");
     }
-    s = s.write("    sxtw x0, w0\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write("    sxtw x0, w0\n"));
     return s;
   }
   if (o.kind_tag == ir.K_ASCII_RUN) {
@@ -1023,7 +1011,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     let alo7 = asmcore.fresh_label(alo6.state);
     let a_done = alo7.name;
     s = alo7.state;
-    s = s.write("    ldr x2, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x2"], s);
     s = s.write("    ldr x3, [x0, #8]\n    ldr x0, [x0]\n");
     s = s.write("    cmp x2, #0\n    b.ge " + a_clamped + "\n    mov x2, #0\n");
     s = s.write(a_clamped + ":\n");
@@ -1056,53 +1044,7 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    add x5, x5, #1\n    b " + a_tail + "\n");
     s = s.write(a_hit + ":\n    sub x2, x5, x0\n    b " + a_done + "\n");
     s = s.write(a_none + ":\n    mov x2, x3\n");
-    s = s.write(a_done + ":\n    str x2, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_BYTES) {
-    if (ir.is_packed(o)) {
-      s = s.need("str_bytes_u8");
-      return s.write("    bl __fn___fern_str_bytes_u8\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    }
-    s = s.need("str_bytes");
-    s = s.write("    bl __fn___fern_str_bytes\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_SPLIT) {
-    s = s.need("str_split");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_str_split\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_TO_UPPER || o.kind_tag == ir.K_STR_TO_LOWER) {
-    let cfn = "__fn___fern_str_to_upper";
-    if (o.kind_tag == ir.K_STR_TO_LOWER) {
-      cfn = "__fn___fern_str_to_lower";
-    }
-    s = s.need("str_case");
-    s = s.write("    bl " + cfn + "\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_REPEAT) {
-    s = s.need("str_repeat");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_str_repeat\n    add sp, sp, #32\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_TRIM) {
-    s = s.need("str_trim");
-    s = s.write("    bl __fn___fern_str_trim\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_REPLACE) {
-    s = s.need("str_replace");
-    s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
-    s = s.write("    str x2, [sp, #-16]!\n    str x1, [sp, #-16]!\n    str x0, [sp, #-16]!\n    bl __fn___fern_str_replace\n    add sp, sp, #48\n    str x0, [sp, #-16]!\n");
-    return s;
-  }
-  if (o.kind_tag == ir.K_STR_LINES) {
-    s = s.need("str_lines");
-    s = s.write("    bl __fn___fern_str_lines\n    add sp, sp, #16\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x2", s.write(a_done + ":\n"));
     return s;
   }
   ircore.unsupported_op_refuse(o.kind_tag, "arm64");
@@ -1111,11 +1053,11 @@ function emit_str_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
 
 // A set that is not a constant goes to __fern_scan_set, which builds the two
 // nibble tables of the set at run time.
-function emit_scan_set(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_scan_set(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   if (ir.is_block_scan_set(o)) {
-    return emit_scan_set_blocks(o, s);
+    return emit_scan_set_blocks(o, f, s);
   }
-  return s.write(scan_set_operands(o) + "    bl __fern_scan_set\n    str x1, [sp, #-16]!\n").need("scan_set");
+  return flat_out(f, "x1", scan_set_operands(o, f, s).write("    bl __fern_scan_set\n")).need("scan_set");
 }
 
 function movz_text_ok(text: string): boolean {
@@ -1515,7 +1457,7 @@ function ssa_emit_tail_call(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, pos: so
   }
   s = ssa_parallel_moves(srcs, dsts, asmcore.ssa_x0_forget(s));
   if (pos.line > 0) {
-    s = asmcore.ssa_line_loc(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LINE, result: -1, args: [], imm: pos.line, str: pos.col, counted: false }, s);
+    s = asmcore.ssa_line_loc(pos, s);
   }
   return ssa_exit(fr, s, target);
 }
@@ -4035,6 +3977,9 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
   if (asmcore.ssa_open_call(op)) {
     return asmcore.ssa_open_marks(op, s);
   }
+  if (asmcore.ssa_string_need(op) != "") {
+    return s.need(asmcore.ssa_string_need(op));
+  }
   return match (op) {
     "str_concat" => s.need("str_concat"),
     "str_eq" => s.need("str_eq"),
@@ -5443,7 +5388,7 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
     return ssa_agg_lit(ins, reg_of, s);
   }
   if (k == ssa.LINE) {
-    return asmcore.ssa_line_loc(ins, s);
+    return asmcore.ssa_line_loc(sourcepos.SourcePos { line: ins.imm, col: ins.str, scope: 0 }, s);
   }
   if (ssa_lane_arm_at(ins, fr)) {
     return ssa_lane_arm(ins, reg_of, fr.imm, s);
@@ -6450,7 +6395,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
   let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
-  if (util.verify_on()) {
+  if (util.verify_on() && util.checks_on(s.switches.quick)) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }
   let order = ssa_emit_order(f, fr_plain, reg_of);
@@ -6572,7 +6517,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
       s = ssa_term(f, if (early) { fr_early } else { fr }, blk, reg_of, lp, next, fu, s);
     }
   }
-  s = asmcore.dbg_label(s, dbg, fn_label, end);
+  s = asmcore.close_inlines(asmcore.dbg_label(s, dbg, fn_label, end));
   if (split.early.len() > 0) {
     s = ssa_cfi(s, 8, "", 0);
   }
@@ -6843,17 +6788,13 @@ pub function emit_function_via_ir_named(r: irtables.LowerResult, selected: physi
 }
 
 // fern-lint: allow cyclomatic-complexity
-function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asmcore.EmitState {
-  if (ir.native_word_identity(o.kind_tag)) {
-    return s;
-  }
-
+function emit_flat_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   if (o.kind_tag == ir.K_MEMCPY) {
-    s = emit_arm64_op_memcpy(s);
+    s = emit_arm64_op_memcpy(f, s);
   } else if (o.kind_tag == ir.K_MEMSET) {
-    s = emit_arm64_op_memset(s);
+    s = emit_arm64_op_memset(f, s);
   } else if (o.kind_tag == ir.K_FREE) {
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0", "x1"], s);
     let owned = s.leak_check && s.rt_owned_allocs;
     if (owned) {
       s = lc_rt_req_free(s);
@@ -6862,70 +6803,70 @@ function emit_stack_op(o: ir.Op, r: irtables.Lowered, s: asmcore.EmitState): asm
     if (owned) {
       s = lc_rt_uncount(s, "__fern_lc_free_bytes", "__fern_lc_free_count");
     }
-    s = s.write("    mov x0, #0\n    str x0, [sp, #-16]!\n");
+    s = flat_const(f, 0i64, s);
     s = s.need("heap");
   } else if (ir.is_str_op_kind(o.kind_tag)) {
-    s = emit_str_op(o, s);
+    s = emit_str_op(o, f, s);
   } else if (o.kind_tag == ir.K_PROC_FORK) {
     s = s.need("proc_fork").need("heap");
     s = s.write("    bl __fn___fern_proc_fork\n");
     s = arm64_fork_mark(s);
-    s = s.write("    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s);
   } else if (o.kind_tag == ir.K_WORKER_REGION) {
     s = s.need("worker_region");
-    s = s.write("    bl __fn___fern_worker_region\n    ldr x1, [sp], #16\n");
+    s = flat_push(f, s).write("    bl __fn___fern_worker_region\n    ldr x1, [sp], #16\n");
     s = arm64_worker_region_size(s);
     s = arm64_worker_region_census(s);
-    s = s.write("    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s);
   } else if (o.kind_tag == ir.K_WORKER_EXIT) {
     s = s.need("worker_exit");
-    s = s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    str x1, [x0]\n");
+    s = flat_in(f, ["x0", "x1"], s).write("    str x1, [x0]\n");
     s = arm64_worker_exit_census(s);
-    s = s.write("    bl __fn___fern_worker_exit\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write("    bl __fn___fern_worker_exit\n"));
   } else if (o.kind_tag == ir.K_WORKER_REAP) {
     s = s.need("worker_regions");
-    s = s.write("    ldr x0, [sp], #16\n");
+    s = flat_in(f, ["x0"], s);
     s = arm64_worker_reap_census(s);
     if (s.rc_free_debug) {
       s = s.write(quar_addr("x1", "__fern_forget_lo") + "    str x0, [x1]\n    ldr x2, [x0, #40]\n    add x2, x2, x0\n" + quar_addr("x1", "__fern_forget_hi") + "    str x2, [x1]\n");
     }
-    s = s.write("    ldr x0, [x0]\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s.write("    ldr x0, [x0]\n"));
   } else if (o.kind_tag == ir.K_WORKER_UNMAP) {
-    s = emit_arm64_worker_unmap(s);
+    s = emit_arm64_worker_unmap(f, s);
   } else if (o.kind_tag == ir.K_HEAP_BUMP_BYTES) {
-    s = emit_arm64_op_heap_bump_bytes(o, s);
+    s = emit_arm64_op_heap_bump_bytes(f, s);
   } else if (o.kind_tag == ir.K_HEAP_ALLOC_COUNT) {
-    s = emit_arm64_op_heap_alloc_count(o, s);
+    s = emit_arm64_op_heap_alloc_count(f, s);
   } else if (o.kind_tag == ir.K_STACK_LEFT) {
-    s = emit_arm64_op_stack_left(s);
+    s = emit_arm64_op_stack_left(f, s);
   } else if (o.kind_tag == ir.K_HEAP_MARK) {
     s = s.need("heap");
     s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
     s = arm64_copy_words(s, "__fern_freelist", "__fern_freelist_shadow", 65536);
     s = arm64_copy_words(s, "__fern_large_freelist", "__fern_large_freelist_shadow", 2560);
-    s = s.write("    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", s);
   } else if (o.kind_tag == ir.K_HEAP_RELEASE_TO) {
-    s = emit_arm64_op_heap_release_to(o, s);
+    s = emit_arm64_op_heap_release_to(f, s);
   } else if (o.kind_tag == ir.K_HEAP_ADOPT) {
-    s = emit_arm64_op_heap_adopt(o, s);
+    s = emit_arm64_op_heap_adopt(f, s);
   } else if (o.kind_tag == ir.K_VG_REQUEST) {
-    s = s.write("    ldr x4, [sp], #16\n    mov x3, #0\n    ror x12, x12, #3\n    ror x12, x12, #13\n    ror x12, x12, #51\n    ror x12, x12, #61\n    orr x10, x10, x10\n    str x3, [sp, #-16]!\n");
+    s = flat_out(f, "x3", flat_in(f, ["x4"], s).write("    mov x3, #0\n    ror x12, x12, #3\n    ror x12, x12, #13\n    ror x12, x12, #51\n    ror x12, x12, #61\n    orr x10, x10, x10\n"));
   } else if (o.kind_tag == ir.K_SIGNAL_TAKEN) {
-    s = s.write("    ldr x0, [sp], #16\n    bl __fern_signal_taken\n    str x0, [sp, #-16]!\n");
+    s = flat_out(f, "x0", flat_in(f, ["x0"], s).write("    bl __fern_signal_taken\n"));
     s = s.need("signal_taken");
   } else if (o.kind_tag == ir.K_DYN_BOX) {
-    s = emit_arm64_op_dyn_box(o, s);
+    s = emit_arm64_op_dyn_box(o, f, s);
   } else {
     ircore.flat_arm_missing(o);
   }
   return s;
 }
 
-function emit_arm64_op_memset(s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_memset(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let tag = asmcore.fresh_label(s);
   s = tag.state;
   let t = tag.name;
-  s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1", "x2"], s);
   s = san_bulk_check(s, false);
   // The op is a call for the register allocator, so v16 is free. The last
   // store of a fill of 16 bytes or more ends at the end of the range, and
@@ -6940,7 +6881,7 @@ function emit_arm64_op_memset(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    strb w1, [x0], #1\n    sub x2, x2, #1\n");
   s = s.write("    b " + tag.name + "ms\n");
   s = s.write(tag.name + "msd:\n");
-  return s.write("    mov x0, #0\n    str x0, [sp, #-16]!\n");
+  return flat_const(f, 0i64, s);
 }
 
 function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -7088,118 +7029,68 @@ function ssa_flat_op(ins: ssa.SInst, reg_of: i32[], r: irtables.Lowered, imm: ss
     return ssa_buf_call(ins, reg_of, asmcore.buf_table_helper(r.ops[ins.imm].kind_tag, ir.is_packed(r.ops[ins.imm])), s);
   }
   s = asmcore.ssa_x0_forget(s);
-  let outer = s.capture;
-  let h = buf_new(256);
-  s = emit_stack_op(r.ops[ins.imm], r, asmcore.EmitState { ...s, capture: h });
-  let arm = buf_take(h);
-  buf_free(h);
-  s = asmcore.EmitState { ...s, capture: outer };
-  let pops = ssa_leading_pops(arm, ins.args.len());
-  let order = ssa_pop_order(ins, reg_of, pops);
-  if (order.len() != pops.len()) {
-    pops = [];
-    order = [];
-  }
-  let stacked = ins.args.len() - pops.len();
-  for i in 0..stacked {
-    s = ssa_push_operand(reg_of, ins.args[i], i * 16, s);
-  }
-  for k in order {
-    s = ssa_load_pushed(reg_of, ins.args[ins.args.len() - 1 - k], pops[k], stacked * 16, s);
-  }
-  let body = slice_unchecked(arm, ssa_pops_len(pops), arm.len()).to_owned();
-  let result = ssa_trailing_push(body);
-  if (result != "") {
-    s = s.write(slice_unchecked(body, 0, body.len() - ssa_push_line(result).len()).to_owned());
-    return ssa_store(reg_of, ins.result, result, asmcore.ssa_x0_forget(s));
-  }
-  s = s.write(body + "    ldr x0, [sp], #16\n");
-  return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+  return emit_flat_op(r.ops[ins.imm], Flat { ins: ins, reg_of: reg_of }, s);
 }
 
-function ssa_pop_line(reg: string): string {
-  return "    ldr " + reg + ", [sp], #16\n";
-}
+// The operands and the result of a flat op.
+struct Flat { ins: ssa.SInst, reg_of: i32[] }
 
-function ssa_push_line(reg: string): string {
-  return "    str " + reg + ", [sp, #-16]!\n";
-}
-
-function ssa_pops_len(pops: string[]): i32 {
-  let n = 0;
-  for p in pops {
-    n += ssa_pop_line(p).len();
-  }
-  return n;
-}
-
-function ssa_leading_pops(arm: string, limit: i32): string[] {
-  let out: string[] = [];
-  let at = 0;
-  while (out.len() < limit) {
-    let reg = ssa_line_reg(arm, at, "    ldr x", ", [sp], #16\n");
-    if (reg == "") {
-      return out;
+// Puts operand i in regs[i]. The operands go through the stack when their
+// moves make a cycle.
+function flat_in(f: Flat, regs: string[], s: asmcore.EmitState): asmcore.EmitState {
+  let order = ssa_load_order(f, regs);
+  if (order.len() == regs.len()) {
+    for k in order {
+      s = ssa_load(f.reg_of, f.ins.args[k], regs[k], s);
     }
-    out = out.append(reg);
-    at += ssa_pop_line(reg).len();
+    return s;
   }
-  return out;
+  s = flat_push(f, s);
+  let k = regs.len() - 1;
+  while (k >= 0) {
+    s = s.write("    ldr " + regs[k] + ", [sp], #16\n");
+    k -= 1;
+  }
+  return s;
 }
 
-function ssa_trailing_push(body: string): string {
-  let at = body.len() - 1;
-  if (at < 0 || body[at] != 10) {
-    return "";
+// Pushes each operand, for an arm that makes a call before it reads them. The
+// last operand is on the top of the stack.
+function flat_push(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
+  for i in 0..f.ins.args.len() {
+    s = ssa_push_operand(f.reg_of, f.ins.args[i], i * 16, s);
   }
-  at -= 1;
-  while (at >= 0 && body[at] != 10) {
-    at -= 1;
-  }
-  let reg = ssa_line_reg(body, at + 1, "    str x", ", [sp, #-16]!\n");
-  if (reg == "" || at + 1 + ssa_push_line(reg).len() != body.len()) {
-    return "";
-  }
-  return reg;
+  return s;
 }
 
-function ssa_line_reg(text: string, at: i32, prefix: string, suffix: string): string {
-  if (at + prefix.len() > text.len()) {
-    return "";
-  }
-  if (!util.str_eq_at(text, at, prefix)) {
-    return "";
-  }
-  let end = at + prefix.len();
-  while (end < text.len() && text[end] >= 48 && text[end] <= 57) {
-    end += 1;
-  }
-  if (end == at + prefix.len() || end + suffix.len() > text.len()) {
-    return "";
-  }
-  if (!util.str_eq_at(text, end, suffix)) {
-    return "";
-  }
-  return "x" + slice_unchecked(text, at + prefix.len(), end);
+// The result is in `reg`.
+function flat_out(f: Flat, reg: string, s: asmcore.EmitState): asmcore.EmitState {
+  return ssa_store(f.reg_of, f.ins.result, reg, asmcore.ssa_x0_forget(s));
 }
 
-function ssa_pop_order(ins: ssa.SInst, reg_of: i32[], pops: string[]): i32[] {
+function flat_const(f: Flat, value: i64, s: asmcore.EmitState): asmcore.EmitState {
+  s = asmcore.ssa_x0_forget(s);
+  if (f.reg_of[f.ins.result] == -1) {
+    return s;
+  }
+  return ssa_imm_to(value, f.reg_of[f.ins.result], s);
+}
+
+// The positions of the operands in an order in which each load overwrites no
+// operand that a later load reads. It is short when there is no such order.
+function ssa_load_order(f: Flat, regs: string[]): i32[] {
   let srcs: string[] = [];
-  for k in 0..pops.len() {
-    let v = ins.args[ins.args.len() - 1 - k];
-    let src = "";
-    if (reg_of[v] >= 0) {
-      src = ssa_reg(reg_of[v]);
-    }
-    srcs = srcs.append(src);
+  for v in f.ins.args {
+    srcs = srcs.append(if (f.reg_of[v] >= 0) { ssa_reg(f.reg_of[v]) } else { "" });
   }
-  let done = __alloc_bool(pops.len());
+  let done = __alloc_bool(regs.len());
   let order: i32[] = [];
   let progressed = true;
-  while (progressed && order.len() < pops.len()) {
+  while (progressed && order.len() < regs.len()) {
     progressed = false;
-    for i in 0..pops.len() {
-      if (!done[i] && !asmcore.ssa_still_read(srcs, done, pops[i], i)) {
+    for j in 0..regs.len() {
+      let i = regs.len() - 1 - j;
+      if (!done[i] && !asmcore.ssa_still_read(srcs, done, regs[i], i)) {
         order = order.append(i);
         done = done.with(i, true);
         progressed = true;
@@ -7234,14 +7125,14 @@ function ssa_load_helper_args(reg_of: i32[], args: i32[], s: asmcore.EmitState):
   return ssa_parallel_moves(srcs, dsts, s);
 }
 
-function emit_arm64_op_memcpy(s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_memcpy(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let tag = asmcore.fresh_label(s);
   let t = tag.name;
-  s = tag.state.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1", "x2"], tag.state);
   s = san_bulk_check(s, true);
   // The op is a call for the register allocator, so v16 and v17 are free.
   s = arm64_copy_bytes_wide(s, CopyRegs { dst: "x0", src: "x1", n: "x2", tmp: "x4", src_end: "x9", dst_end: "x10" }, t + "mcv", t + "mc", t + "mct", t + "mcb", t + "mcd");
-  s = s.write("    mov x0, #0\n    str x0, [sp, #-16]!\n");
+  s = flat_const(f, 0i64, s);
 
   return s;
 }
@@ -7290,33 +7181,33 @@ function mov_imm64(reg: string, value: i64): string {
   return out;
 }
 
-function emit_arm64_op_heap_bump_bytes(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_heap_bump_bytes(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
   s = s.write("    adrp x0, __fern_heap_ptr\n    add x0, x0, :lo12:__fern_heap_ptr\n    ldr x0, [x0]\n");
   s = s.write("    adrp x1, __fern_heap_base\n    add x1, x1, :lo12:__fern_heap_base\n    ldr x1, [x1]\n");
   s = s.write("    sub x2, x0, x1\n");
   s = s.write("    cmp x0, #0\n");
   s = s.write("    csel x2, x2, xzr, ne\n");
-  s = s.write("    str x2, [sp, #-16]!\n");
+  s = flat_out(f, "x2", s);
 
   return s;
 }
 
 // A stack pointer outside the stack that the start code mapped gives -1.
-function emit_arm64_op_stack_left(s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_stack_left(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   if (!asmcore.owns_stack(s)) {
-    return s.write("    mov x0, #-1\n    str x0, [sp, #-16]!\n");
+    return flat_const(f, -1i64, s);
   }
   s = s.write("    adrp x0, __fern_stack_top\n    add x0, x0, :lo12:__fern_stack_top\n    ldr x0, [x0]\n    mov x1, sp\n    sub x0, x1, x0\n");
-  s = s.write(mov_imm64("x1", asmcore.max_owned_stack_depth() as i64) + "    add x0, x0, x1\n    cmp x0, x1\n    csinv x0, x0, xzr, ls\n    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s.write(mov_imm64("x1", asmcore.max_owned_stack_depth() as i64) + "    add x0, x0, x1\n    cmp x0, x1\n    csinv x0, x0, xzr, ls\n"));
   return s;
 }
 
-function emit_arm64_op_heap_alloc_count(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_heap_alloc_count(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
   s = s.need("alloc_count");
   s = s.write("    adrp x0, __fern_alloc_count\n    add x0, x0, :lo12:__fern_alloc_count\n    ldr x0, [x0]\n");
-  s = s.write("    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s);
 
   return s;
 }
@@ -7336,11 +7227,10 @@ function arm64_zero_words(s: asmcore.EmitState, dst: string, n: i32): asmcore.Em
 
 // The cursor and the end move into [start, end), and both free lists are
 // zeroed so no block outside the region is handed out again.
-function emit_arm64_op_heap_adopt(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
   s = s.need("heap_adopt");
-  s = s.write("    ldr x1, [sp], #16\n");
-  s = s.write("    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1"], s);
   s = s.write("    sub x1, x1, x0\n" + rawmap_carve("x1", "x0") + "    add x1, x0, x1\n");
   let move = asmcore.fresh_label(s);
   let keep = asmcore.fresh_label(move.state);
@@ -7363,7 +7253,7 @@ function emit_arm64_op_heap_adopt(o: ir.Op, s: asmcore.EmitState): asmcore.EmitS
   s = s.write("    adrp x2, __fern_fork_mark\n    add x2, x2, :lo12:__fern_fork_mark\n    str xzr, [x2]\n");
   s = arm64_zero_freelist(s);
   s = arm64_zero_words(s, "__fern_large_freelist", 2560);
-  s = s.write("    str xzr, [sp, #-16]!\n");
+  s = flat_const(f, 0i64, s);
   return s;
 }
 
@@ -7516,10 +7406,10 @@ function arm64_worker_reap_census(s: asmcore.EmitState): asmcore.EmitState {
 // records their reclamation. No unmapped box enters a parent free list. The
 // count is signed: a body that frees boxes of the parent's image frees more
 // than it allocates.
-function emit_arm64_worker_unmap(s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_worker_unmap(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("worker_unmap");
   s = s.need("worker_regions");
-  s = s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0", "x1", "x2"], s);
   if (s.rc_free_debug) {
     s = s.write(quar_addr("x5", "__fern_forget_lo") + "    str xzr, [x5]\n" + quar_addr("x5", "__fern_forget_hi") + "    str xzr, [x5]\n");
   }
@@ -7541,15 +7431,15 @@ function emit_arm64_worker_unmap(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("    ldr x2, [x1]\n    add x2, x2, x4\n    str x2, [x1]\n");
     s = s.write(done.name + ":\n");
   }
-  return s.write("    str x0, [sp, #-16]!\n");
+  return flat_out(f, "x0", s);
 }
 
-function emit_arm64_op_heap_release_to(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_heap_release_to(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   let hro = asmcore.fresh_label(s);
   let hr_done = hro.name;
   s = hro.state;
   s = s.need("heap");
-  s = s.write("    ldr x0, [sp], #16\n");
+  s = flat_in(f, ["x0"], s);
   s = s.write("    cbz x0, " + hr_done + "\n");
   s = s.write("    adrp x1, __fern_heap_ptr\n    add x1, x1, :lo12:__fern_heap_ptr\n");
   if (s.harden) {
@@ -7567,7 +7457,7 @@ function emit_arm64_op_heap_release_to(o: ir.Op, s: asmcore.EmitState): asmcore.
   s = arm64_copy_words(s, "__fern_freelist_shadow", "__fern_freelist", 65536);
   s = arm64_copy_words(s, "__fern_large_freelist_shadow", "__fern_large_freelist", 2560);
   s = s.write(hr_done + ":\n");
-  s = s.write("    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s);
 
   return s;
 }
@@ -7706,12 +7596,11 @@ function emit_dyn_dispatch_chain(arms: string, args: asmcore.DynArg[], own s: as
   return s;
 }
 
-function emit_arm64_op_dyn_box(o: ir.Op, own s: asmcore.EmitState): asmcore.EmitState {
+function emit_arm64_op_dyn_box(o: ir.Op, f: Flat, own s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
-  s = s.write("    mov x0, #1\n    bl __fern_rec_box\n");
+  s = flat_push(f, s).write("    mov x0, #1\n    bl __fern_rec_box\n");
   s = s.write(mov_tag("w2", asmcore.shape_tag(s, o.str)) + "    stur w2, [x0, #-4]\n");
-  s = s.write("    ldr x1, [sp], #16\n    str x1, [x0]\n");
-  s = s.write("    str x0, [sp, #-16]!\n");
+  s = flat_out(f, "x0", s.write("    ldr x1, [sp], #16\n    str x1, [x0]\n"));
 
   return s;
 }
@@ -8190,6 +8079,55 @@ function emit_startup_failure(s: asmcore.EmitState, label: string, msg: string):
   return s.write("    mov x0, #134\n    mov x8, #94\n").svc(94);
 }
 
+// The functions of a unit, ready for emission.
+struct Bodies { funcs: ast.FuncDecl[], cache: irtables.LowerResult[], physical: physicalbody.Collection, pre: asmcore.Prelift[], vgate: irverifygate.Gate, globl_defs: boolean }
+
+// Emits the functions between the first bound and the last one. This process
+// emits the first part, and a worker emits each other part.
+function emit_bodies(work: Bodies, bounds: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let running: worker.Worker[asmcore.Part][] = [];
+  if (bounds.len() > 2) {
+    let source = asmcore.part_source(s);
+    for i in 1..bounds.len() - 1 {
+      let from = bounds[i];
+      let to = bounds[i + 1];
+      running = running.append(worker.spawn((): asmcore.Part => emit_part(work, source, from, to)));
+    }
+  }
+  s = emit_range(work, bounds[0], bounds[1], s);
+  for w in running {
+    match (w.outcome()) {
+      Joined(part) => {
+        s = asmcore.with_part(s, part);
+      },
+      Ended(status) => {
+        exit(status);
+      }
+    }
+  }
+  return s;
+}
+
+function emit_part(work: Bodies, source: asmcore.PartSource, from: i32, to: i32): asmcore.Part {
+  let s = asmcore.part_state(source);
+  return asmcore.part_of(emit_range(Bodies { ...work, vgate: irverifygate.with_memo(work.vgate, s.memo) }, from, to, s));
+}
+
+function emit_range(work: Bodies, from: i32, to: i32, s: asmcore.EmitState): asmcore.EmitState {
+  for fi in from..to {
+    let r = ircore.produced(work.cache, fi, work.funcs[fi]);
+    if (r.superseded) {
+      continue;
+    }
+    if (work.globl_defs) {
+      let label = "__fn_" + asmcore.sanitize_label(parser.decl_key(work.funcs[fi]));
+      s = s.write(".globl " + label + "\n.globl " + label + ".k\n");
+    }
+    s = emit_function_via_ir_pre(r, physicalbody.select(work.physical, fi), s.prelift(work.pre, fi, r), work.funcs[fi], s, work.vgate);
+  }
+  return s;
+}
+
 pub function emit_body(mod: parser.Module, s: asmcore.EmitState, darwin: boolean, cache: irtables.LowerResult[], physical: physicalbody.Collection): asmcore.EmitState {
   s = asmcore.with_funcs(s, mod.funcs);
   if (asmcore.process_entry(s)) {
@@ -8199,17 +8137,13 @@ pub function emit_body(mod: parser.Module, s: asmcore.EmitState, darwin: boolean
     s = s.write("    .globl _start\n    .section .bss\n__fern_bss_start:\n");
   }
   s = s.write("    .text\n");
-  let vgate = irverifygate.with_memo(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(mod.funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let unit = asmcore.unit_leaves(mod, 0, mod.funcs.len(), cache, s.kinds);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, 0, mod.funcs.len(), cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, 0, mod.funcs.len(), cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  for fi in 0..mod.funcs.len() {
-    let r = ircore.produced(cache, fi, mod.funcs[fi]);
-    if (!r.superseded) {
-      s = emit_function_via_ir_pre(r, physicalbody.select(physical, fi), s.prelift(unit.pre, fi, r), mod.funcs[fi], s, vgate);
-    }
-  }
+  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: false };
+  s = emit_bodies(work, asmcore.body_bounds(s, cache, 0, mod.funcs.len(), irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);
@@ -8606,7 +8540,7 @@ pub function emit_runtime_module(m: parser.Module, lowered: physicalbody.Lowered
   let unit = asmcore.unit_leaves(m, 0, fns.len(), bodies, s.kinds);
   let fabi = asmcore.unit_float_abi(m, 0, fns.len(), bodies);
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(m, 0, fns.len(), bodies)), leaves: unit.leaves, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let vgate = irverifygate.with_memo(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate_unreported(irtables.fn_sig_index(fns, m.funcs, bodies), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   s = asmcore.export_runtime_fns(s, fns);
   for i in 0..fns.len() {
     if (!s.has_named(fns[i].name)) {
@@ -14413,27 +14347,24 @@ function a64_ghash(s: asmcore.EmitState): string {
     + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n.Lgh_bad:\n    b __fern_slice_abort\n" + a64_ghash_mul() + "    .size __fern_ghash, .-__fern_ghash\n";
 }
 
-function emit_aes_gcm_op(o: ir.Op, s: asmcore.EmitState): asmcore.EmitState {
+function emit_aes_gcm_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("aes_gcm").need("heap");
   if (o.kind_tag == ir.K_AES_EXPAND_KEY) {
-    return s.write("    ldr x0, [sp], #16\n    bl __fern_aes_expand_key\n    str x0, [sp, #-16]!\n");
+    return flat_out(f, "x0", flat_in(f, ["x0"], s).write("    bl __fern_aes_expand_key\n"));
   }
   if (o.kind_tag == ir.K_AES_GCM_SEAL_INTO || o.kind_tag == ir.K_AES_GCM_OPEN_INTO) {
     let fused: string = if (o.kind_tag == ir.K_AES_GCM_SEAL_INTO) { "__fern_aes_gcm_seal_into" } else { "__fern_aes_gcm_open_into" };
-    let pops = "";
-    for i in 0..9 {
-      pops = pops + "    ldr x" + util.i32_to_string(8 - i) + ", [sp], #16\n";
-    }
-    return s.write(pops + "    bl " + fused + "\n    str x0, [sp, #-16]!\n");
+    let regs: string[] = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7", "x8"];
+    return flat_out(f, "x0", flat_in(f, regs, s).write("    bl " + fused + "\n"));
   }
   if (o.kind_tag == ir.K_AES_DEC_BLOCKS) {
-    return s.write("    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl __fern_aes_dec_blocks\n    str x0, [sp, #-16]!\n");
+    return flat_out(f, "x0", flat_in(f, ["x0", "x1"], s).write("    bl __fern_aes_dec_blocks\n"));
   }
   let callee = "__fern_aes_ctr32";
   if (o.kind_tag == ir.K_GHASH) {
     callee = "__fern_ghash";
   }
-  return s.write("    ldr x2, [sp], #16\n    ldr x1, [sp], #16\n    ldr x0, [sp], #16\n    bl " + callee + "\n    str x0, [sp, #-16]!\n");
+  return flat_out(f, "x0", flat_in(f, ["x0", "x1", "x2"], s).write("    bl " + callee + "\n"));
 }
 
 function emit_rt_aes_gcm(s: asmcore.EmitState): asmcore.EmitState {
@@ -15093,11 +15024,18 @@ function a64_half_rest(): string {
 
 // The whole sums of block k of w at x10 and of x at x8 in the 4 lanes of v 4 + k. Puts the two scales in lane k
 // of v20 and of v21, and moves x10 and x8 to the next block.
-function a64_block_sum(k: i32): string {
+function a64_block_sum(k: i32, nibbles: boolean): string {
   let lane = ".h[" + util.i32_to_string(k) + "], w9\n";
   let acc = "v" + util.i32_to_string(4 + k) + ".4s";
+  // v0 and v1 get the two groups of 16 values of the block of w. v22 has the byte 15 in each place and v23 the
+  // byte 8.
+  let w = if (nibbles) {
+    "    ldr q0, [x10], #16\n    ushr v1.16b, v0.16b, #4\n    and v0.16b, v0.16b, v22.16b\n    sub v0.16b, v0.16b, v23.16b\n    sub v1.16b, v1.16b, v23.16b\n"
+  } else {
+    "    ldp q0, q1, [x10], #32\n"
+  };
   return "    ldrh w9, [x10], #2\n    ins v20" + lane + "    ldrh w9, [x8], #2\n    ins v21" + lane
-    + "    ldp q0, q1, [x10], #32\n    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
+    + w + "    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
     + "    sdot " + acc + ", v0.16b, v2.16b\n    sdot " + acc + ", v1.16b, v3.16b\n";
 }
 
@@ -15108,42 +15046,60 @@ function a64_block_add(): string {
     + "    fcvtl v20.4s, v20.4h\n    fcvtl v21.4s, v21.4h\n    fmul v20.4s, v20.4s, v21.4s\n    fmla v16.4s, v4.4s, v20.4s\n";
 }
 
+// The names of a kernel over blocks: its tag in labels, and the start of the names of its entry and of its range
+// routine. `nibbles` is the kernel whose matrix w has blocks of 18 bytes.
+function a64_block_tag(nibbles: boolean): string {
+  return if (nibbles) { ".Lnk" } else { ".Lbk" };
+}
+
+function a64_block_name(nibbles: boolean): string {
+  return if (nibbles) { "__fern_nibble" } else { "__fern_block" };
+}
+
 // The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
 // new f32 array. x0 is x, x1 w, w2 rows and w3 outs. A block is a scale in half precision and 32 signed bytes.
-// Each result has 4 sums, and block b adds to sum b % 4. The frame has the 7 words that __fern_block_range
-// reads, from 16: x, w, rows, outs, the result, the bytes of a row and its blocks.
-function a64_block_rows(s: asmcore.EmitState): string {
-  return "    .global __fern_block_rows\n    .type __fern_block_rows, %function\n__fern_block_rows:\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
-    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", ".Lbk_x") + a64_aes_view("x1", "x10", "x11", ".Lbk_w")
-    + "    cmp x2, #0\n    b.le .Lbk_bad\n    cmp x3, #0\n    b.le .Lbk_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne .Lbk_bad\n"
-    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, .Lbk_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne .Lbk_bad\n"
-    + "    mul x6, x12, x3\n    cmp x6, x11\n    b.ne .Lbk_bad\n"
-    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
-    + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, __fern_block_range\n    add x0, x0, :lo12:__fern_block_range\n    add x1, x29, #16\n"
-    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #56]\n    mul x3, x3, x9\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
-    + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n.Lbk_bad:\n    b __fern_slice_abort\n    .size __fern_block_rows, .-__fern_block_rows\n";
+// With `nibbles`, a block of w has 18 bytes: a scale and 32 values of 4 bits. Each result has 4 sums, and block
+// b adds to sum b % 4. The frame has the 8 words that the range routine reads, from 16: x, w, rows, outs, the
+// result, the bytes of a row of x, its blocks, and the bytes of a row of w.
+function a64_block_rows(s: asmcore.EmitState, nibbles: boolean): string {
+  let tag = a64_block_tag(nibbles);
+  let name = a64_block_name(nibbles) + "_rows";
+  let range = a64_block_name(nibbles) + "_range";
+  let wide = if (nibbles) { "    mov x14, #18\n    mul x16, x13, x14\n" } else { "    mov x16, x12\n" };
+  return "    .global " + name + "\n    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", tag + "_x") + a64_aes_view("x1", "x10", "x11", tag + "_w")
+    + "    cmp x2, #0\n    b.le " + tag + "_bad\n    cmp x3, #0\n    b.le " + tag + "_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne " + tag + "_bad\n"
+    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, " + tag + "_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne " + tag + "_bad\n"
+    + wide + "    mul x6, x16, x3\n    cmp x6, x11\n    b.ne " + tag + "_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    str x16, [x29, #72]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, " + range + "\n    add x0, x0, :lo12:" + range + "\n    add x1, x29, #16\n"
+    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #72]\n    mul x3, x3, x9\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
+    + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n" + tag + "_bad:\n    b __fern_slice_abort\n    .size " + name + ", .-" + name + "\n";
 }
 
 // The results of the outputs from x1 to x2, for the words of the product at x0. x15 is those words and x14 the
-// output after the last. x12 is the bytes of a row and x13 its blocks. x4 is the output at hand, x5 its row of
-// w, x0 its result for the row of x at x7, and x6 the rows to go.
-function a64_block_range(s: asmcore.EmitState): string {
-  let o = "    .type __fern_block_range, %function\n__fern_block_range:\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
-    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x5, [x15, #8]\n    madd x5, x4, x12, x5\n"
-    + "    cmp x4, x14\n    b.hs .Lbk_end\n"
-    + ".Lbk_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
-    + ".Lbk_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
-    + ".Lbk_four:\n    cmp x11, #4\n    b.lo .Lbk_last\n";
+// output after the last. x12 is the bytes of a row of x, x13 its blocks and x16 the bytes of a row of w. x4 is
+// the output at hand, x5 its row of w, x0 its result for the row of x at x7, and x6 the rows to go.
+function a64_block_range(s: asmcore.EmitState, nibbles: boolean): string {
+  let tag = a64_block_tag(nibbles);
+  let name = a64_block_name(nibbles) + "_range";
+  let masks = if (nibbles) { "    movi v22.16b, #15\n    movi v23.16b, #8\n" } else { "" };
+  let o = "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x16, [x15, #56]\n    ldr x5, [x15, #8]\n    madd x5, x4, x16, x5\n"
+    + masks + "    cmp x4, x14\n    b.hs " + tag + "_end\n"
+    + tag + "_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + tag + "_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
+    + tag + "_four:\n    cmp x11, #4\n    b.lo " + tag + "_last\n";
   for k in 0..4 {
-    o += a64_block_sum(k);
+    o += a64_block_sum(k, nibbles);
   }
-  o += a64_block_add() + "    sub x11, x11, #4\n    b .Lbk_four\n"
-    + ".Lbk_last:\n    cbz x11, .Lbk_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
-    + a64_block_sum(0) + "    cmp x11, #2\n    b.lo .Lbk_some\n" + a64_block_sum(1) + "    cmp x11, #3\n    b.lo .Lbk_some\n" + a64_block_sum(2)
-    + ".Lbk_some:\n" + a64_block_add()
-    + ".Lbk_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
-    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne .Lbk_row\n    add x5, x5, x12\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo .Lbk_out\n";
-  return o + ".Lbk_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size __fern_block_range, .-__fern_block_range\n";
+  o += a64_block_add() + "    sub x11, x11, #4\n    b " + tag + "_four\n"
+    + tag + "_last:\n    cbz x11, " + tag + "_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
+    + a64_block_sum(0, nibbles) + "    cmp x11, #2\n    b.lo " + tag + "_some\n" + a64_block_sum(1, nibbles) + "    cmp x11, #3\n    b.lo " + tag + "_some\n" + a64_block_sum(2, nibbles)
+    + tag + "_some:\n" + a64_block_add()
+    + tag + "_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
+    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne " + tag + "_row\n    add x5, x5, x16\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo " + tag + "_out\n";
+  return o + tag + "_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. x0 and x1 are two f32
@@ -15331,8 +15287,12 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(product);
   }
   if (s.has_need("block_rows")) {
-    let blocks = a64_block_rows(s) + a64_block_range(s);
+    let blocks = a64_block_rows(s, false) + a64_block_range(s, false);
     s = s.write(blocks);
+  }
+  if (s.has_need("nibble_rows")) {
+    let nibbles = a64_block_rows(s, true) + a64_block_range(s, true);
+    s = s.write(nibbles);
   }
   if (s.has_need("attend_dots")) {
     let dots = a64_attend(s, true) + a64_attend_dots_range(s);
@@ -15342,7 +15302,7 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     let sums = a64_attend(s, false) + a64_attend_sums_range(s);
     s = s.write(sums);
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
+  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("nibble_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_a64(s);
   }
   return s;
@@ -15884,14 +15844,14 @@ function emit_profile_alloc_runtime(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 function emit_profile_runtime(s: asmcore.EmitState, darwin: boolean): asmcore.EmitState {
-  s = s.write("    .bss\n    .p2align 3\n.Lprofile_ring: .zero 4337824\n    .data\n    .p2align 3\n");
+  s = s.write("    .bss\n    .p2align 3\n.Lprofile_ring: .zero 4337832\n    .data\n    .p2align 3\n");
   let target = rt_key(darwin);
   if (darwin) {
     s = s.write(".Lprofile_action: .quad __fern_profile_signal, __fern_profile_trampoline\n    .long 0, 66\n");
   } else {
     s = s.write(".Lprofile_action: .quad __fern_profile_signal, 268435460, 0, 0\n");
   }
-  s = s.write(".Lprofile_timer: .quad 0, 10000, 0, 10000\n    .text\n");
+  s = s.write(".Lprofile_timer: .quad 0, 10000, 0, 10000, .Lprofile_inline\n" + asmcore.inline_table(s) + "    .text\n");
   s = emit_runtime("__fern_profile_start __fern_profile_sample __fern_profile_finish", s);
   s = profile_frame(s, "__fern_profile_signal");
   s = s.write("    adrp x12, .Lprofile_ring\n    add x12, x12, :lo12:.Lprofile_ring\n    ldr x13, [x12, #24]\n    cbz x13, .Lprofile_signal_return\n    mov x8, #172\n").svc(172).write("    ldr x13, [x12, #128]\n    cmp x0, x13\n    b.ne .Lprofile_signal_return\n    mov x8, #178\n").svc(178).write("    mov x14, x0\n    add x15, x12, #40\n    mov x13, xzr\n    casal x13, x14, [x15]\n    cbnz x13, .Lprofile_busy\n" + profile_interrupted_state(darwin) + "    mov x11, x12\n    mov x12, #1\n    bl __fn___fern_profile_sample.r\n    cbz x0, .Lprofile_signal_unlock\n    bl .Lprofile_drop\n.Lprofile_signal_unlock:\n    adrp x12, .Lprofile_ring\n    add x12, x12, :lo12:.Lprofile_ring\n    add x15, x12, #40\n    stlr xzr, [x15]\n    b .Lprofile_signal_return\n.Lprofile_busy:\n    bl .Lprofile_drop\n.Lprofile_signal_return:\n");
@@ -16052,7 +16012,7 @@ pub function emit_module_ir_unit_arm64_prepared(mod: parser.Module, is_entry: bo
       s = s.write(".globl " + name + "_leaf\n");
     }
   }
-  let vgate = irverifygate.with_memo(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.memo);
+  let vgate = irverifygate.with_memo(irverifygate.in_mode(irverifygate.gate(irtables.fn_sig_index(all_funcs, mod.funcs, cache), s.kinds, physicalbody.abis(physical)), s.switches.quick), s.memo);
   let hh = hi;
   if (hh < 0 || hh > mod.funcs.len()) {
     hh = mod.funcs.len();
@@ -16061,20 +16021,8 @@ pub function emit_module_ir_unit_arm64_prepared(mod: parser.Module, is_entry: bo
   s = asmcore.EmitState { ...s, reg_entries: irtables.sig_reg_of(asmcore.unit_labels(mod, lo, hh, cache)), leaves: unit.leaves };
   let fabi = asmcore.unit_float_abi(mod, lo, hh, cache);
   s = asmcore.EmitState { ...s, float_abi: fabi.names, float_abi_masks: fabi.masks };
-  let fi = lo;
-  while (fi < hh) {
-    let r = ircore.produced(cache, fi, mod.funcs[fi]);
-    if (r.superseded) {
-      fi += 1;
-      continue;
-    }
-    if (globl_defs) {
-      let gname = parser.decl_key(mod.funcs[fi]);
-      s = s.write(".globl __fn_" + asmcore.sanitize_label(gname) + "\n.globl __fn_" + asmcore.sanitize_label(gname) + ".k\n");
-    }
-    s = emit_function_via_ir_pre(r, physicalbody.select(physical, fi), s.prelift(unit.pre, fi, r), mod.funcs[fi], s, vgate);
-    fi += 1;
-  }
+  let work = Bodies { funcs: mod.funcs, cache: cache, physical: physical, pre: unit.pre, vgate: vgate, globl_defs: globl_defs };
+  s = emit_bodies(work, asmcore.body_bounds(s, cache, lo, hh, irverifygate.reports(vgate)), s);
   s = emit_named_bodies(cache, physical, unit.pre, mod.funcs.len(), s, vgate);
   s = emit_cfi_stubs_from(s, 0);
   irverifygate.report(vgate);

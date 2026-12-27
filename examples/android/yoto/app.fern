@@ -58,12 +58,12 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 }
 
 @jni("dev.fern.storydeck.MainActivity extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function new_intent(env: usize, thiz: usize, intent: usize): void {
+pub function new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 
 @jni("dev.fern.storydeck.MainActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: usize, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
   if (request == audio_picker.REQUEST) {
     audio_picker.selected(env, result, data);
   }
@@ -73,54 +73,54 @@ pub function activity_result(env: usize, thiz: usize, request: i32, result: i32,
 function app_main_entry(): usize;
 
 @jni("dev.fern.storydeck.MediaControls extends android.media.session.MediaSession$Callback", "void onPlay()")
-pub function media_play(env: usize, thiz: usize): void {
+pub function media_play(env: jni.Env, thiz: usize): void {
   media_session.play(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onPause()")
-pub function media_pause(env: usize, thiz: usize): void {
+pub function media_pause(env: jni.Env, thiz: usize): void {
   media_session.pause(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSkipToNext()")
-pub function media_next(env: usize, thiz: usize): void {
+pub function media_next(env: jni.Env, thiz: usize): void {
   media_session.next(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSkipToPrevious()")
-pub function media_previous(env: usize, thiz: usize): void {
+pub function media_previous(env: jni.Env, thiz: usize): void {
   media_session.previous(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onStop()")
-pub function media_stop(env: usize, thiz: usize): void {
+pub function media_stop(env: jni.Env, thiz: usize): void {
   media_session.stop(env);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onRewind()")
-pub function media_rewind(env: usize, thiz: usize): void {
+pub function media_rewind(env: jni.Env, thiz: usize): void {
   let sent = android.tell(env, MEDIA_REWIND, 0 as usize);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onCustomAction(java.lang.String, android.os.Bundle)")
-pub function media_custom(env: usize, thiz: usize, action: usize, extras: usize): void {
+pub function media_custom(env: jni.Env, thiz: usize, action: usize, extras: usize): void {
   if (jni.string_of(env, action) == MEDIA_REWIND_ACTION) {
     media_rewind(env, thiz);
   }
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onSeekTo(long)")
-pub function media_seek(env: usize, thiz: usize, ms: i64): void {
+pub function media_seek(env: jni.Env, thiz: usize, ms: i64): void {
   media_session.seek_to(env, ms);
 }
 
 @jni("dev.fern.storydeck.MediaControls", "void onPlayFromMediaId(java.lang.String, android.os.Bundle)")
-pub function media_play_from(env: usize, thiz: usize, id: usize, extras: usize): void {
+pub function media_play_from(env: jni.Env, thiz: usize, id: usize, extras: usize): void {
   browse.play_from(env, id);
 }
 
 @jni("dev.fern.storydeck.CarBrowse extends android.service.media.MediaBrowserService", "android.service.media.MediaBrowserService$BrowserRoot onGetRoot(java.lang.String, int, android.os.Bundle)")
-pub function car_root(env: usize, thiz: usize, client: usize, uid: i32, hints: usize): usize {
+pub function car_root(env: jni.Env, thiz: usize, client: usize, uid: i32, hints: usize): usize {
   let name = jni.string_of(env, client);
   if (name == "com.google.android.projection.gearhead" || name == "com.android.car.media" || name == "com.google.android.car.media" || name == "dev.fern.storydeck") {
     return browse.root(env, thiz, app_main_entry());
@@ -129,17 +129,17 @@ pub function car_root(env: usize, thiz: usize, client: usize, uid: i32, hints: u
 }
 
 @jni("dev.fern.storydeck.CarBrowse", "void onLoadChildren(java.lang.String, android.service.media.MediaBrowserService$Result)")
-pub function car_children(env: usize, thiz: usize, parent: usize, request: usize): void {
+pub function car_children(env: jni.Env, thiz: usize, parent: usize, request: usize): void {
   browse.children(env, thiz, parent, request);
 }
 
 @jni("dev.fern.storydeck.CarBrowse", "void onDestroy()")
-pub function car_destroy(env: usize, thiz: usize): void {
+pub function car_destroy(env: jni.Env, thiz: usize): void {
   browse.destroyed(env, thiz);
 }
 
 @jni("dev.fern.storydeck.Playing extends android.app.Service", "android.os.IBinder onBind(android.content.Intent)")
-pub function playing_bind(env: usize, thiz: usize, intent: usize): usize {
+pub function playing_bind(env: jni.Env, thiz: usize, intent: usize): usize {
   return 0 as usize;
 }
 
@@ -161,7 +161,7 @@ function media_buttons(playing: boolean): service.MediaButton[] {
 }
 
 @jni("dev.fern.storydeck.Playing", "int onStartCommand(android.content.Intent, int, int)")
-pub function playing_command(env: usize, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
+pub function playing_command(env: jni.Env, thiz: usize, intent: usize, flags: i32, id: i32): i32 {
   if (intent != 0 as usize) {
     let action = android.intent_action(env, intent);
     if (action == MEDIA_PLAY_ACTION) {
@@ -189,32 +189,32 @@ pub function playing_command(env: usize, thiz: usize, intent: usize, flags: i32,
 }
 
 @jni("dev.fern.storydeck.AudioFocus implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_changed(env: usize, thiz: usize, change: i32): void {
+pub function focus_changed(env: jni.Env, thiz: usize, change: i32): void {
   focus.changed(env, thiz, change);
 }
 
 @jni("dev.fern.storydeck.PhoneListener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function prepared(env: usize, listener: usize, media: usize): void {
+pub function prepared(env: jni.Env, listener: usize, media: usize): void {
   player.prepared(env, listener, media);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "void onCompletion(android.media.MediaPlayer)")
-pub function completed(env: usize, listener: usize, media: usize): void {
+pub function completed(env: jni.Env, listener: usize, media: usize): void {
   player.completed(env, listener, media);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "boolean onError(android.media.MediaPlayer, int, int)")
-pub function failed(env: usize, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function failed(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
   return player.failed(env, listener, media, what, extra);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "boolean onInfo(android.media.MediaPlayer, int, int)")
-pub function media_info(env: usize, listener: usize, media: usize, what: i32, extra: i32): u8 {
+pub function media_info(env: jni.Env, listener: usize, media: usize, what: i32, extra: i32): u8 {
   return player.info(env, listener, media, what, extra);
 }
 
 @jni("dev.fern.storydeck.PhoneListener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function seeked(env: usize, listener: usize, media: usize): void {
+pub function seeked(env: jni.Env, listener: usize, media: usize): void {
   player.seeked(env, listener, media);
 }
 

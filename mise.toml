@@ -27,6 +27,9 @@ lockfile = true
 # it, and every jdx/mise-action step passes it as `version:`.
 # internal/testing/sourcelint keeps them equal.
 FERN_MISE_VERSION = "2026.11.0"
+# The release of herd7 that examines tests/litmus. scripts/litmus builds it
+# with opam, because the project gives no binaries.
+FERN_HERD7_VERSION = "7.59"
 
 [tools]
 go = "1.27"

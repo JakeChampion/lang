@@ -129,8 +129,8 @@ pub function (source: Source) read_at(offset: i64, count: i32): Result[u8[], fra
   return read_bytes(source.fd, position, bytes);
 }
 
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -144,7 +144,7 @@ function begin(e: usize): boolean {
   return true;
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   let _ = jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -176,7 +176,7 @@ function duplicate(fd: i32, offset: i64, length: i64, maximum: i64): Result[Sour
   }
 }
 
-function from_asset(e: usize, c: bindings.Classes, asset: bindings.AssetFileDescriptor, maximum: i64): Result[Source, frame.VideoError] {
+function from_asset(e: jni.Env, c: bindings.Classes, asset: bindings.AssetFileDescriptor, maximum: i64): Result[Source, frame.VideoError] {
   let Ok(offset) = c.asset_file_descriptor.get_start_offset(e, asset) else {
     return Err(frame.Platform);
   };
@@ -207,7 +207,7 @@ function valid_uri(uri: string): boolean {
   return true;
 }
 
-pub function open(env: usize, context: usize, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
+pub function open(env: jni.Env, context: usize, uri: string, maximum_bytes: i64): Result[Source, frame.VideoError] {
   if (!valid_uri(uri)) {
     return Err(frame.Header);
   }
@@ -225,7 +225,7 @@ pub function open(env: usize, context: usize, uri: string, maximum_bytes: i64): 
   return open_asset(env, c, bindings.Context { ref: context }, uri, maximum_bytes);
 }
 
-function open_asset(env: usize, c: bindings.Classes, context: bindings.Context, uri: string, maximum: i64): Result[Source, frame.VideoError] {
+function open_asset(env: jni.Env, c: bindings.Classes, context: bindings.Context, uri: string, maximum: i64): Result[Source, frame.VideoError] {
   let Ok(parsed) = c.uri.parse(env, uri) else {
     return Err(frame.Platform);
   };

@@ -12,8 +12,9 @@ import "testing"
 func TestAndroidBrowse(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/browse";
+import "std/jni";
 pub function ask(e: usize, parent: usize, result: usize): void {
-  browse.children(e, 77 as usize, parent, result);
+  browse.children(jni.Env { ptr: e }, 77 as usize, parent, result);
 }
 pub function reply(ctx: usize, held: usize): i32 {
   let items = [browse.Item { id: "artist:1", title: "Band", subtitle: "3 albums", playable: false }, browse.Item { id: "track:9", title: "Song", subtitle: "Band", playable: true }];

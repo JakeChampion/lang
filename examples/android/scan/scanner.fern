@@ -144,6 +144,10 @@ pub struct Model {
   // The corners of each symbol of the last frame that the detector read, as
   // points of the frame.
   outlines: (f64, f64)[][],
+  // True while a screen reader says that the picture has a symbol or a
+  // page, and the time of the last frame that had one.
+  named: boolean,
+  seen: i64,
   // The camera picture, and a number that changes with it.
   shown: draw.Image,
   shown_key: i32,
@@ -210,6 +214,8 @@ pub function start(): Model {
     history: rules.empty(),
     pace: rules.idle(),
     outlines: [],
+    named: false,
+    seen: 0i64,
     shown: draw.Image { width: 0, height: 0, pixels: [] },
     shown_key: 0,
     note: "",
@@ -261,7 +267,7 @@ function picked(own m: Model, i: i32): own Model {
     return m;
   }
   let mode = if (i == 1) { Document } else { Codes };
-  return Model { ...m, mode: mode, outlines: [], adding: false, pace: rules.idle(), want: Restart, last: None, fix: None };
+  return Model { ...m, mode: mode, outlines: [], named: false, adding: false, pace: rules.idle(), want: Restart, last: None, fix: None };
 }
 
 // The state with an empty list: the list of the mode on the screen.
@@ -690,7 +696,7 @@ function stopped(own m: Model, d: Device): Model {
     return m;
   };
   d.close(c);
-  return Model { ...m, stage: Off, cam: None, outlines: [], adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 };
+  return Model { ...m, stage: Off, cam: None, outlines: [], named: false, adding: false, torch: false, zoom: 1.0, hand: no_hand(), aimed: 0i64 };
 }
 
 // The focus stays on a point for this time, in nanoseconds.
@@ -838,6 +844,18 @@ function warmed(own m: Model, d: Device, now: i64): Model {
   return Model { ...m, heat: d.heat(), felt: now };
 }
 
+// The time that the name of the picture stays after the symbol or the page
+// goes, in nanoseconds. The detector can miss it in one frame of many, and a
+// name that changes with each frame gives a screen reader no rest.
+const NAME_NS: i64 = 1000000000i64;
+
+function named(own m: Model, now: i64): Model {
+  if (m.outlines.len() > 0) {
+    return Model { ...m, named: true, seen: now };
+  }
+  return Model { ...m, named: m.named && now - m.seen < NAME_NS };
+}
+
 // Reads the newest frame. The detector reads it when it is due, and the
 // picture shows each frame.
 function framed(own m: Model, d: Device): Model {
@@ -854,6 +872,7 @@ function framed(own m: Model, d: Device): Model {
       Codes => read_codes(m, d, f, begin),
       Document => read_page(m, d, f, begin),
     };
+    m = named(m, begin);
   }
   // The screen shows the corners of a frame that the app keeps.
   if (m.fix.is_some()) {
@@ -888,7 +907,7 @@ function camera_picture(m: Model, s: ui.Screen): ui.El[Msg] {
     Codes => "a code",
     Document => "a page",
   };
-  let said = if (m.fix.is_some()) { CORNERS } else if (m.outlines.len() > 0) { "Camera picture, with " + thing } else { "Camera picture" };
+  let said = if (m.fix.is_some()) { CORNERS } else if (m.named) { "Camera picture, with " + thing } else { "Camera picture" };
   let pic: ui.El[Msg] = ui.picture("camera-" + m.shown_key.to_string(), m.shown).width(w * scale).height(h * scale).described(said);
   if (m.fix.is_some()) {
     pic = pic.on_fingers("corners", (fingers: ui.Finger[]): Msg => Corner(fingers));

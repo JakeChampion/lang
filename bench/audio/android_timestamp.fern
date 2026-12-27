@@ -5,6 +5,7 @@ import "std/android/video/capabilities";
 import "std/video/playback_clock";
 import "std/video/frame";
 import "std/bench";
+import "std/jni";
 import "std/option";
 import "std/clock";
 
@@ -15,7 +16,7 @@ function mode(value: i32): void;
 function jni_mode(value: i32): void;
 
 @import("libmediandk.so", "mock_jni_env")
-function env(): usize;
+function env(): jni.Env;
 
 @import("libmediandk.so", "mock_live")
 function live(): i32;

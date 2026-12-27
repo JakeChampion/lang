@@ -559,10 +559,32 @@ function test_stop_ends_a_service_that_does_not_answer(): test.TestOutcome {
   }
 }
 
+// `outcome` gives the exit status of a worker that ends with no result.
+function test_outcome_tells_an_ended_worker(): test.TestOutcome {
+  if (!worker.parallel()) {
+    return test.pass();
+  }
+  let good = worker.spawn((): string => "made");
+  let bad = worker.spawn((): string => {
+    exit(9);
+    return "not made";
+  });
+  let ended = match (bad.outcome()) {
+    worker.Joined(text) => text,
+    worker.Ended(status) => "ended " + status.to_string(),
+  };
+  let joined = match (good.outcome()) {
+    worker.Joined(text) => text,
+    worker.Ended(status) => "ended " + status.to_string(),
+  };
+  return test.assert_eq(joined + ", " + ended, "made, ended 9");
+}
+
 function main(): i32 {
   let r = test.new("std/worker");
   r = r.it("spawn and join a scalar", test_spawn_join_scalar);
   r = r.it("spawn and join a record", test_spawn_join_record);
+  r = r.it("outcome tells an ended worker", test_outcome_tells_an_ended_worker);
   r = r.it("two workers join out of order", test_two_workers_join_out_of_order);
   r = r.it("an Option of a tuple crosses the boundary", test_option_and_tuple_cross);
   r = r.it("nested results survive later joins", test_nested_results_survive_later_joins);

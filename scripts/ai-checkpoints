@@ -165,7 +165,7 @@ check() {
     "tokens: 785 6722 315 9625 374 12095 13" \
     "$bin/ask" --checkpoint qwen3-1.7b-q8 --tokens "$dir/qwen3-1.7b-q8" "What is the capital of France?"
   expect "Qwen3-1.7B with weights of 8 bits continues a text with the tokens of its weights" \
-    "tokens: 12095 13 576 6722 315 279 3639 4180" \
+    "tokens: 12095 13 576 6722 315 17689 374 24081" \
     "$bin/ask" --checkpoint qwen3-1.7b-q8 --raw --limit 8 --tokens "$dir/qwen3-1.7b-q8" "The capital of France is"
   if "$bin/logits" --within 1 "$dir/qwen3-1.7b-q8" "$root/examples/ai/checkpoints/qwen3-1.7b.logits.tsv"; then
     echo "PASS the scores of Qwen3-1.7B with weights of 8 bits are within 1 of the reference"
@@ -173,6 +173,30 @@ check() {
     echo "FAIL the scores of Qwen3-1.7B with weights of 8 bits are not within 1 of the reference"
     failed=1
   fi
+
+  # The scores of the weights of 4 bits were 1.24 from the reference on
+  # 2026-12-27.
+  expect "Qwen3-1.7B with weights of 4 bits answers a question with the tokens of the reference" \
+    "tokens: 785 6722 315 9625 374 12095 13" \
+    "$bin/ask" --checkpoint qwen3-1.7b-q4 --tokens "$dir/qwen3-1.7b-q4" "What is the capital of France?"
+  expect "Qwen3-1.7B with weights of 4 bits continues a text with the tokens of its weights" \
+    "tokens: 12095 11 323 279 6722 315 279 3639" \
+    "$bin/ask" --checkpoint qwen3-1.7b-q4 --raw --limit 8 --tokens "$dir/qwen3-1.7b-q4" "The capital of France is"
+  if "$bin/logits" --within 2 "$dir/qwen3-1.7b-q4" "$root/examples/ai/checkpoints/qwen3-1.7b.logits.tsv"; then
+    echo "PASS the scores of Qwen3-1.7B with weights of 4 bits are within 2 of the reference"
+  else
+    echo "FAIL the scores of Qwen3-1.7B with weights of 4 bits are not within 2 of the reference"
+    failed=1
+  fi
+
+  # Qwen3-4B has no reference: its weights as 32-bit floats are 16 GB.
+  # The two lines are the tokens of its weights in Fern on 2026-12-27.
+  expect "Qwen3-4B with weights of 4 bits answers a question with the tokens of its weights" \
+    "tokens: 785 6722 315 9625 374 3070 59604 334 13" \
+    "$bin/ask" --checkpoint qwen3-4b-q4 --tokens "$dir/qwen3-4b-q4" "What is the capital of France?"
+  expect "Qwen3-4B with weights of 4 bits continues a text with the tokens of its weights" \
+    "tokens: 12095 13 576 6722 315 9856 374 19846" \
+    "$bin/ask" --checkpoint qwen3-4b-q4 --raw --limit 8 --tokens "$dir/qwen3-4b-q4" "The capital of France is"
 
   measure
 

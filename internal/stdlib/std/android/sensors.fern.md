@@ -133,7 +133,7 @@ function manager_of(ctx: usize): usize {
     if (android.sdk_version(ctx) < 26) {
       return c_manager();
     }
-    let e: usize = android.env(ctx);
+    let e = android.env(ctx);
     // The local frame bounds the local references during class and method lookup.
     if (!jni.push_local_frame(e, 8)) {
       return 0 as usize;

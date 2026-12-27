@@ -13398,8 +13398,10 @@ function collect_tvars(name: string, acc: string[]): string[] {
   return acc;
 }
 
+// The methods of `str` and of `string` are in one namespace.
 pub function smm_name(base: string, method: string): string {
-  return "__smm_" + base + "_" + method;
+  let owner = if (base == "str") { "string" } else { base };
+  return "__smm_" + owner + "_" + method;
 }
 
 pub function smm_any(fns: MFns, field: string): boolean {

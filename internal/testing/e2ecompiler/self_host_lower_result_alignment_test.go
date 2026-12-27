@@ -51,7 +51,7 @@ function main(): i32 {
     ...body(2, "metadata", 3), ops: [ir.op_const_i32(11), ir.op_return()], n_locals: 7, erased_wide: true,
     arr_slots: [0], i64_slots: [1], f64_slots: [2], v128_slots: [3], f32_params: [5], str_slots: [4],
     dbg_slots: [6], dbg_names: ["value"], dbg_types: ["i64"],
-    source_positions: sourcepos.SourceInfo { values: [sourcepos.SourcePos { line: 41, col: "2" }], terms: [sourcepos.SourcePos { line: 42, col: "3" }], entry: sourcepos.SourcePos { line: 40, col: "1" } },
+    source_positions: sourcepos.SourceInfo { values: [sourcepos.SourcePos { line: 41, col: "2", scope: 0 }], terms: [sourcepos.SourcePos { line: 42, col: "3", scope: 0 }], entry: sourcepos.SourcePos { line: 40, col: "1", scope: 0 }, inlined: [] },
   };
   let complete = match (irtables.lower_outcome(before)) {
     Ok(body) => match (body) { Some(r) => r, None => { exit(12); } },

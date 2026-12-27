@@ -1093,7 +1093,7 @@ function replaced_source(source: sourcepos.SourceInfo, l: Loop, copied: i32): so
   }
   let values = source.values;
   while (values.len() <= copied) {
-    values = values.append(sourcepos.SourcePos { line: 0, col: "0" });
+    values = values.append(sourcepos.nowhere());
   }
   return sourcepos.SourceInfo { ...source, values: values.with(copied, sourcepos.at(source.values, l.update.result)) };
 }

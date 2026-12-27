@@ -3,6 +3,7 @@ import "std/android/video/capabilities";
 import "std/android/video/muxer";
 import "std/android/video/extractor";
 import "std/android/video/player";
+import "std/jni";
 import "std/option";
 import "std/video/frame";
 
@@ -25,7 +26,7 @@ function writes(): i32;
 function fail_queue(): void;
 
 @import("libmediandk.so", "mock_jni_env")
-function jni_env(): usize;
+function jni_env(): jni.Env;
 
 @import("libmediandk.so", "mock_jni_mode")
 function jni_mode(value: i32): void;

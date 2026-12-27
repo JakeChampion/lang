@@ -531,6 +531,37 @@ ops lift as device ops, so no pass removes, merges or moves them, or moves a
 plain access across them. Refcounts stay non-atomic (`docs/MULTICORE-RESEARCH.md`
 C1).
 
+**The memory-ordering contract.** A program can use these rules on each native
+target:
+
+- A thread that reads the value of a release store with an acquire load, a
+  `__atomic_fetch_add` or a `__atomic_cas` sees each write that the other
+  thread did before that store. This is also true through a third thread.
+- A plain access after an acquire load does not occur before the load. A plain
+  access before a release store does not occur after the store.
+- `__atomic_fetch_add` and `__atomic_cas` are an acquire and a release. A
+  `__atomic_cas` that does not store is an acquire only. An
+  access after one of them does not occur before it. Thus two threads that each
+  change their own word and then read the word of the other do not both read
+  the old value.
+- All threads see release stores to two different words in one order.
+- Plain accesses to different words have no order between threads. arm64 can
+  exchange them.
+- A release store and a later acquire load of a different word have no order.
+  x86-64 can exchange them. Use `__atomic_cas` or `__atomic_fetch_add` for the
+  write when that order is necessary.
+
+`tests/litmus` has a litmus test for each rule. `threads.fern` has the threads,
+and `TestSelfHostLitmus` makes the tests from the code that the compiler emits
+for the kernel targets. `scripts/litmus` runs herd7 on them with the models
+`aarch64.cat` and `x86tso-mixed.cat`, and writes the results to `herd7.txt`.
+
+The tests with a name that ends in `-weak` have no acquire, no release and no lock.
+There herd7 reaches the forbidden result, which shows that the instructions are
+necessary. The Go test fails when the emitted code is not the code that herd7
+examined, or when a result is not the contract. herd7 is not necessary for the
+Go test. A weekly workflow (`litmus.yml`) runs `scripts/litmus --check`.
+
 **A second core** (arm64 only). `@secondary` marks the function that a second
 core runs. It implies `@norc`, so core 0 stays the only core that touches a
 refcount. The rules:

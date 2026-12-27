@@ -8,6 +8,7 @@ import "std/android/audio";
 import "std/android/draw";
 import "std/android/launch";
 import "std/clock";
+import "std/jni";
 import "std/log";
 import "std/result";
 import "../document";
@@ -28,7 +29,7 @@ const REQUEST: i32 = 7411;
 const MOST_BYTES: i64 = 33554432i64;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
-pub function activity_result(env: usize, thiz: usize, request: i32, result: i32, data: usize): void {
+pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
   if (request == REQUEST) {
     document.picked(env, PICKED, result, data);
   }

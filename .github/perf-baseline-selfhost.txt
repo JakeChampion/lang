@@ -203,7 +203,7 @@ selfhost/x86-64-linux/draw_scaled.emit	2157
 selfhost/arm64-linux/draw_scaled.emit	2385
 selfhost/wasm32-wasi/draw_scaled.emit	3299
 selfhost/x86-64-linux/draw_shapes.emit	3243
-selfhost/arm64-linux/draw_shapes.emit	3225
+selfhost/arm64-linux/draw_shapes.emit	3191
 selfhost/wasm32-wasi/draw_shapes.emit	4093
 selfhost/x86-64-linux/dot_f32.emit	1451
 selfhost/arm64-linux/dot_f32.emit	1651

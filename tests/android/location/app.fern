@@ -5,6 +5,7 @@
 import "std/android";
 import "std/android/launch";
 import "std/android/location";
+import "std/jni";
 import "std/log";
 import "std/option";
 
@@ -24,22 +25,22 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.locationtest.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
-pub function where_changed(env: usize, thiz: usize, loc: usize): void {
+pub function where_changed(env: jni.Env, thiz: usize, loc: usize): void {
   location.changed(env, thiz, loc);
 }
 
 @jni("dev.fern.locationtest.Where", "void onProviderEnabled(java.lang.String)")
-pub function where_enabled(env: usize, thiz: usize, provider: usize): void {
+pub function where_enabled(env: jni.Env, thiz: usize, provider: usize): void {
   location.enabled(env, thiz, provider);
 }
 
 @jni("dev.fern.locationtest.Where", "void onProviderDisabled(java.lang.String)")
-pub function where_disabled(env: usize, thiz: usize, provider: usize): void {
+pub function where_disabled(env: jni.Env, thiz: usize, provider: usize): void {
   location.disabled(env, thiz, provider);
 }
 
 @jni("dev.fern.locationtest.Where", "void onStatusChanged(java.lang.String, int, android.os.Bundle)")
-pub function where_status(env: usize, thiz: usize, provider: usize, status: i32, extras: usize): void {}
+pub function where_status(env: jni.Env, thiz: usize, provider: usize, status: i32, extras: usize): void {}
 
 function app_main(ctx: usize): usize {
   let first = App { ctx: ctx, on: None, fixes: 0 };

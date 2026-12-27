@@ -4363,7 +4363,11 @@ function invoke_method(recv: i32, args: ast.Expr[], contract: ssasem.Contract, s
     return refused(s, written.why);
   }
   let kept = keeps(s, contract, 0);
-  let v = lend(Value { s: s, id: recv }, contract.params[0], contract.modes[0], kept);
+  let v = Value { s: s, id: recv };
+  if (semtypes.concrete(contract.params[0], false)) {
+    v = widen(v, contract.params[0]);
+  }
+  v = lend(v, contract.params[0], contract.modes[0], kept);
   s = v.s;
   if (!s.ok) {
     return v;
@@ -5990,6 +5994,9 @@ function stmt(st: ast.Stmt, s: State): State {
 }
 
 function line_mark(st: ast.Stmt, s: State): State {
+  if (ast.stmt_line(st) == 0) {
+    return s;
+  }
   let v = define(s, ssa.LINE, [], ast.stmt_line(st), util.i32_to_string(ast.stmt_col(st)), typeinfo.t_void());
   return v.s;
 }
@@ -8135,7 +8142,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
   let map = trivial_phis(blocks, s.values.len());
   let f = renumber(blocks, map, s.values, s.dbg_vals, s.dbg_names);
   if (f.source_positions.entry.line > 0 && entry.line > 0) {
-    f = ssasem.Func { ...f, source_positions: sourcepos.SourceInfo { ...f.source_positions, entry: sourcepos.SourcePos { line: entry.line, col: util.i32_to_string(entry.col) } } };
+    f = ssasem.Func { ...f, source_positions: sourcepos.SourceInfo { ...f.source_positions, entry: sourcepos.SourcePos { line: entry.line, col: util.i32_to_string(entry.col), scope: 0 } } };
   }
   let params: typeinfo.Type[] = [];
   let modes = s.modes;
@@ -9550,6 +9557,10 @@ function aes_gcm_contracts(): ssasem.Contract[] {
       name: "__block_rows", params: [view, view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()],
       result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
     },
+    ssasem.Contract {
+      name: "__nibble_rows", params: [view, view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()],
+      result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
+    },
     attend_contract("__attend_dots"),
     attend_contract("__attend_sums"),
   ];
@@ -10474,6 +10485,12 @@ pub function env_passes(): PassSwitches {
     range_proofs: !util.debug_flag("FERN_DEBUG_NO_RANGE_PROOFS", "FERN_NO_RANGE_PROOFS"),
     flat_arrays: !util.debug_flag("FERN_DEBUG_NO_FLAT_ARRAYS", "FERN_NO_FLAT_ARRAYS"),
   };
+}
+
+// The passes of a quick build. Each pass that is off only makes the program
+// faster. `reach` removes functions that nothing calls, so it saves time.
+pub function quick_passes(): PassSwitches {
+  return PassSwitches { reach: true, inline: false, scale_kernel: false, product_kernel: false, fusion: false, range_proofs: false, flat_arrays: false };
 }
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
@@ -11730,17 +11747,26 @@ function renumber_source(blocks: ssa.SBlock[], map: i32[], ids: i32[], n: i32): 
     }
   }
   let out = sourcepos.SourceInfo { ...sourcepos.no_source(), values: sourcepos.blanks(n), terms: sourcepos.blanks(top) };
+  // The last position of each block, for a statement that has more blocks.
+  let ends = sourcepos.blanks(top);
   for b in blocks {
-    out = renumber_source_block(out, b, map, ids);
+    let pos = sourcepos.nowhere();
+    for p in b.preds {
+      if (pos.line == 0) {
+        pos = ends[p];
+      }
+    }
+    let (next, end) = renumber_source_block(out, b, pos, map, ids);
+    out = next;
+    ends = ends.with(b.id, end);
   }
   return out;
 }
 
-function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, map: i32[], ids: i32[]): sourcepos.SourceInfo {
-  let pos = sourcepos.SourcePos { line: 0, col: "0" };
+function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, pos: sourcepos.SourcePos, map: i32[], ids: i32[]): (sourcepos.SourceInfo, sourcepos.SourcePos) {
   for ins in b.insts {
     if (ins.kind_tag == ssa.LINE) {
-      pos = sourcepos.SourcePos { line: ins.imm as i32, col: ins.str };
+      pos = sourcepos.SourcePos { line: ins.imm as i32, col: ins.str, scope: 0 };
       if (out.entry.line == 0) {
         out = sourcepos.SourceInfo { ...out, entry: pos };
       }
@@ -11754,7 +11780,7 @@ function renumber_source_block(own out: sourcepos.SourceInfo, b: ssa.SBlock, map
   if (b.term.kind_tag == ssa.TERM_RET) {
     out = sourcepos.SourceInfo { ...out, terms: out.terms.with(b.id, pos) };
   }
-  return out;
+  return (out, pos);
 }
 
 function renumber_block(b: ssa.SBlock, map: i32[], ids: i32[]): ssa.SBlock {

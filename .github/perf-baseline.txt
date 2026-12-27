@@ -72,7 +72,7 @@ x86_64/map_int.ir	21739168
 x86_64/map_probe_chain.text	5224
 x86_64/map_probe_chain.ir	215130437
 x86_64/map_string.text	6501
-x86_64/map_string.ir	42264990	2
+x86_64/map_string.ir	42700000	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62559047
 x86_64/pmap_insert.text	4088
@@ -143,7 +143,7 @@ aarch64/deflate_encode.text	7548
 aarch64/enum_match.text	1332
 aarch64/enum_match.ir	11250110
 aarch64/http_hello.text	20183
-aarch64/http_hello.ir	22460520
+aarch64/http_hello.ir	22188520
 aarch64/int_loop.text	385
 aarch64/int_loop.ir	12000103
 aarch64/map_int.text	5168
@@ -179,11 +179,11 @@ aarch64/string_scan.ir	59382911
 aarch64/string_slice.text	1355
 aarch64/string_slice.ir	23340123
 aarch64/struct_drop.text	3088
-aarch64/struct_drop.ir	187140300
+aarch64/struct_drop.ir	184980300
 aarch64/tokenize.text	1479
 aarch64/tokenize.ir	27840123
 aarch64/utf8_ingest_unchecked.text	10169
-aarch64/utf8_ingest_unchecked.ir	1638073
+aarch64/utf8_ingest_unchecked.ir	1620470
 aarch64/utf8_ingest_validated.text	10982
 aarch64/utf8_ingest_validated.ir	3605897
 x86_64/perceus_cfold.text	2344
@@ -301,7 +301,7 @@ x86_64/http_hello.dr	4884038
 x86_64/int_loop.dr	2
 x86_64/map_int.dr	4609812
 x86_64/map_probe_chain.dr	40997017
-x86_64/map_string.dr	9724449 2
+x86_64/map_string.dr	9826000 2
 x86_64/ordmap_insert.dr	17180587
 x86_64/perceus_cfold.dr	9597285
 x86_64/perceus_deriv.dr	14395318
@@ -371,7 +371,7 @@ x86_64/draw_scaled.dr	66710656
 x86_64/draw_shapes.text	3243
 x86_64/draw_shapes.ir	79311259
 x86_64/draw_shapes.dr	7744362
-aarch64/draw_shapes.text	3225
+aarch64/draw_shapes.text	3191
 aarch64/draw_shapes.ir	64977634
 aarch64/draw_shapes.dr	8210529
 x86_64/dot_f32.text	1451

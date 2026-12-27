@@ -1,0 +1,12 @@
+X86_64 MP-add
+{
+int64_t x=0;
+int64_t y=0;
+0:rsi=x; 0:rdi=y;
+1:rsi=x; 1:rdi=y;
+}
+ P0                | P1                ;
+ movq $1,(%rsi)    | movq $1,%rbx      ;
+ movq $1,%rbx      | xchgq %rbx,(%rdi) ;
+ xchgq %rbx,(%rdi) | movq (%rsi),%rcx  ;
+exists (1:rbx=1 /\ 1:rcx=0)
