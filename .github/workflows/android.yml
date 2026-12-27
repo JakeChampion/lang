@@ -8,6 +8,10 @@ jobs:
   fold:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 36]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
@@ -22,7 +26,7 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 36
+          api-level: ${{ matrix.api }}
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-boot-anim
@@ -30,5 +34,5 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: theme
+          name: theme-${{ matrix.api }}
           path: out
