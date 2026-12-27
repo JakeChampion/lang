@@ -7224,6 +7224,9 @@ function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): E
   if let Some(read) = with_take_read(c, env) {
     return eval_with_take(c, read, env);
   }
+  if let Some(read) = late_receiver(c, env) {
+    return eval_late_update(c, read, env);
+  }
   let name = "";
   let is_method = false;
   let is_closure = false;
@@ -7653,6 +7656,50 @@ function with_take_read(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
     return None;
   }
   return Some(aid);
+}
+
+// The receiver of an array update that reads its array after the arguments: a
+// plain slot that holds an array. The slot can then give the array away, so
+// the update finds one holder.
+function late_receiver(c: ast.ExprCall, env: Env): Option[ast.ExprIdent] {
+  if (env.moves.late.len() == 0 || c.type_args.len() > 0) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  let ast.ExprIdent(rid) = fa.obj else {
+    return None;
+  };
+  if (!env.moves.has_late(rid.line, rid.col)) {
+    return None;
+  }
+  let (depth, i, cell) = env.slot_of(rid.name, 0);
+  if (i < 0 || cell || !array_takes(env.slot_at(depth, i), fa.field)) {
+    return None;
+  }
+  return Some(rid);
+}
+
+function eval_late_update(c: ast.ExprCall, read: ast.ExprIdent, own env: Env): ExprResult {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return with_env(v_err("call target is not callable"), env);
+  };
+  let args: Value[] = [];
+  for a in c.args {
+    let r = eval_expr(a, env);
+    env = r.env;
+    let v = r.value;
+    if (is_err(v)) {
+      return with_env(v, env);
+    }
+    args = args.append(v);
+  }
+  let (depth, i, _) = env.slot_of(read.name, 0);
+  let recv = env.slot_at(depth, i);
+  env = env.write_slot(depth, i, moved_value(read.name));
+  env.heap.call_at.set((c.line, c.col));
+  return with_env(call_method_targs(env.heap, unsafe { share_unchecked(recv) }, "", fa.field, args, [], "", env.funcs, env.owners, env.type_decls), env);
 }
 
 struct NameReads { name: string, n: i32, lambda: boolean }
@@ -13028,7 +13075,7 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
   if (keys.names.len() == 0) {
     return interpheap.no_moves();
   }
-  let reads = BodyReads { idents: [], fields: [] };
+  let reads = BodyReads { idents: [], fields: [], updates: [] };
   for st in body {
     reads = astwalk.fold_stmt(st, reads, body_read);
   }
@@ -13048,6 +13095,15 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
       shared = shared.append(interpheap.move_at(id.line, id.col));
     }
   }
+  let late: i64[] = [];
+  for c in reads.updates {
+    if let Some(id) = update_receiver(c) {
+      let pos = position_key(id.line, id.col);
+      if (keys.has(pos + "~") && single(positions, pos) && keeps_name(c.args, id.name, keys)) {
+        late = late.append(interpheap.move_at(id.line, id.col));
+      }
+    }
+  }
   let fields: interpheap.FieldMove[] = [];
   for fa in reads.fields {
     let ast.ExprIdent(q) = fa.obj else {
@@ -13058,10 +13114,48 @@ function move_keys(body: ast.Stmt[], keys: util.NameIndex): interpheap.MoveKeys 
       fields = fields.append(interpheap.FieldMove { at: interpheap.move_at(q.line, q.col), field: fa.field });
     }
   }
-  return interpheap.MoveKeys { at: util.sorted_by(at, i64_after), fields: util.sorted_by(fields, field_move_after), shared: util.sorted_by(shared, i64_after) };
+  return interpheap.MoveKeys { at: util.sorted_by(at, i64_after), fields: util.sorted_by(fields, field_move_after), shared: util.sorted_by(shared, i64_after), late: util.sorted_by(late, i64_after) };
 }
 
-struct BodyReads { idents: ast.ExprIdent[], fields: ast.ExprFieldAccess[] }
+// The receiver of an array update of a plain name.
+function update_receiver(c: ast.ExprCall): Option[ast.ExprIdent] {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if let ast.ExprIdent(id) = fa.obj {
+      if (checker.in_place_update(fa.field)) {
+        return Some(id);
+      }
+    }
+  }
+  return None;
+}
+
+// Reports that `name` has its value after args run: they do not assign it,
+// no read of it in them moves it, and they make no function value.
+function keeps_name(args: ast.Expr[], name: string, keys: util.NameIndex): boolean {
+  let assigned = (st: ast.Stmt, own kept: boolean): boolean => {
+    if let ast.StmtAssign(a) = st {
+      return kept && a.target != name && !a.target.starts_with(name + ".") && !a.target.starts_with(name + "[");
+    }
+    return kept;
+  };
+  let read = (e: ast.Expr, own kept: boolean): boolean => {
+    if let ast.ExprIdent(id) = e {
+      let pos = position_key(id.line, id.col);
+      return kept && (id.name != name || !keys.has(pos) && !keys.has(pos + "~"));
+    }
+    if let ast.ExprLambda(_) = e {
+      return false;
+    }
+    return kept;
+  };
+  let kept = true;
+  for a in args {
+    kept = astwalk.fold_expr_nodes(a, kept, assigned, read, astwalk.descend_all);
+  }
+  return kept;
+}
+
+struct BodyReads { idents: ast.ExprIdent[], fields: ast.ExprFieldAccess[], updates: ast.ExprCall[] }
 
 function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
   if let ast.ExprIdent(id) = e {
@@ -13070,6 +13164,11 @@ function body_read(e: ast.Expr, own acc: BodyReads): BodyReads {
   if let ast.ExprFieldAccess(fa) = e {
     if let ast.ExprIdent(_) = fa.obj {
       return BodyReads { ...acc, fields: acc.fields.append(fa) };
+    }
+  }
+  if let ast.ExprCall(c) = e {
+    if (update_receiver(c).is_some()) {
+      return BodyReads { ...acc, updates: acc.updates.append(c) };
     }
   }
   return acc;
