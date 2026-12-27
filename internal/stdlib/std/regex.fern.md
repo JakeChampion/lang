@@ -47,11 +47,15 @@ A template of `replace_groups`, its peers and `expand_bytes` reads `$n`, `$name`
 
 `next_candidate` gives the first offset at or after a byte offset where a match can start, or -1. A caller can skip the text before that offset.
 
-`inner` gives the literal bytes that each match holds, when the prefix of the pattern does not hold as many. A letter under `(?i)` is in lower case, and it matches in either case. `next_inner` finds the next copy of those bytes. A caller that searches line by line can skip each line that does not hold them.
+`inner` gives the literal bytes that each match holds, when the literal that starts each match does not hold as many. A letter under `(?i)` is in one case, and it matches in each case. `next_inner` finds the next copy of those bytes. A caller that searches line by line can skip each line that does not hold them.
 
 A pattern such as `fox` or `fox|dog` is exact: one literal, or alternatives that each are one literal. Each offset that `next_candidate` gives is then the start of a match, and `exact_end` gives its end, so a caller does not have to run the pattern there.
 
-`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is a letter in either case. A pattern that starts with alternatives of literals probes the first three bytes of each, as the Teddy search of the `aho-corasick` crate does. Under `(?i)` each letter matches in either case. An alternative that starts with `s` or `k` also starts at a byte outside ASCII, for the long s and the Kelvin sign.
+`next_candidate` and `next_inner` find a literal from its rarest byte with `__memchr`, when text holds that byte seldom. Else, and when more than one place of that byte in 512 bytes holds no literal, `__scan_masks` probes its bytes at once: three bytes, or two when one is an ASCII letter in either case. A pattern that starts with alternatives of literals probes three bytes at the same offsets in each, as the Teddy search of the `aho-corasick` crate does. The offsets are those where text holds the bytes of the literals least often.
+
+Under `(?i)` a byte of a literal has two values where the UTF-8 forms of the two cases differ, so the search for a name in Cyrillic or Greek is as fast. A letter that has a case of another length, such as the long s for `s` and the Kelvin sign for `k`, gives one more literal.
+
+`next_end` searches a text of many lines at once, for a caller that needs only the lines with a match. It gives the end of a match, and the line of that offset has the match. `searches_lines` tells whether a pattern permits it. Such a search is one pass over the text, where a search of each line starts the DFA again. After 1 KiB without a match, it runs the DFA over two parts of the text at once. Each step of a DFA waits for the state of the step before it, and the steps of the two parts do not wait for each other.
 
 `find_at` starts a search at a byte offset. Its assertions examine the full text, so `^` matches only at offset 0. `\b{start}` and `\b{end}` match at the start and at the end of a word. `\b{start-half}` matches where no word character comes before, and `\b{end-half}` matches where no word character comes after.
 
@@ -1730,7 +1734,7 @@ function __rx_can_start(prog: Regex, t: string, at: i32): boolean {
   if (prog.first.len() == 0) {
     return at <= t.len();
   }
-  return at < t.len() && prog.first[t[at] as i32] != 0 && __rx_has_prefix(prog, t, at);
+  return at < t.len() && prog.first[t[at] as i32] != 0 && __rx_starts_at(prog, t, at);
 }
 
 // True when the result of `__rx_exec` holds a match.
@@ -1790,14 +1794,16 @@ A program over `RX_DFA_PROGRAM` instructions has no DFA, and the Pike VM does al
 | 813 | the state that the last fill found |
 | from 814 | the dead state, the quit state, and then the other states |
 
-A state is a word of flags, the offset of the next state for each column, and its key: the flag of a new thread, the count of threads, and the threads.
+A transition is the offset of a state. It has the mark `RX_DFA_GO` when that state holds no match and a search does not skip from it. The dead state, the quit state and a transition that is not known have no mark. Thus the loop of a search does one test for each byte.
+
+A state is a word of flags, the transition of each column, and its key: the flag of a new thread, the count of threads, and the threads.
 
 ```fern
 <<lazy DFA>>=
 // A DFA of one direction. `init` is its table with no state, and empty when
 // the program has no DFA. `tab` is the table now, `idx` the hash index of
 // its states, and `work` the memory of a closure.
-struct RDfa { code: i32[], masks: i32[], forward: boolean, init: i32[], tab: Cell[i32[]], idx: Cell[i32[]], work: Cell[i32[]] }
+struct RDfa { code: i32[], masks: i32[], forward: boolean, skips: boolean, init: i32[], tab: Cell[i32[]], idx: Cell[i32[]], work: Cell[i32[]] }
 
 // The limits of a DFA.
 const RX_DFA_PROGRAM: i32 = 20000;
@@ -1826,6 +1832,10 @@ const RX_DFA_MATCH: i32 = 1;
 
 const RX_DFA_RESTART: i32 = 2;
 
+// The mark of a transition to a plain state: a state with no match, where
+// the search does not skip.
+const RX_DFA_GO: i32 = 1073741824;
+
 // The flag of the dead state and the quit state: a search stops at them.
 const RX_DFA_STOP: i32 = 4;
 
@@ -1833,12 +1843,24 @@ const RX_DFA_STOP: i32 = 4;
 // word assertion. The DFA stops at it.
 const RX_DFA_QUIT: i32 = 256;
 
-// The DFA of a packed program.
-function __rx_dfa_of(code: i32[], masks: i32[], forward: boolean): RDfa {
+// Whether a packed program is small enough for a DFA.
+function __rx_has_dfa_size(code: i32[]): boolean {
+  return code.len() > 0 && code.len() / 3 <= RX_DFA_PROGRAM;
+}
+
+// The state that a transition goes to.
+@inline
+function __rx_dfa_to(x: i32): i32 {
+  return x & RX_DFA_GO - 1;
+}
+
+// The DFA of a packed program. With `skips`, a search skips to the next
+// candidate at a state that only starts a thread.
+function __rx_dfa_of(code: i32[], masks: i32[], forward: boolean, skips: boolean): RDfa {
   let empty: i32[] = [];
-  let init = if (code.len() == 0 || code.len() / 3 > RX_DFA_PROGRAM) { empty } else { __rx_dfa_init(code, masks) };
+  let init = if (__rx_has_dfa_size(code)) { __rx_dfa_init(code, masks) } else { empty };
   return RDfa {
-    code: code, masks: masks, forward: forward, init: init, tab: cell_new(init), idx: cell_new(__rx_dfa_index(init)),
+    code: code, masks: masks, forward: forward, skips: skips, init: init, tab: cell_new(init), idx: cell_new(__rx_dfa_index(init)),
     work: cell_new(empty),
   };
 }
@@ -2111,7 +2133,10 @@ function __rx_dfa_fill(dfa: RDfa, own d: i32[], s: i32, col: i32): i32[] {
   if (d[RX_DFA_NEXT] == quit) {
     return d;
   }
-  return d.with(s + 1 + col, d[RX_DFA_NEXT]);
+  let to = d[RX_DFA_NEXT];
+  let marks = RX_DFA_MATCH | (if (dfa.skips) { RX_DFA_RESTART } else { 0 });
+  let plain = to > quit && (d[to] & marks) == 0;
+  return d.with(s + 1 + col, if (plain) { to | RX_DFA_GO } else { to });
 }
 
 // Fills the first state of the start context `si`, and puts it in word
@@ -2350,7 +2375,6 @@ function __rx_full_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
   let pos = c;
   let cand = c;
   let s = d[RX_DFA_START + __rx_dfa_first(d, t, pos, nctx)];
-  let skip = prog.first.len() > 0;
   let end = -1;
   while (true) {
     let f = d[s];
@@ -2366,7 +2390,7 @@ function __rx_full_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
     if (pos >= len) {
       break;
     }
-    if ((f & RX_DFA_RESTART) != 0 && skip && pos > cand) {
+    if (prog.skips && (f & RX_DFA_RESTART) != 0 && pos > cand) {
       cand = prog.next_candidate(t, pos);
       if (cand < 0) {
         break;
@@ -2384,8 +2408,16 @@ function __rx_full_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
         kind = d[RX_DFA_LA + t[pos + 1] as i32];
       }
     }
-    s = d[s + 1 + d[RX_DFA_COLS + t[pos] as i32] + kind];
+    let to = d[s + 1 + d[RX_DFA_COLS + t[pos] as i32] + kind];
     pos += 1;
+    if (nctx == 1) {
+      while ((to & RX_DFA_GO) != 0 && pos < len) {
+        let col = d[RX_DFA_COLS + t[pos] as i32] + 1 - RX_DFA_GO;
+        to = d[to + col];
+        pos += 1;
+      }
+    }
+    s = __rx_dfa_to(to);
   }
   return end;
 }
@@ -2407,7 +2439,6 @@ function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
   let len = t.len();
   let pos = c;
   let cand = c;
-  let skip = prog.first.len() > 0;
   let end = -1;
   let s = 0;
   let si = __rx_dfa_first(d, t, pos, nctx);
@@ -2434,7 +2465,7 @@ function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
     if (pos >= len) {
       break;
     }
-    if ((f & RX_DFA_RESTART) != 0 && skip && pos > cand) {
+    if (prog.skips && (f & RX_DFA_RESTART) != 0 && pos > cand) {
       cand = prog.next_candidate(t, pos);
       if (cand < 0) {
         break;
@@ -2453,7 +2484,8 @@ function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
       }
     }
     let col = d[RX_DFA_COLS + t[pos] as i32] + kind;
-    let nxt = d[s + 1 + col];
+    let to = d[s + 1 + col];
+    let nxt = __rx_dfa_to(to);
     if (nxt <= quit) {
       if (nxt == 0) {
         d = __rx_dfa_fill(prog.fwd, d, s, col);
@@ -2466,6 +2498,20 @@ function __rx_lazy_end(prog: Regex, t: string, c: i32, exists: boolean): i32 {
     }
     s = nxt;
     pos += 1;
+    if (nctx == 1) {
+      let next = to;
+      let from = pos;
+      while ((next & RX_DFA_GO) != 0 && pos < len) {
+        let first = d[RX_DFA_COLS + t[pos] as i32] + 1 - RX_DFA_GO;
+        to = next;
+        next = d[next + first];
+        pos += 1;
+      }
+      if (pos > from) {
+        s = __rx_dfa_to(to);
+        pos -= 1;
+      }
+    }
   }
   prog.fwd.tab.set(d);
   return end;
@@ -2531,7 +2577,7 @@ function __rx_full_start(d: i32[], t: string, e: i32, lo: i32): i32 {
         kind = d[RX_DFA_LA + t[p - 2] as i32];
       }
     }
-    s = d[s + 1 + d[RX_DFA_COLS + t[p - 1] as i32] + kind];
+    s = __rx_dfa_to(d[s + 1 + d[RX_DFA_COLS + t[p - 1] as i32] + kind]);
     p -= 1;
   }
   return start;
@@ -2570,7 +2616,7 @@ function __rx_lazy_start(prog: Regex, t: string, e: i32, lo: i32): i32 {
       }
     }
     let col = d[RX_DFA_COLS + t[p - 1] as i32] + kind;
-    let nxt = d[s + 1 + col];
+    let nxt = __rx_dfa_to(d[s + 1 + col]);
     if (nxt <= quit) {
       if (nxt == 0) {
         d = __rx_dfa_fill(prog.rev, d, s, col);
@@ -3544,39 +3590,24 @@ function __rx_first_set(root: RNode): u8[] {
   return [];
 }
 
-// The literal that starts each match: its bytes, whether they hold ASCII
-// letters in either case as lower case bytes, and whether a match that
-// starts with a byte outside ASCII can skip it.
-struct RPrefix { bytes: u8[], folded: boolean, loose: boolean }
-
-// The prefix of `root`. A folded prefix holds no letter of one case. A
-// first set of characters whose ASCII members are a letter in its two cases,
-// such as the case orbit of `s` or `k`, starts a loose prefix. A match that
-// starts with one of its other characters skips the prefix.
-function __rx_prefix(root: RNode): RPrefix {
-  let xs = match (root) {
-    RSeq(items) => items,
-    _ => [root],
-  };
-  let out = RPrefix { bytes: [], folded: false, loose: false };
-  let letters = false;
-  for x in xs {
-    let (c, kind) = __rx_prefix_byte(x, out.bytes.len() == 0);
-    if (!__rx_prefix_fits(c, kind > 0, letters, out.folded)) {
-      return out;
+// Whether text holds the bytes of `first` seldom: it has no space and no
+// lower case letter. A step of the DFA for each byte is faster than a scan
+// for a byte that is a few bytes away.
+function __rx_seldom(first: u8[]): boolean {
+  for b in 0..first.len() {
+    if (first[b] != 0u8 && (b == 32 || b >= 97 && b <= 122)) {
+      return false;
     }
-    letters = letters || kind == 0 && __rx_is_letter(c);
-    out = RPrefix { bytes: out.bytes.append(c as u8), folded: out.folded || kind > 0, loose: out.loose || kind == 2 };
   }
-  return out;
+  return first.len() > 0;
 }
 
 // Whether each match of `root` is the bytes of one literal of the pattern:
 // `root` is one literal, or alternatives that each are one literal, and no
 // letter is in either case. Then each start that the probes and the compare
 // of the literals find is the start of a match.
-function __rx_exact(root: RNode, pre: RPrefix, starts: i32[][]): boolean {
-  if (__rx_one_literal(root, pre)) {
+function __rx_exact(root: RNode, starts: i32[][]): boolean {
+  if (__rx_one_literal(root)) {
     return true;
   }
   let RAlt(items) = root else {
@@ -3586,15 +3617,20 @@ function __rx_exact(root: RNode, pre: RPrefix, starts: i32[][]): boolean {
     return false;
   }
   for a in items {
-    if (!__rx_one_literal(a, __rx_prefix(a))) {
+    if (!__rx_one_literal(a)) {
       return false;
     }
   }
   return true;
 }
 
-function __rx_one_literal(x: RNode, p: RPrefix): boolean {
-  return !p.folded && !p.loose && p.bytes.len() > 0 && p.bytes.len() == __rx_item_count(x);
+function __rx_one_literal(x: RNode): boolean {
+  for item in __rx_items(x) {
+    let RChar(_) = item else {
+      return false;
+    };
+  }
+  return __rx_items(x).len() > 0;
 }
 
 // The end of the match of an exact pattern that starts at `at`, or -1. One
@@ -3612,7 +3648,7 @@ function __rx_exact_end(prog: Regex, text: string, at: i32): i32 {
 function __rx_exact_alt_end(prog: Regex, text: string, at: i32): i32 {
   let end = -1;
   for lit in prog.starts {
-    if (__rx_lit_at_n(text, at, lit, lit.len())) {
+    if (__rx_lit_at(text, at, lit)) {
       if (!prog.leftmost_longest) {
         return at + lit.len();
       }
@@ -3624,75 +3660,16 @@ function __rx_exact_alt_end(prog: Regex, text: string, at: i32): i32 {
   return end;
 }
 
-// The number of items that `root` matches one after the other.
-function __rx_item_count(root: RNode): i32 {
+// The items that `root` matches one after the other.
+function __rx_items(root: RNode): RNode[] {
   return match (root) {
-    RSeq(items) => items.len(),
-    _ => 1,
+    RSeq(items) => items,
+    _ => [root],
   };
-}
-
-// The byte of `x` in a prefix, or -1, and its kind: 0 for a byte, 1 for a
-// folded letter, and 2 for the first set of a loose prefix.
-function __rx_prefix_byte(x: RNode, first: boolean): (i32, i32) {
-  return match (x) {
-    RChar(b) => (b, 0),
-    RFold(b) => (b, 1),
-    RUni(u) => (if (first) { __rx_ascii_pair(u.ranges) } else { -1 }, 2),
-    _ => (-1, 0),
-  };
-}
-
-// Whether the byte `c` can extend a prefix. A folded prefix has no letter
-// of one case.
-function __rx_prefix_fits(c: i32, fold: boolean, letters: boolean, folded: boolean): boolean {
-  if (c < 0) {
-    return false;
-  }
-  if (fold) {
-    return !letters;
-  }
-  return !folded || !__rx_is_letter(c);
 }
 
 function __rx_is_letter(c: i32): boolean {
   return (c | 32) >= 97 && (c | 32) <= 122;
-}
-
-// The lower case letter of a set whose ASCII members are a letter in its
-// two cases, and which has a member outside ASCII, or -1.
-function __rx_ascii_pair(rs: i32[]): i32 {
-  if (rs.len() < 6 || rs[0] != rs[1] || rs[2] != rs[3] || rs[4] < 128) {
-    return -1;
-  }
-  if (rs[0] < 65 || rs[0] > 90 || rs[2] != rs[0] + 32) {
-    return -1;
-  }
-  return rs[2];
-}
-
-function __rx_has_prefix(prog: Regex, text: string, at: i32): boolean {
-  let n = prog.prefix.len();
-  if (at + n > text.len() || n > 0 && __rx_fold(text[at] as i32, prog.ci) != prog.prefix[0] as i32) {
-    return __rx_loose_at(prog, text, at);
-  }
-  for k in 1..n {
-    if (__rx_fold(text[at + k] as i32, prog.ci) != prog.prefix[k] as i32) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// A byte outside ASCII at `at` can start a match of a loose prefix.
-function __rx_loose_at(prog: Regex, text: string, at: i32): boolean {
-  return prog.loose && at < text.len() && text[at] >= 128;
-}
-
-// The byte `b`, in lower case when `ci` and it is an ASCII capital.
-@inline
-function __rx_fold(b: i32, ci: boolean): i32 {
-  return if (ci && b >= 65 && b <= 90) { b + 32 } else { b };
 }
 
 function __rx_lead(first: u8[]): i32 {
@@ -3801,24 +3778,23 @@ pub function compile_excluding_class_bytes(pattern: string, excluded: u8[]): Res
   }
   let first = __rx_first_set(r.node);
   let (code, masks) = __rx_pack(__rx_cprog(r.node, false));
-  let fwd = __rx_dfa_of(code, masks, true);
   let empty: i32[] = [];
-  let (rcode, rmasks) = if (fwd.init.len() > 0) { __rx_pack(__rx_cprog(r.node, true)) } else { (empty, empty) };
-  let pre = __rx_prefix(r.node);
+  let (rcode, rmasks) = if (__rx_has_dfa_size(code)) { __rx_pack(__rx_cprog(r.node, true)) } else { (empty, empty) };
   let req = __rx_required(r.node).best;
-  let inner = if (!pre.loose && pre.bytes.len() >= req.len()) { [] } else { req };
-  let starts = __rx_starts(r.node, pre);
-  let exact = __rx_exact(r.node, pre, starts);
-  let start_leads = __rx_start_leads(r.node, starts);
+  let starts = __rx_starts(r.node);
+  let inner = if (starts.len() == 1 && starts[0].len() >= req.len()) { [] } else { req };
+  let skips = starts.len() > 0 || __rx_seldom(first);
+  let fwd = __rx_dfa_of(code, masks, true, skips);
+  let exact = __rx_exact(r.node, starts);
   let start_rare = if (starts.len() == 1) { __rx_rare_at(starts[0]) } else { -1 };
   let inner_rare = __rx_rare_at(inner);
-  let rev = __rx_dfa_of(rcode, rmasks, false);
+  let rev = __rx_dfa_of(rcode, rmasks, false, false);
   return Ok(Regex {
-    ngroups: r.g - 1, names: cx.names.get(), code: code, masks: masks, fwd: fwd, rev: rev, first: first,
-    lead: __rx_lead(first), prefix: pre.bytes, exact: exact, exact_len: if (exact && starts.len() < 2) { pre.bytes.len() } else { 0 }, ci: pre.folded, loose: pre.loose, leftmost_longest: false,
+    ngroups: r.g - 1, names: cx.names.get(), code: code, masks: masks, fwd: fwd, rev: rev, first: first, skips: skips,
+    lead: __rx_lead(first), exact: exact, exact_len: if (exact && starts.len() < 2) { __rx_items(r.node).len() } else { 0 }, leftmost_longest: false,
     empty: __rx_nullable(r.node), uword: __rx_uword(code), full: __rx_dfa_full(fwd),
     rfull: __rx_dfa_full(rev), starts: starts, start_rare: start_rare,
-    start_leads: start_leads, start_probes: __rx_start_probes(starts, start_leads), probes_whole: __rx_probes_whole(starts, pre),
+    start_probes: __rx_start_probes(starts), probes_whole: exact && __rx_probes_whole(starts),
     inner: inner, inner_rare: inner_rare, inner_probes: __rx_probe_masks(inner, __rx_probes(inner, __rx_probe_count(inner))),
   });
 }
@@ -3879,24 +3855,11 @@ pub function (prog: Regex) next_candidate(text: string, from: i32): i32 {
   if (prog.start_probes.len() > 0) {
     return __rx_probed_candidate(prog, text, from);
   }
-  let ti = from;
-  while (true) {
-    if (prog.lead >= 0) {
-      ti = __memchr(text, prog.lead, ti);
-      if (ti < 0) {
-        return -1;
-      }
-    } else {
-      ti = __scan_set(text, ti, prog.first);
-      if (ti >= text.len()) {
-        return -1;
-      }
-    }
-    if (__rx_has_prefix(prog, text, ti)) {
-      return ti;
-    }
-    ti += 1;
+  if (prog.lead >= 0) {
+    return __memchr(text, prog.lead, from);
   }
+  let at = __scan_set(text, from, prog.first);
+  return if (at < text.len()) { at } else { -1 };
 }
 
 // The next start at or after `from` where a literal of the starts can be,
@@ -3923,7 +3886,7 @@ function __rx_rare_fails(misses: i32, scanned: i32): boolean {
   return misses > 4 && misses << 9 > scanned;
 }
 
-// The next start at or after `from` where the prefix is, from each place of
+// The next start at or after `from` where the literal is, from each place of
 // its rarest byte.
 function __rx_rare_candidate(prog: Regex, text: string, from: i32): i32 {
   let r = prog.start_rare;
@@ -3938,7 +3901,7 @@ function __rx_rare_candidate(prog: Regex, text: string, from: i32): i32 {
     if (at < 0) {
       return -1;
     }
-    if (__rx_has_prefix(prog, text, at - r)) {
+    if (__rx_lit_at(text, at - r, prog.starts[0])) {
       return at - r;
     }
     ti = at - r + 1;
@@ -3966,96 +3929,126 @@ function __rx_rare_at(lit: i32[]): i32 {
   return if (rank < 185 || rank >= 225 && rank <= 229) { best } else { -1 };
 }
 
-// Whether a literal of the starts can be at `at`. Of more than one literal,
-// the first four bytes count, and a match runs the DFA from there. An exact
-// pattern has no DFA run, so each byte of its literals counts.
+// Whether a literal of the starts can be at `at`. With no such literals, a
+// match can start there.
 function __rx_starts_at(prog: Regex, text: string, at: i32): boolean {
-  if (prog.starts.len() == 1) {
-    return __rx_has_prefix(prog, text, at);
-  }
-  if (prog.start_leads.len() > 0 && at < text.len() && text[at] >= 128) {
-    return true;
-  }
   for lit in prog.starts {
-    if (__rx_lit_at_n(text, at, lit, if (prog.exact) { lit.len() } else { 4 })) {
+    if (__rx_lit_at(text, at, lit)) {
       return true;
     }
   }
-  return false;
+  return prog.starts.len() == 0;
 }
 
 // The literals that each match starts with, one of them, or [] when the
-// probes of their bytes would not find the starts. A literal holds a byte as
-// it is, or an ASCII letter in either case as its lower case byte plus 256.
-// The prefix gives one literal. A pattern that starts with alternatives,
-// after assertions, gives the prefix of each alternative.
-function __rx_starts(root: RNode, pre: RPrefix): i32[][] {
+// probes of their bytes would not find the starts. A pattern that starts with
+// alternatives, after assertions, has the literals of each alternative.
+//
+// A byte of a literal is a word. An ASCII letter in either case is its lower
+// case byte plus 256. A byte with two values has the other value from bit 16.
+function __rx_starts(root: RNode): i32[][] {
   let none: i32[][] = [];
-  if (pre.loose) {
-    return none;
-  }
-  if (pre.bytes.len() >= 2) {
-    return [__rx_prefix_lit(pre)];
+  let one = __rx_lead_lits(root);
+  if (one.len() > 0 && __rx_shortest(one) >= 2) {
+    return one;
   }
   let alts = __rx_lead_alts(root);
-  if (alts.len() < 2 || alts.len() > 64) {
+  if (alts.len() < 2) {
     return none;
   }
   let out: i32[][] = [];
   for a in alts {
-    let p = __rx_prefix(a);
-    if (p.bytes.len() == 0) {
+    let lits = __rx_lead_lits(a);
+    out = out.concat(lits);
+    if (lits.len() == 0 || out.len() > 64) {
       return none;
     }
-    out = out.append(__rx_prefix_lit(p));
   }
   return out;
 }
 
-// The lead bytes outside ASCII that can start a match in place of the first
-// letter of a literal of `starts`, as pairs of a first and a last byte. An
-// alternative with a loose prefix gives them. A pattern with one literal, or
-// with no such alternative, gives [].
-function __rx_start_leads(root: RNode, starts: i32[][]): i32[] {
-  let out: i32[] = [];
-  if (starts.len() < 2) {
-    return out;
+function __rx_shortest(lits: i32[][]): i32 {
+  let n = lits[0].len();
+  for lit in lits {
+    n = n.min(lit.len());
   }
-  for a in __rx_lead_alts(root) {
-    let first = match (a) {
-      RSeq(items) => if (items.len() > 0) { items[0] } else { a },
-      _ => a,
-    };
-    if let RUni(u) = first {
-      let k = 0;
-      while (k + 1 < u.ranges.len()) {
-        if (u.ranges[k + 1] >= 128) {
-          let lo = if (u.ranges[k] < 128) { 128 } else { u.ranges[k] };
-          out = out.append(__rx_utf8_lead(lo));
-          out = out.append(__rx_utf8_lead(u.ranges[k + 1]));
-        }
-        k += 2;
+  return n;
+}
+
+// The limits of the literals of one start. A letter with a case of another
+// length, such as the long s of `s`, makes more literals: the cases of one
+// length go in one literal. When each literal has RX_LIT_BYTES bytes, such a
+// letter ends the literals.
+const RX_LIT_BYTES: i32 = 6;
+
+const RX_LITS: i32 = 16;
+
+// The literals that each match of `x` starts with, one of them, or [].
+function __rx_lead_lits(x: RNode): i32[][] {
+  let none: i32[][] = [];
+  let empty: i32[] = [];
+  let lits = [empty];
+  for item in __rx_items(x) {
+    let forms = __rx_forms(item);
+    if (forms.len() == 0 || forms.len() > 1 && (__rx_shortest(lits) >= RX_LIT_BYTES || lits.len() * forms.len() > RX_LITS)) {
+      break;
+    }
+    let next: i32[][] = [];
+    for form in forms {
+      for lit in lits {
+        next = next.append(lit.concat(form));
       }
     }
+    lits = next;
+  }
+  return if (lits[0].len() == 0) { none } else { lits };
+}
+
+// The literals of the characters that `x` matches: a character, or a set of
+// at most four, such as a letter in its cases. [] for each other node. Two
+// characters whose UTF-8 forms have one length go in one literal, which can
+// also match other characters.
+function __rx_forms(x: RNode): i32[][] {
+  let none: i32[][] = [];
+  return match (x) {
+    RChar(b) => [[b]],
+    RFold(b) => [[b + 256]],
+    RUni(u) => __rx_char_forms(u.ranges),
+    _ => none,
+  };
+}
+
+function __rx_char_forms(rs: i32[]): i32[][] {
+  let out: i32[][] = [];
+  let chars: i32[] = [];
+  let k = 0;
+  while (k < rs.len()) {
+    if (rs[k + 1] - rs[k] >= 4 - chars.len()) {
+      return out;
+    }
+    for c in rs[k]..=rs[k + 1] {
+      chars = chars.append(c);
+    }
+    k += 2;
+  }
+  let i = 0;
+  while (i < chars.len()) {
+    let pair = i + 1 < chars.len() && __rx_utf8_len(chars[i]) == __rx_utf8_len(chars[i + 1]);
+    out = out.append(__rx_pair_form(chars[i], chars[if (pair) { i + 1 } else { i }]));
+    i += if (pair) { 2 } else { 1 };
   }
   return out;
 }
 
-// The first byte of the UTF-8 form of the character `c` outside ASCII.
-function __rx_utf8_lead(c: i32): i32 {
-  if (c < 0x800) {
-    return 0xc0 | c >> 6;
-  }
-  if (c < 0x10000) {
-    return 0xe0 | c >> 12;
-  }
-  return 0xf0 | c >> 18;
-}
-
-function __rx_prefix_lit(p: RPrefix): i32[] {
+// The literal of two characters whose UTF-8 forms have one length.
+function __rx_pair_form(a: i32, b: i32): i32[] {
   let out: i32[] = [];
-  for b in p.bytes {
-    out = out.append(if (p.folded && __rx_is_letter(b as i32)) { b as i32 + 256 } else { b as i32 });
+  let n = __rx_utf8_len(b);
+  for k in 0..n {
+    let x = __rx_utf8_byte(a, n, k);
+    let y = __rx_utf8_byte(b, n, k);
+    let folded = n == 1 && __rx_is_letter(y) && x + 32 == y;
+    out = out.append(if (folded) { y + 256 } else if (x == y) { y } else { y | x << 16 });
   }
   return out;
 }
@@ -4083,12 +4076,11 @@ function __rx_lead_alts_seq(items: RNode[]): RNode[] {
   return none;
 }
 
-// The probes for the starts: the probes of the prefix, or the first three
-// bytes of each alternative, as Teddy in the `aho-corasick` crate. Each
-// alternative gets one of the eight bits, in turn. With `leads`, the last
-// bit is for a start with one of those bytes: the first probe accepts them,
-// and the other probes accept each byte.
-function __rx_start_probes(starts: i32[][], leads: i32[]): u8[] {
+// The probes for the starts: the probes of the literal, or three offsets that
+// each of the literals has, as Teddy in the `aho-corasick` crate. Each
+// literal gets one of the eight bits, in turn. Two literals of one
+// alternative that differ after two bytes share a bit.
+function __rx_start_probes(starts: i32[][]): u8[] {
   if (starts.len() == 1) {
     return __rx_probe_masks(starts[0], __rx_probes(starts[0], __rx_probe_count(starts[0])));
   }
@@ -4096,61 +4088,79 @@ function __rx_start_probes(starts: i32[][], leads: i32[]): u8[] {
   if (starts.len() == 0) {
     return none;
   }
-  let k = 3;
-  for lit in starts {
-    k = if (lit.len() < k) { lit.len() } else { k };
-  }
-  let m = __rx_masks_head(k, [0, 1, 2]);
-  let bits = if (leads.len() > 0) { 7 } else { 8 };
+  let at = __rx_shared_probes(starts);
+  let m = __rx_masks_head(at.len(), at);
+  let bit = -1;
   for i in 0..starts.len() {
-    for j in 0..k {
-      m = __rx_mask_lit(m, j, starts[i][j], 1 << i % bits);
+    let lit = starts[i];
+    if (i == 0 || !__rx_same_head(starts[i - 1], lit)) {
+      bit += 1;
     }
-  }
-  let p = 0;
-  while (p + 1 < leads.len()) {
-    for b in leads[p]..=leads[p + 1] {
-      m = __rx_mask_byte(m, 0, b, 128);
-    }
-    p += 2;
-  }
-  if (leads.len() > 0) {
-    for j in 1..k {
-      for t in 0..32 {
-        let e = 4 + 32 * j + t;
-        m = m.with(e, (m[e] as i32 | 128) as u8);
-      }
+    for j in 0..at.len() {
+      m = __rx_mask_lit(m, j, lit[at[j]], 1 << bit % 8);
     }
   }
   return m;
 }
 
+function __rx_same_head(a: i32[], b: i32[]): boolean {
+  return a.len() > 2 && b.len() > 2 && a[0] == b[0] && a[1] == b[1];
+}
+
+// At most three offsets that each literal of `lits` has, where text holds
+// their bytes least often. Each offset in turn is the one that leaves the
+// fewest starts to the probes so far.
+function __rx_shared_probes(lits: i32[][]): i32[] {
+  let top = __rx_shortest(lits).min(256);
+  let ranks = __alloc_i32(lits.len());
+  let out: i32[] = [];
+  while (out.len() < 3 && out.len() < top) {
+    let best = -1;
+    let least = 0i64;
+    for k in 0..top {
+      if (__rx_has_i32(out, k)) {
+        continue;
+      }
+      let sum = 0i64;
+      for i in 0..lits.len() {
+        sum += 1i64 << ((ranks[i] + __rx_lit_rank(lits[i][k])) / 14) as i64;
+      }
+      if (best < 0 || sum < least) {
+        best = k;
+        least = sum;
+      }
+    }
+    out = out.append(best);
+    for i in 0..lits.len() {
+      ranks = ranks.with(i, ranks[i] + __rx_lit_rank(lits[i][best]));
+    }
+  }
+  return out;
+}
+
 // The count of probes for `lit`: three when no byte is a folded letter,
-// because a compare of a byte is less work than the tables of a probe.
+// because a compare of a byte is less work than the tables of a probe. A
+// character outside ASCII has fewer different bytes, so it gets three.
 function __rx_probe_count(lit: i32[]): i32 {
   for c in lit {
-    if (c >= 256) {
+    if (c >= 256 && c >> 16 == 0) {
       return 2;
     }
   }
   return 3;
 }
 
-// Whether the probes of the starts test each byte of the prefix: the pattern
-// starts with one literal of no more bytes than it has probes, and no letter
-// is in either case. A start that the probes find then has the prefix.
-function __rx_probes_whole(starts: i32[][], pre: RPrefix): boolean {
-  if (starts.len() != 1 || pre.folded || pre.loose || starts[0].len() != pre.bytes.len()) {
+// Whether the probes of the starts test each byte of an exact pattern: it has
+// one literal of no more bytes than it has probes. A start that the probes
+// find is then a match.
+function __rx_probes_whole(starts: i32[][]): boolean {
+  if (starts.len() != 1) {
     return false;
   }
   let lit = starts[0];
   let at = __rx_probes(lit, __rx_probe_count(lit));
   for k in 0..lit.len() {
-    let probed = false;
-    for a in at {
-      probed = probed || a == k;
-    }
-    if (!probed || lit[k] >= 256) {
+    if (!__rx_has_i32(at, k)) {
       return false;
     }
   }
@@ -4195,8 +4205,11 @@ function __rx_masks_head(k: i32, at: i32[]): u8[] {
 function __rx_mask_lit(m: u8[], j: i32, c: i32, bit: i32): u8[] {
   let b = c & 255;
   let out = __rx_mask_byte(m, j, b, bit);
-  if (c >= 256) {
+  if ((c & 256) != 0) {
     out = __rx_mask_byte(out, j, b ^ 32, bit);
+  }
+  if (c >> 16 != 0) {
+    out = __rx_mask_byte(out, j, c >> 16, bit);
   }
   return out;
 }
@@ -4264,12 +4277,12 @@ function __rx_same_byte(lit: i32[], at: i32[], k: i32): boolean {
   return false;
 }
 
-// The rank of a byte of a literal: a folded letter counts as its two cases.
+// The rank of a byte of a literal: a byte with two values counts as both.
 function __rx_lit_rank(c: i32): i32 {
   if (c < 256) {
     return __rx_byte_rank(c);
   }
-  return __rx_byte_rank(c - 256) + 5;
+  return __rx_byte_rank(c & 255) + 5;
 }
 
 // The end of the match that starts at `at`, when `at` is an offset that
@@ -4289,7 +4302,8 @@ pub function (prog: Regex) exact_end(text: string, at: i32): i32 {
 
 // The bytes that each match of the pattern holds, from the longest run of
 // literal bytes that each match goes through, as lower case bytes. They are
-// empty when the prefix of the pattern holds as many bytes.
+// empty when the literal that starts each match holds as many bytes. Of a
+// letter outside ASCII under `(?i)`, they hold one case.
 pub function (prog: Regex) inner(): u8[] {
   let out: u8[] = [];
   for c in prog.inner {
@@ -4365,20 +4379,16 @@ function __rx_next_lit_byte(text: string, from: i32, c: i32): i32 {
 }
 
 // Whether `lit` is at `at`. A folded letter has bit 8 set, and bit 5 of its
-// mask makes the case of the byte of the text not count.
+// mask makes the case of the byte of the text not count. A byte from bit 16 is
+// also a byte that the text can have there.
 function __rx_lit_at(text: string, at: i32, lit: i32[]): boolean {
-  return __rx_lit_at_n(text, at, lit, lit.len());
-}
-
-// Whether the first `n` bytes of `lit`, or all of them, are at `at`.
-function __rx_lit_at_n(text: string, at: i32, lit: i32[], n: i32): boolean {
-  let top = if (lit.len() < n) { lit.len() } else { n };
-  if (at < 0 || at + top > text.len()) {
+  if (at < 0 || at + lit.len() > text.len()) {
     return false;
   }
-  for k in 0..top {
+  for k in 0..lit.len() {
     let c = lit[k];
-    if ((text[at + k] as i32 | c >> 3 & 32) != (c & 255)) {
+    let b = text[at + k] as i32;
+    if ((b | c >> 3 & 32) != (c & 255) && (c >> 16 == 0 || b != c >> 16)) {
       return false;
     }
   }
@@ -4387,7 +4397,8 @@ function __rx_lit_at_n(text: string, at: i32, lit: i32[], n: i32): boolean {
 
 // The literal bytes that each match of a node holds: `whole` when each
 // match is exactly those bytes, and the longest run in `best`. A folded
-// letter is its lower case byte plus 256.
+// letter is its lower case byte plus 256, and a byte with two values has the
+// other value from bit 16.
 struct RReq { exact: boolean, whole: i32[], best: i32[] }
 
 function __rx_required(x: RNode): RReq {
@@ -4395,6 +4406,7 @@ function __rx_required(x: RNode): RReq {
   return match (x) {
     RChar(b) => RReq { exact: true, whole: [b], best: [b] },
     RFold(b) => RReq { exact: true, whole: [b + 256], best: [b + 256] },
+    RUni(u) => __rx_required_char(__rx_char_forms(u.ranges)),
     RBound(_) => RReq { exact: true, whole: none, best: none },
     RSeq(items) => __rx_required_seq(items),
     RPlus(y) => RReq { exact: false, whole: none, best: __rx_required(y).best },
@@ -4402,6 +4414,13 @@ function __rx_required(x: RNode): RReq {
     RGroup(g) => __rx_required(g.node),
     _ => RReq { exact: false, whole: none, best: none },
   };
+}
+
+function __rx_required_char(forms: i32[][]): RReq {
+  let none: i32[] = [];
+  let ok = forms.len() == 1;
+  let lit = if (ok) { forms[0] } else { none };
+  return RReq { exact: ok, whole: lit, best: lit };
 }
 
 function __rx_required_seq(items: RNode[]): RReq {
@@ -4444,7 +4463,10 @@ function __rx_byte_rank(b: i32): i32 {
   if (mark >= 0) {
     return 220 - mark;
   }
-  return if (b >= 128) { 160 } else { 100 };
+  if (b >= 128) {
+    return if (b >= 192) { 230 } else { 160 };
+  }
+  return 100;
 }
 
 pub function (prog: Regex) find_all(text: string): Match[] {
@@ -4645,7 +4667,7 @@ function __rx_line_crlf(prog: Regex, literal_only: boolean): boolean {
   }
   // A multi-byte literal prefix accelerates direct searches. A single-byte
   // prefix can instead lead to verification on a stripped candidate line.
-  return prog.uword.len() == 0 && prog.prefix.len() >= 2;
+  return prog.uword.len() == 0 && prog.starts.len() > 0;
 }
 
 // grep-regex uses up to three single-byte literals to locate candidate lines.
@@ -4714,6 +4736,133 @@ function __rx_has_byte(code: i32[], masks: i32[], pc: i32, byte: i32): boolean {
     e += 3;
   }
   return false;
+}
+
+// Whether `next_end` can search a text of many lines at once. No match can
+// hold `term`, the byte that ends a line, and no assertion of the pattern
+// takes the end of a line for a different place than the end of a text. The
+// pattern has no literal that finds the lines faster.
+pub function (prog: Regex) searches_lines(term: u8): boolean {
+  let literal = prog.exact || prog.starts.len() > 0 || prog.inner.len() > 0;
+  return !literal && !prog.empty && prog.uword.len() == 0 && !prog.has_text_anchor() && !prog.can_match_byte(term) && __rx_has_dfa(prog);
+}
+
+// An offset after `from` where a match ends that starts at or after `from`,
+// or -1 when there is no such match. Of all the matches, it is the one whose
+// end comes first. `searches_lines` tells the patterns that it can search.
+pub function (prog: Regex) next_end(text: string, from: i32): i32 {
+  let at = from;
+  if (!prog.skips && __rx_one_context(prog)) {
+    loop {
+      let cut = __rx_line_after(text, at + RX_ALONE);
+      if (cut >= text.len()) {
+        break;
+      }
+      let e = __rx_first_end(prog, slice_unchecked(text, at, cut), 0);
+      if (e >= 0) {
+        return at + e;
+      }
+      at = __rx_skip_pairs(prog, text, cut);
+    }
+  }
+  return __rx_first_end(prog, text, at);
+}
+
+function __rx_first_end(prog: Regex, text: string, from: i32): i32 {
+  let c = prog.next_candidate(text, from);
+  if (c < 0) {
+    return -1;
+  }
+  let e = __rx_dfa_end(prog, text, c, true);
+  if (e != -2) {
+    return e;
+  }
+  // The table of the lazy DFA was full.
+  let m = __rx_exec(prog, text, c, 0, RuleExists, false, []);
+  return if (__rx_found(m)) { m[1] } else { -1 };
+}
+
+// The bytes that `next_end` searches alone before it searches two parts of
+// the text at once, and the largest size of a part.
+const RX_ALONE: i32 = 1024;
+
+const RX_PART: i32 = 65536;
+
+// The table of the DFA that `next_end` runs: the full one, or the lazy one.
+function __rx_line_table(prog: Regex): i32[] {
+  return if (prog.full.len() > 0) { prog.full } else { prog.fwd.tab.get() };
+}
+
+// Whether no assertion of the pattern reads the byte before or after an
+// offset, so that a part of a text gives the matches of that part.
+function __rx_one_context(prog: Regex): boolean {
+  let d = __rx_line_table(prog);
+  return d.len() > 0 && d[1] == 1;
+}
+
+// The start of the first line after `from`, or the end of the text when that
+// line is not near.
+function __rx_line_after(t: string, from: i32): i32 {
+  let to = (from + RX_PART).min(t.len());
+  if (from >= to) {
+    return t.len();
+  }
+  let at = __memchr(slice_unchecked(t, from, to), 10, 0);
+  return if (at < 0) { t.len() } else { from + at + 1 };
+}
+
+// The start of a line at or after the line start `from`, with no match
+// between the two. It goes over pairs of parts while neither has a match and
+// the DFA knows each transition.
+function __rx_skip_pairs(prog: Regex, t: string, from: i32): i32 {
+  let d = __rx_line_table(prog);
+  let start = d[RX_DFA_START];
+  if (start == 0 || (d[start] & (RX_DFA_MATCH | RX_DFA_STOP)) != 0) {
+    return from;
+  }
+  let a = from;
+  loop {
+    let half = ((t.len() - a) / 2).min(RX_PART);
+    if (half < RX_ALONE) {
+      return a;
+    }
+    let b = __rx_line_after(t, a + half);
+    let to = (b + half).min(t.len());
+    let c = b + __rmemchr(slice_unchecked(t, b, to), 10, to - b) + 1;
+    if (c == b) {
+      return a;
+    }
+    let n = __rx_pair_end(d, start | RX_DFA_GO, slice_unchecked(t, a, b), slice_unchecked(t, b, c));
+    if (n >= 0) {
+      return a + __rmemchr(slice_unchecked(t, a, a + n), 10, n) + 1;
+    }
+    a = c;
+  }
+}
+
+// Runs the DFA over `x` and `y`, of which `y` is not longer, from the
+// transition `start`. A step of one part does not wait for the step of the
+// other, so the two take little more time than one. Returns -1 when neither
+// left the plain states, or the offset in `x` before the step that did.
+function __rx_pair_end(d: i32[], start: i32, x: string, y: string): i32 {
+  let p = start;
+  let q = start;
+  let i = 0;
+  while ((p & q & RX_DFA_GO) != 0 && i < y.len() && i < x.len()) {
+    let k = d[RX_DFA_COLS + x[i] as i32] + 1 - RX_DFA_GO;
+    let l = d[RX_DFA_COLS + y[i] as i32] + 1 - RX_DFA_GO;
+    p = d[p + k];
+    q = d[q + l];
+    i += 1;
+  }
+  if ((q & RX_DFA_GO) != 0) {
+    while ((p & RX_DFA_GO) != 0 && i < x.len()) {
+      let k = d[RX_DFA_COLS + x[i] as i32] + 1 - RX_DFA_GO;
+      p = d[p + k];
+      i += 1;
+    }
+  }
+  return if ((p & q & RX_DFA_GO) != 0) { -1 } else { i - 1 };
 }
 
 // The search with a full table stays in a small function, because the code
@@ -4949,23 +5098,19 @@ pub struct Match { start: i32, end: i32 }
 // `fwd` and `rev` are the forward and the reverse DFA. `first` marks each
 // byte that can begin a match. It is empty when a match can be empty or can
 // begin with any byte. `lead` is the one byte that `first` marks, or -1.
-// Each match starts with the bytes of `prefix`, and `ci` says that they are
-// ASCII letters in either case, as lower case bytes. With `loose`, a match
-// that starts with a byte outside ASCII can skip the prefix. `exact` says
-// that each match is the bytes of one literal of the pattern, and
-// `exact_len` is the length of the literal when the pattern is one literal.
-// `leftmost_longest`
-// selects the longest match at the leftmost start in place of the first.
-// `empty` says that a match can be empty. `uword` holds the word characters
-// of Unicode when an assertion needs them. Each match starts with one
-// literal of `starts`. A scan for the byte at `start_rare` finds the places
-// where one can start. When it is -1, or when the text holds that byte
-// often, the masks of `__scan_masks` in `start_probes` find them. With
-// `probes_whole`, those probes test each byte of the prefix. A byte of
-// `start_leads` can start a match in place of the first letter of a
-// literal. Each match holds the bytes of `inner`, and `inner_rare`
-// and `inner_probes` find their places in the same way. A literal holds a
-// folded letter as its lower case byte plus 256.
+// `exact` says that each match is the bytes of one literal of the pattern,
+// and `exact_len` is the length of the literal when the pattern is one
+// literal. `leftmost_longest` selects the longest match at the leftmost start
+// in place of the first. `skips` says that a search skips to the next
+// candidate when no match can be in progress. `empty` says that a match can
+// be empty. `uword` holds the word characters of Unicode when an assertion
+// needs them. Each match starts with one literal of `starts`, as __rx_starts
+// makes them. A scan for the byte at `start_rare` finds the places where one
+// can start. When it is -1, or when the text holds that byte often, the masks
+// of `__scan_masks` in `start_probes` find them. With `probes_whole`, those
+// probes test each byte of an exact literal. Each match holds the bytes of
+// `inner`, and `inner_rare` and `inner_probes` find their places in the same
+// way.
 pub struct Regex {
   ngroups: i32,
   names: string[],
@@ -4974,19 +5119,16 @@ pub struct Regex {
   fwd: RDfa,
   rev: RDfa,
   first: u8[],
+  skips: boolean,
   lead: i32,
-  prefix: u8[],
   exact: boolean,
   exact_len: i32,
-  ci: boolean,
-  loose: boolean,
   leftmost_longest: boolean,
   empty: boolean,
   uword: i32[],
   full: i32[],
   rfull: i32[],
   starts: i32[][],
-  start_leads: i32[],
   start_rare: i32,
   start_probes: u8[],
   probes_whole: boolean,

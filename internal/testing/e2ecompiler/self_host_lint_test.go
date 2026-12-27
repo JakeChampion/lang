@@ -170,6 +170,8 @@ func TestSelfHostLintSuppressionForms(t *testing.T) {
 		{"no directive", lintNoisyFn, 1},
 		{"directive on the line above", "// fern-lint: allow cyclomatic-complexity\n" + lintNoisyFn, 0},
 		{"directive above a doc comment", "// fern-lint: allow cyclomatic-complexity\n// noisy dispatches a flat table.\n\n" + lintNoisyFn, 0},
+		{"directive above an attribute", "// fern-lint: allow cyclomatic-complexity\n@noinline\n" + lintNoisyFn, 0},
+		{"directive above an attribute on the line of the function", "// fern-lint: allow cyclomatic-complexity\n@noinline " + lintNoisyFn, 0},
 		{"directive naming several rules", "// fern-lint: allow cyclomatic-complexity, cyclomatic-complexity\n" + lintNoisyFn, 0},
 		{"allow-file covers a function further down", "// fern-lint: allow-file cyclomatic-complexity\nfunction quiet(): i32 { return 0; }\n" + lintNoisyFn, 0},
 		{"allow covers only the next construct", "// fern-lint: allow cyclomatic-complexity\n" + lintNoisyFn + "\n" + strings.Replace(lintNoisyFn, "noisy", "noisier", 1), 1},

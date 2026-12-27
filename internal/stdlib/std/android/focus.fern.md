@@ -103,7 +103,7 @@ const USAGE_VOICE_COMMUNICATION: i32 = 2;
 const CONTENT_SPEECH: i32 = 1;
 
 // Promote only the references that survive the local frame.
-function keep(e: usize, obj: usize): Result[usize, jni.JavaError] {
+function keep(e: jni.Env, obj: usize): Result[usize, jni.JavaError] {
   let ref = jni.new_global_ref(e, obj);
   if (ref == 0 as usize) {
     jni.check(e)?;
@@ -112,7 +112,7 @@ function keep(e: usize, obj: usize): Result[usize, jni.JavaError] {
   return Ok(ref);
 }
 
-function make_focus(e: usize, activity: bindings.Context, name: string, gain: i32, purpose: i32, kind: i32): Result[Focus, jni.JavaError] {
+function make_focus(e: jni.Env, activity: bindings.Context, name: string, gain: i32, purpose: i32, kind: i32): Result[Focus, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let manager = c.context.get_system_service(e, activity, "audio")?;
@@ -198,7 +198,7 @@ pub function release(ctx: usize, f: Focus): void {
 // Gives the focus back and frees the request. Call it before Destroy.
 pub function close(ctx: usize, f: Focus): void {
   release(ctx, f);
-  let e: usize = android.env(ctx);
+  let e = android.env(ctx);
   jni.delete_global_ref(e, f.listener);
   jni.delete_global_ref(e, f.request);
   jni.delete_global_ref(e, f.manager);
@@ -207,7 +207,7 @@ pub function close(ctx: usize, f: Focus): void {
 // The onAudioFocusChange of the app's listener: `env`, `listener` and
 // `change` are its arguments. It runs on the UI thread, and sends the change
 // to the loop thread.
-pub function changed(e: usize, listener: usize, change: i32): void {
+pub function changed(e: jni.Env, listener: usize, change: i32): void {
   let sent = android.tell(e, CHANGED, code_of(change));
 }
 ```

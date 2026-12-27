@@ -337,9 +337,10 @@ each one.
 
 ```fern
 import "std/android/location";
+import "std/jni";
 
 @jni("dev.example.Where implements android.location.LocationListener", "void onLocationChanged(android.location.Location)")
-pub function where_changed(env: usize, thiz: usize, loc: usize): void {
+pub function where_changed(env: jni.Env, thiz: usize, loc: usize): void {
   location.changed(env, thiz, loc);
 }
 

@@ -114,46 +114,47 @@ func TestApkWallpaper(t *testing.T) {
 // the colours, and gives it to each onComputeColors.
 func TestAndroidWallpaper(t *testing.T) {
 	const src = `import "std/android/wallpaper";
+import "std/jni";
 pub function make(e: usize, service: usize): usize {
-  return wallpaper.engine(e, service, "dev.fern.papertest.Engine", 0 as usize);
+  return wallpaper.engine(jni.Env { ptr: e }, service, "dev.fern.papertest.Engine", 0 as usize);
 }
 pub function on_create(e: usize, engine: usize, holder: usize): void {
-  wallpaper.created(e, engine, holder);
+  wallpaper.created(jni.Env { ptr: e }, engine, holder);
 }
 pub function on_surface(e: usize, engine: usize, holder: usize): void {
-  wallpaper.surface_created(e, engine, holder);
+  wallpaper.surface_created(jni.Env { ptr: e }, engine, holder);
 }
 pub function on_size(e: usize, engine: usize, holder: usize, width: i32, height: i32): void {
-  wallpaper.surface_changed(e, engine, holder, 1, width, height);
+  wallpaper.surface_changed(jni.Env { ptr: e }, engine, holder, 1, width, height);
 }
 pub function on_gone(e: usize, engine: usize, holder: usize): void {
-  wallpaper.surface_destroyed(e, engine, holder);
+  wallpaper.surface_destroyed(jni.Env { ptr: e }, engine, holder);
 }
 pub function on_visible(e: usize, engine: usize, visible: i32): void {
-  wallpaper.visibility(e, engine, visible as u8);
+  wallpaper.visibility(jni.Env { ptr: e }, engine, visible as u8);
 }
 pub function on_offsets(e: usize, engine: usize, x_pixels: i32): void {
-  wallpaper.offsets(e, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
+  wallpaper.offsets(jni.Env { ptr: e }, engine, wallpaper.Offsets { x: 0.5 as f32, y: 0.25 as f32, x_step: 0.125 as f32, y_step: 1.0 as f32, x_pixels: x_pixels, y_pixels: 7 });
 }
 pub function on_touch(e: usize, engine: usize, motion: usize): void {
-  wallpaper.touchable(e, engine, true);
-  wallpaper.touched(e, engine, motion);
+  wallpaper.touchable(jni.Env { ptr: e }, engine, true);
+  wallpaper.touched(jni.Env { ptr: e }, engine, motion);
 }
 pub function on_engine_destroy(e: usize, engine: usize): void {
-  wallpaper.engine_destroyed(e, engine);
+  wallpaper.engine_destroyed(jni.Env { ptr: e }, engine);
 }
 pub function on_service_destroy(e: usize, service: usize): void {
-  wallpaper.service_destroyed(e, service);
+  wallpaper.service_destroyed(jni.Env { ptr: e }, service);
 }
 pub function paint(ctx: usize, slot: i32, primary: i32, dark_text: i32): i32 {
   let c = wallpaper.Colors { primary: primary, secondary: Some(-2136294452), tertiary: None, dark_text: dark_text != 0, dark_theme: false };
   return if (wallpaper.set_colors(ctx, "dev.fern.papertest.Engine", wallpaper.Engine { slot: slot }, c)) { 1 } else { 0 };
 }
 pub function on_message(e: usize, engine: usize, msg: usize): i32 {
-  return wallpaper.message(e, engine, msg) as i32;
+  return wallpaper.message(jni.Env { ptr: e }, engine, msg) as i32;
 }
 pub function on_colors(e: usize, engine: usize): usize {
-  return wallpaper.colors(e, engine);
+  return wallpaper.colors(jni.Env { ptr: e }, engine);
 }
 `
 	const android = `

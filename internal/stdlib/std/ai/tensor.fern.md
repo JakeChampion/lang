@@ -10,6 +10,8 @@ A matrix can also have its values in blocks of 32 values. This is the type Q8_0 
 
 A matrix of blocks uses 8.5 bits for each value. Each row has a multiple of 32 values. `blocks_of` makes the blocks of 32-bit floats.
 
+A matrix can also have small blocks. This is the type Q4_0 of a GGUF file. A small block has 18 bytes: a scale as an F16 value, then 16 bytes for 32 values of 4 bits. The low half of byte `k` is value `k`, and the high half is value `16 + k`. A value is its 4 bits less 8, times the scale of its block. Such a matrix uses 4.5 bits for each value.
+
 A kernel reads views of floats. A row of a matrix, a head of an attention row and a row of a cache are ranges of one array. Thus a kernel reads them with no copy.
 
 ## Contracts
@@ -22,7 +24,7 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `linear` on a matrix of blocks makes blocks of the input also. The step of a block of the input is the largest absolute value of its 32 values, divided by 127. `linear` rounds each value to a whole number of steps, and it keeps the step as an F16 value. The products of the bytes are whole numbers with no error.
 
-Thus the result differs from the result for the exact input by the error of the steps. For each block, the bound is 0.57 of a step times the sum of the absolute weights of the block: half a step for a value, and the rest for the step as an F16 value. `blocks_of` has the same step for the values of a matrix. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
+Thus the result differs from the result for the exact input by the error of the steps. For each block, the bound is 0.57 of a step times the sum of the absolute weights of the block: half a step for a value, and the rest for the step as an F16 value. `blocks_of` has the same step for the values of a matrix. `linear` on a matrix of small blocks makes the same blocks of the input, with the same bound. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
 
 For a matrix of F16 values, the result has the same bits on each target. An output value of a row does not change with the rows that are with it. `reads_half_fast` tells whether the processor has the instructions for this form. On a target without them, the matrix of 32-bit floats is faster.
 
@@ -115,28 +117,30 @@ import "std/i32";
 // value: an F16 value of IEEE 754. `file` is "" when the values are not
 // there. Or the values are in `blocks`: 34 bytes for each 32 values,
 // which are a scale as an F16 value and one signed byte for each value.
-pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32, narrow: boolean, blocks: u8[] }
+// Or the values are in `nibbles`: 18 bytes for each 32 values, which are
+// a scale as an F16 value and 4 bits for each value.
+pub struct Tensor { shape: i32[], data: f32[], half: u8[], file: string, start: i32, narrow: boolean, blocks: u8[], nibbles: u8[] }
 
 // The tensor with the shape `shape` and the values `data`.
 pub function of(shape: i32[], data: f32[]): Tensor {
-  return Tensor { shape: shape, data: data, half: [], file: "", start: 0, narrow: false, blocks: [] };
+  return Tensor { shape: shape, data: data, half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: [] };
 }
 
 // The tensor with the shape `shape` and the BF16 values `half`.
 pub function of_half(shape: i32[], half: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: half, file: "", start: 0, narrow: false, blocks: [] };
+  return Tensor { shape: shape, data: [], half: half, file: "", start: 0, narrow: false, blocks: [], nibbles: [] };
 }
 
 // The tensor with the shape `shape` and the F32 values of `file` from the
 // byte `start`. `file` can be a file that the program maps, and then the
 // values use no memory of the program.
 pub function of_file(shape: i32[], file: string, start: i32): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: false, blocks: [] };
+  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: false, blocks: [], nibbles: [] };
 }
 
 // `of_file` for F16 values.
 pub function of_half_file(shape: i32[], file: string, start: i32): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: true, blocks: [] };
+  return Tensor { shape: shape, data: [], half: [], file: file, start: start, narrow: true, blocks: [], nibbles: [] };
 }
 
 // The values of one block, and the bytes of one block.
@@ -147,7 +151,16 @@ const PACKED: i32 = 34;
 // The tensor with the shape `shape` and the blocks `blocks`. The last
 // extent of the shape is a multiple of 32.
 pub function of_blocks(shape: i32[], blocks: u8[]): Tensor {
-  return Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: blocks };
+  return Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: blocks, nibbles: [] };
+}
+
+// The bytes of a small block.
+const SMALL: i32 = 18;
+
+// The tensor with the shape `shape` and the small blocks `nibbles`. The
+// last extent of the shape is a multiple of 32.
+pub function of_nibbles(shape: i32[], nibbles: u8[]): Tensor {
+  return Tensor { shape: shape, data: [], half: [], file: "", start: 0, narrow: false, blocks: [], nibbles: nibbles };
 }
 
 // Whether `linear` is faster for a matrix of F16 values than for the same
@@ -193,6 +206,13 @@ pub function (t: Tensor) at(i: i32): f32 {
     let at = i / PACK * PACKED;
     return scale_at(t.blocks, at) * (signed(t.blocks[at + 2 + i % PACK]) as f32);
   }
+  if (t.nibbles.len() > 0) {
+    let at = i / PACK * SMALL;
+    let k = i % PACK;
+    let both = t.nibbles[at + 2 + k % 16] as i32;
+    let four = if (k < 16) { both & 15 } else { both >> 4 };
+    return scale_at(t.nibbles, at) * ((four - 8) as f32);
+  }
   if (t.half.len() > 0) {
     return half_at(t.half, i);
   }
@@ -211,8 +231,15 @@ pub function (t: Tensor) at(i: i32): f32 {
 // blocks.
 function (t: Tensor) has_blocks(n: i32): boolean {
   let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
-  let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0;
+  let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.nibbles.len() == 0;
   return alone && last % PACK == 0 && t.blocks.len() / PACKED == n / PACK && t.blocks.len() % PACKED == 0;
+}
+
+// `has_blocks` for the small blocks of `nibbles`.
+function (t: Tensor) has_nibbles(n: i32): boolean {
+  let last = if (t.shape.len() > 0) { t.shape[t.shape.len() - 1] } else { 1 };
+  let alone = t.data.len() == 0 && t.half.len() == 0 && t.file.len() == 0 && t.blocks.len() == 0;
+  return alone && last % PACK == 0 && t.nibbles.len() / SMALL == n / PACK && t.nibbles.len() % SMALL == 0;
 }
 
 // Whether the file is the only form of the tensor, and it has the `n`
@@ -230,6 +257,9 @@ function (t: Tensor) is_full(): boolean {
   }
   if (t.blocks.len() > 0) {
     return t.has_blocks(n);
+  }
+  if (t.nibbles.len() > 0) {
+    return t.has_nibbles(n);
   }
   if (t.file.len() > 0) {
     return t.has_file(n);
@@ -751,27 +781,33 @@ function scale_of(x: [f32], at: i32): f32 {
   return most / 127.0f32;
 }
 
-// `q` with one signed byte more for each of the 32 values of `x` from
-// `at`: the value divided by the scale `d`, as the nearest whole number.
-// A value that is not a number gives 0.
-function with_steps(own q: u8[], x: [f32], at: i32, d: f32): u8[] {
+// `q` with one signed byte at each of the 32 indexes from `to`, for the
+// 32 values of `x` from `at`: the value divided by the scale `d`, as the
+// nearest whole number. A value that is not a number gives 0.
+function with_steps(own q: u8[], to: i32, x: [f32], at: i32, d: f32): u8[] {
   let inv = if (d > 0.0f32) { 1.0f32 / d } else { 0.0f32 };
-  for i in at..at + PACK {
-    let r = x[i] * inv;
-    let n = if (r >= 127.0f32) { 127 } else if (r <= -127.0f32) { -127 } else if (r >= 0.0f32) { (r + 0.5f32) as i32 } else if (r < 0.0f32) { (r - 0.5f32) as i32 } else { 0 };
-    q = q.append((n & 255) as u8);
+  for i in 0..PACK {
+    let r = x[at + i] * inv;
+    let size = r.abs();
+    let most = if (size >= 127.0f32) { 127 } else if (size >= 0.0f32) { (size + 0.5f32) as i32 } else { 0 };
+    let n = if (r < 0.0f32) { -most } else { most };
+    q = q.with(to + i, (n & 255) as u8);
   }
   return q;
 }
 
 // The blocks of `values`, which are a number of blocks.
 function packed(values: [f32]): u8[] {
-  let out: u8[] = [];
-  let at = 0;
-  while (at < values.len()) {
-    let d = scale_of(values, at);
-    out = with_steps(out.concat(__half_of([d])), values, at, d);
-    at += PACK;
+  let blocks = values.len() / PACK;
+  let scales = __alloc_f32(blocks);
+  for b in 0..blocks {
+    scales = scales.with(b, scale_of(values, b * PACK));
+  }
+  let halves = __half_of(scales);
+  let out = __alloc_u8(blocks * PACKED);
+  for b in 0..blocks {
+    out = out.with(b * PACKED, halves[2 * b]).with(b * PACKED + 1, halves[2 * b + 1]);
+    out = with_steps(out, b * PACKED + 2, values, b * PACK, scales[b]);
   }
   return out;
 }
@@ -806,14 +842,19 @@ function plus_bias(own out: f32[], rows: i32, outs: i32, bias: [f32]): f32[] {
   return out;
 }
 
-// `rows` rows of `x` through the blocks of the matrix `w`.
+// `rows` rows of `x` through the blocks or the small blocks of the matrix
+// `w`.
 function linear_blocks(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
   if (rows == 0 || outs == 0) {
     return [];
   }
-  return plus_bias(__block_rows(packed(x[0:rows * ins]), w.blocks, rows, outs), rows, outs, bias);
+  let input = packed(x[0:rows * ins]);
+  if (w.nibbles.len() > 0) {
+    return plus_bias(__nibble_rows(input, w.nibbles, rows, outs), rows, outs, bias);
+  }
+  return plus_bias(__block_rows(input, w.blocks, rows, outs), rows, outs, bias);
 }
 
 // `rows` rows of `x` through the F16 values of the matrix `w`.
@@ -838,7 +879,7 @@ function linear_of(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   if (w.narrow) {
     return linear_narrow(x, rows, w, bias);
   }
-  if (w.blocks.len() > 0) {
+  if (w.blocks.len() > 0 || w.nibbles.len() > 0) {
     return linear_blocks(x, rows, w, bias);
   }
   if (w.file.len() > 0 && outs < 4) {

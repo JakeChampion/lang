@@ -10,27 +10,32 @@ import "testing"
 // and the subtitle, with a Java null for "", and no subtitle below API
 // level 29. release deletes the reference. onDestroy lets the loop go and
 // calls the onDestroy of TileService. A callback of the service after its
-// onDestroy holds no loop and starts none.
+// onDestroy holds no loop and starts none. open starts the activity of the
+// app with a PendingIntent, and with an Intent below API level 34.
 func TestAndroidTile(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/tile";
+import "std/jni";
 pub function on_added(e: usize, service: usize): void {
-  tile.added(e, service, 0 as usize);
+  tile.added(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_removed(e: usize, service: usize): void {
-  tile.removed(e, service, 0 as usize);
+  tile.removed(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_listening(e: usize, service: usize): void {
-  tile.listening(e, service, 0 as usize);
+  tile.listening(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_stopped(e: usize): void {
-  tile.stopped(e);
+  tile.stopped(jni.Env { ptr: e });
 }
 pub function on_click(e: usize): void {
-  tile.clicked(e);
+  tile.clicked(jni.Env { ptr: e });
 }
 pub function on_destroy(e: usize, service: usize): void {
-  tile.destroyed(e, service);
+  tile.destroyed(jni.Env { ptr: e }, service);
+}
+pub function on_open(e: usize, service: usize): i32 {
+  return if (tile.open(e, service, "dev.fern.tiletest.NEW")) { 1 } else { 0 };
 }
 pub function show_named(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };
@@ -52,10 +57,10 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { SERVICE = 0x100, SECOND_SERVICE = 0x200, SERVICE_CLASS = 0x400, TILE = 0x800, WEAK = 0x10000 };
+enum { SERVICE = 0x100, SECOND_SERVICE = 0x200, SERVICE_CLASS = 0x400, TILE = 0x800, MANAGER = 0x900, LAUNCH = 0xa00, PENDING = 0xb00, WEAK = 0x10000 };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int frames, globals, weaks, loops, next = 5000, nnames, nstrings, supers, has_tile = 1;
+static int frames, globals, weaks, loops, next = 5000, nnames, nstrings, supers, has_tile = 1, launches = 1;
 // The property of the services that Android destroyed.
 static char ended[96];
 // The service that the collector took, or 0.
@@ -80,10 +85,12 @@ static uintptr_t text(const char *s) {
   strcpy(strings[nstrings++].text, s);
   return id;
 }
-// Set for a device below API level 29, which has no Tile.setSubtitle.
+// Set for a device below API level 29, which has no Tile.setSubtitle and
+// no startActivityAndCollapse for a PendingIntent.
 static int old_device;
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
-  if (old_device && !strcmp(name, "setSubtitle")) return 0;
+  if (!strcmp(name, "startActivityAndCollapse")) name = strstr(sig, "PendingIntent") ? "startPending" : "startIntent";
+  if (old_device && (!strcmp(name, "setSubtitle") || !strcmp(name, "startPending"))) return 0;
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
   require(nnames < 64, "the names are full");
   names[nnames++] = strdup(name);
@@ -93,9 +100,14 @@ static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], na
 static uintptr_t find_class(uintptr_t e, const char *name) { return strstr(name, "TileService") ? SERVICE_CLASS : fresh(); }
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (is(id, "getQsTile")) { require(obj == SERVICE || obj == SECOND_SERVICE, "getQsTile of the service"); return has_tile ? TILE : 0; }
+  if (is(id, "getPackageManager")) { require(obj == SERVICE, "the Context of the service"); return MANAGER; }
+  if (is(id, "getPackageName")) return text("dev.fern.tiletest");
+  if (is(id, "getLaunchIntentForPackage")) { require(obj == MANAGER && !strcmp(string_of(args[0]), "dev.fern.tiletest"), "the package of the app"); return launches ? LAUNCH : 0; }
+  if (is(id, "setAction")) { require(obj == LAUNCH, "the action of the intent of the app"); sprintf(calls + strlen(calls), "setAction('%s');", string_of(args[0])); return LAUNCH; }
   return fresh();
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getActivity")) { require(args[0] == SERVICE && args[2] == LAUNCH && (uint32_t)args[3] == 0x0c000000, "a PendingIntent of the intent that does not change"); return PENDING; }
   const char *key = string_of(args[0]);
   require(key != 0, "a property has a key");
   int of_ended = !strcmp(key, "dev.fern.android.ended");
@@ -121,6 +133,11 @@ static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const u
 // or as null.
 static uintptr_t vcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   char line[160];
+  if (is(id, "startPending") || is(id, "startIntent")) {
+    require(obj == SERVICE && args[0] == (is(id, "startPending") ? PENDING : LAUNCH), "startActivityAndCollapse of the service");
+    sprintf(calls + strlen(calls), "%s;", names[id - 1]);
+    return 0;
+  }
   require(obj == TILE, "a call of the tile");
   if (is(id, "updateTile")) snprintf(line, sizeof line, "updateTile();");
   else if (is(id, "setState")) snprintf(line, sizeof line, "setState(%d);", (int)(int32_t)args[0]);
@@ -184,10 +201,11 @@ int main(int argc, char **argv) {
   void (*on_stopped)(uintptr_t) = dlsym(lib, "on_stopped");
   void (*on_click)(uintptr_t) = dlsym(lib, "on_click");
   void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
+  int32_t (*on_open)(uintptr_t, uintptr_t) = dlsym(lib, "on_open");
   int32_t (*show_named)(uintptr_t, uintptr_t) = dlsym(lib, "show_named");
   int32_t (*show_plain)(uintptr_t, uintptr_t) = dlsym(lib, "show_plain");
   void (*drop)(uintptr_t, uintptr_t) = dlsym(lib, "drop");
-  require(on_added && on_removed && on_listening && on_stopped && on_click && on_destroy && show_named && show_plain && drop, "the entries");
+  require(on_added && on_removed && on_listening && on_stopped && on_click && on_destroy && on_open && show_named && show_plain && drop, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -244,6 +262,7 @@ int main(int argc, char **argv) {
   old_device = 1;
   require(show_named(c, TILE) == 1, "show below API level 29");
   called("setState(2);setLabel('Palette');updateTile();", "no subtitle below API level 29");
+  old_device = 0;
 
   on_stopped(e);
   expect("57:0;", "onStopListening sends Stopped");
@@ -296,6 +315,18 @@ int main(int argc, char **argv) {
   require(*held == 1, "onTileAdded after the onDestroy of the second service holds no loop");
   expect("54:0;", "onTileAdded after the onDestroy of the second service sends Added");
 
+  // open needs no loop.
+  live = 0;
+  require(on_open(e, SERVICE) == 1 && globals == 0 && frames == 0, "open starts the app");
+  called("setAction('dev.fern.tiletest.NEW');startPending;", "open with a PendingIntent");
+  old_device = 1;
+  require(on_open(e, SERVICE) == 1, "open below API level 34");
+  called("setAction('dev.fern.tiletest.NEW');startIntent;", "open with an Intent");
+  old_device = 0;
+  launches = 0;
+  require(on_open(e, SERVICE) == 0 && calls[0] == 0 && globals == 0 && frames == 0, "open of an app with no activity");
+  live = 1;
+
   // With no loop, a click and a stop do nothing, and a callback of a
   // destroyed service starts no loop.
   live = 0;
@@ -307,5 +338,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidJNIMockCheck(t, src, "on_added,on_removed,on_listening,on_stopped,on_click,on_destroy,show_named,show_plain,drop", check)
+	androidJNIMockCheck(t, src, "on_added,on_removed,on_listening,on_stopped,on_click,on_destroy,on_open,show_named,show_plain,drop", check)
 }

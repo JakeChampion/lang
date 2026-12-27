@@ -63,7 +63,7 @@ const PART: i32 = 1048576;
 // The request code of the dialog of `ask_write`.
 const ASK_CODE: i32 = 7301;
 
-function resolver_of(e: usize, c: bindings.Classes, context: bindings.Context): Result[bindings.ContentResolver, jni.JavaError] {
+function resolver_of(e: jni.Env, c: bindings.Classes, context: bindings.Context): Result[bindings.ContentResolver, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, context)?;
   if (resolver.is_null()) {
     return Err(jni.JavaError { text: "content resolver unavailable" });
@@ -71,7 +71,7 @@ function resolver_of(e: usize, c: bindings.Classes, context: bindings.Context): 
   return Ok(resolver);
 }
 
-function first_id(e: usize, c: bindings.Classes, cursor: bindings.Cursor): Result[i64, jni.JavaError] {
+function first_id(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[i64, jni.JavaError] {
   let found = c.cursor.move_to_first(e, cursor)?;
   if (!found) {
     return Ok(-1i64);
@@ -79,7 +79,7 @@ function first_id(e: usize, c: bindings.Classes, cursor: bindings.Cursor): Resul
   return c.cursor.get_long(e, cursor, 0);
 }
 
-function string_array(e: usize, value: string): Result[jni.Object, jni.JavaError] {
+function string_array(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   let class = jni.get_object_class(e, text);
   jni.check(e)?;
@@ -88,7 +88,7 @@ function string_array(e: usize, value: string): Result[jni.Object, jni.JavaError
   return Ok(jni.Object { ref: array });
 }
 
-function query_id(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, base: bindings.Uri, path: string): Result[i64, jni.JavaError] {
+function query_id(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, base: bindings.Uri, path: string): Result[i64, jni.JavaError] {
   let columns = string_array(e, "_id")?;
   let paths = string_array(e, path)?;
   let cursor = c.content_resolver.query(e, resolver, base, columns, "_data=?", paths, None)?;
@@ -100,7 +100,7 @@ function query_id(e: usize, c: bindings.Classes, resolver: bindings.ContentResol
   return result;
 }
 
-function locate(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, path: string): Result[bindings.Uri, jni.JavaError] {
+function locate(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, path: string): Result[bindings.Uri, jni.JavaError] {
   let base = c.media_store_audio_media.get_content_uri(e, "external")?;
   if (!base.is_null()) {
     let id = query_id(e, c, resolver, base, path)?;
@@ -111,7 +111,7 @@ function locate(e: usize, c: bindings.Classes, resolver: bindings.ContentResolve
   return Ok(bindings.Uri { ref: 0 as usize });
 }
 
-function lookup(e: usize, context: usize, path: string): Result[usize, jni.JavaError] {
+function lookup(e: jni.Env, context: usize, path: string): Result[usize, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let resolver = resolver_of(e, c, bindings.Context { ref: context })?;
@@ -120,14 +120,14 @@ function lookup(e: usize, context: usize, path: string): Result[usize, jni.JavaE
 }
 
 // Returns a local reference in the caller's frame.
-pub function audio_uri(e: usize, context: usize, path: string): usize {
+pub function audio_uri(e: jni.Env, context: usize, path: string): usize {
   if (!jni.push_local_frame(e, 48)) {
     return 0 as usize;
   }
   return jni.pop_local_frame(e, lookup(e, context, path).unwrap_or(0 as usize));
 }
 
-function request(e: usize, c: bindings.Classes, activity: bindings.Activity, resolver: bindings.ContentResolver, uri: bindings.Uri): Result[boolean, jni.JavaError] {
+function request(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, resolver: bindings.ContentResolver, uri: bindings.Uri): Result[boolean, jni.JavaError] {
   let list = c.collections.singleton_list(e, uri.object())?;
   let pending = c.media_store.create_write_request(e, resolver, list.as_collection())?;
   if (pending.is_null()) {
@@ -141,7 +141,7 @@ function request(e: usize, c: bindings.Classes, activity: bindings.Activity, res
   return Ok(true);
 }
 
-function ask(e: usize, activity: bindings.Activity, path: string): Result[boolean, jni.JavaError] {
+function ask(e: jni.Env, activity: bindings.Activity, path: string): Result[boolean, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let resolver = resolver_of(e, c, activity.as_context())?;
@@ -164,7 +164,7 @@ pub function ask_write(ctx: usize, path: string): boolean {
   return ask(e, bindings.Activity { ref: android.activity_object(ctx) }, path).unwrap_or(false);
 }
 
-function write_parts(e: usize, c: bindings.Classes, out: bindings.OutputStream, bytes: [u8]): Result[boolean, jni.JavaError] {
+function write_parts(e: jni.Env, c: bindings.Classes, out: bindings.OutputStream, bytes: [u8]): Result[boolean, jni.JavaError] {
   let chunk = jni.new_byte_array(e, bytes.len().min(PART).max(1));
   jni.check(e)?;
   if (chunk == 0 as usize) {
@@ -181,7 +181,7 @@ function write_parts(e: usize, c: bindings.Classes, out: bindings.OutputStream, 
   return Ok(true);
 }
 
-function replace(e: usize, context: bindings.Context, path: string, bytes: [u8]): Result[boolean, jni.JavaError] {
+function replace(e: jni.Env, context: bindings.Context, path: string, bytes: [u8]): Result[boolean, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let resolver = resolver_of(e, c, context)?;
@@ -198,7 +198,7 @@ function replace(e: usize, context: bindings.Context, path: string, bytes: [u8])
   return result;
 }
 
-pub function write(e: usize, context: usize, path: string, bytes: [u8]): boolean {
+pub function write(e: jni.Env, context: usize, path: string, bytes: [u8]): boolean {
   if (!jni.push_local_frame(e, 48)) {
     return false;
   }
@@ -218,7 +218,7 @@ The MediaStore refuses a file in a folder that its collection does not hold, so 
 const AUDIO_FOLDERS: string[] = ["Music", "Podcasts", "Ringtones", "Alarms", "Notifications", "Audiobooks", "Recordings"];
 
 // The collection of the MediaStore that holds the folder `dir`.
-function collection(e: usize, c: bindings.Classes, dir: string): Result[bindings.Uri, jni.JavaError] {
+function collection(e: jni.Env, c: bindings.Classes, dir: string): Result[bindings.Uri, jni.JavaError] {
   let top = dir.split("/")[0];
   if (top == "Download") {
     return c.media_store_downloads.get_content_uri(e, "external");
@@ -235,7 +235,7 @@ function collection(e: usize, c: bindings.Classes, dir: string): Result[bindings
   return c.media_store_files.get_content_uri(e, "external");
 }
 
-function fill(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, uri: bindings.Uri, bytes: [u8]): Result[boolean, jni.JavaError] {
+function fill(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, uri: bindings.Uri, bytes: [u8]): Result[boolean, jni.JavaError] {
   let out = c.content_resolver.open_output_stream(e, resolver, uri, "w")?;
   if (out.is_null()) {
     return Ok(false);
@@ -247,7 +247,7 @@ function fill(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver,
 
 // Gives the content URI of the new file, or a null URI when Android does not
 // take the file.
-function insert(e: usize, c: bindings.Classes, resolver: bindings.ContentResolver, name: string, mime: string, dir: string, bytes: [u8]): Result[bindings.Uri, jni.JavaError] {
+function insert(e: jni.Env, c: bindings.Classes, resolver: bindings.ContentResolver, name: string, mime: string, dir: string, bytes: [u8]): Result[bindings.Uri, jni.JavaError] {
   let none = bindings.Uri { ref: 0 as usize };
   let base = collection(e, c, dir)?;
   if (base.is_null()) {
@@ -268,7 +268,7 @@ function insert(e: usize, c: bindings.Classes, resolver: bindings.ContentResolve
   return Ok(none);
 }
 
-function add(e: usize, context: bindings.Context, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
+function add(e: jni.Env, context: bindings.Context, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let resolver = resolver_of(e, c, context)?;
@@ -276,7 +276,7 @@ function add(e: usize, context: bindings.Context, name: string, mime: string, di
   return Ok(!uri.is_null());
 }
 
-pub function save(e: usize, context: usize, name: string, mime: string, dir: string, bytes: [u8]): boolean {
+pub function save(e: jni.Env, context: usize, name: string, mime: string, dir: string, bytes: [u8]): boolean {
   if (!jni.push_local_frame(e, 48)) {
     return false;
   }
@@ -284,7 +284,7 @@ pub function save(e: usize, context: usize, name: string, mime: string, dir: str
   return add(e, bindings.Context { ref: context }, name, mime, dir, bytes).unwrap_or(false);
 }
 
-function send(e: usize, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
+function send(e: jni.Env, activity: bindings.Activity, name: string, mime: string, dir: string, bytes: [u8]): Result[boolean, jni.JavaError] {
   let c = bindings.classes(e)?;
   defer c.release(e);
   let resolver = resolver_of(e, c, activity.as_context())?;

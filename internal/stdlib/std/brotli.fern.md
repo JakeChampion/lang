@@ -187,16 +187,19 @@ function __raw(own d: __D, input: [u8]): __D {
   return __D { ...d, out: out, pos: at + len };
 }
 
+// The bytes past a copy that a block of 16 bytes can write.
+const SLACK: i32 = 64;
+
 // Gives the output room for `n` bytes, so that the appends do not copy it.
 // The room at least doubles, up to `limit`. Thus a stream of many small
 // meta-blocks copies the output a few times only. The copy of a match
-// writes eight bytes at a time, so the room has 16 bytes more.
+// writes 16 bytes at a time, so the room has SLACK bytes more.
 function __reserve(own d: __D, n: i32, limit: i32): __D {
   unsafe {
-    if (n + 16 <= d.cap) {
+    if (n + SLACK <= d.cap) {
       return d;
     }
-    let want = cmp.max(n, cmp.min(d.cap * 2, limit)) + 16;
+    let want = cmp.max(n, cmp.min(d.cap * 2, limit)) + SLACK;
     let room = __alloc_u8(want);
     __arr_set_len(room, 0);
     let old = d.out;
@@ -387,14 +390,16 @@ function __varlen(own d: __D, data: [u8]): __D {
 
 ## Build prefix code tables
 
-A code has a root table of 256 entries that the next eight bits index. The code-length code has no code longer than five bits, so its root table has 32 entries and no links.
+A code has a root table that the next bits index. The root of a literal code takes LIT_ROOT bits, because many literals of a font have codes of nine or ten bits. The root of each other code takes eight bits, thus 256 entries. The code-length code has no code longer than five bits, so its root table has 32 entries and no links.
 
-An entry holds the code length in bits 0 to 3 and the symbol from bit 16. A code longer than eight bits has a link in the root table. The link holds eight plus the bit count of its second-level table. It also holds the offset of that table from the root. The second-level entries hold the code length less eight.
+An entry holds the code length in bits 0 to 3 and the symbol from bit 16. A code longer than the root has a link in the root table. The link holds the bit count of the root plus the bit count of its second-level table. It also holds the offset of that table from the root. The second-level entries hold the code length less that of the root.
 
 A code with one symbol uses no bits. The callers check that all other codes are complete before they build a table, so each entry is set. When no code is longer than `n` bits, the root table repeats every `1 << n` entries. The builder thus writes the first `1 << n` entries and copies them.
 
 ```fern
 <<Build prefix code tables>>=
+const LIT_ROOT: i32 = 10;
+
 // Appends the table of the code with the lengths `lens` to `tab`. `syms`
 // lists the symbols that have a code, in increasing order. The root table
 // has `1 << root` entries, and only a root of 8 bits has links.
@@ -413,10 +418,10 @@ function __table(lens: i32[], syms: i32[], own tab: i32[], root: i32): i32[] {
   let sorted = __sorted(lens, syms, count);
   let fill = cmp.min(longest, root);
   tab = tab.concat(__doubled(__root(__alloc_i32(1 << fill), count, sorted, fill), 1 << root));
-  if (fill < 8) {
+  if (longest <= root) {
     return tab;
   }
-  return __second(tab, at, count, sorted);
+  return __second(tab, at, count, sorted, root);
 }
 
 // Repeats the entries of `r` until it has `n` of them. A root table built
@@ -466,65 +471,73 @@ function __used(lens: i32[]): i32[] {
   return syms;
 }
 
+// The code of `len` bits after `rev`. Both have their first bit in bit 0.
+@inline
+function __next_code(rev: i32, len: i32): i32 {
+  let free = (rev ^ (1 << len) - 1) as u32;
+  if (free == 0u32) {
+    return 0;
+  }
+  let bit = 1 << 31 - __clz32(free);
+  return rev & bit - 1 | bit;
+}
+
 function __root(own tab: i32[], count: i32[], sorted: i32[], root: i32): i32[] {
-  let code = 0;
+  let rev = 0;
   let k = 0;
   let len = 1;
   while (len <= root) {
-    let i = 0;
-    while (i < count[len]) {
+    let last = k + count[len];
+    while (k < last) {
       let entry = sorted[k] << 16 | len;
-      let j = encoder.reverse(code, len);
+      let j = rev;
       while (j < 1 << root) {
         tab = tab.with(j, entry);
         j += 1 << len;
       }
-      code += 1;
+      rev = __next_code(rev, len);
       k += 1;
-      i += 1;
     }
-    code = code << 1;
     len += 1;
   }
   return tab;
 }
 
-// Adds the second-level tables. Codes with the same first eight bits are
+// Adds the second-level tables. Codes with the same first `root` bits are
 // next to each other in canonical order, so they share one table.
-function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[]): i32[] {
+function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[], root: i32): i32[] {
   let left = count;
   let code = 0;
   let k = 0;
   let len = 1;
-  while (len <= 8) {
+  while (len <= root) {
     code = code + count[len] << 1;
     k += count[len];
     len += 1;
   }
+  let rev = encoder.reverse(code, len);
   let low = -1;
   let sub = 0;
   let bits = 0;
   while (len <= 15) {
     while (left[len] > 0) {
-      let rev = encoder.reverse(code, len);
-      if ((rev & 255) != low) {
-        low = rev & 255;
-        bits = __sub_bits(left, len);
+      if ((rev & (1 << root) - 1) != low) {
+        low = rev & (1 << root) - 1;
+        bits = __sub_bits(left, len, root);
         sub = tab.len();
         tab = tab.concat(__alloc_i32(1 << bits));
-        tab = tab.with(at + low, sub - at << 16 | 8 + bits);
+        tab = tab.with(at + low, sub - at << 16 | root + bits);
       }
-      let entry = sorted[k] << 16 | len - 8;
-      let j = rev >> 8;
+      let entry = sorted[k] << 16 | len - root;
+      let j = rev >> root;
       while (j < 1 << bits) {
         tab = tab.with(sub + j, entry);
-        j += 1 << len - 8;
+        j += 1 << len - root;
       }
       left = left.with(len, left[len] - 1);
-      code += 1;
+      rev = __next_code(rev, len);
       k += 1;
     }
-    code = code << 1;
     len += 1;
   }
   return tab;
@@ -532,17 +545,17 @@ function __second(own tab: i32[], at: i32, count: i32[], sorted: i32[]): i32[] {
 
 // The bit count of the second-level table that starts with a code of
 // length `len`. `left` counts the codes that are not yet in a table.
-function __sub_bits(left: i32[], len: i32): i32 {
-  let room = 1 << len - 8;
+function __sub_bits(left: i32[], len: i32, root: i32): i32 {
+  let room = 1 << len - root;
   while (len < 15) {
     room -= left[len];
     if (room <= 0) {
-      return len - 8;
+      return len - root;
     }
     len += 1;
     room = room << 1;
   }
-  return len - 8;
+  return len - root;
 }
 
 // The entry for the next bits in `buf`. Its length field is the full code
@@ -555,6 +568,17 @@ function __entry(tab: i32[], at: i32, buf: u64): i32 {
   }
   let mask = (1u64 << ((e & 15) - 8) as u64) - 1u64;
   return tab[at + (e >> 16) + (buf >> 8u64 & mask) as i32] + 8;
+}
+
+// `__entry` for a table with a root of LIT_ROOT bits.
+@inline
+function __lit_entry(tab: i32[], at: i32, buf: u64): i32 {
+  let e = tab[at + (buf & (1u64 << LIT_ROOT as u64) - 1u64) as i32];
+  if ((e & 15) <= LIT_ROOT) {
+    return e;
+  }
+  let mask = (1u64 << ((e & 15) - LIT_ROOT) as u64) - 1u64;
+  return tab[at + (e >> 16) + (buf >> LIT_ROOT as u64 & mask) as i32] + LIT_ROOT;
 }
 ```
 
@@ -638,15 +662,21 @@ function __complex(own d: __D, data: [u8], hskip: i32, size: i32): __D {
 function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
   let lens = __alloc_i32(size);
   let syms: i32[] = [];
+  let pos = d.pos;
+  let buf = d.buf;
+  let cnt = d.cnt;
+  let fast = data.len() - 8;
   let k = 0;
   let prev = 8;
   let repeat = 0;
   let rlen = 0;
   let space = 32768;
   while (k < size && space > 0) {
-    d = __need(d, data);
-    let e = clc[(d.buf & 31u64) as i32];
-    d = __D { ...d, buf: d.buf >> (e & 15) as u64, cnt: d.cnt - (e & 15) };
+    let f = __ensure(data, pos, buf, cnt, fast, 8);
+    pos = f.pos;
+    let e = clc[(f.buf & 31u64) as i32];
+    buf = f.buf >> (e & 15) as u64;
+    cnt = f.cnt - (e & 15);
     let c = e >> 16;
     if (c < 16) {
       if (c != 0) {
@@ -667,11 +697,12 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
       if (repeat > 0) {
         repeat = repeat - 2 << extra;
       }
-      d = __get(d, data, extra);
-      repeat = repeat + d.v + 3;
+      repeat = repeat + (buf & (1u64 << extra as u64) - 1u64) as i32 + 3;
+      buf >>= extra as u64;
+      cnt -= extra;
       let more = repeat - old;
       if (k + more > size) {
-        return __fail(d, "code lengths");
+        return __fail(__D { ...d, pos: pos, buf: buf, cnt: cnt }, "code lengths");
       }
       lens = __set_run(lens, k, more, len);
       syms = __run_syms(syms, k, more, len);
@@ -682,6 +713,7 @@ function __lengths(own d: __D, data: [u8], clc: i32[], size: i32): __D {
       rlen = len;
     }
   }
+  d = __D { ...d, pos: pos, buf: buf, cnt: cnt };
   if (space != 0) {
     return __fail(d, "incomplete prefix code");
   }
@@ -732,7 +764,7 @@ The codes of one category share one table. A context map entry holds the offset 
 <<Read the meta-block codes>>=
 struct __Cat { n: i32, types: i32, lens: i32, left: i32 }
 
-struct __Mb { lit: __Cat, cmd: __Cat, dist: __Cat, btab: i32[], postfix: i32, direct: i32, modes: i32[], fixed: i32[], lmap: i32[], dmap: i32[], ltab: i32[], ctab: i32[], coff: i32[], dtab: i32[], dcodes: i64[] }
+struct __Mb { lit: __Cat, cmd: __Cat, dist: __Cat, btab: i32[], postfix: i32, direct: i32, modes: i32[], fixed: i32[], lmap: i32[], dmap: i32[], ltab: i32[], ctab: i64[], coff: i32[], dtab: i32[], dcodes: i64[] }
 
 function __mb_codes(own d: __D, data: [u8]): __D {
   d = __D { ...d, tab: [] };
@@ -758,22 +790,61 @@ function __mb_codes(own d: __D, data: [u8]): __D {
   d = __cmap(d, data, 4 * dist.n);
   let dmap = d.lens;
   let dtrees = d.v;
-  d = __group(d, data, ltrees, 256);
+  d = __group(d, data, ltrees, 256, LIT_ROOT);
   let ltab = d.tab;
   let loff = d.offs;
-  d = __group(d, data, cmd.n, 704);
+  d = __group(d, data, cmd.n, 704, 8);
   let ctab = d.tab;
   let coff = d.offs;
   let dsize = 16 + direct + (48 << postfix);
-  d = __group(d, data, dtrees, dsize);
+  d = __group(d, data, dtrees, dsize, 8);
   let dtab = d.tab;
   if (d.failed) {
     return d;
   }
   lmap = __mapped(lmap, loff);
   dmap = __mapped(dmap, d.offs);
-  let m = __Mb { lit: lit, cmd: cmd, dist: dist, btab: btab, postfix: postfix, direct: direct, modes: modes, fixed: __fixed_trees(lmap, lit.n), lmap: lmap, dmap: dmap, ltab: ltab, ctab: ctab, coff: coff, dtab: dtab, dcodes: __dist_codes(direct, postfix, dsize) };
+  let m = __Mb { lit: lit, cmd: cmd, dist: dist, btab: btab, postfix: postfix, direct: direct, modes: modes, fixed: __fixed_trees(lmap, lit.n), lmap: lmap, dmap: dmap, ltab: ltab, ctab: __packed(ctab), coff: coff, dtab: dtab, dcodes: __dist_codes(direct, postfix, dsize) };
   return __D { ...d, lens: [], tab: [], offs: [], m: m };
+}
+
+// The command table with the lengths of each symbol in its entry. Bits 0 to 3
+// hold the code length, as in `__table`. Bits 4 to 8 and bits 9 to 13 hold the
+// extra bit counts of the insert length and of the copy length. Bit 14 is set
+// when a distance follows. Bits 16 to 31 and bits 32 to 47 hold the two lengths
+// with no extra bits. A link keeps its form.
+function __packed(tab: i32[]): i64[] {
+  let out = __alloc_i64(tab.len());
+  let i = 0;
+  while (i < tab.len()) {
+    let e = tab[i];
+    let x = e as i64;
+    if ((e & 15) <= 8) {
+      let c = COMMAND[e >> 16];
+      let far: i64 = if (e >> 16 >= 128) { 1i64 << 14i64 } else { 0i64 };
+      x = (e & 15) as i64 | (c >> 24 & 31i64) << 4 | (c >> 56 & 31i64) << 9 | far | (c & 65535i64) << 16 | (c >> 32 & 65535i64) << 32;
+    }
+    out = out.with(i, x);
+    i += 1;
+  }
+  return out;
+}
+
+// `__entry` for the command table.
+@inline
+function __command(tab: i64[], at: i32, buf: u64): i64 {
+  let e = tab[at + (buf & 255u64) as i32];
+  if ((e & 15i64) <= 8i64) {
+    return e;
+  }
+  let mask = (1u64 << ((e & 15i64) - 8i64) as u64) - 1u64;
+  return tab[at + (e >> 16) as i32 + (buf >> 8u64 & mask) as i32] + 8i64;
+}
+
+// The low `k` bits of `buf`.
+@inline
+function __low(buf: u64, k: i64): i32 {
+  return (buf & (1u64 << k as u64) - 1u64) as i32;
 }
 
 // Reads the block types of one category, with the codes of its block
@@ -788,10 +859,10 @@ function __cat(own d: __D, data: [u8]): __D {
   d = __D { ...d, tab: [] };
   d = __read_lens(d, data, n + 2);
   let types = tab.len();
-  tab = __built(tab, d);
+  tab = __built(tab, d, 8);
   d = __read_lens(d, data, 26);
   let lens = tab.len();
-  tab = __built(tab, d);
+  tab = __built(tab, d, 8);
   if (d.failed) {
     return __D { ...d, cat: __Cat { n: 1, types: 0, lens: 0, left: 1 << 28 } };
   }
@@ -802,22 +873,22 @@ function __cat(own d: __D, data: [u8]): __D {
 }
 
 // Adds the table of the code that `d.lens` holds, unless a read failed.
-function __built(own tab: i32[], d: __D): i32[] {
+function __built(own tab: i32[], d: __D, root: i32): i32[] {
   if (d.failed) {
     return tab;
   }
-  return __table(d.lens, d.syms, tab, 8);
+  return __table(d.lens, d.syms, tab, root);
 }
 
 // Reads `n` codes of `size` symbols into `d.tab`, with the offset of each code in `d.offs`.
-function __group(own d: __D, data: [u8], n: i32, size: i32): __D {
+function __group(own d: __D, data: [u8], n: i32, size: i32, root: i32): __D {
   let tab: i32[] = [];
   let offs: i32[] = [];
   d = __D { ...d, tab: [], offs: [] };
   while (offs.len() < n && !d.failed) {
     d = __read_lens(d, data, size);
     offs = offs.append(tab.len());
-    tab = __built(tab, d);
+    tab = __built(tab, d, root);
   }
   return __D { ...d, tab: tab, offs: offs };
 }
@@ -921,15 +992,19 @@ function __inverse_mtf(own v: i32[]): i32[] {
 
 `__commands` decodes the commands of one compressed meta-block. It keeps the bit buffer, the block state of the three categories and the last distances in local values. A block switch is rare, so `__switch` does it in a separate function.
 
-A command symbol selects the base and the extra bit count of its insert length and of its copy length. The table `COMMAND` holds all four for each symbol. The decoder then decodes the literals into the output, and then the distance. A distance past the history selects a dictionary word.
+A command symbol selects the base and the extra bit count of its insert length and of its copy length. The table `COMMAND` holds all four for each symbol, and `__packed` puts them in the entries of the code. The decoder then decodes the literals into the output, and then the distance. A distance past the history selects a dictionary word.
+
+`__fast` decodes almost all commands. It tests the input, the output and the blocks once for each command, before it takes a bit. Thus the bounds prover can remove the checks of the writes. When a command does not agree with the tests, `__fast` stops ahead of it, and the loop of `__commands` decodes that one command. `__fast` also stops at a dictionary word.
 
 ```fern
 <<Decode commands>>=
 // The bit buffer and the block state of one category after a block switch.
 struct __Sw { buf: u64, cnt: i32, cur: i32, prev: i32, left: i32 }
 
+// fern-lint: allow cyclomatic-complexity
 function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D {
   let out = d.out;
+  let n = out.len();
   let pos = d.pos;
   let buf = d.buf;
   let cnt = d.cnt;
@@ -938,8 +1013,9 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
   let r2 = d.r2;
   let r3 = d.r3;
   d = __D { ...d, out: [] };
-  let n = data.len();
-  let fast = n - 8;
+  out = __sized(out, end + SLACK);
+  let size = data.len();
+  let fast = size - 8;
   let ltab = m.ltab;
   let lmap = m.lmap;
   let ctab = m.ctab;
@@ -950,72 +1026,104 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
   let lt = 0;
   let lp = 1;
   let ll = m.lit.left;
-  let lbase = 0;
-  let lmode = m.modes[0];
-  let lfix = m.fixed[0];
   let ct = 0;
   let cp = 1;
   let cl = m.cmd.left;
   let dt = 0;
   let dp = 1;
   let dl = m.dist.left;
-  let p1 = __back(out, 1);
-  let p2 = __back(out, 2);
   let bad = 0;
-  while (__more(out.len(), end, pos, cnt, n)) {
+  while (__more(n, end, pos, cnt, size)) {
+    let q = __fast(__Fast { out: out, n: n, pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3, cl: cl, ll: ll, dl: dl, bad: 0, word: -1, copy: 0 }, data, m, m.coff[ct], lt, dt << 2, window);
+    out = q.out;
+    n = q.n;
+    pos = q.pos;
+    buf = q.buf;
+    cnt = q.cnt;
+    r0 = q.r0;
+    r1 = q.r1;
+    r2 = q.r2;
+    r3 = q.r3;
+    cl = q.cl;
+    ll = q.ll;
+    dl = q.dl;
+    bad = q.bad;
+    if (bad != 0) {
+      break;
+    }
+    if (q.word >= 0) {
+      bad = __word_check(q.word, q.copy, end - n);
+      if (bad != 0) {
+        break;
+      }
+      out = __word(__sized(out, n), q.word, q.copy);
+      n = out.len();
+      out = __sized(out, end + SLACK);
+      continue;
+    }
+    if (!__more(n, end, pos, cnt, size)) {
+      break;
+    }
     let f = __refill(data, pos, buf, cnt, fast);
     let cs = __next_block(f.buf, f.cnt, m.btab, m.cmd, ct, cp, cl);
     ct = cs.cur;
     cp = cs.prev;
     cl = cs.left;
     f = __ensure(data, f.pos, cs.buf, cs.cnt, fast, 39);
-    let e = __entry(ctab, m.coff[ct], f.buf);
-    buf = f.buf >> (e & 15) as u64;
-    cnt = f.cnt - (e & 15);
-    let sym = e >> 16;
-    let c = COMMAND[sym];
-    let ix = (c >> 24 & 255i64) as i32;
-    let insert = (c & 16777215i64) as i32 + (buf & (1u64 << ix as u64) - 1u64) as i32;
-    f = __ensure(data, f.pos, buf >> ix as u64, cnt - ix, fast, 24);
+    let e = __command(ctab, m.coff[ct], f.buf);
+    buf = f.buf >> (e & 15i64) as u64;
+    cnt = f.cnt - (e & 15i64) as i32;
+    let ix = e >> 4 & 31i64;
+    let insert = (e >> 16 & 65535i64) as i32 + __low(buf, ix);
+    f = __ensure(data, f.pos, buf >> ix as u64, cnt - ix as i32, fast, 24);
     pos = f.pos;
-    let cx = (c >> 56) as i32;
-    let copy = (c >> 32 & 16777215i64) as i32 + (f.buf & (1u64 << cx as u64) - 1u64) as i32;
+    let cx = e >> 9 & 31i64;
+    let copy = (e >> 32) as i32 + __low(f.buf, cx);
     buf = f.buf >> cx as u64;
-    cnt = f.cnt - cx;
-    if (out.len() + insert > end) {
+    cnt = f.cnt - cx as i32;
+    if (n + insert > end) {
       bad = 1;
       break;
     }
-    let k = insert;
-    while (k > 0) {
-      f = __ensure(data, pos, buf, cnt, fast, 15);
+    let stop = n + insert;
+    while (n < stop) {
       if (ll == 0) {
-        f = __refill(data, f.pos, f.buf, f.cnt, fast);
+        f = __refill(data, pos, buf, cnt, fast);
         let ls = __switch(f.buf, f.cnt, m.btab, m.lit, lt, lp);
-        f = __ensure(data, f.pos, ls.buf, ls.cnt, fast, 15);
+        pos = f.pos;
+        buf = ls.buf;
+        cnt = ls.cnt;
         lp = ls.prev;
         lt = ls.cur;
         ll = ls.left;
-        lbase = lt << 6;
-        lmode = m.modes[lt];
-        lfix = m.fixed[lt];
+      }
+      let run = cmp.min(stop - n, ll);
+      if (run < size - 64 - pos >> 1) {
+        let g = __literals(out, n, n + run, data, pos, buf, cnt as u64, m, lt);
+        out = g.out;
+        pos = g.pos;
+        buf = g.buf;
+        cnt = g.cnt as i32;
+        ll -= run;
+        n += run;
+        continue;
       }
       ll -= 1;
-      let le = __entry(ltab, __literal_code(lfix, lmap, lbase, lmode, p1, p2), f.buf);
+      let code = lmap[(lt << 6) + (CONTEXT[m.modes[lt] + __back(out, n, 1)] as i32 | CONTEXT[m.modes[lt] + 256 + __back(out, n, 2)] as i32)];
+      f = __ensure(data, pos, buf, cnt, fast, 15);
+      let le = __lit_entry(ltab, code, f.buf);
       pos = f.pos;
       buf = f.buf >> (le & 15) as u64;
       cnt = f.cnt - (le & 15);
-      p2 = p1;
-      p1 = le >> 16;
-      out = out.append(p1 as u8);
-      k -= 1;
+      out = out.with(n, (le >> 16) as u8);
+      n += 1;
     }
-    if (out.len() >= end) {
+    if (n >= end) {
       break;
     }
     let code = 0;
     let dist = r0;
-    if (sym >= 128) {
+    if ((e & 16384i64) != 0i64) {
       f = __refill(data, pos, buf, cnt, fast);
       let ds = __next_block(f.buf, f.cnt, m.btab, m.dist, dt, dp, dl);
       dt = ds.cur;
@@ -1036,23 +1144,22 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
         break;
       }
     }
-    let max = __min(out.len(), window);
+    let max = __min(n, window);
     if (dist > max) {
-      bad = __word_check(dist - max - 1, copy, end - out.len());
+      bad = __word_check(dist - max - 1, copy, end - n);
       if (bad != 0) {
         break;
       }
-      out = __word(out, dist - max - 1, copy);
-      p1 = __back(out, 1);
-      p2 = __back(out, 2);
+      out = __word(__sized(out, n), dist - max - 1, copy);
+      n = out.len();
+      out = __sized(out, end + SLACK);
     } else {
-      if (out.len() + copy > end) {
+      if (n + copy > end) {
         bad = 1;
         break;
       }
-      out = __copy(out, copy, dist);
-      p1 = out[out.len() - 1] as i32;
-      p2 = out[out.len() - 2] as i32;
+      out = __copy(out, n, dist, copy);
+      n += copy;
       if (code != 0) {
         r3 = r2;
         r2 = r1;
@@ -1061,7 +1168,217 @@ function __commands(own d: __D, data: [u8], m: __Mb, end: i32, window: i32): __D
       }
     }
   }
-  return __ended(__D { ...d, out: out, pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3 }, bad);
+  return __ended(__D { ...d, out: __sized(out, n), pos: pos, buf: buf, cnt: cnt, r0: r0, r1: r1, r2: r2, r3: r3 }, bad);
+}
+
+struct __Fast { out: u8[], n: i32, pos: i32, buf: u64, cnt: i32, r0: i32, r1: i32, r2: i32, r3: i32, cl: i32, ll: i32, dl: i32, bad: i32, word: i32, copy: i32 }
+
+// Decodes commands while the input has room for the refills of one, no block
+// can end, and the command ends before the meta-block does. It stops ahead of the
+// first command that does not agree, and `__commands` decodes that one.
+//
+// The loop is one function, because a call in it saves and loads the 16
+// values of `s`.
+// fern-lint: allow cyclomatic-complexity
+@noinline
+function __fast(own s: __Fast, data: [u8], m: __Mb, cbase: i32, lt: i32, dbase: i32, window: i32): __Fast {
+  let out = s.out;
+  let n = s.n;
+  let pos = s.pos;
+  let buf = s.buf;
+  let cnt = s.cnt as u64;
+  let r0 = s.r0;
+  let r1 = s.r1;
+  let r2 = s.r2;
+  let r3 = s.r3;
+  let ll = s.ll;
+  let budget = __min(s.cl, s.dl);
+  let left = budget;
+  let far = 0;
+  s = __Fast { ...s, out: [] };
+  let bad = 0;
+  let word = -1;
+  let copy = 0;
+  let last = data.len() - 64;
+  let room = out.len() - SLACK;
+  let ctab = m.ctab;
+  let ltab = m.ltab;
+  let lmap = m.lmap;
+  let dtab = m.dtab;
+  let dmap = m.dmap;
+  let dcodes = m.dcodes;
+  let postfix = m.postfix;
+  let one = m.fixed[lt];
+  let lbase = lt << 6;
+  let lmode = m.modes[lt];
+  while (pos >= 0 && pos <= last && n >= 0 && n <= room && left > 0) {
+    let b = buf | __le64(data, pos) << cnt;
+    let e = __command(ctab, cbase, b);
+    let ix = e >> 4 & 31i64;
+    let cx = e >> 9 & 31i64;
+    let used = (e & 15i64) + ix + cx;
+    if (used > 56i64) {
+      break;
+    }
+    b >>= (e & 15i64) as u64;
+    let insert = (e >> 16 & 65535i64) as i32 + __low(b, ix);
+    b >>= ix as u64;
+    copy = (e >> 32) as i32 + __low(b, cx);
+    if (insert > ll || insert > last - pos >> 1 || insert + copy > room - n) {
+      break;
+    }
+    pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
+    cnt = (cnt | 56u64) - used as u64;
+    buf = b >> cx as u64;
+    left -= 1;
+    ll -= insert;
+    if (insert > 0) {
+      let r = if (one >= 0) { __one_code(out, n, n + insert, data, pos, buf, cnt, ltab, one) } else { __by_context(out, n, n + insert, data, pos, buf, cnt, ltab, lmap, lbase, lmode) };
+      out = r.out;
+      pos = r.pos;
+      buf = r.buf;
+      cnt = r.cnt;
+      n += insert;
+    }
+    let dist = r0;
+    if ((e & 16384i64) != 0i64) {
+      buf |= __le64(data, pos) << cnt;
+      pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
+      cnt |= 56u64;
+      far += 1;
+      let d = __entry(dtab, dmap[dbase + __dist_context(copy)], buf);
+      buf >>= (d & 15) as u64;
+      cnt -= (d & 15) as u64;
+      let code = d >> 16;
+      if (code >= 16) {
+        let x = dcodes[code];
+        let nb = (x & 31i64) as u64;
+        dist = (x >> 5) as i32 + ((buf & (1u64 << nb) - 1u64) as i32 << postfix);
+        buf >>= nb;
+        cnt -= nb;
+      } else {
+        dist = __distance(code, dcodes, 0, r0, r1, r2, r3);
+        if (dist <= 0) {
+          bad = 2;
+          break;
+        }
+      }
+      if (dist > n || dist > window) {
+        word = dist - __min(n, window) - 1;
+        break;
+      }
+      if (code != 0) {
+        r3 = r2;
+        r2 = r1;
+        r1 = r0;
+        r0 = dist;
+      }
+    }
+    if (dist > n || dist > window) {
+      word = dist - __min(n, window) - 1;
+      break;
+    }
+    // This holds for each command. It tells the bounds prover that a copy is in
+    // the output.
+    if (n < 0 || n > room) {
+      break;
+    }
+    out = __copy(out, n, dist, copy);
+    n += copy;
+  }
+  return __Fast { out: out, n: n, pos: pos, buf: buf, cnt: cnt as i32, r0: r0, r1: r1, r2: r2, r3: r3, cl: s.cl - (budget - left), ll: ll, dl: s.dl - far, bad: bad, word: word, copy: copy };
+}
+
+struct __Run { out: u8[], pos: i32, buf: u64, cnt: u64 }
+
+// Decodes the literals from `n` to `upto`, which are in a block of type `lt`.
+@noinline
+function __literals(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, m: __Mb, lt: i32): __Run {
+  let one = m.fixed[lt];
+  if (one >= 0) {
+    return __one_code(out, n, upto, data, pos, buf, cnt, m.ltab, one);
+  }
+  return __by_context(out, n, upto, data, pos, buf, cnt, m.ltab, m.lmap, lt << 6, m.modes[lt]);
+}
+
+// Decodes the literals from `n` to `upto` with the code at `code`. The
+// input has two bytes or more for each literal, and one word more. One refill
+// gives 56 bits, and three literals take at most 45.
+@inline
+function __one_code(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, ltab: i32[], code: i32): __Run {
+  let last = data.len() - 8;
+  let room = out.len() - SLACK;
+  if (pos < 0 || n < 0) {
+    return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+  }
+  while (n < upto && pos <= last && n <= room) {
+    buf |= __le64(data, pos) << cnt;
+    pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
+    cnt |= 56u64;
+    let a = __lit_entry(ltab, code, buf);
+    buf >>= (a & 15) as u64;
+    cnt -= (a & 15) as u64;
+    out = out.with(n, (a >> 16) as u8);
+    if (n + 1 >= upto) {
+      break;
+    }
+    a = __lit_entry(ltab, code, buf);
+    buf >>= (a & 15) as u64;
+    cnt -= (a & 15) as u64;
+    out = out.with(n + 1, (a >> 16) as u8);
+    if (n + 2 >= upto) {
+      break;
+    }
+    a = __lit_entry(ltab, code, buf);
+    buf >>= (a & 15) as u64;
+    cnt -= (a & 15) as u64;
+    out = out.with(n + 2, (a >> 16) as u8);
+    n += 3;
+  }
+  return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+}
+
+// Decodes the literals from `n` to `upto`, as `__one_code` does. The two bytes
+// before a literal select its code, with the part of the context map from
+// `lbase` on.
+@inline
+function __by_context(own out: u8[], n: i32, upto: i32, data: [u8], pos: i32, buf: u64, cnt: u64, ltab: i32[], lmap: i32[], lbase: i32, lmode: i32): __Run {
+  let last = data.len() - 8;
+  let room = out.len() - SLACK;
+  if (pos < 0 || n < 0) {
+    return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+  }
+  let p1 = __back(out, n, 1);
+  let p2 = __back(out, n, 2);
+  while (n < upto && pos <= last && n <= room) {
+    buf |= __le64(data, pos) << cnt;
+    pos += ((cnt >> 3u64 ^ 7u64) & 7u64) as i32;
+    cnt |= 56u64;
+    let a = __lit_entry(ltab, lmap[lbase + (CONTEXT[lmode + p1] as i32 | CONTEXT[lmode + 256 + p2] as i32)], buf);
+    buf >>= (a & 15) as u64;
+    cnt -= (a & 15) as u64;
+    p2 = a >> 16;
+    out = out.with(n, p2 as u8);
+    if (n + 1 >= upto) {
+      break;
+    }
+    a = __lit_entry(ltab, lmap[lbase + (CONTEXT[lmode + p2] as i32 | CONTEXT[lmode + 256 + p1] as i32)], buf);
+    buf >>= (a & 15) as u64;
+    cnt -= (a & 15) as u64;
+    p1 = a >> 16;
+    out = out.with(n + 1, p1 as u8);
+    n += 2;
+  }
+  return __Run { out: out, pos: pos, buf: buf, cnt: cnt };
+}
+
+// `out` with the length `n`, which its room holds.
+@inline
+function __sized(own out: u8[], n: i32): u8[] {
+  unsafe {
+    __arr_set_len(out, n);
+  }
+  return out;
 }
 
 // True while the meta-block has bytes to decode and the reader has not
@@ -1077,16 +1394,6 @@ function __ended(own d: __D, bad: i32): __D {
     return d;
   }
   return __fail(d, ["", "command past the meta-block", "distance", "dictionary word length", "dictionary transform"][bad]);
-}
-
-// The offset of the code of the next literal. A block type whose contexts
-// all use one code needs no context.
-@inline
-function __literal_code(fixed: i32, lmap: i32[], lbase: i32, lmode: i32, p1: i32, p2: i32): i32 {
-  if (fixed >= 0) {
-    return fixed;
-  }
-  return lmap[lbase + (CONTEXT[lmode + p1] as i32 | CONTEXT[lmode + 256 + p2] as i32)];
 }
 
 @inline
@@ -1186,18 +1493,52 @@ function __dist_codes(direct: i32, postfix: i32, size: i32): i64[] {
   return t;
 }
 
-function __back(out: u8[], k: i32): i32 {
-  if (out.len() < k) {
+// The byte `k` before position `n`, or zero when the output has no such byte.
+function __back(out: u8[], n: i32, k: i32): i32 {
+  if (n < k) {
     return 0;
   }
-  return out[out.len() - k] as i32;
+  return out[n - k] as i32;
 }
 
-function __copy(own out: u8[], len: i32, dist: i32): u8[] {
-  let i = 0;
-  while (i < len) {
-    out = out.append(out[out.len() - dist]);
-    i += 1;
+// Copies `len` bytes from `dist` back to `n`, 16 at a time. It can write 31
+// bytes past the copy. Most copies are at most 32 bytes, so the first two
+// blocks need no test of the length. When the copy reads its own bytes from
+// less than 16 back, the first bytes are copied one at a time, up to a multiple
+// of `dist` that is at least 16. The blocks after them come from that far back.
+@inline
+function __copy(own out: u8[], n: i32, dist: i32, len: i32): u8[] {
+  if (dist >= 16 || dist >= len) {
+    let from = n - dist;
+    let v = __u8x16_load(out, from);
+    out = __u8x16_with(out, n, v);
+    let w = __u8x16_load(out, from + 16);
+    out = __u8x16_with(out, n + 16, w);
+    if (len <= 32) {
+      return out;
+    }
+    return __copy_rest(out, n, dist, len, 32);
+  }
+  let back = dist;
+  while (back < 16) {
+    back += dist;
+  }
+  let first = cmp.min(len, back);
+  let k = 0;
+  while (k < first) {
+    out = out.with(n + k, out[n + k - dist]);
+    k += 1;
+  }
+  return __copy_rest(out, n, back, len, k);
+}
+
+// The blocks of a copy from `k` on, `back` bytes back.
+@inline
+function __copy_rest(own out: u8[], n: i32, back: i32, len: i32, k: i32): u8[] {
+  while (k < len) {
+    let v = __u8x16_load(out, n + k - back);
+    out = __u8x16_with(out, n + k, v);
+    k += 16;
   }
   return out;
 }

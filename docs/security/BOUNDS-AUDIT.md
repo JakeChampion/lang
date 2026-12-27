@@ -85,5 +85,6 @@ The first run of the test on 2026-11-22 found no difference between the two buil
 These probes exercise the checked paths the language exposes and one raw path.
 The sweep is a sample. It does not prove that every elided check in `ssabounds.fern` is sound.
 The two builds of the differential agree when a check that stays is wrong. The interpreter comparison covers that.
-A translation validation of check elimination belongs to SEC-012 and SEC-017.
+`TestSelfHostRemovedBoundsChecksProved` proves the removed checks of the programs of the differential with Z3.
+It takes the facts from other functions as true (`docs/TRANSLATION-VALIDATION.md`).
 The arm64 results are QEMU results.

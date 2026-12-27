@@ -17,7 +17,7 @@ pub struct ContextClass { class: jni.Class, id_get_content_resolver: jni.MethodI
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_content_resolver = jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;");
   jni.check_lookup(e, class)?;
@@ -25,12 +25,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
-pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Result[ContentResolver, jni.JavaError] {
+pub function (c: ContextClass) get_content_resolver(e: jni.Env, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
@@ -54,7 +54,7 @@ pub struct ContentResolverClass { class: jni.Class, id_open_asset_file_descripto
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function content_resolver_class(e: usize): Result[ContentResolverClass, jni.JavaError] {
+pub function content_resolver_class(e: jni.Env): Result[ContentResolverClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ContentResolver")?;
   let id_open_asset_file_descriptor = jni.get_method_id(e, class, "openAssetFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;");
   jni.check_lookup(e, class)?;
@@ -62,12 +62,12 @@ pub function content_resolver_class(e: usize): Result[ContentResolverClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContentResolverClass) release(e: usize): void {
+pub function (c: ContentResolverClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.ContentResolver.openAssetFileDescriptor(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;
-pub function (c: ContentResolverClass) open_asset_file_descriptor(e: usize, self: ContentResolver, a0: Uri, a1: string): Result[AssetFileDescriptor, jni.JavaError] {
+pub function (c: ContentResolverClass) open_asset_file_descriptor(e: jni.Env, self: ContentResolver, a0: Uri, a1: string): Result[AssetFileDescriptor, jni.JavaError] {
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
@@ -95,7 +95,7 @@ pub struct AssetFileDescriptorClass { class: jni.Class, id_close: jni.MethodId, 
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function asset_file_descriptor_class(e: usize): Result[AssetFileDescriptorClass, jni.JavaError] {
+pub function asset_file_descriptor_class(e: jni.Env): Result[AssetFileDescriptorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/res/AssetFileDescriptor")?;
   let id_close = jni.get_method_id(e, class, "close", "()V");
   jni.check_lookup(e, class)?;
@@ -109,12 +109,12 @@ pub function asset_file_descriptor_class(e: usize): Result[AssetFileDescriptorCl
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: AssetFileDescriptorClass) release(e: usize): void {
+pub function (c: AssetFileDescriptorClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.res.AssetFileDescriptor.close()V
-pub function (c: AssetFileDescriptorClass) close(e: usize, self: AssetFileDescriptor): Result[void, jni.JavaError] {
+pub function (c: AssetFileDescriptorClass) close(e: jni.Env, self: AssetFileDescriptor): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -123,7 +123,7 @@ pub function (c: AssetFileDescriptorClass) close(e: usize, self: AssetFileDescri
 }
 
 // android.content.res.AssetFileDescriptor.getDeclaredLength()J
-pub function (c: AssetFileDescriptorClass) get_declared_length(e: usize, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
+pub function (c: AssetFileDescriptorClass) get_declared_length(e: jni.Env, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 6, self.ref, c.id_get_declared_length, args);
   jni.free_buffer(args);
@@ -132,7 +132,7 @@ pub function (c: AssetFileDescriptorClass) get_declared_length(e: usize, self: A
 }
 
 // android.content.res.AssetFileDescriptor.getParcelFileDescriptor()Landroid/os/ParcelFileDescriptor;
-pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: usize, self: AssetFileDescriptor): Result[ParcelFileDescriptor, jni.JavaError] {
+pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: jni.Env, self: AssetFileDescriptor): Result[ParcelFileDescriptor, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_parcel_file_descriptor, args);
   jni.free_buffer(args);
@@ -141,7 +141,7 @@ pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: usize, 
 }
 
 // android.content.res.AssetFileDescriptor.getStartOffset()J
-pub function (c: AssetFileDescriptorClass) get_start_offset(e: usize, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
+pub function (c: AssetFileDescriptorClass) get_start_offset(e: jni.Env, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 6, self.ref, c.id_get_start_offset, args);
   jni.free_buffer(args);
@@ -165,7 +165,7 @@ pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
+pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/Uri")?;
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   jni.check_lookup(e, class)?;
@@ -173,12 +173,12 @@ pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: usize): void {
+pub function (c: UriClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
-pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaError] {
+pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -205,7 +205,7 @@ pub struct ParcelFileDescriptorClass { class: jni.Class, id_get_fd: jni.MethodId
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function parcel_file_descriptor_class(e: usize): Result[ParcelFileDescriptorClass, jni.JavaError] {
+pub function parcel_file_descriptor_class(e: jni.Env): Result[ParcelFileDescriptorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/ParcelFileDescriptor")?;
   let id_get_fd = jni.get_method_id(e, class, "getFd", "()I");
   jni.check_lookup(e, class)?;
@@ -213,12 +213,12 @@ pub function parcel_file_descriptor_class(e: usize): Result[ParcelFileDescriptor
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ParcelFileDescriptorClass) release(e: usize): void {
+pub function (c: ParcelFileDescriptorClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.ParcelFileDescriptor.getFd()I
-pub function (c: ParcelFileDescriptorClass) get_fd(e: usize, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
+pub function (c: ParcelFileDescriptorClass) get_fd(e: jni.Env, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 5, self.ref, c.id_get_fd, args);
   jni.free_buffer(args);
@@ -230,7 +230,7 @@ pub function (c: ParcelFileDescriptorClass) get_fd(e: usize, self: ParcelFileDes
 pub struct Classes { context: ContextClass, content_resolver: ContentResolverClass, asset_file_descriptor: AssetFileDescriptorClass, uri: UriClass, parcel_file_descriptor: ParcelFileDescriptorClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -243,7 +243,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -258,7 +258,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.content_resolver.release(e);
   c.asset_file_descriptor.release(e);

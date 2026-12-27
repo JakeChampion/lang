@@ -16,7 +16,7 @@ pub function draw_priority(): boolean {
 }
 
 // True when the last JNI call threw. It clears the exception.
-function threw(e: usize): boolean {
+function threw(e: jni.Env): boolean {
   if (jni.exception_occurred(e) == 0 as usize) {
     return false;
   }
@@ -24,7 +24,7 @@ function threw(e: usize): boolean {
   return true;
 }
 
-function drop_all(e: usize, refs: usize[]): void {
+function drop_all(e: jni.Env, refs: usize[]): void {
   for r in refs {
     if (r != 0 as usize) {
       let dropped: usize = jni.delete_local_ref(e, r);
@@ -32,7 +32,7 @@ function drop_all(e: usize, refs: usize[]): void {
   }
 }
 
-function call_static(e: usize, class: jni.Class, name: string, sig: string, args: usize[]): usize {
+function call_static(e: jni.Env, class: jni.Class, name: string, sig: string, args: usize[]): usize {
   let values: usize = jni.jvalues(args);
   let out: usize = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, name, sig), values);
   jni.free_buffer(values);

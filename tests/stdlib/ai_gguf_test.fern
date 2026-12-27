@@ -4,6 +4,7 @@ import "std/ai/gguf";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/test";
+import "./ai_gguf_vectors" as vectors;
 
 function four(n: i32): u8[] {
   return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
@@ -275,6 +276,119 @@ function test_fill(): test.TestOutcome {
   return test.assert_eq(parts.join(" ") + ", " + sizes, "9 0 1 -1.5 1 -1.5 0 9 1 -2 -2 9, 12 6 68");
 }
 
+// The first index of `got` whose bits are not `bits`, or -1.
+function first_other(got: [f32], bits: [i32]): i32 {
+  if (got.len() != bits.len()) {
+    return got.len();
+  }
+  for i in 0..bits.len() {
+    if (f32_bits(got[i]) != bits[i]) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// `fill` gives the bits that the gguf library of llama.cpp gives for the
+// blocks of 4 bits and of 6 bits, and it leaves the other values.
+function test_small_blocks(): test.TestOutcome {
+  let four = gguf.fill(__alloc_f32(96), 0, vectors.q4_bytes(), 0, 96, gguf.Q4);
+  let least = gguf.fill(__alloc_f32(96), 0, vectors.q4_least_bytes(), 0, 96, gguf.Q4Least);
+  let six = gguf.fill(__alloc_f32(768), 0, vectors.q6_bytes(), 0, 768, gguf.Q6);
+  let part = gguf.fill([9.0f32].concat(__alloc_f32(257)), 1, vectors.q6_bytes(), 210, 256, gguf.Q6);
+  let got = [first_other(four, vectors.q4_bits()), first_other(least, vectors.q4_least_bits()), first_other(six, vectors.q6_bits()), first_other(part[1:257], vectors.q6_bits()[256:512])];
+  let sizes = gguf.Q4.size(64).to_string() + " " + gguf.Q4Least.size(64).to_string() + " " + gguf.Q6.size(512).to_string();
+  let firsts: string[] = [];
+  for n in got {
+    firsts = firsts.append(n.to_string());
+  }
+  return test.assert_eq(firsts.join(" ") + ", " + part[0].to_string() + " " + part[257].to_string() + ", " + sizes, "-1 -1 -1 -1, 9 0, 36 40 420");
+}
+
+// A file with a matrix of each small type: 3 rows of Q4_0, 3 rows of
+// Q4_1 and 3 rows of Q6_K, then a vector of Q4_0.
+function small(): u8[] {
+  let entries = entry("blk.0.attn_q.weight", [32, 3], 2, 0).concat(entry("blk.0.attn_k.weight", [32, 3], 3, 64)).concat(entry("token_embd.weight", [256, 3], 14, 128)).concat(entry("steps", [32], 2, 768));
+  let data = vectors.q4_bytes();
+  while (data.len() < 64) {
+    data = data.append(9u8);
+  }
+  data = data.concat(vectors.q4_least_bytes());
+  while (data.len() < 128) {
+    data = data.append(9u8);
+  }
+  data = data.concat(vectors.q6_bytes());
+  while (data.len() < 768) {
+    data = data.append(9u8);
+  }
+  return head(FIELDS, meta(), 4, entries, 32).concat(data).concat(vectors.q4_bytes()[0:18]);
+}
+
+// The largest difference between a value of `t` and the value with the
+// bits `bits`, as a part of the largest absolute value of its 32 values.
+function worst(t: tensor.Tensor, bits: [i32]): f32 {
+  let out = 0.0f32;
+  for b in 0..bits.len() / 32 {
+    let most = 0.0f32;
+    let off = 0.0f32;
+    for i in 32 * b..32 * b + 32 {
+      let want = f32_from_bits(bits[i]);
+      most = most.max(want.abs());
+      off = off.max((t.at(i) - want).abs());
+    }
+    if (most > 0.0f32) {
+      out = out.max(off / most);
+    }
+  }
+  return out;
+}
+
+// `tensors` keeps a matrix of Q4_0, and it makes blocks of 8 bits from a
+// matrix of Q4_1 or of Q6_K. A vector of Q4_0 has its values in `data`.
+function test_small_matrices(): test.TestOutcome {
+  let all = match (gguf.tensors(small())) {
+    Ok(all) => all,
+    Err(e) => {
+      return test.fail(e.message());
+    },
+  };
+  let Some(q) = all.find("blk.0.attn_q.weight") else {
+    return test.fail("there is no matrix of Q4_0");
+  };
+  let Some(k) = all.find("blk.0.attn_k.weight") else {
+    return test.fail("there is no matrix of Q4_1");
+  };
+  let Some(e) = all.find("token_embd.weight") else {
+    return test.fail("there is no matrix of Q6_K");
+  };
+  let Some(steps) = all.find("steps") else {
+    return test.fail("there is no vector");
+  };
+  let exact: f32[] = [];
+  for i in 0..96 {
+    exact = exact.append(q.at(i));
+  }
+  let kept = q.is_matrix(3, 32).to_string() + " " + q.nibbles.len().to_string() + " " + q.blocks.len().to_string() + " " + first_other(exact, vectors.q4_bits()).to_string();
+  let made = k.is_matrix(3, 32).to_string() + " " + k.blocks.len().to_string() + " " + e.is_matrix(3, 256).to_string() + " " + e.blocks.len().to_string();
+  // Half a step of 1/127 of the largest value, and the step as an F16.
+  let near = worst(k, vectors.q4_least_bits()) < 0.0045f32 && worst(e, vectors.q6_bits()) < 0.0045f32;
+  let vector = steps.nibbles.len().to_string() + " " + first_other(steps.data, vectors.q4_bits()[0:32]).to_string();
+  return test.assert_eq(kept + ", " + made + " " + near.to_string() + ", " + vector, "true 54 0 -1, true 102 true 816 true, 0 -1");
+}
+
+// A matrix of blocks whose last extent is not a number of blocks is an
+// error.
+function test_small_shapes(): test.TestOutcome {
+  let none: u8[] = [];
+  let got = [
+    one(entry("w", [16, 2], 2, 0), 1, none.concat(vectors.q4_bytes()[0:18])),
+    one(entry("w", [48, 2], 3, 0), 1, vectors.q4_least_bytes()),
+    one(entry("w", [32, 8], 14, 0), 1, vectors.q6_bytes()),
+    one(entry("w", [32, 1], 2, 0), 1, none.concat(vectors.q4_bytes()[0:17])),
+  ];
+  return test.assert_eq(got.join(", "), "gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the tensor w has a shape that is not correct, gguf: the data of the tensor w is not inside the file");
+}
+
 function test_names(): test.TestOutcome {
   let names = ["token_embd.weight", "output_norm.weight", "output.weight", "blk.0.attn_q.weight", "blk.27.attn_output.weight", "blk.3.attn_k_norm.weight", "blk.3.attn_norm.weight", "blk.3.ffn_norm.weight", "blk.12.ffn_down.weight", "blk.1.other", "blk.weight", "rope_freqs.weight"];
   let got: string[] = [];
@@ -295,6 +409,9 @@ function main(): i32 {
   r = r.it("an entry that is not correct", test_entries);
   r = r.it("a field that is not correct", test_fields);
   r = r.it("fill gives the values of a part", test_fill);
+  r = r.it("the blocks of 4 bits and of 6 bits have the values of llama.cpp", test_small_blocks);
+  r = r.it("a matrix of each small type", test_small_matrices);
+  r = r.it("a matrix of small blocks with a wrong shape", test_small_shapes);
   r = r.it("the name of a checkpoint for the name of a file", test_names);
   return r.finish();
 }

@@ -116,8 +116,8 @@ A command can be the first call into a new process, so `command` starts the loop
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -131,7 +131,7 @@ function begin(e: usize): boolean {
   return true;
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   jni.pop_local_frame(e, 0 as usize);
 }
 
@@ -139,7 +139,7 @@ function end(e: usize): void {
 // command, and `thread_main` is the entry of the loop of the app, as
 // `launch.start` takes it. It is the Java null always: `respond` gives the
 // response to the reader.
-pub function command(e: usize, service: usize, apdu: usize, thread_main: usize): usize {
+pub function command(e: jni.Env, service: usize, apdu: usize, thread_main: usize): usize {
   if (apdu == 0 as usize || android.service_ended(e, service)) {
     return 0 as usize;
   }
@@ -156,13 +156,13 @@ pub function command(e: usize, service: usize, apdu: usize, thread_main: usize):
 }
 
 // The onDeactivated of the service.
-pub function deactivated(e: usize, reason: i32): void {
+pub function deactivated(e: jni.Env, reason: i32): void {
   let sent = android.tell(e, DEACTIVATED, reason as usize);
 }
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of HostApduService.
-pub function destroyed(e: usize, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): void {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_CARD, false);
   let class = jni.find_class(e, "android/nfc/cardemulation/HostApduService");
@@ -179,7 +179,7 @@ pub function destroyed(e: usize, service: usize): void {
 
 ```fern
 <<the loop>>=
-function sent(e: usize, c: Card, response: [u8]): Result[void, jni.JavaError] {
+function sent(e: jni.Env, c: Card, response: [u8]): Result[void, jni.JavaError] {
   let class = bindings.host_apdu_service_class(e)?;
   defer class.release(e);
   let array = jni.new_byte_array(e, response.len());

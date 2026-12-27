@@ -25,9 +25,11 @@ A tile that is `Active` has the colour of a control that is on. A tile that is `
 
 `toggled` gives the state after a click on a tile that is on or off.
 
+A tile can also be a button that opens the app. Then the class has only the `onClick` method, and that method calls `open`. `open` closes the panel and starts the first activity of the app with an action. The app reads that action with `std/android/intents`. Such a tile starts no loop, and it shows its label and its icon with no call of `show`.
+
 ## Contracts
 
-`added`, `removed`, `listening`, `stopped`, `clicked` and `destroyed` run on the main thread, in the native methods of the app. Call each other function on the loop thread.
+`added`, `removed`, `listening`, `stopped`, `clicked`, `destroyed` and `open` run on the main thread, in the native methods of the app. Call each other function on the loop thread.
 
 Each `Listening` event holds a global reference to the tile until `release`. Call `release` one time for each `Listening` event, and do not use the `Tile` after that.
 
@@ -140,8 +142,8 @@ A callback can be the first call into a new process. Each callback that can come
 <<the service>>=
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -155,14 +157,14 @@ function begin(e: usize): boolean {
   return true;
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   jni.pop_local_frame(e, 0 as usize);
 }
 
 // Starts the loop of the app with no activity, or holds the live loop,
 // until `destroyed`. It is false for a service after its onDestroy, which
 // holds no loop.
-function hold(e: usize, service: usize, thread_main: usize): boolean {
+function hold(e: jni.Env, service: usize, thread_main: usize): boolean {
   if (android.service_ended(e, service)) {
     return false;
   }
@@ -172,19 +174,19 @@ function hold(e: usize, service: usize, thread_main: usize): boolean {
 
 // The onTileAdded of the service. `thread_main` is the entry of the loop
 // of the app, as `launch.start` takes it.
-pub function added(e: usize, service: usize, thread_main: usize): void {
+pub function added(e: jni.Env, service: usize, thread_main: usize): void {
   let held = hold(e, service, thread_main);
   let sent = android.tell(e, ADDED, 0 as usize);
 }
 
 // The onTileRemoved of the service.
-pub function removed(e: usize, service: usize, thread_main: usize): void {
+pub function removed(e: jni.Env, service: usize, thread_main: usize): void {
   let held = hold(e, service, thread_main);
   let sent = android.tell(e, REMOVED, 0 as usize);
 }
 
 // A global reference to the tile of the service, or 0.
-function tile_of(e: usize, service: usize): usize {
+function tile_of(e: jni.Env, service: usize): usize {
   if (!begin(e)) {
     return 0 as usize;
   }
@@ -203,7 +205,7 @@ function tile_of(e: usize, service: usize): usize {
 }
 
 // The onStartListening of the service: Android shows the tile.
-pub function listening(e: usize, service: usize, thread_main: usize): void {
+pub function listening(e: jni.Env, service: usize, thread_main: usize): void {
   if (!hold(e, service, thread_main)) {
     return;
   }
@@ -218,18 +220,18 @@ pub function listening(e: usize, service: usize, thread_main: usize): void {
 }
 
 // The onStopListening of the service.
-pub function stopped(e: usize): void {
+pub function stopped(e: jni.Env): void {
   let sent = android.tell(e, STOPPED, 0 as usize);
 }
 
 // The onClick of the service.
-pub function clicked(e: usize): void {
+pub function clicked(e: jni.Env): void {
   let sent = android.tell(e, CLICKED, 0 as usize);
 }
 
 // The onDestroy of the service: it lets the loop go, and calls the
 // onDestroy of TileService.
-pub function destroyed(e: usize, service: usize): void {
+pub function destroyed(e: jni.Env, service: usize): void {
   android.end_service(e, service);
   android.hold_loop(e, android.HOLDER_TILE, false);
   let class = jni.find_class(e, "android/service/quicksettings/TileService");
@@ -239,6 +241,61 @@ pub function destroyed(e: usize, service: usize): void {
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
   let dropped: usize = jni.delete_local_ref(e, class.ref);
+}
+```
+
+Android 14 takes only a `PendingIntent` in `startActivityAndCollapse`. An earlier Android takes only an `Intent`.
+
+```fern
+<<the service>>=
+// FLAG_IMMUTABLE and FLAG_UPDATE_CURRENT of PendingIntent.
+const PENDING_FLAGS: i32 = 201326592;
+
+// The number of the PendingIntent of `open`. std/android/widget uses the
+// numbers below it.
+const PENDING_OPEN: i32 = 256;
+
+function opened(e: jni.Env, c: bindings.Classes, service: bindings.TileService, action: string): Result[boolean, jni.JavaError] {
+  let context = service.as_context();
+  let manager = c.context.get_package_manager(e, context)?;
+  if (manager.is_null()) {
+    return Ok(false);
+  }
+  let launch = c.package_manager.get_launch_intent_for_package(e, manager, c.context.get_package_name(e, context)?)?;
+  if (launch.is_null()) {
+    return Ok(false);
+  }
+  let intent = c.intent.set_action(e, launch, action)?;
+  if (!c.tile_service.has_start_activity_and_collapse_pending_intent()) {
+    c.tile_service.start_activity_and_collapse_intent(e, service, intent)?;
+    return Ok(true);
+  }
+  let pending = c.pending_intent.get_activity(e, context, PENDING_OPEN, intent, PENDING_FLAGS)?;
+  c.tile_service.start_activity_and_collapse_pending_intent(e, service, pending)?;
+  return Ok(true);
+}
+
+// Closes the Quick Settings panel, and starts the first activity of the app
+// with the action `action`. Call it in the onClick of the service. It is
+// false when Android did not start the activity.
+pub function open(e: jni.Env, service: usize, action: string): boolean {
+  if (!begin(e)) {
+    return false;
+  }
+  defer end(e);
+  let Ok(c) = bindings.classes(e) else {
+    return false;
+  };
+  defer c.release(e);
+  match (opened(e, c, bindings.TileService { ref: service }, action)) {
+    Ok(done) => {
+      return done;
+    },
+    Err(err) => {
+      log.warn("tile: the app did not open: " + err.message());
+      return false;
+    }
+  }
 }
 ```
 
@@ -267,14 +324,14 @@ pub function show(ctx: usize, t: Tile, look: Look): boolean {
 }
 
 // A Java string of `text`, or the Java null for "".
-function text_or_null(e: usize, text: string): Result[jni.Object, jni.JavaError] {
+function text_or_null(e: jni.Env, text: string): Result[jni.Object, jni.JavaError] {
   if (text.len() == 0) {
     return Ok(jni.Object { ref: 0 as usize });
   }
   return Ok(jni.Object { ref: jni.checked_string(e, text)? });
 }
 
-function shown(e: usize, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
+function shown(e: jni.Env, c: bindings.TileClass, t: Tile, look: Look): Result[void, jni.JavaError] {
   let tile = bindings.Tile { ref: t.held };
   c.set_state(e, tile, state_code(look.state))?;
   c.set_label(e, tile, text_or_null(e, look.label)?)?;

@@ -60,15 +60,15 @@ function test_structs(): test.TestOutcome {
       "pub struct Point { ref: usize }",
       "pub function (x: Point) as_shape(): Shape {",
       "pub struct ShapeClass { class: jni.Class, id_area: jni.MethodId }",
-      "// fern-lint: allow cyclomatic-complexity\npub function point_class(e: usize): Result[PointClass, jni.JavaError] {",
+      "// fern-lint: allow cyclomatic-complexity\npub function point_class(e: jni.Env): Result[PointClass, jni.JavaError] {",
       "jni.global_class(e, \"dev/fern/Point\")?;",
       "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, class)?;",
       "let id_x = jni.get_field_id(e, class, \"x\", \"I\");\n  jni.check_lookup(e, class)?;",
       "let id_made = jni.get_static_field_id(e, class, \"made\", \"J\");\n  jni.check_lookup(e, class)?;",
-      "pub function (c: PointClass) release(e: usize): void {",
+      "pub function (c: PointClass) release(e: jni.Env): void {",
       "jni.delete_global_ref(e, c.class.ref);",
       // A Java method with the name `release` gets another name.
-      "pub function (c: PointClass) release_(e: usize, self: Point): Result[void, jni.JavaError] {",
+      "pub function (c: PointClass) release_(e: jni.Env, self: Point): Result[void, jni.JavaError] {",
     ]),
     "",
   );
@@ -81,23 +81,23 @@ function test_unbound_class(): test.TestOutcome {
   if (text.contains("as_shape") || text.contains("pub struct Shape")) {
     return test.fail("a class with no request has a struct");
   }
-  return test.assert_eq(absent(text, ["pub function (c: PointClass) outline(e: usize, self: Point): Result[jni.Object, jni.JavaError] {"]), "");
+  return test.assert_eq(absent(text, ["pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[jni.Object, jni.JavaError] {"]), "");
 }
 
 function test_signatures(): test.TestOutcome {
   let text = generated([all("dev/fern/Point"), all("dev/fern/Shape")]);
   return test.assert_eq(
     absent(text, [
-      "pub function (c: PointClass) new(e: usize): Result[Point, jni.JavaError] {",
-      "pub function (c: PointClass) new_int_string(e: usize, a0: i32, a1: string): Result[Point, jni.JavaError] {",
-      "pub function (c: PointClass) set_int(e: usize, self: Point, a0: i32): Result[void, jni.JavaError] {",
-      "pub function (c: PointClass) set_string_long(e: usize, self: Point, a0: string, a1: i64): Result[void, jni.JavaError] {",
-      "pub function (c: PointClass) match_(e: usize, self: Point, a0: Point, a1: f32): Result[boolean, jni.JavaError] {",
-      "pub function (c: PointClass) parts(e: usize, self: Point, a0: jni.Object): Result[jni.Object, jni.JavaError] {",
-      "pub function (c: PointClass) parse(e: usize, a0: string): Result[Point, jni.JavaError] {",
-      "pub function (c: PointClass) outline(e: usize, self: Point): Result[Shape, jni.JavaError] {",
-      "pub function (c: PointClass) made(e: usize): Result[i64, jni.JavaError] {",
-      "pub function (c: ShapeClass) area(e: usize, self: Shape): Result[f64, jni.JavaError] {",
+      "pub function (c: PointClass) new(e: jni.Env): Result[Point, jni.JavaError] {",
+      "pub function (c: PointClass) new_int_string(e: jni.Env, a0: i32, a1: string): Result[Point, jni.JavaError] {",
+      "pub function (c: PointClass) set_int(e: jni.Env, self: Point, a0: i32): Result[void, jni.JavaError] {",
+      "pub function (c: PointClass) set_string_long(e: jni.Env, self: Point, a0: string, a1: i64): Result[void, jni.JavaError] {",
+      "pub function (c: PointClass) match_(e: jni.Env, self: Point, a0: Point, a1: f32): Result[boolean, jni.JavaError] {",
+      "pub function (c: PointClass) parts(e: jni.Env, self: Point, a0: jni.Object): Result[jni.Object, jni.JavaError] {",
+      "pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.JavaError] {",
+      "pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni.JavaError] {",
+      "pub function (c: PointClass) made(e: jni.Env): Result[i64, jni.JavaError] {",
+      "pub function (c: ShapeClass) area(e: jni.Env, self: Shape): Result[f64, jni.JavaError] {",
     ]),
     "",
   );
@@ -148,7 +148,7 @@ function test_field_setters(): test.TestOutcome {
   return test.assert_eq(
     absent(text, [
       // The setRatio field owns the set_ratio getter. The ratio setter gets a distinct name.
-      "set_ratio_(e: usize, self: Point, value: f32): Result[void, jni.JavaError] {\n  let Some(id) = c.id_ratio else {",
+      "set_ratio_(e: jni.Env, self: Point, value: f32): Result[void, jni.JavaError] {\n  let Some(id) = c.id_ratio else {",
       "jni.set_float_field(e, self.ref, id, value);",
       "jni.set_static_double_field(e, c.class, c.id_scale, value);",
       "jni.write_field(e, 1, self.ref, c.id_set_ratio, jni.jbool(value));",
@@ -234,7 +234,7 @@ function test_type_only(): test.TestOutcome {
   return test.assert_eq(
     absent(text, [
       "pub struct ShapeClass { class: jni.Class }",
-      "pub function (c: PointClass) outline(e: usize, self: Point): Result[Shape, jni.JavaError] {",
+      "pub function (c: PointClass) outline(e: jni.Env, self: Point): Result[Shape, jni.JavaError] {",
     ]),
     "",
   );
@@ -248,9 +248,9 @@ function test_all_classes(): test.TestOutcome {
   return test.assert_eq(
     absent(text, [
       "pub struct Classes { point: PointClass, shape: ShapeClass }",
-      "function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}",
-      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: usize): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  return Ok(Classes { point: point, shape: shape });\n}",
-      "pub function (c: Classes) release(e: usize): void {\n  c.point.release(e);\n  c.shape.release(e);\n}",
+      "function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {\n  if let Err(_) = r {\n    for class in made {\n      jni.delete_global_ref(e, class.ref);\n    }\n  }\n  return r;\n}",
+      "// fern-lint: allow cyclomatic-complexity\npub function classes(e: jni.Env): Result[Classes, jni.JavaError] {\n  let made: jni.Class[] = [];\n  let point = deleted_on_error(e, point_class(e), made)?;\n  made = made.append(point.class);\n  let shape = deleted_on_error(e, shape_class(e), made)?;\n  return Ok(Classes { point: point, shape: shape });\n}",
+      "pub function (c: Classes) release(e: jni.Env): void {\n  c.point.release(e);\n  c.shape.release(e);\n}",
     ]),
     "",
   );
@@ -291,11 +291,11 @@ function test_marks(): test.TestOutcome {
       "let id_parse = jni.get_static_method_id(e, class, \"parse\", \"(Ljava/lang/String;)Ldev/fern/Point;\");\n  jni.check_lookup(e, class)?;",
       "pub function (c: PointClass) has_area(): boolean {\n  return c.id_area.is_some();\n}",
       "pub function (c: PointClass) has_x(): boolean {",
-      "pub function (c: PointClass) area(e: usize, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",
-      "pub function (c: PointClass) x(e: usize, self: Point): Result[i32, jni.JavaError] {\n  let Some(id) = c.id_x else {\n    return Err(jni.absent(\"dev.fern.Point.x\"));\n  };\n",
-      "pub function (c: PointClass) parse(e: usize, a0: Option[string]): Result[Point, jni.JavaError] {",
+      "pub function (c: PointClass) area(e: jni.Env, self: Point): Result[f64, jni.JavaError] {\n  let Some(id) = c.id_area else {\n    return Err(jni.absent(\"dev.fern.Point.area\"));\n  };\n",
+      "pub function (c: PointClass) x(e: jni.Env, self: Point): Result[i32, jni.JavaError] {\n  let Some(id) = c.id_x else {\n    return Err(jni.absent(\"dev.fern.Point.x\"));\n  };\n",
+      "pub function (c: PointClass) parse(e: jni.Env, a0: Option[string]): Result[Point, jni.JavaError] {",
       "  let s0 = 0 as usize;\n  if let Some(t0) = a0 {\n    s0 = jni.checked_string(e, t0)?;\n  }\n  defer jni.delete_local_ref(e, s0);\n",
-      "pub function (c: PointClass) set(e: usize, self: Point, a0: Option[string], a1: i64): Result[void, jni.JavaError] {",
+      "pub function (c: PointClass) set(e: jni.Env, self: Point, a0: Option[string], a1: i64): Result[void, jni.JavaError] {",
       "  defer jni.delete_local_ref(e, s0);\n",
     ]),
     "",
@@ -308,7 +308,7 @@ function test_marks_absent(): test.TestOutcome {
   if (text.contains("std/option") || text.contains("Option[")) {
     return test.fail("a module with no mark has an Option");
   }
-  return test.assert_eq(absent(text, ["pub function (c: PointClass) parse(e: usize, a0: string): Result[Point, jni.JavaError] {"]), "");
+  return test.assert_eq(absent(text, ["pub function (c: PointClass) parse(e: jni.Env, a0: string): Result[Point, jni.JavaError] {"]), "");
 }
 
 function test_mark_errors(): test.TestOutcome {

@@ -4,15 +4,19 @@
 import "std/android";
 import "std/android/audio";
 import "std/android/clipboard";
+import "std/android/contacts";
 import "std/android/draw";
 import "std/android/download";
 import "std/android/fonts";
 import "std/android/intents";
 import "std/android/ime";
+import "std/android/ime/access";
+import "std/android/keyboard";
 import "std/android/launch";
 import "std/android/speech";
 import "std/android/text";
 import "std/ai/install";
+import "std/jni";
 import "std/utf8";
 import "std/clock";
 import "std/worker";
@@ -20,6 +24,7 @@ import "../look";
 import "./board";
 import "./endpoint";
 import "./keys";
+import "./language";
 import "./models";
 import "./pins";
 import "./moonshine/engine";
@@ -29,11 +34,14 @@ import "./predict/learned";
 import "./predict/lexicon";
 import "./predict/swipe";
 import "./emoji";
+import "./emoji_list";
+import "./reader";
 import "./recognizer";
 import "./screen";
 import "./settings";
 import "./theme";
 import "./transcript";
+import "./words";
 
 const KEYS: string = "dev.fern.dictate.Keys";
 
@@ -79,75 +87,85 @@ const KEY_RIGHT: i32 = 22;
 const BEFORE: i32 = 64;
 
 @jni("dev.fern.dictate.Keys extends android.inputmethodservice.InputMethodService implements android.os.Handler$Callback", "android.view.View onCreateInputView()")
-pub function on_create_input_view(env: usize, thiz: usize): usize {
+pub function on_create_input_view(env: jni.Env, thiz: usize): usize {
   return ime.input_view(env, thiz, BOARD, board.HEIGHT_DP, app_main_entry());
 }
 
 @jni("dev.fern.dictate.Keys", "void onStartInputView(android.view.inputmethod.EditorInfo, boolean)")
-pub function on_start_input_view(env: usize, thiz: usize, info: usize, restarting: u8): void {
+pub function on_start_input_view(env: jni.Env, thiz: usize, info: usize, restarting: u8): void {
   ime.started(env, thiz, info, restarting);
 }
 
 @jni("dev.fern.dictate.Keys", "void onFinishInputView(boolean)")
-pub function on_finish_input_view(env: usize, thiz: usize, finishing: u8): void {
+pub function on_finish_input_view(env: jni.Env, thiz: usize, finishing: u8): void {
   ime.finished(env);
 }
 
 // The keys do not cover the editor when the phone is on its side.
 @jni("dev.fern.dictate.Keys", "boolean onEvaluateFullscreenMode()")
-pub function on_evaluate_fullscreen_mode(env: usize, thiz: usize): u8 {
+pub function on_evaluate_fullscreen_mode(env: jni.Env, thiz: usize): u8 {
   return 0u8;
 }
 
 @jni("dev.fern.dictate.Keys", "boolean handleMessage(android.os.Message)")
-pub function handle_message(env: usize, thiz: usize, msg: usize): u8 {
+pub function handle_message(env: jni.Env, thiz: usize, msg: usize): u8 {
   return ime.message(env, thiz, msg);
 }
 
 @jni("dev.fern.dictate.Keys", "void onConfigurationChanged(android.content.res.Configuration)")
-pub function on_configuration_changed(env: usize, thiz: usize, config: usize): void {
+pub function on_configuration_changed(env: jni.Env, thiz: usize, config: usize): void {
   ime.configured(env, thiz, config);
 }
 
 @jni("dev.fern.dictate.Keys", "void onDestroy()")
-pub function on_destroy(env: usize, thiz: usize): void {
+pub function on_destroy(env: jni.Env, thiz: usize): void {
   ime.destroyed(env, thiz);
 }
 
 @jni("dev.fern.dictate.Board(android.content.Context) extends android.view.SurfaceView implements android.view.SurfaceHolder$Callback", "void surfaceCreated(android.view.SurfaceHolder)")
-pub function surface_created(env: usize, thiz: usize, holder: usize): void {
+pub function surface_created(env: jni.Env, thiz: usize, holder: usize): void {
   ime.surface_created(env, thiz, holder);
 }
 
 @jni("dev.fern.dictate.Board", "void surfaceChanged(android.view.SurfaceHolder, int, int, int)")
-pub function surface_changed(env: usize, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
+pub function surface_changed(env: jni.Env, thiz: usize, holder: usize, format: i32, width: i32, height: i32): void {
   ime.surface_changed(env, thiz, holder, format, width, height);
 }
 
 @jni("dev.fern.dictate.Board", "void surfaceDestroyed(android.view.SurfaceHolder)")
-pub function surface_destroyed(env: usize, thiz: usize, holder: usize): void {
+pub function surface_destroyed(env: jni.Env, thiz: usize, holder: usize): void {
   ime.surface_destroyed(env, thiz, holder);
 }
 
 @jni("dev.fern.dictate.Board", "android.view.WindowInsets onApplyWindowInsets(android.view.WindowInsets)")
-pub function on_apply_window_insets(env: usize, thiz: usize, insets: usize): usize {
+pub function on_apply_window_insets(env: jni.Env, thiz: usize, insets: usize): usize {
   return ime.insets(env, thiz, insets);
 }
 
 @jni("dev.fern.dictate.Board", "void onMeasure(int, int)")
-pub function on_measure(env: usize, thiz: usize, width_spec: i32, height_spec: i32): void {
+pub function on_measure(env: jni.Env, thiz: usize, width_spec: i32, height_spec: i32): void {
   ime.measured(env, thiz, width_spec, height_spec);
 }
 
+@jni("dev.fern.dictate.Board", "android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider()")
+pub function board_nodes(env: jni.Env, thiz: usize): usize {
+  return access.provider(env, thiz);
+}
+
+@jni("dev.fern.dictate.Board", "boolean onHoverEvent(android.view.MotionEvent)")
+pub function board_hovered(env: jni.Env, thiz: usize, motion: usize): u8 {
+  return access.hovered(env, thiz, motion);
+}
+
 @jni("dev.fern.dictate.Board", "boolean onTouchEvent(android.view.MotionEvent)")
-pub function on_touch_event(env: usize, thiz: usize, motion: usize): u8 {
+pub function on_touch_event(env: jni.Env, thiz: usize, motion: usize): u8 {
   return ime.touched(env, thiz, motion);
 }
 
 // The activity of the app. Another app gives it a file of the model with
 // an intent, and the page takes the file at the next step of the loop.
 @jni("dev.fern.dictate.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 
@@ -203,7 +221,10 @@ const LAST: i32 = 2;
 // The most pieces that can wait for their text.
 const MOST_WAITING: i32 = 8;
 
-struct App { modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, theme: theme.Theme, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
+// `listing` is the first word that the page of the learned words shows, or
+// -1 when a different page shows. `typing` is the word that the person adds.
+// `named_ms` is the time of the last read of the contacts, or 0.
+struct App { listing: i32, typing: Option[string], named_ms: i64, modeling: boolean, dropping: i32, trial: Option[Trial], probe: Option[listener.Listener], warming: Option[worker.Worker[engine.Measured]], speed: string, notes: string[], fetching: boolean, prefs: settings.Settings, theme: theme.Theme, setting: boolean, asked: boolean, hint_at: i32, hint_id: i32, clip_at: i32, hint_ms: i64, stroke_mark: boolean, stroke_face: boolean, newest: i32, popup: keys.Popup, picking: boolean, down_ms: i64, slid: i32, drag: keys.Drag, emoji_note: string, clip_stamp: i64, clip_ms: i64, stroke: finger.Point[], stroke_key: string, stroke_id: i32, drawn_ms: i64, tongue: i32, mine: learned.Learned, unsaved: i32, words: lexicon.Lexicon, net: Option[finger.Net], hints: string[], told: android.AccessItem[], fonts: text.Fonts, glyphs: text.Cache, repeat_at: i64, by_model: boolean, heard: i32[], ears: Option[listener.Listener], kind: i32, todo: Piece[], kept: string, spoken: i32, passed: i32, heard_rate: i32, setup: Option[worker.Worker[string]], model_note: string, system: Option[speech.Recognizer], by_system: boolean, below: i32, ctx: usize, model: board.Model, stub: recognizer.Stub, keys: usize, page: usize, mic: audio.Stream, capturing: boolean, ear: endpoint.Endpoint }
 
 const WORDS: string = "lexicon.bin";
 
@@ -212,10 +233,10 @@ const SWIPES: string = "swipe.safetensors";
 // The most suggestions that the strip shows.
 const HINTS: i32 = 3;
 
-// The words of the lexicon in the assets of the APK, or no words when the
-// APK has no such file.
-function read_words(ctx: usize): lexicon.Lexicon {
-  return match (android.asset(ctx, WORDS)) {
+// The words of the lexicon of the language `l` in the assets of the APK, or no
+// words when the APK has no such file.
+function read_words(ctx: usize, l: language.Language): lexicon.Lexicon {
+  return match (android.asset(ctx, l.words)) {
     Some(bytes) => lexicon.parse(bytes),
     None => lexicon.empty(),
   };
@@ -228,8 +249,6 @@ function read_net(ctx: usize): Option[finger.Net] {
     None => None,
   };
 }
-
-const LEARNED: string = "learned.txt";
 
 // The words that the keyboard learns before it writes them to the file.
 const SAVE_AFTER: i32 = 20;
@@ -252,7 +271,54 @@ function with_prefs(own s: App): App {
   if (height != s.model.height_dp) {
     let sized = ime.resize(s.ctx, KEYS, height);
   }
-  return send(themed(App { ...s, prefs: prefs }), board.Prefs(prefs, height));
+  return send(with_contacts(spoken_in(themed(App { ...s, prefs: prefs }), prefs.language())), board.Prefs(prefs, height));
+}
+
+// The time between two reads of the contacts.
+const CONTACTS_MS: i64 = 3600000i64;
+
+// Puts the names of the contacts in the suggestions when the setting is on
+// and the app has the permission, and removes them if not.
+function with_contacts(own s: App): App {
+  if (!s.prefs.names || !contacts.allowed(s.ctx)) {
+    return if (s.named_ms == 0i64) { s } else { App { ...s, named_ms: 0i64, mine: s.mine.with_names([]) } };
+  }
+  let now = now_ms();
+  if (s.named_ms > 0i64 && now - s.named_ms < CONTACTS_MS) {
+    return s;
+  }
+  return App { ...s, named_ms: now, mine: s.mine.with_names(contacts.names(s.ctx)) };
+}
+
+// The page of the settings after the person answered the question of
+// Android. With no permission, the setting for the contacts goes off.
+function answered(own s: App): App {
+  let prefs = read_prefs(s.ctx);
+  let kept = if (prefs.names && !contacts.allowed(s.ctx)) { keep_prefs(s, settings.Settings { ...prefs, names: false }) } else { App { ...s, prefs: prefs } };
+  return with_contacts(kept);
+}
+
+// Gives the keyboard the words of the language with the index `tongue`.
+function spoken_in(own s: App, tongue: i32): App {
+  if (s.tongue == tongue) {
+    return s;
+  }
+  let at = save_learned(s);
+  let l = language.of(tongue);
+  let words = read_words(at.ctx, l);
+  let mine = read_learned(at.ctx, l).with_names_of(at.mine);
+  return App { ...at, tongue: tongue, words: words, mine: mine, hints: [] };
+}
+
+// The number of words that the keyboard learned in each language.
+function known(s: App): i32 {
+  let n = s.mine.known();
+  for k in 0..language.SECOND.len() {
+    if (k != s.tongue) {
+      n += read_learned(s.ctx, language.of(k)).known();
+    }
+  }
+  return n;
 }
 
 // Gives the keyboard the theme of its setting. The buttons of the system
@@ -263,8 +329,8 @@ function themed(own s: App): App {
   return App { ...s, theme: to };
 }
 
-function learned_path(ctx: usize): string {
-  return android.no_backup_dir(ctx) + "/" + LEARNED;
+function learned_path(ctx: usize, l: language.Language): string {
+  return android.no_backup_dir(ctx) + "/" + l.learned;
 }
 
 // The file with the emoji that the person used, in the same directory.
@@ -338,21 +404,31 @@ function with_clips(own s: App): App {
 
 // `s` with a font for each emoji of the keys for emoji, when those keys
 // show. The fonts of the system for emoji are large, so the app reads
-// one only then.
-function with_emoji(own s: App): App {
-  if (s.model.faces < 0) {
-    return s;
+// one only then. The first time, the app finds the newest emoji that the
+// font has.
+function with_emoji(own t: App): App {
+  if (t.model.faces < 0) {
+    return t;
   }
-  let all = emoji.RECENT + s.model.shown().join("") + s.model.offers().join("");
-  for g in 0..emoji.GROUPS {
-    all += emoji.group(g)[0];
+  let find = text.system_fallbacks(t.ctx, "sans-serif");
+  let s = t;
+  if (s.newest == 0) {
+    let tried = s.fonts;
+    for (_, sample) in emoji_list.SAMPLES {
+      tried = tried.covering(0, sample, find);
+    }
+    let version = emoji.newest((e: string): boolean => text.is_picture(tried, 0, e));
+    s = send(App { ...s, newest: version, fonts: tried }, board.Newest(version));
   }
-  let fonts = s.fonts.covering(0, all, text.system_fallbacks(s.ctx, "sans-serif"));
-  return App { ...s, fonts: fonts };
+  let all = emoji.RECENT + s.model.shown().join("") + s.model.offers().join("") + emoji.ICONS.join("");
+  for cell in s.popup.cells {
+    all += cell.label;
+  }
+  return App { ...s, fonts: s.fonts.covering(0, all, find) };
 }
 
-function read_learned(ctx: usize): learned.Learned {
-  return learned.parse(read_file(learned_path(ctx)).unwrap_or(""));
+function read_learned(ctx: usize, l: language.Language): learned.Learned {
+  return learned.parse(read_file(learned_path(ctx, l)).unwrap_or(""));
 }
 
 // Writes the learned words when the file does not have each of them.
@@ -360,7 +436,7 @@ function save_learned(own s: App): App {
   if (s.unsaved == 0) {
     return s;
   }
-  let wrote = write_file(learned_path(s.ctx), s.mine.text());
+  let wrote = write_file(learned_path(s.ctx, language.of(s.tongue)), s.mine.text());
   return App { ...s, unsaved: 0 };
 }
 
@@ -377,7 +453,15 @@ function tap_page(own t: App, x: f32, y: f32): App {
     let tap = models.tap(cards(s), w.width(), w.height(), x, y);
     return tap_models(s, tap);
   }
+  if (s.listing >= 0) {
+    let listed = s.mine.listed();
+    let tap = words.tap(listed.len(), s.listing, w.width(), w.height(), x, y);
+    return tap_words(s, listed, tap);
+  }
   if (s.setting) {
+    if (look.contains(screen.words_button(w.width(), w.height()), x, y)) {
+      return draw_page(App { ...s, listing: 0 });
+    }
     if (look.contains(screen.models_button(w.width(), w.height()), x, y)) {
       return draw_page(App { ...s, modeling: true });
     }
@@ -389,10 +473,13 @@ function tap_page(own t: App, x: f32, y: f32): App {
       return s;
     }
     let prefs = s.prefs.tapped(k);
-    return draw_page(keep_prefs(s, prefs));
+    if (k == settings.CONTACTS && prefs.names && !contacts.allowed(s.ctx)) {
+      android.request_permissions(s.ctx, [contacts.PERMISSION]);
+    }
+    return draw_page(with_contacts(keep_prefs(s, prefs)));
   }
   let used = s.prefs.model;
-  return match (screen.forget_tap(s.asked, s.mine.known() > 0, w.width(), w.height(), x, y)) {
+  return match (screen.forget_tap(s.asked, known(s) > 0, w.width(), w.height(), x, y)) {
     screen.Ignore => s,
     screen.Settings => draw_page(App { ...s, setting: true }),
     screen.Model => get_model(s, used),
@@ -628,14 +715,57 @@ function tap_models(own s: App, tap: models.Tap): App {
   };
 }
 
-// Forgets each learned word, and removes the file.
+// A tap on the page of the words `listed`.
+function tap_words(own s: App, listed: string[], tap: words.Tap): App {
+  return match (tap) {
+    words.Nothing => s,
+    words.Back => draw_page(end_typing(App { ...s, listing: -1 })),
+    words.Turn(from) => draw_page(App { ...s, listing: words.start(listed.len(), from) }),
+    words.Remove(k) => {
+      let mine = s.mine.remove(listed[k]);
+      return draw_page(save_learned(App { ...s, mine: mine, unsaved: s.unsaved + 1, listing: words.start(listed.len() - 1, s.listing) }));
+    },
+    words.Add => {
+      keyboard.show(s.ctx, "", android.INPUT_TEXT, android.ACTION_DONE);
+      return draw_page(App { ...s, typing: Some("") });
+    },
+  };
+}
+
+// Hides the keyboard of the page, with no new word.
+function end_typing(own s: App): App {
+  if (s.typing.is_none()) {
+    return s;
+  }
+  keyboard.hide(s.ctx);
+  return App { ...s, typing: None };
+}
+
+// Puts the word that the person typed on the page in the learned words. A
+// text that is not one word changes nothing, and stays for a change.
+function add_typed(own s: App): App {
+  let word = s.typing.unwrap_or("").trim().to_owned();
+  if (word.len() == 0) {
+    return end_typing(s);
+  }
+  if (!learned.is_word(word)) {
+    return s;
+  }
+  let mine = s.mine.put(word);
+  let at = mine.listed().index_of(word).unwrap_or(0);
+  return end_typing(save_learned(App { ...s, mine: mine, unsaved: s.unsaved + 1, listing: at / words.ROWS * words.ROWS }));
+}
+
+// Forgets each learned word of each language, and removes the files.
 function forget(own s: App): App {
-  let gone = remove_file(learned_path(s.ctx));
-  return draw_page(App { ...s, mine: learned.empty(), unsaved: 0, hints: [], asked: false });
+  for k in 0..language.SECOND.len() {
+    let gone = remove_file(learned_path(s.ctx, language.of(k)));
+  }
+  return draw_page(App { ...s, mine: s.mine.cleared(), unsaved: 0, hints: [], asked: false });
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, mine: read_learned(ctx), unsaved: 0, words: read_words(ctx), net: read_net(ctx), hints: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -677,7 +807,18 @@ function draw_keys(own s: App): App {
   let dots = trail(s);
   let glyphs = screen.paint(s.glyphs, f, s.fonts, s.theme, s.model, s.hints, dots, s.popup, s.below);
   android.post(f);
-  return App { ...s, glyphs: glyphs, drawn_ms: now_ms() };
+  return tell(App { ...s, glyphs: glyphs, drawn_ms: now_ms() });
+}
+
+// Gives a screen reader the keys that show, when they changed. The letter
+// above a finger is not one of them, but the cells of a long touch are.
+function tell(own s: App): App {
+  let w = android.Window { ptr: s.keys };
+  let shown = reader.items(s.model, s.hints, if (s.picking) { s.popup } else { keys.no_popup() }, w.width(), w.height() - s.below);
+  if (shown == s.told || !access.publish(s.ctx, KEYS, shown)) {
+    return s;
+  }
+  return App { ...s, told: shown };
 }
 
 // A line for the page about the font of the system for emoji: the name
@@ -712,6 +853,11 @@ function draw_page(own s: App): App {
   if (f.width == 0) {
     return s;
   }
+  if (s.listing >= 0) {
+    let drawn = screen.words_page(s.glyphs, f, s.fonts, s.mine.listed(), s.listing, s.typing);
+    android.post(f);
+    return App { ...s, glyphs: drawn };
+  }
   if (s.setting) {
     let shown: models.Card[] = if (s.modeling) { cards(s) } else { [] };
     let listed = settings_view(s.glyphs, f, s.fonts, s.prefs, shown, s.modeling, s.speed);
@@ -721,8 +867,9 @@ function draw_page(own s: App): App {
   }
   let note = if (s.emoji_note.len() > 0) { s.emoji_note.to_owned() } else { emoji_font_note(s.ctx) };
   let line = model_line(s);
-  let listed = screen.page(s.glyphs, f, s.fonts, android.has_permission(s.ctx, MIC), line, s.mine.known(), note);
-  let glyphs = if (s.asked) { screen.dialog(listed, f, s.fonts, screen.forget_question(s.mine.known()), "FORGET") } else { listed };
+  let learnt = known(s);
+  let listed = screen.page(s.glyphs, f, s.fonts, android.has_permission(s.ctx, MIC), line, learnt, note);
+  let glyphs = if (s.asked) { screen.dialog(listed, f, s.fonts, screen.forget_question(learnt), "FORGET") } else { listed };
   android.post(f);
   return App { ...s, emoji_note: note, glyphs: glyphs };
 }
@@ -789,11 +936,19 @@ function apply(own s: App, e: board.Effect): App {
       return s;
     },
     board.Set(k) => {
+      if (k == settings.CONTACTS && !contacts.allowed(s.ctx)) {
+        // Only the activity can ask for the permission.
+        return send(s, board.Noticed(board.NO_CONTACTS));
+      }
       let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).tapped(k).text());
       return with_prefs(s);
     },
     board.Hand(n) => {
       let wrote = write_file(prefs_path(s.ctx), settings.Settings { ...read_prefs(s.ctx), hand: n }.text());
+      return with_prefs(s);
+    },
+    board.Turn => {
+      let wrote = write_file(prefs_path(s.ctx), read_prefs(s.ctx).turned().text());
       return with_prefs(s);
     },
     board.Act(action) => {
@@ -1350,8 +1505,8 @@ function send(own s: App, msg: board.Msg): App {
     let sum = [at.model.sum];
     return sync_mic(App { ...at, hints: sum });
   }
-  let hints = learned.suggest(at.words, at.mine, at.model.word, at.model.before, HINTS);
-  let fix = if (!at.prefs.correct || at.model.secret || at.model.word == at.model.keep) { "" } else { learned.fix(at.words, at.mine, at.model.word, at.model.before) };
+  let hints = learned.suggest(at.model.language(), at.words, at.mine, at.model.word, at.model.before, HINTS);
+  let fix = if (!at.prefs.correct || at.model.secret || at.model.word == at.model.keep) { "" } else { learned.fix(at.model.language(), at.words, at.mine, at.model.word, at.model.before) };
   let (fixed, _) = board.update(at.model, board.Corrects(fix));
   if (fix.len() > 0) {
     return sync_mic(App { ...at, model: fixed, hints: learned.leading(fix, hints, HINTS) });
@@ -1368,25 +1523,25 @@ function shape_now(s: App): keys.Shape {
   return s.model.shape(w.width(), w.height() - s.below);
 }
 
-// The middle of the key of each letter from a to z, and the distance
-// between two keys of a row, for keys in one part. `flat_stroke` gives the
-// path of the finger on those keys.
-function letter_places(s: App): (finger.Point[], f32) {
+// The rows of the letters of the language `l`, for keys in one part.
+// `flat_stroke` gives the path of the finger on those keys.
+function letter_rows(s: App, l: language.Language): swipe.Board {
   let w = android.Window { ptr: s.keys };
-  let places: finger.Point[] = [];
-  for k in 0..26 {
-    places = places.append(finger.Point { x: 0.0f32, y: 0.0f32, ms: 0i64 });
-  }
-  for b in keys.typing(shape_now(s).w, w.height() - s.below, keys.Small, 0, s.prefs.digits) {
+  let shape = shape_now(s);
+  let left: f32[] = [];
+  let y: f32[] = [];
+  for b in keys.typing(shape.w, w.height() - s.below, keys.Small, 0, s.prefs.digits, l, false) {
     match (b.key) {
       keys.Letter(c) => {
-        places = places.with((c[0] - 97u8) as i32, finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
+        if (left.len() < 3 && c == l.row(left.len())[0]) {
+          left = left.append((b.rect.x + b.rect.w / 2) as f32);
+          y = y.append((b.rect.y + b.rect.h / 2) as f32);
+        }
       },
       _ => {}
     }
   }
-  // q and w are next to each other.
-  return (places, places[22].x - places[16].x);
+  return swipe.Board { left: left, y: y, key_w: keys.Shape { ...shape, split: false }.key_width(l) };
 }
 
 function flat_stroke(s: App): finger.Point[] {
@@ -1403,13 +1558,26 @@ function swiping(s: App): boolean {
   if (!s.prefs.swipe || s.stroke.len() < 2 || s.keys == 0 as usize) {
     return false;
   }
-  return finger.reach(s.stroke) >= swipe.LEAST * shape_now(s).key_width();
+  return finger.reach(s.stroke) >= swipe.LEAST * shape_now(s).key_width(s.model.language());
+}
+
+// The pages that a finger turns on the keys for emoji: 1 to the left, -1 to
+// the right, or 0 for a tap.
+function page_turn(s: App): i32 {
+  if (!s.stroke_face || s.stroke.len() < 2) {
+    return 0;
+  }
+  let dx = s.stroke[s.stroke.len() - 1].x - s.stroke[0].x;
+  if (dx.abs() < shape_now(s).key_width(s.model.language())) {
+    return 0;
+  }
+  return if (dx < 0.0f32) { 1 } else { -1 };
 }
 
 // The points of the swipe for the picture, or none for a tap.
 function trail(s: App): i32[] {
   let out: i32[] = [];
-  if (!swiping(s) || s.stroke_key == " " || s.stroke_key == ERASING || s.stroke_mark || s.picking) {
+  if (!swiping(s) || s.stroke_key == " " || s.stroke_key == ERASING || s.stroke_mark || s.stroke_face || s.picking) {
     return out;
   }
   for p in s.stroke {
@@ -1476,7 +1644,7 @@ function hold_hint(own s: App): App {
 
 // The state with no finger on a key.
 function lifted(own s: App): App {
-  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, stroke_mark: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag() };
+  return App { ...s, stroke: [], stroke_key: "", stroke_id: -1, stroke_mark: false, stroke_face: false, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag() };
 }
 
 // The buttons that the keys show.
@@ -1492,21 +1660,21 @@ function hold_key(own s: App): App {
     return s;
   }
   let at = App { ...s, down_ms: 0i64 };
-  if (at.stroke.len() == 0 || at.keys == 0 as usize || swiping(at)) {
+  if (at.stroke.len() == 0 || at.keys == 0 as usize || swiping(at) || page_turn(at) != 0) {
     return at;
   }
   let w = android.Window { ptr: at.keys };
-  let found = keys.held(w.width(), buttons_now(at), at.stroke[0].x, at.stroke[0].y);
+  let found = keys.held(w.width(), buttons_now(at), at.stroke[0].x, at.stroke[0].y, at.model.language());
   if (found.cells.len() == 0) {
     return at;
   }
-  return draw_keys(App { ...at, popup: found, picking: true });
+  return draw_keys(with_emoji(App { ...at, popup: found, picking: true }));
 }
 
 // A finger that moves to the left from the Delete key removes one word
 // for each width of a key.
 function erase(own s: App, x: f32): App {
-  let key_w = shape_now(s).key_width();
+  let key_w = shape_now(s).key_width(s.model.language());
   let steps = ((s.stroke[0].x - x) / key_w.max(1.0f32)) as i32;
   let from = s.slid;
   if (steps <= from) {
@@ -1523,7 +1691,7 @@ function erase(own s: App, x: f32): App {
 // the lines.
 function slide(own s: App, at: finger.Point): App {
   let was = s.drag;
-  let drag = was.to(at.x - s.stroke[0].x, at.y - s.stroke[0].y, shape_now(s).key_width());
+  let drag = was.to(at.x - s.stroke[0].x, at.y - s.stroke[0].y, shape_now(s).key_width(s.model.language()));
   if (drag.steps == was.steps) {
     return s;
   }
@@ -1552,9 +1720,12 @@ function end_stroke(own s: App): App {
   let key = s.stroke_key.to_owned();
   let points = flat_stroke(s);
   let far = swiping(s);
-  let (places, key_w) = letter_places(s);
+  let l = s.model.language();
+  let rows = letter_rows(s, l);
   let slides = s.drag.begun;
   let mark = s.stroke_mark;
+  let face = s.stroke_face;
+  let turn = page_turn(s);
   let picking = s.picking;
   let alt = s.popup.key();
   let at = lifted(s);
@@ -1573,6 +1744,9 @@ function end_stroke(own s: App): App {
     };
     return draw_keys(send(at, board.Pressed(found)));
   }
+  if (face) {
+    return draw_keys(send(at, if (turn == 0) { board.Pressed(keys.Emoji(key)) } else { board.Turned(turn) }));
+  }
   if (mark) {
     return draw_keys(send(at, board.Pressed(keys.Mark(key))));
   }
@@ -1582,7 +1756,7 @@ function end_stroke(own s: App): App {
   let Some(net) = at.net else {
     return draw_keys(at);
   };
-  let found = swipe.decode(net, at.words, at.mine, at.model.before, places, key_w, points, HINTS + 1);
+  let found = swipe.decode(l, net, at.words, at.mine, at.model.before, rows, points, HINTS + 1);
   return draw_keys(send(at, board.Swiped(found)));
 }
 
@@ -1624,10 +1798,19 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
   if (t.keys == 0 as usize || index < 0 || index >= pointers.len() || pointers[index].samples.len() == 0) {
     return t;
   }
+  let at = pointers[index].samples[0];
+  if (t.picking && t.stroke.len() == 0) {
+    // The cells that a screen reader opened close, and one of them can type.
+    let picked = keys.hit(t.popup.cells, at.x, at.y);
+    let closed = lifted(t);
+    return match (picked) {
+      Some(found) => draw_keys(send(closed, board.Pressed(found))),
+      None => touched(closed, index, pointers),
+    };
+  }
   // A second finger ends the touch of the first one.
   let s = end_hint(end_stroke(t));
   let w = android.Window { ptr: s.keys };
-  let at = pointers[index].samples[0];
   let id = pointers[index].id;
   let shape = shape_now(s);
   if let Some(index) = keys.hint_at(shape.w, w.height() - s.below, s.hints.len(), at.x - shape.x as f32, at.y) {
@@ -1657,6 +1840,9 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
       let shown = if (s.model.secret) { keys.no_popup() } else { keys.preview(w.width(), buttons_now(s), at.x, at.y) };
       return draw_keys(App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: c, stroke_id: id, stroke_mark: true, repeat_at: 0i64, popup: shown, down_ms: now_ms() });
     },
+    keys.Emoji(e) => {
+      return App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: e, stroke_id: id, stroke_face: true, repeat_at: 0i64, down_ms: now_ms() };
+    },
     keys.Space => {
       return App { ...s, stroke: [finger.Point { x: at.x, y: at.y, ms: at.ns / 1000000i64 }], stroke_key: " ", stroke_id: id, repeat_at: 0i64 };
     },
@@ -1666,6 +1852,55 @@ function touched(own t: App, index: i32, pointers: android.TouchPointer[]): App 
     _ => {}
   }
   return draw_keys(send(s, board.Pressed(key)));
+}
+
+// A click or a long click of a screen reader on the item `id`.
+function acted(own s: App, id: i32, long: boolean): App {
+  if (s.keys == 0 as usize) {
+    return s;
+  }
+  match (reader.part_of(id)) {
+    reader.Cell(k) => {
+      let picked = keys.Popup { ...s.popup, pick: k }.key();
+      return end_acted(lifted(s), picked);
+    },
+    reader.Hint(k) => {
+      let at = lifted(s);
+      if (at.model.offer && at.model.word.len() == 0 && at.model.clips.len() > 0) {
+        let clip = at.model.new_clip();
+        return end_acted(at, Some(clip));
+      }
+      feel(at, ime.SOUND_KEY);
+      let held = App { ...at, hint_at: k, hint_ms: 0i64 };
+      return if (long) { hold_hint(held) } else { end_hint(held) };
+    },
+    reader.Button(k) => {
+      let at = lifted(s);
+      let Some(b) = reader.button(buttons_now(at), k) else {
+        return at;
+      };
+      if (!long) {
+        return end_acted(at, Some(b.key));
+      }
+      if let keys.Clip(index) = b.key {
+        feel(at, ime.SOUND_KEY);
+        return draw_keys(send(at, board.Held(index)));
+      }
+      let w = android.Window { ptr: at.keys };
+      let found = keys.held(w.width(), [b], b.rect.x as f32, b.rect.y as f32, at.model.language());
+      return draw_keys(with_emoji(App { ...at, popup: found, picking: found.cells.len() > 0 }));
+    },
+    reader.State => {}
+  }
+  return s;
+}
+
+function end_acted(own s: App, key: Option[keys.Key]): App {
+  let Some(found) = key else {
+    return draw_keys(s);
+  };
+  feel(s, sound_of(found));
+  return draw_keys(send(s, board.Pressed(found)));
 }
 
 function on_ime(own s: App, ev: ime.Event): App {
@@ -1678,7 +1913,7 @@ function on_ime(own s: App, ev: ime.Event): App {
       return draw_keys(save_learned(send(resting(s), board.Hidden)));
     },
     ime.SurfaceCreated(w) => {
-      return draw_keys(themed(App { ...s, keys: w.ptr }));
+      return draw_keys(themed(App { ...s, keys: w.ptr, told: [] }));
     },
     ime.SurfaceChanged(w, _, _) => {
       return draw_keys(App { ...s, keys: w.ptr });
@@ -1713,6 +1948,9 @@ function on_ime(own s: App, ev: ime.Event): App {
     },
     ime.Inset(bottom) => {
       return draw_keys(App { ...s, below: bottom });
+    },
+    ime.Acted(id, action) => {
+      return acted(s, id, action == android.ACCESS_LONG_CLICK);
     },
     ime.Destroyed => {
       let at = save_learned(send(resting(s), board.Hidden));
@@ -1752,7 +1990,13 @@ function step(own s: App, e: android.Event): App {
       return App { ...s, page: 0 as usize };
     },
     android.Resume => {
-      return draw_page(find_model(s));
+      return draw_page(find_model(answered(s)));
+    },
+    android.Text(typed) => {
+      return if (s.typing.is_none()) { s } else { draw_page(App { ...s, typing: Some(typed) }) };
+    },
+    android.TextAction(_) => {
+      return if (s.typing.is_none()) { s } else { draw_page(add_typed(s)) };
     },
     android.Touch(action, x, y) => {
       if (action != 1) {
@@ -1774,6 +2018,12 @@ function step(own s: App, e: android.Event): App {
         }
         if (s.modeling) {
           return draw_page(App { ...s, modeling: false });
+        }
+        if (s.typing.is_some()) {
+          return draw_page(end_typing(s));
+        }
+        if (s.listing >= 0) {
+          return draw_page(App { ...s, listing: -1 });
         }
         if (s.asked || s.setting) {
           return draw_page(App { ...s, asked: false, setting: false });

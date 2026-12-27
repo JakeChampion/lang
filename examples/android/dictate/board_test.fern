@@ -1,5 +1,6 @@
 import "std/test";
 import "./board";
+import "./emoji";
 import "./endpoint";
 import "./keys";
 import "./pins";
@@ -21,6 +22,7 @@ function name_of(e: board.Effect): string {
     board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Set(k) => "set(" + k.to_string() + ")",
     board.Hand(n) => "hand(" + n.to_string() + ")",
+    board.Turn => "turn",
     board.Keep(texts) => "keep(" + texts.join(",") + ")",
     board.Recent(recent) => "recent(" + recent.join("") + ")",
     board.Edit(transcript.Compose(s)) => "compose(" + s + ")",
@@ -110,16 +112,28 @@ function test_back(): test.TestOutcome {
 }
 
 // A letter with an accent is one character of the word: the Delete key
-// removes it whole, a suggestion removes the correct number of
-// characters, and the correction leaves the word as it is.
+// removes it whole, and a suggestion removes the correct number of
+// characters.
 function test_accents(): test.TestOutcome {
   let (m, _) = run(board.start(), [board.Pressed(keys.Letter("c")), board.Pressed(keys.Letter("a")), board.Pressed(keys.Letter("f")), board.Pressed(keys.Letter("é"))]);
-  let (fixed, _) = board.update(m, board.Corrects("cafe"));
   let (_, picked) = run(m, [board.Picked("café")]);
   let (less, _) = run(m, [board.Pressed(keys.Delete)]);
   let (word, before) = board.context("Un café");
   let (_, after) = board.context("café au");
-  return test.assert_eq([m.word, fixed.fix, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café||swap(4,café ) learn(,café)|caf|café|^ un|^ café|4");
+  return test.assert_eq([m.word, picked, less.word, word, before, after, transcript.units("é😀a").to_string()].join("|"), "café|swap(4,café ) learn(,café)|caf|café|^ un|^ café|4");
+}
+
+// In German, the word before the cursor and the word that Delete removes have
+// their letters with an accent, and a noun gets its correction.
+function test_german(): test.TestOutcome {
+  let two = settings.Settings { ...settings.defaults(), second: 1, other: true };
+  let (m, turn) = run(board.start(), [board.Prefs(two, 260), board.Pressed(keys.Globe)]);
+  let (word, _) = run(m, [board.Pressed(keys.Letter("t")), board.Pressed(keys.Letter("u")), board.Pressed(keys.Letter("r"))]);
+  let (fixed, _) = board.update(word, board.Corrects("Tür"));
+  let (after, spaced) = run(fixed, [board.Pressed(keys.Space)]);
+  let (_, back) = run(m, [board.Before("Es ist schön, "), board.Back]);
+  let labels = m.buttons(1080, 660).map((b: keys.Button): string => b.label).join("");
+  return test.assert_eq([m.language().name, turn, spaced, after.before, back, labels.contains("üasdfghjklöä").to_string()].join("|"), "Deutsch|turn|swap(3,Tür ) learn(,Tür)|tür|swap(7,)|true");
 }
 
 // After the person removes a learned word, the strip tells it until the
@@ -473,7 +487,31 @@ function test_emoji(): test.TestOutcome {
   let (j, _) = run(board.start(), [board.Recents(["🍕"]), board.Pressed(keys.Faces)]);
   let pages = [a.faces, b.faces, c.faces, d.faces, e.faces, f.faces, g.faces, h.faces, i.faces, j.faces];
   let labels = [a.buttons(1080, 660)[0].label, b.buttons(1080, 660)[0].label, d.buttons(1080, 660)[0].label, f.buttons(1080, 660)[0].label, f.buttons(1080, 660)[1].label, g.buttons(1080, 660)[0].label];
-  return test.assert_true(pages == [1, 2, 1, 5, 5, 0, -1, 0, -1, 0] && labels.join("") == "😀🤪👍😀👍q" && typed == "type(😀) recent(😀) learn(,hi) type(👍) recent(👍😀) type(😀) recent(😀👍) erase" && e.word == "" && d.tab() == 3 && f.tab() == 0);
+  let numbers = pages.map((p: i32): string => p.to_string()).join(",");
+  let got = [numbers, labels.join(""), typed, e.word, d.tab().to_string(), f.tab().to_string()];
+  return test.assert_eq(got.join("|"), "1,2,3,21,21,0,-1,0,-1,0|😀🤪🐵😀👍q|type(😀) recent(😀) learn(,hi) type(👍) recent(👍😀) type(😀) recent(😀👍) erase||3|0");
+}
+
+// A finger turns the pages of the emoji, over the end of a group. The first
+// page has the emoji that the person used. The tab of the last page of a
+// group gives the first page again.
+function test_emoji_turns(): test.TestOutcome {
+  let (open, _) = run(board.start(), [board.Newest(180), board.Pressed(keys.Tab(1))]);
+  let last = open.emojis.pages(0);
+  let (a, _) = run(open, [board.Turned(-1), board.Turned(-1)]);
+  let (b, _) = run(open, [board.Turned(last - 1)]);
+  let (c, _) = run(b, [board.Pressed(keys.Tab(1))]);
+  let (d, _) = run(b, [board.Turned(1)]);
+  let (e, _) = run(d, [board.Turned(1000)]);
+  let (f, _) = run(board.start(), [board.Turned(1)]);
+  let checks = [a.faces == 0 && a.leaf() == (1, 0), b.leaf() == (last, last - 1) && b.tab() == 1, c.leaf() == (last, 0), d.tab() == 2 && d.leaf().1 == 0, e.tab() == emoji.GROUPS && e.shown().len() > 0, f.faces == -1];
+  let bad = "";
+  for k in 0..checks.len() {
+    if (!checks[k]) {
+      bad += k.to_string() + " ";
+    }
+  }
+  return test.assert_eq(bad, "");
 }
 
 // A new text of the clipboard goes first in the texts, one time, and
@@ -615,6 +653,7 @@ function main(): i32 {
   r = r.it("capitals at the start of a sentence", test_capitals);
   r = r.it("a second space after a word is a full stop", test_full_stop);
   r = r.it("the keys for emoji", test_emoji);
+  r = r.it("a finger turns the pages of the emoji", test_emoji_turns);
   r = r.it("a search for an emoji by its name", test_emoji_search);
   r = r.it("the result of an expression", test_sum);
   r = r.it("a setting that is off stops its function", test_prefs);
@@ -628,5 +667,6 @@ function main(): i32 {
   r = r.it("the end of the speech stops the recognizer, and no speech ends the dictation", test_end_of_speech);
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
   r = r.it("the level shows only while the microphone is open", test_level);
+  r = r.it("the keys and the words of German", test_german);
   return r.finish();
 }

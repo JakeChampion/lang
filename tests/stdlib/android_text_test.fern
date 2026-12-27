@@ -5,6 +5,7 @@ import "std/android/fonts";
 import "std/android/text";
 import "std/array";
 import "std/base64";
+import "std/io";
 import "std/test";
 import "std/truetype";
 import "./color_vectors";
@@ -354,6 +355,56 @@ function test_a_color_glyph(): test.TestOutcome {
   return test.assert_eq(got, "255,0,255 0 255,255 0");
 }
 
+// How each text of `texts` draws: "b" for a blue glyph, which the color
+// font has for a sequence, "r" for a red one, "-" for a glyph with no
+// colors, and the width of the text.
+function drawn(fs: text.Fonts, texts: string[]): string {
+  let out: string[] = [];
+  let cache = text.new_cache();
+  for s in texts {
+    let (next, placed) = text.layout(cache, fs, 0, 20, 0, s);
+    cache = next;
+    let line = "";
+    for pl in placed {
+      if (pl.rgba.len() == 0) {
+        line += if (pl.bm.width > 0) { "-" } else { "" };
+        continue;
+      }
+      line += if (pl.rgba[4 * (10 * pl.bm.width + 10)] > 0u8) { "r" } else { "b" };
+    }
+    out = out.append(line + text.width(fs, 0, 20, s).to_string());
+  }
+  return out.join(" ");
+}
+
+// A sequence of an emoji is one glyph of the font for emoji: a flag, a
+// skin tone, two emoji with a ZWJ and a digit in a key. A heart with a
+// selector takes the font with colors, and not a font for symbols that has
+// the heart. A sequence that the font does not have draws each emoji.
+function test_emoji_sequences(): test.TestOutcome {
+  let (Some(face), Ok(bytes)) = (truetype.parse(image_vectors.font()), base64.decode(color_vectors.sequences())) else {
+    return test.fail("a font did not parse");
+  };
+  let Ok(made) = io.temp_file("android-text-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return test.fail("the test cannot write the file");
+  };
+  let plain = text.from_faces([face], [400]);
+  // The source has the font for emoji for the grinning face only.
+  let find = (w: i32, cp: i32): fonts.Found[] => if (cp == 0x1F600) { [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }] } else { [] };
+  let texts = ["🇬🇧", "👍🏽", "👩\u{200D}🚀", "1️⃣", "❤️", "🚀\u{200D}👍", "A❤️A", "👍"];
+  let fs = plain.covering(0, texts.join(""), find);
+  let again = fs.covering(0, texts.join(""), find).looked() == fs.looked();
+  let _ = remove_file(made.path);
+  let one = "";
+  for s in texts {
+    one += if (text.is_picture(fs, 0, s)) { "y" } else { "n" };
+  }
+  return test.assert_eq(drawn(fs, texts) + " " + one + " " + again.to_string(), "b20 b20 b20 b20 r20 rr40 -r-44 r20 yyyyynny true");
+}
+
 function main(): i32 {
   let r = test.new("std/android/text");
   r = r.it("width and line measure a text", test_width_and_line);
@@ -379,5 +430,6 @@ function main(): i32 {
   r = r.it("a mark sits on its base", test_a_mark_sits_on_its_base);
   r = r.it("a mark takes the font of its base", test_a_mark_takes_the_font_of_its_base);
   r = r.it("a color glyph keeps its colors", test_a_color_glyph);
+  r = r.it("a sequence of an emoji is one glyph", test_emoji_sequences);
   return r.finish();
 }

@@ -15024,11 +15024,18 @@ function a64_half_rest(): string {
 
 // The whole sums of block k of w at x10 and of x at x8 in the 4 lanes of v 4 + k. Puts the two scales in lane k
 // of v20 and of v21, and moves x10 and x8 to the next block.
-function a64_block_sum(k: i32): string {
+function a64_block_sum(k: i32, nibbles: boolean): string {
   let lane = ".h[" + util.i32_to_string(k) + "], w9\n";
   let acc = "v" + util.i32_to_string(4 + k) + ".4s";
+  // v0 and v1 get the two groups of 16 values of the block of w. v22 has the byte 15 in each place and v23 the
+  // byte 8.
+  let w = if (nibbles) {
+    "    ldr q0, [x10], #16\n    ushr v1.16b, v0.16b, #4\n    and v0.16b, v0.16b, v22.16b\n    sub v0.16b, v0.16b, v23.16b\n    sub v1.16b, v1.16b, v23.16b\n"
+  } else {
+    "    ldp q0, q1, [x10], #32\n"
+  };
   return "    ldrh w9, [x10], #2\n    ins v20" + lane + "    ldrh w9, [x8], #2\n    ins v21" + lane
-    + "    ldp q0, q1, [x10], #32\n    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
+    + w + "    ldp q2, q3, [x8], #32\n    movi " + acc + ", #0\n"
     + "    sdot " + acc + ", v0.16b, v2.16b\n    sdot " + acc + ", v1.16b, v3.16b\n";
 }
 
@@ -15039,42 +15046,60 @@ function a64_block_add(): string {
     + "    fcvtl v20.4s, v20.4h\n    fcvtl v21.4s, v21.4h\n    fmul v20.4s, v20.4s, v21.4s\n    fmla v16.4s, v4.4s, v20.4s\n";
 }
 
+// The names of a kernel over blocks: its tag in labels, and the start of the names of its entry and of its range
+// routine. `nibbles` is the kernel whose matrix w has blocks of 18 bytes.
+function a64_block_tag(nibbles: boolean): string {
+  return if (nibbles) { ".Lnk" } else { ".Lbk" };
+}
+
+function a64_block_name(nibbles: boolean): string {
+  return if (nibbles) { "__fern_nibble" } else { "__fern_block" };
+}
+
 // The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
 // new f32 array. x0 is x, x1 w, w2 rows and w3 outs. A block is a scale in half precision and 32 signed bytes.
-// Each result has 4 sums, and block b adds to sum b % 4. The frame has the 7 words that __fern_block_range
-// reads, from 16: x, w, rows, outs, the result, the bytes of a row and its blocks.
-function a64_block_rows(s: asmcore.EmitState): string {
-  return "    .global __fern_block_rows\n    .type __fern_block_rows, %function\n__fern_block_rows:\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
-    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", ".Lbk_x") + a64_aes_view("x1", "x10", "x11", ".Lbk_w")
-    + "    cmp x2, #0\n    b.le .Lbk_bad\n    cmp x3, #0\n    b.le .Lbk_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne .Lbk_bad\n"
-    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, .Lbk_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne .Lbk_bad\n"
-    + "    mul x6, x12, x3\n    cmp x6, x11\n    b.ne .Lbk_bad\n"
-    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
-    + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, __fern_block_range\n    add x0, x0, :lo12:__fern_block_range\n    add x1, x29, #16\n"
-    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #56]\n    mul x3, x3, x9\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
-    + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n.Lbk_bad:\n    b __fern_slice_abort\n    .size __fern_block_rows, .-__fern_block_rows\n";
+// With `nibbles`, a block of w has 18 bytes: a scale and 32 values of 4 bits. Each result has 4 sums, and block
+// b adds to sum b % 4. The frame has the 8 words that the range routine reads, from 16: x, w, rows, outs, the
+// result, the bytes of a row of x, its blocks, and the bytes of a row of w.
+function a64_block_rows(s: asmcore.EmitState, nibbles: boolean): string {
+  let tag = a64_block_tag(nibbles);
+  let name = a64_block_name(nibbles) + "_rows";
+  let range = a64_block_name(nibbles) + "_range";
+  let wide = if (nibbles) { "    mov x14, #18\n    mul x16, x13, x14\n" } else { "    mov x16, x12\n" };
+  return "    .global " + name + "\n    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 80) + "    mov x29, sp\n"
+    + "    sxtw x2, w2\n    sxtw x3, w3\n" + a64_aes_view("x0", "x8", "x9", tag + "_x") + a64_aes_view("x1", "x10", "x11", tag + "_w")
+    + "    cmp x2, #0\n    b.le " + tag + "_bad\n    cmp x3, #0\n    b.le " + tag + "_bad\n    udiv x12, x9, x2\n    mul x6, x12, x2\n    cmp x6, x9\n    b.ne " + tag + "_bad\n"
+    + "    mov x14, #34\n    udiv x13, x12, x14\n    cbz x13, " + tag + "_bad\n    mul x6, x13, x14\n    cmp x6, x12\n    b.ne " + tag + "_bad\n"
+    + wide + "    mul x6, x16, x3\n    cmp x6, x11\n    b.ne " + tag + "_bad\n"
+    + "    stp x8, x10, [x29, #16]\n    stp x2, x3, [x29, #32]\n    stp x12, x13, [x29, #56]\n    str x16, [x29, #72]\n    mul x0, x2, x3\n    lsl x0, x0, #2\n" + a64_aes_alloc("48")
+    + "    lsr x1, x1, #2\n    str x1, [x0]\n    adrp x0, " + range + "\n    add x0, x0, :lo12:" + range + "\n    add x1, x29, #16\n"
+    + "    ldp x3, x2, [x29, #32]\n    ldr x9, [x29, #72]\n    mul x3, x3, x9\n    mov x4, #" + asmcore.KERNEL_PART + "\n    bl __fern_kernel_run\n"
+    + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n" + tag + "_bad:\n    b __fern_slice_abort\n    .size " + name + ", .-" + name + "\n";
 }
 
 // The results of the outputs from x1 to x2, for the words of the product at x0. x15 is those words and x14 the
-// output after the last. x12 is the bytes of a row and x13 its blocks. x4 is the output at hand, x5 its row of
-// w, x0 its result for the row of x at x7, and x6 the rows to go.
-function a64_block_range(s: asmcore.EmitState): string {
-  let o = "    .type __fern_block_range, %function\n__fern_block_range:\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
-    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x5, [x15, #8]\n    madd x5, x4, x12, x5\n"
-    + "    cmp x4, x14\n    b.hs .Lbk_end\n"
-    + ".Lbk_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
-    + ".Lbk_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
-    + ".Lbk_four:\n    cmp x11, #4\n    b.lo .Lbk_last\n";
+// output after the last. x12 is the bytes of a row of x, x13 its blocks and x16 the bytes of a row of w. x4 is
+// the output at hand, x5 its row of w, x0 its result for the row of x at x7, and x6 the rows to go.
+function a64_block_range(s: asmcore.EmitState, nibbles: boolean): string {
+  let tag = a64_block_tag(nibbles);
+  let name = a64_block_name(nibbles) + "_range";
+  let masks = if (nibbles) { "    movi v22.16b, #15\n    movi v23.16b, #8\n" } else { "" };
+  let o = "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+    + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x16, [x15, #56]\n    ldr x5, [x15, #8]\n    madd x5, x4, x16, x5\n"
+    + masks + "    cmp x4, x14\n    b.hs " + tag + "_end\n"
+    + tag + "_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + tag + "_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
+    + tag + "_four:\n    cmp x11, #4\n    b.lo " + tag + "_last\n";
   for k in 0..4 {
-    o += a64_block_sum(k);
+    o += a64_block_sum(k, nibbles);
   }
-  o += a64_block_add() + "    sub x11, x11, #4\n    b .Lbk_four\n"
-    + ".Lbk_last:\n    cbz x11, .Lbk_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
-    + a64_block_sum(0) + "    cmp x11, #2\n    b.lo .Lbk_some\n" + a64_block_sum(1) + "    cmp x11, #3\n    b.lo .Lbk_some\n" + a64_block_sum(2)
-    + ".Lbk_some:\n" + a64_block_add()
-    + ".Lbk_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
-    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne .Lbk_row\n    add x5, x5, x12\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo .Lbk_out\n";
-  return o + ".Lbk_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size __fern_block_range, .-__fern_block_range\n";
+  o += a64_block_add() + "    sub x11, x11, #4\n    b " + tag + "_four\n"
+    + tag + "_last:\n    cbz x11, " + tag + "_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
+    + a64_block_sum(0, nibbles) + "    cmp x11, #2\n    b.lo " + tag + "_some\n" + a64_block_sum(1, nibbles) + "    cmp x11, #3\n    b.lo " + tag + "_some\n" + a64_block_sum(2, nibbles)
+    + tag + "_some:\n" + a64_block_add()
+    + tag + "_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
+    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne " + tag + "_row\n    add x5, x5, x16\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo " + tag + "_out\n";
+  return o + tag + "_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. x0 and x1 are two f32
@@ -15262,8 +15287,12 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(product);
   }
   if (s.has_need("block_rows")) {
-    let blocks = a64_block_rows(s) + a64_block_range(s);
+    let blocks = a64_block_rows(s, false) + a64_block_range(s, false);
     s = s.write(blocks);
+  }
+  if (s.has_need("nibble_rows")) {
+    let nibbles = a64_block_rows(s, true) + a64_block_range(s, true);
+    s = s.write(nibbles);
   }
   if (s.has_need("attend_dots")) {
     let dots = a64_attend(s, true) + a64_attend_dots_range(s);
@@ -15273,7 +15302,7 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     let sums = a64_attend(s, false) + a64_attend_sums_range(s);
     s = s.write(sums);
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
+  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("nibble_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_a64(s);
   }
   return s;

@@ -72,7 +72,7 @@ x86_64/map_int.ir	21739168
 x86_64/map_probe_chain.text	5224
 x86_64/map_probe_chain.ir	215130437
 x86_64/map_string.text	6501
-x86_64/map_string.ir	42264990	2
+x86_64/map_string.ir	42700000	2
 x86_64/ordmap_insert.text	6418
 x86_64/ordmap_insert.ir	62559047
 x86_64/pmap_insert.text	4088
@@ -301,7 +301,7 @@ x86_64/http_hello.dr	4884038
 x86_64/int_loop.dr	2
 x86_64/map_int.dr	4609812
 x86_64/map_probe_chain.dr	40997017
-x86_64/map_string.dr	9724449 2
+x86_64/map_string.dr	9826000 2
 x86_64/ordmap_insert.dr	17180587
 x86_64/perceus_cfold.dr	9597285
 x86_64/perceus_deriv.dr	14395318

@@ -66,7 +66,7 @@ function context(ctx: usize): bindings.Context {
   return bindings.Context { ref: android.activity_object(ctx) };
 }
 
-function manager(e: usize, c: bindings.Classes, ctx: usize): Result[bindings.ClipboardManager, jni.JavaError] {
+function manager(e: jni.Env, c: bindings.Classes, ctx: usize): Result[bindings.ClipboardManager, jni.JavaError] {
   let service = c.context.get_system_service(e, context(ctx), "clipboard")?;
   return Ok(bindings.ClipboardManager { ref: service.ref });
 }
@@ -78,7 +78,7 @@ A Java `String` is a `CharSequence`, so the label and the text go to `ClipData.n
 
 ```fern
 <<write>>=
-function put(e: usize, c: bindings.Classes, ctx: usize, label: string, text: string, secret: boolean): Result[boolean, jni.JavaError] {
+function put(e: jni.Env, c: bindings.Classes, ctx: usize, label: string, text: string, secret: boolean): Result[boolean, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(false);
@@ -123,7 +123,7 @@ pub function set_secret(ctx: usize, label: string, text: string): boolean {
   return write(ctx, label, text, true);
 }
 
-function remove(e: usize, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
+function remove(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
   if (!c.clipboard_manager.has_clear_primary_clip()) {
     return Ok(false);
   }
@@ -156,7 +156,7 @@ pub function clear(ctx: usize): boolean {
 
 ```fern
 <<read>>=
-function described(e: usize, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
+function described(e: jni.Env, c: bindings.Classes, ctx: usize): Result[boolean, jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(false);
@@ -173,7 +173,7 @@ function described(e: usize, c: bindings.Classes, ctx: usize): Result[boolean, j
 // the clip has the mark of a secret, as `set_secret` gives it.
 pub struct About { stamp: i64, secret: boolean }
 
-function told(e: usize, c: bindings.Classes, ctx: usize): Result[Option[About], jni.JavaError] {
+function told(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[About], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(None);
@@ -220,7 +220,7 @@ pub function has_text(ctx: usize): boolean {
   return described(e, c, ctx).unwrap_or(false);
 }
 
-function first(e: usize, c: bindings.Classes, ctx: usize): Result[Option[string], jni.JavaError] {
+function first(e: jni.Env, c: bindings.Classes, ctx: usize): Result[Option[string], jni.JavaError] {
   let clips = manager(e, c, ctx)?;
   if (clips.is_null()) {
     return Ok(None);

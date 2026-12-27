@@ -942,6 +942,10 @@ function candidate(re: matcher.Matcher, text: string, c: Cursor, term: i32): i32
   if (c.cand >= c.start) {
     return c.cand;
   }
+  if (re.lines && term == 10) {
+    let e = re.rx.next_end(text, c.start);
+    return if (e < 0) { text.len() + 1 } else { line_start(text, e, term).max(c.start) };
+  }
   let from = inner_line(re, text, c.start, term);
   let at = if (from < 0) { -1 } else { re.next_candidate(text, from) };
   if (at < 0) {
@@ -1011,6 +1015,10 @@ function selected(re: matcher.Matcher, text: string, c: Cursor, end: i32, term: 
   let next = Cursor { ...c, cand: cand };
   if (cand > end) {
     return (invert, next);
+  }
+  // With `next_end`, the candidate is the start of a line with a match.
+  if (re.lines && term == 10 && (end == text.len() || text[end] == 10u8)) {
+    return (!invert, next);
   }
   // A candidate of an exact pattern is a match of it.
   let e = re.rx.exact_end(text, cand);

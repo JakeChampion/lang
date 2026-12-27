@@ -5,6 +5,7 @@ import "core/error";
 import "std/android";
 import "std/android/keystore";
 import "std/crypto";
+import "std/jni";
 
 struct Alias { name: string, alias: string, options: keystore.KeyOptions }
 
@@ -36,7 +37,7 @@ pub function lines(ctx: usize): string[] {
 
 // The key state of `a`, the result of opening the envelope at `path`, and
 // the result of sealing a new envelope there when the path has none.
-function report(e: usize, a: Alias, path: string): string {
+function report(e: jni.Env, a: Alias, path: string): string {
   let had = match (keystore.has_key(e, a.alias)) {
     Ok(b) => b.to_string(),
     Err(err) => "error " + err.message(),
@@ -60,7 +61,7 @@ function report(e: usize, a: Alias, path: string): string {
   return line + " open none seal " + sealed(e, a, path);
 }
 
-function opened(e: usize, a: Alias, envelope: [u8]): string {
+function opened(e: jni.Env, a: Alias, envelope: [u8]): string {
   match (keystore.open(e, a.alias, envelope)) {
     Ok(plain) => {
       if (crypto.consteq(plain, VALUE.as_bytes())) {
@@ -74,7 +75,7 @@ function opened(e: usize, a: Alias, envelope: [u8]): string {
   }
 }
 
-function sealed(e: usize, a: Alias, path: string): string {
+function sealed(e: jni.Env, a: Alias, path: string): string {
   return match (keystore.seal(e, a.alias, VALUE.as_bytes())) {
     Ok(envelope) => match (write_file_bytes(path, envelope)) {
       Ok(_) => "ok",

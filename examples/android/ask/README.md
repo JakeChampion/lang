@@ -33,6 +33,18 @@ service:
 The microphone button uses a recognition service that does all its work
 on the phone. The audio does not go to a server.
 
+A new conversation starts from three places outside the app:
+
+- A long press on the icon shows the shortcuts "New question" and "Speak
+  a question".
+- The tile of the Quick Settings panel opens a new question.
+- The widget of the home screen has a field and a microphone.
+
+"New question", the tile and the field of the widget show the keyboard on
+an empty field. "Speak a question" and the microphone of the widget start
+to listen. An answer that the model writes ends, and the app keeps that
+conversation.
+
 The program has these files:
 
 - `page.fern` is the program, with no Android code: the `Page`, the
@@ -77,16 +89,19 @@ fern -apk ask.apk -apk-run examples/android/ask/app.fern
 
 ## The model
 
-The app has two models, each with the Apache-2.0 licence and with weights
-of 8 bits. The page with no model shows them, and a tap selects one.
+The app has three models, each with the Apache-2.0 licence. The first two
+have weights of 8 bits, and Qwen3-4B has weights of 4 bits. The page with no model shows them, and a tap selects one.
 
 | Model | Download | Memory of the phone | Use |
 | --- | --- | --- | --- |
 | Qwen3-0.6B | 0.7 GB | Each phone | It writes fast. |
 | Qwen3-1.7B | 1.8 GB | 8 GB or more | It knows more, and it writes at one third of the speed. |
+| Qwen3-4B | 2.4 GB | 12 GB or more | It knows the most, and it writes at half the speed of Qwen3-1.7B. |
 
 A phone with 12 GB of memory or more starts with Qwen3-1.7B selected. A
-phone with less than 8 GB does not show that model.
+phone with less memory than a model needs does not show that model. The
+file of Qwen3-4B comes from `unsloth/Qwen3-4B-GGUF`, because the
+repository of Qwen has no file with weights of 4 bits of this type.
 
 The repository and the APK do not have the files of a model. `page.fern`
 has the size and the SHA-256 checksum of each file at the revisions that
@@ -656,6 +671,10 @@ One case is for the next questions:
 the page shows two, a tap asks one, a question stops the pass, and the
 setting stops them. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
+
+Two cases are for the entries of a new conversation: with no model, after an
+answer, from the settings, during an answer, and on a phone with no
+recognizer of speech.
 
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts

@@ -13,11 +13,11 @@ const MIC: string = "android.permission.RECORD_AUDIO";
 
 pub struct Recorder { object: usize, path: string }
 
-function healthy(e: usize, obj: usize): boolean {
+function healthy(e: jni.Env, obj: usize): boolean {
   return jni.check(e).is_ok() && obj != 0 as usize;
 }
 
-function network_flag(e: usize, capabilities: usize, name: string, value: i32): boolean {
+function network_flag(e: jni.Env, capabilities: usize, name: string, value: i32): boolean {
   let cls = jni.get_object_class(e, capabilities);
   defer jni.delete_local_ref(e, cls.ref);
   let method = jni.get_method_id(e, cls, name, "(I)Z");
@@ -57,14 +57,14 @@ pub function on_wifi(ctx: usize): boolean {
   return network_flag(e, caps, "hasTransport", transport_wifi) && network_flag(e, caps, "hasCapability", capability_validated);
 }
 
-function create(e: usize, cls: jni.Class): usize {
+function create(e: jni.Env, cls: jni.Class): usize {
   if (!healthy(e, cls.ref)) {
     return 0 as usize;
   }
   return jni.new_object_a(e, cls, jni.get_method_id(e, cls, "<init>", "()V"), 0 as usize);
 }
 
-function adapter(e: usize, activity: usize): usize {
+function adapter(e: jni.Env, activity: usize): usize {
   let cls = jni.find_class(e, "android/nfc/NfcAdapter");
   if (!healthy(e, cls.ref)) {
     return 0 as usize;
@@ -106,7 +106,7 @@ pub function scan(ctx: usize, enabled: boolean): boolean {
   return ok;
 }
 
-function ndef_message(e: usize, tag: usize): usize {
+function ndef_message(e: jni.Env, tag: usize): usize {
   let cls = jni.find_class(e, "android/nfc/tech/Ndef");
   let get = jni.get_static_method_id(e, cls, "get", "(Landroid/nfc/Tag;)Landroid/nfc/tech/Ndef;");
   let args = jni.jvalues([tag]);
@@ -118,7 +118,7 @@ function ndef_message(e: usize, tag: usize): usize {
   return jni.call_object(e, tech, "getCachedNdefMessage", "()Landroid/nfc/NdefMessage;", []);
 }
 
-function publish_scan(e: usize, text: string): void {
+function publish_scan(e: jni.Env, text: string): void {
   let local = jni.new_string(e, text);
   let value = jni.new_global_ref(e, local);
   if (!android.tell(e, SCANNED, value)) {
@@ -126,7 +126,7 @@ function publish_scan(e: usize, text: string): void {
   }
 }
 
-function tag_id(e: usize, tag: usize): string {
+function tag_id(e: jni.Env, tag: usize): string {
   let bytes = jni.call_object(e, tag, "getId", "()[B", []);
   if (!healthy(e, bytes)) {
     return "";
@@ -152,7 +152,7 @@ function tag_id(e: usize, tag: usize): string {
 }
 
 @jni("dev.fern.storydeck.CardReader implements android.nfc.NfcAdapter$ReaderCallback", "void onTagDiscovered(android.nfc.Tag)")
-pub function discovered(e: usize, reader: usize, tag: usize): void {
+pub function discovered(e: jni.Env, reader: usize, tag: usize): void {
   let uid = tag_id(e, tag);
   let message = ndef_message(e, tag);
   if (!healthy(e, message)) {
@@ -177,7 +177,7 @@ pub function discovered(e: usize, reader: usize, tag: usize): void {
   publish_scan(e, uid + "|");
 }
 
-function release(e: usize, recorder: usize): void {
+function release(e: jni.Env, recorder: usize): void {
   let closed = jni.call_void(e, recorder, "release", "()V", []);
 }
 

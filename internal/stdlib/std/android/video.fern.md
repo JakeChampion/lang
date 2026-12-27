@@ -79,6 +79,7 @@ These checks occur after MediaCodec reports its format, without control over ear
 <<*>>=
 // This module decodes and encodes video through Android MediaCodec.
 import "std/ffi";
+import "std/jni";
 import "std/video/frame";
 import "std/android/video/capabilities";
 import "std/utf8";
@@ -681,7 +682,7 @@ pub function open_selected(config: Config, window: usize, request: capabilities.
   return Err(OpenFailure { error: frame.Unsupported, attempts: attempts });
 }
 
-pub function open_preferred(env: usize, api_level: i32, config: Config, window: usize, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
+pub function open_preferred(env: jni.Env, api_level: i32, config: Config, window: usize, limits: frame.Limits): Result[SelectedDecoder, OpenFailure] {
   let request = decoder_request(config, 0, 0, 0);
   let found = match (capabilities.discover(env, api_level, request, capabilities.default_limits())) {
     Ok(value) => value, Err(e) => { return Err(OpenFailure { error: e, attempts: [] }); },

@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Measure std/shape against HarfBuzz.
+
+Usage: scripts/bench-shape [FONT SCRIPT TEXT]
+
+FONT is a TrueType or OpenType file, SCRIPT is an OpenType tag such as latn,
+and TEXT is a file of UTF-8 text. Each line of the text is one run.
+
+With no arguments, the script makes three texts of 800 lines with 100 words
+in each line: English, Arabic and Hindi. The English text takes the font
+Roboto of examples/android/paper. The others take the fonts of
+tests/stdlib/shape_vectors.fern.
+
+bench/shape/text.fern gives the least time of 12 runs over all the lines with
+one shaper of `shape.shaper`. The Python package uharfbuzz then shapes the same
+lines, and the report has the least time of 12 runs. That time has one call
+through the Python binding for each line, but no read of the glyphs. `same`
+tells whether the glyphs, the advances and the clusters have the same sum.
+FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+import uharfbuzz
+
+from bench_hash import sha
+
+RUNS = 12
+LINES = 800
+WORDS = {
+    'latn': 'the of and to in is that for it as was with office first find fly after between coffee waffle people year '
+            'would there their which about Tomorrow Volta Avenue AWAY because through number water work could every '
+            'different small large follow change light kind offer affair flight filter',
+    'arab': 'السلام عليكم ورحمة الله وبركاته كان في قديم الزمان ملك عظيم يحكم مدينة كبيرة على شاطئ البحر وكان الناس '
+            'يحبون العدل والعلم والكتاب ثم جاء رجل من بلاد بعيدة يحمل معه كتابا قديما فيه حكايات كثيرة عن الشمس والقمر '
+            'والنجوم وقال الملك اقرأ لنا هذه الحكايات كل ليلة',
+    'deva': 'एक समय की बात है कि किसी नगर में एक राजा रहता था वह अपनी प्रजा से बहुत प्रेम करता था और उसके राज्य में सब लोग '
+            'सुखी थे प्रत्येक वर्ष वर्षा होती थी कार्य शर्मा क्षत्रिय ज्ञान विद्या स्कूल',
+}
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+
+def made(tmp):
+    """The font, the script and the text of each case that the script makes."""
+    vectors = (root / 'tests/stdlib/shape_vectors.fern').read_text(encoding='utf-8')
+    r = random.Random(20261227)
+    for script, words in WORDS.items():
+        font = root / 'examples/android/paper/testfonts/Roboto-Regular.ttf'
+        if script != 'latn':
+            name = 'font' if script == 'arab' else 'deva_font'
+            data = re.search(r'function ' + name + r'\(\): string \{\s*return "([^"]*)"', vectors).group(1)
+            font = tmp / f'{script}.ttf'
+            font.write_bytes(base64.b64decode(data))
+        text = tmp / f'{script}.txt'
+        choices = words.split()
+        text.write_text('\n'.join(' '.join(r.choice(choices) for _ in range(100)) for _ in range(LINES)), encoding='utf-8')
+        yield font, script, text
+
+
+def with_harfbuzz(font, script, text):
+    """The count of the glyphs, their sum and the least time in nanoseconds."""
+    hb = uharfbuzz.Font(uharfbuzz.Face(font.read_bytes()))
+    rtl = script in ('arab', 'hebr')
+    lines = text.read_text(encoding='utf-8').split('\n')
+    best = None
+    for _ in range(RUNS):
+        done = []
+        start = time.perf_counter_ns()
+        for line in lines:
+            buf = uharfbuzz.Buffer()
+            buf.add_str(line)
+            buf.script = uharfbuzz.ot_tag_to_script(script)
+            buf.direction = 'rtl' if rtl else 'ltr'
+            uharfbuzz.shape(hb, buf)
+            done.append(buf)
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    count = sum(len(buf.glyph_infos) for buf in done)
+    total = sum(info.codepoint + info.cluster for buf in done for info in buf.glyph_infos)
+    return count, total + sum(p.x_advance for buf in done for p in buf.glyph_positions), best
+
+
+if len(sys.argv) not in (1, 4):
+    sys.exit(__doc__)
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    cases = [(Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve())] if len(sys.argv) == 4 else made(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'text'), 'bench/shape/text.fern'], check=True)
+    rows = {}
+    for font, script, text in cases:
+        line = subprocess.check_output([str(tmp / 'text'), str(RUNS), str(font), script, str(text)], text=True).strip()
+        words = line.split()
+        row = rows[script] = {'font_sha256': sha(font), 'text_sha256': sha(text)}
+        if words[0] != 'ok':
+            row['fern'] = line
+            continue
+        count, total, least = with_harfbuzz(font, script, text)
+        row.update({'glyphs': int(words[1]), 'same': (count, total) == (int(words[1]), int(words[2])),
+                    'ns_per_glyph': {'fern': round(int(words[3]) / int(words[1]), 1), 'harfbuzz': round(least / count, 1)},
+                    'prepare_ns': int(words[4])})
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'harfbuzz': uharfbuzz.version_string(), 'runs': RUNS,
+                      'scope': 'the least time to shape all the lines of a text with one shaper, on one thread',
+                      'scripts': rows}, indent=2))

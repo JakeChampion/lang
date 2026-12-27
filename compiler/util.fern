@@ -116,7 +116,7 @@ pub function name_bucket(s: string, mask: i32): i32 {
   return __str_hash(s, 0) & mask;
 }
 
-function bucket_count(n: i32): i32 {
+pub function bucket_count(n: i32): i32 {
   let nb = 2;
   while (nb <= n * 2) {
     nb *= 2;

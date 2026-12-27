@@ -3,6 +3,7 @@ import "std/android";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/player";
+import "std/jni";
 import "std/log";
 import "std/clock";
 
@@ -18,27 +19,27 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.playertest.Listener implements android.media.MediaPlayer$OnPreparedListener, android.media.MediaPlayer$OnCompletionListener, android.media.MediaPlayer$OnErrorListener, android.media.MediaPlayer$OnInfoListener, android.media.MediaPlayer$OnSeekCompleteListener", "void onPrepared(android.media.MediaPlayer)")
-pub function prepared(env: usize, thiz: usize, mp: usize): void {
+pub function prepared(env: jni.Env, thiz: usize, mp: usize): void {
   player.prepared(env, thiz, mp);
 }
 
 @jni("dev.fern.playertest.Listener", "void onCompletion(android.media.MediaPlayer)")
-pub function completed(env: usize, thiz: usize, mp: usize): void {
+pub function completed(env: jni.Env, thiz: usize, mp: usize): void {
   player.completed(env, thiz, mp);
 }
 
 @jni("dev.fern.playertest.Listener", "boolean onError(android.media.MediaPlayer, int, int)")
-pub function failed(env: usize, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function failed(env: jni.Env, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
   return player.failed(env, thiz, mp, what, extra);
 }
 
 @jni("dev.fern.playertest.Listener", "boolean onInfo(android.media.MediaPlayer, int, int)")
-pub function info(env: usize, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
+pub function info(env: jni.Env, thiz: usize, mp: usize, what: i32, extra: i32): u8 {
   return player.info(env, thiz, mp, what, extra);
 }
 
 @jni("dev.fern.playertest.Listener", "void onSeekComplete(android.media.MediaPlayer)")
-pub function seeked(env: usize, thiz: usize, mp: usize): void {
+pub function seeked(env: jni.Env, thiz: usize, mp: usize): void {
   player.seeked(env, thiz, mp);
 }
 
