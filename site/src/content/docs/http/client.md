@@ -64,6 +64,7 @@ let req: fetch.Request = fetch.request("POST", "https://api.example.com/items")
 | `with_limits(l)` | Cap the response — `l.body` is the largest body accepted (1 MiB by default) |
 | `with_decoding(d)` | How much `Content-Encoding` to undo; depth `0` asks for none |
 | `with_ktls()` | Hand TLS records to the Linux kernel after the handshake |
+| `with_http1()` | Use HTTP/1.1 only: TLS does not offer `h2`, and HTTP/3 is not tried |
 
 What the client does without being asked:
 
@@ -80,6 +81,56 @@ What the client does without being asked:
 - **TLS**: `https` is TLS 1.3, verified against the system's roots
   (`SSL_CERT_FILE` overrides them). ALPN offers `h2`, and an origin that
   picks it is spoken to over HTTP/2.
+
+## Reading a body in pieces
+
+`fetch.send` holds the whole body in memory, up to `limits.body`. For a
+large download, `fetch.open(req)` gives a `fetch.Reply` when the head of
+the response arrives. The program then reads the body a piece at a time:
+
+```fern
+import "std/fetch";
+
+function main(): void {
+    match (fetch.open(fetch.get("https://example.com/big.iso"))) {
+        Ok(reply) => {
+            print("status " + reply.status.to_string());
+            let got = 0;
+            while (true) {
+                match (reply.next()) {
+                    Ok(Some(piece)) => { got += piece.len(); },
+                    Ok(None()) => { break; },
+                    Err(e) => { print(e.message()); break; }
+                }
+            }
+            print(got.to_string() + " bytes");
+        },
+        Err(e) => { print(e.message()); }
+    }
+}
+```
+
+- `reply.status` and `reply.headers` are ready before the first piece.
+- `reply.next()` gives the next piece, `None` at the end of the body, or
+  the error that ended it. A piece is at most 64 KiB from the socket.
+- `reply.close()` closes the connection. Call it when the program stops
+  before the end of the body.
+- `limits.body` does not apply. The header limits apply.
+- The `total` timeout includes the time to read the body. Set it for the
+  whole download.
+- The client asks for no content coding. The pieces are the bytes that
+  the server sent.
+- The request goes over HTTP/1.1.
+- Redirects, cookies, proxies and policies work as for `send`.
+  `fetch.open_on(tr, req, policy)` uses a transport and a policy.
+- Trailers of a chunked body are not given.
+
+Under `wasm32-wasi-http` the host gives the body whole. `limits.body`
+applies there, and `next` gives the body as one piece.
+`fetch.reply_of(resp)` makes such a `Reply` from a response, for a test.
+
+A handler cannot call `fetch.open`. `plat.http` is the client of a
+handler, and it gives the body whole.
 
 ## Errors
 
