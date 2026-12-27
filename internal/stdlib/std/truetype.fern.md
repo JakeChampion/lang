@@ -2147,37 +2147,35 @@ function kerned(f: Font, r: Run, l: Lookup, a: Apply, k: Kerns): (Run, boolean) 
   let budget = r.ops;
   let changed = false;
   let n = gs.len();
-  let i = 0;
-  while (i < n && budget > 0) {
+  let next = 0;
+  while (next < n && budget > 0) {
+    let i = next;
+    next += 1;
     let g = gs[i];
     let state = kern_state(states, g);
     if ((ms[i] & a.mask) == 0 || (state & KERN_SKIPS) != 0u8) {
-      i += 1;
       continue;
     }
     budget -= 1;
     if ((state & KERN_FIRST) == 0u8) {
-      i += 1;
       continue;
     }
-    let j = i + 1;
+    let j = next;
     let g2 = if (j < n) { gs[j] } else { -1 };
     if (g2 < 0 || !pairs_directly(r, states, a, j, g2)) {
       j = far_pair(f, r, l, a, i);
       if (j < 0) {
-        i += 1;
-        continue;
+          continue;
       }
       g2 = gs[j];
     }
     let at = kern_of(b, k, tables, g, g2);
     if (at < 0) {
-      i += 1;
       continue;
     }
     advances = advances.with(i, advances[i] + i16_at(b, at));
     changed = true;
-    i = j;
+    next = j;
   }
   return (Run { ...r, pos: Positions { ...r.pos, advances: advances }, ops: budget }, changed);
 }
