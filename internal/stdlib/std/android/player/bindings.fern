@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
@@ -50,6 +54,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -73,7 +81,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -89,6 +97,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -129,6 +141,10 @@ pub function (x: Uri) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Uri) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.net.Uri and the IDs of its members.
 pub struct UriClass { class: jni.GlobalClass, id_parse: jni.StaticMethodId }
 
@@ -152,7 +168,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -168,6 +184,10 @@ pub function (x: AudioAttributes) is_null(): boolean {
 
 pub function (x: AudioAttributes) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioAttributes) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const AUDIO_ATTRIBUTES_CONTENT_TYPE_MOVIE: i32 = 3;
@@ -200,6 +220,10 @@ pub function (x: AudioAttributes_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AudioAttributes_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.AudioAttributes.Builder and the IDs of its members.
 pub struct AudioAttributes_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_content_type: jni.MethodId, id_set_usage: jni.MethodId }
 
@@ -227,7 +251,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
 // android.media.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -273,6 +297,10 @@ pub function (x: PlaybackParams) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: PlaybackParams) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.PlaybackParams and the IDs of its members.
 pub struct PlaybackParamsClass { class: jni.GlobalClass, id_new: jni.MethodId, id_set_speed: jni.MethodId }
 
@@ -296,7 +324,7 @@ pub function (c: PlaybackParamsClass) release(e: jni.Env): void {
 // android.media.PlaybackParams.<init>()V
 pub function (c: PlaybackParamsClass) new(e: jni.Env): Result[PlaybackParams, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PlaybackParams { ref: got });
@@ -321,6 +349,10 @@ pub function (x: MediaTimestamp) is_null(): boolean {
 
 pub function (x: MediaTimestamp) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaTimestamp) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaTimestamp and the IDs of its members.
@@ -372,6 +404,10 @@ pub function (x: MediaPlayer_TrackInfo) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaPlayer_TrackInfo) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO: i32 = 2;
 
 // The class android.media.MediaPlayer.TrackInfo and the IDs of its members.
@@ -412,6 +448,10 @@ pub function (x: MediaPlayer_OnPreparedListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaPlayer_OnPreparedListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaPlayer.OnPreparedListener and the IDs of its members.
 pub struct MediaPlayer_OnPreparedListenerClass { class: jni.GlobalClass }
 
@@ -436,6 +476,10 @@ pub function (x: MediaPlayer_OnCompletionListener) is_null(): boolean {
 
 pub function (x: MediaPlayer_OnCompletionListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaPlayer_OnCompletionListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaPlayer.OnCompletionListener and the IDs of its members.
@@ -464,6 +508,10 @@ pub function (x: MediaPlayer_OnErrorListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaPlayer_OnErrorListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaPlayer.OnErrorListener and the IDs of its members.
 pub struct MediaPlayer_OnErrorListenerClass { class: jni.GlobalClass }
 
@@ -488,6 +536,10 @@ pub function (x: MediaPlayer_OnInfoListener) is_null(): boolean {
 
 pub function (x: MediaPlayer_OnInfoListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaPlayer_OnInfoListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaPlayer.OnInfoListener and the IDs of its members.
@@ -516,6 +568,10 @@ pub function (x: MediaPlayer_OnSeekCompleteListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaPlayer_OnSeekCompleteListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaPlayer.OnSeekCompleteListener and the IDs of its members.
 pub struct MediaPlayer_OnSeekCompleteListenerClass { class: jni.GlobalClass }
 
@@ -540,6 +596,10 @@ pub function (x: SurfaceTexture) is_null(): boolean {
 
 pub function (x: SurfaceTexture) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: SurfaceTexture) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.graphics.SurfaceTexture and the IDs of its members.
@@ -572,7 +632,7 @@ pub function (c: SurfaceTextureClass) release(e: jni.Env): void {
 pub function (c: SurfaceTextureClass) new(e: jni.Env, a0: i32): Result[SurfaceTexture, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(SurfaceTexture { ref: got });
@@ -626,6 +686,10 @@ pub function (x: Surface) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Surface) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.Surface and the IDs of its members.
 pub struct SurfaceClass { class: jni.GlobalClass, id_new: jni.MethodId, id_release_: jni.MethodId }
 
@@ -650,7 +714,7 @@ pub function (c: SurfaceClass) release(e: jni.Env): void {
 pub function (c: SurfaceClass) new(e: jni.Env, a0: SurfaceTexture): Result[Surface, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Surface { ref: got });
@@ -674,6 +738,10 @@ pub function (x: MediaPlayer) is_null(): boolean {
 
 pub function (x: MediaPlayer) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaPlayer) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const MEDIA_PLAYER_SEEK_CLOSEST: i32 = 3;
@@ -755,7 +823,7 @@ pub function (c: MediaPlayerClass) release(e: jni.Env): void {
 // android.media.MediaPlayer.<init>()V
 pub function (c: MediaPlayerClass) new(e: jni.Env): Result[MediaPlayer, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaPlayer { ref: got });

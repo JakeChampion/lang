@@ -333,7 +333,7 @@ function delete_uri(e: jni.Env, tv: Tv, address: string): boolean {
   let Ok(uri) = tv.c.uri.parse(e, address) else {
     return false;
   };
-  defer jni.delete_local_ref(e, uri.ref);
+  defer jni.delete_local_ref(e, uri.local());
   return tv.c.content_resolver.delete(e, tv.resolver, uri, None, jni.Object { ref: 0 as usize }).is_ok();
 }
 
@@ -359,11 +359,11 @@ function watch_rows(e: jni.Env, tv: Tv, id: string): Option[i64[]] {
     return None;
   };
   let columns = jni.string_array(e, ["_id", "internal_provider_id", "package_name"]);
-  if (columns == 0 as usize) {
+  if (columns.is_null()) {
     let cleared = jni.exception_clear(e);
     return None;
   }
-  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, jni.Object { ref: columns }, None, jni.Object { ref: 0 as usize }, None) else {
+  let Ok(cursor) = tv.c.content_resolver.query(e, tv.resolver, uri, jni.Object { ref: columns.ref }, None, jni.Object { ref: 0 as usize }, None) else {
     return None;
   };
   if (cursor.is_null()) {

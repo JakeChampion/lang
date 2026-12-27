@@ -6,7 +6,7 @@ const PUSH_LOCAL_FRAME: i32 = 19;
 
 const POP_LOCAL_FRAME: i32 = 20;
 
-function bitmap(e: jni.Env, factory: jni.Class, bytes: usize, n: i32, opts: usize): usize {
+function bitmap(e: jni.Env, factory: jni.Class, bytes: usize, n: i32, opts: usize): jni.Local {
   let decode = jni.get_static_method_id(e, factory, "decodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
   let args = jni.jvalues([bytes, 0 as usize, n as usize, opts]);
   let image = jni.call_static_object_method_a(e, factory, decode, args);
@@ -21,16 +21,16 @@ function dimension(e: jni.Env, bitmap: usize, cls: jni.Class, name: string): i32
 
 function pixels(e: jni.Env, image: usize): Option[draw.Image] {
   let cls = jni.get_object_class(e, image);
-  let w = dimension(e, image, cls, "getWidth");
-  let h = dimension(e, image, cls, "getHeight");
+  let w = dimension(e, image, cls.borrow(), "getWidth");
+  let h = dimension(e, image, cls.borrow(), "getHeight");
   if (w < 1 || h < 1 || w > 512 || h > 512) {
     return None;
   }
   let buffer = jni.new_int_array(e, w * h);
-  if (buffer == 0 as usize || !jni.call_void(e, image, "getPixels", "([IIIIIII)V", [buffer, 0 as usize, w as usize, 0 as usize, 0 as usize, w as usize, h as usize])) {
+  if (buffer.is_null() || !jni.call_void(e, image, "getPixels", "([IIIIIII)V", [buffer.ref, 0 as usize, w as usize, 0 as usize, 0 as usize, w as usize, h as usize])) {
     return None;
   }
-  let argb = jni.int_array_region(e, buffer, 0, w * h);
+  let argb = jni.int_array_region(e, buffer.ref, 0, w * h);
   let rgba: u8[] = [];
   for c in argb {
     let a = c >> 24 & 255;
@@ -43,21 +43,21 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   let factory = jni.find_class(e, "android/graphics/BitmapFactory");
   let options = jni.find_class(e, "android/graphics/BitmapFactory$Options");
   let args = jni.jvalues([]);
-  let opts = jni.new_object_a(e, options, jni.get_method_id(e, options, "<init>", "()V"), args);
+  let opts = jni.new_object_a(e, options.borrow(), jni.get_method_id(e, options.borrow(), "<init>", "()V"), args);
   jni.free_buffer(args);
   let bytes = jni.new_byte_array(e, data.len());
-  if (jni.check(e).is_err() || bytes == 0 as usize || opts == 0 as usize) {
+  if (jni.check(e).is_err() || bytes.is_null() || opts.is_null()) {
     return None;
   }
-  jni.set_byte_array_region(e, bytes, 0, data);
-  let bounds = jni.get_field_id(e, options, "inJustDecodeBounds", "Z");
-  jni.set_boolean_field(e, opts, bounds, 1 as usize);
-  let ignored = bitmap(e, factory, bytes, data.len(), opts);
+  jni.set_byte_array_region(e, bytes.ref, 0, data);
+  let bounds = jni.get_field_id(e, options.borrow(), "inJustDecodeBounds", "Z");
+  jni.set_boolean_field(e, opts.ref, bounds, 1 as usize);
+  let ignored = bitmap(e, factory.borrow(), bytes.ref, data.len(), opts.ref);
   if (jni.check(e).is_err()) {
     return None;
   }
-  let w = jni.get_int_field(e, opts, jni.get_field_id(e, options, "outWidth", "I"));
-  let h = jni.get_int_field(e, opts, jni.get_field_id(e, options, "outHeight", "I"));
+  let w = jni.get_int_field(e, opts.ref, jni.get_field_id(e, options.borrow(), "outWidth", "I"));
+  let h = jni.get_int_field(e, opts.ref, jni.get_field_id(e, options.borrow(), "outHeight", "I"));
   if (w < 1 || h < 1 || w > 8192 || h > 8192) {
     return None;
   }
@@ -65,14 +65,14 @@ function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image]
   while (w.max(h) / sample > limit.max(1).min(480)) {
     sample *= 2;
   }
-  jni.set_boolean_field(e, opts, bounds, 0 as usize);
-  let sampling = jni.get_field_id(e, options, "inSampleSize", "I");
-  jni.set_int_field(e, opts, sampling, sample as usize);
-  let image = bitmap(e, factory, bytes, data.len(), opts);
-  if (jni.check(e).is_err() || image == 0 as usize) {
+  jni.set_boolean_field(e, opts.ref, bounds, 0 as usize);
+  let sampling = jni.get_field_id(e, options.borrow(), "inSampleSize", "I");
+  jni.set_int_field(e, opts.ref, sampling, sample as usize);
+  let image = bitmap(e, factory.borrow(), bytes.ref, data.len(), opts.ref);
+  if (jni.check(e).is_err() || image.is_null()) {
     return None;
   }
-  return pixels(e, image);
+  return pixels(e, image.ref);
 }
 
 pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {

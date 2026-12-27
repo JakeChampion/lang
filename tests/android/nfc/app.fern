@@ -40,7 +40,7 @@ function loads(ctx: usize, name: string): boolean {
   if (jni.check(e).is_err() || class.is_null()) {
     return false;
   }
-  jni.delete_local_ref(e, class.ref);
+  jni.delete_local_class(e, class);
   return true;
 }
 
@@ -55,7 +55,7 @@ function thread(ctx: usize): boolean {
   if (jni.check(e).is_err()) {
     return false;
   }
-  let Ok(h) = handler.on_thread(e, "nfctest", echo) else {
+  let Ok(h) = handler.on_thread(e, "nfctest", echo.ref) else {
     return false;
   };
   let sent = h.send(e, 7, 9, 0 as usize);

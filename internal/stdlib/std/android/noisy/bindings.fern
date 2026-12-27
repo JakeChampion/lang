@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_application_context: jni.MethodId, id_get_class_loader: jni.MethodId, id_register_receiver: jni.MethodId, id_unregister_receiver: jni.MethodId }
 
@@ -86,6 +90,10 @@ pub function (x: BroadcastReceiver) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: BroadcastReceiver) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.BroadcastReceiver and the IDs of its members.
 pub struct BroadcastReceiverClass { class: jni.GlobalClass }
 
@@ -112,6 +120,10 @@ pub function (x: IntentFilter) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: IntentFilter) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.IntentFilter and the IDs of its members.
 pub struct IntentFilterClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -135,8 +147,8 @@ pub function (c: IntentFilterClass) new(e: jni.Env, a0: string): Result[IntentFi
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(IntentFilter { ref: got });
@@ -151,6 +163,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -191,6 +207,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -214,7 +234,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;

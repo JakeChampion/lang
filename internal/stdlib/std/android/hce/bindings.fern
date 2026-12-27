@@ -12,6 +12,10 @@ pub function (x: HostApduService) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: HostApduService) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.nfc.cardemulation.HostApduService and the IDs of its members.
 pub struct HostApduServiceClass { class: jni.GlobalClass, id_send_response_apdu: jni.MethodId }
 

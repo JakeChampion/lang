@@ -628,9 +628,9 @@ function characteristic(e: jni.Env, c: bindings.Classes, l: Link, service: strin
 function java_bytes(e: jni.Env, value: [u8]): Result[jni.Object, jni.JavaError] {
   let array = jni.new_byte_array(e, value.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array, 0, value);
+  jni.set_byte_array_region(e, array.ref, 0, value);
   jni.check(e)?;
-  return Ok(jni.Object { ref: array });
+  return Ok(jni.Object { ref: array.ref });
 }
 
 // Runs one operation of the link `l` with the classes of this module in a
@@ -815,10 +815,10 @@ function descriptors_of(e: jni.Env, n: Names, ch: bindings.BluetoothGattCharacte
     let d = bindings.BluetoothGattDescriptor { ref: n.list.get(e, found, k)?.ref };
     let id = n.descriptor.get_uuid(e, d)?;
     out = out.append(n.uuid.to_string(e, id)?);
-    jni.delete_local_ref(e, id.ref);
-    jni.delete_local_ref(e, d.ref);
+    jni.delete_local_ref(e, id.local());
+    jni.delete_local_ref(e, d.local());
   }
-  jni.delete_local_ref(e, found.ref);
+  jni.delete_local_ref(e, found.local());
   return Ok(out);
 }
 
@@ -830,9 +830,9 @@ function characteristics_of(e: jni.Env, n: Names, service: bindings.BluetoothGat
     let ch = bindings.BluetoothGattCharacteristic { ref: n.list.get(e, found, k)?.ref };
     let own = n.uuid.to_string(e, n.characteristic.get_uuid(e, ch)?)?;
     out = out.append(Characteristic { service: id, uuid: own, properties: n.characteristic.get_properties(e, ch)?, descriptors: descriptors_of(e, n, ch)? });
-    jni.delete_local_ref(e, ch.ref);
+    jni.delete_local_ref(e, ch.local());
   }
-  jni.delete_local_ref(e, found.ref);
+  jni.delete_local_ref(e, found.local());
   return Ok(out);
 }
 
@@ -844,7 +844,7 @@ function listed(e: jni.Env, n: Names, gatt: usize): Result[Characteristic[], jni
     let service = bindings.BluetoothGattService { ref: n.list.get(e, services, i)?.ref };
     let id = n.uuid.to_string(e, n.service.get_uuid(e, service)?)?;
     out = out.concat(characteristics_of(e, n, service, id)?);
-    jni.delete_local_ref(e, service.ref);
+    jni.delete_local_ref(e, service.local());
   }
   return Ok(out);
 }
@@ -952,7 +952,7 @@ function advertised(e: jni.Env, c: bindings.Classes, record: bindings.ScanRecord
   for k in 0..c.list.size(e, uuids)? {
     let id = c.list.get(e, uuids, k)?;
     services = services.append(c.parcel_uuid.to_string(e, bindings.ParcelUuid { ref: id.ref })?);
-    jni.delete_local_ref(e, id.ref);
+    jni.delete_local_ref(e, id.local());
   }
   return Ok(services);
 }

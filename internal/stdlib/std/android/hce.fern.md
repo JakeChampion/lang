@@ -121,7 +121,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     jni.delete_local_ref(e, pending);
     return false;
   }
@@ -169,9 +169,9 @@ pub function destroyed(e: jni.Env, service: usize): void {
   if (jni.check(e).is_err()) {
     return;
   }
-  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
+  let done: usize = jni.call_nonvirtual_void_method_a(e, service, class.borrow(), jni.get_method_id(e, class.borrow(), "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let dropped: usize = jni.delete_local_class(e, class);
 }
 ```
 
@@ -184,9 +184,9 @@ function sent(e: jni.Env, c: Card, response: [u8]): Result[void, jni.JavaError] 
   defer class.release(e);
   let array = jni.new_byte_array(e, response.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array, 0, response);
+  jni.set_byte_array_region(e, array.ref, 0, response);
   jni.check(e)?;
-  return class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array });
+  return class.send_response_apdu(e, bindings.HostApduService { ref: c.held.ref }, jni.Object { ref: array.ref });
 }
 
 // Gives the bytes `response` to the reader as the response to the command

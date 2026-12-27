@@ -752,12 +752,12 @@ function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): b
   if (jni.check(e).is_err()) {
     return false;
   }
-  jni.set_byte_array_region(e, array, 0, held_bytes(l.held));
-  jni.set_byte_array_region(e, array, HELD_SIZE, data);
+  jni.set_byte_array_region(e, array.ref, 0, held_bytes(l.held));
+  jni.set_byte_array_region(e, array.ref, HELD_SIZE, data);
   if (jni.check(e).is_err()) {
     return false;
   }
-  return a.work.send(e, op * TECH_ROOM + code(l.tech), arg, array);
+  return a.work.send(e, op * TECH_ROOM + code(l.tech), arg, array.ref);
 }
 
 // The link is to a technology that exchanges bytes with the tag.
@@ -837,7 +837,7 @@ function tech_names(e: jni.Env, c: bindings.Classes, tag: bindings.Tag): Result[
   for k in 0..jni.get_array_length(e, list.ref) {
     let item = jni.get_object_array_element(e, list.ref, k);
     jni.check(e)?;
-    let name = jni.string_of(e, item);
+    let name = jni.string_of(e, item.ref);
     jni.delete_local_ref(e, item);
     let parts: string[] = name.split(".");
     out = out.append(parts[parts.len() - 1]);
@@ -964,7 +964,7 @@ struct Job { op: i32, link: Link, arg: i32, data: u8[] }
 
 function job_of(e: jni.Env, cmd: handler.Command): Option[Job] {
   let tech = tech_of(cmd.what % TECH_ROOM)?;
-  let bytes = bytes_from(e, cmd.obj);
+  let bytes = bytes_from(e, cmd.obj.ref);
   if (jni.check(e).is_err() || bytes.len() < HELD_SIZE) {
     return None;
   }
@@ -975,9 +975,9 @@ function job_of(e: jni.Env, cmd: handler.Command): Option[Job] {
 function java_bytes(e: jni.Env, bytes: [u8]): Result[jni.Object, jni.JavaError] {
   let array = jni.new_byte_array(e, bytes.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array, 0, bytes);
+  jni.set_byte_array_region(e, array.ref, 0, bytes);
   jni.check(e)?;
-  return Ok(jni.Object { ref: array });
+  return Ok(jni.Object { ref: array.ref });
 }
 
 // The answer of the tag of `l` to `bytes`. It has one arm for each

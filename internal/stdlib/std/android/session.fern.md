@@ -202,14 +202,14 @@ function put_art(e: jni.Env, c: bindings.Classes, builder: bindings.MediaMetadat
     let at = k * 4;
     colors = colors.append(small.pixels[at + 3] as i32 << 24 | small.pixels[at] as i32 << 16 | small.pixels[at + 1] as i32 << 8 | small.pixels[at + 2] as i32);
   }
-  let array: usize = jni.new_int_array(e, n);
+  let array = jni.new_int_array(e, n);
   jni.check(e)?;
-  if (array == 0 as usize) {
+  if (array.is_null()) {
     return Ok(());
   }
-  jni.set_int_array_region(e, array, 0, colors);
+  jni.set_int_array_region(e, array.ref, 0, colors);
   let config = c.bitmap_config.argb_8888(e)?;
-  let picture = c.bitmap.create_bitmap(e, jni.Object { ref: array }, small.width, small.height, config)?;
+  let picture = c.bitmap.create_bitmap(e, jni.Object { ref: array.ref }, small.width, small.height, config)?;
   if (picture.is_null()) {
     return Ok(());
   }
@@ -272,7 +272,7 @@ function publish_state(e: jni.Env, sessions: bindings.MediaSessionClass, builder
   let stated = builders.set_state(e, builder, state, at_ms.max(0i64), rate)?;
   for action in custom {
     let added = builders.add_custom_action(e, builder, action.id, action.label, action.icon)?;
-    let _ = jni.delete_local_ref(e, added.ref);
+    let _ = jni.delete_local_ref(e, added.local());
   }
   let built = builders.build(e, builder)?;
   return sessions.set_playback_state(e, session_of(s), built);
@@ -312,7 +312,7 @@ pub function token(ctx: usize, s: Session): jni.Global {
     return jni.Global { ref: 0 as usize };
   }
   let global = jni.new_global_ref(e, local.ref);
-  let _ = jni.delete_local_ref(e, local.ref);
+  let _ = jni.delete_local_ref(e, local.local());
   return global;
 }
 

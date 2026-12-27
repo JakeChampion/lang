@@ -89,7 +89,7 @@ function validate_discovery(env: jni.Env, api_level: i32, request: Request, max_
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }
@@ -113,7 +113,7 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, count: i3
   for i in 0..count {
     let info = shared.info_at(env, infos, i)?;
     let result = inspect(env, c, info, format, request, api_level);
-    let _ = jni.delete_local_ref(env, info.ref);
+    let _ = jni.delete_local_ref(env, info.local());
     if let Some(value) = result? {
       out = out.append(value);
     }

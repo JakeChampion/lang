@@ -13,6 +13,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const CONTEXT_AUDIO_SERVICE: string = "audio";
 
 pub const CONTEXT_INPUT_METHOD_SERVICE: string = "input_method";
@@ -62,7 +66,7 @@ pub function (c: ContextClass) check_self_permission(e: jni.Env, self: Context, 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_check_self_permission, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -130,7 +134,7 @@ pub function (c: ContextClass) get_package_name(e: jni.Env, self: Context): Resu
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -148,7 +152,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_system_service, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -174,6 +178,10 @@ pub function (x: Activity) is_null(): boolean {
 
 pub function (x: Activity) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Activity) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: Activity) as_context(): Context {
@@ -346,6 +354,10 @@ pub function (x: File) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: File) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.io.File and the IDs of its members.
 pub struct FileClass { class: jni.GlobalClass, id_get_absolute_path: jni.MethodId }
 
@@ -371,7 +383,7 @@ pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[st
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -384,6 +396,10 @@ pub function (x: Intent) is_null(): boolean {
 
 pub function (x: Intent) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Intent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -411,7 +427,7 @@ pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[strin
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -424,6 +440,10 @@ pub function (x: ApplicationInfo) is_null(): boolean {
 
 pub function (x: ApplicationInfo) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ApplicationInfo) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.pm.ApplicationInfo and the IDs of its members.
@@ -449,14 +469,14 @@ pub function (c: ApplicationInfoClass) native_library_dir(e: jni.Env, self: Appl
   let got = jni.read_field(e, 0, self.ref, c.id_native_library_dir);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
 pub function (c: ApplicationInfoClass) set_native_library_dir(e: jni.Env, self: ApplicationInfo, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
-  jni.write_field(e, 0, self.ref, c.id_native_library_dir, text);
+  jni.write_field(e, 0, self.ref, c.id_native_library_dir, text.ref);
   return jni.check(e);
 }
 
@@ -469,6 +489,10 @@ pub function (x: PackageManager) is_null(): boolean {
 
 pub function (x: PackageManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: PackageManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const PACKAGE_MANAGER_PERMISSION_GRANTED: i32 = 0;
@@ -497,6 +521,10 @@ pub function (x: KeyCharacterMap) is_null(): boolean {
 
 pub function (x: KeyCharacterMap) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: KeyCharacterMap) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.KeyCharacterMap and the IDs of its members.
@@ -551,6 +579,10 @@ pub function (x: Settings_System) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Settings_System) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const SETTINGS_SYSTEM_SCREEN_BRIGHTNESS: string = "screen_brightness";
 
 // The class android.provider.Settings.System and the IDs of its members.
@@ -577,7 +609,7 @@ pub function (c: Settings_SystemClass) get_int(e: jni.Env, a0: jni.Object, a1: s
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke_static(e, 5, c.class.borrow(), c.id_get_int, args);
   jni.free_buffer(args);
@@ -594,6 +626,10 @@ pub function (x: AudioManager) is_null(): boolean {
 
 pub function (x: AudioManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const AUDIO_MANAGER_STREAM_MUSIC: i32 = 3;
@@ -663,6 +699,10 @@ pub function (x: PowerManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: PowerManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.PowerManager and the IDs of its members.
 pub struct PowerManagerClass { class: jni.GlobalClass, id_is_power_save_mode: jni.MethodId }
 
@@ -699,6 +739,10 @@ pub function (x: TimeZone) is_null(): boolean {
 
 pub function (x: TimeZone) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TimeZone) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.TimeZone and the IDs of its members.
@@ -751,6 +795,10 @@ pub function (x: Resources) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Resources) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.res.Resources and the IDs of its members.
 pub struct ResourcesClass { class: jni.GlobalClass, id_get_configuration: jni.MethodId }
 
@@ -787,6 +835,10 @@ pub function (x: Configuration) is_null(): boolean {
 
 pub function (x: Configuration) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Configuration) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const CONFIGURATION_UI_MODE_NIGHT_MASK: i32 = 48;
@@ -912,6 +964,10 @@ pub function (x: LocaleList) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: LocaleList) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.LocaleList and the IDs of its members.
 pub struct LocaleListClass { class: jni.GlobalClass, id_to_language_tags: jni.MethodId }
 
@@ -937,7 +993,7 @@ pub function (c: LocaleListClass) to_language_tags(e: jni.Env, self: LocaleList)
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -950,6 +1006,10 @@ pub function (x: Window) is_null(): boolean {
 
 pub function (x: Window) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Window) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.Window and the IDs of its members.
@@ -1026,6 +1086,10 @@ pub function (x: View) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: View) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const VIEW_LAYOUT_DIRECTION_RTL: i32 = 1;
 
 // The class android.view.View and the IDs of its members.
@@ -1085,7 +1149,7 @@ pub function (c: ViewClass) release(e: jni.Env): void {
 pub function (c: ViewClass) new(e: jni.Env, a0: Context): Result[View, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(View { ref: got });
@@ -1284,6 +1348,10 @@ pub function (x: View_AccessibilityDelegate) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: View_AccessibilityDelegate) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.View.AccessibilityDelegate and the IDs of its members.
 pub struct View_AccessibilityDelegateClass { class: jni.GlobalClass }
 
@@ -1310,6 +1378,10 @@ pub function (x: View_OnApplyWindowInsetsListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: View_OnApplyWindowInsetsListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.View.OnApplyWindowInsetsListener and the IDs of its members.
 pub struct View_OnApplyWindowInsetsListenerClass { class: jni.GlobalClass }
 
@@ -1334,6 +1406,10 @@ pub function (x: WindowInsets) is_null(): boolean {
 
 pub function (x: WindowInsets) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WindowInsets) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.WindowInsets and the IDs of its members.
@@ -1401,6 +1477,10 @@ pub function (x: WindowInsets_Type) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: WindowInsets_Type) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.WindowInsets.Type and the IDs of its members.
 pub struct WindowInsets_TypeClass { class: jni.GlobalClass, id_display_cutout: jni.StaticMethodId, id_ime: jni.StaticMethodId, id_system_bars: jni.StaticMethodId }
 
@@ -1459,6 +1539,10 @@ pub function (x: Insets) is_null(): boolean {
 
 pub function (x: Insets) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Insets) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.graphics.Insets and the IDs of its members.
@@ -1524,6 +1608,10 @@ pub function (x: OnBackInvokedDispatcher) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: OnBackInvokedDispatcher) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.window.OnBackInvokedDispatcher and the IDs of its members.
 pub struct OnBackInvokedDispatcherClass { class: jni.GlobalClass, id_register_on_back_invoked_callback: jni.MethodId }
 
@@ -1564,6 +1652,10 @@ pub function (x: OnBackInvokedCallback) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: OnBackInvokedCallback) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.window.OnBackInvokedCallback and the IDs of its members.
 pub struct OnBackInvokedCallbackClass { class: jni.GlobalClass }
 
@@ -1588,6 +1680,10 @@ pub function (x: WindowManager) is_null(): boolean {
 
 pub function (x: WindowManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WindowManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.WindowManager and the IDs of its members.
@@ -1626,6 +1722,10 @@ pub function (x: WindowManager_LayoutParams) is_null(): boolean {
 
 pub function (x: WindowManager_LayoutParams) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: WindowManager_LayoutParams) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: WindowManager_LayoutParams) as_view_group_layout_params(): ViewGroup_LayoutParams {
@@ -1691,6 +1791,10 @@ pub function (x: Display) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Display) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.Display and the IDs of its members.
 pub struct DisplayClass { class: jni.GlobalClass, id_get_mode: jni.MethodId, id_get_supported_modes: jni.MethodId }
 
@@ -1738,6 +1842,10 @@ pub function (x: Display_Mode) is_null(): boolean {
 
 pub function (x: Display_Mode) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Display_Mode) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.Display.Mode and the IDs of its members.
@@ -1811,6 +1919,10 @@ pub function (x: PictureInPictureParams_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: PictureInPictureParams_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.app.PictureInPictureParams.Builder and the IDs of its members.
 pub struct PictureInPictureParams_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_aspect_ratio: jni.MethodId, id_set_auto_enter_enabled: Option[jni.MethodId] }
 
@@ -1837,7 +1949,7 @@ pub function (c: PictureInPictureParams_BuilderClass) release(e: jni.Env): void 
 // android.app.PictureInPictureParams.Builder.<init>()V
 pub function (c: PictureInPictureParams_BuilderClass) new(e: jni.Env): Result[PictureInPictureParams_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(PictureInPictureParams_Builder { ref: got });
@@ -1891,6 +2003,10 @@ pub function (x: Rational) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Rational) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.util.Rational and the IDs of its members.
 pub struct RationalClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -1914,7 +2030,7 @@ pub function (c: RationalClass) new(e: jni.Env, a0: i32, a1: i32): Result[Ration
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Rational { ref: got });
@@ -1929,6 +2045,10 @@ pub function (x: InputDevice) is_null(): boolean {
 
 pub function (x: InputDevice) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: InputDevice) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub const INPUT_DEVICE_SOURCE_CLASS_POINTER: i32 = 2;
@@ -1959,6 +2079,10 @@ pub function (x: System) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: System) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.System and the IDs of its members.
 pub struct SystemClass { class: jni.GlobalClass, id_clear_property: jni.StaticMethodId, id_get_property: jni.StaticMethodId, id_set_property: jni.StaticMethodId }
 
@@ -1986,12 +2110,12 @@ pub function (c: SystemClass) clear_property(e: jni.Env, a0: string): Result[str
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_clear_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -2000,12 +2124,12 @@ pub function (c: SystemClass) get_property(e: jni.Env, a0: string): Result[strin
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -2016,13 +2140,13 @@ pub function (c: SystemClass) set_property(e: jni.Env, a0: string, a1: string): 
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_set_property, args);
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -2035,6 +2159,10 @@ pub function (x: Build_VERSION) is_null(): boolean {
 
 pub function (x: Build_VERSION) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Build_VERSION) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Build.VERSION and the IDs of its members.
@@ -2073,6 +2201,10 @@ pub function (x: EditText) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: EditText) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: EditText) as_text_view(): TextView {
   return TextView { ref: x.ref };
 }
@@ -2107,7 +2239,7 @@ pub function (c: EditTextClass) release(e: jni.Env): void {
 pub function (c: EditTextClass) new(e: jni.Env, a0: Context): Result[EditText, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(EditText { ref: got });
@@ -2141,6 +2273,10 @@ pub function (x: TextView) is_null(): boolean {
 
 pub function (x: TextView) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TextView) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: TextView) as_view(): View {
@@ -2257,6 +2393,10 @@ pub function (x: Editable) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Editable) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: Editable) as_char_sequence(): CharSequence {
   return CharSequence { ref: x.ref };
 }
@@ -2302,6 +2442,10 @@ pub function (x: TextWatcher) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: TextWatcher) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.text.TextWatcher and the IDs of its members.
 pub struct TextWatcherClass { class: jni.GlobalClass }
 
@@ -2326,6 +2470,10 @@ pub function (x: TextView_OnEditorActionListener) is_null(): boolean {
 
 pub function (x: TextView_OnEditorActionListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TextView_OnEditorActionListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.widget.TextView.OnEditorActionListener and the IDs of its members.
@@ -2354,6 +2502,10 @@ pub function (x: ViewGroup_LayoutParams) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ViewGroup_LayoutParams) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.ViewGroup.LayoutParams and the IDs of its members.
 pub struct ViewGroup_LayoutParamsClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -2377,7 +2529,7 @@ pub function (c: ViewGroup_LayoutParamsClass) new(e: jni.Env, a0: i32, a1: i32):
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ViewGroup_LayoutParams { ref: got });
@@ -2392,6 +2544,10 @@ pub function (x: InputMethodManager) is_null(): boolean {
 
 pub function (x: InputMethodManager) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: InputMethodManager) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.inputmethod.InputMethodManager and the IDs of its members.
@@ -2447,6 +2603,10 @@ pub function (x: IBinder) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: IBinder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.IBinder and the IDs of its members.
 pub struct IBinderClass { class: jni.GlobalClass }
 
@@ -2471,6 +2631,10 @@ pub function (x: CharSequence) is_null(): boolean {
 
 pub function (x: CharSequence) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: CharSequence) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.CharSequence and the IDs of its members.
@@ -2498,7 +2662,7 @@ pub function (c: CharSequenceClass) to_string(e: jni.Env, self: CharSequence): R
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -2511,6 +2675,10 @@ pub function (x: Bundle) is_null(): boolean {
 
 pub function (x: Bundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Bundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Bundle and the IDs of its members.
@@ -2537,6 +2705,10 @@ pub function (x: AccessibilityEvent) is_null(): boolean {
 
 pub function (x: AccessibilityEvent) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AccessibilityEvent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: AccessibilityEvent) as_accessibility_record(): AccessibilityRecord {
@@ -2592,6 +2764,10 @@ pub function (x: AccessibilityRecord) is_null(): boolean {
 
 pub function (x: AccessibilityRecord) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AccessibilityRecord) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.accessibility.AccessibilityRecord and the IDs of its members.
@@ -2669,6 +2845,10 @@ pub function (x: ViewParent) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ViewParent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.ViewParent and the IDs of its members.
 pub struct ViewParentClass { class: jni.GlobalClass, id_request_send_accessibility_event: jni.MethodId }
 
@@ -2709,6 +2889,10 @@ pub function (x: List) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: List) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.util.List and the IDs of its members.
 pub struct ListClass { class: jni.GlobalClass, id_add: jni.MethodId }
 
@@ -2746,6 +2930,10 @@ pub function (x: AccessibilityNodeInfo) is_null(): boolean {
 
 pub function (x: AccessibilityNodeInfo) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AccessibilityNodeInfo) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.view.accessibility.AccessibilityNodeInfo and the IDs of its members.
@@ -2976,6 +3164,10 @@ pub function (x: Rect) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Rect) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.graphics.Rect and the IDs of its members.
 pub struct RectClass { class: jni.GlobalClass, id_new: jni.MethodId, id_offset: jni.MethodId }
 
@@ -3003,7 +3195,7 @@ pub function (c: RectClass) new(e: jni.Env, a0: i32, a1: i32, a2: i32, a3: i32):
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   jni.jvalue_set_int(args, 3, a3 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Rect { ref: got });

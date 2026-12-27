@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
@@ -50,6 +54,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -73,7 +81,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -89,6 +97,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -129,6 +141,10 @@ pub function (x: TextToSpeech) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: TextToSpeech) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.speech.tts.TextToSpeech and the IDs of its members.
 pub struct TextToSpeechClass { class: jni.GlobalClass, id_new: jni.MethodId, id_set_on_utterance_progress_listener: jni.MethodId, id_shutdown: jni.MethodId, id_speak: jni.MethodId, id_stop: jni.MethodId }
 
@@ -160,7 +176,7 @@ pub function (c: TextToSpeechClass) new(e: jni.Env, a0: Context, a1: TextToSpeec
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(TextToSpeech { ref: got });
@@ -193,7 +209,7 @@ pub function (c: TextToSpeechClass) speak(e: jni.Env, self: TextToSpeech, a0: jn
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2.ref);
-  jni.jvalue_set_int(args, 3, s3);
+  jni.jvalue_set_int(args, 3, s3.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_speak, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -218,6 +234,10 @@ pub function (x: TextToSpeech_OnInitListener) is_null(): boolean {
 
 pub function (x: TextToSpeech_OnInitListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TextToSpeech_OnInitListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.speech.tts.TextToSpeech.OnInitListener and the IDs of its members.
@@ -246,6 +266,10 @@ pub function (x: UtteranceProgressListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: UtteranceProgressListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.speech.tts.UtteranceProgressListener and the IDs of its members.
 pub struct UtteranceProgressListenerClass { class: jni.GlobalClass }
 
@@ -272,6 +296,10 @@ pub function (x: Bundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Bundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Bundle and the IDs of its members.
 pub struct BundleClass { class: jni.GlobalClass }
 
@@ -296,6 +324,10 @@ pub function (x: AtomicReference) is_null(): boolean {
 
 pub function (x: AtomicReference) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AtomicReference) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.

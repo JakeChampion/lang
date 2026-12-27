@@ -13,6 +13,10 @@ pub function (x: KeyStore) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: KeyStore) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.security.KeyStore and the IDs of its members.
 pub struct KeyStoreClass { class: jni.GlobalClass, id_delete_entry: jni.MethodId, id_get_certificate_chain: jni.MethodId, id_get_instance: jni.StaticMethodId, id_get_key: jni.MethodId, id_load: jni.MethodId }
 
@@ -44,7 +48,7 @@ pub function (c: KeyStoreClass) delete_entry(e: jni.Env, self: KeyStore, a0: str
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.invoke(e, 9, self.ref, c.id_delete_entry, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -56,7 +60,7 @@ pub function (c: KeyStoreClass) get_certificate_chain(e: jni.Env, self: KeyStore
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_certificate_chain, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -68,7 +72,7 @@ pub function (c: KeyStoreClass) get_instance(e: jni.Env, a0: string): Result[Key
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -80,7 +84,7 @@ pub function (c: KeyStoreClass) get_key(e: jni.Env, self: KeyStore, a0: string, 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_key, args);
   jni.free_buffer(args);
@@ -107,6 +111,10 @@ pub function (x: KeyGenerator) is_null(): boolean {
 
 pub function (x: KeyGenerator) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: KeyGenerator) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class javax.crypto.KeyGenerator and the IDs of its members.
@@ -147,8 +155,8 @@ pub function (c: KeyGeneratorClass) get_instance(e: jni.Env, a0: string, a1: str
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -174,6 +182,10 @@ pub function (x: KeyPairGenerator) is_null(): boolean {
 
 pub function (x: KeyPairGenerator) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: KeyPairGenerator) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.security.KeyPairGenerator and the IDs of its members.
@@ -214,8 +226,8 @@ pub function (c: KeyPairGeneratorClass) get_instance(e: jni.Env, a0: string, a1:
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -241,6 +253,10 @@ pub function (x: KeyGenParameterSpec_Builder) is_null(): boolean {
 
 pub function (x: KeyGenParameterSpec_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: KeyGenParameterSpec_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.security.keystore.KeyGenParameterSpec.Builder and the IDs of its members.
@@ -281,9 +297,9 @@ pub function (c: KeyGenParameterSpec_BuilderClass) new(e: jni.Env, a0: string, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(KeyGenParameterSpec_Builder { ref: got });
@@ -413,6 +429,10 @@ pub function (x: Cipher) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Cipher) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class javax.crypto.Cipher and the IDs of its members.
 pub struct CipherClass { class: jni.GlobalClass, id_do_final: jni.MethodId, id_get_iv: jni.MethodId, id_get_instance: jni.StaticMethodId, id_init_int_key: jni.MethodId, id_init_int_key_algorithm_parameter_spec: jni.MethodId, id_update_aad: jni.MethodId }
 
@@ -465,7 +485,7 @@ pub function (c: CipherClass) get_instance(e: jni.Env, a0: string): Result[Ciphe
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -516,6 +536,10 @@ pub function (x: Signature) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Signature) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.security.Signature and the IDs of its members.
 pub struct SignatureClass { class: jni.GlobalClass, id_get_instance: jni.StaticMethodId, id_init_sign: jni.MethodId, id_sign: jni.MethodId, id_update: jni.MethodId }
 
@@ -545,7 +569,7 @@ pub function (c: SignatureClass) get_instance(e: jni.Env, a0: string): Result[Si
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_instance, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -592,6 +616,10 @@ pub function (x: Certificate) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Certificate) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.security.cert.Certificate and the IDs of its members.
 pub struct CertificateClass { class: jni.GlobalClass, id_get_encoded: jni.MethodId }
 
@@ -630,6 +658,10 @@ pub function (x: GCMParameterSpec) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: GCMParameterSpec) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class javax.crypto.spec.GCMParameterSpec and the IDs of its members.
 pub struct GCMParameterSpecClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -653,7 +685,7 @@ pub function (c: GCMParameterSpecClass) new(e: jni.Env, a0: i32, a1: jni.Object)
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(GCMParameterSpec { ref: got });
@@ -668,6 +700,10 @@ pub function (x: Arrays) is_null(): boolean {
 
 pub function (x: Arrays) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Arrays) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.Arrays and the IDs of its members.

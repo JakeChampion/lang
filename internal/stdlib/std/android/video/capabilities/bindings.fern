@@ -13,6 +13,10 @@ pub function (x: MediaCodecList) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaCodecList) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub const MEDIA_CODEC_LIST_REGULAR_CODECS: i32 = 0;
 
 // The class android.media.MediaCodecList and the IDs of its members.
@@ -39,7 +43,7 @@ pub function (c: MediaCodecListClass) release(e: jni.Env): void {
 pub function (c: MediaCodecListClass) new(e: jni.Env, a0: i32): Result[MediaCodecList, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaCodecList { ref: got });
@@ -63,6 +67,10 @@ pub function (x: MediaCodecInfo) is_null(): boolean {
 
 pub function (x: MediaCodecInfo) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaCodecInfo) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaCodecInfo and the IDs of its members.
@@ -98,7 +106,7 @@ pub function (c: MediaCodecInfoClass) get_capabilities_for_type(e: jni.Env, self
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_capabilities_for_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -112,7 +120,7 @@ pub function (c: MediaCodecInfoClass) get_name(e: jni.Env, self: MediaCodecInfo)
   jni.free_buffer(args);
   jni.check(e)?;
   let text = jni.string_of(e, got);
-  jni.delete_local_ref(e, got);
+  jni.delete_local_ref(e, jni.Local { ref: got });
   return Ok(text);
 }
 
@@ -213,6 +221,10 @@ pub function (x: MediaCodecInfo_CodecCapabilities) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaCodecInfo_CodecCapabilities) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaCodecInfo.CodecCapabilities and the IDs of its members.
 pub struct MediaCodecInfo_CodecCapabilitiesClass { class: jni.GlobalClass, id_is_feature_supported: jni.MethodId, id_is_format_supported: jni.MethodId, id_color_formats: jni.FieldId, id_profile_levels: jni.FieldId }
 
@@ -242,7 +254,7 @@ pub function (c: MediaCodecInfo_CodecCapabilitiesClass) is_feature_supported(e: 
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_is_feature_supported, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -292,6 +304,10 @@ pub function (x: MediaCodecInfo_CodecProfileLevel) is_null(): boolean {
 
 pub function (x: MediaCodecInfo_CodecProfileLevel) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaCodecInfo_CodecProfileLevel) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.media.MediaCodecInfo.CodecProfileLevel and the IDs of its members.
@@ -349,6 +365,10 @@ pub function (x: MediaFormat) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaFormat) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.media.MediaFormat and the IDs of its members.
 pub struct MediaFormatClass { class: jni.GlobalClass, id_create_audio_format: jni.StaticMethodId, id_create_video_format: jni.StaticMethodId, id_set_integer: jni.MethodId }
 
@@ -376,7 +396,7 @@ pub function (c: MediaFormatClass) create_audio_format(e: jni.Env, a0: string, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_audio_format, args);
@@ -390,7 +410,7 @@ pub function (c: MediaFormatClass) create_video_format(e: jni.Env, a0: string, a
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(3);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.jvalue_set_int(args, 2, a2 as usize);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_create_video_format, args);
@@ -404,7 +424,7 @@ pub function (c: MediaFormatClass) set_integer(e: jni.Env, self: MediaFormat, a0
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
   jni.invoke(e, 9, self.ref, c.id_set_integer, args);
   jni.free_buffer(args);

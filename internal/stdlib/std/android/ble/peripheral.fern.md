@@ -621,9 +621,9 @@ pub function stop_advertising(ctx: usize, s: Server): void {
 function java_bytes(e: jni.Env, value: [u8]): Result[jni.Object, jni.JavaError] {
   let array = jni.new_byte_array(e, value.len());
   jni.check(e)?;
-  jni.set_byte_array_region(e, array, 0, value);
+  jni.set_byte_array_region(e, array.ref, 0, value);
   jni.check(e)?;
-  return Ok(jni.Object { ref: array });
+  return Ok(jni.Object { ref: array.ref });
 }
 
 // Answers the request `id` of the central `address` with a status, and
