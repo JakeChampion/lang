@@ -2447,7 +2447,7 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
         if (t.kind_tag == ssa.TERM_BRIF) {
           used = t.cond;
         }
-        if (used >= 0 && used < split[j].len() && split[j][used]) {
+        if (used >= 0 && used < split[j].len() && split[j][used] && !(t.kind_tag == ssa.TERM_RET && returned_apart(funcs, ix, calls, split, j, used))) {
           split = split.with(j, split[j].with(used, false));
           changed = true;
         }
@@ -2457,13 +2457,25 @@ function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boo
   return split;
 }
 
+// True when the return of `funcs[j]` carries its parameter `p` as the parts
+// of the result, and each caller takes the result apart. A caller that keeps
+// the result whole gets the box of the parameter back.
+function returned_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], j: i32, p: i32): boolean {
+  let f = funcs[j];
+  let t = f.params[p];
+  if (!returns_apart(f) && !pair_type(f, f.result) || !semtypes.equal(t, f.result)) {
+    return false;
+  }
+  return callers_take_apart(funcs, ix, calls, split, j, t, [j]);
+}
+
 function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallSite[][], split: boolean[][], j: i32, ins: ssa.SInst, pos: i32): boolean {
   let f = funcs[j];
   if (reads_apart(ins.kind_tag) && ins.args.len() == 1) {
     return true;
   }
   let k = ins.kind_tag;
-  if (k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result)) {
+  if (k == ssa.PHI || k == ssasem.record_new() || k == ssasem.tuple_new() && semscalarreturn.area_enum(f, f.result) || k == ssasem.variant_new() && payload_apart(f, ins)) {
     let t = f.params[ins.args[pos]];
     if (semscalarreturn.option_payload(f, t).len() > 0 || !joined_apart(funcs, ix, split, f, ins.result)) {
       return false;
@@ -2480,6 +2492,35 @@ function param_read_apart(funcs: ssasem.Func[], ix: util.NameIndex, calls: CallS
   }
   let at = ix.find(ins.str);
   return at >= 0 && pos < split[at].len() && split[at][pos] && semtypes.equal(funcs[at].params[pos], f.params[ins.args[pos]]);
+}
+
+// True when `ins` builds a variant of the result of `f` and the return carries
+// the payload of that variant as its parts.
+function payload_apart(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return ins.args.len() == 1 && semtypes.equal(f.values[ins.result], f.result) && payloads_apart(f);
+}
+
+// True when the return of `f` carries each record or tuple payload of its
+// enum result as parts: in the area, or in the two pair words.
+function payloads_apart(f: ssasem.Func): boolean {
+  if (semscalarreturn.area_enum(f, f.result)) {
+    return true;
+  }
+  let at = semrecords.find_enum(f.enums, f.result);
+  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums[at])) {
+    return false;
+  }
+  let any = false;
+  for v in f.enums[at].variants {
+    if (v.fields.len() == 1) {
+      let two = split_parts(f.records, f.finalizers, v.fields[0].ty).len() == 2;
+      if (!two && may_split(v.fields[0].ty)) {
+        return false;
+      }
+      any = any || two;
+    }
+  }
+  return any;
 }
 
 // True when phi `v` and each value that it reaches through phis and
@@ -2508,7 +2549,7 @@ function joined_apart(funcs: ssasem.Func[], ix: util.NameIndex, split: boolean[]
     }
     work = next;
   }
-  return !returned || returns_apart(f);
+  return !returned || returns_apart(f) || payloads_apart(f);
 }
 
 // True when update `ins` in `funcs[j]` can build a fresh record from the
