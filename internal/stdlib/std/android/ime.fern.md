@@ -634,7 +634,6 @@ pub function surface_destroyed(e: usize, view: usize, holder: usize): void {
 pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32): void {
   let table = table_from(e, view);
   let height = 0 as usize;
-  root_told(e, view, "root at measure");
   if (table != 0 as usize && word(table, SERVICE) != 0 as usize) {
     let keys = (word(table, HEIGHT) as i32) as f32 * density(e, word(table, SERVICE));
     height = (keys as i32) as usize + word(table, BELOW);
@@ -642,33 +641,11 @@ pub function measured(e: usize, view: usize, width_spec: i32, height_spec: i32):
   let set = jni.call_void(e, view, "setMeasuredDimension", "(II)V", [(width_spec & SIZE_MASK) as usize, height]);
 }
 
-function told(e: usize, what: string, given: usize): void {
-  let said = what + " none";
-  if (given != 0 as usize) {
-    let t: usize = jni.call_object(e, given, "toString", "()Ljava/lang/String;", []);
-    if (jni.check(e).is_ok()) {
-      said = what + " " + jni.string_of(e, t);
-    }
-  }
-  let log = jni.find_class(e, "android/util/Log");
-  let args: usize = jni.jvalues([jni.new_string(e, "FERNDIAG"), jni.new_string(e, said)]);
-  let n = jni.call_static_int_method_a(e, log, jni.get_static_method_id(e, log, "i", "(Ljava/lang/String;Ljava/lang/String;)I"), args);
-  jni.free_buffer(args);
-}
-
-function root_told(e: usize, view: usize, what: string): void {
-  let root: usize = jni.call_object(e, view, "getRootWindowInsets", "()Landroid/view/WindowInsets;", []);
-  if (jni.check(e).is_ok()) {
-    told(e, what, root);
-  }
-}
-
 // The onApplyWindowInsets of the view, with its WindowInsets. It gives the
 // same insets. When the height of the system bar at the bottom changes,
 // the view gets a new height and the loop gets `Inset`.
 pub function insets(e: usize, view: usize, given: usize): usize {
   let table = table_for(e, view);
-  told(e, "insets of " + (if (table == 0 as usize) { "another view" } else { "the view" }), given);
   if (table == 0 as usize || given == 0 as usize) {
     return given;
   }
@@ -681,7 +658,8 @@ pub function insets(e: usize, view: usize, given: usize): usize {
     return given;
   }
   set_word(table, BELOW, bottom as usize);
-  let asked = jni.call_void(e, view, "requestLayout", "()V", []);
+  // Android ignores a request for a layout in the layout that gives the insets.
+  later(e, word(table, SERVICE), LAYOUT, 0);
   let sent = send(e, Inset(bottom));
   return given;
 }
@@ -735,6 +713,8 @@ const REVEAL: i32 = 13;
 
 const BAR: i32 = 14;
 
+const LAYOUT: i32 = 15;
+
 // WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.
 const LIGHT_BAR: i32 = 16;
 
@@ -783,6 +763,14 @@ function service_window(e: usize, service: usize): usize {
   }
   let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
   return if (jni.check(e).is_err()) { 0 as usize } else { window };
+}
+
+// Asks for a new layout of the view of the keys.
+function lay_out(e: usize, service: usize): void {
+  let table = table_from(e, service);
+  if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
+    let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+  }
 }
 
 // Tells Android whether the window of `service` is light below the keys.
@@ -846,11 +834,9 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
     return;
   }
-  if (m.what == TAP) {
-    let table = table_from(e, service);
-    if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
-      root_told(e, word(table, VIEW), "root at a tap");
-    }
+  if (m.what == LAYOUT) {
+    lay_out(e, service);
+    return;
   }
   if (m.what == BAR) {
     shade(e, service, m.arg != 0);
@@ -871,7 +857,7 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
       set_word(table, HEIGHT, m.arg as usize);
-      let asked = jni.call_void(e, word(table, VIEW), "requestLayout", "()V", []);
+      lay_out(e, service);
     }
     return;
   }
