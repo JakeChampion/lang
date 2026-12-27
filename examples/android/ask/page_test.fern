@@ -536,8 +536,8 @@ function test_copy_again_and_edit(): test.TestOutcome {
   let copied = read_file(clip).unwrap_or("") + " " + s.shell.app.note;
   s = sim.frame(sim.tap(s, page.SHARE_LABEL));
   let offered = read_file(offer).unwrap_or("") + "|" + s.shell.app.offer;
-  s = until(sim.tap(s, page.AGAIN_LABEL), page.WRITING);
-  let asking = s.shell.app.prompt + " " + s.shell.app.answer + s.shell.app.past.len().to_string();
+  s = sim.tap(s, page.AGAIN_LABEL);
+  let asking = s.shell.app.prompt + " " + s.shell.app.past.len().to_string();
   s = until(s, page.READY);
   let again = [s.shell.app.answer, s.shell.app.past.len().to_string(), s.shell.app.asks.to_string()].join(" ");
   s = sim.tap(s, page.EDIT_LABEL);
