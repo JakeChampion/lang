@@ -59499,6 +59499,9 @@ function lit_typed_lambda_results(c: ast.ExprCall, s: Scope, st: LitInfer): LitI
   let Some(sig) = gcall_sig(c, s) else {
     return st;
   };
+  if (sig.all_type_params.len() == 0) {
+    return st;
+  }
   let ts = lit_typed_scope(s, st);
   let (wn, wt) = written_type_bindings(sig, c, s);
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
