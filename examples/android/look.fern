@@ -76,14 +76,9 @@ pub function pill(f: draw.Frame, r: Rect, label: string, fill: i32, text: i32): 
 
 // A pill with only its outline in `color`.
 pub function outlined(f: draw.Frame, r: Rect, label: string, color: i32): void {
-  outlined_on(f, r, label, color, bg());
-}
-
-// The same pill, on a background with the color `back`.
-pub function outlined_on(f: draw.Frame, r: Rect, label: string, color: i32, back: i32): void {
   let t = r.h / 24 + 1;
   f.round_rect(r.x, r.y, r.w, r.h, r.h / 2, color);
-  f.round_rect(r.x + t, r.y + t, r.w - 2 * t, r.h - 2 * t, r.h / 2 - t, back);
+  f.round_rect(r.x + t, r.y + t, r.w - 2 * t, r.h - 2 * t, r.h / 2 - t, bg());
   dots_in(f, r, label, label_pitch(r), color);
 }
 

@@ -271,10 +271,8 @@ touch on it changes the setting at once.
   height of one more row.
 - Height of the keys: 224 dp, 260 dp or 300 dp. `ime.resize` gives the
   view its new height. On a screen on its side, the keys take at most 45%
-  of the height of the screen, so that the editor keeps the larger part.
+  of the height of the screen. The editor keeps the larger part.
 - Two halves on a wide screen: on or off.
-- Light theme: on or off. `theme.fern` has the colors of the two themes,
-  for the keys and for the pages of the app.
 - Sound of a key: on or off. It is off at first, and a dictation plays no
   sound, so that the microphone does not hear it.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
