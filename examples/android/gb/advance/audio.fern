@@ -150,3 +150,24 @@ pub function write8(g: state.Gba, a: i32, v: i32): void {
 pub function status(g: state.Gba): i32 {
   return apu.read(channels(g), 0x26) & 0x8F;
 }
+
+// The bytes of a state of the four channels.
+pub const STATE_BYTES: i32 = mem.ROM;
+
+// The four channels and the queues go back to a state. `bytes` has the
+// state of the four channels. The block of the machine has the words of
+// that state already, with the address of a block that is not there now:
+// `block` is the block of this machine.
+pub function resume(g: state.Gba, block: mem.Gb, bytes: [u8]): void {
+  let rate = mem.get(block, apu.RATE);
+  mem.put(block, 0, bytes);
+  mem.set(block, apu.RATE, rate);
+  unsafe {
+    __store_i64(g.p + (CHANNELS * 4) as usize, block.p as i64);
+  }
+}
+
+// The block of the four channels.
+pub function block(g: state.Gba): mem.Gb {
+  return channels(g);
+}

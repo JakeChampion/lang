@@ -628,6 +628,35 @@ function test_demo_buttons(): test.TestOutcome {
   return test.assert_eq(got + (heard(m) + heard(m) > 1000).to_string(), "0 03 32 true");
 }
 
+// A number for the row 76 of the picture.
+function row_mark(m: gb.Machine): i32 {
+  let sum = 0;
+  for x in 0..160 {
+    sum += gb.pixel(m, x, 76) * (x + 1);
+  }
+  return sum;
+}
+
+// The machine goes back to a state and then does the same things again.
+// It refuses bytes that are not a state of its ROM.
+function test_state(): test.TestOutcome {
+  let m = machine(demo.rom());
+  defer gb.release(m);
+  gb.run(m, 10 * gb.FRAME_CYCLES);
+  gb.press(m, gb.RIGHT);
+  gb.run(m, 5 * gb.FRAME_CYCLES);
+  let kept = gb.snapshot(m);
+  let then = gb.frames(m);
+  gb.run(m, 20 * gb.FRAME_CYCLES);
+  let later = row_mark(m);
+  let got = gb.resume(m, kept).to_string() + " " + (gb.frames(m) == then).to_string() + " " + (row_mark(m) != later).to_string() + " ";
+  gb.run(m, 20 * gb.FRAME_CYCLES);
+  got += (row_mark(m) == later).to_string() + " " + gb.resume(m, kept.take(1000)).to_string() + " ";
+  let other = machine(testrom.cartridge(0x01, 2, 4, testrom.STAY));
+  defer gb.release(other);
+  return test.assert_eq(got + gb.resume(other, kept).to_string(), "true true true true false false");
+}
+
 function main(): i32 {
   let r = test.new("android gb machine");
   r = r.it("the header of a ROM", test_header);
@@ -661,5 +690,6 @@ function main(): i32 {
   r = r.it("the registers of the sound", test_sound_registers);
   r = r.it("the picture of the ROM of the app", test_demo_picture);
   r = r.it("the buttons of the ROM of the app", test_demo_buttons);
+  r = r.it("a state of the machine", test_state);
   return r.finish();
 }
