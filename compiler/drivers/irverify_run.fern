@@ -2,6 +2,9 @@ import "std/option";
 import "../ir";
 import "../irverify";
 import "../irverifystack";
+import "../irverifyclass";
+import "../ircore";
+import "../irtables";
 import "../irfipverify";
 import "./irverifyprovided";
 import "../irverifyrc";
@@ -13,6 +16,11 @@ import "../util";
 
 function no_sigs(): irverify.NameIndex {
   return irverify.sig_index([]);
+}
+
+// The lowered body `f` of `ops`, whose locals and result are all words.
+function body(ops: ir.Op[], n_params: i32, n_locals: i32): irtables.Lowered {
+  return ircore.body_for_emit("f", irtables.LowerResult { ...irtables.empty_result("f"), ops: ops, n_params: n_params, n_locals: n_locals });
 }
 
 function count_problems(ops: ir.Op[], n_params: i32, n_locals: i32): i32 {
@@ -28,11 +36,11 @@ function first_msg(ops: ir.Op[], n_params: i32, n_locals: i32): string {
 }
 
 function sp_count(ops: ir.Op[]): i32 {
-  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind())).problems.len();
+  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).problems.len();
 }
 
 function sp_msg(ops: ir.Op[]): string {
-  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()));
+  let r = irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame());
   if (r.problems.len() == 0) {
     return "";
   }
@@ -40,38 +48,38 @@ function sp_msg(ops: ir.Op[]): string {
 }
 
 function sp_bail(ops: ir.Op[]): string {
-  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind())).bail;
+  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), irverifyclass.no_frame()).bail;
 }
 
 function class_checks(): i32 {
   let fine: ir.Op[] = [
     ir.op_const_f64(1.0), ir.op_lane("vsplat", 64), ir.op_const_f64(2.0), ir.op_lane("vsplat", 64),
     ir.op_lane("vadd", 64), ir.op_lane_at("vextract", 64, 0), ir.op_float("fneg"), ir.op_f64_to_i64(),
-    ir.op_const_i32(3), ir.op_bin("add", 64, false), ir.op_return(),
+    ir.op_const_i64(3i64), ir.op_bin("add", 64, false), ir.op_return(),
   ];
   if (sp_count(fine) != 0) {
     return 142;
   }
   let int_splat: ir.Op[] = [ir.op_const_i32(1), ir.op_lane("vsplat", 64), ir.op_drop(), ir.op_const_i32(0), ir.op_return()];
-  if (!util.contains(sp_msg(int_splat), "op 1 (vsplat): operand 1 of 1 is an integer, but the op reads a float")) {
+  if (!util.contains(sp_msg(int_splat), "op 1 (vsplat): operand 1 of 1 is a word, but the op reads a float")) {
     return 143;
   }
   let lane_add: ir.Op[] = [
-    ir.op_const_f64(1.0), ir.op_lane("vsplat", 64), ir.op_const_i32(2), ir.op_bin("add", 64, false), ir.op_return(),
+    ir.op_const_f64(1.0), ir.op_lane("vsplat", 64), ir.op_const_i64(2i64), ir.op_bin("add", 64, false), ir.op_return(),
   ];
-  if (!util.contains(sp_msg(lane_add), "op 3 (add): operand 1 of 2 is a lane value, but the op reads an integer")) {
+  if (!util.contains(sp_msg(lane_add), "op 3 (add): operand 1 of 2 is a lane value, but the op reads a 64-bit integer")) {
     return 144;
   }
   let float_cond: ir.Op[] = [ir.op_const_f64(1.0), ir.op_if(0), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
-  if (!util.contains(sp_msg(float_cond), "op 1 (if): operand 1 of 1 is a float, but the op reads an integer")) {
+  if (!util.contains(sp_msg(float_cond), "op 1 (if): operand 1 of 1 is a float, but the op reads a word")) {
     return 145;
   }
   let float_brif: ir.Op[] = [ir.op_block(0), ir.op_const_f64(1.0), ir.op_brif(0), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
-  if (!util.contains(sp_msg(float_brif), "op 2 (brif): operand 1 of 1 is a float, but the op reads an integer")) {
+  if (!util.contains(sp_msg(float_brif), "op 2 (brif): operand 1 of 1 is a float, but the op reads a word")) {
     return 145;
   }
   let float_table: ir.Op[] = [ir.op_block(0), ir.op_const_f64(1.0), ir.op_br_table([0], 0), ir.op_end(), ir.op_const_i32(0), ir.op_return()];
-  if (!util.contains(sp_msg(float_table), "op 2 (br_table): operand 1 of 1 is a float, but the op reads an integer")) {
+  if (!util.contains(sp_msg(float_table), "op 2 (br_table): operand 1 of 1 is a float, but the op reads a word")) {
     return 145;
   }
   let teed: ir.Op[] = [
@@ -89,6 +97,76 @@ function class_checks(): i32 {
   ];
   if (!util.contains(sp_msg(stored), "op 2 (vstore): operand 2 of 2 is a float, but the op reads a lane value")) {
     return 148;
+  }
+  return 0;
+}
+
+// The op at the head of `bad` reads an operand of the wrong class, and the
+// same op at the head of `good` does not.
+struct ClassCase { name: string, good: ir.Op[], bad: ir.Op[], msg: string }
+
+// A frame of four locals, one of each class, and a result of 64 bits.
+function mixed_frame(): irverifyclass.Frame {
+  let sigs = irverify.sig_index([irverify.FnSig { name: "mix", n_params: 2, tag: "wl_d" }]);
+  return irverifyclass.Frame { locals: [irverifyclass.WORD, irverifyclass.WIDE, irverifyclass.FLOAT, irverifyclass.LANE], result: irverifyclass.WIDE, sigs: sigs };
+}
+
+function word(): ir.Op {
+  return ir.op_load_local(0);
+}
+
+function wide(): ir.Op {
+  return ir.op_load_local(1);
+}
+
+function real(): ir.Op {
+  return ir.op_load_local(2);
+}
+
+function class_cases(): ClassCase[] {
+  return [
+    ClassCase { name: "add", good: [wide(), wide(), ir.op_bin("add", 64, false)], bad: [wide(), word(), ir.op_bin("add", 64, false)], msg: "op 2 (add): operand 2 of 2 is a word, but the op reads a 64-bit integer" },
+    ClassCase { name: "narrow add", good: [word(), word(), ir.op_bin("add", 32, false)], bad: [wide(), word(), ir.op_bin("add", 32, false)], msg: "op 2 (add): operand 1 of 2 is a 64-bit integer, but the op reads a word" },
+    ClassCase { name: "compare gives a word", good: [wide(), wide(), ir.op_bin("lt_s", 64, false), ir.op_store_local(0), word()], bad: [wide(), wide(), ir.op_bin("lt_s", 64, false), ir.op_store_local(1), word()], msg: "op 3 (store_local): operand 1 of 1 is a word, but the op reads a 64-bit integer" },
+    ClassCase { name: "store_local", good: [wide(), ir.op_store_local(1), word()], bad: [real(), ir.op_store_local(1), word()], msg: "op 1 (store_local): operand 1 of 1 is a float, but the op reads a 64-bit integer" },
+    ClassCase { name: "tee_local", good: [word(), ir.op_tee_local(0)], bad: [wide(), ir.op_tee_local(0)], msg: "op 1 (tee_local): operand 1 of 1 is a 64-bit integer, but the op reads a word" },
+    ClassCase { name: "call_direct", good: [word(), wide(), ir.op_call_direct("mix", 2)], bad: [word(), word(), ir.op_call_direct("mix", 2)], msg: "op 2 (call_direct): operand 2 of 2 is a word, but the op reads a 64-bit integer" },
+    ClassCase { name: "call result", good: [word(), wide(), ir.op_call_direct("mix", 2), ir.op_store_local(2), word()], bad: [word(), wide(), ir.op_call_direct("mix", 2), ir.op_store_local(0), word()], msg: "op 3 (store_local): operand 1 of 1 is a float, but the op reads a word" },
+    ClassCase { name: "call_indirect argument", good: [word(), real(), word(), ir.op_call_indirect_sig(2, "wd_l", 0)], bad: [word(), wide(), word(), ir.op_call_indirect_sig(2, "wd_l", 0)], msg: "op 3 (call_indirect): operand 2 of 3 is a 64-bit integer, but the op reads a float" },
+    ClassCase { name: "call_indirect result", good: [word(), word(), ir.op_call_indirect_sig(1, "w_l", 0), ir.op_store_local(1), word()], bad: [word(), word(), ir.op_call_indirect_sig(1, "w_l", 0), ir.op_store_local(0), word()], msg: "op 3 (store_local): operand 1 of 1 is a 64-bit integer, but the op reads a word" },
+    ClassCase { name: "raw store", good: [word(), wide(), ir.op_store_i64()], bad: [word(), word(), ir.op_store_i64()], msg: "op 2 (store_i64): operand 2 of 2 is a word, but the op reads a 64-bit integer" },
+    ClassCase { name: "raw load", good: [word(), ir.op_load_i64(), ir.op_store_local(1), word()], bad: [wide(), ir.op_load_i64(), ir.op_store_local(1), word()], msg: "op 1 (load_i64): operand 1 of 1 is a 64-bit integer, but the op reads a word" },
+    ClassCase { name: "atomic_fetch_add", good: [word(), wide(), raw_op("atomic_fetch_add")], bad: [word(), word(), raw_op("atomic_fetch_add")], msg: "op 2 (atomic_fetch_add): operand 2 of 2 is a word, but the op reads a 64-bit integer" },
+    ClassCase { name: "atomic_cas", good: [word(), wide(), wide(), raw_op("atomic_cas")], bad: [word(), wide(), real(), raw_op("atomic_cas")], msg: "op 3 (atomic_cas): operand 3 of 3 is a float, but the op reads a 64-bit integer" },
+    ClassCase { name: "struct_get", good: [word(), ir.op_struct_get_i64(1), ir.op_store_local(1), word()], bad: [word(), ir.op_struct_get_i64(1), ir.op_store_local(2), word()], msg: "op 2 (store_local): operand 1 of 1 is a 64-bit integer, but the op reads a float" },
+    ClassCase { name: "arr_get", good: [word(), word(), ir.op_arr_get_i64()], bad: [word(), wide(), ir.op_arr_get_i64()], msg: "op 2 (arr_get): operand 2 of 2 is a 64-bit integer, but the op reads a word" },
+    ClassCase { name: "int_extend", good: [word(), ir.op_int_extend(false)], bad: [wide(), ir.op_int_extend(false)], msg: "op 1 (int_extend): operand 1 of 1 is a 64-bit integer, but the op reads a word" },
+  ];
+}
+
+function frame_problems(ops: ir.Op[]): irverify.Problem[] {
+  return irverifystack.verify_stack_fn("f", ops, irverifystack.stack_table(ir.pops_by_kind()), mixed_frame()).problems;
+}
+
+function typed_class_checks(): i32 {
+  for c in class_cases() {
+    let good = frame_problems(c.good.append(ir.op_drop()));
+    if (good.len() != 0) {
+      eprint(c.name + ": the valid case is refused: " + irverify.problem_str(good[0]));
+      return 13;
+    }
+    let bad = frame_problems(c.bad.append(ir.op_drop()));
+    if (bad.len() != 1 || !util.contains(irverify.problem_str(bad[0]), c.msg)) {
+      eprint(c.name + ": " + irverify.format_problems(bad, 5));
+      return 14;
+    }
+  }
+  if (frame_problems([wide(), ir.op_return()]).len() != 0) {
+    return 15;
+  }
+  let ret = frame_problems([word(), ir.op_return()]);
+  if (ret.len() != 1 || !util.contains(irverify.problem_str(ret[0]), "op 1 (return): operand 1 of 1 is a word, but the op reads a 64-bit integer")) {
+    return 16;
   }
   return 0;
 }
@@ -494,9 +572,9 @@ function provided_checks(): i32 {
   }
 
   let dsigs: irverify.FnSig[] = [
-    irverify.FnSig { name: "dup", n_params: 2 },
-    irverify.FnSig { name: "other", n_params: 1 },
-    irverify.FnSig { name: "dup", n_params: 7 },
+    irverify.FnSig { name: "dup", n_params: 2, tag: "" },
+    irverify.FnSig { name: "other", n_params: 1, tag: "" },
+    irverify.FnSig { name: "dup", n_params: 7, tag: "" },
   ];
   let dix = irverify.sig_index(dsigs);
   if (irverify.index_params(dix, "dup").unwrap_or(-1) != 2) {
@@ -530,34 +608,34 @@ function provided_checks(): i32 {
 
 function gate_checks(): i32 {
   let clean: ir.Op[] = [ir.op_const_i32(1), ir.op_return()];
-  if (irverifygate.verify_problems("f", clean, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 0) {
+  if (irverifygate.verify_problems("f", body(clean, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 0) {
     return 170;
   }
 
   let bad_slot: ir.Op[] = [ir.op_load_local(5), ir.op_return()];
-  if (irverifygate.verify_problems("f", bad_slot, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 1) {
+  if (irverifygate.verify_problems("f", body(bad_slot, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 1) {
     return 171;
   }
   if (!util.contains(
-    irverify.problem_str(irverifygate.verify_problems("f", bad_slot, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()))[0]),
+    irverify.problem_str(irverifygate.verify_problems("f", body(bad_slot, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()))[0]),
     "is outside the frame",
   )) {
     return 172;
   }
 
   let underflow: ir.Op[] = [ir.op_const_i32(1), ir.op_bin("add", 0, false), ir.op_return()];
-  if (irverifygate.verify_problems("f", underflow, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 1) {
+  if (irverifygate.verify_problems("f", body(underflow, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 1) {
     return 173;
   }
   if (!util.contains(
-    irverify.problem_str(irverifygate.verify_problems("f", underflow, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()))[0]),
+    irverify.problem_str(irverifygate.verify_problems("f", body(underflow, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()))[0]),
     "operand stack underflow",
   )) {
     return 174;
   }
 
   let both: ir.Op[] = [ir.op_load_local(5), ir.op_bin("add", 0, false), ir.op_return()];
-  let bps = irverifygate.verify_problems("f", both, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  let bps = irverifygate.verify_problems("f", body(both, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   if (bps.len() != 2) {
     return 175;
   }
@@ -568,21 +646,21 @@ function gate_checks(): i32 {
     return 177;
   }
 
-  let sigs = irverify.sig_index([irverify.FnSig { name: "takes2", n_params: 2 }]);
+  let sigs = irverify.sig_index([irverify.FnSig { name: "takes2", n_params: 2, tag: "" }]);
   let arity: ir.Op[] = [ir.op_call_direct("takes2", 0), ir.op_return()];
-  let aps = irverifygate.verify_problems("f", arity, 0, 1, irverifygate.gate(sigs, ssa_lift.kind_table(), rccertify.no_abis()));
+  let aps = irverifygate.verify_problems("f", body(arity, 0, 1), irverifygate.gate(sigs, ssa_lift.kind_table(), rccertify.no_abis()));
   if (aps.len() != 1) {
     return 178;
   }
   if (!util.contains(irverify.problem_str(aps[0]), "calls takes2 with 0 args")) {
     return 179;
   }
-  if (irverifygate.verify_problems("f", arity, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 0) {
+  if (irverifygate.verify_problems("f", body(arity, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis())).len() != 0) {
     return 180;
   }
 
   let unmodelled: ir.Op[] = [ir.op_const_i32(0), ir.op_const_i32(1), ir.op_store(32), ir.op_const_i32(0), ir.op_return()];
-  let ups = irverifygate.verify_problems("f", unmodelled, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  let ups = irverifygate.verify_problems("f", body(unmodelled, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   if (ups.len() != 1) {
     return 181;
   }
@@ -591,7 +669,7 @@ function gate_checks(): i32 {
   }
 
   let no_target: ir.Op[] = [ir.op_br(3)];
-  let nps = irverifygate.verify_problems("f", no_target, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  let nps = irverifygate.verify_problems("f", body(no_target, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   if (nps.len() != 1) {
     return 183;
   }
@@ -628,7 +706,7 @@ function width_checks(): i32 {
   if (count_problems(zero, 1, 1) != 1) {
     return 235;
   }
-  let gate_odd = irverifygate.verify_problems("f", odd, 2, 2, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  let gate_odd = irverifygate.verify_problems("f", body(odd, 2, 2), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   if (gate_odd.len() != 1 || !util.contains(irverify.problem_str(gate_odd[0]), "element width 7")) {
     return 236;
   }
@@ -795,7 +873,7 @@ function store_ops(o: ir.Op): ir.Op[] {
 
 function refuse_probe(): i32 {
   let malformed: ir.Op[] = [ir.op_load_local(5), ir.op_return()];
-  irverifygate.verify_or_refuse("probe", malformed, 0, 1, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  irverifygate.verify_or_refuse("probe", body(malformed, 0, 1), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   print("irverifygate: inert (FERN_IR_VERIFY=0)");
   return 0;
 }
@@ -1540,7 +1618,7 @@ function rc_checks(): i32 {
     return 207;
   }
 
-  let gp = irverifygate.verify_problems("f", selfhost_reuse(1, 2), 0, 8, irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
+  let gp = irverifygate.verify_problems("f", body(selfhost_reuse(1, 2), 0, 8), irverifygate.gate(no_sigs(), ssa_lift.kind_table(), rccertify.no_abis()));
   let seen = false;
   for gi in 0..gp.len() {
     if (util.contains(gp[gi].msg, "never proved unique")) {
@@ -1793,8 +1871,8 @@ function main(): i32 {
   }
 
   let sigs: irverify.NameIndex = irverify.sig_index([
-    irverify.FnSig { name: "takes2", n_params: 2 },
-    irverify.FnSig { name: "takes0", n_params: 0 },
+    irverify.FnSig { name: "takes2", n_params: 2, tag: "" },
+    irverify.FnSig { name: "takes0", n_params: 0, tag: "" },
   ]);
 
   let call_ok: ir.Op[] = [ir.op_call_direct("takes2", 2)];
@@ -1905,6 +1983,10 @@ function main(): i32 {
     return fc;
   }
 
+  let tc = typed_class_checks();
+  if (tc != 0) {
+    return tc;
+  }
   let cc = class_checks();
   if (cc != 0) {
     return cc;

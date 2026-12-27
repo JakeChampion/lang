@@ -2,6 +2,7 @@ import "./ir";
 import "./irtables";
 import "./util";
 import "./irverify";
+import "./irverifyclass";
 import "./irverifyrc";
 import "./irverifystack";
 import "./ssa";
@@ -111,9 +112,9 @@ pub function report(g: Gate): void {
 
 // A body that the stack pass cannot model is a problem. A malformed body that the
 // structure pass reports also stops the stack pass, so that stop adds no problem.
-pub function verify_problems(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): irverify.Problem[] {
-  let out = irverify.verify_fn(fn_name, ops, n_params, n_locals, g.sigs);
-  let sr = irverifystack.verify_stack_fn(fn_name, ops, g.stack);
+pub function verify_problems(fn_name: string, r: irtables.Lowered, g: Gate): irverify.Problem[] {
+  let out = irverify.verify_fn(fn_name, r.ops, r.n_params, r.n_locals, g.sigs);
+  let sr = irverifystack.verify_stack_fn(fn_name, r.ops, g.stack, irverifyclass.frame_of(r, g.sigs));
   if (sr.bail.len() > 0 && out.len() == 0) {
     out = out.append(irverify.Problem {
       fn_name: fn_name, op: 0, kind: "stack",
@@ -123,21 +124,21 @@ pub function verify_problems(fn_name: string, ops: ir.Op[], n_params: i32, n_loc
   for i in 0..sr.problems.len() {
     out = out.append(sr.problems[i]);
   }
-  let rr = irverifyrc.verify_rc_fn(fn_name, ops, n_params, g.rc);
+  let rr = irverifyrc.verify_rc_fn(fn_name, r.ops, r.n_params, g.rc);
   for j in 0..rr.problems.len() {
     out = out.append(rr.problems[j]);
   }
   return out;
 }
 
-pub function verify_or_refuse(fn_name: string, ops: ir.Op[], n_params: i32, n_locals: i32, g: Gate): i32 {
+pub function verify_or_refuse(fn_name: string, r: irtables.Lowered, g: Gate): i32 {
   if (!g.verify) {
     return 0;
   }
   if (g.seen != 0 as usize) {
     buf_push_byte(g.seen, 1);
   }
-  let ps = verify_problems(fn_name, ops, n_params, n_locals, g);
+  let ps = verify_problems(fn_name, r, g);
   if (ps.len() == 0) {
     return 0;
   }

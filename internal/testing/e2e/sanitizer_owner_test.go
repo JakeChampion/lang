@@ -145,16 +145,20 @@ func TestSanitizeOwnerCleanRunIsSilent(t *testing.T) {
 	}
 }
 
-// sanUninitSrc reads raw memory that it never wrote. Under -sanitize each
-// byte holds the poison pattern 0x7EEDFACE7EEDFACE, little-endian.
+// sanUninitSrc copies raw memory that it never wrote. Under -sanitize each
+// byte holds the poison pattern 0x7EEDFACE7EEDFACE, little-endian. A copy makes
+// no report, so the program can read the pattern in the copy.
 const sanUninitSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(20);
-    let w: i64 = __load_i64(p + 8 as usize);
-    let b: i32 = __load_u8(p + 19 as usize);
+    let q: usize = __alloc(20);
+    __memcpy(q, p, 20);
+    let w: i64 = __load_i64(q + 8 as usize);
+    let b: i32 = __load_u8(q + 19 as usize);
     let a: u8[] = __alloc_u8_uninit(13);
     let c: i32 = a[12] as i32;
     __free(p, 20);
+    __free(q, 20);
     if (w == 9146242183059077838i64 && b == 126 && c == 206) {
       return 42;
     }
@@ -330,6 +334,7 @@ const sanWasmReuseReadSrc = `function main(): i32 {
     while (i < 40000) {
       let q: usize = __alloc(64);
       __store_u8(q + 40, 7);
+      __store_i64(q + 48, 7);
       total = total + (__load_u8(q + 40) as i64) + __load_i64(q + 48) - __load_i64(q + 48);
       __free(q, 64);
       i = i + 1;
@@ -627,6 +632,70 @@ func TestWasmSanitizeReportsReadAfterFree(t *testing.T) {
 		if code != 0 || strings.TrimSpace(stdout) != "280000" || strings.Contains(stderr, "fern-sanitizer") {
 			t.Errorf("%v, reads of blocks used again: exit=%d, want a clean run that prints 280000\nstdout: %s\nstderr: %s", flags, code, stdout, stderr)
 		}
+	}
+}
+
+// A raw load from a word that no raw store wrote reports. Each width of load
+// and an index that is not a constant are checked, and each kind of write has a
+// control. A release build of the first case makes no report.
+func TestWasmSanitizeReportsUninitializedRead(t *testing.T) {
+	const report = "fern-sanitizer: uninitialized read (a raw block was read before it was written)"
+	const src = `function main(): i32 {
+  unsafe {
+    let p: usize = __alloc(64);
+    let q: usize = __alloc(64);
+    __memset(q, 7, 64);
+    WRITE;
+    print((READ).to_string());
+    __free(p, 64);
+    __free(q, 64);
+  }
+  return 0;
+}`
+	for _, tc := range []struct{ name, write, read, want string }{
+		{"u8", "__store_u8(p, 7)", "__load_u8(p + 40)", ""},
+		{"i32", "__store_i32(p + 32, 7)", "__load_i32(p + 40)", ""},
+		{"i64", "__store_i64(p + 48, 7)", "__load_i64(p + 40)", ""},
+		{"load-ptr", "__store_u8(p, 7)", "__load_ptr(p + 40) as i64", ""},
+		{"last-byte", "__memset(p, 7, 56)", "__load_u8(p + 63)", ""},
+		{"index", "__store_u8(p, 7)", "__load_u8(p + ((p & 1) + 40))", ""},
+		{"vector", "__store_u8(p + 24, 7)", "__i64x2_lane(__i64x2_load_ptr(p + 16), 0)", ""},
+		{"written-u8", "__store_u8(p + 40, 7)", "__load_u8(p + 40)", "7"},
+		{"written-by-memset", "__memset(p, 0, 48)", "__load_i64(p + 40)", "0"},
+		{"written-by-memcpy", "__memcpy(p, q, 64)", "__load_u8(p + 63)", "7"},
+		{"written-by-vector", "__i64x2_store(p + 32, __i64x2_splat(3i64))", "__load_i64(p + 40)", "3"},
+		{"vector-past-the-written-part", "__store_i64(p + 40, 5)", "__i64x2_lane(__i64x2_load_ptr(p + 40), 0)", "5"},
+	} {
+		prog := strings.Replace(strings.Replace(src, "WRITE", tc.write, 1), "READ", tc.read, 1)
+		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
+		if tc.want == "" {
+			if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+				t.Errorf("%s: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", tc.name, code, e2eharness.ExitSanitizer, stdout, stderr)
+			}
+		} else if code != 0 || strings.TrimSpace(stdout) != tc.want || strings.Contains(stderr, "fern-sanitizer") {
+			t.Errorf("%s: exit=%d, want a clean run that prints %s\nstdout: %s\nstderr: %s", tc.name, code, tc.want, stdout, stderr)
+		}
+	}
+	reuse := `function main(): i32 {
+  unsafe {
+    let i: i32 = 0;
+    while (i < 40000) {
+      let q: usize = __alloc(64);
+      __memset(q, 7, 64);
+      __free(q, 64);
+      i = i + 1;
+    }
+    print(__load_u8(__alloc(64) + 40).to_string());
+  }
+  return 0;
+}`
+	stdout, stderr, code := runSanitizeWasmFlags(t, reuse, "-sanitize", "-quarantine", "1M")
+	if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+		t.Errorf("a block used again: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", code, e2eharness.ExitSanitizer, stdout, stderr)
+	}
+	stdout, stderr, code = runSanitizeWasmFlags(t, reuse)
+	if code != 0 || strings.TrimSpace(stdout) != "7" {
+		t.Errorf("release build: exit=%d, printed %q; want the stale byte 7\nstderr: %s", code, stdout, stderr)
 	}
 }
 
