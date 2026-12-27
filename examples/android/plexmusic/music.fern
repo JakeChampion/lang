@@ -40,12 +40,13 @@ pub function no_entry(): Entry {
 }
 
 // A track. `part` is the address of its file on the server, which has
-// `size` bytes in the container `container`. `liked` is true for a track
-// that the person rated 3 stars or more.
-pub struct Track { key: string, title: string, artist: string, album: string, album_key: string, artist_key: string, thumb: string, ms: i64, number: i32, disc: i32, part: string, container: string, size: i64, liked: boolean }
+// `size` bytes in the container `container`. `rating` is the rating of the
+// person, from 0 for none to 10 for 5 stars. `item` is the identifier of
+// the track in the playlist that the reply lists, or "".
+pub struct Track { key: string, title: string, artist: string, album: string, album_key: string, artist_key: string, thumb: string, ms: i64, number: i32, disc: i32, part: string, container: string, size: i64, rating: i32, item: string }
 
 pub function no_track(): Track {
-  return Track { key: "", title: "", artist: "", album: "", album_key: "", artist_key: "", thumb: "", ms: 0i64, number: 0, disc: 0, part: "", container: "", size: 0i64, liked: false };
+  return Track { key: "", title: "", artist: "", album: "", album_key: "", artist_key: "", thumb: "", ms: 0i64, number: 0, disc: 0, part: "", container: "", size: 0i64, rating: 0, item: "" };
 }
 
 function first(a: string, b: string): string {
@@ -93,7 +94,8 @@ pub function track_of(d: json.Document, n: i32): Track {
     part: part,
     container: container,
     size: size,
-    liked: plex.int(d, n, "userRating") >= 6i64,
+    rating: (plex.int(d, n, "userRating") as i32).max(0).min(10),
+    item: if (plex.int(d, n, "playlistItemID") > 0i64) { plex.int(d, n, "playlistItemID").to_string() } else { "" },
   };
 }
 
@@ -137,7 +139,14 @@ pub function parse_shelves(body: string): Shelf[] {
     return out;
   };
   for h in plex.elements(d, plex.container(d), "Hub") {
-    let (entries, tracks) = listed(d, plex.elements(d, h, "Metadata"));
+    let (all, tracks) = listed(d, plex.elements(d, h, "Metadata"));
+    // A server can give one item two times in a row of the home screen.
+    let entries: Entry[] = [];
+    for e in all {
+      if (!entries.any((had: Entry): boolean => had.key == e.key && had.kind == e.kind)) {
+        entries = entries.append(e);
+      }
+    }
     if (entries.len() + tracks.len() > 0) {
       out = out.append(Shelf { title: plex.str(d, h, "title"), entries: entries, tracks: tracks });
     }
@@ -383,9 +392,10 @@ pub function lyrics(c: plex.Client, b: plex.Base, key: string): plex.Request {
   return at(c, b, key);
 }
 
-// Gives the track 5 stars, or takes its rating away.
-pub function rate(c: plex.Client, b: plex.Base, key: string, liked: boolean): plex.Request {
-  let rating = if (liked) { "10" } else { "-1" };
+// Gives the track the rating `rating`, from 1 to 10 for 5 stars, or takes
+// its rating away for 0.
+pub function rate(c: plex.Client, b: plex.Base, key: string, stars: i32): plex.Request {
+  let rating = if (stars > 0) { stars.min(10).to_string() } else { "-1" };
   let q = url.query_encode([("key", key), ("identifier", "com.plexapp.plugins.library"), ("rating", rating)]);
   return named(plex.put(c.with_token(b.token), b.uri + "/:/rate?" + q));
 }

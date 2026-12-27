@@ -574,8 +574,8 @@ function test_the_buttons_of_the_track(): test.TestOutcome {
   s = wait(r, sim.tap(s, "Play"), 100i64);
   s = wait(r, sim.slide(s, "Position", 0.5), 200i64);
   let moved = s.shell.app.model.at_ms;
-  s = settle(r, sim.tap(s, "Favorite off"));
-  let liked = flags([moved > 3700i64 && moved < 4300i64, s.shell.app.model.queue[0].liked, sim.says(s, "Favorite on"), asked("/:/rate?") == 1 && asked("rating=10") == 1]);
+  s = settle(r, sim.tap(s, "4 stars off"));
+  let liked = flags([moved > 3700i64 && moved < 4300i64, s.shell.app.model.queue[0].rating == 8, sim.says(s, "4 stars on") && sim.says(s, "5 stars off"), asked("/:/rate?") == 1 && asked("rating=8") == 1]);
   s = wait(r, settle(r, sim.tap(s, "Next")), 200i64);
   let next = s.shell.app.model;
   s = wait(r, settle(r, sim.tap(s, "Previous")), 100i64);
@@ -625,10 +625,11 @@ function test_the_radios(): test.TestOutcome {
   s = wait(r, settle(r, sim.tap(s, "Radio")), 100i64);
   let a = s.shell.app.model;
   let artist = queue(a) + " " + a.queue_name + " " + (asked("POST " + BASE + "/playQueues?") == 1).to_string() + " " + (asked("server%3A%2F%2Fabc%2Fcom.plexapp.plugins.library%2Flibrary%2Fmetadata%2F3%2Fstation") == 1).to_string();
+  // The radio of the artist has 2 tracks, so it asked for more: the track 301.
   s = settle(r, sim.tap(s, "Second Light"));
   s = settle(r, sim.tap(sim.tap_nth(s, "More", 0), "Track radio"));
   let t = s.shell.app.model;
-  return test.assert_eq(library + " / " + artist + " / " + queue(t) + " " + t.queue_name, "3 Library Radio true true / 302,303 at 0 Fern Radio true true / 303,301 at 0 Quick Light Radio");
+  return test.assert_eq(library + " / " + artist + " / " + queue(t) + " " + t.queue_name, "3 Library Radio true true / 302,303,301 at 0 Fern Radio true true / 303,301 at 0 Quick Light Radio");
 }
 
 function test_the_search(): test.TestOutcome {

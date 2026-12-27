@@ -6,6 +6,7 @@ import "std/android/draw";
 import "std/android/icons";
 import "std/android/ui";
 import "std/audio/eq";
+import "core/cmp";
 import "std/i32";
 import "std/i64";
 import "std/json";
@@ -68,6 +69,9 @@ const BATCH: i32 = 12;
 
 // The tracks of a radio.
 const RADIO: i32 = 100;
+
+// The time before a radio that got no new track asks again.
+const REFILL_MS: i64 = 30000i64;
 
 // The start of the name of the picture of the track that plays, among the
 // pictures that a worker gives.
@@ -136,6 +140,9 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // server, and `scrobbled` is the key of the track that the player marked
 // as played.
 //
+// While `endless` is true, the queue is that of the radio `radio`, and the
+// player asks for more tracks near its end, not before `refill_at`.
+//
 // The other fields are those of the same names of ../tune/tune.fern.
 pub struct Model {
   fresh: boolean,
@@ -174,6 +181,8 @@ pub struct Model {
   queue_name: string,
   spot: i32,
   radio: Radio,
+  endless: boolean,
+  refill_at: i64,
   playing: boolean,
   waiting: boolean,
   at_ms: i64,
@@ -265,7 +274,7 @@ pub enum Msg {
   Jump(i32),
   Drop(i32),
   Shift(i32, i32),
-  Favorite,
+  Rate(i32),
   Sleep,
   Slept(i64),
   Lyrics,
@@ -403,7 +412,7 @@ pub function prefs_from(text: string): Prefs {
 }
 
 function track_line(t: music.Track): string {
-  return [t.key, flat(t.title), flat(t.artist), flat(t.album), t.album_key, t.artist_key, t.thumb, t.ms.to_string(), t.number.to_string(), t.disc.to_string(), t.part, t.container, t.size.to_string(), t.liked.to_string()].join("\t");
+  return [t.key, flat(t.title), flat(t.artist), flat(t.album), t.album_key, t.artist_key, t.thumb, t.ms.to_string(), t.number.to_string(), t.disc.to_string(), t.part, t.container, t.size.to_string(), t.rating.to_string(), t.item].join("\t");
 }
 
 function long(s: string): i64 {
@@ -419,10 +428,10 @@ function long(s: string): i64 {
 
 function track_from(line: string): Option[music.Track] {
   let f = line.split("\t");
-  if (f.len() != 14 || f[0].len() == 0) {
+  if (f.len() != 15 || f[0].len() == 0) {
     return None;
   }
-  return Some(music.Track { key: f[0], title: f[1], artist: f[2], album: f[3], album_key: f[4], artist_key: f[5], thumb: f[6], ms: long(f[7]), number: whole(f[8]), disc: whole(f[9]), part: f[10], container: f[11], size: long(f[12]), liked: f[13] == "true" });
+  return Some(music.Track { key: f[0], title: f[1], artist: f[2], album: f[3], album_key: f[4], artist_key: f[5], thumb: f[6], ms: long(f[7]), number: whole(f[8]), disc: whole(f[9]), part: f[10], container: f[11], size: long(f[12]), rating: whole(f[13]), item: f[14] });
 }
 
 // Where the player is: a line with the place in the queue, the time in
@@ -505,7 +514,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     plain: [],
     queue_name: "",
     spot: -1,
-    radio: no_radio(),
+    radio: no_radio(), endless: false, refill_at: 0i64,
     playing: false,
     waiting: false,
     at_ms: 0i64,
@@ -850,7 +859,7 @@ function started(m: Model, tracks: music.Track[], i: i32, name: string): Model {
   if (i < 0 || i >= tracks.len()) {
     return m;
   }
-  let next = Model { ...m, plain: tracks, queue_name: name, chosen: [] };
+  let next = Model { ...m, plain: tracks, queue_name: name, chosen: [], endless: false };
   if (m.shuffle) {
     let front = [tracks[i]].concat(tracks.take(i)).concat(tracks.drop(i + 1));
     return played_at(Model { ...next, queue: mixed(front, 0, salt(m)) }, 0);
@@ -1031,12 +1040,40 @@ function got_radio(m: Model, r: plex.Reply, mix: boolean): Model {
     }
   }
   if (tracks.len() > m.radio.seed.len()) {
-    return started(Model { ...m, shuffle: false, note: "" }, tracks, 0, m.radio.title);
+    return Model { ...started(Model { ...m, shuffle: false, note: "" }, tracks, 0, m.radio.title), endless: true, refill_at: 0i64 };
   }
   if (!mix) {
     return ask(m, "radiomix", music.random(m.client, m.base, m.section.key, m.radio.artist, RADIO));
   }
   return Model { ...m, note: "The server gave no track for " + m.radio.title };
+}
+
+// The player with more tracks asked for, while a radio plays one of its
+// last 2 tracks. The radio of a track asks for tracks near the track that
+// plays.
+function refilled(m: Model): Model {
+  if (!m.endless || m.stage != READY || m.spot + 2 < m.queue.len() || m.now_ms < m.refill_at) {
+    return m;
+  }
+  if (m.radio.seed.len() > 0) {
+    return ask(m, "radiomore", music.nearest(m.client, m.base, current_key(m), RADIO / 2));
+  }
+  return ask(m, "radiomore", music.random(m.client, m.base, m.section.key, m.radio.artist, RADIO / 2));
+}
+
+// The queue of the radio with the new tracks of a reply at its end. With
+// no new track, the player asks again after REFILL_MS.
+function got_more(m: Model, r: plex.Reply): Model {
+  let fresh: music.Track[] = [];
+  for t in music.parse(r.text()).tracks {
+    if (!m.queue.any((have: music.Track): boolean => have.key == t.key) && !fresh.any((have: music.Track): boolean => have.key == t.key)) {
+      fresh = fresh.append(t);
+    }
+  }
+  if (!m.endless || fresh.len() == 0) {
+    return Model { ...m, refill_at: m.now_ms + REFILL_MS };
+  }
+  return Model { ...m, queue: m.queue.concat(fresh), plain: m.plain.concat(fresh), wants: m.wants.append(KeepPlace) };
 }
 
 // --- the pictures
@@ -1270,6 +1307,9 @@ function replied(m: Model, tag: string, r: plex.Reply): Model {
   if (tag == "radiomix") {
     return got_radio(n, r, true);
   }
+  if (tag == "radiomore") {
+    return got_more(n, r);
+  }
   if (tag.starts_with("rate:") && !r.ok()) {
     return Model { ...n, note: "The server did not keep the rating: " + r.problem() };
   }
@@ -1329,9 +1369,9 @@ function kept(m: Model): Model {
 // the new state needs.
 pub function update(own m: Model, msg: Msg): Model {
   if (m.fresh) {
-    return supplied(reported(changed(begun(Model { ...m, fresh: false }), msg)));
+    return supplied(reported(refilled(changed(begun(Model { ...m, fresh: false }), msg))));
   }
-  return supplied(reported(changed(m, msg)));
+  return supplied(reported(refilled(changed(m, msg))));
 }
 
 // fern-lint: allow cyclomatic-complexity
@@ -1570,12 +1610,13 @@ function changed(own m: Model, msg: Msg): Model {
     Shift(from, to) => {
       return shifted(m, from, to);
     },
-    Favorite => {
+    Rate(stars) => {
       let Some(t) = current(m) else {
         return m;
       };
-      let liked = !t.liked;
-      return ask(with_track(m, t.key, (old: music.Track): music.Track => music.Track { ...old, liked: liked }), "rate:" + t.key, music.rate(m.client, m.base, t.key, liked));
+      // A tap on the rating that the track has takes the rating away.
+      let rating = if (stars * 2 == t.rating) { 0 } else { stars.max(0).min(5) * 2 };
+      return ask(with_track(m, t.key, (old: music.Track): music.Track => music.Track { ...old, rating: rating }), "rate:" + t.key + ":" + rating.to_string(), music.rate(m.client, m.base, t.key, rating));
     },
     Sleep => {
       let minutes = after(SLEEPS, m.sleep_min);
@@ -2036,6 +2077,55 @@ function sleep_label(m: Model): string {
   return "Sleep " + ((m.sleep_us + 59999999i64) / 60000000i64).to_string() + " min";
 }
 
+// A star with 5 points, filled, or the edge of a star on `bg`.
+function star_shape(f: draw.Frame, cx: f64, cy: f64, r: f64, color: i32): void {
+  let xs: f64[] = [];
+  let ys: f64[] = [];
+  for k in 0..10 {
+    let turn = (k as f64 * 36.0 - 90.0) * 3.14159265 / 180.0;
+    let reach = if (k % 2 == 0) { r } else { r * 0.45 };
+    xs = xs.append(cx + reach * turn.cos());
+    ys = ys.append(cy + reach * turn.sin());
+  }
+  for y in (cy - r) as i32..(cy + r) as i32 + 1 {
+    let row = y as f64 + 0.5;
+    let cuts: f64[] = [];
+    for k in 0..10 {
+      let (x0, y0, x1, y1) = (xs[k], ys[k], xs[(k + 1) % 10], ys[(k + 1) % 10]);
+      if (y0 <= row && row < y1 || y1 <= row && row < y0) {
+        cuts = cuts.append(x0 + (row - y0) * (x1 - x0) / (y1 - y0));
+      }
+    }
+    cuts = cmp.sort_by(cuts, (a: f64, b: f64): i32 => if (a < b) { -1 } else { 1 });
+    for k in 0..cuts.len() / 2 {
+      f.fill(cuts[2 * k] as i32, y, (cuts[2 * k + 1] - cuts[2 * k]) as i32 + 1, 1, color);
+    }
+  }
+}
+
+function star(color: i32, filled: boolean, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
+  return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
+    let r = w.min(h) as f64 * 0.36;
+    let (cx, cy) = (x as f64 + w as f64 / 2.0, y as f64 + h as f64 / 2.0 + r * 0.06);
+    star_shape(f, cx, cy, r, color);
+    if (!filled) {
+      star_shape(f, cx, cy, r * 0.62, bg);
+    }
+  };
+}
+
+// The rating of the track: 5 stars. A tap on a star gives the track that
+// number of stars.
+function stars(t: music.Track, theme: ui.Theme): ui.El[Msg] {
+  let row: ui.El[Msg][] = [];
+  for n in 1..6 {
+    let on = t.rating >= n * 2 - 1;
+    let name = if (n == 1) { "1 star" } else { n.to_string() + " stars" };
+    row = row.append(ui.canvas("star:" + on.to_string() + theme.background.to_string() + theme.primary.to_string(), star(if (on) { theme.primary } else { theme.ink }, on, theme.background)).width(40.0).height(40.0).on_tap(Rate(n)).described(toggle_label(name, on)));
+  }
+  return ui.row(row);
+}
+
 // The screen of the track that plays: its picture or its lyrics, then its
 // title, its artist and its album. Under them are the bar of the time, the
 // buttons of the sound, and a bar of tools: the sleep timer, the lyrics,
@@ -2053,7 +2143,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     big = words(m);
   }
   let state = if (m.error.len() > 0) { m.error } else if (m.waiting && m.playing) { "Loading · " + t.album } else { t.album };
-  let about = ui.row([ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(1)]).spaced(2.0).wide(), icon(icons.heart(ink, t.liked, theme.background), "heart:" + t.liked.to_string() + shade, 48.0, Favorite, toggle_label("Favorite", t.liked))]).spaced(8.0).aligned(ui.CENTER);
+  let about = ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(1), stars(t, theme)]).spaced(2.0);
   let time = ui.column([ui.slider(part(m), (at: f64): Msg => Sought((at * 1000.0 + 0.5) as i32)).described("Position"), ui.row([ui.text(tune.clock(m.at_ms)).sized(13.0), ui.space(), ui.text(tune.clock(m.length_ms)).sized(13.0)])]);
   let sound = if (m.playing) { icons.pause(ink) } else { icons.play(ink) };
   let keys = ui.row(

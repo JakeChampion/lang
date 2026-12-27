@@ -30,8 +30,8 @@ function test_tracks_of_an_album(): test.TestOutcome {
   }
   let a = page.tracks[0];
   let b = page.tracks[1];
-  let got = a.key + " " + a.artist + " " + a.album_key + " " + a.artist_key + " " + a.thumb + " " + a.ms.to_string() + " " + a.number.to_string() + " " + a.part + " " + a.size.to_string() + " " + a.liked.to_string() + " / " + b.artist + " " + b.thumb + " " + b.container + " " + b.liked.to_string();
-  return test.assert_eq(got, "301 Fern 30 3 /library/metadata/30/thumb/1 215000 1 /library/parts/901/1/file.flac 31457280 true / Fern /library/metadata/302/thumb/1 mp4 false");
+  let got = a.key + " " + a.artist + " " + a.album_key + " " + a.artist_key + " " + a.thumb + " " + a.ms.to_string() + " " + a.number.to_string() + " " + a.part + " " + a.size.to_string() + " " + a.rating.to_string() + " / " + b.artist + " " + b.thumb + " " + b.container + " " + b.rating.to_string();
+  return test.assert_eq(got, "301 Fern 30 3 /library/metadata/30/thumb/1 215000 1 /library/parts/901/1/file.flac 31457280 10 / Fern /library/metadata/302/thumb/1 mp4 0");
 }
 
 function test_files_of_tracks(): test.TestOutcome {
@@ -63,8 +63,8 @@ function test_requests(): test.TestOutcome {
   if (header(page, "X-Plex-Product") != "Fern Music for Plex" || header(page, "X-Plex-Token") != "srv") {
     return test.fail("the headers of a request");
   }
-  let rate = music.rate(c, b, "301", true);
-  let off = music.rate(c, b, "301", false);
+  let rate = music.rate(c, b, "301", 10);
+  let off = music.rate(c, b, "301", 0);
   let queue = music.station_queue(c, b, "abc", "/library/metadata/3/station/x?type=10");
   let file = music.file(c, b, music.parse(ALBUM_TRACKS).tracks[0], 0i64, 1048575i64);
   let got = [
@@ -108,6 +108,12 @@ function test_hundredths(): test.TestOutcome {
   return test.assert_eq(got, "-630 1200 5 399 0 -50");
 }
 
+function test_one_item_two_times(): test.TestOutcome {
+  let album = "{\"ratingKey\":\"30\",\"type\":\"album\",\"title\":\"First Light\"}";
+  let shelves = music.parse_shelves("{\"MediaContainer\":{\"Hub\":[{\"title\":\"Recently Added\",\"Metadata\":[" + album + "," + album + ",{\"ratingKey\":\"31\",\"type\":\"album\",\"title\":\"First Light\"}]}]}}");
+  return test.assert_eq(shelves[0].entries.map((e: music.Entry): string => e.key).join(","), "30,31");
+}
+
 function test_lyrics(): test.TestOutcome {
   let timed = music.lyrics_text("{\"MediaContainer\":{\"size\":1,\"Lyrics\":[{\"provider\":\"com.plexapp.agents.lyricfind\",\"timed\":\"1\",\"Line\":[{\"startOffset\":0,\"endOffset\":900,\"Span\":[{\"startOffset\":0,\"text\":\"Slow \"},{\"text\":\"water\"}]},{\"startOffset\":83456,\"Span\":[{\"text\":\"Under the fern\"}]}]}]}}");
   let plain = music.lyrics_text("{\"MediaContainer\":{\"Lyrics\":[{\"Line\":[{\"Span\":[{\"text\":\"One\"}]},{\"Span\":[{\"text\":\"Two\"}]}]}]}}");
@@ -130,6 +136,7 @@ function main(): i32 {
   r = r.it("the addresses of the requests", test_requests);
   r = r.it("the gains and the lyrics of a track", test_the_sound_of_a_track);
   r = r.it("a number in hundredths", test_hundredths);
+  r = r.it("a row of the home screen shows an item one time", test_one_item_two_times);
   r = r.it("the lyrics of a reply become the text of an LRC file", test_lyrics);
   r = r.it("the radio station of an artist", test_stations);
   return r.finish();
