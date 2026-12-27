@@ -1,0 +1,23 @@
+// The parts of the Game Boy Advance machine that run with the clock: the
+// timers, the display and the sound. They go on in steps of many cycles,
+// to the next time that one of them changes what the processor sees.
+import "./audio";
+import "./state";
+import "./timer";
+import "./video";
+
+// The parts go on by the cycles that the processor ran for.
+pub function sync(g: state.Gba): void {
+  let cycles = state.get(g, state.LAG);
+  state.set(g, state.LAG, 0);
+  if (cycles > 0) {
+    timer.tick(g, cycles);
+    video.tick(g, cycles);
+    audio.tick(g, cycles);
+  }
+  let until = timer.until(g);
+  if (video.until(g) < until) {
+    until = video.until(g);
+  }
+  state.set(g, state.UNTIL, until);
+}

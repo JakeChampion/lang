@@ -532,10 +532,40 @@ wrong answer gave the temperature now as the highest temperature of the
 day.
 
 The second row has the function `save_fact` (#21359) and three questions
-that tell a fact about the person. The model did not save "My name is Sam
-and I live in Leeds." It searched for the capital of France, and it then
+that tell a fact about the person. The model did not save the question
+with a name and a town. It searched for the capital of France, and it then
 gave no answer. Before the three questions, the same build had 14 of 15
 and 13 of 14.
+
+A third record is for the five functions of `actions.fern` (#21360): a
+timer, an alarm, a map, a call and a message. `measure/cases.tsv` has one
+question for each. Each row is Qwen3-0.6B with Q8_0 weights on 2026-12-27.
+"Before" is the build without the five functions and without their
+questions.
+
+| Build | Seed | Correct function | Answer with its facts |
+| --- | --- | --- | --- |
+| Before | 1 | 16 of 18 | 13 of 14 |
+| Before | 2 | 15 of 18 | 14 of 14 |
+| With the five functions | 1 | 23 of 23 | 11 of 14 |
+| With the five functions | 2 | 20 of 23 | 12 of 14 |
+
+The model chose the correct function for each of the five new questions
+with the two seeds. For the 18 earlier questions, the count of correct
+functions was 31 of 36 before and 33 of 36 after. The count of correct
+answers was 27 of 28 before and 23 of 28 after. One of the five wrong
+answers gave the time as "2:05 PM", which is correct, and the case wants
+"14:05". The scores change by two or three between two seeds. Thus these
+records do not show if the longer list of functions has a cost for the
+answers.
+
+Qwen3-1.7B chose the correct function for 9 of 9 questions that had the
+five new ones.
+
+The first name of the message function was `write_message`. Qwen3-0.6B
+then did not find a function for a question that starts with "Text" and
+a number, and it called `dial_number`. With the name `send_text` it calls
+the function.
 
 The first name of the function was `remember`. Qwen3-0.6B then wrote the
 fact in a tag of that name, and not as a call. With the name `save_fact`

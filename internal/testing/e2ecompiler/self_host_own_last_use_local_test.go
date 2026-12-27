@@ -255,6 +255,26 @@ func TestSelfHostOwnLiteralAssignedTakesLocal(t *testing.T) {
 	}
 }
 
+// A local that gives a part away and then gets a new value on each path
+// keeps no use of the old value (#21357): the part is owned, the local moves
+// into a call, and the census is balanced.
+func TestSelfHostOwnLocalRebuiltFromItsOwnParts(t *testing.T) {
+	prog, err := os.ReadFile(filepath.Join(langSrcAbs(t, "conformance"), "cases", "own_local_rebuilt_from_its_own_parts", "main.fern"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cli := buildSelfHostCLI(t)
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		t.Run(target, func(t *testing.T) {
+			stderr, code := cli.exitOf(t, string(prog), target, "FERN_LEAKCHECK=1")
+			if code != 22 {
+				t.Fatalf("exit %d, want 22 (99 is an rc underflow)\n%s", code, stderr)
+			}
+			assertBalancedCensus(t, stderr)
+		})
+	}
+}
+
 const ownLastUseReassignSrc = `struct W { d: i32[], n: i32 }
 @noinline function eat(own w: W): i32 { return w.n + w.d.len(); }
 @noinline function mkw(n: i32): W { return W { d: [n], n: n }; }

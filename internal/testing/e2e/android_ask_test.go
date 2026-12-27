@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 30\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 31\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -35,6 +35,7 @@ func TestAndroidAskModules(t *testing.T) {
 		name string
 		pass string
 	}{
+		{"actions_test.fern", "# pass 5\n"},
 		{"calc_test.fern", "# pass 3\n"},
 		{"markdown_test.fern", "# pass 5\n"},
 		{"score_test.fern", "# pass 3\n"},
@@ -136,8 +137,11 @@ func TestAndroidAskApk(t *testing.T) {
 			t.Errorf("the manifest does not ask for %s, which an answer in the background needs", name)
 		}
 	}
-	if n := bytes.Count(manifest, utf16le("android.permission.")); n != 6 {
-		t.Errorf("the manifest names %d permissions, want the six of fern.toml only", n)
+	if !bytes.Contains(manifest, utf16le("com.android.alarm.permission.SET_ALARM")) {
+		t.Error("the manifest does not ask for the permission to set an alarm, which a timer and an alarm need")
+	}
+	if n := bytes.Count(manifest, utf16le(".permission.")); n != 7 {
+		t.Errorf("the manifest names %d permissions, want the seven of fern.toml only", n)
 	}
 	if !bytes.Contains(manifest, utf16le("dev.fern.ask.Answering")) {
 		t.Error("the manifest has no foreground service for an answer")

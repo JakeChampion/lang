@@ -1,0 +1,163 @@
+// The address space of the Game Boy Advance machine: each read and each
+// write of the processor goes to the part of the machine that has the
+// address.
+import "./io";
+import "./rtc";
+import "./save";
+import "./state";
+
+// The offset in the block of each region of 16 MB of the address space,
+// or -1 for a region that is not plain memory, and the mask of its
+// addresses.
+const BASES: i32[] = [state.BIOS, -1, state.EWRAM, state.IWRAM, -1, state.PALETTE, state.VRAM, state.OAM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, state.ROM, -1, -1];
+
+const MASKS: i32[] = [0x3FFF, 0, 0x3FFFF, 0x7FFF, 0, 0x3FF, 0x1FFFF, 0x3FF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0x1FFFFFF, 0, 0];
+
+// The region of the address `a`, from 0 to 255.
+pub function region(a: i32): i32 {
+  return a >> 24 & 0xFF;
+}
+
+// The offset in the block of the byte at the address `a`, or -1 when the
+// address is not in a plain memory. The memory of the display from 18000
+// shows the memory from 10000 again.
+function plain(g: state.Gba, a: i32): i32 {
+  let r = region(a);
+  if (r > 13 || BASES[r] < 0) {
+    return -1;
+  }
+  let off = a & MASKS[r];
+  if (r == 6 && off >= 0x18000) {
+    off -= 0x8000;
+  }
+  if (r >= 8 && (off >= state.get(g, state.ROM_BYTES) || rtc.shown(g, a))) {
+    return -1;
+  }
+  if (r == 0 && (a & 0x00FFC000) != 0) {
+    return -1;
+  }
+  return BASES[r] + off;
+}
+
+// The 16 bits at an address that is not in a plain memory. An address of
+// the ROM after its end gives the low bits of the address of the word.
+// The pins of the clock of the cartridge are at three addresses of the
+// ROM.
+function other16(g: state.Gba, a: i32): i32 {
+  let r = region(a);
+  if (r == 4) {
+    return io.read(g, a & 0x00FFFFFE);
+  }
+  if (rtc.shown(g, a)) {
+    return rtc.read(g, a);
+  }
+  if (r >= 8 && r <= 13) {
+    return a >> 1 & 0xFFFF;
+  }
+  return 0;
+}
+
+// The memory of the cartridge has a bus of 8 bits: each byte of a read
+// is the byte at the address, and a write stores the byte of the value
+// that the low bits of the address choose.
+function saves(a: i32): boolean {
+  return (region(a) & 0xFE) == 14;
+}
+
+pub function read16(g: state.Gba, a: i32): i32 {
+  if (saves(a)) {
+    return save.read(g, a) * 0x0101;
+  }
+  let at = plain(g, a & ~1);
+  if (at >= 0) {
+    return state.half(g, at);
+  }
+  return other16(g, a & ~1);
+}
+
+pub function read32(g: state.Gba, a: i32): i32 {
+  if (saves(a)) {
+    return save.read(g, a) * 0x01010101;
+  }
+  let at = plain(g, a & ~3);
+  if (at >= 0) {
+    return state.word(g, at);
+  }
+  return other16(g, a & ~3) | other16(g, (a & ~3) + 2) << 16;
+}
+
+pub function read8(g: state.Gba, a: i32): i32 {
+  let at = plain(g, a);
+  if (at >= 0) {
+    return state.byte(g, at);
+  }
+  if (saves(a)) {
+    return save.read(g, a);
+  }
+  return other16(g, a & ~1) >> (a & 1) * 8 & 0xFF;
+}
+
+// A write of 16 bits to an address that is not in a plain memory.
+function other_write16(g: state.Gba, a: i32, v: i32): void {
+  let r = region(a);
+  if (r == 4) {
+    io.write(g, a & 0x00FFFFFE, v & 0xFFFF);
+  } else if (r == 8) {
+    rtc.write(g, a, v & 0xFFFF);
+  }
+}
+
+// The program cannot write to the ROM of the system or to the ROM of the
+// cartridge.
+function writable(a: i32): boolean {
+  let r = region(a);
+  return r >= 2 && r <= 7;
+}
+
+pub function write16(g: state.Gba, a: i32, v: i32): void {
+  let at = plain(g, a & ~1);
+  if (saves(a)) {
+    save.write(g, a, v >> (a & 1) * 8 & 0xFF);
+  } else if (at >= 0 && writable(a)) {
+    state.set_half(g, at, v);
+  } else {
+    other_write16(g, a & ~1, v);
+  }
+}
+
+pub function write32(g: state.Gba, a: i32, v: i32): void {
+  let at = plain(g, a & ~3);
+  if (saves(a)) {
+    save.write(g, a, v >> (a & 3) * 8 & 0xFF);
+  } else if (at >= 0 && writable(a)) {
+    state.set_word(g, at, v);
+  } else {
+    other_write16(g, a & ~3, v);
+    other_write16(g, (a & ~3) + 2, v >> 16);
+  }
+}
+
+// A write of a byte. A byte for a palette or for a background goes in the
+// two bytes of its word. A byte for the memory of the objects is lost.
+pub function write8(g: state.Gba, a: i32, v: i32): void {
+  let r = region(a);
+  let at = plain(g, a);
+  if (r == 2 || r == 3) {
+    state.set_byte(g, at, v);
+  } else if (r == 5 || r == 6) {
+    state.set_half(g, at & ~1, (v & 0xFF) * 0x0101);
+  } else if (r == 4) {
+    io.write8(g, a & 0x00FFFFFF, v & 0xFF);
+  } else if (saves(a)) {
+    save.write(g, a, v & 0xFF);
+  }
+}
+
+// Puts the byte `v` in the plain memory at `a`, for a call of the system
+// that fills memory byte by byte.
+pub function poke8(g: state.Gba, a: i32, v: i32): void {
+  let at = plain(g, a);
+  if (at >= 0 && writable(a)) {
+    state.set_byte(g, at, v);
+  }
+}

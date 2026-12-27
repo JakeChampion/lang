@@ -99,19 +99,10 @@ function header_sum(rom: [u8]): i32 {
   return x;
 }
 
-// Why the machine cannot run the file `rom`, which is not a ROM of the
-// machine. A ROM of the Game Boy Advance console has the byte 96 at 00B2.
-function foreign(rom: [u8]): string {
-  if (rom.len() > 0xB2 && rom[0xB2] as i32 == 0x96) {
-    return "This ROM is for the Game Boy Advance console.";
-  }
-  return "This file is not a ROM.";
-}
-
 // The header of `rom`, or why the machine cannot run the ROM.
 pub function header(rom: [u8]): Result[Header, string] {
   if (rom.len() < 0x8000 || rom.len() > 8388608 || header_sum(rom) != rom[0x14D] as i32) {
-    return Err(foreign(rom));
+    return Err("This file is not a ROM.");
   }
   let kind = rom[0x147] as i32;
   let mapper = mapper_of(kind);
