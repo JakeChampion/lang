@@ -411,7 +411,7 @@ jobs:
     name: android-stopwatch-emulator
     needs: [apk]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
