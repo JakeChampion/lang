@@ -218,6 +218,48 @@ pub function pick(parts: [string], question: string, had: [boolean], most: i32):
   return cmp.sort_by(out, (a: i32, b: i32): i32 => a - b);
 }
 
+// True when `question` asks about the whole of a text, and not about a
+// part of it.
+pub function wants_all(question: string): boolean {
+  let low = question.to_ascii_lower();
+  return low.contains("summar") || low.contains("overview") || low.contains("main points") || low.contains("key points");
+}
+
+// The most sections of a text that the model reads for a summary.
+pub const SECTIONS: i32 = 8;
+
+// The sections of `parts`: the parts in sequence, in groups of `most`
+// words at most.
+pub function sections(parts: [string], most: i32): string[] {
+  let out: string[] = [];
+  let lines: string[] = [];
+  let words = 0;
+  for part in parts {
+    let size = count(part);
+    if (lines.len() > 0 && words + size > most) {
+      out = out.append(lines.join("\n"));
+      lines = [];
+      words = 0;
+    }
+    lines = lines.append(part);
+    words += size;
+  }
+  if (lines.len() > 0) {
+    out = out.append(lines.join("\n"));
+  }
+  return out;
+}
+
+// The sections of `all` that the model reads for a summary: `SECTIONS`
+// of them at most, at equal distances.
+pub function sampled(all: [string]): string[] {
+  let out: string[] = [];
+  for i in spread(all.len(), SECTIONS.min(all.len())) {
+    out = out.append(all[i]);
+  }
+  return out;
+}
+
 // The text of the parts `picked` of `parts` for the model. A line with
 // "[...]" is where the text has parts that the model does not read.
 pub function joined(parts: [string], picked: [i32]): string {

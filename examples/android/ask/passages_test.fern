@@ -77,11 +77,25 @@ function test_pick_new_parts_only(): test.TestOutcome {
   return test.assert_eq(numbers(picked) + "|" + numbers(whole) + "|" + passages.told(whole, 1) + "|" + passages.joined(short, whole) + "|" + numbers(all) + "|" + numbers(some), "6|0||A short note about ferns.|0 1 2|1");
 }
 
+// The sections have the parts in sequence, in the limit of words. Of
+// many sections, the model reads some at equal distances. A question
+// about the whole text has a word such as "summary".
+function test_sections(): test.TestOutcome {
+  let parts = passages.split(long_text(30, 4, "x"));
+  let five = passages.sections(parts, 600);
+  let many = passages.sections(passages.split(long_text(60, 4, "x")), 300);
+  let some = passages.sampled(many);
+  let asks = [passages.wants_all("Give a summary of this file."), passages.wants_all("Summarize it"), passages.wants_all("What are the key points?"), passages.wants_all("When does the warranty end?")];
+  let got = [five.len().to_string(), passages.count(five[0]).to_string(), passages.sampled(five).len().to_string(), many.len().to_string(), some.len().to_string(), (some[0] == many[0]).to_string(), (some[7] == many[many.len() - 1]).to_string(), asks.map((b: boolean): string => b.to_string()).join(" ")];
+  return test.assert_eq(got.join("|"), "6|501|6|21|8|true|true|true true true false");
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/passages");
   r = r.it("the parts of a text", test_split);
   r = r.it("the part that fits a question", test_pick_finds_the_part);
   r = r.it("a question that fits no part", test_pick_without_a_fit);
   r = r.it("only parts that the model does not have", test_pick_new_parts_only);
+  r = r.it("the sections of a text for a summary", test_sections);
   return r.finish();
 }

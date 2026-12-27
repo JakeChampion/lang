@@ -416,8 +416,8 @@ question: the parts that fit the question best. BM25 gives the fit, from
 the words that the question and a part share. It needs no second model
 and no network.
 
-Sometimes no part fits, as for the first summary. The model then reads
-five parts at equal distances from the start to the end of the file. A part that the model has from an earlier question is not
+Sometimes no part fits. The model then reads five parts at equal
+distances from the start to the end of the file. A part that the model has from an earlier question is not
 given again, so a short file is read one time.
 
 The conversation shows the name of the file below the question, with
@@ -431,8 +431,14 @@ and a delete of the conversation deletes it.
 The app reads a file of 16 MB at most. A larger file, and a file that
 is not text, give a message and the conversation stays.
 
-A summary of a long file is from those five parts. The model does not
-read the parts between them for it (#21446).
+A question about the whole of a long file has a word such as "summary",
+"overview" or "main points". For it, the model first reads the file in
+sections of 600 words and writes notes of 60 words about each section.
+The line above the field shows the section, and "Stop" ends the notes.
+The model then answers from the notes, and the notes stay with the turn
+for the next such question. The model reads 8 sections at most, at
+equal distances, so a file of more than 4,800 words is not read whole.
+The page shows how many sections the notes are about.
 
 `document.fern` has the reader and `passages.fern` has the parts and
 their fit. `document_test.fern` and `passages_test.fern` have the cases.
@@ -715,7 +721,7 @@ The other three checks are these:
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
 | `document_test.fern` | Which files are documents, the text of a file and its limit of words, a PDF file, and files that the app cannot read. |
-| `passages_test.fern` | The parts of a text, the part that fits a question, a question that fits no part, and parts that the model has. |
+| `passages_test.fern` | The parts of a text, the part that fits a question, a question that fits no part, parts that the model has, and the sections for a summary. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
