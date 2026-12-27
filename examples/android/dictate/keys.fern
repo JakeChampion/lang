@@ -483,6 +483,27 @@ pub function (s: Shape) key_width(): f32 {
   return (2 * s.w) as f32 / ((if (s.split) { SPLIT_COLUMNS } else { 20 }) as f32);
 }
 
+// How far a finger on the Space key moved the cursor: `steps` characters to
+// the right, or lines down when `lines` holds. The first step of a touch
+// selects the direction, so a finger that goes along the key changes no line.
+pub struct Drag { begun: boolean, lines: boolean, steps: i32 }
+
+pub function no_drag(): Drag {
+  return Drag { begun: false, lines: false, steps: 0 };
+}
+
+// The drag of a finger that is `dx` and `dy` pixels from its first place. A
+// character is 0.6 of the width of a key, and a line is the full width.
+pub function (d: Drag) to(dx: f32, dy: f32, key_w: f32): Drag {
+  let across = (dx / (key_w * 0.6f32).max(1.0f32)) as i32;
+  let down = (dy / key_w.max(1.0f32)) as i32;
+  if (!d.begun && across == 0 && down == 0) {
+    return d;
+  }
+  let lines = if (d.begun) { d.lines } else { down != 0 && dy.abs() > dx.abs() };
+  return Drag { begun: true, lines: lines, steps: if (lines) { down } else { across } };
+}
+
 // `r` moved from the full width to the half at the left or at the right.
 function half(s: Shape, r: look.Rect, right: boolean): look.Rect {
   let w = r.w * 20 / SPLIT_COLUMNS;

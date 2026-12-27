@@ -506,14 +506,16 @@ capitals, and the Shift key then has a red line. A third one releases
 them.
 
 A finger that moves along the Space key moves the cursor. Each 0.6 of
-the width of a key moves it one character. The keyboard then reads the
-word at the new place. A touch of the Space key with no such move types
+the width of a key moves it one character. A finger that goes up or down
+from the Space key moves the cursor one line for each width of a key. The
+first step selects the direction for that touch. The keyboard then reads
+the word at the new place. A touch of the Space key with no such move types
 a space when the finger goes up.
 
 These keys have limits:
 
 - The row of alternates has letters of West European languages only.
-- The cursor moves with the key events for the left and the right. An
+- The cursor moves with the key events for the four directions. An
   editor that ignores those events does not move its cursor.
 - No test runs a long touch or a move of a real finger. The tests give
   the functions of `keys.fern` and `board.fern` the places and the keys.

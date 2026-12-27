@@ -17,6 +17,7 @@ function name_of(e: board.Effect): string {
     board.Swap(count, words) => "swap(" + count.to_string() + "," + words + ")",
     board.Act(action) => "act(" + action.to_string() + ")",
     board.Step(n) => "step(" + n.to_string() + ")",
+    board.Line(n) => "line(" + n.to_string() + ")",
     board.Menu(k) => "menu(" + k.to_string() + ")",
     board.Set(k) => "set(" + k.to_string() + ")",
     board.Hand(n) => "hand(" + n.to_string() + ")",
@@ -84,9 +85,13 @@ function test_slide(): test.TestOutcome {
   for e in effects {
     names = names.append(name_of(e));
   }
-  let (_, none) = run(typed, [board.Slid(0)]);
-  let (_, busy) = run(listening(""), [board.Slid(3)]);
-  return test.assert_eq(names.join(" ") + "|" + m.word + "|" + none + "|" + busy, "step(-2) look|||");
+  let (up, lines) = board.update(typed, board.Lined(-1));
+  for e in lines {
+    names = names.append(name_of(e));
+  }
+  let (_, none) = run(typed, [board.Slid(0), board.Lined(0)]);
+  let (_, busy) = run(listening(""), [board.Slid(3), board.Lined(1)]);
+  return test.assert_eq(names.join(" ") + "|" + m.word + up.word + "|" + none + "|" + busy, "step(-2) look line(-1) look|||");
 }
 
 // `Back` removes the last word with the marks and the spaces after it.
