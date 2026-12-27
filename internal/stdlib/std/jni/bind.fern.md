@@ -31,7 +31,7 @@ A struct has a function `as_` for each parent class and each interface that has 
 
 Each function gives a `Result`. The error is the exception that the Java code threw, and the function clears that exception.
 
-An object that a function gives is a local reference. The caller deletes it with `jni.delete_local_ref`. A function deletes the local references that it makes for its `string` arguments and results.
+An object that a function gives is a local reference. The caller deletes it with `jni.delete_local_ref(e, x.local())`. A function deletes the local references that it makes for its `string` arguments and results.
 
 `intent_class` makes a global reference to the class, and only `release` deletes it. Make each struct of IDs one time for the app, not one time for each call. `intent_class` finds a class with `FindClass`. On Android, a thread that native code started finds only the classes of the system that way.
 
@@ -564,6 +564,7 @@ function object_struct(classes: classfile.Class[], c: classfile.Class, bound: st
   let out = "// A " + java_name(c.name) + ".\npub struct " + t + " { ref: usize }\n\n";
   out += "pub function (x: " + t + ") is_null(): boolean {\n  return x.ref == 0 as usize;\n}\n\n";
   out += "pub function (x: " + t + ") object(): jni.Object {\n  return jni.Object { ref: x.ref };\n}\n\n";
+  out += "pub function (x: " + t + ") local(): jni.Local {\n  return jni.Local { ref: x.ref };\n}\n\n";
   for a in ancestors(classes, c) {
     if (has(bound, a)) {
       let p = type_name(a);
@@ -659,7 +660,7 @@ function string_argument(i: i32, nullable: boolean): string {
   let n = i.to_string();
   let release = "  defer jni.delete_local_ref(e, s" + n + ");\n";
   if (nullable) {
-    return "  let s" + n + " = 0 as usize;\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
+    return "  let s" + n + " = jni.Local { ref: 0 as usize };\n  if let Some(t" + n + ") = a" + n + " {\n    s" + n + " = jni.checked_string(e, t" + n + ")?;\n  }\n" + release;
   }
   return "  let s" + n + " = jni.checked_string(e, a" + n + ")?;\n" + release;
 }
@@ -670,7 +671,7 @@ function argument(i: i32, t: classfile.Type): string {
   let a = "a" + n;
   let set = "  jni.jvalue_set_int(args, " + n + ", ";
   if (is_string(t)) {
-    return set + "s" + n + ");\n";
+    return set + "s" + n + ".ref);\n";
   }
   if (t.dims > 0 || t.base == "L") {
     return set + a + ".ref);\n";
@@ -723,7 +724,7 @@ function ending(t: classfile.Type, bound: string[]): string {
     return "  jni.check(e)?;\n  return Ok(());\n}\n\n";
   }
   if (is_string(t)) {
-    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, got);\n  return Ok(text);\n}\n\n";
+    return "  jni.check(e)?;\n  let text = jni.string_of(e, got);\n  jni.delete_local_ref(e, jni.Local { ref: got });\n  return Ok(text);\n}\n\n";
   }
   return "  jni.check(e)?;\n  return Ok(" + converted(t, bound) + ");\n}\n\n";
 }
@@ -779,7 +780,8 @@ function method_function(c: classfile.Class, m: Bound, sig: classfile.Signature,
   for i in 0..sig.params.len() {
     out += argument(i, sig.params[i]);
   }
-  out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args);\n";
+  let tail = if (m.java == "<init>") { ".ref" } else { "" };
+  out += call_start(m, result) + target(m) + ", " + id_value(m) + ", args)" + tail + ";\n";
   return out + "  jni.free_buffer(args);\n" + ending(result, bound);
 }
 
@@ -797,7 +799,7 @@ function field_setter(c: classfile.Class, m: Bound, kind: classfile.Type, bound:
     let value = "value as usize";
     if (is_string(kind)) {
       out += "  let text = jni.checked_string(e, value)?;\n  defer jni.delete_local_ref(e, text);\n";
-      value = "text";
+      value = "text.ref";
     } else if (slot == 0) {
       value = "value.ref";
     } else if (slot == 1) {

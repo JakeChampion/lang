@@ -96,17 +96,17 @@ pub function shared_create(env: jni.Env, thiz: usize): u8 {
 
 @jni("dev.fern.files.Shared", "android.os.ParcelFileDescriptor openFile(android.net.Uri, java.lang.String)")
 pub function shared_open(env: jni.Env, thiz: usize, uri: usize, mode: usize): usize {
-  return open.descriptor(env, uri);
+  return open.descriptor(env, uri).ref;
 }
 
 @jni("dev.fern.files.Shared", "java.lang.String getType(android.net.Uri)")
 pub function shared_type(env: jni.Env, thiz: usize, uri: usize): usize {
-  return open.kind(env, uri);
+  return open.kind(env, uri).ref;
 }
 
 @jni("dev.fern.files.Shared", "android.database.Cursor query(android.net.Uri, java.lang.String[], java.lang.String, java.lang.String[], java.lang.String)")
 pub function shared_query(env: jni.Env, thiz: usize, uri: usize, columns: usize, selection: usize, values: usize, order: usize): usize {
-  return open.row(env, uri);
+  return open.row(env, uri).ref;
 }
 
 // The provider is for reading only, so the three calls that change data
@@ -189,27 +189,27 @@ pub function documents_create(env: jni.Env, thiz: usize): u8 {
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryRoots(java.lang.String[])")
 pub function documents_roots(env: jni.Env, thiz: usize, projection: usize): usize {
-  return docs.roots(env, thiz, projection, ICON);
+  return docs.roots(env, thiz, projection, ICON).ref;
 }
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryDocument(java.lang.String, java.lang.String[])")
 pub function documents_one(env: jni.Env, thiz: usize, id: usize, projection: usize): usize {
-  return docs.document(env, thiz, id, projection);
+  return docs.document(env, thiz, id, projection).ref;
 }
 
 @jni("dev.fern.files.Documents", "android.database.Cursor queryChildDocuments(java.lang.String, java.lang.String[], java.lang.String)")
 pub function documents_children(env: jni.Env, thiz: usize, parent: usize, projection: usize, order: usize): usize {
-  return docs.children(env, thiz, parent, projection);
+  return docs.children(env, thiz, parent, projection).ref;
 }
 
 @jni("dev.fern.files.Documents", "android.os.ParcelFileDescriptor openDocument(java.lang.String, java.lang.String, android.os.CancellationSignal)")
 pub function documents_open(env: jni.Env, thiz: usize, id: usize, mode: usize, signal: usize): usize {
-  return docs.opened(env, thiz, id, mode);
+  return docs.opened(env, thiz, id, mode).ref;
 }
 
 @jni("dev.fern.files.Documents", "java.lang.String createDocument(java.lang.String, java.lang.String, java.lang.String)")
 pub function documents_make(env: jni.Env, thiz: usize, parent: usize, kind: usize, name: usize): usize {
-  return docs.create(env, thiz, parent, kind, name);
+  return docs.create(env, thiz, parent, kind, name).ref;
 }
 
 @jni("dev.fern.files.Documents", "void deleteDocument(java.lang.String)")
@@ -251,40 +251,39 @@ function roots(): files.Root[] {
 function has_access(ctx: usize): boolean {
   let e = android.env(ctx);
   let environment = jni.find_class(e, "android/os/Environment");
-  let method = jni.get_static_method_id(e, environment, "isExternalStorageManager", "()Z");
-  let granted = jni.call_static_boolean_method_a(e, environment, method, 0 as usize) != 0;
-  let class_ref = jni.delete_local_ref(e, environment.ref);
+  let method = jni.get_static_method_id(e, environment.borrow(), "isExternalStorageManager", "()Z");
+  let granted = jni.call_static_boolean_method_a(e, environment.borrow(), method, 0 as usize) != 0;
+  let class_ref = jni.delete_local_class(e, environment);
   return jni.check(e).is_ok() && granted;
 }
 
 // Opens the screen of Android that gives this app access to all files.
 function ask_access(ctx: usize): boolean {
   let e = android.env(ctx);
-  let zero = 0 as usize;
   let uri_class = jni.find_class(e, "android/net/Uri");
-  let parse = jni.get_static_method_id(e, uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  let parse = jni.get_static_method_id(e, uri_class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, "package:dev.fern.files");
-  let args = jni.jvalues([text]);
-  let uri = jni.call_static_object_method_a(e, uri_class, parse, args);
+  let args = jni.jvalues([text.ref]);
+  let uri = jni.call_static_object_method_a(e, uri_class.borrow(), parse, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
-  let uri_ref = jni.delete_local_ref(e, uri_class.ref);
-  if (jni.check(e).is_err() || uri == zero) {
+  let uri_ref = jni.delete_local_class(e, uri_class);
+  if (jni.check(e).is_err() || uri.is_null()) {
     return false;
   }
   let intent_class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, intent_class, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
+  let ctor = jni.get_method_id(e, intent_class.borrow(), "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
   let action = jni.new_string(e, "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION");
-  let init = jni.jvalues([action, uri]);
-  let intent = jni.new_object_a(e, intent_class, ctor, init);
+  let init = jni.jvalues([action.ref, uri.ref]);
+  let intent = jni.new_object_a(e, intent_class.borrow(), ctor, init);
   jni.free_buffer(init);
   let action_ref = jni.delete_local_ref(e, action);
   let data_ref = jni.delete_local_ref(e, uri);
-  let class_ref = jni.delete_local_ref(e, intent_class.ref);
-  if (jni.check(e).is_err() || intent == zero) {
+  let class_ref = jni.delete_local_class(e, intent_class);
+  if (jni.check(e).is_err() || intent.is_null()) {
     return false;
   }
-  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent]);
+  let ok = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [intent.ref]);
   let intent_ref = jni.delete_local_ref(e, intent);
   return ok;
 }

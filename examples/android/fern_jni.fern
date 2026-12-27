@@ -12,7 +12,7 @@ pub function jni_version(env: jni.Env, thiz: usize): i32 {
 
 @jni("dev.fern.demo.Native", "String greeting()")
 pub function greeting(env: jni.Env, thiz: usize): usize {
-  return jni.new_string(env, "Hello from Fern!");
+  return jni.new_string(env, "Hello from Fern!").ref;
 }
 
 @jni("dev.fern.demo.Native", "int utf8Length(String)")
@@ -23,12 +23,12 @@ pub function utf8_length(env: jni.Env, thiz: usize, s: usize): i32 {
 @jni("dev.fern.demo.Native", "boolean isString(Object)")
 pub function is_string(env: jni.Env, thiz: usize, obj: usize): u8 {
   let strCls = jni.find_class(env, "java/lang/String");
-  return jni.is_instance_of(env, obj, strCls) as u8;
+  return jni.is_instance_of(env, obj, strCls.borrow()) as u8;
 }
 
 @jni("dev.fern.demo.Native", "int objectHashCode(Object)")
 pub function object_hash_code(env: jni.Env, thiz: usize, obj: usize): i32 {
-  let mid = jni.get_method_id(env, jni.get_object_class(env, obj), "hashCode", "()I");
+  let mid = jni.get_method_id(env, jni.get_object_class(env, obj).borrow(), "hashCode", "()I");
   let args = jni.jvalues([]);
   let h = jni.call_int_method_a(env, obj, mid, args);
   jni.free_buffer(args);
@@ -37,7 +37,7 @@ pub function object_hash_code(env: jni.Env, thiz: usize, obj: usize): i32 {
 
 @jni("dev.fern.demo.Native", "int charCodeAt(String, int)")
 pub function char_code_at(env: jni.Env, thiz: usize, s: usize, i: i32): i32 {
-  let mid = jni.get_method_id(env, jni.get_object_class(env, s), "charAt", "(I)C");
+  let mid = jni.get_method_id(env, jni.get_object_class(env, s).borrow(), "charAt", "(I)C");
   let args = jni.jvalues([i as usize]);
   let c = jni.call_int_method_a(env, s, mid, args);
   jni.free_buffer(args);

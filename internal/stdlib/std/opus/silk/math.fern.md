@@ -163,6 +163,20 @@ pub function lin2log(x: i32): i32 {
   return smlawb(fraction, fraction * (128 - fraction), 179) + (31 - leading << 7);
 }
 
+// The inverse of `lin2log`: 2 to the power `x` / 128.
+pub function log2lin(x: i32): i32 {
+  if (x < 0) {
+    return 0;
+  }
+  if (x >= 3967) {
+    return MAX32;
+  }
+  let whole = 1 << (x >> 7);
+  let fraction = x & 127;
+  let curve = smlawb(fraction, fraction * (128 - fraction), -174);
+  return if (x < 2048) { whole + (whole * curve >> 7) } else { whole + (whole >> 7) * curve };
+}
+
 const SIGMOID_SLOPE: i32[] = [237, 153, 73, 30, 12, 7];
 
 const SIGMOID_POSITIVE: i32[] = [16384, 23955, 28861, 31213, 32178, 32548];

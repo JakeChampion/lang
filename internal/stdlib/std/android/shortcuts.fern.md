@@ -53,7 +53,7 @@ function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity
   let builder = c.shortcut_info_builder.new(e, activity.as_context(), item.id)?;
   let label = jni.new_string(e, item.label);
   jni.check(e)?;
-  let labeled = c.shortcut_info_builder.set_short_label(e, builder, jni.Object { ref: label })?;
+  let labeled = c.shortcut_info_builder.set_short_label(e, builder, jni.Object { ref: label.ref })?;
   let pointed = c.shortcut_info_builder.set_intent(e, labeled, aimed)?;
   return c.shortcut_info_builder.build(e, pointed);
 }

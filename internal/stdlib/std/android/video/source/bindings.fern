@@ -12,6 +12,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_content_resolver: jni.MethodId }
 
@@ -50,6 +54,10 @@ pub function (x: ContentResolver) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ContentResolver) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.ContentResolver and the IDs of its members.
 pub struct ContentResolverClass { class: jni.GlobalClass, id_open_asset_file_descriptor: jni.MethodId }
 
@@ -74,7 +82,7 @@ pub function (c: ContentResolverClass) open_asset_file_descriptor(e: jni.Env, se
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_open_asset_file_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -90,6 +98,10 @@ pub function (x: AssetFileDescriptor) is_null(): boolean {
 
 pub function (x: AssetFileDescriptor) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AssetFileDescriptor) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.res.AssetFileDescriptor and the IDs of its members.
@@ -163,6 +175,10 @@ pub function (x: Uri) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Uri) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.net.Uri and the IDs of its members.
 pub struct UriClass { class: jni.GlobalClass, id_parse: jni.StaticMethodId }
 
@@ -186,7 +202,7 @@ pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaEr
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -202,6 +218,10 @@ pub function (x: ParcelFileDescriptor) is_null(): boolean {
 
 pub function (x: ParcelFileDescriptor) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ParcelFileDescriptor) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.ParcelFileDescriptor and the IDs of its members.

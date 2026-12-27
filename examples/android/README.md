@@ -170,9 +170,14 @@ To call back into the JVM, use `std/jni`. Its typed wrappers, such as
 `jni.get_version`, `jni.find_class` and `jni.get_int_field`, use
 `jni.call0/1/2/3`. The lookups take Fern strings, for example
 `jni.find_class(env, "java/lang/String")`. To return a Java string, use
-`jni.new_string(env, s)`. These functions free their temporary C copies.
+`jni.new_string(env, s).ref`. These functions free their temporary C copies.
 For a method that keeps a `const char*`, make it with `jni.cstr`, and free it
 with `jni.free_buffer`.
+
+A call that makes a local reference gives a `jni.Local`, or a `jni.LocalClass`
+for a class. Delete it with `jni.delete_local_ref` or `jni.delete_local_class`.
+These functions refuse each other kind of reference, such as an argument of
+the native method. The other calls take `.ref`, or `.borrow()` for a class.
 
 To call a C function of an NDK library, such as `liblog.so` or
 `libandroid.so`, declare it with `@import("liblog.so", "__android_log_write")`

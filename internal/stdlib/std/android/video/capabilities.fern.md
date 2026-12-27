@@ -123,7 +123,7 @@ pub(package) function pop(env: jni.Env): void {
 
 function healthy(env: jni.Env): boolean {
   let exception = jni.exception_occurred(env);
-  if (exception == 0 as usize) {
+  if (exception.is_null()) {
     return true;
   }
   let _ = jni.exception_clear(env);
@@ -157,9 +157,9 @@ pub(package) function length(env: jni.Env, array: jni.Object, maximum: i32): Res
 }
 
 // A local reference to element `i` of `array`.
-function element(env: jni.Env, array: jni.Object, i: i32): Result[usize, frame.VideoError] {
+function element(env: jni.Env, array: jni.Object, i: i32): Result[jni.Local, frame.VideoError] {
   let item = jni.get_object_array_element(env, array.ref, i);
-  if (!healthy(env) || item == 0 as usize) {
+  if (!healthy(env) || item.is_null()) {
     return Err(frame.Platform);
   }
   return Ok(item);
@@ -167,7 +167,7 @@ function element(env: jni.Env, array: jni.Object, i: i32): Result[usize, frame.V
 
 // Codec `i` of the array `infos` that `codec_infos` gives.
 pub(package) function info_at(env: jni.Env, infos: jni.Object, i: i32): Result[bindings.MediaCodecInfo, frame.VideoError] {
-  return Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)? });
+  return Ok(bindings.MediaCodecInfo { ref: element(env, infos, i)?.ref });
 }
 
 pub(package) function set_positive(env: jni.Env, c: bindings.Classes, format: bindings.MediaFormat, key: string, value: i32): Result[void, frame.VideoError] {
@@ -198,11 +198,11 @@ function profiles(env: jni.Env, c: bindings.Classes, caps: bindings.MediaCodecIn
   let count = length(env, array, limits.max_profiles)?;
   let out: ProfileLevel[] = [];
   for i in 0..count {
-    let item = bindings.MediaCodecInfo_CodecProfileLevel { ref: element(env, array, i)? };
+    let item = bindings.MediaCodecInfo_CodecProfileLevel { ref: element(env, array, i)?.ref };
     let profile = platform(c.media_codec_info_codec_profile_level.profile(env, item))?;
     let level = platform(c.media_codec_info_codec_profile_level.level(env, item))?;
     out = out.append(ProfileLevel { profile: profile, level: level });
-    let _ = jni.delete_local_ref(env, item.ref);
+    let _ = jni.delete_local_ref(env, item.local());
   }
   return Ok(out);
 }
@@ -232,12 +232,12 @@ function supported_types(env: jni.Env, c: bindings.Classes, info: bindings.Media
   if (types.is_null()) {
     return Err(frame.Platform);
   }
-  defer jni.delete_local_ref(env, types.ref);
+  defer jni.delete_local_ref(env, types.local());
   let count = length(env, types, 256)?;
   let out: string[] = [];
   for i in 0..count {
     let item = element(env, types, i)?;
-    out = out.append(jni.string_of(env, item));
+    out = out.append(jni.string_of(env, item.ref));
     let _ = jni.delete_local_ref(env, item);
     if (!healthy(env)) {
       return Err(frame.Platform);
@@ -344,7 +344,7 @@ function collect(env: jni.Env, c: bindings.Classes, infos: jni.Object, request: 
   for i in 0..count {
     let info = info_at(env, infos, i)?;
     let inspected = inspect_codec(env, c, info, format, request, api_level, limits);
-    let _ = jni.delete_local_ref(env, info.ref);
+    let _ = jni.delete_local_ref(env, info.local());
     match (inspected?) {
       Some(value) => {
         out = out.append(value);
@@ -372,7 +372,7 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }
@@ -386,7 +386,7 @@ pub function decoder_types(env: jni.Env, limits: Limits): Result[string[], frame
   for i in 0..count {
     let info = info_at(env, infos, i)?;
     let got = decoder_types_of(env, c, info);
-    let _ = jni.delete_local_ref(env, info.ref);
+    let _ = jni.delete_local_ref(env, info.local());
     let types = got?;
     for t in types {
       if (!out.contains(t)) {
@@ -405,7 +405,7 @@ pub function discover(env: jni.Env, api_level: i32, request: Request, limits: Li
     return Err(frame.Limit);
   }
   let pending = jni.exception_occurred(env);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     let _ = jni.delete_local_ref(env, pending);
     return Err(frame.Platform);
   }

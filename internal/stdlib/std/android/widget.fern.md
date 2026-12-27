@@ -76,19 +76,19 @@ pub function action(e: jni.Env, intent: usize): string {
 function set_text(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[void, jni.JavaError] {
   let label = jni.checked_string(e, text)?;
   defer jni.delete_local_ref(e, label);
-  return c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label });
+  return c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label.ref });
 }
 
 function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[void, jni.JavaError] {
   let intent = c.intent.new_string(e, name)?;
-  defer jni.delete_local_ref(e, intent.ref);
+  defer jni.delete_local_ref(e, intent.local());
   let aimed = c.intent.set_class_name(e, intent, package, provider)?;
-  defer jni.delete_local_ref(e, aimed.ref);
+  defer jni.delete_local_ref(e, aimed.local());
   let pending = c.pending_intent.get_broadcast(e, context, item, intent, PENDING_FLAGS)?;
   if (pending.is_null()) {
     return Ok(());
   }
-  defer jni.delete_local_ref(e, pending.ref);
+  defer jni.delete_local_ref(e, pending.local());
   return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
 }
 
@@ -97,15 +97,15 @@ function launch_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteVi
   if (pending.is_null()) {
     return Ok(());
   }
-  defer jni.delete_local_ref(e, pending.ref);
+  defer jni.delete_local_ref(e, pending.local());
   return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
 }
 
 function action_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, launch: bindings.Intent, name: string): Result[void, jni.JavaError] {
   let intent = c.intent.new_intent(e, launch)?;
-  defer jni.delete_local_ref(e, intent.ref);
+  defer jni.delete_local_ref(e, intent.local());
   let aimed = c.intent.set_action(e, intent, name)?;
-  defer jni.delete_local_ref(e, aimed.ref);
+  defer jni.delete_local_ref(e, aimed.local());
   return launch_button(e, c, views, context, item, 128 + item, intent);
 }
 

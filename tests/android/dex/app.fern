@@ -72,8 +72,8 @@ pub function pick_bytes(env: jni.Env, cls: usize, bytes: usize, n: i32): i32 {
 
 // Calls each overload of Over.pick, and logs the two results.
 function overloads(env: jni.Env, loader: usize, load: jni.MethodId): void {
-  let named: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Over")]);
-  let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named) };
+  let named: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Over").ref]);
+  let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named).ref };
   let one: usize = jni.jvalues([10 as usize]);
   let two: usize = jni.jvalues([0 as usize, 10 as usize]);
   let by_int: i32 = jni.call_static_int_method_a(env, class, jni.get_static_method_id(env, class, "pick", "(I)I"), one);
@@ -86,9 +86,9 @@ function overloads(env: jni.Env, loader: usize, load: jni.MethodId): void {
 
 // A new object of the class `name` of the app, from the constructor with
 // the signature `sig` and the jvalue array `args`, and its class.
-function made(env: jni.Env, loader: usize, load: jni.MethodId, name: string, sig: string, args: usize): (usize, jni.Class) {
-  let named: usize = jni.jvalues([jni.new_string(env, name)]);
-  let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named) };
+function made(env: jni.Env, loader: usize, load: jni.MethodId, name: string, sig: string, args: usize): (jni.Local, jni.Class) {
+  let named: usize = jni.jvalues([jni.new_string(env, name).ref]);
+  let class = jni.Class { ref: jni.call_object_method_a(env, loader, load, named).ref };
   jni.free_buffer(named);
   return (jni.new_object_a(env, class, jni.get_method_id(env, class, "<init>", sig), args), class);
 }
@@ -105,28 +105,28 @@ function mark_of(env: jni.Env, obj: usize, class: jni.Class): i32 {
 // and logs what the constructor of its superclass kept.
 function constructors(env: jni.Env, loader: usize, load: jni.MethodId): void {
   let none: usize = jni.jvalue_alloc(0);
-  let text: usize = jni.jvalues([jni.new_string(env, "worker")]);
+  let text: usize = jni.jvalues([jni.new_string(env, "worker").ref]);
   let (named, named_class) = made(env, loader, load, "dev.fern.dextest.Named", "(Ljava/lang/String;)V", text);
-  let name: usize = jni.call_object_method_a(env, named, jni.get_method_id(env, named_class, "getName", "()Ljava/lang/String;"), none);
-  log.warn("dextest: named " + jni.string_of(env, name) + " " + mark_of(env, named, named_class).to_string());
+  let name = jni.call_object_method_a(env, named.ref, jni.get_method_id(env, named_class, "getName", "()Ljava/lang/String;"), none);
+  log.warn("dextest: named " + jni.string_of(env, name.ref) + " " + mark_of(env, named.ref, named_class).to_string());
   let ms: usize = jni.jvalue_alloc(1);
   let set: usize = jni.jvalue_set_long(ms, 0, 1234567890123i64);
   let (stamp, stamp_class) = made(env, loader, load, "dev.fern.dextest.Stamp", "(J)V", ms);
-  let time: usize = jni.call_long_method_a(env, stamp, jni.get_method_id(env, stamp_class, "getTime", "()J"), none);
-  log.warn("dextest: wide " + (time as i64).to_string() + " " + mark_of(env, stamp, stamp_class).to_string());
+  let time: usize = jni.call_long_method_a(env, stamp.ref, jni.get_method_id(env, stamp_class, "getTime", "()J"), none);
+  log.warn("dextest: wide " + (time as i64).to_string() + " " + mark_of(env, stamp.ref, stamp_class).to_string());
   let fields: usize = jni.jvalues([126 as usize, 0 as usize, 2 as usize, 3 as usize, 45 as usize]);
   let (day, day_class) = made(env, loader, load, "dev.fern.dextest.Day", "(IIIII)V", fields);
-  let minutes: i32 = jni.call_int_method_a(env, day, jni.get_method_id(env, day_class, "getMinutes", "()I"), none);
-  log.warn("dextest: range " + minutes.to_string() + " " + mark_of(env, day, day_class).to_string());
-  let parts: usize = jni.jvalues([jni.new_string(env, "calm"), 0 as usize, 0 as usize, 0 as usize]);
+  let minutes: i32 = jni.call_int_method_a(env, day.ref, jni.get_method_id(env, day_class, "getMinutes", "()I"), none);
+  log.warn("dextest: range " + minutes.to_string() + " " + mark_of(env, day.ref, day_class).to_string());
+  let parts: usize = jni.jvalues([jni.new_string(env, "calm").ref, 0 as usize, 0 as usize, 0 as usize]);
   let (quiet, quiet_class) = made(env, loader, load, "dev.fern.dextest.Quiet", "(Ljava/lang/String;Ljava/lang/Throwable;ZZ)V", parts);
-  let message: usize = jni.call_object_method_a(env, quiet, jni.get_method_id(env, quiet_class, "getMessage", "()Ljava/lang/String;"), none);
-  log.warn("dextest: five " + jni.string_of(env, message) + " " + mark_of(env, quiet, quiet_class).to_string());
+  let message = jni.call_object_method_a(env, quiet.ref, jni.get_method_id(env, quiet_class, "getMessage", "()Ljava/lang/String;"), none);
+  log.warn("dextest: five " + jni.string_of(env, message.ref) + " " + mark_of(env, quiet.ref, quiet_class).to_string());
   jni.free_buffer(parts);
   let (sync, sync_class) = made(env, loader, load, "dev.fern.dextest.Sync", "()V", none);
-  let outer: usize = jni.jvalues([sync]);
+  let outer: usize = jni.jvalues([sync.ref]);
   let (cond, cond_class) = made(env, loader, load, "dev.fern.dextest.Cond", "(Ljava/util/concurrent/locks/AbstractQueuedSynchronizer;)V", outer);
-  log.warn("dextest: inner " + mark_of(env, sync, sync_class).to_string() + " " + mark_of(env, cond, cond_class).to_string());
+  log.warn("dextest: inner " + mark_of(env, sync.ref, sync_class).to_string() + " " + mark_of(env, cond.ref, cond_class).to_string());
   jni.free_buffer(none);
   jni.free_buffer(text);
   jni.free_buffer(ms);
@@ -139,33 +139,33 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
     let env = jni.Env { ptr: __load_ptr(activity + 16 as usize) };
     let obj: usize = __load_ptr(activity + 24 as usize);
     let activity_class = jni.get_object_class(env, obj);
-    let note = jni.get_method_id(env, activity_class, "noteCreated", "()V");
+    let note = jni.get_method_id(env, activity_class.borrow(), "noteCreated", "()V");
     let no_args: usize = jni.jvalue_alloc(0);
     let ignored: usize = jni.call_void_method_a(env, obj, note, no_args);
-    let loader_of = jni.get_method_id(env, activity_class, "getClassLoader", "()Ljava/lang/ClassLoader;");
-    let loader: usize = jni.call_object_method_a(env, obj, loader_of, no_args);
-    let load = jni.get_method_id(env, jni.get_object_class(env, loader), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
-    let name: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Ping")]);
-    let ping_class = jni.Class { ref: jni.call_object_method_a(env, loader, load, name) };
+    let loader_of = jni.get_method_id(env, activity_class.borrow(), "getClassLoader", "()Ljava/lang/ClassLoader;");
+    let loader = jni.call_object_method_a(env, obj, loader_of, no_args);
+    let load = jni.get_method_id(env, jni.get_object_class(env, loader.ref).borrow(), "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
+    let name: usize = jni.jvalues([jni.new_string(env, "dev.fern.dextest.Ping").ref]);
+    let ping_class = jni.Class { ref: jni.call_object_method_a(env, loader.ref, load, name).ref };
     let ctor = jni.get_method_id(env, ping_class, "<init>", "()V");
-    let pinger: usize = jni.new_object_a(env, ping_class, ctor, no_args);
+    let pinger = jni.new_object_a(env, ping_class, ctor, no_args);
     let ping_method = jni.get_method_id(env, ping_class, "ping", "(I)I");
     let seven: usize = jni.jvalues([7 as usize]);
-    let got: i32 = jni.call_int_method_a(env, pinger, ping_method, seven);
+    let got: i32 = jni.call_int_method_a(env, pinger.ref, ping_method, seven);
     log.warn("dextest: ping " + got.to_string());
     let field = jni.get_static_field_id(env, ping_class, "fern", "J");
     let stored: usize = jni.set_static_long_field(env, ping_class, field, 99 as usize);
     log.warn("dextest: field " + (jni.get_static_long_field(env, ping_class, field) as i64).to_string());
-    log.warn("dextest: string " + jni.string_of(env, jni.new_string(env, "Fern ü")));
+    log.warn("dextest: string " + jni.string_of(env, jni.new_string(env, "Fern ü").ref));
     let integer = jni.find_class(env, "java/lang/Integer");
-    let digits: usize = jni.jvalues([jni.new_string(env, "42")]);
-    let parsed: i32 = jni.call_static_int_method_a(env, integer, jni.get_static_method_id(env, integer, "parseInt", "(Ljava/lang/String;)I"), digits);
+    let digits: usize = jni.jvalues([jni.new_string(env, "42").ref]);
+    let parsed: i32 = jni.call_static_int_method_a(env, integer.borrow(), jni.get_static_method_id(env, integer.borrow(), "parseInt", "(Ljava/lang/String;)I"), digits);
     log.warn("dextest: parse " + parsed.to_string());
     let string_class = jni.find_class(env, "java/lang/String");
-    let value: usize = jni.call_static_object_method_a(env, string_class, jni.get_static_method_id(env, string_class, "valueOf", "(I)Ljava/lang/String;"), seven);
-    log.warn("dextest: value " + jni.string_of(env, value));
-    constructors(env, loader, load);
-    overloads(env, loader, load);
+    let value = jni.call_static_object_method_a(env, string_class.borrow(), jni.get_static_method_id(env, string_class.borrow(), "valueOf", "(I)Ljava/lang/String;"), seven);
+    log.warn("dextest: value " + jni.string_of(env, value.ref));
+    constructors(env, loader.ref, load);
+    overloads(env, loader.ref, load);
     jni.free_buffer(digits);
     jni.free_buffer(no_args);
     jni.free_buffer(name);

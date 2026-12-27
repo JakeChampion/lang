@@ -13,6 +13,10 @@ pub function (x: Activity) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Activity) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: Activity) as_context(): Context {
   return Context { ref: x.ref };
 }
@@ -73,6 +77,10 @@ pub function (x: PendingIntent) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: PendingIntent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: PendingIntent) as_parcelable(): Parcelable {
   return Parcelable { ref: x.ref };
 }
@@ -115,6 +123,10 @@ pub function (x: ContentResolver) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ContentResolver) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.ContentResolver and the IDs of its members.
 pub struct ContentResolverClass { class: jni.GlobalClass, id_delete: jni.MethodId, id_insert: jni.MethodId, id_open_output_stream: jni.MethodId, id_query: jni.MethodId }
 
@@ -141,14 +153,14 @@ pub function (c: ContentResolverClass) release(e: jni.Env): void {
 
 // android.content.ContentResolver.delete(Landroid/net/Uri;Ljava/lang/String;[Ljava/lang/String;)I
 pub function (c: ContentResolverClass) delete(e: jni.Env, self: ContentResolver, a0: Uri, a1: Option[string], a2: jni.Object): Result[i32, jni.JavaError] {
-  let s1 = 0 as usize;
+  let s1 = jni.Local { ref: 0 as usize };
   if let Some(t1) = a1 {
     s1 = jni.checked_string(e, t1)?;
   }
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.jvalue_set_int(args, 2, a2.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_delete, args);
   jni.free_buffer(args);
@@ -173,7 +185,7 @@ pub function (c: ContentResolverClass) open_output_stream(e: jni.Env, self: Cont
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_open_output_stream, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -184,7 +196,7 @@ pub function (c: ContentResolverClass) open_output_stream(e: jni.Env, self: Cont
 pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, a0: Uri, a1: jni.Object, a2: string, a3: jni.Object, a4: Option[string]): Result[Cursor, jni.JavaError] {
   let s2 = jni.checked_string(e, a2)?;
   defer jni.delete_local_ref(e, s2);
-  let s4 = 0 as usize;
+  let s4 = jni.Local { ref: 0 as usize };
   if let Some(t4) = a4 {
     s4 = jni.checked_string(e, t4)?;
   }
@@ -192,9 +204,9 @@ pub function (c: ContentResolverClass) query(e: jni.Env, self: ContentResolver, 
   let args = jni.jvalue_alloc(5);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
-  jni.jvalue_set_int(args, 2, s2);
+  jni.jvalue_set_int(args, 2, s2.ref);
   jni.jvalue_set_int(args, 3, a3.ref);
-  jni.jvalue_set_int(args, 4, s4);
+  jni.jvalue_set_int(args, 4, s4.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -210,6 +222,10 @@ pub function (x: ContentUris) is_null(): boolean {
 
 pub function (x: ContentUris) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ContentUris) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.ContentUris and the IDs of its members.
@@ -252,6 +268,10 @@ pub function (x: ContentValues) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ContentValues) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: ContentValues) as_parcelable(): Parcelable {
   return Parcelable { ref: x.ref };
 }
@@ -279,7 +299,7 @@ pub function (c: ContentValuesClass) release(e: jni.Env): void {
 // android.content.ContentValues.<init>()V
 pub function (c: ContentValuesClass) new(e: jni.Env): Result[ContentValues, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ContentValues { ref: got });
@@ -292,8 +312,8 @@ pub function (c: ContentValuesClass) put(e: jni.Env, self: ContentValues, a0: st
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   jni.invoke(e, 9, self.ref, c.id_put, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -309,6 +329,10 @@ pub function (x: Context) is_null(): boolean {
 
 pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.Context and the IDs of its members.
@@ -349,6 +373,10 @@ pub function (x: Intent) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Intent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: Intent) as_parcelable(): Parcelable {
   return Parcelable { ref: x.ref };
 }
@@ -386,8 +414,8 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -419,7 +447,7 @@ pub function (c: IntentClass) put_extra(e: jni.Env, self: Intent, a0: string, a1
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra, args);
   jni.free_buffer(args);
@@ -432,7 +460,7 @@ pub function (c: IntentClass) set_type(e: jni.Env, self: Intent, a0: string): Re
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_type, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -448,6 +476,10 @@ pub function (x: IntentSender) is_null(): boolean {
 
 pub function (x: IntentSender) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: IntentSender) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: IntentSender) as_parcelable(): Parcelable {
@@ -478,6 +510,10 @@ pub function (x: Cursor) is_null(): boolean {
 
 pub function (x: Cursor) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Cursor) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.database.Cursor and the IDs of its members.
@@ -541,6 +577,10 @@ pub function (x: Uri) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Uri) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: Uri) as_parcelable(): Parcelable {
   return Parcelable { ref: x.ref };
 }
@@ -571,6 +611,10 @@ pub function (x: Parcelable) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Parcelable) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.os.Parcelable and the IDs of its members.
 pub struct ParcelableClass { class: jni.GlobalClass }
 
@@ -595,6 +639,10 @@ pub function (x: MediaStore) is_null(): boolean {
 
 pub function (x: MediaStore) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaStore) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.provider.MediaStore and the IDs of its members.
@@ -644,6 +692,10 @@ pub function (x: MediaStore_Audio_Media) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaStore_Audio_Media) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.provider.MediaStore.Audio.Media and the IDs of its members.
 pub struct MediaStore_Audio_MediaClass { class: jni.GlobalClass, id_get_content_uri: jni.StaticMethodId }
 
@@ -667,7 +719,7 @@ pub function (c: MediaStore_Audio_MediaClass) get_content_uri(e: jni.Env, a0: st
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_content_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -683,6 +735,10 @@ pub function (x: MediaStore_Downloads) is_null(): boolean {
 
 pub function (x: MediaStore_Downloads) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaStore_Downloads) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.provider.MediaStore.Downloads and the IDs of its members.
@@ -708,7 +764,7 @@ pub function (c: MediaStore_DownloadsClass) get_content_uri(e: jni.Env, a0: stri
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_content_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -724,6 +780,10 @@ pub function (x: MediaStore_Files) is_null(): boolean {
 
 pub function (x: MediaStore_Files) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaStore_Files) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.provider.MediaStore.Files and the IDs of its members.
@@ -749,7 +809,7 @@ pub function (c: MediaStore_FilesClass) get_content_uri(e: jni.Env, a0: string):
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_content_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -765,6 +825,10 @@ pub function (x: MediaStore_Images_Media) is_null(): boolean {
 
 pub function (x: MediaStore_Images_Media) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaStore_Images_Media) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.provider.MediaStore.Images.Media and the IDs of its members.
@@ -790,7 +854,7 @@ pub function (c: MediaStore_Images_MediaClass) get_content_uri(e: jni.Env, a0: s
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_content_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -806,6 +870,10 @@ pub function (x: MediaStore_Video_Media) is_null(): boolean {
 
 pub function (x: MediaStore_Video_Media) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: MediaStore_Video_Media) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.provider.MediaStore.Video.Media and the IDs of its members.
@@ -831,7 +899,7 @@ pub function (c: MediaStore_Video_MediaClass) get_content_uri(e: jni.Env, a0: st
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_get_content_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -847,6 +915,10 @@ pub function (x: OutputStream) is_null(): boolean {
 
 pub function (x: OutputStream) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: OutputStream) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.io.OutputStream and the IDs of its members.
@@ -901,6 +973,10 @@ pub function (x: CharSequence) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: CharSequence) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.CharSequence and the IDs of its members.
 pub struct CharSequenceClass { class: jni.GlobalClass }
 
@@ -925,6 +1001,10 @@ pub function (x: Collections) is_null(): boolean {
 
 pub function (x: Collections) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Collections) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.Collections and the IDs of its members.
@@ -966,6 +1046,10 @@ pub function (x: Collection) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Collection) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.util.Collection and the IDs of its members.
 pub struct CollectionClass { class: jni.GlobalClass }
 
@@ -990,6 +1074,10 @@ pub function (x: List) is_null(): boolean {
 
 pub function (x: List) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: List) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 pub function (x: List) as_collection(): Collection {

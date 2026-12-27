@@ -134,7 +134,7 @@ function load(e: jni.Env, c: bindings.Classes, context: bindings.Context, name: 
 
 // A Java string for a CharSequence parameter.
 function text(e: jni.Env, value: string): Result[jni.Object, jni.JavaError] {
-  return Ok(jni.Object { ref: jni.checked_string(e, value)? });
+  return Ok(jni.Object { ref: jni.checked_string(e, value)?.ref });
 }
 
 // Starts the foreground service `class`, the Java name of the app's @jni
@@ -439,8 +439,8 @@ function media_style(e: jni.Env, c: bindings.Classes, context: bindings.Context,
   if (compact > 0) {
     let positions = jni.new_int_array(e, compact);
     jni.check(e)?;
-    jni.set_int_array_region(e, positions, 0, [0, 1, 2].take(compact));
-    let updated = c.notification_media_style.set_show_actions_in_compact_view(e, style, jni.Object { ref: positions })?;
+    jni.set_int_array_region(e, positions.ref, 0, [0, 1, 2].take(compact));
+    let updated = c.notification_media_style.set_show_actions_in_compact_view(e, style, jni.Object { ref: positions.ref })?;
   }
   let styled = c.notification_builder.set_style(e, builder, style.object())?;
   let icon = c.notification_builder.set_small_icon(e, builder, bindings.R_DRAWABLE_ic_media_play)?;
