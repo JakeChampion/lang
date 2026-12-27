@@ -27550,29 +27550,38 @@ function ocl_merge(into: OclCapture[], from: OclCapture[]): OclCapture[] {
   if (into.len() == 0 && from.len() == 1) {
     return from;
   }
-  let names: string[] = [];
-  for old in into {
-    names = names.append(old.name);
+  // The last loan of each bucket, and the loan before each one in its bucket.
+  let heads = util.minus_ones(util.bucket_count(into.len() + from.len()));
+  let prior: i32[] = [];
+  for k in 0..into.len() {
+    let b = ocl_bucket(into[k], heads.len() - 1);
+    prior = prior.append(heads[b]);
+    heads = heads.with(b, k);
   }
-  let held = util.name_index(names);
   for capture in from {
-    if (!ocl_held(held, into, capture)) {
+    let b = ocl_bucket(capture, heads.len() - 1);
+    if (!ocl_held(heads[b], prior, into, capture)) {
+      prior = prior.append(heads[b]);
+      heads = heads.with(b, into.len());
       into = into.append(capture);
-      held = util.grown(held, capture.name);
     }
   }
   return into;
 }
 
-// `loans` has a loan with the key of `c`. `held` has the name of each loan.
-function ocl_held(held: util.NameIndex, loans: OclCapture[], c: OclCapture): boolean {
-  let i = held.chain(c.name);
+// The loans of one record have the same name, and their paths differ.
+function ocl_bucket(c: OclCapture, mask: i32): i32 {
+  return __str_hash(c.source, __str_hash(c.result, __str_hash(c.name, 0))) & mask;
+}
+
+// `loans` has a loan with the key of `c` in the bucket that ends at `i`.
+function ocl_held(i: i32, prior: i32[], loans: OclCapture[], c: OclCapture): boolean {
   while (i >= 0) {
     let l = loans[i];
-    if (l.name == c.name && l.result == c.result && l.source == c.source && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
+    if (l.source == c.source && l.name == c.name && l.result == c.result && l.direct == c.direct && l.wide == c.wide && l.lent == c.lent) {
       return true;
     }
-    i = held.next[i];
+    i = prior[i];
   }
   return false;
 }
