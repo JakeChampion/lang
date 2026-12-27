@@ -2165,7 +2165,7 @@ function kerned(f: Font, r: Run, l: Lookup, a: Apply, k: Kerns): (Run, boolean) 
     if (g2 < 0 || !pairs_directly(r, states, a, j, g2)) {
       j = far_pair(f, r, l, a, i);
       if (j < 0) {
-          continue;
+        continue;
       }
       g2 = gs[j];
     }

@@ -260,20 +260,19 @@ function reads(b: ssa.SBlock, at: i32[], reached: boolean[], v: i32, phi: i32): 
 // makes such a phi, and so do the arms of a branch.
 function grown_in_loop(g: ssa.SFunc, phi: i32, dom: ssadeps.Dom, hi: i32): boolean {
   let held: i32[] = [phi];
-  let next = 0;
-  while (next < held.len()) {
-    let v = held[next];
-    next += 1;
+  let seen = 0;
+  while (seen < held.len()) {
+    seen = held.len();
     for i in 0..g.blocks.len() {
       if (!ssadeps.dom_holds(dom, i, hi)) {
         continue;
       }
       for ins in g.blocks[i].insts {
         if (ins.kind_tag == ssa.PHI) {
-          if (util.has_i32(ins.args, v) && !util.has_i32(held, ins.result)) {
+          if (ins.args.any((v: i32): boolean => util.has_i32(held, v)) && !util.has_i32(held, ins.result)) {
             held = held.append(ins.result);
           }
-        } else if (ins.args.len() > 0 && ins.args[0] == v && grows(ins)) {
+        } else if (ins.args.len() > 0 && grows(ins) && util.has_i32(held, ins.args[0])) {
           return true;
         }
       }
