@@ -1,0 +1,154 @@
+import "std/android";
+import "std/android/draw";
+import "std/array";
+import "std/string";
+import "std/test";
+import "./board";
+import "./keys";
+import "./reader";
+import "./recognizer";
+import "./theme";
+
+function after(msgs: board.Msg[]): board.Model {
+  let m = board.start();
+  for msg in msgs {
+    m = board.update(m, msg).0;
+  }
+  return m;
+}
+
+function shown(m: board.Model, hints: string[], popup: keys.Popup): android.AccessItem[] {
+  return reader.items(m, hints, popup, 1080, 720);
+}
+
+// The names of the items of `m`, with " / " between two of them.
+function names(m: board.Model, hints: string[]): string {
+  return shown(m, hints, keys.no_popup()).map((it: android.AccessItem): string => it.text).join(" / ");
+}
+
+function test_names(): test.TestOutcome {
+  let got = names(after([]), ["the", "then"]);
+  return test.assert_eq(got, "q / w / e / r / t / y / u / i / o / p / a / s / d / f / g / h / j / k / l / Shift / z / x / c / v / b / n / m / Delete / Digits and marks / , / Emoji / Space / . / enter / Menu / Clipboard / Dictate / the / then");
+}
+
+// Each state of the keyboard: no item without a name, no two items with
+// one id, and each key where the view draws it.
+function test_states(): test.TestOutcome {
+  let on = after([board.Pressed(keys.Mic), board.Heard(recognizer.Partial("a"))]);
+  let states = [
+    after([]),
+    after([board.Pressed(keys.Marks)]),
+    after([board.Pressed(keys.Marks), board.Pressed(keys.More)]),
+    after([board.Pressed(keys.Faces)]),
+    after([board.Pressed(keys.Faces), board.Pressed(keys.Tab(2))]),
+    after([board.Copied("a text"), board.Pressed(keys.Clips)]),
+    after([board.Pressed(keys.Menu)]),
+    after([board.Pressed(keys.Mic)]),
+    on,
+  ];
+  for n in 0..states.len() {
+    let m = states[n];
+    let buttons = m.buttons(1080, 720);
+    let ids: i32[] = [];
+    for it in shown(m, m.offers(), keys.no_popup()) {
+      if (it.text == "" || ids.contains(it.id) || it.w <= 0 || it.h <= 0) {
+        return test.fail("the state " + n.to_string() + " has the wrong item " + it.id.to_string() + " \"" + it.text + "\"");
+      }
+      if let reader.Button(k) = reader.part_of(it.id) {
+        let Some(b) = reader.button(buttons, k) else {
+          return test.fail("no button has the id " + it.id.to_string());
+        };
+        if (b.rect.x != it.x || b.rect.y != it.y) {
+          return test.fail("the item " + it.text + " is not at its key");
+        }
+      }
+      ids = ids.append(it.id);
+    }
+  }
+  return test.pass();
+}
+
+function test_words(): test.TestOutcome {
+  let menu = names(after([board.Pressed(keys.Menu)]), []);
+  let faces = names(after([board.Pressed(keys.Faces), board.Pressed(keys.Tab(2))]), []);
+  let locked = names(after([board.Pressed(keys.Shift), board.Pressed(keys.Shift)]), []);
+  let talk = names(after([board.Pressed(keys.Mic)]), []);
+  let clips = names(after([board.Copied("a text"), board.Pressed(keys.Clips)]), []);
+  let got = [menu.contains("Theme of the keyboard, dark"), menu.contains("Close the menu"), faces.contains("People, shown"), faces.contains("Flags"), locked.contains("Shift, "), talk.contains("Cancel the dictation"), talk.contains("starting"), clips.contains("a text"), clips.contains("Clipboard, shown")];
+  return test.assert_eq(got.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "111111111");
+}
+
+// The actions of the item with the text `text`.
+function actions_of(items: android.AccessItem[], text: string): i32 {
+  for it in items {
+    if (it.text == text) {
+      return it.actions;
+    }
+  }
+  return -1;
+}
+
+function test_actions(): test.TestOutcome {
+  let typed = shown(after([]), ["word"], keys.no_popup());
+  let long = android.ACCESS_CLICK + android.ACCESS_KEY + android.ACCESS_LONG_CLICK;
+  let got = [actions_of(typed, "e") == long, actions_of(typed, "Space") == android.ACCESS_CLICK + android.ACCESS_KEY, actions_of(typed, "Dictate") == android.ACCESS_CLICK, actions_of(typed, "word") == android.ACCESS_CLICK + android.ACCESS_LONG_CLICK];
+  return test.assert_eq(got.map((b: boolean): string => if (b) { "1" } else { "0" }).join(""), "1111");
+}
+
+// The cells of a long touch are the last items, over the keys.
+function test_cells(): test.TestOutcome {
+  let m = after([]);
+  let buttons = m.buttons(1080, 720);
+  let e = buttons[2].rect;
+  let popup = keys.held(1080, buttons, e.x as f32, e.y as f32);
+  let items = shown(m, [], popup);
+  let last = items[items.len() - 1];
+  return match (reader.part_of(last.id)) {
+    reader.Cell(k) => test.assert_true(popup.cells.len() > 1 && k == popup.cells.len() - 1 && last.text == popup.cells[k].label),
+    _ => test.fail("the last item is not a cell"),
+  };
+}
+
+// The relative luminance of the color `c`, as WCAG gives it.
+function luminance(c: i32): f64 {
+  let total = 0.0;
+  for (shift, part) in [(0, 0.2126), (8, 0.7152), (16, 0.0722)] {
+    let v = (c >> shift & 255) as f64 / 255.0;
+    total += part * (if (v <= 0.04045) { v / 12.92 } else { ((v + 0.055) / 1.055).pow(2.4) });
+  }
+  return total;
+}
+
+function contrast(a: i32, b: i32): f64 {
+  let (x, y) = (luminance(a), luminance(b));
+  return (x.max(y) + 0.05) / (x.min(y) + 0.05);
+}
+
+// The colors of each label and of what is behind it, in the two themes. A
+// text needs a contrast of 4.5, and an icon or a mark needs 3.
+function test_contrast(): test.TestOutcome {
+  for t in [theme.dark(), theme.light()] {
+    let texts = [("a letter", t.ink, t.key), ("a key that is not for text", t.ink, t.raised), ("a cell", t.ink, t.edge), ("the selected cell", t.back, t.ink), ("a suggestion", t.ink, t.back), ("the second letter of a key", t.dim, t.key), ("a setting that is on", t.ink, t.on), ("the value of a setting that is on", t.dim, t.on), ("a setting that is off", t.ink, t.off), ("the value of a setting that is off", t.dim, t.off), ("the Stop key", t.on_live, t.live), ("the Cancel key", t.dim, t.back)];
+    let marks = [("the state of a dictation", t.live, t.back), ("the microphone", t.live, t.key)];
+    for (list, least) in [(texts, 4.5), (marks, 3.0)] {
+      for (what, ink, back) in list {
+        let got = contrast(ink, back);
+        if (got < least) {
+          return test.fail(what + " has a contrast of " + got.to_string() + " in the " + (if (t.light) { "light" } else { "dark" }) + " theme");
+        }
+      }
+    }
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("dictate reader");
+  r = r.it("each key and each suggestion has a name", test_names);
+  r = r.it("the items of each state are at their keys", test_states);
+  r = r.it("the words for the keys that show no text", test_words);
+  r = r.it("the actions of the keys", test_actions);
+  r = r.it("the cells of a long touch are over the keys", test_cells);
+  r = r.it("each label has enough contrast in the two themes", test_contrast);
+  return r.finish();
+}

@@ -7,7 +7,8 @@ It installs the keyboard and the to-do app, which has a text field. It
 starts the activity of the keyboard and requires its page. Then it selects
 the keyboard as the input method and taps the text field of the to-do
 app. It finds the keys by the red label of the microphone key. It taps the
-keys H, I and space, and then the microphone key. The app has no
+keys H, I and space. An accessibility service must then find a node for
+each key at its place. The check taps the microphone key. The app has no
 permission for the microphone then, so the check requires that no
 dictation starts. It grants the permission and taps the microphone key
 again. The stub recognizer gives its words while the microphone of the
@@ -109,6 +110,27 @@ def unfold(out, width, height):
         fail("the keys did not come back at the first size of the screen")
 
 
+def named(out, want):
+    """An accessibility service reads the keys: uiautomator dumps each
+    window, and each name of `want` must have a node that holds its place."""
+    adb("shell", "uiautomator", "dump", "--windows", "/sdcard/dictate-ui.xml", check=False)
+    tree = adb("exec-out", "cat", "/sdcard/dictate-ui.xml", check=False)
+    with open(f"{out}/keys.xml", "w") as f:
+        f.write(tree)
+    if PACKAGE not in tree:
+        fail("the accessibility tree has no window of the keyboard")
+        return
+    places = {}
+    for node in re.findall(r"<node [^>]*>", tree):
+        text = re.search(r' text="([^"]*)"', node)
+        box = re.search(r'bounds="\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]"', node)
+        if PACKAGE in node and text and box:
+            places.setdefault(text.group(1), []).append([int(n) for n in box.groups()])
+    for name, (x, y) in want.items():
+        if not any(l <= x < r and t <= y < b for l, t, r, b in places.get(name, [])):
+            fail(f"no node {name!r} at {x},{y}: {places.get(name)}")
+
+
 def type_and_dictate(out):
     adb("shell", "am", "start", "-W", "-n", TODO + "/android.app.NativeActivity")
     x = y = n = 0
@@ -145,6 +167,7 @@ def type_and_dictate(out):
     tap(*key_at(width, view_top, view_h, 0, 15))  # I
     tap(*key_at(width, view_top, view_h, 3, 10))  # space
     screen(out, "typed")
+    named(out, {"h": key_at(width, view_top, view_h, 1, 12), "i": key_at(width, view_top, view_h, 0, 15), "Space": key_at(width, view_top, view_h, 3, 10), "Dictate": (mx, my)})
 
     # With no permission the keys for text stay, with a line in the strip.
     tap(mx, my)

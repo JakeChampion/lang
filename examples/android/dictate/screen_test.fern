@@ -133,7 +133,7 @@ function test_clip_keys(): test.TestOutcome {
   let (pinned, _) = board.update(m, board.Held(0));
   paint(f, pinned, 0);
   let pin = look.Rect { ...key, x: key.x + key.w - key.h, w: key.h };
-  if (count(f, pin, look.muted()) == 0) {
+  if (count(f, pin, theme.dark().dim) == 0) {
     return test.fail("a kept text has no pin");
   }
   let shown = screen.preview("a\nb\tc" + "x".repeat(100));
@@ -156,7 +156,7 @@ function test_popup(): test.TestOutcome {
   let corner = look.Rect { x: e.x + e.w / 2, y: e.y, w: e.w / 2, h: e.h / 2 };
   let a = button(m, "a");
   let a_corner = look.Rect { x: a.x + a.w / 2, y: a.y, w: a.w / 2, h: a.h / 2 };
-  let cells = [found.pick > 0, count(f, picked, look.ink()) > picked.w * picked.h / 2, count(f, other, look.outline()) > other.w * other.h / 2, count(f, corner, look.muted()) > 0, count(f, a_corner, look.muted()) == 0];
+  let cells = [found.pick > 0, count(f, picked, look.ink()) > picked.w * picked.h / 2, count(f, other, look.outline()) > other.w * other.h / 2, count(f, corner, theme.dark().dim) > 0, count(f, a_corner, theme.dark().dim) == 0];
   let (once, _) = board.update(m, board.Pressed(keys.Shift));
   let (locked, _) = board.update(once, board.Pressed(keys.Shift));
   let shift = button(m, "shift");

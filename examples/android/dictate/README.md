@@ -96,7 +96,7 @@ adb shell ime set dev.fern.dictate/.Keys
 Run the tests on the computer:
 
 ```sh
-for t in transcript board keys screen endpoint; do
+for t in transcript board keys reader screen endpoint; do
   fern -o "$t" "examples/android/dictate/${t}_test.fern" && "./$t"
 done
 ```
@@ -559,6 +559,26 @@ These keys have limits:
   editor that ignores those events does not move its cursor.
 - No test runs a long touch or a move of a real finger. The tests give
   the functions of `keys.fern` and `board.fern` the places and the keys.
+
+## A screen reader
+
+A screen reader, such as TalkBack, finds each key, each suggestion and each
+cell of a long touch, with its name and its place. It says the key under the
+finger. The settings of TalkBack tell when the key types: when the finger
+goes up, or at a double tap. On Android 9, each key needs a double tap.
+
+- A long click of the screen reader on a letter opens the cells of a long
+  touch, and the next click types one of them.
+- A long click on a learned word forgets it. A long click on a text of the
+  clipboard keeps it, or releases it.
+- While a dictation runs, the line of its state is an item too.
+- A second click on the tab of a group of emoji shows the next page of the
+  group.
+
+`reader.fern` gives the names and the actions, and `std/android/ime/access`
+gives them to Android. `reader_test.fern` checks them, and it checks the
+contrast of the colors of the two themes: 4.5 for a text and 3 for a mark,
+as WCAG 2.2 asks.
 
 ## Capitals and the full stop
 

@@ -150,3 +150,10 @@ func TestAndroidDictateApk(t *testing.T) {
 		t.Errorf("the manifest names %d permissions, want the microphone, the contacts and the bind permission only", n)
 	}
 }
+
+// reader_test.fern checks what a screen reader finds on the keyboard: the
+// name, the place and the actions of each item, and the contrast of the
+// colors of the two themes.
+func TestAndroidDictateReader(t *testing.T) {
+	runAppSuite(t, dictateApp, "reader_test.fern")
+}

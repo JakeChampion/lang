@@ -1,0 +1,117 @@
+// What a screen reader finds on the keyboard: one item for each key, for
+// each suggestion, for each cell above a key, and for the line of the state.
+import "std/android";
+import "std/array";
+import "std/string";
+import "../look";
+import "./board";
+import "./emoji";
+import "./keys";
+import "./settings";
+
+// The id of the line of the state, of the first suggestion, and of the
+// first cell above a key. A key has its index as its id.
+const STATE: i32 = 900;
+
+const HINT: i32 = 1000;
+
+const CELL: i32 = 2000;
+
+// What an item is, from its id.
+pub enum Part { Button(i32), Hint(i32), Cell(i32), State }
+
+pub function part_of(id: i32): Part {
+  if (id >= CELL) {
+    return Cell(id - CELL);
+  }
+  if (id >= HINT) {
+    return Hint(id - HINT);
+  }
+  return if (id == STATE) { State } else { Button(id) };
+}
+
+const GROUPS: string[] = ["Recent emoji", "Smileys", "People", "Animals and nature", "Food", "Travel", "Activities", "Symbols", "Flags"];
+
+// The words that the screen reader says for the key `b`. It has its own
+// words for a letter, for a mark and for an emoji.
+pub function name(b: keys.Button, m: board.Model): string {
+  return match (b.key) {
+    keys.Shift => if (m.lock) { "Shift, locked" } else if (m.capital()) { "Shift, on" } else { "Shift" },
+    keys.Delete => "Delete",
+    keys.Space => "Space",
+    keys.Mic => "Dictate",
+    keys.Marks => "Digits and marks",
+    keys.More => "More marks",
+    keys.Letters => "Letters",
+    keys.Stop => "Stop and type",
+    keys.Cancel => "Cancel the dictation",
+    keys.Faces => "Emoji",
+    keys.Tab(k) => GROUPS[k] + (if (m.tab() == k) { ", shown" } else { "" }),
+    keys.Clips => "Clipboard" + (if (m.pasting) { ", shown" } else { "" }),
+    keys.Clip(k) => (if (k < m.kept.len()) { "Kept text, " } else { "" }) + b.label,
+    keys.Forget => "Clear the clipboard",
+    keys.Menu => if (m.menu) { "Close the menu" } else { "Menu" },
+    keys.Setting(k) => settings.name(k) + ", " + m.prefs.value(k),
+    keys.Hand(_) => "Keys at the " + b.label,
+    _ => b.label,
+  };
+}
+
+// The actions of the key `b`: a long click where a long touch does more
+// than a tap.
+function actions(b: keys.Button): i32 {
+  let typed = android.ACCESS_CLICK + android.ACCESS_KEY;
+  return match (b.key) {
+    keys.Letter(_) => with_long(b, typed),
+    keys.Mark(_) => with_long(b, typed),
+    keys.Emoji(_) => with_long(b, typed),
+    keys.Shift => typed,
+    keys.Delete => typed,
+    keys.Space => typed,
+    keys.Enter => typed,
+    keys.Marks => typed,
+    keys.More => typed,
+    keys.Letters => typed,
+    keys.Clip(_) => android.ACCESS_CLICK + android.ACCESS_LONG_CLICK,
+    _ => android.ACCESS_CLICK,
+  };
+}
+
+function with_long(b: keys.Button, typed: i32): i32 {
+  return if (keys.alternates(b.key).len() > 0) { typed + android.ACCESS_LONG_CLICK } else { typed };
+}
+
+function item(id: i32, r: look.Rect, text: string, actions: i32): android.AccessItem {
+  return android.AccessItem { id: id, x: r.x, y: r.y, w: r.w, h: r.h, text: text, actions: actions };
+}
+
+// The items of the state `m`, on a view of `w` by `h` pixels above the
+// system bar. `popup` has the cells of a long touch. They come last, because
+// they cover other keys.
+pub function items(m: board.Model, hints: string[], popup: keys.Popup, w: i32, h: i32): android.AccessItem[] {
+  let shape = m.shape(w, h);
+  let out: android.AccessItem[] = [];
+  let shown = m.buttons(w, h);
+  for k in 0..shown.len() {
+    out = out.append(item(k, shown[k].rect, name(shown[k], m), actions(shown[k])));
+  }
+  let status = m.status();
+  if (status.len() > 0) {
+    out = out.append(item(STATE, shape.moved(keys.middle(shape.w, h)), status.to_ascii_lower(), 0));
+  } else {
+    for k in 0..hints.len() {
+      let act = android.ACCESS_CLICK + android.ACCESS_LONG_CLICK;
+      out = out.append(item(HINT + k, shape.moved(keys.hint_rect(shape.w, h, hints.len(), k)), hints[k], act));
+    }
+  }
+  for k in 0..popup.cells.len() {
+    let cell = popup.cells[k];
+    out = out.append(item(CELL + k, cell.rect, cell.label, android.ACCESS_CLICK + android.ACCESS_KEY));
+  }
+  return out;
+}
+
+// The button that the item `k` shows, or None.
+pub function button(shown: keys.Button[], k: i32): Option[keys.Button] {
+  return if (k >= 0 && k < shown.len()) { Some(shown[k]) } else { None };
+}
