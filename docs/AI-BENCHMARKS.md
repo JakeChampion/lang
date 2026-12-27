@@ -216,6 +216,26 @@ one core.
 Qwen3-1.7B writes 5.0 tokens for each second on two cores and 7.0 on three.
 #21309 has the measurement on a phone.
 
+### A long prompt
+
+The attention reads each key and each value of the cache for each token.
+Thus a long conversation is slower than a short one (#21385). This record
+is for a prompt of 1,010 tokens: a system message of 40 rules, and one
+question. The computer is the x86-64 container with 4 cores, on
+2026-12-26. Each figure is tokens for each second, from one run.
+
+| Model | Prompt of 19 tokens, answer | Prompt of 1,010 tokens | Its answer |
+| --- | --- | --- | --- |
+| Qwen3-0.6B Q8_0, before | 27.3 | 13.2 | 5.1 |
+| Qwen3-0.6B Q8_0, after | 26.8 | 22.6 | 8.2 |
+| Qwen3-1.7B Q8_0, before | 11.6 | 9.1 | 4.6 |
+| Qwen3-1.7B Q8_0, after | 11.8 | 12.1 | 6.2 |
+
+"After" has `tensor.add_weighted`, which adds the values of a head with 4
+lanes for 32 keys at a time. The tokens of each answer did not change.
+The attention still uses one core, and two query heads each read the keys
+that they share.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

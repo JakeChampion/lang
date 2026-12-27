@@ -733,6 +733,7 @@ field_read_off_a_call_through_a_function_field       0
 field_stays_live_before_a_method_call_on_its_owner   0
 fip_range_for_and_value_blocks                       0
 fizzbuzz                                             0
+flat_array_of_usize_records                          0
 float_arith_ops                                      0
 float_bit_reinterpret                                0
 float_negation_keeps_the_sign_of_zero                0
@@ -1222,6 +1223,7 @@ own_literal_takes_local_at_last_use                  0
 own_local_destructured_at_last_use                   0
 own_local_moved_into_exit                            0
 own_local_rebound_on_every_branch                    0
+own_local_rebuilt_from_its_own_parts                 0
 own_loop_takes_and_rebinds_each_round                0
 own_param_alias_after_self_update                    0
 own_param_array_move                                 0

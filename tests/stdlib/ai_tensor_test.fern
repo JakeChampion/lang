@@ -60,6 +60,35 @@ function test_dot(): test.TestOutcome {
   return test.assert_eq(bad.join(", "), "");
 }
 
+// The first width and count for which `add_weighted` does not give the
+// bits of the loop over the runs in sequence, or "same".
+function weighted_difference(): string {
+  let step = 45;
+  let weights = values(70, 5);
+  let v = values(70 * step, 9);
+  for count in [0, 1, 31, 32, 33, 70] {
+    for width in 1..41 {
+      let want = values(3 + width + 2, 21);
+      for n in 0..count {
+        for i in 0..width {
+          want = want.with(3 + i, want[3 + i] + weights[n] * v[4 + n * step + i]);
+        }
+      }
+      let got = tensor.add_weighted(values(3 + width + 2, 21), 3, v, 4, step, weights, count, width);
+      for i in 0..want.len() {
+        if (got[i] != want[i]) {
+          return "width " + width.to_string() + " count " + count.to_string() + " value " + i.to_string();
+        }
+      }
+    }
+  }
+  return "same";
+}
+
+function test_add_weighted(): test.TestOutcome {
+  return test.assert_eq(weighted_difference(), "same");
+}
+
 function test_linear(): test.TestOutcome {
   let w = tensor.of([5, 19], values(5 * 19, 23));
   let x = values(3 * 19, 5);
@@ -522,6 +551,7 @@ function test_blocks_ends(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/ai/tensor");
   r = r.it("dot is the sum in order within its bound, for each count", test_dot);
+  r = r.it("add_weighted gives the bits of the loop over the runs, for each width and count", test_add_weighted);
   r = r.it("linear gives the rows of NumPy", test_linear);
   r = r.it("a row of linear does not change with the rows that are with it", test_linear_groups);
   r = r.it("gelu gives 0 and not a subnormal value", test_gelu_small);

@@ -1,0 +1,161 @@
+// Tests of actions.fern with no phone: the arguments of each function,
+// its intent, the line for a person, and the text that the model reads.
+import "std/ai/chat";
+import "std/android/intents";
+import "std/test";
+import "./actions";
+import "./tools";
+
+function extra(e: intents.Extra): string {
+  return match (e) {
+    intents.Text(name, value) => name + "=" + value,
+    intents.Whole(name, value) => name + "=" + value.to_string(),
+    intents.Flag(name, value) => name + "=" + value.to_string(),
+  };
+}
+
+// The intent of the function `name` with the argument `text` on one line.
+function intent(name: string, text: string): string {
+  return match (actions.of(name, text)) {
+    Some(a) => a.action.replace("android.intent.action.", "") + " [" + a.uri + "] " + a.extras.map(extra).join(" ").replace("android.intent.extra.alarm.", ""),
+    None => "none",
+  };
+}
+
+// The use of the call of `name` with the JSON arguments `arguments`, and
+// its line.
+function used(name: string, arguments: string): string {
+  let calls = chat.calls("<tool_call>\n{\"name\": \"" + name + "\", \"arguments\": {" + arguments + "}}\n</tool_call>");
+  return match (tools.use_of(calls[0])) {
+    Some(u) => u.text.replace("\n", "/") + " -> " + tools.label(u),
+    None => "no use",
+  };
+}
+
+function test_timer(): test.TestOutcome {
+  let got = [
+    intent(actions.TIMER, "10"),
+    intent(actions.TIMER, "0.5"),
+    intent(actions.TIMER, "90 minutes"),
+    intent(actions.TIMER, "0"),
+    intent(actions.TIMER, "2000"),
+    intent(actions.TIMER, "soon"),
+    used(actions.TIMER, "\"minutes\": 10"),
+    used(actions.TIMER, "\"minutes\": \"1.5\""),
+    used(actions.TIMER, "\"minutes\": \"1\""),
+    used(actions.TIMER, "\"length\": \"1\""),
+  ];
+  let want = [
+    "SET_TIMER [] LENGTH=600 SKIP_UI=false",
+    "SET_TIMER [] LENGTH=30 SKIP_UI=false",
+    "SET_TIMER [] LENGTH=5400 SKIP_UI=false",
+    "none",
+    "none",
+    "none",
+    "10 -> Timer: 10 minutes",
+    "1.5 -> Timer: 1 minutes 30 seconds",
+    "1 -> Timer: 1 minute",
+    "no use",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_alarm(): test.TestOutcome {
+  let got = [
+    intent(actions.ALARM, "07:30"),
+    intent(actions.ALARM, "7:05 pm"),
+    intent(actions.ALARM, "12 am"),
+    intent(actions.ALARM, "12:15 PM"),
+    intent(actions.ALARM, "at 6.45 a.m."),
+    intent(actions.ALARM, "19:30:00"),
+    intent(actions.ALARM, "25:00"),
+    intent(actions.ALARM, "7:75"),
+    intent(actions.ALARM, "morning"),
+    used(actions.ALARM, "\"time\": \"6:5\""),
+  ];
+  let want = [
+    "SET_ALARM [] HOUR=7 MINUTES=30 SKIP_UI=false",
+    "SET_ALARM [] HOUR=19 MINUTES=5 SKIP_UI=false",
+    "SET_ALARM [] HOUR=0 MINUTES=0 SKIP_UI=false",
+    "SET_ALARM [] HOUR=12 MINUTES=15 SKIP_UI=false",
+    "SET_ALARM [] HOUR=6 MINUTES=45 SKIP_UI=false",
+    "SET_ALARM [] HOUR=19 MINUTES=30 SKIP_UI=false",
+    "none",
+    "none",
+    "none",
+    "6:5 -> Alarm: 06:05",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_map(): test.TestOutcome {
+  let got = [intent(actions.MAP, "Leeds station & café"), used(actions.MAP, "\"place\": \"Leeds station\"")];
+  let want = ["VIEW [geo:0,0?q=Leeds%20station%20%26%20caf%C3%A9] ", "Leeds station -> Map: Leeds station"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_numbers(): test.TestOutcome {
+  let got = [
+    intent(actions.DIAL, "+44 (113) 555-0100"),
+    intent(actions.DIAL, "*100#"),
+    intent(actions.DIAL, "my sister"),
+    intent(actions.DIAL, "12"),
+    intent(actions.MESSAGE, actions.message_text("0113 555 0100", "I am late.\nStart without me.")),
+    intent(actions.MESSAGE, actions.message_text("", "Hello")),
+    intent(actions.MESSAGE, actions.message_text("Maya", "Hello")),
+    used(actions.DIAL, "\"number\": \"555 0100\""),
+    used(actions.MESSAGE, "\"number\": \"555 0100\", \"text\": \"On my way\""),
+    used(actions.MESSAGE, "\"text\": \"On my way\""),
+    used(actions.MESSAGE, "\"number\": \"555 0100\""),
+  ];
+  let want = [
+    "DIAL [tel:%2B441135550100] ",
+    "DIAL [tel:%2A100%23] ",
+    "none",
+    "none",
+    "SENDTO [smsto:01135550100] sms_body=I am late.\nStart without me.",
+    "SENDTO [smsto:] sms_body=Hello",
+    "none",
+    "555 0100 -> Call: 555 0100",
+    "555 0100/On my way -> Message to 555 0100: On my way",
+    "/On my way -> Message: On my way",
+    "no use",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_done(): test.TestOutcome {
+  let yes = (a: actions.Action): boolean => true;
+  let no = (a: actions.Action): boolean => false;
+  let got = [
+    actions.done(actions.TIMER, "10", yes),
+    actions.done(actions.TIMER, "10", no),
+    actions.done(actions.TIMER, "soon", yes),
+    actions.done(actions.DIAL, "555 0100", yes).contains("taps the call button").to_string(),
+    actions.done(actions.MESSAGE, "\nHello", yes).contains("taps the send button").to_string(),
+    tools.run(tools.Use { name: actions.ALARM, text: "7:30" }).text,
+    tools.list(false).len().to_string(),
+    tools.system("", false).contains(actions.WHEN).to_string(),
+  ];
+  let want = [
+    "The phone shows it: Timer: 10 minutes. Tell the person in a few words.",
+    actions.NO_APP,
+    actions.BAD_ARGUMENT,
+    "true",
+    "true",
+    "The phone shows it: Alarm: 07:30. Tell the person in a few words.",
+    "10",
+    "true",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/actions");
+  r = r.it("a timer has its length in seconds, from 1 second to 24 hours", test_timer);
+  r = r.it("an alarm has its hour and its minute, for each form of a time", test_alarm);
+  r = r.it("a map has the place in its link", test_map);
+  r = r.it("a call and a message take only a telephone number", test_numbers);
+  r = r.it("the model reads what the phone did, and what it could not do", test_done);
+  return r.finish();
+}

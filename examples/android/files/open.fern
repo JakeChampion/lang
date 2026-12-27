@@ -63,7 +63,7 @@ pub function file_of(e: usize, path: string): usize {
   let file = jni.new_object_a(e, class, ctor, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
-  let class_ref = jni.delete_local_ref(e, class);
+  let class_ref = jni.delete_local_ref(e, class.ref);
   return file;
 }
 
@@ -87,7 +87,7 @@ pub function descriptor_of(e: usize, path: string): usize {
   let out = jni.call_static_object_method_a(e, class, open, args);
   jni.free_buffer(args);
   let file_ref = jni.delete_local_ref(e, file);
-  let class_ref = jni.delete_local_ref(e, class);
+  let class_ref = jni.delete_local_ref(e, class.ref);
   return out;
 }
 
@@ -280,7 +280,7 @@ const SIGNING_CERTIFICATES: i32 = 0x08000000;
 
 // The SHA-256 sum of the first certificate of the package information
 // `info`, or "" when the information has none.
-function signer_of(e: usize, info: usize, class: usize): string {
+function signer_of(e: usize, info: usize, class: jni.Class): string {
   let signing = jni.get_object_field(e, info, jni.get_field_id(e, class, "signingInfo", "Landroid/content/pm/SigningInfo;"));
   if (jni.check(e).is_err() || signing == 0 as usize) {
     return "";
