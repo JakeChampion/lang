@@ -76,27 +76,9 @@ function note_off(o: offline.Offline, note: i32): void {
   let ok = o.send([engine.note_off_event(note)]);
 }
 
-function test_the_approximations(): test.TestOutcome {
+function test_the_sine_wave(): test.TestOutcome {
   let worst = 0.0;
-  let x = -20.0;
-  while (x < 10.0) {
-    worst = worst.max((engine.exp2(x as f32) as f64 / x.exp2() - 1.0).abs());
-    x += 0.0137;
-  }
-  if (worst > 0.00001) {
-    return test.fail("exp2 is wrong by " + worst.to_string());
-  }
-  worst = 0.0;
-  x = 0.001;
-  while (x < 1.42) {
-    worst = worst.max((engine.tan(x as f32) as f64 / x.tan() - 1.0).abs());
-    x += 0.001;
-  }
-  if (worst > 0.002) {
-    return test.fail("tan is wrong by " + worst.to_string());
-  }
-  worst = 0.0;
-  x = 0.0;
+  let x = 0.0;
   while (x < 1.0) {
     worst = worst.max((engine.sine(x as f32) as f64 - (x * 6.283185307179586).sin()).abs());
     x += 0.0001;
@@ -507,7 +489,7 @@ function file_name(p: patch.Patch): string {
 // sound changes its fingerprint: listen to the WAV file, then put the new
 // fingerprint here.
 function test_each_preset_keeps_its_sound(): test.TestOutcome {
-  let want = ["358731128664158418", "57782255145490819", "4022954793762907286", "11379146558468260136", "14254153427700774772"];
+  let want = ["9451020640811351373", "4213053938882876400", "11852049322147466565", "17815717440304593851", "9741963322975336829"];
   let got: string[] = [];
   let k = 0;
   for p in patch.presets() {
@@ -525,7 +507,7 @@ function test_each_preset_keeps_its_sound(): test.TestOutcome {
 
 function main(): i32 {
   let r = test.new("examples/android/synth engine");
-  r = r.it("exp2, tan and sine are near the functions of std/f64", test_the_approximations);
+  r = r.it("the sine is near the function of std/f64", test_the_sine_wave);
   r = r.it("the waves have no folded harmonics", test_the_waves_have_no_folded_harmonics);
   r = r.it("a note has its pitch", test_a_note_has_its_pitch);
   r = r.it("there is silence before a note and after it", test_silence_before_a_note_and_after_it);

@@ -86,7 +86,7 @@ function renewed(stream: Cell[audio.Driven], gaps: Cell[i32], sounding: Cell[i32
 // The raw memory of an engine.
 function new_block(): usize {
   unsafe {
-    return __alloc(engine.SIZE as i32);
+    return __alloc(engine.size() as i32);
   }
 }
 
@@ -106,7 +106,7 @@ function app_main(ctx: usize): usize {
   // block can go then.
   stream.get().close();
   unsafe {
-    __free(block, engine.SIZE as i32);
+    __free(block, engine.size() as i32);
   }
   log.info("synth: closed, " + last.lost.to_string() + " events lost");
   return 0 as usize;

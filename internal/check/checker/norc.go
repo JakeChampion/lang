@@ -25,7 +25,7 @@ var noRCIntrinsics = map[string]bool{
 	"__irq_mask": true, "__irq_unmask": true, "__irq_wait": true, "__irq_pending": true,
 	"__port_in8": true, "__port_in16": true, "__port_in32": true, "__port_out8": true, "__port_out16": true, "__port_out32": true,
 	"__clz32": true, "__clz64": true, "__ctz32": true, "__ctz64": true,
-	"__popcount32": true, "__popcount64": true,
+	"__popcount32": true, "__popcount64": true, "__mulhi_u64": true,
 	"f32_bits": true, "f32_from_bits": true, "f64_bits": true, "f64_from_bits": true,
 	"__abs_f64": true, "__sqrt_f64": true, "__floor_f64": true, "__ceil_f64": true, "__round_f64": true, "__trunc_f64": true,
 	"__fma_f64": true, "__fma_f32": true,
@@ -36,6 +36,24 @@ var noRCIntrinsics = map[string]bool{
 var noRCScalars = map[string]bool{
 	"i8": true, "i16": true, "i32": true, "i64": true, "u8": true, "u16": true, "u32": true, "u64": true,
 	"usize": true, "f32": true, "f64": true, "boolean": true, "char": true,
+}
+
+// noRCMaxResults is the most scalars that a function returns in registers.
+const noRCMaxResults = 4
+
+// noRCScalarTuple is true for a tuple of two to four scalars.
+// compiler/norc.fern's scalar_tuple() holds the same rule.
+func noRCScalarTuple(t ast.Type) bool {
+	tt, ok := t.(ast.TupleType)
+	if !ok || len(tt.Elems) < 2 || len(tt.Elems) > noRCMaxResults {
+		return false
+	}
+	for _, e := range tt.Elems {
+		if !noRCScalar(e) {
+			return false
+		}
+	}
+	return true
 }
 
 func noRCScalar(t ast.Type) bool {
@@ -168,13 +186,17 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 	for k := range noRCIntrinsics {
 		callable[k] = true
 	}
+	tuples := map[string]bool{}
 	any := false
 	for _, fn := range prog.Funcs {
 		if fn.NoRC {
 			callable[fn.Name] = true
+			if noRCScalarTuple(fn.ReturnType) {
+				tuples[noRCKey(fn)] = true
+			}
 			any = true
 		}
-		if directCImport(fn) {
+		if directCImport(fn) || c.scalarLayoutFuncs[fn] {
 			callable[fn.Name] = true
 		}
 	}
@@ -187,7 +209,7 @@ func (c *checker) checkNoRCFunctions(prog *ast.Program) {
 	for _, fn := range prog.Funcs {
 		if fn.NoRC {
 			fns = append(fns, fn)
-			calls[noRCKey(fn)] = c.checkNoRC(fn, callable, methods)
+			calls[noRCKey(fn)] = c.checkNoRC(fn, callable, methods, tuples)
 		}
 	}
 	c.checkInterruptRecursion(fns, calls)
@@ -259,8 +281,20 @@ func directCImport(fn *ast.FuncDecl) bool {
 	return fn.ReturnType == nil || fn.ReturnType.String() == "void" || noRCScalar(fn.ReturnType)
 }
 
+// noRCCalled is the key of the function that call calls, and its name in the
+// source.
+func noRCCalled(call *ast.Call) (string, string) {
+	if site := call.Method; site != nil && site.Receiver != nil {
+		return site.Receiver.String() + "." + site.Field, site.Field
+	}
+	if id, ok := call.Callee.(*ast.Ident); ok && call.Method == nil && !id.Local {
+		return id.Name, id.Name
+	}
+	return "", ""
+}
+
 // checkNoRC checks fn and returns the key of each function that it calls.
-func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool) []string {
+func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods, tuples map[string]bool) []string {
 	var calls []string
 	attr := "norc"
 	if fn.Interrupt != "" {
@@ -284,15 +318,32 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 			bad(p.NamePos, "takes %q of type %s, which is not a scalar", p.Name, p.Type)
 		}
 	}
-	if fn.ReturnType != nil && fn.ReturnType.String() != "void" && !noRCScalar(fn.ReturnType) {
-		bad(fn.P, "returns %s, which is not a scalar", fn.ReturnType)
+	if fn.ReturnType != nil && fn.ReturnType.String() != "void" && !noRCScalar(fn.ReturnType) && !noRCScalarTuple(fn.ReturnType) {
+		bad(fn.P, "returns %s, which is not a scalar or a tuple of two to four scalars", fn.ReturnType)
 	}
 	if fn.Body == nil {
 		return nil
 	}
+	// apart holds each call whose results are taken apart, passed on or
+	// dropped, so no tuple is made. returned holds each tuple that a return
+	// gives in registers.
+	apart := map[ast.Expr]bool{}
+	returned := map[ast.Expr]bool{}
 	var visit func(ast.Node) bool
 	visit = func(n ast.Node) bool {
+		if call, ok := n.(*ast.Call); ok && !apart[call] {
+			if key, name := noRCCalled(call); tuples[key] {
+				bad(call.P, "must take the results of %q apart at once, as in `let (a, b) = f();`", name)
+			}
+		}
 		switch x := n.(type) {
+		case *ast.Destructure:
+			apart[x.Init] = x.AtName == ""
+		case *ast.ExprStmt:
+			apart[x.Expr] = true
+		case *ast.Return:
+			apart[x.Value] = true
+			returned[x.Value] = true
 		case *ast.Var:
 			if x.WasAnnotated && !noRCScalar(x.Type) {
 				bad(x.P, "declares %q of type %s, which is not a scalar", x.Name, x.Type)
@@ -385,8 +436,10 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 			bad(x.P, "may not use a struct literal")
 			return false
 		case *ast.TupleLit:
-			bad(x.P, "may not use a tuple")
-			return false
+			if !returned[x] {
+				bad(x.P, "may not use a tuple")
+				return false
+			}
 		case *ast.Lambda:
 			bad(x.P, "may not use a closure")
 			return false
@@ -394,7 +447,12 @@ func (c *checker) checkNoRC(fn *ast.FuncDecl, callable, methods map[string]bool)
 			bad(x.P, "may not use a field access")
 			return false
 		case *ast.Index:
-			bad(x.P, "may not use an index")
+			// constfold puts the literal of a constant in the place of its name.
+			if lit, ok := x.Array.(*ast.ArrayLit); !ok || !lit.Const || !noRCScalar(lit.ElemType) {
+				bad(x.P, "may use an index only on a constant array of scalars")
+				return false
+			}
+			ast.Walk(x.Idx, visit)
 			return false
 		case *ast.SliceExpr:
 			bad(x.P, "may not use a slice")

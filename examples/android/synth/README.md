@@ -69,7 +69,7 @@ it takes no lock, and it does not allocate. Thus each function that `render`
 reaches is `@norc`. The compiler makes sure that such a function uses only
 scalars and raw memory (E102).
 
-All the state of the engine is in one block of raw memory of `engine.SIZE`
+All the state of the engine is in one block of raw memory of `engine.size()`
 bytes. The other threads do not write to the block. They put events in a
 ring with `engine.send`: a note, a parameter, the pedal. One thread at a
 time can send. The engine does the events at the start of each chunk.
@@ -109,10 +109,9 @@ one chunk. A `@norc` function
 cannot call `exp` or `log2` of the standard library, so the thread of the
 app does that math.
 
-The engine itself needs three functions for each chunk of each voice: 2 to
-a power, a tangent and a sine. `engine.fern` has an approximation of each.
-The error of `exp2` is less than one part in 100,000, which is less than
-0.02 cents of pitch.
+For each chunk, the engine calls `exp2`, `tan` and `sin` of `std/f32`. A
+sine wave needs a sine for each frame. `engine.sine` is a short polynomial
+for it, with an error of less than one part in 100,000.
 
 `patch.presets` gives five sounds: `Plain saw`, `Wide pad`, `Round bass`,
 `Glide lead` and `Soft keys`.
@@ -136,25 +135,23 @@ that lets each key go (123).
 
 ## What `@norc` code is like
 
-The issue asks for a record of each place where the `@norc` rule makes the
-code bad. These are the places:
+The first engine had a bad form in each place where the `@norc` rule refused
+the good one. The rule now permits the good forms:
 
-| What the engine needs | What it does now |
-|---|---|
-| A struct in raw memory, for a voice and for the header | A constant for the offset of each field, and `f32_at(v + V_PITCH)`. The compiler cannot find a wrong offset or a wrong type. |
-| An array in raw memory, for the voices and the buffers | `block + SCRATCH_AT + n as usize * 4` at each access. |
-| Two results from one function | The function writes one result to the block. The filter keeps its two states in locals for the same reason, so its loop is not a function. |
-| `exp2`, `tan` and `sin` | An approximation in `engine.fern`. A `@norc` function can call a `@norc` method of a scalar, and the methods of `std/f64` do not have the mark yet. |
-| A store of 16 bits | None. The engine writes `f32` samples, which a device also takes. |
+- The header of the block, a voice, a layer and a frame are structs with
+  `@derive(ffi.CLayout)`. `Voice.c_load_pitch(v)` reads one field at an
+  address, and `Voice.c_at(p, n)` is the address of an element of an array.
+  The compiler finds a wrong field and a wrong type. It cannot find an
+  address of a different struct, because each address is a `usize`.
+- A function returns two to four scalars, and its caller takes them apart at
+  once. `envelope` returns a stage and a level. `low_pass` is one frame of
+  the filter, and it returns the output and the two states.
+- `x.exp2()`, `x.tan()` and `x.sin()` of `std/f32` have the mark.
+- A value `if`, a `for` over a range, and a `match` on a scalar are
+  permitted. The bit casts and the square root of a float are too.
 
-The compiler had four gaps, and the change that brought the engine closes
-them. A `@norc` function could not read a float from raw memory or take a
-square root. It could not use an `if` that gives a value. It could not use a
-`for` over a range, and it could not use a `match` on a scalar.
-
-A typed view of raw memory is the largest gain that remains: a struct of
-scalars at an address, and an array of such structs. It makes the first two
-rows of the table unnecessary. Issue #21116 has the list.
+A store of 16 bits does not have an intrinsic for an app. The engine writes
+`f32` samples, which a device also takes.
 
 ## Speed
 

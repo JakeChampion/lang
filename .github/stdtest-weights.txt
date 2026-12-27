@@ -128,6 +128,7 @@ encoding 15
 enum_payload_sort_rc 4
 env_unreachable 4
 envflag 4
+f32_math 3
 f64_special 4
 fail_fast 4
 fdt 3

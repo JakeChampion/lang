@@ -9317,6 +9317,25 @@ function direct_c_imports(mod: parser.Module): util.NameIndex {
   return util.name_index(out);
 }
 
+// A `@norc` function whose results stay in a tuple is a refusal, because the
+// tuple is a heap box.
+function without_norc_boxes(all: Produced[], mod: parser.Module): Produced[] {
+  if (norc.marks(mod).len() == 0) {
+    return all;
+  }
+  for i in 0..mod.funcs.len() {
+    if (all[i].ok && norc.scalar_tuple(mod.funcs[i].ret_type) && norc.marked(mod, mod.funcs[i]) && builds_tuple(all[i].func)) {
+      all = all.with(i, refuse("a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"));
+    }
+  }
+  return all;
+}
+
+function builds_tuple(f: ssasem.Func): boolean {
+  let tuple = (ins: ssa.SInst): boolean => ins.kind_tag == ssasem.tuple_new();
+  return f.graph.blocks.any((b: ssa.SBlock): boolean => b.insts.any(tuple));
+}
+
 // The rewrites that a proof of an index range permits: one check for a group
 // of accesses, and one word for the bytes of a word.
 function range_rewrites(f: ssasem.Func): ssasem.Func {
@@ -10621,6 +10640,7 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     all = flat.all;
     table = flat.table;
     instance_contracts = flat_contracts(flat.plan, instance_contracts);
+    all = without_norc_boxes(all, mod);
   }
   if (verify) {
     let dispatched = dyn_dispatchers(all, names, instance_contracts);

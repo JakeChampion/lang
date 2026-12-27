@@ -47,7 +47,16 @@ function main(): i32 {
     let g: f32 = M.c_load_g(p);
   }
   let off: usize = M.c_offset_g();
+  let third: usize = M.c_at(p, 2);
   return 0;
+}
+@norc
+function next(p: usize, n: i32): i64 {
+  unsafe {
+    let m = M.c_at(p, n) + M.c_offset_a();
+    M.c_store_d(m, M.c_load_g(m) as f64);
+    return M.c_load_h(m + M.c_size());
+  }
 }`
 	if err := checkSource(t, src); err != nil {
 		t.Fatalf("@derive(CLayout) should type-check, got: %v", err)

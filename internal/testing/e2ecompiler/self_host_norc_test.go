@@ -280,6 +280,246 @@ func TestSelfHostNoRCCallsStdlibScalarMethods(t *testing.T) {
 	})
 }
 
+// A @norc function returns two to four scalars in registers, and reads and
+// writes a struct at an address.
+const norcResultsSrc = `import "std/ffi";
+
+@derive(ffi.CLayout)
+struct Voice { stage: u8, pitch: f32, level: f64, note: i32 }
+
+@norc
+@noinline
+function low_pass(x: f32, ic1: f32, ic2: f32): (f32, f32) {
+  let v = x - ic2;
+  return (ic1 + v * 0.5f32, ic2 + v);
+}
+
+@norc
+@noinline
+function countdown(n: i32, m: i64): (i32, i64) {
+  if (n > 3) {
+    return countdown(n - 1, m + 1i64);
+  }
+  match (n) {
+    1 => { return (7, m); },
+    _ => {}
+  }
+  return (n, m);
+}
+
+const TABLE: i64[] = [10, 20, 30, 40];
+
+@norc
+@noinline
+function looked_up(k: i32): i64 {
+  return TABLE[k] + TABLE[k + 1] + __mulhi_u64(1u64 << 63u64, 4u64) as i64;
+}
+
+@norc
+@noinline
+function four(n: i32, x: f64): (i32, f64, u8, boolean) {
+  return (n + 1, x * 2.0, 200u8, n > 2);
+}
+
+@norc
+@noinline
+function (n: i32) shares(): (i32, i32, i32) {
+  return (n / 2, n / 4, n / 8);
+}
+
+@norc
+@noinline
+function run(n: i32): i32 {
+  let a = 0.0f32;
+  let b = 0.0f32;
+  for i in 0..n {
+    let (c, d) = low_pass(1.0f32, a, b);
+    a = c;
+    b = d;
+  }
+  let (q, r) = countdown(n, 4i64);
+  let (e, f, g, h) = four(n, 1.5);
+  let (_, s, t) = n.shares();
+  four(1, 2.0);
+  return a as i32 + q + r as i32 + e + f as i32 + g as i32 + (if (h) { 1 } else { 0 }) + s + t;
+}
+
+// The voice at the place n of an array of voices.
+@norc
+@noinline
+function glide(voices: usize, n: i32): f32 {
+  unsafe {
+    let v = Voice.c_at(voices, n);
+    Voice.c_store_pitch(v, Voice.c_load_pitch(v) + 1.5f32);
+    Voice.c_store_level(v, 2.0);
+    return Voice.c_load_pitch(v) + Voice.c_load_level(v) as f32;
+  }
+}
+
+function applied(f: (f32, f32, f32) => (f32, f32)): f32 {
+  let (a, b) = f(1.0f32, 2.0f32, 3.0f32);
+  return a + b;
+}
+
+// A caller that is not @norc can keep the tuple, and can call the function
+// through a value.
+function main(): i32 {
+  if (run(9) != 230) {
+    return 1;
+  }
+  if (looked_up(2) != 72i64) {
+    return 4;
+  }
+  let whole = four(1, 2.5);
+  if (whole.1 != 5.0 || applied(low_pass) != 2.0f32) {
+    return 2;
+  }
+  unsafe {
+    let p: usize = __alloc(72);
+    Voice.c_store_pitch(p + 24, 2.0f32);
+    let got = glide(p, 1);
+    __free(p, 72);
+    if (got != 5.5f32) {
+      return 3;
+    }
+  }
+  return 42;
+}
+`
+
+func TestSelfHostNoRCReturnsScalarsInRegisters(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "results.fern")
+	if err := os.WriteFile(src, []byte(norcResultsSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("Go", func(t *testing.T) {
+		cmd := exec.Command(e2eharness.BuildLangBinForInterp(t), "-interp", src)
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 42 {
+			t.Errorf("exit %d, want 42\n%s", code, out)
+		}
+	})
+	t.Run("x86-64-linux", func(t *testing.T) {
+		cmd := runX86_64Bin(cli.runner, cli.x86Binary(t, src))
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 42 {
+			t.Errorf("exit %d, want 42\n%s", code, out)
+		}
+	})
+	t.Run("arm64-linux", func(t *testing.T) {
+		qemu := e2eharness.Arm64Runner(t)
+		cmd := e2eharness.RunArm64Bin(qemu, cli.arm64Binary(t, src))
+		out, _ := cmd.CombinedOutput()
+		if code := cmd.ProcessState.ExitCode(); code != 42 {
+			t.Errorf("exit %d, want 42\n%s", code, out)
+		}
+	})
+}
+
+const norcBadResultsSrc = `@norc
+function two(x: i32): (i32, i32) {
+  return (x, x + 1);
+}
+
+@norc
+function kept(n: i32): i32 {
+  let t = two(n);
+  return n;
+}
+
+@norc
+function part(n: i32): i32 {
+  return two(n).0;
+}
+
+@norc
+function named(n: i32): i32 {
+  let t @ (a, _) = two(n);
+  return a;
+}
+
+@norc
+function local(n: i32): i32 {
+  let (a, b) = (n, 2);
+  return a + b;
+}
+
+@norc
+function held(n: i32): (i32, string) {
+  return (n, "a");
+}
+
+@norc
+function five(n: i32): (i32, i32, i32, i32, i32) {
+  return (n, 1, 2, 3, 4);
+}
+
+function main(): i32 {
+  return 0;
+}
+`
+
+func TestSelfHostNoRCRefusesATupleThatIsKept(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "bad.fern")
+	if err := os.WriteFile(src, []byte(norcBadResultsSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const apart = "must take the results of \"two\" apart at once, as in `let (a, b) = f();`"
+	for _, checker := range []struct {
+		name string
+		cmd  *exec.Cmd
+	}{
+		{"Go", exec.Command(e2eharness.BuildLangBinForInterp(t), "-check", src)},
+		{"Fern", runX86_64Bin(cli.runner, cli.bin, "-check", src, cli.stdlib)},
+	} {
+		out, err := checker.cmd.CombinedOutput()
+		if err == nil {
+			t.Fatalf("%s accepted a @norc function that keeps a tuple", checker.name)
+		}
+		for _, want := range []string{
+			"bad.fern:8:14: error[E102]: `@norc` function \"kept\" " + apart,
+			"bad.fern:14:16: error[E102]: `@norc` function \"part\" may not use a field access",
+			"bad.fern:19:23: error[E102]: `@norc` function \"named\" " + apart,
+			"bad.fern:25:16: error[E102]: `@norc` function \"local\" may not use a tuple",
+			"bad.fern:30:1: error[E102]: `@norc` function \"held\" returns (i32, string), which is not a scalar or a tuple of two to four scalars",
+			"bad.fern:35:1: error[E102]: `@norc` function \"five\" returns (i32, i32, i32, i32, i32), which is not a scalar or a tuple of two to four scalars",
+		} {
+			if !strings.Contains(string(out), want) {
+				t.Errorf("%s: no %q in:\n%s", checker.name, want, out)
+			}
+		}
+	}
+}
+
+// A C caller takes one result, so an exported function keeps its tuple in a
+// box, which a @norc function cannot make.
+func TestSelfHostNoRCExportHasOneResult(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "lib.fern")
+	if err := os.WriteFile(src, []byte(`@norc
+function two(n: i32): (i32, i32) {
+  return (n, 1);
+}
+function one(n: i32): i32 {
+  let (a, b) = two(n);
+  return a + b;
+}
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli.compileCmd("x86-64-linux", filepath.Join(dir, "one.so"), src, "-shared", "-export", "one").CombinedOutput(); err != nil {
+		t.Errorf("export of a caller: %v\n%s", err, out)
+	}
+	out, err := cli.compileCmd("x86-64-linux", filepath.Join(dir, "two.so"), src, "-shared", "-export", "two").CombinedOutput()
+	const want = "a `@norc` function that is exported cannot return a tuple, because a C caller takes one result"
+	if err == nil || !strings.Contains(string(out), want) {
+		t.Errorf("export of a tuple: %v\n%s", err, out)
+	}
+}
+
 func TestSelfHostNoRCRefusesEachBreach(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "bad.fern")

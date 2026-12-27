@@ -480,6 +480,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"lines_log", langSrcAbs(t, "tests/stdlib/lines_log_test.fern"), ""},
 		{"assert_at_wider", langSrcAbs(t, "tests/stdlib/assert_at_wider_test.fern"), ""},
 		{"array_at_and_f32_range", langSrcAbs(t, "tests/stdlib/array_at_and_f32_range_test.fern"), ""},
+		{"f32_math", langSrcAbs(t, "tests/stdlib/f32_math_test.fern"), ""},
 		{"map_eq_and_predicates", langSrcAbs(t, "tests/stdlib/map_eq_and_predicates_test.fern"), ""},
 		{"derive", langSrcAbs(t, "tests/stdlib/derive_test.fern"), ""},
 		{"json_field_eq", langSrcAbs(t, "tests/stdlib/json_field_eq_test.fern"), ""},
