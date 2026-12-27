@@ -24,7 +24,7 @@ A `Text` is the text of one paragraph in parts, and each part has a face. `text(
 
 A text can have words from right to left, such as Hebrew or Arabic words, and words from left to right. `prepare` gets the level of each character from `std/bidi`. The lines are chosen in the order of the text. Then `glyphs` puts the words of each line in the order in which a person reads them, as the Unicode Bidirectional Algorithm tells.
 
-`add_scripts(text, faces, face)` of a `Text` adds a text with letters of more than one script. Each part of one script gets the first face of that script. A part keeps `face` when it has the script of that face, or a script that no face has.
+`add_scripts(text, faces, face)` of a `Text` adds a text with letters of more than one script. Each part of one script tries `face` first when that face has the script, and then the other faces of the script. A character that the font of the face does not have gets the first face whose font has it. Thus a second font can give the characters that the first font does not have.
 
 `Options.direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or `bidi.AUTO` for the direction of its first strong letter. A `Line` has `rtl` when its paragraph goes from right to left. The program puts the right end of such a line at the right edge of the column.
 
@@ -37,7 +37,7 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 ## Contracts
 
 - The module does not set vertical text.
-- A face has one font and one script. The module does not use a second font for a character that the font does not have: the character gets the glyph 0 of the font.
+- A face has one font and one script. For a part that `add` gives, the module does not use a second font: a character that the font does not have gets the glyph 0 of the font. `add_scripts` selects the face of each character from the faces.
 - The shaper of a face shapes in the direction of its script, and the level of a character gives the direction on the line. A program gives the text of each script a face of that script. The digits in an Arabic or Hebrew text stay in the face of that text.
 - A bracket at a level from right to left shows its mirror. For a face whose script has the other direction, the module changes the character to its mirror before the shaper gets it. The font must have the two brackets.
 - A line feed starts a new paragraph for the direction. With `bidi.AUTO`, each such paragraph has the direction of its own first strong letter.
@@ -132,6 +132,7 @@ import "std/array";
 import "std/bidi";
 import "std/hyphen";
 import "std/linebreak";
+import "std/option";
 import "std/paragraph";
 import "std/shape";
 import "std/truetype";
@@ -199,30 +200,85 @@ pub function (own t: Text) add(part: string, face: i32): Text {
   return Text { text: all, ends: ends.append(all.len()), faces: faces.append(face) };
 }
 
-// The face of `faces` for a part with the OpenType script tag `tag`. It is
-// `face` when that face has the script or when no face has it, or else the
-// first face with the script.
-function face_of_script(faces: Face[], tag: string, face: i32): i32 {
-  if (face >= 0 && face < faces.len() && faces[face].shaper.script == tag) {
-    return face;
-  }
+// Whether the face `k` of `faces` is a face with the script tag `tag`.
+function has_script(faces: Face[], k: i32, tag: string): boolean {
+  return k >= 0 && k < faces.len() && faces[k].shaper.script == tag;
+}
+
+// `order` with each face of `faces` other than `face` that has the script
+// tag `tag`, or with each one that does not have it when `with` is false.
+function with_faces(own order: i32[], faces: Face[], tag: string, face: i32, with: boolean): i32[] {
   for k in 0..faces.len() {
-    if (faces[k].shaper.script == tag) {
+    if (k != face && has_script(faces, k, tag) == with) {
+      order = order.append(k);
+    }
+  }
+  return order;
+}
+
+// The faces that a part with the script tag `tag` can have, the best one
+// first: `face` when it has the script, each other face with the script,
+// `face` when it does not have the script, and then each other face.
+function faces_for(faces: Face[], tag: string, face: i32): i32[] {
+  if (has_script(faces, face, tag)) {
+    return with_faces(with_faces([face], faces, tag, face, true), faces, tag, face, false);
+  }
+  let order = with_faces([], faces, tag, face, true);
+  if (face >= 0 && face < faces.len()) {
+    order = order.append(face);
+  }
+  return with_faces(order, faces, tag, face, false);
+}
+
+// The first face of `order` whose font has a glyph for `c`. When no font
+// has one, it is the first face of `order`, or `other` with no face.
+function face_with(faces: Face[], order: i32[], c: i32, other: i32): i32 {
+  for k in order {
+    if (faces[k].shaper.font.glyph(c) != 0) {
       return k;
     }
   }
-  return face;
+  return if (order.len() > 0) { order[0] } else { other };
 }
 
-// `t` with `part` after it, each part of one script in a face of that
-// script. `unicode.script_runs` gives the parts, and face_of_script gives
-// the face of each from `faces` and `face`.
+// Whether `c` stays in the face `k` of the character before it: a mark or
+// a joiner that the font of that face has.
+function stays(faces: Face[], k: i32, c: i32): boolean {
+  if (k < 0 || k >= faces.len() || faces[k].shaper.font.glyph(c) == 0) {
+    return false;
+  }
+  return (c as char).is_mark() || c == 0x200C || c == 0x200D;
+}
+
+// `t` with the bytes from `from` to `to` of `part`, which is UTF-8. Each
+// character has the face that face_with gives, or the face before it when
+// it stays.
+function add_covered(own t: Text, part: string, from: i32, to: i32, faces: Face[], order: i32[], other: i32): Text {
+  let start = from;
+  let current = -1;
+  let i = from;
+  while (i < to) {
+    let (c, size) = utf8.decode_at(part, i).unwrap_or((0xFFFD, 1));
+    let k = if (stays(faces, current, c)) { current } else { face_with(faces, order, c, other) };
+    if (k != current && i > start) {
+      t = t.add(part[start:i].unwrap_or(""), current);
+      start = i;
+    }
+    current = k;
+    i += size;
+  }
+  return t.add(part[start:to].unwrap_or(""), current);
+}
+
+// `t` with `part` after it. Each part of one script, as
+// `unicode.script_runs` gives it, tries the faces in the order of
+// faces_for, and each character gets the first face whose font has it.
+// Bytes of `part` that are not UTF-8 become U+FFFD.
 pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): Text {
-  for run in unicode.script_runs(part) {
-    let Some(piece) = part[run.start:run.end] else {
-      continue;
-    };
-    t = t.add(piece, face_of_script(faces, shape.script_tag(run.script), face));
+  let clean = utf8.from_bytes_lossy(part.as_bytes());
+  for run in unicode.script_runs(clean) {
+    let order = faces_for(faces, shape.script_tag(run.script), face);
+    t = add_covered(t, clean, run.start, run.end, faces, order, face);
   }
   return t;
 }
