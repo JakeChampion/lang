@@ -107,7 +107,7 @@ struct View {
 }
 
 function per_module_view(entry_path: string, entry: parser.Module, loaded: flatten.LoadedModule[], parts: flatten.PerModule[], target: string): View {
-  let d = semlower.driven(treeshake.without_extern_callers(merged_program(entry_path, entry, loaded, target)), target);
+  let d = semlower.driven_units(modloader.bundle(modloader.no_overlay(), entry_path, entry, loaded, target, ""), target);
   let g = semlower.program(d);
   let raw: parser.Module[] = [];
   let entry_at = 0;
@@ -423,6 +423,12 @@ function run_per_module(entry_path: string, entry: parser.Module, loaded: flatte
     }
     return 0;
   }
+  if (pm_mode == "units") {
+    for unit in flat_unit_list(entry_path, parts, infmods, func_budget) {
+      print(unit + "\n");
+    }
+    return 0;
+  }
   if (pm_mode == "emit-all") {
     let needs = ircore.all_runtime_need_roots();
     let units = flat_unit_list(entry_path, parts, infmods, func_budget);
@@ -566,6 +572,8 @@ function main(): i32 {
       pm_mode = "func-counts";
     } else if (a[ai] == "-per-module-shape") {
       pm_mode = "shape";
+    } else if (a[ai] == "-per-module-units") {
+      pm_mode = "units";
     } else if (a[ai] == "-per-module-manifest") {
       pm_mode = "manifest";
     } else if (a[ai] == "-per-module-emit" && ai + 1 < a.len()) {
