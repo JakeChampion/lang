@@ -1900,9 +1900,6 @@ struct ScriptSpan {
 }
 
 function _script_span(n: i32): ScriptSpan {
-  if (n < 128) {
-    return ScriptSpan { lo: n, hi: n, script: _script_ascii(n) };
-  }
   let t = _script_ranges();
   let at = _range_of(t, _script_index(), n);
   if (at < 0) {
@@ -1970,6 +1967,30 @@ function _script_char(s: string, i: i32): (i32, i32) {
   }
 }
 
+// The state of script_runs: the parts before the part that is open, the
+// open brackets, the first byte of the open part and the number of its
+// script.
+struct ScriptState {
+  parts: ScriptParts,
+  brackets: ScriptBrackets,
+  start: i32,
+  run: i32,
+}
+
+// st after the character cp at the byte i, whose script has the number
+// sc. A character with a script other than the script of the open part
+// ends that part, but the first script of a text ends no part.
+function _script_step(own st: ScriptState, i: i32, cp: i32, sc: i32): ScriptState {
+  let (b, paired) = _script_paired(st.brackets, cp, sc, st.run);
+  if (paired == 1 || paired == 2 || paired == st.run) {
+    return ScriptState { ...st, brackets: b };
+  }
+  if (st.run == 1) {
+    return ScriptState { ...st, brackets: _script_started(b, paired), run: paired };
+  }
+  return ScriptState { parts: _script_part(st.parts, st.start, i, st.run), brackets: b, start: i, run: paired };
+}
+
 // script_runs gives the parts of s with one script each, in order. A
 // character of Common or Inherited is in the part of the character before
 // it. At the start of the text, such a character is in the part of the
@@ -1977,35 +1998,27 @@ function _script_char(s: string, i: i32): (i32, i32) {
 // script of its open bracket, for the last 32 open brackets. A text with
 // no script is one part of Common, and an empty text has no part.
 pub function script_runs(s: string): ScriptRun[] {
-  let parts = ScriptParts { out: [], numbers: [], codes: [] };
-  let b = ScriptBrackets { close: [], script: [], depth: 0 };
+  let st = ScriptState { parts: ScriptParts { out: [], numbers: [], codes: [] }, brackets: ScriptBrackets { close: [], script: [], depth: 0 }, start: 0, run: 1 };
   let span = ScriptSpan { lo: 0, hi: -1, script: 0 };
   let n = s.len();
-  let start = 0;
   let run = 1;
   let i = _script_plain_end(s, 0, false);
   while (i < n) {
     let (cp, w) = _script_char(s, i);
-    if (cp < span.lo || cp > span.hi) {
+    if (cp >= 128 && (cp < span.lo || cp > span.hi)) {
       span = _script_span(cp);
     }
-    let (after, sc) = _script_paired(b, cp, span.script, run);
-    b = after;
-    if (sc != 1 && sc != 2 && sc != run) {
-      if (run == 1) {
-        b = _script_started(b, sc);
-      } else {
-        parts = _script_part(parts, start, i, run);
-        start = i;
-      }
-      run = sc;
+    let sc = if (cp < 128) { _script_ascii(cp) } else { span.script };
+    if (sc != run || sc == 1) {
+      st = _script_step(st, i, cp, sc);
+      run = st.run;
     }
     i = _script_plain_end(s, i + w, run == _SCRIPT_LATIN);
   }
   if (n == 0) {
-    return parts.out;
+    return st.parts.out;
   }
-  return _script_part(parts, start, n, run).out;
+  return _script_part(st.parts, st.start, n, run).out;
 }
 
 // The Canonical_Combining_Class of c, from 0 to 254.
