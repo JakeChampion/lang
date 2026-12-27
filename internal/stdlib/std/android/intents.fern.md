@@ -99,7 +99,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     jni.delete_local_ref(e, pending);
     return false;
   }
@@ -280,7 +280,7 @@ function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name:
   }
   let text = jni.call_object(e, got.ref, "toString", "()Ljava/lang/String;", []);
   jni.check(e)?;
-  return Ok(jni.string_of(e, text));
+  return Ok(jni.string_of(e, text.ref));
 }
 
 // The whole-number extra `name` of the intent `i`, or `otherwise` when it

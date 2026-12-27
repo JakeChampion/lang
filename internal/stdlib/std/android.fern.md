@@ -1074,10 +1074,10 @@ function hook_memory(e: jni.Env, obj: usize, app: usize): void {
     let cleared: usize = jni.exception_clear(e);
     return;
   }
-  let it: usize = new_plain(e, class);
-  let a: usize = jni.delete_local_ref(e, class.ref);
+  let it = new_plain(e, class.borrow());
+  let a: usize = jni.delete_local_class(e, class);
   if let Ok(contexts) = bindings.context_class(e) {
-    if let Ok(_) = contexts.register_component_callbacks(e, bindings.Context { ref: app }, jni.Object { ref: it }) {
+    if let Ok(_) = contexts.register_component_callbacks(e, bindings.Context { ref: app }, jni.Object { ref: it.ref }) {
       set_property(e, MEMORY_HOOK, "1");
     }
     contexts.release(e);
@@ -1223,7 +1223,7 @@ function application_of(e: jni.Env, context: usize): usize {
     return 0 as usize;
   }
   let global = jni.new_global_ref(e, app.ref);
-  let local: usize = jni.delete_local_ref(e, app.ref);
+  let local: usize = jni.delete_local_ref(e, app.local());
   return global.ref;
 }
 
@@ -1730,15 +1730,15 @@ pub(package) function free_points(at: usize, n: i32): void {
 pub(package) function motion_touch(e: jni.Env, motion: usize): Option[(i32, i32, TouchPointer[])] {
   let class = jni.get_object_class(e, motion);
   let none: usize = jni.jvalue_alloc(0);
-  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionMasked", "()I"), none);
-  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getActionIndex", "()I"), none);
-  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class, "getPointerCount", "()I"), none);
-  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class, "getEventTime", "()J"), none);
+  let action: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionMasked", "()I"), none);
+  let index: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getActionIndex", "()I"), none);
+  let count: i32 = jni.call_int_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getPointerCount", "()I"), none);
+  let ms: usize = jni.call_long_method_a(e, motion, jni.get_method_id(e, class.borrow(), "getEventTime", "()J"), none);
   jni.free_buffer(none);
-  let id_of = jni.get_method_id(e, class, "getPointerId", "(I)I");
-  let tool_of = jni.get_method_id(e, class, "getToolType", "(I)I");
-  let x_of = jni.get_method_id(e, class, "getX", "(I)F");
-  let y_of = jni.get_method_id(e, class, "getY", "(I)F");
+  let id_of = jni.get_method_id(e, class.borrow(), "getPointerId", "(I)I");
+  let tool_of = jni.get_method_id(e, class.borrow(), "getToolType", "(I)I");
+  let x_of = jni.get_method_id(e, class.borrow(), "getX", "(I)F");
+  let y_of = jni.get_method_id(e, class.borrow(), "getY", "(I)F");
   let pointers: TouchPointer[] = [];
   if (jni.check(e).is_ok()) {
     for k in 0..count {
@@ -1748,7 +1748,7 @@ pub(package) function motion_touch(e: jni.Env, motion: usize): Option[(i32, i32,
       jni.free_buffer(which);
     }
   }
-  let dropped: usize = jni.delete_local_ref(e, class.ref);
+  let dropped: usize = jni.delete_local_class(e, class);
   if (jni.check(e).is_err() || pointers.len() == 0) {
     return None;
   }
@@ -2307,11 +2307,11 @@ pub function activity_name(ctx: usize): string {
   }
   defer end_frame(e);
   let class = jni.get_object_class(e, activity_object(ctx));
-  let name: usize = jni.call_object(e, class.ref, "getName", "()Ljava/lang/String;", []);
-  if (name == 0 as usize) {
+  let name = jni.call_object(e, class.ref, "getName", "()Ljava/lang/String;", []);
+  if (name.is_null()) {
     return "";
   }
-  return jni.string_of(e, name);
+  return jni.string_of(e, name.ref);
 }
 
 // The loop runs now with no activity, after a Destroy that `keep_alive`
@@ -2473,8 +2473,8 @@ pub function request_permissions(ctx: usize, names: string[]): void {
     return;
   };
   defer activities.release(e);
-  let array: usize = jni.string_array(e, names);
-  let asked = activities.request_permissions(e, bindings.Activity { ref: activity_object(ctx) }, jni.Object { ref: array }, 1);
+  let array = jni.string_array(e, names);
+  let asked = activities.request_permissions(e, bindings.Activity { ref: activity_object(ctx) }, jni.Object { ref: array.ref }, 1);
 }
 
 // Asks the activity in front to finish. The Destroy event follows, or a
@@ -2636,13 +2636,13 @@ function fastest_mode(e: jni.Env, modes: bindings.Display_ModeClass, activity: b
   let best = now.id;
   let rate = now.rate;
   for i in 0..jni.get_array_length(e, all.ref) {
-    let mode = bindings.Display_Mode { ref: jni.get_object_array_element(e, all.ref, i) };
+    let mode = bindings.Display_Mode { ref: jni.get_object_array_element(e, all.ref, i).ref };
     let facts = mode_facts(e, modes, mode)?;
     if (facts.width == now.width && facts.height == now.height && facts.rate > rate + 0.5 as f32) {
       rate = facts.rate;
       best = facts.id;
     }
-    let dropped: usize = jni.delete_local_ref(e, mode.ref);
+    let dropped: usize = jni.delete_local_ref(e, mode.local());
   }
   return Ok(best);
 }
@@ -2860,11 +2860,11 @@ function asset_manager(ctx: usize): usize {
       return 0 as usize;
     }
     defer end_frame(e);
-    let assets: usize = jni.call_object(e, app, "getAssets", "()Landroid/content/res/AssetManager;", []);
-    if (assets == 0 as usize) {
+    let assets = jni.call_object(e, app, "getAssets", "()Landroid/content/res/AssetManager;", []);
+    if (assets.is_null()) {
       return 0 as usize;
     }
-    return c_asset_manager_of(e, assets);
+    return c_asset_manager_of(e, assets.ref);
   }
 }
 
@@ -3486,8 +3486,8 @@ function made_field(ctx: usize, e: jni.Env, activity: bindings.Activity): Result
   unsafe {
     Context.c_store_watcher(ctx, class.ref);
   }
-  texts.add_text_changed_listener(e, text, bindings.TextWatcher { ref: watcher })?;
-  texts.set_on_editor_action_listener(e, text, bindings.TextView_OnEditorActionListener { ref: watcher })?;
+  texts.add_text_changed_listener(e, text, bindings.TextWatcher { ref: watcher.ref })?;
+  texts.set_on_editor_action_listener(e, text, bindings.TextView_OnEditorActionListener { ref: watcher.ref })?;
   return Ok(jni.new_global_ref(e, edit.ref).ref);
 }
 
@@ -3513,7 +3513,7 @@ function set_field_text(e: jni.Env, field: bindings.EditText, text: string, curs
   let texts = bindings.text_view_class(e)?;
   defer texts.release(e);
   let view = bindings.TextView { ref: field.ref };
-  let s = bindings.CharSequence { ref: jni.new_string(e, text) };
+  let s = bindings.CharSequence { ref: jni.new_string(e, text).ref };
   let replaced = false;
   if (cursor >= 0) {
     replaced = match (replaced_text(e, edits, texts, field, s)) {
@@ -3601,8 +3601,8 @@ function release_class(e: jni.Env, held: jni.GlobalClass, ctx: usize, last: bool
 // field `fern`.
 function static_context(env: jni.Env, thiz: usize): usize {
   let class = jni.get_object_class(env, thiz);
-  let ctx = jni.get_static_long_field(env, class, jni.get_static_field_id(env, class, "fern", "J"));
-  let a: usize = jni.delete_local_ref(env, class.ref);
+  let ctx = jni.get_static_long_field(env, class.borrow(), jni.get_static_field_id(env, class.borrow(), "fern", "J"));
+  let a: usize = jni.delete_local_class(env, class);
   return ctx;
 }
 
@@ -3721,18 +3721,18 @@ function hook_views(activity: usize, ctx: usize): void {
 }
 
 // A new object of the class `name`, whose static field `fern` gets `ctx`,
-// and a global reference to its class. Both are 0 when the class is not in
+// and a global reference to its class. Both are null when the class is not in
 // the APK.
-function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (usize, jni.GlobalClass) {
+function context_object(e: jni.Env, obj: usize, name: string, ctx: usize): (jni.Local, jni.GlobalClass) {
   let class = jni.load_class(e, obj, name);
   if (class.is_null()) {
     let cleared: usize = jni.exception_clear(e);
-    return (0 as usize, jni.GlobalClass { ref: 0 as usize });
+    return (jni.Local { ref: 0 as usize }, jni.GlobalClass { ref: 0 as usize });
   }
-  let it: usize = new_plain(e, class);
-  let set: usize = jni.set_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"), ctx);
-  let global = jni.new_global_class(e, class);
-  let a: usize = jni.delete_local_ref(e, class.ref);
+  let it = new_plain(e, class.borrow());
+  let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), ctx);
+  let global = jni.new_global_class(e, class.borrow());
+  let a: usize = jni.delete_local_class(e, class);
   return (it, global);
 }
 
@@ -3743,7 +3743,7 @@ function back_callback(e: jni.Env, obj: usize, ctx: usize): usize {
   if (class.is_null()) {
     return 0 as usize;
   }
-  let registered = register_back(e, bindings.Activity { ref: obj }, bindings.OnBackInvokedCallback { ref: callback });
+  let registered = register_back(e, bindings.Activity { ref: obj }, bindings.OnBackInvokedCallback { ref: callback.ref });
   let d: usize = jni.delete_local_ref(e, callback);
   let Ok(_) = registered else {
     jni.delete_global_class(e, class);
@@ -3772,7 +3772,7 @@ function insets_listener(e: jni.Env, obj: usize, ctx: usize): usize {
   if (class.is_null()) {
     return 0 as usize;
   }
-  let set = listen_insets(e, bindings.Activity { ref: obj }, bindings.View_OnApplyWindowInsetsListener { ref: listener });
+  let set = listen_insets(e, bindings.Activity { ref: obj }, bindings.View_OnApplyWindowInsetsListener { ref: listener.ref });
   let d: usize = jni.delete_local_ref(e, listener);
   let Ok(_) = set else {
     jni.delete_global_class(e, class);
@@ -4252,16 +4252,16 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
   let delegate_class = jni.load_class(e, activity.ref, "dev.fern.android.AccessDelegate");
   let tree_class = jni.load_class(e, activity.ref, "dev.fern.android.AccessTree");
   if (!delegate_class.is_null() && !tree_class.is_null()) {
-    let delegate: usize = new_plain(e, delegate_class);
-    let provider: usize = new_plain(e, tree_class);
+    let delegate = new_plain(e, delegate_class.borrow());
+    let provider = new_plain(e, tree_class.borrow());
     for class in [delegate_class, tree_class] {
-      let set: usize = jni.set_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"), ctx);
+      let set: usize = jni.set_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"), ctx);
     }
-    views.set_accessibility_delegate(e, view, bindings.View_AccessibilityDelegate { ref: delegate })?;
-    let at = new_tree(activity.ref, jni.new_global_ref(e, view.ref), jni.new_global_ref(e, provider), false);
+    views.set_accessibility_delegate(e, view, bindings.View_AccessibilityDelegate { ref: delegate.ref })?;
+    let at = new_tree(activity.ref, jni.new_global_ref(e, view.ref), jni.new_global_ref(e, provider.ref), false);
     unsafe {
-      Tree.c_store_delegate_class(at, jni.new_global_class(e, delegate_class).ref);
-      Tree.c_store_tree_class(at, jni.new_global_class(e, tree_class).ref);
+      Tree.c_store_delegate_class(at, jni.new_global_class(e, delegate_class.borrow()).ref);
+      Tree.c_store_tree_class(at, jni.new_global_class(e, tree_class.borrow()).ref);
       Context.c_store_tree(ctx, at);
     }
   }
@@ -4270,9 +4270,9 @@ function install_access_host(ctx: usize, e: jni.Env, activity: bindings.Activity
 }
 
 // A new object of `class` from its constructor with no arguments.
-function new_plain(e: jni.Env, class: jni.Class): usize {
+function new_plain(e: jni.Env, class: jni.Class): jni.Local {
   let none: usize = jni.jvalue_alloc(0);
-  let obj: usize = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), none);
+  let obj = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), none);
   jni.free_buffer(none);
   return obj;
 }
@@ -4321,11 +4321,11 @@ function dispatch_item_event(at: usize, e: jni.Env, id: i32, kind: i32): Result[
 }
 
 function set_event_text(e: jni.Env, records: bindings.AccessibilityRecordClass, record: bindings.AccessibilityRecord, it: Item): Result[void, jni.JavaError] {
-  records.set_class_name(e, record, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
+  records.set_class_name(e, record, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))?.ref })?;
   let list = records.get_text(e, record)?;
   let lists = bindings.list_class(e)?;
   defer lists.release(e);
-  let _ = lists.add(e, list, jni.Object { ref: jni.checked_string(e, it.text)? })?;
+  let _ = lists.add(e, list, jni.Object { ref: jni.checked_string(e, it.text)?.ref })?;
   return Ok(());
 }
 
@@ -4354,13 +4354,13 @@ function static_tree(env: jni.Env, thiz: usize): usize {
 
 // The provider of the view that holds the tree, for the delegate.
 pub(package) function access_provider(env: jni.Env, thiz: usize): usize {
-  return tree_provider(static_tree(env, thiz), env);
+  return tree_provider(static_tree(env, thiz), env).ref;
 }
 
-// The provider of the tree `at` as a local reference, or 0.
-pub(package) function tree_provider(at: usize, env: jni.Env): usize {
+// The provider of the tree `at` as a local reference, or null.
+pub(package) function tree_provider(at: usize, env: jni.Env): jni.Local {
   if (at == 0 as usize) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   unsafe {
     return jni.new_local_ref(env, Tree.c_load_provider(at));
@@ -4368,32 +4368,32 @@ pub(package) function tree_provider(at: usize, env: jni.Env): usize {
 }
 
 pub(package) function access_node(env: jni.Env, thiz: usize, id: i32): usize {
-  return item_node(static_tree(env, thiz), env, id);
+  return item_node(static_tree(env, thiz), env, id).ref;
 }
 
 pub(package) function access_focus(env: jni.Env, thiz: usize, kind: i32): usize {
-  return focused_node(static_tree(env, thiz), env, kind);
+  return focused_node(static_tree(env, thiz), env, kind).ref;
 }
 
-// The node of the tree `at` that has the focus of the service, or 0.
-pub(package) function focused_node(at: usize, env: jni.Env, kind: i32): usize {
+// The node of the tree `at` that has the focus of the service, or null.
+pub(package) function focused_node(at: usize, env: jni.Env, kind: i32): jni.Local {
   if (at == 0 as usize || kind != FOCUS_ACCESSIBILITY) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   unsafe {
     let id: i32 = Tree.c_load_focused(at);
     if (id == NO_ITEM) {
-      return 0 as usize;
+      return jni.Local { ref: 0 as usize };
     }
     return item_node(at, env, id);
   }
 }
 
 // The node of the item `id` of the tree `at`, or of the view that holds the
-// tree for HOST_ID, as a local reference, or 0.
-pub(package) function item_node(at: usize, e: jni.Env, id: i32): usize {
+// tree for HOST_ID, as a local reference, or null.
+pub(package) function item_node(at: usize, e: jni.Env, id: i32): jni.Local {
   if (at == 0 as usize || !jni.push_local_frame(e, 16)) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   let result = build_access_node(at, e, id).unwrap_or(0 as usize);
   return jni.pop_local_frame(e, result);
@@ -4445,14 +4445,14 @@ function access_package(e: jni.Env, at: usize): Result[bindings.CharSequence, jn
   defer contexts.release(e);
   let owner: usize = unsafe { Tree.c_load_owner(at) };
   let package = contexts.get_package_name(e, bindings.Context { ref: owner })?;
-  return Ok(bindings.CharSequence { ref: jni.checked_string(e, package)? });
+  return Ok(bindings.CharSequence { ref: jni.checked_string(e, package)?.ref });
 }
 
 function set_node_text(e: jni.Env, at: usize, host: bindings.View, nodes: bindings.AccessibilityNodeInfoClass, info: bindings.AccessibilityNodeInfo, it: Item): Result[void, jni.JavaError] {
   nodes.set_parent(e, info, host)?;
   nodes.set_package_name(e, info, access_package(e, at)?)?;
-  nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))? })?;
-  nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)? })?;
+  nodes.set_class_name(e, info, bindings.CharSequence { ref: jni.checked_string(e, item_class(it))?.ref })?;
+  nodes.set_text(e, info, bindings.CharSequence { ref: jni.checked_string(e, it.text)?.ref })?;
   nodes.set_visible_to_user(e, info, true)?;
   return nodes.set_enabled(e, info, true);
 }
@@ -4486,7 +4486,7 @@ function set_node_bounds(e: jni.Env, it: Item, inside: boolean, views: bindings.
   let rects = bindings.rect_class(e)?;
   defer rects.release(e);
   let rect = rects.new(e, it.x, it.y, it.x + it.w, it.y + it.h)?;
-  let place = jni.Object { ref: jni.new_int_array(e, 2) };
+  let place = jni.Object { ref: jni.new_int_array(e, 2).ref };
   jni.check(e)?;
   if (rect.is_null() || place.ref == 0 as usize) {
     return Err(jni.JavaError { text: "cannot allocate accessibility bounds" });
@@ -4672,8 +4672,8 @@ pub function (w: Window) release_cpu(): boolean {
 
 // A local reference to the Java Surface of the window, for the JNIEnv `e`
 // of the calling thread. It needs API level 26.
-pub function (w: Window) surface(e: jni.Env): usize {
-  return c_window_to_surface(e, w.ptr);
+pub function (w: Window) surface(e: jni.Env): jni.Local {
+  return jni.Local { ref: c_window_to_surface(e, w.ptr) };
 }
 
 // Shows the pixels of the frame and unlocks its window.

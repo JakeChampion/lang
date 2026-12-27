@@ -39,15 +39,15 @@ const OWN_PACKAGE: string = "dev.fern.paper";
 // --- small JNI helpers
 
 function failed(e: jni.Env): boolean {
-  if (jni.exception_occurred(e) != 0 as usize) {
+  if (!jni.exception_occurred(e).is_null()) {
     let cleared: usize = jni.exception_clear(e);
     return true;
   }
   return false;
 }
 
-function drop(e: jni.Env, r: usize): void {
-  if (r != 0 as usize) {
+function drop(e: jni.Env, r: jni.Local): void {
+  if (!r.is_null()) {
     let gone: usize = jni.delete_local_ref(e, r);
   }
 }
@@ -87,7 +87,7 @@ function text_of(e: jni.Env, j: bindings.Classes, result: Result[bindings.CharSe
     return "";
   }
   let text = value_or(j.char_sequence.to_string(e, cs), "");
-  drop(e, cs.ref);
+  drop(e, cs.local());
   return text;
 }
 
@@ -113,7 +113,7 @@ function package_manager(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.
 
 function launcher_intent(e: jni.Env, j: bindings.Classes): bindings.Intent {
   let intent = value_or(j.intent.new_string(e, bindings.INTENT_ACTION_MAIN), no_intent());
-  drop(e, value_or(j.intent.add_category(e, intent, bindings.INTENT_CATEGORY_LAUNCHER), no_intent()).ref);
+  drop(e, value_or(j.intent.add_category(e, intent, bindings.INTENT_CATEGORY_LAUNCHER), no_intent()).local());
   return intent;
 }
 
@@ -126,7 +126,7 @@ function activity_of(e: jni.Env, j: bindings.Classes, ri: bindings.ResolveInfo):
   let item = ai.as_package_item_info();
   let pkg = value_or(j.package_item_info.package_name(e, item), "");
   let cls = value_or(j.package_item_info.name(e, item), "");
-  drop(e, ai.ref);
+  drop(e, ai.local());
   return (pkg, cls);
 }
 
@@ -157,11 +157,11 @@ function query_apps(ctx: usize, labels: boolean): paper.Entry[] {
     if (pkg.len() > 0 && cls.len() > 0) {
       out = out.append(paper.entry(pkg, cls, label, ""));
     }
-    drop(e, ri.ref);
+    drop(e, ri.local());
   }
-  drop(e, list.ref);
-  drop(e, intent.ref);
-  drop(e, pm.ref);
+  drop(e, list.local());
+  drop(e, intent.local());
+  drop(e, pm.local());
   j.release(e);
   return out;
 }
@@ -182,13 +182,13 @@ function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindi
   if (intent.is_null()) {
     return false;
   }
-  drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_NEW_TASK), no_intent()).ref);
+  drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_NEW_TASK), no_intent()).local());
   let ok = match (j.context.start_activity(e, context(ctx), intent, options)) {
     Ok(_) => true,
     Err(err) => false,
   };
-  drop(e, intent.ref);
-  drop(e, options.ref);
+  drop(e, intent.local());
+  drop(e, options.local());
   return ok;
 }
 
@@ -203,26 +203,26 @@ function clock_intent(ctx: usize, e: jni.Env, j: bindings.Classes): bindings.Int
   if (!ri.is_null()) {
     let (found, cls) = activity_of(e, j, ri);
     pkg = found;
-    drop(e, ri.ref);
+    drop(e, ri.local());
   }
   let launch = no_intent();
   if (pkg.len() > 0 && pkg != "android") {
     launch = value_or(j.package_manager.get_launch_intent_for_package(e, pm, pkg), no_intent());
   }
-  drop(e, pm.ref);
+  drop(e, pm.local());
   if (launch.is_null()) {
     log.info("paper: open clock by its alarms");
     return alarms;
   }
   log.info("paper: open clock " + pkg);
-  drop(e, alarms.ref);
+  drop(e, alarms.local());
   return launch;
 }
 
 function uri_intent(e: jni.Env, j: bindings.Classes, action: string, uri: string): bindings.Intent {
   let parsed = value_or(j.uri.parse(e, uri), bindings.Uri { ref: 0 as usize });
   let intent = value_or(j.intent.new_string_uri(e, action, parsed), no_intent());
-  drop(e, parsed.ref);
+  drop(e, parsed.local());
   return intent;
 }
 
@@ -236,9 +236,9 @@ function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: 
   let decor = value_or(j.window.get_decor_view(e, window), bindings.View { ref: 0 as usize });
   let opts = value_or(j.activity_options.make_clip_reveal_animation(e, decor, x, y, w, h), bindings.ActivityOptions { ref: 0 as usize });
   let bundle = value_or(j.activity_options.to_bundle(e, opts), no_bundle());
-  drop(e, opts.ref);
-  drop(e, decor.ref);
-  drop(e, window.ref);
+  drop(e, opts.local());
+  drop(e, decor.local());
+  drop(e, window.local());
   return bundle;
 }
 
@@ -252,11 +252,11 @@ function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): boolea
   let cn = value_or(j.component_name.unflatten_from_string(e, key), bindings.ComponentName { ref: 0 as usize });
   let started = false;
   if (cn.is_null()) {
-    drop(e, intent.ref);
+    drop(e, intent.local());
   } else {
-    drop(e, value_or(j.intent.set_component(e, intent, cn), no_intent()).ref);
-    drop(e, cn.ref);
-    drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), no_intent()).ref);
+    drop(e, value_or(j.intent.set_component(e, intent, cn), no_intent()).local());
+    drop(e, cn.local());
+    drop(e, value_or(j.intent.add_flags(e, intent, bindings.INTENT_FLAG_ACTIVITY_RESET_TASK_IF_NEEDED), no_intent()).local());
     started = start_intent(ctx, e, j, intent, reveal(ctx, e, j, x, y, w, h));
   }
   j.release(e);
@@ -274,7 +274,7 @@ function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, a
   }
   if (what == "search") {
     let intent = value_or(j.intent.new_string(e, bindings.INTENT_ACTION_WEB_SEARCH), no_intent());
-    drop(e, value_or(j.intent.put_extra(e, intent, "query", arg), no_intent()).ref);
+    drop(e, value_or(j.intent.put_extra(e, intent, "query", arg), no_intent()).local());
     return intent;
   }
   if (what == "info") {
@@ -319,7 +319,7 @@ function expand_notifications(ctx: usize): void {
   let sbm = value_or(c.get_system_service(e, context(ctx), "statusbar"), jni.Object { ref: 0 as usize });
   if (sbm.ref != 0 as usize) {
     let ok = jni.call_void(e, sbm.ref, "expandNotificationsPanel", "()V", []);
-    drop(e, sbm.ref);
+    drop(e, sbm.local());
   }
   let cleared = failed(e);
 }
@@ -335,16 +335,16 @@ function set_bars(ctx: usize): void {
     return;
   }
   let a = jni.jvalues([]);
-  let task = jni.new_object_a(e, class, jni.get_method_id(e, class, "<init>", "()V"), a);
+  let task = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), a);
   jni.free_buffer(a);
-  if (!failed(e) && task != 0 as usize) {
+  if (!failed(e) && !task.is_null()) {
     if let Ok(j) = bindings.classes(e) {
-      let posted = done(j.activity.run_on_ui_thread(e, bindings.Activity { ref: act }, jni.Object { ref: task }));
+      let posted = done(j.activity.run_on_ui_thread(e, bindings.Activity { ref: act }, jni.Object { ref: task.ref }));
       j.release(e);
     }
     drop(e, task);
   }
-  drop(e, class.ref);
+  jni.delete_local_class(e, class);
 }
 
 @jni("dev.fern.paper.Bars implements java.lang.Runnable", "void run()")
@@ -365,8 +365,8 @@ pub function bars_run(env: jni.Env, thiz: usize): void {
   if (!decor.is_null()) {
     let ok = done(j.view.set_system_ui_visibility(env, decor, 0));
   }
-  drop(env, decor.ref);
-  drop(env, window.ref);
+  drop(env, decor.local());
+  drop(env, window.local());
   j.release(env);
 }
 
@@ -398,7 +398,7 @@ function last_location(ctx: usize): Option[(f64, f64)] {
   let best: Option[(f64, f64)] = None;
   if (!lm.is_null()) {
     best = newest_location(e, j, lm);
-    drop(e, lm.ref);
+    drop(e, lm.local());
   }
   j.release(e);
   return best;
@@ -421,11 +421,11 @@ function newest_location(e: jni.Env, j: bindings.Classes, lm: bindings.LocationM
         best_at = at;
         best = Some((value_or(j.location.get_latitude(e, loc), 0.0), value_or(j.location.get_longitude(e, loc), 0.0)));
       }
-      drop(e, loc.ref);
+      drop(e, loc.local());
     }
-    drop(e, p.ref);
+    drop(e, p.local());
   }
-  drop(e, providers.ref);
+  drop(e, providers.local());
   return best;
 }
 
@@ -471,7 +471,7 @@ function country(ctx: usize): string {
   let out = "";
   if (!locale.is_null()) {
     out = value_or(j.locale.get_country(e, locale), "");
-    drop(e, locale.ref);
+    drop(e, locale.local());
   }
   j.release(e);
   return out;
@@ -489,7 +489,7 @@ function listener_on(ctx: usize): boolean {
   };
   let cr = value_or(j.context.get_content_resolver(e, context(ctx)), bindings.ContentResolver { ref: 0 as usize });
   let text = value_or(j.settings_secure.get_string(e, cr, "enabled_notification_listeners"), "");
-  drop(e, cr.ref);
+  drop(e, cr.local());
   j.release(e);
   return text.contains(LISTENER);
 }
@@ -508,7 +508,7 @@ function default_allowed(ctx: usize): string[] {
     if (dialer.len() > 0) {
       out = out.append(dialer);
     }
-    drop(e, tm.ref);
+    drop(e, tm.local());
   }
   let sms = value_or(j.telephony_sms.get_default_sms_package(e, context(ctx)), "");
   if (sms.len() > 0 && !paper.has(out, sms)) {
@@ -532,7 +532,7 @@ function intents(e: jni.Env, j: bindings.Classes, class: jni.Class): usize {
     return 0 as usize;
   }
   let global = jni.new_global_ref(e, fresh.ref);
-  drop(e, fresh.ref);
+  drop(e, fresh.local());
   let set = jni.set_static_long_field(e, class, field, global.ref);
   return global.ref;
 }
@@ -551,7 +551,7 @@ function files_dir_of(e: jni.Env, j: bindings.Classes, context: usize): string {
   let out = "";
   if (!dir.is_null()) {
     out = value_or(j.file.get_absolute_path(e, dir), "");
-    drop(e, dir.ref);
+    drop(e, dir.local());
   }
   return out;
 }
@@ -585,9 +585,9 @@ function app_label_of(e: jni.Env, j: bindings.Classes, context: usize, pkg: stri
     if (t.len() > 0) {
       out = t;
     }
-    drop(e, info.ref);
+    drop(e, info.local());
   }
-  drop(e, pm.ref);
+  drop(e, pm.local());
   return out;
 }
 
@@ -617,14 +617,14 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
   // and one of them can be from before the filter was on.
   if ((value_or(j.notification.flags(e, n), 0) & FLAG_AUTOGROUP_SUMMARY) != 0) {
     log.info("paper: left the summary of the device for " + pkg);
-    drop(e, n.ref);
+    drop(e, n.local());
     return;
   }
   let category = value_or(j.notification.category(e, n), "");
   let clearable = value_or(j.status_bar_notification.is_clearable(e, sbn), false);
   let ongoing = value_or(j.status_bar_notification.is_ongoing(e, sbn), false);
   if (!paper.holds(settings, OWN_PACKAGE, pkg, category, clearable, ongoing)) {
-    drop(e, n.ref);
+    drop(e, n.local());
     return;
   }
   let key = value_or(j.status_bar_notification.get_key(e, sbn), "");
@@ -632,7 +632,7 @@ function hold(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
     keep(e, j, service, sbn, n, paper.Held { pkg: pkg, app: "", title: "", text: "", posted: 0i64, key: key }, dir);
   }
   let cancelled = done(j.notification_listener_service.cancel_notification(e, bindings.NotificationListenerService { ref: service }, key));
-  drop(e, n.ref);
+  drop(e, n.local());
   let sent = android.tell(e, control.KIND_HELD, 0 as usize);
 }
 
@@ -645,19 +645,19 @@ function keep(e: jni.Env, j: bindings.Classes, service: usize, sbn: bindings.Sta
     text = extra_text(e, j, extras, "android.text");
   }
   let held = paper.Held { pkg: h.pkg, app: app_label_of(e, j, service, h.pkg), title: extra_text(e, j, extras, "android.title"), text: text, posted: value_or(j.status_bar_notification.get_post_time(e, sbn), 0i64), key: h.key };
-  drop(e, extras.ref);
+  drop(e, extras.local());
   let held_path = dir + "/" + control.HELD_FILE;
   write_text(held_path, paper.format_held(paper.add_held(paper.parse_held(read_text(held_path)), held)));
   let pi = value_or(j.notification.content_intent(e, n), bindings.PendingIntent { ref: 0 as usize });
   let class = jni.get_object_class(e, service);
-  let map = intents(e, j, class);
+  let map = intents(e, j, class.borrow());
   if (!pi.is_null() && map != 0 as usize) {
     let k = jni.new_string(e, h.key);
-    drop(e, value_or(j.hash_map.put(e, bindings.HashMap { ref: map }, jni.Object { ref: k }, pi.object()), jni.Object { ref: 0 as usize }).ref);
+    drop(e, value_or(j.hash_map.put(e, bindings.HashMap { ref: map }, jni.Object { ref: k.ref }, pi.object()), jni.Object { ref: 0 as usize }).local());
     drop(e, k);
   }
-  drop(e, class.ref);
-  drop(e, pi.ref);
+  jni.delete_local_class(e, class);
+  drop(e, pi.local());
 }
 
 @jni("dev.fern.paper.Filter extends android.service.notification.NotificationListenerService", "void onNotificationPosted(android.service.notification.StatusBarNotification)")
@@ -678,11 +678,11 @@ pub function filter_connected(env: jni.Env, thiz: usize): void {
   if (!all.is_null()) {
     for i in 0..jni.get_array_length(env, all.ref) {
       let sbn = jni.get_object_array_element(env, all.ref, i);
-      hold(env, j, thiz, bindings.StatusBarNotification { ref: sbn });
+      hold(env, j, thiz, bindings.StatusBarNotification { ref: sbn.ref });
       let cleared = failed(env);
       drop(env, sbn);
     }
-    drop(env, all.ref);
+    drop(env, all.local());
   }
   j.release(env);
 }
@@ -704,7 +704,7 @@ function open_held(ctx: usize, pkg: string, key: string): void {
   } else {
     let pm = package_manager(ctx, e, j);
     let intent = value_or(j.package_manager.get_launch_intent_for_package(e, pm, pkg), no_intent());
-    drop(e, pm.ref);
+    drop(e, pm.local());
     let started = start_intent(ctx, e, j, intent, no_bundle());
   }
   j.release(e);
@@ -718,13 +718,13 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
   if (failed(e) || class.is_null()) {
     return false;
   }
-  let map = jni.get_static_long_field(e, class, jni.get_static_field_id(e, class, "fern", "J"));
-  drop(e, class.ref);
+  let map = jni.get_static_long_field(e, class.borrow(), jni.get_static_field_id(e, class.borrow(), "fern", "J"));
+  jni.delete_local_class(e, class);
   if (map == 0 as usize) {
     return false;
   }
   let k = jni.new_string(e, key);
-  let pi = value_or(j.hash_map.remove(e, bindings.HashMap { ref: map }, jni.Object { ref: k }), jni.Object { ref: 0 as usize });
+  let pi = value_or(j.hash_map.remove(e, bindings.HashMap { ref: map }, jni.Object { ref: k.ref }), jni.Object { ref: 0 as usize });
   drop(e, k);
   if (pi.is_null()) {
     return false;
@@ -733,14 +733,14 @@ function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bo
   // The method came in Android 14. On an older device it is an error,
   // and the options stay as they are.
   if let Ok(same) = j.activity_options.set_pending_intent_background_activity_start_mode(e, opts, BACKGROUND_START_ALLOWED) {
-    drop(e, same.ref);
+    drop(e, same.local());
   }
   let bundle = value_or(j.activity_options.to_bundle(e, opts), no_bundle());
   let none = jni.Object { ref: 0 as usize };
   let sent = done(j.pending_intent.send(e, bindings.PendingIntent { ref: pi.ref }, context(ctx), 0, no_intent(), none, none, None, bundle));
-  drop(e, bundle.ref);
-  drop(e, opts.ref);
-  drop(e, pi.ref);
+  drop(e, bundle.local());
+  drop(e, opts.local());
+  drop(e, pi.local());
   return sent;
 }
 

@@ -49,103 +49,103 @@ pub function mime(name: string): string {
 
 function path_of(e: jni.Env, uri: usize): string {
   let text = jni.call_object(e, uri, "getPath", "()Ljava/lang/String;", []);
-  let path = jni.string_of(e, text);
+  let path = jni.string_of(e, text.ref);
   let text_ref = jni.delete_local_ref(e, text);
   return path;
 }
 
-// The java.io.File of `path`, or 0.
-pub function file_of(e: jni.Env, path: string): usize {
+// The java.io.File of `path`, or null.
+pub function file_of(e: jni.Env, path: string): jni.Local {
   let class = jni.find_class(e, "java/io/File");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  let ctor = jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;)V");
   let text = jni.new_string(e, path);
-  let args = jni.jvalues([text]);
-  let file = jni.new_object_a(e, class, ctor, args);
+  let args = jni.jvalues([text.ref]);
+  let file = jni.new_object_a(e, class.borrow(), ctor, args);
   jni.free_buffer(args);
   let text_ref = jni.delete_local_ref(e, text);
-  let class_ref = jni.delete_local_ref(e, class.ref);
+  let class_ref = jni.delete_local_class(e, class);
   return file;
 }
 
 // The answer of the provider to openFile: a descriptor that reads the file
 // of `uri`. A file that does not open leaves its Java exception for the
 // caller, as openFile declares.
-pub function descriptor(e: jni.Env, uri: usize): usize {
+pub function descriptor(e: jni.Env, uri: usize): jni.Local {
   return descriptor_of(e, path_of(e, uri));
 }
 
 // A ParcelFileDescriptor that reads the file `path` of the phone.
-pub function descriptor_of(e: jni.Env, path: string): usize {
+pub function descriptor_of(e: jni.Env, path: string): jni.Local {
   let file = file_of(e, path);
-  if (file == 0 as usize) {
-    return 0 as usize;
+  if (file.is_null()) {
+    return jni.Local { ref: 0 as usize };
   }
   let class = jni.find_class(e, "android/os/ParcelFileDescriptor");
-  let open = jni.get_static_method_id(e, class, "open", "(Ljava/io/File;I)Landroid/os/ParcelFileDescriptor;");
+  let open = jni.get_static_method_id(e, class.borrow(), "open", "(Ljava/io/File;I)Landroid/os/ParcelFileDescriptor;");
   // 0x10000000 is MODE_READ_ONLY.
-  let args = jni.jvalues([file, 0x10000000 as usize]);
-  let out = jni.call_static_object_method_a(e, class, open, args);
+  let args = jni.jvalues([file.ref, 0x10000000 as usize]);
+  let out = jni.call_static_object_method_a(e, class.borrow(), open, args);
   jni.free_buffer(args);
   let file_ref = jni.delete_local_ref(e, file);
-  let class_ref = jni.delete_local_ref(e, class.ref);
+  let class_ref = jni.delete_local_class(e, class);
   return out;
 }
 
 // The answer of the provider to getType.
-pub function kind(e: jni.Env, uri: usize): usize {
+pub function kind(e: jni.Env, uri: usize): jni.Local {
   return jni.new_string(e, mime(path_of(e, uri)));
 }
 
 // The answer of the provider to query: one row with the name and the size
 // of the file, which an app reads before it opens the file.
-pub function row(e: jni.Env, uri: usize): usize {
+pub function row(e: jni.Env, uri: usize): jni.Local {
   let path = path_of(e, uri);
   let size = match (stat(path)) { Ok(st) => st.size, Err(_) => 0i64 };
   let name = path.rsplit_once("/").map((parts: (string, string)): string => parts.1).unwrap_or(path);
   let columns = jni.string_array(e, ["_display_name", "_size"]);
   let class = jni.find_class(e, "android/database/MatrixCursor");
-  let ctor = jni.get_method_id(e, class, "<init>", "([Ljava/lang/String;)V");
-  let made = jni.jvalues([columns]);
-  let cursor = jni.new_object_a(e, class, ctor, made);
+  let ctor = jni.get_method_id(e, class.borrow(), "<init>", "([Ljava/lang/String;)V");
+  let made = jni.jvalues([columns.ref]);
+  let cursor = jni.new_object_a(e, class.borrow(), ctor, made);
   jni.free_buffer(made);
   let long_class = jni.find_class(e, "java/lang/Long");
-  let value_of = jni.get_static_method_id(e, long_class, "valueOf", "(J)Ljava/lang/Long;");
+  let value_of = jni.get_static_method_id(e, long_class.borrow(), "valueOf", "(J)Ljava/lang/Long;");
   let number = jni.jvalue_set_long(jni.jvalue_alloc(1), 0, size);
-  let boxed = jni.call_static_object_method_a(e, long_class, value_of, number);
+  let boxed = jni.call_static_object_method_a(e, long_class.borrow(), value_of, number);
   jni.free_buffer(number);
-  let values = jni.new_object_array(e, 2, jni.find_class(e, "java/lang/Object"), 0 as usize);
+  let values = jni.new_object_array(e, 2, jni.find_class(e, "java/lang/Object").borrow(), 0 as usize);
   let text = jni.new_string(e, name);
-  let first = jni.set_object_array_element(e, values, 0, text);
-  let second = jni.set_object_array_element(e, values, 1, boxed);
-  let added = jni.call_void(e, cursor, "addRow", "([Ljava/lang/Object;)V", [values]);
+  let first = jni.set_object_array_element(e, values.ref, 0, text.ref);
+  let second = jni.set_object_array_element(e, values.ref, 1, boxed.ref);
+  let added = jni.call_void(e, cursor.ref, "addRow", "([Ljava/lang/Object;)V", [values.ref]);
   return cursor;
 }
 
 // The content URI of the file `path`: Uri.fromFile encodes the path, and
 // the builder gives it the scheme and the authority of the provider.
-function shared_uri(e: jni.Env, path: string): usize {
+function shared_uri(e: jni.Env, path: string): jni.Local {
   let file = file_of(e, path);
   let class = jni.find_class(e, "android/net/Uri");
-  let from_file = jni.get_static_method_id(e, class, "fromFile", "(Ljava/io/File;)Landroid/net/Uri;");
-  let args = jni.jvalues([file]);
-  let plain = jni.call_static_object_method_a(e, class, from_file, args);
+  let from_file = jni.get_static_method_id(e, class.borrow(), "fromFile", "(Ljava/io/File;)Landroid/net/Uri;");
+  let args = jni.jvalues([file.ref]);
+  let plain = jni.call_static_object_method_a(e, class.borrow(), from_file, args);
   jni.free_buffer(args);
-  if (jni.check(e).is_err() || plain == 0 as usize) {
-    return 0 as usize;
+  if (jni.check(e).is_err() || plain.is_null()) {
+    return jni.Local { ref: 0 as usize };
   }
-  let builder = jni.call_object(e, plain, "buildUpon", "()Landroid/net/Uri$Builder;", []);
+  let builder = jni.call_object(e, plain.ref, "buildUpon", "()Landroid/net/Uri$Builder;", []);
   let scheme = jni.new_string(e, "content");
   let authority = jni.new_string(e, AUTHORITY);
-  let with_scheme = jni.call_object(e, builder, "scheme", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [scheme]);
-  let with_authority = jni.call_object(e, builder, "authority", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [authority]);
-  return jni.call_object(e, builder, "build", "()Landroid/net/Uri;", []);
+  let with_scheme = jni.call_object(e, builder.ref, "scheme", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [scheme.ref]);
+  let with_authority = jni.call_object(e, builder.ref, "authority", "(Ljava/lang/String;)Landroid/net/Uri$Builder;", [authority.ref]);
+  return jni.call_object(e, builder.ref, "build", "()Landroid/net/Uri;", []);
 }
 
 // Asks Android to show the file `path` in another app. With `choose`,
 // Android shows the list of the apps that show a file of that type. It is
 // false when no app on the phone opens a file of that type.
 pub function view(ctx: usize, path: string, choose: boolean): boolean {
-  return shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path), mime(path), choose);
+  return shown(ctx, "android.intent.action.VIEW", shared_uri(android.env(ctx), path).ref, mime(path), choose);
 }
 
 const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
@@ -155,7 +155,7 @@ const PACKAGE_ARCHIVE: string = "application/vnd.android.package-archive";
 // permission of this app to install apps. This app also takes a VIEW of an
 // APK, so a VIEW here makes Android ask which app opens the file.
 pub function install(ctx: usize, path: string): boolean {
-  return shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path), PACKAGE_ARCHIVE, false);
+  return shown(ctx, "android.intent.action.INSTALL_PACKAGE", shared_uri(android.env(ctx), path).ref, PACKAGE_ARCHIVE, false);
 }
 
 // Asks Android to show the HTTP address `address` in a player. `name` is
@@ -163,47 +163,47 @@ pub function install(ctx: usize, path: string): boolean {
 pub function play(ctx: usize, address: string, name: string): boolean {
   let e = android.env(ctx);
   let class = jni.find_class(e, "android/net/Uri");
-  let parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  let parse = jni.get_static_method_id(e, class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   let text = jni.new_string(e, address);
-  let args = jni.jvalues([text]);
-  let uri = jni.call_static_object_method_a(e, class, parse, args);
+  let args = jni.jvalues([text.ref]);
+  let uri = jni.call_static_object_method_a(e, class.borrow(), parse, args);
   jni.free_buffer(args);
   if (jni.check(e).is_err()) {
     return false;
   }
-  return shown(ctx, "android.intent.action.VIEW", uri, mime(name), false);
+  return shown(ctx, "android.intent.action.VIEW", uri.ref, mime(name), false);
 }
 
-// A new intent with the action `action`, or 0.
-function intent_of(e: jni.Env, action: string): usize {
+// A new intent with the action `action`, or null.
+function intent_of(e: jni.Env, action: string): jni.Local {
   let class = jni.find_class(e, "android/content/Intent");
-  let ctor = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
+  let ctor = jni.get_method_id(e, class.borrow(), "<init>", "(Ljava/lang/String;)V");
   let text = jni.new_string(e, action);
-  let init = jni.jvalues([text]);
-  let intent = jni.new_object_a(e, class, ctor, init);
+  let init = jni.jvalues([text.ref]);
+  let intent = jni.new_object_a(e, class.borrow(), ctor, init);
   jni.free_buffer(init);
   if (jni.check(e).is_err()) {
-    return 0 as usize;
+    return jni.Local { ref: 0 as usize };
   }
   return intent;
 }
 
 // Starts the activity of `intent`. With `choose`, Android first shows the
 // list of the apps that take the intent.
-function started(ctx: usize, intent: usize, choose: boolean): boolean {
+function started(ctx: usize, intent: jni.Local, choose: boolean): boolean {
   let e = android.env(ctx);
   let target = intent;
   if (choose) {
     let class = jni.find_class(e, "android/content/Intent");
-    let chooser_of = jni.get_static_method_id(e, class, "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
-    let args = jni.jvalues([intent, 0 as usize]);
-    target = jni.call_static_object_method_a(e, class, chooser_of, args);
+    let chooser_of = jni.get_static_method_id(e, class.borrow(), "createChooser", "(Landroid/content/Intent;Ljava/lang/CharSequence;)Landroid/content/Intent;");
+    let args = jni.jvalues([intent.ref, 0 as usize]);
+    target = jni.call_static_object_method_a(e, class.borrow(), chooser_of, args);
     jni.free_buffer(args);
-    if (jni.check(e).is_err() || target == 0 as usize) {
+    if (jni.check(e).is_err() || target.is_null()) {
       return false;
     }
   }
-  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [target]);
+  let went = jni.call_void(e, android.activity_object(ctx), "startActivity", "(Landroid/content/Intent;)V", [target.ref]);
   let intent_ref = jni.delete_local_ref(e, intent);
   return jni.check(e).is_ok() && went;
 }
@@ -216,13 +216,13 @@ function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose
     return false;
   }
   let intent = intent_of(e, action);
-  if (intent == 0 as usize) {
+  if (intent.is_null()) {
     return false;
   }
   let kind = jni.new_string(e, kind_text);
-  let typed = jni.call_object(e, intent, "setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;", [uri, kind]);
+  let typed = jni.call_object(e, intent.ref, "setDataAndType", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;", [uri, kind.ref]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
-  let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
+  let flagged = jni.call_object(e, intent.ref, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
   return started(ctx, intent, choose);
 }
 
@@ -231,19 +231,19 @@ function shown(ctx: usize, action: string, uri: usize, kind_text: string, choose
 pub function send(ctx: usize, path: string): boolean {
   let e = android.env(ctx);
   let uri = shared_uri(e, path);
-  if (uri == 0 as usize) {
+  if (uri.is_null()) {
     return false;
   }
   let intent = intent_of(e, "android.intent.action.SEND");
-  if (intent == 0 as usize) {
+  if (intent.is_null()) {
     return false;
   }
   let kind = jni.new_string(e, mime(path));
   let stream = jni.new_string(e, "android.intent.extra.STREAM");
-  let typed = jni.call_object(e, intent, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", [kind]);
-  let filled = jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;", [stream, uri]);
+  let typed = jni.call_object(e, intent.ref, "setType", "(Ljava/lang/String;)Landroid/content/Intent;", [kind.ref]);
+  let filled = jni.call_object(e, intent.ref, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)Landroid/content/Intent;", [stream.ref, uri.ref]);
   // 1 is FLAG_GRANT_READ_URI_PERMISSION.
-  let flagged = jni.call_object(e, intent, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
+  let flagged = jni.call_object(e, intent.ref, "addFlags", "(I)Landroid/content/Intent;", [1 as usize]);
   return started(ctx, intent, true);
 }
 
@@ -256,21 +256,21 @@ function display_name(ctx: usize, uri: string): string {
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let class = jni.find_class(e, "android/net/Uri");
-  let args = jni.jvalues([jni.new_string(e, uri)]);
-  let parsed = jni.call_static_object_method_a(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), args);
+  let args = jni.jvalues([jni.new_string(e, uri).ref]);
+  let parsed = jni.call_static_object_method_a(e, class.borrow(), jni.get_static_method_id(e, class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;"), args);
   jni.free_buffer(args);
   let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
   let sig = "(Landroid/net/Uri;[Ljava/lang/String;Ljava/lang/String;[Ljava/lang/String;Ljava/lang/String;)Landroid/database/Cursor;";
-  let cursor = jni.call_object(e, resolver, "query", sig, [parsed, jni.string_array(e, ["_display_name"]), 0 as usize, 0 as usize, 0 as usize]);
-  if (jni.check(e).is_err() || cursor == 0 as usize) {
+  let cursor = jni.call_object(e, resolver.ref, "query", sig, [parsed.ref, jni.string_array(e, ["_display_name"]).ref, 0 as usize, 0 as usize, 0 as usize]);
+  if (jni.check(e).is_err() || cursor.is_null()) {
     return "";
   }
   let name = "";
-  let first = jni.get_method_id(e, jni.get_object_class(e, cursor), "moveToFirst", "()Z");
-  if (jni.call_boolean_method_a(e, cursor, first, 0 as usize) != 0) {
-    name = jni.string_of(e, jni.call_object(e, cursor, "getString", "(I)Ljava/lang/String;", [0 as usize]));
+  let first = jni.get_method_id(e, jni.get_object_class(e, cursor.ref).borrow(), "moveToFirst", "()Z");
+  if (jni.call_boolean_method_a(e, cursor.ref, first, 0 as usize) != 0) {
+    name = jni.string_of(e, jni.call_object(e, cursor.ref, "getString", "(I)Ljava/lang/String;", [0 as usize]).ref);
   }
-  let closed = jni.call_void(e, cursor, "close", "()V", []);
+  let closed = jni.call_void(e, cursor.ref, "close", "()V", []);
   let cleared = jni.check(e);
   return name;
 }
@@ -282,18 +282,18 @@ const SIGNING_CERTIFICATES: i32 = 0x08000000;
 // `info`, or "" when the information has none.
 function signer_of(e: jni.Env, info: usize, class: jni.Class): string {
   let signing = jni.get_object_field(e, info, jni.get_field_id(e, class, "signingInfo", "Landroid/content/pm/SigningInfo;"));
-  if (jni.check(e).is_err() || signing == 0 as usize) {
+  if (jni.check(e).is_err() || signing.is_null()) {
     return "";
   }
-  let signers = jni.call_object(e, signing, "getApkContentsSigners", "()[Landroid/content/pm/Signature;", []);
-  if (jni.check(e).is_err() || signers == 0 as usize || jni.get_array_length(e, signers) < 1) {
+  let signers = jni.call_object(e, signing.ref, "getApkContentsSigners", "()[Landroid/content/pm/Signature;", []);
+  if (jni.check(e).is_err() || signers.is_null() || jni.get_array_length(e, signers.ref) < 1) {
     return "";
   }
-  let bytes = jni.call_object(e, jni.get_object_array_element(e, signers, 0), "toByteArray", "()[B", []);
-  if (jni.check(e).is_err() || bytes == 0 as usize) {
+  let bytes = jni.call_object(e, jni.get_object_array_element(e, signers.ref, 0).ref, "toByteArray", "()[B", []);
+  if (jni.check(e).is_err() || bytes.is_null()) {
     return "";
   }
-  return hex.encode(crypto.sha256(jni.byte_array_region(e, bytes, 0, jni.get_array_length(e, bytes))));
+  return hex.encode(crypto.sha256(jni.byte_array_region(e, bytes.ref, 0, jni.get_array_length(e, bytes.ref))));
 }
 
 // The version name, the version code and the signer of the app `package`
@@ -306,14 +306,14 @@ pub function installed(ctx: usize, package: string): Option[(string, i64, string
   }
   defer jni.pop_local_frame(e, 0 as usize);
   let manager = jni.call_object(e, android.activity_object(ctx), "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
-  let info = jni.call_object(e, manager, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package), SIGNING_CERTIFICATES as usize]);
-  if (jni.check(e).is_err() || info == 0 as usize) {
+  let info = jni.call_object(e, manager.ref, "getPackageInfo", "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;", [jni.new_string(e, package).ref, SIGNING_CERTIFICATES as usize]);
+  if (jni.check(e).is_err() || info.is_null()) {
     return None;
   }
-  let class = jni.get_object_class(e, info);
-  let name = jni.string_of(e, jni.get_object_field(e, info, jni.get_field_id(e, class, "versionName", "Ljava/lang/String;")));
-  let code = jni.call_long_method_a(e, info, jni.get_method_id(e, class, "getLongVersionCode", "()J"), 0 as usize);
-  return Some((name, code as i64, signer_of(e, info, class)));
+  let class = jni.get_object_class(e, info.ref);
+  let name = jni.string_of(e, jni.get_object_field(e, info.ref, jni.get_field_id(e, class.borrow(), "versionName", "Ljava/lang/String;")).ref);
+  let code = jni.call_long_method_a(e, info.ref, jni.get_method_id(e, class.borrow(), "getLongVersionCode", "()J"), 0 as usize);
+  return Some((name, code as i64, signer_of(e, info.ref, class.borrow())));
 }
 
 // The name of the file of an intent: the name that its provider gives,

@@ -90,15 +90,15 @@ function enqueue(s: Session, url: string, headers: (string, string)[], name: str
   if (wifi_only) {
     // DownloadManager.Request.NETWORK_WIFI.
     let allowed = r.set_allowed_network_types(s.e, request, 2)?;
-    jni.delete_local_ref(s.e, allowed.ref);
+    jni.delete_local_ref(s.e, allowed.local());
   }
   for h in headers {
     let added = r.add_request_header(s.e, request, h.0, h.1)?;
-    jni.delete_local_ref(s.e, added.ref);
+    jni.delete_local_ref(s.e, added.local());
   }
   let label = jni.new_string(s.e, title);
   jni.check(s.e)?;
-  r.set_title(s.e, request, jni.Object { ref: label })?;
+  r.set_title(s.e, request, jni.Object { ref: label.ref })?;
   r.set_notification_visibility(s.e, request, NOTIFY_COMPLETED)?;
   r.set_destination_in_external_files_dir(s.e, request, s.app, None, name)?;
   return s.c.download_manager.enqueue(s.e, manager, request);
@@ -224,8 +224,8 @@ function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError]
 function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
   let ids = jni.new_long_array(e, input.len());
   jni.check(e)?;
-  jni.set_long_array_region(e, ids, 0, input);
+  jni.set_long_array_region(e, ids.ref, 0, input);
   jni.check(e)?;
-  return Ok(jni.Object { ref: ids });
+  return Ok(jni.Object { ref: ids.ref });
 }
 ```

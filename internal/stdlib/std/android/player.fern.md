@@ -245,7 +245,7 @@ pub function (p: Player) sent(e: android.Event): boolean {
 
 function cleared(e: jni.Env): boolean {
   let exception = jni.exception_occurred(e);
-  if (exception == 0 as usize) {
+  if (exception.is_null()) {
     return false;
   }
   let _ = jni.exception_clear(e);
@@ -258,7 +258,7 @@ function begin(e: jni.Env): boolean {
     return false;
   }
   let pending = jni.exception_occurred(e);
-  if (pending != 0 as usize) {
+  if (!pending.is_null()) {
     let _ = jni.delete_local_ref(e, pending);
     return false;
   }
@@ -441,11 +441,11 @@ pub function show(ctx: usize, p: Player, w: android.Window): boolean {
   }
   defer end(e);
   let released = w.release_cpu();
-  let surface: usize = w.surface(e);
-  if (cleared(e) || surface == 0 as usize) {
+  let surface = w.surface(e);
+  if (cleared(e) || surface.is_null()) {
     return false;
   }
-  return set_surface(e, p, surface);
+  return set_surface(e, p, surface.ref);
 }
 
 // A SurfaceTexture on an external GL texture and the Surface that feeds it,
@@ -565,13 +565,13 @@ pub function next_frame(ctx: usize, t: Target): Option[TargetFrame] {
     return None;
   }
   let array = jni.new_float_array(e, 16);
-  if (cleared(e) || array == 0 as usize) {
+  if (cleared(e) || array.is_null()) {
     return None;
   }
-  if (!done(textures.get_transform_matrix(e, texture, jni.Object { ref: array }))) {
+  if (!done(textures.get_transform_matrix(e, texture, jni.Object { ref: array.ref }))) {
     return None;
   }
-  let matrix = jni.float_array_region(e, array, 0, 16);
+  let matrix = jni.float_array_region(e, array.ref, 0, 16);
   if (cleared(e)) {
     return None;
   }
@@ -772,10 +772,10 @@ function sound_tracks(e: jni.Env, tracks: bindings.MediaPlayer_TrackInfoClass, i
   }
   for i in 0..n {
     let info = jni.get_object_array_element(e, infos.ref, i);
-    if (cleared(e) || info == 0 as usize) {
+    if (cleared(e) || info.is_null()) {
       return out;
     }
-    if let Ok(kind) = tracks.get_track_type(e, bindings.MediaPlayer_TrackInfo { ref: info }) {
+    if let Ok(kind) = tracks.get_track_type(e, bindings.MediaPlayer_TrackInfo { ref: info.ref }) {
       if (kind == bindings.MEDIA_PLAYER_TRACK_INFO_MEDIA_TRACK_TYPE_AUDIO) {
         out = out.append(i);
       }

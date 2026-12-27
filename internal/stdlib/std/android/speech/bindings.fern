@@ -13,6 +13,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass, id_get_class_loader: jni.MethodId }
 
@@ -51,6 +55,10 @@ pub function (x: ClassLoader) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ClassLoader) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.lang.ClassLoader and the IDs of its members.
 pub struct ClassLoaderClass { class: jni.GlobalClass, id_load_class: jni.MethodId }
 
@@ -74,7 +82,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_load_class, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -90,6 +98,10 @@ pub function (x: Class) is_null(): boolean {
 
 pub function (x: Class) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Class) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.lang.Class and the IDs of its members.
@@ -128,6 +140,10 @@ pub function (x: SpeechRecognizer) is_null(): boolean {
 
 pub function (x: SpeechRecognizer) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: SpeechRecognizer) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.speech.SpeechRecognizer and the IDs of its members.
@@ -276,6 +292,10 @@ pub function (x: RecognitionListener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: RecognitionListener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.speech.RecognitionListener and the IDs of its members.
 pub struct RecognitionListenerClass { class: jni.GlobalClass }
 
@@ -300,6 +320,10 @@ pub function (x: Intent) is_null(): boolean {
 
 pub function (x: Intent) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Intent) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.content.Intent and the IDs of its members.
@@ -329,8 +353,8 @@ pub function (c: IntentClass) new(e: jni.Env, a0: string): Result[Intent, jni.Ja
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Intent { ref: got });
@@ -343,8 +367,8 @@ pub function (c: IntentClass) put_extra_string_string(e: jni.Env, self: Intent, 
   let s1 = jni.checked_string(e, a1)?;
   defer jni.delete_local_ref(e, s1);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
-  jni.jvalue_set_int(args, 1, s1);
+  jni.jvalue_set_int(args, 0, s0.ref);
+  jni.jvalue_set_int(args, 1, s1.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_string, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -356,7 +380,7 @@ pub function (c: IntentClass) put_extra_string_boolean(e: jni.Env, self: Intent,
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   jni.jvalue_set_int(args, 1, jni.jbool(a1));
   let got = jni.invoke(e, 0, self.ref, c.id_put_extra_string_boolean, args);
   jni.free_buffer(args);
@@ -373,6 +397,10 @@ pub function (x: Bundle) is_null(): boolean {
 
 pub function (x: Bundle) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Bundle) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.os.Bundle and the IDs of its members.
@@ -398,7 +426,7 @@ pub function (c: BundleClass) get_string_array_list(e: jni.Env, self: Bundle, a0
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_get_string_array_list, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -414,6 +442,10 @@ pub function (x: ArrayList) is_null(): boolean {
 
 pub function (x: ArrayList) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: ArrayList) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.ArrayList and the IDs of its members.
@@ -464,6 +496,10 @@ pub function (x: AtomicReference) is_null(): boolean {
 
 pub function (x: AtomicReference) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AtomicReference) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.

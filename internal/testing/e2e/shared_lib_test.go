@@ -524,7 +524,7 @@ function probe_find(env: usize, cls: usize, jenv: usize): i32 {
     return jni.find_class(jni.Env { ptr: jenv }, "java/lang/String").ref as i32;
 }
 function probe_newstr(env: usize, cls: usize, jenv: usize, a0: usize): i32 {
-    return jni.new_string_utf(jni.Env { ptr: jenv }, a0) as i32;
+    return jni.new_string_utf(jni.Env { ptr: jenv }, a0).ref as i32;
 }
 function main(): i32 { return 0; }`
 	exps := []string{"probe_find", "probe_newstr"}
@@ -742,7 +742,7 @@ function churn(env: usize, n: i32): usize {
   let last: usize = 0;
   let i: i32 = 0;
   while (i < n) {
-    last = jni.new_string(jni.Env { ptr: env }, "hello, " + i.to_string());
+    last = jni.new_string(jni.Env { ptr: env }, "hello, " + i.to_string()).ref;
     let name: usize = jni.cstr("java/lang/String" + i.to_string());
     let args: usize = jni.jvalues([name, i as usize]);
     let zeros: usize = jni.jvalue_alloc(3);
@@ -836,17 +836,17 @@ function p_optional(env: usize, cls: usize, j: usize): usize {
 }
 function p_throw(env: usize, cls: usize, j: usize): i32 { return jni.throw(jni.Env { ptr: j }, 0 as usize); }
 function p_thrownew(env: usize, cls: usize, j: usize): i32 { return jni.throw_new(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }, "boom"); }
-function p_excocc(env: usize, cls: usize, j: usize): i32 { return jni.exception_occurred(jni.Env { ptr: j }) as i32; }
+function p_excocc(env: usize, cls: usize, j: usize): i32 { return jni.exception_occurred(jni.Env { ptr: j }).ref as i32; }
 function p_excdesc(env: usize, cls: usize, j: usize): i32 { return jni.exception_describe(jni.Env { ptr: j }) as i32; }
 function p_excclr(env: usize, cls: usize, j: usize): i32 { return jni.exception_clear(jni.Env { ptr: j }) as i32; }
 function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_global_ref(jni.Env { ptr: j }, 0 as usize).ref as i32; }
 function p_delglobal(env: usize, cls: usize, j: usize): i32 { return jni.delete_global_ref(jni.Env { ptr: j }, jni.Global { ref: 0 as usize }) as i32; }
-function p_dellocal(env: usize, cls: usize, j: usize): i32 { return jni.delete_local_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
-function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
+function p_dellocal(env: usize, cls: usize, j: usize): i32 { return jni.delete_local_ref(jni.Env { ptr: j }, jni.Local { ref: 0 as usize }) as i32; }
+function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(jni.Env { ptr: j }, 0 as usize).ref as i32; }
 function p_super(env: usize, cls: usize, j: usize): i32 { return jni.get_superclass(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }).ref as i32; }
 function p_assign(env: usize, cls: usize, j: usize): i32 { return jni.is_assignable_from(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }, jni.Class { ref: 0 as usize }); }
 function p_same(env: usize, cls: usize, j: usize): i32 { return jni.is_same_object(jni.Env { ptr: j }, 0 as usize, 0 as usize); }
-function p_alloc(env: usize, cls: usize, j: usize): i32 { return jni.alloc_object(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }) as i32; }
+function p_alloc(env: usize, cls: usize, j: usize): i32 { return jni.alloc_object(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }).ref as i32; }
 function p_instof(env: usize, cls: usize, j: usize): i32 { return jni.is_instance_of(jni.Env { ptr: j }, 0 as usize, jni.Class { ref: 0 as usize }); }
 function main(): i32 { return 0; }`
 	probes := []struct {
@@ -940,7 +940,7 @@ func TestStdJNIFieldAccessors(t *testing.T) {
 	src := `import "std/jni";
 function g_int(env: usize, cls: usize, j: usize): i32 { return jni.get_int_field(jni.Env { ptr: j }, 0 as usize, jni.FieldId { id: 0 as usize }); }
 function g_long(env: usize, cls: usize, j: usize): usize { return jni.get_long_field(jni.Env { ptr: j }, 0 as usize, jni.FieldId { id: 0 as usize }); }
-function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(jni.Env { ptr: j }, 0 as usize, jni.FieldId { id: 0 as usize }); }
+function g_obj(env: usize, cls: usize, j: usize): usize { return jni.get_object_field(jni.Env { ptr: j }, 0 as usize, jni.FieldId { id: 0 as usize }).ref; }
 function s_int(env: usize, cls: usize, j: usize, v: usize): usize { return jni.set_int_field(jni.Env { ptr: j }, 0 as usize, jni.FieldId { id: 0 as usize }, v); }
 function g_sint(env: usize, cls: usize, j: usize): i32 { return jni.get_static_int_field(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }, jni.StaticFieldId { id: 0 as usize }); }
 function arrlen(env: usize, cls: usize, j: usize, a: usize): i32 { return jni.get_array_length(jni.Env { ptr: j }, a); }
@@ -1221,7 +1221,7 @@ func TestStdJNIStaticCallsAndStringOf(t *testing.T) {
 	}
 	src := `import "std/jni";
 function p_obj(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
-    return jni.call_static_object_method_a(jni.Env { ptr: j }, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([5 as usize, 6 as usize])) as i32;
+    return jni.call_static_object_method_a(jni.Env { ptr: j }, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([5 as usize, 6 as usize])).ref as i32;
 }
 function p_int(env: usize, cls: usize, j: usize, k: usize, m: usize): i32 {
     return jni.call_static_int_method_a(jni.Env { ptr: j }, jni.Class { ref: k }, jni.StaticMethodId { id: m }, jni.jvalues([30 as usize, 12 as usize]));
@@ -1787,14 +1787,19 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 		{"an object as the environment", "jni.alloc_object(o, c)", "expected jni.Env, got usize"},
 		{"the virtual machine as the environment", "jni.alloc_object(jni.java_vm(e), c)", "expected jni.Env, got jni.JavaVm"},
 		{"a thread that can have no environment", "jni.alloc_object(jni.thread_env(jni.java_vm(e)), c)", "expected jni.Env, got Option[jni.Env]"},
-		{"a local reference deleted as a global one", "jni.delete_global_ref(e, jni.new_string(e, \"a\"))", "expected jni.Global, got usize"},
-		{"a global reference deleted as a local one", "jni.delete_local_ref(e, jni.new_global_ref(e, o))", "expected usize, got jni.Global"},
+		{"a local reference deleted as a global one", "jni.delete_global_ref(e, jni.new_string(e, \"a\"))", "expected jni.Global, got jni.Local"},
+		{"a global reference deleted as a local one", "jni.delete_local_ref(e, jni.new_global_ref(e, o))", "expected jni.Local, got jni.Global"},
 		{"a weak reference deleted as a global one", "jni.delete_global_ref(e, jni.new_weak_global_ref(e, o))", "expected jni.Global, got jni.WeakGlobal"},
 		{"a global reference deleted as a weak one", "jni.delete_weak_global_ref(e, jni.new_global_ref(e, o))", "expected jni.WeakGlobal, got jni.Global"},
 		{"a local class deleted as a global one", "jni.delete_global_class(e, c)", "expected jni.GlobalClass, got jni.Class"},
+		{"an argument deleted as a local reference", "jni.delete_local_ref(e, o)", "expected jni.Local, got usize"},
+		{"an object deleted as a local one", "jni.delete_local_ref(e, jni.Object { ref: o })", "expected jni.Local, got jni.Object"},
+		{"a global class deleted as a local one", "jni.delete_local_class(e, jni.new_global_class(e, c))", "expected jni.LocalClass, got jni.GlobalClass"},
+		{"a borrowed class deleted", "jni.delete_local_class(e, c)", "expected jni.LocalClass, got jni.Class"},
+		{"a local class deleted as an object", "jni.delete_local_ref(e, l)", "expected jni.Local, got jni.LocalClass"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
-		body := "import \"std/jni\";\nfunction f(e: jni.Env, o: usize): usize {\n  let c = " + class + ";\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(jni.Env { ptr: 0 as usize }, 0 as usize) as i32; }\n"
+		body := "import \"std/jni\";\nfunction f(e: jni.Env, o: usize): usize {\n  let l = " + class + ";\n  let c = l.borrow();\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(jni.Env { ptr: 0 as usize }, 0 as usize) as i32; }\n"
 		if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}

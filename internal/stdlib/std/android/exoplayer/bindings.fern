@@ -13,6 +13,10 @@ pub function (x: Surface) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Surface) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.view.Surface and the IDs of its members.
 pub struct SurfaceClass { class: jni.GlobalClass, id_release_: jni.MethodId, id_set_frame_rate: Option[jni.MethodId] }
 
@@ -72,6 +76,10 @@ pub function (x: SurfaceTexture) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: SurfaceTexture) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.graphics.SurfaceTexture and the IDs of its members.
 pub struct SurfaceTextureClass { class: jni.GlobalClass, id_release_: jni.MethodId }
 
@@ -110,6 +118,10 @@ pub function (x: Context) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Context) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class android.content.Context and the IDs of its members.
 pub struct ContextClass { class: jni.GlobalClass }
 
@@ -134,6 +146,10 @@ pub function (x: List) is_null(): boolean {
 
 pub function (x: List) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: List) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.List and the IDs of its members.
@@ -186,6 +202,10 @@ pub function (x: AtomicLongArray) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AtomicLongArray) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class java.util.concurrent.atomic.AtomicLongArray and the IDs of its members.
 pub struct AtomicLongArrayClass { class: jni.GlobalClass, id_new: jni.MethodId, id_get: jni.MethodId, id_set: jni.MethodId }
 
@@ -212,7 +232,7 @@ pub function (c: AtomicLongArrayClass) release(e: jni.Env): void {
 pub function (c: AtomicLongArrayClass) new(e: jni.Env, a0: i32): Result[AtomicLongArray, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AtomicLongArray { ref: got });
@@ -248,6 +268,10 @@ pub function (x: AtomicReference) is_null(): boolean {
 
 pub function (x: AtomicReference) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AtomicReference) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class java.util.concurrent.atomic.AtomicReference and the IDs of its members.
@@ -300,6 +324,10 @@ pub function (x: AudioAttributes) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: AudioAttributes) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.AudioAttributes and the IDs of its members.
 pub struct AudioAttributesClass { class: jni.GlobalClass }
 
@@ -324,6 +352,10 @@ pub function (x: AudioAttributes_Builder) is_null(): boolean {
 
 pub function (x: AudioAttributes_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioAttributes_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.AudioAttributes.Builder and the IDs of its members.
@@ -353,7 +385,7 @@ pub function (c: AudioAttributes_BuilderClass) release(e: jni.Env): void {
 // androidx.media3.common.AudioAttributes.Builder.<init>()V
 pub function (c: AudioAttributes_BuilderClass) new(e: jni.Env): Result[AudioAttributes_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AudioAttributes_Builder { ref: got });
@@ -399,6 +431,10 @@ pub function (x: ExoPlayer) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ExoPlayer) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 pub function (x: ExoPlayer) as_player(): Player {
   return Player { ref: x.ref };
 }
@@ -429,6 +465,10 @@ pub function (x: ExoPlayer_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: ExoPlayer_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.exoplayer.ExoPlayer.Builder and the IDs of its members.
 pub struct ExoPlayer_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_audio_attributes: jni.MethodId }
 
@@ -455,7 +495,7 @@ pub function (c: ExoPlayer_BuilderClass) release(e: jni.Env): void {
 pub function (c: ExoPlayer_BuilderClass) new(e: jni.Env, a0: Context): Result[ExoPlayer_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ExoPlayer_Builder { ref: got });
@@ -490,6 +530,10 @@ pub function (x: Player) is_null(): boolean {
 
 pub function (x: Player) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Player) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.Player and the IDs of its members.
@@ -815,6 +859,10 @@ pub function (x: Player_Listener) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: Player_Listener) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.Player.Listener and the IDs of its members.
 pub struct Player_ListenerClass { class: jni.GlobalClass }
 
@@ -839,6 +887,10 @@ pub function (x: Player_Events) is_null(): boolean {
 
 pub function (x: Player_Events) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Player_Events) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.Player.Events and the IDs of its members.
@@ -880,6 +932,10 @@ pub function (x: MediaItem) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: MediaItem) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.MediaItem and the IDs of its members.
 pub struct MediaItemClass { class: jni.GlobalClass, id_from_uri: jni.StaticMethodId }
 
@@ -903,7 +959,7 @@ pub function (c: MediaItemClass) from_uri(e: jni.Env, a0: string): Result[MediaI
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
-  jni.jvalue_set_int(args, 0, s0);
+  jni.jvalue_set_int(args, 0, s0.ref);
   let got = jni.invoke_static(e, 0, c.class.borrow(), c.id_from_uri, args);
   jni.free_buffer(args);
   jni.check(e)?;
@@ -919,6 +975,10 @@ pub function (x: Tracks) is_null(): boolean {
 
 pub function (x: Tracks) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Tracks) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.Tracks and the IDs of its members.
@@ -957,6 +1017,10 @@ pub function (x: Tracks_Group) is_null(): boolean {
 
 pub function (x: Tracks_Group) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Tracks_Group) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.Tracks.Group and the IDs of its members.
@@ -1030,6 +1094,10 @@ pub function (x: TrackGroup) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: TrackGroup) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.TrackGroup and the IDs of its members.
 pub struct TrackGroupClass { class: jni.GlobalClass }
 
@@ -1054,6 +1122,10 @@ pub function (x: TrackSelectionParameters) is_null(): boolean {
 
 pub function (x: TrackSelectionParameters) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TrackSelectionParameters) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.TrackSelectionParameters and the IDs of its members.
@@ -1092,6 +1164,10 @@ pub function (x: TrackSelectionParameters_Builder) is_null(): boolean {
 
 pub function (x: TrackSelectionParameters_Builder) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: TrackSelectionParameters_Builder) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.TrackSelectionParameters.Builder and the IDs of its members.
@@ -1157,6 +1233,10 @@ pub function (x: TrackSelectionOverride) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: TrackSelectionOverride) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.TrackSelectionOverride and the IDs of its members.
 pub struct TrackSelectionOverrideClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
@@ -1180,7 +1260,7 @@ pub function (c: TrackSelectionOverrideClass) new(e: jni.Env, a0: TrackGroup, a1
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args).ref;
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(TrackSelectionOverride { ref: got });
@@ -1195,6 +1275,10 @@ pub function (x: VideoSize) is_null(): boolean {
 
 pub function (x: VideoSize) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: VideoSize) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.VideoSize and the IDs of its members.
@@ -1242,6 +1326,10 @@ pub function (x: PlaybackException) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: PlaybackException) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.PlaybackException and the IDs of its members.
 pub struct PlaybackExceptionClass { class: jni.GlobalClass, id_error_code: jni.FieldId }
 
@@ -1276,6 +1364,10 @@ pub function (x: AudioCapabilities) is_null(): boolean {
 
 pub function (x: AudioCapabilities) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: AudioCapabilities) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.exoplayer.audio.AudioCapabilities and the IDs of its members.
@@ -1329,6 +1421,10 @@ pub function (x: CueGroup) object(): jni.Object {
   return jni.Object { ref: x.ref };
 }
 
+pub function (x: CueGroup) local(): jni.Local {
+  return jni.Local { ref: x.ref };
+}
+
 // The class androidx.media3.common.text.CueGroup and the IDs of its members.
 pub struct CueGroupClass { class: jni.GlobalClass, id_cues: jni.FieldId }
 
@@ -1363,6 +1459,10 @@ pub function (x: Cue) is_null(): boolean {
 
 pub function (x: Cue) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Cue) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class androidx.media3.common.text.Cue and the IDs of its members.
@@ -1435,6 +1535,10 @@ pub function (x: Bitmap) is_null(): boolean {
 
 pub function (x: Bitmap) object(): jni.Object {
   return jni.Object { ref: x.ref };
+}
+
+pub function (x: Bitmap) local(): jni.Local {
+  return jni.Local { ref: x.ref };
 }
 
 // The class android.graphics.Bitmap and the IDs of its members.

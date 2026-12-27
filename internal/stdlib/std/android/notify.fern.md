@@ -91,7 +91,7 @@ function create_channel(e: jni.Env, obj: bindings.Context, channel: Channel): Re
   let c = bindings.notification_channel_class(e)?;
   defer c.release(e);
   let name = jni.checked_string(e, channel.name)?;
-  let made = c.new(e, channel.id, jni.Object { ref: name }, channel.importance)?;
+  let made = c.new(e, channel.id, jni.Object { ref: name.ref }, channel.importance)?;
   let m = bindings.notification_manager_class(e)?;
   defer m.release(e);
   return m.create_notification_channel(e, service, made);
@@ -159,9 +159,9 @@ function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder:
   let icon = if (n.icon != 0) { n.icon } else { INFO_ICON };
   c.set_small_icon(e, builder, icon)?;
   let title = jni.checked_string(e, n.title)?;
-  c.set_content_title(e, builder, jni.Object { ref: title })?;
+  c.set_content_title(e, builder, jni.Object { ref: title.ref })?;
   let text = jni.checked_string(e, n.text)?;
-  c.set_content_text(e, builder, jni.Object { ref: text })?;
+  c.set_content_text(e, builder, jni.Object { ref: text.ref })?;
   c.set_ongoing(e, builder, n.ongoing)?;
   c.set_auto_cancel(e, builder, !n.ongoing)?;
   return Ok(());

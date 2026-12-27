@@ -260,7 +260,7 @@ function sample_text(k: i32): string {
 
 @jni("dev.fern.strtest.Strings", "static String sample(int)")
 pub function sample(env: jni.Env, cls: usize, k: i32): usize {
-  return jni.new_string(env, sample_text(k));
+  return jni.new_string(env, sample_text(k)).ref;
 }
 `
 	dir := t.TempDir()
@@ -479,7 +479,7 @@ pub function twice(env: jni.Env, cls: jni.Class, s: Text, n: i32): Text {
     return Text { ref: 0 as usize };
   }
   let text = jni.string_of(env, s.ref);
-  return Text { ref: jni.new_string(env, text + text + n.to_string()) };
+  return Text { ref: jni.new_string(env, text + text + n.to_string()).ref };
 }
 `
 	const check = `package dev.fern.handle;
