@@ -2,6 +2,7 @@
 import "std/audio/wire";
 import "std/f32";
 import "std/i32";
+import "std/number_parse";
 import "std/opus";
 
 function main(): i32 {
@@ -10,10 +11,10 @@ function main(): i32 {
     eprint("usage: opus-rfc-decode INPUT.bit OUTPUT.s16le RATE CHANNELS");
     return 1;
   }
-  let Ok(rate) = i32.parse_i32(argv[3]) else {
+  let Ok(rate) = argv[3].parse[i32]() else {
     return 1;
   };
-  let Ok(channels) = i32.parse_i32(argv[4]) else {
+  let Ok(channels) = argv[4].parse[i32]() else {
     return 1;
   };
   let Ok(data) = read_file_bytes(argv[1]) else {
