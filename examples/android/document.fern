@@ -18,11 +18,11 @@ function healthy(e: usize, ref: usize): boolean {
 
 function made(e: usize, class: string, sig: string, values: usize[]): usize {
   let cls = jni.find_class(e, class);
-  if (!healthy(e, cls)) {
+  if (!healthy(e, cls.ref)) {
     return 0 as usize;
   }
   let ctor = jni.get_method_id(e, cls, "<init>", sig);
-  if (!healthy(e, ctor)) {
+  if (jni.check(e).is_err()) {
     return 0 as usize;
   }
   let args = jni.jvalues(values);
@@ -142,7 +142,7 @@ function copy_to(e: usize, input: usize, path: string, most: i64): boolean {
   let args = jni.jvalues([buffer]);
   defer jni.free_buffer(args);
   let total = 0i64;
-  let good = healthy(e, read);
+  let good = jni.check(e).is_ok();
   while (good) {
     let n = jni.call_int_method_a(e, input, read, args);
     if (jni.check(e).is_err()) {

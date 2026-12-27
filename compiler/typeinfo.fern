@@ -55,8 +55,10 @@ pub struct TypeStruct { name: string, args: Type[] }
 
 // TypeEnv is the environment of a closure: a counted box with the code word
 // and then the captures of the function `body`. `takes` marks the environment
-// of a `once` closure, which its body consumes. No source text can name it.
-pub struct TypeEnv { body: string, takes: boolean, captures: Type[] }
+// of a `once` closure, which its body consumes. `name` is the name of its
+// schema, which `env_type` makes from `body` and `takes`. No source text can
+// name it.
+pub struct TypeEnv { body: string, takes: boolean, captures: Type[], name: string }
 
 pub struct TypeTuple { elements: Type[] }
 
@@ -435,13 +437,15 @@ pub function has_fields(t: Type): boolean {
   return is_record(t) || is_env(t);
 }
 
-// The name of the schema of an environment. No declaration can have it,
-// because `$` is not a character of an identifier.
+// The environment of the function `body`. No declaration can have the name
+// of its schema, because `$` is not a character of an identifier.
+pub function env_type(body: string, captures: Type[], takes: boolean): Type {
+  let name = if (takes) { "__env$$" + body } else { "__env$" + body };
+  return TypeEnv(TypeEnv { body: body, takes: takes, captures: captures, name: name });
+}
+
 pub function env_name(env: TypeEnv): string {
-  if (env.takes) {
-    return "__env$$" + env.body;
-  }
-  return "__env$" + env.body;
+  return env.name;
 }
 
 // `Cell[T]` is a struct type with a reserved name, so the code for a generic

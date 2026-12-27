@@ -13,25 +13,26 @@ pub function (x: Context) object(): jni.Object {
 }
 
 // The class android.content.Context and the IDs of its members.
-pub struct ContextClass { class: usize, id_get_content_resolver: usize }
+pub struct ContextClass { class: jni.Class, id_get_content_resolver: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
-  let id_get_content_resolver = jni.checked_id(e, class, jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;"))?;
+  let id_get_content_resolver = jni.get_method_id(e, class, "getContentResolver", "()Landroid/content/ContentResolver;");
+  jni.check_lookup(e, class)?;
   return Ok(ContextClass { class: class, id_get_content_resolver: id_get_content_resolver });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContextClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getContentResolver()Landroid/content/ContentResolver;
 pub function (c: ContextClass) get_content_resolver(e: usize, self: Context): Result[ContentResolver, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_content_resolver, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_content_resolver, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ContentResolver { ref: got });
@@ -49,19 +50,20 @@ pub function (x: ContentResolver) object(): jni.Object {
 }
 
 // The class android.content.ContentResolver and the IDs of its members.
-pub struct ContentResolverClass { class: usize, id_open_asset_file_descriptor: usize }
+pub struct ContentResolverClass { class: jni.Class, id_open_asset_file_descriptor: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function content_resolver_class(e: usize): Result[ContentResolverClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/ContentResolver")?;
-  let id_open_asset_file_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "openAssetFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;"))?;
+  let id_open_asset_file_descriptor = jni.get_method_id(e, class, "openAssetFileDescriptor", "(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;");
+  jni.check_lookup(e, class)?;
   return Ok(ContentResolverClass { class: class, id_open_asset_file_descriptor: id_open_asset_file_descriptor });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ContentResolverClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.ContentResolver.openAssetFileDescriptor(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/res/AssetFileDescriptor;
@@ -71,7 +73,7 @@ pub function (c: ContentResolverClass) open_asset_file_descriptor(e: usize, self
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, s1);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_open_asset_file_descriptor, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_open_asset_file_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(AssetFileDescriptor { ref: got });
@@ -89,28 +91,32 @@ pub function (x: AssetFileDescriptor) object(): jni.Object {
 }
 
 // The class android.content.res.AssetFileDescriptor and the IDs of its members.
-pub struct AssetFileDescriptorClass { class: usize, id_close: usize, id_get_declared_length: usize, id_get_parcel_file_descriptor: usize, id_get_start_offset: usize }
+pub struct AssetFileDescriptorClass { class: jni.Class, id_close: jni.MethodId, id_get_declared_length: jni.MethodId, id_get_parcel_file_descriptor: jni.MethodId, id_get_start_offset: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function asset_file_descriptor_class(e: usize): Result[AssetFileDescriptorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/res/AssetFileDescriptor")?;
-  let id_close = jni.checked_id(e, class, jni.get_method_id(e, class, "close", "()V"))?;
-  let id_get_declared_length = jni.checked_id(e, class, jni.get_method_id(e, class, "getDeclaredLength", "()J"))?;
-  let id_get_parcel_file_descriptor = jni.checked_id(e, class, jni.get_method_id(e, class, "getParcelFileDescriptor", "()Landroid/os/ParcelFileDescriptor;"))?;
-  let id_get_start_offset = jni.checked_id(e, class, jni.get_method_id(e, class, "getStartOffset", "()J"))?;
+  let id_close = jni.get_method_id(e, class, "close", "()V");
+  jni.check_lookup(e, class)?;
+  let id_get_declared_length = jni.get_method_id(e, class, "getDeclaredLength", "()J");
+  jni.check_lookup(e, class)?;
+  let id_get_parcel_file_descriptor = jni.get_method_id(e, class, "getParcelFileDescriptor", "()Landroid/os/ParcelFileDescriptor;");
+  jni.check_lookup(e, class)?;
+  let id_get_start_offset = jni.get_method_id(e, class, "getStartOffset", "()J");
+  jni.check_lookup(e, class)?;
   return Ok(AssetFileDescriptorClass { class: class, id_close: id_close, id_get_declared_length: id_get_declared_length, id_get_parcel_file_descriptor: id_get_parcel_file_descriptor, id_get_start_offset: id_get_start_offset });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: AssetFileDescriptorClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.res.AssetFileDescriptor.close()V
 pub function (c: AssetFileDescriptorClass) close(e: usize, self: AssetFileDescriptor): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  jni.invoke(e, jni.CALL_METHOD + 27, self.ref, c.id_close, args);
+  jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(());
@@ -119,7 +125,7 @@ pub function (c: AssetFileDescriptorClass) close(e: usize, self: AssetFileDescri
 // android.content.res.AssetFileDescriptor.getDeclaredLength()J
 pub function (c: AssetFileDescriptorClass) get_declared_length(e: usize, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_declared_length, args);
+  let got = jni.invoke(e, 6, self.ref, c.id_get_declared_length, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -128,7 +134,7 @@ pub function (c: AssetFileDescriptorClass) get_declared_length(e: usize, self: A
 // android.content.res.AssetFileDescriptor.getParcelFileDescriptor()Landroid/os/ParcelFileDescriptor;
 pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: usize, self: AssetFileDescriptor): Result[ParcelFileDescriptor, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 0, self.ref, c.id_get_parcel_file_descriptor, args);
+  let got = jni.invoke(e, 0, self.ref, c.id_get_parcel_file_descriptor, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ParcelFileDescriptor { ref: got });
@@ -137,7 +143,7 @@ pub function (c: AssetFileDescriptorClass) get_parcel_file_descriptor(e: usize, 
 // android.content.res.AssetFileDescriptor.getStartOffset()J
 pub function (c: AssetFileDescriptorClass) get_start_offset(e: usize, self: AssetFileDescriptor): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 18, self.ref, c.id_get_start_offset, args);
+  let got = jni.invoke(e, 6, self.ref, c.id_get_start_offset, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i64);
@@ -155,19 +161,20 @@ pub function (x: Uri) object(): jni.Object {
 }
 
 // The class android.net.Uri and the IDs of its members.
-pub struct UriClass { class: usize, id_parse: usize }
+pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/Uri")?;
-  let id_parse = jni.checked_id(e, class, jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;"))?;
+  let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  jni.check_lookup(e, class)?;
   return Ok(UriClass { class: class, id_parse: id_parse });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: UriClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
@@ -176,7 +183,7 @@ pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaErro
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, s0);
-  let got = jni.invoke(e, jni.CALL_STATIC + 0, c.class, c.id_parse, args);
+  let got = jni.invoke_static(e, 0, c.class, c.id_parse, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(Uri { ref: got });
@@ -194,25 +201,26 @@ pub function (x: ParcelFileDescriptor) object(): jni.Object {
 }
 
 // The class android.os.ParcelFileDescriptor and the IDs of its members.
-pub struct ParcelFileDescriptorClass { class: usize, id_get_fd: usize }
+pub struct ParcelFileDescriptorClass { class: jni.Class, id_get_fd: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function parcel_file_descriptor_class(e: usize): Result[ParcelFileDescriptorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/ParcelFileDescriptor")?;
-  let id_get_fd = jni.checked_id(e, class, jni.get_method_id(e, class, "getFd", "()I"))?;
+  let id_get_fd = jni.get_method_id(e, class, "getFd", "()I");
+  jni.check_lookup(e, class)?;
   return Ok(ParcelFileDescriptorClass { class: class, id_get_fd: id_get_fd });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ParcelFileDescriptorClass) release(e: usize): void {
-  jni.delete_global_ref(e, c.class);
+  jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.os.ParcelFileDescriptor.getFd()I
 pub function (c: ParcelFileDescriptorClass) get_fd(e: usize, self: ParcelFileDescriptor): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.invoke(e, jni.CALL_METHOD + 15, self.ref, c.id_get_fd, args);
+  let got = jni.invoke(e, 5, self.ref, c.id_get_fd, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(got as i32);
@@ -222,10 +230,10 @@ pub function (c: ParcelFileDescriptorClass) get_fd(e: usize, self: ParcelFileDes
 pub struct Classes { context: ContextClass, content_resolver: ContentResolverClass, asset_file_descriptor: AssetFileDescriptorClass, uri: UriClass, parcel_file_descriptor: ParcelFileDescriptorClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: usize[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class);
+      jni.delete_global_ref(e, class.ref);
     }
   }
   return r;
@@ -236,7 +244,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: us
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: usize): Result[Classes, jni.JavaError] {
-  let made: usize[] = [];
+  let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
   let content_resolver = deleted_on_error(e, content_resolver_class(e), made)?;

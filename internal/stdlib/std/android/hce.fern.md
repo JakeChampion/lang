@@ -171,7 +171,7 @@ pub function destroyed(e: usize, service: usize): void {
   }
   let done: usize = jni.call_nonvirtual_void_method_a(e, service, class, jni.get_method_id(e, class, "onDestroy", "()V"), 0 as usize);
   let checked = jni.check(e).is_ok();
-  let dropped: usize = jni.delete_local_ref(e, class);
+  let dropped: usize = jni.delete_local_ref(e, class.ref);
 }
 ```
 

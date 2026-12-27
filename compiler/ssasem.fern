@@ -1576,10 +1576,6 @@ pub function closure_env(c: Contract): boolean {
   return typeinfo.is_env(c.params[0]);
 }
 
-pub function env_type(body: string, captures: typeinfo.Type[], takes: boolean): typeinfo.Type {
-  return typeinfo.TypeEnv(typeinfo.TypeEnv { body: body, takes: takes, captures: captures });
-}
-
 pub function closure_captures(c: Contract): typeinfo.Type[] {
   if (c.params.len() == 0) {
     return [];
@@ -3068,7 +3064,7 @@ pub function instantiate_named(c: Contract, b: Binding, name: string): Contract 
   for i in 0..c.params.len() {
     let t = substitute(c.params[i], b);
     if (i == 0 && typeinfo.is_env(t)) {
-      t = env_type(name, semtypes.env_captures(t), semtypes.env_takes(t));
+      t = typeinfo.env_type(name, semtypes.env_captures(t), semtypes.env_takes(t));
     }
     params = params.append(t);
     if (semtypes.needs_anchor(t)) {
