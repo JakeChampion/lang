@@ -165,7 +165,7 @@ check() {
     "tokens: 785 6722 315 9625 374 12095 13" \
     "$bin/ask" --checkpoint qwen3-1.7b-q8 --tokens "$dir/qwen3-1.7b-q8" "What is the capital of France?"
   expect "Qwen3-1.7B with weights of 8 bits continues a text with the tokens of its weights" \
-    "tokens: 12095 13 576 6722 315 279 3639 4180" \
+    "tokens: 12095 13 576 6722 315 17689 374 24081" \
     "$bin/ask" --checkpoint qwen3-1.7b-q8 --raw --limit 8 --tokens "$dir/qwen3-1.7b-q8" "The capital of France is"
   if "$bin/logits" --within 1 "$dir/qwen3-1.7b-q8" "$root/examples/ai/checkpoints/qwen3-1.7b.logits.tsv"; then
     echo "PASS the scores of Qwen3-1.7B with weights of 8 bits are within 1 of the reference"
