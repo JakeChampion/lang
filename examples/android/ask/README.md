@@ -33,6 +33,18 @@ service:
 The microphone button uses a recognition service that does all its work
 on the phone. The audio does not go to a server.
 
+A new conversation starts from three places outside the app:
+
+- A long press on the icon shows the shortcuts "New question" and "Speak
+  a question".
+- The tile of the Quick Settings panel opens a new question.
+- The widget of the home screen has a field and a microphone.
+
+"New question", the tile and the field of the widget show the keyboard on
+an empty field. "Speak a question" and the microphone of the widget start
+to listen. An answer that the model writes ends, and the app keeps that
+conversation.
+
 The program has these files:
 
 - `page.fern` is the program, with no Android code: the `Page`, the
@@ -659,6 +671,10 @@ One case is for the next questions:
 the page shows two, a tap asks one, a question stops the pass, and the
 setting stops them. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
+
+Two cases are for the entries of a new conversation: with no model, after an
+answer, from the settings, during an answer, and on a phone with no
+recognizer of speech.
 
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts

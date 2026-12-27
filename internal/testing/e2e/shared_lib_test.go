@@ -839,8 +839,8 @@ function p_thrownew(env: usize, cls: usize, j: usize): i32 { return jni.throw_ne
 function p_excocc(env: usize, cls: usize, j: usize): i32 { return jni.exception_occurred(jni.Env { ptr: j }) as i32; }
 function p_excdesc(env: usize, cls: usize, j: usize): i32 { return jni.exception_describe(jni.Env { ptr: j }) as i32; }
 function p_excclr(env: usize, cls: usize, j: usize): i32 { return jni.exception_clear(jni.Env { ptr: j }) as i32; }
-function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_global_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
-function p_delglobal(env: usize, cls: usize, j: usize): i32 { return jni.delete_global_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
+function p_newglobal(env: usize, cls: usize, j: usize): i32 { return jni.new_global_ref(jni.Env { ptr: j }, 0 as usize).ref as i32; }
+function p_delglobal(env: usize, cls: usize, j: usize): i32 { return jni.delete_global_ref(jni.Env { ptr: j }, jni.Global { ref: 0 as usize }) as i32; }
 function p_dellocal(env: usize, cls: usize, j: usize): i32 { return jni.delete_local_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
 function p_newlocal(env: usize, cls: usize, j: usize): i32 { return jni.new_local_ref(jni.Env { ptr: j }, 0 as usize) as i32; }
 function p_super(env: usize, cls: usize, j: usize): i32 { return jni.get_superclass(jni.Env { ptr: j }, jni.Class { ref: 0 as usize }).ref as i32; }
@@ -1787,6 +1787,11 @@ func TestStdJNIWrongKindIsRefused(t *testing.T) {
 		{"an object as the environment", "jni.alloc_object(o, c)", "expected jni.Env, got usize"},
 		{"the virtual machine as the environment", "jni.alloc_object(jni.java_vm(e), c)", "expected jni.Env, got jni.JavaVm"},
 		{"a thread that can have no environment", "jni.alloc_object(jni.thread_env(jni.java_vm(e)), c)", "expected jni.Env, got Option[jni.Env]"},
+		{"a local reference deleted as a global one", "jni.delete_global_ref(e, jni.new_string(e, \"a\"))", "expected jni.Global, got usize"},
+		{"a global reference deleted as a local one", "jni.delete_local_ref(e, jni.new_global_ref(e, o))", "expected usize, got jni.Global"},
+		{"a weak reference deleted as a global one", "jni.delete_global_ref(e, jni.new_weak_global_ref(e, o))", "expected jni.Global, got jni.WeakGlobal"},
+		{"a global reference deleted as a weak one", "jni.delete_weak_global_ref(e, jni.new_global_ref(e, o))", "expected jni.WeakGlobal, got jni.Global"},
+		{"a local class deleted as a global one", "jni.delete_global_class(e, c)", "expected jni.GlobalClass, got jni.Class"},
 	} {
 		src := filepath.Join(t.TempDir(), "a.fern")
 		body := "import \"std/jni\";\nfunction f(e: jni.Env, o: usize): usize {\n  let c = " + class + ";\n  return " + tc.expr + ";\n}\nfunction main(): i32 { return f(jni.Env { ptr: 0 as usize }, 0 as usize) as i32; }\n"

@@ -20,7 +20,7 @@ pub function play(ctx: usize): i32 {
   session.set_transport_actions(ctx, s, 6, 1500i64, 1.0f32, 1823i64, [rewind]);
   session.set_state(ctx, s, false, 20i64);
   let token = session.token(ctx, s);
-  if (token == 0 as usize) { return 2; }
+  if (token.is_null()) { return 2; }
   jni.delete_global_ref(android.env(ctx), token);
   session.close(ctx, s);
   return 1;

@@ -367,12 +367,18 @@ function comment_only(lines: string[], c: lexer.Comment): boolean {
   return before >= 0 && before <= text.len() && slice_unchecked(text, 0, before).trim().len() == 0;
 }
 
+// Whether `line` has only attributes, such as `@noinline`, of the function
+// on a later line.
+function attribute_only(line: string): boolean {
+  return line.trim().starts_with("@") && !line.contains("function ");
+}
+
 function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Comment): i32 {
   if (!comment_only(lines, c)) {
     return c.line;
   }
   for ln in c.line + 1..=lines.len() {
-    let skip = is_blank(lines[ln - 1]);
+    let skip = is_blank(lines[ln - 1]) || attribute_only(lines[ln - 1]);
     if (!skip) {
       for o in comments {
         if (o.line == ln && comment_only(lines, o)) {

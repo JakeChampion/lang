@@ -14,6 +14,8 @@ It needs fontTools. The fonts have 1000 units to the em and two outlines:
 - boxes():  for each glyph of v1() that moves "half", the box that the
             moved "half" covers, in font units, from the transforms that
             fontTools gives.
+- sequences(): the characters of some emoji, each one a red square, and
+            one blue square for each sequence of SEQUENCES. GSUB joins them.
 - emoji():  a subset of Noto Color Emoji with U+1F600 alone. Noto Color
             Emoji is under the SIL Open Font License 1.1, and the subset
             keeps each name of the font.
@@ -26,6 +28,7 @@ from pathlib import Path
 
 from fontTools import subset
 from fontTools.colorLib import builder as cb
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.fontBuilder import FontBuilder
 from fontTools.misc.transform import Transform
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -134,6 +137,35 @@ def v1():
     return data, boxes
 
 
+# The glyph of each sequence of sequences(). The heart has no sequence: its
+# selector gives the glyph of the character itself.
+SEQUENCES = {
+    "flag": "\U0001F1EC\U0001F1E7",
+    "tone": "\U0001F44D\U0001F3FD",
+    "pair": "\U0001F469\u200D\U0001F680",
+    "key": "1\uFE0F\u20E3",
+}
+
+
+def sequences() -> bytes:
+    parts = sorted(set("".join(SEQUENCES.values())) | {"\u2764"})
+    names = {c: "u%04X" % ord(c) for c in parts}
+    fb = base([])
+    order = [".notdef", "sq", "half"] + [names[c] for c in parts] + list(SEQUENCES)
+    fb.setupGlyphOrder(order)
+    fb.setupCharacterMap({ord(c): names[c] for c in parts})
+    shapes = outlines()
+    empty = TTGlyphPen(None).glyph()
+    fb.setupGlyf({g: shapes.get(g, empty) for g in order})
+    fb.setupHorizontalMetrics({g: (1000, 0) for g in order})
+    plain = {names[c] for c in "1\u200D\uFE0F\u20E3"}
+    paints = {g: [("sq", BLUE if g in SEQUENCES else RED)] for g in order[3:] if g not in plain}
+    fb.font["COLR"] = cb.buildCOLR(paints, version=0)
+    rules = "".join("sub %s by %s;" % (" ".join(names[c] for c in s if c != "\uFE0F"), g) for g, s in SEQUENCES.items())
+    addOpenTypeFeaturesFromString(fb.font, "feature ccmp {%s} ccmp;" % rules)
+    return saved(fb.font)
+
+
 def emoji(path: str) -> bytes:
     opts = subset.Options()
     opts.name_IDs = ["*"]
@@ -160,7 +192,7 @@ def main() -> None:
         "// license.",
         "",
     ]
-    for name, value in [("v0", v0()), ("v1", data), ("emoji", emoji(sys.argv[1]))]:
+    for name, value in [("v0", v0()), ("v1", data), ("sequences", sequences()), ("emoji", emoji(sys.argv[1]))]:
         parts += ["pub function %s(): string {" % name, '  return "%s";' % base64.b64encode(value).decode("ascii"), "}", ""]
     parts += [
         "// One glyph of v1() on each line: its letter and the box of the moved",

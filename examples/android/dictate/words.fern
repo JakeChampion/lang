@@ -1,0 +1,68 @@
+// The page of the learned words: a list with a button that removes each
+// word, and a button that adds one.
+
+import "../look";
+
+// The rows of the list on one page.
+pub const ROWS: i32 = 10;
+
+// What a tap on the page does. `Turn` shows an other part of the list,
+// and `Remove` has the index of a word in the full list.
+pub enum Tap { Nothing, Back, Add, Turn(i32), Remove(i32) }
+
+// The line of the word `k` of the page, on a page of `w` by `h` pixels.
+pub function row_rect(w: i32, h: i32, k: i32): look.Rect {
+  let step = h / 18;
+  return look.Rect { x: w / 12, y: h / 6 + step + k * step, w: w - w / 6, h: step - step / 8 };
+}
+
+// The button that removes the word `k` of the page.
+pub function remove_rect(w: i32, h: i32, k: i32): look.Rect {
+  let r = row_rect(w, h, k);
+  return look.Rect { ...r, x: r.x + r.w * 3 / 4, w: r.w / 4 };
+}
+
+// The line above the list. It has the button that adds a word, or the
+// word that the person types.
+pub function add_rect(w: i32, h: i32): look.Rect {
+  return row_rect(w, h, -1);
+}
+
+// The buttons below the list: the part before this one, the button that
+// closes the page, and the part after this one.
+pub function foot_rect(w: i32, h: i32, k: i32): look.Rect {
+  let r = row_rect(w, h, ROWS);
+  let gap = r.w / 24;
+  let wide = (r.w - 2 * gap) / 3;
+  return look.Rect { x: r.x + k * (wide + gap), y: r.y + r.h / 2, w: wide, h: r.h };
+}
+
+// The first word of the part of a list of `count` words that shows, when
+// the part that starts at `from` is not there.
+pub function start(count: i32, from: i32): i32 {
+  let last = (count - 1).max(0) / ROWS * ROWS;
+  return from.max(0).min(last);
+}
+
+// What a tap at x and y does, on the part of a list of `count` words that
+// starts at `from`.
+pub function tap(count: i32, from: i32, w: i32, h: i32, x: f32, y: f32): Tap {
+  if (look.contains(add_rect(w, h), x, y)) {
+    return Add;
+  }
+  if (look.contains(foot_rect(w, h, 1), x, y)) {
+    return Back;
+  }
+  if (from > 0 && look.contains(foot_rect(w, h, 0), x, y)) {
+    return Turn(from - ROWS);
+  }
+  if (from + ROWS < count && look.contains(foot_rect(w, h, 2), x, y)) {
+    return Turn(from + ROWS);
+  }
+  for k in 0..ROWS {
+    if (from + k < count && look.contains(remove_rect(w, h, k), x, y)) {
+      return Remove(from + k);
+    }
+  }
+  return Nothing;
+}

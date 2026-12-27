@@ -6,6 +6,7 @@
 // runs the tab on the host.
 import "core/cmp";
 import "std/android/ui";
+import "std/jni";
 import "./bac";
 import "./passport";
 import "./tag";
@@ -26,14 +27,14 @@ pub enum Stage {
 }
 
 // The chip that the tab reads through `link`. `held` is its tag.
-pub struct Job { held: usize, link: tag.Link, reader: passport.PassportReader }
+pub struct Job { held: jni.Global, link: tag.Link, reader: passport.PassportReader }
 
 // What `effects` does on the phone.
 pub enum Work {
-  Open(usize),
+  Open(jni.Global),
   Send(tag.Link, u8[]),
   Close(tag.Link),
-  Release(usize),
+  Release(jni.Global),
 }
 
 // `number`, `birth` and `expiry` are the texts of the three fields.
@@ -104,7 +105,7 @@ function (m: Model) job_of(link: tag.Link): Option[Job] {
   let Some(j) = m.job else {
     return None;
   };
-  if (j.link.held != link.held) {
+  if (j.link.held.ref != link.held.ref) {
     return None;
   }
   return Some(j);
@@ -192,7 +193,7 @@ pub function update(own m: Model, msg: Msg): own Model {
 
 // The model after the phone opened a link to the chip of the tag `held`,
 // and the reader sent its first command. `random` gives new random bytes.
-function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: usize): own Model {
+function opened(own m: Model, d: tag.Device, random: (i32) => u8[], held: jni.Global): own Model {
   let lost = not_read(passport.Lost.to_string());
   let Some(k) = keys(m) else {
     d.release(held);

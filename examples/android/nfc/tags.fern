@@ -4,6 +4,7 @@
 // std/android/nfc has JNI methods, so a program for the host cannot import
 // this module. tags_check.fern checks it in a shared library.
 import "std/android/nfc";
+import "std/jni";
 import "./reader";
 import "./tag";
 
@@ -103,12 +104,12 @@ function link(l: tag.Link): nfc.Link {
 // What the app asks of the phone. A phone with no NFC has no adapter, and
 // then the reader mode does not start.
 pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
-  let release = (held: usize): void => nfc.release(ctx, nfc.Tag { held: held });
+  let release = (held: jni.Global): void => nfc.release(ctx, nfc.Tag { held: held });
   let Some(a) = adapter else {
     return tag.Device {
       listen: (): boolean => false,
       stop: (): void => {},
-      link: (held: usize, t: tag.Tech): Option[tag.Link] => None,
+      link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => None,
       wait: (l: tag.Link, ms: i32): boolean => false,
       send: (l: tag.Link, bytes: u8[]): boolean => false,
       write: (l: tag.Link, bytes: u8[]): boolean => false,
@@ -120,7 +121,7 @@ pub function device(ctx: usize, adapter: Option[nfc.Adapter]): tag.Device {
   return tag.Device {
     listen: (): boolean => nfc.enabled(ctx, a) && nfc.listen(ctx, a, nfc.READ_ALL),
     stop: (): void => nfc.stop(ctx, a),
-    link: (held: usize, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
+    link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => match (nfc.link(ctx, nfc.Tag { held: held }, tech(t))) {
       Some(l) => Some(link_of(l)),
       None => None,
     },

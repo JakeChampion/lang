@@ -6,7 +6,7 @@ function name_of(e: android.Event): string {
   return match (tile.event(e)) {
     Some(tile.Added) => "added",
     Some(tile.Removed) => "removed",
-    Some(tile.Listening(t)) => "listening " + (t.held as u64).to_string(),
+    Some(tile.Listening(t)) => "listening " + (t.held.ref as u64).to_string(),
     Some(tile.Stopped) => "stopped",
     Some(tile.Clicked) => "clicked",
     None => "none",

@@ -3,6 +3,7 @@
 // and the first commands are those of the worked example of ICAO Doc 9303
 // Part 11, Appendix D.
 import "std/hex";
+import "std/jni";
 import "std/test";
 import "./bac";
 import "./chip";
@@ -30,7 +31,7 @@ function random(n: i32): u8[] {
 }
 
 function the_link(): tag.Link {
-  return tag.Link { held: 9 as usize, tech: tag.Dep };
+  return tag.Link { held: jni.Global { ref: 9 as usize }, tech: tag.Dep };
 }
 
 // What the phone of a test did, and the commands that it sent. `links`
@@ -55,8 +56,8 @@ function device(p: Phone): tag.Device {
   return tag.Device {
     listen: (): boolean => true,
     stop: (): void => {},
-    link: (held: usize, t: tag.Tech): Option[tag.Link] => {
-      p.did("link " + number(held));
+    link: (held: jni.Global, t: tag.Tech): Option[tag.Link] => {
+      p.did("link " + number(held.ref));
       return if (p.links) { Some(the_link()) } else { None };
     },
     wait: (l: tag.Link, ms: i32): boolean => {
@@ -70,8 +71,8 @@ function device(p: Phone): tag.Device {
     },
     write: (l: tag.Link, message: u8[]): boolean => false,
     lock: (l: tag.Link): boolean => false,
-    close: (l: tag.Link): void => p.did("close " + number(l.held)),
-    release: (held: usize): void => p.did("release " + number(held)),
+    close: (l: tag.Link): void => p.did("close " + number(l.held.ref)),
+    release: (held: jni.Global): void => p.did("release " + number(held.ref)),
   };
 }
 
@@ -84,7 +85,7 @@ function heard(signal: tag.Signal): document.Msg {
 }
 
 function a_tag(card: boolean): tag.Tag {
-  return tag.Tag { held: TAG, card: card, lines: [], store: tag.NoStore };
+  return tag.Tag { held: jni.Global { ref: TAG }, card: card, lines: [], store: tag.NoStore };
 }
 
 // A tab with the three fields of the worked example.
@@ -215,7 +216,7 @@ function test_a_tag_while_the_tab_does_not_wait(): test.TestOutcome {
   let m = step(filled(p), p, heard(tag.Found(a_tag(true))));
   // A second tag comes during a read.
   let q = phone(true, true);
-  let busy = step(reading(q), q, heard(tag.Found(tag.Tag { held: 8 as usize, card: true, lines: [], store: tag.NoStore })));
+  let busy = step(reading(q), q, heard(tag.Found(tag.Tag { held: jni.Global { ref: 8 as usize }, card: true, lines: [], store: tag.NoStore })));
   return all_of([
     test.assert_eq(m.stage == document.Idle, true),
     test.assert_eq(p.calls.get().join("|"), "release 7"),
@@ -234,7 +235,7 @@ function test_the_chip_goes_away(): test.TestOutcome {
   let refused = step(reading(q), q, heard(tag.Refused(the_link(), "Android gave an I/O error")));
   // A signal of a different link is for a different tab.
   let r = phone(true, true);
-  let other = step(reading(r), r, heard(tag.Lost(tag.Link { held: 4 as usize, tech: tag.Ndef })));
+  let other = step(reading(r), r, heard(tag.Lost(tag.Link { held: jni.Global { ref: 4 as usize }, tech: tag.Ndef })));
   return all_of([
     test.assert_eq(lost, "The phone did not read the passport: the chip went away."),
     test.assert_eq(state(m), lost),

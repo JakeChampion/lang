@@ -112,7 +112,7 @@ pub function ensure_key_with_options(e: jni.Env, alias: string, options: KeyOpti
   let c = session(e, alias)?;
   defer close(e, c);
   lock(e, c)?;
-  defer unlock(e, c.key_store.class);
+  defer unlock(e, c.key_store.class.borrow());
   let existing = lookup(e, c, alias)?;
   if (!existing.is_null()) {
     if (options.unlocked_device_required || options.user_authentication_required || options.strongbox_required) {
@@ -332,7 +332,7 @@ pub function make_signing_key(e: jni.Env, alias: string, challenge: [u8], option
     return Err(failure("key attestation needs Android 7.0 or later"));
   }
   lock(e, c)?;
-  defer unlock(e, c.key_store.class);
+  defer unlock(e, c.key_store.class.borrow());
   let existing = lookup(e, c, alias)?;
   if (!existing.is_null()) {
     return Err(failure("alias already has a key"));
@@ -417,7 +417,7 @@ pub function delete_key(e: jni.Env, alias: string): Result[void, jni.JavaError] 
   let c = session(e, alias)?;
   defer close(e, c);
   lock(e, c)?;
-  defer unlock(e, c.key_store.class);
+  defer unlock(e, c.key_store.class.borrow());
   let store = loaded(e, c)?;
   return c.key_store.delete_entry(e, store, alias);
 }

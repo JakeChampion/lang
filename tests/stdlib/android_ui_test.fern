@@ -1281,6 +1281,34 @@ function test_field_takes_text(): test.TestOutcome {
   return test.assert_eq(got, "true AVA name  true");
 }
 
+// The number of times that the keyboard showed.
+function keyboards(s: sim.Sim[Form, Msg]): i32 {
+  return s.notes.get("calls").split("\n").filter((c: string): boolean => c.starts_with("keyboard ")).len();
+}
+
+function asking_view(m: Form, s: ui.Screen): ui.El[Msg] {
+  return ui.column([name_field(m.name).focus_at(m.backs), ui.button("A", Next)]).spaced(10.0);
+}
+
+// Each new number gives the field the focus one time. The keyboard of a
+// request that comes before the window has the focus shows again when the
+// window gets it.
+function test_field_asks_for_focus(): test.TestOutcome {
+  let s = sim.start(Form { name: "AV", sent: "", backs: 0, upper: false, gone: false }, ui.program(asking_view, form_update), fonts(), 200, 400, 1.0);
+  let seen = [s.shell.host.focus];
+  s = sim.send(s, Left);
+  seen = seen.append(s.shell.host.focus + s.shell.host.caret.to_string() + " " + keyboards(s).to_string());
+  s = sim.event(s, android.Focus(true));
+  seen = seen.append(keyboards(s).to_string());
+  s = sim.tap(s, "A");
+  s = sim.after(s, 50);
+  s = sim.event(s, android.Focus(true));
+  seen = seen.append(s.shell.host.focus + " " + keyboards(s).to_string());
+  s = sim.send(s, Left);
+  seen = seen.append(s.shell.host.focus + " " + keyboards(s).to_string());
+  return test.assert_eq(seen.join(","), ",name2 1,2, 2,name 3");
+}
+
 function secret_view(m: Form, s: ui.Screen): ui.El[Msg] {
   return ui.column([name_field(m.name).secret()]);
 }
@@ -1734,6 +1762,7 @@ function main(): i32 {
   r = r.it("a field has its text, its line and its caret", test_field_layout);
   r = r.it("a clipped field keeps taking keyboard input", test_keyboard_clips_focused_field);
   r = r.it("a field takes the text of the keyboard", test_field_takes_text);
+  r = r.it("a field takes the focus that the program asks for", test_field_asks_for_focus);
   r = r.it("a secret field shows a dot for each character", test_secret_field_shows_dots);
   r = r.it("the action key submits and the program clears the field", test_field_submits_and_clears);
   r = r.it("the keyboard gets the text that the program keeps", test_program_changes_the_text);

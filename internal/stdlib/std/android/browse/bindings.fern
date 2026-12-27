@@ -13,20 +13,21 @@ pub function (x: MediaBrowserService) object(): jni.Object {
 }
 
 // The class android.service.media.MediaBrowserService and the IDs of its members.
-pub struct MediaBrowserServiceClass { class: jni.Class, id_set_session_token: jni.MethodId }
+pub struct MediaBrowserServiceClass { class: jni.GlobalClass, id_set_session_token: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_browser_service_class(e: jni.Env): Result[MediaBrowserServiceClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/service/media/MediaBrowserService")?;
+  let held = jni.global_class(e, "android/service/media/MediaBrowserService")?;
+  let class = held.borrow();
   let id_set_session_token = jni.get_method_id(e, class, "setSessionToken", "(Landroid/media/session/MediaSession$Token;)V");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaBrowserServiceClass { class: class, id_set_session_token: id_set_session_token });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaBrowserServiceClass { class: held, id_set_session_token: id_set_session_token });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaBrowserServiceClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.service.media.MediaBrowserService.setSessionToken(Landroid/media/session/MediaSession$Token;)V
@@ -51,20 +52,21 @@ pub function (x: MediaBrowserService_BrowserRoot) object(): jni.Object {
 }
 
 // The class android.service.media.MediaBrowserService.BrowserRoot and the IDs of its members.
-pub struct MediaBrowserService_BrowserRootClass { class: jni.Class, id_new: jni.MethodId }
+pub struct MediaBrowserService_BrowserRootClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_browser_service_browser_root_class(e: jni.Env): Result[MediaBrowserService_BrowserRootClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/service/media/MediaBrowserService$BrowserRoot")?;
+  let held = jni.global_class(e, "android/service/media/MediaBrowserService$BrowserRoot")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;Landroid/os/Bundle;)V");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaBrowserService_BrowserRootClass { class: class, id_new: id_new });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaBrowserService_BrowserRootClass { class: held, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaBrowserService_BrowserRootClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.service.media.MediaBrowserService.BrowserRoot.<init>(Ljava/lang/String;Landroid/os/Bundle;)V
@@ -74,7 +76,7 @@ pub function (c: MediaBrowserService_BrowserRootClass) new(e: jni.Env, a0: strin
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, s0);
   jni.jvalue_set_int(args, 1, a1.ref);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaBrowserService_BrowserRoot { ref: got });
@@ -92,22 +94,23 @@ pub function (x: MediaBrowserService_Result) object(): jni.Object {
 }
 
 // The class android.service.media.MediaBrowserService.Result and the IDs of its members.
-pub struct MediaBrowserService_ResultClass { class: jni.Class, id_detach: jni.MethodId, id_send_result: jni.MethodId }
+pub struct MediaBrowserService_ResultClass { class: jni.GlobalClass, id_detach: jni.MethodId, id_send_result: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_browser_service_result_class(e: jni.Env): Result[MediaBrowserService_ResultClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/service/media/MediaBrowserService$Result")?;
+  let held = jni.global_class(e, "android/service/media/MediaBrowserService$Result")?;
+  let class = held.borrow();
   let id_detach = jni.get_method_id(e, class, "detach", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_send_result = jni.get_method_id(e, class, "sendResult", "(Ljava/lang/Object;)V");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaBrowserService_ResultClass { class: class, id_detach: id_detach, id_send_result: id_send_result });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaBrowserService_ResultClass { class: held, id_detach: id_detach, id_send_result: id_send_result });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaBrowserService_ResultClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.service.media.MediaBrowserService.Result.detach()V
@@ -141,18 +144,18 @@ pub function (x: MediaSession_Token) object(): jni.Object {
 }
 
 // The class android.media.session.MediaSession.Token and the IDs of its members.
-pub struct MediaSession_TokenClass { class: jni.Class }
+pub struct MediaSession_TokenClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_session_token_class(e: jni.Env): Result[MediaSession_TokenClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/session/MediaSession$Token")?;
-  return Ok(MediaSession_TokenClass { class: class });
+  let held = jni.global_class(e, "android/media/session/MediaSession$Token")?;
+  return Ok(MediaSession_TokenClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaSession_TokenClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.browse.MediaBrowser.MediaItem.
@@ -167,20 +170,21 @@ pub function (x: MediaBrowser_MediaItem) object(): jni.Object {
 }
 
 // The class android.media.browse.MediaBrowser.MediaItem and the IDs of its members.
-pub struct MediaBrowser_MediaItemClass { class: jni.Class, id_new: jni.MethodId }
+pub struct MediaBrowser_MediaItemClass { class: jni.GlobalClass, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_browser_media_item_class(e: jni.Env): Result[MediaBrowser_MediaItemClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/browse/MediaBrowser$MediaItem")?;
+  let held = jni.global_class(e, "android/media/browse/MediaBrowser$MediaItem")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/media/MediaDescription;I)V");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaBrowser_MediaItemClass { class: class, id_new: id_new });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaBrowser_MediaItemClass { class: held, id_new: id_new });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaBrowser_MediaItemClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.browse.MediaBrowser.MediaItem.<init>(Landroid/media/MediaDescription;I)V
@@ -188,7 +192,7 @@ pub function (c: MediaBrowser_MediaItemClass) new(e: jni.Env, a0: MediaDescripti
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1 as usize);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaBrowser_MediaItem { ref: got });
@@ -206,18 +210,18 @@ pub function (x: MediaDescription) object(): jni.Object {
 }
 
 // The class android.media.MediaDescription and the IDs of its members.
-pub struct MediaDescriptionClass { class: jni.Class }
+pub struct MediaDescriptionClass { class: jni.GlobalClass }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_description_class(e: jni.Env): Result[MediaDescriptionClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaDescription")?;
-  return Ok(MediaDescriptionClass { class: class });
+  let held = jni.global_class(e, "android/media/MediaDescription")?;
+  return Ok(MediaDescriptionClass { class: held });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaDescriptionClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // A android.media.MediaDescription.Builder.
@@ -232,34 +236,35 @@ pub function (x: MediaDescription_Builder) object(): jni.Object {
 }
 
 // The class android.media.MediaDescription.Builder and the IDs of its members.
-pub struct MediaDescription_BuilderClass { class: jni.Class, id_new: jni.MethodId, id_build: jni.MethodId, id_set_media_id: jni.MethodId, id_set_subtitle: jni.MethodId, id_set_title: jni.MethodId }
+pub struct MediaDescription_BuilderClass { class: jni.GlobalClass, id_new: jni.MethodId, id_build: jni.MethodId, id_set_media_id: jni.MethodId, id_set_subtitle: jni.MethodId, id_set_title: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function media_description_builder_class(e: jni.Env): Result[MediaDescription_BuilderClass, jni.JavaError] {
-  let class = jni.global_class(e, "android/media/MediaDescription$Builder")?;
+  let held = jni.global_class(e, "android/media/MediaDescription$Builder")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_build = jni.get_method_id(e, class, "build", "()Landroid/media/MediaDescription;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_media_id = jni.get_method_id(e, class, "setMediaId", "(Ljava/lang/String;)Landroid/media/MediaDescription$Builder;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_subtitle = jni.get_method_id(e, class, "setSubtitle", "(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_set_title = jni.get_method_id(e, class, "setTitle", "(Ljava/lang/CharSequence;)Landroid/media/MediaDescription$Builder;");
-  jni.check_lookup(e, class)?;
-  return Ok(MediaDescription_BuilderClass { class: class, id_new: id_new, id_build: id_build, id_set_media_id: id_set_media_id, id_set_subtitle: id_set_subtitle, id_set_title: id_set_title });
+  jni.check_lookup(e, held)?;
+  return Ok(MediaDescription_BuilderClass { class: held, id_new: id_new, id_build: id_build, id_set_media_id: id_set_media_id, id_set_subtitle: id_set_subtitle, id_set_title: id_set_title });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: MediaDescription_BuilderClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // android.media.MediaDescription.Builder.<init>()V
 pub function (c: MediaDescription_BuilderClass) new(e: jni.Env): Result[MediaDescription_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(MediaDescription_Builder { ref: got });
@@ -318,28 +323,29 @@ pub function (x: ArrayList) object(): jni.Object {
 }
 
 // The class java.util.ArrayList and the IDs of its members.
-pub struct ArrayListClass { class: jni.Class, id_new: jni.MethodId, id_add: jni.MethodId }
+pub struct ArrayListClass { class: jni.GlobalClass, id_new: jni.MethodId, id_add: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function array_list_class(e: jni.Env): Result[ArrayListClass, jni.JavaError] {
-  let class = jni.global_class(e, "java/util/ArrayList")?;
+  let held = jni.global_class(e, "java/util/ArrayList")?;
+  let class = held.borrow();
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
-  jni.check_lookup(e, class)?;
+  jni.check_lookup(e, held)?;
   let id_add = jni.get_method_id(e, class, "add", "(Ljava/lang/Object;)Z");
-  jni.check_lookup(e, class)?;
-  return Ok(ArrayListClass { class: class, id_new: id_new, id_add: id_add });
+  jni.check_lookup(e, held)?;
+  return Ok(ArrayListClass { class: held, id_new: id_new, id_add: id_add });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
 pub function (c: ArrayListClass) release(e: jni.Env): void {
-  jni.delete_global_ref(e, c.class.ref);
+  jni.delete_global_class(e, c.class);
 }
 
 // java.util.ArrayList.<init>()V
 pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
-  let got = jni.new_object_a(e, c.class, c.id_new, args);
+  let got = jni.new_object_a(e, c.class.borrow(), c.id_new, args);
   jni.free_buffer(args);
   jni.check(e)?;
   return Ok(ArrayList { ref: got });
@@ -359,10 +365,10 @@ pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object
 pub struct Classes { media_browser_service: MediaBrowserServiceClass, media_browser_service_browser_root: MediaBrowserService_BrowserRootClass, media_browser_service_result: MediaBrowserService_ResultClass, media_session_token: MediaSession_TokenClass, media_browser_media_item: MediaBrowser_MediaItemClass, media_description: MediaDescriptionClass, media_description_builder: MediaDescription_BuilderClass, array_list: ArrayListClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.GlobalClass[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
-      jni.delete_global_ref(e, class.ref);
+      jni.delete_global_class(e, class);
     }
   }
   return r;
@@ -373,7 +379,7 @@ function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: 
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
 pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
-  let made: jni.Class[] = [];
+  let made: jni.GlobalClass[] = [];
   let media_browser_service = deleted_on_error(e, media_browser_service_class(e), made)?;
   made = made.append(media_browser_service.class);
   let media_browser_service_browser_root = deleted_on_error(e, media_browser_service_browser_root_class(e), made)?;

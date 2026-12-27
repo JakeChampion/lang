@@ -17,6 +17,7 @@ phones and on x86-64 emulators.
 | Paper | A minimal home screen | [`fern-paper.apk`][paper] | [`paper`][paper-src] |
 | Fluid | A fluid simulation on the GPU | [`fern-fluid.apk`][fluid] | [`fluid`][fluid-src] |
 | Plex | A Plex client for phones and TVs | [`fern-plex.apk`][plex] | [`plex`][plex-src] |
+| Music for Plex | A music player for the music libraries of a Plex server | [`fern-plexmusic.apk`][plexmusic] | [`plexmusic`][plexmusic-src] |
 | Files | A file explorer with SMB and WebDAV | [`fern-files.apk`][files] | [`files`][files-src] |
 | Tune | A music player | [`fern-tune.apk`][tune] | [`tune`][tune-src] |
 | Story Deck | An app for Yoto players | [`fern-story-deck.apk`][story-deck] | [`yoto`][story-deck-src] |
@@ -74,6 +75,7 @@ APKs.
 [paper]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-paper.apk
 [fluid]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-fluid.apk
 [plex]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-plex.apk
+[plexmusic]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-plexmusic.apk
 [files]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-files.apk
 [tune]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-tune.apk
 [story-deck]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-story-deck.apk
@@ -99,6 +101,7 @@ APKs.
 [paper-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/paper
 [fluid-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/fluid
 [plex-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/plex
+[plexmusic-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/plexmusic
 [files-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/files
 [tune-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/tune
 [story-deck-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/yoto

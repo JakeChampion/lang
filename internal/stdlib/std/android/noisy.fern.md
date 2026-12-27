@@ -55,7 +55,7 @@ pub function event(e: android.Event): boolean {
 ```fern
 <<the receiver>>=
 // The global references of the application context and the receiver.
-pub struct Noisy { context: usize, receiver: usize }
+pub struct Noisy { context: jni.Global, receiver: jni.Global }
 
 const ACTION: string = "android.media.AUDIO_BECOMING_NOISY";
 
@@ -94,12 +94,12 @@ pub function start(ctx: usize, class: string): Option[Noisy] {
     return None;
   };
   let app = jni.new_global_ref(e, context.ref);
-  if (app == 0 as usize) {
+  if (app.is_null()) {
     let cleared = jni.exception_clear(e);
     return None;
   }
   let kept = jni.new_global_ref(e, receiver.ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     let cleared = jni.exception_clear(e);
     jni.delete_global_ref(e, app);
     return None;
@@ -125,7 +125,7 @@ pub function stop(ctx: usize, n: Noisy): void {
     return;
   };
   defer c.release(e);
-  let removed = c.unregister_receiver(e, bindings.Context { ref: n.context }, bindings.BroadcastReceiver { ref: n.receiver });
+  let removed = c.unregister_receiver(e, bindings.Context { ref: n.context.ref }, bindings.BroadcastReceiver { ref: n.receiver.ref });
 }
 
 // The onReceive of the app's receiver: `env`, `receiver` and `intent` are

@@ -128,7 +128,7 @@ The commands are the `what` of a message. `CREATE` has the activity as its objec
 <<the recognizer>>=
 // The global reference of the listener object, and the Handler that gives
 // it the commands.
-pub struct Recognizer { listener: usize, handler: handler.Handler }
+pub struct Recognizer { listener: jni.Global, handler: handler.Handler }
 
 const CLASS: string = "dev.fern.android.Speech";
 
@@ -202,7 +202,7 @@ function made(e: jni.Env, activity: bindings.Context): Result[Recognizer, jni.Ja
   let listener = c.class.new_instance(e, class)?;
   let commands = handler.new(e, listener.ref)?;
   let kept = jni.new_global_ref(e, listener.ref);
-  if (kept == 0 as usize) {
+  if (kept.is_null()) {
     commands.close(e);
     jni.check(e)?;
     return Err(jni.JavaError { text: "speech listener reference is null" });

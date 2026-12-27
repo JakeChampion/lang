@@ -57,10 +57,10 @@ import "std/result";
 ```fern
 <<the handler>>=
 // A global reference to a Handler on the main Looper, or 0.
-pub struct Handler { ref: usize }
+pub struct Handler { held: jni.Global }
 
 pub function (h: Handler) live(): boolean {
-  return h.ref != 0 as usize;
+  return !h.held.is_null();
 }
 
 // A Handler on the main Looper that gives each message to `callback`, an
@@ -87,7 +87,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
     return false;
   };
   defer messages.release(e);
-  let Ok(msg) = handlers.obtain_message(e, bindings.Handler { ref: h.ref }, what, arg, 0, jni.Object { ref: obj }) else {
+  let Ok(msg) = handlers.obtain_message(e, bindings.Handler { ref: h.held.ref }, what, arg, 0, jni.Object { ref: obj }) else {
     return false;
   };
   defer jni.delete_local_ref(e, msg.ref);
@@ -97,7 +97,7 @@ pub function (h: Handler) send(e: jni.Env, what: i32, arg: i32, obj: usize): boo
 // Deletes the reference of the loop thread. Do not use `h` after this call.
 pub function (h: Handler) close(e: jni.Env): void {
   if (h.live()) {
-    jni.delete_global_ref(e, h.ref);
+    jni.delete_global_ref(e, h.held);
   }
 }
 
@@ -109,11 +109,11 @@ function kept(e: jni.Env, looper: bindings.Looper, callback: usize): Result[Hand
   let made = handlers.new(e, looper, jni.Object { ref: callback })?;
   defer jni.delete_local_ref(e, made.ref);
   let held = jni.new_global_ref(e, made.ref);
-  if (held == 0 as usize) {
+  if (held.is_null()) {
     jni.check(e)?;
     return Err(jni.JavaError { text: "handler reference is null" });
   }
-  return Ok(Handler { ref: held });
+  return Ok(Handler { held: held });
 }
 
 // A Handler on the Looper of a new thread with the name `name`. It gives
@@ -138,7 +138,7 @@ function quit(e: jni.Env, h: Handler): Result[void, jni.JavaError] {
   defer handlers.release(e);
   let loopers = bindings.looper_class(e)?;
   defer loopers.release(e);
-  let looper = handlers.get_looper(e, bindings.Handler { ref: h.ref })?;
+  let looper = handlers.get_looper(e, bindings.Handler { ref: h.held.ref })?;
   defer jni.delete_local_ref(e, looper.ref);
   return loopers.quit_safely(e, looper);
 }

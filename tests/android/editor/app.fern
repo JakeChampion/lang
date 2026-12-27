@@ -1,0 +1,38 @@
+// An app whose second activity shows one text field of Android with many
+// lines, for the check of the keyboard of examples/android/dictate. The
+// field is a plain `EditText`. The window gives its events to the views, and
+// not to the native code, as in most apps.
+import "std/android/bindings";
+import "std/jni";
+import "std/log";
+
+pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {}
+
+@jni("dev.fern.editortest.Editor extends android.app.NativeActivity", "void onStart()")
+pub function on_start(env: jni.Env, thiz: usize): void {
+  let class = jni.find_class(env, "android/app/NativeActivity");
+  let done: usize = jni.call_nonvirtual_void_method_a(env, thiz, class, jni.get_method_id(env, class, "onStart", "()V"), 0 as usize);
+  let window: usize = jni.call_object(env, thiz, "getWindow", "()Landroid/view/Window;", []);
+  let drawn = jni.call_void(env, window, "takeSurface", "(Landroid/view/SurfaceHolder$Callback2;)V", [0 as usize]);
+  let read = jni.call_void(env, window, "takeInputQueue", "(Landroid/view/InputQueue$Callback;)V", [0 as usize]);
+  if let Err(why) = show_field(env, bindings.Activity { ref: thiz }) {
+    log.error("editortest: " + why.text);
+  }
+}
+
+// Fills the window of the activity with an empty field that has the focus.
+function show_field(e: jni.Env, activity: bindings.Activity): Result[void, jni.JavaError] {
+  let edits = bindings.edit_text_class(e)?;
+  defer edits.release(e);
+  let views = bindings.view_class(e)?;
+  defer views.release(e);
+  let params = bindings.view_group_layout_params_class(e)?;
+  defer params.release(e);
+  let activities = bindings.activity_class(e)?;
+  defer activities.release(e);
+  let field = bindings.View { ref: edits.new(e, bindings.Context { ref: activity.ref })?.ref };
+  // MATCH_PARENT is -1.
+  activities.add_content_view(e, activity, field, params.new(e, -1, -1)?)?;
+  let focused = views.request_focus(e, field)?;
+  return Ok(());
+}

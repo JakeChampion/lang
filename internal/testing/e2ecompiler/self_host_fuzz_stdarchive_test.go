@@ -15,8 +15,8 @@ import (
 
 // The targets here feed hostile bytes to the archive decoders of the standard
 // library through tests/fuzz/stdparse.fern: bzip2, LZ4, the LZW of compress,
-// xz, lzma and ZIP. A tool that unpacks a file from a stranger reads these
-// bytes. Each decoder runs under the output limit of the driver, so a small
+// xz, lzma, ZIP and the EPUB books of std/epub. A tool that unpacks a file
+// from a stranger reads these bytes. Each decoder runs under the output limit of the driver, so a small
 // input cannot ask for more than that. The bzip2 target compares each stream
 // that Fern accepts with Go's compress/bzip2. Go has no decoder of the other
 // formats.
@@ -223,6 +223,78 @@ func zipSeeds(f testing.TB) [][]byte {
 	return seeds
 }
 
+// zipRewrites requires that an archive whose entries all read gives the same
+// names and the same bytes after a write and a second read.
+func zipRewrites(r readerRun) string {
+	if strings.HasSuffix(r.summary, " rewrite different") || strings.HasSuffix(r.summary, " rewrite refused") {
+		return fmt.Sprintf("zip reads %d bytes, and the archive changes after a write and a second read: %s\ninput: %x", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// epubSeeds gives books that Go writes: an EPUB 3 book with a navigation
+// document, an EPUB 2 book with an NCX file, a book with an obfuscated font
+// and an encrypted file, and a book with no container file. The damaged
+// forms of the first two follow. Four more are not books: an archive with
+// no package document, and books whose package document is absent, cut, or
+// has a cut navigation document.
+func epubSeeds(f testing.TB) [][]byte {
+	write := func(files ...string) []byte {
+		var b bytes.Buffer
+		w := zip.NewWriter(&b)
+		for i := 0; i < len(files); i += 2 {
+			method := zip.Deflate
+			if files[i] == "mimetype" {
+				method = zip.Store
+			}
+			fw, err := w.CreateHeader(&zip.FileHeader{Name: files[i], Method: method})
+			if err != nil {
+				f.Fatal(err)
+			}
+			fw.Write([]byte(files[i+1]))
+		}
+		if err := w.Close(); err != nil {
+			f.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	const (
+		mimetype  = "application/epub+zip"
+		container = `<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:xmlns:container" version="1.0"><rootfiles><rootfile full-path="OPS/book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`
+		metadata  = `<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:01234567-89ab-cdef-0123-456789abcdef</dc:identifier><dc:title>A book &amp; more</dc:title><dc:creator>An author</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">2026-12-27T10:00:00Z</meta><meta name="cover" content="img"/></metadata>`
+		chapter   = `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title></head><body><h1 id="a">One</h1><p>Text&nbsp;here, with an <a href="two.xhtml#b">anchor</a>.</p></body></html>`
+		nav       = `<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="text/one.xhtml">One</a><ol><li><a href="text/one.xhtml#a">Part <em>a</em></a></li><li><span>No link</span></li></ol></li><li><a href="text/two.xhtml">Two</a></li><li><a href="https://example.org/">Far</a></li></ol></nav></body></html>`
+		ncx       = `<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap><navPoint id="p1"><navLabel><text>One</text></navLabel><content src="text/one.xhtml"/><navPoint id="p2"><navLabel><text>Part a</text></navLabel><content src="text/one.xhtml#a"/></navPoint></navPoint><navPoint id="p3"><navLabel><text>Two</text></navLabel><content src="text/two.xhtml"/></navPoint></navMap></ncx>`
+		items     = `<item id="c1" href="text/one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/><item id="img" href="images/cover%20page.png" media-type="image/png" properties="cover-image"/><item id="far" href="https://example.org/a.mp4" media-type="video/mp4"/>`
+		spine     = `<itemref idref="c1"/><itemref idref="c2" linear="no"/><itemref idref="absent"/></spine>`
+		three     = `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">` + metadata + `<manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>` + items + `</manifest><spine page-progression-direction="rtl">` + spine + `</package>`
+		two       = `<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier="id">` + metadata + `<manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>` + items + `<item id="font" href="fonts/a.otf" media-type="font/otf"/><item id="drm" href="text/locked.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx">` + spine + `</package>`
+		locks     = `<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#"><enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.idpf.org/2008/embedding"/><enc:CipherData><enc:CipherReference URI="OPS/fonts/a.otf"/></enc:CipherData></enc:EncryptedData><enc:EncryptedData><enc:EncryptionMethod Algorithm="http://ns.adobe.com/pdf/enc#RC"/><enc:CipherData><enc:CipherReference URI="OPS/images/cover%20page.png"/></enc:CipherData><enc:EncryptionProperties><enc:EncryptionProperty><Compression xmlns="http://www.idpf.org/2016/encryption#compression" Method="8" OriginalLength="40"/></enc:EncryptionProperty></enc:EncryptionProperties></enc:EncryptedData><enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/><enc:CipherData><enc:CipherReference URI="OPS/text/locked.xhtml"/></enc:CipherData></enc:EncryptedData></encryption>`
+	)
+	text := []string{"OPS/text/one.xhtml", chapter, "OPS/text/two.xhtml", strings.Replace(chapter, `id="a"`, `id="b"`, 1), "OPS/images/cover page.png", "the bytes of an image"}
+	book := func(head ...string) []byte {
+		return write(append(append([]string{"mimetype", mimetype}, head...), text...)...)
+	}
+	books := [][]byte{
+		book("META-INF/container.xml", container, "OPS/book.opf", three, "OPS/nav.xhtml", nav),
+		book("META-INF/container.xml", container, "OPS/book.opf", strings.Replace(two, `<item id="font" href="fonts/a.otf" media-type="font/otf"/><item id="drm" href="text/locked.xhtml" media-type="application/xhtml+xml"/>`, "", 1), "OPS/toc.ncx", ncx),
+		book("META-INF/container.xml", container, "META-INF/encryption.xml", locks, "OPS/book.opf", two, "OPS/toc.ncx", ncx, "OPS/fonts/a.otf", strings.Repeat("font bytes ", 200), "OPS/text/locked.xhtml", "bytes that no reader has the key of"),
+		book("OPS/book.opf", three, "OPS/nav.xhtml", nav),
+	}
+	seeds := [][]byte{
+		{},
+		write("mimetype", mimetype, "a.txt", "an archive that is not a book"),
+		book("META-INF/container.xml", container),
+		book("META-INF/container.xml", container, "OPS/book.opf", three[:len(three)/2]),
+		book("META-INF/container.xml", container, "OPS/book.opf", three, "OPS/nav.xhtml", nav[:len(nav)/2]),
+	}
+	seeds = append(seeds, books...)
+	for _, b := range books[:2] {
+		seeds = append(seeds, damaged(b)...)
+	}
+	return seeds
+}
+
 // FuzzSelfHostStdBzip2 feeds hostile bytes to the bzip2 decoder, and compares
 // each input with Go's compress/bzip2.
 func FuzzSelfHostStdBzip2(f *testing.F) {
@@ -251,14 +323,21 @@ func FuzzSelfHostStdLzma(f *testing.F) {
 }
 
 // FuzzSelfHostStdZip feeds hostile bytes to the ZIP reader, and reads each
-// entry of an archive that it accepts.
+// entry of an archive that it accepts. An archive whose entries all read is
+// written with the ZIP writer and read again.
 func FuzzSelfHostStdZip(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
-var archiveTargets = []string{"FuzzSelfHostStdBzip2", "FuzzSelfHostStdLz4", "FuzzSelfHostStdLzw", "FuzzSelfHostStdXz", "FuzzSelfHostStdLzma", "FuzzSelfHostStdZip"}
+// FuzzSelfHostStdEPUB feeds hostile archives to the EPUB reader of std/epub,
+// and reads the first items of a book that it accepts.
+func FuzzSelfHostStdEPUB(f *testing.F) {
+	fuzzReaderTarget(f)
+}
 
-// TestSelfHostStdArchiveReaderSeeds runs each seed of the six readers in a
+var archiveTargets = []string{"FuzzSelfHostStdBzip2", "FuzzSelfHostStdLz4", "FuzzSelfHostStdLzw", "FuzzSelfHostStdXz", "FuzzSelfHostStdLzma", "FuzzSelfHostStdZip", "FuzzSelfHostStdEPUB", "FuzzSelfHostStdWOFF"}
+
+// TestSelfHostStdArchiveReaderSeeds runs each seed of the eight readers in a
 // plain test run. A seed must give a summary with exit 0, the reader must
 // accept one seed at least, and it must refuse one.
 func TestSelfHostStdArchiveReaderSeeds(t *testing.T) {

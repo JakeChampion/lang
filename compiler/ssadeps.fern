@@ -378,19 +378,22 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
   let lits = static_boxes(f);
   let loads = load_blocks(f, counted, lits);
   let out = counted;
-  // loaded_in[v] is one more than the block where a load from v came last.
-  let loaded_in = __alloc_i32(f.nvals);
+  // here[v] holds when an earlier instruction of the block loads from v.
+  let here = __alloc_bool(f.nvals);
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
-    for k in 0..insts.len() {
-      if (!counts_box(insts[k])) {
-        if (insts[k].args.len() > 0 && insts[k].args[0] >= 0 && loads_from(insts[k], insts[k].args[0], lits)) {
-          loaded_in = loaded_in.with(insts[k].args[0], bi + 1);
-        }
+    let marked: i32[] = [];
+    for ins in insts {
+      if (ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && !here[ins.args[0]] && loads_from(ins, ins.args[0], lits)) {
+        here = here.with(ins.args[0], true);
+        marked = marked.append(ins.args[0]);
         continue;
       }
-      let v = insts[k].args[0];
-      if (out[v] && loaded_in[v] != bi + 1) {
+      if (!counts_box(ins)) {
+        continue;
+      }
+      let v = ins.args[0];
+      if (out[v] && !here[v]) {
         if (dom.pre.len() == 0 && loaded_elsewhere(loads, v, bi)) {
           dom = dominates_at(f, ssa.block_positions(f));
         }
@@ -398,6 +401,9 @@ pub function boxed_values(f: ssa.SFunc): boolean[] {
           out = out.with(v, false);
         }
       }
+    }
+    for v in marked {
+      here = here.with(v, false);
     }
   }
   return out;
@@ -466,38 +472,47 @@ function static_boxes(f: ssa.SFunc): boolean[] {
   return out;
 }
 
-// The loads from counted values: values[k] is loaded from in the block at position blocks[k].
-struct LoadSites { values: i32[], blocks: i32[] }
+// The loads from counted values: load k is in the block at position
+// blocks[k]. last[v] is the last load from v, and prior[k] is the load from
+// the same value before load k. Each is -1 for no load.
+struct LoadSites { blocks: i32[], last: i32[], prior: i32[] }
 
 function load_blocks(f: ssa.SFunc, counted: boolean[], lits: boolean[]): LoadSites {
-  let values: i32[] = [];
   let blocks: i32[] = [];
+  let last = util.minus_ones(f.nvals);
+  let prior: i32[] = [];
   for bi in 0..f.blocks.len() {
     for ins in f.blocks[bi].insts {
       if (ins.args.len() > 0 && ins.args[0] >= 0 && counted[ins.args[0]] && loads_from(ins, ins.args[0], lits)) {
-        values = values.append(ins.args[0]);
+        let v = ins.args[0];
+        prior = prior.append(last[v]);
+        last = last.with(v, blocks.len());
         blocks = blocks.append(bi);
       }
     }
   }
-  return LoadSites { values: values, blocks: blocks };
+  return LoadSites { blocks: blocks, last: last, prior: prior };
 }
 
 function loaded_elsewhere(loads: LoadSites, v: i32, bi: i32): boolean {
-  for k in 0..loads.values.len() {
-    if (loads.values[k] == v && loads.blocks[k] != bi) {
+  let k = loads.last[v];
+  while (k >= 0) {
+    if (loads.blocks[k] != bi) {
       return true;
     }
+    k = loads.prior[k];
   }
   return false;
 }
 
 // `dom` must be the tree of the graph when loaded_elsewhere holds.
 function loaded_above(dom: Dom, loads: LoadSites, v: i32, bi: i32): boolean {
-  for k in 0..loads.values.len() {
-    if (loads.values[k] == v && loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {
+  let k = loads.last[v];
+  while (k >= 0) {
+    if (loads.blocks[k] != bi && dom_holds(dom, bi, loads.blocks[k])) {
       return true;
     }
+    k = loads.prior[k];
   }
   return false;
 }
