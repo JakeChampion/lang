@@ -63,3 +63,41 @@ func TestSelfHostFlatArrayRefusals(t *testing.T) {
 		t.Errorf("flat-array refusals:\ngot:\n%s\nwant:\n%s\nfull output:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"), out)
 	}
 }
+
+// A usize field is an integer field, so an array of a record with one makes no
+// box for its elements.
+func TestSelfHostFlatArrayOfUsizeRecord(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "flat_usize.fern")
+	prog := `struct Id { raw: usize }
+
+@noinline
+function ids(n: i32): Id[] {
+  let out: Id[] = [];
+  for i in 0..n {
+    out = out.append(Id { raw: i as usize });
+  }
+  return out;
+}
+
+function main(): i32 {
+  return ids(5)[4].raw as i32 - 4;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	asm := filepath.Join(dir, "out.s")
+	out, err := exec.Command(h.cli, "-target", "x86-64-linux", "-emit", "asm", "-o", asm, src, h.stdlib).CombinedOutput()
+	if err != nil {
+		t.Fatalf("compile: %v\n%s", err, out)
+	}
+	text, err := os.ReadFile(asm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(text), "call __fern_rec_box") {
+		t.Error("an array of a record with a usize field makes a box for an element")
+	}
+}

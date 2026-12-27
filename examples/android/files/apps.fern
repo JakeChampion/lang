@@ -52,7 +52,7 @@ function size_of(path: string): i64 {
 }
 
 // The text of the field `name` of the object `obj`.
-function text_field(e: usize, obj: usize, class: usize, name: string): string {
+function text_field(e: usize, obj: usize, class: jni.Class, name: string): string {
   let value = jni.get_object_field(e, obj, jni.get_field_id(e, class, name, "Ljava/lang/String;"));
   if (jni.check(e).is_err()) {
     return "";
