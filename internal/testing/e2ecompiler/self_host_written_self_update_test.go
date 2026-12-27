@@ -73,7 +73,7 @@ function main(): i32 {
   return 0;
 }
 `)
-	for _, value := range []string{"Two { a: t.a, b: t.b }", "Two { a: t.a, b: fresh }"} {
+	for _, value := range []string{"Two { a: t.a, b: t.b }", "Two { a: t.a, b: fresh }", "Two { a: t.b, b: t.a }"} {
 		want := 1
 		if strings.Contains(value, "fresh") {
 			want = 3
@@ -84,12 +84,11 @@ function main(): i32 {
 	}
 }
 
-// The literal takes from its target only the fields that it keeps: a field
-// that it reads two times, a field that it sets from another field, and a
-// field of a borrowed value do not make the local an owner.
+// The literal takes each field of its target one time at most, and it takes
+// no field of a borrowed value.
 func TestSelfHostWrittenSelfUpdateRefusals(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	for _, value := range []string{"Two { a: t.a, b: t.a }", "Two { a: t.b, b: t.a }", "Two { a: other.a, b: t.b }"} {
+	for _, value := range []string{"Two { a: t.a, b: t.a }", "Two { a: other.a, b: t.b }"} {
 		t.Run(value, func(t *testing.T) {
 			src := writeSelfHostProgram(t, writtenSelfUpdateProgram(value, 0))
 			out, err := cli.compileCmd("x86-64-linux", src+".s", src, "-emit", "asm").CombinedOutput()
