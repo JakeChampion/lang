@@ -9550,7 +9550,20 @@ function aes_gcm_contracts(): ssasem.Contract[] {
       name: "__block_rows", params: [view, view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()],
       result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
     },
+    attend_contract("__attend_dots"),
+    attend_contract("__attend_sums"),
   ];
+}
+
+// The contract of a kernel of the attention: two f32 arrays that it reads, and three counts.
+function attend_contract(name: string): ssasem.Contract {
+  let floats = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: true });
+  let b = ssaunits.borrow_mode();
+  let n = ssaunits.value_mode();
+  return ssasem.Contract {
+    name: name, params: [floats, floats, typeinfo.t_i32(), typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, n, n, n],
+    result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
+  };
 }
 
 function aes_gcm_into_params(): typeinfo.Type[] {

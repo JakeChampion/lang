@@ -809,6 +809,12 @@ function limb_kernel_needs(kinds: i32[], own out: string[]): string[] {
   if (has_kind(kinds, "block_rows")) {
     out = out.append("@uses_blocks");
   }
+  if (has_kind(kinds, "attend_dots")) {
+    out = out.append("@uses_attend_dots");
+  }
+  if (has_kind(kinds, "attend_sums")) {
+    out = out.append("@uses_attend_sums");
+  }
   return out;
 }
 
@@ -822,13 +828,16 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
   if (need(needs, "@uses_half") || need(needs, "@uses_blocks")) {
     parts = parts.append(wasm_half.funcs(need(needs, "@uses_half"), need(needs, "@uses_blocks")));
   }
+  if (need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums")) {
+    parts = parts.append(wasm_half.attend(need(needs, "@uses_attend_dots"), need(needs, "@uses_attend_sums")));
+  }
   return parts;
 }
 
 // Whether a kernel reads its arguments through the view functions of wasm_aes.
 function uses_crypto_views(needs: string[]): boolean {
   return need(needs, "@uses_aes_gcm") || need(needs, "@uses_chacha20") || need(needs, "@uses_poly1305") || need(needs, "@uses_chacha20poly1305")
-    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks");
+    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums");
 }
 
 // The ChaCha20 and Poly1305 kernels, and the AEAD that uses both.

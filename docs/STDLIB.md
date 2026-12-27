@@ -198,9 +198,12 @@ It finds the objects by a search when the cross-reference data is bad.
 The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
-`open_with_limit` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
+`open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
-The module does not decrypt a file.
+
+The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
+`open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.
+`std/crypto/legacy/rc4.apply(key, data)` is the RC4 stream cipher, for such old formats only.
 
 `std/pdf/text.page(document, page)` gives the text of a page, in the order of its content.
 It finds the characters of each string from the font: from its `ToUnicode` map, from its encoding, or from the names of its glyphs.

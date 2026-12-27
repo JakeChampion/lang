@@ -9754,11 +9754,10 @@ pub function arm64_gas_rebase_offs(p: Arm64GasProg): i32[] {
   return out;
 }
 
+// Tells if a symbol that the program does not define can be one of a dylib:
+// a C name with `_` before it, and not a name of the Fern runtime.
 function arm64_import_sym(name: string): boolean {
-  if (name.len() < 2 || name[0] != b'_') {
-    return false;
-  }
-  return name[1] != b'_' || name.len() > 3 && name[2] == b'_' && name[3] != b'_';
+  return name.len() > 1 && name[0] == b'_' && !name.starts_with("__fern") && !name.starts_with("__fn_");
 }
 
 pub function arm64_gas_link(own p: Arm64GasProg, text_vaddr: i64, data_vaddr: i64): Arm64GasProg {

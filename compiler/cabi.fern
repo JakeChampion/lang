@@ -268,6 +268,12 @@ function pieces_to_regs(c: Call, p: Passing, copy: string): Call {
   return c;
 }
 
+// The Apple ABI puts each float of a homogeneous struct on the stack as it
+// puts a float argument, so an f32 takes 4 bytes.
+function packed_floats(a: Agg, arm64: boolean, apple: boolean): boolean {
+  return arm64 && apple && homogeneous(a) && a.types[0] == "f32";
+}
+
 // A struct that got no registers goes on the stack, 8 bytes in each word.
 // On arm64 it also closes the registers of its kind to later arguments.
 function agg_to_stack(c: Call, a: Agg, p: Passing, copy: string): Call {
@@ -275,6 +281,12 @@ function agg_to_stack(c: Call, a: Agg, p: Passing, copy: string): Call {
     c = Call { ...c, nf: 8 };
   } else if (c.arm64) {
     c = Call { ...c, ni: 8 };
+  }
+  if (packed_floats(a, c.arm64, c.apple)) {
+    for i in 0..p.kinds.len() {
+      c = to_stack(c, piece_bits(p, i, copy), 4);
+    }
+    return c;
   }
   for w in 0..words(a) {
     c = to_stack(c, "__load_i64(" + copy + " + " + num(8 * w) + " as usize)", 8);
@@ -298,10 +310,25 @@ function agg_arg(c: Call, a: Agg, name: string, index: i32): Call {
   return agg_to_stack(c, a, p, copy);
 }
 
+// Variadic argument `p`. C promotes an f32 to an f64. The Apple ABI puts each
+// one in 8 bytes of the stack. The other conventions put it where they put a
+// fixed argument.
+function variadic_arg(c: Call, p: ast.ParamDecl): Call {
+  let float = is_float(p.type_name);
+  let value = if (float) { "f64_bits(" + p.name + " as f64) as i64" } else { p.name + " as i64" };
+  if (c.apple) {
+    return to_stack(c, value, 8);
+  }
+  return if (float) { to_float(c, value, 8) } else { to_int(c, value, 8) };
+}
+
 function args(c: Call, f: ast.FuncDecl, structs: ast.StructDecl[]): Call {
+  let fixed = f.import_form.fixed;
   for i in 0..f.params.len() {
     let p = f.params[i];
-    if (is_float(p.type_name)) {
+    if (fixed >= 0 && i >= fixed) {
+      c = variadic_arg(c, p);
+    } else if (is_float(p.type_name)) {
       c = to_float(c, p.type_name + "_bits(" + p.name + ") as i64", scalar_size(p.type_name));
     } else if (is_int(p.type_name)) {
       c = to_int(c, p.name + " as i64", scalar_size(p.type_name));
@@ -415,10 +442,185 @@ pub function body(f: ast.FuncDecl, structs: ast.StructDecl[], target: string, na
     + b.result.after + b.call.post + "    __free(__ints, 128);\n    __free(__floats, 80);\n" + out + "  }\n}\n";
 }
 
+// The start of the name of a function that a register frame calls: it takes
+// the address of the frame. The C entry of the function saves the argument
+// registers of the call in the frame, and takes the result registers from it.
+pub const FRAME_PREFIX: string = "__fern_frame_";
+
+// The bytes of a register frame. The integer registers are at 0, and the
+// vector registers at 64. The address of the stack arguments is at 128, and
+// x8 of arm64 at 136.
+pub const FRAME_BYTES: i32 = 144;
+
+// The reads of the arguments from a register frame. `ni`, `nf` and `nb` count
+// as in Call. `lines` makes a parameter `__p` of each argument.
+struct Take { arm64: boolean, apple: boolean, ni: i32, nf: i32, nb: i32, lines: string }
+
+function frame_at(off: i32): string {
+  return "__frame + " + num(off) + " as usize";
+}
+
+function load_sized(at: string, size: i32): string {
+  if (size == 8) {
+    return "__load_i64(" + at + ")";
+  }
+  if (size == 4) {
+    return "__load_i32(" + at + ") as i64";
+  }
+  if (size == 2) {
+    return "(__load_u8(" + at + ") | __load_u8(" + at + " + 1 as usize) << 8) as i64";
+  }
+  return "__load_u8(" + at + ") as i64";
+}
+
+// The address of the next `size` bytes of the stack arguments.
+function take_stack(t: Take, size: i32): (string, Take) {
+  let slot = if (t.apple) { size } else { 8 };
+  let align = if (slot > 8) { 8 } else { slot };
+  let at = (t.nb + align - 1) / align * align;
+  return ("__stack + " + num(at) + " as usize", Take { ...t, nb: at + slot });
+}
+
+// The bits of the next integer argument, or float argument, as an i64.
+function take_scalar(t: Take, float: boolean, size: i32): (string, Take) {
+  if (float && t.nf < 8) {
+    return ("__load_i64(" + frame_at(64 + 8 * t.nf) + ")", Take { ...t, nf: t.nf + 1 });
+  }
+  if (!float && t.ni < (if (t.arm64) { 8 } else { 6 })) {
+    return ("__load_i64(" + frame_at(8 * t.ni) + ")", Take { ...t, ni: t.ni + 1 });
+  }
+  let (at, next) = take_stack(t, size);
+  return (load_sized(at, size), next);
+}
+
+function from_bits(t: string, bits: string): string {
+  if (t == "f32") {
+    return "f32_from_bits((" + bits + ") as i32)";
+  }
+  if (t == "f64") {
+    return "f64_from_bits(" + bits + ")";
+  }
+  return "(" + bits + ") as " + t;
+}
+
+// The struct argument that parameter `index` gets, of type `name`.
+function take_agg(t: Take, a: Agg, name: string, index: i32): Take {
+  let p = passing(a, t.arm64);
+  let start = "    let __p" + num(index) + " = " + name + ".c_load(";
+  if (p.memory && t.arm64) {
+    let (at, next) = take_scalar(t, false, 8);
+    return Take { ...next, lines: next.lines + start + at + " as usize);\n" };
+  }
+  let ints = int_pieces(p);
+  if (!p.memory && t.ni + ints <= (if (t.arm64) { 8 } else { 6 }) && t.nf + p.kinds.len() - ints <= 8) {
+    let copy = "__copy" + num(index);
+    let bytes = num(8 * words(a));
+    let lines = "    let " + copy + ": usize = __alloc(" + bytes + ");\n";
+    for i in 0..p.kinds.len() {
+      let (bits, next) = take_scalar(t, p.kinds[i] != PIECE_INT, 8);
+      lines += store_piece(p, i, copy + " + " + num(p.offs[i]) + " as usize", bits);
+      t = next;
+    }
+    return Take { ...t, lines: t.lines + lines + start + copy + ");\n    __free(" + copy + ", " + bytes + ");\n" };
+  }
+  if (t.arm64 && ints == 0) {
+    t = Take { ...t, nf: 8 };
+  } else if (t.arm64) {
+    t = Take { ...t, ni: 8 };
+  }
+  if (packed_floats(a, t.arm64, t.apple)) {
+    let (at, first) = take_stack(t, 4);
+    return Take { ...first, nb: first.nb + a.size - 4, lines: first.lines + start + at + ");\n" };
+  }
+  let (at, first) = take_stack(t, 8);
+  return Take { ...first, nb: first.nb + 8 * words(a) - 8, lines: first.lines + start + at + ");\n" };
+}
+
+// The statement that stores the bits of piece `i` at `to`.
+function store_piece(p: Passing, i: i32, to: string, bits: string): string {
+  if (p.kinds[i] == PIECE_F32) {
+    return "    __store_i32(" + to + ", (" + bits + ") as i32);\n";
+  }
+  return "    __store_i64(" + to + ", " + bits + ");\n";
+}
+
+// The statements that give `call`, a call of a function that returns `ret`,
+// to the caller: in the result registers of the frame, or at `__hidden`, the
+// address that the caller gave for a struct in memory.
+function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm64: boolean): string {
+  if (ret == "" || ret == "void") {
+    return "    " + call + ";\n";
+  }
+  let out = "    let __out = " + call + ";\n";
+  if (is_float(ret)) {
+    return out + "    __store_i64(" + frame_at(64) + ", " + ret + "_bits(__out) as i64);\n";
+  }
+  if (is_int(ret)) {
+    return out + "    __store_i64(__frame, __out as i64);\n";
+  }
+  let a = agg_of(structs, ret);
+  let p = passing(a, arm64);
+  if (p.memory) {
+    return out + "    __out.c_store(__hidden);\n";
+  }
+  let bytes = num(8 * words(a));
+  out += "    let __ret: usize = __alloc(" + bytes + ");\n    __out.c_store(__ret);\n";
+  for i in 0..p.kinds.len() {
+    let block = if (p.kinds[i] == PIECE_INT) { 0 } else { 64 };
+    out += "    __store_i64(" + frame_at(block + 8 * p.regs[i]) + ", " + piece_bits(p, i, "__ret") + ");\n";
+  }
+  return out + "    __free(__ret, " + bytes + ");\n";
+}
+
+// The source of the function `name`, which takes the address of a register
+// frame, calls `f` with the arguments in it, and puts the result in it.
+pub function frame_body(f: ast.FuncDecl, structs: ast.StructDecl[], target: string, name: string): string {
+  let arm64 = target.starts_with("arm64");
+  let t = Take { arm64: arm64, apple: target == "arm64-darwin", ni: 0, nf: 0, nb: 0, lines: "" };
+  let scalar_ret = f.ret_type == "" || f.ret_type == "void" || is_scalar(f.ret_type);
+  if (!scalar_ret && passing(agg_of(structs, f.ret_type), arm64).memory) {
+    t = Take { ...t, ni: if (arm64) { 0 } else { 1 }, lines: "    let __hidden: usize = __load_ptr(" + frame_at(if (arm64) { 136 } else { 0 }) + ");\n" };
+  }
+  let args = "";
+  for i in 0..f.params.len() {
+    let type_name = f.params[i].type_name;
+    if (is_scalar(type_name)) {
+      let (bits, next) = take_scalar(t, is_float(type_name), scalar_size(type_name));
+      t = Take { ...next, lines: next.lines + "    let __p" + num(i) + ": " + type_name + " = " + from_bits(type_name, bits) + ";\n" };
+    } else {
+      t = take_agg(t, agg_of(structs, type_name), type_name, i);
+    }
+    args += (if (i > 0) { ", " } else { "" }) + "__p" + num(i);
+  }
+  let stack = if (t.nb > 0) { "    let __stack: usize = __load_ptr(" + frame_at(128) + ");\n" } else { "" };
+  return "function " + name + "(__frame: usize): void {\n  unsafe {\n" + stack + t.lines + frame_result(f.name + "(" + args + ")", f.ret_type, structs, arm64) + "  }\n}\n";
+}
+
+// Why C code cannot call `f`, or "".
+pub function entry_refusal(f: ast.FuncDecl, structs: ast.StructDecl[]): string {
+  for p in f.params {
+    if (!is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok) {
+      return "parameter " + p.name + " is " + p.type_name + "; C code calls a function with integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
+    }
+  }
+  if (f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
+    return "the result is " + f.ret_type + "; C code takes an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing from a function";
+  }
+  return "";
+}
+
 // Why `f` cannot be a C import, or "". `sized` is false where the target has
 // no C convention, and then the stack limit is not checked.
 pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean, target: string): string {
-  for p in f.params {
+  let fixed = f.import_form.fixed;
+  if (fixed > f.params.len()) {
+    return "variadic(" + num(fixed) + ") needs " + num(fixed) + " parameters before the variadic ones (it has " + num(f.params.len()) + ")";
+  }
+  for i in 0..f.params.len() {
+    let p = f.params[i];
+    if (fixed >= 0 && i >= fixed && !is_scalar(p.type_name)) {
+      return "parameter " + p.name + " is " + p.type_name + "; a variadic argument is an integer, a usize, an f32 or an f64";
+    }
     if (!is_scalar(p.type_name) && !agg_of(structs, p.type_name).ok) {
       return "parameter " + p.name + " is " + p.type_name + "; a C import takes integer, usize, f32 and f64 parameters, and structs that derive ffi.CLayout";
     }
@@ -426,7 +628,7 @@ pub function refusal(f: ast.FuncDecl, structs: ast.StructDecl[], sized: boolean,
   if (f.ret_type != "" && f.ret_type != "void" && !is_scalar(f.ret_type) && !agg_of(structs, f.ret_type).ok) {
     return "the result is " + f.ret_type + "; a C import returns an integer, a usize, an f32, an f64, a struct that derives ffi.CLayout, or nothing";
   }
-  if (sized && has_struct(f) && build(f, structs, target).call.nb > 8 * STACK_WORDS) {
+  if (sized && (has_struct(f) || fixed >= 0) && build(f, structs, target).call.nb > 8 * STACK_WORDS) {
     return "the arguments need more than " + num(8 * STACK_WORDS) + " bytes of stack";
   }
   return "";

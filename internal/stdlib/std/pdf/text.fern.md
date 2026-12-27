@@ -23,7 +23,7 @@ The content puts each string at a place on the page. It does not say where a wor
 - A font with no widths has the width of 0.5 of the font size for each glyph. A font whose name starts with `Courier` has 0.6. The widths only change where the module writes a space.
 - The module reads the text of a form that the content paints, and of the forms in that form, 16 deep at most. It does not read a form that is in itself.
 - `q` saves 256 graphics states at most.
-- The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless `read.open_with_limit` gave a different limit. The bytes of the content, of each form and of each character map use the budget, and each `Do` uses 1024 of it. The text before that point is the text of the page.
+- The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The bytes of the content, of each form and of each character map use the budget, and each `Do` uses 1024 of it. The text before that point is the text of the page.
 - `page` gives an error when a content stream of the page does not decode.
 
 ## Executable example

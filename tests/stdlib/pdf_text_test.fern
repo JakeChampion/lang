@@ -45,7 +45,7 @@ const HELVETICA: string = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >
 // The text of the first page of `m`, or the error. `limit` is the limit
 // of the document.
 function text_with(m: Made, limit: i32): string {
-  match (read.open_with_limit((m.text + "trailer\n<< /Root 1 0 R >>\n").bytes(), limit)) {
+  match (read.open_with((m.text + "trailer\n<< /Root 1 0 R >>\n").bytes(), read.Options { ...read.options(), limit: limit })) {
     Err(e) => {
       return "open: " + e.message();
     },
@@ -272,7 +272,7 @@ function test_hostile(): test.TestOutcome {
 // Opens the bytes and reads the text of its first pages. A file of any
 // bytes must give a result.
 function check_text(bytes: u8[]): test.TestOutcome {
-  if let Ok(d) = read.open_with_limit(bytes, 65536) {
+  if let Ok(d) = read.open_with(bytes, read.Options { ...read.options(), limit: 65536 }) {
     let known = text.fonts();
     for k in 0..d.page_count().min(8) {
       if let Some(p) = d.page(k) {

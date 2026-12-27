@@ -65,8 +65,8 @@ import "std/utf8";
 @import("/usr/lib/libSystem.B.dylib", "dlopen")
 function c_dlopen(path: usize, mode: i32): usize;
 
-@import("/usr/lib/libSystem.B.dylib", "dlsym")
-function c_dlsym(handle: usize, name: usize): usize;
+@import("/usr/lib/libSystem.B.dylib", "_NSConcreteGlobalBlock", data)
+function c_global_block(): usize;
 
 @import("/usr/lib/libobjc.A.dylib", "objc_getClass")
 function c_get_class(name: usize): usize;
@@ -304,9 +304,6 @@ A block is a C structure: the class of the block, the flags, the address of the 
 
 ```fern
 <<blocks>>=
-// The handle that makes dlsym search each loaded image.
-const ALL_IMAGES: usize = 18446744073709551614;
-
 // The flag of a block that no copy and no release changes.
 const BLOCK_IS_GLOBAL: i32 = 268435456;
 
@@ -316,20 +313,12 @@ const DESCRIPTOR_BYTES: i32 = 16;
 
 // A new block whose code is the `@callback` entry at `code`. The entry
 // takes the block and then the arguments of the call. `context` is the word
-// that block_context gives. The result is 0 when the runtime has no global
-// block class.
+// that block_context gives.
 pub function block(code: usize, context: usize): usize {
-  let name = "_NSConcreteGlobalBlock";
-  let p = cstr(name);
-  let isa = c_dlsym(ALL_IMAGES, p);
-  free_cstr(p, name);
-  if (isa == 0 as usize) {
-    return 0 as usize;
-  }
   unsafe {
     let at = __alloc(BLOCK_BYTES + DESCRIPTOR_BYTES);
     let descriptor = at + BLOCK_BYTES as usize;
-    __store_ptr(at, isa);
+    __store_ptr(at, c_global_block());
     __store_i32(at + 8 as usize, BLOCK_IS_GLOBAL);
     __store_i32(at + 12 as usize, 0);
     __store_ptr(at + 16 as usize, code);

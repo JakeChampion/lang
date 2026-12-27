@@ -653,6 +653,8 @@ is the number of slots it leaves.
 | `fs_gt_pick` | 625 | 2 | 1 |
 | `fs_lt_pick` | 626 | 2 | 1 |
 | `block_rows` | 627 | 4 | 1 |
+| `attend_dots` | 628 | 5 | 1 |
+| `attend_sums` | 629 | 5 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

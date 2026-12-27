@@ -2137,6 +2137,30 @@ type ImplSig struct {
 	ResultOwn bool
 }
 
+// ImportForm holds the arguments of a C @import after the symbol. With Weak,
+// the symbol may be absent where the library loads. With Data, the symbol is a
+// variable, and the declaration gives its address. Fixed is the count of
+// parameters before the first variadic one of a Variadic function.
+type ImportForm struct {
+	Weak, Data, Variadic bool
+	Fixed                int
+}
+
+// Args is the source text of the arguments, each with a comma before it.
+func (f ImportForm) Args() string {
+	var out string
+	if f.Weak {
+		out += ", weak"
+	}
+	if f.Data {
+		out += ", data"
+	}
+	if f.Variadic {
+		out += fmt.Sprintf(", variadic(%d)", f.Fixed)
+	}
+	return out
+}
+
 type FuncDecl struct {
 	P                 Position
 	Name              string
@@ -2153,9 +2177,7 @@ type FuncDecl struct {
 	// ImportIface is CallbackIface for @callback(ImportWITName).
 	ImportIface   string
 	ImportWITName string
-	// ImportWeak is the weak argument of a C @import: the symbol may be
-	// absent where the library loads.
-	ImportWeak    bool
+	ImportForm    ImportForm
 	ExportIface   string
 	ExportWITName string
 	// Provides is the capability that @provide("log") names.

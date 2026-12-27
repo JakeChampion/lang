@@ -51,6 +51,83 @@ func TestSelfHostInterpAppendIsLinear(t *testing.T) {
 	t.Logf("1,000,000 appends in %v", elapsed)
 }
 
+// An append, a with and a concat to an array with reserved slots do not copy
+// it, and the reserved slots keep their values (#21411).
+func TestSelfHostInterpReservedAppendIsLinear(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "append_reserved.fern")
+	prog := `import "std/array";
+function sum(xs: u8[]): i32 {
+  let n = 0;
+  for x in xs {
+    n += x as i32;
+  }
+  return n;
+}
+function main(): i32 {
+  unsafe {
+    let n = 100000;
+    let out: u8[] = __alloc_u8(n);
+    __arr_set_len(out, 0);
+    for i in 0..n / 2 {
+      out = out.append((i & 7) as u8);
+      out = out.with(i, (out[i] as i32 + 1) as u8);
+    }
+    let more: u8[] = [1u8];
+    for i in 0..n / 4 {
+      out = out.concat(more);
+    }
+    print(out.len());
+    print(sum(out));
+    let kept = out;
+    out = out.append(9u8);
+    __arr_set_len(kept, 3);
+    print(sum(kept));
+    print(out.len());
+
+    // The slots after the length keep the elements that a truncate removes.
+    let small: u8[] = __alloc_u8(8);
+    for i in 0..8 {
+      small = small.with(i, (i + 1) as u8);
+    }
+    __arr_set_len(small, 2);
+    small = small.append(50u8);
+    let held = cell_new(small);
+    let seen = held.get();
+    __arr_set_len(seen, 8);
+    print(sum(seen));
+    small = small.truncate(1);
+    __arr_set_len(small, 4);
+    print(sum(small));
+    let words: u8[] = [1u8, 2u8, 3u8, 4u8];
+    __arr_set_len(words, 1);
+    words = words.append(70u8).swap(0, 1);
+    print(words[0]);
+    __arr_set_len(words, 4);
+    print(sum(words));
+  }
+  return 0;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	native, _, _ := runInterpCLI(t, runX86_64Bin(cli.runner, cli.x86Binary(t, src)), "")
+	const want = "75000\n250000\n6\n75001\n83\n57\n70\n78\n"
+	if native != want {
+		t.Fatalf("x86-64 printed %q; want %q", native, want)
+	}
+	const budget = 20 * time.Second
+	start := time.Now()
+	out, stderr, code := runInterpCLI(t, runX86_64Bin(cli.runner, cli.bin, "-interp", src, cli.stdlib), "")
+	if out != want || code != 0 {
+		t.Fatalf("fern -interp: exit %d, stdout %q (stderr %q); want %q", code, out, stderr, want)
+	}
+	if elapsed := time.Since(start); elapsed > budget {
+		t.Fatalf("fern -interp took %v; want less than %v", elapsed, budget)
+	}
+}
+
 // Arrays keep value semantics however they are shared: appending to one
 // holder never shows in another, whether the other is a binding, a struct
 // field, a closure capture, an argument, an element of another array, or an

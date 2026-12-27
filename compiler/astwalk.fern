@@ -1525,7 +1525,9 @@ pub function collect_qualrefs_stmt(st: ast.Stmt, quals: string[], own acc: QualR
   }
 }
 
-pub struct ConstSubst { names: string[], values: ast.Expr[], bound: string[], types: TypeNames, enums: string[], enum_assoc: string[] }
+// `ranks` is empty when each const is in view. If not, the const at place `k`
+// is in view only when `ranks[k]` is below `before`.
+pub struct ConstSubst { consts: util.NameIndex, values: ast.Expr[], bound: string[], types: TypeNames, enums: string[], enum_assoc: string[], ranks: i32[], before: i32 }
 
 // The type names of a module, and the type parameters of one function.
 pub struct TypeNames { index: util.NameIndex, params: string[] }
@@ -1563,25 +1565,32 @@ function spells_name(e: ast.Expr, own hit: NameHit): NameHit {
   return hit;
 }
 
-pub function substitute_consts(stmts: ast.Stmt[], bound: string[], names: string[], values: ast.Expr[]): ast.Stmt[] {
-  if (names.len() == 0) {
+pub function substitute_consts(stmts: ast.Stmt[], bound: string[], consts: util.NameIndex, values: ast.Expr[]): ast.Stmt[] {
+  if (consts.names.len() == 0) {
     return stmts;
   }
-  return cs_body(stmts, ConstSubst { names: names, values: values, bound: bound, types: no_type_names(), enums: [], enum_assoc: [] });
+  return cs_body(stmts, ConstSubst { consts: consts, values: values, bound: bound, types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 });
 }
 
-pub function substitute_consts_expr(e: ast.Expr, names: string[], values: ast.Expr[]): ast.Expr {
-  if (names.len() == 0) {
+// substitute_consts for the body of a const: only the consts with a rank
+// below `before` are in view.
+pub function substitute_consts_before(stmts: ast.Stmt[], consts: util.NameIndex, values: ast.Expr[], ranks: i32[], before: i32): ast.Stmt[] {
+  return cs_body(stmts, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: ranks, before: before });
+}
+
+pub function substitute_consts_expr(e: ast.Expr, consts: util.NameIndex, values: ast.Expr[]): ast.Expr {
+  if (consts.names.len() == 0) {
     return e;
   }
-  return cs_expr(e, ConstSubst { names: names, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [] });
+  return cs_expr(e, ConstSubst { consts: consts, values: values, bound: [], types: no_type_names(), enums: [], enum_assoc: [], ranks: [], before: 0 });
 }
 
 pub function rewrite_assoc_const_reads(stmts: ast.Stmt[], bound: string[], types: TypeNames, enums: string[], enum_assoc: string[]): ast.Stmt[] {
   if (!reads_type_field(stmts, types)) {
     return stmts;
   }
-  return cs_body(stmts, ConstSubst { names: [], values: [], bound: bound, types: types, enums: enums, enum_assoc: enum_assoc });
+  let none: string[] = [];
+  return cs_body(stmts, ConstSubst { consts: util.name_index(none), values: [], bound: bound, types: types, enums: enums, enum_assoc: enum_assoc, ranks: [], before: 0 });
 }
 
 // net counts the field reads on a type name that are not the callee of a call.
@@ -1652,9 +1661,9 @@ function cs_body(stmts: ast.Stmt[], c: ConstSubst): ast.Stmt[] {
 function cs_expr_at(e: ast.Expr, c: ConstSubst): (ast.Expr, ConstSubst, boolean) {
   match (e) {
     ast.ExprIdent(i) => {
-      if (!util.has_str(c.bound, i.name)) {
-        let k = util.index_of_str(c.names, i.name);
-        if (k >= 0) {
+      if (c.consts.names.len() > 0 && !util.has_str(c.bound, i.name)) {
+        let k = c.consts.find(i.name);
+        if (k >= 0 && (c.ranks.len() == 0 || c.ranks[k] < c.before)) {
           return (placed_at(c.values[k], i.line, i.col), c, true);
         }
       }
