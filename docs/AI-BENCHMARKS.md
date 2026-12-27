@@ -418,10 +418,13 @@ This is one run, so the times are not medians.
 
 ### arm64
 
-No record. The only arm64 system on this computer is qemu, and a time under
-an emulator is not a measurement of arm64 hardware. The tool gives the
-tokens of the reference under qemu. A record from arm64 hardware is open
-work.
+No record yet. The only arm64 system on the computer of the baseline is
+qemu, and a time under an emulator is not a measurement of arm64 hardware.
+The tool gives the tokens of the reference under qemu.
+
+The job `record` of the workflow `ai-checkpoints.yml` runs
+`scripts/ai-checkpoints record` on an arm64 computer and on an x86-64
+computer of GitHub. The summary of the job has one record for each model.
 
 ### A phone
 
@@ -518,6 +521,10 @@ fern -o bench examples/ai/bench.fern
   --fact dtype=BF16 --fact date=$(date +%F) \
   ./ask --limit 32 --stats smollm2 "Explain what a fern is."
 ```
+
+`scripts/ai-checkpoints record DIR` downloads the files of each
+checkpoint into `DIR` and prints one record for each model. `RUNS` is the
+number of runs of a record.
 
 `examples/ai/README.md` tells how to get the files of the checkpoint.
 `TestAIBench` in `internal/testing/e2e` runs the harness on the small
