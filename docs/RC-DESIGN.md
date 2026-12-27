@@ -701,7 +701,11 @@ locals sit above `nvals`. It emits:
   (`ir.view_string`) and the wasm kernels that take a string or a view
   remove the tag and read the two words. A string slice is a view on each
   target. On wasm its frame form is a window and its heap form is a borrowed
-  box (`str_slice_wat`).
+  box (`str_slice_wat`). The bytes of a string (`s.as_bytes()`) are the
+  string with the tag and a count of their own. When each use reads them
+  within one instruction, they are a borrow of the string: the plan does
+  not own them (`ssaunits.without_lent_bytes`), and the lowering emits the
+  tag with no count and no release.
 
 What the lowering may assume: the plan verified; it re-derives the semantic
 facts it needs from the graph rather than trusting a sidecar. It refuses the

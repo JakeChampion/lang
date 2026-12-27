@@ -664,6 +664,8 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
+    session.Line { has: talk.FILE_HEAD + "manual.txt, parts", text: "<think>\nI read the start.\n</think>\n\nA manual of a pump." },
     session.Line { has: "The notes say that ferns are old.<|im_end|>\n<|im_start|>user\nHow old?", text: "<think>\nThe file tells.\n</think>\n\nVery old." },
     session.Line { has: talk.FILE_HEAD + "notes.txt:\nFerns are very old.<|im_end|>", text: "<think>\nI read the file.\n</think>\n\nThe notes say that ferns are old." },
     session.Line { has: talk.NEXT_ASK, text: "1. What about tomorrow?\n2. Is it cold there?\n" },
@@ -928,6 +930,39 @@ function test_a_shared_file(): test.TestOutcome {
   let got = [read.join("|"), next.join("|"), bad.join("|"), gone.join("|")];
   let want = [page.FILE_SUMMARY + "|The notes say that ferns are old.|" + text + "||true|false", "Very old.|2|" + text + "||true", document.NOT_TEXT + "|1", "|false|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// The model reads the parts of a long file that fit the question, and the
+// page names them. The first question has no word of the file, so the
+// model reads the start. The conversation keeps the whole file: the app
+// has it after the conversation opens again, until the person deletes the
+// conversation.
+function test_a_long_file(): test.TestOutcome {
+  let talks = new_dir("long-talks");
+  let lines: string[] = [];
+  for i in 0..30 {
+    let words: string[] = [];
+    for k in 0..100 {
+      words = words.append("filler" + ((i * 7 + k) % 13).to_string());
+    }
+    lines = lines.append(if (i == 22) { "The warranty of the pump ends after 18 months. " + words.join(" ") } else { words.join(" ") });
+  }
+  let text = lines.join("\n");
+  let s = sim.send(ready_in(talks, searches("")), page.Filed("manual.txt", text));
+  s = until(until(sim.after(s, 30i64), page.WRITING), page.READY);
+  let p = s.shell.app;
+  let first = [p.answer, talk.file_of(p.attached), p.attached.contains("18 months").to_string(), p.paper, (p.file + p.held == "").to_string()];
+  s = until(ask(s, "When does the warranty of the pump end?"), page.READY);
+  let q = s.shell.app;
+  let second = [q.answer, talk.file_of(q.attached), sim.shows(s, page.FILE_LABEL + "manual.txt, part 23 of 30").to_string()];
+  let id = q.talk;
+  s = sim.send(sim.tap(s, page.CLEAR_LABEL), page.Open(id));
+  let back = [(s.shell.app.paper + s.shell.app.whole == "").to_string(), s.shell.app.paper, (s.shell.app.whole == text).to_string(), s.shell.app.talk.to_string()];
+  s = sim.send(s, page.Delete(id));
+  let gone = [store.paper(talks, id).is_none().to_string(), (s.shell.app.paper + s.shell.app.whole).len().to_string()];
+  s = sim.event(s, android.Destroy);
+  let want = ["A manual of a pump.|manual.txt, parts 1, 2, 3, 4, 5, 6 of 30|false|manual.txt|true", "After 18 months.|manual.txt, part 23 of 30|true", "false|manual.txt|true|" + id.to_string(), "true|0"];
+  return test.assert_eq([first.join("|"), second.join("|"), back.join("|"), gone.join("|")].join("\n"), want.join("\n"));
 }
 
 // A conversation with more tokens than the budget gets a summary of its
@@ -1245,6 +1280,7 @@ function main(): i32 {
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
   r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
+  r = r.it("the parts of a long file that fit a question", test_a_long_file);
   r = r.it("a shortcut opens a new conversation", test_entries);
   r = r.it("a spoken question on a phone with no microphone", test_an_entry_with_no_microphone);
   r = r.it("a shortcut ends a conversation by voice", test_an_entry_ends_a_conversation_by_voice);

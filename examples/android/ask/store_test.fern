@@ -121,6 +121,31 @@ function test_markdown(): test.TestOutcome {
   return test.assert_eq(got, "# What is a fern?\n\n**Question:** What is a fern?\n\nA plant.\n\nSources:\n- [Ferns](https://f.example)\n\n**Question:** And an oak?\n\nA tree.\n|");
 }
 
+function told(p: Option[store.Paper]): string {
+  return match (p) {
+    Some(f) => f.name + "=" + f.text,
+    None => "none",
+  };
+}
+
+// The file that a conversation is about stays with the conversation when
+// a save gives it a new number. A second file does not replace it, and a
+// delete takes it away. The file is not a conversation of the list.
+function test_paper(): test.TestOutcome {
+  let d = dir("paper");
+  let a = store.save(d, 0, [turn("Give a summary.", "A manual.")]);
+  let none = told(store.paper(d, a));
+  let kept = store.keep_paper(d, a, store.Paper { name: "manual\n.txt", text: "Line one\nLine two" });
+  let again = store.keep_paper(d, a, store.Paper { name: "other.txt", text: "Other" });
+  let b = store.save(d, 0, [turn("Other", "Yes.")]);
+  let c = store.save(d, a, [turn("Give a summary.", "A manual."), turn("More?", "No.")]);
+  let moved = [told(store.paper(d, a)), told(store.paper(d, b)), told(store.paper(d, c)), shown(store.list(d))];
+  let gone = store.delete(d, c);
+  let got = [none, kept.to_string(), again.to_string(), store.keep_paper(d, 0, store.Paper { name: "x", text: "y" }).to_string(), moved.join(" / "), told(store.paper(d, c))];
+  let want = ["none", "true", "true", "false", "none / none / manual .txt=Line one\nLine two / 3:Give a summary. | 2:Other", "none"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function main(): i32 {
   let r = test.new("examples/android/ask/store");
   r = r.it("a save gives a number, and the list has the newest first", test_save_and_list);
@@ -131,5 +156,6 @@ function main(): i32 {
   r = r.it("a title and a pin stay, and the pinned are first", test_title_and_pin);
   r = r.it("a search finds a word of a title, a question or an answer", test_find);
   r = r.it("the Markdown of a conversation for a different app", test_markdown);
+  r = r.it("the file that a conversation is about", test_paper);
   return r.finish();
 }

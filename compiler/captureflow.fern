@@ -4,17 +4,12 @@ import "./astwalk";
 import "./irtables";
 import "./util";
 
-// The writes of one block that follow statement `at`: last[slot] is the last
-// statement that writes the name. `current` counts statement `at` also.
-struct Later { last: i32[], at: i32, current: boolean }
-
-// A name is written later when `after` has it or a block of `later` writes it.
-pub struct Scope { names: util.NameIndex, size: i32, after: boolean[], later: Later[] }
+pub struct Scope { names: util.NameIndex, size: i32, after: boolean[] }
 
 pub struct Writes { scope: Scope, last: i32[] }
 
 pub function root(names: string[], body: ast.Stmt[]): Scope {
-  let scope = Scope { names: util.name_index(names), size: names.len(), after: __alloc_bool(names.len()), later: [] };
+  let scope = Scope { names: util.name_index(names), size: names.len(), after: __alloc_bool(names.len()) };
   for st in body {
     scope = astwalk.fold_stmt_nodes(st, scope, deferred, keep_scope, irtables.capture_frame_descend);
   }
@@ -57,27 +52,20 @@ pub function block(stmts: ast.Stmt[], scope: Scope): Writes {
   return Writes { scope: scope, last: last };
 }
 
-// A loop can repeat its writes on a backedge. Include the current statement
-// for its body and for a closure in an assignment's value.
-pub function following(w: Writes, at: i32, current: boolean): Scope {
-  return Scope { ...w.scope, later: w.scope.later.append(Later { last: w.last, at: at, current: current }) };
-}
-
-function (l: Later) writes(slot: i32): boolean {
-  return l.last[slot] > l.at || l.current && l.last[slot] == l.at;
+pub function following(w: Writes, at: i32): Scope {
+  let after = w.scope.after;
+  for i in 0..w.last.len() {
+    if (w.last[i] > at) {
+      after = after.with(i, true);
+    }
+  }
+  return Scope { ...w.scope, after: after };
 }
 
 // A declaration inside the loop creates a fresh binding on each iteration.
 // Its writes in the next iteration cannot change this iteration's capture.
 pub function loop_following(w: Writes, at: i32, locals: string[]): Scope {
-  let after = w.scope.after;
-  for l in w.scope.later {
-    for i in 0..w.scope.size {
-      if (l.writes(i)) {
-        after = after.with(i, true);
-      }
-    }
-  }
+  let after = following(w, at).after;
   let fresh = __alloc_bool(w.scope.size);
   for name in locals {
     let slot = w.scope.names.find(name);
@@ -86,25 +74,16 @@ pub function loop_following(w: Writes, at: i32, locals: string[]): Scope {
     }
   }
   for i in 0..w.last.len() {
-    if (w.last[i] > at || w.last[i] == at && !fresh[i]) {
+    if (w.last[i] == at && !fresh[i]) {
       after = after.with(i, true);
     }
   }
-  return Scope { ...w.scope, after: after, later: [] };
+  return Scope { ...w.scope, after: after };
 }
 
-pub function written(scope: Scope, name: string): boolean {
-  let at = scope.names.find(name);
-  if (at < 0) {
-    return false;
-  }
-  if (scope.after[at]) {
-    return true;
-  }
-  for l in scope.later {
-    if (l.writes(at)) {
-      return true;
-    }
-  }
-  return false;
+// A write of name in statement at or in a later statement, for a closure
+// that statement at creates.
+pub function written_from(w: Writes, at: i32, name: string): boolean {
+  let slot = w.scope.names.find(name);
+  return slot >= 0 && (w.scope.after[slot] || w.last[slot] >= at);
 }

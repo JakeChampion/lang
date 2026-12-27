@@ -11,7 +11,11 @@ import (
 // slice is a copy on the heap, and its release stays. With no release after
 // it, a call that reads a frame view is in tail position, and a tail call
 // would end the frame that holds the view. A tail call that reads no frame
-// view stays a tail call.
+// view stays a tail call. The bytes of a string that only a call reads are a
+// borrow of the string, with no count and no release (#21440). The string
+// stays whole while the borrow is read: when the variable gets a longer
+// string, and after the last read of the string itself. Bytes that go
+// through a join keep a count.
 const frameViewReleaseSrc = `@noinline
 function first_space(s: string, e: i32): i32 {
     let view = slice_unchecked(s, 0, e);
@@ -54,6 +58,11 @@ function mid_sum(xs: u8[], lo: i32, hi: i32): i32 {
 }
 
 @noinline
+function byte_total(s: string): i32 {
+    return total(s.as_bytes());
+}
+
+@noinline
 function word(n: i32): string {
     let w: string = "";
     let i: i32 = 0;
@@ -62,6 +71,34 @@ function word(n: i32): string {
         i = i + 1;
     }
     return w;
+}
+
+@noinline
+function grow_under(n: i32): i32 {
+    let s: string = word(4);
+    let v: [u8] = s.as_bytes();
+    let t: i32 = 0;
+    let i: i32 = 0;
+    while (i < n) {
+        s = s + "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        t = t + (v[0] as i32) + v.len() + total(v);
+        i = i + 1;
+    }
+    return t + s.len();
+}
+
+@noinline
+function after_last_read(n: i32): i32 {
+    let s: string = word(n);
+    let v: [u8] = s.as_bytes();
+    let other: string = word(n + 40);
+    return total(v) + other.len();
+}
+
+@noinline
+function joined_bytes(a: string, b: string, first: boolean): i32 {
+    let v: [u8] = if (first) { a.as_bytes() } else { b.as_bytes() };
+    return total(v);
 }
 
 function main(): i32 {
@@ -92,6 +129,12 @@ function main(): i32 {
         i = i + 1;
     }
     if (t != 90) { return 3; }
+    if (byte_total(s) != 711) { return 8; }
+    if (total(word(2).as_bytes()) != 194) { return 9; }
+    if (grow_under(40) != 20844) { return 10; }
+    if (after_last_read(3) != 334) { return 11; }
+    if (joined_bytes(word(2), word(3), true) != 194) { return 12; }
+    if (joined_bytes(word(2), word(3), false) != 291) { return 13; }
     return 42;
 }
 `
@@ -101,14 +144,25 @@ const frameViewReleaseExit = 42
 // checkFrameViewRelease requires each view function to build its view in
 // the frame, marked by the immortal count, and to release nothing. The call
 // that reads the view in head_spaces must return to its frame, and the one
-// in first_space_or_count that reads no view must be a tail call.
+// in first_space_or_count that reads no view must be a tail call. byte_total
+// lends the bytes of its string: it counts nothing, and its call is a tail
+// call.
 func checkFrameViewRelease(t *testing.T, asm, immortal, call, tail string) {
 	t.Helper()
+	tailTotal := strings.Replace(tail, "space_count", "total", 1)
 	if body := leafFunction(t, asm, "head_spaces"); !strings.Contains(body, call) {
 		t.Errorf("head_spaces: no %q, so the call that reads the frame view ends the frame:\n%s", call, body)
 	}
 	if body := leafFunction(t, asm, "first_space_or_count"); !strings.Contains(body, tail) {
 		t.Errorf("first_space_or_count: no %q, so a frame view stops a tail call that does not read it:\n%s", tail, body)
+	}
+	if body := leafFunction(t, asm, "byte_total"); !strings.Contains(body, tailTotal) {
+		t.Errorf("byte_total: no %q, so the borrowed bytes of the string stop a tail call:\n%s", tailTotal, body)
+	}
+	for _, count := range []string{"__fern_rc_inc", "__fern_str_view_free", "__sem_view_release"} {
+		if body := leafFunction(t, asm, "byte_total"); strings.Contains(body, count) {
+			t.Errorf("byte_total: the borrowed bytes of the string have a count through %s:\n%s", count, body)
+		}
 	}
 	for _, fn := range []string{"first_space", "mid_sum", "head_spaces", "first_space_or_count"} {
 		body := leafFunction(t, asm, fn)
