@@ -1,0 +1,12 @@
+AArch64 SB-add
+{
+int64_t x=0;
+int64_t y=0;
+0:X0=x; 0:X1=y; int64_t 0:X3; int64_t 0:X4;
+1:X0=x; 1:X1=y; int64_t 1:X3; int64_t 1:X4;
+}
+ P0                 | P1                 ;
+ MOV X2,#1          | MOV X2,#1          ;
+ LDADDAL X2,X3,[X0] | LDADDAL X2,X3,[X1] ;
+ LDAR X4,[X1]       | LDAR X4,[X0]       ;
+exists (0:X4=0 /\ 1:X4=0)

@@ -14,23 +14,24 @@ import "testing"
 func TestAndroidTile(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/tile";
+import "std/jni";
 pub function on_added(e: usize, service: usize): void {
-  tile.added(e, service, 0 as usize);
+  tile.added(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_removed(e: usize, service: usize): void {
-  tile.removed(e, service, 0 as usize);
+  tile.removed(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_listening(e: usize, service: usize): void {
-  tile.listening(e, service, 0 as usize);
+  tile.listening(jni.Env { ptr: e }, service, 0 as usize);
 }
 pub function on_stopped(e: usize): void {
-  tile.stopped(e);
+  tile.stopped(jni.Env { ptr: e });
 }
 pub function on_click(e: usize): void {
-  tile.clicked(e);
+  tile.clicked(jni.Env { ptr: e });
 }
 pub function on_destroy(e: usize, service: usize): void {
-  tile.destroyed(e, service);
+  tile.destroyed(jni.Env { ptr: e }, service);
 }
 pub function show_named(ctx: usize, held: usize): i32 {
   let look = tile.Look { state: tile.Active, label: "Palette", subtitle: "Dark" };

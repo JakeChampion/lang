@@ -148,7 +148,7 @@ function unrolled_all(own out: Inlined, rewrite: boolean[], sp: Spliceable): Inl
       let g = f;
       for d in 0..sites.len() {
         let site = sites[sites.len() - 1 - d];
-        g = splice(g, site.block, site.inst, f);
+        g = splice(g, site.block, site.inst, f, sp.ix.names[i]);
       }
       out = Inlined { ...out, funcs: out.funcs.with(i, g), rewritten: out.rewritten.with(i, true) };
     }
@@ -2561,14 +2561,14 @@ function env_rows(own rows: ssasem.EnvRows, first: ssasem.EnvRow[], more: ssasem
   return rows.with_all(more);
 }
 
-function (own s: Small) with_debug(callee: ssasem.Func, vmap: i32[]): Small {
+function (own s: Small) with_debug(callee: ssasem.Func, name: string, call: sourcepos.SourcePos, vmap: i32[], base: i32): Small {
   for i in 0..callee.dbg_vals.len() {
     s = Small { ...s, dbg_vals: s.dbg_vals.append(mapped(vmap, callee.dbg_vals[i])), dbg_names: s.dbg_names.append(callee.dbg_names[i]) };
   }
   for row in ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))) {
     s = Small { ...s, dbg_pieces: s.dbg_pieces.append(row) };
   }
-  return Small { ...s, source: sourcepos.merge(s.source, callee.source_positions, vmap) };
+  return Small { ...s, source: sourcepos.spliced(s.source, callee.source_positions, name, call, vmap, base) };
 }
 
 // `s` with the call `call` of `f` as the body of `callee`. A call in the
@@ -2589,7 +2589,8 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
     s = s.with_contracts(callee).with_schema(callee);
     s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), merged: s.merged.added(call.str) };
   }
-  s = s.with_debug(callee, vmap);
+  let site = call_site(s.source, call, s.insts, s.insts.len());
+  s = s.with_debug(callee, call.str, site, vmap, base);
   s = Small { ...s, nvals: base + callee.graph.nvals, values: grown(s.values, callee.values), count: s.count + 1 };
   for ins in cb.insts {
     if (ins.kind_tag != ssasem.param()) {
@@ -2705,7 +2706,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
         || fsize + sizes[at] <= max_box_saving_caller_insts() && saves_box(funcs, sizes, planned, at, shared)) && contracts_agree(f, funcs[at])) {
         done += 1;
         if (straight(funcs[at])) {
-          let ip = splice_in_place(f, bi, k, funcs[at]);
+          let ip = splice_in_place(f, bi, k, funcs[at], ix.names[at]);
           f = ip.f;
           if (ip.from >= 0) {
             while (swap.len() <= ip.from) {
@@ -2716,7 +2717,7 @@ function splice_calls(f0: ssasem.Func, size: i32, self: i32, funcs: ssasem.Func[
           fsize = count_insts(f.graph);
           continue;
         }
-        f = splice(ssasem.renamed_values(f, swap), bi, k, funcs[at]);
+        f = splice(ssasem.renamed_values(f, swap), bi, k, funcs[at], ix.names[at]);
         swap = [];
         fsize = count_insts(f.graph);
         spliced = true;
@@ -2818,7 +2819,7 @@ function reads_parts_of(f: ssasem.Func, v: i32): boolean {
   return false;
 }
 
-function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssasem.Func {
+function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: string): ssasem.Func {
   let g = f.graph;
   let b = g.blocks[bi];
   let call = b.insts[k];
@@ -2914,7 +2915,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): ssase
     blocks = blocks.append(cb);
   }
   blocks = blocks.append(ssa.SBlock { id: cont, insts: tail, term: b.term, preds: rets });
-  let joined = with_tables(f, callee, vmap);
+  let joined = with_tables(f, callee, name, call_site(f.source_positions, call, b.insts, k), vmap, base);
   return with_values(ssasem.Func { ...joined, graph: ssa.SFunc { ...g, blocks: ssasem.swapped_blocks(blocks, swap), nvals: base + callee.graph.nvals }, dbg_vals: ssasem.swapped_all(swap, joined.dbg_vals), dbg_pieces: ssasem.repieced(joined.dbg_pieces, ssasem.swapped_all(swap, ssasem.piece_values(joined.dbg_pieces))), source_positions: ssasem.renamed_source(sourcepos.continued(joined.source_positions, b.id, cont), swap) }, callee.values);
 }
 
@@ -2924,7 +2925,7 @@ function straight(f: ssasem.Func): boolean {
 
 struct InPlace { f: ssasem.Func, from: i32, to: i32 }
 
-function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func): InPlace {
+function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: string): InPlace {
   let g = f.graph;
   let b = g.blocks[bi];
   let call = b.insts[k];
@@ -2962,7 +2963,7 @@ function splice_in_place(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   for p in k + 1..b.insts.len() {
     insts = insts.append(b.insts[p]);
   }
-  let joined = with_tables(f, callee, vmap);
+  let joined = with_tables(f, callee, name, call_site(f.source_positions, call, b.insts, k), vmap, base);
   let blocks = g.blocks.with(bi, ssa.SBlock { ...b, insts: insts });
   let out = with_values(ssasem.Func { ...joined, graph: ssa.SFunc { ...g, blocks: blocks, nvals: base + callee.graph.nvals } }, callee.values);
   if (swap.len() == 0) {
@@ -2984,7 +2985,18 @@ function contracts_agree(f: ssasem.Func, callee: ssasem.Func): boolean {
   return true;
 }
 
-function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.Func {
+// The position of `call`, which goes after the first `n` of `insts`. A call
+// that a pass made has no position, so it gets the one of the code before it.
+function call_site(source: sourcepos.SourceInfo, call: ssa.SInst, insts: ssa.SInst[], n: i32): sourcepos.SourcePos {
+  let pos = sourcepos.at(source.values, call.result);
+  while (source.entry.line > 0 && pos.line == 0 && n > 0) {
+    n -= 1;
+    pos = sourcepos.outermost(source, sourcepos.at(source.values, insts[n].result));
+  }
+  return pos;
+}
+
+function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: sourcepos.SourcePos, vmap: i32[], base: i32): ssasem.Func {
   let calls = f.calls;
   for c in callee.calls.list {
     calls = calls.with_contract(c);
@@ -3022,7 +3034,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, vmap: i32[]): ssasem.F
     dbg_names = dbg_names.append(callee.dbg_names[i]);
   }
   let dbg_pieces = util.append_all(f.dbg_pieces, ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))));
-  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.len() == f.enums.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.merge(f.source_positions, callee.source_positions, vmap) };
+  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.len() == f.enums.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {

@@ -3,6 +3,7 @@
 import "std/android/keystore";
 import "std/base64";
 import "std/i32";
+import "std/jni";
 import "std/kv";
 import "std/result";
 import "std/utf8";
@@ -118,7 +119,7 @@ pub function decode(text: string): files.Saved[] {
   return out;
 }
 
-pub function load(dir: string, env: usize): files.Saved[] {
+pub function load(dir: string, env: jni.Env): files.Saved[] {
   let Ok(store) = kv.open(dir + FILE) else {
     return [];
   };
@@ -134,7 +135,7 @@ pub function load(dir: string, env: usize): files.Saved[] {
   return decode(utf8.from_bytes_lossy(clear));
 }
 
-pub function save(dir: string, env: usize, servers: files.Saved[]): boolean {
+pub function save(dir: string, env: jni.Env, servers: files.Saved[]): boolean {
   if (dir.len() == 0 || keystore.ensure_key(env, KEY).is_err()) {
     return false;
   }

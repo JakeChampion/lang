@@ -1,5 +1,6 @@
 import "std/android/keystore";
 import "std/base64";
+import "std/jni";
 import "std/kv";
 import "std/result";
 import "std/utf8";
@@ -9,7 +10,7 @@ const KEY: string = "story-deck.yoto-session.v1";
 
 const FILE: string = "/yoto-session";
 
-pub function load(dir: string, env: usize): Result[Option[api.Session], string] {
+pub function load(dir: string, env: jni.Env): Result[Option[api.Session], string] {
   if (dir.len() == 0) {
     return Err("Saved sign-in storage is unavailable.");
   }
@@ -36,7 +37,7 @@ pub function load(dir: string, env: usize): Result[Option[api.Session], string] 
   return Ok(Some(api.Session { client: client, refresh: refresh }));
 }
 
-pub function save(dir: string, env: usize, remembered: Option[api.Session]): boolean {
+pub function save(dir: string, env: jni.Env, remembered: Option[api.Session]): boolean {
   if (dir.len() == 0) {
     return false;
   }

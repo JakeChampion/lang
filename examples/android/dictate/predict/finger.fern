@@ -9,6 +9,7 @@ import "std/f32";
 import "std/i32";
 import "std/result";
 import "std/string";
+import "../language";
 
 // A place of the finger, and the time in milliseconds.
 pub struct Point { x: f32, y: f32, ms: i64 }
@@ -206,23 +207,67 @@ pub function read(n: Net, points: Point[], centres: Point[], key_w: f32): f32[] 
   return out;
 }
 
-// The index from 0 to 25 of the letter `c` in small or capital form, or -1.
-function letter(c: u8): i32 {
-  if (c >= 97u8 && c <= 122u8) {
-    return (c - 97u8) as i32;
+// The key of the network for each letter: the network knows the 26 keys of an
+// English keyboard by their letters. A letter has the key at its place, and a
+// key past the end of a row has the last one of that row.
+pub struct Slots { ascii: i32[], accents: (i32, i32)[] }
+
+// The slots of the letters of the language `l`. With `plain`, a letter with an
+// accent has the key of the letter that a person types in its place.
+pub function slots(l: language.Language, plain: boolean): Slots {
+  let ascii: i32[] = [];
+  for _ in 0..26 {
+    ascii = ascii.append(-1);
   }
-  if (c >= 65u8 && c <= 90u8) {
-    return (c - 65u8) as i32;
+  let accents: (i32, i32)[] = [];
+  let english = language.of(0);
+  for row in 0..3 {
+    let known = english.row(row);
+    let letters = l.row(row);
+    for k in 0..letters.len() {
+      let slot = known[k.min(known.len() - 1)][0] as i32 - 97;
+      let b = letters[k].as_bytes();
+      if (b.len() == 1) {
+        ascii = ascii.with(b[0] as i32 - 97, slot);
+      } else {
+        accents = accents.append((b[0] as i32 << 8 | b[1] as i32, slot));
+      }
+    }
   }
-  return -1;
+  if (plain) {
+    accents = [];
+  }
+  for (base, accent) in l.slips {
+    let b = accent.as_bytes();
+    let code = b[0] as i32 << 8 | b[1] as i32;
+    let known = false;
+    for (have, _) in accents {
+      known = known || have == code;
+    }
+    if (!known) {
+      accents = accents.append((code, ascii[base[0] as i32 - 97]));
+    }
+  }
+  return Slots { ascii: ascii, accents: accents };
 }
 
-// The letters that a finger goes to for the word `key`. A letter two times
-// in a row is there one time, and an apostrophe is not there.
-pub function signs(key: string): i32[] {
+// The keys that a finger goes to for the word `key` in small letters. A key
+// two times in a row is there one time, and an apostrophe is not there.
+pub function (s: Slots) signs(key: string): i32[] {
   let out: i32[] = [];
-  for c in key.as_bytes() {
-    let at = letter(c);
+  let b = key.as_bytes();
+  for k in 0..b.len() {
+    let at = -1;
+    if (b[k] >= 97u8 && b[k] <= 122u8) {
+      at = s.ascii[b[k] as i32 - 97];
+    } else if (b[k] >= 192u8 && k + 1 < b.len()) {
+      let code = b[k] as i32 << 8 | b[k + 1] as i32;
+      for (have, slot) in s.accents {
+        if (have == code) {
+          at = slot;
+        }
+      }
+    }
     if (at >= 0 && (out.len() == 0 || out[out.len() - 1] != at)) {
       out = out.append(at);
     }

@@ -1,0 +1,13 @@
+AArch64 IRIW
+{
+int64_t x=0;
+int64_t y=0;
+0:X0=x; 0:X1=y;
+1:X0=x; 1:X1=y;
+2:X0=x; 2:X1=y; int64_t 2:X2; int64_t 2:X3;
+3:X0=x; 3:X1=y; int64_t 3:X2; int64_t 3:X3;
+}
+ P0           | P1           | P2           | P3           ;
+ MOV X2,#1    | MOV X2,#1    | LDAR X2,[X0] | LDAR X2,[X1] ;
+ STLR X2,[X0] | STLR X2,[X1] | LDAR X3,[X1] | LDAR X3,[X0] ;
+exists (2:X2=1 /\ 2:X3=0 /\ 3:X2=1 /\ 3:X3=0)

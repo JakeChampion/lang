@@ -365,6 +365,16 @@ func FuzzSelfHostStdFdt(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
+// shaperAgrees checks that the summary of the truetype reader reports no
+// difference between a prepared shaper or a character table and the search
+// that each one replaces.
+func shaperAgrees(r readerRun) string {
+	if strings.HasPrefix(r.summary, "truetype differs") {
+		return r.summary
+	}
+	return ""
+}
+
 func FuzzSelfHostStdTrueType(f *testing.F) {
 	fuzzReaderTarget(f)
 }

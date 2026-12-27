@@ -20,7 +20,8 @@ import (
 // threads of the process after the first product. A worker process gives
 // the same product and the count of its own threads. The product "edge" has
 // a last part that is not full, and the product "small" has too few outputs
-// for the helpers. The two "half" products go through __half_rows. The first
+// for the helpers. The product "nibble" goes through __nibble_rows. The two
+// "half" products go through __half_rows. The first
 // has rows in a group of 4 and after it, and numbers after the last full
 // run. The second has one row. The lines "dots" and "sums" go through the
 // kernels of the attention, where a part of the work is one head: 6 heads,
@@ -102,6 +103,23 @@ function mixed(t: f32[]): string {
   return t.len().to_string() + " " + hex(h, 8);
 }
 
+// Blocks of 18 bytes: a scale and the 32 values of 4 bits.
+function nibbles(count: i32, seed: u32): u8[] {
+  let x: u32 = seed;
+  let out: u8[] = [];
+  for i in 0..count {
+    x = next(x);
+    let v: i32 = (x >> 8u32) as i32;
+    let h: i32 = v & 1023 | (13 + (v >> 16) % 3) * 1024;
+    out = out.append((h & 255) as u8).append((h >> 8) as u8);
+    for k in 0..16 {
+      x = next(x);
+      out = out.append((x >> 16u32 & 255u32) as u8);
+    }
+  }
+  return out;
+}
+
 function threads(): string {
   for line in read_file("/proc/self/status").unwrap_or("").split("\n") {
     if (line.starts_with("Threads:")) {
@@ -121,6 +139,7 @@ function main(): i32 {
   print("again " + mixed(__block_rows(x, w, 2, 300)));
   print("edge " + mixed(__block_rows(x, blocks(77 * 240, 1, 3u32), 2, 77)));
   print("small " + mixed(__block_rows(x, w[0:63 * 8160], 2, 63)));
+  print("nibble " + mixed(__nibble_rows(x, nibbles(301 * 240, 23u32), 2, 301)));
   print("half " + mixed(__half_rows(halves(6 * 150, 5u32), halves(301 * 150, 9u32), 6, 301)));
   print("half one " + mixed(__half_rows(halves(512, 7u32), halves(300 * 512, 11u32), 1, 300)));
   let cache: f32[] = floats(3 * 210 * 70, 13u32);
@@ -147,6 +166,7 @@ func kernelThreadsWant(threads int) string {
 	big := kernelMixed(interp.BlockRows(x, w, 2, 300))
 	edge := kernelMixed(interp.BlockRows(x, blockCase(77*240, 1, 3), 2, 77))
 	small := kernelMixed(interp.BlockRows(x, w[:63*8160], 2, 63))
+	nibble := kernelMixed(interp.NibbleRows(x, nibbleCase(301*240, 0, 23), 2, 301))
 	half := kernelMixed(interp.HalfRows(halfCase(6*150, 0, 5), halfCase(301*150, 0, 9), 6, 301))
 	one := kernelMixed(interp.HalfRows(halfCase(512, 0, 7), halfCase(300*512, 0, 11), 1, 300))
 	cache := attendCase(3*210*70, 13)
@@ -154,8 +174,8 @@ func kernelThreadsWant(threads int) string {
 	sums := kernelMixed(interp.AttendSums(attendCase(6*205, 17), cache, 6, 210, 70))
 	dotsFew := kernelMixed(interp.AttendDots(attendCase(3*70, 19), cache, 3, 210, 210))
 	sumsFew := kernelMixed(interp.AttendSums(attendCase(3*210, 21), cache, 3, 210, 70))
-	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nhalf %s\nhalf one %s\ndots %s\nsums %s\ndots few %s\nsums few %s\n",
-		big, threads, big, threads, big, edge, small, half, one, dots, sums, dotsFew, sumsFew)
+	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nnibble %s\nhalf %s\nhalf one %s\ndots %s\nsums %s\ndots few %s\nsums few %s\n",
+		big, threads, big, threads, big, edge, small, nibble, half, one, dots, sums, dotsFew, sumsFew)
 }
 
 // kernelNoCounts removes each count of threads from the lines.

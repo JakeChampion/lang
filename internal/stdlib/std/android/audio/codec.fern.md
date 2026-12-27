@@ -38,6 +38,7 @@ This module does not trim encoder delay, apply replay gain, resample, or perform
 import "std/android/audio/capabilities";
 import "std/android/video/capabilities" as policy;
 import "std/android/video" as shared;
+import "std/jni";
 import "std/video/frame";
 
 pub struct Limits { max_packet_bytes: i32, max_output_bytes: i32, max_sample_rate: i32, max_channels: i32 }
@@ -160,7 +161,7 @@ pub function open_selected(config: Config, infos: [capabilities.CodecInfo], sele
   return Err(OpenFailure { error: frame.Unsupported, attempts: attempts });
 }
 
-pub function open_preferred(env: usize, api_level: i32, config: Config, limits: Limits): Result[Selected, OpenFailure] {
+pub function open_preferred(env: jni.Env, api_level: i32, config: Config, limits: Limits): Result[Selected, OpenFailure] {
   let infos = match (capabilities.discover(env, api_level, config.request, 256)) {
     Ok(value) => value,
     Err(error) => { return Err(OpenFailure { error: error, attempts: [] }); },

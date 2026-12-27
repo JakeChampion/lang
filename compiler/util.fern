@@ -117,7 +117,7 @@ pub function name_bucket(s: string, mask: i32): i32 {
   return __str_hash(s, 0) & mask;
 }
 
-function bucket_count(n: i32): i32 {
+pub function bucket_count(n: i32): i32 {
   let nb = 2;
   while (nb <= n * 2) {
     nb *= 2;
@@ -924,6 +924,22 @@ pub function debug_env(name: string, legacy: string): Option[string] {
 
 pub function debug_flag(name: string, legacy: string): boolean {
   return match (debug_env(name, legacy)) { Some(value) => envflag.value_on(value), None => false };
+}
+
+// FERN_QUICK is the default for -quick.
+pub function quick_on(): boolean {
+  return envflag.on("FERN_QUICK");
+}
+
+// Whether a build of the mode `quick` runs the IR verifier and the certifier of
+// reference counts. They find defects of the compiler and not of the program,
+// so a quick build runs them only when a debug variable names one.
+pub function checks_on(quick: boolean): boolean {
+  return !quick || debug_env_set("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY") || debug_env_set("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY");
+}
+
+function debug_env_set(name: string, legacy: string): boolean {
+  return match (debug_env(name, legacy)) { Some(_) => true, None => false };
 }
 
 pub function verify_on(): boolean {

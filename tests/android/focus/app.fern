@@ -6,6 +6,7 @@
 import "std/android";
 import "std/android/launch";
 import "std/android/focus";
+import "std/jni";
 import "std/log";
 
 const CLASS: string = "dev.fern.focustest.Listener";
@@ -20,7 +21,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.focustest.Listener implements android.media.AudioManager$OnAudioFocusChangeListener", "void onAudioFocusChange(int)")
-pub function focus_changed(env: usize, thiz: usize, change: i32): void {
+pub function focus_changed(env: jni.Env, thiz: usize, change: i32): void {
   focus.changed(env, thiz, change);
 }
 

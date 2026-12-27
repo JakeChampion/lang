@@ -1,0 +1,113 @@
+// The languages of the keyboard. What the keys, the suggestions, the
+// corrections and the swipes know of a language is in its `Language`.
+import "std/string";
+import "std/unicode";
+import "std/utf8";
+
+// `name` is the name in the language, which the Space key shows. `rows` has
+// the small letters of each row of keys, with a space between two letters.
+// `vowels` has the vowels that a person can mix up. `slips` has what a
+// person types in place of a letter that takes more work, and that letter.
+// `always` is a word that is always a capital, or "". With `nouns`, a word
+// that only a noun can be gets its capital. `words` is
+// the asset with the list of words, and `learned` the file of the words
+// that the person typed.
+pub struct Language { name: string, rows: string[], vowels: string, slips: (string, string)[], always: string, nouns: boolean, words: string, learned: string }
+
+// The names of the languages that can be the second one, for the settings.
+// The language `k` is at the index `k`, and none is at 0.
+pub const SECOND: string[] = ["none", "German"];
+
+pub function english(): Language {
+  return Language { name: "English", rows: ["q w e r t y u i o p", "a s d f g h j k l", "z x c v b n m"], vowels: "aeiou", slips: [], always: "i", nouns: false, words: "lexicon.bin", learned: "learned.txt" };
+}
+
+function german(): Language {
+  return Language { name: "Deutsch", rows: ["q w e r t z u i o p ü", "a s d f g h j k l ö ä", "y x c v b n m"], vowels: "aeiou", slips: [("a", "ä"), ("o", "ö"), ("u", "ü"), ("ae", "ä"), ("oe", "ö"), ("ue", "ü"), ("ss", "ß")], always: "", nouns: true, words: "lexicon-de.bin", learned: "learned-de.txt" };
+}
+
+// The language with the index `k`: English for 0.
+pub function of(k: i32): Language {
+  return if (k == 1) { german() } else { english() };
+}
+
+// The letters of the row `row`.
+pub function (l: Language) row(row: i32): string[] {
+  let out: string[] = [];
+  for c in l.rows[row].split(" ") {
+    out = out.append(c.to_owned());
+  }
+  return out;
+}
+
+// Each letter that has a key.
+pub function (l: Language) letters(): string[] {
+  return l.row(0).concat(l.row(1)).concat(l.row(2));
+}
+
+// The number of half columns of the keys: two for each letter of the
+// longest row, and 20 at least.
+pub function (l: Language) columns(): i32 {
+  let most = 20;
+  for k in 0..l.rows.len() {
+    most = most.max(2 * l.row(k).len());
+  }
+  return most;
+}
+
+// The empty half columns before the first letter of the row `row`.
+pub function (l: Language) lead(row: i32): i32 {
+  return (l.columns() - 2 * l.row(row).len()) / 2;
+}
+
+// The row of the key of the small letter `c`, and two times its place from
+// the left edge of the keys, or (-1, 0) for no letter key.
+pub function (l: Language) place(c: string): (i32, i32) {
+  for row in 0..l.rows.len() {
+    let letters = l.row(row);
+    for k in 0..letters.len() {
+      if (letters[k] == c) {
+        return (row, 2 * k + l.lead(row));
+      }
+    }
+  }
+  return (-1, 0);
+}
+
+function word_byte(c: u8): boolean {
+  return c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8 || c == 39u8;
+}
+
+// The start of the letter that ends before `i`, or `i` when the character
+// there is not a letter of a word. A letter with an accent has two bytes.
+pub function letter_start(b: [u8], i: i32): i32 {
+  if (i > 0 && word_byte(b[i - 1])) {
+    return i - 1;
+  }
+  if (i > 1 && b[i - 1] >= 128u8 && b[i - 1] < 192u8 && b[i - 2] >= 195u8 && b[i - 2] <= 207u8) {
+    return i - 2;
+  }
+  return i;
+}
+
+// The start of the word that ends before `i`.
+pub function word_start(b: [u8], i: i32): i32 {
+  let at = i;
+  let from = letter_start(b, at);
+  while (from < at) {
+    at = from;
+    from = letter_start(b, at);
+  }
+  return at;
+}
+
+// `form` with a capital first letter when `word` has one.
+pub function cased(form: string, word: string): string {
+  let Some((first, _)) = utf8.decode_at(word, 0) else {
+    return form;
+  };
+  let Some(c) = utf8.char_from_i32(first) else {
+    return form;
+  };
+  return if (c.is_upper()) { form.capitalize() } else { form };
+}

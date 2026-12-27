@@ -10,9 +10,9 @@ A setter of a float or a double field passes its value in a vector register, whi
 
 ## Contracts
 
-Environment pointers, object references, method identifiers, and field identifiers must belong to the active JNI context. The types do not validate that context.
+Environments, object references, method identifiers, and field identifiers must belong to the active JNI context. The types do not validate that context.
 
-A class is a `Class`. The ID of a member is a `MethodId`, a `StaticMethodId`, a `FieldId` or a `StaticFieldId`, and each call takes only the ID of its kind. The environment and the references to other objects are pointer-sized integers.
+A class is a `Class`. The ID of a member is a `MethodId`, a `StaticMethodId`, a `FieldId` or a `StaticFieldId`, and each call takes only the ID of its kind. The environment of a thread is an `Env`, and the virtual machine is a `JavaVm`. The references to other objects are pointer-sized integers.
 
 ## Module assembly
 
@@ -22,11 +22,11 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<module introduction>>
 
-<<2 pub function method_ptr(env: usize, index: i32): usize>>
+<<2 pub function method_ptr(env: Env, index: i32): usize>>
 
-<<3 pub function get_string_utf_length(env: usize, jstr: usize): i32>>
+<<3 pub function get_string_utf_length(env: Env, jstr: usize): i32>>
 
-<<4 pub function get_static_int_field(env: usize, clazz: Class, field: StaticFieldId): i32>>
+<<4 pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32>>
 
 <<typed calls>>
 ```
@@ -38,8 +38,25 @@ The root chunk preserves the declaration order. The chunks below contain the com
 // This module calls JNI methods from Fern.
 import "core/cmp";
 import "core/error";
+import "std/ffi";
 import "std/result";
 import "std/utf8";
+
+// The JNIEnv* of a thread. It is valid on that thread only. A C import can
+// take one.
+@derive(ffi.CLayout)
+pub struct Env { ptr: usize }
+
+pub function (e: Env) is_null(): boolean {
+  return e.ptr == 0 as usize;
+}
+
+// The JavaVM of the process. Each thread can use it.
+pub struct JavaVm { ptr: usize }
+
+pub function (vm: JavaVm) is_null(): boolean {
+  return vm.ptr == 0 as usize;
+}
 
 // A reference to a Java class.
 pub struct Class { ref: usize }
@@ -60,80 +77,80 @@ pub struct FieldId { id: usize }
 pub struct StaticFieldId { id: usize }
 ```
 
-### `2 pub function method_ptr(env: usize, index: i32): usize`
+### `2 pub function method_ptr(env: Env, index: i32): usize`
 
 ```fern
-<<2 pub function method_ptr(env: usize, index: i32): usize>>=
-pub function method_ptr(env: usize, index: i32): usize {
+<<2 pub function method_ptr(env: Env, index: i32): usize>>=
+pub function method_ptr(env: Env, index: i32): usize {
   unsafe {
-    let table: usize = __load_ptr(env);
+    let table: usize = __load_ptr(env.ptr);
     return __load_ptr(table + (index * 8) as usize);
   }
 }
 
-pub function call0(env: usize, index: i32): usize {
+pub function call0(env: Env, index: i32): usize {
   unsafe {
-    return __c_call1(method_ptr(env, index), env);
+    return __c_call1(method_ptr(env, index), env.ptr);
   }
 }
 
-pub function call1(env: usize, index: i32, a0: usize): usize {
+pub function call1(env: Env, index: i32, a0: usize): usize {
   unsafe {
-    return __c_call2(method_ptr(env, index), env, a0);
+    return __c_call2(method_ptr(env, index), env.ptr, a0);
   }
 }
 
-pub function call2(env: usize, index: i32, a0: usize, a1: usize): usize {
+pub function call2(env: Env, index: i32, a0: usize, a1: usize): usize {
   unsafe {
-    return __c_call3(method_ptr(env, index), env, a0, a1);
+    return __c_call3(method_ptr(env, index), env.ptr, a0, a1);
   }
 }
 
-pub function call3(env: usize, index: i32, a0: usize, a1: usize, a2: usize): usize {
+pub function call3(env: Env, index: i32, a0: usize, a1: usize, a2: usize): usize {
   unsafe {
-    return __c_call4(method_ptr(env, index), env, a0, a1, a2);
+    return __c_call4(method_ptr(env, index), env.ptr, a0, a1, a2);
   }
 }
 
-pub function call4(env: usize, index: i32, a0: usize, a1: usize, a2: usize, a3: usize): usize {
+pub function call4(env: Env, index: i32, a0: usize, a1: usize, a2: usize, a3: usize): usize {
   unsafe {
-    return __c_call5(method_ptr(env, index), env, a0, a1, a2, a3);
+    return __c_call5(method_ptr(env, index), env.ptr, a0, a1, a2, a3);
   }
 }
 
-pub function call1_f32(env: usize, index: i32, a0: usize): f32 {
+pub function call1_f32(env: Env, index: i32, a0: usize): f32 {
   unsafe {
-    return __c_call2_f32(method_ptr(env, index), env, a0);
+    return __c_call2_f32(method_ptr(env, index), env.ptr, a0);
   }
 }
 
-pub function call1_f64(env: usize, index: i32, a0: usize): f64 {
+pub function call1_f64(env: Env, index: i32, a0: usize): f64 {
   unsafe {
-    return __c_call2_f64(method_ptr(env, index), env, a0);
+    return __c_call2_f64(method_ptr(env, index), env.ptr, a0);
   }
 }
 
-pub function call2_f32(env: usize, index: i32, a0: usize, a1: usize): f32 {
+pub function call2_f32(env: Env, index: i32, a0: usize, a1: usize): f32 {
   unsafe {
-    return __c_call3_f32(method_ptr(env, index), env, a0, a1);
+    return __c_call3_f32(method_ptr(env, index), env.ptr, a0, a1);
   }
 }
 
-pub function call2_f64(env: usize, index: i32, a0: usize, a1: usize): f64 {
+pub function call2_f64(env: Env, index: i32, a0: usize, a1: usize): f64 {
   unsafe {
-    return __c_call3_f64(method_ptr(env, index), env, a0, a1);
+    return __c_call3_f64(method_ptr(env, index), env.ptr, a0, a1);
   }
 }
 
-pub function call3_f32(env: usize, index: i32, a0: usize, a1: usize, a2: usize): f32 {
+pub function call3_f32(env: Env, index: i32, a0: usize, a1: usize, a2: usize): f32 {
   unsafe {
-    return __c_call4_f32(method_ptr(env, index), env, a0, a1, a2);
+    return __c_call4_f32(method_ptr(env, index), env.ptr, a0, a1, a2);
   }
 }
 
-pub function call3_f64(env: usize, index: i32, a0: usize, a1: usize, a2: usize): f64 {
+pub function call3_f64(env: Env, index: i32, a0: usize, a1: usize, a2: usize): f64 {
   unsafe {
-    return __c_call4_f64(method_ptr(env, index), env, a0, a1, a2);
+    return __c_call4_f64(method_ptr(env, index), env.ptr, a0, a1, a2);
   }
 }
 
@@ -199,25 +216,25 @@ pub function cstr(s: string): usize {
   }
 }
 
-pub function get_version(env: usize): i32 {
+pub function get_version(env: Env): i32 {
   return call0(env, 4) as i32;
 }
 
 // The class with the JNI name `name`, such as "java/lang/String".
-pub function find_class(env: usize, name: string): Class {
+pub function find_class(env: Env, name: string): Class {
   let n: usize = cstr(name);
   let clazz: usize = call1(env, FIND_CLASS, n);
   free_buffer(n);
   return Class { ref: clazz };
 }
 
-pub function get_object_class(env: usize, obj: usize): Class {
+pub function get_object_class(env: Env, obj: usize): Class {
   return Class { ref: call1(env, 31, obj) };
 }
 
 // A method or field ID: the table entry `index` called with C copies of
 // `name` and `sig`, which it frees after the call.
-function member_id(env: usize, index: i32, clazz: usize, name: string, sig: string): usize {
+function member_id(env: Env, index: i32, clazz: usize, name: string, sig: string): usize {
   let n: usize = cstr(name);
   let g: usize = cstr(sig);
   let id: usize = call3(env, index, clazz, n, g);
@@ -226,23 +243,23 @@ function member_id(env: usize, index: i32, clazz: usize, name: string, sig: stri
   return id;
 }
 
-pub function get_method_id(env: usize, clazz: Class, name: string, sig: string): MethodId {
+pub function get_method_id(env: Env, clazz: Class, name: string, sig: string): MethodId {
   return MethodId { id: member_id(env, GET_METHOD_ID, clazz.ref, name, sig) };
 }
 
-pub function get_field_id(env: usize, clazz: Class, name: string, sig: string): FieldId {
+pub function get_field_id(env: Env, clazz: Class, name: string, sig: string): FieldId {
   return FieldId { id: member_id(env, GET_FIELD_ID, clazz.ref, name, sig) };
 }
 
-pub function get_static_method_id(env: usize, clazz: Class, name: string, sig: string): StaticMethodId {
+pub function get_static_method_id(env: Env, clazz: Class, name: string, sig: string): StaticMethodId {
   return StaticMethodId { id: member_id(env, GET_STATIC_METHOD_ID, clazz.ref, name, sig) };
 }
 
-pub function get_static_field_id(env: usize, clazz: Class, name: string, sig: string): StaticFieldId {
+pub function get_static_field_id(env: Env, clazz: Class, name: string, sig: string): StaticFieldId {
   return StaticFieldId { id: member_id(env, GET_STATIC_FIELD_ID, clazz.ref, name, sig) };
 }
 
-pub function new_string_utf(env: usize, bytes: usize): usize {
+pub function new_string_utf(env: Env, bytes: usize): usize {
   return call1(env, NEW_STRING_UTF, bytes);
 }
 
@@ -291,7 +308,7 @@ function put_unit(units: usize, n: i32, u: i32): void {
 // a NUL and a character above U+FFFF keep their meaning: NewStringUTF takes
 // modified UTF-8, which spells both differently from Fern. The temporary
 // buffer is freed.
-pub function new_string(env: usize, s: string): usize {
+pub function new_string(env: Env, s: string): usize {
   unsafe {
     let units: usize = alloc_buffer(2 * s.len() + 2);
     let n = 0;
@@ -315,48 +332,48 @@ pub function new_string(env: usize, s: string): usize {
 }
 ```
 
-### `3 pub function get_string_utf_length(env: usize, jstr: usize): i32`
+### `3 pub function get_string_utf_length(env: Env, jstr: usize): i32`
 
 ```fern
-<<3 pub function get_string_utf_length(env: usize, jstr: usize): i32>>=
-pub function get_string_utf_length(env: usize, jstr: usize): i32 {
+<<3 pub function get_string_utf_length(env: Env, jstr: usize): i32>>=
+pub function get_string_utf_length(env: Env, jstr: usize): i32 {
   return call1(env, GET_STRING_UTF_LENGTH, jstr) as i32;
 }
 
-pub function get_string_utf_chars(env: usize, jstr: usize, is_copy: usize): usize {
+pub function get_string_utf_chars(env: Env, jstr: usize, is_copy: usize): usize {
   return call2(env, GET_STRING_UTF_CHARS, jstr, is_copy);
 }
 
-pub function release_string_utf_chars(env: usize, jstr: usize, chars: usize): usize {
+pub function release_string_utf_chars(env: Env, jstr: usize, chars: usize): usize {
   return call2(env, RELEASE_STRING_UTF_CHARS, jstr, chars);
 }
 
-pub function throw(env: usize, throwable: usize): i32 {
+pub function throw(env: Env, throwable: usize): i32 {
   return call1(env, 13, throwable) as i32;
 }
 
-pub function throw_new(env: usize, clazz: Class, message: string): i32 {
+pub function throw_new(env: Env, clazz: Class, message: string): i32 {
   let m: usize = cstr(message);
   let r = call2(env, 14, clazz.ref, m) as i32;
   free_buffer(m);
   return r;
 }
 
-pub function exception_occurred(env: usize): usize {
+pub function exception_occurred(env: Env): usize {
   return call0(env, 15);
 }
 
-pub function exception_describe(env: usize): usize {
+pub function exception_describe(env: Env): usize {
   return call0(env, 16);
 }
 
-pub function exception_clear(env: usize): usize {
+pub function exception_clear(env: Env): usize {
   return call0(env, 17);
 }
 
 // Clears a pending exception and releases the local throwable reference
 // returned by ExceptionOccurred.
-function clear_if_thrown(env: usize): boolean {
+function clear_if_thrown(env: Env): boolean {
   let thrown = exception_occurred(env);
   if (thrown == 0 as usize) {
     return false;
@@ -366,35 +383,35 @@ function clear_if_thrown(env: usize): boolean {
   return true;
 }
 
-pub function new_global_ref(env: usize, obj: usize): usize {
+pub function new_global_ref(env: Env, obj: usize): usize {
   return call1(env, 21, obj);
 }
 
-pub function delete_global_ref(env: usize, gref: usize): usize {
+pub function delete_global_ref(env: Env, gref: usize): usize {
   return call1(env, 22, gref);
 }
 
-pub function delete_local_ref(env: usize, lref: usize): usize {
+pub function delete_local_ref(env: Env, lref: usize): usize {
   return call1(env, 23, lref);
 }
 
-pub function new_local_ref(env: usize, ref: usize): usize {
+pub function new_local_ref(env: Env, ref: usize): usize {
   return call1(env, 25, ref);
 }
 
 // A weak global reference does not keep its object. IsSameObject with the
 // Java null is true for one after the collector took the object.
-pub function new_weak_global_ref(env: usize, obj: usize): usize {
+pub function new_weak_global_ref(env: Env, obj: usize): usize {
   return call1(env, 226, obj);
 }
 
-pub function delete_weak_global_ref(env: usize, wref: usize): usize {
+pub function delete_weak_global_ref(env: Env, wref: usize): usize {
   return call1(env, 227, wref);
 }
 
 // Starts a frame with room for `capacity` local references. It is false,
 // with the exception cleared, when the VM has no memory for the frame.
-pub function push_local_frame(env: usize, capacity: i32): boolean {
+pub function push_local_frame(env: Env, capacity: i32): boolean {
   if (call1(env, 19, capacity as usize) as i32 != 0) {
     exception_clear(env);
     return false;
@@ -405,117 +422,117 @@ pub function push_local_frame(env: usize, capacity: i32): boolean {
 // Ends the frame of `push_local_frame` and deletes each of its local
 // references. The result is a local reference to `keep` in the frame
 // below, or null when `keep` is null.
-pub function pop_local_frame(env: usize, keep: usize): usize {
+pub function pop_local_frame(env: Env, keep: usize): usize {
   return call1(env, 20, keep);
 }
 
-pub function get_superclass(env: usize, clazz: Class): Class {
+pub function get_superclass(env: Env, clazz: Class): Class {
   return Class { ref: call1(env, 10, clazz.ref) };
 }
 
-pub function is_assignable_from(env: usize, sub: Class, sup: Class): i32 {
+pub function is_assignable_from(env: Env, sub: Class, sup: Class): i32 {
   return (call2(env, 11, sub.ref, sup.ref) & 255 as usize) as i32;
 }
 
-pub function is_same_object(env: usize, a: usize, b: usize): i32 {
+pub function is_same_object(env: Env, a: usize, b: usize): i32 {
   return (call2(env, 24, a, b) & 255 as usize) as i32;
 }
 
-pub function alloc_object(env: usize, clazz: Class): usize {
+pub function alloc_object(env: Env, clazz: Class): usize {
   return call1(env, 27, clazz.ref);
 }
 
-pub function is_instance_of(env: usize, obj: usize, clazz: Class): i32 {
+pub function is_instance_of(env: Env, obj: usize, clazz: Class): i32 {
   return (call2(env, 32, obj, clazz.ref) & 255 as usize) as i32;
 }
 
-pub function get_object_field(env: usize, obj: usize, field: FieldId): usize {
+pub function get_object_field(env: Env, obj: usize, field: FieldId): usize {
   return call2(env, 95, obj, field.id);
 }
 
-pub function get_boolean_field(env: usize, obj: usize, field: FieldId): i32 {
+pub function get_boolean_field(env: Env, obj: usize, field: FieldId): i32 {
   return (call2(env, 96, obj, field.id) & 255 as usize) as i32;
 }
 
-pub function get_byte_field(env: usize, obj: usize, field: FieldId): i32 {
+pub function get_byte_field(env: Env, obj: usize, field: FieldId): i32 {
   return call2(env, 97, obj, field.id) as i32;
 }
 
-pub function get_char_field(env: usize, obj: usize, field: FieldId): i32 {
+pub function get_char_field(env: Env, obj: usize, field: FieldId): i32 {
   return call2(env, 98, obj, field.id) as i32;
 }
 
-pub function get_short_field(env: usize, obj: usize, field: FieldId): i32 {
+pub function get_short_field(env: Env, obj: usize, field: FieldId): i32 {
   return call2(env, 99, obj, field.id) as i32;
 }
 
-pub function get_int_field(env: usize, obj: usize, field: FieldId): i32 {
+pub function get_int_field(env: Env, obj: usize, field: FieldId): i32 {
   return call2(env, 100, obj, field.id) as i32;
 }
 
-pub function get_long_field(env: usize, obj: usize, field: FieldId): usize {
+pub function get_long_field(env: Env, obj: usize, field: FieldId): usize {
   return call2(env, 101, obj, field.id);
 }
 
-pub function get_float_field(env: usize, obj: usize, field: FieldId): f32 {
+pub function get_float_field(env: Env, obj: usize, field: FieldId): f32 {
   return call2_f32(env, 102, obj, field.id);
 }
 
-pub function get_double_field(env: usize, obj: usize, field: FieldId): f64 {
+pub function get_double_field(env: Env, obj: usize, field: FieldId): f64 {
   return call2_f64(env, 103, obj, field.id);
 }
 
-pub function set_object_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_object_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 104, obj, field.id, value);
 }
 
-pub function set_boolean_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_boolean_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 105, obj, field.id, value);
 }
 
-pub function set_byte_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_byte_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 106, obj, field.id, value);
 }
 
-pub function set_char_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_char_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 107, obj, field.id, value);
 }
 
-pub function set_short_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_short_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 108, obj, field.id, value);
 }
 
-pub function set_int_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_int_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 109, obj, field.id, value);
 }
 
-pub function set_long_field(env: usize, obj: usize, field: FieldId, value: usize): usize {
+pub function set_long_field(env: Env, obj: usize, field: FieldId, value: usize): usize {
   return call3(env, 110, obj, field.id, value);
 }
 
-pub function set_float_field(env: usize, obj: usize, field: FieldId, value: f32): void {
+pub function set_float_field(env: Env, obj: usize, field: FieldId, value: f32): void {
   call_with_float(env, 111, obj, field.id, f32_bits(value) as i64);
 }
 
-pub function set_double_field(env: usize, obj: usize, field: FieldId, value: f64): void {
+pub function set_double_field(env: Env, obj: usize, field: FieldId, value: f64): void {
   call_with_float(env, 112, obj, field.id, f64_bits(value));
 }
 
-pub function set_static_float_field(env: usize, clazz: Class, field: StaticFieldId, value: f32): void {
+pub function set_static_float_field(env: Env, clazz: Class, field: StaticFieldId, value: f32): void {
   call_with_float(env, 161, clazz.ref, field.id, f32_bits(value) as i64);
 }
 
-pub function set_static_double_field(env: usize, clazz: Class, field: StaticFieldId, value: f64): void {
+pub function set_static_double_field(env: Env, clazz: Class, field: StaticFieldId, value: f64): void {
   call_with_float(env, 162, clazz.ref, field.id, f64_bits(value));
 }
 
 // Calls the table entry `index` with env, a0 and a1 in the first integer
 // registers and the float `bits` in the first vector register.
-function call_with_float(env: usize, index: i32, a0: usize, a1: usize, bits: i64): void {
+function call_with_float(env: Env, index: i32, a0: usize, a1: usize, bits: i64): void {
   unsafe {
     let ints: usize = __alloc(128);
     let floats: usize = __alloc(80);
-    __store_i64(ints, env as i64);
+    __store_i64(ints, env.ptr as i64);
     __store_i64(ints + 8 as usize, a0 as i64);
     __store_i64(ints + 16 as usize, a1 as i64);
     __store_i64(floats, bits);
@@ -525,46 +542,46 @@ function call_with_float(env: usize, index: i32, a0: usize, a1: usize, bits: i64
   }
 }
 
-pub function get_static_object_field(env: usize, clazz: Class, field: StaticFieldId): usize {
+pub function get_static_object_field(env: Env, clazz: Class, field: StaticFieldId): usize {
   return call2(env, 145, clazz.ref, field.id);
 }
 ```
 
-### `4 pub function get_static_int_field(env: usize, clazz: Class, field: StaticFieldId): i32`
+### `4 pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32`
 
 ```fern
-<<4 pub function get_static_int_field(env: usize, clazz: Class, field: StaticFieldId): i32>>=
-pub function get_static_int_field(env: usize, clazz: Class, field: StaticFieldId): i32 {
+<<4 pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32>>=
+pub function get_static_int_field(env: Env, clazz: Class, field: StaticFieldId): i32 {
   return call2(env, 150, clazz.ref, field.id) as i32;
 }
 
-pub function get_static_long_field(env: usize, clazz: Class, field: StaticFieldId): usize {
+pub function get_static_long_field(env: Env, clazz: Class, field: StaticFieldId): usize {
   return call2(env, 151, clazz.ref, field.id);
 }
 
-pub function set_static_long_field(env: usize, clazz: Class, field: StaticFieldId, value: usize): usize {
+pub function set_static_long_field(env: Env, clazz: Class, field: StaticFieldId, value: usize): usize {
   return call3(env, 160, clazz.ref, field.id, value);
 }
 
-pub function get_static_float_field(env: usize, clazz: Class, field: StaticFieldId): f32 {
+pub function get_static_float_field(env: Env, clazz: Class, field: StaticFieldId): f32 {
   return call2_f32(env, 152, clazz.ref, field.id);
 }
 
-pub function get_static_double_field(env: usize, clazz: Class, field: StaticFieldId): f64 {
+pub function get_static_double_field(env: Env, clazz: Class, field: StaticFieldId): f64 {
   return call2_f64(env, 153, clazz.ref, field.id);
 }
 
 // A new array of `n` references of class `clazz`, each set to `init`.
-pub function new_object_array(env: usize, n: i32, clazz: Class, init: usize): usize {
+pub function new_object_array(env: Env, n: i32, clazz: Class, init: usize): usize {
   return call3(env, 172, n as usize, clazz.ref, init);
 }
 
-pub function set_object_array_element(env: usize, array: usize, index: i32, value: usize): usize {
+pub function set_object_array_element(env: Env, array: usize, index: i32, value: usize): usize {
   return call3(env, 174, array, index as usize, value);
 }
 
 // A String[] of `items`. The local references of the strings are deleted.
-pub function string_array(env: usize, items: string[]): usize {
+pub function string_array(env: Env, items: string[]): usize {
   let array: usize = new_object_array(env, items.len(), find_class(env, "java/lang/String"), 0 as usize);
   for k in 0..items.len() {
     let s: usize = new_string(env, items[k]);
@@ -574,21 +591,21 @@ pub function string_array(env: usize, items: string[]): usize {
   return array;
 }
 
-pub function get_array_length(env: usize, array: usize): i32 {
+pub function get_array_length(env: Env, array: usize): i32 {
   return call1(env, 171, array) as i32;
 }
 
-pub function get_object_array_element(env: usize, array: usize, index: i32): usize {
+pub function get_object_array_element(env: Env, array: usize, index: i32): usize {
   return call2(env, 173, array, index as usize);
 }
 
 // A new byte[] of `n` zeros.
-pub function new_byte_array(env: usize, n: i32): usize {
+pub function new_byte_array(env: Env, n: i32): usize {
   return call1(env, 176, n as usize);
 }
 
 // Puts the bytes `values` in `array` from the index `start`.
-pub function set_byte_array_region(env: usize, array: usize, start: i32, values: [u8]): void {
+pub function set_byte_array_region(env: Env, array: usize, start: i32, values: [u8]): void {
   unsafe {
     let buf: usize = alloc_buffer(values.len() + 4);
     for k in 0..values.len() {
@@ -600,7 +617,7 @@ pub function set_byte_array_region(env: usize, array: usize, start: i32, values:
 }
 
 // The `n` bytes of `array` from the index `start`.
-pub function byte_array_region(env: usize, array: usize, start: i32, n: i32): u8[] {
+pub function byte_array_region(env: Env, array: usize, start: i32, n: i32): u8[] {
   let out = __alloc_u8(n);
   unsafe {
     let done: usize = call4(env, 200, array, start as usize, n as usize, __bytes_data(out));
@@ -609,12 +626,12 @@ pub function byte_array_region(env: usize, array: usize, start: i32, n: i32): u8
 }
 
 // A new int[] of `n` zeros.
-pub function new_int_array(env: usize, n: i32): usize {
+pub function new_int_array(env: Env, n: i32): usize {
   return call1(env, 179, n as usize);
 }
 
 // The `n` ints of `array` from the index `start`.
-pub function int_array_region(env: usize, array: usize, start: i32, n: i32): i32[] {
+pub function int_array_region(env: Env, array: usize, start: i32, n: i32): i32[] {
   unsafe {
     let buf: usize = alloc_buffer(4 * n + 4);
     let done: usize = call4(env, 203, array, start as usize, n as usize, buf);
@@ -628,12 +645,12 @@ pub function int_array_region(env: usize, array: usize, start: i32, n: i32): i32
 }
 
 // A new long[] of `n` zeros.
-pub function new_long_array(env: usize, n: i32): usize {
+pub function new_long_array(env: Env, n: i32): usize {
   return call1(env, 180, n as usize);
 }
 
 // Puts the longs `values` in `array` from the index `start`.
-pub function set_long_array_region(env: usize, array: usize, start: i32, values: [i64]): void {
+pub function set_long_array_region(env: Env, array: usize, start: i32, values: [i64]): void {
   unsafe {
     let buf: usize = alloc_buffer(8 * values.len() + 8);
     for k in 0..values.len() {
@@ -645,12 +662,12 @@ pub function set_long_array_region(env: usize, array: usize, start: i32, values:
 }
 
 // A new float[] of `n` zeros.
-pub function new_float_array(env: usize, n: i32): usize {
+pub function new_float_array(env: Env, n: i32): usize {
   return call1(env, 181, n as usize);
 }
 
 // The `n` floats of `array` from the index `start`.
-pub function float_array_region(env: usize, array: usize, start: i32, n: i32): f32[] {
+pub function float_array_region(env: Env, array: usize, start: i32, n: i32): f32[] {
   unsafe {
     let buf: usize = alloc_buffer(4 * n + 4);
     let done: usize = call4(env, 205, array, start as usize, n as usize, buf);
@@ -664,7 +681,7 @@ pub function float_array_region(env: usize, array: usize, start: i32, n: i32): f
 }
 
 // Puts the ints `values` in `array` from the index `start`.
-pub function set_int_array_region(env: usize, array: usize, start: i32, values: [i32]): void {
+pub function set_int_array_region(env: Env, array: usize, start: i32, values: [i32]): void {
   unsafe {
     let buf: usize = alloc_buffer(4 * values.len() + 4);
     for k in 0..values.len() {
@@ -732,102 +749,106 @@ pub function jvalue_set_f64(args: usize, idx: i32, d: f64): usize {
 
 // A new object of `clazz`, made by the constructor `ctor` with the jvalue
 // array `args`.
-pub function new_object_a(env: usize, clazz: Class, ctor: MethodId, args: usize): usize {
+pub function new_object_a(env: Env, clazz: Class, ctor: MethodId, args: usize): usize {
   return call3(env, 30, clazz.ref, ctor.id, args);
 }
 
-pub function call_object_method_a(env: usize, obj: usize, method: MethodId, args: usize): usize {
+pub function call_object_method_a(env: Env, obj: usize, method: MethodId, args: usize): usize {
   return call3(env, 36, obj, method.id, args);
 }
 
-pub function call_boolean_method_a(env: usize, obj: usize, method: MethodId, args: usize): i32 {
+pub function call_boolean_method_a(env: Env, obj: usize, method: MethodId, args: usize): i32 {
   return (call3(env, 39, obj, method.id, args) & 255 as usize) as i32;
 }
 
-pub function call_int_method_a(env: usize, obj: usize, method: MethodId, args: usize): i32 {
+pub function call_int_method_a(env: Env, obj: usize, method: MethodId, args: usize): i32 {
   return call3(env, 51, obj, method.id, args) as i32;
 }
 
-pub function call_long_method_a(env: usize, obj: usize, method: MethodId, args: usize): usize {
+pub function call_long_method_a(env: Env, obj: usize, method: MethodId, args: usize): usize {
   return call3(env, 54, obj, method.id, args);
 }
 
-pub function call_float_method_a(env: usize, obj: usize, method: MethodId, args: usize): f32 {
+pub function call_float_method_a(env: Env, obj: usize, method: MethodId, args: usize): f32 {
   return call3_f32(env, 57, obj, method.id, args);
 }
 
-pub function call_double_method_a(env: usize, obj: usize, method: MethodId, args: usize): f64 {
+pub function call_double_method_a(env: Env, obj: usize, method: MethodId, args: usize): f64 {
   return call3_f64(env, 60, obj, method.id, args);
 }
 
-pub function call_void_method_a(env: usize, obj: usize, method: MethodId, args: usize): usize {
+pub function call_void_method_a(env: Env, obj: usize, method: MethodId, args: usize): usize {
   return call3(env, 63, obj, method.id, args);
 }
 
-pub function call_static_object_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): usize {
+pub function call_static_object_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): usize {
   return call3(env, 116, clazz.ref, method.id, args);
 }
 
 // Calls the void method `method` of the class `clazz` on `obj`, with no
 // virtual dispatch: an override in a subclass calls the method that it
 // replaces, as `super` does in Java.
-pub function call_nonvirtual_void_method_a(env: usize, obj: usize, clazz: Class, method: MethodId, args: usize): usize {
+pub function call_nonvirtual_void_method_a(env: Env, obj: usize, clazz: Class, method: MethodId, args: usize): usize {
   return call4(env, 93, obj, clazz.ref, method.id, args);
 }
 
-// The JavaVM of the JNIEnv `env`, or 0.
-pub function java_vm(env: usize): usize {
+// The JavaVM of the JNIEnv `env`, or a null one.
+pub function java_vm(env: Env): JavaVm {
   unsafe {
     let buf: usize = alloc_buffer(8);
     __store_i64(buf, 0i64);
     let failed: usize = call1(env, 219, buf);
     let vm: usize = __load_ptr(buf);
     free_buffer(buf);
-    return vm;
+    return JavaVm { ptr: vm };
   }
 }
 
-// The JNIEnv of this thread in the JavaVM `vm`, or 0 when the thread is not
-// attached to it.
-pub function thread_env(vm: usize): usize {
+// The JNIEnv of this thread in the JavaVM `vm`, or None when the thread is
+// not attached to it.
+pub function thread_env(vm: JavaVm): Option[Env] {
   unsafe {
     let buf: usize = alloc_buffer(8);
     __store_i64(buf, 0i64);
     // GetEnv of JNIInvokeInterface, with JNI_VERSION_1_6.
-    let status: usize = call2(vm, 6, buf, 65542 as usize);
+    let get_env: usize = __load_ptr(__load_ptr(vm.ptr) as usize + 48 as usize);
+    let status: usize = __c_call3(get_env, vm.ptr, buf, 65542 as usize);
     let env: usize = __load_ptr(buf);
     free_buffer(buf);
-    return env;
+    if (env == 0 as usize) {
+      return None;
+    }
+    return Some(Env { ptr: env });
   }
 }
 
-pub function call_static_int_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): i32 {
+pub function call_static_int_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): i32 {
   return call3(env, 131, clazz.ref, method.id, args) as i32;
 }
 
-pub function call_static_boolean_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): i32 {
+pub function call_static_boolean_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): i32 {
   return (call3(env, 119, clazz.ref, method.id, args) & 255 as usize) as i32;
 }
 
-pub function call_static_long_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): usize {
+pub function call_static_long_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): usize {
   return call3(env, 134, clazz.ref, method.id, args);
 }
 
-pub function call_static_float_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): f32 {
+pub function call_static_float_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): f32 {
   return call3_f32(env, 137, clazz.ref, method.id, args);
 }
 
-pub function call_static_double_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): f64 {
+pub function call_static_double_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): f64 {
   return call3_f64(env, 140, clazz.ref, method.id, args);
 }
 
-pub function call_static_void_method_a(env: usize, clazz: Class, method: StaticMethodId, args: usize): usize {
+pub function call_static_void_method_a(env: Env, clazz: Class, method: StaticMethodId, args: usize): usize {
   return call3(env, 143, clazz.ref, method.id, args);
 }
 
 // Calls the object method `name` of `obj`, with the signature `sig` and the
 // arguments `values`, and gives its result.
-pub function call_object(env: usize, obj: usize, name: string, sig: string, values: usize[]): usize {
+pub function call_object(env: Env, obj: usize, name: string, sig: string, values: usize[]): usize {
   let args: usize = jvalues(values);
   let class = get_object_class(env, obj);
   let got: usize = call_object_method_a(env, obj, get_method_id(env, class, name, sig), args);
@@ -839,7 +860,7 @@ pub function call_object(env: usize, obj: usize, name: string, sig: string, valu
 // Calls the void method `name` of `obj`, with the signature `sig` and the
 // arguments `values`. It is false, and it clears the exception, when the
 // method throws.
-pub function call_void(env: usize, obj: usize, name: string, sig: string, values: usize[]): boolean {
+pub function call_void(env: Env, obj: usize, name: string, sig: string, values: usize[]): boolean {
   let args: usize = jvalues(values);
   let class = get_object_class(env, obj);
   let done: usize = call_void_method_a(env, obj, get_method_id(env, class, name, sig), args);
@@ -851,7 +872,7 @@ pub function call_void(env: usize, obj: usize, name: string, sig: string, values
 // The class `name`, in the Java form "a.b.C", loaded through the class
 // loader of `obj`. On Android, the classes of an app load only this way
 // from a thread that native code started.
-pub function load_class(env: usize, obj: usize, name: string): Class {
+pub function load_class(env: Env, obj: usize, name: string): Class {
   let loader: usize = call_object(env, obj, "getClassLoader", "()Ljava/lang/ClassLoader;", []);
   let jname: usize = new_string(env, name);
   let class: usize = call_object(env, loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", [jname]);
@@ -862,7 +883,7 @@ pub function load_class(env: usize, obj: usize, name: string): Class {
 
 // The text of the Java string `jstr`, or "" for null. An unpaired
 // UTF-16 surrogate becomes U+FFFD.
-pub function string_of(env: usize, jstr: usize): string {
+pub function string_of(env: Env, jstr: usize): string {
   if (jstr == 0 as usize) {
     return "";
   }
@@ -947,7 +968,7 @@ const GET_STATIC_FIELD: i32 = 145;
 
 // Gives an error when a Java exception is pending, and clears the
 // exception.
-pub function check(env: usize): Result[void, JavaError] {
+pub function check(env: Env): Result[void, JavaError] {
   let thrown = exception_occurred(env);
   if (thrown == 0 as usize) {
     return Ok(());
@@ -977,7 +998,7 @@ pub function check(env: usize): Result[void, JavaError] {
 }
 
 // The result of the toString method of `thrown`, or "" when it throws.
-function described(env: usize, thrown: usize): string {
+function described(env: Env, thrown: usize): string {
   let text = call_object(env, thrown, "toString", "()Ljava/lang/String;", []);
   if (clear_if_thrown(env)) {
     return "";
@@ -988,7 +1009,7 @@ function described(env: usize, thrown: usize): string {
 }
 
 // Makes a Java string for a method argument. The caller owns the local reference.
-pub function checked_string(env: usize, value: string): Result[usize, JavaError] {
+pub function checked_string(env: Env, value: string): Result[usize, JavaError] {
   let ref = new_string(env, value);
   if (ref == 0 as usize) {
     check(env)?;
@@ -998,7 +1019,7 @@ pub function checked_string(env: usize, value: string): Result[usize, JavaError]
 }
 
 // Find a class and promote its local reference for use in generated bindings.
-pub function global_class(env: usize, name: string): Result[Class, JavaError] {
+pub function global_class(env: Env, name: string): Result[Class, JavaError] {
   let local = find_class(env, name);
   check(env)?;
   if (local.is_null()) {
@@ -1015,7 +1036,7 @@ pub function global_class(env: usize, name: string): Result[Class, JavaError] {
 
 // The number of a member that a device can lack, or None. A lookup that
 // fails throws, and this clears the exception.
-function optional_member(env: usize, id: usize): Option[usize] {
+function optional_member(env: Env, id: usize): Option[usize] {
   if (clear_if_thrown(env) || id == 0 as usize) {
     return None;
   }
@@ -1024,28 +1045,28 @@ function optional_member(env: usize, id: usize): Option[usize] {
 
 // The lookups of a member that a device can lack, such as a member that an
 // older version of Android does not have. They leave no exception.
-pub function optional_method_id(env: usize, clazz: Class, name: string, sig: string): Option[MethodId] {
+pub function optional_method_id(env: Env, clazz: Class, name: string, sig: string): Option[MethodId] {
   let Some(id) = optional_member(env, member_id(env, GET_METHOD_ID, clazz.ref, name, sig)) else {
     return None;
   };
   return Some(MethodId { id: id });
 }
 
-pub function optional_static_method_id(env: usize, clazz: Class, name: string, sig: string): Option[StaticMethodId] {
+pub function optional_static_method_id(env: Env, clazz: Class, name: string, sig: string): Option[StaticMethodId] {
   let Some(id) = optional_member(env, member_id(env, GET_STATIC_METHOD_ID, clazz.ref, name, sig)) else {
     return None;
   };
   return Some(StaticMethodId { id: id });
 }
 
-pub function optional_field_id(env: usize, clazz: Class, name: string, sig: string): Option[FieldId] {
+pub function optional_field_id(env: Env, clazz: Class, name: string, sig: string): Option[FieldId] {
   let Some(id) = optional_member(env, member_id(env, GET_FIELD_ID, clazz.ref, name, sig)) else {
     return None;
   };
   return Some(FieldId { id: id });
 }
 
-pub function optional_static_field_id(env: usize, clazz: Class, name: string, sig: string): Option[StaticFieldId] {
+pub function optional_static_field_id(env: Env, clazz: Class, name: string, sig: string): Option[StaticFieldId] {
   let Some(id) = optional_member(env, member_id(env, GET_STATIC_FIELD_ID, clazz.ref, name, sig)) else {
     return None;
   };
@@ -1060,7 +1081,7 @@ pub function absent(member: string): JavaError {
 // The error of a lookup in the class `class` that threw. Then the global
 // reference `class` is deleted, because the struct that would hold it does
 // not exist.
-pub function check_lookup(env: usize, class: Class): Result[void, JavaError] {
+pub function check_lookup(env: Env, class: Class): Result[void, JavaError] {
   let looked = check(env);
   if (looked.is_err()) {
     delete_global_ref(env, class.ref);
@@ -1070,30 +1091,30 @@ pub function check_lookup(env: usize, class: Class): Result[void, JavaError] {
 
 // Calls the method `method` of `obj`. `result` is the place of the kind of
 // its result in `RESULTS`, and `args` is a jvalue array.
-pub function invoke(env: usize, result: i32, obj: usize, method: MethodId, args: usize): usize {
+pub function invoke(env: Env, result: i32, obj: usize, method: MethodId, args: usize): usize {
   return call3(env, CALL_METHOD + 3 * result, obj, method.id, args);
 }
 
 // Calls the static method `method` of the class `clazz`.
-pub function invoke_static(env: usize, result: i32, clazz: Class, method: StaticMethodId, args: usize): usize {
+pub function invoke_static(env: Env, result: i32, clazz: Class, method: StaticMethodId, args: usize): usize {
   return call3(env, CALL_STATIC + 3 * result, clazz.ref, method.id, args);
 }
 
 // Reads the field `field` of `obj`, which is not a float or a double.
-pub function read_field(env: usize, result: i32, obj: usize, field: FieldId): usize {
+pub function read_field(env: Env, result: i32, obj: usize, field: FieldId): usize {
   return call2(env, GET_FIELD + result, obj, field.id);
 }
 
-pub function read_static_field(env: usize, result: i32, clazz: Class, field: StaticFieldId): usize {
+pub function read_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId): usize {
   return call2(env, GET_STATIC_FIELD + result, clazz.ref, field.id);
 }
 
 // Writes the field `field` of `obj`, which is not a float or a double.
-pub function write_field(env: usize, result: i32, obj: usize, field: FieldId, value: usize): void {
+pub function write_field(env: Env, result: i32, obj: usize, field: FieldId, value: usize): void {
   call3(env, SET_FIELD + result, obj, field.id, value);
 }
 
-pub function write_static_field(env: usize, result: i32, clazz: Class, field: StaticFieldId, value: usize): void {
+pub function write_static_field(env: Env, result: i32, clazz: Class, field: StaticFieldId, value: usize): void {
   call3(env, SET_STATIC_FIELD + result, clazz.ref, field.id, value);
 }
 

@@ -1,8 +1,19 @@
-function __fern_pp_location(out: usize, buf: usize, id: usize, pc: usize): void {
-  let line: usize = buf + 512;
-  let len: usize = __fern_pp_field(line, 0, 8, id);
+function __fern_pp_location(out: usize, buf: usize, id: usize, pc: usize, base: usize, last: usize): void {
+  let line: usize = buf + 4096;
   let n: usize = __fern_pp_field(buf, 0, 8, id);
   n = __fern_pp_field(buf, n, 24, pc);
+  // A location lists the innermost function first.
+  let call: usize = __fern_profile_scope(base, pc);
+  let lines: i32 = 0;
+  while (call != 0 && lines < 256) {
+    let row: usize = __fern_profile_inline_row(base, call);
+    let inner: usize = __fern_pp_field(line, 0, 8, last + __load_i64(row + 16) as usize);
+    n = __fern_pp_field(buf, n, 34, inner);
+    n = __fern_pp_copy(buf, n, line, inner);
+    call = __load_i64(row + 8) as usize;
+    lines += 1;
+  }
+  let len: usize = __fern_pp_field(line, 0, 8, id);
   n = __fern_pp_field(buf, n, 34, len);
   n = __fern_pp_copy(buf, n, line, len);
   __fern_pp_message(out, 34, buf, n);

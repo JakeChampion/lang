@@ -5,6 +5,9 @@ import "std/f32";
 import "std/i32";
 import "std/result";
 import "std/string";
+import "std/unicode";
+import "std/utf8";
+import "../language";
 import "./lexicon";
 
 // `keys` has each word in small letters, in the order of their bytes.
@@ -48,13 +51,7 @@ pub function is_word(word: string): boolean {
   if (word.len() == 0 || word.len() > LONGEST || word[0] == 39u8) {
     return false;
   }
-  for c in word.as_bytes() {
-    let letter = c >= 97u8 && c <= 122u8 || c >= 65u8 && c <= 90u8;
-    if (!letter && c != 39u8) {
-      return false;
-    }
-  }
-  return true;
+  return language.word_start(word.as_bytes(), word.len()) == 0;
 }
 
 function with_string(items: string[], at: i32, item: string): string[] {
@@ -107,7 +104,7 @@ pub function (l: Learned) add(before: string, word: string): Learned {
   if (!is_word(word)) {
     return l;
   }
-  let key = word.to_ascii_lower();
+  let key = word.to_lower();
   let at = lower(l.keys, key);
   let out = l;
   if (at < out.keys.len() && out.keys[at] == key) {
@@ -132,7 +129,7 @@ pub function (l: Learned) add(before: string, word: string): Learned {
 
 // `l` as if the person typed `word` after the words `before` one time less.
 pub function (l: Learned) take(before: string, word: string): Learned {
-  let key = word.to_ascii_lower();
+  let key = word.to_lower();
   let at = lower(l.keys, key);
   let out = l;
   if (at < l.keys.len() && l.keys[at] == key) {
@@ -151,14 +148,14 @@ pub function (l: Learned) take(before: string, word: string): Learned {
 
 // True when the person typed `word` before.
 pub function (l: Learned) knows(word: string): boolean {
-  let key = word.to_ascii_lower();
+  let key = word.to_lower();
   let at = lower(l.keys, key);
   return at < l.keys.len() && l.keys[at] == key;
 }
 
 // `l` with no `word`, and with no pair that has it.
 pub function (l: Learned) remove(word: string): Learned {
-  let key = word.to_ascii_lower();
+  let key = word.to_lower();
   let out = empty();
   for k in 0..l.keys.len() {
     if (l.keys[k] != key) {
@@ -200,7 +197,7 @@ pub function parse(text: string): Learned {
       continue;
     }
     if (parts[0] == "w" && is_word(parts[1].to_owned())) {
-      let key = parts[1].to_ascii_lower();
+      let key = parts[1].to_lower();
       if (out.keys.len() == 0 || out.keys[out.keys.len() - 1].cmp(key) < 0) {
         out = Learned { ...out, keys: out.keys.append(key), forms: out.forms.append(parts[1].to_owned()), counts: out.counts.append(count) };
       }
@@ -343,6 +340,21 @@ function started(m: Model, own r: Ranked, prefix: string, more: f32, most: i32):
   return out;
 }
 
+// True when `key` has a letter with an accent that is not of `l`: the person
+// selected it with care.
+function strange(l: language.Language, key: string): boolean {
+  let letters = l.letters();
+  for (_, accent) in l.slips {
+    letters = letters.append(accent);
+  }
+  for c in key.chars() {
+    if (c as i32 >= 128 && !letters.contains(utf8.encode(c))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The correction must be at least this many bits more probable than each
 // other word that the person can have meant, and have at most this many
 // bits with its error.
@@ -352,21 +364,27 @@ const SURE: f32 = 22.0f32;
 
 // The word that the person meant by `word`, or "" when the keyboard is not
 // sure. A word of the lexicon or of the person is correct, and so is a word
-// with a capital after its first letter.
-pub function fix(words: lexicon.Lexicon, mine: Learned, word: string, before: string): string {
-  let key = word.to_ascii_lower();
-  if (key.len() == 0 || key != word && key.to_ascii_capitalize() != word || mine.knows(key)) {
+// with a capital after its first letter. In a language that writes nouns with
+// a capital, a word that is only a noun gets it.
+pub function fix(l: language.Language, words: lexicon.Lexicon, mine: Learned, word: string, before: string): string {
+  let key = word.to_lower();
+  if (key.len() == 0 || key != word && key.capitalize() != word || mine.knows(key)) {
     return "";
   }
-  if (key == "i") {
-    return "I";
+  if (key == l.always) {
+    return key.to_upper();
   }
-  if (words.find(key) >= 0) {
+  let have = words.find(key);
+  if (have >= 0) {
+    let form = words.forms[have];
+    return if (word == key && form != key && l.nouns) { form.to_owned() } else { "" };
+  }
+  if (strange(l, key)) {
     return "";
   }
   let m = model(words, mine, before);
   let r = Ranked { keys: [], forms: [], bits: [] };
-  for slip in lexicon.slips(key, true) {
+  for slip in lexicon.slips(l, key, true) {
     let at = words.find(slip.text);
     if (at >= 0) {
       r = placed(r, slip.text, words.forms[at], m.bits(slip.text, at) + slip.steps as f32 / (lexicon.STEP as f32), 2);
@@ -375,7 +393,7 @@ pub function fix(words: lexicon.Lexicon, mine: Learned, word: string, before: st
   if (r.keys.len() == 0 || r.bits[0] > SURE || r.keys.len() > 1 && r.bits[1] < r.bits[0] + CLEAR) {
     return "";
   }
-  return lexicon.cased(r.forms[0], word);
+  return language.cased(r.forms[0], word);
 }
 
 // `hints` with the word `first` at the start, one time, and at most
@@ -383,7 +401,7 @@ pub function fix(words: lexicon.Lexicon, mine: Learned, word: string, before: st
 pub function leading(first: string, hints: string[], most: i32): string[] {
   let out: string[] = [first];
   for h in hints {
-    if (h.to_ascii_lower() != first.to_ascii_lower() && out.len() < most) {
+    if (h.to_lower() != first.to_lower() && out.len() < most) {
       out = out.append(h);
     }
   }
@@ -395,17 +413,17 @@ pub function leading(first: string, hints: string[], most: i32): string[] {
 // that start with them after one error. The word that is there is not one of
 // them. With no letters, they are the words that often follow `before`. A
 // word that starts a sentence gets a capital.
-pub function suggest(words: lexicon.Lexicon, mine: Learned, word: string, before: string, most: i32): string[] {
+pub function suggest(l: language.Language, words: lexicon.Lexicon, mine: Learned, word: string, before: string, most: i32): string[] {
   if (word.len() == 0 && before.len() == 0) {
     return [];
   }
   let m = model(words, mine, before);
-  let key = word.to_ascii_lower();
+  let key = word.to_lower();
   // The word that is there can be one of the first words.
   let room = most + 1;
   let r = started(m, Ranked { keys: [], forms: [], bits: [] }, key, 0.0f32, room);
   if (word.len() > 1) {
-    for slip in lexicon.slips(key, false) {
+    for slip in lexicon.slips(l, key, false) {
       let more = slip.steps as f32 / (lexicon.STEP as f32);
       if (r.keys.len() < room || more < r.bits[room - 1]) {
         r = started(m, r, slip.text, more, room);
@@ -414,7 +432,7 @@ pub function suggest(words: lexicon.Lexicon, mine: Learned, word: string, before
   }
   let out: string[] = [];
   for form in r.forms {
-    let shown = if (before == lexicon.START && word.len() == 0) { form.to_ascii_capitalize() } else { lexicon.cased(form, word) };
+    let shown = if (before == lexicon.START && word.len() == 0) { form.capitalize() } else { language.cased(form, word) };
     if (shown != word && out.len() < most) {
       out = out.append(shown);
     }

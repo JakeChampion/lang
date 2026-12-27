@@ -576,3 +576,4 @@ fs_lt_pick=626
 block_rows=627
 attend_dots=628
 attend_sums=629
+nibble_rows=630

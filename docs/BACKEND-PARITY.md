@@ -598,6 +598,20 @@ blocks with one `vfmadd231ps`. The wasm kernel uses `i32x4.dot_i16x8_s`, and
 it rounds an `f64` sum to odd before the rounding to `f32`
 (`compiler/wasm_half.fern`).
 
+`__nibble_rows` is the same product for a matrix `w` of blocks of 18 bytes,
+which is the type Q4_0 of a GGUF file: a scale in half precision and 16
+bytes for 32 values of 4 bits. The low half of byte `k` is value `k`, and
+the high half is value `16 + k`. A value is its 4 bits less 8. The input
+`x` has the blocks of 34 bytes. The result has the bits of `__block_rows`
+for the blocks with the same values and scales.
+
+The arm64 kernel gets the two halves with `ushr` and `and`, and subtracts
+8 before the two `sdot` instructions. The x86-64 kernel keeps the 4 bits
+as they are: `vpmaddubsw` gives the sums of pairs of products, and a
+second `vpmaddubsw` subtracts 8 times the sums of the bytes of `x`. No sum
+of a pair is larger than an `i16`. The wasm kernel widens a block to 32
+bytes and then uses the loop of `__block_rows`.
+
 ### The kernels of the attention
 
 `__attend_dots` and `__attend_sums` are the two loops of an attention row
@@ -622,8 +636,8 @@ is the model).
 ### Threads of the matrix kernel
 
 On `x86-64-linux`, `arm64-linux` and the two Android targets,
-`__block_rows`, `__half_rows`, `__attend_dots` and `__attend_sums` give
-large work to helper threads. A product is large when it has 64 outputs or
+`__block_rows`, `__nibble_rows`, `__half_rows`, `__attend_dots` and
+`__attend_sums` give large work to helper threads. A product is large when it has 64 outputs or
 more, and its rows times the bytes of its matrix `w` are 262,144 or more.
 An output of `__attend_dots` is one key of one head, and an output of
 `__attend_sums` is one number of one head. The other targets and the

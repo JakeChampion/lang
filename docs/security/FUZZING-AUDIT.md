@@ -53,7 +53,7 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdCpio` | the cpio reader of `std/cpio`, and a read of each entry, a lookup by its name and a list of its children | `tests/fuzz/stdparse.fern cpio` | the same |
 | `FuzzSelfHostStdClassFile` | the class file reader of `std/classfile`, and the descriptor readers on each field and method | `tests/fuzz/stdparse.fern classfile` | the same |
 | `FuzzSelfHostStdFdt` | the device tree reader of `std/fdt`, and each read of each property of each node | `tests/fuzz/stdparse.fern fdt` | the same |
-| `FuzzSelfHostStdTrueType` | the font reader of `std/truetype`: the glyph of seven characters, the metrics, a bitmap of each glyph, the color glyphs of COLR and of CBDT, and a variable axis | `tests/fuzz/stdparse.fern truetype` | the same |
+| `FuzzSelfHostStdTrueType` | the font reader of `std/truetype`: the glyph of seven characters, the metrics, a bitmap of each glyph, the color glyphs of COLR and of CBDT, and a variable axis. A prepared shaper of `std/shape` must give the run of `shape.shape`, and the character table the glyphs of the search | `tests/fuzz/stdparse.fern truetype` | the same |
 | `FuzzSelfHostStdTZif` | the TZif reader of `std/tz`, and the offset and the abbreviation of the zone at each transition and at times across the range of an `i64` | `tests/fuzz/stdparse.fern tzif` | the same |
 | `FuzzSelfHostStdCSV` | the CSV reader of `std/csv`, and the writer and a second read of each document that it accepts | `tests/fuzz/stdparse.fern csv` | the same, and the same rows from the second read |
 | `FuzzSelfHostStdBzip2` | the bzip2 decoder of `std/bzip2` under a limit of 1048576 bytes, compared with Go's `compress/bzip2` | `tests/fuzz/stdparse.fern bzip2` | the same, and for a stream that it accepts the bytes that Go reads |
@@ -232,7 +232,7 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdCpio` | 17466 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdClassFile` | 16916 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdFdt` | 17377 in 120 s (2026-11-14) | 1 | none |
-| `FuzzSelfHostStdTrueType` | 31047 in 150 s (2026-11-14), on the repairs of main | 1 | four, which `31960636` on main repairs |
+| `FuzzSelfHostStdTrueType` | 31047 in 150 s (2026-11-14), on the repairs of main. 84675 in 330 s (2026-12-27), with the check of the prepared shaper | 2 | four, which `31960636` on main repairs. Two in the prepared shaper, fixed in the change that added the check |
 | `FuzzSelfHostStdTZif` | 18543 in 120 s (2026-11-14) | 1 | none |
 | `FuzzSelfHostStdCSV` | 25172 in 150 s (2026-11-14), after the repair | 1 | one, fixed in this change |
 | `FuzzSelfHostStdBzip2` | 4622 in 90 s (2026-11-15), after the repair | 9 | one by the probe that came before the target, fixed in this change |
@@ -260,6 +260,10 @@ The nightly run of the TrueType target then gave a font of 65536 bytes that ran 
 A review of the module found more fonts of 64 KiB or less with no practical limit on their work. The outline of a glyph now reads 65536 points at the most, in place of 4096 glyphs. The tuples of `gvar` take points from the same limit. A bitmap is empty when its lines cross more than 4194304 cells. The paints of a color glyph visit 67108864 cells at the most. `parse` reads 35000 lookup indexes and 35000 subtables of the kern features at the most.
 
 A run of the target on those fonts then gave a color glyph of 2508 bytes that took 1.2 GB. The bitmap of a color glyph now holds 2097152 pixels at the most. A paint that holds a layer for its child takes more of the 64 levels of nesting. The inputs are in `testdata/fuzz/FuzzSelfHostStdTrueType/`. `tests/stdlib/truetype_test.fern` has a font for each limit but the limit of the paints.
+
+The target then got a check: a prepared shaper of `std/shape` must give the run of `shape.shape` for each font. It found two fonts above the memory budget in ten seconds. A corpus font with 4721 lookups in `ccmp` took 1266 MB, because the facts of prepared lookups had no bound. The lookups of one stage now share 4096 subtables with facts.
+
+A font of 284 bytes took 2 GB, because the table of consonants of the Indic shaper grew to the largest glyph. A character map of format 12 can give the glyph 2000000000. The table now holds glyphs of 16 bits only. `tests/stdlib/shape_test.fern` has a lookup with 5000 subtables, `tests/stdlib/truetype_test.fern` has the glyph, and the second font is in `testdata/fuzz/FuzzSelfHostStdTrueType/`.
 
 The CSV target found one document that changes after a write and a second read: one carriage return.
 `parse` gives one record of one empty field for it. `serialize` wrote that record as an empty line, and `parse` takes an empty line at the end of a document for no record.

@@ -6,7 +6,7 @@ const PUSH_LOCAL_FRAME: i32 = 19;
 
 const POP_LOCAL_FRAME: i32 = 20;
 
-function bitmap(e: usize, factory: jni.Class, bytes: usize, n: i32, opts: usize): usize {
+function bitmap(e: jni.Env, factory: jni.Class, bytes: usize, n: i32, opts: usize): usize {
   let decode = jni.get_static_method_id(e, factory, "decodeByteArray", "([BIILandroid/graphics/BitmapFactory$Options;)Landroid/graphics/Bitmap;");
   let args = jni.jvalues([bytes, 0 as usize, n as usize, opts]);
   let image = jni.call_static_object_method_a(e, factory, decode, args);
@@ -14,12 +14,12 @@ function bitmap(e: usize, factory: jni.Class, bytes: usize, n: i32, opts: usize)
   return image;
 }
 
-function dimension(e: usize, bitmap: usize, cls: jni.Class, name: string): i32 {
+function dimension(e: jni.Env, bitmap: usize, cls: jni.Class, name: string): i32 {
   let method = jni.get_method_id(e, cls, name, "()I");
   return jni.call_int_method_a(e, bitmap, method, 0 as usize);
 }
 
-function pixels(e: usize, image: usize): Option[draw.Image] {
+function pixels(e: jni.Env, image: usize): Option[draw.Image] {
   let cls = jni.get_object_class(e, image);
   let w = dimension(e, image, cls, "getWidth");
   let h = dimension(e, image, cls, "getHeight");
@@ -39,7 +39,7 @@ function pixels(e: usize, image: usize): Option[draw.Image] {
   return Some(draw.Image { width: w, height: h, pixels: rgba });
 }
 
-function decode_in_frame(e: usize, data: u8[], limit: i32): Option[draw.Image] {
+function decode_in_frame(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
   let factory = jni.find_class(e, "android/graphics/BitmapFactory");
   let options = jni.find_class(e, "android/graphics/BitmapFactory$Options");
   let args = jni.jvalues([]);
@@ -75,7 +75,7 @@ function decode_in_frame(e: usize, data: u8[], limit: i32): Option[draw.Image] {
   return pixels(e, image);
 }
 
-pub function decode(e: usize, data: u8[], limit: i32): Option[draw.Image] {
+pub function decode(e: jni.Env, data: u8[], limit: i32): Option[draw.Image] {
   if (data.len() == 0 || jni.call1(e, PUSH_LOCAL_FRAME, 16 as usize) as i32 != 0) {
     let ignored = jni.check(e);
     return None;

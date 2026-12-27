@@ -22,8 +22,15 @@ not execution.
 The runtime samples process CPU time at 100 Hz using `SIGPROF` and `ITIMER_PROF`.
 Each collapsed-stack row contains the root-to-leaf function symbols and a weight
 of one. Unknown addresses appear in hexadecimal. A leading comment reports the
-number of stored and dropped samples. Redirected stderr also contains any
-ordinary diagnostics the program writes.
+number of stored and dropped samples.
+
+The compiler can put the body of a function in its caller. A row still names
+such a function: its frame follows the frame of the function that holds the
+code. In a pprof file, `go tool pprof` marks the frame `(inline)`. An
+instruction that a later pass moves or shares goes to one of the functions that
+it came from.
+
+Redirected stderr also contains any ordinary diagnostics the program writes.
 
 Sampling uses a fixed buffer of 8,192 stacks, each holding at most 64 frames.
 After the buffer fills, reservoir sampling selects which stacks to retain across

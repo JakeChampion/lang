@@ -1,0 +1,31 @@
+// Gives a number from 1 to each inlined call that a sample is in.
+function __fern_pp_inline_ids(base: usize): void {
+  let count = __load_i64(base) as usize;
+  let i: usize = 0;
+  while (i < count) {
+    let row: usize = base + 160 + i * 528;
+    let depth = __load_i64(row) as usize;
+    let k: usize = 0;
+    while (k < depth) {
+      let call: usize = __fern_profile_scope(base, __load_i64(row + 16 + k * 8) as usize);
+      while (call != 0) {
+        let at: usize = __fern_profile_inline_row(base, call);
+        __raw_store_ptr(at, 2, 1);
+        call = __load_i64(at + 8) as usize;
+      }
+      k += 1;
+    }
+    i += 1;
+  }
+  let calls = __load_i64(__load_i64(base + 4337824) as usize + 8) as usize;
+  let next: usize = 0;
+  let c: usize = 1;
+  while (c <= calls) {
+    let at: usize = __fern_profile_inline_row(base, c);
+    if (__load_i64(at + 16) != 0 as i64) {
+      next += 1;
+      __raw_store_ptr(at, 2, next);
+    }
+    c += 1;
+  }
+}

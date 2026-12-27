@@ -256,6 +256,38 @@ pub function add(m: Memo, k: Key): void {
   }
 }
 
+// The memo for a part of the output that another process emits. It reads the
+// same file and keeps its own additions.
+pub function branched(m: Memo): Memo {
+  if (!m.on) {
+    return m;
+  }
+  return Memo { ...m, adds: buf_new(4096), hits: buf_new(64), misses: buf_new(64) };
+}
+
+// What a branched memo gives to the memo that it came from.
+pub struct Branch { adds: u8[], hits: i32, misses: i32 }
+
+pub function branch_of(m: Memo): Branch {
+  if (!m.on) {
+    return Branch { adds: [], hits: 0, misses: 0 };
+  }
+  return Branch { adds: buf_take_bytes(m.adds), hits: buf_len(m.hits), misses: buf_len(m.misses) };
+}
+
+pub function join_branch(m: Memo, b: Branch): void {
+  if (!m.on) {
+    return;
+  }
+  buf_push_bytes_range(m.adds, b.adds, 0, b.adds.len());
+  for _ in 0..b.hits {
+    buf_push_byte(m.hits, 1);
+  }
+  for _ in 0..b.misses {
+    buf_push_byte(m.misses, 1);
+  }
+}
+
 pub function close(m: Memo): string {
   if (!m.on) {
     return "";

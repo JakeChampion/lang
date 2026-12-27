@@ -1,0 +1,116 @@
+#!/usr/bin/env python3
+"""Measure std/shape against HarfBuzz.
+
+Usage: scripts/bench-shape [FONT TEXT [SCRIPT]]
+
+With no FONT, the script shapes 800 paragraphs of English words with the
+Roboto of examples/android/paper/testfonts. SCRIPT is the OpenType tag of
+the script, and the default is `latn`. bench/shape/lines.fern makes one
+shaper for the font and the script, and gives the least time of 20 runs
+of a shape of each line of the text.
+
+HarfBuzz (the Python package uharfbuzz) then shapes the same lines with
+the same font, and the report has the least time of 20 runs. Its time has
+one call through the Python binding for each line, and the binding makes a
+buffer for each line. The report tells if the two give the same count of
+glyphs, and the same sum of each glyph and its advance. Without the
+package, the report has no time for HarfBuzz. FERN names the compiler. The
+default is the compiler of bootstrap/bootstrap.sh stage0.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+from bench_hash import sha
+
+RUNS = 20
+PARAGRAPHS = 800
+WORDS = ('the of and to in is that for it as was with be by on not he this are or his from at which but have an had '
+         'they you were their one all we can her has there been if more when will would who so no out up into time '
+         'office difficult first effect fly staff offer final field flight coffee affair figure fluid traffic '
+         'Avatar Wave Type Year Total Voice Tower Value To We You Table AVAILABLE WATER LAYOUT').split()
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+try:
+    import uharfbuzz
+except ImportError:
+    uharfbuzz = None
+
+
+def made(tmp):
+    rng = random.Random(20261227)
+    lines = []
+    for _ in range(PARAGRAPHS):
+        sentences = []
+        for _ in range(rng.randint(3, 9)):
+            words = [rng.choice(WORDS) for _ in range(rng.randint(6, 22))]
+            sentences.append(' '.join(words).capitalize() + rng.choice(['.', '.', '?', ', and so on.']))
+        lines.append(' '.join(sentences))
+    path = tmp / 'paragraphs.txt'
+    path.write_text('\n'.join(lines) + '\n')
+    return path
+
+
+def harfbuzz(font_path, lines, script):
+    font = uharfbuzz.Font(uharfbuzz.Face(uharfbuzz.Blob.from_file_path(str(font_path))))
+    rtl = script in ('arab', 'hebr', 'syrc', 'thaa', 'nko ')
+
+    def shaped(line):
+        buf = uharfbuzz.Buffer()
+        buf.add_str(line)
+        buf.direction = 'rtl' if rtl else 'ltr'
+        buf.script = script
+        buf.language = 'en'
+        uharfbuzz.shape(font, buf)
+        return buf
+
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        for line in lines:
+            shaped(line)
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    glyphs = total = 0
+    for line in lines:
+        buf = shaped(line)
+        glyphs += len(buf.glyph_infos)
+        total += sum(i.codepoint for i in buf.glyph_infos) + sum(p.x_advance for p in buf.glyph_positions)
+    return {'glyphs': glyphs, 'sum': total, 'ns': best}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    font = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root / 'examples/android/paper/testfonts/Roboto-Regular.ttf'
+    text = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else made(tmp)
+    script = sys.argv[3] if len(sys.argv) > 3 else 'latn'
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'lines'), 'bench/shape/lines.fern'], check=True)
+    line = subprocess.check_output([str(tmp / 'lines'), str(font), str(text), script, str(RUNS)], text=True).strip()
+    words = line.split()
+    report = {'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+              'harfbuzz': uharfbuzz.version_string() if uharfbuzz is not None else None, 'runs': RUNS,
+              'scope': 'the least time of one run of a shape of each line, with one shaper, on one thread',
+              'font': font.name, 'font_sha256': sha(font), 'text_sha256': sha(text), 'script': script}
+    if words[0] != 'ok' or len(words) != 5:
+        report['fern'] = line
+    else:
+        report.update({'lines': int(words[1]), 'fern': {'glyphs': int(words[2]), 'sum': int(words[3]), 'ns': int(words[4])}})
+        if uharfbuzz is not None:
+            lines = [l for l in text.read_text().split('\n') if l]
+            report['harfbuzz_result'] = harfbuzz(font, lines, script)
+            report['same_glyphs'] = all(report['fern'][k] == report['harfbuzz_result'][k] for k in ('glyphs', 'sum'))
+            report['fern_over_harfbuzz'] = report['fern']['ns'] / report['harfbuzz_result']['ns']
+    print(json.dumps(report, indent=2))

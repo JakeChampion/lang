@@ -1,10 +1,48 @@
-pub struct SourcePos { line: i32, col: string }
+import "./util";
+
+// scope is the inlined call that the position comes from: scope n is row n - 1
+// of SourceInfo.inlined, and 0 is the function itself.
+pub struct SourcePos { line: i32, col: string, scope: i32 }
+
+// The body of `name`, in place of the call at `call`.
+pub struct Inlined { name: string, call: SourcePos }
 
 // entry is the position of the declaration. A line of 0 means the function has no positions.
-pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePos }
+pub struct SourceInfo { values: SourcePos[], terms: SourcePos[], entry: SourcePos, inlined: Inlined[] }
+
+pub function nowhere(): SourcePos {
+  return SourcePos { line: 0, col: "0", scope: 0 };
+}
+
+const FIELD_MAX: i32 = 65535;
+
+// `pos` in one word: the line, then 16 bits of scope and 16 bits of column. A
+// scope that does not fit becomes the function itself.
+pub function pack(pos: SourcePos): i64 {
+  let col = util.digits_to_i32(pos.col);
+  if (col > FIELD_MAX) {
+    col = FIELD_MAX;
+  }
+  let scope = if (pos.scope > FIELD_MAX) { 0 } else { pos.scope };
+  return pos.line as i64 << 32 | scope as i64 << 16 | col as i64;
+}
+
+pub function unpack(w: i64): SourcePos {
+  return SourcePos { line: (w >> 32) as i32, col: util.i64_to_string(w & 65535i64), scope: scope_of(w) };
+}
+
+pub function scope_of(w: i64): i32 {
+  return (w >> 16 & 65535i64) as i32;
+}
+
+// `w` of a function that is now the body of the inlined call `scope`.
+pub function rescoped(w: i64, scope: i32): i64 {
+  let pos = unpack(w);
+  return pack(SourcePos { ...pos, scope: pos.scope + scope });
+}
 
 pub function no_source(): SourceInfo {
-  return SourceInfo { values: [], terms: [], entry: SourcePos { line: 0, col: "0" } };
+  return SourceInfo { values: [], terms: [], entry: nowhere(), inlined: [] };
 }
 
 pub function blanks(n: i32): SourcePos[] {
@@ -13,7 +51,7 @@ pub function blanks(n: i32): SourcePos[] {
 
 function padded(out: SourcePos[], n: i32): SourcePos[] {
   for i in out.len()..n {
-    out = out.append(SourcePos { line: 0, col: "0" });
+    out = out.append(nowhere());
   }
   return out;
 }
@@ -29,6 +67,46 @@ pub function merge(a: SourceInfo, b: SourceInfo, map: i32[]): SourceInfo {
     let v = map[i];
     if (v >= 0 && b.values[i].line > 0) {
       out = SourceInfo { ...out, values: out.values.with(v, b.values[i]) };
+    }
+  }
+  return out;
+}
+
+// The inlined calls of `a` after a splice of `b`, the body of `name`, in place
+// of the call at `call`. The new row of `name` is row a.len().
+pub function with_inlined(a: Inlined[], b: Inlined[], name: string, call: SourcePos): Inlined[] {
+  let scope = a.len() + 1;
+  a = a.append(Inlined { name: name, call: call });
+  for row in b {
+    a = a.append(Inlined { ...row, call: SourcePos { ...row.call, scope: row.call.scope + scope } });
+  }
+  return a;
+}
+
+// The position in the function itself that holds the code at `pos`.
+pub function outermost(source: SourceInfo, pos: SourcePos): SourcePos {
+  while (pos.scope > 0) {
+    pos = source.inlined[pos.scope - 1].call;
+  }
+  return pos;
+}
+
+// `a` after a splice of `b`, the body of `name`, in place of the call at
+// `call`. `map` gives the new id of each value of `b`. An id below
+// `first` is an argument, which keeps its own position.
+pub function spliced(a: SourceInfo, b: SourceInfo, name: string, call: SourcePos, map: i32[], first: i32): SourceInfo {
+  if (a.entry.line == 0 || b.entry.line == 0) {
+    return a;
+  }
+  let scope = a.inlined.len() + 1;
+  let out = a;
+  out = grow_values(out, map);
+  out = SourceInfo { ...out, inlined: with_inlined(out.inlined, b.inlined, name, call) };
+  let count = if (b.values.len() < map.len()) { b.values.len() } else { map.len() };
+  for i in 0..count {
+    let pos = b.values[i];
+    if (map[i] >= first && pos.line > 0) {
+      out = SourceInfo { ...out, values: out.values.with(map[i], SourcePos { ...pos, scope: pos.scope + scope }) };
     }
   }
   return out;
@@ -60,7 +138,7 @@ pub function copied_value(source: SourceInfo, from: i32, to: i32): SourceInfo {
 
 pub function at(rows: SourcePos[], id: i32): SourcePos {
   if (id < 0 || id >= rows.len()) {
-    return SourcePos { line: 0, col: "0" };
+    return nowhere();
   }
   return rows[id];
 }
