@@ -377,12 +377,72 @@ func FuzzSelfHostStdCSV(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the six readers, and each
+// utf16Of gives the text in UTF-16 with a byte order mark. The text has
+// only ASCII characters.
+func utf16Of(text string, big bool) []byte {
+	out := []byte{0xFF, 0xFE}
+	if big {
+		out = []byte{0xFE, 0xFF}
+	}
+	for _, b := range []byte(text) {
+		if big {
+			out = append(out, 0, b)
+		} else {
+			out = append(out, b, 0)
+		}
+	}
+	return out
+}
+
+func xmlSeeds(testing.TB) [][]byte {
+	var many strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&many, " a%d=\"%d\" p:a%d=\"\"", i, i, i)
+	}
+	seeds := [][]byte{
+		utf16Of(`<?xml version="1.0" encoding="UTF-16"?><a b="c">d&lt;</a>`, false),
+		utf16Of(`<a>big</a>`, true),
+		[]byte("\xef\xbb\xbf<a/>"),
+		[]byte("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a b=\"\xe9\">\xfc</a>"),
+		[]byte("<a>\xff</a>"),
+	}
+	for _, s := range []string{
+		"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<!DOCTYPE a PUBLIC \"-//X//Y\" \"a.dtd\" [\n<!ENTITY e \"v\">\n<!ENTITY m \"<b/>\">\n<!ENTITY % p SYSTEM \"x\">\n<!ELEMENT a ANY>\n<!ATTLIST a x CDATA #IMPLIED>\n]>\n<!-- c -->\n<a xmlns=\"urn:one\" xmlns:p=\"urn:two\" p:x=\"1&e;\" x='2 &#9;&#10;\t\n'><p:b xml:lang=\"en\">t&amp;&#65;&#x42;&e;<![CDATA[c<&]]]]><![CDATA[>]]><!--c--><?p d?></p:b><c xmlns=\"\"/>\r\n</a>\n<?end?>\n",
+		"<a xmlns:p=\"u\"" + many.String() + "><p:b/></a>",
+		"<html><body>&nbsp;&copy;&eacute;&NotEqualTilde;</body></html>",
+		"<a:b:c x:y:z=\"1\" xmlns:xmlns=\"u\"><:d/></a:b:c>",
+		strings.Repeat("<e>", 70) + strings.Repeat("</e>", 70),
+		strings.Repeat("<e>", 5000),
+		"<!DOCTYPE a [<!ENTITY e \"" + strings.Repeat("x", 3000) + "\">]><a>" + strings.Repeat("&e;", 600) + "</a>",
+		"", "<a>", "<a></b>", "<a b=\"1\" b=\"2\"/>", "<a>&e;</a>", "<a>]]></a>", "<a><!-- -- --></a>", "<p:a/>", "<a xmlns:p=\"\"/>",
+		"<a>\x01</a>", "<a>\ufffe</a>", "<?xml version=\"1.0\" encoding=\"x-none\"?><a/>", "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a/>",
+	} {
+		seeds = append(seeds, []byte(s))
+	}
+	return seeds
+}
+
+// xmlRoundTrips requires that a document the reader accepts gives the same
+// document after a write and a second read, with each set of options.
+func xmlRoundTrips(r readerRun) string {
+	if strings.Contains(r.summary, " different") {
+		return fmt.Sprintf("xml reads %d bytes, and the document changes after a write and a second parse: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdXML feeds hostile documents to the XML parser of std/xml,
+// with namespaces and without them.
+func FuzzSelfHostStdXML(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the seven readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0
