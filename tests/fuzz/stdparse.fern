@@ -11,6 +11,7 @@ import "std/hash/crc32";
 import "std/hex";
 import "std/http";
 import "std/hyphen";
+import "std/paragraph";
 import "std/jpeg";
 import "std/png";
 import "std/http/h2";
@@ -51,7 +52,8 @@ import "std/zstd";
 // DEFLATE, gzip, zlib, zstd and Brotli decoders, the DNS message reader, the
 // protobuf reader, the JPEG decoder, the ELF64 reader, the cpio, class file,
 // device tree, TrueType, TZif, CSV and PDF readers, the JSON parser, the
-// URL and query parsers, or the compiler of hyphenation patterns. Each refuses malformed bytes with an
+// URL and query parsers, the compiler of hyphenation patterns, or the line
+// breaker. Each refuses malformed bytes with an
 // error value, so the accepted outcome is exit 0 with a summary on stdout.
 // Exit 2 is a usage or read error.
 
@@ -1213,10 +1215,65 @@ function hyphen_summary(raw: u8[]): string {
   }
 }
 
+// `it` with the item of the two bytes `k` and `v`. A glue item shrinks by
+// its width at the most, and a box as wide as its hyphen follows each
+// hyphen. Thus a longer line is never a better fit than a line that is too
+// long, which is the condition for the algorithm to find the least total.
+function paragraph_item(own it: paragraph.Items, k: i32, v: i32): paragraph.Items {
+  let costs = [0, 50, -50, 10000, -10000, 500, 9999, -9999];
+  let kind = k % 8;
+  let wide = v >> 4 & 3;
+  if (kind < 3) {
+    return it.box(1 + (v & 15));
+  }
+  if (kind < 5) {
+    let shrink = v >> 3 & 3;
+    return it.glue(v & 7, v >> 5, if (shrink > (v & 7)) { v & 7 } else { shrink });
+  }
+  if (kind == 5) {
+    return it.penalty(costs[v & 7]);
+  }
+  if (kind == 6) {
+    return it.hyphen(wide, costs[v & 3]).box(wide + 1 + (v >> 6));
+  }
+  return if ((v & 1) == 1) { it.fil(v >> 1 & 7) } else { it.explicit_hyphen(wide, costs[v >> 1 & 3]).box(wide + 1 + (v >> 6)) };
+}
+
+// The parameters of the line breaker for the bits of the second byte of an
+// input.
+function paragraph_options(bits: i32): paragraph.Options {
+  let tolerances = [200, 100, 1000, 10000];
+  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 } };
+}
+
+// The first byte of an input is the width of a line, and the second byte
+// has a bit for each choice of the parameters. Each two bytes after them
+// are an item.
+function paragraph_summary(raw: u8[]): string {
+  let width = if (raw.len() > 0) { raw[0] as i32 } else { 40 };
+  let bits = if (raw.len() > 1) { raw[1] as i32 } else { 0 };
+  let o = paragraph_options(bits);
+  let it = paragraph.items();
+  let i = 2;
+  while (i + 1 < raw.len()) {
+    it = paragraph_item(it, raw[i] as i32, raw[i + 1] as i32);
+    i += 2;
+  }
+  if ((bits & 128) == 0) {
+    it = it.finish();
+  }
+  let p = paragraph.lines_shaped(it, if ((bits & 16) != 0) { [width + 7, width] } else { [width] }, o);
+  let out = "paragraph pass " + p.pass.to_string() + " demerits " + p.demerits.to_string() + " lines";
+  for l in p.lines {
+    out = out + " " + l.from.to_string() + "-" + l.to.to_string() + ":" + l.badness.to_string() + ":" + l.fill.to_string() + ":" + ((l.ratio * 1000.0) as i32).to_string();
+  }
+  return out;
+}
+
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|url|utf8|hyphen FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|tzif|csv|pdf|json|url|utf8|hyphen|paragraph FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -1379,6 +1436,10 @@ function main(): i32 {
   }
   if (av[1] == "hyphen") {
     print(hyphen_summary(raw));
+    return 0;
+  }
+  if (av[1] == "paragraph") {
+    print(paragraph_summary(raw));
     return 0;
   }
   eprint("stdparse: unknown reader " + av[1]);

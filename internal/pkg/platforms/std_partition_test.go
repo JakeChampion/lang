@@ -422,6 +422,7 @@ var stdlibModuleReach = map[string]string{
 	"std/ordmap":                              "",
 	"std/ordset":                              "",
 	"std/pagetable":                           "privileged",
+	"std/paragraph":                           "",
 	"std/path":                                "",
 	"std/pcre":                                "",
 	"std/pcre/scriptdata":                     "",

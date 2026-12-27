@@ -110,6 +110,10 @@ The `std/utf8` and `std/unicode` modules describe code-point and text operations
 `p.breaks(word)` gives the byte offsets of the breaks, and `p.hyphenated(word, mark)` gives the word with a mark at each break.
 `std/hyphen/en_us` has the patterns of American English.
 
+`std/paragraph` breaks a paragraph into lines with the algorithm of TeX, which gives a cost to each possible line and finds the least total.
+A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.lines(it, width, o)` gives the same lines as TeX.
+`paragraph.lines_shaped(it, widths, o)` takes a width for each line.
+
 `i64.parse_i64(text)` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
 It accepts an optional sign and the full signed 64-bit range.
 Errors distinguish empty input, an invalid digit offset, and overflow.

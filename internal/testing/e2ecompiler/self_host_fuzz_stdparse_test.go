@@ -113,6 +113,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdCSV", stdparse, "csv", csvSeeds, csvRoundTrips, false},
 	{"FuzzSelfHostStdPDF", stdparse, "pdf", pdfSeeds, nil, false},
 	{"FuzzSelfHostStdHyphen", stdparse, "hyphen", hyphenSeeds, hyphenAgreesWithGo, false},
+	{"FuzzSelfHostStdParagraph", stdparse, "paragraph", paragraphSeeds, paragraphAgreesWithGo, false},
 	{"FuzzSelfHostToml", "pkg_fuzz_run", "toml", tomlSeeds, nil, false},
 	{"FuzzSelfHostLock", "pkg_fuzz_run", "lock", lockSeeds, nil, false},
 	{"FuzzSelfHostIndex", "pkg_fuzz_run", "index", indexSeeds, nil, false},
