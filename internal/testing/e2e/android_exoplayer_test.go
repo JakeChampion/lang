@@ -21,6 +21,7 @@ func TestAndroidExoplayer(t *testing.T) {
 	const src = `import "std/android/exoplayer";
 import "std/android/handler";
 import "std/android/player";
+import "std/jni";
 function of(l: usize, h: usize, s: usize, slot: i32): exoplayer.Player {
   return exoplayer.Player { listener: l, handler: handler.Handler { ref: h }, state: s, slot: slot };
 }
@@ -80,13 +81,13 @@ pub function act(ctx: usize, l: usize, h: usize, s: usize, slot: i32, what: i32)
   return 1i64;
 }
 pub function on_message(e: usize, l: usize, m: usize): u8 {
-  return exoplayer.handle(e, l, m);
+  return exoplayer.handle(jni.Env { ptr: e }, l, m);
 }
 pub function on_events(e: usize, l: usize, x: usize, ev: usize): void {
-  exoplayer.events(e, l, x, ev);
+  exoplayer.events(jni.Env { ptr: e }, l, x, ev);
 }
 pub function on_cues(e: usize, l: usize, g: usize): void {
-  exoplayer.cues(e, l, g);
+  exoplayer.cues(jni.Env { ptr: e }, l, g);
 }
 // The size, the red and the alpha of the first pixel, and the box of the
 // one image cue, or the number of cues.
@@ -502,6 +503,7 @@ int main(int argc, char **argv) {
 func TestAndroidExoplayerOutput(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/exoplayer";
+import "std/jni";
 pub function types(ctx: usize): i32 {
   let t = exoplayer.passthrough_types(ctx);
   let eac3 = if (t.contains("audio/eac3")) { 10 } else { 0 };

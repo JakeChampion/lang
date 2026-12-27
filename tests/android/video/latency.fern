@@ -2,6 +2,7 @@
 // its first frame, with and without the low-latency fields of `Config`.
 import "std/android/video";
 import "std/android/video/capabilities";
+import "std/jni";
 import "std/video/frame";
 import "std/log";
 import "std/clock";
@@ -61,7 +62,7 @@ function drain(encoder: video.Encoder, own stream: Stream): Result[Stream, frame
 
 // The packets of an AVC encoder for `FRAMES` gray frames. MediaCodec gives
 // them in Annex B, with the parameter sets in a codec-config packet.
-function encode(env: usize, api: i32, format: frame.Format): Result[video.Packet[], frame.VideoError] {
+function encode(env: jni.Env, api: i32, format: frame.Format): Result[video.Packet[], frame.VideoError] {
   let config = video.default_encoder_config(video.H264, format, 200000, 30);
   let infos = capabilities.discover(env, api, video.encoder_request(config), capabilities.default_limits())?;
   let selected = match (video.select_encoder(config, infos, capabilities.PreferHardware, frame.default_limits())) {
@@ -133,7 +134,7 @@ pub struct Measurement { name: string, feature: boolean, inputs: i32, held_all: 
 
 // The number of access units that the decoder takes before its first frame.
 // `held_all` is true when the decoder gives no frame for the whole stream.
-function measure(env: usize, api: i32, format: frame.Format, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
+function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
   let base = video.default_config(video.H264, format, [], []);
   let config = video.Config { ...base, low_latency: low, realtime: low };
   let selected = match (video.open_preferred(env, api, config, 0 as usize, frame.default_limits())) {
@@ -154,12 +155,12 @@ function measure(env: usize, api: i32, format: frame.Format, packets: [video.Pac
   return Ok(Measurement { name: selected.info.name, feature: selected.info.low_latency, inputs: inputs, held_all: true });
 }
 
-pub function check(env: usize, api: i32): Result[void, frame.VideoError] {
+pub function check(env: jni.Env, api: i32): Result[void, frame.VideoError] {
   return check_at(env, api, frame.Format { width: SIDE, height: SIDE }, "videotest: latency");
 }
 
 // The measurement with no low-latency field, then the one with the fields.
-pub function measured(env: usize, api: i32, format: frame.Format): Result[Measurement[], frame.VideoError] {
+pub function measured(env: jni.Env, api: i32, format: frame.Format): Result[Measurement[], frame.VideoError] {
   let packets = encode(env, api, format)?;
   let out: Measurement[] = [];
   for low in [false, true] {
@@ -173,7 +174,7 @@ pub function measured(env: usize, api: i32, format: frame.Format): Result[Measur
 }
 
 // Each log line starts with `label`.
-pub function check_at(env: usize, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
+pub function check_at(env: jni.Env, api: i32, format: frame.Format, label: string): Result[void, frame.VideoError] {
   let ms = measured(env, api, format)?;
   for i in 0..ms.len() {
     let m = ms[i];

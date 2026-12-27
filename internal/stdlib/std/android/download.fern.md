@@ -190,7 +190,7 @@ Each operation holds its local references in one frame and releases the global c
 
 ```fern
 <<helpers>>=
-struct Session { e: usize, app: bindings.Context, c: bindings.Classes }
+struct Session { e: jni.Env, app: bindings.Context, c: bindings.Classes }
 
 function session(ctx: usize): Option[Session] {
   let e = android.env(ctx);
@@ -221,7 +221,7 @@ function manager_of(s: Session): Result[bindings.DownloadManager, jni.JavaError]
   return Ok(bindings.DownloadManager { ref: service.ref });
 }
 
-function ids_of(e: usize, input: i64[]): Result[jni.Object, jni.JavaError] {
+function ids_of(e: jni.Env, input: i64[]): Result[jni.Object, jni.JavaError] {
   let ids = jni.new_long_array(e, input.len());
   jni.check(e)?;
   jni.set_long_array_region(e, ids, 0, input);

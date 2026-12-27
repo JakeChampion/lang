@@ -1448,6 +1448,34 @@ function jni_fern_type(t: string): string {
   return "usize";
 }
 
+// The field of the handle type `t`, or None: a handle is a struct with one
+// field, which is a usize. A @jni function can take one in place of a usize,
+// and the wrapper of the function makes it.
+function handle_field(structs: ast.StructDecl[], t: string): Option[string] {
+  for sd in structs {
+    if (sd.name == t && sd.fields.len() == 1 && sd.fields[0].type_name == "usize" && sd.type_params.len() == 0 && sd.enum_owner == "") {
+      return Some(sd.fields[0].name);
+    }
+  }
+  return None;
+}
+
+// True when `t` is a handle with the name Env, such as the one of std/jni.
+function jni_env_handle(structs: ast.StructDecl[], t: string): boolean {
+  return (t == "Env" || util.has_mangled_tail(t, "Env")) && handle_field(structs, t).is_some();
+}
+
+// True when `t` can hold a reference to a Java object.
+function jni_ref_type(structs: ast.StructDecl[], t: string): boolean {
+  return t == "usize" || handle_field(structs, t).is_some() && !jni_env_handle(structs, t);
+}
+
+// True when the Fern type `t` fits the Java type `java`.
+function jni_type_fits(structs: ast.StructDecl[], t: string, java: string): boolean {
+  let want = jni_fern_type(java);
+  return t == want || want == "usize" && jni_ref_type(structs, t);
+}
+
 // The expression `e` extended from the width of Java type `t` to 32 bits.
 // The C ABIs do not specify the bits above a narrow argument or result.
 function jni_extend(t: string, e: string): string {
@@ -1536,32 +1564,32 @@ function java_decl(class: string, decl: string): JavaDecl {
 }
 
 // Why the Fern signature of `f` does not fit the Java declaration `jd`, or "".
-function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl): string {
+function jni_signature_refusal(f: ast.FuncDecl, jd: JavaDecl, structs: ast.StructDecl[]): string {
   if (f.params.len() != jd.types.len() + 2) {
     return "it takes the JNIEnv*, the jobject or jclass and " + util.i32_to_string(jd.types.len()) + " arguments, so it needs " + util.i32_to_string(jd.types.len() + 2) + " parameters (it has " + util.i32_to_string(f.params.len()) + ")";
   }
-  if (f.params[0].type_name != "usize" || f.params[1].type_name != "usize") {
-    return "the JNIEnv* and the jobject or jclass come first, each as usize";
+  if (f.params[0].type_name != "usize" && !jni_env_handle(structs, f.params[0].type_name) || !jni_ref_type(structs, f.params[1].type_name)) {
+    return "the JNIEnv* comes first, as jni.Env or usize, and then the jobject or jclass, as usize or a struct with one usize field";
   }
   for k in 0..jd.types.len() {
     let p = f.params[k + 2];
-    if (p.type_name != jni_fern_type(jd.types[k])) {
-      return "parameter " + p.name + " is " + p.type_name + ", but the Java " + jd.types[k] + " needs " + jni_fern_type(jd.types[k]);
+    if (!jni_type_fits(structs, p.type_name, jd.types[k])) {
+      return "parameter " + p.name + " is " + util.demangle(p.type_name) + ", but the Java " + jd.types[k] + " needs " + jni_fern_type(jd.types[k]);
     }
   }
   let ret = f.ret_type;
   if (ret == "void") {
     ret = "";
   }
-  if (ret != jni_fern_type(jd.result)) {
-    return "the result is " + f.ret_type + ", but the Java " + jd.result + " needs " + jni_fern_type(jd.result);
+  if (!jni_type_fits(structs, ret, jd.result)) {
+    return "the result is " + util.demangle(f.ret_type) + ", but the Java " + jd.result + " needs " + jni_fern_type(jd.result);
   }
   return "";
 }
 
 // The JNI method of `f`, or a refusal: the Java declaration must parse, and
 // each Fern type must have the width of its Java type.
-function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMethod, string) {
+function jni_method(f: ast.FuncDecl, class_text: string, decl: string, structs: ast.StructDecl[]): (JniMethod, string) {
   let head = java_class_head(class_text);
   if (!head.ok) {
     return jni_bad(f, "the class \"" + class_text + "\" " + head.why);
@@ -1571,7 +1599,7 @@ function jni_method(f: ast.FuncDecl, class_text: string, decl: string): (JniMeth
   if (!jd.ok) {
     return jni_bad(f, "the declaration \"" + decl + "\" is not \"[static] result name(type, ...)\"");
   }
-  let bad = jni_signature_refusal(f, jd);
+  let bad = jni_signature_refusal(f, jd, structs);
   if (bad.len() > 0) {
     return jni_bad(f, bad);
   }
@@ -1629,7 +1657,7 @@ pub function jni_methods(m: parser.Module): (JniMethod[], string) {
         let none: JniMethod[] = [];
         return (none, "@jni " + b.func_name + ": no such function");
       };
-      let (jm, bad) = jni_method(m.funcs[k], b.iface, b.wit);
+      let (jm, bad) = jni_method(m.funcs[k], b.iface, b.wit, m.structs);
       if (bad.len() > 0) {
         let none: JniMethod[] = [];
         return (none, bad);
@@ -1700,14 +1728,37 @@ function jni_overload_symbols(methods: JniMethod[], short: string[]): (JniMethod
   return (out, "");
 }
 
-// The call of the Fern function of `jm`, with each Java argument extended.
-function jni_call(jm: JniMethod): string {
+// The call of the Fern function of `jm`, with each Java argument extended,
+// and each handle made from its usize or read back to it.
+function jni_call(jm: JniMethod, structs: ast.StructDecl[]): string {
   let f = jm.func;
-  let args = f.params[0].name + ", " + f.params[1].name;
-  for k in 0..jm.types.len() {
-    args = args + ", " + jni_extend(jm.types[k], f.params[k + 2].name);
+  let args = "";
+  for k in 0..f.params.len() {
+    let p = f.params[k];
+    if (k > 0) {
+      args += ", ";
+    }
+    if let Some(field) = handle_field(structs, p.type_name) {
+      args = args + p.type_name + " { " + field + ": " + p.name + " }";
+    } else if (k < 2) {
+      args += p.name;
+    } else {
+      args += jni_extend(jm.types[k - 2], p.name);
+    }
   }
-  return f.name + "(" + args + ")";
+  let call = f.name + "(" + args + ")";
+  if let Some(field) = handle_field(structs, f.ret_type) {
+    return call + "." + field;
+  }
+  return jni_extend(jm.result, call);
+}
+
+// The type of a value of type `t` in the C ABI.
+function jni_abi_type(structs: ast.StructDecl[], t: string): string {
+  if (handle_field(structs, t).is_some()) {
+    return "usize";
+  }
+  return t;
 }
 
 // Each JNI method becomes a C-ABI export named by its JNI symbol, which
@@ -1724,11 +1775,11 @@ pub function jni_wrappers(m: parser.Module, methods: JniMethod[]): parser.Module
       if (decl.len() > 0) {
         decl += ", ";
       }
-      decl = decl + p.name + ": " + p.type_name;
+      decl = decl + p.name + ": " + jni_abi_type(m.structs, p.type_name);
     }
-    let call = jni_call(jm);
+    let call = jni_call(jm, m.structs);
     if (f.ret_type.len() > 0 && f.ret_type != "void") {
-      src = src + "pub function " + jm.symbol + "(" + decl + "): " + f.ret_type + " {\n  return " + jni_extend(jm.result, call) + ";\n}\n";
+      src = src + "pub function " + jm.symbol + "(" + decl + "): " + jni_abi_type(m.structs, f.ret_type) + " {\n  return " + call + ";\n}\n";
     } else {
       src = src + "pub function " + jm.symbol + "(" + decl + "): void {\n  " + call + ";\n}\n";
     }

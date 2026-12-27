@@ -20,7 +20,7 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 @jni("dev.fern.nfctest.Echo implements android.os.Handler$Callback", "boolean handleMessage(android.os.Message)")
-pub function echo(env: usize, thiz: usize, msg: usize): u8 {
+pub function echo(env: jni.Env, thiz: usize, msg: usize): u8 {
   if let Ok(cmd) = handler.command(env, msg) {
     log.warn("nfctest: thread got " + cmd.what.to_string() + " " + cmd.arg.to_string());
   }

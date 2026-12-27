@@ -18,42 +18,43 @@ import "testing"
 func TestAndroidIme(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/ime";
+import "std/jni";
 const KEYS: string = "dev.fern.imetest.Keys";
 pub function make(e: usize, service: usize): usize {
-  return ime.input_view(e, service, "dev.fern.imetest.Board", 240, 0 as usize);
+  return ime.input_view(jni.Env { ptr: e }, service, "dev.fern.imetest.Board", 240, 0 as usize);
 }
 pub function on_start(e: usize, service: usize, info: usize, restarting: i32): void {
-  ime.started(e, service, info, restarting as u8);
+  ime.started(jni.Env { ptr: e }, service, info, restarting as u8);
 }
 pub function on_finish(e: usize): void {
-  ime.finished(e);
+  ime.finished(jni.Env { ptr: e });
 }
 pub function on_config(e: usize, service: usize, config: usize): void {
-  ime.configured(e, service, config);
+  ime.configured(jni.Env { ptr: e }, service, config);
 }
 pub function on_destroy(e: usize, service: usize): void {
-  ime.destroyed(e, service);
+  ime.destroyed(jni.Env { ptr: e }, service);
 }
 pub function on_message(e: usize, service: usize, msg: usize): i32 {
-  return ime.message(e, service, msg) as i32;
+  return ime.message(jni.Env { ptr: e }, service, msg) as i32;
 }
 pub function on_surface(e: usize, view: usize, holder: usize): void {
-  ime.surface_created(e, view, holder);
+  ime.surface_created(jni.Env { ptr: e }, view, holder);
 }
 pub function on_size(e: usize, view: usize, holder: usize, width: i32, height: i32): void {
-  ime.surface_changed(e, view, holder, 1, width, height);
+  ime.surface_changed(jni.Env { ptr: e }, view, holder, 1, width, height);
 }
 pub function on_gone(e: usize, view: usize, holder: usize): void {
-  ime.surface_destroyed(e, view, holder);
+  ime.surface_destroyed(jni.Env { ptr: e }, view, holder);
 }
 pub function on_measure(e: usize, view: usize, width_spec: i32): void {
-  ime.measured(e, view, width_spec, 0);
+  ime.measured(jni.Env { ptr: e }, view, width_spec, 0);
 }
 pub function on_insets(e: usize, view: usize, insets: usize): usize {
-  return ime.insets(e, view, insets);
+  return ime.insets(jni.Env { ptr: e }, view, insets);
 }
 pub function on_touch(e: usize, view: usize, motion: usize): i32 {
-  return ime.touched(e, view, motion) as i32;
+  return ime.touched(jni.Env { ptr: e }, view, motion) as i32;
 }
 function flag(on: boolean): i32 {
   return if (on) { 1 } else { 0 };

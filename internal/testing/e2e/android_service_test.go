@@ -9,6 +9,7 @@ import "testing"
 // level 29 and the setAuthenticationRequired of API level 31.
 func TestAndroidService(t *testing.T) {
 	const src = `import "std/android/service";
+import "std/jni";
 
 const CLASS: string = "dev.fern.app.Keep";
 
@@ -51,7 +52,7 @@ pub function halt(ctx: usize): void {
 }
 
 pub function on_command(e: usize, svc: usize, intent: usize): i32 {
-  return service.command_media(e, svc, intent, notice(), []);
+  return service.command_media(jni.Env { ptr: e }, svc, intent, notice(), []);
 }
 `
 	const check = `#include <assert.h>

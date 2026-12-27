@@ -16,7 +16,7 @@ The first activity has the launch mode `singleTask`. If it already runs, Android
 
 ```
 @jni("dev.fern.reader.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 ```
@@ -92,8 +92,8 @@ pub struct Intent { held: usize }
 
 // Starts a local frame, or is false when an exception waits or the frame
 // cannot start.
-function begin(e: usize): boolean {
-  if (e == 0 as usize) {
+function begin(e: jni.Env): boolean {
+  if (e.is_null()) {
     return false;
   }
   let pending = jni.exception_occurred(e);
@@ -104,13 +104,13 @@ function begin(e: usize): boolean {
   return jni.push_local_frame(e, 16);
 }
 
-function end(e: usize): void {
+function end(e: jni.Env): void {
   jni.pop_local_frame(e, 0 as usize);
 }
 
 // The onNewIntent of the activity `activity`: the Java Intent `intent` is
 // now the intent of the activity, and the loop gets an event about it.
-pub function arrived(e: usize, activity: usize, intent: usize): void {
+pub function arrived(e: jni.Env, activity: usize, intent: usize): void {
   if (intent == 0 as usize || !begin(e)) {
     return;
   }
@@ -224,7 +224,7 @@ pub function current_extra(ctx: usize, name: string): string {
 
 // The string that `read` gets from the intent `i`, or "" when the intent
 // has none.
-function text_of(ctx: usize, i: Intent, read: (usize, bindings.IntentClass, bindings.Intent) => Result[string, jni.JavaError]): string {
+function text_of(ctx: usize, i: Intent, read: (jni.Env, bindings.IntentClass, bindings.Intent) => Result[string, jni.JavaError]): string {
   let e = android.env(ctx);
   if (!begin(e)) {
     return "";
@@ -243,35 +243,35 @@ function text_of(ctx: usize, i: Intent, read: (usize, bindings.IntentClass, bind
 // The action of the intent `i`, such as "android.intent.action.VIEW", or
 // "" when it has none.
 pub function action(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: usize, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_action(e, x));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_action(e, x));
 }
 
 // The data of the intent `i` as the text of a URI, such as
 // "https://example.com/a" or "content://media/1", or "" when it has none.
 pub function data(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: usize, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_data_string(e, x));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_data_string(e, x));
 }
 
 // The MIME type that the sender gave the intent `i`, or "" when it gave
 // none. An intent with data of the content scheme can have no type here.
 pub function mime(ctx: usize, i: Intent): string {
-  return text_of(ctx, i, (e: usize, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x));
 }
 
 // The string extra `name` of the intent `i`, such as
 // "android.intent.extra.TEXT", or "" when it has no string with that name.
 pub function extra(ctx: usize, i: Intent, name: string): string {
-  return text_of(ctx, i, (e: usize, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_string_extra(e, x, name));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_string_extra(e, x, name));
 }
 
 // The URI extra `name` of the intent `i` as text, such as the
 // "android.intent.extra.STREAM" of a file that another app shares, or ""
 // when it has no such extra.
 pub function extra_uri(ctx: usize, i: Intent, name: string): string {
-  return text_of(ctx, i, (e: usize, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => uri_text(e, c, x, name));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => uri_text(e, c, x, name));
 }
 
-function uri_text(e: usize, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
+function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
   let got = c.get_parcelable_extra(e, x, name)?;
   if (got.is_null()) {
     return Ok("");
@@ -323,7 +323,7 @@ pub function open(ctx: usize, uri: string): Option[i32] {
   };
 }
 
-function descriptor(e: usize, c: bindings.Classes, app: bindings.Context, uri: string): Result[i32, jni.JavaError] {
+function descriptor(e: jni.Env, c: bindings.Classes, app: bindings.Context, uri: string): Result[i32, jni.JavaError] {
   let resolver = c.context.get_content_resolver(e, app)?;
   let parsed = c.uri.parse(e, uri)?;
   if (resolver.is_null() || parsed.is_null()) {
@@ -352,7 +352,7 @@ pub function browse(ctx: usize, uri: string): boolean {
   return sent(e, c, bindings.Activity { ref: android.activity_object(ctx) }, uri).unwrap_or(false);
 }
 
-function sent(e: usize, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[boolean, jni.JavaError] {
+function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri: string): Result[boolean, jni.JavaError] {
   let parsed = c.uri.parse(e, uri)?;
   if (parsed.is_null()) {
     return Ok(false);
@@ -385,7 +385,7 @@ pub function start(ctx: usize, action: string, uri: string, extras: [Extra]): bo
   return asked(e, c, bindings.Activity { ref: android.activity_object(ctx) }, action, uri, extras).unwrap_or(false);
 }
 
-function asked(e: usize, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[boolean, jni.JavaError] {
+function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, action: string, uri: string, extras: [Extra]): Result[boolean, jni.JavaError] {
   let parsed = bindings.Uri { ref: 0 as usize };
   if (uri != "") {
     parsed = c.uri.parse(e, uri)?;
@@ -421,7 +421,7 @@ pub function share(ctx: usize, text: string): boolean {
   return offered(e, c, bindings.Activity { ref: android.activity_object(ctx) }, text).unwrap_or(false);
 }
 
-function offered(e: usize, c: bindings.Classes, activity: bindings.Activity, text: string): Result[boolean, jni.JavaError] {
+function offered(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, text: string): Result[boolean, jni.JavaError] {
   let intent = c.intent.new(e, "android.intent.action.SEND", bindings.Uri { ref: 0 as usize })?;
   let typed = c.intent.set_type(e, intent, "text/plain")?;
   let filled = c.intent.put_extra_string_string(e, intent, "android.intent.extra.TEXT", text)?;

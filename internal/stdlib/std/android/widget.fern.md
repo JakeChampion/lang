@@ -61,7 +61,7 @@ const FIRST_ITEM: i32 = 2130968576;
 const PENDING_FLAGS: i32 = 201326592;
 
 // The action of the Intent that Android sent, or "".
-pub function action(e: usize, intent: usize): string {
+pub function action(e: jni.Env, intent: usize): string {
   if (intent == 0 as usize || !jni.push_local_frame(e, 32)) {
     return "";
   }
@@ -73,13 +73,13 @@ pub function action(e: usize, intent: usize): string {
   return c.get_action(e, bindings.Intent { ref: intent }).unwrap_or("");
 }
 
-function set_text(e: usize, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[void, jni.JavaError] {
+function set_text(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, item: i32, text: string): Result[void, jni.JavaError] {
   let label = jni.checked_string(e, text)?;
   defer jni.delete_local_ref(e, label);
   return c.remote_views.set_text_view_text(e, views, FIRST_ITEM + item, jni.Object { ref: label });
 }
 
-function broadcast_button(e: usize, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[void, jni.JavaError] {
+function broadcast_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, item: i32, name: string): Result[void, jni.JavaError] {
   let intent = c.intent.new_string(e, name)?;
   defer jni.delete_local_ref(e, intent.ref);
   let aimed = c.intent.set_class_name(e, intent, package, provider)?;
@@ -92,7 +92,7 @@ function broadcast_button(e: usize, c: bindings.Classes, views: bindings.RemoteV
   return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
 }
 
-function launch_button(e: usize, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, request: i32, intent: bindings.Intent): Result[void, jni.JavaError] {
+function launch_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, request: i32, intent: bindings.Intent): Result[void, jni.JavaError] {
   let pending = c.pending_intent.get_activity(e, context, request, intent, PENDING_FLAGS)?;
   if (pending.is_null()) {
     return Ok(());
@@ -101,7 +101,7 @@ function launch_button(e: usize, c: bindings.Classes, views: bindings.RemoteView
   return c.remote_views.set_on_click_pending_intent(e, views, FIRST_ITEM + item, pending);
 }
 
-function action_button(e: usize, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, launch: bindings.Intent, name: string): Result[void, jni.JavaError] {
+function action_button(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, item: i32, launch: bindings.Intent, name: string): Result[void, jni.JavaError] {
   let intent = c.intent.new_intent(e, launch)?;
   defer jni.delete_local_ref(e, intent.ref);
   let aimed = c.intent.set_action(e, intent, name)?;
@@ -109,7 +109,7 @@ function action_button(e: usize, c: bindings.Classes, views: bindings.RemoteView
   return launch_button(e, c, views, context, item, 128 + item, intent);
 }
 
-function populate(e: usize, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, look: Look): Result[boolean, jni.JavaError] {
+function populate(e: jni.Env, c: bindings.Classes, views: bindings.RemoteViews, context: bindings.Context, package: string, provider: string, look: Look): Result[boolean, jni.JavaError] {
   for pair in look.texts {
     let (item, text) = pair;
     set_text(e, c, views, item, text)?;
@@ -137,7 +137,7 @@ function populate(e: usize, c: bindings.Classes, views: bindings.RemoteViews, co
   return Ok(true);
 }
 
-function update(e: usize, c: bindings.Classes, context: bindings.Context, provider: string, look: Look): Result[boolean, jni.JavaError] {
+function update(e: jni.Env, c: bindings.Classes, context: bindings.Context, provider: string, look: Look): Result[boolean, jni.JavaError] {
   let package = c.context.get_package_name(e, context)?;
   let views = c.remote_views.new(e, package, LAYOUT)?;
   let ready = populate(e, c, views, context, package, provider, look)?;
@@ -154,7 +154,7 @@ function update(e: usize, c: bindings.Classes, context: bindings.Context, provid
 }
 
 // Shows the layout on every widget for the given provider.
-pub function show(e: usize, context: usize, provider: string, look: Look): boolean {
+pub function show(e: jni.Env, context: usize, provider: string, look: Look): boolean {
   if (context == 0 as usize || !jni.push_local_frame(e, 32)) {
     return false;
   }

@@ -21,7 +21,7 @@ pub function set_at(ctx: usize): void { set_field_at(ctx, "xyz", 1); }
 pub function show_lines(ctx: usize): void { show_field(ctx, "a", INPUT_LINES, 6); }
 pub function hide(ctx: usize): void { hide_field(ctx); }
 pub function pump(ctx: usize): i32 { unsafe { return on_ui_request(Context.c_load_ui_read(ctx), 1, ctx); } }
-pub function changed(env: usize, thiz: usize, editable: usize): void { text_changed(env, thiz, editable); }
+pub function changed(env: usize, thiz: usize, editable: usize): void { text_changed(jni.Env { ptr: env }, thiz, editable); }
 `
 	const check = `#include <poll.h>
 #include <stdint.h>

@@ -17,7 +17,7 @@ pub struct ContextClass { class: jni.Class, id_get_application_context: jni.Meth
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_application_context = jni.get_method_id(e, class, "getApplicationContext", "()Landroid/content/Context;");
   jni.check_lookup(e, class)?;
@@ -31,12 +31,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getApplicationContext()Landroid/content/Context;
-pub function (c: ContextClass) get_application_context(e: usize, self: Context): Result[Context, jni.JavaError] {
+pub function (c: ContextClass) get_application_context(e: jni.Env, self: Context): Result[Context, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_application_context, args);
   jni.free_buffer(args);
@@ -45,7 +45,7 @@ pub function (c: ContextClass) get_application_context(e: usize, self: Context):
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
-pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
@@ -54,7 +54,7 @@ pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result
 }
 
 // android.content.Context.registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
-pub function (c: ContextClass) register_receiver(e: usize, self: Context, a0: BroadcastReceiver, a1: IntentFilter): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver, a1: IntentFilter): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -65,7 +65,7 @@ pub function (c: ContextClass) register_receiver(e: usize, self: Context, a0: Br
 }
 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
-pub function (c: ContextClass) unregister_receiver(e: usize, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
+pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
@@ -90,13 +90,13 @@ pub struct BroadcastReceiverClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function broadcast_receiver_class(e: usize): Result[BroadcastReceiverClass, jni.JavaError] {
+pub function broadcast_receiver_class(e: jni.Env): Result[BroadcastReceiverClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/BroadcastReceiver")?;
   return Ok(BroadcastReceiverClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BroadcastReceiverClass) release(e: usize): void {
+pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -116,7 +116,7 @@ pub struct IntentFilterClass { class: jni.Class, id_new: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function intent_filter_class(e: usize): Result[IntentFilterClass, jni.JavaError] {
+pub function intent_filter_class(e: jni.Env): Result[IntentFilterClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/IntentFilter")?;
   let id_new = jni.get_method_id(e, class, "<init>", "(Ljava/lang/String;)V");
   jni.check_lookup(e, class)?;
@@ -124,12 +124,12 @@ pub function intent_filter_class(e: usize): Result[IntentFilterClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentFilterClass) release(e: usize): void {
+pub function (c: IntentFilterClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.IntentFilter.<init>(Ljava/lang/String;)V
-pub function (c: IntentFilterClass) new(e: usize, a0: string): Result[IntentFilter, jni.JavaError] {
+pub function (c: IntentFilterClass) new(e: jni.Env, a0: string): Result[IntentFilter, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -156,7 +156,7 @@ pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
+pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -164,12 +164,12 @@ pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: usize): void {
+pub function (c: ClassClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
-pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
+pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
@@ -193,7 +193,7 @@ pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, class)?;
@@ -201,12 +201,12 @@ pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: usize): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
-pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -221,7 +221,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
 pub struct Classes { context: ContextClass, broadcast_receiver: BroadcastReceiverClass, intent_filter: IntentFilterClass, class: ClassClass, class_loader: ClassLoaderClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -234,7 +234,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -249,7 +249,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.broadcast_receiver.release(e);
   c.intent_filter.release(e);

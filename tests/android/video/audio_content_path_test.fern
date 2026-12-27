@@ -6,11 +6,12 @@ import "./app_window_check";
 import "./app_paused_start_check";
 import "std/android/video/source";
 import "std/io";
+import "std/jni";
 import "std/video/frame";
 import "std/result";
 
 @import("libandroid.so", "mock_source_env")
-function env(): usize;
+function env(): jni.Env;
 
 @import("libandroid.so", "mock_source_context")
 function context(): usize;

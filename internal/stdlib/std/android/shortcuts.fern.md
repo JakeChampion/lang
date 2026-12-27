@@ -46,7 +46,7 @@ The intent of a shortcut names the activity of the app as its component. The mod
 // person sees, and the action of the intent that it starts the app with.
 pub struct Shortcut { id: string, label: string, action: string }
 
-function build_item(e: usize, c: bindings.Classes, activity: bindings.Activity, item: Shortcut): Result[bindings.ShortcutInfo, jni.JavaError] {
+function build_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, item: Shortcut): Result[bindings.ShortcutInfo, jni.JavaError] {
   let intent = c.intent.new(e, item.action)?;
   let component = c.activity.get_component_name(e, activity)?;
   let aimed = c.intent.set_component(e, intent, component)?;
@@ -58,7 +58,7 @@ function build_item(e: usize, c: bindings.Classes, activity: bindings.Activity, 
   return c.shortcut_info_builder.build(e, pointed);
 }
 
-function append_item(e: usize, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[boolean, jni.JavaError] {
+function append_item(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, list: bindings.ArrayList, item: Shortcut): Result[boolean, jni.JavaError] {
   if (!jni.push_local_frame(e, 32)) {
     return Ok(false);
   }
