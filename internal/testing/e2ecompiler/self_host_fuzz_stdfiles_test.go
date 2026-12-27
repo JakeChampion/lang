@@ -472,6 +472,7 @@ func cssSeeds(testing.TB) [][]byte {
 		"p{a:1}.b{a:2!important}#b{a:3}div p{a:4}.a>p+p{a:5}body.c li~li.a{a:6}*{a:7}ul p,html a[href]{a:8}p,.b,#a{a:9}.z p{a:10}a:not(.c){a:11}",
 		"@media (width>=30em) and (not (height<10px)){p{a:1}}@media print,(orientation:landscape){li{a:2}}@media not all{a{a:3}}@media ((((x)))) or (color){div{a:4}}",
 		"@supports (a:b) and ((c:d) or (not (e:fg))){p{a:1}}@supports selector(a>b){li{a:2}}@supports not (x:y){@media screen{a{a:3!important}}}@supports (((({p{a:4}}",
+		"a{b:\";!\";c:'<!>!'}[d='>!']{e:\"}!\"}",
 	} {
 		seeds = append(seeds, []byte(s))
 	}

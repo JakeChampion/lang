@@ -1515,19 +1515,32 @@ function css_declaration_rereads(d: css.Declaration): boolean {
   return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
 }
 
-// The rule `r` as text, without the rules of its block, and "!" when a
-// selector or a declaration of the rule changes in a second read.
+// The rule `r` as text, without the rules of its block.
 function css_rule(sheet: css.Stylesheet, r: i32): string {
   let out = sheet.name(r) + "[" + sheet.prelude(r) + "]" + sheet.url(r) + "{";
   for d in sheet.declarations(r) {
     out += d.name + "=" + d.value + (if (d.important) { "!important" } else { "" }) + ";";
-    out += if (css_declaration_rereads(d)) { "" } else { "!" };
   }
   for sel in sheet.selectors(r) {
     out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
-    out += if (css_selector_rereads(sheet, sel)) { "" } else { "!" };
   }
   return out + "}";
+}
+
+// Does each selector and each declaration of the rule `r` read again as
+// it is?
+function css_rule_rereads(sheet: css.Stylesheet, r: i32): boolean {
+  for d in sheet.declarations(r) {
+    if (!css_declaration_rereads(d)) {
+      return false;
+    }
+  }
+  for sel in sheet.selectors(r) {
+    if (!css_selector_rereads(sheet, sel)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 // The page that the cascade of a hostile style sheet is for.
@@ -1619,9 +1632,8 @@ function css_summary(raw: u8[]): string {
   while (level.len() > 0) {
     let next: i32[] = [];
     for r in level {
-      let text = css_rule(sheet, r);
-      same = same && !text.contains(">!") && !text.contains(";!");
-      sum = crc32.of((sum.to_string() + text).as_bytes());
+      same = same && css_rule_rereads(sheet, r);
+      sum = crc32.of((sum.to_string() + css_rule(sheet, r)).as_bytes());
       count += 1;
       for inner in sheet.rules_in(r) {
         next = next.append(inner);
