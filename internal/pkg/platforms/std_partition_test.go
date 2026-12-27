@@ -367,6 +367,8 @@ var stdlibModuleReach = map[string]string{
 	"std/keychain":                            "rlimit",
 	"std/jxl":                                 "",
 	"std/kv":                                  "fs",
+	"std/linebreak":                           "",
+	"std/linebreak/table":                     "",
 	"std/linediff":                            "",
 	"std/log":                                 "log",
 	"std/lz4":                                 "",

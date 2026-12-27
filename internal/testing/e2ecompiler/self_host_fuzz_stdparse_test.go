@@ -117,6 +117,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdXML", stdparse, "xml", xmlSeeds, xmlRoundTrips, false},
 	{"FuzzSelfHostStdHyphen", stdparse, "hyphen", hyphenSeeds, hyphenAgreesWithGo, false},
 	{"FuzzSelfHostStdParagraph", stdparse, "paragraph", paragraphSeeds, paragraphAgreesWithGo, false},
+	{"FuzzSelfHostStdLinebreak", stdparse, "linebreak", linebreakSeeds, linebreakAgreesWithGo, false},
 	{"FuzzSelfHostToml", "pkg_fuzz_run", "toml", tomlSeeds, nil, false},
 	{"FuzzSelfHostLock", "pkg_fuzz_run", "lock", lockSeeds, nil, false},
 	{"FuzzSelfHostIndex", "pkg_fuzz_run", "index", indexSeeds, nil, false},
