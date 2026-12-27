@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 31\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 36\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -37,10 +37,11 @@ func TestAndroidAskModules(t *testing.T) {
 	}{
 		{"actions_test.fern", "# pass 5\n"},
 		{"calc_test.fern", "# pass 3\n"},
-		{"markdown_test.fern", "# pass 5\n"},
+		{"document_test.fern", "# pass 3\n"},
+		{"markdown_test.fern", "# pass 6\n"},
 		{"score_test.fern", "# pass 3\n"},
-		{"store_test.fern", "# pass 5\n"},
-		{"tools_test.fern", "# pass 9\n"},
+		{"store_test.fern", "# pass 8\n"},
+		{"tools_test.fern", "# pass 11\n"},
 		{"weather_test.fern", "# pass 3\n"},
 		{"websearch_test.fern", "# pass 5\n"},
 	} {
@@ -160,5 +161,10 @@ func TestAndroidAskApk(t *testing.T) {
 	}
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")
+	}
+	for _, mime := range []string{"text/*", "application/pdf"} {
+		if !bytes.Contains(manifest, utf16le(mime)) {
+			t.Errorf("the manifest does not take a file of the type %s", mime)
+		}
 	}
 }

@@ -3,15 +3,6 @@ import "./ssa";
 import "./ssalive";
 import "./util";
 
-function contains(values: i32[], value: i32): boolean {
-  for v in values {
-    if (v == value) {
-      return true;
-    }
-  }
-  return false;
-}
-
 pub function reachable_blocks(f: ssa.SFunc): boolean[] {
   let at = ssa.block_positions(f);
   let reachable = __alloc_bool(f.blocks.len());
@@ -297,11 +288,19 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
     return err;
   }
   let any = false;
+  // `mark[v]` is `value + 1` while `v` is a dependency of `value`.
+  let mark: i32[] = [];
   for value in 0..f.nvals {
     if (dependencies[value].len() > 0) {
+      if (!any) {
+        mark = __alloc_i32(f.nvals);
+      }
       any = true;
       if (g.defs[value] < 0) {
         return "undefined dependency source";
+      }
+      for dep in dependencies[value] {
+        mark = mark.with(dep, value + 1);
       }
     }
     for dep in dependencies[value] {
@@ -315,7 +314,7 @@ pub function dependencies_error(f: ssa.SFunc, dependencies: i32[][], g: Facts): 
         if (transitive == value) {
           return "cyclic dependency";
         }
-        if (!contains(dependencies[value], transitive)) {
+        if (mark[transitive] != value + 1) {
           return "incomplete dependency closure";
         }
       }

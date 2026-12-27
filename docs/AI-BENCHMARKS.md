@@ -236,6 +236,29 @@ lanes for 32 keys at a time. The tokens of each answer did not change.
 The attention still uses one core, and two query heads each read the keys
 that they share.
 
+The next record is from 2026-12-27, on the same computer, with the same
+prompt and an answer of 24 tokens. Each cell has the two runs of the
+smaller model, or the one run of the larger model.
+
+| Model | Prompt of 1,010 tokens | Its answer |
+| --- | --- | --- |
+| Qwen3-0.6B Q8_0, before | 20.2 and 20.7 | 6.6 and 5.9 |
+| Qwen3-0.6B Q8_0, after | 28.8 and 26.5 | 9.2 and 9.2 |
+| Qwen3-1.7B Q8_0, before | 12.1 | 4.6 |
+| Qwen3-1.7B Q8_0, after | 15.5 | 5.9 |
+
+"After" has two changes, and the tokens of each answer did not change.
+The cache keeps the keys of one head together, so a head reads memory
+in sequence. Before, a head read 256 bytes from each 2 KB. Also,
+`tensor.add_weighted` reads 32 values of a run in each pass, not 16.
+
+With an empty cache the smaller model writes 21 to 22 tokens for each
+second. A build whose attention reads only 2 keys writes 23 with the
+long prompt, so the attention is all of the difference. The speed of the
+memory is its limit: a second pass through the same keys adds a third of
+the time of the first pass. Thus the next step is a cache with fewer
+bytes, or more than one core.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file

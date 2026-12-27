@@ -62,7 +62,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `sound`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -709,6 +709,8 @@ const CONCEAL: i32 = 12;
 
 const REVEAL: i32 = 13;
 
+const SOUND: i32 = 14;
+
 // View.VISIBLE and View.INVISIBLE.
 const VISIBLE: i32 = 0;
 
@@ -777,6 +779,9 @@ function turn(e: usize, service: usize, from: i32, to: i32): boolean {
   return jni.call_void(e, view, "setVisibility", "(I)V", [to as usize]);
 }
 
+// The volume of a sound effect that the phone selects.
+const SYSTEM_VOLUME: f32 = -1.0f32;
+
 // Runs the command `m` of the service.
 function run(e: usize, service: usize, m: handler.Command): void {
   if (m.what == CONCEAL) {
@@ -801,6 +806,13 @@ function run(e: usize, service: usize, m: handler.Command): void {
     let table = table_from(e, service);
     if (table != 0 as usize && word(table, VIEW) != 0 as usize) {
       let felt = call_flag(e, word(table, VIEW), "performHapticFeedback", "(I)Z", [KEYBOARD_TAP as usize]);
+    }
+    return;
+  }
+  if (m.what == SOUND) {
+    let manager: usize = jni.call_object(e, service, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;", [jni.new_string(e, "audio")]);
+    if (jni.check(e).is_ok() && manager != 0 as usize) {
+      let played = jni.call_void(e, manager, "playSoundEffect", "(IF)V", [m.arg as usize, f32_bits(SYSTEM_VOLUME) as usize]);
     }
     return;
   }
@@ -928,6 +940,21 @@ pub function key(ctx: usize, class_name: string, code: i32): boolean {
 // phone gives none when the person has the vibration of touches off.
 pub function tap(ctx: usize, class_name: string): boolean {
   return command(ctx, class_name, TAP, 0, false, "");
+}
+
+// The sounds of `sound`: the effects `FX_KEYPRESS_` of `AudioManager`.
+pub const SOUND_KEY: i32 = 5;
+
+pub const SOUND_SPACE: i32 = 6;
+
+pub const SOUND_DELETE: i32 = 7;
+
+pub const SOUND_ENTER: i32 = 8;
+
+// Plays the sound `effect` of a key of a keyboard, also when the person
+// has the sound of touches off. An app thus gives its own setting.
+pub function sound(ctx: usize, class_name: string, effect: i32): boolean {
+  return command(ctx, class_name, SOUND, effect, false, "");
 }
 
 // Gives the view of the keys the height `height_dp` in dp. The loop gets

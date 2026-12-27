@@ -53,6 +53,7 @@ The conversation uses these modules:
 - `calc.fern` is the calculator.
 - `actions.fern` has the tasks that a different app of the phone does: a
   timer, an alarm, a map, a call and a message.
+- `document.fern` gives the start of the text of a shared file.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
@@ -196,11 +197,16 @@ The page shows the turns of the conversation in the sequence of time. The
 field for a question is below them. The list stays at its end while an
 answer grows, until a person scrolls away from the end.
 
-An answer shows the forms of its Markdown: headings, lists, blocks of
-code, bold text, italic text, code in a line, and links. A link shows as
+An answer shows the forms of its Markdown: headings, lists, tables,
+blocks of code, bold text, italic text, code in a line, and links. A link shows as
 colored text, and a tap on it opens its address in the browser. The model
 writes the address, so the page opens only an address that starts with
 `https://` or `http://`. A different link shows as plain text.
+
+A table shows as a grid with a header. Each column has the width of its
+longest text, to a limit, and a longer text wraps. A grid that is wider
+than the page scrolls across. A block of code shows its language and a
+Copy button, which copies only the code.
 
 For each question, the model reads the earlier turns and then the
 question, in the chat template of Qwen3. The worker keeps its cache
@@ -257,6 +263,32 @@ The app needs no permission for the voice. The button comes when the
 engine tells that it is ready, so a phone with no engine does not show
 it.
 
+## A conversation by voice
+
+"Voice chat" starts a conversation that needs no tap for a turn. The
+button shows when the phone can write speech and has a voice, and the
+model is ready.
+
+The app listens. When the person stops, the app asks the words that it
+heard. The voice says each sentence of the answer when the sentence is
+complete, and the app then listens again. The model writes no thoughts
+in this conversation, so the answer starts sooner. The page shows no
+next questions.
+
+The microphone also listens while the voice speaks. Words of the person
+stop the voice, and the app asks them as the next question. If the
+model still writes, the app stops that answer first. The microphone
+also hears the voice of the phone, so the app ignores words that are in
+sequence in the text that the voice says.
+
+A tap on "End" ends the conversation. The word "stop" or "goodbye" also
+ends it. It also ends when the app waits for a question and hears no
+words two times in sequence.
+
+No phone ran this conversation. The beep of a recognizer at each start,
+and how well a phone keeps its own voice out of the microphone, are not
+known.
+
 ## An answer while the app is away
 
 Android stops the work of an app whose window is away. The model then
@@ -312,8 +344,24 @@ recent change first. The title of a conversation is the start of its
 first question.
 
 A tap on a title opens that conversation, and the next question continues
-it. "Delete" deletes the file of a conversation. The back key closes the
-list.
+it. The back key closes the list.
+
+The field above the list is a search. The list then shows the
+conversations that have each word in the title, in a question or in an
+answer. The case of a letter of ASCII does not matter.
+
+"More" shows four buttons for a conversation:
+
+- "Pin" puts the conversation before the others. "Unpin" takes the pin
+  away.
+- "Rename" gives the conversation a title of 80 characters at most. An
+  empty title gives the title of the first question again.
+- "Share" gives the conversation to a different app as Markdown. The
+  text has the title, and each question with its answer and its sources.
+  It has no thoughts.
+- "Delete" deletes the file of the conversation.
+
+The file of a conversation keeps its title and its pin.
 
 When the system stops the process, the app opens the same conversation
 and the same draft at its next start.
@@ -329,6 +377,30 @@ questions of the conversation can be about the page.
 A different app can share a link or a text with Fern Ask. A link starts
 a new conversation that asks for a summary of the page. Other text goes
 to the field, and the person adds a question.
+
+## Questions about a file
+
+A different app can share a file with Fern Ask, or open a file with it.
+The app takes plain text, Markdown, CSV, HTML and PDF files. It knows
+them from the type that the other app gives, or from the end of the
+name. A JSON file is a file of a model, so the app does not take it as
+a document.
+
+The file starts a new conversation that asks for a summary. The model
+reads the first 600 words of the file with the question. For an HTML
+file that is the main text, as for a page. For a PDF file that is the
+text of the first 40 pages, from `std/pdf/text`. A PDF file whose pages
+are pictures has no text, and the app tells the person.
+
+The conversation shows the name of the file below the question. The
+text stays with the turn, so the next questions can be about the file.
+While the model is not ready, the line above the field shows the name
+and a "Remove" button.
+
+The app reads a file of 16 MB at most. A larger file, and a file that
+is not text, give a message and the conversation stays.
+
+`document.fern` has the reader, and `document_test.fern` has its cases.
 
 ## The settings
 
@@ -372,6 +444,21 @@ The settings show each fact with a Delete button. "Stop the memory"
 stops it: the model then reads no fact, and the prompt does not have the
 function. "Delete all conversations and settings" deletes the facts
 also.
+
+## The next questions
+
+After an answer, the page shows two questions that the person can ask
+next. A tap asks one. The model writes them in a second pass with no
+thoughts and 60 tokens at most. The prompt of that pass starts with the
+conversation, so the model reads only the request again.
+
+The pass does not delay a question. A new question, a different
+conversation or a different answer stops it, and the page then shows no
+next question. The pass does not start while the device is hot, from the
+thermal status `MODERATE`. The settings have a switch for it.
+
+`talk_tool --next` prints the next questions that the model writes on
+this computer.
 
 ## The tasks of other apps
 
@@ -540,13 +627,34 @@ the sequence of time. With `ASK_UI_PNG`, it saves the picture of the page
 in that directory. The other is the hint of a page with no conversation.
 One case is for a tap on a link of an answer.
 
+One case is for a table and a block of code. With `ASK_UI_PNG`, it
+saves `table.png`.
+
+One case is for a file from a different app: the summary, the name on
+the page, a next question, a file that the app cannot read, and the
+"Remove" button.
+
+One case is for a conversation by voice: three turns with no tap, words
+that stop the voice, words of the voice, and the three ends.
+
+One case is for the list of the conversations: the search, a pin, a
+title, the share, and a second start of the app.
+
 One case is for the four buttons below an answer and the long press.
 One case is for the folded thoughts and the fast mode. One case is for
 the settings: the model reads the name and the instructions, and two taps
-delete all. One case is for the memory: the model keeps a fact, a new
+delete all.
+
+One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
-none. One case is for a timer: the system gets the intent, and a phone
-with no app for it tells the model. One case is for the sources of an answer, and one is for a link and a
+none.
+
+One case is for a timer: the system gets the intent, and a phone
+with no app for it tells the model.
+
+One case is for the next questions:
+the page shows two, a tap asks one, a question stops the pass, and the
+setting stops them. One case is for the sources of an answer, and one is for a link and a
 text from a different app.
 
 Two cases are for the conversations that the app keeps. One keeps two
@@ -567,11 +675,12 @@ The other three checks are these:
 | Test | Cases |
 | --- | --- |
 | `calc_test.fern` | Arithmetic, conversions, and text that is not an expression. |
-| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, and the words for a voice. |
+| `document_test.fern` | Which files are documents, the start of a file of text, a PDF file, and files that the app cannot read. |
+| `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
-| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, and the settings. |
-| `tools_test.fern` | The summary of the older turns, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, and the Markdown of a conversation. |
+| `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
