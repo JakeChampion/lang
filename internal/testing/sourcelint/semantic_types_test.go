@@ -33,7 +33,7 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 	wantFields := [][]string{
 		{"is_char:boolean", "width:i32", "unsigned:boolean", "polymorphic:boolean"},
 		{"tag:i32"}, {"tag:i32"}, {"width:i32", "polymorphic:boolean"}, {"width:i32", "kind:i32"}, {"elem:Type", "view:boolean"},
-		{"name:string", "args:Type[]"}, {"body:string", "takes:boolean", "captures:Type[]"}, {"elements:Type[]"},
+		{"name:string", "args:Type[]"}, {"body:string", "takes:boolean", "captures:Type[]", "name:string"}, {"elements:Type[]"},
 		{"param_types:Type[]", "param_own:boolean[]", "ret_own:boolean", "ret_type:Type", "params_known:boolean", "once:boolean"},
 		{"key:Type", "value:Type"}, {"name:string", "args:Type[]"},
 		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"kind:i32", "id:i32", "name:string", "ids:i32[]"}, {"name:string"}, {"tag:i32"},

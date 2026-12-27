@@ -157,15 +157,15 @@ function restricted(e: usize, c: bindings.Classes, builder: bindings.KeyGenParam
 
 // MonitorEnter on the shared Java class serializes lookup with generation and deletion.
 function lock(e: usize, c: bindings.Classes): Result[void, jni.JavaError] {
-  if (jni.call1(e, 217, c.key_store.class) as i32 != 0) {
+  if (jni.call1(e, 217, c.key_store.class.ref) as i32 != 0) {
     jni.check(e)?;
     return Err(failure("cannot lock key creation"));
   }
   return Ok(());
 }
 
-function unlock(e: usize, class: usize): void {
-  jni.call1(e, 218, class);
+function unlock(e: usize, class: jni.Class): void {
+  jni.call1(e, 218, class.ref);
 }
 ```
 
