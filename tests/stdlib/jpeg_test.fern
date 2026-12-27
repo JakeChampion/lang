@@ -1,3 +1,4 @@
+import "std/base64";
 import "std/jpeg";
 import "std/test";
 import "./image_vectors";
@@ -35,11 +36,11 @@ function diff_of(data: u8[], want: i32[]): i32 {
 }
 
 function test_baseline_444(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_base444(), image_vectors.pixels_base444()) <= 2, true);
+  return test.assert_eq(diff_of(image_vectors.jpeg_base444(), image_vectors.pixels_base444()), 0);
 }
 
 function test_progressive_444(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_prog444(), image_vectors.pixels_prog444()) <= 2, true);
+  return test.assert_eq(diff_of(image_vectors.jpeg_prog444(), image_vectors.pixels_prog444()), 0);
 }
 
 // Pillow spreads the chroma samples over the pixels, and this module takes
@@ -53,11 +54,34 @@ function test_progressive_420(): test.TestOutcome {
 }
 
 function test_restart_interval(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_restart(), image_vectors.pixels_restart()) <= 2, true);
+  return test.assert_eq(diff_of(image_vectors.jpeg_restart(), image_vectors.pixels_restart()), 0);
 }
 
 function test_grayscale(): test.TestOutcome {
-  return test.assert_eq(diff_of(image_vectors.jpeg_gray(), image_vectors.pixels_gray()) <= 2, true);
+  return test.assert_eq(diff_of(image_vectors.jpeg_gray(), image_vectors.pixels_gray()), 0);
+}
+
+// The inverse transform and the color conversion have the results of
+// libjpeg-turbo, for each layout of the chroma samples and for widths that are
+// not a multiple of 8.
+function test_exact_pixels(): test.TestOutcome {
+  let wrong = "";
+  for e in image_vectors.exact_jpegs() {
+    let Ok(file) = base64.decode(e.file) else {
+      return test.fail("base64: " + e.name);
+    };
+    let Ok(img) = jpeg.decode_image(file) else {
+      return test.fail("decode: " + e.name);
+    };
+    let sum = 0i64;
+    for x in img.pixels {
+      sum = (sum * 31i64 + x as i64) % 1000000007i64;
+    }
+    if (img.width != e.width || img.height != e.height || sum != e.sum) {
+      wrong += e.name + "; ";
+    }
+  }
+  return test.assert_eq(wrong, "");
 }
 
 function message(data: u8[]): string {
@@ -290,6 +314,7 @@ function main(): i32 {
   r = r.it("progressive 4:2:0", test_progressive_420);
   r = r.it("restart intervals", test_restart_interval);
   r = r.it("grayscale", test_grayscale);
+  r = r.it("exact pixels", test_exact_pixels);
   r = r.it("errors", test_errors);
   r = r.it("pixel limit", test_pixel_limit);
   r = r.it("huge frame", test_huge_frame);
