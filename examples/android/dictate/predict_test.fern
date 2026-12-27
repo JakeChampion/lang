@@ -3,9 +3,12 @@ import "std/i32";
 import "std/result";
 import "std/string";
 import "std/test";
+import "std/unicode";
+import "std/utf8";
 import "./predict/finger";
 import "./predict/learned";
 import "./keys";
+import "./language";
 import "./predict/lexicon";
 import "./predict/swipe";
 
@@ -74,7 +77,7 @@ function shown(l: lexicon.Lexicon, mine: learned.Learned, asked: string[]): stri
   let out: string[] = [];
   for a in asked {
     let parts = a.split("|");
-    out = out.append(learned.suggest(l, mine, parts[0].to_owned(), parts[1].to_owned(), 3).join(" "));
+    out = out.append(learned.suggest(language.of(0), l, mine, parts[0].to_owned(), parts[1].to_owned(), 3).join(" "));
   }
   return out.join("|");
 }
@@ -190,42 +193,60 @@ function test_correction(): test.TestOutcome {
   let l = built([("cat", 60), ("from", 50), ("help", 50), ("hemp", 52), ("I'm", 40), ("the", 30), ("their", 50), ("then", 55), ("there", 50), ("work", 60), ("zzzy", 200)], [(0, [2])]);
   let got: string[] = [];
   for w in ["teh", "Teh", "tge", "wrok", "im", "i", "the", "form", "thier", "hep", "TEH", "zzzyy", "te", ""] {
-    got = got.append(learned.fix(l, learned.empty(), w, ""));
+    got = got.append(learned.fix(language.of(0), l, learned.empty(), w, ""));
   }
   let mine = typed(learned.empty(), "teh");
-  let known = learned.fix(l, mine, "teh", "") + "/" + learned.fix(l, learned.empty(), "hep", "cat");
+  let known = learned.fix(language.of(0), l, mine, "teh", "") + "/" + learned.fix(language.of(0), l, learned.empty(), "hep", "cat");
   let first = learned.leading("the", ["then", "The", "there", "their"], 3).join(" ");
   return test.assert_eq(got.join(",") + "|" + known + "|" + first, "the,The,the,work,I'm,I,,from,their,,,,,|/help|the then there");
 }
 
-// The middle of the key of each letter, on keys of 1080 by 660 pixels.
-function places(): finger.Point[] {
-  let out: finger.Point[] = [];
-  for k in 0..26 {
-    out = out.append(finger.Point { x: 0.0f32, y: 0.0f32, ms: 0i64 });
-  }
-  for b in keys.typing(1080, 660, keys.Small, 0, false) {
+// The middle of the key of the letter `c` of the language `l`, on keys of 1080
+// by 660 pixels.
+function spot(l: language.Language, c: string): Option[finger.Point] {
+  for b in keys.typing(1080, 660, keys.Small, 0, false, l, false) {
     match (b.key) {
-      keys.Letter(c) => {
-        out = out.with((c[0] - 97u8) as i32, finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
+      keys.Letter(have) => {
+        if (have == c) {
+          return Some(finger.Point { x: (b.rect.x + b.rect.w / 2) as f32, y: (b.rect.y + b.rect.h / 2) as f32, ms: 0i64 });
+        }
       },
       _ => {}
     }
   }
-  return out;
+  return None;
+}
+
+function rows(l: language.Language): swipe.Board {
+  let left: f32[] = [];
+  let y: f32[] = [];
+  for row in 0..3 {
+    if let Some(p) = spot(l, l.row(row)[0]) {
+      left = left.append(p.x);
+      y = y.append(p.y);
+    }
+  }
+  return swipe.Board { left: left, y: y, key_w: 2160.0f32 / (l.columns() as f32) };
 }
 
 // A path as a finger makes it for `word`: 8 points between two keys, 12 ms
 // each, and each key `off` pixels to one side and then to the other.
-function drawn(c: finger.Point[], word: string, off: f32): finger.Point[] {
-  let letters = finger.signs(word);
+function drawn(l: language.Language, word: string, off: f32): finger.Point[] {
+  let stops: finger.Point[] = [];
+  for c in word.chars() {
+    if let Some(p) = spot(l, utf8.encode(c)) {
+      if (stops.len() == 0 || stops[stops.len() - 1].x != p.x || stops[stops.len() - 1].y != p.y) {
+        stops = stops.append(p);
+      }
+    }
+  }
   let out: finger.Point[] = [];
   let ms = 0i64;
-  for k in 0..letters.len() {
-    let p = c[letters[k]];
-    let q = c[letters[(k + 1).min(letters.len() - 1)]];
+  for k in 0..stops.len() {
+    let p = stops[k];
+    let q = stops[(k + 1).min(stops.len() - 1)];
     let side = if (k % 2 == 0) { off } else { 0.0f32 - off };
-    for step in 0..if (k + 1 < letters.len()) { 8 } else { 1 } {
+    for step in 0..if (k + 1 < stops.len()) { 8 } else { 1 } {
       let t = step as f32 / 8.0f32;
       out = out.append(finger.Point { x: p.x + (q.x - p.x) * t + side * (1.0f32 - 2.0f32 * t), y: p.y + (q.y - p.y) * t, ms: ms });
       ms += 12i64;
@@ -236,13 +257,58 @@ function drawn(c: finger.Point[], word: string, off: f32): finger.Point[] {
 
 const KEY_W: f32 = 108.0f32;
 
-// The words for the path of `word`, the best first.
-function swiped(l: lexicon.Lexicon, mine: learned.Learned, before: string, word: string, off: f32, most: i32): string {
-  let c = places();
+// The words for the path of `word` on the keys of `lang`, the best first.
+function swiped_in(lang: language.Language, l: lexicon.Lexicon, mine: learned.Learned, before: string, word: string, off: f32, most: i32): string {
   let Some(net) = finger.net(read_file_bytes("predict/swipe.safetensors").unwrap_or([])) else {
     return "no network";
   };
-  return swipe.decode(net, l, mine, before, c, KEY_W, drawn(c, word, off), most).join(" ");
+  return swipe.decode(lang, net, l, mine, before, rows(lang), drawn(lang, word, off), most).join(" ");
+}
+
+function swiped(l: lexicon.Lexicon, mine: learned.Learned, before: string, word: string, off: f32, most: i32): string {
+  return swiped_in(language.of(0), l, mine, before, word, off, most);
+}
+
+function german(): lexicon.Lexicon {
+  return lexicon.parse(read_file_bytes("predict/testdata/lexicon-de.bin").unwrap_or([]));
+}
+
+// The keys of German have y and z in the other places, longer rows, and keys
+// for letters with an accent. A path to the key of such a letter gives the
+// word, and so does a path to the plain letter.
+function test_swipe_german(): test.TestOutcome {
+  let de = language.of(1);
+  let l = german();
+  let got: string[] = [];
+  for word in ["schön", "schon", "tür", "tur", "für", "fur", "über", "ubung", "haus", "wetter", "können", "konnen", "essen"] {
+    for off in [0.0f32, 30.0f32] {
+      got = got.append(swiped_in(de, l, learned.empty(), "", word, off, 1));
+    }
+  }
+  let y = built([("typ", 50), ("yoga", 50), ("zoo", 50)], []);
+  for word in ["typ", "zoo", "yoga"] {
+    got = got.append(swiped_in(de, y, learned.empty(), "", word, 0.0f32, 1));
+  }
+  return test.assert_eq(got.join(" "), "schön schön schon schon Tür Tür Tür Tür für für für für über über Übung Übung Haus Haus Wetter Wetter können können können können essen essen typ zoo yoga");
+}
+
+// A letter without its accent, "ss" for "ß" and "ue" for "ü" are errors, and a
+// word that is only a noun gets its capital. "schon" is a word, so it stays,
+// and "essen" is a verb too.
+function test_german(): test.TestOutcome {
+  let de = language.of(1);
+  let l = german();
+  let got: string[] = [];
+  for w in ["fur", "Fur", "tur", "gross", "ueber", "haus", "Haus", "schon", "essen", "wtter", "i", "wettwr", "für", "konnen", "café"] {
+    got = got.append(learned.fix(de, l, learned.empty(), w, ""));
+  }
+  let hints: string[] = [];
+  for w in ["sch", "Sch", "ü", "Ü", "ub", "ess"] {
+    hints = hints.append(learned.suggest(de, l, learned.empty(), w, "", 3).join(" "));
+  }
+  let mine = learned.empty().add("", "Grüße").add("", "grüße").add("", "a😀");
+  let same = learned.parse(mine.text()).text() == mine.text();
+  return test.assert_eq(got.join(",") + "|" + hints.join(",") + "|" + mine.known().to_string() + mine.keys.join(" ") + same.to_string(), "für,Für,Tür,groß,über,Haus,,,,Wetter,,Wetter,,können,|schön schon,Schön Schon,über Übung,Über Übung,über Übung,essen|1grüßetrue");
 }
 
 // A path across the keys of a word gives the word, with the path on the
@@ -305,17 +371,13 @@ function test_real_swipes(): test.TestOutcome {
       continue;
     }
     let row_h = i32.parse_i32(parts[1]).unwrap_or(0) as f32 / 3.0f32;
-    let centres: finger.Point[] = [];
-    for c in places() {
-      let row = ((c.y - places()[16].y) / (places()[0].y - places()[16].y)).round();
-      centres = centres.append(finger.Point { ...c, y: (row + 0.5f32) * row_h });
-    }
+    let board = swipe.Board { ...rows(language.of(0)), y: [row_h * 0.5f32, row_h * 1.5f32, row_h * 2.5f32] };
     let points: finger.Point[] = [];
     for p in parts[2].split(" ") {
       let n = p.split(",");
       points = points.append(finger.Point { x: i32.parse_i32(n[0]).unwrap_or(0) as f32, y: i32.parse_i32(n[1]).unwrap_or(0) as f32, ms: i32.parse_i32(n[2]).unwrap_or(0) as i64 });
     }
-    let got = swipe.decode(net, l, learned.empty(), "", centres, KEY_W, points, 1).join(" ");
+    let got = swipe.decode(language.of(0), net, l, learned.empty(), "", board, points, 1).join(" ");
     if (got == parts[0]) {
       right += 1;
     } else {
@@ -335,16 +397,15 @@ function test_bad_net(): test.TestOutcome {
     return test.fail("the network does not load");
   };
   let bad = finger.net([]).is_some() || finger.net(bytes.slice(0, bytes.len() / 2)).is_some();
-  let none = finger.read(net, [], places(), KEY_W).len() + finger.read(net, drawn(places(), "to", 0.0f32), places(), 0.0f32).len();
-  let bits = finger.bits([], [1]) == finger.NEVER && finger.bits(finger.read(net, drawn(places(), "to", 0.0f32), places(), KEY_W), []) == finger.NEVER;
+  let none = finger.read(net, [], rows(language.of(0)).keys(), KEY_W).len() + finger.read(net, drawn(language.of(0), "to", 0.0f32), rows(language.of(0)).keys(), 0.0f32).len();
+  let bits = finger.bits([], [1]) == finger.NEVER && finger.bits(finger.read(net, drawn(language.of(0), "to", 0.0f32), rows(language.of(0)).keys(), KEY_W), []) == finger.NEVER;
   return test.assert_eq(bad.to_string() + none.to_string() + bits.to_string(), "false0true");
 }
 
 // A tap moves the finger less than a swipe does.
 function test_swipe_reach(): test.TestOutcome {
-  let c = places();
   let tap = [finger.Point { x: 500.0f32, y: 300.0f32, ms: 0i64 }, finger.Point { x: 520.0f32, y: 310.0f32, ms: 9i64 }, finger.Point { x: 505.0f32, y: 298.0f32, ms: 18i64 }];
-  let far = drawn(c, "as", 0.0f32);
+  let far = drawn(language.of(0), "as", 0.0f32);
   return test.assert_true(finger.reach(tap) < swipe.LEAST * KEY_W && finger.reach(far) >= swipe.LEAST * KEY_W && finger.reach([]) == 0.0f32);
 }
 
@@ -363,6 +424,8 @@ function main(): i32 {
   r = r.it("the correction of a word", test_correction);
   r = r.it("a swipe across the keys of a word gives the word", test_swipe);
   r = r.it("a swipe gives learned words, and the other words near the path", test_swipe_words);
+  r = r.it("a swipe on the keys of German", test_swipe_german);
+  r = r.it("the corrections and the suggestions of German", test_german);
   r = r.it("the person removes one learned word", test_remove);
   r = r.it("a swipe uses the word before it", test_swipe_context);
   r = r.it("the swipes of real fingers", test_real_swipes);
