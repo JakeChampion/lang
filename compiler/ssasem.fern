@@ -3972,11 +3972,7 @@ function dimension_error(f: Func): string {
 }
 
 function shape_error(f: Func): string {
-  let why = dimension_error(f);
-  if (why != "") {
-    return why;
-  }
-  return ssadeps.limits_error(f.graph);
+  return dimension_error(f);
 }
 
 // The dominator tree of f, taken from a when its verifier checked the graph.
