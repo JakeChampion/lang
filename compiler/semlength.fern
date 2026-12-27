@@ -222,7 +222,7 @@ function rewritten(f: ssasem.Func, s: Site): ssasem.Func {
   let source = f.source_positions;
   if (source.entry.line != 0) {
     while (source.values.len() < values.len()) {
-      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.SourcePos { line: 0, col: "0" }) };
+      source = sourcepos.SourceInfo { ...source, values: source.values.append(sourcepos.nowhere()) };
     }
   }
   let swap = __alloc_i32(values.len());

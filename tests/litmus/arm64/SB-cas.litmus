@@ -1,0 +1,13 @@
+AArch64 SB-cas
+{
+int64_t x=0;
+int64_t y=0;
+0:X0=x; 0:X1=y; int64_t 0:X2; int64_t 0:X4;
+1:X0=x; 1:X1=y; int64_t 1:X2; int64_t 1:X4;
+}
+ P0               | P1               ;
+ MOV X2,#0        | MOV X2,#0        ;
+ MOV X3,#1        | MOV X3,#1        ;
+ CASAL X2,X3,[X0] | CASAL X2,X3,[X1] ;
+ LDAR X4,[X1]     | LDAR X4,[X0]     ;
+exists (0:X4=0 /\ 1:X4=0)

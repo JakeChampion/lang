@@ -112,18 +112,19 @@ Java class and the Java declaration:
 
 ```fern
 @jni("dev.fern.demo.Native", "int charCodeAt(String, int)")
-pub function char_code_at(env: usize, thiz: usize, s: usize, i: i32): i32 {
+pub function char_code_at(env: jni.Env, thiz: usize, s: usize, i: i32): i32 {
 ```
 
 The function takes the `JNIEnv*` and the `jobject` (or the `jclass` of a
-`static` method) first, then the Java arguments. Each Java type has the Fern
+`static` method) first, then the Java arguments. The `JNIEnv*` is a `jni.Env`
+of `std/jni`, or a `usize`. Each Java type has the Fern
 type in this table, and the compiler refuses a different one. The wrapper
 extends a `byte` or a `short` with its sign and a `char` with zeros, so the
 Fern function gets the Java value:
 
 | Java | Fern |
 |---|---|
-| a reference, such as `String`, `Object` or `int[]` | `usize` |
+| a reference, such as `String`, `Object` or `int[]` | `usize`, or a struct with one `usize` field |
 | `boolean` | `u8` |
 | `byte`, `char`, `short`, `int` | `i32` |
 | `long` | `i64` |

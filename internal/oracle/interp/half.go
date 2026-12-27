@@ -10,6 +10,7 @@ func registerHalf(i *Interp) {
 	i.Builtins["__half_of"] = &Builtin{Fn: builtinHalfOf}
 	i.Builtins["__half_rows"] = &Builtin{Fn: builtinHalfRows}
 	i.Builtins["__block_rows"] = &Builtin{Fn: builtinBlockRows}
+	i.Builtins["__nibble_rows"] = &Builtin{Fn: builtinNibbleRows}
 }
 
 // HalfBits gives the half-precision number nearest to d, and the even one of
@@ -137,6 +138,40 @@ func BlockRows(x, w []byte, rows, outs int) []float32 {
 	return out
 }
 
+// NibbleRows is the contract of __nibble_rows: the product of BlockRows for
+// a matrix w whose blocks have 18 bytes. Such a block has a scale in half
+// precision and 16 bytes for 32 values of 4 bits. Value k is the low half of
+// byte k, and value 16 + k is its high half. A value is its 4 bits less 8.
+// The blocks of x have 34 bytes. The result is nil when the lengths do not
+// agree.
+func NibbleRows(x, w []byte, rows, outs int) []float32 {
+	if rows <= 0 || outs <= 0 {
+		return nil
+	}
+	n := len(x) / rows
+	if n == 0 || n%34 != 0 || len(x) != n*rows || len(w) != n/34*18*outs {
+		return nil
+	}
+	m := n / 34 * 18
+	wide := make([]byte, n)
+	out := make([]float32, rows*outs)
+	for o := range outs {
+		row := w[m*o:][:m]
+		for b := range n / 34 {
+			from, to := row[18*b:][:18], wide[34*b:][:34]
+			to[0], to[1] = from[0], from[1]
+			for k := range 16 {
+				to[2+k] = from[2+k]&15 - 8
+				to[18+k] = from[2+k]>>4 - 8
+			}
+		}
+		for r := range rows {
+			out[r*outs+o] = blockDot(x[n*r:][:n], wide)
+		}
+	}
+	return out
+}
+
 func blockDot(x, w []byte) float32 {
 	var s [4]float32
 	for b := range len(x) / 34 {
@@ -184,6 +219,10 @@ func builtinHalfRows(_ *Interp, args []Value) (Value, error) {
 
 func builtinBlockRows(_ *Interp, args []Value) (Value, error) {
 	return matrixRows("__block_rows", BlockRows, args)
+}
+
+func builtinNibbleRows(_ *Interp, args []Value) (Value, error) {
+	return matrixRows("__nibble_rows", NibbleRows, args)
 }
 
 // matrixRows runs a kernel that takes two matrices as bytes and two counts.

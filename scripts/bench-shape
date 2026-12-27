@@ -12,7 +12,7 @@ Roboto of examples/android/paper. The others take the fonts of
 tests/stdlib/shape_vectors.fern.
 
 bench/shape/text.fern gives the least time of 12 runs over all the lines with
-one plan of `shape.prepare`. The Python package uharfbuzz then shapes the same
+one shaper of `shape.shaper`. The Python package uharfbuzz then shapes the same
 lines, and the report has the least time of 12 runs. That time has one call
 through the Python binding for each line, but no read of the glyphs. `same`
 tells whether the glyphs, the advances and the clusters have the same sum.
@@ -117,5 +117,5 @@ with tempfile.TemporaryDirectory() as tmp:
                     'prepare_ns': int(words[4])})
     print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
                       'harfbuzz': uharfbuzz.version_string(), 'runs': RUNS,
-                      'scope': 'the least time to shape all the lines of a text with one plan, on one thread',
+                      'scope': 'the least time to shape all the lines of a text with one shaper, on one thread',
                       'scripts': rows}, indent=2))

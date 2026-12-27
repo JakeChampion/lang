@@ -18,7 +18,7 @@ pub struct ContextClass { class: jni.Class, id_get_external_files_dir: jni.Metho
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_external_files_dir = jni.get_method_id(e, class, "getExternalFilesDir", "(Ljava/lang/String;)Ljava/io/File;");
   jni.check_lookup(e, class)?;
@@ -28,12 +28,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getExternalFilesDir(Ljava/lang/String;)Ljava/io/File;
-pub function (c: ContextClass) get_external_files_dir(e: usize, self: Context, a0: Option[string]): Result[File, jni.JavaError] {
+pub function (c: ContextClass) get_external_files_dir(e: jni.Env, self: Context, a0: Option[string]): Result[File, jni.JavaError] {
   let s0 = 0 as usize;
   if let Some(t0) = a0 {
     s0 = jni.checked_string(e, t0)?;
@@ -48,7 +48,7 @@ pub function (c: ContextClass) get_external_files_dir(e: usize, self: Context, a
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -75,7 +75,7 @@ pub struct DownloadManagerClass { class: jni.Class, id_enqueue: jni.MethodId, id
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function download_manager_class(e: usize): Result[DownloadManagerClass, jni.JavaError] {
+pub function download_manager_class(e: jni.Env): Result[DownloadManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/DownloadManager")?;
   let id_enqueue = jni.get_method_id(e, class, "enqueue", "(Landroid/app/DownloadManager$Request;)J");
   jni.check_lookup(e, class)?;
@@ -87,12 +87,12 @@ pub function download_manager_class(e: usize): Result[DownloadManagerClass, jni.
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManagerClass) release(e: usize): void {
+pub function (c: DownloadManagerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.DownloadManager.enqueue(Landroid/app/DownloadManager$Request;)J
-pub function (c: DownloadManagerClass) enqueue(e: usize, self: DownloadManager, a0: DownloadManager_Request): Result[i64, jni.JavaError] {
+pub function (c: DownloadManagerClass) enqueue(e: jni.Env, self: DownloadManager, a0: DownloadManager_Request): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 6, self.ref, c.id_enqueue, args);
@@ -102,7 +102,7 @@ pub function (c: DownloadManagerClass) enqueue(e: usize, self: DownloadManager, 
 }
 
 // android.app.DownloadManager.query(Landroid/app/DownloadManager$Query;)Landroid/database/Cursor;
-pub function (c: DownloadManagerClass) query(e: usize, self: DownloadManager, a0: DownloadManager_Query): Result[Cursor, jni.JavaError] {
+pub function (c: DownloadManagerClass) query(e: jni.Env, self: DownloadManager, a0: DownloadManager_Query): Result[Cursor, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_query, args);
@@ -112,7 +112,7 @@ pub function (c: DownloadManagerClass) query(e: usize, self: DownloadManager, a0
 }
 
 // android.app.DownloadManager.remove([J)I
-pub function (c: DownloadManagerClass) remove(e: usize, self: DownloadManager, a0: jni.Object): Result[i32, jni.JavaError] {
+pub function (c: DownloadManagerClass) remove(e: jni.Env, self: DownloadManager, a0: jni.Object): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 5, self.ref, c.id_remove, args);
@@ -137,7 +137,7 @@ pub struct DownloadManager_RequestClass { class: jni.Class, id_new: jni.MethodId
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function download_manager_request_class(e: usize): Result[DownloadManager_RequestClass, jni.JavaError] {
+pub function download_manager_request_class(e: jni.Env): Result[DownloadManager_RequestClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/DownloadManager$Request")?;
   let id_new = jni.get_method_id(e, class, "<init>", "(Landroid/net/Uri;)V");
   jni.check_lookup(e, class)?;
@@ -155,12 +155,12 @@ pub function download_manager_request_class(e: usize): Result[DownloadManager_Re
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManager_RequestClass) release(e: usize): void {
+pub function (c: DownloadManager_RequestClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.DownloadManager.Request.<init>(Landroid/net/Uri;)V
-pub function (c: DownloadManager_RequestClass) new(e: usize, a0: Uri): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) new(e: jni.Env, a0: Uri): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
@@ -170,7 +170,7 @@ pub function (c: DownloadManager_RequestClass) new(e: usize, a0: Uri): Result[Do
 }
 
 // android.app.DownloadManager.Request.addRequestHeader(Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;
-pub function (c: DownloadManager_RequestClass) add_request_header(e: usize, self: DownloadManager_Request, a0: string, a1: string): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) add_request_header(e: jni.Env, self: DownloadManager_Request, a0: string, a1: string): Result[DownloadManager_Request, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let s1 = jni.checked_string(e, a1)?;
@@ -185,7 +185,7 @@ pub function (c: DownloadManager_RequestClass) add_request_header(e: usize, self
 }
 
 // android.app.DownloadManager.Request.setAllowedNetworkTypes(I)Landroid/app/DownloadManager$Request;
-pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: usize, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: jni.Env, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 0, self.ref, c.id_set_allowed_network_types, args);
@@ -195,7 +195,7 @@ pub function (c: DownloadManager_RequestClass) set_allowed_network_types(e: usiz
 }
 
 // android.app.DownloadManager.Request.setDestinationInExternalFilesDir(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Landroid/app/DownloadManager$Request;
-pub function (c: DownloadManager_RequestClass) set_destination_in_external_files_dir(e: usize, self: DownloadManager_Request, a0: Context, a1: Option[string], a2: string): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) set_destination_in_external_files_dir(e: jni.Env, self: DownloadManager_Request, a0: Context, a1: Option[string], a2: string): Result[DownloadManager_Request, jni.JavaError] {
   let s1 = 0 as usize;
   if let Some(t1) = a1 {
     s1 = jni.checked_string(e, t1)?;
@@ -214,7 +214,7 @@ pub function (c: DownloadManager_RequestClass) set_destination_in_external_files
 }
 
 // android.app.DownloadManager.Request.setNotificationVisibility(I)Landroid/app/DownloadManager$Request;
-pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: usize, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: jni.Env, self: DownloadManager_Request, a0: i32): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 0, self.ref, c.id_set_notification_visibility, args);
@@ -224,7 +224,7 @@ pub function (c: DownloadManager_RequestClass) set_notification_visibility(e: us
 }
 
 // android.app.DownloadManager.Request.setTitle(Ljava/lang/CharSequence;)Landroid/app/DownloadManager$Request;
-pub function (c: DownloadManager_RequestClass) set_title(e: usize, self: DownloadManager_Request, a0: jni.Object): Result[DownloadManager_Request, jni.JavaError] {
+pub function (c: DownloadManager_RequestClass) set_title(e: jni.Env, self: DownloadManager_Request, a0: jni.Object): Result[DownloadManager_Request, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_title, args);
@@ -249,7 +249,7 @@ pub struct DownloadManager_QueryClass { class: jni.Class, id_new: jni.MethodId, 
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function download_manager_query_class(e: usize): Result[DownloadManager_QueryClass, jni.JavaError] {
+pub function download_manager_query_class(e: jni.Env): Result[DownloadManager_QueryClass, jni.JavaError] {
   let class = jni.global_class(e, "android/app/DownloadManager$Query")?;
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
   jni.check_lookup(e, class)?;
@@ -259,12 +259,12 @@ pub function download_manager_query_class(e: usize): Result[DownloadManager_Quer
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: DownloadManager_QueryClass) release(e: usize): void {
+pub function (c: DownloadManager_QueryClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.app.DownloadManager.Query.<init>()V
-pub function (c: DownloadManager_QueryClass) new(e: usize): Result[DownloadManager_Query, jni.JavaError] {
+pub function (c: DownloadManager_QueryClass) new(e: jni.Env): Result[DownloadManager_Query, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
@@ -273,7 +273,7 @@ pub function (c: DownloadManager_QueryClass) new(e: usize): Result[DownloadManag
 }
 
 // android.app.DownloadManager.Query.setFilterById([J)Landroid/app/DownloadManager$Query;
-pub function (c: DownloadManager_QueryClass) set_filter_by_id(e: usize, self: DownloadManager_Query, a0: jni.Object): Result[DownloadManager_Query, jni.JavaError] {
+pub function (c: DownloadManager_QueryClass) set_filter_by_id(e: jni.Env, self: DownloadManager_Query, a0: jni.Object): Result[DownloadManager_Query, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 0, self.ref, c.id_set_filter_by_id, args);
@@ -298,7 +298,7 @@ pub struct CursorClass { class: jni.Class, id_close: jni.MethodId, id_get_column
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function cursor_class(e: usize): Result[CursorClass, jni.JavaError] {
+pub function cursor_class(e: jni.Env): Result[CursorClass, jni.JavaError] {
   let class = jni.global_class(e, "android/database/Cursor")?;
   let id_close = jni.get_method_id(e, class, "close", "()V");
   jni.check_lookup(e, class)?;
@@ -314,12 +314,12 @@ pub function cursor_class(e: usize): Result[CursorClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CursorClass) release(e: usize): void {
+pub function (c: CursorClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.database.Cursor.close()V
-pub function (c: CursorClass) close(e: usize, self: Cursor): Result[void, jni.JavaError] {
+pub function (c: CursorClass) close(e: jni.Env, self: Cursor): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   jni.invoke(e, 9, self.ref, c.id_close, args);
   jni.free_buffer(args);
@@ -328,7 +328,7 @@ pub function (c: CursorClass) close(e: usize, self: Cursor): Result[void, jni.Ja
 }
 
 // android.database.Cursor.getColumnIndex(Ljava/lang/String;)I
-pub function (c: CursorClass) get_column_index(e: usize, self: Cursor, a0: string): Result[i32, jni.JavaError] {
+pub function (c: CursorClass) get_column_index(e: jni.Env, self: Cursor, a0: string): Result[i32, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -340,7 +340,7 @@ pub function (c: CursorClass) get_column_index(e: usize, self: Cursor, a0: strin
 }
 
 // android.database.Cursor.getInt(I)I
-pub function (c: CursorClass) get_int(e: usize, self: Cursor, a0: i32): Result[i32, jni.JavaError] {
+pub function (c: CursorClass) get_int(e: jni.Env, self: Cursor, a0: i32): Result[i32, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 5, self.ref, c.id_get_int, args);
@@ -350,7 +350,7 @@ pub function (c: CursorClass) get_int(e: usize, self: Cursor, a0: i32): Result[i
 }
 
 // android.database.Cursor.getLong(I)J
-pub function (c: CursorClass) get_long(e: usize, self: Cursor, a0: i32): Result[i64, jni.JavaError] {
+pub function (c: CursorClass) get_long(e: jni.Env, self: Cursor, a0: i32): Result[i64, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0 as usize);
   let got = jni.invoke(e, 6, self.ref, c.id_get_long, args);
@@ -360,7 +360,7 @@ pub function (c: CursorClass) get_long(e: usize, self: Cursor, a0: i32): Result[
 }
 
 // android.database.Cursor.moveToFirst()Z
-pub function (c: CursorClass) move_to_first(e: usize, self: Cursor): Result[boolean, jni.JavaError] {
+pub function (c: CursorClass) move_to_first(e: jni.Env, self: Cursor): Result[boolean, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_move_to_first, args);
   jni.free_buffer(args);
@@ -384,7 +384,7 @@ pub struct UriClass { class: jni.Class, id_parse: jni.StaticMethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
+pub function uri_class(e: jni.Env): Result[UriClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/Uri")?;
   let id_parse = jni.get_static_method_id(e, class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
   jni.check_lookup(e, class)?;
@@ -392,12 +392,12 @@ pub function uri_class(e: usize): Result[UriClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: UriClass) release(e: usize): void {
+pub function (c: UriClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.Uri.parse(Ljava/lang/String;)Landroid/net/Uri;
-pub function (c: UriClass) parse(e: usize, a0: string): Result[Uri, jni.JavaError] {
+pub function (c: UriClass) parse(e: jni.Env, a0: string): Result[Uri, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -424,7 +424,7 @@ pub struct FileClass { class: jni.Class, id_get_absolute_path: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function file_class(e: usize): Result[FileClass, jni.JavaError] {
+pub function file_class(e: jni.Env): Result[FileClass, jni.JavaError] {
   let class = jni.global_class(e, "java/io/File")?;
   let id_get_absolute_path = jni.get_method_id(e, class, "getAbsolutePath", "()Ljava/lang/String;");
   jni.check_lookup(e, class)?;
@@ -432,12 +432,12 @@ pub function file_class(e: usize): Result[FileClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: FileClass) release(e: usize): void {
+pub function (c: FileClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.io.File.getAbsolutePath()Ljava/lang/String;
-pub function (c: FileClass) get_absolute_path(e: usize, self: File): Result[string, jni.JavaError] {
+pub function (c: FileClass) get_absolute_path(e: jni.Env, self: File): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_absolute_path, args);
   jni.free_buffer(args);
@@ -451,7 +451,7 @@ pub function (c: FileClass) get_absolute_path(e: usize, self: File): Result[stri
 pub struct Classes { context: ContextClass, download_manager: DownloadManagerClass, download_manager_request: DownloadManager_RequestClass, download_manager_query: DownloadManager_QueryClass, cursor: CursorClass, uri: UriClass, file: FileClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -464,7 +464,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -483,7 +483,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.download_manager.release(e);
   c.download_manager_request.release(e);

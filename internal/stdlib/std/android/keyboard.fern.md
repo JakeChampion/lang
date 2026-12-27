@@ -33,6 +33,7 @@ Call `show`, `set_text` and `hide` on the loop thread, with the context that `la
 <<module introduction>>=
 // This module shows the keyboard of the system for a text field.
 import "std/android";
+import "std/jni";
 ```
 
 ### `field`
@@ -85,18 +86,18 @@ The field calls these methods on the UI thread.
 ```fern
 <<watcher>>=
 @jni("dev.fern.android.TextField implements android.text.TextWatcher, android.widget.TextView$OnEditorActionListener", "void beforeTextChanged(java.lang.CharSequence, int, int, int)")
-pub function before_change(env: usize, thiz: usize, s: usize, start: i32, count: i32, after: i32): void {}
+pub function before_change(env: jni.Env, thiz: usize, s: usize, start: i32, count: i32, after: i32): void {}
 
 @jni("dev.fern.android.TextField", "void onTextChanged(java.lang.CharSequence, int, int, int)")
-pub function on_change(env: usize, thiz: usize, s: usize, start: i32, before: i32, count: i32): void {}
+pub function on_change(env: jni.Env, thiz: usize, s: usize, start: i32, before: i32, count: i32): void {}
 
 @jni("dev.fern.android.TextField", "void afterTextChanged(android.text.Editable)")
-pub function after_change(env: usize, thiz: usize, editable: usize): void {
+pub function after_change(env: jni.Env, thiz: usize, editable: usize): void {
   android.text_changed(env, thiz, editable);
 }
 
 @jni("dev.fern.android.TextField", "boolean onEditorAction(android.widget.TextView, int, android.view.KeyEvent)")
-pub function editor_action(env: usize, thiz: usize, view: usize, action: i32, event: usize): u8 {
+pub function editor_action(env: jni.Env, thiz: usize, view: usize, action: i32, event: usize): u8 {
   if (android.text_action(env, thiz, action)) {
     return 1u8;
   }

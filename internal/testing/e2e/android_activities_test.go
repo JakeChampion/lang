@@ -39,11 +39,11 @@ pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size:
 function app_main_entry(): usize;
 
 pub function tile_added(e: usize, service: usize): void {
-  tile.added(e, service, app_main_entry());
+  tile.added(jni.Env { ptr: e }, service, app_main_entry());
 }
 
 pub function tile_destroyed(e: usize, service: usize): void {
-  tile.destroyed(e, service);
+  tile.destroyed(jni.Env { ptr: e }, service);
 }
 
 struct App { ctx: usize }

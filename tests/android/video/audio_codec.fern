@@ -6,6 +6,7 @@ import "std/android/video" as shared;
 import "std/audio/mp4";
 import "std/audio/mp4/presentation";
 import "std/audio/mp4/time";
+import "std/jni";
 import "std/video/frame";
 import "std/log";
 import "std/clock";
@@ -136,14 +137,14 @@ function prepare(path: string): Result[Fixture, frame.VideoError] {
   return Ok(Fixture { input: input, reference: reference.samples, track: track, plan: plan });
 }
 
-function open(env: usize, api: i32, track: mp4.Track): Result[codec.Selected, frame.VideoError] {
+function open(env: jni.Env, api: i32, track: mp4.Track): Result[codec.Selected, frame.VideoError] {
   let configuration = track.configurations[0];
   let request = capabilities.Request { mime: "audio/mp4a-latm", sample_rate: RATE, channels: CHANNELS, profile: configuration.object_type };
   let config = codec.Config { request: request, csd0: track.specific_configs[0], csd1: [], csd2: [], pcm_encoding: codec.PCM_I16 };
   return match (codec.open_preferred(env, api, config, codec.default_limits())) { Ok(value) => Ok(value), Err(failure) => Err(failure.error) };
 }
 
-pub function check(env: usize, api: i32, path: string): Result[void, frame.VideoError] {
+pub function check(env: jni.Env, api: i32, path: string): Result[void, frame.VideoError] {
   let fixture = prepare(path)?;
   let selected = open(env, api, fixture.track)?;
   let decoder = selected.decoder;

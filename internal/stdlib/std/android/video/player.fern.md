@@ -56,6 +56,7 @@ This method does not add audio decode or establish physical lip-sync accuracy.
 import "std/android/video";
 import "std/android/video/capabilities";
 import "std/android/video/extractor";
+import "std/jni";
 import "std/video/frame";
 import "std/video/playback_clock";
 import "std/android/audio";
@@ -117,7 +118,7 @@ function request_for(format: video.CodecFormat): Result[capabilities.Request, fr
   return Ok(capabilities.Request { mime: format.text("mime", 128)?, width: format.integer("width", 0), height: format.integer("height", 0), encoder: false, frame_rate: format.integer("frame-rate", 0), bitrate: 0, profile: format.integer("profile", 0), level: format.integer("level", 0), color_format: 0 });
 }
 
-function open_track_decoder(env: usize, api_level: i32, format: video.CodecFormat, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[video.SelectedDecoder, frame.VideoError] {
+function open_track_decoder(env: jni.Env, api_level: i32, format: video.CodecFormat, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[video.SelectedDecoder, frame.VideoError] {
   let request = request_for(format)?;
   if (!capabilities.valid(request)) {
     return Err(frame.Unsupported);
@@ -126,7 +127,7 @@ function open_track_decoder(env: usize, api_level: i32, format: video.CodecForma
   return match (video.select_format(format, window, request, infos, policy, limits)) { Ok(value) => Ok(value), Err(e) => Err(e.error) };
 }
 
-function open_track(env: usize, api_level: i32, reader: extractor.Extractor, track: i32, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
+function open_track(env: jni.Env, api_level: i32, reader: extractor.Extractor, track: i32, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
   let format = reader.track_format(track)?;
   let selected = match (open_track_decoder(env, api_level, format, window, policy, limits)) { Ok(value) => value, Err(e) => { let _ = format.close(); return Err(e); } };
   match (reader.select_track(track)) {
@@ -141,7 +142,7 @@ function open_track(env: usize, api_level: i32, reader: extractor.Extractor, tra
   return Ok(Player { reader: reader, decoder: selected.decoder, decoder_live: true, format: format, info: selected.info, request: request, policy: policy, limits: limits, window: window, clock: None, pending: None, paused: false, input_eos: false, output_eos: false, failed: false, config_next: 2, target_us: 0i64, last_input_us: 0i64, last_frame_us: 0i64, recovery_us: 0i64, fallback_used: false, scheduled_frames: 0i64, dropped_frames: 0i64 });
 }
 
-pub function open(env: usize, api_level: i32, fd: i32, offset: i64, length: i64, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
+pub function open(env: jni.Env, api_level: i32, fd: i32, offset: i64, length: i64, window: usize, policy: capabilities.Policy, limits: frame.Limits): Result[Player, frame.VideoError] {
   if (window == 0 as usize) {
     return Err(frame.Header);
   }
@@ -371,7 +372,7 @@ function output_tick(own player: Player, now_ns: i64): Tick {
 }
 
 // Recovery invalidates pending buffers and restarts from a sync sample.
-pub function (own player: Player) recover_software(env: usize, api_level: i32): Tick {
+pub function (own player: Player) recover_software(env: jni.Env, api_level: i32): Tick {
   if (player.policy == capabilities.HardwareOnly || player.fallback_used) {
     return failure(player, frame.Unsupported);
   }

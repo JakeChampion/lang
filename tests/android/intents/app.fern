@@ -8,10 +8,11 @@
 import "std/android";
 import "std/android/intents";
 import "std/android/launch";
+import "std/jni";
 import "std/log";
 
 @jni("dev.fern.intentstest.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
-pub function main_new_intent(env: usize, thiz: usize, intent: usize): void {
+pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 

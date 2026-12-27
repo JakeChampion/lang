@@ -1,0 +1,27 @@
+// Writes a frame for the inlined call `call` and for each call around it, the
+// outermost first.
+function __fern_profile_inlined(base: usize, call: usize): void {
+  let depth: usize = 0;
+  let c: usize = call;
+  while (c != 0) {
+    depth += 1;
+    c = __load_i64(__fern_profile_inline_row(base, c) + 8) as usize;
+  }
+  while (depth > 0) {
+    depth -= 1;
+    c = call;
+    let up: usize = 0;
+    while (up < depth) {
+      c = __load_i64(__fern_profile_inline_row(base, c) + 8) as usize;
+      up += 1;
+    }
+    let name = __load_i64(__fern_profile_inline_row(base, c)) as usize;
+    let q: usize = name;
+    while (__load_u8(q) != 0) {
+      q += 1;
+    }
+    let semi = ";";
+    __fern_profile_write(__raw_data(semi), 1);
+    __fern_profile_write(name, q - name);
+  }
+}

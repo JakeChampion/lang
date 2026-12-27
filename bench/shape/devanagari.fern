@@ -1,5 +1,5 @@
 // Three passes over the HarfBuzz reference words with one parsed font.
-// Pass --prepared to reuse one Indic plan and report nanoseconds per word.
+// Pass --prepared to reuse one shaper and report nanoseconds per word.
 import "std/base64";
 import "std/i64";
 import "std/option";
@@ -30,7 +30,11 @@ function main(): i32 {
     return 1;
   }
   let argv = args();
-  let plan = if (argv.len() == 2 && argv[1] == "--prepared") { Some(shape.prepare(font, "deva")) } else { None };
+  let prepared = argv.len() == 2 && argv[1] == "--prepared";
+  if (argv.len() > 1 && !prepared) {
+    return 1;
+  }
+  let plan = if (prepared) { Some(shape.shaper(font, "deva")) } else { None };
   let checksum = 0i64;
   let start = __heap_alloc_count();
   let passes = 3;

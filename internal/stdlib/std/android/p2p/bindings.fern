@@ -17,7 +17,7 @@ pub struct ContextClass { class: jni.Class, id_get_class_loader: jni.MethodId, i
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
+pub function context_class(e: jni.Env): Result[ContextClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Context")?;
   let id_get_class_loader = jni.get_method_id(e, class, "getClassLoader", "()Ljava/lang/ClassLoader;");
   jni.check_lookup(e, class)?;
@@ -33,12 +33,12 @@ pub function context_class(e: usize): Result[ContextClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ContextClass) release(e: usize): void {
+pub function (c: ContextClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Context.getClassLoader()Ljava/lang/ClassLoader;
-pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result[ClassLoader, jni.JavaError] {
+pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Result[ClassLoader, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_class_loader, args);
   jni.free_buffer(args);
@@ -47,7 +47,7 @@ pub function (c: ContextClass) get_class_loader(e: usize, self: Context): Result
 }
 
 // android.content.Context.getMainLooper()Landroid/os/Looper;
-pub function (c: ContextClass) get_main_looper(e: usize, self: Context): Result[Looper, jni.JavaError] {
+pub function (c: ContextClass) get_main_looper(e: jni.Env, self: Context): Result[Looper, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_main_looper, args);
   jni.free_buffer(args);
@@ -56,7 +56,7 @@ pub function (c: ContextClass) get_main_looper(e: usize, self: Context): Result[
 }
 
 // android.content.Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;
-pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
+pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0: string): Result[jni.Object, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -68,7 +68,7 @@ pub function (c: ContextClass) get_system_service(e: usize, self: Context, a0: s
 }
 
 // android.content.Context.registerReceiver(Landroid/content/BroadcastReceiver;Landroid/content/IntentFilter;)Landroid/content/Intent;
-pub function (c: ContextClass) register_receiver(e: usize, self: Context, a0: BroadcastReceiver, a1: IntentFilter): Result[Intent, jni.JavaError] {
+pub function (c: ContextClass) register_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver, a1: IntentFilter): Result[Intent, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -79,7 +79,7 @@ pub function (c: ContextClass) register_receiver(e: usize, self: Context, a0: Br
 }
 
 // android.content.Context.unregisterReceiver(Landroid/content/BroadcastReceiver;)V
-pub function (c: ContextClass) unregister_receiver(e: usize, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
+pub function (c: ContextClass) unregister_receiver(e: jni.Env, self: Context, a0: BroadcastReceiver): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.invoke(e, 9, self.ref, c.id_unregister_receiver, args);
@@ -104,13 +104,13 @@ pub struct BroadcastReceiverClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function broadcast_receiver_class(e: usize): Result[BroadcastReceiverClass, jni.JavaError] {
+pub function broadcast_receiver_class(e: jni.Env): Result[BroadcastReceiverClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/BroadcastReceiver")?;
   return Ok(BroadcastReceiverClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: BroadcastReceiverClass) release(e: usize): void {
+pub function (c: BroadcastReceiverClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -134,7 +134,7 @@ pub struct IntentClass { class: jni.Class, id_get_action: jni.MethodId, id_get_i
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
+pub function intent_class(e: jni.Env): Result[IntentClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/Intent")?;
   let id_get_action = jni.get_method_id(e, class, "getAction", "()Ljava/lang/String;");
   jni.check_lookup(e, class)?;
@@ -146,12 +146,12 @@ pub function intent_class(e: usize): Result[IntentClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentClass) release(e: usize): void {
+pub function (c: IntentClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.Intent.getAction()Ljava/lang/String;
-pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string, jni.JavaError] {
+pub function (c: IntentClass) get_action(e: jni.Env, self: Intent): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_action, args);
   jni.free_buffer(args);
@@ -162,7 +162,7 @@ pub function (c: IntentClass) get_action(e: usize, self: Intent): Result[string,
 }
 
 // android.content.Intent.getIntExtra(Ljava/lang/String;I)I
-pub function (c: IntentClass) get_int_extra(e: usize, self: Intent, a0: string, a1: i32): Result[i32, jni.JavaError] {
+pub function (c: IntentClass) get_int_extra(e: jni.Env, self: Intent, a0: string, a1: i32): Result[i32, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(2);
@@ -175,7 +175,7 @@ pub function (c: IntentClass) get_int_extra(e: usize, self: Intent, a0: string, 
 }
 
 // android.content.Intent.getParcelableExtra(Ljava/lang/String;)Landroid/os/Parcelable;
-pub function (c: IntentClass) get_parcelable_extra(e: usize, self: Intent, a0: string): Result[Parcelable, jni.JavaError] {
+pub function (c: IntentClass) get_parcelable_extra(e: jni.Env, self: Intent, a0: string): Result[Parcelable, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -206,7 +206,7 @@ pub struct IntentFilterClass { class: jni.Class, id_new: jni.MethodId, id_add_ac
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function intent_filter_class(e: usize): Result[IntentFilterClass, jni.JavaError] {
+pub function intent_filter_class(e: jni.Env): Result[IntentFilterClass, jni.JavaError] {
   let class = jni.global_class(e, "android/content/IntentFilter")?;
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
   jni.check_lookup(e, class)?;
@@ -216,12 +216,12 @@ pub function intent_filter_class(e: usize): Result[IntentFilterClass, jni.JavaEr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: IntentFilterClass) release(e: usize): void {
+pub function (c: IntentFilterClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.content.IntentFilter.<init>()V
-pub function (c: IntentFilterClass) new(e: usize): Result[IntentFilter, jni.JavaError] {
+pub function (c: IntentFilterClass) new(e: jni.Env): Result[IntentFilter, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
@@ -230,7 +230,7 @@ pub function (c: IntentFilterClass) new(e: usize): Result[IntentFilter, jni.Java
 }
 
 // android.content.IntentFilter.addAction(Ljava/lang/String;)V
-pub function (c: IntentFilterClass) add_action(e: usize, self: IntentFilter, a0: string): Result[void, jni.JavaError] {
+pub function (c: IntentFilterClass) add_action(e: jni.Env, self: IntentFilter, a0: string): Result[void, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -257,13 +257,13 @@ pub struct LooperClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function looper_class(e: usize): Result[LooperClass, jni.JavaError] {
+pub function looper_class(e: jni.Env): Result[LooperClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Looper")?;
   return Ok(LooperClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: LooperClass) release(e: usize): void {
+pub function (c: LooperClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -283,13 +283,13 @@ pub struct ParcelableClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function parcelable_class(e: usize): Result[ParcelableClass, jni.JavaError] {
+pub function parcelable_class(e: jni.Env): Result[ParcelableClass, jni.JavaError] {
   let class = jni.global_class(e, "android/os/Parcelable")?;
   return Ok(ParcelableClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ParcelableClass) release(e: usize): void {
+pub function (c: ParcelableClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -309,7 +309,7 @@ pub struct WifiP2pManagerClass { class: jni.Class, id_cancel_connect: jni.Method
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_manager_class(e: usize): Result[WifiP2pManagerClass, jni.JavaError] {
+pub function wifi_p2p_manager_class(e: jni.Env): Result[WifiP2pManagerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pManager")?;
   let id_cancel_connect = jni.get_method_id(e, class, "cancelConnect", "(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V");
   jni.check_lookup(e, class)?;
@@ -327,12 +327,12 @@ pub function wifi_p2p_manager_class(e: usize): Result[WifiP2pManagerClass, jni.J
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManagerClass) release(e: usize): void {
+pub function (c: WifiP2pManagerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.wifi.p2p.WifiP2pManager.cancelConnect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) cancel_connect(e: usize, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) cancel_connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -343,7 +343,7 @@ pub function (c: WifiP2pManagerClass) cancel_connect(e: usize, self: WifiP2pMana
 }
 
 // android.net.wifi.p2p.WifiP2pManager.connect(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pConfig;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) connect(e: usize, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pConfig, a2: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) connect(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pConfig, a2: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -355,7 +355,7 @@ pub function (c: WifiP2pManagerClass) connect(e: usize, self: WifiP2pManager, a0
 }
 
 // android.net.wifi.p2p.WifiP2pManager.discoverPeers(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) discover_peers(e: usize, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) discover_peers(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -366,7 +366,7 @@ pub function (c: WifiP2pManagerClass) discover_peers(e: usize, self: WifiP2pMana
 }
 
 // android.net.wifi.p2p.WifiP2pManager.initialize(Landroid/content/Context;Landroid/os/Looper;Landroid/net/wifi/p2p/WifiP2pManager$ChannelListener;)Landroid/net/wifi/p2p/WifiP2pManager$Channel;
-pub function (c: WifiP2pManagerClass) initialize(e: usize, self: WifiP2pManager, a0: Context, a1: Looper, a2: WifiP2pManager_ChannelListener): Result[WifiP2pManager_Channel, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) initialize(e: jni.Env, self: WifiP2pManager, a0: Context, a1: Looper, a2: WifiP2pManager_ChannelListener): Result[WifiP2pManager_Channel, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -378,7 +378,7 @@ pub function (c: WifiP2pManagerClass) initialize(e: usize, self: WifiP2pManager,
 }
 
 // android.net.wifi.p2p.WifiP2pManager.removeGroup(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) remove_group(e: usize, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) remove_group(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -389,7 +389,7 @@ pub function (c: WifiP2pManagerClass) remove_group(e: usize, self: WifiP2pManage
 }
 
 // android.net.wifi.p2p.WifiP2pManager.stopPeerDiscovery(Landroid/net/wifi/p2p/WifiP2pManager$Channel;Landroid/net/wifi/p2p/WifiP2pManager$ActionListener;)V
-pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: usize, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
+pub function (c: WifiP2pManagerClass) stop_peer_discovery(e: jni.Env, self: WifiP2pManager, a0: WifiP2pManager_Channel, a1: WifiP2pManager_ActionListener): Result[void, jni.JavaError] {
   let args = jni.jvalue_alloc(2);
   jni.jvalue_set_int(args, 0, a0.ref);
   jni.jvalue_set_int(args, 1, a1.ref);
@@ -415,13 +415,13 @@ pub struct WifiP2pManager_ChannelClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_manager_channel_class(e: usize): Result[WifiP2pManager_ChannelClass, jni.JavaError] {
+pub function wifi_p2p_manager_channel_class(e: jni.Env): Result[WifiP2pManager_ChannelClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pManager$Channel")?;
   return Ok(WifiP2pManager_ChannelClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ChannelClass) release(e: usize): void {
+pub function (c: WifiP2pManager_ChannelClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -441,13 +441,13 @@ pub struct WifiP2pManager_ChannelListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_manager_channel_listener_class(e: usize): Result[WifiP2pManager_ChannelListenerClass, jni.JavaError] {
+pub function wifi_p2p_manager_channel_listener_class(e: jni.Env): Result[WifiP2pManager_ChannelListenerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pManager$ChannelListener")?;
   return Ok(WifiP2pManager_ChannelListenerClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ChannelListenerClass) release(e: usize): void {
+pub function (c: WifiP2pManager_ChannelListenerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -467,13 +467,13 @@ pub struct WifiP2pManager_ActionListenerClass { class: jni.Class }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_manager_action_listener_class(e: usize): Result[WifiP2pManager_ActionListenerClass, jni.JavaError] {
+pub function wifi_p2p_manager_action_listener_class(e: jni.Env): Result[WifiP2pManager_ActionListenerClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pManager$ActionListener")?;
   return Ok(WifiP2pManager_ActionListenerClass { class: class });
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pManager_ActionListenerClass) release(e: usize): void {
+pub function (c: WifiP2pManager_ActionListenerClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
@@ -497,7 +497,7 @@ pub struct WifiP2pConfigClass { class: jni.Class, id_new: jni.MethodId, id_devic
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_config_class(e: usize): Result[WifiP2pConfigClass, jni.JavaError] {
+pub function wifi_p2p_config_class(e: jni.Env): Result[WifiP2pConfigClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pConfig")?;
   let id_new = jni.get_method_id(e, class, "<init>", "()V");
   jni.check_lookup(e, class)?;
@@ -507,12 +507,12 @@ pub function wifi_p2p_config_class(e: usize): Result[WifiP2pConfigClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pConfigClass) release(e: usize): void {
+pub function (c: WifiP2pConfigClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.wifi.p2p.WifiP2pConfig.<init>()V
-pub function (c: WifiP2pConfigClass) new(e: usize): Result[WifiP2pConfig, jni.JavaError] {
+pub function (c: WifiP2pConfigClass) new(e: jni.Env): Result[WifiP2pConfig, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.new_object_a(e, c.class, c.id_new, args);
   jni.free_buffer(args);
@@ -521,7 +521,7 @@ pub function (c: WifiP2pConfigClass) new(e: usize): Result[WifiP2pConfig, jni.Ja
 }
 
 // android.net.wifi.p2p.WifiP2pConfig.deviceAddress
-pub function (c: WifiP2pConfigClass) device_address(e: usize, self: WifiP2pConfig): Result[string, jni.JavaError] {
+pub function (c: WifiP2pConfigClass) device_address(e: jni.Env, self: WifiP2pConfig): Result[string, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -529,7 +529,7 @@ pub function (c: WifiP2pConfigClass) device_address(e: usize, self: WifiP2pConfi
   return Ok(text);
 }
 
-pub function (c: WifiP2pConfigClass) set_device_address(e: usize, self: WifiP2pConfig, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pConfigClass) set_device_address(e: jni.Env, self: WifiP2pConfig, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_address, text);
@@ -556,7 +556,7 @@ pub struct WifiP2pDeviceListClass { class: jni.Class, id_get_device_list: jni.Me
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_device_list_class(e: usize): Result[WifiP2pDeviceListClass, jni.JavaError] {
+pub function wifi_p2p_device_list_class(e: jni.Env): Result[WifiP2pDeviceListClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pDeviceList")?;
   let id_get_device_list = jni.get_method_id(e, class, "getDeviceList", "()Ljava/util/Collection;");
   jni.check_lookup(e, class)?;
@@ -564,12 +564,12 @@ pub function wifi_p2p_device_list_class(e: usize): Result[WifiP2pDeviceListClass
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pDeviceListClass) release(e: usize): void {
+pub function (c: WifiP2pDeviceListClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.wifi.p2p.WifiP2pDeviceList.getDeviceList()Ljava/util/Collection;
-pub function (c: WifiP2pDeviceListClass) get_device_list(e: usize, self: WifiP2pDeviceList): Result[Collection, jni.JavaError] {
+pub function (c: WifiP2pDeviceListClass) get_device_list(e: jni.Env, self: WifiP2pDeviceList): Result[Collection, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_device_list, args);
   jni.free_buffer(args);
@@ -597,7 +597,7 @@ pub struct WifiP2pDeviceClass { class: jni.Class, id_device_address: jni.FieldId
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_device_class(e: usize): Result[WifiP2pDeviceClass, jni.JavaError] {
+pub function wifi_p2p_device_class(e: jni.Env): Result[WifiP2pDeviceClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pDevice")?;
   let id_device_address = jni.get_field_id(e, class, "deviceAddress", "Ljava/lang/String;");
   jni.check_lookup(e, class)?;
@@ -609,12 +609,12 @@ pub function wifi_p2p_device_class(e: usize): Result[WifiP2pDeviceClass, jni.Jav
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pDeviceClass) release(e: usize): void {
+pub function (c: WifiP2pDeviceClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceAddress
-pub function (c: WifiP2pDeviceClass) device_address(e: usize, self: WifiP2pDevice): Result[string, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) device_address(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_device_address);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -622,7 +622,7 @@ pub function (c: WifiP2pDeviceClass) device_address(e: usize, self: WifiP2pDevic
   return Ok(text);
 }
 
-pub function (c: WifiP2pDeviceClass) set_device_address(e: usize, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_device_address(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_address, text);
@@ -630,7 +630,7 @@ pub function (c: WifiP2pDeviceClass) set_device_address(e: usize, self: WifiP2pD
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.deviceName
-pub function (c: WifiP2pDeviceClass) device_name(e: usize, self: WifiP2pDevice): Result[string, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) device_name(e: jni.Env, self: WifiP2pDevice): Result[string, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_device_name);
   jni.check(e)?;
   let text = jni.string_of(e, got);
@@ -638,7 +638,7 @@ pub function (c: WifiP2pDeviceClass) device_name(e: usize, self: WifiP2pDevice):
   return Ok(text);
 }
 
-pub function (c: WifiP2pDeviceClass) set_device_name(e: usize, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_device_name(e: jni.Env, self: WifiP2pDevice, value: string): Result[void, jni.JavaError] {
   let text = jni.checked_string(e, value)?;
   defer jni.delete_local_ref(e, text);
   jni.write_field(e, 0, self.ref, c.id_device_name, text);
@@ -646,13 +646,13 @@ pub function (c: WifiP2pDeviceClass) set_device_name(e: usize, self: WifiP2pDevi
 }
 
 // android.net.wifi.p2p.WifiP2pDevice.status
-pub function (c: WifiP2pDeviceClass) status(e: usize, self: WifiP2pDevice): Result[i32, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) status(e: jni.Env, self: WifiP2pDevice): Result[i32, jni.JavaError] {
   let got = jni.read_field(e, 5, self.ref, c.id_status);
   jni.check(e)?;
   return Ok(got as i32);
 }
 
-pub function (c: WifiP2pDeviceClass) set_status(e: usize, self: WifiP2pDevice, value: i32): Result[void, jni.JavaError] {
+pub function (c: WifiP2pDeviceClass) set_status(e: jni.Env, self: WifiP2pDevice, value: i32): Result[void, jni.JavaError] {
   jni.write_field(e, 5, self.ref, c.id_status, value as usize);
   return jni.check(e);
 }
@@ -677,7 +677,7 @@ pub struct WifiP2pInfoClass { class: jni.Class, id_group_formed: jni.FieldId, id
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function wifi_p2p_info_class(e: usize): Result[WifiP2pInfoClass, jni.JavaError] {
+pub function wifi_p2p_info_class(e: jni.Env): Result[WifiP2pInfoClass, jni.JavaError] {
   let class = jni.global_class(e, "android/net/wifi/p2p/WifiP2pInfo")?;
   let id_group_formed = jni.get_field_id(e, class, "groupFormed", "Z");
   jni.check_lookup(e, class)?;
@@ -689,42 +689,42 @@ pub function wifi_p2p_info_class(e: usize): Result[WifiP2pInfoClass, jni.JavaErr
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: WifiP2pInfoClass) release(e: usize): void {
+pub function (c: WifiP2pInfoClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.groupFormed
-pub function (c: WifiP2pInfoClass) group_formed(e: usize, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) group_formed(e: jni.Env, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
   let got = jni.read_field(e, 1, self.ref, c.id_group_formed);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_group_formed(e: usize, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_group_formed(e: jni.Env, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_group_formed, jni.jbool(value));
   return jni.check(e);
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.groupOwnerAddress
-pub function (c: WifiP2pInfoClass) group_owner_address(e: usize, self: WifiP2pInfo): Result[InetAddress, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) group_owner_address(e: jni.Env, self: WifiP2pInfo): Result[InetAddress, jni.JavaError] {
   let got = jni.read_field(e, 0, self.ref, c.id_group_owner_address);
   jni.check(e)?;
   return Ok(InetAddress { ref: got });
 }
 
-pub function (c: WifiP2pInfoClass) set_group_owner_address(e: usize, self: WifiP2pInfo, value: InetAddress): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_group_owner_address(e: jni.Env, self: WifiP2pInfo, value: InetAddress): Result[void, jni.JavaError] {
   jni.write_field(e, 0, self.ref, c.id_group_owner_address, value.ref);
   return jni.check(e);
 }
 
 // android.net.wifi.p2p.WifiP2pInfo.isGroupOwner
-pub function (c: WifiP2pInfoClass) is_group_owner(e: usize, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) is_group_owner(e: jni.Env, self: WifiP2pInfo): Result[boolean, jni.JavaError] {
   let got = jni.read_field(e, 1, self.ref, c.id_is_group_owner);
   jni.check(e)?;
   return Ok((got & 255 as usize) != 0 as usize);
 }
 
-pub function (c: WifiP2pInfoClass) set_is_group_owner(e: usize, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
+pub function (c: WifiP2pInfoClass) set_is_group_owner(e: jni.Env, self: WifiP2pInfo, value: boolean): Result[void, jni.JavaError] {
   jni.write_field(e, 1, self.ref, c.id_is_group_owner, jni.jbool(value));
   return jni.check(e);
 }
@@ -745,7 +745,7 @@ pub struct InetAddressClass { class: jni.Class, id_get_host_address: jni.MethodI
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function inet_address_class(e: usize): Result[InetAddressClass, jni.JavaError] {
+pub function inet_address_class(e: jni.Env): Result[InetAddressClass, jni.JavaError] {
   let class = jni.global_class(e, "java/net/InetAddress")?;
   let id_get_host_address = jni.get_method_id(e, class, "getHostAddress", "()Ljava/lang/String;");
   jni.check_lookup(e, class)?;
@@ -753,12 +753,12 @@ pub function inet_address_class(e: usize): Result[InetAddressClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: InetAddressClass) release(e: usize): void {
+pub function (c: InetAddressClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.net.InetAddress.getHostAddress()Ljava/lang/String;
-pub function (c: InetAddressClass) get_host_address(e: usize, self: InetAddress): Result[string, jni.JavaError] {
+pub function (c: InetAddressClass) get_host_address(e: jni.Env, self: InetAddress): Result[string, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_get_host_address, args);
   jni.free_buffer(args);
@@ -784,7 +784,7 @@ pub struct CollectionClass { class: jni.Class, id_to_array: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function collection_class(e: usize): Result[CollectionClass, jni.JavaError] {
+pub function collection_class(e: jni.Env): Result[CollectionClass, jni.JavaError] {
   let class = jni.global_class(e, "java/util/Collection")?;
   let id_to_array = jni.get_method_id(e, class, "toArray", "()[Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -792,12 +792,12 @@ pub function collection_class(e: usize): Result[CollectionClass, jni.JavaError] 
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: CollectionClass) release(e: usize): void {
+pub function (c: CollectionClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.util.Collection.toArray()[Ljava/lang/Object;
-pub function (c: CollectionClass) to_array(e: usize, self: Collection): Result[jni.Object, jni.JavaError] {
+pub function (c: CollectionClass) to_array(e: jni.Env, self: Collection): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_to_array, args);
   jni.free_buffer(args);
@@ -821,7 +821,7 @@ pub struct ClassClass { class: jni.Class, id_new_instance: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
+pub function class_class(e: jni.Env): Result[ClassClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/Class")?;
   let id_new_instance = jni.get_method_id(e, class, "newInstance", "()Ljava/lang/Object;");
   jni.check_lookup(e, class)?;
@@ -829,12 +829,12 @@ pub function class_class(e: usize): Result[ClassClass, jni.JavaError] {
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassClass) release(e: usize): void {
+pub function (c: ClassClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.Class.newInstance()Ljava/lang/Object;
-pub function (c: ClassClass) new_instance(e: usize, self: Class): Result[jni.Object, jni.JavaError] {
+pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.Object, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 0, self.ref, c.id_new_instance, args);
   jni.free_buffer(args);
@@ -858,7 +858,7 @@ pub struct ClassLoaderClass { class: jni.Class, id_load_class: jni.MethodId }
 
 // One lookup for each member, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaError] {
+pub function class_loader_class(e: jni.Env): Result[ClassLoaderClass, jni.JavaError] {
   let class = jni.global_class(e, "java/lang/ClassLoader")?;
   let id_load_class = jni.get_method_id(e, class, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;");
   jni.check_lookup(e, class)?;
@@ -866,12 +866,12 @@ pub function class_loader_class(e: usize): Result[ClassLoaderClass, jni.JavaErro
 }
 
 // Deletes the reference to the class. Do not use `c` after this call.
-pub function (c: ClassLoaderClass) release(e: usize): void {
+pub function (c: ClassLoaderClass) release(e: jni.Env): void {
   jni.delete_global_ref(e, c.class.ref);
 }
 
 // java.lang.ClassLoader.loadClass(Ljava/lang/String;)Ljava/lang/Class;
-pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
+pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0: string): Result[Class, jni.JavaError] {
   let s0 = jni.checked_string(e, a0)?;
   defer jni.delete_local_ref(e, s0);
   let args = jni.jvalue_alloc(1);
@@ -886,7 +886,7 @@ pub function (c: ClassLoaderClass) load_class(e: usize, self: ClassLoader, a0: s
 pub struct Classes { context: ContextClass, broadcast_receiver: BroadcastReceiverClass, intent: IntentClass, intent_filter: IntentFilterClass, looper: LooperClass, parcelable: ParcelableClass, wifi_p2p_manager: WifiP2pManagerClass, wifi_p2p_manager_channel: WifiP2pManager_ChannelClass, wifi_p2p_manager_channel_listener: WifiP2pManager_ChannelListenerClass, wifi_p2p_manager_action_listener: WifiP2pManager_ActionListenerClass, wifi_p2p_config: WifiP2pConfigClass, wifi_p2p_device_list: WifiP2pDeviceListClass, wifi_p2p_device: WifiP2pDeviceClass, wifi_p2p_info: WifiP2pInfoClass, inet_address: InetAddressClass, collection: CollectionClass, class: ClassClass, class_loader: ClassLoaderClass }
 
 // `r`, after the deletion of the classes `made` if `r` is an error.
-function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
+function deleted_on_error[T](e: jni.Env, own r: Result[T, jni.JavaError], made: jni.Class[]): Result[T, jni.JavaError] {
   if let Err(_) = r {
     for class in made {
       jni.delete_global_ref(e, class.ref);
@@ -899,7 +899,7 @@ function deleted_on_error[T](e: usize, own r: Result[T, jni.JavaError], made: jn
 // `release` when the app does not call Java again. One lookup for each
 // class, and each one can fail.
 // fern-lint: allow cyclomatic-complexity
-pub function classes(e: usize): Result[Classes, jni.JavaError] {
+pub function classes(e: jni.Env): Result[Classes, jni.JavaError] {
   let made: jni.Class[] = [];
   let context = deleted_on_error(e, context_class(e), made)?;
   made = made.append(context.class);
@@ -940,7 +940,7 @@ pub function classes(e: usize): Result[Classes, jni.JavaError] {
 }
 
 // Deletes the reference to each class. Do not use `c` after this call.
-pub function (c: Classes) release(e: usize): void {
+pub function (c: Classes) release(e: jni.Env): void {
   c.context.release(e);
   c.broadcast_receiver.release(e);
   c.intent.release(e);

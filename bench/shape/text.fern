@@ -1,7 +1,7 @@
-// Shapes the lines of a text with one plan of std/shape. `text RUNS FONT
+// Shapes the lines of a text with one shaper of std/shape. `text RUNS FONT
 // SCRIPT TEXT` prints the count of the glyphs, a sum of the glyphs, the
 // advances and the clusters, the least time in nanoseconds of RUNS runs of
-// all the lines, and the time of `shape.prepare`.
+// all the lines, and the time of `shape.shaper`.
 // scripts/bench-shape runs it and compares the time and the sum with
 // HarfBuzz.
 import "std/clock";
@@ -29,7 +29,7 @@ function main(): i32 {
   };
   let lines = text.split("\n");
   let before = clock.monotonic_nanos();
-  let plan = shape.prepare(font, argv[3]);
+  let shaper = shape.shaper(font, argv[3]);
   let prepared = clock.monotonic_nanos() - before;
   let best = 0i64;
   let (glyphs, sum) = (0, 0i64);
@@ -38,7 +38,7 @@ function main(): i32 {
     glyphs = 0;
     sum = 0i64;
     for line in lines {
-      let r = plan.shape(line);
+      let r = shaper.shape(line);
       glyphs += r.glyphs.len();
       for i in 0..r.glyphs.len() {
         sum += (r.glyphs[i] + r.pos.advances[i] + r.clusters[i]) as i64;

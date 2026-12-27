@@ -1,5 +1,11 @@
 function __fern_pp_tables(base: usize, out: usize, buf: usize): void {
   let count: usize = __load_i64(base) as usize;
+  let last: usize = 0;
+  let r: usize = 0;
+  while (r < count) {
+    last += __load_i64(base + 160 + r * 528) as usize;
+    r += 1;
+  }
   let name: usize = 9;
   let id: usize = 1;
   let i: usize = 0;
@@ -8,7 +14,7 @@ function __fern_pp_tables(base: usize, out: usize, buf: usize): void {
     let depth: usize = __load_i64(row) as usize;
     let k: usize = 0;
     while (k < depth) {
-      __fern_pp_location(out, buf, id, __load_i64(row + 16 + k * 8) as usize);
+      __fern_pp_location(out, buf, id, __load_i64(row + 16 + k * 8) as usize, base, last);
       __fern_pp_function(out, buf, id, name);
       id = id + 1;
       k = k + 1;
@@ -16,4 +22,5 @@ function __fern_pp_tables(base: usize, out: usize, buf: usize): void {
     }
     i = i + 1;
   }
+  __fern_pp_inline_names(base, out, buf, last);
 }

@@ -20,8 +20,9 @@ import "testing"
 func TestAndroidIntents(t *testing.T) {
 	const src = `import "std/android";
 import "std/android/intents";
+import "std/jni";
 pub function on_new_intent(e: usize, activity: usize, intent: usize): void {
-  intents.arrived(e, activity, intent);
+  intents.arrived(jni.Env { ptr: e }, activity, intent);
 }
 pub function current(ctx: usize): usize {
   return match (intents.current(ctx)) {

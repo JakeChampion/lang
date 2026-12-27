@@ -8,11 +8,11 @@ A font with no GPOS table takes the kerning of its `kern` table. Its marks go on
 
 `shape` takes a text in logical order and the OpenType tag of its script, such as `"arab"`, `"deva"` or `"taml"`. It gives a `truetype.Run`: the glyphs in logical order, with the cluster of each glyph and its position. A cluster is the index of the first character that the glyph shows. A mark has the cluster of its base.
 
-For more than one text in the same font and script, call `prepare(font, script)` once and use `plan.shape(text)` for each text. The plan gives the same result as `shape`, for each script. It keeps the lookups of each stage. Each lookup has a table of the glyphs that it can start at, so a lookup that cannot apply takes little time. A plan takes less than half a millisecond to make for the fonts in the table below.
+For more than one text in the same font and script, call `shaper(font, script)` one time and use `shaper.shape(text)` for each text. The shaper gives the same result as `shape`, for each script. It keeps the lookups of each stage. Each lookup has a table of the glyphs that it can start at, so a lookup that cannot apply takes little time. A shaper takes less than half a millisecond to make for the fonts in the table below.
 
 The table has the time for each glyph in nanoseconds on one x86-64 host on 2026-12-27, with `-O`. `scripts/bench-shape` gives it: the least of 12 runs over 800 lines of 100 words. The glyphs, the advances and the clusters of the two shapers were the same.
 
-| Text | Font | One plan | HarfBuzz 15.0.0 |
+| Text | Font | One shaper | HarfBuzz 15.0.0 |
 |---|---|---|---|
 | English | Roboto | 54 | 56 |
 | Arabic | a subset of Noto Naskh Arabic | 230 | 132 |
@@ -179,11 +179,11 @@ HarfBuzz gives each character its index as its cluster. Then a character that co
 
 A default ignorable character gets the property `IGNORABLE` of `std/truetype`. A ZWNJ and a ZWJ get their own property too. The combining grapheme joiner, the Mongolian variation selectors and the tags are `HIDDEN`: a GSUB lookup does not skip them. After the normalization, a combining grapheme joiner that keeps no marks apart is not `HIDDEN`, as in HarfBuzz.
 
-The Indic shaper of HarfBuzz first puts a dotted circle between an independent vowel and a matra that look like another vowel together. U+0905 and U+093E are such a pair. It also puts one between a Ra and a virama, and U+0907. The pairs come from the list of invalid clusters of Microsoft, as `hb-ot-shaper-vowel-constraints.cc` of HarfBuzz holds them. The dotted circle takes the cluster of the matra, and its Unicode properties too, as HarfBuzz copies them.
+The Indic kind of HarfBuzz first puts a dotted circle between an independent vowel and a matra that look like another vowel together. U+0905 and U+093E are such a pair. It also puts one between a Ra and a virama, and U+0907. The pairs come from the list of invalid clusters of Microsoft, as `hb-ot-kind-vowel-constraints.cc` of HarfBuzz holds them. The dotted circle takes the cluster of the matra, and its Unicode properties too, as HarfBuzz copies them.
 
 The normalization of HarfBuzz comes next. A character that has a glyph and no mark after it stays whole, unless it is a mark after the first character. Each other character splits by the steps of its canonical decomposition. Each step gives a first part and a second part, or one part only, as U+0341 gives U+0301. It applies only when the font has a glyph for the second part.
 
-A character that is not in a sequence of marks stops at the first step whose first part has a glyph. A character in such a sequence goes on to the last step that it can. The Indic shaper splits each character that it can, but not U+0931. When a mark follows the first character of the text, the marks go in order. Then each mark composes with the starter before it. The Indic shaper does not compose a mark with a mark.
+A character that is not in a sequence of marks stops at the first step whose first part has a glyph. A character in such a sequence goes on to the last step that it can. The Indic kind splits each character that it can, but not U+0931. When a mark follows the first character of the text, the marks go in order. Then each mark composes with the starter before it. The Indic kind does not compose a mark with a mark.
 
 ```fern
 <<characters>>=
@@ -979,14 +979,14 @@ A lookup holds only the glyphs that the font has. The forms and the ligatures co
 // order of the columns of `presentation.form`.
 const FALLBACK_MASKS: i32[] = [INIT, MEDI, FINA, ISOL];
 
-// `plan` with the lookups that the Arabic fallback of HarfBuzz makes for its
+// `shaper` with the lookups that the Arabic fallback of HarfBuzz makes for its
 // font, when the GSUB and the GPOS tables have no feature of the joining
 // forms for Arabic.
-function with_arabic_fallback(plan: Plan, prepare: boolean): Plan {
-  let f = plan.font;
+function with_arabic_fallback(shaper: Shaper, prepare: boolean): Shaper {
+  let f = shaper.font;
   for tag in ["isol", "fina", "medi", "init"] {
     if (f.has_feature("arab", tag)) {
-      return plan;
+      return shaper;
     }
   }
   let lookups: u8[][] = [];
@@ -1010,7 +1010,7 @@ function with_arabic_fallback(plan: Plan, prepare: boolean): Plan {
     ls = ls.append(i);
     opts = opts.append(0);
   }
-  return Plan { ...plan, forms: g, fallback: Stage { lookups: ls, masks: masks, opts: opts, prepared: if (prepare) { g.prepare_lookups(ls, false) } else { [] } } };
+  return Shaper { ...shaper, forms: g, fallback: Stage { lookups: ls, masks: masks, opts: opts, prepared: if (prepare) { g.prepare_lookups(ls, false) } else { [] } } };
 }
 
 // The single substitution that changes each letter to its form `k`, as
@@ -1159,7 +1159,7 @@ function be16(xs: i32[]): u8[] {
 
 ### `thai`
 
-Thai and Lao take the Thai shaper of HarfBuzz. Before the normalization, each sara am, U+0E33 or U+0EB3, becomes a nikhahit and a sara aa. The nikhahit then moves back over the above-base marks before it. The clusters from the character before those marks to the sara aa join.
+Thai and Lao take the Thai kind of HarfBuzz. Before the normalization, each sara am, U+0E33 or U+0EB3, becomes a nikhahit and a sara aa. The nikhahit then moves back over the above-base marks before it. The clusters from the character before those marks to the sara aa join.
 
 Old Thai fonts have glyphs in the private use area. When a Thai font has no Thai script in its GSUB table, HarfBuzz uses such glyphs. It shows some marks and some consonants with them, by two machines of states.
 
@@ -1403,18 +1403,18 @@ function default_features(f: truetype.Font, script: string, rtl: boolean): Featu
   return [[feature("rvrn", GLOBAL, 0)], direction_features(rtl).concat(all)];
 }
 
-// The shapers. The Indic shaper has the rules of its script.
-enum Shaper { Default, Khmer, Hangul, Myanmar, Universal, Indic(IndicRules) }
+// The shapers of HarfBuzz. The Indic shaper has the rules of its script.
+enum Kind { Default, Khmer, Hangul, Myanmar, Universal, Indic(IndicRules) }
 
-// What `shape` does for one script in the font `font`, as `prepare` makes
+// What `shape` does for one script in the font `font`, as `shaper` makes
 // it. `gsub` is the script of the GSUB lookups. `stages` are the stages of
 // GSUB in the order of the shaper, and `positioning` is the stage of GPOS.
 // `fallback` is the stage of the Arabic fallback in the font `forms`, or
 // has no lookups.
-pub struct Plan {
+pub struct Shaper {
   font: truetype.Font,
   script: string,
-  shaper: Shaper,
+  kind: Kind,
   gsub: string,
   stages: Stage[],
   positioning: Stage,
@@ -1425,37 +1425,37 @@ pub struct Plan {
 
 // The glyphs of `text` in the font `f`, for the script `script`, an
 // OpenType tag such as "arab", "deva" or "latn". For more than one text,
-// make a plan with `prepare`.
+// make a shaper with `shaper`.
 pub function shape(f: truetype.Font, text: string, script: string): truetype.Run {
-  return plan_of(f, script, false).shape(text);
+  return shaper_of(f, script, false).shape(text);
 }
 
-// The plan of the script `script` in the font `f`. It keeps the lookups of
-// the script, so that `plan.shape(text)` does not read them again for each
+// The shaper of the script `script` in the font `f`. It keeps the lookups of
+// the script, so that `shaper.shape(text)` does not read them again for each
 // text.
-pub function prepare(f: truetype.Font, script: string): Plan {
-  return plan_of(f, script, true);
+pub function shaper(f: truetype.Font, script: string): Shaper {
+  return shaper_of(f, script, true);
 }
 
-// The plan of `script` in `font`. With `prepare`, it keeps the tables that
+// The shaper of `script` in `font`. With `prepare`, it keeps the tables that
 // make each run faster.
-function plan_of(font: truetype.Font, script: string, prepare: boolean): Plan {
-  let f = if (prepare) { font.with_glyph_classes().with_low_glyphs() } else { font };
-  let (shaper, gsub, gpos) = shaper_of(f, script, prepare);
+function shaper_of(font: truetype.Font, script: string, prepare: boolean): Shaper {
+  let f = if (prepare) { font.with_glyph_classes().with_character_table() } else { font };
+  let (kind, gsub, gpos) = kind_of(f, script, prepare);
   let stages: Stage[] = [];
-  for features in shaper_features(f, shaper, script) {
+  for features in shaper_features(f, kind, script) {
     stages = stages.append(stage_lookups(f, gsub, features, false, prepare));
   }
   let none = Stage { lookups: [], masks: [], opts: [], prepared: [] };
-  let placing = placing_of(f, shaper, script, gpos);
+  let placing = placing_of(f, kind, script, gpos);
   let positioning = if (placing.gpos) { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
-  let plan = Plan { font: f, script: script, shaper: shaper, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none };
-  return if (script == "arab") { with_arabic_fallback(plan, prepare) } else { plan };
+  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none };
+  return if (script == "arab") { with_arabic_fallback(shaper, prepare) } else { shaper };
 }
 
 // The shaper of `script` in the font `f`, and the scripts of its GSUB and
 // GPOS lookups.
-function shaper_of(f: truetype.Font, script: string, prepare: boolean): (Shaper, string, string) {
+function kind_of(f: truetype.Font, script: string, prepare: boolean): (Kind, string, string) {
   if (script == "khmr") {
     return (Khmer, script, script);
   }
@@ -1477,8 +1477,8 @@ function shaper_of(f: truetype.Font, script: string, prepare: boolean): (Shaper,
 }
 
 // The features of each stage of GSUB.
-function shaper_features(f: truetype.Font, shaper: Shaper, script: string): Feature[][] {
-  return match (shaper) {
+function shaper_features(f: truetype.Font, kind: Kind, script: string): Feature[][] {
+  return match (kind) {
     Khmer => khmer_features(),
     Hangul => hangul_features(),
     Myanmar => myanmar_features(),
@@ -1489,26 +1489,26 @@ function shaper_features(f: truetype.Font, shaper: Shaper, script: string): Feat
 }
 
 // The glyphs of `text`, as `shape` gives them.
-pub function (plan: Plan) shape(text: string): truetype.Run {
-  return match (plan.shaper) {
-    Khmer => khmer_shaped(plan, text),
-    Hangul => hangul_shaped(plan, text),
-    Myanmar => myanmar_shaped(plan, text),
-    Universal => use_shaped(plan, text),
-    Indic(rules) => indic_shaped(plan, rules, text),
-    Default => default_shaped(plan, text),
+pub function (shaper: Shaper) shape(text: string): truetype.Run {
+  return match (shaper.kind) {
+    Khmer => khmer_shaped(shaper, text),
+    Hangul => hangul_shaped(shaper, text),
+    Myanmar => myanmar_shaped(shaper, text),
+    Universal => use_shaped(shaper, text),
+    Indic(rules) => indic_shaped(shaper, rules, text),
+    Default => default_shaped(shaper, text),
   };
 }
 
 // `r` after the stage `k` of GSUB.
-function staged(plan: Plan, r: truetype.Run, k: i32): truetype.Run {
-  return apply_lookups(plan.font, r, plan.stages[k], false);
+function staged(shaper: Shaper, r: truetype.Run, k: i32): truetype.Run {
+  return apply_lookups(shaper.font, r, shaper.stages[k], false);
 }
 
 // `r` after the stage `rvrn` and the stage of the direction, which are the
 // first two of each shaper.
-function started(plan: Plan, r: truetype.Run): truetype.Run {
-  return staged(plan, staged(plan, r, 0), 1);
+function started(shaper: Shaper, r: truetype.Run): truetype.Run {
+  return staged(shaper, staged(shaper, r, 0), 1);
 }
 
 // Whether a run of the script `script` goes from right to left.
@@ -1518,20 +1518,20 @@ pub function rtl(script: string): boolean {
 
 // The glyphs of `text` from the default shaper, with the rules of HarfBuzz
 // for Arabic, Hebrew, Thai and Lao.
-function default_shaped(plan: Plan, text: string): truetype.Run {
-  let f = plan.font;
-  let script = plan.script;
+function default_shaped(shaper: Shaper, text: string): truetype.Run {
+  let f = shaper.font;
+  let script = shaper.script;
   let arabic = script == "arab";
   let n = Normalizer { script: script, indic: false, forms: script == "hebr" && !f.has_feature(script, "mark"), splits_all: false, marks_stay: false, none: false };
-  let cs = normalized(f, preprocessed(f, characters(text), script, plan.placing.rtl), n);
+  let cs = normalized(f, preprocessed(f, characters(text), script, shaper.placing.rtl), n);
   let r = run_of_chars(f, cs, masks_of(cs, arabic), []);
-  for k in 0..plan.stages.len() {
-    r = staged(plan, r, k);
+  for k in 0..shaper.stages.len() {
+    r = staged(shaper, r, k);
     if (arabic && k == RLIG_STAGE) {
-      r = apply_lookups(plan.forms, r, plan.fallback, false);
+      r = apply_lookups(shaper.forms, r, shaper.fallback, false);
     }
   }
-  return placed(plan, r);
+  return placed(shaper, r);
 }
 
 // The mask of each character of `cs`, with its joining form in Arabic.
@@ -1584,7 +1584,7 @@ function mirrored(f: truetype.Font, cs: Chars): Chars {
 // with the mask and the flags of each one.
 struct Stage { lookups: i32[], masks: i32[], opts: i32[], prepared: truetype.PreparedLookup[] }
 
-// With `prepare`, for a plan that keeps the stage, the stage has a prepared
+// With `prepare`, for a shaper that keeps the stage, the stage has a prepared
 // lookup for each of its lookups.
 function stage_lookups(f: truetype.Font, script: string, features: Feature[], gpos: boolean, prepare: boolean): Stage {
   let lookups: i32[] = [];
@@ -1641,7 +1641,7 @@ function apply_lookups(f: truetype.Font, r: truetype.Run, stage: Stage, gpos: bo
 
 ### `syllables`
 
-The grammar of the syllables is that of the Indic shaper of HarfBuzz. In it, `c` is a consonant or a Ra, and `z` is a ZWJ or a ZWNJ. A `reph` is a Ra and a virama, or a repha:
+The grammar of the syllables is that of the Indic kind of HarfBuzz. In it, `c` is a consonant or a Ra, and `z` is a ZWJ or a ZWNJ. A `reph` is a Ra and a virama, or a repha:
 
 ```text
 n = ((ZWNJ? RS)? (N N?)?)
@@ -1994,9 +1994,9 @@ function broken_cluster(cats: i32[], xs: i32[]): i32[] {
 
 ### `indic`
 
-The reorderings work on a list of glyph records. The shaper value of each glyph holds three fields. The bits 0 to 5 hold the category, and the bits 6 to 9 the position. The character is from the bit 10. An inserted dotted circle has the character 0.
+The reorderings work on a list of glyph records. The kind value of each glyph holds three fields. The bits 0 to 5 hold the category, and the bits 6 to 9 the position. The character is from the bit 10. An inserted dotted circle has the character 0.
 
-The steps follow `hb-ot-shaper-indic.cc` of HarfBuzz, for the configuration of Devanagari. The base is the last consonant that has no below-base or post-base form. The reph goes to the end of the syllable, before the syllable modifiers. A pre-base matra goes after the last halant that has no ZWJ after it.
+The steps follow `hb-ot-kind-indic.cc` of HarfBuzz, for the configuration of Devanagari. The base is the last consonant that has no below-base or post-base form. The reph goes to the end of the syllable, before the syllable modifiers. A pre-base matra goes after the last halant that has no ZWJ after it.
 
 ```fern
 <<indic>>=
@@ -2059,8 +2059,8 @@ const KEPT_WHOLE: i32[] = [0x931, 0x9DC, 0x9DD, 0xB94];
 // specification apply, whether a context with glyphs around its input is
 // left out when the shaper asks which lookups apply, the glyph of the
 // virama, whether the font has the features rphf and pref, and the
-// position of each consonant glyph that a prepared plan knows. That table
-// is indexed by glyph, and 0 in it is a glyph that the plan does not know.
+// position of each consonant glyph that a prepared shaper knows. That table
+// is indexed by glyph, and 0 in it is a glyph that the shaper does not know.
 struct IndicRules {
   config: Config,
   gsub: string,
@@ -2099,7 +2099,7 @@ function indic_config(script: string): Option[Config] {
   return None;
 }
 
-// The plan of the Indic shaper for the script of `c` in `f`, or None when
+// The rules of the Indic shaper for the script of `c` in `f`, or None when
 // the default shaper applies.
 function rules_of(f: truetype.Font, c: Config): Option[IndicRules] {
   let gsub = if (f.has_script(c.tag, false)) { c.tag } else { c.script };
@@ -2163,22 +2163,22 @@ function indic_rules(f: truetype.Font, script: string, prepare: boolean): Option
   return Some(if (prepare) { IndicRules { ...p, consonants: consonant_table(f, p) } } else { p });
 }
 
-function indic_shaped(plan: Plan, p: IndicRules, text: string): truetype.Run {
-  let f = plan.font;
+function indic_shaped(shaper: Shaper, p: IndicRules, text: string): truetype.Run {
+  let f = shaper.font;
   let cs = normalized(f, vowel_constrained(characters(text), p.config.script), Normalizer { script: p.config.script, indic: true, forms: false, splits_all: true, marks_stay: true, none: false });
   let vars: i32[] = [];
   for c in cs.cps {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
   }
-  let r = with_syllables(started(plan, run_of_chars(f, cs, cs.masks, vars)), "indic");
-  r = staged(plan, r, 2);
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, cs.masks, vars)), "indic");
+  r = staged(shaper, r, 2);
   r = run_of_glyphs(r, initially_reordered(f, p, glyphs_of(r)));
-  let last = plan.stages.len() - 1;
+  let last = shaper.stages.len() - 1;
   for k in 3..last {
-    r = staged(plan, r, k);
+    r = staged(shaper, r, k);
   }
   r = run_of_glyphs(r, finally_reordered(p, glyphs_of(r)));
-  return placed(plan, staged(plan, r, last));
+  return placed(shaper, staged(shaper, r, last));
 }
 
 function glyphs_of(r: truetype.Run): Glyph[] {
@@ -2392,18 +2392,16 @@ function consonant_table(f: truetype.Font, p: IndicRules): i32[] {
   }
   let block = p.config.virama & ~127;
   let ids: i32[] = [];
+  let most = -1;
   for c in block..block + 128 {
     let g = f.glyph(c);
-    if (g > 0 && (indic.properties(c) >> POS_SHIFT & 15) == POS_BASE_C) {
+    // A format 12 character map can give a glyph that is not in 16 bits.
+    if (g > 0 && g <= 65535 && (indic.properties(c) >> POS_SHIFT & 15) == POS_BASE_C) {
       ids = ids.append(g);
+      most = most.max(g);
     }
   }
-  let table: i32[] = [];
-  for g in ids {
-    while (table.len() <= g) {
-      table = table.append(0);
-    }
-  }
+  let table = __alloc_i32(most + 1);
   for g in ids {
     table = table.with(g, consonant_position(p, g));
   }
@@ -3162,7 +3160,7 @@ function letter_like(cp: i32): boolean {
 
 ### `khmer`
 
-Khmer (`khmr`) takes the Khmer shaper of HarfBuzz. The table of `scripts/gen-indic-table.py` gives each Khmer character its Khmer category. A vowel sign takes the category of its side: `VPre`, `VAbv`, `VBlw` or `VPst`. The split vowels, such as U+17C0, split into U+17C1 and themselves.
+Khmer (`khmr`) takes the Khmer kind of HarfBuzz. The table of `scripts/gen-indic-table.py` gives each Khmer character its Khmer category. A vowel sign takes the category of its side: `VPre`, `VAbv`, `VBlw` or `VPst`. The split vowels, such as U+17C0, split into U+17C1 and themselves.
 
 1. The stages `rvrn` and the features of the direction apply. Then the text splits into syllables with the Khmer grammar of HarfBuzz: consonant syllables and broken clusters. Each other character is a syllable alone.
 2. A broken cluster gets a dotted circle at its start, when the font has one.
@@ -3259,8 +3257,8 @@ function khmer_consonant_syllable(cats: i32[], xs: i32[]): i32[] {
 }
 
 // The glyphs of the Khmer text `text` in the font `f`.
-function khmer_shaped(plan: Plan, text: string): truetype.Run {
-  let f = plan.font;
+function khmer_shaped(shaper: Shaper, text: string): truetype.Run {
+  let f = shaper.font;
   let cs = normalized(f, characters(text), syllabic_normalizer("khmr", true));
   let vars: i32[] = [];
   let masks: i32[] = [];
@@ -3268,9 +3266,9 @@ function khmer_shaped(plan: Plan, text: string): truetype.Run {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
     masks = masks.append(GLOBAL);
   }
-  let r = with_syllables(started(plan, run_of_chars(f, cs, masks, vars)), "khmer");
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars)), "khmer");
   r = run_of_glyphs(r, khmer_reordered(f, glyphs_of(r)));
-  return placed(plan, staged(plan, without_syllables(staged(plan, r, 2)), 3));
+  return placed(shaper, staged(shaper, without_syllables(staged(shaper, r, 2)), 3));
 }
 
 // The features of each stage of the Khmer shaper.
@@ -3344,7 +3342,7 @@ function coeng_ro_moved(gs0: Glyph[], start: i32, end: i32, i: i32, cfar: boolea
 
 ### `myanmar`
 
-Myanmar takes the Myanmar shaper of HarfBuzz when the GSUB table of the font has the tag `mym2`. It takes it too when the table has no script that HarfBuzz takes for Myanmar. With the old tag `mymr`, `DFLT` or `latn` it takes the default shaper. `shape` takes the tag `mymr` for Myanmar.
+Myanmar takes the Myanmar kind of HarfBuzz when the GSUB table of the font has the tag `mym2`. It takes it too when the table has no script that HarfBuzz takes for Myanmar. With the old tag `mymr`, `DFLT` or `latn` it takes the default kind. `shape` takes the tag `mymr` for Myanmar.
 
 1. The stages `rvrn` and the features of the direction apply. Then the text splits into syllables with the Myanmar grammar of HarfBuzz. The features `locl` and `ccmp` apply in each syllable.
 2. A broken cluster gets a dotted circle at its start, when the font has one.
@@ -3484,8 +3482,8 @@ function myanmar_broken_cluster(cats: i32[], xs: i32[]): i32[] {
 
 // The glyphs of the Myanmar text `text` in the font `f`, with the lookups
 // of the scripts `gsub` and `gpos`.
-function myanmar_shaped(plan: Plan, text: string): truetype.Run {
-  let f = plan.font;
+function myanmar_shaped(shaper: Shaper, text: string): truetype.Run {
+  let f = shaper.font;
   let cs = normalized(f, characters(text), syllabic_normalizer("mym2", false));
   let vars: i32[] = [];
   let masks: i32[] = [];
@@ -3493,14 +3491,14 @@ function myanmar_shaped(plan: Plan, text: string): truetype.Run {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
     masks = masks.append(GLOBAL);
   }
-  let r = with_syllables(started(plan, run_of_chars(f, cs, masks, vars)), "myanmar");
-  r = staged(plan, r, 2);
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars)), "myanmar");
+  r = staged(shaper, r, 2);
   r = run_of_glyphs(r, myanmar_reordered(f, glyphs_of(r)));
-  let last = plan.stages.len() - 1;
+  let last = shaper.stages.len() - 1;
   for k in 3..last {
-    r = staged(plan, r, k);
+    r = staged(shaper, r, k);
   }
-  return placed(plan, staged(plan, without_syllables(r), last));
+  return placed(shaper, staged(shaper, without_syllables(r), last));
 }
 
 // The features of each stage of the Myanmar shaper.
@@ -3818,22 +3816,22 @@ function indic_use_tags(f: truetype.Font, script: string): Option[(string, strin
 
 // The glyphs of the text `text` of the script `script` in the font `f`,
 // with the lookups of the scripts `gsub` and `gpos`.
-function use_shaped(plan: Plan, text: string): truetype.Run {
-  let f = plan.font;
-  let script = plan.script;
+function use_shaped(shaper: Shaper, text: string): truetype.Run {
+  let f = shaper.font;
+  let script = shaper.script;
   let joining = has_tag(USE_JOINING, script);
   let chars = vowel_constrained(characters(text), script);
-  let cs = normalized(f, if (plan.placing.rtl) { mirrored(f, chars) } else { chars }, syllabic_normalizer(script, true));
+  let cs = normalized(f, if (shaper.placing.rtl) { mirrored(f, chars) } else { chars }, syllabic_normalizer(script, true));
   let vars: i32[] = [];
   for c in cs.cps {
     vars = vars.append(universal.category(c as i32) | c as i32 << CP_SHIFT);
   }
   let masks = if (joining) { use_joining_masks(cs, script) } else { cs.masks };
-  let r = started(plan, run_of_chars(f, cs, masks, vars));
-  r = use_masked(f, with_use_syllables(r), plan.gsub, joining);
-  r = use_substituted(plan, r);
+  let r = started(shaper, run_of_chars(f, cs, masks, vars));
+  r = use_masked(f, with_use_syllables(r), shaper.gsub, joining);
+  r = use_substituted(shaper, r);
   r = run_of_glyphs(r, use_reordered(f, glyphs_of(r)));
-  return placed(plan, staged(plan, staged(plan, without_syllables(r), 6), 7));
+  return placed(shaper, staged(shaper, staged(shaper, without_syllables(r), 6), 7));
 }
 
 // The features of each stage of the USE: the two first stages, those of
@@ -3868,11 +3866,11 @@ function use_joining_masks(cs: Chars, script: string): i32[] {
 // reordering: those of each syllable, then rphf, which records a repha, then
 // pref, which records a pre-base vowel, then the features of the
 // orthographic units.
-function use_substituted(plan: Plan, r0: truetype.Run): truetype.Run {
-  let r = staged(plan, substitutions_cleared(staged(plan, r0, 2)), 3);
-  r = if (plan.font.has_feature(plan.gsub, "rphf")) { recorded(r, U_R, RPHF) } else { r };
-  r = staged(plan, substitutions_cleared(r), 4);
-  return staged(plan, recorded(r, U_VPRE, GLOBAL), 5);
+function use_substituted(shaper: Shaper, r0: truetype.Run): truetype.Run {
+  let r = staged(shaper, substitutions_cleared(staged(shaper, r0, 2)), 3);
+  r = if (shaper.font.has_feature(shaper.gsub, "rphf")) { recorded(r, U_R, RPHF) } else { r };
+  r = staged(shaper, substitutions_cleared(r), 4);
+  return staged(shaper, recorded(r, U_VPRE, GLOBAL), 5);
 }
 
 // `r` with no glyph marked as substituted.
@@ -4249,9 +4247,9 @@ function use_pre_bases_moved(gs0: Glyph[], start: i32, end: i32): Glyph[] {
 
 ### `hangul`
 
-Hangul (`hang`) takes the Hangul shaper of HarfBuzz. Before the normalization, each syllable of jamo composes into its Unicode syllable when the font has its glyph. Else it splits into its jamo, and they get the masks of `ljmo`, `vjmo` and `tjmo`.
+Hangul (`hang`) takes the Hangul kind of HarfBuzz. Before the normalization, each syllable of jamo composes into its Unicode syllable when the font has its glyph. Else it splits into its jamo, and they get the masks of `ljmo`, `vjmo` and `tjmo`.
 
-A tone mark after a syllable moves before it, unless the glyph of the tone mark has no advance. A tone mark with no syllable gets a dotted circle. The normalization keeps each character that has a glyph, and composes nothing. The stages are those of the default shaper, with `ljmo`, `vjmo` and `tjmo`, and `calt` does not apply to the jamo. A mark keeps its advance.
+A tone mark after a syllable moves before it, unless the glyph of the tone mark has no advance. A tone mark with no syllable gets a dotted circle. The normalization keeps each character that has a glyph, and composes nothing. The stages are those of the default kind, with `ljmo`, `vjmo` and `tjmo`, and `calt` does not apply to the jamo. A mark keeps its advance.
 
 ```fern
 <<hangul>>=
@@ -4295,15 +4293,15 @@ function zero_width(f: truetype.Font, u: i32): boolean {
 }
 
 // The glyphs of the Hangul text `text` in the font `f`.
-function hangul_shaped(plan: Plan, text: string): truetype.Run {
-  let f = plan.font;
+function hangul_shaped(shaper: Shaper, text: string): truetype.Run {
+  let f = shaper.font;
   let n = Normalizer { script: "hang", indic: false, forms: false, splits_all: false, marks_stay: false, none: true };
   let cs = normalized(f, hangul_preprocessed(f, characters(text)), n);
   let masks: i32[] = [];
   for i in 0..cs.cps.len() {
     masks = masks.append(cs.masks[i] | (if (is_jamo(cs.cps[i] as i32)) { 0 } else { CALT }));
   }
-  return placed(plan, started(plan, run_of_chars(f, cs, masks, [])));
+  return placed(shaper, started(shaper, run_of_chars(f, cs, masks, [])));
 }
 
 // The features of each stage of the Hangul shaper. The jamo take their
@@ -4468,7 +4466,7 @@ function replaced(all0: Chars, pos: i32, k: i32, cps: char[], shown: i32[]): Cha
 
 Each glyph takes its advance from the font. Then the GPOS lookups apply, when the font has a GPOS table for the script. Then the default, the Arabic, the Hebrew and the Hangul shapers apply the `kern` table of the font. They do not apply it when the GPOS table has the feature `kern` for the script. The section `kern table` of `std/truetype` tells how.
 
-A mark has no advance after the lookups. The Myanmar shaper and the Universal Shaping Engine zero the marks before the lookups. The Indic, the Khmer and the Hangul shapers do not zero them. A mark is a glyph of the GDEF class 3, or in a font with no glyph classes a character of the general category Mn.
+A mark has no advance after the lookups. The Myanmar kind and the Universal Shaping Engine zero the marks before the lookups. The Indic, the Khmer and the Hangul shapers do not zero them. A mark is a glyph of the GDEF class 3, or in a font with no glyph classes a character of the general category Mn.
 
 In a font with no GPOS table, a mark of a left-to-right run also moves back by its advance. Thus it stays on its base. A default ignorable glyph has no advance and no offset.
 
@@ -4505,8 +4503,8 @@ struct Placing { gpos: boolean, kern: boolean, zeroing: i32, shift: boolean, bas
 // shaper apply the kern table, when the GPOS table does not apply or has no
 // feature `kern`. They also put the marks on their bases in a font with no
 // GPOS table, but not in Thai and Lao.
-function placing_of(f: truetype.Font, shaper: Shaper, script: string, gpos: string): Placing {
-  let (zero, fallback) = zeroing_of(shaper, script);
+function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string): Placing {
+  let (zero, fallback) = zeroing_of(kind, script);
   let positioned = is_positioned(f, script);
   let kern = fallback && f.has_kern_table() && !(positioned && f.has_position_feature(gpos, "kern"));
   let adjust = !positioned && !(kern && f.has_cross_kern());
@@ -4522,8 +4520,8 @@ function is_positioned(f: truetype.Font, script: string): boolean {
 
 // When the marks lose their advance with `shaper`, and whether it applies the
 // kern table and puts the marks on their bases.
-function zeroing_of(shaper: Shaper, script: string): (i32, boolean) {
-  return match (shaper) {
+function zeroing_of(kind: Kind, script: string): (i32, boolean) {
+  return match (kind) {
     Default => (ZERO_LATE, script != "thai" && script != "lao "),
     Hangul => (ZERO_NONE, true),
     Khmer => (ZERO_NONE, false),
@@ -4534,12 +4532,12 @@ function zeroing_of(shaper: Shaper, script: string): (i32, boolean) {
 }
 
 // `r` with the positions of its glyphs.
-function placed(plan: Plan, r0: truetype.Run): truetype.Run {
-  let f = plan.font;
-  let p = plan.placing;
+function placed(shaper: Shaper, r0: truetype.Run): truetype.Run {
+  let f = shaper.font;
+  let p = shaper.placing;
   let r = with_space_widths(f, f.with_advances(r0, p.rtl));
   r = if (p.zeroing == ZERO_EARLY) { marks_zeroed(f, r, p.shift) } else { r };
-  r = if (p.gpos) { apply_lookups(f, r, plan.positioning, true) } else { r };
+  r = if (p.gpos) { apply_lookups(f, r, shaper.positioning, true) } else { r };
   r = if (p.kern) { f.with_kern_table(r) } else { r };
   r = finished(if (p.zeroing == ZERO_LATE) { marks_zeroed(f, r, p.shift) } else { r });
   return hidden(f, if (p.bases) { fallback_placed(f, r, p.shift) } else { r });

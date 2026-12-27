@@ -153,7 +153,7 @@ function provider(ctx: usize, precise: boolean): string {
   return "network";
 }
 
-function new_listener(e: usize, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.LocationListener, jni.JavaError] {
+function new_listener(e: jni.Env, c: bindings.Classes, activity: bindings.Context, name: string): Result[bindings.LocationListener, jni.JavaError] {
   let loader = c.context.get_class_loader(e, activity)?;
   let class = c.class_loader.load_class(e, loader, name)?;
   let instance = c.class.new_instance(e, class)?;
@@ -255,7 +255,7 @@ pub function last(ctx: usize, precise: boolean): Option[Fix] {
   return fix_of(e, loc);
 }
 
-function fix_of(e: usize, loc: bindings.Location): Option[Fix] {
+function fix_of(e: jni.Env, loc: bindings.Location): Option[Fix] {
   let Ok(c) = bindings.location_class(e) else {
     return None;
   };
@@ -286,7 +286,7 @@ function fix_of(e: usize, loc: bindings.Location): Option[Fix] {
 
 // The onLocationChanged of the app's listener: `env`, `listener` and
 // `location` are its arguments. It sends the fix to the loop thread.
-pub function changed(e: usize, listener: usize, location: usize): void {
+pub function changed(e: jni.Env, listener: usize, location: usize): void {
   if (!jni.push_local_frame(e, 32)) {
     return;
   }
@@ -301,12 +301,12 @@ pub function changed(e: usize, listener: usize, location: usize): void {
 }
 
 // The onProviderEnabled of the app's listener.
-pub function enabled(e: usize, listener: usize, provider: usize): void {
+pub function enabled(e: jni.Env, listener: usize, provider: usize): void {
   let sent = android.tell(e, ON, 0 as usize);
 }
 
 // The onProviderDisabled of the app's listener.
-pub function disabled(e: usize, listener: usize, provider: usize): void {
+pub function disabled(e: jni.Env, listener: usize, provider: usize): void {
   let sent = android.tell(e, OFF, 0 as usize);
 }
 ```

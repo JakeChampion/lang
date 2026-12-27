@@ -44,14 +44,16 @@ function joined(xs: i32[]): string {
   return xs.map((x: i32): string => x.to_string()).join(",");
 }
 
-// The cases of the script `script` that do not give the glyphs and the
-// clusters of HarfBuzz, one on each line. With `placed`, the positions of
-// the glyphs must be those of HarfBuzz too.
+// The cases of the script `script` for which a shaper does not give the
+// glyphs and the clusters of HarfBuzz, one on each line. With `placed`, the
+// positions of the glyphs must be those of HarfBuzz too. `shape.shape` must
+// give the run of the shaper. shape_indic_test checks that for the Indic
+// shaper, whose `shape.shape` is slow in the interpreter.
 function differences(font: Option[truetype.Font], cases: string, script: string, placed: boolean): string {
   let Some(f) = font else {
     return "the font did not parse";
   };
-  let plan = shape.prepare(f, script);
+  let shaper = shape.shaper(f, script);
   let out = "";
   let count = 0;
   for line in cases.split("\n") {
@@ -60,12 +62,18 @@ function differences(font: Option[truetype.Font], cases: string, script: string,
       continue;
     }
     count += 1;
+    let run = shaper.shape(parts[1]);
+    let got = shape_reference.describe(run, placed);
     let want = parts[2] + " " + parts[3] + (if (placed) { " " + parts[4] } else { "" });
-    for r in [plan.shape(parts[1]), shape.shape(f, parts[1], script)] {
-      let got = shape_reference.describe(r, placed);
-      if (got != want) {
-        out = out + parts[1] + ": " + got + ", want " + want + "\n";
-      }
+    if (got != want) {
+      out = out + parts[1] + ": " + got + ", want " + want + "\n";
+    }
+    if (script == "deva") {
+      continue;
+    }
+    let again = shape_reference.describe(shape.shape(f, parts[1], script), true);
+    if (again != shape_reference.describe(run, true)) {
+      out = out + parts[1] + ": `shape` gives " + again + "\n";
     }
   }
   return if (count == 0) { "no cases" } else { out };
@@ -203,6 +211,205 @@ function test_prepared_coverage_range(): test.TestOutcome {
   return test.assert_eq(got + " " + joined(wide_ordinary.glyphs) + " " + idle_got, "63,64,65,66,126,12 0 101,401,401,99,4196 0 101,401,401,99,4196 12,13,200 2 0");
 }
 
+// The bytes of the 16-bit values `words`, each one big-endian.
+function be16s(words: i32[]): u8[] {
+  let out: u8[] = [];
+  for w in words {
+    out = out.append((w >> 8 & 255) as u8).append((w & 255) as u8);
+  }
+  return out;
+}
+
+// For each lookup of the GSUB table `words` on the glyphs `gs`: the glyphs
+// that the prepared lookup gives, whether the lookup with no preparation
+// gives the same glyphs and takes the same attempts, and the count of the
+// values that the prepared lookup keeps.
+function prepared_report(words: i32[], lookups: i32, gs: i32[]): string {
+  let Some(base) = devanagari() else {
+    return "the font did not parse";
+  };
+  let font = truetype.Font { ...base, data: be16s(words), gsub: 0, gdef: -1 };
+  let ones: i32[] = [];
+  let clusters: i32[] = [];
+  for i in 0..gs.len() {
+    ones = ones.append(1);
+    clusters = clusters.append(i);
+  }
+  let input = truetype.run_of(gs, clusters, ones);
+  let out = "";
+  for li in 0..lookups {
+    let p = font.prepare_lookups([li], false)[0];
+    let run = p.apply(input, 1, 0);
+    let plain = font.substitute(input, li, 1, 0);
+    let same = joined(run.glyphs) == joined(plain.glyphs) && run.ops == plain.ops;
+    out = out + joined(run.glyphs) + " " + same.to_string() + " " + p.lookup.dense.len().to_string() + ";";
+  }
+  return out;
+}
+
+// Three single substitutions with a glyph for each index of the coverage.
+// The first coverage is in order, so the lookup keeps a value for each glyph
+// from 65 to 300. The glyphs of the second coverage are not in order: the
+// search finds 65 and 68 and does not find 70, and a table of values would
+// find the three. The ranges of the third coverage overlap: the search finds
+// 65 and 66 in the first range, and a table would hold the second. The last
+// two keep no values, and each prepared lookup gives the glyphs of the
+// search.
+function test_prepared_values(): test.TestOutcome {
+  let words = [
+    1, 0, 0, 0, 10,  // GSUB header
+    3, 8, 38, 68,  // three lookups
+    1, 0, 1, 8,  // a substitution lookup
+    2, 12, 3, 100, 101, 102,  // a glyph for each index
+    1, 3, 65, 68, 300,  // coverage of three glyphs
+    1, 0, 1, 8,
+    2, 12, 3, 100, 101, 102,
+    1, 3, 70, 65, 68,  // coverage that is not in order
+    1, 0, 1, 8,
+    2, 28, 11, 200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210,
+    2, 2, 60, 70, 0, 65, 66, 1,  // two ranges that overlap
+  ];
+  let got = prepared_report(words, 3, [59, 60, 64, 65, 66, 67, 68, 70, 71, 300, 301]);
+  return test.assert_eq(got, "59,60,64,100,66,67,101,70,71,102,301 true 236;59,60,64,101,66,67,102,70,71,300,301 true 0;59,200,204,205,206,207,208,210,71,300,301 true 0;");
+}
+
+// Two ligature lookups for the glyph 10. The first has a ligature with 20
+// and a ligature with 21 and 22, so a glyph 10 with no 20 and no 21 after it
+// cannot start one. The second has a ligature of the one glyph 10, which
+// needs no second part.
+function test_prepared_second_parts(): test.TestOutcome {
+  let words = [
+    1, 0, 0, 0, 10,  // GSUB header
+    2, 6, 48,  // two lookups
+    4, 0, 1, 8,  // a ligature lookup
+    1, 28, 1, 8,  // coverage, one ligature set
+    2, 6, 12,  // two ligatures
+    30, 2, 20,  // 10 and 20 give 30
+    31, 3, 21, 22,  // 10, 21 and 22 give 31
+    1, 1, 10,  // coverage of the glyph 10
+    4, 0, 1, 8,
+    1, 24, 1, 8,
+    2, 6, 12,
+    41, 2, 20,  // 10 and 20 give 41
+    40, 1,  // 10 gives 40
+    1, 1, 10,
+  ];
+  let got = prepared_report(words, 2, [10, 20, 10, 21, 22, 10, 21, 5, 10, 23, 10]);
+  return test.assert_eq(got, "30,31,10,21,5,10,23,10 true 1;41,40,21,22,40,21,5,40,23,40 true 1;");
+}
+
+// A lookup with 5000 subtables, each one the same substitution of the
+// glyph 62. It has more subtables than the room of a stage, so it keeps no
+// facts and its digest has each glyph, and it applies as the lookup with no preparation.
+function test_prepared_lookup_above_the_room(): test.TestOutcome {
+  let Some(base) = devanagari() else {
+    return test.fail("the font did not parse");
+  };
+  let words = [1, 0, 0, 0, 10, 1, 4, 1, 0, 5000];
+  for s in 0..5000 {
+    words = words.append(10006);
+  }
+  for w in [1, 6, 1, 1, 1, 62] {
+    words = words.append(w);
+  }
+  let font = truetype.Font { ...base, data: be16s(words), gsub: 0, gdef: -1 };
+  let input = truetype.run_of([62, 12], [0, 1], [1, 1]);
+  let p = font.prepare_lookups([0], false)[0];
+  let run = p.apply(input, 1, 0);
+  let plain = font.substitute(input, 0, 1, 0);
+  let got = joined(run.glyphs) + " " + (run.ops == plain.ops).to_string() + " " + joined(plain.glyphs) + " " + p.lookup.subs.len().to_string() + " " + p.digests.len().to_string();
+  return test.assert_eq(got, "63,12 true 63,12 0 3");
+}
+
+// Each number of a run, for a comparison of two runs.
+function all_of(r: truetype.Run): string {
+  return [r.glyphs, r.clusters, r.masks, r.ligs, r.props, r.vars, r.pos.advances, r.pos.dx, r.pos.dy, r.pos.chain, r.pos.attach, [r.serial, r.ops]].map(joined).join(" ");
+}
+
+// The count of the lookups of GSUB, or of GPOS.
+function lookup_count(f: truetype.Font, gpos: boolean): i32 {
+  let table = if (gpos) { f.gpos } else { f.gsub };
+  if (table < 0) {
+    return 0;
+  }
+  let u16_at = (at: i32): i32 => f.data[at] as i32 << 8 | f.data[at + 1] as i32;
+  return u16_at(table + u16_at(table + 8));
+}
+
+// A run of `n` glyphs of `f` that are near each other, with random masks and
+// some joiners. Each font orders the parts of its ligatures in that way.
+function random_run(f: truetype.Font, own seed: u64, n: i32): (truetype.Run, u64) {
+  let glyphs: i32[] = [];
+  let clusters: i32[] = [];
+  let masks: i32[] = [];
+  let props: i32[] = [];
+  let start = 0;
+  for k in 0..n {
+    seed ^= seed << 13;
+    seed ^= seed >> 7;
+    seed ^= seed << 17;
+    let x = (seed >> 20 & 0xffffffu64) as i32;
+    start = if (k % 7 == 0) { x % f.glyphs } else { start };
+    glyphs = glyphs.append((start + x / 4096 % 9) % f.glyphs);
+    clusters = clusters.append(k - x % 2 * (k % 3));
+    masks = masks.append(if (x % 11 == 0) { 2 } else { 1 });
+    props = props.append(if (x % 13 == 0) { truetype.IGNORABLE | truetype.ZWJ } else { 0 });
+  }
+  return (truetype.Run { ...truetype.run_of(glyphs, clusters, masks), props: props }, seed);
+}
+
+// The prepared lookups of a font give the same run as each lookup alone, and
+// take the same attempts. The last runs have few attempts, so a lookup stops
+// before the end of the run. A lookup of 64 subtables or more takes one more
+// attempt for a glyph when it is not prepared, so the test does not have it.
+function test_prepared_lookups_match_each_lookup(): test.TestOutcome {
+  let changed = 0;
+  let seed = 0x9E3779B97F4A7C15u64;
+  for data in [shape_vectors.font(), shape_vectors.deva_font(), shape_vectors.lookup_font(), shape_vectors.stage_font(), shape_vectors.position_font()] {
+    let Some(f) = font_of(data) else {
+      return test.fail("the font did not parse");
+    };
+    let fast = f.with_glyph_classes();
+    for gpos in [false, true] {
+      let n = lookup_count(f, gpos);
+      let lookups: i32[] = [];
+      let ones: i32[] = [];
+      let opts: i32[] = [];
+      for li in 0..n {
+        if (fast.prepare_lookups([li], gpos)[0].lookup.count >= 64) {
+          continue;
+        }
+        lookups = lookups.append(li);
+        ones = ones.append(1);
+        opts = opts.append(0);
+      }
+      let prepared = fast.prepare_lookups(lookups, gpos);
+      for round in 0..60 {
+        let (made, next) = random_run(f, seed, 40);
+        seed = next;
+        let run = if (gpos) { f.with_advances(made, false) } else { made };
+        run = if (round >= 50) { truetype.Run { ...run, ops: 17 * (round - 49) } } else { run };
+        let plain = run;
+        for k in 0..lookups.len() {
+          let li = lookups[k];
+          let alone = prepared[k].apply(plain, 1, 0);
+          plain = if (gpos) { f.position(plain, li, 1, 0) } else { f.substitute(plain, li, 1, 0) };
+          if (all_of(alone) != all_of(plain)) {
+            return test.fail("lookup " + li.to_string() + " " + gpos.to_string() + " gave " + all_of(alone) + ", want " + all_of(plain));
+          }
+        }
+        let got = all_of(truetype.apply_each(prepared, run, ones, opts));
+        let want = all_of(plain);
+        changed += if (want == all_of(truetype.Run { ...run, ops: plain.ops })) { 0 } else { 1 };
+        if (got != want) {
+          return test.fail("the lookups in sequence gave " + got + ", want " + want);
+        }
+      }
+    }
+  }
+  return test.assert_eq(changed > 100, true);
+}
+
 // `apply_each` gives the glyphs of one `apply` for each lookup, and takes
 // the same attempts. The first run has no glyph of the coverage 62..=65, so
 // the digest of the run tells that: the masks 1, 1 and 2 try 2, 2 and 1
@@ -315,95 +522,6 @@ function context_glyphs(base: truetype.Font, kind: i32, sub: u8[], input: i32[])
   let plain = joined(font.substitute(run, 0, 1, 0).glyphs);
   let prepared = joined(font.prepare_lookups([0], false)[0].apply(run, 1, 0).glyphs);
   return if (plain == prepared) { plain } else { plain + " != " + prepared };
-}
-
-// Each number of a run, for a comparison of two runs.
-function all_of(r: truetype.Run): string {
-  return [r.glyphs, r.clusters, r.masks, r.ligs, r.props, r.vars, r.pos.advances, r.pos.dx, r.pos.dy, r.pos.chain, r.pos.attach, [r.serial, r.ops]].map(joined).join(" ");
-}
-
-// The count of the lookups of GSUB, or of GPOS.
-function lookup_count(f: truetype.Font, gpos: boolean): i32 {
-  let table = if (gpos) { f.gpos } else { f.gsub };
-  if (table < 0) {
-    return 0;
-  }
-  let u16_at = (at: i32): i32 => f.data[at] as i32 << 8 | f.data[at + 1] as i32;
-  return u16_at(table + u16_at(table + 8));
-}
-
-// A run of `n` glyphs of `f` that are near each other, with random masks and
-// some joiners. Each font orders the parts of its ligatures in that way.
-function random_run(f: truetype.Font, own seed: u64, n: i32): (truetype.Run, u64) {
-  let glyphs: i32[] = [];
-  let clusters: i32[] = [];
-  let masks: i32[] = [];
-  let props: i32[] = [];
-  let start = 0;
-  for k in 0..n {
-    seed ^= seed << 13;
-    seed ^= seed >> 7;
-    seed ^= seed << 17;
-    let x = (seed >> 20 & 0xffffffu64) as i32;
-    start = if (k % 7 == 0) { x % f.glyphs } else { start };
-    glyphs = glyphs.append((start + x / 4096 % 9) % f.glyphs);
-    clusters = clusters.append(k - x % 2 * (k % 3));
-    masks = masks.append(if (x % 11 == 0) { 2 } else { 1 });
-    props = props.append(if (x % 13 == 0) { truetype.IGNORABLE | truetype.ZWJ } else { 0 });
-  }
-  return (truetype.Run { ...truetype.run_of(glyphs, clusters, masks), props: props }, seed);
-}
-
-// The prepared lookups of a font give the same run as each lookup alone, and
-// take the same attempts. The last runs have few attempts, so a lookup stops
-// before the end of the run. A lookup of 64 subtables or more takes one more
-// attempt for a glyph when it is not prepared, so the test does not have it.
-function test_prepared_lookups_match_each_lookup(): test.TestOutcome {
-  let changed = 0;
-  let seed = 0x9E3779B97F4A7C15u64;
-  for data in [shape_vectors.font(), shape_vectors.deva_font(), shape_vectors.lookup_font(), shape_vectors.stage_font(), shape_vectors.position_font()] {
-    let Some(f) = font_of(data) else {
-      return test.fail("the font did not parse");
-    };
-    let fast = f.with_glyph_classes();
-    for gpos in [false, true] {
-      let n = lookup_count(f, gpos);
-      let lookups: i32[] = [];
-      let ones: i32[] = [];
-      let opts: i32[] = [];
-      for li in 0..n {
-        if (fast.prepare_lookups([li], gpos)[0].lookup.count >= 64) {
-          continue;
-        }
-        lookups = lookups.append(li);
-        ones = ones.append(1);
-        opts = opts.append(0);
-      }
-      let prepared = fast.prepare_lookups(lookups, gpos);
-      for round in 0..60 {
-        let (made, next) = random_run(f, seed, 40);
-        seed = next;
-        let run = if (gpos) { f.with_advances(made, false) } else { made };
-        run = if (round >= 50) { truetype.Run { ...run, ops: 17 * (round - 49) } } else { run };
-        let plain = run;
-        for k in 0..lookups.len() {
-          let li = lookups[k];
-          let alone = prepared[k].apply(plain, 1, 0);
-          plain = if (gpos) { f.position(plain, li, 1, 0) } else { f.substitute(plain, li, 1, 0) };
-          if (all_of(alone) != all_of(plain)) {
-            return test.fail("lookup " + li.to_string() + " " + gpos.to_string() + " gave " + all_of(alone) + ", want " + all_of(plain));
-          }
-        }
-        let got = all_of(truetype.apply_each(prepared, run, ones, opts));
-        let want = all_of(plain);
-        changed += if (want == all_of(truetype.Run { ...run, ops: plain.ops })) { 0 } else { 1 };
-        if (got != want) {
-          return test.fail("the lookups in sequence gave " + got + ", want " + want);
-        }
-      }
-    }
-  }
-  return test.assert_eq(changed > 100, true);
 }
 
 // A context and a chaining context find the parts of a rule in each format.
@@ -535,11 +653,14 @@ function main(): i32 {
   r = r.it("a font with no GSUB table gives one glyph for each character", test_no_gsub);
   r = r.it("a cut font does not crash", test_a_cut_font_does_not_crash);
   r = r.it("prepared extension lookups preserve reverse chaining order", test_prepared_reverse_extension);
-  r = r.it("prepared lookups give the run of each lookup alone", test_prepared_lookups_match_each_lookup);
   r = r.it("a context finds the parts of a rule in each format", test_context_formats);
   r = r.it("the subtables of a lookup take from the attempts of the run", test_subtables_take_from_the_attempts);
   r = r.it("prepared lookups in sequence take the attempts of each one alone", test_prepared_lookups_in_sequence);
   r = r.it("prepared coverage preserves matches, collisions and the operation budget", test_prepared_coverage_range);
   r = r.it("with_glyph_classes gives the class of each glyph in GDEF", test_glyph_classes_match_gdef);
+  r = r.it("the values of a prepared lookup give the glyphs of the coverage search", test_prepared_values);
+  r = r.it("the second parts stop a ligature lookup as the ligatures do", test_prepared_second_parts);
+  r = r.it("a lookup with more subtables than the room of a stage applies with no preparation", test_prepared_lookup_above_the_room);
+  r = r.it("prepared lookups give the run of each lookup alone", test_prepared_lookups_match_each_lookup);
   return r.finish();
 }

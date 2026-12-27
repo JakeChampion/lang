@@ -152,9 +152,9 @@ pub struct Font {
   cff: Cff,
   // The class of each glyph from `with_glyph_classes`, or empty.
   classes: u8[],
-  // The glyph of each of the first code points from `with_low_glyphs`, or
-  // empty.
-  low: i32[],
+  // The glyph of each code point below its length, from
+  // `with_character_table`, or empty.
+  mapped: u16[],
   // The part of its height that each point moves to the right.
   slant: f64,
 }
@@ -258,7 +258,7 @@ pub function parse_index(data: u8[], index: i32): Option[Font] {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], low: [], slant: 0.0 });
+  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -324,8 +324,8 @@ function cmap_subtable(b: [u8], cmap: i32): (i32, i32) {
 
 // The glyph of the code point `cp`, or 0, the glyph of a missing character.
 pub function (f: Font) glyph(cp: i32): i32 {
-  if (cp >= 0 && cp < f.low.len()) {
-    return f.low[cp];
+  if (cp >= 0 && cp < f.mapped.len()) {
+    return f.mapped[cp] as i32;
   }
   if (f.cmap_format == 12) {
     return groups_glyph(f.data, f.cmap, cp);
@@ -336,18 +336,80 @@ pub function (f: Font) glyph(cp: i32): i32 {
   return segments_glyph(f.data, f.cmap, cp);
 }
 
-// The code points of `with_low_glyphs`: those of the Latin, Greek, Cyrillic,
-// Hebrew, Arabic, Indic, Thai, Lao, Tibetan and Myanmar blocks.
-const LOW_CHARS: i32 = 0x1100;
+// The most code points in the table of `with_character_table`: those of the
+// Basic Multilingual Plane.
+const MAX_MAPPED: i32 = 65536;
 
-// `f` with the glyph of each code point below LOW_CHARS in a table, so that
+// `f` with the glyph of each code point up to the last one that its
+// character map holds in the Basic Multilingual Plane, in a table, so that
 // `glyph` does not search the character map for them.
-pub function (f: Font) with_low_glyphs(): Font {
-  let low = __alloc_i32(LOW_CHARS);
-  for cp in 0..LOW_CHARS {
-    low = low.with(cp, f.glyph(cp));
+pub function (f: Font) with_character_table(): Font {
+  if (f.mapped.len() > 0) {
+    return f;
   }
-  return Font { ...f, low: low };
+  let b = f.data;
+  if (f.cmap_format == 12) {
+    return Font { ...f, mapped: groups_table(b, f.cmap) };
+  }
+  return Font { ...f, mapped: segments_table(b, f.cmap) };
+}
+
+// The glyph of each code point below MAX_MAPPED in the groups of a format
+// 12 cmap subtable at `t`. A group that starts before an earlier group ends
+// gives no table, because the search of `groups_glyph` can then find one or
+// the other. A glyph that is not in 16 bits gives no table.
+function groups_table(b: u8[], t: i32): u16[] {
+  let count = u32_at(b, t + 12).min((b.len() - t - 16) / 12).max(0);
+  let last = -1;
+  let size = 0;
+  for k in 0..count {
+    let g = t + 16 + 12 * k;
+    let (from, to) = (u32_at(b, g), u32_at(b, g + 4));
+    if (from <= last || !group_fits(from, to, u32_at(b, g + 8))) {
+      return [];
+    }
+    last = to;
+    size = if (from < MAX_MAPPED) { to.min(MAX_MAPPED - 1) + 1 } else { size };
+  }
+  let out = __alloc_u16(size);
+  for k in 0..count {
+    let g = t + 16 + 12 * k;
+    let from = u32_at(b, g);
+    for cp in from..(u32_at(b, g + 4) + 1).min(out.len()) {
+      out = out.with(cp, (u32_at(b, g + 8) + cp - from) as u16);
+    }
+  }
+  return out;
+}
+
+// Whether the table can hold the group of the code points `from` to `to`,
+// whose first glyph is `first`.
+function group_fits(from: i32, to: i32, first: i32): boolean {
+  let most = first + to.min(MAX_MAPPED - 1) - from;
+  return from >= 0 && from <= to && first >= 0 && (from >= MAX_MAPPED || most <= 65535);
+}
+
+// The glyph of each code point of the segments of a format 4 cmap subtable
+// at `t`. Segments that are not in order give no table.
+function segments_table(b: u8[], t: i32): u16[] {
+  let segs = u16_at(b, t + 6) / 2;
+  let ends = t + 14;
+  let starts = ends + 2 * segs + 2;
+  let last = -1;
+  for k in 0..segs {
+    let (from, to) = (u16_at(b, starts + 2 * k), u16_at(b, ends + 2 * k));
+    if (from > to || from <= last) {
+      return [];
+    }
+    last = to;
+  }
+  let out = __alloc_u16((last + 1).min(MAX_MAPPED));
+  for k in 0..segs {
+    for cp in u16_at(b, starts + 2 * k)..u16_at(b, ends + 2 * k) + 1 {
+      out = out.with(cp, segment_glyph(b, starts, segs, k, cp) as u16);
+    }
+  }
+  return out;
 }
 
 // The glyph of `cp` in the groups of a format 12 cmap subtable at `t`. The
@@ -375,8 +437,6 @@ function segments_glyph(b: u8[], t: i32, cp: i32): i32 {
   let segs = u16_at(b, t + 6) / 2;
   let ends = t + 14;
   let starts = ends + 2 * segs + 2;
-  let deltas = starts + 2 * segs;
-  let ranges = deltas + 2 * segs;
   let lo = 0;
   let hi = segs - 1;
   while (lo <= hi) {
@@ -390,16 +450,24 @@ function segments_glyph(b: u8[], t: i32, cp: i32): i32 {
   if (lo >= segs) {
     return 0;
   }
-  let start = u16_at(b, starts + 2 * lo);
+  return segment_glyph(b, starts, segs, lo, cp);
+}
+
+// The glyph of `cp` in the segment `k` of the `segs` segments whose first
+// code points are at `starts`. `cp` is not after the end of the segment.
+function segment_glyph(b: u8[], starts: i32, segs: i32, k: i32, cp: i32): i32 {
+  let start = u16_at(b, starts + 2 * k);
   if (cp < start) {
     return 0;
   }
-  let delta = u16_at(b, deltas + 2 * lo);
-  let range = u16_at(b, ranges + 2 * lo);
+  let deltas = starts + 2 * segs;
+  let ranges = deltas + 2 * segs;
+  let delta = u16_at(b, deltas + 2 * k);
+  let range = u16_at(b, ranges + 2 * k);
   if (range == 0) {
     return cp + delta & 65535;
   }
-  let g = u16_at(b, ranges + 2 * lo + range + 2 * (cp - start));
+  let g = u16_at(b, ranges + 2 * k + range + 2 * (cp - start));
   if (g == 0) {
     return 0;
   }
@@ -1817,22 +1885,44 @@ function moved_positions(ps: i32[], idx: i32, delta: i32): i32[] {
 // `pairs` tells that `pairs_placed` applies the lookup.
 pub struct PreparedLookup { font: Font, lookup: Lookup, reverse: boolean, pairs: boolean, kerns: Option[Kerns], skips: Digest, digests: u64[] }
 
-// The most values that `prepare_lookups` keeps for its lookups. The tables
-// that come after them are searched in the font.
-const MAX_DENSE: i32 = 262144;
+// The most 16-bit values that `prepare_lookups` keeps for its lookups. The
+// tables that come after them are searched in the font.
+const MAX_DENSE: i32 = 1048576;
+
+// The most subtables that `prepare_lookups` reads.
+const MAX_SUBTABLES: i32 = 4096;
 
 // A prepared lookup for each of the lookups `ls` of the GSUB table, or of
-// the GPOS table with `gpos`.
+// the GPOS table with `gpos`. A lookup with no room for its subtables keeps
+// no facts of them, and applies as a lookup with no preparation.
 pub function (f: Font) prepare_lookups(ls: i32[], gpos: boolean): PreparedLookup[] {
   let out: PreparedLookup[] = [];
   let room = MAX_DENSE;
+  let left = MAX_SUBTABLES;
+  if (ls.len() == 0) {
+    return out;
+  }
   let classes = class_digests(f);
   for li in ls {
-    let p = prepared_lookup(f, li, gpos, room, classes);
-    room -= p.lookup.dense.len();
+    let l = lookup_of(f, if (gpos) { f.gpos } else { f.gsub }, gpos, li);
+    let reads = room > 0 && l.count <= left;
+    let p = prepared_lookup(f, l, reads, room, classes);
+    if (reads) {
+      left -= l.count;
+      room -= kept_values(p);
+    }
     out = out.append(p);
   }
   return out;
+}
+
+// The count of the 16-bit values that `p` keeps.
+function kept_values(p: PreparedLookup): i32 {
+  let n = p.lookup.dense.len() + 4 * p.lookup.starts.len();
+  return match (p.kerns) {
+    Some(k) => n + k.glyphs.len() / 2 + k.cells.len() + 4 * k.sets.len(),
+    None => n,
+  };
 }
 
 // The digests of the bases, the ligatures and the marks of `f`. Each of them
@@ -1863,12 +1953,18 @@ function skipped_glyphs(l: Lookup, classes: Digest[]): Digest {
   return if ((l.flag & 8) != 0 || l.set >= 0 || l.flag >> 8 != 0) { either_digest(d, classes[2]) } else { d };
 }
 
-function prepared_lookup(f: Font, li: i32, gpos: boolean, room: i32, classes: Digest[]): PreparedLookup {
-  let l = lookup_of(f, if (gpos) { f.gpos } else { f.gsub }, gpos, li);
-  let reverse = !gpos && l.count > 0 && subtable(f.data, l, 0).1 == 8;
+// The lookup `l` prepared. With `reads` it keeps the facts of its subtables,
+// and `room` values of their tables at most.
+function prepared_lookup(f: Font, l: Lookup, reads: boolean, room: i32, classes: Digest[]): PreparedLookup {
+  let reverse = !l.gpos && l.count > 0 && subtable(f.data, l, 0).1 == 8;
+  let skips = skipped_glyphs(l, classes);
+  if (!reads) {
+    let full = 0xffffffffffffffffu64;
+    return PreparedLookup { font: f, lookup: l, reverse: reverse, pairs: false, kerns: None, skips: skips, digests: [full, full, full] };
+  }
   let facts = with_subtables(f.data, l, room);
-  let pairs = gpos && l.count > 0 && l.count < SUBTABLES_PER_ATTEMPT && facts.subs.all((sub: Subtable): boolean => sub.kind == 2);
-  return PreparedLookup { font: f, lookup: facts, reverse: reverse, pairs: pairs, kerns: if (pairs) { kerns_of(f, facts) } else { None }, skips: skipped_glyphs(l, classes), digests: lookup_digests(f.data, facts) };
+  let pairs = l.gpos && l.count > 0 && l.count < SUBTABLES_PER_ATTEMPT && facts.subs.all((sub: Subtable): boolean => sub.kind == 2);
+  return PreparedLookup { font: f, lookup: facts, reverse: reverse, pairs: pairs, kerns: if (pairs) { kerns_of(f, facts) } else { None }, skips: skips, digests: lookup_digests(f.data, facts) };
 }
 
 // A pair adjustment lookup that only moves the pen after the first glyph.
@@ -2253,7 +2349,7 @@ function with_dense(own xs: u16[], b: [u8], at: i32, cover: boolean, room: i32):
   for k in 0..n {
     let (lo, hi, v) = range_of(b, at, k, step);
     if (lo < next || hi < lo || hi > last || v + step * (hi - lo) > 65535) {
-      return (xs, NOT_DENSE);
+      return (xs.slice(0, d.at), NOT_DENSE);
     }
     xs = with_range(xs, d.at + lo - first, hi - lo + 1, v, step);
     next = hi + 1;

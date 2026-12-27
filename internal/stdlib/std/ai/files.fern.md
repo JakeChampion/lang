@@ -12,7 +12,7 @@ This module loads the files of a model: the tensors of a safetensors file or of 
 
 `load_without` is `load` for a file with tensors that the program does not use. It does not read their values.
 
-`load_blocks` reads a GGUF file in the same way. A matrix of Q8_0 stays as the blocks of the file, as `gguf.tensors` keeps it. Each tensor gets the name that a checkpoint has for it (`gguf.model_name`), so `std/ai/decoder` reads the tensors of the two formats with the same names.
+`load_blocks` reads a GGUF file in the same way. A matrix of Q8_0 or of Q4_0 stays as the blocks of the file, as `gguf.tensors` keeps it. A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits, one part of the file at a time. Each tensor gets the name that a checkpoint has for it (`gguf.model_name`), so `std/ai/decoder` reads the tensors of the two formats with the same names.
 
 `open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. A directory with a file `model.gguf` gives its weights from that file, and `open` does not read `model.safetensors`. It does not check the sums of the files. The model takes its scores from the embedding matrix, so `open` does not read the `lm_head.weight` tensor that the file of Qwen3 has.
 
@@ -353,16 +353,35 @@ function skip_far(r: Reader, count: i64, name: string): Result[void, Error] {
   return Ok(());
 }
 
+// The most values of a part of a tensor: a whole number of blocks of each
+// type, whose bytes are fewer than `PART`.
+const MOST: i32 = PART / 34 / 256 * 256;
+
 // The values of the tensor `e`, which starts where `r` is.
 function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
   let out = __alloc_f32(e.count);
-  // A part has a whole number of blocks of 32 values.
-  let most = PART / 34 / 32 * 32;
   let done = 0;
   while (done < e.count) {
-    let count = (e.count - done).min(most);
+    let count = (e.count - done).min(MOST);
     let bytes = block_part(r, e.kind.size(count), e.name)?;
     out = gguf.fill(out, done, bytes, 0, count, e.kind);
+    done += count;
+  }
+  return Ok(out);
+}
+
+// The blocks of 8 bits for the values of the tensor `e`, which starts
+// where `r` is. The values go through memory one part at a time.
+function made_blocks(r: Reader, e: gguf.Entry): Result[u8[], Error] {
+  let out: u8[] = [];
+  let done = 0;
+  while (done < e.count) {
+    let count = (e.count - done).min(MOST);
+    let bytes = block_part(r, e.kind.size(count), e.name)?;
+    let Ok(blocks) = gguf.blocks_from(bytes, 0, count, e.kind) else {
+      return Err(Blocks(gguf.BadShape(e.name)));
+    };
+    out = out.concat(blocks);
     done += count;
   }
   return Ok(out);
@@ -384,7 +403,9 @@ function blocks_from(r: Reader, h: gguf.Header): Result[safetensors.Tensors, Err
       if (e.size() > 2147483647i64) {
         return Err(Blocks(gguf.BadShape(e.name)));
       }
-      all = all.append(tensor.of_blocks(e.shape, block_part(r, e.size() as i32, e.name)?));
+      all = all.append(e.kept(block_part(r, e.size() as i32, e.name)?));
+    } else if (e.makes_blocks()) {
+      all = all.append(tensor.of_blocks(e.shape, made_blocks(r, e)?));
     } else {
       all = all.append(tensor.of(e.shape, block_values(r, e)?));
     }

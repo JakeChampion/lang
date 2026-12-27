@@ -1,0 +1,79 @@
+// A generic call whose arguments are literals, such as `mk(2)`, has an open
+// result. In a field of a generic struct literal it takes the number type that
+// another field or the destination gives the type parameter.
+struct Box[T] {
+  v: T,
+}
+struct W[T] {
+  b: Box[T],
+  c: T,
+}
+
+function idt[T](v: T): T {
+  return v;
+}
+
+function mk[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function wc[T](w: W[T]): T {
+  return w.c;
+}
+
+function gg[T](b: Box[T], c: T): T {
+  return c;
+}
+
+function typed_fields(): void {
+  let x: f64 = 2.5;
+  let t = W { b: Box { v: idt(3) }, c: x };
+  print(t.b.v / 4.0);
+  let n: f32 = 3.5;
+  let a = [W { b: mk(3), c: n }];
+  print(a[0].b.v / 4.0);
+  let w: i64 = 5;
+  let u = W { b: mk(3), c: w };
+  print(u.b.v + u.c);
+}
+
+function tuples_and_arrays(): void {
+  let t = (W { b: mk(3), c: idt(2.5) }, 1);
+  print(t.0.b.v / 4.0);
+  let u = (W { b: mk(3), c: 2.5 }, true);
+  print(u.0.b.v / 4.0);
+  let a = [W { b: mk(3), c: 2.5 }];
+  print(a[0].b.v / 4.0);
+  let n = ((W { b: mk(3), c: 2.5 }, 1), 2);
+  print(n.0.0.b.v / 4.0);
+}
+
+function arguments(): void {
+  print(gg(Box { v: idt(2) }, 2.5));
+  let t = wc(W { b: mk(2), c: idt(2.5) });
+  print(t);
+  let u = wc(W { b: mk(2), c: 2.5 });
+  print(u);
+}
+
+function destinations(): void {
+  let x: f32 = wc(W { b: mk(2), c: 2.5 });
+  print(x);
+  let y: f64 = wc(W { b: mk(2), c: 2 });
+  print(y / 4.0);
+  let z: i64 = wc(W { b: mk(2), c: 2 });
+  print(z);
+  let w: W[f32] = idt(W { b: mk(3), c: 2.5 });
+  print(w.b.v / 4.0f32);
+  let v: f32 = wc(idt(W { b: mk(2), c: 2.5 }));
+  print(v);
+  let q: f32 = wc(idt(idt(W { b: Box { v: 2.0 }, c: 2.5 })));
+  print(q);
+}
+
+function main(): void {
+  typed_fields();
+  tuples_and_arrays();
+  arguments();
+  destinations();
+}

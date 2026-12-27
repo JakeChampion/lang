@@ -81,7 +81,7 @@ func TestSelfHostH3ClientLoansStayBounded(t *testing.T) {
 	}
 	took := cpuTime(t, cli, "-check", path, stdlib)
 	t.Logf("check of the HTTP/3 client: %v", took)
-	if took > 60*time.Second {
+	if took > 25*time.Second {
 		t.Errorf("the check takes %v: the source paths of the loans grow past the lender's type", took)
 	}
 }

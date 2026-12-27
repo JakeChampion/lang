@@ -44,22 +44,26 @@ function differences(data: string, tag: string, cases: string, script: string): 
   let Some((f, g)) = fonts_of(data, tag) else {
     return "the font did not parse";
   };
-  let (plan, old_plan) = (shape.prepare(f, script), shape.prepare(g, script));
   let out = "";
   let count = 0;
+  let (shaper, old_shaper) = (shape.shaper(f, script), shape.shaper(g, script));
   for line in cases.split("\n") {
     let parts = line.split("\t");
     if (parts.len() != 5) {
       continue;
     }
     count += 1;
-    let is_old = parts[0] == "old";
+    let font = if (parts[0] == "old") { g } else { f };
+    let r = shape.shape(font, parts[1], script);
+    let got = joined(r.glyphs) + " " + joined(r.clusters) + " " + places(r);
     let want = parts[2] + " " + parts[3] + " " + parts[4];
-    for r in [shape.shape(if (is_old) { g } else { f }, parts[1], script), (if (is_old) { old_plan } else { plan }).shape(parts[1])] {
-      let got = joined(r.glyphs) + " " + joined(r.clusters) + " " + places(r);
-      if (got != want) {
-        out = out + parts[0] + " " + parts[1] + ": " + got + ", want " + want + "\n";
-      }
+    if (got != want) {
+      out = out + parts[0] + " " + parts[1] + ": " + got + ", want " + want + "\n";
+    }
+    let s = (if (parts[0] == "old") { old_shaper } else { shaper }).shape(parts[1]);
+    let again = joined(s.glyphs) + " " + joined(s.clusters) + " " + places(s);
+    if (again != got) {
+      out = out + parts[0] + " " + parts[1] + ": the shaper gives " + again + "\n";
     }
   }
   return if (count == 0) { "no cases" } else { out };
