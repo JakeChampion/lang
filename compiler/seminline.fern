@@ -4264,11 +4264,10 @@ function drop_unread(f: ssasem.Func): Rewrite {
   if (built.len() == 0 && !has_static_closure(g)) {
     return Rewrite { f: f, changed: false };
   }
-  let reads = ssa.use_counts(f.graph);
-  if (!any_unread(f, built, reads)) {
+  let gone = unread_closure(f, built);
+  if (gone.len() == 0) {
     return Rewrite { f: f, changed: false };
   }
-  let gone = unread_closure(f, built, reads);
   if (!rebases_any(g, gone)) {
     return Rewrite { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: without_gone(g, gone) } }, changed: true };
   }
@@ -4335,52 +4334,83 @@ function without_gone(g: ssa.SFunc, gone: boolean[]): ssa.SBlock[] {
   return blocks;
 }
 
-// The unread constructions, copies and phis, and those read only by them.
-// A chain of record updates read only through one another goes in one
-// round, so the update that survives it finds its root below.
-function unread_closure(f: ssasem.Func, built: typeinfo.Type[], reads0: i32[]): boolean[] {
-  let g = f.graph;
-  let gone = __alloc_bool(g.nvals);
-  let reads = reads0;
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for b in g.blocks {
-      for ins in b.insts {
-        if (ins.result >= 0 && ins.result < g.nvals && !gone[ins.result] && unread_build(f, built, reads, ins)) {
-          gone = gone.with(ins.result, true);
-          changed = true;
-        }
-      }
+// The constructions, copies and phis that only one another read, or an empty
+// array when there is none. A chain of record updates goes in one round, and
+// so does a cycle of phis, so the update that survives finds its root below.
+// The base of an update is not a read.
+function unread_closure(f: ssasem.Func, built: typeinfo.Type[]): boolean[] {
+  let s = read_by_kept(f.graph, Sweep { gone: sweepable_values(f, built), work: [] });
+  if (!any_marked(s.gone)) {
+    return [];
+  }
+  if (s.work.len() == 0) {
+    return s.gone;
+  }
+  let defs = defs_of(f.graph);
+  while (s.work.len() > 0) {
+    let round = s.work;
+    s = Sweep { ...s, work: [] };
+    for v in round {
+      s = read_all(s, def_inst(defs, v).args);
     }
-    if (changed) {
-      reads = read_counts_outside(f, gone);
+  }
+  return if (any_marked(s.gone)) { s.gone } else { [] };
+}
+
+// `work` holds each value that left `gone` and whose reads are not yet
+// taken out of `gone`.
+struct Sweep { gone: boolean[], work: i32[] }
+
+// The values that the sweep can drop, or an empty array when there is none.
+function sweepable_values(f: ssasem.Func, built: typeinfo.Type[]): boolean[] {
+  let gone: boolean[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (sweepable(f, built, ins)) {
+        if (gone.len() == 0) {
+          gone = __alloc_bool(f.graph.nvals);
+        }
+        gone = gone.with(ins.result, true);
+      }
     }
   }
   return gone;
 }
 
-// ssa.use_counts without the reads the gone instructions make.
-function read_counts_outside(f: ssasem.Func, gone: boolean[]): i32[] {
-  let g = f.graph;
-  let reads = __alloc_i32(g.nvals);
+// `s` less each value that a terminator reads, or an instruction that is
+// not in `s.gone` at that time.
+function read_by_kept(g: ssa.SFunc, own s: Sweep): Sweep {
+  if (s.gone.len() == 0) {
+    return s;
+  }
   for b in g.blocks {
     for ins in b.insts {
-      if (ins.result >= 0 && ins.result < gone.len() && gone[ins.result]) {
-        continue;
-      }
-      for a in ins.args {
-        reads = counted(reads, a);
+      if (!dropped(g, s.gone, ins)) {
+        s = read_all(s, ins.args);
       }
     }
     if (b.term.kind_tag == ssa.TERM_RET) {
-      reads = counted(reads, b.term.value);
+      s = read_one(s, b.term.value);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
-      reads = counted(reads, b.term.cond);
+    if (ssa.tests(b.term)) {
+      s = read_one(s, b.term.cond);
     }
   }
-  return reads;
+  return s;
+}
+
+function read_all(own s: Sweep, values: i32[]): Sweep {
+  for v in values {
+    s = read_one(s, v);
+  }
+  return s;
+}
+
+function read_one(own s: Sweep, v: i32): Sweep {
+  if (v < 0 || v >= s.gone.len() || !s.gone[v]) {
+    return s;
+  }
+  return Sweep { gone: s.gone.with(v, false), work: s.work.append(v) };
 }
 
 // An update whose donor is dropped keeps the box the donor's chain would have
@@ -4392,7 +4422,7 @@ function rebased(f: ssasem.Func, defs: Defs, dom: ssadeps.Dom, gone: boolean[], 
   if (base < 0 || base >= gone.len() || !gone[base]) {
     return ins;
   }
-  let root = donor_root(defs, gone, base, 0);
+  let root = donor_root(defs, gone, base, []);
   if (root < 0 || !semtypes.equal(f.values[root], f.values[ins.result]) || !in_scope(defs, dom, root, bi)) {
     return ssa.SInst { ...ins, imm: 0 };
   }
@@ -4403,8 +4433,10 @@ function in_scope(defs: Defs, dom: ssadeps.Dom, v: i32, bi: i32): boolean {
   return defs.blocks[v] >= 0 && ssadeps.dom_holds(dom, bi, defs.blocks[v]);
 }
 
-function donor_root(defs: Defs, gone: boolean[], v: i32, depth: i32): i32 {
-  if (v < 0 || v >= gone.len() || depth > 64) {
+// -1 when the chain of `v` has no root, or more than one. IN_CYCLE when each
+// path from `v` comes back to a phi of `phis`, the phis that the walk is in.
+function donor_root(defs: Defs, gone: boolean[], v: i32, phis: i32[]): i32 {
+  if (v < 0 || v >= gone.len() || phis.len() > 64) {
     return -1;
   }
   if (!gone[v]) {
@@ -4413,43 +4445,42 @@ function donor_root(defs: Defs, gone: boolean[], v: i32, depth: i32): i32 {
   let d = def_inst(defs, v);
   if (builds(d.kind_tag)) {
     let b = ssasem.update_base(d);
-    if (b < 0) {
-      return -1;
-    }
-    return donor_root(defs, gone, b, depth + 1);
+    return if (b < 0) { -1 } else { donor_root(defs, gone, b, phis) };
   }
   if (d.kind_tag == ssa.COPY && d.args.len() == 1) {
-    return donor_root(defs, gone, d.args[0], depth + 1);
+    return donor_root(defs, gone, d.args[0], phis);
   }
   if (d.kind_tag != ssa.PHI) {
     return -1;
   }
-  let root: i32 = -1;
-  for a in d.args {
-    let x = donor_root(defs, gone, a, depth + 1);
-    if (x < 0 || root >= 0 && x != root) {
+  return phi_root(defs, gone, v, d.args, phis);
+}
+
+// The root that each argument of the phi `v` has.
+function phi_root(defs: Defs, gone: boolean[], v: i32, args: i32[], phis: i32[]): i32 {
+  if (util.index_of_i32(phis, v) >= 0) {
+    return IN_CYCLE;
+  }
+  let inner = phis.append(v);
+  let root: i32 = IN_CYCLE;
+  for a in args {
+    let x = donor_root(defs, gone, a, inner);
+    if (x == -1 || root >= 0 && x >= 0 && x != root) {
       return -1;
     }
-    root = x;
+    if (x >= 0) {
+      root = x;
+    }
   }
   return root;
 }
+
+const IN_CYCLE: i32 = -2;
 
 function has_static_closure(g: ssa.SFunc): boolean {
   for b in g.blocks {
     for ins in b.insts {
       if (ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-function any_unread(f: ssasem.Func, built: typeinfo.Type[], reads: i32[]): boolean {
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if (unread_build(f, built, reads, ins)) {
         return true;
       }
     }
@@ -4476,8 +4507,9 @@ function counted(own reads: i32[], v: i32): i32[] {
   return reads.with(v, reads[v] + 1);
 }
 
-function unread_build(f: ssasem.Func, built: typeinfo.Type[], reads: i32[], ins: ssa.SInst): boolean {
-  if (ins.result < 0 || ins.result >= reads.len() || reads[ins.result] != 0) {
+// A construction, a copy or a phi that the sweep drops when nothing reads it.
+function sweepable(f: ssasem.Func, built: typeinfo.Type[], ins: ssa.SInst): boolean {
+  if (ins.result < 0 || ins.result >= f.graph.nvals) {
     return false;
   }
   if (ins.kind_tag == ssasem.closure_new() && ins.args.len() == 0) {
