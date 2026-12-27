@@ -2301,7 +2301,8 @@ pub function (c: char) is_lower(): boolean {
 
 // A mark: of the general category Mn, Mc or Me.
 pub function (c: char) is_mark(): boolean {
-    return _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32);
+    // U+0300 is the first mark.
+    return c as i32 >= 0x300 && _staged_bit(_mark_index(), _mark_pages(), _mark_table(), c as i32);
 }
 
 function _all_cp(s: string, kind: i32): boolean {
