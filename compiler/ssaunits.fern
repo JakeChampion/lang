@@ -4831,16 +4831,27 @@ function lent_cleared(value: i32, state: boolean[], owned: boolean[], cleared: i
   return owned[value] && (!state[value] || util.has_i32(cleared, value));
 }
 
-function step_clears(s: Step, value: i32, owned: boolean[], ids: i32[]): boolean {
+// The number of units of `state` that the step moves or drops.
+function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i32 {
+  let cleared: i32[] = [];
   for got in s.supplies {
-    if (got.mode == move_unit() && supplied_unit(owned, ids, got.value) == value) {
-      return true;
+    if (got.mode == move_unit()) {
+      let unit = supplied_unit(owned, ids, got.value);
+      if (state[unit] && !util.has_i32(cleared, unit)) {
+        cleared = cleared.append(unit);
+      }
     }
   }
-  return util.index_of_i32(s.drops, value) >= 0;
+  for value in s.drops {
+    if (state[value] && !util.has_i32(cleared, value)) {
+      cleared = cleared.append(value);
+    }
+  }
+  return cleared.len();
 }
 
-function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, state: boolean[], owned: boolean[], ids: i32[], deps: i32[][]): string {
+// `held` is the number of units of `state`.
+function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, state: boolean[], held: i32, owned: boolean[], ids: i32[], deps: i32[][]): string {
   if (b.term.kind_tag == ssa.TERM_RET) {
     let why = read_error(state, b.term.value, owned, deps);
     if (why != "") {
@@ -4855,10 +4866,8 @@ function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex,
   if (why != "") {
     return why;
   }
-  for v in 0..state.len() {
-    if (state[v] && !step_clears(p.steps[at], v, owned, ids)) {
-      return "counted unit leaks at return";
-    }
+  if (step_clears(p.steps[at], state, owned, ids) != held) {
+    return "counted unit leaks at return";
   }
   return "";
 }
@@ -4909,7 +4918,7 @@ function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned:
   let state = operations.state;
   let count = 1 + operations.count;
   if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
-    let why = verify_return(f, b, p, idx, state, owned, ids, analysis.dependencies);
+    let why = verify_return(f, b, p, idx, state, operations.held, owned, ids, analysis.dependencies);
     if (why != "") {
       return BlockProgress { why: why, count: 0 };
     }

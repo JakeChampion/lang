@@ -171,12 +171,12 @@ function any_constant(constant: boolean[], vs: i32[]): boolean {
   return false;
 }
 
-struct Seen { at: i32[], defs: ssa.SInst[], uses: i32[], facts: Facts, head: i32[], on_t: i32[], on_f: i32[] }
+struct Seen { at: i32[], defs: ssa.SInst[], uses: i32[], facts: Facts, index: FactIndex, head: i32[], on_t: i32[], on_f: i32[] }
 
 function thread_round(f: ssasem.Func, g: ssa.SFunc): Round {
   let n = g.blocks.len();
   let none = util.minus_ones(n);
-  let s = Seen { at: ssa.block_positions(g), defs: ssa.inst_defs(g), uses: ssa.use_counts(g), facts: no_facts(), head: none, on_t: none, on_f: none };
+  let s = Seen { at: ssa.block_positions(g), defs: ssa.inst_defs(g), uses: ssa.use_counts(g), facts: no_facts(), index: fact_index(no_facts()), head: none, on_t: none, on_f: none };
   s = block_facts(f, g, s, ssadeps.dominates_at(g, s.at));
   let blocks = g.blocks;
   let changed = 0;
@@ -230,7 +230,7 @@ function verdict(f: ssasem.Func, s: Seen, h: i32, path: Facts, q: Test): i32 {
   }
   let d = constant_says(f, s.defs, q);
   if (d < 0) {
-    d = decide(f, s.facts, h, path, q);
+    d = decide(f, s.facts, s.index, h, path, q);
   }
   if (d < 0 || q.yes) {
     return d;
@@ -526,7 +526,99 @@ function key_of(defs: ssa.SInst[], v: i32): Key {
   return Key { root: from.root, path: from.path + "." + util.i32_to_string(k) + ":" + util.i32_to_string(d.imm) + ":" + d.str };
 }
 
-function decide(f: ssasem.Func, facts: Facts, h: i32, path: Facts, q: Test): i32 {
+// An index of the facts for a comparison of an i32. `strong[i]` is the
+// nearest fact from `i` up that is not an inequality with a constant, and
+// `ne` holds the key of each such inequality. The fact `j` is `h` or above it
+// when `pos[j] <= pos[h]` and `pos[h] < pos[j] + size[j]`. A function with
+// few facts has no index.
+struct FactIndex { strong: i32[], ne: util.NameIndex, pos: i32[], size: i32[] }
+
+const INDEXED_FACTS: i32 = 64;
+
+function unequal(facts: Facts, i: i32): boolean {
+  let op = facts.op[i];
+  return op == (if (facts.is[i]) { ast.OP_NE } else { ast.OP_EQ });
+}
+
+function ne_key(root: i32, k: i32): string {
+  return util.i32_to_string(root) + ":" + util.i32_to_string(k);
+}
+
+// The parent of each fact comes before the fact.
+function fact_index(facts: Facts): FactIndex {
+  let n = facts.up.len();
+  let strong: i32[] = [];
+  let keys: string[] = [];
+  if (n < INDEXED_FACTS) {
+    return FactIndex { strong: [], ne: util.name_index(keys), pos: [], size: [] };
+  }
+  for i in 0..n {
+    if (unequal(facts, i)) {
+      strong = strong.append(if (facts.up[i] >= 0) { strong[facts.up[i]] } else { -1 });
+      keys = keys.append(ne_key(facts.root[i], facts.k[i]));
+    } else {
+      strong = strong.append(i);
+      keys = keys.append("");
+    }
+  }
+  let size = util.filled_i32(n, 1);
+  let i = n - 1;
+  while (i >= 0) {
+    let u = facts.up[i];
+    if (u >= 0) {
+      size = size.with(u, size[u] + size[i]);
+    }
+    i -= 1;
+  }
+  let pos = util.filled_i32(n, 0);
+  let fill = util.filled_i32(n, 0);
+  let roots = 0;
+  for j in 0..n {
+    let u = facts.up[j];
+    let p = roots;
+    if (u >= 0) {
+      p = fill[u];
+      fill = fill.with(u, p + size[j]);
+    } else {
+      roots += size[j];
+    }
+    pos = pos.with(j, p);
+    fill = fill.with(j, p + 1);
+  }
+  return FactIndex { strong: strong, ne: util.name_index(keys), pos: pos, size: size };
+}
+
+// `decide` for a comparison of an i32 with the facts at `h`. The nearest fact
+// that tells gives the answer.
+function compare_decided(facts: Facts, ix: FactIndex, h: i32, q: Test): i32 {
+  let best = -1;
+  let d = -1;
+  let at = ix.strong[h];
+  while (at >= 0) {
+    let says = fact_says(facts, at, q);
+    if (says >= 0) {
+      best = at;
+      d = says;
+      break;
+    }
+    at = if (facts.up[at] >= 0) { ix.strong[facts.up[at]] } else { -1 };
+  }
+  if (q.op != ast.OP_EQ && q.op != ast.OP_NE) {
+    return d;
+  }
+  let key = ne_key(q.root, q.k);
+  let i = ix.ne.chain(key);
+  while (i >= 0) {
+    if (ix.ne.names[i] == key && facts.path[i] == q.path && ix.pos[i] <= ix.pos[h] && ix.pos[h] < ix.pos[i] + ix.size[i] && (best < 0 || ix.pos[i] > ix.pos[best])) {
+      best = i;
+      d = if (q.op == ast.OP_NE) { 1 } else { 0 };
+    }
+    i = ix.ne.next[i];
+  }
+  return d;
+}
+
+function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts, q: Test): i32 {
   let ruled: string[] = [];
   let i = path.root.len() - 1;
   while (i >= 0) {
@@ -538,6 +630,9 @@ function decide(f: ssasem.Func, facts: Facts, h: i32, path: Facts, q: Test): i32
       ruled = ruled.append(path.variant[i]);
     }
     i -= 1;
+  }
+  if (q.op != 0 && q.op != IS_NAN && ix.strong.len() > 0) {
+    return if (h >= 0) { compare_decided(facts, ix, h, q) } else { -1 };
   }
   let at = h;
   let hops = 0;
@@ -635,7 +730,7 @@ function block_facts(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom): S
       }
     }
   }
-  return Seen { ...s, facts: facts, head: head, on_t: on_t, on_f: on_f };
+  return Seen { ...s, facts: facts, index: fact_index(facts), head: head, on_t: on_t, on_f: on_f };
 }
 
 function same_term(a: ssa.STerm, b: ssa.STerm): boolean {
@@ -1600,7 +1695,7 @@ function copy_decided_join(f: ssasem.Func): Joined {
   let g = f.graph;
   let n = g.blocks.len();
   let none = util.minus_ones(n);
-  let s = Seen { at: ssa.block_positions(g), defs: ssa.inst_defs(g), uses: ssa.use_counts(g), facts: no_facts(), head: none, on_t: none, on_f: none };
+  let s = Seen { at: ssa.block_positions(g), defs: ssa.inst_defs(g), uses: ssa.use_counts(g), facts: no_facts(), index: fact_index(no_facts()), head: none, on_t: none, on_f: none };
   let dom = ssadeps.dominates_at(g, s.at);
   s = block_facts(f, g, s, dom);
   for ji in 0..n {
