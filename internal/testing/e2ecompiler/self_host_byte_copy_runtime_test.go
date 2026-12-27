@@ -85,6 +85,10 @@ const byteCopyRuntimeSuccess = `function main(): i32 {
   let before3 = __heap_alloc_count();
   let grown = __fern_bytes_append_range(c, src, 0, 40);
   if (__heap_alloc_count() - before3 != 1i64 || !check(grown, 43, 3, 0)) { return 3; }
+  if (capacity(grown) != 8i64) { return 15; }
+  let wide = __fern_bytes_append_range(packed_bytes(3), bytes(1000), 0, 1000);
+  if (wide.len() != 1003 || capacity(wide) != 126i64) { return 16; }
+  if (capacity(__fern_bytes_append_back(packed_bytes(3), 2, 1000)) != 127i64) { return 17; }
   let d = packed_bytes(4); let dsrc = d;
   let before4 = __heap_alloc_count();
   let copied = __fern_bytes_write_range(d, 1, __raw_arr_ptr(dsrc), 0, 3);
@@ -118,6 +122,7 @@ const byteCopyRuntimeSuccess = `function main(): i32 {
   if (__heap_alloc_count() - before5 != 1i64 || kept.len() != 24 || cloned.len() != 32) { return 14; }
   return 0;
 }
+@noinline function capacity(a: i32[]): i64 { return __load_i64(__raw_arr_ptr(a) - 16); }
 @noinline function roomy(n: i32, words: i32): i32[] {
   let p: usize = __raw_arr_box(words);
   __store_i64(p, n as i64);
