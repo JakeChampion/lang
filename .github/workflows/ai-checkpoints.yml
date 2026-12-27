@@ -5,7 +5,7 @@ name: AI checkpoints
 # of Qwen3-0.6B and Qwen3-1.7B, and the tokens of Moonshine for one recording. It also
 # measures Qwen3 with the questions of examples/android/ask/measure, and
 # the summary of the job has the scores. The files
-# are 4.3 GB, so this does not run on a pull request. It downloads them
+# are 5.4 GB, so this does not run on a pull request. It downloads them
 # from Hugging Face with no login, and it keeps them in a cache whose key
 # is the manifest.
 

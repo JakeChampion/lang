@@ -6,9 +6,15 @@ This module reads the tensors of a GGUF file.
 
 A GGUF file has four parts: a fixed start, the fields of its metadata, one entry for each tensor, and the data of the tensors. `header` reads the first three parts. It reads no tensor data. `tensors` gives all the tensors of a file that is in memory.
 
-The module reads tensors of F32, of F16 and of Q8_0. A Q8_0 tensor has blocks of 32 values: a scale as an F16 value, then one signed byte for each value. A value is its byte times the scale of its block.
+The module reads tensors of F32, of F16, of Q8_0, of Q4_0, of Q4_1 and of Q6_K. A Q8_0 tensor has blocks of 32 values: a scale as an F16 value, then one signed byte for each value. A value is its byte times the scale of its block.
 
-`tensors` keeps a matrix of Q8_0 in the type of the file: `tensor.Tensor.blocks` has its bytes. Such a matrix uses 8.5 bits for each value. Each other tensor has its values in `data`. `Entry.keeps_blocks` tells the two apart.
+A Q4_0 tensor has blocks of 18 bytes for 32 values: a scale as an F16 value, then 16 bytes. The low half of byte `k` is value `k`, and the high half is value `16 + k`. A value is its 4 bits less 8, times the scale. A Q4_1 block has 20 bytes: a scale, a least value as an F16 value, and the same 16 bytes. A value is its 4 bits times the scale, plus the least value.
+
+A Q6_K tensor has blocks of 210 bytes for 256 values: 128 bytes of low halves, 64 bytes of high pairs of bits, 16 signed bytes that are the scales of 16 values each, and one scale as an F16 value. A value has 6 bits. It is those bits less 32, times the scale of its 16 values, times the scale of the block.
+
+`tensors` keeps a matrix of Q8_0 or of Q4_0 in the type of the file: `tensor.Tensor.blocks` or `tensor.Tensor.nibbles` has its bytes. A matrix of Q8_0 uses 8.5 bits for each value, and a matrix of Q4_0 uses 4.5 bits. `Entry.keeps_blocks` tells these from the other tensors.
+
+A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits: `tensors` reads its values and makes the blocks with `tensor.blocks_of`. The new step of a block is its largest absolute value divided by 127. Thus a value moves by half of that step at most, which is 1/254 of the largest value of its 32 values. `Entry.makes_blocks` tells these tensors. Each other tensor has its values in `data`.
 
 The file gives the extents of a tensor with the last extent first. `Entry.shape` has them in row-major order, as the tensors of `std/ai/safetensors` have them.
 
@@ -105,8 +111,9 @@ import "std/utf8";
 
 ```fern
 <<kinds>>=
-// The type of the values of a tensor in the file. `Q8` is the type Q8_0.
-pub enum Kind { F32, F16, Q8 }
+// The type of the values of a tensor in the file. `Q8` is the type Q8_0,
+// `Q4` the type Q4_0, `Q4Least` the type Q4_1 and `Q6` the type Q6_K.
+pub enum Kind { F32, F16, Q8, Q4, Q4Least, Q6 }
 
 // The name of the type in the format.
 pub function (k: Kind) name(): string {
@@ -119,6 +126,40 @@ pub function (k: Kind) name(): string {
     },
     Q8 => {
       return "Q8_0";
+    },
+    Q4 => {
+      return "Q4_0";
+    },
+    Q4Least => {
+      return "Q4_1";
+    },
+    Q6 => {
+      return "Q6_K";
+    }
+  }
+}
+
+// The values of a block of the type, and the bytes of the block. A type
+// with no blocks has one value in its bytes.
+pub function (k: Kind) block(): (i32, i32) {
+  match (k) {
+    F32 => {
+      return (1, 4);
+    },
+    F16 => {
+      return (1, 2);
+    },
+    Q8 => {
+      return (32, 34);
+    },
+    Q4 => {
+      return (32, 18);
+    },
+    Q4Least => {
+      return (32, 20);
+    },
+    Q6 => {
+      return (256, 210);
     }
   }
 }
@@ -142,6 +183,15 @@ function kind_of(number: i64): Option[Kind] {
   }
   if (number == 8i64) {
     return Some(Q8);
+  }
+  if (number == 2i64) {
+    return Some(Q4);
+  }
+  if (number == 3i64) {
+    return Some(Q4Least);
+  }
+  if (number == 14i64) {
+    return Some(Q6);
   }
   return None;
 }
@@ -221,28 +271,51 @@ pub struct Entry { name: string, kind: Kind, shape: i32[], start: i64, count: i3
 
 // The number of bytes of the data of the tensor.
 pub function (e: Entry) size(): i64 {
-  match (e.kind) {
-    F32 => {
-      return 4i64 * (e.count as i64);
-    },
-    F16 => {
-      return 2i64 * (e.count as i64);
-    },
-    Q8 => {
-      return 34i64 * ((e.count / 32) as i64);
-    }
-  }
+  let (values, bytes) = e.kind.block();
+  return bytes as i64 * ((e.count / values) as i64);
 }
 
 // Whether `tensors` keeps the blocks of the tensor. It is a matrix of
-// Q8_0 with values.
+// Q8_0 or of Q4_0 with values.
 pub function (e: Entry) keeps_blocks(): boolean {
   match (e.kind) {
     Q8 => {
       return e.shape.len() == 2 && e.count > 0;
     },
+    Q4 => {
+      return e.shape.len() == 2 && e.count > 0;
+    },
     _ => {
       return false;
+    }
+  }
+}
+
+// Whether `tensors` makes blocks of 8 bits from the values of the tensor.
+// It is a matrix of Q4_1 or of Q6_K with values.
+pub function (e: Entry) makes_blocks(): boolean {
+  match (e.kind) {
+    Q4Least => {
+      return e.shape.len() == 2 && e.count > 0;
+    },
+    Q6 => {
+      return e.shape.len() == 2 && e.count > 0;
+    },
+    _ => {
+      return false;
+    }
+  }
+}
+
+// The tensor of the entry for the bytes `blocks`, which `keeps_blocks`
+// keeps.
+pub function (e: Entry) kept(blocks: u8[]): tensor.Tensor {
+  match (e.kind) {
+    Q4 => {
+      return tensor.of_nibbles(e.shape, blocks);
+    },
+    _ => {
+      return tensor.of_blocks(e.shape, blocks);
     }
   }
 }
@@ -429,11 +502,8 @@ function entry(bytes: [u8], at: i32): Result[(Entry, i32), Error] {
 // The entry `e` when each row of a tensor of blocks is a number of
 // blocks, and its end is a number that an i64 holds.
 function in_blocks(e: Entry): Result[Entry, Error] {
-  let blocks = match (e.kind) {
-    Q8 => true,
-    _ => false,
-  };
-  if (blocks && (e.shape.len() == 0 || e.shape[e.shape.len() - 1] % 32 != 0)) {
+  let (values, _) = e.kind.block();
+  if (values > 1 && (e.shape.len() == 0 || e.shape[e.shape.len() - 1] % values != 0)) {
     return Err(BadShape(e.name));
   }
   if (e.start > 9223372036854775807i64 - e.size()) {
@@ -538,25 +608,71 @@ pub function parse(bytes: [u8]): Result[Header, Error] {
 ```fern
 <<read>>=
 // The number of bytes for `count` values of the type `kind`. `count` is a
-// multiple of 32 for Q8_0.
+// multiple of the values of a block of the type.
 pub function (k: Kind) size(count: i32): i32 {
-  match (k) {
-    F32 => {
-      return 4 * count;
-    },
-    F16 => {
-      return 2 * count;
-    },
-    Q8 => {
-      return count / 32 * 34;
+  let (values, bytes) = k.block();
+  return count / values * bytes;
+}
+
+// The F16 value at the index `at` of `bytes`.
+function half_at(bytes: [u8], at: i32): f32 {
+  return tensor.half_value(bytes[at] as i32 | bytes[at + 1] as i32 << 8);
+}
+
+// `out` with the 32 values of the Q4_0 block at `from`, from the index
+// `to`.
+function fill_four(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
+  let scale = half_at(bytes, from);
+  for i in 0..16 {
+    let both = bytes[from + 2 + i] as i32;
+    out = out.with(to + i, scale * (((both & 15) - 8) as f32));
+    out = out.with(to + 16 + i, scale * (((both >> 4) - 8) as f32));
+  }
+  return out;
+}
+
+// `out` with the 32 values of the Q4_1 block at `from`, from the index
+// `to`.
+function fill_least(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
+  let scale = half_at(bytes, from);
+  let least = half_at(bytes, from + 2);
+  for i in 0..16 {
+    let both = bytes[from + 4 + i] as i32;
+    out = out.with(to + i, scale * ((both & 15) as f32) + least);
+    out = out.with(to + 16 + i, scale * ((both >> 4) as f32) + least);
+  }
+  return out;
+}
+
+// `out` with the 256 values of the Q6_K block at `from`, from the index
+// `to`. Each half of the block has 4 groups of 32 values. The value `l`
+// of the group `g` has its low 4 bits in a half of the byte `l` or
+// `32 + l` of the half, and its high 2 bits in the byte `l` of the high
+// pairs. The scale of 16 values is a signed byte.
+function fill_six(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
+  let d = half_at(bytes, from + 208);
+  for half in 0..2 {
+    let low = from + 64 * half;
+    let high = from + 128 + 32 * half;
+    let scales = from + 192 + 8 * half;
+    for l in 0..32 {
+      let pairs = bytes[high + l] as i32;
+      for g in 0..4 {
+        let both = bytes[low + l + 32 * (g % 2)] as i32;
+        let four = if (g < 2) { both & 15 } else { both >> 4 };
+        let six = (four | (pairs >> 2 * g & 3) << 4) - 32;
+        let scale = (bytes[scales + l / 16 + 2 * g] as i32 ^ 128) - 128;
+        out = out.with(to + 128 * half + 32 * g + l, d * (scale as f32) * (six as f32));
+      }
     }
   }
+  return out;
 }
 
 // `out` with `count` values from the index `to`: the values of the type
 // `kind` that start at the index `at` of `bytes`. A caller that reads a
-// file in parts uses it for each part. For Q8_0, a part is a number of
-// blocks.
+// file in parts uses it for each part. For a type with blocks, a part is
+// a number of blocks.
 pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kind: Kind): f32[] {
   match (kind) {
     F32 => {
@@ -568,12 +684,44 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kin
     Q8 => {
       for b in 0..count / 32 {
         let from = at + 34 * b;
-        let scale = tensor.half_value(bytes[from] as i32 | bytes[from + 1] as i32 << 8);
+        let scale = half_at(bytes, from);
         for i in 0..32 {
           out = out.with(to + 32 * b + i, scale * (((bytes[from + 2 + i] as i32 ^ 128) - 128) as f32));
         }
       }
       return out;
+    },
+    Q4 => {
+      for b in 0..count / 32 {
+        out = fill_four(out, to + 32 * b, bytes, at + 18 * b);
+      }
+      return out;
+    },
+    Q4Least => {
+      for b in 0..count / 32 {
+        out = fill_least(out, to + 32 * b, bytes, at + 20 * b);
+      }
+      return out;
+    },
+    Q6 => {
+      for b in 0..count / 256 {
+        out = fill_six(out, to + 256 * b, bytes, at + 210 * b);
+      }
+      return out;
+    }
+  }
+}
+
+// The blocks of 8 bits for `count` values of the type `kind` that start
+// at the index `at` of `bytes`. `count` is a multiple of 32 and of the
+// values of a block of the type.
+pub function blocks_from(bytes: [u8], at: i32, count: i32, kind: Kind): Result[u8[], Error] {
+  match (tensor.blocks_of(fill(__alloc_f32(count), 0, bytes, at, count, kind))) {
+    Ok(blocks) => {
+      return Ok(blocks);
+    },
+    Err(_) => {
+      return Err(Bad("number of values"));
     }
   }
 }
@@ -586,7 +734,9 @@ pub function tensors(bytes: [u8]): Result[safetensors.Tensors, Error] {
     let start = e.start as i32;
     if (e.keeps_blocks()) {
       let blocks: u8[] = [];
-      all = all.append(tensor.of_blocks(e.shape, blocks.concat(bytes[start:start + e.size() as i32])));
+      all = all.append(e.kept(blocks.concat(bytes[start:start + e.size() as i32])));
+    } else if (e.makes_blocks()) {
+      all = all.append(tensor.of_blocks(e.shape, blocks_from(bytes, start, e.count, e.kind)?));
     } else {
       all = all.append(tensor.of(e.shape, fill(__alloc_f32(e.count), 0, bytes, start, e.count, e.kind)));
     }

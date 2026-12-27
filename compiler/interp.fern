@@ -9774,17 +9774,39 @@ function block_row_bytes(x: i32, w: i32, rows: i32, outs: i32): i32 {
   return n;
 }
 
-function call_block_rows(heap: interpheap.Heap, args: Value[]): Value {
+// The blocks of 34 bytes for blocks of 18 bytes: a scale, then 16 bytes for 32 values of 4 bits. Value k is the
+// low half of byte k, and value 16 + k is its high half. A value is its 4 bits less 8, as a byte.
+function wide_blocks(w: i32[]): i32[] {
+  let out: i32[] = [];
+  for b in 0..w.len() / 18 {
+    out = out.append(w[18 * b]).append(w[18 * b + 1]);
+    for k in 0..16 {
+      out = out.append((w[18 * b + 2 + k] & 15) - 8 & 255);
+    }
+    for k in 0..16 {
+      out = out.append((w[18 * b + 2 + k] >> 4) - 8 & 255);
+    }
+  }
+  return out;
+}
+
+function call_block_rows(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if (args.len() != 4 || !is_int_like(args[2]) || !is_int_like(args[3])) {
-    return v_err("__block_rows: expected x, w, rows and outs");
+    return v_err(name + ": expected x, w, rows and outs");
   }
   let x = block_args(args[0]);
   let w = block_args(args[1]);
+  if (name == "__nibble_rows") {
+    if (w.len() % 18 != 0) {
+      return v_err(name + ": the matrices do not have rows of one number of blocks");
+    }
+    w = wide_blocks(w);
+  }
   let rows = vint_as_i64(args[2]) as i32;
   let outs = vint_as_i64(args[3]) as i32;
   let n = block_row_bytes(x.len(), w.len(), rows, outs);
   if (n == 0) {
-    return v_err("__block_rows: the matrices do not have rows of one number of blocks");
+    return v_err(name + ": the matrices do not have rows of one number of blocks");
   }
   let out: Value[] = [];
   for r in 0..rows {
@@ -9878,15 +9900,15 @@ function call_attend(heap: interpheap.Heap, name: string, args: Value[]): Value 
 
 // A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
 function is_half_kernel(name: string): boolean {
-  return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__attend_dots" || name == "__attend_sums";
+  return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__nibble_rows" || name == "__attend_dots" || name == "__attend_sums";
 }
 
 function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
   if (name == "__half_of") {
     return call_half_of(heap, args);
   }
-  if (name == "__block_rows") {
-    return call_block_rows(heap, args);
+  if (name == "__block_rows" || name == "__nibble_rows") {
+    return call_block_rows(heap, name, args);
   }
   if (name == "__attend_dots" || name == "__attend_sums") {
     return call_attend(heap, name, args);

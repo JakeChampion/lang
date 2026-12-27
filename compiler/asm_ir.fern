@@ -3520,17 +3520,42 @@ function x86_half_rest(): string {
     + "    movq -64(%rbp), %rax\n    subq -32(%rbp), %rax\n    addq -112(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    addq %r9, %rsi\n    decq %rbx\n    jnz .Lhr_trow\n";
 }
 
+// The names of a kernel over blocks: its tag in labels, its entry and its range routine. `nibbles` is the
+// kernel whose matrix w has blocks of 18 bytes.
+function x86_block_tag(nibbles: boolean): string {
+  return if (nibbles) { ".Lnr" } else { ".Lbr" };
+}
+
+function x86_block_name(nibbles: boolean): string {
+  return if (nibbles) { "__fern_nibble" } else { "__fern_block" };
+}
+
+// The bytes of a block of w.
+function x86_block_bytes(nibbles: boolean): i32 {
+  return if (nibbles) { 18 } else { 34 };
+}
+
 // The whole sum of block k of w at r10 and of x at rsi in the 8 lanes of ymm 4 + k. Puts the two scales in the
 // slots of the frame.
-function x86_block_sum(k: i32): string {
+function x86_block_sum(k: i32, nibbles: boolean): string {
   let at = 34 * k;
+  let wat = x86_block_bytes(nibbles) * k;
   let lo = util.i32_to_string(at + 2);
   let hi = util.i32_to_string(at + 18);
+  let scales = "    movzwl " + util.i32_to_string(wat) + "(%r10), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 112) + "(%rbp)\n"
+    + "    movzwl " + util.i32_to_string(at) + "(%rsi), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 120) + "(%rbp)\n";
+  let sum = "%ymm" + util.i32_to_string(4 + k);
+  if (nibbles) {
+    // ymm0 gets the 32 values of 4 bits, as they are in the file. The sum of the products with the values less 8
+    // is the sum with the values, less 8 times the sum of the bytes of x. ymm14 has the byte 15 in each place,
+    // ymm13 the byte 8 and ymm12 the word 1.
+    return "    vmovdqu " + util.i32_to_string(wat + 2) + "(%r10), %xmm0\n    vpsrlw $4, %xmm0, %xmm2\n    vperm2i128 $32, %ymm2, %ymm0, %ymm0\n    vpand %ymm14, %ymm0, %ymm0\n"
+      + "    vmovdqu " + lo + "(%rsi), %ymm1\n    vpmaddubsw %ymm1, %ymm0, %ymm0\n    vpmaddubsw %ymm1, %ymm13, %ymm1\n    vpsubw %ymm1, %ymm0, %ymm0\n"
+      + "    vpmaddwd %ymm12, %ymm0, " + sum + "\n" + scales;
+  }
   return "    vpmovsxbw " + lo + "(%r10), %ymm0\n    vpmovsxbw " + lo + "(%rsi), %ymm1\n    vpmaddwd %ymm1, %ymm0, %ymm0\n"
     + "    vpmovsxbw " + hi + "(%r10), %ymm2\n    vpmovsxbw " + hi + "(%rsi), %ymm3\n    vpmaddwd %ymm3, %ymm2, %ymm2\n"
-    + "    vpaddd %ymm2, %ymm0, %ymm" + util.i32_to_string(4 + k) + "\n"
-    + "    movzwl " + util.i32_to_string(at) + "(%r10), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 112) + "(%rbp)\n"
-    + "    movzwl " + util.i32_to_string(at) + "(%rsi), %ecx\n    movw %cx, " + util.i32_to_string(2 * k - 120) + "(%rbp)\n";
+    + "    vpaddd %ymm2, %ymm0, " + sum + "\n" + scales;
 }
 
 // Adds 4 blocks to the 4 sums of xmm15. Lane k has block k: its whole sum from ymm 4 + k as a float, times the
@@ -3543,52 +3568,65 @@ function x86_block_add(): string {
 
 // The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of blocks, in a
 // new f32 array. rdi is x, rsi w, edx rows and ecx outs. A block is a scale in half precision and 32 signed
-// bytes. Each result has 4 sums, and block b adds to sum b % 4. The frame has the 7 words that
-// __fern_block_range reads: x, w, rows, outs, the result, the bytes of a row and its blocks.
-function x86_block_rows(): string {
-  return "    .globl __fern_block_rows\n    .type __fern_block_rows, @function\n__fern_block_rows:\n"
+// bytes. With `nibbles`, a block of w has 18 bytes: a scale and 32 values of 4 bits. Each result has 4 sums, and
+// block b adds to sum b % 4. The frame has the 8 words that the range routine reads: x, w, rows, outs, the
+// result, the bytes of a row of x, its blocks, and the bytes of a row of w.
+function x86_block_rows(nibbles: boolean): string {
+  let tag = x86_block_tag(nibbles);
+  let name = x86_block_name(nibbles) + "_rows";
+  let wide = if (nibbles) { "    imulq $18, %r13, %rdx\n" } else { "    movq %r12, %rdx\n" };
+  return "    .globl " + name + "\n    .type " + name + ", @function\n" + name + ":\n"
     + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $160, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
     + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
-    + x86_aes_view("%rdi", "%r8", "%r9", ".Lbr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lbr_w")
+    + x86_aes_view("%rdi", "%r8", "%r9", tag + "_x") + x86_aes_view("%rsi", "%r10", "%r11", tag + "_w")
     + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
     // r12 is the bytes of a row and r13 its blocks.
     + "    movq %r9, %rax\n    xorl %edx, %edx\n    divq %rbx\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n    movq %rax, %r12\n"
     + "    movl $34, %esi\n    xorl %edx, %edx\n    divq %rsi\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
-    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r13\n    movq %r12, %rdx\n    imulq %rcx, %rdx\n"
+    + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r13\n" + wide + "    movq %rdx, -104(%rbp)\n    imulq %rcx, %rdx\n"
     + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
     + "    movq %r8, -160(%rbp)\n    movq %r10, -152(%rbp)\n    movq %rbx, -144(%rbp)\n    movq %rcx, -136(%rbp)\n    movq %r12, -120(%rbp)\n    movq %r13, -112(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n    movq %rax, -128(%rbp)\n"
-    + "    leaq __fern_block_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
-    + "    movq -144(%rbp), %rcx\n    imulq -120(%rbp), %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
+    + "    leaq " + x86_block_name(nibbles) + "_range(%rip), %rdi\n    leaq -160(%rbp), %rsi\n    movq -136(%rbp), %rdx\n"
+    + "    movq -144(%rbp), %rcx\n    imulq -104(%rbp), %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
     + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n"
-    + x86_aes_epilogue() + "    .size __fern_block_rows, .-__fern_block_rows\n";
+    + x86_aes_epilogue() + "    .size " + name + ", .-" + name + "\n";
 }
 
 // The results of the outputs from rsi to rdx, for the words of the product at rdi. r14 is those words, r11 the
 // output at hand, r9 its row of w, rdi its result for the row of x at r8, and rbx the rows to go.
-function x86_block_range(): string {
-  let o = "    .type __fern_block_range, @function\n__fern_block_range:\n"
+function x86_block_range(nibbles: boolean): string {
+  let tag = x86_block_tag(nibbles);
+  let name = x86_block_name(nibbles) + "_range";
+  let four = util.i32_to_string(4 * x86_block_bytes(nibbles));
+  let masks = if (nibbles) {
+    "    movl $15, %eax\n    vmovq %rax, %xmm14\n    vpbroadcastb %xmm14, %ymm14\n    movl $8, %eax\n    vmovq %rax, %xmm13\n    vpbroadcastb %xmm13, %ymm13\n"
+      + "    movl $1, %eax\n    vmovq %rax, %xmm12\n    vpbroadcastw %xmm12, %ymm12\n"
+  } else {
+    ""
+  };
+  let o = "    .type " + name + ", @function\n" + name + ":\n"
     + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $128, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
     + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n    movq %rdi, %r14\n    movq %rsi, %r11\n    movq %rdx, %r15\n"
-    + "    movq 40(%r14), %r12\n    movq 48(%r14), %r13\n    movq %r11, %r9\n    imulq %r12, %r9\n    addq 8(%r14), %r9\n"
-    + "    cmpq %r15, %r11\n    jae .Lbr_end\n"
-    + ".Lbr_out:\n    movq (%r14), %r8\n    movq 16(%r14), %rbx\n    movq 32(%r14), %rdi\n    leaq 8(%rdi,%r11,4), %rdi\n"
-    + ".Lbr_row:\n    movq %r8, %rsi\n    movq %r9, %r10\n    movq %r13, %rax\n    vpxor %xmm15, %xmm15, %xmm15\n"
-    + ".Lbr_four:\n    cmpq $4, %rax\n    jb .Lbr_last\n";
+    + "    movq 40(%r14), %r12\n    movq 48(%r14), %r13\n    movq %r11, %r9\n    imulq 56(%r14), %r9\n    addq 8(%r14), %r9\n" + masks
+    + "    cmpq %r15, %r11\n    jae " + tag + "_end\n"
+    + tag + "_out:\n    movq (%r14), %r8\n    movq 16(%r14), %rbx\n    movq 32(%r14), %rdi\n    leaq 8(%rdi,%r11,4), %rdi\n"
+    + tag + "_row:\n    movq %r8, %rsi\n    movq %r9, %r10\n    movq %r13, %rax\n    vpxor %xmm15, %xmm15, %xmm15\n"
+    + tag + "_four:\n    cmpq $4, %rax\n    jb " + tag + "_last\n";
   for k in 0..4 {
-    o += x86_block_sum(k);
+    o += x86_block_sum(k, nibbles);
   }
-  o += x86_block_add() + "    addq $136, %rsi\n    addq $136, %r10\n    subq $4, %rax\n    jmp .Lbr_four\n"
-    + ".Lbr_last:\n    testq %rax, %rax\n    jz .Lbr_sum\n    movq $0, -112(%rbp)\n    movq $0, -120(%rbp)\n"
-    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0)
-    + "    cmpq $2, %rax\n    jb .Lbr_some\n" + x86_block_sum(1) + "    cmpq $3, %rax\n    jb .Lbr_some\n" + x86_block_sum(2)
-    + ".Lbr_some:\n" + x86_block_add()
-    + ".Lbr_sum:\n    vshufps $13, %xmm15, %xmm15, %xmm0\n    vshufps $8, %xmm15, %xmm15, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
+  o += x86_block_add() + "    addq $136, %rsi\n    addq $" + four + ", %r10\n    subq $4, %rax\n    jmp " + tag + "_four\n"
+    + tag + "_last:\n    testq %rax, %rax\n    jz " + tag + "_sum\n    movq $0, -112(%rbp)\n    movq $0, -120(%rbp)\n"
+    + "    vpxor %ymm5, %ymm5, %ymm5\n    vpxor %ymm6, %ymm6, %ymm6\n    vpxor %ymm7, %ymm7, %ymm7\n" + x86_block_sum(0, nibbles)
+    + "    cmpq $2, %rax\n    jb " + tag + "_some\n" + x86_block_sum(1, nibbles) + "    cmpq $3, %rax\n    jb " + tag + "_some\n" + x86_block_sum(2, nibbles)
+    + tag + "_some:\n" + x86_block_add()
+    + tag + "_sum:\n    vshufps $13, %xmm15, %xmm15, %xmm0\n    vshufps $8, %xmm15, %xmm15, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n"
     + "    vshufps $1, %xmm0, %xmm0, %xmm1\n    vaddps %xmm1, %xmm0, %xmm0\n    movss %xmm0, (%rdi)\n"
-    + "    addq %r12, %r8\n    movq 24(%r14), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz .Lbr_row\n"
-    + "    addq %r12, %r9\n    addq $1, %r11\n    cmpq %r15, %r11\n    jb .Lbr_out\n"
-    + ".Lbr_end:\n    vzeroupper\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n";
-  return o + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_block_range, .-__fern_block_range\n";
+    + "    addq %r12, %r8\n    movq 24(%r14), %rax\n    leaq (%rdi,%rax,4), %rdi\n    decq %rbx\n    jnz " + tag + "_row\n"
+    + "    addq 56(%r14), %r9\n    addq $1, %r11\n    cmpq %r15, %r11\n    jb " + tag + "_out\n"
+    + tag + "_end:\n    vzeroupper\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n";
+  return o + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size " + name + ", .-" + name + "\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. rdi and rsi are two f32
@@ -3781,7 +3819,10 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(x86_half_rows() + x86_half_range());
   }
   if (s.has_need("block_rows")) {
-    s = s.write(x86_block_rows() + x86_block_range());
+    s = s.write(x86_block_rows(false) + x86_block_range(false));
+  }
+  if (s.has_need("nibble_rows")) {
+    s = s.write(x86_block_rows(true) + x86_block_range(true));
   }
   if (s.has_need("attend_dots")) {
     s = s.write(x86_attend(true) + x86_attend_dots_range());
@@ -3789,7 +3830,7 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("attend_sums")) {
     s = s.write(x86_attend(false) + x86_attend_sums_range());
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
+  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("nibble_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_x86(s);
   }
   return s;

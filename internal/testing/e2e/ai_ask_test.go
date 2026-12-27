@@ -284,7 +284,7 @@ func TestAIAsk(t *testing.T) {
 			}
 		}
 		out, err := exec.Command(bin, "--checkpoint", "qwen3-4b", tiny, "What is a fern?").CombinedOutput()
-		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, qwen3, qwen3-q8 or qwen3-1.7b-q8")) {
+		if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 1 || !bytes.Contains(out, []byte("--checkpoint must be smollm2, qwen3, qwen3-q8, qwen3-1.7b-q8 or qwen3-1.7b-q4")) {
 			t.Errorf("ask with a name that is not a checkpoint: %v\n%s", err, out)
 		}
 	})
