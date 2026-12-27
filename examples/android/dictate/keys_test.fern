@@ -255,10 +255,9 @@ function test_shape(): test.TestOutcome {
 // At the sizes of the two screens of a phone that folds, each key is in
 // the view and on no other key, for both halves and for each hand.
 function test_shapes_fit(): test.TestOutcome {
-  for size in [[1116, 700], [2268, 740], [2484, 700]] {
-    let (w, h) = (size[0], size[1]);
+  for (w, h, dp) in [(1116, 700, 260), (2268, 740, 260), (2484, 502, 191)] {
     for hand in 0..3 {
-      let s = keys.shape(w, h, 260, true, hand);
+      let s = keys.shape(w, h, dp, true, hand);
       for layer in [keys.Small, keys.Capital, keys.Signs, keys.Others] {
         for digits in [false, true] {
           let bad = fits(s.text_keys(keys.typing(s.w, h, layer, 0, digits)).concat(s.hand_keys(w, h, hand)), w, h);
@@ -413,6 +412,20 @@ function test_others(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "28 false 123 " + keys.MORE + " true ~ \\ ™");
 }
 
+// A finger on the Space key moves the cursor along the line or across the
+// lines. The first step of the touch selects which one.
+function test_drag(): test.TestOutcome {
+  let got: string[] = [];
+  for path in [[(10, 5)], [(65, 0), (130, -300)], [(-70, 20)], [(10, -90), (10, -110), (300, -210)], [(0, 100), (0, 0)]] {
+    let d = keys.no_drag();
+    for (x, y) in path {
+      d = d.to(x as f32, y as f32, 100.0f32);
+      got = got.append((if (!d.begun) { "none" } else if (d.lines) { "line" } else { "step" }) + d.steps.to_string());
+    }
+  }
+  return test.assert_eq(got.join(" "), "none0 step1 step2 step-1 none0 line-1 line-2 line1 line0");
+}
+
 function main(): i32 {
   let r = test.new("dictate keys");
   r = r.it("the buttons fit and do not overlap", test_buttons_fit);
@@ -435,6 +448,7 @@ function main(): i32 {
   r = r.it("a finger on a letter shows the letter above the key", test_preview);
   r = r.it("a search finds an emoji by its name", test_emoji_search);
   r = r.it("the keys for more marks", test_others);
+  r = r.it("a finger on the Space key moves along a line or across the lines", test_drag);
   r = r.it("the codes of the recognizer of the device", test_system_failure);
   return r.finish();
 }

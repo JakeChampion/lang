@@ -8,8 +8,12 @@ import "std/string";
 import "./talk";
 import "./tools";
 
-// A conversation in the list: its number and its title.
-pub struct Summary { id: i32, title: string }
+// A conversation in the list: its number, its title, and its pin.
+pub struct Summary { id: i32, title: string, pinned: boolean }
+
+// A conversation of a file. `title` is the title that the person gave,
+// or "". A pinned conversation is at the start of the list.
+pub struct Kept { turns: talk.Turn[], title: string, pinned: boolean }
 
 // The most characters of a title.
 pub const TITLE: i32 = 48;
@@ -45,7 +49,7 @@ function ids(dir: string): i32[] {
   return cmp.sort_by(out, (a: i32, b: i32): i32 => b - a);
 }
 
-function encoded(turns: [talk.Turn]): string {
+function encoded(turns: [talk.Turn], title: string, pinned: boolean): string {
   let items: json.JsonValue[] = [];
   for t in turns {
     let sources: json.JsonValue[] = [];
@@ -54,7 +58,7 @@ function encoded(turns: [talk.Turn]): string {
     }
     items = items.append(json.JObject(json.object().insert("question", json.JString(t.question)).insert("answer", json.JString(t.answer)).insert("thought", json.JString(t.thought)).insert("sources", json.JArray(sources)).insert("attached", json.JString(t.attached))));
   }
-  return json.encode(json.JObject(json.object().insert("turns", json.JArray(items))));
+  return json.encode(json.JObject(json.object().insert("turns", json.JArray(items)).insert("title", json.JString(title)).insert("pinned", json.JBool(pinned))));
 }
 
 function text_in(o: json.JsonObject, name: string): string {
@@ -78,11 +82,12 @@ function sources_in(o: json.JsonObject): tools.Source[] {
   return out;
 }
 
-function decoded(text: string): Option[talk.Turn[]] {
-  let Ok(doc) = json.parse(text) else {
+// A file of an earlier build has no title and no pin.
+function decoded(text: string): Option[Kept] {
+  let Ok(json.JObject(doc)) = json.parse(text) else {
     return None;
   };
-  let Some(json.JArray(items)) = json.pointer(doc, "/turns") else {
+  let Some(json.JArray(items)) = doc.get("turns") else {
     return None;
   };
   let out: talk.Turn[] = [];
@@ -91,30 +96,135 @@ function decoded(text: string): Option[talk.Turn[]] {
       out = out.append(talk.Turn { question: text_in(o, "question"), answer: text_in(o, "answer"), thought: text_in(o, "thought"), sources: sources_in(o), attached: text_in(o, "attached") });
     }
   }
-  return Some(out);
+  let pinned = match (doc.get("pinned")) {
+    Some(json.JBool(on)) => on,
+    _ => false,
+  };
+  return Some(Kept { turns: out, title: text_in(doc, "title"), pinned: pinned });
 }
 
-// The turns of the conversation `id` of `dir`. None when the app has no
-// such conversation, or cannot read it.
-pub function load(dir: string, id: i32): Option[talk.Turn[]] {
+// The conversation `id` of `dir`. None when the app has no such
+// conversation, or cannot read it.
+pub function kept(dir: string, id: i32): Option[Kept] {
   let Ok(text) = read_file(path(dir, id)) else {
     return None;
   };
   return decoded(text);
 }
 
-// The conversations of `dir`, with the most recent change first. A file
-// that the app cannot read is not in the list.
-pub function list(dir: string): Summary[] {
-  let out: Summary[] = [];
+// The turns of the conversation `id` of `dir`.
+pub function load(dir: string, id: i32): Option[talk.Turn[]] {
+  return match (kept(dir, id)) {
+    Some(k) => Some(k.turns),
+    None => None,
+  };
+}
+
+// Writes a conversation as the file `id` of `dir`. A rename puts
+// the full file in place, so a stop of the process leaves no part of a
+// file.
+function put(dir: string, id: i32, turns: [talk.Turn], title: string, pinned: boolean): boolean {
+  let part = dir + "/part";
+  return write_file(part, encoded(turns, title, pinned)).is_ok() && rename(part, path(dir, id)).is_ok();
+}
+
+// The most characters of a title that the person gives.
+pub const GIVEN_TITLE: i32 = 80;
+
+// Gives the conversation `id` of `dir` the title `title`. An empty title
+// gives the conversation the title of its first question again. The
+// conversation keeps its number.
+pub function retitle(dir: string, id: i32, title: string): boolean {
+  let Some(k) = kept(dir, id) else {
+    return false;
+  };
+  let line = title.trim().split("\n")[0].trim();
+  return put(dir, id, k.turns, line.take(GIVEN_TITLE).to_owned(), k.pinned);
+}
+
+// Pins the conversation `id` of `dir`, or takes its pin away.
+pub function pin(dir: string, id: i32, pinned: boolean): boolean {
+  let Some(k) = kept(dir, id) else {
+    return false;
+  };
+  return put(dir, id, k.turns, k.title, pinned);
+}
+
+// The title of the conversation `k`.
+function title_in(k: Kept): string {
+  return if (k.title != "") { k.title } else { title_of(k.turns[0].question) };
+}
+
+// True when the title of `k`, a question or an answer has each word of
+// `words`. The case of a letter of ASCII does not matter.
+function has_words(k: Kept, words: string[]): boolean {
+  let all = title_in(k).to_ascii_lower();
+  for t in k.turns {
+    all = all + "\n" + t.question.to_ascii_lower() + "\n" + t.answer.to_ascii_lower();
+  }
+  for w in words {
+    if (!all.contains(w)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The conversations of `dir` that have each word of `words` in the
+// title, in a question or in an answer. The pinned conversations are
+// first, and then the most recent change is first. No word gives each
+// conversation. A file that the app cannot read is not in the list.
+pub function find(dir: string, words: string): Summary[] {
+  let wanted: string[] = [];
+  for w in words.to_ascii_lower().split(" ") {
+    if (w.trim() != "") {
+      wanted = wanted.append(w.trim().to_owned());
+    }
+  }
+  let pinned: Summary[] = [];
+  let rest: Summary[] = [];
   for id in ids(dir) {
-    if let Some(turns) = load(dir, id) {
-      if (turns.len() > 0) {
-        out = out.append(Summary { id: id, title: title_of(turns[0].question) });
+    if let Some(k) = kept(dir, id) {
+      if (k.turns.len() > 0 && has_words(k, wanted)) {
+        let s = Summary { id: id, title: title_in(k), pinned: k.pinned };
+        if (k.pinned) {
+          pinned = pinned.append(s);
+        } else {
+          rest = rest.append(s);
+        }
       }
     }
   }
-  return out;
+  return pinned.concat(rest);
+}
+
+// The conversation `id` of `dir` as Markdown for a different app: its
+// title, and each question with its answer and its sources. The text has
+// no thoughts.
+pub function markdown(dir: string, id: i32): string {
+  let Some(k) = kept(dir, id) else {
+    return "";
+  };
+  if (k.turns.len() == 0) {
+    return "";
+  }
+  let out = ["# " + title_in(k)];
+  for t in k.turns {
+    out = out.append("**Question:** " + t.question.trim()).append(t.answer.trim());
+    let links: string[] = [];
+    for s in t.sources {
+      links = links.append("- [" + s.title + "](" + s.link + ")");
+    }
+    if (links.len() > 0) {
+      out = out.append("Sources:\n" + links.join("\n"));
+    }
+  }
+  return out.join("\n\n") + "\n";
+}
+
+// Each conversation of `dir`, in the sequence of `find`.
+pub function list(dir: string): Summary[] {
+  return find(dir, "");
 }
 
 function person_path(dir: string): string {
@@ -138,12 +248,16 @@ pub function person(dir: string): tools.Person {
       }
     }
   }
-  // A file of an earlier build has no switch, and the memory is then on.
+  // A file of an earlier build has no switches, and each one is then on.
   let memory = match (o.get("memory")) {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory };
+  let suggests = match (o.get("suggests")) {
+    Some(json.JBool(on)) => on,
+    _ => true,
+  };
+  return tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests };
 }
 
 // Keeps `who` in its file in `dir`.
@@ -156,7 +270,7 @@ pub function keep_person(dir: string, who: tools.Person): boolean {
   for fact in who.facts {
     facts = facts.append(json.JString(fact));
   }
-  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory))));
+  let text = json.encode(json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests))));
   return write_file(part, text).is_ok() && rename(part, person_path(dir)).is_ok();
 }
 
@@ -173,7 +287,7 @@ pub function delete(dir: string, id: i32): boolean {
 
 // Keeps `turns` in `dir` as the most recent conversation, and returns its
 // number. `id` is the number that the conversation had, or 0 for a new
-// one. The result is 0 when the app cannot write the file, and the
+// one. The conversation keeps its title and its pin. The result is 0 when the app cannot write the file, and the
 // conversation then keeps its old file.
 pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
   if (dir == "" || turns.len() == 0 || create_dir_all(dir).is_err()) {
@@ -181,10 +295,12 @@ pub function save(dir: string, id: i32, turns: [talk.Turn]): i32 {
   }
   let had = ids(dir);
   let next = if (had.len() == 0) { 1 } else { had[0] + 1 };
-  // A rename puts the full file in place, so a stop of the process leaves
-  // no part of a file.
-  let part = dir + "/part";
-  if (write_file(part, encoded(turns)).is_err() || rename(part, path(dir, next)).is_err()) {
+  let old = if (id > 0) { kept(dir, id) } else { None };
+  let (title, pinned) = match (old) {
+    Some(k) => (k.title, k.pinned),
+    None => ("", false),
+  };
+  if (!put(dir, next, turns, title, pinned)) {
     return 0;
   }
   if (id > 0 && id != next) {

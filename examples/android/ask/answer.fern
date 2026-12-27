@@ -15,8 +15,8 @@ pub struct Told { answer: string, uses: tools.Use[] }
 
 // The text that the model writes for `prompt`. `shown` gets each part of
 // the text when it comes.
-function written(own s: session.Session, prompt: string, o: sample.Options, shown: (string) => void): (session.Session, Result[string, string]) {
-  s = s.ask(prompt, LIMIT, o);
+function written(own s: session.Session, prompt: string, limit: i32, o: sample.Options, shown: (string) => void): (session.Session, Result[string, string]) {
+  s = s.ask(prompt, limit, o);
   let raw = "";
   while (true) {
     let (after, event) = s.wait();
@@ -41,6 +41,18 @@ function written(own s: session.Session, prompt: string, o: sample.Options, show
   }
 }
 
+// The next questions that the model writes after the turns `past`, as
+// the page asks for them: with no thoughts, and with the conversation at
+// the start of the prompt.
+pub function nexts(own s: session.Session, f: talk.Form, past: talk.Turn[]): (session.Session, Result[string[], string]) {
+  let form = f.thinking(false);
+  let (after, got) = written(s, talk.prompt(form, past, talk.NEXT_ASK, []), talk.NEXT_LIMIT, form.options(0, 0), (text: string): void => {});
+  return (after, match (got) {
+    Ok(raw) => Ok(talk.nexts(raw)),
+    Err(why) => Err(why),
+  });
+}
+
 // The answer to `question` after the turns `past`. `result` gives the
 // text that the model reads for a use. `shown` gets the text of the model
 // when it comes, and a line for each use and its result.
@@ -50,7 +62,7 @@ pub function to(own s: session.Session, f: talk.Form, past: talk.Turn[], questio
   // The text that the model continues, after it stopped in its thoughts.
   let start = "";
   while (true) {
-    let (after, got) = written(s, talk.prompt(f, past, question, steps) + start, f.options(past.len(), steps.len()), shown);
+    let (after, got) = written(s, talk.prompt(f, past, question, steps) + start, LIMIT, f.options(past.len(), steps.len()), shown);
     s = after;
     let raw = match (got) {
       Ok(raw) => start + raw,

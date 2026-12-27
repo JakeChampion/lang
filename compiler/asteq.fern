@@ -956,7 +956,7 @@ function type_struct_left(a: typeinfo.TypeStruct, b: typeinfo.TypeStruct, left: 
 }
 
 function type_env_left(a: typeinfo.TypeEnv, b: typeinfo.TypeEnv, left: i32): i32 {
-  if (left <= 0 || a.takes != b.takes || a.body != b.body) {
+  if (left <= 0 || a.takes != b.takes || a.body != b.body || a.name != b.name) {
     return -1;
   }
   return type_list_left(a.captures, b.captures, left - 1);

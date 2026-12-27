@@ -29,9 +29,14 @@ actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]
 data = ["mime:application/octet-stream", "mime:application/json"]
 
-# Another app shares a text or a link, and the app asks the model about
-# it.
+# Another app shares a text, a link or a file of text, and the app asks
+# the model about it.
 [[android.intent_filter]]
 actions = ["android.intent.action.SEND"]
 categories = ["android.intent.category.DEFAULT"]
-data = ["mime:text/plain"]
+data = ["mime:text/*", "mime:application/pdf"]
+
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["scheme:content", "mime:text/*", "mime:application/pdf"]
