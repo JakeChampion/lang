@@ -32,6 +32,7 @@ import "std/http/router";
 import "std/platform";
 import "std/number_parse";
 import "std/crypto";
+import "std/f64";
 import "std/hex";
 import "std/async";
 import "std/clock";

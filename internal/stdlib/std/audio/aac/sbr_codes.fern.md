@@ -7,6 +7,7 @@ This module reads the integer fields and the Huffman codewords of an SBR payload
 
 ```fern
 <<*>>=
+// The integer fields, the Huffman codewords and the checksum of an SBR payload.
 import "std/audio/aac/bits";
 import "std/audio/aac/sbr_tables" as tab;
 import "std/audio/pcm" as audio;
