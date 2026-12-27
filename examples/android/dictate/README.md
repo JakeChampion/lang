@@ -21,7 +21,7 @@ app, so the app cannot reach the network.
 - `keys.fern` has the place of each key. `board.fern` has the states of the
   keyboard: a key gives text, and the microphone key starts a dictation
   with two keys, CANCEL and STOP. `screen.fern` draws the keys, and
-  `icons.fern` draws the icons.
+  `icons.fern` draws the icons. `theme.fern` has the colors.
 
 The keys have four sets: small letters, capital letters for one letter
 after the shift key, digits and marks, and more marks. The key "=\<" of
@@ -274,6 +274,8 @@ touch on it changes the setting at once.
 - Two halves on a wide screen: on or off.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 - Keys for one hand: off, right or left.
+- Theme of the keyboard: dark, light, or the theme of the phone. The pages
+  of the app stay dark, because Android draws white icons on them.
 
 The button "Speech models" of the page shows the page of the speech
 models.

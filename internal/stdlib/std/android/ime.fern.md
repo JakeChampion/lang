@@ -48,6 +48,7 @@ The loop changes the text of the editor with five functions. Each one sends a co
 - `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
 - `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
 - `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
+- `light_bar` tells Android that the view is light below the keys, or dark. The buttons of the system there then have a color that is clear on it. Android 10 and earlier ignore it.
 - `ask_before` asks for the text before the cursor. The answer comes as a `Before` event.
 
 `hide` closes the keys.
@@ -62,7 +63,7 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
@@ -709,6 +710,11 @@ const CONCEAL: i32 = 12;
 
 const REVEAL: i32 = 13;
 
+const BAR: i32 = 14;
+
+// WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.
+const LIGHT_BAR: i32 = 16;
+
 // View.VISIBLE and View.INVISIBLE.
 const VISIBLE: i32 = 0;
 
@@ -746,14 +752,38 @@ function text_before(e: usize, ic: usize, n: i32): string {
   return jni.string_of(e, text);
 }
 
-// The view that has the whole window of `service`, or 0.
-function decor(e: usize, service: usize): usize {
+// The Window of `service`, or 0.
+function service_window(e: usize, service: usize): usize {
   let dialog: usize = jni.call_object(e, service, "getWindow", "()Landroid/app/Dialog;", []);
   if (jni.check(e).is_err() || dialog == 0 as usize) {
     return 0 as usize;
   }
   let window: usize = jni.call_object(e, dialog, "getWindow", "()Landroid/view/Window;", []);
-  if (jni.check(e).is_err() || window == 0 as usize) {
+  return if (jni.check(e).is_err()) { 0 as usize } else { window };
+}
+
+// Tells Android whether the window of `service` is light below the keys.
+// Android 10 and earlier do not have the class.
+function shade(e: usize, service: usize, light: boolean): void {
+  let class = jni.find_class(e, "android/view/WindowInsetsController");
+  if (jni.check(e).is_err() || class == 0 as usize) {
+    return;
+  }
+  let window = service_window(e, service);
+  if (window == 0 as usize) {
+    return;
+  }
+  let bars: usize = jni.call_object(e, window, "getInsetsController", "()Landroid/view/WindowInsetsController;", []);
+  if (jni.check(e).is_err() || bars == 0 as usize) {
+    return;
+  }
+  let set = jni.call_void(e, bars, "setSystemBarsAppearance", "(II)V", [(if (light) { LIGHT_BAR } else { 0 }) as usize, LIGHT_BAR as usize]);
+}
+
+// The view that has the whole window of `service`, or 0.
+function decor(e: usize, service: usize): usize {
+  let window = service_window(e, service);
+  if (window == 0 as usize) {
     return 0 as usize;
   }
   let view: usize = jni.call_object(e, window, "getDecorView", "()Landroid/view/View;", []);
@@ -791,6 +821,10 @@ function run(e: usize, service: usize, m: handler.Command): void {
   }
   if (m.what == HIDE) {
     let hidden = jni.call_void(e, service, "requestHideSelf", "(I)V", [0 as usize]);
+    return;
+  }
+  if (m.what == BAR) {
+    shade(e, service, m.arg != 0);
     return;
   }
   if (m.what == KEY) {
@@ -964,6 +998,12 @@ pub function act(ctx: usize, class_name: string, action: i32): boolean {
 // comes as a Before event.
 pub function ask_before(ctx: usize, class_name: string, n: i32): boolean {
   return command(ctx, class_name, ASK_BEFORE, n.max(0), false, "");
+}
+
+// Tells Android that the view is light below the keys, or dark. The
+// buttons of the system there then have a color that is clear on it.
+pub function light_bar(ctx: usize, class_name: string, light: boolean): boolean {
+  return command(ctx, class_name, BAR, if (light) { 1 } else { 0 }, false, "");
 }
 
 // Closes the keys.
