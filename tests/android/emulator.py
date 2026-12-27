@@ -185,8 +185,10 @@ def dump(out, step):
     """The tree of UI Automator of the screen. OUT gets it as STEP.xml."""
     # A dump that fails must not give the tree of the screen before it.
     adb("shell", "rm", "-f", TREE, check=False)
-    adb("shell", "uiautomator", "dump", TREE, check=False)
+    said = adb("shell", f"uiautomator dump {TREE} 2>&1", check=False)
     xml = adb("shell", "cat", TREE, check=False)
+    if not xml.startswith("<"):
+        print(f"{step}: no tree of the screen: {said.strip()}", flush=True)
     with open(f"{out}/{step}.xml", "w") as f:
         f.write(xml)
     return xml

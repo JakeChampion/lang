@@ -40,9 +40,10 @@ PICKERS = ("com.android.documentsui", "com.google.android.documentsui")
 
 def first_row(width, height, pixels):
     """The y of the middle of the first row of the list: the first run of
-    the surface colour in the middle column of the screen. None when the
-    screen has no row."""
-    x = width // 2
+    the surface colour in the space at the left of the text of a row. None
+    when the screen has no row."""
+    # A row is 320 dp wide, and its text starts 20 dp from its side.
+    x = width // 2 - 146 * min(width, height) // 400
     start = None
     for y in range(height):
         at = (y * width + x) * 4
