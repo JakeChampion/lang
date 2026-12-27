@@ -8,7 +8,9 @@ A program that shows a paragraph has a text, one or more fonts, and a width. It 
 
 Four modules give the parts of the answer. `std/shape` gives the glyphs of a text and their advances. `std/linebreak` gives the places where a line can end. `std/hyphen` gives the places where a word can break. `std/paragraph` chooses the ends of the lines as TeX does. This module puts the four together.
 
-A `Face` is a font at a size. The size is the count of the units of the program for each em of the font. Each width that the module gives is in these units. A unit can be a pixel, a part of a pixel, or a point. A small unit gives exact places: with a unit of 1/64 of a pixel, a face of 16 pixels has the size 1024.
+A `Face` is a font at a size, for the text of one script. `face(font, script, size)` makes it. The size is the count of the units of the program for each em of the font. Each width that the module gives is in these units. A unit can be a pixel, a part of a pixel, or a point. A small unit gives exact places: with a unit of 1/64 of a pixel, a face of 16 pixels has the size 1024.
+
+A face holds a shaper of `std/shape`, with the prepared lookups of the font. Make each face one time, and use it for each paragraph of the text.
 
 A `Text` is the text of one paragraph in parts, and each part has a face. `text()` gives an empty text, and `add(part, face)` adds a part. The face is an index in the list of faces that `prepare` gets.
 
@@ -60,7 +62,7 @@ function main(): i32 {
     return 2;
   };
   // One unit of the program is 1/1000 of an em.
-  let faces = [typeset.Face { font: font, script: "latn", size: 1000 }];
+  let faces = [typeset.face(font, "latn", 1000)];
   let p = typeset.prepare(typeset.text().add("abc abc abc abc", 0), faces, typeset.options());
   // Two words and a space have 3250 units.
   let lines = p.lines([3250]);
@@ -134,11 +136,18 @@ const HYPHENATION: i32 = 2;
 
 ```fern
 <<pub struct Face>>=
-// A font at a size. `size` is the count of the units of the program for
-// each em of the font: each width and each place that the module gives is in
-// these units. `script` is the OpenType tag of the script of the text, such
-// as "latn".
-pub struct Face { font: truetype.Font, script: string, size: i32 }
+// A font at a size, with the shaper of the font for one script. `size` is
+// the count of the units of the program for each em of the font: each width
+// and each place that the module gives is in these units.
+pub struct Face { shaper: shape.Shaper, size: i32 }
+
+// The face of `font` at `size` for the script `script`, the OpenType tag of
+// the script of the text, such as "latn". Make a face one time and use it
+// for each paragraph: the shaper of a face holds the prepared lookups of the
+// font.
+pub function face(font: truetype.Font, script: string, size: i32): Face {
+  return Face { shaper: shape.shaper(font, script), size: size };
+}
 ```
 
 ### The text of a paragraph
@@ -223,7 +232,7 @@ function clamped(v: i64): i32 {
 
 // `v` units of the font of `f` in the units of the program.
 function scaled(v: i32, f: Face): i32 {
-  let em = if (f.font.units_per_em > 0) { f.font.units_per_em as i64 } else { 1000i64 };
+  let em = if (f.shaper.font.units_per_em > 0) { f.shaper.font.units_per_em as i64 } else { 1000i64 };
   let n = v as i64 * (f.size as i64);
   if (n >= 0i64) {
     return clamped((n + em / 2i64) / em);
@@ -252,7 +261,7 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   let Some(part) = text[from:to] else {
     return s;
   };
-  let r = shape.shape(f.font, part, f.script);
+  let r = f.shaper.shape(part);
   let starts = starts_of(text.as_bytes(), from, to);
   let faces = s.face;
   let glyphs = s.glyph;
@@ -637,13 +646,13 @@ function setup_of(faces: Face[], o: Options): Setup {
   let marks: i32[] = [];
   let widths: i32[] = [];
   for f in faces {
-    let g = f.font.glyph(0x2010);
+    let g = f.shaper.font.glyph(0x2010);
     if (g == 0) {
-      g = f.font.glyph(0x2d);
+      g = f.shaper.font.glyph(0x2d);
     }
     sizes = sizes.append(f.size);
     marks = marks.append(g);
-    widths = widths.append(scaled(f.font.advance(g), f));
+    widths = widths.append(scaled(f.shaper.font.advance(g), f));
   }
   return Setup { justify: o.justify, hyphen_cost: o.hyphen_cost, explicit_hyphen_cost: o.explicit_hyphen_cost, sizes: sizes, marks: marks, mark_widths: widths };
 }
@@ -692,8 +701,8 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
   let ascents: i32[] = [];
   let descents: i32[] = [];
   for f in faces {
-    ascents = ascents.append(scaled(f.font.ascender, f));
-    descents = descents.append(scaled(-f.font.descender, f));
+    ascents = ascents.append(scaled(f.shaper.font.ascender, f));
+    descents = descents.append(scaled(-f.shaper.font.descender, f));
   }
   return Prepared {
     text: t,

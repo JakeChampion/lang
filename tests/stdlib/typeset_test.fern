@@ -39,7 +39,7 @@ function faces(): typeset.Face[] {
   let Some(rich) = font_of(typeset_vectors.rich_font()) else {
     return [];
   };
-  return [typeset.Face { font: plain, script: "latn", size: 1000 }, typeset.Face { font: rich, script: "latn", size: 1000 }, typeset.Face { font: rich, script: "latn", size: 2000 }];
+  return [typeset.face(plain, "latn", 1000), typeset.face(rich, "latn", 1000), typeset.face(rich, "latn", 2000)];
 }
 
 // The faces and the patterns of the tests. A test does not make them

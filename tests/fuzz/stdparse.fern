@@ -1710,7 +1710,7 @@ function typeset_summary(raw: u8[]): string {
   let width = (500 + (bits >> 3) * 500) * scale;
   let text = typeset_text(raw);
   let o = typeset.Options { ...typeset.options(), justify: (bits & 1) == 0, patterns: if ((bits & 2) != 0) { Some(en_us.patterns()) } else { None } };
-  let p = typeset.prepare(typeset.text().add(text, 0), [typeset.Face { font: font, script: "latn", size: 1000 * scale }], o);
+  let p = typeset.prepare(typeset.text().add(text, 0), [typeset.face(font, "latn", 1000 * scale)], o);
   let out = "typeset " + text.len().to_string() + " " + width.to_string();
   for l in p.lines([width]) {
     out = out + " " + l.from.to_string() + "-" + l.to.to_string() + (if (l.hyphen) { "h" } else { "" }) + ":" + l.width.to_string() + ":" + p.glyphs(l).glyphs.len().to_string();
