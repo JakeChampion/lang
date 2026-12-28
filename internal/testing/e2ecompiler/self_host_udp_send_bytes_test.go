@@ -12,22 +12,24 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const udpSendBytesProgram = `function main(): i32 {
+const udpSendBytesProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
     let addr: u8[] = UDP_ADDRESS;
-    let fd: Socket = udp_bind(addr, 0);
+    let fd: Socket = udp_open(net.udp_socket(udp_address(addr, 0)));
     assert(fd.fd >= 0);
     let data: u8[] = [];
     for i in 0..8193 { data = data.append((i % 256) as u8); }
     let retained: u8[] = data;
-    assert(udp_sendto_bytes(fd, addr, UDP_PORT, data) == data.len());
-    assert(udp_sendto_bytes(fd, addr, UDP_PORT, retained) == retained.len());
-    assert(udp_sendto_bytes(fd, addr, UDP_PORT, [255u8, 0u8, 128u8]) == 3);
+    assert(udp_count(net.send_to(fd, data, udp_address(addr, UDP_PORT))) == data.len());
+    assert(udp_count(net.send_to(fd, retained, udp_address(addr, UDP_PORT))) == retained.len());
+    assert(udp_count(net.send_to(fd, [255u8, 0u8, 128u8], udp_address(addr, UDP_PORT))) == 3);
     let empty: u8[] = [];
-    assert(udp_sendto_bytes(fd, addr, UDP_PORT, empty) == 0);
-    assert(udp_connect(fd, addr, UDP_PORT) == 0);
-    assert(udp_sendto_bytes(fd, empty, 0, [0u8, 255u8]) == 2);
+    assert(udp_count(net.send_to(fd, empty, udp_address(addr, UDP_PORT))) == 0);
+    assert(udp_done(net.set_peer(fd, udp_address(addr, UDP_PORT))) == 0);
+    assert(udp_count(net.send_to(fd, [0u8, 255u8], udp_address(empty, 0))) == 2);
     assert(tcp_close(fd) == 0);
     assert(data.len() == 8193 && retained.len() == 8193);
     for i in 0..8193 { assert(data[i] == (i % 256) as u8); }

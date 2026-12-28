@@ -14891,6 +14891,36 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "vsock_connect") {
     return "net.connect_vsock from \"std/net\"";
   }
+  if (name == "udp_bind") {
+    return "net.udp_socket from \"std/net\"";
+  }
+  if (name == "udp_bind_shared") {
+    return "net.udp_socket_shared from \"std/net\"";
+  }
+  if (name == "udp_bind_with") {
+    return "net.udp_socket_with from \"std/net\"";
+  }
+  if (name == "udp_connect") {
+    return "net.set_peer from \"std/net\"";
+  }
+  if (name == "udp_multicast") {
+    return "net.join_group or net.leave_group from \"std/net\"";
+  }
+  if (name == "udp_recvfrom") {
+    return "net.recv_from from \"std/net\"";
+  }
+  if (name == "udp_recvmmsg") {
+    return "net.inbox from \"std/net\"";
+  }
+  if (name == "udp_sendmmsg") {
+    return "net.send_many from \"std/net\"";
+  }
+  if (name == "udp_sendto") {
+    return "net.send_to from \"std/net\"";
+  }
+  if (name == "udp_sendto_bytes") {
+    return "net.send_to from \"std/net\"";
+  }
   return "";
 }
 

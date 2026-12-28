@@ -92,21 +92,23 @@ func TestSelfHostInterpreterHeap(t *testing.T) {
 }
 
 func TestSelfHostInterpManagedArrayIdentity(t *testing.T) {
-	testSelfHostInterpManagedIdentity(t, "length", "managed interpreter array identity pass\n", true)
+	testSelfHostInterpManagedIdentity(t, "length", "", "", "managed interpreter array identity pass\n", true)
 }
 
 func TestSelfHostInterpManagedSocketIdentity(t *testing.T) {
-	testSelfHostInterpManagedIdentity(t, "tcp", "managed interpreter socket identity pass\n", false)
+	testSelfHostInterpManagedIdentity(t, "tcp", e2eharness.UdpStdSend, e2eharness.UdpRawSend, "managed interpreter socket identity pass\n", false)
 }
 
 func TestSelfHostInterpManagedReactorIdentity(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("requires the Linux reactor")
 	}
-	testSelfHostInterpManagedIdentity(t, "reactor", "managed interpreter reactor identity pass\n", false)
+	testSelfHostInterpManagedIdentity(t, "reactor", "", "", "managed interpreter reactor identity pass\n", false)
 }
 
-func testSelfHostInterpManagedIdentity(t *testing.T, fixture, expected string, portable bool) {
+// The declarations in calls precede the fixture. The interp_run driver has no
+// module loader and takes rawCalls in their place.
+func testSelfHostInterpManagedIdentity(t *testing.T, fixture, calls, rawCalls, expected string, portable bool) {
 	t.Helper()
 	native := e2eharness.HostSelfHostTarget()
 	if native == "" {
@@ -114,12 +116,12 @@ func testSelfHostInterpManagedIdentity(t *testing.T, fixture, expected string, p
 	}
 	driver := e2eharness.SelfHostCLI(t)
 	oracle := buildLangBinForInterp(t)
-	entry, err := filepath.Abs(filepath.Join("testdata", "interpheap_identity", fixture+".fern"))
+	source, err := os.ReadFile(filepath.Join("testdata", "interpheap_identity", fixture+".fern"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := os.ReadFile(entry)
-	if err != nil {
+	entry := filepath.Join(t.TempDir(), fixture+".fern")
+	if err := os.WriteFile(entry, append([]byte(calls), source...), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	for _, mode := range []string{"interp", "oracle", "native", "wasi", "native-interp", "wasi-interp"} {
@@ -161,7 +163,7 @@ func testSelfHostInterpManagedIdentity(t *testing.T, fixture, expected string, p
 					run = exec.Command(wasmtime, "run", "--env", "FERN_LEAKCHECK=1", binary)
 				}
 				if strings.HasSuffix(mode, "-interp") {
-					run.Stdin = bytes.NewReader(source)
+					run.Stdin = strings.NewReader(rawCalls + string(source))
 				}
 				census = true
 			}

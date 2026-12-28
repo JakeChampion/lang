@@ -1,20 +1,24 @@
-// udp_bind returns a Socket like the TCP builtins do, the udp_* builtins
-// borrow it, and tcp_close consumes it.
+// net.udp_socket gives a Socket like the TCP functions do. The other UDP
+// functions of std/net borrow it, and net.close consumes it.
+
+import "std/net";
+import "std/result";
 
 function main(): i32 {
-  let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let a: Socket = udp_bind(lo, 0);
-  let b: Socket = udp_bind(lo, 0);
-  if (a.fd < 0 || b.fd < 0) {
+  let any_port = net.socket_addr(net.ipv4_loopback(), 0);
+  let Ok(a) = net.udp_socket(any_port) else {
     print("bind failed");
     return 1;
-  }
-  print("sent " + udp_sendto_bytes(a, lo, tcp_local_port(b), [104u8, 105u8]).to_string());
+  };
+  let Ok(b) = net.udp_socket(any_port) else {
+    print("bind failed");
+    return 1;
+  };
+  let to = net.local_addr(b).unwrap_or(any_port);
+  print("sent " + net.send_to(a, [104u8, 105u8], to).unwrap_or(-1).to_string());
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
-  let from: u8[] = __alloc_u8(19);
-  let got: i32 = udp_recvfrom(b, buf, from);
+  let got: i32 = net.recv(b, buf).unwrap_or(-1);
   print("received " + got.to_string() + ": " + buf[0].to_string() + " " + buf[1].to_string());
-  let closed: i32 = tcp_close(a) + tcp_close(b);
-  print("closed " + closed.to_string());
+  print("closed " + (net.close(a).is_ok() && net.close(b).is_ok()).to_string());
   return 0;
 }

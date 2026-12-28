@@ -944,7 +944,7 @@ world-driven composer (P2) wires it.
      `udp-socket.start-bind` / `finish-bind` / `stream`,
      `outgoing-datagram-stream.check-send` / `send` / `subscribe`, plus the
      three resource-drops) lowers without bespoke socket knowledge. Gated by
-     `TestExternImportWithBuiltinUDPViaCLI` (an extern + `udp_sendto()` whose
+     `TestExternImportWithBuiltinUDPViaCLI` (an extern + `net.send_to` whose
      datagram a real listener receives).
    - **World coverage — wall-clock `now()` — ✅ done.** `wasi:clocks/wall-clock`
      gained `now` (the `now_ns()` builtin). Unlike monotonic `now` (a `u64`),

@@ -2,8 +2,7 @@
 // did not open as one. Only an unsafe block can call it.
 
 function main(): i32 {
-  let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let opened: Socket = udp_bind(lo, 0);
+  let opened: Socket = tcp_listen(0);
   let n: i32 = opened.fd;
   let same: boolean = false;
   let closed: i32 = 0 - 1;
