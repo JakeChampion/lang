@@ -444,6 +444,9 @@ function heard(own s: State, e: session.Event): (State, boolean) {
     session.Gone(_) => {
       return (without_model(State { ...s, question: "", answer: "" }, STOPPED, NOTE_GONE), false);
     },
+    session.Read(_, _) => {
+      return (s, true);
+    },
     session.Nothing => {
       return (s, false);
     }

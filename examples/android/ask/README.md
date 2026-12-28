@@ -176,6 +176,7 @@ The line below the title tells the state:
 | The model is ready. | The page takes a question. |
 | The model thinks. | The thoughts grow. The button is Stop. |
 | The model uses a function. | The model waits for the result of a function. The button is Stop. |
+| The model reads: 40%. | The model reads the new part of its prompt. The button is Stop. |
 | The model writes. | The answer grows. The button is Stop. |
 | The answer is complete. | The page takes the next question. |
 | You stopped the answer. | A tap on Stop ended the answer. |
@@ -197,14 +198,30 @@ green.
 
 After the load, the page shows the time of the load. After an answer, it
 shows the time to the first token, the number of tokens, and the tokens
-for each second. Each of the two lines ends with the most resident memory
-of the worker, which the worker reads from the Linux kernel. The
+for each second. Each of the two lines has the most resident memory of
+the worker, which the worker reads from the Linux kernel. The
 settings have the build of the app. `app.fern` writes each new line of
 the page to logcat with the tag `fern`.
 
 The tokens for each second do not include the time of a search. One text
 of the model has 1024 tokens at most: its thoughts, and then a call or an
 answer.
+
+## The reading before the question
+
+The prompt starts with the functions of the model, which are about 1,200
+tokens. The model needs more time to read them than to write a short
+answer. Thus the model reads the start of the next prompt while the page
+waits: after the load, after each answer, and when a different
+conversation opens. A question then has only its own tokens to read.
+
+A question can come during that reading. The page then stops the reading,
+and the model keeps what it read. The line above the conversation shows
+the part of the prompt that the model read.
+
+The model does not read before the question when the phone is hot. After
+the first reading, the line with the figures shows its tokens and its
+time.
 
 ## The conversation
 

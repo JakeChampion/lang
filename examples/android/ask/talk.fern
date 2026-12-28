@@ -80,6 +80,15 @@ pub function (f: Form) with_summary(summary: string): Form {
   return Form { ...f, summary: summary };
 }
 
+// The start of the prompt of each next question after the turns `past`:
+// the text that the model can read before the person asks.
+pub function before(f: Form, past: Turn[]): string {
+  let none: chat.Message[] = [];
+  let text = prompt(f, past, "", none);
+  let at = text.last_index_of("<|im_start|>user").unwrap_or(0);
+  return text.slice_snap(0, at).to_owned();
+}
+
 // An estimate of the tokens of the turns `turns` and of the summary
 // `summary`, for a conversation that the model did not read: 3 bytes for
 // each token.
