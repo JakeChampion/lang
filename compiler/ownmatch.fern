@@ -121,7 +121,8 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
 }
 
 // The match with the value of each arm as its last statement, when the
-// last statement of each arm assigns the value to `local`.
+// last statement of each arm assigns the value to `local`. An arm that leaves
+// has no value.
 function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
   let ast.StmtMatch(m) = st else {
     return st;
@@ -130,6 +131,10 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
   for arm in m.arms {
     if (arm.body.len() == 0) {
       return st;
+    }
+    if (arm_leaves(arm.body[arm.body.len() - 1])) {
+      arms = arms.append(arm);
+      continue;
     }
     let ast.StmtAssign(a) = arm.body[arm.body.len() - 1] else {
       return st;
@@ -144,6 +149,16 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
     arms = arms.append(ast.MatchArm { ...arm, body: body.append(astbuild.s_return(a.value)) });
   }
   return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
+}
+
+// `last` ends an arm that leaves the match without a value.
+function arm_leaves(last: ast.Stmt): boolean {
+  return match (last) {
+    ast.StmtReturn(_) => true,
+    ast.StmtBreak(_) => true,
+    ast.StmtContinue(_) => true,
+    _ => parser.is_missing_tail(last),
+  };
 }
 
 function same_names(e: ast.Expr, own names: string[]): string[] {

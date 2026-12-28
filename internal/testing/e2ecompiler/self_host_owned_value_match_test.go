@@ -71,6 +71,15 @@ func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"if-let-tuple-payload-after-move", "own held: Held, k: Option[(i32, i32)]", "i32", `let next = if let Some((1, n)) = k { step(held, n) } else { held }; return next.n + held.n;`, true},
 
 		{"match-struct", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a: 1, b } => step(held, b), Pair { a, b: 3 } => step(held, a), _ => held }; return held;`, false},
+		{"match-struct-arm-exits", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a: 1, b } => step(held, b), _ => { exit(3); } }; return held;`, false},
+		{"match-variant-arm-exits", "own held: Held, k: Option[i32]", "Held", `held = match (k) { Some(n) => step(held, n), None => { exit(3); } }; return held;`, false},
+		{"match-tuple-arm-returns", "own held: Held, k: (i32, i32)", "Held", `held = match (k) { (1, n) => step(held, n), _ => { return held; } }; return held;`, false},
+		{"match-struct-arm-continues", "own held: Held, ps: Pair[]", "Held", `for p in ps { held = match (p) { Pair { a: 1, b } => step(held, b), _ => { continue; } }; } return held;`, false},
+		{"match-variant-arm-returns-borrowed", "own held: Held, other: Held, k: Option[i32]", "own Held", `held = match (k) { Some(n) => step(held, n), None => { return other; } }; return held;`, true},
+		{"match-variant-arm-breaks", "own held: Held, ks: Option[i32][]", "Held", `for k in ks { held = match (k) { Some(n) => step(held, n), None => { break; } }; } return held;`, false},
+		{"match-struct-arm-returns-borrowed", "own held: Held, other: Held, p: Pair", "own Held", `held = match (p) { Pair { a: 1, b } => step(held, b), _ => { return other; } }; return held;`, true},
+		{"if-branch-exits", "own held: Held, on: boolean", "Held", `held = if (on) { step(held, 1) } else { exit(3); }; return held;`, false},
+		{"if-branch-exits-other-borrows", "own held: Held, other: Held, on: boolean", "Held", `held = if (on) { other } else { exit(3); }; return held;`, true},
 		{"match-struct-one-arm", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a, b } => step(held, a + b) }; return held;`, false},
 		{"match-struct-returned", "own held: Held, p: Pair", "own Held", `return match (p) { Pair { a: 1, b } => step(held, b), _ => step(held, 2) };`, false},
 		{"match-struct-statement", "own held: Held, p: Pair", "i32", `let n = 0; match (p) { Pair { a: 1, b } => { n = step(held, b).n; }, _ => { n = step(held, 1).n; } } return n;`, false},
@@ -204,7 +213,8 @@ function main(): i32 {
 	runOwnedValueProgram(t, cli, source)
 }
 
-// Two arms of a match on a struct can take one owned value.
+// Two arms of a match on a struct can take one owned value, and an arm can
+// leave without a value.
 func TestSelfHostOwnedStructMatchRuns(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	source := ownedValueMatchDecls + `
@@ -232,6 +242,19 @@ function by_binder(own held: Held, own k: Kept): Held {
  held = match (k) { Kept { a: 1, held: inner } => inner, _ => held };
  return held;
 }
+function to_break(own held: Held, ps: Pair[]): Held {
+ for p in ps { held = match (p) { Pair { a: 1, b } => step(held, b), _ => { break; } }; }
+ return held;
+}
+function to_continue(own held: Held, ts: (i32, i32)[]): Held {
+ for t in ts { held = match (t) { (1, b) => step(held, b), _ => { continue; } }; }
+ return held;
+}
+function to_return(own held: Held, k: Option[i32]): Held {
+ held = match (k) { Some(n) => step(held, n), None => { return held; } };
+ let next = held.n + 1;
+ return step(held, next);
+}
 function fresh(): Held {
  return Held { out: [], n: 9 + args().len() - args().len() };
 }
@@ -242,7 +265,10 @@ function main(): i32 {
  let d = by_statement(fresh(), Pair { a: 1, b: 7 }) == 7 && by_statement(fresh(), Pair { a: 2, b: 7 }) == 1;
  let e = by_local(Pair { a: 1, b: 7 }).n == 7 && by_local(Pair { a: 3, b: 7 }).n == 2;
  let f = by_binder(fresh(), Kept { a: 1, held: step(fresh(), 5) }).n == 5 && by_binder(fresh(), Kept { a: 2, held: step(fresh(), 5) }).n == 9;
- return if (a && b && c && d && e && f) { 0 } else { 1 };
+ let g = to_break(fresh(), [Pair { a: 1, b: 7 }, Pair { a: 2, b: 5 }, Pair { a: 1, b: 8 }]).n == 7;
+ let h = to_continue(fresh(), [(1, 7), (2, 5), (1, 8), (3, 1)]).n == 8;
+ let i = to_return(fresh(), Some(4)).n == 5 && to_return(fresh(), None).n == 9;
+ return if (a && b && c && d && e && f && g && h && i) { 0 } else { 1 };
 }`
 	runOwnedValueProgram(t, cli, source)
 }

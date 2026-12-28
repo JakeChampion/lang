@@ -42150,6 +42150,10 @@ function ow_without_names(names: string[], drop: string[]): string[] {
 }
 
 function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
+  // An arm with no value at its end leaves, or it is E061.
+  if (parser.branch_exits_early(arm) || arm.len() > 0 && parser.is_missing_tail(arm[arm.len() - 1])) {
+    return false;
+  }
   if (arm.len() != 1) {
     if let Some(lent) = ow_let_tail_borrows(arm, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) {
       return lent;
@@ -42165,6 +42169,12 @@ function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
         return true;
       }
       return ow_value_arm_borrows(f.then_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) || ow_value_arm_borrows(f.else_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+    },
+    ast.StmtBreak(_) => {
+      return false;
+    },
+    ast.StmtContinue(_) => {
+      return false;
     },
     _ => {
       return true;
