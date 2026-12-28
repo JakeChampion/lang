@@ -13,6 +13,7 @@ Typed numeric parsers belong to the scalar modules. This module contains shared 
 ## Executable example
 
 ```fern test name=core-int-example
+import "std/i32";
 import "std/number_parse";
 
 function main(): i32 {
