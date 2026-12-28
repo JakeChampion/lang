@@ -668,12 +668,18 @@ function deemphasis(own st: Decoder, n: i32): (Decoder, f32[]) {
   for c in 0..cc {
     let at = c * MEM + DECODE_BUFFER_SIZE - n;
     let m = pre[c];
+    // `to` is the index of the next output, and `wait` the samples before it.
+    let to = c;
+    let wait = 0;
     for j in 0..n {
       let tmp = st.mem[at + j] + VERY_SMALL + m;
       m = modes.PREEMPH * tmp;
-      if (j % st.downsample == 0) {
-        pcm = pcm.with(j / st.downsample * cc + c, tmp * SIG_SCALE);
+      if (wait == 0) {
+        pcm = pcm.with(to, tmp * SIG_SCALE);
+        to += cc;
+        wait = st.downsample;
       }
+      wait -= 1;
     }
     pre = pre.with(c, m);
   }
