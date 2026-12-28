@@ -1896,7 +1896,7 @@ function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
 
 function member_read(f: ssasem.Func, ins: ssa.SInst): boolean {
   let e = semrecords.find_enum(f.enums, f.values[ins.args[0]]);
-  return e >= 0 && f.enums[e].layout == semrecords.layout_member();
+  return e >= 0 && f.enums[e].layout == semrecords.MemberStructs;
 }
 
 // A spliced callee reads a field of its parameter, and where the caller

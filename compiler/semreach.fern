@@ -150,7 +150,7 @@ function with_enum(u: Universe, e: semrecords.Enum): Universe {
     return u;
   }
   u = Universe { ...u, enum_ix: u.enum_ix.added(owner), enums: u.enums.append(e) };
-  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option() && e.layout != semrecords.layout_member()) {
+  if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum && e.layout != semrecords.MemberStructs) {
     return u;
   }
   let first = u.variant_owner.len();
@@ -224,7 +224,7 @@ function semantic_arrives(k: i32, result: typeinfo.Type, u: Universe): boolean {
 function is_option_enum(t: typeinfo.Type, u: Universe): boolean {
   if let typeinfo.TypeUnion(_) = t {
     let e = u.enum_ix.find(ssasem.type_key(t));
-    return e >= 0 && u.enums[e].layout == semrecords.layout_option();
+    return e >= 0 && u.enums[e].layout == semrecords.BuiltinSum;
   }
   return false;
 }
@@ -232,7 +232,7 @@ function is_option_enum(t: typeinfo.Type, u: Universe): boolean {
 function is_member_enum(t: typeinfo.Type, u: Universe): boolean {
   if let typeinfo.TypeUnion(_) = t {
     let e = u.enum_ix.find(ssasem.type_key(t));
-    return e >= 0 && u.enums[e].layout == semrecords.layout_member();
+    return e >= 0 && u.enums[e].layout == semrecords.MemberStructs;
   }
   return false;
 }
@@ -240,7 +240,7 @@ function is_member_enum(t: typeinfo.Type, u: Universe): boolean {
 function is_variant_enum(t: typeinfo.Type, u: Universe): boolean {
   if let typeinfo.TypeUnion(_) = t {
     let e = u.enum_ix.find(ssasem.type_key(t));
-    return e >= 0 && u.enums[e].layout == semrecords.layout_variant();
+    return e >= 0 && u.enums[e].layout == semrecords.OwnVariants;
   }
   return false;
 }
@@ -298,7 +298,7 @@ function held_types(u: Universe, key: string): typeinfo.Type[] {
   let e = u.enum_ix.find(key);
   if (e >= 0) {
     for v in u.enums[e].variants {
-      if (u.enums[e].layout == semrecords.layout_member()) {
+      if (u.enums[e].layout == semrecords.MemberStructs) {
         out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: v.name, args: [] }));
       }
       for fl in v.fields {
