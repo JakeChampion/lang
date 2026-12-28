@@ -27,7 +27,7 @@ This module paints paths. It does not paint text, images, shadings or patterns: 
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
-- The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` and each read of a colour space uses 1024. Each read of a named resource also uses the count of the entries of its dictionary and the count of the objects in the resource. The budget does not count the bytes of each indirect object that the module reads: #21523 has that part.
+- The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
@@ -316,65 +316,71 @@ function family(name: string): Space {
   return plain(if (name == "Pattern") { PATTERN } else { UNKNOWN });
 }
 
-// The space of a profile stream: the kind with the count of its numbers.
-function profiled(d: read.Document, stream: pdf.Object): Space {
-  let n = real(d.get(stream, "N")) as i32;
-  return plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN });
+// The space of an `ICCBased` profile stream, from its count of numbers,
+// and the cost of the read.
+function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
+  let (count, cost) = d.get_with_cost(stream, "N");
+  let n = real(count) as i32;
+  return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
 }
 
-// The bytes of the table of an `Indexed` space: a string, or a stream.
-function table_of(d: read.Document, o: pdf.Object): u8[] {
+// The bytes of the table of an `Indexed` space, which is a string or a
+// stream, and the cost of the read.
+function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   if let pdf.Text(bytes) = o {
-    return bytes;
+    return (bytes, 0i64);
   }
   let pdf.Ref(number) = o else {
-    return [];
+    return ([], 0i64);
   };
-  if let pdf.Text(bytes) = d.object(number) {
-    return bytes;
+  let (object, cost) = d.object_with_cost(number);
+  if let pdf.Text(bytes) = object {
+    return (bytes, cost);
   }
-  if (!d.is_stream(number)) {
-    return [];
+  let (stream, more) = d.stream_with_cost(number, 1024);
+  if let Ok(data) = stream {
+    return (if (data.codec == "") { data.bytes } else { [] }, cost + more);
   }
-  let Ok(data) = d.stream_with_limit(number, 1024) else {
-    return [];
-  };
-  return if (data.codec == "") { data.bytes } else { [] };
+  return ([], cost + more);
 }
 
-// The space of the array `items` of an `Indexed` space.
-function tabled(d: read.Document, items: [pdf.Object]): Space {
-  let base = space_in(d, items[1], 1);
+// The space of the array `items` of an `Indexed` space, and the cost of
+// the read.
+function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
+  let (base, cost) = space_in(d, items[1], 1);
   if (base.kind != GRAY && base.kind != RGB && base.kind != CMYK) {
-    return plain(UNKNOWN);
+    return (plain(UNKNOWN), cost);
   }
-  let table = table_of(d, items[3]);
+  let (table, more) = table_of(d, items[3]);
   let most = 256 * base.kind;
-  return Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } };
+  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } }, cost + more);
 }
 
-// The space of the object `o`: a name, or an array whose first item is
-// the family. `depth` is 1 for the base of an `Indexed` space, which
-// cannot be an `Indexed` space.
-function space_in(d: read.Document, o: pdf.Object, depth: i32): Space {
-  let value = d.resolved(o);
+// The space of the object `o`, and the cost of the read. The object is a
+// name, or an array whose first item is the family. `depth` is 1 for the
+// base of an `Indexed` space, which cannot be an `Indexed` space.
+function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
+  let (value, cost) = d.resolved_with_cost(o);
   if let pdf.Name(name) = value {
-    return family(name);
+    return (family(name), cost);
   }
   let pdf.List(items) = value else {
-    return plain(UNKNOWN);
+    return (plain(UNKNOWN), cost);
   };
   if (items.len() == 0) {
-    return plain(UNKNOWN);
+    return (plain(UNKNOWN), cost);
   }
-  let name = name_of(d.resolved(items[0]));
+  let (first, more) = d.resolved_with_cost(items[0]);
+  let name = name_of(first);
+  let inner = (plain(UNKNOWN), 0i64);
   if (name == "ICCBased" && items.len() > 1) {
-    return profiled(d, items[1]);
+    inner = profiled(d, items[1]);
+  } else if ((name == "Indexed" || name == "I") && items.len() > 3 && depth == 0) {
+    inner = tabled(d, items);
+  } else {
+    inner = (family(name), 0i64);
   }
-  if ((name == "Indexed" || name == "I") && items.len() > 3 && depth == 0) {
-    return tabled(d, items);
-  }
-  return family(name);
+  return (inner.0, cost + more + inner.1);
 }
 
 // The space that the content names `name`, with the `ColorSpace` part
@@ -384,8 +390,8 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
   if (known.kind != UNKNOWN) {
     return (known, 0i64);
   }
-  let value = d.resolved(read.get(spaces, name));
-  return (space_in(d, value, 0), SPACE + read.entry_count(spaces) + read.weight(value));
+  let (s, cost) = space_in(d, read.get(spaces, name), 0);
+  return (s, cost + read.entry_count(spaces));
 }
 ```
 
@@ -421,15 +427,20 @@ function join_of(n: f64): vector.Join {
   return if (n == 2.0) { vector.Bevel } else { vector.Miter };
 }
 
-// The numbers of the array `o`, or an empty array.
-function numbers_of(d: read.Document, o: pdf.Object): f64[] {
+// The numbers of the array `o`, or an empty array, and the cost of the
+// read.
+function numbers_of(d: read.Document, o: pdf.Object): (f64[], i64) {
   let out: f64[] = [];
-  if let pdf.List(items) = d.resolved(o) {
+  let (value, cost) = d.resolved_with_cost(o);
+  if let pdf.List(items) = value {
+    cost += items.len() as i64;
     for item in items {
-      out = out.append(real(d.resolved(item)));
+      let (number, more) = d.resolved_with_cost(item);
+      out = out.append(real(number));
+      cost += more;
     }
   }
-  return out;
+  return (out, cost);
 }
 
 // `g` with the pattern of dashes `dashes` and the phase `phase`.
@@ -437,35 +448,44 @@ function (g: Graphics) dashed(dashes: f64[], phase: f64): Graphics {
   return Graphics { ...g, pen: vector.Pen { ...g.pen, dashes: dashes, phase: phase } };
 }
 
-// `g` with the key `key` of a graphics state dictionary, whose value is
-// `value`.
-function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Object): Graphics {
+// `g` with the key `key` of a graphics state dictionary, which has the
+// number `n`.
+function (g: Graphics) with_number(key: string, n: f64): Graphics {
   if (key == "LW") {
-    return Graphics { ...g, pen: vector.Pen { ...g.pen, width: real(value) } };
+    return Graphics { ...g, pen: vector.Pen { ...g.pen, width: n } };
   }
   if (key == "LC") {
-    return Graphics { ...g, pen: vector.Pen { ...g.pen, cap: cap_of(real(value)) } };
+    return Graphics { ...g, pen: vector.Pen { ...g.pen, cap: cap_of(n) } };
   }
   if (key == "LJ") {
-    return Graphics { ...g, pen: vector.Pen { ...g.pen, join: join_of(real(value)) } };
+    return Graphics { ...g, pen: vector.Pen { ...g.pen, join: join_of(n) } };
   }
   if (key == "ML") {
-    return Graphics { ...g, pen: vector.Pen { ...g.pen, miter_limit: real(value) } };
+    return Graphics { ...g, pen: vector.Pen { ...g.pen, miter_limit: n } };
   }
   if (key == "CA") {
-    return Graphics { ...g, stroke_alpha: level(real(value)) };
+    return Graphics { ...g, stroke_alpha: level(n) };
   }
   if (key == "ca") {
-    return Graphics { ...g, fill_alpha: level(real(value)) };
+    return Graphics { ...g, fill_alpha: level(n) };
   }
+  return g;
+}
+
+// `g` with the key `key` of a graphics state dictionary, which has the
+// value `value`, and the cost of the read.
+function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Object): (Graphics, i64) {
   if (key == "D") {
     if let pdf.List(items) = value {
       if (items.len() == 2) {
-        return g.dashed(numbers_of(d, items[0]), real(d.resolved(items[1])));
+        let (dashes, cost) = numbers_of(d, items[0]);
+        let (phase, more) = d.resolved_with_cost(items[1]);
+        return (g.dashed(dashes, real(phase)), cost + more);
       }
     }
+    return (g, 0i64);
   }
-  return g;
+  return (g.with_number(key, real(value)), 0i64);
 }
 
 // The keys of a graphics state dictionary that the module reads.
@@ -475,15 +495,16 @@ const STATE_KEYS: string[] = ["LW", "LC", "LJ", "ML", "CA", "ca", "D"];
 // module reads, and the cost of the read.
 function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics, i64) {
   let pdf.Dict(entries) = dict else {
-    return (g, 1i64);
+    return (g, 0i64);
   };
   let out = g;
-  let cost = read.weight(dict);
+  let cost = entries.len() as i64;
   for e in entries {
     if (STATE_KEYS.contains(e.key)) {
-      let value = d.resolved(e.value);
-      cost += read.weight(value);
-      out = out.with_entry(d, e.key, value);
+      let (value, read_cost) = d.resolved_with_cost(e.value);
+      let (next, more) = out.with_entry(d, e.key, value);
+      out = next;
+      cost += read_cost + more;
     }
   }
   return (out, cost);
@@ -574,8 +595,12 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 // The parts of the resources that the content names.
 struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object }
 
-function scope_of(d: read.Document, resources: pdf.Object): Scope {
-  return Scope { resources: resources, objects: d.get(resources, "XObject"), spaces: d.get(resources, "ColorSpace"), states: d.get(resources, "ExtGState") };
+// The scope of the resources `resources`, and the cost of the read.
+function scope_of(d: read.Document, resources: pdf.Object): (Scope, i64) {
+  let (objects, first) = d.get_with_cost(resources, "XObject");
+  let (spaces, second) = d.get_with_cost(resources, "ColorSpace");
+  let (states, third) = d.get_with_cost(resources, "ExtGState");
+  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states }, first + second + third);
 }
 
 // The state of the module while it paints the content of one page.
@@ -605,10 +630,6 @@ function cost_of(m: vector.Mask): i64 {
 
 // The part of the budget that each edge of a stroke uses.
 const EDGE: i64 = 16i64;
-
-// The part of the budget that each read of a colour space uses, with the
-// size of its object.
-const SPACE: i64 = 1024i64;
 
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
@@ -775,52 +796,69 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
   return r;
 }
 
-// The matrix of the six numbers of the array `o`, or the unit matrix.
-function matrix_of(d: read.Document, o: pdf.Object): vector.Matrix {
-  let n = numbers_of(d, o);
+// The matrix of the six numbers `n`, or the unit matrix.
+function matrix_of(n: f64[]): vector.Matrix {
   if (n.len() != 6) {
     return vector.identity();
   }
   return vector.Matrix { a: n[0], b: n[1], c: n[2], d: n[3], e: n[4], f: n[5] };
 }
 
-// The resources of the form `dict`, or `otherwise` for a form with none.
-function resources_of(d: read.Document, dict: pdf.Object, otherwise: pdf.Object): pdf.Object {
-  let inside = d.get(dict, "Resources");
+// The resources of the form `dict`, or `otherwise` for a form with none,
+// and the cost of the read.
+function resources_of(d: read.Document, dict: pdf.Object, otherwise: pdf.Object): (pdf.Object, i64) {
+  let (inside, cost) = d.get_with_cost(dict, "Resources");
   if let pdf.Dict(_) = inside {
-    return inside;
+    return (inside, cost);
   }
-  return otherwise;
+  return (otherwise, cost);
 }
 
-// The path of the rectangle of the four numbers of the array `o`, or
-// `None` for a different object.
-function box_of(d: read.Document, o: pdf.Object): Option[vector.Path] {
-  let n = numbers_of(d, o);
+// The path of the rectangle of the four numbers `n`, or `None` for a
+// different count.
+function box_of(n: f64[]): Option[vector.Path] {
   if (n.len() != 4) {
     return None;
   }
   return Some(vector.path().rect(n[0], n[1], n[2] - n[0], n[3] - n[1]));
 }
 
-// `r` after the content of the form `number`, whose dictionary is `dict`.
+// The matrix, the resources and the box of the form `dict`, and the cost
+// of the read.
+struct Form { matrix: vector.Matrix, scope: Scope, box: Option[vector.Path], cost: i64 }
+
+function form_of(d: read.Document, dict: pdf.Object, outer: pdf.Object): Form {
+  let (matrix, first) = d.get_with_cost(dict, "Matrix");
+  let (six, second) = numbers_of(d, matrix);
+  let (box, third) = d.get_with_cost(dict, "BBox");
+  let (four, fourth) = numbers_of(d, box);
+  let (resources, fifth) = resources_of(d, dict, outer);
+  let (scope, sixth) = scope_of(d, resources);
+  return Form { matrix: matrix_of(six), scope: scope, box: box_of(four), cost: first + second + third + fourth + fifth + sixth };
+}
+
+// `r` after the content of the form `number`, which has the dictionary
+// `dict`. An object that is not a stream paints nothing.
 function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): Run {
-  let Ok(data) = d.stream(number) else {
-    return r;
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  let spent = Run { ...r, budget: r.budget - cost };
+  let Ok(data) = stream else {
+    return spent;
   };
   if (data.codec != "") {
-    return r;
+    return spent;
   }
-  let (g, trace, outer, depth, floor) = (r.g, r.trace, r.scope, r.depth, r.floor);
-  let m = matrix_of(d, d.get(dict, "Matrix")).then(g.matrix);
-  let inner = scope_of(d, resources_of(d, dict, outer.resources));
-  let start = Run { ...r, g: Graphics { ...g, matrix: m }, floor: depth, trace: no_trace(), scope: inner, forms: r.forms.append(number) };
-  if let Some(box) = box_of(d, d.get(dict, "BBox")) {
+  let (g, trace, outer, depth, floor) = (spent.g, spent.trace, spent.scope, spent.depth, spent.floor);
+  let form = form_of(d, dict, outer.resources);
+  let m = form.matrix.then(g.matrix);
+  let forms = spent.forms.append(number);
+  let start = Run { ...spent, g: Graphics { ...g, matrix: m }, floor: depth, trace: no_trace(), scope: form.scope, forms: forms, budget: spent.budget - form.cost };
+  if let Some(box) = form.box {
     start = start.clipped(box.transformed(m), vector.NonZero);
   }
   let done = interpreted(d, start, data.bytes);
-  let forms: i32[] = [];
-  return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: forms.concat(done.forms[0:done.forms.len() - 1]) };
+  let before: i32[] = [];
+  return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]) };
 }
 
 // `r` after `Do` paints the external object `name`.
@@ -828,10 +866,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   let pdf.Ref(number) = read.get(r.scope.objects, name) else {
     return Run { ...r, budget: r.budget - read.entry_count(r.scope.objects) };
   };
-  let dict = d.object(number);
-  let cost = PAINT + read.entry_count(r.scope.objects) + read.weight(dict);
-  let spent = Run { ...r, budget: r.budget - cost };
-  if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS || !d.is_stream(number)) {
+  let (dict, cost) = d.object_with_cost(number);
+  let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
+  if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
     return spent;
   }
   for inside in spent.forms {
@@ -867,7 +904,8 @@ function (own r: Run) penned(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: Graphics { ...r.g, pen: vector.Pen { ...pen, miter_limit: n } } };
   }
   if (name == "d") {
-    return Run { ...r, g: r.g.dashed(numbers_of(d, op.operands[0]), operand(op, 1)) };
+    let (dashes, cost) = numbers_of(d, op.operands[0]);
+    return Run { ...r, g: r.g.dashed(dashes, operand(op, 1)), budget: r.budget - cost };
   }
   return r;
 }
@@ -886,9 +924,9 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
   if (name == "gs") {
-    let dict = d.get(r.scope.states, name_of(op.operands[0]));
-    let (g, cost) = r.g.with_state(d, dict);
-    return Run { ...r, g: g, budget: r.budget - cost - read.entry_count(r.scope.states) };
+    let (dict, cost) = d.get_with_cost(r.scope.states, name_of(op.operands[0]));
+    let (g, more) = r.g.with_state(d, dict);
+    return Run { ...r, g: g, budget: r.budget - cost - more };
   }
   if (name == "Do") {
     return r.painted_object(d, name_of(op.operands[0]));
@@ -1072,6 +1110,7 @@ pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, r
   let Some(view) = view_of(p, scale) else {
     return Err(read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false });
   };
+  let (scope, cost) = scope_of(d, p.resources);
   let start = Run {
     out: white(view.width, view.height),
     w: view.width,
@@ -1081,11 +1120,12 @@ pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, r
     depth: 0,
     floor: 0,
     trace: no_trace(),
-    scope: scope_of(d, p.resources),
+    scope: scope,
     forms: [],
-    budget: d.limit as i64,
+    budget: d.limit as i64 - cost,
   };
   let done = interpreted(d, start, content);
   return Ok(Picture { width: view.width, height: view.height, rgba: done.out });
 }
 ```
+

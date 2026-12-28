@@ -220,6 +220,7 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 `std/pdf/read.open(bytes)` reads a PDF file from another program: its cross-reference tables and streams, its object streams and its updates.
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
+`Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
 The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.

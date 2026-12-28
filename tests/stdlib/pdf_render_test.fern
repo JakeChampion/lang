@@ -1,6 +1,7 @@
 // Tests of std/pdf/render: pages that PDFium drew, the size of a picture,
 // colour spaces, the pen, the graphics state, forms, and content that is
 // made to cost much.
+import "std/deflate";
 import "std/fuzz";
 import "std/hex";
 import "std/i32";
@@ -291,35 +292,64 @@ function test_stroke_budget(): test.TestOutcome {
 
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
-function reaches(resources: string, content: string, limit: i32): boolean {
-  let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", []), 1.0, limit) else {
+function reaches(resources: string, content: string, extra: string[], limit: i32): boolean {
+  let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };
   return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
 }
 
-// A read of a named resource uses the budget for the size of the
-// dictionary and of the resource. A stroke uses it for the lengths of its
-// pattern of dashes.
+// The result of `reaches` for a large budget and for a small one.
+function reached(resources: string, content: string, extra: string[], large: i32, small: i32): string {
+  return reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string();
+}
+
+// A read of a named resource uses the budget for the size of its
+// dictionary. A stroke uses it for the lengths of its pattern of dashes.
 function test_lookup_budget(): test.TestOutcome {
   let many = "";
   for k in 0..50 {
     many += " /N" + k.to_string() + " 1";
   }
   let states = "/ExtGState << /S << /LW 1 >>" + many + " >>";
-  let spaces = "/ColorSpace << /C [/Indexed /DeviceRGB 0 <000000>] >>";
   let objects = "/XObject <<" + many + " >>";
   let pattern = "[" + "1 ".repeat(200) + "] 0 d " + "0 20 m 16 20 l S ".repeat(50);
   return all_of([
-    // 54 for each of 100 reads of a graphics state.
-    test.assert_eq(reaches(states, "/S gs ".repeat(100), 20000).to_string() + " " + reaches(states, "/S gs ".repeat(100), 3000).to_string(), "true false"),
-    // 1026 for each of 10 reads of a colour space.
-    test.assert_eq(reaches(spaces, "/C cs ".repeat(10), 50000).to_string() + " " + reaches(spaces, "/C cs ".repeat(10), 5000).to_string(), "true false"),
-    test.assert_eq(reaches(spaces, "/DeviceRGB cs ".repeat(10), 5000), true),
+    // 52 for each of 100 reads of a graphics state.
+    test.assert_eq(reached(states, "/S gs ".repeat(100), [], 20000, 3000), "true false"),
+    test.assert_eq(reaches("/ColorSpace << /C [/Indexed /DeviceRGB 0 <000000>] >>", "/C cs ".repeat(100), [], 3000), true),
     // 50 for each of 100 names that the resources do not have.
-    test.assert_eq(reaches(objects, "/None Do ".repeat(100), 20000).to_string() + " " + reaches(objects, "/None Do ".repeat(100), 4000).to_string(), "true false"),
+    test.assert_eq(reached(objects, "/None Do ".repeat(100), [], 20000, 4000), "true false"),
     // 200 for each of 50 strokes with a pattern of 200 lengths.
-    test.assert_eq(reaches("", pattern, 30000).to_string() + " " + reaches("", pattern, 6000).to_string(), "true false"),
+    test.assert_eq(reached("", pattern, [], 30000, 6000), "true false"),
+  ]);
+}
+
+// A read of an indirect object uses the budget for the bytes of the
+// object. A read of a stream also uses it for the bytes of the stream, and
+// for the bytes that each filter made.
+function test_read_budget(): test.TestOutcome {
+  let wide = " ".repeat(1000);
+  let space = "/ColorSpace << /C 5 0 R >>";
+  let state = "/ExtGState << /S << /D [[5 0 R 5 0 R] 0] >> >>";
+  let object = "/XObject << /X 5 0 R >>";
+  let bomb = hex.encode(deflate.zlib_compress(" ".repeat(50000).bytes(), 6));
+  return all_of([
+    // A colour space of 1000 bytes, 20 times.
+    test.assert_eq(reached(space, "/C cs ".repeat(20), ["[/Indexed /DeviceRGB 0 <000000>" + wide + "]"], 60000, 12000), "true false"),
+    // Two numbers of 1000 bytes in the dashes of a graphics state, 20 times.
+    test.assert_eq(reached(state, "/S gs ".repeat(20), [wide + "3"], 100000, 25000), "true false"),
+    // A form with a matrix of 1000 bytes, 20 times. Each `Do` uses 1024,
+    // and the matrix uses about the same again.
+    test.assert_eq(reached(object, "/X Do ".repeat(20), [form("/Matrix 6 0 R", ""), "[1 0 0 1 0 0" + wide + "]"], 100000, 30000), "true false"),
+    // A form with a dictionary of 1000 bytes.
+    test.assert_eq(reached(object, "/X Do ".repeat(20), [form("/K (" + wide + ")", "")], 150000, 30000), "true false"),
+    // A form of 2000 bytes that does not decode.
+    test.assert_eq(reached(object, "/X Do ".repeat(20), [form("/Filter /FlateDecode", "x".repeat(2000))], 200000, 50000), "true false"),
+    // A form whose 300 bytes make 50000 bytes, and then give an error.
+    test.assert_eq(reached(object, "/X Do ".repeat(20), [form("/Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 2 /BitsPerComponent 4 >>]", bomb)], 2000000, 200000), "true false"),
+    // An image is not a form, so its stream costs nothing.
+    test.assert_eq(reaches(object, "/X Do ".repeat(20), ["<< /Subtype /Image /Length 2000 >>\nstream\n" + "x".repeat(2000) + "\nendstream"], 30000), true),
   ]);
 }
 
@@ -351,6 +381,7 @@ function main(): i32 {
   r = r.it("forms", test_forms);
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("the budget of a resource", test_lookup_budget);
+  r = r.it("the budget of a read", test_read_budget);
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
     seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
