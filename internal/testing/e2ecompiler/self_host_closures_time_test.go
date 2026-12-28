@@ -124,6 +124,24 @@ func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that reads N optional results must grow with
+// N, not with the square of N. Each inlined call leaves a join of constant
+// tags to split.
+func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
+	program := func(reads int) string {
+		return "@noinline\nfunction seed(): i32 { return args().len(); }\n" +
+			"function f(t: i32): Option[i32] {\n  if (t % 3 == 0) { return None; }\n  return Some(t % 7);\n}\n" +
+			"function main(): i32 {\n  let t = seed();\n" +
+			strings.Repeat("  if let Some(v) = f(t) { t += v; }\n", reads) +
+			"  return t % 100;\n}\n"
+	}
+	const reads = 250
+	short, long := compileGrowth(t, program, reads)
+	if long > 8*short {
+		t.Errorf("%d reads take %v and %d reads take %v: the time grows faster than the count", reads, short, 4*reads, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {

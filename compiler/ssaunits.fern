@@ -7326,38 +7326,37 @@ function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reach
     known = known.append(false);
   }
   known = known.with(at[f.graph.entry], true);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for k in 0..f.graph.blocks.len() {
-      if (reachable[k] && known[k]) {
-        let b = f.graph.blocks[k];
-        let why = spent_held(c, b, entry[k]);
-        if (why != "") {
-          return why;
+  // The entry tokens of a block are final when it is known, so each block has
+  // one visit.
+  let work: i32[] = [at[f.graph.entry]];
+  while (work.len() > 0) {
+    let k = work[work.len() - 1];
+    work = work.take(work.len() - 1);
+    let b = f.graph.blocks[k];
+    let why = spent_held(c, b, entry[k]);
+    if (why != "") {
+      return why;
+    }
+    let out = tokens_out(c, b, entry[k]);
+    let next = ssa.successor_count(b.term);
+    if (next == 0 && out.len() > 0) {
+      return "a carried token is held where the function leaves";
+    }
+    for which in 0..next {
+      let s = ssa.nth_successor(b.term, which);
+      for d in carry_exits(c, b.id, s) {
+        if (util.index_of_i32(out, d) < 0) {
+          return "an edge frees a token it does not hold";
         }
-        let out = tokens_out(c, b, entry[k]);
-        let next = ssa.successor_count(b.term);
-        if (next == 0 && out.len() > 0) {
-          return "a carried token is held where the function leaves";
-        }
-        for which in 0..next {
-          let s = ssa.nth_successor(b.term, which);
-          for d in carry_exits(c, b.id, s) {
-            if (util.index_of_i32(out, d) < 0) {
-              return "an edge frees a token it does not hold";
-            }
-          }
-          let over = tokens_over(c, b.id, s, out);
-          let sk = at[s];
-          if (!known[sk]) {
-            known = known.with(sk, true);
-            entry = entry.with(sk, over);
-            changed = true;
-          } else if (!same_tokens(entry[sk], over)) {
-            return "a carried token is held on one path into a block and not another";
-          }
-        }
+      }
+      let over = tokens_over(c, b.id, s, out);
+      let sk = at[s];
+      if (!known[sk]) {
+        known = known.with(sk, true);
+        entry = entry.with(sk, over);
+        work = work.append(sk);
+      } else if (!same_tokens(entry[sk], over)) {
+        return "a carried token is held on one path into a block and not another";
       }
     }
   }
