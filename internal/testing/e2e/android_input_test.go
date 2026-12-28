@@ -337,7 +337,8 @@ int main(int argc, char **argv) {
 // handled, so that Android makes D-pad keys of it. A motion event with no
 // place on the screen and no joystick gives no event. The readers of a Key
 // step give the modifier keys, the source, the device and the repeats.
-// Each reader gives nothing outside its step.
+// The loop leaves a volume key to the system, and handles it only after
+// volume_keys. Each reader gives nothing outside its step.
 func TestAndroidInputSources(t *testing.T) {
 	src := androidSource(t) + `
 @import("libandroid.so", "probe_event")
@@ -374,6 +375,7 @@ function seen(ctx: usize, n: i32, e: Event): i32 {
 
 pub function context_size(): i32 { return Context.c_size() as i32; }
 pub function joystick(ctx: usize, on: i32): void { joystick_events(ctx, on != 0); }
+pub function take_volume(ctx: usize, on: i32): void { volume_keys(ctx, on != 0); }
 pub function pump(ctx: usize, queue: usize): i32 {
   let lp = Loop { ctx: ctx, looper: 0 as usize, queue: queue, done: false, alone: false };
   return input(lp, 0, (own n: i32, e: Event): i32 => seen(ctx, n, e));
@@ -391,7 +393,7 @@ struct event { int32_t type, source, device, action, buttons, meta, code, repeat
 `
 	const android = event + `#include <stdio.h>
 #include <string.h>
-static struct event *pending[8];
+static struct event *pending[16];
 static int npending, taken;
 static char log_[1024];
 void probe_queue(struct event *e) { pending[npending++] = e; }
@@ -449,11 +451,12 @@ int main(int argc, char **argv) {
   if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 2; }
   int (*context_size)(void) = dlsym(lib, "context_size");
   void (*joystick)(uintptr_t, int) = dlsym(lib, "joystick");
+  void (*take_volume)(uintptr_t, int) = dlsym(lib, "take_volume");
   int (*pump)(uintptr_t, uintptr_t) = dlsym(lib, "pump");
   int (*outside)(uintptr_t) = dlsym(lib, "outside");
   void (*queue)(struct event *) = dlsym(lib, "probe_queue");
   probe_log = dlsym(lib, "probe_log");
-  if (!context_size || !joystick || !pump || !outside || !queue || !probe_log) return 3;
+  if (!context_size || !joystick || !take_volume || !pump || !outside || !queue || !probe_log) return 3;
   uintptr_t ctx = (uintptr_t)calloc(1, context_size());
 
   // A pen on a touch screen moves: three places, with the button of the pen
@@ -503,9 +506,30 @@ int main(int argc, char **argv) {
   require(pump(ctx, 1) == 1 && key.finished == 2, "the loop gives and handles the key");
   expect("7:96,1,4096;8:1025,7,2;9:0,0,0;", "the modifier keys, the source, the device and the repeats of a key");
 
+  // The volume down key of the phone goes down.
+  static struct event down = { 1, 0x101, 0, 0, 0, 0, 25, 0, 1 };
+  queue(&down);
+  require(pump(ctx, 1) == 1 && down.finished == 1, "the loop gives a volume key and leaves it to the system by default");
+  expect("7:25,0,0;8:257,0,0;9:0,0,0;", "the volume down key");
+  take_volume(ctx, 1);
+  down.finished = 0;
+  queue(&down);
+  require(pump(ctx, 1) == 1 && down.finished == 2, "the loop handles a volume key of an app that asked for the volume keys");
+  expect("7:25,0,0;8:257,0,0;9:0,0,0;", "the volume down key of the app");
+  // The mute key stays a key of the system.
+  static struct event mute = { 1, 0x101, 0, 0, 0, 0, 164, 0, 1 };
+  queue(&mute);
+  require(pump(ctx, 1) == 1 && mute.finished == 1, "volume_keys leaves the mute key to the system");
+  expect("7:164,0,0;8:257,0,0;9:0,0,0;", "the mute key");
+  take_volume(ctx, 0);
+  down.finished = 0;
+  queue(&down);
+  require(pump(ctx, 1) == 1 && down.finished == 1, "volume_keys gives the volume keys back to the system");
+  expect("7:25,0,0;8:257,0,0;9:0,0,0;", "the volume down key of the system");
+
   require(outside(ctx) == 0, "each reader gives nothing outside a step");
   return 0;
 }
 `
-	androidMockCheck(t, src, "context_size,joystick,pump,outside", check, android)
+	androidMockCheck(t, src, "context_size,joystick,take_volume,pump,outside", check, android)
 }

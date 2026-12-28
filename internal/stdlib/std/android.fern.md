@@ -273,7 +273,7 @@ Three functions read the `Touch` event of the step that runs. `motion_source` gi
 
 A gamepad gives its buttons as `Key` events. Its sticks, its triggers and its D-pad give motion events that have no place on the screen. By default the loop leaves those events to Android, which makes D-pad keys of them. Thus an app that only reads keys works with a gamepad. After `joystick_events`, the loop gives each one as `Joystick` with the number of the device, and `motion_axis` with the pointer 0 reads each axis.
 
-`Key` has the Android key code and the action: 0 down and 1 up. Key code 4 is the back key. The volume keys and the mute key (24, 25 and 164) come as `Key` events too, and then the system changes the volume. The headset hook and the media keys (79, 85 to 90, 126 and 127) come as `Key` events too, and then the system gives them to the media session that plays.
+`Key` has the Android key code and the action: 0 down and 1 up. Key code 4 is the back key. The volume keys and the mute key (24, 25 and 164) come as `Key` events too, and then the system changes the volume. After `volume_keys(ctx, true)` the two volume keys are keys of the app: the system does not change the volume. A reader of books turns a page with them. The headset hook and the media keys (79, 85 to 90, 126 and 127) come as `Key` events too, and then the system gives them to the media session that plays.
 
 In the step of a `Key` event, `key_meta` gives the modifier keys that are down. `key_source` and `key_device` tell where the key comes from. `key_repeat` counts the repeats of a key that a person holds. `key_character` gives the character that the key types with a set of modifier keys that the app chooses. For example, a terminal emulator asks for the character with Shift only when Ctrl is down.
 
@@ -497,6 +497,9 @@ const FLAG_IMMERSIVE_SET: i32 = 2;
 
 // The app asked for `Joystick` events.
 const FLAG_JOYSTICK: i32 = 4;
+
+// The app handles the volume keys.
+const FLAG_VOLUME_KEYS: i32 = 8;
 
 // View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY, FULLSCREEN, HIDE_NAVIGATION,
 // LAYOUT_STABLE, LAYOUT_FULLSCREEN and LAYOUT_HIDE_NAVIGATION.
@@ -1987,6 +1990,17 @@ pub function joystick_events(ctx: usize, on: boolean): void {
   }
 }
 
+// With `on`, the app handles the volume up key and the volume down key
+// (24 and 25): the system does not change the volume after their `Key`
+// events. Without it, the system changes the volume. Call it on the loop
+// thread.
+pub function volume_keys(ctx: usize, on: boolean): void {
+  unsafe {
+    let flags: i32 = Context.c_load_flags(ctx);
+    Context.c_store_flags(ctx, if (on) { flags | FLAG_VOLUME_KEYS } else { flags & ~FLAG_VOLUME_KEYS });
+  }
+}
+
 // The META_ bits of the keys that are down in the `Key` event of the step
 // that runs now. It is 0 outside such a step. Call it on the loop thread.
 pub function key_meta(ctx: usize): i32 {
@@ -2140,7 +2154,7 @@ function input[S](lp: Loop, own state: S, step: (own S, Event) => S): S {
               state = step(state, Char(c));
             }
           }
-          if (!system_key(code)) {
+          if (!left_to_system(lp.ctx, code)) {
             handled = 1;
           }
         }
@@ -2234,6 +2248,17 @@ function key_char(ctx: usize, device: i32, code: i32, meta: i32): i32 {
 // fast forward (90), play (126), pause (127), record (130), audio track
 // (222), and skip and step (272 to 275). The system gives a media key to
 // the media session that plays.
+// True for a key that the system handles after the step of the app. A
+// volume key is not such a key after `volume_keys`.
+function left_to_system(ctx: usize, code: i32): boolean {
+  unsafe {
+    if ((code == 24 || code == 25) && (Context.c_load_flags(ctx) & FLAG_VOLUME_KEYS) != 0) {
+      return false;
+    }
+  }
+  return system_key(code);
+}
+
 function system_key(code: i32): boolean {
   return code == 24 || code == 25 || code == 164 || code == 79 || code >= 85 && code <= 90 || code == 126 || code == 127 || code == 130 || code == 222 || code >= 272 && code <= 275;
 }
