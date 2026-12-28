@@ -66,6 +66,7 @@ import "./store";
 import "./walk";
 import "./ws";
 import "std/clock";
+import "std/terminal";
 
 const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
@@ -195,7 +196,7 @@ function hash_output(): HashOutput {
     Some(text) => config.Entry { name: "", value: text, line: 0, bare: false }.maybe_bool(),
     None => match (stream.w.stat()) { Ok(st) => if (st.is_file) { 0 } else { 1 }, Err(_) => 1 },
   };
-  return HashOutput { stream: cell_new(stream), flush: flush, setting: setting.unwrap_or(""), terminal: isatty(1) };
+  return HashOutput { stream: cell_new(stream), flush: flush, setting: setting.unwrap_or(""), terminal: terminal.is_terminal(1) };
 }
 
 function emit_hash(output: HashOutput, name: string): i32 {
@@ -4010,7 +4011,7 @@ function wants_color(choice: i32): boolean {
   if (choice != 2) {
     return choice == 1;
   }
-  return isatty(1) && env("TERM").unwrap_or("dumb") != "dumb";
+  return terminal.is_terminal(1) && env("TERM").unwrap_or("dumb") != "dumb";
 }
 
 function diff_config(r: refs.Repo, d: patch.Opts): patch.Opts {

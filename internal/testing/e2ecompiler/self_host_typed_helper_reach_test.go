@@ -11,12 +11,13 @@ import (
 func TestSelfHostTypedHelperReachability(t *testing.T) {
 	const src = `import "./ir";
 import "./irtables";
+import "./valueclass";
 import "./physicalbody";
 import "./semhelperreach";
 import "./typeinfo";
 
 function body(name: string, ops: ir.Op[]): irtables.LowerResult {
-  return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: 0 };
+  return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: valueclass.Unknown };
 }
 
 function origins(extra: irtables.LowerResult[], typed: boolean[]): physicalbody.Origin[] {

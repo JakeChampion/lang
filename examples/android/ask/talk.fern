@@ -62,6 +62,13 @@ pub function (f: Form) thinking(on: boolean): Form {
   return Form { ...f, choice: choice, thinks: on };
 }
 
+// The form `f` for the text after the result of the function `name`. The
+// model thinks about the text of a search or of a page. The result of each
+// other function is short and complete, and thoughts only delay the answer.
+pub function (f: Form) after(name: string): Form {
+  return if (name == tools.SEARCH || name == tools.READ) { f } else { f.thinking(false) };
+}
+
 // The form `f` for a model with the memory `memory`.
 pub function (f: Form) remembering(memory: tools.Memory): Form {
   return Form { ...f, memory: if (f.tools) { memory } else { tools.Off } };

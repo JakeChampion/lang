@@ -1023,6 +1023,7 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   let dl_old: i32[] = [];
   let dl_prev: i32[] = [];
   let dl_n = 0;
+  let dl_full = 16;
   let tl_slot: i32[] = [];
   let tl_val: i32[] = [];
   let tl_old: i32[] = [];
@@ -1069,6 +1070,28 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   while (i < ops.len() && ok) {
     let op = ops[i];
     let tag = op.kind_tag;
+    // A slot that nothing reads again leaves the changes of the top scope, as
+    // if the scope did not write it.
+    if (sc_n > 0 && (tag == t_end || dl_n > dl_full && (tag == t_block || tag == t_if || tag == t_loop))) {
+      let hd = read_horizon(sc_outer_loop, sc_op, sc_n, i);
+      let wd = sc_dl_from[sc_n - 1];
+      for jd in wd..dl_n {
+        let sd = dl_slot[jd];
+        if (last_read[sd] < hd) {
+          slot_mark = slot_mark.with(sd, dl_prev[jd]);
+          slots = slots.with(sd, dl_old[jd]);
+        } else {
+          if (wd != jd) {
+            dl_slot = dl_slot.with(wd, sd);
+            dl_old = dl_old.with(wd, dl_old[jd]);
+            dl_prev = dl_prev.with(wd, dl_prev[jd]);
+          }
+          wd += 1;
+        }
+      }
+      dl_n = wd;
+      dl_full = 2 * dl_n + 16;
+    }
     if (tag < 0 || tag >= kt.names.len()) {
       ok = false;
       bail = "invalid#" + util.i32_to_string(tag);

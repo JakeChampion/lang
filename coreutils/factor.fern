@@ -1,5 +1,6 @@
 import "std/bigint";
 import "std/errno";
+import "std/terminal";
 import "./lib/gnu";
 import "./lib/diagnostic";
 
@@ -888,7 +889,7 @@ function pipe_buf(): i32 {
 }
 
 function out_new(): Out {
-  return Out { w: stdout(), h: buf_new(pipe_buf() * 2), tty: isatty(1) };
+  return Out { w: stdout(), h: buf_new(pipe_buf() * 2), tty: terminal.is_terminal(1) };
 }
 
 function line_done(o: Out, start: i32): void {

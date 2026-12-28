@@ -53,7 +53,7 @@ function looped(): ir.Op[] {
 function main(): i32 {
     let kt: ssa_lift.KindTable = ssa_lift.kind_table();
     let dead = match (ssa_lift.lift_from_ir_prod(kt, "dead", 1, 2, chain(false), false)) { Ok(l) => l, Err(_) => { return 2; } };
-    if (phis(dead.func) != 1) { return 10 + phis(dead.func); }
+    if (phis(dead.func) != 0) { return 10 + phis(dead.func); }
     let live = match (ssa_lift.lift_from_ir_prod(kt, "live", 1, 2, chain(true), false)) { Ok(l) => l, Err(_) => { return 3; } };
     if (phis(live.func) != 3) { return 20 + phis(live.func); }
     let lp = match (ssa_lift.lift_from_ir_prod(kt, "looped", 1, 2, looped(), false)) { Ok(l) => l, Err(_) => { return 4; } };

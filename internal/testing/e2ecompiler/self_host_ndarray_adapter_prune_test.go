@@ -9,11 +9,12 @@ import (
 func TestSelfHostNdarrayAdapterPrune(t *testing.T) {
 	const src = `import "./ir";
 import "./irtables";
+import "./valueclass";
 import "./lexer";
 import "./parser";
 import "./semndprune";
 function body(name: string, ops: ir.Op[]): irtables.LowerResult {
-  return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: 0 };
+  return irtables.LowerResult { ...irtables.empty_result(name), ops: ops, result_kind: valueclass.Unknown };
 }
 function main(): i32 {
   let mod = parser.parse_module(lexer.tokenize("function main(): i32 { return 0; } function ndarray__inner_kernel(): i32 { return 0; }"));

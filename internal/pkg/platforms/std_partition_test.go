@@ -500,6 +500,7 @@ var stdlibModuleReach = map[string]string{
 	"std/tcp":                                 "mmio,privileged",
 	"std/tcp/conn":                            "",
 	"std/tcp/serve":                           "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
+	"std/terminal":                            "tty",
 	"std/test":                                "env,fs,log,now",
 	"std/textwrap":                            "",
 	"std/time":                                "",

@@ -3,6 +3,7 @@ import "./irtables";
 import "./ssasem";
 import "./typeinfo";
 import "./util";
+import "./valueclass";
 import "std/string";
 
 pub struct Set { rows: util.NameIndex, classes: string[], indirect: boolean, on: boolean }
@@ -920,10 +921,10 @@ function stores_slot(ops: ir.Op[], slot: i32): boolean {
 }
 
 function dummy(r: irtables.LowerState): ir.Op {
-  if (r.result_kind == irtables.result_i64()) {
+  if (r.result_kind == valueclass.Wide) {
     return ir.op_const_i64(0 as i64);
   }
-  if (r.result_kind == irtables.result_f64()) {
+  if (r.result_kind == valueclass.Float) {
     return ir.op_const_f64(0.0);
   }
   return ir.op_const_i32(0);

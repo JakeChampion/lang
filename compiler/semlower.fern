@@ -33,6 +33,7 @@ import "./semhelperreach";
 import "./rtmodule";
 import "./keyhelpers";
 import "./passing";
+import "./valueclass";
 import "std/envflag";
 import "std/string";
 
@@ -80,11 +81,11 @@ function tally(what: string, why: string): i32 {
 }
 
 function declined_state(why: string): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why, result_kind: irtables.result_from_decl() };
+  return irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why, result_kind: valueclass.Unknown };
 }
 
 function superseded(): irtables.LowerResult {
-  return irtables.LowerResult { ...irtables.empty_result(""), superseded: true, result_kind: irtables.result_from_decl() };
+  return irtables.LowerResult { ...irtables.empty_result(""), superseded: true, result_kind: valueclass.Unknown };
 }
 
 function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {

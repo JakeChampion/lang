@@ -1849,22 +1849,27 @@ function key_alpha(h: Header, b: [u8]): u8[] {
 }
 
 // The samples of the JPEG file `b`, with `parts` bytes for each sample.
+// A file with three components gives its reds to a gray image.
 function jpeg_samples(b: [u8], parts: i32): Samples {
-  let Ok(image) = jpeg.decode_image_limit(b, SAMPLES) else {
+  let Ok(pixels) = jpeg.decode_pixels(b, SAMPLES) else {
     return no_samples();
   };
-  let count = image.width * image.height;
+  let jpeg.Pixels { width, height, channels, bytes } = pixels;
+  if (channels == parts) {
+    return Samples { width: width, height: height, parts: parts, data: bytes, alpha: [] };
+  }
+  let count = width * height;
   let data = __alloc_u8(parts * count);
   if (parts == 1) {
     for i in 0..count {
-      data = data.with(i, image.pixels[4 * i]);
+      data = data.with(i, bytes[3 * i]);
     }
   } else {
     for i in 0..count {
-      data = data.with(3 * i, image.pixels[4 * i]).with(3 * i + 1, image.pixels[4 * i + 1]).with(3 * i + 2, image.pixels[4 * i + 2]);
+      data = data.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
     }
   }
-  return Samples { width: image.width, height: image.height, parts: parts, data: data, alpha: [] };
+  return Samples { width: width, height: height, parts: parts, data: data, alpha: [] };
 }
 
 // The samples of the data `data` of an image with the header `h`. Data

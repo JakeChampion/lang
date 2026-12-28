@@ -243,15 +243,16 @@ function main(): i32 {
     print("caught");
     return 0;
 }`},
-		{"pseudo-terminal", `function main(): i32 {
+		{"pseudo-terminal", `import "std/pty";
+function main(): i32 {
     stdin().close();
-    let Ok(p) = pty_open() else { return 1; };
+    let Ok(p) = pty.open() else { return 1; };
     if (!p.slave.isatty()) { return 2; }
     let pid: i32 = proc_fork();
     if (pid < 0) { return 3; }
     if (pid == 0) {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(4); } }
-        exit(0 - proc_new_session(0));
+        exit(0 - pty.new_session(0));
     }
     let code: i32 = proc_waitpid(pid);
     p.r.close();
@@ -349,11 +350,12 @@ func injectSyscall(nr int, args ...uint64) func(string) string {
 // and setsockopt through tcp_listen, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, openat through
 // read_file, and clone through proc_fork.
-const sandboxArgProg = `function main(): i32 {
+const sandboxArgProg = `import "std/terminal";
+function main(): i32 {
     let fd: Socket = tcp_listen(0);
     if (fd.fd < 0) { return 1; }
     tcp_close(fd);
-    if (isatty(0)) { return 2; }
+    if (terminal.is_terminal(0)) { return 2; }
     if (!disable_core_dumps()) { return 3; }
     let Ok(q) = pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };

@@ -144,6 +144,14 @@ function pick(name: string): Case {
         let insts: ssa.SInst[] = if (name == "read-after-release") { [param(0), release, read] } else { [param(0), read, release] };
         return Case { f: one_block(1, 3, insts, ret(1)), modes: [counted], returns_unit: false };
     }
+    if (name == "read-at-a-distance-after-release" || name == "read-at-a-distance-before-release" || name == "copy-at-a-distance-after-release") {
+        // The program adds a number that it computes to the address of the box.
+        let release = call(3, "__fern_rc_dec", [1]);
+        let address = inst(9, 2, [1, 0], 0, "add");
+        let read = if (name == "copy-at-a-distance-after-release") { inst(59, 4, [0, 2, 0], 0, "memcpy") } else { inst(40, 4, [2], 8, "") };
+        let insts: ssa.SInst[] = if (name == "read-at-a-distance-before-release") { [param(0), fresh_box(1), address, read, release] } else { [param(0), fresh_box(1), address, release, read] };
+        return Case { f: one_block(1, 5, insts, ret(0)), modes: [value], returns_unit: false };
+    }
     if (name == "lent-after-release") {
         return Case { f: one_block(0, 4, [fresh_box(0), call(1, "__fern_rc_dec", [0]), call(2, "look", [0]), const_int(3, 0)], ret(3)), modes: [], returns_unit: false };
     }
@@ -1196,6 +1204,9 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"counted-param-kept", []string{"leaked at return of v0"}, 0},
 		{"read-after-release", []string{"read after its last release of v0"}, 0},
 		{"read-before-release", nil, 0},
+		{"read-at-a-distance-after-release", []string{"read after its last release of v1"}, 0},
+		{"read-at-a-distance-before-release", nil, 0},
+		{"copy-at-a-distance-after-release", []string{"read after its last release of v1"}, 0},
 		{"lent-after-release", []string{"read after its last release of v0"}, 0},
 		{"read-after-release-of-a-shared-box", nil, 0},
 		{"read-through-a-phi-after-release", []string{"read after its last release of v1"}, 0},
@@ -1341,5 +1352,43 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 				t.Errorf("want the finding to end %q, got %q", why, findings[0])
 			}
 		})
+	}
+}
+
+// The address of a box that a program computes does not hold a unit of the box.
+func TestSelfHostRcCertifyRawAddress(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	program := func(access, last string) string {
+		return `@noinline function at(i: i32): i32 { return i * 8; }
+function main(): i32 {
+  let raw = __alloc_u8(80);
+  let q = at(3) as usize;
+  unsafe {
+    let p = raw as usize + 8 as usize;
+    ` + access + `
+  }
+  return ` + last + `;
+}`
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		for name, access := range map[string]string{
+			"scalar": "for i in 0..4 { __store_i64(p + at(i) as usize, 5i64); }",
+			"vector": "__f32x4_store(p + q, __f32x4_splat(1.0f32));",
+			"copy":   "__memcpy(p + q, p, 16);",
+		} {
+			t.Run(target+"/"+name, func(t *testing.T) {
+				src := filepath.Join(t.TempDir(), "main.fern")
+				if err := os.WriteFile(src, []byte(program(access, "0")), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				msg, err := cli.compileCmd(target, filepath.Join(t.TempDir(), "out"), src).CombinedOutput()
+				if err == nil || !strings.Contains(string(msg), "read after its last release") {
+					t.Errorf("an access after the release compiles: %v\n%s", err, msg)
+				}
+				if msg, code := cli.exitOf(t, program(access, "raw.len() - 80"), target); code != 0 {
+					t.Errorf("an access before the release: exit %d\n%s", code, msg)
+				}
+			})
+		}
 	}
 }

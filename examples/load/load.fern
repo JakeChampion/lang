@@ -17,6 +17,7 @@ import "std/net";
 import "std/quic/conn" as quic;
 import "std/rand";
 import "std/signal";
+import "std/terminal";
 import "std/time";
 import "std/tls/client";
 import "std/tls/identity";
@@ -620,7 +621,7 @@ function draw_live(own r: Run, now: i64): (Run, Option[i64]) {
   }
   let rows = 24;
   let cols = 80;
-  if let Ok(size) = window_size(1) {
+  if let Ok(size) = terminal.size(1) {
     rows = size.rows as i32;
     cols = size.cols as i32;
   }
