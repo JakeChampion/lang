@@ -48,26 +48,15 @@ function test_lines(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s. Live 0.41 0.69: 0.02 0.30 0.04 0.33|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
 }
 
-// The lengths of the recordings for `have` samples at 10 samples for each
-// second.
-function steps(have: i32): string {
-  let seen: string[] = [];
-  let asked = models.live_step(have, 10, 0);
-  while (asked > 0) {
-    seen = seen.append(asked.to_string());
-    asked = models.live_step(have, 10, asked);
-  }
-  return seen.join(" ");
-}
-
-function test_live_steps(): test.TestOutcome {
-  return test.assert_eq([steps(30), steps(36), steps(32), steps(4), steps(0), models.live_step(30, 0, 0).to_string()].join("|"), "10 20 30|6 16 26 36|12 22 32|4||0");
+function test_arrived(): test.TestOutcome {
+  let got = [models.arrived(-5i64, 16000, 100), models.arrived(5i64, 16000, 100), models.arrived(6i64, 16000, 100), models.arrived(7i64, 16000, 100), models.arrived(3000000i64, 16000, 100)];
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 80 96 100 100");
 }
 
 function main(): i32 {
   let r = test.new("models");
   r = r.it("a tap on the page of the speech models", test_taps);
   r = r.it("the lines of a card", test_lines);
-  r = r.it("the recordings of the live part of a test", test_live_steps);
+  r = r.it("the sound of the live part of a test comes at the speed of speech", test_arrived);
   return r.finish();
 }

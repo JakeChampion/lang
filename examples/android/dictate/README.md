@@ -407,7 +407,7 @@ The encoder has two times: its embedder and its layers.
 The decoder has two times: its set-up and its tokens.
 The last time is the full time of the text.
 
-A test then gives the same speech as a dictation does: each recording has one more second. `Live` has two times: the longest time of a text before the last one, and the time of the last one. The last time is the wait after the person stops. The four parts of the last text are after them.
+A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. `Live` has two times. The first is the longest wait from a sound to a text that has it. The second is the wait from the end of the speech to the last text. The four parts of the last text are after them.
 
 The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
 
@@ -441,7 +441,19 @@ The same workers make the rows that the decoder reads of the encoder. For each t
 speed of the memory limits it. It uses one core for each token. The
 tokens do not change with the number of workers.
 
-A dictation asks for a text each second, and each text has more audio
+While the person speaks, `engine.live` tells when a new text is due. The
+new sound must be a quarter longer than the time of the last text, from
+0.3 seconds to one second. Thus a fast phone shows each word sooner, and
+its processor gets some rest. The first text reads one second, because
+the model guesses words for less. At a pause, the last words are due at
+once, and then no text comes until the person speaks again.
+
+A simulation read 35 phrases with the tiny model and 8 with the medium
+model. Its phone needed 0.45 seconds for each text. With a new text
+each second, the mean wait of a sound was 0.97 seconds. It is 0.78 seconds
+now. The final texts are the same.
+
+Each text has more audio
 than the text before it. Two parts of the decoder use that. The encoder
 keeps what the decoder reads of the rows that do not change, so the
 set-up reads only the new rows.

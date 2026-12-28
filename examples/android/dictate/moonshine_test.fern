@@ -220,12 +220,55 @@ function test_sound(): test.TestOutcome {
   let slow = engine.sound(half, 32000);
   let fast = engine.sound([0, 16384], 8000);
   let none = engine.sound([], 16000).len() + engine.sound([1], 0).len();
-  let due = [engine.due(15999, 0, 16000), engine.due(16000, 0, 16000), engine.due(40000, 30000, 16000), engine.due(48000, 30000, 16000), engine.due(5, 0, 0)];
-  if (due != [false, true, false, true, false]) {
-    return test.fail("a new text is due after one second of new speech");
-  }
   let got = [same.len().to_string(), same[1].to_string(), same[2].to_string(), slow.len().to_string(), (slow[3] * 32768.0f32).to_string(), fast.len().to_string(), fast[1].to_string(), none.to_string()];
   return test.assert_eq(got.join(" "), "3 0.5 -1 16 6000 4 0.25 0");
+}
+
+// A text while the person speaks is due after the time of the last text and
+// a quarter, from 0.3 seconds to one second. The first text needs one second,
+// or a pause.
+function test_live_due(): test.TestOutcome {
+  let r = 16000;
+  let got = [
+    engine.live(14799, 10000, r, true, 0, 0),
+    engine.live(14800, 10000, r, true, 0, 0),
+    engine.live(15999, 0, r, true, 0, 0),
+    engine.live(8000, 0, r, true, 500, 0),
+    engine.live(17999, 10000, r, true, 0, 400),
+    engine.live(18000, 10000, r, true, 0, 400),
+    engine.live(25999, 10000, r, true, 0, 9000000),
+    engine.live(26000, 10000, r, true, 0, 9000000),
+    engine.live(15999, 0, r, false, 0, 0),
+    engine.live(16000, 0, r, false, 0, 0),
+    engine.live(5, 0, 0, true, 0, 0),
+  ];
+  return test.assert_eq(got.map((n: i32): string => n.to_string()).join(" "), "0 14800 0 7680 0 18000 0 26000 0 16000 0");
+}
+
+// Speech of one second and then quiet time, which comes in reads that are
+// not full frames of the detector. The last words are due one time, and no
+// text reads more than the last text of the part.
+function test_live_pause(): test.TestOutcome {
+  let r = 16000;
+  let passed = 15000;
+  let texts: i32[] = [];
+  let have = r;
+  while (have < 27000) {
+    have += 613;
+    let quiet_ms = (have - r) / 320 * 20;
+    let read = engine.live(have, passed, r, true, quiet_ms, 800);
+    if (read > engine.last(have, r, quiet_ms, 1000)) {
+      return test.fail("a live text reads quiet time that the last text does not have");
+    }
+    if (read > 0) {
+      texts = texts.append(read);
+      passed = read;
+    }
+  }
+  if (engine.last(have, r, (have - r) / 320 * 20, 1000) < passed) {
+    return test.fail("the last text is shorter than a live text");
+  }
+  return test.assert_eq(texts.len().to_string() + " " + (passed >= r && passed <= r + 8000).to_string(), "1 true");
 }
 
 function cut_name(c: engine.Cut): string {
@@ -658,5 +701,7 @@ function main(): i32 {
   r = r.it("a listener loads the model one time for many recordings", test_listener);
   r = r.it("a listener keeps the rows of the encoder for a recording that grows", test_listener_keeps_rows);
   r = r.it("a listener with no model", test_listener_with_no_model);
+  r = r.it("when a text is due while the person speaks", test_live_due);
+  r = r.it("the last words are due at a pause", test_live_pause);
   return r.finish();
 }
