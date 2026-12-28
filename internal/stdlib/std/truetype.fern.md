@@ -18,6 +18,10 @@ A font with color bitmaps and no outlines gives an empty bitmap from `render`. `
 
 `parse_program` accepts a font that a document holds for its own text, such as the `FontFile2` stream of a PDF file. Such a font can have no Unicode character map, and no `cmap` table. `glyph` then gives 0 for each code point. `glyph_in` gives the glyph of a code in the map of a platform and an encoding, for the formats 0, 4 and 6. `has_map` tells if the font has that map.
 
+`parse_cff` accepts the data of a `CFF ` table with no other table, such as the `FontFile3` stream of a PDF file. Such a font has no advances and no character map: `advance` gives 0, and `glyph` gives 0. Its font matrix gives the units of an em. `cff_charset` gives the string identifier of the name of each glyph, and `cff_string` gives the string of an identifier. For a CID-keyed font, `cff_is_cid` is true, and `cff_charset` gives the character identifier of each glyph.
+
+`cff_encoding` gives the glyph of each of the 256 codes of a CFF font. It is empty for a CID-keyed font and for a font with no `CFF ` table. The Expert encoding gives no glyph to a code. An INDEX with an item that is not in the data has no such item.
+
 A CFF table can use CIDs, with a font dict for each group of glyphs. The charstrings are of Type 2. They draw cubic curves, and their hints have no effect. In a variable CFF2 font, `blend` takes the place of the font on each axis that `at_axis` sets.
 
 A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. `parse` reads 35000 lookup indexes of the `kern` features at most, and 35000 subtables of their lookups. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
@@ -91,6 +95,8 @@ The root chunk keeps the order of the declarations.
 
 <<cff outlines>>
 
+<<cff programs>>
+
 <<extents>>
 
 <<the rasterizer>>
@@ -110,6 +116,7 @@ import "std/array";
 import "std/f64";
 import "std/png";
 import "std/u64";
+import "std/utf8";
 import "std/vector";
 
 // A font in the bytes `data`, with the offsets of its tables. `cmap` is the
@@ -175,7 +182,7 @@ pub struct Font {
 // -1 for a font with one dict. The count of an INDEX has `count_bytes`
 // bytes: 2 in CFF and 4 in CFF2. A CFF2 table can have the offset of an
 // item variation store, `vstore`, and the first `vsindex` of each dict.
-pub struct Cff { charstrings: i32, gsubrs: i32, subrs: i32[], fdselect: i32, count_bytes: i32, vstore: i32, vsindex: i32[] }
+pub struct Cff { charstrings: i32, gsubrs: i32, subrs: i32[], fdselect: i32, count_bytes: i32, vstore: i32, vsindex: i32[], top: i32 }
 
 // The coverage of a glyph, row by row, from 0 for none to 255 for all of a
 // pixel. `left` and `top` place the first pixel from the pen on the
@@ -572,6 +579,9 @@ function segment_glyph(b: u8[], starts: i32, segs: i32, k: i32, cp: i32): i32 {
 
 // The advance of glyph `g` in font units.
 pub function (f: Font) advance(g: i32): i32 {
+  if (f.hmtx < 0) {
+    return 0;
+  }
   let i = g;
   if (i >= f.hmetrics) {
     i = f.hmetrics - 1;
@@ -4816,7 +4826,7 @@ function dict_operands(b: [u8], start: i32, end: i32, op: i32): i32[] {
 }
 
 function no_cff(): Cff {
-  return Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] };
+  return Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 };
 }
 
 // The parts of the CFF table at `at`, for a font of `glyphs` glyphs.
@@ -4833,7 +4843,7 @@ function cff_of(b: [u8], at: i32, glyphs: i32): Cff {
   }
   let fdarray = dict_operands(b, ts, te, 1236);
   let fdselect = dict_operands(b, ts, te, 1237);
-  let one = Cff { ...no_cff(), charstrings: at + cs[0], gsubrs: gsubrs, subrs: [private_subrs(b, at, ts, te)], vsindex: [0] };
+  let one = Cff { ...no_cff(), charstrings: at + cs[0], gsubrs: gsubrs, subrs: [private_subrs(b, at, ts, te)], vsindex: [0], top: at };
   if (fdarray.len() != 1 || fdselect.len() != 1) {
     return one;
   }
@@ -5302,6 +5312,349 @@ function flex1(own t: T2): T2 {
   let dy = s[1] + s[3] + s[5] + s[7] + s[9];
   let (ex, ey) = if (dx.abs() > dy.abs()) { (s[10], 0.0 - dy) } else { (0.0 - dx, s[10]) };
   return curve_to(curve_to(t, s[0], s[1], s[2], s[3], s[4], s[5]), s[6], s[7], s[8], s[9], ex, ey);
+}
+```
+
+### `cff programs`
+
+A PDF file can hold the font program of a Type 1C font or of a CID font as the data of a `CFF ` table. Such a program has no other table. `parse_cff` reads it. It has no advances and no character map, because the PDF file gives the widths and the codes.
+
+A CFF font names each glyph. The *charset* has the string identifier of the name of each glyph. In a CID-keyed font, the charset has the character identifier of each glyph. The *encoding* gives a code to a glyph.
+
+```fern
+<<cff programs>>=
+// The standard strings of CFF, in the order of their string identifiers.
+const CFF_STRINGS: string[] = [".notdef", "space", "exclam", "quotedbl", "numbersign", "dollar", "percent", "ampersand", "quoteright", "parenleft", "parenright", "asterisk", "plus", "comma", "hyphen", "period", "slash", "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "colon", "semicolon", "less", "equal", "greater", "question", "at", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "bracketleft", "backslash", "bracketright", "asciicircum", "underscore", "quoteleft", "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z", "braceleft", "bar", "braceright", "asciitilde", "exclamdown", "cent", "sterling", "fraction", "yen", "florin", "section", "currency", "quotesingle", "quotedblleft", "guillemotleft", "guilsinglleft", "guilsinglright", "fi", "fl", "endash", "dagger", "daggerdbl", "periodcentered", "paragraph", "bullet", "quotesinglbase", "quotedblbase", "quotedblright", "guillemotright", "ellipsis", "perthousand", "questiondown", "grave", "acute", "circumflex", "tilde", "macron", "breve", "dotaccent", "dieresis", "ring", "cedilla", "hungarumlaut", "ogonek", "caron", "emdash", "AE", "ordfeminine", "Lslash", "Oslash", "OE", "ordmasculine", "ae", "dotlessi", "lslash", "oslash", "oe", "germandbls", "onesuperior", "logicalnot", "mu", "trademark", "Eth", "onehalf", "plusminus", "Thorn", "onequarter", "divide", "brokenbar", "degree", "thorn", "threequarters", "twosuperior", "registered", "minus", "eth", "multiply", "threesuperior", "copyright", "Aacute", "Acircumflex", "Adieresis", "Agrave", "Aring", "Atilde", "Ccedilla", "Eacute", "Ecircumflex", "Edieresis", "Egrave", "Iacute", "Icircumflex", "Idieresis", "Igrave", "Ntilde", "Oacute", "Ocircumflex", "Odieresis", "Ograve", "Otilde", "Scaron", "Uacute", "Ucircumflex", "Udieresis", "Ugrave", "Yacute", "Ydieresis", "Zcaron", "aacute", "acircumflex", "adieresis", "agrave", "aring", "atilde", "ccedilla", "eacute", "ecircumflex", "edieresis", "egrave", "iacute", "icircumflex", "idieresis", "igrave", "ntilde", "oacute", "ocircumflex", "odieresis", "ograve", "otilde", "scaron", "uacute", "ucircumflex", "udieresis", "ugrave", "yacute", "ydieresis", "zcaron", "exclamsmall", "Hungarumlautsmall", "dollaroldstyle", "dollarsuperior", "ampersandsmall", "Acutesmall", "parenleftsuperior", "parenrightsuperior", "twodotenleader", "onedotenleader", "zerooldstyle", "oneoldstyle", "twooldstyle", "threeoldstyle", "fouroldstyle", "fiveoldstyle", "sixoldstyle", "sevenoldstyle", "eightoldstyle", "nineoldstyle", "commasuperior", "threequartersemdash", "periodsuperior", "questionsmall", "asuperior", "bsuperior", "centsuperior", "dsuperior", "esuperior", "isuperior", "lsuperior", "msuperior", "nsuperior", "osuperior", "rsuperior", "ssuperior", "tsuperior", "ff", "ffi", "ffl", "parenleftinferior", "parenrightinferior", "Circumflexsmall", "hyphensuperior", "Gravesmall", "Asmall", "Bsmall", "Csmall", "Dsmall", "Esmall", "Fsmall", "Gsmall", "Hsmall", "Ismall", "Jsmall", "Ksmall", "Lsmall", "Msmall", "Nsmall", "Osmall", "Psmall", "Qsmall", "Rsmall", "Ssmall", "Tsmall", "Usmall", "Vsmall", "Wsmall", "Xsmall", "Ysmall", "Zsmall", "colonmonetary", "onefitted", "rupiah", "Tildesmall", "exclamdownsmall", "centoldstyle", "Lslashsmall", "Scaronsmall", "Zcaronsmall", "Dieresissmall", "Brevesmall", "Caronsmall", "Dotaccentsmall", "Macronsmall", "figuredash", "hypheninferior", "Ogoneksmall", "Ringsmall", "Cedillasmall", "questiondownsmall", "oneeighth", "threeeighths", "fiveeighths", "seveneighths", "onethird", "twothirds", "zerosuperior", "foursuperior", "fivesuperior", "sixsuperior", "sevensuperior", "eightsuperior", "ninesuperior", "zeroinferior", "oneinferior", "twoinferior", "threeinferior", "fourinferior", "fiveinferior", "sixinferior", "seveninferior", "eightinferior", "nineinferior", "centinferior", "dollarinferior", "periodinferior", "commainferior", "Agravesmall", "Aacutesmall", "Acircumflexsmall", "Atildesmall", "Adieresissmall", "Aringsmall", "AEsmall", "Ccedillasmall", "Egravesmall", "Eacutesmall", "Ecircumflexsmall", "Edieresissmall", "Igravesmall", "Iacutesmall", "Icircumflexsmall", "Idieresissmall", "Ethsmall", "Ntildesmall", "Ogravesmall", "Oacutesmall", "Ocircumflexsmall", "Otildesmall", "Odieresissmall", "OEsmall", "Oslashsmall", "Ugravesmall", "Uacutesmall", "Ucircumflexsmall", "Udieresissmall", "Yacutesmall", "Thornsmall", "Ydieresissmall", "001.000", "001.001", "001.002", "001.003", "Black", "Bold", "Book", "Light", "Medium", "Regular", "Roman", "Semibold"];
+
+// The string identifier of each glyph of the Expert charset, and of the
+// ExpertSubset charset.
+const EXPERT: i32[] = [0, 1, 229, 230, 231, 232, 233, 234, 235, 236, 237, 238, 13, 14, 15, 99, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 252, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 271, 272, 273, 274, 275, 276, 277, 278, 279, 280, 281, 282, 283, 284, 285, 286, 287, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 158, 155, 163, 319, 320, 321, 322, 323, 324, 325, 326, 150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378];
+
+const EXPERT_SUBSET: i32[] = [0, 1, 231, 232, 235, 236, 237, 238, 13, 14, 15, 99, 239, 240, 241, 242, 243, 244, 245, 246, 247, 248, 27, 28, 249, 250, 251, 253, 254, 255, 256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 109, 110, 267, 268, 269, 270, 272, 300, 301, 302, 305, 314, 315, 158, 155, 163, 320, 321, 322, 323, 324, 325, 326, 150, 164, 169, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346];
+
+// The codes of the Standard encoding, in runs: the first code, the last
+// code, and the string identifier of the first code.
+const STANDARD_RUNS: i32[] = [32, 126, 1, 161, 175, 96, 177, 180, 111, 182, 189, 115, 191, 191, 123, 193, 200, 124, 202, 203, 132, 205, 208, 134, 225, 225, 138, 227, 227, 139, 232, 235, 140, 241, 241, 144, 245, 245, 145, 248, 251, 146];
+
+// The most bytes of the name of a glyph.
+const MAX_NAME: i32 = 127;
+
+// The start and the end of the Top DICT of the CFF table at `at`.
+function top_dict(b: [u8], at: i32): (i32, i32) {
+  return index_item(b, index_end(b, at + u8_at(b, at + 2), 2), 2, 0);
+}
+
+// A real number of a DICT while its nibbles are read: the digits as one
+// number, the count of the digits after the point, and the exponent.
+// `part` is 0 before the point, 1 after it, and 2 in the exponent.
+struct Real { digits: f64, places: i32, exponent: i32, negative: boolean, down: boolean, part: i32 }
+
+function (r: Real) with_nibble(n: i32): Real {
+  if (n <= 9 && r.part == 2) {
+    return Real { ...r, exponent: (r.exponent * 10 + n).min(4000) };
+  }
+  if (n <= 9) {
+    return Real { ...r, digits: r.digits * 10.0 + n as f64, places: r.places + r.part };
+  }
+  if (n == 10) {
+    return Real { ...r, part: 1 };
+  }
+  if (n == 11 || n == 12) {
+    return Real { ...r, part: 2, down: n == 12 };
+  }
+  return Real { ...r, negative: r.negative || n == 14 };
+}
+
+function (r: Real) value(): f64 {
+  let power = (if (r.down) { -r.exponent } else { r.exponent }) - r.places;
+  let v = r.digits * 10.0.pow(power as f64);
+  return if (r.negative) { -v } else { v };
+}
+
+// The real number of a DICT whose nibbles start at `at`.
+function dict_real(b: [u8], at: i32): f64 {
+  let r = Real { digits: 0.0, places: 0, exponent: 0, negative: false, down: false, part: 0 };
+  let i = at;
+  while (i < b.len()) {
+    let v = u8_at(b, i);
+    i += 1;
+    if (v >> 4 == 15) {
+      break;
+    }
+    r = r.with_nibble(v >> 4);
+    if ((v & 15) == 15) {
+      break;
+    }
+    r = r.with_nibble(v & 15);
+  }
+  return r.value();
+}
+
+// The first operand of the operator `op` in the DICT from `start` up to
+// `end`, or 0 for a DICT with no such operator.
+function dict_first(b: [u8], start: i32, end: i32, op: i32): f64 {
+  let first = 0.0;
+  let count = 0;
+  let i = start.max(0);
+  let stop = end.min(b.len());
+  while (i < stop) {
+    let b0 = u8_at(b, i);
+    if (b0 > 27) {
+      let (v, next) = dict_operand(b, i);
+      if (count == 0) {
+        first = if (b0 == 30) { dict_real(b, i + 1) } else { v as f64 };
+      }
+      count += 1;
+      i = next;
+      continue;
+    }
+    if ((if (b0 == 12) { 1200 + u8_at(b, i + 1) } else { b0 }) == op) {
+      return if (count > 0) { first } else { 0.0 };
+    }
+    count = 0;
+    i += if (b0 == 12) { 2 } else { 1 };
+  }
+  return 0.0;
+}
+
+// The units to the em of the CFF table at `at`, whose Top DICT is from
+// `ts` up to `te`. The font matrix of the Top DICT gives them, or the
+// font matrix of the first font dict. A font with no font matrix has
+// 1000 units to the em.
+function cff_units(b: [u8], at: i32, ts: i32, te: i32): i32 {
+  let scale = dict_first(b, ts, te, 1207);
+  let dicts = dict_operands(b, ts, te, 1236);
+  if (scale == 0.0 && dicts.len() == 1) {
+    let (fs, fe) = index_item(b, at + dicts[0], 2, 0);
+    scale = dict_first(b, fs, fe, 1207);
+  }
+  if (scale > 0.0 && scale <= 1.0) {
+    let units = (1.0 / scale).round();
+    if (units <= 65535.0) {
+      return units as i32;
+    }
+  }
+  return 1000;
+}
+
+// A font from a CFF font program: the data of a `CFF ` table with no
+// other table. None for bytes that are not such a program.
+pub function parse_cff(data: u8[]): Option[Font] {
+  let b = data;
+  if (b.len() < 4 || u8_at(b, 0) != 1) {
+    return None;
+  }
+  let (ts, te) = top_dict(b, 0);
+  let cs = dict_operands(b, ts, te, 17);
+  if (cs.len() != 1) {
+    return None;
+  }
+  let glyphs = index_count(b, cs[0], 2);
+  let cff = cff_of(b, 0, glyphs);
+  if (glyphs <= 0 || cff.charstrings < 0) {
+    return None;
+  }
+  return Some(Font { data: b, maps: -1, cmap: -1, cmap_format: 0, loca: -1, glyf: -1, hmtx: -1, hmetrics: 0, glyphs: glyphs, long_loca: false, units_per_em: cff_units(b, 0, ts, te), ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+}
+
+// Whether the font has a CID-keyed CFF table.
+pub function (f: Font) cff_is_cid(): boolean {
+  if (f.cff.top < 0) {
+    return false;
+  }
+  let (ts, te) = top_dict(f.data, f.cff.top);
+  return dict_operands(f.data, ts, te, 1230).len() == 3;
+}
+
+// The identifier of each of the `glyphs` glyphs of one of the three
+// charsets that each CFF reader knows: ISOAdobe, Expert and ExpertSubset.
+function usual_charset(kind: i32, glyphs: i32): i32[] {
+  let out: i32[] = [];
+  for g in 0..glyphs {
+    let id = 0;
+    if (kind == 0 && g <= 228) {
+      id = g;
+    } else if (kind == 1 && g < EXPERT.len()) {
+      id = EXPERT[g];
+    } else if (kind == 2 && g < EXPERT_SUBSET.len()) {
+      id = EXPERT_SUBSET[g];
+    }
+    out = out.append(id);
+  }
+  return out;
+}
+
+// `out` with the identifiers of the ranges of the charset at `at`, up to
+// `glyphs` identifiers. A range has the count of the identifiers after
+// its first one in two bytes with `wide`, and in one byte without it.
+function with_ranges(own out: i32[], b: [u8], at: i32, glyphs: i32, wide: boolean): i32[] {
+  let i = at;
+  while (out.len() < glyphs && i < b.len()) {
+    let first = u16_at(b, i);
+    let more = if (wide) { u16_at(b, i + 2) } else { u8_at(b, i + 2) };
+    i += if (wide) { 4 } else { 3 };
+    for k in 0..(more + 1).min(glyphs - out.len()) {
+      out = out.append(first + k);
+    }
+  }
+  return out;
+}
+
+// The identifier of each of the `glyphs` glyphs in the charset at `at`.
+function charset_at(b: [u8], at: i32, glyphs: i32): i32[] {
+  let out: i32[] = [0];
+  let format = u8_at(b, at);
+  if (format == 0) {
+    for g in 1..glyphs {
+      out = out.append(u16_at(b, at + 2 * g - 1));
+    }
+  } else if (format == 1 || format == 2) {
+    out = with_ranges(out, b, at + 1, glyphs, format == 2);
+  }
+  while (out.len() < glyphs) {
+    out = out.append(0);
+  }
+  return out;
+}
+
+// The identifier of each glyph of a font with a CFF table: the string
+// identifier of its name, or its character identifier in a CID-keyed
+// font. A glyph that the charset does not hold has 0. Each other font
+// gives no identifier.
+pub function (f: Font) cff_charset(): i32[] {
+  let at = f.cff.top;
+  if (at < 0 || f.glyphs <= 0) {
+    return [];
+  }
+  let (ts, te) = top_dict(f.data, at);
+  let named = dict_operands(f.data, ts, te, 15);
+  let offset = if (named.len() == 1) { named[0] } else { 0 };
+  if (offset >= 0 && offset <= 2) {
+    return usual_charset(offset, f.glyphs);
+  }
+  return charset_at(f.data, at + offset, f.glyphs);
+}
+
+// The string with the identifier `sid` in a font with a CFF table: the
+// name of a glyph. A string of more than 127 bytes gives "", and so does
+// an identifier that the font does not have.
+pub function (f: Font) cff_string(sid: i32): string {
+  if (sid >= 0 && sid < CFF_STRINGS.len()) {
+    return CFF_STRINGS[sid];
+  }
+  let at = f.cff.top;
+  if (at < 0 || sid < 0) {
+    return "";
+  }
+  let b = f.data;
+  let strings = index_end(b, index_end(b, at + u8_at(b, at + 2), 2), 2);
+  let (s, e) = index_item(b, strings, 2, sid - CFF_STRINGS.len());
+  if (s < 0 || e > b.len() || e <= s || e - s > MAX_NAME) {
+    return "";
+  }
+  return utf8.from_bytes_lossy(b[s:e]);
+}
+
+// The first glyph with each identifier from 0 to 65535 in the charset
+// `ids`, or 0.
+function glyphs_by_id(ids: [i32]): i32[] {
+  let most = 0;
+  for id in ids {
+    most = most.max(id.min(65535));
+  }
+  let out = __alloc_i32(most + 1);
+  for g in 1..ids.len() {
+    let id = ids[g];
+    if (id > 0 && id <= most && out[id] == 0) {
+      out = out.with(id, g);
+    }
+  }
+  return out;
+}
+
+// The glyph of the string identifier `id` in the result `by` of
+// `glyphs_by_id`, or 0.
+function glyph_by(by: [i32], id: i32): i32 {
+  return if (id < by.len()) { by[id] } else { 0 };
+}
+
+// The glyph of each code in the Standard encoding, for a font whose
+// glyphs have the identifiers `by`.
+function standard_codes(by: [i32]): i32[] {
+  let out = __alloc_i32(256);
+  for run in 0..STANDARD_RUNS.len() / 3 {
+    let first = STANDARD_RUNS[3 * run];
+    for code in first..STANDARD_RUNS[3 * run + 1] + 1 {
+      out = out.with(code, glyph_by(by, STANDARD_RUNS[3 * run + 2] + code - first));
+    }
+  }
+  return out;
+}
+
+// `out` with the glyph `g` for the code `code`, for a code below 256
+// and a glyph below `glyphs`.
+@inline
+function with_coded(own out: i32[], code: i32, g: i32, glyphs: i32): i32[] {
+  return if (code < 256 && g < glyphs) { out.with(code, g) } else { out };
+}
+
+// `out` with the codes of the encoding at `at` of the format `format`,
+// which has `n` codes or `n` ranges. Also the offset after them.
+function with_codes(own out: i32[], b: [u8], at: i32, format: i32, n: i32, glyphs: i32): (i32[], i32) {
+  if (format == 0) {
+    for k in 0..n {
+      out = with_coded(out, u8_at(b, at + k), 1 + k, glyphs);
+    }
+    return (out, at + n);
+  }
+  let g = 1;
+  for k in 0..n {
+    let first = u8_at(b, at + 2 * k);
+    for j in 0..u8_at(b, at + 2 * k + 1) + 1 {
+      out = with_coded(out, first + j, g, glyphs);
+      g += 1;
+    }
+  }
+  return (out, at + 2 * n);
+}
+
+// The glyph of each code in the encoding at `at`, for a font whose
+// glyphs have the identifiers `ids`.
+function encoding_at(b: [u8], at: i32, ids: [i32]): i32[] {
+  let format = u8_at(b, at);
+  let kind = format & 127;
+  if (kind > 1) {
+    return __alloc_i32(256);
+  }
+  let (out, after) = with_codes(__alloc_i32(256), b, at + 2, kind, u8_at(b, at + 1), ids.len());
+  if ((format & 128) == 0) {
+    return out;
+  }
+  let by = glyphs_by_id(ids);
+  for k in 0..u8_at(b, after) {
+    out = out.with(u8_at(b, after + 1 + 3 * k), glyph_by(by, u16_at(b, after + 2 + 3 * k)));
+  }
+  return out;
+}
+
+// The glyph of each of the 256 codes in the encoding of a CFF font. A
+// code with no glyph has 0, and the Expert encoding gives no glyph. The
+// result is empty for a CID-keyed font and for a font with no CFF table.
+pub function (f: Font) cff_encoding(): i32[] {
+  if (f.cff.top < 0 || f.cff_is_cid()) {
+    return [];
+  }
+  let ids = f.cff_charset();
+  let (ts, te) = top_dict(f.data, f.cff.top);
+  let named = dict_operands(f.data, ts, te, 16);
+  let offset = if (named.len() == 1) { named[0] } else { 0 };
+  if (offset == 0) {
+    return standard_codes(glyphs_by_id(ids));
+  }
+  if (offset < 0 || offset == 1) {
+    return __alloc_i32(256);
+  }
+  return encoding_at(f.data, f.cff.top + offset, ids);
 }
 ```
 
