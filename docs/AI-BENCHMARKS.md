@@ -562,6 +562,44 @@ questions. The first is the commit `d74c2f53`. The second is the commit
 The worker has the weights and the cache. Each figure is
 one run, from a picture of the page.
 
+### The speech models on a phone
+
+One run of the test of the voice keyboard on 2026-12-28, on the same phone.
+The speech has 11 seconds. `examples/android/dictate/README.md` tells what
+the test does.
+
+| Moonshine streaming medium | Value |
+| --- | --- |
+| Load | 0.1 s |
+| Embedder of the encoder | 0.44 s |
+| Layers of the encoder | 0.68 s |
+| Set-up of the decoder | 0.15 s |
+| Tokens | 0.44 s |
+| Full time of the text | 1.8 s, a real-time factor of 0.16 |
+| Longest wait from a sound to its text | 2.65 s |
+| Wait from the end of the speech to the last text | 0.95 s |
+
+The longest wait is one figure for the full recording. Its cause is not
+known. There is no figure for the battery or for the temperature.
+
+### The errors of the speech models
+
+The recordings are the 73 utterances of
+`hf-internal-testing/librispeech_asr_dummy` on Hugging Face: 481 seconds
+and 1,150 words of one speaker of LibriSpeech `dev-clean`. The keyboard
+code of 2026-12-28 made each text on x86-64, with the weights as F32. The
+count ignores capitals and punctuation. It reads "Mr." and "mister" as the
+same word, and it reads a digit as its word.
+
+| Model | Wrong words | Word error rate | Utterances with no error |
+| --- | --- | --- | --- |
+| Tiny | 125 | 10.9% | 29 |
+| Small | 71 | 6.2% | 33 |
+| Medium | 56 | 4.9% | 42 |
+
+One speaker who reads a book is a small set. It does not have UK English,
+background sound or the microphone of the phone.
+
 ## Memory for each length of the context
 
 The cache of SmolLM2-360M has 81,920 bytes for each token of room: two

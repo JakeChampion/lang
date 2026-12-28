@@ -48,6 +48,12 @@ pub function offers(): Offer[] {
   return [Offer { name: "Tiny", dir: "moonshine", config: model.tiny(), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", config: model.small(), files: small }, Offer { name: "Medium", dir: "moonshine-medium", config: model.medium(), files: medium }];
 }
 
+// The licence, the language and the version of the model `m`. The version
+// is the start of its commit on Hugging Face.
+pub function about(m: install.Manifest): string {
+  return m.licence + " licence, English, version " + m.revision.take(7);
+}
+
 // The megabytes of the files of the model `m`.
 pub function size(m: install.Manifest): i64 {
   let total = 0i64;

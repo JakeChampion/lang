@@ -4,9 +4,10 @@
 import "../look";
 
 // What the page shows for one model. `there` tells that the phone has its
-// files, and `used` that the keyboard uses it. `note` is a line about a
-// download or a test.
-pub struct Card { name: string, megabytes: i64, there: boolean, used: boolean, note: string }
+// files, and `used` that the keyboard uses it. `about` has the licence, the
+// language and the version. `note` has the lines about a download or a
+// test.
+pub struct Card { name: string, megabytes: i64, about: string, there: boolean, used: boolean, note: string }
 
 // What a tap on the page does, with the number of the model.
 pub enum Tap { Nothing, Back, Use(i32), Get(i32), Remove(i32), Test(i32) }
@@ -84,17 +85,26 @@ function hundredths(ms: i32): string {
 }
 
 // The waits of a recording that comes at the speed of speech, as a
-// dictation does: the longest wait from a sound to a text that has it, the
-// wait from the end of the recording to the last text, and the parts of
-// the last text.
-pub struct Live { worst_ms: i64, last_ms: i64, parts: i32[] }
+// dictation does. `worst` is the text with the longest wait from a sound to
+// the text that has it. `last_ms` is the wait from the end of the recording
+// to the last text, and `parts` has the parts of the last text.
+pub struct Live { worst: Wait, last_ms: i64, parts: i32[] }
+
+// The wait `ms` of a sound for its text. The text read the recording to
+// `at_ms`. It needed `took_ms`, and `parts` has the milliseconds of its
+// parts.
+pub struct Wait { ms: i64, at_ms: i64, took_ms: i64, parts: i32[] }
+
+pub function no_wait(): Wait {
+  return Wait { ms: 0i64, at_ms: 0i64, took_ms: 0i64, parts: [] };
+}
 
 // A test with no live part.
 pub function no_live(): Live {
-  return Live { worst_ms: -1i64, last_ms: -1i64, parts: [] };
+  return Live { worst: no_wait(), last_ms: -1i64, parts: [] };
 }
 
-// The line of a test. The phone read the file of the weights in
+// The lines of a test. The phone read the file of the weights in
 // `file_ms`. The first text needed `first_ms` with the load of the model,
 // and the second text needed `next_ms`. The difference and `file_ms` are
 // the time of the load. `parts` has the milliseconds of the parts of the
@@ -103,10 +113,7 @@ pub function no_live(): Live {
 // with no live part has -1 for its times.
 pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], live: Live): string {
   let load = file_ms + (if (first_ms > next_ms) { first_ms - next_ms } else { 0i64 });
-  let times: string[] = [];
-  for ms in parts {
-    times = times.append(hundredths(ms));
-  }
+  let times = parts.map(hundredths);
   if (times.len() < 4) {
     return "Load " + seconds(load) + " s. All " + seconds(next_ms) + " s";
   }
@@ -114,11 +121,9 @@ pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], liv
   if (live.last_ms < 0i64) {
     return whole;
   }
-  let last: string[] = [];
-  for ms in live.parts {
-    last = last.append(hundredths(ms));
-  }
-  return whole + ". Live " + hundredths(live.worst_ms as i32) + " " + hundredths(live.last_ms as i32) + ": " + last.join(" ");
+  let w = live.worst;
+  let slow = "Longest wait " + hundredths(w.ms as i32) + " at " + seconds(w.at_ms) + ": " + w.parts.map(hundredths).join(" ") + ", all " + hundredths(w.took_ms as i32);
+  return whole + "\n" + slow + ". End " + hundredths(live.last_ms as i32) + ": " + live.parts.map(hundredths).join(" ");
 }
 
 // The samples of the live part of a test that came in `ms` milliseconds.
