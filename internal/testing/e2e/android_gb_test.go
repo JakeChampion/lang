@@ -72,8 +72,8 @@ func TestAndroidGbUI(t *testing.T) {
 
 // fern -apk builds the app from its fern.toml. The APK has the library for
 // each ABI, the icon and the activity class that gets the document of the
-// picker, and its manifest asks for no permission: the picker gives the
-// app the one file that the person chose.
+// picker, and its manifest asks for the network only, for the free
+// games: the picker gives the app the one file that the person chose.
 func TestAndroidGbApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "gb.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -102,7 +102,7 @@ func TestAndroidGbApk(t *testing.T) {
 			t.Errorf("the manifest has no string %q", s)
 		}
 	}
-	if bytes.Contains(man, utf16le("android.permission.")) {
-		t.Error("the manifest asks for a permission")
+	if !bytes.Contains(man, utf16le("android.permission.INTERNET")) || bytes.Count(man, utf16le("android.permission.")) != 1 {
+		t.Error("the manifest does not ask for the permission INTERNET only")
 	}
 }

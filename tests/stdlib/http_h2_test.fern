@@ -600,6 +600,27 @@ function outgoing(method: string, path: string, body: string, trailers: HeaderMa
   return http.Outgoing { method: method, scheme: "https", authority: "example.test", target: path, headers: headers.new().append("Accept", "text/plain").append("Host", "wrong.test").append("Connection", "close"), body: body.bytes(), trailers: trailers };
 }
 
+// A client that asked for the response in pieces gets the head with no
+// body, each part of the body, and its end. The bytes that it took open the
+// window of the connection again.
+function test_client_response_in_pieces(): test.TestOutcome {
+  let p = paired();
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/pieces", "", headers.new())));
+  p = exchanged(Pair { ...p, client: sent.conn.in_pieces(stream), events: [] }, sent.output, []);
+  let answered = p.server.respond(stream, http.ok("hi").with_header("Content-Type", "text/plain"));
+  p = exchanged(Pair { ...p, server: answered.conn, events: [] }, [], answered.output);
+  let got = events_text(p.events) + "open " + p.client.streams_open().to_string() + "\n";
+  let credit = p.client.consumed(stream, 2);
+  got = got + shown(client(), credit.output).text;
+  // A response with no body ends in its head.
+  let (again, next) = asking(credit.conn.request(outgoing("GET", "/none", "", headers.new())));
+  p = exchanged(Pair { ...p, client: again.conn.in_pieces(next), events: [] }, again.output, []);
+  let empty = p.server.respond(next, HttpResponse { ...http.ok(""), status: 204 });
+  p = exchanged(Pair { ...p, server: empty.conn, events: [] }, [], empty.output);
+  got = got + events_text(p.events) + "open " + p.client.streams_open().to_string();
+  return test.assert_eq(got, "answered 1 200 content-type=text/plain body= trailer=-\ndata 1 hi\nend 1 trailer=-\nopen 0\nWINDOW_UPDATE 0 +2\nanswered 3 204 content-type=- body= trailer=-\nend 3 trailer=-\nopen 0");
+}
+
 function test_client_round_trip(): test.TestOutcome {
   let p = paired();
   if (!p.client.settings_acked() || !p.server.settings_acked() || p.events.len() != 0) {
@@ -1018,6 +1039,7 @@ function main(): i32 {
   r = r.it("streamed bodies and produced responses", test_streamed_bodies);
   r = r.it("responses without a body, and a produced body's end", test_headless_and_ended_bodies);
   r = r.it("a client's request and its answer", test_client_round_trip);
+  r = r.it("a client reads a response in pieces", test_client_response_in_pieces);
   r = r.it("a client's body, trailers and an interim response", test_client_body_and_interim);
   r = r.it("a client reads a body larger than one window", test_client_reads_a_body_past_one_window);
   r = r.it("a client counts the body of a response as it comes", test_client_received);

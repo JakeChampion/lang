@@ -2226,8 +2226,14 @@ pub function send_on[T: Transport](tr: T, req: Request, policy: Policy): Result[
 The caller then reads the body a piece at a time with `next`, so the client
 does not hold the body in memory. The body limit of the request does not
 apply, and the client asks for no content coding. The request goes over
-HTTP/1.1. A caller that stops before the end calls `close`. The total
-timeout covers the body also.
+HTTP/2 when the server offers it, and over HTTP/1.1 if not. It does not go
+over HTTP/3, and it does not share a connection with another request. A
+caller that stops before the end calls `close`. The total timeout covers
+the body also.
+
+Over HTTP/2 the server sends no more than its window lets it. Each piece
+that the caller takes opens the window by its size, so the client holds
+at most one window of the body.
 
 On `wasi-http` the host gives the body to the client whole, so the body
 limit applies there and `next` gives the body as one piece.
@@ -2258,7 +2264,7 @@ pub function open(req: Request): Result[Reply, FetchError] {
 
 pub function open_on[T: Transport](tr: T, req: Request, policy: Policy): Result[Reply, FetchError] {
   let started = time.instant_nanos(tr.now());
-  let cur = Request { ...req, http1: true, decoding: Decoding { ...req.decoding, depth: 0 } };
+  let cur = Request { ...req, decoding: Decoding { ...req.decoding, depth: 0 } };
   let hops = 0;
   while (true) {
     let hop = __with_jar(tr, cur, policy.jar);
@@ -2335,6 +2341,9 @@ function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started:
   if (conn.fd < 0) {
     conn = __connect(tr, t, req, guard, roots)?;
   }
+  if let Some(hc) = conn.h2 {
+    return __open_h2(tr, req, t, started, place, conn, hc);
+  }
   match (__h1_sent(tr, conn, req, t, started)) {
     Ok(c) => {
       conn = c;
@@ -2349,6 +2358,200 @@ function __open_attempt[T: Transport](tr: T, req: Request, t: __Target, started:
     tr.close(conn.fd);
   }
   return opened;
+}
+
+function __open_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn, hc: h2.Conn): Result[Reply, FetchError] {
+  let (asked, stream) = match (__h2_asked(__H2Call { conn: conn, h2: hc, out: [], up: __no_upload() }, req, t)) {
+    Ok(asked) => asked,
+    Err(e) => {
+      tr.close(conn.fd);
+      return Err(e);
+    },
+  };
+  let call = __H2Call { ...asked, h2: asked.h2.in_pieces(stream) };
+  match (__h2_headed(tr, req, started, call, stream)) {
+    Ok(headed) => {
+      return Ok(__h2_reply(tr, t, req, started, place, headed, stream));
+    },
+    Err(e) => {
+      tr.close(conn.fd);
+      return Err(e);
+    }
+  }
+}
+
+// What the events of a stream gave: the head of the response, the pieces of
+// its body that the caller did not take, and whether the body ended.
+struct __H2Got { head: Option[HttpResponse], pieces: u8[][], ended: boolean }
+
+function __h2_sorted(events: h2.Event[], stream: h2.StreamId, got: __H2Got): Result[__H2Got, FetchError] {
+  let head = got.head;
+  let pieces = got.pieces;
+  let ended = got.ended;
+  for e in events {
+    match (e) {
+      h2.Answered(sid, resp) => {
+        if (sid.number == stream.number) {
+          head = Some(resp);
+        }
+      },
+      h2.StreamData(sid, bytes) => {
+        if (sid.number == stream.number) {
+          pieces = pieces.append(bytes);
+        }
+      },
+      h2.StreamEnd(sid, trailers) => {
+        if (sid.number == stream.number) {
+          ended = true;
+        }
+      },
+      h2.Reset(sid, code) => {
+        if (sid.number == stream.number) {
+          return Err(Protocol("HTTP/2: the server reset the stream with code " + code.to_string()));
+        }
+      },
+      h2.Closed(code, reason) => {
+        if (!ended) {
+          return Err(Protocol("HTTP/2: " + reason));
+        }
+      },
+      _ => {}
+    }
+  }
+  return Ok(__H2Got { head: head, pieces: pieces, ended: ended });
+}
+
+struct __H2Headed { call: __H2Call, got: __H2Got }
+
+// Sends the request of `call`, and reads until the head of the response.
+function __h2_headed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Headed, FetchError] {
+  let got = __H2Got { head: None, pieces: [], ended: false };
+  while (true) {
+    let conn = __send_all(tr, call.conn, call.out)?;
+    if (__h2_feeds(call, stream)) {
+      call = __h2_fed(tr, req, started, __H2Call { ...call, conn: conn, out: [] }, stream)?;
+      continue;
+    }
+    let read = __recv_bounded(tr, conn, req.timeouts, started, 65536)?;
+    if (read.bytes.len() == 0) {
+      return Err(__closed_early(0));
+    }
+    let step = call.h2.read(read.bytes);
+    call = __H2Call { ...call, conn: read.conn, h2: step.conn, out: step.output };
+    got = __h2_sorted(step.events, stream, got)?;
+    if (got.head.is_some()) {
+      return Ok(__H2Headed { call: __H2Call { ...call, conn: __send_all(tr, call.conn, call.out)?, out: [] }, got: got });
+    }
+    if (call.h2.closed()) {
+      return Err(Protocol("HTTP/2: the connection closed before the response ended"));
+    }
+  }
+}
+
+// The stream of a response over HTTP/2 whose body the caller reads. `keep`
+// is false when the answer came before the end of the body of the request.
+struct __H2Flow { line: Cell[__Line], h2: Cell[Option[h2.Conn]], stream: h2.StreamId, pieces: Cell[u8[][]], ended: Cell[boolean], done: Cell[boolean], keep: boolean, place: __Place, timeouts: Timeouts, started: i64 }
+
+function __h2_reply[T: Transport](tr: T, t: __Target, req: Request, started: i64, place: __Place, headed: __H2Headed, stream: h2.StreamId): Reply {
+  let none: u8[][] = [];
+  let f = __H2Flow { line: cell_new(__line_of(__no_conn())), h2: cell_new(None), stream: stream, pieces: cell_new(none), ended: cell_new(false), done: cell_new(false), keep: !headed.call.up.open, place: place, timeouts: req.timeouts, started: started };
+  f.line.set(__line_of(headed.call.conn));
+  f.h2.set(Some(headed.call.h2));
+  f.pieces.set(headed.got.pieces);
+  f.ended.set(headed.got.ended);
+  let status = 0;
+  let fields = headers.new();
+  if let Some(head) = headed.got.head {
+    status = head.status;
+    fields = head.headers;
+  }
+  __note_alternatives(tr, t, fields);
+  return Reply { status: status, headers: http.end_to_end(fields), pull: (): Result[Option[u8[]], FetchError] => __h2_next(tr, f), shut: (): void => __h2_end(tr, f, false) };
+}
+
+function __h2_of(f: __H2Flow): h2.Conn {
+  match (f.h2.get()) {
+    Some(hc) => {
+      return hc;
+    },
+    None => {
+      return h2.client(h2.config()).conn;
+    }
+  }
+}
+
+function __h2_conn(f: __H2Flow): __Conn {
+  let l = f.line.get();
+  return __Conn { ...__no_conn(), fd: l.fd, tls: l.tls, closed: l.closed, heard: l.heard };
+}
+
+// Ends the body: the connection goes to the idle set when `keep` is true
+// and it can take another stream, and closes if not.
+function __h2_end[T: Transport](tr: T, f: __H2Flow, keep: boolean): void {
+  if (f.done.get()) {
+    return;
+  }
+  f.done.set(true);
+  let hc = __h2_of(f);
+  let conn = __h2_conn(f);
+  if (keep && !conn.closed && !hc.closed() && !hc.going_away()) {
+    __park(tr, f.place, __Conn { ...conn, h2: Some(hc) });
+  } else {
+    __close(tr, conn);
+  }
+}
+
+function __h2_next[T: Transport](tr: T, f: __H2Flow): Result[Option[u8[]], FetchError] {
+  if (f.done.get()) {
+    return Ok(None);
+  }
+  match (__h2_step(tr, f)) {
+    Ok(piece) => {
+      return Ok(piece);
+    },
+    Err(e) => {
+      __h2_end(tr, f, false);
+      return Err(e);
+    }
+  }
+}
+
+// The next piece that the stream holds, or the next one that the server
+// sends. The bytes of a piece that the caller takes open the window of the
+// server again.
+function __h2_step[T: Transport](tr: T, f: __H2Flow): Result[Option[u8[]], FetchError] {
+  while (true) {
+    let pieces = f.pieces.get();
+    if (pieces.len() > 0) {
+      let piece = pieces[0];
+      f.pieces.set(pieces.drop(1));
+      let credit = __h2_of(f).consumed(f.stream, piece.len());
+      f.h2.set(Some(credit.conn));
+      f.line.set(__line_of(__send_all(tr, __h2_conn(f), credit.output)?));
+      return Ok(Some(piece));
+    }
+    if (f.ended.get()) {
+      __h2_end(tr, f, f.keep);
+      return Ok(None);
+    }
+    let read = __recv_bounded(tr, __h2_conn(f), f.timeouts, f.started, 65536)?;
+    if (read.bytes.len() == 0) {
+      return Err(__closed_early(0));
+    }
+    let step = __h2_of(f).read(read.bytes);
+    let shut = step.conn.closed();
+    f.h2.set(Some(step.conn));
+    f.line.set(__line_of(__send_all(tr, read.conn, step.output)?));
+    let none: u8[][] = [];
+    let got = __h2_sorted(step.events, f.stream, __H2Got { head: None, pieces: none, ended: false })?;
+    let empty = got.pieces.len() == 0;
+    f.pieces.set(got.pieces);
+    if (got.ended) {
+      f.ended.set(true);
+    } else if (empty && shut) {
+      return Err(Protocol("HTTP/2: the connection closed before the response ended"));
+    }
+  }
 }
 
 // An HTTP/1.x connection as a cell can hold it.

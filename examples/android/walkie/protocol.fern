@@ -4,7 +4,8 @@
 
 pub const VERSION: i32 = 1;
 
-pub const CODEC_OPUS: i32 = 1;
+// Opus packets of 20 ms in any mode. Codec 1 had only the CELT mode.
+pub const CODEC_OPUS: i32 = 2;
 
 pub enum Message {
   // version, session ID, codec, capability bits

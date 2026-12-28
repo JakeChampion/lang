@@ -226,15 +226,15 @@ func udpConn(t *testing.T) *net.UDPConn {
 	return c
 }
 
-// The server of the internet mode on the host: two phones make and join a
-// room over TLS, and the relay sends their datagrams to each other. A phone
-// that moves to a new address keeps its room.
-func TestWalkieRelayServer(t *testing.T) {
+// startRoomServer builds and starts the room server on 127.0.0.1 with a new
+// certificate in dir. It gives the port and the pool that trusts the
+// certificate.
+func startRoomServer(t *testing.T, dir string) (int, *x509.CertPool) {
+	t.Helper()
 	host := e2eharness.HostSelfHostTarget()
 	if host == "" {
 		t.Skipf("no self-host target runs natively on %s/%s", runtime.GOOS, runtime.GOARCH)
 	}
-	dir := t.TempDir()
 	bin := filepath.Join(dir, "server")
 	build := exec.Command(e2eharness.SelfHostCLI(t), "-target", host, "-o", bin,
 		e2eharness.RepoPath(walkieApp, "server.fern"), e2eharness.SelfHostStdlibRoot(t))
@@ -270,7 +270,40 @@ func TestWalkieRelayServer(t *testing.T) {
 		}
 		time.Sleep(100 * time.Millisecond)
 	}
+	return port, pool
+}
 
+// check.py of the deployment finds no fault in a server that works, and it
+// reports a port with no server.
+func TestWalkieRoomCheck(t *testing.T) {
+	python, err := exec.LookPath("python3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	port, _ := startRoomServer(t, dir)
+	check := func(port int) (string, error) {
+		out, err := exec.Command(python, e2eharness.RepoPath(walkieApp, "deploy", "check.py"),
+			"127.0.0.1", "--port", strconv.Itoa(port), "--ca", filepath.Join(dir, "cert.pem")).CombinedOutput()
+		return string(out), err
+	}
+	if out, err := check(port); err != nil || strings.Count(out, "ok ") != 2 {
+		t.Errorf("a server that works: %v\n%s", err, out)
+	}
+	if out, err := check(freePort(t)); err == nil || !strings.Contains(out, "FAIL  TCP port") {
+		t.Errorf("a port with no server: %v\n%s", err, out)
+	}
+}
+
+// The server of the internet mode on the host: two phones make and join a
+// room over TLS, and the relay sends their datagrams to each other. A phone
+// that moves to a new address keeps its room.
+func TestWalkieRelayServer(t *testing.T) {
+	dir := t.TempDir()
+	port, pool := startRoomServer(t, dir)
+	host := e2eharness.HostSelfHostTarget()
+	certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+	addr := "127.0.0.1:" + strconv.Itoa(port)
 	created := ask(t, addr, pool, "CREATE")
 	words := strings.Fields(created)
 	if len(words) != 3 || words[0] != "ROOM" || len(words[1]) != 8 {

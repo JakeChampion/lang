@@ -253,6 +253,29 @@ The cache keeps the keys of one head together, so a head reads memory
 in sequence. Before, a head read 256 bytes from each 2 KB. Also,
 `tensor.add_weighted` reads 32 values of a run in each pass, not 16.
 
+The next record is from 2026-12-28, on the same computer, with one run of
+each. It is the page of `examples/android/ask` on the host with
+Qwen3-0.6B Q8_0, and the first question of a conversation. The prompt has
+1,233 tokens, of which 1,217 are the functions of the model and the date.
+
+| The page | Time from the question to the first token |
+| --- | --- |
+| The model reads the prompt after the question | 18.5 s |
+| The model read the start of the prompt before the question | 0.3 s |
+
+The reading before the question took 19.7 s. The worker reads 16 tokens
+of a prompt together. This table has the time of the full prompt for
+other sizes of that part, from one run of each.
+
+| Tokens together | Time |
+| --- | --- |
+| 8 | 18.8 s |
+| 16 | 16.6 s |
+| 32 | 16.6 s |
+| 64 | 15.3 s |
+
+A stop waits for the end of a part, so the worker does not use 64.
+
 With an empty cache the smaller model writes 21 to 22 tokens for each
 second. A build whose attention reads only 2 keys writes 23 with the
 long prompt, so the attention is all of the difference. The speed of the
@@ -587,7 +610,8 @@ known. There is no figure for the battery or for the temperature.
 The recordings are the 73 utterances of
 `hf-internal-testing/librispeech_asr_dummy` on Hugging Face: 481 seconds
 and 1,150 words of one speaker of LibriSpeech `dev-clean`. The keyboard
-code of 2026-12-28 made each text on x86-64, with the weights as F32. The
+code of 2026-12-28 made each text on x86-64, with the weights of Moonshine
+as F32. The
 count ignores capitals and punctuation. It reads "Mr." and "mister" as the
 same word, and it reads a digit as its word.
 
@@ -596,6 +620,20 @@ same word, and it reads a digit as its word.
 | Tiny | 125 | 10.9% | 29 |
 | Small | 71 | 6.2% | 33 |
 | Medium | 56 | 4.9% | 42 |
+| Parakeet TDT 0.6B v3 (Q8_0) | 44 | 3.8% | 46 |
+
+The reference implementation of Parakeet, with the weights as F32, has the
+same 44 errors. The text is the same for 72 of the 73 utterances, and the
+other one has a different full stop.
+
+Two runs of each model read the clip of 11 seconds two times on 2026-12-28,
+on the x86-64 container with 4 cores. The times are the least and the most
+of the four texts.
+
+| Model | Time of the full text | Peak resident memory |
+| --- | --- | --- |
+| Moonshine streaming medium (F32) | 3.5 to 3.6 s | 1,014 MiB |
+| Parakeet TDT 0.6B v3 (Q8_0) | 1.8 to 2.0 s | 892 MiB |
 
 One speaker who reads a book is a small set. It does not have UK English,
 background sound or the microphone of the phone.

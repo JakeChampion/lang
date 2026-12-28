@@ -77,6 +77,19 @@ function test_curve(): test.TestOutcome {
   return test.assert_eq(area >= 8290 && area <= 8376, true);
 }
 
+// The curve of "O" starts at the left side of its bitmap and goes up. In
+// the row above the baseline, almost all of the first pixel is in the
+// glyph. The line ends at 0, and a rounding error can put its end below 0.
+function test_left_edge(): test.TestOutcome {
+  let f = font();
+  let got = "";
+  for px in [50.0, 99.0, 100.0, 200.0] {
+    let b = f.render(3, px, 0.0);
+    got += b.coverage[(b.height - 2) * b.width].to_string() + " ";
+  }
+  return test.assert_eq(got, "251 252 252 253 ");
+}
+
 function test_composite(): test.TestOutcome {
   let f = font();
   let b = f.render(f.glyph(193), 100.0, 0.0);
@@ -646,6 +659,7 @@ function main(): i32 {
   r = r.it("an edge half a pixel in", test_half_pixel_edge);
   r = r.it("a curve", test_curve);
   r = r.it("a composite glyph", test_composite);
+  r = r.it("a line that ends at the left side of the bitmap", test_left_edge);
   r = r.it("a feature list beyond the font", test_feature_list_beyond_the_font);
   r = r.it("a bitmap above the limit", test_bitmap_above_the_limit);
   r = r.it("not a font", test_not_a_font);

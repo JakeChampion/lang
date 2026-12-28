@@ -1,0 +1,19 @@
+[package]
+name = "fern-vector-comparison"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "The Rust half of bench/vector: zeno and ab_glyph_rasterizer on the shapes of bench/vector/masks.fern"
+
+[[bin]]
+name = "fern-vector-comparison"
+path = "src/main.rs"
+
+[dependencies]
+zeno = "=0.3.3"
+ab_glyph_rasterizer = "=0.1.10"
+
+[profile.release]
+debug = false
+lto = true
+codegen-units = 1

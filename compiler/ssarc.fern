@@ -460,7 +460,7 @@ function helper(own r: irtables.LowerState, slot: i32, name: string): irtables.L
 
 function supplies(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, defer0: boolean, kept: i32[], late: i32[], token: i32): irtables.LowerState {
   for supply in step.supplies {
-    if (supply.mode == ssaunits.retain_unit() && !(defer0 && supply.slot == 0) && !p.literal[supply.value]
+    if (supply.mode == ssaunits.Retain && !(defer0 && supply.slot == 0) && !p.literal[supply.value]
       && util.index_of_i32(late, supply.value) < 0) {
       if (util.index_of_i32(kept, supply.value) >= 0) {
         r = unless_unique(r, token, supply.value, "__fern_rc_inc");
@@ -468,7 +468,7 @@ function supplies(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, 
         r = helper(r, supply.value, "__fern_rc_inc");
       }
     }
-    if (supply.mode == ssaunits.steal_unit()) {
+    if (supply.mode == ssaunits.Steal) {
       r = steal(r, f, p.defs[supply.value], p.links);
     }
   }
@@ -6912,7 +6912,7 @@ function link_at(f: ssasem.Func, links: i32[], ins: ssa.SInst): Link {
 function owed_on_entry(step: ssaunits.Step, dest: ssa.SBlock, links: i32[]): ssaunits.Step {
   let kept: ssaunits.Supply[] = [];
   for supply in step.supplies {
-    let owed: boolean = supply.mode == ssaunits.retain_unit() && supply.slot >= 0 && supply.slot < dest.insts.len()
+    let owed: boolean = supply.mode == ssaunits.Retain && supply.slot >= 0 && supply.slot < dest.insts.len()
       && dest.insts[supply.slot].kind_tag == ssa.PHI && links[dest.insts[supply.slot].result] == supply.value;
     if (!owed) {
       kept = kept.append(supply);
