@@ -587,7 +587,8 @@ known. There is no figure for the battery or for the temperature.
 The recordings are the 73 utterances of
 `hf-internal-testing/librispeech_asr_dummy` on Hugging Face: 481 seconds
 and 1,150 words of one speaker of LibriSpeech `dev-clean`. The keyboard
-code of 2026-12-28 made each text on x86-64, with the weights as F32. The
+code of 2026-12-28 made each text on x86-64, with the weights of Moonshine
+as F32. The
 count ignores capitals and punctuation. It reads "Mr." and "mister" as the
 same word, and it reads a digit as its word.
 
@@ -596,6 +597,20 @@ same word, and it reads a digit as its word.
 | Tiny | 125 | 10.9% | 29 |
 | Small | 71 | 6.2% | 33 |
 | Medium | 56 | 4.9% | 42 |
+| Parakeet TDT 0.6B v3 (Q8_0) | 44 | 3.8% | 46 |
+
+The reference implementation of Parakeet, with the weights as F32, has the
+same 44 errors. The text is the same for 72 of the 73 utterances, and the
+other one has a different full stop.
+
+Two runs of each model read the clip of 11 seconds two times on 2026-12-28,
+on the x86-64 container with 4 cores. The times are the least and the most
+of the four texts.
+
+| Model | Time of the full text | Peak resident memory |
+| --- | --- | --- |
+| Moonshine streaming medium (F32) | 3.5 to 3.6 s | 1,014 MiB |
+| Parakeet TDT 0.6B v3 (Q8_0) | 1.8 to 2.0 s | 892 MiB |
 
 One speaker who reads a book is a small set. It does not have UK English,
 background sound or the microphone of the phone.

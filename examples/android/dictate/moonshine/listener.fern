@@ -6,7 +6,6 @@
 import "std/utf8";
 import "std/worker";
 import "./engine";
-import "./model";
 
 // The line of the page when the worker ended before its text.
 pub const STOPPED: string = "THE SPEECH MODEL STOPPED";
@@ -25,8 +24,8 @@ pub struct Done { ok: boolean, text: string, parts: i32[] }
 
 pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
-function held(dir: string, c: model.Config): Held {
-  return match (engine.load(dir, c)) {
+function held(dir: string, kind: engine.Kind): Held {
+  return match (engine.load(dir, kind)) {
     Ok(l) => {
       let p = l.workers();
       Ready(l, engine.hearing(), p)
@@ -125,10 +124,10 @@ function done_of(part: [u8]): Done {
   return Done { ok: part[0] == 1 as u8, text: utf8.from_bytes_lossy(part[1 + 4 * PARTS:]), parts: parts };
 }
 
-// Starts a worker that loads the model of the configuration `c` from the
+// Starts a worker that loads the model of the family `kind` from the
 // directory `dir`. The call does not wait for the load.
-pub function start(dir: string, c: model.Config): Listener {
-  return Listener { service: worker.service((): Held => held(dir, c), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
+pub function start(dir: string, kind: engine.Kind): Listener {
+  return Listener { service: worker.service((): Held => held(dir, kind), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
 }
 
 // True from `ask` to the answer of `poll`.

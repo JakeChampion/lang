@@ -1,11 +1,13 @@
-// The Moonshine model as a recognizer: the files of the model in a
-// directory, and the text of a recording.
+// The speech models as recognizers: the files of a model in a directory,
+// and the text of a recording.
 
 import "std/ai/files";
 import "std/ai/install";
 import "std/ai/tensor";
 import "std/clock";
 import "std/worker";
+import "../parakeet/model" as parakeet;
+import "../parakeet/sound";
 import "./model";
 import "./vocabulary";
 
@@ -14,10 +16,17 @@ pub const WEIGHTS: string = "model.safetensors";
 // The copy of the weights with 16-bit floats, which the app makes.
 pub const HALF: string = "model.half.safetensors";
 
+// The weights of the Parakeet model, with 8 bits for each value of a
+// matrix.
+pub const BLOCKS: string = "parakeet-tdt-0.6b-v3.q8_0.gguf";
+
 pub const TOKENIZER: string = "tokenizer.json";
 
 // The sample rate that the model reads.
 pub const RATE: i32 = 16000;
+
+// The fewest frames of the sound that Parakeet reads.
+const LEAST_FRAMES: i32 = 8;
 
 // The longest recording that the model reads, in seconds.
 pub const MOST_SECONDS: i32 = 60;
@@ -36,22 +45,36 @@ pub function tiny(): install.Manifest {
   return files_of("UsefulSensors/moonshine-streaming-tiny", "f8e9dfd8c562c257c151a907b7b7f2fe8ff8511a", 176237308, "0ab3443dabd95a4afb35f0a26155428c03b7c3c450fa6923ffdac4510ba3d040");
 }
 
+// The files of Parakeet TDT 0.6B v3 of NVIDIA.
+function parakeet_files(): install.Manifest {
+  let words = install.File { name: TOKENIZER, size: 1159960, sha256: "bd321b096832a3f270bd3b2a88823957920f1a5c5ada71114a26ea729d0cbe91" };
+  let weights = install.File { name: BLOCKS, size: 713975456, sha256: "e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e" };
+  return install.Manifest { model: "nvidia/parakeet-tdt-0.6b-v3", revision: "541d1f99c6b0c3cd0b11a95167540bb8edefd82b", licence: "CC BY 4.0", files: [words, weights] };
+}
+
+// The family of a model. A Moonshine model needs its configuration.
+pub enum Kind { Moonshine(model.Config), Parakeet }
+
 // A model that the keyboard can use: its name for the person, the name
-// of its directory, its configuration and its files.
-pub struct Offer { name: string, dir: string, config: model.Config, files: install.Manifest }
+// of its directory, its family and its files.
+pub struct Offer { name: string, dir: string, kind: Kind, files: install.Manifest }
 
 // The models, from the smallest. A larger model makes fewer errors and
 // needs more time.
 pub function offers(): Offer[] {
   let small = files_of("moonshine-ai/moonshine-streaming-small", "2c036506f23a09c18df5a50057599ba6d9280999", 560571228, "003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646");
   let medium = files_of("moonshine-ai/moonshine-streaming-medium", "57b843633a8c183cadf6699ffa761377a933a866", 1063634564, "1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103");
-  return [Offer { name: "Tiny", dir: "moonshine", config: model.tiny(), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", config: model.small(), files: small }, Offer { name: "Medium", dir: "moonshine-medium", config: model.medium(), files: medium }];
+  return [Offer { name: "Tiny", dir: "moonshine", kind: Moonshine(model.tiny()), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", kind: Moonshine(model.small()), files: small }, Offer { name: "Medium", dir: "moonshine-medium", kind: Moonshine(model.medium()), files: medium }, Offer { name: "Parakeet", dir: "parakeet", kind: Parakeet, files: parakeet_files() }];
 }
 
-// The licence, the language and the version of the model `m`. The version
+// The licence, the languages and the version of the model `o`. The version
 // is the start of its commit on Hugging Face.
-pub function about(m: install.Manifest): string {
-  return m.licence + " licence, English, version " + m.revision.take(7);
+pub function about(o: Offer): string {
+  let languages = match (o.kind) {
+    Moonshine(_) => " licence, English",
+    Parakeet => " licence, NVIDIA, 25 languages",
+  };
+  return o.files.licence + languages + ", version " + o.files.revision.take(7);
 }
 
 // The megabytes of the files of the model `m`.
@@ -64,8 +87,8 @@ pub function size(m: install.Manifest): i64 {
 }
 
 // Copies the tokenizer to the directory `to` from the first directory of
-// `others` that has it, when `to` does not have it. Each model has the
-// same tokenizer, so the person gets it one time.
+// `others` that has the same one, when `to` does not have it. The Moonshine
+// models have one tokenizer, so the person gets it one time.
 pub function lend_words(others: string[], to: string, m: install.Manifest): void {
   if (stat(to + "/" + TOKENIZER).is_ok()) {
     return;
@@ -74,7 +97,9 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): void
     if let Ok(r) = open_reader(dir + "/" + TOKENIZER) {
       let put = m.put(to, TOKENIZER, r);
       let closed = r.close();
-      return;
+      if (put.is_ok()) {
+        return;
+      }
     }
   }
 }
@@ -147,6 +172,10 @@ pub function half_weights(dir: string): Option[string] {
 
 // The path of the weights that the processor reads faster.
 function best_weights(dir: string): string {
+  let blocks = dir + "/" + BLOCKS;
+  if (stat(blocks).is_ok()) {
+    return blocks;
+  }
   let full = dir + "/" + WEIGHTS;
   return if (tensor.reads_half_fast()) { half_weights(dir).unwrap_or(full) } else { full };
 }
@@ -439,25 +468,32 @@ pub function live(have: i32, passed: i32, rate: i32, spoke: boolean, quiet_ms: i
   return if (due) { keep } else { 0 };
 }
 
-// The model and its vocabulary in memory.
-pub struct Loaded { model: model.Model, words: vocabulary.Vocabulary }
+// A model in memory.
+enum Ears { Streaming(model.Model), Whole(parakeet.Model) }
 
-// Reads the files of the model of the configuration `c` in the directory
+// The model and its vocabulary in memory.
+pub struct Loaded { ears: Ears, words: vocabulary.Vocabulary }
+
+// Reads the files of the model of the family `kind` in the directory
 // `dir`.
-pub function load(dir: string, c: model.Config): Result[Loaded, string] {
-  let all = match (files.map(best_weights(dir))) {
-    Ok(all) => all,
-    Err(files.CannotOpen(_)) => {
-      return Err("NO MODEL");
-    },
-    Err(e) => {
-      return Err(e.message());
-    },
-  };
+pub function load(dir: string, kind: Kind): Result[Loaded, string] {
+  let path = best_weights(dir);
   let Ok(tokenizer) = read_file(dir + "/" + TOKENIZER) else {
     return Err("NO MODEL");
   };
-  return Ok(Loaded { model: model.built(c, all)?, words: vocabulary.parse(tokenizer)? });
+  if (stat(path).is_err()) {
+    return Err("NO MODEL");
+  }
+  let ears = match (kind) {
+    Moonshine(c) => Streaming(match (files.map(path)) {
+      Ok(all) => model.built(c, all)?,
+      Err(e) => {
+        return Err(e.message());
+      },
+    }),
+    Parakeet => Whole(parakeet.open(path)?),
+  };
+  return Ok(Loaded { ears: ears, words: vocabulary.parse(tokenizer)? });
 }
 
 // What a listener keeps of the sound of the current part: the sound that
@@ -488,14 +524,14 @@ function (h: Hearing) starts(whole: f32[]): boolean {
 
 // The layers of the encoder for the rows `fronted` of the embedder, and
 // then a decoder for them. The result has the time after the layers.
-function (l: Loaded) heard(fronted: Result[model.Heard, string], own p: worker.Pool): (worker.Pool, Result[(model.Heard, model.Decoder, i64), string]) {
+function heard_by(m: model.Model, fronted: Result[model.Heard, string], own p: worker.Pool): (worker.Pool, Result[(model.Heard, model.Decoder, i64), string]) {
   let rows = match (fronted) {
     Ok(rows) => rows,
     Err(why) => {
       return (p, Err(why));
     },
   };
-  let (layering, layered) = l.model.layers_with(rows, p);
+  let (layering, layered) = m.layers_with(rows, p);
   let read = match (layered) {
     Ok(read) => read,
     Err(why) => {
@@ -503,7 +539,7 @@ function (l: Loaded) heard(fronted: Result[model.Heard, string], own p: worker.P
     },
   };
   let after_layers = clock.monotonic_nanos();
-  let (after, made) = l.model.decoder_after(read, layering);
+  let (after, made) = m.decoder_after(read, layering);
   return (after, match (made) {
     Ok((kept, d)) => Ok((kept, d, after_layers)),
     Err(why) => Err(why),
@@ -514,13 +550,13 @@ function millis(nanos: i64): i32 {
   return (nanos / 1000000i64) as i32;
 }
 
-// The text of the sound `heard`, which has values from -1 to 1 at the
+// `text_after` for a Moonshine model `m`. `heard` has values from -1 to 1 at the
 // rate of the model. The model reads full frames, and at most
 // MOST_SECONDS. When `heard` starts with the sound of `h`, the encoder
 // reads only the new sound. If not, it starts again. The workers `p` are
 // from `workers`.
-pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
-  let c = l.model.config;
+function streamed(m: model.Model, words: vocabulary.Vocabulary, own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
+  let c = m.config;
   let frames = (heard.len() / c.frame).min(MOST_SECONDS * RATE / c.frame);
   if (frames == 0) {
     return (p, Ok((h, "")));
@@ -533,9 +569,9 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   let from = if (more) { h.rows } else { model.heard() };
   let guess = if (more) { h.tokens } else { [] };
   let t1 = clock.monotonic_nanos();
-  let (fronting, fronted) = l.model.front_with(from, whole, p);
+  let (fronting, fronted) = m.front_with(from, whole, p);
   let t2 = clock.monotonic_nanos();
-  let (after, made) = l.heard(fronted, fronting);
+  let (after, made) = heard_by(m, fronted, fronting);
   let (read, d, t3) = match (made) {
     Ok(all) => all,
     Err(why) => {
@@ -544,21 +580,55 @@ pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.
   };
   let t4 = clock.monotonic_nanos();
   // A person says fewer than 8 tokens in each second.
-  let ids = match (l.model.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
+  let ids = match (m.tokens_after(d, guess, 16 + 8 * frames * c.frame / RATE)) {
     Ok(ids) => ids,
     Err(why) => {
       return (after, Err(why));
     },
   };
-  let text = l.words.text(ids);
+  let text = words.text(ids);
   let parts = [millis(t2 - t1), millis(t3 - t2), millis(t4 - t3), millis(clock.monotonic_nanos() - t4)];
   return (after, Ok((Hearing { sound: whole, rows: read, tokens: ids, parts: parts }, text)));
+}
+
+// The text of the sound `heard`, which has values from -1 to 1 at the rate
+// of the model. The model `m` reads all the sound for each text, because
+// each of its rows depends on all the others. `parts` has the times of the
+// sound with the first convolutions, of the layers, and of the tokens.
+function whole(m: parakeet.Model, words: vocabulary.Vocabulary, heard: [f32]): Result[(Hearing, string), string] {
+  let count = heard.len().min(MOST_SECONDS * RATE);
+  let frames = sound.frames(count);
+  if (frames < LEAST_FRAMES) {
+    return Ok((hearing(), ""));
+  }
+  let t1 = clock.monotonic_nanos();
+  let rows = m.fronted(sound.rows(heard[0:count], m.sizes.bands), frames)?;
+  let t2 = clock.monotonic_nanos();
+  let made = m.layers(rows, parakeet.rows_of(frames))?;
+  let t3 = clock.monotonic_nanos();
+  let ids = m.tokens(made, parakeet.rows_of(frames))?;
+  let text = words.text(ids);
+  let parts = [millis(t2 - t1), millis(t3 - t2), 0, millis(clock.monotonic_nanos() - t3)];
+  return Ok((Hearing { ...hearing(), tokens: ids, parts: parts }, text));
+}
+
+// The text of the sound `heard`, which has values from -1 to 1 at the rate
+// of the model. The workers `p` are from `workers`.
+pub function (l: Loaded) text_after(own h: Hearing, heard: [f32], own p: worker.Pool): (worker.Pool, Result[(Hearing, string), string]) {
+  return match (l.ears) {
+    Streaming(m) => streamed(m, l.words, h, heard, p),
+    Whole(m) => (p, whole(m, l.words, heard)),
+  };
 }
 
 // The workers of the model, for `text_after`. A program that makes many
 // texts keeps them, and closes them with `worker.close`.
 pub function (l: Loaded) workers(): worker.Pool {
-  return l.model.pool();
+  return match (l.ears) {
+    Streaming(m) => m.pool(),
+    // The kernels of the runtime divide the work of this model.
+    Whole(_) => worker.pool(0, (input: u8[]): u8[] => input),
+  };
 }
 
 // The text of the sound `heard`, with no sound before it.
@@ -572,6 +642,6 @@ pub function (l: Loaded) text(heard: [f32]): Result[string, string] {
 // The text of the sound `heard`, with the files of the model in the
 // directory `dir`. A program that makes many texts loads the model one
 // time with `load`.
-pub function transcribe(dir: string, c: model.Config, heard: f32[]): Result[string, string] {
-  return load(dir, c)?.text(heard);
+pub function transcribe(dir: string, kind: Kind, heard: f32[]): Result[string, string] {
+  return load(dir, kind)?.text(heard);
 }

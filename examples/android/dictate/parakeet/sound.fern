@@ -1,0 +1,187 @@
+// The sound as the Parakeet model reads it: for each hundredth of a second,
+// the logarithm of the power in 128 bands of the mel scale.
+
+import "std/f32";
+import "std/f64";
+import "std/i32";
+
+pub const RATE: i32 = 16000;
+
+// The samples between two frames.
+pub const HOP: i32 = 160;
+
+const SIZE: i32 = 512;
+
+const WINDOW: i32 = 400;
+
+const PI: f64 = 3.141592653589793;
+
+// The bands: the band `b` reads `counts[b]` powers from the power
+// `starts[b]`, and their weights are in `weights` one band after the other.
+struct Bands { starts: i32[], counts: i32[], weights: f64[] }
+
+// The place of `hz` on the mel scale of Slaney: linear to 1000 Hz, and a
+// logarithm after that.
+function mel(hz: f64): f64 {
+  if (hz < 1000.0) {
+    return hz * 3.0 / 200.0;
+  }
+  return 15.0 + (hz / 1000.0).log() * 27.0 / 6.4.log();
+}
+
+function hertz(m: f64): f64 {
+  if (m < 15.0) {
+    return m * 200.0 / 3.0;
+  }
+  return 1000.0 * ((m - 15.0) * 6.4.log() / 27.0).exp();
+}
+
+// `count` bands from 0 Hz to half of the rate. A band is a triangle from
+// the middle of the band before it to the middle of the band after it, and
+// each one has the same area.
+function bands(count: i32): Bands {
+  let top = mel(RATE as f64 / 2.0);
+  let points: f64[] = [];
+  for i in 0..count + 2 {
+    points = points.append(hertz(top * (i as f64) / ((count + 1) as f64)));
+  }
+  let step = RATE as f64 / (SIZE as f64);
+  let out = Bands { starts: [], counts: [], weights: [] };
+  for b in 0..count {
+    let (low, middle, high) = (points[b], points[b + 1], points[b + 2]);
+    let start = -1;
+    let seen = 0;
+    for k in 0..SIZE / 2 + 1 {
+      let hz = k as f64 * step;
+      let part = ((hz - low) / (middle - low)).min((high - hz) / (high - middle));
+      if (part > 0.0) {
+        if (start < 0) {
+          start = k;
+        }
+        seen += 1;
+        out = Bands { ...out, weights: out.weights.append(part * 2.0 / (high - low)) };
+      }
+    }
+    out = Bands { ...out, starts: out.starts.append(start.max(0)), counts: out.counts.append(seen) };
+  }
+  return out;
+}
+
+// The tables of the transform: the window, and the cosine and the sine of
+// each part of the circle.
+struct Tables { window: f64[], cosines: f64[], sines: f64[], places: i32[] }
+
+function tables(): Tables {
+  let window: f64[] = [];
+  for i in 0..WINDOW {
+    window = window.append(0.5 - 0.5 * (2.0 * PI * (i as f64) / ((WINDOW - 1) as f64)).cos());
+  }
+  let cosines: f64[] = [];
+  let sines: f64[] = [];
+  for i in 0..SIZE / 2 {
+    let turn = -2.0 * PI * (i as f64) / (SIZE as f64);
+    cosines = cosines.append(turn.cos());
+    sines = sines.append(turn.sin());
+  }
+  let places: i32[] = [];
+  for i in 0..SIZE {
+    let place = 0;
+    let bit = 1;
+    while (bit < SIZE) {
+      place = place * 2 + i / bit % 2;
+      bit *= 2;
+    }
+    places = places.append(place);
+  }
+  return Tables { window: window, cosines: cosines, sines: sines, places: places };
+}
+
+// The powers of the frequencies of the frame whose middle is the sample
+// `middle` of `x`. A sample outside `x` is 0.
+function powers(t: Tables, x: [f64], middle: i32): f64[] {
+  let re = __alloc_f64(SIZE);
+  let im = __alloc_f64(SIZE);
+  for i in 0..WINDOW {
+    let from = middle - WINDOW / 2 + i;
+    if (from >= 0 && from < x.len()) {
+      re = re.with(t.places[i], x[from] * t.window[i]);
+    }
+  }
+  let half = 1;
+  while (half < SIZE) {
+    let turn = SIZE / 2 / half;
+    for block in 0..SIZE / (2 * half) {
+      let base = block * 2 * half;
+      for k in 0..half {
+        let (c, s) = (t.cosines[k * turn], t.sines[k * turn]);
+        let (a, b) = (base + k, base + k + half);
+        let (br, bi) = (re[b] * c - im[b] * s, re[b] * s + im[b] * c);
+        let (ar, ai) = (re[a], im[a]);
+        re = re.with(a, ar + br).with(b, ar - br);
+        im = im.with(a, ai + bi).with(b, ai - bi);
+      }
+    }
+    half *= 2;
+  }
+  let out: f64[] = [];
+  for k in 0..SIZE / 2 + 1 {
+    out = out.append(re[k] * re[k] + im[k] * im[k]);
+  }
+  return out;
+}
+
+// The number of frames of `samples` samples.
+pub function frames(samples: i32): i32 {
+  return samples / HOP;
+}
+
+// One row of `count` values for each frame of `sound`, which has values
+// from -1 to 1 at RATE. Each column has the mean 0 and the deviation 1.
+pub function rows(sound: [f32], count: i32): f32[] {
+  let x: f64[] = [];
+  let last = 0.0;
+  for value in sound {
+    x = x.append(value as f64 - 0.97 * last);
+    last = value as f64;
+  }
+  let t = tables();
+  let b = bands(count);
+  let made = frames(sound.len());
+  let logs = __alloc_f64(made * count);
+  for f in 0..made {
+    let power = powers(t, x, f * HOP);
+    let at = 0;
+    for band in 0..count {
+      let sum = 0.0;
+      for k in 0..b.counts[band] {
+        sum += power[b.starts[band] + k] * b.weights[at + k];
+      }
+      at += b.counts[band];
+      logs = logs.with(f * count + band, (sum + 0.000000059604644775390625).log());
+    }
+  }
+  return level(logs, made, count);
+}
+
+// The `made` rows `logs` with the mean 0 and the deviation 1 in each of the
+// `count` columns.
+function level(logs: [f64], made: i32, count: i32): f32[] {
+  let out = __alloc_f32(made * count);
+  for band in 0..count {
+    let mean = 0.0;
+    for f in 0..made {
+      mean += logs[f * count + band];
+    }
+    mean /= made.max(1) as f64;
+    let spread = 0.0;
+    for f in 0..made {
+      let d = logs[f * count + band] - mean;
+      spread += d * d;
+    }
+    let deviation = (spread / ((made - 1).max(1) as f64)).sqrt() + 0.00001;
+    for f in 0..made {
+      out = out.with(f * count + band, ((logs[f * count + band] - mean) / deviation) as f32);
+    }
+  }
+  return out;
+}
