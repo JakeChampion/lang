@@ -30,6 +30,7 @@ func paragraphSeeds(testing.TB) [][]byte {
 		"\x17\x60" + word + "\x05\x05" + space + word + "\x05\x01" + space + word + "\x05\x02" + space + word,
 		"\x10\x0c" + word + "\x06\x31" + "\x06\x31" + space + "\x05\x06" + "\x05\x07" + word,
 		"\x00\x00" + word + space + word, "\xff\xff\xff\xff\xff\xff\xff\xff",
+		"\x1a\x46" + word + "\x03\x21" + word + "\x05\x04\x00\x00",
 	} {
 		seeds = append(seeds, []byte(s))
 	}
@@ -49,9 +50,10 @@ const (
 type paraItem struct{ kind, width, stretch, shrink int }
 
 type paraInput struct {
-	items                                                []paraItem
-	widths                                               []int
-	pretolerance, tolerance, linePenalty, adjacent, more int
+	items  []paraItem
+	widths []int
+	// `more` is the emergency stretch, and `first` is the first stretch.
+	pretolerance, tolerance, linePenalty, adjacent, more, first int
 }
 
 // paragraphInput reads an input as the reader does.
@@ -79,6 +81,9 @@ func paragraphInput(in []byte) paraInput {
 	}
 	if bits&64 != 0 {
 		p.linePenalty = 50
+	}
+	if bits&66 == 66 {
+		p.first = 2
 	}
 	for i := 2; i+1 < len(in); i += 2 {
 		kind, v := int(in[i])%8, int(in[i+1])
@@ -201,7 +206,7 @@ func (m paraModel) start(a int) int {
 type paraLine struct{ from, to, badness, class, fill, ratio int }
 
 // line sets the items from the break a to the break b in a place of the
-// width `target`. `more` is the stretch that the third pass adds.
+// width `target`. `more` is the stretch that the pass adds.
 func (m paraModel) line(a, b, target, more int) paraLine {
 	from := m.start(a)
 	l := paraLine{from: from, to: b, class: 2}
@@ -279,17 +284,29 @@ func (m paraModel) target(a int) int {
 
 const paraNone = int(^uint(0) >> 1)
 
+// fourth tells if the paragraph has a fourth pass: the third pass then adds
+// the first stretch only.
+func (m paraModel) fourth() bool { return m.first > 0 && m.first < m.more }
+
+// limits gives the largest badness of a line of a pass, and the stretch
+// that the pass adds to each line.
+func (m paraModel) limits(pass int) (threshold, more int) {
+	switch {
+	case pass == 1:
+		return m.pretolerance, 0
+	case pass == 2:
+		return m.tolerance, 0
+	case pass == 3 && m.fourth():
+		return m.tolerance, m.first
+	}
+	return m.tolerance, m.more
+}
+
 // least gives the least total of demerits of a pass: a search of each pair
 // of breaks, with no list of active breaks. The total is paraNone when no
 // set of lines is in the tolerance.
 func (m paraModel) least(pass int) int {
-	threshold, more := m.tolerance, 0
-	if pass == 1 {
-		threshold = m.pretolerance
-	}
-	if pass == 3 {
-		more = m.more
-	}
+	threshold, more := m.limits(pass)
 	n := len(m.items)
 	// total[b+1][class] is the least total of a path to the break b that
 	// ends with a line of the class.
@@ -349,8 +366,8 @@ func paragraphFault(in []byte, summary string) string {
 		return ""
 	}
 	want, least := 0, paraNone
-	for _, k := range []int{1, 2, 3} {
-		if k == 1 && m.pretolerance < 0 || k == 3 && m.more <= 0 {
+	for _, k := range []int{1, 2, 3, 4} {
+		if k == 1 && m.pretolerance < 0 || k == 3 && m.more <= 0 || k == 4 && !m.fourth() {
 			continue
 		}
 		want = k
@@ -361,13 +378,7 @@ func paragraphFault(in []byte, summary string) string {
 	if pass != want {
 		return fmt.Sprintf("the pass is %d, the model gives %d", pass, want)
 	}
-	threshold, more := m.tolerance, 0
-	if pass == 1 {
-		threshold = m.pretolerance
-	}
-	if pass == 3 {
-		more = m.more
-	}
+	threshold, more := m.limits(pass)
 	a, before, total := -1, 2, 0
 	for _, field := range fields[6:] {
 		var got paraLine
@@ -405,7 +416,7 @@ func paragraphFault(in []byte, summary string) string {
 	}
 	// As in TeX, the last pass gives no demerits to a line that ends at a
 	// forced break when one break only can start it.
-	last := pass == 3 || pass == 2 && m.more <= 0
+	last := pass == 4 || pass == 3 && !m.fourth() || pass == 2 && m.more <= 0
 	if demerits != total && !(last && demerits < total) {
 		return fmt.Sprintf("the lines have a total of %d demerits, the result tells %d", total, demerits)
 	}
@@ -442,7 +453,7 @@ func TestSelfHostStdParagraphSeeds(t *testing.T) {
 			t.Errorf("seed %d: %s", i, fault)
 		}
 	}
-	for _, pass := range []string{"0", "1", "2", "3"} {
+	for _, pass := range []string{"0", "1", "2", "3", "4"} {
 		if passes[pass] == 0 {
 			t.Errorf("no seed gets the pass %s", pass)
 		}

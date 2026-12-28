@@ -1934,7 +1934,7 @@ function paragraph_item(own it: paragraph.Items, k: i32, v: i32): paragraph.Item
 // input.
 function paragraph_options(bits: i32): paragraph.Options {
   let tolerances = [200, 100, 1000, 10000];
-  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 }, active: 0 };
+  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 }, first_stretch: if ((bits & 66) == 66) { 2 } else { 0 }, active: 0 };
 }
 
 // The first byte of an input is the width of a line, and the second byte

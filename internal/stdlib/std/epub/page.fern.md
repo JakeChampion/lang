@@ -84,27 +84,31 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 
 ## Speed
 
-The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 530899 words in 2.7 MB, on 1308 pages.
+The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 532090 words in 3.0 MB, on 1447 pages. Its words come from 20000 different words, and a small number of them are frequent, as in a text of a person.
 
 `bench/css/pages.fern` gives the times. Each time is the least of 12 runs on one x86-64 host on 2026-12-28, with `-O`.
 
 | Step | Book, milliseconds | Novel, milliseconds |
 |---|---|---|
-| The style pass and `flow` | 82 | 24 |
-| `shape` | 33 | 337 |
-| `pages` | 13 | 139 |
-| A new size of the page: `flow`, `shape_again` and `pages` | 32 | 223 |
+| The style pass and `flow` | 71 | 21 |
+| `shape` | 20 | 220 |
+| `pages` | 11 | 79 |
+| A new size of the page: `flow`, `shape_again` and `pages` | 27 | 106 |
 
-Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 158 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
+Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 159 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
 
-| Work on the novel | `std/epub/page`, milliseconds | Chromium 158, milliseconds |
+| Work on the novel | `std/epub/page`, milliseconds | Chromium 159, milliseconds |
 |---|---|---|
-| The first layout | 500 | 374 |
-| The layout for a new width | 223 | 130 |
+| The first layout | 319 | 332 |
+| The layout for a new width | 106 | 119 |
 
-The module is slower than Chromium: 1.3 times for the first layout, and 1.7 times for a new width. The two programs do not do the same work. Chromium ends a line at the last word that fits, and it makes no pages. The module finds the best lines of each paragraph with the algorithm of TeX, and it puts the lines on pages.
+The module is faster than Chromium for the two: it needs 96% of the time for the first layout, and 89% for a new width.
 
-About 90% of the time of `pages` is the line breaker of `std/paragraph`. Text with no hyphenation frequently does not fit the tolerance of TeX in a column of this width. The line breaker then does three passes. Chromium also shapes each different word one time, and `std/typeset` shapes each word of the text. Issue #21492 has the work to pass Chromium.
+The two programs do not do the same work. Chromium ends a line at the last word that fits, and it makes no pages. The module finds the best lines of each paragraph with the algorithm of TeX, and it puts the lines on pages.
+
+About 69% of the first layout is `shape`. It shapes each different word of a font one time, with the store of `std/typeset`. A text with fewer different words needs less time: with 612 different words, a novel of the same length needs 126 milliseconds for `shape`. A font with a rule that joins glyphs over a space does not permit the store. Without the store, `shape` needs 278 milliseconds for the novel.
+
+About 87% of the time of `pages` is the line breaker of `std/paragraph`. Text with no hyphenation frequently does not fit the tolerance of TeX in a column of this width. For 29% of the paragraphs of the novel the line breaker does three passes.
 
 `TestSelfHostStdPageCost` has documents that are made to cost much, with 100000 texts or blocks each. The time stays in proportion to the size for each of them. The memory does also: 100000 paragraphs of one letter need 160 MB.
 
@@ -534,12 +538,16 @@ function (own b: Build) piece(f: Fonts, part: string, from: i32, to: i32, font: 
 
 // `b` with the bytes from `from` to `to` of `part`, which have one script.
 function (own b: Build) covered(f: Fonts, part: string, from: i32, to: i32, order: i32[], tag: string, size: i32): Build {
+  let bytes = part.as_bytes();
   let start = from;
   let current = -1;
   let i = from;
   while (i < to) {
-    let (c, width) = utf8.decode_at(part, i).unwrap_or((0xFFFD, 1));
-    let k = if (stays(f, current, c)) { current } else { font_with(f, order, c) };
+    let (c, width) = if (bytes[i] < 0x80u8) { (bytes[i] as i32, 1) } else { utf8.decode_at(part, i).unwrap_or((0xFFFD, 1)) };
+    // The first font of the order that has the character is the result
+    // with `stays` and without it.
+    let same = current >= 0 && current == order[0] && f.fonts[current].glyph(c) != 0;
+    let k = if (same || stays(f, current, c)) { current } else { font_with(f, order, c) };
     if (k != current && i > start) {
       b = b.piece(f, part, start, i, current, tag, size);
       start = i;
@@ -651,16 +659,16 @@ pub struct Shaped {
 ```fern
 <<shape>>=
 // The lists of `shape` that get one entry for each text.
-struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[] }
+struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[], words: typeset.Words }
 
 // `t` with the text in work of `b` as its last text.
 function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
-  let made = typeset.prepare(b.text, b.faces_in_work(), o);
+  let (made, words) = typeset.prepare_with(b.text, b.faces_in_work(), o, t.words, b.local);
   let used = t.used;
   for k in b.local {
     used = used.append(k);
   }
-  return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()) };
+  return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()), words: words };
 }
 
 function is_justified(a: flow.Align): boolean {
@@ -851,7 +859,7 @@ function (own t: Texts) kept(old: Shaped, k: i32): Texts {
   for j in old.used_from[k]..old.used_from[k + 1] {
     used = used.append(old.used[j]);
   }
-  return Texts { texts: t.texts.append(old.texts[k]), used: used, used_from: t.used_from.append(used.len()) };
+  return Texts { ...t, texts: t.texts.append(old.texts[k]), used: used, used_from: t.used_from.append(used.len()) };
 }
 
 // `w` with the marker of the block `k` of `f`, when it has one.
@@ -916,7 +924,7 @@ function shaped(old: Shaped, same: boolean, f: flow.Flow, fonts: Fonts, natural:
   if (same) {
     start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
   }
-  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0] }, text_of: [], marker_of: [], ends: ends };
+  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0], words: typeset.words() }, text_of: [], marker_of: [], ends: ends };
   for k in 0..f.blocks.len() {
     if (reusable(old, f, same, k)) {
       w = w.block_of(old, f, k);
@@ -1192,7 +1200,10 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
     let (up, down) = s.reach(b.style, b.leading);
     return r.with_row(k, -1, c.left, 0, up, down, units(b.above), start_of(b));
   }
+  // `r` does not hold the lines while the loop adds to them, so that the
+  // list grows in place.
   let all = r.all;
+  r = Rows { ...r, all: [] };
   for j in 0..count {
     let l = lines[j];
     let (up, down) = s.height_of(b, l);

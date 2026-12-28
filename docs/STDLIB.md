@@ -116,12 +116,16 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 `Options.active` is a limit of the count of the breaks that the algorithm keeps, for a paragraph that is not trusted.
 `std/typeset` sets it to 256, and thus its time is in proportion to the size of the text.
 
+`Options.first_stretch` of `std/paragraph` is a smaller stretch that a third pass adds, before the pass with `emergency_stretch`.
+`std/typeset` sets it to one eighth of the width of a line.
+
 `std/linebreak` finds the places where a line of text can break, with the Unicode Line Breaking Algorithm (UAX #14) of Unicode 18.0.0.
 `linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
 `std/linebreak/table` has the tables, which `scripts/gen-linebreak-table.py` makes from the rules and the Unicode Character Database.
 
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
+`typeset.prepare_with` does the same with a store of words, `typeset.words()`, so that a long document shapes each different word one time.
 A text can have boxes for the pictures of a line (`add_box`) and more space after each character (`spaced`).
 `joined` starts the parts in which no line ends.
 `glyphs(line)` gives each glyph of a line and its place.
