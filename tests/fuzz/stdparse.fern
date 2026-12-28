@@ -1768,7 +1768,8 @@ function flow_blocks_hold(f: flow.Flow): boolean {
   let next = 0;
   for b in f.blocks {
     let lengths = b.above + b.left + b.right + b.indent;
-    if (b.from != next || b.to < b.from || b.to > f.runs.len() || b.picture >= f.pictures.len() || lengths - lengths != 0.0) {
+    let places = b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
+    if (b.from != next || b.to < b.from || b.to > f.runs.len() || !places || lengths - lengths != 0.0) {
       return false;
     }
     next = b.to;

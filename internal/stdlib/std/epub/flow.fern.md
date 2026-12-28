@@ -22,7 +22,7 @@ A `Block` is one box that goes below the box before it:
 
 `Block.before` tells if a page can end before the block. `Page`, `LeftPage` and `RightPage` start a new page. `Avoid` keeps the block on the page of the block before it. `Block.whole` asks for all the lines of the block on one page.
 
-`Block.marker` is the marker of a list item, such as `•` or `4.`. It goes before the left edge of the block.
+`Block.marker` is the marker of a list item, such as `•` or `4.`. It goes before the left edge of the block. `Block.style` is the style of the element of the block: the style of the marker.
 
 The runs `Block.from` to `Block.to - 1` of `Flow.runs` are the text of a block. A `Run` is text with one style, from one text node. Its bytes are `Flow.text[Run.from:Run.to]`, and `Flow.part(run)` gives them. `Run.style` is a place in `Flow.styles`: the font, the colour and the decoration of the text. A program makes one face of `std/typeset` for each style that it finds there.
 
@@ -210,7 +210,9 @@ pub enum Hyphens {
 // One box of the flow. `node` is the element that the text is in, or the
 // element of the picture or of the rule. `from` and `to` are places in
 // the runs. The lengths are in CSS pixels. `picture` is a place in the
-// pictures for a `Picture` block, or -1.
+// pictures for a `Picture` block, or -1. `style` is the style of the
+// element of the block: the style of its marker, and its font size is
+// the size that `Times` multiplies for a line with no larger text.
 pub struct Block {
   kind: Kind,
   node: i32,
@@ -230,6 +232,7 @@ pub struct Block {
   hyphens: Hyphens,
   marker: string,
   picture: i32,
+  style: i32,
 }
 
 // Text of one style. `from` and `to` are byte offsets in the text of the
@@ -949,6 +952,11 @@ function table_for(list: Inline[], count: i32): i32[] {
 // `w` with a style for the text of the top element.
 function (own w: Walk) styled(): Walk {
   let at = w.stack.len() - 1;
+  return w.styled_at(at);
+}
+
+// `w` in which the open element `at` has its place in the styles.
+function (own w: Walk) styled_at(at: i32): Walk {
   let f = w.stack[at];
   if (f.style >= 0) {
     return w;
@@ -1173,7 +1181,9 @@ function leading_of(f: Frame): Leading {
 // `w` with a block of the kind `kind` for the runs from `from`. The
 // block takes the space and the break that wait, and the marker.
 function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): Walk {
-  let c = w.stack[w.top().cont];
+  let at = w.top().cont;
+  w = w.styled_at(at);
+  let c = w.stack[at];
   let inside = c.whole >= 0 && w.blocks.len() > c.whole;
   let b = Block {
     kind: kind,
@@ -1194,6 +1204,7 @@ function (own w: Walk) emitted(kind: Kind, node: i32, from: i32, picture: i32): 
     hyphens: if (c.hyphens == 1) { Automatic } else if (c.hyphens == 2) { Never } else { Manual },
     marker: w.marker,
     picture: picture,
+    style: c.style,
   };
   return Walk { ...w, blocks: w.blocks.append(b), pos: 0.0, neg: 0.0, solid: 0.0, brk: 0, marker: "", marked: -1 };
 }
