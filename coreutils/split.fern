@@ -9,6 +9,7 @@ import "./lib/gnu";
 import "./lib/signals";
 import "std/rand";
 import "std/signal";
+import "std/terminal";
 
 function opt_bytes(): i32 {
   return 1;
@@ -1171,7 +1172,7 @@ function out_verbose(own o: Out, name: string): Out {
     line = "executing with FILE=" + gnu.quotef(name);
   }
   let so = gnu.put(o.so, line + "\n");
-  if (o.s.filter && !isatty(1)) {
+  if (o.s.filter && !terminal.is_terminal(1)) {
     return Out { ...o, so: so };
   }
   return Out { ...o, so: gnu.flush(so) };

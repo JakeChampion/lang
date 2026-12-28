@@ -1,6 +1,7 @@
 import "std/errno";
 import "./lib/gnu";
 import "std/signal";
+import "std/terminal";
 
 function sig_hup(): i32 {
   return 1;
@@ -149,9 +150,9 @@ pub function main(): i32 {
     gnu.die_usage("missing operand", internal_failure());
   }
 
-  let tty_in = isatty(0);
-  let tty_out = isatty(1);
-  let tty_err = isatty(2);
+  let tty_in = terminal.is_terminal(0);
+  let tty_out = terminal.is_terminal(1);
+  let tty_err = terminal.is_terminal(2);
 
   let ri = signal.ignore(sig_hup());
   if (ri < 0) {

@@ -1,6 +1,7 @@
 import "core/map";
 import "std/string";
 import "std/array";
+import "std/terminal";
 import "./lib/gnu";
 
 function help_text(): string {
@@ -78,7 +79,7 @@ pub function main(): i32 {
   let operands = g.operands();
   let qstyle = 0;
   let quoted_out = false;
-  if (!zero && (operands.len() == 0 || isatty(1))) {
+  if (!zero && (operands.len() == 0 || terminal.is_terminal(1))) {
     qstyle = gnu.quoting_style_from_env_with(3);
     quoted_out = qstyle != 0;
   }
