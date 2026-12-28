@@ -15924,9 +15924,12 @@ function mx_settle_struct_arms(types: typeinfo.Type[], exprs: ast.Expr[], want: 
   if (types.len() != exprs.len()) {
     return types;
   }
+  // An arm takes the first type that it yields to, so a repeated type has no effect.
   let targets: typeinfo.Type[] = [want];
   for t in types {
-    targets = targets.append(t);
+    if (!targets.drop(1).any((u: typeinfo.Type): boolean => asteq.same_type(t, u))) {
+      targets = targets.append(t);
+    }
   }
   let out: typeinfo.Type[] = [];
   for i in 0..types.len() {
@@ -16353,29 +16356,26 @@ function mx_body_result_types(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): 
 }
 
 function mx_body_result_exprs(body: ast.Stmt[]): ast.Expr[] {
-  let out: ast.Expr[] = [];
+  return with_body_results([], body);
+}
+
+function with_body_results(own out: ast.Expr[], body: ast.Stmt[]): ast.Expr[] {
   if (!mx_branch_yields(body)) {
     return out;
   }
   match (body[body.len() - 1]) {
     ast.StmtReturn(r) => {
       if let Some(inner) = nested_branch_value(r.value) {
-        return mx_body_result_exprs(inner.body);
+        return with_body_results(out, inner.body);
       }
       return out.append(r.value);
     },
     ast.StmtIf(f) => {
-      out = mx_body_result_exprs(f.then_body);
-      for e in mx_body_result_exprs(f.else_body) {
-        out = out.append(e);
-      }
-      return out;
+      return with_body_results(with_body_results(out, f.then_body), f.else_body);
     },
     ast.StmtMatch(m) => {
       for arm in m.arms {
-        for e in mx_body_result_exprs(arm.body) {
-          out = out.append(e);
-        }
+        out = with_body_results(out, arm.body);
       }
       return out;
     },
