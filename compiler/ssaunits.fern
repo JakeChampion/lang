@@ -1999,17 +1999,46 @@ function reads(a: ssasem.Analysis, arg: i32, w: i32): boolean {
   return false;
 }
 
-function read_after_direct(a: ssasem.Analysis, direct: ssalive.Flow, bi: i32, pos: i32, v: i32): boolean {
-  if (ssalive.live_out_has(direct, bi, v) || ssasem.read_after(a.uses, bi, pos, v)) {
-    return true;
+// The last read of each value in one block: block[v] is the block, and at[v]
+// is the position. A read of a value is also a read of its parents.
+struct LastReads { block: i32[], at: i32[] }
+
+function no_last_reads(nvals: i32): LastReads {
+  let none: i32[] = [];
+  for v in 0..nvals {
+    none = none.append(-1);
   }
-  for k in a.anchored.start[v]..a.anchored.start[v + 1] {
-    let w = a.anchored.at[k];
-    if (util.has_i32(a.parents[w], v) && ssasem.read_after(a.uses, bi, pos, w)) {
-      return true;
+  return LastReads { block: none, at: __alloc_i32(nvals) };
+}
+
+function (own r: LastReads) read_at(parents: i32[][], u: i32, bi: i32, pos: i32): LastReads {
+  let LastReads { block: blocks, at } = r;
+  if (u >= 0) {
+    blocks = blocks.with(u, bi);
+    at = at.with(u, pos);
+    for v in parents[u] {
+      blocks = blocks.with(v, bi);
+      at = at.with(v, pos);
     }
   }
-  return false;
+  return LastReads { block: blocks, at: at };
+}
+
+// r with the reads of the block bi of f.
+function (own r: LastReads) of_block(f: ssasem.Func, parents: i32[][], bi: i32): LastReads {
+  let b = f.graph.blocks[bi];
+  let pos = 0;
+  for ins in b.insts {
+    for u in ins.args {
+      r = r.read_at(parents, u, bi, pos);
+    }
+    pos += 1;
+  }
+  return r.read_at(parents, ssa.term_operand(b.term), bi, pos);
+}
+
+function (r: LastReads) after(bi: i32, pos: i32, v: i32): boolean {
+  return r.block[v] == bi && r.at[v] > pos;
 }
 
 function other_field_get(ins: ssa.SInst, root: i32, field: i32): boolean {
@@ -2435,12 +2464,14 @@ function holds_settled(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], fl
 struct Flows { direct: ssalive.Flow, bare: ssalive.Flow, firm: boolean[] }
 
 function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: boolean[], owned: boolean[], own out: boolean[], sup: SupplyTable): boolean[] {
+  let last = no_last_reads(f.graph.nvals);
   for bi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[bi];
+    last = last.of_block(f, a.parents, bi);
     for pos in 0..b.insts.len() {
       let ins = b.insts[pos];
       if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI) {
-        out = hold_at(f, a, defs, flows, consumed, owned, out, ins, bi, pos, sup.at(bi, pos));
+        out = hold_at(f, a, defs, flows, last, consumed, owned, out, ins, bi, pos, sup.at(bi, pos));
       }
     }
     out = hold_along(f, a, defs, owned, flows, out, b, bi);
@@ -2448,7 +2479,7 @@ function hold_pass(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows:
   return out;
 }
 
-function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, consumed: boolean[], owned: boolean[], own out: boolean[], ins: ssa.SInst, bi: i32, pos: i32, supplies: Supply[]): boolean[] {
+function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: Flows, last: LastReads, consumed: boolean[], owned: boolean[], own out: boolean[], ins: ssa.SInst, bi: i32, pos: i32, supplies: Supply[]): boolean[] {
   for got in supplies {
     if (owned[got.value] || out[got.value]) {
       let past = outliving(f, a, defs, owned, out, flows, got.value, bi, pos, -1, ins.args);
@@ -2473,7 +2504,7 @@ function hold_at(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], flows: F
       k += 1;
     }
   }
-  for v in dying_reads(f, a, flows.direct, owned, out, supplies, bi, pos) {
+  for v in dying_reads(f, a, flows.direct, last, owned, out, supplies, bi, pos) {
     if (v == donor) {
       continue;
     }
@@ -2532,25 +2563,25 @@ pub function count_true(flags: boolean[]): i32 {
   return n;
 }
 
-function dying_reads(f: ssasem.Func, a: ssasem.Analysis, direct: ssalive.Flow, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32): i32[] {
+function dying_reads(f: ssasem.Func, a: ssasem.Analysis, direct: ssalive.Flow, last: LastReads, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32): i32[] {
   let out: i32[] = [];
   for u in f.graph.blocks[bi].insts[pos].args {
     if (u < 0) {
       continue;
     }
     for v in a.parents[u] {
-      out = dying_read(a, direct, owned, held, supplies, bi, pos, v, out);
+      out = dying_read(direct, last, owned, held, supplies, bi, pos, v, out);
     }
-    out = dying_read(a, direct, owned, held, supplies, bi, pos, u, out);
+    out = dying_read(direct, last, owned, held, supplies, bi, pos, u, out);
   }
   return out;
 }
 
-function dying_read(a: ssasem.Analysis, direct: ssalive.Flow, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32, v: i32, own out: i32[]): i32[] {
+function dying_read(direct: ssalive.Flow, last: LastReads, owned: boolean[], held: boolean[], supplies: Supply[], bi: i32, pos: i32, v: i32, own out: i32[]): i32[] {
   if (!(owned[v] || held[v]) || util.has_i32(out, v) || supplied(supplies, v)) {
     return out;
   }
-  if (!read_after_direct(a, direct, bi, pos, v)) {
+  if (!ssalive.live_out_has(direct, bi, v) && !last.after(bi, pos, v)) {
     out = out.append(v);
   }
   return out;
