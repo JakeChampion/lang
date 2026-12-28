@@ -1,0 +1,211 @@
+// Tests of the painter of a page, on a frame in memory, with the Roboto
+// fonts of the paper app.
+import "std/android/draw";
+import "std/epub/page";
+import "std/option";
+import "std/result";
+import "std/test";
+import "std/truetype";
+import "std/zip";
+import "./book";
+import "./paint";
+import "./sample";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function font_of(name: string): truetype.Font {
+  let Some(f) = truetype.parse(read_file_bytes(font_dir() + "/" + name).unwrap_or([])) else {
+    exit(90);
+  };
+  return f;
+}
+
+function fonts(): page.Fonts {
+  return page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto");
+}
+
+const WIDTH: i32 = 200;
+
+const HEIGHT: i32 = 300;
+
+function view(): book.View {
+  return book.View { width: WIDTH as f64, height: HEIGHT as f64 };
+}
+
+function file(name: string, text: string): zip.File {
+  return zip.File { name: name, data: text.bytes() };
+}
+
+// A book with one document, which has the style sheet `sheet` and the
+// body `body`.
+function one(sheet: string, body: string): book.Reading {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
+    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>";
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+    file("book.opf", package),
+    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>body { font-family: serif; margin: 0 } p { margin: 0 } " + sheet + "</style></head><body>" + body + "</body></html>"),
+  ];
+  let Ok(r) = book.open(zip.write(files).unwrap_or([]), fonts(), view()) else {
+    exit(91);
+  };
+  return r;
+}
+
+// What a frame has after the painter drew a page on paper. `ink` is the
+// count of the pixels that are not paper, and the box has those pixels.
+// `found` is the count of the pixels of the colour `find`, and `run` is
+// the most such pixels next to each other in one row.
+struct Seen { ink: i32, left: i32, top: i32, right: i32, bottom: i32, found: i32, run: i32, kept: i32, bytes: u8[] }
+
+function seen(r: book.Reading, k: i32, scale: f64, find: i32): Seen {
+  let w = (WIDTH as f64 * scale) as i32;
+  let h = (HEIGHT as f64 * scale) as i32;
+  let theme = paint.day();
+  let fr = draw.offscreen(w, h);
+  fr.fill(0, 0, w, h, theme.paper);
+  let p = paint.new(scale, theme).page(fr, r.chapter, k, 0, 0);
+  let s = Seen { ink: 0, left: w, top: h, right: -1, bottom: -1, found: 0, run: 0, kept: p.kept(), bytes: fr.bytes() };
+  for y in 0..h {
+    let run = 0;
+    for x in 0..w {
+      let v = fr.pixel(x, y);
+      if (v != theme.paper) {
+        s = Seen { ...s, ink: s.ink + 1, left: s.left.min(x), top: s.top.min(y), right: s.right.max(x), bottom: s.bottom.max(y) };
+      }
+      run = if (v == find) { run + 1 } else { 0 };
+      s = Seen { ...s, found: s.found + (if (v == find) { 1 } else { 0 }), run: s.run.max(run) };
+    }
+  }
+  draw.release(fr);
+  return s;
+}
+
+const NONE: i32 = 0x123456;
+
+// The letters of a line are in the column, from its left edge, and the
+// first line is at the top.
+function test_text(): test.TestOutcome {
+  let r = one("", "<p>Hxxxxxxxxxxxxxxxxx</p>");
+  let s = seen(r, 0, 1.0, paint.day().ink);
+  let empty = seen(one("", ""), 0, 1.0, NONE);
+  return all_of([
+    test.assert_gt(s.ink, 200),
+    test.assert_gt(s.found, 20),
+    test.assert_le(s.left, 2),
+    test.assert_gt(s.right, 100),
+    test.assert_lt(s.right, WIDTH),
+    test.assert_ge(s.top, 2),
+    test.assert_lt(s.bottom, 22),
+    test.assert_gt(s.kept, 1),
+    test.assert_eq(empty.ink, 0),
+  ]);
+}
+
+// A second painter gives the same pixels, and a page that the chapter
+// does not have gives no pixel.
+function test_again(): test.TestOutcome {
+  let r = one("", "<p>The same text two times.</p>");
+  let a = seen(r, 0, 1.0, NONE);
+  let b = seen(r, 0, 1.0, NONE);
+  return all_of([
+    test.assert_true(a.bytes == b.bytes),
+    test.assert_eq(a.kept, b.kept),
+    test.assert_eq(seen(r, 1, 1.0, NONE).ink, 0),
+    test.assert_eq(seen(r, -1, 1.0, NONE).ink, 0),
+  ]);
+}
+
+// At two pixels for each CSS pixel, the text has two times the size.
+function test_scale(): test.TestOutcome {
+  let r = one("", "<p>Hxxxxxxxxx</p><p>Hxxxx</p>");
+  let a = seen(r, 0, 1.0, NONE);
+  let b = seen(r, 0, 2.0, NONE);
+  return all_of([
+    test.assert_ge(b.right, 2 * a.right - 2),
+    test.assert_le(b.right, 2 * a.right + 3),
+    test.assert_ge(b.bottom, 2 * a.bottom - 2),
+    test.assert_le(b.bottom, 2 * a.bottom + 3),
+    test.assert_gt(b.ink, 2 * a.ink),
+  ]);
+}
+
+// Text with a colour has that colour, and a line below a text is as long
+// as the text.
+function test_colours(): test.TestOutcome {
+  let blue = draw.rgb(0, 0, 255);
+  let plain = seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
+  let lined = seen(one("p { color: #00f; text-decoration: underline }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
+  let struck = seen(one("p { color: #00f; text-decoration: line-through }", "<p>xxxxxxxxxx</p>"), 0, 2.0, blue);
+  return all_of([
+    test.assert_gt(plain.found, 50),
+    test.assert_lt(plain.run, 12),
+    test.assert_eq(seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, paint.day().ink).found, 0),
+    test.assert_ge(lined.run, lined.right - lined.left),
+    test.assert_gt(lined.bottom, plain.bottom),
+    test.assert_ge(struck.run, struck.right - struck.left),
+    test.assert_eq(struck.bottom, plain.bottom),
+  ]);
+}
+
+// A rule is a line as wide as the column.
+function test_rule(): test.TestOutcome {
+  let s = seen(one("hr { margin: 10px 0 }", "<hr/>"), 0, 1.0, paint.day().ink);
+  return all_of([
+    test.assert_eq(s.ink, WIDTH),
+    test.assert_eq(s.run, WIDTH),
+    test.assert_eq(s.top, 10),
+    test.assert_eq(s.bottom, 10),
+  ]);
+}
+
+// The mark of the sample book is a picture of 48 pixels that shows at 24
+// CSS pixels, in the centre of its line.
+function test_picture(): test.TestOutcome {
+  let Ok(first) = book.open(sample.book(), fonts(), view()) else {
+    return test.fail("the sample book does not open");
+  };
+  let r = first.at_entry(2).previous();
+  let gray = draw.rgb(0x33, 0x44, 0x55);
+  let s = seen(r, r.page, 2.0, gray);
+  let middle = WIDTH;
+  let found = 0;
+  let w = WIDTH * 2;
+  for at in 0..s.bytes.len() / 4 {
+    let x = at % w;
+    if (s.bytes[at * 4] == 0x33u8 && s.bytes[at * 4 + 1] == 0x44u8 && s.bytes[at * 4 + 2] == 0x55u8 && (x - middle).abs() < 26) {
+      found += 1;
+    }
+  }
+  return all_of([
+    test.assert_eq(r.chapter.spine, 1),
+    test.assert_gt(s.found, 400),
+    test.assert_eq(found, s.found),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/read paint");
+  r = r.it("the text of a line", test_text);
+  r = r.it("the same page two times", test_again);
+  r = r.it("two pixels for each CSS pixel", test_scale);
+  r = r.it("colours and lines", test_colours);
+  r = r.it("a rule", test_rule);
+  r = r.it("a picture", test_picture);
+  return r.finish();
+}

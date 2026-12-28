@@ -275,6 +275,7 @@ jobs:
           ./bin/fern -apk dist/apk/fern-shooter.apk -apk-key "$key" examples/android/shooter/app.fern
           ./bin/fern -apk dist/apk/fern-gb.apk -apk-key "$key" examples/android/gb/app.fern
           ./bin/fern -apk dist/apk/fern-scan.apk -apk-key "$key" examples/android/scan/app.fern
+          ./bin/fern -apk dist/apk/fern-read.apk -apk-key "$key" examples/android/read/app.fern
           ./bin/fern -apk dist/apk/fern-terminal.apk -apk-key "$key" examples/android/terminal/app.fern
           ./bin/fern -apk dist/apk/fern-story-deck.apk -apk-key "$key" examples/android/yoto/app.fern
           ./bin/fern -apk dist/apk/fern-ask.apk -apk-key "$key" examples/android/ask/app.fern
@@ -429,6 +430,7 @@ jobs:
             | Shooter, a ship and waves of foes   | `fern-shooter.apk`     |
             | GB, an emulator of a game console   | `fern-gb.apk`          |
             | A scanner of codes and documents    | `fern-scan.apk`        |
+            | A reader of EPUB books              | `fern-read.apk`        |
             | A language model on the phone       | `fern-ask.apk`         |
             | A keyboard with voice-to-text       | `fern-dictate.apk`     |
             | Stopwatch                           | `fern-stopwatch.apk`   |

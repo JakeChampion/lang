@@ -888,7 +888,18 @@ count, the input holds that count under each value of the token. A walk of
 another token then seeds its stub edge with that count (`agreed_inputs`).
 Thus a join whose inputs two tokens decide is proved, and the walks run a
 second time when a seed changes (`TestSelfHostRcCertifyJoinOfTwoTokens`). A finding is a definite violation: a unit
-spent that the frame does not hold, or a unit it holds when it returns.
+spent that the frame does not hold, a unit it holds when it returns, or a read
+of a box after its last release.
+
+The certifier checks the reads of each box whose first unit the frame holds
+(`read_box`). A load, a store into the box and a call that borrows the box are
+reads. A read where the frame released each unit is a finding. A phi that
+holds no unit lends the boxes of its inputs. Thus each input that such a phi
+reads must hold a unit on its edge (`read_phis`). A release of the last unit
+of an input is also a finding when a read through the phi follows it
+(`lent_after`). A box that the frame moves into a callee, a box or a phi is
+not checked, because its new holder can keep it alive (`shares`). A value that
+a token decides is checked under each value of the token (`all_spent`).
 
 Every compile certifies every function it emits, through a memo keyed by a
 128-bit digest of the function's ops, contract and callee contracts

@@ -511,7 +511,7 @@ function picked(m: Model, text: string): (Model, Effect[]) {
     // The result of an expression goes after its "=", and teaches no word.
     return (Model { ...m, sum: "" }, [Type(text)]);
   }
-  let after = Model { ...m, shift: false, notice: "", word: "", before: then(m.before, text), spaced: true, gap: false, alts: [], swiped: 0 };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: then(m.before, text), spaced: true, gap: false, alts: [], swiped: 0, undo: "", undo_len: 0 };
   if (m.swiped > 0) {
     // One of the other words of a swipe takes the place of its word, which
     // the person did not mean.
@@ -537,7 +537,7 @@ function swiped(m: Model, words: string[]): (Model, Effect[]) {
   let lead = if (m.word.len() > 0) { " " } else { "" };
   let from = if (m.word.len() > 0) { Model { ...m, before: then(m.before, m.word) } } else { m };
   let text = lead + forms[0] + " ";
-  let after = Model { ...m, shift: false, notice: "", word: "", before: then(from.before, forms[0]), from: from.before, spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1, tail: forms[0] + " " };
+  let after = Model { ...m, shift: false, notice: "", word: "", before: then(from.before, forms[0]), from: from.before, spaced: true, alts: forms.slice(1, forms.len()), swiped: transcript.units(forms[0]) + 1, undo: "", undo_len: 0, tail: forms[0] + " " };
   return (after, [Type(text)].concat(learnt(m, m.word)).concat(learnt(from, forms[0])));
 }
 

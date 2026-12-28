@@ -306,6 +306,21 @@ function test_hidden(): test.TestOutcome {
   ]);
 }
 
+// The language of each run of the body `body`, in a document whose
+// language is `tag`.
+function languages(tag: string, body: string): string {
+  let Ok(d) = xml.parse(HEAD + body + TAIL) else {
+    return "no document";
+  };
+  let st = css.styler(css.screen(400.0, 600.0)).add(flow.sheet(), css.Agent);
+  let f = flow.flow(d, st.style(d), flow.options(400.0).in_language(tag));
+  let out = "";
+  for r in f.runs {
+    out += f.part(r) + "=" + f.styles[r.style].lang + "|";
+  }
+  return out;
+}
+
 function test_styles(): test.TestOutcome {
   return all_of([
     test.assert_eq(styles("", "<p>a<b>b</b><i>c</i><code>d</code><small>e</small><sup>f<sub>g</sub></sup><u>h<s>i</s></u><a href='x'>j</a><big>k</big></p><h1>l</h1>"), "a= 16 400  0,0,0,255 0 0 |b= 16 700  0,0,0,255 0 0 |c= 16 400 i 0,0,0,255 0 0 |d=monospace 16 400  0,0,0,255 0 0 |e= 13.33 400  0,0,0,255 0 0 |f= 13.33 400  0,0,0,255 1 0 |g= 11.11 400  0,0,0,255 0 0 |h= 16 400 u 0,0,0,255 0 0 |i= 16 400 us 0,0,0,255 0 0 |j= 16 400 u 0,0,238,255 0 0 |k= 19.2 400  0,0,0,255 0 0 |l= 32 700  0,0,0,255 0 0 |12"),
@@ -313,6 +328,8 @@ function test_styles(): test.TestOutcome {
     test.assert_eq(styles("", "<p lang='en'>a<span xml:lang='fr'>b<i>c</i></span><span lang='en'>d</span></p><p>e</p>"), "a= 16 400  0,0,0,255 0 0 en|b= 16 400  0,0,0,255 0 0 fr|c= 16 400 i 0,0,0,255 0 0 fr|d= 16 400  0,0,0,255 0 0 en|e= 16 400  0,0,0,255 0 0 |4"),
     test.assert_eq(styles("b{font-weight:bold} .x{color:black}", "<p>a<b>b</b>c<b>d</b><span>e</span><span class='x'>f</span></p><p>g<b>h</b></p>"), "a= 16 400  0,0,0,255 0 0 |b= 16 700  0,0,0,255 0 0 |c= 16 400  0,0,0,255 0 0 |d= 16 700  0,0,0,255 0 0 |e= 16 400  0,0,0,255 0 0 |f= 16 400  0,0,0,255 0 0 |g= 16 400  0,0,0,255 0 0 |h= 16 700  0,0,0,255 0 0 |2"),
     test.assert_eq(styles("p{white-space:pre;text-decoration:underline line-through} span{font-weight:0;font-weight:500.5;font-size:150%;vertical-align:super}", "<p>a<span>b</span></p>"), "a= 16 400 usn 0,0,0,255 0 0 |b= 24 500 usn 0,0,0,255 1 0 |2"),
+    test.assert_eq(languages("de", "<p>a<span lang='fr'>b</span>c</p><p lang=''>d</p><p xml:lang='en'>e</p>"), "a=de|b=fr|c=de|d=|e=en|"),
+    test.assert_eq(languages("", "<p>a<span lang='fr'>b</span></p>"), "a=|b=fr|"),
   ]);
 }
 

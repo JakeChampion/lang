@@ -304,6 +304,8 @@ pub struct Page {
   // The number of the texts that the page asked the model for. Each text
   // gets a different seed, so a second answer to a question is different.
   asks: i32,
+  // The person stopped the text that the model writes.
+  halted: boolean,
   // True when the model writes no thoughts.
   fast: boolean,
   // The next questions that the model wrote for the answer of the moment
@@ -414,7 +416,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -2123,7 +2125,7 @@ function without_model(own p: Page, phase: i32, note: string): Page {
   if let Some(m) = p.model {
     let _ = m.stop();
   }
-  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "" };
+  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "", halted: false };
 }
 
 // Starts a worker that copies the file that another app gave.
@@ -2258,7 +2260,7 @@ function cancel(own p: Page): Page {
   if (p.phase == SEARCHING) {
     return Page { ...p, phase: READY, note: NOTE_CANCELLED, mine: false, figures: figures_of(p) + peak_of(p.model) };
   }
-  return Page { ...p, model: helper.cancelled(p.model) };
+  return Page { ...p, model: helper.cancelled(p.model), halted: true };
 }
 
 // The megabytes of `bytes`.
@@ -2531,11 +2533,33 @@ function hint_heard(own p: Page, e: session.Event): (Page, boolean) {
   }
 }
 
+// The event `e` of a text that the person stopped. The model can end the
+// text, or fail, before it reads the stop. That end is also a stop, so the
+// page does not ask for the next part of the work.
+function after_stop(e: session.Event): session.Event {
+  return match (e) {
+    session.Ended(_, rest) => session.Ended(session.Cancelled, rest),
+    session.Failed(_) => session.Ended(session.Cancelled, ""),
+    _ => e,
+  };
+}
+
 // The page after the event `e` of the model.
 function heard(own p: Page, e: session.Event): (Page, boolean) {
   if (p.hinting) {
     return hint_heard(p, e);
   }
+  if (p.halted) {
+    let last = after_stop(e);
+    if let session.Ended(_, _) = last {
+      return told_by(Page { ...p, halted: false }, last);
+    }
+  }
+  return told_by(p, e);
+}
+
+// `heard` for an event that is not about the next questions.
+function told_by(own p: Page, e: session.Event): (Page, boolean) {
   match (e) {
     session.Token(_, text) => {
       if (p.phase == SUMMARIZING || p.phase == NOTING) {
