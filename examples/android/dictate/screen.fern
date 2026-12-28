@@ -476,8 +476,8 @@ pub function words_button(w: i32, h: i32): look.Rect {
 pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
 
 // Draws the page of the speech models: a card for each model, with its
-// name and size, its state, its licence, language and version, two lines
-// at most about a download or a test, and its buttons. The state of the model in use has the color of a value.
+// name and size, its state, its licence, language and version, three
+// lines at most about a download or a test, and its buttons. The state of the model in use has the color of a value.
 pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
   let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Speech models", look.ink());
@@ -491,8 +491,7 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
     notes = notes.append(card.about).concat(card.note.split("\n"));
   }
   let px = fitted(fs, heads, row * 4 / 5, room);
-  let line = row / 2;
-  let small = fitted(fs, notes, line * 9 / 10, room);
+  let small = fitted(fs, notes, models.line_rect(first, 0).h * 9 / 10, room);
   for k in 0..cards.len() {
     let card = cards[k];
     let r = models.card_rect(f.width, f.height, k);
@@ -505,10 +504,9 @@ pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, car
       let color = if (card.used) { look.red() } else if (card.there) { look.ink() } else { look.muted() };
       at = line_in(at, f, fs, look.Rect { x: top.x + room - wide, y: top.y, w: wide, h: row }, state, px, color);
     }
-    let y = top.y + row;
-    for words in [card.about].concat(card.note.split("\n")) {
-      at = line_in(at, f, fs, look.Rect { x: top.x, y: y, w: room, h: line }, words, small, look.muted());
-      y += line;
+    let lines = [card.about].concat(card.note.split("\n"));
+    for n in 0..lines.len() {
+      at = line_in(at, f, fs, models.line_rect(r, n), lines[n], small, look.muted());
     }
     let (test, change) = models.card_buttons(f.width, f.height, k);
     if (card.there) {

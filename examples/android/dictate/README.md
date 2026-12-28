@@ -412,7 +412,7 @@ The encoder has two times: its embedder and its layers.
 The decoder has two times: its set-up and its tokens.
 The last time is the full time of the text.
 
-A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. The second line of a test is about this part.
+A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. The other two lines of a test are about this part.
 
 - `Longest wait` is the longest wait from a sound to a text that has it. After it come the place in the speech, the four parts of that text and its full time.
 - `End` is the wait from the end of the speech to the last text. The four parts of the last text are after it.

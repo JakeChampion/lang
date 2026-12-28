@@ -525,12 +525,13 @@ function test_models_page(): test.TestOutcome {
       let card = models.card_rect(w, h, k);
       let (test, change) = models.card_buttons(w, h, k);
       let reds = count(f, card, look.red());
-      out = out.concat([card.y + card.h <= back.y, change.y + change.h <= card.y + card.h, test.x + test.w < change.x, reds > 0 == cards[k].used, count(f, change, look.ink()) > 0, count(f, test, look.ink()) > 0 == cards[k].there]);
+      let low = models.line_rect(card, cards[k].note.split("\n").len());
+      out = out.concat([card.y + card.h <= back.y, change.y + change.h <= card.y + card.h, test.x + test.w < change.x, reds > 0 == cards[k].used, count(f, change, look.ink()) > 0, count(f, test, look.ink()) > 0 == cards[k].there, low.y + low.h <= test.y]);
     }
     out = out.append(count(f, back, look.ink()) > 0);
     draw.release(f);
   }
-  return test.assert_eq(score(out), "57 of 57");
+  return test.assert_eq(score(out), "66 of 66");
 }
 
 // The light theme has the background and the keys in the places of the

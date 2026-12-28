@@ -45,7 +45,7 @@ function test_lines(): test.TestOutcome {
   let all = cards();
   let off = models.Card { ...all[0], used: false };
   let got = [models.title(all[0]), models.state(all[0]), models.state(off), models.state(all[1]), models.result(200i64, 3249i64, 1851i64, [155, 1604, 250, 1100], models.Live { worst: models.Wait { ms: 2654i64, at_ms: 3120i64, took_ms: 1702i64, parts: [40, 1200, 90, 330] }, last_ms: 688i64, parts: [20, 300, 40, 328] }), models.result(200i64, 3249i64, 1851i64, [155, 1604, 250, 1100], models.no_live()), models.result(0i64, 40i64, 12060i64, [], models.no_live())];
-  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s\nLongest wait 2.65 at 3.1: 0.04 1.20 0.09 0.33, all 1.70. End 0.69: 0.02 0.30 0.04 0.33|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
+  return test.assert_eq(got.join("|"), "Tiny, 178 MB|In use|On the phone|Not on the phone|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s\nLongest wait 2.65 at 3.1: 0.04 1.20 0.09 0.33, all 1.70\nEnd 0.69: 0.02 0.30 0.04 0.33|Load 1.6. Encoder 0.16 1.60, decoder 0.25 1.10. All 1.9 s|Load 0.0 s. All 12.1 s");
 }
 
 function test_arrived(): test.TestOutcome {
