@@ -14,19 +14,13 @@ import "./typeinfo";
 import "./util";
 import "./optbisect";
 import "./passing";
+import "core/cmp";
 import "std/string";
 
-pub function retain_unit(): i32 {
-  return 1;
-}
-
-pub function move_unit(): i32 {
-  return 2;
-}
-
-pub function steal_unit(): i32 {
-  return 3;
-}
+// How a step gives a unit of `value` to its slot. The plan decides each supply:
+// the replay refuses one that is Undecided.
+@derive(cmp.Eq)
+pub enum Transfer { Undecided, Retain, Move, Steal }
 
 pub function entry_point(): i32 {
   return -1;
@@ -40,7 +34,7 @@ pub function edge_point(): i32 {
   return -3;
 }
 
-pub struct Supply { value: i32, slot: i32, mode: i32 }
+pub struct Supply { value: i32, slot: i32, mode: Transfer }
 
 pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops: i32[], hand_roots: i32[], hand_fields: i32[] }
 
@@ -968,7 +962,7 @@ pub function part_read(kind: i32): boolean {
 function view_retain_error(f: ssasem.Func, steps: Step[], literal: boolean[], defs: ssa.SInst[]): string {
   for s in steps {
     for item in s.supplies {
-      if (item.mode == retain_unit() && ssasem.is_view(f.values[item.value]) && !retagged_string(f, defs, item.value) && !literal[item.value]) {
+      if (item.mode == Retain && ssasem.is_view(f.values[item.value]) && !retagged_string(f, defs, item.value) && !literal[item.value]) {
         return "a view is lent, never retained";
       }
     }
@@ -1026,7 +1020,7 @@ function operation_supplies(f: ssasem.Func, ins: ssa.SInst): Supply[] {
   }
   for i in 0..counted.len() {
     if (counted[i]) {
-      out = out.append(Supply { value: ins.args[i], slot: i, mode: 0 });
+      out = out.append(Supply { value: ins.args[i], slot: i, mode: Undecided });
     }
   }
   return out;
@@ -1142,7 +1136,7 @@ function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
 // A function that lends its result returns it with no unit.
 function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: boolean): Supply[] {
   if (!lent && b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && ssasem.counted(f, f.values[b.term.value])) {
-    return [Supply { value: b.term.value, slot: 0, mode: 0 }];
+    return [Supply { value: b.term.value, slot: 0, mode: Undecided }];
   }
   return [];
 }
@@ -1157,7 +1151,7 @@ function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: boolean[])
   let i = 0;
   for ins in succ.insts {
     if (ins.kind_tag == ssa.PHI && owned[ins.result]) {
-      out = out.append(Supply { value: ins.args[pi], slot: i, mode: 0 });
+      out = out.append(Supply { value: ins.args[pi], slot: i, mode: Undecided });
     }
     i += 1;
   }
@@ -3308,13 +3302,13 @@ function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: 
   let i = 0;
   while (i < out.len()) {
     let v = out[i].value;
-    if (out[i].mode == retain_unit() && defs[v].kind_tag == ssasem.record_get() && !owned[v] && occurrences(ins.args, v) == 1) {
+    if (out[i].mode == Retain && defs[v].kind_tag == ssasem.record_get() && !owned[v] && occurrences(ins.args, v) == 1) {
       let root = projection_root(f, a, owned, defs, bi, pos, v);
       if (root < 0) {
         root = taken_record_root(f, a, payloads, defs, bi, pos, v);
       }
       if (root >= 0 && owned[root]) {
-        out = out.with(i, Supply { ...out[i], mode: steal_unit() });
+        out = out.with(i, Supply { ...out[i], mode: Steal });
       }
     }
     i += 1;
@@ -3366,9 +3360,9 @@ function choose_ids(s: Step, supplies: Supply[], dead: i32[], owned: boolean[], 
   while (i >= 0) {
     let item = selected[i];
     let unit = supplied_unit(owned, ids, item.value);
-    let mode = retain_unit();
+    let mode = Retain;
     if (owned[unit] && util.has_i32(dead, unit) && !util.has_i32(moved, unit) && !util.has_i32(pinned, item.value)) {
-      mode = move_unit();
+      mode = Move;
       moved = moved.append(unit);
     }
     selected = selected.with(i, Supply { ...item, mode: mode });
@@ -3810,7 +3804,7 @@ function in_place_write(ins: ssa.SInst): boolean {
 function moved_at(st: Step, v: i32, slot: i32): boolean {
   for supply in st.supplies {
     if (supply.slot == slot && supply.value == v) {
-      return supply.mode == move_unit();
+      return supply.mode == Move;
     }
   }
   return false;
@@ -3863,7 +3857,7 @@ function sole_boxes(f: ssasem.Func, steps: Step[], consts: string[], fresh: Fres
   let at = ssa.block_positions(f.graph);
   for st in steps {
     for supply in st.supplies {
-      if (supply.value >= 0 && supply.mode != move_unit()) {
+      if (supply.value >= 0 && supply.mode != Move) {
         sole = sole.with(supply.value, false);
       }
     }
@@ -4835,7 +4829,7 @@ function supply_error(state: boolean[], supplies: Supply[], wanted: Supply[], ow
     if (why != "") {
       return why;
     }
-    if (got.mode != retain_unit() && got.mode != move_unit() && got.mode != steal_unit()) {
+    if (got.mode == Undecided) {
       return "invalid unit supply mode";
     }
   }
@@ -4849,7 +4843,7 @@ function replay_error(state: boolean[], s: Step, wanted: Supply[], result: i32, 
   }
   let cleared: i32[] = [];
   for got in s.supplies {
-    if (got.mode == move_unit()) {
+    if (got.mode == Move) {
       let unit = supplied_unit(owned, ids, got.value);
       if (!owned[unit] || !state[unit] || util.index_of_i32(cleared, unit) >= 0) {
         return "move without counted unit";
@@ -4880,7 +4874,7 @@ function replay_error(state: boolean[], s: Step, wanted: Supply[], result: i32, 
 
 function apply_step(own u: Counted, s: Step, result: i32, owned: boolean[], ids: i32[]): Counted {
   for got in s.supplies {
-    if (got.mode == move_unit()) {
+    if (got.mode == Move) {
       let moved = supplied_unit(owned, ids, got.value);
       if (u.on[moved]) {
         u = unit_cleared(u, moved);
@@ -4951,7 +4945,7 @@ function lent_error(state: boolean[], s: Step, ins: ssa.SInst, counted: Supply[]
   }
   let cleared: i32[] = [];
   for got in s.supplies {
-    if (got.mode == move_unit()) {
+    if (got.mode == Move) {
       let unit = supplied_unit(owned, ids, got.value);
       if (!owned[unit] || !state[unit] || util.index_of_i32(cleared, unit) >= 0) {
         return "";
@@ -4980,7 +4974,7 @@ function lent_cleared(value: i32, state: boolean[], owned: boolean[], cleared: i
 function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i32 {
   let cleared: i32[] = [];
   for got in s.supplies {
-    if (got.mode == move_unit()) {
+    if (got.mode == Move) {
       let unit = supplied_unit(owned, ids, got.value);
       if (state[unit] && !util.has_i32(cleared, unit)) {
         cleared = cleared.append(unit);
@@ -5266,7 +5260,7 @@ pub function deferred_retain(f: ssasem.Func, p: Plan, step: Step, ins: ssa.SInst
 
 pub function receiver_retained(step: Step): boolean {
   for supply in step.supplies {
-    if (supply.slot == 0 && supply.mode == retain_unit()) {
+    if (supply.slot == 0 && supply.mode == Retain) {
       return true;
     }
   }
@@ -6122,7 +6116,7 @@ function keep_slots(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, ins: s
   let start: i32 = -1;
   let retained: i32[] = [];
   for supply in step_of(p, idx, b.id, built, -1).supplies {
-    if (supply.mode == retain_unit()) {
+    if (supply.mode == Retain) {
       retained = retained.append(supply.value);
     }
   }
@@ -7073,7 +7067,7 @@ function unlink(own state: i32[], v: i32): i32[] {
 }
 
 function linked_supply(f: ssasem.Func, p: Plan, at: i32[], state: i32[], step: Step, supply: Supply): boolean {
-  if (supply.mode != move_unit()) {
+  if (supply.mode != Move) {
     return false;
   }
   let b = f.graph.blocks[at[step.block]];

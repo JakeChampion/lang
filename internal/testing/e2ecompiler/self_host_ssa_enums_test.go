@@ -125,7 +125,7 @@ let b = graph.blocks[2];
 graph = ssa.SFunc { ...graph, nvals: 8, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: [inst(ssasem.array_new(), 5, [], 0), variant_make(6, "Full", [5]), inst(1, 7, [], 0)], term: ret(7) }) };
 `, `
 let made = find(p, 27, 1, 0 - 1);
-if (!supply(made, 0, 5, 0, ssaunits.move_unit()) || !drops(made, [6])) { return 54; }
+if (!supply(made, 0, 5, 0, ssaunits.Move) || !drops(made, [6])) { return 54; }
 `, "", ""},
 	}
 }

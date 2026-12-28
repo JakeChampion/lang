@@ -12,6 +12,7 @@ import "./rcsigs";
 import "./rccertify";
 import "./rcmemo";
 import "./passing";
+import "core/cmp";
 import "std/envflag";
 import "std/string";
 
@@ -379,7 +380,7 @@ function compared(op: i32, width: i32, a: i32, b: i32): i32 {
 // as the function did.
 function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccertify.Report): void {
   let outcomes: string[] = [];
-  for kind in 0..3 {
+  for kind in [LoseRelease, LoseRetain, DoubleRelease] {
     let m = mutant(f, g, kind);
     if (m.blocks.len() > 0) {
       let mr = rccertify.certify(m, ops, rccertify.own_abi(g.abis, fn_name, f.nparams), g.abis, g.rc, g.rcops);
@@ -398,20 +399,20 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
   }
 }
 
-// Kind 0 deletes the middle release, 1 the middle retain, and 2 doubles the
-// middle release. A function with no such call gives no blocks.
-function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
-  let want = rcsigs.Release;
-  if (kind == 1) {
-    want = rcsigs.Retain;
-  }
+@derive(cmp.Eq)
+enum Fault { LoseRelease, LoseRetain, DoubleRelease }
+
+// `f` with one fault, at its middle release or its middle retain. A function
+// with no such call gives no blocks.
+function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
+  let want = if (kind == LoseRetain) { rcsigs.Retain } else { rcsigs.Release };
   let lits = literal_values(f);
   let dies = only_to_exit(f);
   let at_block: i32[] = [];
   let at_inst: i32[] = [];
   for bi in 0..f.blocks.len() {
     let insts = f.blocks[bi].insts;
-    let kept = kind != 0 || !dies[bi];
+    let kept = kind != LoseRelease || !dies[bi];
     for ii in 0..insts.len() {
       if (kept && counting(insts[ii], g, want) && !lits.contains(insts[ii].args[0])) {
         at_block = at_block.append(bi);
@@ -430,10 +431,10 @@ function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
   for j in 0..b.insts.len() {
     if (j != ii) {
       insts = insts.append(b.insts[j]);
-    } else if (kind == 1 && ins.result >= 0) {
+    } else if (kind == LoseRetain && ins.result >= 0) {
       // A retain's result names its operand, so the copy keeps each later read.
       insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
-    } else if (kind == 2) {
+    } else if (kind == DoubleRelease) {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });
     }
