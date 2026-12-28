@@ -4137,6 +4137,27 @@ function lanes_load_bytes(width: i32, args: Value[]): Value {
 
 const CALL_LANE_BUILTIN_SET: string[] = ["reverse", "swap_halves", "zip_lo", "zip_hi"];
 
+// The float lanes of signed lanes of 32 bits, or the signed lanes of float
+// lanes: each number toward zero, held to the limits, with 0 for not a
+// number.
+function lanes_converted(verb: string, lanes: VLanes[]): Value {
+  let from = verb == "from_i32";
+  if (lanes.len() != 1 || lanes[0].width != 32 || lanes[0].kind != (if (from) { typeinfo.LANE_SIGNED } else { typeinfo.LANE_FLOAT })) {
+    return v_err(verb + " requires one value of 4 lanes");
+  }
+  let bits: i64[] = [];
+  for i in 0..4 {
+    if (from) {
+      bits = bits.append(lane_bits(32, lane_number(lanes[0], i) as f64));
+    } else {
+      let x = lane_at(lanes[0], i);
+      let n = if (x != x) { 0i64 } else if (x >= 2147483647.0) { 2147483647i64 } else if (x <= -2147483648.0) { -2147483648i64 } else { x as i64 };
+      bits = bits.append(n & lane_ones(32));
+    }
+  }
+  return VLanes(VLanes { width: 32, kind: if (from) { typeinfo.LANE_FLOAT } else { typeinfo.LANE_SIGNED }, bits: bits });
+}
+
 function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   let verb = typeinfo.lane_builtin_verb(name);
   if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
@@ -4148,6 +4169,9 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
       return v_err(verb + " requires one lane value of the same width");
     }
     return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.LANE_UNSIGNED } else { typeinfo.LANE_FLOAT }, bits: lanes[0].bits });
+  }
+  if (verb == "from_i32" || verb == "to_i32") {
+    return lanes_converted(verb, lane_args(args));
   }
   if (verb == "lane_bits") {
     let lanes = lane_args([args[0]]);
@@ -9836,6 +9860,63 @@ function call_half_rows(heap: interpheap.Heap, args: Value[]): Value {
   return v_arr_of(heap, out, "f32");
 }
 
+// The numbers of a matrix of BF16: each is the f32 number whose high 16 bits are two bytes of the array.
+function bf16_args(v: Value): f64[] {
+  let out: f64[] = [];
+  let VArr(av) = v else {
+    return out;
+  };
+  if (arr_len(av) % 2 != 0) {
+    return out;
+  }
+  for i in 0..arr_len(av) / 2 {
+    let high = vint_as_i64(arr_at(av, 2 * i)) as i32 & 255 | (vint_as_i64(arr_at(av, 2 * i + 1)) as i32 & 255) << 8;
+    out = out.append(f32_from_bits(high << 16) as f64);
+  }
+  return out;
+}
+
+// One result of __bf16_rows: 8 sums in single precision, one for each place in a run of 8 numbers, and each
+// step is a product and a sum with one rounding. Then the sums, 4 apart first, and the numbers after the last
+// full run in their sequence.
+function bf16_dot(x: f64[], at: i32, w: f64[], from: i32, n: i32): f64 {
+  let sums: f64[] = __alloc_f64(8);
+  let full = n - n % 8;
+  for k in 0..full {
+    sums = sums.with(k % 8, fma_f32(x[at + k], w[from + k], sums[k % 8]));
+  }
+  let q: f64[] = [];
+  for k in 0..4 {
+    q = q.append(f32_round(sums[k] + sums[k + 4]));
+  }
+  let s = f32_round(f32_round(q[0] + q[1]) + f32_round(q[2] + q[3]));
+  for k in full..n {
+    s = fma_f32(x[at + k], w[from + k], s);
+  }
+  return s;
+}
+
+function call_bf16_rows(heap: interpheap.Heap, args: Value[]): Value {
+  if (args.len() != 4 || !is_int_like(args[2]) || !is_int_like(args[3])) {
+    return v_err("__bf16_rows: expected x, w, rows and outs");
+  }
+  let x = attend_args(args[0]);
+  let w = bf16_args(args[1]);
+  let rows = vint_as_i64(args[2]) as i32;
+  let outs = vint_as_i64(args[3]) as i32;
+  let n = if (rows > 0) { x.len() / rows } else { 0 };
+  if (n < 1 || outs < 1 || x.len() != rows * n || w.len() as i64 != outs as i64 * (n as i64)) {
+    return v_err("__bf16_rows: the matrices do not have rows of one length");
+  }
+  let out: Value[] = [];
+  for r in 0..rows {
+    for o in 0..outs {
+      out = out.append(v_float32(bf16_dot(x, r * n, w, o * n, n)));
+    }
+  }
+  return v_arr_of(heap, out, "f32");
+}
+
 // The bytes of an array, each from 0 to 255.
 function block_args(v: Value): i32[] {
   let out: i32[] = [];
@@ -10000,7 +10081,7 @@ function call_attend(heap: interpheap.Heap, name: string, args: Value[]): Value 
 
 // A kernel over matrices of half-precision numbers or of blocks, or a kernel of the attention.
 function is_half_kernel(name: string): boolean {
-  return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__nibble_rows" || name == "__attend_dots" || name == "__attend_sums";
+  return name == "__half_of" || name == "__half_rows" || name == "__block_rows" || name == "__nibble_rows" || name == "__bf16_rows" || name == "__attend_dots" || name == "__attend_sums";
 }
 
 function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): Value {
@@ -10012,6 +10093,9 @@ function call_half_kernel(heap: interpheap.Heap, name: string, args: Value[]): V
   }
   if (name == "__attend_dots" || name == "__attend_sums") {
     return call_attend(heap, name, args);
+  }
+  if (name == "__bf16_rows") {
+    return call_bf16_rows(heap, args);
   }
   return call_half_rows(heap, args);
 }
