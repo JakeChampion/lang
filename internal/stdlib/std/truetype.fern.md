@@ -5298,20 +5298,16 @@ function clampi(v: i32, lo: i32, hi: i32): i32 {
 // Adds the area of the part of a line in one row, from x to xnext and of
 // height and direction d, to the cells of the row that starts at `row`.
 function row_cells(own acc: f64[], row: i32, x: f64, xnext: f64, d: f64): f64[] {
-  let (xa, xb) = (x, xnext);
-  if (xnext < x) {
-    xa = xnext;
-    xb = x;
-  }
+  // The bitmap starts at 0. A rounding error can put an end of the line a
+  // little to the left of it.
+  let (from, to) = (x.max(0.0), xnext.max(0.0));
+  let (xa, xb) = (from.min(to), from.max(to));
   let xaf = xa.floor();
   let xai = xaf as i32;
   let xbi = xb.ceil() as i32;
-  if (xai < 0) {
-    xai = 0;
-  }
   let out = acc;
   if (xbi <= xai + 1) {
-    let xmf = 0.5 * (x + xnext) - xaf;
+    let xmf = 0.5 * (xa + xb) - xaf;
     out = add(out, row + xai, d - d * xmf);
     return add(out, row + xai + 1, d * xmf);
   }
