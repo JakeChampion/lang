@@ -10,6 +10,7 @@ import "../typeinfo";
 import "../ssacreditabi" as abi;
 import "../util";
 import "./ssacreditboxed" as boxed;
+import "../passing";
 
 function partial_sibling_controls(sub: ircore.Sub): void {
   partial_expect(sub, "partial_left", 1, false, "field differs from incoming", 198);
@@ -55,7 +56,7 @@ function partial_metadata_controls(sub: ircore.Sub): void {
   }
   require(contracts.len() == 1, 183);
   let selected = contracts[0];
-  require(selected.modes.len() == 2 && selected.modes[0] == 3 && selected.modes[1] == 3, 184);
+  require(selected.modes.len() == 2 && selected.modes[0] == passing.Counted && selected.modes[1] == passing.Counted, 184);
   let wide = widened_records(sub);
   let reading = partial_read(sub, "partial_left", 0, 0);
   partial_expect(ircore.Sub { ...reading, physical_records: semrecords.records_of(wide) }, "partial_left", 0, false, "parent reference required", 234);
@@ -63,8 +64,8 @@ function partial_metadata_controls(sub: ircore.Sub): void {
   partial_expect(sub, "partial_left", 2147483647, false, "invalid partial", 186);
   partial_expect(ircore.Sub { ...sub, physical_contracts: [] }, "partial_left", 0, false, "selected ABI", 187);
   partial_expect(ircore.Sub { ...sub, physical_contracts: contracts.append(selected) }, "partial_left", 0, false, "selected ABI", 188);
-  partial_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [2, 3] }] }, "partial_left", 0, false, "consuming", 189);
-  partial_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [3, 2] }] }, "partial_left", 0, false, "consuming", 190);
+  partial_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [passing.Borrow, passing.Counted] }] }, "partial_left", 0, false, "consuming", 189);
+  partial_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [passing.Counted, passing.Borrow] }] }, "partial_left", 0, false, "consuming", 190);
   partial_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, result: selected.params[1] }] }, "partial_left", 0, false, "parent type", 191);
   partial_expect(ircore.Sub { ...sub, physical_records: semrecords.no_records() }, "partial_left", 0, false, "record schema", 192);
   partial_expect(ircore.Sub { ...sub, extra: [] }, "partial_left", 0, false, "physical binding", 193);
@@ -268,7 +269,7 @@ function origin_producer_contract(contracts: ssasem.Contract[], c: ssasem.Contra
   if (mode == 5) {} else if (mode == 6) {
     contracts = contracts.append(c).append(c);
   } else if (mode == 7) {
-    contracts = contracts.append(ssasem.Contract { ...c, modes: [3, 2] });
+    contracts = contracts.append(ssasem.Contract { ...c, modes: [passing.Counted, passing.Borrow] });
   } else if (mode == 8) {
     contracts = contracts.append(ssasem.Contract { ...c, result: c.params[0] });
   } else if (mode == 9) {
@@ -283,7 +284,7 @@ function origin_wrapper_contract(contracts: ssasem.Contract[], c: ssasem.Contrac
   if (mode == 0) {} else if (mode == 1) {
     contracts = contracts.append(c).append(c);
   } else if (mode == 2) {
-    contracts = contracts.append(ssasem.Contract { ...c, modes: [1, 2, 3] });
+    contracts = contracts.append(ssasem.Contract { ...c, modes: [passing.Value, passing.Borrow, passing.Counted] });
   } else if (mode == 3) {
     contracts = contracts.append(ssasem.Contract { ...c, params: [c.params[1], c.params[1], c.params[2]] });
   } else if (mode == 4) {
@@ -469,7 +470,7 @@ function target_checks(target: string): void {
       for c in sub.physical_contracts {
         if (c.name == "extract") {
           selected = selected.append(c);
-          changed = changed.append(ssasem.Contract { ...c, modes: [2] });
+          changed = changed.append(ssasem.Contract { ...c, modes: [passing.Borrow] });
         } else {
           changed = changed.append(c);
         }
@@ -548,11 +549,11 @@ function replacement_checks(target: string): void {
       }
       require(contracts.len() == 1, 106);
       let selected = contracts[0];
-      require(selected.params.len() == 2 && selected.modes.len() == 2 && selected.modes[0] == 3 && selected.modes[1] == 3, 107);
+      require(selected.params.len() == 2 && selected.modes.len() == 2 && selected.modes[0] == passing.Counted && selected.modes[1] == passing.Counted, 107);
       expect_replace(ircore.Sub { ...sub, physical_contracts: [] }, false, "selected ABI", 108);
       expect_replace(ircore.Sub { ...sub, physical_contracts: contracts.append(selected) }, false, "selected ABI", 109);
-      expect_replace(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [2, 3] }] }, false, "consuming", 110);
-      expect_replace(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [3, 2] }] }, false, "consuming", 111);
+      expect_replace(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [passing.Borrow, passing.Counted] }] }, false, "consuming", 110);
+      expect_replace(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, modes: [passing.Counted, passing.Borrow] }] }, false, "consuming", 111);
       expect_replace(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...selected, result: selected.params[1] }] }, false, "parent type", 112);
       expect_replace(ircore.Sub { ...sub, physical_records: semrecords.no_records() }, false, "record schema", 113);
       expect_replace(ircore.Sub { ...sub, extra: [] }, false, "physical binding", 114);
@@ -831,7 +832,7 @@ function assertion_checks(target: string): void {
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [] }, "assertion", false, "assertion ABI", 212);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: contracts.append(c) }, "assertion", false, "assertion ABI", 213);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [] }] }, "assertion", false, "two scalar", 214);
-  assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: [1, 2] }] }, "assertion", false, "two scalar", 215);
+  assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: [passing.Value, passing.Borrow] }] }, "assertion", false, "two scalar", 215);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, result: c.params[0] }] }, "assertion", false, "void result", 216);
   assertion_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, params: [c.params[1], c.params[0]] }] }, "assertion", false, "boolean", 217);
   let reference: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: c.params[1], view: false });
@@ -975,7 +976,7 @@ function producer_checks(target: string): void {
       let body = found[0];
       producer_expect(ircore.Sub { ...sub, physical_contracts: [] }, "parent", 0, "missing or ambiguous producer ABI", 220);
       producer_expect(ircore.Sub { ...sub, physical_contracts: [c, c] }, "parent", 0, "missing or ambiguous producer ABI", 221);
-      for modes in [[2, 3], [3, 2], [1, 3]] {
+      for modes in [[passing.Borrow, passing.Counted], [passing.Counted, passing.Borrow], [passing.Value, passing.Counted]] {
         producer_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: modes }] }, "parent", 0, "incorrect producer parameter ownership mode", 222);
       }
       producer_expect(ircore.Sub { ...sub, physical_contracts: [ssasem.Contract { ...c, modes: [] }] }, "parent", 0, "unsupported producer layout or ABI arity", 223);

@@ -13,6 +13,7 @@ import "./semtypes";
 import "./semrecords";
 import "./typeinfo";
 import "./asmcore";
+import "./passing";
 import "std/string";
 
 struct Program { lines: string[], labels: string[], ops: isa.Op[], targets: i32[], entry: i32, register_entry: i32, ok: boolean }
@@ -373,7 +374,7 @@ function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
 }
 
 function signature(row: ssaprepare.Emitted, c: ssasem.Contract): boolean {
-  if (c.params.len() != 1 || c.modes.len() != 1 || c.modes[0] != ssasem.borrow_mode()) {
+  if (c.params.len() != 1 || c.modes.len() != 1 || c.modes[0] != passing.Borrow) {
     return false;
   }
   if (!parameter(c.params[0]) && !record_parameter(row, c.params[0]) && !union_parameter(row, c.params[0])) {

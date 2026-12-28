@@ -7,7 +7,7 @@ import (
 )
 
 func TestSelfHostSemanticOptionAdmission(t *testing.T) {
-	const src = `import "./ast";
+	const src = `import "./passing"; import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./sourcepos";
@@ -44,7 +44,7 @@ function fixture(row: i32): ssasem.Func {
   if (row == 1) {
     insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: 5, args: [1], imm: 0, str: "observe", counted: false });
     values = values.append(word);
-    calls = [ssasem.Contract { name: "observe", params: [whole], modes: [0], result: word }];
+    calls = [ssasem.Contract { name: "observe", params: [whole], modes: [passing.Borrow], result: word }];
   }
   if (row == 2) {
     insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.array_new(), result: 5, args: [1], imm: 0, str: "", counted: false });

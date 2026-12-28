@@ -13,6 +13,7 @@ import "../util";
 import "../ssaconstructorbound" as boundary;
 import "../ssacreditselected" as selected;
 import "../ssacredittext" as retained;
+import "../passing";
 import "std/string";
 
 function require(ok: boolean, group: string): void {
@@ -67,7 +68,7 @@ function schemas(output: ssaprepare.Output, row: ssaprepare.Emitted): void {
   let m = selected.metadata(row);
   let c = selected.contracts(row)[0];
   let r = m.records.list[semrecords.find(m.records, c.result)];
-  let contract_sets: ssasem.Contract[][] = [[], [c, c], [ssasem.Contract { ...c, params: [] }], [ssasem.Contract { ...c, modes: [] }], [ssasem.Contract { ...c, modes: [3, 1] }]];
+  let contract_sets: ssasem.Contract[][] = [[], [c, c], [ssasem.Contract { ...c, params: [] }], [ssasem.Contract { ...c, modes: [] }], [ssasem.Contract { ...c, modes: [passing.Counted, passing.Value] }]];
   for cs in contract_sets {
     check(metadata(output, row, physicalbody.Metadata { ...m, contracts: cs }), false, "contract uniqueness and arity");
   }

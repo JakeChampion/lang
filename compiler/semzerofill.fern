@@ -6,6 +6,7 @@ import "./semtypes";
 import "./rtbytecopy";
 import "./typeinfo";
 import "./sourcepos";
+import "./passing";
 
 function definition(f: ssasem.Func, value: i32): Option[ssa.SInst] {
   if (value < f.graph.nparams) {
@@ -157,7 +158,7 @@ function scalar_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array: ty
   if (shift < 0 || !integral(array)) {
     return None;
   }
-  let kernel = fill_contract(f, array, rtbytecopy.fill_name(shift), value, ssasem.value_mode());
+  let kernel = fill_contract(f, array, rtbytecopy.fill_name(shift), value, passing.Value);
   if (!agrees(f, kernel)) {
     return None;
   }
@@ -179,7 +180,7 @@ function reference_fill(f: ssasem.Func, c: semunroll.Counted, value: i32, array:
   if (!semtypes.equal(typeinfo.array_elem(array), f.values[value])) {
     return None;
   }
-  let kernel = fill_contract(f, array, rtbytecopy.REF_FILL_NAME, value, ssasem.borrow_mode());
+  let kernel = fill_contract(f, array, rtbytecopy.REF_FILL_NAME, value, passing.Borrow);
   if (!agrees(f, kernel)) {
     return None;
   }
@@ -217,9 +218,9 @@ function integral(t: typeinfo.Type): boolean {
 }
 
 // fill(a, at, n, v) consumes the array, as in sembytecopy.
-function fill_contract(f: ssasem.Func, array: typeinfo.Type, name: string, value: i32, mode: i32): ssasem.Contract {
-  let v = ssasem.value_mode();
-  return ssasem.Contract { name: name, params: [array, typeinfo.t_i32(), typeinfo.t_i32(), f.values[value]], modes: [ssasem.counted_mode(), v, v, mode], result: array };
+function fill_contract(f: ssasem.Func, array: typeinfo.Type, name: string, value: i32, mode: passing.Mode): ssasem.Contract {
+  let v = passing.Value;
+  return ssasem.Contract { name: name, params: [array, typeinfo.t_i32(), typeinfo.t_i32(), f.values[value]], modes: [passing.Counted, v, v, mode], result: array };
 }
 
 // `zeroed` is false when a fill kernel writes a nonzero scalar or a counted

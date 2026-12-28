@@ -108,7 +108,7 @@ function main(): i32 { unsafe {
 } }
 `
 
-const threeReferenceMetadata = `import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
+const threeReferenceMetadata = `import "./passing"; import "./physicalbody"; import "./ssasem"; import "./semrecords"; import "./typeinfo";
 import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util"; import "std/string";
 function inst(kind: i32,result: i32,args: i32[],imm: i32,str: string): ssa.SInst {return ssa.lifted_inst(kind, result, args, imm, str);}
 function call(result: i32,name: string,args: i32[]): ssa.SInst {return inst(11,result,args,0,name);}
@@ -117,8 +117,8 @@ function array_type(): typeinfo.Type {return typeinfo.TypeArray(typeinfo.TypeArr
 function triple_type(): typeinfo.Type {return typeinfo.TypeTuple(typeinfo.TypeTuple {elements:[array_type(),array_type(),array_type()]});}
 function main(): i32 {
  let name=args()[1];let in_callee=name.starts_with("callee-");
- let params: typeinfo.Type[]=[];let modes: i32[]=[];let result: typeinfo.Type=typeinfo.TypeI32(typeinfo.TypeI32 {width:32,unsigned:false,is_char:false,polymorphic:false});
- if (in_callee) {params=[array_type(),array_type(),array_type()];modes=[ssasem.counted_mode(),ssasem.counted_mode(),ssasem.counted_mode()];result=triple_type();}
+ let params: typeinfo.Type[]=[];let modes: passing.Mode[]=[];let result: typeinfo.Type=typeinfo.TypeI32(typeinfo.TypeI32 {width:32,unsigned:false,is_char:false,polymorphic:false});
+ if (in_callee) {params=[array_type(),array_type(),array_type()];modes=[passing.Counted,passing.Counted,passing.Counted];result=triple_type();}
  let returned: i32= -1;
  if (name=="call-return-primary") {returned=0;}
  if (name=="call-return-secondary") {returned=1;}

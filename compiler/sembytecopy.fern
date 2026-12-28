@@ -6,6 +6,7 @@ import "./util";
 import "./rtbytecopy";
 import "./semtypes";
 import "./sourcepos";
+import "./passing";
 
 pub struct Rewritten { func: ssasem.Func, changed: boolean }
 
@@ -1033,10 +1034,10 @@ function view_of(t: typeinfo.Type): typeinfo.Type {
 function kernel_contract(f: ssasem.Func, l: Loop): ssasem.Contract {
   let t = f.values[l.array.result];
   let i = typeinfo.t_i32();
-  let v = ssasem.value_mode();
-  let modes = [ssasem.counted_mode(), v, v, v];
+  let v = passing.Value;
+  let modes = [passing.Counted, v, v, v];
   if (l.kind == WRITE) {
-    return ssasem.Contract { name: rtbytecopy.write_name(l.shift), params: [t, i, view_of(t), i, i], modes: [ssasem.counted_mode(), v, ssasem.borrow_mode(), v, v], result: t };
+    return ssasem.Contract { name: rtbytecopy.write_name(l.shift), params: [t, i, view_of(t), i, i], modes: [passing.Counted, v, passing.Borrow, v, v], result: t };
   }
   if (l.kind == FILL) {
     return ssasem.Contract { name: rtbytecopy.fill_name(l.shift), params: [t, i, i, f.values[l.value]], modes: modes, result: t };

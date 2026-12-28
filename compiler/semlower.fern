@@ -32,6 +32,7 @@ import "./semndprune";
 import "./semhelperreach";
 import "./rtmodule";
 import "./keyhelpers";
+import "./passing";
 import "std/envflag";
 import "std/string";
 
@@ -126,7 +127,7 @@ function dump_if_asked(p: semsource.Produced, dump: Option[string]): void {
       if (want == name || want.ends_with("*") && name.starts_with(slice_unchecked(want, 0, want.len() - 1))) {
         let modes = "";
         for m in p.modes {
-          modes = modes + " " + util.i32_to_string(m);
+          modes = modes + " " + util.i32_to_string(passing.digit(m));
         }
         eprint("FERN_SEM_DUMP: " + name + " modes" + modes + "\n" + ssa.print_func(p.func.graph));
       }
@@ -200,7 +201,7 @@ function rows_planned(mod: parser.Module, built: semsource.Built, prev: Rows, ch
   let r = no_reuse();
   let keys: string[] = [];
   let funcs: ssasem.Func[] = [];
-  let modes: i32[][] = [];
+  let modes: passing.Mode[][] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
     let fd = mod.funcs[i];
@@ -297,7 +298,7 @@ function with_lenders(views: ssaunits.SchemaView[], lenders: ssasem.Lenders): ss
 // The functions that may lend their result: only direct calls in the module
 // reach them (no dispatch, finalizer, function value, export or emitted
 // text), and their signature can lend (`ssaunits.may_lend`).
-function lend_open(mod: parser.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: i32[][], running: boolean[], lend: boolean): boolean[] {
+function lend_open(mod: parser.Module, built: semsource.Built, keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], running: boolean[], lend: boolean): boolean[] {
   let out = __alloc_bool(funcs.len());
   if (!lend || util.debug_flag("FERN_DEBUG_NO_LEND", "FERN_NO_LEND")) {
     return out;
@@ -790,7 +791,7 @@ function physical_contracts(built: semsource.Built): ssasem.Contract[] {
       if (at >= 0 && typeinfo.is_void(p.func.result) && !typeinfo.is_void(out[at].result) && (semscalarreturn.area_eligible(p.func, out[at].result) || semscalarreturn.area_enum(p.func, out[at].result) || semscalarreturn.area_tuple_type(p.func, out[at].result))) {
         let modes = out[at].modes;
         if (modes.len() < p.func.params.len()) {
-          modes = modes.append(ssasem.value_mode());
+          modes = modes.append(passing.Value);
         }
         out = out.with(at, ssasem.Contract { ...out[at], params: p.func.params, modes: modes, result: p.func.result });
       } else if (at >= 0 && !semtypes.equal(p.func.result, out[at].result) && scalar_result(p.func, out[at].result)) {
@@ -865,7 +866,7 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
         row += typeinfo.spelling(c.params[j]);
       }
       if (j < c.modes.len()) {
-        row = row + " " + util.i32_to_string(c.modes[j]);
+        row = row + " " + util.i32_to_string(passing.digit(c.modes[j]));
       }
       j += 1;
     }

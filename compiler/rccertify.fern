@@ -6,49 +6,36 @@ import "./rcsigs";
 import "./ssabytes";
 import "./rcccompact";
 import "./util";
+import "./passing";
 import "std/string";
-
-pub function value_mode(): i32 {
-  return 1;
-}
-
-pub function borrow_mode(): i32 {
-  return 2;
-}
-
-pub function counted_mode(): i32 {
-  return 3;
-}
-
-pub function children_mode(): i32 {
-  return 4;
-}
 
 // split_second and split_third: the masks of the two pair words of a callee
 // that returns a two-word payload in three words.
+// drops_children: the callee releases the parts of the box in its first
+// parameter, and not the box.
 // result_lent: the result is a part of an argument and holds no unit.
-pub struct Abi { known: boolean, modes: i32[], result_unit: boolean, pair_first: boolean, pair_second: i32, split_second: i32, split_third: i32, result_word: boolean, result_lent: boolean }
+pub struct Abi { known: boolean, modes: passing.Mode[], result_unit: boolean, drops_children: boolean, pair_first: boolean, pair_second: i32, split_second: i32, split_third: i32, result_word: boolean, result_lent: boolean }
 
 pub function unknown_abi(): Abi {
-  return Abi { known: false, modes: [], result_unit: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
+  return Abi { known: false, modes: [], result_unit: false, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
 }
 
-pub function abi(modes: i32[], result_unit: boolean): Abi {
-  return Abi { known: true, modes: modes, result_unit: result_unit, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
+pub function abi(modes: passing.Mode[], result_unit: boolean): Abi {
+  return Abi { known: true, modes: modes, result_unit: result_unit, drops_children: false, pair_first: false, pair_second: -2, split_second: -2, split_third: -2, result_word: false, result_lent: false };
 }
 
 function second_holds(pair_second: i32): boolean {
   return pair_second == -1 || pair_second > 0;
 }
 
-pub struct Abis { names: util.NameIndex, modes: i32[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[], lent: util.NameIndex }
+pub struct Abis { names: util.NameIndex, modes: passing.Mode[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[], lent: util.NameIndex }
 
 pub function no_abis(): Abis {
   let none: string[] = [];
   return Abis { names: util.name_index(none), modes: [], results: [], firsts: [], seconds: [], splits: [], words: [], lent: util.name_index(none) };
 }
 
-pub function abis_of(names: string[], modes: i32[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[]): Abis {
+pub function abis_of(names: string[], modes: passing.Mode[][], results: boolean[], firsts: boolean[], seconds: i32[], splits: i32[][], words: boolean[]): Abis {
   let none: string[] = [];
   return Abis { names: util.name_index(names), modes: modes, results: results, firsts: firsts, seconds: seconds, splits: splits, words: words, lent: util.name_index(none) };
 }
@@ -60,27 +47,27 @@ pub function lending(a: Abis, names: string[]): Abis {
 
 function env_abi(name: string): Abi {
   if (name.starts_with("__sem_key")) {
-    return abi([borrow_mode(), borrow_mode(), borrow_mode()], false);
+    return abi([passing.Borrow, passing.Borrow, passing.Borrow], false);
   }
   if (name == "__sem_scalar_release$env") {
-    return abi([borrow_mode(), borrow_mode()], false);
+    return abi([passing.Borrow, passing.Borrow], false);
   }
   // A map cell is a word (`__map_cell`), and this helper frees it.
   if (name == "__sem_cell_release$env") {
-    return abi([borrow_mode(), value_mode()], false);
+    return abi([passing.Borrow, passing.Value], false);
   }
-  return abi([borrow_mode(), counted_mode()], false);
+  return abi([passing.Borrow, passing.Counted], false);
 }
 
 function view_abi(name: string): Abi {
   if (name == "__sem_view_len" || name == "__sem_view_data") {
-    return abi([borrow_mode()], false);
+    return abi([passing.Borrow], false);
   }
   if (name == "__sem_byte_view_slice" || name == "__sem_view_slice" || name == "__sem_view_slice_16" || name == "__sem_view_slice_32" || name == "__sem_view_slice_wide") {
-    return abi([borrow_mode(), value_mode(), value_mode()], true);
+    return abi([passing.Borrow, passing.Value, passing.Value], true);
   }
   if (name == "__sem_view_release") {
-    return abi([counted_mode()], false);
+    return abi([passing.Counted], false);
   }
   return unknown_abi();
 }
@@ -88,13 +75,13 @@ function view_abi(name: string): Abi {
 pub function (a: Abis) lookup(name: string): Abi {
   let at = a.names.find(name);
   if (at >= 0) {
-    return Abi { known: true, modes: a.modes[at], result_unit: a.results[at], pair_first: a.firsts[at], pair_second: a.seconds[at], split_second: a.splits[at][0], split_third: a.splits[at][1], result_word: a.words[at], result_lent: a.lent.has(name) };
+    return Abi { known: true, modes: a.modes[at], result_unit: a.results[at], drops_children: false, pair_first: a.firsts[at], pair_second: a.seconds[at], split_second: a.splits[at][0], split_third: a.splits[at][1], result_word: a.words[at], result_lent: a.lent.has(name) };
   }
   if (rcsigs.is_children_drop(name)) {
-    return abi([children_mode()], false);
+    return Abi { ...abi([passing.Borrow], false), drops_children: true };
   }
   if (name == rcsigs.late_push_name()) {
-    return abi([counted_mode(), value_mode()], false);
+    return abi([passing.Counted, passing.Value], false);
   }
   if (name == rcsigs.late_run_name()) {
     return abi([], false);
@@ -103,7 +90,7 @@ pub function (a: Abis) lookup(name: string): Abi {
     return env_abi(name);
   }
   if (rcsigs.is_generated_release(name)) {
-    return abi([counted_mode()], false);
+    return abi([passing.Counted], false);
   }
   return view_abi(name);
 }
@@ -116,9 +103,9 @@ pub function own_abi(abis: Abis, name: string, nparams: i32): Abi {
   if (a.known || !util.has_str(ssabytes.reading_helpers(), name)) {
     return a;
   }
-  let modes: i32[] = [];
+  let modes: passing.Mode[] = [];
   for i in 0..nparams {
-    modes = modes.append(borrow_mode());
+    modes = modes.append(passing.Borrow);
   }
   return abi(modes, false);
 }
@@ -1278,14 +1265,7 @@ function children_phi(w: Walk, regions: i32[][], out: boolean[], b: ssa.SBlock, 
 }
 
 function children_params(abi: Abi, nparams: i32, own out: boolean[]): boolean[] {
-  let pi = 0;
-  while (abi.known && pi < abi.modes.len() && pi < nparams) {
-    if (abi.modes[pi] == children_mode()) {
-      out = out.with(pi, true);
-    }
-    pi += 1;
-  }
-  return out;
+  return if (abi.drops_children && nparams > 0) { out.with(0, true) } else { out };
 }
 
 function children_boxes(w: Walk, regions: i32[][]): boolean[] {
@@ -1416,10 +1396,10 @@ function param_origin(w: Walk, p: i32): i32 {
     return org_unknown();
   }
   let m = w.self_abi.modes[p];
-  if (m == counted_mode()) {
+  if (m == passing.Counted) {
     return org_transferred();
   }
-  if (m == borrow_mode() || m == children_mode()) {
+  if (m == passing.Borrow) {
     return org_borrowed();
   }
   return org_none();
@@ -2273,7 +2253,7 @@ function touch_call(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
   }
   let i = 0;
   while (i < ins.args.len() && i < a.modes.len()) {
-    if (a.modes[i] == counted_mode()) {
+    if (a.modes[i] == passing.Counted) {
       t = touch(t, w, ins.args[i]);
     }
     i += 1;
@@ -3367,7 +3347,7 @@ function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progr
   }
   let i = 0;
   while (i < ins.args.len() && i < a.modes.len()) {
-    if (a.modes[i] == counted_mode()) {
+    if (a.modes[i] == passing.Counted) {
       p = spend(p, w, ins.args[i], block, "moved into ", ins.str);
     }
     i += 1;

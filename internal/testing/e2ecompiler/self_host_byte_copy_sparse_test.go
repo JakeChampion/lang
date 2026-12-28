@@ -18,7 +18,7 @@ func TestSelfHostByteCopySparseBlockIDs(t *testing.T) {
 	}
 }
 
-const byteCopySparseDriver = `import "./ast";
+const byteCopySparseDriver = `import "./passing"; import "./ast";
 import "./semsource";
 import "./sembytecopy";
 import "./ssa";
@@ -49,14 +49,14 @@ function main(): i32 {
   ];
   f = ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, entry: 100, nvals: values.len() } };
   let contracts = [
-    ssasem.Contract { name: "__fern_bytes_append_range", params: [a,a,n,n], modes: [3,2,1,1], result: a },
-    ssasem.Contract { name: "__fern_bytes_write_range", params: [a,n,a,n,n], modes: [3,1,2,1,1], result: a },
+    ssasem.Contract { name: "__fern_bytes_append_range", params: [a,a,n,n], modes: [passing.Counted,passing.Borrow,passing.Value,passing.Value], result: a },
+    ssasem.Contract { name: "__fern_bytes_write_range", params: [a,n,a,n,n], modes: [passing.Counted,passing.Value,passing.Borrow,passing.Value,passing.Value], result: a },
   ];
   let r = sembytecopy.rewrite(f, contracts);
   if (!r.changed) { return 1; }
   let analysis = ssasem.analyze(r.func);
   if (!analysis.ok) { eprint(analysis.why); return 2; }
-  let plan = ssaunits.plan(r.func, [3,2,1], ssaunits.no_view());
+  let plan = ssaunits.plan(r.func, [passing.Counted, passing.Borrow, passing.Value], ssaunits.no_view());
   if (!plan.ok) { eprint(plan.why); return 3; }
   return 0;
 }

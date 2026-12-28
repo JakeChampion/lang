@@ -8,6 +8,7 @@ import "./semtypes";
 import "./semrecords";
 import "./typeinfo";
 import "./byteconst";
+import "./passing";
 import "std/string";
 import "std/option";
 
@@ -162,7 +163,7 @@ pub function anchor_params(anchors: Anchor[], name: string): i32[] {
 
 pub struct EnvRow { fn_ty: typeinfo.Type, env_ty: typeinfo.Type }
 
-pub struct Contract { name: string, params: typeinfo.Type[], modes: i32[], result: typeinfo.Type }
+pub struct Contract { name: string, params: typeinfo.Type[], modes: passing.Mode[], result: typeinfo.Type }
 
 pub struct Contracts { list: Contract[], names: util.NameIndex, envs: Contract[] }
 
@@ -284,7 +285,7 @@ pub function lent_slots(f: Func, l: Lends, ins: ssa.SInst, k: i32): i32[] {
   }
   let callee = l.rows.find(ins.str);
   let modes = callee_modes(f, ins);
-  if (callee < 0 || callee >= l.reads.len() || k >= modes.len() || modes[k] != borrow_mode() || k >= l.reads[callee].len()) {
+  if (callee < 0 || callee >= l.reads.len() || k >= modes.len() || modes[k] != passing.Borrow || k >= l.reads[callee].len()) {
     return [-1];
   }
   return l.reads[callee][k];
@@ -899,7 +900,7 @@ pub function param_value(f: Func, index: i32): i32 {
 }
 
 // callee_modes is the parameter modes of the call's target, or none.
-pub function callee_modes(f: Func, ins: ssa.SInst): i32[] {
+pub function callee_modes(f: Func, ins: ssa.SInst): passing.Mode[] {
   let at = f.calls.find(ins.str);
   if (at < 0) {
     return [];
@@ -1596,23 +1597,11 @@ pub function closure_type(c: Contract): typeinfo.Type {
   return typeinfo.TypeFunc(typeinfo.TypeFunc { param_types: params, param_own: typeinfo.own_flags(owns, params), ret_own: false, ret_type: c.result, params_known: true, once: takes });
 }
 
-pub function value_mode(): i32 {
-  return 1;
-}
-
-pub function borrow_mode(): i32 {
-  return 2;
-}
-
-pub function counted_mode(): i32 {
-  return 3;
-}
-
-function consuming_mode(modes: i32[], i: i32, t: typeinfo.Type): boolean {
+function consuming_mode(modes: passing.Mode[], i: i32, t: typeinfo.Type): boolean {
   if (i >= modes.len()) {
     return false;
   }
-  return modes[i] == counted_mode() && typeinfo.ownable(t);
+  return modes[i] == passing.Counted && typeinfo.ownable(t);
 }
 
 function parameter_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3062,7 +3051,7 @@ pub function instantiate_contract(c: Contract, b: Binding, vars: string[]): Cont
 
 pub function instantiate_named(c: Contract, b: Binding, name: string): Contract {
   let params: typeinfo.Type[] = [];
-  let modes: i32[] = [];
+  let modes: passing.Mode[] = [];
   for i in 0..c.params.len() {
     let t = substitute(c.params[i], b);
     if (i == 0 && typeinfo.is_env(t)) {
@@ -3072,7 +3061,7 @@ pub function instantiate_named(c: Contract, b: Binding, name: string): Contract 
     if (semtypes.needs_anchor(t)) {
       modes = modes.append(c.modes[i]);
     } else {
-      modes = modes.append(value_mode());
+      modes = modes.append(passing.Value);
     }
   }
   return Contract { name: name, params: params, modes: modes, result: substitute(c.result, b) };
@@ -5986,7 +5975,7 @@ function helper_call(s: CopySplice, v: i32, t: typeinfo.Type): Copied {
 function with_copy_contracts(calls: Calls, helpers: typeinfo.Type[]): Calls {
   let out = calls;
   for t in helpers {
-    out = out.with_contract(Contract { name: copy_helper(t), params: [t], modes: [borrow_mode()], result: t });
+    out = out.with_contract(Contract { name: copy_helper(t), params: [t], modes: [passing.Borrow], result: t });
   }
   return out;
 }

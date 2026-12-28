@@ -9,6 +9,7 @@ import "./semrecords";
 import "./semtypes";
 import "./typeinfo";
 import "./util";
+import "./passing";
 
 struct Rel { lo: i32, hi: i32, strict: boolean, nonnegative: boolean }
 
@@ -2186,8 +2187,8 @@ pub function word_loads(f: ssasem.Func): ssasem.Func {
 }
 
 pub function word_load_contracts(): ssasem.Contract[] {
-  let v = ssasem.value_mode();
-  let b = ssasem.borrow_mode();
+  let v = passing.Value;
+  let b = passing.Borrow;
   let view: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: true });
   return [
     ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [b], result: typeinfo.t_usize() },
@@ -2208,9 +2209,9 @@ function swap_names(): string[] {
 }
 
 function word_store_contracts(): ssasem.Contract[] {
-  let v = ssasem.value_mode();
+  let v = passing.Value;
   return [
-    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [ssasem.borrow_mode()], result: typeinfo.t_usize() },
+    ssasem.Contract { name: "__raw_arr_ptr", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_u8(), view: false })], modes: [passing.Borrow], result: typeinfo.t_usize() },
     ssasem.Contract { name: "__store_i32", params: [typeinfo.t_usize(), typeinfo.t_i32()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: "__store_i64", params: [typeinfo.t_usize(), typeinfo.t_i64()], modes: [v, v], result: typeinfo.t_void() },
     ssasem.Contract { name: ssabytes.swap_name(4), params: [typeinfo.t_i32()], modes: [v], result: typeinfo.t_i32() },

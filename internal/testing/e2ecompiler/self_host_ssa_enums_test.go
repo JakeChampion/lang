@@ -106,20 +106,20 @@ func semanticEnumCases() []struct{ name, change, want string } {
 
 func unitEnumCases() []unitCase {
 	return []unitCase{
-		{"enum-borrowed-match", semanticEnum + "modes = [2];", `
+		{"enum-borrowed-match", semanticEnum + "modes = [passing.Borrow];", `
 if (p.payloads[2]) { return 49; }
 if (!drops(find(p, 27, 1, 0 - 1), [6])) { return 50; }
 if (!drops(find(p, 17, ssaunits.return_point(), 0 - 1), [])) { return 51; }
 `, "", ""},
-		{"enum-counted-match", semanticEnum + "modes = [3];", `
+		{"enum-counted-match", semanticEnum + "modes = [passing.Counted];", `
 if (!p.payloads[2]) { return 52; }
 if (!drops(find(p, 17, 0, 0 - 1), [0])) { return 53; }
 if (!drops(find(p, 17, 2, 0 - 1), [2])) { return 54; }
 if (!drops(find(p, 7, ssaunits.edge_point(), 27), [0])) { return 55; }
 `, "", ""},
-		{"enum-leaked-counted-match", semanticEnum + "modes = [3];", "", `let s = find(p, 17, 0, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
-		{"changed-payload-take", semanticEnum + "modes = [3];", "", `p = ssaunits.Plan { ...p, payloads: p.payloads.with(2, false) };`, "payload take disagrees with the plan"},
-		{"enum-construction-supply", semanticEnum + `modes = [2];
+		{"enum-leaked-counted-match", semanticEnum + "modes = [passing.Counted];", "", `let s = find(p, 17, 0, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
+		{"changed-payload-take", semanticEnum + "modes = [passing.Counted];", "", `p = ssaunits.Plan { ...p, payloads: p.payloads.with(2, false) };`, "payload take disagrees with the plan"},
+		{"enum-construction-supply", semanticEnum + `modes = [passing.Borrow];
 types = types.with(5, ia).append(i32t);
 let b = graph.blocks[2];
 graph = ssa.SFunc { ...graph, nvals: 8, blocks: graph.blocks.with(2, ssa.SBlock { ...b, insts: [inst(ssasem.array_new(), 5, [], 0), variant_make(6, "Full", [5]), inst(1, 7, [], 0)], term: ret(7) }) };
