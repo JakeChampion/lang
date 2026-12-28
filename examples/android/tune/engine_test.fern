@@ -219,6 +219,40 @@ function test_mp3_length(): test.TestOutcome {
   return test.assert_eq(length.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "2612 230400 2612");
 }
 
+// A file that grows opens from its first bytes, and plays to its end
+// when the deck knows where the end is.
+function test_a_file_that_grows(): test.TestOutcome {
+  let file = fixture.silent_mp3(100, false);
+  let have = cell_new(10);
+  let source = (at: i64, n: i32): u8[] => {
+    let out: u8[] = [];
+    for i in at as i32..(at as i32 + n).min(have.get()) {
+      out = out.append(file[i]);
+    }
+    return out;
+  };
+  let early = engine.open_file(engine.GROWING, source, 4096).is_none();
+  have.set(file.len() / 2);
+  let Some(deck) = engine.open_file(engine.GROWING, source, 4096) else {
+    return test.fail("the start of the MP3 file did not open");
+  };
+  let unknown = deck.duration_ms();
+  have.set(file.len());
+  let (all, parts, last) = drained(deck.ended_at(file.len()));
+  return test.assert_eq(early.to_string() + " " + unknown.to_string() + " " + all.len().to_string() + " " + last.position_ms().to_string(), "true 0 230400 2612");
+}
+
+// The byte that a deck reads first after a seek.
+function test_the_byte_of_a_seek(): test.TestOutcome {
+  let Ok(file) = wav.encode(demo.render(demo.melody(1), 120), pcm.Format { sample_rate: demo.RATE, channels: 2, bits_per_sample: 16 }, pcm.default_limits()) else {
+    return test.fail("the WAV file did not encode");
+  };
+  let Some(deck) = engine.open(file) else {
+    return test.fail("the WAV file did not open");
+  };
+  return test.assert_eq(deck.byte_of(0.0).to_string() + " " + (deck.byte_of(1.0) == file.len() as i64).to_string() + " " + ((deck.byte_of(0.5) - 44i64) % 4i64).to_string(), "44 true 0");
+}
+
 // A file of one second: the deck tells its rate and its length, plays its
 // sound from the start, and plays the last part from the half.
 function played(file: u8[]): string {
@@ -306,6 +340,8 @@ function main(): i32 {
   r = r.it("a deck starts at a part of its file", test_seek);
   r = r.it("bytes that are not sound do not open", test_other_bytes_do_not_open);
   r = r.it("an MP3 file tells its length in frames of samples", test_mp3_length);
+  r = r.it("a file that grows opens from its start and plays to its end", test_a_file_that_grows);
+  r = r.it("a deck tells the byte of a seek", test_the_byte_of_a_seek);
   r = r.it("an M4A, an Ogg Vorbis and an Opus file play", test_m4a_ogg_and_opus_play);
   r = r.it("an M4A, an Ogg Vorbis and an Opus file play from a window", test_indexed_files_play_from_a_window);
   r = r.it("an M4A file with ALAC sound plays", test_alac_plays);

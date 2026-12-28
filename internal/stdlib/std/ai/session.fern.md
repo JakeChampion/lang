@@ -12,6 +12,8 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 A session has one answer at work at a time.
 
+`start_viewer` makes a worker for a model that reads pictures, from the files of an Idefics3 checkpoint (`std/ai/picture`). `look` gives that worker a PNG or JPEG file and a prompt. The prompt is the text of `picture.asked`, which has `picture.PLACE` where the picture goes. The worker runs the encoder of the pictures one time for a picture, and it keeps the rows. A second `look` with the same file does not run the encoder again, and it uses the cache as `ask` does.
+
 The worker keeps its cache after an answer, with the tokens that the cache has. For the next prompt, it finds the tokens that the prompt and the cache have in common from the start. The model reads only the tokens after them. Thus the next turn of a conversation does not read the earlier turns again, and its tokens are the tokens of a new cache. A new cache has a size in steps of 512 tokens. The worker does not keep a cache for more than `KEPT` tokens.
 
 ## Contracts
@@ -25,6 +27,8 @@ An answer is a list of `Token` events, and then one `Ended` or one `Failed` even
 `scripted` gives a session with no model, for a test of a program that uses a session. The test gives a list of lines. For each prompt, the worker writes the text of the first line whose `has` text is in the prompt, one token for each word.
 
 `check` asks if the checkpoint is in memory. Its answer is one `Loaded` event after the load, so a program can show that the model is ready before the first prompt.
+
+A `look` at a session that `start` made gives `Failed`, and so does a file that is not a PNG or JPEG picture. `ask` at a session that `start_viewer` made gives an answer with no picture.
 
 `Failed` has a message. A checkpoint that does not load gives `Failed` for each prompt and for each `check`. A prompt with no tokens, and a limit below 1, give `Failed`. A prompt with more tokens than the context of the model gives `Failed`, and `too_long` is true for its message.
 
@@ -88,9 +92,12 @@ The root chunk preserves the declaration order. The chunks below contain the com
 import "std/ai/decoder";
 import "std/ai/files";
 import "std/ai/generate";
+import "std/ai/picture";
 import "std/ai/sample";
 import "std/ai/tokenizer";
 import "std/binary";
+import "std/crypto";
+import "std/hex";
 import "std/number_parse";
 import "std/utf8";
 import "std/worker";
@@ -138,7 +145,7 @@ pub enum Event {
 
 ### `messages`
 
-A request is the limit of the answer in 4 bytes, little-endian, and then the prompt. A request with no bytes is a `check`. A part starts with one byte that tells its kind.
+A request is a head, then the prompt, then the file of a picture. The head has the limit of the answer in 4 bytes, little-endian, the options, and the number of bytes of the file. A request with no bytes is a `check`. A part starts with one byte that tells its kind.
 
 ```fern
 <<messages>>=
@@ -158,15 +165,23 @@ function number_at(bytes: [u8], at: i32): i32 {
   return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
 }
 
-// The bytes before the prompt of a request: the limit and the options.
-const HEAD: i32 = 28;
+// The bytes before the prompt of a request: the limit, the options, and
+// the number of bytes of the file of a picture after the prompt.
+const HEAD: i32 = 32;
 
-function head_of(limit: i32, o: sample.Options): u8[] {
+function head_of(limit: i32, o: sample.Options, file: i32): u8[] {
   let out: u8[] = [];
-  for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32] {
+  for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32, file] {
     out = out.concat(number(n));
   }
   return out;
+}
+
+// The index of the first byte of the file of a picture in the request
+// `request`, which is the number of its bytes when it has no file.
+function file_at(request: [u8]): i32 {
+  let size = number_at(request, 28);
+  return if (size < 0 || size > request.len() - HEAD) { request.len() } else { request.len() - size };
 }
 
 function options_at(bytes: [u8], at: i32): sample.Options {
@@ -181,12 +196,16 @@ function with_text(head: u8[], text: string): u8[] {
   return head;
 }
 
-function text_from(bytes: [u8], at: i32): string {
+function text_between(bytes: [u8], at: i32, end: i32): string {
   let rest: u8[] = [];
-  for i in at..bytes.len() {
+  for i in at..end {
     rest = rest.append(bytes[i]);
   }
   return utf8.from_bytes_lossy(rest);
+}
+
+function text_from(bytes: [u8], at: i32): string {
+  return text_between(bytes, at, bytes.len());
 }
 
 function token_part(id: i32, text: string): u8[] {
@@ -324,14 +343,37 @@ pub function load(dir: string): Loaded {
   }
 }
 
+// The rows of the picture of a file. `mark` is the SHA-256 of the file,
+// or "" for no picture.
+pub struct Seen { mark: string, rows: f32[] }
+
+function unseen(): Seen {
+  return Seen { mark: "", rows: [] };
+}
+
 // The model of a worker, with the cache that the last answer left.
 // `tokens` has the tokens of that cache. `read` is the number of tokens of
-// the last prompt that the model read.
-pub struct Held { model: Loaded, cache: Option[decoder.Cache], tokens: i32[], read: i32 }
+// the last prompt that the model read. A worker that reads pictures has
+// their encoder in `eyes`, and the rows of its last picture in `seen`.
+// `shows` is the mark of the picture whose rows the cache has, or "".
+pub struct Held { model: Loaded, cache: Option[decoder.Cache], tokens: i32[], read: i32, eyes: Option[picture.Model], seen: Seen, shows: string }
 
 // Loads the checkpoint in the directory `dir`, with no cache.
 pub function held(dir: string): Held {
-  return Held { model: load(dir), cache: None, tokens: [], read: 0 };
+  return Held { model: load(dir), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
+}
+
+// Loads the checkpoint of a model that reads pictures in the directory
+// `dir`, with no cache.
+pub function held_viewer(dir: string): Held {
+  match (files.open_viewer(dir)) {
+    Ok(v) => {
+      return Held { model: Ready(v.words), cache: None, tokens: [], read: 0, eyes: Some(v.eyes), seen: unseen(), shows: "" };
+    },
+    Err(e) => {
+      return Held { model: NotReady(e.message()), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
+    }
+  }
 }
 
 // The number of tokens of a prompt that the model reads between two
@@ -372,25 +414,23 @@ function room_for(m: decoder.Model, own kept: Option[decoder.Cache], room: i32, 
 // that the model read.
 struct Left { cause: Cause, rest: string, cache: decoder.Cache, tokens: i32[], read: i32 }
 
-// The cache after the model read the tokens `ids`, and the scores after
-// the last one. The model reads PART tokens together. The scores are None
-// when `go` asked for a stop between two parts: the cache then has the
-// parts before the stop.
-function prompt_read(m: decoder.Model, own c: decoder.Cache, ids: [i32], go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
+// The cache after the model read `count` places, and the scores after
+// the last one. `rows` gives the rows of the places from its first value
+// to before its second one. The model reads PART places together. The
+// scores are None when `go` asked for a stop between two parts: the cache
+// then has the parts before the stop.
+function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
   let row: f32[] = [];
   let at = 0;
-  while (at < ids.len()) {
+  while (at < count) {
     if (!go()) {
       return Ok((c, None));
     }
-    let part: i32[] = [];
-    while (part.len() < PART && at < ids.len()) {
-      part = part.append(ids[at]);
-      at += 1;
-    }
-    let (next, x) = m.advance(c, part)?;
+    let end = if (at + PART < count) { at + PART } else { count };
+    let (next, x) = m.advance_rows(c, rows(at, end)?)?;
     c = next;
     row = x;
+    at = end;
   }
   let scores = m.scores(row, 1)?;
   return Ok((c, Some(scores)));
@@ -441,14 +481,43 @@ function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], p
     return Err(decoder.NoTokens);
   }
   let same = shared(had, ids).min(ids.len() - 1);
+  let model = l.model;
+  return read_on(l, kept, ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => model.embedded(ids.slice(same + at, same + end)), limit, o, emit, go);
+}
+
+// The answer to the prompt with the tokens `ids`, after the model read
+// them from the token `same`. `rows` gives the rows of those tokens, with
+// 0 for the token `same`.
+function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], ids: i32[], same: i32, rows: (i32, i32) => Result[f32[], decoder.Error], limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
   let cache = room_for(l.model, kept, (ids.len() + limit).min(l.model.config.context), same)?;
-  let (filled, scores) = prompt_read(l.model, cache, ids.slice(same, ids.len()), go)?;
+  let (filled, scores) = prompt_read(l.model, cache, ids.len() - same, rows, go)?;
   let read = filled.len() - same;
   let Some(first) = scores else {
     let tokens = ids.slice(0, filled.len());
     return Ok(Left { cause: Cancelled, rest: "", cache: filled, tokens: tokens, read: read });
   };
   return written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit);
+}
+
+// `run` for a prompt about the picture with the rows `picture`. `eyes`
+// has the sizes of the encoder.
+function run_seen(l: files.Checkpoint, sizes: picture.Config, picture_rows: f32[], own kept: Option[decoder.Cache], had: [i32], prompt: string, limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
+  let ids = l.words.encode(picture.shown(prompt, sizes.tokens()));
+  if (ids.len() == 0) {
+    return Err(decoder.NoTokens);
+  }
+  let same = shared(had, ids).min(ids.len() - 1);
+  let h = l.model.config.hidden;
+  let x = match (picture.mixed(l.model, ids, sizes.mark, picture_rows)) {
+    Ok(x) => x,
+    Err(picture.Words(e)) => {
+      return Err(e);
+    },
+    Err(_) => {
+      return Err(decoder.BadToken(sizes.mark));
+    },
+  };
+  return read_on(l, kept, ids, same, (at: i32, end: i32): Result[f32[], decoder.Error] => Ok(x.slice((same + at) * h, (same + end) * h)), limit, o, emit, go);
 }
 
 // The work of one request with the model `l`: the cache and its tokens
@@ -468,24 +537,43 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
         return (cache, tokens, 0);
       }
-      match (run(checkpoint, cache, tokens, text_from(request, HEAD), number_at(request, 0), options_at(request, 4), emit, go)) {
-        Ok(left) => {
-          let _ = emit(ended_part(left.cause, left.rest, left.tokens.len()));
-          let read = left.read;
-          let had = left.tokens;
-          let after = left.cache;
-          if (after.len() + after.room() > KEPT) {
-            return (None, [], read);
-          }
-          return (Some(after), had, read);
-        },
-        Err(e) => {
-          let _ = emit(failed_part(e.message()));
-          return (None, [], 0);
-        }
+      if (file_at(request) < request.len()) {
+        let _ = emit(failed_part("session: this model does not read pictures"));
+        return (cache, tokens, 0);
       }
+      return kept_after(run(checkpoint, cache, tokens, text_from(request, HEAD), number_at(request, 0), options_at(request, 4), emit, go), emit);
     }
   }
+}
+
+// Sends the end of the answer `r`, and gives the cache and its tokens for
+// the next request, and the number of tokens that the model read.
+function kept_after(r: Result[Left, decoder.Error], emit: (u8[]) => boolean): (Option[decoder.Cache], i32[], i32) {
+  match (r) {
+    Ok(left) => {
+      let _ = emit(ended_part(left.cause, left.rest, left.tokens.len()));
+      let read = left.read;
+      let had = left.tokens;
+      let after = left.cache;
+      if (after.len() + after.room() > KEPT) {
+        return (None, [], read);
+      }
+      return (Some(after), had, read);
+    },
+    Err(e) => {
+      let _ = emit(failed_part(e.message()));
+      return (None, [], 0);
+    }
+  }
+}
+
+// The rows of the picture of the file `file` with the mark `mark`. The
+// encoder does not run for the picture of `had`.
+function rows_of(eyes: picture.Model, had: Seen, mark: string, file: [u8]): Result[Seen, picture.Error] {
+  if (mark == had.mark) {
+    return Ok(had);
+  }
+  return Ok(Seen { mark: mark, rows: eyes.rows(picture.square(file, eyes.config.image)?)? });
 }
 
 // Does the work of the request `request` with the model and the cache of
@@ -496,8 +584,63 @@ pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () 
   let model = h.model;
   let cache = h.cache;
   let tokens = h.tokens;
+  let eyes = h.eyes;
+  let seen = h.seen;
   let (kept, had, read) = turn(model, cache, tokens, request, emit, go);
-  return Held { model: model, cache: kept, tokens: had, read: read };
+  return Held { model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" };
+}
+
+// The language model, the encoder and the rows of the picture of `file`
+// for the worker `h`, or the message of a failure.
+function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Checkpoint, picture.Model, Seen), string] {
+  let l = match (h.model) {
+    Ready(l) => l,
+    NotReady(why) => {
+      return Err(why);
+    },
+  };
+  let Some(eyes) = h.eyes else {
+    return Err("session: this model does not read pictures");
+  };
+  if (limit < 1) {
+    return Err("session: the limit of an answer must be 1 or more");
+  }
+  match (rows_of(eyes, h.seen, mark, file)) {
+    Ok(seen) => {
+      return Ok((l, eyes, seen));
+    },
+    Err(why) => {
+      return Err(why.message());
+    }
+  }
+}
+
+// `answer` for a worker that reads pictures. A request with the file of
+// a picture is a prompt about that picture.
+pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
+  let at = if (request.len() < HEAD) { request.len() } else { file_at(request) };
+  if (at == request.len()) {
+    // The cache of a picture is not for a prompt with no picture.
+    return answer(if (h.shows == "") { h } else { Held { ...h, cache: None, tokens: [] } }, request, emit, go);
+  }
+  let file = request[at:request.len()];
+  let mark = hex.encode(crypto.sha256(file));
+  let (l, eyes, seen) = match (looked(h, number_at(request, 0), mark, file)) {
+    Ok(all) => all,
+    Err(why) => {
+      let _ = emit(failed_part(why));
+      return Held { ...h, read: 0 };
+    },
+  };
+  // The cache of a different picture, or of no picture, has other rows
+  // for the same tokens.
+  let same = h.shows == mark;
+  let model = h.model;
+  let tokens = if (same) { h.tokens } else { [] };
+  let cache = if (same) { h.cache } else { None };
+  let (kept, had, read) = kept_after(run_seen(l, eyes.config, seen.rows, cache, tokens, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
+  let shows = if (kept.is_some()) { mark } else { "" };
+  return Held { model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
 }
 
 // True when `why` is the message of a `Failed` event for a prompt that has
@@ -510,7 +653,13 @@ pub function too_long(why: string): boolean {
 // The request for an answer to `prompt` of `limit` tokens at most, with
 // the options `o` for the choice of each token.
 pub function request_of(prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit, o), prompt);
+  return with_text(head_of(limit, o, 0), prompt);
+}
+
+// The request for an answer to `prompt` about the picture of the PNG or
+// JPEG file `file`. `prompt` is a text of `picture.asked`.
+pub function look_request(file: [u8], prompt: string, limit: i32, o: sample.Options): u8[] {
+  return with_text(head_of(limit, o, file.len()), prompt).concat(file);
 }
 
 // The prompt of the request `request`. A check has no prompt.
@@ -518,7 +667,7 @@ pub function prompt_in(request: [u8]): Option[string] {
   if (request.len() < HEAD) {
     return None;
   }
-  return Some(text_from(request, HEAD));
+  return Some(text_between(request, HEAD, file_at(request)));
 }
 
 // Sends `text` as an answer: one token for each word, and then the end at
@@ -553,6 +702,12 @@ pub function start(dir: string): Session {
   return Session { service: worker.service((): Held => held(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0, context: 0 };
 }
 
+// Starts a worker that loads the checkpoint of a model that reads
+// pictures in the directory `dir`. The call does not wait for the load.
+pub function start_viewer(dir: string): Session {
+  return Session { service: worker.service((): Held => held_viewer(dir), (own h: Held, request: u8[], out: worker.Outbox): Held => answer_seen(h, request, (part: u8[]): boolean => out.emit(part), (): boolean => !out.cancelled())), peak: 0, context: 0 };
+}
+
 // One answer of a scripted session: the worker writes `text` for a prompt
 // that has `has` in it. An empty `has` is in each prompt.
 pub struct Line { has: string, text: string }
@@ -585,7 +740,7 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
 // the first line of `lines` for that prompt. A test of a program that
 // uses a session gives it the answers of a model in this way.
 pub function scripted(lines: Line[]): Session {
-  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0 }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
+  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -613,6 +768,13 @@ pub function (s: Session) tokens(): i32 {
 // answer each time. The session must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options): Session {
   return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
+}
+
+// Asks for an answer to `prompt` about the picture of the PNG or JPEG
+// file `file`. `prompt` is a text of `picture.asked`. The session must
+// not be busy.
+pub function (own s: Session) look(file: [u8], prompt: string, limit: i32, o: sample.Options): Session {
+  return Session { service: s.service.request(look_request(file, prompt, limit, o)), peak: s.peak, context: s.context };
 }
 
 // Asks if the checkpoint is in memory. The answer is one `Loaded` event

@@ -1,0 +1,464 @@
+// Tests of the conditions and the cascade of std/css: media queries, the
+// conditions of `@supports` rules, the rules that apply for a media, and
+// the declarations of an element in the order of the cascade.
+import "std/css";
+import "std/fuzz";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/xml";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// `n` copies of `s`.
+function times(s: string, n: i32): string {
+  let out = "";
+  for k in 0..n {
+    out += s;
+  }
+  return out;
+}
+
+// A screen of 800 by 600 CSS pixels with a font of 16 pixels.
+function device(): css.Media {
+  return css.screen(800.0, 600.0);
+}
+
+// The queries of `queries` whose result for `m` is not `want`.
+function wrong(queries: string[], m: css.Media, want: boolean): string {
+  let out = "";
+  for q in queries {
+    if (css.media_matches(q, m) != want) {
+      out += "[" + q + "]";
+    }
+  }
+  return out;
+}
+
+function test_media_types(): test.TestOutcome {
+  let yes = ["", " ", "/* c */", "all", "screen", "SCREEN", "only screen", "ONLY Screen", "not print", "screen, print", "print, screen", "print,screen", "/* c */ screen /* d */", "(unknown), screen", "not print and (monochrome)"];
+  let no = ["print", "not screen", "not all", "only print", "speech", "print, ", ", print", "screen and", "and", "or", "not", "only", "layer", "screen (color)", "screen and(color)", "only (color)", "not screen and (color)", "screen print", "screen and (color) or (hover)", "3", "screen and 3"];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+}
+
+function test_media_lengths(): test.TestOutcome {
+  let yes = [
+    "(min-width: 800px)", "(max-width: 800px)", "(width: 800px)", "(min-width: 50em)", "(min-width: 50rem)", "(min-width: 8.33in)", "(max-width: 211.67mm)", "(min-width: 600pt)", "(min-width: 50pc)", "(min-width: 21.16cm)", "(min-width: 846q)", "(min-width: 100vw)", "(min-height: 100vh)", "(min-width: 133vmin)", "(max-width: 100vmax)",
+    "(min-width: 100ex)", "(min-width: 100ch)", "(min-width: 0)", "(min-width: +0.5e3px)", "(max-width: 8E2px)", "(width)", "(height)", "(device-width: 800px)", "(device-height: 600px)", "(Min-Width: 600PX)", "(min-width:/**/600px)", "( min-width : 600px )", "(min-height: 600px)", "(height: 600px)",
+  ];
+  let no = ["(min-width: 801px)", "(max-width: 799px)", "(width: 799px)", "(min-width: 50.1em)", "(width: 800)", "(width: 800px 2)", "(width: red)", "(min-width: 50%)", "(min-width: calc(1px))", "(min-width)", "(min-width: 8lh)", "(width: 800 px)", "(height: 800px)", "(min-width: )", "(: 800px)"];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+}
+
+function test_media_numbers(): test.TestOutcome {
+  let yes = [
+    "(color)", "(min-color: 8)", "(color: 8)", "(max-color: 8)", "(aspect-ratio: 4/3)", "(aspect-ratio: 4 / 3)", "(aspect-ratio: 8/6)", "(min-aspect-ratio: 1)", "(max-aspect-ratio: 16/9)", "(device-aspect-ratio: 4/3)", "(resolution: 1dppx)", "(resolution: 96dpi)", "(min-resolution: 1x)", "(max-resolution: 37.8dpcm)", "(aspect-ratio)", "(resolution)",
+  ];
+  let no = ["(monochrome)", "(color-index)", "(min-color: 9)", "(color: 8px)", "(resolution: 2dppx)", "(resolution: 1)", "(aspect-ratio: 4/0)", "(aspect-ratio: 4/)", "(aspect-ratio: 4/3px)", "(aspect-ratio: 3/4)", "(min-monochrome: 1)", "(color: 8 8)"];
+  let paper = css.Media { ...device(), kind: "print", color: 0, monochrome: 1, resolution: 3.125, width: 600.0, height: 800.0 };
+  let printed = ["print", "(monochrome)", "not (color)", "(resolution: 300dpi)", "(min-resolution: 118dpcm)", "(orientation: portrait)", "(aspect-ratio: 3/4)", "(max-aspect-ratio: 1)"];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(printed, paper, true), "")]);
+}
+
+function test_media_words(): test.TestOutcome {
+  let yes = ["(orientation: landscape)", "(ORIENTATION: LANDSCAPE)", "(hover)", "(hover: hover)", "(pointer: fine)", "(grid: 0)", "(scan: progressive)", "(prefers-color-scheme: light)", "(update)", "(update: fast)", "(color-gamut: srgb)", "(orientation)"];
+  let no = [
+    "(orientation: portrait)", "(prefers-color-scheme: dark)", "(hover: none)", "(grid)", "(grid: 1)", "(prefers-reduced-motion)", "(scripting)", "(unknown)", "not (unknown)", "(unknown: 1)", "(min-unknown: 1)", "(min-hover: hover)", "(hover: hover hover)", "(hover: 'hover')", "(forced-colors)",
+  ];
+  let dark = device().set("prefers-color-scheme", "dark").set("paged", "yes");
+  let set = ["(prefers-color-scheme: dark)", "not (prefers-color-scheme: light)", "(paged)", "(paged: yes)", "(hover)"];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), ""), test.assert_eq(wrong(set, dark, true), "")]);
+}
+
+function test_media_ranges(): test.TestOutcome {
+  let yes = [
+    "(width >= 800px)", "(width <= 800px)", "(width = 800px)", "(width > 799px)", "(width < 801px)", "(800px >= width)", "(799px < width)", "(800px = width)", "(400px < width < 900px)", "(400px <= width <= 800px)", "(900px > width > 400px)", "(900px >= width >= 800px)", "(1 < aspect-ratio)", "(aspect-ratio > 1/1)", "(color >= 8)", "(width >= 0)", "(width>=50em)",
+    "(0 < height <= 600px)", "(resolution >= 1dppx)",
+  ];
+  let no = [
+    "(width > 800px)", "(width < 800px)", "(800px > width)", "(400px < width > 300px)", "(400px = width = 800px)", "(400px < width = 800px)", "(width >= )", "(>= 800px)", "(400px < width <)", "(800px)", "(800px width)", "(width => 800px)", "(width > = 800px)", "(height < width)", "(min-width >= 600px)", "(hover >= 1)", "(400px < width < 700px)", "(900px < width < 1000px)",
+    "(width >= 800)", "(800px >= 800px)",
+  ];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+}
+
+function test_media_conditions(): test.TestOutcome {
+  let yes = [
+    "screen and (min-width: 600px) and (max-width: 900px)", "(min-width: 600px) and (color)", "(min-width: 900px) or (color)", "not (min-width: 900px)", "not (monochrome)", "(not (monochrome))", "((color))", "((min-width: 900px) or (color)) and (hover)", "screen and not (monochrome)", "screen and (min-width: 600px", "(color) or (unknown)",
+    "not ((monochrome) or (grid))", "(NOT (monochrome)) AND (color)", times("(", 33) + "color" + times(")", 33),
+  ];
+  let no = [
+    "screen and (min-width: 900px)", "(min-width: 900px) or (monochrome)", "not (color)", "(color) and (hover) or (grid)", "(color) or (hover) and (grid)", "not(color)", "(color) and (unknown)", "not ((color) and (unknown))", "(color) and", "(color) (hover)", "not (color) and (hover)", "not not (color)", "() and (color)", "(color) and not (grid)",
+    times("(", 34) + "color" + times(")", 34), times("(", 2000) + "color" + times(")", 2000), "unknown(color)", "not unknown(color)", "[color]", "{color}", "(color) or [hover]",
+  ];
+  return all_of([test.assert_eq(wrong(yes, device(), true), ""), test.assert_eq(wrong(no, device(), false), "")]);
+}
+
+// A program that supports `display` with two values, and a custom
+// property.
+function can(name: string, value: string): boolean {
+  return name == "display" && (value == "flex" || value == "block") || name == "--x";
+}
+
+// The conditions of `conditions` whose result is not `want`.
+function unsupported(conditions: string[], want: boolean): string {
+  let out = "";
+  for c in conditions {
+    if (css.supports(c, can) != want) {
+      out += "[" + c + "]";
+    }
+  }
+  return out;
+}
+
+function test_supports(): test.TestOutcome {
+  let yes = [
+    "(display: flex)", "(display:flex)", "( display : flex )", "(DISPLAY: flex)", "(display: flex !important)", "not (display: grid)", "(display: flex) and (display: block)", "(display: grid) or (display: flex)", "((display: flex))", "(not (display: grid)) and (display: flex)", "selector(a > b)", "selector(:nth-child(2n+1))",
+    "(display: flex) or (unknown thing)", "(--x: {a b})", "(--X: 1) or (--x: 1)", "(display: flex) and selector(p)", "not selector(a >)", "(display: flex", "SELECTOR(p)",
+  ];
+  let no = [
+    "", "(display: grid)", "(display)", "(display: flex;)", "not (display: flex)", "(display: flex) and (display: grid)", "(display: flex) or (display: block) and (display: flex)", "display: flex", "(display: flex) and", "selector(a >)", "selector(a, b)", "selector(a {})", "selector()", "unknown(x)", "not unknown(x)", "(display: flex) and unknown(x)", "(display: Flex)", "(--X: 1)",
+    "(display: 'a\nb')", "font-tech(color-COLRv1)", "(display: flex) or", "not", times("(", 34) + "display: flex" + times(")", 34),
+  ];
+  return all_of([test.assert_eq(unsupported(yes, true), ""), test.assert_eq(unsupported(no, false), "")]);
+}
+
+// The rules of the style sheet `text` that apply for the device: the
+// prelude of a style rule, or `@` and the name of an at-rule.
+function applied(text: string): string {
+  let sheet = css.parse(text);
+  let out = "";
+  for r in sheet.active(device(), can) {
+    out += (if (sheet.kind(r) == css.Style) { sheet.prelude(r) } else { "@" + sheet.name(r) }) + " ";
+  }
+  return out.trim();
+}
+
+function test_active(): test.TestOutcome {
+  let text = "a{} @media print { b{} @media screen { c{} } } @media screen { d{} @supports (display: flex) { e{} @media (max-width: 700px) { f{} } g{} } @supports (display: grid) { h{} } @font-face { x: y } } @media (min-width: 900px) { i{} } j{} @page { m: n } @media { k{} } @media not all { l{} }";
+  let imports = css.parse("@import url(a.css) screen and (min-width: 600px); @import 'b.css'; @import 'c.css' print /* c */; @import url('d.css')(color); p{}");
+  let media = "";
+  for r in imports.rules() {
+    media += "[" + imports.import_media(r) + "]";
+  }
+  return all_of([
+    test.assert_eq(applied(text), "a d e g @font-face j @page k"),
+    test.assert_eq(applied(""), ""),
+    test.assert_eq(applied("@media screen {"), ""),
+    test.assert_eq(applied("@media screen { a{} @media print {"), "a"),
+    test.assert_eq(applied("@supports (display: flex) { @supports not (display: flex) { a{} } b{} } c{}"), "b c"),
+    test.assert_eq(applied("@import 'x'; @namespace s 'y'; a{}"), "@import @namespace a"),
+    test.assert_eq(media, "[screen and (min-width: 600px)][][print][(color)][]"),
+    test.assert_eq(imports.import_media(-1) + imports.import_media(99), ""),
+  ]);
+}
+
+const DOC: string = "<html><body id='b'><p id='p1' class='a b'>x<em id='e1'>y</em></p><p id='p2' class='b  b'>z</p><div id='d1' class='c5 c299 c150'><span id='s1' class='a'>s</span></div><svg:svg xmlns:svg='http://www.w3.org/2000/svg' id='v'><svg:circle id='c1'/></svg:svg><circle id='c2'/></body></html>";
+
+// The path from `path` to the element with the ID `id`, or no element.
+function found(d: xml.Document, path: i32[], id: string): i32[] {
+  let node = path[path.len() - 1];
+  if (d.attribute(node, "id") == Some(id)) {
+    return path;
+  }
+  for c in d.elements(node) {
+    let below = found(d, path.append(c), id);
+    if (below.len() > 0) {
+      return below;
+    }
+  }
+  return [];
+}
+
+// The declarations as text.
+function shown(decls: css.Declaration[]): string {
+  let out = "";
+  for d in decls {
+    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+  }
+  return out;
+}
+
+// The declarations of the element with the ID `id` of `DOC`.
+function styled(st: css.Styler, id: string, inline: string): string {
+  let Ok(d) = xml.parse(DOC) else {
+    return "no document";
+  };
+  return shown(st.declarations(d, found(d, [d.root()], id), inline));
+}
+
+// The declarations of a pseudo-element of the element with the ID `id`.
+function styled_pseudo(st: css.Styler, id: string, pseudo: string): string {
+  let Ok(d) = xml.parse(DOC) else {
+    return "no document";
+  };
+  return shown(st.pseudo_declarations(d, found(d, [d.root()], id), pseudo));
+}
+
+// A styler for the device with the style sheet `text` of the author.
+function author(text: string): css.Styler {
+  return css.styler(device()).add(css.parse(text), css.Author);
+}
+
+function test_specificity_and_order(): test.TestOutcome {
+  let st = author("p { color: c1 } .a { color: c2 } p.a { color: c3 } #p1 { color: c4 } p { color: c5 } * { color: c0 } :not(.z) { color: n1 } em { color: e } p > em { color: pe } .a em { color: ae } div p { color: no }");
+  let rule = author("p, .a, #p1 { color: x } p.a { color: y } .b { k: v } .b, .b.b { m: n }");
+  return all_of([
+    test.assert_eq(styled(st, "p1", ""), "color=c0;color=c1;color=c5;color=c2;color=n1;color=c3;color=c4;"),
+    test.assert_eq(styled(st, "p2", ""), "color=c0;color=c1;color=c5;color=n1;"),
+    test.assert_eq(styled(st, "e1", ""), "color=c0;color=e;color=pe;color=n1;color=ae;"),
+    test.assert_eq(styled(st, "b", ""), "color=c0;color=n1;"),
+    test.assert_eq(styled(rule, "p1", ""), "k=v;color=y;m=n;color=x;"),
+    test.assert_eq(styled(rule, "p2", ""), "color=x;k=v;m=n;"),
+    test.assert_eq(styled(rule, "s1", ""), "color=x;"),
+    test.assert_eq(styled(rule, "d1", ""), ""),
+  ]);
+}
+
+function test_origins(): test.TestOutcome {
+  let st = css.styler(device());
+  st = st.add(css.parse("p { color: author; margin: author !important; pad: author !important } #p1 { color: id }"), css.Author);
+  st = st.add(css.parse("p { color: ua; margin: ua !important } #p1 { low: ua }"), css.Agent);
+  st = st.add(css.parse("p { color: user; margin: user !important; pad: user !important }"), css.User);
+  let want = "color=ua;low=ua;color=user;color=author;color=id;color=inline;margin=author!;pad=author!;pad=inline!;margin=user!;pad=user!;margin=ua!;";
+  let none = css.styler(device());
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    test.assert_eq(styled(st, "p1", "color: inline; pad: inline !important"), want),
+    test.assert_eq(styled(st, "p2", ""), "color=ua;color=user;color=author;margin=author!;pad=author!;margin=user!;pad=user!;margin=ua!;"),
+    test.assert_eq(styled(none, "p1", "a: b; c: d !important; e: f"), "a=b;e=f;c=d!;"),
+    test.assert_eq(styled(none, "p1", ""), ""),
+    test.assert_eq(shown(st.declarations(d, [], "a: b")), ""),
+    test.assert_eq(shown(st.pseudo_declarations(d, [], "before")), ""),
+  ]);
+}
+
+function test_pseudo_elements(): test.TestOutcome {
+  let st = author("p::before { content: 'x' } p { color: red } p:first-line { a: b } em::before, em { c: d } p.a::before { content: 'y' !important } ::after { e: f }");
+  return all_of([
+    test.assert_eq(styled(st, "p1", ""), "color=red;"),
+    test.assert_eq(styled_pseudo(st, "p1", "before"), "content='x';content='y'!;"),
+    test.assert_eq(styled_pseudo(st, "p2", "before"), "content='x';"),
+    test.assert_eq(styled_pseudo(st, "p1", "first-line"), "a=b;"),
+    test.assert_eq(styled_pseudo(st, "p1", "after"), "e=f;"),
+    test.assert_eq(styled(st, "e1", ""), "c=d;"),
+    test.assert_eq(styled_pseudo(st, "e1", "before"), "c=d;"),
+    test.assert_eq(styled_pseudo(st, "e1", "first-letter"), ""),
+    test.assert_eq(styled_pseudo(st, "e1", "unknown"), ""),
+    test.assert_eq(styled_pseudo(st, "e1", ""), ""),
+  ]);
+}
+
+function test_conditions_in_a_styler(): test.TestOutcome {
+  let text = "@media (min-width: 700px) { p { a: 1 } } @media print { p { a: 2 } } @supports (display: flex) { p { a: 3 } } @supports not (display: flex) { p { a: 4 } } @font-face { p: q } @page { r: s }";
+  let plain = css.styler(device()).add(css.parse(text), css.Author);
+  let able = css.styler_with(device(), can).add(css.parse(text), css.Author);
+  let paper = css.styler(css.Media { ...device(), kind: "print", width: 600.0 }).add(css.parse(text), css.Author);
+  return all_of([test.assert_eq(styled(plain, "p1", ""), "a=1;a=4;"), test.assert_eq(styled(able, "p1", ""), "a=1;a=3;"), test.assert_eq(styled(paper, "p1", ""), "a=2;a=4;")]);
+}
+
+function test_many_rules(): test.TestOutcome {
+  let st = css.styler(device());
+  let want = "";
+  for k in 0..50 {
+    st = st.add(css.parse("p { n: " + k.to_string() + " } #p" + k.to_string() + " { id: " + k.to_string() + " }"), css.Author);
+    want += "n=" + k.to_string() + ";";
+  }
+  let classes = "";
+  for k in 0..300 {
+    classes += ".c" + k.to_string() + " { k: " + k.to_string() + " } ";
+  }
+  let big = author(classes + "div { t: 1 }");
+  return all_of([test.assert_eq(styled(st, "p1", ""), want + "id=1;"), test.assert_eq(styled(st, "p2", ""), want + "id=2;"), test.assert_eq(styled(st, "e1", ""), ""), test.assert_eq(styled(big, "d1", ""), "t=1;k=5;k=150;k=299;"), test.assert_eq(styled(big, "p1", ""), "")]);
+}
+
+function test_namespaces(): test.TestOutcome {
+  let st = author("@namespace svg 'http://www.w3.org/2000/svg'; svg|circle { a: 1 } circle { a: 2 } *|circle { a: 3 } svg|* { a: 4 } |circle { a: 5 }");
+  let html = author("@namespace 'http://www.w3.org/1999/xhtml'; circle { a: 1 } *|circle { a: 2 }");
+  return all_of([test.assert_eq(styled(st, "c1", ""), "a=4;a=1;a=2;a=3;"), test.assert_eq(styled(st, "c2", ""), "a=2;a=3;a=5;"), test.assert_eq(styled(html, "c1", ""), "a=2;"), test.assert_eq(styled(st, "v", ""), "a=4;")]);
+}
+
+// The words that a byte of a fuzz input is for.
+const WORDS: string[] = [
+  "p", "em", "div", "span", "circle", "*", ".a", ".b", ".c5", "#p1", "#d1", "#s1", ":not(.a)", ":not(p)", ":first-child", ":last-child", ":nth-child(2)", "[id]", "[class~=b]", "::before", " ", " ", ">", "+", "~", ",", "{k:1}", "{k:2!important}", "{m:3;k:4}", "{}", "@media screen{", "@media print{",
+  "@media (min-width:700px){", "@supports (display:flex){", "@supports (display:grid){", "}", "svg|", "*|", "@namespace svg 'http://www.w3.org/2000/svg';",
+];
+
+// A rule that matches an element: its place in the cascade, and where it
+// is.
+struct Match { level: i32, weight: i32, sheet: i32, rule: i32 }
+
+function level_of(origin: css.Origin): i32 {
+  if (origin == css.Agent) {
+    return 0;
+  }
+  return if (origin == css.User) { 1 } else { 2 };
+}
+
+// The largest specificity of the selectors of the rule `r` that match
+// the element and have the pseudo-element `pseudo`, or -1.
+function weight_of(sheet: css.Stylesheet, r: i32, d: xml.Document, path: i32[], pseudo: string): i32 {
+  let best = -1;
+  for sel in sheet.selectors(r) {
+    if (sheet.pseudo_element(sel) == pseudo && sheet.matches(sel, d, path)) {
+      best = best.max(sheet.specificity(sel));
+    }
+  }
+  return best;
+}
+
+// `list` with `m` after each match that it does not come before in the
+// cascade.
+function placed(list: Match[], m: Match): Match[] {
+  let at = list.len();
+  while (at > 0 && (list[at - 1].level > m.level || list[at - 1].level == m.level && list[at - 1].weight > m.weight)) {
+    at -= 1;
+  }
+  let out: Match[] = [];
+  for k in 0..at {
+    out = out.append(list[k]);
+  }
+  out = out.append(m);
+  for k in at..list.len() {
+    out = out.append(list[k]);
+  }
+  return out;
+}
+
+// The declarations of the matches `list[from:to]` that have `!important`,
+// or those that do not have it.
+function chosen(sheets: css.Stylesheet[], list: Match[], from: i32, to: i32, important: boolean): string {
+  let out = "";
+  for k in from..to {
+    for decl in sheets[list[k].sheet].declarations(list[k].rule) {
+      if (decl.important == important) {
+        out += decl.name + "=" + decl.value + (if (important) { "!" } else { "" }) + ";";
+      }
+    }
+  }
+  return out;
+}
+
+// The first match of `list` at the level `level` or at a later level.
+function first_at(list: Match[], level: i32): i32 {
+  let k = 0;
+  while (k < list.len() && list[k].level < level) {
+    k += 1;
+  }
+  return k;
+}
+
+// The cascade with no index: each rule of each style sheet against the
+// element.
+function plain_cascade(sheets: css.Stylesheet[], origins: css.Origin[], d: xml.Document, path: i32[], pseudo: string): string {
+  let list: Match[] = [];
+  for k in 0..sheets.len() {
+    for r in sheets[k].active(device(), can) {
+      let weight = weight_of(sheets[k], r, d, path, pseudo);
+      if (weight >= 0) {
+        list = placed(list, Match { level: level_of(origins[k]), weight: weight, sheet: k, rule: r });
+      }
+    }
+  }
+  let user = first_at(list, 1);
+  let author = first_at(list, 2);
+  return chosen(sheets, list, 0, list.len(), false) + chosen(sheets, list, author, list.len(), true) + chosen(sheets, list, user, author, true) + chosen(sheets, list, 0, user, true);
+}
+
+// The style sheets that the bytes of `input` are for. A byte of 255
+// starts the next style sheet.
+function sheets_of(input: u8[]): string[] {
+  let texts = [""];
+  for b in input {
+    if (b == 255u8) {
+      texts = texts.append("");
+    } else {
+      let last = texts.len() - 1;
+      texts = texts.with(last, texts[last] + WORDS[b as i32 % WORDS.len()]);
+    }
+  }
+  return texts;
+}
+
+// What is different between the styler and the cascade with no index for
+// the element at `path` and the elements in it, or "".
+function differs(st: css.Styler, sheets: css.Stylesheet[], origins: css.Origin[], d: xml.Document, path: i32[]): string {
+  for pseudo in ["", "before"] {
+    let got = if (pseudo == "") { shown(st.declarations(d, path, "")) } else { shown(st.pseudo_declarations(d, path, pseudo)) };
+    let want = plain_cascade(sheets, origins, d, path, pseudo);
+    if (got != want) {
+      return "the element " + d.attribute(path[path.len() - 1], "id").unwrap_or("?") + " " + pseudo + ": " + got + " and not " + want;
+    }
+  }
+  for c in d.elements(path[path.len() - 1]) {
+    let below = differs(st, sheets, origins, d, path.append(c));
+    if (below != "") {
+      return below;
+    }
+  }
+  return "";
+}
+
+// The styler gives the declarations of the cascade with no index, for
+// each element of the document.
+function check_cascade(input: u8[]): test.TestOutcome {
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let st = css.styler_with(device(), can);
+  let sheets: css.Stylesheet[] = [];
+  let origins: css.Origin[] = [];
+  for text in sheets_of(input) {
+    let origin = [css.Author, css.Agent, css.User, css.Author][text.len() % 4];
+    let sheet = css.parse(text);
+    st = st.add(sheet, origin);
+    sheets = sheets.append(sheet);
+    origins = origins.append(origin);
+  }
+  return test.assert_eq(differs(st, sheets, origins, d, [d.root()]), "");
+}
+
+// Each text is a media query list and a condition, and it has a result.
+function check_condition(input: u8[]): test.TestOutcome {
+  let text = utf8.from_bytes_lossy(input);
+  let m = css.media_matches(text, device());
+  let s = css.supports(text, can);
+  return test.assert_eq(m || !m, s || !s);
+}
+
+function main(): i32 {
+  let r = test.new("std/css: conditions and the cascade");
+  r = r.it("media types", test_media_types);
+  r = r.it("media features with a length", test_media_lengths);
+  r = r.it("media features with a number", test_media_numbers);
+  r = r.it("media features with a word", test_media_words);
+  r = r.it("ranges of media features", test_media_ranges);
+  r = r.it("media conditions", test_media_conditions);
+  r = r.it("the conditions of @supports rules", test_supports);
+  r = r.it("the rules that apply for a media", test_active);
+  r = r.it("specificity and the order of rules", test_specificity_and_order);
+  r = r.it("origins and !important", test_origins);
+  r = r.it("pseudo-elements", test_pseudo_elements);
+  r = r.it("conditions in a styler", test_conditions_in_a_styler);
+  r = r.it("many rules and many style sheets", test_many_rules);
+  r = r.it("namespaces", test_namespaces);
+  let rules = [
+    [0u8, 26u8, 6u8, 27u8, 9u8, 28u8, 5u8, 26u8, 255u8, 0u8, 6u8, 25u8, 7u8, 28u8, 255u8, 30u8, 1u8, 26u8, 35u8, 31u8, 0u8, 27u8, 35u8],
+    [38u8, 36u8, 4u8, 26u8, 37u8, 4u8, 27u8, 4u8, 19u8, 28u8, 12u8, 26u8, 13u8, 20u8, 1u8, 27u8, 0u8, 22u8, 1u8, 28u8, 2u8, 23u8, 3u8, 26u8],
+    [33u8, 0u8, 27u8, 35u8, 34u8, 0u8, 28u8, 35u8, 32u8, 8u8, 26u8, 35u8, 14u8, 26u8, 15u8, 27u8, 16u8, 28u8, 17u8, 26u8, 18u8, 27u8, 0u8, 24u8, 0u8, 26u8],
+  ];
+  r = r.fuzz("the styler gives the cascade with no index", rules, fuzz.DEFAULT_ITERATIONS, check_cascade);
+  let texts = ["screen and (min-width: 600px), not print and (400px <= width < 50em)".bytes(), "(display: flex) and (not (display: grid)) or selector(a > b)".bytes(), "only screen and ((color) or (hover: none)) and (aspect-ratio > 4/3)".bytes()];
+  r = r.fuzz("each text is a condition", texts, fuzz.DEFAULT_ITERATIONS, check_condition);
+  return r.finish();
+}

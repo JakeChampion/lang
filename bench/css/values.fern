@@ -1,0 +1,60 @@
+// Reads colours with std/css. `values RUNS FILE...` prints one line for
+// each file: `ok`, the count of the lines of the file that are colours, the
+// sum of the four bytes of the colours, and the least time in nanoseconds
+// of RUNS passes. A pass reads each line of the file one time.
+// scripts/bench-css runs it and compares the time with two Rust parsers.
+import "std/clock";
+import "std/css";
+import "std/option";
+import "std/result";
+import "std/string";
+
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+struct Tally { colors: i32, sum: i64 }
+
+// The tally of one pass through `lines`.
+function pass(lines: string[]): Tally {
+  let colors = 0;
+  let sum = 0i64;
+  for line in lines {
+    if let Some(c) = css.color(line) {
+      colors += 1;
+      sum += (c.r as i32 + c.g as i32 + c.b as i32 + c.a as i32) as i64;
+    }
+  }
+  return Tally { colors: colors, sum: sum };
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 3) {
+    print("usage: values RUNS FILE...");
+    return 2;
+  }
+  for k in 2..argv.len() {
+    let Ok(text) = read_file(argv[k]) else {
+      return 3;
+    };
+    let lines = text.trim().split("\n");
+    let best = 0i64;
+    let t = Tally { colors: 0, sum: 0i64 };
+    for run in 0..count_of(argv[1]) {
+      let start = clock.monotonic_nanos();
+      t = pass(lines);
+      let took = clock.monotonic_nanos() - start;
+      best = if (run == 0) { took } else { best.min(took) };
+    }
+    print("ok " + t.colors.to_string() + " " + t.sum.to_string() + " " + best.to_string());
+  }
+  return 0;
+}

@@ -114,56 +114,6 @@ pub function upright(value: i32): Op[] {
   };
 }
 
-function get16(data: u8[], at: i32, little: boolean): i32 {
-  return if (little) { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
-}
-
-function get32(data: u8[], at: i32, little: boolean): i32 {
-  return if (little) { get16(data, at, true) + get16(data, at + 2, true) * 65536 } else { get16(data, at, false) * 65536 + get16(data, at + 2, false) };
-}
-
-// The orientation in the TIFF data `tiff` of an EXIF segment, or 1.
-function tiff_orientation(tiff: u8[]): i32 {
-  if (tiff.len() < 14) {
-    return 1;
-  }
-  let little = tiff[0] == 73u8;
-  let dir = get32(tiff, 4, little);
-  if (dir < 8 || dir + 2 > tiff.len()) {
-    return 1;
-  }
-  let count = get16(tiff, dir, little);
-  for i in 0..count {
-    let at = dir + 2 + i * 12;
-    if (at + 12 > tiff.len()) {
-      return 1;
-    }
-    if (get16(tiff, at, little) == 0x0112) {
-      return get16(tiff, at + 8, little);
-    }
-  }
-  return 1;
-}
-
-// The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
-// file that has none gives 1, which is an upright picture.
-pub function orientation(data: u8[]): i32 {
-  let at = 2;
-  while (at + 4 <= data.len() && data[at] == 255u8) {
-    let kind = data[at + 1];
-    let size = get16(data, at + 2, false);
-    if (kind == 218u8 || size < 2) {
-      return 1;
-    }
-    if (kind == 225u8 && at + 10 <= data.len() && data[at + 4] == 69u8 && data[at + 5] == 120u8 && data[at + 6] == 105u8 && data[at + 7] == 102u8) {
-      let value = tiff_orientation(data.take((at + 2 + size).min(data.len())).drop(at + 10));
-      return if (value >= 1 && value <= 8) { value } else { 1 };
-    }
-    at += 2 + size;
-  }
-  return 1;
-}
-
 function is_png(data: u8[]): boolean {
   return data.len() > 8 && data[0] == 137u8 && data[1] == 80u8 && data[2] == 78u8 && data[3] == 71u8;
 }
@@ -177,7 +127,7 @@ pub function decode(data: u8[]): Result[Pixels, string] {
     };
   }
   return match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
-    Ok(img) => Ok(apply_all(Pixels { width: img.width, height: img.height, rgba: img.pixels }, upright(orientation(data)))),
+    Ok(img) => Ok(apply_all(Pixels { width: img.width, height: img.height, rgba: img.pixels }, upright(jpeg.orientation(data)))),
     Err(e) => Err("The app cannot read this picture: " + e.message()),
   };
 }

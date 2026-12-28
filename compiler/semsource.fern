@@ -9582,6 +9582,10 @@ function aes_gcm_contracts(): ssasem.Contract[] {
       name: "__nibble_rows", params: [view, view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()],
       result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
     },
+    ssasem.Contract {
+      name: "__bf16_rows", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: true }), view, typeinfo.t_i32(), typeinfo.t_i32()],
+      modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
+    },
     attend_contract("__attend_dots"),
     attend_contract("__attend_sums"),
   ];

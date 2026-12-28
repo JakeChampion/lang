@@ -409,6 +409,11 @@ function main(): i32 {
   m = check(m, un32("vneg", 0), "-1.5", 29);
   m = check(m, un32("vfloor", 0), "1.0", 30);
   m = check(m, un32("vround", 0), "2.0", 30);
+  // 90..91: the whole numbers of c, and their floats.
+  m = icheck(m, [ir.op_load_local(2), v32("vtoint"), ir.op_lane_at("viextracts", 32, 0)], 1, 90);
+  m = icheck(m, [ir.op_load_local(2), v32("vtoint"), ir.op_lane_at("viextracts", 32, 3)], 0 - 4, 90);
+  m = check(m, [ir.op_load_local(2), v32("vtoint"), v32("vfromint"), ir.op_lane_at("vextract", 32, 0)], "1.0", 91);
+  m = check(m, [ir.op_load_local(2), v32("vtoint"), v32("vfromint"), ir.op_lane_at("vextract", 32, 3)], "-4.0", 91);
   m = check(m, [ir.op_load_local(2), ir.op_load_local(2), ir.op_load_local(2), v32("vfma"), ir.op_lane_at("vextract", 32, 3)], "12.0", 31);
   m = check(m, [ir.op_load_local(2), ir.op_load_local(2), ir.op_load_local(2), ir.op_load_local(2), v32("vlt"), v32("vselect"), ir.op_lane_at("vextract", 32, 3)], "-4.0", 31);
   // 32: a lane value held across a loop (a phi on every native), summed.
