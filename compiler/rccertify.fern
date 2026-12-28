@@ -570,6 +570,10 @@ struct Walk {
   below: i32[],
   // The key of each value as an index (`index_key`).
   slots: i32[],
+  // The phis that hold no unit and that an op reads through.
+  read_phis: boolean[],
+  // The values that feed those phis.
+  lent: boolean[],
 }
 
 function returns_pair(f: ssa.SFunc, irops: ir.Op[]): boolean {
@@ -3054,7 +3058,7 @@ function live_of(w: Walk, takes: Takes): Live {
   return live_edges(w, live_rows(w, fl, takes));
 }
 
-struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[], slots: i32[], row_at: i32, row_n: i32 }
+struct Progress { out: i32[], done: boolean[], dead: boolean[], phi_at: i32[], phin: i32[], dirty: boolean[], state: i32[], findings: Finding[], opaque: string[], unproved: boolean[], maybe_at: i32[], ulog: i32[], mlog: i32[], keyed: boolean[], condkey: boolean[], slots: i32[], row_at: i32, row_n: i32, shared: boolean[] }
 
 // The slot `j` of the row of the block in work. A slot outside that row holds
 // no state.
@@ -3101,7 +3105,20 @@ function found(own p: Progress, w: Walk, kind: string, root: i32, block: i32, me
   return Progress { ...p, findings: p.findings.append(x) };
 }
 
+// Moves a unit of `v` into a callee, a box or a phi, which can keep the box.
 function spend(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
+  return drop_unit(shares(p, w, v), w, v, block, what, callee);
+}
+
+function shares(own p: Progress, w: Walk, v: i32): Progress {
+  let k = w.idx[w.root[v]];
+  if (k < 0 || p.shared[k]) {
+    return p;
+  }
+  return Progress { ...p, shared: p.shared.with(k, true) };
+}
+
+function drop_unit(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let k = w.idx[w.root[v]];
   if (k < 0) {
     return p;
@@ -3156,7 +3173,7 @@ function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: strin
       return found(p, w, "spent a word nothing counts", r, block, what + callee);
     }
   }
-  return spend(p, w, v, block, what, callee);
+  return drop_unit(p, w, v, block, what, callee);
 }
 
 function spend_if_held(own p: Progress, w: Walk, v: i32): Progress {
@@ -3340,10 +3357,13 @@ function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effe
     return retain(p, w, v, ins.result);
   }
   if (effect == rcsigs.effect_release() || effect == rcsigs.effect_move()) {
+    if (effect == rcsigs.effect_move()) {
+      p = shares(p, w, v);
+    }
     return spend_counted(p, w, v, block, "released by ", ins.str);
   }
   if (effect == rcsigs.effect_move_if_held()) {
-    return spend_if_held(p, w, v);
+    return spend_if_held(shares(p, w, v), w, v);
   }
   if (effect == rcsigs.effect_unsure()) {
     return poison(p, w, v);
@@ -3369,6 +3389,8 @@ function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progr
   while (i < ins.args.len() && i < a.modes.len()) {
     if (a.modes[i] == counted_mode()) {
       p = spend(p, w, ins.args[i], block, "moved into ", ins.str);
+    } else if (a.modes[i] == borrow_mode()) {
+      p = read_box(p, w, ins.args[i], block, "read by ", ins.str);
     }
     i += 1;
   }
@@ -3422,6 +3444,9 @@ function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: r
     return p;
   }
   if (s.effect == rcsigs.effect_release() || s.effect == rcsigs.effect_move()) {
+    if (s.effect == rcsigs.effect_move()) {
+      p = shares(p, w, ins.args[s.arg]);
+    }
     return spend_counted(p, w, ins.args[s.arg], block, "consumed by ", ins.str);
   }
   if (s.effect == rcsigs.effect_move_if_held()) {
@@ -4885,9 +4910,16 @@ function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   }
   p = forget_tokens(p, w, s);
   for ins in s.insts {
-    if (ins.kind_tag != ssa.PHI || ins.result < 0 || w.idx[ins.result] < 0 || pi >= ins.args.len()) {
+    if (ins.kind_tag != ssa.PHI || ins.result < 0 || pi >= ins.args.len()) {
       continue;
     }
+    if (w.idx[ins.result] < 0) {
+      if (w.read_phis[ins.result]) {
+        p = read_box(p, w, ins.args[pi], w.f.blocks[bi].id, "read through the phi v", util.i32_to_string(ins.result));
+      }
+      continue;
+    }
+    p = if (ins.args[pi] >= 0) { shares(p, w, ins.args[pi]) } else { p };
     let fed = token_fed(p, w, ins, ins.args[pi]);
     p = fed.p;
     let at = p.phi_at[ins.result] + pi;
@@ -5255,16 +5287,203 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
   for i in 0..b.insts.len() {
     let ins = b.insts[i];
     if (ins.kind_tag != ssa.PHI && ins.kind_tag != ssa.PARAM) {
+      p = read_box(p, w, box_read(ins), b.id, "read by ", ssa.kind_name(ins.kind_tag));
       if (ins.result >= 0) {
         p = forget_key(p, w.root[ins.result]);
       }
       p = apply(p, w, ins, b.id, taken_at(takes, bi, i));
+      p = lent_after(p, w, bi, i);
     }
     if (is_exit(ins)) {
       return p;
     }
   }
   return p;
+}
+
+// The operand whose box `ins` loads from or stores into, or -1.
+function box_read(ins: ssa.SInst): i32 {
+  let k = ins.kind_tag;
+  if ((k == ssa.LD_AT || k == ssa.ARR_AT || k == ssa.STR_AT || is_store(k)) && ins.args.len() > 0) {
+    return ins.args[0];
+  }
+  return -1;
+}
+
+// Whether `ins` is a call that borrows its operand `i`.
+function borrows_arg(w: Walk, ins: ssa.SInst, i: i32): boolean {
+  if (ins.kind_tag != ssa.CALL || sig_of(w, ins).known) {
+    return false;
+  }
+  let modes = w.abis.lookup(ins.str).modes;
+  return i < modes.len() && modes[i] == borrow_mode();
+}
+
+// A read of a box that the frame made or took over, after it released each
+// unit. A box that the frame also moved can live on in its new holder.
+function read_box(own p: Progress, w: Walk, v: i32, block: i32, what: string, by: string): Progress {
+  if (v < 0) {
+    return p;
+  }
+  let r = w.root[v];
+  let k = w.idx[r];
+  if (k < 0 || p.shared[k] || !all_spent(w, r, p.state[k])) {
+    return p;
+  }
+  return found(p, w, read_after_release(), r, block, what + by);
+}
+
+// A release of the last unit of a box, before a read through a phi that lends
+// the box.
+function lent_after(own p: Progress, w: Walk, bi: i32, pos: i32): Progress {
+  let ins = w.f.blocks[bi].insts[pos];
+  if (ins.kind_tag != ssa.CALL || ins.args.len() == 0 || ins.args[0] < 0) {
+    return p;
+  }
+  let r = w.root[ins.args[0]];
+  if (!w.lent[r] || sig_of(w, ins).effect != rcsigs.effect_release()) {
+    return p;
+  }
+  for v in w.phis {
+    if (w.read_phis[v] && feeds(w, v, r) && def_before(w, v, bi) && read_later(w, v, bi, pos)) {
+      p = read_box(p, w, r, w.f.blocks[bi].id, "read later through the phi v", util.i32_to_string(v));
+    }
+  }
+  return p;
+}
+
+function feeds(w: Walk, phi: i32, r: i32): boolean {
+  for a in def_at(w, phi).args {
+    if (a >= 0 && w.root[a] == r) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function def_before(w: Walk, v: i32, bi: i32): boolean {
+  let d = w.defs.block[v];
+  return d >= 0 && ssadeps.dom_holds(w.dom, bi, d);
+}
+
+function read_later(w: Walk, v: i32, bi: i32, pos: i32): boolean {
+  if (reads_in(w, v, bi, pos + 1)) {
+    return true;
+  }
+  let after = reached_avoiding(w, bi, w.defs.block[v]);
+  for k in 0..after.len() {
+    if (after[k] && reads_in(w, v, k, 0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function reads_in(w: Walk, v: i32, bi: i32, from: i32): boolean {
+  let insts = w.f.blocks[bi].insts;
+  for i in from..insts.len() {
+    let ins = insts[i];
+    if (box_read(ins) >= 0 && w.root[box_read(ins)] == v) {
+      return true;
+    }
+    for j in 0..ins.args.len() {
+      if (ins.args[j] >= 0 && w.root[ins.args[j]] == v && borrows_arg(w, ins, j)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// Without the findings of `read_box` for a box that a later block moves.
+function only_released(own p: Progress, w: Walk): Progress {
+  let keep: Finding[] = [];
+  for x in p.findings {
+    if (x.kind != read_after_release() || !p.shared[w.idx[x.value]]) {
+      keep = keep.append(x);
+    }
+  }
+  return Progress { ...p, findings: keep };
+}
+
+// Whether `r` started with a unit and the state `s` holds none, under one value
+// of the token that decides its origin or under both.
+function all_spent(w: Walk, r: i32, s: i32): boolean {
+  let start = initial_count(w.origin[r]);
+  if (r < w.token_loads.len() && w.token_loads[r] != absent()) {
+    start = w.token_loads[r];
+  }
+  if (!is_twin(start)) {
+    return start == 1 && s == 0;
+  }
+  if (is_twin(s) && twin_key(s) == twin_key(start)) {
+    return twin_same(start) == 1 && twin_same(s) == 0 || twin_apart(start) == 1 && twin_apart(s) == 0;
+  }
+  return s == 0;
+}
+
+function read_after_release(): string {
+  return "read after its last release";
+}
+
+// The untracked phis that an op reads, and the untracked phis that feed them.
+function phis_read(w: Walk): boolean[] {
+  let out = __alloc_bool(w.f.nvals);
+  let open = __alloc_bool(w.f.nvals);
+  let any = false;
+  for v in w.phis {
+    if (w.idx[v] < 0 && w.uses[v] > 0) {
+      open = open.with(v, true);
+      any = true;
+    }
+  }
+  if (!any) {
+    return out;
+  }
+  let list: i32[] = [];
+  for b in w.f.blocks {
+    for ins in b.insts {
+      if (box_read(ins) >= 0 && open[w.root[box_read(ins)]]) {
+        list = list.append(w.root[box_read(ins)]);
+      }
+      if (ins.kind_tag == ssa.CALL) {
+        for i in 0..ins.args.len() {
+          if (ins.args[i] >= 0 && open[w.root[ins.args[i]]] && borrows_arg(w, ins, i)) {
+            list = list.append(w.root[ins.args[i]]);
+          }
+        }
+      }
+    }
+  }
+  while (list.len() > 0) {
+    let next: i32[] = [];
+    for v in list {
+      if (!out[v] && open[v]) {
+        out = out.with(v, true);
+        for a in def_at(w, v).args {
+          if (a >= 0) {
+            next = next.append(w.root[a]);
+          }
+        }
+      }
+    }
+    list = next;
+  }
+  return out;
+}
+
+function phi_feeds(w: Walk): boolean[] {
+  let out = __alloc_bool(w.f.nvals);
+  for v in w.phis {
+    if (w.read_phis[v]) {
+      for a in def_at(w, v).args {
+        if (a >= 0) {
+          out = out.with(w.root[a], true);
+        }
+      }
+    }
+  }
+  return out;
 }
 
 function root_at(w: Walk, k: i32): i32 {
@@ -5312,7 +5531,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -5330,7 +5549,8 @@ function walk_finished(s: Started): Walk {
   let takes = inherited_takes(takes_of(w, w.dom), w, s.base);
   let taken = null_takes(w, takes);
   w = Walk { ...w, takes: takes, debt: debts(w, taken, s.hold.from), kept: put_backs(w, s.st, w.dom), idx: indexes(w, touches(w, taken)) };
-  w = Walk { ...w, tokens: token_boxes(w), below: below_params(w) };
+  w = Walk { ...w, tokens: token_boxes(w), below: below_params(w), read_phis: phis_read(w) };
+  w = Walk { ...w, lent: phi_feeds(w) };
   let tracked = 0;
   for k in w.idx {
     if (k >= 0) {
@@ -5539,7 +5759,7 @@ function progress_of(w: Walk, lv: Live): Progress {
       }
     }
   }
-  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0 };
+  return Progress { out: filled(lv.nout, absent()), done: __alloc_bool(f.blocks.len()), dead: __alloc_bool(w.edge_at[f.blocks.len()]), phi_at: phi_at, phin: filled(nphin, absent()), dirty: __alloc_bool(f.blocks.len()), state: filled(w.tracked, absent()), findings: [], opaque: [], unproved: __alloc_bool(w.tracked), maybe_at: util.minus_ones(w.tracked), ulog: [], mlog: [], keyed: __alloc_bool(f.nvals), condkey: __alloc_bool(f.nvals), slots: lv.slots, row_at: 0, row_n: 0, shared: __alloc_bool(w.tracked) };
 }
 
 struct Settled { p: Progress, changed: boolean, rounds: i32 }
@@ -5575,7 +5795,7 @@ function settle(own p: Progress, w: Walk, lv: Live, order: i32[], reach: boolean
       changed = false;
     }
   }
-  return Settled { p: p, changed: changed, rounds: rounds };
+  return Settled { p: only_released(p, w), changed: changed, rounds: rounds };
 }
 
 struct Memo { ran: boolean, findings: Finding[], opaque: string[], unproved: i32[], maybe: i32[] }
@@ -6221,6 +6441,12 @@ function switch_into_region(t: ssa.STerm, at: i32[], region: boolean[]): ssa.STe
 
 function seeded(own pa: Progress, wa: Walk, lva: Live, region: boolean[], w: Walk, lv: Live, p0: Progress): Progress {
   let roots = slot_roots(wa);
+  for k in 0..roots.len() {
+    let k0 = w.idx[roots[k]];
+    if (k0 >= 0 && p0.shared[k0]) {
+      pa = Progress { ...pa, shared: pa.shared.with(k, true) };
+    }
+  }
   for bi in 0..wa.f.blocks.len() {
     if (region[bi]) {
       let b = wa.f.blocks[bi];

@@ -113,7 +113,8 @@ function test_moved(): test.TestOutcome {
 
 // The Delete key takes a correction back only while the editor has the
 // correction before the cursor. The other words of a swipe stay for the
-// same time. An answer that is not the last one changes nothing.
+// same time. An answer that is not the last one changes nothing. A swipe
+// or a suggestion after a correction ends the correction.
 function test_moved_away(): test.TestOutcome {
   let (typing, _) = run(board.start(), letters("teh").concat([board.Corrects("the")]));
   let (fixed, _) = run(typing, [board.Pressed(keys.Space)]);
@@ -126,7 +127,9 @@ function test_moved_away(): test.TestOutcome {
   let (_, other) = run(swiped, [board.Moved, board.Before("hello "), board.Picked("help")]);
   let (moved, _) = run(swiped, [board.Moved, board.Before("say")]);
   let (_, plain) = run(moved, [board.Picked("help")]);
-  return test.assert_eq([pending, undo, away, other, moved.alts.len().to_string(), plain].join("|"), "swap(4,teh) unlearn(,the)|swap(4,teh) unlearn(,the)|erase|swap(6,help ) unlearn(,hello) learn(,help)|0|swap(3,help ) learn(^,help)");
+  let (_, swept) = run(there, [board.Swiped(["cat"]), board.Before("so the cat "), board.Pressed(keys.Delete)]);
+  let (_, chosen) = run(there, [board.Picked("cat"), board.Pressed(keys.Delete)]);
+  return test.assert_eq([swept, chosen, pending, undo, away, other, moved.alts.len().to_string(), plain].join("|"), "type(cat ) learn(so the,cat) erase|swap(0,cat ) learn(so the,cat) erase|swap(4,teh) unlearn(,the)|swap(4,teh) unlearn(,the)|erase|swap(6,help ) unlearn(,hello) learn(,help)|0|swap(3,help ) learn(^,help)");
 }
 
 // `Back` removes the last word with the marks and the spaces after it.

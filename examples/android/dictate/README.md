@@ -79,10 +79,10 @@ These parts are not there yet:
 
 The suggestions have these limits:
 
-- After each key, the keyboard reads the 64 characters before the cursor
-  to find the word and the word before it. It does not read an editor
-  for a password. It does not know that the cursor moved until the next
-  key.
+- After each key and each move of the cursor, the keyboard reads the 64
+  characters before the cursor to find the word and the word before it. It
+  does not read an editor for a password. An editor that does not tell its
+  selection to Android gives the word after the next key.
 
 Build the app and install it:
 
@@ -640,8 +640,8 @@ A second space directly after a word puts a full stop in the place of
 the first space. A third space is a space. An editor for a password
 gets none of this.
 
-The keyboard does not know when the person moves the cursor. If the
-cursor moves after a space, the next space can become a full stop.
+The person can move the cursor from the space after one word to the space
+after a different word. The next space can then become a full stop.
 
 ## Correction of a word
 
