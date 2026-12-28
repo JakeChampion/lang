@@ -5455,18 +5455,19 @@ function phis_read(w: Walk): boolean[] {
       }
     }
   }
-  let i = 0;
-  while (i < list.len()) {
-    let v = list[i];
-    i += 1;
-    if (!out[v] && open[v]) {
-      out = out.with(v, true);
-      for a in def_at(w, v).args {
-        if (a >= 0) {
-          list = list.append(w.root[a]);
+  while (list.len() > 0) {
+    let next: i32[] = [];
+    for v in list {
+      if (!out[v] && open[v]) {
+        out = out.with(v, true);
+        for a in def_at(w, v).args {
+          if (a >= 0) {
+            next = next.append(w.root[a]);
+          }
         }
       }
     }
+    list = next;
   }
   return out;
 }
