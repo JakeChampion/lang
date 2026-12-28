@@ -30,6 +30,7 @@ var stdlibModuleReach = map[string]string{
 	"std/ai/generate":                         "",
 	"std/ai/gguf":                             "",
 	"std/ai/install":                          "fs",
+	"std/ai/picture":                          "",
 	"std/ai/sample":                           "",
 	"std/ai/safetensors":                      "",
 	"std/ai/session":                          "arena,fs,log,mmio,now,pollable,privileged,proc,reactor,signal,tcp,uring",

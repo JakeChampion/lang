@@ -30,6 +30,8 @@ For a matrix of F16 values, the result has the same bits on each target. An outp
 
 `head_dots` and `head_sums` give the same bits on each target and for each count of processors. A sum of `head_dots` has 16 parts, one for each place in a run of 16 numbers. A number of `head_sums` gets its products in the sequence of the values. Neither joins a product and a sum into one operation.
 
+`attend` is the attention of one row of queries. It divides the row by the root of the size of a head and takes `head_dots`. Then it applies `softmax` to the scores of each head and takes `head_sums`. `by_head` puts rows of keys or of values in the order that these functions read.
+
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
 `linear` on a matrix of 32-bit floats reads 4 rows of the input for each pass through a row of the matrix. A block of rows of the input stays in the cache while the matrix goes through it. For a matrix with 4 outputs or more, an output value of a row does not change with the rows that are with it. Thus two programs that divide the rows in different ways get the same values.
@@ -41,6 +43,8 @@ For a matrix of F16 values, the result has the same bits on each target. An outp
 `silus` gives each value of a view times its logistic function. Its relative error is less than 5e-7 for a value above -80. A result does not change with the place of its value in the view.
 
 `gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view, 4 lanes at a time, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value. A result does not change with the place of its value in the view.
+
+`gelu_tanhs` gives the approximation of `gelu` that some models have: each value times the logistic function of `1.5957691216 * (x + 0.044715 * x * x * x)`. Its relative error is less than 1e-6.
 
 ## Executable example
 
@@ -408,6 +412,40 @@ pub function head_dots(q: [f32], k: [f32], heads: i32, span: i32, count: i32): f
 // the program.
 pub function head_sums(weights: [f32], v: [f32], heads: i32, span: i32, dim: i32): f32[] {
   return __attend_sums(weights, v, heads, span, dim);
+}
+
+// The attention of one row of queries to `count` keys. The row starts at
+// `q_at` in `q`, and it has `heads` heads of `dim` values. `k` and `v` have
+// the shape that `head_dots` reads, with `span` places for each head. The
+// result has one row of `heads * dim` values.
+pub function attend(q: [f32], q_at: i32, heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32): Result[f32[], Error] {
+  let scale = 1.0f32 / (dim as f32).sqrt();
+  let row = __alloc_f32(heads * dim);
+  for i in 0..row.len() {
+    row = row.with(i, q[q_at + i] * scale);
+  }
+  let scores = head_dots(row, k, heads, span, count);
+  for head in 0..heads {
+    scores = softmax(scores, head * count, count)?;
+  }
+  return Ok(head_sums(scores, v, heads, span, dim));
+}
+
+// `to` with the `rows` rows `x` of keys or of values, as `attend` reads
+// them: the keys of one head are together, from `base`. A row of `x` has
+// its `heads` heads of `dim` values in sequence. The row `i` becomes the
+// key `first + i` of each head.
+pub function by_head(own to: f32[], base: i32, span: i32, first: i32, x: [f32], rows: i32, heads: i32, dim: i32): f32[] {
+  for head in 0..heads {
+    let at = base + (head * span + first) * dim;
+    for row in 0..rows {
+      let from = (row * heads + head) * dim;
+      for i in 0..dim {
+        to = to.with(at + row * dim + i, x[from + i]);
+      }
+    }
+  }
+  return to;
 }
 
 // The sums of `dot` for 4 runs of `a` with the same `count` values of
@@ -1114,6 +1152,13 @@ function silu_lanes(x: f32x4): f32x4 {
   return x / (exp_lanes(__f32x4_splat(0.0f32) - x) + __f32x4_splat(1.0f32));
 }
 
+@inline
+function gelu_tanh_lanes(x: f32x4): f32x4 {
+  let cube = x * x * x;
+  let u = __f32x4_mul_add(cube, __f32x4_splat(0.044715f32), x) * __f32x4_splat(1.5957691216f32);
+  return x / (exp_lanes(__f32x4_splat(0.0f32) - u) + __f32x4_splat(1.0f32));
+}
+
 // Each value of `x` times its logistic function. The relative error of a
 // result is less than 5e-7 for a value above -80.
 pub function silus(x: [f32]): f32[] {
@@ -1125,6 +1170,24 @@ pub function silus(x: [f32]): f32[] {
   }
   while (i < x.len()) {
     out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
+    i += 1;
+  }
+  return out;
+}
+
+// The approximation of `gelu` that some models have in the place of the
+// normal distribution function: each value of `x` times the logistic
+// function of `1.5957691216 * (x + 0.044715 * x * x * x)`. The error is
+// as for `silus`.
+pub function gelu_tanhs(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, gelu_tanh_lanes(__f32x4_load_view(x, i)));
+    i += 4;
+  }
+  while (i < x.len()) {
+    out = out.with(i, __f32x4_lane(gelu_tanh_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
   return out;

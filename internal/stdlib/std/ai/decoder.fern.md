@@ -6,19 +6,19 @@ This module runs a language model of the Llama family or of the Qwen3 family: a 
 
 A `Config` has the sizes of the model, from its `config.json` file. `model` takes the tensors of a safetensors file and checks each shape against the configuration. `forward` takes a list of tokens and gives the scores at each position.
 
-Each block has an RMS norm and attention to the positions at and before its own. Then it has a second RMS norm and an MLP with a SiLU gate. The attention turns the queries and the keys by their positions (rotary positions). It can have fewer heads for the keys and the values than for the queries. The output matrix is the embedding matrix.
+Each block has an RMS norm and attention to the positions at and before its own. Then it has a second RMS norm and an MLP with a SiLU gate. The attention turns the queries and the keys by their positions (rotary positions). It can have fewer heads for the keys and the values than for the queries. The output matrix is the embedding matrix, or the `lm_head.weight` matrix for a model whose `tie_word_embeddings` field is false.
 
 A Qwen3 model also has an RMS norm for each head of the queries and of the keys, before the rotary positions. The size of its heads comes from the `head_dim` field, and it is not always the hidden size divided by the heads.
 
 ## Contracts
 
-`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama` or `qwen3`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale, and the output weights must be the embeddings.
+`config` refuses a configuration that the module does not run, and the error names the field. The model type must be `llama` or `qwen3`, and the activation must be SiLU. The attention and the MLP must have no bias. The rotary positions must have no scale.
 
-`model` returns an error for a missing tensor and for a wrong shape, before any step runs. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
+`model` returns an error for a missing tensor and for a wrong shape, before any step runs. `model_at` is `model` for a checkpoint that has the tensors of its language model under a different prefix, as a model that reads pictures has. `config_of` reads the object of such a checkpoint that has the configuration of the language model. `forward`, `step` and `prefill` return an error for a token outside the vocabulary and for more tokens than the longest context.
 
 `forward` computes each position again for each call. It is the reference for the cache. With the weights of each of the two fixtures, its hidden states and its scores are within 5e-5 of the `transformers` library.
 
-A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. `advance` gives many tokens and computes no scores.
+A `Cache` keeps the keys and the values of the tokens that the model read. `step` gives one token to the model and returns the scores of the next token. `prefill` gives many tokens, and it computes the scores only after the last one. `advance` gives many tokens and computes no scores. `advance_rows` is `advance` for rows that are not the embeddings of tokens, and `embedded` gives the rows of tokens. Values that are not whole rows give the `Kernel` error.
 
 The tokens of one call go through each block together, so each matrix is read one time for the call. Thus one call with many tokens is faster than many calls, and the values are the same. The scores of `step` and `prefill` are within 1e-5 of the scores of `forward`.
 
@@ -187,7 +187,7 @@ function checked[T](r: Result[T, tensor.Error]): Result[T, Error] {
 // `rope_base` is the base of the rotary positions. `context` is the
 // largest number of tokens. With `qk_norm`, each head of the queries and
 // of the keys has an RMS norm, as Qwen3 has.
-pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: boolean }
+pub struct Config { vocab: i32, hidden: i32, layers: i32, heads: i32, kv_heads: i32, head_dim: i32, mlp: i32, eps: f32, rope_base: f64, context: i32, first_token: i32, last_token: i32, qk_norm: boolean, tied: boolean }
 
 function whole(o: json.JsonObject, name: string): Result[i32, Error] {
   let Some(json.JNumber(text)) = o.get(name) else {
@@ -278,7 +278,6 @@ function has_qk_norm(o: json.JsonObject): Result[boolean, Error] {
 
 function supported(o: json.JsonObject): Result[void, Error] {
   text_is(o, "hidden_act", "silu")?;
-  flag_is(o, "tie_word_embeddings", true, true)?;
   flag_is(o, "attention_bias", false, false)?;
   flag_is(o, "mlp_bias", false, false)?;
   return not_set(o, "rope_scaling");
@@ -331,16 +330,36 @@ function wholes(o: json.JsonObject, names: string[]): Result[i32[], Error] {
   return Ok(out);
 }
 
+// Whether the scores come from the embeddings: the `tie_word_embeddings`
+// field, which is true without the field.
+function is_tied(o: json.JsonObject): boolean {
+  match (o.get("tie_word_embeddings")) {
+    Some(json.JBool(b)) => {
+      return b;
+    },
+    _ => {
+      return true;
+    }
+  }
+}
+
 // The configuration of the `config.json` file `text`.
 pub function config(text: string): Result[Config, Error] {
   let Ok(json.JObject(o)) = json.parse(text) else {
     return Err(NotJson);
   };
+  return config_of(o);
+}
+
+// The configuration of the object `o` of a `config.json` file. A model
+// that reads more than text has the configuration of its language model
+// in such an object.
+pub function config_of(o: json.JsonObject): Result[Config, Error] {
   let qk_norm = has_qk_norm(o)?;
   supported(o)?;
   let n = wholes(o, ["vocab_size", "hidden_size", "num_hidden_layers", "num_attention_heads", "num_key_value_heads", "intermediate_size", "max_position_embeddings", "bos_token_id", "eos_token_id"])?;
   let head_dim = head_dim_of(o, n[1], n[3])?;
-  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm });
+  return sized(Config { vocab: n[0], hidden: n[1], layers: n[2], heads: n[3], kv_heads: n[4], head_dim: head_dim, mlp: n[5], eps: real(o, "rms_norm_eps")? as f32, rope_base: real(o, "rope_theta")?, context: n[6], first_token: n[7], last_token: n[8], qk_norm: qk_norm, tied: is_tied(o) });
 }
 ```
 
@@ -352,8 +371,9 @@ pub function config(text: string): Result[Config, Error] {
 // with no norm of the queries and the keys.
 pub struct Layer { q_norm: f32[], k_norm: f32[], norm_in: f32[], q: tensor.Tensor, k: tensor.Tensor, v: tensor.Tensor, o: tensor.Tensor, norm_mid: f32[], gate: tensor.Tensor, up: tensor.Tensor, down: tensor.Tensor }
 
-// A model with its weights. `embed` has one row for each token.
-pub struct Model { config: Config, embed: tensor.Tensor, layers: Layer[], norm: f32[] }
+// A model with its weights. `embed` has one row for each token. `out`
+// gives the scores, and it is `embed` for a model with tied embeddings.
+pub struct Model { config: Config, embed: tensor.Tensor, layers: Layer[], norm: f32[], out: tensor.Tensor }
 
 function matrix(all: safetensors.Tensors, name: string, rows: i32, cols: i32): Result[tensor.Tensor, Error] {
   let Some(found) = all.find(name) else {
@@ -389,8 +409,8 @@ function mlp_of(c: Config, all: safetensors.Tensors, at: string): Result[(tensor
   return Ok((matrix(all, at + "mlp.gate_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.up_proj.weight", c.mlp, c.hidden)?, matrix(all, at + "mlp.down_proj.weight", c.hidden, c.mlp)?));
 }
 
-function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error] {
-  let at = "model.layers." + n.to_string() + ".";
+function layer(c: Config, all: safetensors.Tensors, from: string, n: i32): Result[Layer, Error] {
+  let at = from + "layers." + n.to_string() + ".";
   let wide = c.heads * c.head_dim;
   let narrow = c.kv_heads * c.head_dim;
   let (q_norm, k_norm) = head_norms(c, all, at)?;
@@ -400,12 +420,21 @@ function layer(c: Config, all: safetensors.Tensors, n: i32): Result[Layer, Error
 
 // The model of the configuration `c` with the tensors `all`.
 pub function model(c: Config, all: safetensors.Tensors): Result[Model, Error] {
-  let embed = matrix(all, "model.embed_tokens.weight", c.vocab, c.hidden)?;
+  return model_at(c, all, "model.", "lm_head.weight");
+}
+
+// The model of the configuration `c` with the tensors `all`. The name of
+// each tensor of the blocks starts with `from`. `out` is the name of the
+// matrix that gives the scores, and only a model without tied embeddings
+// reads it.
+pub function model_at(c: Config, all: safetensors.Tensors, from: string, out: string): Result[Model, Error] {
+  let embed = matrix(all, from + "embed_tokens.weight", c.vocab, c.hidden)?;
   let layers: Layer[] = [];
   for n in 0..c.layers {
-    layers = layers.append(layer(c, all, n)?);
+    layers = layers.append(layer(c, all, from, n)?);
   }
-  return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, "model.norm.weight", c.hidden)? });
+  let scores = if (c.tied) { embed } else { matrix(all, out, c.vocab, c.hidden)? };
+  return Ok(Model { config: c, embed: embed, layers: layers, norm: vector(all, from + "norm.weight", c.hidden)?, out: scores });
 }
 ```
 
@@ -454,50 +483,14 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 
 ```fern
 <<attention>>=
-// The attention of one row of queries to `count` keys. The row starts at
-// `q_at` in `q` and has `heads` heads. `k` and `v` have `span` places for
-// each of the `kv_heads` heads: the keys of the head `h` start at
-// `h * span * head_dim`. A query head reads the head of the keys with the
-// number `head / (heads / kv_heads)`. The result has one row.
-function (c: Config) attend(q: [f32], q_at: i32, k: [f32], v: [f32], span: i32, count: i32): Result[f32[], Error] {
-  let dim = c.head_dim;
-  let scale = 1.0f32 / (dim as f32).sqrt();
-  let row = __alloc_f32(c.heads * dim);
-  for i in 0..row.len() {
-    row = row.with(i, q[q_at + i] * scale);
-  }
-  let scores = tensor.head_dots(row, k, c.heads, span, count);
-  for head in 0..c.heads {
-    scores = checked(tensor.softmax(scores, head * count, count))?;
-  }
-  return Ok(tensor.head_sums(scores, v, c.heads, span, dim));
-}
-
-// `to` with the `rows` rows `x` of keys or of values, as `attend` reads
-// them: the keys of one head are together. A row of `x` has the heads in
-// sequence. The row `i` becomes the key `first + i` of each head.
-function (c: Config) by_head(own to: f32[], base: i32, span: i32, first: i32, x: [f32], rows: i32): f32[] {
-  let dim = c.head_dim;
-  for head in 0..c.kv_heads {
-    let at = base + (head * span + first) * dim;
-    for row in 0..rows {
-      let from = (row * c.kv_heads + head) * dim;
-      for i in 0..dim {
-        to = to.with(at + row * dim + i, x[from + i]);
-      }
-    }
-  }
-  return to;
-}
-
 // The attention of the `rows` rows of queries `q`. The row `i` reads the
 // first `used + i + 1` keys of each head of `k` and `v`, which have the
-// shape that `attend` reads. The result has one row for each row of `q`.
+// shape that `tensor.attend` reads. The result has one row for each row of `q`.
 function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], span: i32, used: i32): Result[f32[], Error] {
   let wide = c.heads * c.head_dim;
   let mixed = __alloc_f32(rows * wide);
   for row in 0..rows {
-    let sum = c.attend(q, row * wide, k, v, span, used + row + 1)?;
+    let sum = checked(tensor.attend(q, row * wide, c.heads, c.head_dim, k, v, span, used + row + 1))?;
     for i in 0..wide {
       mixed = mixed.with(row * wide + i, sum[i]);
     }
@@ -536,8 +529,8 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let a = checked(tensor.rms_norm(x, c.hidden, l.norm_in, c.eps))?;
   let (q, k) = m.asks(l, a, rows, 0)?;
   let v = checked(tensor.linear(a, rows, l.v, none))?;
-  let keys = c.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows);
-  let values = c.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows);
+  let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.kv_heads, c.head_dim);
+  let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.kv_heads, c.head_dim);
   let mixed = c.attend_rows(q, rows, keys, values, rows, 0)?;
   return checked(tensor.linear(mixed, rows, l.o, none));
 }
@@ -576,8 +569,9 @@ function (m: Model) block(l: Layer, own x: f32[], rows: i32): Result[f32[], Erro
 // token of the vocabulary.
 pub struct Trace { rows: i32, hidden: f32[][], logits: f32[] }
 
-// The rows of the embedding matrix for `tokens`.
-function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
+// The rows of the embedding matrix for `tokens`: `hidden` values for each
+// token.
+pub function (m: Model) embedded(tokens: [i32]): Result[f32[], Error] {
   let c = m.config;
   if (tokens.len() > c.context) {
     return Err(ContextFull);
@@ -600,7 +594,7 @@ pub function (m: Model) scores(x: [f32], rows: i32): Result[f32[], Error] {
   let c = m.config;
   let none: f32[] = [];
   let last = checked(tensor.rms_norm(x, c.hidden, m.norm, c.eps))?;
-  return checked(tensor.linear(last, rows, m.embed, none));
+  return checked(tensor.linear(last, rows, m.out, none));
 }
 
 // The scores at each position of `tokens`, and the rows after each block.
@@ -703,8 +697,8 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let used = c.used;
   let keys = c.keys;
   let values = c.values;
-  keys = cfg.by_head(keys, base, limit, used, k, rows);
-  values = cfg.by_head(values, base, limit, used, v, rows);
+  keys = tensor.by_head(keys, base, limit, used, k, rows, cfg.kv_heads, cfg.head_dim);
+  values = tensor.by_head(values, base, limit, used, v, rows, cfg.kv_heads, cfg.head_dim);
   let mixed = cfg.attend_rows(q, rows, keys[base:base + limit * width], values[base:base + limit * width], limit, used)?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
@@ -718,14 +712,26 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
 // and the values are the same. A caller that must stop in the middle of a
 // prompt gives the prompt in parts.
 pub function (m: Model) advance(own c: Cache, tokens: [i32]): Result[(Cache, f32[]), Error] {
-  let rows = tokens.len();
+  if (tokens.len() > c.room()) {
+    return Err(ContextFull);
+  }
+  return m.advance_rows(c, m.embedded(tokens)?);
+}
+
+// `advance` for rows that are not from tokens: `x` has `hidden` values
+// for each place, as `embedded` gives them. A model that reads a picture
+// gives the rows of the picture in the place of the rows of some tokens.
+pub function (m: Model) advance_rows(own c: Cache, own x: f32[]): Result[(Cache, f32[]), Error] {
+  let rows = x.len() / m.config.hidden;
   if (rows == 0) {
     return Err(NoTokens);
+  }
+  if (rows * m.config.hidden != x.len()) {
+    return Err(Kernel(tensor.BadShape("advance_rows: the values are not whole rows of the model")));
   }
   if (rows > c.room()) {
     return Err(ContextFull);
   }
-  let x = m.embedded(tokens)?;
   for n in 0..m.layers.len() {
     let (after, next) = m.block_step(m.layers[n], n, x, rows, c)?;
     x = after;

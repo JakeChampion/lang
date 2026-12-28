@@ -255,7 +255,8 @@ function test_map(): test.TestOutcome {
 }
 
 // The copy of a file with F16 matrices: a matrix of more than one part, a
-// matrix of BF16, a tensor of one extent and an empty one. A name has a
+// matrix of BF16, a tensor of one extent and an empty one. The two
+// matrices become F16. A name has a
 // quotation mark.
 function test_halve(): test.TestOutcome {
   let data: u8[] = [];
@@ -304,7 +305,7 @@ function test_halve(): test.TestOutcome {
       parts = parts.append(t.at(i).to_string());
     }
   }
-  return test.assert_eq(parts.join(" "), "true true 0 true b false 1 -2 v false 0.1 none false");
+  return test.assert_eq(parts.join(" "), "true true 0 true b true 1 -2 v false 0.1 none false");
 }
 
 function test_halve_faults(): test.TestOutcome {
@@ -321,6 +322,40 @@ function test_halve_faults(): test.TestOutcome {
   }
   let _ = remove_file(made.path);
   return test.assert_eq(lines.join("|"), "true|files: the program cannot open no/such/file|files: the program cannot write no/such/dir/copy");
+}
+
+// The copy in the directory of a checkpoint, which a second call keeps,
+// and the errors of a directory that is not a checkpoint with pictures.
+function test_halved_and_viewer(): test.TestOutcome {
+  let Ok(dir) = temp_dir("ai-files-test") else {
+    return test.fail("there is no temporary directory");
+  };
+  let lines: string[] = [];
+  lines = lines.append(match (files.halved(dir)) {
+    Ok(_) => "a copy",
+    Err(e) => e.message().replace(dir, "DIR"),
+  });
+  lines = lines.append(match (files.open_viewer(dir)) {
+    Ok(_) => "a viewer",
+    Err(e) => e.message().replace(dir, "DIR"),
+  });
+  let wrote = write_file_bytes(dir + "/model.safetensors", mixed()).is_ok() && write_file(dir + "/config.json", "{\"model_type\":\"llama\"}").is_ok();
+  let first = files.halved(dir).is_ok();
+  let size = match (stat(dir + "/" + files.HALF)) {
+    Ok(st) => st.size,
+    Err(_) => -1i64,
+  };
+  let kept = write_file(dir + "/" + files.HALF, "kept").is_ok() && files.halved(dir).is_ok() && read_file(dir + "/" + files.HALF).unwrap_or("") == "kept";
+  lines = lines.append(wrote.to_string() + " " + first.to_string() + " " + (size > 0i64).to_string() + " " + stat(dir + "/" + files.HALF + ".part").is_ok().to_string() + " " + kept.to_string());
+  lines = lines.append(match (files.open_viewer(dir)) {
+    Ok(_) => "a viewer",
+    Err(e) => e.message(),
+  });
+  for name in ["model.safetensors", files.HALF, "config.json"] {
+    let _ = remove_file(dir + "/" + name);
+  }
+  let _ = remove_dir(dir);
+  return test.assert_eq(lines.join("\n"), "files: the program cannot open DIR/model.safetensors\nfiles: the program cannot open DIR/config.json\ntrue true true false true\nfiles: picture: the configuration has the model_type llama, which is not supported");
 }
 
 function four(n: i32): u8[] {
@@ -546,6 +581,7 @@ function main(): i32 {
   r = r.it("a mapped file gives the tensors and the rows of a loaded file", test_map);
   r = r.it("a copy with matrices of F16", test_halve);
   r = r.it("a copy that the program cannot make", test_halve_faults);
+  r = r.it("the copy in the directory of a checkpoint, and a directory with no viewer", test_halved_and_viewer);
   r = r.it("the tensors of a GGUF file at a path", test_load_blocks);
   r = r.it("a GGUF file with a long header", test_load_blocks_long_header);
   r = r.it("a GGUF file at a path that is short, wrong or not there", test_load_blocks_faults);

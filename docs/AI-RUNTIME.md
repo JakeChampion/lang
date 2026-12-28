@@ -56,6 +56,7 @@ the first change. Each module is a literate document, as
 | `std/ai/generate` | The token loop and the stop conditions. | #21033 |
 | `std/ai/sample` | The choice of a token: temperature, top-k, top-p, a repetition penalty and a seed. | #21034 |
 | `std/ai/session` | The model worker: a model in its own process that gives each token when it is ready. | #21035 |
+| `std/ai/picture` | The encoder of a picture and its connector: the rows that a language model reads for a picture. | #21447 |
 
 Only `std/ai/files` and `std/ai/install` open files, and only `std/ai/session` starts a process. The
 other modules reach no part of the host, so a program with no file system can
@@ -245,9 +246,9 @@ The script downloads the files of `examples/ai/checkpoints/manifest.tsv`
 from Hugging Face, with no login, into `~/.cache/fern-ai`. The manifest has
 the repository, the revision, the licence and the SHA-256 of each file. A
 file with a different sum stops the script. The repository does not have
-the files: they are 2.4 GB, and the project does not distribute them.
+the files: they are 8.3 GB, and the project does not distribute them.
 
-The script then builds the tools and makes seven comparisons:
+The script then builds the tools and makes these comparisons:
 
 | Comparison | Reference |
 | --- | --- |
@@ -261,6 +262,7 @@ The script then builds the tools and makes seven comparisons:
 | The eight largest scores of Qwen3-1.7B with weights of 8 bits, within 1 | `scripts/gen-ai-logits.py` with the BF16 weights, in `examples/ai/checkpoints/qwen3-1.7b.logits.tsv` |
 | The tokens of the answer of Qwen3-1.7B with weights of 4 bits to a chat question | Greedy generation of `transformers` 5.27.1 with the BF16 weights |
 | The eight largest scores of Qwen3-1.7B with weights of 4 bits, within 2 | The same file |
+| The tokens of the answer of SmolVLM-256M to a question about `examples/ai/checkpoints/house.png` | Greedy generation of `transformers` 4.46.3, with one picture of 512 pixels on each side |
 | The tokens of Moonshine for one LibriSpeech recording of 10.4 s | Greedy generation of `transformers` 5.27.1 |
 
 The largest difference of a score was 1.6e-5 for SmolLM2 on 2026-12-22, and
@@ -721,6 +723,74 @@ best token is the token of the reference after each of the three prompts.
 The answer to the chat question has the tokens of the reference. A text
 with no chat template gets a different sixth token. For Qwen3-0.6B, the
 exact input gives that token also.
+
+## A model that reads a picture
+
+SmolVLM-256M-Instruct is the first model that reads a picture (#21447). It
+is an Idefics3 checkpoint: a SigLIP vision encoder of 93 million
+parameters, a connector, and a language model of the Llama family of 135
+million parameters. Its licence is Apache-2.0, and the weights are 513 MB
+of BF16. `examples/ai/README.md` has the commit and the download.
+
+`std/ai/picture` runs the encoder and the connector. A picture is a square
+of 512 pixels on each side. The encoder cuts it into 1,024 squares of 16
+pixels and gives one row of 768 values for each square, through 12 blocks.
+The connector joins each group of 4 by 4 squares into one row. A matrix
+then gives the row the 576 values of the language model. Thus a picture
+is 64 rows.
+
+The prompt has one `<image>` token for each row. `picture.mixed` puts the
+rows in the place of the embeddings of those tokens, and
+`decoder.Model.advance_rows` reads the result. The language model then
+writes the answer as for text.
+
+Three parts of `std/ai/decoder` changed for this model:
+
+- A model without tied embeddings reads the `lm_head.weight` matrix for
+  its scores (`Model.out`). Before, the configuration was an error.
+- `model_at` reads the tensors of the blocks under a prefix. The language
+  model of the checkpoint has its tensors under `model.text_model.`.
+- `advance_rows` reads rows that are not the embeddings of tokens.
+
+### One picture, with no parts
+
+The reference processor of the model cuts a large picture into parts of
+512 pixels. It gives each part and the full picture to the encoder.
+A picture of 2,048 pixels on each side is then 17 pictures and 1,088
+rows. `std/ai/picture` gives only the full picture, as 64 rows. The time
+for a picture is then the same for each size, and it is 17 times less
+than for the largest size. The cost is that the model does not read small
+text in a large picture. The reference tokens of
+`scripts/ai-checkpoints` come from the reference library with the same
+one picture.
+
+`picture.sized` changes a picture to the square. It has the Lanczos filter
+of the reference processor, in each direction. For four pictures of the
+test, each byte is equal to the byte that Pillow gives.
+
+### The speed
+
+A matrix of BF16 has no kernel on more than one processor: `linear` reads
+it with code that runs on one processor. The encoder has 87 GFLOP of
+matrix products for one picture, so the form of the matrices decides the
+time. `files.halve` now also writes a matrix of BF16 as F16, and
+`files.halved` makes that copy in the directory of the checkpoint. A
+value of BF16 is exact as F16 unless it is below 6e-8 or above 65,504,
+and a weight is not. `files.open_viewer` maps the copy when the directory
+has it.
+
+On the x86-64 container of 4 processors, on 2026-12-28, for
+`examples/ai/checkpoints/house.png`:
+
+| Weights | Picture | Prompt, 81 tokens | Answer | Peak memory |
+| --- | --- | --- | --- | --- |
+| BF16 | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
+| F16 copy | 5.5 s | 182 tokens/s | 46 tokens/s | 555 MB |
+
+The answer has the tokens of the reference with each form on x86-64,
+where the kernel computes in 32-bit floats. On arm64 the kernel computes
+in 16-bit floats, which is less exact. The arm64 build with the F16 copy
+also gave the tokens of the reference, in an emulator.
 
 ## Tests
 

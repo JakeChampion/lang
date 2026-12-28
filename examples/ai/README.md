@@ -5,8 +5,8 @@ the model writes it. The model runs in the process of the tool. The tool
 does not use the network.
 
 The code of the model is in the standard library: `std/ai/files`, `std/ai/safetensors`,
-`std/ai/tensor`, `std/ai/tokenizer`, `std/ai/decoder`, `std/ai/chat` and
-`std/ai/generate`. `docs/AI-RUNTIME.md` has the design.
+`std/ai/tensor`, `std/ai/tokenizer`, `std/ai/decoder`, `std/ai/chat`,
+`std/ai/generate` and `std/ai/picture`. `docs/AI-RUNTIME.md` has the design.
 
 ## Build
 
@@ -117,7 +117,9 @@ The capital of France is Paris.
 | `--repeat R` | The penalty for a token that the model read or wrote. The default, 1, is no penalty. |
 | `--seed S` | The seed of the draws. One seed gives the same answer each time. The default is 0. |
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
-| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`. |
+| `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `smolvlm`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`, or `smolvlm` with a picture. |
+| `--picture FILE` | The question is about the picture in `FILE`, a PNG or JPEG file. The directory has a checkpoint that reads pictures. |
+| `--half` | With a picture, make and use a copy of the weights with 16-bit floats, `model.half.safetensors` in the directory. The model is faster with it. |
 | `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a checkpoint that the tool does not have the sums of. |
@@ -129,6 +131,31 @@ The tool supports a checkpoint of the Llama family or of the Qwen3 family
 with a byte-level BPE tokenizer and the ChatML template. For a part that it does not support, it
 prints the name of the part and stops.
 
+## A question about a picture
+
+`--picture FILE` gives a picture to SmolVLM-256M-Instruct with the
+question. The model is `HuggingFaceTB/SmolVLM-256M-Instruct` on Hugging
+Face, at the commit `d039ab0d4b9311b617e8ffec1d06c8464364aeb3`. Its model
+card gives the licence as Apache-2.0. The weights are 513 MB.
+
+```sh
+base=https://huggingface.co/HuggingFaceTB/SmolVLM-256M-Instruct/resolve/d039ab0d4b9311b617e8ffec1d06c8464364aeb3
+mkdir smolvlm
+for name in config.json generation_config.json tokenizer.json model.safetensors; do
+  curl -sSL --fail -o smolvlm/$name $base/$name
+done
+./ask --half --picture checkpoints/house.png smolvlm "What is in this picture?"
+```
+
+```
+ A simple red house with a white door. The house is on a flat green surface. The sun is in the upper right of the image.
+```
+
+The tool changes the picture to a square of 512 pixels on each side. The
+model reads it as 64 rows between the tokens of the question
+(`std/ai/picture`). The tool does not cut a large picture into parts, so
+the model does not read small text in a large picture.
+
 ## The reference
 
 With the checkpoint above, the answer is equal to greedy generation of the
@@ -138,6 +165,10 @@ With the checkpoint above, the answer is equal to greedy generation of the
 | --- | --- |
 | `./ask --tokens smollm2 "What is the capital of France?"` | `504 3575 282 4649 314 7042 30`, then the stop token 2 |
 | `./ask --raw --limit 8 --tokens smollm2 "The capital of France is"` | `7042 30 198 198 38634 314 260 3575` |
+| `./ask --tokens --picture checkpoints/house.png smolvlm "What is in this picture?"` | `330 2232 2382 2291 351 253 2537 6644 30 378 2291 314 335 253 5562 2654 2376 30 378 2388 314 281 260 5060 1048 282 260 2443 30`, then the stop token 49279 |
+
+The reference of the picture has one picture of 512 pixels on each side
+for the model, as the tool gives it. It has no parts of the picture.
 
 `scripts/ai-checkpoints check` downloads the checkpoint, checks the sums,
 and compares the tokens and the scores with the reference. `logits.fern`

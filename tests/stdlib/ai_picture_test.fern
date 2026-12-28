@@ -1,0 +1,372 @@
+// Tests of std/ai/picture against the values of the transformers library
+// and of Pillow in ai_picture_vectors.fern, and of the error of each
+// configuration and each file that the module does not run.
+import "core/map";
+import "std/ai/decoder";
+import "std/ai/generate";
+import "std/ai/picture";
+import "std/ai/safetensors";
+import "std/ai/tensor";
+import "std/f32";
+import "std/hex";
+import "std/test";
+import "./ai_picture_vectors";
+
+// The largest difference between `got` and `want`, or -1 when their
+// lengths are different.
+function apart(got: f32[], want: f32[]): f32 {
+  if (got.len() != want.len()) {
+    return -1.0f32;
+  }
+  let most = 0.0f32;
+  for i in 0..got.len() {
+    most = most.max((got[i] - want[i]).abs());
+  }
+  return most;
+}
+
+function tensors(): Result[safetensors.Tensors, string] {
+  let Ok(bytes) = hex.decode(ai_picture_vectors.weights()) else {
+    return Err("the weights are not hexadecimal");
+  };
+  match (safetensors.tensors(bytes)) {
+    Ok(all) => {
+      return Ok(all);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function eyes(): Result[picture.Model, string] {
+  let c = match (picture.config(ai_picture_vectors.config())) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (picture.model(c, tensors()?)) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function words(): Result[decoder.Model, string] {
+  let c = match (picture.words_config(ai_picture_vectors.config())) {
+    Ok(c) => c,
+    Err(e) => {
+      return Err(e.message());
+    },
+  };
+  match (decoder.model_at(c, tensors()?, "model.text_model.", "lm_head.weight")) {
+    Ok(m) => {
+      return Ok(m);
+    },
+    Err(e) => {
+      return Err(e.message());
+    }
+  }
+}
+
+function test_config(): test.TestOutcome {
+  let Ok(c) = picture.config(ai_picture_vectors.config()) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(w) = picture.words_config(ai_picture_vectors.config()) else {
+    return test.fail("the configuration of the language model does not parse");
+  };
+  let sizes = [c.hidden, c.layers, c.heads, c.mlp, c.image, c.patch, c.shrink, c.out, c.mark, c.side(), c.tokens(), w.hidden, w.vocab];
+  let parts: string[] = [];
+  for n in sizes {
+    parts = parts.append(n.to_string());
+  }
+  return test.assert_eq(parts.join(" ") + " " + c.eps.to_string() + " " + w.tied.to_string(), "16 2 2 24 16 4 2 24 60 4 4 24 64 1e-6 false");
+}
+
+function fault(text: string): string {
+  return match (picture.config(text)) {
+    Ok(_) => "a configuration",
+    Err(e) => e.message(),
+  };
+}
+
+function changed(from: string, to: string): string {
+  let text = ai_picture_vectors.config();
+  if (!text.contains(from)) {
+    return "the fixture does not have " + from;
+  }
+  return fault(text.replace(from, to));
+}
+
+function test_bad_configs(): test.TestOutcome {
+  let got = [
+    fault("[]"),
+    fault("{}"),
+    changed("\"model_type\":\"idefics3\"", "\"model_type\":\"clip\""),
+    changed("\"vision_config\":{", "\"vision_config\":3,\"other\":{"),
+    changed("\"hidden_act\":\"gelu_pytorch_tanh\"", "\"hidden_act\":\"gelu\""),
+    changed("\"num_channels\":3", "\"num_channels\":1"),
+    changed("\"num_attention_heads\":2,\"intermediate_size\":24", "\"num_attention_heads\":3,\"intermediate_size\":24"),
+    changed("\"patch_size\":4", "\"patch_size\":5"),
+    changed("\"scale_factor\":2", "\"scale_factor\":3"),
+    changed("\"layer_norm_eps\":1e-06", "\"layer_norm_eps\":0"),
+    changed("\"image_token_id\":60", "\"image_token_id\":\"60\""),
+    changed("\"text_config\":{", "\"text_config\":[],\"other\":{"),
+  ];
+  let want = [
+    "picture: the configuration is not a JSON object",
+    "picture: the configuration has no correct model_type",
+    "picture: the configuration has the model_type clip, which is not supported",
+    "picture: the configuration has no correct vision_config",
+    "picture: the configuration has the hidden_act gelu, which is not supported",
+    "picture: the configuration has the num_channels that is not 3, which is not supported",
+    "picture: the configuration has no correct num_attention_heads",
+    "picture: the configuration has no correct image_size or patch_size",
+    "picture: the configuration has no correct scale_factor",
+    "picture: the configuration has no correct layer_norm_eps",
+    "picture: the configuration has no correct image_token_id",
+    "picture: the configuration has no correct text_config",
+  ];
+  let words = match (picture.words_config(ai_picture_vectors.config().replace("\"hidden_act\":\"silu\"", "\"hidden_act\":\"relu\""))) {
+    Ok(_) => "a configuration",
+    Err(e) => e.message(),
+  };
+  return test.assert_eq(got.join("\n") + "\n" + words, want.join("\n") + "\npicture: decoder: the configuration has the hidden_act relu, which is not supported");
+}
+
+// The tensors of the fixture with the tensor `name` left out, or with the
+// shape `shape` when it has extents.
+function without(name: string, shape: i32[]): Result[safetensors.Tensors, string] {
+  let all = tensors()?;
+  let places: Map[string, i32] = Map { };
+  let kept: tensor.Tensor[] = [];
+  for (key, at) in all.places.entries() {
+    if (key != name) {
+      places = places.insert(key, kept.len());
+      kept = kept.append(all.tensors[at]);
+    } else if (shape.len() > 0) {
+      places = places.insert(key, kept.len());
+      kept = kept.append(tensor.of(shape, all.tensors[at].data));
+    }
+  }
+  return Ok(safetensors.Tensors { places: places, tensors: kept });
+}
+
+function model_fault(name: string, shape: i32[]): string {
+  let Ok(c) = picture.config(ai_picture_vectors.config()) else {
+    return "the configuration does not parse";
+  };
+  let all = match (without(name, shape)) {
+    Ok(all) => all,
+    Err(why) => {
+      return why;
+    },
+  };
+  return match (picture.model(c, all)) {
+    Ok(_) => "a model",
+    Err(e) => e.message(),
+  };
+}
+
+function test_bad_weights(): test.TestOutcome {
+  let none: i32[] = [];
+  let got = [
+    model_fault("model.vision_model.embeddings.patch_embedding.weight", none),
+    model_fault("model.vision_model.embeddings.patch_embedding.weight", [16, 48]),
+    model_fault("model.vision_model.embeddings.position_embedding.weight", none),
+    model_fault("model.vision_model.encoder.layers.1.mlp.fc1.bias", none),
+    model_fault("model.vision_model.encoder.layers.0.self_attn.k_proj.weight", [8, 32]),
+    model_fault("model.vision_model.post_layernorm.weight", none),
+    model_fault("model.connector.modality_projection.proj.weight", none),
+  ];
+  let want = [
+    "picture: the weights have no tensor model.vision_model.embeddings.patch_embedding.weight",
+    "picture: the tensor model.vision_model.embeddings.patch_embedding.weight does not have the shape of the configuration",
+    "picture: the weights have no tensor model.vision_model.embeddings.position_embedding.weight",
+    "picture: the weights have no tensor model.vision_model.encoder.layers.1.mlp.fc1.bias",
+    "picture: the tensor model.vision_model.encoder.layers.0.self_attn.k_proj.weight does not have the shape of the configuration",
+    "picture: the weights have no tensor model.vision_model.post_layernorm.weight",
+    "picture: the weights have no tensor model.connector.modality_projection.proj.weight",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+function test_rows(): test.TestOutcome {
+  let m = match (eyes()) {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let Ok(rgb) = hex.decode(ai_picture_vectors.picture()) else {
+    return test.fail("the picture is not hexadecimal");
+  };
+  let Ok(seen) = m.seen(rgb) else {
+    return test.fail("the encoder does not run");
+  };
+  let Ok(rows) = m.rows(rgb) else {
+    return test.fail("the connector does not run");
+  };
+  let near = apart(seen, ai_picture_vectors.seen()) < 0.00002f32 && apart(rows, ai_picture_vectors.rows()) < 0.00005f32;
+  let none: f32[] = [];
+  let faults: string[] = [];
+  for f in [m.rows(rgb[0:767]), m.rows(rgb.concat([0u8])), m.joined(none), m.joined(seen[0:255])] {
+    faults = faults.append(match (f) {
+      Ok(_) => "rows",
+      Err(e) => e.message(),
+    });
+  }
+  let want = "true 256 96\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\npicture: tensor: joined: the values are not the rows of the encoder\npicture: tensor: joined: the values are not the rows of the encoder";
+  return test.assert_eq(near.to_string() + " " + seen.len().to_string() + " " + rows.len().to_string() + "\n" + faults.join("\n"), want);
+}
+
+// The scores and the tokens of the reference for a question with the
+// rows of the picture in the place of its marks.
+function test_answer(): test.TestOutcome {
+  let m = match (eyes()) {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let w = match (words()) {
+    Ok(w) => w,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let Ok(rgb) = hex.decode(ai_picture_vectors.picture()) else {
+    return test.fail("the picture is not hexadecimal");
+  };
+  let Ok(rows) = m.rows(rgb) else {
+    return test.fail("the encoder does not run");
+  };
+  let tokens = ai_picture_vectors.tokens();
+  let Ok(x) = picture.mixed(w, tokens, m.config.mark, rows) else {
+    return test.fail("the rows do not go in the place of the marks");
+  };
+  let want = ai_picture_vectors.greedy();
+  let Ok(cache) = w.cache(tokens.len() + want.len()) else {
+    return test.fail("there is no cache");
+  };
+  let Ok((next, last)) = w.advance_rows(cache, x) else {
+    return test.fail("the rows do not run");
+  };
+  let Ok(scores) = w.scores(last, 1) else {
+    return test.fail("there are no scores");
+  };
+  let off = apart(scores, ai_picture_vectors.scores());
+  if (off < 0.0f32 || off > 0.0001f32) {
+    return test.fail("the scores are " + off.to_string() + " from the reference");
+  }
+  let none: i32[] = [];
+  let run = generate.after(next, scores, none, want.len());
+  let made: string[] = [];
+  while (true) {
+    let Ok((after, token)) = generate.next(w, run) else {
+      return test.fail("a step does not run");
+    };
+    run = after;
+    let Some(id) = token else {
+      break;
+    };
+    made = made.append(id.to_string());
+  }
+  let wanted: string[] = [];
+  for id in want {
+    wanted = wanted.append(id.to_string());
+  }
+  return test.assert_eq(made.join(" "), wanted.join(" "));
+}
+
+function test_marks(): test.TestOutcome {
+  let w = match (words()) {
+    Ok(w) => w,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let rows = __alloc_f32(48);
+  for i in 0..48 {
+    rows = rows.with(i, i as f32);
+  }
+  let Ok(x) = picture.mixed(w, [3, 60, 4, 60], 60, rows) else {
+    return test.fail("the rows do not go in the place of the marks");
+  };
+  let Ok(plain) = w.embedded([3, 60, 4, 60]) else {
+    return test.fail("the tokens have no embeddings");
+  };
+  let placed = x[0] == plain[0] && x[24] == 0.0f32 && x[47] == 23.0f32 && x[48] == plain[48] && x[72] == 24.0f32 && x[95] == 47.0f32;
+  let faults: string[] = [];
+  for f in [picture.mixed(w, [3, 60, 4], 60, rows), picture.mixed(w, [60, 60, 60], 60, rows), picture.mixed(w, [3, 64], 60, rows[0:0])] {
+    faults = faults.append(match (f) {
+      Ok(_) => "rows",
+      Err(e) => e.message(),
+    });
+  }
+  let want = "true 96\npicture: the tokens do not have one mark for each row of the picture\npicture: the tokens do not have one mark for each row of the picture\npicture: decoder: the token 64 is not in the vocabulary";
+  return test.assert_eq(placed.to_string() + " " + x.len().to_string() + "\n" + faults.join("\n"), want);
+}
+
+// The largest difference between a byte of `got` and of `want`, or -1
+// when their lengths are different.
+function bytes_apart(got: [u8], want: [u8]): i32 {
+  if (got.len() != want.len()) {
+    return -1;
+  }
+  let most = 0;
+  for i in 0..got.len() {
+    most = most.max((got[i] as i32 - want[i] as i32).abs());
+  }
+  return most;
+}
+
+function test_sized(): test.TestOutcome {
+  let lines: string[] = [];
+  for s in ai_picture_vectors.sized() {
+    let Ok(from) = hex.decode(s.from) else {
+      return test.fail("a picture is not hexadecimal");
+    };
+    let Ok(to) = hex.decode(s.to) else {
+      return test.fail("a picture is not hexadecimal");
+    };
+    let Ok(got) = picture.sized(s.width, s.height, from, s.side) else {
+      return test.fail("a picture does not change its size");
+    };
+    lines = lines.append(s.width.to_string() + "x" + s.height.to_string() + " " + bytes_apart(got, to).to_string());
+  }
+  let square: u8[] = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8];
+  let Ok(same) = picture.sized(2, 2, square, 2) else {
+    return test.fail("a square does not keep its size");
+  };
+  lines = lines.append(bytes_apart(same, square).to_string());
+  for f in [picture.sized(2, 2, square[0:11], 2), picture.sized(0, 2, square, 2), picture.sized(2, 2, square, 0), picture.sized(4, 1, square, 2)] {
+    lines = lines.append(match (f) {
+      Ok(b) => "a picture of " + b.len().to_string() + " bytes",
+      Err(e) => e.message(),
+    });
+  }
+  return test.assert_eq(lines.join("\n"), "23x17 0\n5x7 0\n16x40 0\n64x16 0\n0\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\npicture: the picture does not have the size of the configuration\na picture of 12 bytes");
+}
+
+function test_prompt(): test.TestOutcome {
+  return test.assert_eq(picture.prompt("Why?", 3) + "|" + picture.prompt("", 0), "<|im_start|>User:<fake_token_around_image><global-img><image><image><image><fake_token_around_image>Why?<end_of_utterance>\nAssistant:|<|im_start|>User:<fake_token_around_image><global-img><fake_token_around_image><end_of_utterance>\nAssistant:");
+}
+
+function main(): i32 {
+  let r = test.new("std/ai/picture");
+  r = r.it("the sizes of a configuration", test_config);
+  r = r.it("a configuration that the module does not run is an error", test_bad_configs);
+  r = r.it("weights that do not agree with the configuration are an error", test_bad_weights);
+  r = r.it("the rows of the encoder and of the connector of the reference", test_rows);
+  r = r.it("the scores and the tokens of the reference for a question about a picture", test_answer);
+  r = r.it("the rows of a picture in the place of the marks", test_marks);
+  r = r.it("a picture as a square, as Pillow makes it", test_sized);
+  r = r.it("the text of a question about a picture", test_prompt);
+  return r.finish();
+}

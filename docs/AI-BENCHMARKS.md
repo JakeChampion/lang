@@ -27,6 +27,7 @@ of the monotonic clock. A size is in units of 1024 bytes.
 | `answer_per_s` | The tokens of the answer for each second. |
 | `cache_kb` | The memory of the cache of the keys and the values. |
 | `peak_kb` | The peak resident memory of the process, on Linux. |
+| `picture_ms` | With `--picture`: the time to decode the picture, to change its size, and to run the encoder and the connector. `first_token_ms` includes it. |
 
 `examples/android/dictate/moonshine_tool.fern` gives these keys for the
 speech model:

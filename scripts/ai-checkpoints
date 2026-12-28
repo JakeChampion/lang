@@ -203,6 +203,12 @@ check() {
 
   measure
 
+  # The tokens of greedy generation of transformers 4.46.3 for one
+  # picture of 512 pixels on each side, with no parts of the picture.
+  expect "SmolVLM answers a question about a picture with the tokens of the reference" \
+    "tokens: 330 2232 2382 2291 351 253 2537 6644 30 378 2291 314 335 253 5562 2654 2376 30 378 2388 314 281 260 5060 1048 282 260 2443 30" \
+    "$bin/ask" --tokens --picture "$root/examples/ai/checkpoints/house.png" "$dir/smolvlm" "What is in this picture?"
+
   # The tokens of greedy generation of transformers 5.27.1.
   expect "Moonshine gives the tokens of the reference for the recording" \
     "tokens: 940 24936 727 723 367 1886 29893 363 17803 29892 2507 4512 322 1559 307 1372 322 19702 3368 3104 20452 322 9950 286 1851 12785 304 367 11979 839 714 297 12003 1236 2496 287 28149 285 8606 287 12507 346 29889" \
@@ -242,6 +248,8 @@ record() {
   one_record SmolLM2-360M-Instruct BF16 "$bin/ask" --limit 32 --stats "$dir/smollm2" "Explain what a fern is."
   one_record moonshine-streaming-tiny F32 "$bin/moonshine_tool" "$dir/moonshine/model.safetensors" "$dir/moonshine/tokenizer.json" "$dir/speech/1.flac"
   one_record Qwen3-0.6B BF16 "$bin/ask" --checkpoint qwen3 --limit 48 --stats "$dir/qwen3" "Write three sentences about ferns."
+  one_record SmolVLM-256M-Instruct BF16 "$bin/ask" --limit 32 --stats --picture "$root/examples/ai/checkpoints/house.png" "$dir/smolvlm" "What is in this picture?"
+  one_record SmolVLM-256M-Instruct F16 "$bin/ask" --half --limit 32 --stats --picture "$root/examples/ai/checkpoints/house.png" "$dir/smolvlm" "What is in this picture?"
   while read -r name model dtype; do
     one_record "$model" "$dtype" "$bin/ask" --checkpoint "$name" --limit 48 --stats "$dir/$name" "Write three sentences about ferns."
   done << 'EOF'
