@@ -14,8 +14,8 @@ const readApp = "examples/android/read"
 
 // book_test.fern checks the reader of a book: the pages of each document
 // of the spine, a new size of the page, the table of contents, the links,
-// a saved place, the pictures, the hyphens, the passages of a page, and
-// bytes that are not a book.
+// a saved place, the pictures, the hyphens, the passages of a page, the
+// fonts of a book, and bytes that are not a book.
 func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
 }

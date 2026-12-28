@@ -11,7 +11,9 @@ import "std/jpeg";
 import "std/option";
 import "std/png";
 import "std/result";
+import "std/truetype";
 import "std/utf8";
+import "std/woff";
 import "std/xml";
 
 // The column of a page in CSS pixels.
@@ -27,13 +29,16 @@ const MOST_PIXELS: i32 = 16777216;
 // One document of the spine on pages. `spine` is its place in the spine,
 // and `path` is the name of its file. `language` is the language of the
 // book, for the text that has no language of its own. `pictures` has an
-// entry for each picture of the flow of `shaped`.
+// entry for each picture of the flow of `shaped`. `fonts` has the fonts
+// of the app and the fonts of the book that the reader found up to this
+// document.
 pub struct Chapter {
   spine: i32,
   path: string,
   language: string,
   document: xml.Document,
   sheets: css.Stylesheet[],
+  fonts: page.Fonts,
   pictures: Picture[],
   shaped: page.Shaped,
   pages: page.Pages,
@@ -62,24 +67,86 @@ function links_sheet(d: xml.Document, n: i32): boolean {
 }
 
 // The style sheets of the document `d` of the file `path`, in the order
-// of the document. They are each style sheet that a `link` element of
-// its head names, and the text of each `style` element of its head.
-function sheets_of(b: epub.Book, path: string, d: xml.Document): css.Stylesheet[] {
+// of the document, and the name of the file of each. They are each style
+// sheet that a `link` element of its head names, and the text of each
+// `style` element of its head.
+function sheets_of(b: epub.Book, path: string, d: xml.Document): (css.Stylesheet[], string[]) {
   let out: css.Stylesheet[] = [];
+  let files: string[] = [];
   let Some(head) = head_of(d) else {
-    return out;
+    return (out, files);
   };
   for n in d.elements(head) {
     if (d.has_local(n, "style")) {
       out = out.append(css.parse(d.text(n)));
+      files = files.append(path);
     } else if (links_sheet(d, n)) {
       let (target, _) = epub.resolve(path, d.attribute(n, "href").unwrap_or(""));
       if let Ok(bytes) = b.read_path(target) {
         out = out.append(css.parse(utf8.from_bytes_lossy(bytes)));
+        files = files.append(target);
       }
     }
   }
-  return out;
+  return (out, files);
+}
+
+// The font of the bytes of a font file: an OpenType font, or such a font
+// in a WOFF file or in a WOFF2 file.
+pub function font_of(bytes: u8[]): Option[truetype.Font] {
+  if (!woff.is_woff(bytes)) {
+    return truetype.parse(bytes);
+  }
+  return truetype.parse(woff.decode(bytes).ok()?);
+}
+
+// The font of the first source of `face` that is a font file of the
+// book. `file` is the name of the file of the style sheet of the face.
+function loaded_face(b: epub.Book, file: string, face: css.FontFace): Option[truetype.Font] {
+  for s in face.sources {
+    let (target, _) = epub.resolve(file, s.url);
+    if (s.url != "" && target != "") {
+      if let Some(f) = b.read_path(target).ok().and_then(font_of) {
+        return Some(f);
+      }
+    }
+  }
+  return None;
+}
+
+function has_face(fonts: page.Fonts, family: string, weight: i32, italic: boolean): boolean {
+  let name = family.trim().to_lower();
+  for k in 0..fonts.families.len() {
+    if (fonts.families[k] == name && fonts.weights[k] == weight && fonts.italics[k] == italic) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The weight of `face` in a table of fonts: 400 for a face with a range
+// of weights that has 400, and the lightest weight of a different face.
+function weight_of(face: css.FontFace): i32 {
+  return if (face.lightest <= 400 && face.heaviest >= 400) { 400 } else { face.lightest };
+}
+
+// `fonts` with the font of each `@font-face` rule of `sheets` that
+// applies to a screen of the size `v`. A face that `fonts` has stays.
+function with_faces(b: epub.Book, own fonts: page.Fonts, sheets: css.Stylesheet[], files: string[], v: View): page.Fonts {
+  let media = css.screen(v.width, v.height);
+  for k in 0..sheets.len() {
+    for r in sheets[k].active(media, (name: string, value: string): boolean => false) {
+      if let Some(face) = sheets[k].font_face(r) {
+        let weight = weight_of(face);
+        if (!has_face(fonts, face.family, weight, face.italic)) {
+          if let Some(f) = loaded_face(b, files[k], face) {
+            fonts = fonts.add(face.family, weight, face.italic, f);
+          }
+        }
+      }
+    }
+  }
+  return fonts;
 }
 
 // The style of the app, which the style of a book can change: hyphens in
@@ -137,19 +204,20 @@ pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[C
   }
   let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
   let path = b.items[item].path;
-  let sheets = sheets_of(b, path, d);
+  let (sheets, files) = sheets_of(b, path, d);
+  let all = with_faces(b, page.Fonts { ...fonts }, sheets, files, v);
   let language = b.metadata.language;
   let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(language));
   let pictures = pictures_of(b, path, f);
-  let shaped = page.shape(f, fonts, natural(pictures), page.layout(v.width, v.height));
-  return Ok(Chapter { spine: k, path: path, language: language, document: d, sheets: sheets, pictures: pictures, shaped: shaped, pages: shaped.pages() });
+  let shaped = page.shape(f, all, natural(pictures), page.layout(v.width, v.height));
+  return Ok(Chapter { spine: k, path: path, language: language, document: d, sheets: sheets, fonts: all, pictures: pictures, shaped: shaped, pages: shaped.pages() });
 }
 
 // `c` on pages of the size `v`. Only the blocks that the new size changes
 // are shaped again.
-pub function (c: Chapter) resized(fonts: page.Fonts, v: View): Chapter {
+pub function (c: Chapter) resized(v: View): Chapter {
   let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).in_language(c.language));
-  let shaped = page.shape_again(c.shaped, f, fonts, natural(c.pictures), page.layout(v.width, v.height));
+  let shaped = page.shape_again(c.shaped, f, c.fonts, natural(c.pictures), page.layout(v.width, v.height));
   return Chapter { ...c, shaped: shaped, pages: shaped.pages() };
 }
 
@@ -168,10 +236,11 @@ function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Op
   return None;
 }
 
-// `r` at the page `k` of the chapter `c`.
+// `r` at the page `k` of the chapter `c`. The reader keeps the fonts of
+// the book that `c` found, for the next chapter.
 function (r: Reading) shown(c: Chapter, k: i32): Reading {
   let at = c.shaped.place(c.pages, k);
-  return Reading { ...r, chapter: c, page: k, anchor: at };
+  return Reading { ...r, fonts: c.fonts, chapter: c, page: k, anchor: at };
 }
 
 // The book of the bytes of an EPUB file, at its first page.
@@ -181,7 +250,7 @@ pub function open(bytes: u8[], fonts: page.Fonts, v: View): Result[Reading, stri
     return Err("the book has no document that the app can read");
   };
   let first = c.shaped.place(c.pages, 0);
-  return Ok(Reading { book: b, fonts: fonts, view: v, chapter: c, page: 0, anchor: first });
+  return Ok(Reading { book: b, fonts: c.fonts, view: v, chapter: c, page: 0, anchor: first });
 }
 
 // The count of the pages of the open chapter.
@@ -221,7 +290,7 @@ pub function (r: Reading) resized(v: View): Reading {
   if (v.width == r.view.width && v.height == r.view.height) {
     return r;
   }
-  let c = r.chapter.resized(r.fonts, v);
+  let c = r.chapter.resized(v);
   let k = c.shaped.page_at(c.pages, r.anchor);
   return Reading { ...r, view: v, chapter: c, page: k };
 }

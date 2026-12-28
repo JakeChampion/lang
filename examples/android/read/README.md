@@ -91,6 +91,12 @@ has the place of the reader.
 `mark` and `at_mark` save and restore a place, and `at_entry` goes to an
 entry of the table of contents.
 
+The text shows in the fonts of the book. An `@font-face` rule of a
+style sheet names a font file of the book: an OpenType font, or a WOFF
+file or a WOFF2 file of one. The reader reads a font file one time, when
+the first document that names it opens. Text with a different family
+shows in the serif, sans-serif and monospace fonts of the system.
+
 ```fern
 import "./book";
 
@@ -108,8 +114,8 @@ an emulator.
 
 ## What it does not have
 
-- The fonts of a book. The app uses the serif, sans-serif and monospace
-  fonts of the system.
+- The `unicode-range` of a font of a book, and a font with more than
+  one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A search of the text, bookmarks, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
