@@ -10,6 +10,8 @@ func TestSelfHostLoweredUnitSignatureGate(t *testing.T) {
 	dir := copySelfHostTree(t)
 	const source = `import "std/option";
 import "./ir";
+import "./ircore";
+import "./irtables";
 import "./irverify";
 import "./irverifygate";
 import "./rccertify";
@@ -19,13 +21,13 @@ function calls(g: irverifygate.Gate, name: string, count: i32): irverify.Problem
   let ops: ir.Op[] = [];
   for i in 0..count { ops = ops.append(ir.op_const_i32(i)); }
   ops = ops.append(ir.op_call_direct(name, count)).append(ir.op_return());
-  return irverifygate.verify_problems("caller", ops, 0, 0, g);
+  return irverifygate.verify_problems("caller", ircore.body_for_emit("caller", irtables.LowerResult { ...irtables.empty_result("caller"), ops: ops }), g);
 }
 
 function main(): i32 {
   let declared = irverify.sig_index([
-    irverify.FnSig { name: "external", n_params: 3 },
-    irverify.FnSig { name: "local", n_params: 3 },
+    irverify.FnSig { name: "external", n_params: 3, tag: "" },
+    irverify.FnSig { name: "local", n_params: 3, tag: "" },
   ]);
   let physical = rccertify.abis_of(["external"], [[1, 1, 1, 1, 1, 1]], [false], [false], [-2], [[-2, -2]], [false]);
   let gate = irverifygate.gate_unreported(declared, ssa_lift.kind_table(), physical);
