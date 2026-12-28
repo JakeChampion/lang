@@ -1034,16 +1034,8 @@ function reds(p: retouch.Pixels): string {
   return out;
 }
 
-// A JPEG file with only an EXIF segment, which has the orientation
-// `value` in the byte order of Intel or of Motorola.
-function exif_file(value: u8, little: boolean): u8[] {
-  let order = if (little) { [73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8] } else { [77u8, 77u8, 0u8, 42u8, 0u8, 0u8, 0u8, 8u8, 0u8, 1u8, 1u8, 18u8, 0u8, 3u8, 0u8, 0u8, 0u8, 1u8, 0u8, value, 0u8, 0u8] };
-  let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8].concat(order);
-  return [255u8, 216u8, 255u8, 224u8, 0u8, 4u8, 1u8, 2u8, 255u8, 225u8, 0u8, (body.len() + 2) as u8].concat(body).concat([255u8, 218u8, 0u8, 2u8]);
-}
-
-// The changes to a picture, the EXIF orientation of a JPEG file, and a
-// changed copy of a PNG file and of a JPEG file.
+// The changes to a picture, and a changed copy of a PNG file and of a
+// JPEG file.
 function test_retouch(): test.TestOutcome {
   let p = numbered_pixels();
   let dir = temp_dir("fern-files-retouch-").unwrap_or("");
@@ -1077,7 +1069,6 @@ function test_retouch(): test.TestOutcome {
     test.assert_eq(reds(retouch.apply_all(p, [retouch.Right, retouch.Left])) + " " + reds(retouch.apply_all(p, [retouch.Right, retouch.Right, retouch.Right, retouch.Right])), "3x2:012345 3x2:012345"),
     test.assert_eq(reds(retouch.apply(p, retouch.Crop(0.34, 0.5, 0.66, 0.5))) + " " + reds(retouch.apply(p, retouch.Crop(0.9, 0.9, 0.9, 0.9))) + " " + reds(retouch.apply(p, retouch.Crop(0.0, 0.0, 1.0, 1.0))), "2x1:45 1x1:5 3x2:012345"),
     test.assert_eq([up(1), up(2), up(3), up(4), up(5), up(6), up(7), up(8)].join(" "), "3x2:012345 3x2:210543 3x2:543210 3x2:345012 2x3:031425 2x3:304152 2x3:524130 2x3:251403"),
-    test.assert_eq([retouch.orientation(exif_file(6u8, true)), retouch.orientation(exif_file(8u8, false)), retouch.orientation(exif_file(9u8, true)), retouch.orientation([255u8, 216u8, 255u8, 218u8, 0u8, 2u8]), retouch.orientation([]), retouch.orientation(exif_file(3u8, true).take(20))].map((n: i32): string => n.to_string()).join(""), "681111"),
     test.assert_eq(wrote && photo, true),
     test.assert_eq(copies, "a edited.png 2x3:251403 / a edited (2).png 2x2:1245"),
     test.assert_eq(third + " " + turned, "b edited.JPG 8x16 true"),

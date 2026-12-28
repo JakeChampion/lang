@@ -253,6 +253,40 @@ It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their t
 `woff.decode_with_limit(bytes, limit)` sets the largest font that the module gives. `woff.LIMIT` is 64 MiB.
 The module does not read a WOFF2 file of a font collection.
 
+`std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
+A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
+A rule of the `Stylesheet` is a number, and so is a selector.
+The methods give the kind, the selectors, the declarations and the inner rules of a rule.
+
+`matches(selector, document, path)` tests a selector of Selectors Level 3 against an element of a `std/xml` document.
+`specificity(selector)` gives the number that sorts two selectors.
+`parse_declarations(text)` reads the value of a `style` attribute.
+
+`css.media_matches(queries, media)` decides a list of media queries of Media Queries Level 4 for a `css.Media` value.
+`css.supports(condition, can)` decides the condition of an `@supports` rule, and `sheet.active(media, can)` gives the rules that apply.
+
+A `css.Styler` has the style sheets of a document, each with its origin.
+`styler.declarations(document, path, inline)` gives the declarations that apply to an element in the order of the cascade.
+A hash table of the IDs, the classes and the types of the selectors finds the selectors that the styler tries for an element.
+
+`css.parts(value)` gives the component values of a value.
+`css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
+`css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
+
+`styler.style(document)` makes one pass through a document and gives a `css.Styles` value.
+`styles.value(node, name)` gives the value of a longhand property for an element, with the value of the parent for an inherited property.
+`styles.font_size(node)` and `styles.pixels(node, name, whole)` give CSS pixels.
+The module does not replace `var()`, and it does not know the initial value of a property.
+`styles.entries(place)` gives the entries of an element, for a program that reads many properties of each element.
+
+`std/epub/flow.flow(document, styles, options)` gives the blocks of a content document: the paragraphs, the pictures and the rules.
+Each `flow.Block` has the space above it as CSS collapses the margins, and its left and right edge.
+It also has the values for its lines and for the pages.
+
+The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
+`flow.sheet()` is the style sheet of the defaults of XHTML.
+The module gives no lines: `std/typeset` breaks the text of a block.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.

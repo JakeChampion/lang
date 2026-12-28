@@ -70,6 +70,8 @@ Nothing fed hostile bytes to the boundaries after the front end: the IR verifier
 | `FuzzSelfHostStdParagraph` | the line breaker of `std/paragraph`. A model in Go searches each pair of breaks with no list of active breaks. The pass, the least total of demerits and the glue of each line are compared with the model | `tests/fuzz/stdparse.fern paragraph` | the same |
 | `FuzzSelfHostStdLinebreak` | the finder of line breaks of `std/linebreak`. A model in Go applies each rule of UAX #14 at each position, with no state. An input is text as it is, or a list of characters from each class. Each break and its type are compared with the model | `tests/fuzz/stdparse.fern linebreak` | the same |
 | `FuzzSelfHostStdTypeset` | the typesetter of paragraphs of `std/typeset`, with a font of the tests. An input gives the width of the lines, the options and a text. A model in Go has the line break rules, the hyphenation patterns and the advances of the font. Each line must start where a line can end, no text can be lost, and the width and the count of the glyphs of each line are compared with the model. The reader also sets the text as a paragraph from right to left, and a second text in which some words have Hebrew letters and each script has its face. The direction must not change the lines or the glyphs of a line, each glyph must be in its line, and the glyphs must go from left to right | `tests/fuzz/stdparse.fern typeset` | the same |
+| `FuzzSelfHostStdCSS` | the CSS parser of `std/css` on the bytes of a style sheet: the encoding, the rules, the declarations and the selectors. Also a second read of each selector and of each declaration from its text, the conditions of the `@media` and `@supports` rules, and the cascade of the style sheet for each element of a page. Also the longhand declarations of each declaration, with the colour and the length of each value, and the style of each element of the page | `tests/fuzz/stdparse.fern css` | the same, the same selector and declaration from the second read, and the declarations of the cascade with no index from the styler. A longhand declaration of a shorthand is not a shorthand, and no value is a colour and a length. The bytes of a value give the colour and the length that its tokens give. The style of an element has the value of the last declaration of its cascade |
+| `FuzzSelfHostStdFlow` | the flow of `std/epub/flow` for a content document. The bytes before the first byte of 0 are the style sheet of the document, and the bytes after it are the document | `tests/fuzz/stdparse.fern flow` | the same. The runs are the parts of the text in their order, and the blocks have the runs in their order. Each place is in its list, and each length is a number. A column of a different width gives the same text |
 
 The verifier driver decodes the input bytes into ops.
 The first two bytes choose the parameter and local counts.
@@ -253,6 +255,8 @@ The stdlib parsers ran 45 seconds each on 2026-11-08 on the same kind of host, a
 | `FuzzSelfHostStdParagraph` | 49126 in 90 s (2026-12-27), and 9861 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdLinebreak` | 48721 in 90 s (2026-12-27), and 8022 in 150 s of the coverage-guided loop | 0 | none |
 | `FuzzSelfHostStdTypeset` | 66281 in 240 s of the coverage-guided loop (2026-12-27) | 0 | none |
+| `FuzzSelfHostStdCSS` | 36391 in 90 s, 42391 in 90 s with the values (2026-12-27), and 45059 in 90 s with the style pass (2026-12-28) | 0 | none by the target. The fuzz case of the test of the module found a token of no length for a NUL byte in a name, fixed in this change |
+| `FuzzSelfHostStdFlow` | 29482 in 60 s (2026-12-28) | 0 | none by the target. `TestSelfHostStdFlowCost` found a hash of the styles that gave one key to each number above 30000, fixed in this change |
 
 An abort with a cause is an accepted outcome for the assemblers. They consume the compiler's own output, and a bounds abort on foreign text is the language's defined trap.
 The run logs are in the pull request.
@@ -323,7 +327,7 @@ It cannot see into the Fern process that reads each input, so it mutates the rea
 It builds the program of each reader with `fern -cover`, and each run writes its counters to stderr at exit.
 The loop keeps each input that reaches a counter that no earlier input reached.
 
-The loop takes fifty-five readers: the forty-three of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
+The loop takes fifty-six readers: the forty-four of `tests/fuzz/stdparse.fern`, and the readers of five drivers in `compiler/drivers/`.
 The drivers read build manifests, packages, literate documents, op streams and assembly text.
 The image modes of `asm_fuzz_run.fern` write their images beside the input, so the check can read them.
 The counters of a program cover the modules that it imports.
@@ -377,11 +381,11 @@ A hang names the budget, and a budget breach names the resident size.
 
 ## In CI
 
-`fuzz-diff.yml` runs the fifty-five targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
+`fuzz-diff.yml` runs the fifty-six targets for 30 seconds each on the x86-64 runner, from the committed seeds, after the differential targets.
 The drivers run natively, so the arm64 runner does not run them.
-The `fuzz` job of `nightly-fuzz.yml` runs each of the fifty-five targets on the x86-64 runner for 20 minutes.
+The `fuzz` job of `nightly-fuzz.yml` runs each of the fifty-six targets on the x86-64 runner for 20 minutes.
 Each target starts from a cached corpus that grows from night to night.
-`fuzz-diff.yml` also runs the coverage-guided loop of the fifty-five readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
+`fuzz-diff.yml` also runs the coverage-guided loop of the fifty-six readers for 5 seconds each, after `TestSelfHostReaderCoverageBeatsBlind`.
 Each nightly row of a reader then runs that loop for 15 minutes from its own cached corpus.
 
 ## Limits

@@ -315,8 +315,31 @@ function send(r: plex.Request, seconds: i32): plex.Reply {
   }
 }
 
+// The reply to `r` with its body a piece at a time. A piece comes in
+// `seconds`, and the body has no time limit.
+function flow(r: plex.Request, seconds: i32): player.Flow {
+  let limit = time.duration_seconds(seconds as i64);
+  let req = fetch.request(r.method, r.url).with_timeouts(fetch.Timeouts { connect: limit, inactivity: limit, total: time.duration_seconds(86400i64) });
+  for h in r.headers {
+    req = req.with_header(h.0, h.1);
+  }
+  match (fetch.open(req)) {
+    Ok(reply) => {
+      return player.Flow {
+        status: reply.status,
+        error: "",
+        next: (): Result[Option[u8[]], string] => reply.next().map_err((e: fetch.FetchError): string => e.message()),
+        close: (): void => reply.close(),
+      };
+    },
+    Err(e) => {
+      return player.Flow { status: 0, error: e.message(), next: (): Result[Option[u8[]], string] => Ok(None), close: (): void => {} };
+    }
+  }
+}
+
 function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
-  return worker.spawn((): jukebox.Msg => player.work(send, dir, job));
+  return worker.spawn((): jukebox.Msg => player.work(send, flow, dir, job));
 }
 
 // Gives the media browser the items of the request `id` of `asks`.

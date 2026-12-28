@@ -9582,6 +9582,10 @@ function aes_gcm_contracts(): ssasem.Contract[] {
       name: "__nibble_rows", params: [view, view, typeinfo.t_i32(), typeinfo.t_i32()], modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()],
       result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
     },
+    ssasem.Contract {
+      name: "__bf16_rows", params: [typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: true }), view, typeinfo.t_i32(), typeinfo.t_i32()],
+      modes: [b, b, ssaunits.value_mode(), ssaunits.value_mode()], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_f32(), view: false }),
+    },
     attend_contract("__attend_dots"),
     attend_contract("__attend_sums"),
   ];
@@ -11040,6 +11044,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   let keys = decl_keys(mod.funcs);
   let sw = optbisect.switches();
   let layouts = util.name_index(stdlib_names(all, names, mod.funcs, "std/ndarray"));
+  let drops = drop_methods(mod);
   let i = 0;
   while (i < all.len()) {
     let p = all[i];
@@ -11049,7 +11054,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
     modes = modes.append(p.modes);
     rewrite = rewrite.append(usable);
     inlinable = inlinable.append(usable && d >= 0 && inlinable_decl(mod.funcs[d]) && !lowered.has(names[i]) && optbisect.allowed_by(sw, "inline", names[i]));
-    unnamed = unnamed.append(outside_uncalled(p, names[i], i, mod, late) && !(layouts.has(names[i]) && semndlayout.reads_call(names[i])));
+    unnamed = unnamed.append(outside_uncalled(p, names[i], i, mod, late, drops) && !(layouts.has(names[i]) && semndlayout.reads_call(names[i])));
     always = always.append(d >= 0 && mod.funcs[d].always_inline);
     idle = idle.append(p.idle);
     i += 1;
@@ -11154,10 +11159,11 @@ function reach_roots(all: Produced[], names: string[], entries: boolean[], mod: 
   let named = util.name_index(outside_names(all, mod));
   let roots: boolean[] = [];
   let templates: string[] = [];
+  let drops = drop_methods(mod);
   let i = 0;
   while (i < all.len()) {
     let root = entries[i] || named.has(names[i]) || flatten.is_runtime_helper_name(names[i]);
-    if (i < mod.funcs.len() && (root || rooted_method(mod.funcs[i], mod))) {
+    if (i < mod.funcs.len() && (root || rooted_method(mod.funcs[i], drops))) {
       root = true;
       templates = templates.append(all[i].key);
     }
@@ -11218,16 +11224,21 @@ function entry_decl(fd: ast.FuncDecl, mod: parser.Module): boolean {
 }
 
 // A Drop finalizer: the release glue calls it, and no body names it.
-function rooted_method(fd: ast.FuncDecl, mod: parser.Module): boolean {
-  if (fd.receiver_type == "") {
-    return false;
-  }
+function rooted_method(fd: ast.FuncDecl, drops: util.NameIndex): boolean {
+  return fd.receiver_type != "" && drops.has(fd.name);
+}
+
+// The name of each method of each impl of Drop.
+function drop_methods(mod: parser.Module): util.NameIndex {
+  let names: string[] = [];
   for im in mod.impls {
-    if (im.trait_name == "Drop" && util.index_of_str(im.method_names, fd.name) >= 0) {
-      return true;
+    if (im.trait_name == "Drop") {
+      for m in im.method_names {
+        names = names.append(m);
+      }
     }
   }
-  return false;
+  return util.name_index(names);
 }
 
 function unnamed(all: Produced[], names: string[], spliced: boolean[], mod: parser.Module): boolean[] {
@@ -11235,8 +11246,9 @@ function unnamed(all: Produced[], names: string[], spliced: boolean[], mod: pars
   let at: i32[] = [];
   let out: boolean[] = [];
   let late = util.name_index(late_named(all));
+  let drops = drop_methods(mod);
   for i in 0..all.len() {
-    let candidate = i < spliced.len() && spliced[i] && outside_uncalled(all[i], names[i], i, mod, late);
+    let candidate = i < spliced.len() && spliced[i] && outside_uncalled(all[i], names[i], i, mod, late, drops);
     if (candidate) {
       candidates = candidates.append(names[i]);
       at = at.append(i);
@@ -11291,7 +11303,7 @@ function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module):
 // A body that only direct calls reach: a private free function, or a method or
 // an instance of a generic method that no export, interface, dyn arm, map key closure, derive or Drop names.
 // Such a body may be spliced into its one caller and dropped.
-function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex): boolean {
+function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex, drops: util.NameIndex): boolean {
   if (outside_unnamed(p, name, i, mod)) {
     return true;
   }
@@ -11305,7 +11317,7 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module,
     return false;
   }
   let fd = mod.funcs[i];
-  return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, mod);
+  return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, drops);
 }
 
 function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): boolean {
