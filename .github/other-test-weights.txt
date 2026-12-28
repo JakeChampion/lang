@@ -326,7 +326,7 @@ TestRunnerLazyExamplePasses 11
 TestRunnerNdarrayExamplePasses 8
 TestRunnerPegExamplePasses 9
 TestRunnerRandExamplePasses 13
-TestRunnerRegexExamplePasses 6
+TestRunnerRegexExamplePasses 35
 TestRunnerSemverExamplePasses 9
 TestRunnerSimDriverExamplePasses 6
 TestRunnerSimFetchExamplePasses 7
