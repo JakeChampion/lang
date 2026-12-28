@@ -144,3 +144,18 @@ pub function whole(name: string, mime: string, bytes: u8[]): Result[string, stri
   }
   return Ok(found);
 }
+
+// The most bytes of a copy of the conversations.
+const COPY_BYTES: i32 = 268435456;
+
+// The text of the file of the descriptor `fd`, which is a copy of the
+// conversations. The function closes the descriptor.
+pub function copy_of_fd(fd: i32): Result[string, string] {
+  let Some(bytes) = bytes_of(fd, COPY_BYTES) else {
+    return Err(NOT_READ);
+  };
+  return match (utf8.from_bytes(bytes)) {
+    Ok(text) => if (bytes.len() > COPY_BYTES) { Err(NOT_READ) } else { Ok(text) },
+    Err(_) => Err(NOT_READ),
+  };
+}

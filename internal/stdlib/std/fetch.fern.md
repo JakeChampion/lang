@@ -112,7 +112,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<46 struct __H2Call>>
 
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: i32): Resul...>>
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>
 
 <<48 struct __Conn>>
 
@@ -931,7 +931,11 @@ pub struct Shared { rows: Cell[Driven[]], mail: Cell[Mail[]], next: Cell[i32], d
 
 pub struct Driven { key: string, fd: i32, tls: client.Session, h2: h2.Conn, out: u8[], wire: u8[], streams: i32, since: time.Instant, watched: boolean, writing: boolean }
 
-pub struct Mail { id: i32, fd: i32, stream: i32, key: string, answer: Option[Result[Answer, FetchError]] }
+// The name of a slot that a task waits on. The number is below 0, so a set
+// of descriptors that `async.wait_any` takes can hold it.
+pub struct MailId { number: i32 }
+
+pub struct Mail { id: MailId, fd: i32, stream: Option[h2.StreamId], key: string, answer: Option[Result[Answer, FetchError]] }
 
 pub struct Answer { status: i32, headers: HeaderMap, body: u8[], trailers: HeaderMap }
 
@@ -965,22 +969,29 @@ pub function (sh: Shared) pick(key: string): Option[i32] {
   return None;
 }
 
-pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): i32 {
+// Sends a request on the connection `fd`. None when the connection is gone or
+// takes no more requests.
+pub function (sh: Shared) submit(fd: i32, out: http.Outgoing): Option[MailId] {
   let rows = sh.rows.get();
   let at = __driven_at(rows, fd);
   if (at < 0) {
-    return 0;
+    return None;
   }
   let d = rows[at];
-  let (sent, stream) = d.h2.request(out);
-  if (stream < 0) {
-    return 0;
-  }
+  let (sent, opened) = d.h2.request(out);
+  let Some(stream) = opened else {
+    return None;
+  };
   sh.rows.set(rows.with(at, Driven { ...d, h2: sent.conn, out: d.out.concat(sent.output), streams: d.streams + 1 }));
-  let id = 0 - sh.next.get();
-  sh.next.set(sh.next.get() + 1);
-  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: stream, key: "", answer: None }));
-  return id;
+  let id = sh.next_mail();
+  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: fd, stream: Some(stream), key: "", answer: None }));
+  return Some(id);
+}
+
+function (sh: Shared) next_mail(): MailId {
+  let n = sh.next.get();
+  sh.next.set(n + 1);
+  return MailId { number: 0 - n };
 }
 
 pub function (sh: Shared) dialing(key: string): boolean {
@@ -1012,14 +1023,13 @@ pub function (sh: Shared) dialed(key: string): void {
   sh.mail.set(mail);
 }
 
-pub function (sh: Shared) await_connection(key: string): i32 {
-  let id = 0 - sh.next.get();
-  sh.next.set(sh.next.get() + 1);
-  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: 0 - 1, stream: 0, key: key, answer: None }));
+pub function (sh: Shared) await_connection(key: string): MailId {
+  let id = sh.next_mail();
+  sh.mail.set(sh.mail.get().append(Mail { id: id, fd: 0 - 1, stream: None, key: key, answer: None }));
   return id;
 }
 
-pub function (sh: Shared) take(id: i32): Option[Result[Answer, FetchError]] {
+pub function (sh: Shared) take(id: MailId): Option[Result[Answer, FetchError]] {
   let mail = sh.mail.get();
   let at = __mail_at(mail, id);
   if (at < 0) {
@@ -1036,7 +1046,7 @@ pub function (sh: Shared) take(id: i32): Option[Result[Answer, FetchError]] {
   }
 }
 
-pub function (sh: Shared) abandon(id: i32): void {
+pub function (sh: Shared) abandon(id: MailId): void {
   let mail = sh.mail.get();
   let at = __mail_at(mail, id);
   if (at < 0) {
@@ -1044,21 +1054,21 @@ pub function (sh: Shared) abandon(id: i32): void {
   }
   let m = mail[at];
   sh.mail.set(__mail_without(mail, at));
-  if (m.fd < 0) {
+  let Some(stream) = m.stream else {
     return;
-  }
+  };
   let rows = sh.rows.get();
   let row = __driven_at(rows, m.fd);
   if (row < 0) {
     return;
   }
   let d = rows[row];
-  let step = d.h2.reset(m.stream, 8);
+  let step = d.h2.reset(stream, 8);
   sh.rows.set(rows.with(row, Driven { ...d, h2: step.conn, out: d.out.concat(step.output), streams: d.streams - 1, since: clock.instant() }));
 }
 
-pub function (sh: Shared) answered(): i32[] {
-  let out: i32[] = [];
+pub function (sh: Shared) answered(): MailId[] {
+  let out: MailId[] = [];
   for m in sh.mail.get() {
     match (m.answer) {
       Some(_) => {
@@ -1325,11 +1335,11 @@ function __mail_answered(sh: Shared, fd: i32, events: h2.Event[], streams: i32):
   return streams;
 }
 
-function __mail_deliver(sh: Shared, fd: i32, stream: i32, answer: Result[Answer, FetchError]): i32 {
+function __mail_deliver(sh: Shared, fd: i32, stream: h2.StreamId, answer: Result[Answer, FetchError]): i32 {
   let mail = sh.mail.get();
   let i = 0;
   while (i < mail.len()) {
-    if (mail[i].fd == fd && mail[i].stream == stream) {
+    if (mail[i].fd == fd && mail[i].stream.is_some_and((s: h2.StreamId): boolean => s.number == stream.number)) {
       sh.mail.set(mail.with(i, Mail { ...mail[i], answer: Some(answer) }));
       return 1;
     }
@@ -1379,10 +1389,10 @@ function __driven_without(rows: Driven[], skip: i32): Driven[] {
   return rows.truncate(rows.len() - 1);
 }
 
-function __mail_at(mail: Mail[], id: i32): i32 {
+function __mail_at(mail: Mail[], id: MailId): i32 {
   let i = 0;
   while (i < mail.len()) {
-    if (mail[i].id == id) {
+    if (mail[i].id.number == id.number) {
       return i;
     }
     i += 1;
@@ -2846,10 +2856,9 @@ function __attempt_shared[T: Transport](tr: T, req: Request, t: __Target, starte
       return __attempt_opened(tr, req, t, started, place, conn);
     }
   }
-  let id = sh.submit(fd, __outgoing(req, t));
-  if (id == 0) {
+  let Some(id) = sh.submit(fd, __outgoing(req, t)) else {
     return Err(Io(net.ConnectionReset));
-  }
+  };
   let a = __shared_wait(tr, req, started, sh, id)?;
   return __decoded(HttpResponse { status: a.status, body: BodyBytes(a.body), headers: a.headers, trailers: a.trailers, background: None }, req);
 }
@@ -2876,10 +2885,10 @@ function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started
         Ok(conn) => {
           let adopted = __shared_adopted(sh, key, conn, tr.now());
           sh.dialed(key);
-          if (adopted < 0) {
-            return Ok(OnTask(conn));
+          if let Some(fd) = adopted {
+            return Ok(OnLoop(fd));
           }
-          return Ok(OnLoop(adopted));
+          return Ok(OnTask(conn));
         },
         Err(e) => {
           sh.dialed(key);
@@ -2891,26 +2900,17 @@ function __shared_socket[T: Transport](tr: T, req: Request, t: __Target, started
   }
 }
 
-function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Instant): i32 {
-  match (conn.h2) {
-    Some(hc) => {
-      match (conn.tls) {
-        Some(s) => {
-          sh.adopt(key, conn.fd, s, hc, now);
-          return conn.fd;
-        },
-        None => {
-          return -1;
-        }
-      }
-    },
-    None => {
-      return -1;
-    }
-  }
+// Gives `conn` to the loop when it is an HTTP/2 connection over TLS, and
+// returns its descriptor. None when the task keeps the connection.
+function __shared_adopted(sh: Shared, key: string, conn: __Conn, now: time.Instant): Option[i32] {
+  let (Some(hc), Some(s)) = (conn.h2, conn.tls) else {
+    return None;
+  };
+  sh.adopt(key, conn.fd, s, hc, now);
+  return Some(conn.fd);
 }
 
-function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: i32): Result[Answer, FetchError] {
+function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shared, id: MailId): Result[Answer, FetchError] {
   while (true) {
     let left_ms = req.timeouts.total.as_millis() - (time.instant_nanos(tr.now()) - started) / 1000000;
     let wait_ms = req.timeouts.inactivity.as_millis();
@@ -2923,7 +2923,7 @@ function __shared_wait[T: Transport](tr: T, req: Request, started: i64, sh: Shar
       sh.abandon(id);
       return Err(Timeout(bound));
     }
-    match (async.wait_any([id, MAIL_INTEREST], Some(tr.now().add(time.duration_millis(wait_ms))))) {
+    match (async.wait_any([id.number, MAIL_INTEREST], Some(tr.now().add(time.duration_millis(wait_ms))))) {
       Woke(i) => {},
       TimedOut => {
         sh.abandon(id);
@@ -2994,18 +2994,13 @@ function __h1_sent[T: Transport](tr: T, conn: __Conn, req: Request, t: __Target,
 }
 
 function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i64, place: __Place, conn: __Conn, hc: h2.Conn): Result[HttpResponse, FetchError] {
-  let stream = -1;
-  let call = __H2Call { conn: conn, h2: hc, out: [], up: __no_upload() };
-  match (__h2_asked(call, req, t)) {
-    Ok(asked) => {
-      call = asked.0;
-      stream = asked.1;
-    },
+  let (call, stream) = match (__h2_asked(__H2Call { conn: conn, h2: hc, out: [], up: __no_upload() }, req, t)) {
+    Ok(asked) => asked,
     Err(e) => {
       tr.close(conn.fd);
       return Err(e);
-    }
-  }
+    },
+  };
   match (__h2_answered(tr, req, started, call, stream)) {
     Ok(done) => {
       // An answer that came before the end of the body leaves a stream that
@@ -3026,16 +3021,16 @@ function __attempt_h2[T: Transport](tr: T, req: Request, t: __Target, started: i
 
 // __h2_asked opens the stream of the request. A body from a file comes
 // after, from __h2_fed.
-function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, i32), FetchError] {
+function __h2_asked(call: __H2Call, req: Request, t: __Target): Result[(__H2Call, h2.StreamId), FetchError] {
   let up = __upload(req)?;
-  let (sent, stream) = __h2_stream(call.h2, req, t, up);
-  if (stream < 0) {
+  let (sent, opened) = __h2_stream(call.h2, req, t, up);
+  let Some(stream) = opened else {
     return Err(Io(net.ConnectionReset));
-  }
+  };
   return Ok((__H2Call { ...call, h2: sent.conn, out: sent.output, up: up }, stream));
 }
 
-function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, i32) {
+function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.Step, Option[h2.StreamId]) {
   if (up.open) {
     return hc.request_producing(__outgoing_head(req, t, up.left));
   }
@@ -3044,12 +3039,12 @@ function __h2_stream(hc: h2.Conn, req: Request, t: __Target, up: __Upload): (h2.
 
 // The stream takes a piece when it holds less than one. When the window of
 // the server is shut, the caller reads, and waits for it to open.
-function __h2_feeds(call: __H2Call, stream: i32): boolean {
+function __h2_feeds(call: __H2Call, stream: h2.StreamId): boolean {
   return call.up.open && call.h2.producing(stream) && call.h2.pending(stream) < 65536;
 }
 
 // __h2_fed gives the next piece of the file to the stream, or ends the body.
-function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: i32): Result[__H2Call, FetchError] {
+function __h2_fed[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[__H2Call, FetchError] {
   __in_time(tr, req, started)?;
   let Some(f) = call.up.file else {
     return Ok(call);
@@ -3090,11 +3085,11 @@ function __note_alternatives[T: Transport](tr: T, t: __Target, h: HeaderMap): vo
 struct __H2Call { conn: __Conn, h2: h2.Conn, out: u8[], up: __Upload }
 ```
 
-### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: i32): Resul...`
+### `47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...`
 
 ```fern
-<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: i32): Resul...>>=
-function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: i32): Result[(__H2Call, HttpResponse), FetchError] {
+<<47 function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Resul...>>=
+function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __H2Call, stream: h2.StreamId): Result[(__H2Call, HttpResponse), FetchError] {
   while (true) {
     let conn = __send_all(tr, call.conn, call.out)?;
     if (__h2_feeds(call, stream)) {
@@ -3120,16 +3115,16 @@ function __h2_answered[T: Transport](tr: T, req: Request, started: i64, call: __
   }
 }
 
-function __h2_answer(events: h2.Event[], stream: i32): Option[Result[HttpResponse, FetchError]] {
+function __h2_answer(events: h2.Event[], stream: h2.StreamId): Option[Result[HttpResponse, FetchError]] {
   for e in events {
     match (e) {
       h2.Answered(sid, resp) => {
-        if (sid == stream) {
+        if (sid.number == stream.number) {
           return Some(Ok(resp));
         }
       },
       h2.Reset(sid, code) => {
-        if (sid == stream) {
+        if (sid.number == stream.number) {
           return Some(Err(Protocol("HTTP/2: the server reset the stream with code " + code.to_string())));
         }
       },

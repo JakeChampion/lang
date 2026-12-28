@@ -800,6 +800,59 @@ function main(): i32 {
 	}
 }
 
+// A loop walks from a retained element to its children, and passes each to a
+// function value that only reads it. The element keeps its unit for the release
+// after the loop.
+func TestSelfHostRcCertifyFunctionValueThatReadsItsArgument(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	prog := `enum T { Leaf(i32), Arr(T) }
+
+@noinline
+function kinds(t: T): i32 {
+  return match (t) { Leaf(n) => n, Arr(_) => 100 };
+}
+
+@noinline
+function check(own ts: T[], at: i32, b: T, size: (T) => i32): i32 {
+  let from = ts[at];
+  let x = from;
+  let depth = 0;
+  while (kinds(x) != kinds(b)) {
+    if let Arr(inner) = x {
+      x = inner;
+      depth += 1;
+    } else {
+      depth += size(x);
+      break;
+    }
+  }
+  if (depth > 9) { return depth; }
+  return depth + kinds(from);
+}
+
+function main(): i32 {
+  let base = args().len();
+  let size = (t: T): i32 => kinds(t) + base;
+  return check([Leaf(4), Leaf(base)], 0, Leaf(4), size) + check([Leaf(4), Arr(Arr(Leaf(5)))], 1, Leaf(5), size);
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, code := compileCapturing(t, cli, src, "FERN_RC_CERTIFY=mutate", "FERN_RC_CERTIFY_MEMO=0")
+	if code != 0 {
+		t.Fatalf("mutate compile: exit %d\n%s", code, out)
+	}
+	if !regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: census check tracked=\d+ unproved=0 findings=0 `).MatchString(out) {
+		t.Fatalf("check: want every value proved and no finding:\n%s", out)
+	}
+	m := regexp.MustCompile(`(?m)^FERN_RC_CERTIFY: mutants check refuted=(\d+) weakened=\d+ missed=(\d+)$`).FindStringSubmatch(out)
+	if m == nil || m[1] == "0" || m[2] != "0" {
+		t.Fatalf("mutants of check: want some refuted and none missed:\n%s", out)
+	}
+}
+
 // A loop of tail recursion modulo cons joins zero and the first cell in the
 // head of its result. The head is zero exactly where the hole is zero, and the
 // certifier does not link the two. Where the head dies on the path of an

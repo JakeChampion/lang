@@ -1,0 +1,37 @@
+// An optional record starts as None, and each turn of a loop grows the array
+// in it. The array of the first turn is absent, not empty.
+
+struct Part { ends: i32[], at: i32 }
+
+struct Work { left: i32, part: Option[Part] }
+
+@noinline
+function in_local(n: i32): i32 {
+  let part: Option[Part] = None;
+  let left = n;
+  while (left > 0) {
+    let next = match (part) { Some(p) => Part { ends: p.ends.append(left), at: p.at }, None => Part { ends: [left], at: left } };
+    part = Some(next);
+    left -= 1;
+  }
+  return match (part) { Some(p) => p.ends.len() * 10 + p.at, None => 0 };
+}
+
+@noinline
+function in_field(n: i32): i32 {
+  let w = Work { left: n, part: None };
+  while (w.left > 0) {
+    if let Some(p) = w.part {
+      w = Work { left: w.left - 1, part: Some(Part { ends: p.ends.append(w.left), at: p.at }) };
+    } else {
+      w = Work { left: w.left - 1, part: Some(Part { ends: [w.left], at: w.left }) };
+    }
+  }
+  return match (w.part) { Some(p) => p.ends.len() * 10 + p.at, None => 0 };
+}
+
+function main(): i32 {
+  if (in_local(0) != 0 || in_field(0) != 0) { return 1; }
+  if (in_local(8) != 88) { return 2; }
+  return in_field(7);
+}

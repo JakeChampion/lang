@@ -89,7 +89,7 @@ struct Conn {
   // With --proxy-http2, the tunnel to an https URL is stream `tunnel` of
   // the HTTP/2 connection `proxy_h2` with the proxy.
   proxy_h2: Option[h2.Conn],
-  tunnel: i32,
+  tunnel: Option[h2.StreamId],
   tunneled: boolean,
   peer: options.Origin,
   pick: i32,
@@ -289,7 +289,7 @@ function nowhere(): options.Origin {
 function closed(): Conn {
   let none: u8[] = [];
   let no_streams: Stream[] = [];
-  return Conn { sock: None, phase: CLOSED, then: CLOSED, started: 0, sent: 0, first: 0, dialup: -1, lookup: -1, opened: 0, buf: none, unsent: none, tls: None, proxy_tls: None, proxy_h2: None, tunnel: -1, tunneled: false, peer: nowhere(), pick: 0, url: nowhere(), at: nowhere(), hops: 0, request: none, body: none, h2: None, q: None, open: false, streams: no_streams, parked: false };
+  return Conn { sock: None, phase: CLOSED, then: CLOSED, started: 0, sent: 0, first: 0, dialup: -1, lookup: -1, opened: 0, buf: none, unsent: none, tls: None, proxy_tls: None, proxy_h2: None, tunnel: None, tunneled: false, peer: nowhere(), pick: 0, url: nowhere(), at: nowhere(), hops: 0, request: none, body: none, h2: None, q: None, open: false, streams: no_streams, parked: false };
 }
 
 // The reactors of a run: --worker-threads, or one for each CPU, as oha has
@@ -1045,7 +1045,7 @@ function connect(own r: Run, i: i32): Run {
   let c = r.conns[i];
   let check = earlier(r.check, now + r.job.o.connect_timeout.as_nanos());
   let none: Stream[] = [];
-  r = Run { ...r, check: check, by_fd: by_fd.with(fd, i), conns: r.conns.with(i, Conn { ...c, sock: Some(sock), phase: CONNECTING, opened: now, peer: at, pick: pick, tls: None, proxy_tls: None, proxy_h2: None, tunnel: -1, tunneled: false, h2: None, streams: none }) };
+  r = Run { ...r, check: check, by_fd: by_fd.with(fd, i), conns: r.conns.with(i, Conn { ...c, sock: Some(sock), phase: CONNECTING, opened: now, peer: at, pick: pick, tls: None, proxy_tls: None, proxy_h2: None, tunnel: None, tunneled: false, h2: None, streams: none }) };
   if (now_open) {
     r.drv.watch(fd, 1);
     return advance(r, i);
@@ -1260,10 +1260,10 @@ function write_out(own r: Run, i: i32, out: u8[], then: i32): Run {
 // tunnel of HTTP/2 when there is one, and then to the proxy.
 function wire(own r: Run, i: i32, data: u8[], then: i32): Run {
   let c = r.conns[i];
-  let Some(tunnel) = c.proxy_h2 else {
+  let (Some(tunnel), Some(stream)) = (c.proxy_h2, c.tunnel) else {
     return hop(r, i, data, then);
   };
-  let step = tunnel.write(c.tunnel, data);
+  let step = tunnel.write(stream, data);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, proxy_h2: Some(step.conn) }) };
   return hop(r, i, step.output, then);
 }
@@ -1430,15 +1430,15 @@ function tunnel_answer(own r: Run, i: i32, data: u8[]): Run {
 // host.
 function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
   let c = r.conns[i];
-  let Some(tunnel) = c.proxy_h2 else {
+  let (Some(tunnel), Some(stream)) = (c.proxy_h2, c.tunnel) else {
     return r;
   };
   let step = tunnel.read(data);
-  let (inner, why, opened, ended) = tunnel_events(step.events, c.tunnel);
+  let (inner, why, opened, ended) = tunnel_events(step.events, stream);
   let next = step.conn;
   let out = step.output;
   if (inner.len() > 0) {
-    let credit = next.consumed(c.tunnel, inner.len());
+    let credit = next.consumed(stream, inner.len());
     next = credit.conn;
     out = out.concat(credit.output);
   }
@@ -1469,7 +1469,7 @@ function tunnel_in(own r: Run, i: i32, sock: Socket, data: u8[]): Run {
 // What the events of HTTP/2 from the proxy mean for the tunnel on stream
 // `id`: its bytes, the reason that it failed or "", and whether it opened
 // and whether it ended.
-function tunnel_events(events: h2.Event[], id: i32): (u8[], string, boolean, boolean) {
+function tunnel_events(events: h2.Event[], id: h2.StreamId): (u8[], string, boolean, boolean) {
   let inner: u8[] = [];
   let why = "";
   let opened = false;
@@ -1477,22 +1477,22 @@ function tunnel_events(events: h2.Event[], id: i32): (u8[], string, boolean, boo
   for e in events {
     match (e) {
       h2.Answered(s, resp) => {
-        if (s == id && resp.status >= 200 && resp.status < 300) {
+        if (s.number == id.number && resp.status >= 200 && resp.status < 300) {
           opened = true;
-        } else if (s == id) {
+        } else if (s.number == id.number) {
           why = f"the proxy answered CONNECT with status {resp.status}";
         }
       },
       h2.StreamData(s, bytes) => {
-        if (s == id) {
+        if (s.number == id.number) {
           inner = inner.concat(bytes);
         }
       },
       h2.StreamEnd(s, _) => {
-        ended = ended || s == id;
+        ended = ended || s.number == id.number;
       },
       h2.Reset(s, code) => {
-        if (s == id) {
+        if (s.number == id.number) {
           why = f"the proxy reset the tunnel: {h2_reason(code)}";
         }
       },
@@ -1833,12 +1833,12 @@ function h2_request(own r: Run, i: i32, due: i64): (Run, u8[]) {
   let Some(conn) = c.h2 else {
     return (r, none);
   };
-  let (step, id) = conn.request(out);
-  if (id < 0) {
+  let (step, asked) = conn.request(out);
+  let Some(id) = asked else {
     return (Run { ...r, issued: r.issued - 1 }, none);
-  }
+  };
   let started = if (o.correct) { due } else { now };
-  let s = Stream { id: id as i64, started: started, sent: now, first: 0, url: at };
+  let s = Stream { id: id.number as i64, started: started, sent: now, first: 0, url: at };
   if let Some(t) = o.timeout {
     r = Run { ...r, check: earlier(r.check, now + t.as_nanos()) };
   }
@@ -1889,7 +1889,7 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
   };
   let step = conn.read(data);
   let now = clock.monotonic_nanos();
-  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(id as i32), now);
+  let streams = first_data(c.streams, (id: i64): i32 => step.conn.received(h2.StreamId { number: id as i32 }), now);
   r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(step.conn), streams: streams }) };
   if (step.output.len() > 0) {
     r = seal(r, i, step.output, H2);
@@ -1909,10 +1909,10 @@ function h2_in(own r: Run, i: i32, data: u8[]): Run {
 function h2_event(own r: Run, i: i32, e: h2.Event, now: i64): Run {
   match (e) {
     h2.Answered(id, resp) => {
-      return stream_done(r, i, id as i64, resp, now, options.HTTP_2);
+      return stream_done(r, i, id.number as i64, resp, now, options.HTTP_2);
     },
     h2.Reset(id, code) => {
-      return stream_failed(r, i, id as i64, f"stream error received: {h2_reason(code)}");
+      return stream_failed(r, i, id.number as i64, f"stream error received: {h2_reason(code)}");
     },
     h2.GoAway(code) => {
       if (code != 0) {
@@ -2029,7 +2029,7 @@ function streams_expire(own r: Run, i: i32, now: i64): (Run, i64) {
     r = stream_failed(r, i, id, "timeout");
     let c = r.conns[i];
     if let Some(conn) = c.h2 {
-      let reset = conn.reset(id as i32, 8);
+      let reset = conn.reset(h2.StreamId { number: id as i32 }, 8);
       out = out.concat(reset.output);
       r = Run { ...r, conns: r.conns.with(i, Conn { ...c, h2: Some(reset.conn) }) };
     }

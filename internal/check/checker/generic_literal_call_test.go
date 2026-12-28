@@ -378,6 +378,24 @@ func TestATupleBranchThatDoesNotJoinKeepsItsIntegerLiteral(t *testing.T) {
 	}
 }
 
+func TestATupleElementThatDoesNotJoinKeepsItsIntegerLiteral(t *testing.T) {
+	for _, test := range []struct{ elems, want string }{
+		{"(2.5, 2.5), (u, 1)", "expected (f64, f64), got (u8, i32)"},
+		{"(1, 2.5), (\"x\", 1)", "expected (i32, f64), got (string, i32)"},
+		{"(2.5, (2.5, 1)), (u, (1, 1))", "expected (f64, (f64, i32)), got (u8, (i32, i32))"},
+	} {
+		t.Run(test.elems, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let u: u8 = 1; let a = ["+test.elems+"]; return 0; }\n")
+			if got := errCodes(err); got != "E034" {
+				t.Fatalf("want code E034, got %q: %v", got, err)
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("want %q in %v", test.want, err)
+			}
+		})
+	}
+}
+
 func TestAFloatCallWithANestedIntegerLiteralCallKeepsItsWidthOpen(t *testing.T) {
 	const decls = "function pr[T](x: T, y: T): T { return y; }\n" +
 		"function id[T](x: T): T { return x; }\n"

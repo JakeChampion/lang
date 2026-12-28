@@ -1,6 +1,7 @@
 // Tests of store.fern, in a new directory of the system for temporary
 // files.
 import "std/test";
+import "./assistants";
 import "./store";
 import "./talk";
 import "./tools";
@@ -26,10 +27,10 @@ function shown(list: store.Summary[]): string {
 function test_save_and_list(): test.TestOutcome {
   let d = dir("list");
   let none = shown(store.list(d));
-  let a = store.save(d, 0, [turn("What is a fern?", "A plant.")]);
-  let b = store.save(d, 0, [turn("Second \"question\"\nwith a line", "An answer\nwith **marks** and 🌿.")]);
+  let a = store.save(d, 0, [turn("What is a fern?", "A plant.")], "");
+  let b = store.save(d, 0, [turn("Second \"question\"\nwith a line", "An answer\nwith **marks** and 🌿.")], "");
   let two = shown(store.list(d));
-  let again = store.save(d, a, [turn("What is a fern?", "A plant."), turn("Why?", "It grows.")]);
+  let again = store.save(d, a, [turn("What is a fern?", "A plant."), turn("Why?", "It grows.")], "");
   let moved = shown(store.list(d));
   let got = [none, a.to_string(), b.to_string(), two, again.to_string(), moved, read_dir(d).unwrap_or([]).len().to_string()];
   let gone = remove_dir_all(d);
@@ -39,7 +40,7 @@ function test_save_and_list(): test.TestOutcome {
 function test_load_and_delete(): test.TestOutcome {
   let d = dir("load");
   let turns = [talk.Turn { ...turn("One \\ \"two\"\n\tthree", "Answer 🌿\n- item"), thought: "A thought.", sources: [tools.Source { title: "A \"page\"", link: "https://a.example/?q=1&r=2" }], attached: "The page has this text:\nText." }, turn("Four", "")];
-  let id = store.save(d, 0, turns);
+  let id = store.save(d, 0, turns, "");
   let back = store.load(d, id).unwrap_or([]);
   let same = back.len() == 2 && back[0].question == turns[0].question && back[0].answer == turns[0].answer && back[0].thought == "A thought." && back[0].attached == "The page has this text:\nText." && back[1].attached == "" && back[0].sources.len() == 1 && back[0].sources[0].title == "A \"page\"" && back[0].sources[0].link == "https://a.example/?q=1&r=2" && back[1].sources.len() == 0 && back[1].thought == "" && back[1].question == "Four" && back[1].answer == "";
   let deleted = store.delete(d, id);
@@ -52,11 +53,11 @@ function test_load_and_delete(): test.TestOutcome {
 // and no turns give no save.
 function test_bad_files(): test.TestOutcome {
   let d = dir("bad");
-  let id = store.save(d, 0, [turn("Good", "Yes")]);
+  let id = store.save(d, 0, [turn("Good", "Yes")], "");
   let bad = write_file(d + "/7.json", "{\"turns\": 4");
   let other = write_file(d + "/notes.txt", "x");
   let empty = write_file(d + "/9.json", "{\"turns\": []}");
-  let got = [shown(store.list(d)), store.load(d, 7).is_none().to_string(), store.save("", 0, [turn("a", "b")]).to_string(), store.save(d, 0, []).to_string(), store.save(d, 0, [turn("Next", "")]).to_string()];
+  let got = [shown(store.list(d)), store.load(d, 7).is_none().to_string(), store.save("", 0, [turn("a", "b")], "").to_string(), store.save(d, 0, [], "").to_string(), store.save(d, 0, [turn("Next", "")], "").to_string()];
   let gone = remove_dir_all(d);
   return test.assert_eq(got.join(" "), "1:Good true 0 0 10");
 }
@@ -67,12 +68,47 @@ function test_titles(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "Short question? | First line | Tell me everything that you know about the… | Averyveryverylongwordwithnospacesatallthatgoeson…");
 }
 
+function helper(): assistants.Assistant {
+  return assistants.Assistant { id: "7", name: "Gardener \"G\"", notes: "Tell about\nplants.", thoughts: assistants.Off };
+}
+
+// The assistants of `who` as one text.
+function helpers(who: tools.Person): string {
+  let out: string[] = [];
+  for a in who.assistants {
+    out = out.append([a.id, a.name, a.notes, assistants.thoughts_text(a.thoughts)].join("/"));
+  }
+  return out.join(";");
+}
+
+// The file of the person has the assistants. The file of an earlier build
+// gives those of a new install, and a list with none stays with none. A
+// save gives the conversation its assistant, and a title and a pin keep
+// it.
+function test_assistants(): test.TestOutcome {
+  let d = dir("assistants");
+  let first = store.person(d);
+  let one = store.keep_person(d, tools.Person { ...tools.nobody(), assistants: [helper()] });
+  let told = helpers(store.person(d));
+  let guided = [tools.guided(store.person(d), "7").notes, tools.guided(tools.Person { ...first, notes: "Usual." }, "7").notes];
+  let none = store.keep_person(d, tools.Person { ...tools.nobody(), assistants: [] });
+  let empty = store.person(d).assistants.len().to_string();
+  let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
+  let early = assistants.are_new(store.person(d).assistants);
+  let id = store.save(d, 0, [turn("One", "Two")], "7");
+  let set = store.retitle(d, id, "T") && store.pin(d, id, true);
+  let kept = store.list(d)[0].assistant;
+  let next = store.save(d, id, [turn("One", "Two")], "");
+  let got = [assistants.are_new(first.assistants).to_string(), told, guided.join("/"), empty, early.to_string(), set.to_string(), kept, store.list(d)[0].assistant];
+  return test.assert_eq(got.join("|"), "true|7/Gardener \"G\"/Tell about\nplants./off|Tell about\nplants./Usual.|0|true|true|7|");
+}
+
 function test_person(): test.TestOutcome {
   let d = dir("person");
   let none = store.person(d);
-  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false, suggests: false });
+  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false, suggests: false, assistants: [helper()] });
   let who = store.person(d);
-  let id = store.save(d, 0, [turn("One", "Two")]);
+  let id = store.save(d, 0, [turn("One", "Two")], "");
   let bad = write_file(d + "/person.json", "[1]");
   let old = write_file(d + "/person.json", "{\"name\": \"Bo\"}");
   let early = store.person(d);
@@ -85,12 +121,12 @@ function test_person(): test.TestOutcome {
 // conversations are first. An empty title gives the first question again.
 function test_title_and_pin(): test.TestOutcome {
   let d = dir("pins");
-  let a = store.save(d, 0, [turn("First question", "One")]);
-  let b = store.save(d, 0, [turn("Second question", "Two")]);
+  let a = store.save(d, 0, [turn("First question", "One")], "");
+  let b = store.save(d, 0, [turn("Second question", "Two")], "");
   let named = store.retitle(d, a, "  My plants\nmore ");
   let pinned = store.pin(d, a, true);
   let first = shown(store.list(d));
-  let moved = store.save(d, a, [turn("First question", "One"), turn("Next", "Three")]);
+  let moved = store.save(d, a, [turn("First question", "One"), turn("Next", "Three")], "");
   let after = store.list(d);
   let bare = store.retitle(d, moved, "") && store.pin(d, moved, false);
   let got = [named.to_string(), pinned.to_string(), first, shown(after), after[0].pinned.to_string() + after[1].pinned.to_string(), bare.to_string(), shown(store.list(d)), store.retitle(d, 99, "x").to_string(), store.pin(d, 99, true).to_string(), store.retitle(d, b, "x".repeat(200)).to_string(), store.list(d)[1].title.len().to_string()];
@@ -102,8 +138,8 @@ function test_title_and_pin(): test.TestOutcome {
 // each case of the letters. Each word must be in the conversation.
 function test_find(): test.TestOutcome {
   let d = dir("find");
-  let a = store.save(d, 0, [turn("What is a fern?", "A plant with Fronds."), turn("More?", "It has spores.")]);
-  let b = store.save(d, 0, [turn("What is an oak?", "A tree.")]);
+  let a = store.save(d, 0, [turn("What is a fern?", "A plant with Fronds."), turn("More?", "It has spores.")], "");
+  let b = store.save(d, 0, [turn("What is an oak?", "A tree.")], "");
   let named = store.retitle(d, b, "Trees");
   let got = [shown(store.find(d, "fronds")), shown(store.find(d, "SPORES  plant")), shown(store.find(d, "trees")), shown(store.find(d, "what")), shown(store.find(d, "oak fern")), shown(store.find(d, "  "))];
   let fern = a.to_string() + ":What is a fern?";
@@ -116,7 +152,7 @@ function test_find(): test.TestOutcome {
 function test_markdown(): test.TestOutcome {
   let d = dir("markdown");
   let with_source = talk.Turn { ...turn("What is a fern?", "A plant."), thought: "A secret thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }] };
-  let a = store.save(d, 0, [with_source, turn("And an oak?", "A tree.\n")]);
+  let a = store.save(d, 0, [with_source, turn("And an oak?", "A tree.\n")], "");
   let got = store.markdown(d, a) + "|" + store.markdown(d, 99);
   return test.assert_eq(got, "# What is a fern?\n\n**Question:** What is a fern?\n\nA plant.\n\nSources:\n- [Ferns](https://f.example)\n\n**Question:** And an oak?\n\nA tree.\n|");
 }
@@ -133,17 +169,78 @@ function told(p: Option[store.Paper]): string {
 // delete takes it away. The file is not a conversation of the list.
 function test_paper(): test.TestOutcome {
   let d = dir("paper");
-  let a = store.save(d, 0, [turn("Give a summary.", "A manual.")]);
+  let a = store.save(d, 0, [turn("Give a summary.", "A manual.")], "");
   let none = told(store.paper(d, a));
   let kept = store.keep_paper(d, a, store.Paper { name: "manual\n.txt", text: "Line one\nLine two" });
   let again = store.keep_paper(d, a, store.Paper { name: "other.txt", text: "Other" });
-  let b = store.save(d, 0, [turn("Other", "Yes.")]);
-  let c = store.save(d, a, [turn("Give a summary.", "A manual."), turn("More?", "No.")]);
+  let b = store.save(d, 0, [turn("Other", "Yes.")], "");
+  let c = store.save(d, a, [turn("Give a summary.", "A manual."), turn("More?", "No.")], "");
   let moved = [told(store.paper(d, a)), told(store.paper(d, b)), told(store.paper(d, c)), shown(store.list(d))];
   let gone = store.delete(d, c);
   let got = [none, kept.to_string(), again.to_string(), store.keep_paper(d, 0, store.Paper { name: "x", text: "y" }).to_string(), moved.join(" / "), told(store.paper(d, c))];
   let want = ["none", "true", "true", "false", "none / none / manual .txt=Line one\nLine two / 3:Give a summary. | 2:Other", "none"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// All of `d` as text: the list, each conversation as Markdown with its
+// file, and the person.
+function all_of(d: string): string {
+  let out: string[] = [];
+  for s in store.list(d) {
+    out = out.append(s.title + s.pinned.to_string() + store.markdown(d, s.id) + told(store.paper(d, s.id)));
+  }
+  let who = store.person(d);
+  return out.concat([who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.suggests.to_string()]).join("\n");
+}
+
+function why(text: string): string {
+  return match (store.copy_of(text)) {
+    Ok(_) => "a copy",
+    Err(why) => why,
+  };
+}
+
+// A copy of one directory gives the same conversations, facts and
+// settings in a second one. The same copy adds nothing a second time. An
+// app with its own facts keeps them, and gets the others.
+function test_copy(): test.TestOutcome {
+  let d = dir("copy-from");
+  let a = store.save(d, 0, [talk.Turn { ...turn("What is a \"fern\"?", "A plant 🌿.\nIt has fronds."), thought: "A thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }], attached: "Ferns are old." }], "");
+  let b = store.save(d, 0, [turn("Give a summary.", "A manual."), turn("Why?", "Because.")], "7");
+  let set = [store.retitle(d, a, "Plants"), store.pin(d, a, true), store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }), store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Has a dog", "Lives in Leeds"], memory: false, suggests: false, assistants: [helper()] })];
+  let text = store.copy(d);
+  let Ok(c) = store.copy_of(text) else {
+    return test.fail("no copy");
+  };
+  let to = dir("copy-to");
+  let first = store.add_copy(to, c);
+  let same = all_of(to) == all_of(d);
+  let thought = store.load(to, a).unwrap_or([]).any((t: talk.Turn): boolean => t.thought == "A thought." && t.attached == "Ferns are old.");
+  let left = store.new_talks(to, c).len();
+  let again = store.add_copy(to, c) && all_of(to) == all_of(d);
+  let other = dir("copy-other");
+  let own_talk = store.save(other, 0, [turn("Mine", "Yes.")], "");
+  let own_facts = store.keep_person(other, tools.Person { ...tools.nobody(), notes: "Use metres.", facts: ["has a dog"] });
+  let joined = store.add_copy(other, c);
+  let who = store.person(other);
+  let got = [set.contains(false), first, same, thought, again, joined, store.add_copy("", c)];
+  let words: string[] = [];
+  for g in got {
+    words = words.append(g.to_string());
+  }
+  words = words.concat([left.to_string(), shown(store.list(other)), who.name, who.notes, who.facts.join(";"), who.memory.to_string(), who.assistants.len().to_string(), helpers(store.person(to)), store.list(to).any((t: store.Summary): boolean => t.assistant == "7").to_string()]);
+  return test.assert_eq(words.join("|"), "false|true|true|true|true|true|false|0|2:Plants | 3:Give a summary. | 1:Mine|Ada|Use metres.|has a dog;Lives in Leeds|true|4|7/Gardener \"G\"/Tell about\nplants./off|true");
+}
+
+// A copy with a later version, a damaged copy, and a different file give
+// a message.
+function test_bad_copies(): test.TestOutcome {
+  let d = dir("copy-bad");
+  let a = store.save(d, 0, [turn("One", "Two")], "");
+  let good = store.copy(d);
+  let got = [why(good), why(good.replace("\"version\":1", "\"version\":2")), why(good.take(good.len() - 5)), why(good.replace("\"turns\"", "\"turn\"")), why(good.replace("\"person\"", "\"persons\"")), why(good.replace(store.COPY_NAME, "other")), why("{}"), why("[]"), why("")];
+  let bad = store.NOT_COPY;
+  return test.assert_eq(got.join("\n"), ["a copy", store.LATER_COPY, bad, bad, bad, bad, bad, bad, bad].join("\n"));
 }
 
 function main(): i32 {
@@ -157,5 +254,8 @@ function main(): i32 {
   r = r.it("a search finds a word of a title, a question or an answer", test_find);
   r = r.it("the Markdown of a conversation for a different app", test_markdown);
   r = r.it("the file that a conversation is about", test_paper);
+  r = r.it("the assistants, and the assistant of a conversation", test_assistants);
+  r = r.it("a copy gives all to a second install", test_copy);
+  r = r.it("a later copy and a damaged copy change nothing", test_bad_copies);
   return r.finish();
 }

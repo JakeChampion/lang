@@ -29,6 +29,17 @@ const PLACE: string = "The time zone is UTC (UTC+00:00). ";
 
 const CLOCK: string = "The local time is 14:05 on " + DATE + ". The time zone is UTC (UTC+00:00).";
 
+// The person of the case `c`, with the facts that the model knows.
+function person_of(c: score.Case): tools.Person {
+  return tools.Person { ...tools.nobody(), facts: c.known };
+}
+
+// The form `f` for the case `c`.
+function form_for(f: talk.Form, c: score.Case): talk.Form {
+  let who = person_of(c);
+  return talk.Form { ...f.remembering(tools.memory_of(who)), context: tools.context(DATE, PLACE, who) };
+}
+
 // The text that the model reads for the use `u` in the case `c`. A
 // function that needs the network or the clock gives a fixed text.
 function result_of(dir: string, c: score.Case, u: tools.Use): string {
@@ -36,7 +47,10 @@ function result_of(dir: string, c: score.Case, u: tools.Use): string {
     return CLOCK;
   }
   if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
-    return tools.run(u).text;
+    return match (tools.noted(person_of(c), u)) {
+      Some(n) => n.told,
+      None => tools.run(u).text,
+    };
   }
   if (c.results == "") {
     return websearch.FAILED;
@@ -94,7 +108,7 @@ function measured(own s: session.Session, f: talk.Form, dir: string, cases: stri
     let Some(c) = score.case_of(line) else {
       continue;
     };
-    let (after, got) = answer.to(s, f, [], c.question, (u: tools.Use): string => result_of(dir, c, u), (part: string): void => {});
+    let (after, got) = answer.to(s, form_for(f, c), [], c.question, (u: tools.Use): string => result_of(dir, c, u), (part: string): void => {});
     s = after;
     match (got) {
       Ok(told) => {
@@ -118,7 +132,7 @@ function asked(a: cli.CliArgs): Option[Asked] {
     return None;
   }
   let seed = a.value("seed").unwrap_or("0").parse[i64]().ok()?;
-  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed).remembering(true);
+  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed);
   return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
 }
 

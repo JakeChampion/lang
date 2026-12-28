@@ -2008,7 +2008,7 @@ function drop_chain_fields(own r: irtables.LowerState, d: i32, v: semrecords.Var
   for i in 0..v.fields.len() {
     if (secret && ssasem.is_scalar(v.fields[i].ty)) {
       r = emit(r, ir.op_load_local(CHAIN_NODE));
-      r = emit(r, zero(v.fields[i].ty));
+      r = zero(r, v.fields[i].ty);
       r = field_store(r, v.fields, i);
     }
     if (ssasem.counted(f, v.fields[i].ty) && i != tail && !holds(waits, i)) {
@@ -2332,7 +2332,7 @@ function drop_secret_fields(own r: irtables.LowerState, slot: i32, fields: semre
       r = drop_secret_child(r, child, fields[i].ty, child + 1, f, path);
     } else if (ssasem.is_scalar(fields[i].ty)) {
       r = emit(r, ir.op_load_local(slot));
-      r = emit(r, zero(fields[i].ty));
+      r = zero(r, fields[i].ty);
       r = field_store(r, fields, i);
     }
   }
@@ -2567,7 +2567,7 @@ function drop_secret_tuple(own r: irtables.LowerState, slot: i32, elems: typeinf
       r = drop_secret_child(r, child, elems[i], child + 1, f, path);
     } else if (ssasem.is_scalar(elems[i])) {
       r = emit(r, ir.op_load_local(slot));
-      r = emit(r, zero(elems[i]));
+      r = zero(r, elems[i]);
       r = tuple_store(r, elems[i], i);
     }
   }
@@ -5546,7 +5546,7 @@ function routed_lookup(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SIns
 
 function slot_value(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
   let v = f.values[ins.result];
-  r = emit(r, if (ssasem.is_usize(v)) { ir.op_const_ptr_text("0") } else { zero(v) });
+  r = if (ssasem.is_usize(v)) { emit(r, ir.op_const_ptr_text("0")) } else { zero(r, v) };
   r = emit(r, ir.op_store_local(ins.result));
   r = emit(r, ir.op_load_local(ins.args[1]));
   r = emit(r, ir.op_const_ptr_text("0"));
@@ -6036,14 +6036,19 @@ function niche_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerS
   return emit(r, ir.op_bin(if (ins.str == "Some") { "ne" } else { "eq" }, ir.width_ptr(), false));
 }
 
-function zero(t: typeinfo.Type): ir.Op {
+// Pushes the zero of the type `t`. No op is a constant lane value: a splat of
+// the float 0 has only zero bits, which is the zero of each lane type.
+function zero(own r: irtables.LowerState, t: typeinfo.Type): irtables.LowerState {
+  if (typeinfo.is_lanes(t)) {
+    return emit(emit(r, ir.op_const_f64_text("0")), ir.op_lane("vsplat", 64));
+  }
   if (ssasem.is_float(t)) {
-    return ir.op_const_f64_text("0");
+    return emit(r, ir.op_const_f64_text("0"));
   }
   if (ssasem.is_wide(t)) {
-    return ir.op_const_i64_text("0");
+    return emit(r, ir.op_const_i64_text("0"));
   }
-  return ir.op_const_i32(0);
+  return emit(r, ir.op_const_i32(0));
 }
 
 function constant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
@@ -6068,7 +6073,7 @@ function constant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): i
   }
   if (ins.kind_tag == ssasem.zero()) {
     let t = f.values[ins.result];
-    r = emit(r, zero(t));
+    r = zero(r, t);
     if (ssasem.is_f32(t)) {
       return round_f32(r);
     }
@@ -6079,7 +6084,7 @@ function constant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): i
 
 function negation_zero(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irtables.LowerState {
   if (ins.kind_tag == ssa.UNARY && ins.str == "-" && !ssasem.is_float(f.values[ins.args[0]]) && !typeinfo.is_lanes(f.values[ins.args[0]])) {
-    return emit(r, zero(f.values[ins.args[0]]));
+    return zero(r, f.values[ins.args[0]]);
   }
   return r;
 }
@@ -9753,7 +9758,7 @@ function terminator(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, order: i32[],
     if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
       e = Emit { ...e, r: emit(e.r, ir.op_load_local(b.term.value)) };
     } else {
-      e = Emit { ...e, r: emit(e.r, zero(f.result)) };
+      e = Emit { ...e, r: zero(e.r, f.result) };
     }
     let return_op = located_return(e.r, b.id);
     return Emit { ...e, r: emit(e.r, return_op) };

@@ -485,6 +485,46 @@ each question.
 tap deletes each file that the app keeps about the person. The files of
 the model stay.
 
+## The assistants
+
+An assistant has a name and its own instructions for one job. A new
+install has three as examples: a language tutor, a cook and a reviewer of
+code. The settings change them, delete them, and make new ones. An
+assistant can also turn the thoughts of the model on or off.
+
+A new conversation has no assistant until the person taps one above the
+example questions. In its conversation, the instructions of the assistant
+are in the place of the usual instructions. The name of the person and
+the facts stay in the prompt. The conversation keeps its assistant, and
+the list of the conversations shows the name.
+
+The model reads the instructions as they are at each question. When the
+person deletes an assistant, its conversations stay, and the usual
+instructions are in their next prompts. `assistants.fern` has the list.
+
+## A copy of the conversations
+
+"Save a copy" in the settings puts one file in the folder
+`Download/Fern Ask` and shows the share sheet of Android. The person
+selects the app that gets the file. The file has all the conversations
+with their titles, their pins and their files. It also has the facts, the
+assistants and the settings, but not the model. This needs Android 10 or
+later.
+
+To restore a copy, the person opens the file with this app, or shares it
+with this app. The name of the file must start with `fern-ask-copy`. The
+app tells what the copy has, and it asks before it adds the copy. The app
+does not add a conversation that it already has.
+
+A new install gets the name, the instructions and the settings of the
+copy too. An app that already knows something about the person keeps it,
+and gets only the facts and the assistants that it does not have. The app
+keeps 24 facts at most.
+
+The file is JSON with a version number, and it has no encryption. Each
+app that gets the file can read it. A damaged copy, or a copy of a later
+version, gives a message and changes nothing.
+
 ## The choice of each token
 
 The model card of Qwen3 gives the options for a model that thinks: a
@@ -507,6 +547,17 @@ The app keeps the facts in the file of the settings. The start of each
 prompt has them, so the model knows them in each later conversation. The
 app keeps 24 facts of 200 bytes each at most. A new fact above that count
 takes the place of the oldest one.
+
+When the person tells that a fact is not true now, the model calls
+`change_fact` with the old fact and the new one. When the person asks it
+to forget a fact, it calls `delete_fact`. The model names a fact by its
+text. When no fact has that text, or more than one has it, the app
+changes nothing. The model then reads the list of facts. The prompt has
+these two functions only while the app has a fact.
+
+The page shows a line for each change, such as `Changed: The person lives
+in York → The person lives in Leeds`. "Undo" on that line gives the facts
+of before, also after a new fact.
 
 The settings show each fact with a Delete button. "Stop the memory"
 stops it: the model then reads no fact, and the prompt does not have the
@@ -565,6 +616,8 @@ eleven functions:
 | `convert_units` | `amount`, `from`, `to` | The amount in the second unit. |
 | `get_time` | none | The local time, the date and the time zone. |
 | `save_fact` | `fact` | The app keeps the fact about the person. |
+| `change_fact` | `old`, `new` | The app replaces the fact `old` with the fact `new`. |
+| `delete_fact` | `fact` | The app deletes the fact. |
 | `set_timer` | `minutes` | The clock app starts a timer. |
 | `set_alarm` | `time` | The clock app sets an alarm. |
 | `open_map` | `place` | The map app shows the place. |
@@ -649,6 +702,10 @@ fern -o measure examples/android/ask/measure.fern
 cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
 ```
 
+A question can have a fifth field with facts that the model knows about
+the person. The model then has the functions that change and delete a
+fact.
+
 The program prints a line for each question, each answer that does not
 have its facts, and two scores:
 
@@ -668,8 +725,6 @@ Run it after a change of the prompt, of a function, or of the model.
   of Android do.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
-- The model cannot delete a fact, and it cannot change one. The person
-  deletes a fact in the settings.
 - The model is small. It can give a wrong answer from correct results, and
   it can search when it does not need to.
 - DuckDuckGo gives an empty page to some requests. The search then uses
@@ -720,6 +775,13 @@ delete all.
 One case is for the memory: the model keeps a fact, a new
 conversation has it, the settings delete it, and a stopped memory keeps
 none.
+
+One more case is for a fact that changed: the model replaces it, a
+different answer deletes it, and "Undo" gives it again.
+
+One case is for the assistants. A conversation with a new one has its
+instructions in each prompt, and the next conversation has the usual
+ones. A deleted assistant leaves its conversation with the usual ones.
 
 One case is for a timer: the system gets the intent, and a phone
 with no app for it tells the model.

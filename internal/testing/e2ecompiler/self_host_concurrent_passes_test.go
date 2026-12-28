@@ -51,7 +51,7 @@ function main(): i32 {
     if (p.idle() == 0) {
       let (next, ticket, out) = worker.wait_pool(p);
       p = next;
-      sums = sums.with(ticket, mixed(sums[ticket], out));
+      sums = sums.with(ticket.number, mixed(sums[ticket.number], out));
     }
     let (next, _) = worker.submit(p, [(if (i == BAD) { 9 } else { i % 4 }) as u8, i as u8, 7u8, 200u8]);
     p = next;
@@ -59,7 +59,7 @@ function main(): i32 {
   while (p.pending() > 0) {
     let (next, ticket, out) = worker.wait_pool(p);
     p = next;
-    sums = sums.with(ticket, mixed(sums[ticket], out));
+    sums = sums.with(ticket.number, mixed(sums[ticket.number], out));
   }
   for s in sums { print(s.to_string()); }
   worker.close(p);

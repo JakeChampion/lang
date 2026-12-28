@@ -1,0 +1,45 @@
+// A call that is an argument does not give an owned value when its result
+// can be a part of a borrowed value, at each depth.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): void {}
+
+struct Box { h: Handle }
+
+function id[T](x: T): T {
+  return x;
+}
+
+function make(fd: i32): Handle {
+  return Handle { fd: fd };
+}
+
+function wrap(h: Handle): Box {
+  return Box { h: h };
+}
+
+function (own b: Box) done(): i32 {
+  return b.h.fd;
+}
+
+function consume(own h: Handle): i32 {
+  return h.fd;
+}
+
+function read(b: Box): Handle {
+  return b.h;
+}
+
+function direct(h: Handle): i32 {
+  return consume(id(h));
+}
+
+function part(b: Box): i32 {
+  return wrap(read(b)).done();
+}
+
+function deep(b: Box): i32 {
+  return id(wrap(id(read(b)))).done();
+}
+
+function main(): void {}

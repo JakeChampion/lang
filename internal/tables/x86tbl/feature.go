@@ -89,7 +89,7 @@ var Outside = []OutsideOp{
 		"vpcmpeqq", "vpcmpeqw", "vpcmpgtb", "vpcmpgtd", "vpcmpgtq", "vpcmpgtw", "vpmaddubsw", "vpmaddwd",
 		"vpmaxsb", "vpmaxsd", "vpmaxsw", "vpmaxub", "vpmaxud", "vpmaxuw", "vpminsb", "vpminsd",
 		"vpminsw", "vpminub", "vpminud", "vpminuw", "vpmulhuw", "vpmulld", "vpmullw", "vpmuludq", "vpor",
-		"vpsadbw", "vpshufb", "vpslld", "vpsllq", "vpsllw", "vpsrad", "vpsraw", "vpsrld", "vpsrlq",
+		"vpsadbw", "vpinsrw", "vpshufb", "vpslld", "vpsllq", "vpsllw", "vpsrad", "vpsraw", "vpsrld", "vpsrlq",
 		"vpsrlw", "vpsubb", "vpsubd", "vpsubq", "vpsubsb", "vpsubsw", "vpsubusb", "vpsubusw", "vpsubw",
 		"vpunpckhbw", "vpunpckhdq", "vpunpckhqdq", "vpunpckhwd", "vpunpcklbw", "vpunpckldq",
 		"vpunpcklqdq", "vpunpcklwd", "vpxor", "vpmovmskb", "vpmovsxbw", "vpmovsxwd", "vpmovzxbw",

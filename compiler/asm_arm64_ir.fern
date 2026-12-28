@@ -15146,15 +15146,18 @@ function a64_half_rest(): string {
     + "    ldr x8, [x29, #88]\n    add x0, x0, x8, lsl #2\n    add x7, x7, x12\n    subs x2, x2, #1\n    b.ne .Lhr_trow\n";
 }
 
+// The 32 values of 4 bits of the block of w at x10, as signed bytes in v0 and v1. v22 has the byte 15 in each
+// place and v23 the byte 8.
+const A64_NIBBLE_LOAD: string = "    ldr q0, [x10], #16\n    ushr v1.16b, v0.16b, #4\n    and v0.16b, v0.16b, v22.16b\n    sub v0.16b, v0.16b, v23.16b\n    sub v1.16b, v1.16b, v23.16b\n";
+
 // The whole sums of block k of w at x10 and of x at x8 in the 4 lanes of v 4 + k. Puts the two scales in lane k
 // of v20 and of v21, and moves x10 and x8 to the next block.
 function a64_block_sum(k: i32, nibbles: boolean): string {
   let lane = ".h[" + util.i32_to_string(k) + "], w9\n";
   let acc = "v" + util.i32_to_string(4 + k) + ".4s";
-  // v0 and v1 get the two groups of 16 values of the block of w. v22 has the byte 15 in each place and v23 the
-  // byte 8.
+  // v0 and v1 get the two groups of 16 values of the block of w.
   let w = if (nibbles) {
-    "    ldr q0, [x10], #16\n    ushr v1.16b, v0.16b, #4\n    and v0.16b, v0.16b, v22.16b\n    sub v0.16b, v0.16b, v23.16b\n    sub v1.16b, v1.16b, v23.16b\n"
+    A64_NIBBLE_LOAD
   } else {
     "    ldp q0, q1, [x10], #32\n"
   };
@@ -15207,8 +15210,9 @@ function a64_block_rows(s: asmcore.EmitState, nibbles: boolean): string {
 function a64_block_range(s: asmcore.EmitState, nibbles: boolean): string {
   let tag = a64_block_tag(nibbles);
   let name = a64_block_name(nibbles) + "_range";
-  let masks = if (nibbles) { "    movi v22.16b, #15\n    movi v23.16b, #8\n" } else { "" };
-  let o = "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
+  let masks = if (nibbles) { A64_NIBBLE_MASKS } else { "" };
+  let many = if (nibbles) { "    ldr x9, [x0, #16]\n    ldr x10, [x0, #48]\n    cmp x9, #3\n    b.lo .Lnk_few\n    cmp x10, #" + SPREAD_MOST + "\n    b.ls __fern_nibble_many\n.Lnk_few:\n" } else { "" };
+  let o = "    .type " + name + ", %function\n" + name + ":\n" + many + rt_frame_of(s, 16) + "    mov x29, sp\n"
     + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x16, [x15, #56]\n    ldr x5, [x15, #8]\n    madd x5, x4, x16, x5\n"
     + masks + "    cmp x4, x14\n    b.hs " + tag + "_end\n"
     + tag + "_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
@@ -15224,6 +15228,26 @@ function a64_block_range(s: asmcore.EmitState, nibbles: boolean): string {
     + tag + "_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
     + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne " + tag + "_row\n    add x5, x5, x16\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo " + tag + "_out\n";
   return o + tag + "_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
+const A64_NIBBLE_MASKS: string = "    movi v22.16b, #15\n    movi v23.16b, #8\n";
+
+// The most blocks in a row of w that __fern_nibble_many has room for: 34 bytes each, on a stack of 64 KiB.
+const SPREAD_MOST: string = "960";
+
+// __fern_nibble_range for 3 rows of x or more. Each row of w goes one time from 4 bits to signed bytes, to a row
+// at sp, and the routine of __fern_block_rows makes its results. The 8 words for that routine are at x29 + 48.
+// x19 is the words of the product, x20 the output at hand and x21 the output after the last.
+function a64_nibble_many(s: asmcore.EmitState): string {
+  return "    .type __fern_nibble_many, %function\n__fern_nibble_many:\n" + rt_frame_of(s, 112) + "    mov x29, sp\n    stp x19, x20, [x29, #16]\n    str x21, [x29, #32]\n"
+    + "    sub sp, sp, #8, lsl #12\n    mov x19, x0\n    mov x20, x1\n    mov x21, x2\n"
+    + "    ldp q0, q1, [x19]\n    stp q0, q1, [x29, #48]\n    ldp x9, x10, [x19, #32]\n    stp x9, x10, [x29, #80]\n    ldr x9, [x19, #48]\n    mov x10, #34\n    mul x10, x9, x10\n    stp x9, x10, [x29, #96]\n"
+    + "    cmp x20, x21\n    b.hs .Lnm_end\n"
+    + ".Lnm_out:\n" + A64_NIBBLE_MASKS + "    ldr x9, [x19, #56]\n    ldr x10, [x19, #8]\n    madd x10, x20, x9, x10\n    mov x8, sp\n    ldr x11, [x19, #48]\n"
+    + ".Lnm_block:\n    ldrh w9, [x10], #2\n    strh w9, [x8], #2\n" + A64_NIBBLE_LOAD + "    stp q0, q1, [x8], #32\n    subs x11, x11, #1\n    b.ne .Lnm_block\n"
+    + "    ldr x9, [x29, #104]\n    mov x8, sp\n    msub x9, x20, x9, x8\n    str x9, [x29, #56]\n"
+    + "    add x0, x29, #48\n    mov x1, x20\n    add x2, x20, #1\n    bl __fern_block_range\n    add x20, x20, #1\n    cmp x20, x21\n    b.lo .Lnm_out\n"
+    + ".Lnm_end:\n    mov sp, x29\n    ldp x19, x20, [x29, #16]\n    ldr x21, [x29, #32]\n" + rt_unframe_of(s, 112) + "    ret\n    .size __fern_nibble_many, .-__fern_nibble_many\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. x0 and x1 are two f32
@@ -15415,11 +15439,15 @@ function a64_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(floats);
   }
   if (s.has_need("block_rows")) {
-    let blocks = a64_block_rows(s, false) + a64_block_range(s, false);
+    let blocks = a64_block_rows(s, false);
     s = s.write(blocks);
   }
+  if (s.has_need("block_rows") || s.has_need("nibble_rows")) {
+    let range = a64_block_range(s, false);
+    s = s.write(range);
+  }
   if (s.has_need("nibble_rows")) {
-    let nibbles = a64_block_rows(s, true) + a64_block_range(s, true);
+    let nibbles = a64_block_rows(s, true) + a64_block_range(s, true) + a64_nibble_many(s);
     s = s.write(nibbles);
   }
   if (s.has_need("attend_dots")) {

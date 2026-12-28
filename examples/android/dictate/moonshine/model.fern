@@ -629,7 +629,7 @@ function (m: Model) piece(layer: i32, x: f32[], count: i32, from: i32, size: i32
 // `message` gives for the numbers below `pieces`. A worker gets its next
 // input when it ends one, so a fast core does more of them.
 function dispatched(own p: worker.Pool, pieces: i32, message: (i32) => u8[]): (worker.Pool, u8[][]) {
-  let tickets: i32[] = [];
+  let tickets: worker.Ticket[] = [];
   let made: u8[][] = [];
   for k in 0..pieces {
     if (p.idle() == 0) {
@@ -652,9 +652,9 @@ function dispatched(own p: worker.Pool, pieces: i32, message: (i32) => u8[]): (w
 }
 
 // `made` with `bytes` at the place of the ticket `ticket`.
-function placed(own made: u8[][], tickets: i32[], ticket: i32, bytes: u8[]): u8[][] {
+function placed(own made: u8[][], tickets: worker.Ticket[], ticket: worker.Ticket, bytes: u8[]): u8[][] {
   for k in 0..tickets.len() {
-    if (tickets[k] == ticket) {
+    if (tickets[k].number == ticket.number) {
       made = made.with(k, bytes);
     }
   }

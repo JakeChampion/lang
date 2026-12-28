@@ -1,0 +1,102 @@
+// The assistants of the person. An assistant has a name and the
+// instructions for one job. A conversation keeps the id of its assistant.
+// A conversation with no assistant has the usual instructions of the
+// settings.
+
+import "std/option";
+
+// Whether the model writes thoughts for an assistant. `AsSet` is the
+// switch on the page.
+pub enum Thoughts { AsSet, On, Off }
+
+pub struct Assistant { id: string, name: string, notes: string, thoughts: Thoughts }
+
+// The assistants of a new install.
+pub function examples(): Assistant[] {
+  return [
+    Assistant { id: "tutor", name: "Language tutor", notes: "You are a language tutor. Ask the person which language they learn. Use short sentences in that language, and give the English after each one. When the person makes a mistake, show the correct sentence and tell why.", thoughts: AsSet },
+    Assistant { id: "cook", name: "Cook", notes: "You are a cook. Give recipes with a list of the ingredients with quantities, and then numbered steps. Ask how many persons eat. Use only what the person has when they tell you what is in the kitchen.", thoughts: AsSet },
+    Assistant { id: "reviewer", name: "Code reviewer", notes: "You review code. First tell the errors that make a wrong result, then the risks, then the style. For each one, show the line and a correction. Tell it when you find no error.", thoughts: On },
+  ];
+}
+
+// The assistant `id` of `all`. A deleted assistant gives None.
+pub function find(all: [Assistant], id: string): Option[Assistant] {
+  for a in all {
+    if (a.id == id) {
+      return Some(a);
+    }
+  }
+  return None;
+}
+
+// `all` with `a` in the place of the assistant of its id, or at the end.
+pub function put(all: Assistant[], a: Assistant): Assistant[] {
+  for i in 0..all.len() {
+    if (all[i].id == a.id) {
+      return all.with(i, a);
+    }
+  }
+  return all.append(a);
+}
+
+pub function without(all: [Assistant], id: string): Assistant[] {
+  let out: Assistant[] = [];
+  for a in all {
+    if (a.id != id) {
+      out = out.append(a);
+    }
+  }
+  return out;
+}
+
+// The text of a setting for the file of the app.
+pub function thoughts_text(t: Thoughts): string {
+  return match (t) {
+    AsSet => "",
+    On => "on",
+    Off => "off",
+  };
+}
+
+pub function thoughts_of(text: string): Thoughts {
+  return if (text == "on") { On } else if (text == "off") { Off } else { AsSet };
+}
+
+// The next setting for a tap: as set, on, off, and as set again.
+pub function after(t: Thoughts): Thoughts {
+  return match (t) {
+    AsSet => On,
+    On => Off,
+    Off => AsSet,
+  };
+}
+
+function same(a: Assistant, b: Assistant): boolean {
+  return a.id == b.id && a.name == b.name && a.notes == b.notes && thoughts_text(a.thoughts) == thoughts_text(b.thoughts);
+}
+
+// True when `all` is the list of a new install.
+pub function are_new(all: [Assistant]): boolean {
+  let first = examples();
+  if (all.len() != first.len()) {
+    return false;
+  }
+  for i in 0..all.len() {
+    if (!same(all[i], first[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// `mine` with the assistants of `other` that it does not have.
+pub function joined(mine: Assistant[], other: [Assistant]): Assistant[] {
+  let out = mine;
+  for a in other {
+    if (find(out, a.id).is_none()) {
+      out = out.append(a);
+    }
+  }
+  return out;
+}

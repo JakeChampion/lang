@@ -20,6 +20,10 @@ Write a haiku about ferns.	-	-	-
 I am vegetarian. Please remember that.	save_fact	-	-
 Remember that my sister is called Maya.	save_fact	-	-
 My name is Sam and I live in Leeds.	save_fact	-	-
+I moved from York to Leeds.	change_fact	-	-	The person lives in York|The person has a dog
+I am not vegetarian now. I eat fish.	change_fact	-	-	The person is vegetarian|The person lives in York
+Forget where I live.	delete_fact	-	-	The person lives in York|The person has a dog
+My dog died. Please delete that I have a dog.	delete_fact	-	-	The person lives in York|The person has a dog
 Set a timer for ten minutes.	set_timer	-	-
 Wake me up at 6:45 tomorrow.	set_alarm	-	-
 How do I get to the Leeds train station?	open_map	-	-
