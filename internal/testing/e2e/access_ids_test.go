@@ -29,7 +29,8 @@ func accessProbeTree(t *testing.T) (readable, executable, missing string) {
 }
 
 func accessIdsSource(readable, executable, missing string, euid, egid int) string {
-	return fmt.Sprintf(`function ok(p: string, m: i32): boolean {
+	return fmt.Sprintf(`import "std/identity";
+function ok(p: string, m: i32): boolean {
     match (access(p, m)) {
         Ok(_) => { return true; },
         Err(e) => { return false; },
@@ -63,8 +64,8 @@ function main(): i32 {
     // R_OK|W_OK|X_OK on the 0755 file.
     if (!ok(%[2]q, 7)) { return 7; }
     // The effective ids the answers above were computed against.
-    if (geteuid() != (%[4]d as u32)) { return 8; }
-    if (getegid() != (%[5]d as u32)) { return 9; }
+    if (identity.effective_user() != (%[4]d as u32)) { return 8; }
+    if (identity.effective_group() != (%[5]d as u32)) { return 9; }
     return 0;
 }
 `, readable, executable, missing, euid, egid)

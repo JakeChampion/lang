@@ -47,17 +47,18 @@ func WasiSocketStorageProbe(expr string, closeSocket bool) string {
 }`
 }
 
+// UDPSendOnce follows UdpRawSend or UdpStdSend.
 const UDPSendOnce = `function send_once(addr: u8[], port: i32, data: string): i32 {
-    let s: Socket = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+    let s: Socket = udp_any();
     if (s.fd < 0) { return s.fd; }
-    let n: i32 = udp_sendto(s, addr, port, data);
+    let n: i32 = udp_text(s, addr, port, data);
     tcp_close(s);
     return n;
 }
 `
 
-func WasiUDPStorageProbe(addr, data string) string {
-	return UDPSendOnce + fmt.Sprintf(`function main(): i32 {
+func WasiUDPStorageProbe(calls, addr, data string) string {
+	return calls + UDPSendOnce + fmt.Sprintf(`function main(): i32 {
     let addr: u8[] = %s;
     let data: string = %q;
     let i: i32 = 0;

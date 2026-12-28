@@ -64,7 +64,7 @@ func CheckWasiSocketCensus(t *testing.T, component string) {
 	t.Log(matches[0][0])
 }
 
-func WasiUDPCensusProbe(t *testing.T, data string) (string, func()) {
+func WasiUDPCensusProbe(t *testing.T, calls, data string) (string, func()) {
 	t.Helper()
 	conn, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {
@@ -87,12 +87,12 @@ func WasiUDPCensusProbe(t *testing.T, data string) (string, func()) {
 		}
 		done <- nil
 	}()
-	src := fmt.Sprintf(`function main(): i32 {
+	src := calls + fmt.Sprintf(`function main(): i32 {
     let i: i32 = 0;
     while (i < 32) {
-        let s: Socket = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+        let s: Socket = udp_any();
         if (s.fd < 0) { return 2; }
-        if (udp_sendto(s, [127u8, 0u8, 0u8, 1u8], %d, %q) != %d) { return 1; }
+        if (udp_text(s, [127u8, 0u8, 0u8, 1u8], %d, %q) != %d) { return 1; }
         if (tcp_close(s) != 0) { return 3; }
         i = i + 1;
     }

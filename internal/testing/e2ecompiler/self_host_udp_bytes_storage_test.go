@@ -28,10 +28,10 @@ func TestSelfHostUDPBytesStorage(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/bytes%d", compiler.name, size), func(t *testing.T) {
 				dir := t.TempDir()
 				src, bin := filepath.Join(dir, "storage.fern"), filepath.Join(dir, "storage.wasm")
-				program := fmt.Sprintf(`function send_once(data: u8[]): i32 {
-    let s: Socket = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+				program := e2eharness.UdpImports + e2eharness.UdpCalls + fmt.Sprintf(`function send_once(data: u8[]): i32 {
+    let s: Socket = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
     if (s.fd < 0) { return s.fd; }
-    let n: i32 = udp_sendto_bytes(s, [127u8, 0u8, 0u8, 1u8], 1, data);
+    let n: i32 = udp_count(net.send_to(s, data, udp_address([127u8, 0u8, 0u8, 1u8], 1)));
     tcp_close(s);
     return n;
 }

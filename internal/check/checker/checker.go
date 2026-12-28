@@ -10372,6 +10372,25 @@ var StdlibOnlyBuiltins = map[string]string{
 	"unix_listen":   "net.listen_unix from \"std/net\"",
 	"unix_connect":  "net.connect_unix from \"std/net\"",
 	"vsock_connect": "net.connect_vsock from \"std/net\"",
+
+	"udp_bind":         "net.udp_socket from \"std/net\"",
+	"udp_bind_shared":  "net.udp_socket_shared from \"std/net\"",
+	"udp_bind_with":    "net.udp_socket_with from \"std/net\"",
+	"udp_connect":      "net.set_peer from \"std/net\"",
+	"udp_multicast":    "net.join_group or net.leave_group from \"std/net\"",
+	"udp_recvfrom":     "net.recv_from from \"std/net\"",
+	"udp_recvmmsg":     "net.inbox from \"std/net\"",
+	"udp_sendmmsg":     "net.send_many from \"std/net\"",
+	"udp_sendto":       "net.send_to from \"std/net\"",
+	"udp_sendto_bytes": "net.send_to from \"std/net\"",
+	"getuid":           "identity.user from \"std/identity\"",
+	"getgid":           "identity.group from \"std/identity\"",
+	"geteuid":          "identity.effective_user from \"std/identity\"",
+	"getegid":          "identity.effective_group from \"std/identity\"",
+	"getgroups":        "identity.groups from \"std/identity\"",
+	"setuid":           "identity.set_user from \"std/identity\"",
+	"setgid":           "identity.set_group from \"std/identity\"",
+	"setgroups":        "identity.set_groups from \"std/identity\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

@@ -9,12 +9,13 @@ import (
 
 func identitySource(uid, gid, euid, egid int, groups []int, envCount int, probe string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, `function main(): i32 {
-    if (getuid() != (%d as u32)) { return 1; }
-    if (getgid() != (%d as u32)) { return 2; }
-    if (geteuid() != (%d as u32)) { return 3; }
-    if (getegid() != (%d as u32)) { return 4; }
-    let gs: i64[] = getgroups();
+	fmt.Fprintf(&b, `import "std/identity";
+function main(): i32 {
+    if (identity.user() != (%d as u32)) { return 1; }
+    if (identity.group() != (%d as u32)) { return 2; }
+    if (identity.effective_user() != (%d as u32)) { return 3; }
+    if (identity.effective_group() != (%d as u32)) { return 4; }
+    let gs: i64[] = identity.groups();
     if (gs.len() != %d) { return 5; }
 `, uid, gid, euid, egid, len(groups))
 	for i, g := range groups {

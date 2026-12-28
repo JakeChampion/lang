@@ -19,7 +19,7 @@ func TestWasmSocketSetupReclaimsOnError(t *testing.T) {
 	for _, tc := range []struct{ name, prelude, expr string }{
 		{"listen", "", "tcp_listen(0).fd"},
 		{"connect", "", "tcp_connect_with([0u8, 0u8, 0u8, 0u8], 1, false).fd"},
-		{"udp", e2eharness.UDPSendOnce, "send_once([127u8, 0u8, 0u8, 1u8], 1, \"x\")"},
+		{"udp", e2eharness.UdpStdSend + e2eharness.UDPSendOnce, "send_once([127u8, 0u8, 0u8, 1u8], 1, \"x\")"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()

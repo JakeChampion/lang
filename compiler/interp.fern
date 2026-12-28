@@ -23,6 +23,7 @@ import "std/f64";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
@@ -4674,13 +4675,51 @@ function opened_socket(r: Result[Socket, net.NetError]): Value {
       return socket_number(s);
     },
     Err(e) => {
-      let n = e.errno();
-      if (n == 0) {
-        n = errno.EIO;
-      }
-      return socket_word(-errno.to_host(n));
+      return socket_word(net_failure(e));
     }
   }
+}
+
+function net_failure(e: net.NetError): i32 {
+  let n = e.errno();
+  if (n == 0) {
+    n = errno.EIO;
+  }
+  return -errno.to_host(n);
+}
+
+function net_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => {
+      return n;
+    },
+    Err(e) => {
+      return net_failure(e);
+    }
+  }
+}
+
+function net_status(r: Result[void, net.NetError]): Value {
+  match (r) {
+    Ok(_) => {
+      return v_int(0);
+    },
+    Err(e) => {
+      return v_int(net_failure(e));
+    }
+  }
+}
+
+// The host refuses a length that is not of an address, so V6 holds it too.
+function host_ip(b: u8[]): net.IpAddr {
+  if (b.len() == 4) {
+    return net.V4(b);
+  }
+  return net.V6(b);
+}
+
+function arg_addr(args: Value[], i: i32): net.SocketAddr {
+  return net.socket_addr(host_ip(arg_bytes(args, i)), arg_i32(args, i + 1));
 }
 
 function call_host_net(name: string, args: Value[]): Value {
@@ -4710,17 +4749,16 @@ function call_host_net(name: string, args: Value[]): Value {
 
 function call_host_udp_send(name: string, args: Value[]): Value {
   if (name == "udp_sendto") {
-    return v_int(udp_sendto(host_socket(args, 0), arg_bytes(args, 1), arg_i32(args, 2), arg_str(args, 3)));
+    return v_int(net_count(net.send_to(host_socket(args, 0), __bytes_owned(arg_str(args, 3).as_bytes()), arg_addr(args, 1))));
   }
   if (name == "udp_sendmmsg") {
     return v_int(udp_sendmmsg_by_sendto(host_socket(args, 0), arg_bytes(args, 1), arg_bytes(args, 2), arg_i32s(args, 3)));
   }
-  return v_int(udp_sendto_bytes(host_socket(args, 0), arg_bytes(args, 1), arg_i32(args, 2), arg_bytes(args, 3)));
+  return v_int(net_count(net.send_to(host_socket(args, 0), arg_bytes(args, 3), arg_addr(args, 1))));
 }
 
 // udp_recvmmsg_by_recvfrom answers udp_recvmmsg with one message, read by
-// udp_recvfrom into the first slot of the buffer, because the pinned stage0
-// compiler that builds this interpreter does not know the builtin.
+// net.recv_into into the first slot of the buffer.
 function udp_recvmmsg_by_recvfrom(sock: Socket, buf: u8[], froms: u8[], lens: i32[]): (i32, u8[], u8[], i32[]) {
   let n = lens.len() / 3;
   if (n == 0) {
@@ -4731,7 +4769,7 @@ function udp_recvmmsg_by_recvfrom(sock: Socket, buf: u8[], froms: u8[], lens: i3
     return (-22, buf, froms, lens);
   }
   let from = __alloc_u8(19);
-  let got = udp_recvfrom(sock, buf, from);
+  let got = net_count(net.recv_into(sock, buf, from));
   if (got < 0) {
     return (got, buf, froms, lens);
   }
@@ -4747,10 +4785,9 @@ function udp_recvmmsg_by_recvfrom(sock: Socket, buf: u8[], froms: u8[], lens: i3
   return (1, buf, out_froms, lens.with(0, got).with(1, 0).with(2, 0));
 }
 
-// udp_sendmmsg_by_sendto answers udp_sendmmsg with one udp_sendto_bytes per
+// udp_sendmmsg_by_sendto answers udp_sendmmsg with one net.send_to per
 // datagram, a message whose segment size is set as one datagram per segment,
-// and no TOS byte. The pinned stage0 compiler builds this interpreter, so it
-// cannot call the builtin itself until a stage0 that knows it is published.
+// and no TOS byte.
 function udp_sendmmsg_by_sendto(sock: Socket, addrs: u8[], data: u8[], lens: i32[]): i32 {
   let n = lens.len() / 3;
   let off = 0;
@@ -4786,7 +4823,7 @@ function udp_sendmmsg_by_sendto(sock: Socket, addrs: u8[], data: u8[], lens: i32
       if (end > size) {
         end = size;
       }
-      let r = udp_sendto_bytes(sock, addr, port, __bytes_owned(data[off + at:off + end]));
+      let r = net_count(net.send_to(sock, __bytes_owned(data[off + at:off + end]), net.socket_addr(host_ip(addr), port)));
       if (r < 0) {
         if (sent > 0) {
           return sent;
@@ -4803,18 +4840,18 @@ function udp_sendmmsg_by_sendto(sock: Socket, addrs: u8[], data: u8[], lens: i32
 
 function call_host_udp(name: string, args: Value[]): Value {
   if (name == "udp_bind") {
-    return socket_number(udp_bind(arg_bytes(args, 0), arg_i32(args, 1)));
+    return opened_socket(net.udp_socket(arg_addr(args, 0)));
   }
   if (name == "udp_bind_with") {
-    return socket_number(udp_bind_with(arg_bytes(args, 0), arg_i32(args, 1), arg_bool(args, 2)));
+    return opened_socket(net.udp_socket_with(arg_addr(args, 0), arg_bool(args, 2)));
   }
   if (name == "udp_bind_shared") {
-    return socket_number(udp_bind_shared(arg_bytes(args, 0), arg_i32(args, 1)));
+    return opened_socket(net.udp_socket_shared(arg_addr(args, 0)));
   }
   if (name == "udp_recvfrom") {
     let buf = arg_bytes(args, 1);
     let from = arg_bytes(args, 2);
-    let n = udp_recvfrom(host_socket(args, 0), buf, from);
+    let n = net_count(net.recv_into(host_socket(args, 0), buf, from));
     arr_fill(arg_at(args, 1), bytes_as_i64s(buf));
     arr_fill(arg_at(args, 2), bytes_as_i64s(from));
     return v_int(n);
@@ -4827,9 +4864,16 @@ function call_host_udp(name: string, args: Value[]): Value {
     return v_int(r.0);
   }
   if (name == "udp_multicast") {
-    return v_int(udp_multicast(host_socket(args, 0), arg_i32(args, 1), arg_i32(args, 2), arg_bytes(args, 3)));
+    let group = host_ip(arg_bytes(args, 3));
+    if (arg_i32(args, 1) == 1) {
+      return net_status(net.join_group(host_socket(args, 0), group, arg_i32(args, 2)));
+    }
+    if (arg_i32(args, 1) == 2) {
+      return net_status(net.leave_group(host_socket(args, 0), group, arg_i32(args, 2)));
+    }
+    return v_int(-22);
   }
-  return v_int(udp_connect(host_socket(args, 0), arg_bytes(args, 1), arg_i32(args, 2)));
+  return net_status(net.set_peer(host_socket(args, 0), arg_addr(args, 1)));
 }
 
 function call_host_tcp_open(name: string, args: Value[]): Value {
@@ -4936,11 +4980,11 @@ function call_host_fsmode(name: string, args: Value[]): Value {
 
 function call_host_userid(heap: interpheap.Heap, name: string, args: Value[]): Value {
   return match (name) {
-    "geteuid" => v_uint(geteuid() as i32),
-    "getegid" => v_uint(getegid() as i32),
-    "getuid" => v_uint(getuid() as i32),
-    "getgid" => v_uint(getgid() as i32),
-    "getgroups" => i64_array_value(heap, getgroups()),
+    "geteuid" => v_uint(identity.effective_user() as i32),
+    "getegid" => v_uint(identity.effective_group() as i32),
+    "getuid" => v_uint(identity.user() as i32),
+    "getgid" => v_uint(identity.group() as i32),
+    "getgroups" => i64_array_value(heap, identity.groups()),
     _ => v_err("undefined function: " + name),
   };
 }

@@ -10,7 +10,7 @@ import (
 
 func rawOwnerProbeSrc(work string, groups int) string {
 	var sb strings.Builder
-	sb.WriteString("function main(): i32 {\n    let bad: i32 = 0;\n")
+	sb.WriteString("import \"std/identity\";\nfunction main(): i32 {\n    let bad: i32 = 0;\n")
 	for n := 1; n <= 20; n++ {
 		child := strings.Repeat("y", n)
 		fmt.Fprintf(&sb, `    match (create_dir_all("%[1]s/t%[2]d/%[3]s")) { Ok(_) => {}, Err(e) => { return 8; } }
@@ -30,7 +30,7 @@ func rawOwnerProbeSrc(work string, groups int) string {
 		}
 	}
 	fmt.Fprintf(&sb, `    if (cpu_count() <= 0) { eprint("cpu_count answered 0\n"); bad = bad + 1; }
-    let g: i64[] = getgroups();
+    let g: i64[] = identity.groups();
     if (g.len() != %d) { eprint("getgroups answered the wrong count\n"); bad = bad + 1; }
     if (bad > 0) { return 13; }
     return 0;

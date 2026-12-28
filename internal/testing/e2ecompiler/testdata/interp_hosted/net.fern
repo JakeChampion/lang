@@ -1,4 +1,36 @@
 import "std/i32";
+import "std/net";
+import "std/errno";
+
+function udp_address(ip: u8[], port: i32): net.SocketAddr {
+  if (ip.len() == 4) { return net.socket_addr(net.V4(ip), port); }
+  return net.socket_addr(net.V6(ip), port);
+}
+
+function udp_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function udp_open(r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(udp_errno(e)); } },
+  }
+}
+
+function udp_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return udp_errno(e); },
+  }
+}
+
+function udp_done(r: Result[void, net.NetError]): i32 {
+  match (r) {
+    Ok(_) => { return 0; },
+    Err(e) => { return udp_errno(e); },
+  }
+}
 
 function text(b: u8[], n: i32): string {
   return unsafe { string_from_bytes_unchecked(b.take(n)) };
@@ -44,14 +76,14 @@ function main(): i32 {
   let s2: Socket = tcp_accept(ls2);
   print(f"sendfile bad fd: {tcp_sendfile(c2, 0 - 1, 4) < 0}");
   print(f"close: {tcp_close(c2)} {tcp_close(s2)} {tcp_close(ls2)}");
-  let u: Socket = udp_bind(lo, 0);
+  let u: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
   print(f"udp_bind ok: {u.fd >= 0}");
   let up: i32 = tcp_local_port(u);
-  print(f"udp_sendto: {udp_sendto(u, lo, up, "to-self")}");
-  print(f"udp_sendto_bytes: {udp_sendto_bytes(u, lo, up, [9u8])}");
-  let u2: Socket = udp_bind_with(lo, 0, true);
+  print(f"udp_sendto: {udp_count(net.send_to(u, "to-self".bytes(), udp_address(lo, up)))}");
+  print(f"udp_sendto_bytes: {udp_count(net.send_to(u, [9u8], udp_address(lo, up)))}");
+  let u2: Socket = udp_open(net.udp_socket_with(udp_address(lo, 0), true));
   print(f"udp_bind_with ok: {u2.fd >= 0}");
-  print(f"udp_connect: {udp_connect(u2, lo, up)}");
+  print(f"udp_connect: {udp_done(net.set_peer(u2, udp_address(lo, up)))}");
   print(f"udp close: {tcp_close(u)} {tcp_close(u2)}");
   unsafe {
     print(f"tcp_ktls: {tcp_ktls(__socket_from_fd(0), 0, 0, []) < 0}");
