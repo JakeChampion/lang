@@ -36,7 +36,9 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	src = strings.Replace(src, async, "import \"std/platform\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
-	src = StdlibAsProgram(t, src)
+	// The function of std/net for udp_bind_with takes other arguments.
+	src = strings.ReplaceAll(src, " udp_bind_with(", " census_udp_bind_with(")
+	src = "import \"std/errno\";\n" + StdlibAsProgram(t, src)
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
 	}
@@ -86,7 +88,10 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "return (conns, flights, completed);", 1)
-	return src[:start] + body + burst + src[end:] + `
+	return src[:start] + body + burst + src[end:] + UdpCalls + `
+function census_udp_bind_with(ip: u8[], port: i32, reuse_port: boolean): Socket {
+    return udp_open(net.udp_socket_with(udp_address(ip, port), reuse_port));
+}
 function census_millis_timeout(ms: i32): Option[time.Duration] {
     if (ms < 0) { return None; }
     return Some(time.duration_millis(ms as i64));
