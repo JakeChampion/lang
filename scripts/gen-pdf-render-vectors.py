@@ -16,6 +16,13 @@ level of one pixel. The slack of a case is the difference of
 std/pdf/render at the time of writing, and a few levels more. The test
 also permits a mean difference of one level at most.
 
+The cases with text have a font program that the script makes with
+fontTools. The file in the repository is from fontTools 4.46.0. PDFium
+draws small text from a bitmap of each glyph. It puts each bitmap at a
+whole pixel, and it makes the sides of a glyph less sharp. Thus PDFium
+draws each case with text at four times its size. A pixel of the vector
+is the mean of 16 pixels of PDFium.
+
 Some content is not in a case, because PDFium does not draw it as the
 PDF standard tells:
 
@@ -35,10 +42,14 @@ them is object 5. `rgb` has two hexadecimal digits for the red, the
 green and the blue of each pixel, row after row. The test and this
 script make the same objects from a case.
 """
+import io
 import os
 import tempfile
 
 import pypdfium2
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
 BOX = '/MediaBox [0 0 32 32]'
 CIRCLE = '16 4 m 22.6 4 28 9.4 28 16 c 28 22.6 22.6 28 16 28 c 9.4 28 4 22.6 4 16 c 4 9.4 9.4 4 16 4 c'
@@ -48,6 +59,115 @@ def form(keys, content):
     """The object of a form with the keys `keys` and the content `content`."""
     return '<< /Type /XObject /Subtype /Form %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
 
+
+ORDER = ['.notdef', 'space', 'A', 'B', 'C']
+ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500}
+# The left side of the outline of each glyph.
+LEFT = {'.notdef': 0, 'space': 0, 'A': 0, 'B': 0, 'C': 50}
+
+
+def glyphs():
+    """The glyphs of the test fonts: a triangle with a hole, a shape with
+    two curves, and a rectangle."""
+    out = {}
+    for name in ('.notdef', 'space'):
+        out[name] = TTGlyphPen(None).glyph()
+    pen = TTGlyphPen(None)
+    for points in ([(0, 0), (300, 700), (600, 0)], [(200, 150), (400, 150), (300, 400)]):
+        pen.moveTo(points[0])
+        pen.lineTo(points[1])
+        pen.lineTo(points[2])
+        pen.closePath()
+    out['A'] = pen.glyph()
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.lineTo((0, 700))
+    pen.lineTo((300, 700))
+    pen.qCurveTo((600, 700), (600, 350))
+    pen.qCurveTo((600, 0), (300, 0))
+    pen.closePath()
+    out['B'] = pen.glyph()
+    pen = TTGlyphPen(None)
+    pen.moveTo((50, 0))
+    pen.lineTo((50, 500))
+    pen.lineTo((450, 500))
+    pen.lineTo((450, 0))
+    pen.closePath()
+    out['C'] = pen.glyph()
+    return out
+
+
+def subtable(form, platform, encoding, codes):
+    table = CmapSubtable.newSubtable(form)
+    table.platformID = platform
+    table.platEncID = encoding
+    table.language = 0
+    table.cmap = codes
+    return table
+
+
+def program(subtables):
+    """A font program with 1000 units to the em and the character maps
+    `subtables`."""
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder(ORDER)
+    builder.setupCharacterMap({})
+    builder.setupGlyf(glyphs())
+    builder.setupHorizontalMetrics({name: (ADVANCES[name], LEFT[name]) for name in ORDER})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupPost()
+    font = builder.font
+    font['head'].created = 0
+    font['head'].modified = 0
+    font.recalcTimestamp = False
+    if subtables:
+        font['cmap'].tables = subtables
+    else:
+        del font['cmap']
+    data = io.BytesIO()
+    font.save(data)
+    return data.getvalue()
+
+
+LETTERS = {32: 'space', 65: 'A', 66: 'B', 67: 'C'}
+UNICODE = program([subtable(4, 3, 1, LETTERS)])
+SYMBOL = program([subtable(4, 3, 0, {0xF000 + code: name for code, name in LETTERS.items()})])
+MAC = program([subtable(0, 1, 0, LETTERS)])
+BARE = program([])
+WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 68))
+
+
+def font_file(data):
+    """The object of the font program `data`, as hexadecimal digits."""
+    digits = data.hex().upper() + '>'
+    return '<< /Length %d /Length1 %d /Filter /ASCIIHexDecode >>\nstream\n%s\nendstream' % (len(digits), len(data), digits)
+
+
+def descriptor(flags, number):
+    """A font descriptor with the flags `flags`, whose font program is the
+    object `number`."""
+    return ('<< /Type /FontDescriptor /FontName /Test /Flags %d /FontBBox [0 0 600 700] /ItalicAngle 0 /Ascent 800 '
+            '/Descent -200 /CapHeight 700 /StemV 80 /FontFile2 %d 0 R >>' % (flags, number))
+
+
+def simple(keys, flags, data):
+    """The objects 5 to 7 of a simple font with the keys `keys`."""
+    font = '<< /Type /Font /Subtype /TrueType /BaseFont /Test /FirstChar 32 /LastChar 67 /Widths [%s] %s /FontDescriptor 6 0 R >>'
+    return [font % (WIDTHS, keys), descriptor(flags, 7), font_file(data)]
+
+
+def composite(encoding, keys, data, more):
+    """The objects 5 to 8 of a composite font with the encoding
+    `encoding`. `keys` has more keys of the font below it, and `more` has
+    the objects from 9."""
+    font = '<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /%s /DescendantFonts [6 0 R] >>' % encoding
+    below = ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
+             '/Supplement 0 >> /DW 500 /W [1 [300 650 650 500]] %s /FontDescriptor 7 0 R >>' % keys)
+    return [font, below, descriptor(4, 8), font_file(data)] + more
+
+
+F1 = '/Font << /F1 5 0 R >>'
+WIN = simple('/Encoding /WinAnsiEncoding', 32, UNICODE)
 
 # Each case: its name, the keys of its page, the keys of its resources,
 # its content, its objects after the content, and its slack.
@@ -88,6 +208,36 @@ CASES = [
      '0 0.5 0 rg 0 0 16 16 re f 0.5 0 0.5 rg 16.5 16.5 m 36 16.5 l 36 36 l 20.5 36 l f', [], 6),
 ]
 
+# The cases with text. PDFium draws each of them at `FINE` pixels for each
+# unit, and a pixel of the vector is the mean of a square of those pixels.
+FINE = 4
+TEXT_CASES = [
+    ('text of a font with a Unicode map', BOX, F1, 'BT /F1 20 Tf 2 8 Td 0 0 0.8 rg (ACB) Tj ET', WIN, 11),
+    ('text of a symbol font', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CA) Tj 0.5 g (B) Tj ET', simple('', 4, SYMBOL), 7),
+    ('text of a font with a Macintosh map', BOX, F1, 'BT /F1 20 Tf 2 8 Td (BC) Tj ET',
+     simple('/Encoding /MacRomanEncoding', 32, MAC), 11),
+    ('text of a font with a Macintosh map and no encoding', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
+     simple('', 4, MAC), 11),
+    ('text of a composite font', BOX, F1, 'BT /F1 20 Tf 2 8 Td <00040002> Tj ET',
+     composite('Identity-H', '/CIDToGIDMap /Identity', BARE, []), 5),
+    ('text of a composite font with a map of glyphs', BOX, F1, 'BT /F1 20 Tf 2 8 Td <00020001> Tj ET',
+     composite('Identity-H', '/CIDToGIDMap 9 0 R', BARE,
+               ['<< /Length 13 /Filter /ASCIIHexDecode >>\nstream\n000000040003>\nendstream']), 11),
+    ('the text state', BOX, F1,
+     'BT /F1 10 Tf 12 TL 2 20 Td 1 Tc (CC) Tj 0 Tc 50 Tz (C) Tj T* 100 Tz 4 Tw (C C) Tj 3 Ts (C) Tj ET', WIN, 7),
+    ('text with numbers between its strings', BOX, F1,
+     'BT /F1 10 Tf 2 20 Td [(C) -500 (C) 200 (C)] TJ 0 -9 TD (C) Tj T* (C) \' 2 0 (C) " ET', WIN, 6),
+    ('text in a matrix', BOX, F1, 'BT /F1 12 Tf 0.8 0.6 -0.6 0.8 12 4 Tm (AB) Tj ET', WIN, 13),
+    ('the text render modes', BOX, F1,
+     'BT /F1 14 Tf 0 0.6 0 rg 0.8 0 0 RG 1 w 1 Tr 2 18 Td (A) Tj 2 Tr (C) Tj 3 Tr (C) Tj 0 Tr (C) Tj '
+     '7 Tr 2 -16 Td (B) Tj ET 0 0 1 rg 0 0 32 8 re f', WIN, 29),
+    ('text in a saved state and in a form', BOX, F1 + ' /XObject << /Fm0 8 0 R >>',
+     'BT /F1 10 Tf 2 20 Td q /F1 20 Tf Q (C) Tj ET /Fm0 Do',
+     WIN + [form('/BBox [0 0 32 32] /Resources << /Font << /F2 5 0 R >> >>', 'BT /F2 16 Tf 14 4 Td (B) Tj ET')], 13),
+    ('text of a vertical font', BOX, F1, 'BT /F1 10 Tf 16 30 Td <00040002> Tj ET',
+     composite('Identity-V', '/CIDToGIDMap /Identity', BARE, []), 22),
+]
+
 
 def objects(case):
     """The objects of the file of a case, from object 1."""
@@ -114,18 +264,23 @@ def document(case):
     return bytes(out)
 
 
-def picture(path):
-    """The width, the height and the pixels of the first page of a file."""
+def picture(path, fine):
+    """The width, the height and the pixels of the first page of a file.
+    PDFium draws `fine` pixels for each side of a pixel of the result."""
     pdf = pypdfium2.PdfDocument(path)
-    bitmap = pdf[0].render(scale=1, rev_byteorder=True)
-    width, height, channels = bitmap.width, bitmap.height, bitmap.n_channels
+    bitmap = pdf[0].render(scale=fine, rev_byteorder=True)
+    width, height, channels = bitmap.width // fine, bitmap.height // fine, bitmap.n_channels
     if channels < 3:
         raise SystemExit('the page has no colour pixels')
     rgb = bytearray()
     for y in range(height):
         for x in range(width):
-            at = y * bitmap.stride + x * channels
-            rgb += bytes(bitmap.buffer[at:at + 3])
+            for part in range(3):
+                total = 0
+                for v in range(fine):
+                    for u in range(fine):
+                        total += bitmap.buffer[(y * fine + v) * bitmap.stride + (x * fine + u) * channels + part]
+                rgb.append((2 * total + fine * fine) // (2 * fine * fine))
     pdf.close()
     return width, height, rgb.hex()
 
@@ -143,11 +298,11 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES:
+        for case in CASES + TEXT_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
-            width, height, rgb = picture(path)
+            width, height, rgb = picture(path, FINE if case in TEXT_CASES else 1)
             name, page, resources, content, extra, slack = case
             lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
                          'height: %d, rgb: %s },'

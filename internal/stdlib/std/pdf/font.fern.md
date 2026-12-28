@@ -8,7 +8,7 @@ The content of a page shows *strings*. A string is a list of codes, and the font
 
 `font_of(d, dict, budget)` reads the font dictionary `dict` of the document `d`. `plain()` is the font for a string with no font.
 
-A string of a simple font has one code for each byte. `values` has the value of each code, and `width(code)` gives the width of its glyph.
+A string of a simple font has one code for each byte. `values` has the value of each code, and `width(code)` gives the width of its glyph. `encoded` has the value that the encoding alone gives to each code. A program that draws the glyphs finds a glyph from that value.
 
 A string of a composite font has codes of one to four bytes. `length_at(b, at)` gives the length of the code at one place of a string, and `code_of` gives the code of those bytes. `value(n, code)` gives the value of a code, and `wide(code)` gives the width of its glyph.
 
@@ -437,6 +437,9 @@ pub struct Font {
   // The value of each of the 256 codes of a simple font.
   values: i32[],
   texts: string[],
+  // The value of each code from the encoding of a simple font only,
+  // with no character map.
+  encoded: i32[],
   // The widths of the codes of a simple font from `first`, and the width
   // of each other code.
   first: i32,
@@ -480,6 +483,16 @@ function table_of(name: string, base: string, usual: i32[]): i32[] {
     return SYMBOL;
   }
   return if (base == "ZapfDingbats") { DINGBATS } else { usual };
+}
+
+// The code of the code point `point` in `MacRomanEncoding`, or 0.
+pub function mac_code(point: i32): i32 {
+  for code in 32..256 {
+    if (point > 0 && MAC[code] == point) {
+      return code;
+    }
+  }
+  return 0;
 }
 
 // The values of a table of code points: a code with no character has the
@@ -613,7 +626,9 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
   let (named, third) = encoding_name(d, encoding);
   let start = Values { values: values_of(table_of(named, base, usual)), texts: [] };
   let (differences, fourth) = d.get_with_cost(encoding, "Differences");
-  let Values { values, texts } = start.with_differences(differences).with_maps(chars.maps);
+  let named_values = start.with_differences(differences);
+  let encoded = named_values.values;
+  let Values { values, texts } = named_values.with_maps(chars.maps);
   let (widths, other, fifth) = widths_of(d, dict, base);
   let (first_code, sixth) = d.get_with_cost(dict, "FirstChar");
   let font = Font {
@@ -621,6 +636,7 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     vertical: false,
     values: values,
     texts: texts,
+    encoded: encoded,
     first: read.int_of(first_code, 0).max(0).min(256),
     widths: widths,
     other: other,
@@ -715,7 +731,7 @@ function usual_width(o: pdf.Object): f64 {
 }
 
 // The font below the composite font `dict`, and the cost of the read.
-function below_of(d: read.Document, dict: pdf.Object): (pdf.Object, i64) {
+pub function below_of(d: read.Document, dict: pdf.Object): (pdf.Object, i64) {
   let (fonts, cost) = d.get_with_cost(dict, "DescendantFonts");
   if let pdf.List(all) = fonts {
     if (all.len() > 0) {
@@ -741,6 +757,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     vertical: name.ends_with("-V"),
     values: [],
     texts: [],
+    encoded: [],
     first: 0,
     widths: [],
     other: usual_width(usual),
@@ -768,6 +785,7 @@ pub function plain(): Font {
     vertical: false,
     values: values_of(WIN),
     texts: [],
+    encoded: values_of(WIN),
     first: 0,
     widths: [],
     other: 0.5,

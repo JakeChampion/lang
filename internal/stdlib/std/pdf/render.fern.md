@@ -1,6 +1,6 @@
 # The picture of a PDF page
 
-This module paints a page of a PDF file into pixels. `std/pdf/read` opens the file and gives the pages, and `std/vector` gives the coverage of each path.
+This module paints a page of a PDF file into pixels. `std/pdf/read` opens the file and gives the pages, and `std/vector` gives the coverage of each path. `std/pdf/font` reads the fonts, and `std/truetype` gives the outline of each glyph.
 
 ## Model
 
@@ -10,7 +10,9 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of the module.
 
-This module paints paths. It does not paint text, images, shadings or patterns: #21520 has those parts.
+`page_with(d, p, scale, known)` also gives the fonts that the module read. A caller gives them back for the next page, and the module does not read a font again.
+
+This module paints paths and text. It paints the text of a font whose program has TrueType outlines. It does not paint the text of each other font, and it does not paint images, shadings or patterns: #21520 has those parts.
 
 ## Contracts
 
@@ -24,10 +26,19 @@ This module paints paths. It does not paint text, images, shadings or patterns: 
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
+- The module paints the text of a font with a `FontFile2` stream, which is a font program with TrueType outlines. Text of each other font paints nothing, and the widths of that font still move the text after it.
+- A simple font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, finds a glyph from the character of a code. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
+- Each other simple font finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
+- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph.
+- A code with no glyph paints nothing, and the glyph 0 paints nothing.
+- A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
+- The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
+- The glyphs of one string are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
 - The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
+- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
@@ -73,8 +84,10 @@ import "std/f64";
 import "std/i32";
 import "std/option";
 import "std/pdf";
+import "std/pdf/font";
 import "std/pdf/read";
 import "std/result";
+import "std/truetype";
 import "std/vector";
 
 <<pictures>>
@@ -85,7 +98,11 @@ import "std/vector";
 
 <<paths>>
 
+<<fonts>>
+
 <<paints>>
+
+<<text>>
 
 <<content>>
 
@@ -382,6 +399,11 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
 
 ```fern
 <<the graphics state>>=
+// The text state. `face` is the index of the font in the fonts of the
+// module, and `scale` is the horizontal scale. `mode` is the text render
+// mode.
+struct Style { face: i32, size: f64, spacing: f64, word: f64, scale: f64, leading: f64, rise: f64, mode: i32 }
+
 // What `q` saves and `Q` gives back. `matrix` takes the units of the
 // content to pixels. The two alphas are from 0 to 255.
 struct Graphics {
@@ -394,6 +416,7 @@ struct Graphics {
   stroke_alpha: i32,
   pen: vector.Pen,
   clip: Clip,
+  style: Style,
 }
 
 function cap_of(n: f64): vector.Cap {
@@ -569,6 +592,183 @@ function (own t: Trace) traced(op: read.Operation): Trace {
 }
 ```
 
+### Fonts
+
+`std/pdf/font` reads the dictionary of a font: the lengths of its codes and the widths of its glyphs. A `Face` adds the font program, which has the outline of each glyph.
+
+A simple font finds the glyph of a code in one of two ways. A font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, uses the character that its encoding gives to the code. Each other font uses the code directly, in the symbol map of its program first.
+
+A code of a composite font is a character identifier. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
+
+```fern
+<<fonts>>=
+// A font of a document: what its dictionary gives, and its font program.
+// `glyphs` has the glyph of each code of a simple font. `map` has the
+// bytes of the `CIDToGIDMap` stream of a composite font.
+struct Face { font: font.Font, program: Option[truetype.Font], glyphs: i32[], map: u8[] }
+
+// The fonts of a document that the module read: the object number of
+// each, and the font. The first font is for text with no font.
+pub struct Fonts { numbers: i32[], faces: Face[] }
+
+// The fonts of no document.
+pub function fonts(): Fonts {
+  return Fonts { numbers: [-1], faces: [no_program(font.plain())] };
+}
+
+// The font `f` with no font program. Its text paints nothing.
+function no_program(own f: font.Font): Face {
+  return Face { font: f, program: None, glyphs: [], map: [] };
+}
+
+// The part of the budget that the search for the glyphs of a simple font
+// uses.
+const GLYPHS: i64 = 4096i64;
+
+// The font program of the font descriptor `descriptor`, and the cost of
+// the read. The module reads a program with TrueType outlines only.
+function program_of(d: read.Document, descriptor: pdf.Object): (Option[truetype.Font], i64) {
+  let search = read.entry_count(descriptor);
+  let pdf.Ref(number) = read.get(descriptor, "FontFile2") else {
+    return (None, search);
+  };
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  if let Ok(data) = stream {
+    if (data.codec == "") {
+      return (truetype.parse_program(data.bytes), search + cost);
+    }
+  }
+  return (None, search + cost);
+}
+
+// The character maps of a font program: a Unicode map, a Macintosh map
+// and a symbol map.
+struct Maps { unicode: boolean, mac: boolean, symbol: boolean }
+
+// The glyph of the code `code` in the symbol map of `p`, or 0. The codes
+// of such a map start at F000, at F100, at F200 or at 0.
+function symbol_glyph(p: truetype.Font, code: i32): i32 {
+  for start in [0xf000, 0xf100, 0xf200, 0] {
+    let g = p.glyph_in(3, 0, start + code);
+    if (g != 0) {
+      return g;
+    }
+  }
+  return 0;
+}
+
+// The glyph of the code `code`, whose encoding gives the value `point`.
+function named_glyph(p: truetype.Font, maps: Maps, code: i32, point: i32): i32 {
+  if (point <= 0 || point == font.UNKNOWN) {
+    return 0;
+  }
+  if (maps.unicode) {
+    return p.glyph(point);
+  }
+  if (maps.mac) {
+    let mac = font.mac_code(point);
+    return if (mac == 0) { 0 } else { p.glyph_in(1, 0, mac) };
+  }
+  return if (maps.symbol) { symbol_glyph(p, code) } else { 0 };
+}
+
+// The glyph of the code `code` of a font that uses its codes directly.
+function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
+  if (maps.symbol) {
+    return symbol_glyph(p, code);
+  }
+  if (maps.mac) {
+    return p.glyph_in(1, 0, code);
+  }
+  if (maps.unicode) {
+    return p.glyph(code);
+  }
+  return if (code < p.glyphs) { code } else { 0 };
+}
+
+// The glyph of each code of the simple font `f` in its program `p`.
+// `named` tells if the font uses the characters of its encoding.
+function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
+  let maps = Maps { unicode: p.cmap >= 0, mac: p.has_map(1, 0), symbol: p.has_map(3, 0) };
+  let out: i32[] = [];
+  for code in 0..256 {
+    out = out.append(if (named) { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
+  }
+  return out;
+}
+
+// Whether the simple font `dict` uses the characters of its encoding to
+// find its glyphs, and the cost of the read.
+function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (boolean, i64) {
+  let (flags, first) = d.get_with_cost(descriptor, "Flags");
+  let (encoding, second) = d.get_with_cost(dict, "Encoding");
+  let name = read.name_of(encoding);
+  return ((read.int_of(flags, 0) & 32) != 0 || name == "WinAnsiEncoding" || name == "MacRomanEncoding", first + second);
+}
+
+// The bytes of the `CIDToGIDMap` stream of the font `below`, and the cost
+// of the read. A font with no such stream has no bytes.
+function map_of(d: read.Document, below: pdf.Object): (u8[], i64) {
+  let search = read.entry_count(below);
+  let pdf.Ref(number) = read.get(below, "CIDToGIDMap") else {
+    return ([], search);
+  };
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  if let Ok(data) = stream {
+    return (data.bytes, search + cost);
+  }
+  return ([], search + cost);
+}
+
+// The composite font `f` of the dictionary `dict` with its program, and
+// `budget` less the cost of the read.
+function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget: i64): (Face, i64) {
+  let (below, first) = font.below_of(d, dict);
+  let (descriptor, second) = d.get_with_cost(below, "FontDescriptor");
+  let (program, third) = program_of(d, descriptor);
+  let (map, fourth) = map_of(d, below);
+  return (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth);
+}
+
+// The font of the dictionary `dict`, and `budget` less the cost of the
+// read. A font that the budget does not have has no program.
+function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
+  let (f, left) = font.font_of(d, dict, budget);
+  if (left < 0i64) {
+    return (no_program(f), left);
+  }
+  if (f.composite) {
+    return composite_face(d, dict, f, left);
+  }
+  let (descriptor, first) = d.get_with_cost(dict, "FontDescriptor");
+  let (program, second) = program_of(d, descriptor);
+  let Some(p) = program else {
+    return (no_program(f), left - first - second);
+  };
+  let (named, third) = is_named(d, dict, descriptor);
+  let glyphs = glyphs_of(p, f, named);
+  return (Face { font: f, program: Some(p), glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);
+}
+
+// The glyph of the code `code` in `c`, or 0 for a code with no glyph.
+function (c: Face) glyph(code: i64): i32 {
+  if (code < 0i64 || code > 65535i64) {
+    return 0;
+  }
+  let k = code as i32;
+  if (!c.font.composite) {
+    return if (k < c.glyphs.len()) { c.glyphs[k] } else { 0 };
+  }
+  if (!c.font.identity) {
+    return 0;
+  }
+  if (c.map.len() == 0) {
+    return k;
+  }
+  return if (2 * k + 1 < c.map.len()) { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
+}
+```
+
 ### Paints
 
 A *run* is the state of the module while it paints one page. `paint` gives the pixels of a mask their colour, and it takes the cost of the mask from the budget. The cost is in proportion to the rectangle of the mask, because `painted` looks at each pixel of that rectangle.
@@ -576,14 +776,15 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 ```fern
 <<paints>>=
 // The parts of the resources that the content names.
-struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object }
+struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object, fonts: pdf.Object }
 
 // The scope of the resources `resources`, and the cost of the read.
 function scope_of(d: read.Document, resources: pdf.Object): (Scope, i64) {
   let (objects, first) = d.get_with_cost(resources, "XObject");
   let (spaces, second) = d.get_with_cost(resources, "ColorSpace");
   let (states, third) = d.get_with_cost(resources, "ExtGState");
-  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states }, first + second + third);
+  let (fonts, fourth) = d.get_with_cost(resources, "Font");
+  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts }, first + second + third + fourth);
 }
 
 // The state of the module while it paints the content of one page.
@@ -602,6 +803,13 @@ struct Run {
   // The forms that the module is in.
   forms: i32[],
   budget: i64,
+  // The text matrix, and the text matrix at the start of the line.
+  text: vector.Matrix,
+  line: vector.Matrix,
+  // The glyphs of a text object that go into the clip at its end. Their
+  // points are pixels.
+  letters: vector.Path,
+  known: Fonts,
 }
 
 // The part of the budget that the mask `m` uses: 1 for each 16 pixels of
@@ -616,16 +824,16 @@ const EDGE: i64 = 16i64;
 
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
-  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known });
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
 function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let cost = cost_of(m);
   let next = painted(out, w, m, g.clip, c, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
 }
 
 // `r` after a fill of `path` with the rule `rule`.
@@ -699,6 +907,262 @@ function (own r: Run) shown(name: string): Run {
     r = r.clipped(path.transformed(m), rule_of(clip));
   }
   return r;
+}
+```
+
+### Text
+
+A text object is the content from `BT` to `ET`. The *text matrix* takes the units of the text to the units of the content. Each glyph moves that matrix by the width of the glyph. The module makes one path from the glyphs of each string, in the units of the content. It then fills or strokes that path as it does each other path.
+
+The text render mode tells what a string does: fill, stroke, the two, or nothing. The modes from 4 also add the glyphs to a path that becomes a clip at the end of the text object.
+
+```fern
+<<text>>=
+// The object number of the reference `o`, or -1.
+function number_of(o: pdf.Object): i32 {
+  if let pdf.Ref(number) = o {
+    return number;
+  }
+  return -1;
+}
+
+// `r` with the font `name` of its resources in its fonts, and the index
+// of that font. A name with no font gives the index 0.
+function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
+  let value = read.get(r.scope.fonts, name);
+  let number = number_of(value);
+  let search = read.entry_count(r.scope.fonts) + r.known.numbers.len() as i64;
+  if (number >= 0) {
+    for k in 0..r.known.numbers.len() {
+      if (r.known.numbers[k] == number) {
+        return (Run { ...r, budget: r.budget - search }, k);
+      }
+    }
+  }
+  let (dict, cost) = d.resolved_with_cost(value);
+  let pdf.Dict(_) = dict else {
+    return (Run { ...r, budget: r.budget - search - cost }, 0);
+  };
+  let (face, left) = face_of(d, dict, r.budget - search - cost);
+  let slot = r.known.faces.len();
+  return (Run { ...r, known: Fonts { numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+}
+
+// `r` with the text state `style`.
+function (own r: Run) with_style(style: Style): Run {
+  return Run { ...r, g: Graphics { ...r.g, style: style } };
+}
+
+// `r` after `Tf` sets the font `name` and the size `size`.
+function (own r: Run) with_face(d: read.Document, name: string, size: f64): Run {
+  let (next, slot) = r.loaded(d, name);
+  let style = Style { ...next.g.style, face: slot, size: size };
+  return next.with_style(style);
+}
+
+// The text state `s` after the operator `name` sets one of its numbers
+// to `n`.
+function (s: Style) with_number(name: string, n: f64): Style {
+  if (name == "Tc") {
+    return Style { ...s, spacing: n };
+  }
+  if (name == "Tw") {
+    return Style { ...s, word: n };
+  }
+  if (name == "Tz") {
+    return Style { ...s, scale: n * 0.01 };
+  }
+  if (name == "TL") {
+    return Style { ...s, leading: n };
+  }
+  if (name == "Ts") {
+    return Style { ...s, rise: n };
+  }
+  return Style { ...s, mode: if (n >= 0.0 && n < 8.0) { n as i32 } else { 0 } };
+}
+
+// `r` with the start of a new line at (x, y) from the start of the line
+// before.
+function (own r: Run) lined(x: f64, y: f64): Run {
+  let m = vector.translation(x, y).then(r.line);
+  return Run { ...r, text: m, line: m };
+}
+
+// `r` after an operator that moves the text.
+function (own r: Run) placed(op: read.Operation): Run {
+  let name = op.operator;
+  if (name == "Td") {
+    return r.lined(operand(op, 0), operand(op, 1));
+  }
+  if (name == "TD") {
+    let style = Style { ...r.g.style, leading: -operand(op, 1) };
+    return r.with_style(style).lined(operand(op, 0), operand(op, 1));
+  }
+  if (name == "Tm") {
+    let m = vector.Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
+    return Run { ...r, text: m, line: m };
+  }
+  let leading = r.g.style.leading;
+  return r.lined(0.0, -leading);
+}
+
+// The glyphs of the strings of one operator: their path in the units of
+// the content, the text matrix after the last glyph, and the part of the
+// budget that they use.
+struct Shown { path: vector.Path, text: vector.Matrix, cost: i64 }
+
+// The part of an em from the origin of a glyph of a vertical font down to
+// its baseline.
+const ABOVE: f64 = 0.88;
+
+// The matrix from the units of the program of `c` to the units of the
+// text, for a glyph with the width `w`.
+function shape_of(c: Face, t: Style, upem: i32, w: f64): vector.Matrix {
+  let unit = 1.0 / (upem as f64);
+  if (c.font.vertical) {
+    return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -0.5 * w * t.size * t.scale, f: t.rise - ABOVE * t.size };
+  }
+  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: 0.0, f: t.rise };
+}
+
+// The move of the text after a glyph with the width `w`. `word` is the
+// word spacing for that glyph.
+function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
+  if (c.font.vertical) {
+    return vector.translation(0.0, t.spacing + word - t.size);
+  }
+  return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
+}
+
+// `s` after the code `code` of `n` bytes in the font `c`. Each glyph
+// uses 1 of the budget, and 16 more for each verb of its outline.
+function (own s: Shown) with_code(c: Face, t: Style, n: i32, code: i64): Shown {
+  let Shown { path, text, cost } = s;
+  let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
+  let g = c.glyph(code);
+  if let Some(p) = c.program {
+    if (g > 0 && t.mode != 3) {
+      let outline = p.path(g);
+      cost += outline.verbs.len() as i64 * EDGE;
+      path = path.with_path(outline, shape_of(c, t, p.units_per_em, w).then(text));
+    }
+  }
+  let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
+  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64 };
+}
+
+// `s` after the string `b` in the font `c`. The string stops when its
+// cost is more than `most`.
+function (own s: Shown) with_string(c: Face, t: Style, b: [u8], most: i64): Shown {
+  let at = 0;
+  while (at < b.len() && s.cost <= most) {
+    let n = if (c.font.composite) { c.font.length_at(b, at) } else { 1 };
+    s = s.with_code(c, t, n, font.code_of(b[at:at + n]));
+    at += n;
+  }
+  return s;
+}
+
+// `r` after a paint of the glyphs `path` in the text render mode `mode`.
+function (own r: Run) inked(path: vector.Path, mode: i32): Run {
+  if (path.verbs.len() == 0) {
+    return r;
+  }
+  if (mode % 2 == 0) {
+    r = r.filled(path, vector.NonZero);
+  }
+  if (mode % 4 == 1 || mode % 4 == 2) {
+    r = r.stroked(path);
+  }
+  if (mode >= 4) {
+    let before = r.letters;
+    let m = r.g.matrix;
+    r = Run { ...r, letters: vector.path() };
+    r = Run { ...r, letters: before.with_path(path, m) };
+  }
+  return r;
+}
+
+// `r` after it shows `items`: each string, and each number that moves
+// the text back by a part of 1000 of the font size.
+function (own r: Run) lettered(items: [pdf.Object]): Run {
+  let t = r.g.style;
+  let c = r.known.faces[t.face];
+  let s = Shown { path: vector.path(), text: r.text, cost: 0i64 };
+  for item in items {
+    if let pdf.Text(b) = item {
+      s = s.with_string(c, t, b, r.budget);
+    } else {
+      let back = read.real(item) * 0.001 * t.size;
+      let move = if (c.font.vertical) { vector.translation(0.0, -back) } else { vector.translation(-back * t.scale, 0.0) };
+      s = Shown { ...s, text: move.then(s.text) };
+    }
+  }
+  let Shown { path, text, cost } = s;
+  let spent = Run { ...r, text: text, budget: r.budget - cost };
+  return spent.inked(path, t.mode);
+}
+
+// `r` after an operator that shows text.
+function (own r: Run) written(op: read.Operation): Run {
+  let name = op.operator;
+  if (name == "\"") {
+    let style = r.g.style.with_number("Tw", operand(op, 0)).with_number("Tc", operand(op, 1));
+    r = r.with_style(style);
+  }
+  if (name == "'" || name == "\"") {
+    let leading = r.g.style.leading;
+    r = r.lined(0.0, -leading);
+  }
+  let last = op.operands[op.operands.len() - 1];
+  if let pdf.List(items) = last {
+    return r.lettered(items);
+  }
+  return r.lettered([last]);
+}
+
+// `r` at the end of a text object. The glyphs of the clip modes go into
+// the clip.
+function (own r: Run) ended(): Run {
+  let letters = r.letters;
+  if (letters.verbs.len() == 0) {
+    return r;
+  }
+  let rest = Run { ...r, letters: vector.path() };
+  return rest.clipped(letters, vector.NonZero);
+}
+
+const SHOWS: string[] = ["Tj", "TJ", "'", "\""];
+
+const MOVES: string[] = ["Td", "TD", "Tm", "T*"];
+
+const STYLES: string[] = ["Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
+
+// Whether `name` is an operator of text.
+function is_text(name: string): boolean {
+  return SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf";
+}
+
+// `r` after the operator of text `op`.
+function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
+  let name = op.operator;
+  if (SHOWS.contains(name)) {
+    return r.written(op);
+  }
+  if (MOVES.contains(name)) {
+    return r.placed(op);
+  }
+  if (STYLES.contains(name)) {
+    let style = r.g.style.with_number(name, operand(op, 0));
+    return r.with_style(style);
+  }
+  if (name == "Tf") {
+    return r.with_face(d, read.name_of(op.operands[0]), operand(op, 1));
+  }
+  if (name == "BT") {
+    return Run { ...r, text: vector.identity(), line: vector.identity(), letters: vector.path() };
+  }
+  return r.ended();
 }
 ```
 
@@ -864,9 +1328,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget };
+  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known };
 }
 
 // `r` after an operator of the pen.
@@ -934,15 +1398,15 @@ function sets_color(name: string): boolean {
 
 // The operators that need six operands, and those that need four, three,
 // two and one.
-const SIX: string[] = ["c", "cm"];
+const SIX: string[] = ["c", "cm", "Tm"];
 
 const FOUR: string[] = ["re", "v", "y", "k", "K"];
 
-const THREE: string[] = ["rg", "RG"];
+const THREE: string[] = ["rg", "RG", "\""];
 
-const TWO: string[] = ["m", "l", "d"];
+const TWO: string[] = ["m", "l", "d", "Tf", "Td", "TD"];
 
-const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN"];
+const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN", "Tj", "TJ", "'", "Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // The count of the operands that the operator `name` needs.
 function needs(name: string): i32 {
@@ -992,6 +1456,9 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
   }
   if (sets_color(name)) {
     return r.tinted(d, op);
+  }
+  if (is_text(name)) {
+    return r.typed(d, op);
   }
   return r.drawn(d, op);
 }
@@ -1083,12 +1550,20 @@ function first_state(m: vector.Matrix): Graphics {
     stroke_alpha: 255,
     pen: vector.pen(1.0),
     clip: Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } },
+    style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
+  let (picture, _) = page_with(d, p, scale, fonts())?;
+  return Ok(picture);
+}
+
+// As `page`, with the fonts `known` that the module read before. Also the
+// fonts after the page.
+pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
   let content = d.contents(p)?;
   let Some(view) = view_of(p, scale) else {
     return Err(read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false });
@@ -1106,9 +1581,13 @@ pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, r
     scope: scope,
     forms: [],
     budget: d.limit as i64 - cost,
+    text: vector.identity(),
+    line: vector.identity(),
+    letters: vector.path(),
+    known: known,
   };
   let done = interpreted(d, start, content);
-  return Ok(Picture { width: view.width, height: view.height, rgba: done.out });
+  return Ok((Picture { width: view.width, height: view.height, rgba: done.out }, done.known));
 }
 ```
 

@@ -265,6 +265,25 @@ function test_paths(): test.TestOutcome {
   ]);
 }
 
+// `with_path` adds the verbs of a path and its moved points to the end of
+// a path. The path that it adds stays as it was.
+function test_with_path(): test.TestOutcome {
+  let square = vector.path().rect(0.0, 0.0, 1.0, 1.0);
+  let two = vector.path().rect(0.0, 0.0, 2.0, 1.0).with_path(square, vector.scaling(2.0, 2.0).then(vector.translation(3.0, 1.0)));
+  let numbers = "";
+  for n in two.points {
+    numbers += (n as i32).to_string() + " ";
+  }
+  let alone = vector.path().with_path(square, vector.identity());
+  return all_of([
+    test.assert_eq(two.verbs.len(), 10),
+    test.assert_eq(numbers, "0 0 2 0 2 1 0 1 3 1 5 1 5 3 3 3 "),
+    test.assert_eq(levels(vector.fill(two, vector.NonZero, ALL)), "255 255 0 0 0 / 0 0 0 255 255 / 0 0 0 255 255"),
+    test.assert_eq(square.points.len(), 8),
+    test.assert_eq(alone.verbs.len() == square.verbs.len() && alone.points.len() == 8, true),
+  ]);
+}
+
 // A path that the module cannot read gives a mask with no pixels, and so
 // does a rectangle with no pixels.
 function test_unreadable(): test.TestOutcome {
@@ -753,6 +772,7 @@ function main(): i32 {
   r = r.it("curves", test_curves);
   r = r.it("transforms", test_matrix);
   r = r.it("the points of a path", test_paths);
+  r = r.it("a path at the end of a path", test_with_path);
   r = r.it("a path that the module cannot read", test_unreadable);
   r = r.it("a line of almost no height", test_thin);
   r = r.it("curves that are made to cost much", test_cost);
