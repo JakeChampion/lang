@@ -226,6 +226,59 @@ function up_rows(data: [u8], row: i32): u8[] {
 // are the objects 1 to 3 in the object stream 5, and the content is the
 // stream 4. With `predictor`, the cross-reference stream has the PNG
 // predictor Up.
+// The cost of a read is the count of the bytes that the reader read, and
+// 1 more.
+function test_costs(): Result[test.TestOutcome, test.TestOutcome] {
+  let wide = " ".repeat(500);
+  let m = one_page().object(5, "6 0 R").object(6, "[" + wide + "1]").object(7, "(" + wide + ")").object(8, "8 0 R");
+  m = m.object(9, "<< /A 6 0 R /B 2 >>").stream(10, "", wide.as_bytes()).stream(11, "/Filter /FlateDecode", wide.as_bytes()).object(12, "[1 2 (" + wide);
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let packed = opened(packed_file(false))?;
+  let cost = (number: i32) => d.object_with_cost(number).1.to_string();
+  let (value, hops) = d.resolved_with_cost(pdf.Ref(5));
+  let (same, none) = d.resolved_with_cost(pdf.Int(3i64));
+  let (loop_end, loop_cost) = d.resolved_with_cost(pdf.Ref(8));
+  let (found, search) = d.get_with_cost(pdf.Ref(9), "A");
+  let (lost, lost_cost) = d.get_with_cost(pdf.Ref(9), "C");
+  let (data, stream_cost) = d.stream_with_cost(10, 1000);
+  let (bad, bad_cost) = d.stream_with_cost(11, 1000);
+  let (not_stream, other_cost) = d.stream_with_cost(7, 1000);
+  let zeros = deflate.zlib_compress(" ".repeat(5000).bytes(), 6);
+  let m2 = one_page().stream(5, "/Filter /FlateDecode", zeros).stream(6, "/Filter 7 0 R", zeros).object(7, wide + "/FlateDecode");
+  m2 = m2.stream(8, "/Filter /FlateDecode /DecodeParms << /Predictor 2 /BitsPerComponent 4 >>", zeros).marked(9).text("9 0 obj\n<< /Length 9999 >>\nstream\n" + wide + "endstream\nendobj\n");
+  let d2 = opened(m2.table("/Root 1 0 R"))?;
+  let base = d2.object_with_cost(5).1 + zeros.len() as i64;
+  let step = (number: i32, limit: i32) => (d2.stream_with_cost(number, limit).1 - base).to_string();
+  return Ok(all_of([
+    // The header of an object has 8 bytes.
+    test.assert_eq(cost(5) + " " + cost(6) + " " + cost(7), "14 512 511"),
+    test.assert_eq(cost(0) + " " + cost(99) + " " + cost(-1), "1 1 1"),
+    // An object with no end costs the bytes to the point where the reader
+    // stopped.
+    test.assert_eq(d.object_with_cost(12).1 > 500i64 && shown(d.object(12)) == "null", true),
+    test.assert_eq(packed.object_with_cost(2).1, 42i64),
+    test.assert_eq(shown(value).len().to_string() + " " + hops.to_string(), "3 526"),
+    test.assert_eq(shown(same) + " " + none.to_string(), "3 0"),
+    test.assert_eq(shown(loop_end) + " " + loop_cost.to_string(), "null 448"),
+    // The search in a dictionary costs 1 for each entry.
+    test.assert_eq(shown(found).len().to_string() + " " + search.to_string(), "3 542"),
+    test.assert_eq(shown(lost) + " " + lost_cost.to_string(), "null 30"),
+    // A stream costs its object and its bytes before the filters.
+    test.assert_eq(data.is_ok().to_string() + " " + stream_cost.to_string(), "true 536"),
+    test.assert_eq(bad.is_err().to_string() + " " + bad_cost.to_string(), "true 556"),
+    test.assert_eq(not_stream.is_err().to_string() + " " + other_cost.to_string(), "true 511"),
+    // Each filter costs the bytes that it made, also when the output is
+    // above the limit, and when the predictor gives an error.
+    test.assert_eq(step(5, 10000) + " " + step(5, 100) + " " + d2.stream_with_limit(5, 100).is_err().to_string(), "5000 100 true"),
+    test.assert_eq(step(8, 10000) + " " + d2.stream(8).is_err().to_string(), "5054 true"),
+    // A filter that is a reference costs the bytes of its object.
+    test.assert_eq(step(6, 10000), "5514"),
+    // A stream with a length that is not correct costs the search for its
+    // end.
+    test.assert_eq(d2.stream_with_cost(9, 10000).1 > 1000i64, true),
+  ]));
+}
+
 function packed_file(predictor: boolean): u8[] {
   return packed_file_with(predictor, [0, 1, 2]);
 }
@@ -767,6 +820,7 @@ function main(): i32 {
   let r = test.new("std/pdf/read");
   r = r.it("each kind of object reads", () => settled(test_syntax()));
   r = r.it("references resolve, and a missing object is null", () => settled(test_objects()));
+  r = r.it("the cost of a read", () => settled(test_costs()));
   r = r.it("a file of std/pdf reads back", () => settled(test_written_file()));
   r = r.it("a cross-reference stream and an object stream", () => settled(test_cross_reference_stream()));
   r = r.it("a second save replaces, frees and adds objects", () => settled(test_updates()));

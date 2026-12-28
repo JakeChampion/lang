@@ -1,0 +1,78 @@
+// Fills and strokes paths with std/vector. `masks RUNS` prints one line
+// for each shape: `ok`, the sum of the coverage of its mask, and the least
+// time in nanoseconds of RUNS masks. The time has no part for the path,
+// which the program makes one time. bench/vector/rust makes the same
+// masks, and scripts/bench-vector runs the two.
+import "std/clock";
+import "std/f64";
+import "std/vector";
+
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// A circle of four cubic curves with the radius `r` and the centre (c, c).
+function circle(c: f64, r: f64): vector.Path {
+  let k = r * 0.5522847498;
+  return vector.path().move_to(c + r, c).cubic_to(c + r, c + k, c + k, c + r, c, c + r).cubic_to(c - k, c + r, c - r, c + k, c - r, c).cubic_to(c - r, c - k, c - k, c - r, c, c - r).cubic_to(c + k, c - r, c + r, c - k, c + r, c).close();
+}
+
+// 200 lines between points of a circle, which cross many times.
+function star(): vector.Path {
+  let p = vector.path().move_to(0.0, 0.0);
+  for i in 0..200 {
+    let t = i as f64 * 0.7;
+    p = p.line_to(300.0 + 290.0 * t.cos(), 300.0 + 290.0 * t.sin());
+  }
+  return p.close();
+}
+
+// The mask of `p` in a square of `size` pixels: its fill for a pen of no
+// width, and the stroke of the pen for the other pens.
+function mask_of(p: vector.Path, pen: vector.Pen, size: i32): vector.Mask {
+  let within = vector.Region { left: 0, top: 0, width: size, height: size };
+  if (pen.width == 0.0) {
+    return vector.fill(p, vector.NonZero, within);
+  }
+  return vector.stroke(p, pen, vector.identity(), within);
+}
+
+function report(p: vector.Path, pen: vector.Pen, size: i32, runs: i32): void {
+  let least = 0i64;
+  let sum = 0i64;
+  for run in 0..runs {
+    let start = clock.monotonic_nanos();
+    let m = mask_of(p, pen, size);
+    let spent = clock.monotonic_nanos() - start;
+    least = if (run == 0) { spent } else { least.min(spent) };
+    sum = 0i64;
+    for v in m.coverage {
+      sum += v as i64;
+    }
+  }
+  print("ok " + sum.to_string() + " " + least.to_string());
+}
+
+function main(): i32 {
+  let argv = args();
+  let runs = if (argv.len() > 1) { count_of(argv[1]) } else { 1 };
+  let none = vector.pen(0.0);
+  let round = vector.Pen { width: 4.0, cap: vector.RoundCap, join: vector.RoundJoin, miter_limit: 4.0, dashes: [], phase: 0.0 };
+  let dashes = vector.Pen { width: 3.0, cap: vector.Butt, join: vector.Miter, miter_limit: 4.0, dashes: [10.0, 5.0], phase: 0.0 };
+  report(vector.path().rect(0.5, 0.5, 599.0, 599.0), none, 600, runs);
+  report(circle(300.0, 290.0), none, 600, runs);
+  report(circle(12.0, 10.5), none, 24, runs);
+  report(star(), none, 600, runs);
+  report(circle(300.0, 290.0), round, 600, runs);
+  report(circle(12.0, 10.5), vector.pen(1.5), 24, runs);
+  report(star(), vector.Pen { width: 2.0, cap: vector.Butt, join: vector.Miter, miter_limit: 4.0, dashes: [], phase: 0.0 }, 600, runs);
+  report(circle(300.0, 290.0), dashes, 600, runs);
+  return 0;
+}

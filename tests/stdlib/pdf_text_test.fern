@@ -1,7 +1,9 @@
 // Tests of std/pdf/text: the lines and the spaces of a page, the encodings
 // and the character maps of fonts, the graphics state, forms, and content
 // that is made to cost much.
+import "std/deflate";
 import "std/fuzz";
+import "std/hex";
 import "std/option";
 import "std/pdf/read";
 import "std/pdf/text";
@@ -271,6 +273,56 @@ function test_hostile(): test.TestOutcome {
 
 // Opens the bytes and reads the text of its first pages. A file of any
 // bytes must give a result.
+// A page that shows one letter in each of 20 fonts, and then `z`. Each
+// font is an object with the keys `keys`.
+function many_fonts(keys: string): Made {
+  let names = "";
+  let content = "BT ";
+  for k in 0..20 {
+    names += "/F" + k.to_string() + " " + (10 + k).to_string() + " 0 R ";
+    content += "/F" + k.to_string() + " 10 Tf (a) Tj ";
+  }
+  let m = one_page("/Font << " + names + ">>", content + "(z) Tj ET");
+  for k in 0..20 {
+    m = m.object(10 + k, "<< /Type /Font " + keys + " >>");
+  }
+  return m;
+}
+
+// The count of the letters of the text of `m` for a large budget and for
+// a small one.
+function lengths(m: Made, large: i32, small: i32): string {
+  return text_with(m, large).len().to_string() + " " + (text_with(m, small).len() < 21).to_string();
+}
+
+// A read of an indirect object uses the budget for the bytes of the
+// object. A read of a stream also uses it for the bytes of the stream, and
+// for the bytes that each filter made.
+function test_read_budget(): test.TestOutcome {
+  let wide = " ".repeat(1000);
+  let simple = "/Subtype /Type1 /BaseFont /Helvetica ";
+  let composite_keys = "/Subtype /Type0 /Encoding /Identity-H /DescendantFonts [5 0 R]";
+  let below = many_fonts(composite_keys).object(5, "<<" + wide + "/DW 500 >>");
+  let forms = one_page("/XObject << /X 6 0 R >>", "/X Do ".repeat(20) + "BT /F1 10 Tf (z) Tj ET").stream(6, "/Subtype /Form /Matrix 7 0 R", "").object(7, "[1 0 0 1 0 0" + wide + "]");
+  let bomb = hex.encode(deflate.zlib_compress(" ".repeat(50000).bytes(), 6));
+  let bombs = one_page("/XObject << /X 6 0 R >>", "/X Do ".repeat(20) + "BT /F1 10 Tf (z) Tj ET").stream(6, "/Subtype /Form /Filter [/ASCIIHexDecode /FlateDecode] /DecodeParms [null << /Predictor 2 /BitsPerComponent 4 >>]", bomb);
+  return all_of([
+    // The widths of each font are an array of 1000 bytes.
+    test.assert_eq(lengths(many_fonts(simple + "/FirstChar 97 /Widths 5 0 R").object(5, "[" + wide + "500]"), 100000, 12000), "21 true"),
+    // An encoding of 1000 bytes.
+    test.assert_eq(lengths(many_fonts(simple + "/Encoding 5 0 R").object(5, "<<" + wide + "/BaseEncoding /WinAnsiEncoding >>"), 100000, 12000), "21 true"),
+    // A character map of 2000 bytes that does not decode.
+    test.assert_eq(lengths(many_fonts(simple + "/ToUnicode 5 0 R").stream(5, "/Filter /FlateDecode", "x".repeat(2000)), 200000, 30000), "21 true"),
+    // A font below a composite font with 1000 bytes. Each letter of this
+    // font is the replacement character, which has 3 bytes.
+    test.assert_eq(text_with(below, 100000).len().to_string() + " " + (text_with(below, 12000).len() < 63).to_string(), "63 true"),
+    // A form whose matrix has 1000 bytes, 20 times.
+    test.assert_eq(text_with(forms, 100000) + " " + text_with(forms, 30000), "z "),
+    // A form whose 300 bytes make 50000 bytes, and then give an error.
+    test.assert_eq(text_with(bombs, 2000000) + " " + text_with(bombs, 200000), "z "),
+  ]);
+}
+
 function check_text(bytes: u8[]): test.TestOutcome {
   if let Ok(d) = read.open_with(bytes, read.Options { ...read.options(), limit: 65536 }) {
     let known = text.fonts();
@@ -322,6 +374,7 @@ function main(): i32 {
   r = r.it("forms", test_forms);
   r = r.it("an inline image", test_inline_image);
   r = r.it("content that is made to cost much", test_hostile);
+  r = r.it("the budget of a read", test_read_budget);
   r = r.it("the fonts of a page stay for the next page", test_known_fonts);
   let seeds = [
     (one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf [(He) -300 (llo)] TJ T* (a) ' ET q 1 0 0 1 5 5 cm /X Do Q").object(5, HELVETICA).text + "trailer\n<< /Root 1 0 R >>\n").bytes(),
