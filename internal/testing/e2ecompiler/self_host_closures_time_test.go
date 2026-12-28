@@ -142,6 +142,33 @@ func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that changes one array N times must grow with
+// N, not with the square of N. Each change reads the result of the one before.
+func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
+	for name, update := range map[string]string{
+		"append": "  xs = xs.append(k + %d);\n",
+		"with":   "  xs = xs.with(0, k + %d);\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			program := func(updates int) string {
+				var b strings.Builder
+				b.WriteString("@noinline\nfunction pick(k: i32, xs: i32[]): i32 {\n")
+				for i := range updates {
+					fmt.Fprintf(&b, update, i)
+				}
+				b.WriteString("  return xs[0] + xs.len();\n}\n")
+				b.WriteString("function main(): i32 {\n  return pick(args().len(), [1, 2]) % 100;\n}\n")
+				return b.String()
+			}
+			const updates = 500
+			short, long := compileGrowth(t, program, updates)
+			if long > 8*short {
+				t.Errorf("%d updates take %v and %d updates take %v: the time grows faster than the count", updates, short, 4*updates, long)
+			}
+		})
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
