@@ -105,6 +105,10 @@ lowered function it:
    moves each pure integer computation in a loop whose operands do not
    change in the loop to the one block that enters the loop
    (`ssa.hoisted_invariants`). A computation of constants only stays. A
+   lane operation with no effect moves in the same way (`ssa.pure_lane`):
+   a splat, the replace of one lane, the arithmetic and a swizzle are
+   examples. A lane value of constants moves also, because it takes more
+   than one instruction to make. A
    length that the loop head loads moves with a binary computation that
    reads it, when nothing in the loop can change a length. A load of a
    field of a record or of a tuple can move too, when the record comes from

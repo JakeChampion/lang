@@ -12,6 +12,7 @@ import "../coreutils/lib/filetype";
 import "../coreutils/lib/bre";
 import "../coreutils/lib/fnmatch";
 import "std/clock";
+import "std/terminal";
 
 const EXIT_DIFFER: i32 = 1;
 
@@ -3602,7 +3603,7 @@ function colors_on(cfg: Cfg): boolean {
   if (cfg.color == COLOR_ALWAYS) {
     return true;
   }
-  if (cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !isatty(1))) {
+  if (cfg.color != COLOR_AUTO || !cfg.presume_output_tty && (cfg.paginate || !terminal.is_terminal(1))) {
     return false;
   }
   return match (env("TERM")) {

@@ -7,22 +7,23 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
-const setWindowSizeSource = `function main(): i32 {
-    match (window_size(0)) {
+const setWindowSizeSource = `import "std/terminal";
+function main(): i32 {
+    match (terminal.size(0)) {
         Err(_) => { return 10; },
         Ok(ws) => { if (ws.rows != (24 as i64) || ws.cols != (80 as i64)) { return 11; } }
     }
-    match (set_window_size(0, 40, 100)) { Err(_) => { return 12; }, Ok(_) => {} }
-    match (window_size(0)) {
+    match (terminal.set_size(0, 40, 100)) { Err(_) => { return 12; }, Ok(_) => {} }
+    match (terminal.size(0)) {
         Err(_) => { return 13; },
         Ok(ws) => { if (ws.rows != (40 as i64) || ws.cols != (100 as i64)) { return 14; } }
     }
-    match (set_window_size(1, 40, 100)) { Ok(_) => { return 15; }, Err(_) => {} }
+    match (terminal.set_size(1, 40, 100)) { Ok(_) => { return 15; }, Err(_) => {} }
     return 0;
 }
 `
@@ -116,9 +117,9 @@ func TestInterpSetWindowSize(t *testing.T) {
 }
 
 func TestWASMSetWindowSizeRefused(t *testing.T) {
-	prog, err := parser.Parse(setWindowSizeSource)
+	prog, _, err := modload.LoadSource(setWindowSizeSource)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)

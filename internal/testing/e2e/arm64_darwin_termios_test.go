@@ -16,10 +16,11 @@ func TestArm64DarwinTermios(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "termios.fern")
-	prog := `import "std/i64";
+	prog := `import "std/terminal";
+import "std/i64";
 
 function main(): i32 {
-  match (termios_get(0)) {
+  match (terminal.attributes(0)) {
     Err(_) => { return 10; },
     Ok(t) => {
       let line: string = "";
@@ -30,9 +31,9 @@ function main(): i32 {
       }
       print(line);
       let off: i64[] = t.with(3, t[3] & (0 - 1 - 8)).with(24, 300 as i64).with(25, 300 as i64);
-      match (termios_set(0, 1, off)) { Err(_) => { return 11; }, Ok(_) => {} }
-      match (termios_set(0, 1, [1 as i64])) { Ok(_) => { return 12; }, Err(_) => {} }
-      match (set_window_size(0, 33, 77)) { Err(_) => { return 13; }, Ok(_) => {} }
+      match (terminal.set_attributes(0, 1, off)) { Err(_) => { return 11; }, Ok(_) => {} }
+      match (terminal.set_attributes(0, 1, [1 as i64])) { Ok(_) => { return 12; }, Err(_) => {} }
+      match (terminal.set_size(0, 33, 77)) { Err(_) => { return 13; }, Ok(_) => {} }
       match (stdin().set_extproc(true)) { Err(_) => { return 14; }, Ok(_) => {} }
       return 0;
     }

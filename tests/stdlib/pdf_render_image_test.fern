@@ -3,12 +3,14 @@
 // with damage.
 import "std/hex";
 import "std/i32";
+import "std/jpeg";
 import "std/option";
 import "std/pdf/read";
 import "std/pdf/render";
 import "std/result";
 import "std/string";
 import "std/test";
+import "./image_vectors";
 import "./pdf_render_image_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -207,6 +209,52 @@ function test_not_read(): test.TestOutcome {
   ]);
 }
 
+// Paints the JPEG file `file` of 16 by 16 pixels on a page of 16 by 16
+// units, with the colour space `space`. The result is "" when the pixels
+// have the levels of `want`, or what is wrong. `want` has `parts` bytes
+// for each pixel, and a pixel with one byte is gray.
+function jpeg_page(file: [u8], space: string, want: [u8], parts: i32): string {
+  let digits = hex.encode(file);
+  let object = "<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace " + space + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /DCTDecode] >>\nstream\n" + digits + ">\nendstream";
+  let Some(p) = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [object]), read.LIMIT) else {
+    return "no picture";
+  };
+  if (p.width != 16 || p.height != 16 || want.len() != 256 * parts) {
+    return "size";
+  }
+  for i in 0..256 {
+    for c in 0..3 {
+      if (p.rgba[4 * i + c] != want[parts * i + c % parts]) {
+        return f"pixel {i} of {space}";
+      }
+    }
+  }
+  return "";
+}
+
+// A JPEG file gives its samples to an image whose colour space has a
+// different count of components. A gray file gives gray pixels to an RGB
+// space, and a file with three components gives its reds to a gray space.
+function test_jpeg_spaces(): test.TestOutcome {
+  let Ok(gray) = jpeg.decode_pixels(image_vectors.jpeg_gray(), 256i64) else {
+    return test.fail("the gray file");
+  };
+  let Ok(colour) = jpeg.decode_pixels(image_vectors.jpeg_base444(), 256i64) else {
+    return test.fail("the colour file");
+  };
+  let reds: u8[] = [];
+  for i in 0..256 {
+    reds = reds.append(colour.bytes[3 * i]);
+  }
+  let got = [
+    jpeg_page(image_vectors.jpeg_gray(), "/DeviceGray", gray.bytes, 1),
+    jpeg_page(image_vectors.jpeg_gray(), "/DeviceRGB", gray.bytes, 1),
+    jpeg_page(image_vectors.jpeg_base444(), "/DeviceRGB", colour.bytes, 3),
+    jpeg_page(image_vectors.jpeg_base444(), "/DeviceGray", reds, 1),
+  ];
+  return test.assert_eq(got.join("|") + f" {gray.channels} {colour.channels}", "||| 1 3");
+}
+
 // A file with an image and a soft mask gives a picture when each of its
 // bytes has a different value.
 function test_changed(): test.TestOutcome {
@@ -236,6 +284,7 @@ function main(): i32 {
   r = r.it("an image with more samples than pixels", test_smaller);
   r = r.it("the budget of an image", test_budget);
   r = r.it("images that the module does not read", test_not_read);
+  r = r.it("a JPEG file in each colour space", test_jpeg_spaces);
   r = r.it("a file with a changed byte", test_changed);
   return r.finish();
 }

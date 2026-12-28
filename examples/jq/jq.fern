@@ -5,6 +5,7 @@ import "std/array";
 import "std/io";
 import "std/json";
 import "std/string";
+import "std/terminal";
 import "./eval";
 import "./filter";
 import "./input";
@@ -522,7 +523,7 @@ function main(): i32 {
     return runtests.run(o.library, o.test_args);
   }
   if (!o.have_program) {
-    if (isatty(0) && isatty(1)) {
+    if (terminal.is_terminal(0) && terminal.is_terminal(1)) {
       eprint_raw(usage(o.progname, true));
       return 2;
     }

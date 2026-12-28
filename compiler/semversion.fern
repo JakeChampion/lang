@@ -225,7 +225,7 @@ function shape(f: ssasem.Func, ix: Index, hp: i32): Shape {
   if (exits.len() == 0 || util.index_of_i32(exits, h.preds[1 - back]) >= 0 || size(g, at, all) > MAX_INSTS || !captures_inside(g, ix, all)) {
     return no_shape();
   }
-  let s = Shape { ok: true, head: h.id, entry: h.preds[1 - back], latch: h.preds[back], exits: exits, counters: [], blocks: in_order(g, all) };
+  let s = Shape { ok: true, head: h.id, entry: h.preds[1 - back], latch: h.preds[back], exits: exits, counters: [], blocks: in_order(g, at, all) };
   return Shape { ...s, counters: counters_of(f, ix, s, back) };
 }
 
@@ -414,11 +414,14 @@ function range_of(c: Counter): Range {
 }
 
 // The ids in the order of their blocks, so the copy keeps the layout of the loop.
-function in_order(g: ssa.SFunc, ids: i32[]): i32[] {
+function in_order(g: ssa.SFunc, at: i32[], ids: i32[]): i32[] {
   let out: i32[] = [];
-  for b in g.blocks {
-    if (util.index_of_i32(ids, b.id) >= 0) {
-      out = out.append(b.id);
+  for id in ids {
+    let k = out.len();
+    out = out.append(id);
+    while (k > 0 && at[out[k - 1]] > at[id]) {
+      out = out.with(k, out[k - 1]).with(k - 1, id);
+      k -= 1;
     }
   }
   return out;

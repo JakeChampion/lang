@@ -32,7 +32,7 @@ function free_frame(own f: draw.Frame): void {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
+  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], crossed: 1000, doomed: -1, scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -220,6 +220,32 @@ function test_free(): test.TestOutcome {
   return test.assert_eq("[" + long + "] " + same(got[0], look.outline()) + " " + same(got[1], look.ink()) + " " + same_box.to_string() + " " + (left.x > 0 && left.x + left.w < right.x && right.x + right.w < W).to_string(), "[] true true true true");
 }
 
+// A ROM of the person has a cross at the end of its row, and the row that
+// asks to delete its ROM has a red outline. The rows of the app have no
+// cross.
+function test_cross(): test.TestOutcome {
+  let v = ui.View { ...view(ui.LIBRARY), rows: ["DEMO", "ATTACK-ON-VOXELBURG", "DELETE MY-GAME?"], details: ["", "", "TAP HERE - SAVES GO TOO"], crossed: 1, doomed: 2 };
+  let f = frame(W, H);
+  defer free_frame(f);
+  ui.render(f, v);
+  if let Some(dir) = env("GB_UI_PNG") {
+    let saved = testkit.save_png(f, dir + "/cross.png");
+  }
+  let got = "";
+  for k in 0..3 {
+    let c = ui.cross_rect(ui.row_rect(W, H, 0, 0, k));
+    let dots = 0;
+    for y in c.y + 8..c.y + c.h - 8 {
+      for x in c.x + 4..c.x + c.w - 8 {
+        dots += if (f.pixel(x, y) == look.muted()) { 1 } else { 0 };
+      }
+    }
+    got += (dots > 0).to_string() + " ";
+  }
+  let last = ui.row_rect(W, H, 0, 0, 2);
+  return test.assert_eq(got + same(f.pixel(last.x + last.w / 2, last.y + 1), look.red()), "false true true true");
+}
+
 // The settings have a row for the sound and a row for the shades.
 function test_settings(): test.TestOutcome {
   let sound = arcade.sound_row(W, H);
@@ -297,6 +323,7 @@ function main(): i32 {
   r = r.it("the rows of the list", test_rows);
   r = r.it("a list that moved", test_library_scrolled);
   r = r.it("the free games", test_free);
+  r = r.it("the cross of a row", test_cross);
   r = r.it("the settings", test_settings);
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);

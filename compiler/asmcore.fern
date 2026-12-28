@@ -15,6 +15,7 @@ import "./ssa_lift";
 import "./physicalbody";
 import "./ssaprepare";
 import "./rcmemo";
+import "./valueclass";
 import "std/envflag";
 import "std/string";
 import "std/worker";
@@ -518,9 +519,9 @@ function float_mask_of(r: irtables.LowerResult): string {
     mask += slot_class(r, p);
   }
   let res = "x";
-  if (r.result_kind == irtables.result_f64()) {
+  if (r.result_kind == valueclass.Float) {
     res = "f";
-  } else if (r.result_kind == irtables.result_v128()) {
+  } else if (r.result_kind == valueclass.Lane) {
     res = "v";
   }
   if (res == "x" && !util.contains(mask, "f") && !util.contains(mask, "v")) {

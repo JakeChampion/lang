@@ -3,6 +3,7 @@ import "std/i64";
 import "std/io";
 import "std/rand";
 import "std/clock";
+import "std/terminal";
 
 function kind(e: IoError): string {
   match (e) {
@@ -57,7 +58,7 @@ function main(): i32 {
       Ok(_) => { print("clock_set: ok"); },
       Err(e) => { print("clock_set: " + kind(e)); }
     }
-    print(f"isatty(0): {isatty(0)}");
+    print(f"isatty(0): {terminal.is_terminal(0)}");
     print(f"poll none: {poll([], 0)}");
     print(f"wasm: {wasm_timer_pollable(5i64)} {wasm_block(3)} {wasm_poll([1])} {wasm_pollable_drop(3)}");
     let m: i64 = __heap_mark();

@@ -22,6 +22,7 @@ import "./gz";
 import "./layout";
 import "./zopfli";
 import "std/clock";
+import "std/terminal";
 
 const S_IFMT: u32 = 61440u32;
 
@@ -1092,7 +1093,7 @@ enum Dest {
 function destination(r: Run, src: Source, h: gz.Header): Result[Dest, gz.Fail] {
   let o = r.o;
   if (src.st.is_none() || o.pipeout) {
-    if (o.decode == 0 && !o.force && isatty(1)) {
+    if (o.decode == 0 && !o.force && terminal.is_terminal(1)) {
       return Err(gz.Fail { why: "trying to write compressed data to a terminal (use -f to force)", code: 22 });
     }
     return Ok(ToStdout);
@@ -1215,7 +1216,7 @@ function decode_output(r0: Run, src: Source, own f: gz.Feed, h: gz.Header): Resu
 // terminal: the first character of the answer that is not a blank must be
 // y or Y.
 function overwrite(r: Run, outf: string): boolean {
-  if (!isatty(0) || r.o.verbosity == 0) {
+  if (!terminal.is_terminal(0) || r.o.verbosity == 0) {
     return false;
   }
   let _ = stderr().write(outf + " exists -- overwrite (y/n)? ");
@@ -1366,7 +1367,7 @@ function main(): i32 {
     return stopped(from_env, prog);
   };
   o = start;
-  if (argv.len() < 2 && isatty(if (o.decode != 0) { 0 } else { 1 }) && o.verbosity > 0) {
+  if (argv.len() < 2 && terminal.is_terminal(if (o.decode != 0) { 0 } else { 1 }) && o.verbosity > 0) {
     let _ = stderr().write(gz.help_text());
     return 0;
   }

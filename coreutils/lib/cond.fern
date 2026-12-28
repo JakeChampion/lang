@@ -1,4 +1,5 @@
 import "std/identity";
+import "std/terminal";
 import "./filetype";
 import "./gnu";
 
@@ -580,7 +581,7 @@ function is_terminal(arg: string): boolean {
   if (fd > 2147483647 as i64) {
     return false;
   }
-  return isatty(fd as i32);
+  return terminal.is_terminal(fd as i32);
 }
 
 function unary_operator(s0: S): (boolean, S) {

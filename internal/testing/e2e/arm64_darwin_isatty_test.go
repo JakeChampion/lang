@@ -14,14 +14,15 @@ func TestArm64DarwinIsatty(t *testing.T) {
 	bin := buildFernCLI(t)
 	dir := t.TempDir()
 	src := filepath.Join(dir, "isatty.fern")
-	prog := `function main(): i32 {
-  if (!isatty(3)) {
+	prog := `import "std/terminal";
+function main(): i32 {
+  if (!terminal.is_terminal(3)) {
     return 1;
   }
-  if (!isatty(4)) {
+  if (!terminal.is_terminal(4)) {
     return 2;
   }
-  if (isatty(5)) {
+  if (terminal.is_terminal(5)) {
     return 3;
   }
   return 0;
