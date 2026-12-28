@@ -371,116 +371,6 @@ function check_page(bytes: u8[]): test.TestOutcome {
   return test.pass();
 }
 
-// The objects after the content of the case `name` of the vectors: a
-// font, its descriptor and its font program.
-function font_of(name: string): string[] {
-  for c in pdf_render_vectors.cases() {
-    if (c.name == name) {
-      return c.extra;
-    }
-  }
-  return [];
-}
-
-const F1: string = "/Font << /F1 5 0 R /F2 8 0 R >>";
-
-// Whether the pixels (5, 8) and (14, 8) of a page have ink. The page has
-// the content `content` and the objects `extra` from object 5. A glyph
-// "C" of 20 units at (1, 2) covers the first pixel, and one at (11, 2)
-// covers the second pixel.
-function inked(content: string, extra: string[]): string {
-  let Some(p) = drawn(file_of(BOX, F1, content, extra), 1.0, read.LIMIT) else {
-    return "no picture";
-  };
-  return (p.rgba[4 * (8 * 16 + 5)] == 0u8).to_string() + " " + (p.rgba[4 * (8 * 16 + 14)] == 0u8).to_string();
-}
-
-// Text of a font with no program that the module reads paints nothing,
-// and the widths of the font still move the text after it.
-function test_text_fonts(): test.TestOutcome {
-  let win = font_of("text of a font with a Unicode map");
-  let plain = win.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
-  let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
-  let composite = font_of("text of a composite font");
-  let other = ["<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /UniJIS-UTF16-H /DescendantFonts [6 0 R] >>", composite[1], composite[2], composite[3]];
-  return all_of([
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", win), "true false"),
-    // Helvetica has no program. Its glyph is 10 units wide.
-    test.assert_eq(inked("BT /F2 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", plain), "false true"),
-    // A name with no font is the font of no text, with the same width.
-    test.assert_eq(inked("BT /F9 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", win), "false true"),
-    // The code "Z" has no glyph, and its width is 0.
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (ZC) Tj ET", win), "true false"),
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", damaged), "false false"),
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", composite), "true false"),
-    // The module has no character map for this encoding.
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", other), "false false"),
-    // An operator with no operand does nothing.
-    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td Tj Tf (C) Tj ET", win), "true false"),
-    // Text with no font and no `BT`.
-    test.assert_eq(inked("(C) Tj 1 2 Td 20 TL T* ET ET", win), "false false"),
-  ]);
-}
-
-// `page_with` gives the fonts that it read, and a page with those fonts
-// has the same picture.
-function test_text_known(): test.TestOutcome {
-  let file = file_of(BOX, F1, "BT /F1 20 Tf 1 2 Td (C) Tj /F1 10 Tf (C) Tj ET", font_of("text of a font with a Unicode map"));
-  let Ok(d) = read.open(file.bytes()) else {
-    return test.fail("the file did not open");
-  };
-  let Some(p) = d.page(0) else {
-    return test.fail("the file has no page");
-  };
-  let Ok((first, known)) = render.page_with(d, p, 1.0, render.fonts()) else {
-    return test.fail("the page has no picture");
-  };
-  let count = known.numbers.len();
-  let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {
-    return test.fail("the page has no picture with its fonts");
-  };
-  return all_of([
-    test.assert_eq(count, 2),
-    test.assert_eq(after.numbers.len(), 2),
-    test.assert_eq(first.rgba == second.rgba, true),
-    test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
-  ]);
-}
-
-// Each glyph uses the budget: 1, and 16 for each verb of its outline.
-// The glyph "A" has 8 verbs.
-function test_text_budget(): test.TestOutcome {
-  let win = font_of("text of a font with a Unicode map");
-  let many = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(200) + ") Tj ET";
-  let long = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(30000) + ") Tj ET";
-  return all_of([
-    test.assert_eq(reached(F1, many, win, 100000, 20000), "true false"),
-    // The glyphs after the end of the budget are not made.
-    test.assert_eq(reaches(F1, long, win, 50000), false),
-    // A font program uses the bytes of its stream each time that the
-    // module reads it. Text with a font that the module read does not.
-    test.assert_eq(reached(F1, "BT /F1 20 Tf (C) Tj ET " + "BT /F1 9 Tf ET ".repeat(200), win, 100000, 20000), "true true"),
-  ]);
-}
-
-// A font program that stops at each place gives a picture.
-function test_text_cut(): test.TestOutcome {
-  let win = font_of("text of a font with a Unicode map");
-  let from = win[2].index_of("stream\n").unwrap_or(0) + 7;
-  let to = win[2].index_of(">\nendstream").unwrap_or(0);
-  let digits = win[2][from:to].unwrap_or("");
-  let length = 0;
-  while (length < digits.len()) {
-    let part = digits[0:length].unwrap_or("");
-    let cut = [win[0], win[1], "<< /Length " + (part.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
-    if (inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", cut) == "no picture") {
-      return test.fail("no picture at " + length.to_string());
-    }
-    length += 186;
-  }
-  return test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", [win[0], win[1], "<< /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"]), "true true");
-}
-
 function main(): i32 {
   let r = test.new("std/pdf/render");
   r = r.it("the pages of the vectors", test_vectors);
@@ -492,10 +382,6 @@ function main(): i32 {
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("the budget of a resource", test_lookup_budget);
   r = r.it("the budget of a read", test_read_budget);
-  r = r.it("text of fonts with no program", test_text_fonts);
-  r = r.it("the fonts of a page stay for the next page", test_text_known);
-  r = r.it("the budget of a glyph", test_text_budget);
-  r = r.it("a font program that stops early", test_text_cut);
   // A file with a font program is large, so only some of them are seeds.
   let fonts = ["text of a symbol font", "text of a composite font with a map of glyphs", "the text render modes"];
   let seeds: u8[][] = [];

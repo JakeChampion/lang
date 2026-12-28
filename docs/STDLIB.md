@@ -244,7 +244,8 @@ A `Font` gives the length of each code of a string, the text of each code, and t
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
-It paints the text of a font whose program has TrueType outlines, and `page_with` keeps the fonts for the next page.
+It paints the text of a font whose program has TrueType outlines.
+`page_with` keeps the fonts and the masks of their glyphs for the next page.
 It does not paint the text of each other font, and it does not paint images, shadings or patterns.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.

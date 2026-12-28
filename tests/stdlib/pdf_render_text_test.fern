@@ -1,0 +1,286 @@
+// Tests of the text of std/pdf/render. The tests are of fonts with no
+// program, the fonts that stay for the next page, and the budget of a
+// glyph. They are also of the masks of glyphs, and of a font program
+// that stops early.
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./pdf_render_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The text of a PDF file with one page as the objects 1 to 4, and the
+// objects `extra` after them. `page` is the text of the keys of the page,
+// and `resources` is the text of the keys of its resources. The file has
+// no cross-reference data: `read.open` finds its objects.
+function file_of(page: string, resources: string, content: string, extra: string[]): string {
+  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+  out += "3 0 obj\n<< /Type /Page /Parent 2 0 R " + page + " /Contents 4 0 R /Resources << " + resources + " >> >>\nendobj\n";
+  out += "4 0 obj\n<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream\nendobj\n";
+  for k in 0..extra.len() {
+    out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
+  }
+  return out + "trailer\n<< /Root 1 0 R >>\n";
+}
+
+// The picture of the first page of the file `file` at the scale `scale`,
+// or `None` for a file with no picture. `limit` is the limit of the
+// document.
+function drawn(file: string, scale: f64, limit: i32): Option[render.Picture] {
+  let Ok(d) = read.open_with(file.bytes(), read.Options { ...read.options(), limit: limit }) else {
+    return None;
+  };
+  let Some(p) = d.page(0) else {
+    return None;
+  };
+  if let Ok(picture) = render.page(d, p, scale) {
+    return Some(picture);
+  }
+  return None;
+}
+
+const BOX: string = "/MediaBox [0 0 16 16]";
+
+// The red, the green and the blue of the pixel (x, y) of a page of 16 by
+// 16 units. The page has the resources `resources` and the content
+// `content`.
+function pixel_of(resources: string, content: string, extra: string[], x: i32, y: i32): string {
+  let Some(p) = drawn(file_of(BOX, resources, content, extra), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let at = 4 * (y * p.width + x);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+// The content `content`, then a fill of the page. The result is true when
+// the budget `limit` permits the fill.
+function reaches(resources: string, content: string, extra: string[], limit: i32): boolean {
+  let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
+    return false;
+  };
+  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+}
+
+// The result of `reaches` for a large budget and for a small one.
+function reached(resources: string, content: string, extra: string[], large: i32, small: i32): string {
+  return reaches(resources, content, extra, large).to_string() + " " + reaches(resources, content, extra, small).to_string();
+}
+
+// The objects after the content of the case `name` of the vectors: a
+// font, its descriptor and its font program.
+function font_of(name: string): string[] {
+  for c in pdf_render_vectors.cases() {
+    if (c.name == name) {
+      return c.extra;
+    }
+  }
+  return [];
+}
+
+const F1: string = "/Font << /F1 5 0 R /F2 8 0 R >>";
+
+// Whether the pixels (5, 8) and (14, 8) of a page have ink. The page has
+// the content `content` and the objects `extra` from object 5. A glyph
+// "C" of 20 units at (1, 2) covers the first pixel, and one at (11, 2)
+// covers the second pixel.
+function inked(content: string, extra: string[]): string {
+  let Some(p) = drawn(file_of(BOX, F1, content, extra), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  return (p.rgba[4 * (8 * 16 + 5)] == 0u8).to_string() + " " + (p.rgba[4 * (8 * 16 + 14)] == 0u8).to_string();
+}
+
+// Text of a font with no program that the module reads paints nothing,
+// and the widths of the font still move the text after it.
+function test_text_fonts(): test.TestOutcome {
+  let win = font_of("text of a font with a Unicode map");
+  let plain = win.append("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
+  let composite = font_of("text of a composite font");
+  let other = ["<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /UniJIS-UTF16-H /DescendantFonts [6 0 R] >>", composite[1], composite[2], composite[3]];
+  return all_of([
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", win), "true false"),
+    // Helvetica has no program. Its glyph is 10 units wide.
+    test.assert_eq(inked("BT /F2 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", plain), "false true"),
+    // A name with no font is the font of no text, with the same width.
+    test.assert_eq(inked("BT /F9 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", win), "false true"),
+    // The code "Z" has no glyph, and its width is 0.
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (ZC) Tj ET", win), "true false"),
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", damaged), "false false"),
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", composite), "true false"),
+    // The module has no character map for this encoding.
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0004> Tj ET", other), "false false"),
+    // An operator with no operand does nothing.
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td Tj Tf (C) Tj ET", win), "true false"),
+    // Text with no font and no `BT`.
+    test.assert_eq(inked("(C) Tj 1 2 Td 20 TL T* ET ET", win), "false false"),
+  ]);
+}
+
+// `page_with` gives the fonts that it read, and a page with those fonts
+// has the same picture.
+function test_text_known(): test.TestOutcome {
+  let file = file_of(BOX, F1, "BT /F1 20 Tf 1 2 Td (C) Tj /F1 10 Tf (C) Tj ET", font_of("text of a font with a Unicode map"));
+  let Ok(d) = read.open(file.bytes()) else {
+    return test.fail("the file did not open");
+  };
+  let Some(p) = d.page(0) else {
+    return test.fail("the file has no page");
+  };
+  let Ok((first, known)) = render.page_with(d, p, 1.0, render.fonts()) else {
+    return test.fail("the page has no picture");
+  };
+  let count = known.numbers.len();
+  let Ok((second, after)) = render.page_with(d, p, 1.0, known) else {
+    return test.fail("the page has no picture with its fonts");
+  };
+  return all_of([
+    test.assert_eq(count, 2),
+    test.assert_eq(after.numbers.len(), 2),
+    test.assert_eq(first.rgba == second.rgba, true),
+    test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
+  ]);
+}
+
+// Each glyph uses the budget: 1, and 16 for each verb of its outline.
+// The glyph "A" has 8 verbs. A glyph that the module stamps from a mask
+// uses 1, and 1 for each 16 pixels of its mask.
+function test_text_budget(): test.TestOutcome {
+  let win = font_of("text of a font with a Unicode map");
+  let many = "BT /F1 20 Tf 0.8 0.6 -0.6 0.8 1 2 Tm (" + "A".repeat(200) + ") Tj ET";
+  let stamps = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(3000) + ") Tj ET";
+  let long = "BT /F1 20 Tf 1 2 Td (" + "A".repeat(30000) + ") Tj ET";
+  return all_of([
+    test.assert_eq(reached(F1, many, win, 100000, 20000), "true false"),
+    // The mask of "A" has 12 by 14 pixels.
+    test.assert_eq(reached(F1, stamps, win, 200000, 30000), "true false"),
+    // The glyphs after the end of the budget are not made.
+    test.assert_eq(reaches(F1, long, win, 50000), false),
+    // A font program uses the bytes of its stream each time that the
+    // module reads it. Text with a font that the module read does not.
+    test.assert_eq(reached(F1, "BT /F1 20 Tf (C) Tj ET " + "BT /F1 9 Tf ET ".repeat(200), win, 100000, 20000), "true true"),
+  ]);
+}
+
+// The module stamps upright text from the masks of its glyphs. The origin
+// of a glyph goes to the nearest 1/8 of a pixel across and the nearest
+// 1/4 of a pixel down. The glyph "C" of 20 units is 8 pixels wide and 10
+// pixels high, 1 pixel from its origin.
+function test_text_masks(): test.TestOutcome {
+  let win = font_of("text of a font with a Unicode map");
+  let sizes = "BT /F1 4 Tf (C) Tj /F1 5 Tf (C) Tj /F1 6 Tf (C) Tj /F1 7 Tf (C) Tj /F1 8 Tf (C) Tj /F1 4 Tf (C) Tj ET 1 g 0 0 16 16 re f 0 g ";
+  return all_of([
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.25 2 Td (C) Tj ET", win, 2, 8) + " " + pixel_of(F1, "BT /F1 20 Tf 1.25 2 Td (C) Tj ET", win, 10, 8), "64 64 64 191 191 191"),
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.3 2 Td (C) Tj ET", win, 2, 8), "64 64 64"),
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1.35 2 Td (C) Tj ET", win, 2, 8), "96 96 96"),
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1 2.25 Td (C) Tj ET", win, 5, 3) + " " + pixel_of(F1, "BT /F1 20 Tf 1 2.25 Td (C) Tj ET", win, 5, 13), "191 191 191 64 64 64"),
+    // A clip, and a glyph that is partly above the page.
+    test.assert_eq(pixel_of(F1, "5 0 6 16 re W n BT /F1 20 Tf 1 2 Td (C) Tj ET", win, 3, 8) + " " + pixel_of(F1, "5 0 6 16 re W n BT /F1 20 Tf 1 2 Td (C) Tj ET", win, 6, 8), "255 255 255 0 0 0"),
+    test.assert_eq(inked("BT /F1 20 Tf 1 11 Td (C) Tj -9 -22 Td (C) Tj ET", win), "false false"),
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1 11 Td (C) Tj ET", win, 5, 0), "0 0 0"),
+    // The glyph "D" is 3 ems from its origin, which is too far for a
+    // mask at this size.
+    test.assert_eq(pixel_of(F1, "BT /F1 60 Tf -175 2 Td (D) Tj ET", win, 8, 8) + " " + pixel_of(F1, "BT /F1 60 Tf -175 2 Td (D) Tj ET", win, 3, 8), "0 0 0 255 255 255"),
+    // A font keeps the masks of four sizes.
+    test.assert_eq(inked(sizes + "BT /F1 20 Tf 1 2 Td (C) Tj ET", win), "true false"),
+    // A colour and a text matrix that is upside down.
+    test.assert_eq(pixel_of(F1, "BT /F1 20 Tf 1 0 0 -1 1 13 Tm 1 0 0 rg (C) Tj ET", win, 5, 8), "255 0 0"),
+  ]);
+}
+
+// The picture of a page with the font of 80 glyphs and the content
+// `content`: the levels of the pixels (1, 8), (2, 8), (8, 8) and (9, 8).
+function many_inked(content: string): string {
+  let Some(p) = drawn(file_of(BOX, F1, content, pdf_render_vectors.many()), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let out = "";
+  for x in [1, 2, 8, 9] {
+    out += p.rgba[4 * (8 * 16 + x)].to_string() + " ";
+  }
+  return out;
+}
+
+// An operator that puts the text at one of 32 places of a pixel.
+function place(part: i32): string {
+  let x = 8 + part % 8;
+  let y = 8 + part / 8;
+  return "1 0 0 1 " + (x / 8).to_string() + "." + ["000", "125", "250", "375", "500", "625", "750", "875"][x % 8] + " " + (y / 4).to_string() + "." + ["00", "25", "50", "75"][y % 4] + " Tm ";
+}
+
+// A strike has 2048 masks at most. A strike with no more room starts
+// again, and the glyphs after that have the correct masks.
+function test_text_full_strike(): test.TestOutcome {
+  let all = "BT /F1 20 Tf ";
+  for k in 1..66 {
+    for part in 0..32 {
+      all += place(part) + "<00" + hex.encode([k as u8]) + "> Tj ";
+    }
+  }
+  all += "ET 1 g 0 0 16 16 re f 0 g ";
+  return all_of([
+    // The glyph 8 is 1 pixel wide, and the glyph 7 is 8 pixels wide.
+    test.assert_eq(many_inked("BT /F1 20 Tf 1 2 Td <0008> Tj 7 0 Td <0007> Tj ET"), "0 255 0 0 "),
+    // The glyph 8 lost its mask at the new start. The glyph 65 got its
+    // masks after the new start, and it is 2 pixels wide.
+    test.assert_eq(many_inked(all + "BT /F1 20 Tf 1 2 Td <0008> Tj 7 0 Td <0041> Tj ET"), "0 255 0 0 "),
+  ]);
+}
+
+// The masks of a strike have 1048576 bytes at most. The mask of the
+// glyph 80 of 60 units has 240 pixels on each side. Thus 19 of them are
+// more than a strike can have. The glyph 8 of 60 units is 3 pixels wide.
+function test_text_large_strike(): test.TestOutcome {
+  let large = "BT /F1 60 Tf ";
+  for part in 0..24 {
+    large += place(part) + "<0050> Tj ";
+  }
+  large += "ET 1 g 0 0 16 16 re f 0 g ";
+  return all_of([
+    test.assert_eq(many_inked("BT /F1 60 Tf 1 2 Td <0050> Tj ET"), "0 0 0 0 "),
+    test.assert_eq(many_inked(large + "BT /F1 60 Tf 1 2 Td <0008> Tj ET"), "0 0 255 255 "),
+  ]);
+}
+
+// A font program that stops at each place gives a picture.
+function test_text_cut(): test.TestOutcome {
+  let win = font_of("text of a font with a Unicode map");
+  let from = win[2].index_of("stream\n").unwrap_or(0) + 7;
+  let to = win[2].index_of(">\nendstream").unwrap_or(0);
+  let digits = win[2][from:to].unwrap_or("");
+  let length = 0;
+  while (length < digits.len()) {
+    let part = digits[0:length].unwrap_or("");
+    let cut = [win[0], win[1], "<< /Length " + (part.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
+    if (inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", cut) == "no picture") {
+      return test.fail("no picture at " + length.to_string());
+    }
+    length += 186;
+  }
+  return test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", [win[0], win[1], "<< /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"]), "true true");
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/render text");
+  r = r.it("text of fonts with no program", test_text_fonts);
+  r = r.it("the fonts of a page stay for the next page", test_text_known);
+  r = r.it("the budget of a glyph", test_text_budget);
+  r = r.it("text from the masks of its glyphs", test_text_masks);
+  r = r.it("a strike with no more room", test_text_full_strike);
+  r = r.it("a strike with masks of many bytes", test_text_large_strike);
+  r = r.it("a font program that stops early", test_text_cut);
+  return r.finish();
+}

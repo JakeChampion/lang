@@ -34,7 +34,8 @@ PDF standard tells:
   first value in the new space.
 - A dash that ends near a corner, where PDFium leaves a hole.
 
-tests/stdlib/pdf_render_test.fern has tests of those parts.
+tests/stdlib/pdf_render_test.fern and
+tests/stdlib/pdf_render_text_test.fern have tests of those parts.
 
 A case has the keys of its page, the keys of its resources and its
 content. `extra` has the objects after the content, and the first of
@@ -60,15 +61,26 @@ def form(keys, content):
     return '<< /Type /XObject /Subtype /Form %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
 
 
-ORDER = ['.notdef', 'space', 'A', 'B', 'C']
-ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500}
+ORDER = ['.notdef', 'space', 'A', 'B', 'C', 'D']
+ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500, 'D': 500}
 # The left side of the outline of each glyph.
-LEFT = {'.notdef': 0, 'space': 0, 'A': 0, 'B': 0, 'C': 50}
+LEFT = {'.notdef': 0, 'space': 0, 'A': 0, 'B': 0, 'C': 50, 'D': 3000}
+
+
+def rectangle(left, bottom, right, top):
+    pen = TTGlyphPen(None)
+    pen.moveTo((left, bottom))
+    pen.lineTo((left, top))
+    pen.lineTo((right, top))
+    pen.lineTo((right, bottom))
+    pen.closePath()
+    return pen.glyph()
 
 
 def glyphs():
     """The glyphs of the test fonts: a triangle with a hole, a shape with
-    two curves, and a rectangle."""
+    two curves, a rectangle, and a rectangle that is three ems from its
+    origin."""
     out = {}
     for name in ('.notdef', 'space'):
         out[name] = TTGlyphPen(None).glyph()
@@ -87,13 +99,8 @@ def glyphs():
     pen.qCurveTo((600, 0), (300, 0))
     pen.closePath()
     out['B'] = pen.glyph()
-    pen = TTGlyphPen(None)
-    pen.moveTo((50, 0))
-    pen.lineTo((50, 500))
-    pen.lineTo((450, 500))
-    pen.lineTo((450, 0))
-    pen.closePath()
-    out['C'] = pen.glyph()
+    out['C'] = rectangle(50, 0, 450, 500)
+    out['D'] = rectangle(3000, 0, 3400, 500)
     return out
 
 
@@ -106,14 +113,14 @@ def subtable(form, platform, encoding, codes):
     return table
 
 
-def program(subtables):
+def program(subtables, order=ORDER, shapes=None, metrics=None):
     """A font program with 1000 units to the em and the character maps
     `subtables`."""
     builder = FontBuilder(1000, isTTF=True)
-    builder.setupGlyphOrder(ORDER)
+    builder.setupGlyphOrder(order)
     builder.setupCharacterMap({})
-    builder.setupGlyf(glyphs())
-    builder.setupHorizontalMetrics({name: (ADVANCES[name], LEFT[name]) for name in ORDER})
+    builder.setupGlyf(shapes or glyphs())
+    builder.setupHorizontalMetrics(metrics or {name: (ADVANCES[name], LEFT[name]) for name in ORDER})
     builder.setupHorizontalHeader(ascent=800, descent=-200)
     builder.setupPost()
     font = builder.font
@@ -129,12 +136,21 @@ def program(subtables):
     return data.getvalue()
 
 
-LETTERS = {32: 'space', 65: 'A', 66: 'B', 67: 'C'}
+LETTERS = {32: 'space', 65: 'A', 66: 'B', 67: 'C', 68: 'D'}
 UNICODE = program([subtable(4, 3, 1, LETTERS)])
 SYMBOL = program([subtable(4, 3, 0, {0xF000 + code: name for code, name in LETTERS.items()})])
 MAC = program([subtable(0, 1, 0, LETTERS)])
 BARE = program([])
-WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 68))
+WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 69))
+# A font program with 80 glyphs after the glyph 0. The glyph `k` is a
+# rectangle that is 500 units high and `50 * (k % 8 + 1)` units wide. The
+# last glyph is a square of 4 ems.
+MANY_ORDER = ['.notdef'] + ['g%d' % k for k in range(1, 81)]
+MANY_SHAPES = {name: rectangle(0, 0, 50 * (k % 8 + 1), 500) if k else TTGlyphPen(None).glyph()
+               for k, name in enumerate(MANY_ORDER)}
+MANY_SHAPES['g80'] = rectangle(-2000, -2000, 2000, 2000)
+MANY = program([], MANY_ORDER, MANY_SHAPES,
+               {name: (500, -2000 if name == 'g80' else 0) for name in MANY_ORDER})
 
 
 def font_file(data):
@@ -152,7 +168,7 @@ def descriptor(flags, number):
 
 def simple(keys, flags, data):
     """The objects 5 to 7 of a simple font with the keys `keys`."""
-    font = '<< /Type /Font /Subtype /TrueType /BaseFont /Test /FirstChar 32 /LastChar 67 /Widths [%s] %s /FontDescriptor 6 0 R >>'
+    font = '<< /Type /Font /Subtype /TrueType /BaseFont /Test /FirstChar 32 /LastChar 68 /Widths [%s] %s /FontDescriptor 6 0 R >>'
     return [font % (WIDTHS, keys), descriptor(flags, 7), font_file(data)]
 
 
@@ -308,7 +324,13 @@ def main():
                          'height: %d, rgb: %s },'
                          % (quoted(name), quoted(page), quoted(resources), quoted(content),
                             ', '.join(quoted(body) for body in extra), slack, width, height, quoted(rgb)))
-    lines += ['  ];', '}', '']
+    lines += ['  ];', '}', '',
+              '// The objects of a composite font with 80 glyphs after the glyph 0. The',
+              '// glyph `k` is a rectangle that is 500 units high and `50 * (k % 8 + 1)`',
+              '// units wide. The last glyph is a square of 4 ems.',
+              'pub function many(): string[] {',
+              '  return [%s];' % ', '.join(quoted(body) for body in composite('Identity-H', '', MANY, [])),
+              '}', '']
     with open(os.path.join(root, 'tests', 'stdlib', 'pdf_render_vectors.fern'), 'w') as out:
         out.write('\n'.join(lines))
 

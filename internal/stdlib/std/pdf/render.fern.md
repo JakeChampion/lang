@@ -10,7 +10,7 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of the module.
 
-`page_with(d, p, scale, known)` also gives the fonts that the module read. A caller gives them back for the next page, and the module does not read a font again.
+`page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
 This module paints paths and text. It paints the text of a font whose program has TrueType outlines. It does not paint the text of each other font, and it does not paint images, shadings or patterns: #21520 has those parts.
 
@@ -33,12 +33,15 @@ This module paints paths and text. It paints the text of a font whose program ha
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
 - A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
 - The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
-- The glyphs of one string are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
+- The module *stamps* upright text that a fill paints with no alpha, when the em of the font is 64 pixels at most. It paints each glyph from a mask that it keeps. The origin of such a glyph goes to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down.
+- A glyph with an outline more than 128 pixels from its origin has no mask. The module fills its outline.
+- The fonts of a document keep the masks of 32 sizes at most. One size keeps 2048 masks and 1048576 bytes of masks at most.
+- The glyphs of one string of each other text are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
 - The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
-- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
+- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. A glyph that the module stamps uses 1, and 1 more for each 16 pixels of its mask. It uses 16 for each verb of its outline only when the module makes its mask. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
@@ -100,6 +103,8 @@ import "std/vector";
 
 <<fonts>>
 
+<<glyph masks>>
+
 <<paints>>
 
 <<text>>
@@ -159,6 +164,9 @@ function mixed(under: u8, over: i32, a: i32): u8 {
 // `out` with the colour `c` over the pixel whose bytes start at `i`.
 @inline
 function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
+  if (a == 255) {
+    return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8);
+  }
   let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
   return out.with(i, r).with(i + 1, g).with(i + 2, b);
 }
@@ -608,12 +616,14 @@ A code of a composite font is a character identifier. The `CIDToGIDMap` stream o
 struct Face { font: font.Font, program: Option[truetype.Font], glyphs: i32[], map: u8[] }
 
 // The fonts of a document that the module read: the object number of
-// each, and the font. The first font is for text with no font.
-pub struct Fonts { numbers: i32[], faces: Face[] }
+// each, and the font. The first font is for text with no font. `strikes`
+// has the masks of the glyphs of the fonts, and `turn` is the count of
+// the strikes that took the place of a strike.
+pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32 }
 
 // The fonts of no document.
 pub function fonts(): Fonts {
-  return Fonts { numbers: [-1], faces: [no_program(font.plain())] };
+  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0 };
 }
 
 // The font `f` with no font program. Its text paints nothing.
@@ -766,6 +776,172 @@ function (c: Face) glyph(code: i64): i32 {
     return k;
   }
   return if (2 * k + 1 < c.map.len()) { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
+}
+```
+
+### Glyph masks
+
+Most text is upright and small, and a page shows each glyph of a font many times. The module keeps the mask of such a glyph. A later paint of the glyph copies the mask into the picture, which is much less work than a fill of its outline. The masks of a font at one size are a *strike*, and the fonts of a document have 32 strikes at most.
+
+The module takes a strike out of the fonts while an operator shows its strings, and puts it back after. Thus a new mask does not copy the strike.
+
+The origin of a glyph is at some part of a pixel. The module moves the origin to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down. A strike has one mask of a glyph for each such place.
+
+A strike finds a mask with a hash table. The table has two times the entries that a strike can have masks, so a search always finds an empty entry.
+
+```fern
+<<glyph masks>>=
+// The places of the origin of a glyph in a pixel: across, and down.
+const ACROSS: i32 = 8;
+
+const DOWN: i32 = 4;
+
+// The most pixels from the origin of a glyph to a side of its mask.
+const REACH: i32 = 128;
+
+// The most pixels of the em of a font whose glyphs have masks.
+const LARGEST: f64 = 64.0;
+
+// The count of the entries of the hash table of a strike, the most masks
+// of a strike, and the most bytes of those masks.
+const SLOTS: i32 = 4096;
+
+const MASKS: i32 = 2048;
+
+const BYTES: i32 = 1048576;
+
+// The most strikes of the fonts of a document.
+const STRIKES: i32 = 32;
+
+// The masks of the glyphs of the font `face` at one size. `a` and `d`
+// are the scales from the units of the font program to pixels. An entry
+// of `slots` is 0, or 1 more than an index in `keys` and `masks`. A key
+// has the glyph and the place of its origin in a pixel. The place of a
+// mask is from the pixel of the origin.
+struct Strike { face: i32, a: f64, d: f64, slots: i32[], keys: i32[], masks: vector.Mask[], bytes: i32 }
+
+// A strike with no mask.
+function strike(face: i32, a: f64, d: f64): Strike {
+  return Strike { face: face, a: a, d: d, slots: [], keys: [], masks: [], bytes: 0 };
+}
+
+@inline
+function slot_of(key: i32): i32 {
+  return key * 73 + (key >> 5) * 151 & SLOTS - 1;
+}
+
+// The index of the mask of `key` in `s`, or -1.
+function (s: Strike) find(key: i32): i32 {
+  if (s.slots.len() == 0) {
+    return -1;
+  }
+  let at = slot_of(key);
+  for probe in 0..SLOTS {
+    let k = s.slots[at];
+    if (k == 0) {
+      return -1;
+    }
+    if (s.keys[k - 1] == key) {
+      return k - 1;
+    }
+    at = at + 1 & SLOTS - 1;
+  }
+  return -1;
+}
+
+// `s` with the mask `m` for `key`, as its last mask. A strike with no
+// more room starts again with no mask.
+function (own s: Strike) with_mask(key: i32, m: vector.Mask): Strike {
+  let Strike { face, a, d, slots, keys, masks, bytes } = s;
+  let size = m.coverage.len();
+  if (slots.len() == 0 || keys.len() >= MASKS || bytes + size > BYTES) {
+    slots = __alloc_i32(SLOTS);
+    keys = [];
+    masks = [];
+    bytes = 0;
+  }
+  let at = slot_of(key);
+  while (slots[at] != 0) {
+    at = at + 1 & SLOTS - 1;
+  }
+  return Strike { face: face, a: a, d: d, slots: slots.with(at, keys.len() + 1), keys: keys.append(key), masks: masks.append(m), bytes: bytes + size };
+}
+
+// The index of the strike of the font `face` with the scales `a` and
+// `d` in `strikes`, or -1.
+function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
+  for k in 0..strikes.len() {
+    if (strikes[k].face == face && strikes[k].a == a && strikes[k].d == d) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The strike `fresh` and `known` with no mask in its place, with the
+// index of that place. The strike takes the place of the strike at `k`
+// that has its font and its scales. For `k` below 0, it is a new strike,
+// or it takes the place of the oldest strike.
+function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i32) {
+  let Fonts { numbers, faces, strikes, turn } = known;
+  let none = strike(fresh.face, fresh.a, fresh.d);
+  if (k >= 0) {
+    let found = strikes[k];
+    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn }, k);
+  }
+  if (strikes.len() < STRIKES) {
+    let at = strikes.len();
+    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn }, at);
+  }
+  let at = turn % STRIKES;
+  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1 }, at);
+}
+
+// The mask of the glyph `g` of `p` in a strike with the scales `a` and
+// `d`. The origin of the glyph is at the place (px, py) of a pixel. A
+// glyph that is more than `REACH` pixels from its origin gives `None`.
+// Also the part of the budget that the outline uses.
+function glyph_mask(p: truetype.Font, g: i32, a: f64, d: f64, px: i32, py: i32): (Option[vector.Mask], i64) {
+  let outline = p.path(g);
+  let cost = outline.verbs.len() as i64 * EDGE;
+  let placed = outline.transformed(vector.Matrix { a: a, b: 0.0, c: 0.0, d: d, e: px as f64 / (ACROSS as f64), f: py as f64 / (DOWN as f64) });
+  let Some(b) = placed.bounds() else {
+    return (Some(vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] }), cost);
+  };
+  let reach = REACH as f64;
+  if (b.left >= -reach && b.top >= -reach && b.right <= reach && b.bottom <= reach) {
+    let m = vector.fill(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH });
+    return (Some(m), cost);
+  }
+  return (None, cost);
+}
+
+// `out` with the colour `c` over the pixels of the mask `m`, moved by
+// (x, y). A paint changes only the pixels in `within`, which is the
+// rectangle of `clip`. The picture has `w` pixels in a row.
+function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: vector.Region, clip: Clip, c: Color): u8[] {
+  let left = m.left + x;
+  let top = m.top + y;
+  let last_row = (within.top + within.height - top).min(m.height);
+  let last_col = (within.left + within.width - left).min(m.width);
+  for row in (within.top - top).max(0)..last_row {
+    for col in (within.left - left).max(0)..last_col {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let a = (cover * clip_at(clip, left + col, top + row) + 127) / 255;
+        out = over(out, 4 * ((top + row) * w + left + col), c, a);
+      }
+    }
+  }
+  return out;
+}
+
+// The pixel of the place `q`, which is a count of `parts` of a pixel, and
+// the part of that pixel.
+@inline
+function split(q: i32, parts: i32): (i32, i32) {
+  let part = (q % parts + parts) % parts;
+  return ((q - part) / parts, part);
 }
 ```
 
@@ -945,7 +1121,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   };
   let (face, left) = face_of(d, dict, r.budget - search - cost);
   let slot = r.known.faces.len();
-  return (Run { ...r, known: Fonts { numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+  return (Run { ...r, known: Fonts { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
 }
 
 // `r` with the text state `style`.
@@ -1006,10 +1182,18 @@ function (own r: Run) placed(op: read.Operation): Run {
   return r.lined(0.0, -leading);
 }
 
-// The glyphs of the strings of one operator: their path in the units of
-// the content, the text matrix after the last glyph, and the part of the
-// budget that they use.
-struct Shown { path: vector.Path, text: vector.Matrix, cost: i64 }
+// What stays the same while one operator shows its strings. `stamps` is
+// true when the module paints each glyph from the masks of a strike.
+// `within` is the rectangle of `clip`, and `matrix` takes the units of
+// the content to pixels.
+struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
+
+// The glyphs of the strings of one operator: the text matrix after the
+// last glyph, and the part of the budget that they use. `path` has the
+// glyphs in the units of the content, for text that the module does not
+// stamp. `out` has the pixels of the picture and `strike` has the masks,
+// for text that it stamps.
+struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike }
 
 // The part of an em from the origin of a glyph of a vertical font down to
 // its baseline.
@@ -1034,30 +1218,74 @@ function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
   return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
 }
 
+// `s` with the outline of the glyph `g` of `p` in its path. `m` takes the
+// units of the program to the units of the content.
+function (own s: Shown) with_outline(p: truetype.Font, g: i32, m: vector.Matrix): Shown {
+  let Shown { path, text, cost, out, strike } = s;
+  let outline = p.path(g);
+  return Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike };
+}
+
+// The most pixels from the picture to the origin of a glyph that the
+// module stamps.
+const FAR: f64 = 1000000.0;
+
+// `s` after a stamp of the glyph `g` of `p`. `m` takes the units of the
+// program to pixels. A glyph with no mask in the strike gets one. A glyph
+// that is too large for a mask is a fill of its outline.
+function (own s: Shown) with_stamp(p: truetype.Font, g: i32, m: vector.Matrix, ink: Ink): Shown {
+  if (!(m.e.abs() < FAR && m.f.abs() < FAR)) {
+    return s;
+  }
+  let Shown { path, text, cost, out, strike } = s;
+  let (x, px) = split((m.e * (ACROSS as f64)).round() as i32, ACROSS);
+  let (y, py) = split((m.f * (DOWN as f64)).round() as i32, DOWN);
+  let key = g * (ACROSS * DOWN) + py * ACROSS + px;
+  let k = strike.find(key);
+  if (k < 0) {
+    let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py);
+    cost += more;
+    if let Some(mask) = made {
+      strike = strike.with_mask(key, mask);
+      k = strike.keys.len() - 1;
+    } else {
+      let whole = vector.fill(p.path(g).transformed(m), vector.NonZero, ink.within);
+      cost += cost_of(whole);
+      out = painted(out, ink.w, whole, ink.clip, ink.color, 255);
+    }
+  }
+  if (k >= 0) {
+    let mask = strike.masks[k];
+    cost += mask.coverage.len() as i64 / 16i64;
+    out = stamped(out, ink.w, mask, x, y, ink.within, ink.clip, ink.color);
+  }
+  return Shown { path: path, text: text, cost: cost, out: out, strike: strike };
+}
+
 // `s` after the code `code` of `n` bytes in the font `c`. Each glyph
-// uses 1 of the budget, and 16 more for each verb of its outline.
-function (own s: Shown) with_code(c: Face, t: Style, n: i32, code: i64): Shown {
-  let Shown { path, text, cost } = s;
+// uses 1 of the budget. A new outline uses 16 more for each of its verbs,
+// and a stamp uses 1 more for each 16 pixels of its mask.
+function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64): Shown {
   let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
   let g = c.glyph(code);
   if let Some(p) = c.program {
     if (g > 0 && t.mode != 3) {
-      let outline = p.path(g);
-      cost += outline.verbs.len() as i64 * EDGE;
-      path = path.with_path(outline, shape_of(c, t, p.units_per_em, w).then(text));
+      let shape = shape_of(c, t, p.units_per_em, w).then(s.text);
+      s = if (ink.stamps) { s.with_stamp(p, g, shape.then(ink.matrix), ink) } else { s.with_outline(p, g, shape) };
     }
   }
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
-  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64 };
+  let Shown { path, text, cost, out, strike } = s;
+  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike };
 }
 
 // `s` after the string `b` in the font `c`. The string stops when its
 // cost is more than `most`.
-function (own s: Shown) with_string(c: Face, t: Style, b: [u8], most: i64): Shown {
+function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: i64): Shown {
   let at = 0;
   while (at < b.len() && s.cost <= most) {
     let n = if (c.font.composite) { c.font.length_at(b, at) } else { 1 };
-    s = s.with_code(c, t, n, font.code_of(b[at:at + n]));
+    s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]));
     at += n;
   }
   return s;
@@ -1083,24 +1311,78 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
   return r;
 }
 
+// The pixels of `r` and the strike for the text state of `r`, with `r`
+// that has no pixel and no mask in that strike. Also the index of the
+// strike in the fonts of `r`. `k` and `fresh` are as in `lent_strike`.
+function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let (strike, rest, at) = lent_strike(known, k, fresh);
+  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest }, at);
+}
+
+// `r` with the pixels `out`, and with the strike `s` at the index `k` of
+// its strikes.
+function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32): Run {
+  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Fonts { numbers, faces, strikes, turn } = known;
+  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn };
+  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest };
+}
+
+// How `r` paints text of the font `c` in the text state `t`. The module
+// stamps upright text that a fill paints with no alpha, when its em is
+// `LARGEST` pixels at most. For such text, the result also has an empty
+// strike. Its last part is the index of the strike with the same scales
+// in the fonts, or -1.
+function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
+  let ink = Ink { stamps: false, w: r.w, within: region_of(r.g.clip, r.w, r.h), clip: r.g.clip, color: r.g.fill, matrix: r.g.matrix };
+  let none = strike(t.face, 0.0, 0.0);
+  let Some(p) = c.program else {
+    return (ink, none, -1);
+  };
+  if (t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255) {
+    return (ink, none, -1);
+  }
+  let m = shape_of(c, t, p.units_per_em, 0.0).then(r.text).then(r.g.matrix);
+  let em = p.units_per_em as f64;
+  if (m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST) {
+    return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
+  }
+  return (ink, none, -1);
+}
+
 // `r` after it shows `items`: each string, and each number that moves
 // the text back by a part of 1000 of the font size.
 function (own r: Run) lettered(items: [pdf.Object]): Run {
   let t = r.g.style;
   let c = r.known.faces[t.face];
-  let s = Shown { path: vector.path(), text: r.text, cost: 0i64 };
+  let (ink, fresh, found) = r.ink_of(c, t);
+  let pixels: u8[] = [];
+  let masks = fresh;
+  let index = found;
+  if (ink.stamps) {
+    let (lent, strike, rest, at) = r.lent(found, fresh);
+    pixels = lent;
+    masks = strike;
+    r = rest;
+    index = at;
+  }
+  let s = Shown { path: vector.path(), text: r.text, cost: 0i64, out: pixels, strike: masks };
   for item in items {
     if let pdf.Text(b) = item {
-      s = s.with_string(c, t, b, r.budget);
+      s = s.with_string(c, t, ink, b, r.budget);
     } else {
       let back = read.real(item) * 0.001 * t.size;
       let move = if (c.font.vertical) { vector.translation(0.0, -back) } else { vector.translation(-back * t.scale, 0.0) };
       s = Shown { ...s, text: move.then(s.text) };
     }
   }
-  let Shown { path, text, cost } = s;
-  let spent = Run { ...r, text: text, budget: r.budget - cost };
-  return spent.inked(path, t.mode);
+  let Shown { path, text, cost, out, strike: after } = s;
+  r = Run { ...r, text: text, budget: r.budget - cost };
+  if (ink.stamps) {
+    return r.with_stamps(out, after, index);
+  }
+  return r.inked(path, t.mode);
 }
 
 // `r` after an operator that shows text.
