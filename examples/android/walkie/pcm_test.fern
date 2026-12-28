@@ -60,11 +60,11 @@ function test_unplayed(): test.TestOutcome {
   return test.assert_eq(rest.len().to_string() + " " + rest[0].to_string() + " " + newest.len().to_string() + " " + newest[0].to_string() + " " + failed.len().to_string(), "6 4 3 7 10");
 }
 
-// A tone of `peak`, in blocks of 160 samples.
+// A tone of `peak`, in blocks of `pcm.AGC_STEP` samples.
 function tone(peak: i32, block: i32): i32[] {
   let x: i32[] = [];
-  for i in 0..160 {
-    let k: i32 = (block * 160 + i) % 32;
+  for i in 0..pcm.AGC_STEP {
+    let k: i32 = (block * pcm.AGC_STEP + i) % 32;
     let v = peak * k / 8;
     if (k >= 8 && k < 24) {
       v = peak * (16 - k) / 8;
@@ -165,11 +165,11 @@ function test_gain_does_not_depend_on_block_sizes(): test.TestOutcome {
     let block = tone(2000, b);
     let loud = tone(9000, b);
     for i in 0..block.len() {
-      x = x.append(if (b * 160 + i < 3250) { block[i] } else { loud[i] });
+      x = x.append(if (b * pcm.AGC_STEP + i < 9750) { block[i] } else { loud[i] });
     }
   }
   let (whole, w) = in_blocks(pcm.agc(), x, [pcm.AGC_STEP]);
-  let (split, s) = in_blocks(pcm.agc(), x, [1, 0, 37, 480, 0, 159, 2]);
+  let (split, s) = in_blocks(pcm.agc(), x, [1, 0, 37, 1440, 0, 479, 2]);
   return test.assert_eq((w == s).to_string() + " " + split.gain.to_string() + " " + split.env.to_string(), "true " + whole.gain.to_string() + " " + whole.env.to_string());
 }
 

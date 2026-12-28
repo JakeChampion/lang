@@ -2,7 +2,7 @@
 // Wi-Fi network or a Wi-Fi Direct group, or through the relay of a room on
 // the room server. They run the key exchange, and the users compare the
 // six-digit string. Then one holds the button to talk, and the other hears.
-// The voice is Opus at 16 kHz, about 24 kbit/s.
+// The voice is Opus at 48 kHz, about 24 kbit/s.
 //
 // `node` holds the logic. This file does its input and output: the socket,
 // the microphone, the speaker, the touches and the screen.

@@ -9,8 +9,8 @@ writes its APK.
 
 `app.fern` connects two phones in three ways: on the same Wi-Fi network, over
 Wi-Fi Direct, and in a room of the room server. It sends Opus voice at
-16 kHz, about 24 kbit/s. A phone with an older build of the app refuses the
-session, because the older build sends raw audio.
+48 kHz, about 24 kbit/s. Both phones need a build with the same voice codec.
+With two different codecs, the session stops with an error.
 
 The [nightly release](https://github.com/JakeChampion/lang/releases/tag/nightly) has a signed `fern-walkie.apk` from `main`. Each nightly uses the same key, so it installs over the one before it.
 
@@ -196,7 +196,7 @@ screen there as a PNG file.
 
 The LAN transport: the datagram format, the beacons, and the key exchange
 with a resend of each message that has no answer. A linear resampler between
-the rate of the device and 16 kHz. The layout of the screen. `lan_test.fern`,
+the rate of the device and 48 kHz. The layout of the screen. `lan_test.fern`,
 `pcm_test.fern` and `screen_test.fern` test them.
 
 `pcm.fern` also has a gain for the microphone. It raises quiet speech up to
@@ -206,18 +206,24 @@ that the speaker did not take yet, for the next write.
 
 ## `voice.fern`
 
-The voice codec. Each 20 ms frame of 320 samples at 16 kHz is one Opus packet
-with one CELT frame. The encoder of `std/opus/celt_encoder` codes the bands
-up to 8 kHz with the constrained VBR at 24 kbit/s. The decoder of
-`std/opus/celt` gives the samples back. A packet of another codec gives no
-samples.
+The voice codec. Each 20 ms frame of 960 samples at 48 kHz is one Opus packet
+at about 24 kbit/s. `std/opus` makes the packets in its voice mode, which
+codes speech with SILK. The app does not use a packet that is not one frame of
+20 ms.
 
-The secure channel gives the sequence number of each voice frame. When
-frames are lost, the receiver plays the concealment of the decoder for each
-lost frame, up to five frames, before the next frame. A frame that arrives
-after a later frame comes too late, and the receiver does not play it.
-`voice_test.fern` checks the round trip, the rate, the packet format and the
-concealment.
+Each packet can also hold a copy of the speech before it at a lower quality. The secure
+channel gives the sequence number of each voice frame. When frames are lost,
+the receiver plays up to five frames in their place before the next frame. The
+last of them comes from the copy in the next packet, and the decoder conceals
+the others. A frame that arrives after a later frame comes too late, and the
+receiver does not play it.
+
+The two phones must use the same codec number. Codec 1 was the format with
+only the CELT mode, and this format is codec 2. A phone with an older build
+thus shows an error that the peer uses another audio codec.
+
+`voice_test.fern` checks the round trip, the rate, the packet format, the
+concealment and the use of the copy.
 
 ## `secure.fern`
 
