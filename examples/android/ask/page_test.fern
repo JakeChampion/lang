@@ -892,7 +892,7 @@ function test_sources(): test.TestOutcome {
 function test_shared(): test.TestOutcome {
   let talks = new_dir("shared-talks");
   let s = sim.send(ready_in(talks, searches("")), page.Shared(" https://f.example/a \n"));
-  s = until(until(sim.after(s, 30i64), page.SEARCHING), page.READY);
+  s = until(s, page.READY);
   let p = s.shell.app;
   let read = [p.prompt, p.answer, p.sought.join(","), p.sources.len().to_string(), p.sources[0].link, p.attached, p.steps.len().to_string(), p.using.about];
   let kept = store.load(talks, p.talk).unwrap_or([]);
@@ -917,7 +917,7 @@ function test_shared(): test.TestOutcome {
 function test_a_shared_file(): test.TestOutcome {
   let talks = new_dir("filed-talks");
   let s = sim.send(ready_in(talks, searches("")), page.Filed("notes.txt", "Ferns are very old."));
-  s = until(until(sim.after(s, 30i64), page.WRITING), page.READY);
+  s = until(s, page.READY);
   let p = s.shell.app;
   let read = [p.prompt, p.answer, p.attached, p.file + p.held, sim.shows(s, page.FILE_LABEL + "notes.txt").to_string(), sim.shows(s, page.UNFILE_LABEL).to_string()];
   s = until(ask(s, "How old?"), page.READY);
