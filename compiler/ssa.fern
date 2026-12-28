@@ -1791,16 +1791,17 @@ pub function lane_inst(ins: SInst): boolean {
   return (k == BINARY || k == UNARY || k == TERNARY || k == LANE_STORE) && ir.is_lane_kind(ins.ir_kind);
 }
 
-// A lane operation with no effect that cannot trap: a splat, the arithmetic,
-// the bitwise operations, the compares, the shifts, widen, narrow, swizzle and
-// the conversions between signed lanes and float lanes.
+// A lane operation with no effect that cannot trap: a splat, the replace of
+// one lane, the arithmetic, the bitwise operations, the compares, the shifts,
+// widen, narrow, swizzle and the conversions between signed lanes and float
+// lanes.
 pub function pure_lane(ins: SInst): boolean {
   if (!lane_inst(ins) || ins.kind_tag == LANE_STORE || ins.result < 0) {
     return false;
   }
   let k = ins.ir_kind;
-  return k == ir.K_VSPLAT || k >= ir.K_VADD && k <= ir.K_VSELECT
-    || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIMUL && k <= ir.K_VISHRU
+  return k == ir.K_VSPLAT || k >= ir.K_VREPLACE && k <= ir.K_VSELECT
+    || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIREPLACE && k <= ir.K_VISHRU
     || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE || k == ir.K_VFROMINT || k == ir.K_VTOINT;
 }
 
