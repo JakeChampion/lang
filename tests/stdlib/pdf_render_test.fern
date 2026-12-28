@@ -353,6 +353,20 @@ function test_read_budget(): test.TestOutcome {
   ]);
 }
 
+// One graphics state that refers 20000 times to an object of 200000 bytes.
+// The module reads the object one time, and then the budget has its end.
+function test_many_references(): test.TestOutcome {
+  let far = "[" + " ".repeat(200000) + "]";
+  let dashes = "/ExtGState << /S << /D [[" + "5 0 R ".repeat(20000) + "] 0] >> >>";
+  let widths = "/ExtGState << /S << " + "/LW 5 0 R ".repeat(20000) + ">> >>";
+  let direct = "/ExtGState << /S << " + "/D [[5 0 R] 0] ".repeat(20000) + ">> >>";
+  return all_of([
+    test.assert_eq(reaches(dashes, "/S gs", [far], 150000), false),
+    test.assert_eq(reaches(widths, "/S gs", [far], 150000), false),
+    test.assert_eq(reaches(direct, "/S gs", [far], 150000), false),
+  ]);
+}
+
 // Opens the bytes and paints its first page. A file of any bytes must
 // give a result, and a picture has four bytes for each pixel.
 function check_page(bytes: u8[]): test.TestOutcome {
@@ -382,9 +396,14 @@ function main(): i32 {
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("the budget of a resource", test_lookup_budget);
   r = r.it("the budget of a read", test_read_budget);
+  r = r.it("many references in one resource", test_many_references);
+  // A file with a font program is large, so only some of them are seeds.
+  let fonts = ["text of a symbol font", "text of a composite font with a map of glyphs", "the text render modes"];
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
-    seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+    if (c.extra.len() < 3 || fonts.contains(c.name)) {
+      seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+    }
   }
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_page);
   return r.finish();

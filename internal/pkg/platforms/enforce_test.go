@@ -274,12 +274,17 @@ func TestEnforceWasmInexpressibleBuiltins(t *testing.T) {
     let r = access("/tmp/x", 4);
     return 0;
 }`},
-		{"geteuid", "userid", `function main(): i32 { return (geteuid() as i32); }`},
-		{"getegid", "userid", `function main(): i32 { return (getegid() as i32); }`},
-		{"getuid", "userid", `function main(): i32 { return (getuid() as i32); }`},
-		{"getgid", "userid", `function main(): i32 { return (getgid() as i32); }`},
-		{"getgroups", "userid", `function main(): i32 {
-    let g: i64[] = getgroups();
+		{"geteuid", "userid", `import "std/identity";
+function main(): i32 { return (identity.effective_user() as i32); }`},
+		{"getegid", "userid", `import "std/identity";
+function main(): i32 { return (identity.effective_group() as i32); }`},
+		{"getuid", "userid", `import "std/identity";
+function main(): i32 { return (identity.user() as i32); }`},
+		{"getgid", "userid", `import "std/identity";
+function main(): i32 { return (identity.group() as i32); }`},
+		{"getgroups", "userid", `import "std/identity";
+function main(): i32 {
+    let g: i64[] = identity.groups();
     return (g.len() as i32);
 }`},
 	}

@@ -1,0 +1,61 @@
+// Tests of news.fern on the host, with no network: the questions about the
+// news, and the events of a page.
+import "std/test";
+import "std/time";
+import "./news";
+import "./websearch";
+
+function day_of(): time.Date {
+  return time.Date { year: 2026, month: 12, day: 28 };
+}
+
+// The answer of Wikipedia for a page with the rows `rows`.
+function page(rows: string): string {
+  return "{\"parse\":{\"title\":\"T\",\"text\":\"<div class=\\\"current-events-content description\\\">" + rows.replace("\"", "\\\"") + "</div>\"}}";
+}
+
+function row(said: string, link: string, name: string): string {
+  return "<li>" + said + " <a rel=\"nofollow\" class=\"external text\" href=\"" + link + "\">(" + name + ")</a></li>";
+}
+
+function shown(found: websearch.Found[]): string {
+  let out: string[] = [];
+  for f in found {
+    out = out.append(f.title + " | " + f.site + " | " + f.link);
+  }
+  return out.join("\n");
+}
+
+function test_asks(): test.TestOutcome {
+  let got = "";
+  for q in ["today's news", "What is in the news today?", "latest news headlines", "world news 28 December 2026", "Breaking news, December 28th", "news about Lisbon", "UK news", "today", "news 27 December 2026", ""] {
+    got += if (news.asks(q, day_of())) { "y" } else { "n" };
+  }
+  return test.assert_eq(got, "yyyyynnnnn");
+}
+
+// The first event of each group comes first. A row with no source is the
+// name of a subject, and it is not an event.
+function test_events(): test.TestOutcome {
+  let conflicts = "<p><b>Conflicts</b></p><ul><li><a href=\"/wiki/A\">A war</a><ul>" + row("A ship <a href=\"/wiki/S\">sinks</a> &amp; burns.", "https://r.example/1?a=b&amp;c=d", "Reuters") + row("A second event.", "https://b.example/2", "BBC") + "</ul></li></ul>";
+  let sport = "<p><b>Sport</b></p><ul>" + row("A team wins.", "https://p.example/3", "<i>The Paper</i>") + row("No safe link.", "http://x.example/", "X") + "<li>No source.</li></ul>";
+  let got = [shown(news.events(page(conflicts + sport))), news.events("not JSON").len().to_string(), news.events("{\"error\":{}}").len().to_string()];
+  return test.assert_eq(got.join("\n"), "A ship sinks & burns. | Reuters | https://r.example/1?a=b&c=d\nA team wins. | The Paper | https://p.example/3\nA second event. | BBC | https://b.example/2\n0\n0");
+}
+
+// A day with few events has those of the day before too.
+function test_of_day(): test.TestOutcome {
+  let few = page("<p><b>One</b></p>" + row("Today.", "https://a.example/", "A"));
+  let old = page("<p><b>One</b></p>" + row("Before.", "https://b.example/", "B"));
+  let first = news.of_day(time.Date { year: 2027, month: 1, day: 1 }, (link: string): Option[string] => if (link.ends_with("/2027_January_1")) { Some(few) } else if (link.ends_with("/2026_December_31")) { Some(old) } else { None });
+  let none = news.of_day(day_of(), (link: string): Option[string] => None);
+  return test.assert_eq(shown(first) + "\n" + none.len().to_string(), "Today. | A | https://a.example/\nBefore. | B | https://b.example/\n0");
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/ask/news");
+  r = r.it("the questions about the news", test_asks);
+  r = r.it("the events of a page", test_events);
+  r = r.it("the events of a day", test_of_day);
+  return r.finish();
+}

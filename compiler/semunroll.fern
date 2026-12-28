@@ -86,15 +86,6 @@ function literal_of(f: ssasem.Func, d: ssa.DefSites, v: i32): Option[i32] {
   return None;
 }
 
-function block_at(g: ssa.SFunc, id: i32): i32 {
-  for bi in 0..g.blocks.len() {
-    if (g.blocks[bi].id == id) {
-      return bi;
-    }
-  }
-  return -1;
-}
-
 // A block that a loop could branch back to: two predecessors and a phi first.
 function has_loop_head(g: ssa.SFunc): boolean {
   for b in g.blocks {
@@ -241,7 +232,7 @@ function straight_run(f: ssasem.Func, d: ssa.DefSites, bi: i32, head_id: i32): i
   let cur = g.blocks[bi];
   let to = jump_target(f, d, cur.term);
   while (to >= 0 && run.len() < g.blocks.len()) {
-    let next = block_at(g, to);
+    let next = ssa.position_of(d.pos, to);
     if (next < 0 || !straight_after(g.blocks[next], cur.id, head_id)) {
       break;
     }
@@ -276,7 +267,7 @@ function straight_after(b: ssa.SBlock, pred_id: i32, head_id: i32): boolean {
 // to the header.
 function body_run(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, id: i32): i32[] {
   let g = f.graph;
-  let bi = block_at(g, id);
+  let bi = ssa.position_of(d.pos, id);
   if (bi < 0 || !straight_after(g.blocks[bi], test_id, head_id)) {
     return [];
   }
@@ -360,7 +351,7 @@ pub function counted_region(f: ssasem.Func, d: ssa.DefSites, hi: i32): Counted {
 // leaves the loop.
 function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32, id: i32): i32[] {
   let g = f.graph;
-  let bi = block_at(g, id);
+  let bi = ssa.position_of(d.pos, id);
   if (bi < 0 || !straight_after(g.blocks[bi], test_id, head_id)) {
     return [];
   }
@@ -383,7 +374,7 @@ function body_region(f: ssasem.Func, d: ssa.DefSites, test_id: i32, head_id: i32
           }
           latch = r;
         } else if (util.index_of_i32(ids, s) < 0) {
-          let si = block_at(g, s);
+          let si = ssa.position_of(d.pos, s);
           if (si >= 0 && all_in(g.blocks[si].preds, ids)) {
             region = region.append(si);
             ids = ids.append(s);
@@ -1144,12 +1135,12 @@ function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
   if (h.preds.len() != 2 || h.id == g.entry || h.term.kind_tag != ssa.TERM_BRIF || h.insts.len() == 0 || h.insts[0].kind_tag != ssa.PHI) {
     return None;
   }
-  let ti = block_at(g, h.term.t);
+  let ti = ssa.position_of(d.pos, h.term.t);
   if (ti < 0 || !straight_after(g.blocks[ti], h.id, h.id)) {
     return None;
   }
   let t = g.blocks[ti];
-  let xi = block_at(g, h.term.f);
+  let xi = ssa.position_of(d.pos, h.term.f);
   if (t.term.kind_tag != ssa.TERM_BRIF || t.term.f != h.term.f || xi < 0 || !exit_of(g.blocks[xi], h.id, t.id)) {
     return None;
   }
@@ -1161,7 +1152,7 @@ function bounded_at(f: ssasem.Func, d: ssa.DefSites, hi: i32): Option[Bounded] {
   if (latch < 0) {
     return None;
   }
-  let pi = block_at(g, h.preds[1 - latch]);
+  let pi = ssa.position_of(d.pos, h.preds[1 - latch]);
   if (pi < 0 || g.blocks[pi].term.kind_tag != ssa.TERM_BR) {
     return None;
   }

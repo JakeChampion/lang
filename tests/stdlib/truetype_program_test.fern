@@ -1,0 +1,150 @@
+// Tests of `parse_program` of std/truetype: a font program with a symbol
+// map, one with a Macintosh map, and one with no map.
+import "std/base64";
+import "std/test";
+import "std/truetype";
+import "std/vector";
+import "./image_vectors";
+import "./truetype_program_vectors";
+
+function bytes(data: string): u8[] {
+  if let Ok(b) = base64.decode(data) {
+    return b;
+  }
+  return [];
+}
+
+// The verbs of `p` as letters, and each coordinate as a whole number.
+function shape_of(p: vector.Path): string {
+  let letters = ["M", "L", "Q", "C", "Z"];
+  let out = "";
+  for v in p.verbs {
+    out += letters[v as i32];
+  }
+  for n in p.points {
+    out += " " + (n.round() as i32).to_string();
+  }
+  return out;
+}
+
+// The glyphs of the codes `codes` in the map of `platform` and `encoding`.
+function glyphs_in(f: truetype.Font, platform: i32, encoding: i32, codes: [i32]): string {
+  let out = has(f, platform, encoding);
+  for code in codes {
+    out += " " + f.glyph_in(platform, encoding, code).to_string();
+  }
+  return out;
+}
+
+function has(f: truetype.Font, platform: i32, encoding: i32): string {
+  return if (f.has_map(platform, encoding)) { "map" } else { "none" };
+}
+
+// A symbol font has a map of format 4 for the codes from F000, and a
+// Macintosh map of format 0. It has no Unicode map, so `parse` refuses it.
+function test_symbol(): test.TestOutcome {
+  let data = bytes(truetype_program_vectors.symbol());
+  let Some(f) = truetype.parse_program(data) else {
+    return test.fail("the font program did not parse");
+  };
+  let table = f.with_character_table();
+  let got = [
+    truetype.parse(data).is_none().to_string(),
+    f.glyphs.to_string() + " " + f.units_per_em.to_string() + " " + f.advance(1).to_string() + " " + f.advance(2).to_string(),
+    f.glyph(65).to_string() + " " + f.glyph(0xf041).to_string() + " " + table.glyph(65).to_string(),
+    glyphs_in(f, 3, 0, [0xf041, 0xf042, 0xf043, 65, -1, 65536]),
+    glyphs_in(f, 1, 0, [65, 66, 67, 0, 255, 256]),
+    glyphs_in(f, 3, 1, [65, 0xf041]),
+    shape_of(f.path(1)),
+  ];
+  return test.assert_eq(got.join(" | "), "true | 3 1000 600 800 | 0 0 0 | map 1 2 0 0 0 0 | map 1 2 0 0 0 0 | none 0 0 | MLLLZ 0 0 0 500 500 500 500 0");
+}
+
+// A map of format 6 has the glyphs of a range of codes.
+function test_mac(): test.TestOutcome {
+  let Some(f) = truetype.parse_program(bytes(truetype_program_vectors.mac())) else {
+    return test.fail("the font program did not parse");
+  };
+  return test.assert_eq(glyphs_in(f, 1, 0, [64, 65, 66, 67, 0, 65535]) + " | " + has(f, 3, 0) + " | " + f.glyph(65).to_string(), "map 0 1 2 0 0 0 | none | 0");
+}
+
+// A font program with no `cmap` table has its glyphs by their numbers.
+function test_bare(): test.TestOutcome {
+  let data = bytes(truetype_program_vectors.bare());
+  let Some(f) = truetype.parse_program(data) else {
+    return test.fail("the font program did not parse");
+  };
+  let got = [truetype.parse(data).is_none().to_string(), glyphs_in(f, 1, 0, [65]), glyphs_in(f, 3, 0, [65]), f.glyph(65).to_string(), shape_of(f.path(2)), shape_of(f.path(0)) + shape_of(f.path(3))];
+  return test.assert_eq(got.join(" | "), "true | none 0 | none 0 | 0 | MLLZ 100 0 400 700 700 0 | ");
+}
+
+// A font with a Unicode map is the same font from `parse_program` and from
+// `parse`.
+function test_unicode(): test.TestOutcome {
+  let Some(f) = truetype.parse_program(image_vectors.font()) else {
+    return test.fail("the font did not parse");
+  };
+  return test.assert_eq(f.glyph(65).to_string() + " " + f.glyph(86).to_string() + " " + glyphs_in(f, 3, 1, [65, 86, 66]), "1 2 map 1 2 0");
+}
+
+// The first place of the bytes `part` in `b`, or -1.
+function place_of(b: [u8], part: [u8]): i32 {
+  for at in 0..b.len() - part.len() + 1 {
+    let same = true;
+    for k in 0..part.len() {
+      same = same && b[at + k] == part[k];
+    }
+    if (same) {
+      return at;
+    }
+  }
+  return -1;
+}
+
+// A map can name a glyph that the font does not have. That code has the
+// glyph 0.
+function test_glyph_above_the_count(): test.TestOutcome {
+  let data = bytes(truetype_program_vectors.symbol());
+  // The head of the map of format 0: the format, a length of 262, and the
+  // language.
+  let at = place_of(data, [0u8, 0u8, 1u8, 6u8, 0u8, 0u8]);
+  if (at < 0) {
+    return test.fail("the font has no map of format 0");
+  }
+  let Some(f) = truetype.parse_program(data.with(at + 6 + 65, 200u8).with(at + 6 + 66, 2u8)) else {
+    return test.fail("the font program did not parse");
+  };
+  return test.assert_eq(glyphs_in(f, 1, 0, [65, 66]), "map 0 2");
+}
+
+// Each cut of a font program gives no font, or a font whose maps and
+// outlines are safe to read.
+function test_cut(): test.TestOutcome {
+  let count = 0;
+  for name in [truetype_program_vectors.symbol(), truetype_program_vectors.mac(), truetype_program_vectors.bare()] {
+    let data = bytes(name);
+    for length in 0..data.len() {
+      let part: u8[] = [];
+      part = part.concat(data[0:length]);
+      if let Some(f) = truetype.parse_program(part) {
+        count += 1;
+        let used = f.glyph_in(3, 0, 0xf041) + f.glyph_in(1, 0, 65) + f.glyph(65) + f.path(1).verbs.len() + f.path(2).verbs.len();
+        if (used < 0) {
+          return test.fail("a glyph below 0");
+        }
+      }
+    }
+  }
+  return test.assert_eq(count > 0, true);
+}
+
+function main(): i32 {
+  let r = test.new("std/truetype, font programs");
+  r = r.it("a symbol map and a Macintosh map of format 0", test_symbol);
+  r = r.it("a Macintosh map of format 6", test_mac);
+  r = r.it("a font program with no character map", test_bare);
+  r = r.it("a font with a Unicode map", test_unicode);
+  r = r.it("a map with a glyph above the count of the font", test_glyph_above_the_count);
+  r = r.it("each cut of a font program", test_cut);
+  return r.finish();
+}

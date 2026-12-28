@@ -1,0 +1,241 @@
+// Tests of the images of std/pdf/render: pages that PDFium drew, CMYK
+// samples, images with more samples than pixels, the budget, and images
+// with damage.
+import "std/hex";
+import "std/i32";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/result";
+import "std/string";
+import "std/test";
+import "./pdf_render_image_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The text of a PDF file with one page as the objects 1 to 4, and the
+// objects `extra` after them. `page` is the text of the keys of the page,
+// and `resources` is the text of the keys of its resources.
+function file_of(page: string, resources: string, content: string, extra: string[]): string {
+  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
+  out += "3 0 obj\n<< /Type /Page /Parent 2 0 R " + page + " /Contents 4 0 R /Resources << " + resources + " >> >>\nendobj\n";
+  out += "4 0 obj\n<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream\nendobj\n";
+  for k in 0..extra.len() {
+    out += (5 + k).to_string() + " 0 obj\n" + extra[k] + "\nendobj\n";
+  }
+  return out + "trailer\n<< /Root 1 0 R >>\n";
+}
+
+// The picture of the first page of the file `file`, or `None` for a file
+// with no picture. `limit` is the limit of the document.
+function drawn(file: string, limit: i32): Option[render.Picture] {
+  let Ok(d) = read.open_with(file.bytes(), read.Options { ...read.options(), limit: limit }) else {
+    return None;
+  };
+  let Some(p) = d.page(0) else {
+    return None;
+  };
+  if let Ok(picture) = render.page(d, p, 1.0) {
+    return Some(picture);
+  }
+  return None;
+}
+
+// The largest difference of a level of `p` from the levels `want`, and the
+// sum of the differences.
+function error_of(p: render.Picture, want: [u8]): (i32, i32) {
+  let (most, sum) = (0, 0);
+  for k in 0..want.len() {
+    let d = (p.rgba[4 * (k / 3) + k % 3] as i32 - want[k] as i32).abs();
+    most = most.max(d);
+    sum += d;
+  }
+  return (most, sum);
+}
+
+// The pages of the vectors are near the pictures of PDFium.
+function test_vectors(): test.TestOutcome {
+  for c in pdf_render_image_vectors.cases() {
+    let Some(p) = drawn(file_of(c.page, c.resources, c.content, c.extra), read.LIMIT) else {
+      return test.fail(c.name + ": no picture");
+    };
+    let Ok(want) = hex.decode(c.rgb) else {
+      return test.fail(c.name + ": the vector has no pixels");
+    };
+    if (p.width != c.width || p.height != c.height || want.len() != 3 * p.width * p.height) {
+      return test.fail(c.name + ": the picture is " + p.width.to_string() + " by " + p.height.to_string());
+    }
+    let (most, sum) = error_of(p, want);
+    if (most > c.slack || sum > want.len()) {
+      return test.fail(c.name + ": a level is " + most.to_string() + " away, and the sum is " + sum.to_string());
+    }
+  }
+  return test.pass();
+}
+
+const BOX: string = "/MediaBox [0 0 8 8]";
+
+const IM1: string = "/XObject << /Im1 5 0 R >>";
+
+// The object of an image with the keys `keys`, whose bytes are the
+// hexadecimal digits `digits`.
+function image(keys: string, digits: string): string {
+  return "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream";
+}
+
+// The red, the green and the blue of the pixels `places` of a page of 8
+// by 8 units. The page has the content `content` and the objects `extra`
+// from object 5. Each place is a column and a row.
+function pixels(content: string, extra: string[], places: [i32]): string {
+  let Some(p) = drawn(file_of(BOX, IM1, content, extra), read.LIMIT) else {
+    return "no picture";
+  };
+  let out: string[] = [];
+  for k in 0..places.len() / 2 {
+    let at = 4 * (places[2 * k + 1] * p.width + places[2 * k]);
+    out = out.append(p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string());
+  }
+  return out.join(", ");
+}
+
+// An image of the whole page.
+const WHOLE: string = "q 8 0 0 8 0 0 cm /Im1 Do Q";
+
+// A CMYK sample has the colour that the standard gives: each of the red,
+// the green and the blue is 1 less the ink and less the black.
+function test_cmyk(): test.TestOutcome {
+  let inks = image("/Width 4 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK", "00000000 FF000000 00FF0040 000000FF");
+  let reversed = image("/Width 4 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", "FFFFFFFF 00FFFFFF FF00FFBF FFFFFF00");
+  return all_of([
+    test.assert_eq(pixels(WHOLE, [inks], [0, 0, 2, 0, 4, 0, 6, 0]), "255 255 255, 0 255 255, 191 0 191, 0 0 0"),
+    test.assert_eq(pixels(WHOLE, [reversed], [0, 0, 2, 0, 4, 0, 6, 0]), "255 255 255, 0 255 255, 191 0 191, 0 0 0"),
+  ]);
+}
+
+// An image with more samples than pixels gives each pixel the mean of its
+// samples.
+function test_smaller(): test.TestOutcome {
+  // 4 by 4 gray samples in 2 by 2 pixels: each pixel has 4 samples.
+  let four = image("/Width 4 /Height 4 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 40 FF FF  80 C0 FF FF  10 10 00 08  10 10 10 18");
+  // 8 by 2 samples in 2 by 1 pixels: each pixel has 8 samples.
+  let eight = image("/Width 8 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 10 20 30 FF FF FF FF  40 50 60 70 00 00 00 00");
+  // 3 by 3 samples in 2 by 2 pixels: each pixel has the mean of 4 places.
+  let three = image("/Width 3 /Height 3 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 40 80  40 80 C0  80 C0 FF");
+  // A sample with no alpha has no part of the mean.
+  let masked = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray /Mask [0 0]", "00 C8 C8 C8");
+  let small = "q 2 0 0 2 0 0 cm /Im1 Do Q";
+  return all_of([
+    test.assert_eq(pixels(small, [four], [0, 6, 1, 6, 0, 7, 1, 7]), "96 96 96, 255 255 255, 16 16 16, 12 12 12"),
+    test.assert_eq(pixels("q 2 0 0 1 0 0 cm /Im1 Do Q", [eight], [0, 7, 1, 7]), "56 56 56, 128 128 128"),
+    test.assert_eq(pixels(small, [three], [0, 6, 1, 6, 0, 7, 1, 7]), "64 64 64, 128 128 128, 128 128 128, 192 192 192"),
+    // Three of the four samples paint, so the pixel has 3/4 of their
+    // colour on the white page.
+    test.assert_eq(pixels("q 1 0 0 1 0 0 cm /Im1 Do Q", [masked], [0, 7]), "214 214 214"),
+  ]);
+}
+
+// The content `content`, then a fill of the page. The result is true when
+// the budget `limit` permits the fill.
+function reaches(content: string, extra: string[], limit: i32): boolean {
+  let Some(p) = drawn(file_of(BOX, IM1, content + " 0 0 1 rg 0 0 8 8 re f", extra), limit) else {
+    return false;
+  };
+  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
+}
+
+// A gray image of `width` by `height` samples of one bit, with no data.
+function strip(width: i32, height: i32, keys: string): string {
+  return image("/Width " + width.to_string() + " /Height " + height.to_string() + " /BitsPerComponent 1 /ColorSpace /DeviceGray " + keys, "00");
+}
+
+// An image uses 1 of the budget for each sample, and the cost of its
+// stream. An image with more samples than the budget is not read.
+function test_budget(): test.TestOutcome {
+  let large = image("/Width 200 /Height 200 /BitsPerComponent 1 /ColorSpace /DeviceGray", "80".repeat(5000));
+  let huge = image("/Width 8000 /Height 8000 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00");
+  let most = image("/Width 60000 /Height 60000 /BitsPerComponent 1 /ColorSpace /DeviceGray", "00");
+  return all_of([
+    // The image has 40000 samples, and its stream has 10000 digits.
+    test.assert_eq(reaches(WHOLE, [large], 100000), true),
+    test.assert_eq(reaches(WHOLE, [large], 40000), false),
+    test.assert_eq(reaches(WHOLE + " " + WHOLE, [large], 100000), false),
+    // The data has one byte, and the image has 64000000 samples.
+    test.assert_eq(reaches(WHOLE, [huge], 1000000), false),
+    // The module does not read an image with more than 67108864 samples.
+    test.assert_eq(reaches(WHOLE, [most], read.LIMIT), true),
+    test.assert_eq(pixels(WHOLE, [most], [4, 4]), "255 255 255"),
+    // A wide image and a tall mask: the two together have 16000000
+    // samples, and then 3600000000 samples.
+    test.assert_eq(reaches(WHOLE, [strip(4000, 1, "/SMask 6 0 R"), strip(1, 4000, "")], 1000000), false),
+    test.assert_eq(reaches(WHOLE, [strip(60000, 1, "/SMask 6 0 R"), strip(1, 60000, "")], read.LIMIT), false),
+  ]);
+}
+
+// An image that the module does not read paints nothing. Data that stops
+// early has samples of 0 after its end.
+function test_not_read(): test.TestOutcome {
+  let gray = "/BitsPerComponent 8 /ColorSpace /DeviceGray";
+  let none = "255 255 255";
+  return all_of([
+    test.assert_eq(pixels(WHOLE, [image("/Width 2 /Height 2 " + gray, "80")], [0, 0, 7, 0, 0, 7]), "128 128 128, 0 0 0, 0 0 0"),
+    test.assert_eq(pixels(WHOLE, [image("/Width 0 /Height 2 " + gray, "80")], [0, 0]), none),
+    test.assert_eq(pixels(WHOLE, [image("/Width 2 /Height -2 " + gray, "80")], [0, 0]), none),
+    test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 3 /ColorSpace /DeviceGray", "80")], [0, 0]), none),
+    test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 8", "80")], [0, 0]), none),
+    test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /Pattern", "80")], [0, 0]), none),
+    // The module has no decoder for this filter.
+    test.assert_eq(pixels(WHOLE, ["<< /Subtype /Image /Width 1 /Height 1 " + gray + " /Length 2 /Filter /JPXDecode >>\nstream\n80\nendstream"], [0, 0]), none),
+    // Bytes that are not a JPEG file.
+    test.assert_eq(pixels(WHOLE, ["<< /Subtype /Image /Width 1 /Height 1 " + gray + " /Length 2 /Filter /DCTDecode >>\nstream\n80\nendstream"], [0, 0]), none),
+    // A mask that is not an image, and a mask that is the image.
+    test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /SMask 3 0 R " + gray, "80")], [0, 0]), "128 128 128"),
+    test.assert_eq(pixels(WHOLE, [image("/Width 1 /Height 1 /SMask 5 0 R " + gray, "80")], [0, 0]), "191 191 191"),
+    // A matrix with no inverse.
+    test.assert_eq(pixels("q 8 0 0 0 0 0 cm /Im1 Do Q", [image("/Width 1 /Height 1 " + gray, "80")], [0, 0]), none),
+    // An inline image with no bytes, and one with no end.
+    test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID EI Q", [], [0, 0]), "0 0 0"),
+    test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID", [], [0, 0]), "0 0 0"),
+    test.assert_eq(pixels("q 8 0 0 8 0 0 cm BI", [], [0, 0]), none),
+  ]);
+}
+
+// A file with an image and a soft mask gives a picture when each of its
+// bytes has a different value.
+function test_changed(): test.TestOutcome {
+  let soft = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00 55 AA FF");
+  let colours = image("/Width 2 /Height 2 /BitsPerComponent 4 /ColorSpace [/Indexed /DeviceRGB 3 <FF0000 00FF00 0000FF 808080>] /SMask 6 0 R /Decode [3 0]", "01 23");
+  let file = file_of(BOX, IM1, WHOLE + " BI /W 2 /H 1 /BPC 1 /IM true /D [1 0] ID x EI", [colours, soft]).bytes();
+  let n = file.len() - 520;
+  while (n < file.len()) {
+    for value in [0u8, file[n] ^ 1u8, file[n] ^ 16u8] {
+      if let Ok(d) = read.open(file.with(n, value)) {
+        if let Some(p) = d.page(0) {
+          if let Err(e) = render.page(d, p, 1.0) {
+            return test.fail("no picture at " + n.to_string() + ": " + e.message());
+          }
+        }
+      }
+    }
+    n += 3;
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/render images");
+  r = r.it("the pages of the vectors", test_vectors);
+  r = r.it("a CMYK image", test_cmyk);
+  r = r.it("an image with more samples than pixels", test_smaller);
+  r = r.it("the budget of an image", test_budget);
+  r = r.it("images that the module does not read", test_not_read);
+  r = r.it("a file with a changed byte", test_changed);
+  return r.finish();
+}

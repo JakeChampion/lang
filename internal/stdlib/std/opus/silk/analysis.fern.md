@@ -135,12 +135,25 @@ pub function sine_window(own out: f32[], x: [f32], at: i32, count: i32, falling:
 pub function residual(x: [f32], at: i32, coefficients: [f32], count: i32): f32[] {
   let order = coefficients.len();
   let out = zeros(order);
-  for i in at + order..at + count {
+  let i = at + order;
+  // Four values at one time, each with its products in the order of the loop
+  // below, so the results are the same.
+  while (i + 4 <= at + count) {
+    let prediction = __f32x4_load_view(x, i - 1) * __f32x4_splat(coefficients[0]);
+    for j in 1..order {
+      prediction += __f32x4_load_view(x, i - 1 - j) * __f32x4_splat(coefficients[j]);
+    }
+    let v = __f32x4_load_view(x, i) - prediction;
+    out = out.append(__f32x4_lane(v, 0)).append(__f32x4_lane(v, 1)).append(__f32x4_lane(v, 2)).append(__f32x4_lane(v, 3));
+    i += 4;
+  }
+  while (i < at + count) {
     let prediction = x[i - 1] * coefficients[0];
     for j in 1..order {
       prediction += x[i - 1 - j] * coefficients[j];
     }
     out = out.append(x[i] - prediction);
+    i += 1;
   }
   return out;
 }

@@ -6,7 +6,7 @@ This module has paths of lines and curves. It gives the coverage of the pixels t
 
 A *path* is a list of verbs, and each verb has its points. `move_to` starts a subpath. `line_to`, `quad_to` and `cubic_to` add a line, a quadratic curve and a cubic curve from the current point. `close` adds a line to the start of the subpath. `rect` adds a rectangle as one subpath.
 
-A `Matrix` is a transform of the plane. It has the six numbers that PDF, PostScript and SVG write, in the same order: the point (x, y) goes to (a * x + c * y + e, b * x + d * y + f). `m.then(n)` is the transform that applies `m` first. `Path.transformed(m)` gives the path with each point moved.
+A `Matrix` is a transform of the plane. It has the six numbers that PDF, PostScript and SVG write, in the same order: the point (x, y) goes to (a * x + c * y + e, b * x + d * y + f). `m.then(n)` is the transform that applies `m` first. `Path.transformed(m)` gives the path with each point moved. `p.with_path(q, m)` adds the moved path `q` to the end of `p`.
 
 The coordinates of a path that `fill` reads are pixels. The pixel (x, y) is the square from (x, y) to (x + 1, y + 1), and y goes down. `fill(p, rule, within)` gives a `Mask`: a rectangle of pixels and one byte for each pixel. The byte is the part of the pixel that the path covers, from 0 to 255. The rectangle of the mask is the part of `within` that the path can touch, so a small path gives a small mask.
 
@@ -312,6 +312,24 @@ pub function (p: Path) transformed(m: Matrix): Path {
   let i = 0;
   while (i + 1 < p.points.len()) {
     let (x, y) = m.apply(p.points[i], p.points[i + 1]);
+    points = points.append(x).append(y);
+    i += 2;
+  }
+  return Path { verbs: verbs, points: points };
+}
+
+// `p` and then the verbs of the path `q`, with each point of `q` at its
+// place after the transform `m`.
+pub function (own p: Path) with_path(q: Path, m: Matrix): Path {
+  let verbs = p.verbs;
+  let points = p.points;
+  p = Path { verbs: [], points: [] };
+  for verb in q.verbs {
+    verbs = verbs.append(verb);
+  }
+  let i = 0;
+  while (i + 1 < q.points.len()) {
+    let (x, y) = m.apply(q.points[i], q.points[i + 1]);
     points = points.append(x).append(y);
     i += 2;
   }

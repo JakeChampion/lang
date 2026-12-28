@@ -229,6 +229,8 @@ function dying_lent_rows(callee: string, f: ssasem.Func, p: Plan, defs: ssa.SIns
 
 struct Carried { params: i32[], seen: boolean[] }
 
+// The parameters that the box of v can be, less those that `seen` has. `seen`
+// gets each value on the way to them.
 function carried_params(f: ssasem.Func, defs: ssa.SInst[], v: i32, own seen: boolean[]): Carried {
   let out: i32[] = [];
   let work: i32[] = [v];
@@ -255,11 +257,6 @@ function carried_params(f: ssasem.Func, defs: ssa.SInst[], v: i32, own seen: boo
           work = work.append(a);
         }
       }
-    }
-  }
-  for c in 0..work.len() {
-    if (work[c] >= 0) {
-      seen = seen.with(work[c], false);
     }
   }
   return Carried { params: out, seen: seen };
@@ -1355,7 +1352,7 @@ function option_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
     return "";
   }
   let e = semrecords.find_enum(f.enums, f.values[d.result]);
-  if (e < 0 || f.enums[e].layout != semrecords.layout_option()) {
+  if (e < 0 || f.enums[e].layout != semrecords.BuiltinSum) {
     return "";
   }
   if (ssasem.niche_option(f, f.values[d.result])) {
@@ -1703,7 +1700,7 @@ function built_fields(f: ssasem.Func, ins: ssa.SInst): Construction {
   }
   if (ins.kind_tag == ssasem.variant_new()) {
     let e = semrecords.find_enum(f.enums, t);
-    if (e >= 0 && f.enums[e].layout == semrecords.layout_variant()) {
+    if (e >= 0 && f.enums[e].layout == semrecords.OwnVariants) {
       for v in f.enums[e].variants {
         if (v.name == ins.str) {
           return Construction { ok: true, fields: v.fields };
@@ -3050,7 +3047,7 @@ function option_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
   if (at < 0) {
     return true;
   }
-  return f.enums[at].layout == semrecords.layout_option();
+  return f.enums[at].layout == semrecords.BuiltinSum;
 }
 
 function unknown_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
@@ -3092,7 +3089,7 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
 
 function member_union(f: ssasem.Func, t: typeinfo.Type): boolean {
   let e = semrecords.find_enum(f.enums, t);
-  return e >= 0 && f.enums[e].layout == semrecords.layout_member();
+  return e >= 0 && f.enums[e].layout == semrecords.MemberStructs;
 }
 
 function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
@@ -3651,7 +3648,7 @@ function read_before(b: ssa.SBlock, end: i32, arr: i32, index: i32): boolean {
 struct Receivers { unique: boolean[], linked: boolean[] }
 
 function receivers_of(f: ssasem.Func, steps: Step[], consts: string[], fresh: FreshRows, loans: LoanRows, defs: ssa.SInst[], owned: boolean[], kept: boolean[]): Receivers {
-  let lent = lent_withs(f, defs, owned, kept);
+  let lent = lent_withs(f, owned, kept);
   let unique = unique_receivers(f, steps, consts, fresh, loans, lent, owned);
   if (!util.any_true(lent)) {
     return Receivers { unique: unique, linked: unique };
@@ -3722,7 +3719,7 @@ pub function fresh_rows(keys: string[], funcs: ssasem.Func[], plans: Plan[], loa
 }
 
 function sole_result(f: ssasem.Func, p: Plan, fresh: FreshRows, loans: LoanRows): i32 {
-  let lent = lent_withs(f, p.defs, p.owned, p.kept);
+  let lent = lent_withs(f, p.owned, p.kept);
   if (returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, -1, lent, p.owned))) {
     return -1;
   }
@@ -4504,20 +4501,45 @@ function only_reads(ins: ssa.SInst, i: i32, loans: LoanRows): boolean {
 
 struct SoleLinks { from: i32[], to: i32[] }
 
-function lent_withs(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], kept: boolean[]): boolean[] {
+// The box of the result of `ins` can be a parameter that the caller lends.
+function carries_lent(f: ssasem.Func, ins: ssa.SInst, lent: boolean[], owned: boolean[]): boolean {
+  if (ins.kind_tag == ssa.PARAM) {
+    return !(ins.result < owned.len() && owned[ins.result]);
+  }
+  if (box_update(ins)) {
+    return ins.args[0] >= 0 && lent[ins.args[0]];
+  }
+  let call = ins.kind_tag == ssasem.call();
+  if (!call && ins.kind_tag != ssa.PHI) {
+    return false;
+  }
+  for a in ins.args {
+    if (a >= 0 && lent[a] && (!call || typeinfo.is_array(f.values[a]))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function lent_withs(f: ssasem.Func, owned: boolean[], kept: boolean[]): boolean[] {
+  let lent = __alloc_bool(f.graph.nvals);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (ins.result >= 0 && !lent[ins.result] && carries_lent(f, ins, lent, owned)) {
+          lent = lent.with(ins.result, true);
+          changed = true;
+        }
+      }
+    }
+  }
   let out = __alloc_bool(f.graph.nvals);
-  let seen = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
     for ins in b.insts {
-      if (!in_place_write(ins) || kept[ins.result]) {
-        continue;
-      }
-      let carried = carried_params(f, defs, ins.args[0], seen);
-      seen = carried.seen;
-      for param in carried.params {
-        if (!(param < owned.len() && owned[param])) {
-          out = out.with(ins.result, true);
-        }
+      if (in_place_write(ins) && !kept[ins.result] && lent[ins.args[0]]) {
+        out = out.with(ins.result, true);
       }
     }
   }
@@ -5303,7 +5325,7 @@ function union_slots(t: typeinfo.Type, f: ssasem.Func): i32 {
   if (at < 0) {
     return -1;
   }
-  if (f.enums[at].layout == semrecords.layout_option()) {
+  if (f.enums[at].layout == semrecords.BuiltinSum) {
     return -1;
   }
   let n: i32 = -1;
@@ -5322,7 +5344,7 @@ function union_slots(t: typeinfo.Type, f: ssasem.Func): i32 {
 
 function variant_slots(t: typeinfo.Type, name: string, f: ssasem.Func): i32 {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout == semrecords.layout_option()) {
+  if (at < 0 || f.enums[at].layout == semrecords.BuiltinSum) {
     return -1;
   }
   let v = semrecords.find_variant(f.enums[at], name);
@@ -5464,7 +5486,7 @@ function other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): string {
 // with an immortal count.
 pub function empty_variant(f: ssasem.Func, t: typeinfo.Type, name: string): boolean {
   let e = semrecords.find_enum(f.enums, t);
-  if (e < 0 || f.enums[e].layout != semrecords.layout_variant() || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t)) {
+  if (e < 0 || f.enums[e].layout != semrecords.OwnVariants || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t)) {
     return false;
   }
   let v = semrecords.find_variant(f.enums[e], name);
@@ -6181,12 +6203,12 @@ function rebuilds(f: ssasem.Func, ins: ssa.SInst, donor: i32): boolean {
     return true;
   }
   let e = semrecords.find_enum(f.enums, f.values[donor]);
-  return ins.kind_tag == ssasem.variant_new() && e >= 0 && f.enums[e].layout == semrecords.layout_variant();
+  return ins.kind_tag == ssasem.variant_new() && e >= 0 && f.enums[e].layout == semrecords.OwnVariants;
 }
 
 function member_of(f: ssasem.Func, ins: ssa.SInst, donor: i32): string {
   let e = semrecords.find_enum(f.enums, f.values[donor]);
-  if (e < 0 || f.enums[e].layout != semrecords.layout_member()) {
+  if (e < 0 || f.enums[e].layout != semrecords.MemberStructs) {
     return "";
   }
   if let typeinfo.TypeStruct(r) = f.values[ins.result] {
@@ -6664,7 +6686,7 @@ function classified_take(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boole
     return semrecords.find(f.records, f.values[d]) >= 0;
   }
   let e = semrecords.find_enum(f.enums, f.values[d]);
-  return ins.kind_tag == ssasem.variant_get() && e >= 0 && f.enums[e].layout == semrecords.layout_variant();
+  return ins.kind_tag == ssasem.variant_get() && e >= 0 && f.enums[e].layout == semrecords.OwnVariants;
 }
 
 function donor_fields(f: ssasem.Func, get: ssa.SInst, d: i32): i32 {
@@ -6860,10 +6882,11 @@ function links_of(f: ssasem.Func, p: Plan, idx: i32[][]): i32[] {
     }
   }
   let roots = link_roots(f, p);
+  let first = state;
   let changed = true;
   while (changed) {
     changed = false;
-    let next = propagate(f, p, idx, state, roots);
+    let next = propagate(f, p, idx, first, state, roots);
     next = prune(f, p, next);
     v = 0;
     while (v < next.len()) {
@@ -6941,29 +6964,31 @@ function link_roots(f: ssasem.Func, p: Plan): boolean[] {
   return ok;
 }
 
-function propagate(f: ssasem.Func, p: Plan, idx: i32[][], state: i32[], roots: boolean[]): i32[] {
+// One pass over the instructions. An input that the pass has changed is read
+// in its new state, so a chain of updates settles in one pass.
+function propagate(f: ssasem.Func, p: Plan, idx: i32[][], first: i32[], state: i32[], roots: boolean[]): i32[] {
   let top: i32 = -2;
   let out = state;
   for b in f.graph.blocks {
     let pos: i32 = -1;
     for ins in b.insts {
       pos += 1;
-      if (state[ins.result] == -1) {
+      if (out[ins.result] == -1) {
         continue;
       }
       let root = top;
       if (box_update(ins)) {
-        root = input_root(f, state, roots, ins.args[0]);
+        root = input_root(f, out, roots, ins.args[0]);
         if (ins.args[0] < f.graph.nparams && !deferred_retain(f, p, step_of(p, idx, b.id, pos, -1), ins)) {
           root = -1;
         }
       } else if (ins.kind_tag == ssasem.call() && ins.str.starts_with(sempair.word_as_prefix())) {
-        root = pair_call_root(f, p, idx, b, pos, state, roots, ins);
+        root = pair_call_root(f, p, idx, b, pos, first, out, roots, ins);
       } else if (ins.kind_tag == ssasem.call()) {
-        root = call_root(f, step_of(p, idx, b.id, pos, -1), state, roots, ins);
+        root = call_root(f, step_of(p, idx, b.id, pos, -1), first, out, roots, ins);
       } else {
         for a in ins.args {
-          let r0 = input_root(f, state, roots, a);
+          let r0 = input_root(f, out, roots, a);
           if (r0 == -1 || root >= 0 && r0 >= 0 && r0 != root) {
             root = -1;
           } else if (r0 >= 0 && root == top) {
@@ -6971,7 +6996,7 @@ function propagate(f: ssasem.Func, p: Plan, idx: i32[][], state: i32[], roots: b
           }
         }
       }
-      if (root != top || state[ins.result] == top) {
+      if (root != top || out[ins.result] == top) {
         out = out.with(ins.result, root);
       }
     }
@@ -6981,7 +7006,7 @@ function propagate(f: ssasem.Func, p: Plan, idx: i32[][], state: i32[], roots: b
 
 // An array read out of a call's returned pair is linked as the call's own
 // result would be. The pair words are captured right after the call.
-function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pos: i32, state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, pos: i32, first: i32[], state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
   if (ins.args.len() != 1) {
     return -1;
   }
@@ -6994,29 +7019,31 @@ function pair_call_root(f: ssasem.Func, p: Plan, idx: i32[][], b: ssa.SBlock, po
       if (w < base || w >= base + ssasem.pair_capture_count(c.imm)) {
         return -1;
       }
-      return call_root(f, step_of(p, idx, b.id, k, -1), state, roots, c);
+      return call_root(f, step_of(p, idx, b.id, k, -1), first, state, roots, c);
     }
     k -= 1;
   }
   return -1;
 }
 
-function call_root(f: ssasem.Func, step: Step, state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
+// The root of the one argument that can have a link. `first` is the state
+// before the first pass: a call with two such arguments has no link, in
+// whichever order the passes settle them.
+function call_root(f: ssasem.Func, step: Step, first: i32[], state: i32[], roots: boolean[], ins: ssa.SInst): i32 {
   if (ssasem.sized_alloc(ins.str) || ssasem.fresh_result_builtin(ins.str)) {
     return -1;
   }
   let modes = ssasem.callee_modes(f, ins);
-  let root: i32 = -1;
+  let linked: i32 = -1;
   for i in 0..ins.args.len() {
-    let r0 = input_root(f, state, roots, ins.args[i]);
-    if (r0 != -1) {
-      if (root != -1 || !lent_last(f, step, modes, ins, i)) {
+    if (input_root(f, first, roots, ins.args[i]) != -1) {
+      if (linked >= 0 || !lent_last(f, step, modes, ins, i)) {
         return -1;
       }
-      root = r0;
+      linked = i;
     }
   }
-  return root;
+  return if (linked >= 0) { input_root(f, state, roots, ins.args[linked]) } else { -1 };
 }
 
 function lent_last(f: ssasem.Func, step: Step, modes: passing.Mode[], ins: ssa.SInst, i: i32): boolean {
@@ -7320,38 +7347,37 @@ function verify_carry(f: ssasem.Func, p: Plan, idx: ReplayIndex, r: Reuse, reach
     known = known.append(false);
   }
   known = known.with(at[f.graph.entry], true);
-  let changed = true;
-  while (changed) {
-    changed = false;
-    for k in 0..f.graph.blocks.len() {
-      if (reachable[k] && known[k]) {
-        let b = f.graph.blocks[k];
-        let why = spent_held(c, b, entry[k]);
-        if (why != "") {
-          return why;
+  // The entry tokens of a block are final when it is known, so each block has
+  // one visit.
+  let work: i32[] = [at[f.graph.entry]];
+  while (work.len() > 0) {
+    let k = work[work.len() - 1];
+    work = work.take(work.len() - 1);
+    let b = f.graph.blocks[k];
+    let why = spent_held(c, b, entry[k]);
+    if (why != "") {
+      return why;
+    }
+    let out = tokens_out(c, b, entry[k]);
+    let next = ssa.successor_count(b.term);
+    if (next == 0 && out.len() > 0) {
+      return "a carried token is held where the function leaves";
+    }
+    for which in 0..next {
+      let s = ssa.nth_successor(b.term, which);
+      for d in carry_exits(c, b.id, s) {
+        if (util.index_of_i32(out, d) < 0) {
+          return "an edge frees a token it does not hold";
         }
-        let out = tokens_out(c, b, entry[k]);
-        let next = ssa.successor_count(b.term);
-        if (next == 0 && out.len() > 0) {
-          return "a carried token is held where the function leaves";
-        }
-        for which in 0..next {
-          let s = ssa.nth_successor(b.term, which);
-          for d in carry_exits(c, b.id, s) {
-            if (util.index_of_i32(out, d) < 0) {
-              return "an edge frees a token it does not hold";
-            }
-          }
-          let over = tokens_over(c, b.id, s, out);
-          let sk = at[s];
-          if (!known[sk]) {
-            known = known.with(sk, true);
-            entry = entry.with(sk, over);
-            changed = true;
-          } else if (!same_tokens(entry[sk], over)) {
-            return "a carried token is held on one path into a block and not another";
-          }
-        }
+      }
+      let over = tokens_over(c, b.id, s, out);
+      let sk = at[s];
+      if (!known[sk]) {
+        known = known.with(sk, true);
+        entry = entry.with(sk, over);
+        work = work.append(sk);
+      } else if (!same_tokens(entry[sk], over)) {
+        return "a carried token is held on one path into a block and not another";
       }
     }
   }

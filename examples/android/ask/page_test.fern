@@ -5,6 +5,7 @@
 //
 // DIR is the directory of that checkpoint.
 import "std/ai/chat";
+import "std/ai/files";
 import "std/ai/session";
 import "std/android";
 import "std/android/draw";
@@ -1037,7 +1038,8 @@ function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, pag
 
 // While the page waits, the model reads the start of the next prompt: the
 // functions, and then the conversation too. A question that comes during
-// the reading gets its answer. A phone that is hot does not read ahead.
+// the reading gets its answer. A phone that is hot reads the functions, and
+// it does not read the conversation before the question.
 function test_read_ahead(): test.TestOutcome {
   let none: chat.Message[] = [];
   let sys = page.System { ...searches(""), spare: (): boolean => true };
@@ -1055,9 +1057,30 @@ function test_read_ahead(): test.TestOutcome {
   let second = [next.starts_with(p2.primed).to_string(), p2.primed.contains("Paris.").to_string()];
   s = sim.event(s, android.Destroy);
   let hot = read_ahead(ready_in(new_dir("hot"), searches("")));
-  let idle = hot.shell.app.primed;
+  let once = hot.shell.app.primed;
+  hot = until(ask(hot, "What is the capital of France?"), page.READY);
+  hot = sim.after(sim.after(hot, 30i64), 30i64);
+  let idle = [(once != "").to_string(), (hot.shell.app.primed == once).to_string(), hot.shell.app.priming.to_string()].join(" ");
   hot = sim.event(hot, android.Destroy);
-  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\n");
+  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\ntrue true false");
+}
+
+// The file of what the model read has the name and the facts of the person,
+// so a change of them deletes it. A change of a different setting does not.
+function test_the_file_of_the_reading(): test.TestOutcome {
+  let s = ready_in(new_dir("reading"), searches(""));
+  let file = s.shell.app.dirs.model + "/" + files.START;
+  let got: string[] = [];
+  for msg in [page.Suggesting, page.Name("Ada"), page.Notes("Be brief."), page.Remembering] {
+    let _ = write_file(file, "read");
+    s = sim.send(s, msg);
+    got = got.append(stat(file).is_ok().to_string());
+  }
+  let _ = write_file(file, "read");
+  s = sim.send(sim.send(s, page.Forget), page.Forget);
+  got = got.append(stat(file).is_ok().to_string());
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join(" "), "true false false false false");
 }
 
 // A search gives its sources to the answer. The page shows them below the
@@ -1536,6 +1559,7 @@ function main(): i32 {
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);
+  r = r.it("a change of the facts deletes the file of the reading", test_the_file_of_the_reading);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
   r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
   r = r.it("the parts of a long file that fit a question", test_a_long_file);

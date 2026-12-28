@@ -26,15 +26,15 @@ func TestExternImportWithBuiltinUDPViaCLI(t *testing.T) {
 	udpPort := pc.LocalAddr().(*net.UDPAddr).Port
 
 	const want = "world-udp-ok"
-	src := `@import("wasi:random/random@0.2.0", "get-random-bytes")
+	src := e2eharness.UdpImports + e2eharness.UdpCalls + `@import("wasi:random/random@0.2.0", "get-random-bytes")
 function rand_bytes(n: u64): u8[];
 
 function main(): i32 {
 	let b: u8[] = rand_bytes(4 as u64);
 	if (b.len() != 4) { return 2; }
-	let s: Socket = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+	let s: Socket = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
 	if (s.fd < 0) { return 3; }
-	let n: i32 = udp_sendto(s, [127u8, 0u8, 0u8, 1u8], ` + strconv.Itoa(udpPort) + `, "` + want + `");
+	let n: i32 = udp_count(net.send_to(s, "` + want + `".bytes(), udp_address([127u8, 0u8, 0u8, 1u8], ` + strconv.Itoa(udpPort) + `)));
 	tcp_close(s);
 	if (n > 0) { return 0; }
 	return 1;

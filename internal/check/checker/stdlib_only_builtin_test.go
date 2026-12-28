@@ -86,3 +86,65 @@ func TestLocalSocketBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program reaches UDP through std/net.
+func TestUdpBuiltinsAreStdlibOnly(t *testing.T) {
+	const params = "s: Socket, a: net.SocketAddr, b: u8[], f: u8[], n: i32[]"
+	raw := strings.Replace(params, "a: net.SocketAddr", "a: u8[]", 1)
+	for _, tc := range []struct{ call, wrapper string }{
+		{"udp_bind(a, 0).fd", "net.udp_socket(a)"},
+		{"udp_bind_shared(a, 0).fd", "net.udp_socket_shared(a)"},
+		{"udp_bind_with(a, 0, true).fd", "net.udp_socket_with(a, true)"},
+		{"udp_connect(s, a, 1)", "net.set_peer(s, a)"},
+		{"udp_multicast(s, 1, 0, a)", "net.join_group(s, a.ip, 0)"},
+		{"udp_recvfrom(s, b, f)", "net.recv_from(s, b)"},
+		{"udp_recvmmsg(s, b, f, n)", "net.inbox(1, 16).receive(s)"},
+		{"udp_sendmmsg(s, a, b, n)", "net.send_many(s, f, [b])"},
+		{"udp_sendto(s, a, 1, \"x\")", "net.send_to(s, \"x\".bytes(), a)"},
+		{"udp_sendto_bytes(s, a, 1, b)", "net.send_to(s, b, a)"},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function f("+raw+"): i32 { return "+tc.call+"; } function main(): i32 { return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/net\";\nfunction f(" + params + "): i32 { let _ = " + tc.wrapper + "; return 0; } function main(): i32 { return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}
+
+// A program reads and changes its user and groups through std/identity.
+func TestIdentityBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{"getuid()", "identity.user()"},
+		{"getgid()", "identity.group()"},
+		{"geteuid()", "identity.effective_user()"},
+		{"getegid()", "identity.effective_group()"},
+		{"getgroups()", "identity.groups()"},
+		{"setuid(0i64)", "identity.set_user(0i64)"},
+		{"setgid(0i64)", "identity.set_group(0i64)"},
+		{"setgroups([])", "identity.set_groups([])"},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/identity\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

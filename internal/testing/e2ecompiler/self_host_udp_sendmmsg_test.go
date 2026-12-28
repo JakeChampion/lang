@@ -21,28 +21,33 @@ import (
 // datagrams, marked TOS 2, and an empty datagram; then one message on the
 // connected socket with no address, marked TOS 2. The receiver sees seven
 // datagrams, in order, each with the TOS byte of its message.
-const udpSendmmsgProgram = `function main(): i32 {
+const udpSendmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
     let addr: u8[] = UDP_ADDRESS;
-    let fd: Socket = udp_bind(addr, 0);
-    assert(fd.fd >= 0);
     let port: i32 = UDP_PORT;
+    let fd: Socket = udp_open(net.udp_socket(udp_address(addr, 0)));
+    assert(fd.fd >= 0);
     let to: u8[] = [UDP_FAMILY];
     for b in addr { to = to.append(b); }
     while (to.len() < 17) { to = to.append(0u8); }
     to = to.append((port >> 8) as u8).append((port & 255) as u8);
-    let addrs: u8[] = [];
-    for m in 0..3 { for b in to { addrs = addrs.append(b); } }
-    let data: u8[] = [1u8, 2u8, 3u8, 4u8, 5u8];
-    for i in 0..303 { data = data.append((i % 251) as u8); }
-    let lens: i32[] = [5, 0, 0, 303, 100, 2, 0, 0, 0];
-    assert(udp_sendmmsg(fd, addrs, data, lens) == 3);
-    assert(udp_connect(fd, addr, port) == 0);
-    let none: u8[] = [];
-    assert(udp_sendmmsg(fd, none, [7u8, 8u8], [2, 0, 2]) == 1);
-    assert(udp_sendmmsg(fd, none, none, []) == 0);
-    assert(udp_sendmmsg(fd, none, [1u8], [2, 0, 0]) == -22);
+    let train: u8[][] = [];
+    for start in [0, 100, 200, 300] {
+        let datagram: u8[] = [];
+        for i in start..start + 100 {
+            if (i < 303) { datagram = datagram.append((i % 251) as u8); }
+        }
+        train = train.append(datagram);
+    }
+    let empty: u8[] = [];
+    let batch = net.batch().add(to, [[1u8, 2u8, 3u8, 4u8, 5u8]], 0).add(to, train, 2).add(to, [empty], 0);
+    assert(batch.len() == 3);
+    let sent = batch.send(fd);
+    assert(udp_count(sent.1) == 3 && sent.0.len() == 0);
+    assert(udp_done(net.set_peer(fd, udp_address(addr, port))) == 0);
+    let connected = sent.0.add(empty, [[7u8, 8u8]], 2).send(fd);
+    assert(udp_count(connected.1) == 1);
+    assert(udp_count(connected.0.send(fd).1) == 0);
     assert(tcp_close(fd) == 0);
-    assert(data.len() == 308 && addrs.len() == 57);
     return 0;
 }
 `

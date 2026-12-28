@@ -12,6 +12,8 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 `read` asks the worker to read a prompt and to write no answer. A program that knows the start of the next prompt gives it to the worker while the person types. The next `ask` then reads only the tokens after that start.
 
+The first `keep` bytes of the text of `read` or of `ask_and_keep` can be a text that each prompt starts with. The worker then writes the cache of those bytes to a file in the directory of the checkpoint, with `files.save_start`. A later worker of the same checkpoint loads that file and does not read the text again. The file has the tokens of the text, so do not give a text that must not stay on the disk.
+
 A session has one answer at work at a time.
 
 `start_viewer` makes a worker for a model that reads pictures, from the files of an Idefics3 checkpoint (`std/ai/picture`). `look` gives that worker a PNG or JPEG file and a prompt. The prompt is the text of `picture.asked`, which has `picture.PLACE` where the picture goes. The worker runs the encoder of the pictures one time for a picture, and it keeps the rows. A second `look` with the same file does not run the encoder again, and it uses the cache as `ask` does.
@@ -174,13 +176,14 @@ function number_at(bytes: [u8], at: i32): i32 {
 }
 
 // The bytes before the prompt of a request: the limit, which is negative
-// for a request that reads the prompt and writes no answer, the options, and
-// the number of bytes of the file of a picture after the prompt.
-const HEAD: i32 = 32;
+// for a request that reads the prompt and writes no answer, the options,
+// the number of bytes of the file of a picture after the prompt, and the
+// number of bytes of the prompt whose cache the worker writes to its file.
+const HEAD: i32 = 36;
 
-function head_of(limit: i32, o: sample.Options, file: i32): u8[] {
+function head_of(limit: i32, o: sample.Options, file: i32, keep: i32): u8[] {
   let out: u8[] = [];
-  for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32, file] {
+  for n in [limit, f32_bits(o.temperature), o.top_k, f32_bits(o.top_p), f32_bits(o.repeat), (o.seed & 4294967295i64) as i32, (o.seed >> 32i64) as i32, file, keep] {
     out = out.concat(number(n));
   }
   return out;
@@ -373,11 +376,12 @@ function unseen(): Seen {
 // the last prompt that the model read. A worker that reads pictures has
 // their encoder in `eyes`, and the rows of its last picture in `seen`.
 // `shows` is the mark of the picture whose rows the cache has, or "".
-pub struct Held { model: Loaded, cache: Option[decoder.Cache], tokens: i32[], read: i32, eyes: Option[picture.Model], seen: Seen, shows: string }
+// `dir` is the directory of the checkpoint.
+pub struct Held { dir: string, model: Loaded, cache: Option[decoder.Cache], tokens: i32[], read: i32, eyes: Option[picture.Model], seen: Seen, shows: string }
 
 // Loads the checkpoint in the directory `dir`, with no cache.
 pub function held(dir: string): Held {
-  return Held { model: load(dir), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
+  return Held { dir: dir, model: load(dir), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
 }
 
 // Loads the checkpoint of a model that reads pictures in the directory
@@ -385,10 +389,10 @@ pub function held(dir: string): Held {
 pub function held_viewer(dir: string): Held {
   match (files.open_viewer(dir)) {
     Ok(v) => {
-      return Held { model: Ready(v.words), cache: None, tokens: [], read: 0, eyes: Some(v.eyes), seen: unseen(), shows: "" };
+      return Held { dir: dir, model: Ready(v.words), cache: None, tokens: [], read: 0, eyes: Some(v.eyes), seen: unseen(), shows: "" };
     },
     Err(e) => {
-      return Held { model: NotReady(e.message()), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
+      return Held { dir: dir, model: NotReady(e.message()), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" };
     }
   }
 }
@@ -400,6 +404,9 @@ const PART: i32 = 16;
 // A new cache has a size in steps of STEP tokens, so that the next turn of
 // a conversation can use it too.
 const STEP: i32 = 512;
+
+// The least number of tokens that make the file of the directory useful.
+const LONG: i32 = 32;
 
 // The worker keeps a cache for KEPT tokens at most between two answers.
 pub const KEPT: i32 = 4096;
@@ -414,14 +421,72 @@ pub function shared(had: [i32], ids: [i32]): i32 {
 }
 
 // A cache for `room` tokens with the first `same` tokens of `kept`.
+function room_of(m: decoder.Model, room: i32): i32 {
+  return ((room + STEP - 1) / STEP * STEP).min(m.config.context);
+}
+
+// The tokens of the prompt of the request `request` for a model with the
+// words of `l`, or none for a request with no prompt.
+function ids_of(l: files.Checkpoint, request: [u8]): i32[] {
+  return if (request.len() <= HEAD || number_at(request, 0) == 0) { [] } else { l.words.encode(text_from(request, HEAD)) };
+}
+
+// The cache and its tokens for the request `request`: the cache of the file
+// of the directory `dir` when it has more of the prompt than `cache`.
+function with_start(dir: string, l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], request: [u8]): (Option[decoder.Cache], i32[]) {
+  let Ready(checkpoint) = l else {
+    return (cache, tokens);
+  };
+  let ids = ids_of(checkpoint, request);
+  let m = checkpoint.model;
+  let had = shared(tokens, ids);
+  // The model reads a short prompt in less time than the file.
+  if (ids.len() - had < LONG) {
+    return (cache, tokens);
+  }
+  let Some(saved) = files.saved_start(dir, m) else {
+    return (cache, tokens);
+  };
+  let same = shared(saved.tokens, ids);
+  if (same < had + LONG) {
+    return (cache, tokens);
+  }
+  return match (saved.cache(m, room_of(m, ids.len() + number_at(request, 0).abs()), same)) {
+    Ok(c) => (Some(c), ids.slice(0, same)),
+    Err(_) => (cache, tokens),
+  };
+}
+
+// Writes the file of the directory `dir` when the request `request` asks
+// for it, the cache has all the tokens of that text, and the file does not
+// have them.
+function save_start(dir: string, l: Loaded, cache: Option[decoder.Cache], tokens: i32[], request: [u8]): void {
+  let keep = if (request.len() <= HEAD) { 0 } else { number_at(request, 32) };
+  if (keep <= 0) {
+    return;
+  }
+  if let Ready(checkpoint) = l {
+    if let Some(c) = cache {
+      let ids = checkpoint.words.encode(text_between(request, HEAD, (HEAD + keep).min(request.len())));
+      let saved = match (files.saved_start(dir, checkpoint.model)) {
+        Some(s) => shared(s.tokens, ids),
+        None => 0,
+      };
+      if (ids.len() > saved && shared(tokens, ids) == ids.len()) {
+        let _ = files.save_start(dir, checkpoint.model, c, ids);
+      }
+    }
+  }
+}
+
 function room_for(m: decoder.Model, own kept: Option[decoder.Cache], room: i32, same: i32): Result[decoder.Cache, decoder.Error] {
   match (kept) {
     Some(c) => {
       let has = c.len() + c.room();
-      return m.kept(c, if (has >= room) { has } else { ((room + STEP - 1) / STEP * STEP).min(m.config.context) }, same);
+      return m.kept(c, if (has >= room) { has } else { room_of(m, room) }, same);
     },
     None => {
-      return m.cache(((room + STEP - 1) / STEP * STEP).min(m.config.context));
+      return m.cache(room_of(m, room));
     }
   }
 }
@@ -602,13 +667,14 @@ function rows_of(eyes: picture.Model, had: Seen, mark: string, file: [u8]): Resu
 // returns false to ask for a stop. `go` returns false to ask for a stop
 // while the model reads the prompt.
 pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
+  let dir = h.dir;
   let model = h.model;
-  let cache = h.cache;
-  let tokens = h.tokens;
   let eyes = h.eyes;
   let seen = h.seen;
+  let (cache, tokens) = with_start(dir, model, h.cache, h.tokens, request);
   let (kept, had, read) = turn(model, cache, tokens, request, emit, go);
-  return Held { model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" };
+  save_start(dir, model, kept, had, request);
+  return Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" };
 }
 
 // The language model, the encoder and the rows of the picture of `file`
@@ -656,12 +722,13 @@ pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => boolean, go
   // The cache of a different picture, or of no picture, has other rows
   // for the same tokens.
   let same = h.shows == mark;
+  let dir = h.dir;
   let model = h.model;
   let tokens = if (same) { h.tokens } else { [] };
   let cache = if (same) { h.cache } else { None };
   let (kept, had, read) = kept_after(run_seen(l, eyes.config, seen.rows, cache, tokens, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
   let shows = if (kept.is_some()) { mark } else { "" };
-  return Held { model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
+  return Held { dir: dir, model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
 }
 
 // True when `why` is the message of a `Failed` event for a prompt that has
@@ -674,19 +741,20 @@ pub function too_long(why: string): boolean {
 // The request for an answer to `prompt` of `limit` tokens at most, with
 // the options `o` for the choice of each token.
 pub function request_of(prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit.max(0), o, 0), prompt);
+  return with_text(head_of(limit.max(0), o, 0, 0), prompt);
 }
 
 // The request to read `prompt` with no answer. The cache gets room for an
-// answer of `limit` tokens after it.
-pub function read_request(prompt: string, limit: i32): u8[] {
-  return with_text(head_of(-limit.max(1), sample.greedy(), 0), prompt);
+// answer of `limit` tokens after it. The worker writes the cache of the
+// first `keep` bytes to its file.
+pub function read_request(prompt: string, limit: i32, keep: i32): u8[] {
+  return with_text(head_of(-limit.max(1), sample.greedy(), 0, keep.clamp(0, prompt.len())), prompt);
 }
 
 // The request for an answer to `prompt` about the picture of the PNG or
 // JPEG file `file`. `prompt` is a text of `picture.asked`.
 pub function look_request(file: [u8], prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit.max(0), o, file.len()), prompt).concat(file);
+  return with_text(head_of(limit.max(0), o, file.len(), 0), prompt).concat(file);
 }
 
 // The prompt of the request `request`. A check has no prompt.
@@ -771,7 +839,7 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
 // the first line of `lines` for that prompt. A test of a program that
 // uses a session gives it the answers of a model in this way.
 pub function scripted(lines: Line[]): Session {
-  return Session { service: worker.service((): Held => Held { model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
+  return Session { service: worker.service((): Held => Held { dir: "", model: NotReady("session: this session has no model"), cache: None, tokens: [], read: 0, eyes: None, seen: unseen(), shows: "" }, (own h: Held, request: u8[], out: worker.Outbox): Held => scripted_turn(lines, h, request, out)), peak: 0, context: 0 };
 }
 
 // True from `ask` or `check` to the last event of its answer.
@@ -801,11 +869,20 @@ pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options)
   return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
 }
 
+// `ask` for a prompt whose first `keep` bytes are the start of each prompt.
+// After the answer, the worker writes the cache of those bytes to a file
+// for the next session.
+pub function (own s: Session) ask_and_keep(prompt: string, limit: i32, o: sample.Options, keep: i32): Session {
+  return Session { service: s.service.request(with_text(head_of(limit.max(0), o, 0, keep.clamp(0, prompt.len())), prompt)), peak: s.peak, context: s.context };
+}
+
 // Asks the worker to read `prompt` and to write no answer, so that the
 // next prompt with the same start has its first token sooner. The cache
-// gets room for an answer of `limit` tokens. The session must not be busy.
-pub function (own s: Session) read(prompt: string, limit: i32): Session {
-  return Session { service: s.service.request(read_request(prompt, limit)), peak: s.peak, context: s.context };
+// gets room for an answer of `limit` tokens. The worker writes the cache of
+// the first `keep` bytes to a file for the next session, and 0 writes no
+// file. The session must not be busy.
+pub function (own s: Session) read(prompt: string, limit: i32, keep: i32): Session {
+  return Session { service: s.service.request(read_request(prompt, limit, keep)), peak: s.peak, context: s.context };
 }
 
 // Asks for an answer to `prompt` about the picture of the PNG or JPEG

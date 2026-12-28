@@ -263,7 +263,21 @@ Qwen3-0.6B Q8_0, and the first question of a conversation. The prompt has
 | The model reads the prompt after the question | 18.5 s |
 | The model read the start of the prompt before the question | 0.3 s |
 
-The reading before the question took 19.7 s. The worker reads 16 tokens
+The worker writes the cache of those 1,217 tokens to a file of 359 MB.
+This table has the time from the start of the app to the end of the
+reading. It has one run of each with Qwen3-4B Q4_0.
+
+| The start of the app | Time |
+| --- | --- |
+| With no file | 94.1 s |
+| With the file | 2.3 s, of which 1.7 s are the load of the model |
+
+A OnePlus Open wrote an answer of 480 tokens with an earlier build, on
+the same day. The first token came after 127.5 s, the speed was 5.5
+tokens for each second, and the peak was 4,077 MB. The peak agrees with
+Qwen3-4B, but the figures do not have the name of the model.
+
+The reading before the question with Qwen3-0.6B took 19.7 s. The worker reads 16 tokens
 of a prompt together. This table has the time of the full prompt for
 other sizes of that part, from one run of each.
 
@@ -604,6 +618,22 @@ the test does.
 
 The longest wait is one figure for the full recording. Its cause is not
 known. There is no figure for the battery or for the temperature.
+
+Two runs of the same test with Parakeet TDT 0.6B v3 (Q8_0) on 2026-12-28,
+on the same phone:
+
+| Parakeet | First run | Second run |
+| --- | --- | --- |
+| Load | 0.2 s | 0.3 s |
+| Sound and first convolutions | 0.38 s | 0.43 s |
+| Layers of the encoder | 2.40 s | 2.26 s |
+| Tokens | 0.03 s | 0.03 s |
+| Full time of the text | 2.9 s | 2.8 s |
+| Longest wait from a sound to its text | 4.50 s | 4.40 s |
+| Wait from the end of the speech to the last text | 3.99 s | 3.84 s |
+
+Parakeet reads all the sound of a part again for each text, so its waits
+are longer than those of Moonshine medium.
 
 ### The errors of the speech models
 

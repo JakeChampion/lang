@@ -16,6 +16,13 @@ level of one pixel. The slack of a case is the difference of
 std/pdf/render at the time of writing, and a few levels more. The test
 also permits a mean difference of one level at most.
 
+The cases with text have a font program that the script makes with
+fontTools. The file in the repository is from fontTools 4.46.0. PDFium
+draws small text from a bitmap of each glyph. It puts each bitmap at a
+whole pixel, and it makes the sides of a glyph less sharp. Thus PDFium
+draws each case with text at four times its size. A pixel of the vector
+is the mean of 16 pixels of PDFium.
+
 Some content is not in a case, because PDFium does not draw it as the
 PDF standard tells:
 
@@ -27,7 +34,8 @@ PDF standard tells:
   first value in the new space.
 - A dash that ends near a corner, where PDFium leaves a hole.
 
-tests/stdlib/pdf_render_test.fern has tests of those parts.
+tests/stdlib/pdf_render_test.fern and
+tests/stdlib/pdf_render_text_test.fern have tests of those parts.
 
 A case has the keys of its page, the keys of its resources and its
 content. `extra` has the objects after the content, and the first of
@@ -35,10 +43,17 @@ them is object 5. `rgb` has two hexadecimal digits for the red, the
 green and the blue of each pixel, row after row. The test and this
 script make the same objects from a case.
 """
+import importlib.util
+import io
 import os
 import tempfile
 
 import pypdfium2
+from fontTools.cffLib import cffStandardStrings
+from fontTools.fontBuilder import FontBuilder
+from fontTools.pens.t2CharStringPen import T2CharStringPen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
+from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 
 BOX = '/MediaBox [0 0 32 32]'
 CIRCLE = '16 4 m 22.6 4 28 9.4 28 16 c 28 22.6 22.6 28 16 28 c 9.4 28 4 22.6 4 16 c 4 9.4 9.4 4 16 4 c'
@@ -48,6 +63,214 @@ def form(keys, content):
     """The object of a form with the keys `keys` and the content `content`."""
     return '<< /Type /XObject /Subtype /Form %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
 
+
+ORDER = ['.notdef', 'space', 'A', 'B', 'C', 'D']
+ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500, 'D': 500}
+# The left side of the outline of each glyph.
+LEFT = {'.notdef': 0, 'space': 0, 'A': 0, 'B': 0, 'C': 50, 'D': 3000}
+
+
+def rectangle(left, bottom, right, top):
+    pen = TTGlyphPen(None)
+    pen.moveTo((left, bottom))
+    pen.lineTo((left, top))
+    pen.lineTo((right, top))
+    pen.lineTo((right, bottom))
+    pen.closePath()
+    return pen.glyph()
+
+
+def glyphs():
+    """The glyphs of the test fonts: a triangle with a hole, a shape with
+    two curves, a rectangle, and a rectangle that is three ems from its
+    origin."""
+    out = {}
+    for name in ('.notdef', 'space'):
+        out[name] = TTGlyphPen(None).glyph()
+    pen = TTGlyphPen(None)
+    for points in ([(0, 0), (300, 700), (600, 0)], [(200, 150), (400, 150), (300, 400)]):
+        pen.moveTo(points[0])
+        pen.lineTo(points[1])
+        pen.lineTo(points[2])
+        pen.closePath()
+    out['A'] = pen.glyph()
+    pen = TTGlyphPen(None)
+    pen.moveTo((0, 0))
+    pen.lineTo((0, 700))
+    pen.lineTo((300, 700))
+    pen.qCurveTo((600, 700), (600, 350))
+    pen.qCurveTo((600, 0), (300, 0))
+    pen.closePath()
+    out['B'] = pen.glyph()
+    out['C'] = rectangle(50, 0, 450, 500)
+    out['D'] = rectangle(3000, 0, 3400, 500)
+    return out
+
+
+def subtable(form, platform, encoding, codes):
+    table = CmapSubtable.newSubtable(form)
+    table.platformID = platform
+    table.platEncID = encoding
+    table.language = 0
+    table.cmap = codes
+    return table
+
+
+def program(subtables, order=ORDER, shapes=None, metrics=None):
+    """A font program with 1000 units to the em and the character maps
+    `subtables`."""
+    builder = FontBuilder(1000, isTTF=True)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap({})
+    builder.setupGlyf(shapes or glyphs())
+    builder.setupHorizontalMetrics(metrics or {name: (ADVANCES[name], LEFT[name]) for name in ORDER})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupPost()
+    font = builder.font
+    font['head'].created = 0
+    font['head'].modified = 0
+    font.recalcTimestamp = False
+    if subtables:
+        font['cmap'].tables = subtables
+    else:
+        del font['cmap']
+    data = io.BytesIO()
+    font.save(data)
+    return data.getvalue()
+
+
+LETTERS = {32: 'space', 65: 'A', 66: 'B', 67: 'C', 68: 'D'}
+UNICODE = program([subtable(4, 3, 1, LETTERS)])
+SYMBOL = program([subtable(4, 3, 0, {0xF000 + code: name for code, name in LETTERS.items()})])
+MAC = program([subtable(0, 1, 0, LETTERS)])
+BARE = program([])
+# A font program whose left side bearings are not the left sides of its
+# outlines. A rasterizer moves "C" 50 units to the left and "B" 100 units
+# to the right.
+MOVED = program([subtable(4, 3, 1, LETTERS)],
+                metrics={name: (ADVANCES[name], {'C': 0, 'B': 100}.get(name, LEFT[name])) for name in ORDER})
+WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 69))
+# A font program with 80 glyphs after the glyph 0. The glyph `k` is a
+# rectangle that is 500 units high and `50 * (k % 8 + 1)` units wide. The
+# last glyph is a square of 4 ems.
+MANY_ORDER = ['.notdef'] + ['g%d' % k for k in range(1, 81)]
+MANY_SHAPES = {name: rectangle(0, 0, 50 * (k % 8 + 1), 500) if k else TTGlyphPen(None).glyph()
+               for k, name in enumerate(MANY_ORDER)}
+MANY_SHAPES['g80'] = rectangle(-2000, -2000, 2000, 2000)
+MANY = program([], MANY_ORDER, MANY_SHAPES,
+               {name: (500, -2000 if name == 'g80' else 0) for name in MANY_ORDER})
+
+
+def font_file(data):
+    """The object of the font program `data`, as hexadecimal digits."""
+    digits = data.hex().upper() + '>'
+    return '<< /Length %d /Length1 %d /Filter /ASCIIHexDecode >>\nstream\n%s\nendstream' % (len(digits), len(data), digits)
+
+
+def descriptor(flags, number):
+    """A font descriptor with the flags `flags`, whose font program is the
+    object `number`."""
+    return ('<< /Type /FontDescriptor /FontName /Test /Flags %d /FontBBox [0 0 600 700] /ItalicAngle 0 /Ascent 800 '
+            '/Descent -200 /CapHeight 700 /StemV 80 /FontFile2 %d 0 R >>' % (flags, number))
+
+
+def simple(keys, flags, data):
+    """The objects 5 to 7 of a simple font with the keys `keys`."""
+    font = '<< /Type /Font /Subtype /TrueType /BaseFont /Test /FirstChar 32 /LastChar 68 /Widths [%s] %s /FontDescriptor 6 0 R >>'
+    return [font % (WIDTHS, keys), descriptor(flags, 7), font_file(data)]
+
+
+def composite(encoding, keys, data, more):
+    """The objects 5 to 8 of a composite font with the encoding
+    `encoding`. `keys` has more keys of the font below it, and `more` has
+    the objects from 9."""
+    font = '<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /%s /DescendantFonts [6 0 R] >>' % encoding
+    below = ('<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Test /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
+             '/Supplement 0 >> /DW 500 /W [1 [300 650 650 500]] %s /FontDescriptor 7 0 R >>' % keys)
+    return [font, below, descriptor(4, 8), font_file(data)] + more
+
+
+F1 = '/Font << /F1 5 0 R >>'
+WIN = simple('/Encoding /WinAnsiEncoding', 32, UNICODE)
+
+
+def cff_programs():
+    """The module of scripts/gen-cff-program-vectors.py, which writes a
+    CFF font program byte by byte."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen-cff-program-vectors.py')
+    spec = importlib.util.spec_from_file_location('cff_programs', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+CFF = cff_programs()
+CFF_NAMES = [b'fern.one', b'fern.two']
+# The glyphs of a CFF font program: "A" is a square, "B" is a triangle,
+# "fern.one" is a tall bar and "fern.two" is a flat bar. The encoding of
+# the program gives them the codes of "A", "B", "C" and "D".
+CFF_IDS = [cffStandardStrings.index('A'), cffStandardStrings.index('B'), 391, 392]
+CFF_CODED = CFF.program(CFF_NAMES, CFF.SHAPES, ids=CFF_IDS, codes=[65, 66, 67, 68])
+# The same program with 2000 units to the em.
+CFF_LARGE = CFF.program(CFF_NAMES, CFF.SHAPES, scale='5E-4', ids=CFF_IDS, form=1, codes=[65, 66, 67, 68], code_form=1)
+# A CID-keyed program with 2000 units to the em. Its glyphs have the
+# character identifiers 5, 9, 10 and 300.
+CFF_CID = CFF.program([b'Adobe', b'Identity'], CFF.SHAPES, scale='0.0005', ids=[5, 9, 10, 300], form=2, cid=True)
+
+
+def opentype():
+    """A font program with tables and CFF outlines. It has the glyphs of
+    `CFF_CODED` and a Unicode map for "A" and "B"."""
+    order = ['.notdef', 'A', 'B', 'fern.one', 'fern.two']
+    strings = {}
+    for name, shape in zip(order, [[]] + CFF.SHAPES):
+        pen = T2CharStringPen(500, None)
+        if shape:
+            pen.moveTo(shape[0])
+            for point in shape[1:]:
+                pen.lineTo(point)
+            pen.closePath()
+        strings[name] = pen.getCharString()
+    builder = FontBuilder(1000, isTTF=False)
+    builder.setupGlyphOrder(order)
+    builder.setupCharacterMap({65: 'A', 66: 'B'})
+    builder.setupCFF('FernProgram', {}, strings, {})
+    builder.setupHorizontalMetrics({name: (500, 0) for name in order})
+    builder.setupHorizontalHeader(ascent=800, descent=-200)
+    builder.setupPost()
+    font = builder.font
+    font['head'].created = 0
+    font['head'].modified = 0
+    font.recalcTimestamp = False
+    data = io.BytesIO()
+    font.save(data)
+    return data.getvalue()
+
+
+CFF_TABLES = opentype()
+
+
+def cff_file(data, subtype):
+    """The object of the CFF font program `data`, as hexadecimal digits."""
+    digits = data.hex().upper() + '>'
+    return '<< /Length %d /Subtype /%s /Filter /ASCIIHexDecode >>\nstream\n%s\nendstream' % (len(digits), subtype, digits)
+
+
+def type1(keys, flags, data, subtype='Type1C'):
+    """The objects 5 to 7 of a Type 1 font with the keys `keys`. Its font
+    program is a `FontFile3` stream with the subtype `subtype`."""
+    font = '<< /Type /Font /Subtype /Type1 /BaseFont /Test /FirstChar 32 /LastChar 68 /Widths [%s] %s /FontDescriptor 6 0 R >>'
+    return [font % (WIDTHS, keys), descriptor(flags, 7).replace('/FontFile2', '/FontFile3'), cff_file(data, subtype)]
+
+
+def cid_keyed(data, widths, subtype='CIDFontType0C'):
+    """The objects 5 to 8 of a composite font with CFF outlines and the
+    `W` array `widths`. Its font program is a `FontFile3` stream with the
+    subtype `subtype`."""
+    font = '<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H /DescendantFonts [6 0 R] >>'
+    below = ('<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Test /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
+             '/Supplement 0 >> /DW 500 /W [%s] /FontDescriptor 7 0 R >>' % widths)
+    return [font, below, descriptor(4, 8).replace('/FontFile2', '/FontFile3'), cff_file(data, subtype)]
 
 # Each case: its name, the keys of its page, the keys of its resources,
 # its content, its objects after the content, and its slack.
@@ -88,6 +311,63 @@ CASES = [
      '0 0.5 0 rg 0 0 16 16 re f 0.5 0 0.5 rg 16.5 16.5 m 36 16.5 l 36 36 l 20.5 36 l f', [], 6),
 ]
 
+# The cases with text. PDFium draws each of them at `FINE` pixels for each
+# unit. A pixel of the vector is the mean of a square of those pixels.
+FINE = 4
+TEXT_CASES = [
+    ('text of a font with a Unicode map', BOX, F1, 'BT /F1 20 Tf 2 8 Td 0 0 0.8 rg (ACB) Tj ET', WIN, 11),
+    ('text of a symbol font', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CA) Tj 0.5 g (B) Tj ET', simple('', 4, SYMBOL), 7),
+    ('text of a font with a Macintosh map', BOX, F1, 'BT /F1 20 Tf 2 8 Td (BC) Tj ET',
+     simple('/Encoding /MacRomanEncoding', 32, MAC), 11),
+    ('text of a font with a Macintosh map and no encoding', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
+     simple('', 4, MAC), 11),
+    ('text of a composite font', BOX, F1, 'BT /F1 20 Tf 2 8 Td <00040002> Tj ET',
+     composite('Identity-H', '/CIDToGIDMap /Identity', BARE, []), 5),
+    ('text of a composite font with a map of glyphs', BOX, F1, 'BT /F1 20 Tf 2 8 Td <00020001> Tj ET',
+     composite('Identity-H', '/CIDToGIDMap 9 0 R', BARE,
+               ['<< /Length 13 /Filter /ASCIIHexDecode >>\nstream\n000000040003>\nendstream']), 11),
+    ('the text state', BOX, F1,
+     'BT /F1 10 Tf 12 TL 2 20 Td 1 Tc (CC) Tj 0 Tc 50 Tz (C) Tj T* 100 Tz 4 Tw (C C) Tj 3 Ts (C) Tj ET', WIN, 7),
+    ('text with numbers between its strings', BOX, F1,
+     'BT /F1 10 Tf 2 20 Td [(C) -500 (C) 200 (C)] TJ 0 -9 TD (C) Tj T* (C) \' 2 0 (C) " ET', WIN, 6),
+    ('text in a matrix', BOX, F1, 'BT /F1 12 Tf 0.8 0.6 -0.6 0.8 12 4 Tm (AB) Tj ET', WIN, 13),
+    ('the text render modes', BOX, F1,
+     'BT /F1 14 Tf 0 0.6 0 rg 0.8 0 0 RG 1 w 1 Tr 2 18 Td (A) Tj 2 Tr (C) Tj 3 Tr (C) Tj 0 Tr (C) Tj '
+     '7 Tr 2 -16 Td (B) Tj ET 0 0 1 rg 0 0 32 8 re f', WIN, 29),
+    ('text in a saved state and in a form', BOX, F1 + ' /XObject << /Fm0 8 0 R >>',
+     'BT /F1 10 Tf 2 20 Td q /F1 20 Tf Q (C) Tj ET /Fm0 Do',
+     WIN + [form('/BBox [0 0 32 32] /Resources << /Font << /F2 5 0 R >> >>', 'BT /F2 16 Tf 14 4 Td (B) Tj ET')], 13),
+    ('text of a vertical font', BOX, F1, 'BT /F1 10 Tf 16 30 Td <00040002> Tj ET',
+     composite('Identity-V', '/CIDToGIDMap /Identity', BARE, []), 22),
+    ('text of a font with left side bearings that move its glyphs', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
+     simple('/Encoding /WinAnsiEncoding', 32, MOVED), 11),
+]
+# The cases with text of a CFF font program. PDFium moves the sides of
+# such a glyph to whole pixels. It also adds one row of pixels to a thin
+# bar of a program that does not have 1000 units to the em. Thus it draws
+# each of these cases at `CFF_FINE` pixels for each side of a pixel. The
+# sizes put the upright sides of the glyphs on half pixels.
+CFF_FINE = 32
+CFF_CASES = [
+    ('text of a font with a CFF program and no encoding', BOX, F1, 'BT /F1 10 Tf 2 8 Td (ADB) Tj ET',
+     type1('', 4, CFF_CODED), 11),
+    ('text of a font with a CFF program and a base encoding', BOX, F1, 'BT /F1 10 Tf 2 8 Td (BA) Tj ET',
+     type1('/Encoding /WinAnsiEncoding', 32, CFF_CODED), 11),
+    ('text of a font with a CFF program and differences', BOX, F1, 'BT /F1 10 Tf 2 8 Td (ABC) Tj ET',
+     type1('/Encoding << /Type /Encoding /Differences [65 /fern.two /A] >>', 4, CFF_CODED), 11),
+    ('text of a font with a CFF program of 2000 units to the em', BOX, F1, 'BT /F1 20 Tf 2 8 Td (AD) Tj ET',
+     type1('', 4, CFF_LARGE), 11),
+    ('text of a composite font with a CFF program', BOX, F1, 'BT /F1 20 Tf 2 8 Td <00050009012c> Tj ET',
+     cid_keyed(CFF_CID, '5 [650] 9 [650 500] 300 [500]'), 11),
+    ('text of a composite font with a CFF program that has glyph names', BOX, F1, 'BT /F1 10 Tf 2 8 Td <000200010004> Tj ET',
+     cid_keyed(CFF_CODED, '1 [650 650]'), 11),
+    ('text of a font with tables and CFF outlines', BOX, F1, 'BT /F1 10 Tf 2 8 Td (BCA) Tj ET',
+     type1('/Encoding << /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [67 /fern.one] >>', 32, CFF_TABLES,
+           'OpenType'), 11),
+    ('text of a composite font with tables and CFF outlines', BOX, F1, 'BT /F1 10 Tf 2 8 Td <000100030002> Tj ET',
+     cid_keyed(CFF_TABLES, '1 [650 650]', 'OpenType'), 11),
+]
+
 
 def objects(case):
     """The objects of the file of a case, from object 1."""
@@ -114,18 +394,23 @@ def document(case):
     return bytes(out)
 
 
-def picture(path):
-    """The width, the height and the pixels of the first page of a file."""
+def picture(path, fine):
+    """The width, the height and the pixels of the first page of a file.
+    PDFium draws `fine` pixels for each side of a pixel of the result."""
     pdf = pypdfium2.PdfDocument(path)
-    bitmap = pdf[0].render(scale=1, rev_byteorder=True)
-    width, height, channels = bitmap.width, bitmap.height, bitmap.n_channels
+    bitmap = pdf[0].render(scale=fine, rev_byteorder=True)
+    width, height, channels = bitmap.width // fine, bitmap.height // fine, bitmap.n_channels
     if channels < 3:
         raise SystemExit('the page has no colour pixels')
     rgb = bytearray()
     for y in range(height):
         for x in range(width):
-            at = y * bitmap.stride + x * channels
-            rgb += bytes(bitmap.buffer[at:at + 3])
+            for part in range(3):
+                total = 0
+                for v in range(fine):
+                    for u in range(fine):
+                        total += bitmap.buffer[(y * fine + v) * bitmap.stride + (x * fine + u) * channels + part]
+                rgb.append((2 * total + fine * fine) // (2 * fine * fine))
     pdf.close()
     return width, height, rgb.hex()
 
@@ -143,17 +428,23 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES:
+        for case in CASES + TEXT_CASES + CFF_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
-            width, height, rgb = picture(path)
+            width, height, rgb = picture(path, FINE if case in TEXT_CASES else CFF_FINE if case in CFF_CASES else 1)
             name, page, resources, content, extra, slack = case
             lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
                          'height: %d, rgb: %s },'
                          % (quoted(name), quoted(page), quoted(resources), quoted(content),
                             ', '.join(quoted(body) for body in extra), slack, width, height, quoted(rgb)))
-    lines += ['  ];', '}', '']
+    lines += ['  ];', '}', '',
+              '// The objects of a composite font with 80 glyphs after the glyph 0. The',
+              '// glyph `k` is a rectangle that is 500 units high and `50 * (k % 8 + 1)`',
+              '// units wide. The last glyph is a square of 4 ems.',
+              'pub function many(): string[] {',
+              '  return [%s];' % ', '.join(quoted(body) for body in composite('Identity-H', '', MANY, [])),
+              '}', '']
     with open(os.path.join(root, 'tests', 'stdlib', 'pdf_render_vectors.fern'), 'w') as out:
         out.write('\n'.join(lines))
 

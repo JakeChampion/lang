@@ -15,6 +15,7 @@ import "./assistants";
 import "./actions";
 import "./calc";
 import "./weather";
+import "./news";
 import "./websearch";
 
 pub const SEARCH: string = "web_search";
@@ -459,7 +460,7 @@ pub function run(u: Use): Outcome {
     return only(actions.done(u.name, u.text, (a: actions.Action): boolean => true));
   }
   if (u.name == SEARCH) {
-    return searched(websearch.search(u.text));
+    return searched(news.search(u.text));
   }
   if (u.name == WEATHER) {
     return only(weather.weather(u.text));

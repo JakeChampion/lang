@@ -807,7 +807,7 @@ function union_variants(s: State, name: string): string[] {
   return checker.owned_variant_names(s.scope, name);
 }
 
-function union_layout(s: State, name: string): i32 {
+function union_layout(s: State, name: string): semrecords.EnumLayout {
   let variants = union_variants(s, name);
   if (variants.len() == 0) {
     return builtin_union_layout(name);
@@ -816,7 +816,7 @@ function union_layout(s: State, name: string): i32 {
   let plain = 0;
   for v in variants {
     let Some(vs) = checker.variant_shape_sig(s.scope, v, name) else {
-      return 0;
+      return semrecords.NoLayout;
     };
     if (vs.enum_owner == name) {
       owned += 1;
@@ -825,12 +825,12 @@ function union_layout(s: State, name: string): i32 {
     }
   }
   if (plain == 0 && carried(s, name).structs.len() == 0) {
-    return semrecords.layout_variant();
+    return semrecords.OwnVariants;
   }
   if (owned == 0 || plain == 0) {
-    return semrecords.layout_member();
+    return semrecords.MemberStructs;
   }
-  return 0;
+  return semrecords.NoLayout;
 }
 
 // The variants of an enum and the struct that each one carries, when the
@@ -909,11 +909,11 @@ function member_shape_sig(s: State, c: CarriedStructs, name: string, owner: stri
   return checker.variant_shape_sig(s.scope, name, owner);
 }
 
-function builtin_union_layout(name: string): i32 {
+function builtin_union_layout(name: string): semrecords.EnumLayout {
   if (name == "Option" || name == "Result") {
-    return semrecords.layout_option();
+    return semrecords.BuiltinSum;
   }
-  return 0;
+  return semrecords.NoLayout;
 }
 
 function builtin_variants(t: typeinfo.Type): semrecords.Variant[] {
@@ -950,8 +950,8 @@ function builtin_payloads(whole: typeinfo.Type, name: string): Option[Payloads] 
   return None;
 }
 
-function arm_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32): Option[Payloads] {
-  if (layout == semrecords.layout_option()) {
+function arm_payloads(s: State, whole: typeinfo.Type, name: string, layout: semrecords.EnumLayout): Option[Payloads] {
+  if (layout == semrecords.BuiltinSum) {
     return builtin_payloads(whole, name);
   }
   let owner = typeinfo.union_name(whole);
@@ -962,8 +962,8 @@ function arm_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32)
   return Some(Payloads { types: resolved_types(sig.field_types, s.scope), unit: false });
 }
 
-function literal_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32): Option[Payloads] {
-  if (layout == semrecords.layout_option()) {
+function literal_payloads(s: State, whole: typeinfo.Type, name: string, layout: semrecords.EnumLayout): Option[Payloads] {
+  if (layout == semrecords.BuiltinSum) {
     return builtin_payloads(whole, name);
   }
   let Some(shape) = checker.variant_sig(s.scope, literal_variant_name(s, whole, name), typeinfo.union_name(whole)) else {
@@ -995,7 +995,7 @@ function literal_union(e: ast.Expr, s: State, expected: typeinfo.Type): typeinfo
     }
     return ty;
   }
-  if (builtin_union_layout(typeinfo.union_name(ty)) != 0 || union_unsettled(ty) || semtypes.concrete(expected, false)) {
+  if (builtin_union_layout(typeinfo.union_name(ty)) != semrecords.NoLayout || union_unsettled(ty) || semtypes.concrete(expected, false)) {
     return expected;
   }
   return ty;
@@ -1328,7 +1328,7 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   }
   let whole = checked(e, s);
   let layout = union_layout(s, typeinfo.union_name(whole));
-  if (layout != semrecords.layout_option()) {
+  if (layout != semrecords.BuiltinSum) {
     return refused(s, "unsupported slice result");
   }
   let Some(shape) = literal_payloads(s, whole, "Some", layout) else {
@@ -1578,7 +1578,7 @@ function variant(name: string, whole: typeinfo.Type, written: ast.Expr[], s: Sta
   if (util.has_str(c.variants, name)) {
     return carried_literal(name, carried_name(c, name), whole, written, s);
   }
-  if (layout != semrecords.layout_variant() && layout != semrecords.layout_option()) {
+  if (layout != semrecords.OwnVariants && layout != semrecords.BuiltinSum) {
     return refused(s, "unsupported variant literal");
   }
   let Some(shape) = literal_payloads(s, whole, name, layout) else {
@@ -1648,7 +1648,7 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   if (util.has_str(c.variants, name) && !sl.has_base) {
     return carried_literal(name, carried_name(c, name), whole, sl.field_values, s);
   }
-  if (layout != semrecords.layout_variant() || sl.has_base || !semtypes.concrete(whole, false)) {
+  if (layout != semrecords.OwnVariants || sl.has_base || !semtypes.concrete(whole, false)) {
     return refused(s, "unsupported variant literal");
   }
   let Some(shape) = literal_payloads(s, whole, name, layout) else {
@@ -2317,7 +2317,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   }
   let good_match = try_payloads(s, from, fnames[0], flayout);
   let gone_match = try_payloads(s, from, fnames[1], flayout);
-  let out_match = if (rlayout == semrecords.layout_member()) { try_payloads(s, s.result, rnames[1], rlayout) } else { literal_payloads(s, s.result, rnames[1], rlayout) };
+  let out_match = if (rlayout == semrecords.MemberStructs) { try_payloads(s, s.result, rnames[1], rlayout) } else { literal_payloads(s, s.result, rnames[1], rlayout) };
   let Some(good_shape) = good_match else {
     return refused(s, "try of a success variant that is not one payload");
   };
@@ -2374,7 +2374,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if (!gone.ok) {
     return Value { s: gone, id: 0 };
   }
-  let out = define(gone, if (rlayout == semrecords.layout_member()) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
+  let out = define(gone, if (rlayout == semrecords.MemberStructs) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
   s = terminate(out.s, ssa.t_ret(out.id));
   s = State { ...s, names: entry.names, by_name: entry.by_name, vals: entry.vals, scope: entry.scope, replaying: entry.replaying };
 
@@ -2385,15 +2385,15 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
 }
 
 // In a union layout the member box is the payload of its variant.
-function try_payloads(s: State, whole: typeinfo.Type, name: string, layout: i32): Option[Payloads] {
-  if (layout == semrecords.layout_member()) {
+function try_payloads(s: State, whole: typeinfo.Type, name: string, layout: semrecords.EnumLayout): Option[Payloads] {
+  if (layout == semrecords.MemberStructs) {
     return Some(Payloads { types: [typeinfo.TypeStruct(typeinfo.TypeStruct { name: name, args: [] })], unit: false });
   }
   return arm_payloads(s, whole, name, layout);
 }
 
-function try_payload(s: State, v: i32, name: string, ty: typeinfo.Type, layout: i32): Value {
-  if (layout == semrecords.layout_member()) {
+function try_payload(s: State, v: i32, name: string, ty: typeinfo.Type, layout: semrecords.EnumLayout): Value {
+  if (layout == semrecords.MemberStructs) {
     return define(s, ssasem.variant_as(), [v], 0, name, ty);
   }
   return define(s, ssasem.variant_get(), [v], 0, name, ty);
@@ -2446,11 +2446,11 @@ function downcast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   if (method_owner(concrete) != target) {
     return refused(s, "downcast target: " + target);
   }
-  if (typeinfo.union_name(concrete) == target && union_layout(s, target) != semrecords.layout_variant() && union_layout(s, target) != semrecords.layout_member()) {
+  if (typeinfo.union_name(concrete) == target && union_layout(s, target) != semrecords.OwnVariants && union_layout(s, target) != semrecords.MemberStructs) {
     return refused(s, "downcast to an enum whose box carries no shape: " + target);
   }
   let whole = ssasem.option_of(concrete);
-  let layout = semrecords.layout_option();
+  let layout = semrecords.BuiltinSum;
   let names = variant_names(s, whole, layout);
   let Some(some) = literal_payloads(s, whole, names[0], layout) else {
     return refused(s, "downcast target: " + target);
@@ -2485,7 +2485,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
     return refused(s, "checked conversion to " + typeinfo.spelling(target));
   }
   let whole = ssasem.option_of(target);
-  let names = variant_names(s, whole, semrecords.layout_option());
+  let names = variant_names(s, whole, semrecords.BuiltinSum);
   let t = define(s, ssasem.cast(), [v.id], 0, "", target);
   let back = define(t.s, ssasem.cast(), [t.id], 0, "", source);
   let fits = define_binary(back.s, [back.id, v.id], 0, ast.OP_EQ, typeinfo.t_bool());
@@ -2537,7 +2537,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
 function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   let wide = typeinfo.t_u64();
   let whole = ssasem.option_of(target);
-  let names = variant_names(s, whole, semrecords.layout_option());
+  let names = variant_names(s, whole, semrecords.BuiltinSum);
   let w = define(s, ssasem.cast(), [v.id], 0, "", wide);
   let top = define(w.s, 1, [], 0, "1114111", wide);
   let below = define_binary(top.s, [w.id, top.id], 0, ast.OP_LE, typeinfo.t_bool());
@@ -2564,9 +2564,9 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   return define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole);
 }
 
-function try_layout(s: State, whole: typeinfo.Type, layout: i32): boolean {
-  return layout == semrecords.layout_option() || layout == semrecords.layout_variant()
-    || layout == semrecords.layout_member() && carried(s, typeinfo.union_name(whole)).structs.len() > 0;
+function try_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): boolean {
+  return layout == semrecords.BuiltinSum || layout == semrecords.OwnVariants
+    || layout == semrecords.MemberStructs && carried(s, typeinfo.union_name(whole)).structs.len() > 0;
 }
 
 function type_detail(t: typeinfo.Type): string {
@@ -3409,7 +3409,7 @@ function dyn_shape(s: State, t: typeinfo.Type): string {
     }
   }
   let u = typeinfo.union_name(t);
-  if (u != "" && union_layout(s, u) == semrecords.layout_variant()) {
+  if (u != "" && union_layout(s, u) == semrecords.OwnVariants) {
     return u;
   }
   if (ssasem.dyn_scalar(t)) {
@@ -3870,7 +3870,7 @@ function variant_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, expe
 
 function names_member(s: State, whole: typeinfo.Type, name: string): boolean {
   let owner = typeinfo.union_name(whole);
-  if (owner == "" || union_layout(s, owner) != semrecords.layout_member()) {
+  if (owner == "" || union_layout(s, owner) != semrecords.MemberStructs) {
     return false;
   }
   return match (checker.variant_shape_sig(s.scope, name, owner)) { Some(_) => true, None => false };
@@ -4011,10 +4011,10 @@ function type_head(obj: ast.Expr, s: State): string {
 
 function declared_type_head(name: string, s: State): string {
   let base = util.base_type_name(name);
-  if (base != name && (s.scope.has_struct(base) || union_variants(s, base).len() > 0 || builtin_union_layout(base) != 0)) {
+  if (base != name && (s.scope.has_struct(base) || union_variants(s, base).len() > 0 || builtin_union_layout(base) != semrecords.NoLayout)) {
     return base;
   }
-  if (s.scope.has_union(name) || builtin_union_layout(name) != 0) {
+  if (s.scope.has_union(name) || builtin_union_layout(name) != semrecords.NoLayout) {
     return name;
   }
   if (checker.variant_owner_of(s.scope, name).len() > 0) {
@@ -4026,7 +4026,7 @@ function declared_type_head(name: string, s: State): string {
     }
     return name;
   }
-  if (union_variants(s, name).len() > 0 || builtin_union_layout(name) != 0 || typeinfo.is_primitive_type_name(name)) {
+  if (union_variants(s, name).len() > 0 || builtin_union_layout(name) != semrecords.NoLayout || typeinfo.is_primitive_type_name(name)) {
     return name;
   }
   return "";
@@ -4568,7 +4568,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
     return v;
   }
   let layout = union_layout(s, owner);
-  if (layout == semrecords.layout_member()) {
+  if (layout == semrecords.MemberStructs) {
     if (!util.has_str(carried(s, owner).structs, member)) {
       if let None = checker.variant_shape_sig(s.scope, member, owner) {
         return v;
@@ -4576,7 +4576,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
     }
     return define(s, ssasem.variant_up(), [v.id], 0, member, expected);
   }
-  if (layout == semrecords.layout_variant()) {
+  if (layout == semrecords.OwnVariants) {
     for vn in union_variants(s, owner) {
       if (util.mangled_base(vn) != util.mangled_base(member)) {
         continue;
@@ -5109,7 +5109,7 @@ function pattern_shape_error(pv: ast.PatVariant): string {
   return "";
 }
 
-function pattern_payloads(a: ast.MatchArm, pv: ast.PatVariant, candidate: Option[Payloads], layout: i32): Result[Payloads, string] {
+function pattern_payloads(a: ast.MatchArm, pv: ast.PatVariant, candidate: Option[Payloads], layout: semrecords.EnumLayout): Result[Payloads, string] {
   if (a.alt_cont) {
     return Err("unsupported match guard");
   }
@@ -5120,7 +5120,7 @@ function pattern_payloads(a: ast.MatchArm, pv: ast.PatVariant, candidate: Option
   let Some(shape) = candidate else {
     return Err("unknown variant");
   };
-  if (layout == semrecords.layout_member() || shape.unit) {
+  if (layout == semrecords.MemberStructs || shape.unit) {
     if (pv.extra_bindings.len() > 0) {
       return Err("pattern arity");
     }
@@ -5165,9 +5165,9 @@ function at_bound(pv: ast.PatVariant, scrut: i32, s: State): State {
   return bind(s, pv.at_binding, scrut);
 }
 
-function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: State, layout: i32): State {
+function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: State, layout: semrecords.EnumLayout): State {
   s = at_bound(pv, scrut, s);
-  if (layout == semrecords.layout_member()) {
+  if (layout == semrecords.MemberStructs) {
     return narrowed(pv, scrut, s);
   }
   if (pv.binding == "" || pv.binding == "_" && fields.len() == 0) {
@@ -5228,7 +5228,7 @@ function unqualified(pv: ast.PatVariant, owner: string): ast.PatVariant {
   return ast.PatVariant { ...pv, type_name: slice_unchecked(pv.type_name, dot + 1, pv.type_name.len()).to_owned() };
 }
 
-function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: string, layout: i32, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
+function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
   let g = parts(arms);
   let s = arms.s;
   pv = unqualified(pv, owner);
@@ -5266,7 +5266,7 @@ function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: str
   return collect(g, done);
 }
 
-function closing_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, shape: Payloads, s: State, g: Gathered, entry: i32[], join: i32, count: i32, scope: checker.Scope, layout: i32, ty: typeinfo.Type): Arms {
+function closing_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, shape: Payloads, s: State, g: Gathered, entry: i32[], join: i32, count: i32, scope: checker.Scope, layout: semrecords.EnumLayout, ty: typeinfo.Type): Arms {
   let pred = s.cur.id;
   let id = s.next_block;
   s = terminate(State { ...s, next_block: id + 1 }, ssa.t_br(id));
@@ -5298,7 +5298,7 @@ function wildcard_arm(a: ast.MatchArm, arms: Arms, entry: i32[], join: i32, coun
   return collect(g, done);
 }
 
-function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: i32, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
+function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
   match (a.pattern) {
     ast.PatLiteral(literal) => {
       return scalar_arm(a, scrut, arms, entry, join, count, scope, closing, ty);
@@ -5405,7 +5405,7 @@ function scalar_arm(a: ast.MatchArm, scrut: i32, arms: Arms, entry: i32[], join:
   return collect(g, done);
 }
 
-function variant_names(s: State, whole: typeinfo.Type, layout: i32): string[] {
+function variant_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): string[] {
   return inhabited_names(typed_variants(s, whole));
 }
 
@@ -5508,7 +5508,7 @@ function match_stmt(m: ast.StmtMatch, s: State): State {
 
 struct Chain { arms: Arms, join: i32, count: i32, covered: boolean }
 
-function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner: string, layout: i32): State {
+function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner: string, layout: semrecords.EnumLayout): State {
   if (s.escaping.len() == s.learned.len()) {
     return s;
   }
@@ -5517,7 +5517,7 @@ function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner:
     if let ast.PatVariant(raw) = a.pattern {
       let pv = unqualified(raw, owner);
       pv = ast.PatVariant { ...pv, type_name: carried_name(c, pv.type_name) };
-      let types: typeinfo.Type[] = if (layout == semrecords.layout_member()) { [member_type(pv)] } else { match (arm_payloads(s, whole, pv.type_name, layout)) { Some(shape) => shape.types, None => [] } };
+      let types: typeinfo.Type[] = if (layout == semrecords.MemberStructs) { [member_type(pv)] } else { match (arm_payloads(s, whole, pv.type_name, layout)) { Some(shape) => shape.types, None => [] } };
       let names: string[] = [pv.binding];
       for n in pv.extra_bindings {
         names = names.append(n);
@@ -5551,8 +5551,8 @@ function scalar_match_type(t: typeinfo.Type): boolean {
   return ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t);
 }
 
-function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: i32, scalar: boolean): boolean {
-  return owner != "" && layout != 0 || scalar || only_wildcards(m);
+function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: semrecords.EnumLayout, scalar: boolean): boolean {
+  return owner != "" && layout != semrecords.NoLayout || scalar || only_wildcards(m);
 }
 
 function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
@@ -7005,7 +7005,7 @@ function with_new_enum(out: Schemas, e: semrecords.Enum): Schemas {
 }
 
 function enum_members(e: semrecords.Enum, s: State, out: Schemas): Schemas {
-  if (e.layout != semrecords.layout_member()) {
+  if (e.layout != semrecords.MemberStructs) {
     return out;
   }
   for v in e.variants {
@@ -7057,11 +7057,11 @@ function record_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
 
 function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, out: Schemas): Schemas {
   let layout = union_layout(s, u.name);
-  if (layout == semrecords.layout_option()) {
+  if (layout == semrecords.BuiltinSum) {
     return builtin_enum_entry(t, s, out);
   }
   let names = union_variants(s, u.name);
-  if (names.len() == 0 || u.args.len() != checker.union_type_params(s.scope, u.name).len() || layout == 0) {
+  if (names.len() == 0 || u.args.len() != checker.union_type_params(s.scope, u.name).len() || layout == semrecords.NoLayout) {
     return Schemas { ...out, ok: false, why: "unsupported enum type" };
   }
   let variants = typed_variants(s, t);
@@ -7081,9 +7081,9 @@ function typed_variants(s: State, whole: typeinfo.Type): semrecords.Variant[] {
 }
 
 // The variants with the fields that their boxes hold.
-function laid_variants(s: State, whole: typeinfo.Type, layout: i32): semrecords.Variant[] {
+function laid_variants(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): semrecords.Variant[] {
   let declared = declared_layout(s, whole, layout);
-  if (!s.packs || layout != semrecords.layout_variant()) {
+  if (!s.packs || layout != semrecords.OwnVariants) {
     return declared;
   }
   let out: semrecords.Variant[] = [];
@@ -7100,7 +7100,7 @@ function declared_variants(s: State, whole: typeinfo.Type): semrecords.Variant[]
 
 // The variants of an Option or a Result, whose value a retag lends.
 function option_variants(s: State, t: typeinfo.Type): semrecords.Variant[] {
-  if (union_layout(s, typeinfo.union_name(t)) != semrecords.layout_option()) {
+  if (union_layout(s, typeinfo.union_name(t)) != semrecords.BuiltinSum) {
     return [];
   }
   return builtin_variants(t);
@@ -7110,12 +7110,12 @@ function option_variants(s: State, t: typeinfo.Type): semrecords.Variant[] {
 // the names of the generic enum. Each instance has its own shape tags, so a
 // lend of an instance builds a value of the other instance.
 function lent_variants(s: State, t: typeinfo.Type): semrecords.Variant[] {
-  if (union_layout(s, typeinfo.union_name(t)) == semrecords.layout_option()) {
+  if (union_layout(s, typeinfo.union_name(t)) == semrecords.BuiltinSum) {
     return builtin_variants(t);
   }
   let origin = typeinfo.union_name(enum_origin(t, s));
   let none: semrecords.Variant[] = [];
-  if (origin == typeinfo.union_name(t) || union_layout(s, typeinfo.union_name(t)) != semrecords.layout_variant()) {
+  if (origin == typeinfo.union_name(t) || union_layout(s, typeinfo.union_name(t)) != semrecords.OwnVariants) {
     return none;
   }
   let Some(sig) = checker.union_sig(s.scope, origin) else {
@@ -7156,7 +7156,7 @@ function rebuilt(v: Value, expected: typeinfo.Type, seen: string[]): Value {
     }
   }
   let layout = union_layout(s, typeinfo.union_name(from));
-  if (layout != union_layout(s, typeinfo.union_name(expected)) || layout != semrecords.layout_variant() && layout != semrecords.layout_option()) {
+  if (layout != union_layout(s, typeinfo.union_name(expected)) || layout != semrecords.OwnVariants && layout != semrecords.BuiltinSum) {
     return refused(s, "lent type: " + typeinfo.spelling(from) + " to " + typeinfo.spelling(expected));
   }
   return rebuilt_variants(v, expected, layout, seen.append(pair), false);
@@ -7259,7 +7259,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
 
 // Each variant but the last has a test. The values of the arms meet at a phi,
 // or each arm returns its value.
-function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: i32, seen: string[], returns: boolean): Value {
+function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[], returns: boolean): Value {
   let s = v.s;
   let source = declared_variants(s, s.values[v.id]);
   let dest = declared_variants(s, expected);
@@ -7298,7 +7298,7 @@ function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: i32, seen: 
   return define(open(s, join, ends), ssa.PHI, values, 0, "", expected);
 }
 
-function rebuilt_arm(s: State, base: i32, from: semrecords.Variant, to: semrecords.Variant, expected: typeinfo.Type, layout: i32, seen: string[]): Value {
+function rebuilt_arm(s: State, base: i32, from: semrecords.Variant, to: semrecords.Variant, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[]): Value {
   let types = field_types(from.fields);
   let ids: i32[] = [];
   for k in 0..types.len() {
@@ -7328,10 +7328,10 @@ struct Packing { at: i32[], shift: i32[], bits: i32[], word: i32 }
 // The narrow fields of a variant share one word when two or more of them
 // fit in 64 bits. The fields of one byte come first, so their masks are
 // small constants. A field of 32 bits starts at bit 0 or at bit 32.
-function packing(s: State, types: typeinfo.Type[], layout: i32): Packing {
+function packing(s: State, types: typeinfo.Type[], layout: semrecords.EnumLayout): Packing {
   let bits: i32[] = [];
   for t in types {
-    bits = bits.append(if (s.packs && layout == semrecords.layout_variant()) { narrow_bits(s, t) } else { 0 });
+    bits = bits.append(if (s.packs && layout == semrecords.OwnVariants) { narrow_bits(s, t) } else { 0 });
   }
   let shift = packed_shifts(bits);
   if (!two_narrow(bits) || shift.len() == 0) {
@@ -7416,7 +7416,7 @@ function index_enum(s: State, t: typeinfo.Type): boolean {
     return false;
   }
   let variants = union_variants(s, name);
-  if (variants.len() == 0 || variants.len() > 256 || union_layout(s, name) != semrecords.layout_variant()) {
+  if (variants.len() == 0 || variants.len() > 256 || union_layout(s, name) != semrecords.OwnVariants) {
     return false;
   }
   for v in variants {
@@ -7464,7 +7464,7 @@ function word_const(s: State, v: i64): Value {
 }
 
 // A variant from one value for each declared field.
-function variant_built(s: State, ids: i32[], types: typeinfo.Type[], name: string, whole: typeinfo.Type, layout: i32): Value {
+function variant_built(s: State, ids: i32[], types: typeinfo.Type[], name: string, whole: typeinfo.Type, layout: semrecords.EnumLayout): Value {
   let p = packing(s, types, layout);
   if (p.word < 0) {
     return define(s, ssasem.variant_new(), ids, 0, name, whole);
@@ -7650,7 +7650,7 @@ function constant_bits(s: State, ins: ssa.SInst, ty: typeinfo.Type): Option[i64]
 }
 
 // Field `k` of the payload of variant `name` of the box `base`.
-function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name: string, layout: i32): Value {
+function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name: string, layout: semrecords.EnumLayout): Value {
   let p = packing(s, types, layout);
   if (p.bits[k] == 0) {
     return define(s, ssasem.variant_get(), [base], p.at[k], name, types[k]);
@@ -7673,8 +7673,8 @@ function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name:
   return Value { s: State { ...out.s, word_reads: out.s.word_reads.append(read) }, id: out.id };
 }
 
-function declared_layout(s: State, whole: typeinfo.Type, layout: i32): semrecords.Variant[] {
-  if (layout == semrecords.layout_option()) {
+function declared_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): semrecords.Variant[] {
+  if (layout == semrecords.BuiltinSum) {
     return builtin_variants(whole);
   }
   let owner = typeinfo.union_name(whole);
@@ -7709,7 +7709,7 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
       views = true;
     }
   }
-  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.layout_option(), views: views, nests_func: variants_nest_func(variants), checked: false });
+  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.BuiltinSum, views: views, nests_func: variants_nest_func(variants), checked: false });
 }
 
 struct EnvContract { contract: ssasem.Contract, fn_ty: typeinfo.Type, vars: string[] }
@@ -7909,7 +7909,7 @@ function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
       continue;
     } else if (has_record_schema(n, s)) {
       out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: n, args: [] }));
-    } else if (union_layout(s, n) == semrecords.layout_variant()) {
+    } else if (union_layout(s, n) == semrecords.OwnVariants) {
       out = out.append(typeinfo.TypeUnion(typeinfo.TypeUnion { name: n, args: [] }));
     } else if (carried(s, n).structs.len() > 0) {
       // The module is produced again, with a box for each variant of `n`.

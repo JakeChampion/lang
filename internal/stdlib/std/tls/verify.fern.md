@@ -82,6 +82,7 @@ import "std/crypto/ecdsa";
 import "std/crypto/sha2";
 import "std/crypto/rsa";
 import "std/hex";
+import "std/identity";
 import "std/net";
 import "std/string";
 import "std/utf8";
@@ -335,7 +336,7 @@ pub function system_roots(): Option[Roots] {
 // next directory would give back a root that the user removed.
 function android_roots(): Option[Roots] {
   // Android allocates a range of 100000 UIDs to each user profile.
-  let user = getuid() / 100000u32;
+  let user = identity.user() / 100000u32;
   let removed = "/data/misc/user/" + user.to_string() + "/cacerts-removed";
   for dir in ANDROID_ROOT_DIRS {
     if let Ok(system) = roots_from_dir(dir) {

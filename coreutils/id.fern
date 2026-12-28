@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/identity";
 import "std/io_buffered";
 import "./lib/gnu";
 import "./lib/pwdb";
@@ -384,7 +385,7 @@ pub function main(): i32 {
   }
   let o = Out { w: gnu.out_new(), ok: true };
   if (operands.len() == 0) {
-    o = print_one(o, m, getuid() as i64, getgid() as i64, geteuid() as i64, getegid() as i64, pwdb.process_groups(), context, term, false);
+    o = print_one(o, m, identity.user() as i64, identity.group() as i64, identity.effective_user() as i64, identity.effective_group() as i64, pwdb.process_groups(), context, term, false);
   } else {
     let extra = operands.len() > 1;
     let i = 0;

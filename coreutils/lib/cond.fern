@@ -1,3 +1,4 @@
+import "std/identity";
 import "./filetype";
 import "./gnu";
 
@@ -473,7 +474,7 @@ function non_empty(path: string): boolean {
 function owned_by_euid(path: string): boolean {
   match (stat(path)) {
     Ok(st) => {
-      return st.uid == geteuid();
+      return st.uid == identity.effective_user();
     },
     Err(_) => {
       return false;
@@ -484,7 +485,7 @@ function owned_by_euid(path: string): boolean {
 function owned_by_egid(path: string): boolean {
   match (stat(path)) {
     Ok(st) => {
-      return st.gid == getegid();
+      return st.gid == identity.effective_group();
     },
     Err(_) => {
       return false;

@@ -299,7 +299,7 @@ function variants_of(t: typeinfo.Type, f: ssasem.Func): semrecords.Variant[] {
 // The record of the member type that a variant of a `type A | B` union holds,
 // or -1 when `t` is not such a union.
 function member_record(f: ssasem.Func, t: typeinfo.Type, v: semrecords.Variant): i32 {
-  if (enum_layout(f, t) != semrecords.layout_member()) {
+  if (enum_layout(f, t) != semrecords.MemberStructs) {
     return -1;
   }
   return f.records.names.find(v.name);
@@ -430,7 +430,7 @@ function small_boxes(t: typeinfo.Type, f: ssasem.Func): boolean {
     let n = f.records.list[at].fields.len();
     return n >= 1 && n <= 255;
   }
-  if (typeinfo.union_name(t) == "" || enum_layout(f, t) != semrecords.layout_variant()) {
+  if (typeinfo.union_name(t) == "" || enum_layout(f, t) != semrecords.OwnVariants) {
     return false;
   }
   for v in variants_of(t, f) {
@@ -515,7 +515,7 @@ function cleared_slot(own r: irtables.LowerState, f: ssasem.Func, get: ssa.SInst
   } else if (get.kind_tag == ssasem.tuple_get()) {
     r = emit(r, ir.op_const_i32(0));
     r = emit(r, ir.op_tuple_set(get.imm));
-  } else if (get.kind_tag == ssasem.variant_get() && enum_layout(f, f.values[get.args[0]]) == semrecords.layout_option()) {
+  } else if (get.kind_tag == ssasem.variant_get() && enum_layout(f, f.values[get.args[0]]) == semrecords.BuiltinSum) {
     r = emit(r, ir.op_const_i32(0));
     r = emit(r, ir.op_opt_set_payload());
   } else {
@@ -973,7 +973,7 @@ function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scrat
       r = emit(r, ir.op_if(0));
       r = helper(r, slot, drop_helper_name(c));
       r = emit(r, ir.op_end());
-    } else if (enum_layout(f, c) == semrecords.layout_variant()) {
+    } else if (enum_layout(f, c) == semrecords.OwnVariants) {
       r = drop_dyn_enum(r, slot, c, f);
     } else {
       r = helper(r, slot, drop_helper_name(c));
@@ -1076,7 +1076,7 @@ function drop_children(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, 
 // with no field is a static box that a uniqueness test refuses.
 function childless_shapes(t: typeinfo.Type, f: ssasem.Func): string[] {
   let out: string[] = [];
-  if (typeinfo.union_name(t) == "" || enum_layout(f, t) != semrecords.layout_variant() || ssasem.has_finalizer(f, t)) {
+  if (typeinfo.union_name(t) == "" || enum_layout(f, t) != semrecords.OwnVariants || ssasem.has_finalizer(f, t)) {
     return out;
   }
   for v in variants_of(t, f) {
@@ -1514,7 +1514,7 @@ function never_odd(t: typeinfo.Type, f: ssasem.Func): boolean {
     return true;
   }
   let layout = enum_layout(f, t);
-  return layout == semrecords.layout_variant() || layout == semrecords.layout_member();
+  return layout == semrecords.OwnVariants || layout == semrecords.MemberStructs;
 }
 
 function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum, scratch: i32, f: ssasem.Func): irtables.LowerState {
@@ -1540,7 +1540,7 @@ function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum,
 
 function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
   let e = f.enums[semrecords.find_enum(f.enums, t)];
-  if (e.layout == semrecords.layout_option()) {
+  if (e.layout == semrecords.BuiltinSum) {
     return drop_payload(r, slot, e, scratch, f);
   }
   let drops: semrecords.Variant[] = [];
@@ -1762,7 +1762,7 @@ function self_tail_field(v: semrecords.Variant, t: typeinfo.Type): i32 {
 // so an enum with a `drop` takes the drop of each field.
 function self_tail_enum(t: typeinfo.Type, f: ssasem.Func): boolean {
   let e = f.enums[semrecords.find_enum(f.enums, t)];
-  if (e.layout == semrecords.layout_option() || ssasem.has_finalizer(f, t)) {
+  if (e.layout == semrecords.BuiltinSum || ssasem.has_finalizer(f, t)) {
     return false;
   }
   let tail = false;
@@ -2600,7 +2600,7 @@ function drop_secret_tuple(own r: irtables.LowerState, slot: i32, elems: typeinf
 // `drop_member_fields`.
 function drop_secret_variants(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
   let e = f.enums[semrecords.find_enum(f.enums, t)];
-  if (e.layout == semrecords.layout_option()) {
+  if (e.layout == semrecords.BuiltinSum) {
     return drop_secret_payload(r, slot, e, scratch, f, path);
   }
   let taken: semrecords.Variant[] = [];
@@ -2660,7 +2660,7 @@ function drop_secret_payload(own r: irtables.LowerState, slot: i32, e: semrecord
 // An enum whose value is a box: not an immediate enum.
 function wiped_enum(t: typeinfo.Type, f: ssasem.Func): boolean {
   if let typeinfo.TypeUnion(_) = t {
-    return ssasem.counted(f, t) && enum_layout(f, t) != 0;
+    return ssasem.counted(f, t) && enum_layout(f, t) != semrecords.NoLayout;
   }
   return false;
 }
@@ -2804,7 +2804,7 @@ function known_fields(f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, d: i32): 
     return None;
   }
   let e = semrecords.find_enum(f.enums, f.values[d]);
-  if (e < 0 || f.enums[e].layout == semrecords.layout_option()) {
+  if (e < 0 || f.enums[e].layout == semrecords.BuiltinSum) {
     return None;
   }
   let v = semrecords.find_variant(f.enums[e], name);
@@ -3177,7 +3177,7 @@ function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx:
 
 function construction_error(f: ssasem.Func, ins: ssa.SInst, structs: irtables.StructTab): string {
   let declared = ins.kind_tag == ssasem.record_new() || ins.kind_tag == ssasem.variant_new();
-  if (ins.kind_tag == ssasem.variant_new() && enum_layout(f, f.values[ins.result]) == semrecords.layout_option()) {
+  if (ins.kind_tag == ssasem.variant_new() && enum_layout(f, f.values[ins.result]) == semrecords.BuiltinSum) {
     return "";
   }
   for arg in ins.args {
@@ -3878,7 +3878,7 @@ function send_shares(t: typeinfo.Type, f: ssasem.Func): boolean {
     return !ssasem.is_map(t) && !ssasem.is_string(t);
   }
   if let typeinfo.TypeUnion(_) = t {
-    return enum_layout(f, t) != semrecords.layout_option();
+    return enum_layout(f, t) != semrecords.BuiltinSum;
   }
   return false;
 }
@@ -4045,7 +4045,7 @@ function send_body(t: typeinfo.Type, f: ssasem.Func, name: string): irtables.Low
     r = emit(r, ir.op_load_local(2));
     return emit(r, ir.op_return());
   }
-  if (enum_layout(f, t) == semrecords.layout_option()) {
+  if (enum_layout(f, t) == semrecords.BuiltinSum) {
     return send_option(r, t, f);
   }
   return send_variants(r, t, f);
@@ -5895,7 +5895,7 @@ function variant(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, str
     return dyn_test(r, f, ins);
   }
   let whole = variant_union(f, ins);
-  if (enum_layout(f, whole) == semrecords.layout_option()) {
+  if (enum_layout(f, whole) == semrecords.BuiltinSum) {
     return option_site(r, f, ins, whole);
   }
   if (ssasem.immediate_enum(f, whole)) {
@@ -5986,10 +5986,10 @@ function variant_union(f: ssasem.Func, ins: ssa.SInst): typeinfo.Type {
   return f.values[ins.args[0]];
 }
 
-function enum_layout(f: ssasem.Func, t: typeinfo.Type): i32 {
+function enum_layout(f: ssasem.Func, t: typeinfo.Type): semrecords.EnumLayout {
   let at = semrecords.find_enum(f.enums, t);
   if (at < 0) {
-    return 0;
+    return semrecords.NoLayout;
   }
   return f.enums[at].layout;
 }
@@ -6004,7 +6004,7 @@ function dyn_box_shape(f: ssasem.Func, from: typeinfo.Type, spelling: string): s
 }
 
 function member_shape(f: ssasem.Func, whole: typeinfo.Type, name: string): string {
-  if (enum_layout(f, whole) == semrecords.layout_variant()) {
+  if (enum_layout(f, whole) == semrecords.OwnVariants) {
     return irtables.variant_shape(ssasem.type_key(whole), name);
   }
   return ssasem.variant_key(whole, name);

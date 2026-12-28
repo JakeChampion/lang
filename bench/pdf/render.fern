@@ -1,0 +1,98 @@
+// Paints the pages of PDF files with std/pdf/render. `render RUNS PERCENT
+// FILE...` prints one line for each file. The line has `ok`, the count
+// of the pages, the count of the pixels and the ink of the pictures. It
+// then has the least time in nanoseconds of RUNS runs. One run is the
+// open of the file from its bytes and the paint of each page. PERCENT is
+// the count of the pixels for 100 units of a page. A file that does not
+// open gives `bad`. scripts/bench-pdf-render runs it and compares the
+// time with PDFium and MuPDF.
+import "std/clock";
+import "std/option";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/result";
+
+// The decimal number of a text, or 1.
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The ink of `p`: the sum of 255 less each red, green and blue level.
+function ink(p: render.Picture): i64 {
+  let n = 0i64;
+  for k in 0..p.width * p.height {
+    n += (765 - p.rgba[4 * k] as i32 - p.rgba[4 * k + 1] as i32 - p.rgba[4 * k + 2] as i32) as i64;
+  }
+  return n;
+}
+
+// What one run gives: the counts of the pages and of the pixels, the ink
+// of the pictures, and the time of the open and of the paints.
+struct Run { pages: i32, pixels: i64, ink: i64, nanos: i64 }
+
+// One run on the bytes `bytes` of a file, or `None` for a file that does
+// not open.
+function run(own bytes: u8[], scale: f64): Option[Run] {
+  let start = clock.monotonic_nanos();
+  let Ok(d) = read.open(bytes) else {
+    return None;
+  };
+  let out = Run { pages: d.page_count(), pixels: 0i64, ink: 0i64, nanos: clock.monotonic_nanos() - start };
+  let known = render.fonts();
+  for k in 0..d.page_count() {
+    let Some(p) = d.page(k) else {
+      continue;
+    };
+    let from = clock.monotonic_nanos();
+    match (render.page_with(d, p, scale, known)) {
+      Ok((picture, fonts)) => {
+        let took = clock.monotonic_nanos() - from;
+        known = fonts;
+        out = Run { pages: out.pages, pixels: out.pixels + (picture.width * picture.height) as i64, ink: out.ink + ink(picture), nanos: out.nanos + took };
+      },
+      Err(_) => {
+        known = render.fonts();
+        out = Run { ...out, nanos: out.nanos + clock.monotonic_nanos() - from };
+      }
+    }
+  }
+  return Some(out);
+}
+
+// The line of the file at `path` for `runs` runs.
+function line_of(path: string, runs: i32, scale: f64): string {
+  let least = Run { pages: 0, pixels: 0i64, ink: 0i64, nanos: 0i64 };
+  for n in 0..runs {
+    let Ok(bytes) = read_file_bytes(path) else {
+      return "bad";
+    };
+    let Some(got) = run(bytes, scale) else {
+      return "bad";
+    };
+    if (n == 0 || got.nanos < least.nanos) {
+      least = got;
+    }
+  }
+  return ["ok", least.pages.to_string(), least.pixels.to_string(), least.ink.to_string(), least.nanos.to_string()].join(" ");
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 4) {
+    print("usage: render RUNS PERCENT FILE...");
+    return 2;
+  }
+  let runs = count_of(argv[1]);
+  let scale = count_of(argv[2]) as f64 / 100.0;
+  for i in 3..argv.len() {
+    print(line_of(argv[i], runs, scale));
+  }
+  return 0;
+}

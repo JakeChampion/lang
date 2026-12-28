@@ -169,21 +169,53 @@ function spend(own w: Work, bits: i32): Work {
   return with_ctx(w, ctx);
 }
 
-// The `n` values at `r`, as a new array.
-function take(w: Work, r: Ref, n: i32): f32[] {
-  let out: f32[] = [];
+function appended(own out: f32[], x: [f32], at: i32, n: i32): f32[] {
   for j in 0..n {
-    out = out.append(wget(w, r, j));
+    out = out.append(x[at + j]);
   }
   return out;
 }
 
+// The `n` values at `r`, as a new array.
+function take(w: Work, r: Ref, n: i32): f32[] {
+  if (r.buf == BUF_X) {
+    return appended([], w.b.x, r.at, n);
+  }
+  if (r.buf == BUF_Y) {
+    return appended([], w.b.y, r.at, n);
+  }
+  if (r.buf == BUF_NORM) {
+    return appended([], w.b.norm, r.at, n);
+  }
+  return appended([], w.b.scratch, r.at, n);
+}
+
+// Puts the whole array `v` in the place of the array `buf`, and gives the
+// array that was there. A loop that writes many values takes the array out,
+// changes it, and puts it back.
+function exchange(own w: Work, buf: i32, own v: f32[]): (Work, f32[]) {
+  let Work { c, b, ctx, band_e } = w;
+  let Bands { x, y, norm, scratch } = b;
+  if (buf == BUF_X) {
+    return (Work { c: c, b: Bands { x: v, y: y, norm: norm, scratch: scratch }, ctx: ctx, band_e: band_e }, x);
+  }
+  if (buf == BUF_Y) {
+    return (Work { c: c, b: Bands { x: x, y: v, norm: norm, scratch: scratch }, ctx: ctx, band_e: band_e }, y);
+  }
+  if (buf == BUF_NORM) {
+    return (Work { c: c, b: Bands { x: x, y: y, norm: v, scratch: scratch }, ctx: ctx, band_e: band_e }, norm);
+  }
+  return (Work { c: c, b: Bands { x: x, y: y, norm: norm, scratch: v }, ctx: ctx, band_e: band_e }, scratch);
+}
+
 // Writes the `n` values of `v` at `r`.
 function put(own w: Work, r: Ref, v: [f32], n: i32): Work {
+  let (rest, a) = exchange(w, r.buf, []);
   for j in 0..n {
-    w = wset(w, r, j, v[j]);
+    a = a.with(r.at + j, v[j]);
   }
-  return w;
+  let (done, _) = exchange(rest, r.buf, a);
+  return done;
 }
 
 function copy(own w: Work, dst: Ref, src: Ref, n: i32): Work {
@@ -325,17 +357,18 @@ const SQRT_HALF: f32 = 0.70710678f32;
 
 // One Haar step on pairs of values `stride` apart.
 function haar1(own w: Work, r: Ref, n0: i32, stride: i32): Work {
+  let (rest, v) = exchange(w, r.buf, []);
   for i in 0..stride {
     for j in 0..n0 >> 1 {
-      let a = stride * 2 * j + i;
-      let c = stride * (2 * j + 1) + i;
-      let tmp1 = SQRT_HALF * wget(w, r, a);
-      let tmp2 = SQRT_HALF * wget(w, r, c);
-      w = wset(w, r, a, tmp1 + tmp2);
-      w = wset(w, r, c, tmp1 - tmp2);
+      let a = r.at + stride * 2 * j + i;
+      let c = a + stride;
+      let tmp1 = SQRT_HALF * v[a];
+      let tmp2 = SQRT_HALF * v[c];
+      v = v.with(a, tmp1 + tmp2).with(c, tmp1 - tmp2);
     }
   }
-  return w;
+  let (done, _) = exchange(rest, r.buf, v);
+  return done;
 }
 
 const ORDERY: i32[] = [1, 0, 3, 0, 2, 1, 7, 0, 4, 3, 6, 1, 5, 2, 15, 0, 8, 7, 12, 3, 11, 4, 14, 1, 9, 6, 13, 2, 10, 5];
@@ -423,11 +456,11 @@ function stereo_merge(own w: Work, x: Ref, y: Ref, mid: f32, n: i32): Work {
 }
 
 function negate(own w: Work, r: Ref, n: i32): Work {
+  let v = take(w, r, n);
   for j in 0..n {
-    let v = -wget(w, r, j);
-    w = wset(w, r, j, v);
+    v = v.with(j, -v[j]);
   }
-  return w;
+  return put(w, r, v, n);
 }
 
 function renormalise(own w: Work, r: Ref, n: i32, gain: f32): Work {
@@ -685,12 +718,11 @@ function fill_band(own w: Work, x: Ref, n: i32, big_b: i32, lowband: Ref, gain: 
   let cm_mask: i32 = (1 << big_b) - 1;
   let fill = fill0 & cm_mask;
   if (fill == 0) {
-    for j in 0..n {
-      w = wset(w, x, j, 0.0f32);
-    }
-    return (w, 0);
+    return (put(w, x, zeros(n), n), 0);
   }
   let seed = w.ctx.seed;
+  let folded = if (is_none(lowband)) { [] } else { take(w, lowband, n) };
+  let out: f32[] = [];
   for j in 0..n {
     seed = lcg_rand(seed);
     let v = (seed as i32 >> 20) as f32;
@@ -699,10 +731,11 @@ function fill_band(own w: Work, x: Ref, n: i32, big_b: i32, lowband: Ref, gain: 
       if ((seed & 32768u32) != 0u32) {
         tmp = 0.00390625f32;
       }
-      v = wget(w, lowband, j) + tmp;
+      v = folded[j] + tmp;
     }
-    w = wset(w, x, j, v);
+    out = out.append(v);
   }
+  w = put(w, x, out, n);
   let cm = fill;
   if (is_none(lowband)) {
     cm = cm_mask;
@@ -905,10 +938,11 @@ function from_partition(own w: Work, x: Ref, n0: i32, s: Steps, big_b0: i32, cm0
   big_b = big_b << s.recombine;
   if (!is_none(lowband_out)) {
     let scale = (n0 as f64).sqrt() as f32;
+    let v = take(w, x, n0);
     for j in 0..n0 {
-      let v = scale * wget(w, x, j);
-      w = wset(w, lowband_out, j, v);
+      v = v.with(j, scale * v[j]);
     }
+    w = put(w, lowband_out, v, n0);
   }
   return (w, cm & (1 << big_b) - 1);
 }

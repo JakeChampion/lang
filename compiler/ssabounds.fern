@@ -299,12 +299,14 @@ function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
   k = key_into(g, k, d.args[1], depth + 1);
   let a = k.key[d.args[0]];
   let b = k.key[d.args[1]];
-  for c in k.kids[a] {
-    if (g.defs[c].op == d.op && g.defs[c].imm == d.imm && k.key[g.defs[c].args[1]] == b) {
+  // Many operations can share one operand, and few share the later one.
+  let row = if (a > b) { a } else { b };
+  for c in k.kids[row] {
+    if (g.defs[c].op == d.op && g.defs[c].imm == d.imm && k.key[g.defs[c].args[0]] == a && k.key[g.defs[c].args[1]] == b) {
       return Keys { ...k, key: k.key.with(v, c) };
     }
   }
-  return Keys { ...k, key: k.key.with(v, v), kids: k.kids.with(a, k.kids[a].append(v)) };
+  return Keys { ...k, key: k.key.with(v, v), kids: k.kids.with(row, k.kids[row].append(v)) };
 }
 
 function element_access(ins: ssa.SInst): boolean {
@@ -1978,11 +1980,15 @@ function probes_of(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], before
 // It merges with that access, and its test goes with it.
 function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], start: i32, end: i32, before: Before, b: i32, own out: Probes): Probes {
   let reads: i32[] = [];
+  let roots: i32[] = [];
+  let bases: i32[] = [];
   for k in start..end {
     let ins = insts[k];
     let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if ((read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]])) {
       reads = reads.append(k);
+      roots = roots.append(written_root(f, defs, ins.args[0]));
+      bases = bases.append(offset_base(f, defs, ins.args[1]));
     }
   }
   let done = __alloc_bool(reads.len());
@@ -1993,14 +1999,13 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
       continue;
     }
     let first = insts[reads[i]];
-    let arr = written_root(f, defs, first.args[0]);
-    let x = offset_base(f, defs, first.args[1]);
+    let x = bases[i];
     let low = offset_of(f, defs, first.args[1]);
     let high = low;
     let members: i32[] = [reads[i]];
     for j in i + 1..reads.len() {
       let r = insts[reads[j]];
-      if (!done[j] && written_root(f, defs, r.args[0]) == arr && same_value(f, defs, offset_base(f, defs, r.args[1]), x, 3)) {
+      if (!done[j] && roots[j] == roots[i] && same_value(f, defs, bases[j], x, 3)) {
         done = done.with(j, true);
         let c = offset_of(f, defs, r.args[1]);
         if (c < low) {

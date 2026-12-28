@@ -44,7 +44,7 @@ function variants(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   }
   schema(row, semrecords.Enum { ...e, variants: [] }, false);
   schema(row, semrecords.Enum { ...e, variants: [v, v] }, false);
-  for layout in [-1, 0, 3, 4] {
+  for layout in [semrecords.NoLayout, semrecords.BuiltinSum] {
     schema(row, semrecords.Enum { ...e, layout: layout }, false);
   }
   schema(row, semrecords.Enum { ...e, views: !e.views, nests_func: !e.nests_func }, true);
@@ -66,7 +66,7 @@ function producers(row: ssaprepare.Emitted, e: semrecords.Enum): void {
 }
 
 function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): void {
-  if (e.layout != semrecords.layout_member()) {
+  if (e.layout != semrecords.MemberStructs) {
     return;
   }
   let m = selected.metadata(row);

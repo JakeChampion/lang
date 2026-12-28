@@ -113,6 +113,106 @@ func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function with N conditional assignments must grow with
+// N, not with the square of N. Each arm decides the test after it, so each
+// join has a copy.
+func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
+	const assignments = 750
+	short, long := compileGrowth(t, conditionalAssignmentsSrc, assignments)
+	if long > 8*short {
+		t.Errorf("%d assignments take %v and %d assignments take %v: the time grows faster than the count", assignments, short, 4*assignments, long)
+	}
+}
+
+// The time to compile a function that reads N optional results must grow with
+// N, not with the square of N. Each inlined call leaves a join of constant
+// tags to split.
+func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
+	program := func(reads int) string {
+		return "@noinline\nfunction seed(): i32 { return args().len(); }\n" +
+			"function f(t: i32): Option[i32] {\n  if (t % 3 == 0) { return None; }\n  return Some(t % 7);\n}\n" +
+			"function main(): i32 {\n  let t = seed();\n" +
+			strings.Repeat("  if let Some(v) = f(t) { t += v; }\n", reads) +
+			"  return t % 100;\n}\n"
+	}
+	const reads = 250
+	short, long := compileGrowth(t, program, reads)
+	if long > 8*short {
+		t.Errorf("%d reads take %v and %d reads take %v: the time grows faster than the count", reads, short, 4*reads, long)
+	}
+}
+
+// The time to compile a function that changes one array N times must grow with
+// N, not with the square of N. Each change reads the result of the one before.
+func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
+	for name, update := range map[string]string{
+		"append": "  xs = xs.append(k + %d);\n",
+		"with":   "  xs = xs.with(0, k + %d);\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			program := func(updates int) string {
+				var b strings.Builder
+				b.WriteString("@noinline\nfunction pick(k: i32, xs: i32[]): i32 {\n")
+				for i := range updates {
+					fmt.Fprintf(&b, update, i)
+				}
+				b.WriteString("  return xs[0] + xs.len();\n}\n")
+				b.WriteString("function main(): i32 {\n  return pick(args().len(), [1, 2]) % 100;\n}\n")
+				return b.String()
+			}
+			const updates = 500
+			short, long := compileGrowth(t, program, updates)
+			if long > 8*short {
+				t.Errorf("%d updates take %v and %d updates take %v: the time grows faster than the count", updates, short, 4*updates, long)
+			}
+		})
+	}
+}
+
+// The time to compile a match value with N literal arms must grow with N, not
+// with the square of N. The arms become one chain of nested branches.
+func TestSelfHostLiteralArmsCompileInLinearTime(t *testing.T) {
+	program := func(arms int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction pick(k: i32): i32 {\n  return match (k) {\n")
+		for i := range arms {
+			fmt.Fprintf(&b, "    %d => %d,\n", i, i*7)
+		}
+		b.WriteString("    _ => 1\n  };\n}\nfunction main(): i32 {\n  return pick(args().len()) % 100;\n}\n")
+		return b.String()
+	}
+	const arms = 1000
+	short, long := compileGrowth(t, program, arms)
+	if long > 8*short {
+		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
+	}
+}
+
+// The time to compile a function that makes a record of each of N types must
+// grow with N, not with the square of N. A call that takes a record waits for
+// the first record of its type, and the reach pass goes on from that call.
+func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
+	program := func(types int) string {
+		var b strings.Builder
+		for j := range types {
+			fmt.Fprintf(&b, "struct Rec%d { a: i32, b: string }\n", j)
+			fmt.Fprintf(&b, "@noinline\nfunction h%d(r: Rec%d): i32 { return r.a + r.b.len(); }\n", j, j)
+		}
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for j := range types {
+			fmt.Fprintf(&b, "  t = t + h%d(Rec%d { a: k, b: \"x\" });\n", j, j)
+		}
+		b.WriteString("  print(t);\n  return 0;\n}\n")
+		return b.String()
+	}
+	const types = 1000
+	short, long := compileGrowth(t, program, types)
+	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+	if long > 8*short {
+		t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {

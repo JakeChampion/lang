@@ -8,6 +8,7 @@ import "std/base64";
 import "std/io";
 import "std/test";
 import "std/truetype";
+import "./bitmap_vectors";
 import "./color_vectors";
 import "./image_vectors";
 import "./shape_indic_vectors";
@@ -405,6 +406,32 @@ function test_emoji_sequences(): test.TestOutcome {
   return test.assert_eq(drawn(fs, texts) + " " + one + " " + again.to_string(), "b20 b20 b20 b20 r20 rr40 -r-44 r20 yyyyynny true");
 }
 
+// A selector does not draw: not after a letter, and not in a sequence of an
+// emoji whose font has a box as its space.
+function test_hidden_characters(): test.TestOutcome {
+  let (Some(face), Ok(bytes)) = (truetype.parse(image_vectors.font()), base64.decode(bitmap_vectors.boxed())) else {
+    return test.fail("a font did not parse");
+  };
+  let Some(clouds) = truetype.parse(bytes) else {
+    return test.fail("the font for emoji did not parse");
+  };
+  let count = (fs: text.Fonts, s: string): string => {
+    let (_, placed) = text.layout(text.new_cache(), fs, 0, 16, 0, s);
+    return placed.filter((p: text.Placed): boolean => p.bm.width > 0).len().to_string() + "/" + text.width(fs, 0, 16, s).to_string();
+  };
+  let plain = text.from_faces([face], [400]);
+  let Ok(made) = io.temp_file("android-text-test") else {
+    return test.fail("there is no temporary file");
+  };
+  let Ok(_) = write_file_bytes(made.path, bytes) else {
+    return test.fail("the test cannot write the file");
+  };
+  let fs = plain.covering(0, "☁️", (w: i32, cp: i32): fonts.Found[] => [fonts.Found { path: made.path, index: 0, weight: 400, axes: [] }]);
+  let _ = remove_file(made.path);
+  let same = count(plain, "A️A") == count(plain, "AA");
+  return test.assert_eq([same.to_string(), count(fs, "☁️"), clouds.has_colors(clouds.glyph(32)).to_string()].join(" "), "true 1/16 false");
+}
+
 function main(): i32 {
   let r = test.new("std/android/text");
   r = r.it("width and line measure a text", test_width_and_line);
@@ -431,5 +458,6 @@ function main(): i32 {
   r = r.it("a mark takes the font of its base", test_a_mark_takes_the_font_of_its_base);
   r = r.it("a color glyph keeps its colors", test_a_color_glyph);
   r = r.it("a sequence of an emoji is one glyph", test_emoji_sequences);
+  r = r.it("a character that does not show draws nothing", test_hidden_characters);
   return r.finish();
 }

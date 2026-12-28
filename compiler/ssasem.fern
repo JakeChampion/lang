@@ -1092,7 +1092,7 @@ pub function immediate_enum(f: Func, t: typeinfo.Type): boolean {
 // and null is `None` (docs/RC-DESIGN.md, "The runtime contract").
 pub function niche_option(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout != semrecords.layout_option() || f.enums[at].variants.len() != 2) {
+  if (at < 0 || f.enums[at].layout != semrecords.BuiltinSum || f.enums[at].variants.len() != 2) {
     return false;
   }
   let some = f.enums[at].variants[0];
@@ -1126,10 +1126,10 @@ function boxed_enum(f: Func, t: typeinfo.Type): boolean {
   if (at < 0 || immediate_enum(f, t)) {
     return false;
   }
-  if (f.enums[at].layout == semrecords.layout_option()) {
+  if (f.enums[at].layout == semrecords.BuiltinSum) {
     return !niche_option(f, t);
   }
-  return f.enums[at].layout == semrecords.layout_variant() || f.enums[at].layout == semrecords.layout_member();
+  return f.enums[at].layout == semrecords.OwnVariants || f.enums[at].layout == semrecords.MemberStructs;
 }
 
 // A dyn value is a box that holds a tag. A value of an immediate enum has
@@ -1158,7 +1158,7 @@ pub function counted_in(enums: semrecords.Enum[], finalizers: Finalizer[], t: ty
 
 function static_enum(enums: semrecords.Enum[], finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(enums, t);
-  if (at < 0 || enums[at].layout != semrecords.layout_variant() || finalizer_index(finalizers, u.name).is_some()) {
+  if (at < 0 || enums[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some()) {
     return false;
   }
   for v in enums[at].variants {
@@ -2000,7 +2000,7 @@ function variant_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
 
 function member_layout(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums[at].layout == semrecords.layout_member();
+  return at >= 0 && f.enums[at].layout == semrecords.MemberStructs;
 }
 
 function member_named(t: typeinfo.Type, name: string): boolean {
@@ -2156,7 +2156,7 @@ function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
 
 function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout != semrecords.layout_option()) {
+  if (at < 0 || f.enums[at].layout != semrecords.BuiltinSum) {
     return [];
   }
   return f.enums[at].variants;
@@ -3786,7 +3786,7 @@ function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): boolea
 
 function record_laid(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums[at].layout == semrecords.layout_variant();
+  return at >= 0 && f.enums[at].layout == semrecords.OwnVariants;
 }
 
 function holds_own_type(f: Func, t: typeinfo.Type, index: i32): boolean {
@@ -5666,7 +5666,7 @@ function all_copyable(f: Func, ts: typeinfo.Type[], open: typeinfo.Type[]): stri
 
 function enum_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout == semrecords.layout_member()) {
+  if (at < 0 || f.enums[at].layout == semrecords.MemberStructs) {
     return typeinfo.spelling(t) + " has no variant tests to rebuild it by";
   }
   for v in f.enums[at].variants {
@@ -5718,7 +5718,7 @@ function shape_name(f: Func, c: typeinfo.Type): string {
   }
   if let typeinfo.TypeUnion(u) = c {
     let at = semrecords.find_enum(f.enums, c);
-    if (u.args.len() == 0 && at >= 0 && f.enums[at].layout == semrecords.layout_variant()) {
+    if (u.args.len() == 0 && at >= 0 && f.enums[at].layout == semrecords.OwnVariants) {
       return u.name;
     }
   }

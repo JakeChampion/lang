@@ -5,7 +5,7 @@ let shape: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Shape"
 let dot = semrecords.Variant { name: "Dot", fields: [] };
 let full = semrecords.Variant { name: "Full", fields: [semrecords.Field { name: "__ev", ty: ia }] };
 let line = semrecords.Variant { name: "Line", fields: [semrecords.Field { name: "__ev", ty: i32t }] };
-let shapeEnum = semrecords.Enum { views: false, nests_func: false, ty: shape, variants: [dot, full, line], layout: semrecords.layout_variant(), checked: false };
+let shapeEnum = semrecords.Enum { views: false, nests_func: false, ty: shape, variants: [dot, full, line], layout: semrecords.OwnVariants, checked: false };
 enums = [shapeEnum];
 params = [shape]; types = [shape, bt, ia, i32t, i32t, i32t, shape]; result = i32t;
 graph = ssa.SFunc { name: "measure", nparams: 1, nvals: 7, entry: 7, takes_env: false, blocks: [

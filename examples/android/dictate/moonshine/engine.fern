@@ -56,15 +56,16 @@ function parakeet_files(): install.Manifest {
 pub enum Kind { Moonshine(model.Config), Parakeet }
 
 // A model that the keyboard can use: its name for the person, the name
-// of its directory, its family and its files.
-pub struct Offer { name: string, dir: string, kind: Kind, files: install.Manifest }
+// of its directory, its family and its files. `words` is the asset of the
+// APK with its tokenizer.
+pub struct Offer { name: string, dir: string, kind: Kind, files: install.Manifest, words: string }
 
 // The models, from the smallest. A larger model makes fewer errors and
 // needs more time.
 pub function offers(): Offer[] {
   let small = files_of("moonshine-ai/moonshine-streaming-small", "2c036506f23a09c18df5a50057599ba6d9280999", 560571228, "003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646");
   let medium = files_of("moonshine-ai/moonshine-streaming-medium", "57b843633a8c183cadf6699ffa761377a933a866", 1063634564, "1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103");
-  return [Offer { name: "Tiny", dir: "moonshine", kind: Moonshine(model.tiny()), files: tiny() }, Offer { name: "Small", dir: "moonshine-small", kind: Moonshine(model.small()), files: small }, Offer { name: "Medium", dir: "moonshine-medium", kind: Moonshine(model.medium()), files: medium }, Offer { name: "Parakeet", dir: "parakeet", kind: Parakeet, files: parakeet_files() }];
+  return [Offer { name: "Tiny", dir: "moonshine", kind: Moonshine(model.tiny()), files: tiny(), words: "moonshine-words.json" }, Offer { name: "Small", dir: "moonshine-small", kind: Moonshine(model.small()), files: small, words: "moonshine-words.json" }, Offer { name: "Medium", dir: "moonshine-medium", kind: Moonshine(model.medium()), files: medium, words: "moonshine-words.json" }, Offer { name: "Parakeet", dir: "parakeet", kind: Parakeet, files: parakeet_files(), words: "parakeet-words.json" }];
 }
 
 // The licence, the languages and the version of the model `o`. The version
@@ -101,6 +102,15 @@ pub function lend_words(others: string[], to: string, m: install.Manifest): void
         return;
       }
     }
+  }
+}
+
+// Writes the tokenizer `bytes` to the directory `to` when `to` does not
+// have it. Hugging Face gives the tokenizer as a page of text, so a browser
+// shows it and does not download it.
+pub function give_words(bytes: u8[], to: string, m: install.Manifest): void {
+  if (stat(to + "/" + TOKENIZER).is_err()) {
+    let put = m.put_bytes(to, TOKENIZER, bytes);
   }
 }
 

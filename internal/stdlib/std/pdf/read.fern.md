@@ -41,6 +41,9 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The length of a stream comes from its `Length` key. When the keyword `endstream` is not at that length, the stream goes to the first `endstream`.
 - `Document.stream` gives an error for output above `LIMIT` bytes, which is 256 MiB. `Document.stream_with_limit` takes a different limit. The `limit` of the `Options` of `open_with` gives the document a limit that is not `LIMIT`.
 - `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read. The cost is the count of the bytes of each indirect object that the read parsed, and 1 for each of those objects. `get_with_cost` adds the count of the entries of the dictionary. `stream_with_cost` adds the bytes of the stream before its filters, and the bytes that each filter made. A filter that gives an error also made bytes. A caller with a budget of work for one page takes that cost from its budget.
+- The cost of an object includes the bytes after it that the reader looked at: white space, comments, and two numbers that can be a reference.
+- A caller that resolves the items of an array uses `resolved_within(item, spent)`. It gives `Null` for a reference when the reads before it cost more than the limit of the document. Thus one array cannot make the module read the file again without an end.
+- `Document.contents` gives an error when its reads cost more than two times the limit of the document and 65536 more. `stream_with_cost` stops at the same cost, before the next filter.
 - `open` has two budgets for the cross-reference data, and two for the object streams. The sections together use two times the length of the file at most, and their filters give `LIMIT` bytes at most. The same is true for the object streams. An object stream that a budget does not let `open` read gives no objects.
 - The number of an object is below the length of the file in bytes, or below 65536 for a small file, and below 8388608. `open` does not keep an object with a number above that.
 - The time of `open` is in proportion to the length of the file and to its limit. This is true also for a file that is made to be slow.
@@ -49,6 +52,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - A node whose `Count` is the number of its `Kids` has only pages below it, and `open` does not read those objects. `Document.page` reads the object of a page as a page, also when the object is not one.
 - `operation_at` reads content that has errors. An operand with an error is not an operand of the operation, and the next operand or operator starts at the byte of the error. A string, an array or a dictionary with no end stops the content.
 - An inline image is the operation `BI`. Its operands are the dictionary of the image and the bytes of the image. The bytes go to the first `EI` that has white space before it and after it.
+- `image_dict(keys)` gives the dictionary of an inline image with the long name of each short key, for example `Width` for `W`. `Document.image_data(dict, bytes, limit)` gives the bytes of the image after the filters of that dictionary, and the cost of the work.
 - `text` reads UTF-16 with a byte order mark, UTF-8 with a byte order mark, and PDFDocEncoding.
 
 ## Executable example
@@ -626,8 +630,9 @@ function object_at(b: [u8], at: i32, depth: i32): Result[(pdf.Object, i32), Read
 
 // An indirect object: its number, its object, the position of the first
 // byte of its stream, and the position after its object. `data` is -1 for
-// an object that is not a stream.
-struct Indirect { number: i32, generation: i32, object: pdf.Object, data: i32, next: i32 }
+// an object that is not a stream. `reached` is the position after the last
+// byte that the reader looked at.
+struct Indirect { number: i32, generation: i32, object: pdf.Object, data: i32, next: i32, reached: i32 }
 
 // The number and the generation number of the indirect object whose
 // header `N G obj` is at `at`, and the position after the header.
@@ -641,6 +646,17 @@ function header_at(b: [u8], at: i32): Option[(i32, i32, i32)] {
   return Some((number, generation, word + 3));
 }
 
+// The position after the white space, the digits and the white space at
+// `at`. An object that is a number looks that far for the rest of a
+// reference.
+function past_number(b: [u8], at: i32): i32 {
+  let end = spaces(b, at);
+  while (end < b.len() && is_digit(b[end])) {
+    end += 1;
+  }
+  return spaces(b, end);
+}
+
 // The indirect object at or after `at`.
 function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   let start = skip(b, at);
@@ -650,7 +666,7 @@ function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   let (object, next) = object_at(b, body, 0)?;
   let word = skip(b, next);
   if (!keyword(b, word, "stream")) {
-    return Ok(Indirect { number: number, generation: generation, object: object, data: -1, next: next });
+    return Ok(Indirect { number: number, generation: generation, object: object, data: -1, next: next, reached: word.max(past_number(b, next)) });
   }
   // The data starts after one end of a line.
   let data = word + 6;
@@ -660,7 +676,7 @@ function indirect_at(b: [u8], at: i32): Result[Indirect, ReadError] {
   if (data < b.len() && b[data] == 10u8) {
     data += 1;
   }
-  return Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data });
+  return Ok(Indirect { number: number, generation: generation, object: object, data: data, next: data, reached: data });
 }
 ```
 
@@ -755,10 +771,11 @@ function (d: Document) packed(pack: i32, index: i32, number: i32): (Option[Indir
   let at = p.offsets[index];
   match (object_at(p.data, at, 0)) {
     Ok((object, next)) => {
-      return (Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1 }), span(at, next));
+      let reached = past_number(p.data, next);
+      return (Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1, reached: reached }), span(at, reached));
     },
     Err(e) => {
-      return (None, span(at, e.offset));
+      return (None, span(at, past_number(p.data, e.offset)));
     }
   }
 }
@@ -776,12 +793,13 @@ function (d: Document) indirect_in_file(offset: i32, number: i32): (Option[Indir
   match (indirect_at(d.bytes, offset)) {
     Ok(found) => {
       if (found.number != number) {
-        return (None, span(offset, found.next));
+        return (None, span(offset, found.reached));
       }
-      return (Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) }), span(offset, found.next));
+      return (Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) }), span(offset, found.reached));
     },
     Err(e) => {
-      return (None, span(offset, e.offset));
+      // A header that is not correct can have two numbers.
+      return (None, span(offset, past_number(d.bytes, past_number(d.bytes, e.offset))));
     }
   }
 }
@@ -852,6 +870,18 @@ pub function (d: Document) resolved_with_cost(o: pdf.Object): (pdf.Object, i64) 
   return (pdf.Null, cost);
 }
 
+// `resolved_with_cost(o)` for a caller whose reads before this one cost
+// `spent`. When that is above the limit of the document, a reference gives
+// `Null` and is not read.
+pub function (d: Document) resolved_within(o: pdf.Object, spent: i64): (pdf.Object, i64) {
+  if let pdf.Ref(_) = o {
+    if (spent > d.limit as i64) {
+      return (pdf.Null, 0i64);
+    }
+  }
+  return d.resolved_with_cost(o);
+}
+
 // `o`, or the object that it refers to.
 pub function (d: Document) resolved(o: pdf.Object): pdf.Object {
   let (value, _) = d.resolved_with_cost(o);
@@ -878,8 +908,9 @@ pub function (d: Document) catalog(): pdf.Object {
   return d.resolved(value(d.trailer, "Root"));
 }
 
-// The integer `o`, or `otherwise`.
-function int_of(o: pdf.Object, otherwise: i32): i32 {
+// The integer `o`, or `otherwise`. An integer outside the range of an
+// `i32` is `otherwise`.
+pub function int_of(o: pdf.Object, otherwise: i32): i32 {
   if let pdf.Int(n) = o {
     if (n >= -2147483648i64 && n <= 2147483647i64) {
       return n as i32;
@@ -903,8 +934,19 @@ function real_of(o: pdf.Object): Option[f64] {
   }
 }
 
+// The number `o` as a real number, or 0.
+pub function real(o: pdf.Object): f64 {
+  if let pdf.Int(n) = o {
+    return n as f64;
+  }
+  if let pdf.Real(x) = o {
+    return x;
+  }
+  return 0.0;
+}
+
 // The name `o`, or the empty text.
-function name_of(o: pdf.Object): string {
+pub function name_of(o: pdf.Object): string {
   if let pdf.Name(name) = o {
     return name;
   }
@@ -1411,27 +1453,28 @@ function (d: Document) range(dict: [pdf.Entry], from: i32): (Option[(i32, i32)],
 }
 
 // `o` with each reference in it resolved, to `depth` levels of arrays and
-// dictionaries, and the cost of the reads.
-function (d: Document) settled(o: pdf.Object, depth: i32): (pdf.Object, i64) {
-  let (found, cost) = d.resolved_with_cost(o);
+// dictionaries, and `spent` with the cost of the reads.
+function (d: Document) settled(o: pdf.Object, depth: i32, spent: i64): (pdf.Object, i64) {
+  let (found, more) = d.resolved_within(o, spent);
+  let cost = spent + more;
   if (depth == 0) {
     return (found, cost);
   }
   if let pdf.List(items) = found {
     let out: pdf.Object[] = [];
     for item in items {
-      let (inside, more) = d.settled(item, depth - 1);
+      let (inside, after) = d.settled(item, depth - 1, cost + 1i64);
       out = out.append(inside);
-      cost += more + 1i64;
+      cost = after;
     }
     return (pdf.List(out), cost);
   }
   if let pdf.Dict(entries) = found {
     let out: pdf.Entry[] = [];
     for e in entries {
-      let (inside, more) = d.settled(e.value, depth - 1);
+      let (inside, after) = d.settled(e.value, depth - 1, cost + 1i64);
       out = out.append(pdf.entry(e.key, inside));
-      cost += more + 1i64;
+      cost = after;
     }
     return (pdf.Dict(out), cost);
   }
@@ -1457,8 +1500,8 @@ function parms_at(given: pdf.Object, k: i32, single: boolean): pdf.Object {
 function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[], i64) {
   let names: string[] = [];
   let parms: pdf.Object[] = [];
-  let (filter, first) = d.settled(value(dict, "Filter"), 1);
-  let (given, second) = d.settled(value(dict, "DecodeParms"), 2);
+  let (filter, first) = d.settled(value(dict, "Filter"), 1, 0i64);
+  let (given, cost) = d.settled(value(dict, "DecodeParms"), 2, first);
   if let pdf.List(items) = filter {
     for k in 0..items.len() {
       names = names.append(long_name(name_of(items[k])));
@@ -1468,7 +1511,7 @@ function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[], i64)
     names = names.append(long_name(name_of(filter)));
     parms = parms.append(parms_at(given, 0, true));
   }
-  return (names, parms, first + second);
+  return (names, parms, cost);
 }
 
 // The bytes `input` of a stream at `from` that has no filter, or whose
@@ -1495,6 +1538,9 @@ function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit:
   for k in 0..names.len() {
     if (is_codec(names[k])) {
       return (Ok(Data { bytes: data, codec: names[k], damaged: damaged }), work);
+    }
+    if (work > budget(d.limit)) {
+      return (Err(bad(from, "the filters of the stream make too much work")), work);
     }
     let (step, made) = if (k == 0) { filtered(names[k], input, parms[k], limit, from) } else { filtered(names[k], data, parms[k], limit, from) };
     work += made;
@@ -2888,8 +2934,14 @@ pub function (d: Document) page(index: i32): Option[Page] {
 // filters, with a line feed between two streams.
 pub function (d: Document) contents(p: Page): Result[u8[], ReadError] {
   let out: u8[] = [];
+  let spent = 0i64;
   for k in 0..p.contents.len() {
-    let got = d.stream_with_limit(p.contents[k], d.limit - out.len())?;
+    if (spent > budget(d.limit)) {
+      return Err(bad(0, "the content streams of the page make too much work"));
+    }
+    let (stream, cost) = d.stream_with_cost(p.contents[k], d.limit - out.len());
+    let got = stream?;
+    spent += cost;
     if (got.codec != "") {
       return Err(bad(0, "a content stream has the filter " + got.codec));
     }
@@ -2982,6 +3034,44 @@ function operand_at(b: [u8], i: i32): (Option[pdf.Object], i32) {
       return (None, e.offset.max(i + 1));
     }
   }
+}
+
+// The short keys of an inline image, each before its long key.
+const IMAGE_KEYS: string[] = ["BPC", "BitsPerComponent", "CS", "ColorSpace", "D", "Decode", "DP", "DecodeParms", "F", "Filter", "H", "Height", "IM", "ImageMask", "I", "Interpolate", "W", "Width"];
+
+// The long key of the key `key` of an inline image.
+function long_key(key: string): string {
+  let k = 0;
+  while (k < IMAGE_KEYS.len()) {
+    if (IMAGE_KEYS[k] == key) {
+      return IMAGE_KEYS[k + 1];
+    }
+    k += 2;
+  }
+  return key;
+}
+
+// The dictionary of an inline image with the long name of each key.
+// `keys` is the first operand of the operation `BI`.
+pub function image_dict(keys: pdf.Object): pdf.Object {
+  let out: pdf.Entry[] = [];
+  if let pdf.Dict(entries) = keys {
+    for e in entries {
+      out = out.append(pdf.entry(long_key(e.key), e.value));
+    }
+  }
+  return pdf.Dict(out);
+}
+
+// The bytes `bytes` of an inline image after the filters of `dict`, with
+// `limit` bytes of output at most, and the cost of the work. `dict` is a
+// result of `image_dict`.
+pub function (d: Document) image_data(dict: pdf.Object, bytes: [u8], limit: i32): (Result[Data, ReadError], i64) {
+  let entries: pdf.Entry[] = [];
+  if let pdf.Dict(given) = dict {
+    entries = given;
+  }
+  return d.decoded(entries, bytes, 0, limit);
 }
 
 // The operation at or after `at`, or `None` when no operator is there.

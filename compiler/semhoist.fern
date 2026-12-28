@@ -8,8 +8,10 @@ pub function hoist(f: ssasem.Func): Hoisted {
   let g = f.graph;
   let moved = 0;
   let blocks = g.blocks;
+  let left = __alloc_i32(g.nvals);
   for bi in 0..blocks.len() {
-    let (insts, n) = hoist_block(blocks[bi].insts, f);
+    let (insts, n, spent) = hoist_block(blocks[bi].insts, f, left);
+    left = spent;
     if (n > 0) {
       blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
       moved += n;
@@ -21,25 +23,43 @@ pub function hoist(f: ssasem.Func): Hoisted {
   return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
 }
 
-function hoist_block(insts: ssa.SInst[], f: ssasem.Func): (ssa.SInst[], i32) {
+// `left` counts, for each value, the reads of the block at p or after it. It
+// is all zeros before the block and after it.
+function hoist_block(insts: ssa.SInst[], f: ssasem.Func, own left: i32[]): (ssa.SInst[], i32, i32[]) {
   let moved = 0;
   let p = 0;
+  for ins in insts {
+    left = counted_read(left, ins, 1);
+  }
   while (p < insts.len()) {
     let lifted: i32[] = [];
     for v in consumed(insts[p]) {
-      if (lifted.len() == 0) {
+      if (lifted.len() == 0 && v >= 0 && left[v] > 0) {
         lifted = first_read(insts, p, v, f);
       }
     }
     if (lifted.len() > 0) {
+      for at in lifted {
+        left = counted_read(left, insts[at], -1);
+      }
       insts = move_before(insts, p, lifted);
       moved += 1;
       p += lifted.len();
     } else {
+      left = counted_read(left, insts[p], -1);
       p += 1;
     }
   }
-  return (insts, moved);
+  return (insts, moved, left);
+}
+
+// `left` with `by` more reads of the value that `ins` reads a part of.
+function counted_read(own left: i32[], ins: ssa.SInst, by: i32): i32[] {
+  let k = ins.kind_tag;
+  if ((k == ssasem.array_get() || k == ssasem.length() || k == ssasem.record_get()) && ins.args[0] >= 0) {
+    return left.with(ins.args[0], left[ins.args[0]] + by);
+  }
+  return left;
 }
 
 // The values that `ins` can consume: the receiver of a write, or each

@@ -23,44 +23,38 @@ import (
 // last byte. The peer marks every datagram with TOS 2 and sends five bytes,
 // a 350-byte UDP_SEGMENT train of 100-byte datagrams, an empty datagram and
 // the closing seven bytes.
-const udpRecvmmsgProgram = `function main(): i32 {
+const udpRecvmmsgProgram = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
     let addr: u8[] = UDP_ADDRESS;
-    let fd: Socket = udp_bind(addr, 0);
+    let peer = udp_address(addr, UDP_PORT);
+    let fd: Socket = udp_open(net.udp_socket(udp_address(addr, 0)));
     assert(fd.fd >= 0);
-    let port: i32 = UDP_PORT;
-    let gro: i32 = tcp_socket_ctl(fd, 10, 1);
-    let tos: i32 = tcp_socket_ctl(fd, UDP_TOS_OP, 1);
-    assert(udp_sendto_bytes(fd, addr, port, [104u8, 105u8]) == 2);
-    let buf: u8[] = [];
-    for i in 0..1200 { buf = buf.append(0u8); }
-    let froms: u8[] = [];
-    for i in 0..57 { froms = froms.append(0u8); }
-    let lens: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
+    let gro: i32 = udp_done(net.set_udp_gro(fd, true));
+    let tos: i32 = udp_done(net.set_recv_tos(fd, true));
+    assert(udp_count(net.send_to(fd, [104u8, 105u8], peer)) == 2);
+    let inbox = net.inbox(3, 400);
     let closing: boolean = false;
     while (!closing) {
-        let n: i32 = udp_recvmmsg(fd, buf, froms, lens);
-        assert(n >= 1 && n <= 3);
+        let received = inbox.receive(fd);
+        inbox = received.0;
+        let n: i32 = udp_count(received.1);
+        assert(n >= 1 && n <= 3 && inbox.len() == n);
         for i in 0..n {
-            let at: i32 = 19 * i;
-            assert(froms[at] == UDP_FAMILY);
-            assert((froms[at + 17] as i32 << 8 | froms[at + 18] as i32) == port);
-            let got: i32 = lens[3 * i];
+            assert(net.sender(inbox.froms[inbox.sender_at(i):]).eq(peer));
+            let got: i32 = inbox.bytes_of(i);
             let first: i32 = 0;
             let last: i32 = 0;
             if (got > 0) {
-                first = buf[400 * i] as i32;
-                last = buf[400 * i + got - 1] as i32;
+                first = inbox.buf[400 * i] as i32;
+                last = inbox.buf[400 * i + got - 1] as i32;
             }
-            print(got.to_string() + " " + lens[3 * i + 1].to_string() + " " + lens[3 * i + 2].to_string() + " " + first.to_string() + " " + last.to_string());
+            print(got.to_string() + " " + inbox.segment_of(i).to_string() + " " + inbox.tos_of(i).to_string() + " " + first.to_string() + " " + last.to_string());
             if (got == 7 && first == 7) {
                 closing = true;
             }
         }
     }
-    let none: i32[] = [];
-    assert(udp_recvmmsg(fd, buf, froms, none) == 0);
-    let tiny: u8[] = [];
-    assert(udp_recvmmsg(fd, tiny, froms, lens) == -22);
+    assert(udp_count(net.inbox(0, 400).receive(fd).1) == 0);
+    assert(udp_count(net.inbox(3, 0).receive(fd).1) == -22);
     assert(tcp_close(fd) == 0);
     return 0;
 }
@@ -103,12 +97,11 @@ func TestSelfHostUDPRecvmmsg(t *testing.T) {
 func checkUDPRecvmmsgFamilies(t *testing.T, compile func(string, string) *exec.Cmd, census bool) {
 	t.Helper()
 	for _, family := range []struct {
-		network, host, address, fam string
-		tosOp                       string
-		v6                          bool
+		network, host, address string
+		v6                     bool
 	}{
-		{"udp4", "127.0.0.1", "[127u8, 0u8, 0u8, 1u8]", "4u8", "11", false},
-		{"udp6", "::1", "[0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8]", "6u8", "12", true},
+		{"udp4", "127.0.0.1", "[127u8, 0u8, 0u8, 1u8]", false},
+		{"udp6", "::1", "[0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8]", true},
 	} {
 		t.Run(family.network, func(t *testing.T) {
 			peer, err := net.ListenUDP(family.network, &net.UDPAddr{IP: net.ParseIP(family.host)})
@@ -117,7 +110,7 @@ func checkUDPRecvmmsgFamilies(t *testing.T, compile func(string, string) *exec.C
 			}
 			defer peer.Close()
 			port := strconv.Itoa(peer.LocalAddr().(*net.UDPAddr).Port)
-			program := strings.NewReplacer("UDP_ADDRESS", family.address, "UDP_PORT", port, "UDP_FAMILY", family.fam, "UDP_TOS_OP", family.tosOp).Replace(udpRecvmmsgProgram)
+			program := strings.NewReplacer("UDP_ADDRESS", family.address, "UDP_PORT", port).Replace(udpRecvmmsgProgram)
 			dir := t.TempDir()
 			src, bin := filepath.Join(dir, "recv.fern"), filepath.Join(dir, "recv")
 			if err := os.WriteFile(src, []byte(program), 0o644); err != nil {
