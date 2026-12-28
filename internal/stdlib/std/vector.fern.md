@@ -618,6 +618,8 @@ In a row, each edge adds its signed area to the cells that it crosses, and the h
 
 Between two cells that the edges changed, the pixels have one coverage, and `run` writes them together. Thus a row costs its changed cells and not its pixels. `arranged` puts the ranges of the changed cells in order. When a row has many ranges that are near, it gives one range for them all. The sort then costs more than the cells between the ranges.
 
+Some rows have the pixels of the row before them. Each edge of such a row is vertical and crosses the full height of the two rows. No edge starts or ends in the two rows. `repeats` counts these rows after a row, and `copied` gives them the pixels of that row. Thus the rows of a rectangle cost one copy of their pixels.
+
 ```fern
 <<the rows of a mask>>=
 // The index of each edge, in the order of the rows where the edges start.
@@ -830,6 +832,48 @@ function swept(own out: u8[], own acc: f64[], hits: i32[], row: i32, w: i32, eve
   return (run(out, row + s.at, row + w, level(s.sum, even_odd)), acc);
 }
 
+// The first row after the row `y` where an edge starts, or `h`.
+function next_start(starts: i32[], y: i32, h: i32): i32 {
+  let row = y + 1;
+  while (row < h && starts[row] == starts[row + 1]) {
+    row += 1;
+  }
+  return row;
+}
+
+// The count of the rows after the row `y` that have the pixels of the row
+// `y`. `active` has the edges of the row `y`, and none of them ends in it.
+function repeats(active: i32[], edges: f64[], starts: i32[], y: i32, h: i32): i32 {
+  let top = y as f64;
+  let end = h;
+  for e in active {
+    let k = e * EDGE;
+    if (edges[k + 2] != 0.0 || edges[k + 1] > top) {
+      return 0;
+    }
+    end = end.min(edges[k + 3] as i32);
+  }
+  if (end <= y + 1) {
+    return 0;
+  }
+  return end.min(next_start(starts, y, h)) - y - 1;
+}
+
+// `out` with the `w` pixels at `row` in each of the `n` rows after them
+// also. Each step makes two times the rows that have the pixels.
+function copied(own out: u8[], row: i32, w: i32, n: i32): u8[] {
+  let done = 0;
+  while (done < n) {
+    let step = (done + 1).min(n - done);
+    let to = row + (done + 1) * w;
+    for i in 0..step * w {
+      out = out.with(to + i, out[row + i]);
+    }
+    done += step;
+  }
+  return out;
+}
+
 // The coverage of the pixels of a mask of `w` by `h` pixels, from its
 // edges.
 function covered(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
@@ -838,16 +882,20 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
   let acc = __alloc_f64(w + 1);
   let active: i32[] = [];
   let hits: i32[] = [];
-  for y in 0..h {
+  let y = 0;
+  while (y < h) {
     for k in starts[y]..starts[y + 1] {
       active = active.append(order[k]);
     }
+    let crossed = active.len();
     let (a, found) = spans(acc, hits.truncate(0), edges, active, y, w);
     active = remaining(active, edges, y);
     hits = arranged(found);
     let (o, cleared) = swept(out, a, hits, y * w, w, even_odd);
-    out = o;
     acc = cleared;
+    let same = if (active.len() == crossed) { repeats(active, edges, starts, y, h) } else { 0 };
+    out = if (crossed > 0) { copied(o, y * w, w, same) } else { o };
+    y += same + 1;
   }
   return out;
 }

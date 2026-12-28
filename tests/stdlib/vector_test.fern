@@ -182,6 +182,35 @@ function test_within(): test.TestOutcome {
   return all_of(outcomes);
 }
 
+function tall(): vector.Path {
+  return vector.path().rect(0.5, 0.25, 3.0, 9.5);
+}
+
+// A row between two vertical edges has the pixels of the row before it,
+// and the fill copies them. The fill of one row at a time copies no row,
+// and gives the same pixels.
+function test_upright(): test.TestOutcome {
+  let two = tall().rect(5.0, 3.0, 2.25, 3.0).rect(4.5, 4.75, 3.0, 6.0);
+  let leaning = tall().move_to(4.0, 7.0).line_to(7.5, 12.5).line_to(4.0, 12.5).close();
+  let wide = vector.path().rect(-3.0, 1.5, 5.0, 11.0).rect(6.5, 0.0, 9.0, 13.0);
+  let turned = vector.path().rect(1.0, 0.0, 6.0, 14.0).move_to(2.5, 2.0).line_to(2.5, 12.0).line_to(5.0, 12.0).line_to(5.0, 2.0).close();
+  let large = vector.Region { left: 0, top: 0, width: 8, height: 14 };
+  let outcomes: test.TestOutcome[] = [];
+  for p in [tall(), two, leaning, wide, turned] {
+    for rule in [vector.NonZero, vector.EvenOdd] {
+      let whole = vector.fill(p, rule, large);
+      for y in 0..large.height {
+        let row = vector.Region { left: 0, top: y, width: 8, height: 1 };
+        outcomes = outcomes.append(test.assert_eq(cut_differs(whole, vector.fill(p, rule, row), row, 0), ""));
+      }
+    }
+  }
+  let full = vector.fill(turned, vector.NonZero, large);
+  outcomes = outcomes.append(test.assert_eq(levels(full).split(" / ")[1], "255 255 255 255 255 255"));
+  outcomes = outcomes.append(test.assert_eq(levels(full).split(" / ")[7], "255 128 0 0 255 255"));
+  return all_of(outcomes);
+}
+
 // The sum of the coverage of a mask, in pixels.
 function area(m: vector.Mask): f64 {
   let sum = 0;
@@ -769,6 +798,7 @@ function main(): i32 {
   r = r.it("the area of a pixel", test_area);
   r = r.it("the two rules", test_rules);
   r = r.it("a fill in a part of the pixels", test_within);
+  r = r.it("rows between vertical edges", test_upright);
   r = r.it("curves", test_curves);
   r = r.it("transforms", test_matrix);
   r = r.it("the points of a path", test_paths);
