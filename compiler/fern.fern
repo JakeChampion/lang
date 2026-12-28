@@ -8327,7 +8327,7 @@ struct CliFlags {
   pie: boolean,
   remap_specs: string[],
   cover_on: boolean,
-  array_report: i32,
+  array_report: semarrayreport.Sink,
   stack_report: boolean,
   stack_limit: string,
   stack_bounds: string,
@@ -8478,7 +8478,7 @@ function cli_flags_5(o: CliFlags, f: CliArg): CliFlags {
   }
   if (f.name == "-array-report") {
     if (f.on) {
-      return CliFlags { ...o, array_report: semarrayreport.to_stdout() };
+      return CliFlags { ...o, array_report: semarrayreport.Stdout };
     }
     return o;
   }
@@ -8869,7 +8869,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   if (!have_entry) {
     return usage(embedded);
   }
-  if (array_report == semarrayreport.to_stdout() && out_path.len() > 0) {
+  if (array_report == semarrayreport.Stdout && out_path.len() > 0) {
     eprint("fern: -array-report prints the report and writes no output, so it takes no -o");
     return 2;
   }
@@ -8953,7 +8953,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return run_format_files(st, pos, fmt_write, fmt_diff, out_path);
   }
   let (form, refused) = output_form(target, emit, out_path.len() > 0);
-  if (refused.len() > 0 && !(mode_check || mode_interp || mode_caps || mode_effects || array_report == semarrayreport.to_stdout())) {
+  if (refused.len() > 0 && !(mode_check || mode_interp || mode_caps || mode_effects || array_report == semarrayreport.Stdout)) {
     eprint("fern: " + refused);
     return 2;
   }
@@ -9089,7 +9089,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let opts = semlower.build_opts(debug_lines, size, true, array_report);
   let sub = ircore.Sub { ...semlower.target_substitution(typed, target, if (o.quick) { semsource.BuildOpts { ...opts, passes: semsource.quick_passes() } } else { opts }), switches: asmcore.Switches { backtrace: backtrace && (backtrace_set || !size), sanitize: sanitize_flag || asmcore.sanitize_on(), sandbox: asmcore.sandbox_on(), cover: cover_on, symbols: emit_syms, optimize: optimize, leak_check: asmcore.leak_check_on(), rc_free_debug: asmcore.rc_free_debug_on(), rc_trace: asmcore.rc_trace_on(), rc_trace_deep: asmcore.rc_trace_deep_on(), var_rows: debug_lines && emit != "asm", shared: shared, size: size, harden: harden, heap_limit: heap_limit, quarantine: quarantine, cpu_limit: cpu_limit, pie: pie, profile: profile_name, target: target, line_maps: b.maps, ram_base: ram_base, ram_size: ram_size, interrupts: interrupt_entries(merged), early: marked_entry(merged, "early"), secondary: marked_entry(merged, "secondary"), user_mode: calls_user_run(merged), jobs: jobs, quick: o.quick } };
   pc = phasereport.mark(pc, "plan");
-  if (array_report == semarrayreport.to_stdout()) {
+  if (array_report == semarrayreport.Stdout) {
     return 0;
   }
   if (eprint_findings(st, errors_of(sub.refused), entry_path, b.files, b.maps)) {
