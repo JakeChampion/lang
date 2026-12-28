@@ -862,31 +862,6 @@ function lends_at(f: ssasem.Func, a: ssasem.Analysis, borrowed: boolean[], held:
   return true;
 }
 
-// The parts that a borrowing join reads through. A take of one gives the part
-// a unit of its own, whose release at the join comes before the reads there.
-function join_parts(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[]): boolean[] {
-  let out = __alloc_bool(f.graph.nvals);
-  for b in f.graph.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag != ssa.PHI || owned[ins.result] || !ssasem.counted(f, f.values[ins.result])) {
-        continue;
-      }
-      for arg in ins.args {
-        if (arg < 0) {
-          continue;
-        }
-        let root = lent_root(f, defs, arg);
-        let at = arg;
-        while (at != root) {
-          out = out.with(at, true);
-          at = defs[at].args[0];
-        }
-      }
-    }
-  }
-  return out;
-}
-
 function reads_any(args: i32[], marked: boolean[]): boolean {
   for arg in args {
     if (arg >= 0 && arg < marked.len() && marked[arg]) {
@@ -2076,12 +2051,11 @@ function tuple_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs:
   for vi in 0..f.graph.nvals {
     out = out.append(-1);
   }
-  let lent = join_parts(f, owned, defs);
   for bi in 0..f.graph.blocks.len() {
     let pos = 0;
     while (pos < f.graph.blocks[bi].insts.len()) {
       let field = tuple_take_field(f, a, owned, defs, bi, pos);
-      if (field >= 0 && !lent[f.graph.blocks[bi].insts[pos].result]) {
+      if (field >= 0) {
         out = out.with(f.graph.blocks[bi].insts[pos].result, field);
       }
 
@@ -3047,7 +3021,6 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
   let crossing = false;
   let own = owned;
   let spec = either(likely_unique(f, defs), held);
-  let lent = join_parts(f, owned, defs);
   let grown = true;
   while (grown) {
     grown = false;
@@ -3055,7 +3028,7 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
       let pos = 0;
       while (pos < f.graph.blocks[bi].insts.len()) {
         let v = f.graph.blocks[bi].insts[pos].result;
-        if (v >= 0 && v < out.len() && !out[v] && !lent[v]) {
+        if (v >= 0 && v < out.len() && !out[v]) {
           let root = payload_root(f, a, own, spec, defs, bi, pos, consts);
           if (root >= 0) {
             out = out.with(v, true);
