@@ -34,7 +34,9 @@ The *winding number* of a point counts the subpaths around it: a subpath that go
 - A pen whose width is not above 0 or is not finite gives no pixels. A transform that has no inverse does also, and a pen whose reach in pixels is above one half of `LIMIT`.
 - A pattern of dashes with a length that is below 0 or not finite gives a stroke with no dashes. A pattern with no length above 0 does also, and a phase that is not finite.
 - A dash of no length is a disc for a `RoundCap` pen. The end of a subpath does not start a dash.
-- A stroke of more than `MAX_LINES` lines, after its curves become lines, gives no pixels. A stroke whose dashes can need more than 4 times `MAX_LINES` steps has no dashes. A line can need one step for each length of the pattern. It can need one more for each length that starts where the pen can draw into the mask.
+- A stroke of more than `MAX_LINES` lines, after its curves become lines, gives no pixels.
+- A stroke makes `MAX_EDGES` edges at most, and `stroke_with` takes a smaller limit from a caller with a budget of work. A stroke whose dashes need more edges than the limit has no dashes. A stroke that needs more edges with no dashes gives no pixels.
+- The module makes no dash when two times the steps of the dashes is more than the limit of the edges. It knows the steps before it makes the first dash. A line can need one step for each length of the pattern. It can need one more for each length that starts where the pen can draw into the mask.
 - The time of `stroke` has the lines and the dashes that the pen can draw into the mask, and not those of the full path. A curve that the pen cannot draw into the mask costs the same as one line.
 - The mask of a stroke has no empty row and no empty column at its sides. A piece to the left of `within` is the exception: its rows stay.
 
@@ -918,8 +920,11 @@ pub function pen(width: f64): Pen {
   return Pen { width: width, cap: Butt, join: Miter, miter_limit: 10.0, dashes: [], phase: 0.0 };
 }
 
-// The most lines of one stroke, and the most dashes.
+// The most lines of one stroke.
 pub const MAX_LINES: i32 = 262144;
+
+// The most edges of the pieces of one stroke.
+pub const MAX_EDGES: i32 = 1048576;
 
 const PI: f64 = 3.141592653589793;
 
@@ -1417,12 +1422,13 @@ function inked_line(own edges: f64[], n: Nib, c: Chain, to: Point, tag: f64): (f
   return (edges, next);
 }
 
-// The edges of the pieces of the lines `v`.
-function inked(v: f64[], n: Nib): f64[] {
+// The edges of the pieces of the lines `v`. The function stops after the
+// piece that makes more than `most` edges.
+function inked(v: f64[], n: Nib, most: i32): f64[] {
   let edges: f64[] = [];
   let c = chain_at(n, Point { x: 0.0, y: 0.0 });
   let i = 0;
-  while (i + 2 < v.len()) {
+  while (i + 2 < v.len() && edges.len() / EDGE <= most) {
     let to = Point { x: v[i], y: v[i + 1] };
     let tag = v[i + 2];
     if (tag == START) {
@@ -1449,7 +1455,7 @@ function inked(v: f64[], n: Nib): f64[] {
 
 A jump moves the walk and adds no dash. The part of a long line that the pen cannot draw into the mask is a jump also. Thus a line costs only the dashes that the mask can show. Each dash after the first of a subpath starts with a jump, which gives it a cap. When a closed subpath ends in a dash, that dash and the first dash get a corner between them.
 
-`steps_of` gives the most steps that the dashes can need, from the lengths of the lines. `stroke` reads it before it makes a dash, so a pattern of very short dashes costs only one pass over the lines.
+`steps_of` gives the most steps that the dashes can need, from the lengths of the lines. `stroke` reads it before it makes a dash, so a pattern of very short dashes costs only one pass over the lines. A dash is two steps, and it has four edges when it has `Butt` caps. Thus `stroke` makes the dashes only when two times the steps is in the limit of the edges.
 
 ```fern
 <<the dashes of a pen>>=
@@ -1691,17 +1697,35 @@ function nib_of(p: Pen, m: Matrix): Option[Nib] {
   });
 }
 
-// The edges of the stroke of the lines `v`: of their dashes when the pen
-// has dashes and they stay in the limit.
-function stroked(v: f64[], p: Pen, n: Nib): f64[] {
+// The edges of the dashes of the lines `v`, and the count of the edges
+// that the function made. The edges are `None` for dashes that need more
+// than `most` edges.
+function dashes_of(v: f64[], lengths: f64[], p: Pen, n: Nib, most: i32): (Option[f64[]], i32) {
+  if (!(2.0 * steps_of(v, lengths, n) <= most as f64)) {
+    return (None, 0);
+  }
+  let edges = inked(dashed(v, lengths, p.phase, n), n, most);
+  let made = edges.len() / EDGE;
+  return if (made <= most) { (Some(edges), made) } else { (None, made) };
+}
+
+// The edges of the stroke of the lines `v`, and the count of the edges
+// that the function made. The edges are those of the dashes when the pen
+// has dashes and they need `most` edges at most. The stroke has no edges
+// when it needs more than `most` edges with no dashes.
+function stroked(v: f64[], p: Pen, n: Nib, most: i32): (f64[], i32) {
   let lengths = pattern(p);
-  if (lengths.len() == 0) {
-    return inked(v, n);
+  let wasted = 0;
+  if (lengths.len() > 0) {
+    let (dashes, made) = dashes_of(v, lengths, p, n, most);
+    if let Some(edges) = dashes {
+      return (edges, made);
+    }
+    wasted = made;
   }
-  if (!(steps_of(v, lengths, n) <= 4.0 * (MAX_LINES as f64))) {
-    return inked(v, n);
-  }
-  return inked(dashed(v, lengths, p.phase, n), n);
+  let edges = inked(v, n, most);
+  let made = edges.len() / EDGE;
+  return if (made <= most) { (edges, wasted + made) } else { ([], wasted + made) };
 }
 
 // The rectangle of the pixels that the edges can change, in a mask of `w`
@@ -1733,20 +1757,21 @@ function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
 }
 
 // The mask of the stroke of `q`, whose points are pixels, in the rectangle
-// `r`. The nib `n` has the size of `r`.
-function stroke_in(q: Path, pen: Pen, n: Nib, r: Region): Mask {
+// `r`, and the count of the edges that the function made. The nib `n` has
+// the size of `r`. The stroke makes `most` edges at most.
+function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32): (Mask, i32) {
   let none = Mask { left: r.left, top: r.top, width: 0, height: 0, coverage: [] };
   let v = walked(q, n, Point { x: 0.0 - r.left as f64, y: 0.0 - r.top as f64 });
   if (v.len() > 3 * MAX_LINES) {
-    return none;
+    return (none, 0);
   }
-  let edges = stroked(v, pen, n);
+  let (edges, made) = stroked(v, pen, n, most);
   let fit = fitted(edges, r.width, r.height);
   if (fit.width <= 0 || fit.height <= 0 || fit.width as i64 * (fit.height as i64) > MAX_PIXELS) {
-    return none;
+    return (none, made);
   }
   let coverage = covered(moved(edges, fit.left as f64, fit.top as f64), fit.width, fit.height, false);
-  return Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage };
+  return (Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage }, made);
 }
 
 // The coverage of the pixels of `within` that the pen `pen` covers when it
@@ -1755,21 +1780,31 @@ function stroke_in(q: Path, pen: Pen, n: Nib, r: Region): Mask {
 // touches no pixel of `within`, and for a path, a pen or a transform that
 // the module cannot read.
 pub function stroke(p: Path, pen: Pen, m: Matrix, within: Region): Mask {
+  let (mask, _) = stroke_with(p, pen, m, within, MAX_EDGES);
+  return mask;
+}
+
+// `stroke` for a caller with a budget of work. The stroke makes `edges`
+// edges at most, and not more than `MAX_EDGES`. The second value is the
+// count of the edges that the function made, which can be some edges more
+// than the limit.
+pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i32): (Mask, i32) {
   let none = Mask { left: within.left, top: within.top, width: 0, height: 0, coverage: [] };
   let q = p.transformed(m);
   if (!readable(q) || within.width <= 0 || within.height <= 0) {
-    return none;
+    return (none, 0);
   }
   let Some(nib) = nib_of(pen, m) else {
-    return none;
+    return (none, 0);
   };
   let Some(b) = q.bounds() else {
-    return none;
+    return (none, 0);
   };
   let r = touched(Bounds { left: b.left - nib.reach, top: b.top - nib.reach, right: b.right + nib.reach, bottom: b.bottom + nib.reach }, within);
   if (r.width <= 0 || r.height <= 0) {
-    return none;
+    return (none, 0);
   }
-  return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r);
+  let most = if (edges < MAX_EDGES) { edges } else { MAX_EDGES };
+  return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, most);
 }
 ```

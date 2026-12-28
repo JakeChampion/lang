@@ -1,8 +1,8 @@
-// Tests of std/vector: the coverage of the paths of
+// Tests of std/vector. The fill of a path: the coverage of the paths of
 // scripts/gen-vector-vectors.py, the two rules, the rectangle of a mask,
-// curves, transforms, paths that the module cannot read, and paths that
+// curves and transforms. Paths that the module cannot read, and paths that
 // are made to cost much. Then the stroke of a path: its caps, its corners,
-// its dashes and its transform.
+// its dashes, its transform and the limit of its edges.
 import "std/clock";
 import "std/f64";
 import "std/fuzz";
@@ -362,8 +362,8 @@ function path_from(input: u8[]): vector.Path {
 }
 
 // Each path gives a mask in its rectangle, with one byte for each pixel.
-// A fill in a part of the rectangle gives the same pixels there, and a
-// path with one more subpath that has no area gives the same mask. A
+// A fill in a part of the rectangle gives the same pixels there. A path
+// with one more subpath that has no area gives the same mask. A
 // pixel whose exact coverage is one half of a level can be one level
 // different.
 function check_any(input: u8[]): test.TestOutcome {
@@ -405,7 +405,7 @@ function unlike(a: vector.Mask, b: vector.Mask, slack: i32): string {
   return cut_differs(a, b, ALL, slack);
 }
 
-// The stroke of a line along the pixels is a rectangle, and a `SquareCap`
+// The stroke of a line along the pixels is a rectangle. A `SquareCap`
 // makes it longer by one half of the width at each end.
 function test_stroke_lines(): test.TestOutcome {
   let across = vector.path().move_to(2.0, 5.0).line_to(10.0, 5.0);
@@ -543,6 +543,39 @@ function test_dash_limits(): test.TestOutcome {
   return all_of(outcomes);
 }
 
+// A stroke makes the edges that its caller permits, and not more. With
+// too few edges for its dashes it has no dashes, and with too few edges
+// for its lines it has no pixels.
+function test_edge_limits(): test.TestOutcome {
+  let line = vector.path().move_to(1.0, 6.0).line_to(15.0, 9.0);
+  let bent = vector.path().move_to(1.0, 8.0).line_to(15.0, 8.0).line_to(15.0, 2.0).line_to(8.0, 5.0);
+  let short = dashes_of(2.0, [1.0, 1.0], 0.0);
+  let round = vector.Pen { ...short, cap: vector.RoundCap };
+  let limited = (p: vector.Path, pen: vector.Pen, edges: i32) => vector.stroke_with(p, pen, vector.identity(), ALL, edges);
+  let (all, count) = limited(line, short, vector.MAX_EDGES);
+  let (same, again) = limited(line, short, 37);
+  let (solid, few) = limited(line, short, 36);
+  let (none, wasted) = limited(line, short, 3);
+  let (capped, caps) = limited(line, round, 64);
+  let (corners, most) = limited(bent, vector.pen(2.0), 8);
+  return all_of([
+    // Eight dashes with four edges each.
+    test.assert_eq(unlike(all, ink(line, short), 0) + " " + count.to_string(), " 32"),
+    test.assert_eq(unlike(same, all, 0) + " " + again.to_string(), " 32"),
+    // The dashes can need 37 edges, so the pen makes no dash for a limit
+    // of 36. The line has four edges.
+    test.assert_eq(unlike(solid, ink(line, vector.pen(2.0)), 0) + " " + few.to_string(), " 4"),
+    test.assert_eq(none.coverage.len().to_string() + " " + wasted.to_string(), "0 4"),
+    // The round caps of the dashes need more edges than the limit. The pen
+    // stops, and it draws the line with no dashes.
+    test.assert_eq(unlike(capped, ink(line, pen_of(2.0, vector.RoundCap, vector.Miter)), 0), ""),
+    test.assert_eq(caps > 64 && caps < 128, true),
+    // The pen stops after the piece that goes over the limit.
+    test.assert_eq(corners.coverage.len().to_string() + " " + most.to_string(), "0 9"),
+    test.assert_eq(limited(line, short, 0).0.coverage.len() + limited(line, short, -5).0.coverage.len(), 0),
+  ]);
+}
+
 function stroke_path(c: vector_stroke_vectors.Case): vector.Path {
   let p = vector.path();
   let k = 0;
@@ -636,7 +669,7 @@ function test_stroke_unreadable(): test.TestOutcome {
 }
 
 // A stroke in a small rectangle gives the pixels of the stroke in a large
-// one, for each cap and each corner, with dashes and with none.
+// one. The test has each cap and each corner, with dashes and with none.
 function test_stroke_within(): test.TestOutcome {
   let star = vector.path().move_to(8.0, -3.5).line_to(13.25, 19.0).line_to(-2.5, 4.75).line_to(18.5, 4.25).line_to(2.0, 18.5).close();
   let curve = vector.path().move_to(-6.0, 8.0).cubic_to(2.0, -14.0, 14.0, 30.0, 22.0, 8.0).quad_to(8.0, 40.0, -6.0, 8.0);
@@ -732,6 +765,7 @@ function main(): i32 {
   r = r.it("dashes", test_dashes);
   r = r.it("the corners of dashes", test_dash_corners);
   r = r.it("patterns that give no dashes", test_dash_limits);
+  r = r.it("the most edges of a stroke", test_edge_limits);
   r = r.it("a pen that the module cannot read", test_stroke_unreadable);
   r = r.it("a stroke in a part of the pixels", test_stroke_within);
   r = r.it("strokes that are made to cost much", test_stroke_cost);
