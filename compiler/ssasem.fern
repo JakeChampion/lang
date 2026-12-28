@@ -556,6 +556,19 @@ pub function check_only(): i32 {
   return 2;
 }
 
+// The elements that the access reads or writes: 16 bytes for a lane value
+// of bytes, the lanes of a lane value of floats, and otherwise one.
+pub function span_of(values: typeinfo.Type[], ins: ssa.SInst): i32 {
+  if (ins.str == "lane_bytes") {
+    return 16;
+  }
+  let v = if (ins.kind_tag == with()) { ins.args[2] } else { ins.result };
+  if let typeinfo.TypeLanes(l) = values[v] {
+    return 128 / l.width;
+  }
+  return 1;
+}
+
 // A complete 16-byte span has a separate proof from a single array element.
 pub function lane_span_proven(): i32 {
   return 3;

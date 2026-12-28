@@ -594,6 +594,11 @@ function marked_address(managed: u8[], value: i32): boolean {
   return value >= 0 && value < managed.len() && managed[value] != 0u8;
 }
 
+function numeric_store(ins: ssa.SInst, f: ssasem.Func): boolean {
+  return ins.kind_tag == ssasem.call() && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
+    && ins.args.len() == 2;
+}
+
 // Start from addresses in managed storage. A phi needs proof for every
 // input, so a cycle alone cannot establish that its address is managed.
 function managed_addresses(f: ssasem.Func): u8[] {
@@ -921,7 +926,9 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
       }
       // A number loaded from managed storage reads its owner at once, as an
       // element read does, and keeps no word.
-      if (!numeric_load(ins, f)) {
+      // A store of a number through the address of its owner is as short.
+      let stores = numeric_store(ins, f) && !reads_any([ins.args[1]], read);
+      if (!numeric_load(ins, f) && !stores) {
         return true;
       }
       if (managed.len() == 0) {

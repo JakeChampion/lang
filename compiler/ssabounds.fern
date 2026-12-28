@@ -104,7 +104,7 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       let proof = proof_of(g, b, ins);
-      if (proof == PROOF_NONE && checked_write(ins) && accessed_before(g, seen, b, k, ins)) {
+      if (proof == PROOF_NONE && checked_write(f.values, ins) && accessed_before(g, seen, b, k, ins)) {
         proof = PROOF_UNCHECKED;
       }
       if (proof == PROOF_UNCHECKED) {
@@ -214,7 +214,7 @@ pub function sign_tested_reads_with(f: ssasem.Func, facts: ParamFacts): SignTest
     let insts: ssa.SInst[] = [];
     let marked = false;
     for ins in blk.insts {
-      if (checked_index(ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], ins.args[0], [], depth())) {
+      if (checked_index(f.values, ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], ins.args[0], [], depth())) {
         insts = insts.append(ssa.SInst { ...ins, imm: ssasem.below_proven() });
         marked = true;
       } else {
@@ -246,7 +246,7 @@ function accesses(f: ssasem.Func, g: Graph): Seen {
     let insts = f.graph.blocks[b].insts;
     for k in 0..insts.len() {
       let ins = insts[k];
-      if (element_access(ins)) {
+      if (element_access(f.values, ins)) {
         let idx = s.keys[ins.args[1]];
         s = Seen { ...s, arr: s.arr.append(array_root(g, ins.args[0])), block: s.block.append(b), pos: s.pos.append(k), next: s.next.append(s.head[idx]), head: s.head.with(idx, s.arr.len()) };
       }
@@ -309,8 +309,8 @@ function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
   return Keys { ...k, key: k.key.with(v, v), kids: k.kids.with(row, k.kids[row].append(v)) };
 }
 
-function element_access(ins: ssa.SInst): boolean {
-  let read = index_read(ins) && (ins.imm == 0 || ins.imm == 1);
+function element_access(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  let read = index_read(values, ins) && (ins.imm == 0 || ins.imm == 1);
   return read || ins.kind_tag == ssasem.with() && ins.args.len() == 3 && (ins.imm == 0 || ins.imm == 1);
 }
 
@@ -350,17 +350,18 @@ const PROOF_LANE_SPAN: i32 = 3;
 
 // A checked access the facts prove becomes unchecked, and a proven group check goes.
 function proof_of(g: Graph, b: i32, ins: ssa.SInst): i32 {
-  if (byte_lane_read(ins) || byte_lane_write(ins)) {
+  if (checked_lanes(g.values, ins)) {
+    let span = ssasem.span_of(g.values, ins);
     let high = small_max(g, ins.args[1]);
-    if (high >= 0 && high <= 2147483631 && small_length(g, b, ins.args[0], high + 16)) {
+    if (high >= 0 && high <= 2147483647 - span && small_length(g, b, ins.args[0], high + span)) {
       return PROOF_LANE_SPAN;
     }
-    if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0])) {
+    if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0], span)) {
       return PROOF_LANE_SPAN;
     }
     return PROOF_NONE;
   }
-  if ((checked_index(ins) || checked_write(ins)) && g.i32s[ins.args[1]] && proven(g, b, ins.args[1], ins.args[0])) {
+  if ((checked_index(g.values, ins) || checked_write(g.values, ins)) && g.i32s[ins.args[1]] && proven(g, b, ins.args[1], ins.args[0])) {
     return PROOF_UNCHECKED;
   }
   if (group_check(ins) && group_proven(g, b, ins.args[1], ins.args[0])) {
@@ -369,23 +370,21 @@ function proof_of(g: Graph, b: i32, ins: ssa.SInst): i32 {
   return PROOF_NONE;
 }
 
-function index_read(ins: ssa.SInst): boolean {
-  return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 && ins.str != "lane_bytes";
+function index_read(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 && ssasem.span_of(values, ins) == 1;
 }
 
-function byte_lane_read(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.str == "lane_bytes" && ins.imm != ssasem.lane_span_proven();
+// A read or a write of a lane value that checks its elements.
+function checked_lanes(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  let access = ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.imm != ssasem.check_only() || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
+  return access && ins.imm != ssasem.lane_span_proven() && ssasem.span_of(values, ins) > 1;
 }
 
-function byte_lane_write(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.str == "lane_bytes" && ins.imm != ssasem.lane_span_proven();
-}
-
-// The 16 bytes from `idx` are in `base` when a dominating fact bounds the
-// value that `idx` adds a constant to by the length minus more than that
-// constant and 15. A value `x - y` with `x` and `y` not negative has the
+// The `span` elements from `idx` are in `base` when a dominating fact bounds
+// the value that `idx` adds a constant to by the length minus the constant
+// and `span`. A value `x - y` with `x` and `y` not negative has the
 // bound of x.
-function lane_fits(g: Graph, b: i32, idx: i32, base: i32): boolean {
+function lane_fits(g: Graph, b: i32, idx: i32, base: i32, span: i32): boolean {
   if (b < 0) {
     return false;
   }
@@ -399,7 +398,7 @@ function lane_fits(g: Graph, b: i32, idx: i32, base: i32): boolean {
   while (c >= 0) {
     for i in g.first[c]..g.first[c] + g.count[c] {
       let r = g.rels[i];
-      if ((same(g, r.lo, o.root) || same(g, r.lo, root)) && length_minus(g, r.hi, base) - (if (r.strict) { 0 } else { 1 }) >= o.add + 15) {
+      if ((same(g, r.lo, o.root) || same(g, r.lo, root)) && length_minus(g, r.hi, base) - (if (r.strict) { 0 } else { 1 }) >= o.add + span - 1) {
         return true;
       }
     }
@@ -435,18 +434,18 @@ function at_most(g: Graph, b: i32, lo: i32, hi: i32): boolean {
   return false;
 }
 
-function checked_index(ins: ssa.SInst): boolean {
-  return index_read(ins) && ins.imm == 0;
+function checked_index(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return index_read(values, ins) && ins.imm == 0;
 }
 
-function checked_write(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.imm == 0 && ins.str != "lane_bytes";
+function checked_write(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.imm == 0 && ssasem.span_of(values, ins) == 1;
 }
 
 function any_checked_index(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (checked_index(ins) || checked_write(ins) || group_check(ins) || byte_lane_read(ins) || byte_lane_write(ins)) {
+      if (checked_index(f.values, ins) || checked_write(f.values, ins) || group_check(ins) || checked_lanes(f.values, ins)) {
         return true;
       }
     }
@@ -502,7 +501,7 @@ function constant_offset(g: Graph, v: i32): Offset {
 function any_index_read(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (index_read(ins)) {
+      if (index_read(f.values, ins)) {
         return true;
       }
     }
@@ -909,7 +908,7 @@ function is_length(g: Graph, v: i32): boolean {
 
 function is_length_of(g: Graph, v: i32, base: i32): boolean {
   let d = def_of(g, v);
-  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, d.args[0], base) || same(g, d.args[0], length_root(g, base, [], 24)))) {
+  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, before_writes(g, d.args[0]), before_writes(g, base)) || same(g, d.args[0], length_root(g, base, [], 24)))) {
     return true;
   }
   let n = built_len(g, base, [], 24);
@@ -1961,7 +1960,7 @@ function any_pair(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     let one = false;
     for ins in blk.insts {
-      if (checked_index(ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
+      if (checked_index(f.values, ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
         if (one) {
           return true;
         }
@@ -1994,7 +1993,7 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
   let bases: i32[] = [];
   for k in start..end {
     let ins = insts[k];
-    let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
+    let read = checked_index(f.values, ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if ((read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]])) {
       reads = reads.append(k);
       roots = roots.append(written_root(f, defs, ins.args[0]));
@@ -2784,7 +2783,7 @@ function word_byte(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type):
     return None;
   }
   let g = defs[d.args[0]];
-  if (!index_read(g) || !ssasem.is_u8(f.values[g.result])) {
+  if (!index_read(f.values, g) || !ssasem.is_u8(f.values[g.result])) {
     return None;
   }
   let x = g.args[1];
