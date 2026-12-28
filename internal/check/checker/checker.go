@@ -10391,6 +10391,14 @@ var StdlibOnlyBuiltins = map[string]string{
 	"setuid":           "identity.set_user from \"std/identity\"",
 	"setgid":           "identity.set_group from \"std/identity\"",
 	"setgroups":        "identity.set_groups from \"std/identity\"",
+	"isatty":           "terminal.is_terminal from \"std/terminal\"",
+	"window_size":      "terminal.size from \"std/terminal\"",
+	"set_window_size":  "terminal.set_size from \"std/terminal\"",
+	"termios_get":      "terminal.attributes from \"std/terminal\"",
+	"termios_set":      "terminal.set_attributes from \"std/terminal\"",
+	"set_extproc":      "terminal.set_external_processing from \"std/terminal\"",
+	"pty_open":         "pty.open from \"std/pty\"",
+	"proc_new_session": "pty.new_session from \"std/pty\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

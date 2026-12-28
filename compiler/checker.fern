@@ -14947,6 +14947,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "setgroups") {
     return "identity.set_groups from \"std/identity\"";
   }
+  if (name == "isatty") {
+    return "terminal.is_terminal from \"std/terminal\"";
+  }
+  if (name == "window_size") {
+    return "terminal.size from \"std/terminal\"";
+  }
+  if (name == "set_window_size") {
+    return "terminal.set_size from \"std/terminal\"";
+  }
+  if (name == "termios_get") {
+    return "terminal.attributes from \"std/terminal\"";
+  }
+  if (name == "termios_set") {
+    return "terminal.set_attributes from \"std/terminal\"";
+  }
+  if (name == "set_extproc") {
+    return "terminal.set_external_processing from \"std/terminal\"";
+  }
+  if (name == "pty_open") {
+    return "pty.open from \"std/pty\"";
+  }
+  if (name == "proc_new_session") {
+    return "pty.new_session from \"std/pty\"";
+  }
   return "";
 }
 

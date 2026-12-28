@@ -34,6 +34,7 @@ pub struct Device {
   write: (string, string) => void,
   read_bytes: (string) => u8[],
   write_bytes: (string, u8[]) => void,
+  remove: (string) => void,
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
   post: (draw.Frame) => void,
@@ -57,7 +58,8 @@ pub struct Device {
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
 // its files: "" for the ROM that the app has with it. `library` has the
-// names of the ROMs that the person opened. `scroll` is how far the list
+// names of the ROMs that the person opened. `doomed` is the name of the ROM
+// that the list asks about before it deletes it, or "". `scroll` is how far the list
 // moved up. `note` is a line about the last file that the person chose.
 // `top` is the height of the part of the window that the system covers.
 // `last_ns` is the time of the last frame of the machine, or 0 after a
@@ -83,6 +85,7 @@ pub struct App {
   machine: Option[console.Console],
   name: string,
   library: string[],
+  doomed: string,
   scroll: i32,
   note: string,
   top: i32,
@@ -111,7 +114,7 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, fast: false, state: [], lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], doomed: "", scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, fast: false, state: [], lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
 }
 
 // The most ROMs that the list keeps.
@@ -242,7 +245,7 @@ function rows(s: App): string[] {
   }
   out = out.append("DEMO");
   for name in s.library {
-    out = out.append(name);
+    out = out.append(if (name == s.doomed) { "DELETE " + name + "?" } else { name });
   }
   return out;
 }
@@ -333,11 +336,14 @@ function has(s: App, name: string): boolean {
   return false;
 }
 
-// The small line of each free game: how far its download is, or that the
-// list has it.
+// The small line of each row. A free game tells how far its download is,
+// or that the list has it.
 function details(s: App): string[] {
   let out: string[] = [];
   if (s.page != ui.FREE) {
+    for k in 0..rows(s).len() {
+      out = out.append(if (k == doomed_row(s)) { "TAP HERE - SAVES GO TOO" } else { "" });
+    }
     return out;
   }
   for k in 0..free.GAMES.len() {
@@ -629,8 +635,8 @@ function settings_tap(own s: App, x: f32, y: f32): App {
 }
 
 // A tap on the row `row` of the list.
-function row_tap(own s: App, row: i32): App {
-  let first = if (s.machine.is_some()) { 1 } else { 0 };
+function row_tap(own s: App, row: i32, x: f32): App {
+  let first = crossed(s) - 1;
   if (row < first) {
     log.info("gb: resumed");
     return App { ...s, page: ui.PLAY, last_ns: 0, dirty: true };
@@ -639,7 +645,74 @@ function row_tap(own s: App, row: i32): App {
     return opened(s, "");
   }
   let name = s.library[row - first - 1];
+  if (on_cross(s, row, x)) {
+    return App { ...s, doomed: name, note: "", dirty: true };
+  }
   return opened(s, name);
+}
+
+// The first row of the list with a ROM of the person.
+function crossed(s: App): i32 {
+  return if (s.machine.is_some()) { 2 } else { 1 };
+}
+
+// The row of the ROM that the list asks about, or -1.
+function doomed_row(s: App): i32 {
+  for k in 0..s.library.len() {
+    if (s.library[k] == s.doomed) {
+      return crossed(s) + k;
+    }
+  }
+  return -1;
+}
+
+function on_cross(s: App, row: i32, x: f32): boolean {
+  let (w, h) = size(s);
+  return x >= ui.cross_rect(ui.row_rect(w, h, s.top, s.scroll, row)).x as f32;
+}
+
+// A tap when the list asks about a ROM: on its row it deletes the ROM. On
+// its cross or at a different place it keeps the ROM.
+function answered(own s: App, row: i32, x: f32): App {
+  let name = s.doomed;
+  let yes = row >= 0 && row == doomed_row(s) && !on_cross(s, row, x);
+  let t = App { ...s, doomed: "", dirty: true };
+  if (yes) {
+    return deleted(t, name);
+  }
+  return t;
+}
+
+// The ROM `name` goes out of the list, and its files go. If its machine
+// runs, the machine goes first, so its memory does not make a new file.
+function deleted(own s: App, name: string): App {
+  let t = unloaded(s, name);
+  let library: string[] = [];
+  for other in t.library {
+    if (other != name) {
+      library = library.append(other);
+    }
+  }
+  t.dev.write(t.dir + "/library", library.join("\n") + "\n");
+  for end in [".gb", ".sav", ".state"] {
+    t.dev.remove(t.dir + "/" + name + end);
+  }
+  log.info("gb: deleted " + name);
+  let (w, h) = size(t);
+  let u = App { ...t, library: library, note: name + " is deleted." };
+  let most = ui.max_scroll(w, h, u.top, rows(u).len());
+  return App { ...u, scroll: if (u.scroll > most) { most } else { u.scroll } };
+}
+
+// The app with no machine, if the machine has the ROM `name`.
+function unloaded(own s: App, name: string): App {
+  if (s.name != name) {
+    return s;
+  }
+  if let Some(m) = s.machine {
+    console.release(m);
+  }
+  return App { ...s, machine: None, name: "", state: [], fast: false };
 }
 
 // The page `page` shows with its list at the top.
@@ -664,8 +737,11 @@ function free_page_tap(own s: App, x: f32, y: f32): App {
 function library_tap(own s: App, x: f32, y: f32): App {
   let (w, h) = size(s);
   let row = ui.row_at(w, h, s.top, s.scroll, rows(s).len(), x, y);
+  if (s.doomed.len() > 0) {
+    return answered(s, row, x);
+  }
   if (row >= 0) {
-    return row_tap(s, row);
+    return row_tap(s, row, x);
   }
   if (look.contains(arcade.button(w, h), x, y)) {
     log.info("gb: pick");
@@ -752,7 +828,7 @@ pub function key_button(code: i32): i32 {
 }
 
 // The back key shows the list, closes the settings and the free games, and
-// closes the app from the list.
+// closes the app from the list. It keeps the ROM that the list asks about.
 function back(own s: App): App {
   if (s.page == ui.PLAY) {
     return listed(s);
@@ -764,6 +840,9 @@ function back(own s: App): App {
   if (s.page == ui.FREE) {
     log.info("gb: free games closed");
     return turned(s, ui.LIBRARY);
+  }
+  if (s.doomed.len() > 0) {
+    return App { ...s, doomed: "", dirty: true };
   }
   stored(s);
   s.dev.finish();
@@ -881,7 +960,7 @@ function woken(own s: App): App {
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, top: s.top, rows: rows(s), details: details(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, fast: s.fast, kept: s.state.len() > 0, lit: s.lit, machine: s.machine };
+  return ui.View { page: s.page, top: s.top, rows: rows(s), details: details(s), crossed: if (s.page == ui.FREE) { free.GAMES.len() } else { crossed(s) }, doomed: doomed_row(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, fast: s.fast, kept: s.state.len() > 0, lit: s.lit, machine: s.machine };
 }
 
 function drawn(own s: App): App {

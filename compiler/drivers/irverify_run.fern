@@ -3,6 +3,7 @@ import "../ir";
 import "../irverify";
 import "../irverifystack";
 import "../irverifyclass";
+import "../valueclass";
 import "../ircore";
 import "../irtables";
 import "../irfipverify";
@@ -108,7 +109,7 @@ struct ClassCase { name: string, good: ir.Op[], bad: ir.Op[], msg: string }
 // A frame of four locals, one of each class, and a result of 64 bits.
 function mixed_frame(): irverifyclass.Frame {
   let sigs = irverify.sig_index([irverify.FnSig { name: "mix", n_params: 2, tag: "wl_d" }]);
-  return irverifyclass.Frame { locals: [irverifyclass.WORD, irverifyclass.WIDE, irverifyclass.FLOAT, irverifyclass.LANE], result: irverifyclass.WIDE, sigs: sigs };
+  return irverifyclass.Frame { locals: [valueclass.Word, valueclass.Wide, valueclass.Float, valueclass.Lane], result: valueclass.Wide, sigs: sigs };
 }
 
 function word(): ir.Op {

@@ -21,6 +21,7 @@ import "./ssasem";
 import "./semrecords";
 import "./physicalbody";
 import "./ssaprepare";
+import "./valueclass";
 import "std/string";
 import "std/clock";
 
@@ -779,7 +780,7 @@ function list_text(xs: string[]): string {
 pub function lowered_digest(cache: irtables.LowerResult[]): string {
   let d = util.digest_start();
   for r in cache {
-    d = util.roll(util.roll(util.roll(util.roll(d, r.n_locals), r.n_params), r.result_kind), r.ops.len());
+    d = util.roll(util.roll(util.roll(util.roll(d, r.n_locals), r.n_params), valueclass.digit(r.result_kind)), r.ops.len());
     d = util.roll_text(util.roll(util.roll(d, digest_flags(r.superseded, r.erased_wide)), digest_flags(r.ok, false)), r.name);
     for o in r.ops {
       d = util.roll(util.roll(util.roll(util.roll(util.roll(d, o.kind_tag), o.i32_imm), o.width), o.decl), digest_flags(o.unsigned, false));
@@ -1042,11 +1043,11 @@ function with_leaf_slots(r: irtables.LowerResult, leaf: irtables.LowerResult, ba
   let i64s = moved_slots(r.i64_slots, leaf.i64_slots, base);
   let f64s = moved_slots(r.f64_slots, leaf.f64_slots, base);
   let v128s = moved_slots(r.v128_slots, leaf.v128_slots, base);
-  if (leaf.result_kind == irtables.result_i64()) {
+  if (leaf.result_kind == valueclass.Wide) {
     i64s = i64s.append(ret);
-  } else if (leaf.result_kind == irtables.result_f64()) {
+  } else if (leaf.result_kind == valueclass.Float) {
     f64s = f64s.append(ret);
-  } else if (leaf.result_kind == irtables.result_v128()) {
+  } else if (leaf.result_kind == valueclass.Lane) {
     v128s = v128s.append(ret);
   }
   return irtables.LowerResult { ...r, i64_slots: i64s, f64_slots: f64s, v128_slots: v128s };

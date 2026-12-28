@@ -147,7 +147,7 @@ Unsupported constructs refuse the whole function with a reason.
   truncated on its way out and reads the same either way).
 
 - An i64 or u64 gets a slot of its own, which only wasm spells out: in the
-  function's type for a parameter and a result (`irtables.result_i64`), and in
+  function's type for a parameter and a result (`valueclass.Wide`), and in
   its locals otherwise. Its operators run at width 64 and are already
   full-width, so nothing masks after them; negation pushes its zero at that
   width too, or the subtraction's two sides disagree. A 64-bit literal does not
@@ -228,7 +228,7 @@ Unsupported constructs refuse the whole function with a reason.
 - The f64, as a VALUE, a declared field and an array element but never a tuple
   element, for the same reason the i64 is one (`narrow_slot`): it gets a slot
   of its own that only wasm spells
-  out (`irtables.result_f64`, the `f64_slots` a produced body declares). A
+  out (`valueclass.Float`, the `f64_slots` a produced body declares). A
   literal is an f64 — the checker types it polymorphic and settles it where it
   lands, so a `f32` suffix or an f32 destination makes it an f32, and a
   binding with no annotation settles it at the f64 it is — and it

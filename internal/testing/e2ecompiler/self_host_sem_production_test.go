@@ -2802,7 +2802,8 @@ function main(): i32 {
     }
     return acc % 101;
 }`},
-	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/identity";
+	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/terminal";
+import "std/identity";
 function queries(): i32 {
     let n: i32 = 0;
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
@@ -2810,7 +2811,7 @@ function queries(): i32 {
     if (cpu_count() > 0) { n = n + 4; }
     if ((identity.effective_user() as i64) >= 0) { n = n + 8; }
     if (uname_field(0).len() > 0) { n = n + 16; }
-    if (isatty(1) || !isatty(1)) { n = n + 32; }
+    if (terminal.is_terminal(1) || !terminal.is_terminal(1)) { n = n + 32; }
     let old: i32 = umask(18);
     if (umask(old) == 18) { n = n + 64; }
     if (environ().len() > 0) { n = n + 128; }
@@ -3007,7 +3008,7 @@ function sockets(): i32 {
 }
 function main(): i32 { return sockets(); }
 `},
-	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `
+	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/terminal";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let f: string = dir + "/f";
@@ -3047,7 +3048,7 @@ function files(dir: string): i32 {
 }
 function terminal(): i32 {
     let n: i32 = 0;
-    match (window_size(1)) {
+    match (terminal.size(1)) {
         Ok(w) => { if (w.rows >= 0i64) { n = n + 1; } },
         Err(_) => { n = n + 1; }
     }
@@ -3145,7 +3146,8 @@ function main(): i32 {
     return (tally() + k + rebound()) % 100;
 }
 `},
-	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/identity";
+	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/terminal";
+import "std/identity";
 import "std/rand";
 function leaves(dir: string, p: string): i32 {
     let n: i32 = 0;
@@ -3192,9 +3194,9 @@ function each(dir: string): i32 {
         },
         Err(_) => {}
     }
-    match (termios_get(0)) {
+    match (terminal.attributes(0)) {
         Ok(words) => {
-            match (termios_set(0, 0, words)) {
+            match (terminal.set_attributes(0, 0, words)) {
                 Ok(_) => { n = n + 4; },
                 Err(_) => { n = n + 5; }
             }
@@ -4708,7 +4710,8 @@ function main(): i32 {
 		"runtime __fern_isatty: produced", "runtime __fern_process_alive: produced",
 		"runtime __fern_cpu_count: produced", "runtime __fern_sleep_ms: produced",
 		"runtime __fern_sleep_ns: produced",
-	}, src: `import "std/clock";
+	}, src: `import "std/terminal";
+import "std/clock";
 
 import "std/rand";
 function main(): i32 {
@@ -4717,7 +4720,7 @@ function main(): i32 {
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
     let n: i32 = cpu_count();
-    let tty: boolean = isatty(99);
+    let tty: boolean = terminal.is_terminal(99);
     let alive: boolean = process_alive(1);
     let pr: i32 = priority();
     let old: i32 = umask(18);

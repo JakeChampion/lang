@@ -25,13 +25,18 @@ run. Use only the ROM files that you have the right to use.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
   name in the list and starts it. The app needs no permission for this.
+- Tap the cross of a ROM to delete it. The row asks first. Tap the row to
+  delete the ROM and its saves, or tap the cross again to keep them.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 
 ## The free games
 
-The page of the free games has 38 games from the Homebrew Hub of
+The page of the free games has 28 games from the Homebrew Hub of
 gbdev.io. Their makers give each one with an open licence. The app has only
 their names and addresses, and the ROM comes from the hub.
+
+The page has no game that its maker calls a demo or a prototype. It also
+has no game that is known to end after a short time.
 
 A tap on a game starts its download with the download manager of Android,
 so the app has the permission INTERNET. It uses the network for nothing
@@ -47,16 +52,10 @@ hub can stop working.
 |---|---|---|---|
 | Skyland | Game Boy Advance | evanbowman | MPL-2.0 |
 | Apotris | Game Boy Advance | akouzoukos | GPL-3.0 |
-| The Hat Chooses the Wizard | Game Boy Advance | C and G Kuiper | MPL-2.0 |
-| The Purple Night | Game Boy Advance | C and G Kuiper | MPL-2.0 |
 | Grimlight | Game Boy Advance | retroromrunner | MIT |
-| Galactic Quest | Game Boy Advance | origamiscienceguy | GPL-3.0 |
 | Minicraft | Game Boy Advance | Vulcalien | GPL-3.0 |
 | uCity Advance | Game Boy Advance | AntonioND | GPL-3.0 |
 | MeteoRain | Game Boy Advance | Dr. Ludos | MIT |
-| Solar Guard | Game Boy Advance | Deft Spade | GPL-3.0 |
-| Attack on Voxelburg | Game Boy Advance | nuclear | GPL-3.0 |
-| Aevilia | Game Boy Color | ISSOtm and others | Apache-2.0 |
 | GBHack | Game Boy Color | statico | MIT |
 | Airaki | Game Boy Color | furrtek | GPL-3.0 |
 | Geometrix | Game Boy Color | AntonioND | GPL-3.0 |
@@ -64,19 +63,15 @@ hub can stop working.
 | Tobu Tobu Girl Deluxe | Game Boy Color | Tangram Games | MIT |
 | Big2Small | Game Boy Color | mdsteele | GPL-3.0 |
 | CrossConnect | Game Boy Color | quinnp | MIT |
-| Libbet and the Magic Floor | Game Boy Color | Damian Yerrick | Zlib |
-| Potion Panic Demo | Game Boy Color | DevEd | MIT |
 | A Slime Travel | Game Boy Color | Dribble Studios | Zlib |
 | Flooder | Game Boy Color | Oliver Balfour | MIT |
 | Qulqy | Game Boy Color | plyr0 | BSD-3-Clause |
 | Escape Obliterizer | Game Boy Color | Joao Godinho | GPL-3.0 |
-| Postie | Game Boy Color | invertedHat | MIT |
 | Waternet | Game Boy Color | Willems Davy | MIT |
 | Shock Lobster | Game Boy | tbsp | Zlib |
 | Renegade Rush | Game Boy | quinnp | MIT |
 | Dawn Will Come | Game Boy | eishiya | MIT, CC-BY-4.0 |
 | El Dueloroso | Game Boy | Adrian JG | GPL-3.0 |
-| Crystal Lake | Game Boy | VHVS | Zlib |
 | Wyrmhole | Game Boy | quinnp | MIT |
 | Porklike | Game Boy | binji | MIT |
 | Sushi Nights | Game Boy | Zalo | MIT |

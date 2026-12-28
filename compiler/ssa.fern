@@ -1791,16 +1791,17 @@ pub function lane_inst(ins: SInst): boolean {
   return (k == BINARY || k == UNARY || k == TERNARY || k == LANE_STORE) && ir.is_lane_kind(ins.ir_kind);
 }
 
-// A lane operation with no effect that cannot trap: a splat, the arithmetic,
-// the bitwise operations, the compares, the shifts, widen, narrow, swizzle and
-// the conversions between signed lanes and float lanes.
+// A lane operation with no effect that cannot trap: a splat, the replace of
+// one lane, the arithmetic, the bitwise operations, the compares, the shifts,
+// widen, narrow, swizzle and the conversions between signed lanes and float
+// lanes.
 pub function pure_lane(ins: SInst): boolean {
   if (!lane_inst(ins) || ins.kind_tag == LANE_STORE || ins.result < 0) {
     return false;
   }
   let k = ins.ir_kind;
-  return k == ir.K_VSPLAT || k >= ir.K_VADD && k <= ir.K_VSELECT
-    || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIMUL && k <= ir.K_VISHRU
+  return k == ir.K_VSPLAT || k >= ir.K_VREPLACE && k <= ir.K_VSELECT
+    || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIREPLACE && k <= ir.K_VISHRU
     || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE || k == ir.K_VFROMINT || k == ir.K_VTOINT;
 }
 
@@ -2536,7 +2537,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let hard = hard_spans(f, bw, cum, cold, lo, hi, weight, crossing);
   let sole = sole_readers(f);
 
-  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], nparams: f.nparams };
+  let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams };
   let phi_only: boolean[] = [];
   let lent_to: boolean[] = [];
   let wanted = MateStarts { start: [], lo: [] };
@@ -2638,7 +2639,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     let mh = mates.hint[v];
     if (mh >= 0 && sole[v] == mh && lo[mh] <= lo[v] && hi[mh] >= 0 && reg_of[mh] == -1) {
       sites = cached_read_sites(f, sites, at, blk_start);
-      if (!live_at_def(sites, mh, v, def_blk, def_pos)) {
+      if (!live_at_def(sites, mh, v, hi[mh], def_blk, def_pos)) {
         oi += 1;
         continue;
       }
@@ -2650,7 +2651,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     let ma = mates.alt[v];
     if (ma >= 0 && reg_of[ma] == -1 && lo[ma] <= lo[v] && hi[ma] >= 0) {
       sites = cached_read_sites(f, sites, at, blk_start);
-      if (!live_at_def(sites, ma, v, def_blk, def_pos)) {
+      if (!live_at_def(sites, ma, v, hi[ma], def_blk, def_pos)) {
         oi += 1;
         continue;
       }
@@ -2865,7 +2866,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   if (sites.start.len() == 0 && spilled_mates(reg_of, def_pos, mates.hint)) {
     sites = read_sites(f, at, blk_start);
   }
-  return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, def_blk, def_pos, reg_of, mates), sites, gaps.live, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
+  return Alloc { reg_of: assign_spill_slots(f, shape, lo, hi, reg_of, slot_hints(f, sites, hi, def_blk, def_pos, reg_of, mates), sites, gaps.live, costs), def_pos: def_pos, lo: lo, hi: hi, cold: cold };
 }
 
 // The liveness that fill_register_gaps finds covers each value still in
@@ -3010,7 +3011,7 @@ function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, crossing_all:
 
 struct SlotHints { hint: i32[], take_over: boolean[] }
 
-function slot_hints(f: SFunc, sites: ReadSites, def_blk: i32[], def_pos: i32[], reg_of: i32[], mates: Mates): SlotHints {
+function slot_hints(f: SFunc, sites: ReadSites, hi: i32[], def_blk: i32[], def_pos: i32[], reg_of: i32[], mates: Mates): SlotHints {
   let hint: i32[] = [];
   let take_over: boolean[] = [];
   for i in 0..f.nvals {
@@ -3018,7 +3019,7 @@ function slot_hints(f: SFunc, sites: ReadSites, def_blk: i32[], def_pos: i32[], 
     if (reg_of[i] >= 0 || sh < 0 || reg_of[sh] >= 0) {
       sh = -1;
     }
-    let free = sh >= 0 && def_pos[sh] >= 0 && !live_at_def(sites, sh, i, def_blk, def_pos);
+    let free = sh >= 0 && def_pos[sh] >= 0 && !live_at_def(sites, sh, i, hi[sh], def_blk, def_pos);
     if (sh >= 0 && mates.carried[i] && !free) {
       sh = -1;
     }
@@ -3568,108 +3569,102 @@ function only_read_by(ins: SInst, v: i32, uses: i32[]): boolean {
   return ins.kind_tag != PHI && ins.result >= 0 && ins.result == v && uses[v] == 1;
 }
 
-// The first position at which each value holds its register. An edge move
-// writes a phi at the end of each block before it, which can come before
-// the phi.
-function held_from(f: SFunc, a: Alloc, at: i32[], starts: i32[]): i32[] {
-  let out = a.lo;
-  for b in f.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == PHI && ins.result >= 0 && ins.result < out.len()) {
-        for p in b.preds {
-          let pb = position_of(at, p);
-          let end = if (pb >= 0) { starts[pb] + f.blocks[pb].insts.len() } else { -1 };
-          if (end >= 0 && end < out[ins.result]) {
-            out = out.with(ins.result, end);
-          }
-        }
-      }
-    }
-  }
-  return out;
-}
+// `held[k * width + p]` counts the positions before p at which a value holds
+// the saved register `regs[k]`.
+struct SavedSpans { regs: i32[], held: i32[], width: i32 }
 
-// The values that hold each saved register of `regs`, with the interval of
-// each and the live blocks of each. `ends` is the position of the end of
-// each block before a phi, where an edge move writes the phi.
-struct SavedSpans { regs: i32[], who: i32[][], lo: i32[], hi: i32[], starts: i32[], sites: ReadSites, live: SpillLive, defs: DefSites, ends: i32[][] }
-
+// A value holds its register only where it is live, and at the end of each
+// block before a phi, where an edge move writes the phi.
 function saved_spans(f: SFunc, a: Alloc, at: i32[], starts: i32[], saved: i32[]): SavedSpans {
-  let who: i32[][] = saved.map((r: i32): i32[] => []);
   let holders: i32[] = [];
   for v in 0..a.reg_of.len() {
-    let k = util.index_of_i32(saved, a.reg_of[v]);
-    if (k >= 0 && a.hi[v] >= 0) {
-      who = who.with(k, who[k].append(v));
+    if (a.hi[v] >= 0 && util.index_of_i32(saved, a.reg_of[v]) >= 0) {
       holders = holders.append(v);
-    }
-  }
-  let ends: i32[][] = [];
-  for v in 0..f.nvals {
-    ends = ends.append([]);
-  }
-  for b in f.blocks {
-    for ins in b.insts {
-      if (ins.kind_tag == PHI && ins.result >= 0 && ins.result < f.nvals) {
-        let at_ends: i32[] = [];
-        for p in b.preds {
-          let pb = position_of(at, p);
-          if (pb >= 0) {
-            at_ends = at_ends.append(starts[pb] + f.blocks[pb].insts.len());
-          }
-        }
-        ends = ends.with(ins.result, at_ends);
-      }
     }
   }
   let sites = read_sites(f, at, starts);
   let defs = def_sites_of(f);
-  return SavedSpans { regs: saved, who: who, lo: held_from(f, a, at, starts), hi: a.hi, starts: starts, sites: sites, live: spill_live(sites, defs.block, holders, f.nvals), defs: defs, ends: ends };
+  let live = spill_live(sites, defs.block, holders, f.nvals);
+  let width = starts[f.blocks.len()] + 1;
+  let marks = __alloc_i32(saved.len() * width);
+  for v in holders {
+    let k = util.index_of_i32(saved, a.reg_of[v]);
+    marks = spans_marked(marks, k * width, a, sites, defs, live, v);
+  }
+  for b in f.blocks {
+    for ins in b.insts {
+      let k = if (ins.kind_tag == PHI && ins.result >= 0 && a.hi[ins.result] >= 0) { util.index_of_i32(saved, a.reg_of[ins.result]) } else { -1 };
+      if (k >= 0) {
+        for p in b.preds {
+          let pb = position_of(at, p);
+          if (pb >= 0) {
+            let end = starts[pb] + f.blocks[pb].insts.len();
+            marks = span_marked(marks, k * width + end, k * width + end);
+          }
+        }
+      }
+    }
+  }
+  let held = __alloc_i32(marks.len());
+  for k in 0..saved.len() {
+    let open = 0;
+    for p in k * width..(k + 1) * width - 1 {
+      open += marks[p];
+      held = held.with(p + 1, held[p] + (if (open > 0) { 1 } else { 0 }));
+    }
+  }
+  return SavedSpans { regs: saved, held: held, width: width };
 }
 
-// `v` holds its register at a position from `lo` to `hi`. The interval of a
-// value runs across each block between its first and its last position, but
-// the value holds its register only where it is live.
-function holds_in(sp: SavedSpans, v: i32, lo: i32, hi: i32): boolean {
-  if (sp.lo[v] > hi || sp.hi[v] < lo) {
-    return false;
-  }
-  for e in sp.ends[v] {
-    if (e >= lo && e <= hi) {
-      return true;
-    }
-  }
-  let k = sp.live.index[v];
-  let nb = sp.starts.len() - 1;
-  for b in 0..nb {
-    if (sp.starts[b] > hi) {
+// Adds one from position `lo` to `hi`, as the changes between positions.
+function span_marked(own marks: i32[], lo: i32, hi: i32): i32[] {
+  let on = marks.with(lo, marks[lo] + 1);
+  return on.with(hi + 1, on[hi + 1] - 1);
+}
+
+// `marks` with the positions at which `v` is live. The marks of its register
+// start at `base`.
+function spans_marked(own marks: i32[], base: i32, a: Alloc, sites: ReadSites, defs: DefSites, live: SpillLive, v: i32): i32[] {
+  let k = live.index[v];
+  for b in block_at(sites.first, a.lo[v])..sites.first.len() - 1 {
+    if (sites.first[b] > a.hi[v]) {
       break;
     }
-    if (sp.starts[b + 1] - 1 < lo) {
-      continue;
-    }
-    let from = sp.starts[b];
-    if (sp.defs.block[v] == b) {
-      from = sp.starts[b] + sp.defs.at[v];
-    } else if (!spill_live_in(sp.live, b, k)) {
+    let from = sites.first[b];
+    if (defs.block[v] == b) {
+      from += defs.at[v];
+    } else if (!spill_live_in(live, b, k)) {
       continue;
     }
     let to = from;
-    for i in sp.sites.succ_at[b]..sp.sites.succ_at[b + 1] {
-      if (spill_live_in(sp.live, sp.sites.succ[i], k)) {
-        to = sp.starts[b + 1] - 1;
+    for i in sites.succ_at[b]..sites.succ_at[b + 1] {
+      if (spill_live_in(live, sites.succ[i], k)) {
+        to = sites.first[b + 1] - 1;
       }
     }
-    for i in sp.sites.start[v]..sp.sites.start[v + 1] {
-      if (sp.sites.blk[i] == b && sp.sites.pos[i] > to) {
-        to = sp.sites.pos[i];
+    for i in sites.start[v]..sites.start[v + 1] {
+      if (sites.blk[i] == b && sites.pos[i] > to) {
+        to = sites.pos[i];
       }
     }
-    if (from <= hi && to >= lo) {
-      return true;
+    marks = span_marked(marks, base + from, base + to);
+  }
+  return marks;
+}
+
+// The last block that starts at or before position `p`.
+function block_at(first: i32[], p: i32): i32 {
+  let lo = 0;
+  let hi = first.len() - 1;
+  while (hi - lo > 1) {
+    let mid: i32 = (lo + hi) / 2;
+    if (first[mid] <= p) {
+      lo = mid;
+    } else {
+      hi = mid;
     }
   }
-  return false;
+  return lo;
 }
 
 function spill_live_in(live: SpillLive, b: i32, k: i32): boolean {
@@ -3679,11 +3674,7 @@ function spill_live_in(live: SpillLive, b: i32, k: i32): boolean {
 // A saved register that no value and no copy holds from `lo` to `hi`, or -1.
 function free_saved_reg(sp: SavedSpans, lo: i32, hi: i32, copies: EntryCopy[]): i32 {
   for k in 0..sp.regs.len() {
-    let held = false;
-    for v in sp.who[k] {
-      held = held || holds_in(sp, v, lo, hi);
-    }
-    if (!held) {
+    if (sp.held[k * sp.width + hi + 1] == sp.held[k * sp.width + lo]) {
       let busy = false;
       for c in copies {
         busy = busy || c.reg == sp.regs[k] && c.lo <= hi && c.hi >= lo;
@@ -4809,9 +4800,10 @@ function still_in(occ: i32[], hi: i32[], from: i32): i32[] {
   return out;
 }
 
+// `first` has the position of the first instruction of each block.
 // `succ` has the positions of the distinct successors of each block. The
 // successors of block b are succ[succ_at[b]] to succ[succ_at[b + 1] - 1].
-struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], nparams: i32 }
+struct ReadSites { start: i32[], blk: i32[], pos: i32[], succ_at: i32[], succ: i32[], phi_end: i32[], first: i32[], nparams: i32 }
 
 function cached_read_sites(f: SFunc, own sites: ReadSites, at: i32[], blk_start: i32[]): ReadSites {
   if (sites.start.len() == 0) {
@@ -4912,7 +4904,7 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
     }
     pass += 1;
   }
-  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, nparams: f.nparams };
+  return ReadSites { start: start, blk: blk, pos: pos, succ_at: succ_at, succ: succ, phi_end: phi_end, first: blk_start, nparams: f.nparams };
 }
 
 // keeps marks each phi. The copies of an edge write a phi before its block,
@@ -5093,7 +5085,7 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
 function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
   let m = holder;
   while (m >= 0) {
-    if (hi[m] >= lo[v] && (m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, def_blk, def_pos))) {
+    if (hi[m] >= lo[v] && (m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, hi[v], def_blk, def_pos))) {
       return false;
     }
     m = shared_with[m];
@@ -5104,7 +5096,7 @@ function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[]
 function chain_dead_at_def(sites: ReadSites, holder: i32, a: i32, shared_with: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
   let m = holder;
   while (m >= 0) {
-    if (hi[m] >= lo[a] && live_at_def(sites, m, a, def_blk, def_pos)) {
+    if (hi[m] >= lo[a] && live_at_def(sites, m, a, hi[m], def_blk, def_pos)) {
       return false;
     }
     m = shared_with[m];
@@ -5144,8 +5136,9 @@ function live_near(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: i3
 
 // The entry of a function writes each parameter at one time, so two
 // parameters are live at the definition of each other. No other value is
-// live at the entry.
-function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: i32[]): boolean {
+// live at the entry. `last` is the last position of the interval of r, which
+// has each block that r is live in.
+function live_at_def(sites: ReadSites, r: i32, a: i32, last: i32, def_blk: i32[], def_pos: i32[]): boolean {
   if (a >= 0 && a < sites.nparams) {
     return r < sites.nparams;
   }
@@ -5155,11 +5148,9 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   }
   let ab = def_blk[a];
   let rb = def_blk[r];
-  let first = sites.start[r];
-  let last = sites.start[r + 1];
   let n = sites.succ_at.len() - 1;
   let walk = __alloc_i32(3 * n);
-  for i in first..last {
+  for i in sites.start[r]..sites.start[r + 1] {
     walk = walk.with(2 * n + sites.blk[i], 1);
   }
   let top = 0;
@@ -5167,7 +5158,7 @@ function live_at_def(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: 
   while (true) {
     for i in sites.succ_at[b]..sites.succ_at[b + 1] {
       let s = sites.succ[i];
-      if (s != rb && walk[n + s] == 0) {
+      if (s != rb && sites.first[s] <= last && walk[n + s] == 0) {
         walk = walk.with(n + s, 1).with(top, s);
         top += 1;
       }
@@ -5250,7 +5241,7 @@ function spill_live_at(live: SpillLive, sites: ReadSites, r: i32, a: i32, def_bl
     k = live.index[r];
   }
   if (k < 0) {
-    return live_at_def(sites, r, a, def_blk, def_pos);
+    return live_at_def(sites, r, a, sites.first[sites.first.len() - 1], def_blk, def_pos);
   }
   let ab = def_blk[a];
   for i in sites.succ_at[ab]..sites.succ_at[ab + 1] {
@@ -6191,7 +6182,7 @@ pub function merge_duplicates(f: SFunc, across: boolean): Formed {
   let at = block_positions(f);
   let idom: i32[] = if (across) { immediate_dominators(f, at) } else { [] };
   let single: boolean[] = if (across) { single_defs(f) } else { [] };
-  let order = if (across) { merge_order(f, at) } else { identity_repl(f.blocks.len()) };
+  let order = if (across) { flow_order(f, at) } else { identity_repl(f.blocks.len()) };
   for bi in order {
     for ins in f.blocks[bi].insts {
       let scope: i32 = -2;
@@ -6277,7 +6268,7 @@ function single_args(ins: SInst, single: boolean[]): boolean {
 
 // The block positions in reverse postorder, then the blocks the entry does
 // not reach.
-function merge_order(f: SFunc, at: i32[]): i32[] {
+pub function flow_order(f: SFunc, at: i32[]): i32[] {
   let order = reverse_postorder(f, at);
   if (order.len() == f.blocks.len()) {
     return order;

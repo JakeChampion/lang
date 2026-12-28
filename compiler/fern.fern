@@ -74,6 +74,7 @@ import "core/error";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/terminal";
 
 function blank_line_map(src: string): boolean[] {
   let out: boolean[] = [false];
@@ -476,7 +477,7 @@ function diag_style(mode: string, force_ascii: boolean, format: string): DiagSty
   }
   let color = mode == "always";
   if (mode == "auto") {
-    color = isatty(2);
+    color = terminal.is_terminal(2);
     match (env("NO_COLOR")) {
       Some(v) => {
         if (v.len() > 0) {
@@ -6050,7 +6051,7 @@ function explain(dir: string, code: string): i32 {
 
 function explain_text(canonical: string, body: string): string {
   let header = "error " + canonical + ":";
-  if (isatty(1)) {
+  if (terminal.is_terminal(1)) {
     match (env("NO_COLOR")) {
       Some(_) => {},
       None => {

@@ -245,8 +245,9 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 
 	t.Run("window_size", func(t *testing.T) {
 		srcPath := filepath.Join(dir, "window_size.fern")
-		if err := os.WriteFile(srcPath, []byte(`function main(): i32 {
-  match (window_size(1)) {
+		if err := os.WriteFile(srcPath, []byte(`import "std/terminal";
+function main(): i32 {
+  match (terminal.size(1)) {
     Ok(ws) => {
       if (ws.rows != (13 as i64)) { return 21; }
       if (ws.cols != (57 as i64)) { return 22; }
@@ -259,7 +260,7 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 			t.Fatalf("write src: %v", err)
 		}
 		binPath := filepath.Join(dir, "window_size.bin")
-		if out, err := exec.Command(fernBin, "-target", "arm64-darwin", "-o", binPath, srcPath).CombinedOutput(); err != nil {
+		if out, err := exec.Command(fernBin, "-target", "arm64-darwin", "-o", binPath, srcPath, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput(); err != nil {
 			t.Fatalf("self-host emit failed: %v\n%s", err, out)
 		}
 		if !native {

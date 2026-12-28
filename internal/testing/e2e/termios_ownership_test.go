@@ -5,11 +5,12 @@ import (
 	"testing"
 )
 
-const termiosOwnershipSource = `function round(): i32 {
-    match (termios_get(0)) {
+const termiosOwnershipSource = `import "std/terminal";
+function round(): i32 {
+    match (terminal.attributes(0)) {
         Ok(words) => {
             if (words.len() != 24) { return 11; }
-            match (termios_set(0, 0, words)) {
+            match (terminal.set_attributes(0, 0, words)) {
                 Ok(_) => {}, Err(_) => { return 12; }
             }
             if (words[5] != (3 as i64)) { return 13; }

@@ -925,42 +925,68 @@ func signedStateRows(t *testing.T, path string) (rows int, faults []string) {
 	return rows, faults
 }
 
-// The program takes the address of each routine that __fern_kernel_run runs. A
-// call through a pointer must find a landing pad: bti, or paciasp.
-func TestSelfHostHardenArm64KernelsHaveLandingPads(t *testing.T) {
+// addressedRoutines gives the first instruction of each routine whose address
+// the assembly text takes, by name. A label with data on its line is a variable.
+func addressedRoutines(text string) map[string]string {
+	first := map[string]string{}
+	var labels []string
+	label := regexp.MustCompile(`^([\w.$]+):$`)
+	for _, line := range strings.Split(text, "\n") {
+		if m := label.FindStringSubmatch(line); m != nil {
+			labels = append(labels, m[1])
+			continue
+		}
+		op := strings.TrimSpace(line)
+		if op == "" || strings.HasPrefix(op, "//") || strings.HasPrefix(op, ".size") || strings.HasPrefix(op, ".type") || strings.HasPrefix(op, ".cfi") {
+			continue
+		}
+		if !strings.HasPrefix(op, ".") && !strings.Contains(op, ":") {
+			for _, name := range labels {
+				first[name] = op
+			}
+		}
+		labels = labels[:0]
+	}
+	out := map[string]string{}
+	for _, m := range regexp.MustCompile(`:lo12:([\w.$]+)|\.quad ([A-Za-z_.][\w.$]*)`).FindAllStringSubmatch(text, -1) {
+		name := m[1] + m[2]
+		if op, ok := first[name]; ok {
+			out[name] = op
+		}
+	}
+	return out
+}
+
+// A call through a pointer must find a landing pad: bti, or paciasp.
+func TestSelfHostHardenArm64AddressedRoutinesHaveLandingPads(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	src, err := filepath.Abs("../../../tests/stdlib/ai_tensor_test.fern")
-	if err != nil {
-		t.Fatal(err)
-	}
-	out := filepath.Join(t.TempDir(), "out.s")
-	if msg, err := cli.compileCmd("arm64-linux", out, src, "-emit", "asm", "-harden").CombinedOutput(); err != nil {
-		t.Fatalf("compile: %v\n%s", err, msg)
-	}
-	raw, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	text := string(raw)
-	taken := regexp.MustCompile(`adrp x\d+, (__fern_\w+_range)\n`).FindAllStringSubmatch(text, -1)
-	seen := map[string]bool{}
-	for _, m := range taken {
-		name := m[1]
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		_, body, ok := strings.Cut(text, "\n"+name+":\n")
-		if !ok {
-			t.Errorf("no body of %s", name)
-			continue
-		}
-		first, _, _ := strings.Cut(body, "\n")
-		if first = strings.TrimSpace(first); !strings.HasPrefix(first, "bti ") && first != "paciasp" {
-			t.Errorf("%s starts with %q, not with a landing pad", name, first)
-		}
-	}
-	if !seen["__fern_nibble_range"] || len(seen) < 5 {
-		t.Errorf("the program takes the addresses of %v, want the kernels of std/ai/tensor", seen)
+	for _, tc := range []struct{ program, routine string }{
+		{"ai_tensor_test", "__fern_nibble_range"},
+		{"worker_test", ""},
+		{"async_combinators_test", ""},
+	} {
+		t.Run(tc.program, func(t *testing.T) {
+			src, err := filepath.Abs("../../../tests/stdlib/" + tc.program + ".fern")
+			if err != nil {
+				t.Fatal(err)
+			}
+			out := filepath.Join(t.TempDir(), "out.s")
+			if msg, err := cli.compileCmd("arm64-linux", out, src, "-emit", "asm", "-harden").CombinedOutput(); err != nil {
+				t.Fatalf("compile: %v\n%s", err, msg)
+			}
+			raw, err := os.ReadFile(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			routines := addressedRoutines(string(raw))
+			for name, op := range routines {
+				if !strings.HasPrefix(op, "bti ") && op != "paciasp" {
+					t.Errorf("%s starts with %q, not with a landing pad", name, op)
+				}
+			}
+			if _, ok := routines[tc.routine]; len(routines) == 0 || tc.routine != "" && !ok {
+				t.Errorf("the scan found %d routines, and it must find %s", len(routines), tc.routine)
+			}
+		})
 	}
 }
