@@ -5,6 +5,7 @@
 // documents and the system calls of the activity.
 import "std/android";
 import "std/android/audio";
+import "std/android/download";
 import "std/android/draw";
 import "std/android/launch";
 import "std/clock";
@@ -130,6 +131,14 @@ function quiet(stream: Cell[audio.Buffered]): void {
   stream.set(audio.Buffered { ptr: 0 as usize, rate: 0, channels: 0, ring: 0 as usize });
 }
 
+// Android gets the file at `url` for the app, with the name `name`. A file
+// with that name that an old download left goes first, because Android
+// gives the new file a different name if not.
+function fetch(ctx: usize, url: string, name: string, title: string): i64 {
+  let removed = remove_file(download.dir(ctx) + "/" + name);
+  return download.start(ctx, url, [], name, title);
+}
+
 function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   let floor = cell_new(0);
   return control.Device {
@@ -152,6 +161,10 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
+    fetch: (url: string, name: string, title: string): i64 => fetch(ctx, url, name, title),
+    progress: (id: i64): download.Progress => download.progress(ctx, id),
+    fetched: (name: string): u8[] => read_file_bytes(download.dir(ctx) + "/" + name).unwrap_or([]),
+    forget: (id: i64): void => download.remove(ctx, id),
   };
 }
 

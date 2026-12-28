@@ -10,6 +10,8 @@ import "../arcade";
 import "../look";
 import "./console";
 import "./demo";
+import "./free";
+import "../matrix";
 import "./ui";
 
 const W: i32 = 1080;
@@ -30,7 +32,7 @@ function free_frame(own f: draw.Frame): void {
 }
 
 function view(page: i32): ui.View {
-  return ui.View { page: page, top: 0, rows: ["DEMO"], scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
+  return ui.View { page: page, top: 0, rows: ["DEMO"], details: [], scroll: 0, note: "", sound: true, palette: 0, keys: 0, fast: false, kept: false, lit: 0, machine: None };
 }
 
 // Draws `v` on a window of `w` by `h`, writes it as `name`.png when
@@ -195,6 +197,29 @@ function test_library_scrolled(): test.TestOutcome {
   return test.assert_eq((first.y < box.y).to_string() + " " + same(got[0], look.bg()) + " " + same(got[1], look.outline()) + " " + same(got[2], look.bg()), "true true true true");
 }
 
+// The free games have the same box as the list, and the text of each row
+// fits in its row on a small display. The two buttons below the list do
+// not touch.
+function test_free(): test.TestOutcome {
+  let rows: string[] = [];
+  let details: string[] = [];
+  let long = "";
+  for game in free.GAMES {
+    rows = rows.append(game.title);
+    details = details.append(free.detail(game));
+    if (matrix.width(free.detail(game), 1) > ui.row_rect(320, 640, 0, 0, 0).w - 2 * arcade.dp(320, 640, 20)) {
+      long += game.title + " ";
+    }
+  }
+  let r = ui.row_rect(W, H, 0, 0, 0);
+  let b = arcade.button(W, H);
+  let got = colours_at("free", W, H, ui.View { ...view(ui.FREE), rows: rows, details: details }, [[r.x + r.w / 2, r.y + 1], [b.x + b.h / 2, b.y + b.h / 2]]);
+  let left = ui.free_button(W, H);
+  let right = ui.settings_button(W, H);
+  let same_box = arcade.heading_end(W, H, 0, ui.NAME) == arcade.heading_end(W, H, 0, ui.FREE_NAME);
+  return test.assert_eq("[" + long + "] " + same(got[0], look.outline()) + " " + same(got[1], look.ink()) + " " + same_box.to_string() + " " + (left.x > 0 && left.x + left.w < right.x && right.x + right.w < W).to_string(), "[] true true true true");
+}
+
 // The settings have a row for the sound and a row for the shades.
 function test_settings(): test.TestOutcome {
   let sound = arcade.sound_row(W, H);
@@ -271,6 +296,7 @@ function main(): i32 {
   r = r.it("the list", test_library);
   r = r.it("the rows of the list", test_rows);
   r = r.it("a list that moved", test_library_scrolled);
+  r = r.it("the free games", test_free);
   r = r.it("the settings", test_settings);
   r = r.it("the palettes", test_palettes);
   r = r.it("a pixel of the colour model", test_color_pixel);

@@ -3,6 +3,7 @@
 // gives the device of the phone, and control_test.fern gives one that
 // keeps what the app did.
 import "std/android";
+import "std/android/download";
 import "std/android/draw";
 import "std/log";
 import "std/string";
@@ -10,6 +11,7 @@ import "../arcade";
 import "../look";
 import "./console";
 import "./demo";
+import "./free";
 import "./ui";
 
 // The input and output of the app. `read` gives "" and `read_bytes` gives
@@ -22,7 +24,11 @@ import "./ui";
 // shows the picker of documents. `wall` gives the time of the world in
 // seconds from 1970, for a cartridge with a clock, and `zone` the seconds
 // that the place of the person is ahead of that time. `waiting` gives the
-// frames of sound that the stream did not play yet.
+// frames of sound that the stream did not play yet. `fetch` asks Android to
+// get the file at an address, with a name and a title, and gives the ID of
+// the download or -1. `progress` tells how far a download is, `fetched`
+// gives the bytes of a file that came, and `forget` removes a download and
+// its file.
 pub struct Device {
   read: (string) => string,
   write: (string, string) => void,
@@ -43,6 +49,10 @@ pub struct Device {
   wall: () => i64,
   zone: () => i32,
   waiting: () => i32,
+  fetch: (string, string, string) => i64,
+  progress: (i64) => download.Progress,
+  fetched: (string) => u8[],
+  forget: (i64) => void,
 }
 
 // `machine` is the machine with the ROM that runs, and `name` the name of
@@ -59,6 +69,9 @@ pub struct Device {
 // `fast` tells that the machine runs fast, with no sound. `state` is the
 // state that the person kept for the ROM, or no byte. `lit` is the button
 // of the bar that the person used, for `lit_frames` more frames.
+// `job` is the ID of the download that runs, or -1, and `game` the free
+// game that it gets. `line` tells how far it is, and `polls` counts the
+// frames to the next look at it.
 // `shown` tells that the window shows. `awake` tells that the app keeps
 // the screen on. `dirty` tells that the screen is not the picture of the
 // app.
@@ -86,6 +99,10 @@ pub struct App {
   state: u8[],
   lit: i32,
   lit_frames: i32,
+  job: i64,
+  game: i32,
+  line: string,
+  polls: i32,
   asked: boolean,
   shown: boolean,
   awake: boolean,
@@ -94,11 +111,11 @@ pub struct App {
 
 // The app before its first event, with its files in the directory `dir`.
 pub function new(dev: Device, dir: string): App {
-  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, fast: false, state: [], lit: 0, lit_frames: 0, asked: false, shown: false, awake: false, dirty: true };
+  return App { dev: dev, window: 0 as usize, dir: dir, page: ui.LIBRARY, machine: None, name: "", library: [], scroll: 0, note: "", top: 0, last_ns: 0, touched: 0, typed: 0, pressed: false, from_y: 0.0f32, from_scroll: 0, moved: false, sound: true, palette: 0, fast: false, state: [], lit: 0, lit_frames: 0, job: -1i64, game: 0, line: "", polls: 0, asked: false, shown: false, awake: false, dirty: true };
 }
 
 // The most ROMs that the list keeps.
-const MOST_ROMS: i32 = 40;
+const MOST_ROMS: i32 = 200;
 
 function size(s: App): (i32, i32) {
   if (s.window == 0 as usize) {
@@ -211,9 +228,15 @@ function shown_name(name: string): string {
 }
 
 // The rows of the list: the ROM that runs, the ROM of the app, and the
-// ROMs of the person.
+// ROMs of the person. On the page of the free games, the free games.
 function rows(s: App): string[] {
   let out: string[] = [];
+  if (s.page == ui.FREE) {
+    for game in free.GAMES {
+      out = out.append(game.title);
+    }
+    return out;
+  }
   if (s.machine.is_some()) {
     out = out.append("RESUME " + shown_name(s.name));
   }
@@ -251,10 +274,21 @@ function opened(own s: App, name: string): App {
 // The person chose the document `document` with the bytes `bytes`: a ROM
 // goes in the files of the app and in the list, and it starts.
 pub function imported(own s: App, document: string, bytes: u8[]): App {
+  let (t, name) = added(s, document, bytes);
+  if (name.len() == 0) {
+    return t;
+  }
+  return opened(t, name);
+}
+
+// The ROM `bytes` of the document `document` goes in the files of the app
+// and in the list. It gives the name of the files, or "" for bytes that
+// are not a ROM.
+function added(own s: App, document: string, bytes: u8[]): (App, string) {
   let name = file_name(document);
   match (console.title(bytes)) {
     Err(why) => {
-      return refused(s, why);
+      return (refused(s, why), "");
     },
     Ok(title) => {
       if (name.len() == 0) {
@@ -276,7 +310,147 @@ pub function imported(own s: App, document: string, bytes: u8[]): App {
     s.dev.write(s.dir + "/library", library.join("\n") + "\n");
   }
   log.info("gb: imported " + name);
-  return opened(App { ...s, library: library, scroll: 0 }, name);
+  return (App { ...s, library: library, scroll: 0, dirty: true }, name);
+}
+
+// The file on the device of a download.
+const FETCHED: string = "fern-gb-free.rom";
+
+// The frames of the display between two looks at a download.
+const POLL_FRAMES: i32 = 20;
+
+// The name of the files of the free game `k`.
+function free_name(k: i32): string {
+  return file_name(free.GAMES[k].title);
+}
+
+function has(s: App, name: string): boolean {
+  for other in s.library {
+    if (other == name) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The small line of each free game: how far its download is, or that the
+// list has it.
+function details(s: App): string[] {
+  let out: string[] = [];
+  if (s.page != ui.FREE) {
+    return out;
+  }
+  for k in 0..free.GAMES.len() {
+    if (s.job >= 0i64 && k == s.game) {
+      out = out.append(s.line);
+    } else if (has(s, free_name(k))) {
+      out = out.append("READY - TAP TO PLAY");
+    } else {
+      out = out.append(free.detail(free.GAMES[k]));
+    }
+  }
+  return out;
+}
+
+// The download `job` of the free game `game` goes in its file, so the app
+// finds it after Android stops the app. -1 is no download.
+function tracked(own s: App, job: i64, game: i32): App {
+  if (s.dir.len() > 0) {
+    s.dev.write(s.dir + "/download", if (job < 0i64) { "" } else { job.to_string() + "\n" + game.to_string() + "\n" });
+  }
+  return App { ...s, job: job, game: game, line: "STARTING", polls: POLL_FRAMES, dirty: true };
+}
+
+// The app looks again at the download that its file names.
+function found(own s: App): App {
+  let kept = lines(s.dev.read(s.dir + "/download"));
+  if (s.job >= 0i64 || kept.len() != 2) {
+    return s;
+  }
+  let job = kept[0].parse[i64]().unwrap_or(-1i64);
+  let game = kept[1].parse[i32]().unwrap_or(-1);
+  if (job < 0i64 || game < 0 || game >= free.GAMES.len()) {
+    return s;
+  }
+  return App { ...s, job: job, game: game, line: "STARTING", polls: 0, dirty: true };
+}
+
+// The download ends, with the note `note`.
+function ended(own s: App, note: string): App {
+  s.dev.forget(s.job);
+  log.info("gb: download ended " + note);
+  return App { ...tracked(s, -1i64, 0), note: note };
+}
+
+// The file of the download came. The game starts when the person still
+// looks at the free games. If not, it only goes in the list.
+function came(own s: App): App {
+  let game = free.GAMES[s.game];
+  let bytes = s.dev.fetched(FETCHED);
+  let here = s.page == ui.FREE;
+  let (t, name) = added(ended(s, ""), game.title, bytes);
+  if (name.len() == 0) {
+    return t;
+  }
+  if (here) {
+    return opened(t, name);
+  }
+  return App { ...t, note: game.title + " is in the list." };
+}
+
+// How far a download is, for the row of its game.
+function progress_line(p: download.Progress): string {
+  if (p.status == download.PAUSED) {
+    return "WAITING FOR THE NETWORK - TAP TO STOP";
+  }
+  if (p.total <= 0i64) {
+    return "STARTING - TAP TO STOP";
+  }
+  return (p.done * 100i64 / p.total).to_string() + "% - TAP TO STOP";
+}
+
+// The app looks at its download, one time in POLL_FRAMES frames.
+function polled(own s: App): App {
+  if (s.job < 0i64) {
+    return s;
+  }
+  if (s.polls > 0) {
+    return App { ...s, polls: s.polls - 1 };
+  }
+  let p = s.dev.progress(s.job);
+  if (p.status == download.DONE) {
+    return came(s);
+  }
+  if (p.status == download.FAILED || p.status == download.GONE) {
+    let title = free.GAMES[s.game].title;
+    return ended(s, title + " did not download.");
+  }
+  let line = progress_line(p);
+  let changed = line != s.line && s.page == ui.FREE;
+  return App { ...s, line: line, polls: POLL_FRAMES, dirty: s.dirty || changed };
+}
+
+// A tap on the free game `k`: a game of the list starts, a game that comes
+// stops, and a different game comes when no download runs.
+function free_tap(own s: App, k: i32): App {
+  let name = free_name(k);
+  if (s.job >= 0i64 && k == s.game) {
+    // A second tap by mistake does not stop a download that just started.
+    return if (s.line == "STARTING") { s } else { ended(s, "") };
+  }
+  if (has(s, name)) {
+    return opened(s, name);
+  }
+  if (s.job >= 0i64) {
+    return App { ...s, note: "One download at a time.", dirty: true };
+  }
+  let game = free.GAMES[k];
+  let job = s.dev.fetch(free.url(game), FETCHED, game.title);
+  log.info("gb: download " + name);
+  if (job < 0i64) {
+    return refused(s, "The download did not start.");
+  }
+  return App { ...tracked(s, job, k), note: "" };
 }
 
 // The app cannot use the file that the person chose: `why` goes on the
@@ -298,7 +472,7 @@ function event(own s: App, e: android.Event): App {
     android.Start => {
       s.dev.immersive(true);
       let settings = s.dev.read(s.dir + "/settings");
-      return App { ...s, library: lines(s.dev.read(s.dir + "/library")), sound: !settings.contains("sound off"), palette: palette_of(settings), shown: true, dirty: true };
+      return found(App { ...s, library: lines(s.dev.read(s.dir + "/library")), sound: !settings.contains("sound off"), palette: palette_of(settings), shown: true, dirty: true });
     },
     android.Stop => {
       s.dev.quiet();
@@ -329,7 +503,7 @@ function event(own s: App, e: android.Event): App {
       return key(s, code, action);
     },
     android.Vsync(ns) => {
-      return frame(App { ...s, asked: false }, ns);
+      return frame(polled(App { ...s, asked: false }), ns);
     },
     _ => {
       return s;
@@ -468,6 +642,24 @@ function row_tap(own s: App, row: i32): App {
   return opened(s, name);
 }
 
+// The page `page` shows with its list at the top.
+function turned(own s: App, page: i32): App {
+  return App { ...s, page: page, scroll: 0, note: "", dirty: true };
+}
+
+// A tap at (`x`, `y`) on the page of the free games.
+function free_page_tap(own s: App, x: f32, y: f32): App {
+  let (w, h) = size(s);
+  let row = ui.row_at(w, h, s.top, s.scroll, free.GAMES.len(), x, y);
+  if (row >= 0) {
+    return free_tap(s, row);
+  }
+  if (look.contains(arcade.button(w, h), x, y)) {
+    return turned(s, ui.LIBRARY);
+  }
+  return s;
+}
+
 // A tap at (`x`, `y`) on the page of the list.
 function library_tap(own s: App, x: f32, y: f32): App {
   let (w, h) = size(s);
@@ -480,7 +672,11 @@ function library_tap(own s: App, x: f32, y: f32): App {
     s.dev.pick();
     return s;
   }
-  if (look.contains(arcade.settings_button(w, h), x, y)) {
+  if (look.contains(ui.free_button(w, h), x, y)) {
+    log.info("gb: free games");
+    return turned(s, ui.FREE);
+  }
+  if (look.contains(ui.settings_button(w, h), x, y)) {
     log.info("gb: settings");
     return App { ...s, page: ui.SETTINGS, dirty: true };
   }
@@ -511,7 +707,7 @@ function page_touch(own s: App, action: i32, x: f32, y: f32): App {
   if (action == 0) {
     return App { ...s, pressed: true, moved: false, from_y: y, from_scroll: s.scroll };
   }
-  if (action == 2 && s.pressed && s.page == ui.LIBRARY) {
+  if (action == 2 && s.pressed && s.page != ui.SETTINGS) {
     return dragged(s, y);
   }
   // The lift of a finger that went down on the machine is not a tap.
@@ -524,6 +720,9 @@ function page_touch(own s: App, action: i32, x: f32, y: f32): App {
   }
   if (t.page == ui.SETTINGS) {
     return settings_tap(t, x, y);
+  }
+  if (t.page == ui.FREE) {
+    return free_page_tap(t, x, y);
   }
   return library_tap(t, x, y);
 }
@@ -552,8 +751,8 @@ pub function key_button(code: i32): i32 {
   return 0;
 }
 
-// The back key shows the list, closes the settings, and closes the app
-// from the list.
+// The back key shows the list, closes the settings and the free games, and
+// closes the app from the list.
 function back(own s: App): App {
   if (s.page == ui.PLAY) {
     return listed(s);
@@ -561,6 +760,10 @@ function back(own s: App): App {
   if (s.page == ui.SETTINGS) {
     log.info("gb: settings closed");
     return App { ...s, page: ui.LIBRARY, dirty: true };
+  }
+  if (s.page == ui.FREE) {
+    log.info("gb: free games closed");
+    return turned(s, ui.LIBRARY);
   }
   stored(s);
   s.dev.finish();
@@ -678,7 +881,7 @@ function woken(own s: App): App {
 }
 
 function view(s: App): ui.View {
-  return ui.View { page: s.page, top: s.top, rows: rows(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, fast: s.fast, kept: s.state.len() > 0, lit: s.lit, machine: s.machine };
+  return ui.View { page: s.page, top: s.top, rows: rows(s), details: details(s), scroll: s.scroll, note: s.note, sound: s.sound, palette: s.palette, keys: s.touched | s.typed, fast: s.fast, kept: s.state.len() > 0, lit: s.lit, machine: s.machine };
 }
 
 function drawn(own s: App): App {
@@ -695,9 +898,10 @@ function drawn(own s: App): App {
 }
 
 // A machine that runs on a window that shows gets each frame of the
-// display.
+// display. A download gets them also, so the app can look at it.
 function framed(own s: App): App {
-  if (s.asked || s.page != ui.PLAY || !s.shown || s.window == 0 as usize) {
+  let busy = s.page == ui.PLAY || s.job >= 0i64;
+  if (s.asked || !busy || !s.shown || s.window == 0 as usize) {
     return s;
   }
   s.dev.request_frame();

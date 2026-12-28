@@ -15,17 +15,20 @@ pub const PLAY: i32 = 1;
 
 pub const SETTINGS: i32 = 2;
 
+pub const FREE: i32 = 3;
+
 // The sets of the four shades of the display.
 pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 
-// `rows` are the rows of the list, and `scroll` is how far the list moved
-// up, in pixels. `note` is a line about the last file that the person
+// `rows` are the rows of the list, and `details` the small line of each
+// row of the free games. `scroll` is how far the list moved up, in pixels.
+// `note` is a line about the last file that the person
 // chose. `top` is the height of the part of the window that the system
 // covers. `keys` are the buttons that are down, in the bits of console.fern.
 // `fast` tells that the machine runs fast. `kept` tells that the ROM has a
 // state to go back to. `lit` is the button of the bar that the person
 // used a moment ago, or 0.
-pub struct View { page: i32, top: i32, rows: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, fast: boolean, kept: boolean, lit: i32, machine: Option[console.Console] }
+pub struct View { page: i32, top: i32, rows: string[], details: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, fast: boolean, kept: boolean, lit: i32, machine: Option[console.Console] }
 
 // The buttons of the bar above the display.
 pub const MENU: i32 = 1;
@@ -373,20 +376,50 @@ pub function row_at(w: i32, h: i32, top: i32, scroll: i32, rows: i32, x: f32, y:
   return -1;
 }
 
-// The page of the list: each row that is whole in the box of the list,
-// the note, and the two buttons.
-function library(f: draw.Frame, v: View): void {
+// The two buttons at the bottom of the list, next to each other. In a wide
+// window they are in the top right corner.
+pub function settings_button(w: i32, h: i32): look.Rect {
+  let r = arcade.settings_button(w, h);
+  if (w > h) {
+    return r;
+  }
+  return look.Rect { ...r, x: w / 2 + arcade.dp(w, h, 8) };
+}
+
+pub function free_button(w: i32, h: i32): look.Rect {
+  let r = settings_button(w, h);
+  return look.Rect { ...r, x: r.x - r.w - arcade.dp(w, h, 16) };
+}
+
+// The row `r` of a list, with the small line `detail` below its text.
+function row_card(f: draw.Frame, r: look.Rect, text: string, detail: string): void {
   let w = f.width;
   let h = f.height;
-  let below = arcade.heading(f, v.top, NAME);
+  let side = arcade.dp(w, h, 20);
+  let pitch = matrix.fit_pitch(text, r.w - 2 * side, arcade.at_least(arcade.dp(w, h, 3), 1));
+  look.card(f, r, look.outline());
+  if (detail.len() == 0) {
+    matrix.text(f, r.x + side, r.y + (r.h - matrix.height(pitch)) / 2, text, pitch, look.ink());
+    return;
+  }
+  let tiny = matrix.fit_pitch(detail, r.w - 2 * side, arcade.at_least(arcade.dp(w, h, 2), 1));
+  let gap = arcade.dp(w, h, 7);
+  let y = r.y + (r.h - matrix.height(pitch) - gap - matrix.height(tiny)) / 2;
+  matrix.text(f, r.x + side, y, text, pitch, look.ink());
+  matrix.text(f, r.x + side, y + matrix.height(pitch) + gap, detail, tiny, look.muted());
+}
+
+// The head `name`, each row that is whole in the box of the list, and the
+// note.
+function list(f: draw.Frame, v: View, name: string): void {
+  let w = f.width;
+  let h = f.height;
+  let below = arcade.heading(f, v.top, name);
   let box = list_box(w, h, v.top);
-  let small = arcade.at_least(arcade.dp(w, h, 3), 1);
   for k in 0..v.rows.len() {
     let r = row_rect(w, h, v.top, v.scroll, k);
     if (r.y >= box.y && r.y + r.h <= box.end) {
-      look.card(f, r, look.outline());
-      let pitch = matrix.fit_pitch(v.rows[k], r.w - 2 * arcade.dp(w, h, 20), small);
-      matrix.text(f, r.x + arcade.dp(w, h, 20), r.y + (r.h - matrix.height(pitch)) / 2, v.rows[k], pitch, look.ink());
+      row_card(f, r, v.rows[k], if (k < v.details.len()) { v.details[k] } else { "" });
     }
   }
   if (v.note.len() > 0) {
@@ -394,8 +427,30 @@ function library(f: draw.Frame, v: View): void {
     let pitch = matrix.fit_pitch(v.note, w * 90 / 100, tiny);
     arcade.centred(f, w / 2, box.end + arcade.dp(w, h, 20), v.note, pitch, look.ink());
   }
-  look.pill(f, arcade.button(w, h), "OPEN A ROM", look.ink(), look.bg());
-  look.outlined(f, arcade.settings_button(w, h), "SETTINGS", look.muted());
+}
+
+// The page of the list of the ROMs, with its three buttons.
+function library(f: draw.Frame, v: View): void {
+  list(f, v, NAME);
+  look.pill(f, arcade.button(f.width, f.height), "OPEN A ROM", look.ink(), look.bg());
+  look.outlined(f, free_button(f.width, f.height), "FREE GAMES", look.muted());
+  look.outlined(f, settings_button(f.width, f.height), "SETTINGS", look.muted());
+}
+
+// The head of the page of the free games. It is as high as NAME, so the
+// two lists have the same box.
+pub const FREE_NAME: string = "FREE";
+
+// The page of the free games, with the place that they come from.
+function free_games(f: draw.Frame, v: View): void {
+  let w = f.width;
+  let h = f.height;
+  list(f, v, FREE_NAME);
+  let b = arcade.button(w, h);
+  look.pill(f, b, "BACK", look.ink(), look.bg());
+  if (h > w) {
+    arcade.centred(f, w / 2, b.y + b.h + arcade.dp(w, h, 22), "FROM HOMEBREW HUB: HH.GBDEV.IO", arcade.at_least(arcade.dp(w, h, 2), 1), look.muted());
+  }
 }
 
 // The row of the shades on the page of the settings. A tap on it changes
@@ -426,6 +481,8 @@ pub function render(f: draw.Frame, v: View): void {
     play(f, v);
   } else if (v.page == SETTINGS) {
     settings(f, v);
+  } else if (v.page == FREE) {
+    free_games(f, v);
   } else {
     library(f, v);
   }
