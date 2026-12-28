@@ -139,16 +139,16 @@ func TestSelfHostDynCallTestsGrowLinearly(t *testing.T) {
 // between two arms: a large gap makes a search in place of a table.
 func dynMixedReceivers(structs, gap int, inline bool) (string, string) {
 	var b, want strings.Builder
-	b.WriteString("import \"std/i32\";\ntrait N { function (self: Self) at(k: i32): string; }\n")
-	b.WriteString("enum Flat { FA, FB }\nimpl N for Flat { function (self: Flat) at(k: i32): string { return match (self) { FA => \"fa\", FB => \"fb\" } + k.to_string(); } }\n")
-	b.WriteString("enum Full { Text(string), Pair(i32, i32) }\nimpl N for Full { function (self: Full) at(k: i32): string { return match (self) { Text(t) => t, Pair(a, c) => (a + c).to_string() } + k.to_string(); } }\n")
-	b.WriteString("impl N for i32 { function (self: i32) at(k: i32): string { return (self * k).to_string(); } }\n")
-	b.WriteString("impl N for string { function (self: string) at(k: i32): string { return self + k.to_string(); } }\n")
+	b.WriteString("import \"std/i32\";\ntrait N { function (self: Self) told(k: i32): string; }\n")
+	b.WriteString("enum Flat { FA, FB }\nimpl N for Flat { function (self: Flat) told(k: i32): string { return match (self) { FA => \"fa\", FB => \"fb\" } + k.to_string(); } }\n")
+	b.WriteString("enum Full { Text(string), Pair(i32, i32) }\nimpl N for Full { function (self: Full) told(k: i32): string { return match (self) { Text(t) => t, Pair(a, c) => (a + c).to_string() } + k.to_string(); } }\n")
+	b.WriteString("impl N for i32 { function (self: i32) told(k: i32): string { return (self * k).to_string(); } }\n")
+	b.WriteString("impl N for string { function (self: string) told(k: i32): string { return self + k.to_string(); } }\n")
 	for i := range structs {
 		for g := range gap {
 			fmt.Fprintf(&b, "struct G%[1]d_%[2]d { s: string }\nfunction g%[1]d_%[2]d(): i32 { return G%[1]d_%[2]d { s: \"g\" }.s.len(); }\n", i, g)
 		}
-		fmt.Fprintf(&b, "struct S%[1]d { s: string }\nimpl N for S%[1]d { function (self: S%[1]d) at(k: i32): string { return self.s + \"/%[1]d/\" + k.to_string(); } }\n", i)
+		fmt.Fprintf(&b, "struct S%[1]d { s: string }\nimpl N for S%[1]d { function (self: S%[1]d) told(k: i32): string { return self.s + \"/%[1]d/\" + k.to_string(); } }\n", i)
 	}
 	b.WriteString("function main(): i32 {\n  let all: (dyn N)[] = [];\n  all = all.append(FA);\n  all = all.append(7);\n  all = all.append(Text(\"t\"));\n")
 	want.WriteString("fa3\n21\nt3\n")
@@ -158,9 +158,9 @@ func dynMixedReceivers(structs, gap int, inline bool) (string, string) {
 	}
 	b.WriteString("  all = all.append(Pair(4, 5));\n  all = all.append(\"w\");\n  all = all.append(FB);\n")
 	want.WriteString("93\nw3\nfb3\n")
-	b.WriteString("  for v in all { print(v.at(3)); }\n")
+	b.WriteString("  for v in all { print(v.told(3)); }\n")
 	if !inline {
-		b.WriteString("  print(all[1].at(5));\n")
+		b.WriteString("  print(all[1].told(5));\n")
 		want.WriteString("35\n")
 	}
 	b.WriteString("  let t = 0;\n")
@@ -228,7 +228,7 @@ func TestSelfHostDynCallHasOneTable(t *testing.T) {
 		if !found {
 			t.Fatal("the assembly has no function g")
 		}
-		body, _, _ = bytes.Cut(body, []byte("\n__fn_"))
+		body, _, _ = bytes.Cut(body, []byte(".cfi_endproc"))
 		return bytes.Count(body, []byte("cmpl $"))
 	}
 	short, long := tests(10), tests(80)
