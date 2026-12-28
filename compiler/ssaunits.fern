@@ -943,6 +943,30 @@ function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   return at;
 }
 
+// The reads between each borrowing join and the values that lend to it. A take
+// of such a read moves the part out of the value that keeps it for the join.
+function joined_reads(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[]): boolean[] {
+  let out: boolean[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag != ssa.PHI || owned[ins.result] || !ssasem.counted(f, f.values[ins.result])) {
+        continue;
+      }
+      for arg in ins.args {
+        let at = arg;
+        while (at >= 0 && part_read(defs[at].kind_tag) && defs[at].args.len() > 0) {
+          if (out.len() == 0) {
+            out = __alloc_bool(f.graph.nvals);
+          }
+          out = out.with(at, true);
+          at = defs[at].args[0];
+        }
+      }
+    }
+  }
+  return out;
+}
+
 pub function part_read(kind: i32): boolean {
   return kind == ssasem.variant_get() || kind == ssasem.variant_as() || kind == ssasem.record_get()
     || kind == ssasem.tuple_get() || kind == ssasem.array_get();
@@ -2643,6 +2667,9 @@ function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], go
 }
 
 function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, pos: i32, take: ssa.SInst, strict: boolean, own_root: boolean, through_take: boolean): boolean {
+  if (a.joined.len() > 0 && a.joined[take.result]) {
+    return true;
+  }
   let root = take.args[0];
   let b = f.graph.blocks[bi];
   if (ssalive.live_out_has(a.flow, bi, root) && (strict || named_after(f, a, defs, bi, root, take))) {
@@ -3353,6 +3380,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   let defs = ssa.inst_defs(f.graph);
   let consts = constants(f, defs, view);
   let owned = owned_values(f, modes, defs, consts, analysis);
+  analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, owned, defs) };
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced, consts);
@@ -4974,7 +5002,9 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   }
   let owned = p.owned;
   if (whole || !util.same_i32s(modes, p.modes)) {
-    let units = units_of(f, owned_values(f, modes, defs, p.constants, analysis), analysis, defs, supply_table(f), forced_of(p, f), p.constants);
+    let base = owned_values(f, modes, defs, p.constants, analysis);
+    analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, base, defs) };
+    let units = units_of(f, base, analysis, defs, supply_table(f), forced_of(p, f), p.constants);
     owned = units.owned;
     if (!util.same_i32s(units.takes, p.takes)) {
       return "tuple take disagrees with the plan";

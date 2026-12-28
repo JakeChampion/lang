@@ -260,6 +260,8 @@ pub struct Analysis {
   // Each lent result, with the slots of its argument that it can be a part
   // of.
   lent_parts: LentPart[],
+  // The reads that a borrowing join reads through. Empty when there is none.
+  joined: boolean[],
 }
 
 // slots is [-1] when the result can be a part of any slot.
@@ -874,7 +876,7 @@ pub function refused_analysis(why: string): Analysis {
 }
 
 function failed(why: string): Analysis {
-  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [] };
+  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] };
 }
 
 pub function is_i32(t: typeinfo.Type): boolean {
@@ -5328,7 +5330,7 @@ function analyze_uses(f: Func, parents: i32[][], g: ssadeps.Facts, uses: Uses): 
   if (!flow.ok) {
     return failed(flow.why);
   }
-  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses, anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends(), lent: [], lent_parts: [] };
+  return Analysis { ok: true, why: "", parents: parents, dependencies: c.dependencies, flow: flow, uses: uses, anchored: anchored_of(c.dependencies, f.graph.nvals), facts: g, lends: no_lends(), lent: [], lent_parts: [], joined: [] };
 }
 
 pub function called_names(f: Func): string[] {
@@ -5436,7 +5438,7 @@ pub function with_lent_parents(f: Func, a: Analysis, t: Lenders): Analysis {
   if (!changed) {
     return Analysis { ...a, lent: lent, lent_parts: parts };
   }
-  return Analysis { ...analyze_uses(f, parents, a.facts, a.uses), lends: a.lends, lent: lent, lent_parts: parts };
+  return Analysis { ...analyze_uses(f, parents, a.facts, a.uses), lends: a.lends, lent: lent, lent_parts: parts, joined: a.joined };
 }
 
 pub function lent_row_slots(t: Lenders, name: string): i32[] {

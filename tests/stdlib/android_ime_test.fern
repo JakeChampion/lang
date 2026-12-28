@@ -55,8 +55,30 @@ function other_events(): test.TestOutcome {
   return test.assert_true(true);
 }
 
+function the_last_character(): test.TestOutcome {
+  let counts = [
+    ime.last_units(""),
+    ime.last_units("one two"),
+    ime.last_units("café"),
+    ime.last_units("café"),
+    ime.last_units("a\r\n"),
+    ime.last_units("ok 😀"),
+    ime.last_units("👍🏽"),
+    ime.last_units("🇫🇷🇩🇪"),
+    ime.last_units("x👨\u{200D}👩\u{200D}👧"),
+    ime.last_units("❤️"),
+    ime.last_units("7️⃣"),
+  ];
+  let text = "";
+  for n in counts {
+    text = text + n.to_string() + " ";
+  }
+  return test.assert_eq(text, "0 1 1 2 2 2 4 4 8 2 3 ");
+}
+
 function main(): i32 {
   let r = test.new("std/android/ime");
+  r = r.it("the last character of a text has each code unit of its cluster", the_last_character);
   r = r.it("each event goes through the loop", the_events);
   r = r.it("an event of another module is not an event of the input method", other_events);
   return r.finish();

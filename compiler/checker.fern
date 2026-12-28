@@ -9956,14 +9956,12 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       if (!elements_take_floats(a, i, first, if (union_type(filled)) { filled } else { et }, s)) {
         continue;
       }
-      if (joins) {
-        first = filled;
-        continue;
-      }
       if (union_type(filled)) {
         first = filled;
-        first_lit = 0;
-        first_expr = a.elements[i];
+        if (!joins) {
+          first_lit = 0;
+          first_expr = a.elements[i];
+        }
         continue;
       }
     }

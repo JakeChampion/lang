@@ -110,7 +110,9 @@ function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i3
 // follows each input of a phi: a value that an outer loop carries is owned
 // when each input is owned. An inlined callee leaves its owned parameter as
 // such a phi. Only an owned parameter, a field of one, or an array the
-// function made from owned arrays is checked.
+// function made from owned arrays is checked. A slot of an option that is
+// None holds no array, and the check reads its array, so an entry that can be
+// such a slot has no check.
 function owned_entry(f: ssasem.Func, modes: i32[], e: i32): boolean {
   let seen = __alloc_bool(f.values.len());
   let frontier: i32[] = [e];
@@ -129,6 +131,9 @@ function owned_entry(f: ssasem.Func, modes: i32[], e: i32): boolean {
       if (d.kind_tag == ssa.PHI) {
         next = util.append_all(next, d.args);
         continue;
+      }
+      if (d.kind_tag == ssasem.zero()) {
+        return false;
       }
       if (d.kind_tag == ssasem.param()) {
         if (!(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == ssasem.counted_mode())) {
