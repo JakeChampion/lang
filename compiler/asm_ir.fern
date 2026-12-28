@@ -3448,22 +3448,100 @@ function x86_half_of(): string {
 // The product of a matrix x of `rows` rows and the transpose of a matrix w of `outs` rows, both of half-precision
 // numbers in rows of n, in a new f32 array. rdi is x, rsi w, edx rows and ecx outs. Each result has 16 sums in half
 // precision, one for each place in a run of 16 numbers, and each step rounds once. The sums and the numbers after
-// the last full run are added in single precision.
-function x86_half_rows(): string {
-  return "    .globl __fern_half_rows\n    .type __fern_half_rows, @function\n__fern_half_rows:\n"
+// the last full run are added in single precision. With `bf16`, x has f32 numbers and w has BF16 numbers, and
+// the range routine is __fern_bf16_range.
+function x86_half_rows(bf16: boolean): string {
+  let name = if (bf16) { "__fern_bf16" } else { "__fern_half" };
+  let tag = if (bf16) { ".Lfr" } else { ".Lhr" };
+  // r12 is the count of x for each number of a row: two bytes, or one f32 number.
+  let each = if (bf16) { "    movq %rbx, %r12\n" } else { "    leaq (%rbx,%rbx), %r12\n" };
+  return "    .globl " + name + "_rows\n    .type " + name + "_rows, @function\n" + name + "_rows:\n"
     + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $96, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r14, -88(%rbp)\n"
     + "    movslq %edx, %rbx\n    movslq %ecx, %rcx\n"
-    + x86_aes_view("%rdi", "%r8", "%r9", ".Lhr_x") + x86_aes_view("%rsi", "%r10", "%r11", ".Lhr_w")
+    + x86_aes_view("%rdi", "%r8", "%r9", tag + "_x") + x86_aes_view("%rsi", "%r10", "%r11", tag + "_w")
     + "    testq %rbx, %rbx\n    jle __fern_slice_abort\n    testq %rcx, %rcx\n    jle __fern_slice_abort\n"
-    + "    movq %r9, %rax\n    leaq (%rbx,%rbx), %r12\n    xorl %edx, %edx\n    divq %r12\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
+    + "    movq %r9, %rax\n" + each + "    xorl %edx, %edx\n    divq %r12\n    testq %rdx, %rdx\n    jne __fern_slice_abort\n"
     + "    testq %rax, %rax\n    jz __fern_slice_abort\n    movq %rax, %r14\n    movq %rax, %rdx\n    imulq %rcx, %rdx\n    addq %rdx, %rdx\n"
     + "    cmpq %r11, %rdx\n    jne __fern_slice_abort\n"
     + "    movq %r8, -8(%rbp)\n    movq %r10, -16(%rbp)\n    movq %rbx, -24(%rbp)\n    movq %rcx, -32(%rbp)\n    movq %r14, -40(%rbp)\n"
     + "    movq %rbx, %rdi\n    imulq %rcx, %rdi\n    shlq $2, %rdi\n" + x86_aes_alloc() + "    shrq $2, (%rax)\n"
-    + "    leaq __fern_half_range(%rip), %rdi\n    leaq -48(%rbp), %rsi\n    movq -32(%rbp), %rdx\n"
+    + "    leaq " + name + "_range(%rip), %rdi\n    leaq -48(%rbp), %rsi\n    movq -32(%rbp), %rdx\n"
     + "    movq -24(%rbp), %rcx\n    imulq -40(%rbp), %rcx\n    addq %rcx, %rcx\n    movl $" + asmcore.KERNEL_PART + ", %r8d\n    call __fern_kernel_run\n"
     + "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r14\n"
-    + x86_aes_epilogue() + "    .size __fern_half_rows, .-__fern_half_rows\n";
+    + x86_aes_epilogue() + "    .size " + name + "_rows, .-" + name + "_rows\n";
+}
+
+// The start of the range routine `name` of a product of rows, with a frame of `frame` bytes. It puts the words of
+// the product at rdi in the frame, with the output after the last from rdx and the first output from rsi.
+function x86_rows_enter(name: string, frame: i32): string {
+  return "    .type " + name + ", @function\n" + name + ":\n"
+    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $" + util.i32_to_string(frame) + ", %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
+    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n"
+    + "    movq 40(%rdi), %rax\n    movq %rax, -8(%rbp)\n    movq 24(%rdi), %rax\n    movq %rax, -24(%rbp)\n    movq 16(%rdi), %rax\n    movq %rax, -64(%rbp)\n"
+    + "    movq 8(%rdi), %rax\n    movq %rax, -40(%rbp)\n    movq (%rdi), %rax\n    movq %rax, -48(%rbp)\n    movq %rdx, -32(%rbp)\n    movq %rsi, -112(%rbp)\n";
+}
+
+function x86_rows_leave(name: string): string {
+  return "    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n"
+    + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size " + name + ", .-" + name + "\n";
+}
+
+// The results of the outputs from rsi to rdx of __fern_bf16_rows, for the words of the product at rdi. The frame
+// has the words of __fern_half_range, and the rows to go at -120. r9 is the bytes of a row of w, r8 the bytes
+// of its full runs of 8 numbers, r12 the output at hand and r10 its row of w.
+function x86_bf16_range(): string {
+  return x86_rows_enter("__fern_bf16_range", 128)
+    + "    movq -40(%rbp), %r9\n    movq %r9, %r8\n    andq $-8, %r8\n    addq %r8, %r8\n    addq %r9, %r9\n    movq %rsi, %r12\n"
+    + "    movq %rsi, %r10\n    imulq %r9, %r10\n    addq 32(%rdi), %r10\n    movq %r10, -16(%rbp)\n"
+    + ".Lfr_eight:\n    leaq 8(%r12), %rax\n    cmpq -32(%rbp), %rax\n    ja .Lfr_one\n" + x86_bf16_band(8, ".Lfr8") + "    jmp .Lfr_eight\n"
+    + ".Lfr_one:\n    cmpq -32(%rbp), %r12\n    jae .Lfr_rest\n" + x86_bf16_band(1, ".Lfr1") + "    jmp .Lfr_one\n"
+    + ".Lfr_rest:\n    vzeroupper\n    cmpq %r9, %r8\n    je .Lfr_done\n" + x86_bf16_rest()
+    + ".Lfr_done:\n" + x86_rows_leave("__fern_bf16_range");
+}
+
+// The full runs of `outs` outputs for all rows of x. Output k has its 8 sums in ymm k. A number of w is its two
+// bytes moved to the high half of an f32 number. Moves r12 and r10 on.
+function x86_bf16_band(outs: i32, tag: string): string {
+  let ws: string[] = ["%r10", "%r11", "%r13", "%r14", "%r15", "%rcx", "%rdx", "%rbx"];
+  let o = "";
+  for k in 1..outs {
+    o = o + "    leaq (" + ws[k - 1] + ",%r9), " + ws[k] + "\n";
+  }
+  o = o + "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rax\n    movq %rax, -120(%rbp)\n    movq -48(%rbp), %rdi\n    leaq 8(%rdi,%r12,4), %rdi\n" + tag + "_row:\n";
+  for k in 0..outs {
+    let acc = "%ymm" + util.i32_to_string(k);
+    o = o + "    vpxor " + acc + ", " + acc + ", " + acc + "\n";
+  }
+  o = o + "    xorl %eax, %eax\n    testq %r8, %r8\n    jz " + tag + "_sum\n" + tag + "_run:\n    vmovdqu (%rsi,%rax,2), %ymm8\n";
+  for k in 0..outs {
+    o = o + "    vpmovzxwd (" + ws[k] + ",%rax), %ymm9\n    vpslld $16, %ymm9, %ymm9\n    vfmadd231ps %ymm9, %ymm8, %ymm" + util.i32_to_string(k) + "\n";
+  }
+  o = o + "    addq $16, %rax\n    cmpq %r8, %rax\n    jb " + tag + "_run\n" + tag + "_sum:\n";
+  for k in 0..outs {
+    o = o + x86_bf16_sum(k) + "    movss %xmm" + util.i32_to_string(k) + ", " + util.i32_to_string(4 * k) + "(%rdi)\n";
+  }
+  return o + "    leaq (%rsi,%r9,2), %rsi\n    movq -64(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n"
+    + "    movq -120(%rbp), %rax\n    subq $1, %rax\n    movq %rax, -120(%rbp)\n    jnz " + tag + "_row\n"
+    + "    addq $" + util.i32_to_string(outs) + ", %r12\n    leaq (" + ws[outs - 1] + ",%r9), %r10\n";
+}
+
+// The sum of the 8 lanes of ymm k in xmm k. Lanes 4 apart are added first, then the pairs.
+function x86_bf16_sum(k: i32): string {
+  let acc = "%xmm" + util.i32_to_string(k);
+  return "    vperm2i128 $1, %ymm" + util.i32_to_string(k) + ", %ymm" + util.i32_to_string(k) + ", %ymm10\n    vaddps %xmm10, " + acc + ", " + acc + "\n"
+    + "    vshufps $177, " + acc + ", " + acc + ", %xmm10\n    vaddps %xmm10, " + acc + ", " + acc + "\n"
+    + "    vshufps $78, " + acc + ", " + acc + ", %xmm10\n    vaddps %xmm10, " + acc + ", " + acc + "\n";
+}
+
+// Adds the products after the last full run to each result, in their sequence, each with one rounding.
+function x86_bf16_rest(): string {
+  return "    movq -8(%rbp), %rsi\n    movq -24(%rbp), %rbx\n    movq -48(%rbp), %rdi\n    movq -112(%rbp), %rax\n    leaq 8(%rdi,%rax,4), %rdi\n"
+    + ".Lfr_trow:\n    movq -16(%rbp), %r10\n    movq -32(%rbp), %r12\n    subq -112(%rbp), %r12\n"
+    + ".Lfr_tout:\n    movss (%rdi), %xmm0\n    movq %r8, %rax\n"
+    + ".Lfr_tnum:\n    movzwl (%r10,%rax), %ecx\n    shll $16, %ecx\n    movd %ecx, %xmm2\n    movss (%rsi,%rax,2), %xmm1\n    vfmadd231ss %xmm2, %xmm1, %xmm0\n"
+    + "    addq $2, %rax\n    cmpq %r9, %rax\n    jb .Lfr_tnum\n"
+    + "    movss %xmm0, (%rdi)\n    addq $4, %rdi\n    addq %r9, %r10\n    decq %r12\n    jnz .Lfr_tout\n"
+    + "    movq -64(%rbp), %rax\n    subq -32(%rbp), %rax\n    addq -112(%rbp), %rax\n    leaq (%rdi,%rax,4), %rdi\n    leaq (%rsi,%r9,2), %rsi\n    decq %rbx\n    jnz .Lfr_trow\n";
 }
 
 // The results of the outputs from rsi to rdx, for the words of the product at rdi: the result, the numbers of a
@@ -3471,11 +3549,7 @@ function x86_half_rows(): string {
 // at -24, the output after the last at -32, the numbers of a row at -40, the result at -48, the outputs of the
 // whole product at -64 and the first output at -112.
 function x86_half_range(): string {
-  return "    .type __fern_half_range, @function\n__fern_half_range:\n"
-    + "    pushq %rbp\n    movq %rsp, %rbp\n    subq $112, %rsp\n    movq %rbx, -72(%rbp)\n    movq %r12, -80(%rbp)\n    movq %r13, -88(%rbp)\n"
-    + "    movq %r14, -96(%rbp)\n    movq %r15, -104(%rbp)\n"
-    + "    movq 40(%rdi), %rax\n    movq %rax, -8(%rbp)\n    movq 24(%rdi), %rax\n    movq %rax, -24(%rbp)\n    movq 16(%rdi), %rax\n    movq %rax, -64(%rbp)\n"
-    + "    movq 8(%rdi), %rax\n    movq %rax, -40(%rbp)\n    movq (%rdi), %rax\n    movq %rax, -48(%rbp)\n    movq %rdx, -32(%rbp)\n    movq %rsi, -112(%rbp)\n"
+  return x86_rows_enter("__fern_half_range", 112)
     + "    stmxcsr -52(%rbp)\n    movl $16256, -56(%rbp)\n"
     // r9 is the bytes of a row, r8 the bytes of its full runs, r12 the output at hand and r10 its row of w.
     + "    movq -40(%rbp), %r9\n    movq %r9, %r8\n    andq $-16, %r8\n    addq %r8, %r8\n    addq %r9, %r9\n    movq %rsi, %r12\n"
@@ -3484,8 +3558,7 @@ function x86_half_range(): string {
     + ".Lhr_four:\n    leaq 4(%r12), %rax\n    cmpq -32(%rbp), %rax\n    ja .Lhr_one\n" + x86_half_band(4, ".Lhr4") + "    jmp .Lhr_four\n"
     + ".Lhr_one:\n    cmpq -32(%rbp), %r12\n    jae .Lhr_rest\n" + x86_half_band(1, ".Lhr1") + "    jmp .Lhr_one\n"
     + ".Lhr_rest:\n    vzeroupper\n    cmpq %r9, %r8\n    je .Lhr_done\n" + x86_half_rest()
-    + ".Lhr_done:\n    movq -72(%rbp), %rbx\n    movq -80(%rbp), %r12\n    movq -88(%rbp), %r13\n    movq -96(%rbp), %r14\n    movq -104(%rbp), %r15\n"
-    + "    movq %rbp, %rsp\n    popq %rbp\n    ret\n    .size __fern_half_range, .-__fern_half_range\n";
+    + ".Lhr_done:\n" + x86_rows_leave("__fern_half_range");
 }
 
 // The full runs of `outs` outputs for all rows of x. Moves r12 and r10 on.
@@ -3841,7 +3914,10 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write(x86_half_of());
   }
   if (s.has_need("half_rows")) {
-    s = s.write(x86_half_rows() + x86_half_range());
+    s = s.write(x86_half_rows(false) + x86_half_range());
+  }
+  if (s.has_need("bf16_rows")) {
+    s = s.write(x86_half_rows(true) + x86_bf16_range());
   }
   if (s.has_need("block_rows")) {
     s = s.write(x86_block_rows(false) + x86_block_range(false));
@@ -3855,7 +3931,7 @@ function emit_rt_half_kernels(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("attend_sums")) {
     s = s.write(x86_attend(false) + x86_attend_sums_range());
   }
-  if (s.has_need("half_rows") || s.has_need("block_rows") || s.has_need("nibble_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
+  if (s.has_need("half_rows") || s.has_need("bf16_rows") || s.has_need("block_rows") || s.has_need("nibble_rows") || s.has_need("attend_dots") || s.has_need("attend_sums")) {
     s = emit_kernel_run_x86(s);
   }
   return s;
@@ -10026,17 +10102,18 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
 
 // A shift by a count that the compiler knows. Lanes of 16 and 32 bits take
 // the count in the instruction. Lanes of 8 bits take the shift of 16 bits
-// and a mask of constant bytes. The signed shift of bytes keeps the
-// sequence of x86_byte_lane_shift, with its count from a constant.
+// and a mask of constant bytes. The signed shift of bytes then gives each
+// byte its sign: with m the top bit after the shift, (x ^ m) - m.
 function x86_lane_shift_by(s: asmcore.EmitState, b: i32, op: string, w: i32, count: i32, a: string, d: string): asmcore.EmitState {
   let c = util.i32_to_string(count);
   if (w != 8) {
     return s.write("    " + op + ssa_vint_sfx(w) + " $" + c + ", " + a + ", " + d + "\n");
   }
-  if (b == ir.K_VISHRS) {
-    return s.write("    movl $" + c + ", %ecx\n    movd %ecx, %xmm2\n" + x86_byte_lane_shift(b, a, d));
-  }
   let kept = x86_lane_row(s, if (b == ir.K_VISHL) { 255 << count & 255 } else { 255 >> count });
+  if (b == ir.K_VISHRS) {
+    let sign = x86_lane_row(kept.state, 128 >> count);
+    return sign.state.write("    vpsrlw $" + c + ", " + a + ", %xmm0\n    vpand " + kept.name + "(%rip), %xmm0, %xmm0\n    vpxor " + sign.name + "(%rip), %xmm0, %xmm0\n    vpsubb " + sign.name + "(%rip), %xmm0, " + d + "\n");
+  }
   return kept.state.write("    " + op + "w $" + c + ", " + a + ", %xmm0\n    vpand " + kept.name + "(%rip), %xmm0, " + d + "\n");
 }
 
@@ -10201,10 +10278,28 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if (b == ir.K_VROUND) {
     return ssa_vround(ins, reg_of, s);
   }
+  if (b == ir.K_VFROMINT || b == ir.K_VTOINT) {
+    return ssa_vconvert(ins, reg_of, s);
+  }
   if (ins.args.len() == 2) {
     return ssa_vbin(ins, reg_of, s);
   }
   return ssa_vunary(ins, reg_of, s);
+}
+
+// The float lanes of signed lanes, or the signed lanes of float lanes. cvttps2dq gives the least number for a
+// lane outside the range and for not a number. xmm0 gets the float with 0 in place of not a number, and a least
+// number whose float has no sign becomes the largest number.
+function ssa_vconvert(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
+  let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
+  let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  if (ins.ir_kind == ir.K_VFROMINT) {
+    return ssa_fput(reg_of, ins.result, d, s.write("    cvtdq2ps " + a + ", " + d + "\n"));
+  }
+  s = s.write("    movaps " + a + ", %xmm0\n    cmpps $0, " + a + ", %xmm0\n    andps " + a + ", %xmm0\n    cvttps2dq %xmm0, %xmm2\n");
+  s = s.write("    vandnps %xmm2, %xmm0, %xmm0\n    vpsrad $31, %xmm0, %xmm0\n    vpxor %xmm0, %xmm2, " + d + "\n");
+  return ssa_fput(reg_of, ins.result, d, s);
 }
 
 function ssa_vpermute(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {

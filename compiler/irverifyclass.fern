@@ -220,7 +220,7 @@ function array_forms(t: i32): string[] {
 
 @noinline
 function lane_forms(t: i32): string[] {
-  if (t >= ir.K_VSQRT && t <= ir.K_VROUND || t == ir.K_VINEG || t == ir.K_VIABS || t >= ir.K_VIWIDENLOS && t <= ir.K_VIWIDENHIU) {
+  if (t >= ir.K_VSQRT && t <= ir.K_VROUND || t == ir.K_VINEG || t == ir.K_VIABS || t >= ir.K_VIWIDENLOS && t <= ir.K_VIWIDENHIU || t == ir.K_VFROMINT || t == ir.K_VTOINT) {
     return same("v_v");
   }
   if (t == ir.K_VFMA || t == ir.K_VSELECT) {

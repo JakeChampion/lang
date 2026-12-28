@@ -119,6 +119,8 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdParagraph", stdparse, "paragraph", paragraphSeeds, paragraphAgreesWithGo, false},
 	{"FuzzSelfHostStdLinebreak", stdparse, "linebreak", linebreakSeeds, linebreakAgreesWithGo, false},
 	{"FuzzSelfHostStdTypeset", stdparse, "typeset", typesetSeeds, typesetAgreesWithGo, false},
+	{"FuzzSelfHostStdCSS", stdparse, "css", cssSeeds, cssRereads, false},
+	{"FuzzSelfHostStdFlow", stdparse, "flow", flowSeeds, flowHolds, false},
 	{"FuzzSelfHostToml", "pkg_fuzz_run", "toml", tomlSeeds, nil, false},
 	{"FuzzSelfHostLock", "pkg_fuzz_run", "lock", lockSeeds, nil, false},
 	{"FuzzSelfHostIndex", "pkg_fuzz_run", "index", indexSeeds, nil, false},

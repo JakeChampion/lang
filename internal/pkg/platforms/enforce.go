@@ -283,6 +283,7 @@ var coreBuiltins = map[string]bool{
 	"__half_rows":          true,
 	"__block_rows":         true,
 	"__nibble_rows":        true,
+	"__bf16_rows":          true,
 	"__attend_dots":        true,
 	"__attend_sums":        true,
 

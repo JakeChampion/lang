@@ -1010,6 +1010,11 @@ They preserve the original bits and perform no float conversion.
 `to_bits` gives the integer lane value of a float lane value.
 They convert no number, and no target has an instruction for them.
 
+`from_i32` and `to_i32` convert the number of each lane.
+`from_i32` gives the float nearest to each signed number.
+`to_i32` gives the whole number toward zero of each float.
+A float outside the range of `i32` gives the nearest limit, and a lane that is not a number gives 0.
+
 ```fern
 <<lane permutations>>=
 // The lanes whose bits are the lanes of `bits`.
@@ -1030,6 +1035,17 @@ pub function to_bits_f32x4(value: f32x4): u32x4 {
 // The bits of each lane of `value`.
 pub function to_bits_f64x2(value: f64x2): u64x2 {
   return __f64x2_to_bits(value);
+}
+
+// The float nearest to the number of each lane of `value`.
+pub function from_i32_f32x4(value: i32x4): f32x4 {
+  return __f32x4_from_i32(value);
+}
+
+// The whole number toward zero of each lane of `value`, held to the limits
+// of `i32`. A lane that is not a number gives 0.
+pub function to_i32_f32x4(value: f32x4): i32x4 {
+  return __f32x4_to_i32(value);
 }
 
 pub function reverse_f32x4(value: f32x4): f32x4 {

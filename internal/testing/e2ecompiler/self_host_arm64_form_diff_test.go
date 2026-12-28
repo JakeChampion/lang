@@ -222,6 +222,14 @@ func arm64FormCases() []string {
 	} {
 		add("%s", f)
 	}
+	// The forms of the kernel over BF16 numbers, __fern_bf16_rows.
+	for _, f := range []string{
+		"zip1 v3.8h, v5.8h, v2.8h", "zip2 v4.8h, v5.8h, v2.8h", "zip1 v6.8h, v3.8h, v2.8h", "fmla v17.4s, v1.4s, v4.4s", "fmla v30.4s, v0.4s, v6.4s",
+		"fadd v16.4s, v16.4s, v17.4s", "fmadd s0, s1, s2, s0", "sub x7, x10, x13, lsl #1", "add x8, x7, x12, lsl #1", "lsl w8, w8, #16", "dup v2.4s, w8",
+		"and x13, x12, #0xfffffffffffffff8", "ldr q2, [x17], #16", "movi v5.4s, #0",
+	} {
+		add("%s", f)
+	}
 	// The forms of the kernels of the attention, __fern_attend_dots and
 	// __fern_attend_sums.
 	for _, f := range []string{

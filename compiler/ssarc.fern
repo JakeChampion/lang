@@ -706,8 +706,8 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
     return has_env_records(f, t);
   }
   if (typeinfo.is_dyn(t)) {
-    for c in dyn_concretes(f, t) {
-      if (ssasem.is_string(c) || has_children(c, f)) {
+    for row in f.dyns {
+      if (semtypes.equal(row.fn_ty, t) && (ssasem.is_string(row.env_ty) || has_children(row.env_ty, f))) {
         return true;
       }
     }
@@ -2772,15 +2772,6 @@ function static_unit(p: ssaunits.Plan, b: ssa.SBlock, links: i32[], d: i32): boo
 }
 
 // The block with id `id`, or a block that tests nothing.
-function block_of(f: ssasem.Func, id: i32): ssa.SBlock {
-  for b in f.graph.blocks {
-    if (b.id == id) {
-      return b;
-    }
-  }
-  return ssa.SBlock { id: -1, insts: [], term: ssa.STerm { kind_tag: ssa.TERM_NONE, cond: 0, target: 0, t: 0, f: 0, value: 0, targets: [] }, preds: [] };
-}
-
 function links_none(links: i32[], d: i32): boolean {
   return d >= links.len() || links[d] < 0;
 }
@@ -3133,7 +3124,7 @@ function at(p: ssaunits.Plan, idx: i32[][], block: i32, point: i32, target: i32)
   return ssaunits.Step { block: -1, point: point, target: -1, supplies: [], drops: [], hand_roots: [], hand_fields: [] };
 }
 
-function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], from: i32, target: i32, dest_at: i32, held: i32, known: Option[semrecords.Field[]]): irtables.LowerState {
+function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx: i32[][], links: i32[], from: i32, from_at: i32, target: i32, dest_at: i32, held: i32, known: Option[semrecords.Field[]]): irtables.LowerState {
   let step = at(p, idx, from, ssaunits.edge_point(), target);
   let dest = f.graph.blocks[dest_at];
   r = supplies(r, f, p, owed_on_entry(step, dest, links), false, [], [], token_slot(f));
@@ -3150,7 +3141,7 @@ function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx:
     r = hold_token(r, f, held, known);
     step = ssaunits.Step { ...step, drops: without(step.drops, held) };
   }
-  r = drops(r, step, f, p, links, block_of(f, from), dest.id);
+  r = drops(r, step, f, p, links, f.graph.blocks[from_at], dest.id);
   let i = dest.insts.len() - 1;
   while (i >= 0) {
     let ins = dest.insts[i];
@@ -9516,7 +9507,7 @@ function jump_from(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, from: i32, pos
   if (held >= 0) {
     known = known_fields(f, p, f.graph.blocks[e.at[from]], held);
   }
-  e = Emit { ...e, r: edge(e.r, f, p, e.steps, e.links, from, target, e.at[target], held, known) };
+  e = Emit { ...e, r: edge(e.r, f, p, e.steps, e.links, from, e.at[from], target, e.at[target], held, known) };
   let dest = e.ranks[target];
   if (falls && dest == position + 1) {
     return e;

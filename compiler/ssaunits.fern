@@ -4842,13 +4842,23 @@ function lent_cleared(value: i32, state: boolean[], owned: boolean[], cleared: i
   return owned[value] && (!state[value] || util.has_i32(cleared, value));
 }
 
-function step_clears(s: Step, value: i32, owned: boolean[], ids: i32[]): boolean {
+// The number of units of `state` that the step moves or drops.
+function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i32 {
+  let cleared: i32[] = [];
   for got in s.supplies {
-    if (got.mode == move_unit() && supplied_unit(owned, ids, got.value) == value) {
-      return true;
+    if (got.mode == move_unit()) {
+      let unit = supplied_unit(owned, ids, got.value);
+      if (state[unit] && !util.has_i32(cleared, unit)) {
+        cleared = cleared.append(unit);
+      }
     }
   }
-  return util.index_of_i32(s.drops, value) >= 0;
+  for value in s.drops {
+    if (state[value] && !util.has_i32(cleared, value)) {
+      cleared = cleared.append(value);
+    }
+  }
+  return cleared.len();
 }
 
 function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, u: Counted, owned: boolean[], ids: i32[], deps: i32[][]): string {
@@ -4867,10 +4877,8 @@ function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex,
   if (why != "") {
     return why;
   }
-  for v in u.log {
-    if (state[v] && !step_clears(p.steps[at], v, owned, ids)) {
-      return "counted unit leaks at return";
-    }
+  if (step_clears(p.steps[at], state, owned, ids) != u.held) {
+    return "counted unit leaks at return";
   }
   return "";
 }
