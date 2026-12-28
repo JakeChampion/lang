@@ -605,7 +605,7 @@ function test_free_behind_a_game(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
   s = frames(s, 0, 25);
-  return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] GRIMLIGHT Grimlight is in the list.");
+  return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.");
 }
 
 // A second tap stops a download, one download runs at a time, and a
@@ -626,7 +626,7 @@ function test_free_stops(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(bytes_of("not found"));
   s = frames(tap_row(s, 2), 50, 25);
-  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 The Hat Chooses the Wizard did not download. 3 This file is not a ROM. 0");
+  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0");
 }
 
 // The app finds its download again after Android stopped it.
@@ -638,7 +638,7 @@ function test_free_after_a_stop(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
   let s = frames(shown(f, l), 0, 2);
-  return test.assert_eq(first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "42 GALACTIC-QUEST -1 0");
+  return test.assert_eq(first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "42 METEORAIN -1 0");
 }
 
 // Each free game has its own name for its files, and an address of the hub.
