@@ -429,6 +429,12 @@ phone.
   The card then shows the time of the load and the time of the second
   text.
 
+Hugging Face gives `tokenizer.json` as a page of text, so a browser shows
+it and does not download it. The assets `moonshine-words.json` and
+`parakeet-words.json` of the APK are the two tokenizers. A tap on "Get"
+puts the tokenizer of the model in its directory, and the browser gets the
+weights only. Add the two files to the files of `-apk-asset`.
+
 When the weights of a model are there, the app copies the tokenizer from
 a model that has it. An APK that has the tiny model as assets writes its
 files again when the page opens.

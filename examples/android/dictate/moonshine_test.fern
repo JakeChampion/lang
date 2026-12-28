@@ -591,8 +591,15 @@ function test_offers(): test.TestOutcome {
   let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
   engine.lend_words([temp("none"), has], lacks, good);
   lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
+  let bare = temp("bare");
+  let weights = write_file(bare + "/" + engine.WEIGHTS, "abc").is_ok();
+  engine.give_words([88 as u8, 88 as u8, 88 as u8], bare, good);
+  let before = engine.installed(bare, good);
+  engine.give_words([80 as u8, 81 as u8, 82 as u8], bare, good);
+  lines = lines.append(weights.to_string() + " " + before.to_string() + " " + engine.installed(bare, good).to_string());
+  lines = lines.append(all.map((o: engine.Offer): string => o.words).join(" "));
   lines = lines.concat([engine.about(all[2]), engine.about(all[3])]);
-  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|Parakeet parakeet 716 whole false|true true|MIT licence, English, version 57b8436|CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9");
+  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|Parakeet parakeet 716 whole false|true true|true false true|moonshine-words.json moonshine-words.json moonshine-words.json parakeet-words.json|MIT licence, English, version 57b8436|CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9");
 }
 
 // The encoder gives the same rows with one worker and with workers that

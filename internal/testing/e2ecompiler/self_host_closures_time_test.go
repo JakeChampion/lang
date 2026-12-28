@@ -229,6 +229,31 @@ func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that makes a record of each of N types must
+// grow with N, not with the square of N. A call that takes a record waits for
+// the first record of its type, and the reach pass goes on from that call.
+func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
+	program := func(types int) string {
+		var b strings.Builder
+		for j := range types {
+			fmt.Fprintf(&b, "struct Rec%d { a: i32, b: string }\n", j)
+			fmt.Fprintf(&b, "@noinline\nfunction h%d(r: Rec%d): i32 { return r.a + r.b.len(); }\n", j, j)
+		}
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for j := range types {
+			fmt.Fprintf(&b, "  t = t + h%d(Rec%d { a: k, b: \"x\" });\n", j, j)
+		}
+		b.WriteString("  print(t);\n  return 0;\n}\n")
+		return b.String()
+	}
+	const types = 1000
+	short, long := compileGrowth(t, program, types)
+	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+	if long > 8*short {
+		t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
