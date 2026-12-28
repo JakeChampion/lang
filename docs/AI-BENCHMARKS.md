@@ -619,6 +619,22 @@ the test does.
 The longest wait is one figure for the full recording. Its cause is not
 known. There is no figure for the battery or for the temperature.
 
+Two runs of the same test with Parakeet TDT 0.6B v3 (Q8_0) on 2026-12-28,
+on the same phone:
+
+| Parakeet | First run | Second run |
+| --- | --- | --- |
+| Load | 0.2 s | 0.3 s |
+| Sound and first convolutions | 0.38 s | 0.43 s |
+| Layers of the encoder | 2.40 s | 2.26 s |
+| Tokens | 0.03 s | 0.03 s |
+| Full time of the text | 2.9 s | 2.8 s |
+| Longest wait from a sound to its text | 4.50 s | 4.40 s |
+| Wait from the end of the speech to the last text | 3.99 s | 3.84 s |
+
+Parakeet reads all the sound of a part again for each text, so its waits
+are longer than those of Moonshine medium.
+
 ### The errors of the speech models
 
 The recordings are the 73 utterances of

@@ -1,6 +1,6 @@
 # The picture of a PDF page
 
-This module paints a page of a PDF file into pixels. `std/pdf/read` opens the file and gives the pages, and `std/vector` gives the coverage of each path.
+This module paints a page of a PDF file into pixels. `std/pdf/read` opens the file and gives the pages, and `std/vector` gives the coverage of each path. `std/pdf/font` reads the fonts, and `std/truetype` gives the outline of each glyph.
 
 ## Model
 
@@ -10,7 +10,11 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of the module.
 
-This module paints paths. It does not paint text, images, shadings or patterns: #21520 has those parts.
+`page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
+
+An *image* is a rectangle of samples that the content paints in the unit square of the user space. The module reads the samples of an image XObject and of an inline image. It reads samples with no image filter, and the samples of a JPEG file.
+
+This module paints paths, text and images. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font, and it does not paint shadings or patterns: #21520 has those parts.
 
 ## Contracts
 
@@ -24,10 +28,35 @@ This module paints paths. It does not paint text, images, shadings or patterns: 
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
+- The module paints the text of a font with a `FontFile2` stream or a `FontFile3` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. Text of each other font paints nothing, and the widths of that font still move the text after it. The hints of a font program have no effect.
+- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
+- Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
+- A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
+- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it.
+- A code with no glyph paints nothing, and the glyph 0 paints nothing.
+- A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
+- The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
+- The module *stamps* upright text that a fill paints with no alpha, when the em of the font is 64 pixels at most. It paints each glyph from a mask that it keeps. The origin of such a glyph goes to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down.
+- A glyph with an outline more than 128 pixels from its origin has no mask. The module fills its outline.
+- The fonts of a document keep the masks of 32 sizes at most. One size keeps 2048 masks and 1048576 bytes of masks at most.
+- The glyphs of one string of each other text are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
+- `Do` paints an image XObject, and `BI` paints an inline image. The first row of the samples is at the top of the unit square. An image paints with the alpha `ca` of the graphics state, in the clip.
+- The samples of an image have 1, 2, 4, 8 or 16 bits for each number. A sample of 16 bits has the level of its high byte. The colour space of an image is one of the spaces that the module reads for a colour. An inline image can name a colour space of the resources.
+- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table.
+- A stencil is an image with `ImageMask`. It paints the colour of the fill where a sample is 0, or where a sample is 1 when its `Decode` array is `[1 0]`.
+- The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
+- An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
+- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image.
+- A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
+- The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `CCITTFaxDecode`, `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
+- Data that stops before the end of an image has samples of 0 after its end.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. The module does not read the stream of an image with more samples than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
 - The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
+- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. A glyph that the module stamps uses 1, and 1 more for each 16 pixels of its mask. It uses 16 for each verb of its outline only when the module makes its mask. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
@@ -69,12 +98,16 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module paints the pages of PDF files into pixels.
+import "core/map";
 import "std/f64";
 import "std/i32";
+import "std/jpeg";
 import "std/option";
 import "std/pdf";
+import "std/pdf/font";
 import "std/pdf/read";
 import "std/result";
+import "std/truetype";
 import "std/vector";
 
 <<pictures>>
@@ -85,7 +118,15 @@ import "std/vector";
 
 <<paths>>
 
+<<fonts>>
+
+<<glyph masks>>
+
 <<paints>>
+
+<<text>>
+
+<<images>>
 
 <<content>>
 
@@ -142,6 +183,9 @@ function mixed(under: u8, over: i32, a: i32): u8 {
 // `out` with the colour `c` over the pixel whose bytes start at `i`.
 @inline
 function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
+  if (a == 255) {
+    return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8);
+  }
   let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
   return out.with(i, r).with(i + 1, g).with(i + 2, b);
 }
@@ -285,23 +329,6 @@ function first_in(s: Space): Color {
   return color_in(s, []);
 }
 
-function name_of(o: pdf.Object): string {
-  if let pdf.Name(name) = o {
-    return name;
-  }
-  return "";
-}
-
-function real(o: pdf.Object): f64 {
-  if let pdf.Int(n) = o {
-    return n as f64;
-  }
-  if let pdf.Real(x) = o {
-    return x;
-  }
-  return 0.0;
-}
-
 // The space of the family `name`, for a family that needs no more data.
 function family(name: string): Space {
   if (name == "DeviceGray" || name == "G" || name == "CalGray") {
@@ -320,7 +347,7 @@ function family(name: string): Space {
 // and the cost of the read.
 function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   let (count, cost) = d.get_with_cost(stream, "N");
-  let n = real(count) as i32;
+  let n = read.real(count) as i32;
   return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
 }
 
@@ -371,7 +398,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
     return (plain(UNKNOWN), cost);
   }
   let (first, more) = d.resolved_with_cost(items[0]);
-  let name = name_of(first);
+  let name = read.name_of(first);
   let inner = (plain(UNKNOWN), 0i64);
   if (name == "ICCBased" && items.len() > 1) {
     inner = profiled(d, items[1]);
@@ -399,6 +426,11 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
 
 ```fern
 <<the graphics state>>=
+// The text state. `face` is the index of the font in the fonts of the
+// module, and `scale` is the horizontal scale. `mode` is the text render
+// mode.
+struct Style { face: i32, size: f64, spacing: f64, word: f64, scale: f64, leading: f64, rise: f64, mode: i32 }
+
 // What `q` saves and `Q` gives back. `matrix` takes the units of the
 // content to pixels. The two alphas are from 0 to 255.
 struct Graphics {
@@ -411,6 +443,7 @@ struct Graphics {
   stroke_alpha: i32,
   pen: vector.Pen,
   clip: Clip,
+  style: Style,
 }
 
 function cap_of(n: f64): vector.Cap {
@@ -436,7 +469,7 @@ function numbers_of(d: read.Document, o: pdf.Object): (f64[], i64) {
     cost += items.len() as i64;
     for item in items {
       let (number, more) = d.resolved_within(item, cost);
-      out = out.append(real(number));
+      out = out.append(read.real(number));
       cost += more;
     }
   }
@@ -480,12 +513,12 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
       if (items.len() == 2) {
         let (dashes, cost) = numbers_of(d, items[0]);
         let (phase, more) = d.resolved_with_cost(items[1]);
-        return (g.dashed(dashes, real(phase)), cost + more);
+        return (g.dashed(dashes, read.real(phase)), cost + more);
       }
     }
     return (g, 0i64);
   }
-  return (g.with_number(key, real(value)), 0i64);
+  return (g.with_number(key, read.real(value)), 0i64);
 }
 
 // The keys of a graphics state dictionary that the module reads.
@@ -541,7 +574,7 @@ function no_trace(): Trace {
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if (k < op.operands.len()) { real(op.operands[k]) } else { 0.0 };
+  return if (k < op.operands.len()) { read.real(op.operands[k]) } else { 0.0 };
 }
 
 // `t` with a cubic curve to (x, y).
@@ -586,6 +619,468 @@ function (own t: Trace) traced(op: read.Operation): Trace {
 }
 ```
 
+### Fonts
+
+`std/pdf/font` reads the dictionary of a font: the lengths of its codes and the widths of its glyphs. A `Face` adds the font program, which has the outline of each glyph.
+
+A simple font finds the glyph of a code in one of two ways. A font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, uses the character that its encoding gives to the code. Each other font uses the code directly, in the symbol map of its program first.
+
+A code of a composite font is a character identifier. The `CIDToGIDMap` stream of the font has two bytes for the glyph of each identifier.
+
+```fern
+<<fonts>>=
+// A font of a document: what its dictionary gives, and its font program.
+// `glyphs` has the glyph of each code of a simple font. `map` has the
+// bytes of the `CIDToGIDMap` stream of a composite font.
+struct Face { font: font.Font, program: Option[truetype.Font], glyphs: i32[], map: u8[] }
+
+// The fonts of a document that the module read: the object number of
+// each, and the font. The first font is for text with no font. `strikes`
+// has the masks of the glyphs of the fonts, and `turn` is the count of
+// the strikes that took the place of a strike.
+pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32 }
+
+// The fonts of no document.
+pub function fonts(): Fonts {
+  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0 };
+}
+
+// The font `f` with no font program. Its text paints nothing.
+function no_program(own f: font.Font): Face {
+  return Face { font: f, program: None, glyphs: [], map: [] };
+}
+
+// The part of the budget that the search for the glyphs of a simple font
+// uses.
+const GLYPHS: i64 = 4096i64;
+
+// The object number of the stream of the font program of `descriptor`,
+// or -1: a `FontFile2` stream, or else a `FontFile3` stream.
+function program_number(descriptor: pdf.Object): i32 {
+  if let pdf.Ref(number) = read.get(descriptor, "FontFile2") {
+    return number;
+  }
+  if let pdf.Ref(number) = read.get(descriptor, "FontFile3") {
+    return number;
+  }
+  return -1;
+}
+
+// The font of the bytes of a font program. A program that starts as a
+// font with tables is such a font, and each other program is a CFF font
+// program.
+function parsed_program(bytes: u8[]): Option[truetype.Font] {
+  if (bytes.len() < 4) {
+    return None;
+  }
+  let tag = bytes[0] as i32 << 24 | bytes[1] as i32 << 16 | bytes[2] as i32 << 8 | bytes[3] as i32;
+  if (tag == 0x00010000 || tag == 0x4f54544f || tag == 0x74727565) {
+    return truetype.parse_program(bytes);
+  }
+  return truetype.parse_cff(bytes);
+}
+
+// The font program of the font descriptor `descriptor`, and the cost of
+// the read.
+function program_of(d: read.Document, descriptor: pdf.Object): (Option[truetype.Font], i64) {
+  let search = read.entry_count(descriptor);
+  let number = program_number(descriptor);
+  if (number < 0) {
+    return (None, search);
+  }
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  if let Ok(data) = stream {
+    if (data.codec == "") {
+      return (parsed_program(data.bytes), search + cost);
+    }
+  }
+  return (None, search + cost);
+}
+
+// The character maps of a font program: a Unicode map, a Macintosh map
+// and a symbol map.
+struct Maps { unicode: boolean, mac: boolean, symbol: boolean }
+
+// The glyph of the code `code` in the symbol map of `p`, or 0. The codes
+// of such a map start at F000, at F100, at F200 or at 0.
+function symbol_glyph(p: truetype.Font, code: i32): i32 {
+  for start in [0xf000, 0xf100, 0xf200, 0] {
+    let g = p.glyph_in(3, 0, start + code);
+    if (g != 0) {
+      return g;
+    }
+  }
+  return 0;
+}
+
+// The glyph of the code `code`, whose encoding gives the value `point`.
+function named_glyph(p: truetype.Font, maps: Maps, code: i32, point: i32): i32 {
+  if (point <= 0 || point == font.UNKNOWN) {
+    return 0;
+  }
+  if (maps.unicode) {
+    return p.glyph(point);
+  }
+  if (maps.mac) {
+    let mac = font.mac_code(point);
+    return if (mac == 0) { 0 } else { p.glyph_in(1, 0, mac) };
+  }
+  return if (maps.symbol) { symbol_glyph(p, code) } else { 0 };
+}
+
+// The glyph of the code `code` of a font that uses its codes directly.
+function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
+  if (maps.symbol) {
+    return symbol_glyph(p, code);
+  }
+  if (maps.mac) {
+    return p.glyph_in(1, 0, code);
+  }
+  if (maps.unicode) {
+    return p.glyph(code);
+  }
+  return if (code < p.glyphs) { code } else { 0 };
+}
+
+// The glyph of each code of the simple font `f` in its program `p`.
+// `named` tells if the font uses the characters of its encoding.
+function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
+  let maps = Maps { unicode: p.cmap >= 0, mac: p.has_map(1, 0), symbol: p.has_map(3, 0) };
+  let out: i32[] = [];
+  for code in 0..256 {
+    out = out.append(if (named) { named_glyph(p, maps, code, f.encoded[code]) } else { coded_glyph(p, maps, code) });
+  }
+  return out;
+}
+
+// The glyphs of a CFF program by their names, and by the code points of
+// their names.
+struct Named { names: Map[string, i32], points: Map[i32, i32] }
+
+// `points` with the glyph `g` for the code point of the name `name`. A
+// name with a suffix, such as "A.small", is not the glyph of a code
+// point. The first glyph of a code point stays.
+function with_point(own points: Map[i32, i32], name: string, g: i32): Map[i32, i32] {
+  let point = if (name.contains(".")) { font.UNKNOWN } else { font.name_point(name) };
+  if (point == font.UNKNOWN || points.contains(point)) {
+    return points;
+  }
+  return points.insert(point, g);
+}
+
+// The glyphs of the CFF program `p` by name. The first glyph with a name
+// has that name.
+function named_of(p: truetype.Font): Named {
+  let names: Map[string, i32] = Map { };
+  let points: Map[i32, i32] = Map { };
+  let ids = p.cff_charset();
+  for g in 1..ids.len() {
+    let name = p.cff_string(ids[g]);
+    if (name != "" && !names.contains(name)) {
+      names = names.insert(name, g);
+      points = with_point(points, name, g);
+    }
+  }
+  return Named { names: names, points: points };
+}
+
+// The glyph of `n` with the name `name`, or else with a name for the
+// same code point, or 0.
+function (n: Named) glyph(name: string): i32 {
+  if let Some(g) = n.names.get(name) {
+    return g;
+  }
+  return n.points.get(font.name_point(name)).unwrap_or(0);
+}
+
+// The glyph of each code of the simple font `f` in its CFF program `p`.
+// A code with a name in the `Differences` array of the font has the glyph
+// of that name. In a font with a base encoding, each other code has the
+// glyph of its character. In a font with no base encoding, it has the
+// glyph that the encoding of the program gives to it.
+function cff_glyphs_of(p: truetype.Font, f: font.Font): i32[] {
+  let named = named_of(p);
+  let built = p.cff_encoding();
+  let out: i32[] = [];
+  for code in 0..256 {
+    let g = 0;
+    if (f.names[code] != "") {
+      g = named.glyph(f.names[code]);
+    } else if (f.based) {
+      g = named.points.get(f.encoded[code]).unwrap_or(0);
+    } else if (code < built.len()) {
+      g = built[code];
+    }
+    out = out.append(g);
+  }
+  return out;
+}
+
+// The glyph of each character identifier of the CID-keyed CFF program
+// `p`, in two bytes, as a `CIDToGIDMap` stream has them.
+function cid_map(p: truetype.Font): u8[] {
+  let ids = p.cff_charset();
+  let most = 0;
+  for id in ids {
+    most = most.max(id.min(65535));
+  }
+  let out = __alloc_u8(2 * most + 2);
+  for g in 1..ids.len() {
+    let id = ids[g];
+    if (id > 0 && id <= most) {
+      out = out.with(2 * id, (g >> 8) as u8).with(2 * id + 1, (g & 255) as u8);
+    }
+  }
+  return out;
+}
+
+// Whether the simple font `dict` uses the characters of its encoding to
+// find its glyphs, and the cost of the read.
+function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (boolean, i64) {
+  let (flags, first) = d.get_with_cost(descriptor, "Flags");
+  let (encoding, second) = d.get_with_cost(dict, "Encoding");
+  let name = read.name_of(encoding);
+  return ((read.int_of(flags, 0) & 32) != 0 || name == "WinAnsiEncoding" || name == "MacRomanEncoding", first + second);
+}
+
+// The bytes of the `CIDToGIDMap` stream of the font `below`, and the cost
+// of the read. A font with no such stream has no bytes.
+function map_of(d: read.Document, below: pdf.Object): (u8[], i64) {
+  let search = read.entry_count(below);
+  let pdf.Ref(number) = read.get(below, "CIDToGIDMap") else {
+    return ([], search);
+  };
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  if let Ok(data) = stream {
+    return (data.bytes, search + cost);
+  }
+  return ([], search + cost);
+}
+
+// The composite font `f` of the dictionary `dict` with its program, and
+// `budget` less the cost of the read.
+function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget: i64): (Face, i64) {
+  let (below, first) = font.below_of(d, dict);
+  let (descriptor, second) = d.get_with_cost(below, "FontDescriptor");
+  let (program, third) = program_of(d, descriptor);
+  if let Some(p) = program {
+    if (p.cff_is_cid()) {
+      return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
+    }
+  }
+  let (map, fourth) = map_of(d, below);
+  return (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth);
+}
+
+// The font of the dictionary `dict`, and `budget` less the cost of the
+// read. A font that the budget does not have has no program.
+function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
+  let (f, left) = font.font_of(d, dict, budget);
+  if (left < 0i64) {
+    return (no_program(f), left);
+  }
+  if (f.composite) {
+    return composite_face(d, dict, f, left);
+  }
+  let (descriptor, first) = d.get_with_cost(dict, "FontDescriptor");
+  let (program, second) = program_of(d, descriptor);
+  let Some(p) = program else {
+    return (no_program(f), left - first - second);
+  };
+  if (p.cff.top >= 0) {
+    let glyphs = cff_glyphs_of(p, f);
+    return (Face { font: f, program: Some(p), glyphs: glyphs, map: [] }, left - first - second - GLYPHS);
+  }
+  let (named, third) = is_named(d, dict, descriptor);
+  let glyphs = glyphs_of(p, f, named);
+  return (Face { font: f, program: Some(p), glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);
+}
+
+// The glyph of the code `code` in `c`, or 0 for a code with no glyph.
+function (c: Face) glyph(code: i64): i32 {
+  if (code < 0i64 || code > 65535i64) {
+    return 0;
+  }
+  let k = code as i32;
+  if (!c.font.composite) {
+    return if (k < c.glyphs.len()) { c.glyphs[k] } else { 0 };
+  }
+  if (!c.font.identity) {
+    return 0;
+  }
+  if (c.map.len() == 0) {
+    return k;
+  }
+  return if (2 * k + 1 < c.map.len()) { c.map[2 * k] as i32 << 8 | c.map[2 * k + 1] as i32 } else { 0 };
+}
+```
+
+### Glyph masks
+
+Most text is upright and small, and a page shows each glyph of a font many times. The module keeps the mask of such a glyph. A later paint of the glyph copies the mask into the picture, which is much less work than a fill of its outline. The masks of a font at one size are a *strike*, and the fonts of a document have 32 strikes at most.
+
+The module takes a strike out of the fonts while an operator shows its strings, and puts it back after. Thus a new mask does not copy the strike.
+
+The origin of a glyph is at some part of a pixel. The module moves the origin to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down. A strike has one mask of a glyph for each such place.
+
+A strike finds a mask with a hash table. The table has two times the entries that a strike can have masks, so a search always finds an empty entry.
+
+```fern
+<<glyph masks>>=
+// The places of the origin of a glyph in a pixel: across, and down.
+const ACROSS: i32 = 8;
+
+const DOWN: i32 = 4;
+
+// The most pixels from the origin of a glyph to a side of its mask.
+const REACH: i32 = 128;
+
+// The most pixels of the em of a font whose glyphs have masks.
+const LARGEST: f64 = 64.0;
+
+// The count of the entries of the hash table of a strike, the most masks
+// of a strike, and the most bytes of those masks.
+const SLOTS: i32 = 4096;
+
+const MASKS: i32 = 2048;
+
+const BYTES: i32 = 1048576;
+
+// The most strikes of the fonts of a document.
+const STRIKES: i32 = 32;
+
+// The masks of the glyphs of the font `face` at one size. `a` and `d`
+// are the scales from the units of the font program to pixels. An entry
+// of `slots` is 0, or 1 more than an index in `keys` and `masks`. A key
+// has the glyph and the place of its origin in a pixel. The place of a
+// mask is from the pixel of the origin.
+struct Strike { face: i32, a: f64, d: f64, slots: i32[], keys: i32[], masks: vector.Mask[], bytes: i32 }
+
+// A strike with no mask.
+function strike(face: i32, a: f64, d: f64): Strike {
+  return Strike { face: face, a: a, d: d, slots: [], keys: [], masks: [], bytes: 0 };
+}
+
+@inline
+function slot_of(key: i32): i32 {
+  return key * 73 + (key >> 5) * 151 & SLOTS - 1;
+}
+
+// The index of the mask of `key` in `s`, or -1.
+function (s: Strike) find(key: i32): i32 {
+  if (s.slots.len() == 0) {
+    return -1;
+  }
+  let at = slot_of(key);
+  for probe in 0..SLOTS {
+    let k = s.slots[at];
+    if (k == 0) {
+      return -1;
+    }
+    if (s.keys[k - 1] == key) {
+      return k - 1;
+    }
+    at = at + 1 & SLOTS - 1;
+  }
+  return -1;
+}
+
+// `s` with the mask `m` for `key`, as its last mask. A strike with no
+// more room starts again with no mask.
+function (own s: Strike) with_mask(key: i32, m: vector.Mask): Strike {
+  let Strike { face, a, d, slots, keys, masks, bytes } = s;
+  let size = m.coverage.len();
+  if (slots.len() == 0 || keys.len() >= MASKS || bytes + size > BYTES) {
+    slots = __alloc_i32(SLOTS);
+    keys = [];
+    masks = [];
+    bytes = 0;
+  }
+  let at = slot_of(key);
+  while (slots[at] != 0) {
+    at = at + 1 & SLOTS - 1;
+  }
+  return Strike { face: face, a: a, d: d, slots: slots.with(at, keys.len() + 1), keys: keys.append(key), masks: masks.append(m), bytes: bytes + size };
+}
+
+// The index of the strike of the font `face` with the scales `a` and
+// `d` in `strikes`, or -1.
+function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
+  for k in 0..strikes.len() {
+    if (strikes[k].face == face && strikes[k].a == a && strikes[k].d == d) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The strike `fresh` and `known` with no mask in its place, with the
+// index of that place. The strike takes the place of the strike at `k`
+// that has its font and its scales. For `k` below 0, it is a new strike,
+// or it takes the place of the oldest strike.
+function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i32) {
+  let Fonts { numbers, faces, strikes, turn } = known;
+  let none = strike(fresh.face, fresh.a, fresh.d);
+  if (k >= 0) {
+    let found = strikes[k];
+    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn }, k);
+  }
+  if (strikes.len() < STRIKES) {
+    let at = strikes.len();
+    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn }, at);
+  }
+  let at = turn % STRIKES;
+  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1 }, at);
+}
+
+// The mask of the glyph `g` of `p` in a strike with the scales `a` and
+// `d`. The origin of the glyph is at the place (px, py) of a pixel. A
+// glyph that is more than `REACH` pixels from its origin gives `None`.
+// Also the part of the budget that the outline uses.
+function glyph_mask(p: truetype.Font, g: i32, a: f64, d: f64, px: i32, py: i32): (Option[vector.Mask], i64) {
+  let outline = p.path(g);
+  let cost = outline.verbs.len() as i64 * EDGE;
+  let placed = outline.transformed(vector.Matrix { a: a, b: 0.0, c: 0.0, d: d, e: px as f64 / (ACROSS as f64), f: py as f64 / (DOWN as f64) });
+  let Some(b) = placed.bounds() else {
+    return (Some(vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] }), cost);
+  };
+  let reach = REACH as f64;
+  if (b.left >= -reach && b.top >= -reach && b.right <= reach && b.bottom <= reach) {
+    let m = vector.fill(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH });
+    return (Some(m), cost);
+  }
+  return (None, cost);
+}
+
+// `out` with the colour `c` over the pixels of the mask `m`, moved by
+// (x, y). A paint changes only the pixels in `within`, which is the
+// rectangle of `clip`. The picture has `w` pixels in a row.
+function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: vector.Region, clip: Clip, c: Color): u8[] {
+  let left = m.left + x;
+  let top = m.top + y;
+  let last_row = (within.top + within.height - top).min(m.height);
+  let last_col = (within.left + within.width - left).min(m.width);
+  for row in (within.top - top).max(0)..last_row {
+    for col in (within.left - left).max(0)..last_col {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let a = (cover * clip_at(clip, left + col, top + row) + 127) / 255;
+        out = over(out, 4 * ((top + row) * w + left + col), c, a);
+      }
+    }
+  }
+  return out;
+}
+
+// The pixel of the place `q`, which is a count of `parts` of a pixel, and
+// the part of that pixel.
+@inline
+function split(q: i32, parts: i32): (i32, i32) {
+  let part = (q % parts + parts) % parts;
+  return ((q - part) / parts, part);
+}
+```
+
 ### Paints
 
 A *run* is the state of the module while it paints one page. `paint` gives the pixels of a mask their colour, and it takes the cost of the mask from the budget. The cost is in proportion to the rectangle of the mask, because `painted` looks at each pixel of that rectangle.
@@ -593,14 +1088,15 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 ```fern
 <<paints>>=
 // The parts of the resources that the content names.
-struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object }
+struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object, fonts: pdf.Object }
 
 // The scope of the resources `resources`, and the cost of the read.
 function scope_of(d: read.Document, resources: pdf.Object): (Scope, i64) {
   let (objects, first) = d.get_with_cost(resources, "XObject");
   let (spaces, second) = d.get_with_cost(resources, "ColorSpace");
   let (states, third) = d.get_with_cost(resources, "ExtGState");
-  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states }, first + second + third);
+  let (fonts, fourth) = d.get_with_cost(resources, "Font");
+  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts }, first + second + third + fourth);
 }
 
 // The state of the module while it paints the content of one page.
@@ -619,6 +1115,13 @@ struct Run {
   // The forms that the module is in.
   forms: i32[],
   budget: i64,
+  // The text matrix, and the text matrix at the start of the line.
+  text: vector.Matrix,
+  line: vector.Matrix,
+  // The glyphs of a text object that go into the clip at its end. Their
+  // points are pixels.
+  letters: vector.Path,
+  known: Fonts,
 }
 
 // The part of the budget that the mask `m` uses: 1 for each 16 pixels of
@@ -633,16 +1136,16 @@ const EDGE: i64 = 16i64;
 
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
-  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known });
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
 function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let cost = cost_of(m);
   let next = painted(out, w, m, g.clip, c, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
 }
 
 // `r` after a fill of `path` with the rule `rule`.
@@ -719,6 +1222,1112 @@ function (own r: Run) shown(name: string): Run {
 }
 ```
 
+### Text
+
+A text object is the content from `BT` to `ET`. The *text matrix* takes the units of the text to the units of the content. Each glyph moves that matrix by the width of the glyph. The module makes one path from the glyphs of each string, in the units of the content. It then fills or strokes that path as it does each other path.
+
+The text render mode tells what a string does: fill, stroke, the two, or nothing. The modes from 4 also add the glyphs to a path that becomes a clip at the end of the text object.
+
+```fern
+<<text>>=
+// The object number of the reference `o`, or -1.
+function number_of(o: pdf.Object): i32 {
+  if let pdf.Ref(number) = o {
+    return number;
+  }
+  return -1;
+}
+
+// `r` with the font `name` of its resources in its fonts, and the index
+// of that font. A name with no font gives the index 0.
+function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
+  let value = read.get(r.scope.fonts, name);
+  let number = number_of(value);
+  let search = read.entry_count(r.scope.fonts) + r.known.numbers.len() as i64;
+  if (number >= 0) {
+    for k in 0..r.known.numbers.len() {
+      if (r.known.numbers[k] == number) {
+        return (Run { ...r, budget: r.budget - search }, k);
+      }
+    }
+  }
+  let (dict, cost) = d.resolved_with_cost(value);
+  let pdf.Dict(_) = dict else {
+    return (Run { ...r, budget: r.budget - search - cost }, 0);
+  };
+  let (face, left) = face_of(d, dict, r.budget - search - cost);
+  let slot = r.known.faces.len();
+  return (Run { ...r, known: Fonts { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
+}
+
+// `r` with the text state `style`.
+function (own r: Run) with_style(style: Style): Run {
+  return Run { ...r, g: Graphics { ...r.g, style: style } };
+}
+
+// `r` after `Tf` sets the font `name` and the size `size`.
+function (own r: Run) with_face(d: read.Document, name: string, size: f64): Run {
+  let (next, slot) = r.loaded(d, name);
+  let style = Style { ...next.g.style, face: slot, size: size };
+  return next.with_style(style);
+}
+
+// The text state `s` after the operator `name` sets one of its numbers
+// to `n`.
+function (s: Style) with_number(name: string, n: f64): Style {
+  if (name == "Tc") {
+    return Style { ...s, spacing: n };
+  }
+  if (name == "Tw") {
+    return Style { ...s, word: n };
+  }
+  if (name == "Tz") {
+    return Style { ...s, scale: n * 0.01 };
+  }
+  if (name == "TL") {
+    return Style { ...s, leading: n };
+  }
+  if (name == "Ts") {
+    return Style { ...s, rise: n };
+  }
+  return Style { ...s, mode: if (n >= 0.0 && n < 8.0) { n as i32 } else { 0 } };
+}
+
+// `r` with the start of a new line at (x, y) from the start of the line
+// before.
+function (own r: Run) lined(x: f64, y: f64): Run {
+  let m = vector.translation(x, y).then(r.line);
+  return Run { ...r, text: m, line: m };
+}
+
+// `r` after an operator that moves the text.
+function (own r: Run) placed(op: read.Operation): Run {
+  let name = op.operator;
+  if (name == "Td") {
+    return r.lined(operand(op, 0), operand(op, 1));
+  }
+  if (name == "TD") {
+    let style = Style { ...r.g.style, leading: -operand(op, 1) };
+    return r.with_style(style).lined(operand(op, 0), operand(op, 1));
+  }
+  if (name == "Tm") {
+    let m = vector.Matrix { a: operand(op, 0), b: operand(op, 1), c: operand(op, 2), d: operand(op, 3), e: operand(op, 4), f: operand(op, 5) };
+    return Run { ...r, text: m, line: m };
+  }
+  let leading = r.g.style.leading;
+  return r.lined(0.0, -leading);
+}
+
+// What stays the same while one operator shows its strings. `stamps` is
+// true when the module paints each glyph from the masks of a strike.
+// `within` is the rectangle of `clip`, and `matrix` takes the units of
+// the content to pixels.
+struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
+
+// The glyphs of the strings of one operator: the text matrix after the
+// last glyph, and the part of the budget that they use. `path` has the
+// glyphs in the units of the content, for text that the module does not
+// stamp. `out` has the pixels of the picture and `strike` has the masks,
+// for text that it stamps.
+struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike }
+
+// The part of an em from the origin of a glyph of a vertical font down to
+// its baseline.
+const ABOVE: f64 = 0.88;
+
+// The matrix from the units of the program of `c` to the units of the
+// text, for a glyph with the width `w`.
+function shape_of(c: Face, t: Style, upem: i32, w: f64): vector.Matrix {
+  let unit = 1.0 / (upem as f64);
+  if (c.font.vertical) {
+    return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: -0.5 * w * t.size * t.scale, f: t.rise - ABOVE * t.size };
+  }
+  return vector.Matrix { a: t.size * t.scale * unit, b: 0.0, c: 0.0, d: t.size * unit, e: 0.0, f: t.rise };
+}
+
+// The move of the text after a glyph with the width `w`. `word` is the
+// word spacing for that glyph.
+function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
+  if (c.font.vertical) {
+    return vector.translation(0.0, t.spacing + word - t.size);
+  }
+  return vector.translation((w * t.size + t.spacing + word) * t.scale, 0.0);
+}
+
+// `s` with the outline of the glyph `g` of `p` in its path. `m` takes the
+// units of the program to the units of the content.
+function (own s: Shown) with_outline(p: truetype.Font, g: i32, m: vector.Matrix): Shown {
+  let Shown { path, text, cost, out, strike } = s;
+  let outline = p.path(g);
+  return Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike };
+}
+
+// The most pixels from the picture to the origin of a glyph that the
+// module stamps.
+const FAR: f64 = 1000000.0;
+
+// `s` after a stamp of the glyph `g` of `p`. `m` takes the units of the
+// program to pixels. A glyph with no mask in the strike gets one. A glyph
+// that is too large for a mask is a fill of its outline.
+function (own s: Shown) with_stamp(p: truetype.Font, g: i32, m: vector.Matrix, ink: Ink): Shown {
+  if (!(m.e.abs() < FAR && m.f.abs() < FAR)) {
+    return s;
+  }
+  let Shown { path, text, cost, out, strike } = s;
+  let (x, px) = split((m.e * (ACROSS as f64)).round() as i32, ACROSS);
+  let (y, py) = split((m.f * (DOWN as f64)).round() as i32, DOWN);
+  let key = g * (ACROSS * DOWN) + py * ACROSS + px;
+  let k = strike.find(key);
+  if (k < 0) {
+    let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py);
+    cost += more;
+    if let Some(mask) = made {
+      strike = strike.with_mask(key, mask);
+      k = strike.keys.len() - 1;
+    } else {
+      let whole = vector.fill(p.path(g).transformed(m), vector.NonZero, ink.within);
+      cost += cost_of(whole);
+      out = painted(out, ink.w, whole, ink.clip, ink.color, 255);
+    }
+  }
+  if (k >= 0) {
+    let mask = strike.masks[k];
+    cost += mask.coverage.len() as i64 / 16i64;
+    out = stamped(out, ink.w, mask, x, y, ink.within, ink.clip, ink.color);
+  }
+  return Shown { path: path, text: text, cost: cost, out: out, strike: strike };
+}
+
+// `s` after the code `code` of `n` bytes in the font `c`. Each glyph
+// uses 1 of the budget. A new outline uses 16 more for each of its verbs,
+// and a stamp uses 1 more for each 16 pixels of its mask.
+function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64): Shown {
+  let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
+  let g = c.glyph(code);
+  if let Some(p) = c.program {
+    if (g > 0 && t.mode != 3) {
+      let shape = shape_of(c, t, p.units_per_em, w).then(s.text);
+      s = if (ink.stamps) { s.with_stamp(p, g, shape.then(ink.matrix), ink) } else { s.with_outline(p, g, shape) };
+    }
+  }
+  let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
+  let Shown { path, text, cost, out, strike } = s;
+  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike };
+}
+
+// `s` after the string `b` in the font `c`. The string stops when its
+// cost is more than `most`.
+function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: i64): Shown {
+  let at = 0;
+  while (at < b.len() && s.cost <= most) {
+    let n = if (c.font.composite) { c.font.length_at(b, at) } else { 1 };
+    s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]));
+    at += n;
+  }
+  return s;
+}
+
+// `r` after a paint of the glyphs `path` in the text render mode `mode`.
+function (own r: Run) inked(path: vector.Path, mode: i32): Run {
+  if (path.verbs.len() == 0) {
+    return r;
+  }
+  if (mode % 2 == 0) {
+    r = r.filled(path, vector.NonZero);
+  }
+  if (mode % 4 == 1 || mode % 4 == 2) {
+    r = r.stroked(path);
+  }
+  if (mode >= 4) {
+    let before = r.letters;
+    let m = r.g.matrix;
+    r = Run { ...r, letters: vector.path() };
+    r = Run { ...r, letters: before.with_path(path, m) };
+  }
+  return r;
+}
+
+// The pixels of `r` and the strike for the text state of `r`, with `r`
+// that has no pixel and no mask in that strike. Also the index of the
+// strike in the fonts of `r`. `k` and `fresh` are as in `lent_strike`.
+function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let (strike, rest, at) = lent_strike(known, k, fresh);
+  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest }, at);
+}
+
+// `r` with the pixels `out`, and with the strike `s` at the index `k` of
+// its strikes.
+function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32): Run {
+  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Fonts { numbers, faces, strikes, turn } = known;
+  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn };
+  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest };
+}
+
+// How `r` paints text of the font `c` in the text state `t`. The module
+// stamps upright text that a fill paints with no alpha, when its em is
+// `LARGEST` pixels at most. For such text, the result also has an empty
+// strike. Its last part is the index of the strike with the same scales
+// in the fonts, or -1.
+function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
+  let ink = Ink { stamps: false, w: r.w, within: region_of(r.g.clip, r.w, r.h), clip: r.g.clip, color: r.g.fill, matrix: r.g.matrix };
+  let none = strike(t.face, 0.0, 0.0);
+  let Some(p) = c.program else {
+    return (ink, none, -1);
+  };
+  if (t.mode != 0 || r.g.fill.none || r.g.fill_alpha != 255) {
+    return (ink, none, -1);
+  }
+  let m = shape_of(c, t, p.units_per_em, 0.0).then(r.text).then(r.g.matrix);
+  let em = p.units_per_em as f64;
+  if (m.b == 0.0 && m.c == 0.0 && m.a.abs() * em <= LARGEST && m.d.abs() * em <= LARGEST) {
+    return (Ink { ...ink, stamps: true }, strike(t.face, m.a, m.d), strike_at(r.known.strikes, t.face, m.a, m.d));
+  }
+  return (ink, none, -1);
+}
+
+// `r` after it shows `items`: each string, and each number that moves
+// the text back by a part of 1000 of the font size.
+function (own r: Run) lettered(items: [pdf.Object]): Run {
+  let t = r.g.style;
+  let c = r.known.faces[t.face];
+  let (ink, fresh, found) = r.ink_of(c, t);
+  let pixels: u8[] = [];
+  let masks = fresh;
+  let index = found;
+  if (ink.stamps) {
+    let (lent, strike, rest, at) = r.lent(found, fresh);
+    pixels = lent;
+    masks = strike;
+    r = rest;
+    index = at;
+  }
+  let s = Shown { path: vector.path(), text: r.text, cost: 0i64, out: pixels, strike: masks };
+  for item in items {
+    if let pdf.Text(b) = item {
+      s = s.with_string(c, t, ink, b, r.budget);
+    } else {
+      let back = read.real(item) * 0.001 * t.size;
+      let move = if (c.font.vertical) { vector.translation(0.0, -back) } else { vector.translation(-back * t.scale, 0.0) };
+      s = Shown { ...s, text: move.then(s.text) };
+    }
+  }
+  let Shown { path, text, cost, out, strike: after } = s;
+  r = Run { ...r, text: text, budget: r.budget - cost };
+  if (ink.stamps) {
+    return r.with_stamps(out, after, index);
+  }
+  return r.inked(path, t.mode);
+}
+
+// `r` after an operator that shows text.
+function (own r: Run) written(op: read.Operation): Run {
+  let name = op.operator;
+  if (name == "\"") {
+    let style = r.g.style.with_number("Tw", operand(op, 0)).with_number("Tc", operand(op, 1));
+    r = r.with_style(style);
+  }
+  if (name == "'" || name == "\"") {
+    let leading = r.g.style.leading;
+    r = r.lined(0.0, -leading);
+  }
+  let last = op.operands[op.operands.len() - 1];
+  if let pdf.List(items) = last {
+    return r.lettered(items);
+  }
+  return r.lettered([last]);
+}
+
+// `r` at the end of a text object. The glyphs of the clip modes go into
+// the clip.
+function (own r: Run) ended(): Run {
+  let letters = r.letters;
+  if (letters.verbs.len() == 0) {
+    return r;
+  }
+  let rest = Run { ...r, letters: vector.path() };
+  return rest.clipped(letters, vector.NonZero);
+}
+
+const SHOWS: string[] = ["Tj", "TJ", "'", "\""];
+
+const MOVES: string[] = ["Td", "TD", "Tm", "T*"];
+
+const STYLES: string[] = ["Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
+
+// Whether `name` is an operator of text.
+function is_text(name: string): boolean {
+  return SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf";
+}
+
+// `r` after the operator of text `op`.
+function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
+  let name = op.operator;
+  if (SHOWS.contains(name)) {
+    return r.written(op);
+  }
+  if (MOVES.contains(name)) {
+    return r.placed(op);
+  }
+  if (STYLES.contains(name)) {
+    let style = r.g.style.with_number(name, operand(op, 0));
+    return r.with_style(style);
+  }
+  if (name == "Tf") {
+    return r.with_face(d, read.name_of(op.operands[0]), operand(op, 1));
+  }
+  if (name == "BT") {
+    return Run { ...r, text: vector.identity(), line: vector.identity(), letters: vector.path() };
+  }
+  return r.ended();
+}
+```
+
+### Images
+
+An image is a rectangle of *samples*. The dictionary of the image gives the count of its columns and of its rows, the bits of each number, and the colour space. The module reads the samples into bytes: one byte for each sample of a gray image, and three bytes for each sample of each other image. It also keeps one byte of alpha for each sample when the image has a mask.
+
+The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
+
+```fern
+<<images>>=
+// The most samples of an image that the module reads.
+const SAMPLES: i64 = 67108864i64;
+
+// The samples of an image, row after row from its top. `data` has
+// `parts` bytes for each sample: one gray level, or a red, a green and a
+// blue. A stencil has 0 parts, and it paints the colour of the fill.
+// `alpha` has one byte for each sample, and it is empty when each sample
+// is opaque.
+struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[] }
+
+@inline
+function no_samples(): Samples {
+  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [] };
+}
+
+// What the dictionary of an image gives. `parts` is the count of the
+// numbers of a sample, and `key` has the ranges of a colour key mask.
+struct Header { width: i32, height: i32, bits: i32, stencil: boolean, space: Space, parts: i32, decode: f64[], key: f64[] }
+
+// The count of the numbers of a colour in the space `s`, or 0.
+function parts_of(s: Space): i32 {
+  if (s.kind == INDEXED) {
+    return 1;
+  }
+  return if (s.kind == GRAY || s.kind == RGB || s.kind == CMYK) { s.kind } else { 0 };
+}
+
+function is_true(o: pdf.Object): boolean {
+  if let pdf.Bool(b) = o {
+    return b;
+  }
+  return false;
+}
+
+// The colour space `o` of an image, and the cost of the read. A name
+// that is not a family is a name of `spaces`.
+function image_space(d: read.Document, o: pdf.Object, spaces: pdf.Object): (Space, i64) {
+  if let pdf.Name(name) = o {
+    return space_named(d, spaces, name);
+  }
+  return space_in(d, o, 0);
+}
+
+// The header of the image dictionary `dict`, and the cost of the read.
+// `spaces` has the colour spaces that an inline image can name.
+function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Header, i64) {
+  let (width, first) = d.get_with_cost(dict, "Width");
+  let (height, second) = d.get_with_cost(dict, "Height");
+  let (bits, third) = d.get_with_cost(dict, "BitsPerComponent");
+  let (mask, fourth) = d.get_with_cost(dict, "ImageMask");
+  let (decode, fifth) = numbers_of(d, read.get(dict, "Decode"));
+  let (key, sixth) = numbers_of(d, read.get(dict, "Mask"));
+  let stencil = is_true(mask);
+  let (space, seventh) = if (stencil) { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
+  let h = Header {
+    width: read.int_of(width, 0),
+    height: read.int_of(height, 0),
+    bits: if (stencil) { 1 } else { read.int_of(bits, 0) },
+    stencil: stencil,
+    space: space,
+    parts: parts_of(space),
+    decode: decode,
+    key: key,
+  };
+  return (h, first + second + third + fourth + fifth + sixth + seventh);
+}
+
+// The count of the bytes of a row of the image `h`.
+@inline
+function (h: Header) stride(): i64 {
+  return (h.width as i64 * (h.parts as i64) * (h.bits as i64) + 7i64) / 8i64;
+}
+
+// Whether the module reads the samples of an image with the header `h`.
+function (h: Header) is_read(): boolean {
+  let bits = h.bits;
+  if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
+    return false;
+  }
+  if (h.width < 1 || h.height < 1 || h.parts < 1) {
+    return false;
+  }
+  return h.width as i64 * (h.height as i64) <= SAMPLES && h.stride() * (h.height as i64) <= read.LIMIT as i64;
+}
+
+// The value of the part `i` of the row of samples that starts at the byte
+// `row` of `b`. Each part has `bits` bits. A part of 16 bits gives its
+// high byte.
+@inline
+function part_at(b: [u8], row: i32, i: i32, bits: i32): i32 {
+  if (bits == 8) {
+    return b[row + i] as i32;
+  }
+  if (bits == 16) {
+    return b[row + 2 * i] as i32;
+  }
+  let bit = i * bits;
+  return b[row + (bit >> 3)] as i32 >> 8 - bits - (bit & 7) & (1 << bits) - 1;
+}
+
+// The count of the values of a part of `bits` bits.
+@inline
+function span(bits: i32): i32 {
+  return if (bits >= 8) { 256 } else { 1 << bits };
+}
+
+// The number of each value of the part `k` of a sample of `h`. The
+// `Decode` array gives the number of the least value and of the largest
+// value. They are 0 and `most` in an image with no such array.
+function numbers_in(h: Header, k: i32, most: f64): f64[] {
+  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (0.0, most) };
+  let n = span(h.bits);
+  let out: f64[] = [];
+  for v in 0..n {
+    out = out.append(lo + (hi - lo) * (v as f64) / ((n - 1) as f64));
+  }
+  return out;
+}
+
+// The level of each value of the part `k` of a sample of `h`.
+function levels_in(h: Header, k: i32): u8[] {
+  let out: u8[] = [];
+  for x in numbers_in(h, k, 1.0) {
+    out = out.append(level(x) as u8);
+  }
+  return out;
+}
+
+// One byte for each sample of the gray image `h` with the bytes `b`.
+function gray_levels(h: Header, b: u8[]): u8[] {
+  if (h.bits == 8 && h.decode.len() == 0) {
+    return if (b.len() == h.width * h.height) { b } else { b.take(h.width * h.height) };
+  }
+  let levels = levels_in(h, 0);
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      out = out.with(y * h.width + x, levels[part_at(b, y * stride, x, h.bits)]);
+    }
+  }
+  return out;
+}
+
+// The colours of the RGB image `h` with the bytes `b`.
+function rgb_samples(h: Header, b: u8[]): u8[] {
+  let count = 3 * h.width * h.height;
+  if (h.bits == 8 && h.decode.len() == 0) {
+    return if (b.len() == count) { b } else { b.take(count) };
+  }
+  let (red, green, blue) = (levels_in(h, 0), levels_in(h, 1), levels_in(h, 2));
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(count);
+  for y in 0..h.height {
+    let row = y * stride;
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      out = out.with(at, red[part_at(b, row, 3 * x, h.bits)]).with(at + 1, green[part_at(b, row, 3 * x + 1, h.bits)]).with(at + 2, blue[part_at(b, row, 3 * x + 2, h.bits)]);
+    }
+  }
+  return out;
+}
+
+// The colours of the CMYK image `h` with the bytes `b`.
+function cmyk_samples(h: Header, b: [u8]): u8[] {
+  let (cyan, magenta, yellow, key) = (numbers_in(h, 0, 1.0), numbers_in(h, 1, 1.0), numbers_in(h, 2, 1.0), numbers_in(h, 3, 1.0));
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for y in 0..h.height {
+    let row = y * stride;
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      let k = key[part_at(b, row, 4 * x + 3, h.bits)];
+      let (r, g, bl) = (ink(cyan[part_at(b, row, 4 * x, h.bits)], k), ink(magenta[part_at(b, row, 4 * x + 1, h.bits)], k), ink(yellow[part_at(b, row, 4 * x + 2, h.bits)], k));
+      out = out.with(at, r as u8).with(at + 1, g as u8).with(at + 2, bl as u8);
+    }
+  }
+  return out;
+}
+
+// The colours of the image `h` with an `Indexed` space and the bytes `b`.
+function indexed_samples(h: Header, b: [u8]): u8[] {
+  let table: u8[] = [];
+  for x in numbers_in(h, 0, (span(h.bits) - 1) as f64) {
+    let c = indexed(h.space, if (x >= 0.0 && x < 256.0) { x as i32 } else { 0 });
+    table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
+  }
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      let v = 3 * part_at(b, y * stride, x, h.bits);
+      out = out.with(at, table[v]).with(at + 1, table[v + 1]).with(at + 2, table[v + 2]);
+    }
+  }
+  return out;
+}
+
+// The colours of the image `h` with the bytes `b`: three bytes for each
+// sample.
+function colors_of(h: Header, b: u8[]): u8[] {
+  if (h.space.kind == RGB) {
+    return rgb_samples(h, b);
+  }
+  return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
+}
+
+// The alpha of each sample of the stencil `h` with the bytes `b`. A
+// sample of 0 paints, or a sample of 1 when the `Decode` array is [1 0].
+function stencil_alpha(h: Header, b: [u8]): u8[] {
+  let paints = if (h.decode.len() >= 2 && h.decode[0] > h.decode[1]) { 1 } else { 0 };
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      if (part_at(b, y * stride, x, 1) == paints) {
+        out = out.with(y * h.width + x, 255u8);
+      }
+    }
+  }
+  return out;
+}
+
+// Whether each part of the sample `x` of the row at `row` is in its range
+// of the colour key of `h`.
+function is_keyed(h: Header, b: [u8], row: i32, x: i32): boolean {
+  let scale = if (h.bits == 16) { 256.0 } else { 1.0 };
+  for k in 0..h.parts {
+    let v = part_at(b, row, h.parts * x + k, h.bits) as f64;
+    if (v < (h.key[2 * k] / scale).floor() || v > (h.key[2 * k + 1] / scale).floor()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The alpha of each sample of the image `h` with a colour key mask. A
+// sample in the ranges of the key is not opaque. An image with no such
+// mask has no alpha.
+function key_alpha(h: Header, b: [u8]): u8[] {
+  if (h.key.len() < 2 * h.parts) {
+    return [];
+  }
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      if (!is_keyed(h, b, y * stride, x)) {
+        out = out.with(y * h.width + x, 255u8);
+      }
+    }
+  }
+  return out;
+}
+
+// The samples of the JPEG file `b`, with `parts` bytes for each sample.
+function jpeg_samples(b: [u8], parts: i32): Samples {
+  let Ok(image) = jpeg.decode_image_limit(b, SAMPLES) else {
+    return no_samples();
+  };
+  let count = image.width * image.height;
+  let data = __alloc_u8(parts * count);
+  if (parts == 1) {
+    for i in 0..count {
+      data = data.with(i, image.pixels[4 * i]);
+    }
+  } else {
+    for i in 0..count {
+      data = data.with(3 * i, image.pixels[4 * i]).with(3 * i + 1, image.pixels[4 * i + 1]).with(3 * i + 2, image.pixels[4 * i + 2]);
+    }
+  }
+  return Samples { width: image.width, height: image.height, parts: parts, data: data, alpha: [] };
+}
+
+// The samples of the data `data` of an image with the header `h`. Data
+// that stops early has samples of 0 after its end.
+function samples_of(h: Header, data: read.Data): Samples {
+  if (data.codec == "DCTDecode") {
+    return jpeg_samples(data.bytes, if (h.space.kind == GRAY) { 1 } else { 3 });
+  }
+  if (data.codec != "") {
+    return no_samples();
+  }
+  let need = (h.stride() * (h.height as i64)) as i32;
+  let b = if (data.bytes.len() < need) { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
+  if (h.stencil) {
+    return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b) };
+  }
+  let alpha = key_alpha(h, b);
+  if (h.space.kind == GRAY) {
+    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
+  }
+  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
+}
+
+// The samples of the image stream `number` with the dictionary `dict`,
+// and the cost of the read. An image with more samples than `budget` is
+// not read, and its cost is more than `budget`.
+function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+  let (h, first) = header_of(d, dict, pdf.Null);
+  if (!h.is_read()) {
+    return (no_samples(), first);
+  }
+  let work = h.width as i64 * (h.height as i64);
+  if (first + work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  let (stream, second) = d.stream_with_cost(number, d.limit);
+  let Ok(data) = stream else {
+    return (no_samples(), first + second);
+  };
+  return (samples_of(h, data), first + second + work);
+}
+
+// The samples of the inline image with the keys `keys` and the bytes
+// `bytes`, and the cost of the read. `spaces` has the colour spaces of the
+// resources. An image with more samples than `budget` is not read, and
+// its cost is more than `budget`.
+function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.Object, budget: i64): (Samples, i64) {
+  let dict = read.image_dict(keys);
+  let (h, first) = header_of(d, dict, spaces);
+  if (!h.is_read()) {
+    return (no_samples(), first);
+  }
+  let work = h.width as i64 * (h.height as i64);
+  if (first + work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  let (stream, second) = d.image_data(dict, bytes, d.limit);
+  let Ok(data) = stream else {
+    return (no_samples(), first + second);
+  };
+  return (samples_of(h, data), first + second + work);
+}
+
+// The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of
+// `width` by `height` samples. Each new sample is the nearest old sample.
+function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): u8[] {
+  if (w == width && h == height) {
+    return plane;
+  }
+  let out = __alloc_u8(n * width * height);
+  for y in 0..height {
+    let from = (2 * y + 1) * h / (2 * height);
+    for x in 0..width {
+      let at = n * (from * w + (2 * x + 1) * w / (2 * width));
+      for k in 0..n {
+        out = out.with(n * (y * width + x) + k, plane[at + k]);
+      }
+    }
+  }
+  return out;
+}
+
+// One byte for each sample of the mask `m`: the alpha of a stencil, or
+// the level of a gray image.
+function alpha_of(m: Samples): u8[] {
+  if (m.parts < 3) {
+    return if (m.parts == 0) { m.alpha } else { m.data };
+  }
+  let out = __alloc_u8(m.width * m.height);
+  for i in 0..out.len() {
+    out = out.with(i, m.data[3 * i]);
+  }
+  return out;
+}
+
+// The image `s` with the alpha of the mask `m`. The result has the
+// larger count of columns and the larger count of rows of the two.
+function (s: Samples) with_mask(m: Samples): Samples {
+  let (width, height) = (s.width.max(m.width), s.height.max(m.height));
+  return Samples {
+    width: width,
+    height: height,
+    parts: s.parts,
+    data: resized(s.data, s.parts, s.width, s.height, width, height),
+    alpha: resized(alpha_of(m), 1, m.width, m.height, width, height),
+  };
+}
+
+// The object number of the mask of the image dictionary `dict`, or -1:
+// its soft mask, or else its stencil mask.
+function mask_number(dict: pdf.Object): i32 {
+  if let pdf.Ref(soft) = read.get(dict, "SMask") {
+    return soft;
+  }
+  if let pdf.Ref(stencil) = read.get(dict, "Mask") {
+    return stencil;
+  }
+  return -1;
+}
+
+// The image `s` with the alpha of the mask `m`, and the cost of the
+// work. The two are not put together when the result has more samples
+// than `SAMPLES` or than `budget`: the cost is then more than `budget`.
+function joined(own s: Samples, m: Samples, budget: i64): (Samples, i64) {
+  if (m.width == 0) {
+    return (s, 0i64);
+  }
+  let work = s.width.max(m.width) as i64 * (s.height.max(m.height) as i64);
+  if (work > SAMPLES || work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  return (s.with_mask(m), work);
+}
+
+// The samples of the image stream `number` with its mask, and the cost
+// of the read.
+function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+  let (s, cost) = image_of(d, number, dict, budget);
+  let mask = mask_number(dict);
+  if (s.width == 0 || s.parts == 0 || mask < 0) {
+    return (s, cost);
+  }
+  let (below, second) = d.object_with_cost(mask);
+  let (m, third) = image_of(d, mask, below, budget - cost - second);
+  let spent = cost + second + third;
+  let (both, fourth) = joined(s, m, budget - spent);
+  return (both, spent + fourth);
+}
+
+// `sums` plus the row of `plane` that starts at the byte `row`. The row
+// has `w` samples of `n` bytes, and each `kx` samples add to one sum for
+// each of the `n` bytes.
+function row_summed(own sums: i32[], plane: [u8], row: i32, n: i32, w: i32, kx: i32): i32[] {
+  let full = n * (w / kx);
+  for step in 0..kx {
+    let from = row + n * step;
+    for k in 0..n {
+      let i = k;
+      let at = from + k;
+      while (i < full) {
+        sums = sums.with(i, sums[i] + plane[at] as i32);
+        i += n;
+        at += n * kx;
+      }
+    }
+  }
+  for i in n * w / kx * kx..n * w {
+    let to = full + i % n;
+    sums = sums.with(to, sums[to] + plane[row + i] as i32);
+  }
+  return sums;
+}
+
+// The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
+// for each block of `kx` columns and `ky` rows: the mean of the block.
+function reduced_plane(plane: [u8], n: i32, w: i32, h: i32, kx: i32, ky: i32): u8[] {
+  let (width, height) = ((w + kx - 1) / kx, (h + ky - 1) / ky);
+  let out = __alloc_u8(n * width * height);
+  for y in 0..height {
+    let rows = ky.min(h - y * ky);
+    let sums = __alloc_i32(n * width);
+    for j in 0..rows {
+      sums = row_summed(sums, plane, n * (y * ky + j) * w, n, w, kx);
+    }
+    let (count, to) = (rows * kx, n * y * width);
+    for i in 0..n * (w / kx) {
+      out = out.with(to + i, ((sums[i] + count / 2) / count) as u8);
+    }
+    let last = rows * (w % kx);
+    for i in n * (w / kx)..n * width {
+      out = out.with(to + i, ((sums[i] + last / 2) / last) as u8);
+    }
+  }
+  return out;
+}
+
+// The sums for the sample `x` of one row of blocks: the alpha, and each
+// byte of colour times its alpha. `rows` is the count of the rows of the
+// block, and its first row starts at the sample `at` of `s`.
+function block_sums(s: Samples, at: i32, x: i32, kx: i32, rows: i32): i32[] {
+  let sums = __alloc_i32(s.parts + 1);
+  for j in 0..rows {
+    for step in 0..kx.min(s.width - x * kx) {
+      let i = at + j * s.width + x * kx + step;
+      let a = s.alpha[i] as i32;
+      sums = sums.with(s.parts, sums[s.parts] + a);
+      for k in 0..s.parts {
+        sums = sums.with(k, sums[k] + s.data[s.parts * i + k] as i32 * a);
+      }
+    }
+  }
+  return sums;
+}
+
+// The colours of `s`, which has an alpha, with one sample for each block
+// of `kx` columns and `ky` rows. A sample with more alpha has more of the
+// mean of the block.
+function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
+  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
+  let out = __alloc_u8(s.parts * width * height);
+  for y in 0..height {
+    let rows = ky.min(s.height - y * ky);
+    for x in 0..width {
+      let sums = block_sums(s, y * ky * s.width, x, kx, rows);
+      let all = sums[s.parts];
+      for k in 0..s.parts {
+        out = out.with(s.parts * (y * width + x) + k, (if (all == 0) { 0 } else { (sums[k] + all / 2) / all }) as u8);
+      }
+    }
+  }
+  return out;
+}
+
+// `s` with one sample for each block of `kx` columns and `ky` rows.
+function (s: Samples) reduced(kx: i32, ky: i32): Samples {
+  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
+  if (s.alpha.len() == 0) {
+    return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [] };
+  }
+  let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
+  return Samples { width: width, height: height, parts: s.parts, data: if (s.parts == 0) { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha };
+}
+
+// The count of the samples of one block: the largest power of two that
+// is not more than `ratio`, and 64 at most. `count` is the count of the
+// samples of the image in that direction.
+function block_of(ratio: f64, count: i32): i32 {
+  let k = 1;
+  while (k < 64 && (2 * k) as f64 <= ratio && k < count) {
+    k = 2 * k;
+  }
+  return k;
+}
+
+// `s` with fewer samples: less than two columns and less than two rows
+// for each pixel. `across` and `down` are the counts of the columns and
+// of the rows of `s` for each pixel.
+function shrunk(own s: Samples, across: f64, down: f64): Samples {
+  while (across >= 2.0 && s.width > 1 || down >= 2.0 && s.height > 1) {
+    let (kx, ky) = (block_of(across, s.width), block_of(down, s.height));
+    s = s.reduced(kx, ky);
+    across /= kx as f64;
+    down /= ky as f64;
+  }
+  return s;
+}
+
+// The number of the column of `count` columns at the place `u`. A place
+// outside the image has the nearest column.
+@inline
+function column_at(u: f64, count: i32): i32 {
+  return if (u > 0.0) { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
+}
+
+// How the module finds the sample of a pixel. `to` moves a point of the
+// picture to a column and a row of `s`. `flat` is the colour of a
+// stencil. `taps` is 1 for the sample at the middle of a pixel, and 2 for
+// the mean of four places in the pixel.
+struct Lookup { s: Samples, to: vector.Matrix, flat: Color, taps: i32 }
+
+// The number of the sample of the image of `l` at the point (px, py) of
+// the picture.
+@inline
+function (l: Lookup) at(px: f64, py: f64): i32 {
+  let column = column_at(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
+  return column_at(l.to.b * px + l.to.d * py + l.to.f, l.s.height) * l.s.width + column;
+}
+
+// The colour of the sample `i` of the image of `l`.
+@inline
+function (l: Lookup) color(i: i32): Color {
+  if (l.s.parts == 1) {
+    let v = l.s.data[i] as i32;
+    return Color { r: v, g: v, b: v, none: false };
+  }
+  if (l.s.parts == 0) {
+    return l.flat;
+  }
+  return Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false };
+}
+
+// The alpha of the sample `i` of the image of `l`.
+@inline
+function (l: Lookup) alpha(i: i32): i32 {
+  return if (l.s.alpha.len() == 0) { 255 } else { l.s.alpha[i] as i32 };
+}
+
+// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
+// `d` of the image of `l`, which has an alpha. A sample with more alpha
+// has more of the mean.
+function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
+  let (red, green, blue, all) = (0, 0, 0, 0);
+  for i in [a, b, c, d] {
+    let (color, part) = (l.color(i), l.alpha(i));
+    red += color.r * part;
+    green += color.g * part;
+    blue += color.b * part;
+    all += part;
+  }
+  if (all == 0) {
+    return (black(), 0);
+  }
+  return (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4);
+}
+
+// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
+// `d` of the image of `l`.
+@inline
+function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
+  if (l.s.alpha.len() != 0) {
+    return l.weighted(a, b, c, d);
+  }
+  let data = l.s.data;
+  if (l.s.parts == 1) {
+    let v = (data[a] as i32 + data[b] as i32 + data[c] as i32 + data[d] as i32 + 2) / 4;
+    return (Color { r: v, g: v, b: v, none: false }, 255);
+  }
+  let red = (data[3 * a] as i32 + data[3 * b] as i32 + data[3 * c] as i32 + data[3 * d] as i32 + 2) / 4;
+  let green = (data[3 * a + 1] as i32 + data[3 * b + 1] as i32 + data[3 * c + 1] as i32 + data[3 * d + 1] as i32 + 2) / 4;
+  let blue = (data[3 * a + 2] as i32 + data[3 * b + 2] as i32 + data[3 * c + 2] as i32 + data[3 * d + 2] as i32 + 2) / 4;
+  return (Color { r: red, g: green, b: blue, none: false }, 255);
+}
+
+// The colour and the alpha of the image of `l` at the pixel (x, y).
+function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
+  if (l.taps == 1) {
+    let i = l.at(x as f64 + 0.5, y as f64 + 0.5);
+    return (l.color(i), l.alpha(i));
+  }
+  let (left, top) = (x as f64 + 0.25, y as f64 + 0.25);
+  return l.mean(l.at(left, top), l.at(left + 0.5, top), l.at(left, top + 0.5), l.at(left + 0.5, top + 0.5));
+}
+
+// `out` with the colour `c` over the pixel (x, y), with the alpha `a` of
+// a sample. `cover` is the coverage of the mask at the pixel.
+@inline
+function sampled(own out: u8[], w: i32, x: i32, y: i32, c: Color, a: i32, cover: i32, clip: Clip, alpha: i32): u8[] {
+  if (cover == 255 && alpha == 255 && clip.all) {
+    return over(out, 4 * (y * w + x), c, a);
+  }
+  let part = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
+  return over(out, 4 * (y * w + x), c, (part * a + 127) / 255);
+}
+
+// `out` with the image of `l` over the pixels of the mask `m`, which is
+// in the rectangle of `clip`. The picture has `w` pixels in a row.
+function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
+  for row in 0..m.height {
+    let y = m.top + row;
+    for col in 0..m.width {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let (c, a) = l.pixel(m.left + col, y);
+        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
+      }
+    }
+  }
+  return out;
+}
+
+// The columns of the image of `l` for the columns of the mask `m`: two
+// for each column of pixels, at 1/4 and at 3/4 of the pixel. An image
+// with one place for each pixel has the column at the middle two times.
+function columns_of(l: Lookup, m: vector.Mask): i32[] {
+  let out = __alloc_i32(2 * m.width);
+  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  for col in 0..m.width {
+    let middle = (m.left + col) as f64 + 0.5;
+    out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
+  }
+  return out;
+}
+
+// `pictured` for an image that the matrix does not turn: each row of
+// pixels has two rows of samples, and each column has two columns.
+function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
+  let columns = columns_of(l, m);
+  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  for row in 0..m.height {
+    let y = m.top + row;
+    let middle = y as f64 + 0.5;
+    let above = column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width;
+    let below = column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width;
+    for col in 0..m.width {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let (left, right) = (columns[2 * col], columns[2 * col + 1]);
+        let (c, a) = if (l.taps == 1) { (l.color(above + left), l.alpha(above + left)) } else { l.mean(above + left, above + right, below + left, below + right) };
+        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
+      }
+    }
+  }
+  return out;
+}
+
+// `r` after a paint of the image `s` in the unit square.
+function (own r: Run) imaged(own s: Samples): Run {
+  let Some(back) = r.g.matrix.inverse() else {
+    return r;
+  };
+  if (r.g.fill_alpha == 0 || s.parts == 0 && r.g.fill.none) {
+    return r;
+  }
+  let across = s.width as f64 * (back.a * back.a + back.c * back.c).sqrt();
+  let down = s.height as f64 * (back.b * back.b + back.d * back.d).sqrt();
+  let (width, height) = (s.width, s.height);
+  let small = shrunk(s, across, down);
+  let (sw, sh) = (small.width as f64, small.height as f64);
+  let to = vector.Matrix { a: sw * back.a, b: 0.0 - sh * back.b, c: sw * back.c, d: 0.0 - sh * back.d, e: sw * back.e, f: sh * (1.0 - back.f) };
+  let fine = across * sw > width as f64 || down * sh > height as f64;
+  let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
+  let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
+  let cost = cost_of(m) * (if (fine) { 4i64 } else { 1i64 });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+}
+
+// `r` after a paint of the inline image of the operation `op`.
+function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
+  let pdf.Text(bytes) = op.operands[1] else {
+    return r;
+  };
+  let (s, cost) = inline_of(d, op.operands[0], bytes, r.scope.spaces, r.budget);
+  let spent = Run { ...r, budget: r.budget - PAINT - cost };
+  if (s.width == 0 || spent.budget < 0i64) {
+    return spent;
+  }
+  return spent.imaged(s);
+}
+
+// `r` after a paint of the image stream `number` with the dictionary
+// `dict`.
+function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object): Run {
+  let (s, cost) = masked_image(d, number, dict, r.budget);
+  let spent = Run { ...r, budget: r.budget - cost };
+  if (s.width == 0 || spent.budget < 0i64) {
+    return spent;
+  }
+  return spent.imaged(s);
+}
+```
+
 ### Content
 
 `interpreted` reads the operations of a content stream. The first byte of an operator tells which part of the module has the operator, and each part then looks at the full name.
@@ -746,7 +2355,7 @@ function numbers(op: read.Operation): (f64[], boolean) {
     if let pdf.Name(_) = o {
       named = true;
     } else {
-      out = out.append(real(o));
+      out = out.append(read.real(o));
     }
   }
   return (out, named);
@@ -785,7 +2394,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
   if (name == "cs" || name == "CS") {
-    let (s, cost) = space_named(d, r.scope.spaces, name_of(op.operands[0]));
+    let (s, cost) = space_named(d, r.scope.spaces, read.name_of(op.operands[0]));
     return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
   }
   if (NUMBERS.contains(name)) {
@@ -868,7 +2477,11 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   };
   let (dict, cost) = d.object_with_cost(number);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
-  if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
+  let subtype = read.name_of(read.get(dict, "Subtype"));
+  if (subtype == "Image") {
+    return spent.with_image(d, number, dict);
+  }
+  if (subtype != "Form" || spent.forms.len() >= FORMS) {
     return spent;
   }
   for inside in spent.forms {
@@ -881,9 +2494,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget };
+  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known };
 }
 
 // `r` after an operator of the pen.
@@ -924,12 +2537,15 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
   if (name == "gs") {
-    let (dict, cost) = d.get_with_cost(r.scope.states, name_of(op.operands[0]));
+    let (dict, cost) = d.get_with_cost(r.scope.states, read.name_of(op.operands[0]));
     let (g, more) = r.g.with_state(d, dict);
     return Run { ...r, g: g, budget: r.budget - cost - more };
   }
   if (name == "Do") {
-    return r.painted_object(d, name_of(op.operands[0]));
+    return r.painted_object(d, read.name_of(op.operands[0]));
+  }
+  if (name == "BI") {
+    return r.with_inline(d, op);
   }
   return r.penned(d, op);
 }
@@ -951,15 +2567,15 @@ function sets_color(name: string): boolean {
 
 // The operators that need six operands, and those that need four, three,
 // two and one.
-const SIX: string[] = ["c", "cm"];
+const SIX: string[] = ["c", "cm", "Tm"];
 
 const FOUR: string[] = ["re", "v", "y", "k", "K"];
 
-const THREE: string[] = ["rg", "RG"];
+const THREE: string[] = ["rg", "RG", "\""];
 
-const TWO: string[] = ["m", "l", "d"];
+const TWO: string[] = ["m", "l", "d", "Tf", "Td", "TD", "BI"];
 
-const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN"];
+const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN", "Tj", "TJ", "'", "Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // The count of the operands that the operator `name` needs.
 function needs(name: string): i32 {
@@ -1009,6 +2625,9 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
   }
   if (sets_color(name)) {
     return r.tinted(d, op);
+  }
+  if (is_text(name)) {
+    return r.typed(d, op);
   }
   return r.drawn(d, op);
 }
@@ -1100,12 +2719,20 @@ function first_state(m: vector.Matrix): Graphics {
     stroke_alpha: 255,
     pen: vector.pen(1.0),
     clip: Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } },
+    style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
+  let (picture, _) = page_with(d, p, scale, fonts())?;
+  return Ok(picture);
+}
+
+// As `page`, with the fonts `known` that the module read before. Also the
+// fonts after the page.
+pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fonts): Result[(Picture, Fonts), read.ReadError] {
   let content = d.contents(p)?;
   let Some(view) = view_of(p, scale) else {
     return Err(read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false });
@@ -1123,9 +2750,13 @@ pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, r
     scope: scope,
     forms: [],
     budget: d.limit as i64 - cost,
+    text: vector.identity(),
+    line: vector.identity(),
+    letters: vector.path(),
+    known: known,
   };
   let done = interpreted(d, start, content);
-  return Ok(Picture { width: view.width, height: view.height, rgba: done.out });
+  return Ok((Picture { width: view.width, height: view.height, rgba: done.out }, done.known));
 }
 ```
 

@@ -819,6 +819,44 @@ function test_content(): test.TestOutcome {
   ]);
 }
 
+// The dictionary and the data of the inline image at the start of the
+// content `content`, with `limit` bytes of data at most.
+function inline_image(content: string, limit: i32): string {
+  let Some(op) = read.operation_at(content.as_bytes(), 0) else {
+    return "no operation";
+  };
+  let Ok(d) = read.open(one_page().table("/Root 1 0 R")) else {
+    return "no document";
+  };
+  let dict = read.image_dict(op.operands[0]);
+  let pdf.Text(bytes) = op.operands[1] else {
+    return "no bytes";
+  };
+  let (data, cost) = d.image_data(dict, bytes, limit);
+  match (data) {
+    Ok(got) => {
+      return shown(dict) + " " + utf8.from_bytes_lossy(got.bytes) + " [" + got.codec + "] " + cost.to_string();
+    },
+    Err(e) => {
+      return shown(dict) + " " + e.message();
+    }
+  }
+}
+
+function test_inline_image(): test.TestOutcome {
+  return all_of([
+    // Each short key has its long name, and each other key stays.
+    test.assert_eq(inline_image("BI /W 2 /H 1 /BPC 8 /CS /G /D [1 0] /IM false /I true /Other 1 ID AB EI", 100), "<< /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /G /Decode [1 0] /ImageMask false /Interpolate true /Other 1 >> AB [] 2"),
+    test.assert_eq(inline_image("BI /Width 2 /F /AHx ID 4142> EI", 100), "<< /Width 2 /Filter /AHx >> AB [] 10"),
+    test.assert_eq(inline_image("BI /F [/AHx /Fl] /DP [null null] ID 789C73740200018900C5> EI", 100), "<< /Filter [/AHx /Fl] /DecodeParms [null null] >> AB [] 48"),
+    // The data keeps the filter of an image codec.
+    test.assert_eq(inline_image("BI /F [/AHx /DCT] ID 4142> EI", 100), "<< /Filter [/AHx /DCT] >> AB [DCTDecode] 12"),
+    // Data above the limit is an error.
+    test.assert_eq(inline_image("BI /W 3 ID ABC EI", 2), "<< /Width 3 >> pdf: the stream is above the limit at byte 0"),
+    test.assert_eq(shown(read.image_dict(pdf.Null)), "<< >>"),
+  ]);
+}
+
 // Opens the bytes and reads each object, each stream and each page. A
 // file of any bytes must give a result.
 function check_open(bytes: u8[]): test.TestOutcome {
@@ -879,6 +917,7 @@ function main(): i32 {
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));
   r = r.it("text strings", test_text);
   r = r.it("the operations of content", test_content);
+  r = r.it("the dictionary and the data of an inline image", test_inline_image);
   r = r.it("each prefix of a file gives a result", test_each_prefix);
   let seeds = [one_page().table("/Root 1 0 R"), packed_file(true), packed_file(false)];
   r = r.fuzz("open gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_open);
