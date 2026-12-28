@@ -10,6 +10,7 @@ The width of `usize` follows the compilation target. `text.parse[usize]()` refus
 
 ```fern test name=std-usize-example
 import "std/number_parse";
+import "std/usize";
 
 function main(): i32 {
   let Ok(n) = "255".parse[usize]() else { return 1; };

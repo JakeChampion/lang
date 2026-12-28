@@ -14,6 +14,7 @@ Typed numeric parsers belong to the scalar modules. This module contains shared 
 
 ```fern test name=core-int-example
 import "std/number_parse";
+import "std/i32";
 
 function main(): i32 {
   if ((-42).to_string() != "-42" || (42).to_string_radix(16) != "2a") { return 1; }
