@@ -484,25 +484,36 @@ struct Opened { deck: engine.Deck, whole: boolean, detail: music.Detail, lyrics:
 // worker gets it.
 function source(dev: Device, t: music.Track): (i64, i32) => u8[] {
   let path = whole_path(dev.dir, t);
-  let part = part_path(dev.dir, t);
   return (at: i64, n: i32): u8[] => {
     if (dev.size(path) > 0i64) {
       return dev.part(path, at, n);
     }
-    let (jump, _) = far(dev, t);
-    if (jump < 0i64) {
-      return dev.part(part, at, n);
-    }
-    let out: u8[] = [];
-    if (at < jump) {
-      out = dev.part(part, at, n.min((jump - at) as i32));
-    }
-    let reach = at + out.len() as i64;
-    if (out.len() < n && reach >= jump) {
-      return out.concat(dev.part(jumped_path(dev.dir, t, jump), reach - jump, n - out.len()));
+    let out = coming(dev, t, at, n);
+    // The worker can give the file its name before the part file opens.
+    if (out.len() < n && dev.size(path) > 0i64) {
+      return dev.part(path, at, n);
     }
     return out;
   };
+}
+
+// The `n` bytes from the byte `at` of the file of the track `t` that a
+// worker gets, or the ones of them that the phone has.
+function coming(dev: Device, t: music.Track, at: i64, n: i32): u8[] {
+  let part = part_path(dev.dir, t);
+  let (jump, _) = far(dev, t);
+  if (jump < 0i64) {
+    return dev.part(part, at, n);
+  }
+  let out: u8[] = [];
+  if (at < jump) {
+    out = dev.part(part, at, n.min((jump - at) as i32));
+  }
+  let reach = at + out.len() as i64;
+  if (out.len() < n && reach >= jump) {
+    return out.concat(dev.part(jumped_path(dev.dir, t, jump), reach - jump, n - out.len()));
+  }
+  return out;
 }
 
 // The bytes of the file of the track `t` that a worker got after a seek:

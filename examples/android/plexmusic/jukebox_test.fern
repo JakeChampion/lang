@@ -570,6 +570,34 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true");
 }
 
+// The worker gives the file its name between the time when the player
+// looks for the file and the time when it reads the part file.
+function test_the_file_gets_its_name_while_the_player_reads(): test.TestOutcome {
+  let r = rig("renamed");
+  let dir = r.dir;
+  let armed = cell_new(false);
+  let dev = player.Device {
+    ...device(r),
+    spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job),
+    part: (path: string, at: i64, n: i32): u8[] => {
+      if (armed.get() && path.ends_with(".part")) {
+        armed.set(false);
+        let renamed = rename(path, dir + "/302.wav");
+      }
+      return part(path, at, n);
+    },
+  };
+  let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
+  let wrote = write_file_bytes(dir + "/302.wav.part", read_file_bytes(ROOT + "/srv/902").unwrap_or([]));
+  s = wait(r, s, 200i64);
+  let from = s.shell.app.model.at_ms;
+  armed.set(true);
+  s = wait(r, s, 2000i64);
+  let m = s.shell.app.model;
+  return test.assert_eq(flags([!armed.get(), m.playing, m.at_ms > from + 1500i64]), "true true true");
+}
+
 function same(a: u8[], b: u8[]): boolean {
   if (a.len() != b.len()) {
     return false;
@@ -926,6 +954,7 @@ pub function main(): i32 {
   r = r.it("a tap on a track gets its file and plays it", test_a_track_plays);
   r = r.it("the next track follows in the same stream, and the queue ends", test_the_next_track_follows);
   r = r.it("a track plays while its file comes, and waits for more of it", test_a_track_plays_while_its_file_comes);
+  r = r.it("a track plays on when its file gets its name during a read", test_the_file_gets_its_name_while_the_player_reads);
   r = r.it("a seek past the bytes of the phone plays the bytes that come for it", test_a_seek_past_the_bytes_of_the_phone);
   r = r.it("the worker gets the bytes of a seek first", test_the_worker_gets_the_bytes_of_a_seek_first);
   r = r.it("a file that the server makes plays while it comes", test_a_file_that_the_server_makes_plays_while_it_comes);
