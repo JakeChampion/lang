@@ -12,7 +12,7 @@ The module follows the content from its start to its end. A paint operation chan
 
 `page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
-This module paints paths and text. It paints the text of a font whose program has TrueType outlines. It does not paint the text of each other font, and it does not paint images, shadings or patterns: #21520 has those parts.
+This module paints paths and text. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font, and it does not paint images, shadings or patterns: #21520 has those parts.
 
 ## Contracts
 
@@ -26,10 +26,11 @@ This module paints paths and text. It paints the text of a font whose program ha
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
-- The module paints the text of a font with a `FontFile2` stream, which is a font program with TrueType outlines. Text of each other font paints nothing, and the widths of that font still move the text after it.
-- A simple font with the `Nonsymbolic` flag, or with the encoding `WinAnsiEncoding` or `MacRomanEncoding`, finds a glyph from the character of a code. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
-- Each other simple font finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
-- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph.
+- The module paints the text of a font with a `FontFile2` stream or a `FontFile3` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. Text of each other font paints nothing, and the widths of that font still move the text after it. The hints of a font program have no effect.
+- A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
+- Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
+- A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
+- A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it.
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
 - A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
 - The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
@@ -83,6 +84,7 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module paints the pages of PDF files into pixels.
+import "core/map";
 import "std/f64";
 import "std/i32";
 import "std/option";
@@ -635,17 +637,44 @@ function no_program(own f: font.Font): Face {
 // uses.
 const GLYPHS: i64 = 4096i64;
 
+// The object number of the stream of the font program of `descriptor`,
+// or -1: a `FontFile2` stream, or else a `FontFile3` stream.
+function program_number(descriptor: pdf.Object): i32 {
+  if let pdf.Ref(number) = read.get(descriptor, "FontFile2") {
+    return number;
+  }
+  if let pdf.Ref(number) = read.get(descriptor, "FontFile3") {
+    return number;
+  }
+  return -1;
+}
+
+// The font of the bytes of a font program. A program that starts as a
+// font with tables is such a font, and each other program is a CFF font
+// program.
+function parsed_program(bytes: u8[]): Option[truetype.Font] {
+  if (bytes.len() < 4) {
+    return None;
+  }
+  let tag = bytes[0] as i32 << 24 | bytes[1] as i32 << 16 | bytes[2] as i32 << 8 | bytes[3] as i32;
+  if (tag == 0x00010000 || tag == 0x4f54544f || tag == 0x74727565) {
+    return truetype.parse_program(bytes);
+  }
+  return truetype.parse_cff(bytes);
+}
+
 // The font program of the font descriptor `descriptor`, and the cost of
-// the read. The module reads a program with TrueType outlines only.
+// the read.
 function program_of(d: read.Document, descriptor: pdf.Object): (Option[truetype.Font], i64) {
   let search = read.entry_count(descriptor);
-  let pdf.Ref(number) = read.get(descriptor, "FontFile2") else {
+  let number = program_number(descriptor);
+  if (number < 0) {
     return (None, search);
-  };
+  }
   let (stream, cost) = d.stream_with_cost(number, d.limit);
   if let Ok(data) = stream {
     if (data.codec == "") {
-      return (truetype.parse_program(data.bytes), search + cost);
+      return (parsed_program(data.bytes), search + cost);
     }
   }
   return (None, search + cost);
@@ -707,6 +736,87 @@ function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
   return out;
 }
 
+// The glyphs of a CFF program by their names, and by the code points of
+// their names.
+struct Named { names: Map[string, i32], points: Map[i32, i32] }
+
+// `points` with the glyph `g` for the code point of the name `name`. A
+// name with a suffix, such as "A.small", is not the glyph of a code
+// point. The first glyph of a code point stays.
+function with_point(own points: Map[i32, i32], name: string, g: i32): Map[i32, i32] {
+  let point = if (name.contains(".")) { font.UNKNOWN } else { font.name_point(name) };
+  if (point == font.UNKNOWN || points.contains(point)) {
+    return points;
+  }
+  return points.insert(point, g);
+}
+
+// The glyphs of the CFF program `p` by name. The first glyph with a name
+// has that name.
+function named_of(p: truetype.Font): Named {
+  let names: Map[string, i32] = Map { };
+  let points: Map[i32, i32] = Map { };
+  let ids = p.cff_charset();
+  for g in 1..ids.len() {
+    let name = p.cff_string(ids[g]);
+    if (name != "" && !names.contains(name)) {
+      names = names.insert(name, g);
+      points = with_point(points, name, g);
+    }
+  }
+  return Named { names: names, points: points };
+}
+
+// The glyph of `n` with the name `name`, or else with a name for the
+// same code point, or 0.
+function (n: Named) glyph(name: string): i32 {
+  if let Some(g) = n.names.get(name) {
+    return g;
+  }
+  return n.points.get(font.name_point(name)).unwrap_or(0);
+}
+
+// The glyph of each code of the simple font `f` in its CFF program `p`.
+// A code with a name in the `Differences` array of the font has the glyph
+// of that name. In a font with a base encoding, each other code has the
+// glyph of its character. In a font with no base encoding, it has the
+// glyph that the encoding of the program gives to it.
+function cff_glyphs_of(p: truetype.Font, f: font.Font): i32[] {
+  let named = named_of(p);
+  let built = p.cff_encoding();
+  let out: i32[] = [];
+  for code in 0..256 {
+    let g = 0;
+    if (f.names[code] != "") {
+      g = named.glyph(f.names[code]);
+    } else if (f.based) {
+      g = named.points.get(f.encoded[code]).unwrap_or(0);
+    } else if (code < built.len()) {
+      g = built[code];
+    }
+    out = out.append(g);
+  }
+  return out;
+}
+
+// The glyph of each character identifier of the CID-keyed CFF program
+// `p`, in two bytes, as a `CIDToGIDMap` stream has them.
+function cid_map(p: truetype.Font): u8[] {
+  let ids = p.cff_charset();
+  let most = 0;
+  for id in ids {
+    most = most.max(id.min(65535));
+  }
+  let out = __alloc_u8(2 * most + 2);
+  for g in 1..ids.len() {
+    let id = ids[g];
+    if (id > 0 && id <= most) {
+      out = out.with(2 * id, (g >> 8) as u8).with(2 * id + 1, (g & 255) as u8);
+    }
+  }
+  return out;
+}
+
 // Whether the simple font `dict` uses the characters of its encoding to
 // find its glyphs, and the cost of the read.
 function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (boolean, i64) {
@@ -736,6 +846,11 @@ function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, bu
   let (below, first) = font.below_of(d, dict);
   let (descriptor, second) = d.get_with_cost(below, "FontDescriptor");
   let (program, third) = program_of(d, descriptor);
+  if let Some(p) = program {
+    if (p.cff_is_cid()) {
+      return (Face { font: f, program: program, glyphs: [], map: cid_map(p) }, budget - first - second - third);
+    }
+  }
   let (map, fourth) = map_of(d, below);
   return (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth);
 }
@@ -755,6 +870,10 @@ function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
   let Some(p) = program else {
     return (no_program(f), left - first - second);
   };
+  if (p.cff.top >= 0) {
+    let glyphs = cff_glyphs_of(p, f);
+    return (Face { font: f, program: Some(p), glyphs: glyphs, map: [] }, left - first - second - GLYPHS);
+  }
   let (named, third) = is_named(d, dict, descriptor);
   let glyphs = glyphs_of(p, f, named);
   return (Face { font: f, program: Some(p), glyphs: glyphs, map: [] }, left - first - second - third - GLYPHS);

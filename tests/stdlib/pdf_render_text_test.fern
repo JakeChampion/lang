@@ -273,6 +273,55 @@ function test_text_cut(): test.TestOutcome {
   return test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (CAB) Tj ET", [win[0], win[1], "<< /Length " + (digits.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + digits + ">\nendstream"]), "true true");
 }
 
+// The objects of the font `base` with the keys `keys` in place of its
+// encoding. `base` is a font of the vectors with a `Differences` array.
+function encoded(base: string[], keys: string): string[] {
+  let from = base[0].index_of("/Encoding").unwrap_or(0);
+  let to = base[0].index_of("/FontDescriptor").unwrap_or(0);
+  return [base[0][0:from].unwrap_or("") + keys + " " + base[0][to:base[0].len()].unwrap_or(""), base[1], base[2]];
+}
+
+// A font with a CFF program finds the glyph of a code by the name that
+// its `Differences` array gives to the code. The glyph "A" of 20 units is
+// a square of 10 pixels, 2 pixels from its origin. The glyph "fern.one"
+// is a bar that is 2 pixels wide, 1 pixel from its origin.
+function test_text_cff(): test.TestOutcome {
+  let base = font_of("text of a font with a CFF program and differences");
+  let square = "BT /F1 20 Tf 1 2 Td (A) Tj ET";
+  return all_of([
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /A] >>")), "true false"),
+    // A name for the code point of a glyph is a name of that glyph.
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /uni0041] >>")), "true false"),
+    // The program has no glyph with this name.
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /Aacute] >>")), "false false"),
+    // A name with a suffix is not the glyph of a code point. The font
+    // has a base encoding, and the code "C" has no glyph in the program.
+    test.assert_eq(inked("BT /F1 20 Tf 3 2 Td (C) Tj ET", encoded(base, "/Encoding /WinAnsiEncoding")), "false false"),
+    // The encoding of the program gives the code "C" the bar.
+    test.assert_eq(inked("BT /F1 20 Tf 3 2 Td (C) Tj ET", encoded(base, "")), "true false"),
+  ]);
+}
+
+// A CFF font program that stops at each place gives a picture.
+function test_text_cff_cut(): test.TestOutcome {
+  let base = font_of("text of a font with a CFF program and differences");
+  let head = base[2].index_of("stream\n").unwrap_or(0);
+  let from = head + 7;
+  let to = base[2].index_of(">\nendstream").unwrap_or(0);
+  let digits = base[2][from:to].unwrap_or("");
+  let content = "BT /F1 20 Tf 1 2 Td (B) Tj ET";
+  let length = 0;
+  while (length < digits.len()) {
+    let part = digits[0:length].unwrap_or("");
+    let cut = [base[0], base[1], "<< /Length " + (part.len() + 1).to_string() + " /Subtype /Type1C /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
+    if (inked(content, cut) == "no picture") {
+      return test.fail("no picture at " + length.to_string());
+    }
+    length += 2;
+  }
+  return test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false");
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/render text");
   r = r.it("text of fonts with no program", test_text_fonts);
@@ -282,5 +331,7 @@ function main(): i32 {
   r = r.it("a strike with no more room", test_text_full_strike);
   r = r.it("a strike with masks of many bytes", test_text_large_strike);
   r = r.it("a font program that stops early", test_text_cut);
+  r = r.it("text of a font with a CFF program", test_text_cff);
+  r = r.it("a CFF font program that stops early", test_text_cff_cut);
   return r.finish();
 }
