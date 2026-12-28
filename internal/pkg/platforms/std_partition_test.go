@@ -531,6 +531,7 @@ var stdlibModuleReach = map[string]string{
 	"std/usize":                               "",
 	"std/utf8":                                "",
 	"std/uuid":                                "now,random",
+	"std/vector":                              "",
 	"std/video/av1":                           "",
 	"std/video/av1/annex_b":                   "",
 	"std/video/av1/annex_b/input":             "",

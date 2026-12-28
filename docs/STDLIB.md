@@ -261,6 +261,10 @@ It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their t
 `woff.decode_with_limit(bytes, limit)` sets the largest font that the module gives. `woff.LIMIT` is 64 MiB.
 The module does not read a WOFF2 file of a font collection.
 
+`std/vector` has the paths of vector graphics: lines and curves, and the transforms that move them.
+`vector.fill(path, rule, within)` gives a mask with the coverage of each pixel that the path fills.
+The module reads no file and it draws no pixel. A reader of PDF pages or of SVG pictures gives it paths, and `mask` of `std/android/draw` blends a mask into a frame.
+
 `std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
 A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.
 A rule of the `Stylesheet` is a number, and so is a selector.

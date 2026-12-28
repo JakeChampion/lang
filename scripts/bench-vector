@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Measure std/vector against zeno and ab_glyph_rasterizer.
+
+Usage: scripts/bench-vector
+
+bench/vector/fill.fern fills four shapes with `vector.fill`, and the
+report has the least time of 200 fills of each shape. `rect600` is a
+rectangle of 599 by 599 pixels at one half of a pixel. `circle600` is a
+circle of four cubic curves with a radius of 290 pixels. `circle24` is the
+same circle with a radius of 10.5 pixels. `star600` is 200 lines between
+points of a circle of that radius, which cross many times.
+
+bench/vector/rust fills the same shapes, and the report has the least
+time of the same count of fills. zeno keeps only the cells that an edge
+crosses, as FreeType does. ab_glyph_rasterizer has one number for each
+pixel, as font-rs does. The two use 32-bit floats, and std/vector uses
+64-bit floats. Without cargo, the report has no time for the two.
+
+A fill makes a mask with one byte for each pixel, and the time has no
+part for the path. The report has the sum of the coverage of each mask.
+The sums are near, and they are not the same: each program makes
+different lines from a curve.
+
+FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+
+from bench_hash import sha
+
+RUNS = 200
+SHAPES = ('rect600', 'circle600', 'circle24', 'star600')
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+
+def others(tmp):
+    """The lines of bench/vector/rust, or None without cargo."""
+    if shutil.which('cargo') is None:
+        return None
+    subprocess.run(['cargo', 'build', '--release', '--quiet', '--locked', '--manifest-path', 'bench/vector/rust/Cargo.toml',
+                    '--target-dir', str(tmp / 'rust')], check=True)
+    return subprocess.check_output([str(tmp / 'rust/release/fern-vector-comparison'), str(RUNS)], text=True).splitlines()
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'fill'), 'bench/vector/fill.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'fill'), str(RUNS)], text=True).splitlines()
+    rust = others(tmp)
+    shapes = {}
+    for number, (name, line) in enumerate(zip(SHAPES, lines)):
+        words = line.split()
+        if words[0] != 'ok' or len(words) != 3:
+            shapes[name] = {'fern': line}
+            continue
+        times, sums = {'fern': int(words[2])}, {'fern': int(words[1])}
+        if rust is not None:
+            first, covered, second, also = map(int, rust[number].split())
+            times.update({'zeno': first, 'ab_glyph_rasterizer': second})
+            sums.update({'zeno': covered, 'ab_glyph_rasterizer': also})
+        shapes[name] = {'ns': times, 'sum_of_coverage': sums}
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'rust': 'bench/vector/rust/Cargo.lock' if rust is not None else None, 'runs': RUNS,
+                      'scope': 'the least time of one fill of a path to a mask of bytes, on one thread',
+                      'shapes': shapes}, indent=2))
