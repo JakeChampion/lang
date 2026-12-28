@@ -7,8 +7,7 @@
 // DIR has the files of a checkpoint. CASES is a file of questions, and
 // score.fern tells its form. The file of results of a case is in the
 // directory of CASES. Each question is a new conversation on a fixed
-// date. A case can have facts about the person that the app keeps.
-// With --plain, the model gets no system message and no function.
+// date. With --plain, the model gets no system message and no function.
 // The program ends with the status 1 when a score is less than the
 // number of --least-function or of --least-answer.
 import "std/ai/session";
@@ -88,15 +87,13 @@ function counted(n: Scores, c: score.Case, told: answer.Told): Scores {
 }
 
 // The scores of the model of `s` for the cases of the text `cases`, whose
-// files of results are in `dir`. `q` has the options of the prompt.
-function measured(own s: session.Session, q: Asked, dir: string, cases: string): (session.Session, Result[Scores, string]) {
+// files of results are in `dir`.
+function measured(own s: session.Session, f: talk.Form, dir: string, cases: string): (session.Session, Result[Scores, string]) {
   let n = Scores { chosen: 0, cases: 0, agreed: 0, facts: 0 };
   for line in cases.split("\n") {
     let Some(c) = score.case_of(line) else {
       continue;
     };
-    let who = tools.Person { ...tools.nobody(), facts: c.known };
-    let f = talk.form(!q.plain, tools.context(DATE, PLACE, who), q.seed).remembering(true);
     let (after, got) = answer.to(s, f, [], c.question, (u: tools.Use): string => result_of(dir, c, u), (part: string): void => {});
     s = after;
     match (got) {
@@ -112,7 +109,7 @@ function measured(own s: session.Session, q: Asked, dir: string, cases: string):
 }
 
 // What the arguments ask for.
-struct Asked { checkpoint: string, cases: string, plain: boolean, seed: i64, least_function: i32, least_answer: i32 }
+struct Asked { checkpoint: string, cases: string, form: talk.Form, least_function: i32, least_answer: i32 }
 
 // None when an argument is not correct.
 function asked(a: cli.CliArgs): Option[Asked] {
@@ -121,7 +118,8 @@ function asked(a: cli.CliArgs): Option[Asked] {
     return None;
   }
   let seed = a.value("seed").unwrap_or("0").parse[i64]().ok()?;
-  return Some(Asked { checkpoint: operands[0], cases: operands[1], plain: a.is_set("plain"), seed: seed, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
+  let f = talk.form(!a.is_set("plain"), tools.context(DATE, PLACE, tools.nobody()), seed).remembering(true);
+  return Some(Asked { checkpoint: operands[0], cases: operands[1], form: f, least_function: number(a, "least-function", 0)?, least_answer: number(a, "least-answer", 0)? });
 }
 
 function main(): i32 {
@@ -138,7 +136,7 @@ function main(): i32 {
     eprint("measure: cannot read " + q.cases);
     return 2;
   };
-  let (s, got) = measured(session.start(q.checkpoint), q, path.parent(q.cases).unwrap_or("."), text);
+  let (s, got) = measured(session.start(q.checkpoint), q.form, path.parent(q.cases).unwrap_or("."), text);
   let _ = s.close();
   let n = match (got) {
     Ok(n) => n,

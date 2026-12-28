@@ -121,43 +121,7 @@ function test_memory(): test.TestOutcome {
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(true).len().to_string(),
   ];
-  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|13");
-}
-
-function use_named(name: string, text: string): tools.Use {
-  return tools.Use { name: name, text: text, about: "" };
-}
-
-// The model names a fact with words that are not always those of the
-// app. A change puts the new fact in the place of the old one, and a
-// change of a fact that the app does not keep adds the new fact. A
-// delete of a fact that the app does not keep changes nothing.
-function test_changed_facts(): test.TestOutcome {
-  let who = tools.learned(tools.learned(tools.learned(tools.nobody(), "The person lives in York"), "The sister of the person lives in London"), "Is vegetarian");
-  let found = [tools.fact_at(who, "the person lives in york"), tools.fact_at(who, "Lives in York."), tools.fact_at(who, "The person's sister lives in London"), tools.fact_at(who, "vegetarian"), tools.fact_at(who, "The person has a cat"), tools.fact_at(who, "")];
-  let call = chat.Call { name: tools.CHANGE, arguments: "{\"old\": \"The person lives in York.\", \"new\": \"The person lives in Leeds\"}" };
-  let (moved, did) = tools.minded(who, tools.use_of(call).unwrap_or(use_named("", "")));
-  let (added, as_new) = tools.minded(who, use_named(tools.CHANGE, "Has a cat\nHas a dog"));
-  let (less, gone) = tools.minded(who, use_named(tools.FORGET, "I am vegetarian"));
-  let (same, missed) = tools.minded(who, use_named(tools.FORGET, "Plays the piano"));
-  let no_new = tools.use_of(chat.Call { name: tools.CHANGE, arguments: "{\"old\": \"Lives in York\"}" }).is_none();
-  let got = [
-    found.map((i: i32): string => i.to_string()).join(" "),
-    moved.facts.join(";"), tools.label(did), (tools.run(did).text == tools.CHANGED).to_string(),
-    added.facts.len().to_string(), tools.label(as_new),
-    less.facts.join(";"), tools.label(gone), (tools.run(gone).text == tools.FORGOTTEN).to_string(),
-    same.facts.len().to_string(), tools.label(missed), (tools.run(missed).text == tools.NO_FACT).to_string(),
-    no_new.to_string(), [tools.minds(did), tools.minds(use_named(tools.SEARCH, "x"))].map((b: boolean): string => b.to_string()).join(" "),
-  ];
-  let want = [
-    "0 0 1 2 -1 -1",
-    "The sister of the person lives in London;Is vegetarian;The person lives in Leeds", "Changed: The person lives in York Now: The person lives in Leeds", "true",
-    "4", "Remembered: Has a dog",
-    "The person lives in York;The sister of the person lives in London", "Forgot: Is vegetarian", "true",
-    "3", "Found no such fact", "true",
-    "true", "true false",
-  ];
-  return test.assert_eq(got.join("|"), want.join("|"));
+  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|11");
 }
 
 function step(n: talk.Next): string {
@@ -246,7 +210,6 @@ function main(): i32 {
   r = r.it("the date and the clock", test_the_date_and_the_clock);
   r = r.it("the prompt has the functions", test_the_prompt);
   r = r.it("the memory of facts about the person", test_memory);
-  r = r.it("the model changes and deletes a fact", test_changed_facts);
   r = r.it("what follows a text of the model", test_answer);
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);

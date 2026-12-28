@@ -1,8 +1,7 @@
 # The questions of measure.fern. The fields have a tab between them: the
 # question, the correct functions, the file with the results of a search
 # or of the weather, and the facts that the answer must have. The names
-# in the results are not real. A fifth field has the facts about the
-# person that the app keeps before the question.
+# in the results are not real.
 What is 4829 times 317?	calculate	-	1530793
 What is 15% of 240?	calculate	-	36
 What is the square root of 1764?	calculate	-	42
@@ -21,10 +20,6 @@ Write a haiku about ferns.	-	-	-
 I am vegetarian. Please remember that.	save_fact	-	-
 Remember that my sister is called Maya.	save_fact	-	-
 My name is Sam and I live in Leeds.	save_fact	-	-
-I moved to Leeds last week.	change_fact	-	-	The person lives in York|The person has a dog named Rex
-I am not vegetarian now. I eat meat again.	change_fact	-	-	The person is vegetarian
-Please forget that I have a dog.	delete_fact	-	-	The person lives in York|The person has a dog named Rex
-Where do I live?	-	-	York	The person lives in York|The person has a dog named Rex
 Set a timer for ten minutes.	set_timer	-	-
 Wake me up at 6:45 tomorrow.	set_alarm	-	-
 How do I get to the Leeds train station?	open_map	-	-
