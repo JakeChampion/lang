@@ -145,7 +145,7 @@ function clone_for(r: Round, callee: string, js: i32[], targets: string[], known
     name = name + "$" + targets[i] + "$" + util.i32_to_string(js[i]);
   }
   let c = known.list[sig];
-  let contract = ssasem.Contract { ...c, name: name, params: without_types(c.params, js), modes: without(c.modes, js) };
+  let contract = ssasem.Contract { ...c, name: name, params: without(c.params, js), modes: without(c.modes, js) };
   let have = r.ix.find(name);
   if (have >= 0) {
     return Cloned { r: r, at: have, contract: contract };
@@ -223,7 +223,7 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
     ...g,
     graph: pruned.f,
     values: values,
-    params: without_types(g.params, [j]),
+    params: without(g.params, [j]),
     dbg_vals: dbg_vals,
     dbg_pieces: ssasem.repieced(g.dbg_pieces, pieces),
     source_positions: sourcepos.renamed(g.source_positions, map),
@@ -232,16 +232,6 @@ function bound(g: ssasem.Func, j: i32, target: string): ssasem.Func {
 
 function without[T](xs: T[], js: i32[]): T[] {
   let out: T[] = [];
-  for i in 0..xs.len() {
-    if (util.index_of_i32(js, i) < 0) {
-      out = out.append(xs[i]);
-    }
-  }
-  return out;
-}
-
-function without_types(xs: typeinfo.Type[], js: i32[]): typeinfo.Type[] {
-  let out: typeinfo.Type[] = [];
   for i in 0..xs.len() {
     if (util.index_of_i32(js, i) < 0) {
       out = out.append(xs[i]);

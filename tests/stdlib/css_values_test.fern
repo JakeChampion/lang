@@ -341,11 +341,71 @@ function check_value(input: u8[]): test.TestOutcome {
   if (!steady(text)) {
     return test.fail("the bytes and the tokens give different values: " + text);
   }
+  if (wrong_face(text)) {
+    return test.fail("a font face that is not correct: " + text);
+  }
   let found = "";
   for name in ["margin", "padding", "border", "border-top", "border-color", "font", "list-style", "background", "color"] {
     found += deep(name, text);
   }
   return test.assert_eq(found, "");
+}
+
+// True when `text`, as the weight and as the sources of an `@font-face`
+// rule, gives a face that is not correct. A correct face has weights
+// from 1 to 1000 in order. Each of its sources has a URL or a local
+// name, and not the two.
+function wrong_face(text: string): boolean {
+  let sheet = css.parse("@font-face { font-family: a; font-weight: " + text + "; src: " + text + " }");
+  for r in sheet.rules() {
+    let Some(f) = sheet.font_face(r) else {
+      continue;
+    };
+    if (f.lightest < 1 || f.heaviest > 1000 || f.lightest > f.heaviest || f.sources.len() == 0) {
+      return true;
+    }
+    for s in f.sources {
+      if (s.url == "" == (s.local == "")) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The descriptors of each `@font-face` rule of the style sheet `text`:
+// the family, the weights, "i" for an italic face, and each source as
+// its URL with its format, or as its local name in brackets.
+function faces(text: string): string {
+  let sheet = css.parse(text);
+  let out = "";
+  for r in sheet.rules() {
+    let Some(f) = sheet.font_face(r) else {
+      out += "-|";
+      continue;
+    };
+    out += f.family + " " + f.lightest.to_string() + ".." + f.heaviest.to_string() + (if (f.italic) { " i" } else { "" });
+    for s in f.sources {
+      out += if (s.local != "") { " [" + s.local + "]" } else { " " + s.url + "(" + s.format + ")" };
+    }
+    out += "|";
+  }
+  return out;
+}
+
+function test_font_faces(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(faces("@font-face { font-family: \"Old Book\"; src: url(fonts/a.woff2) format(\"woff2\"), url('fonts/a.ttf') format(truetype) }"), "Old Book 400..400 fonts/a.woff2(woff2) fonts/a.ttf(truetype)|"),
+    test.assert_eq(faces("@FONT-FACE { FONT-FAMILY: Old  Book; FONT-WEIGHT: BOLD; FONT-STYLE: Italic; SRC: URL(a.otf) }"), "Old Book 700..700 i a.otf()|"),
+    test.assert_eq(faces("@font-face { font-family: a; font-weight: 700 200; font-style: oblique 10deg; src: local(Gentium Book), local('X Y'), url(\"b c.woff\") tech(variations) FORMAT('WOFF') }"), "a 200..700 i [Gentium Book] [X Y] b c.woff(woff)|"),
+    test.assert_eq(faces("@font-face { font-family: a; font-weight: 1001; font-style: normal; src: url(a.ttf); src: url(b.ttf) }"), "a 400..400 b.ttf()|"),
+    test.assert_eq(faces("@font-face { font-family: a; font-weight: 1 1000; src: 12px, local(), url(c.ttf), format(x) }"), "a 1..1000 c.ttf()|"),
+    test.assert_eq(faces("@font-face { font-family: a, b; src: url(a.ttf) } @font-face { font-family: 'a' b; src: url(a.ttf) } @font-face { src: url(a.ttf) }"), "-|-|-|"),
+    test.assert_eq(faces("@font-face { font-family: a } @font-face { font-family: a; src: local() } p { font-family: a; src: url(a.ttf) }"), "-|-|-|"),
+    test.assert_eq(faces("@font-face { font-family: \\41 b; font-weight: 400 bold normal; src: url( a\\29 .ttf ) }"), "Ab 400..400 a).ttf()|"),
+    test.assert_eq(faces("@media print { @font-face { font-family: a; src: url(a.ttf) } }"), "-|"),
+    test.assert_eq(faces("@font-face { font-family: a; src: url(), url(''), url( ) format('woff') }"), "-|"),
+  ]);
 }
 
 function main(): i32 {
@@ -364,7 +424,8 @@ function main(): i32 {
   r = r.it("list-style", test_list_style);
   r = r.it("background", test_background);
   r = r.it("other declarations and wide values", test_other_declarations);
-  let seeds = ["rgb(1, 2, 3)".bytes(), "hsla(120deg 100% 50% / .5)".bytes(), "#abcdef12".bytes(), "RebeccaPurple".bytes(), "-12.5e-3vmin".bytes(), "50%".bytes(), "1px solid rgb(1, 2, 3)".bytes(), "italic bold 12px/1.5 'A B', serif".bytes(), "url(a.png) no-repeat #fff left top".bytes(), "hsl(120 100% 50% / .5) -1.5e3em 50%".bytes(), "square inside none url(x) , / var(--x) calc(1px + 2em)".bytes()];
+  r = r.it("the descriptors of a font face", test_font_faces);
+  let seeds = ["url(a.woff) format(\"woff\"), local(A B)".bytes(), "100 900".bytes(), "rgb(1, 2, 3)".bytes(), "hsla(120deg 100% 50% / .5)".bytes(), "#abcdef12".bytes(), "RebeccaPurple".bytes(), "-12.5e-3vmin".bytes(), "50%".bytes(), "1px solid rgb(1, 2, 3)".bytes(), "italic bold 12px/1.5 'A B', serif".bytes(), "url(a.png) no-repeat #fff left top".bytes(), "hsl(120 100% 50% / .5) -1.5e3em 50%".bytes(), "square inside none url(x) , / var(--x) calc(1px + 2em)".bytes()];
   r = r.fuzz("each text is a value", seeds, fuzz.DEFAULT_ITERATIONS, check_value);
   return r.finish();
 }

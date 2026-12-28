@@ -109,6 +109,7 @@ func unzipSource() string {
    }
   }
  }
+ if (raw.len()!=80 || input.len()!=520 || output.len()!=1040) {return 5;}
  return 0;
 }`)
 	return s.String()

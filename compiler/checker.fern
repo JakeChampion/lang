@@ -41987,10 +41987,36 @@ function ow_value_block_borrows(lm: ast.ExprLambda, ofuncs: OwnFuncs, borrowed: 
   if (lm.origin == parser.ORIGIN_MATCH_EXPR) {
     return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
   }
-  if (lm.origin != parser.ORIGIN_IF_EXPR || lm.body.len() != 1) {
+  if (lm.origin != parser.ORIGIN_IF_EXPR) {
+    return true;
+  }
+  if (ow_if_let_block(lm.body)) {
+    return ow_match_block_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+  }
+  if (lm.body.len() != 1) {
     return true;
   }
   return ow_value_arm_borrows(lm.body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+}
+
+// The parser lowers a value `if let` to the statements of a value match.
+function ow_if_let_block(body: ast.Stmt[]): boolean {
+  if (body.len() == 2) {
+    if let ast.StmtVar(_) = body[0] {
+      return true;
+    }
+    return false;
+  }
+  if (body.len() != 1) {
+    return false;
+  }
+  if let ast.StmtMatch(m) = body[0] {
+    return m.origin == "if_let";
+  }
+  if let ast.StmtIf(f) = body[0] {
+    return f.sugar.origin == "if_let";
+  }
+  return false;
 }
 
 // The parser lowers a value match to `[match]`, to `[match, return zero]`,
@@ -42054,7 +42080,7 @@ function ow_nested_match_borrows(body: ast.Stmt[], ofuncs: OwnFuncs, borrowed: s
 
 // A match on literals lowers to an if chain that keeps its arms in the sugar.
 function ow_value_lits_borrows(sugar: ast.MatchSugar, ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
-  if (sugar.origin.len() > 0 || sugar.lits.len() == 0 || sugar.tup.len() > 0 || sugar.strct.len() > 0 || sugar.arms.len() > 0) {
+  if (sugar.origin.len() > 0 && sugar.origin != "if_let" || sugar.lits.len() == 0 || sugar.tup.len() > 0 || sugar.strct.len() > 0 || sugar.arms.len() > 0) {
     return true;
   }
   let lends = ow_expr_borrows(sugar.scrut, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);

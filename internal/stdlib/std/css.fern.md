@@ -44,6 +44,7 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - An `@namespace` rule gives a prefix to the selectors after it. A type selector without a prefix matches the elements of the default namespace. When the style sheet declares no default namespace, it matches the elements of each namespace.
 - An `@import` rule is a rule only before each other rule, and an `@namespace` rule only before each rule that is not `@import`. `@charset` is not a rule. The module does not open the file of an `@import` rule.
 - `rules` and `rules_in` give the rules in the blocks of `@media` and `@supports` rules, and they do not decide if their conditions are true. `active` does. The declarations of `@font-face` and `@page` rules are declarations as those of a style rule. The block of a different at-rule is not read.
+- `font_face` reads four descriptors of an `@font-face` rule. It does not read `unicode-range`, `font-stretch`, `font-display` and the descriptors of font features. The `tech()` hint of a source is not in the result.
 - In the argument of `:nth-child()` and the three pseudo-classes like it, a comment is white space.
 - A media query follows Media Queries Level 4. It has the media types, `not` and `only`, and the conditions with `not`, `and` and `or`. A feature has a value or a range, such as `(400px <= width < 50em)`. A query that is not correct is false, and the other queries of its list keep their values.
 - The features with a range are `width`, `height`, `device-width`, `device-height`, `aspect-ratio`, `device-aspect-ratio`, `color`, `color-index`, `monochrome` and `resolution`. `orientation` comes from the width and the height. Each other feature is a feature of `Media.keywords`. The value of a feature that the media does not have is not known, and so is the value of `calc()`.
@@ -4539,6 +4540,143 @@ pub function color(text: string): Option[Color] {
   let plain = plain_color(text, from, back(text, from));
   let v = if (plain == -2) { token_color(text) } else { plain };
   return if (v < 0) { None } else { Some(unpacked(v as u32)) };
+}
+```
+
+An `@font-face` rule gives a font file to a family name. `font_face` reads the descriptors that a program needs to find the file: `font-family`, `font-weight`, `font-style` and `src`.
+
+```fern
+<<values>>=
+// One source of an `@font-face` rule. `url` is the URL of a font file,
+// and `format` is the hint of its format in lower case, or "". For a
+// font of the system, `url` is "" and `local` is the name of the font.
+pub struct FontSource { url: string, format: string, local: string }
+
+// The descriptors of an `@font-face` rule: the family, the lightest and
+// the heaviest weight, and the sources in the order of the rule.
+// `italic` is true for the styles `italic` and `oblique`.
+pub struct FontFace { family: string, lightest: i32, heaviest: i32, italic: boolean, sources: FontSource[] }
+
+// The family name that all of `value` is: the text of one string, or
+// names with one space between two names. "" for a different value.
+function family_name(value: string): string {
+  let at = skip(value, 0);
+  let first = token(value, at);
+  if (low(first) == T_STRING) {
+    let whole = skip(value, high(first)) >= value.len();
+    return if (whole) { unescaped(value, at + 1, string_end(value, at), false) } else { "" };
+  }
+  let out = "";
+  while (at < value.len()) {
+    let t = token(value, at);
+    if (low(t) != T_IDENT) {
+      return "";
+    }
+    out = out + (if (out == "") { "" } else { " " }) + unescaped(value, at, high(t), true);
+    at = skip(value, high(t));
+  }
+  return out;
+}
+
+// One weight of the `font-weight` descriptor: `normal`, `bold`, or a
+// number from 1 to 1000. 0 for a different text.
+function one_weight(part: string): i32 {
+  let word = part.to_ascii_lower();
+  if (word == "normal" || word == "bold") {
+    return if (word == "bold") { 700 } else { 400 };
+  }
+  if (low(token(part, 0)) != T_NUMBER || number_end(part, 0) != part.len()) {
+    return 0;
+  }
+  let v = number_at(part, 0).unwrap_or(0.0);
+  return if (v >= 1.0 && v <= 1000.0) { v as i32 } else { 0 };
+}
+
+// The lightest and the heaviest weight of the `font-weight` descriptor
+// `value`: one weight, or two weights for a range. (0, 0) for a
+// different value.
+function weights_of(value: string): (i32, i32) {
+  let ps = parts(value);
+  let a = if (ps.len() >= 1 && ps.len() <= 2) { one_weight(ps[0]) } else { 0 };
+  let b = if (ps.len() == 2) { one_weight(ps[1]) } else { a };
+  return if (a == 0 || b == 0) { (0, 0) } else { (a.min(b), a.max(b)) };
+}
+
+// The text of the first argument of the function at `at`, whose name
+// ends before `open`: a string or a name. "" for a different argument.
+function argument(value: string, open: i32): string {
+  let at = skip(value, open);
+  let t = token(value, at);
+  if (low(t) == T_STRING) {
+    return unescaped(value, at + 1, string_end(value, at), false);
+  }
+  return if (low(t) == T_IDENT) { unescaped(value, at, high(t), true) } else { "" };
+}
+
+// The source in `value[from:to]`, which is one item of the `src`
+// descriptor. None for an item that is not a source, and for a URL with
+// no text.
+function source_of(value: string, from: i32, to: i32): Option[FontSource] {
+  let at = skip(value, from);
+  let t = token(value, at);
+  if (low(t) == T_FUNCTION && word_is(value, at, high(t) - 1, "local")) {
+    let name = family_name(slice_unchecked(value, high(t), past(value, t) - 1).to_owned());
+    return if (name == "") { None } else { Some(FontSource { url: "", format: "", local: name }) };
+  }
+  let link = link_range(value, at);
+  if (low(link) < 0 || high(link) <= low(link)) {
+    return None;
+  }
+  let format = "";
+  let next = skip(value, past(value, t));
+  while (next < to) {
+    let f = token(value, next);
+    if (low(f) == T_FUNCTION && word_is(value, next, high(f) - 1, "format")) {
+      format = argument(value, high(f)).to_ascii_lower();
+    }
+    next = skip(value, past(value, f));
+  }
+  return Some(FontSource { url: unescaped(value, low(link), high(link), false), format: format, local: "" });
+}
+
+// The sources of the `src` descriptor `value`, in its order. An item
+// that is not a source is not in the result.
+function sources_of(value: string): FontSource[] {
+  let out: FontSource[] = [];
+  let from = 0;
+  while (from < value.len()) {
+    let to = stop_at(value, from, 1 << T_COMMA);
+    if let Some(s) = source_of(value, from, to) {
+      out = out.append(s);
+    }
+    from = to + 1;
+  }
+  return out;
+}
+
+// The descriptors of the `@font-face` rule `r`. None for a different
+// rule, and for a rule with no family or with no source, which gives no
+// font. A later descriptor replaces an earlier one with the same name. A
+// rule with no weight has the weight 400.
+pub function (s: Stylesheet) font_face(r: i32): Option[FontFace] {
+  if (s.kind(r) != FontFace) {
+    return None;
+  }
+  let face = FontFace { family: "", lightest: 400, heaviest: 400, italic: false, sources: [] };
+  for d in s.declarations(r) {
+    if (d.name == "font-family") {
+      face = FontFace { ...face, family: family_name(d.value) };
+    } else if (d.name == "font-weight") {
+      let (a, b) = weights_of(d.value);
+      face = if (a == 0) { face } else { FontFace { ...face, lightest: a, heaviest: b } };
+    } else if (d.name == "font-style") {
+      let word = parts(d.value).get(0).unwrap_or("").to_ascii_lower();
+      face = FontFace { ...face, italic: word == "italic" || word == "oblique" };
+    } else if (d.name == "src") {
+      face = FontFace { ...face, sources: sources_of(d.value) };
+    }
+  }
+  return if (face.family == "" || face.sources.len() == 0) { None } else { Some(face) };
 }
 ```
 

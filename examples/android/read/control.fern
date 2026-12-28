@@ -17,7 +17,9 @@ import "./paint";
 // The input and output of the app. `size` and `lock` take the pointer of a
 // window. `given` gives the bytes of a book that a different app sent,
 // one time for each book. `keep` gets the bytes of such a book that the
-// app opened. `browse` shows a link in a different app. `night` tells
+// app opened. `browse` shows a link in a different app. `access` gives
+// the items of the screen to an accessibility service. `say` reads a text
+// aloud, and `hush` stops the voice. `night` tells
 // that the system uses the dark theme. `load` gives the text that `save`
 // got last, or "".
 pub struct Device {
@@ -28,6 +30,9 @@ pub struct Device {
   given: () => Option[u8[]],
   keep: (u8[]) => void,
   browse: (string) => void,
+  access: (android.AccessItem[]) => void,
+  say: (string) => void,
+  hush: () => void,
   night: () => boolean,
   load: () => string,
   save: (string) => void,
@@ -51,6 +56,10 @@ const FOOT: i32 = 40;
 const BAR: i32 = 56;
 
 const ENTRY: i32 = 48;
+
+// The least room for the title of the book in the bar. The bar of a
+// narrow window has no title.
+const TITLE: i32 = 96;
 
 // A finger must move this far to turn a page or to move a list.
 const SLOP: i32 = 16;
@@ -110,6 +119,10 @@ pub struct App {
   reader: Option[book.Reading],
   // The places that the person left with a link, the last one at the end.
   trail: book.Mark[],
+  // True when the device has a voice that can read.
+  speaks: boolean,
+  // The passage of the page that the voice reads, or -1.
+  aloud: i32,
   // Why the app shows no book, or "".
   problem: string,
   layer: Layer,
@@ -144,6 +157,8 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     sent: false,
     reader: None,
     trail: [],
+    speaks: false,
+    aloud: -1,
     problem: "",
     layer: Page,
     scroll: 0,
@@ -232,7 +247,7 @@ function (a: App) view(): Option[book.View] {
 // problem of bytes that are not a book.
 function opened(own a: App, v: book.View, bytes: u8[]): App {
   let sent = a.sent;
-  a = App { ...a, waiting: None, sent: false };
+  a = silent(App { ...a, waiting: None, sent: false });
   match (book.open(bytes, a.fonts, v)) {
     Ok(r) => {
       if (sent) {
@@ -246,6 +261,67 @@ function opened(own a: App, v: book.View, bytes: u8[]): App {
       return App { ...a, reader: None, trail: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
     }
   }
+}
+
+// What the voice tells the app: the device has a voice, the voice read
+// all of a text, or the device has no voice.
+pub enum Voice {
+  CanSpeak,
+  Spoke,
+  NoVoice,
+}
+
+// The app with no voice that reads.
+function silent(own a: App): App {
+  if (a.aloud >= 0) {
+    a.dev.hush();
+  }
+  return App { ...a, aloud: -1 };
+}
+
+// The most pages with no text that the voice goes over in sequence.
+const EMPTY_PAGES: i32 = 64;
+
+// The app with the voice at the passage `k` of the page. After the last
+// passage of a page, the voice goes on with the next page. It stops at
+// the end of the book.
+function reading(own a: App, k: i32): App {
+  let at = k;
+  for _ in 0..EMPTY_PAGES {
+    let Some(r) = a.reader else {
+      return App { ...a, aloud: -1 };
+    };
+    let ps = r.passages();
+    if (at < ps.len()) {
+      a.dev.say(ps[at].text);
+      return ask(App { ...a, aloud: at });
+    }
+    let next = r.next();
+    if (next.chapter.spine == r.chapter.spine && next.page == r.page) {
+      return ask(App { ...a, aloud: -1 });
+    }
+    a = turned(a, next);
+    at = 0;
+  }
+  return ask(App { ...a, aloud: -1 });
+}
+
+// The app after a message of the voice.
+pub function voiced(own a: App, v: Voice): App {
+  let next = a.aloud + 1;
+  return match (v) {
+    CanSpeak => ask(App { ...a, speaks: true }),
+    NoVoice => ask(App { ...a, speaks: false, aloud: -1 }),
+    Spoke => if (next > 0) { reading(a, next) } else { a },
+  };
+}
+
+// Starts the voice at the first passage of the page, or stops it.
+function spoken(own a: App): App {
+  if (a.aloud >= 0) {
+    return ask(silent(a));
+  }
+  return if (a.speaks) { reading(App { ...a, layer: Page }, 0) } else { a };
 }
 
 // The app with pages of the size of its window.
@@ -274,7 +350,8 @@ function moved(own a: App, forward: boolean): App {
   let Some(r) = a.reader else {
     return a;
   };
-  return turned(a, if (forward) { r.next() } else { r.previous() });
+  a = turned(a, if (forward) { r.next() } else { r.previous() });
+  return if (a.aloud >= 0) { reading(a, 0) } else { a };
 }
 
 // True for a book whose pages go from right to left.
@@ -300,12 +377,20 @@ function zoomed(own a: App, larger: boolean): App {
   return ask(a);
 }
 
-// The three buttons of the bar from the right edge of the window: each
-// has its label and its left edge. A button is `BAR` wide.
+// The buttons of the bar from the right edge of the window: each has its
+// label and its left edge. A button is `BAR` wide, and `Contents` is two
+// times as wide. The last button starts and stops the voice. It shows
+// only when the device has a voice.
 function (a: App) buttons(w: i32): (string, i32)[] {
   let size = a.dp(BAR);
   let right = w - a.right;
-  return [("Contents", right - size * 2), ("A+", right - size * 3), ("A-", right - size * 4)];
+  let voice = if (a.aloud >= 0) { "Stop" } else { "Read" };
+  return [("Contents", right - size * 2), ("A+", right - size * 3), ("A-", right - size * 4), (voice, right - size * 5)];
+}
+
+// The count of the buttons of the bar that show.
+function (a: App) shown_buttons(): i32 {
+  return if (a.speaks) { 4 } else { 3 };
 }
 
 function (a: App) title(): string {
@@ -352,6 +437,19 @@ function (a: App) quiet(): i32 {
   return draw.with_alpha(a.theme.ink, 150);
 }
 
+// Draws the colour of the mark behind the passage that the voice reads.
+// (x, y) is the top left corner of the column.
+function (a: App) marked(f: draw.Frame, r: book.Reading, x: i32, y: i32): void {
+  let ps = r.passages();
+  if (a.aloud < 0 || a.aloud >= ps.len()) {
+    return;
+  }
+  let p = ps[a.aloud];
+  let s = a.scale();
+  let pad = a.dp(3);
+  f.fill(x + (p.x * s) as i32 - pad, y + (p.y * s) as i32, (p.width * s).ceil() as i32 + pad * 2, (p.height * s).ceil() as i32, a.theme.mark);
+}
+
 // Draws the page of the reader, or the problem, and the line below it.
 function with_page(own a: App, f: draw.Frame): App {
   let (x, y, w, h) = a.column();
@@ -361,6 +459,7 @@ function with_page(own a: App, f: draw.Frame): App {
     let base = y + a.dp(40);
     return a.written(f, problem, 400, 16, x, base, w, ink);
   };
+  a.marked(f, r, x, y);
   a = App { ...a, painter: a.painter.page(f, r.chapter, r.page, x, y) };
   let line = a.footer();
   let quiet = a.quiet();
@@ -376,14 +475,17 @@ function with_bar(own a: App, f: draw.Frame): App {
   f.fill(0, a.top + size, f.width, a.dp(1).max(1), a.quiet());
   let ink = a.theme.ink;
   let buttons = a.buttons(f.width);
-  for (label, x) in buttons {
-    let wide = if (label == "Contents") { size * 2 } else { size };
+  let count = a.shown_buttons();
+  for k in 0..count {
+    let (label, x) = buttons[k];
+    let wide = if (k == 0) { size * 2 } else { size };
     a = a.centred(f, label, 700, 15, x + wide / 2, base, ink);
   }
   let from = a.left + a.dp(SIDE);
   let name = a.title();
-  let room = buttons[2].1 - from - a.dp(8);
-  return a.written(f, name, 700, 17, from, base, room, ink);
+  let room = buttons[count - 1].1 - from - a.dp(8);
+  let least = a.dp(TITLE);
+  return if (room < least) { a } else { a.written(f, name, 700, 17, from, base, room, ink) };
 }
 
 // The height of the table of contents in pixels.
@@ -436,6 +538,118 @@ pub function picture(own a: App, f: draw.Frame): App {
   };
 }
 
+// The ids of the items that an accessibility service reads. A passage of
+// the page has an id from ITEM_TEXT, and an entry of the table of
+// contents has an id from ITEM_ENTRY.
+const ITEM_BEFORE: i32 = 1;
+
+const ITEM_NEXT: i32 = 2;
+
+const ITEM_PLACE: i32 = 3;
+
+const ITEM_CONTENTS: i32 = 4;
+
+const ITEM_LARGER: i32 = 5;
+
+const ITEM_SMALLER: i32 = 6;
+
+const ITEM_HEADING: i32 = 7;
+
+const ITEM_VOICE: i32 = 8;
+
+const ITEM_TEXT: i32 = 100;
+
+const ITEM_ENTRY: i32 = 10000;
+
+function item(id: i32, x: i32, y: i32, w: i32, h: i32, text: string, actions: i32): android.AccessItem {
+  return android.AccessItem { id: id, x: x, y: y, w: w, h: h, text: text, actions: actions };
+}
+
+// The text of the page: one item for each passage, or the problem.
+function (a: App) text_items(): android.AccessItem[] {
+  let (x, y, w, _) = a.column();
+  let Some(r) = a.reader else {
+    return if (a.problem == "") { [] } else { [item(ITEM_TEXT, x, y, w, a.dp(BAR), a.problem, 0)] };
+  };
+  let s = a.scale();
+  let out: android.AccessItem[] = [];
+  for p in r.passages() {
+    out = out.append(item(ITEM_TEXT + out.len(), x + (p.x * s) as i32, y + (p.y * s) as i32, (p.width * s).ceil() as i32, (p.height * s).ceil() as i32, p.text, 0));
+  }
+  return out;
+}
+
+// What a service reads for the line below the page.
+function (a: App) place(): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  let pages = "page " + (r.page + 1).to_string() + " of " + r.count().to_string();
+  let name = a.title();
+  return if (name == "") { pages } else { name + ", " + pages };
+}
+
+// The line below the page, as three items. The sides turn the page as
+// the sides of the page do, and the middle shows the bar or hides it.
+function (a: App) foot_items(): android.AccessItem[] {
+  let (x, y, w, h) = a.column();
+  if (a.reader.is_none()) {
+    return [];
+  }
+  let side = w / 4;
+  let size = a.dp(FOOT);
+  let left = if (a.turns_left()) { (ITEM_NEXT, "Next page") } else { (ITEM_BEFORE, "Page before") };
+  let right = if (a.turns_left()) { (ITEM_BEFORE, "Page before") } else { (ITEM_NEXT, "Next page") };
+  return [
+    item(left.0, x, y + h, side, size, left.1, android.ACCESS_CLICK),
+    item(ITEM_PLACE, x + side, y + h, w - side * 2, size, a.place(), android.ACCESS_CLICK),
+    item(right.0, x + w - side, y + h, side, size, right.1, android.ACCESS_CLICK),
+  ];
+}
+
+// The buttons of the bar.
+function (a: App) bar_items(): android.AccessItem[] {
+  let (w, _) = a.dev.size(a.window);
+  let size = a.dp(BAR);
+  let bs = a.buttons(w);
+  let voice = if (a.aloud >= 0) { "Stop the voice" } else { "Read aloud" };
+  let first = if (a.speaks) { [item(ITEM_VOICE, bs[3].1, a.top, size, size, voice, android.ACCESS_CLICK)] } else { [] };
+  return first.concat([
+    item(ITEM_SMALLER, bs[2].1, a.top, size, size, "Smaller text", android.ACCESS_CLICK),
+    item(ITEM_LARGER, bs[1].1, a.top, size, size, "Larger text", android.ACCESS_CLICK),
+    item(ITEM_CONTENTS, bs[0].1, a.top, size * 2, size, "Contents", android.ACCESS_CLICK),
+  ]);
+}
+
+// The entries of the table of contents that show.
+function (a: App) entry_items(): android.AccessItem[] {
+  let (w, h) = a.dev.size(a.window);
+  let x = a.left + a.dp(SIDE);
+  let wide = w - a.right - a.dp(SIDE) - x;
+  let row = a.dp(ENTRY);
+  let out = [item(ITEM_HEADING, x, a.top, wide, a.dp(BAR), "Contents", 0)];
+  let Some(r) = a.reader else {
+    return out;
+  };
+  for k in 0..r.book.toc.len() {
+    let top = a.list_top() + k * row - a.scroll;
+    if (top >= a.list_top() && top + row <= h) {
+      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, r.book.toc[k].title, android.ACCESS_CLICK));
+    }
+  }
+  return out;
+}
+
+// The items of the screen for an accessibility service, in the order in
+// which the service reads them.
+function (a: App) items(): android.AccessItem[] {
+  return match (a.layer) {
+    Contents => a.entry_items(),
+    Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Page => a.text_items().concat(a.foot_items()),
+  };
+}
+
 // Draws the screen and shows it on the window.
 function drawn(own a: App): App {
   if (a.window == 0 as usize) {
@@ -447,6 +661,7 @@ function drawn(own a: App): App {
   }
   a = picture(a, f);
   a.dev.post(f);
+  a.dev.access(a.items());
   return a;
 }
 
@@ -456,15 +671,15 @@ function bar_tap(own a: App, x: i32): App {
   let size = a.dp(BAR);
   let buttons = a.buttons(w);
   if (x >= buttons[0].1) {
-    return ask(App { ...a, layer: Contents, scroll: 0 });
+    return pressed(a, ITEM_CONTENTS);
   }
   if (x >= buttons[1].1) {
-    return zoomed(a, true);
+    return pressed(a, ITEM_LARGER);
   }
   if (x >= buttons[2].1) {
-    return zoomed(a, false);
+    return pressed(a, ITEM_SMALLER);
   }
-  return a;
+  return if (a.speaks && x >= buttons[3].1) { pressed(a, ITEM_VOICE) } else { a };
 }
 
 // The most places that the app keeps for the back key.
@@ -531,14 +746,45 @@ function page_tap(own a: App, x: i32, y: i32): App {
 // A touch of the table of contents at the row `y`: the reader goes to
 // the entry there.
 function contents_tap(own a: App, y: i32): App {
-  let k = (y - a.list_top() + a.scroll) / a.dp(ENTRY);
+  let k = if (y < a.list_top()) { -1 } else { (y - a.list_top() + a.scroll) / a.dp(ENTRY) };
+  return entered(a, k);
+}
+
+// The page of the entry `k` of the table of contents, or the page that
+// the reader has for a `k` that is no entry.
+function entered(own a: App, k: i32): App {
   let Some(r) = a.reader else {
     return a;
   };
-  if (y < a.list_top() || k < 0 || k >= r.book.toc.len()) {
+  if (k < 0 || k >= r.book.toc.len()) {
     return ask(App { ...a, layer: Page });
   }
   return turned(App { ...a, layer: Page }, r.at_entry(k));
+}
+
+// A press of the button `id` of the bar.
+function pressed(own a: App, id: i32): App {
+  if (id == ITEM_CONTENTS) {
+    return ask(App { ...a, layer: Contents, scroll: 0 });
+  }
+  if (id == ITEM_VOICE) {
+    return spoken(a);
+  }
+  return if (id == ITEM_LARGER || id == ITEM_SMALLER) { zoomed(a, id == ITEM_LARGER) } else { a };
+}
+
+// A click of an accessibility service on the item `id`.
+function accessed(own a: App, id: i32): App {
+  if (id >= ITEM_ENTRY) {
+    return if (a.layer == Contents) { entered(a, id - ITEM_ENTRY) } else { a };
+  }
+  if (id == ITEM_BEFORE || id == ITEM_NEXT) {
+    return moved(a, id == ITEM_NEXT);
+  }
+  if (id == ITEM_PLACE) {
+    return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
+  }
+  return pressed(a, id);
 }
 
 // A finger that went up at (x, y) and did not move.
@@ -659,6 +905,11 @@ function input_step(own a: App, e: android.Event): App {
         return key_down(a, code);
       }
     },
+    android.Access(id, action) => {
+      if (action == android.ACCESS_CLICK) {
+        return accessed(a, id);
+      }
+    },
     android.Resume => {
       return received(a);
     },
@@ -712,6 +963,11 @@ pub function targets(a: App): string {
   let bs = a.buttons(w);
   let entry = a.list_top() + a.dp(ENTRY) / 2;
   return f"contents {bs[0].1 + size},{y} larger {bs[1].1 + size / 2},{y} smaller {bs[2].1 + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
+}
+
+// The passage of the page that the voice reads, or -1.
+pub function aloud(a: App): i32 {
+  return a.aloud;
 }
 
 // The size of the text of the book in percent.

@@ -136,6 +136,7 @@ func permutationSource() string {
    for i in 0..16 {if (output[i]!=0u8 || output[1040+i]!=0u8) {return 5;}}
   }
  }
+ if (raw.len()!=64 || input.len()!=512 || output.len()!=1056) {return 6;}
  return 0;
 }`)
 	return s.String()

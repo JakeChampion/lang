@@ -312,6 +312,38 @@ function places_of(s: page.Shaped, p: page.Pages): string {
   return out;
 }
 
+// The text of each row, with "-" after a row whose word goes on in the
+// next row.
+function words_of(s: page.Shaped, p: page.Pages): string {
+  let out = "";
+  for row in 0..p.block.len() {
+    let more = p.line[row] >= 0 && p.lines[p.first[p.block[row]] + p.line[row]].hyphen;
+    out += s.words(p, row) + (if (more) { "-" } else { "" }) + "|";
+  }
+  return out;
+}
+
+// The text of each row of the pages of the body `body`.
+function row_words(body: string): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 300.0, 200.0) else {
+    return "no document";
+  };
+  let p = s.pages();
+  return words_of(s, p);
+}
+
+function test_words(): test.TestOutcome {
+  let Some(s) = shaped_of("p{margin:0}", "<p>aaaa <b>bbbb</b> cccc dddd</p><hr/><ul><li>eé ff</li></ul><p>gg<br/>hh</p><p>aaaaaa\u{00AD}bbbbbb c\u{00AD}c</p>", 100.0, 60.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  return all_of([
+    test.assert_eq(words_of(s, p), "aaaa bbbb|cccc dddd||eé ff|gg|hh|aaaaaa-|bbbbbb cc|"),
+    test.assert_eq(s.words(p, -1) + s.words(p, 99), ""),
+    test.assert_eq(row_words("<p>a <img src='a' alt='A cat' width='20' height='10'/> b <img src='b' alt='' width='20' height='10'/><img src='c' width='20' height='10'/></p><p><img src='d' alt='' width='20' height='10'/></p>"), "a A cat b||"),
+  ]);
+}
+
 function test_places(): test.TestOutcome {
   let Some(s) = shaped_of("p{margin:0}", ps(3) + "<hr/><p>aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj</p><p>z</p>", 100.0, 60.0) else {
     return test.fail("no document");
@@ -498,6 +530,7 @@ function main(): i32 {
   r = r.it("the parts of a row", test_spans);
   r = r.it("text that does not wrap, and hyphens", test_text);
   r = r.it("the size of a picture", test_pictures);
+  r = r.it("the text of a row", test_words);
   r = r.it("places in a book", test_places);
   r = r.it("a new size of the page", test_again);
   r = r.it("documents and sizes that are not trusted", test_hostile);

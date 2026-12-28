@@ -288,6 +288,7 @@ A `css.Styler` has the style sheets of a document, each with its origin.
 A hash table of the IDs, the classes and the types of the selectors finds the selectors that the styler tries for an element.
 
 `css.parts(value)` gives the component values of a value.
+`sheet.font_face(rule)` gives the family, the weights, the style and the sources of an `@font-face` rule.
 `css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
 `css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
 
@@ -313,6 +314,7 @@ It obeys the page breaks, the widows and the orphans of the flow.
 
 `ink(pages, row)` gives the glyphs of a row and the place of each on the page.
 `place` and `page_at` keep the place of a reader in the book when the size of the page changes.
+`words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
 `shape_again` then shapes only the blocks that changed.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
