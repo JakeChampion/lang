@@ -117,6 +117,11 @@ pub function on_configuration_changed(env: jni.Env, thiz: usize, config: usize):
   ime.configured(env, thiz, config);
 }
 
+@jni("dev.fern.dictate.Keys", "void onUpdateSelection(int, int, int, int, int, int)")
+pub function on_update_selection(env: jni.Env, thiz: usize, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): void {
+  ime.selected(env, thiz, was_start, was_end, start, end, composing_start, composing_end);
+}
+
 @jni("dev.fern.dictate.Keys", "void onDestroy()")
 pub function on_destroy(env: jni.Env, thiz: usize): void {
   ime.destroyed(env, thiz);
@@ -1950,6 +1955,9 @@ function on_ime(own s: App, ev: ime.Event): App {
     },
     ime.Acted(id, action) => {
       return acted(s, id, action == android.ACCESS_LONG_CLICK);
+    },
+    ime.Selected(_, _) => {
+      return send(s, board.Moved);
     },
     ime.Destroyed => {
       let at = save_learned(send(resting(s), board.Hidden));

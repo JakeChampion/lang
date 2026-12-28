@@ -219,6 +219,12 @@ def change_text(out):
     move("space", 0, 1.4)
     press(letters, "s")
     field_text(out, "line-down", "ones\ntwos", "a move down from Space")
+    # A key of a different keyboard moves the cursor, so the keyboard
+    # learns the new place only from the editor.
+    adb("shell", "input", "keyevent", "21", "21")
+    time.sleep(1)
+    move("delete", -1.4, 0)
+    field_text(out, "moved-word-erased", "ones\nos", "a move to the left from Delete after the cursor moved")
     adb("shell", "input", "keyevent", "3")
 
 

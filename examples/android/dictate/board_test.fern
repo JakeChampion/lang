@@ -96,6 +96,39 @@ function test_slide(): test.TestOutcome {
   return test.assert_eq(names.join(" ") + "|" + m.word + up.word + "|" + none + "|" + busy, "step(-2) look line(-1) look|||");
 }
 
+// A move of the cursor makes the keyboard ask for the text at the new
+// place. A dictation and an editor for a password ask for nothing. `Back`
+// waits for the last answer, and removes the word of the new place.
+function test_moved(): test.TestOutcome {
+  let (typed, _) = run(board.start(), [board.Before("one two")]);
+  let (asked, effects) = board.update(typed, board.Moved);
+  let (waits, none) = run(asked, [board.Back]);
+  let (_, back) = run(waits, [board.Before("one t"), board.Before("one t")]);
+  let (_, busy) = board.update(listening(""), board.Moved);
+  let (secret, _) = run(board.start(), [board.Shown(true, true, 0, false)]);
+  let (_, hidden) = board.update(secret, board.Moved);
+  let counts = [effects.len(), asked.asked, busy.len(), hidden.len()];
+  return test.assert_eq(name_of(effects[0]) + "|" + none + "|" + back + "|" + counts.map((n: i32): string => n.to_string()).join(" "), "look||swap(1,)|1 1 0 0");
+}
+
+// The Delete key takes a correction back only while the editor has the
+// correction before the cursor. The other words of a swipe stay for the
+// same time. An answer that is not the last one changes nothing.
+function test_moved_away(): test.TestOutcome {
+  let (typing, _) = run(board.start(), letters("teh").concat([board.Corrects("the")]));
+  let (fixed, _) = run(typing, [board.Pressed(keys.Space)]);
+  let (early, _) = run(fixed, [board.Before("te"), board.Before("teh"), board.Before("the")]);
+  let (_, pending) = run(early, [board.Pressed(keys.Delete)]);
+  let (there, _) = run(early, [board.Before("so the ")]);
+  let (_, undo) = run(there, [board.Moved, board.Before("so the "), board.Pressed(keys.Delete)]);
+  let (_, away) = run(there, [board.Moved, board.Before("so"), board.Pressed(keys.Delete)]);
+  let (swiped, _) = run(board.start(), [board.Swiped(["hello", "help"]), board.Before("hello ")]);
+  let (_, other) = run(swiped, [board.Moved, board.Before("hello "), board.Picked("help")]);
+  let (moved, _) = run(swiped, [board.Moved, board.Before("say")]);
+  let (_, plain) = run(moved, [board.Picked("help")]);
+  return test.assert_eq([pending, undo, away, other, moved.alts.len().to_string(), plain].join("|"), "swap(4,teh) unlearn(,the)|swap(4,teh) unlearn(,the)|erase|swap(6,help ) unlearn(,hello) learn(,help)|0|swap(3,help ) learn(^,help)");
+}
+
 // `Back` removes the last word with the marks and the spaces after it.
 // Before the keyboard has the text, it waits for it. While an answer of
 // the editor is on its way, it waits for the last answer. A key for a
@@ -640,6 +673,8 @@ function main(): i32 {
   r = r.it("a new editor starts with the keys for letters", test_new_editor);
   r = r.it("the command to stop ends the dictation", test_stop_order);
   r = r.it("a move from the Delete key removes a word, and a key changes the text", test_back);
+  r = r.it("a move of the cursor makes the keyboard read the text again", test_moved);
+  r = r.it("a correction and a swipe stay only while the editor has their text", test_moved_away);
   r = r.it("a letter with an accent is one character", test_accents);
   r = r.it("the strip tells that a learned word went", test_forgot);
   r = r.it("a dictation asks for the text, listens, and commits one time", test_dictation);
