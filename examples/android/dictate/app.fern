@@ -529,9 +529,17 @@ function keep_prefs(own s: App, prefs: settings.Settings): App {
 // have. The browser gets the file, because the app has no permission for
 // the network. The next file that the app gets is a file of that model.
 function get_model(own s: App, k: i32): App {
-  let (link, _) = engine.wanted(offer_dir(s, k), engine.offers()[k].files);
-  if (link == "" || s.setup.is_some()) {
+  let offer = engine.offers()[k];
+  let to = offer_dir(s, k);
+  if (to == "" || s.setup.is_some()) {
     return s;
+  }
+  if let Some(words) = android.asset(s.ctx, offer.words) {
+    engine.give_words(words, to, offer.files);
+  }
+  let (link, _) = engine.wanted(to, offer.files);
+  if (link == "") {
+    return draw_page(s);
   }
   let prefs = settings.Settings { ...s.prefs, wanted: k };
   let at = keep_prefs(s, prefs);
