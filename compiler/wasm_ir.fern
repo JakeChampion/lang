@@ -814,6 +814,9 @@ function limb_kernel_needs(kinds: i32[], own out: string[]): string[] {
   if (has_kind(kinds, "nibble_rows")) {
     out = out.append("@uses_nibbles");
   }
+  if (has_kind(kinds, "bf16_rows")) {
+    out = out.append("@uses_bf16");
+  }
   if (has_kind(kinds, "attend_dots")) {
     out = out.append("@uses_attend_dots");
   }
@@ -830,8 +833,8 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
   if (need(needs, "@uses_scrypt")) {
     parts = parts.append(wasm_scrypt.funcs());
   }
-  if (need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_nibbles")) {
-    parts = parts.append(wasm_half.funcs(need(needs, "@uses_half"), need(needs, "@uses_blocks"), need(needs, "@uses_nibbles")));
+  if (need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_nibbles") || need(needs, "@uses_bf16")) {
+    parts = parts.append(wasm_half.funcs(need(needs, "@uses_half"), need(needs, "@uses_blocks"), need(needs, "@uses_nibbles"), need(needs, "@uses_bf16")));
   }
   if (need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums")) {
     parts = parts.append(wasm_half.attend(need(needs, "@uses_attend_dots"), need(needs, "@uses_attend_sums")));
@@ -842,7 +845,7 @@ function limb_kernel_parts(needs: string[], own parts: string[]): string[] {
 // Whether a kernel reads its arguments through the view functions of wasm_aes.
 function uses_crypto_views(needs: string[]): boolean {
   return need(needs, "@uses_aes_gcm") || need(needs, "@uses_chacha20") || need(needs, "@uses_poly1305") || need(needs, "@uses_chacha20poly1305")
-    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_nibbles") || need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums");
+    || need(needs, "@uses_mont_mul") || need(needs, "@uses_half") || need(needs, "@uses_blocks") || need(needs, "@uses_nibbles") || need(needs, "@uses_bf16") || need(needs, "@uses_attend_dots") || need(needs, "@uses_attend_sums");
 }
 
 // The ChaCha20 and Poly1305 kernels, and the AEAD that uses both.
@@ -4850,6 +4853,12 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
   }
   if (k == "vstore") {
     return san_span(cx, 16, true) + "    v128.store\n";
+  }
+  if (k == "vfromint") {
+    return "    f32x4.convert_i32x4_s\n";
+  }
+  if (k == "vtoint") {
+    return "    i32x4.trunc_sat_f32x4_s\n";
   }
   if (k == "vpack") {
     return "    local.set " + vtmp + "\n    f32x4.demote_f64x2_zero\n    local.get " + vtmp + "\n    f32x4.demote_f64x2_zero\n    f64x2.extract_lane 0\n    f64x2.replace_lane 1\n";

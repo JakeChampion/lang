@@ -1792,7 +1792,8 @@ pub function lane_inst(ins: SInst): boolean {
 }
 
 // A lane operation with no effect that cannot trap: a splat, the arithmetic,
-// the bitwise operations, the compares, the shifts, widen, narrow and swizzle.
+// the bitwise operations, the compares, the shifts, widen, narrow, swizzle and
+// the conversions between signed lanes and float lanes.
 pub function pure_lane(ins: SInst): boolean {
   if (!lane_inst(ins) || ins.kind_tag == LANE_STORE || ins.result < 0) {
     return false;
@@ -1800,7 +1801,7 @@ pub function pure_lane(ins: SInst): boolean {
   let k = ins.ir_kind;
   return k == ir.K_VSPLAT || k >= ir.K_VADD && k <= ir.K_VSELECT
     || k >= ir.K_VIADD && k <= ir.K_VIABS || k == ir.K_VISPLAT || k >= ir.K_VIMUL && k <= ir.K_VISHRU
-    || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE;
+    || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE || k == ir.K_VFROMINT || k == ir.K_VTOINT;
 }
 
 pub function lane_param(f: SFunc, p: i32): boolean {
@@ -11049,6 +11050,12 @@ function position_preds(f: SFunc, at: i32[]): i32[][] {
   return preds;
 }
 
+// A constant that a computation moved in front of a loop reads a copy of.
+// Only a splat reads a float constant there.
+function loop_constant(ins: SInst, nvals: i32): boolean {
+  return is_constant(ins, nvals) || ins.kind_tag == CONST_FLOAT && ins.result >= 0 && ins.result < nvals;
+}
+
 // A pure integer computation in a loop whose operands do not change in the
 // loop moves to the block before the loop, so it runs one time. The loop must
 // have one way in. Inner loops go first, so a value can leave several loops.
@@ -11098,7 +11105,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
           }
           let args: i32[] = [];
           for a in ins.args {
-            if (!is_constant(defs[a], defs.len()) || def_pos[a] < h || def_pos[a] > last) {
+            if (!loop_constant(defs[a], defs.len()) || def_pos[a] < h || def_pos[a] > last) {
               args = args.append(a);
               continue;
             }
@@ -11352,7 +11359,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       for a in ins.args {
         if (!(a >= 0 && a < f.nvals)) {
           ok = false;
-        } else if (is_constant(defs[a], f.nvals)) {
+        } else if (loop_constant(defs[a], f.nvals)) {
           continue;
         } else if (inv.len() > 0 && inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;

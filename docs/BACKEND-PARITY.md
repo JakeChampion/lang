@@ -636,8 +636,8 @@ is the model).
 ### Threads of the matrix kernel
 
 On `x86-64-linux`, `arm64-linux` and the two Android targets,
-`__block_rows`, `__nibble_rows`, `__half_rows`, `__attend_dots` and
-`__attend_sums` give large work to helper threads. A product is large when it has 64 outputs or
+`__block_rows`, `__nibble_rows`, `__half_rows`, `__bf16_rows`,
+`__attend_dots` and `__attend_sums` give large work to helper threads. A product is large when it has 64 outputs or
 more, and its rows times the bytes of its matrix `w` are 262,144 or more.
 An output of `__attend_dots` is one key of one head, and an output of
 `__attend_sums` is one number of one head. The other targets and the
@@ -675,6 +675,24 @@ makes each sum rounded down and rounded up to find the correct half. The wasm
 kernel rounds an `f64x2` sum (`compiler/wasm_half.fern`). The kernels on
 x86-64 and wasm give correct bits, but they are not a fast path there. Use
 single precision on those targets when speed matters.
+
+`__bf16_rows` is the product for a matrix of BF16 numbers, with rows of
+f32 numbers. A BF16 number is the high 16 bits of an f32 number, so the
+kernel computes in single precision. Each number of the result has 8 sums,
+one for each place in a run of 8 numbers. Each step is a fused product and
+sum, which rounds once. Sums 4 apart are added first, then the pairs.
+
+The numbers after the last full run are added in their sequence, each with
+a fused step. All backends and both interpreters give the same bits, with
+the same exception.
+
+The arm64 kernel uses `fmla` on `.4s` lanes, and `zip1` and `zip2` with
+zeros move a BF16 number to the high half of a lane. It makes 4 rows and 2
+outputs at a time, or one row and 8 outputs. The x86-64 kernel uses
+`vfmadd231ps` on 8 lanes for 8 outputs at a time, with `vpmovzxwd` and a
+shift for the numbers of the matrix. The wasm kernel has no fused
+instruction in its baseline. It makes each step in f64 and rounds the sum
+to odd before it rounds to f32, so it is not a fast path.
 
 Anything above this level (AVX-512, …) needs runtime dispatch first, and none
 of it is used. AVX-512 is deliberately not taken: Intel removed it from
