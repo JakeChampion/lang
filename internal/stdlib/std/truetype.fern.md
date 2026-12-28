@@ -46,7 +46,9 @@ The length of a run at `run_of` limits each lookup that applies to it, as HarfBu
 
 `at_axis` moves the outlines and the advances of a variable font, from the `gvar` and `HVAR` tables. It limits the value to the range of the axis. The kerning and the line metrics stay those of the default design. A font with no such axis stays as it is.
 
-`slanted` gives a font whose outlines lean to the right, for italic text in a family that has no italic design. `render` and `extents` use the outlines that lean.
+`slanted` gives a font whose outlines lean to the right, for italic text in a family that has no italic design. `render`, `path` and `extents` use the outlines that lean.
+
+`path` gives the outline of a glyph as a path of `std/vector`, in font units with y up. A caller that draws text at an angle, or with a pen, transforms the path and gives it to `vector.fill` or to `vector.stroke`. The limits of `render` on the points of a glyph apply. A glyph with only a color bitmap gives an empty path.
 
 ## Executable example
 
@@ -104,6 +106,7 @@ import "std/array";
 import "std/f64";
 import "std/png";
 import "std/u64";
+import "std/vector";
 
 // A font in the bytes `data`, with the offsets of its tables. `cmap` is the
 // offset of the character map subtable, of format `cmap_format`. `pairs`
@@ -5515,6 +5518,68 @@ function outline(r: Raster, c: Point[], m: Affine): Raster {
     return curve(out, cx, cy, qx, qy, sx, sy);
   }
   return line(out, cx, cy, sx, sy);
+}
+
+// `p` with the part of a contour that goes to the point `q`. The part
+// starts after a control point at (`qx`, `qy`) when `control` is true. A
+// line to the `last` point is the line that closes the contour.
+function with_point(own p: vector.Path, q: Point, control: boolean, qx: f64, qy: f64, last: boolean): vector.Path {
+  if (q.on && control) {
+    return p.quad_to(qx, qy, q.x, q.y);
+  }
+  if (q.on) {
+    return if (last) { p } else { p.line_to(q.x, q.y) };
+  }
+  if (control) {
+    return p.quad_to(qx, qy, (qx + q.x) / 2.0, (qy + q.y) / 2.0);
+  }
+  return p;
+}
+
+// `p` with the contour `c` as one closed part. As `outline`, it adds the
+// on-curve point between two control points that TrueType leaves out.
+function with_contour(own p: vector.Path, c: Point[]): vector.Path {
+  let n = c.len();
+  if (n < 2) {
+    return p;
+  }
+  let (first, sx, sy) = start_point(c);
+  p = p.move_to(sx, sy);
+  let control = false;
+  let (qx, qy) = (0.0, 0.0);
+  let held: Point[] = [];
+  for k in 1..n + 1 {
+    let q = c[(first + k) % n];
+    if (q.cubic) {
+      held = held.append(q);
+      continue;
+    }
+    if (held.len() == 2) {
+      p = p.cubic_to(held[0].x, held[0].y, held[1].x, held[1].y, q.x, q.y);
+      held = [];
+    } else {
+      p = with_point(p, q, control, qx, qy, k == n);
+    }
+    if (!q.on) {
+      qx = q.x;
+      qy = q.y;
+    }
+    control = !q.on;
+  }
+  if (control) {
+    p = p.quad_to(qx, qy, sx, sy);
+  }
+  return p.close();
+}
+
+// The outline of glyph `g` as a path, in font units with y up. Each
+// contour is one closed part. A glyph with no outline gives an empty path.
+pub function (f: Font) path(g: i32): vector.Path {
+  let p = vector.path();
+  for c in contours(f, g) {
+    p = with_contour(p, c);
+  }
+  return p;
 }
 
 // The point where a contour starts: its first point on the curve, or the

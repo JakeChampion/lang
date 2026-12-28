@@ -5,6 +5,7 @@ import "std/array";
 import "std/base64";
 import "std/test";
 import "std/truetype";
+import "std/vector";
 import "./cff_vectors";
 
 function bytes(data: string): u8[] {
@@ -91,6 +92,54 @@ function test_cff2_blends_at_an_axis(): test.TestOutcome {
 
 // The counter of "O" is a hole: the middle of the glyph has no coverage,
 // and the ring around it has full coverage.
+// The fill of the path of glyph `g` in the box of the bitmap `b`, at 64
+// pixels to the em.
+function filled(f: truetype.Font, g: i32, b: truetype.Bitmap): truetype.Bitmap {
+  let scale = 64.0 / (f.units_per_em as f64);
+  let m = vector.Matrix { a: scale, b: 0.0, c: 0.0, d: 0.0 - scale, e: 0.0 - b.left as f64, f: 0.0 - b.top as f64 };
+  let mask = vector.fill(f.path(g).transformed(m), vector.NonZero, vector.Region { left: 0, top: 0, width: b.width, height: b.height });
+  let coverage: u8[] = [];
+  for y in 0..b.height {
+    for x in 0..b.width {
+      let (mx, my) = (x - mask.left, y - mask.top);
+      let inside = mx >= 0 && my >= 0 && mx < mask.width && my < mask.height;
+      coverage = coverage.append(if (inside) { mask.coverage[my * mask.width + mx] } else { 0u8 });
+    }
+  }
+  return truetype.Bitmap { width: b.width, height: b.height, left: b.left, top: b.top, coverage: coverage };
+}
+
+// The count of the cubic curves of `p`.
+function cubics(p: vector.Path): i32 {
+  let n = 0;
+  for v in p.verbs {
+    if (v == vector.CUBIC) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The path of a CFF glyph has the cubic curves of its charstring. The fill
+// of the path is within 1% of the bitmap of the glyph, with the hole of
+// the counter of "O". The two make lines from a curve at different places.
+function test_path(): test.TestOutcome {
+  let Some(c) = font(bytes(cff_vectors.cff()), 0) else {
+    return test.fail("the CFF font did not parse");
+  };
+  let got = "";
+  for cp in [79, 76] {
+    let g = c.glyph(cp);
+    let b = drawn(c, cp);
+    let (sum, diff) = compared(b, filled(c, g, b));
+    if (diff < 0 || sum < 1000 || diff * 100 > sum) {
+      return test.fail("glyph " + cp.to_string() + ": coverage " + sum.to_string() + ", difference " + diff.to_string());
+    }
+    got += cubics(c.path(g)).to_string() + " ";
+  }
+  return test.assert_eq(got, "4 6 ");
+}
+
 function test_the_counter_is_a_hole(): test.TestOutcome {
   let Some(c) = font(bytes(cff_vectors.cff()), 0) else {
     return test.fail("the CFF font did not parse");
@@ -146,6 +195,7 @@ function main(): i32 {
   r = r.it("a CFF2 font draws as its TrueType copy", test_cff2);
   r = r.it("a blend of a CFF2 font follows the weight", test_cff2_blends_at_an_axis);
   r = r.it("the counter of a CFF glyph is a hole", test_the_counter_is_a_hole);
+  r = r.it("the path of a CFF glyph", test_path);
   r = r.it("parse_index takes a font of a collection", test_collection);
   r = r.it("a cut CFF font does not crash", test_a_cut_font_does_not_crash);
   return r.finish();
