@@ -14,28 +14,32 @@ import "./theme";
 // `hand` is 0 for keys of the full width, 1 for keys at the right side and
 // 2 for keys at the left side. `theme` is one of the values of theme.fern.
 // `second` is the index of the second language, or 0 for none, and `other`
-// tells that the keys are for that language now.
-pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, sound: boolean, names: boolean, hand: i32, theme: i32, model: i32, wanted: i32, second: i32, other: boolean }
+// tells that the keys are for that language now. `check` lets Parakeet
+// check the text of the speech model in use.
+pub struct Settings { vibrate: boolean, correct: boolean, capitals: boolean, stops: boolean, swipe: boolean, spoken: boolean, digits: boolean, size: i32, hold: i32, split: boolean, sound: boolean, names: boolean, hand: i32, theme: i32, model: i32, wanted: i32, second: i32, check: boolean, other: boolean }
 
 pub function defaults(): Settings {
-  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, names: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0, second: 0, other: false };
+  return Settings { vibrate: true, correct: true, capitals: true, stops: true, swipe: true, spoken: true, digits: false, size: 1, hold: 1, split: true, sound: false, names: false, hand: 0, theme: theme.DARK, model: 0, wanted: 0, second: 0, check: false, other: false };
 }
 
 // The number of settings on the page of the settings.
-pub const COUNT: i32 = 15;
+pub const COUNT: i32 = 16;
 
 // The index of the setting for the names of the contacts.
 pub const CONTACTS: i32 = 9;
 
 // The number of the values of each setting in the file.
-const VALUES: i32[] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 4, 4, 2];
+const VALUES: i32[] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 2, 4, 4, 2];
+
+// The setting for the check of a dictation.
+const CHECK: i32 = 15;
 
 // The first setting that is not on or off.
 const THREE: i32 = 10;
 
-const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Sound of a key", "Names of contacts in the suggestions", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard", "Second language"];
+const NAMES: string[] = ["Vibration of a key", "Correction of a word at a space", "Capital at the start of a sentence", "Full stop at two spaces", "Swipe typing", "Marks and commands in a dictation", "Row of digits", "Two halves on a wide screen", "Sound of a key", "Names of contacts in the suggestions", "Height of the keys", "Time of a long touch", "Keys for one hand", "Theme of the keyboard", "Second language", "Parakeet corrects the dictation"];
 
-const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "sound", "names", "size", "hold", "hand", "theme", "second", "model", "wanted", "other"];
+const KEYS: string[] = ["vibrate", "correct", "capitals", "stops", "swipe", "spoken", "digits", "split", "sound", "names", "size", "hold", "hand", "theme", "second", "check", "model", "wanted", "other"];
 
 const SIZES: string[] = ["low", "medium", "high"];
 
@@ -45,7 +49,8 @@ const HANDS: string[] = ["off", "right", "left"];
 
 const THEMES: string[] = ["dark", "light", "phone"];
 
-// The short names of the settings, for the menu of the keyboard.
+// The short names of the settings in the menu of the keyboard. The check
+// of a dictation is on the page of the app only.
 pub const SHORT: string[] = ["Vibration", "Correction", "Capitals", "Full stops", "Swipe", "Spoken marks", "Number row", "Split keys", "Key sound", "Contacts", "Key height", "Long touch", "One hand", "Theme", "Language 2"];
 
 // The name of the setting `k`, from 0 to COUNT - 1.
@@ -64,6 +69,7 @@ function flag(s: Settings, k: i32): boolean {
     6 => s.digits,
     7 => s.split,
     8 => s.sound,
+    CHECK => s.check,
     _ => s.names,
   };
 }
@@ -107,6 +113,7 @@ pub function (s: Settings) tapped(k: i32): Settings {
     12 => Settings { ...s, hand: (s.hand + 1) % 3 },
     13 => Settings { ...s, theme: (s.theme + 1) % 3 },
     14 => Settings { ...s, second: (s.second + 1) % VALUES[14], other: false },
+    CHECK => Settings { ...s, check: !s.check },
     _ => s,
   };
 }
@@ -143,7 +150,7 @@ function number(s: Settings, k: i32): i32 {
     return s.size;
   }
   if (k >= THREE) {
-    return [s.hold, s.hand, s.theme, s.second, s.model, s.wanted, if (s.other) { 1 } else { 0 }][k - THREE - 1];
+    return [s.hold, s.hand, s.theme, s.second, if (s.check) { 1 } else { 0 }, s.model, s.wanted, if (s.other) { 1 } else { 0 }][k - THREE - 1];
   }
   return if (flag(s, k)) { 1 } else { 0 };
 }
@@ -175,8 +182,9 @@ function set(s: Settings, k: i32, n: i32): Settings {
     12 => Settings { ...s, hand: n },
     13 => Settings { ...s, theme: n },
     14 => Settings { ...s, second: n },
-    15 => Settings { ...s, model: n },
-    16 => Settings { ...s, wanted: n },
+    CHECK => Settings { ...s, check: n == 1 },
+    16 => Settings { ...s, model: n },
+    17 => Settings { ...s, wanted: n },
     _ => Settings { ...s, other: n == 1 },
   };
 }

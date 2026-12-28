@@ -55,6 +55,24 @@ A dictation has three modules:
   The text before the cursor decides the space and the capital letter of
   the first word.
 
+A second recognizer can check each final result (`Checked` of
+`board.fern`). The setting "Parakeet corrects the dictation" turns this
+on. It is off at first. It needs Parakeet on the phone and a different
+speech model in use:
+
+1. The model in use types the words live.
+2. At each pause and at the end, the app gives the sound of the final text
+   to Parakeet. Its worker has a low priority, so the live text goes first.
+3. The keyboard reads the text before the cursor. When that text still has
+   the words of the dictation, the text of Parakeet takes their place.
+
+A text of Parakeet with more than half of its words different changes
+nothing. A correction also does not come when the person typed after the
+words, moved the cursor or went to a different editor. The commands of a
+dictation come from the model in use only. The two models are in memory at
+the same time. For the 73 recordings of the benchmarks, the rule keeps all
+the corrections: 44 wrong words, and 56 with Moonshine medium only.
+
 A dictation ends after 1.8 seconds of quiet that follow speech, so a pause
 between two phrases is not the end. It ends with the line NO SPEECH after
 8 seconds with no speech. A click and steady noise are not speech.
@@ -297,6 +315,7 @@ touch on it changes the setting at once.
 - Sound of a key: on or off. It is off at first, and a dictation plays no
   sound, so that the microphone does not hear it.
 - Names of contacts in the suggestions: on or off. It is off at first.
+- Parakeet corrects the dictation: on or off. It is off at first.
 - Time of a long touch: 250 ms, 350 ms or 500 ms.
 - Keys for one hand: off, right or left.
 - Theme of the keyboard: dark, light, or the theme of the phone. The pages

@@ -24,7 +24,10 @@ pub struct Done { ok: boolean, text: string, parts: i32[] }
 
 pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
-function held(dir: string, kind: engine.Kind): Held {
+function held(dir: string, kind: engine.Kind, nice: i32): Held {
+  if (nice > 0) {
+    let set = set_priority(nice);
+  }
   return match (engine.load(dir, kind)) {
     Ok(l) => {
       let p = l.workers();
@@ -125,9 +128,10 @@ function done_of(part: [u8]): Done {
 }
 
 // Starts a worker that loads the model of the family `kind` from the
-// directory `dir`. The call does not wait for the load.
-pub function start(dir: string, kind: engine.Kind): Listener {
-  return Listener { service: worker.service((): Held => held(dir, kind), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
+// directory `dir`. The call does not wait for the load. With `nice` above
+// 0, the worker gives way to the other work of the phone.
+pub function start(dir: string, kind: engine.Kind, nice: i32): Listener {
+  return Listener { service: worker.service((): Held => held(dir, kind, nice), (own h: Held, request: u8[], out: worker.Outbox): Held => serve(h, request, out)), answer: None };
 }
 
 // True from `ask` to the answer of `poll`.
