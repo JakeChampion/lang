@@ -26,6 +26,8 @@ A `Styler` has the style sheets of a document. `styler(m)` makes one for a media
 
 `style(d)` does that work for a whole document. It makes one pass through the elements, and it gives a `Styles` value. `value(node, name)` gives the value of a longhand property for an element, and `properties(node)` gives each property that has a value. An inherited property has the value of the parent when the element has no declaration for it, and `inherits(name)` tells which properties those are. `font_size(node)` gives the font size of an element in CSS pixels, and `pixels(node, name, whole)` gives the CSS pixels of a property whose value is a length.
 
+A program that reads many properties of each element can read the entries of the style. An element has one entry for each property that it has a declaration for. `place_after(node, before)` gives the place of an element, and `entries(place)` gives its entries. `entry_name(i)` is a place in `names()`, and `entry_text(i)` is a place in `texts()`. `size_at(place)` gives the font size. The program must give an inherited property of an element with no entry for it the value of the parent.
+
 The style sheet keeps its text and three arrays of numbers. A rule, a declaration and a part of a selector are not objects in the heap: each is some words of an array, and each name is a range of the text.
 
 ## Contracts
@@ -5726,6 +5728,59 @@ pub function (s: Styles) value(node: i32, name: string): Option[string] {
   }
   let i = s.source(k, n);
   return if (i < 0 || high(s.tape[i]) < 0) { None } else { Some(s.words.texts[high(s.tape[i])]) };
+}
+
+// The names of the properties of the style. An entry of an element has
+// the place of its name in this list.
+pub function (s: Styles) names(): string[] {
+  return s.words.names;
+}
+
+// The values of the style. An entry of an element has the place of its
+// value in this list.
+pub function (s: Styles) texts(): string[] {
+  return s.words.texts;
+}
+
+// The place of the element `node` among the elements of the style, or
+// -1. The elements are in the order of the document. `before` is the
+// place of an element before `node`, or -1: the search is short when
+// `node` is the next element.
+pub function (s: Styles) place_after(node: i32, before: i32): i32 {
+  let next = before + 1;
+  if (next >= 0 && next < s.nodes.len() && s.nodes[next] == node) {
+    return next;
+  }
+  return s.place(node);
+}
+
+// The first entry of the element at the place `k` and the place after
+// its last entry. An element has one entry for each property that it
+// has a declaration for.
+pub function (s: Styles) entries(k: i32): (i32, i32) {
+  if (k < 0 || k >= s.spans.len()) {
+    return (0, 0);
+  }
+  return (low(s.spans[k]), high(s.spans[k]));
+}
+
+// The place in `names` of the property of the entry `i`.
+@inline
+pub function (s: Styles) entry_name(i: i32): i32 {
+  return low(s.tape[i]);
+}
+
+// The place in `texts` of the value of the entry `i`. It is negative
+// for an entry that gives the property its initial value.
+@inline
+pub function (s: Styles) entry_text(i: i32): i32 {
+  return high(s.tape[i]);
+}
+
+// The font size in CSS pixels of the element at the place `k`. A place
+// that is not of an element has the size of `medium`.
+pub function (s: Styles) size_at(k: i32): f64 {
+  return if (k < 0 || k >= s.sizes.len()) { MEDIUM } else { s.sizes[k] };
 }
 
 // The properties of an element, and for each name whether an entry for

@@ -289,6 +289,64 @@ function tower(depth: i32, wide: i32): string {
   return "<r>" + open + row + "<p id='last' style='x: 1'/>" + close + "</r>";
 }
 
+// The entries of each element of the document `text` in the style of
+// the styler `st`: the name and the value of each entry, and then the
+// font size of the element. An entry with no value shows as `initial`.
+function entries_of(st: css.Styler, text: string): string {
+  let Ok(d) = xml.parse(text) else {
+    return "no document";
+  };
+  let s = st.style(d);
+  let names = s.names();
+  let texts = s.texts();
+  let out = "";
+  let before = -1;
+  let todo = [d.root()];
+  while (todo.len() > 0) {
+    let n = todo[todo.len() - 1];
+    todo = todo.truncate(todo.len() - 1);
+    let k = s.place_after(n, before);
+    if (k != s.place_after(n, -1) || k != s.place_after(n, k + 3)) {
+      return "the place of an element changes with the place before it";
+    }
+    before = k;
+    let (from, to) = s.entries(k);
+    out += d.name(n) + ":";
+    for i in from..to {
+      out += " " + names[s.entry_name(i)] + "=" + (if (s.entry_text(i) < 0) { "initial" } else { texts[s.entry_text(i)] });
+    }
+    out += " " + s.size_at(k).to_string() + "|";
+    let kids = d.elements(n);
+    let c = kids.len() - 1;
+    while (c >= 0) {
+      todo = todo.append(kids[c]);
+      c -= 1;
+    }
+  }
+  return out;
+}
+
+function test_entries(): test.TestOutcome {
+  let st = author("a{color:red;margin-top:1em;text-indent:2em} .x{color:initial;font-size:20px;margin-top:2em;letter-spacing:.5em} c{margin:inherit}");
+  let Ok(d) = xml.parse("<a>t<b/></a>") else {
+    return test.fail("no document");
+  };
+  let s = st.style(d);
+  let (from, to) = s.entries(-1);
+  let (first, last) = s.entries(99);
+  return all_of([
+    test.assert_eq(entries_of(st, "<a><b class='x'>t<d/></b><c/></a>"), "a: color=red text-indent=32px margin-top=1em 16|b: color=initial font-size=20px letter-spacing=10px margin-top=2em 20|d: 20|c: margin-top=16px 16|"),
+    test.assert_eq(s.place_after(d.root(), -1), 0),
+    test.assert_eq(s.place_after(d.root() + 1, -1), -1),
+    test.assert_eq(s.place_after(-5, 0), -1),
+    test.assert_eq(s.place_after(9999, 1), -1),
+    test.assert_eq(to - from, 0),
+    test.assert_eq(last - first, 0),
+    test.assert_eq(s.size_at(-1), 16.0),
+    test.assert_eq(s.size_at(99), 16.0),
+  ]);
+}
+
 function test_large_documents(): test.TestOutcome {
   let st = author("r { color: red; font-size: 10px } d { font-size: 1.01em; text-indent: 1em } i + p { y: 2 } i ~ p { z: 3 } p:nth-child(301) { n: 4 } d > d > d > p { deep: 5 }");
   let Ok(d) = xml.parse(tower(200, 300)) else {
@@ -506,6 +564,7 @@ function main(): i32 {
   r = r.it("pixels", test_pixels);
   r = r.it("the properties of an element", test_properties);
   r = r.it("selectors with siblings in a pass", test_siblings_in_a_pass);
+  r = r.it("the entries of an element", test_entries);
   r = r.it("large documents", test_large_documents);
   let seeds = [
     [0u8, 26u8, 1u8, 27u8, 6u8, 33u8, 0u8, 34u8, 255u8, 0u8, 42u8, 1u8, 44u8, 3u8, 39u8, 255u8, 4u8, 23u8, 4u8, 47u8, 2u8, 48u8, 0u8, 49u8],

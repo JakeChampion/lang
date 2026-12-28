@@ -277,6 +277,7 @@ A hash table of the IDs, the classes and the types of the selectors finds the se
 `styles.value(node, name)` gives the value of a longhand property for an element, with the value of the parent for an inherited property.
 `styles.font_size(node)` and `styles.pixels(node, name, whole)` give CSS pixels.
 The module does not replace `var()`, and it does not know the initial value of a property.
+`styles.entries(place)` gives the entries of an element, for a program that reads many properties of each element.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
