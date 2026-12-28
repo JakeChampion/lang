@@ -914,11 +914,11 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
       }
       bits = bits.with(r * words + k, 0i64);
       if (done > 256 * k) {
-        left = left & ~1u64;
+        left &= ~1u64;
       }
       while (left != 0u64) {
         let g = __ctz64(left);
-        left = left & ~(3u64 << g as u64);
+        left &= ~(3u64 << g as u64);
         let x = 256 * k + 4 * g;
         if (x > done) {
           out = run(out, at + done, at + x, last);
