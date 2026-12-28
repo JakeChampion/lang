@@ -10399,6 +10399,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_extproc":      "terminal.set_external_processing from \"std/terminal\"",
 	"pty_open":         "pty.open from \"std/pty\"",
 	"proc_new_session": "pty.new_session from \"std/pty\"",
+	"hostname":         "system.host_name from \"std/system\"",
+	"uname_field":      "system.uname from \"std/system\"",
+	"cpu_count":        "system.cpus from \"std/system\"",
+	"prctl_query":      "system.process_control from \"std/system\"",
+	"sysctl":           "system.kernel_variable from \"std/system\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

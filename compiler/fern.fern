@@ -74,6 +74,7 @@ import "core/error";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/system";
 import "std/terminal";
 
 function blank_line_map(src: string): boolean[] {
@@ -2631,7 +2632,7 @@ function pie_refused(pie: boolean, target: string, shared: boolean): boolean {
 // because each process adds to the memory of the compile.
 function job_count(text: string): i32 {
   if (text.len() == 0) {
-    return cpu_count().max(1).min(4);
+    return system.cpus().max(1).min(4);
   }
   let n = if (text.len() < 4 && util.is_all_digits(text)) { util.digits_to_i32(text) } else { 0 };
   if (n < 1 || n > 64) {

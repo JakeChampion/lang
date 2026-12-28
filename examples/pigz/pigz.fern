@@ -22,6 +22,7 @@ import "./gz";
 import "./layout";
 import "./zopfli";
 import "std/clock";
+import "std/system";
 import "std/terminal";
 
 const S_IFMT: u32 = 61440u32;
@@ -94,7 +95,7 @@ function procs(o: gz.Options): i32 {
   if (o.procs > 0) {
     return o.procs;
   }
-  let n = cpu_count();
+  let n = system.cpus();
   if (n < 1) {
     return 8;
   }

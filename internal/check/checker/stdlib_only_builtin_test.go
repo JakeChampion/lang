@@ -177,3 +177,29 @@ func TestTerminalBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program asks the host about itself through std/system.
+func TestSystemBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{"hostname()", "system.host_name()"},
+		{"uname_field(0)", "system.uname(0)"},
+		{"cpu_count()", "system.cpus()"},
+		{"prctl_query(3)", "system.process_control(3)"},
+		{"sysctl([1, 1])", "system.kernel_variable([1, 1])"},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/system\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

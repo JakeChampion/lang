@@ -12,6 +12,7 @@
 //
 // The search runs on every CPU, in share-nothing `std/worker` workers. A
 // repository with the SHA-256 object format gets a SHA-256 search.
+import "std/system";
 import "./lucky";
 
 // The attempts that each worker makes in one round of the search.
@@ -34,7 +35,7 @@ function processed(header: boolean, commit: string): lucky.Processed {
 }
 
 function workers(): i32 {
-  let n = cpu_count() as i32;
+  let n = system.cpus() as i32;
   if (n < 1) {
     return 1;
   }

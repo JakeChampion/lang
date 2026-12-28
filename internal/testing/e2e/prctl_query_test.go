@@ -11,17 +11,19 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 // PR_GET_DUMPABLE answers 1 for an ordinary process, and an option the
 // kernel does not know answers EINVAL as -22. The two lines must agree
 // between the native build and the Go oracle on the host.
-const prctlQuerySrc = `function main(): i32 {
-  print(prctl_query(3).to_string());
-  print(prctl_query(999999).to_string());
+const prctlQuerySrc = `import "std/system";
+function main(): i32 {
+  print(system.process_control(3).to_string());
+  print(system.process_control(999999).to_string());
   return 0;
 }
 `
@@ -71,13 +73,15 @@ func TestSelfHostPrctlQuery(t *testing.T) {
 }
 
 func TestPrctlQueryRefusedOffNativeHosts(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 { return prctl_query(3) as i32; }`)
+	prog, _, err := modload.LoadSource(`import "std/system"; function main(): i32 { return system.process_control(3) as i32; }`)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http", "arm64-freestanding", "x86-64-freestanding"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 || vs[0].Builtin != "prctl_query" || vs[0].Capability != "sysinfo" {

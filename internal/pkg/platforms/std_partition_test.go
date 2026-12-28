@@ -496,6 +496,7 @@ var stdlibModuleReach = map[string]string{
 	"std/strdist":                             "",
 	"std/stream":                              "",
 	"std/string":                              "",
+	"std/system":                              "host,sysctl,sysinfo",
 	"std/table":                               "",
 	"std/tcp":                                 "mmio,privileged",
 	"std/tcp/conn":                            "",

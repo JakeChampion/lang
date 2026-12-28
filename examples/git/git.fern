@@ -66,6 +66,7 @@ import "./store";
 import "./walk";
 import "./ws";
 import "std/clock";
+import "std/system";
 import "std/terminal";
 
 const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
@@ -5990,7 +5991,7 @@ function index_parts(data: string, offsets: i64[], cuts: i32[], part: i32, raw: 
 // The names of the objects of a packfile: one part for each CPU.
 function index_names(data: string, offsets: i64[], raw: i32): string[][] {
   let count = offsets.len() - 1;
-  let parts = if (worker.parallel() && count >= MIN_PARALLEL) { (cpu_count() as i32).max(1).min(16) } else { 1 };
+  let parts = if (worker.parallel() && count >= MIN_PARALLEL) { (system.cpus() as i32).max(1).min(16) } else { 1 };
   return index_parts(data, offsets, index.parts_of(offsets, parts), 0, raw);
 }
 

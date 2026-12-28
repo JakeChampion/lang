@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -36,10 +37,12 @@ func checkSelfHostOSText(t *testing.T, cli *selfHostCLI, target string, f e2ehar
 		dir := t.TempDir()
 		copySelfHostDriver(t, dir, "lexer.fern", "parser.fern", "interp.fern")
 		src = filepath.Join(dir, "os-text-interp.fern")
+		// eval_module loads no modules, so the program calls the builtins.
+		source := strings.NewReplacer("import \"std/system\";\n", "", "system.host_name", "hostname", "system.uname", "uname_field").Replace(f.Source)
 		code := fmt.Sprintf(`import "./lexer"; import "./parser"; import "./interp";
 function main(): i32 { let m: parser.Module = parser.parse_module(lexer.tokenize(%q));
  match (interp.eval_module(m)) { interp.VInt(v) => { return v.v; }, interp.VErr(e) => { eprint(e.msg); return 253; }, _ => { return 254; } } }
-`, f.Source)
+`, source)
 		if err := os.WriteFile(src, []byte(code), 0o600); err != nil {
 			t.Fatal(err)
 		}

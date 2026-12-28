@@ -4,6 +4,7 @@ import "std/i64";
 import "std/u32";
 import "std/signal";
 import "std/net";
+import "std/system";
 import "std/terminal";
 
 function kind(e: IoError): string {
@@ -140,9 +141,9 @@ function main(): i32 {
   done("setuid", identity.set_user(identity.effective_user() as i64));
   done("setgid", identity.set_group(identity.effective_group() as i64));
   done("setgroups", identity.set_groups(identity.groups()));
-  print("uname: " + uname_field(0));
-  print(f"cpu_count>0: {cpu_count() > 0}");
-  print("hostname: " + hostname());
+  print("uname: " + system.uname(0));
+  print(f"cpu_count>0: {system.cpus() > 0}");
+  print("hostname: " + system.host_name());
   match (getcwd()) {
     Ok(c) => { print(f"getcwd: {c.len() > 0}"); },
     Err(e) => { print("getcwd: " + kind(e)); }
@@ -202,7 +203,7 @@ function main(): i32 {
   }
   done("termios_set", terminal.set_attributes(0, 0, []));
   done("set_extproc", terminal.set_external_processing(0, true));
-  match (sysctl([1, 1])) {
+  match (system.kernel_variable([1, 1])) {
     Ok(b) => { print(f"sysctl: {b.len() > 0}"); },
     Err(e) => { print("sysctl: " + kind(e)); }
   }

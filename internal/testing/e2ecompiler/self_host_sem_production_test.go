@@ -2802,15 +2802,16 @@ function main(): i32 {
     }
     return acc % 101;
 }`},
-	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/terminal";
+	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/system";
+import "std/terminal";
 import "std/identity";
 function queries(): i32 {
     let n: i32 = 0;
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
-    if (hostname().len() > 0) { n = n + 2; }
-    if (cpu_count() > 0) { n = n + 4; }
+    if (system.host_name().len() > 0) { n = n + 2; }
+    if (system.cpus() > 0) { n = n + 4; }
     if ((identity.effective_user() as i64) >= 0) { n = n + 8; }
-    if (uname_field(0).len() > 0) { n = n + 16; }
+    if (system.uname(0).len() > 0) { n = n + 16; }
     if (terminal.is_terminal(1) || !terminal.is_terminal(1)) { n = n + 32; }
     let old: i32 = umask(18);
     if (umask(old) == 18) { n = n + 64; }
@@ -3146,7 +3147,8 @@ function main(): i32 {
     return (tally() + k + rebound()) % 100;
 }
 `},
-	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/terminal";
+	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/system";
+import "std/terminal";
 import "std/identity";
 import "std/rand";
 function leaves(dir: string, p: string): i32 {
@@ -3166,9 +3168,9 @@ function leaves(dir: string, p: string): i32 {
 function each(dir: string): i32 {
     let n: i32 = 0;
     match (getcwd()) { Ok(cwd) => { if (cwd.len() > 0) { n = n + 1; } }, Err(_) => {} }
-    let host: string = hostname();
+    let host: string = system.host_name();
     if (host.len() > 0) { n = n + 1; }
-    let sys: string = uname_field(0);
+    let sys: string = system.uname(0);
     n = n + sys.len() % 7;
     let env: string[] = environ();
     if (env.len() > 0) { n = n + 1; }
@@ -3206,7 +3208,7 @@ function each(dir: string): i32 {
     n = n + leaves(dir, dir + "/f") + leaves(dir, dir + "/missing/f");
     let rb: u8[] = rand.bytes(24);
     n = n + rb.len();
-    if (cpu_count() >= 0) { n = n + 1; }
+    if (system.cpus() >= 0) { n = n + 1; }
     let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
     let r: ProcessResult = subprocess("echo", ["hi", "there"], "");
@@ -4710,7 +4712,8 @@ function main(): i32 {
 		"runtime __fern_isatty: produced", "runtime __fern_process_alive: produced",
 		"runtime __fern_cpu_count: produced", "runtime __fern_sleep_ms: produced",
 		"runtime __fern_sleep_ns: produced",
-	}, src: `import "std/terminal";
+	}, src: `import "std/system";
+import "std/terminal";
 import "std/clock";
 
 import "std/rand";
@@ -4719,7 +4722,7 @@ function main(): i32 {
     clock.sleep_nanos(1000 as i64);
     let r: i32 = rand.next_i32();
     let bs: u8[] = rand.bytes(8);
-    let n: i32 = cpu_count();
+    let n: i32 = system.cpus();
     let tty: boolean = terminal.is_terminal(99);
     let alive: boolean = process_alive(1);
     let pr: i32 = priority();
@@ -4821,14 +4824,14 @@ function main(): i32 {
 			"runtime __fern_env: produced", "runtime __fern_environ: produced",
 			"runtime __fern_getcwd: produced", "runtime __fern_hostname: produced",
 			"runtime __fern_uname_field: produced", "runtime __fern_rlimit_nofile: produced",
-		}, src: `
+		}, src: `import "std/system";
 function main(): i32 {
     let n: i32 = 0;
     match (env("FERN_SEM_PROBE")) { Some(v) => { n = n + v.len(); }, None => { n = n + 100; } }
     if (environ().len() > 0) { n = n + 1; }
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
-    if (hostname().len() > 0) { n = n + 1; }
-    if (uname_field(0).len() > 0) { n = n + 1; }
+    if (system.host_name().len() > 0) { n = n + 1; }
+    if (system.uname(0).len() > 0) { n = n + 1; }
     if (rlimit_nofile() > 0) { n = n + 1; }
     return n % 256;
 }
