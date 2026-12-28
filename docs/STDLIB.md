@@ -286,6 +286,7 @@ The module does not replace `var()`, and it does not know the initial value of a
 `std/epub/flow.flow(document, styles, options)` gives the blocks of a content document: the paragraphs, the pictures and the rules.
 Each `flow.Block` has the space above it as CSS collapses the margins, and its left and right edge.
 It also has the values for its lines and for the pages.
+`flow.options(width).in_language(tag)` gives the language of the text that no `lang` attribute applies to.
 
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.
