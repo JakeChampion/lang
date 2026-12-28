@@ -18,7 +18,7 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `dot` is the inner kernel. It checks nothing but the bounds of the two arrays, and an index outside an array stops the program. Each other function checks its shapes and returns `Error` for a wrong one.
 
-`linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. It adds the products in a different order, with the same bound.
+`linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. A kernel of the runtime makes the sums. It adds the products in a different order, with the same bound, and each product and its sum round one time. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
 
 `linear` on a matrix of F16 values makes its products and its sums in 16-bit floats. Thus its result is less exact than the result for 32-bit floats: the difference is less than 1e-3 times (1 + `ins` / 16) times the sum of the absolute products. `ins` is the number of values in a row of the matrix. A value of the input that is too large for F16 becomes an infinity.
 
@@ -29,6 +29,8 @@ Thus the result differs from the result for the exact input by the error of the 
 For a matrix of F16 values, the result has the same bits on each target. An output value of a row does not change with the rows that are with it. `reads_half_fast` tells whether the processor has the instructions for this form. On a target without them, the matrix of 32-bit floats is faster.
 
 `head_dots` and `head_sums` give the same bits on each target and for each count of processors. A sum of `head_dots` has 16 parts, one for each place in a run of 16 numbers. A number of `head_sums` gets its products in the sequence of the values. Neither joins a product and a sum into one operation.
+
+`attend` is the attention of rows of queries. It divides the rows by the root of the size of a head and takes `head_dots`. Then it applies `softmax` to the scores of each head and takes `head_sums`. It gives 64 rows to the two functions together, so that a processor reads the keys of a head one time for more than one row. An output value of a row does not change with the rows that are with it. `by_head` puts rows of keys or of values in the order that these functions read.
 
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
@@ -41,6 +43,8 @@ For a matrix of F16 values, the result has the same bits on each target. An outp
 `silus` gives each value of a view times its logistic function. Its relative error is less than 5e-7 for a value above -80. A result does not change with the place of its value in the view.
 
 `gelu` is the exact form with the error function. Its absolute error is less than 3e-7. A result that a 32-bit float can only hold as a subnormal value is 0. Some processors are much slower with subnormal values, and such a result is less than 1.2e-38 from 0. `gelus` gives `gelu` of each value of a view, 4 lanes at a time, which is much faster. Its error is less than 3e-7 times the larger of 1 and the absolute value. A result does not change with the place of its value in the view.
+
+`gelu_tanhs` gives the approximation of `gelu` that some models have: each value times the logistic function of `1.5957691216 * (x + 0.044715 * x * x * x)`. Its relative error is less than 1e-6.
 
 ## Executable example
 
@@ -346,51 +350,6 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
   return sum;
 }
 
-// Each of the `rows` rows of `width` values of `x` as the values at its
-// even indexes, then the values at its odd indexes. An odd `width` leaves
-// the last value of each row out.
-function split(x: [f32], rows: i32, width: i32): f32[] {
-  let pairs = width / 2;
-  let out = __alloc_f32(rows * 2 * pairs);
-  for row in 0..rows {
-    for k in 0..pairs {
-      out = out.with(row * 2 * pairs + k, x[row * width + 2 * k]);
-      out = out.with(row * 2 * pairs + pairs + k, x[row * width + 2 * k + 1]);
-    }
-  }
-  return out;
-}
-
-// The sum of the products of the row of `x` that `split` made at `at_x`
-// and the BF16 values of `b` from the value `at_b`, for `pairs` pairs of
-// values. Four bytes of
-// `b` are two values. As a `u32`, a shift of 16 bits makes the `f32` bits
-// of the first value, and the high half is the `f32` bits of the second.
-function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
-  let high = __u32x4_splat(0xffff0000u32);
-  let s0 = __f32x4_splat(0.0f32);
-  let s1 = s0;
-  let s2 = s0;
-  let s3 = s0;
-  let k = 0;
-  while (k + 8 <= pairs) {
-    let w0 = __u32x4_load_view(b, at_b * 2 + k * 4);
-    let w1 = __u32x4_load_view(b, at_b * 2 + k * 4 + 16);
-    s0 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k), __f32x4_from_bits(__u32x4_shl(w0, 16)), s0);
-    s1 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k), __f32x4_from_bits(__u32x4_and(w0, high)), s1);
-    s2 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k + 4), __f32x4_from_bits(__u32x4_shl(w1, 16)), s2);
-    s3 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k + 4), __f32x4_from_bits(__u32x4_and(w1, high)), s3);
-    k += 8;
-  }
-  let s = s0 + s1 + (s2 + s3);
-  let sum = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (k < pairs) {
-    sum += x[at_x + k] * half_at(b, at_b + 2 * k) + x[at_x + pairs + k] * half_at(b, at_b + 2 * k + 1);
-    k += 1;
-  }
-  return sum;
-}
-
 // For each of the `heads` heads of the row `q`, the sum of the products
 // with each of the first `count` keys of its head of `k`. `k` has `span`
 // places for each of its heads, and the keys of one head are together. A
@@ -409,6 +368,88 @@ pub function head_dots(q: [f32], k: [f32], heads: i32, span: i32, count: i32): f
 // the program.
 pub function head_sums(weights: [f32], v: [f32], heads: i32, span: i32, dim: i32): f32[] {
   return __attend_sums(weights, v, heads, span, dim);
+}
+
+// The rows of queries that `attend` gives to the kernels together. The
+// keys of one head then stay in the cache of the processor for more than
+// one row, and the scores of the rows take little memory.
+const TOGETHER: i32 = 64;
+
+// The attention of the rows of queries `q` to `count` keys. A row has
+// `heads` heads of `dim` values. `k` and `v` have the shape that
+// `head_dots` reads, with `span` places for each head. Each row reads
+// `more` keys more than the row before it: 0 when each row reads the same
+// keys, and 1 when a row reads its own key and those before it. The result
+// has one row of `heads * dim` values for each row of `q`.
+pub function attend(q: [f32], heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32, more: i32): Result[f32[], Error] {
+  let wide = heads * dim;
+  if (wide <= 0 || q.len() % wide != 0) {
+    return Err(BadShape("attend: the queries are not rows of the heads"));
+  }
+  let rows = q.len() / wide;
+  let out = __alloc_f32(q.len());
+  let first = 0;
+  while (first < rows) {
+    let some = if (rows - first < TOGETHER) { rows - first } else { TOGETHER };
+    let sums = attend_some(q[first * wide:(first + some) * wide], some, heads, dim, k, v, span, count + first * more, more)?;
+    out = by_row(out, first * wide, sums, some, heads, dim);
+    first += some;
+  }
+  return Ok(out);
+}
+
+// `attend` for `rows` rows together. The kernels read the queries of one
+// head for all the rows as `rows` heads that share the keys of that head.
+// Thus the result has the rows of one head together.
+function attend_some(q: [f32], rows: i32, heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32, more: i32): Result[f32[], Error] {
+  let scale = 1.0f32 / (dim as f32).sqrt();
+  let asks = by_head(__alloc_f32(q.len()), 0, rows, 0, q, rows, heads, dim);
+  for i in 0..asks.len() {
+    asks = asks.with(i, asks[i] * scale);
+  }
+  let most = count + (rows - 1) * more;
+  let scores = head_dots(asks, k, heads * rows, span, most);
+  for ask in 0..heads * rows {
+    // A key after the last one of the row has the weight 0.
+    let own_count = count + ask % rows * more;
+    scores = softmax(scores, ask * most, own_count)?;
+    for i in own_count..most {
+      scores = scores.with(ask * most + i, 0.0f32);
+    }
+  }
+  return Ok(head_sums(scores, v, heads * rows, span, dim));
+}
+
+// `to` with `rows` rows from the index `at`, where a row has its heads in
+// sequence. `x` has the rows of one head together.
+function by_row(own to: f32[], at: i32, x: [f32], rows: i32, heads: i32, dim: i32): f32[] {
+  for head in 0..heads {
+    for row in 0..rows {
+      let from = (head * rows + row) * dim;
+      let start = at + (row * heads + head) * dim;
+      for i in 0..dim {
+        to = to.with(start + i, x[from + i]);
+      }
+    }
+  }
+  return to;
+}
+
+// `to` with the `rows` rows `x` of keys or of values, as `attend` reads
+// them: the keys of one head are together, from `base`. A row of `x` has
+// its `heads` heads of `dim` values in sequence. The row `i` becomes the
+// key `first + i` of each head.
+pub function by_head(own to: f32[], base: i32, span: i32, first: i32, x: [f32], rows: i32, heads: i32, dim: i32): f32[] {
+  for head in 0..heads {
+    let at = base + (head * span + first) * dim;
+    for row in 0..rows {
+      let from = (row * heads + head) * dim;
+      for i in 0..dim {
+        to = to.with(at + row * dim + i, x[from + i]);
+      }
+    }
+  }
+  return to;
 }
 
 // The sums of `dot` for 4 runs of `a` with the same `count` values of
@@ -745,23 +786,10 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
 function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  let pairs = ins / 2;
-  let both = split(x, rows, ins);
-  let out = __alloc_f32(rows * outs);
-  // Each row of the matrix is read one time for all the rows of `x`.
-  for o in 0..outs {
-    for row in 0..rows {
-      let sum = dot_pairs(both, row * 2 * pairs, w.half, o * ins, pairs);
-      if (ins % 2 == 1) {
-        sum += x[row * ins + ins - 1] * half_at(w.half, o * ins + ins - 1);
-      }
-      if (bias.len() > 0) {
-        sum += bias[o];
-      }
-      out = out.with(row * outs + o, sum);
-    }
+  if (rows == 0 || outs == 0) {
+    return [];
   }
-  return out;
+  return plus_bias(__bf16_rows(x[0:rows * ins], w.half[0:2 * outs * ins], rows, outs), rows, outs, bias);
 }
 ```
 
@@ -1187,6 +1215,13 @@ function silu_lanes(x: f32x4): f32x4 {
   return x / (exp_lanes(__f32x4_splat(0.0f32) - x) + __f32x4_splat(1.0f32));
 }
 
+@inline
+function gelu_tanh_lanes(x: f32x4): f32x4 {
+  let cube = x * x * x;
+  let u = __f32x4_mul_add(cube, __f32x4_splat(0.044715f32), x) * __f32x4_splat(1.5957691216f32);
+  return x / (exp_lanes(__f32x4_splat(0.0f32) - u) + __f32x4_splat(1.0f32));
+}
+
 // Each value of `x` times its logistic function. The relative error of a
 // result is less than 5e-7 for a value above -80.
 pub function silus(x: [f32]): f32[] {
@@ -1198,6 +1233,24 @@ pub function silus(x: [f32]): f32[] {
   }
   while (i < x.len()) {
     out = out.with(i, __f32x4_lane(silu_lanes(__f32x4_splat(x[i])), 0));
+    i += 1;
+  }
+  return out;
+}
+
+// The approximation of `gelu` that some models have in the place of the
+// normal distribution function: each value of `x` times the logistic
+// function of `1.5957691216 * (x + 0.044715 * x * x * x)`. The error is
+// as for `silus`.
+pub function gelu_tanhs(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, gelu_tanh_lanes(__f32x4_load_view(x, i)));
+    i += 4;
+  }
+  while (i < x.len()) {
+    out = out.with(i, __f32x4_lane(gelu_tanh_lanes(__f32x4_splat(x[i])), 0));
     i += 1;
   }
   return out;

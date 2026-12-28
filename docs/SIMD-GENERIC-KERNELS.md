@@ -430,6 +430,7 @@ whole group are the next steps.
 | 7h | Integer lanes: `std/simd` functions for the types of slice 7g | done (#14731) |
 | 7i | Integer lanes: the ops that widen and narrow, and the swizzle, from the IR to `std/simd` | done (#14731) |
 | 7j | Integer lanes of 64 bits: the types `u64x2` and `i64x2`, from the front ends to `std/simd` | done |
+| 7k | The numbers of `i32x4` lanes as `f32x4` lanes and the reverse, from the IR to `std/simd` | done (#21482) |
 | 7f | Integer lanes: the byte kernels of the stdlib and of `std/android/draw` on `u8x16`, each with a measured comparison | next (#14731) |
 | — | Splice record-returning leaves so `Dual` / `DoubleDouble` stop allocating per operation (#12931) | follow-on, `seminline` |
 
@@ -638,6 +639,17 @@ no IR op: the lowering gives the operand as the result. With a widen and a
 shift, a kernel reads 16-bit floats (BF16) as `f32x4`. `std/simd` has
 `simd.from_bits_f32x4` and `simd.from_bits_f64x2`, and the same two names with
 `to_bits`.
+
+Slice 7k converts the numbers. `__f32x4_from_i32(a)` takes an `i32x4` and
+gives the float nearest to each lane, with the IR op `vfromint`.
+`__f32x4_to_i32(a)` takes an `f32x4` and gives the number toward zero of
+each lane, with the IR op `vtoint`. A float outside the range of `i32` gives
+the nearest limit, and a lane that is not a number gives 0, as the scalar
+conversion does. arm64 has `scvtf` and `fcvtzs`, and wasm has
+`f32x4.convert_i32x4_s` and `i32x4.trunc_sat_f32x4_s`. On x86-64,
+`cvttps2dq` gives the least number for each such lane, so the backend adds
+three instructions before it and three after it. `std/simd` has
+`simd.from_i32_f32x4` and `simd.to_i32_f32x4`.
 
 The gates are `TestSelfHostLaneIR` for the ops on each backend, the GNU as
 differentials for the new instructions, the conformance case

@@ -9,6 +9,9 @@ import "std/android/fonts";
 import "std/android/testkit";
 import "std/android/text";
 import "std/android/ui/sim";
+import "std/array";
+import "std/audio/mp3/encoder";
+import "std/audio/pcm";
 import "std/i32";
 import "std/i64";
 import "std/jni";
@@ -16,6 +19,7 @@ import "std/result";
 import "std/test";
 import "std/worker";
 import "../plex/plex";
+import "../tune/demo";
 import "../tune/library";
 import "../tune/tune";
 import "./jukebox";
@@ -223,7 +227,7 @@ function answered(r: plex.Request): plex.Reply {
     }
   }
   if (path.starts_with("/music/:/transcode/universal/start.mp3?")) {
-    return plex.Reply { status: 200, body: read_file_bytes(ROOT + "/srv/902").unwrap_or([]), error: "" };
+    return plex.Reply { status: 200, body: read_file_bytes(ROOT + "/srv/906").unwrap_or([]), error: "" };
   }
   if (path.starts_with("/photo/:/transcode")) {
     return plex.Reply { status: 200, body: [255u8, 216u8, 7u8], error: "" };
@@ -242,6 +246,27 @@ function serve(r: plex.Request, seconds: i32): plex.Reply {
     let closed = out.close();
   }
   return answered(r);
+}
+
+// The reply of `serve` to `r`, with its body in pieces of 100000 bytes.
+function flow(r: plex.Request, seconds: i32): player.Flow {
+  let reply = serve(r, seconds);
+  let at = cell_new(0);
+  let body = reply.body;
+  return player.Flow {
+    status: reply.status,
+    error: reply.error,
+    next: (): Result[Option[u8[]], string] => {
+      let from = at.get();
+      if (from >= body.len()) {
+        return Ok(None);
+      }
+      let to = (from + 100000).min(body.len());
+      at.set(to);
+      return Ok(Some(array.slice(body, from, to)));
+    },
+    close: (): void => {},
+  };
 }
 
 function requests(): string[] {
@@ -320,7 +345,7 @@ function decoded(bytes: u8[], w: i32, h: i32): Option[draw.Image] {
 }
 
 function spawn(dir: string, job: jukebox.Job): own worker.Worker[jukebox.Msg] {
-  return worker.spawn((): jukebox.Msg => player.work(serve, dir, job));
+  return worker.spawn((): jukebox.Msg => player.work(serve, flow, dir, job));
 }
 
 // A worker that gets no file: the test writes the files of the tracks.
@@ -543,6 +568,93 @@ function test_a_track_plays_while_its_file_comes(): test.TestOutcome {
   s = wait(r, s, 300i64);
   let whole = s.shell.app.model;
   return test.assert_eq(before + " / " + during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms > 6000i64 && whole.at_ms < 6600i64]), "true true true / true true true true / true true true true / true true true");
+}
+
+function same(a: u8[], b: u8[]): boolean {
+  if (a.len() != b.len()) {
+    return false;
+  }
+  for i in 0..a.len() {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The bytes of `all` from `from` on.
+function rest_of(all: u8[], from: i32): u8[] {
+  return array.slice(all, from, all.len());
+}
+
+// A seek far after the bytes that the phone has asks the worker for the
+// bytes from there, and the track plays them before it has those between.
+function test_a_seek_past_the_bytes_of_the_phone(): test.TestOutcome {
+  let r = rig("jump");
+  let dir = r.dir;
+  let dev = player.Device { ...device(r), spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job) };
+  let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
+  let all = read_file_bytes(ROOT + "/srv/902").unwrap_or([]);
+  let wrote = write_file_bytes(dir + "/302.wav.part", array.slice(all, 0, 600000));
+  s = wait(r, s, 400i64);
+  let start = read_file(dir + "/jump.txt").unwrap_or("");
+  s = wait(r, sim.send(s, jukebox.SeekMs(6500i64)), 200i64);
+  let held = s.shell.app.model;
+  // The samples of 6500 ms start at the byte 1146644 of the file.
+  let asked = flags([start == "302 -1 0", read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 1146644", held.at_ms < 1000i64]);
+  let far = write_file_bytes(dir + "/302.wav.part.1146644", rest_of(all, 1146644));
+  s = wait(r, s, 300i64);
+  let there = s.shell.app.model;
+  let jumped = flags([there.playing, !there.waiting, there.at_ms >= 6500i64 && there.at_ms < 7100i64, file_len(dir + "/302.wav") == 0i64]);
+  // A seek back to the bytes of the start tells the worker to go on there.
+  s = wait(r, sim.send(s, jukebox.SeekMs(1000i64)), 200i64);
+  let back = s.shell.app.model;
+  return test.assert_eq(asked + " / " + jumped + " / " + flags([back.at_ms >= 1000i64 && back.at_ms < 1500i64, read_file(dir + "/jump.txt").unwrap_or("") == "302 1146644 176444"]), "true true true / true true true true / true true");
+}
+
+// The worker gets first the bytes that jump.txt asks for, then those
+// before them, and makes one file of the two.
+function test_the_worker_gets_the_bytes_of_a_seek_first(): test.TestOutcome {
+  let r = rig("far");
+  let asks = write_file(r.dir + "/jump.txt", "302 800000 800000");
+  let s = open_album(r, started(r), "First Light");
+  s = wait(r, settle(r, sim.tap(s, "2. Slow Water")), 200i64);
+  let order: string[] = [];
+  for line in requests() {
+    if (line.contains("/library/parts/902") && line.contains("bytes=")) {
+      order = order.append(line.split("bytes=")[1]);
+    }
+  }
+  let m = s.shell.app.model;
+  let whole = same(read_file_bytes(r.dir + "/302.wav").unwrap_or([]), read_file_bytes(ROOT + "/srv/902").unwrap_or([]));
+  let clean = file_len(r.dir + "/302.wav.part") == 0i64 && file_len(r.dir + "/302.wav.part.800000") == 0i64 && file_len(r.dir + "/302.wav.all") == 0i64;
+  return test.assert_eq(order.join(" ") + " / " + flags([whole, clean, m.playing, m.error.len() == 0]), "800000-1324287 1324288-1411243 0-524287 524288-799999 / true true true true");
+}
+
+// A file that the server makes plays while its bytes come. It has no
+// size before its end.
+function test_a_file_that_the_server_makes_plays_while_it_comes(): test.TestOutcome {
+  let r = rig("made");
+  let dir = r.dir;
+  let dev = player.Device { ...device(r), spawn: (job: jukebox.Job): own worker.Worker[jukebox.Msg] => spawn_no_files(dir, job) };
+  let s = open_album(r, settle(r, begin(r, dev, session(), jukebox.no_prefs())), "Second Light");
+  s = wait(r, settle(r, sim.tap(s, "3. Old Tape")), 200i64);
+  let all = read_file_bytes(ROOT + "/srv/906").unwrap_or([]);
+  let wrote = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 150000));
+  s = wait(r, s, 200i64);
+  let more = write_file_bytes(dir + "/305.mp3.part", array.slice(all, 0, 300000));
+  s = wait(r, s, 600i64);
+  let some = s.shell.app.model;
+  let during = flags([some.playing, !some.waiting, some.at_ms > 300i64]);
+  // A seek waits for the end of the file.
+  s = wait(r, sim.send(s, jukebox.SeekMs(6000i64)), 5000i64);
+  let held = s.shell.app.model;
+  let stalled = flags([held.playing, held.waiting, held.at_ms > 1000i64 && held.at_ms < 5000i64]);
+  let renamed = write_file_bytes(dir + "/305.mp3", all);
+  s = wait(r, s, 300i64);
+  let whole = s.shell.app.model;
+  return test.assert_eq(during + " / " + stalled + " / " + flags([whole.playing, !whole.waiting, whole.at_ms >= 5900i64 && whole.at_ms < 6700i64]), "true true true / true true true / true true true");
 }
 
 function test_a_file_that_does_not_come(): test.TestOutcome {
@@ -801,12 +913,22 @@ pub function main(): i32 {
   for which in 0..3 {
     let wrote = write_file_bytes(ROOT + "/srv/90" + (which + 1).to_string(), library.demo_file(which).unwrap_or([]));
   }
+  // The file that the server makes from a track: an MP3 file.
+  let tune = demo.render(demo.melody(1), 120);
+  let samples: f32[] = [];
+  for v in tune {
+    samples = samples.append(v as f32 / 32768.0f32);
+  }
+  let coded = write_file_bytes(ROOT + "/srv/906", encoder.encode(samples, demo.RATE, 2, encoder.Options { bitrate: 320 }, pcm.default_limits()).unwrap_or([]));
   let r = test.new("plexmusic jukebox");
   r = r.it("a person signs in with a code, and the player finds the server and the library", test_the_sign_in);
   r = r.it("the tabs show the artists, the albums and the playlists of the library", test_the_library);
   r = r.it("a tap on a track gets its file and plays it", test_a_track_plays);
   r = r.it("the next track follows in the same stream, and the queue ends", test_the_next_track_follows);
   r = r.it("a track plays while its file comes, and waits for more of it", test_a_track_plays_while_its_file_comes);
+  r = r.it("a seek past the bytes of the phone plays the bytes that come for it", test_a_seek_past_the_bytes_of_the_phone);
+  r = r.it("the worker gets the bytes of a seek first", test_the_worker_gets_the_bytes_of_a_seek_first);
+  r = r.it("a file that the server makes plays while it comes", test_a_file_that_the_server_makes_plays_while_it_comes);
   r = r.it("a file that does not come stops the player with a reason", test_a_file_that_does_not_come);
   r = r.it("a file that stops part way stops the player, and comes again", test_a_file_that_stops_part_way);
   r = r.it("the downloads stay on the phone and play with no server", test_the_downloads);

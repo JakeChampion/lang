@@ -1,0 +1,83 @@
+// Gives each element of a document its declarations with std/css, and
+// then its style. `cascade RUNS SHEET DOCUMENT` prints `ok`, the count of
+// the elements, the count of their declarations, and four least times in
+// nanoseconds of RUNS runs. The first time is for the whole work: the
+// parse of the two texts, the index of the style sheet, and the
+// declarations of each element. The second time is for the declarations
+// only. The third time is for the whole work with the style pass in the
+// place of the declarations, and the fourth time is for the style pass
+// only. scripts/bench-css runs it and compares the times with css-inline.
+import "std/clock";
+import "std/css";
+import "std/option";
+import "std/result";
+import "std/xml";
+
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+struct Tally { elements: i32, declarations: i32 }
+
+// The tally of the element at the end of `path` and of the elements in it.
+function walked(st: css.Styler, d: xml.Document, path: i32[], t: Tally): Tally {
+  let node = path[path.len() - 1];
+  let found = st.declarations(d, path, d.attribute(node, "style").unwrap_or(""));
+  let out = Tally { elements: t.elements + 1, declarations: t.declarations + found.len() };
+  for c in d.elements(node) {
+    out = walked(st, d, path.append(c), out);
+  }
+  return out;
+}
+
+// The least of `old` and `new`, or `new` for the first run.
+function least(run: i32, old: i64, new: i64): i64 {
+  return if (run == 0) { new } else { old.min(new) };
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 4) {
+    print("usage: cascade RUNS SHEET DOCUMENT");
+    return 2;
+  }
+  let Ok(text) = read_file(argv[2]) else {
+    return 3;
+  };
+  let Ok(page) = read_file(argv[3]) else {
+    return 3;
+  };
+  let whole = 0i64;
+  let style = 0i64;
+  let whole_pass = 0i64;
+  let pass = 0i64;
+  let t = Tally { elements: 0, declarations: 0 };
+  for run in 0..count_of(argv[1]) {
+    let start = clock.monotonic_nanos();
+    let Ok(d) = xml.parse(page) else {
+      return 4;
+    };
+    let st = css.styler(css.screen(1024.0, 768.0)).add(css.parse(text), css.Author);
+    let mid = clock.monotonic_nanos();
+    t = walked(st, d, [d.root()], Tally { elements: 0, declarations: 0 });
+    let end = clock.monotonic_nanos();
+    let styles = st.style(d);
+    let done = clock.monotonic_nanos();
+    if (styles.font_size(d.root()) <= 0.0) {
+      return 5;
+    }
+    whole = least(run, whole, end - start);
+    style = least(run, style, end - mid);
+    whole_pass = least(run, whole_pass, mid - start + done - end);
+    pass = least(run, pass, done - end);
+  }
+  print("ok " + t.elements.to_string() + " " + t.declarations.to_string() + " " + whole.to_string() + " " + style.to_string() + " " + whole_pass.to_string() + " " + pass.to_string());
+  return 0;
+}

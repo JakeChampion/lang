@@ -501,6 +501,51 @@ func (i *Interp) registerLaneBuiltins() {
 		}
 		return out, nil
 	}}
+	i.Builtins["__f32x4_from_i32"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
+		l, ok := oneLanes(args)
+		if !ok || !l.Int || !l.Signed || l.Width != 32 {
+			return nil, fmt.Errorf("__f32x4_from_i32: expected signed lanes of 32 bits")
+		}
+		out := Lanes{Width: 32, Bits: make([]uint64, 4)}
+		for k := range out.Bits {
+			out.Bits[k] = laneBits(32, float64(l.number(k)))
+		}
+		return out, nil
+	}}
+	i.Builtins["__f32x4_to_i32"] = &Builtin{Fn: func(_ *Interp, args []Value) (Value, error) {
+		l, ok := oneLanes(args)
+		if !ok || l.Int || l.Width != 32 {
+			return nil, fmt.Errorf("__f32x4_to_i32: expected float lanes of 32 bits")
+		}
+		out := Lanes{Width: 32, Int: true, Signed: true, Bits: make([]uint64, 4)}
+		for k := range out.Bits {
+			out.Bits[k] = uint64(uint32(wholeLane(l.lane(k).V)))
+		}
+		return out, nil
+	}}
+}
+
+// oneLanes is the lane value of a call with one argument.
+func oneLanes(args []Value) (Lanes, bool) {
+	if len(args) != 1 {
+		return Lanes{}, false
+	}
+	l, ok := args[0].(Lanes)
+	return l, ok
+}
+
+// wholeLane is the number toward zero of a float lane, held to the limits
+// of a signed lane of 32 bits. Not a number gives 0.
+func wholeLane(v float64) int32 {
+	switch {
+	case v != v:
+		return 0
+	case v >= math.MaxInt32:
+		return math.MaxInt32
+	case v <= math.MinInt32:
+		return math.MinInt32
+	}
+	return int32(v)
 }
 
 // number is the number in lane k of an integer lane value. A signed lane

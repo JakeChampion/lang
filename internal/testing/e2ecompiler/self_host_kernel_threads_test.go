@@ -20,7 +20,8 @@ import (
 // threads of the process after the first product. A worker process gives
 // the same product and the count of its own threads. The product "edge" has
 // a last part that is not full, and the product "small" has too few outputs
-// for the helpers. The product "nibble" goes through __nibble_rows. The two
+// for the helpers. The product "nibble" goes through __nibble_rows, and the
+// product "brain" goes through __bf16_rows with the same shape as "half". The two
 // "half" products go through __half_rows. The first
 // has rows in a group of 4 and after it, and numbers after the last full
 // run. The second has one row. The lines "dots" and "sums" go through the
@@ -142,6 +143,7 @@ function main(): i32 {
   print("nibble " + mixed(__nibble_rows(x, nibbles(301 * 160, 23u32), 3, 301)));
   print("half " + mixed(__half_rows(halves(6 * 150, 5u32), halves(301 * 150, 9u32), 6, 301)));
   print("half one " + mixed(__half_rows(halves(512, 7u32), halves(300 * 512, 11u32), 1, 300)));
+  print("brain " + mixed(__bf16_rows(floats(6 * 150, 25u32), halves(301 * 150, 9u32), 6, 301)));
   let cache: f32[] = floats(3 * 210 * 70, 13u32);
   print("dots " + mixed(__attend_dots(floats(6 * 70, 15u32), cache, 6, 210, 205)));
   print("sums " + mixed(__attend_sums(floats(6 * 205, 17u32), cache, 6, 210, 70)));
@@ -169,13 +171,14 @@ func kernelThreadsWant(threads int) string {
 	nibble := kernelMixed(interp.NibbleRows(x, nibbleCase(301*160, 0, 23), 3, 301))
 	half := kernelMixed(interp.HalfRows(halfCase(6*150, 0, 5), halfCase(301*150, 0, 9), 6, 301))
 	one := kernelMixed(interp.HalfRows(halfCase(512, 0, 7), halfCase(300*512, 0, 11), 1, 300))
+	brain := kernelMixed(interp.Bf16Rows(attendCase(6*150, 25), halfCase(301*150, 0, 9), 6, 301))
 	cache := attendCase(3*210*70, 13)
 	dots := kernelMixed(interp.AttendDots(attendCase(6*70, 15), cache, 6, 210, 205))
 	sums := kernelMixed(interp.AttendSums(attendCase(6*205, 17), cache, 6, 210, 70))
 	dotsFew := kernelMixed(interp.AttendDots(attendCase(3*70, 19), cache, 3, 210, 210))
 	sumsFew := kernelMixed(interp.AttendSums(attendCase(3*210, 21), cache, 3, 210, 70))
-	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nnibble %s\nhalf %s\nhalf one %s\ndots %s\nsums %s\ndots few %s\nsums few %s\n",
-		big, threads, big, threads, big, edge, small, nibble, half, one, dots, sums, dotsFew, sumsFew)
+	return fmt.Sprintf("big %s\nthreads %d\nchild %s %d\nagain %s\nedge %s\nsmall %s\nnibble %s\nhalf %s\nhalf one %s\nbrain %s\ndots %s\nsums %s\ndots few %s\nsums few %s\n",
+		big, threads, big, threads, big, edge, small, nibble, half, one, brain, dots, sums, dotsFew, sumsFew)
 }
 
 // kernelNoCounts removes each count of threads from the lines.

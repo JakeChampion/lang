@@ -27,6 +27,7 @@ of the monotonic clock. A size is in units of 1024 bytes.
 | `answer_per_s` | The tokens of the answer for each second. |
 | `cache_kb` | The memory of the cache of the keys and the values. |
 | `peak_kb` | The peak resident memory of the process, on Linux. |
+| `picture_ms` | With `--picture`: the time to decode the picture, to change its size, and to run the encoder and the connector. `first_token_ms` includes it. |
 
 `examples/android/dictate/moonshine_tool.fern` gives these keys for the
 speech model:
@@ -393,6 +394,55 @@ The BF16 kernel has 9% more instructions than `tensor.dot` and reads half
 the bytes. When the speed of memory is the limit, it is faster. When the
 values are in the cache, as for the 8 tokens of a part of a prompt, it is
 slower by the instructions.
+
+### BF16 matrices in a kernel of the runtime
+
+The code above for a BF16 matrix was Fern code on one core. From
+2026-12-28, `linear` gives a BF16 matrix to the kernel `__bf16_rows`, on
+as many as 4 cores (#21488, "CPU baseline" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). The table has one run of each
+build of `ask` on the x86-64 container with 4 cores, one after the other.
+The prompt and answer cells are tokens for each second.
+
+| Model, BF16 weights | Prompt before | Prompt after | Answer before | Answer after |
+| --- | --- | --- | --- | --- |
+| SmolLM2-360M-Instruct, 36 and 32 tokens | 27.9 | 218.1 | 9.4 | 41.7 |
+| Qwen3-0.6B, 19 and 48 tokens | 19.0 | 136.6 | 5.4 | 26.8 |
+| SmolVLM-256M-Instruct, 81 and 29 tokens | 78 | 513 | 25 | 79 |
+
+Each answer has the same tokens before and after. The peak memory does
+not change. The encoder of SmolVLM reads one picture in 2.8 s, and it
+took 19.5 s.
+
+Two later changes of the same day make the attention faster: 64 rows of
+queries go to the kernels together, and a lane loop makes its float
+constants one time (#21495). The table has the median of five runs of each
+build of `ask` on the same container.
+
+| Work | Before | After |
+| --- | --- | --- |
+| SmolVLM-256M-Instruct, one picture | 2,665 ms | 1,784 ms |
+| SmolLM2-360M-Instruct, a prompt of 803 tokens | 181.6 tokens/s | 216.5 tokens/s |
+| SmolLM2-360M-Instruct, 32 tokens after that prompt | 36.8 tokens/s | 38.4 tokens/s |
+| SmolLM2-360M-Instruct, peak memory | 904 MB | 914 MB |
+
+The next table is from the `record` job of the `ai-checkpoints` workflow
+on 2026-12-28, on computers of GitHub with 4 cores. Each cell is the median
+of five runs. The build before is the commit `425f4cfa`, and the build
+after is `d25e3571`. The cells are tokens for each second.
+
+| Computer | Model, BF16 weights | Prompt before | Prompt after | Answer before | Answer after |
+| --- | --- | --- | --- | --- | --- |
+| arm64 | SmolLM2-360M-Instruct | 28.5 | 167.4 | 23.5 | 56.0 |
+| arm64 | Qwen3-0.6B | 19.7 | 105.5 | 13.6 | 35.3 |
+| arm64 | SmolVLM-256M-Instruct | none | 433.1 | none | 109.4 |
+| x86-64 | SmolLM2-360M-Instruct | 39.5 | 109.4 | 34.2 | 35.3 |
+| x86-64 | Qwen3-0.6B | 27.4 | 71.4 | 20.3 | 21.0 |
+| x86-64 | SmolVLM-256M-Instruct | none | 288.2 | none | 76.5 |
+
+The encoder of SmolVLM reads one picture in 3.6 s on arm64 and in 4.7 s on
+x86-64. The answer on the x86-64 computer of GitHub is almost as fast
+before as after, so more cores do not help it there.
 
 One complete record of the BF16 build:
 

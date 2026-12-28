@@ -1105,6 +1105,14 @@ infinite.
 census. `TestSelfHostHalfKernelMisuse` stops matrices whose lengths do not
 agree.
 
+`TestSelfHostBf16KernelX86_64`, `…Arm64` (qemu), `…Wasm` and
+`TestSelfHostInterpBf16Kernel` check the kernel over BF16 matrices
+(`__bf16_rows`) in the same way. `TestBf16RowsModel` checks the Go model
+against exact sums. It also checks one step where a product and a sum that
+round two times give a different number. `TestSelfHostBf16KernelCensus` and
+`TestSelfHostBf16KernelMisuse` are the census and the lengths that do not
+agree.
+
 `TestSelfHostBlockKernelX86_64`, `…Arm64` (qemu), `…Wasm` and
 `TestSelfHostInterpBlockKernel` check the kernel over blocks
 (`__block_rows`) in the same way. The counts of blocks cover each group of 4

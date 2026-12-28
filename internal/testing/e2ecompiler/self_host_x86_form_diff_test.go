@@ -521,6 +521,10 @@ func halfFormCases() []string {
 		"vpsrlw $4, %xmm0, %xmm2", "vperm2i128 $32, %ymm2, %ymm0, %ymm0", "vpand %ymm14, %ymm0, %ymm0", "vmovdqu 20(%r10), %xmm0", "vmovdqu 36(%rsi), %ymm1",
 		"vpmaddubsw %ymm1, %ymm0, %ymm0", "vpmaddubsw %ymm1, %ymm13, %ymm1", "vpsubw %ymm1, %ymm0, %ymm0", "vpmaddwd %ymm12, %ymm0, %ymm5",
 		"vpbroadcastb %xmm14, %ymm14", "vpbroadcastb %xmm13, %ymm13", "vpbroadcastw %xmm12, %ymm12", "vmovq %rax, %xmm12",
+		// The forms of the kernel over BF16 numbers, __fern_bf16_rows.
+		"vpmovzxwd (%r10,%rax), %ymm9", "vpmovzxwd (%rbx,%rax), %ymm9", "vpmovzxwd (%r15,%rax), %ymm9", "vpslld $16, %ymm9, %ymm9", "vfmadd231ps %ymm9, %ymm8, %ymm7",
+		"vmovdqu (%rsi,%rax,2), %ymm8", "vshufps $78, %xmm3, %xmm3, %xmm10", "movss (%rsi,%rax,2), %xmm1", "vfmadd231ss %xmm2, %xmm1, %xmm0", "leaq (%rsi,%r9,2), %rsi",
+		"shll $16, %ecx", "movzwl (%r10,%rax), %ecx", "leaq 8(%rdi,%r12,4), %rdi",
 		// The forms of the kernels of the attention, __fern_attend_dots and __fern_attend_sums.
 		"vmovdqu (%r8,%rcx,4), %ymm2", "vmovdqu 32(%r8,%rcx,4), %ymm3", "vmulps (%r10,%rcx,4), %ymm2, %ymm2", "vmulps 32(%r10,%rcx,4), %ymm3, %ymm3",
 		"vmulps 224(%rdx), %ymm8, %ymm9", "vaddps %ymm9, %ymm7, %ymm7", "vaddps %ymm3, %ymm1, %ymm1", "vpbroadcastd (%rax), %ymm8",
