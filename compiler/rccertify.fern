@@ -2618,6 +2618,17 @@ function alias_deps(w: Walk): i32[][] {
       deps = deps.append([]);
     }
   }
+  for b in w.f.blocks {
+    for ins in b.insts {
+      for i in 0..2 {
+        let at = box_read(ins, i);
+        let box = addressed_box(w, at);
+        if (box >= 0 && box != w.root[at] && util.index_of_i32(deps[at], box) < 0) {
+          deps = deps.with(at, deps[at].append(box));
+        }
+      }
+    }
+  }
   return deps;
 }
 
@@ -5225,7 +5236,9 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
   for i in 0..b.insts.len() {
     let ins = b.insts[i];
     if (ins.kind_tag != ssa.PHI && ins.kind_tag != ssa.PARAM) {
-      p = read_box(p, w, box_read(ins), b.id, "read by ", ssa.kind_name(ins.kind_tag));
+      for j in 0..2 {
+        p = read_box(p, w, addressed_box(w, box_read(ins, j)), b.id, "read by ", ssa.kind_name(ins.kind_tag));
+      }
       if (ins.result >= 0) {
         p = forget_key(p, w.root[ins.result]);
       }
@@ -5239,13 +5252,36 @@ function apply_block(own p: Progress, w: Walk, bi: i32, takes: Takes): Progress 
   return p;
 }
 
-// The operand whose box `ins` loads from or stores into, or -1.
-function box_read(ins: ssa.SInst): i32 {
+// The operand `i` of `ins`, of 0 and 1, if `ins` reads or writes memory at it,
+// or -1.
+function box_read(ins: ssa.SInst, i: i32): i32 {
   let k = ins.kind_tag;
-  if ((k == ssa.LD_AT || k == ssa.ARR_AT || k == ssa.STR_AT || is_store(k)) && ins.args.len() > 0) {
-    return ins.args[0];
+  let copies = k == ssa.FLAT_OP && ins.str == "memcpy";
+  let first = k == ssa.LD_AT || k == ssa.ARR_AT || k == ssa.STR_AT || is_store(k) || k == ssa.LANE_STORE || copies
+    || k == ssa.UNARY && (ins.ir_kind == ir.K_VLOAD || ins.ir_kind == ir.K_VLOAD_F32) || k == ssa.FLAT_OP && ins.str == "memset";
+  return if (i < ins.args.len() && (i == 0 && first || i == 1 && copies)) { ins.args[i] } else { -1 };
+}
+
+// The tracked box that the address `v` lies in, or -1. A program can add a
+// distance to the raw address of a box (`p + i`).
+function addressed_box(w: Walk, v: i32): i32 {
+  if (v < 0) {
+    return -1;
   }
-  return -1;
+  let r = w.root[v];
+  if (w.idx[r] >= 0) {
+    return r;
+  }
+  let d = def_at(w, r);
+  if (d.kind_tag != ssa.BINARY || d.args.len() != 2 || d.ir_kind != ir.K_ADD && d.ir_kind != ir.K_SUB) {
+    return -1;
+  }
+  let a = addressed_box(w, d.args[0]);
+  let b = addressed_box(w, d.args[1]);
+  if (a >= 0 && b >= 0) {
+    return -1;
+  }
+  return if (d.ir_kind == ir.K_SUB || a >= 0) { a } else { b };
 }
 
 // Whether `ins` is a call that borrows its operand `i`.
@@ -5321,8 +5357,10 @@ function reads_in(w: Walk, v: i32, bi: i32, from: i32): boolean {
   let insts = w.f.blocks[bi].insts;
   for i in from..insts.len() {
     let ins = insts[i];
-    if (box_read(ins) >= 0 && w.root[box_read(ins)] == v) {
-      return true;
+    for j in 0..2 {
+      if (box_read(ins, j) >= 0 && w.root[box_read(ins, j)] == v) {
+        return true;
+      }
     }
     for j in 0..ins.args.len() {
       if (ins.args[j] >= 0 && w.root[ins.args[j]] == v && borrows_arg(w, ins, j)) {
@@ -5381,8 +5419,10 @@ function phis_read(w: Walk): boolean[] {
   let list: i32[] = [];
   for b in w.f.blocks {
     for ins in b.insts {
-      if (box_read(ins) >= 0 && open[w.root[box_read(ins)]]) {
-        list = list.append(w.root[box_read(ins)]);
+      for i in 0..2 {
+        if (box_read(ins, i) >= 0 && open[w.root[box_read(ins, i)]]) {
+          list = list.append(w.root[box_read(ins, i)]);
+        }
       }
       if (ins.kind_tag == ssa.CALL) {
         for i in 0..ins.args.len() {

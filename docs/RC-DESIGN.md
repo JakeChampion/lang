@@ -896,8 +896,12 @@ spent that the frame does not hold, a unit it holds when it returns, or a read
 of a box after its last release.
 
 The certifier checks the reads of each box whose first unit the frame holds
-(`read_box`). A load, a store into the box and a call that borrows the box are
-reads. A read where the frame released each unit is a finding. A phi that
+(`read_box`). A load, a store, a memory copy and a call that borrows the box are
+reads. An access at an address that the program computes from the address of
+the box is also a read (`addressed_box`). A call that takes such an address as a
+number is not a read, because the callee can use the number alone. Only the
+sanitizer finds an access in that callee. A read where the frame released each
+unit is a finding. A phi that
 holds no unit lends the boxes of its inputs. Thus each input that such a phi
 reads must hold a unit on its edge (`read_phis`). A release of the last unit
 of an input is also a finding when a read through the phi follows it
