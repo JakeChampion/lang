@@ -475,6 +475,8 @@ func cssSeeds(testing.TB) [][]byte {
 		"a{b:\";!\";c:'<!>!'}[d='>!']{e:\"}!\"}",
 		"a{margin:1px 2em 3% auto;padding:0;border:thin solid hsl(120 100% 50% / .5);border-left:0;border-color:red #abc rgb(1,2,3) transparent;font:italic small-caps bold condensed 12px/1.5 'A B', serif}",
 		"a{list-style:square inside url(a.png);background:url(a.png) no-repeat #fff left top fixed;margin:inherit;font:caption;border:1px var(--a);background:red, blue;width:calc(1px + 2em);color:#12345}",
+		"body{font:italic 20px/150% serif;color:navy;margin:1em;--a:2em;text-indent:2em}p{font-size:1.5rem;line-height:2em;margin:inherit;color:initial;top:1px}a{font-size:smaller;color:unset;margin:unset;top:inherit}",
+		"li{font-size:larger!important;color:revert;display:revert-layer}ul{font-size:200%;text-shadow:1em 1ch 2ex red;letter-spacing:.1rem}*{font-size:bad;font-size:-1px;font-size:calc(1em + 1px);INHERIT:inherit}html{font-size:10vw;font-size:inherit}",
 	} {
 		seeds = append(seeds, []byte(s))
 	}
@@ -484,8 +486,12 @@ func cssSeeds(testing.TB) [][]byte {
 // cssRereads requires that each selector and each declaration of a style
 // sheet reads again from its text as it is, and that a longhand declaration
 // of a shorthand is not a shorthand. It also requires that the styler gives
-// the declarations of the cascade with no index.
+// the declarations of the cascade with no index, and that the style of an
+// element has the value of its last declaration.
 func cssRereads(r readerRun) string {
+	if strings.Contains(r.summary, " unstyled") {
+		return fmt.Sprintf("css reads %d bytes, and the style of an element does not have the value of its last declaration: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
 	if strings.Contains(r.summary, " unlike") {
 		return fmt.Sprintf("css reads %d bytes, and the styler and the cascade with no index give different declarations: %s\ninput: %q", len(r.input), r.summary, r.input)
 	}
@@ -507,6 +513,13 @@ func TestSelfHostStdCSSCost(t *testing.T) {
 	bin := fuzzStdParse(t)
 	const n = 200000
 	many := func(part string) string { return strings.Repeat(part, n) }
+	numbered := func(count int, format string) string {
+		var b strings.Builder
+		for i := 0; i < count; i++ {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
 	for _, c := range []struct {
 		name, text string
 		rules      int
@@ -544,6 +557,13 @@ func TestSelfHostStdCSSCost(t *testing.T) {
 		{"the parts of a background", "a{background:" + many("repeat ") + "}", 1},
 		{"the arguments of a colour", "a{color:rgb(" + many("1 ") + ")}", 1},
 		{"shorthand declarations", "a{" + many("border:1px solid red;") + "}", 1},
+		{"shorthand declarations for one element", "p{" + many("border:1px solid red;") + "}", 1},
+		{"properties for one element", "p{" + numbered(n, "a%d:c;") + "}", 1},
+		{"inherited properties for each element", "html{" + numbered(n, "--a%d:c;") + "}", 1},
+		{"properties with the value of the parent", "body{" + numbered(n/2, "a%d:1em;") + "}div{" + numbered(n/2, "a%d:inherit;") + "}", 2},
+		{"font sizes for one element", "p{" + many("font-size:1.01em;") + "}", 1},
+		{"the lengths of an inherited value", "body{text-shadow:" + many("1em ") + "}", 1},
+		{"keywords for each origin", "p{" + many("color:revert;color:inherit;color:initial;") + "}", 1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			summary := runStdReader(t, bin, "css", []byte(c.text))

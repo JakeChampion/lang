@@ -1653,22 +1653,75 @@ function css_styled(st: css.Styler, sheet: css.Stylesheet, rules: i32[], d: xml.
   return count;
 }
 
-// The count of the declarations that the cascade of `sheet` gives to the
-// elements of `CSS_PAGE`, or -1.
-function css_cascade(sheet: css.Stylesheet): i32 {
-  let Ok(d) = xml.parse(CSS_PAGE) else {
+// Is `value` a value that a style gives as it is? A keyword for each
+// property is not, and a value with a comment or an escape can be one.
+function css_plain_value(value: string): boolean {
+  let low = value.to_ascii_lower();
+  for word in ["inherit", "initial", "unset", "revert", "/*", "\\"] {
+    if (low.contains(word)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Does the style `s` give the element `node` the value of the last
+// declaration of `decls`, which are in the order of the cascade? Only a
+// property that is not inherited and has a plain value is compared.
+function css_last_wins(s: css.Styles, node: i32, decls: css.Declaration[]): boolean {
+  if (decls.len() == 0) {
+    return true;
+  }
+  let longs = css.expand(decls[decls.len() - 1]);
+  if (longs.len() == 0) {
+    return true;
+  }
+  let last = longs[longs.len() - 1];
+  if (css.inherits(last.name) || !css_plain_value(last.value)) {
+    return true;
+  }
+  return s.value(node, last.name) == Some(last.value);
+}
+
+// The count of the properties that the style `s` gives to the element at
+// the end of `path` and to the elements in it, or -1 when an element
+// does not have the value of its last declaration, or when a property
+// that an element takes from its parent has a different value.
+function css_computed(s: css.Styles, st: css.Styler, d: xml.Document, path: i32[]): i32 {
+  let node = path[path.len() - 1];
+  if (!css_last_wins(s, node, st.declarations(d, path, d.attribute(node, "style").unwrap_or("")))) {
     return -1;
+  }
+  let count = s.properties(node).len();
+  for child in d.elements(node) {
+    let below = css_computed(s, st, d, path.append(child));
+    if (below < 0 || s.font_size(child) < 0.0) {
+      return -1;
+    }
+    count += below;
+  }
+  return count;
+}
+
+// The count of the declarations that the cascade of `sheet` gives to the
+// elements of `CSS_PAGE` and the count of the properties of their style,
+// or -1 for a count that is not correct.
+function css_cascade(sheet: css.Stylesheet): (i32, i32) {
+  let Ok(d) = xml.parse(CSS_PAGE) else {
+    return (-1, -1);
   };
   let media = css.screen(800.0, 600.0);
   let st = css.styler_with(media, css_can).add(sheet, css.Author);
-  return css_styled(st, sheet, sheet.active(media, css_can), d, [d.root()]);
+  return (css_styled(st, sheet, sheet.active(media, css_can), d, [d.root()]), css_computed(st.style(d), st, d, [d.root()]));
 }
 
 // The count of the rules of a style sheet and a checksum of their text, and
 // "same" when each selector and each declaration reads again as it is.
 // Before it is the count of the declarations that the cascade gives to
 // the elements of `CSS_PAGE`, or "unlike" when the styler and the cascade
-// with no index give different declarations.
+// with no index give different declarations. Then comes the count of the
+// properties of the style of the elements, or "unstyled" when the style
+// does not have the value of a last declaration.
 function css_summary(raw: u8[]): string {
   let sheet = css.parse_bytes(raw);
   let level = sheet.rules();
@@ -1687,8 +1740,8 @@ function css_summary(raw: u8[]): string {
     }
     level = next;
   }
-  let styled = css_cascade(sheet);
-  let cascade = if (styled < 0) { " unlike" } else { " styled " + styled.to_string() };
+  let (styled, computed) = css_cascade(sheet);
+  let cascade = (if (styled < 0) { " unlike" } else { " styled " + styled.to_string() }) + (if (computed < 0) { " unstyled" } else { " computed " + computed.to_string() });
   return "css ok " + count.to_string() + " crc " + sum.to_string() + cascade + (if (same) { " same" } else { " different" });
 }
 

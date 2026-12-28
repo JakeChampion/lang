@@ -1,6 +1,6 @@
 # Style sheets
 
-This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`. It decides media queries and the conditions of `@supports` rules, and it gives the declarations of an element in the order of the cascade. It reads the lengths and the colours of a value, and it gives the longhand declarations of a shorthand property.
+This module reads a CSS style sheet. It gives the rules of the style sheet, their declarations and their selectors, and it tells if a selector matches an element of an `xml.Document`. It decides media queries and the conditions of `@supports` rules, and it gives the declarations of an element in the order of the cascade. It reads the lengths and the colours of a value, and it gives the longhand declarations of a shorthand property. It also gives the style of each element of a document: the values of the cascade, with the values that an element takes from its parent.
 
 ## Model
 
@@ -23,6 +23,8 @@ A `Styler` has the style sheets of a document. `styler(m)` makes one for a media
 `parts(value)` gives the component values of a value: `1px solid rgb(1, 2, 3)` has three parts. `length(text)` reads a length, a percentage or a number, and `pixels` gives the CSS pixels of a `Length` for a font size and a media. `color(text)` reads a colour and gives its red, green, blue and alpha.
 
 `expand(declaration)` gives the longhand declarations of a shorthand property: `margin: 1px 2px` becomes four declarations. A program expands each declaration of the cascade in its order, and then it reads only longhand properties.
+
+`style(d)` does that work for a whole document. It makes one pass through the elements, and it gives a `Styles` value. `value(node, name)` gives the value of a longhand property for an element, and `properties(node)` gives each property that has a value. An inherited property has the value of the parent when the element has no declaration for it, and `inherits(name)` tells which properties those are. `font_size(node)` gives the font size of an element in CSS pixels, and `pixels(node, name, whole)` gives the CSS pixels of a property whose value is a length.
 
 The style sheet keeps its text and three arrays of numbers. A rule, a declaration and a part of a selector are not objects in the heap: each is some words of an array, and each name is a range of the text.
 
@@ -47,7 +49,16 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 - A part of a condition that the module cannot read has a value that is not known, as the specifications tell. `not` of such a value is not known, and a condition whose value is not known is not true. A part that is deeper than `NESTING` pairs of parentheses is such a part.
 - `supports` reads `not`, `and`, `or`, a declaration in parentheses, and `selector()`. `selector()` is true for one selector that the module can read.
 - The cascade is that of CSS Cascading and Inheritance Level 3 without animations. The declarations of the program are first, then those of the user, then those of the author. The `!important` declarations of the author are next, then those of the user, then those of the program. The `style` attribute is after the rules of the author. For one origin, a larger specificity is later, and for one specificity, a later rule is later. A rule that has more than one selector that matches has the largest specificity of those selectors.
-- The module does not have inheritance. `declarations` gives each declaration that applies, and it does not expand a shorthand. A program that applies the list in its order gets the correct value of each property.
+- `declarations` gives each declaration that applies, and it does not expand a shorthand. A program that applies the list in its order gets the correct value of each property.
+- `style` gives the value that wins the cascade for each longhand property, with the shorthand properties of `expand`. `inherit`, `initial` and `unset` are those of CSS Cascading and Inheritance Level 4. `revert` gives the value of the origin before the origin of the declaration. `revert-layer` is `revert`, because the module has no layers.
+- `value` gives `None` for a property with no value. The element then has the initial value of the property. The module does not know the initial values.
+- The inherited properties are those of CSS 2.1 and of the text, font and writing-mode modules, with the `-epub-` names of EPUB 3. A custom property is inherited. The module does not replace `var()`.
+- A font size is in CSS pixels. `medium` is 16 pixels, and `larger` and `smaller` change the size of the parent by the factor 1.2. A declaration of `font-size` whose value is not a font size is ignored, as CSS tells. A font size with a function gives the size of the parent.
+- A length in `em`, `rem`, `ex` or `ch` of an inherited property is in CSS pixels in the style, also in a function. A percentage of `line-height` is too. An element then takes the computed value from its parent. A custom property keeps its text.
+- A property that is not inherited keeps the text of its value, and `pixels` gives its CSS pixels with the font size of the element. With `inherit`, the element gets the value of the parent with its lengths in CSS pixels.
+- A style has no pseudo-element. `pseudo_declarations` gives the declarations of a pseudo-element.
+- The time of `style` is the time of `declarations` for each element. The count of the longhand declarations is in the place of the count of the declarations. The memory of a style is in proportion to the count of the longhand declarations that apply to the elements. An inherited value has no copy for each element.
+- The time of `value` is in proportion to the count of the properties that the element has a declaration for. For an inherited property, the count of the inherited properties of the elements above adds to it.
 - `length` reads one number with one of the units of a media query, with `%` or with no unit. An absolute unit becomes CSS pixels: an inch is 96 pixels. `calc()` and the other functions are not lengths.
 - `color` reads the 148 names of CSS Color Level 4 and `transparent`, without the case of the ASCII letters. It reads `#` with 3, 4, 6 or 8 hexadecimal digits. It reads `rgb()`, `rgba()`, `hsl()` and `hsla()` with commas or with spaces and `/`. `currentcolor`, a system colour and each other function are not colours.
 - `color` is not a validator. It takes a mix of numbers and percentages, and `none`, in each form of a function. A channel outside its range becomes the nearest value of the range, and a channel rounds to the nearest byte.
@@ -64,13 +75,13 @@ The style sheet keeps its text and three arrays of numbers. A rule, a declaratio
 
 ## Speed
 
-The table has megabytes each second on one x86-64 host on 2026-12-27: the least time of 12 runs of a parse of a style sheet in memory, with `-O`. Each style sheet has 5 to 11 megabytes. `scripts/bench-css` makes the four style sheets and gives the three rows.
+The table has megabytes each second on one x86-64 host on 2026-12-28: the least time of 12 runs of a parse of a style sheet in memory, with `-O`. Each style sheet has 5 to 11 megabytes. `scripts/bench-css` makes the four style sheets and gives the three rows.
 
 | Parser | Components | Selectors | Media rules | Minified |
 | --- | --- | --- | --- | --- |
-| `std/css`: rules, declarations, selectors | 195 | 125 | 181 | 187 |
-| cssparser 0.33: tokens | 148 | 124 | 145 | 154 |
-| lightningcss 1.0.0-alpha.72: rules, selectors, values | 29 | 42 | 27 | 28 |
+| `std/css`: rules, declarations, selectors | 194 | 127 | 179 | 184 |
+| cssparser 0.33: tokens | 162 | 132 | 144 | 161 |
+| lightningcss 1.0.0-alpha.72: rules, selectors, values | 31 | 45 | 27 | 28 |
 
 cssparser is the tokenizer of Servo. Its row is a pass through the tokens, and it makes no rule. lightningcss also reads the value of each declaration, which `std/css` does not.
 
@@ -78,18 +89,19 @@ cssparser is the tokenizer of Servo. Its row is a pass through the tokens, and i
 
 | Program | Milliseconds | Work |
 | --- | --- | --- |
-| `std/css` with `std/xml` | 81 | reads the two texts, makes the index, and gives each element its declarations |
-| css-inline 1.0.3 | 115 | reads the two texts, gives each element the declarations of its rules, and writes the document |
+| `std/css` with `std/xml`: `declarations` | 80 | reads the two texts, makes the index, and gives each element its declarations |
+| `std/css` with `std/xml`: `style` | 69 | reads the two texts, makes the index, and gives each element its style |
+| css-inline 1.0.3 | 113 | reads the two texts, gives each element the declarations of its rules, and writes the document |
 
-The two rows are not the same work. css-inline reads the document as HTML, and it writes the document with a `style` attribute on each element. `std/css` gives 984693 declarations in 78 of its 81 milliseconds.
+The three rows are not the same work. css-inline reads the document as HTML, and it writes the document with a `style` attribute on each element. `declarations` gives 984693 declarations in 76 of its 80 milliseconds. `style` expands the shorthand properties and gives each element the values of its parent in 66 of its 69 milliseconds. The match of the selectors is the largest part of each time.
 
 `scripts/bench-css` also makes three files of 4000 colours each. The third table has nanoseconds for one colour on the same host: the least time of 12 passes through a file.
 
 | Parser | Names | Hexadecimal | `rgb()` and `hsl()` |
 | --- | --- | --- | --- |
-| `std/css`: `color` | 34 | 20 | 136 |
-| csscolorparser 0.7.2 | 61 | 22 | 153 |
-| cssparser-color 0.1.0 | 71 | 76 | 244 |
+| `std/css`: `color` | 35 | 19 | 132 |
+| csscolorparser 0.7.2 | 54 | 19 | 140 |
+| cssparser-color 0.1.0 | 64 | 68 | 225 |
 
 Each parser reads each of the 12000 lines as a colour. `color` reads a plain colour from its bytes, and it reads a colour with a comment or an escape from its tokens.
 
@@ -124,7 +136,7 @@ function main(): i32 {
 }
 ```
 
-The second example gives the style of an element. The style sheet of the program comes first in the list, and the `!important` declaration of the author comes last.
+The second example gives the declarations of an element. The style sheet of the program comes first in the list, and the `!important` declaration of the author comes last.
 
 ```fern test name=std-css-cascade-example
 import "std/css";
@@ -176,6 +188,36 @@ function main(): i32 {
     return 1;
   }
   return if (ink.r == 255u8 && ink.g == 0u8 && ink.b == 0u8 && ink.a == 128u8) { 0 } else { 2 };
+}
+```
+
+The fourth example gives each element of a document its style.
+
+```fern test name=std-css-style-example
+import "std/css";
+import "std/option";
+import "std/result";
+import "std/xml";
+
+function main(): i32 {
+  let sheet = css.parse("body { font: 20px serif; color: navy } p { margin: 1em 0; text-indent: 1.5em } em { font-size: 150%; color: inherit }");
+  let Ok(d) = xml.parse("<body><p>One <em>two</em></p></body>") else {
+    return 1;
+  };
+  let style = css.styler(css.screen(1024.0, 768.0)).add(sheet, css.Author).style(d);
+  let Some(p) = d.first(d.root()) else {
+    return 2;
+  };
+  let Some(em) = d.child(p, "em") else {
+    return 3;
+  };
+  if (style.pixels(p, "margin-top", 0.0) != Some(20.0) || style.font_size(em) != 30.0) {
+    return 4;
+  }
+  if (style.value(em, "text-indent") != Some("30px") || style.value(em, "margin-top").is_some()) {
+    return 5;
+  }
+  return if (style.value(em, "color") == Some("navy") && style.value(em, "font-family") == Some("serif")) { 0 } else { 6 };
 }
 ```
 
@@ -241,6 +283,8 @@ import "std/xml";
 <<values>>
 
 <<shorthands>>
+
+<<computed styles>>
 
 <<encodings>>
 ```
@@ -2230,12 +2274,15 @@ A match looks at the element, at its attributes, at the elements before it, and 
 // keys of each element of the path: its name without the prefix, its ID
 // and its classes. A match then does not read them from the document for
 // each selector. `above` has a bit for each key of the elements above the
-// last element.
-struct Tree { d: xml.Document, path: i32[], known: boolean, locals: string[], ids: string[], classes: string[], above: u64 }
+// last element. A style pass also gives `olds` and `starts`: for each
+// element of the path, `olds` has the element children of its parent
+// from the first one to the element, and `starts` has the start of that
+// list. A different tree has two empty lists.
+struct Tree { d: xml.Document, path: i32[], known: boolean, locals: string[], ids: string[], classes: string[], above: u64, olds: i32[], starts: i32[] }
 
 // The tree of the last element of `path`, without the keys.
 function tree(d: xml.Document, path: i32[]): Tree {
-  return Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64 };
+  return Tree { d: d, path: path, known: false, locals: [], ids: [], classes: [], above: 0u64, olds: [], starts: [] };
 }
 
 // The bit of the name `name` of the kind `kind` in a set of keys.
@@ -2272,7 +2319,7 @@ function keyed_tree(d: xml.Document, path: i32[]): Tree {
     ids = ids.append(id);
     classes = classes.append(class);
   }
-  return Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above };
+  return Tree { d: d, path: path, known: true, locals: locals, ids: ids, classes: classes, above: above, olds: [], starts: [] };
 }
 
 // Does the tree have the keys of the element `node` at the depth `depth`?
@@ -2383,6 +2430,57 @@ function elements_before(d: xml.Document, parent: i32, node: i32): i32[] {
     }
     at = d.next(parent, child);
   }
+}
+
+// The count of the element children of `parent` after `node`. With
+// `typed`, only the children with the name of `node` count.
+function later(d: xml.Document, parent: i32, node: i32, typed: boolean): i32 {
+  let count = 0;
+  let at = d.next(parent, node);
+  while (true) {
+    let Some(child) = at else {
+      return count;
+    };
+    if (d.is_element(child) && (!typed || same_name(d, child, node))) {
+      count += 1;
+    }
+    at = d.next(parent, child);
+  }
+}
+
+// Does the tree have the element children of the parent of `node` that
+// are before `node`, which is at the depth `depth`?
+function (t: Tree) tracks(depth: i32, node: i32): boolean {
+  return depth < t.starts.len() && node == t.path[depth];
+}
+
+// The end in `t.olds` of the list of the depth `depth`: the place after
+// the element of the path.
+function (t: Tree) level_end(depth: i32): i32 {
+  return if (depth + 1 < t.starts.len()) { t.starts[depth + 1] } else { t.olds.len() };
+}
+
+// The place of the element `node` at the depth `depth` in the element
+// children of its parent, as `ordinal` gives it.
+function place_of(t: Tree, depth: i32, node: i32, typed: boolean, last: boolean): i32 {
+  if (!t.tracks(depth, node)) {
+    return ordinal(t.d, parent_of(t, depth), node, typed, last);
+  }
+  if (last) {
+    return 1 + later(t.d, parent_of(t, depth), node, typed);
+  }
+  let from = t.starts[depth];
+  let to = t.level_end(depth);
+  if (!typed) {
+    return to - from;
+  }
+  let count = 0;
+  for k in from..to {
+    if (same_name(t.d, t.olds[k], node)) {
+      count += 1;
+    }
+  }
+  return count;
 }
 
 // Does the element `node` have no element and no text in it?
@@ -2539,9 +2637,8 @@ function structural(which: i32, t: Tree, depth: i32, node: i32): boolean {
   }
   let typed = which >= P_FIRST_OF_TYPE;
   let side = if (typed) { which - 3 } else { which };
-  let parent = parent_of(t, depth);
-  let first = side == P_LAST_CHILD || ordinal(t.d, parent, node, typed, false) == 1;
-  return first && (side == P_FIRST_CHILD || ordinal(t.d, parent, node, typed, true) == 1);
+  let first = side == P_LAST_CHILD || place_of(t, depth, node, typed, false) == 1;
+  return first && (side == P_FIRST_CHILD || place_of(t, depth, node, typed, true) == 1);
 }
 
 // Does the element `node`, or the nearest element above it with a
@@ -2600,7 +2697,7 @@ function (s: Stylesheet) stated(i: i32, t: Tree, depth: i32, node: i32): i32 {
   } else if (kind == E_LANG) {
     s.speaks(i, t, depth, node)
   } else {
-    kind == E_NTH && nth_holds(high(w), low(s.sels[i + 1]), ordinal(t.d, parent_of(t, depth), node, (flags & N_TYPED) != 0, (flags & N_LAST) != 0))
+    kind == E_NTH && nth_holds(high(w), low(s.sels[i + 1]), place_of(t, depth, node, (flags & N_TYPED) != 0, (flags & N_LAST) != 0))
   };
   return if (ok) { PART } else { 0 };
 }
@@ -2636,6 +2733,21 @@ function (s: Stylesheet) above(rest: i32, end: i32, t: Tree, depth: i32, child: 
   return FAILS_ALL;
 }
 
+// Match the parts from `rest` with the elements `from` to `to` of
+// `list`, which are the element children before an element at the depth
+// `depth`, from the last one. With `next`, only the last one can match.
+function (s: Stylesheet) beside(rest: i32, end: i32, t: Tree, depth: i32, next: boolean, list: i32[], from: i32, to: i32): i32 {
+  let k = to - 1;
+  while (k >= from) {
+    let r = s.chain(rest, end, t, depth, list[k]);
+    if (next || r != FAILS) {
+      return r;
+    }
+    k -= 1;
+  }
+  return FAILS_SIBLINGS;
+}
+
 // Match the parts after the combinator at `i` with the elements that the
 // combinator gives for the element `node`.
 function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i32): i32 {
@@ -2644,19 +2756,11 @@ function (s: Stylesheet) related(i: i32, end: i32, t: Tree, depth: i32, node: i3
   if (how == C_CHILD || how == C_DESCENDANT) {
     return s.above(rest, end, t, depth, how == C_CHILD);
   }
+  if (t.tracks(depth, node)) {
+    return s.beside(rest, end, t, depth, how == C_NEXT, t.olds, t.starts[depth], t.level_end(depth) - 1);
+  }
   let before = elements_before(t.d, parent_of(t, depth), node);
-  let k = before.len() - 1;
-  if (how == C_NEXT && k >= 0) {
-    return s.chain(rest, end, t, depth, before[k]);
-  }
-  while (how == C_LATER && k >= 0) {
-    let r = s.chain(rest, end, t, depth, before[k]);
-    if (r != FAILS) {
-      return r;
-    }
-    k -= 1;
-  }
-  return FAILS_SIBLINGS;
+  return s.beside(rest, end, t, depth, how == C_NEXT, before, 0, before.len());
 }
 
 // Match the parts from `at` to `end` with the element `node` at the
@@ -2825,6 +2929,13 @@ const PIXELS: f64[] = [1.0, 37.79527559055118, 3.7795275590551185, 0.94488188976
 
 // The first unit of a resolution in `UNITS`.
 const U_RESOLUTION: i32 = 15;
+
+// The places of `em`, `rem` and `ch` in `UNITS`.
+const U_EM: i32 = 7;
+
+const U_REM: i32 = 8;
+
+const U_CH: i32 = 10;
 
 // The CSS pixels of one of the unit `k` of `UNITS`, which is a unit of a
 // length. The units `ex` and `ch` are one half of the font size.
@@ -3468,6 +3579,10 @@ pub struct Styler {
   spans: u64[],
   urgent: i32[],
   given: Declaration[],
+  words: Words,
+  longs: u64[],
+  long_spans: u64[],
+  long_splits: i32[],
 }
 
 // The key of a selector with no ID, no class and no type in its last
@@ -3483,7 +3598,7 @@ pub function styler(m: Media): Styler {
 // A styler with no style sheet for the media `m`. `can` is the function
 // that `supports` takes.
 pub function styler_with(m: Media, can: (string, string) => boolean): Styler {
-  return Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [] };
+  return Styler { media: m, can: can, sheets: [], origins: [], chain: [], what: [], whose: [], needs: [], slots: [], spans: [], urgent: [], given: [], words: words(), longs: [], long_spans: [], long_splits: [] };
 }
 
 function level(origin: Origin): i32 {
@@ -3580,7 +3695,25 @@ function (own st: Styler) entered(sheet: Stylesheet, owner: i32, r: i32): Styler
     whose = whose.append(pair(owner, low(sheet.sels[head + 2])));
     needs = needs.append(sheet.needed(head));
   }
-  return Styler { ...st, chain: chain, what: what, whose: whose, needs: needs, spans: st.spans.append(pair(from, given.len())), urgent: st.urgent.append(urgent_in(sheet.decls, low(body), high(body))), given: given };
+  let urgent = urgent_in(sheet.decls, low(body), high(body));
+  let first = st.longs.len();
+  let l = Longs { w: st.words, longs: st.longs }.with_range(given, from, given.len() - urgent);
+  let split = l.longs.len();
+  l = l.with_range(given, given.len() - urgent, given.len());
+  return Styler {
+    ...st,
+    chain: chain,
+    what: what,
+    whose: whose,
+    needs: needs,
+    spans: st.spans.append(pair(from, given.len())),
+    urgent: st.urgent.append(urgent),
+    given: given,
+    words: l.w,
+    longs: l.longs,
+    long_spans: st.long_spans.append(pair(first, l.longs.len())),
+    long_splits: st.long_splits.append(split),
+  };
 }
 
 // The slot of the key `key` in a table of `size` slots. `size` is a power
@@ -4818,6 +4951,841 @@ pub function expand(d: Declaration): Declaration[] {
   }
   let values = expanded(k, d.value, given);
   return if (values.len() == 0) { [] } else { declared_each(k, values, d.important) };
+}
+```
+
+### Computed styles
+
+`style` makes one pass through a document and gives the style of each element. The pass keeps the keys of the elements above the element in work, thus it does not read them again for each element.
+
+A styler keeps the longhand declarations of each rule as numbers: the place of the name in a table of names, and the place of the value in a table of values. `longs` has them, `long_spans` has the range of each rule, and `long_splits` has the first declaration of each rule with `!important`. The pass thus compares no text.
+
+For one element, the pass writes each declaration to a slate in the order of the cascade. The slate has three values for each name: one for each origin. A `revert` takes the value of the origin before it. The pass then writes an entry to the tape for each name of the slate that has a value.
+
+An element has no copy of the values of its parent. It has a link to the nearest element above it with an entry for an inherited property, and `value` follows the links. Thus the memory of a style is in proportion to the count of the declarations, and an element with no declaration adds no entry. `initial` for an inherited property writes an entry with no value, which stops the search.
+
+The pass also keeps the element children that are before each element of the path. A selector with `+` or `~`, and `:nth-child()`, read that list. They do not read the children of the parent from the first child again.
+
+```fern
+<<computed styles>>=
+// The properties that an element takes from its parent when it has no
+// declaration for them. A custom property is also such a property.
+const INHERITED: string[] = [
+  "border-collapse", "border-spacing", "caption-side", "caret-color", "color",
+  "color-scheme", "cursor", "direction", "empty-cells", "font-family",
+  "font-feature-settings", "font-kerning", "font-size", "font-size-adjust", "font-stretch",
+  "font-style", "font-variant", "font-variant-alternates", "font-variant-caps", "font-variant-east-asian",
+  "font-variant-ligatures", "font-variant-numeric", "font-variant-position", "font-weight", "hanging-punctuation",
+  "hyphens", "image-rendering", "letter-spacing", "line-break", "line-height",
+  "list-style-image", "list-style-position", "list-style-type", "orphans", "overflow-wrap",
+  "pointer-events", "quotes", "ruby-align", "ruby-position", "tab-size",
+  "text-align", "text-align-last", "text-combine-upright", "text-emphasis-color", "text-emphasis-position",
+  "text-emphasis-style", "text-indent", "text-justify", "text-orientation", "text-rendering",
+  "text-shadow", "text-transform", "text-underline-position", "visibility", "white-space",
+  "widows", "word-break", "word-spacing", "word-wrap", "writing-mode",
+  "-epub-hyphens", "-epub-line-break", "-epub-ruby-position", "-epub-text-align-last", "-epub-text-combine",
+  "-epub-text-emphasis-color", "-epub-text-emphasis-position", "-epub-text-emphasis-style", "-epub-text-orientation", "-epub-text-underline-position",
+  "-epub-word-break", "-epub-writing-mode", "-webkit-hyphens", "-webkit-text-orientation", "-webkit-writing-mode",
+];
+
+// Does an element take the property `name` from its parent when it has no
+// declaration for it? `name` is in lower case, as a parse gives it.
+pub function inherits(name: string): boolean {
+  return name.starts_with("--") || INHERITED.index_of(name).is_some();
+}
+
+// The kinds of a property name: an element takes it from its parent, and
+// it is a custom property.
+const K_INHERITED: u8 = 1u8;
+
+const K_CUSTOM: u8 = 2u8;
+
+// The marks of a value: it has a length in `em`, `rem`, `ex` or `ch`, and
+// it has a percentage.
+const M_FONT: u8 = 1u8;
+
+const M_PERCENT: u8 = 2u8;
+
+// A value that is not there, and the values that are the keywords
+// `inherit`, `initial`, `unset` and `revert`. Each other value is a place
+// in `Words.texts`.
+const NONE: i32 = -1;
+
+const V_INHERIT: i32 = -2;
+
+const V_INITIAL: i32 = -3;
+
+const V_UNSET: i32 = -4;
+
+const V_REVERT: i32 = -5;
+
+// The places of `font-size` and `line-height` in the names of each
+// `Words`.
+const FONT_SIZE: i32 = 0;
+
+const LINE_HEIGHT: i32 = 1;
+
+// The font size of the initial value `medium`, in CSS pixels.
+const MEDIUM: f64 = 16.0;
+
+// The names of the properties and the values of longhand declarations.
+// `slots` is a hash table from a name to its place in `names`. A name has
+// a kind, and a value has marks.
+struct Words { names: string[], slots: i32[], kinds: u8[], texts: string[], marks: u8[] }
+
+// The place of the name `name` in `w.names`, or -1.
+function (w: Words) place(name: string): i32 {
+  let size = w.slots.len();
+  if (size == 0) {
+    return -1;
+  }
+  let at = slot_of(hashed(0, name), size);
+  while (w.slots[at] >= 0) {
+    if (w.names[w.slots[at]] == name) {
+      return w.slots[at];
+    }
+    at = slot_of(at + 1, size);
+  }
+  return -1;
+}
+
+// `slots` with the place `k` of the name `name`. `slots` has an empty
+// slot.
+function slotted(own slots: i32[], name: string, k: i32): i32[] {
+  let at = slot_of(hashed(0, name), slots.len());
+  while (slots[at] >= 0) {
+    at = slot_of(at + 1, slots.len());
+  }
+  return slots.with(at, k);
+}
+
+// A table of slots for the names `names`, with no more than one half of
+// its slots in use.
+function slots_for(names: string[]): i32[] {
+  let size = 64;
+  while (size < 4 * names.len()) {
+    size *= 2;
+  }
+  let slots: i32[] = [];
+  for k in 0..size {
+    slots = slots.append(-1);
+  }
+  for k in 0..names.len() {
+    slots = slotted(slots, names[k], k);
+  }
+  return slots;
+}
+
+// The kind of the property `name`.
+function kind_of(name: string): u8 {
+  if (name.starts_with("--")) {
+    return K_INHERITED | K_CUSTOM;
+  }
+  return if (INHERITED.index_of(name).is_some()) { K_INHERITED } else { 0u8 };
+}
+
+// `w` with the name `name`, which `w` does not have.
+function (own w: Words) named(name: string): Words {
+  let names = w.names.append(name);
+  let kinds = w.kinds.append(kind_of(name));
+  let slots = if (w.slots.len() < 2 * names.len()) { slots_for(names) } else { slotted(w.slots, name, names.len() - 1) };
+  return Words { ...w, names: names, slots: slots, kinds: kinds };
+}
+
+// The words with the names `font-size` and `line-height`.
+function words(): Words {
+  return Words { names: [], slots: [], kinds: [], texts: [], marks: [] }.named("font-size").named("line-height");
+}
+
+// The value that `value` is when it is `inherit`, `initial`, `unset`,
+// `revert` or `revert-layer`, or `NONE`. A style sheet with no layer
+// gives `revert-layer` the effect of `revert`.
+function keyword(value: string): i32 {
+  let lead = byte(value, 0) | 32;
+  if (value.len() < 5 || lead != 105 && lead != 117 && lead != 114 && lead != 47) {
+    return NONE;
+  }
+  let spans = part_spans(value);
+  if (spans.len() != 1) {
+    return NONE;
+  }
+  let word = slice_unchecked(value, low(spans[0]), high(spans[0])).to_owned();
+  for k in 0..WIDE.len() {
+    if (same_word(word, WIDE[k])) {
+      return V_INHERIT - k;
+    }
+  }
+  return if (same_word(word, "revert-layer")) { V_REVERT } else { NONE };
+}
+
+// The mark of the token `t` at `at` of `value`.
+function token_mark(value: string, at: i32, t: u64): u8 {
+  if (low(t) == T_PERCENT) {
+    return M_PERCENT;
+  }
+  if (low(t) != T_DIMENSION) {
+    return 0u8;
+  }
+  let k = unit_of(value, number_end(value, at), high(t));
+  return if (k >= U_EM && k <= U_CH) { M_FONT } else { 0u8 };
+}
+
+// The marks of the value `value`.
+function marked(value: string): u8 {
+  let out = 0u8;
+  let at = 0;
+  while (at < value.len()) {
+    let t = token(value, at);
+    out |= token_mark(value, at, t);
+    at = high(t).max(at + 1);
+  }
+  return out;
+}
+
+// Words and a list of longhand declarations: for each one the place of
+// its name and its value.
+struct Longs { w: Words, longs: u64[] }
+
+// `l` with the declaration of the value `value` for the property `name`.
+// A `font-size` whose value is not a font size is not a declaration. The
+// module does not read a function, thus a value with a function is one.
+function (own l: Longs) with_long(name: string, value: string): Longs {
+  let w = l.w;
+  let n = w.place(name);
+  if (n < 0) {
+    n = w.names.len();
+    w = w.named(name);
+  }
+  let v = keyword(value);
+  if (n == FONT_SIZE && v == NONE && !value.contains("(") && !is_font_size(value)) {
+    return Longs { w: w, longs: l.longs };
+  }
+  if (v == NONE) {
+    v = w.texts.len();
+    w = Words { ...w, texts: w.texts.append(value), marks: w.marks.append(marked(value)) };
+  }
+  return Longs { w: w, longs: l.longs.append(pair(n, v)) };
+}
+
+// `l` with the longhand declarations of the declarations `from` to `to`
+// of `given`.
+function (own l: Longs) with_range(given: Declaration[], from: i32, to: i32): Longs {
+  for i in from..to {
+    for long in expand(given[i]) {
+      l = l.with_long(long.name, long.value);
+    }
+  }
+  return l;
+}
+
+// The CSS pixels of the first 8 names of `FONT_SIZES`.
+const SIZE_PIXELS: f64[] = [9.0, 10.0, 13.0, 16.0, 18.0, 24.0, 32.0, 48.0];
+
+// The font size that the value `text` of `font-size` gives, in CSS
+// pixels, or -1.0 for a value with a function. `parent` is the font size
+// of the parent and `root` that of the root element.
+function font_pixels(text: string, parent: f64, root: f64, m: Media): f64 {
+  if let Some(l) = length(text) {
+    return l.pixels(parent, root, parent, m);
+  }
+  for k in 0..FONT_SIZES.len() {
+    if (same_word(text, FONT_SIZES[k])) {
+      return if (k < 8) { SIZE_PIXELS[k] } else if (k == 8) { parent * 1.2 } else { parent / 1.2 };
+    }
+  }
+  return -1.0;
+}
+
+// The CSS pixels of the token `t` at `at` of `value` when it is a length
+// in `em`, `rem`, `ex` or `ch`. With `percent`, a percentage is a part of
+// `em`.
+function token_pixels(value: string, at: i32, t: u64, em: f64, rem: f64, percent: boolean): Option[f64] {
+  let kind = low(t);
+  if (kind != T_DIMENSION && !(percent && kind == T_PERCENT)) {
+    return None;
+  }
+  let Some(v) = number_at(value, at) else {
+    return None;
+  };
+  if (kind == T_PERCENT) {
+    return Some(v * em / 100.0);
+  }
+  let k = unit_of(value, number_end(value, at), high(t));
+  if (k < U_EM || k > U_CH) {
+    return None;
+  }
+  return Some(v * (if (k == U_EM) { em } else if (k == U_REM) { rem } else { em * 0.5 }));
+}
+
+// `value` with each length in `em`, `rem`, `ex` or `ch` in CSS pixels.
+// `em` is the font size of the element and `rem` that of the root
+// element. With `percent`, each percentage is also in CSS pixels.
+function fixed(value: string, em: f64, rem: f64, percent: boolean): string {
+  let out = "";
+  let from = 0;
+  let at = 0;
+  while (at < value.len()) {
+    let t = token(value, at);
+    let end = high(t).max(at + 1);
+    if let Some(v) = token_pixels(value, at, t, em, rem, percent) {
+      out += slice_unchecked(value, from, at).to_owned() + v.to_string() + "px";
+      from = end;
+    }
+    at = end;
+  }
+  return out + slice_unchecked(value, from, value.len()).to_owned();
+}
+
+// The values that win for one element. `stamp` has, for each name, the
+// number of the last element with a declaration for it. `win` has three
+// values for each name: the value that wins in the agent origin, in the
+// agent and the user origins, and in all the origins. `touched` has the
+// names of the element `epoch`.
+struct Slate { stamp: i32[], win: i32[], touched: i32[], epoch: i32 }
+
+// `s` with a slot for each of `names` names.
+function (own s: Slate) grown(names: i32): Slate {
+  let stamp = s.stamp;
+  let win = s.win;
+  while (stamp.len() < names) {
+    stamp = stamp.append(0);
+    win = win.append(NONE).append(NONE).append(NONE);
+  }
+  return Slate { ...s, stamp: stamp, win: win };
+}
+
+// `s` for the next element, with a slot for each of `names` names.
+function (own s: Slate) fresh(names: i32): Slate {
+  let next = s.grown(names);
+  return Slate { ...next, touched: next.touched.truncate(0), epoch: next.epoch + 1 };
+}
+
+// `s` with the declaration of the value `value` for the name `name`, from
+// the origin `origin`. The declaration wins over each declaration that
+// `s` has. `revert` gives the value of the origins before `origin`.
+@inline
+function (own s: Slate) put(name: i32, value: i32, origin: i32): Slate {
+  let win = s.win;
+  let at = name * 3;
+  let v = value;
+  if (s.stamp[name] != s.epoch) {
+    v = if (v == V_REVERT) { V_UNSET } else { v };
+    win = win.with(at, if (origin == 0) { v } else { NONE }).with(at + 1, if (origin < 2) { v } else { NONE }).with(at + 2, v);
+    return Slate { stamp: s.stamp.with(name, s.epoch), win: win, touched: s.touched.append(name), epoch: s.epoch };
+  }
+  if (v == V_REVERT) {
+    v = if (origin == 0 || win[at + origin - 1] == NONE) { V_UNSET } else { win[at + origin - 1] };
+  }
+  win = win.with(at + 2, v);
+  if (origin < 2) {
+    win = win.with(at + 1, v);
+  }
+  if (origin == 0) {
+    win = win.with(at, v);
+  }
+  return Slate { ...s, win: win };
+}
+
+// `s` with the declarations `from` to `to` of `longs`, from the origin
+// `origin`.
+function (own s: Slate) taken(longs: u64[], from: i32, to: i32, origin: i32): Slate {
+  for i in from..to {
+    s = s.put(low(longs[i]), high(longs[i]), origin);
+  }
+  return s;
+}
+
+// `s` with the longhand declarations of the rules of `keys[from:to]` that
+// have `!important`, or those that do not have it.
+function (st: Styler) laid(own s: Slate, keys: u64[], from: i32, to: i32, important: boolean): Slate {
+  for k in from..to {
+    let rule = high(st.what[entry_of(keys[k])]);
+    let span = st.long_spans[rule];
+    let split = st.long_splits[rule];
+    s = s.taken(st.longs, if (important) { split } else { low(span) }, if (important) { high(span) } else { split }, origin_of(keys[k]));
+  }
+  return s;
+}
+
+// The style of each element of a document. `nodes` has the elements in
+// the order of the document. `spans` has the part of `tape` for each
+// element: an entry for each property that the element has a declaration
+// for, with the place of the name and the place of the value. The
+// inherited properties are first, and `mids` has their end. `links` has,
+// for each element, the nearest element above it with an inherited
+// property, or -1. An entry of an inherited property with no value hides
+// the entries of the elements above. `sizes` has the font sizes.
+pub struct Styles { media: Media, words: Words, nodes: i32[], spans: u64[], mids: i32[], links: i32[], sizes: f64[], tape: u64[], root: f64 }
+
+// The state of a style pass. `path`, `locals`, `ids`, `classes`, `under`
+// and `index` have one entry for each element from the root element down
+// to the element in work: the node, the keys of a `Tree`, the bits of the
+// keys of the element and of the elements above it, and the place of the
+// element in `nodes`. `memo_em` and `memo_id` have, for a value of the
+// styler, the last font size that it was computed for and the result.
+// `got` is the result of the last `computed`. `at` has the place in the
+// tape of each property of the parent that is not inherited: `at_stamp`
+// tells which element a place is for, and `mapped_for` which element the
+// places are complete for.
+struct Pass {
+  media: Media,
+  path: i32[],
+  locals: string[],
+  ids: string[],
+  classes: string[],
+  under: u64[],
+  index: i32[],
+  olds: i32[],
+  starts: i32[],
+  words: Words,
+  scratch: u64[],
+  slate: Slate,
+  nodes: i32[],
+  spans: u64[],
+  mids: i32[],
+  links: i32[],
+  sizes: f64[],
+  tape: u64[],
+  memo_em: f64[],
+  memo_id: i32[],
+  at: i32[],
+  at_stamp: i32[],
+  mapped_for: i32,
+  root: f64,
+  got: i32,
+}
+
+// What the values of an element need from its parent: the part of the
+// tape with the properties of the parent that are not inherited, and the
+// font size of the parent. `own_size` is the font size of the element.
+struct Parent { mid: i32, to: i32, size: f64, own_size: f64 }
+
+// A pass with no element for the styler `st`.
+function pass(st: Styler): Pass {
+  let memo_em: f64[] = [];
+  let memo_id: i32[] = [];
+  for k in 0..st.words.texts.len() {
+    memo_em = memo_em.append(0.0);
+    memo_id = memo_id.append(NONE);
+  }
+  return Pass {
+    media: st.media,
+    path: [],
+    locals: [],
+    ids: [],
+    classes: [],
+    under: [],
+    index: [],
+    olds: [],
+    starts: [],
+    words: st.words,
+    scratch: [],
+    slate: Slate { stamp: [], win: [], touched: [], epoch: 0 },
+    nodes: [],
+    spans: [],
+    mids: [],
+    links: [],
+    sizes: [],
+    tape: [],
+    memo_em: memo_em,
+    memo_id: memo_id,
+    at: [],
+    at_stamp: [],
+    mapped_for: 0,
+    root: MEDIUM,
+    got: NONE,
+  };
+}
+
+// `p` with the keys of the element `node`, which is below the last
+// element of `p.path`.
+function (own p: Pass) entered(d: xml.Document, node: i32): Pass {
+  let local = d.local(node);
+  let id = d.attribute(node, "id").unwrap_or("");
+  let class = d.attribute(node, "class").unwrap_or("");
+  let depth = p.path.len();
+  let above = if (depth == 0) { 0u64 } else { p.under[depth - 1] };
+  let bits = above | bit_of(E_TYPE, local) | class_bits(class) | (if (id == "") { 0u64 } else { bit_of(E_ID, id) });
+  let starts = if (p.starts.len() == depth) { p.starts.append(p.olds.len()) } else { p.starts };
+  return Pass {
+    ...p,
+    path: p.path.append(node),
+    locals: p.locals.append(local),
+    ids: p.ids.append(id),
+    classes: p.classes.append(class),
+    under: p.under.append(bits),
+    olds: p.olds.append(node),
+    starts: starts,
+  };
+}
+
+// `p` without its last element.
+function (own p: Pass) left(): Pass {
+  let depth = p.path.len() - 1;
+  let below = p.starts.len() > depth + 1;
+  return Pass {
+    ...p,
+    path: p.path.truncate(depth),
+    locals: p.locals.truncate(depth),
+    ids: p.ids.truncate(depth),
+    classes: p.classes.truncate(depth),
+    under: p.under.truncate(depth),
+    index: p.index.truncate(depth),
+    olds: if (below) { p.olds.truncate(p.starts[depth + 1]) } else { p.olds },
+    starts: if (below) { p.starts.truncate(depth + 1) } else { p.starts },
+  };
+}
+
+// `p` with the values that win from the rules of `keys` and from the
+// value `inline` of the `style` attribute. `s` has the values of the
+// declarations with no `!important` of the rules.
+function (own p: Pass) with_inline(st: Styler, own s: Slate, keys: u64[], inline: string): Pass {
+  let none: Declaration[] = [];
+  let own_rule = declarations(inline, start(0), 0, AT_SEMICOLON);
+  let count = own_rule.decls.len() / DECLARATION;
+  let decls = gathered(gathered(none, inline, own_rule.decls, 0, count, false), inline, own_rule.decls, 0, count, true);
+  let mid = count - urgent_in(own_rule.decls, 0, count);
+  let l = Longs { w: p.words, longs: p.scratch.truncate(0) }.with_range(decls, 0, mid);
+  let split = l.longs.len();
+  l = l.with_range(decls, mid, count);
+  let user = first_of(keys, 1);
+  let author = first_of(keys, 2);
+  s = s.grown(l.w.names.len()).taken(l.longs, 0, split, 2);
+  s = st.laid(s, keys, author, keys.len(), true).taken(l.longs, split, l.longs.len(), 2);
+  s = st.laid(st.laid(s, keys, user, author, true), keys, 0, user, true);
+  return Pass { ...p, words: l.w, scratch: l.longs, slate: s };
+}
+
+// `p` with the values that win for the element `node`, which is the last
+// element of `p.path`.
+function (own p: Pass) cascaded(st: Styler, d: xml.Document, node: i32): Pass {
+  let depth = p.path.len() - 1;
+  let above = if (depth == 0) { 0u64 } else { p.under[depth - 1] };
+  let keys = st.ranked(st.hits(Tree { d: d, path: p.path, known: true, locals: p.locals, ids: p.ids, classes: p.classes, above: above, olds: p.olds, starts: p.starts }, 0));
+  let s = st.laid(Slate { ...p.slate }.fresh(p.words.names.len()), keys, 0, keys.len(), false);
+  let inline = d.attribute(node, "style").unwrap_or("");
+  if (inline != "") {
+    return p.with_inline(st, s, keys, inline);
+  }
+  let user = first_of(keys, 1);
+  let author = first_of(keys, 2);
+  s = st.laid(s, keys, author, keys.len(), true);
+  return Pass { ...p, slate: st.laid(st.laid(s, keys, user, author, true), keys, 0, user, true) };
+}
+
+// The font size of the element in work. `parent` is the font size of its
+// parent.
+function (p: Pass) sized(parent: f64): f64 {
+  if (p.slate.stamp[FONT_SIZE] != p.slate.epoch) {
+    return parent;
+  }
+  let v = p.slate.win[FONT_SIZE * 3 + 2];
+  if (v < 0) {
+    return if (v == V_INITIAL) { MEDIUM } else { parent };
+  }
+  let size = font_pixels(p.words.texts[v], parent, p.root, p.media);
+  return if (size < 0.0) { parent } else { size };
+}
+
+// `p` with `p.got` as the place of a new value `text`.
+function (own p: Pass) made(text: string): Pass {
+  let w = p.words;
+  let id = w.texts.len();
+  return Pass { ...p, words: Words { ...w, texts: w.texts.append(text), marks: w.marks.append(0u8) }, got: id };
+}
+
+// `p` with `p.got` as the computed value of the value `v` of the property
+// `name`. `em` is the font size that the value is computed for: that of
+// the parent for a font size. `size` is the font size of the element.
+function (own p: Pass) computed(v: i32, name: i32, em: f64, size: f64): Pass {
+  let known = v < p.memo_id.len() && p.index.len() > 0;
+  if (known && p.memo_id[v] >= 0 && p.memo_em[v] == em) {
+    return Pass { ...p, got: p.memo_id[v] };
+  }
+  let text = if (name == FONT_SIZE) { size.to_string() + "px" } else { fixed(p.words.texts[v], em, p.root, name == LINE_HEIGHT) };
+  let next = p.made(text);
+  if (!known) {
+    return next;
+  }
+  return Pass { ...next, memo_em: next.memo_em.with(v, em), memo_id: next.memo_id.with(v, next.got) };
+}
+
+// Is the computed value of a value with the marks `mark` different from
+// the value, for the property `name` of the kind `kind`?
+function changes(name: i32, kind: u8, mark: u8): boolean {
+  if (name == FONT_SIZE) {
+    return true;
+  }
+  if ((kind & K_CUSTOM) != 0u8) {
+    return false;
+  }
+  return (mark & M_FONT) != 0u8 || name == LINE_HEIGHT && (mark & M_PERCENT) != 0u8;
+}
+
+// `p` with the place in the tape of each property of the parent that is
+// not inherited, for the element in work.
+function (own p: Pass) mapped(e: Parent): Pass {
+  if (p.mapped_for == p.slate.epoch) {
+    return p;
+  }
+  let at = p.at;
+  let at_stamp = p.at_stamp;
+  while (at.len() < p.words.names.len()) {
+    at = at.append(0);
+    at_stamp = at_stamp.append(0);
+  }
+  for i in e.mid..e.to {
+    at = at.with(low(p.tape[i]), i);
+    at_stamp = at_stamp.with(low(p.tape[i]), p.slate.epoch);
+  }
+  return Pass { ...p, at: at, at_stamp: at_stamp, mapped_for: p.slate.epoch };
+}
+
+// `p` with the value of the parent for the property `name`, which is not
+// inherited, when the parent has one. The value becomes a computed value
+// first.
+function (own p: Pass) handed(name: i32, e: Parent): Pass {
+  let q = p.mapped(e);
+  if (q.at_stamp[name] != q.slate.epoch) {
+    return q;
+  }
+  let v = high(q.tape[q.at[name]]);
+  if ((q.words.marks[v] & M_FONT) == 0u8) {
+    return Pass { ...q, tape: q.tape.append(pair(name, v)) };
+  }
+  let text = fixed(q.words.texts[v], e.size, q.root, false);
+  let next = q.made(text);
+  return Pass { ...next, tape: next.tape.append(pair(name, next.got)) };
+}
+
+// `p` with the value of the inherited property `name` for the element in
+// work. `initial` gives an entry with no value, which hides the value of
+// the elements above. `inherit` and `unset` give no entry.
+function (own p: Pass) settled_inherited(name: i32, e: Parent): Pass {
+  let v = p.slate.win[name * 3 + 2];
+  if (v == V_INITIAL) {
+    return Pass { ...p, tape: p.tape.append(pair(name, NONE)) };
+  }
+  if (v < 0) {
+    return p;
+  }
+  if (!changes(name, p.words.kinds[name], p.words.marks[v])) {
+    return Pass { ...p, tape: p.tape.append(pair(name, v)) };
+  }
+  let next = p.computed(v, name, if (name == FONT_SIZE) { e.size } else { e.own_size }, e.own_size);
+  return Pass { ...next, tape: next.tape.append(pair(name, next.got)) };
+}
+
+// `p` with the value of the property `name` for the element in work,
+// when the property is not inherited and has a value.
+function (own p: Pass) settled(name: i32, e: Parent): Pass {
+  let v = p.slate.win[name * 3 + 2];
+  if (v == V_INHERIT) {
+    return p.handed(name, e);
+  }
+  return if (v < 0) { p } else { Pass { ...p, tape: p.tape.append(pair(name, v)) } };
+}
+
+// `p` with the values of the element in work for the properties that
+// are inherited, or for those that are not.
+function (own p: Pass) settled_all(inherited: boolean, e: Parent): Pass {
+  for k in 0..p.slate.touched.len() {
+    let name = p.slate.touched[k];
+    if ((p.words.kinds[name] & K_INHERITED) != 0u8 == inherited) {
+      p = if (inherited) { p.settled_inherited(name, e) } else { p.settled(name, e) };
+    }
+  }
+  return p;
+}
+
+// `p` with the style of the element `node`, which is the last element of
+// `p.path`. The link of the element is the nearest element above it with
+// an inherited property.
+function (own p: Pass) emitted(node: i32): Pass {
+  let me = p.nodes.len();
+  let up = if (p.index.len() == 0) { -1 } else { p.index[p.index.len() - 1] };
+  let span = if (up < 0) { 0u64 } else { p.spans[up] };
+  let mid = if (up < 0) { 0 } else { p.mids[up] };
+  let parent_size = if (up < 0) { MEDIUM } else { p.sizes[up] };
+  let link = if (up < 0 || mid > low(span)) { up } else { p.links[up] };
+  let from = p.tape.len();
+  if (p.slate.touched.len() == 0) {
+    return Pass { ...p, nodes: p.nodes.append(node), spans: p.spans.append(pair(from, from)), mids: p.mids.append(from), links: p.links.append(link), sizes: p.sizes.append(parent_size), index: p.index.append(me) };
+  }
+  let size = p.sized(parent_size);
+  let e = Parent { mid: mid, to: high(span), size: parent_size, own_size: size };
+  let next = Pass { ...p, root: if (up < 0) { size } else { p.root } }.settled_all(true, e);
+  let end = next.tape.len();
+  next = next.settled_all(false, e);
+  return Pass {
+    ...next,
+    nodes: next.nodes.append(node),
+    spans: next.spans.append(pair(from, next.tape.len())),
+    mids: next.mids.append(end),
+    links: next.links.append(link),
+    sizes: next.sizes.append(size),
+    index: next.index.append(me),
+  };
+}
+
+// The first element of the children of `parent` at `at` or after it, or
+// -1.
+function element_at(d: xml.Document, parent: i32, at: Option[i32]): i32 {
+  let here = at;
+  while (true) {
+    let Some(child) = here else {
+      return -1;
+    };
+    if (d.is_element(child)) {
+      return child;
+    }
+    here = d.next(parent, child);
+  }
+}
+
+// The style of each element of the document `d`: the values of the
+// cascade, with the values that an element takes from its parent. A
+// shorthand property gives its longhand properties. The style has no
+// pseudo-element.
+pub function (st: Styler) style(d: xml.Document): Styles {
+  let p = pass(st);
+  let node = d.root();
+  while (node >= 0) {
+    p = p.entered(d, node);
+    p = p.cascaded(st, d, node);
+    p = p.emitted(node);
+    node = element_at(d, node, d.first(node));
+    while (node < 0 && p.path.len() > 0) {
+      let child = p.path[p.path.len() - 1];
+      p = p.left();
+      if (p.path.len() > 0) {
+        let parent = p.path[p.path.len() - 1];
+        node = element_at(d, parent, d.next(parent, child));
+      }
+    }
+  }
+  return Styles { media: p.media, words: p.words, nodes: p.nodes, spans: p.spans, mids: p.mids, links: p.links, sizes: p.sizes, tape: p.tape, root: p.root };
+}
+
+// The place of the element `node` in `s.nodes`, or -1.
+function (s: Styles) place(node: i32): i32 {
+  let from = 0;
+  let to = s.nodes.len();
+  while (from < to) {
+    let at = (from + to) / 2;
+    if (s.nodes[at] == node) {
+      return at;
+    }
+    if (s.nodes[at] < node) {
+      from = at + 1;
+    } else {
+      to = at;
+    }
+  }
+  return -1;
+}
+
+// The place in `s.tape[from:to]` of the entry of the name `n`, or -1.
+function (s: Styles) entry(n: i32, from: i32, to: i32): i32 {
+  for i in from..to {
+    if (low(s.tape[i]) == n) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+// The place in the tape of the entry that gives the element `k` its
+// value for the name `n`, or -1: an entry of the element, or for an
+// inherited property the entry of the nearest element above it.
+function (s: Styles) source(k: i32, n: i32): i32 {
+  let own = s.entry(n, low(s.spans[k]), high(s.spans[k]));
+  if (own >= 0 || (s.words.kinds[n] & K_INHERITED) == 0u8) {
+    return own;
+  }
+  let up = s.links[k];
+  while (up >= 0) {
+    let i = s.entry(n, low(s.spans[up]), s.mids[up]);
+    if (i >= 0) {
+      return i;
+    }
+    up = s.links[up];
+  }
+  return -1;
+}
+
+// The value of the property `name` for the element `node`, or `None` for
+// a property with no value: the element then has the initial value of
+// the property. `name` is in lower case. A length in `em`, `rem`, `ex`
+// or `ch` of an inherited property is in CSS pixels.
+pub function (s: Styles) value(node: i32, name: string): Option[string] {
+  let k = s.place(node);
+  let n = s.words.place(name);
+  if (k < 0 || n < 0) {
+    return None;
+  }
+  let i = s.source(k, n);
+  return if (i < 0 || high(s.tape[i]) < 0) { None } else { Some(s.words.texts[high(s.tape[i])]) };
+}
+
+// The properties of an element, and for each name whether an entry for
+// it was read.
+struct Listing { out: Declaration[], seen: boolean[] }
+
+// `l` with the properties of `s.tape[from:to]` that have a value and
+// whose name `l` did not read.
+function (s: Styles) listed(own l: Listing, from: i32, to: i32): Listing {
+  let out = l.out;
+  let seen = l.seen;
+  for i in from..to {
+    let n = low(s.tape[i]);
+    if (!seen[n] && high(s.tape[i]) >= 0) {
+      out = out.append(Declaration { name: s.words.names[n], value: s.words.texts[high(s.tape[i])], important: false });
+    }
+    seen = seen.with(n, true);
+  }
+  return Listing { out: out, seen: seen };
+}
+
+// Each property of the element `node` that has a value, with the value:
+// the properties that the element has a declaration for, and then the
+// properties that it takes from the elements above it.
+pub function (s: Styles) properties(node: i32): Declaration[] {
+  let k = s.place(node);
+  if (k < 0) {
+    return [];
+  }
+  let seen: boolean[] = [];
+  for n in 0..s.words.names.len() {
+    seen = seen.append(false);
+  }
+  let l = s.listed(Listing { out: [], seen: seen }, low(s.spans[k]), high(s.spans[k]));
+  let up = s.links[k];
+  while (up >= 0) {
+    l = s.listed(l, low(s.spans[up]), s.mids[up]);
+    up = s.links[up];
+  }
+  return l.out;
+}
+
+// The font size of the element `node` in CSS pixels. A node that is not
+// an element of the document has the size of `medium`.
+pub function (s: Styles) font_size(node: i32): f64 {
+  let k = s.place(node);
+  return if (k < 0) { MEDIUM } else { s.sizes[k] };
+}
+
+// The CSS pixels of the property `name` for the element `node`, when its
+// value is a length, a percentage or a number. `whole` is the length that
+// a percentage is a part of.
+pub function (s: Styles) pixels(node: i32, name: string, whole: f64): Option[f64] {
+  let Some(text) = s.value(node, name) else {
+    return None;
+  };
+  let Some(l) = length(text) else {
+    return None;
+  };
+  return Some(l.pixels(s.font_size(node), s.root, whole, s.media));
 }
 ```
 

@@ -21,8 +21,10 @@ sheet of 1500 rules and a document of 400 sections. bench/css/cascade.fern
 gives each element of the document its declarations, and the report has
 the least time of 12 runs. The time is for the parse of the two texts,
 the index of the style sheet, and the declarations of each element.
-css-inline does the same work on the same bytes, and also writes the
-document with a `style` attribute on each element.
+The report has the same time with the style pass in the place of the
+declarations: `fern_style`. css-inline does the work of the declarations
+on the same bytes, and also writes the document with a `style` attribute
+on each element.
 
 With no FILE, the script also makes three files of 4000 colours each:
 names, hexadecimal forms, and `rgb()` and `hsl()` functions.
@@ -201,9 +203,10 @@ def cascade(tmp, rust):
     words = subprocess.check_output([str(tmp / 'cascade'), str(RUNS), str(sheet), str(document)], text=True).split()
     report = {'sheet': {'sha256': sha(sheet), 'bytes': sheet.stat().st_size},
               'document': {'sha256': sha(document), 'bytes': document.stat().st_size}}
-    if words[0] != 'ok' or len(words) != 5:
+    if words[0] != 'ok' or len(words) != 7:
         return report | {'fern': ' '.join(words)}
-    times = {'fern': int(words[3]), 'fern_declarations_only': int(words[4])}
+    times = {'fern': int(words[3]), 'fern_declarations_only': int(words[4]),
+             'fern_style': int(words[5]), 'fern_style_only': int(words[6])}
     if rust is not None:
         inline = subprocess.check_output([str(tmp / 'rust/release/fern-css-inline'), str(RUNS), str(sheet), str(document)], text=True)
         times['css_inline'] = int(inline.split()[0])

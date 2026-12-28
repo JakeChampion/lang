@@ -272,7 +272,11 @@ A hash table of the IDs, the classes and the types of the selectors finds the se
 `css.parts(value)` gives the component values of a value.
 `css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
 `css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
-The module does not have inheritance.
+
+`styler.style(document)` makes one pass through a document and gives a `css.Styles` value.
+`styles.value(node, name)` gives the value of a longhand property for an element, with the value of the parent for an inherited property.
+`styles.font_size(node)` and `styles.pixels(node, name, whole)` give CSS pixels.
+The module does not replace `var()`, and it does not know the initial value of a property.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.

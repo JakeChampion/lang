@@ -1,0 +1,517 @@
+// Tests of the style pass of std/css: the values of the cascade for each
+// element of a document, the values that an element takes from its
+// parent, the keywords for each property, and computed lengths.
+import "std/css";
+import "std/f64";
+import "std/fuzz";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/xml";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// A screen of 800 by 600 CSS pixels with a font of 16 pixels.
+function device(): css.Media {
+  return css.screen(800.0, 600.0);
+}
+
+// A styler for the device with the style sheet `text` of the author.
+function author(text: string): css.Styler {
+  return css.styler(device()).add(css.parse(text), css.Author);
+}
+
+// A styler with a style sheet of the program, of the user and of the
+// author.
+function three(agent: string, user: string, text: string): css.Styler {
+  return css.styler(device()).add(css.parse(agent), css.Agent).add(css.parse(user), css.User).add(css.parse(text), css.Author);
+}
+
+const DOC: string = "<html><body id='b'><h1 id='h'>T <em id='he'>e</em></h1><p id='p1' class='a b'>x<em id='e1'>y</em><span id='s1'>s</span></p><p id='p2' class='b' style='color: blue; margin-left: 3em'>z<em id='e2'>w</em></p><div id='d1' class='c'><p id='p3'>q<span id='s3' class='a'>r</span></p></div><ul id='u'><li id='l1'>1</li><li id='l2' class='a'>2</li><li id='l3'>3</li><li id='l4'>4</li></ul></body></html>";
+
+// The element of `d` with the ID `id` that is `node` or in it, or -1.
+function found(d: xml.Document, node: i32, id: string): i32 {
+  if (d.attribute(node, "id") == Some(id)) {
+    return node;
+  }
+  for c in d.elements(node) {
+    let below = found(d, c, id);
+    if (below >= 0) {
+      return below;
+    }
+  }
+  return -1;
+}
+
+// The values of the properties `names` for the element with the ID `id`
+// of the document `text`. A property with no value shows as `-`.
+function look_in(st: css.Styler, text: string, id: string, names: string[]): string {
+  let Ok(d) = xml.parse(text) else {
+    return "no document";
+  };
+  let s = st.style(d);
+  let node = found(d, d.root(), id);
+  let out = "";
+  for name in names {
+    out += name + "=" + s.value(node, name).unwrap_or("-") + ";";
+  }
+  return out;
+}
+
+// The values of the properties `names` for the element with the ID `id`
+// of `DOC`.
+function look(st: css.Styler, id: string, names: string[]): string {
+  return look_in(st, DOC, id, names);
+}
+
+// The font size of the element with the ID `id` of `DOC`.
+function size_of(st: css.Styler, id: string): f64 {
+  let Ok(d) = xml.parse(DOC) else {
+    return -1.0;
+  };
+  return st.style(d).font_size(found(d, d.root(), id));
+}
+
+// The font sizes of the elements with the IDs `ids` of `DOC`.
+function sizes_of(st: css.Styler, ids: string[]): string {
+  let out = "";
+  for id in ids {
+    out += size_of(st, id).to_string() + ";";
+  }
+  return out;
+}
+
+// The CSS pixels of the property `name` of the element `node`, or `-`.
+function px(s: css.Styles, node: i32, name: string, whole: f64): string {
+  let Some(v) = s.pixels(node, name, whole) else {
+    return "-;";
+  };
+  return v.to_string() + ";";
+}
+
+function test_shorthands(): test.TestOutcome {
+  let st = author("p { margin: 1px 2px; border: 3px dotted red; font: bold 12px/2 serif } #p1 { margin-left: 9px; border-top-style: none } .a { padding: 0 }");
+  return all_of([
+    test.assert_eq(look(st, "p1", ["margin", "margin-top", "margin-right", "margin-bottom", "margin-left"]), "margin=-;margin-top=1px;margin-right=2px;margin-bottom=1px;margin-left=9px;"),
+    test.assert_eq(look(st, "p1", ["border", "border-top-style", "border-left-style", "border-right-width", "border-bottom-color"]), "border=-;border-top-style=none;border-left-style=dotted;border-right-width=3px;border-bottom-color=red;"),
+    test.assert_eq(look(st, "p1", ["font", "font-weight", "font-size", "line-height", "font-family", "font-style"]), "font=-;font-weight=bold;font-size=12px;line-height=2;font-family=serif;font-style=normal;"),
+    test.assert_eq(look(st, "p1", ["padding-top", "padding-left"]), "padding-top=0;padding-left=0;"),
+    test.assert_eq(look(st, "p3", ["margin-left", "padding-top"]), "margin-left=2px;padding-top=-;"),
+  ]);
+}
+
+function test_inheritance(): test.TestOutcome {
+  let st = author("body { color: navy; font-family: serif; margin: 4px; --gap: 2em; text-align: justify } p { color: green; display: block } #d1 { visibility: hidden; border: 1px solid }");
+  return all_of([
+    test.assert_eq(look(st, "b", ["color", "font-family", "margin-top", "--gap", "text-align"]), "color=navy;font-family=serif;margin-top=4px;--gap=2em;text-align=justify;"),
+    test.assert_eq(look(st, "h", ["color", "font-family", "margin-top", "--gap", "text-align", "display"]), "color=navy;font-family=serif;margin-top=-;--gap=2em;text-align=justify;display=-;"),
+    test.assert_eq(look(st, "e1", ["color", "font-family", "display", "--gap"]), "color=green;font-family=serif;display=-;--gap=2em;"),
+    test.assert_eq(look(st, "s3", ["color", "visibility", "border-top-width", "text-align"]), "color=green;visibility=hidden;border-top-width=-;text-align=justify;"),
+    test.assert_eq(look(st, "l3", ["color", "visibility"]), "color=navy;visibility=-;"),
+    test.assert_true(css.inherits("color") && css.inherits("--x") && css.inherits("line-height") && css.inherits("-epub-hyphens")),
+    test.assert_true(!css.inherits("margin-top") && !css.inherits("display") && !css.inherits("margin") && !css.inherits("")),
+  ]);
+}
+
+function test_keywords(): test.TestOutcome {
+  let st = author("body { color: navy; margin: 4px; border-top-width: 2px } p { margin-top: inherit; color: initial; border: inherit } em { color: unset; margin-top: INHERIT } #e1 { color: red } #e1 { color: Unset; margin-top: unset } h1 { color: inherit; padding: inherit; margin: unset } span { color: /* c */ inherit /* d */ }");
+  return all_of([
+    test.assert_eq(look(st, "p1", ["margin-top", "color", "border-top-width", "border-top-style"]), "margin-top=4px;color=-;border-top-width=2px;border-top-style=-;"),
+    test.assert_eq(look(st, "e1", ["color", "margin-top"]), "color=-;margin-top=-;"),
+    test.assert_eq(look(st, "e2", ["color", "margin-top"]), "color=blue;margin-top=4px;"),
+    test.assert_eq(look(st, "he", ["color", "margin-top"]), "color=navy;margin-top=-;"),
+    test.assert_eq(look(st, "h", ["color", "padding-top", "margin-top"]), "color=navy;padding-top=-;margin-top=-;"),
+    test.assert_eq(look(st, "s1", ["color"]), "color=-;"),
+    test.assert_eq(look(st, "s3", ["color"]), "color=-;"),
+    test.assert_eq(look(author("html { color: inherit; margin: inherit; font-size: inherit } body { color: unset }"), "b", ["color", "margin-top", "font-size"]), "color=-;margin-top=-;font-size=-;"),
+  ]);
+}
+
+function test_revert(): test.TestOutcome {
+  let st = three(
+    "p { color: black; display: block; margin: 1em 0 } em { font-style: italic; color: revert } li { display: list-item } span { color: gray !important }",
+    "p { color: brown; margin-top: revert } li { display: revert; color: revert } em { font-style: revert } body { color: teal }",
+    "p { color: revert; display: revert } #p1 { margin: revert } em { font-style: normal } #e1 { font-style: revert !important; color: revert } li { display: none } #l2 { display: revert-layer } h1 { color: red; color: revert } span { color: revert }",
+  );
+  return all_of([
+    test.assert_eq(look(st, "p1", ["color", "display", "margin-top", "margin-bottom"]), "color=brown;display=block;margin-top=1em;margin-bottom=1em;"),
+    test.assert_eq(look(st, "p3", ["color", "margin-top", "margin-bottom"]), "color=brown;margin-top=1em;margin-bottom=1em;"),
+    test.assert_eq(look(st, "e1", ["font-style", "color"]), "font-style=italic;color=brown;"),
+    test.assert_eq(look(st, "he", ["font-style", "color"]), "font-style=normal;color=teal;"),
+    test.assert_eq(look(st, "l1", ["display", "color"]), "display=none;color=teal;"),
+    test.assert_eq(look(st, "l2", ["display"]), "display=list-item;"),
+    test.assert_eq(look(st, "h", ["color"]), "color=teal;"),
+    test.assert_eq(look(st, "s1", ["color"]), "color=gray;"),
+    test.assert_eq(look(three("", "", "body { color: red } p { color: revert; margin: revert }"), "p1", ["color", "margin-top"]), "color=red;margin-top=-;"),
+    test.assert_eq(look(three("p { color: revert; margin: revert } body { color: red }", "", ""), "p1", ["color", "margin-top"]), "color=red;margin-top=-;"),
+    test.assert_eq(look(three("p { color: black }", "p { color: revert !important }", "p { color: red !important }"), "p1", ["color"]), "color=black;"),
+    test.assert_eq(look(three("p { color: black !important }", "p { color: brown }", "p { color: revert }"), "p1", ["color"]), "color=black;"),
+  ]);
+}
+
+function test_font_sizes(): test.TestOutcome {
+  let st = author("html { font-size: 20px } body { font-size: 1.5em } h1 { font-size: 200% } #he { font-size: smaller } p { font-size: 1.25rem } #e1 { font-size: larger } #s1 { font-size: 2ex } #p2 { font-size: x-large } #e2 { font-size: 0 } #d1 { font-size: -2px } #p3 { font-size: 3 } #s3 { font-size: red } li { font-size: 10vw } #l2 { font-size: initial } #l3 { font-size: inherit } #l4 { font-size: 9pt }");
+  let keywords = author("html { font-size: xx-small } body { font-size: X-Small } h1 { font-size: small } p { font-size: medium } #e1 { font-size: large } #p2 { font-size: xx-large } #e2 { font-size: xxx-large }");
+  return all_of([
+    test.assert_eq(sizes_of(st, ["b", "h", "he", "p1", "e1", "s1"]), "30;60;50;25;30;25;"),
+    test.assert_eq(sizes_of(st, ["p2", "e2", "d1", "p3", "s3"]), "24;0;30;25;25;"),
+    test.assert_eq(sizes_of(st, ["l1", "l2", "l3", "l4"]), "80;16;30;12;"),
+    test.assert_eq(look(st, "he", ["font-size"]), "font-size=50px;"),
+    test.assert_eq(look(st, "u", ["font-size"]), "font-size=30px;"),
+    test.assert_eq(look(st, "l2", ["font-size"]), "font-size=-;"),
+    test.assert_eq(look(st, "s3", ["font-size"]), "font-size=25px;"),
+    test.assert_eq(look(st, "d1", ["font-size"]), "font-size=30px;"),
+    test.assert_eq(sizes_of(author("body { font-size: 20px } p { font-size: calc(1em + 2px) } em { font-size: 50% } #p2 { font-size: 30px; font: 10 serif }"), ["p1", "e1", "p2"]), "20;10;30;"),
+    test.assert_eq(sizes_of(keywords, ["b", "h", "p1", "e1", "p2", "e2"]), "10;13;16;18;32;48;"),
+    test.assert_eq(size_of(author("html { font-size: 2rem } body { font-size: 2rem }"), "b"), 64.0),
+    test.assert_eq(size_of(author(""), "e1"), 16.0),
+  ]);
+}
+
+function test_computed_lengths(): test.TestOutcome {
+  let st = author("body { font-size: 20px; text-indent: 2em; line-height: 1.5; letter-spacing: 0.1em; margin: 1em; --gap: 2em; border-spacing: 1em 2ex } p { font-size: 2em; line-height: 150%; word-spacing: 1rem; text-shadow: 0.5em 1ch 2px red, 0 0 calc(1em + 2px) blue } h1 { line-height: 2em; padding-left: 2em; margin: inherit } #he { padding-left: inherit; font-size: 10px } #s1 { letter-spacing: 1em; line-height: 3 }");
+  return all_of([
+    test.assert_eq(look(st, "b", ["text-indent", "line-height", "letter-spacing", "margin-top", "--gap", "border-spacing"]), "text-indent=40px;line-height=1.5;letter-spacing=2px;margin-top=1em;--gap=2em;border-spacing=20px 20px;"),
+    test.assert_eq(look(st, "p1", ["text-indent", "line-height", "letter-spacing", "word-spacing", "--gap", "font-size"]), "text-indent=40px;line-height=60px;letter-spacing=2px;word-spacing=16px;--gap=2em;font-size=40px;"),
+    test.assert_eq(look(st, "p1", ["text-shadow"]), "text-shadow=20px 20px 2px red, 0 0 calc(40px + 2px) blue;"),
+    test.assert_eq(look(st, "e1", ["text-indent", "line-height", "word-spacing", "text-shadow"]), "text-indent=40px;line-height=60px;word-spacing=16px;text-shadow=20px 20px 2px red, 0 0 calc(40px + 2px) blue;"),
+    test.assert_eq(look(st, "s1", ["letter-spacing", "line-height"]), "letter-spacing=40px;line-height=3;"),
+    test.assert_eq(look(st, "h", ["line-height", "padding-left", "margin-top"]), "line-height=40px;padding-left=2em;margin-top=20px;"),
+    test.assert_eq(look(st, "he", ["line-height", "padding-left", "margin-top"]), "line-height=40px;padding-left=40px;margin-top=-;"),
+    test.assert_eq(look(st, "l1", ["line-height", "letter-spacing"]), "line-height=1.5;letter-spacing=2px;"),
+  ]);
+}
+
+function test_cascade_in_a_style(): test.TestOutcome {
+  let st = three(
+    "p { color: c0 !important; display: block; margin: 1px } em { width: w0 !important }",
+    "p { color: c1 !important; display: d1; margin: 2px !important; height: h1 } em { width: w1 !important }",
+    "p { color: c2 !important; display: d2; margin: 3px; height: h2 } #p2 { height: h3 } .b { height: h4; top: t1 } p.b { top: t2 } p { top: t3 } em { width: w2 !important }",
+  );
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let s = st.style(d);
+  let inline = found(d, d.root(), "p2");
+  return all_of([
+    test.assert_eq(look(st, "p1", ["color", "display", "margin-top", "height", "top"]), "color=c0;display=d2;margin-top=2px;height=h4;top=t2;"),
+    test.assert_eq(look(st, "p2", ["color", "height", "margin-left", "margin-right"]), "color=c0;height=h3;margin-left=2px;margin-right=2px;"),
+    test.assert_eq(look(st, "e1", ["width"]), "width=w0;"),
+    test.assert_eq(look_in(author("p { color: red !important; top: 1px } #p2 { left: 2px !important }"), "<html><p id='p2' style='color: blue; top: 5px !important; left: 7px; right: 9px; MARGIN: 0 1px !important'>z</p></html>", "p2", ["color", "top", "left", "right", "margin-right"]), "color=red;top=5px;left=2px;right=9px;margin-right=1px;"),
+    test.assert_true(s.value(inline, "COLOR").is_none() && s.value(inline, "").is_none() && s.value(inline, "color").is_some()),
+  ]);
+}
+
+function test_pixels(): test.TestOutcome {
+  let st = author("html { font-size: 10px } body { font-size: 2em; margin: 1.5em 50% 2rem 10vw; width: 12pt; opacity: 0.5; height: auto; text-indent: 2em; padding-left: 1ex } p { margin-top: 2em; font-size: 15px }");
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let s = st.style(d);
+  let body = found(d, d.root(), "b");
+  let p = found(d, d.root(), "p1");
+  return all_of([
+    test.assert_eq(px(s, body, "margin-top", 0.0) + px(s, body, "margin-right", 300.0) + px(s, body, "margin-bottom", 0.0) + px(s, body, "margin-left", 0.0), "30;150;20;80;"),
+    test.assert_eq(px(s, body, "width", 0.0) + px(s, body, "opacity", 0.0) + px(s, body, "text-indent", 0.0) + px(s, body, "padding-left", 0.0), "16;0.5;40;10;"),
+    test.assert_eq(px(s, body, "height", 0.0) + px(s, body, "top", 0.0) + px(s, -1, "width", 0.0) + px(s, body, "", 0.0), "-;-;-;-;"),
+    test.assert_eq(px(s, p, "margin-top", 0.0) + px(s, p, "text-indent", 0.0) + px(s, p, "font-size", 0.0), "30;40;15;"),
+  ]);
+}
+
+// The properties of `list` as text.
+function shown(list: css.Declaration[]): string {
+  let out = "";
+  for d in list {
+    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+  }
+  return out;
+}
+
+function test_properties(): test.TestOutcome {
+  let st = author("body { color: navy; margin: 0 } p { display: block; text-align: left } #s1 { color: inherit }");
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let s = st.style(d);
+  let text = d.first(found(d, d.root(), "p1")).unwrap_or(-1);
+  return all_of([
+    test.assert_eq(shown(s.properties(d.root())), ""),
+    test.assert_eq(shown(s.properties(found(d, d.root(), "b"))), "color=navy;margin-top=0;margin-right=0;margin-bottom=0;margin-left=0;"),
+    test.assert_eq(shown(s.properties(found(d, d.root(), "p1"))), "text-align=left;display=block;color=navy;"),
+    test.assert_eq(shown(s.properties(found(d, d.root(), "e1"))), "text-align=left;color=navy;"),
+    test.assert_eq(shown(s.properties(found(d, d.root(), "s1"))), "text-align=left;color=navy;"),
+    test.assert_eq(shown(s.properties(found(d, d.root(), "l4"))), "color=navy;"),
+    test.assert_eq(shown(s.properties(text)), ""),
+    test.assert_eq(shown(s.properties(-5)), ""),
+    test.assert_eq(s.font_size(text) + s.font_size(-5) + s.font_size(1 << 30), 48.0),
+    test.assert_true(s.value(text, "color").is_none()),
+  ]);
+}
+
+function test_siblings_in_a_pass(): test.TestOutcome {
+  let st = author("li + li { a: next } li ~ li { b: later } li:first-child { c: first } li:last-child { d: last } li:nth-child(2n) { e: even } li:nth-last-child(2) { f: two } li.a + li { g: after } li:only-child { h: only } p:first-of-type { i: type } p:nth-of-type(2) { j: second } p:last-of-type { k: lasttype } h1 + p em { l: deep } p ~ div > p > span { m: far } em:only-of-type { n: one } h1 ~ ul > li.a ~ li:last-child { o: chain }");
+  let names = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o"];
+  return all_of([
+    test.assert_eq(look(st, "l1", names), "a=-;b=-;c=first;d=-;e=-;f=-;g=-;h=-;i=-;j=-;k=-;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "l2", names), "a=next;b=later;c=-;d=-;e=even;f=-;g=-;h=-;i=-;j=-;k=-;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "l3", names), "a=next;b=later;c=-;d=-;e=-;f=two;g=after;h=-;i=-;j=-;k=-;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "l4", names), "a=next;b=later;c=-;d=last;e=even;f=-;g=-;h=-;i=-;j=-;k=-;l=-;m=-;n=-;o=chain;"),
+    test.assert_eq(look(st, "p1", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=type;j=-;k=-;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "p2", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=-;j=second;k=lasttype;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "p3", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=type;j=-;k=lasttype;l=-;m=-;n=-;o=-;"),
+    test.assert_eq(look(st, "e1", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=-;j=-;k=-;l=deep;m=-;n=one;o=-;"),
+    test.assert_eq(look(st, "e2", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=-;j=-;k=-;l=-;m=-;n=one;o=-;"),
+    test.assert_eq(look(st, "s3", names), "a=-;b=-;c=-;d=-;e=-;f=-;g=-;h=-;i=-;j=-;k=-;l=-;m=far;n=-;o=-;"),
+  ]);
+}
+
+// A document with `depth` elements in one another and then `wide`
+// elements next to one another.
+function tower(depth: i32, wide: i32): string {
+  let open = "";
+  let close = "";
+  for k in 0..depth {
+    open += "<d>";
+    close += "</d>";
+  }
+  let row = "";
+  for k in 0..wide {
+    row += "<i/>";
+  }
+  return "<r>" + open + row + "<p id='last' style='x: 1'/>" + close + "</r>";
+}
+
+function test_large_documents(): test.TestOutcome {
+  let st = author("r { color: red; font-size: 10px } d { font-size: 1.01em; text-indent: 1em } i + p { y: 2 } i ~ p { z: 3 } p:nth-child(301) { n: 4 } d > d > d > p { deep: 5 }");
+  let Ok(d) = xml.parse(tower(200, 300)) else {
+    return test.fail("no document");
+  };
+  let s = st.style(d);
+  let last = found(d, d.root(), "last");
+  let size = 10.0;
+  for k in 0..200 {
+    size *= 1.01;
+  }
+  return all_of([
+    test.assert_eq(shown(s.properties(last)), "y=2;z=3;deep=5;n=4;x=1;font-size=" + size.to_string() + "px;text-indent=" + size.to_string() + "px;color=red;"),
+    test.assert_eq(s.font_size(last), size),
+  ]);
+}
+
+// The names of the properties that the style sheets of a fuzz input can
+// give.
+const NAMES: string[] = [
+  "color", "display", "font-size", "line-height", "text-indent", "--v", "margin-top", "margin-right", "margin-bottom", "margin-left", "padding-left", "border-top-width", "border-top-style", "border-top-color", "top",
+];
+
+// The words that a byte of a fuzz input is for.
+const WORDS: string[] = [
+  "p", "em", "div", "span", "li", "ul", "*", ".a", ".b", ".c", "#p1", "#e2", "#l2", ":not(.a)", ":first-child", ":last-child", ":nth-child(2)", ":nth-last-child(2)", ":only-child", ":first-of-type", " ", " ", ">", "+", "~", ",",
+  "{color:red}", "{color:inherit}", "{color:initial!important}", "{color:unset}", "{display:block}", "{display:unset}", "{display:inherit}", "{font-size:20px}", "{font-size:2em}", "{font-size:50%!important}", "{font-size:larger}", "{font-size:1.5rem}",
+  "{font-size:inherit}", "{line-height:1.5}", "{line-height:150%}", "{line-height:2em}", "{text-indent:2em}", "{text-indent:10px!important}", "{text-indent:inherit}", "{--v:2em}", "{--v:initial}", "{margin:1em 2px}", "{margin:inherit}", "{margin:0!important}",
+  "{margin-left:unset}", "{padding-left:1em}", "{padding-left:inherit}", "{border-top:1px solid}", "{border-top:inherit}", "{top:1em;color:blue;top:initial}", "{font-size:bad}", "{color:red;color:green!important;color:blue}",
+];
+
+// The style of an element with no index and no pass: its names, its
+// values and its font size.
+struct Plain { names: string[], values: string[], size: f64 }
+
+// The place of `name` in `names`, or -1.
+function place(names: string[], name: string): i32 {
+  for k in 0..names.len() {
+    if (names[k] == name) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// `p` with the value `value` for the property `name`.
+function with_value(p: Plain, name: string, value: string): Plain {
+  let at = place(p.names, name);
+  if (at >= 0) {
+    return Plain { names: p.names, values: p.values.with(at, value), size: p.size };
+  }
+  return Plain { names: p.names.append(name), values: p.values.append(value), size: p.size };
+}
+
+// The value of `name` in `p`, or `-`.
+function value_in(p: Plain, name: string): string {
+  let at = place(p.names, name);
+  return if (at < 0) { "-" } else { p.values[at] };
+}
+
+// The declarations that win for the element at `path`: the last
+// declaration of each longhand property in the order of the cascade.
+function winners(st: css.Styler, d: xml.Document, path: i32[]): Plain {
+  let node = path[path.len() - 1];
+  let out = Plain { names: [], values: [], size: 0.0 };
+  for decl in st.declarations(d, path, d.attribute(node, "style").unwrap_or("")) {
+    for long in css.expand(decl) {
+      if (long.name != "font-size" || long.value != "bad") {
+        out = with_value(out, long.name, long.value);
+      }
+    }
+  }
+  return out;
+}
+
+// The font size that the value `value` gives an element whose parent has
+// the size `parent`.
+function plain_size(value: string, parent: f64, root: f64): f64 {
+  if (value == "larger") {
+    return parent * 1.2;
+  }
+  let Some(l) = css.length(value) else {
+    return -1.0;
+  };
+  return l.pixels(parent, root, parent, device());
+}
+
+// The computed value of the value `value` of an inherited property for
+// an element with the font size `size`.
+function plain_computed(name: string, value: string, size: f64, root: f64): string {
+  let Some(l) = css.length(value) else {
+    return value;
+  };
+  if (name == "--v" || l.unit == css.Px || l.unit == css.Unitless || l.unit == css.Percent && name != "line-height") {
+    return value;
+  }
+  return l.pixels(size, root, size, device()).to_string() + "px";
+}
+
+// The value of the property `name` that the element takes from the
+// parent `up`, when the declaration of the element has the keyword
+// `inherit`.
+function plain_handed(name: string, up: Plain, root: f64): string {
+  let value = value_in(up, name);
+  return if (css.inherits(name) || value == "-") { value } else { plain_computed("", value, up.size, root) };
+}
+
+// The value of the property `name` for an element whose declaration that
+// wins has the value `value`, or `-`.
+function plain_value(name: string, value: string, up: Plain, size: f64, root: f64): string {
+  if (value == "initial" || value == "unset" && !css.inherits(name)) {
+    return "-";
+  }
+  if (value == "inherit" || value == "unset") {
+    return plain_handed(name, up, root);
+  }
+  if (name == "font-size") {
+    return size.to_string() + "px";
+  }
+  return if (css.inherits(name)) { plain_computed(name, value, size, root) } else { value };
+}
+
+// The font size of an element whose declaration of `font-size` that wins
+// has the value `value`, or `-` for no declaration. `up` is the font size
+// of its parent, and `root` that of the root element.
+function plain_font(value: string, up: f64, root: f64): f64 {
+  if (value == "initial") {
+    return 16.0;
+  }
+  if (value == "-" || value == "inherit" || value == "unset") {
+    return up;
+  }
+  return plain_size(value, up, root);
+}
+
+// The style of the element at `path` with no pass. `up` is the style of
+// its parent, and `root` is the font size of the root element or 0.0 for
+// the root element.
+function plain_style(st: css.Styler, d: xml.Document, path: i32[], up: Plain, root: f64): Plain {
+  let won = winners(st, d, path);
+  let size = plain_font(value_in(won, "font-size"), up.size, if (root == 0.0) { 16.0 } else { root });
+  let rem = if (root == 0.0) { size } else { root };
+  let out = Plain { names: [], values: [], size: size };
+  for name in NAMES {
+    let value = value_in(won, name);
+    let got = if (value != "-") { plain_value(name, value, up, size, rem) } else if (css.inherits(name)) { value_in(up, name) } else { "-" };
+    if (got != "-") {
+      out = with_value(out, name, got);
+    }
+  }
+  return out;
+}
+
+// What is different between the style `s` and the style with no pass for
+// the element at `path` and the elements in it, or "".
+function differs(s: css.Styles, st: css.Styler, d: xml.Document, path: i32[], up: Plain, root: f64): string {
+  let node = path[path.len() - 1];
+  let want = plain_style(st, d, path, up, root);
+  let id = d.attribute(node, "id").unwrap_or("?");
+  for name in NAMES {
+    let got = s.value(node, name).unwrap_or("-");
+    if (got != value_in(want, name)) {
+      return "the element " + id + ": " + name + " is " + got + " and not " + value_in(want, name);
+    }
+  }
+  if (s.properties(node).len() != want.names.len() || s.font_size(node) != want.size) {
+    return "the element " + id + ": " + shown(s.properties(node)) + " with the size " + s.font_size(node).to_string() + " and not " + want.size.to_string();
+  }
+  for c in d.elements(node) {
+    let below = differs(s, st, d, path.append(c), want, if (root == 0.0) { want.size } else { root });
+    if (below != "") {
+      return below;
+    }
+  }
+  return "";
+}
+
+// The style sheets that the bytes of `input` are for. A byte of 255
+// starts the next style sheet.
+function sheets_of(input: u8[]): string[] {
+  let texts = [""];
+  for b in input {
+    if (b == 255u8) {
+      texts = texts.append("");
+    } else {
+      let last = texts.len() - 1;
+      texts = texts.with(last, texts[last] + WORDS[b as i32 % WORDS.len()]);
+    }
+  }
+  return texts;
+}
+
+// The style pass gives the style that the declarations of each element
+// give with no pass.
+function check_style(input: u8[]): test.TestOutcome {
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let st = css.styler(device());
+  for text in sheets_of(input) {
+    st = st.add(css.parse(text), [css.Author, css.Agent, css.User, css.Author][text.len() % 4]);
+  }
+  return test.assert_eq(differs(st.style(d), st, d, [d.root()], Plain { names: [], values: [], size: 16.0 }, 0.0), "");
+}
+
+function main(): i32 {
+  let r = test.new("std/css: the style of a document");
+  r = r.it("shorthand properties", test_shorthands);
+  r = r.it("inherited properties", test_inheritance);
+  r = r.it("inherit, initial and unset", test_keywords);
+  r = r.it("revert", test_revert);
+  r = r.it("font sizes", test_font_sizes);
+  r = r.it("computed lengths", test_computed_lengths);
+  r = r.it("the cascade in a style", test_cascade_in_a_style);
+  r = r.it("pixels", test_pixels);
+  r = r.it("the properties of an element", test_properties);
+  r = r.it("selectors with siblings in a pass", test_siblings_in_a_pass);
+  r = r.it("large documents", test_large_documents);
+  let seeds = [
+    [0u8, 26u8, 1u8, 27u8, 6u8, 33u8, 0u8, 34u8, 255u8, 0u8, 42u8, 1u8, 44u8, 3u8, 39u8, 255u8, 4u8, 23u8, 4u8, 47u8, 2u8, 48u8, 0u8, 49u8],
+    [5u8, 22u8, 4u8, 14u8, 35u8, 4u8, 24u8, 4u8, 36u8, 7u8, 37u8, 8u8, 38u8, 255u8, 0u8, 40u8, 1u8, 41u8, 3u8, 45u8, 2u8, 46u8, 9u8, 20u8, 0u8, 51u8, 3u8, 52u8],
+    [0u8, 53u8, 1u8, 54u8, 6u8, 55u8, 10u8, 56u8, 11u8, 57u8, 12u8, 28u8, 13u8, 29u8, 0u8, 30u8, 3u8, 32u8, 1u8, 31u8, 15u8, 50u8, 16u8, 43u8, 17u8, 33u8, 18u8, 34u8, 19u8, 35u8],
+  ];
+  r = r.fuzz("the style pass gives the style with no pass", seeds, fuzz.DEFAULT_ITERATIONS, check_style);
+  return r.finish();
+}
