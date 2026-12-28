@@ -15201,39 +15201,6 @@ function a64_block_rows(s: asmcore.EmitState, nibbles: boolean): string {
     + "    ldr x0, [x29, #48]\n" + rt_unframe_of(s, 80) + "    ret\n" + tag + "_bad:\n    b __fern_slice_abort\n    .size " + name + ", .-" + name + "\n";
 }
 
-// The results of one output for each row of x, from the label `tag`_out. `nibbles` is true when the row of w at
-// the register `w` has blocks of 18 bytes.
-function a64_block_output(tag: string, nibbles: boolean, w: string): string {
-  let o = "    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
-    + tag + "_row:\n    mov x8, x7\n    mov x10, " + w + "\n    mov x11, x13\n    movi v16.4s, #0\n"
-    + tag + "_four:\n    cmp x11, #4\n    b.lo " + tag + "_last\n";
-  for k in 0..4 {
-    o += a64_block_sum(k, nibbles);
-  }
-  return o + a64_block_add() + "    sub x11, x11, #4\n    b " + tag + "_four\n"
-    + tag + "_last:\n    cbz x11, " + tag + "_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
-    + a64_block_sum(0, nibbles) + "    cmp x11, #2\n    b.lo " + tag + "_some\n" + a64_block_sum(1, nibbles) + "    cmp x11, #3\n    b.lo " + tag + "_some\n" + a64_block_sum(2, nibbles)
-    + tag + "_some:\n" + a64_block_add()
-    + tag + "_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
-    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne " + tag + "_row\n    add x5, x5, x16\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo " + tag + "_out\n";
-}
-
-// The most bytes of a row of x for which the kernel of 4 bits keeps a row of w as blocks of 34 bytes on the
-// stack. The stack of a helper has 64 KiB.
-const A64_NIBBLE_ROW: string = "16384";
-
-// The outputs of the kernel of 4 bits for more than one row of x. Each row of w becomes blocks of 34 bytes at
-// x17 one time, and each row of x reads those blocks.
-function a64_nibble_wide(tag: string): string {
-  let wide = tag + "w";
-  return "    cmp x2, #2\n    b.lo " + tag + "_out\n    cmp x12, #" + A64_NIBBLE_ROW + "\n    b.hi " + tag + "_out\n"
-    + "    add x9, x12, #15\n    lsr x9, x9, #4\n    lsl x9, x9, #4\n    mov x17, sp\n    sub x17, x17, x9\n    mov sp, x17\n"
-    + wide + "_out:\n    mov x10, x5\n    mov x8, x17\n    mov x11, x13\n"
-    + wide + "_block:\n    ldrh w9, [x10], #2\n    strh w9, [x8], #2\n    ldr q0, [x10], #16\n    ushr v1.16b, v0.16b, #4\n    and v0.16b, v0.16b, v22.16b\n"
-    + "    sub v0.16b, v0.16b, v23.16b\n    sub v1.16b, v1.16b, v23.16b\n    stp q0, q1, [x8], #32\n    subs x11, x11, #1\n    b.ne " + wide + "_block\n"
-    + a64_block_output(wide, false, "x17") + "    b " + tag + "_end\n";
-}
-
 // The results of the outputs from x1 to x2, for the words of the product at x0. x15 is those words and x14 the
 // output after the last. x12 is the bytes of a row of x, x13 its blocks and x16 the bytes of a row of w. x4 is
 // the output at hand, x5 its row of w, x0 its result for the row of x at x7, and x6 the rows to go.
@@ -15243,9 +15210,20 @@ function a64_block_range(s: asmcore.EmitState, nibbles: boolean): string {
   let masks = if (nibbles) { "    movi v22.16b, #15\n    movi v23.16b, #8\n" } else { "" };
   let o = "    .type " + name + ", %function\n" + name + ":\n" + rt_frame_of(s, 16) + "    mov x29, sp\n"
     + "    mov x15, x0\n    mov x4, x1\n    mov x14, x2\n    ldp x2, x3, [x15, #16]\n    ldp x12, x13, [x15, #40]\n    ldr x16, [x15, #56]\n    ldr x5, [x15, #8]\n    madd x5, x4, x16, x5\n"
-    + masks + "    cmp x4, x14\n    b.hs " + tag + "_end\n" + (if (nibbles) { a64_nibble_wide(tag) } else { "" })
-    + tag + "_out:\n" + a64_block_output(tag, nibbles, "x5");
-  return o + tag + "_end:\n" + (if (nibbles) { "    mov sp, x29\n" } else { "" }) + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
+    + masks + "    cmp x4, x14\n    b.hs " + tag + "_end\n"
+    + tag + "_out:\n    ldr x7, [x15]\n    mov x6, x2\n    ldr x0, [x15, #32]\n    add x0, x0, #8\n    add x0, x0, x4, lsl #2\n"
+    + tag + "_row:\n    mov x8, x7\n    mov x10, x5\n    mov x11, x13\n    movi v16.4s, #0\n"
+    + tag + "_four:\n    cmp x11, #4\n    b.lo " + tag + "_last\n";
+  for k in 0..4 {
+    o += a64_block_sum(k, nibbles);
+  }
+  o += a64_block_add() + "    sub x11, x11, #4\n    b " + tag + "_four\n"
+    + tag + "_last:\n    cbz x11, " + tag + "_sum\n    movi v20.4s, #0\n    movi v21.4s, #0\n    movi v5.4s, #0\n    movi v6.4s, #0\n    movi v7.4s, #0\n"
+    + a64_block_sum(0, nibbles) + "    cmp x11, #2\n    b.lo " + tag + "_some\n" + a64_block_sum(1, nibbles) + "    cmp x11, #3\n    b.lo " + tag + "_some\n" + a64_block_sum(2, nibbles)
+    + tag + "_some:\n" + a64_block_add()
+    + tag + "_sum:\n    faddp v0.4s, v16.4s, v16.4s\n    faddp v0.4s, v0.4s, v0.4s\n    str s0, [x0]\n    add x0, x0, x3, lsl #2\n"
+    + "    add x7, x7, x12\n    subs x6, x6, #1\n    b.ne " + tag + "_row\n    add x5, x5, x16\n    add x4, x4, #1\n    cmp x4, x14\n    b.lo " + tag + "_out\n";
+  return o + tag + "_end:\n" + rt_unframe_of(s, 16) + "    ret\n    .size " + name + ", .-" + name + "\n";
 }
 
 // A kernel of the attention: __fern_attend_dots when `dots`, or else __fern_attend_sums. x0 and x1 are two f32

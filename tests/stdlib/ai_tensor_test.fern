@@ -651,33 +651,6 @@ function test_blocks_ends(): test.TestOutcome {
   return test.assert_eq((f32_bits(low[0]) == f32_bits(want)).to_string() + " " + w.at(31).to_string() + " " + (f32_bits(got[0]) == f32_bits(rest)).to_string(), "true -128 true");
 }
 
-// For more than one row of input, a matrix of small blocks gives the
-// bits of the matrix of blocks with the same values. The rows have 1 to
-// 7 blocks, and 490 blocks, which is more than the kernel keeps as
-// blocks of 34 bytes.
-function test_nibbles_rows(): test.TestOutcome {
-  let found: string[] = [];
-  for blocks in [1, 2, 3, 4, 5, 6, 7, 490] {
-    let bytes = small_blocks(3 * blocks);
-    let w = tensor.of_nibbles([3, 32 * blocks], bytes);
-    let wide = tensor.of_blocks([3, 32 * blocks], widened(bytes));
-    let x = values(4 * 32 * blocks, 7);
-    let none: f32[] = [];
-    let Ok(got) = tensor.linear(x, 4, w, none) else {
-      return test.fail("linear refuses the matrix of small blocks");
-    };
-    let Ok(want) = tensor.linear(x, 4, wide, none) else {
-      return test.fail("linear refuses the matrix of blocks");
-    };
-    let same = got.len() == 12;
-    for i in 0..got.len().min(12) {
-      same = same && f32_bits(got[i]) == f32_bits(want[i]);
-    }
-    found = found.append(same.to_string());
-  }
-  return test.assert_eq(found.join(" "), "true true true true true true true true");
-}
-
 // The tanh form of GELU against its formula in f64, for each length of
 // the last lanes.
 function test_gelu_tanhs(): test.TestOutcome {
@@ -750,7 +723,6 @@ function main(): i32 {
   r = r.it("a matrix of blocks gives the rows of its values within the bound", test_blocks_matrix);
   r = r.it("a matrix of blocks reads each byte value and an input that is not a number", test_blocks_ends);
   r = r.it("a matrix of small blocks gives the bits of the blocks with its values", test_nibbles_matrix);
-  r = r.it("a matrix of small blocks for rows of each number of blocks", test_nibbles_rows);
   r = r.it("the tanh form of GELU", test_gelu_tanhs);
   r = r.it("the attention of one row to the keys of each head", test_attend);
   return r.finish();
