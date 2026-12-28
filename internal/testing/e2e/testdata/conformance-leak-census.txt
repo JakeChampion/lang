@@ -1191,6 +1191,7 @@ option_result_and_then                               0
 option_result_cmp_traits                             0
 option_result_combinators                            0
 option_str                                           0
+optional_record_array_grown_in_loop                  0
 optresult_transpose                                  0
 ord_struct_enum                                      0
 override_scalar                                      0
