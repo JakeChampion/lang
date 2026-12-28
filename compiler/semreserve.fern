@@ -8,35 +8,49 @@ import "./typeinfo";
 import "./sourcepos";
 import "./semarrayreport";
 import "./util";
+import "core/cmp";
 
 pub struct Reserved { f: ssasem.Func, changed: boolean, sites: semarrayreport.Site[] }
 
 // When length_of is present, bound is the length of that array, read in the loop
 // header, and the reservation reads the length again before the loop. `read`
 // is true when the loop reads the array, which rules out a zero fill.
-struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: Option[i32], before: i32, zero: i32, reason: i32, read: boolean }
+struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: Option[i32], before: i32, zero: i32, reason: Reason, read: boolean }
 
-const RESERVED: i32 = 0;
+@derive(cmp.Eq)
+pub enum Reason {
+  Reserved,
+  ShapeUnsupported,
+  NonScalar,
+  ArrayObserved,
+  EffectBoundary,
+  Disabled,
+  Budget,
+  ZeroFilled,
+  AppendedAfter,
+  ScalarFilled,
+  ReferenceFilled,
+}
 
-const SHAPE_UNSUPPORTED: i32 = 1;
+function reasons(): Reason[] {
+  return [Reserved, ShapeUnsupported, NonScalar, ArrayObserved, EffectBoundary, Disabled, Budget, ZeroFilled, AppendedAfter, ScalarFilled, ReferenceFilled];
+}
 
-const NON_SCALAR: i32 = 2;
-
-const ARRAY_OBSERVED: i32 = 3;
-
-const EFFECT_BOUNDARY: i32 = 4;
-
-const DISABLED: i32 = 5;
-
-const BUDGET: i32 = 6;
-
-const ZERO_FILLED: i32 = 7;
-
-const APPENDED_AFTER: i32 = 8;
-
-const SCALAR_FILLED: i32 = 9;
-
-const REFERENCE_FILLED: i32 = 10;
+function reason_tag(reason: Reason): string {
+  return match (reason) {
+    Reserved => "reserved",
+    ShapeUnsupported => "shape-unsupported",
+    NonScalar => "non-scalar",
+    ArrayObserved => "array-observed",
+    EffectBoundary => "effect-boundary",
+    Disabled => "disabled",
+    Budget => "budget",
+    ZeroFilled => "zero-filled",
+    AppendedAfter => "appended-after",
+    ScalarFilled => "scalar-filled",
+    ReferenceFilled => "reference-filled",
+  };
+}
 
 pub function candidate(f: ssasem.Func): boolean {
   let header = false;
@@ -63,10 +77,10 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
       let next = first(out, index, bad);
       if let Some(plan) = next {
         let fill: Option[semzerofill.Filled] = if (plan.length_of.is_none() && !plan.read) { semzerofill.fill(out, plan.counted, plan.phi, plan.bound, plan.before, plan.zero) } else { None };
-        let reason = RESERVED;
+        let reason = Reason.Reserved;
         if let Some(filled) = fill {
           out = filled.f;
-          reason = if (filled.zeroed) { ZERO_FILLED } else if (filled.counted) { REFERENCE_FILLED } else { SCALAR_FILLED };
+          reason = if (filled.zeroed) { ZeroFilled } else if (filled.counted) { ReferenceFilled } else { ScalarFilled };
         } else {
           out = reserved(out, plan);
         }
@@ -86,11 +100,11 @@ pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enab
 }
 
 pub function render(sites: semarrayreport.Site[]): string {
-  return semarrayreport.render_kind("counted append capacity", ["reserved", "shape-unsupported", "non-scalar", "array-observed", "effect-boundary", "disabled", "budget", "zero-filled", "appended-after", "scalar-filled", "reference-filled"], sites);
+  return semarrayreport.render("counted append capacity", reasons(), reason_tag, sites);
 }
 
-function site(name: string, p: Plan, reason: i32): semarrayreport.Site {
-  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason, storage: if (reason == ZERO_FILLED) { "zeroed" } else if (reason == SCALAR_FILLED || reason == REFERENCE_FILLED) { "filled" } else if (reason == RESERVED) { "reserved" } else { "append" } };
+function site(name: string, p: Plan, reason: Reason): semarrayreport.Site {
+  return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if (reason == ZeroFilled) { "zeroed" } else if (reason == ScalarFilled || reason == ReferenceFilled) { "filled" } else if (reason == Reason.Reserved) { "reserved" } else { "append" } };
 }
 
 function scalar_array(t: typeinfo.Type): boolean {
@@ -142,7 +156,7 @@ function first(f: ssasem.Func, index: util.NameIndex, bad: boolean[]): Option[Pl
       for ins in b.insts {
         if (array_phi(f, d, ins)) {
           let p = checked(f, d, positions, bi, ins, index, bad);
-          if (p.reason == RESERVED) {
+          if (p.reason == Reason.Reserved) {
             return Some(p);
           }
         }
@@ -164,9 +178,9 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: boolean[], name: 
           let p = checked(f, d, positions, bi, ins, index, bad);
           let reason = p.reason;
           if (!enabled) {
-            reason = DISABLED;
-          } else if (reason == RESERVED && budget) {
-            reason = BUDGET;
+            reason = Disabled;
+          } else if (reason == Reason.Reserved && budget) {
+            reason = Budget;
           }
           sites = sites.append(site(name, p, reason));
         }
@@ -190,7 +204,7 @@ function loop_header(g: ssa.SFunc, positions: i32[], at: i32): boolean {
 
 function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Plan {
   let c = semunroll.counted_region(f, d, hi);
-  let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: None, before: -1, zero: -1, reason: SHAPE_UNSUPPORTED, read: false };
+  let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: None, before: -1, zero: -1, reason: ShapeUnsupported, read: false };
   if (c.iv < 0 || c.start != 0 || c.step != 1 || c.offset != 0 || !empty(f, d, phi.args[c.entry], 0)) {
     return p;
   }
@@ -222,10 +236,10 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
     return p;
   }
   if (!reservable_array(f.values[phi.result])) {
-    return Plan { ...p, reason: NON_SCALAR };
+    return Plan { ...p, reason: NonScalar };
   }
   if (appended_after(f, c, phi)) {
-    return Plan { ...p, reason: APPENDED_AFTER };
+    return Plan { ...p, reason: AppendedAfter };
   }
   return Plan { ...p, reason: body_reason(f, c, phi, index, bad), read: reads_array(f, c, phi) };
 }
@@ -325,24 +339,24 @@ function safe_kind(k: i32): boolean {
   return k >= ssa.CONST_INT && k <= ssa.UNARY || k == ssa.SELECT || k == ssasem.array_get() || k == ssasem.array_lend() || k == ssasem.arr_slice() || k == ssasem.length() || k == ssasem.cast() || k == ssasem.record_get() || k == ssasem.tuple_get() || k == ssasem.zero() || k == ssasem.append() || k == ssasem.array_new() || k == ssasem.bytes_new();
 }
 
-function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): i32 {
+function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Reason {
   let appended = phi.args[c.latch];
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in f.graph.blocks[bi].insts {
       if (ins.result != phi.result && ins.result != appended && !array_read(ins, phi.result, appended) && (util.index_of_i32(ins.args, phi.result) >= 0 || util.index_of_i32(ins.args, appended) >= 0)) {
-        return ARRAY_OBSERVED;
+        return ArrayObserved;
       }
       if (ins.kind_tag == ssasem.call()) {
         let at = index.find(ins.str);
         if (at < 0 || at >= bad.len() || bad[at]) {
-          return EFFECT_BOUNDARY;
+          return EffectBoundary;
         }
       } else if (!safe_kind(ins.kind_tag)) {
-        return EFFECT_BOUNDARY;
+        return EffectBoundary;
       }
     }
   }
-  return RESERVED;
+  return Reason.Reserved;
 }
 
 function jump(id: i32): ssa.STerm {
