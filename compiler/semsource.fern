@@ -4343,7 +4343,7 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
     return refused(at.s, "lane index type");
   }
   // An integer lane type reads and writes 16 bytes of the array.
-  let marker = if (verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) { "lane_bytes" } else { "" };
+  let marker = if (verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane) { "lane_bytes" } else { "" };
   if (verb == "load" || verb == "load_bytes" || verb == "load_view") {
     return define(at.s, ssasem.array_get(), [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
   }

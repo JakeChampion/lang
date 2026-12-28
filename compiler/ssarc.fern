@@ -5195,7 +5195,7 @@ function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irt
     return float_scalar(r, f, ins);
   }
   if let typeinfo.TypeLanes(l) = f.values[ins.args[0]] {
-    if (l.kind != typeinfo.LANE_FLOAT) {
+    if (l.kind != typeinfo.FloatLane) {
       return emit(r, ir.op_lane(irtables.lane_int_operator(ins.kind_tag == ssa.UNARY, ins.op), l.width));
     }
     return emit(r, ir.op_lane(irtables.lane_operator(ins.kind_tag, ins.op), l.width));
@@ -8903,7 +8903,7 @@ function lane_f32_argument(f: ssasem.Func, defs: ssa.SInst[], value: i32): i32 {
 // for a value with no known limit.
 function lane_limit(defs: ssa.SInst[], v: i32, full: i64, depth: i32): i64 {
   let d = defs[v];
-  if (depth == 0 || d.kind_tag != ssasem.call() || typeinfo.lane_builtin_kind(d.str) != typeinfo.LANE_UNSIGNED) {
+  if (depth == 0 || d.kind_tag != ssasem.call() || typeinfo.lane_builtin_kind(d.str) != typeinfo.UnsignedLane) {
     return full;
   }
   let w = typeinfo.lane_builtin_width(d.str);
@@ -8985,7 +8985,7 @@ function low_word(x: i64): i32 {
 // A builtin of an integer lane type. Its arguments are on the stack.
 function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, verb: string): irtables.LowerState {
   let w = typeinfo.lane_builtin_width(ins.str);
-  let signed = typeinfo.lane_builtin_kind(ins.str) == typeinfo.LANE_SIGNED;
+  let signed = typeinfo.lane_builtin_kind(ins.str) == typeinfo.SignedLane;
   if (verb == "lane") {
     r = emit(r, ir.op_drop());
     return emit(r, ir.op_lane_at(if (signed) { "viextracts" } else { "viextractu" }, w, defs[ins.args[1]].imm));
@@ -9034,7 +9034,7 @@ function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa
 function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
   let w = typeinfo.lane_builtin_width(ins.str);
   let verb = typeinfo.lane_builtin_verb(ins.str);
-  if (typeinfo.lane_builtin_kind(ins.str) != typeinfo.LANE_FLOAT) {
+  if (typeinfo.lane_builtin_kind(ins.str) != typeinfo.FloatLane) {
     return integer_lane_site(r, f, defs, ins, verb);
   }
   if (verb == "load_f32_ptr") {
