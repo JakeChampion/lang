@@ -26601,7 +26601,7 @@ function list_type_elem(t: string): Option[string] {
   return None;
 }
 
-function receiver_type_ok(rt: string, mod: parser.Module): boolean {
+function receiver_type_ok(rt: string, types: parser.TypeNames): boolean {
   if (rt.len() == 0) {
     return true;
   }
@@ -26620,17 +26620,7 @@ function receiver_type_ok(rt: string, mod: parser.Module): boolean {
   if (parser.is_reserved_struct_name(base) || parser.is_reserved_enum_name(base)) {
     return true;
   }
-  for sd in mod.structs {
-    if (sd.name == base) {
-      return true;
-    }
-  }
-  for ed in mod.enums {
-    if (ed.name == base) {
-      return true;
-    }
-  }
-  return false;
+  return types.has(base);
 }
 
 function const_literal(e: ast.Expr): boolean {
@@ -27458,6 +27448,7 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
   out = util.append_diags(out, method_ambiguity_diags(mod));
   let decl_index = util.name_index(decl_names);
   let array_symbol_index = util.name_index(array_symbols);
+  let types = parser.type_names(mod);
   for di in 0..mod.funcs.len() {
     let f2 = mod.funcs[di];
     if (redeclares(mod.funcs, decl_index, array_symbol_index, di)) {
@@ -27469,7 +27460,7 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
         out = out.append(dg_at("E006", "method \"" + decl_key(f2) + "\" on " + parser.receiver_namespace(f2.receiver_type) + " redeclared", f2.line, f2.col));
       }
     }
-    if (!receiver_type_ok(f2.receiver_type, mod)) {
+    if (!receiver_type_ok(f2.receiver_type, types)) {
       out = out.append(dg_at("E021", "method receiver type must be a struct, enum, array, slice, tuple, or built-in type, got " + util.base_type_name(f2.receiver_type), f2.line, f2.col));
     }
   }

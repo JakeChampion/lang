@@ -15623,16 +15623,17 @@ pub function written_type_vars_module(mod: Module): Module {
 
 function respell_type_vars_module(mod: Module, written: boolean): Module {
   let mvals = module_value_names(mod);
+  let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
   for fd in mod.funcs {
-    let fvars = fn_type_vars(fd, mod, written);
+    let fvars = fn_type_vars(fd, mod, types, written);
     funcs = funcs.append(rename_fn_type_vars(fd, fvars, tvar_respellings(fvars, written), mvals));
   }
   let structs: ast.StructDecl[] = [];
   for sd in mod.structs {
     let svars = type_vars(sd.type_params, sd.const_params);
     if (sd.enum_owner.len() > 0) {
-      svars = decl_type_vars(sd.enum_owner, mod);
+      svars = decl_type_vars(sd.enum_owner, mod, types);
     }
     structs = structs.append(rename_struct_type_vars(sd, svars, tvar_respellings(svars, written)));
   }
@@ -15652,7 +15653,7 @@ function respell_type_vars_module(mod: Module, written: boolean): Module {
     let tvars = type_vars(td.type_params, td.const_params);
     let methods: ast.FuncDecl[] = [];
     for m in td.methods {
-      let mvars = add_tvars(fn_type_vars(m, mod, written), tvars);
+      let mvars = add_tvars(fn_type_vars(m, mod, types, written), tvars);
       methods = methods.append(rename_fn_type_vars(m, mvars, tvar_respellings(mvars, written), mvals));
     }
     traits = traits.append(TraitDecl { ...td, type_params: rename_ty_list(td.type_params, tvars, tvar_respellings(tvars, written)), methods: methods });
@@ -15702,19 +15703,37 @@ function add_tvars(acc: string[], vars: string[]): string[] {
 
 // decl_type_vars is the type parameters of the struct or enum `name` that
 // are not const.
-function decl_type_vars(name: string, mod: Module): string[] {
-  for ed in mod.enums {
-    if (ed.name == name) {
-      return type_vars(ed.type_params, ed.const_params);
-    }
+function decl_type_vars(name: string, mod: Module, types: TypeNames): string[] {
+  let e = types.enums.find(name);
+  if (e >= 0) {
+    return type_vars(mod.enums[e].type_params, mod.enums[e].const_params);
   }
-  for sd in mod.structs {
-    if (sd.name == name) {
-      return type_vars(sd.type_params, sd.const_params);
-    }
+  let s = types.structs.find(name);
+  if (s >= 0) {
+    return type_vars(mod.structs[s].type_params, mod.structs[s].const_params);
   }
   let none: string[] = [];
   return none;
+}
+
+// The names of the structs and of the enums of a module, each in the order
+// of its declarations.
+pub struct TypeNames { structs: util.NameIndex, enums: util.NameIndex }
+
+pub function type_names(mod: Module): TypeNames {
+  let structs: string[] = [];
+  for sd in mod.structs {
+    structs = structs.append(sd.name);
+  }
+  let enums: string[] = [];
+  for ed in mod.enums {
+    enums = enums.append(ed.name);
+  }
+  return TypeNames { structs: util.name_index(structs), enums: util.name_index(enums) };
+}
+
+pub function (t: TypeNames) has(name: string): boolean {
+  return t.structs.has(name) || t.enums.has(name);
 }
 
 function type_vars(type_params: string[], const_params: string[]): string[] {
@@ -15727,7 +15746,7 @@ function type_vars(type_params: string[], const_params: string[]): string[] {
   return out;
 }
 
-function fn_type_vars(fd: ast.FuncDecl, mod: Module, respelled: boolean): string[] {
+function fn_type_vars(fd: ast.FuncDecl, mod: Module, types: TypeNames, respelled: boolean): string[] {
   let none: string[] = [];
   let vars: string[] = [];
   for v in add_tvars(add_tvars(none, fd.all_type_params), fd.type_params) {
@@ -15739,14 +15758,14 @@ function fn_type_vars(fd: ast.FuncDecl, mod: Module, respelled: boolean): string
     return vars;
   }
   if (first_bracket(fd.receiver_type) < 0) {
-    vars = add_tvars(vars, decl_type_vars(fd.receiver_type, mod));
+    vars = add_tvars(vars, decl_type_vars(fd.receiver_type, mod, types));
   }
   if (respelled) {
     vars = type_str_vars(fd.receiver_type, vars);
   } else {
-    vars = add_tvars(vars, receiver_type_vars(parse_type_ref(fd.receiver_type), mod));
+    vars = add_tvars(vars, receiver_type_vars(parse_type_ref(fd.receiver_type), types));
   }
-  let consts = receiver_const_names(fd.receiver_type, mod);
+  let consts = receiver_const_names(fd.receiver_type, mod, types);
   let out: string[] = [];
   for v in vars {
     if (!util.has_str(consts, v)) {
@@ -15758,18 +15777,16 @@ function fn_type_vars(fd: ast.FuncDecl, mod: Module, respelled: boolean): string
 
 // receiver_const_names is the names a receiver spelling gives to the const
 // parameters of its struct or enum: N in `function (r: Ring[N, T]) cap()`.
-function receiver_const_names(receiver_type: string, mod: Module): string[] {
+function receiver_const_names(receiver_type: string, mod: Module, types: TypeNames): string[] {
   let out: string[] = [];
   let r = parse_type_ref(receiver_type);
-  for sd in mod.structs {
-    if (sd.name == r.base) {
-      return const_arg_names(r, sd.type_params, sd.const_params);
-    }
+  let s = types.structs.find(r.base);
+  if (s >= 0) {
+    return const_arg_names(r, mod.structs[s].type_params, mod.structs[s].const_params);
   }
-  for ed in mod.enums {
-    if (ed.name == r.base) {
-      return const_arg_names(r, ed.type_params, ed.const_params);
-    }
+  let e = types.enums.find(r.base);
+  if (e >= 0) {
+    return const_arg_names(r, mod.enums[e].type_params, mod.enums[e].const_params);
   }
   return out;
 }
@@ -15786,34 +15803,20 @@ pub function const_arg_names(r: TypeRef, type_params: string[], const_params: st
   return out;
 }
 
-function receiver_type_vars(r: TypeRef, mod: Module): string[] {
+function receiver_type_vars(r: TypeRef, types: TypeNames): string[] {
   let out: string[] = [];
   if (r.args.len() == 0 && !r.is_tuple && !r.is_fn) {
     let leaf = r.base;
     let letter = leaf.len() == 1 && leaf[0] >= b'A' && leaf[0] <= b'Z';
-    if (letter && !names_module_type(leaf, mod)) {
+    if (letter && !types.has(leaf)) {
       out = out.append(leaf);
     }
     return out;
   }
   for a in r.args {
-    out = add_tvars(out, receiver_type_vars(a, mod));
+    out = add_tvars(out, receiver_type_vars(a, types));
   }
   return out;
-}
-
-function names_module_type(name: string, mod: Module): boolean {
-  for sd in mod.structs {
-    if (sd.name == name) {
-      return true;
-    }
-  }
-  for ed in mod.enums {
-    if (ed.name == name) {
-      return true;
-    }
-  }
-  return false;
 }
 
 pub function rename_ty_list(list: string[], vars: string[], cts: string[]): string[] {
