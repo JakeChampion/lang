@@ -1,0 +1,230 @@
+#!/usr/bin/env python3
+"""Measure std/pdf/render against PDFium and MuPDF.
+
+Usage: scripts/bench-pdf-render [FILE...]
+
+With no FILE, the script makes four files. `words.pdf` has 20 pages with
+50 lines of words each, in a TrueType font that reportlab embeds.
+`paths.pdf` has 5 pages with 400 shapes each: fills with an alpha, and
+strokes with dashes. `scan_flate.pdf` has one gray image of 2480 by 3508
+samples on an A4 page, with Flate data. `scan_jpeg.pdf` has the same
+image as a JPEG file, and the script makes it only with the Python
+package PIL.
+
+bench/pdf/render.fern gives the least time of 10 runs on each file. One
+run is the open of the file from its bytes and the paint of each page.
+A picture has one pixel for each unit of the page. PDFium (the Python package
+pypdfium2) and MuPDF (the Python package pymupdf) then do the same run
+on the same bytes. Their times have one call through the Python binding
+for each page.
+
+The report also has the ink of the pictures of each program: the sum of
+255 less each red, green and blue level. A large difference shows that
+one program did not paint a part of the file. The ink of PDFium and of
+MuPDF needs the Python package numpy.
+
+Without a package, the report has no times for its library. The script
+needs reportlab only to make the first two files. FERN names the
+compiler. The default is the compiler of bootstrap/bootstrap.sh stage0.
+"""
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import random
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+from bench_hash import sha
+
+RUNS = 10
+PERCENT = 100
+WORD_PAGES = 20
+SHAPE_PAGES = 5
+SCAN = (2480, 3508)
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+try:
+    import pypdfium2
+except ImportError:
+    pypdfium2 = None
+try:
+    import pymupdf
+except ImportError:
+    pymupdf = None
+try:
+    import numpy
+except ImportError:
+    numpy = None
+
+
+def words(path):
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+    from reportlab.pdfgen import canvas
+    pdfmetrics.registerFont(TTFont('Vera', 'Vera.ttf'))
+    page = canvas.Canvas(str(path), pageCompression=1)
+    for number in range(WORD_PAGES):
+        page.setFont('Vera', 11)
+        for line in range(50):
+            page.drawString(72, 760 - 14 * line, ' '.join(f'word{(number * 50 + line) * 9 + k}' for k in range(9)))
+        page.showPage()
+    page.save()
+
+
+def shapes(path):
+    from reportlab.pdfgen import canvas
+    rng = random.Random(7)
+    page = canvas.Canvas(str(path), pageCompression=1)
+    for _ in range(SHAPE_PAGES):
+        for shape in range(400):
+            x, y, size = rng.uniform(40, 520), rng.uniform(40, 760), rng.uniform(4, 60)
+            page.setFillColorRGB(rng.random(), rng.random(), rng.random(), alpha=rng.choice((1, 1, 0.5)))
+            page.setStrokeColorRGB(rng.random(), rng.random(), rng.random())
+            page.setLineWidth(rng.uniform(0.3, 4))
+            page.setDash([] if shape % 4 else [3, 2])
+            if shape % 3 == 0:
+                page.rect(x, y, size, size / 2, stroke=1, fill=1)
+            elif shape % 3 == 1:
+                page.circle(x, y, size / 2, stroke=1, fill=1)
+            else:
+                page.bezier(x, y, x + size, y + size, x + size, y - size, x + 2 * size, y)
+        page.showPage()
+    page.save()
+
+
+def scan_samples():
+    """The gray samples of a page with dark marks in lines on a light ground."""
+    width, height = SCAN
+    rng = random.Random(7)
+    rows = [bytearray([245]) * width for _ in range(height)]
+    for top in range(200, height - 200, 70):
+        left = 200
+        while left < width - 200:
+            length = rng.randint(20, 140)
+            for mark in range(left, left + length, 22):
+                level = bytes([rng.randint(20, 60)]) * 14
+                for row in rows[top:top + 30]:
+                    row[mark:mark + 14] = level
+            left += length + 40
+    return b''.join(rows)
+
+
+def one_image(path, keys, data):
+    """A file with one A4 page that paints the image with the data `data`."""
+    width, height = SCAN
+    content = b'q 595 0 0 842 0 0 cm /Im1 Do Q'
+    image = b'<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace /DeviceGray %s /Length %d >>\nstream\n' % (
+        width, height, keys, len(data))
+    objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+               b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>',
+               b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream', image + data + b'\nendstream']
+    out = bytearray(b'%PDF-1.4\n')
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b'%d 0 obj\n' % number + body + b'\nendobj\n'
+    start = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(objects) + 1)
+    for offset in offsets:
+        out += b'%010d 00000 n \n' % offset
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(objects) + 1, start)
+    path.write_bytes(bytes(out))
+
+
+def made(tmp):
+    """The paths of the files that the script makes."""
+    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'scan_flate.pdf']
+    try:
+        words(paths[0])
+        shapes(paths[1])
+    except ImportError:
+        sys.exit('bench-pdf-render: the files need the Python package reportlab')
+    samples = scan_samples()
+    one_image(paths[2], b'/Filter /FlateDecode', zlib.compress(samples, 6))
+    try:
+        from PIL import Image
+    except ImportError:
+        return paths
+    data = io.BytesIO()
+    Image.frombytes('L', SCAN, samples).save(data, 'JPEG', quality=80)
+    paths.append(tmp / 'scan_jpeg.pdf')
+    one_image(paths[3], b'/Filter /DCTDecode', data.getvalue())
+    return paths
+
+
+def ink(pixels, parts):
+    """The sum of 255 less each colour level of the pixels, or None without numpy."""
+    if numpy is None:
+        return None
+    return int((255 - numpy.frombuffer(pixels, dtype=numpy.uint8).reshape(-1, parts)[:, :3].astype(numpy.int64)).sum())
+
+
+def least(run):
+    best = None
+    for _ in range(RUNS):
+        start = time.perf_counter_ns()
+        run()
+        took = time.perf_counter_ns() - start
+        best = took if best is None else min(best, took)
+    return best
+
+
+def pdfium(data):
+    scale = PERCENT / 100
+
+    def pictures():
+        doc = pypdfium2.PdfDocument(data)
+        return [page.render(scale=scale) for page in doc]
+
+    counts = [ink(bitmap.buffer, bitmap.n_channels) for bitmap in pictures()]
+    return {'ns': least(pictures), 'ink': None if None in counts else sum(counts)}
+
+
+def mupdf(data):
+    matrix = pymupdf.Matrix(PERCENT / 100, PERCENT / 100)
+
+    def pictures():
+        doc = pymupdf.open(stream=data, filetype='pdf')
+        return [page.get_pixmap(matrix=matrix, alpha=False) for page in doc]
+
+    counts = [ink(pixmap.samples, pixmap.n) for pixmap in pictures()]
+    return {'ns': least(pictures), 'ink': None if None in counts else sum(counts)}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    paths = [Path(arg).resolve() for arg in sys.argv[1:]] or made(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'render'), 'bench/pdf/render.fern'], check=True)
+    lines = subprocess.check_output([str(tmp / 'render'), str(RUNS), str(PERCENT), *map(str, paths)], text=True).splitlines()
+    files = {}
+    for path, line in zip(paths, lines):
+        found = line.split()
+        row = {'sha256': sha(path), 'bytes': path.stat().st_size}
+        files[path.name] = row
+        if found[0] != 'ok' or len(found) != 5:
+            row['fern'] = line
+            continue
+        row.update({'pages': int(found[1]), 'pixels': int(found[2]), 'fern': {'ns': int(found[4]), 'ink': int(found[3])}})
+        data = path.read_bytes()
+        for name, package, paint in (('pdfium', pypdfium2, pdfium), ('mupdf', pymupdf, mupdf)):
+            if package is not None:
+                row[name] = paint(data)
+                row['fern_over_' + name] = row['fern']['ns'] / row[name]['ns']
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'pdfium': str(pypdfium2.PDFIUM_INFO) if pypdfium2 is not None else None,
+                      'mupdf': pymupdf.mupdf_version if pymupdf is not None else None, 'runs': RUNS,
+                      'pixels_for_100_units': PERCENT,
+                      'scope': 'the least time of one run on the bytes of a file in memory, on one thread: the open and the paint of each page',
+                      'files': files}, indent=2))
