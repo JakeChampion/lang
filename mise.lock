@@ -118,36 +118,36 @@ url = "https://github.com/gotestyourself/gotestsum/releases/download/v1.13.0/got
 url_api = "https://api.github.com/repos/gotestyourself/gotestsum/releases/assets/291996823"
 
 [[tools."http:wasi-adapter"]]
-version = "51.0.2"
+version = "52.0.1"
 backend = "http:wasi-adapter"
 
 [tools."http:wasi-adapter"."platforms.linux-arm64"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.linux-arm64-musl"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.linux-x64"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.linux-x64-musl"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.macos-arm64"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.macos-x64"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [tools."http:wasi-adapter"."platforms.windows-x64"]
-checksum = "sha256:441be21720f376680b99bc15c03509da26368c7b28c346d24fef06e8e43dabc2"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasi_snapshot_preview1.command.wasm"
+checksum = "sha256:e4ce74157b24d8cfee1c110bf43fa4b036c61483796f7fe6311d42bd818128a6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasi_snapshot_preview1.command.wasm"
 
 [[tools."http:z3"]]
 version = "4.15.3"
@@ -268,47 +268,47 @@ url_api = "https://api.github.com/repos/bytecodealliance/wasm-tools/releases/ass
 provenance = "github-attestations"
 
 [[tools.wasmtime]]
-version = "51.0.2"
+version = "52.0.1"
 backend = "aqua:bytecodealliance/wasmtime"
 
 [tools.wasmtime."platforms.linux-arm64"]
-checksum = "sha256:fdf4d72d805860fe370c1f97d4ff92558525f817a58d0f0020add8479bc6f875"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-aarch64-linux.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795019"
+checksum = "sha256:58149ae79333e859908004dfeeac34648bf47b69a82e255a7971693365f829ca"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-linux.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213047"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.linux-arm64-musl"]
-checksum = "sha256:fdf4d72d805860fe370c1f97d4ff92558525f817a58d0f0020add8479bc6f875"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-aarch64-linux.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795019"
+checksum = "sha256:58149ae79333e859908004dfeeac34648bf47b69a82e255a7971693365f829ca"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-linux.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213047"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.linux-x64"]
-checksum = "sha256:e612cc8230a5c48671944e35d5f49ebe485c4280ab5caed201ec52b6e5f6ebfe"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-linux.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795503"
+checksum = "sha256:d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213697"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.linux-x64-musl"]
-checksum = "sha256:e612cc8230a5c48671944e35d5f49ebe485c4280ab5caed201ec52b6e5f6ebfe"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-linux.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795503"
+checksum = "sha256:d9ba28a44c5eef07c6ca9290264433087895a601aef48ba7ea37d92922fdca9b"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-linux.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213697"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.macos-arm64"]
-checksum = "sha256:69412c86047507c7d450f50e225f2ef5225b1b6488243e028d82e20a7445e601"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-aarch64-macos.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795118"
+checksum = "sha256:3b4db97627b6f58737f9fda994a861a49a38044382eaf357625233361fa57ef3"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-aarch64-macos.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213134"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.macos-x64"]
-checksum = "sha256:510bc1f89269edaeac11f2d030cc90fe72775f8a854eb0b80ac3f82823390d5e"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-macos.tar.xz"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795529"
+checksum = "sha256:cbd8df41601b1a0dd9cd38909b53e70fb00b4fcacbd93bb1308d4f00643dac1f"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-macos.tar.xz"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924213785"
 provenance = "github-attestations"
 
 [tools.wasmtime."platforms.windows-x64"]
-checksum = "sha256:a6f7ecb37e22c52475e2a42577cb3b6ddc6ed5e87647db59a871f18ecb5675bf"
-url = "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/wasmtime-v51.0.2-x86_64-windows.zip"
-url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/897795719"
+checksum = "sha256:7dd398f6c5347d5f0b421fb13c3805ee0e1c08198d2fc499cdcedb539bb986c6"
+url = "https://github.com/bytecodealliance/wasmtime/releases/download/v52.0.1/wasmtime-v52.0.1-x86_64-windows.zip"
+url_api = "https://api.github.com/repos/bytecodealliance/wasmtime/releases/assets/924214021"
 provenance = "github-attestations"
