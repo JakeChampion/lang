@@ -11541,10 +11541,16 @@ function int_literal_arg(e: ast.Expr, funcs: MFns): boolean {
   return ast.int_literal_tree(e);
 }
 
+// param_mentions is false when the type of p names none of vars. Then an
+// argument for p binds none of them.
+function param_mentions(p: ast.ParamDecl, vars: string[]): boolean {
+  return spelling_mentions_tparam(p.type_name, vars) || spelling_mentions_tparam(p.fn_ret, vars) || p.fn_param_types.any((t: string): boolean => spelling_mentions_tparam(t, vars));
+}
+
 function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: boolean): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
-    if (i < args.len() && int_literal_arg(args[i], funcs) == literals) {
+    if (i < args.len() && param_mentions(fd.params[i], vars) && int_literal_arg(args[i], funcs) == literals) {
       let ct = mono_infer(args[i], env, funcs);
       let pattern = fd.params[i].type_name;
       if (pattern != "fn" && is_fn_contract_tag(pattern) && fd.params[i].fn_ret.len() > 0) {
