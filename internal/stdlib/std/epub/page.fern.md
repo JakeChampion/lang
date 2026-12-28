@@ -42,6 +42,8 @@ A picture in a line is a glyph also. Its glyph number is negative: -1 is the pic
 
 `spans(pages, row)` gives the parts of a row that have one run each, with the left end and the right end of each part. A program uses them for an underline and to find the link at a place.
 
+`words(pages, row)` gives the text of a row, for a search and for a program that reads the page aloud.
+
 ### Places in the book
 
 A reader stays at its place in the book when the size of the page changes. `Pages.place(k)` gives the place of the first text of the page `k`: a block, and a byte of `Flow.text`. `page_at(pages, place)` gives the page of a place. `Pages.page_of(block)` gives the page of the first row of a block, for a link or for an entry of a table of contents.
@@ -84,7 +86,9 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 
 ## Speed
 
-The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 532090 words in 3.0 MB, on 1447 pages. Its words come from 20000 different words, and a small number of them are frequent, as in a text of a person.
+The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`.
+
+The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 532090 words in 3.0 MB, on 1447 pages. Its words come from 20000 different words, and a small number of them are frequent, as in a text of a person.
 
 `bench/css/pages.fern` gives the times. Each time is the least of 12 runs on one x86-64 host on 2026-12-28, with `-O`.
 
@@ -94,6 +98,8 @@ The table has the times for two documents of `scripts/bench-css`. The pages are 
 | `shape` | 20 | 220 |
 | `pages` | 11 | 79 |
 | A new size of the page: `flow`, `shape_again` and `pages` | 27 | 106 |
+
+The new size is 400 by 667 CSS pixels. The book has 4135 pages of that size, and the novel has 2085 pages. One run of the two layouts needs 63 MB of memory at most for the book, and 263 MB for the novel.
 
 Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 159 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
 
@@ -1486,6 +1492,44 @@ pub function (s: Shaped) place(p: Pages, k: i32): Place {
     return Place { block: block, at: -1 };
   }
   return Place { block: block, at: s.byte_of(block, p.lines[p.first[block] + p.line[row]].from) };
+}
+
+// The part of the run `k` in the bytes `from` to `to` of `text`, which is
+// the text of its block. The run starts at `start`. A picture gives its
+// `alt` text.
+function (s: Shaped) run_words(k: i32, text: string, start: i32, from: i32, to: i32): string {
+  let lo = start.max(from);
+  let hi = s.ends[k].min(to);
+  if (lo >= hi) {
+    return "";
+  }
+  let picture = s.source.runs[k].picture;
+  if (picture < 0 || picture >= s.source.pictures.len()) {
+    return text[lo:hi].unwrap_or("").to_owned();
+  }
+  return s.source.pictures[picture].alt;
+}
+
+// The text of the line of the row `row`, or "" for a row with no text.
+// A picture in the line gives its `alt` text. A space at the end of the
+// line is not in the text, and a soft hyphen is not. The text does not
+// have the hyphen that a break in a word adds. `hyphen` of the line of
+// the row tells that the word goes on in the next row.
+pub function (s: Shaped) words(p: Pages, row: i32): string {
+  if (row < 0 || row >= p.block.len() || p.line[row] < 0 || s.text_of[p.block[row]] < 0) {
+    return "";
+  }
+  let block = p.block[row];
+  let line = p.lines[p.first[block] + p.line[row]];
+  let text = s.texts[s.text_of[block]].text.text;
+  let b = s.source.blocks[block];
+  let out = "";
+  let start = 0;
+  for k in b.from.max(0)..b.to.min(s.ends.len()) {
+    out += s.run_words(k, text, start, line.from.max(0), line.to.min(text.len()));
+    start = s.ends[k];
+  }
+  return out.trim_end().replace("\u{00AD}", "");
 }
 
 // The byte of the text of the block `block` for the byte `at` of

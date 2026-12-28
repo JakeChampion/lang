@@ -56,7 +56,9 @@ function visit(st: ast.Stmt, count: i32): (ast.Stmt, i32, boolean) {
 // A value match with a nested pattern is a block of three statements: a
 // local for the value, the match, and a return of the local. Its lowered
 // arms assign to the local. Where the arms as written end in their value,
-// the block of the source form is the match alone.
+// the block of the source form is the match alone. The arms as written of
+// an `if let` and of a match on a tuple assign to the local also, and
+// valued_arms gives them their values.
 function value_block(e: ast.Expr): Option[ast.Expr] {
   let ast.ExprCall(c) = e else {
     return None;
@@ -80,12 +82,39 @@ function value_block(e: ast.Expr): Option[ast.Expr] {
   if (id.name != v.name || !parser.is_value_local_name(v.name) || !sugared_match) {
     return None;
   }
+  let valued = valued_arms(written, v.name);
   let none: string[] = [];
-  if (util.has_str(astwalk.fold_stmt_nodes(written, none, astwalk.assign_target_of, same_names, astwalk.descend_all), v.name)) {
+  if (util.has_str(astwalk.fold_stmt_nodes(valued, none, astwalk.assign_target_of, same_names, astwalk.descend_all), v.name)) {
     return None;
   }
-  let body: ast.Stmt[] = [written];
+  let body: ast.Stmt[] = [valued];
   return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
+}
+
+// The match with the value of each arm as its last statement, when the
+// last statement of each arm assigns the value to `local`.
+function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
+  let ast.StmtMatch(m) = st else {
+    return st;
+  };
+  let arms: ast.MatchArm[] = [];
+  for arm in m.arms {
+    if (arm.body.len() == 0) {
+      return st;
+    }
+    let ast.StmtAssign(a) = arm.body[arm.body.len() - 1] else {
+      return st;
+    };
+    if (a.target != local || a.op.len() > 0) {
+      return st;
+    }
+    let body: ast.Stmt[] = [];
+    for k in 0..arm.body.len() - 1 {
+      body = body.append(arm.body[k]);
+    }
+    arms = arms.append(ast.MatchArm { ...arm, body: body.append(astbuild.s_return(a.value)) });
+  }
+  return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
 }
 
 function same_names(e: ast.Expr, own names: string[]): string[] {
