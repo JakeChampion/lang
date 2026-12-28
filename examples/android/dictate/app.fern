@@ -211,8 +211,8 @@ struct Piece { samples: i32[], last: boolean }
 // before it. The live part then starts at `live_ms`, which is -1 before it,
 // and has `total` samples. The last text read `live` of them, the text
 // before it read `before`, and `took` is the milliseconds of a text.
-// `worst_ms` is the longest wait of a sound for its text.
-struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64, next_ms: i64, parts: i32[], live_ms: i64, total: i32, before: i32, live: i32, took: i32, worst_ms: i64 }
+// `worst` is the longest wait of a sound for its text.
+struct Trial { k: i32, from_ms: i64, first_ms: i64, file_ms: i64, next_ms: i64, parts: i32[], live_ms: i64, total: i32, before: i32, live: i32, took: i32, worst: models.Wait }
 
 // The asset with the speech of a test: 16-bit samples at 16000 samples
 // for each second, low byte first.
@@ -584,7 +584,7 @@ function cards(s: App): models.Card[] {
     } else if (!there && engine.megabytes(dir, all[k].files) > 0i64) {
       note = "One file is absent: tap Get";
     }
-    out = out.append(models.Card { name: all[k].name, megabytes: engine.size(all[k].files), there: there, used: there && k == s.prefs.model, note: note });
+    out = out.append(models.Card { name: all[k].name, megabytes: engine.size(all[k].files), about: engine.about(all[k].files), there: there, used: there && k == s.prefs.model, note: note });
   }
   return out;
 }
@@ -619,7 +619,7 @@ function test_model(own s: App, k: i32): App {
   };
   let dir = offer_dir(s, k);
   let reader = worker.spawn(() => engine.measured(dir));
-  return draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64, next_ms: -1i64, parts: [], live_ms: -1i64, total: 0, before: 0, live: 0, took: 0, worst_ms: 0i64 }) });
+  return draw_page(App { ...deaf(s), warming: Some(reader), trial: Some(Trial { k: k, from_ms: now_ms(), first_ms: -1i64, file_ms: -1i64, next_ms: -1i64, parts: [], live_ms: -1i64, total: 0, before: 0, live: 0, took: 0, worst: models.no_wait() }) });
 }
 
 // The reader of a test that still runs, and its milliseconds or -1.
@@ -679,10 +679,12 @@ function take_live(own s: App, t: Trial, parts: i32[]): App {
   let waited = now_ms() - t.live_ms;
   if (t.live == t.total) {
     let end = waited - t.total as i64 * 1000i64 / (engine.RATE as i64);
-    return draw_page(noted(end_trial(s), t.k, models.result(t.file_ms, t.first_ms, t.next_ms, t.parts, models.Live { worst_ms: t.worst_ms, last_ms: end, parts: parts })));
+    return draw_page(noted(end_trial(s), t.k, models.result(t.file_ms, t.first_ms, t.next_ms, t.parts, models.Live { worst: t.worst, last_ms: end, parts: parts })));
   }
-  let worst = t.worst_ms.max(waited - t.before as i64 * 1000i64 / (engine.RATE as i64));
-  return App { ...s, trial: Some(Trial { ...t, worst_ms: worst, took: (now_ms() - t.from_ms) as i32 }) };
+  let took = now_ms() - t.from_ms;
+  let wait = waited - t.before as i64 * 1000i64 / (engine.RATE as i64);
+  let worst = if (wait > t.worst.ms) { models.Wait { ms: wait, at_ms: t.live as i64 * 1000i64 / (engine.RATE as i64), took_ms: took, parts: parts } } else { t.worst };
+  return App { ...s, trial: Some(Trial { ...t, worst: worst, took: took as i32 }) };
 }
 
 // Takes a text of the test when the listener has it. The first text
