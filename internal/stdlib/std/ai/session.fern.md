@@ -302,7 +302,7 @@ function failed_part(why: string): u8[] {
 }
 
 // The event of the part `part`.
-function event_of(part: [u8]): Event {
+pub function event_of(part: [u8]): Event {
   if (part.len() >= 5 && part[0] == TOKEN) {
     return Token(number_at(part, 1), text_from(part, 5));
   }

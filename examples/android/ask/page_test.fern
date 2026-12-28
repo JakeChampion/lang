@@ -71,18 +71,26 @@ function phone(dirs: page.Dirs, sys: page.System, memory: i64): sim.Sim[page.Pag
   return sim.start(page.start_with(dirs, memory), page.program(sys), test_fonts(), 1080, 2400, 2.75);
 }
 
+// Waits while the file `hold` has text, until the page asks for a stop.
+function wait_at(hold: string, out: worker.Outbox): void {
+  while (read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled()) {
+    clock.sleep_millis(1i64);
+  }
+}
+
 // A system with no downloads. While the file `hold` has text, the worker
-// of its model waits for a stop after each part of an answer. Without the
+// of its model waits for a stop after each token of an answer. Without the
 // hold, the small checkpoint can write its full answer before a tap on
-// Stop.
+// Stop. The worker does not wait after the end of an answer, because the
+// page then waits for the worker.
 function held(hold: string): page.System {
   return page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
       service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => {
         let sent = out.emit(part);
-        while (read_file_bytes(hold).unwrap_or([]).len() > 0 && !out.cancelled()) {
-          clock.sleep_millis(1i64);
+        if let session.Token(_, _) = session.event_of(part) {
+          wait_at(hold, out);
         }
         return sent;
       }, (): boolean => !out.cancelled())),
@@ -1129,9 +1137,33 @@ function test_a_long_file(): test.TestOutcome {
 
 // A stop while the model writes notes about a long file ends the notes.
 // The page keeps the file and the question, and the person can ask again.
+// A model can also end its text before it reads the stop. The page does not
+// ask for the next notes then.
 function test_stop_the_notes(): test.TestOutcome {
+  let want = page.NOTE_NOTING + "1 of 5.|true|" + page.NOTE_CANCELLED + "|0||" + page.FILE_SUMMARY + "|manual.txt|0";
+  return test.assert_eq(stopped_notes(false) + "\n" + stopped_notes(true), want + "\n" + want);
+}
+
+// A system whose model waits before it reads a prompt, while the file
+// `hold` has text and the page asks for no stop. With `late`, the model
+// does not obey the stop, and it ends its text itself.
+function waits_first(hold: string, late: boolean): page.System {
+  return page.System {
+    ...page.system(page.no_fetch()),
+    model: (dir: string): own session.Session => session.Session {
+      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => out.emit(part) || late, (): boolean => {
+        wait_at(hold, out);
+        return late || !out.cancelled();
+      })),
+      peak: 0,
+      context: 0,
+    },
+  };
+}
+
+function stopped_notes(late: boolean): string {
   let hold = new_dir("held-notes") + "/hold";
-  let s = ready_on(held(hold));
+  let s = ready_on(waits_first(hold, late));
   let holds = write_file(hold, "1");
   let lines: string[] = [];
   for i in 0..30 {
@@ -1148,7 +1180,7 @@ function test_stop_the_notes(): test.TestOutcome {
   let p = s.shell.app;
   let got = [during.join("|"), p.note, p.notes.len().to_string(), p.digest, p.draft, p.file, p.past.len().to_string()];
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join("|"), page.NOTE_NOTING + "1 of 5.|true|" + page.NOTE_CANCELLED + "|0||" + page.FILE_SUMMARY + "|manual.txt|0");
+  return got.join("|");
 }
 
 // A conversation with more tokens than the budget gets a summary of its
