@@ -213,6 +213,38 @@ func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N types with a method of the same name must grow with N,
+// not with the square of N. A call reads only the methods of its receiver.
+func TestSelfHostMethodsOfOneNameCompileInLinearTime(t *testing.T) {
+	for name, method := range map[string]string{
+		"trait":    "impl T for St%[1]d { function (self: Self) g(): i32 { return self.a + %[1]d; } }\n",
+		"inherent": "function (s: St%[1]d) g(): i32 { return s.a + %[1]d; }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			program := func(types int) string {
+				var b strings.Builder
+				b.WriteString("trait T { function (self: Self) g(): i32; }\n")
+				for j := range types {
+					fmt.Fprintf(&b, "struct St%d { a: i32 }\n", j)
+					fmt.Fprintf(&b, method, j)
+				}
+				b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+				for j := range types {
+					fmt.Fprintf(&b, "  t += St%d { a: k }.g();\n", j)
+				}
+				b.WriteString("  print(t);\n  return 0;\n}\n")
+				return b.String()
+			}
+			const types = 1000
+			short, long := compileGrowth(t, program, types)
+			t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+			if long > 8*short {
+				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+			}
+		})
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
