@@ -113,6 +113,17 @@ func TestSelfHostDifferentCalleesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function with N conditional assignments must grow with
+// N, not with the square of N. Each arm decides the test after it, so each
+// join has a copy.
+func TestSelfHostConditionalAssignmentsCompileInLinearTime(t *testing.T) {
+	const assignments = 750
+	short, long := compileGrowth(t, conditionalAssignmentsSrc, assignments)
+	if long > 8*short {
+		t.Errorf("%d assignments take %v and %d assignments take %v: the time grows faster than the count", assignments, short, 4*assignments, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {

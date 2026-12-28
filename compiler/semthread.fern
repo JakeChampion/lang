@@ -3,7 +3,6 @@ import "./ssa";
 import "./ssacondition" as condition;
 import "./ssadeps";
 import "./ssasem";
-import "./semcse";
 import "./semrecords";
 import "./sourcepos";
 import "./typeinfo";
@@ -1691,6 +1690,9 @@ function copy_decided_joins(f: ssasem.Func): Joined {
   return Joined { f: cur, changed: changed };
 }
 
+// One round copies each decided region that does not overlap an earlier one of
+// the round. A predecessor decides a test for each run of the program, so a
+// copy of one region does not change what decides a different region.
 function copy_decided_join(f: ssasem.Func): Joined {
   let g = f.graph;
   let n = g.blocks.len();
@@ -1698,14 +1700,95 @@ function copy_decided_join(f: ssasem.Func): Joined {
   let s = Seen { at: ssa.block_positions(g), defs: ssa.inst_defs(g), uses: ssa.use_counts(g), facts: no_facts(), index: fact_index(no_facts()), head: none, on_t: none, on_f: none };
   let dom = ssadeps.dominates_at(g, s.at);
   s = block_facts(f, g, s, dom);
+  let picks = Picks { list: [], owned: __alloc_bool(n), edge: __alloc_bool(n), made: __alloc_bool(g.nvals), read: __alloc_bool(g.nvals) };
   for ji in 0..n {
-    if let Some(r) = decided_region(f, g, s, dom, ji) {
-      if let Some(out) = copied_region(f, s.at, r) {
-        return Joined { f: out, changed: 1 };
+    if (!picks.owned[ji] && !picks.edge[ji]) {
+      if let Some(r) = decided_region(f, g, s, dom, ji) {
+        if (separate(picks, g, s.at, r)) {
+          picks = picked(picks, g, s.at, r);
+        }
       }
     }
   }
+  let left = picks.list;
+  while (left.len() > 0) {
+    let out = copied_regions(f, s.at, left);
+    if (!util.any_true(out.bad)) {
+      return Joined { f: out.f, changed: left.len() };
+    }
+    let kept: Region[] = [];
+    for i in 0..left.len() {
+      if (!out.bad[i]) {
+        kept = kept.append(left[i]);
+      }
+    }
+    left = kept;
+  }
   return Joined { f: f, changed: 0 };
+}
+
+// The regions of one round. `owned` marks the blocks that a region copies,
+// and `edge` marks the predecessors and the landing blocks. `made` marks the
+// values that a region defines, and `read` marks the operands that the
+// decided predecessors give the phis of a join.
+struct Picks { list: Region[], owned: boolean[], edge: boolean[], made: boolean[], read: boolean[] }
+
+function separate(k: Picks, g: ssa.SFunc, at: i32[], r: Region): boolean {
+  for b in region_heads(g, r) {
+    if (k.owned[at[b.id]] || k.edge[at[b.id]]) {
+      return false;
+    }
+    for ins in b.insts {
+      if (k.read[ins.result]) {
+        return false;
+      }
+    }
+  }
+  for id in r.preds.concat(r.lands) {
+    if (k.owned[at[id]]) {
+      return false;
+    }
+  }
+  for v in phi_operands(g, r) {
+    if (k.made[v]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function picked(own k: Picks, g: ssa.SFunc, at: i32[], r: Region): Picks {
+  let owned = k.owned;
+  let edge = k.edge;
+  let made = k.made;
+  let read = k.read;
+  for b in region_heads(g, r) {
+    owned = owned.with(at[b.id], true);
+    for ins in b.insts {
+      made = made.with(ins.result, true);
+    }
+  }
+  for id in r.preds.concat(r.lands) {
+    edge = edge.with(at[id], true);
+  }
+  for v in phi_operands(g, r) {
+    read = read.with(v, true);
+  }
+  return Picks { list: k.list.append(r), owned: owned, edge: edge, made: made, read: read };
+}
+
+function phi_operands(g: ssa.SFunc, r: Region): i32[] {
+  let jb = g.blocks[r.blocks[0]];
+  let out: i32[] = [];
+  for q in r.preds {
+    let slot = util.index_of_i32(jb.preds, q);
+    for ins in jb.insts {
+      if (ins.kind_tag == ssa.PHI) {
+        out = out.append(ins.args[slot]);
+      }
+    }
+  }
+  return out;
 }
 
 function decided_region(f: ssasem.Func, g: ssa.SFunc, s: Seen, dom: ssadeps.Dom, ji: i32): Option[Region] {
@@ -1937,36 +2020,43 @@ function region_insts(g: ssa.SFunc, blocks: i32[]): i32 {
   return n;
 }
 
+// `bad` marks the regions whose values have no correct repair. When it marks
+// one, `f` is not a correct function.
+struct Copied { f: ssasem.Func, bad: boolean[] }
+
 // The copies of each predecessor follow it, so the predecessor falls
 // through into its copy of the join.
-function copied_region(f: ssasem.Func, at: i32[], r: Region): Option[ssasem.Func] {
+function copied_regions(f: ssasem.Func, at: i32[], regions: Region[]): Copied {
   let g = f.graph;
-  let jb = g.blocks[r.blocks[0]];
-  let tid = g.blocks[r.test].id;
-  let c = Copies { values: f.values, source: f.source_positions, next: top_block_id(g) + 1, groups: [], homes: [], maps: [] };
-  for p in 0..r.preds.len() {
-    c = copy_for(c, g, r, jb, tid, p);
+  let c = Copies { values: f.values, source: f.source_positions, next: top_block_id(g) + 1, groups: [], maps: [] };
+  let sets: CopySet[] = [];
+  let follow = util.minus_ones(g.blocks.len());
+  for r in regions {
+    let heads = region_heads(g, r);
+    let from = c.groups.len();
+    for p in 0..r.preds.len() {
+      follow = follow.with(at[r.preds[p]], from + p);
+      c = copy_for(c, heads, r.preds[p], g.blocks[r.test].id, r.lands[p]);
+    }
+    sets = sets.append(CopySet { heads: heads, olds: results_of(heads), from: from, to: c.groups.len() });
   }
   let blocks: ssa.SBlock[] = [];
   for pos in 0..g.blocks.len() {
     let b = g.blocks[pos];
-    let p = util.index_of_i32(r.preds, b.id);
-    if (p < 0) {
+    if (follow[pos] < 0) {
       blocks = blocks.append(b);
     } else {
-      blocks = blocks.append(ssa.SBlock { ...b, term: retargeted(b.term, jb.id, c.homes[p][0]) });
-      blocks = util.append_all(blocks, c.groups[p]);
+      let group = c.groups[follow[pos]];
+      blocks = blocks.append(ssa.SBlock { ...b, term: retargeted(b.term, b.term.target, group[0].id) });
+      blocks = util.append_all(blocks, group);
     }
   }
   let g2 = ssa.SFunc { ...g, blocks: blocks, nvals: c.values.len() };
   let kept = ssa.SFunc { ...g2, blocks: reachable_only(g2) };
   let moved = ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) };
-  let j = rejoined(moved, c.values, region_heads(g, r), c.homes, c.maps);
-  if (!j.ok) {
-    return None;
-  }
+  let j = rejoined(moved, c.values, sets, c.groups, c.maps);
   let source = sourcepos.pad_values(c.source, j.values.len());
-  return Some(ssasem.Func { ...f, values: j.values, source_positions: source, graph: ssa.SFunc { ...j.g, nvals: j.values.len() } });
+  return Copied { f: ssasem.Func { ...f, values: j.values, source_positions: source, graph: ssa.SFunc { ...moved, blocks: j.blocks, nvals: j.values.len() } }, bad: j.bad };
 }
 
 // The blocks of the region, and the head of the test block when the region
@@ -1987,60 +2077,79 @@ function region_heads(g: ssa.SFunc, r: Region): ssa.SBlock[] {
   return out;
 }
 
-// `groups[p]` are the copies of the region for predecessor p, `homes[p]`
-// their ids in the order of the region, and `maps[p]` maps each value of the
-// region to its copy. A phi of the join maps to its operand from p.
-struct Copies { values: typeinfo.Type[], source: sourcepos.SourceInfo, next: i32, groups: ssa.SBlock[][], homes: i32[][], maps: i32[][] }
+// `groups` has the copies of a region for each decided predecessor. The row of
+// `maps` has the copy of each value of the region, in the order of
+// `results_of`. A phi of the join has its operand from the predecessor.
+struct Copies { values: typeinfo.Type[], source: sourcepos.SourceInfo, next: i32, groups: ssa.SBlock[][], maps: i32[][] }
 
-function copy_for(own c: Copies, g: ssa.SFunc, r: Region, jb: ssa.SBlock, tid: i32, p: i32): Copies {
-  let q = r.preds[p];
-  let slot = util.index_of_i32(jb.preds, q);
-  let heads = region_heads(g, r);
-  let bmap = semcse.identity(c.next);
-  let ids: i32[] = [];
+// The blocks of a region that has the groups from..to of its copies. `olds`
+// are the values that `heads` defines.
+struct CopySet { heads: ssa.SBlock[], olds: i32[], from: i32, to: i32 }
+
+function results_of(heads: ssa.SBlock[]): i32[] {
+  let out: i32[] = [];
   for b in heads {
-    bmap = bmap.with(b.id, c.next);
-    ids = ids.append(c.next);
-    c = Copies { ...c, next: c.next + 1 };
+    for ins in b.insts {
+      out = out.append(ins.result);
+    }
   }
+  return out;
+}
+
+function copy_for(own c: Copies, heads: ssa.SBlock[], pred: i32, tid: i32, land: i32): Copies {
   let values = c.values;
   let source = c.source;
-  let vmap = semcse.identity(values.len());
+  let slot = util.index_of_i32(heads[0].preds, pred);
+  let map: i32[] = [];
+  let old_ids: i32[] = [];
+  let ids: i32[] = [];
   for k in 0..heads.len() {
+    old_ids = old_ids.append(heads[k].id);
+    ids = ids.append(c.next + k);
     for ins in heads[k].insts {
       if (k == 0 && ins.kind_tag == ssa.PHI) {
-        vmap = vmap.with(ins.result, ins.args[slot]);
+        map = map.append(ins.args[slot]);
       } else {
-        vmap = vmap.with(ins.result, values.len());
+        map = map.append(values.len());
         source = sourcepos.copied_value(source, ins.result, values.len());
         values = values.append(values[ins.result]);
       }
     }
   }
+  let olds = results_of(heads);
   let group: ssa.SBlock[] = [];
   for k in 0..heads.len() {
     let b = heads[k];
     let insts: ssa.SInst[] = [];
     for ins in b.insts {
       if (k > 0 || ins.kind_tag != ssa.PHI) {
-        insts = insts.append(ssa.SInst { ...ins, result: vmap[ins.result], args: ssasem.mapped_list(vmap, ins.args) });
+        insts = insts.append(ssa.SInst { ...ins, result: renamed(olds, map, ins.result), args: renamed_list(olds, map, ins.args) });
       }
     }
-    let preds = if (k == 0) { [q] } else { ssasem.mapped_list(bmap, b.preds) };
-    let term = retargeted(copied_term(b.term, vmap, bmap), tid, r.lands[p]);
-    if (b.id == tid) {
-      term = ssa.t_br(r.lands[p]);
-    }
-    group = group.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: preds });
+    let term = if (b.id == tid) { ssa.t_br(land) } else { retargeted(copied_term(b.term, olds, map, old_ids, ids), tid, land) };
+    group = group.append(ssa.SBlock { id: ids[k], insts: insts, term: term, preds: renamed_list(old_ids, ids, b.preds) });
     source = sourcepos.continued(source, b.id, ids[k]);
   }
-  return Copies { ...c, values: values, source: source, groups: c.groups.append(group), homes: c.homes.append(ids), maps: c.maps.append(vmap) };
+  return Copies { values: values, source: source, next: c.next + heads.len(), groups: c.groups.append(group), maps: c.maps.append(map) };
 }
 
-function copied_term(t: ssa.STerm, vmap: i32[], bmap: i32[]): ssa.STerm {
-  let out = ssa.STerm { ...t, target: ssasem.mapped(bmap, t.target), t: ssasem.mapped(bmap, t.t), f: ssasem.mapped(bmap, t.f) };
+function renamed(from: i32[], to: i32[], v: i32): i32 {
+  let i = util.index_of_i32(from, v);
+  return if (i >= 0) { to[i] } else { v };
+}
+
+function renamed_list(from: i32[], to: i32[], vs: i32[]): i32[] {
+  let out: i32[] = [];
+  for v in vs {
+    out = out.append(renamed(from, to, v));
+  }
+  return out;
+}
+
+function copied_term(t: ssa.STerm, olds: i32[], map: i32[], old_ids: i32[], ids: i32[]): ssa.STerm {
+  let out = ssa.STerm { ...t, target: renamed(old_ids, ids, t.target), t: renamed(old_ids, ids, t.t), f: renamed(old_ids, ids, t.f) };
   if (t.kind_tag == ssa.TERM_BRIF) {
-    out = ssa.STerm { ...out, cond: ssasem.mapped(vmap, t.cond) };
+    out = ssa.STerm { ...out, cond: renamed(olds, map, t.cond) };
   }
   return out;
 }
@@ -2069,53 +2178,112 @@ function top_block_id(g: ssa.SFunc): i32 {
   return top;
 }
 
-// A value of the region that a block outside it reads now has a definition
-// in each copy, and in the region when a predecessor still enters it. Each
-// read takes the definition that reaches it, through new phis at the
-// iterated dominance frontier of the definitions where the value is live.
-struct Rejoin { g: ssa.SFunc, values: typeinfo.Type[], ok: boolean }
+// A value of a region that a block outside it reads now has a definition in
+// each copy, and in the region when a predecessor still enters it. Each read
+// takes the definition that reaches it, through new phis at the iterated
+// dominance frontier of the definitions where the value is live.
+//
+// The rows of `def_of`, `phi_at`, `reach` and `live` are for one value, and
+// `touched` has each block whose rows are not clear.
+struct Rejoin { blocks: ssa.SBlock[], values: typeinfo.Type[], bad: boolean[], def_of: i32[], phi_at: i32[], reach: i32[], live: boolean[], touched: i32[] }
 
-function rejoined(g: ssa.SFunc, values: typeinfo.Type[], olds: ssa.SBlock[], homes: i32[][], maps: i32[][]): Rejoin {
+const NOT_WALKED: i32 = -2;
+
+function rejoined(g: ssa.SFunc, values: typeinfo.Type[], sets: CopySet[], groups: ssa.SBlock[][], maps: i32[][]): Rejoin {
   let at = ssa.block_positions(g);
   let n = g.blocks.len();
-  let inside = __alloc_bool(n);
-  for b in olds {
-    inside = marked(inside, at, b.id);
-  }
-  for ids in homes {
-    for id in ids {
-      inside = marked(inside, at, id);
+  let owner = util.minus_ones(n);
+  let slot = util.minus_ones(g.nvals);
+  let readers: i32[][] = [];
+  for i in 0..sets.len() {
+    for v in sets[i].olds {
+      slot = slot.with(v, readers.len());
+      readers = readers.append([]);
+    }
+    for b in sets[i].heads {
+      owner = marked(owner, at, b.id, i);
+    }
+    for p in sets[i].from..sets[i].to {
+      for b in groups[p] {
+        owner = marked(owner, at, b.id, i);
+      }
     }
   }
+  readers = readers_of(g, slot, readers);
   let dom = ssadeps.dominates_at(g, at);
   let df = frontiers(g, at, dom);
-  let out = Rejoin { g: g, values: values, ok: true };
-  for k in 0..olds.len() {
-    for ins in olds[k].insts {
-      let def_at: i32[] = [];
-      let def_val: i32[] = [];
-      if (olds[k].id < at.len() && at[olds[k].id] >= 0) {
-        def_at = def_at.append(at[olds[k].id]);
-        def_val = def_val.append(ins.result);
-      }
-      for p in 0..homes.len() {
-        def_at = def_at.append(at[homes[p][k]]);
-        def_val = def_val.append(maps[p][ins.result]);
-      }
-      out = rejoin_value(out, at, dom, df, inside, ins, def_at, def_val);
-      if (!out.ok) {
-        return out;
+  let unwalked = __alloc_i32(n);
+  for bi in 0..n {
+    unwalked = unwalked.with(bi, NOT_WALKED);
+  }
+  let out = Rejoin { blocks: g.blocks, values: values, bad: __alloc_bool(sets.len()), def_of: util.minus_ones(n), phi_at: util.minus_ones(n), reach: unwalked, live: __alloc_bool(n), touched: [] };
+  for i in 0..sets.len() {
+    let set = sets[i];
+    for k in 0..set.heads.len() {
+      for ins in set.heads[k].insts {
+        if (!out.bad[i]) {
+          out = defined(out, at, set.heads[k].id, ins.result);
+          for p in set.from..set.to {
+            out = defined(out, at, groups[p][k].id, renamed(set.olds, maps[p], ins.result));
+          }
+          out = cleared(rejoin_value(out, at, at[g.entry], dom, df, owner, i, ins, readers[slot[ins.result]]));
+        }
       }
     }
   }
   return out;
 }
 
-function marked(own inside: boolean[], at: i32[], id: i32): boolean[] {
-  if (id >= 0 && id < at.len() && at[id] >= 0) {
-    return inside.with(at[id], true);
+function marked(own owner: i32[], at: i32[], id: i32, who: i32): i32[] {
+  let bi = ssa.position_of(at, id);
+  return if (bi >= 0) { owner.with(bi, who) } else { owner };
+}
+
+function defined(own r: Rejoin, at: i32[], id: i32, v: i32): Rejoin {
+  let bi = ssa.position_of(at, id);
+  if (bi < 0) {
+    return r;
   }
-  return inside;
+  return Rejoin { ...r, def_of: r.def_of.with(bi, v), touched: r.touched.append(bi) };
+}
+
+function cleared(own r: Rejoin): Rejoin {
+  let def_of = r.def_of;
+  let phi_at = r.phi_at;
+  let reach = r.reach;
+  let live = r.live;
+  for bi in r.touched {
+    def_of = def_of.with(bi, -1);
+    phi_at = phi_at.with(bi, -1);
+    reach = reach.with(bi, NOT_WALKED);
+    live = live.with(bi, false);
+  }
+  return Rejoin { ...r, def_of: def_of, phi_at: phi_at, reach: reach, live: live, touched: [] };
+}
+
+// `out` with the blocks that read each value of a region, in rising order.
+function readers_of(g: ssa.SFunc, slot: i32[], own out: i32[][]): i32[][] {
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    for ins in b.insts {
+      for v in ins.args {
+        out = with_reader(out, slot, v, bi);
+      }
+    }
+    out = with_reader(out, slot, ssa.term_operand(b.term), bi);
+  }
+  return out;
+}
+
+function with_reader(own out: i32[][], slot: i32[], v: i32, bi: i32): i32[][] {
+  if (v < 0 || v >= slot.len() || slot[v] < 0) {
+    return out;
+  }
+  let row = out[slot[v]];
+  if (row.len() > 0 && row[row.len() - 1] == bi) {
+    return out;
+  }
+  return out.with(slot[v], row.append(bi));
 }
 
 function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
@@ -2146,66 +2314,98 @@ function frontiers(g: ssa.SFunc, at: i32[], dom: ssadeps.Dom): i32[][] {
   return df;
 }
 
-function rejoin_value(r: Rejoin, at: i32[], dom: ssadeps.Dom, df: i32[][], inside: boolean[], def: ssa.SInst, def_at: i32[], def_val: i32[]): Rejoin {
+function rejoin_value(own r: Rejoin, at: i32[], entry: i32, dom: ssadeps.Dom, df: i32[][], owner: i32[], who: i32, def: ssa.SInst, readers: i32[]): Rejoin {
   let v = def.result;
-  let g = r.g;
-  let n = g.blocks.len();
-  let def_of = util.minus_ones(n);
-  for i in 0..def_at.len() {
-    def_of = def_of.with(def_at[i], def_val[i]);
+  // Only the definitions are in `touched` at this point.
+  let queue = r.touched;
+  let outside: i32[] = [];
+  for xi in readers {
+    if (owner[xi] != who) {
+      outside = outside.append(xi);
+    }
   }
-  let live = live_in(g, at, inside, def_of, v);
-  if (!util.any_true(live)) {
-    return r;
+  r = live_in(r, at, outside, v);
+  if (r.live[entry]) {
+    return refused(r, who);
   }
-  if (live[at[g.entry]]) {
-    return Rejoin { ...r, ok: false };
-  }
-  let values = r.values;
-  let phi_at = util.minus_ones(n);
-  let queue = def_at;
+  let met: i32[] = [];
   while (queue.len() > 0) {
     let d = queue[queue.len() - 1];
     queue = queue.take(queue.len() - 1);
     for y in df[d] {
-      if (live[y] && phi_at[y] < 0) {
-        if (inside[y]) {
-          return Rejoin { ...r, ok: false };
+      if (r.live[y] && r.phi_at[y] < 0) {
+        if (owner[y] == who) {
+          return refused(r, who);
         }
-        phi_at = phi_at.with(y, values.len());
-        values = values.append(values[v]);
+        r = Rejoin { ...r, phi_at: r.phi_at.with(y, r.values.len()), values: r.values.append(r.values[v]) };
         queue = queue.append(y);
+        met = met.append(y);
       }
     }
   }
-  let reach = util.minus_ones(n);
-  for xi in dom.by_clock {
-    if (xi >= 0) {
-      let val = def_of[xi];
-      if (val < 0) {
-        val = phi_at[xi];
-      }
-      let up = dom.idom[xi];
-      if (val < 0 && up >= 0 && up != xi) {
-        val = reach[up];
-      }
-      reach = reach.with(xi, val);
+  // A block that takes a new phi is in `met`, and it can be in `outside` too.
+  let changed = met;
+  for xi in outside {
+    if (r.phi_at[xi] < 0) {
+      changed = changed.append(xi);
     }
   }
-  let blocks = g.blocks;
-  for xi in 0..n {
-    if (!inside[xi]) {
-      if (!reached_reads(blocks[xi], at, reach, v, xi, phi_at[xi] >= 0)) {
-        return Rejoin { ...r, ok: false };
-      }
-      let b = reread(blocks[xi], at, reach, v, xi);
-      if (phi_at[xi] >= 0) {
-        b = with_meeting(b, at, reach, def, phi_at[xi]);
-      }
-      blocks = blocks.with(xi, b);
+  for xi in changed {
+    r = walked(r, dom, xi);
+    for p in r.blocks[xi].preds {
+      r = walked(r, dom, at[p]);
     }
   }
-  return Rejoin { g: ssa.SFunc { ...g, blocks: blocks }, values: values, ok: true };
+  for xi in changed {
+    r = read_again(r, at, def, who, xi);
+  }
+  return r;
+}
+
+// The block at xi with each read of the value of `def` taking the definition
+// that reaches it.
+function read_again(own r: Rejoin, at: i32[], def: ssa.SInst, who: i32, xi: i32): Rejoin {
+  let phi = r.phi_at[xi];
+  if (!reached_reads(r.blocks[xi], at, r.reach, def.result, xi, phi >= 0)) {
+    return refused(r, who);
+  }
+  let b = reread(r.blocks[xi], at, r.reach, def.result, xi);
+  if (phi >= 0) {
+    b = with_meeting(b, at, r.reach, def, phi);
+  }
+  return Rejoin { ...r, blocks: r.blocks.with(xi, b) };
+}
+
+function refused(own r: Rejoin, who: i32): Rejoin {
+  return Rejoin { ...r, bad: r.bad.with(who, true) };
+}
+
+// reach[xi] is the value at the end of the block at xi: its own definition,
+// or its new phi, or the value of its dominator. -1 when there is none.
+function walked(own r: Rejoin, dom: ssadeps.Dom, xi: i32): Rejoin {
+  let path: i32[] = [];
+  let bi = xi;
+  let val = -1;
+  while (bi >= 0) {
+    if (r.reach[bi] != NOT_WALKED) {
+      val = r.reach[bi];
+      break;
+    }
+    path = path.append(bi);
+    val = if (r.def_of[bi] >= 0) { r.def_of[bi] } else { r.phi_at[bi] };
+    let up = dom.idom[bi];
+    if (val >= 0 || up == bi) {
+      break;
+    }
+    bi = up;
+  }
+  let reach = r.reach;
+  let touched = r.touched;
+  for b in path {
+    reach = reach.with(b, val);
+    touched = touched.append(b);
+  }
+  return Rejoin { ...r, reach: reach, touched: touched };
 }
 
 // The block `b` with the value `result` for the copies of `def` that meet
@@ -2233,44 +2433,34 @@ function with_meeting(b: ssa.SBlock, at: i32[], reach: i32[], def: ssa.SInst, re
   return ssa.SBlock { ...b, insts: util.append_all([phi], b.insts) };
 }
 
-// The blocks that v is live into, from the reads outside the region back to
-// the definitions.
-function live_in(g: ssa.SFunc, at: i32[], inside: boolean[], def_of: i32[], v: i32): boolean[] {
-  let n = g.blocks.len();
-  let live = __alloc_bool(n);
+// Marks the blocks that v is live into, from the reads outside the region back
+// to the definitions.
+function live_in(own r: Rejoin, at: i32[], outside: i32[], v: i32): Rejoin {
   let work: i32[] = [];
-  for xi in 0..n {
-    if (!inside[xi]) {
-      let b = g.blocks[xi];
-      for ins in b.insts {
-        for k in 0..ins.args.len() {
-          if (ins.args[k] == v) {
-            let from = if (ins.kind_tag == ssa.PHI) { at[b.preds[k]] } else { xi };
-            if (def_of[from] < 0 && !live[from]) {
-              live = live.with(from, true);
-              work = work.append(from);
-            }
-          }
+  for xi in outside {
+    let b = r.blocks[xi];
+    for ins in b.insts {
+      for k in 0..ins.args.len() {
+        if (ins.args[k] == v) {
+          work = work.append(if (ins.kind_tag == ssa.PHI) { at[b.preds[k]] } else { xi });
         }
       }
-      if (ssa.term_operand(b.term) == v && !live[xi]) {
-        live = live.with(xi, true);
-        work = work.append(xi);
-      }
+    }
+    if (ssa.term_operand(b.term) == v) {
+      work = work.append(xi);
     }
   }
   while (work.len() > 0) {
     let xi = work[work.len() - 1];
     work = work.take(work.len() - 1);
-    for p in g.blocks[xi].preds {
-      let pi = at[p];
-      if (def_of[pi] < 0 && !live[pi]) {
-        live = live.with(pi, true);
-        work = work.append(pi);
+    if (r.def_of[xi] < 0 && !r.live[xi]) {
+      r = Rejoin { ...r, live: r.live.with(xi, true), touched: r.touched.append(xi) };
+      for p in r.blocks[xi].preds {
+        work = work.append(at[p]);
       }
     }
   }
-  return live;
+  return r;
 }
 
 // The block at xi with each read of v taking the definition that reaches it.

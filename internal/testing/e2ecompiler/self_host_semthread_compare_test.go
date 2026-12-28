@@ -1,10 +1,12 @@
 package e2ecompiler
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -232,5 +234,41 @@ func TestSelfHostSemthreadCopiesDecidedJoins(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// conditionalAssignmentsSrc has a function with n conditional assignments. The
+// arm of each test decides the next one, so each join is copied.
+func conditionalAssignmentsSrc(n int) string {
+	var b strings.Builder
+	b.WriteString("@noinline\nfunction pick(k: i32): i32 {\n  let x = k;\n")
+	for i := range n {
+		fmt.Fprintf(&b, "  if (k == %d) { x = x + %d; }\n", i, i%5)
+	}
+	b.WriteString("  return x;\n}\n")
+	b.WriteString("function main(): i32 {\n  let sum = 0;\n  for k in 0..90 { sum = (sum * 31 + pick(k)) % 10007; }\n  return sum % 251;\n}\n")
+	return b.String()
+}
+
+// One round copies many joins, and each read after them takes the right copy.
+func TestSelfHostSemthreadCopiesManyJoinsAgreeWithInterp(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "assignments.fern")
+	if err := os.WriteFile(src, []byte(conditionalAssignmentsSrc(80)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	oracle := exec.Command(h.native, "-interp", src)
+	_ = oracle.Run()
+	if oracle.ProcessState == nil || !oracle.ProcessState.Exited() {
+		t.Fatalf("the interpreter did not exit normally: %v", oracle.ProcessState)
+	}
+	want := oracle.ProcessState.ExitCode()
+	for _, tg := range h.targets {
+		bin := filepath.Join(dir, "assignments-"+tg.target)
+		h.compileWith(t, tg, src, bin)
+		if _, got := h.runProduced(t, tg, bin); got != want {
+			t.Errorf("%s: exit %d, the interpreter's is %d", tg.target, got, want)
+		}
 	}
 }
