@@ -2319,7 +2319,21 @@ function touch_inst(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
     return touch_named(t, w, ins);
   }
   if (k == ssa.CALL_IND || k == ssa.DYN_DISPATCH) {
+    return touch_indirect(t, w, ins);
+  }
+  return t;
+}
+
+// A call with a contract touches only the operands whose units it takes.
+function touch_indirect(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
+  let units = indirect_units(ins);
+  if (units < 0) {
     return touch_all(t, w, ins.args);
+  }
+  for i in 1..ins.args.len() {
+    if (hands_unit(units, i)) {
+      t = touch(t, w, ins.args[i]);
+    }
   }
   return t;
 }
@@ -3657,6 +3671,13 @@ function indirect_units(ins: ssa.SInst): i32 {
   return util.digits_to_i32(text);
 }
 
+// Whether the contract `units` hands the unit of the argument `i` to the callee.
+function hands_unit(units: i32, i: i32): boolean {
+  let bit = 1 << i - 1;
+  let handed = units & bit;
+  return handed != 0;
+}
+
 function apply_indirect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
   let units = indirect_units(ins);
   if (units < 0) {
@@ -3664,9 +3685,7 @@ function apply_indirect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
     return define(p, w, ins.result, block);
   }
   for i in 1..ins.args.len() {
-    let bit = 1 << i - 1;
-    let handed = units & bit;
-    if (handed != 0) {
+    if (hands_unit(units, i)) {
       p = spend(p, w, ins.args[i], block, "moved into a call through a function value", "");
     }
   }
