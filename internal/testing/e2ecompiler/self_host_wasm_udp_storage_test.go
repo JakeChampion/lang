@@ -12,7 +12,7 @@ import (
 func TestSelfHostWasmUDPLifecycleCensus(t *testing.T) {
 	for _, data := range []string{"", "x", "abcdefgh"} {
 		t.Run(data, func(t *testing.T) {
-			src, received := e2eharness.WasiUDPCensusProbe(t, data)
+			src, received := e2eharness.WasiUDPCensusProbe(t, e2eharness.UdpRawSend, data)
 			component := buildWasiSocketCensusComponent(t, src)
 			e2eharness.CheckWasiSocketCensus(t, component)
 			received()
@@ -32,7 +32,7 @@ func TestSelfHostWasmUDPGuestStorage(t *testing.T) {
 		for _, data := range []string{"", "x", "abcdefgh"} {
 			t.Run(host.name+"/"+data, func(t *testing.T) {
 				cmd := runX86_64Bin(runner, bin)
-				cmd.Stdin = strings.NewReader(e2eharness.WasiUDPStorageProbe(host.addr, data))
+				cmd.Stdin = strings.NewReader(e2eharness.WasiUDPStorageProbe(e2eharness.UdpRawSend, host.addr, data))
 				wat, err := cmd.Output()
 				if err != nil {
 					t.Fatalf("self-host UDP probe: %v", err)

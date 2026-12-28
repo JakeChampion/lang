@@ -8,10 +8,12 @@
 // checkpoints/house.png. The reference tokens are in testdata/expected.txt
 // and in testdata/viewer-expected.txt.
 
+import "std/ai/files";
 import "std/ai/picture";
 import "std/ai/sample";
 import "std/ai/session";
 import "std/png";
+import "std/result";
 import "std/test";
 import "std/utf8";
 
@@ -202,7 +204,7 @@ function test_the_cache_stays(): test.TestOutcome {
 function read_of(own h: session.Held, prompt: string, stop: i32): (session.Held, string) {
   let seen = cell_new("");
   let calls = cell_new(0);
-  let after = session.answer(h, session.read_request(prompt, 6), (part: u8[]): boolean => {
+  let after = session.answer(h, session.read_request(prompt, 6, 0), (part: u8[]): boolean => {
     seen.set(seen.get() + part[0].to_string());
     return true;
   }, (): boolean => {
@@ -223,10 +225,78 @@ function test_a_worker_reads_before_the_question(): test.TestOutcome {
   let (h3, stopped) = read_of(session.held(dir()), LONG, 2);
   let kept = h3.tokens.len();
   let (h4, second) = turn_of(h3, more, 6);
-  let (s, event) = session.start(dir()).read(QUESTION, 6).wait();
+  let (s, event) = session.start(dir()).read(QUESTION, 6, 0).wait();
   let status = s.close();
   let got = [parts, stopped, kept.to_string(), (first == want).to_string(), (second == want).to_string(), (h2.read < alone.read - 16).to_string(), (h4.read == alone.read - kept).to_string(), shown(event)];
   return test.assert_eq(got.join(" "), "52 2 16 true true true true ended at the token limit");
+}
+
+// A new directory with the files of the small checkpoint.
+function copy_of_dir(name: string): string {
+  let to = temp_dir("session").unwrap_or("/tmp") + "/" + name;
+  let _ = create_dir_all(to);
+  for f in read_dir(dir()).unwrap_or([]) {
+    let _ = write_file_bytes(to + "/" + f, read_file_bytes(dir() + "/" + f).unwrap_or([]));
+  }
+  return to;
+}
+
+// The tokens that a new worker of the directory `at` reads for `prompt`,
+// and whether its answer is `want`.
+function fresh(at: string, prompt: string, want: string): string {
+  let (h, got) = turn_of(session.held(at), prompt, 6);
+  return h.read.to_string() + (got == want).to_string();
+}
+
+// Whether the directory `at` has a file that agrees with its weights.
+function has_start(at: string): boolean {
+  return match (session.load(dir())) {
+    session.Ready(c) => files.saved_start(at, c.model).is_some(),
+    session.NotReady(_) => false,
+  };
+}
+
+// A worker writes the cache of the start of a prompt to a file. A new
+// worker of the same directory reads only the rest, and its answer is the
+// same. A file that is not complete, and a file for different weights, are
+// not used. A read with a stop writes no file.
+function test_a_new_worker_has_the_start(): test.TestOutcome {
+  let fixed = LONG + " " + LONG;
+  let more = fixed + " Tell me.";
+  let (alone, want) = turn_of(session.held(dir()), more, 6);
+  let all = alone.read.to_string() + "true";
+  let at = copy_of_dir("start");
+  let file = at + "/" + files.START;
+  let stop = cell_new(0);
+  let stopped = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): boolean => true, (): boolean => {
+    stop.set(stop.get() + 1);
+    return stop.get() < 2;
+  });
+  let none = stat(file).is_err();
+  let h = session.answer(session.held(at), session.read_request(more, 6, fixed.len()), (part: u8[]): boolean => true, (): boolean => true);
+  let bytes = read_file_bytes(file).unwrap_or([]);
+  let (rest, got) = turn_of(session.held(at), more, 6);
+  let good = got == want && rest.read < 16;
+  let _ = write_file_bytes(file, bytes.slice(0, bytes.len() - 4));
+  let short = !has_start(at) && fresh(at, more, want) == all;
+  let _ = write_file_bytes(file, bytes);
+  let again = has_start(at) && fresh(at, more, want) == rest.read.to_string() + "true";
+  let other = fresh(at, "Why? " + more, turn_of(session.held(dir()), "Why? " + more, 6).1);
+  let _ = write_file_bytes(at + "/model.safetensors", read_file_bytes(dir() + "/model.safetensors").unwrap_or([]).concat([0u8]));
+  let weights = !has_start(at);
+  let _ = remove_dir_all(at);
+  let asked_at = copy_of_dir("asked");
+  let s = session.start(asked_at).ask_and_keep(more, 6, sample.greedy(), fixed.len());
+  let last = "";
+  while (!last.starts_with("ended")) {
+    let (after, event) = s.wait();
+    s = after;
+    last = shown(event);
+  }
+  let status = s.close();
+  let by_question = fresh(asked_at, more, want) == rest.read.to_string() + "true";
+  let _ = remove_dir_all(asked_at);
+  return test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
 }
 
 // The session tells the most memory of its worker after a load and after
@@ -467,6 +537,7 @@ function main(): i32 {
   r = r.it("a check tells the load", test_a_check_tells_the_load);
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
   r = r.it("a worker reads before the question", test_a_worker_reads_before_the_question);
+  r = r.it("a new worker has the start of a prompt", test_a_new_worker_has_the_start);
   r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
   r = r.it("a session tells the tokens of its context", test_a_session_tells_its_tokens);
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);

@@ -433,9 +433,10 @@ function main(): i32 {
 `},
 	{name: "os_floor", src: `
 import "std/i32";
+import "std/identity";
 function probe_ids(): i32 {
     let n: i32 = 0;
-    if (geteuid() < 1000000000) { n = n + 1; }
+    if (identity.effective_user() < 1000000000) { n = n + 1; }
     if (cpu_count() > 0) { n = n + 2; }
     if (hostname().len() > 0) { n = n + 4; }
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 8; } }, Err(e) => {} }

@@ -30,7 +30,7 @@ The work for one glyph has limits, because a small hostile font can ask for a la
 
 A color bitmap comes from a strike with the glyph. That strike is the smallest that is not smaller than the size that `render_color` draws, or else the largest.
 
-`render_color` scales a color bitmap to the size: each pixel is the mean of the part of the image that it covers. An image has 1048576 pixels at most. In `CBLC` and `CBDT`, `render_color` reads the index formats 1 to 5 and the image formats 17, 18 and 19. In `sbix`, it reads the images of the type `png ` and one level of `dupe`.
+`render_color` scales a color bitmap to the size: each pixel is the mean of the part of the image that it covers. An image has 1048576 pixels at most. In `CBLC` and `CBDT`, `render_color` reads the index formats 1 to 5 and the image formats 17, 18 and 19. In `sbix`, it reads the images of the type `png ` and one level of `dupe`. The place of an `sbix` image is from the bottom left corner of the box of its glyph, when the glyph has contours.
 
 A color bitmap of some other format gives an empty bitmap. A font with the two kinds of table draws the image of `CBDT`.
 
@@ -6969,6 +6969,17 @@ function mean(img: png.Image, x: i32, y: i32, sx: f64, sy: f64): (u8, u8, u8, u8
   return ((r * whole / 255.0 + 0.5) as u8, (g * whole / 255.0 + 0.5) as u8, (b * whole / 255.0 + 0.5) as u8, (a * whole + 0.5) as u8);
 }
 
+// The place in font units from which an `sbix` image of glyph `g` has its
+// offset. As in FreeType, it is the bottom left corner of the box of a
+// simple glyph, with the left side bearing as its left edge, or else the pen.
+function sbix_origin(f: Font, g: i32): (i32, i32) {
+  let (at, _) = if (f.loca < 0) { (-1, -1) } else { glyph_span(f, g) };
+  if (at < 0 || i16_at(f.data, at) <= 0) {
+    return (0, 0);
+  }
+  return (left_bearing(f, g, 0), i16_at(f.data, at + 4));
+}
+
 // The color bitmap of glyph `g` at `px` pixels to the em, with its pen
 // `dx` pixels right of a pixel edge. Each pixel is the mean of the part of
 // the image that it covers. A glyph with no color bitmap, or with one that
@@ -6985,6 +6996,8 @@ function (f: Font) render_bitmap(g: i32, px: f64, dx: f64): ColorBitmap {
   };
   let (sx, sy) = (px / (s.ppem_x as f64), px / (s.ppem_y as f64));
   let above = if (s.bottom) { s.top + img.height } else { s.top };
+  let (ox, oy) = if (s.bottom) { sbix_origin(f, g) } else { (0, 0) };
+  let em = px / (f.units_per_em as f64);
   let w = (img.width as f64 * sx).ceil() as i32;
   let h = (img.height as f64 * sy).ceil() as i32;
   if (w <= 0 || h <= 0 || !(w as f64 * (h as f64) <= MAX_COLOR_PIXELS)) {
@@ -6997,6 +7010,6 @@ function (f: Font) render_bitmap(g: i32, px: f64, dx: f64): ColorBitmap {
       out = out.append(r).append(gr).append(b).append(a);
     }
   }
-  return ColorBitmap { width: w, height: h, left: (s.left as f64 * sx + dx).floor() as i32, top: (0.0 - above as f64 * sy).floor() as i32, rgba: out };
+  return ColorBitmap { width: w, height: h, left: (s.left as f64 * sx + ox as f64 * em + dx).floor() as i32, top: (0.0 - above as f64 * sy - oy as f64 * em).floor() as i32, rgba: out };
 }
 ```

@@ -2,8 +2,7 @@ package e2eharness
 
 func SocketV6Probe() string {
 	return `import "std/time";
-import "std/net";
-
+` + UdpImports + UdpCalls + `
 // recv reads once from sock within five seconds: the bytes, none at the end
 // of the stream, when nothing came, or when the read failed.
 function recv(sock: Socket, max: i32): u8[] {
@@ -80,23 +79,23 @@ function main(): i32 {
     tcp_close(a);
     tcp_close(c);
     tcp_close(ln);
-    let s: Socket = udp_bind(lo6, 0);
+    let s: Socket = udp_open(net.udp_socket(udp_address(lo6, 0)));
     if (s.fd < 0) { return fail(9); }
     let ps: i32 = tcp_local_port(s);
     if (ps <= 0) { return fail(10); }
-    let t: Socket = udp_bind(lo6, 0);
+    let t: Socket = udp_open(net.udp_socket(udp_address(lo6, 0)));
     if (t.fd < 0) { return fail(11); }
     let pt: i32 = tcp_local_port(t);
     if (pt <= 0 || pt == ps) { return fail(12); }
     if (tcp_addr_into(s, false, rec) != 19 || !is_lo6(rec) || port_of(rec) != ps) { return fail(48); }
-    if (udp_sendto(s, lo6, pt, "ping") != 4) { return fail(13); }
+    if (udp_count(net.send_to(s, "ping".bytes(), udp_address(lo6, pt))) != 4) { return fail(13); }
     let buf: u8[] = zeros(16);
     let from: u8[] = zeros(19);
-    if (udp_recvfrom(t, buf, from) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(14); }
+    if (udp_count(net.recv_into(t, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(14); }
     if (!is_lo6(from) || port_of(from) != ps) { return fail(15); }
-    if (udp_connect(t, lo6, ps) != 0) { return fail(16); }
-    if (udp_sendto(t, peer, 0, "pong") != 4) { return fail(17); }
-    if (udp_recvfrom(s, buf, from) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(18); }
+    if (udp_done(net.set_peer(t, udp_address(lo6, ps))) != 0) { return fail(16); }
+    if (udp_count(net.send_to(t, "pong".bytes(), udp_address(peer, 0))) != 4) { return fail(17); }
+    if (udp_count(net.recv_into(s, buf, from)) != 4 || buf[0] != 112u8 || buf[3] != 103u8) { return fail(18); }
     if (!is_lo6(from) || port_of(from) != pt) { return fail(19); }
     if (tcp_close(s) != 0 || tcp_close(t) != 0) { return fail(20); }
     // A :: listener takes an IPv4 peer too, which tcp_addr_into reports
@@ -115,15 +114,15 @@ function main(): i32 {
         tcp_close(da);
         tcp_close(dc);
         tcp_close(dl);
-        // A :: datagram socket from udp_bind_with takes an IPv4 sender
+        // A :: datagram socket from net.udp_socket_with takes an IPv4 sender
         // too, reported v4-mapped: ::ffff:127.0.0.1.
-        let du: Socket = udp_bind_with(zeros(16), 0, false);
+        let du: Socket = udp_open(net.udp_socket_with(udp_address(zeros(16), 0), false));
         if (du.fd < 0) { return fail(39); }
         let lo4: u8[] = [127u8, 0u8, 0u8, 1u8];
-        let d4: Socket = udp_bind(lo4, 0);
+        let d4: Socket = udp_open(net.udp_socket(udp_address(lo4, 0)));
         if (d4.fd < 0) { return fail(40); }
-        if (udp_sendto(d4, lo4, tcp_local_port(du), "ping") != 4) { return fail(41); }
-        if (udp_recvfrom(du, buf, from) != 4 || buf[0] != 112u8) { return fail(42); }
+        if (udp_count(net.send_to(d4, "ping".bytes(), udp_address(lo4, tcp_local_port(du)))) != 4) { return fail(41); }
+        if (udp_count(net.recv_into(du, buf, from)) != 4 || buf[0] != 112u8) { return fail(42); }
         if (from[0] != 6u8 || from[10] != 0u8 || from[11] != 255u8 || from[12] != 255u8 || from[13] != 127u8 || from[16] != 1u8) { return fail(43); }
         if (port_of(from) != tcp_local_port(d4)) { return fail(44); }
         if (tcp_close(du) != 0 || tcp_close(d4) != 0) { return fail(45); }

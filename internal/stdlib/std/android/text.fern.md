@@ -26,6 +26,8 @@ A glyph with colors in its font draws in its colors and not in the color of the 
 
 An emoji can be a sequence of code points: a flag, a digit in a key, an emoji with a skin tone, and emoji with a ZWJ between them. A selector U+FE0F after a character such as the heart asks for the emoji of that character. `covering` gives such a sequence a fallback font that has the glyph of its first character in colors, or of the whole sequence. `std/shape` then makes one glyph of the sequence. When the font does not have a sequence with a ZWJ, each emoji of the sequence draws. `is_picture` tells if a text draws as one emoji.
 
+A default ignorable character, such as a selector with no emoji before it, does not draw and has no advance.
+
 `std/truetype` draws each glyph one time for each size, weight and quarter of a pixel. A `Cache` keeps the glyphs. It also keeps a `Sprite` for each text: the coverage of the whole text, which `put` draws on a frame in a color. `layout` gives the glyphs of a text with their positions, for a painter that draws glyphs from an atlas on the GPU.
 
 ## Contracts
@@ -183,7 +185,7 @@ pub function system_fallbacks(ctx: usize, family: string): (i32, i32) => fonts.F
 }
 
 function covered(fs: Fonts, w: i32, cp: i32, find: (i32, i32) => fonts.Found[]): Fonts {
-  if (!has(fs) || cp < 32 || font(fs, w).glyph(cp) != 0) {
+  if (!has(fs) || cp < 32 || shape.default_ignorable(cp) || font(fs, w).glyph(cp) != 0) {
     return fs;
   }
   let key = char_key(fs, w, cp);
@@ -445,6 +447,10 @@ function pens(fs: Fonts, w: i32, px: i32, track: i32, s: string): Pens {
   let i = 0;
   while (i < cs.len()) {
     let (end, run_id, script) = run_end(fs, w, cs, i);
+    if (end == i && shape.default_ignorable(cs[i] as i32)) {
+      i += 1;
+      continue;
+    }
     let id = if (end > i) { run_id } else { mark_face(fs, w, cs[i], prev_id) };
     let f = font(fs, id);
     if (end > i) {
@@ -606,8 +612,15 @@ function shaped_run(own p: Pens, f: truetype.Font, id: i32, px: i32, cs: char[],
   let scale = px as f64 / (f.units_per_em as f64);
   let out = p;
   let n = run.glyphs.len();
+  let space = f.glyph(32);
   for k in 0..n {
     let j = if (rtl) { n - 1 - k } else { k };
+    // No run holds a space, so this is a character that does not show. A
+    // font for emoji can have a box as its space.
+    if (run.glyphs[j] == space && space != 0) {
+      out = Pens { ...out, pen: out.pen + run.pos.advances[j] as f64 * scale };
+      continue;
+    }
     let x = out.pen + run.pos.dx[j] as f64 * scale;
     let next = out.pen + run.pos.advances[j] as f64 * scale;
     out = pen_glyph(out, id, run.glyphs[j], x, -(run.pos.dy[j] as f64) * scale, next);

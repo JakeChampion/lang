@@ -1,6 +1,7 @@
 import "./typeinfo";
 import "./semtypes";
 import "./util";
+import "core/cmp";
 
 pub struct Field { name: string, ty: typeinfo.Type }
 
@@ -107,20 +108,14 @@ function field_types_of(v: Variant): typeinfo.Type[] {
   return out;
 }
 
+// How the values of a union are laid out: as variants that the enum declares,
+// as structs that are its members, or as the builtin Option and Result.
+// NoLayout is a union that the lowering cannot lay out.
+@derive(cmp.Eq)
+pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
+
 // `checked` marks an enum that passed own_enum_error. A change to its type or variants must clear it.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: i32, views: boolean, nests_func: boolean, checked: boolean }
-
-pub function layout_variant(): i32 {
-  return 1;
-}
-
-pub function layout_member(): i32 {
-  return 2;
-}
-
-pub function layout_option(): i32 {
-  return 3;
-}
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: boolean, nests_func: boolean, checked: boolean }
 
 pub function find(records: Records, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeStruct(s) = ty {
@@ -404,15 +399,15 @@ pub function own_checked_enum(e: Enum): Enum {
 }
 
 function layout_error(e: Enum, records: Records): string {
-  if (e.layout == layout_option()) {
-    return option_layout_error(e);
-  }
-  if (e.layout != layout_variant() && e.layout != layout_member()) {
-    return "unknown enum layout";
-  }
-  if (e.layout != layout_member()) {
-    return "";
-  }
+  return match (e.layout) {
+    NoLayout => "unknown enum layout",
+    OwnVariants => "",
+    MemberStructs => members_layout_error(e, records),
+    BuiltinSum => option_layout_error(e),
+  };
+}
+
+function members_layout_error(e: Enum, records: Records): string {
   for v in e.variants {
     let at = records.names.find(v.name);
     if (at < 0) {

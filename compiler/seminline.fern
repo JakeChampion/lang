@@ -1896,7 +1896,7 @@ function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
 
 function member_read(f: ssasem.Func, ins: ssa.SInst): boolean {
   let e = semrecords.find_enum(f.enums, f.values[ins.args[0]]);
-  return e >= 0 && f.enums[e].layout == semrecords.layout_member();
+  return e >= 0 && f.enums[e].layout == semrecords.MemberStructs;
 }
 
 // A spliced callee reads a field of its parameter, and where the caller
@@ -4016,23 +4016,27 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
 function applied(f: ssasem.Func, e: Edits): ssasem.Func {
   let g = f.graph;
   let blocks: ssa.SBlock[] = [];
+  let heads: ssa.SInst[][] = [];
+  for _ in 0..g.blocks.len() {
+    heads = heads.append([]);
+  }
+  for h in e.heads {
+    // A read at entry has no block.
+    if (h.block >= 0) {
+      heads = heads.with(h.block, heads[h.block].append(ssasem.swapped_inst(e.swap, h.ins)));
+    }
+  }
   for bi in 0..g.blocks.len() {
     let b = g.blocks[bi];
-    if (unedited(e, bi, g.entry, b)) {
+    if (heads[bi].len() == 0 && unedited(e, bi, g.entry, b)) {
       blocks = blocks.append(b);
       continue;
-    }
-    let insts: ssa.SInst[] = [];
-    for h in e.heads {
-      if (h.block == bi) {
-        insts = insts.append(ssasem.swapped_inst(e.swap, h.ins));
-      }
     }
     let entry: ssa.SInst[] = [];
     if (bi == g.entry) {
       entry = e.entry;
     }
-    insts = util.append_all(insts, block_insts(b, entry, e.swap));
+    let insts = util.append_all(heads[bi], block_insts(b, entry, e.swap));
     let t = b.term;
     blocks = blocks.append(ssa.SBlock { ...b, insts: insts, term: ssa.STerm { ...t, cond: ssasem.swapped(e.swap, t.cond), value: ssasem.swapped(e.swap, t.value) } });
   }
@@ -4040,15 +4044,11 @@ function applied(f: ssasem.Func, e: Edits): ssasem.Func {
   return ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks, nvals: values.len() }, values: values };
 }
 
-// unedited is true when applied would rebuild block bi as it is.
+// unedited is true when applied would rebuild block bi, which gets no phi, as
+// it is.
 function unedited(e: Edits, bi: i32, entry: i32, b: ssa.SBlock): boolean {
   if (bi == entry && e.entry.len() > 0) {
     return false;
-  }
-  for h in e.heads {
-    if (h.block == bi) {
-      return false;
-    }
   }
   for ins in b.insts {
     if (ins.result >= 0 && ins.result < e.swap.len() && e.swap[ins.result] >= 0) {

@@ -70,6 +70,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<checkpoint>>
 
+<<start>>
+
 <<viewer>>
 ```
 
@@ -586,6 +588,160 @@ pub function open(dir: string): Result[Checkpoint, Error] {
       return Err(Config(e));
     }
   }
+}
+```
+
+### `start`
+
+A program such as an assistant starts each prompt with the same long text. A model needs time to read that text, and the result is always the same. `save_start` writes the cache after that text to the file `start.cache` in the directory of the checkpoint. A program that starts later loads it with `saved_start` and `cache`, which takes less than one second.
+
+The file has the size and the time of the file of the weights, so a cache of different weights is not used. A new file replaces the old file in one step.
+
+```fern
+<<start>>=
+// The name of the file of `save_start`.
+pub const START: string = "start.cache";
+
+const START_KIND: i32 = 827740486;
+
+// The numbers at the start of the file: its kind, the heads of the cache
+// in all blocks, the numbers of a head, the size and the time of the file
+// of the weights, and the number of the tokens.
+const START_HEAD: i32 = 32;
+
+function start_mark(dir: string, m: decoder.Model): Option[i32[]] {
+  let found = match (stat(dir + "/model.gguf")) {
+    Ok(s) => Some(s),
+    Err(_) => match (stat(dir + "/model.safetensors")) {
+      Ok(s) => Some(s),
+      Err(_) => None,
+    },
+  };
+  let Some(w) = found else {
+    return None;
+  };
+  let c = m.config;
+  return Some([START_KIND, c.layers * c.kv_heads, c.head_dim, w.size as i32, (w.size >> 32i64) as i32, w.mtime as i32, (w.mtime >> 32i64) as i32]);
+}
+
+function with_word(own out: u8[], n: i32): u8[] {
+  return out.append(n as u8).append((n >> 8) as u8).append((n >> 16) as u8).append((n >> 24) as u8);
+}
+
+function word_at(bytes: [u8], at: i32): i32 {
+  return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+}
+
+// Writes the first `count` places of each head of `values`.
+function wrote_heads(w: Writer, values: [f32], heads: i32, limit: i32, dim: i32, count: i32): boolean {
+  for head in 0..heads {
+    let from = head * limit * dim;
+    let out: u8[] = [];
+    for i in from..from + count * dim {
+      out = with_word(out, f32_bits(values[i]));
+    }
+    if (w.write_bytes(out).is_err()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Writes the first tokens of the cache `c` of the model of the directory
+// `dir` to its file. `tokens` are those tokens. The result is false when
+// the system does not take the file.
+pub function save_start(dir: string, m: decoder.Model, c: decoder.Cache, tokens: [i32]): boolean {
+  let count = tokens.len();
+  let Some(mark) = start_mark(dir, m) else {
+    return false;
+  };
+  if (count < 1 || count > c.used || start_bytes(m, count) > 2147483647i64) {
+    return false;
+  }
+  let part = dir + "/" + START + ".part";
+  let Ok(w) = open_writer(part) else {
+    return false;
+  };
+  let head: u8[] = [];
+  for n in mark {
+    head = with_word(head, n);
+  }
+  head = with_word(head, count);
+  for id in tokens {
+    head = with_word(head, id);
+  }
+  let heads = m.config.layers * m.config.kv_heads;
+  let dim = m.config.head_dim;
+  let ok = w.write_bytes(head).is_ok() && wrote_heads(w, c.keys, heads, c.limit, dim, count) && wrote_heads(w, c.values, heads, c.limit, dim, count) && w.fsync().is_ok();
+  if (w.close().is_err() || !ok || rename(part, dir + "/" + START).is_err()) {
+    let _ = remove_file(part);
+    return false;
+  }
+  return true;
+}
+
+function start_bytes(m: decoder.Model, count: i32): i64 {
+  let c = m.config;
+  return START_HEAD as i64 + 4i64 * (count as i64) + 8i64 * (count as i64) * ((c.layers * c.kv_heads) as i64) * (c.head_dim as i64);
+}
+
+// The file of `save_start`, which the program maps, and its tokens.
+pub struct Start { file: string, tokens: i32[] }
+
+// The file of `save_start` in the directory `dir`, when it is for the
+// model `m` of that directory.
+pub function saved_start(dir: string, m: decoder.Model): Option[Start] {
+  let Some(mark) = start_mark(dir, m) else {
+    return None;
+  };
+  let mapped = unsafe { map_file_unchecked(dir + "/" + START) };
+  let Ok(file) = mapped else {
+    return None;
+  };
+  let bytes = file.as_bytes();
+  if (bytes.len() < START_HEAD) {
+    return None;
+  }
+  for i in 0..mark.len() {
+    if (word_at(bytes, 4 * i) != mark[i]) {
+      return None;
+    }
+  }
+  let count = word_at(bytes, START_HEAD - 4);
+  if (count < 1 || start_bytes(m, count) != bytes.len() as i64) {
+    return None;
+  }
+  let tokens: i32[] = [];
+  for i in 0..count {
+    tokens = tokens.append(word_at(bytes, START_HEAD + 4 * i));
+  }
+  return Some(Start { file: file, tokens: tokens });
+}
+
+// A cache of the model `m` for `limit` tokens at most that has the first
+// `keep` tokens of the file.
+pub function (s: Start) cache(m: decoder.Model, limit: i32, keep: i32): Result[decoder.Cache, decoder.Error] {
+  let count = s.tokens.len();
+  if (keep > count || keep > limit) {
+    return Err(decoder.BadLimit(limit));
+  }
+  let to = m.cache(limit)?;
+  let bytes = s.file.as_bytes();
+  let dim = m.config.head_dim;
+  let heads = m.config.layers * m.config.kv_heads;
+  let keys = to.keys;
+  let values = to.values;
+  let first = START_HEAD + 4 * count;
+  let second = first + 4 * heads * count * dim;
+  for head in 0..heads {
+    let at = head * limit * dim;
+    let from = 4 * head * count * dim;
+    for i in 0..keep * dim {
+      keys = keys.with(at + i, f32_from_bits(word_at(bytes, first + from + 4 * i)));
+      values = values.with(at + i, f32_from_bits(word_at(bytes, second + from + 4 * i)));
+    }
+  }
+  return Ok(decoder.Cache { limit: limit, used: keep, keys: keys, values: values });
 }
 ```
 

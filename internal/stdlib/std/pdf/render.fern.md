@@ -468,7 +468,7 @@ function numbers_of(d: read.Document, o: pdf.Object): (f64[], i64) {
   if let pdf.List(items) = value {
     cost += items.len() as i64;
     for item in items {
-      let (number, more) = d.resolved_with_cost(item);
+      let (number, more) = d.resolved_within(item, cost);
       out = out.append(read.real(number));
       cost += more;
     }
@@ -533,7 +533,7 @@ function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics
   let out = g;
   let cost = entries.len() as i64;
   for e in entries {
-    if (STATE_KEYS.contains(e.key)) {
+    if (cost <= d.limit as i64 && STATE_KEYS.contains(e.key)) {
       let (value, read_cost) = d.resolved_with_cost(e.value);
       let (next, more) = out.with_entry(d, e.key, value);
       out = next;

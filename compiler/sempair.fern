@@ -878,7 +878,7 @@ function shaped(f: ssasem.Func): boolean {
     return false;
   }
   let e = f.enums[at];
-  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option()) {
+  if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum) {
     return false;
   }
   if (e.views || e.variants.len() == 0 || e.variants.len() > max_variants()) {
@@ -3207,7 +3207,7 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
   let out = util.name_index([]);
   for f in funcs {
     for e in f.enums {
-      if (e.layout != semrecords.layout_member()) {
+      if (e.layout != semrecords.MemberStructs) {
         continue;
       }
       for v in e.variants {

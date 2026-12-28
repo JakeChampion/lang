@@ -370,14 +370,14 @@ func TestSelfHostSandboxUDPOptions(t *testing.T) {
 	} else if runtime.GOARCH != "amd64" {
 		t.Skip("native Linux sandbox execution requires amd64 or arm64")
 	}
-	const source = `function main(): i32 {
-  let socket = udp_bind([127u8, 0u8, 0u8, 1u8], 0);
+	const source = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
+  let socket = udp_open(net.udp_socket(udp_address([127u8, 0u8, 0u8, 1u8], 0)));
   if (socket.fd < 0) { return 1; }
   let gro = tcp_socket_ctl(socket, 10, 1);
   let tos = tcp_socket_ctl(socket, 11, 1);
   tcp_close(socket);
   if (gro != 0 || tos != 0) { return 2; }
-  let ipv6 = udp_bind([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], 0);
+  let ipv6 = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 1u8], 0)));
   if (ipv6.fd < 0) { return 3; }
   let traffic = tcp_socket_ctl(ipv6, 12, 1);
   tcp_close(ipv6);
@@ -405,26 +405,26 @@ func TestSelfHostSandboxMulticastOptions(t *testing.T) {
 	} else if runtime.GOARCH != "amd64" {
 		t.Skip("native Linux sandbox execution requires amd64 or arm64")
 	}
-	const source = `function main(): i32 {
+	const source = e2eharness.UdpImports + e2eharness.UdpCalls + `function main(): i32 {
   let group: u8[] = [224u8, 0u8, 0u8, 251u8];
-  let rx = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
-  let tx = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+  let rx = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
+  let tx = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
   if (rx.fd < 0 || tx.fd < 0) { return 1; }
-  if (udp_multicast(rx, 1, 1, group) != 0) { return 2; }
+  if (udp_done(net.join_group(rx, net.V4(group), 1)) != 0) { return 2; }
   if (tcp_socket_ctl(tx, 17, 1) != 0 || tcp_socket_ctl(tx, 13, 1) != 0 || tcp_socket_ctl(tx, 15, 1) != 0) { return 3; }
-  if (udp_sendto_bytes(tx, group, tcp_local_port(rx), [104u8, 105u8]) != 2) { return 4; }
+  if (udp_count(net.send_to(tx, [104u8, 105u8], udp_address(group, tcp_local_port(rx)))) != 2) { return 4; }
   let buf: u8[] = [0u8, 0u8, 0u8, 0u8];
   let from: u8[] = [0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8];
-  if (udp_recvfrom(rx, buf, from) != 2) { return 5; }
-  if (udp_multicast(rx, 2, 1, group) != 0 || tcp_socket_ctl(tx, 17, 0) != 0) { return 6; }
+  if (udp_count(net.recv_into(rx, buf, from)) != 2) { return 5; }
+  if (udp_done(net.leave_group(rx, net.V4(group), 1)) != 0 || tcp_socket_ctl(tx, 17, 0) != 0) { return 6; }
   tcp_close(tx);
   tcp_close(rx);
-  let v6 = udp_bind([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0);
+  let v6 = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8], 0)));
   if (v6.fd < 0) { return 0; }
   let mdns: u8[] = [255u8, 2u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 251u8];
-  let joined = udp_multicast(v6, 1, 1, mdns);
+  let joined = udp_done(net.join_group(v6, net.V6(mdns), 1));
   let set = tcp_socket_ctl(v6, 18, 1) | tcp_socket_ctl(v6, 14, 1) | tcp_socket_ctl(v6, 16, 1);
-  let left = udp_multicast(v6, 2, 1, mdns);
+  let left = udp_done(net.leave_group(v6, net.V6(mdns), 1));
   tcp_close(v6);
   return if (joined == 0 && set == 0 && left == 0) { 0 } else { 7 };
 }`

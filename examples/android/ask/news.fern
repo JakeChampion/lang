@@ -1,0 +1,114 @@
+// The news of the day for a language model: the events of the page
+// "Current events" of the English Wikipedia, each with the newspaper or
+// the agency that told it.
+//
+// A search for "today's news" gives the home pages of news sites, which
+// have no news in the text of their results.
+import "std/clock";
+import "std/json";
+import "std/string";
+import "std/time";
+import "./websearch";
+
+// The words of a question about the news that do not name a subject. A
+// search such as "news about Lisbon" has a different word, so it is a
+// search of the web.
+const GENERAL: string[] = ["a", "about", "are", "breaking", "current", "daily", "day", "events", "for", "from", "global", "happening", "headline", "headlines", "in", "international", "is", "key", "latest", "main", "major", "me", "news", "now", "of", "on", "recent", "right", "stories", "story", "tell", "the", "today", "todays", "top", "update", "updates", "what", "whats", "world"];
+
+// The words that make a search a question about the news.
+const NEWS: string[] = ["news", "headline", "headlines", "events"];
+
+function is_date(word: string, today: time.Date): boolean {
+  let rest = word;
+  for end in ["st", "nd", "rd", "th"] {
+    rest = rest.strip_suffix(end).unwrap_or(rest);
+  }
+  return rest == today.day.to_string() || word == today.year.to_string() || word == time.month_name(today.month).to_ascii_lower() || word == today.weekday_name().to_ascii_lower();
+}
+
+// Whether `query` asks for the news of the day `today`, with no subject.
+pub function asks(query: string, today: time.Date): boolean {
+  let found = false;
+  let words = query.to_ascii_lower().replace("'", "").replace("’", "").replace(",", " ").replace("?", " ").replace(".", " ").replace("-", " ").replace("!", " ");
+  for word in words.split(" ") {
+    if (word != "" && !GENERAL.contains(word) && !is_date(word, today)) {
+      return false;
+    }
+    found = found || NEWS.contains(word);
+  }
+  return found;
+}
+
+// The address of the events of the day `d`.
+pub function address(d: time.Date): string {
+  return "https://en.wikipedia.org/w/api.php?action=parse&format=json&formatversion=2&prop=text&disablelimitreport=1&page=Portal:Current_events/" + d.year.to_string() + "_" + time.month_name(d.month) + "_" + d.day.to_string();
+}
+
+const SOURCE: string = "<a rel=\"nofollow\" class=\"external text\" href=\"";
+
+// The event of the row `row`, when the row has a source.
+function event_of(row: string): Option[websearch.Found] {
+  let Some((said, source)) = row.split("</li>")[0].split_once(SOURCE) else {
+    return None;
+  };
+  let Some((link, rest)) = source.split_once("\">") else {
+    return None;
+  };
+  let title = websearch.plain(said);
+  if (title == "" || !link.starts_with("https://")) {
+    return None;
+  }
+  let name = websearch.plain(rest.split("</a>")[0]).trim_start_chars("(").trim_end_chars(")");
+  return Some(websearch.Found { title: title, site: name, text: "", link: link.replace("&amp;", "&") });
+}
+
+// The events of the answer `body` of Wikipedia. The page has groups, such
+// as conflicts and sport. The first event of each group comes first.
+pub function events(body: string): websearch.Found[] {
+  let first: websearch.Found[] = [];
+  let more: websearch.Found[] = [];
+  let Ok(doc) = json.parse(body) else {
+    return first;
+  };
+  let Some(json.JString(page)) = json.pointer(doc, "/parse/text") else {
+    return first;
+  };
+  let groups = page.split("<p><b>");
+  for i in 1..groups.len() {
+    let any = false;
+    for row in groups[i].split("<li>") {
+      if let Some(e) = event_of(row) {
+        if (any) {
+          more = more.append(e);
+        } else {
+          first = first.append(e);
+        }
+        any = true;
+      }
+    }
+  }
+  return first.concat(more);
+}
+
+// The events of the day `today` and, when they are few, of the day before.
+// `get` gives the body of a page.
+pub function of_day(today: time.Date, get: (string) => Option[string]): websearch.Found[] {
+  let out = events(get(address(today)).unwrap_or(""));
+  if (out.len() < websearch.MOST) {
+    out = out.concat(events(get(address(today.add_days(-1))).unwrap_or("")));
+  }
+  return out;
+}
+
+// Searches for `query`: the news of the day for a question about it, or
+// else the web.
+pub function search(query: string): Option[websearch.Found[]] {
+  let today = clock.now().to_datetime().date;
+  if (asks(query, today)) {
+    let found = of_day(today, websearch.page_at);
+    if (found.len() > 0) {
+      return Some(found);
+    }
+  }
+  return websearch.search(query);
+}

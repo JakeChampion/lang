@@ -459,10 +459,10 @@ function main(): i32 { clock.sleep_millis(5); return 7; }`,
 		7)
 
 	runCase("udp_sendto",
-		`function main(): i32 {
-  let s: Socket = udp_bind([0u8, 0u8, 0u8, 0u8], 0);
+		e2eharness.UdpImports+e2eharness.UdpCalls+`function main(): i32 {
+  let s: Socket = udp_open(net.udp_socket(udp_address([0u8, 0u8, 0u8, 0u8], 0)));
   if (s.fd < 0) { return 1; }
-  let n: i32 = udp_sendto(s, [127u8, 0u8, 0u8, 1u8], 39518, "abc");
+  let n: i32 = udp_count(net.send_to(s, "abc".bytes(), udp_address([127u8, 0u8, 0u8, 1u8], 39518)));
   if (tcp_close(s) < 0) { return 2; }
   return n;
 }`,

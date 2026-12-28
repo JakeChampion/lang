@@ -1,11 +1,36 @@
 import "std/i32";
 import "std/string";
 import "core/cmp";
+import "std/net";
+import "std/errno";
+
+function udp_address(ip: u8[], port: i32): net.SocketAddr {
+  if (ip.len() == 4) { return net.socket_addr(net.V4(ip), port); }
+  return net.socket_addr(net.V6(ip), port);
+}
+
+function udp_errno(e: net.NetError): i32 {
+  return 0 - errno.to_host(e.errno());
+}
+
+function udp_open(r: Result[Socket, net.NetError]): Socket {
+  match (r) {
+    Ok(s) => { return s; },
+    Err(e) => { unsafe { return __socket_from_fd(udp_errno(e)); } },
+  }
+}
+
+function udp_count(r: Result[i32, net.NetError]): i32 {
+  match (r) {
+    Ok(n) => { return n; },
+    Err(e) => { return udp_errno(e); },
+  }
+}
 
 struct Datagram { data: u8[], from: u8[] }
 
 function recv_into(fd: Socket, d: Datagram): i32 {
-  return udp_recvfrom(fd, d.data, d.from);
+  return udp_count(net.recv_into(fd, d.data, d.from));
 }
 
 function text(b: u8[], n: i32): string {
@@ -20,14 +45,14 @@ function text(b: u8[], n: i32): string {
 
 function main(): i32 {
   let lo: u8[] = [127u8, 0u8, 0u8, 1u8];
-  let u: Socket = udp_bind(lo, 0);
-  print(f"udp_sendto: {udp_sendto(u, lo, tcp_local_port(u), "dgram")}");
+  let u: Socket = udp_open(net.udp_socket(udp_address(lo, 0)));
+  print(f"udp_sendto: {udp_count(net.send_to(u, "dgram".bytes(), udp_address(lo, tcp_local_port(u))))}");
   let dbuf: u8[] = __alloc_u8(16);
   let from: u8[] = __alloc_u8(19);
   let data_alias: u8[] = dbuf;
   let from_alias: u8[] = from;
   let d: Datagram = Datagram { data: dbuf, from: from };
-  let n: i32 = udp_recvfrom(u, dbuf, from);
+  let n: i32 = udp_count(net.recv_into(u, dbuf, from));
   print(f"udp_recvfrom: {text(dbuf, n)} family {from[0]} addr {from[1]}.{from[2]}.{from[3]}.{from[4]}");
   print(f"aliases: {text(data_alias, n)} family {from_alias[0]} addr {from_alias[1]}.{from_alias[2]}.{from_alias[3]}.{from_alias[4]}");
   print(f"fields: {text(d.data, n)} family {d.from[0]}");
@@ -35,7 +60,7 @@ function main(): i32 {
   let fresh: Datagram = Datagram { data: __alloc_u8(16), from: __alloc_u8(19) };
   let kept: u8[] = fresh.data;
   let kept_from: u8[] = fresh.from;
-  print(f"udp_sendto: {udp_sendto(u, lo, tcp_local_port(u), "again")}");
+  print(f"udp_sendto: {udp_count(net.send_to(u, "again".bytes(), udp_address(lo, tcp_local_port(u))))}");
   n = recv_into(u, fresh);
   print(f"through fields: {text(fresh.data, n)} kept {text(kept, n)} family {kept_from[0]} addr {kept_from[1]}");
   print(f"first datagram untouched: {text(dbuf, 5)} {text(data_alias, 5)}");

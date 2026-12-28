@@ -84,16 +84,34 @@ pub function inner_prod(x: [f32], xa: i32, y: [f32], ya: i32, n: i32): f32 {
   return s;
 }
 
+// `inner_prod` at the offsets `ya` to `ya + 3` of `y`. Each lane adds its
+// products in the order of `inner_prod`, so the results are the same.
+function inner_prod4(x: [f32], xa: i32, y: [f32], ya: i32, n: i32): f32x4 {
+  let s = __f32x4_splat(0.0f32);
+  for i in 0..n {
+    s += __f32x4_splat(x[xa + i]) * __f32x4_load_view(y, ya + i);
+  }
+  return s;
+}
+
 pub struct Xcorr { xcorr: f32[], max: f32 }
 
 // The correlation of `x` with `y` at each lag below `max_pitch`, and the
 // largest of them, which is at least 1.
 pub function pitch_xcorr(x: [f32], xa: i32, y: [f32], ya: i32, len: i32, max_pitch: i32): Xcorr {
   let xcorr: f32[] = [];
+  let i = 0;
+  while (i + 4 <= max_pitch) {
+    let s = inner_prod4(x, xa, y, ya + i, len);
+    xcorr = xcorr.append(__f32x4_lane(s, 0)).append(__f32x4_lane(s, 1)).append(__f32x4_lane(s, 2)).append(__f32x4_lane(s, 3));
+    i += 4;
+  }
+  while (i < max_pitch) {
+    xcorr = xcorr.append(inner_prod(x, xa, y, ya + i, len));
+    i += 1;
+  }
   let max = 1.0f32;
-  for i in 0..max_pitch {
-    let s = inner_prod(x, xa, y, ya + i, len);
-    xcorr = xcorr.append(s);
+  for s in xcorr {
     if (s > max) {
       max = s;
     }

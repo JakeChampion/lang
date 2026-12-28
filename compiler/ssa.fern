@@ -12244,7 +12244,9 @@ function narrow_shift_candidate(ins: SInst, imm: Imms): boolean {
     && (ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
 }
 
-pub struct DefSites { block: i32[], at: i32[] }
+// The block position and the index of the definition of each value, and the
+// position of each block by its id.
+pub struct DefSites { block: i32[], at: i32[], pos: i32[] }
 
 pub function def_sites_of(f: SFunc): DefSites {
   let blk = util.minus_ones(f.nvals);
@@ -12258,7 +12260,7 @@ pub function def_sites_of(f: SFunc): DefSites {
       }
     }
   }
-  return DefSites { block: blk, at: at };
+  return DefSites { block: blk, at: at, pos: block_positions(f) };
 }
 
 // The fixed point, or [] when 64 rounds do not settle it.

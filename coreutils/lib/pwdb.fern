@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/identity";
 
 pub struct User { name: string, uid: i64, gid: i64, gecos: string, dir: string, shell: string }
 
@@ -368,8 +369,8 @@ pub function contains_gid(gids: i64[], gid: i64): boolean {
 }
 
 pub function process_groups(): i64[] {
-  let out: i64[] = [getegid() as i64];
-  let gs = getgroups();
+  let out: i64[] = [identity.effective_group() as i64];
+  let gs = identity.groups();
   let i = 0;
   while (i < gs.len()) {
     if (!contains_gid(out, gs[i])) {

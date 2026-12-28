@@ -2802,13 +2802,13 @@ function main(): i32 {
     }
     return acc % 101;
 }`},
-	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `
+	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/identity";
 function queries(): i32 {
     let n: i32 = 0;
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (hostname().len() > 0) { n = n + 2; }
     if (cpu_count() > 0) { n = n + 4; }
-    if ((geteuid() as i64) >= 0) { n = n + 8; }
+    if ((identity.effective_user() as i64) >= 0) { n = n + 8; }
     if (uname_field(0).len() > 0) { n = n + 16; }
     if (isatty(1) || !isatty(1)) { n = n + 32; }
     let old: i32 = umask(18);
@@ -2939,7 +2939,8 @@ function main(): i32 {
     return total;
 }
 `},
-	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/signal";
+	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
+import "std/signal";
 
 function signals(): i32 {
     let n: i32 = 0;
@@ -2949,9 +2950,9 @@ function signals(): i32 {
     let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }
     if (priority() > -21) { n = n + 1; }
-    let gs: i64[] = getgroups();
+    let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
-    match (setgroups(gs)) {
+    match (identity.set_groups(gs)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -2970,7 +2971,7 @@ function signals(): i32 {
 }
 function main(): i32 { return signals(); }
 `},
-	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `
+	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
 function sockets(): i32 {
     let n: i32 = 0;
     let listener: Socket = tcp_listen(0);
@@ -2990,11 +2991,11 @@ function sockets(): i32 {
         if (tcp_close(listener) >= 0) { n = n + 1; }
     }
     sync();
-    match (setuid(0i64)) {
+    match (identity.set_user(0i64)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    match (setgid(0i64)) {
+    match (identity.set_group(0i64)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -3144,7 +3145,7 @@ function main(): i32 {
     return (tally() + k + rebound()) % 100;
 }
 `},
-	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `
+	{name: "os-floor-fresh-results-are-freed", atLeast: 3, want: "57|", nativeOnly: true, src: `import "std/identity";
 import "std/rand";
 function leaves(dir: string, p: string): i32 {
     let n: i32 = 0;
@@ -3204,7 +3205,7 @@ function each(dir: string): i32 {
     let rb: u8[] = rand.bytes(24);
     n = n + rb.len();
     if (cpu_count() >= 0) { n = n + 1; }
-    let gs: i64[] = getgroups();
+    let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
     let r: ProcessResult = subprocess("echo", ["hi", "there"], "");
     n = n + r.exit_code + r.stdout.len() + r.stderr.len();

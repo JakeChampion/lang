@@ -1,3 +1,4 @@
+import "std/identity";
 import "std/i32";
 import "std/i64";
 import "std/u32";
@@ -54,7 +55,7 @@ function main(): i32 {
   perm("chmod stat", stat(d + "/run.sh"));
   done("chmod_at", chmod_at(d + "/run.sh", 448, true));
   perm("chmod_at stat", stat(d + "/run.sh"));
-  done("chown_at", chown_at(d + "/run.sh", geteuid() as i32, getegid() as i32, true));
+  done("chown_at", chown_at(d + "/run.sh", identity.effective_user() as i32, identity.effective_group() as i32, true));
   done("mknod fifo", mknod(d + "/fifo", 4516, 0, 0));
   perm("fifo stat", lstat(d + "/fifo"));
   sync();
@@ -82,7 +83,7 @@ function main(): i32 {
       done("dir access", dir.access("f", 4));
       done("dir chmod", dir.chmod("f", 416, true));
       perm("dir chmod stat", dir.stat("f"));
-      done("dir chown", dir.chown("f", geteuid() as i32, getegid() as i32, true));
+      done("dir chown", dir.chown("f", identity.effective_user() as i32, identity.effective_group() as i32, true));
       match (dir.open_dir("sub")) {
         Ok(sub) => {
           match (sub.entries()) {
@@ -134,10 +135,10 @@ function main(): i32 {
     Ok(_) => { print("open_dir missing: ok"); },
     Err(e) => { print("open_dir missing: " + kind(e)); }
   }
-  print(f"ids: {geteuid()} {getegid()} {getuid()} {getgid()} groups={getgroups().len()}");
-  done("setuid", setuid(geteuid() as i64));
-  done("setgid", setgid(getegid() as i64));
-  done("setgroups", setgroups(getgroups()));
+  print(f"ids: {identity.effective_user()} {identity.effective_group()} {identity.user()} {identity.group()} groups={identity.groups().len()}");
+  done("setuid", identity.set_user(identity.effective_user() as i64));
+  done("setgid", identity.set_group(identity.effective_group() as i64));
+  done("setgroups", identity.set_groups(identity.groups()));
   print("uname: " + uname_field(0));
   print(f"cpu_count>0: {cpu_count() > 0}");
   print("hostname: " + hostname());

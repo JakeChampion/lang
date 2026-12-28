@@ -4,6 +4,7 @@ import "core/cmp";
 import "std/array";
 import "std/errno";
 import "std/glob";
+import "std/identity";
 import "std/io";
 import "std/io_buffered";
 import "std/option";
@@ -1020,7 +1021,7 @@ pub function global_path(): string {
   let home = env("HOME");
   if (target_os() != "wasi") {
     if (home.is_none()) {
-      if let Some(user) = pwdb.user_by_uid(getuid() as i64) {
+      if let Some(user) = pwdb.user_by_uid(identity.user() as i64) {
         home = Some(user.dir);
       }
     }

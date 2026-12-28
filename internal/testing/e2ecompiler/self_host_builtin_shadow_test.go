@@ -81,7 +81,7 @@ func TestSelfHostImportedVariantKeepsBuiltinType(t *testing.T) {
 			"pub function fd_of(s: Socket): i32 { return s.fd; }\n",
 		"main.fern": "import \"./lib\";\n" +
 			"function width(s: Socket): i32 { return lib.fd_of(s); }\n" +
-			"function main(): i32 {\n  let s: Socket = udp_bind([127u8, 0u8, 0u8, 1u8], 0);\n  let n: i32 = width(s) + lib.code(lib.fault(2));\n  tcp_close(s);\n  return n - n;\n}\n",
+			"function main(): i32 {\n  let s: Socket = tcp_listen(0);\n  let n: i32 = width(s) + lib.code(lib.fault(2));\n  tcp_close(s);\n  return n - n;\n}\n",
 	}
 	for name, src := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {

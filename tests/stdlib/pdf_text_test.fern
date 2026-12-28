@@ -271,8 +271,6 @@ function test_hostile(): test.TestOutcome {
   ]);
 }
 
-// Opens the bytes and reads the text of its first pages. A file of any
-// bytes must give a result.
 // A page that shows one letter in each of 20 fonts, and then `z`. Each
 // font is an object with the keys `keys`.
 function many_fonts(keys: string): Made {
@@ -323,6 +321,21 @@ function test_read_budget(): test.TestOutcome {
   ]);
 }
 
+// One array that refers 20000 times to an object of 200000 bytes. The
+// module reads the object one time, and then the budget has its end.
+function test_many_references(): test.TestOutcome {
+  let refs = "[" + "20 0 R ".repeat(20000) + "]";
+  let far = "[" + " ".repeat(200000) + "]";
+  let widths = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf (a) Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /Widths " + refs + " >>");
+  let filters = one_page("/Font << /F1 5 0 R >> /XObject << /X 6 0 R >>", "/X Do BT /F1 10 Tf (a) Tj ET").object(5, HELVETICA).stream(6, "/Subtype /Form /Filter " + refs, "");
+  return all_of([
+    test.assert_eq(text_with(widths.object(20, far), 150000).len() <= 1, true),
+    test.assert_eq(text_with(filters.object(20, far), 150000), ""),
+  ]);
+}
+
+// Opens the bytes and reads the text of its first pages. A file of any
+// bytes must give a result.
 function check_text(bytes: u8[]): test.TestOutcome {
   if let Ok(d) = read.open_with(bytes, read.Options { ...read.options(), limit: 65536 }) {
     let known = text.fonts();
@@ -375,6 +388,7 @@ function main(): i32 {
   r = r.it("an inline image", test_inline_image);
   r = r.it("content that is made to cost much", test_hostile);
   r = r.it("the budget of a read", test_read_budget);
+  r = r.it("many references in one array", test_many_references);
   r = r.it("the fonts of a page stay for the next page", test_known_fonts);
   let seeds = [
     (one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf [(He) -300 (llo)] TJ T* (a) ' ET q 1 0 0 1 5 5 cm /X Do Q").object(5, HELVETICA).text + "trailer\n<< /Root 1 0 R >>\n").bytes(),

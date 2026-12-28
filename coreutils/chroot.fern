@@ -1,4 +1,5 @@
 import "std/errno";
+import "std/identity";
 import "./lib/gnu";
 import "./lib/owner";
 import "./lib/pwdb";
@@ -314,13 +315,13 @@ function groups_from_passwd(db: owner.Db, ids: Ids, prior: Supp, report: boolean
 
 function apply(ids: Ids, supp: Supp, has_groups: boolean): void {
   if (is_set(ids.uid) || has_groups) {
-    must(setgroups(supp.gids), "failed to set supplemental groups");
+    must(identity.set_groups(supp.gids), "failed to set supplemental groups");
   }
   if (is_set(ids.gid)) {
-    must(setgid(ids.gid), "failed to set group-ID");
+    must(identity.set_group(ids.gid), "failed to set group-ID");
   }
   if (is_set(ids.uid)) {
-    must(setuid(ids.uid), "failed to set user-ID");
+    must(identity.set_user(ids.uid), "failed to set user-ID");
   }
 }
 
