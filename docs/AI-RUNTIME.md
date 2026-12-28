@@ -767,7 +767,7 @@ On the x86-64 container of 4 processors, on 2026-12-28, for
 | --- | --- | --- | --- | --- |
 | BF16 matrices in Fern code on one processor | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
 | The kernel `__bf16_rows` | 2.7 s | 513 tokens/s | 79 tokens/s | 623 MB |
-| 64 rows of attention together, and the loops of #21495 | 1.8 s | 513 tokens/s | 79 tokens/s | 625 MB |
+| 64 rows of attention together, and the loops of #21495 | 1.8 s | 551 tokens/s | 86 tokens/s | 627 MB |
 
 The answer has the tokens of the reference with each. The last form takes
 5.3 s on one processor of that container, 3.0 s on two, and 1.8 s on four.
