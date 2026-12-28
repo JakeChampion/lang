@@ -962,8 +962,7 @@ function apply(own s: App, e: board.Effect): App {
       return pressed_times(s, n, KEY_UP, KEY_DOWN);
     },
     board.Erase => {
-      // The key removes a whole emoji, and `ime.delete` can cut one.
-      let sent = ime.key(s.ctx, KEYS, ime.KEY_DELETE);
+      let sent = ime.erase(s.ctx, KEYS);
       return s;
     },
     board.Keep(kept) => {
