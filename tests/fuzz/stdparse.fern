@@ -2067,11 +2067,101 @@ function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.O
   return if (a == b) { "same" } else { "differs" };
 }
 
+// The text of an input in parts. A byte whose two high bits are set
+// changes what comes next and gives no character. Its two low bits select
+// a box, a space after each character, the start of the parts in which no
+// line ends, or their end. `wholes` gets the bounds of those parts.
+struct TypesetMixed { text: typeset.Text, wholes: i32[] }
+
+function typeset_mixed(raw: u8[]): TypesetMixed {
+  let picks = TYPESET_PICKS.as_bytes();
+  let t = typeset.text();
+  let wholes: i32[] = [];
+  let part = __alloc_u8(0);
+  let on = false;
+  for i in 1..raw.len() + 1 {
+    if (i < raw.len() && (raw[i] as i32 & 0xc0) != 0xc0) {
+      let v = raw[i] as i32 & 63;
+      part = if (v == 63) { part.append(0xc2u8).append(0xadu8) } else { part.append(picks[v]) };
+      continue;
+    }
+    let from = t.text.len();
+    t = t.add(text_of(part), 0);
+    part = __alloc_u8(0);
+    if (on && t.text.len() > from) {
+      wholes = wholes.append(from).append(t.text.len());
+    }
+    if (i == raw.len()) {
+      break;
+    }
+    let pick = raw[i] as i32 & 3;
+    if (pick == 0) {
+      t = t.add_box(0, 100 * (raw[i] as i32 >> 2 & 15), 3000, 100);
+    } else if (pick == 1) {
+      t = t.spaced(60 * ((raw[i] as i32 >> 2 & 3) - 1));
+    } else {
+      on = pick == 2;
+      t = t.joined(on);
+    }
+  }
+  return TypesetMixed { text: t, wholes: wholes };
+}
+
+// `true` when the line `l` starts in one of the parts with the bounds
+// `wholes`, after a character that does not end a line.
+function typeset_splits(text: string, wholes: i32[], l: typeset.Line): boolean {
+  for k in 0..wholes.len() / 2 {
+    if (l.from > wholes[2 * k] && l.from < wholes[2 * k + 1]) {
+      return text.as_bytes()[l.from - 1] != 10u8;
+    }
+  }
+  return false;
+}
+
+// The count of the boxes of the glyphs `g` of the line `l`, or -1 when a
+// glyph is not in the text of the line.
+function typeset_boxes(g: typeset.Glyphs, l: typeset.Line): i32 {
+  let boxes = 0;
+  for k in 0..g.glyphs.len() {
+    boxes += if (g.glyphs[k] < 0) { 1 } else { 0 };
+    if (g.offsets[k] < l.from || g.offsets[k] > l.to) {
+      return -1;
+    }
+  }
+  return boxes;
+}
+
+// `holds` when the lines of a text with boxes, spaces after the
+// characters and parts in which no line ends are in the order of the
+// text. No line starts in a part in which no line ends, unless a line
+// feed is before it. A line with a box is as high as the box, and each
+// glyph is in its line.
+function typeset_objects(raw: u8[], faces: typeset.Face[], o: typeset.Options, width: i32): string {
+  let m = typeset_mixed(raw);
+  let p = typeset.prepare(m.text, faces, o);
+  let before = 0;
+  for l in p.lines([width]) {
+    let boxes = typeset_boxes(p.glyphs(l), l);
+    if (boxes < 0) {
+      return "strays";
+    }
+    if (l.from < before || l.to < l.from || l.to > p.text.text.len() || boxes > 0 && l.ascent < 3000) {
+      return "broken";
+    }
+    if (typeset_splits(p.text.text, m.wholes, l)) {
+      return "splits";
+    }
+    before = l.to;
+  }
+  return "holds";
+}
+
 // The first byte gives the width of the lines and the options, and each
 // other byte gives a character of `TYPESET_PICKS`. The summary has the
 // bounds, the width and the count of the glyphs of each line. Then it has
 // the result of typeset_directions for that text, and for the text with
-// Hebrew letters, in which each script has its face.
+// Hebrew letters, in which each script has its face. Last, it has the
+// result of typeset_objects.
 function typeset_summary(raw: u8[]): string {
   if (raw.len() == 0) {
     return "typeset none";
@@ -2090,7 +2180,7 @@ function typeset_summary(raw: u8[]): string {
   let faces = [typeset.face(font, "latn", 1000 * scale), typeset.face(font, "hebr", 1000 * scale)];
   let p = typeset.prepare(typeset.text().add(text, 0), faces, o);
   let mixed = typeset.text().add_scripts(typeset_text(raw, true), faces, 0);
-  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width);
+  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width) + " objects-" + typeset_objects(raw, faces, o, width);
 }
 
 function main(): i32 {
