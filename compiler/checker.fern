@@ -16325,8 +16325,7 @@ function block_tail_arm_type(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): t
   return t_unknown("value block tail");
 }
 
-function mx_body_result_types(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  let out: typeinfo.Type[] = [];
+function with_body_types(own out: typeinfo.Type[], body: ast.Stmt[], dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
   if (!mx_branch_yields(body)) {
     return out;
   }
@@ -16336,23 +16335,13 @@ function mx_body_result_types(body: ast.Stmt[], dest: typeinfo.Type, s: Scope): 
     cur = bind_stmt(body[i], cur);
     i += 1;
   }
-  match (body[i]) {
-    ast.StmtReturn(r) => {
-      if let Some(inner) = nested_branch_value(r.value) {
-        return mx_body_result_types(inner.body, dest, lambda_body_scope(inner, cur));
-      }
-      return out.append(mx_arm_result_type(r.value, dest, cur));
-    },
-    ast.StmtIf(f) => {
-      return mx_if_branch_types(f, dest, cur);
-    },
-    ast.StmtMatch(m) => {
-      return mx_match_arm_types(m, dest, cur, check_expr(m.scrutinee, cur));
-    },
-    _ => {
-      return out;
+  if let ast.StmtReturn(r) = body[i] {
+    if let Some(inner) = nested_branch_value(r.value) {
+      return with_body_types(out, inner.body, dest, lambda_body_scope(inner, cur));
     }
+    return out.append(mx_arm_result_type(r.value, dest, cur));
   }
+  return with_branch_types(out, body[i], dest, cur);
 }
 
 function mx_body_result_exprs(body: ast.Stmt[]): ast.Expr[] {
@@ -16406,39 +16395,28 @@ function nested_branch_value(e: ast.Expr): Option[ast.ExprLambda] {
   return None;
 }
 
-function mx_match_arm_types(m: ast.StmtMatch, dest: typeinfo.Type, s: Scope, whole: typeinfo.Type): typeinfo.Type[] {
-  let out: typeinfo.Type[] = [];
-  for arm in m.arms {
-    let armScope = annotate_arm_scope(arm, s, whole);
-    for ty in mx_body_result_types(arm.body, dest, armScope) {
-      out = out.append(ty);
-    }
-  }
-  return out;
-}
-
 // mx_branch_types are the types of the values that the `if` or the `match`
 // st gives, each at the destination type dest.
 function mx_branch_types(st: ast.Stmt, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  match (st) {
-    ast.StmtIf(f) => {
-      return mx_if_branch_types(f, dest, s);
-    },
-    ast.StmtMatch(m) => {
-      return mx_match_arm_types(m, dest, s, check_expr(m.scrutinee, s));
-    },
-    _ => {
-      return [];
-    }
-  }
+  return with_branch_types([], st, dest, s);
 }
 
-function mx_if_branch_types(f: ast.StmtIf, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
-  let out = mx_body_result_types(f.then_body, dest, s);
-  for ty in mx_body_result_types(f.else_body, dest, s) {
-    out = out.append(ty);
+function with_branch_types(own out: typeinfo.Type[], st: ast.Stmt, dest: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  match (st) {
+    ast.StmtIf(f) => {
+      return with_body_types(with_body_types(out, f.then_body, dest, s), f.else_body, dest, s);
+    },
+    ast.StmtMatch(m) => {
+      let whole = check_expr(m.scrutinee, s);
+      for arm in m.arms {
+        out = with_body_types(out, arm.body, dest, annotate_arm_scope(arm, s, whole));
+      }
+      return out;
+    },
+    _ => {
+      return out;
+    }
   }
-  return out;
 }
 
 function mx_call(c: ast.ExprCall, want: typeinfo.Type, s: Scope, unions: UnionSig[], enums: parser.EnumDecl[]): util.Diag[] {
@@ -16492,7 +16470,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
     match (lm.body[0]) {
       ast.StmtMatch(m) => {
         let whole = check_expr(m.scrutinee, s);
-        let mts = mx_match_arm_types(m, want, s, whole);
+        let mts = mx_branch_types(lm.body[0], want, s);
         let enum_match = false;
         if let typeinfo.TypeUnion(_) = whole {
           enum_match = true;
@@ -16511,7 +16489,7 @@ function mx_iife_arms(c: ast.ExprCall, lm: ast.ExprLambda, want: typeinfo.Type, 
         out = util.append_diags(out, vb_pinned_ranges(mts, arms, s));
       },
       ast.StmtIf(f) => {
-        let fts = mx_if_branch_types(f, want, s);
+        let fts = mx_branch_types(lm.body[0], want, s);
         let settled = mx_arm_types(fts, arms, want, s);
         out = util.append_diags(out, mx_sibling_ranges(fts, settled, arms, want, s));
         if (lm.origin == parser.ORIGIN_IF_EXPR && f.sugar.lits.len() == 0) {
@@ -40060,6 +40038,11 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
       }
       let rt = ow_stmts(f.then_body, rc.moved, ctx);
       let re = ow_stmts(f.else_body, rc.moved, ctx);
+      let diags = util.append_diags(util.append_diags(rc.diags, rt.diags), re.diags);
+      // With no move to settle, no branch needs the test of its end.
+      if (rc.moved.len() == 0 && rt.moved.len() == 0 && re.moved.len() == 0) {
+        return OwnWalk { moved: [], diags: diags };
+      }
       let then_on = !ow_block_diverges(f.then_body, ctx.noret);
       let else_on = f.else_body.len() == 0 || !ow_block_diverges(f.else_body, ctx.noret);
       // The parser uses constant tests for the first lowered tuple arm.
@@ -40071,7 +40054,7 @@ function ow_stmt(st: ast.Stmt, moved: MovedEntry[], ctx: OwnCtx): OwnWalk {
         }
       }
       let m = ow_settle(rc.moved, [rt.moved, re.moved], [then_on, else_on]);
-      return OwnWalk { moved: m, diags: util.append_diags(util.append_diags(rc.diags, rt.diags), re.diags) };
+      return OwnWalk { moved: m, diags: diags };
     },
     ast.StmtWhile(w) => {
       let rc = ru_expr(w.cond, ow_loop_entry(moved, w.body, ctx), ctx);

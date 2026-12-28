@@ -169,6 +169,25 @@ func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a match value with N literal arms must grow with N, not
+// with the square of N. The arms become one chain of nested branches.
+func TestSelfHostLiteralArmsCompileInLinearTime(t *testing.T) {
+	program := func(arms int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction pick(k: i32): i32 {\n  return match (k) {\n")
+		for i := range arms {
+			fmt.Fprintf(&b, "    %d => %d,\n", i, i*7)
+		}
+		b.WriteString("    _ => 1\n  };\n}\nfunction main(): i32 {\n  return pick(args().len()) % 100;\n}\n")
+		return b.String()
+	}
+	const arms = 1000
+	short, long := compileGrowth(t, program, arms)
+	if long > 8*short {
+		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
