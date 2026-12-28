@@ -13488,6 +13488,12 @@ function value_text(v: Value): string {
       let text = t.v;
       return text;
     },
+    VFloat(f) => {
+      return f.v.to_string();
+    },
+    VFloat32(f) => {
+      return (f.v as f32).to_string();
+    },
     VArr(a) => {
       return "[" + values_text(arr_els(a)) + "]";
     },
