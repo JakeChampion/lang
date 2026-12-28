@@ -117,6 +117,7 @@ struct State {
   range_proofs: boolean,
   carried: Cell[CarriedMemo],
   dyn_met: Cell[string[]],
+  dyn_found: Cell[DynMemo],
 }
 
 // Value `id` is the bits at `shift` of `word`, a shared word of a variant.
@@ -6468,8 +6469,9 @@ function refuse(why: string): Produced {
 // What a body takes from the options of the build and from the module.
 // plain has the receivers of each `drop`, and the enums that a `dyn` value can
 // hold, as far as the build knows. dyn_met gets each enum outside plain that a
-// body found in a `dyn` type.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, carried: Cell[CarriedMemo], dyn_met: Cell[string[]] }
+// body found in a `dyn` type. carried and dyn_found keep the answers of
+// searches that each body can ask.
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, carried: Cell[CarriedMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
 
 function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[]): Layout {
   let finalized: string[] = [];
@@ -6480,7 +6482,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   }
   let none: string[] = [];
   let carried = cell_new(CarriedMemo { owners: util.name_index(none), rows: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), carried: carried, dyn_met: cell_new(none) };
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), carried: carried, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), concretes: [] }) };
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -6556,7 +6558,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried, dyn_met: m.layout.dyn_met,
+    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
   };
 }
 
@@ -7881,7 +7883,23 @@ function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
   return r;
 }
 
+// The concrete types of each `dyn` type that a body of the module met, by its
+// spelling.
+struct DynMemo { types: util.NameIndex, concretes: typeinfo.Type[][] }
+
 function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
+  let key = typeinfo.spelling(t);
+  let memo = s.dyn_found.get();
+  let at = memo.types.find(key);
+  if (at >= 0) {
+    return memo.concretes[at];
+  }
+  let found = dyn_concretes_of(t, s);
+  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), concretes: memo.concretes.append(found) });
+  return found;
+}
+
+function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   for n in dyn_impl_names(t, s.impls) {
     if (n == "string") {
