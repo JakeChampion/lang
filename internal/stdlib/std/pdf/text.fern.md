@@ -500,22 +500,6 @@ function name_of(o: pdf.Object): string {
   return "";
 }
 
-// The number of the objects in `o`, with `o`.
-function weight(o: pdf.Object): i64 {
-  let total = 1i64;
-  if let pdf.List(items) = o {
-    for item in items {
-      total += weight(item);
-    }
-  }
-  if let pdf.Dict(entries) = o {
-    for e in entries {
-      total += weight(e.value);
-    }
-  }
-  return total;
-}
-
 // The base font name `name` with no subset tag: the six letters and the
 // `+` before the name.
 function family(name: string): string {
@@ -774,7 +758,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
 
 // The font of the dictionary `dict`, and `budget` less the work.
 function font_of(d: read.Document, dict: pdf.Object, budget: i64): (Font, i64) {
-  let (chars, left) = chars_in(d, dict, budget - weight(dict));
+  let (chars, left) = chars_in(d, dict, budget - read.weight(dict));
   if (name_of(read.get(dict, "Subtype")) == "Type0") {
     return (composite(d, dict, chars, left), left);
   }
@@ -1083,14 +1067,6 @@ function scope_of(d: read.Document, resources: pdf.Object): Scope {
   return Scope { resources: resources, fonts: d.get(resources, "Font"), objects: d.get(resources, "XObject"), names: [], slots: [] };
 }
 
-// The number of the entries of the dictionary `o`.
-function entries(o: pdf.Object): i64 {
-  if let pdf.Dict(all) = o {
-    return all.len() as i64;
-  }
-  return 0i64;
-}
-
 // The object number of the reference `o`, or -1.
 function number_of(o: pdf.Object): i32 {
   if let pdf.Ref(number) = o {
@@ -1115,7 +1091,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   let pdf.Dict(_) = dict else {
     return (r, 0);
   };
-  let (font, left) = font_of(d, dict, r.budget - entries(r.scope.fonts));
+  let (font, left) = font_of(d, dict, r.budget - read.entry_count(r.scope.fonts));
   let slot = r.known.fonts.len();
   return (Run { ...r, known: Fonts { numbers: r.known.numbers.append(number), fonts: r.known.fonts.append(font) }, budget: left }, slot);
 }
@@ -1335,7 +1311,7 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
     return r;
   };
   let dict = d.object(number);
-  let cost = PAINT + entries(r.scope.objects) + weight(dict);
+  let cost = PAINT + read.entry_count(r.scope.objects) + read.weight(dict);
   let spent = Run { ...r, budget: r.budget - cost };
   if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS || !d.is_stream(number)) {
     return spent;

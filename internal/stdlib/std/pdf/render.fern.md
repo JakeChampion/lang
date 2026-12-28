@@ -26,7 +26,9 @@ This module paints paths. It does not paint text, images, shadings or patterns: 
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
-- The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask, and each `Do` uses 1024. The picture then has the paints before that point.
+- The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
+- The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` and each read of a colour space uses 1024. Each read of a named resource also uses the count of the entries of its dictionary and the count of the objects in the resource. The budget does not count the bytes of each indirect object that the module reads: #21523 has that part.
+- Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
 
@@ -376,13 +378,14 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): Space {
 }
 
 // The space that the content names `name`, with the `ColorSpace` part
-// `spaces` of the resources.
-function space_named(d: read.Document, spaces: pdf.Object, name: string): Space {
+// `spaces` of the resources, and the cost of the read.
+function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space, i64) {
   let known = family(name);
   if (known.kind != UNKNOWN) {
-    return known;
+    return (known, 0i64);
   }
-  return space_in(d, read.get(spaces, name), 0);
+  let value = d.resolved(read.get(spaces, name));
+  return (space_in(d, value, 0), SPACE + read.entry_count(spaces) + read.weight(value));
 }
 ```
 
@@ -465,16 +468,25 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
   return g;
 }
 
-// `g` with each key of the graphics state dictionary `dict`.
-function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): Graphics {
+// The keys of a graphics state dictionary that the module reads.
+const STATE_KEYS: string[] = ["LW", "LC", "LJ", "ML", "CA", "ca", "D"];
+
+// `g` with each key of the graphics state dictionary `dict` that the
+// module reads, and the cost of the read.
+function (g: Graphics) with_state(d: read.Document, dict: pdf.Object): (Graphics, i64) {
   let pdf.Dict(entries) = dict else {
-    return g;
+    return (g, 1i64);
   };
   let out = g;
+  let cost = read.weight(dict);
   for e in entries {
-    out = out.with_entry(d, e.key, d.resolved(e.value));
+    if (STATE_KEYS.contains(e.key)) {
+      let value = d.resolved(e.value);
+      cost += read.weight(value);
+      out = out.with_entry(d, e.key, value);
+    }
   }
-  return out;
+  return (out, cost);
 }
 
 // The pen of `g` for a stroke. A pen with the width 0 gets the width of
@@ -591,6 +603,13 @@ function cost_of(m: vector.Mask): i64 {
   return m.width as i64 * (m.height as i64) / 16i64 + 1i64;
 }
 
+// The part of the budget that each edge of a stroke uses.
+const EDGE: i64 = 16i64;
+
+// The part of the budget that each read of a colour space uses, with the
+// size of its object.
+const SPACE: i64 = 1024i64;
+
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget } = r;
@@ -620,9 +639,11 @@ function (own r: Run) stroked(path: vector.Path): Run {
   if (r.g.stroke.none || r.g.stroke_alpha == 0) {
     return r;
   }
-  let m = vector.stroke(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h));
+  let most = if (r.budget / EDGE < vector.MAX_EDGES as i64) { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
+  let (m, made) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most);
   let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
-  return r.paint(m, c, alpha);
+  let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 };
+  return spent.paint(m, c, alpha);
 }
 
 // `r` with a clip that has only the pixels in `path`, whose points are
@@ -691,7 +712,8 @@ const SAVED: i32 = 256;
 // The most forms in a form.
 const FORMS: i32 = 16;
 
-// The part of the budget that each `Do` uses.
+// The part of the budget that each `Do` uses, with the size of its
+// object.
 const PAINT: i64 = 1024i64;
 
 // The numbers of the operands of `op`, and true when an operand is a
@@ -742,8 +764,8 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
   if (name == "cs" || name == "CS") {
-    let s = space_named(d, r.scope.spaces, name_of(op.operands[0]));
-    return Run { ...r, g: r.g.colored(stroke, s, first_in(s)) };
+    let (s, cost) = space_named(d, r.scope.spaces, name_of(op.operands[0]));
+    return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
   }
   if (NUMBERS.contains(name)) {
     let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
@@ -803,11 +825,12 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
 
 // `r` after `Do` paints the external object `name`.
 function (own r: Run) painted_object(d: read.Document, name: string): Run {
-  let spent = Run { ...r, budget: r.budget - PAINT };
-  let pdf.Ref(number) = read.get(spent.scope.objects, name) else {
-    return spent;
+  let pdf.Ref(number) = read.get(r.scope.objects, name) else {
+    return Run { ...r, budget: r.budget - read.entry_count(r.scope.objects) };
   };
   let dict = d.object(number);
+  let cost = PAINT + read.entry_count(r.scope.objects) + read.weight(dict);
+  let spent = Run { ...r, budget: r.budget - cost };
   if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS || !d.is_stream(number)) {
     return spent;
   }
@@ -864,7 +887,8 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   }
   if (name == "gs") {
     let dict = d.get(r.scope.states, name_of(op.operands[0]));
-    return Run { ...r, g: r.g.with_state(d, dict) };
+    let (g, cost) = r.g.with_state(d, dict);
+    return Run { ...r, g: g, budget: r.budget - cost - read.entry_count(r.scope.states) };
   }
   if (name == "Do") {
     return r.painted_object(d, name_of(op.operands[0]));

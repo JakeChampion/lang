@@ -732,6 +732,32 @@ pub function get(o: pdf.Object, key: string): pdf.Object {
   return pdf.Null;
 }
 
+// The number of the entries of the dictionary `o`, which is the work of
+// one `get`. 0 for an object that is not a dictionary.
+pub function entry_count(o: pdf.Object): i64 {
+  if let pdf.Dict(all) = o {
+    return all.len() as i64;
+  }
+  return 0i64;
+}
+
+// The number of the objects in `o`, with `o`. A caller with a budget of
+// work uses it as the cost of an object that it read.
+pub function weight(o: pdf.Object): i64 {
+  let total = 1i64;
+  if let pdf.List(items) = o {
+    for item in items {
+      total += weight(item);
+    }
+  }
+  if let pdf.Dict(all) = o {
+    for e in all {
+      total += weight(e.value);
+    }
+  }
+  return total;
+}
+
 // The object `number`, which is at the index `index` of the object stream
 // `pack` of `d.packs`.
 function (d: Document) packed(pack: i32, index: i32, number: i32): Option[Indirect] {
