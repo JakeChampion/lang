@@ -51,6 +51,12 @@ permissions:
 # of several. Overlapping sweeps are harmless: a repeated cancel returns 409,
 # and a conflict comment already posted for a head is not posted again.
 
+env:
+  # git stops a fetch that gets less than 1000 bytes a second for a minute,
+  # and actions/checkout tries again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   housekeeping:
     runs-on: ubuntu-24.04
