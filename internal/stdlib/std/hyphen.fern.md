@@ -107,6 +107,8 @@ The limits of a list. A pattern of TeX has 63 letters at the most, and no langua
 ```fern
 <<module introduction>>=
 // This module finds the places where a word can break at the end of a line.
+import "core/cmp";
+import "core/error";
 import "std/utf8";
 import "std/result";
 import "std/unicode";
@@ -130,6 +132,10 @@ An error has the offset of the word or the character that is not correct, the re
 // `list` tells what the offset is in: "patterns", "exceptions", or "source"
 // for a pattern file of TeX.
 pub struct HyphenError { offset: i32, reason: string, list: string }
+
+impl error.Error for HyphenError {}
+
+impl cmp.Display for HyphenError {}
 
 pub function (e: HyphenError) message(): string {
   return "hyphen: " + e.reason + " at byte " + e.offset.to_string() + " of the " + e.list;
