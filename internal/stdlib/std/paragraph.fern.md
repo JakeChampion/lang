@@ -39,7 +39,8 @@ The module has no unit. TeX counts in scaled points, and a point has 65536 of th
 - A paragraph without `finish()` is permitted. Its last line fills its place as each other line does.
 - Each number of an item can be any value of 32 bits, and a width can be negative. No value makes a sum that is not correct.
 - The time is in proportion to the count of the items times the count of the active breaks. An active break is a break that can start a line that ends at the current item. Text in lines of a usual width has some tens of them.
-- The time has no better limit than the square of the count of the items. A line can hold all the items when they have no width. A program that sets text from a source that is not trusted gives the module a limited count of items at a time.
+- Without a limit, the time has no better limit than the square of the count of the items. A line can hold all the items when they are narrow. A program that sets text from a source that is not trusted sets `active` of the options. Then the time is in proportion to the count of the items times `active` at the most.
+- With `active`, the lines can be different from those of TeX for a paragraph that has more active breaks than the limit. The module then does not try each line: it keeps the starts of a line that have the least totals of demerits.
 - `lines_shaped` keeps the breaks of each line number apart for the lines that have their own width. Thus many widths make the time longer.
 
 ## Executable example
@@ -242,11 +243,15 @@ The parameters have the names of TeX without the word `demerits`: `\pretolerance
 //
 // `emergency_stretch` is stretch that a third pass adds to each line when
 // the second pass finds no set of lines.
-pub struct Options { pretolerance: i32, tolerance: i32, line_penalty: i32, double_hyphen: i32, final_hyphen: i32, adjacent: i32, emergency_stretch: i32 }
+//
+// `active` is the largest count of active breaks. When a break makes more,
+// the ones with the largest totals of demerits leave the list. 0 is no
+// limit, as in TeX.
+pub struct Options { pretolerance: i32, tolerance: i32, line_penalty: i32, double_hyphen: i32, final_hyphen: i32, adjacent: i32, emergency_stretch: i32, active: i32 }
 
 // The parameters of Plain TeX.
 pub function options(): Options {
-  return Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0 };
+  return Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0, active: 0 };
 }
 ```
 
@@ -402,8 +407,9 @@ When the last pass has one active node and its line cannot be set, the pass take
 //
 // `next` makes a list of the active nodes: those that can start a line
 // that ends at the current item. `head` is the first one. The list is in
-// the order of TeX, so equal totals give the lines of TeX.
-struct Nodes { pos: i32[], start: i32[], line: i32[], fit: i32[], total: i64[], from: i32[], next: i32[], head: i32 }
+// the order of TeX, so equal totals give the lines of TeX. `count` is the
+// count of the active nodes.
+struct Nodes { pos: i32[], start: i32[], line: i32[], fit: i32[], total: i64[], from: i32[], next: i32[], head: i32, count: i32 }
 
 // The values of a pass that do not change.
 struct Pass { widths: i32[], o: Options, threshold: i32, last: boolean, extra: i64, hyphens: boolean }
@@ -417,7 +423,7 @@ function awful(): i64[] {
 // The nodes at the start of a pass: one active node for the start of the
 // paragraph.
 function start_nodes(): Nodes {
-  return Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0 };
+  return Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0, count: 1 };
 }
 
 // The width of the line with the number `l`, from 1.
@@ -449,10 +455,10 @@ function demerits(o: Options, b: i32, pi: i32, both: boolean, at_end: boolean, a
 @noinline
 function without(own nd: Nodes, prev: i32, r: i32): Nodes {
   if (prev == END) {
-    return Nodes { ...nd, head: nd.next[r] };
+    return Nodes { ...nd, head: nd.next[r], count: nd.count - 1 };
   }
   let next = nd.next;
-  nd = Nodes { ...nd, next: [] };
+  nd = Nodes { ...nd, next: [], count: nd.count - 1 };
   return Nodes { ...nd, next: next.with(prev, next[r]) };
 }
 
@@ -470,7 +476,7 @@ function with_node(own nd: Nodes, b: i32, start: i32, fit: i32, total: i64, via:
   let from = nd.from;
   let next = nd.next;
   let head = if (prev == END) { made } else { nd.head };
-  nd = Nodes { ...nd, pos: [], start: [], line: [], fit: [], total: [], from: [], next: [] };
+  nd = Nodes { ...nd, pos: [], start: [], line: [], fit: [], total: [], from: [], next: [], count: nd.count + 1 };
   if (prev != END) {
     next = next.with(prev, made);
   }
@@ -608,6 +614,28 @@ function cost_at(it: Items, p: Pass, i: i32): i32 {
   return it.stretch[i];
 }
 
+// `nd` with `limit` active nodes at the most. The nodes with the largest
+// totals leave the list. Of the nodes with one total, the last one leaves.
+@noinline
+function narrowed(own nd: Nodes, limit: i32): Nodes {
+  while (nd.count > limit) {
+    let worst = nd.head;
+    let before = END;
+    let prev = nd.head;
+    let r = nd.next[nd.head];
+    while (r != END) {
+      if (nd.total[r] >= nd.total[worst]) {
+        worst = r;
+        before = prev;
+      }
+      prev = r;
+      r = nd.next[r];
+    }
+    nd = without(nd, before, worst);
+  }
+  return nd;
+}
+
 // The nodes of one pass over the items. The active list is empty when the
 // pass finds no set of lines.
 function pass_of(it: Items, s: Sums, p: Pass): Nodes {
@@ -622,6 +650,9 @@ function pass_of(it: Items, s: Sums, p: Pass): Nodes {
     nd = try_break(nd, s, p, i, cost, if (at_hyphen) { 4 } else { 0 }, if (at_hyphen) { it.width[i] as i64 } else { 0i64 });
     if (nd.head == END) {
       return nd;
+    }
+    if (p.o.active > 0 && nd.count > p.o.active) {
+      nd = narrowed(nd, p.o.active);
     }
   }
   return try_break(nd, s, p, n, EJECT, 4, 0i64);

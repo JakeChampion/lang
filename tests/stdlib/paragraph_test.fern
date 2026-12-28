@@ -48,7 +48,7 @@ function built(flat: i32[]): paragraph.Items {
 }
 
 function options_of(o: i32[]): paragraph.Options {
-  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6] };
+  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6], active: 0 };
 }
 
 // The pass, the total of demerits and the break of each line.
@@ -254,7 +254,7 @@ function largest(big: i32): paragraph.Items {
 // no box.
 function test_large(): test.TestOutcome {
   let big = 0x7fffffff;
-  let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big });
+  let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big, active: big });
   let small = paragraph.lines(largest(big), -big, paragraph.options());
   return all_of([test.assert_eq(p.pass, 1), test.assert_eq(p.lines.len(), 64), test.assert_eq(small.pass, 2), test.assert_eq(small.lines.len(), 129)]);
 }
@@ -266,6 +266,43 @@ function test_cost(): test.TestOutcome {
     return test.fail("the paragraph has no line");
   };
   return all_of([test.assert_eq(p.lines.len(), 417), test.assert_eq(last.to, 10001), test.assert_eq(p.pass, 1)]);
+}
+
+// `count` boxes of the width 1 with glue between them.
+function narrow(count: i32): paragraph.Items {
+  let it = paragraph.items();
+  for i in 0..count {
+    it = it.box(1).glue(1, 1, 1);
+  }
+  return it.finish();
+}
+
+// A limit of the active breaks. A limit that the paragraph does not get to
+// changes nothing. With a limit of 16, no line of 300 narrow words
+// stretches or shrinks. With a limit of 1, each line shrinks as much as it
+// can.
+function test_active(): test.TestOutcome {
+  let o = paragraph.options();
+  let usual = paragraph.lines(words(5000), 153, paragraph.Options { ...o, active: 64 });
+  let free = paragraph.lines(narrow(3000), 600, o);
+  let high = paragraph.lines(narrow(3000), 600, paragraph.Options { ...o, active: 100000 });
+  let low = paragraph.lines(narrow(3000), 600, paragraph.Options { ...o, active: 16 });
+  let one = paragraph.lines(narrow(3000), 600, paragraph.Options { ...o, active: 1 });
+  let worst = 0;
+  for l in low.lines {
+    worst = worst.max(l.badness);
+  }
+  return all_of([
+    test.assert_eq(summary(usual), summary(paragraph.lines(words(5000), 153, o))),
+    test.assert_eq(summary(high), summary(free)),
+    test.assert_eq(wrong_order(narrow(3000), low), ""),
+    test.assert_eq(wrong_order(narrow(3000), one), ""),
+    test.assert_eq(low.pass, 1),
+    test.assert_eq(free.lines.len(), 9),
+    test.assert_eq(low.lines.len(), 10),
+    test.assert_eq(worst, 0),
+    test.assert_eq(one.lines.len(), 5),
+  ]);
 }
 
 // The items of any bytes: 3 bytes for each item.
@@ -281,24 +318,33 @@ function items_of(input: u8[]): paragraph.Items {
   return it;
 }
 
-// Any items give lines in order: the first line starts at the first item,
-// a line starts at its break or after the break before it, each break is
-// after the break before it, and the last line ends at the end.
-function check_any(input: u8[]): test.TestOutcome {
-  let it = items_of(input);
-  let width = if (input.len() > 0) { input[0] as i32 } else { 40 };
-  let p = paragraph.lines_shaped(it, [width, 2 * width + 1], paragraph.options());
+// "" when the lines of `p` are in order: the first line starts at the
+// first item, a line starts at its break or after the break before it, each
+// break is after the break before it, and the last line ends at the end.
+function wrong_order(it: paragraph.Items, p: paragraph.Paragraph): string {
   if (it.len() == 0) {
-    return test.assert_eq(p.lines.len(), 0);
+    return if (p.lines.len() == 0) { "" } else { "a paragraph with no item has a line" };
   }
   let at = -1;
   for l in p.lines {
     if (l.from < at || at < 0 && l.from != 0 || l.to <= at || l.to > it.len() || l.ratio < -1.0) {
-      return test.fail("the line from " + l.from.to_string() + " to " + l.to.to_string() + " is not in order");
+      return "the line from " + l.from.to_string() + " to " + l.to.to_string() + " is not in order";
     }
     at = l.to;
   }
-  return test.assert_eq(at, it.len());
+  return if (at == it.len()) { "" } else { "the last line ends at " + at.to_string() };
+}
+
+// Any items give lines in order, with a limit of the active breaks and
+// without one.
+function check_any(input: u8[]): test.TestOutcome {
+  let it = items_of(input);
+  let width = if (input.len() > 0) { input[0] as i32 } else { 40 };
+  let o = paragraph.options();
+  let free = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], o));
+  let limit = if (input.len() > 1) { 1 + input[1] as i32 % 5 } else { 1 };
+  let narrowed = wrong_order(it, paragraph.lines_shaped(it, [width, 2 * width + 1], paragraph.Options { ...o, active: limit }));
+  return all_of([test.assert_eq(free, ""), test.assert_eq(narrowed, "")]);
 }
 
 function main(): i32 {
@@ -313,6 +359,7 @@ function main(): i32 {
   r = r.it("the end of a paragraph", test_ends);
   r = r.it("large numbers", test_large);
   r = r.it("a paragraph that is made to cost much", test_cost);
+  r = r.it("a limit of the active breaks", test_active);
   let seeds = [[0u8, 10u8, 0u8, 1u8, 3u8, 0x12u8, 0u8, 10u8, 0u8, 4u8, 2u8, 0x35u8, 0u8, 9u8, 0u8, 6u8, 0u8, 0u8], [0u8, 200u8, 0u8, 3u8, 5u8, 0u8, 5u8, 1u8, 1u8, 2u8, 0u8, 0u8]];
   r = r.fuzz("any items give lines in order", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
   return r.finish();

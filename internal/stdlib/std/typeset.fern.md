@@ -59,7 +59,7 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - A part whose face is not in the list has no glyph and no width. A text with no part has no line, and a call of `lines` with no width gives no line.
 - Bytes of a part that are not UTF-8 become U+FFFD when `add` gets them. The offsets of a `Line` and of a glyph are byte offsets in `Text.text`.
 - A width or a place is not more than 0x3fffffff units.
-- The time of `prepare` increases in proportion to the length of the text, and most of it is the time of `std/shape`. The time of `lines` is that of `std/paragraph` for one item for each word and each space.
+- The time of `prepare` increases in proportion to the length of the text, and most of it is the time of `std/shape`. The time of `lines` is that of `std/paragraph` for one item for each word and each space. The options limit the active breaks to 256. Thus the time of `lines` also increases in proportion to the length of the text at the most.
 
 ## Executable example
 
@@ -349,7 +349,9 @@ pub function (own t: Text) add_scripts(part: string, faces: Face[], face: i32): 
 // cost of a line that ends at such a place. `explicit_hyphen_cost` is the
 // cost of a line that ends at a hyphen of the text or at a soft hyphen.
 //
-// `breaks` has the parameters of the algorithm that chooses the lines.
+// `breaks` has the parameters of the algorithm that chooses the lines. Its
+// `active` is 256, which is more than a line of usual text needs and which
+// limits the time for a paragraph that is made to cost much.
 //
 // `direction` is the direction of the paragraph: `bidi.LTR`, `bidi.RTL`, or
 // `bidi.AUTO` for the direction of its first strong letter.
@@ -358,7 +360,7 @@ pub struct Options { justify: boolean, patterns: Option[hyphen.Patterns], hyphen
 // Justified lines with no hyphenation, the costs of Plain TeX, and the
 // direction of the first strong letter.
 pub function options(): Options {
-  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.options(), direction: bidi.AUTO };
+  return Options { justify: true, patterns: None, hyphen_cost: 50, explicit_hyphen_cost: 50, breaks: paragraph.Options { ...paragraph.options(), active: 256 }, direction: bidi.AUTO };
 }
 ```
 
