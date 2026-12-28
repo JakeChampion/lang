@@ -39,7 +39,7 @@ var (
 	preview2Drift error
 )
 
-const wasmtimePin = "51.0.2"
+const wasmtimePin = "52.0.1"
 
 func wasmtimeVersion() (string, error) {
 	out, err := exec.Command("wasmtime", "--version").Output()
