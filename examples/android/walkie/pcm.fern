@@ -70,7 +70,7 @@ pub const NOISE_PEAK: i32 = 600;
 // The samples of one step of the envelope and the gain: 10 ms at the rate
 // of the codec. The gain follows the samples and their count, so the result
 // does not change with the sizes of the blocks that the microphone gives.
-pub const AGC_STEP: i32 = 160;
+pub const AGC_STEP: i32 = 480;
 
 // `env` follows the peaks of the input: it rises at once, and at the end of
 // each step it falls by an eighth of its difference from the peak of the

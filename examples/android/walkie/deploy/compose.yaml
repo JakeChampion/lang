@@ -1,0 +1,29 @@
+# Caddy gets and renews the certificate. The room server reads it from the
+# volume of Caddy, and reads it again after each renewal.
+services:
+  caddy:
+    image: caddy:2-alpine@sha256:eb4d35b7452d1ab6171fbdbe8d9275b2301dad6dad92115d91e19fb9b24d510f
+    restart: unless-stopped
+    environment:
+      WALKIE_HOST: ${WALKIE_HOST:?Set WALKIE_HOST in the file .env}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+  walkie:
+    build: .
+    restart: unless-stopped
+    depends_on: [caddy]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    command:
+      - /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${WALKIE_HOST}/${WALKIE_HOST}.crt
+      - /caddy/caddy/certificates/acme-v02.api.letsencrypt.org-directory/${WALKIE_HOST}/${WALKIE_HOST}.key
+      - "47130"
+    volumes: ["caddy-data:/caddy:ro"]
+    ports: ["47130:47130/tcp", "47130:47130/udp"]
+volumes:
+  caddy-data:
+  caddy-config:

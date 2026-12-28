@@ -8,11 +8,12 @@ import "./lan";
 import "./node";
 import "./secure";
 import "./session";
+import "./voice";
 
 const STEP_MS: i64 = 10i64;
 
-// Microphone samples in one step at the wire rate of 16 kHz.
-const STEP_SAMPLES: i32 = 160;
+// Microphone samples in one step at the rate of the codec.
+const STEP_SAMPLES: i32 = voice.FRAME / 2;
 
 const CONFIRM: i32 = 1;
 

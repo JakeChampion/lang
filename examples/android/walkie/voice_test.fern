@@ -1,16 +1,17 @@
 import "std/f64";
-import "std/opus/celt";
+import "std/opus";
 import "std/opus/packet";
 import "std/test";
 import "./voice";
 
-// A vowel-like sound: a pitch of 150 Hz with three harmonics, in the
-// 16-bit range.
+// A vowel-like sound: a pitch of 300 Hz with three harmonics, in the
+// 16-bit range. The voice mode of the encoder removes low sounds, and that
+// filter moves the phase of a lower pitch.
 function speech(n: i32, start: i32): i32[] {
   let x: i32[] = [];
   for i in 0..n {
     let t = (start + i) as f64 / (voice.RATE as f64);
-    let w = 6.283185307179586 * 150.0 * t;
+    let w = 6.283185307179586 * 300.0 * t;
     let v = 6000.0 * w.sin() + 3000.0 * (2.0 * w).sin() + 1500.0 * (3.0 * w).sin();
     x = x.append(v as i32);
   }
@@ -19,7 +20,7 @@ function speech(n: i32, start: i32): i32[] {
 
 struct Coded { input: i32[], output: i32[], bytes: i32, frames: i32 }
 
-function decode_frame(own dec: Option[celt.Decoder], p: [u8]): (Option[celt.Decoder], i32[]) {
+function decode_frame(own dec: Option[opus.Decoder], p: [u8]): (Option[opus.Decoder], i32[]) {
   match (dec) {
     Some(d) => {
       let (d1, y) = voice.decode(d, p);
@@ -58,11 +59,13 @@ function code(frames: i32): Coded {
 // delay of the codec.
 function best_correlation(c: Coded): f64 {
   let best: f64 = 0.0;
-  for lag in 0..200 {
+  for step in 0..200 {
+    let lag = step * 3;
     let xy: f64 = 0.0;
     let xx: f64 = 0.0;
     let yy: f64 = 0.0;
-    for i in 1600..c.output.len() - lag {
+    for k in 0..(c.output.len() - lag - 4800) / 7 {
+      let i = 4800 + k * 7;
       let x = c.input[i] as f64;
       let y = c.output[i + lag] as f64;
       xy = xy + x * y;
@@ -97,21 +100,22 @@ function test_rate_is_near_the_target(): test.TestOutcome {
   return test.pass();
 }
 
-// Each packet is one wideband CELT frame of 20 ms.
-function test_packet_is_one_wideband_celt_frame(): test.TestOutcome {
-  let (_, p) = voice.encode(voice.encoder(), speech(voice.FRAME, 0));
+// Each packet is one mono frame of 20 ms, and the voice uses SILK.
+function test_packet_is_one_voice_frame(): test.TestOutcome {
+  let (e, first) = voice.encode(voice.encoder(), speech(voice.FRAME, 0));
+  let (_, p) = voice.encode(e, speech(voice.FRAME, voice.FRAME));
   let toc = p[0];
-  let ok = packet.bandwidth(toc) == packet.WIDEBAND && packet.samples_per_frame(toc, voice.RATE) == voice.FRAME && !packet.stereo(toc);
+  let ok = packet.samples_per_frame(toc, voice.RATE) == voice.FRAME && !packet.stereo(toc);
   match (packet.mode(toc)) {
-    packet.Celt => {},
-    _ => {
+    packet.Celt => {
       ok = false;
-    }
+    },
+    _ => {}
   }
   return test.assert_eq(ok, true);
 }
 
-// A packet of another codec gives no samples.
+// A packet of another duration gives no samples.
 function test_other_packet_gives_nothing(): test.TestOutcome {
   match (voice.decoder()) {
     Some(d) => {
@@ -158,11 +162,86 @@ function test_long_loss_conceals_five_frames(): test.TestOutcome {
   return test.assert_eq(playout([7i64, 18i64, 19i64]), "1 6 1 ");
 }
 
+// Speech that changes its pitch at frame `LOST`, so the frames before it do
+// not tell how it sounds.
+const LOST: i32 = 20;
+
+function changing(f: i32): i32[] {
+  let x = speech(voice.FRAME, f * voice.FRAME);
+  if (f < LOST) {
+    return x;
+  }
+  let out: i32[] = [];
+  for i in 0..voice.FRAME {
+    let t = (f * voice.FRAME + i) as f64 / (voice.RATE as f64);
+    let w = 6.283185307179586 * 230.0 * t;
+    out = out.append((8000.0 * w.sin() + 3000.0 * (2.0 * w).sin()) as i32);
+  }
+  return out;
+}
+
+// The mean difference of `a` and `b`.
+function distance(a: [i32], b: [i32]): i32 {
+  let sum = 0i64;
+  for i in 0..a.len() {
+    let d = a[i] - b[i];
+    sum += (if (d < 0) { -d } else { d }) as i64;
+  }
+  return (sum / (a.len() as i64)) as i32;
+}
+
+// The packet after a lost one has a copy of the lost speech: the frame that
+// the receiver plays for it is much nearer to the speech than concealment.
+function test_lost_frame_comes_from_the_next_packet(): test.TestOutcome {
+  let enc = voice.encoder();
+  let full = voice.receiver();
+  let lossy = voice.receiver();
+  let blind = voice.receiver();
+  let want: i32[] = [];
+  let got: i32[] = [];
+  let concealed: i32[] = [];
+  for f in 0..LOST + 3 {
+    let (e, p) = voice.encode(enc, changing(f));
+    enc = e;
+    let (r0, a) = voice.receive(full, f as i64, p);
+    full = r0;
+    if (f == LOST + 1) {
+      want = a[0];
+    }
+    if (f != LOST + 1) {
+      let (r1, b) = voice.receive(lossy, f as i64, p);
+      lossy = r1;
+      if (f == LOST + 2) {
+        got = b[0];
+      }
+    }
+    if (f <= LOST) {
+      let (r2, c) = voice.receive(blind, f as i64, p);
+      blind = r2;
+    } else if (f == LOST + 2) {
+      // A packet with no copy, so the decoder conceals the lost frame.
+      let (r2, c) = voice.receive(blind, f as i64, [0u8]);
+      blind = r2;
+      concealed = c[0];
+    }
+  }
+  if (got.len() != voice.FRAME || concealed.len() != voice.FRAME) {
+    return test.fail("the frames have " + got.len().to_string() + " and " + concealed.len().to_string() + " samples");
+  }
+  let near = distance(got, want);
+  let far = distance(concealed, want);
+  if (near * 2 > far) {
+    return test.fail("the copy differs by " + near.to_string() + " and the concealment by " + far.to_string());
+  }
+  return test.pass();
+}
+
 function main(): i32 {
   let r = test.new("walkie voice");
   r = r.it("the round trip keeps the voice", test_round_trip_keeps_the_voice);
+  r = r.it("a lost frame comes from the next packet", test_lost_frame_comes_from_the_next_packet);
   r = r.it("the rate is near the target", test_rate_is_near_the_target);
-  r = r.it("a packet is one wideband CELT frame", test_packet_is_one_wideband_celt_frame);
+  r = r.it("a packet is one voice frame", test_packet_is_one_voice_frame);
   r = r.it("a packet of another codec gives nothing", test_other_packet_gives_nothing);
   r = r.it("a lost frame is concealed", test_lost_frame_is_concealed);
   r = r.it("a long loss conceals five frames", test_long_loss_conceals_five_frames);

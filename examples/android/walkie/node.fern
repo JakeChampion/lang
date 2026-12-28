@@ -7,7 +7,7 @@
 import "std/crypto";
 import "std/crypto/ed25519";
 import "std/net";
-import "std/opus/celt_encoder";
+import "std/opus";
 import "./lan";
 import "./protocol";
 import "./secure";
@@ -28,7 +28,7 @@ pub struct Node {
   capture: boolean,
   // Microphone samples at `voice.RATE` that do not fill a frame yet.
   pending: i32[],
-  enc: celt_encoder.Encoder,
+  enc: Option[opus.Encoder],
   rx: voice.Receiver,
   notice: string,
   heard_at: i64,
@@ -628,7 +628,7 @@ pub function voice(own n: Node, samples: [i32]): Node {
     for k in at..at + voice.FRAME {
       head = head.append(pending[k]);
     }
-    let (enc, packet) = voice.encode(celt_encoder.Encoder { ...t.enc }, head);
+    let (enc, packet) = voice.encode(t.enc, head);
     t = Node { ...t, enc: enc };
     if (packet.len() > 0) {
       t = send_frame(t, lan.VOICE, packet);
