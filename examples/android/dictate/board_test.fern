@@ -29,7 +29,7 @@ function name_of(e: board.Effect): string {
     board.Edit(transcript.Commit(s)) => "commit(" + s + ")",
     board.Edit(transcript.Clear) => "clear",
     board.Edit(transcript.Keep) => "keep",
-    board.Edit(transcript.Replace(n, s)) => "replace(" + n.to_string() + "," + s + ")",
+    board.Edit(transcript.Replace(n, live, s, composed)) => "replace(" + n.to_string() + "+" + live.to_string() + "," + s + "," + composed + ")",
     board.Ask => "ask",
     board.Listen => "listen",
     board.Stop => "stop",
@@ -696,7 +696,7 @@ function test_checked(): test.TestOutcome {
   let typed = rechecked(stopped.concat([now, board.Pressed(keys.Letter("x")), board.Before("Hi, send it cow and go"), board.Before("Hi, send it cow and gox")]));
   let quiet = rechecked([board.Heard(recognizer.Partial("")), board.Pressed(keys.Stop), board.Quiet, now, board.Before("Hi, send it cow")]);
   let other = rechecked(stopped.concat([now, board.Shown(false, true, 0, true), board.Before("Hi, send it cow and go"), board.Before("Hi, send it cow and go"), now]));
-  return test.assert_eq([live, moved, after, more, typed, quiet, other].join("|"), "look replace(3,now) compose( and) 00|look 00|stop commit( and go) look replace(10,now and go) look replace(2,so) look 00|look compose( and go) look replace(3,now) compose( and go) 00|stop commit( and go) look type(x) look 01|clear stop cancel look replace(3,now) look 00|stop commit( and go) look look 00");
+  return test.assert_eq([live, moved, after, more, typed, quiet, other].join("|"), "look replace(3+4,now, and) 00|look 00|stop commit( and go) look replace(10+0,now and go,) look replace(2+0,so,) look 00|look compose( and go) look replace(3+7,now, and go) 00|stop commit( and go) look type(x) look 01|clear stop cancel look replace(3+0,now,) look 00|stop commit( and go) look look 00");
 }
 
 function main(): i32 {
