@@ -31028,7 +31028,8 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // the place of the let of each.
 // `seen` has each name that a statement of `stmts` mentions, in the order of
 // the statements, and `seen_at` has the statement of each. `leave_from[j]` is
-// the first statement at or after `j` that can leave the block.
+// the first statement at or after `j` that can leave the block. Both leave out
+// statement 0, because each query is about the statements after `idx`.
 struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], leave_from: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
@@ -35610,6 +35611,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: st
     names = lu_var_names(stmts[j], names);
     while (at.len() < names.len()) {
       at = at.append(j);
+    }
+    // The first statement of an `else` can be the full rest of a chain.
+    if (j == 0) {
+      continue;
     }
     seen = lu_all_names(stmts[j], seen);
     while (seen_at.len() < seen.len()) {

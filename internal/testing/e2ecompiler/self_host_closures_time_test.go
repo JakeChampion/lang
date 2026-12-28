@@ -291,6 +291,25 @@ func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
 	}
 }
 
+// The time to compile a chain of N `else if` arms must not grow with the
+// square of N. The rest of the chain is one statement of each `else` block.
+func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
+	program := func(arms int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction f(k: i32): i32 {\n  let t = 0;\n  if (k == -1) { t = 1; }")
+		for i := range arms {
+			fmt.Fprintf(&b, " else if (k == %d) { t = %s%d; }", i*3, strings.Repeat("k ^ ", 30), i)
+		}
+		b.WriteString("\n  return t;\n}\nfunction main(): i32 { return f(args().len()) % 7; }\n")
+		return b.String()
+	}
+	const arms = 500
+	short, long := compileGrowth(t, program, arms)
+	if long > 8*short {
+		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)
