@@ -4726,17 +4726,31 @@ function background_part(part: string): i32 {
   return if (has(POSITIONS, part) || length(part).is_some()) { 4 } else { -1 };
 }
 
+// Tells if the place `k` of `BACKGROUND_NAMES` takes a second part after
+// a part of the place `last`. Only a repeat and a position have two parts,
+// one after the other. `pair` tells that the place has two parts.
+function second_part(k: i32, last: i32, pair: boolean): boolean {
+  return k == last && !pair && (k == 2 || k == 4);
+}
+
 // The values of `BACKGROUND_NAMES` from the parts of a `background`
 // value with one layer, or an empty list when the parts are not such a
-// value. A repeat and a position can have two parts.
+// value.
 function background_values(given: string[]): string[] {
   let out = ["", "", "", "", ""];
+  let last = -1;
+  let pair = false;
   for part in given {
     let k = background_part(part);
-    if (k < 0 || out[k] != "" && k != 2 && k != 4) {
+    if (k < 0) {
       return [];
     }
-    out = out.with(k, if (out[k] == "") { part } else { out[k] + " " + part });
+    if (out[k] != "" && !second_part(k, last, pair)) {
+      return [];
+    }
+    pair = out[k] != "";
+    out = out.with(k, if (pair) { out[k] + " " + part } else { part });
+    last = k;
   }
   if (given.len() == 0) {
     return [];

@@ -244,6 +244,7 @@ function test_background(): test.TestOutcome {
     test.assert_eq(vals("background", "repeat space transparent CENTER"), "transparent|none|repeat space|scroll|CENTER"),
     test.assert_eq(ex("background", "url(a) center / cover") + ex("background", "url(a), url(b) red"), "background:url(a) center / cover;background:url(a), url(b) red;"),
     test.assert_eq(ex("background", "") + ex("background", "red blue") + ex("background", "url(a) url(b)") + ex("background", "scroll fixed") + ex("background", "wavy") + ex("background", "'a'"), ""),
+    test.assert_eq(ex("background", "repeat repeat repeat") + ex("background", "left top center") + ex("background", "left red top") + ex("background", "repeat red space"), ""),
   ]);
 }
 
