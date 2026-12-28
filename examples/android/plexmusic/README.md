@@ -86,7 +86,17 @@ no network. When the files have more than 2 GiB, the oldest files go. The
 files of the downloads stay.
 
 A seek in a track whose file a worker gets goes to the new place when the
-phone has that part of the file.
+phone has that part of the file. The player writes the byte that it reads
+in `jump.txt`. When the byte is more than 512 KiB after the bytes of the
+phone, the worker starts there. They go to a second
+file, whose name ends with the number of its first byte. The worker then
+gets the bytes between, and makes one file of the two.
+
+A file that the server makes has no size before its end, and the server
+gives no part of it. A worker reads its reply a piece at a time with
+`fetch.open` and puts each piece in the `.part` file. The track starts
+when the phone has the first bytes. A seek in this track waits for the end
+of the file.
 
 ## Build and run
 
@@ -125,8 +135,7 @@ screens there as PNG files.
   artist. The radio of a track uses the sonic analysis of the server. When
   the server has none, the radio plays random tracks of the artist of the
   track.
-- A file that the server makes comes in one reply, so its track starts
-  when the phone has the whole file.
-- A worker gets a file from its start to its end. A seek past the part
-  that the phone has waits for that part.
+- A seek in a file that the server makes waits for the end of the file.
+- No test ran a seek past the bytes of the phone, or a file that the
+  server makes, against a real server.
 - No test ran the widget or Android Auto on a device.

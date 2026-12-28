@@ -208,7 +208,7 @@ function mem_width_refusal(kt: i32, w: i32): string {
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
 function lane_widths(kt: i32, packed: boolean): i32[] {
-  if (kt == ir.K_VPACK) {
+  if (kt == ir.K_VPACK || kt == ir.K_VFROMINT || kt == ir.K_VTOINT) {
     return [32];
   }
   if (kt == ir.K_VLOAD_F32) {

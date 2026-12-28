@@ -536,7 +536,7 @@ const SIMD_NAMES: string[] = [
   "f32x4.ge", "f32x4.ceil", "f32x4.floor", "f32x4.trunc", "f32x4.nearest", "f32x4.abs",
   "f32x4.neg", "f32x4.sqrt", "f32x4.add", "f32x4.sub", "f32x4.mul", "f32x4.div",
   "f32x4.min", "f32x4.max", "f32x4.pmin", "f32x4.pmax", "f32x4.demote_f64x2_zero", "f64x2.promote_low_f32x4",
-  "i32x4.extract_lane", "i64x2.extract_lane",
+  "i32x4.extract_lane", "i64x2.extract_lane", "f32x4.convert_i32x4_s", "i32x4.trunc_sat_f32x4_s",
 ];
 
 const SIMD_CODES: i32[] = [
@@ -544,7 +544,7 @@ const SIMD_CODES: i32[] = [
   216, 33, 34, 71, 72, 73, 74, 75, 76, 116, 117, 122, 148, 236, 237, 239,
   240, 241, 242, 243, 244, 245, 246, 247, 19, 31, 32, 65, 66, 67, 68, 69,
   70, 103, 104, 105, 106, 224, 225, 227, 228, 229, 230, 231, 232, 233, 234, 235,
-  94, 95, 27, 29,
+  94, 95, 27, 29, 250, 248,
 ];
 
 function simd_opcode(op: string): i32 {

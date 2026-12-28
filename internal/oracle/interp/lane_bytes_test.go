@@ -147,6 +147,15 @@ func TestIntegerLaneShapes(t *testing.T) {
 	if got, want := call("__i8x16_widen_lo", s), intLanes(16, true, -1, 2, -3, 4, 5, 6, 7, 8).String(); got != want {
 		t.Errorf("widen_lo = %v, want %v", got, want)
 	}
+	whole := intLanes(32, true, 16777217, -2147483648, 2147483647, -7)
+	floats := call("__f32x4_from_i32", whole)
+	if got, want := floats, "[1.6777216e+07, -2.1474836e+09, 2.1474836e+09, -7]"; got != want {
+		t.Errorf("from_i32 = %v, want %v", got, want)
+	}
+	odd := Lanes{Width: 32, Bits: []uint64{0x7fc00000, 0x7f800000, 0xff800000, 0xbfc00000}}
+	if got, want := call("__f32x4_to_i32", odd), intLanes(32, true, 0, 2147483647, -2147483648, -1).String(); got != want {
+		t.Errorf("to_i32 = %v, want %v", got, want)
+	}
 	if got, want := call("__i8x16_widen_hi", s), intLanes(16, true, -9, 10, 11, 12, 13, 14, 15, -16).String(); got != want {
 		t.Errorf("widen_hi = %v, want %v", got, want)
 	}

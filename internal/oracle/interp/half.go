@@ -11,6 +11,7 @@ func registerHalf(i *Interp) {
 	i.Builtins["__half_rows"] = &Builtin{Fn: builtinHalfRows}
 	i.Builtins["__block_rows"] = &Builtin{Fn: builtinBlockRows}
 	i.Builtins["__nibble_rows"] = &Builtin{Fn: builtinNibbleRows}
+	i.Builtins["__bf16_rows"] = &Builtin{Fn: builtinBf16Rows}
 }
 
 // HalfBits gives the half-precision number nearest to d, and the even one of
@@ -186,6 +187,82 @@ func blockDot(x, w []byte) float32 {
 	}
 	lo, hi := s[0]+s[1], s[2]+s[3]
 	return lo + hi
+}
+
+// Bf16Rows is the contract of __bf16_rows: the product of a matrix x of
+// `rows` rows of f32 numbers and the transpose of a matrix w of `outs` rows
+// of BF16 numbers, in rows of one length. A BF16 number is the high 16 bits
+// of an f32 number. Each result has 8 sums in single precision, one for each
+// place in a run of 8 numbers. Each step is a product and a sum with one
+// rounding. Sums 4 apart are added first, then the pairs. The numbers after
+// the last full run are added in their sequence, each with one rounding. The
+// result is nil when the lengths do not agree.
+func Bf16Rows(x []float32, w []byte, rows, outs int) []float32 {
+	if rows <= 0 || outs <= 0 {
+		return nil
+	}
+	n := len(x) / rows
+	if n == 0 || len(x) != n*rows || len(w) != 2*n*outs {
+		return nil
+	}
+	out := make([]float32, 0, rows*outs)
+	for r := range rows {
+		for o := range outs {
+			out = append(out, bf16Dot(x[n*r:][:n], w[2*n*o:][:2*n]))
+		}
+	}
+	return out
+}
+
+func bf16Dot(x []float32, w []byte) float32 {
+	at := func(k int) float64 {
+		return float64(math.Float32frombits(uint32(binary.LittleEndian.Uint16(w[2*k:])) << 16))
+	}
+	n := len(x)
+	full := n - n%8
+	var s [8]float64
+	for k := range full {
+		s[k%8] = fma32(float64(x[k]), at(k), s[k%8])
+	}
+	var q [4]float32
+	for k := range q {
+		q[k] = float32(s[k]) + float32(s[k+4])
+	}
+	lo, hi := q[0]+q[1], q[2]+q[3]
+	sum := lo + hi
+	for k := full; k < n; k++ {
+		sum = float32(fma32(float64(x[k]), at(k), float64(sum)))
+	}
+	return sum
+}
+
+func builtinBf16Rows(_ *Interp, args []Value) (Value, error) {
+	const name = "__bf16_rows"
+	if len(args) != 4 {
+		return nil, fmt.Errorf("%s: expected x, w, rows and outs, got %d args", name, len(args))
+	}
+	x, err := floatView(name, args[0])
+	if err != nil {
+		return nil, err
+	}
+	w, err := byteView(name, args[1])
+	if err != nil {
+		return nil, err
+	}
+	rows, ok1 := args[2].(Number)
+	outs, ok2 := args[3].(Number)
+	if !ok1 || !ok2 {
+		return nil, fmt.Errorf("%s: rows and outs are not i32", name)
+	}
+	t := Bf16Rows(x, w, int(rows), int(outs))
+	if t == nil {
+		return nil, fmt.Errorf("%s: the matrices do not have rows of one length", name)
+	}
+	out := newArray(len(t))
+	for at, v := range t {
+		out.Elems()[at] = Float{V: float64(v), Width: 32}
+	}
+	return out, nil
 }
 
 func builtinHalfOf(_ *Interp, args []Value) (Value, error) {

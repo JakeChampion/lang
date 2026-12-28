@@ -1,0 +1,670 @@
+// Tests of std/css: the rules and the declarations of a style sheet, the
+// rules that are not correct, the at-rules, the selectors and their
+// specificity, the elements that a selector matches, the namespaces and
+// the encodings. `TestSelfHostStdCSSCost` has the texts that are made to
+// cost much, because the interpreter is too slow for them.
+import "std/css";
+import "std/fuzz";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/utf8";
+import "std/xml";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+// The rule `r` as text: the name of an at-rule, the prelude, each
+// declaration, each selector with its specificity and its pseudo-element,
+// and each rule in the block.
+function shown(sheet: css.Stylesheet, r: i32): string {
+  let out = sheet.name(r) + "[" + sheet.prelude(r) + "]{";
+  for d in sheet.declarations(r) {
+    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+  }
+  for sel in sheet.selectors(r) {
+    out += "<" + sheet.selector_text(sel) + ":" + sheet.specificity(sel).to_string() + ":" + sheet.pseudo_element(sel) + ">";
+  }
+  for inner in sheet.rules_in(r) {
+    out += "(" + shown(sheet, inner) + ")";
+  }
+  return out + "}";
+}
+
+// The rules of the style sheet `text` as text.
+function read(text: string): string {
+  let sheet = css.parse(text);
+  let out = "";
+  for r in sheet.rules() {
+    out += shown(sheet, r);
+  }
+  return out;
+}
+
+// The declarations of the value `text` of a `style` attribute as text.
+function style(text: string): string {
+  let out = "";
+  for d in css.parse_declarations(text) {
+    out += d.name + "=" + d.value + (if (d.important) { "!" } else { "" }) + ";";
+  }
+  return out;
+}
+
+// `n` copies of `s`.
+function times(s: string, n: i32): string {
+  let out = "";
+  let part = s;
+  let k = n;
+  while (k > 0) {
+    if ((k & 1) != 0) {
+      out += part;
+    }
+    part += part;
+    k >>= 1;
+  }
+  return out;
+}
+
+function test_rules(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(read("a{b:c}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("  p.note > em ,h1::before { color : #333 ; margin: 0 !important }"), "[p.note > em ,h1::before]{color=#333;margin=0!;<p.note > em:1026:><h1::before:2:before>}"),
+    test.assert_eq(read("a{b:c}d{e:f;g:h}"), "[a]{b=c;<a:1:>}[d]{e=f;g=h;<d:1:>}"),
+    test.assert_eq(read(""), ""),
+    test.assert_eq(read(" /* a{b:c} */ "), ""),
+    test.assert_eq(read("a{}"), "[a]{<a:1:>}"),
+    test.assert_eq(read("\u{FEFF}a{b:c}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("A{COLOR:Red;--My-Var: Blue }"), "[A]{color=Red;--My-Var=Blue;<A:1:>}"),
+    test.assert_eq(read("a{b:c/**/;d:/**/ e /**/}"), "[a]{b=c;d=e;<a:1:>}"),
+    test.assert_eq(read("a{b:c !important;d:e ! IMPORTANT ;f:g!important h;i:!important;j:k !important !important}"), "[a]{b=c!;d=e!;f=g!important h;i=!;j=k !important!;<a:1:>}"),
+    test.assert_eq(read("a{b:rgb(1, 2 ,3);c:url( 'x;y' );d:url(a{b;c);e:[;] x;f:{;}}"), "[a]{b=rgb(1, 2 ,3);c=url( 'x;y' );d=url(a{b;c);e=[;] x;f={;};<a:1:>}"),
+    test.assert_eq(read("a{b:'}';c:\"\\\"}\";d:\\};e:\\'}"), "[a]{b='}';c=\"\\\"}\";d=\\};e=\\';<a:1:>}"),
+    test.assert_eq(read("a{b\\63:d}"), "[a]{bc=d;<a:1:>}"),
+  ]);
+}
+
+// The rules and the declarations that CSS Syntax drops.
+function test_recovery(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(read("a{b:c"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("a{b:c;"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("a"), ""),
+    test.assert_eq(read("a{b:c}}d{e:f}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("a{b:c}}d{e:f}g{h:i}"), "[a]{b=c;<a:1:>}[g]{h=i;<g:1:>}"),
+    test.assert_eq(read("<!-- a{b:c} --> d{e:f}"), "[a]{b=c;<a:1:>}[d]{e=f;<d:1:>}"),
+    test.assert_eq(read("a{;;b:c;;}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("a{b;c:d;e f:g;h:i}"), "[a]{c=d;h=i;<a:1:>}"),
+    test.assert_eq(read("a{b:c;4:d;e:f;:g;h:i}"), "[a]{b=c;e=f;h=i;<a:1:>}"),
+    test.assert_eq(read("a{b:url( x y );c:d}"), "[a]{c=d;<a:1:>}"),
+    test.assert_eq(read("a{b:'x\ny;c:d;e:f}"), "[a]{c=d;e=f;<a:1:>}"),
+    test.assert_eq(read("a{b:'x\nc:d;e:f}"), "[a]{e=f;<a:1:>}"),
+    test.assert_eq(read("a{b:'x\\\ny';c:d}"), "[a]{b='x\\\ny';c=d;<a:1:>}"),
+    test.assert_eq(read("a{b{c:d}e:f;g:h}"), "[a]{g=h;<a:1:>}"),
+    test.assert_eq(read("a{@x y{z:w} b:c;@v;d:e}"), "[a]{b=c;d=e;<a:1:>}"),
+    test.assert_eq(read("a{b:(c;d:e}f{g:h}"), "[a]{b=(c;d:e}f{g:h};<a:1:>}"),
+    test.assert_eq(read("a(b{c:d}e{f:g}"), ""),
+    test.assert_eq(read("a,{b:c}d{e:f}"), "[d]{e=f;<d:1:>}"),
+    test.assert_eq(read("{b:c}d{e:f}"), "[d]{e=f;<d:1:>}"),
+    test.assert_eq(read("a:b{c:d}e{f:g}"), "[e]{f=g;<e:1:>}"),
+    test.assert_eq(read("a{b:c}/* d{e:f}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("a{b:c\\"), "[a]{b=c\\;<a:1:>}"),
+  ]);
+}
+
+// The kinds of the top rules of the style sheet `text`, as one letter for
+// each rule.
+function kinds(text: string): string {
+  let sheet = css.parse(text);
+  let all = [css.Style, css.Media, css.Supports, css.FontFace, css.Page, css.Import, css.Namespace, css.Other];
+  let letters = ["s", "m", "u", "f", "p", "i", "n", "o"];
+  let out = "";
+  for r in sheet.rules() {
+    for k in 0..all.len() {
+      if (sheet.kind(r) == all[k]) {
+        out += letters[k];
+      }
+    }
+  }
+  return out;
+}
+
+function test_kinds(): test.TestOutcome {
+  let sheet = css.parse("a{}");
+  return all_of([
+    test.assert_eq(kinds("@import 'a';@namespace 'b';c{}@media d{}@supports (e:f){}@font-face{}@page{}@keyframes g{}"), "insmufpo"),
+    test.assert_eq(kinds("@IMPORT 'a';@Font-Face{}@\\70 age{}@media x;"), "ifp"),
+    test.assert_eq(sheet.kind(0) == css.Style, true),
+    test.assert_eq(sheet.kind(1) == css.Other, true),
+    test.assert_eq(sheet.kind(-1) != css.Style, true),
+  ]);
+}
+
+function test_at_rules(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(read("@media screen and (min-width:3em){a{b:c}d{e:f}}g{h:i}"), "media[screen and (min-width:3em)]{([a]{b=c;<a:1:>})([d]{e=f;<d:1:>})}[g]{h=i;<g:1:>}"),
+    test.assert_eq(read("@MEDIA print{@supports (a:b){c{d:e}}f{g:h}}"), "media[print]{(supports[(a:b)]{([c]{d=e;<c:1:>})})([f]{g=h;<f:1:>})}"),
+    test.assert_eq(read("@media x{a{b:c}"), "media[x]{([a]{b=c;<a:1:>})}"),
+    test.assert_eq(read("@media x{a{b:c"), "media[x]{([a]{b=c;<a:1:>})}"),
+    test.assert_eq(read("@media x{a}b{c:d}"), "media[x]{}[b]{c=d;<b:1:>}"),
+    test.assert_eq(read("@media x{@import 'a';@namespace 'b';-->c{d:e}}"), "media[x]{}"),
+    test.assert_eq(read("@media x;a{b:c}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("@font-face{font-family:'X Y';src:url(a.woff)}"), "font-face[]{font-family='X Y';src=url(a.woff);}"),
+    test.assert_eq(read("@page :first{margin:1in;@top-left{content:'x'}size:a4}"), "page[:first]{margin=1in;size=a4;}"),
+    test.assert_eq(read("@keyframes k{from{a:b}to{c:d}}e{f:g}"), "keyframes[k]{}[e]{f=g;<e:1:>}"),
+    test.assert_eq(read("@unknown x y;a{b:c}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("@charset \"utf-8\";a{b:c}"), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read("@import url(a.css) screen;@import 'b.css';@import url( \"c.css\" );a{}@import 'late.css';"), "import[url(a.css) screen]{}import['b.css']{}import[url( \"c.css\" )]{}[a]{<a:1:>}"),
+    test.assert_eq(read("@import a;@import;@import 'x'{}"), "import['x']{}"),
+    test.assert_eq(read("@namespace 'u';@import 'late.css';@namespace p url(v);a{}@namespace q 'w';"), "namespace['u']{}namespace[p url(v)]{}[a]{<a:1:>}"),
+    test.assert_eq(read("@namespace a b;@namespace 'u' x;@namespace;"), ""),
+    test.assert_eq(read("@\\6d edia x{a{b:c}}"), "media[x]{([a]{b=c;<a:1:>})}"),
+    test.assert_eq(read("@ media x{a{b:c}}"), ""),
+  ]);
+}
+
+// The URL of the rule `n` of the style sheet `text`.
+function url_of(text: string, n: i32): string {
+  let sheet = css.parse(text);
+  let rules = sheet.rules();
+  return if (n < rules.len()) { sheet.url(rules[n]) } else { "no rule" };
+}
+
+function test_urls(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(url_of("@import url(a.css) screen;", 0), "a.css"),
+    test.assert_eq(url_of("@import url(  a\\ b.css  );", 0), "a b.css"),
+    test.assert_eq(url_of("@import 'b\\'c.css' print;", 0), "b'c.css"),
+    test.assert_eq(url_of("@import URL( \"c.css\" );", 0), "c.css"),
+    test.assert_eq(url_of("@import url();", 0), ""),
+    test.assert_eq(url_of("@import 'd.css", 0), "d.css"),
+    test.assert_eq(url_of("@namespace svg url(http://www.w3.org/2000/svg);", 0), "http://www.w3.org/2000/svg"),
+    test.assert_eq(url_of("@namespace 'u\\41';", 0), "uA"),
+    test.assert_eq(url_of("a{}", 0), ""),
+    test.assert_eq(url_of("a{}", 7), "no rule"),
+  ]);
+}
+
+function test_style_attributes(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(style("color: red; margin: 0 !important"), "color=red;margin=0!;"),
+    test.assert_eq(style(""), ""),
+    test.assert_eq(style("a:b}c;d:e"), "a=b}c;d=e;"),
+    test.assert_eq(style(";;x;a:b"), "a=b;"),
+    test.assert_eq(style("a:{b;c};d:e"), "a={b;c};d=e;"),
+    test.assert_eq(style("@x {a:b} c:d"), "c=d;"),
+  ]);
+}
+
+const DOC: string = "<html xmlns='http://www.w3.org/1999/xhtml' xmlns:epub='http://www.idpf.org/2007/ops' xml:lang='en' id='r'><head id='h'><title id='t'>T</title></head><body id='b' class='main  dark'><h1 id='h1'>A</h1><p id='p1' class='first note'>x <em id='e1'>y</em> <a id='a1' href='#n'>z</a></p><p id='p2' lang='fr-CA'><span id='s1' epub:type='footnote noteref' title='Hello World'>q</span><span id='s2'/></p><div id='d1'><p id='p3'>r</p><ul id='u'><li id='l1'>1</li><li id='l2'>2</li><li id='l3'>3</li><li id='l4'>4</li><li id='l5'>5</li></ul><!-- c --></div><div id='d2'><!-- c --></div><svg:svg xmlns:svg='http://www.w3.org/2000/svg' id='v'><svg:a id='va'/></svg:svg></body></html>";
+
+const SPACES: string = "@namespace epub 'http://www.idpf.org/2007/ops';@namespace svg 'http://www.w3.org/2000/svg';";
+
+const XHTML: string = "@namespace 'http://www.w3.org/1999/xhtml';";
+
+// The IDs of the elements at and below the last element of `path` that
+// the selector `sel` matches.
+function walk(sheet: css.Stylesheet, sel: i32, d: xml.Document, path: i32[]): string {
+  let node = path[path.len() - 1];
+  let out = "";
+  if (sheet.matches(sel, d, path)) {
+    if let Some(id) = d.attribute(node, "id") {
+      out = id + " ";
+    }
+  }
+  for c in d.elements(node) {
+    out += walk(sheet, sel, d, path.append(c));
+  }
+  return out;
+}
+
+// The IDs of the elements of `DOC` that the selector `selector` matches,
+// in the style sheet that starts with `head`. "invalid" for a selector
+// that is not correct.
+function ids_in(head: string, selector: string): string {
+  let sheet = css.parse(head + selector + "{}");
+  let Ok(d) = xml.parse(DOC) else {
+    return "no document";
+  };
+  for r in sheet.rules() {
+    let sels = sheet.selectors(r);
+    if (sels.len() > 0) {
+      return walk(sheet, sels[0], d, [d.root()]).trim();
+    }
+  }
+  return "invalid";
+}
+
+function ids(selector: string): string {
+  return ids_in(SPACES, selector);
+}
+
+const ALL: string = "r h t b h1 p1 e1 a1 p2 s1 s2 d1 p3 u l1 l2 l3 l4 l5 d2 v va";
+
+function test_names(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids("p"), "p1 p2 p3"),
+    test.assert_eq(ids("*"), ALL),
+    test.assert_eq(ids("P"), ""),
+    test.assert_eq(ids(".note"), "p1"),
+    test.assert_eq(ids(".first.note"), "p1"),
+    test.assert_eq(ids(".note.first"), "p1"),
+    test.assert_eq(ids(".main.dark"), "b"),
+    test.assert_eq(ids(".Main"), ""),
+    test.assert_eq(ids(".not"), ""),
+    test.assert_eq(ids("p.note"), "p1"),
+    test.assert_eq(ids("div.note"), ""),
+    test.assert_eq(ids("#p2"), "p2"),
+    test.assert_eq(ids("p#p2"), "p2"),
+    test.assert_eq(ids("div#p2"), ""),
+    test.assert_eq(ids("#p\\31"), "p1"),
+    test.assert_eq(ids(".\\6eote"), "p1"),
+    test.assert_eq(ids(".n\\6f te"), "p1"),
+    test.assert_eq(ids("\\70"), "p1 p2 p3"),
+    test.assert_eq(ids("\\70.n\\6f te#\\70 1"), "p1"),
+    test.assert_eq(ids("\\50"), ""),
+  ]);
+}
+
+function test_combinators(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids("body > p"), "p1 p2"),
+    test.assert_eq(ids("body>p"), "p1 p2"),
+    test.assert_eq(ids("body p"), "p1 p2 p3"),
+    test.assert_eq(ids("div > p"), "p3"),
+    test.assert_eq(ids("html > p"), ""),
+    test.assert_eq(ids("html p"), "p1 p2 p3"),
+    test.assert_eq(ids("body em"), "e1"),
+    test.assert_eq(ids("p > em"), "e1"),
+    test.assert_eq(ids("div em"), ""),
+    test.assert_eq(ids("h1 + p"), "p1"),
+    test.assert_eq(ids("h1 ~ p"), "p1 p2"),
+    test.assert_eq(ids("h1~p"), "p1 p2"),
+    test.assert_eq(ids("p + p"), "p2"),
+    test.assert_eq(ids("p ~ div"), "d1 d2"),
+    test.assert_eq(ids("li + li"), "l2 l3 l4 l5"),
+    test.assert_eq(ids("li ~ li ~ li"), "l3 l4 l5"),
+    test.assert_eq(ids("h1 + p + p"), "p2"),
+    test.assert_eq(ids("h1 + p ~ div > p"), "p3"),
+    test.assert_eq(ids("body > h1 ~ div ul > li:first-child"), "l1"),
+    test.assert_eq(ids("html body div ul li"), "l1 l2 l3 l4 l5"),
+    test.assert_eq(ids("body html li"), ""),
+    test.assert_eq(ids("div > div li"), ""),
+    test.assert_eq(ids("body > div > ul > li + li"), "l2 l3 l4 l5"),
+    test.assert_eq(ids("p ~ p + div li"), "l1 l2 l3 l4 l5"),
+    test.assert_eq(ids("div div"), ""),
+    test.assert_eq(ids("* * * * *"), "l1 l2 l3 l4 l5"),
+    test.assert_eq(ids("* > * > * > * > * > *"), ""),
+  ]);
+}
+
+function test_attributes(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids("[href]"), "a1"),
+    test.assert_eq(ids("[ href ]"), "a1"),
+    test.assert_eq(ids("[id=p1]"), "p1"),
+    test.assert_eq(ids("[id = 'p1']"), "p1"),
+    test.assert_eq(ids("[class~=note]"), "p1"),
+    test.assert_eq(ids("[class~='first note']"), ""),
+    test.assert_eq(ids("[class~='']"), ""),
+    test.assert_eq(ids("[class='main  dark']"), "b"),
+    test.assert_eq(ids("[lang|=fr]"), "p2"),
+    test.assert_eq(ids("[lang|='fr-CA']"), "p2"),
+    test.assert_eq(ids("[lang|=f]"), ""),
+    test.assert_eq(ids("[title^=Hello]"), "s1"),
+    test.assert_eq(ids("[title^='']"), ""),
+    test.assert_eq(ids("[title$='World']"), "s1"),
+    test.assert_eq(ids("[title*='lo Wo']"), "s1"),
+    test.assert_eq(ids("[title*=x]"), ""),
+    test.assert_eq(ids("[title='hello world' i]"), "s1"),
+    test.assert_eq(ids("[title='hello world'I]"), "s1"),
+    test.assert_eq(ids("[title='hello world']"), ""),
+    test.assert_eq(ids("[title='hello world' s]"), ""),
+    test.assert_eq(ids("[title=\"Hello\\20World\"]"), "s1"),
+    test.assert_eq(ids("[epub|type~=noteref]"), "s1"),
+    test.assert_eq(ids("[epub|type]"), "s1"),
+    test.assert_eq(ids("[*|type]"), "s1"),
+    test.assert_eq(ids("[type]"), ""),
+    test.assert_eq(ids("[|href]"), "a1"),
+    test.assert_eq(ids("[svg|href]"), ""),
+    test.assert_eq(ids("p[class][id=p1].note"), "p1"),
+  ]);
+}
+
+function test_namespaces(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids("svg|a"), "va"),
+    test.assert_eq(ids("svg|*"), "v va"),
+    test.assert_eq(ids("*|a"), "a1 va"),
+    test.assert_eq(ids("a"), "a1 va"),
+    test.assert_eq(ids("|a"), ""),
+    test.assert_eq(ids("*|*"), ALL),
+    test.assert_eq(ids("|*"), ""),
+    test.assert_eq(ids_in(XHTML + SPACES, "a"), "a1"),
+    test.assert_eq(ids_in(XHTML + SPACES, "*"), "r h t b h1 p1 e1 a1 p2 s1 s2 d1 p3 u l1 l2 l3 l4 l5 d2"),
+    test.assert_eq(ids_in(XHTML + SPACES, "*|*"), ALL),
+    test.assert_eq(ids_in(XHTML + SPACES, ":empty"), "s2 d2"),
+    test.assert_eq(ids_in(XHTML + SPACES, "*|*:empty"), "s2 d2 va"),
+    test.assert_eq(ids_in(XHTML + SPACES, "svg|a"), "va"),
+    test.assert_eq(ids_in(XHTML + SPACES, "[id]:not(p)"), "r h t b h1 e1 a1 s1 s2 d1 u l1 l2 l3 l4 l5 d2"),
+    test.assert_eq(ids_in(XHTML + SPACES, "*|*:not(*)"), "v va"),
+    test.assert_eq(ids_in("@namespace svg 'x';@namespace svg 'http://www.w3.org/2000/svg';", "svg|a"), "va"),
+    test.assert_eq(ids_in("@namespace 'x';", "a"), ""),
+    test.assert_eq(ids_in("", "svg|a"), "invalid"),
+  ]);
+}
+
+function test_pseudo_classes(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids(":root"), "r"),
+    test.assert_eq(ids("body:root"), ""),
+    test.assert_eq(ids(":first-child"), "r h t h1 e1 s1 p3 l1 va"),
+    test.assert_eq(ids(":last-child"), "r t b a1 s2 u l5 v va"),
+    test.assert_eq(ids(":only-child"), "r t va"),
+    test.assert_eq(ids("p:first-of-type"), "p1 p3"),
+    test.assert_eq(ids("p:last-of-type"), "p2 p3"),
+    test.assert_eq(ids(":only-of-type"), "r h t b h1 e1 a1 p3 u v va"),
+    test.assert_eq(ids(":empty"), "s2 d2 va"),
+    test.assert_eq(ids(":link"), "a1"),
+    test.assert_eq(ids(":any-link"), "a1"),
+    test.assert_eq(ids("a:visited"), ""),
+    test.assert_eq(ids("p:hover"), ""),
+    test.assert_eq(ids("P:HOVER"), ""),
+    test.assert_eq(ids("li:FIRST-child"), "l1"),
+    test.assert_eq(ids("li:\\66irst-child"), "l1"),
+    test.assert_eq(ids("li:f\\49RST-CHIL\\44"), "l1"),
+    test.assert_eq(ids("li:first\\-child"), "l1"),
+    test.assert_eq(ids("li:first-chil"), "invalid"),
+    test.assert_eq(ids("li:first-childs"), "invalid"),
+    test.assert_eq(ids("li:\\66irst-childs"), "invalid"),
+    test.assert_eq(ids(":lang(en)"), "r h t b h1 p1 e1 a1 d1 p3 u l1 l2 l3 l4 l5 d2 v va"),
+    test.assert_eq(ids(":lang(fr)"), "p2 s1 s2"),
+    test.assert_eq(ids(":lang(FR-ca)"), "p2 s1 s2"),
+    test.assert_eq(ids(":lang(f)"), ""),
+    test.assert_eq(ids("body > :not(p)"), "h1 d1 d2 v"),
+    test.assert_eq(ids("li:not(:first-child, :last-child)"), "l2 l3 l4"),
+    test.assert_eq(ids("li:not( :first-child , :last-child )"), "l2 l3 l4"),
+    test.assert_eq(ids("p:not(.note)"), "p2 p3"),
+    test.assert_eq(ids("p:not([lang])"), "p1 p3"),
+    test.assert_eq(ids("p:not([lang|=fr], #p1.note)"), "p3"),
+    test.assert_eq(ids(":not(*)"), ""),
+    test.assert_eq(ids("p:not(p)"), ""),
+    test.assert_eq(ids("p::before"), "p1 p2 p3"),
+    test.assert_eq(ids("p:after"), "p1 p2 p3"),
+  ]);
+}
+
+function test_nth(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ids("li:nth-child(2n+1)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:nth-child(odd)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:n\\74h-child(odd)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:NTH-\\43hild(odd)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:nth-child( EVEN )"), "l2 l4"),
+    test.assert_eq(ids("li:nth-child(3)"), "l3"),
+    test.assert_eq(ids("li:nth-child(+3)"), "l3"),
+    test.assert_eq(ids("li:nth-child(-3)"), ""),
+    test.assert_eq(ids("li:nth-child(0)"), ""),
+    test.assert_eq(ids("li:nth-child(n)"), "l1 l2 l3 l4 l5"),
+    test.assert_eq(ids("li:nth-child(-n+2)"), "l1 l2"),
+    test.assert_eq(ids("li:nth-child(n+4)"), "l4 l5"),
+    test.assert_eq(ids("li:nth-child( 3n - 1 )"), "l2 l5"),
+    test.assert_eq(ids("li:nth-child(3N-1)"), "l2 l5"),
+    test.assert_eq(ids("li:nth-child(3n +2)"), "l2 l5"),
+    test.assert_eq(ids("li:nth-child(3n+ 2)"), "l2 l5"),
+    test.assert_eq(ids("li:nth-child(0n+0)"), ""),
+    test.assert_eq(ids("li:nth-child(0n+2)"), "l2"),
+    test.assert_eq(ids("li:nth-child(+n)"), "l1 l2 l3 l4 l5"),
+    test.assert_eq(ids("li:nth-child(-2n+5)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:nth-child(2n/**/+1)"), "l1 l3 l5"),
+    test.assert_eq(ids("li:nth-last-child(2)"), "l4"),
+    test.assert_eq(ids("li:nth-last-child(-n+2)"), "l4 l5"),
+    test.assert_eq(ids("li:nth-of-type(2)"), "l2"),
+    test.assert_eq(ids("p:nth-of-type(2)"), "p2"),
+    test.assert_eq(ids("p:nth-child(2)"), "p1"),
+    test.assert_eq(ids("div:nth-last-of-type(1)"), "d2"),
+    test.assert_eq(ids("li:nth-child(99999999999999999999n+99999999999999999999)"), ""),
+    test.assert_eq(ids("li:nth-child(99999999999999999999n-1073741823)"), "l1"),
+    test.assert_eq(ids("li:nth-child(-99999999999999999999)"), ""),
+  ]);
+}
+
+// Selectors that are not correct.
+function test_bad_selectors(): test.TestOutcome {
+  let bad = [
+    "p >", "> p", "p,,q", "p,", ",p", "p:unknown", "p::unknown", "p::before:hover", "p::before em", "p::before.x", ":not(:not(p))",
+    ":not(p em)", ":not()", ":not(p,)", ":not(::before)", "li:nth-child(2n+)", "li:nth-child(n 1)", "li:nth-child(- n)", "li:nth-child()",
+    "li:nth-child(2 n)", "li:nth-child(n+-1)", "li:nth-child(3n1)", "li:nth-child(a)", "li:nth-child(1.5)", "[a=]", "[a~b]", "[=b]", "[a=b c]",
+    "[a='b' x]", "[a", "[]", "[*]", "[a|]", "x|y", "p..q", "p.", "#1", "#", ".5", "p/**/q", "p $ q", "p|", "p||q", "p:", "p::", "::not(p)",
+    "p:lang()", "p:lang(a b)", "p:lang('a')", "p:nth-child", "p:not", "p:first-child()", "5", "p + ", "p ~ + q", "(p)", "p}q",
+  ];
+  for selector in bad {
+    let found = ids(selector);
+    if (found != "invalid") {
+      return test.fail("the selector `" + selector + "` gives `" + found + "`");
+    }
+  }
+  return all_of([
+    test.assert_eq(ids("a" + times(" a", css.COMPOUNDS - 1)), ""),
+    test.assert_eq(ids("a" + times(" a", css.COMPOUNDS)), "invalid"),
+    test.assert_eq(ids("li" + times(":not(p)", 2000)), "l1 l2 l3 l4 l5"),
+  ]);
+}
+
+// The specificity of the first selector of the style sheet `text`.
+function specificity(selector: string): i32 {
+  let sheet = css.parse(selector + "{}");
+  for r in sheet.rules() {
+    for sel in sheet.selectors(r) {
+      return sheet.specificity(sel);
+    }
+  }
+  return -1;
+}
+
+function test_specificity(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(specificity("*"), 0),
+    test.assert_eq(specificity("li"), 1),
+    test.assert_eq(specificity("ul li"), 2),
+    test.assert_eq(specificity("ul ol+li"), 3),
+    test.assert_eq(specificity("h1 + *[rel=up]"), 1025),
+    test.assert_eq(specificity("ul ol li.red"), 1027),
+    test.assert_eq(specificity("li.red.level"), 2049),
+    test.assert_eq(specificity("#x34y"), 1048576),
+    test.assert_eq(specificity("#s12:not(foo)"), 1048577),
+    test.assert_eq(specificity("p::first-line"), 2),
+    test.assert_eq(specificity("a:hover"), 1025),
+    test.assert_eq(specificity("li:nth-child(2n+1)"), 1025),
+    test.assert_eq(specificity(":not(.a, #b)"), 1048576),
+    test.assert_eq(specificity(":not(.a.b, c)"), 2048),
+    test.assert_eq(specificity("a" + times(".b", 2000)), 1023 * 1024 + 1),
+  ]);
+}
+
+// A selector or a rule that is not in the style sheet reads as nothing.
+function test_numbers(): test.TestOutcome {
+  let sheet = css.parse("a{b:c}");
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    test.assert_eq(shown(sheet, 5), "[]{}"),
+    test.assert_eq(shown(sheet, -1), "[]{}"),
+    test.assert_eq(sheet.name(5), ""),
+    test.assert_eq(sheet.selector_text(9), ""),
+    test.assert_eq(sheet.specificity(-3), 0),
+    test.assert_eq(sheet.pseudo_element(9), ""),
+    test.assert_eq(sheet.matches(9, d, [d.root()]), false),
+    test.assert_eq(sheet.matches(0, d, []), false),
+    test.assert_eq(sheet.matches(0, d, [-5, 99999, 3]), false),
+  ]);
+}
+
+function joined(a: u8[], b: u8[]): u8[] {
+  let out = a;
+  for x in b {
+    out = out.append(x);
+  }
+  return out;
+}
+
+// The bytes of the ASCII text `text` in UTF-16: the low byte is first for
+// `little`.
+function utf16(text: string, little: boolean): u8[] {
+  let out: u8[] = [];
+  for b in text.bytes() {
+    out = if (little) { out.append(b).append(0u8) } else { out.append(0u8).append(b) };
+  }
+  return out;
+}
+
+// The rules of the style sheet of the bytes `bytes` as text.
+function read_bytes(bytes: u8[]): string {
+  let sheet = css.parse_bytes(bytes);
+  let out = "";
+  for r in sheet.rules() {
+    out += shown(sheet, r);
+  }
+  return out;
+}
+
+function test_encodings(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(read_bytes("a{b:c}".bytes()), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read_bytes(joined([0xEFu8, 0xBBu8, 0xBFu8], "a{b:c}".bytes())), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read_bytes(joined([0xFFu8, 0xFEu8], utf16("a{b:c}", true))), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read_bytes(joined([0xFEu8, 0xFFu8], utf16("a{b:c}", false))), "[a]{b=c;<a:1:>}"),
+    test.assert_eq(read_bytes(joined("@charset \"windows-1252\";a{b:'".bytes(), [0xE9u8, 39u8, 125u8])), "[a]{b='é';<a:1:>}"),
+    test.assert_eq(read_bytes(joined("@charset \"utf-16\";a{b:'".bytes(), [0xC3u8, 0xA9u8, 39u8, 125u8])), "[a]{b='é';<a:1:>}"),
+    test.assert_eq(read_bytes(joined("@charset \"no-such\";a{b:'".bytes(), [0xE9u8, 39u8, 125u8])), "[a]{b='�';<a:1:>}"),
+    test.assert_eq(read_bytes(joined("a{b:'".bytes(), [0xFFu8, 39u8, 125u8])), "[a]{b='�';<a:1:>}"),
+    test.assert_eq(read_bytes([]), ""),
+    test.assert_eq(css.parse_bytes([0u8, 123u8, 125u8]).rules().len(), 1),
+    test.assert_eq(css.parse_bytes([97u8, 0u8, 98u8, 123u8, 99u8, 0u8, 58u8, 100u8, 125u8]).rules().len(), 1),
+    test.assert_eq(css.parse_bytes([64u8, 0u8, 123u8, 125u8, 46u8, 0u8, 123u8, 125u8]).rules().len(), 2),
+  ]);
+}
+
+// Does the selector `sel` read again from its text as one selector with the
+// same specificity? A selector with `|` can need an `@namespace` rule. The
+// selector is in the second rule, because a parse ignores a byte order mark
+// at the start of a text.
+function rereads(sheet: css.Stylesheet, sel: i32): boolean {
+  let text = sheet.selector_text(sel);
+  if (text.contains("|")) {
+    return true;
+  }
+  let again = css.parse("x{}" + text + "{}");
+  let rules = again.rules();
+  if (rules.len() != 2 || again.selectors(rules[1]).len() != 1) {
+    return false;
+  }
+  let one = again.selectors(rules[1])[0];
+  return again.selector_text(one) == text && again.specificity(one) == sheet.specificity(sel)
+    && again.pseudo_element(one) == sheet.pseudo_element(sel);
+}
+
+// Is `name` made only of small letters and hyphens?
+function is_plain(name: string): boolean {
+  for b in name.bytes() {
+    if (b != 45u8 && (b < 97u8 || b > 122u8)) {
+      return false;
+    }
+  }
+  return name.len() > 0;
+}
+
+// Does the declaration `d` read again from its name and its value?
+function redeclares(d: css.Declaration): boolean {
+  if (!is_plain(d.name)) {
+    return true;
+  }
+  let again = css.parse_declarations(d.name + ":" + d.value + (if (d.important) { "!important" } else { "" }));
+  return again.len() == 1 && again[0].name == d.name && again[0].value == d.value && again[0].important == d.important;
+}
+
+// What is not correct in the selectors and the declarations of the rule
+// `r`, or "".
+function rule_fault(sheet: css.Stylesheet, d: xml.Document, r: i32): string {
+  for sel in sheet.selectors(r) {
+    if (sheet.selector_text(sel) == "" || walk(sheet, sel, d, [d.root()]).len() > 3 * ALL.len()) {
+      return "the selector " + sel.to_string() + " is not correct";
+    }
+    if (!rereads(sheet, sel)) {
+      return "the selector " + sheet.selector_text(sel) + " changes when it is read again";
+    }
+  }
+  for decl in sheet.declarations(r) {
+    if (decl.name == "") {
+      return "a declaration has no name";
+    }
+    if (!redeclares(decl)) {
+      return "the declaration " + decl.name + ":" + decl.value + " changes when it is read again";
+    }
+  }
+  return "";
+}
+
+// Each text is a style sheet. Each rule of the style sheet has a place in
+// the rules. Each selector reads against a document, and reads again from
+// its text. Each declaration reads again from its name and its value.
+function check_any(input: u8[]): test.TestOutcome {
+  let sheet = css.parse_bytes(input);
+  let Ok(d) = xml.parse(DOC) else {
+    return test.fail("no document");
+  };
+  let level = sheet.rules();
+  let seen = 0;
+  while (level.len() > 0) {
+    let next: i32[] = [];
+    for r in level {
+      seen += 1;
+      let fault = rule_fault(sheet, d, r);
+      if (fault != "") {
+        return test.fail(fault);
+      }
+      for inner in sheet.rules_in(r) {
+        if (inner <= r) {
+          return test.fail("the rule " + inner.to_string() + " is in the block of a later rule");
+        }
+        next = next.append(inner);
+      }
+    }
+    level = next;
+  }
+  return test.assert_eq(css.parse_declarations(utf8.from_bytes_lossy(input)).len() >= 0, seen >= 0);
+}
+
+function main(): i32 {
+  let r = test.new("std/css");
+  r = r.it("rules and declarations", test_rules);
+  r = r.it("rules that are not correct", test_recovery);
+  r = r.it("the kinds of rules", test_kinds);
+  r = r.it("at-rules", test_at_rules);
+  r = r.it("the URLs of rules", test_urls);
+  r = r.it("style attributes", test_style_attributes);
+  r = r.it("names, classes and IDs", test_names);
+  r = r.it("combinators", test_combinators);
+  r = r.it("attribute selectors", test_attributes);
+  r = r.it("namespaces", test_namespaces);
+  r = r.it("pseudo-classes", test_pseudo_classes);
+  r = r.it("nth-child", test_nth);
+  r = r.it("selectors that are not correct", test_bad_selectors);
+  r = r.it("specificity", test_specificity);
+  r = r.it("numbers that are not rules", test_numbers);
+  r = r.it("encodings", test_encodings);
+  let seeds = [
+    "@namespace svg 'x';a>b~c+d e:not(.f,#g)[h|='i' i]:nth-child(2n+1)::before{j:k!important;l:url(m)}".bytes(),
+    "@media x{@supports (a:b){c{d:e}}}@font-face{f:g}@import 'h';".bytes(),
+    "a{b:'c\\\nd';e:\\66;f:rgb(1,2,3)}/*g*/<!--h{i:j}-->".bytes(),
+    ":lang(en):root:empty:link svg|*,*|a,|b{}[a~=b],[c^=d],[e$=f],[g*=h]{}".bytes(),
+  ];
+  r = r.fuzz("each text is a style sheet", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
+  return r.finish();
+}

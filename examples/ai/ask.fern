@@ -14,6 +14,7 @@ import "std/ai/chat";
 import "std/ai/decoder";
 import "std/ai/files";
 import "std/ai/generate";
+import "std/ai/picture";
 import "std/ai/sample";
 import "std/ai/tokenizer";
 import "std/cli";
@@ -55,11 +56,16 @@ const QWEN3_17_SMALL: string = "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385
 // 22c9fc8a8c7700b76a1789366280a6a5a1ad1120, with the name model.gguf.
 const QWEN3_4_SMALL: string = "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a  config.json\n2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2  generation_config.json\n92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a  model.gguf\naeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4  tokenizer.json\n";
 
+// The sums of HuggingFaceTB/SmolVLM-256M-Instruct at the revision
+// d039ab0d4b9311b617e8ffec1d06c8464364aeb3.
+const SMOLVLM: string = "b70fb4bfde88df9eeebc9d8ff523733b8bf70d6c9b06c610325960e06ae9db52  config.json\n067a2a54e5f87162ecac6e0e911cc4665fc8f7f3324794ecbac0f76badb56636  generation_config.json\n74dea5904032e5ae99a2e0eef5179e6ac0f1dedc3ab0c7c2a5d4d387c843203e  model.safetensors\n5ece781dc8d2b2f3e2f289ca0ae50b17cfc27dd27bfe7971bb8241e0b964331a  tokenizer.json\n";
+
 function spec(): cli.CliSpec {
   let s = cli.new("ask", "Gives a question to a language model on this computer.");
   s = s.option("limit", "n", "The largest number of tokens of the answer. The default is 256.");
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
-  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits, or qwen3-1.7b-q4 and qwen3-4b-q4 for weights of 4 bits. It gives the chat template and the sums. The default is smollm2.");
+  s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits, or qwen3-1.7b-q4 and qwen3-4b-q4 for weights of 4 bits, or smolvlm for a model that reads a picture. It gives the chat template and the sums. The default is smollm2, or smolvlm with a picture.");
+  s = s.option("picture", "p", "A PNG or JPEG file. The question is about this picture, and DIR has a checkpoint that reads pictures.");
   s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of the checkpoint.");
@@ -222,9 +228,12 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if let Some(path) = a.value("sums") {
     return text_of(path);
   }
-  let name = a.value_or("checkpoint", "smollm2");
+  let name = a.value_or("checkpoint", if (a.is_set("picture")) { "smolvlm" } else { "smollm2" });
   if (name == "smollm2") {
     return Ok(SMOLLM2);
+  }
+  if (name == "smolvlm") {
+    return Ok(SMOLVLM);
   }
   if (name == "qwen3") {
     return Ok(QWEN3);
@@ -241,7 +250,7 @@ function sums_of(a: cli.CliArgs): Result[string, string] {
   if (name == "qwen3-4b-q4") {
     return Ok(QWEN3_4_SMALL);
   }
-  return Err("--checkpoint must be smollm2, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4");
+  return Err("--checkpoint must be smollm2, smolvlm, qwen3, qwen3-q8, qwen3-1.7b-q8, qwen3-1.7b-q4 or qwen3-4b-q4");
 }
 
 // The number of tokens that the cache has room for.
@@ -285,7 +294,44 @@ function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, 
   return out + " cache_kb=" + cache_kb.to_string() + peak_memory();
 }
 
+// The answer to a question about the picture file at `path`.
+function run_picture(a: cli.CliArgs, dir: string, path: string, question: string, limit: i32): Result[void, string] {
+  let options = options_of(a)?;
+  verified(dir, sums_of(a)?)?;
+  let t0 = clock.monotonic_nanos();
+  let v = told(files.open_viewer(dir))?;
+  let l = v.words;
+  let sizes = v.eyes.config;
+  let t1 = clock.monotonic_nanos();
+  let Ok(data) = read_file_bytes(path) else {
+    return Err("cannot read " + path);
+  };
+  let square = told(picture.square(data, sizes.image))?;
+  let rows = told(v.eyes.rows(square))?;
+  let t2 = clock.monotonic_nanos();
+  let ids = l.words.encode(picture.prompt(question, sizes.tokens()));
+  let room = room_of(a, ids.len() + limit)?.min(l.model.config.context);
+  let cache = told(l.model.cache(room))?;
+  let cache_kb = cache.bytes() / 1024i64;
+  let (next, last) = told(l.model.advance_rows(cache, told(picture.mixed(l.model, ids, sizes.mark, rows))?))?;
+  let r = generate.after(next, told(l.model.scores(last, 1))?, l.stops, limit).sampled(options, ids);
+  let t3 = clock.monotonic_nanos();
+  let answer = written(l, r)?;
+  let t4 = clock.monotonic_nanos();
+  if (a.is_set("tokens")) {
+    print("tokens: " + answer.numbers.join(" "));
+  }
+  if (a.is_set("stats")) {
+    print("stop: " + answer.stop);
+    print(stats(millis(t0, t1), ids.len(), millis(t2, t3), millis(t1, answer.first), answer.numbers.len(), millis(t3, t4), cache_kb) + " picture_ms=" + millis(t1, t2).to_string());
+  }
+  return Ok(());
+}
+
 function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[void, string] {
+  if let Some(path) = a.value("picture") {
+    return run_picture(a, dir, path, question, limit);
+  }
   let options = options_of(a)?;
   verified(dir, sums_of(a)?)?;
   let t0 = clock.monotonic_nanos();
@@ -309,7 +355,7 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   return Ok(());
 }
 
-const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--checkpoint NAME] [--think] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
+const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--checkpoint NAME] [--picture FILE] [--think] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
 
 function main(): i32 {
   let s = spec();

@@ -406,14 +406,72 @@ pub function attend(dots: boolean, sums: boolean): string {
   return o;
 }
 
-// The functions of the kernels that a module uses: those over half-precision numbers, those over blocks, or both.
-pub function funcs(halves: boolean, blocks: boolean, nibbles: boolean): string {
-  let o = conversions();
+// One step of sum `s` of __fern_bf16_rows, with the numbers at `off` places after place $k.
+function bf16_step(s: string, off: i32): string {
+  let x = "(f64.promote_f32 (f32.load offset=" + util.i32_to_string(4 * off) + " (i32.add " + g("xp") + " (i32.shl " + g("k") + " (i32.const 2)))))";
+  let w = "(f64.promote_f32 (f32.reinterpret_i32 (i32.shl (i32.load16_u offset=" + util.i32_to_string(2 * off) + " (i32.add " + g("wp") + " (i32.shl " + g("k") + " (i32.const 1)))) (i32.const 16))))";
+  return set(s, "(call $__fern_block_fma " + x + " " + w + " (f64.promote_f32 " + g(s) + "))");
+}
+
+// The sum of two f32 numbers. The sum in f64 has no error that can change the f32 number.
+function bf16_add(a: string, b: string): string {
+  return "(f32.demote_f64 (f64.add (f64.promote_f32 " + a + ") (f64.promote_f32 " + b + ")))";
+}
+
+// The product of a matrix x of `rows` rows of f32 numbers and the transpose of a matrix w of `outs` rows of BF16
+// numbers, in rows of $n, in a new f32 array. Each result has 8 sums, one for each place in a run of 8 numbers,
+// and each step is a product and a sum with one rounding. Sums 4 apart are added first. The numbers after the
+// last full run are added in their sequence. $full is the numbers of the full runs of a row.
+function bf16_rows_wat(): string {
+  let locals = "";
+  let zero = "";
+  let run = "";
+  for j in 0..8 {
+    let s = "s" + util.i32_to_string(j);
+    locals += " (local $" + s + " f32)";
+    zero += set(s, "(f32.demote_f64 (f64.const 0))");
+    run += bf16_step(s, j);
+  }
+  let low = bf16_add(bf16_add(g("s0"), g("s4")), bf16_add(g("s1"), g("s5")));
+  let high = bf16_add(bf16_add(g("s2"), g("s6")), bf16_add(g("s3"), g("s7")));
+  let len = "(call $__fern_aes_view_len " + g("x") + ")";
+  return "  (func $__fern_bf16_rows (param $x i32) (param $w i32) (param $rows i32) (param $outs i32) (result i32)\n"
+    + "    (local $n i32) (local $full i32) (local $xp i32) (local $wp i32) (local $k i32) (local $o i32) (local $out i32) (local $q i32)\n"
+    + "   " + locals + "\n"
+    + wasm_aes.abort_unless("(i32.gt_s " + g("rows") + " (i32.const 0))") + wasm_aes.abort_unless("(i32.gt_s " + g("outs") + " (i32.const 0))")
+    + set("n", "(i32.div_u " + len + " " + g("rows") + ")") + wasm_aes.abort_unless(g("n"))
+    + wasm_aes.abort_unless("(i32.eq (i32.mul " + g("n") + " " + g("rows") + ") " + len + ")")
+    + wasm_aes.abort_unless("(i64.eq (i64.mul (i64.shl (i64.extend_i32_u " + g("n") + ") (i64.const 1)) (i64.extend_i32_u " + g("outs") + ")) (i64.extend_i32_u (call $__fern_aes_view_len " + g("w") + ")))")
+    + wasm_aes.abort_unless("(i64.lt_u (i64.mul (i64.extend_i32_u " + g("rows") + ") (i64.extend_i32_u " + g("outs") + ")) (i64.const 536870912))")
+    + set("k", "(i32.mul " + g("rows") + " " + g("outs") + ")") + set("out", "(call $__fern_arr_elems " + g("k") + " (i32.const 4))")
+    + "    (i32.store " + g("out") + " " + g("k") + ")\n    (i32.store offset=4 " + g("out") + " " + g("k") + ")\n"
+    + set("q", "(i32.add " + g("out") + " (i32.const 8))") + set("full", "(i32.and " + g("n") + " (i32.const -8))")
+    + set("xp", "(call $__fern_aes_view_data " + g("x") + ")")
+    + "    (loop $rl\n" + set("wp", "(call $__fern_aes_view_data " + g("w") + ")") + set("o", g("outs"))
+    + "    (loop $ol\n" + zero + set("k", "(i32.const 0)")
+    + "    (block $kd (loop $kl\n      (br_if $kd (i32.ge_u " + g("k") + " " + g("full") + "))\n" + run
+    + set("k", "(i32.add " + g("k") + " (i32.const 8))") + "      (br $kl)))\n"
+    + set("s0", bf16_add(low, high))
+    + "    (block $td (loop $tl\n      (br_if $td (i32.ge_u " + g("k") + " " + g("n") + "))\n" + bf16_step("s0", 0)
+    + set("k", "(i32.add " + g("k") + " (i32.const 1))") + "      (br $tl)))\n"
+    + "    (f32.store " + g("q") + " " + g("s0") + ")\n" + set("q", "(i32.add " + g("q") + " (i32.const 4))")
+    + set("wp", "(i32.add " + g("wp") + " (i32.shl " + g("n") + " (i32.const 1)))") + set("o", "(i32.sub " + g("o") + " (i32.const 1))") + "    (br_if $ol " + g("o") + "))\n"
+    + set("xp", "(i32.add " + g("xp") + " (i32.shl " + g("n") + " (i32.const 2)))") + set("rows", "(i32.sub " + g("rows") + " (i32.const 1))") + "    (br_if $rl " + g("rows") + "))\n"
+    + "    " + g("out") + ")\n";
+}
+
+// The functions of the kernels that a module uses: those over half-precision numbers, those over blocks, and the
+// one over BF16 numbers.
+pub function funcs(halves: boolean, blocks: boolean, nibbles: boolean, bf16: boolean): string {
+  let o = if (halves || blocks || nibbles) { conversions() } else { "" };
   if (halves) {
     o += steps() + half_of_wat() + half_rows_wat();
   }
-  if (blocks || nibbles) {
+  if (blocks || nibbles || bf16) {
     o += block_fma_wat();
+  }
+  if (bf16) {
+    o += bf16_rows_wat();
   }
   if (blocks) {
     o += block_rows_wat(false);
