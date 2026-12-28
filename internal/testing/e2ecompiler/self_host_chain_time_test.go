@@ -11,7 +11,7 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-// The time to check a chain must grow with its length, not with the square
+// The time to check a chain or an array literal must grow with its length, not with the square
 // of its length. Four times the length may take ten times the time.
 func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
@@ -79,6 +79,27 @@ func TestSelfHostChainChecksInLinearTime(t *testing.T) {
 		}},
 		{"casts", 1000, func(n int) string {
 			return inMain("let x: i32 = y" + strings.Repeat(" as i32", n) + ";")
+		}},
+		{"names of no written type", 1000, func(n int) string {
+			return inMain("let k = args().len(); let x = k" + strings.Repeat(" + k", n) + ";")
+		}},
+		{"names of no written type into i32", 1000, func(n int) string {
+			return inMain("let k = args().len(); let x: i32 = k" + strings.Repeat(" + k", n) + ";")
+		}},
+		{"names and literals", 1000, func(n int) string {
+			return inMain("let k = args().len(); let x: i32 = k" + strings.Repeat(" + 1 + k", n/2) + ";")
+		}},
+		{"floats and literals", 1000, func(n int) string {
+			return inMain("let f = args().len() as f64; let x = f" + strings.Repeat(" * 2.0 + f", n/2) + ";")
+		}},
+		{"elements that are structs", 500, func(n int) string {
+			return "struct P { a: i32, b: string }\n" + inMain("let x = [P { a: 0, b: \"s\" }"+strings.Repeat(", P { a: 1, b: \"s\" }", n)+"];")
+		}},
+		{"elements that are generic structs", 500, func(n int) string {
+			return "struct Q[T] { a: T, b: string }\n" + inMain("let x = [Q { a: 0, b: \"s\" }"+strings.Repeat(", Q { a: 1, b: \"s\" }", n)+"];")
+		}},
+		{"elements that are tuples", 500, func(n int) string {
+			return inMain("let x = [(0, \"s\")" + strings.Repeat(", (1, \"s\")", n) + "];")
 		}},
 		{"right-nested integer literals", 300, func(n int) string {
 			return inMain("let x: i32 = " + strings.Repeat("1 + (", n) + "1" + strings.Repeat(")", n) + ";")
