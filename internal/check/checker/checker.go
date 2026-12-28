@@ -18948,6 +18948,9 @@ func (c *checker) instanceFieldTypes(sl *ast.StructLit, st ast.StructType) map[s
 }
 
 func (c *checker) promoteIntLiterals(e ast.Expr, t ast.Type) {
+	if c.unjoined[e] {
+		return
+	}
 	if !holdsUntypedFloat(t) {
 		return
 	}
