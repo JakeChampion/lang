@@ -85,6 +85,7 @@ function main(): i32 {
     if (!check(mixed32(a, bb, cc, dd), a, b, c, d)) { return 7; }
   }
   if (!check(sum32(16777217.0, -16777216.0, 3.0, 4.0), 0.0f32, 3.0f32, 4.0f32, 16777216.0f32)) { return 8; }
+  if (buffer.len() != 8) { return 9; }
   return 0;
 }`)
 	return src.String()
