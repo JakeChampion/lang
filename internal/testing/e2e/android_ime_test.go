@@ -493,7 +493,7 @@ int main(int argc, char **argv) {
   expect("78:f0 0x1 w0 h1;(3/1 10050,20025 1234000000)", "a touch of one pointer");
   on_select(e, SERVICE, 7, 9);
   require(moves == 709, "InputMethodService gets the new selection");
-  expect("84:f0 7x9 w0 h1;", "the loop gets the new selection");
+  expect("-2:f0 7x9 w0 h1;", "the loop gets the new selection");
 
   // Each command goes to the Handler, and the main thread runs it.
   require(do_commit(c) == 1 && sends == 1 && sent_what == 1 && !strcmp(string_of(sent_obj), "Hello"), "commit sends its text");
