@@ -1,5 +1,6 @@
-// The Fern GB app: a NativeActivity with one Java method, which gets the
-// document that the person chose. control.fern holds its behaviour. This
+// The Fern GB app: a NativeActivity with two Java methods. One gets the
+// document that the person chose, and one gets a file that another app
+// gives. control.fern holds its behaviour. This
 // file gives it the device of the phone: the files of the app, the window,
 // the frames of the display, the audio stream, the fingers, the picker of
 // documents and the system calls of the activity.
@@ -7,8 +8,10 @@ import "std/android";
 import "std/android/audio";
 import "std/android/download";
 import "std/android/draw";
+import "std/android/intents";
 import "std/android/launch";
 import "std/clock";
+import "std/io";
 import "std/jni";
 import "std/log";
 import "std/result";
@@ -27,13 +30,18 @@ const REQUEST: i32 = 7411;
 
 // The most bytes of a file that the app reads: the largest ROM of the
 // Game Boy Advance console.
-const MOST_BYTES: i64 = 33554432i64;
+const MOST_BYTES: i32 = 33554432;
 
 @jni("dev.fern.gb.MainActivity extends android.app.NativeActivity", "void onActivityResult(int, int, android.content.Intent)")
 pub function activity_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
   if (request == REQUEST) {
     document.picked(env, PICKED, result, data);
   }
+}
+
+@jni("dev.fern.gb.MainActivity", "void onNewIntent(android.content.Intent)")
+pub function new_intent(env: jni.Env, thiz: usize, intent: usize): void {
+  intents.arrived(env, thiz, intent);
 }
 
 @callback("app_main")
@@ -163,7 +171,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     sound: (frames: i32[]): void => play(stream, floor, frames),
     quiet: (): void => quiet(stream),
     touches: (action: i32): f32[] => fingers(ctx, action),
-    pick: (): void => { let shown = document.pick(ctx, "*/*", REQUEST); },
+    pick: (): void => { let shown = document.pick(ctx, "*/*", document.DOWNLOADS, REQUEST); },
     wall: (): i64 => clock.unix_millis() / 1000i64,
     zone: (): i32 => android.utc_offset_ms(ctx, clock.unix_millis()) / 1000,
     waiting: (): i32 => waiting(stream, floor),
@@ -174,6 +182,44 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
   };
 }
 
+const UNREAD: string = "Fern GB could not read the file.";
+
+// The extra of an intent with the file that another app shares.
+const STREAM: string = "android.intent.extra.STREAM";
+
+// The bytes of the file of the descriptor `fd`, or no byte for a file that
+// the app cannot read or that is too large. It closes the descriptor.
+function bytes_of(fd: i32): u8[] {
+  let Ok(r) = reader_from_fd(fd) else {
+    return [];
+  };
+  let bytes = io.read_up_to(r, MOST_BYTES + 1).unwrap_or([]);
+  let closed = r.close();
+  return if (bytes.len() > MOST_BYTES) { [] } else { bytes };
+}
+
+// The app after another app gave it a file, with "open with" or with
+// "share". An intent gives its file one time.
+function given(ctx: usize, own s: control.App): control.App {
+  let Some(i) = intents.take(ctx) else {
+    return s;
+  };
+  let uri = intents.extra_uri(ctx, i, STREAM);
+  if (uri.len() == 0) {
+    uri = intents.data(ctx, i);
+  }
+  intents.release(ctx, i);
+  if (uri.len() == 0) {
+    return s;
+  }
+  let bytes = if let Some(fd) = intents.open(ctx, uri) { bytes_of(fd) } else { [] };
+  log.info("gb: a file of " + bytes.len().to_string() + " bytes from another app");
+  if (bytes.len() == 0) {
+    return control.refused(s, UNREAD);
+  }
+  return control.imported(s, intents.named(ctx, uri).0, bytes);
+}
+
 // The app after the person chose the document `uri` in the picker, or
 // nothing when `uri` is 0.
 function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
@@ -181,8 +227,8 @@ function chosen(ctx: usize, own s: control.App, uri: usize): control.App {
     log.info("gb: no file chosen");
     return s;
   }
-  let Some((name, bytes)) = document.read(ctx, uri, android.cache_dir(ctx) + "/gb-picked", MOST_BYTES) else {
-    return control.refused(s, "Fern GB could not read the file.");
+  let Some((name, bytes)) = document.read(ctx, uri, android.cache_dir(ctx) + "/gb-picked", MOST_BYTES as i64) else {
+    return control.refused(s, UNREAD);
   };
   return control.imported(s, name, bytes);
 }
@@ -193,7 +239,15 @@ function step(ctx: usize, own s: control.App, e: android.Event): control.App {
       return control.step(chosen(ctx, s, uri), android.Tick);
     }
   }
-  return control.step(s, e);
+  let back = match (e) {
+    android.Resume => true,
+    _ => intents.event(e),
+  };
+  let t = control.step(s, e);
+  if (back) {
+    return control.step(given(ctx, t), android.Tick);
+  }
+  return t;
 }
 
 function app_main(ctx: usize): usize {
