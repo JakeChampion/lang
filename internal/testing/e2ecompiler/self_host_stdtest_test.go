@@ -760,6 +760,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"vector", langSrcAbs(t, "tests/stdlib/vector_test.fern"), ""},
 		{"truetype_var", langSrcAbs(t, "tests/stdlib/truetype_var_test.fern"), ""},
 		{"truetype_cff", langSrcAbs(t, "tests/stdlib/truetype_cff_test.fern"), ""},
+		{"truetype_program", langSrcAbs(t, "tests/stdlib/truetype_program_test.fern"), ""},
 		{"shape", langSrcAbs(t, "tests/stdlib/shape_test.fern"), ""},
 		{"shape_indic", langSrcAbs(t, "tests/stdlib/shape_indic_test.fern"), ""},
 		{"shape_script", langSrcAbs(t, "tests/stdlib/shape_script_test.fern"), ""},

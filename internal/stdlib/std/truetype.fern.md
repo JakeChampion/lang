@@ -16,6 +16,8 @@ The rasterizer adds the signed area that each line of the outline covers to the 
 
 A font with color bitmaps and no outlines gives an empty bitmap from `render`. `parse_index` takes one font of a collection file, `.ttc`, by its index.
 
+`parse_program` accepts a font that a document holds for its own text, such as the `FontFile2` stream of a PDF file. Such a font can have no Unicode character map, and no `cmap` table. `glyph` then gives 0 for each code point. `glyph_in` gives the glyph of a code in the map of a platform and an encoding, for the formats 0, 4 and 6. `has_map` tells if the font has that map.
+
 A CFF table can use CIDs, with a font dict for each group of glyphs. The charstrings are of Type 2. They draw cubic curves, and their hints have no effect. In a variable CFF2 font, `blend` takes the place of the font on each axis that `at_axis` sets.
 
 A code point that the font does not map gives glyph 0. The kerning comes from the pair adjustment lookups of the `kern` feature, both formats. `parse` reads 35000 lookup indexes of the `kern` features at most, and 35000 subtables of their lookups. Composite glyphs that join their parts at points, not at offsets, draw their parts with no offset. The hinting instructions of the font have no effect.
@@ -125,6 +127,8 @@ import "std/vector";
 <<declarations>>=
 pub struct Font {
   data: u8[],
+  // The offset of the `cmap` table, or -1.
+  maps: i32,
   cmap: i32,
   cmap_format: i32,
   loca: i32,
@@ -237,31 +241,66 @@ pub function parse(data: u8[]): Option[Font] {
 // The font number `index` of the collection in `data`, from 0. A file that
 // is not a collection holds the font 0 alone. The font keeps `data`.
 pub function parse_index(data: u8[], index: i32): Option[Font] {
-  let b = data;
+  return parsed(data, index, false);
+}
+
+// The font program in `data`: a font that a document holds for its own
+// text, such as the `FontFile2` stream of a PDF file. The program needs no
+// Unicode character map and no `cmap` table. `glyph` then gives 0, and the
+// caller finds a glyph with `glyph_in` or has its number.
+pub function parse_program(data: u8[]): Option[Font] {
+  return parsed(data, 0, true);
+}
+
+// The offset of the table directory of the font `index` in `b`, or -1
+// when the bytes there are not a font.
+function directory(b: [u8], index: i32): i32 {
   let base = font_base(b, index);
   if (base < 0 || b.len() < base + 12 || !known_version(u32_at(b, base))) {
+    return -1;
+  }
+  return base;
+}
+
+// The CFF or CFF2 table of the font at `base`, which has `glyphs` glyphs.
+function cff_table(b: [u8], base: i32, glyphs: i32): Cff {
+  let cff = cff_of(b, table(b, base, "CFF "), glyphs);
+  if (cff.charstrings < 0) {
+    return cff2_of(b, table(b, base, "CFF2"), glyphs);
+  }
+  return cff;
+}
+
+// Whether a font has glyphs that the module can draw: outlines in a CFF
+// table or in `glyf`, or color bitmaps.
+function drawn(cff: Cff, glyf: boolean, bitmaps: boolean): boolean {
+  return cff.charstrings >= 0 || glyf || bitmaps;
+}
+
+// The font `index` in `data`. A `program` needs no Unicode character map.
+function parsed(data: u8[], index: i32, program: boolean): Option[Font] {
+  let b = data;
+  let base = directory(b, index);
+  if (base < 0) {
     return None;
   }
-  let Some(t) = tables(b, base, ["head", "hhea", "maxp", "cmap", "hmtx"]) else {
+  let Some(t) = tables(b, base, ["head", "hhea", "maxp", "hmtx"]) else {
     return None;
   };
   let (head, hhea, maxp) = (t[0], t[1], t[2]);
-  let (sub, format) = cmap_subtable(b, t[3]);
+  let maps = table(b, base, "cmap");
+  let (sub, format) = if (maps < 0) { (-1, 0) } else { cmap_subtable(b, maps) };
   let upem = u16_at(b, head + 18);
   let glyphs = u16_at(b, maxp + 4);
-  let cff = cff_of(b, table(b, base, "CFF "), glyphs);
-  if (cff.charstrings < 0) {
-    cff = cff2_of(b, table(b, base, "CFF2"), glyphs);
-  }
+  let cff = cff_table(b, base, glyphs);
   let loca = table(b, base, "loca");
   let glyf = table(b, base, "glyf");
   let (cbdt, cblc, sbix) = bitmap_tables(b, base);
-  let bitmaps = cblc >= 0 || sbix >= 0;
-  if (sub < 0 || upem <= 0 || cff.charstrings < 0 && (loca < 0 || glyf < 0) && !bitmaps) {
+  if (sub < 0 && !program || upem <= 0 || !drawn(cff, loca >= 0 && glyf >= 0, cblc >= 0 || sbix >= 0)) {
     return None;
   }
   let pairs = kern_subtables(b, table(b, base, "GPOS"));
-  return Some(Font { data: b, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[4], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
+  return Some(Font { data: b, maps: maps, cmap: sub, cmap_format: format, loca: loca, glyf: glyf, hmtx: t[3], hmetrics: u16_at(b, hhea + 34), glyphs: glyphs, long_loca: i16_at(b, head + 50) != 0, units_per_em: upem, ascender: i16_at(b, hhea + 4), descender: i16_at(b, hhea + 6), line_gap: i16_at(b, hhea + 8), pairs: pairs, kern: kern_table(b, table(b, base, "kern"), table_end(b, base, "kern")), gsub: table(b, base, "GSUB"), gpos: table(b, base, "GPOS"), gdef: table(b, base, "GDEF"), colr: table(b, base, "COLR"), cpal: table(b, base, "CPAL"), cbdt: cbdt, cblc: cblc, sbix: sbix, fvar: table(b, base, "fvar"), avar: table(b, base, "avar"), gvar: table(b, base, "gvar"), hvar: table(b, base, "HVAR"), coords: [], cff: cff, classes: [], mapped: [], slant: 0.0 });
 }
 
 // The offset of the table directory of the font `index` of a collection,
@@ -334,10 +373,61 @@ pub function (f: Font) glyph(cp: i32): i32 {
   if (f.cmap_format == 12) {
     return groups_glyph(f.data, f.cmap, cp);
   }
-  if (cp > 65535) {
+  if (f.cmap_format != 4 || cp > 65535) {
     return 0;
   }
   return segments_glyph(f.data, f.cmap, cp);
+}
+
+// The offset of the subtable of the character map for `platform` and
+// `encoding`, or -1. The table has 64 subtables at most.
+function map_of(f: Font, platform: i32, encoding: i32): i32 {
+  if (f.maps < 0) {
+    return -1;
+  }
+  let b = f.data;
+  for i in 0..u16_at(b, f.maps + 2).min(64) {
+    let r = f.maps + 4 + 8 * i;
+    if (u16_at(b, r) == platform && u16_at(b, r + 2) == encoding) {
+      return f.maps + u32_at(b, r + 4);
+    }
+  }
+  return -1;
+}
+
+// Whether the font has a character map for `platform` and `encoding`.
+pub function (f: Font) has_map(platform: i32, encoding: i32): boolean {
+  return map_of(f, platform, encoding) >= 0;
+}
+
+// The glyph of the code `code` in the character map for `platform` and
+// `encoding`, or 0. It reads the formats 0, 4 and 6. A font program of a
+// PDF file has such maps: (3, 0) for symbols and (1, 0) for Macintosh
+// Roman. Each call searches the table, so a caller keeps the result.
+pub function (f: Font) glyph_in(platform: i32, encoding: i32, code: i32): i32 {
+  let at = map_of(f, platform, encoding);
+  if (at < 0 || code < 0 || code > 65535) {
+    return 0;
+  }
+  let g = mapped_glyph(f.data, at, code);
+  return if (g < f.glyphs) { g } else { 0 };
+}
+
+// The glyph of the code `code` in the subtable at `at` of a character
+// map, or 0. The subtable has the format 0, 4 or 6.
+function mapped_glyph(b: u8[], at: i32, code: i32): i32 {
+  let format = u16_at(b, at);
+  if (format == 0 && code < 256) {
+    return u8_at(b, at + 6 + code);
+  }
+  if (format == 4) {
+    return segments_glyph(b, at, code);
+  }
+  if (format == 6) {
+    let k = code - u16_at(b, at + 6);
+    return if (k >= 0 && k < u16_at(b, at + 8)) { u16_at(b, at + 10 + 2 * k) } else { 0 };
+  }
+  return 0;
 }
 
 // The most code points in the table of `with_character_table`: those of the
@@ -348,7 +438,7 @@ const MAX_MAPPED: i32 = 65536;
 // character map holds in the Basic Multilingual Plane, in a table, so that
 // `glyph` does not search the character map for them.
 pub function (f: Font) with_character_table(): Font {
-  if (f.mapped.len() > 0) {
+  if (f.mapped.len() > 0 || f.cmap < 0) {
     return f;
   }
   let b = f.data;
