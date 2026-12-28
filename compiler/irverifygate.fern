@@ -11,6 +11,7 @@ import "./ssa_lift";
 import "./rcsigs";
 import "./rccertify";
 import "./rcmemo";
+import "./passing";
 import "std/envflag";
 import "std/string";
 
@@ -547,7 +548,10 @@ function census_line(fn_name: string, f: ssa.SFunc, r: rccertify.Report, g: Gate
   } else {
     line += " abi=";
     for m in own.modes {
-      line += util.i32_to_string(m);
+      line += util.i32_to_string(passing.digit(m));
+    }
+    if (own.drops_children) {
+      line += ">children";
     }
     if (own.result_unit) {
       line += ">unit";

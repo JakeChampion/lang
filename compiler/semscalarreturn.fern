@@ -7,6 +7,7 @@ import "./semrecords";
 import "./semtypes";
 import "./typeinfo";
 import "./util";
+import "./passing";
 
 pub function eligible(f: ssasem.Func, ty: typeinfo.Type): boolean {
   if (nested_parts(area_parts(f, ty))) {
@@ -346,7 +347,7 @@ function value(f: ssasem.Func, t: typeinfo.Type): ssasem.Func {
 // A reference that becomes a word goes to the word with its count, and the
 // caller takes that count back with the reference.
 function contract(f: ssasem.Func, name: string, from: typeinfo.Type, to: typeinfo.Type): ssasem.Func {
-  let mode: i32 = if (!ssasem.reference(from)) { ssasem.value_mode() } else if (!counted(f, from)) { ssasem.borrow_mode() } else if (name.starts_with(bits_name() + ":")) { ssasem.counted_mode() } else { ssasem.borrow_mode() };
+  let mode = if (!ssasem.reference(from)) { passing.Value } else if (!counted(f, from)) { passing.Borrow } else if (name.starts_with(bits_name() + ":")) { passing.Counted } else { passing.Borrow };
   let row = ssasem.Contract { name: name, params: [from], modes: [mode], result: to };
   let at = f.calls.find(name);
   if (at >= 0) {
@@ -1247,9 +1248,9 @@ function area_call(b: Build, name: string, args: i32[], params: typeinfo.Type[],
   let v = b.f.values.len();
   let f = value(b.f, result);
   if (f.calls.find(name) < 0) {
-    let modes: i32[] = [];
+    let modes: passing.Mode[] = [];
     for _ in params {
-      modes = modes.append(ssasem.value_mode());
+      modes = modes.append(passing.Value);
     }
     f = ssasem.Func { ...f, calls: f.calls.added(ssasem.Contract { name: name, params: params, modes: modes, result: result }) };
   }
@@ -1377,7 +1378,7 @@ pub function area_contract(calls: ssasem.Calls, ins: ssa.SInst, callee: ssasem.F
   if (at < 0 || calls.list[at].params.len() != callee.params.len()) {
     return calls;
   }
-  return calls.replaced(at, ssasem.Contract { ...calls.list[at], params: calls.list[at].params.append(area_type()), modes: calls.list[at].modes.append(ssasem.value_mode()), result: typeinfo.t_void() });
+  return calls.replaced(at, ssasem.Contract { ...calls.list[at], params: calls.list[at].params.append(area_type()), modes: calls.list[at].modes.append(passing.Value), result: typeinfo.t_void() });
 }
 
 pub function capture_base(imm: i32): i32 {
@@ -1768,9 +1769,9 @@ function part_spelling(t: typeinfo.Type, whole: string): string {
 
 // The mode of a part of a parameter of mode `whole`: a reference part keeps
 // the ownership of the record.
-pub function part_mode(t: typeinfo.Type, whole: i32): i32 {
+pub function part_mode(t: typeinfo.Type, whole: passing.Mode): passing.Mode {
   if (ssasem.is_scalar(t)) {
-    return ssasem.value_mode();
+    return passing.Value;
   }
   return whole;
 }
@@ -2022,17 +2023,17 @@ pub function split_args(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, spl
 
 // The operands of `ins`, declared as `c`'s parameters, with those marked in
 // `split` as their parts, and the parameters and modes that declares.
-pub struct Operands { f: ssasem.Func, insts: ssa.SInst[], args: i32[], params: typeinfo.Type[], modes: i32[] }
+pub struct Operands { f: ssasem.Func, insts: ssa.SInst[], args: i32[], params: typeinfo.Type[], modes: passing.Mode[] }
 
 pub function split_operands(f0: ssasem.Func, ins: ssa.SInst, c: ssasem.Contract, split: boolean[], defs: ssa.SInst[], given: Given): Operands {
   let f = f0;
   let insts: ssa.SInst[] = [];
   let args: i32[] = [];
   let params: typeinfo.Type[] = [];
-  let modes: i32[] = [];
+  let modes: passing.Mode[] = [];
   for pos in 0..ins.args.len() {
     let a = ins.args[pos];
-    let mode = ssasem.value_mode();
+    let mode = passing.Value;
     if (pos < c.modes.len()) {
       mode = c.modes[pos];
     }

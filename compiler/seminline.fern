@@ -11,6 +11,7 @@ import "./sempair";
 import "./semdead";
 import "./ownership";
 import "./ssabytes";
+import "./passing";
 import "std/string";
 import "std/option";
 
@@ -79,12 +80,12 @@ function max_box_saving_caller_insts(): i32 {
   return 6000;
 }
 
-pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolean[], modes: i32[][], laid: semrecords.Record[] }
+pub struct Inlined { funcs: ssasem.Func[], rewritten: boolean[], spliced: boolean[], modes: passing.Mode[][], laid: semrecords.Record[] }
 
 struct Rewrite { f: ssasem.Func, changed: boolean }
 
 // roots[i] is the function that funcs0[i] is a copy of, or i.
-pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
+pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[], unnamed: boolean[], always: boolean[], idle: boolean[], size: boolean, whole: boolean, roots: i32[]): Inlined {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, roots, idle);
   let sp = splice_plan(funcs0, ix, calls, inlinable, unnamed, always, size);
@@ -106,7 +107,7 @@ pub function inline_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][
 // The stages of inline_leaves that change only the body of a function. Each
 // signature and each record layout stays as the rest of the program has it,
 // so the result can be spliced into a function that these stages did not see.
-function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+function body_leaves(funcs0: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
   let ix = util.name_index(names);
   let calls = call_counts_by_root(funcs0, ix, own_roots(funcs0.len()), none_of(funcs0.len()));
   let sp = splice_plan(funcs0, ix, calls, inlinable, inlinable, none_of(funcs0.len()), false);
@@ -116,11 +117,11 @@ function body_leaves(funcs0: ssasem.Func[], names: string[], modes: i32[][], inl
 
 // A callee whose result goes to an area has one more parameter, the area,
 // which it takes as a value.
-function area_modes(funcs: ssasem.Func[], modes0: i32[][]): i32[][] {
+function area_modes(funcs: ssasem.Func[], modes0: passing.Mode[][]): passing.Mode[][] {
   let modes = modes0;
   for i in 0..funcs.len() {
     if (i < modes.len() && funcs[i].params.len() == modes[i].len() + 1) {
-      modes = modes.with(i, modes[i].append(ssasem.value_mode()));
+      modes = modes.with(i, modes[i].append(passing.Value));
     }
   }
   return modes;
@@ -1274,7 +1275,7 @@ struct Spliceable { ix: util.NameIndex, owners: ResourceOwners, leaves: boolean[
 
 struct Rounds { out: Inlined, sp: Spliceable }
 
-function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: i32[][], sp: Spliceable): Rounds {
+function splice_rounds(funcs0: ssasem.Func[], rewrite: boolean[], modes: passing.Mode[][], sp: Spliceable): Rounds {
   let out = Inlined { funcs: funcs0, rewritten: [], spliced: [], modes: [], laid: [] };
   let alone: boolean[] = [];
   for i in 0..funcs0.len() {
@@ -1466,7 +1467,7 @@ function tried_at(own t: Tries, i: i32, changed: boolean): Tries {
   return Tries { ...t, tried: t.tried.with(i, t.event), event: t.event + 1 };
 }
 
-function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: boolean[], modes: i32[][], ix: util.NameIndex, owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], own w: Words, own t0: Tries): Round {
+function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own callees: i32[][], rewrite: boolean[], modes: passing.Mode[][], ix: util.NameIndex, owners: ResourceOwners, ready: boolean[], ctors: boolean[], shared: boolean[], small: boolean[], own w: Words, own t0: Tries): Round {
   let funcs = prev.funcs;
   let state = current_words(w, funcs, ix, owners);
   let words = state.found;
@@ -1498,9 +1499,9 @@ function splice_round(prev: Inlined, own sizes: i32[], planned: i32[], own calle
   return Round { out: Inlined { ...prev, funcs: funcs, rewritten: rewritten }, changed: changed, touched: touched, sizes: sizes, callees: callees, words: state, tries: t };
 }
 
-struct Scalars { out: Inlined, modes: i32[][] }
+struct Scalars { out: Inlined, modes: passing.Mode[][] }
 
-function scalar_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], modes: i32[][]): Scalars {
+function scalar_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], modes: passing.Mode[][]): Scalars {
   let s = sempair.scalar_params(prev.funcs, names, rewrite, unnamed, modes);
   let funcs = s.funcs;
   let rewritten = prev.rewritten;
@@ -1526,11 +1527,11 @@ function fields_all(prev: Inlined, names: string[], rewrite: boolean[]): Inlined
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten, laid: l.records };
 }
 
-function split_result_fields(f: ssasem.Func, modes: i32[]): ssasem.Func {
+function split_result_fields(f: ssasem.Func, modes: passing.Mode[]): ssasem.Func {
   return split_constructions(f, modes).f;
 }
 
-function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][]): Inlined {
+function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: passing.Mode[][]): Inlined {
   let p = sempair.pair_returns(prev.funcs, names, rewrite, unnamed, whole, modes, split_result_fields);
   let funcs = p.funcs;
   let rewritten = prev.rewritten;
@@ -1545,7 +1546,7 @@ function paired_all(prev: Inlined, names: string[], rewrite: boolean[], unnamed:
   return Inlined { ...prev, funcs: funcs, rewritten: rewritten };
 }
 
-function split_all(prev: Inlined, rewrite: boolean[], modes: i32[][]): Inlined {
+function split_all(prev: Inlined, rewrite: boolean[], modes: passing.Mode[][]): Inlined {
   let funcs = prev.funcs;
   let rewritten = prev.rewritten;
   let i = 0;
@@ -1733,7 +1734,7 @@ function spliceable(f: ssasem.Func, limit: i32): boolean {
   return returns && count_insts(f.graph) <= limit;
 }
 
-pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
   let any = false;
   for changed in rewrite {
     any = any || changed;
@@ -1754,7 +1755,7 @@ pub function inline_closures(funcs: ssasem.Func[], names: string[], modes: i32[]
 // inline_closures over the rewritten functions, the closures they make, and
 // the small functions those closures call: the only bodies a splice can use.
 // Its cost follows the rewritten functions, not the module.
-pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: i32[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
+pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: passing.Mode[][], inlinable: boolean[], rewrite: boolean[]): ssasem.Func[] {
   let ix = util.name_index(names);
   let picked = rewrite;
   let todo: i32[] = [];
@@ -1790,7 +1791,7 @@ pub function inline_made_closures(funcs: ssasem.Func[], names: string[], modes: 
   let index: i32[] = [];
   let sub: ssasem.Func[] = [];
   let sub_names: string[] = [];
-  let sub_modes: i32[][] = [];
+  let sub_modes: passing.Mode[][] = [];
   let sub_inlinable: boolean[] = [];
   let sub_rewrite: boolean[] = [];
   for i in 0..funcs.len() {
@@ -3126,7 +3127,7 @@ function value_type(e: Edits, v: i32): typeinfo.Type {
 }
 
 // Some(f) when f reads a part of a construction off the construction itself.
-pub function split_reads(f0: ssasem.Func, modes: i32[]): Option[ssasem.Func] {
+pub function split_reads(f0: ssasem.Func, modes: passing.Mode[]): Option[ssasem.Func] {
   let r = split_constructions(f0, modes);
   if (r.changed) {
     return Some(r.f);
@@ -3135,13 +3136,13 @@ pub function split_reads(f0: ssasem.Func, modes: i32[]): Option[ssasem.Func] {
 }
 
 // The function after split_constructions.
-pub function split_records(f: ssasem.Func, modes: i32[]): ssasem.Func {
+pub function split_records(f: ssasem.Func, modes: passing.Mode[]): ssasem.Func {
   return split_constructions(f, modes).f;
 }
 
 // The splits change no block, so they share one Cycles. It is empty when no
 // phi carries a record.
-function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
+function split_constructions(f0: ssasem.Func, modes: passing.Mode[]): Rewrite {
   let cy = if (carries_record(f0)) { cycles_of(f0.graph) } else { Cycles { on: [], exits: [] } };
   let crowded = crowded_blocks(cy);
   let plain = split_settled(f0, modes, []);
@@ -3159,7 +3160,7 @@ function split_constructions(f0: ssasem.Func, modes: i32[]): Rewrite {
 // `carried` marks the phis of the webs that the split removes. A counted field
 // of a parameter resolves only through such a phi, because a phi that stays
 // holds the parameter box.
-function split_settled(f0: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite {
+function split_settled(f0: ssasem.Func, modes: passing.Mode[], carried: boolean[]): Rewrite {
   if (!reads_parts(f0.graph)) {
     return Rewrite { f: f0, changed: false };
   }
@@ -3192,7 +3193,7 @@ function split_settled(f0: ssasem.Func, modes: i32[], carried: boolean[]): Rewri
 // loop then tests no count of the record.
 struct Webs { any: boolean, root: i32[], ok: boolean[], built: boolean[], phied: boolean[] }
 
-function carried_records(f: ssasem.Func, modes: i32[], cy: Cycles, crowded: boolean[]): Webs {
+function carried_records(f: ssasem.Func, modes: passing.Mode[], cy: Cycles, crowded: boolean[]): Webs {
   let g = f.graph;
   let root = util.minus_ones(g.nvals);
   let phied = __alloc_bool(g.nvals);
@@ -3265,8 +3266,8 @@ function carried_records(f: ssasem.Func, modes: i32[], cy: Cycles, crowded: bool
 }
 
 // A record built from the fields of a borrowed parameter has no box to reuse.
-function owned_param(ins: ssa.SInst, modes: i32[]): boolean {
-  return ins.imm >= 0 && ins.imm < modes.len() && modes[ins.imm] == ssasem.counted_mode();
+function owned_param(ins: ssa.SInst, modes: passing.Mode[]): boolean {
+  return ins.imm >= 0 && ins.imm < modes.len() && modes[ins.imm] == passing.Counted;
 }
 
 function carried_record(f: ssasem.Func, t: typeinfo.Type): boolean {
@@ -3525,7 +3526,7 @@ function webs_gone(g: ssa.SFunc, w: Webs): boolean {
   return true;
 }
 
-function split_round(f: ssasem.Func, modes: i32[], carried: boolean[]): Rewrite {
+function split_round(f: ssasem.Func, modes: passing.Mode[], carried: boolean[]): Rewrite {
   let defs = defs_of(f.graph);
   if (!any_splittable(f, defs)) {
     return Rewrite { f: f, changed: false };
@@ -3952,7 +3953,7 @@ function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
   return -1;
 }
 
-function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: i32[]): boolean[] {
+function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: passing.Mode[]): boolean[] {
   let rebuilt = rebuilt_values(f, defs);
   let out = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3965,12 +3966,12 @@ function chained_rebuilds(f: ssasem.Func, defs: Defs, modes: i32[]): boolean[] {
   return out;
 }
 
-function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: i32[]): boolean {
+function rebuilds_owned(f: ssasem.Func, defs: Defs, built: ssa.SInst, modes: passing.Mode[]): boolean {
   for a in built.args {
     let donor = rebuilt_from(f, defs, a, built.result);
     if (donor >= 0) {
       let param = donor < f.graph.nparams && donor < modes.len();
-      return def_inst(defs, donor).kind_tag == ssasem.call() || param && modes[donor] == ssasem.counted_mode();
+      return def_inst(defs, donor).kind_tag == ssasem.call() || param && modes[donor] == passing.Counted;
     }
   }
   return false;

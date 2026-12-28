@@ -14,6 +14,7 @@ import "./ssacreditprovenance" as provenance;
 import "./ssacreditorigins" as origins;
 import "./ssacreditunits" as units;
 import "./ssacreditprepare" as preparation;
+import "../passing";
 
 function require(ok: boolean, code: i32): void {
   if (!ok) {
@@ -65,7 +66,7 @@ function assertion_contracts(sub: ircore.Sub): void {
       for copies in [rows, rows.append(c).append(c)] {
         check(ircore.Sub { ...sub, physical_contracts: copies }, "replace", "require: missing or ambiguous assertion ABI");
       }
-      let mode_sets: i32[][] = [[], [1, 3], [3, 1]];
+      let mode_sets: passing.Mode[][] = [[], [passing.Value, passing.Counted], [passing.Counted, passing.Value]];
       for modes in mode_sets {
         check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, modes: modes }) }, "replace", "require: assertion requires two scalar parameters");
       }
@@ -104,7 +105,7 @@ function metadata_controls(sub: ircore.Sub): void {
   for c in sub.physical_contracts {
     let rows = contracts_except(sub, c.name);
     if (c.name == "handoff") {
-      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, modes: [1, 3, 3, 2] }) }, "handoff", "incoming wrapper requires scalar and three consuming parameters");
+      check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, modes: [passing.Value, passing.Counted, passing.Counted, passing.Borrow] }) }, "handoff", "incoming wrapper requires scalar and three consuming parameters");
     }
     if (c.name == "replace") {
       check(ircore.Sub { ...sub, physical_contracts: rows.append(ssasem.Contract { ...c, result: c.params[0] }) }, "handoff", "incoming consumer ABI differs from wrapper");

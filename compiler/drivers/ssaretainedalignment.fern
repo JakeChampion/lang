@@ -8,6 +8,7 @@ import "../semtypes";
 import "../semrecords";
 import "../ssauniqueunit" as unit;
 import "../ssa";
+import "../passing";
 import "./ssauniqueselectedunit" as finalproof;
 import "./ssauniqueunion" as unionproof;
 import "std/string";
@@ -74,7 +75,7 @@ function signatures(row: ssaprepare.Emitted): void {
   check(contracts(row, []), false);
   check(contracts(row, [c, c]), false);
   check(contracts(row, [ssasem.Contract { ...c, modes: [] }]), false);
-  for mode in [1, 3, -1] {
+  for mode in [passing.Value, passing.Counted] {
     check(contracts(row, [ssasem.Contract { ...c, modes: [mode] }]), false);
   }
   let bad_types: typeinfo.Type[] = [c.result, typeinfo.TypeString(typeinfo.TypeString { tag: -1 }), typeinfo.TypeString(typeinfo.TypeString { tag: 2 }), typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true }), typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeUnknown(typeinfo.TypeUnknown { reason: "unresolved" }), view: false })];

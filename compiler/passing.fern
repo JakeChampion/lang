@@ -1,0 +1,15 @@
+import "core/cmp";
+
+// How a parameter passes. A Value has no reference count, a Borrow stays with
+// the caller, and a Counted gives its unit to the callee.
+@derive(cmp.Eq)
+pub enum Mode { Value, Borrow, Counted }
+
+// The digit of a mode in the dumps and in the digest of the certifier memo.
+pub function digit(m: Mode): i32 {
+  return match (m) {
+    Value => 1,
+    Borrow => 2,
+    Counted => 3,
+  };
+}

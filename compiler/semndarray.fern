@@ -6,6 +6,7 @@ import "./typeinfo";
 import "./util";
 import "./semndlayout";
 import "./semarrayreport";
+import "./passing";
 
 pub struct Scaled { funcs: ssasem.Func[], rewritten: boolean[], sites: semarrayreport.Site[] }
 
@@ -161,7 +162,7 @@ function closure_factor(f: ssasem.Func, v: i32, funcs: ssasem.Func[], index: uti
 function kernel_contract(): ssasem.Contract {
   let t: typeinfo.Type = typeinfo.TypeFloat(typeinfo.TypeFloat { width: 64, polymorphic: false });
   let a: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: t, view: false });
-  return ssasem.Contract { name: "__scale_f64", params: [a, t], modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: a };
+  return ssasem.Contract { name: "__scale_f64", params: [a, t], modes: [passing.Borrow, passing.Value], result: a };
 }
 
 function from_flat_contract(funcs: ssasem.Func[], index: util.NameIndex, trusted: util.NameIndex, usable: boolean[], t: typeinfo.Type): i32 {
@@ -377,12 +378,12 @@ function shape_type(): typeinfo.Type {
 struct Emitted { values: typeinfo.Type[], insts: ssa.SInst[], calls: ssasem.Calls }
 
 function helper_contract(f: ssasem.Func): ssasem.Contract {
-  let modes: i32[] = [];
+  let modes: passing.Mode[] = [];
   for p in f.params {
     if (ssasem.reference(p)) {
-      modes = modes.append(ssasem.borrow_mode());
+      modes = modes.append(passing.Borrow);
     } else {
-      modes = modes.append(ssasem.value_mode());
+      modes = modes.append(passing.Value);
     }
   }
   return ssasem.Contract { name: f.graph.name, params: f.params, modes: modes, result: f.result };
@@ -392,7 +393,7 @@ function outer_instructions(ins: ssa.SInst, plan: Plan, funcs: ssasem.Func[], va
   let n = values.len();
   let data = kernel_contract().result;
   let dims = shape_type();
-  let contract = ssasem.Contract { name: "__outer_mul_f64", params: [data, data], modes: [ssasem.borrow_mode(), ssasem.borrow_mode()], result: data };
+  let contract = ssasem.Contract { name: "__outer_mul_f64", params: [data, data], modes: [passing.Borrow, passing.Borrow], result: data };
   values = values.append(data).append(data).append(dims).append(dims).append(dims).append(typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 })).append(data);
   insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: n, args: [ins.args[0]], imm: 0, str: "data", counted: false });
   insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: n + 1, args: [ins.args[1]], imm: 0, str: "data", counted: false });

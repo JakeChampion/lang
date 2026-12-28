@@ -8,6 +8,7 @@ import "./semtypes";
 import "./semrecords";
 import "./semscalarreturn";
 import "./suspend";
+import "./passing";
 import "std/string";
 import "std/option";
 
@@ -34,7 +35,7 @@ function max_variants(): i32 {
   return 16;
 }
 
-pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: i32[][], split_fields: (ssasem.Func, i32[]) => ssasem.Func): Paired {
+pub function pair_returns(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], whole: boolean, modes: passing.Mode[][], split_fields: (ssasem.Func, passing.Mode[]) => ssasem.Func): Paired {
   let ix = Callees { ix: util.name_index(names), vd: valued(funcs, util.name_index(names), rewrite, unnamed, whole) };
   let pg = without_parked_areas(funcs, names, ix, pairable(funcs, ix, rewrite, unnamed));
   let paired = pg.ok;
@@ -1760,7 +1761,7 @@ function dispatch_contracts(calls0: ssasem.Calls, call: ssa.SInst, sh: Shape): s
     let ts = word_types(sh, i);
     for slot in 0..ts.len() {
       if (!in_lane(ts, slot)) {
-        calls = calls.with_contract(ssasem.Contract { name: word_as_name(ts[slot]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: ts[slot] });
+        calls = calls.with_contract(ssasem.Contract { name: word_as_name(ts[slot]), params: [typeinfo.t_usize()], modes: [passing.Value], result: ts[slot] });
       }
     }
   }
@@ -1778,7 +1779,7 @@ function result_retyped(calls: ssasem.Calls, call: ssa.SInst, t: typeinfo.Type):
 }
 
 function word_contract(slot: i32): ssasem.Contract {
-  return ssasem.Contract { name: pair_word_name(slot), params: [typeinfo.t_i32()], modes: [ssasem.value_mode()], result: typeinfo.t_usize() };
+  return ssasem.Contract { name: pair_word_name(slot), params: [typeinfo.t_i32()], modes: [passing.Value], result: typeinfo.t_usize() };
 }
 
 function with_callee_enum(f0: ssasem.Func, callee: ssasem.Func, sh: Shape): ssasem.Func {
@@ -1826,7 +1827,7 @@ function rebuild_pair(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ssasem.Func 
   f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
   calls = calls.with_contract(word_contract(0));
-  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [passing.Value], result: sh.payloads[1] });
   return ssasem.Func { ...f, calls: calls };
 }
 
@@ -1875,7 +1876,7 @@ function rebuild_reference_tail(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): ss
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
   calls = calls.with_contract(word_contract(0));
   calls = calls.with_contract(lane_contract(1));
-  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [passing.Value], result: sh.payloads[1] });
   return ssasem.Func { ...f, calls: calls };
 }
 
@@ -1909,8 +1910,8 @@ function rebuild_three_references(f0: ssasem.Func, bi: i32, k: i32, sh: Shape): 
   f = with_block(f, bi, ssa.SBlock { ...b, insts: insts });
   let calls = result_retyped(f.calls, call, sh.payloads[0]);
   calls = calls.with_contract(word_contract(0)).with_contract(word_contract(1));
-  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[1] });
-  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[2]), params: [typeinfo.t_usize()], modes: [ssasem.value_mode()], result: sh.payloads[2] });
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[1]), params: [typeinfo.t_usize()], modes: [passing.Value], result: sh.payloads[1] });
+  calls = calls.with_contract(ssasem.Contract { name: word_as_name(sh.payloads[2]), params: [typeinfo.t_usize()], modes: [passing.Value], result: sh.payloads[2] });
   return ssasem.Func { ...f, calls: calls };
 }
 
@@ -1994,7 +1995,7 @@ pub function pair_lane_slot(name: string): Option[i32] {
 }
 
 function lane_contract(slot: i32): ssasem.Contract {
-  return ssasem.Contract { name: pair_lane_name(slot), params: [typeinfo.t_i32()], modes: [ssasem.value_mode()], result: semscalarreturn.word_type() };
+  return ssasem.Contract { name: pair_lane_name(slot), params: [typeinfo.t_i32()], modes: [passing.Value], result: semscalarreturn.word_type() };
 }
 
 function pair_word_name(slot: i32): string {
@@ -2046,9 +2047,9 @@ function pair_set_name(t: typeinfo.Type, slot: i32): string {
 }
 
 function pair_set_contract(t: typeinfo.Type, slot: i32): ssasem.Contract {
-  let mode = ssasem.value_mode();
+  let mode = passing.Value;
   if (semtypes.needs_anchor(t)) {
-    mode = ssasem.counted_mode();
+    mode = passing.Counted;
   }
   return ssasem.Contract { name: pair_set_name(t, slot), params: [t], modes: [mode], result: typeinfo.t_i32() };
 }
@@ -2086,13 +2087,13 @@ function repointed(f: ssasem.Func, targets: i32[], from: i32, to: i32): ssasem.F
   return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
 }
 
-pub struct Scalarized { funcs: ssasem.Func[], modes: i32[][], changed: boolean[] }
+pub struct Scalarized { funcs: ssasem.Func[], modes: passing.Mode[][], changed: boolean[] }
 
 // Passes a record parameter of scalar fields as its fields when every call
 // names the callee directly and the callee only reads the record apart, hands
 // it on to another such parameter, or joins it in a phi that joined_apart
 // accepts.
-pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], modes: i32[][]): Scalarized {
+pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: boolean[], unnamed: boolean[], modes: passing.Mode[][]): Scalarized {
   let ix = util.name_index(names);
   let split = param_candidates(funcs, names, ix, rewrite, unnamed, modes);
   let read: ssasem.Func[] = [];
@@ -2102,7 +2103,7 @@ pub function scalar_params(funcs: ssasem.Func[], names: string[], rewrite: boole
   split = params_kept_apart(read, ix, split, modes);
   let sites = Sites { funcs: funcs, modes: modes, ix: ix, split: split, lay: no_layout() };
   let out: ssasem.Func[] = [];
-  let out_modes: i32[][] = [];
+  let out_modes: passing.Mode[][] = [];
   let changed: boolean[] = [];
   for i in 0..funcs.len() {
     let f = params_forwarded(funcs[i], names[i], split[i]);
@@ -2242,7 +2243,7 @@ function forwarded_term(t: ssa.STerm, alias: i32[]): ssa.STerm {
   return t;
 }
 
-function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIndex, rewrite: boolean[], unnamed: boolean[], modes: i32[][]): boolean[][] {
+function param_candidates(funcs: ssasem.Func[], names: string[], ix: util.NameIndex, rewrite: boolean[], unnamed: boolean[], modes: passing.Mode[][]): boolean[][] {
   let refs = refs_of(funcs, ix, rewrite);
   let anchored = util.name_index(anchored_callees(funcs));
   let out: boolean[][] = [];
@@ -2417,7 +2418,7 @@ function anchored_callees(funcs: ssasem.Func[]): string[] {
 
 // Drops a candidate whose parameter some body uses whole, other than by
 // handing it on to a candidate parameter of the same type.
-function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boolean[][], modes: i32[][]): boolean[][] {
+function params_kept_apart(funcs: ssasem.Func[], ix: util.NameIndex, split0: boolean[][], modes: passing.Mode[][]): boolean[][] {
   let split = split0;
   let calls = call_sites(funcs, ix);
   let changed = true;
@@ -2929,7 +2930,7 @@ function returns_parts(f: ssasem.Func): boolean {
 
 // The instructions whose operands travel as parts: calls to callees taking
 // split parameters, and constructions of records laid out in place.
-struct Sites { funcs: ssasem.Func[], modes: i32[][], ix: util.NameIndex, split: boolean[][], lay: Layout }
+struct Sites { funcs: ssasem.Func[], modes: passing.Mode[][], ix: util.NameIndex, split: boolean[][], lay: Layout }
 
 struct Site { decl: ssasem.Contract, split: boolean[], call: boolean }
 
@@ -3083,7 +3084,7 @@ function is_update_base(f: ssasem.Func, v: i32): boolean {
 // The inference counts each update base, so a field of one is the child of
 // a counted box and can change in place. Of the `n` parts from `at`, a part
 // that changes in place stays counted.
-function counted_changes(f: ssasem.Func, modes: i32[], at: i32, n: i32): i32[] {
+function counted_changes(f: ssasem.Func, modes: passing.Mode[], at: i32, n: i32): passing.Mode[] {
   let out = modes;
   let defs = ssa.inst_defs(f.graph);
   for b in f.graph.blocks {
@@ -3092,7 +3093,7 @@ function counted_changes(f: ssasem.Func, modes: i32[], at: i32, n: i32): i32[] {
       if ((k == ssasem.with() || k == ssasem.append() || k == ssasem.truncate() || k == ssasem.arr_swap()) && ins.args.len() > 0) {
         let d = ssa.copy_source(defs, ins.args[0]);
         if (d.kind_tag == ssa.PARAM && d.result >= at && d.result < at + n && d.result < out.len() && !ssasem.is_scalar(f.params[d.result])) {
-          out = out.with(d.result, ssasem.counted_mode());
+          out = out.with(d.result, passing.Counted);
         }
       }
     }
@@ -3100,8 +3101,8 @@ function counted_changes(f: ssasem.Func, modes: i32[], at: i32, n: i32): i32[] {
   return out;
 }
 
-function spliced_modes(modes: i32[], at: i32, parts: typeinfo.Type[]): i32[] {
-  let out: i32[] = [];
+function spliced_modes(modes: passing.Mode[], at: i32, parts: typeinfo.Type[]): passing.Mode[] {
+  let out: passing.Mode[] = [];
   for i in 0..modes.len() {
     if (i == at) {
       for t in parts {

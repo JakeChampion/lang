@@ -7,7 +7,7 @@ import (
 )
 
 func TestSelfHostClosureInlineAdmission(t *testing.T) {
-	const src = `import "./ssa";
+	const src = `import "./passing"; import "./ssa";
 import "./ssasem";
 import "./sourcepos";
 import "./seminline";
@@ -41,7 +41,7 @@ function callback(captured: boolean, reads_env: boolean, size: i32): ssasem.Func
   return body("cb", [env, word()], types, ops, 1);
 }
 function caller(cb: ssasem.Func, captured: boolean, alias: boolean, size: i32, calls: i32): ssasem.Func {
-  let contract = ssasem.Contract { name: "cb", params: cb.params, modes: [ssasem.borrow_mode(), ssasem.value_mode()], result: word() };
+  let contract = ssasem.Contract { name: "cb", params: cb.params, modes: [passing.Borrow, passing.Value], result: word() };
   let fn_ty = ssasem.closure_type(contract);
   let args: i32[] = [];
   if (captured) { args = [1]; }
@@ -88,10 +88,10 @@ function main(): i32 {
     if (row >= 9) {
       let ops = [inst(ssasem.param(), 0, [], 0, ""), inst(ssasem.param(), 1, [], 1, ""), inst(ssasem.call(), 2, [1], 0, "helper")];
       cb = body("cb", cb.params, [cb.params[0], word(), word()], ops, 2);
-      cb = ssasem.Func { ...cb, calls: ssasem.calls_of([ssasem.Contract { name: "helper", params: [word()], modes: [ssasem.value_mode()], result: word() }]) };
+      cb = ssasem.Func { ...cb, calls: ssasem.calls_of([ssasem.Contract { name: "helper", params: [word()], modes: [passing.Value], result: word() }]) };
     }
     let f = caller(cb, row == 3, row == 5, caller_size, calls);
-    let modes = [[ssasem.borrow_mode(), ssasem.value_mode()], [], [ssasem.value_mode()]];
+    let modes = [[passing.Borrow, passing.Value], [], [passing.Value]];
     let out = seminline.inline_closures([cb, f, helper], ["cb", "caller", "helper"], modes, [row != 1, false, row != 10], [false, row != 2, false])[1];
     let want: i32 = 1;
     if (row == 0 || row == 9) { want = 0; }
