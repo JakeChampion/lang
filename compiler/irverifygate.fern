@@ -401,9 +401,9 @@ function mutants(fn_name: string, f: ssa.SFunc, ops: ir.Op[], g: Gate, r: rccert
 // Kind 0 deletes the middle release, 1 the middle retain, and 2 doubles the
 // middle release. A function with no such call gives no blocks.
 function mutant(f: ssa.SFunc, g: Gate, kind: i32): ssa.SFunc {
-  let want = rcsigs.effect_release();
+  let want = rcsigs.Release;
   if (kind == 1) {
-    want = rcsigs.effect_retain();
+    want = rcsigs.Retain;
   }
   let lits = literal_values(f);
   let dies = only_to_exit(f);
@@ -518,7 +518,7 @@ function phi_of_literals(ins: ssa.SInst, lits: i32[]): boolean {
   return true;
 }
 
-function counting(ins: ssa.SInst, g: Gate, effect: i32): boolean {
+function counting(ins: ssa.SInst, g: Gate, effect: rcsigs.Effect): boolean {
   if (ins.kind_tag != ssa.CALL || ins.args.len() == 0) {
     return false;
   }

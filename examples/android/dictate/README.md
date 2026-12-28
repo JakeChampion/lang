@@ -383,7 +383,12 @@ encoder is not the size of the decoder. A tensor of the model changes
 the rows of the encoder to the size of the decoder.
 
 The page of the speech models has a card for each model. `models.fern`
-has the taps and the lines of the page.
+has the taps and the lines of the page. A card shows the size, the licence,
+the language and the version of the model. The version is the start of the
+commit.
+
+`docs/AI-BENCHMARKS.md` has the errors of each model and the times on the
+phone.
 
 - "Get" opens the browser at the file of the model that is absent. The
   next file that the app gets is a file of that model.
@@ -407,7 +412,10 @@ The encoder has two times: its embedder and its layers.
 The decoder has two times: its set-up and its tokens.
 The last time is the full time of the text.
 
-A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. `Live` has two times. The first is the longest wait from a sound to a text that has it. The second is the wait from the end of the speech to the last text. The four parts of the last text are after them.
+A test then plays the same speech to the model at the speed of speech, as a dictation does, so this part needs 11 seconds. The other two lines of a test are about this part.
+
+- `Longest wait` is the longest wait from a sound to a text that has it. After it come the place in the speech, the four parts of that text and its full time.
+- `End` is the wait from the end of the speech to the last text. The four parts of the last text are after it.
 
 The line below the models then gives the speeds of the phone. The first is the time to start one worker. The second is the speed of `linear` on one core for a matrix in memory. The third is the speed for a matrix in a file on one core. The last three are the speeds of 4, 6 and 8 workers that take pieces of work as the workers of the encoder do.
 

@@ -584,7 +584,8 @@ function test_offers(): test.TestOutcome {
   let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
   engine.lend_words([temp("none"), has], lacks, good);
   lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
-  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true");
+  lines = lines.append(engine.about(all[2].files));
+  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true|MIT licence, English, version 57b8436");
 }
 
 // The encoder gives the same rows with one worker and with workers that

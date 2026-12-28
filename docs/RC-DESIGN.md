@@ -793,7 +793,7 @@ nothing. Thus it changes only the count of the arm where the token is the box
 (`own_token_twin`). A null constant and a borrow are not free. Any other disagreement is unproved rather
 than a finding. A call that returns its operand or a fresh box
 (`__fern_arr_concat`, `__map_cow_inplace`,
-`rcsigs.effect_kept_or_same`) leaves the operand its
+`rcsigs.KeptOrSame`) leaves the operand its
 unit and gives the result a fresh one. On the edge where a test finds the two
 are one box, the fresh unit goes. The result holds the unit that the call
 took from the operand, and the operand keeps the rest. The other edge
@@ -1042,7 +1042,7 @@ pointer that flows through the program points past the header.
   (`__sem_lend_`) that calls itself for each part of its own type.
 - An **insert into a map of boxes** gets the old box from the put, with the
   unit of the map, when the map holds the key. For a new key the put gives
-  null. The lowering marks the call (`result_marked`) and releases a result
+  null. The lowering marks the call (`rcsigs.Marked`) and releases a result
   that is not null. For other values the put gives a word.
 - An **insert of a string key or a cell key** gives the key to
   `__map_insert_impl`. When the map holds the key, the insert keeps the

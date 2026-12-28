@@ -354,7 +354,7 @@ function label_end(line: string): i32 {
 // The code of the assembly `text`. A word of data that names a label takes
 // its address, as a table of functions does.
 function read(text: string, arm: boolean): Code {
-  let c = Code { arm: arm, kind: [], n: [], label: [], names: util.name_index([]), at: [], numbered: util.filled_i32(10, 0), data: false, error: "" };
+  let c = Code { arm: arm, kind: [], n: [], label: [], names: util.name_index([]), at: [], numbered: util.filled(10, 0), data: false, error: "" };
   let start = 0;
   while (start < text.len()) {
     let end = util.index_of_byte(text, b'\n', start);
@@ -430,7 +430,7 @@ function is_symbol(name: string): boolean {
 // no path reaches is a slot of a table, such as a vector table, and its
 // target starts a function.
 function entries(c: Code): i32[] {
-  let out = util.filled_i32(c.names.names.len(), 0);
+  let out = util.filled(c.names.names.len(), 0);
   for k in 0..c.kind.len() {
     let l = c.label[k];
     if (l < 0 || c.at[l] < 0) {
@@ -458,12 +458,12 @@ function graph(c: Code): Graph {
   let count = c.names.names.len() + 2;
   let starts = entries(c);
   let w = Walk {
-    graph: Graph { own: util.filled_i32(count, -1), from: [], to: [], cost: [], first: util.filled_i32(count, -1), next: [], handler: util.filled_i32(count, 0), outside: util.filled_i32(count, 0), error: "" },
+    graph: Graph { own: util.filled(count, -1), from: [], to: [], cost: [], first: util.filled(count, -1), next: [], handler: util.filled(count, 0), outside: util.filled(count, 0), error: "" },
     paths: [],
     open: 0,
-    seen: util.filled_i32(count, -1),
-    depth: util.filled_i32(count, 0),
-    visits: util.filled_i32(count, 0),
+    seen: util.filled(count, -1),
+    depth: util.filled(count, 0),
+    visits: util.filled(count, 0),
     entry: 0,
   };
   for l in 0..starts.len() {
@@ -488,7 +488,7 @@ function for_system(name: string): boolean {
 // the code takes.
 function pointer_targets(own g: Graph, c: Code, starts: i32[]): own Graph {
   let any = c.names.names.len();
-  let taken = util.filled_i32(any, 0);
+  let taken = util.filled(any, 0);
   g = Graph { ...g, own: g.own.with(any, 0).with(any + 1, 0) };
   for k in 0..c.kind.len() {
     let l = c.label[k];
@@ -644,11 +644,11 @@ struct Depths { bytes: i64[], unbounded: i32[], then: i32[], group: i32[], order
 function groups(g: Graph): Depths {
   let count = g.own.len();
   let t = Tarjan {
-    index: util.filled_i32(count, -1),
-    low: util.filled_i32(count, 0),
+    index: util.filled(count, -1),
+    low: util.filled(count, 0),
     edge: g.first.concat([]),
-    parent: util.filled_i32(count, -1),
-    group: util.filled_i32(count, -1),
+    parent: util.filled(count, -1),
+    group: util.filled(count, -1),
     visited: 0,
     stack: [],
     order: [],
@@ -659,7 +659,7 @@ function groups(g: Graph): Depths {
       t = t.searched(g, root);
     }
   }
-  return Depths { bytes: [], unbounded: [], then: [], group: t.group, order: t.order, starts: t.starts.append(t.order.len()), recursive: util.filled_i32(count, 0) };
+  return Depths { bytes: [], unbounded: [], then: [], group: t.group, order: t.order, starts: t.starts.append(t.order.len()), recursive: util.filled(count, 0) };
 }
 
 // The search of `groups`. `edge` has the next edge to read of each node, and
@@ -792,8 +792,8 @@ function depths(g: Graph, c: Code, given: Bound[]): Depths {
   for k in 0..count {
     bytes = bytes.append(0i64);
   }
-  let unbounded = util.filled_i32(count, -1);
-  let then = util.filled_i32(count, -1);
+  let unbounded = util.filled(count, -1);
+  let then = util.filled(count, -1);
   let recursive = d.recursive;
   for k in 0..d.starts.len() - 1 {
     let most = 0i64;
@@ -860,7 +860,7 @@ struct Root { label: i32, bytes: i64, handler: boolean }
 // call it.
 function roots(g: Graph, c: Code, d: Depths): Root[] {
   let root = g.handler.concat([]);
-  let called = util.filled_i32(g.own.len(), 0);
+  let called = util.filled(g.own.len(), 0);
   for to in g.to {
     called = called.with(to, 1);
   }

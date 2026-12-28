@@ -7,6 +7,7 @@ import "./ssabytes";
 import "./rcccompact";
 import "./util";
 import "./passing";
+import "core/cmp";
 import "std/string";
 
 // split_second and split_third: the masks of the two pair words of a callee
@@ -132,64 +133,33 @@ function failed(why: string): Report {
   return Report { findings: [], tracked: 0, unproved: 0, unproved_at: [], opaque: [], failed: why, rounds: 0 };
 }
 
-function org_none(): i32 {
-  return 0;
+// Where a value gets its first unit. Merged is a phi of values that hold a
+// unit, and Child is a counted load that takes the unit of its slot.
+@derive(cmp.Eq)
+enum Origin { NoUnit, NewBox, Transferred, Borrowed, Merged, Undecided, Child }
+
+// Why a load takes the unit of its slot.
+@derive(cmp.Eq)
+enum Taking { NotTaken, OpenedBox, OverwrittenSlot, EmptiedShell }
+
+function initial_count(origin: Origin): i32 {
+  return match (origin) {
+    NewBox | Transferred | Child => 1,
+    Undecided | Merged => maybe(),
+    NoUnit | Borrowed => 0,
+  };
 }
 
-function org_fresh(): i32 {
-  return 1;
-}
-
-function org_transferred(): i32 {
-  return 2;
-}
-
-function org_borrowed(): i32 {
-  return 3;
-}
-
-function org_merged(): i32 {
-  return 4;
-}
-
-function org_unknown(): i32 {
-  return 5;
-}
-
-function org_child(): i32 {
-  return 6;
-}
-
-function initial_count(origin: i32): i32 {
-  if (origin == org_fresh() || origin == org_transferred() || origin == org_child()) {
-    return 1;
-  }
-  if (origin == org_unknown() || origin == org_merged()) {
-    return maybe();
-  }
-  return 0;
-}
-
-function origin_name(origin: i32): string {
-  if (origin == org_fresh()) {
-    return "fresh";
-  }
-  if (origin == org_transferred()) {
-    return "parameter";
-  }
-  if (origin == org_borrowed()) {
-    return "borrow";
-  }
-  if (origin == org_merged()) {
-    return "phi";
-  }
-  if (origin == org_child()) {
-    return "child";
-  }
-  if (origin == org_unknown()) {
-    return "unknown";
-  }
-  return "none";
+function origin_name(origin: Origin): string {
+  return match (origin) {
+    NewBox => "fresh",
+    Transferred => "parameter",
+    Borrowed => "borrow",
+    Merged => "phi",
+    Child => "child",
+    Undecided => "unknown",
+    NoUnit => "none",
+  };
 }
 
 function absent(): i32 {
@@ -510,7 +480,7 @@ struct Walk {
   defs: ssa.DefSites,
   at: i32[],
   root: i32[],
-  origin: i32[],
+  origin: Origin[],
   idx: i32[],
   tracked: i32,
   self_abi: Abi,
@@ -521,7 +491,7 @@ struct Walk {
   paired: boolean,
   // Whether the function returns a two-word payload in three words.
   three: boolean,
-  why: i32[],
+  why: Taking[],
   opened: i32[],
   irops: ir.Op[],
   derived: boolean[],
@@ -602,23 +572,23 @@ function paired_call(w: Walk, b: ssa.SBlock, pos: i32): boolean {
   return false;
 }
 
-function word_origin(a: Abi, second: boolean): i32 {
+function word_origin(a: Abi, second: boolean): Origin {
   if (!a.known) {
-    return org_unknown();
+    return Undecided;
   }
   if (!second) {
     if (a.pair_first) {
-      return org_fresh();
+      return NewBox;
     }
-    return org_none();
+    return NoUnit;
   }
   if (second_holds(a.pair_second)) {
-    return org_fresh();
+    return NewBox;
   }
   if (a.pair_second == 0) {
-    return org_none();
+    return NoUnit;
   }
-  return org_unknown();
+  return Undecided;
 }
 
 struct Roots { root: i32[], derived: boolean[] }
@@ -653,7 +623,7 @@ function alias_of(f: ssa.SFunc, defs: ssa.DefSites, sigs: rcsigs.Table, places: 
   }
   if (ins.kind_tag == ssa.CALL && ins.args.len() > 0) {
     let sg = sigs.at(places[ins.result]);
-    if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < ins.args.len()) {
+    if (sg.known && sg.result == rcsigs.Operand && sg.arg >= 0 && sg.arg < ins.args.len()) {
       return Alias { of: sg.arg, derived: false };
     }
   }
@@ -1293,66 +1263,62 @@ function children_boxes(w: Walk, regions: i32[][]): boolean[] {
   return out;
 }
 
-function result_origin(result: i32): i32 {
-  if (result == rcsigs.result_fresh()) {
-    return org_fresh();
-  }
-  if (result == rcsigs.result_borrow()) {
-    return org_borrowed();
-  }
-  if (result == rcsigs.result_unknown()) {
-    return org_unknown();
-  }
-  return org_none();
+function result_origin(result: rcsigs.Outcome): Origin {
+  return match (result) {
+    rcsigs.Fresh => NewBox,
+    rcsigs.Lent => Borrowed,
+    rcsigs.Unknown => Undecided,
+    rcsigs.NoBox | rcsigs.Marked | rcsigs.Operand => NoUnit,
+  };
 }
 
-function call_origin(w: Walk, ins: ssa.SInst): i32 {
+function call_origin(w: Walk, ins: ssa.SInst): Origin {
   let s = sig_of(w, ins);
   if (s.known) {
-    if (s.result == rcsigs.result_operand()) {
-      return org_none();
+    if (s.result == rcsigs.Operand) {
+      return NoUnit;
     }
-    if (s.result == rcsigs.result_marked()) {
+    if (s.result == rcsigs.Marked) {
       // An unmarked call that returns its operand or a new box holds a
       // unit only where the box is new (`kept_or_same_twin`).
-      if (ins.imm == 1 || ins.imm == 0 && s.effect == rcsigs.effect_kept_or_same()) {
-        return org_fresh();
+      if (ins.imm == 1 || ins.imm == 0 && s.effect == rcsigs.KeptOrSame) {
+        return NewBox;
       }
       if (ins.imm == 3) {
-        return org_borrowed();
+        return Borrowed;
       }
-      return org_none();
+      return NoUnit;
     }
     return result_origin(s.result);
   }
   let a = w.abis.lookup(ins.str);
   if (!a.known) {
-    return org_unknown();
+    return Undecided;
   }
   if (a.result_unit) {
-    return org_fresh();
+    return NewBox;
   }
   if (a.result_lent) {
-    return org_borrowed();
+    return Borrowed;
   }
-  return org_none();
+  return NoUnit;
 }
 
-function phi_holds(w: Walk, out: i32[], holds: boolean[], b: ssa.SBlock, ins: ssa.SInst, pair_tag: i32[], pair_mask: i32[]): boolean {
+function phi_holds(w: Walk, out: Origin[], holds: boolean[], b: ssa.SBlock, ins: ssa.SInst, pair_tag: i32[], pair_mask: i32[]): boolean {
   for i in 0..ins.args.len() {
     let a = ins.args[i];
     if (a < 0 || w.derived[a] || empty_arg(w, pair_tag, pair_mask, b, ins, i)) {
       continue;
     }
     let r = w.root[a];
-    if (out[r] != org_none() && (out[r] != org_merged() || holds[r])) {
+    if (out[r] != NoUnit && (out[r] != Merged || holds[r])) {
       return true;
     }
   }
   return false;
 }
 
-function scalar_phis(w: Walk, own out: i32[], pair_tag: i32[], pair_mask: i32[]): i32[] {
+function scalar_phis(w: Walk, own out: Origin[], pair_tag: i32[], pair_mask: i32[]): Origin[] {
   let f = w.f;
   let holds = __alloc_bool(f.nvals);
   let changed = true;
@@ -1370,48 +1336,48 @@ function scalar_phis(w: Walk, own out: i32[], pair_tag: i32[], pair_mask: i32[])
   return clear_scalar_phis(out, holds);
 }
 
-function clear_scalar_phis(own out: i32[], holds: boolean[]): i32[] {
+function clear_scalar_phis(own out: Origin[], holds: boolean[]): Origin[] {
   let v = 0;
   while (v < out.len()) {
-    if (out[v] == org_merged() && !holds[v]) {
-      out = out.with(v, org_none());
+    if (out[v] == Merged && !holds[v]) {
+      out = out.with(v, NoUnit);
     }
     v += 1;
   }
   return out;
 }
 
-struct Origins { origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[] }
+struct Origins { origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[] }
 
-struct Found { origin: i32, why: i32, opened: i32, tag: i32, mask: i32 }
+struct Found { origin: Origin, why: Taking, opened: i32, tag: i32, mask: i32 }
 
-function plain(origin: i32): Found {
-  return Found { origin: origin, why: 0, opened: -1, tag: -1, mask: 0 };
+function plain(origin: Origin): Found {
+  return Found { origin: origin, why: NotTaken, opened: -1, tag: -1, mask: 0 };
 }
 
-function child(why: i32): Found {
-  return Found { origin: org_child(), why: why, opened: -1, tag: -1, mask: 0 };
+function child(why: Taking): Found {
+  return Found { origin: Child, why: why, opened: -1, tag: -1, mask: 0 };
 }
 
 struct Context { regions: i32[][], openers: i32[][], children_box: boolean[], dom: ssadeps.Dom, stores: Stores, shells: Shells }
 
-function param_origin(w: Walk, p: i32): i32 {
+function param_origin(w: Walk, p: i32): Origin {
   if (!w.self_abi.known || p >= w.self_abi.modes.len()) {
-    return org_unknown();
+    return Undecided;
   }
   let m = w.self_abi.modes[p];
   if (m == passing.Counted) {
-    return org_transferred();
+    return Transferred;
   }
   if (m == passing.Borrow) {
-    return org_borrowed();
+    return Borrowed;
   }
-  return org_none();
+  return NoUnit;
 }
 
 function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
   if (child_load(w, c.regions, bi, ins, c.children_box)) {
-    let fd = child(1);
+    let fd = child(OpenedBox);
     if (ins.args.len() > 0) {
       let at = util.index_of_i32(c.regions[bi], w.root[ins.args[0]]);
       if (at >= 0 && at < c.openers[bi].len()) {
@@ -1421,12 +1387,12 @@ function load_origin(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Fo
     return fd;
   }
   if (overwritten(w, c.stores, c.dom, bi, pos, ins)) {
-    return child(2);
+    return child(OverwrittenSlot);
   }
   if (shell_taken(w, c.shells, c.dom, bi, pos, ins)) {
-    return child(3);
+    return child(EmptiedShell);
   }
-  return plain(org_borrowed());
+  return plain(Borrowed);
 }
 
 function call_origin_at(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
@@ -1449,7 +1415,7 @@ function counted_lane(w: Walk, ins: ssa.SInst): boolean {
 function word_origin_at(w: Walk, bi: i32, pos: i32): Found {
   let insts = w.f.blocks[bi].insts;
   if (counted_lane(w, insts[pos])) {
-    return plain(org_fresh());
+    return plain(NewBox);
   }
   let c = pos - 1;
   while (c >= 0 && is_call_word(insts[c])) {
@@ -1459,7 +1425,7 @@ function word_origin_at(w: Walk, bi: i32, pos: i32): Found {
     return plain(indirect_word_origin(indirect_units(insts[c]), word_slot(w, insts[pos])));
   }
   if (c < 0 || insts[c].kind_tag != ssa.CALL) {
-    return plain(org_unknown());
+    return plain(Undecided);
   }
   let call = insts[c];
   let a = w.abis.lookup(call.str);
@@ -1472,15 +1438,15 @@ function word_origin_at(w: Walk, bi: i32, pos: i32): Found {
 }
 
 // The origin of pair word `slot` of a call through a function value.
-function indirect_word_origin(units: i32, slot: i32): i32 {
+function indirect_word_origin(units: i32, slot: i32): Origin {
   if (units < 0) {
-    return org_unknown();
+    return Undecided;
   }
   let held = slot >= 0 && (units & ir.call_units_word(slot)) != 0;
   if (held) {
-    return org_fresh();
+    return NewBox;
   }
-  return org_none();
+  return NoUnit;
 }
 
 function is_call_word(ins: ssa.SInst): boolean {
@@ -1530,54 +1496,54 @@ function word_mask(a: Abi, slot: i32, split: boolean): i32 {
   return a.pair_second;
 }
 
-function named_origin(w: Walk, ins: ssa.SInst): i32 {
+function named_origin(w: Walk, ins: ssa.SInst): Origin {
   if (ins.str == "area_get" && counted_area(w, ins)) {
-    return org_fresh();
+    return NewBox;
   }
   let sg = w.ops.op_lookup(ins.str);
   if (sg.known) {
     return result_origin(sg.result);
   }
   if (marked_result(w, ins)) {
-    return org_fresh();
+    return NewBox;
   }
-  return org_none();
+  return NoUnit;
 }
 
-function simple_origin(w: Walk, ins: ssa.SInst): i32 {
+// None for an instruction whose origin needs its place in the graph.
+function simple_origin(w: Walk, ins: ssa.SInst): Option[Origin] {
   let k = ins.kind_tag;
   if (k == ssa.PHI) {
-    return org_merged();
+    return Some(Merged);
   }
   if (k == ssa.ARR_BOX) {
-    return org_fresh();
+    return Some(NewBox);
   }
   if (k == ssa.STR_VIEW) {
     if (ins.imm == 0) {
-      return org_fresh();
+      return Some(NewBox);
     }
-    return org_none();
+    return Some(NoUnit);
   }
   if (k == ssa.CALL_IND || k == ssa.DYN_DISPATCH) {
     let units = indirect_units(ins);
     let result = units & ir.call_units_result();
     if (units < 0) {
-      return org_unknown();
+      return Some(Undecided);
     }
     if (result != 0) {
-      return org_fresh();
+      return Some(NewBox);
     }
-    return org_none();
+    return Some(NoUnit);
   }
   if (is_named_op(k) && ins.str != "call_word") {
-    return named_origin(w, ins);
+    return Some(named_origin(w, ins));
   }
-  return -1;
+  return None;
 }
 
 function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Found {
-  let simple = simple_origin(w, ins);
-  if (simple >= 0) {
+  if let Some(simple) = simple_origin(w, ins) {
     return plain(simple);
   }
   if (is_load(ins)) {
@@ -1589,14 +1555,14 @@ function origin_of(w: Walk, c: Context, bi: i32, pos: i32, ins: ssa.SInst): Foun
   if (ins.kind_tag == ssa.FLAT_OP) {
     return word_origin_at(w, bi, pos);
   }
-  return plain(org_none());
+  return plain(NoUnit);
 }
 
 function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], children_box: boolean[], dom: ssadeps.Dom): Origins {
   let f = w.f;
   let c = Context { regions: regions, openers: openers, children_box: children_box, dom: dom, stores: stores, shells: shells_of(w) };
-  let out = __alloc_i32(f.nvals);
-  let why = __alloc_i32(f.nvals);
+  let out = util.filled(f.nvals, NoUnit);
+  let why = util.filled(f.nvals, NotTaken);
   let opened = util.minus_ones(f.nvals);
   let pair_tag = util.minus_ones(f.nvals);
   let pair_mask = __alloc_i32(f.nvals);
@@ -1739,7 +1705,7 @@ function offset_step(insts: ssa.SInst[], sigs: rcsigs.Table, places: i32[], v: i
   }
   if (kind == ssa.CALL && insts[v].args.len() > 0) {
     let sg = sigs.at(places[v]);
-    if (sg.known && sg.result == rcsigs.result_operand() && sg.arg >= 0 && sg.arg < insts[v].args.len()) {
+    if (sg.known && sg.result == rcsigs.Operand && sg.arg >= 0 && sg.arg < insts[v].args.len()) {
       return OffsetStep { base: insts[v].args[sg.arg], offset: 0 };
     }
     return OffsetStep { base: -1, offset: 0 };
@@ -2230,7 +2196,7 @@ function touch_all(own t: Touch, w: Walk, args: i32[]): Touch {
 }
 
 function touch_sig(own t: Touch, w: Walk, ins: ssa.SInst, sg: rcsigs.Sig): Touch {
-  if (sg.arg >= 0 && sg.arg < ins.args.len() && sg.effect != rcsigs.effect_inspect()) {
+  if (sg.arg >= 0 && sg.arg < ins.args.len() && sg.effect != rcsigs.Inspect) {
     t = touch(t, w, ins.args[sg.arg]);
   }
   for i in sg.also {
@@ -2285,7 +2251,7 @@ function touch_named(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
   if (rcsigs.pushes_element(ins.str) && ins.args.len() > 0) {
     t = touch(t, w, ins.args[ins.args.len() - 1]);
   }
-  if (sg.arg >= 0 && sg.arg < ins.args.len() && sg.effect != rcsigs.effect_inspect()) {
+  if (sg.arg >= 0 && sg.arg < ins.args.len() && sg.effect != rcsigs.Inspect) {
     t = touch(t, w, ins.args[sg.arg]);
   }
   return t;
@@ -2529,10 +2495,10 @@ function tracked_root(w: Walk, touched: boolean[], v: i32): boolean {
     return false;
   }
   let o = w.origin[v];
-  if (o == org_fresh() || o == org_transferred() || o == org_child() || o == org_unknown()) {
+  if (o == NewBox || o == Transferred || o == Child || o == Undecided) {
     return true;
   }
-  return o != org_none() && touched[v];
+  return o != NoUnit && touched[v];
 }
 
 // The values that a return can spend, also when the contract of the function
@@ -3065,16 +3031,16 @@ function kind_of(w: Walk, v: i32): string {
 }
 
 function child_why(w: Walk, root: i32): string {
-  if (root >= w.why.len() || w.origin[root] != org_child()) {
+  if (root >= w.why.len() || w.origin[root] != Child) {
     return "";
   }
-  if (w.why[root] == 1) {
+  if (w.why[root] == OpenedBox) {
     if (root < w.opened.len() && w.opened[root] >= 0) {
       return " in a unique region opened at b" + util.i32_to_string(w.opened[root]);
     }
     return " of a children-only drop's box";
   }
-  if (w.why[root] == 2) {
+  if (w.why[root] == OverwrittenSlot) {
     return " of an overwritten slot";
   }
   return " of a shell";
@@ -3147,7 +3113,7 @@ function spend_count(own p: Progress, w: Walk, v: i32, block: i32, what: string,
 
 function spend_counted(own p: Progress, w: Walk, v: i32, block: i32, what: string, callee: string): Progress {
   let r = w.root[v];
-  if (w.idx[r] < 0 && w.origin[r] == org_none() && r >= w.f.nparams) {
+  if (w.idx[r] < 0 && w.origin[r] == NoUnit && r >= w.f.nparams) {
     let d = def_in(w, r);
     if (is_named_op(d.kind_tag) && !result_word(d)) {
       return found(p, w, "spent a word nothing counts", r, block, what + callee);
@@ -3220,7 +3186,7 @@ function retain_count(own p: Progress, w: Walk, v: i32, result: i32): Progress {
   if (k < 0) {
     return p;
   }
-  if (result >= 0 && w.uses[result] == 0 && w.uses[v] == 1 && w.origin[r] == org_borrowed() && owned_base(w, r)) {
+  if (result >= 0 && w.uses[result] == 0 && w.uses[v] == 1 && w.origin[r] == Borrowed && owned_base(w, r)) {
     return p;
   }
   let t = p.state[k];
@@ -3273,7 +3239,7 @@ function owned_base(w: Walk, v: i32): boolean {
     return false;
   }
   let o = w.origin[w.root[d.args[0]]];
-  return o == org_fresh() || o == org_transferred() || o == org_child();
+  return o == NewBox || o == Transferred || o == Child;
 }
 
 // A twin read as a plain count, before a use that only a count describes.
@@ -3332,23 +3298,15 @@ function apply_sig(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: rcsi
   return p;
 }
 
-function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effect: i32, v: i32): Progress {
-  if (effect == rcsigs.effect_retain()) {
-    return retain(p, w, v, ins.result);
-  }
-  if (effect == rcsigs.effect_release() || effect == rcsigs.effect_move()) {
-    if (effect == rcsigs.effect_move()) {
-      p = shares(p, w, v);
-    }
-    return spend_counted(p, w, v, block, "released by ", ins.str);
-  }
-  if (effect == rcsigs.effect_move_if_held()) {
-    return spend_if_held(shares(p, w, v), w, v);
-  }
-  if (effect == rcsigs.effect_unsure()) {
-    return poison(p, w, v);
-  }
-  return p;
+function apply_effect(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, effect: rcsigs.Effect, v: i32): Progress {
+  return match (effect) {
+    rcsigs.Retain => retain(p, w, v, ins.result),
+    rcsigs.Release => spend_counted(p, w, v, block, "released by ", ins.str),
+    rcsigs.Move => spend_counted(shares(p, w, v), w, v, block, "released by ", ins.str),
+    rcsigs.MoveIfHeld => spend_if_held(shares(p, w, v), w, v),
+    rcsigs.Unsure => poison(p, w, v),
+    rcsigs.Untouched | rcsigs.Inspect | rcsigs.KeptOrSame => p,
+  };
 }
 
 function apply_call(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): Progress {
@@ -3423,13 +3381,13 @@ function apply_op_row(own p: Progress, w: Walk, ins: ssa.SInst, block: i32, s: r
   if (s.arg < 0 || s.arg >= ins.args.len()) {
     return p;
   }
-  if (s.effect == rcsigs.effect_release() || s.effect == rcsigs.effect_move()) {
-    if (s.effect == rcsigs.effect_move()) {
+  if (s.effect == rcsigs.Release || s.effect == rcsigs.Move) {
+    if (s.effect == rcsigs.Move) {
       p = shares(p, w, ins.args[s.arg]);
     }
     return spend_counted(p, w, ins.args[s.arg], block, "consumed by ", ins.str);
   }
-  if (s.effect == rcsigs.effect_move_if_held()) {
+  if (s.effect == rcsigs.MoveIfHeld) {
     return spend_if_held(p, w, ins.args[s.arg]);
   }
   return p;
@@ -3463,9 +3421,9 @@ function apply_named_op(own p: Progress, w: Walk, ins: ssa.SInst, block: i32): P
 }
 
 // The state of the operand of an unmarked call that returns its operand or a
-// new box (effect_kept_or_same), before the call. -2 for any other call.
+// new box (rcsigs.KeptOrSame), before the call. -2 for any other call.
 function kept_operand_state(p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.Sig): i32 {
-  if (s.effect != rcsigs.effect_kept_or_same() || s.result != rcsigs.result_marked() || ins.imm != 0 && ins.imm != 1 || s.arg < 0 || s.arg >= ins.args.len() || ins.args[s.arg] < 0 || w.derived[ins.args[s.arg]]) {
+  if (s.effect != rcsigs.KeptOrSame || s.result != rcsigs.Marked || ins.imm != 0 && ins.imm != 1 || s.arg < 0 || s.arg >= ins.args.len() || ins.args[s.arg] < 0 || w.derived[ins.args[s.arg]]) {
     return -2;
   }
   let k = w.idx[w.root[ins.args[s.arg]]];
@@ -3524,13 +3482,13 @@ function push_twin(own p: Progress, w: Walk, ins: ssa.SInst, s: rcsigs.Sig, oper
   if (kr < 0 || kr == ko) {
     return p;
   }
-  if (s.known && s.effect == rcsigs.effect_move()) {
+  if (s.known && s.effect == rcsigs.Move) {
     if (is_twin(operand) && twin_same(operand) == no_side() && p.state[kr] == 1) {
       return Progress { ...p, state: p.state.with(kr, twin(twin_key(operand), no_side(), 1)) };
     }
     return p;
   }
-  if (!s.known || s.effect != rcsigs.effect_none() || s.result != rcsigs.result_unknown()) {
+  if (!s.known || s.effect != rcsigs.Untouched || s.result != rcsigs.Unknown) {
     return p;
   }
   if (literal(w, r) || first_on_shared_arm(w, block, r, ins.result)) {
@@ -3621,7 +3579,7 @@ function put_backs(w: Walk, st: Stores, dom: ssadeps.Dom): boolean[] {
       let val = w.root[ins.args[ins.args.len() - 1]];
       let ld = def_in(w, val);
       let lb = w.defs.block[val];
-      if (ld.kind_tag == ssa.LD_AT && ld.args.len() > 0 && ld.imm == ins.imm && w.root[ld.args[0]] == w.held && lb >= 0 && w.origin[val] == org_borrowed()) {
+      if (ld.kind_tag == ssa.LD_AT && ld.args.len() > 0 && ld.imm == ins.imm && w.root[ld.args[0]] == w.held && lb >= 0 && w.origin[val] == Borrowed) {
         if ((lb == st.block[k] && w.defs.at[val] < st.at[k] || ssadeps.dom_holds(dom, st.block[k], lb))
           && !between(w, dom, ld, lb, w.defs.at[val], st.block[k], st.at[k])) {
           out = out.with(val, true);
@@ -3738,7 +3696,7 @@ function block_takes(own out: Takes, w: Walk, dom: ssadeps.Dom, sb: i32): Takes 
 // A load that the shell release of its box takes holds the unit of its slot
 // from the load on. A store of null into that slot hands it no second unit.
 function shell_child(w: Walk, r: i32): boolean {
-  return r < w.why.len() && w.origin[r] == org_child() && w.why[r] == 3;
+  return r < w.why.len() && w.origin[r] == Child && w.why[r] == EmptiedShell;
 }
 
 function taken_at(t: Takes, block: i32, at: i32): i32[] {
@@ -4204,7 +4162,7 @@ function unique_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   return Progress { ...p, state: p.state.with(k, p.state[k] - freed_base(p.state[k])) };
 }
 
-// On the edge where a call's result is its operand (effect_kept_or_same),
+// On the edge where a call's result is its operand (rcsigs.KeptOrSame),
 // the two are one box. The result holds the unit that the call took from the
 // operand, and its fresh unit was never there.
 function same_box_on_edge(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
@@ -4333,7 +4291,7 @@ function took_operand(own p: Progress, w: Walk, result: i32, operand: i32): Prog
     return p;
   }
   let s = sig_of(w, d);
-  if (!s.known || s.effect != rcsigs.effect_kept_or_same() || s.arg < 0 || s.arg >= d.args.len() || d.args[s.arg] < 0 || w.root[d.args[s.arg]] != w.root[operand]) {
+  if (!s.known || s.effect != rcsigs.KeptOrSame || s.arg < 0 || s.arg >= d.args.len() || d.args[s.arg] < 0 || w.root[d.args[s.arg]] != w.root[operand]) {
     return p;
   }
   let kr = w.idx[w.root[result]];
@@ -5321,7 +5279,7 @@ function lent_after(own p: Progress, w: Walk, bi: i32, pos: i32): Progress {
     return p;
   }
   let r = w.root[ins.args[0]];
-  if (!w.lent[r] || sig_of(w, ins).effect != rcsigs.effect_release()) {
+  if (!w.lent[r] || sig_of(w, ins).effect != rcsigs.Release) {
     return p;
   }
   for v in w.phis {
@@ -5540,7 +5498,7 @@ function walk_finished(s: Started): Walk {
   return Walk { ...w, tracked: tracked };
 }
 
-struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: i32[], why: i32[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, three: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
+struct Base { on: boolean, at: i32[], root: i32[], derived: boolean[], origin: Origin[], why: Taking[], opened: i32[], pair_tag: i32[], pair_mask: i32[], pair_words: i32[], children: boolean[], regions: i32[][], openers: i32[][], uses: i32[], paired: boolean, three: boolean, takes: Takes, defs: ssa.DefSites, f: ssa.SFunc, phis: i32[] }
 
 function no_base(): Base {
   return Base { on: false, at: [], root: [], derived: [], origin: [], why: [], opened: [], pair_tag: [], pair_mask: [], pair_words: [], children: [], regions: [], openers: [], uses: [], paired: false, three: false, takes: no_takes(), defs: ssa.DefSites { block: [], at: [] }, f: ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false }, phis: [] };
@@ -6488,7 +6446,7 @@ function base_count(w: Walk, lv: Live, p0: Progress, base0: i32, bi: i32, r: i32
     kb = w.idx[r];
   }
   if (kb < 0) {
-    if (r >= 0 && r < w.origin.len() && (w.origin[r] == org_borrowed() || w.origin[r] == org_none())) {
+    if (r >= 0 && r < w.origin.len() && (w.origin[r] == Borrowed || w.origin[r] == NoUnit)) {
       return 0;
     }
     return absent();
