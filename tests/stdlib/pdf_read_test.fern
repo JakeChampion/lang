@@ -222,10 +222,6 @@ function up_rows(data: [u8], row: i32): u8[] {
   return out;
 }
 
-// A file with a cross-reference stream. The catalog, the tree and the page
-// are the objects 1 to 3 in the object stream 5, and the content is the
-// stream 4. With `predictor`, the cross-reference stream has the PNG
-// predictor Up.
 // The cost of a read is the count of the bytes that the reader read, and
 // 1 more.
 function test_costs(): Result[test.TestOutcome, test.TestOutcome] {
@@ -250,35 +246,78 @@ function test_costs(): Result[test.TestOutcome, test.TestOutcome] {
   let base = d2.object_with_cost(5).1 + zeros.len() as i64;
   let step = (number: i32, limit: i32) => (d2.stream_with_cost(number, limit).1 - base).to_string();
   return Ok(all_of([
-    // The header of an object has 8 bytes.
-    test.assert_eq(cost(5) + " " + cost(6) + " " + cost(7), "14 512 511"),
+    // The header of an object has 8 bytes, and a line feed is after the
+    // object.
+    test.assert_eq(cost(5) + " " + cost(6) + " " + cost(7), "15 513 512"),
     test.assert_eq(cost(0) + " " + cost(99) + " " + cost(-1), "1 1 1"),
     // An object with no end costs the bytes to the point where the reader
     // stopped.
     test.assert_eq(d.object_with_cost(12).1 > 500i64 && shown(d.object(12)) == "null", true),
-    test.assert_eq(packed.object_with_cost(2).1, 42i64),
-    test.assert_eq(shown(value).len().to_string() + " " + hops.to_string(), "3 526"),
+    test.assert_eq(packed.object_with_cost(2).1, 43i64),
+    test.assert_eq(shown(value).len().to_string() + " " + hops.to_string(), "3 528"),
     test.assert_eq(shown(same) + " " + none.to_string(), "3 0"),
-    test.assert_eq(shown(loop_end) + " " + loop_cost.to_string(), "null 448"),
+    test.assert_eq(shown(loop_end) + " " + loop_cost.to_string(), "null 480"),
     // The search in a dictionary costs 1 for each entry.
-    test.assert_eq(shown(found).len().to_string() + " " + search.to_string(), "3 542"),
-    test.assert_eq(shown(lost) + " " + lost_cost.to_string(), "null 30"),
+    test.assert_eq(shown(found).len().to_string() + " " + search.to_string(), "3 544"),
+    test.assert_eq(shown(lost) + " " + lost_cost.to_string(), "null 31"),
     // A stream costs its object and its bytes before the filters.
     test.assert_eq(data.is_ok().to_string() + " " + stream_cost.to_string(), "true 536"),
     test.assert_eq(bad.is_err().to_string() + " " + bad_cost.to_string(), "true 556"),
-    test.assert_eq(not_stream.is_err().to_string() + " " + other_cost.to_string(), "true 511"),
+    test.assert_eq(not_stream.is_err().to_string() + " " + other_cost.to_string(), "true 512"),
     // Each filter costs the bytes that it made, also when the output is
     // above the limit, and when the predictor gives an error.
     test.assert_eq(step(5, 10000) + " " + step(5, 100) + " " + d2.stream_with_limit(5, 100).is_err().to_string(), "5000 100 true"),
     test.assert_eq(step(8, 10000) + " " + d2.stream(8).is_err().to_string(), "5054 true"),
     // A filter that is a reference costs the bytes of its object.
-    test.assert_eq(step(6, 10000), "5514"),
+    test.assert_eq(step(6, 10000), "5515"),
     // A stream with a length that is not correct costs the search for its
     // end.
     test.assert_eq(d2.stream_with_cost(9, 10000).1 > 1000i64, true),
   ]));
 }
 
+// Whether the costs of the reads have an end: the bytes after an object,
+// many references in one array, many filters and many content streams.
+function test_cost_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  let wide = " ".repeat(5000);
+  let many = "5 0 R ".repeat(100);
+  let packed = deflate.zlib_compress("a".repeat(20000).bytes(), 6);
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>").object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Contents [" + many + "] >>");
+  m = m.stream(5, "/K [" + wide + "]", []).object(6, "7" + wide).object(7, "7 % " + wide).object(8, "7 8" + wide + "x").object(9, "<< /A 7 8" + wide + "x >>");
+  m = m.marked(10).text("10 0" + wide + "x\n").stream(11, "/Filter [" + many + "]", []).stream(12, "/Filter /FlateDecode /DecodeParms << /A [" + many + "] >>", packed);
+  m = m.stream(13, "/Filter [" + "/RunLengthDecode ".repeat(200) + "]", [129u8, 65u8]);
+  m = m.stream(14, "/Filter [/FlateDecode" + " /ASCIIHexDecode".repeat(200) + "]", packed);
+  let Ok(d) = read.open_with(m.table("/Root 1 0 R"), read.Options { ...read.options(), limit: 20000 }) else {
+    return Err(test.fail("the file does not open"));
+  };
+  let Some(p) = d.page(0) else {
+    return Err(test.fail("the page does not read"));
+  };
+  let between = (cost: i64, low: i64, high: i64): string => if (cost >= low && cost <= high) { "in" } else { cost.to_string() };
+  let after = (number: i32) => between(d.object_with_cost(number).1, 5000i64, 5100i64);
+  let (_, filters) = d.stream_with_cost(11, 20000);
+  let (_, parms) = d.stream_with_cost(12, 20000);
+  let (chain, work) = d.stream_with_cost(14, 20000);
+  let (value, read_cost) = d.resolved_within(pdf.Ref(6), 20000i64);
+  let (none, no_cost) = d.resolved_within(pdf.Ref(6), 20001i64);
+  let (direct, _) = d.resolved_within(pdf.Int(3i64), 20001i64);
+  return Ok(all_of([
+    test.assert_eq(after(6) + " " + after(7) + " " + after(8) + " " + after(9) + " " + after(10), "in in in in in"),
+    test.assert_eq(between(filters, 20000i64, 40000i64) + " " + between(parms, 20000i64, 60000i64), "in in"),
+    test.assert_eq(shown(value) + " " + between(read_cost, 5000i64, 5100i64), "7 in"),
+    test.assert_eq(shown(none) + " " + no_cost.to_string() + " " + shown(direct), "null 0 3"),
+    // The filters stop when their work is too much, and not before.
+    test.assert_eq(d.stream(13).is_ok(), true),
+    test.assert_eq(chain.is_err().to_string() + " " + (work < 200000i64).to_string(), "true true"),
+    test.assert_eq(d.contents(p).map((b: u8[]): string => "read").unwrap_or_else((e: read.ReadError): string => e.message()).contains("too much work"), true),
+  ]));
+}
+
+// A file with a cross-reference stream. The catalog, the tree and the page
+// are the objects 1 to 3 in the object stream 5, and the content is the
+// stream 4. With `predictor`, the cross-reference stream has the PNG
+// predictor Up.
 function packed_file(predictor: boolean): u8[] {
   return packed_file_with(predictor, [0, 1, 2]);
 }
@@ -821,6 +860,7 @@ function main(): i32 {
   r = r.it("each kind of object reads", () => settled(test_syntax()));
   r = r.it("references resolve, and a missing object is null", () => settled(test_objects()));
   r = r.it("the cost of a read", () => settled(test_costs()));
+  r = r.it("the limits of the cost of a read", () => settled(test_cost_limits()));
   r = r.it("a file of std/pdf reads back", () => settled(test_written_file()));
   r = r.it("a cross-reference stream and an object stream", () => settled(test_cross_reference_stream()));
   r = r.it("a second save replaces, frees and adds objects", () => settled(test_updates()));
