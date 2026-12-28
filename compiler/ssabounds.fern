@@ -352,8 +352,7 @@ const PROOF_LANE_SPAN: i32 = 3;
 function proof_of(g: Graph, b: i32, ins: ssa.SInst): i32 {
   if (byte_lane_read(ins) || byte_lane_write(ins)) {
     let high = small_max(g, ins.args[1]);
-    let length = known_len(g, ins.args[0]);
-    if (high >= 0 && length >= 16 && high <= length - 16) {
+    if (high >= 0 && high <= 2147483631 && small_length(g, b, ins.args[0], high + 16)) {
       return PROOF_LANE_SPAN;
     }
     if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0])) {
@@ -917,19 +916,30 @@ function is_length_of(g: Graph, v: i32, base: i32): boolean {
   return n >= 0 && same(g, v, n);
 }
 
+// The array before the chain of `with` writes that gives `v`. The writes keep
+// the length. A loop goes through a phi, so the chain has an end.
+function before_writes(g: Graph, v: i32): i32 {
+  v = ssa.copy_root(g.defs, v);
+  while (v >= 0 && v < g.defs.len()) {
+    let d = g.defs[v];
+    if (!(d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d))) {
+      break;
+    }
+    v = ssa.copy_root(g.defs, d.args[0]);
+  }
+  return v;
+}
+
 // The array whose length `base` has: the array before a chain of `with`
 // writes, through a loop phi whose other inputs come back to it. A phi of
 // arrays from different roots is its own root, and -2 is the phi that the
 // search is in.
 function length_root(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
-  base = ssa.copy_root(g.defs, base);
+  base = before_writes(g, base);
   if (steps <= 0 || base < 0 || base >= g.defs.len()) {
     return base;
   }
   let d = g.defs[base];
-  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
-    return length_root(g, d.args[0], assume, steps - 1);
-  }
   if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
     return base;
   }
@@ -962,16 +972,13 @@ function built_len(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
   if (steps <= 0) {
     return -1;
   }
-  base = ssa.copy_root(g.defs, base);
+  base = before_writes(g, base);
   if (base < 0 || base >= g.defs.len()) {
     return -1;
   }
   let d = g.defs[base];
   if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
     return d.args[0];
-  }
-  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
-    return built_len(g, d.args[0], assume, steps - 1);
   }
   if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
     return -1;
@@ -1075,14 +1082,11 @@ function known_len(g: Graph, base: i32): i32 {
 // As `known_len`, and SAME_FIELD for a read of the field `slot` of a record
 // of type `ty`, which a phi input does not count.
 function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], steps: i32): i32 {
-  v = ssa.copy_root(g.defs, v);
+  v = before_writes(g, v);
   if (steps <= 0 || v < 0 || v >= g.defs.len()) {
     return -1;
   }
   let d = g.defs[v];
-  if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
-    return len_bound(g, d.args[0], ty, slot, assume, steps - 1);
-  }
   if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
     if (assumed(assume, v)) {
       return SAME_FIELD;
@@ -1713,7 +1717,13 @@ function fold_op(op: i32, a: i64, b: i64): i64 {
 // A constant or a mask below a literal's length or a length a fact bounds.
 function small_below(g: Graph, b: i32, x: i32, base: i32): boolean {
   let m = small_max(g, x);
-  return m >= 0 && (m < known_len(g, base) || length_at_least(g, b, base, m + 1));
+  return m >= 0 && m < 2147483647 && small_length(g, b, base, m + 1);
+}
+
+// Whether `base` always holds `n` elements, or a dominating fact holds
+// `base.len() >= n`.
+function small_length(g: Graph, b: i32, base: i32, n: i32): boolean {
+  return known_len(g, base) >= n || length_at_least(g, b, base, n);
 }
 
 // Whether a dominating fact holds `base.len() >= n`.

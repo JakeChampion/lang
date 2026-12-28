@@ -197,3 +197,92 @@ func TestSelfHostFloatSplatLeavesTheLoop(t *testing.T) {
 		}
 	}
 }
+
+// A swizzle with an index vector of constants, as in the colour conversion
+// of std/jpeg, and float lanes of constants. Each loop has no call.
+const laneConstantHoistProg = `@noinline function turned(src: [u8]): u8[] {
+  let out = __alloc_u8(src.len());
+  let i = 0;
+  while (i + 16 <= src.len()) {
+    let v = __u8x16_load_view(src, i);
+    out = __u8x16_with(out, i, __u8x16_swizzle(v, __u8x16_of(15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)));
+    i += 16;
+  }
+  return out;
+}
+
+@noinline function weighted(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    out = __f32x4_with(out, i, __f32x4_load_view(x, i) * __f32x4_of(1.0f32, 2.0f32, 3.0f32, 4.0f32));
+    i += 4;
+  }
+  return out;
+}
+
+function main(): i32 {
+  let src = __alloc_u8(64);
+  let x = __alloc_f32(16);
+  for i in 0..64 {
+    src = src.with(i, (i * 7 + 3) as u8);
+  }
+  for i in 0..16 {
+    x = x.with(i, (i + 1) as f32);
+  }
+  let t = 0;
+  for b in turned(src) {
+    t = t * 31 + b as i32;
+  }
+  let sum = 0.0f32;
+  for v in weighted(x) {
+    sum += v;
+  }
+  // The checksum from the compiler before a lane replace left a loop.
+  if (t != -921014240) {
+    return 1;
+  }
+  if (sum != 360.0f32) {
+    return 2;
+  }
+  return 0;
+}
+`
+
+// A lane value of constants is a splat and a replace for each other word.
+// Each of them moves in front of the loop.
+func TestSelfHostConstantLaneValueLeavesTheLoop(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(laneConstantHoistProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target  string
+		branch  *regexp.Regexp
+		replace *regexp.Regexp
+	}{
+		{"x86-64-linux", regexp.MustCompile(`^\s+j[a-z]+ (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+v?(pinsr[bwdq]|insertps) `)},
+		{"arm64-linux", regexp.MustCompile(`^\s+b(?:\.[a-z]+)? (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+ins `)},
+	} {
+		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"turned", "weighted"} {
+			fn := functionListing(string(asm), "__fn_"+name)
+			if fn == "" {
+				t.Fatalf("%s: no __fn_%s in the listing", tc.target, name)
+			}
+			body := loopBody(t, fn, tc.branch)
+			if got := tc.replace.FindAllString(body, -1); len(got) != 0 {
+				t.Errorf("%s: the loop of %s replaces a lane on each pass %v:\n%s", tc.target, name, got, body)
+			}
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if stderr, code := cli.exitOf(t, laneConstantHoistProg, target); code != 0 {
+			t.Errorf("%s: exit %d, want 0 (the checksums)\n%s", target, code, stderr)
+		}
+	}
+}

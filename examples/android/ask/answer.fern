@@ -62,7 +62,8 @@ pub function to(own s: session.Session, f: talk.Form, past: talk.Turn[], questio
   // The text that the model continues, after it stopped in its thoughts.
   let start = "";
   while (true) {
-    let (after, got) = written(s, talk.prompt(f, past, question, steps) + start, LIMIT, f.options(past.len(), steps.len()), shown);
+    let g = if (uses.len() == 0) { f } else { f.after(uses[uses.len() - 1].name) };
+    let (after, got) = written(s, talk.prompt(g, past, question, steps) + start, LIMIT, g.options(past.len(), steps.len()), shown);
     s = after;
     let raw = match (got) {
       Ok(raw) => start + raw,
@@ -74,7 +75,7 @@ pub function to(own s: session.Session, f: talk.Form, past: talk.Turn[], questio
         continue;
       },
     };
-    match (talk.next(f, raw, uses.len())) {
+    match (talk.next(g, raw, uses.len())) {
       talk.Use(u) => {
         let text = result(u);
         shown("use: " + u.name + " " + u.text + "\n" + text + "\n");
