@@ -5002,6 +5002,20 @@ function bind_names_as(arm: Scope, pv: ast.PatVariant, t: typeinfo.Type): Scope 
   return sc;
 }
 
+// The names of a record pattern on a struct, with the types of its fields.
+function bind_struct_fields(arm: Scope, look: Scope, pv: ast.PatVariant, st: typeinfo.TypeStruct): Scope {
+  if (pv.at_binding.len() > 0 && pv.at_binding != "_") {
+    arm = arm.bind(pv.at_binding, typeinfo.TypeStruct(st));
+  }
+  for i in 0..pv.field_names.len() {
+    let name = parser.payload_binder(pv, i);
+    if (name.len() > 0 && name != "_") {
+      arm = arm.bind(name, struct_field_type(st, pv.field_names[i], look));
+    }
+  }
+  return arm;
+}
+
 function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, whole: typeinfo.Type): Scope {
   if (open_value(whole)) {
     return bind_names_as(arm, pvin0, whole);
@@ -5019,6 +5033,9 @@ function bind_variant_payloads(arm: Scope, look: Scope, pvin0: ast.PatVariant, w
   if let typeinfo.TypeStruct(st) = whole {
     if (pvin0.type_name != st.name) {
       return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
+    }
+    if (parser.is_record_pattern(pvin0)) {
+      return bind_struct_fields(arm, look, pvin0, st);
     }
   } else if (!is_unknown(whole) && !union_type(whole)) {
     return bind_names_as(arm, pvin0, t_unknown("refused pattern"));
@@ -40477,7 +40494,11 @@ function ow_pattern_scope(pat: ast.Pattern, scope: Scope, whole: typeinfo.Type):
     out = ow_tuple_scope(pv, out, payload);
   }
   for i in 0..pv.nested.len() {
-    out = ow_pattern_scope(pv.nested[i], out, variant_pattern_payload_type(scope, pv.type_name, whole, i));
+    let part = variant_pattern_payload_type(scope, pv.type_name, whole, i);
+    if let typeinfo.TypeStruct(st) = whole {
+      part = struct_field_type(st, pv.field_names[i], scope);
+    }
+    out = ow_pattern_scope(pv.nested[i], out, part);
   }
   return out;
 }
@@ -40732,7 +40753,7 @@ function ow_arm_handle_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type):
 
 function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type): OwnCtx {
   if let ast.PatVariant(pv) = pat {
-    if (pv.tup_kinds.len() > 0 || pv.nested.len() > 0) {
+    if (pv.tup_kinds.len() > 0 || pv.nested.len() > 0 || struct_name_of(whole).len() > 0) {
       let names = ctx.owned;
       for name in astwalk.pattern_binders(pat, []) {
         if (name != "_" && !util.has_str(names, name) && ow_type_is_pointer(typeinfo.spelling(ctx.scope.lookup(name)), ctx.ofuncs)) {
@@ -42129,6 +42150,10 @@ function ow_without_names(names: string[], drop: string[]): string[] {
 }
 
 function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: string[], locals: string[], values: string[], borrows: util.NameIndex, builtins: util.NameIndex, lenders: BorrowContext, handles_only: boolean): boolean {
+  // An arm with no value at its end leaves, or it is E061.
+  if (parser.branch_exits_early(arm) || arm.len() > 0 && parser.is_missing_tail(arm[arm.len() - 1])) {
+    return false;
+  }
   if (arm.len() != 1) {
     if let Some(lent) = ow_let_tail_borrows(arm, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) {
       return lent;
@@ -42144,6 +42169,12 @@ function ow_value_arm_borrows(arm: ast.Stmt[], ofuncs: OwnFuncs, borrowed: strin
         return true;
       }
       return ow_value_arm_borrows(f.then_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only) || ow_value_arm_borrows(f.else_body, ofuncs, borrowed, locals, values, borrows, builtins, lenders, handles_only);
+    },
+    ast.StmtBreak(_) => {
+      return false;
+    },
+    ast.StmtContinue(_) => {
+      return false;
     },
     _ => {
       return true;
