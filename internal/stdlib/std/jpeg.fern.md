@@ -6,7 +6,7 @@ This module decodes baseline and progressive JPEG images, and encodes baseline J
 
 `decode_image` reads the segments of a JPEG file: the quantization tables, the Huffman tables, the frame and each scan. A scan adds its part of the coefficients of each block: all of them in a baseline file, or one band and some bits of them in a progressive file.
 
-After the last scan, the decoder multiplies the coefficients by the quantization tables. The inverse discrete cosine transform then gives the samples of each block of 8 by 8, and the decoder changes the YCbCr samples to RGB. A chroma component with fewer samples gives each pixel its nearest sample.
+The decoder multiplies the coefficients of a block by the quantization tables. The inverse discrete cosine transform then gives the 8 by 8 samples of the block. A block of a baseline file gets its samples immediately after its coefficients. The blocks of a progressive file get their samples after the last scan. The decoder then changes the YCbCr samples to RGB. A chroma component with fewer samples gives each pixel its nearest sample.
 
 The transform and the conversion are the integer forms of the Independent JPEG Group code. The pixels of a valid file are the same as those of libjpeg-turbo with `JDCT_ISLOW` and without its fancy chroma filter.
 
@@ -16,7 +16,9 @@ The transform and the conversion are the integer forms of the Independent JPEG G
 
 The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit` takes the limit, and `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
 
-Data that ends early gives `Truncated`. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels are RGBA, and each alpha is 255.
+Data that ends early gives `Truncated`. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels of `decode_image` are RGBA, and each alpha is 255.
+
+`decode_pixels` gives the pixels with the channels of the file. A file with one component gives one gray byte for each pixel. A file with three components gives a red, a green and a blue byte for each pixel. The function has the limit, the errors and the colours of `decode_image_limit`.
 
 The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1.
 
@@ -98,6 +100,11 @@ import "std/f64";
 // alpha for each pixel. A JPEG image is opaque, so each alpha is 255.
 pub struct Image { width: i32, height: i32, pixels: u8[] }
 
+// The pixels of an image of `width` by `height` pixels, row by row, with
+// `channels` bytes for each pixel. One channel is a gray level. Three
+// channels are red, green and blue.
+pub struct Pixels { width: i32, height: i32, channels: i32, bytes: u8[] }
+
 pub enum DecodeError { NotJpeg, Unsupported(string), Truncated, Corrupt(string) }
 
 pub function (e: DecodeError) message(): string {
@@ -135,18 +142,75 @@ function zigzag(): i32[] {
   return [0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63];
 }
 
-// A Huffman table in canonical form: for each code length, the largest
-// code, and the index of the first symbol of the length minus its first
-// code. The eight-bit prefix table packs the length and symbol of each
-// short code. A zero entry continues the canonical search at length nine.
-struct Huffman { prefix: i32[], maxcode: i32[], offset: i32[], symbols: i32[], ok: boolean }
+// The count of the bits of an index of the prefix table of a Huffman
+// table.
+const PREFIX: i32 = 10;
+
+// The bit of an entry of the prefix table that shows a value.
+const VALUE: i32 = 8192;
+
+// A Huffman table in canonical form. `offset` has, for each code length,
+// the index of the first symbol of the length minus its first code.
+// `limit` has, for each length, the first 16 bits of data that are above
+// each code of the length.
+//
+// The prefix table has an entry for each PREFIX bits of data. The low 8
+// bits of an entry are the symbol of the code at the start of the bits.
+// The length of the code is above them. A zero entry continues the
+// search at the next length. The low 4 bits of a symbol are the count of
+// the bits of a value after the code. When the PREFIX bits have all of
+// them, the entry has the bit VALUE, and the value from its bit 16.
+struct Huffman { prefix: i32[], limit: i32[], offset: i32[], symbols: i32[], ok: boolean }
 
 function no_table(): Huffman {
-  return Huffman { prefix: [], maxcode: [], offset: [], symbols: [], ok: false };
+  return Huffman { prefix: [], limit: [], offset: [], symbols: [], ok: false };
+}
+
+// The entries of the codes of 8 bits at most, by the first 8 bits of the
+// data. `counts` has the count of the codes of each length.
+function short_codes(counts: [i32], symbols: [i32]): i32[] {
+  let out = __alloc_i32(256);
+  let code = 0;
+  let k = 0;
+  for len in 0..8 {
+    let n = counts[len];
+    let shift = 7 - len;
+    for j in 0..n {
+      let start = code + j << shift;
+      if (start >= 256) {
+        break;
+      }
+      let symbol = if (k + j < symbols.len()) { symbols[k + j] } else { 0 };
+      for slot in start..start + (1 << shift) {
+        out = out.with(slot, len + 1 << 8 | symbol);
+      }
+    }
+    code = code + n << 1;
+    k += n;
+  }
+  return out;
+}
+
+// The entry of the prefix table for the PREFIX bits `i` of data. `short`
+// has the entries of the codes of 8 bits at most.
+function prefix_entry(i: i32, short: [i32], maxcode: [i32], offset: [i32], symbols: [i32]): i32 {
+  let entry = short[i >> PREFIX - 8];
+  for len in 8..PREFIX {
+    let code = i >> PREFIX - 1 - len;
+    if (entry == 0 && code <= maxcode[len]) {
+      let at = code + offset[len];
+      entry = len + 1 << 8 | (if (at >= 0 && at < symbols.len()) { symbols[at] } else { 0 });
+    }
+  }
+  let size = entry & 15;
+  let rest = PREFIX - (entry >> 8);
+  if (entry == 0 || size == 0 || size > rest) {
+    return entry;
+  }
+  return extend(i >> rest - size & (1 << size) - 1, size) << 16 | VALUE | entry;
 }
 
 function huffman(counts: i32[], symbols: i32[]): Huffman {
-  let prefix = __alloc_i32(256);
   let maxcode: i32[] = [];
   let offset: i32[] = [];
   let code = 0;
@@ -154,36 +218,28 @@ function huffman(counts: i32[], symbols: i32[]): Huffman {
   for len in 0..16 {
     let n = counts[len];
     offset = offset.append(k - code);
-    if (len < 8) {
-      let shift = 7 - len;
-      for j in 0..n {
-        let start = code + j << shift;
-        if (start >= 256) {
-          break;
-        }
-        let symbol = if (k + j < symbols.len()) { symbols[k + j] } else { 0 };
-        let entry = len + 1 << 8 | symbol;
-        for slot in start..start + (1 << shift) {
-          prefix = prefix.with(slot, entry);
-        }
-      }
-    }
     code += n;
     k += n;
-    if (n > 0) {
-      maxcode = maxcode.append(code - 1);
-    } else {
-      maxcode = maxcode.append(-1);
-    }
+    maxcode = maxcode.append(if (n > 0) { code - 1 } else { -1 });
     code <<= 1;
   }
-  return Huffman { prefix: prefix, maxcode: maxcode, offset: offset, symbols: symbols, ok: true };
+  let short = short_codes(counts, symbols);
+  let prefix = __alloc_i32(1 << PREFIX);
+  for i in 0..1 << PREFIX {
+    prefix = prefix.with(i, prefix_entry(i, short, maxcode, offset, symbols));
+  }
+  let limit: i32[] = [];
+  for len in 0..16 {
+    limit = limit.append(maxcode[len] + 1 << 15 - len);
+  }
+  return Huffman { prefix: prefix, limit: limit, offset: offset, symbols: symbols, ok: true };
 }
 
 // A component of the frame: its sampling factors, its quantization table,
-// its size in blocks, and the offset of its blocks, 64 coefficients each,
-// in the coefficients of the image.
-struct Component { id: i32, h: i32, v: i32, tq: i32, bw: i32, bh: i32, off: i32 }
+// and its size in blocks. `off` is the offset of its blocks, 64
+// coefficients each, in the coefficients of the image. `at` is the offset
+// of its samples in the samples of the image.
+struct Component { id: i32, h: i32, v: i32, tq: i32, bw: i32, bh: i32, off: i32, at: i32 }
 
 // The entropy-coded bits: the next byte at `pos`, and the bits not used yet
 // in `buf`, the first of them at bit `cnt - 1`.
@@ -285,19 +341,26 @@ function decode(b: [u8], own s: Bits, t: Huffman): (Bits, i32) {
     return (s, 0);
   }
   let st = ready(b, s);
-  let entry = t.prefix[peek(st, 8)];
-  if (entry != 0) {
-    return (skip(st, entry >> 8), entry & 255);
-  }
-  return long_code(st, t);
+  let entry = t.prefix[peek(st, PREFIX)];
+  return symbol(st, t, entry);
 }
 
-// The symbol of a code of more than 8 bits.
+// The symbol of the code at the start of the bits of `s`. `entry` is the
+// entry of the prefix table of `t` for these bits.
+@inline
+function symbol(own s: Bits, t: Huffman, entry: i32): (Bits, i32) {
+  if (entry != 0) {
+    return (skip(s, entry >> 8 & 31), entry & 255);
+  }
+  return long_code(s, t);
+}
+
+// The symbol of a code of more than PREFIX bits.
 function long_code(own s: Bits, t: Huffman): (Bits, i32) {
-  for len in 8..16 {
-    let code = peek(s, len + 1);
-    if (code <= t.maxcode[len]) {
-      let i = code + t.offset[len];
+  let next = peek(s, 16);
+  for len in PREFIX..16 {
+    if (next < t.limit[len]) {
+      let i = (next >> 15 - len) + t.offset[len];
       let symbol = if (i >= 0 && i < t.symbols.len()) { t.symbols[i] } else { 0 };
       return (skip(s, len + 1), symbol);
     }
@@ -321,57 +384,64 @@ pub function decode_image(data: [u8]): Result[Image, DecodeError] {
 // The image in the JPEG file `data`, or an error for a frame of more than
 // `max_pixels` pixels.
 pub function decode_image_limit(data: [u8], max_pixels: i64): Result[Image, DecodeError] {
+  let (d, samples) = decoded(data, max_pixels)?;
+  if (d.comps.len() == 1) {
+    return Ok(Image { width: d.width, height: d.height, pixels: gray_pixels(d, d.comps[0], samples) });
+  }
+  return Ok(Image { width: d.width, height: d.height, pixels: color_pixels(d, samples, 4) });
+}
+
+// The pixels of the JPEG file `data` with the channels of the file, or an
+// error for a frame of more than `max_pixels` pixels. A file with one
+// component gives one gray byte for each pixel. A file with three
+// components gives a red, a green and a blue byte for each pixel.
+pub function decode_pixels(data: [u8], max_pixels: i64): Result[Pixels, DecodeError] {
+  let (d, samples) = decoded(data, max_pixels)?;
+  if (d.comps.len() == 1) {
+    return Ok(Pixels { width: d.width, height: d.height, channels: 1, bytes: gray_levels(d, d.comps[0], samples) });
+  }
+  return Ok(Pixels { width: d.width, height: d.height, channels: 3, bytes: color_pixels(d, samples, 3) });
+}
+
+// The frame of the JPEG file `data` and the samples of its components, or
+// an error.
+function decoded(data: [u8], max_pixels: i64): Result[(Decoder, u8[]), DecodeError] {
   let b = copy(data);
   if (!starts_jpeg(b)) {
     return Err(NotJpeg);
   }
   let d = Decoder { data: b, width: 0, height: 0, progressive: false, comps: [], quant: [[], [], [], []], dc_tables: [no_table(), no_table(), no_table(), no_table()], ac_tables: [no_table(), no_table(), no_table(), no_table()], restart: 0, hmax: 1, vmax: 1, mcux: 0, mcuy: 0, frame: false, max_pixels: max_pixels };
-  let coef: i32[] = [];
-  let scanned = false;
+  let work = Work { coef: [], samples: [], scanned: 0 };
+  let started = false;
   let at = next_marker(d.data, 2);
   while (at >= 0) {
     let marker = d.data[at + 1] as i32;
     let seg = at + 4;
-    let end = at + 2 + u16_at(d.data, at + 2);
-    if (end > d.data.len()) {
-      return Err(Truncated);
-    }
-    if (end < seg) {
-      return Err(Corrupt("a segment shorter than its length field"));
-    }
-    if (marker == 218) {
-      if (!d.frame) {
-        return Err(Corrupt("a scan before the frame"));
-      }
-      if let Some(e) = scan_header_fault(d.data, seg, end) {
-        return Err(e);
-      }
-      if (!scanned) {
-        coef = zeros(total_blocks(d) * 64);
-        scanned = true;
-      }
-      let (next, after) = scan(d, seg, coef);
-      coef = next;
-      at = next_marker(d.data, after);
+    let end = segment_end(d.data, at)?;
+    if (marker != 218) {
+      d = segment(d, marker, seg, end)?;
+      at = next_marker(d.data, end);
       continue;
     }
-    match (segment(d, marker, seg, end)) {
-      Ok(next) => {
-        d = next;
-      },
-      Err(e) => {
-        return Err(e);
-      }
+    if let Some(e) = scan_fault(d, seg, end) {
+      return Err(e);
     }
-    at = next_marker(d.data, end);
+    if (!started) {
+      work = started_work(d);
+      started = true;
+    }
+    let (next, after) = scanned(d, seg, work);
+    work = next;
+    at = next_marker(d.data, after);
   }
   if (!d.frame) {
     return Err(Corrupt("no frame"));
   }
-  if (!scanned) {
+  if (!started) {
     return Err(Corrupt("no scan"));
   }
-  return Ok(pixels(d, coef));
+  let samples = samples_of(d, work);
+  return Ok((d, samples));
 }
 
 function copy(data: [u8]): u8[] {
@@ -380,6 +450,27 @@ function copy(data: [u8]): u8[] {
     b = b.append(x);
   }
   return b;
+}
+
+// The offset of the end of the segment whose marker is at `at`.
+function segment_end(data: [u8], at: i32): Result[i32, DecodeError] {
+  let end = at + 2 + u16_at(data, at + 2);
+  if (end > data.len()) {
+    return Err(Truncated);
+  }
+  if (end < at + 4) {
+    return Err(Corrupt("a segment shorter than its length field"));
+  }
+  return Ok(end);
+}
+
+// The fault of the scan whose header is from `seg` to `end`, if it has
+// one.
+function scan_fault(d: Decoder, seg: i32, end: i32): Option[DecodeError] {
+  if (!d.frame) {
+    return Some(Corrupt("a scan before the frame"));
+  }
+  return scan_header_fault(d.data, seg, end);
 }
 
 function starts_jpeg(b: [u8]): boolean {
@@ -507,14 +598,6 @@ function segment(own d: Decoder, marker: i32, seg: i32, end: i32): Result[Decode
     return Err(Unsupported("lossless or arithmetic coding"));
   }
   return Ok(d);
-}
-
-function zeros(n: i32): i32[] {
-  let out: i32[] = [];
-  for i in 0..n {
-    out = out.append(0);
-  }
-  return out;
 }
 
 function total_blocks(d: Decoder): i32 {
@@ -655,6 +738,7 @@ function max_sampling(b: [u8], seg: i32, n: i32): (i32, i32) {
 function components(b: [u8], seg: i32, n: i32, mcux: i32, mcuy: i32): Option[Component[]] {
   let comps: Component[] = [];
   let off = 0;
+  let at = 0;
   for i in 0..n {
     let c = seg + 6 + 3 * i;
     let h = b[c + 1] as i32 >> 4;
@@ -662,8 +746,10 @@ function components(b: [u8], seg: i32, n: i32, mcux: i32, mcuy: i32): Option[Com
     if (h < 1 || v < 1) {
       return None;
     }
-    comps = comps.append(Component { id: b[c] as i32, h: h, v: v, tq: b[c + 2] as i32 & 3, bw: mcux * h, bh: mcuy * v, off: off });
+    let made = Component { id: b[c] as i32, h: h, v: v, tq: b[c + 2] as i32 & 3, bw: mcux * h, bh: mcuy * v, off: off, at: at };
+    comps = comps.append(made);
     off += mcux * h * mcuy * v * 64;
+    at += plane_bytes(made);
   }
   return Some(comps);
 }
@@ -678,8 +764,219 @@ function components(b: [u8], seg: i32, n: i32, mcux: i32, mcuy: i32): Option[Com
 // the bit positions ah and al.
 struct Scan { comps: i32[], td: i32[], ta: i32[], ss: i32, se: i32, ah: i32, al: i32 }
 
-// Decodes the scan whose header starts at `seg` into `coef`. It gives the
-// coefficients and the offset of the marker after the data of the scan.
+// What the scans of a file make. A progressive file has the coefficients
+// of each block in `coef`, because a scan has only a part of them. Each
+// other file has the samples of each block in `samples`. `scanned` has the
+// bit `k` for the component `k` when a scan gave samples to it.
+struct Work { coef: i32[], samples: u8[], scanned: i32 }
+
+// The work of a file before its first scan.
+function started_work(d: Decoder): Work {
+  if (d.progressive) {
+    return Work { coef: __alloc_i32(total_blocks(d) * 64), samples: [], scanned: 0 };
+  }
+  return Work { coef: [], samples: __alloc_u8(sample_bytes(d)), scanned: 0 };
+}
+
+// `w` after the scan whose header starts at `seg`, and the offset of the
+// marker after the data of the scan.
+function scanned(d: Decoder, seg: i32, own w: Work): (Work, i32) {
+  let Work { coef, samples, scanned } = w;
+  if (d.progressive) {
+    let (next, after) = scan(d, seg, coef);
+    return (Work { coef: next, samples: samples, scanned: scanned }, after);
+  }
+  let (sc, start) = scan_header(d, seg);
+  let seen = scanned;
+  for k in sc.comps {
+    seen |= 1 << k;
+  }
+  let (next, after) = scan_samples(d, sc, start, samples);
+  return (Work { coef: coef, samples: next, scanned: seen }, after);
+}
+
+// The samples of each component after the last scan.
+function samples_of(d: Decoder, own w: Work): u8[] {
+  if (d.progressive) {
+    return transformed(d, w.coef);
+  }
+  let Work { coef, samples, scanned } = w;
+  for k in 0..d.comps.len() {
+    if ((scanned >> k & 1) == 0) {
+      samples = no_scan(samples, d.comps[k]);
+    }
+  }
+  return samples;
+}
+
+// `samples` with the level 128 in each sample of `c`, which is the level
+// of a block with no coefficients.
+function no_scan(own samples: u8[], c: Component): u8[] {
+  for i in c.at..c.at + plane_bytes(c) {
+    samples = samples.with(i, 128u8);
+  }
+  return samples;
+}
+
+// What a scan of a file that is not progressive needs of one of its
+// components: the offset of its samples, the samples in a row, the count
+// of its blocks in a unit across and down, and its tables.
+struct Part { at: i32, w: i32, nx: i32, ny: i32, dct: Huffman, act: Huffman, quant: i32[] }
+
+// The parts of the scan `sc`. A component with no quantization table has
+// a table of ones. A scan of one component has one block in a unit.
+function scan_parts(d: Decoder, sc: Scan): Part[] {
+  let out: Part[] = [];
+  let n = sc.comps.len();
+  for k in 0..n {
+    let c = d.comps[sc.comps[k]];
+    let (nx, ny) = if (n > 1) { (c.h, c.v) } else { (1, 1) };
+    out = out.append(Part { at: c.at, w: stride(c), nx: nx, ny: ny, dct: d.dc_tables[sc.td[k]], act: d.ac_tables[sc.ta[k]], quant: quant_of(d, c) });
+  }
+  return out;
+}
+
+// Decodes a scan of a file that is not progressive into `samples`. `sc`
+// is the header of the scan, and its data starts at `start`. Each block
+// has all its coefficients in the scan, so the transform of a block
+// follows its coefficients at once. The result is the samples and the
+// offset of the marker after the data of the scan.
+function scan_samples(d: Decoder, sc: Scan, start: i32, own samples: u8[]): (u8[], i32) {
+  let b = d.data;
+  let st = Bits { pos: start, buf: 0i64, cnt: 0 };
+  let zz = zigzag();
+  let basis = basis_bytes();
+  let parts = scan_parts(d, sc);
+  let dc = __alloc_i32(parts.len());
+  let blk = __alloc_i32(64);
+  let tmp = __alloc_u8(256);
+  let (units, across) = scan_units(d, sc);
+  // The column and the row of the unit.
+  let (ux, uy) = (0, 0);
+  for u in 0..units {
+    if (d.restart > 0 && u > 0 && u % d.restart == 0) {
+      st = restart(b, st);
+      dc = __alloc_i32(parts.len());
+    }
+    for k in 0..parts.len() {
+      let p = parts[k];
+      let first = p.at + uy * p.ny * 8 * p.w + ux * p.nx * 8;
+      for i in 0..p.nx * p.ny {
+        let at = if (i == 0) { first } else { first + i / p.nx * 8 * p.w + i % p.nx * 8 };
+        let (s1, read, value, last) = baseline_block(b, st, p.dct, p.act, blk, dc[k], zz);
+        st = s1;
+        dc = dc.with(k, value);
+        let (cleared, columns, next) = block_samples(read, last, p.quant, basis, tmp, samples, at, p.w, zz);
+        blk = cleared;
+        tmp = columns;
+        samples = next;
+      }
+    }
+    ux += 1;
+    if (ux == across) {
+      ux = 0;
+      uy += 1;
+    }
+  }
+  return (samples, data_end(b, st.pos));
+}
+
+// Reads the coefficients of one block of a file that is not progressive
+// into `blk`, in the order of the transform. `blk` has only zeros after
+// its first coefficient before the read. The result is the bits, the
+// block and the DC value. The last result is the largest index in the
+// zigzag order of a coefficient that the read set, or 0.
+function baseline_block(b: [u8], own s: Bits, dct: Huffman, act: Huffman, own blk: i32[], pred: i32, zz: [i32]): (Bits, i32[], i32, i32) {
+  let (s1, diff) = dc_change(b, s, dct);
+  let st = s1;
+  let dc = pred + diff;
+  blk = blk.with(0, dc);
+  if (!act.ok) {
+    return (st, blk, dc, 0);
+  }
+  let k = 1;
+  let last = 0;
+  while (k <= 63) {
+    st = ready(b, st);
+    let entry = act.prefix[peek(st, PREFIX)];
+    if ((entry & VALUE) != 0) {
+      k += entry >> 4 & 15;
+      st = skip(st, (entry >> 8 & 31) + (entry & 15));
+      if (k <= 63) {
+        blk = blk.with(zz[k], entry >> 16);
+        last = k;
+      }
+      k += 1;
+      continue;
+    }
+    let (s2, rs) = symbol(st, act, entry);
+    let (s3, v) = bits(b, s2, rs & 15);
+    st = s3;
+    if ((rs & 15) == 0) {
+      if (rs == 240) {
+        k += 16;
+        continue;
+      }
+      // An end-of-band run is not a code of such a file. Its bits go.
+      let (s4, extra) = bits(b, st, rs >> 4);
+      st = s4;
+      break;
+    }
+    k += rs >> 4;
+    if (k <= 63) {
+      blk = blk.with(zz[k], extend(v, rs & 15));
+      last = k;
+    }
+    k += 1;
+  }
+  return (st, blk, dc, last);
+}
+
+// Reads the change of the DC value of a block from the data.
+@inline
+function dc_change(b: [u8], own s: Bits, t: Huffman): (Bits, i32) {
+  if (!t.ok) {
+    return (s, 0);
+  }
+  let st = ready(b, s);
+  let entry = t.prefix[peek(st, PREFIX)];
+  if ((entry & VALUE) != 0 && (entry & 240) == 0) {
+    return (skip(st, (entry >> 8 & 31) + (entry & 15)), entry >> 16);
+  }
+  let (s1, size) = symbol(st, t, entry);
+  let (s2, v) = bits(b, s1, size);
+  return (s2, extend(v, size));
+}
+
+// Writes the 64 samples of the block `blk` to `out` from `at`, with `w`
+// samples in a row. `last` is the largest index in the zigzag order of a
+// coefficient of the block that is not zero. The result is the block with
+// zeros after its first coefficient, `tmp`, and the samples. A place
+// outside `out` gets no samples.
+function block_samples(own blk: i32[], last: i32, q: [i32], basis: [u8], own tmp: u8[], own out: u8[], at: i32, w: i32, zz: [i32]): (i32[], u8[], u8[]) {
+  if (at < 0 || at + 7 * w + 16 > out.len()) {
+    for i in 1..last + 1 {
+      blk = blk.with(zz[i], 0);
+    }
+    return (blk, tmp, out);
+  }
+  if (last == 0) {
+    let sample = __u8x16_splat(clamp255((blk[0] * q[0] + 4 >> 3) + 128));
+    for y in 0..8 {
+      out = __u8x16_with(out, at + y * w, sample);
+    }
+    return (blk, tmp, out);
+  }
+  let (columns, samples) = idct(blk, 0, q, basis, tmp, out, at, w);
+  for i in 1..last + 1 {
+    blk = blk.with(zz[i], 0);
+  }
+  return (blk, columns, samples);
+}
+
+// Decodes the scan of a progressive file whose header starts at `seg`
+// into `coef`. It gives the coefficients and the offset of the marker
+// after the data of the scan.
 function scan(d: Decoder, seg: i32, own coef: i32[]): (i32[], i32) {
   let b = d.data;
   let (sc, start) = scan_header(d, seg);
@@ -687,13 +984,13 @@ function scan(d: Decoder, seg: i32, own coef: i32[]): (i32[], i32) {
   let zz = zigzag();
   let c = coef;
   let n = sc.comps.len();
-  let dc = zeros(n);
+  let dc = __alloc_i32(n);
   let eob = 0;
   let (units, ubw) = scan_units(d, sc);
   for u in 0..units {
     if (d.restart > 0 && u > 0 && u % d.restart == 0) {
       st = restart(b, st);
-      dc = zeros(n);
+      dc = __alloc_i32(n);
       eob = 0;
     }
     for k in 0..n {
@@ -828,10 +1125,6 @@ function block(d: Decoder, sc: Scan, k: i32, base: i32, own coef: i32[], own s: 
         let old = c[base];
         c = c.with(base, old | 1 << sc.al);
       }
-    }
-    if (!d.progressive) {
-      let (s3, band) = ac_first(b, st, act, c, base, 1, 63, 0, 0, zz);
-      return (band.coef, s3, dc, 0);
     }
     if (sc.se == 0) {
       return (c, st, dc, eob);
@@ -1096,20 +1389,55 @@ function idct(coef: [i32], base: i32, q: [i32], basis: [u8], own tmp: u8[], own 
 }
 
 // The samples in a row of the plane of `c`.
+@inline
 function stride(c: Component): i32 {
   return c.bw * 8 + 8;
 }
 
-// The samples of component `c`, at its own size in blocks times 8.
-function plane(c: Component, coef: [i32], q: [i32], basis: [u8]): u8[] {
-  let w = stride(c);
-  let out = __alloc_u8(w * c.bh * 8 + 8);
+// The count of the bytes of the samples of `c`: its size in blocks times
+// 8, with 8 more samples after each row and 8 after the last.
+function plane_bytes(c: Component): i32 {
+  return stride(c) * c.bh * 8 + 8;
+}
+
+// The count of the bytes of the samples of each component of `d`.
+function sample_bytes(d: Decoder): i32 {
+  let n = 0;
+  for c in d.comps {
+    n += plane_bytes(c);
+  }
+  return n;
+}
+
+// The quantization table of `c`, or a table of ones when the file has no
+// such table.
+function quant_of(d: Decoder, c: Component): i32[] {
+  let q = d.quant[c.tq];
+  if (q.len() >= 64) {
+    return q;
+  }
+  let ones: i32[] = [];
+  for i in 0..64 {
+    ones = ones.append(1);
+  }
+  return ones;
+}
+
+// The samples of each component of a progressive file from the
+// coefficients `coef` of its blocks.
+function transformed(d: Decoder, coef: [i32]): u8[] {
+  let basis = basis_bytes();
+  let out = __alloc_u8(sample_bytes(d));
   let tmp = __alloc_u8(256);
-  for by in 0..c.bh {
-    for bx in 0..c.bw {
-      let (columns, samples) = idct(coef, c.off + (by * c.bw + bx) * 64, q, basis, tmp, out, by * 8 * w + bx * 8, w);
-      tmp = columns;
-      out = samples;
+  for c in d.comps {
+    let q = quant_of(d, c);
+    let w = stride(c);
+    for by in 0..c.bh {
+      for bx in 0..c.bw {
+        let (columns, samples) = idct(coef, c.off + (by * c.bw + bx) * 64, q, basis, tmp, out, c.at + by * 8 * w + bx * 8, w);
+        tmp = columns;
+        out = samples;
+      }
     }
   }
   return out;
@@ -1144,13 +1472,13 @@ function spread(own line: u8[], samples: [u8], row: i32, c: Component, d: Decode
   return line;
 }
 
-// Writes the 32 RGBA bytes of 8 pixels to `out` from `to`. Their samples start
-// at `ly`, `lcb` and `lcr`.
+// The 8 reds and then the 8 greens of 8 pixels whose samples start at
+// `ly`, `lcb` and `lcr`.
 // The factors have 16 fraction bits, as in the Independent JPEG Group code.
 // Each sum has a bias of 256 that keeps it above zero, and the subtract that
 // stops at zero removes it.
 @inline
-function rgba(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+function red_green(y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8x16 {
   let bias = __u16x8_splat(256);
   let luma = __u8x16_widen_lo(__u8x16_load_view(y, ly));
   let b = __u8x16_widen_lo(__u8x16_load_view(cb, lcb));
@@ -1161,17 +1489,33 @@ function rgba(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: 
   let r1 = __u16x8_widen_hi(r);
   // 256.5 less 128 times the factor, with 16 fraction bits.
   let red_base = __u32x4_splat(16809984u32 - 128u32 * 91881u32);
-  let blue_base = __u32x4_splat(16809984u32 - 128u32 * 116130u32);
   let green_base = __u32x4_splat(16809984u32 + 128u32 * 69356u32);
   let red_factor = __u32x4_splat(91881u32);
-  let blue_factor = __u32x4_splat(116130u32);
   let green_cb = __u32x4_splat(22554u32);
   let green_cr = __u32x4_splat(46802u32);
   let reds = __u32x4_narrow(__u32x4_shr(red_base + r0 * red_factor, 16), __u32x4_shr(red_base + r1 * red_factor, 16));
-  let blues = __u32x4_narrow(__u32x4_shr(blue_base + b0 * blue_factor, 16), __u32x4_shr(blue_base + b1 * blue_factor, 16));
   let greens = __u32x4_narrow(__u32x4_shr(green_base - b0 * green_cb - r0 * green_cr, 16), __u32x4_shr(green_base - b1 * green_cb - r1 * green_cr, 16));
-  let rg = __u16x8_narrow(__u16x8_sub_sat(luma + reds, bias), __u16x8_sub_sat(luma + greens, bias));
-  let ba = __u16x8_narrow(__u16x8_sub_sat(luma + blues, bias), __u16x8_splat(255));
+  return __u16x8_narrow(__u16x8_sub_sat(luma + reds, bias), __u16x8_sub_sat(luma + greens, bias));
+}
+
+// The 8 blues of 8 pixels whose samples start at `ly` and `lcb`, and
+// then 8 bytes of 255.
+@inline
+function blue_alpha(y: [u8], ly: i32, cb: [u8], lcb: i32): u8x16 {
+  let luma = __u8x16_widen_lo(__u8x16_load_view(y, ly));
+  let b = __u8x16_widen_lo(__u8x16_load_view(cb, lcb));
+  let blue_base = __u32x4_splat(16809984u32 - 128u32 * 116130u32);
+  let blue_factor = __u32x4_splat(116130u32);
+  let blues = __u32x4_narrow(__u32x4_shr(blue_base + __u16x8_widen_lo(b) * blue_factor, 16), __u32x4_shr(blue_base + __u16x8_widen_hi(b) * blue_factor, 16));
+  return __u16x8_narrow(__u16x8_sub_sat(luma + blues, __u16x8_splat(256)), __u16x8_splat(255));
+}
+
+// Writes the 32 RGBA bytes of 8 pixels to `out` from `to`. Their samples start
+// at `ly`, `lcb` and `lcr`.
+@inline
+function rgba(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+  let rg = red_green(y, ly, cb, lcb, cr, lcr);
+  let ba = blue_alpha(y, ly, cb, lcb);
   let first = __u8x16_or(
     __u8x16_swizzle(rg, __u8x16_of(0, 8, 128, 128, 1, 9, 128, 128, 2, 10, 128, 128, 3, 11, 128, 128)),
     __u8x16_swizzle(ba, __u8x16_of(128, 128, 0, 8, 128, 128, 1, 9, 128, 128, 2, 10, 128, 128, 3, 11)),
@@ -1183,78 +1527,128 @@ function rgba(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: 
   return __u8x16_with(__u8x16_with(out, to, first), to + 16, second);
 }
 
-function gray_pixels(d: Decoder, c: Component, samples: [u8]): Image {
-  let out = __alloc_u8(d.width * d.height * 4);
-  for y in 0..d.height {
-    let row = y * c.v / d.vmax * stride(c);
-    for x in 0..d.width {
-      let g = samples[row + x * c.h / d.hmax];
-      let at = 4 * (y * d.width + x);
-      out = out.with(at, g).with(at + 1, g).with(at + 2, g).with(at + 3, 255u8);
-    }
-  }
-  return Image { width: d.width, height: d.height, pixels: out };
+// Writes the 24 RGB bytes of 8 pixels to `out` from `to`, and 8 zero
+// bytes after them. Their samples start at `ly`, `lcb` and `lcr`.
+@inline
+function rgb(own out: u8[], to: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+  let rg = red_green(y, ly, cb, lcb, cr, lcr);
+  let ba = blue_alpha(y, ly, cb, lcb);
+  let first = __u8x16_or(
+    __u8x16_swizzle(rg, __u8x16_of(0, 8, 128, 1, 9, 128, 2, 10, 128, 3, 11, 128, 4, 12, 128, 5)),
+    __u8x16_swizzle(ba, __u8x16_of(128, 128, 0, 128, 128, 1, 128, 128, 2, 128, 128, 3, 128, 128, 4, 128)),
+  );
+  let second = __u8x16_or(
+    __u8x16_swizzle(rg, __u8x16_of(13, 128, 6, 14, 128, 7, 15, 128, 128, 128, 128, 128, 128, 128, 128, 128)),
+    __u8x16_swizzle(ba, __u8x16_of(128, 5, 128, 128, 6, 128, 128, 7, 128, 128, 128, 128, 128, 128, 128, 128)),
+  );
+  return __u8x16_with(__u8x16_with(out, to, first), to + 16, second);
 }
 
-// Writes a row of `width` pixels to `out` from `to`.
-function color_row(own out: u8[], to: i32, width: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
-  let x = 0;
-  while (x + 8 <= width) {
-    out = rgba(out, to + 4 * x, y, ly + x, cb, lcb + x, cr, lcr + x);
-    x += 8;
-  }
-  if (x < width) {
-    let last = rgba(__alloc_u8(32), 0, y, ly + x, cb, lcb + x, cr, lcr + x);
-    for i in 0..4 * (width - x) {
-      out = out.with(to + 4 * x + i, last[i]);
+// Writes the 64 RGBA bytes of 16 gray pixels to `out` from `to`. Their
+// samples start at `at`.
+@inline
+function gray_rgba(own out: u8[], to: i32, samples: [u8], at: i32): u8[] {
+  let s = __u8x16_load_view(samples, at);
+  let opaque = __u8x16_of(0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 255);
+  out = __u8x16_with(out, to, __u8x16_or(__u8x16_swizzle(s, __u8x16_of(0, 0, 0, 128, 1, 1, 1, 128, 2, 2, 2, 128, 3, 3, 3, 128)), opaque));
+  out = __u8x16_with(out, to + 16, __u8x16_or(__u8x16_swizzle(s, __u8x16_of(4, 4, 4, 128, 5, 5, 5, 128, 6, 6, 6, 128, 7, 7, 7, 128)), opaque));
+  out = __u8x16_with(out, to + 32, __u8x16_or(__u8x16_swizzle(s, __u8x16_of(8, 8, 8, 128, 9, 9, 9, 128, 10, 10, 10, 128, 11, 11, 11, 128)), opaque));
+  return __u8x16_with(out, to + 48, __u8x16_or(__u8x16_swizzle(s, __u8x16_of(12, 12, 12, 128, 13, 13, 13, 128, 14, 14, 14, 128, 15, 15, 15, 128)), opaque));
+}
+
+// One byte for each pixel of a frame with the one component `c`, which
+// has a sample for each pixel.
+function gray_levels(d: Decoder, c: Component, samples: [u8]): u8[] {
+  let out = __alloc_u8(d.width * d.height);
+  let w = stride(c);
+  for y in 0..d.height {
+    let (from, to) = (c.at + y * w, y * d.width);
+    for x in 0..d.width {
+      out = out.with(to + x, samples[from + x]);
     }
   }
   return out;
 }
 
-function pixels(d: Decoder, coef: [i32]): Image {
-  let basis = basis_bytes();
-  let planes: u8[][] = [];
-  for c in d.comps {
-    let q = d.quant[c.tq];
-    if (q.len() < 64) {
-      q = [];
-      for i in 0..64 {
-        q = q.append(1);
-      }
-    }
-    planes = planes.append(plane(c, coef, q, basis));
-  }
-  if (d.comps.len() == 1) {
-    return gray_pixels(d, d.comps[0], planes[0]);
-  }
+// The RGBA bytes of a frame with the one component `c`, which has a
+// sample for each pixel.
+function gray_pixels(d: Decoder, c: Component, samples: [u8]): u8[] {
   let out = __alloc_u8(d.width * d.height * 4);
+  let w = stride(c);
+  for y in 0..d.height {
+    let x = 0;
+    while (x + 16 <= d.width) {
+      out = gray_rgba(out, 4 * (y * d.width + x), samples, c.at + y * w + x);
+      x += 16;
+    }
+    while (x < d.width) {
+      let g = samples[c.at + y * w + x];
+      let at = 4 * (y * d.width + x);
+      out = out.with(at, g).with(at + 1, g).with(at + 2, g).with(at + 3, 255u8);
+      x += 1;
+    }
+  }
+  return out;
+}
+
+// Writes a row of `width` pixels of `n` bytes to `out` from `to`: 3 bytes
+// are red, green and blue, and 4 bytes have an alpha of 255 also.
+function color_row(own out: u8[], to: i32, width: i32, n: i32, y: [u8], ly: i32, cb: [u8], lcb: i32, cr: [u8], lcr: i32): u8[] {
+  let x = 0;
+  if (n == 4) {
+    while (x + 8 <= width) {
+      out = rgba(out, to + 4 * x, y, ly + x, cb, lcb + x, cr, lcr + x);
+      x += 8;
+    }
+  } else {
+    while (x + 8 <= width && to + 3 * x + 32 <= out.len()) {
+      out = rgb(out, to + 3 * x, y, ly + x, cb, lcb + x, cr, lcr + x);
+      x += 8;
+    }
+  }
+  while (x < width) {
+    let last = rgba(__alloc_u8(32), 0, y, ly + x, cb, lcb + x, cr, lcr + x);
+    let i = 0;
+    while (i < 8 && x < width) {
+      for k in 0..n {
+        out = out.with(to + n * x + k, last[4 * i + k]);
+      }
+      i += 1;
+      x += 1;
+    }
+  }
+  return out;
+}
+
+// The pixels of a frame with three components from the samples `samples`
+// of the components, with `n` bytes for each pixel.
+function color_pixels(d: Decoder, samples: [u8], n: i32): u8[] {
+  let out = __alloc_u8(d.width * d.height * n);
   let (c0, c1, c2) = (d.comps[0], d.comps[1], d.comps[2]);
-  let (p0, p1, p2) = (planes[0], planes[1], planes[2]);
   let full = c0.h == d.hmax;
   let line0 = __alloc_u8(d.width + 32);
   let line1 = __alloc_u8(d.width + 32);
   let line2 = __alloc_u8(d.width + 32);
   let shared = c1.h == d.hmax && c2.h == d.hmax;
   for y in 0..d.height {
-    let row0 = y * c0.v / d.vmax * stride(c0);
-    let row1 = y * c1.v / d.vmax * stride(c1);
-    let row2 = y * c2.v / d.vmax * stride(c2);
-    let to = 4 * y * d.width;
+    let row0 = c0.at + y * c0.v / d.vmax * stride(c0);
+    let row1 = c1.at + y * c1.v / d.vmax * stride(c1);
+    let row2 = c2.at + y * c2.v / d.vmax * stride(c2);
+    let to = n * y * d.width;
     if (full && shared) {
-      out = color_row(out, to, d.width, p0, row0, p1, row1, p2, row2);
+      out = color_row(out, to, d.width, n, samples, row0, samples, row1, samples, row2);
       continue;
     }
-    line1 = spread(line1, p1, row1, c1, d);
-    line2 = spread(line2, p2, row2, c2, d);
+    line1 = spread(line1, samples, row1, c1, d);
+    line2 = spread(line2, samples, row2, c2, d);
     if (full) {
-      out = color_row(out, to, d.width, p0, row0, line1, 0, line2, 0);
+      out = color_row(out, to, d.width, n, samples, row0, line1, 0, line2, 0);
     } else {
-      line0 = spread(line0, p0, row0, c0, d);
-      out = color_row(out, to, d.width, line0, 0, line1, 0, line2, 0);
+      line0 = spread(line0, samples, row0, c0, d);
+      out = color_row(out, to, d.width, n, line0, 0, line1, 0, line2, 0);
     }
   }
-  return Image { width: d.width, height: d.height, pixels: out };
+  return out;
 }
 ```
 
