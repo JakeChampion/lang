@@ -288,6 +288,9 @@ value that borrows from the join. No operation takes a unit of the join or
 of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
+The join can read a part of a held value. That part stays in the held value
+until the last read of the join. Thus no take moves it out
+(`ssaunits.joined_reads`, `TestSelfHostJoinOfPayloadsKeepsThem`).
 
 A join with no held value is lent before that test (`ssaunits.phi_ownership`).
 Each value that enters it is a borrowed parameter, a string constant, a
