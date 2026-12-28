@@ -513,14 +513,42 @@ function clamped(v: i64): i32 {
   return v as i32;
 }
 
+// The units of an em of the font of `f`.
+function em_of(f: Face): i64 {
+  return if (f.shaper.font.units_per_em > 0) { f.shaper.font.units_per_em as i64 } else { 1000i64 };
+}
+
+// `a / em` for an `a` that is not negative. `inverse` is 1 divided by `em`.
+// The product with `inverse` is the quotient or one from it, for an `a` of
+// 51 bits, and a product is faster than a division.
+@inline
+function quotient(a: i64, em: i64, inverse: f64): i64 {
+  if (a >= 0x8000000000000i64) {
+    return a / em;
+  }
+  let q = (a as f64 * inverse) as i64;
+  let rest = a - q * em;
+  return if (rest < 0i64) { q - 1i64 } else if (rest >= em) { q + 1i64 } else { q };
+}
+
+// `v` units of a font in the units of the program, for a face of the size
+// `size` whose font has `em` units for each em.
+@inline
+function scaled_by(v: i32, size: i64, em: i64, inverse: f64): i32 {
+  if (v == 0) {
+    return 0;
+  }
+  let n = v as i64 * size;
+  if (n >= 0i64) {
+    return clamped(quotient(n + em / 2i64, em, inverse));
+  }
+  return clamped(-quotient(em / 2i64 - n, em, inverse));
+}
+
 // `v` units of the font of `f` in the units of the program.
 function scaled(v: i32, f: Face): i32 {
-  let em = if (f.shaper.font.units_per_em > 0) { f.shaper.font.units_per_em as i64 } else { 1000i64 };
-  let n = v as i64 * (f.size as i64);
-  if (n >= 0i64) {
-    return clamped((n + em / 2i64) / em);
-  }
-  return clamped(-((em / 2i64 - n) / em));
+  let em = em_of(f);
+  return scaled_by(v, f.size as i64, em, 1.0 / (em as f64));
 }
 
 // The byte offset of each character of the part of `b` from `from` to `to`.
@@ -563,6 +591,9 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   s = no_glyphs();
   let pen = pens[pens.len() - 1];
   let last = from;
+  let em = em_of(f);
+  let size = f.size as i64;
+  let inverse = 1.0 / (em as f64);
   for j in 0..r.glyphs.len() {
     let c = r.clusters[j];
     let at = if (c >= 0 && c < starts.len()) { starts[c] } else { to };
@@ -572,9 +603,9 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     faces = faces.append(face);
     glyphs = glyphs.append(r.glyphs[j]);
     ats = ats.append(last);
-    dxs = dxs.append(scaled(value(r.pos.dx, j), f));
-    dys = dys.append(scaled(value(r.pos.dy, j), f));
-    let advance = scaled(value(r.pos.advances, j), f);
+    dxs = dxs.append(scaled_by(value(r.pos.dx, j), size, em, inverse));
+    dys = dys.append(scaled_by(value(r.pos.dy, j), size, em, inverse));
+    let advance = scaled_by(value(r.pos.advances, j), size, em, inverse);
     // A mark has no advance, and it gets no space after it.
     pen += (if (advance != 0) { (advance + track).max(0) } else { 0 }) as i64;
     pens = pens.append(pen);

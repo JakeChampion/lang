@@ -323,6 +323,7 @@ function cmap_subtable(b: [u8], cmap: i32): (i32, i32) {
 }
 
 // The glyph of the code point `cp`, or 0, the glyph of a missing character.
+@inline
 pub function (f: Font) glyph(cp: i32): i32 {
   if (cp >= 0 && cp < f.mapped.len()) {
     return f.mapped[cp] as i32;

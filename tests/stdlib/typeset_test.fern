@@ -182,6 +182,28 @@ function test_ligature(fx: Fixture): test.TestOutcome {
   ]);
 }
 
+// A width of a face is the width of the font times the size, divided by
+// the units of an em and rounded to the nearest unit. In the plain font
+// the letter is 500 units of 1000 and the space is 250 units. The place
+// of the second letter is the sum of the two rounded widths.
+function test_sizes(fx: Fixture): test.TestOutcome {
+  let font = fx.faces[0].shaper.font;
+  for size in [1, 2, 3, 7, 333, 999, 1001, 2499, 65537, 1000003, 100000007] {
+    let p = typeset.prepare(typeset.text().add("a a", 0), [typeset.face(font, "latn", size)], typeset.options());
+    let lines = p.lines([0x3fffffff]);
+    let letter = ((500i64 * (size as i64) + 500i64) / 1000i64) as i32;
+    let space = ((250i64 * (size as i64) + 500i64) / 1000i64) as i32;
+    if (lines.len() != 1 || lines[0].width != 2 * letter + space) {
+      return test.fail("the size " + size.to_string() + " gives the width " + (if (lines.len() == 1) { lines[0].width } else { -1 }).to_string() + ", not " + (2 * letter + space).to_string());
+    }
+    let xs = p.glyphs(lines[0]).xs;
+    if (joined(xs) != "0," + (letter + space).to_string()) {
+      return test.fail("the size " + size.to_string() + " puts the glyphs at " + joined(xs));
+    }
+  }
+  return test.pass();
+}
+
 // A part in a face of two times the size has two times the widths, and the
 // line has the heights of its largest face. Two parts together in one face
 // are one part.
@@ -770,6 +792,7 @@ function main(): i32 {
   r = r.it("a loose line and not a wide line", () => test_loose(fx));
   r = r.it("hyphens of the patterns", () => test_hyphens(fx));
   r = r.it("a ligature and a kern", () => test_ligature(fx));
+  r = r.it("the widths of a face at each size", () => test_sizes(fx));
   r = r.it("faces of two sizes", () => test_faces(fx));
   r = r.it("mandatory breaks", () => test_mandatory(fx));
   r = r.it("hyphens of the text", () => test_text_hyphens(fx));

@@ -534,12 +534,16 @@ function (own b: Build) piece(f: Fonts, part: string, from: i32, to: i32, font: 
 
 // `b` with the bytes from `from` to `to` of `part`, which have one script.
 function (own b: Build) covered(f: Fonts, part: string, from: i32, to: i32, order: i32[], tag: string, size: i32): Build {
+  let bytes = part.as_bytes();
   let start = from;
   let current = -1;
   let i = from;
   while (i < to) {
-    let (c, width) = utf8.decode_at(part, i).unwrap_or((0xFFFD, 1));
-    let k = if (stays(f, current, c)) { current } else { font_with(f, order, c) };
+    let (c, width) = if (bytes[i] < 0x80u8) { (bytes[i] as i32, 1) } else { utf8.decode_at(part, i).unwrap_or((0xFFFD, 1)) };
+    // The first font of the order that has the character is the result
+    // with `stays` and without it.
+    let same = current >= 0 && current == order[0] && f.fonts[current].glyph(c) != 0;
+    let k = if (same || stays(f, current, c)) { current } else { font_with(f, order, c) };
     if (k != current && i > start) {
       b = b.piece(f, part, start, i, current, tag, size);
       start = i;

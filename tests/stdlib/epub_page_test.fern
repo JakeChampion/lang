@@ -193,6 +193,8 @@ function test_families(): test.TestOutcome {
     test.assert_eq(ink_of("p{font-family:'Rich'}", "<p>ab</p>", 0), "r0,19 r10,19 "),
     test.assert_eq(ink_of("p{font-family: \"RICH\" , plain}", "<p>ab</p>", 0), "r0,19 r10,19 "),
     test.assert_eq(ink_of("p{font-family:rich}", "<p>aאb</p>", 0), "r0,19 p10,19 r22,19 "),
+    test.assert_eq(ink_of("p{font-family:rich}", "<p>א!ב!!</p>", 0), "p0,19 r12,19 p17,19 r29,19 r34,19 "),
+    test.assert_eq(ink_of("p{font-family:plain}", "<p>א!ב!!</p>", 0), "p0,16 p12,16 p17,16 p29,16 p34,16 "),
     test.assert_eq(ink_in(page.fonts(), "", "<p>ab</p>", 0), ""),
   ]);
 }
