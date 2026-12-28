@@ -3,7 +3,7 @@ name = "fern-vector-comparison"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "The Rust half of bench/vector: zeno and ab_glyph_rasterizer on the shapes of bench/vector/fill.fern"
+description = "The Rust half of bench/vector: zeno and ab_glyph_rasterizer on the shapes of bench/vector/masks.fern"
 
 [[bin]]
 name = "fern-vector-comparison"

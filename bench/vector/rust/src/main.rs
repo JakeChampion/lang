@@ -1,13 +1,14 @@
 //! `fern-vector-comparison RUNS` prints one line for each shape of
-//! bench/vector/fill.fern: the least time in nanoseconds of RUNS fills by
+//! bench/vector/masks.fern: the least time in nanoseconds of RUNS masks by
 //! zeno, the sum of the coverage, and the same two numbers for
-//! ab_glyph_rasterizer. A fill makes a mask with one byte for each pixel.
-//! The time has no part for the path.
+//! ab_glyph_rasterizer. A mask has one byte for each pixel. The time has no
+//! part for the path. ab_glyph_rasterizer has no stroke, so the line of a
+//! stroke has 0 for its two numbers.
 use std::hint::black_box;
 use std::time::Instant;
 
 use ab_glyph_rasterizer::{point, Rasterizer};
-use zeno::{Command, Fill, Mask, Vector};
+use zeno::{Cap, Command, Fill, Join, Mask, Stroke, Style, Vector};
 
 fn circle(c: f32, r: f32) -> Vec<Command> {
     let k = r * 0.552_284_75;
@@ -45,12 +46,12 @@ fn sum(mask: &[u8]) -> u64 {
     mask.iter().map(|&b| b as u64).sum()
 }
 
-fn with_zeno(path: &[Command], size: u32, runs: usize) -> (u128, u64) {
+fn with_zeno(path: &[Command], style: Style, size: u32, runs: usize) -> (u128, u64) {
     let (mut least, mut total) = (u128::MAX, 0);
     for _ in 0..runs {
         let start = Instant::now();
         let mut mask = vec![0u8; (size * size) as usize];
-        Mask::new(black_box(path)).style(Fill::NonZero).size(size, size).render_into(&mut mask, None);
+        Mask::new(black_box(path)).style(style).size(size, size).render_into(&mut mask, None);
         least = least.min(start.elapsed().as_nanos());
         total = sum(&mask);
     }
@@ -99,8 +100,19 @@ fn main() {
     let runs: usize = std::env::args().nth(1).and_then(|n| n.parse().ok()).unwrap_or(1);
     let shapes = [(rect(0.5, 0.5, 599.0, 599.0), 600), (circle(300.0, 290.0), 600), (circle(12.0, 10.5), 24), (star(), 600)];
     for (path, size) in &shapes {
-        let (first, covered) = with_zeno(path, *size, runs);
+        let (first, covered) = with_zeno(path, Fill::NonZero.into(), *size, runs);
         let (second, also) = with_ab_glyph(path, *size as usize, runs);
         println!("{first} {covered} {second} {also}");
+    }
+    let dashes = [10.0, 5.0];
+    let strokes = [
+        (circle(300.0, 290.0), 600, *Stroke::new(4.0).cap(Cap::Round).join(Join::Round)),
+        (circle(12.0, 10.5), 24, *Stroke::new(1.5).cap(Cap::Butt).join(Join::Miter).miter_limit(10.0)),
+        (star(), 600, *Stroke::new(2.0).cap(Cap::Butt).join(Join::Miter).miter_limit(4.0)),
+        (circle(300.0, 290.0), 600, *Stroke::new(3.0).cap(Cap::Butt).join(Join::Miter).miter_limit(4.0).dash(&dashes, 0.0)),
+    ];
+    for (path, size, stroke) in &strokes {
+        let (first, covered) = with_zeno(path, (*stroke).into(), *size, runs);
+        println!("{first} {covered} 0 0");
     }
 }

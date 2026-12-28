@@ -1,13 +1,15 @@
 // Tests of std/vector: the coverage of the paths of
 // scripts/gen-vector-vectors.py, the two rules, the rectangle of a mask,
 // curves, transforms, paths that the module cannot read, and paths that
-// are made to cost much.
+// are made to cost much. Then the stroke of a path: its caps, its corners,
+// its dashes and its transform.
 import "std/clock";
 import "std/f64";
 import "std/fuzz";
 import "std/i32";
 import "std/test";
 import "std/vector";
+import "./vector_stroke_vectors";
 import "./vector_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -379,6 +381,336 @@ function check_any(input: u8[]): test.TestOutcome {
   ]);
 }
 
+// A pen with no dashes.
+function pen_of(width: f64, cap: vector.Cap, join: vector.Join): vector.Pen {
+  return vector.Pen { width: width, cap: cap, join: join, miter_limit: 10.0, dashes: [], phase: 0.0 };
+}
+
+// A pen with `Butt` caps, `Miter` corners and dashes.
+function dashes_of(width: f64, dashes: f64[], phase: f64): vector.Pen {
+  return vector.Pen { width: width, cap: vector.Butt, join: vector.Miter, miter_limit: 10.0, dashes: dashes, phase: phase };
+}
+
+function ink(p: vector.Path, pen: vector.Pen): vector.Mask {
+  return vector.stroke(p, pen, vector.identity(), ALL);
+}
+
+function paint(p: vector.Path): vector.Mask {
+  return vector.fill(p, vector.NonZero, ALL);
+}
+
+// The first pixel of the 16 by 16 pixels that is more than `slack` levels
+// different in `a` and in `b`.
+function unlike(a: vector.Mask, b: vector.Mask, slack: i32): string {
+  return cut_differs(a, b, ALL, slack);
+}
+
+// The stroke of a line along the pixels is a rectangle, and a `SquareCap`
+// makes it longer by one half of the width at each end.
+function test_stroke_lines(): test.TestOutcome {
+  let across = vector.path().move_to(2.0, 5.0).line_to(10.0, 5.0);
+  let down = vector.path().move_to(6.5, 2.0).line_to(6.5, 9.0);
+  let back = vector.path().move_to(10.0, 5.0).line_to(2.0, 5.0);
+  return all_of([
+    test.assert_eq(unlike(ink(across, vector.pen(2.0)), paint(vector.path().rect(2.0, 4.0, 8.0, 2.0)), 0), ""),
+    test.assert_eq(unlike(ink(back, vector.pen(2.0)), paint(vector.path().rect(2.0, 4.0, 8.0, 2.0)), 0), ""),
+    test.assert_eq(unlike(ink(across, pen_of(2.0, vector.SquareCap, vector.Miter)), paint(vector.path().rect(1.0, 4.0, 10.0, 2.0)), 0), ""),
+    test.assert_eq(unlike(ink(down, vector.pen(3.0)), paint(vector.path().rect(5.0, 2.0, 3.0, 7.0)), 0), ""),
+    test.assert_eq(unlike(ink(across, vector.pen(0.5)), paint(vector.path().rect(2.0, 4.75, 8.0, 0.5)), 0), ""),
+    test.assert_eq(place(ink(across, vector.pen(2.0))), "2 4 8 2"),
+    test.assert_eq(place(ink(across, pen_of(3.0, vector.RoundCap, vector.Miter))), "0 3 12 4"),
+  ]);
+}
+
+// The three corners. A `Miter` corner whose length is above the limit is a
+// `Bevel` corner.
+function test_stroke_corners(): test.TestOutcome {
+  let angle = vector.path().move_to(3.0, 3.0).line_to(11.0, 3.0).line_to(11.0, 11.0);
+  let square = vector.path().rect(3.0, 3.0, 8.0, 8.0);
+  let frame = vector.fill(vector.path().rect(2.0, 2.0, 10.0, 10.0).rect(4.0, 4.0, 6.0, 6.0), vector.EvenOdd, ALL);
+  let pointed = ink(angle, vector.pen(2.0));
+  let flat = ink(angle, pen_of(2.0, vector.Butt, vector.Bevel));
+  let round = ink(angle, pen_of(2.0, vector.Butt, vector.RoundJoin));
+  let limited = ink(angle, vector.Pen { width: 2.0, cap: vector.Butt, join: vector.Miter, miter_limit: 1.25, dashes: [], phase: 0.0 });
+  let turned = ink(vector.path().move_to(11.0, 11.0).line_to(11.0, 3.0).line_to(3.0, 3.0), vector.pen(2.0));
+  return all_of([
+    test.assert_eq(unlike(pointed, paint(vector.path().rect(3.0, 2.0, 9.0, 2.0).rect(10.0, 3.0, 2.0, 8.0)), 0), ""),
+    test.assert_eq(unlike(turned, pointed, 0), ""),
+    test.assert_eq(pixel(flat, 11, 2), 128),
+    test.assert_eq(unlike(limited, flat, 0), ""),
+    test.assert_eq((pixel(round, 11, 2) - 200).abs() <= 10, true),
+    test.assert_eq(unlike(flat, ink(angle, pen_of(2.0, vector.Butt, vector.Bevel)), 0), ""),
+    test.assert_eq((area(pointed) - area(flat) - 0.5).abs() < 0.01, true),
+    test.assert_eq(unlike(ink(square, vector.pen(2.0)), frame, 0), ""),
+    test.assert_eq(unlike(ink(square, pen_of(2.0, vector.RoundCap, vector.Miter)), frame, 0), ""),
+  ]);
+}
+
+// A `RoundCap` adds one half of a disc, and a line of no length is a disc.
+// The other caps give no pixel for a line of no length.
+function test_stroke_caps(): test.TestOutcome {
+  let round = pen_of(4.0, vector.RoundCap, vector.RoundJoin);
+  let line = ink(vector.path().move_to(4.0, 8.0).line_to(10.0, 8.0), round);
+  let point = vector.path().move_to(8.0, 8.0).line_to(8.0, 8.0);
+  let wide = pen_of(10.0, vector.RoundCap, vector.Miter);
+  return all_of([
+    test.assert_eq((area(line) - 24.0 - 3.14159265 * 4.0).abs() < 0.5, true),
+    test.assert_eq(unlike(ink(point, wide), paint(circle(8.0, 5.0)), 2), ""),
+    test.assert_eq(unlike(ink(vector.path().move_to(8.0, 8.0).close(), wide), paint(circle(8.0, 5.0)), 2), ""),
+    test.assert_eq(area(ink(point, vector.pen(10.0))), 0.0),
+    test.assert_eq(area(ink(point, pen_of(10.0, vector.SquareCap, vector.Miter))), 0.0),
+    test.assert_eq(area(ink(vector.path().move_to(8.0, 8.0), wide)), 0.0),
+  ]);
+}
+
+// The pen is in the coordinates of the path, so a transform changes its
+// width. A transform that is not uniform gives a pen that is not a circle.
+function test_stroke_transforms(): test.TestOutcome {
+  let p = vector.path().move_to(1.0, 2.0).line_to(5.0, 2.0).line_to(6.0, 6.5).quad_to(1.0, 9.0, 2.0, 4.0);
+  let twice = vector.scaling(2.0, 2.0);
+  let turn = vector.rotation(0.6).then(vector.translation(6.0, -2.0));
+  let mirror = vector.scaling(-1.0, 1.0).then(vector.translation(16.0, 0.0));
+  let round = pen_of(1.5, vector.RoundCap, vector.RoundJoin);
+  let wide = pen_of(3.0, vector.RoundCap, vector.RoundJoin);
+  let across = vector.path().move_to(2.0, 2.0).line_to(6.0, 2.0);
+  let down = vector.path().move_to(2.0, 1.0).line_to(2.0, 4.0);
+  let stretch = vector.scaling(2.0, 3.0);
+  let none = vector.stroke(across, vector.pen(1.0), vector.scaling(0.0, 1.0), ALL);
+  return all_of([
+    test.assert_eq(unlike(vector.stroke(p, round, twice, ALL), ink(p.transformed(twice), wide), 1), ""),
+    test.assert_eq(unlike(vector.stroke(p, round, turn, ALL), ink(p.transformed(turn), round), 1), ""),
+    test.assert_eq(unlike(vector.stroke(p, vector.pen(1.5), mirror, ALL), ink(p.transformed(mirror), vector.pen(1.5)), 1), ""),
+    test.assert_eq(unlike(vector.stroke(across, vector.pen(1.0), stretch, ALL), paint(vector.path().rect(4.0, 4.5, 8.0, 3.0)), 0), ""),
+    test.assert_eq(unlike(vector.stroke(down, vector.pen(1.0), stretch, ALL), paint(vector.path().rect(3.0, 3.0, 2.0, 9.0)), 0), ""),
+    test.assert_eq(none.coverage.len(), 0),
+  ]);
+}
+
+// Each subpath starts at the phase of the pattern, and a pattern with an odd
+// count of lengths is there two times.
+function test_dashes(): test.TestOutcome {
+  let line = vector.path().move_to(0.0, 5.0).line_to(16.0, 5.0);
+  let plain = paint(vector.path().rect(0.0, 4.0, 4.0, 2.0).rect(6.0, 4.0, 4.0, 2.0).rect(12.0, 4.0, 4.0, 2.0));
+  let moved = paint(vector.path().rect(0.0, 4.0, 1.0, 2.0).rect(3.0, 4.0, 4.0, 2.0).rect(9.0, 4.0, 4.0, 2.0).rect(15.0, 4.0, 1.0, 2.0));
+  let odd = paint(vector.path().rect(0.0, 4.0, 3.0, 2.0).rect(6.0, 4.0, 3.0, 2.0).rect(12.0, 4.0, 3.0, 2.0));
+  let two = vector.path().move_to(0.0, 5.0).line_to(5.0, 5.0).move_to(8.0, 5.0).line_to(16.0, 5.0);
+  let both = paint(vector.path().rect(0.0, 4.0, 4.0, 2.0).rect(8.0, 4.0, 4.0, 2.0).rect(14.0, 4.0, 2.0, 2.0));
+  let dots = ink(vector.path().move_to(2.0, 8.0).line_to(14.0, 8.0), vector.Pen { width: 2.0, cap: vector.RoundCap, join: vector.Miter, miter_limit: 10.0, dashes: [0.0, 4.0], phase: 0.0 });
+  return all_of([
+    test.assert_eq(unlike(ink(line, dashes_of(2.0, [4.0, 2.0], 0.0)), plain, 0), ""),
+    test.assert_eq(unlike(ink(line, dashes_of(2.0, [4.0, 2.0], 3.0)), moved, 0), ""),
+    test.assert_eq(unlike(ink(line, dashes_of(2.0, [4.0, 2.0], -3.0)), ink(line, dashes_of(2.0, [4.0, 2.0], 3.0)), 0), ""),
+    test.assert_eq(unlike(ink(line, dashes_of(2.0, [3.0], 0.0)), odd, 0), ""),
+    test.assert_eq(unlike(ink(two, dashes_of(2.0, [4.0, 2.0], 0.0)), both, 0), ""),
+    test.assert_eq((area(dots) - 3.0 * 3.14159265).abs() < 0.6, true),
+    test.assert_eq(pixel(dots, 1, 7) > 150, true),
+    test.assert_eq(pixel(dots, 13, 7), 0),
+  ]);
+}
+
+// A dash that goes around a corner has that corner. A closed subpath that
+// ends in a dash has a corner between that dash and its first dash.
+function test_dash_corners(): test.TestOutcome {
+  let square = vector.path().rect(4.0, 4.0, 8.0, 8.0);
+  let joined = ink(square, dashes_of(2.0, [6.0, 2.0], 3.0));
+  let apart = ink(square, dashes_of(2.0, [6.0, 2.0], 7.0));
+  return all_of([
+    test.assert_eq(pixel(joined, 3, 3), 255),
+    test.assert_eq(pixel(joined, 5, 3), 255),
+    test.assert_eq(pixel(joined, 7, 3), 0),
+    test.assert_eq(pixel(joined, 8, 3), 0),
+    test.assert_eq(pixel(joined, 9, 3), 255),
+    test.assert_eq(pixel(joined, 12, 3), 255),
+    test.assert_eq(pixel(joined, 3, 6), 255),
+    test.assert_eq(pixel(apart, 3, 3), 0),
+    test.assert_eq(pixel(apart, 4, 3), 0),
+    test.assert_eq(pixel(apart, 3, 5), 255),
+  ]);
+}
+
+// A pattern that the module cannot read gives a stroke with no dashes, and
+// so does a pattern with too many dashes.
+function test_dash_limits(): test.TestOutcome {
+  let p = vector.path().move_to(1.0, 3.0).line_to(13.0, 5.0).quad_to(15.0, 14.0, 4.0, 9.0);
+  let whole = ink(p, vector.pen(1.5));
+  let nan = 0.0 / (p.points[0] - 1.0);
+  let outcomes: test.TestOutcome[] = [];
+  for dashes in [[0.0, 0.0], [3.0, -1.0], [nan, 2.0], [1.0 / (p.points[0] - 1.0), 2.0], [0.0000001, 0.0000001]] {
+    outcomes = outcomes.append(test.assert_eq(unlike(ink(p, dashes_of(1.5, dashes, 0.0)), whole, 0), ""));
+  }
+  outcomes = outcomes.append(test.assert_eq(unlike(ink(p, dashes_of(1.5, [2.0, 1.0], nan)), whole, 0), ""));
+  outcomes = outcomes.append(test.assert_eq(area(ink(p, dashes_of(1.5, [2.0, 1.0], 0.0))) < area(whole) * 0.8, true));
+  return all_of(outcomes);
+}
+
+function stroke_path(c: vector_stroke_vectors.Case): vector.Path {
+  let p = vector.path();
+  let k = 0;
+  for verb in c.verbs {
+    let at = (i: i32) => c.points[k + i];
+    if (verb == 0) {
+      p = p.move_to(at(0), at(1));
+    } else if (verb == 1) {
+      p = p.line_to(at(0), at(1));
+    } else if (verb == 3) {
+      p = p.cubic_to(at(0), at(1), at(2), at(3), at(4), at(5));
+    } else {
+      p = p.close();
+    }
+    k += [2, 2, 4, 6, 0][verb];
+  }
+  return p;
+}
+
+function stroke_mask(c: vector_stroke_vectors.Case): vector.Mask {
+  let cap = if (c.cap == 0) { vector.Butt } else if (c.cap == 1) { vector.RoundCap } else { vector.SquareCap };
+  let join = if (c.join == 0) { vector.Miter } else if (c.join == 1) { vector.RoundJoin } else { vector.Bevel };
+  let pen = vector.Pen { width: c.width, cap: cap, join: join, miter_limit: c.limit, dashes: c.dashes, phase: c.phase };
+  let m = vector.Matrix { a: c.matrix[0], b: c.matrix[1], c: c.matrix[2], d: c.matrix[3], e: c.matrix[4], f: c.matrix[5] };
+  let size = vector_stroke_vectors.SIZE;
+  return vector.stroke(stroke_path(c), pen, m, vector.Region { left: 0, top: 0, width: size, height: size });
+}
+
+// The largest difference of a pixel of `m` from the case `c`, and the sum
+// of the differences.
+function stroke_error(c: vector_stroke_vectors.Case, m: vector.Mask): (i32, i32) {
+  let size = vector_stroke_vectors.SIZE;
+  let (most, sum) = (0, 0);
+  for y in 0..size {
+    for x in 0..size {
+      let d = (pixel(m, x, y) - c.coverage[y * size + x]).abs();
+      most = most.max(d);
+      sum += d;
+    }
+  }
+  return (most, sum);
+}
+
+// Each stroke of the vectors is near the stroke that PDFium draws: each
+// pixel within the slack of the case, and one level for a pixel as the
+// mean.
+function test_stroke_vectors(): test.TestOutcome {
+  let n = 0;
+  for c in vector_stroke_vectors.cases() {
+    let (most, sum) = stroke_error(c, stroke_mask(c));
+    if (most > c.slack || sum > c.coverage.len()) {
+      return test.fail("case " + n.to_string() + " has a pixel that is " + most.to_string() + " levels away, and the sum " + sum.to_string());
+    }
+    n += 1;
+  }
+  return test.assert_eq(n > 15, true);
+}
+
+// The coverage of a pixel at a sharp corner is the area of the stroke
+// there, on the inner side and on the outer side. Each number is from 40000
+// samples of the rectangles and the corners of the stroke in the pixel.
+function test_stroke_exact(): test.TestOutcome {
+  let large = vector.Region { left: 0, top: 0, width: 48, height: 48 };
+  let bent = vector.stroke(vector.path().move_to(6.0, 8.0).line_to(40.0, 10.0).line_to(14.0, 30.0).line_to(42.0, 40.0), vector.pen(4.0), vector.identity(), large);
+  let sharp = vector.stroke(vector.path().move_to(6.0, 10.0).line_to(40.0, 14.0).line_to(8.0, 20.0).line_to(40.0, 40.0), vector.pen(3.0), vector.identity(), large);
+  let outcomes: test.TestOutcome[] = [test.assert_eq((pixel(bent, 34, 11) - 226).abs() <= 1, true)];
+  for want in [[37, 12, 205], [38, 12, 175], [39, 12, 145], [38, 15, 206], [39, 15, 158], [8, 18, 158], [13, 20, 126], [14, 20, 78]] {
+    outcomes = outcomes.append(test.assert_eq((pixel(sharp, want[0], want[1]) - want[2]).abs() <= 1, true));
+  }
+  return all_of(outcomes);
+}
+
+// A pen or a transform that the module cannot read gives a mask with no
+// pixels.
+function test_stroke_unreadable(): test.TestOutcome {
+  let p = vector.path().move_to(1.0, 3.0).line_to(13.0, 5.0);
+  let nan = 0.0 / (p.points[0] - 1.0);
+  let inf = 1.0 / (p.points[0] - 1.0);
+  let outcomes: test.TestOutcome[] = [];
+  for width in [0.0, -1.0, nan, inf, vector.LIMIT * 4.0] {
+    outcomes = outcomes.append(test.assert_eq(ink(p, vector.pen(width)).coverage.len(), 0));
+  }
+  for m in [vector.scaling(0.0, 0.0), vector.scaling(nan, 1.0), vector.scaling(inf, 1.0), vector.translation(inf, 0.0), vector.scaling(vector.LIMIT, vector.LIMIT)] {
+    outcomes = outcomes.append(test.assert_eq(vector.stroke(p, vector.pen(1.0), m, ALL).coverage.len(), 0));
+  }
+  outcomes = outcomes.append(test.assert_eq(vector.stroke(p, vector.pen(1.0), vector.identity(), vector.Region { left: 0, top: 0, width: 0, height: 4 }).coverage.len(), 0));
+  outcomes = outcomes.append(test.assert_eq(ink(vector.path(), vector.pen(1.0)).coverage.len(), 0));
+  outcomes = outcomes.append(test.assert_eq(area(ink(vector.path().move_to(-5.0, 3.0).line_to(25.0, 5.0), vector.pen(1000000.0))), 256.0));
+  outcomes = outcomes.append(test.assert_eq(area(ink(p, vector.Pen { width: 2.0, cap: vector.Butt, join: vector.Miter, miter_limit: nan, dashes: [], phase: 0.0 })) > 20.0, true));
+  return all_of(outcomes);
+}
+
+// A stroke in a small rectangle gives the pixels of the stroke in a large
+// one, for each cap and each corner, with dashes and with none.
+function test_stroke_within(): test.TestOutcome {
+  let star = vector.path().move_to(8.0, -3.5).line_to(13.25, 19.0).line_to(-2.5, 4.75).line_to(18.5, 4.25).line_to(2.0, 18.5).close();
+  let curve = vector.path().move_to(-6.0, 8.0).cubic_to(2.0, -14.0, 14.0, 30.0, 22.0, 8.0).quad_to(8.0, 40.0, -6.0, 8.0);
+  let large = vector.Region { left: -8, top: -8, width: 40, height: 40 };
+  let pens = [vector.pen(1.5), pen_of(3.0, vector.RoundCap, vector.RoundJoin), pen_of(2.5, vector.SquareCap, vector.Bevel), dashes_of(2.0, [3.0, 1.5, 0.5, 1.0], 0.75)];
+  let outcomes: test.TestOutcome[] = [];
+  for p in [star, curve] {
+    for pen in pens {
+      let whole = vector.stroke(p, pen, vector.identity(), large);
+      for within in [ALL, vector.Region { left: 5, top: 3, width: 4, height: 9 }, vector.Region { left: -3, top: 10, width: 30, height: 2 }, vector.Region { left: 9, top: 9, width: 1, height: 1 }] {
+        outcomes = outcomes.append(test.assert_eq(cut_differs(whole, vector.stroke(p, pen, vector.identity(), within), within, 1), ""));
+      }
+    }
+  }
+  return all_of(outcomes);
+}
+
+// `count` groups of curves of the largest size. The pen can draw only a
+// small part of each curve into the mask.
+function far_curves(count: i32): vector.Path {
+  let far = vector.LIMIT * 0.25;
+  let p = vector.path();
+  for i in 0..count {
+    let t = i as f64 * 0.25;
+    p = p.move_to(0.0 - far, t).cubic_to(far, 0.0 - far, 0.0 - far, far, far, t + 3.0);
+    p = p.quad_to(8.0, far, 0.0 - far, t);
+    p = p.move_to(0.0 - far, 0.0 - far).cubic_to(0.0 - far, far, 0.0 - far * 0.5, far, 0.0 - far * 0.5, 0.0 - far);
+    p = p.move_to(far, far).quad_to(far * 0.5, 0.0, far, 0.0 - far).close();
+  }
+  return p;
+}
+
+// The stroke of the curves has pixels, so the lines of the curves stayed
+// below `MAX_LINES`: each curve needs more lines than that for its full
+// length. The stroke has dashes, so their steps stayed in the limit.
+function test_stroke_cost(): test.TestOutcome {
+  let m = ink(far_curves(40), pen_of(3.0, vector.RoundCap, vector.RoundJoin));
+  let one = ink(far_curves(1), vector.pen(1.0));
+  let dashed = ink(far_curves(1), dashes_of(1.0, [1.5, 1.5], 0.0));
+  let wide = ink(far_curves(1), vector.pen(vector.LIMIT * 0.25));
+  return all_of([
+    test.assert_eq(place(m), "0 0 2 16"),
+    test.assert_eq(area(one) > 4.0, true),
+    test.assert_eq(area(dashed) > 1.0 && area(dashed) < area(one) * 0.75, true),
+    test.assert_eq(wide.coverage.len(), 0),
+  ]);
+}
+
+// A pen from three bytes.
+function pen_from(input: u8[]): vector.Pen {
+  let a = if (input.len() > 0) { input[0] as i32 } else { 0 };
+  let b = if (input.len() > 1) { input[1] as i32 } else { 0 };
+  let c = if (input.len() > 2) { input[2] as i32 } else { 0 };
+  let cap = if (a % 3 == 0) { vector.Butt } else if (a % 3 == 1) { vector.RoundCap } else { vector.SquareCap };
+  let join = if (b % 3 == 0) { vector.Miter } else if (b % 3 == 1) { vector.RoundJoin } else { vector.Bevel };
+  let dashes: f64[] = if (c % 2 == 0) { [] } else { [(a % 7) as f64 * 0.5, 0.25 + (b % 5) as f64] };
+  return vector.Pen { width: 0.25 + (c % 16) as f64 * 0.5, cap: cap, join: join, miter_limit: 1.0 + (a % 4) as f64, dashes: dashes, phase: (b % 9) as f64 * 0.5 };
+}
+
+// Each stroke gives a mask in its rectangle, with one byte for each pixel.
+// A stroke in a part of the rectangle gives the same pixels there.
+function check_any_stroke(input: u8[]): test.TestOutcome {
+  let p = path_from(input);
+  let pen = pen_from(input);
+  let large = vector.Region { left: -4, top: -4, width: 40, height: 40 };
+  let part = vector.Region { left: 3, top: 5, width: 11, height: 7 };
+  let whole = vector.stroke(p, pen, vector.identity(), large);
+  return all_of([
+    test.assert_eq(whole.coverage.len(), whole.width * whole.height),
+    test.assert_eq(cut_differs(whole, whole, large, 0), ""),
+    test.assert_eq(cut_differs(whole, vector.stroke(p, pen, vector.identity(), part), part, 1), ""),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("std/vector");
   r = r.it("the coverage of the vectors", test_vectors);
@@ -391,7 +723,20 @@ function main(): i32 {
   r = r.it("a path that the module cannot read", test_unreadable);
   r = r.it("a line of almost no height", test_thin);
   r = r.it("curves that are made to cost much", test_cost);
+  r = r.it("the strokes of the vectors", test_stroke_vectors);
+  r = r.it("the area at a sharp corner", test_stroke_exact);
+  r = r.it("the stroke of a line", test_stroke_lines);
+  r = r.it("the corners of a stroke", test_stroke_corners);
+  r = r.it("the caps of a stroke", test_stroke_caps);
+  r = r.it("a stroke with a transform", test_stroke_transforms);
+  r = r.it("dashes", test_dashes);
+  r = r.it("the corners of dashes", test_dash_corners);
+  r = r.it("patterns that give no dashes", test_dash_limits);
+  r = r.it("a pen that the module cannot read", test_stroke_unreadable);
+  r = r.it("a stroke in a part of the pixels", test_stroke_within);
+  r = r.it("strokes that are made to cost much", test_stroke_cost);
   let seeds = [[0u8, 60u8, 0u8, 70u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 3u8, 90u8, 0u8, 40u8, 0u8, 100u8, 0u8, 120u8, 0u8, 70u8, 0u8, 90u8, 0u8], [1u8, 80u8, 0u8, 64u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 0u8, 2u8, 100u8, 0u8, 30u8, 0u8, 70u8, 0u8, 110u8, 0u8, 0u8, 0u8, 0u8, 0u8, 4u8]];
   r = r.fuzz("any path gives a mask in its rectangle", seeds, fuzz.DEFAULT_ITERATIONS, check_any);
+  r = r.fuzz("any stroke gives a mask in its rectangle", seeds, fuzz.DEFAULT_ITERATIONS, check_any_stroke);
   return r.finish();
 }
