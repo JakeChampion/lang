@@ -164,3 +164,76 @@ func TestSelfHostSemReachGoesOnFromACutCall(t *testing.T) {
 		}
 	}
 }
+
+// A call that takes a record cuts its block until a function makes a record
+// of that type. The walk then goes on from that call. In `mixed`, the block
+// is cut at `take_a` and at `take_b`, and the values after each cut decide
+// the tests. `loops` reads the length of an array of records that has no
+// record on the first turn. `never` has a call that waits for a record that
+// only a later function makes. A walk that goes on from a wrong place folds a
+// live test and changes the exit code.
+const semReachRecordWaitMain = `struct A { n: i32 }
+struct B { n: i32 }
+struct C { n: i32 }
+
+@noinline function take_a(a: A): i32 {
+  return a.n;
+}
+
+@noinline function take_b(b: B): i32 {
+  return b.n + 1;
+}
+
+@noinline function take_c(c: C): i32 {
+  return c.n;
+}
+
+@noinline function mixed(): i32 {
+  let flag = 0;
+  let x = take_a(A { n: 4 });
+  if (x == 4) {
+    flag = 1;
+  }
+  let y = take_b(B { n: 6 });
+  if (flag == 1 && y == 7) {
+    return 1;
+  }
+  return 100;
+}
+
+@noinline function loops(n: i32): i32 {
+  let cs: C[] = [];
+  let out = 0;
+  for i in 0..n {
+    if (cs.len() > 0) {
+      out += take_c(cs[0]);
+    }
+    cs = cs.append(C { n: 2 });
+  }
+  return out;
+}
+
+@noinline function never(cs: C[]): i32 {
+  if (cs.len() == 0) {
+    return 0;
+  }
+  return take_c(cs[0]) + 50;
+}
+
+function main(): i32 {
+  return never([]) + mixed() + loops(3);
+}
+`
+
+func TestSelfHostSemReachGoesOnFromARecordThatWasNotMade(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(semReachRecordWaitMain), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if _, code := cli.exitOfFile(t, path, target, nil); code != 5 {
+			t.Errorf("%s: exit %d, want 5", target, code)
+		}
+	}
+}
