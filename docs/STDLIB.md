@@ -113,6 +113,8 @@ The `std/utf8` and `std/unicode` modules describe code-point and text operations
 `std/paragraph` breaks a paragraph into lines with the algorithm of TeX, which gives a cost to each possible line and finds the least total.
 A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.lines(it, width, o)` gives the same lines as TeX.
 `paragraph.lines_shaped(it, widths, o)` takes a width for each line.
+`Options.active` is a limit of the count of the breaks that the algorithm keeps, for a paragraph that is not trusted.
+`std/typeset` sets it to 256, and thus its time is in proportion to the size of the text.
 
 `std/linebreak` finds the places where a line of text can break, with the Unicode Line Breaking Algorithm (UAX #14) of Unicode 18.0.0.
 `linebreak.breaks(text)` gives the byte offset of each break, and it tells which breaks are mandatory.
@@ -120,6 +122,8 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
+A text can have boxes for the pictures of a line (`add_box`) and more space after each character (`spaced`).
+`joined` starts the parts in which no line ends.
 `glyphs(line)` gives each glyph of a line and its place.
 
 `text.parse[i64]()` returns `Result[i64, number_parse.ParseNumberError]` for checked decimal conversion.
@@ -285,7 +289,16 @@ It also has the values for its lines and for the pages.
 
 The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
 `flow.sheet()` is the style sheet of the defaults of XHTML.
-The module gives no lines: `std/typeset` breaks the text of a block.
+The module gives no lines: `std/epub/page` breaks the text of a block.
+
+`std/epub/page` puts the blocks of a flow on pages.
+`page.shape(flow, fonts, natural, layout)` gives each part of the text a font from a table of families, and it shapes the text with `std/typeset`.
+`pages()` of its result breaks each block into lines and puts the lines on pages.
+It obeys the page breaks, the widows and the orphans of the flow.
+
+`ink(pages, row)` gives the glyphs of a row and the place of each on the page.
+`place` and `page_at` keep the place of a reader in the book when the size of the page changes.
+`shape_again` then shapes only the blocks that changed.
 
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.

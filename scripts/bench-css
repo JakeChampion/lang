@@ -30,6 +30,18 @@ bench/css/flow.fern gives the blocks of the same document with
 std/epub/flow, with the style sheet of the defaults of XHTML before the
 style sheet of the book. The report has the least time of the flow only.
 
+bench/css/pages.fern puts the same document on pages of 480 by 800 CSS
+pixels with std/epub/page and the Roboto fonts of
+examples/android/paper/testfonts. It does the same for `novel.xhtml`,
+which the script makes: 40 chapters of 180 paragraphs of justified text.
+The report has the least time of the style pass and the flow, of `shape`,
+of `pages`, and of the steps for a page of 400 by 667 CSS pixels: the
+flow, `shape_again` and `pages`. bench/css/layout.js gives the time of
+Chromium for the novel: the first layout in a column of 480 CSS pixels,
+and the layout after a change of the width to 400 CSS pixels. Chromium
+makes lines with the first fit and makes no pages. Without node and
+playwright, the report has no time for Chromium.
+
 With no FILE, the script also makes three files of 4000 colours each:
 names, hexadecimal forms, and `rgb()` and `hsl()` functions.
 bench/css/values.fern reads each line with `css.color`, and the report
@@ -66,6 +78,16 @@ TYPES = 'p h1 h2 h3 li a em strong span div td blockquote section ul table tr im
 BOOK_PROPERTIES = 'display margin padding color background font-size line-height text-align text-indent font-style font-weight'.split()
 BOOK_VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '1em 0', 'italic', 'bold', 'justify', '1px solid #ccc')
 BOOK_STATES = (':first-child', ':last-child', ':nth-child(2n+1)', ':not(.btn-card)')
+
+NOVEL_WORDS = ('the of and a to in is you that it he was for on are as with his they I at be this have from or one had '
+               'by word but not what all were we when your can said there use an each which she do how their if will up '
+               'other about out many then them these so some her would make like him into time has look two more write '
+               'go see number no way could people my than first water been call who oil its now find long down day did '
+               'get come made may part mountain between country something thought different children important '
+               'question government remember understand beautiful everything').split()
+NOVEL_SHEET = ('body{font-family:book;font-size:16px;line-height:1.4}p{margin:0;text-indent:1.5em;text-align:justify}'
+               'h2{break-before:page;margin:2em 0 1em}')
+FONTS = ['examples/android/paper/testfonts/Roboto-Regular.ttf', 'examples/android/paper/testfonts/Roboto-Bold.ttf']
 
 COLORS = 4000
 COLOR_NAMES = ('black white red green blue gray silver navy teal maroon olive purple orange transparent rebeccapurple '
@@ -197,6 +219,59 @@ def book_document(r):
     yield '</body></html>'
 
 
+def sentence(r):
+    count = r.randint(5, 22)
+    words = [r.choice(NOVEL_WORDS) for _ in range(count)]
+    kind = r.randrange(40)
+    if kind < 2:
+        words[count // 2] = ('<i>%s</i>', '<b>%s</b>')[kind] % words[count // 2]
+    return ' '.join(words).capitalize() + r.choice(('.', '.', '.', '?', '!'))
+
+
+def novel_document(r):
+    yield "<html xmlns='http://www.w3.org/1999/xhtml'><head><title>t</title></head><body>"
+    for chapter in range(40):
+        yield "<h2 id='c%d'>Chapter %d</h2>" % (chapter, chapter + 1)
+        for _ in range(180):
+            yield '<p>' + ' '.join(sentence(r) for _ in range(r.randint(2, 9))) + '</p>'
+    yield '</body></html>'
+
+
+def chromium(tmp, sheet, document):
+    """The two times of bench/css/layout.js, or None without node and playwright."""
+    if shutil.which('node') is None:
+        return None
+    done = subprocess.run(['node', 'bench/css/layout.js', str(RUNS), str(document), str(sheet), *FONTS, str(tmp / 'layout.html')],
+                          capture_output=True, text=True)
+    words = done.stdout.split()
+    if done.returncode != 0 or len(words) < 3:
+        return None
+    return {'version': ' '.join(words[2:]), 'ns': {'first_layout': int(words[0]), 'layout_of_a_new_width': int(words[1])}}
+
+
+def pages(tmp):
+    """The report of bench/css/pages.fern on the book and on a novel."""
+    r = random.Random(20261230)
+    (tmp / 'novel.css').write_text(NOVEL_SHEET, encoding='utf-8')
+    (tmp / 'novel.xhtml').write_text(''.join(novel_document(r)), encoding='utf-8')
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'pages'), 'bench/css/pages.fern'], check=True)
+    report = {}
+    for name in ('book', 'novel'):
+        sheet, document = tmp / (name + '.css'), tmp / (name + '.xhtml')
+        words = subprocess.check_output([str(tmp / 'pages'), str(RUNS), str(sheet), str(document), *FONTS], text=True).split()
+        row = {'sheet': {'sha256': sha(sheet), 'bytes': sheet.stat().st_size},
+               'document': {'sha256': sha(document), 'bytes': document.stat().st_size}}
+        report[name] = row
+        if words[0] != 'ok' or len(words) != 7:
+            row['fern'] = ' '.join(words)
+            continue
+        row |= {'pages': int(words[1]), 'rows': int(words[2]),
+                'ns': {'fern_style_and_flow': int(words[3]), 'fern_shape': int(words[4]), 'fern_pages': int(words[5]),
+                       'fern_new_page_size': int(words[6])}}
+    report['novel']['chromium'] = chromium(tmp, tmp / 'novel.css', tmp / 'novel.xhtml')
+    return report
+
+
 def cascade(tmp, rust):
     """The report of bench/css/cascade.fern and css-inline on a book."""
     r = random.Random(20261228)
@@ -310,4 +385,5 @@ with tempfile.TemporaryDirectory() as tmp:
                       'rust': 'bench/css/rust/Cargo.lock' if rust is not None else None, 'runs': RUNS,
                       'scope': 'the least time of one parse of the text of a style sheet in memory, on one thread',
                       'files': files, 'cascade': cascade(tmp, rust) if len(sys.argv) == 1 else None,
+                      'pages': pages(tmp) if len(sys.argv) == 1 else None,
                       'colors': colors(tmp, rust) if len(sys.argv) == 1 else None}, indent=2))

@@ -1,0 +1,1692 @@
+# The pages of a content document
+
+This module puts the blocks of a content document of a book on pages. It gives the rows of each page, and the place of each glyph of a row.
+
+## Model
+
+`std/epub/flow` gives the blocks of a content document: the paragraphs, the pictures and the rules. A program that shows the book then needs pages. It must know the lines of each paragraph, the height of each line, and the page that each line is on.
+
+The work has two steps. The first step is slow, and its result does not change with the size of the page. The second step is fast.
+
+`shape(f, fonts, natural, l)` is the first step. It gives each part of the text a font, and `std/typeset` shapes the text of each block. Its result is a `Shaped`.
+
+`pages()` of a `Shaped` is the second step. It breaks each block into lines, and it puts the lines on pages. Its result is a `Pages`.
+
+Each length that the module gets is in CSS pixels. Each length that the module gives is in units, and one CSS pixel has `UNIT` units.
+
+### The fonts
+
+A `Fonts` is the table of the fonts that the program has. `fonts()` gives an empty table. `add(family, weight, italic, font)` adds one font of a family. The fonts of a book and the fonts of the program go in one table.
+
+`named(generic, family)` gives a family to a generic name of CSS, such as `serif`. `hyphenated(language, patterns)` gives the patterns of `std/hyphen` for the blocks of a language with `hyphens: auto`.
+
+A text gets the first family of its `font-family` that the table has. In that family it gets the font with the nearest weight, as CSS orders the weights. A character that the font does not have gets the font of the next family of the list. After the list, it gets the font of each other family of the table. Thus the first family of the table is the default family.
+
+### The size of the page
+
+A `Layout` has the width and the height of the column of a page. `layout(width, height)` makes it. The width is the width that the flow got in its options.
+
+`natural` has the size of each picture of `Flow.pictures`, as the file of the picture gives it. A picture with a width and a height in the document does not need it.
+
+A person who reads a book changes the size of the text. For the module, a larger text is a smaller page: the program divides the size of its window by the scale of the text. The program then calls `flow` of `std/epub/flow` for the new width, and `shape_again(old, f, fonts, natural, l)` for the new flow. `shape_again` shapes only the blocks that changed. For a new size of the page, those are the blocks with pictures.
+
+### The pages
+
+`Pages.count()` gives the count of the pages. `rows(k)` gives the rows of the page `k` from the top to the bottom. A `Row` is one line of a `Text` block, one picture, or one rule.
+
+`Row.x` and `Row.y` are the left end and the top of the row on the page. `Row.base` is the distance from the top of the row to the baseline of its text. `Row.line` is the number of the line in the lines of its block, or -1 for a row with no line.
+
+`ink(pages, row)` of a `Shaped` gives the glyphs of a row and the place of each on the page. `Ink.faces[k]` is a place in `Shaped.faces`: the font and the size of the glyph `k`. `Ink.runs[k]` is the run of the glyph in `Flow.runs`, which gives the colour and the link. The marker of a list item is in the ink of the first row of the item, and its run is -1.
+
+A picture in a line is a glyph also. Its glyph number is negative: -1 is the picture 0 of `Flow.pictures`. Its place is its lower left corner. `Shaped.widths` and `Shaped.heights` have the size of each picture.
+
+`spans(pages, row)` gives the parts of a row that have one run each, with the left end and the right end of each part. A program uses them for an underline and to find the link at a place.
+
+### Places in the book
+
+A reader stays at its place in the book when the size of the page changes. `Pages.place(k)` gives the place of the first text of the page `k`: a block, and a byte of `Flow.text`. `page_at(pages, place)` gives the page of a place. `Pages.page_of(block)` gives the page of the first row of a block, for a link or for an entry of a table of contents.
+
+### How a page ends
+
+A page ends where the next row does not fit. These rules of the flow move the end:
+
+- `Block.before` of `Page`, `LeftPage` or `RightPage` starts a new page. `LeftPage` and `RightPage` leave one page empty when that is necessary. The page 0 is a right page, unless `Layout.first_left` is set.
+- `Block.before` of `Avoid` keeps the first row of the block on the page of the row before it.
+- `Block.whole` keeps the rows of a block on one page.
+- `Block.orphans` is the least count of the lines of a block at the end of a page. `Block.widows` is the least count at the start of a page.
+
+The space above a block that starts a page is not there, as in CSS. It stays above the first block of the document and after a break that the document asks for.
+
+## Contracts
+
+- A flow from a document of another program is not trusted. No flow makes the module read outside an array or loop without an end.
+- The time of `shape` and the time of `pages` are in proportion to the size of the flow. `shape` shapes the text with `std/typeset`, and `pages` breaks the lines with `std/paragraph`.
+- A `Shaped` keeps the shaped text of each block and of each marker. That is about 1.6 KB for a text of one letter, because `std/typeset` keeps each text in its own lists.
+- `std/typeset` keeps 256 breaks at most for a paragraph. Thus the lines of a paragraph with very many words in a line can be other than those of TeX.
+- `Layout.width` is the width of `flow.options`. With a different width, the lengths of the blocks are those of a different column.
+- A table with no font gives text with no glyph and no width.
+- The module makes no bold font and no italic font. A family with no italic font shows its upright font.
+- `font-variant: small-caps` changes nothing.
+- The height of a line is the largest height of its text and of the text of its block element. `Leading.Normal` is the ascent, the descent and the line gap of the font of the text. `Leading.Times` and `Leading.Pixels` put the same space above and below the text, as CSS does.
+- Text above or below the baseline does not make its line higher. Text above the baseline goes up by 2/5 of its font size for each level. Text below the baseline goes down by 1/5 of its font size for each level.
+- A picture in a line stands on the baseline.
+- A picture is not wider than the column of its block, and not higher than the page. The module keeps the ratio of its width and its height. A picture with no size in the document and no size in `natural` has the size 0. The module does not show the `alt` text.
+- A rule has no height. Its space is in the space above it and above the next block.
+- A group of rows that the rules keep on one page, but that is higher than a page, breaks between two rows. A row that is higher than a page goes below the end of its page.
+- `Flow.below` changes nothing.
+- A block with `hyphens: none` has no line that ends at a soft hyphen. The module removes the soft hyphens from its text.
+- A tab in a `pre` element has no width.
+- A marker of a list item ends a quarter of its font size before the edge of the text of its block. It is in the font of the block.
+- A part of `spans` starts at its first glyph and ends at the end of its last glyph. A space at the start or at the end of a run is not in the part of the run.
+- `shape_again` gives the result of `shape`. It uses the text of the old result for a block only when the block, its runs and its styles did not change.
+- `place` and `page_at` are exact to the line, not to the character, for two texts: one with bytes that are not UTF-8, and one with soft hyphens that the module removed.
+- A document always has one page or more. A flow with no block has one page with no row.
+
+## Speed
+
+The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 530899 words in 2.7 MB, on 1308 pages.
+
+`bench/css/pages.fern` gives the times. Each time is the least of 12 runs on one x86-64 host on 2026-12-28, with `-O`.
+
+| Step | Book, milliseconds | Novel, milliseconds |
+|---|---|---|
+| The style pass and `flow` | 82 | 24 |
+| `shape` | 33 | 337 |
+| `pages` | 13 | 139 |
+| A new size of the page: `flow`, `shape_again` and `pages` | 32 | 223 |
+
+Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 158 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
+
+| Work on the novel | `std/epub/page`, milliseconds | Chromium 158, milliseconds |
+|---|---|---|
+| The first layout | 500 | 374 |
+| The layout for a new width | 223 | 130 |
+
+The module is slower than Chromium: 1.3 times for the first layout, and 1.7 times for a new width. The two programs do not do the same work. Chromium ends a line at the last word that fits, and it makes no pages. The module finds the best lines of each paragraph with the algorithm of TeX, and it puts the lines on pages.
+
+About 90% of the time of `pages` is the line breaker of `std/paragraph`. Text with no hyphenation frequently does not fit the tolerance of TeX in a column of this width. The line breaker then does three passes. Chromium also shapes each different word one time, and `std/typeset` shapes each word of the text. Issue #21492 has the work to pass Chromium.
+
+`TestSelfHostStdPageCost` has documents that are made to cost much, with 100000 texts or blocks each. The time stays in proportion to the size for each of them. The memory does also: 100000 paragraphs of one letter need 160 MB.
+
+## Executable example
+
+```fern test name=std-epub-page-example
+import "std/base64";
+import "std/css";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/result";
+import "std/truetype";
+import "std/xml";
+
+// A font with no outlines: a space of 250 units, and the letters `a`, `b`
+// and `c` of 500 units each. An em has 1000 units, and the font goes 800
+// units above the baseline and 200 units below it.
+const FONT: string = "AAEAAAAHAEAAAgAwY21hcABBAO0AAAEMAAAARGdseWYAAAAAAAABYAAAAAFoZWFkXxZA4AAAAHwAAAA2aGhlYQMiATEAAAC0AAAAJGhtdHgFFAAAAAAA+AAAABRsb2NhAAAAAAAAAVAAAAAObWF4cAAHAAIAAADYAAAAIAABAAAAAQAABJgvyV8PPPUAAwPoAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwACAAAAAAAAAAEAAAMg/zgAAAH0AAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAEAAEAAAAGAAAAAAAAAAAAAgAAAAAAAAAAAAAAAAAAAAAA+gAAAPoAAAEsAAAB9AAAAAAAAAAAAAIAAAADAAAAFAADAAEAAAAUAAQAMAAAAAgACAACAAAAIAAtAGP//wAAACAALQBh////4f/V/6IAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+function main(): i32 {
+  let Ok(data) = base64.decode(FONT) else {
+    return 1;
+  };
+  let Some(font) = truetype.parse(data) else {
+    return 1;
+  };
+  let book = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>One</title></head>"
+    + "<body><p>abc abc abc abc</p><p>cab</p></body></html>";
+  let Ok(d) = xml.parse(book) else {
+    return 1;
+  };
+  // A page of 100 by 50 CSS pixels. The text is 20 pixels high: a letter
+  // is 10 pixels wide, and a line is 20 pixels high.
+  let styler = css.styler(css.screen(100.0, 50.0)).add(flow.sheet(), css.Agent).add(css.parse("body{font-size:20px} p{margin:0}"), css.Author);
+  let f = flow.flow(d, styler.style(d), flow.options(100.0));
+  let s = page.shape(f, page.fonts().add("serif", 400, false, font), [], page.layout(100.0, 50.0));
+  let p = s.pages();
+  // The first paragraph has two lines, and a page holds two lines.
+  for k in 0..p.count() {
+    for row in p.rows(k) {
+      print("page " + k.to_string() + ": block " + row.block.to_string() + " line " + row.line.to_string() + " at " + (row.y / page.UNIT).to_string() + ", " + (row.width / page.UNIT).to_string() + " wide");
+    }
+  }
+  // The glyphs of the row of the second page: three letters, 10 pixels
+  // apart, on a baseline 16 pixels below the top of the page.
+  let ink = s.ink(p, 2);
+  for k in 0..ink.glyphs.len() {
+    print((ink.xs[k] / page.UNIT).to_string() + "," + (ink.ys[k] / page.UNIT).to_string());
+  }
+  print(p.page_of(1).to_string());
+  return 0;
+}
+```
+
+```output
+page 0: block 0 line 0 at 0, 100 wide
+page 0: block 0 line 1 at 20, 30 wide
+page 1: block 1 line 0 at 0, 30 wide
+0,16
+10,16
+20,16
+1
+```
+
+## Units
+
+```fern
+<<units>>=
+// One CSS pixel has `UNIT` units.
+pub const UNIT: i32 = 64;
+
+const LIMIT: i32 = 0x3fffffff;
+
+// `v` CSS pixels in units. A value that is not a number is 0.
+function units(v: f64): i32 {
+  if (v != v) {
+    return 0;
+  }
+  let u = v * 64.0;
+  if (u >= 1073741823.0) {
+    return LIMIT;
+  }
+  if (u <= -1073741823.0) {
+    return -LIMIT;
+  }
+  return if (u >= 0.0) { (u + 0.5) as i32 } else { -((0.5 - u) as i32) };
+}
+
+function limited(v: i64): i32 {
+  return if (v > LIMIT as i64) { LIMIT } else if (v < -(LIMIT as i64)) { -LIMIT } else { v as i32 };
+}
+
+// The size of the column of a page in CSS pixels. `first_left` tells that
+// the page 0 is a left page, as in a book whose pages go from right to
+// left.
+pub struct Layout { width: f64, height: f64, first_left: boolean }
+
+pub function layout(width: f64, height: f64): Layout {
+  return Layout { width: width, height: height, first_left: false };
+}
+
+// The size of a picture in CSS pixels, or 0 for a size that is not known.
+pub struct Size { width: f64, height: f64 }
+```
+
+## The table of the fonts
+
+The names of the families are in lower case, because CSS compares them without the case of the ASCII letters.
+
+```fern
+<<fonts>>=
+pub struct Fonts {
+  families: string[],
+  weights: i32[],
+  italics: boolean[],
+  fonts: truetype.Font[],
+  generics: string[],
+  targets: string[],
+  languages: string[],
+  patterns: hyphen.Patterns[],
+}
+
+pub function fonts(): Fonts {
+  return Fonts { families: [], weights: [], italics: [], fonts: [], generics: [], targets: [], languages: [], patterns: [] };
+}
+
+// `f` with `font` as the font of `family` for the weight `weight`, from 1
+// to 1000. `italic` tells that the font is italic or oblique.
+pub function (own f: Fonts) add(family: string, weight: i32, italic: boolean, font: truetype.Font): Fonts {
+  return Fonts { ...f, families: f.families.append(family.trim().to_lower()), weights: f.weights.append(weight), italics: f.italics.append(italic), fonts: f.fonts.append(font.with_character_table()) };
+}
+
+// `f` in which the generic name `generic` of CSS, such as "serif", is the
+// family `family`.
+pub function (own f: Fonts) named(generic: string, family: string): Fonts {
+  return Fonts { ...f, generics: f.generics.append(generic.trim().to_lower()), targets: f.targets.append(family.trim().to_lower()) };
+}
+
+// `f` with the patterns for the blocks of `language`, such as "en" or
+// "de". Only the part before the first hyphen of the language of a block
+// is compared.
+pub function (own f: Fonts) hyphenated(language: string, patterns: hyphen.Patterns): Fonts {
+  return Fonts { ...f, languages: f.languages.append(primary(language)), patterns: f.patterns.append(patterns) };
+}
+
+// The first part of the language tag `tag`, in lower case.
+function primary(tag: string): string {
+  let b = tag.as_bytes();
+  let end = 0;
+  while (end < b.len() && b[end] != 0x2du8 && b[end] != 0x5fu8) {
+    end += 1;
+  }
+  return tag[0:end].unwrap_or("").trim().to_lower();
+}
+
+// The patterns for the language `tag`, when the table has them.
+function patterns_for(f: Fonts, tag: string): Option[hyphen.Patterns] {
+  let Some(k) = f.languages.index_of(primary(tag)) else {
+    return None;
+  };
+  return Some(f.patterns[k]);
+}
+```
+
+A value of `font-family` is a list of names with commas between them. A name can have quotation marks.
+
+```fern
+<<families>>=
+// `name` with no quotation marks around it.
+function bare(name: string): string {
+  let b = name.as_bytes();
+  let n = b.len();
+  if (n >= 2 && (b[0] == 0x22u8 || b[0] == 0x27u8) && b[n - 1] == b[0]) {
+    return name[1:n - 1].unwrap_or("").trim();
+  }
+  return name;
+}
+
+// The family of the name `name` of a `font-family` value: the family of a
+// generic name, or the name.
+function family_of(f: Fonts, name: string): string {
+  let Some(k) = f.generics.index_of(name) else {
+    return name;
+  };
+  return f.targets[k];
+}
+
+// How far the weight `have` is from the weight `want`, in the order in
+// which CSS tries the weights of a family. A smaller number is nearer.
+function weight_distance(want: i32, have: i32): i32 {
+  if (have == want) {
+    return 0;
+  }
+  if (want >= 400 && want <= 500) {
+    if (have > want && have <= 500) {
+      return have - want;
+    }
+    return if (have < want) { 1000 + want - have } else { 3000 + have };
+  }
+  if (want < 400) {
+    return if (have < want) { want - have } else { 2000 + have };
+  }
+  return if (have > want) { have - want } else { 2000 + want - have };
+}
+
+// The font of `family` that is nearest to the weight and to the slope, or
+// -1 for a family that the table does not have.
+function nearest(f: Fonts, family: string, weight: i32, italic: boolean): i32 {
+  let best = -1;
+  let least = 0;
+  for k in 0..f.families.len() {
+    if (f.families[k] != family) {
+      continue;
+    }
+    let far = weight_distance(weight, f.weights[k]) + (if (f.italics[k] != italic) { 10000 } else { 0 });
+    if (best < 0 || far < least) {
+      best = k;
+      least = far;
+    }
+  }
+  return best;
+}
+
+// The fonts for the text of the style `s`, the best first: one font of
+// each family of the style that the table has, and then one font of each
+// other family of the table.
+function order_of(f: Fonts, s: flow.Inline): i32[] {
+  let out: i32[] = [];
+  let used: string[] = [];
+  for part in s.family.split(",") {
+    let family = family_of(f, bare(part.trim()).to_lower());
+    if (used.contains(family)) {
+      continue;
+    }
+    let k = nearest(f, family, s.weight, s.italic);
+    if (k >= 0) {
+      out = out.append(k);
+      used = used.append(family);
+    }
+  }
+  for family in f.families {
+    if (!used.contains(family)) {
+      out = out.append(nearest(f, family, s.weight, s.italic));
+      used = used.append(family);
+    }
+  }
+  return out;
+}
+```
+
+## The faces
+
+A face of `std/typeset` is a font at a size for one script. A document can ask for many sizes. Thus a table finds the face of a font, a script and a size in a constant time. A second table finds the shaper of a font and a script. The shaper holds the prepared lookups of the font, and it does not change with the size.
+
+```fern
+<<tables>>=
+// A set of keys. `slots` has the place of each key in `keys`, or -1.
+struct Table { slots: i32[], keys: i64[] }
+
+function table(): Table {
+  return Table { slots: empty_slots(16), keys: [] };
+}
+
+function empty_slots(size: i32): i32[] {
+  let slots: i32[] = [];
+  for _ in 0..size {
+    slots = slots.append(-1);
+  }
+  return slots;
+}
+
+function slot_of(slots: i32[], keys: i64[], key: i64): i32 {
+  let last = slots.len() - 1;
+  let h = key as u64;
+  let a = (h ^ h >> 33) * 0xff51afd7ed558ccdu64;
+  let at = ((a ^ a >> 29) & last as u64) as i32;
+  while (slots[at] >= 0 && keys[slots[at]] != key) {
+    at = at + 1 & last;
+  }
+  return at;
+}
+
+// The place of `key` in the keys of `t`, or -1.
+function (t: Table) find(key: i64): i32 {
+  return t.slots[slot_of(t.slots, t.keys, key)];
+}
+
+// `t` with `key`, which it does not have, as its last key.
+function (own t: Table) with_key(key: i64): Table {
+  let keys = t.keys.append(key);
+  let slots = t.slots;
+  if (keys.len() * 2 > slots.len()) {
+    slots = empty_slots(slots.len() * 2);
+    for k in 0..keys.len() - 1 {
+      slots = slots.with(slot_of(slots, keys, keys[k]), k);
+    }
+  }
+  return Table { slots: slots.with(slot_of(slots, keys, key), keys.len() - 1), keys: keys };
+}
+```
+
+`Build` is the state of `shape`. A paragraph gets only the faces that its text uses: `typeset.prepare` does work for each face of its list. `local` has those faces for the text that is in work, and `spot` has the place of each face in `local`.
+
+`faces` can start with the faces of an old result, which are in no table. `first` is their count: the key `k` of `keys` is the face `first + k`.
+
+```fern
+<<the build>>=
+struct Build {
+  faces: typeset.Face[],
+  first: i32,
+  keys: Table,
+  shapers: shape.Shaper[],
+  shaper_keys: Table,
+  scripts: string[],
+  spot: i32[],
+  local: i32[],
+  text: typeset.Text,
+  last: i32,
+}
+
+function build(): Build {
+  return Build { faces: [], first: 0, keys: table(), shapers: [], shaper_keys: table(), scripts: [], spot: [], local: [], text: typeset.text(), last: -1 };
+}
+
+// `b` in which `b.last` is the number of the script `tag`.
+function (own b: Build) script(tag: string): Build {
+  if let Some(k) = b.scripts.index_of(tag) {
+    return Build { ...b, last: k };
+  }
+  return Build { ...b, last: b.scripts.len(), scripts: b.scripts.append(tag) };
+}
+
+// `b` in which `b.last` is the shaper of the font `font` of `f` for the
+// script `script` of `b.scripts`.
+function (own b: Build) shaper(f: Fonts, font: i32, script: i32): Build {
+  let key = font as i64 << 20 | script as i64;
+  let k = b.shaper_keys.find(key);
+  if (k >= 0) {
+    return Build { ...b, last: k };
+  }
+  let made = shape.shaper(f.fonts[font], b.scripts[script]);
+  return Build { ...b, last: b.shapers.len(), shapers: b.shapers.append(made), shaper_keys: b.shaper_keys.with_key(key) };
+}
+
+// `b` in which `b.last` is the face of the font `font` of `f` for the
+// script `tag` at `size` units for each em.
+function (own b: Build) face(f: Fonts, font: i32, tag: string, size: i32): Build {
+  b = b.script(tag);
+  let script = b.last;
+  let key = (font as i64 << 20 | script as i64) << 32 | size as i64;
+  let k = b.keys.find(key);
+  if (k >= 0) {
+    return Build { ...b, last: b.first + k };
+  }
+  b = b.shaper(f, font, script);
+  let made = typeset.Face { shaper: b.shapers[b.last], size: size };
+  return Build { ...b, last: b.faces.len(), faces: b.faces.append(made), keys: b.keys.with_key(key), spot: b.spot.append(-1) };
+}
+
+// `b` in which `b.last` is the place in `b.local` of that face.
+function (own b: Build) placed(f: Fonts, font: i32, tag: string, size: i32): Build {
+  b = b.face(f, font, tag, size);
+  let k = b.last;
+  if (b.spot[k] >= 0) {
+    return Build { ...b, last: b.spot[k] };
+  }
+  return Build { ...b, last: b.local.len(), spot: b.spot.with(k, b.local.len()), local: b.local.append(k) };
+}
+
+// `b` with no text in work.
+function (own b: Build) cleared(): Build {
+  let spot = b.spot;
+  for k in b.local {
+    spot = spot.with(k, -1);
+  }
+  return Build { ...b, spot: spot, local: [], text: typeset.text() };
+}
+
+// The faces of the text that is in work.
+function (b: Build) faces_in_work(): typeset.Face[] {
+  let out: typeset.Face[] = [];
+  for k in b.local {
+    out = out.append(b.faces[k]);
+  }
+  return out;
+}
+```
+
+## The text of a block
+
+Each character gets the first font of the order of its style that has a glyph for it. A mark or a joiner stays in the font of the character before it, when that font has it: a mark in a different font does not go on its base.
+
+```fern
+<<the text of a block>>=
+// The first font of `order` that has a glyph for `c`, or the first font
+// of `order`. With no font it is -1.
+function font_with(f: Fonts, order: i32[], c: i32): i32 {
+  for k in order {
+    if (f.fonts[k].glyph(c) != 0) {
+      return k;
+    }
+  }
+  return if (order.len() > 0) { order[0] } else { -1 };
+}
+
+// Does `c` stay in the font `k` of the character before it?
+function stays(f: Fonts, k: i32, c: i32): boolean {
+  if (k < 0 || f.fonts[k].glyph(c) == 0) {
+    return false;
+  }
+  return (c as char).is_mark() || c == 0x200C || c == 0x200D;
+}
+
+// `b` with the bytes from `from` to `to` of `part` in the font `font` of
+// `f`, or with no face when `font` is -1.
+function (own b: Build) piece(f: Fonts, part: string, from: i32, to: i32, font: i32, tag: string, size: i32): Build {
+  if (to <= from) {
+    return b;
+  }
+  let face = -1;
+  if (font >= 0) {
+    b = b.placed(f, font, tag, size);
+    face = b.last;
+  }
+  return Build { ...b, text: b.text.add(part[from:to].unwrap_or(""), face) };
+}
+
+// `b` with the bytes from `from` to `to` of `part`, which have one script.
+function (own b: Build) covered(f: Fonts, part: string, from: i32, to: i32, order: i32[], tag: string, size: i32): Build {
+  let start = from;
+  let current = -1;
+  let i = from;
+  while (i < to) {
+    let (c, width) = utf8.decode_at(part, i).unwrap_or((0xFFFD, 1));
+    let k = if (stays(f, current, c)) { current } else { font_with(f, order, c) };
+    if (k != current && i > start) {
+      b = b.piece(f, part, start, i, current, tag, size);
+      start = i;
+    }
+    current = k;
+    i += width;
+  }
+  return b.piece(f, part, start, to, current, tag, size);
+}
+
+// `b` with `part` in the fonts `order` at `size`.
+function (own b: Build) written(f: Fonts, part: string, order: i32[], size: i32): Build {
+  let clean = utf8.from_bytes_lossy(part.as_bytes());
+  for run in unicode.script_runs(clean) {
+    b = b.covered(f, clean, run.start, run.end, order, shape.script_tag(run.script), size);
+  }
+  return b;
+}
+
+// `part` with no soft hyphen.
+function unhyphenated(part: string): string {
+  if (!part.contains("\u{00AD}")) {
+    return part;
+  }
+  let b = part.as_bytes();
+  let out = buf_new(b.len());
+  let i = 0;
+  while (i < b.len()) {
+    if (i + 1 < b.len() && b[i] == 0xc2u8 && b[i + 1] == 0xadu8) {
+      i += 2;
+    } else {
+      buf_push_byte(out, b[i]);
+      i += 1;
+    }
+  }
+  let text = buf_take(out);
+  buf_free(out);
+  return text;
+}
+```
+
+## The pictures
+
+```fern
+<<pictures>>=
+// `v`, or 0 when `v` is not a number above 0.
+function positive(v: f64): f64 {
+  return if (v > 0.0 && v - v == 0.0) { v } else { 0.0 };
+}
+
+// The size of the picture `p` in CSS pixels. `natural` is the size of its
+// file. The picture is not wider than `width` and not higher than
+// `height`.
+function size_of(p: flow.Picture, natural: Size, width: f64, height: f64): Size {
+  let nw = positive(natural.width);
+  let nh = positive(natural.height);
+  let w = positive(p.width);
+  let h = positive(p.height);
+  if (w == 0.0 && h == 0.0) {
+    w = nw;
+    h = nh;
+  } else if (w == 0.0) {
+    w = if (nh > 0.0) { h * nw / nh } else { 0.0 };
+  } else if (h == 0.0) {
+    h = if (nw > 0.0) { w * nh / nw } else { 0.0 };
+  }
+  let scale = 1.0;
+  if (w > positive(width)) {
+    scale = positive(width) / w;
+  }
+  if (h * scale > positive(height)) {
+    scale = positive(height) / h;
+  }
+  return Size { width: positive(w * scale), height: positive(h * scale) };
+}
+```
+
+## The shaped text
+
+`Shaped.texts` has the text of each `Text` block and of each marker. `text_of[b]` and `marker_of[b]` are the places of the text and of the marker of the block `b`, or -1. The faces of the text `t` are `used[used_from[t]..used_from[t + 1]]`, and each is a place in `faces`.
+
+`ends[r]` is the end of the run `r` in the text of its block. The offsets of `std/typeset` are offsets in that text and not in `Flow.text`: the text of a block can lose its soft hyphens, and bytes that are not UTF-8 change.
+
+`sizes`, `ascents`, `descents` and `gaps` have the font size and the metrics of the first font of each style, in units.
+
+```fern
+<<pub struct Shaped>>=
+pub struct Shaped {
+  source: flow.Flow,
+  width: i32,
+  height: i32,
+  first_left: boolean,
+  faces: typeset.Face[],
+  texts: typeset.Prepared[],
+  text_of: i32[],
+  marker_of: i32[],
+  used: i32[],
+  used_from: i32[],
+  ends: i32[],
+  sizes: i32[],
+  ascents: i32[],
+  descents: i32[],
+  gaps: i32[],
+  widths: i32[],
+  heights: i32[],
+}
+```
+
+```fern
+<<shape>>=
+// The lists of `shape` that get one entry for each text.
+struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[] }
+
+// `t` with the text in work of `b` as its last text.
+function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
+  let made = typeset.prepare(b.text, b.faces_in_work(), o);
+  let used = t.used;
+  for k in b.local {
+    used = used.append(k);
+  }
+  return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()) };
+}
+
+function is_justified(a: flow.Align): boolean {
+  return match (a) {
+    flow.Justify => true,
+    _ => false,
+  };
+}
+
+function is_text(k: flow.Kind): boolean {
+  return match (k) {
+    flow.Text => true,
+    _ => false,
+  };
+}
+
+// 0 for `Manual`, 1 for `Automatic` and 2 for `Never`.
+function hyphens_of(h: flow.Hyphens): i32 {
+  return match (h) {
+    flow.Automatic => 1,
+    flow.Never => 2,
+    _ => 0,
+  };
+}
+
+// The options of `std/typeset` for the block `b`, whose element has the
+// language `lang`.
+function options_for(f: Fonts, b: flow.Block, lang: string): typeset.Options {
+  let o = typeset.options();
+  let patterns = if (hyphens_of(b.hyphens) == 1) { patterns_for(f, lang) } else { None };
+  return typeset.Options { ...o, justify: is_justified(b.align), patterns: patterns, direction: if (b.rtl) { bidi.RTL } else { bidi.LTR } };
+}
+
+// The style `k` of `f`, or a style with no font for a place outside the
+// list.
+function style_of(f: flow.Flow, k: i32): flow.Inline {
+  if (k >= 0 && k < f.styles.len()) {
+    return f.styles[k];
+  }
+  return flow.Inline { family: "", size: 0.0, weight: 400, italic: false, caps: false, color: css.Color { r: 0u8, g: 0u8, b: 0u8, a: 255u8 }, underline: false, strike: false, shift: 0, spacing: 0.0, wrap: true, lang: "" };
+}
+
+// The fonts of each style of `f`.
+function orders_of(fonts: Fonts, f: flow.Flow): i32[][] {
+  let out: i32[][] = [];
+  for s in f.styles {
+    out = out.append(order_of(fonts, s));
+  }
+  return out;
+}
+
+// The fonts of the style `k`, or no font for a place outside the list.
+function order_at(orders: i32[][], k: i32): i32[] {
+  return if (k >= 0 && k < orders.len()) { orders[k] } else { [] };
+}
+
+// What `shape` knows of the flow: the fonts and the size of each style,
+// and the size of each picture in units.
+struct Known { orders: i32[][], sizes: i32[], widths: i32[], heights: i32[] }
+
+// `b` with the run `r` of the block `block` after its text.
+function (own b: Build) run(fonts: Fonts, f: flow.Flow, known: Known, block: flow.Block, r: flow.Run): Build {
+  let style = style_of(f, r.style);
+  let order = order_at(known.orders, r.style);
+  let size = if (r.style >= 0 && r.style < known.sizes.len()) { known.sizes[r.style] } else { 0 };
+  if (r.picture >= 0 && r.picture < known.widths.len()) {
+    let face = -1;
+    if (order.len() > 0) {
+      b = b.placed(fonts, order[0], "DFLT", size);
+      face = b.last;
+    }
+    return Build { ...b, text: b.text.add_box(face, known.widths[r.picture], known.heights[r.picture], 0) };
+  }
+  let part = if (hyphens_of(block.hyphens) == 2) { unhyphenated(f.part(r)) } else { f.part(r) };
+  b = Build { ...b, text: b.text.spaced(units(style.spacing)).joined(!style.wrap) };
+  return b.written(fonts, part, order, size);
+}
+
+// The size in units of each picture of `f` in a column of the page `l`.
+// A picture in a block is not wider than the text of the block.
+function picture_sizes(f: flow.Flow, natural: Size[], l: Layout): Known {
+  let column: f64[] = [];
+  for _ in f.pictures {
+    column = column.append(l.width);
+  }
+  for b in f.blocks {
+    for k in b.from.max(0)..b.to.min(f.runs.len()) {
+      let p = f.runs[k].picture;
+      if (p >= 0 && p < column.len()) {
+        column = column.with(p, l.width - b.left - b.right);
+      }
+    }
+    if (b.picture >= 0 && b.picture < column.len()) {
+      column = column.with(b.picture, l.width - b.left - b.right);
+    }
+  }
+  let widths: i32[] = [];
+  let heights: i32[] = [];
+  for k in 0..f.pictures.len() {
+    let given = if (k < natural.len()) { natural[k] } else { Size { width: 0.0, height: 0.0 } };
+    let s = size_of(f.pictures[k], given, column[k], l.height);
+    widths = widths.append(units(s.width));
+    heights = heights.append(units(s.height));
+  }
+  return Known { orders: [], sizes: [], widths: widths, heights: heights };
+}
+
+// The metrics of the first font of each style of `f` in units, in a
+// `Shaped` with no text.
+function metrics_of(fonts: Fonts, f: flow.Flow, known: Known, l: Layout): Shaped {
+  let ascents: i32[] = [];
+  let descents: i32[] = [];
+  let gaps: i32[] = [];
+  for k in 0..f.styles.len() {
+    let order = known.orders[k];
+    if (order.len() == 0) {
+      ascents = ascents.append(0);
+      descents = descents.append(0);
+      gaps = gaps.append(0);
+      continue;
+    }
+    let font = fonts.fonts[order[0]];
+    let em = (font.units_per_em as i64).max(1);
+    let size = known.sizes[k] as i64;
+    ascents = ascents.append(limited(font.ascender as i64 * size / em));
+    descents = descents.append(limited(-(font.descender as i64) * size / em));
+    gaps = gaps.append(limited(font.line_gap as i64 * size / em));
+  }
+  return Shaped {
+    source: f,
+    width: units(l.width).max(0),
+    height: units(l.height).max(0),
+    first_left: l.first_left,
+    faces: [],
+    texts: [],
+    text_of: [],
+    marker_of: [],
+    used: [],
+    used_from: [0],
+    ends: [],
+    sizes: known.sizes,
+    ascents: ascents,
+    descents: descents,
+    gaps: gaps,
+    widths: known.widths,
+    heights: known.heights,
+  };
+}
+
+// What `shape` knows of `f` for the fonts `fonts` and the page `l`.
+function known_of(fonts: Fonts, f: flow.Flow, natural: Size[], l: Layout): Known {
+  let k = picture_sizes(f, natural, l);
+  let sizes: i32[] = [];
+  for s in f.styles {
+    sizes = sizes.append(units(s.size).max(0));
+  }
+  return Known { ...k, orders: orders_of(fonts, f), sizes: sizes };
+}
+
+// Can the block `k` of `f` use its text of `old`? It can when `same`
+// tells that the blocks, the runs and the styles did not change, and the
+// block has no picture in a line.
+function reusable(old: Shaped, f: flow.Flow, same: boolean, k: i32): boolean {
+  if (!same || k >= old.text_of.len() || old.text_of[k] < 0) {
+    return false;
+  }
+  let b = f.blocks[k];
+  for r in b.from.max(0)..b.to.min(f.runs.len()) {
+    if (f.runs[r].picture >= 0) {
+      return false;
+    }
+  }
+  return true;
+}
+```
+
+`shape_again` keeps the text of a block and its faces. The faces of the old result come first in the new list of faces. Thus a place in `used` of the old result is a place in the new list.
+
+```fern
+<<shape>>=
+// The state of `shape`: the faces, the texts, and the lists of the
+// result with one entry for each block or run.
+struct Work { build: Build, texts: Texts, text_of: i32[], marker_of: i32[], ends: i32[] }
+
+// `t` with the text `k` of `old` as its last text.
+function (own t: Texts) kept(old: Shaped, k: i32): Texts {
+  let used = t.used;
+  for j in old.used_from[k]..old.used_from[k + 1] {
+    used = used.append(old.used[j]);
+  }
+  return Texts { texts: t.texts.append(old.texts[k]), used: used, used_from: t.used_from.append(used.len()) };
+}
+
+// `w` with the marker of the block `k` of `f`, when it has one.
+function (own w: Work) marker(fonts: Fonts, f: flow.Flow, known: Known, k: i32): Work {
+  let b = f.blocks[k];
+  if (b.marker.len() == 0) {
+    return Work { ...w, marker_of: w.marker_of.append(-1) };
+  }
+  let size = if (b.style >= 0 && b.style < known.sizes.len()) { known.sizes[b.style] } else { 0 };
+  let build = w.build.written(fonts, b.marker, order_at(known.orders, b.style), size);
+  let o = typeset.options();
+  let texts = w.texts.with_text(build, typeset.Options { ...o, justify: false, direction: if (b.rtl) { bidi.RTL } else { bidi.LTR } });
+  return Work { ...w, build: build.cleared(), texts: texts, marker_of: w.marker_of.append(texts.texts.len() - 1) };
+}
+
+// `w` with the text of the block `k` of `f`.
+function (own w: Work) block(fonts: Fonts, f: flow.Flow, known: Known, k: i32): Work {
+  let b = f.blocks[k];
+  if (!is_text(b.kind)) {
+    return Work { ...w, text_of: w.text_of.append(-1) };
+  }
+  let build = w.build;
+  let ends = w.ends;
+  for r in b.from.max(0)..b.to.min(f.runs.len()) {
+    build = build.run(fonts, f, known, b, f.runs[r]);
+    ends = ends.with(r, build.text.text.len());
+  }
+  let texts = w.texts.with_text(build, options_for(fonts, b, style_of(f, b.style).lang));
+  return Work { ...w, build: build.cleared(), texts: texts, text_of: w.text_of.append(texts.texts.len() - 1), ends: ends };
+}
+
+// `w` with the text and the ends of the runs of the block `k`, which are
+// those of `old`.
+function (own w: Work) block_of(old: Shaped, f: flow.Flow, k: i32): Work {
+  let b = f.blocks[k];
+  let at = w.texts.texts.len();
+  let texts = w.texts.kept(old, old.text_of[k]);
+  let ends = w.ends;
+  for r in b.from.max(0)..b.to.min(f.runs.len()) {
+    ends = ends.with(r, old.ends[r]);
+  }
+  return Work { ...w, texts: texts, text_of: w.text_of.append(at), ends: ends };
+}
+
+// `w` with the marker of the block `k`, which is that of `old`.
+function (own w: Work) marker_of_old(old: Shaped, k: i32): Work {
+  if (old.marker_of[k] < 0) {
+    return Work { ...w, marker_of: w.marker_of.append(-1) };
+  }
+  let at = w.texts.texts.len();
+  let texts = w.texts.kept(old, old.marker_of[k]);
+  return Work { ...w, texts: texts, marker_of: w.marker_of.append(at) };
+}
+
+function shaped(old: Shaped, same: boolean, f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
+  let known = known_of(fonts, f, natural, l);
+  let ends: i32[] = [];
+  for _ in f.runs {
+    ends = ends.append(0);
+  }
+  let start = build();
+  if (same) {
+    start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
+  }
+  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0] }, text_of: [], marker_of: [], ends: ends };
+  for k in 0..f.blocks.len() {
+    if (reusable(old, f, same, k)) {
+      w = w.block_of(old, f, k);
+      w = w.marker_of_old(old, k);
+    } else {
+      w = w.block(fonts, f, known, k);
+      w = w.marker(fonts, f, known, k);
+    }
+  }
+  let s = metrics_of(fonts, f, known, l);
+  return Shaped { ...s, faces: w.build.faces, texts: w.texts.texts, text_of: w.text_of, marker_of: w.marker_of, used: w.texts.used, used_from: w.texts.used_from, ends: w.ends };
+}
+
+// The shaped text of the flow `f` for the fonts `fonts`. `natural[k]` is
+// the size of the file of the picture `k` of `f.pictures`. `l` is the
+// column of a page, and its width is the width that the flow got.
+pub function shape(f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
+  let none = flow.Flow { text: "", blocks: [], runs: [], styles: [], pictures: [], links: [], ids: [], places: [], below: 0.0 };
+  return shaped(metrics_of(fonts, none, Known { orders: [], sizes: [], widths: [], heights: [] }, l), false, f, fonts, natural, l);
+}
+```
+
+The faces of the old result are not in the tables of the new `Build`. A block that is shaped again makes its faces again, after the old faces. The cost is a small count of faces that are in the list two times.
+
+```fern
+<<shape>>=
+function same_style(a: flow.Inline, b: flow.Inline): boolean {
+  if (a.family != b.family || a.size != b.size || a.weight != b.weight || a.italic != b.italic) {
+    return false;
+  }
+  return a.spacing == b.spacing && a.wrap == b.wrap && a.lang == b.lang;
+}
+
+function same_run(a: flow.Run, b: flow.Run): boolean {
+  return a.from == b.from && a.to == b.to && a.style == b.style && a.picture == b.picture;
+}
+
+function same_block(a: flow.Block, b: flow.Block): boolean {
+  if (a.from != b.from || a.to != b.to || a.style != b.style || a.rtl != b.rtl || a.marker != b.marker) {
+    return false;
+  }
+  return is_text(a.kind) == is_text(b.kind) && is_justified(a.align) == is_justified(b.align) && hyphens_of(a.hyphens) == hyphens_of(b.hyphens);
+}
+
+function same_styles(a: flow.Flow, b: flow.Flow): boolean {
+  for k in 0..a.styles.len() {
+    if (!same_style(a.styles[k], b.styles[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function same_runs(a: flow.Flow, b: flow.Flow): boolean {
+  for k in 0..a.runs.len() {
+    if (!same_run(a.runs[k], b.runs[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function same_blocks(a: flow.Flow, b: flow.Flow): boolean {
+  for k in 0..a.blocks.len() {
+    if (!same_block(a.blocks[k], b.blocks[k])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Do `a` and `b` have the same text in the same blocks, runs and styles?
+// The lengths of the blocks can be different.
+function same_text(a: flow.Flow, b: flow.Flow): boolean {
+  if (a.blocks.len() != b.blocks.len() || a.runs.len() != b.runs.len() || a.styles.len() != b.styles.len() || a.text != b.text) {
+    return false;
+  }
+  return same_styles(a, b) && same_runs(a, b) && same_blocks(a, b);
+}
+
+// The shaped text of the flow `f`, as `shape` gives it. `old` is the
+// result for the same document and the same fonts, for a different size
+// of the page. The call uses the text of each block of `old` that did
+// not change.
+pub function shape_again(old: Shaped, f: flow.Flow, fonts: Fonts, natural: Size[], l: Layout): Shaped {
+  return shaped(old, same_text(old.source, f), f, fonts, natural, l);
+}
+```
+
+## The rows
+
+`pages` first makes the list of all the rows of the document, and then it puts them on pages. The lists of `Rows` have one entry for each row.
+
+`gap` is the space above the row. `flag` tells how the row starts. `GLUED` is for a row that stays on the page of the row before it. `PAGE`, `LEFT` and `RIGHT` are for a row that starts a page.
+
+```fern
+<<rows>>=
+const GLUED: i32 = 1;
+
+const PAGE: i32 = 2;
+
+const LEFT: i32 = 4;
+
+const RIGHT: i32 = 6;
+
+struct Rows {
+  block: i32[],
+  line: i32[],
+  x: i32[],
+  width: i32[],
+  up: i32[],
+  down: i32[],
+  gap: i32[],
+  flag: i32[],
+  all: typeset.Line[],
+  first: i32[],
+}
+
+function (own r: Rows) with_row(block: i32, line: i32, x: i32, width: i32, up: i32, down: i32, gap: i32, flag: i32): Rows {
+  return Rows {
+    ...r,
+    block: r.block.append(block),
+    line: r.line.append(line),
+    x: r.x.append(x),
+    width: r.width.append(width),
+    up: r.up.append(up),
+    down: r.down.append(down),
+    gap: r.gap.append(gap),
+    flag: r.flag.append(flag),
+  };
+}
+
+// How the first row of the block `b` starts.
+function start_of(b: flow.Block): i32 {
+  return match (b.before) {
+    flow.Avoid => GLUED,
+    flow.Page => PAGE,
+    flow.LeftPage => LEFT,
+    flow.RightPage => RIGHT,
+    _ => 0,
+  };
+}
+```
+
+The height of a line is that of CSS. Each text of the line has a height: the leading of the block for the font size of the text. The space that the font does not fill goes above and below the text in two equal parts. The line is as high as the highest part above the baseline and the lowest part below it. The font of the block element is always one of the parts.
+
+```fern
+<<rows>>=
+// The space above and below the baseline for text of the style `k` in a
+// block with the leading `leading`.
+function (s: Shaped) reach(k: i32, leading: flow.Leading): (i32, i32) {
+  if (k < 0 || k >= s.sizes.len()) {
+    return (0, 0);
+  }
+  let filled = s.ascents[k] as i64 + s.descents[k] as i64;
+  let height = match (leading) {
+    flow.Times(by) => units(by * (s.sizes[k] as f64) / 64.0) as i64,
+    flow.Pixels(by) => units(by) as i64,
+    _ => filled + s.gaps[k] as i64,
+  };
+  let up = s.ascents[k] as i64 + (height.max(0) - filled) / 2;
+  return (limited(up), limited(height.max(0) - up));
+}
+
+// The first run from `from` to `to - 1` that ends after the byte `at` of
+// the text of its block, or `to - 1`.
+function (s: Shaped) run_at(from: i32, to: i32, at: i32): i32 {
+  let lo = from;
+  let hi = to - 1;
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (s.ends[mid] > at) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return lo;
+}
+
+// The space above and below the baseline of the line `l` of the block
+// `b`.
+function (s: Shaped) height_of(b: flow.Block, l: typeset.Line): (i32, i32) {
+  let (up, down) = s.reach(b.style, b.leading);
+  let from = b.from.max(0);
+  let to = b.to.min(s.source.runs.len());
+  if (to <= from || l.to <= l.from) {
+    return (up, down);
+  }
+  for k in s.run_at(from, to, l.from)..to {
+    let r = s.source.runs[k];
+    if (r.picture >= 0 && r.picture < s.heights.len()) {
+      up = up.max(s.heights[r.picture]);
+    } else {
+      let (a, d) = s.reach(r.style, b.leading);
+      up = up.max(a);
+      down = down.max(d);
+    }
+    if (s.ends[k] >= l.to) {
+      break;
+    }
+  }
+  return (up, down);
+}
+```
+
+A line starts at the left edge of its block, and the alignment of the block moves it. The first line is shorter by the indent.
+
+```fern
+<<rows>>=
+// 0 for a block whose lines start at the left, 1 for lines in the middle
+// and 2 for lines that end at the right.
+function side_of(b: flow.Block): i32 {
+  return match (b.align) {
+    flow.Left => 0,
+    flow.Center => 1,
+    flow.Right => 2,
+    flow.End => if (b.rtl) { 0 } else { 2 },
+    _ => if (b.rtl) { 2 } else { 0 },
+  };
+}
+
+// The left end of a row of `width` units in a place of `room` units that
+// starts at `from`.
+function moved(from: i32, room: i32, width: i32, side: i32, rtl: boolean): i32 {
+  let free = room as i64 - width as i64;
+  if (side == 0) {
+    return from;
+  }
+  if (side == 1) {
+    return limited(from as i64 + free.max(0) / 2);
+  }
+  return limited(from as i64 + (if (rtl) { free } else { free.max(0) }));
+}
+
+// The place of the lines of a block: the left edge, the room of a line
+// and of the first line, and the side of the lines.
+struct Column { left: i32, room: i32, short: i32, side: i32, rtl: boolean }
+
+function (s: Shaped) column_of(b: flow.Block): Column {
+  let left = units(b.left);
+  let room = (s.width as i64 - left as i64 - units(b.right) as i64).max(0) as i32;
+  let short = (room as i64 - units(b.indent) as i64).max(0) as i32;
+  return Column { left: left, room: room, short: short, side: side_of(b), rtl: b.rtl };
+}
+
+// The left end of the line `j` of the width `width` in the column `c` of
+// a block with the indent `indent`.
+function (c: Column) start_of_line(j: i32, width: i32, indent: i32): i32 {
+  if (j > 0) {
+    return moved(c.left, c.room, width, c.side, c.rtl);
+  }
+  let from = if (c.rtl) { c.left } else { limited(c.left as i64 + indent as i64) };
+  return moved(from, c.short, width, c.side, c.rtl);
+}
+
+// Does the line `j` of the `count` lines of the block `b` stay on the
+// page of the line before it?
+function glued(b: flow.Block, j: i32, count: i32): boolean {
+  return j > 0 && (b.whole || j < b.orphans.max(1) || count - j < b.widows.max(1));
+}
+
+// `r` with the rows of the `Text` block `k`.
+function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
+  let b = s.source.blocks[k];
+  let c = s.column_of(b);
+  let lines = s.texts[s.text_of[k]].lines([c.short, c.room]);
+  let count = lines.len();
+  if (count == 0) {
+    if (s.marker_of[k] < 0) {
+      return r;
+    }
+    let (up, down) = s.reach(b.style, b.leading);
+    return r.with_row(k, -1, c.left, 0, up, down, units(b.above), start_of(b));
+  }
+  let all = r.all;
+  for j in 0..count {
+    let l = lines[j];
+    let (up, down) = s.height_of(b, l);
+    let flag = if (j == 0) { start_of(b) } else if (glued(b, j, count)) { GLUED } else { 0 };
+    r = r.with_row(k, j, c.start_of_line(j, l.width, units(b.indent)), l.width, up, down, if (j == 0) { units(b.above) } else { 0 }, flag);
+    all = all.append(l);
+  }
+  return Rows { ...r, all: all };
+}
+
+// `r` with the row of the block `k`, which is a picture or a rule.
+function (own r: Rows) with_box(s: Shaped, k: i32): Rows {
+  let b = s.source.blocks[k];
+  let c = s.column_of(b);
+  if (b.picture < 0 || b.picture >= s.widths.len()) {
+    return r.with_row(k, -1, c.left, c.room, 0, 0, units(b.above), start_of(b));
+  }
+  let width = s.widths[b.picture];
+  return r.with_row(k, -1, moved(c.left, c.room, width, c.side, false), width, s.heights[b.picture], 0, units(b.above), start_of(b));
+}
+
+// The rows of the document of `s`. `first[k]` is the place in `all` of
+// the first line of the block `k`.
+function rows_of(s: Shaped): Rows {
+  let r = Rows { block: [], line: [], x: [], width: [], up: [], down: [], gap: [], flag: [], all: [], first: [] };
+  for k in 0..s.source.blocks.len() {
+    r = Rows { ...r, first: r.first.append(r.all.len()) };
+    r = if (s.text_of[k] >= 0) { r.with_lines(s, k) } else { r.with_box(s, k) };
+  }
+  return r;
+}
+```
+
+## The pages
+
+`Fill` is the state of the second step. `y` is the top of the next row on the page. `kept` tells that the page starts where the document asks for it, and thus that the space above its first row stays.
+
+A chunk is a sequence of rows in which each row but the first is `GLUED`. A chunk goes on one page. The chunk that does not fit starts a page.
+
+```fern
+<<pub struct Pages>>=
+// The rows of the pages of a document. The rows of the page `k` are the
+// rows `starts[k]` to `starts[k + 1] - 1`. The other lists have one entry
+// for each row. `lines` has the lines of each block, and `first[b]` is
+// the place of the first line of the block `b`.
+pub struct Pages {
+  starts: i32[],
+  block: i32[],
+  line: i32[],
+  x: i32[],
+  y: i32[],
+  width: i32[],
+  height: i32[],
+  base: i32[],
+  lines: typeset.Line[],
+  first: i32[],
+}
+
+// One row of a page: a line of text, a picture or a rule. The lengths
+// are in units. `line` is the number of the line in its block, or -1.
+pub struct Row { block: i32, line: i32, x: i32, y: i32, width: i32, height: i32, base: i32 }
+
+// A place in a book: a block, and a byte of `Flow.text` in the block, or
+// -1 for a block with no text.
+pub struct Place { block: i32, at: i32 }
+```
+
+```fern
+<<fill>>=
+struct Fill { starts: i32[], y: i32[], count: i32, top: i64, kept: boolean }
+
+// Has the page that is in work no row?
+function (f: Fill) empty(): boolean {
+  return f.starts[f.starts.len() - 1] == f.count;
+}
+
+// `f` with a new page.
+function (own f: Fill) turned(kept: boolean): Fill {
+  return Fill { ...f, starts: f.starts.append(f.count), top: 0, kept: kept };
+}
+
+// `f` at the start of a page for a row that starts with `flag`. `left`
+// tells that the page 0 is a left page.
+function (own f: Fill) started(flag: i32, left: boolean): Fill {
+  if (flag < PAGE) {
+    return f;
+  }
+  if (!f.empty()) {
+    f = f.turned(true);
+  }
+  f = Fill { ...f, kept: true };
+  let odd = (f.starts.len() - 1) % 2 == 1;
+  let is_left = odd != left;
+  if (flag == LEFT && !is_left || flag == RIGHT && is_left) {
+    f = f.turned(true);
+  }
+  return f;
+}
+
+// `f` with the row `k` of `r` after a space of `gap`.
+function (own f: Fill) put(r: Rows, k: i32, gap: i32): Fill {
+  let y = (f.top + gap as i64).max(0);
+  return Fill { ...f, y: f.y.append(limited(y)), count: f.count + 1, top: y + r.up[k] as i64 + r.down[k] as i64 };
+}
+
+// The end of the chunk that starts at the row `from` of `r`.
+function chunk_end(r: Rows, from: i32): i32 {
+  let to = from + 1;
+  while (to < r.flag.len() && r.flag[to] == GLUED) {
+    to += 1;
+  }
+  return to;
+}
+
+// The top of the row after the rows `from` to `to - 1` of `r`, when the
+// first of them goes below `top` after a space of `gap`.
+function end_of(r: Rows, from: i32, to: i32, top: i64, gap: i32): i64 {
+  let y = top;
+  for k in from..to {
+    let above = if (k == from) { gap } else { r.gap[k] };
+    y = (y + above as i64).max(0) + r.up[k] as i64 + r.down[k] as i64;
+  }
+  return y;
+}
+
+// The space above the first row of a page, for rows that are `need`
+// high and start with the space `gap`. A page of the height `height`
+// that starts where the document asks for it keeps the space, but not
+// more than its free space.
+function (f: Fill) lead(gap: i32, need: i64, height: i32): i32 {
+  if (!f.kept) {
+    return 0;
+  }
+  return limited((gap as i64).min((height as i64 - need).max(0)));
+}
+
+// `f` with the rows `from` to `to - 1` of `r`, each on the page where it
+// fits.
+function (own f: Fill) put_each(r: Rows, from: i32, to: i32, height: i32): Fill {
+  for k in from..to {
+    if (!f.empty() && end_of(r, k, k + 1, f.top, r.gap[k]) > height as i64) {
+      f = f.turned(false);
+    }
+    let gap = if (f.empty()) { f.lead(r.gap[k], end_of(r, k, k + 1, 0, 0), height) } else { r.gap[k] };
+    f = f.put(r, k, gap);
+  }
+  return f;
+}
+
+// `f` with the chunk of the rows `from` to `to - 1` of `r`.
+function (own f: Fill) put_chunk(r: Rows, from: i32, to: i32, height: i32): Fill {
+  if (!f.empty() && end_of(r, from, to, f.top, r.gap[from]) > height as i64) {
+    f = f.turned(false);
+  }
+  if (!f.empty()) {
+    for k in from..to {
+      f = f.put(r, k, r.gap[k]);
+    }
+    return f;
+  }
+  let need = end_of(r, from, to, 0, 0);
+  if (need > height as i64) {
+    return f.put_each(r, from, to, height);
+  }
+  let gap = f.lead(r.gap[from], need, height);
+  f = f.put(r, from, gap);
+  for k in from + 1..to {
+    f = f.put(r, k, r.gap[k]);
+  }
+  return f;
+}
+
+// The pages of the document of `s`.
+pub function (s: Shaped) pages(): Pages {
+  let r = rows_of(s);
+  let f = Fill { starts: [0], y: [], count: 0, top: 0, kept: true };
+  let from = 0;
+  while (from < r.block.len()) {
+    let to = chunk_end(r, from);
+    f = f.started(r.flag[from], s.first_left);
+    f = f.put_chunk(r, from, to, s.height);
+    from = to;
+  }
+  let height: i32[] = [];
+  for k in 0..r.block.len() {
+    height = height.append(limited(r.up[k] as i64 + r.down[k] as i64));
+  }
+  return Pages { starts: f.starts.append(f.count), block: r.block, line: r.line, x: r.x, y: f.y, width: r.width, height: height, base: r.up, lines: r.all, first: r.first };
+}
+```
+
+## What a program reads
+
+```fern
+<<readers>>=
+// The count of the pages.
+pub function (p: Pages) count(): i32 {
+  return p.starts.len() - 1;
+}
+
+// The row `k` of all the rows.
+pub function (p: Pages) row(k: i32): Row {
+  return Row { block: p.block[k], line: p.line[k], x: p.x[k], y: p.y[k], width: p.width[k], height: p.height[k], base: p.base[k] };
+}
+
+// The rows of the page `k`, or no row for a page that is not there.
+pub function (p: Pages) rows(k: i32): Row[] {
+  let out: Row[] = [];
+  if (k < 0 || k >= p.count()) {
+    return out;
+  }
+  for j in p.starts[k]..p.starts[k + 1] {
+    out = out.append(p.row(j));
+  }
+  return out;
+}
+
+// The page of the row `row`.
+function (p: Pages) page_of_row(row: i32): i32 {
+  let lo = 0;
+  let hi = p.count() - 1;
+  while (lo < hi) {
+    let mid = lo + (hi - lo + 1) / 2;
+    if (p.starts[mid] <= row) {
+      lo = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return lo;
+}
+
+// The first row of the block `block` or of a block after it, or the
+// count of the rows.
+function (p: Pages) row_of(block: i32): i32 {
+  let lo = 0;
+  let hi = p.block.len();
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (p.block[mid] >= block) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
+    }
+  }
+  return lo;
+}
+
+// The page of the first row of the block `block`. A block with no row
+// gives the page of the next row, and a block after the last row gives
+// the last page.
+pub function (p: Pages) page_of(block: i32): i32 {
+  return p.page_of_row(p.row_of(block).min(p.block.len() - 1).max(0));
+}
+
+// The byte of `Flow.text` for the byte `at` of the text of the block
+// `block`.
+function (s: Shaped) byte_of(block: i32, at: i32): i32 {
+  let b = s.source.blocks[block];
+  let from = b.from.max(0);
+  let to = b.to.min(s.source.runs.len());
+  if (to <= from) {
+    return -1;
+  }
+  let k = s.run_at(from, to, at);
+  let start = if (k > from) { s.ends[k - 1] } else { 0 };
+  let r = s.source.runs[k];
+  return (r.from + (at - start).max(0)).min(r.to);
+}
+
+// The place of the first row of the page `k`, or of the first row after
+// it. A page after the last row gives the place after the last block.
+pub function (s: Shaped) place(p: Pages, k: i32): Place {
+  let row = if (k < 0) { 0 } else if (k >= p.count()) { p.block.len() } else { p.starts[k] };
+  if (row >= p.block.len()) {
+    return Place { block: s.source.blocks.len(), at: -1 };
+  }
+  let block = p.block[row];
+  if (p.line[row] < 0 || s.text_of[block] < 0) {
+    return Place { block: block, at: -1 };
+  }
+  return Place { block: block, at: s.byte_of(block, p.lines[p.first[block] + p.line[row]].from) };
+}
+
+// The byte of the text of the block `block` for the byte `at` of
+// `Flow.text`.
+function (s: Shaped) byte_in(block: i32, at: i32): i32 {
+  let b = s.source.blocks[block];
+  let from = b.from.max(0);
+  let to = b.to.min(s.source.runs.len());
+  if (to <= from) {
+    return 0;
+  }
+  let k = from;
+  let hi = to - 1;
+  while (k < hi) {
+    let mid = k + (hi - k) / 2;
+    if (s.source.runs[mid].to <= at) {
+      k = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  let start = if (k > from) { s.ends[k - 1] } else { 0 };
+  return (start + (at - s.source.runs[k].from).max(0)).min(s.ends[k]);
+}
+
+// The page of the place `at`.
+pub function (s: Shaped) page_at(p: Pages, at: Place): i32 {
+  let row = p.row_of(at.block);
+  if (row >= p.block.len() || p.block[row] != at.block || at.at < 0 || p.line[row] < 0) {
+    return p.page_of(at.block);
+  }
+  let byte = s.byte_in(at.block, at.at);
+  let first = p.first[at.block];
+  let hi = p.row_of(at.block + 1) - 1;
+  while (row < hi) {
+    let mid = row + (hi - row + 1) / 2;
+    if (p.lines[first + p.line[mid]].from <= byte) {
+      row = mid;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return p.page_of_row(row);
+}
+```
+
+The rows of a block are in the order of its lines, and the runs of a block are in the order of the text. Thus `page_at` finds the run and the row with two searches that divide their range in half at each step.
+
+## The ink
+
+```fern
+<<ink>>=
+// The glyphs of a row. `faces[k]` is a place in `Shaped.faces`, or -1.
+// `glyphs[k]` is a glyph of the font of the face, or a negative number
+// for a picture: -1 is the picture 0 of `Flow.pictures`. `xs[k]` and
+// `ys[k]` are the place of the origin of the glyph on the page, and the
+// origin of a picture is its lower left corner. `runs[k]` is a place in
+// `Flow.runs`, or -1 for a glyph of the marker of a list item.
+pub struct Ink { faces: i32[], glyphs: i32[], xs: i32[], ys: i32[], runs: i32[] }
+
+// A part of a row with one run. `from` and `to` are its left end and its
+// right end on the page.
+pub struct Span { run: i32, from: i32, to: i32 }
+
+function (own i: Ink) with_glyph(face: i32, glyph: i32, x: i32, y: i32, run: i32): Ink {
+  return Ink { faces: i.faces.append(face), glyphs: i.glyphs.append(glyph), xs: i.xs.append(x), ys: i.ys.append(y), runs: i.runs.append(run) };
+}
+
+// The face of `s.faces` for the face `face` of the text `t`.
+function (s: Shaped) face_of(t: i32, face: i32): i32 {
+  let k = s.used_from[t] + face;
+  return if (face >= 0 && k < s.used_from[t + 1]) { s.used[k] } else { -1 };
+}
+
+// How far text of the style `k` goes up from the baseline.
+function (s: Shaped) rise(k: i32): i32 {
+  if (k < 0 || k >= s.source.styles.len()) {
+    return 0;
+  }
+  let shift = s.source.styles[k].shift as i64;
+  let by = if (shift > 0) { shift * 2 * (s.sizes[k] as i64) / 5 } else { shift * (s.sizes[k] as i64) / 5 };
+  return limited(by);
+}
+
+// `i` with the marker of the block `block`, which ends a quarter of its
+// font size before the edge of the text of the block. `base` is the
+// baseline of the row.
+function (s: Shaped) with_marker(own i: Ink, block: i32, base: i32): Ink {
+  let t = s.marker_of[block];
+  if (t < 0) {
+    return i;
+  }
+  let lines = s.texts[t].lines([LIMIT]);
+  if (lines.len() == 0) {
+    return i;
+  }
+  let b = s.source.blocks[block];
+  let g = s.texts[t].glyphs(lines[0]);
+  let space = if (b.style >= 0 && b.style < s.sizes.len()) { s.sizes[b.style] as i64 / 4 } else { 0 };
+  let from = if (b.rtl) { s.width as i64 - units(b.right) as i64 + space } else { units(b.left) as i64 - space - lines[0].width as i64 };
+  for k in 0..g.glyphs.len() {
+    i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], limited(from + g.xs[k] as i64), limited(base as i64 - g.ys[k] as i64), -1);
+  }
+  return i;
+}
+
+// The glyphs of the row `row` of all the rows of `p`.
+pub function (s: Shaped) ink(p: Pages, row: i32): Ink {
+  let i = Ink { faces: [], glyphs: [], xs: [], ys: [], runs: [] };
+  if (row < 0 || row >= p.block.len()) {
+    return i;
+  }
+  let block = p.block[row];
+  let t = s.text_of[block];
+  if (t < 0) {
+    return i;
+  }
+  let base = limited(p.y[row] as i64 + p.base[row] as i64);
+  if (p.line[row] <= 0) {
+    i = s.with_marker(i, block, base);
+  }
+  if (p.line[row] < 0) {
+    return i;
+  }
+  let b = s.source.blocks[block];
+  let g = s.texts[t].glyphs(p.lines[p.first[block] + p.line[row]]);
+  for k in 0..g.glyphs.len() {
+    let run = s.run_at(b.from.max(0), b.to.min(s.source.runs.len()), g.offsets[k]);
+    let r = s.source.runs[run];
+    let x = limited(p.x[row] as i64 + g.xs[k] as i64);
+    if (g.glyphs[k] < 0) {
+      i = i.with_glyph(-1, -1 - r.picture, x, base, run);
+    } else {
+      i = i.with_glyph(s.face_of(t, g.faces[k]), g.glyphs[k], x, limited(base as i64 - g.ys[k] as i64 - s.rise(r.style) as i64), run);
+    }
+  }
+  return i;
+}
+
+// The right end of the glyph `k` of `i`.
+function (s: Shaped) right_of(i: Ink, k: i32): i32 {
+  let g = i.glyphs[k];
+  if (g < 0) {
+    return limited(i.xs[k] as i64 + (if (-1 - g < s.widths.len()) { s.widths[-1 - g] } else { 0 }) as i64);
+  }
+  if (i.faces[k] < 0) {
+    return i.xs[k];
+  }
+  let face = s.faces[i.faces[k]];
+  let font = face.shaper.font;
+  return limited(i.xs[k] as i64 + font.advance(g) as i64 * (face.size as i64) / (font.units_per_em as i64).max(1));
+}
+
+// The parts of the row `row` of all the rows of `p` that have one run
+// each, from left to right. A part starts at its first glyph and ends
+// at the end of its last glyph. The marker of a list item is in no part.
+pub function (s: Shaped) spans(p: Pages, row: i32): Span[] {
+  let i = s.ink(p, row);
+  let out: Span[] = [];
+  let start = -1;
+  let last = -1;
+  for k in 0..i.runs.len() {
+    if (i.runs[k] < 0) {
+      continue;
+    }
+    if (start >= 0 && i.runs[k] != i.runs[start]) {
+      out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+      start = -1;
+    }
+    if (start < 0) {
+      start = k;
+    }
+    last = k;
+  }
+  if (start >= 0) {
+    out = out.append(Span { run: i.runs[start], from: i.xs[start], to: s.right_of(i, last).max(i.xs[start]) });
+  }
+  return out;
+}
+```
+
+## The module
+
+```fern
+<<*>>=
+// This module puts the blocks of a content document of a book on pages.
+import "std/bidi";
+import "std/css";
+import "std/epub/flow";
+import "std/hyphen";
+import "std/i32";
+import "std/i64";
+import "std/option";
+import "std/shape";
+import "std/string";
+import "std/truetype";
+import "std/typeset";
+import "std/unicode";
+import "std/utf8";
+
+<<units>>
+<<fonts>>
+<<families>>
+<<tables>>
+<<the build>>
+<<the text of a block>>
+<<pictures>>
+<<pub struct Shaped>>
+<<shape>>
+<<rows>>
+<<pub struct Pages>>
+<<fill>>
+<<readers>>
+<<ink>>
+```

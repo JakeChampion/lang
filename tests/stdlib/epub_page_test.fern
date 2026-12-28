@@ -1,0 +1,511 @@
+// Tests of std/epub/page: the fonts of a text, the lines and the rows of
+// a block, the pages of a document and the rules that move the end of a
+// page, the glyphs of a row, and the places in a book.
+import "std/css";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/fuzz";
+import "std/option";
+import "std/result";
+import "std/string";
+import "std/test";
+import "std/xml";
+import "./page_checks";
+import "./typeset_vectors";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+const HEAD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>t</title></head><body>";
+
+const TAIL: string = "</body></html>";
+
+// The flow of a document with the body `body` in a column of `width` CSS
+// pixels. The text has a font size of 20 CSS pixels.
+function flow_of(sheet: string, body: string, width: f64): Option[flow.Flow] {
+  let Ok(d) = xml.parse(HEAD + body + TAIL) else {
+    return None;
+  };
+  let st = css.styler(css.screen(width, 600.0)).add(flow.sheet(), css.Agent).add(css.parse("body{margin:0;font-size:20px;font-family:plain}" + sheet), css.Author);
+  return Some(flow.flow(d, st.style(d), flow.options(width)));
+}
+
+function shaped_of(sheet: string, body: string, width: f64, height: f64): Option[page.Shaped] {
+  let Some(f) = flow_of(sheet, body, width) else {
+    return None;
+  };
+  return Some(page.shape(f, page_checks.fonts(), [], page.layout(width, height)));
+}
+
+function pages_of(sheet: string, body: string, width: f64, height: f64): string {
+  let Some(s) = shaped_of(sheet, body, width, height) else {
+    return "no document";
+  };
+  return page_checks.shown(s.pages());
+}
+
+// The rows of `p` with only the block and the top of each row.
+function tops(p: page.Pages): string {
+  let out = "";
+  for k in 0..p.count() {
+    out += "{";
+    for r in p.rows(k) {
+      out += r.block.to_string() + "." + r.line.to_string() + "@" + page_checks.px(r.y) + " ";
+    }
+    out += "}";
+  }
+  return out;
+}
+
+function tops_of(sheet: string, body: string, height: f64): string {
+  let Some(s) = shaped_of("p{margin:0}" + sheet, body, 100.0, height) else {
+    return "no document";
+  };
+  return tops(s.pages());
+}
+
+// The glyphs of the row `row` of a document in a column of 400 CSS
+// pixels, with the fonts `fonts`.
+function ink_in(fonts: page.Fonts, sheet: string, body: string, row: i32): string {
+  let Some(f) = flow_of("p{margin:0}" + sheet, body, 400.0) else {
+    return "no document";
+  };
+  let s = page.shape(f, fonts, [], page.layout(400.0, 400.0));
+  return page_checks.inked(s, s.pages(), row);
+}
+
+function ink_of(sheet: string, body: string, row: i32): string {
+  return ink_in(page_checks.fonts(), sheet, body, row);
+}
+
+const WORDS: string = "<p>aaaa bbbb cccc dddd</p>";
+
+function test_lines(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(pages_of("", WORDS, 100.0, 200.0), "{0.0 0,20 85x20^16;0.1 0,40 85x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-align:center}", "<p>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 7.5,0 85x20^16;0.1 40,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-align:right}", "<p>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 15,0 85x20^16;0.1 80,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-indent:10px}", "<p>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 10,0 85x20^16;0.1 0,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-indent:20px}", "<p>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 20,0 40x20^16;0.1 0,20 65x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p dir='rtl'>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 15,0 85x20^16;0.1 80,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-indent:10px}", "<p dir='rtl'>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 5,0 85x20^16;0.1 80,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0 10px 0 20px}", WORDS, 100.0, 200.0), "{0.0 20,0 40x20^16;0.1 20,20 40x20^16;0.2 20,40 40x20^16;0.3 20,60 40x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;text-align:justify}", "<p>aaaa bbbb cc</p>", 100.0, 200.0), "{0.0 0,0 100x20^16;0.1 0,20 20x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p>aa<br/>bb</p><hr/><p>cc</p>", 100.0, 200.0), "{0.0 0,0 20x20^16;0.1 0,20 20x20^16;1.-1 0,50 100x0^0;2.0 0,60 20x20^16;}"),
+  ]);
+}
+
+function test_heights(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(pages_of("p{margin:0;line-height:2}", "<p>aa</p>", 100.0, 200.0), "{0.0 0,0 20x40^26;}"),
+    test.assert_eq(pages_of("p{margin:0;line-height:30px}", "<p>aa</p>", 100.0, 200.0), "{0.0 0,0 20x30^21;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p>aa <span style='font-size:40px'>b</span></p>", 100.0, 200.0), "{0.0 0,0 45x40^32;}"),
+    test.assert_eq(pages_of("p{margin:0;line-height:1}", "<p>aa <span style='font-size:40px'>b</span></p>", 100.0, 200.0), "{0.0 0,0 45x40^32;}"),
+    test.assert_eq(pages_of("p{margin:0;line-height:3}", "<p>aa <span style='font-size:40px'>b</span> aaaaaaaa</p>", 100.0, 400.0), "{0.0 0,0 45x120^72;0.1 0,120 80x60^36;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p>aa <span style='font-family:rich'>b</span></p>", 100.0, 200.0), "{0.0 0,0 35x24^19;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p>aa <img src='a' width='30' height='50'/></p>", 100.0, 200.0), "{0.0 0,0 55x54^50;}"),
+    test.assert_eq(pages_of("p{margin:0;line-height:0}", "<p>aa bbbbbbbbb</p>", 100.0, 200.0), "{0.0 0,0 20x0^6;0.1 0,0 90x0^6;}"),
+  ]);
+}
+
+// `count` paragraphs of one line.
+function ps(count: i32): string {
+  let out = "";
+  for _ in 0..count {
+    out += "<p>a</p>";
+  }
+  return out;
+}
+
+// A paragraph of four lines in a column of 100 CSS pixels.
+const LONG: string = "<p class='long'>aaaa bbbb cccc dddd eeee ffff gggg hhhh</p>";
+
+function test_fill(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(tops_of("", ps(7), 100.0), "{0.0@0 1.0@20 2.0@40 3.0@60 4.0@80 }{5.0@0 6.0@20 }"),
+    test.assert_eq(tops_of("p{margin:10px 0}", ps(5), 100.0), "{0.0@10 1.0@40 2.0@70 }{3.0@0 4.0@30 }"),
+    test.assert_eq(tops_of("p{margin:10px 0}", ps(2), 30.0), "{0.0@10 }{1.0@0 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='margin-top:-30px'>b</p><p>c</p>", 100.0), "{0.0@0 1.0@0 2.0@20 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='font-size:200px'>b</p><p>c</p>", 100.0), "{0.0@0 }{1.0@0 }{2.0@0 }"),
+    test.assert_eq(tops_of("", ps(3), 0.0), "{0.0@0 }{1.0@0 }{2.0@0 }"),
+    test.assert_eq(tops_of("", "", 100.0), "{}"),
+    test.assert_eq(tops_of("", "<p>a</p><div style='height:500px'></div><p>b</p>", 100.0), "{0.0@0 }{1.0@0 }"),
+  ]);
+}
+
+function test_forced(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(tops_of("p{margin:10px 0}", "<p>a</p><p style='break-before:page'>b</p><p>c</p>", 100.0), "{0.0@10 }{1.0@10 2.0@40 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='page-break-before:always'>b</p>", 100.0), "{0.0@0 }{1.0@0 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='break-before:right'>b</p>", 100.0), "{0.0@0 }{}{1.0@0 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='break-before:left'>b</p>", 100.0), "{0.0@0 }{1.0@0 }"),
+    test.assert_eq(tops_of("", "<p style='break-before:page'>a</p>", 100.0), "{0.0@0 }"),
+    test.assert_eq(tops_of("", "<p style='break-before:left'>a</p>", 100.0), "{}{0.0@0 }"),
+    test.assert_eq(tops_of("", "<p style='break-before:right'>a</p>", 100.0), "{0.0@0 }"),
+    test.assert_eq(tops_of("", "<p style='break-after:page'>a</p><p>b</p>", 100.0), "{0.0@0 }{1.0@0 }"),
+    test.assert_eq(tops_of("", "<p>a</p><p style='break-before:page;margin-top:500px'>b</p>", 100.0), "{0.0@0 }{1.0@80 }"),
+  ]);
+}
+
+function test_kept(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(tops_of("", ps(4) + "<p style='break-after:avoid'>h</p><p>b</p>", 100.0), "{0.0@0 1.0@20 2.0@40 3.0@60 }{4.0@0 5.0@20 }"),
+    test.assert_eq(tops_of("p{break-after:avoid}", ps(7), 100.0), "{0.0@0 1.0@20 2.0@40 3.0@60 4.0@80 }{5.0@0 6.0@20 }"),
+    test.assert_eq(tops_of("", ps(4) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 3.0@60 }{4.0@0 4.1@20 4.2@40 4.3@60 }"),
+    test.assert_eq(tops_of("", ps(3) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 3.0@60 3.1@80 }{3.2@0 3.3@20 }"),
+    test.assert_eq(tops_of("", ps(2) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 2.1@60 }{2.2@0 2.3@20 }"),
+    test.assert_eq(tops_of(".long{orphans:1;widows:1}", ps(2) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 2.1@60 2.2@80 }{2.3@0 }"),
+    test.assert_eq(tops_of(".long{orphans:3}", ps(3) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 }{3.0@0 3.1@20 3.2@40 3.3@60 }"),
+    test.assert_eq(tops_of("", ps(3) + "<p>aaaa bbbb cccc dddd eeee</p>", 100.0), "{0.0@0 1.0@20 2.0@40 }{3.0@0 3.1@20 3.2@40 }"),
+    test.assert_eq(tops_of(".long{break-inside:avoid}", ps(3) + LONG, 100.0), "{0.0@0 1.0@20 2.0@40 }{3.0@0 3.1@20 3.2@40 3.3@60 }"),
+    test.assert_eq(tops_of(".long{break-inside:avoid}", ps(1) + LONG + LONG, 100.0), "{0.0@0 1.0@20 1.1@40 1.2@60 1.3@80 }{2.0@0 2.1@20 2.2@40 2.3@60 }"),
+    test.assert_eq(tops_of("div{break-inside:avoid}", ps(3) + "<div><p>b</p><p>c</p><p>d</p></div>", 100.0), "{0.0@0 1.0@20 2.0@40 }{3.0@0 4.0@20 5.0@40 }"),
+  ]);
+}
+
+// The family `w` has the plain font with the weight 300 and the rich
+// font with the weight 700. The family `i` has the plain font, and the
+// rich font as its italic font.
+function weighted(): page.Fonts {
+  let f = page.fonts();
+  let Some(plain) = page_checks.font_of(typeset_vectors.plain_font()) else {
+    return f;
+  };
+  let Some(rich) = page_checks.font_of(typeset_vectors.rich_font()) else {
+    return f;
+  };
+  return f.add("w", 300, false, plain).add("w", 700, false, rich).add("i", 400, false, plain).add("I", 400, true, rich);
+}
+
+function test_families(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ink_of("", "<p>ab</p>", 0), "p0,16 p10,16 "),
+    test.assert_eq(ink_of("p{font-family:rich}", "<p>ab</p>", 0), "r0,19 r10,19 "),
+    test.assert_eq(ink_of("p{font-family:nothing, rich}", "<p>ab</p>", 0), "r0,19 r10,19 "),
+    test.assert_eq(ink_of("p{font-family:nothing}", "<p>ab</p>", 0), "p0,16 p10,16 "),
+    test.assert_eq(ink_of("p{font-family:serif, rich}", "<p>ab</p>", 0), "p0,16 p10,16 "),
+    test.assert_eq(ink_of("p{font-family:'Rich'}", "<p>ab</p>", 0), "r0,19 r10,19 "),
+    test.assert_eq(ink_of("p{font-family: \"RICH\" , plain}", "<p>ab</p>", 0), "r0,19 r10,19 "),
+    test.assert_eq(ink_of("p{font-family:rich}", "<p>aאb</p>", 0), "r0,19 p10,19 r22,19 "),
+    test.assert_eq(ink_in(page.fonts(), "", "<p>ab</p>", 0), ""),
+  ]);
+}
+
+function test_weights(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ink_in(weighted(), "p{font-family:w}", "<p>a</p>", 0), "p0,16 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w;font-weight:bold}", "<p>a</p>", 0), "r0,19 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w;font-weight:500}", "<p>a</p>", 0), "p0,16 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w;font-weight:600}", "<p>a</p>", 0), "r0,19 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w;font-weight:100}", "<p>a</p>", 0), "p0,16 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w;font-weight:900}", "<p>a</p>", 0), "r0,19 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:i}", "<p>a<i>b</i>c</p>", 0), "p0,19 r10,19 p20,19 "),
+    test.assert_eq(ink_in(weighted(), "p{font-family:w}", "<p>a<i>b</i><b><i>c</i></b></p>", 0), "p0,19 p10,19 r20,19 "),
+  ]);
+}
+
+function test_ink(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(ink_of("", "<p>ab c</p>", 0), "p0,16 p10,16 p25,16 "),
+    test.assert_eq(ink_of("p{letter-spacing:2px}", "<p>ab</p>", 0), "p0,16 p12,16 "),
+    test.assert_eq(ink_of("", "<ol><li>ab</li></ol>", 0), "mp20,36 mp30,36 p40,36 p50,36 "),
+    test.assert_eq(ink_of("", "<ol><li></li><li>b</li></ol>", 0), "mp20,36 mp30,36 "),
+    test.assert_eq(ink_of("", "<ol><li></li><li>b</li></ol>", 1), "mp20,56 mp30,56 p40,56 "),
+    test.assert_eq(ink_of("", "<ol dir='rtl'><li>ab</li></ol>", 0), "mp365,36 mp370,36 p340,36 p350,36 "),
+    test.assert_eq(ink_of("li{width:20px}", "<ol><li>ab cd</li></ol>", 1), "p40,56 p50,56 "),
+    test.assert_eq(ink_of("", "<p>a<img src='x' width='30' height='10'/>b</p>", 0), "p0,16 #0@10,16 p40,16 "),
+    test.assert_eq(ink_of("sup,sub{font-size:10px}", "<p>a<sup>b</sup><sub>c</sub></p>", 0), "p0,16 p10,12 p15,18 "),
+    test.assert_eq(ink_of("", "<p>ab</p>", 7), ""),
+    test.assert_eq(ink_of("", "<p>ab</p>", -1), ""),
+  ]);
+}
+
+// The parts of the row `row`: the run, the link of the run, and the two
+// ends of each part.
+function spans_of(body: string, row: i32): string {
+  let Some(s) = shaped_of("p{margin:0}", body, 400.0, 400.0) else {
+    return "no document";
+  };
+  let out = "";
+  for x in s.spans(s.pages(), row) {
+    let link = s.source.runs[x.run].link;
+    out += x.run.to_string() + (if (link >= 0) { "(" + s.source.links[link] + ")" } else { "" }) + ":" + page_checks.px(x.from) + "-" + page_checks.px(x.to) + " ";
+  }
+  return out;
+}
+
+function test_spans(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(spans_of("<p>ab <a href='x'>cd</a> ef</p>", 0), "0:0-20 1(x):25-45 2:50-70 "),
+    test.assert_eq(spans_of("<ol><li>ab</li></ol>", 0), "0:40-60 "),
+    test.assert_eq(spans_of("<p>ab</p><hr/>", 1), ""),
+    test.assert_eq(spans_of("<p>ab</p>", 5), ""),
+  ]);
+}
+
+function test_text(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(pages_of("p{margin:0;white-space:nowrap}", "<p>aaaa bbbb cccc</p>", 100.0, 200.0), "{0.0 0,0 130x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<p>aaaaaa\u{00AD}bbbbbb</p>", 100.0, 200.0), "{0.0 0,0 66x20^16;0.1 0,20 60x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0;hyphens:none}", "<p>aaaaaa\u{00AD}bbbbbb</p>", 100.0, 200.0), "{0.0 0,0 120x20^16;}"),
+    test.assert_eq(pages_of("p{margin:0}", "<pre>ab\n  cd</pre>", 100.0, 200.0), "{0.0 0,20 20x20^16;0.1 0,40 30x20^16;}"),
+  ]);
+}
+
+function sized(width: f64, height: f64): page.Size {
+  return page.Size { width: width, height: height };
+}
+
+// The pages of a document with one picture whose file has the size
+// `natural`, on a page of 100 by 100 CSS pixels.
+function picture_of(sheet: string, body: string, natural: page.Size): string {
+  let Some(f) = flow_of("p{margin:0}img.b{display:block}" + sheet, body, 100.0) else {
+    return "no document";
+  };
+  let s = page.shape(f, page_checks.fonts(), [natural], page.layout(100.0, 100.0));
+  return page_checks.shown(s.pages()) + " " + page_checks.px(s.widths[0]) + "x" + page_checks.px(s.heights[0]);
+}
+
+function test_pictures(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(picture_of("", "<img class='b' src='a' width='200' height='400'/>", sized(0.0, 0.0)), "{0.-1 0,0 50x100^100;} 50x100"),
+    test.assert_eq(picture_of("", "<img class='b' src='a'/>", sized(80.0, 40.0)), "{0.-1 0,0 80x40^40;} 80x40"),
+    test.assert_eq(picture_of("", "<img class='b' src='a' width='40'/>", sized(80.0, 40.0)), "{0.-1 0,0 40x20^20;} 40x20"),
+    test.assert_eq(picture_of("", "<img class='b' src='a' height='10'/>", sized(80.0, 40.0)), "{0.-1 0,0 20x10^10;} 20x10"),
+    test.assert_eq(picture_of("", "<img class='b' src='a' width='40'/>", sized(0.0, 0.0)), "{0.-1 0,0 40x0^0;} 40x0"),
+    test.assert_eq(picture_of("", "<img class='b' src='a'/>", sized(0.0, 0.0)), "{0.-1 0,0 0x0^0;} 0x0"),
+    test.assert_eq(picture_of("", "<img class='b' src='a'/>", sized(0.0 / 0.0, -5.0)), "{0.-1 0,0 0x0^0;} 0x0"),
+    test.assert_eq(picture_of("img{margin:0 auto}", "<img class='b' src='a'/>", sized(40.0, 20.0)), "{0.-1 30,0 40x20^20;} 40x20"),
+    test.assert_eq(picture_of("img{margin-left:auto}", "<img class='b' src='a'/>", sized(40.0, 20.0)), "{0.-1 60,0 40x20^20;} 40x20"),
+    test.assert_eq(picture_of("div{margin:0 30px}", "<div><img class='b' src='a'/></div>", sized(400.0, 100.0)), "{0.-1 30,0 40x10^10;} 40x10"),
+    test.assert_eq(picture_of("", "<p>a <img src='a'/></p>", sized(300.0, 30.0)), "{0.0 0,0 10x20^16;0.1 0,20 100x20^16;} 100x10"),
+    test.assert_eq(picture_of("", "<p>a</p><img class='b' src='a'/><p>b</p>", sized(50.0, 90.0)), "{0.0 0,0 10x20^16;}{1.-1 0,0 50x90^90;}{2.0 0,0 10x20^16;} 50x90"),
+  ]);
+}
+
+// The page of each block of `count` blocks.
+function pages_of_blocks(p: page.Pages, count: i32): string {
+  let out = "";
+  for k in 0..count {
+    out += p.page_of(k).to_string() + " ";
+  }
+  return out;
+}
+
+// For each page, the block of its place and the text from its place to
+// the end of the run.
+function places_of(s: page.Shaped, p: page.Pages): string {
+  let out = "";
+  for k in 0..p.count() {
+    let at = s.place(p, k);
+    let rest = if (at.at < 0) { "-" } else { s.source.text[at.at:s.source.text.len()].unwrap_or("?").to_owned() };
+    out += at.block.to_string() + ":" + rest + "|";
+  }
+  return out;
+}
+
+function test_places(): test.TestOutcome {
+  let Some(s) = shaped_of("p{margin:0}", ps(3) + "<hr/><p>aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj</p><p>z</p>", 100.0, 60.0) else {
+    return test.fail("no document");
+  };
+  let p = s.pages();
+  let Some(f) = flow_of("p{margin:0}", ps(3) + "<hr/><p>aaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjj</p><p>z</p>", 50.0) else {
+    return test.fail("no document");
+  };
+  let narrow = page.shape_again(s, f, page_checks.fonts(), [], page.layout(50.0, 60.0));
+  let q = narrow.pages();
+  return all_of([
+    test.assert_eq(tops(p), "{0.0@0 1.0@20 2.0@40 }{3.-1@0 4.0@10 4.1@30 }{4.2@0 4.3@20 4.4@40 }{5.0@0 }"),
+    test.assert_eq(pages_of_blocks(p, 7), "0 0 0 1 1 3 3 "),
+    test.assert_eq(p.page_of(-3).to_string() + " " + p.page_of(99).to_string(), "0 3"),
+    test.assert_eq(places_of(s, p), "0:aaaaaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjjz|3:-|4:eeee ffff gggg hhhh iiii jjjjz|5:z|"),
+    test.assert_eq(page_checks.wrong_places(s, p), ""),
+    test.assert_eq(s.page_at(p, page.Place { block: 4, at: -1 }).to_string() + " " + s.page_at(p, page.Place { block: 99, at: 5 }).to_string() + " " + s.page_at(p, page.Place { block: 4, at: 1000000 }).to_string(), "1 3 2"),
+    test.assert_eq(tops(q), "{0.0@0 1.0@20 2.0@40 }{3.-1@0 4.0@10 4.1@30 }{4.2@0 4.3@20 4.4@40 }{4.5@0 4.6@20 4.7@40 }{4.8@0 4.9@20 5.0@40 }"),
+    test.assert_eq(places_of(narrow, q), "0:aaaaaaa bbbb cccc dddd eeee ffff gggg hhhh iiii jjjjz|3:-|4:cccc dddd eeee ffff gggg hhhh iiii jjjjz|4:ffff gggg hhhh iiii jjjjz|4:iiii jjjjz|"),
+    test.assert_eq(page_checks.wrong_places(narrow, q), ""),
+    test.assert_eq(narrow.page_at(q, s.place(p, 2)).to_string() + " " + narrow.page_at(q, s.place(p, 3)).to_string(), "2 4"),
+    test.assert_eq(s.place(p, -1).block.to_string() + " " + s.place(p, 99).block.to_string(), "0 6"),
+  ]);
+}
+
+const MIXED: string = "<h2>Head <i>one</i></h2><p>aaaa bbbb <b>cccc</b> dddd <img src='a' width='20' height='30'/> eeee</p><ol><li>one</li><li></li><li>two <span style='font-family:rich'>fi</span></li></ol><img class='b' src='b'/><p dir='rtl'>אב ab</p><hr/><pre>x\n  y</pre>";
+
+// `shape_again` for a flow of `width` gives the result of `shape`, with
+// `old` as the old result.
+function again(old: page.Shaped, body: string, width: f64, height: f64): test.TestOutcome {
+  let Some(f) = flow_of("img.b{display:block}", body, width) else {
+    return test.fail("no document");
+  };
+  let natural = [sized(0.0, 0.0), sized(300.0, 200.0)];
+  let want = page_checks.everything(page.shape(f, page_checks.fonts(), natural, page.layout(width, height)));
+  return test.assert_eq(page_checks.everything(page.shape_again(old, f, page_checks.fonts(), natural, page.layout(width, height))), want);
+}
+
+function test_again(): test.TestOutcome {
+  let Some(f) = flow_of("img.b{display:block}", MIXED, 200.0) else {
+    return test.fail("no document");
+  };
+  let old = page.shape(f, page_checks.fonts(), [sized(0.0, 0.0), sized(300.0, 200.0)], page.layout(200.0, 150.0));
+  let Some(other) = shaped_of("", "<p>other</p>", 200.0, 150.0) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    again(old, MIXED, 200.0, 150.0),
+    again(old, MIXED, 90.0, 70.0),
+    again(old, MIXED, 400.0, 1000.0),
+    again(old, MIXED + "<p>more</p>", 90.0, 70.0),
+    again(other, MIXED, 90.0, 70.0),
+    again(old, "", 90.0, 70.0),
+  ]);
+}
+
+function wrong_in(sheet: string, body: string, width: f64, height: f64): string {
+  let Some(f) = flow_of(sheet, body, 100.0) else {
+    return "no document";
+  };
+  return page_checks.wrong(page.shape(f, page_checks.fonts(), [sized(1.0e30, -3.0)], page.layout(width, height)));
+}
+
+function repeated(part: string, count: i32): string {
+  let out = "";
+  for _ in 0..count {
+    out += part;
+  }
+  return out;
+}
+
+const TEXT: string = "<p>aaaa bbbb <b>cc</b> dddd<img src='a' width='500' height='9'/> ee<br/>ff</p><ol><li>x</li><li></li></ol><hr/><img style='display:block' src='b'/>";
+
+function test_hostile(): test.TestOutcome {
+  let nan = 0.0 / 0.0;
+  let Some(f) = flow_of("", TEXT, 100.0) else {
+    return test.fail("no document");
+  };
+  return all_of([
+    test.assert_eq(wrong_in("", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("", TEXT, 0.0, 0.0), ""),
+    test.assert_eq(wrong_in("", TEXT, -50.0, -50.0), ""),
+    test.assert_eq(wrong_in("", TEXT, nan, nan), ""),
+    test.assert_eq(wrong_in("", TEXT, 1.0 / 0.0, 1.0 / 0.0), ""),
+    test.assert_eq(wrong_in("", TEXT, 1.0e30, 1.0e-30), ""),
+    test.assert_eq(wrong_in("p{font-size:1e9px}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{font-size:0}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{letter-spacing:1e9px;line-height:1e30}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{letter-spacing:-1e9px;line-height:0}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{text-indent:1e9px;margin:1e9px}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p,li{text-indent:-1e9px;margin:-1e9px;padding:1e9px}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{widows:2000000000;orphans:2000000000}", repeated(TEXT, 9), 100.0, 30.0), ""),
+    test.assert_eq(wrong_in("*{break-before:left;break-after:right;break-inside:avoid}", repeated(TEXT, 9), 100.0, 30.0), ""),
+    test.assert_eq(wrong_in("p{font-family:" + repeated("x,", 2000) + "y}", TEXT, 100.0, 100.0), ""),
+    test.assert_eq(wrong_in("p{hyphens:none}", "<p>" + repeated("a\u{00AD}", 500) + "</p>", 30.0, 50.0), ""),
+    test.assert_eq(wrong_in("", "<p>" + repeated("אa ", 300) + "</p>", 30.0, 50.0), ""),
+    test.assert_eq(page_checks.wrong(page.shape(f, page.fonts(), [], page.layout(100.0, 100.0))), ""),
+    test.assert_eq(page_checks.wrong(page.shape(f, weighted().named("serif", "nothing").named("plain", "w"), [], page.layout(100.0, 100.0))), ""),
+  ]);
+}
+
+const OPEN: string[] = ["<p>", "<div>", "<div class='a'>", "<p class='b'>", "<span>", "<span class='c'>", "<b>", "<li>", "<ul>", "<ol dir='rtl'>", "<a href='x'>", "<pre>", "<blockquote class='b'>", "<h2 class='a'>", "<p class='c' lang='en'>", "<i>"];
+
+const CLOSE: string[] = ["</p>", "</div>", "</div>", "</p>", "</span>", "</span>", "</b>", "</li>", "</ul>", "</ol>", "</a>", "</pre>", "</blockquote>", "</h2>", "</p>", "</i>"];
+
+const LEAF: string[] = ["a", " ", "bb cc", "  d\n", "<br/>", "<img src='i.png' width='9' height='30'/>", "<hr/>", "אב", "eeeeeeeeeeee", "<img class='a' src='j'/>", "ff\u{00AD}gg", "<sup>1</sup>", "fi", "\t"];
+
+const RULES: string[] = [
+  ".a{margin:10px 0}", ".a{margin:-7px 5%}", ".b{padding:3px;border:1px solid}", ".b{text-align:justify}", ".c{white-space:pre}",
+  ".c{text-align:center}", ".a{break-before:page}", ".b{break-before:left}", ".c{break-after:avoid}", "li{break-inside:avoid}",
+  ".a{width:50%;margin:0 auto}", ".c{font-size:150%;font-family:rich;letter-spacing:1px}", "p{widows:3;orphans:1}", ".a{line-height:3}", "span{line-height:5px}",
+  ".b{margin:1e30px;text-indent:-1e30%}", "img{display:block;margin:auto}", ".c{hyphens:none}", ".b{text-indent:9px;text-align:right}", ".a{white-space:nowrap}",
+  "b{font-size:300px}", ".b{direction:rtl}", "p{line-height:0}", ".c{font-size:0}",
+];
+
+// The style sheet and the body that the bytes of `input` are for, after
+// its first two bytes. A byte of 255 starts the style sheet. Before it,
+// a byte opens an element, closes the last open element, or adds a text
+// or an element with no content.
+function made(input: u8[]): (string, string) {
+  let body = "";
+  let sheet = "";
+  let open: i32[] = [];
+  let rules = false;
+  for at in 2..input.len() {
+    let b = input[at];
+    let k = b as i32 / 3;
+    if (rules) {
+      sheet += RULES[b as i32 % RULES.len()];
+    } else if (b == 255u8) {
+      rules = true;
+    } else if (b % 3u8 == 0u8) {
+      body += OPEN[k % OPEN.len()];
+      open = open.append(k % OPEN.len());
+    } else if (b % 3u8 == 1u8 && open.len() > 0) {
+      body += CLOSE[open[open.len() - 1]];
+      open = open.truncate(open.len() - 1);
+    } else {
+      body += LEAF[k % LEAF.len()];
+    }
+  }
+  while (open.len() > 0) {
+    body += CLOSE[open[open.len() - 1]];
+    open = open.truncate(open.len() - 1);
+  }
+  return (sheet, body);
+}
+
+// The pages hold for each document and each size of the page, and a
+// second shaping for a different size gives the result of a first one.
+// The first two bytes of `input` give the width and the height.
+function check_pages(input: u8[]): test.TestOutcome {
+  let (sheet, body) = made(input);
+  let width = if (input.len() > 0) { input[0] as f64 * 2.0 } else { 100.0 };
+  let height = if (input.len() > 1) { input[1] as f64 * 2.0 } else { 100.0 };
+  let Some(f) = flow_of(sheet, body, width) else {
+    return test.fail("no document for " + body);
+  };
+  let natural = [sized(40.0, 25.0), sized(700.0, 900.0)];
+  let s = page.shape(f, page_checks.fonts(), natural, page.layout(width, height));
+  if (page_checks.wrong(s) != "") {
+    return test.fail(page_checks.wrong(s) + " for " + sheet + " and " + body + " at " + width.to_string() + " by " + height.to_string());
+  }
+  let Some(g) = flow_of(sheet, body, 61.0) else {
+    return test.fail("no document for " + body);
+  };
+  let again = page.shape_again(s, g, page_checks.fonts(), natural, page.layout(61.0, 77.0));
+  if (page_checks.everything(again) != page_checks.everything(page.shape(g, page_checks.fonts(), natural, page.layout(61.0, 77.0)))) {
+    return test.fail("a second shaping gives a different result for " + sheet + " and " + body);
+  }
+  return test.pass();
+}
+
+function main(): i32 {
+  let r = test.new("std/epub/page: the pages of a content document");
+  r = r.it("the lines of a block", test_lines);
+  r = r.it("the height of a line", test_heights);
+  r = r.it("rows fill a page", test_fill);
+  r = r.it("a break that the document asks for", test_forced);
+  r = r.it("rows that stay on one page", test_kept);
+  r = r.it("the family of a text", test_families);
+  r = r.it("the weight and the slope of a font", test_weights);
+  r = r.it("the glyphs of a row", test_ink);
+  r = r.it("the parts of a row", test_spans);
+  r = r.it("text that does not wrap, and hyphens", test_text);
+  r = r.it("the size of a picture", test_pictures);
+  r = r.it("places in a book", test_places);
+  r = r.it("a new size of the page", test_again);
+  r = r.it("documents and sizes that are not trusted", test_hostile);
+  let seeds = [
+    [50u8, 40u8, 0u8, 2u8, 5u8, 18u8, 8u8, 1u8, 14u8, 1u8, 24u8, 21u8, 2u8, 1u8, 1u8, 255u8, 0u8, 2u8, 11u8],
+    [30u8, 60u8, 3u8, 6u8, 2u8, 1u8, 9u8, 11u8, 1u8, 1u8, 27u8, 21u8, 5u8, 1u8, 21u8, 20u8, 255u8, 9u8, 13u8, 5u8],
+    [100u8, 20u8, 33u8, 2u8, 8u8, 11u8, 1u8, 39u8, 2u8, 17u8, 29u8, 32u8, 1u8, 15u8, 5u8, 255u8, 4u8, 8u8, 15u8, 16u8, 3u8],
+    [5u8, 5u8, 12u8, 15u8, 32u8, 14u8, 35u8, 1u8, 30u8, 23u8, 1u8, 45u8, 5u8, 26u8, 255u8, 19u8, 17u8, 14u8, 18u8, 6u8, 7u8],
+    [0u8, 0u8, 24u8, 21u8, 26u8, 8u8, 1u8, 9u8, 21u8, 23u8, 255u8, 20u8, 21u8, 22u8, 23u8],
+  ];
+  r = r.fuzz("the pages hold for each document", seeds, fuzz.DEFAULT_ITERATIONS, check_pages);
+  return r.finish();
+}

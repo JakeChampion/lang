@@ -276,6 +276,17 @@ function test_lists(): test.TestOutcome {
   ]);
 }
 
+// The padding of a list and the margin of a `dd` element are on the
+// side where a line starts.
+function test_start_side(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(boxes("", "<ul dir='rtl'><li>a</li></ul><ol><li>b</li></ol><dl dir='rtl'><dd>c</dd></dl>"), "•[a] 16 0 40|1.[b] 16 40 0|[c] 16 0 40|16"),
+    test.assert_eq(boxes("div{direction:rtl}", "<div><ul><li>a<ul dir='ltr'><li>b</li></ul></li></ul></div>"), "•[a] 16 0 40|◦[b] 0 40 40|16"),
+    test.assert_eq(boxes("ul{padding:0} ol{padding-left:10px} .r{padding-right:7px}", "<ul><li>a</li></ul><ol><li>b</li></ol><ul dir='rtl'><li>c</li></ul><ol dir='rtl'><li>d</li></ol><ol class='r'><li>e</li></ol>"), "•[a] 16 0 0|1.[b] 16 10 0|•[c] 16 0 0|1.[d] 16 10 40|1.[e] 16 10 7|16"),
+    test.assert_eq(boxes("p{margin:0;padding-inline-start:10px;margin-inline-end:5px} .l{padding-left:3px;margin-right:2px}", "<p>a</p><p dir='rtl'>b</p><p class='l'>c</p><p class='l' dir='rtl'>d</p>"), "[a] 0 10 5|[b] 0 5 10|[c] 0 10 5|[d] 0 8 12|0"),
+  ]);
+}
+
 function test_pictures(): test.TestOutcome {
   return all_of([
     test.assert_eq(boxes("img.b{display:block;margin:10px 0}", "<p>one</p><img class='b' src='a.png' alt='A' width='30' height='20'/><p>two <img src='b.png' alt='B' width='5' height='5'/></p><div><img src='c.png' alt='' width='5' height='5'/></div>"), "[one] 16 0 0|picture 16 0 0|[two ][￼] 16 0 0|[￼] 16 0 0|0"),
@@ -329,6 +340,27 @@ function test_links(): test.TestOutcome {
   ]);
 }
 
+// The font size and the weight of the style of each block, and then the
+// weight of its first run.
+function block_styles(sheet: string, body: string): string {
+  let Some(f) = flow_of(sheet, body, 400.0) else {
+    return "no document";
+  };
+  let out = "";
+  for b in f.blocks {
+    let s = f.styles[b.style];
+    let first = if (b.to > b.from) { " " + f.styles[f.runs[b.from].style].weight.to_string() } else { "" };
+    out += num(s.size) + " " + s.weight.to_string() + first + "|";
+  }
+  return out;
+}
+
+function test_block_styles(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(block_styles("p{font-size:20px} h2{font-size:30px} img.b{display:block}", "<p><b>x</b> y</p><h2><span style='font-size:10px'>t</span></h2><ul style='font-size:12px'><li><i>a</i></li><li style='font-weight:bold'></li></ul><hr/><img class='b' src='a'/>z"), "20 400 700|30 700 700|12 400 400|12 700|16 400|16 400|16 400 400|"),
+  ]);
+}
+
 // Is `v` a number that is not an infinity?
 function finite(v: f64): boolean {
   return v - v == 0.0;
@@ -352,11 +384,19 @@ function wrong_runs(f: flow.Flow): string {
 
 // What is wrong with the blocks of `f`, or "". The blocks have the runs
 // in their order, and each length is a number.
+// Are the picture and the style of `b` in the lists of `f`?
+function placed(f: flow.Flow, b: flow.Block): boolean {
+  return b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
+}
+
 function wrong_blocks(f: flow.Flow): string {
   let next = 0;
   for b in f.blocks {
-    if (b.from != next || b.to < b.from || b.to > f.runs.len() || b.picture >= f.pictures.len()) {
+    if (b.from != next || b.to < b.from || b.to > f.runs.len()) {
       return "a block does not start at the end of the block before it";
+    }
+    if (!placed(f, b)) {
+      return "a block has a place outside its list";
     }
     if (!finite(b.above + b.left + b.right + b.indent)) {
       return "a length of a block is not a number";
@@ -518,6 +558,8 @@ function main(): i32 {
   r = r.it("the values for the lines of a block", test_lines);
   r = r.it("the values for the pages", test_pages);
   r = r.it("links and ids", test_links);
+  r = r.it("the style of the element of a block", test_block_styles);
+  r = r.it("the side where a line starts", test_start_side);
   r = r.it("documents that are not trusted", test_hostile);
   let seeds = [
     [0u8, 2u8, 5u8, 18u8, 8u8, 1u8, 14u8, 1u8, 24u8, 21u8, 2u8, 1u8, 1u8, 255u8, 0u8, 2u8, 11u8],
