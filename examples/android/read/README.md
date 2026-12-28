@@ -59,6 +59,12 @@ of the book with the number of the page. Two buttons there turn the
 page. The buttons of the bar and the entries of the table of contents
 have names also.
 
+`Read` in the bar starts a voice that reads the book from the top of
+the page. The paragraph that the voice reads has a colour behind it. The
+voice turns the pages, and it stops at the end of the book. `Stop` in
+the bar stops it. The button shows only when the device has a speech
+engine. The voice reads in the language of the device.
+
 The app has dark paper when the system uses the dark theme. Text with a
 dark colour then shows in the light ink of the app.
 
@@ -121,5 +127,6 @@ an emulator.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
-- A voice that reads the book.
+- A mark for the sentence that the voice reads, and a voice in the
+  language of the book.
 - PDF files.

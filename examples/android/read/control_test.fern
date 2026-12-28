@@ -116,6 +116,8 @@ function made_in(bytes: u8[], saved: string, night: boolean): Run {
     keep: (bytes: u8[]): void => note(log, f"keep {bytes.len()}"),
     browse: (uri: string): void => note(log, "browse " + uri),
     access: (items: android.AccessItem[]): void => tree.set(items),
+    say: (words: string): void => note(log, "say " + words),
+    hush: (): void => note(log, "hush"),
     night: (): boolean => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
@@ -566,6 +568,124 @@ function test_access(): test.TestOutcome {
   ]);
 }
 
+// The count of the texts that the app gave to the voice.
+function says(r: Run): i32 {
+  return r.log.get().filter((c: string): boolean => c.starts_with("say ")).len();
+}
+
+// The last text that the app gave to the voice, or "".
+function said(r: Run): string {
+  let out = "";
+  for c in r.log.get() {
+    if (c.starts_with("say ")) {
+      out = c[4:c.len()].unwrap_or("").to_owned();
+    }
+  }
+  return out;
+}
+
+// A touch at (x, y), and the next frame.
+function touched(own r: Run, x: i32, y: i32): Run {
+  return on(tap(r, x, y), android.Vsync(0i64));
+}
+
+// A message of the voice, and the next frame.
+function voice(own r: Run, v: control.Voice): Run {
+  let app = r.app;
+  return on(Run { ...r, app: control.voiced(app, v) }, android.Vsync(0i64));
+}
+
+// The count of the passages of the page that shows.
+function passages(a: control.App): i32 {
+  return match (a.reader) {
+    Some(r) => r.passages().len(),
+    None => 0,
+  };
+}
+
+// The voice reads the passages of a page in sequence, and it goes on
+// with the next page. The passage that it reads has the colour of the
+// mark behind it. A turn of the page by the person starts the voice at
+// the new page. The button of the bar stops the voice.
+function test_aloud(): test.TestOutcome {
+  let mark = paint.day().mark;
+  let r = touched(shown(sample.book(), ""), 360, 600);
+  let mute = read(r);
+  r = voice(touched(touched(r, 216, 50), 360, 600), control.CanSpeak);
+  let none = says(r);
+  r = touched(touched(r, 360, 600), 216, 50);
+  let first = said(r);
+  let marked = colored(r, mark, 0, H);
+  let page = read(r);
+  let count = passages(r.app);
+  r = voice(r, control.Spoke);
+  let second = control.aloud(r.app);
+  for _ in 1..count {
+    r = voice(r, control.Spoke);
+  }
+  let turned = where(r.app);
+  let texts = says(r);
+  r = touched(r, 650, 600);
+  let third = where(r.app);
+  let restarted = says(r);
+  r = touched(r, 360, 600);
+  let bar = read(r);
+  r = click(r, "Stop the voice");
+  let hushed = count_of(r, "hush");
+  r = voice(r, control.Spoke);
+  let quiet = says(r);
+  r = voice(r, control.NoVoice);
+  r = touched(r, 360, 600);
+  return done(r, [
+    test.assert_false(mute.contains("Read aloud")),
+    test.assert_eq(none, 0),
+    test.assert_eq(first, "The keeper"),
+    test.assert_gt(marked, 1000),
+    test.assert_starts_with(page, "The keeper|"),
+    test.assert_gt(count, 2),
+    test.assert_eq(second, 1),
+    test.assert_starts_with(turned, "0:1/"),
+    test.assert_eq(texts, count + 1),
+    test.assert_eq(control.aloud(r.app), -1),
+    test.assert_starts_with(third, "0:2/"),
+    test.assert_eq(restarted, texts + 1),
+    test.assert_starts_with(bar, "Stop the voice*|Smaller text*|"),
+    test.assert_eq(hushed, 1),
+    test.assert_eq(quiet, restarted),
+    test.assert_eq(colored(r, mark, 0, H), 0),
+    test.assert_false(read(r).contains("Read aloud")),
+  ]);
+}
+
+function count_of(r: Run, call: string): i32 {
+  return count(r.log, call);
+}
+
+// The voice stops at the end of the book, and when a different book
+// opens.
+function test_aloud_ends(): test.TestOutcome {
+  let r = voice(shown(with_site(), ""), control.CanSpeak);
+  r = click(touched(r, 360, 600), "Read aloud");
+  let first = said(r);
+  let reads = control.aloud(r.app);
+  r = voice(r, control.Spoke);
+  let after = control.aloud(r.app);
+  let texts = says(r);
+  r = click(touched(r, 360, 600), "Read aloud");
+  r.sent.set(sample.book());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  return done(r, [
+    test.assert_eq(first, "The site and nothing"),
+    test.assert_eq(reads, 0),
+    test.assert_eq(after, -1),
+    test.assert_eq(texts, 1),
+    test.assert_eq(says(r), 2),
+    test.assert_eq(count_of(r, "hush"), 1),
+    test.assert_eq(control.aloud(r.app), -1),
+    test.assert_starts_with(where(r.app), "0:0/"),
+  ]);
+}
+
 // The app has the colours of the theme of the system, at its start and
 // after a change of the configuration.
 function test_night(): test.TestOutcome {
@@ -599,5 +719,7 @@ function main(): i32 {
   r = r.it("the links of a page", test_links);
   r = r.it("the night theme", test_night);
   r = r.it("an accessibility service", test_access);
+  r = r.it("a voice reads the book", test_aloud);
+  r = r.it("the end of the book and a new book", test_aloud_ends);
   return r.finish();
 }

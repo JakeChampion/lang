@@ -30,8 +30,8 @@ func TestAndroidReadPaint(t *testing.T) {
 // control_test.fern runs the app on a device with a frame in memory: the
 // touches and the keys that turn a page, the bar, the size of the text,
 // the table of contents, the saved place, a book from a different app, a
-// new size of the window, the links, the night theme, and the items for
-// an accessibility service.
+// new size of the window, the links, the night theme, the items for an
+// accessibility service, and the voice that reads the book.
 func TestAndroidReadControl(t *testing.T) {
 	runAppSuite(t, readApp, "control_test.fern")
 }

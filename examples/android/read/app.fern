@@ -10,6 +10,7 @@ import "std/android/draw";
 import "std/android/intents";
 import "std/android/launch";
 import "std/android/text";
+import "std/android/voice";
 import "std/epub/page";
 import "std/hyphen/en_us";
 import "std/io";
@@ -124,7 +125,19 @@ function saved(ctx: usize, text: string): void {
   }
 }
 
-function device(ctx: usize): control.Device {
+function say(ctx: usize, mouth: Option[voice.Voice], words: string): void {
+  if let Some(v) = mouth {
+    voice.say(ctx, v, words);
+  }
+}
+
+function hush(ctx: usize, mouth: Option[voice.Voice]): void {
+  if let Some(v) = mouth {
+    voice.stop(ctx, v);
+  }
+}
+
+function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
   return control.Device {
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
@@ -134,6 +147,8 @@ function device(ctx: usize): control.Device {
     keep: (bytes: u8[]): void => kept(ctx, bytes),
     browse: (uri: string): void => browse(ctx, uri),
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
+    say: (words: string): void => say(ctx, mouth, words),
+    hush: (): void => hush(ctx, mouth),
     night: (): boolean => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
@@ -143,11 +158,22 @@ function device(ctx: usize): control.Device {
 
 // The log gets each change of what the app shows, of the size of the
 // text, and of the places that a check touches.
+function heard(c: voice.Change): control.Voice {
+  return match (c) {
+    voice.Ready => control.CanSpeak,
+    voice.Done => control.Spoke,
+    voice.Failed(code) => {
+      log.warn(f"read: the voice failed with {code}");
+      control.NoVoice
+    },
+  };
+}
+
 function stepped(own a: control.App, e: android.Event): control.App {
   let before = control.shows(a);
   let size = control.zoom(a);
   let places = control.targets(a);
-  a = control.step(a, e);
+  a = if let Some(c) = voice.event(e) { control.voiced(a, heard(c)) } else { control.step(a, e) };
   let after = control.shows(a);
   if (after != before) {
     log.info("read: " + after);
@@ -166,9 +192,13 @@ function app_main(ctx: usize): usize {
   let density = android.density(ctx) as f64 / 160.0;
   let ui = text.system(ctx, CONTROLS, WEIGHTS);
   let first = read_file_bytes(android.data_dir(ctx) + BOOK).unwrap_or(sample.book());
-  let app = control.new(device(ctx), ui, book_fonts(ctx), density, first);
+  let mouth = voice.new(ctx);
+  let app = control.new(device(ctx, mouth), ui, book_fonts(ctx), density, first);
   log.info(f"read: text at {control.zoom(app)} percent");
   let last = android.run(ctx, app, (own a: control.App, e: android.Event): control.App => stepped(a, e), (a: control.App): i32 => -1);
+  if let Some(v) = mouth {
+    voice.close(ctx, v);
+  }
   log.info("read: destroyed at " + control.shows(last));
   return 0 as usize;
 }
