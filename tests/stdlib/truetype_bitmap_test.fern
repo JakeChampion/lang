@@ -115,6 +115,17 @@ function test_sbix(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "ABC--- | 4,4,1,-6 255,0,0,255 | 4,4,1,-6 255,0,0,255 | 8,8,2,-12 255,255,255,255 | 8,8,2,-12 0,0,255,255 | 0,0,0,0 outside");
 }
 
+// The offset of an sbix image is from the bottom left corner of the box of
+// the glyph, when the glyph has an outline. "B" has none. The font has "C"
+// as a copy of the image of "A", and the box is that of "C".
+function test_boxed(): test.TestOutcome {
+  let Some(f) = font_of(bitmap_vectors.boxed()) else {
+    return test.fail("no font");
+  };
+  let got = [shown(drawn(f, "A", 8.0), 1, 0), shown(drawn(f, "A", 16.0), 7, 7), shown(drawn(f, "B", 8.0), 1, 0), shown(drawn(f, "C", 8.0), 1, 0)];
+  return test.assert_eq(got.join(" | "), "4,4,2,-4 255,0,0,255 | 8,8,4,-8 255,255,255,255 | 4,4,1,-6 0,0,255,255 | 4,4,1,-6 255,0,0,255");
+}
+
 function main(): i32 {
   let r = test.new("std/truetype color bitmaps");
   r = r.it("a font with no outlines parses", test_parses);
@@ -123,5 +134,6 @@ function main(): i32 {
   r = r.it("the mean of the pixels at a smaller size", test_scales);
   r = r.it("a broken image or font", test_broken);
   r = r.it("the sbix table", test_sbix);
+  r = r.it("the place of an sbix image of a glyph with an outline", test_boxed);
   return r.finish();
 }
