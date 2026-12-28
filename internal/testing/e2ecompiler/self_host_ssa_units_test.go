@@ -26,7 +26,7 @@ function replace(p: ssaunits.Plan, replacement: ssaunits.Step): ssaunits.Plan {
     }
     return ssaunits.Plan { ...p, steps: steps };
 }
-function supply(s: ssaunits.Step, at: i32, value: i32, slot: i32, mode: i32): boolean {
+function supply(s: ssaunits.Step, at: i32, value: i32, slot: i32, mode: ssaunits.Transfer): boolean {
     if (at < 0 || at >= s.supplies.len()) { return false; }
     let item = s.supplies[at];
     return item.value == value && item.slot == slot && item.mode == mode;
@@ -141,7 +141,7 @@ func unitCases() []unitCase {
 		{"same-destination", unitSameDestination, `
 let edges: i32 = 0;
 for s in p.steps { if (s.point == ssaunits.edge_point()) { edges = edges + 1; } }
-if (edges != 1 || !supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.move_unit())) { return 93; }
+if (edges != 1 || !supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.Move)) { return 93; }
 `, "", ""},
 		{"same-destination-duplicate-edge", unitSameDestination, "", `
 let edge = find(p, 7, ssaunits.edge_point(), 17);
@@ -152,42 +152,42 @@ if (!p.payloads[2] || !drops(find(p, 7, 7, 0 - 1), [0])) { return 10; }
 if (!p.payloads[3] || !drops(find(p, 7, 3, 0 - 1), [2])) { return 16; }
 if (!p.held[4] || !drops(find(p, 7, 4, 0 - 1), [3])) { return 66; }
 let r = find(p, 7, ssaunits.return_point(), 0 - 1);
-if (!supply(r, 0, 5, 0, ssaunits.retain_unit()) || !drops(r, [4])) { return 11; }
+if (!supply(r, 0, 5, 0, ssaunits.Retain) || !drops(r, [4])) { return 11; }
 let created = find(p, 7, 6, 0 - 1);
-if (!supply(created, 0, 5, 0, ssaunits.retain_unit()) || !drops(created, [6])) { return 12; }
+if (!supply(created, 0, 5, 0, ssaunits.Retain) || !drops(created, [6])) { return 12; }
 if (!drops(find(p, 7, 9, 0 - 1), [8])) { return 13; }
 `, "", ""},
 		{"borrowed-root", "modes = [passing.Borrow, passing.Value];", `
 let r = find(p, 7, ssaunits.return_point(), 0 - 1);
-if (!supply(r, 0, 5, 0, ssaunits.retain_unit()) || !drops(r, [])) { return 14; }
+if (!supply(r, 0, 5, 0, ssaunits.Retain) || !drops(r, [])) { return 14; }
 `, "", ""},
 		{"duplicate-store", unitDuplicate, `
 let s = find(p, 7, 1, 0 - 1);
-if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.move_unit()) || !drops(s, [])) { return 15; }
-if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 1, 0, ssaunits.move_unit())) { return 16; }
+if (!supply(s, 0, 0, 0, ssaunits.Retain) || !supply(s, 1, 0, 1, ssaunits.Move) || !drops(s, [])) { return 15; }
+if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 1, 0, ssaunits.Move)) { return 16; }
 `, "", ""},
 		{"borrowed-store", unitDuplicate + "modes = [passing.Borrow];", `
 let s = find(p, 7, 1, 0 - 1);
-if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.retain_unit())) { return 17; }
+if (!supply(s, 0, 0, 0, ssaunits.Retain) || !supply(s, 1, 0, 1, ssaunits.Retain)) { return 17; }
 `, "", ""},
 		{"branch-phis", semanticPhi + "modes = [passing.Value, passing.Counted, passing.Counted];", `
 if (!drops(find(p, 7, ssaunits.edge_point(), 17), [2]) || !drops(find(p, 7, ssaunits.edge_point(), 27), [1])) { return 18; }
-if (!supply(find(p, 17, ssaunits.edge_point(), 37), 0, 1, 0, ssaunits.move_unit())) { return 19; }
-if (!supply(find(p, 27, ssaunits.edge_point(), 37), 0, 2, 0, ssaunits.move_unit())) { return 20; }
+if (!supply(find(p, 17, ssaunits.edge_point(), 37), 0, 1, 0, ssaunits.Move)) { return 19; }
+if (!supply(find(p, 27, ssaunits.edge_point(), 37), 0, 2, 0, ssaunits.Move)) { return 20; }
 `, "", ""},
 		{"loop-phi", unitLoop, `
-if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 0, 0, ssaunits.move_unit())) { return 21; }
-if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.move_unit())) { return 22; }
+if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 0, 0, ssaunits.Move)) { return 21; }
+if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.Move)) { return 22; }
 `, "", ""},
 		{"lent-projection-phi", unitLentPhi, `
 if (p.owned[3] || p.owned[4]) { return 57; }
 if (find(p, 7, ssaunits.edge_point(), 17).supplies.len() != 0 || find(p, 27, ssaunits.edge_point(), 17).supplies.len() != 0) { return 58; }
-if (!supply(find(p, 37, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.retain_unit())) { return 59; }
+if (!supply(find(p, 37, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.Retain)) { return 59; }
 `, "", ""},
 		{"counted-projection-phi", unitLentPhi + "modes = [passing.Counted, passing.Borrow, passing.Value];", `
 if (!p.owned[3] || p.owned[4]) { return 60; }
-if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.retain_unit())) { return 61; }
-if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_unit())) { return 62; }
+if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.Retain)) { return 61; }
+if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.Retain)) { return 62; }
 `, "", ""},
 		{"unused-parameter", unitDuplicate + `result = typeinfo.TypeVoid(typeinfo.TypeVoid { tag: 0 }); graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0 - 1) }] }; types = [sa];`, `if (!drops(find(p, 7, ssaunits.entry_point(), 0 - 1), [0])) { return 23; }`, "", ""},
 		{"byte-view-handback", unitByteViewHandback, `if (p.frame_views[3]) { return 63; }`, "", ""},
@@ -195,9 +195,9 @@ if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_uni
 		{"byte-view-direct-handback", unitByteViewHandback + `graph = change(graph, 5, inst(ssasem.str_byte_view(), 5, [4], 0));`, `if (p.frame_views[3]) { return 65; }`, "", ""},
 		{"missing-supply", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, supplies: [] });`, "unit supply arity"},
 		{"wrong-slot", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, slot: 1 }, s.supplies[1]] });`, "unit supply identity or slot"},
-		{"double-move", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
-		{"borrowed-move", unitDuplicate + "modes = [passing.Borrow];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
-		{"invalid-mode", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 0 }, s.supplies[1]] });`, "invalid unit supply mode"},
+		{"double-move", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }, s.supplies[1]] });`, "move without counted unit"},
+		{"borrowed-move", unitDuplicate + "modes = [passing.Borrow];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }, s.supplies[1]] });`, "move without counted unit"},
+		{"invalid-mode", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Undecided }, s.supplies[1]] });`, "invalid unit supply mode"},
 		{"premature-parent-drop", "", "", `let s = find(p, 7, 5, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [4] }); let r = find(p, 7, ssaunits.return_point(), 0 - 1); p = replace(p, ssaunits.Step { ...r, drops: [] });`, "borrow outlives container unit"},
 		{"leaked-parent", "", "", `let s = find(p, 7, ssaunits.return_point(), 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
 		{"drop-moved-value", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [0] });`, "drop without counted unit"},
@@ -211,15 +211,15 @@ if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_uni
 		{"invalid-drop-id", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [99] });`, "drop value out of range"},
 		{"call-supplies", unitCall, `
 let first = find(p, 7, 2, 0 - 1);
-if (first.supplies.len() != 1 || !supply(first, 0, 1, 1, ssaunits.move_unit()) || !drops(first, [2])) { return 24; }
+if (first.supplies.len() != 1 || !supply(first, 0, 1, 1, ssaunits.Move) || !drops(first, [2])) { return 24; }
 let second = find(p, 7, 3, 0 - 1);
-if (second.supplies.len() != 1 || !supply(second, 0, 0, 1, ssaunits.retain_unit()) || !drops(second, [0])) { return 25; }
-if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.move_unit())) { return 26; }
+if (second.supplies.len() != 1 || !supply(second, 0, 0, 1, ssaunits.Retain) || !drops(second, [0])) { return 25; }
+if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.Move)) { return 26; }
 `, "", ""},
-		{"call-moves-lent-alias", unitCall, "", `let c = find(p, 7, 3, 0 - 1); let a = c.supplies[0]; p = replace(p, ssaunits.Step { ...c, supplies: [ssaunits.Supply { ...a, mode: 2 }], drops: [] });`, "a lent call operand borrows from a unit moved into the call"},
+		{"call-moves-lent-alias", unitCall, "", `let c = find(p, 7, 3, 0 - 1); let a = c.supplies[0]; p = replace(p, ssaunits.Step { ...c, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }], drops: [] });`, "a lent call operand borrows from a unit moved into the call"},
 		{"call-borrowed-argument", unitCall + "modes = [passing.Borrow, passing.Counted];", `
 let second = find(p, 7, 3, 0 - 1);
-if (!supply(second, 0, 0, 1, ssaunits.retain_unit()) || !drops(second, [])) { return 27; }
+if (!supply(second, 0, 0, 1, ssaunits.Retain) || !drops(second, [])) { return 27; }
 `, "", ""},
 		{"changed-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [passing.Borrow, passing.Borrow], sa)]) };`, "unit supply arity"},
 		{"call-contract-mode", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [passing.Value, passing.Counted], sa)]) };`, "reference parameter mode"},
@@ -229,26 +229,26 @@ if (!supply(second, 0, 0, 1, ssaunits.retain_unit()) || !drops(second, [])) { re
 		{"call-lent-operand-owner", unitLentOwner, `
 if (!p.held[2]) { return 55; }
 let c = find(p, 7, 3, 0 - 1);
-if (c.supplies.len() != 1 || !supply(c, 0, 0, 1, ssaunits.move_unit()) || !drops(c, [2])) { return 56; }
+if (c.supplies.len() != 1 || !supply(c, 0, 0, 1, ssaunits.Move) || !drops(c, [2])) { return 56; }
 `, "", ""},
 		{"call-lent-operand-kept", unitLentOwnerKept, `
 if (p.held[2]) { return 57; }
 let c = find(p, 7, 3, 0 - 1);
-if (c.supplies.len() != 1 || !supply(c, 0, 0, 1, ssaunits.retain_unit()) || !drops(c, [])) { return 58; }
+if (c.supplies.len() != 1 || !supply(c, 0, 0, 1, ssaunits.Retain) || !drops(c, [])) { return 58; }
 if (!drops(find(p, 7, 4, 0 - 1), [0])) { return 59; }
 `, "", ""},
-		{"call-moves-lent-owner", unitLentOwnerKept, "", `let c = find(p, 7, 3, 0 - 1); let a = c.supplies[0]; p = replace(p, ssaunits.Step { ...c, supplies: [ssaunits.Supply { ...a, mode: 2 }], drops: [] });`, "a lent call operand borrows from a unit moved into the call"},
+		{"call-moves-lent-owner", unitLentOwnerKept, "", `let c = find(p, 7, 3, 0 - 1); let a = c.supplies[0]; p = replace(p, ssaunits.Step { ...c, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }], drops: [] });`, "a lent call operand borrows from a unit moved into the call"},
 		{"held-element", unitHeld, `
 if (!p.held[3] || p.held[4]) { return 35; }
 let w = find(p, 7, 4, 0 - 1);
-if (!supply(w, 0, 0, 0, ssaunits.move_unit()) || !supply(w, 1, 1, 2, ssaunits.move_unit()) || !drops(w, [])) { return 36; }
+if (!supply(w, 0, 0, 0, ssaunits.Move) || !supply(w, 1, 1, 2, ssaunits.Move) || !drops(w, [])) { return 36; }
 let t = find(p, 7, 5, 0 - 1);
-if (!supply(t, 0, 4, 0, ssaunits.move_unit()) || !supply(t, 1, 3, 1, ssaunits.move_unit()) || !drops(t, [])) { return 37; }
+if (!supply(t, 0, 4, 0, ssaunits.Move) || !supply(t, 1, 3, 1, ssaunits.Move) || !drops(t, [])) { return 37; }
 `, "", ""},
 		{"element-read-dies-first", unitHeldDies, `
 if (!p.held[2]) { return 38; }
 let w = find(p, 7, 3, 0 - 1);
-if (!supply(w, 0, 0, 0, ssaunits.move_unit()) || !supply(w, 1, 2, 2, ssaunits.move_unit()) || !drops(w, [])) { return 39; }
+if (!supply(w, 0, 0, 0, ssaunits.Move) || !supply(w, 1, 2, 2, ssaunits.Move) || !drops(w, [])) { return 39; }
 `, "", ""},
 		{"changed-hold", unitHeld, "", `p = ssaunits.Plan { ...p, held: p.held.with(3, false) };`, "element hold disagrees with the plan"},
 		{"string-units", unitString, `
@@ -258,8 +258,8 @@ let s = find(p, 7, 2, 0 - 1);
 // retain and lends the operand to a plain concatenation (ssarc.deferred_retain),
 // which takes nothing. The literal (value 1) is immortal and owns no unit, so
 // only the concatenation is dropped.
-if (s.supplies.len() != 1 || !supply(s, 0, 0, 0, ssaunits.retain_unit()) || !drops(s, [2]) || p.owned[1] || !p.literal[1]) { return 28; }
-if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.retain_unit())) { return 29; }
+if (s.supplies.len() != 1 || !supply(s, 0, 0, 0, ssaunits.Retain) || !drops(s, [2]) || p.owned[1] || !p.literal[1]) { return 28; }
+if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.Retain)) { return 29; }
 `, "", ""},
 	}
 	base = append(base, unitRecordCases()...)

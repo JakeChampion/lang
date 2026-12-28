@@ -10,6 +10,7 @@ import "./node";
 import "./rooms";
 import "./secure";
 import "./session";
+import "./voice";
 
 const STEP_MS: i64 = 10i64;
 
@@ -195,7 +196,7 @@ function shows_code(n: node.Node): boolean {
 
 function tone(): i32[] {
   let out: i32[] = [];
-  for k in 0..160 {
+  for k in 0..voice.FRAME / 2 {
     out = out.append((k % 32 - 16) * 1000);
   }
   return out;

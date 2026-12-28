@@ -40,6 +40,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - A `FlateDecode` stream with damaged data gives the bytes before the damage, and `Data.damaged` is true. A stream that gives no byte before the damage is an error.
 - The length of a stream comes from its `Length` key. When the keyword `endstream` is not at that length, the stream goes to the first `endstream`.
 - `Document.stream` gives an error for output above `LIMIT` bytes, which is 256 MiB. `Document.stream_with_limit` takes a different limit. The `limit` of the `Options` of `open_with` gives the document a limit that is not `LIMIT`.
+- `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read. The cost is the count of the bytes of each indirect object that the read parsed, and 1 for each of those objects. `get_with_cost` adds the count of the entries of the dictionary. `stream_with_cost` adds the bytes of the stream before its filters, and the bytes that each filter made. A filter that gives an error also made bytes. A caller with a budget of work for one page takes that cost from its budget.
 - `open` has two budgets for the cross-reference data, and two for the object streams. The sections together use two times the length of the file at most, and their filters give `LIMIT` bytes at most. The same is true for the object streams. An object stream that a budget does not let `open` read gives no objects.
 - The number of an object is below the length of the file in bytes, or below 65536 for a small file, and below 8388608. `open` does not keep an object with a number above that.
 - The time of `open` is in proportion to the length of the file and to its limit. This is true also for a file that is made to be slow.
@@ -732,43 +733,82 @@ pub function get(o: pdf.Object, key: string): pdf.Object {
   return pdf.Null;
 }
 
+// The number of the entries of the dictionary `o`, which is the work of
+// one `get`. 0 for an object that is not a dictionary.
+pub function entry_count(o: pdf.Object): i64 {
+  if let pdf.Dict(all) = o {
+    return all.len() as i64;
+  }
+  return 0i64;
+}
+
 // The object `number`, which is at the index `index` of the object stream
 // `pack` of `d.packs`.
-function (d: Document) packed(pack: i32, index: i32, number: i32): Option[Indirect] {
+function (d: Document) packed(pack: i32, index: i32, number: i32): (Option[Indirect], i64) {
   if (pack < 0 || pack >= d.packs.len()) {
-    return None;
+    return (None, 1i64);
   }
   let p = d.packs[pack];
   if (index < 0 || index >= p.numbers.len() || p.numbers[index] != number) {
-    return None;
+    return (None, 1i64);
   }
-  if let Ok((object, _)) = object_at(p.data, p.offsets[index], 0) {
-    return Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1 });
+  let at = p.offsets[index];
+  match (object_at(p.data, at, 0)) {
+    Ok((object, next)) => {
+      return (Some(Indirect { number: number, generation: 0, object: object, data: -1, next: -1 }), span(at, next));
+    },
+    Err(e) => {
+      return (None, span(at, e.offset));
+    }
   }
-  return None;
 }
 
-// The indirect object of a number, or `None`.
-function (d: Document) indirect(number: i32): Option[Indirect] {
+// The count of the bytes from `from` to `to`, and 1 more. It is the cost
+// of a read that started at `from` and stopped at `to`.
+@inline
+function span(from: i32, to: i32): i64 {
+  return if (to > from) { (to - from) as i64 + 1i64 } else { 1i64 };
+}
+
+// The indirect object at the offset `offset` that has the number `number`,
+// or `None`, and the cost of the read.
+function (d: Document) indirect_in_file(offset: i32, number: i32): (Option[Indirect], i64) {
+  match (indirect_at(d.bytes, offset)) {
+    Ok(found) => {
+      if (found.number != number) {
+        return (None, span(offset, found.next));
+      }
+      return (Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) }), span(offset, found.next));
+    },
+    Err(e) => {
+      return (None, span(offset, e.offset));
+    }
+  }
+}
+
+// The indirect object of a number, or `None`, and the cost of the read.
+// The cost is the count of the bytes that the reader read, and 1 more.
+function (d: Document) indirect_with_cost(number: i32): (Option[Indirect], i64) {
   if (number <= 0 || number >= d.places.len()) {
-    return None;
+    return (None, 1i64);
   }
   match (d.places[number]) {
     At(offset) => {
-      if let Ok(found) = indirect_at(d.bytes, offset) {
-        if (found.number == number) {
-          return Some(if (d.crypt.strings == CLEAR) { found } else { d.crypt.cleared(found) });
-        }
-      }
-      return None;
+      return d.indirect_in_file(offset, number);
     },
     In(pack, index) => {
       return d.packed(pack, index, number);
     },
     _ => {
-      return None;
+      return (None, 1i64);
     }
   }
+}
+
+// The indirect object of a number, or `None`.
+function (d: Document) indirect(number: i32): Option[Indirect] {
+  let (found, _) = d.indirect_with_cost(number);
+  return found;
 }
 
 // The largest number of an object of the file, plus 1.
@@ -784,17 +824,47 @@ pub function (d: Document) object(number: i32): pdf.Object {
   return pdf.Null;
 }
 
-// `o`, or the object that it refers to.
-pub function (d: Document) resolved(o: pdf.Object): pdf.Object {
+// The object of a number, and the cost of the read. The cost is the count
+// of the bytes that the reader read, and 1 more. A caller with a budget of
+// work takes the cost from its budget.
+pub function (d: Document) object_with_cost(number: i32): (pdf.Object, i64) {
+  let (found, cost) = d.indirect_with_cost(number);
+  if let Some(indirect) = found {
+    return (indirect.object, cost);
+  }
+  return (pdf.Null, cost);
+}
+
+// `o`, or the object that it refers to, and the cost of the reads. An
+// object that is not a reference has the cost 0.
+pub function (d: Document) resolved_with_cost(o: pdf.Object): (pdf.Object, i64) {
   let now = o;
+  let cost = 0i64;
   for hop in 0..32 {
     if let pdf.Ref(n) = now {
-      now = d.object(n);
+      let (next, more) = d.object_with_cost(n);
+      now = next;
+      cost += more;
     } else {
-      return now;
+      return (now, cost);
     }
   }
-  return pdf.Null;
+  return (pdf.Null, cost);
+}
+
+// `o`, or the object that it refers to.
+pub function (d: Document) resolved(o: pdf.Object): pdf.Object {
+  let (value, _) = d.resolved_with_cost(o);
+  return value;
+}
+
+// The resolved value of the key `key` of the dictionary `o`, which can be
+// a reference to a dictionary, and the cost of the reads. The search in
+// the dictionary costs 1 for each entry.
+pub function (d: Document) get_with_cost(o: pdf.Object, key: string): (pdf.Object, i64) {
+  let (dict, first) = d.resolved_with_cost(o);
+  let (value, second) = d.resolved_with_cost(get(dict, key));
+  return (value, first + second + entry_count(dict));
 }
 
 // The resolved value of the key `key` of the dictionary `o`, which can be
@@ -875,8 +945,9 @@ function salvaged(input: [u8], from: i32, limit: i32): (u8[], boolean) {
 }
 
 // The bytes of the damaged DEFLATE stream `input` before the damage, and
-// whether the stream is damaged. `first` is the error of the decoder.
-function damaged_flate(input: [u8], header: boolean, limit: i32, at: i32, first: deflate.InflateError): Result[(u8[], boolean), ReadError] {
+// whether the stream is damaged. Also the count of the bytes that the
+// search made. `first` is the error of the decoder.
+function damaged_flate(input: [u8], header: boolean, limit: i32, at: i32, first: deflate.InflateError): (Result[(u8[], boolean), ReadError], i64) {
   let (out, ended) = salvaged(input, if (header) { 2 } else { 0 }, limit);
   if (header && !ended && out.len() == 0) {
     // The first two bytes can be data that looks like a header.
@@ -884,32 +955,35 @@ function damaged_flate(input: [u8], header: boolean, limit: i32, at: i32, first:
     out = again;
     ended = complete;
   }
+  let made = out.len() as i64;
   if (out.len() > limit) {
-    return Err(bad(at, "FlateDecode: the output is above the limit"));
+    return (Err(bad(at, "FlateDecode: the output is above the limit")), made);
   }
   if (!ended && out.len() == 0) {
-    return Err(bad(at, "FlateDecode: " + first.message()));
+    return (Err(bad(at, "FlateDecode: " + first.message())), made);
   }
-  return Ok((out, !ended));
+  return (Ok((out, !ended)), made);
 }
 
-// The bytes of a zlib stream, and whether the stream is damaged. A stream
-// with a bad checksum, or with bytes after its end, is not damaged: the
-// reader does not compute the checksum. A damaged stream gives the bytes
-// before the damage.
-function inflated(input: [u8], limit: i32, at: i32): Result[(u8[], boolean), ReadError] {
+// The bytes of a zlib stream, whether the stream is damaged, and the
+// count of the bytes that the filter made. A stream with a bad checksum,
+// or with bytes after its end, is not damaged: the reader does not
+// compute the checksum. A damaged stream gives the bytes before the
+// damage.
+function inflated(input: [u8], limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
   if (input.len() == 0) {
-    return Ok(([], false));
+    return (Ok(([], false)), 0i64);
   }
   // Some writers give no zlib header.
   let header = input.len() >= 2 && (input[0] & 15u8) == 8u8 && (input[0] as i32 * 256 + input[1] as i32) % 31 == 0;
   match (deflate.inflate_from(input, if (header) { 2 } else { 0 }, limit)) {
     Ok(got) => {
-      return Ok((got.out, false));
+      let made = got.out.len() as i64;
+      return (Ok((got.out, false)), made);
     },
     Err(first) => {
       if let deflate.OutputLimit = first {
-        return Err(bad(at, "FlateDecode: the output is above the limit"));
+        return (Err(bad(at, "FlateDecode: the output is above the limit")), limit as i64);
       }
       return damaged_flate(input, header, limit, at, first);
     }
@@ -937,11 +1011,18 @@ function (t: Codes) written(own out: u8[], code: i32): u8[] {
   return out;
 }
 
-// The bytes of an LZW stream. With `early`, a code gets one more bit one
-// code before the table makes that necessary.
+// The bytes `out` as the result of a filter, and their count.
+function made(own out: u8[]): (Result[u8[], ReadError], i64) {
+  let count = out.len() as i64;
+  return (Ok(out), count);
+}
+
+// The bytes of an LZW stream, and the count of the bytes that the filter
+// made. With `early`, a code gets one more bit one code before the table
+// makes that necessary.
 // One loop holds the bits and the table.
 // fern-lint: allow cyclomatic-complexity
-function lzw(input: [u8], early: boolean, limit: i32, at: i32): Result[u8[], ReadError] {
+function lzw(input: [u8], early: boolean, limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   let before = __alloc_i32(4097);
   let last = __alloc_u8(4097);
   let first = __alloc_u8(4097);
@@ -966,12 +1047,12 @@ function lzw(input: [u8], early: boolean, limit: i32, at: i32): Result[u8[], Rea
       i += 1;
     }
     if (held < width) {
-      return Ok(out);
+      return made(out);
     }
     let code = bits >> held - width & (1 << width) - 1;
     held -= width;
     if (code == 257) {
-      return Ok(out);
+      return made(out);
     }
     if (code == 256) {
       next = 258;
@@ -979,10 +1060,10 @@ function lzw(input: [u8], early: boolean, limit: i32, at: i32): Result[u8[], Rea
       previous = -1;
     } else {
       if (code > next || code == next && previous < 0) {
-        return Err(bad(at, "LZWDecode: a code is not in the table"));
+        return (Err(bad(at, "LZWDecode: a code is not in the table")), out.len() as i64);
       }
       if (out.len() > limit) {
-        return Err(bad(at, "LZWDecode: the output is above the limit"));
+        return (Err(bad(at, "LZWDecode: the output is above the limit")), out.len() as i64);
       }
       if (previous >= 0 && next < 4096) {
         // The new entry is the entry before and one byte. For a code
@@ -1068,7 +1149,9 @@ function ascii_hex(input: [u8], at: i32): Result[u8[], ReadError] {
   return Ok(out);
 }
 
-function run_length(input: [u8], limit: i32, at: i32): Result[u8[], ReadError] {
+// The bytes of a run-length stream, and the count of the bytes that the
+// filter made.
+function run_length(input: [u8], limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   let out: u8[] = [];
   let i = 0;
   while (i < input.len()) {
@@ -1078,7 +1161,7 @@ function run_length(input: [u8], limit: i32, at: i32): Result[u8[], ReadError] {
       break;
     }
     if (out.len() > limit) {
-      return Err(bad(at, "RunLengthDecode: the output is above the limit"));
+      return (Err(bad(at, "RunLengthDecode: the output is above the limit")), out.len() as i64);
     }
     if (n < 128) {
       let end = if (i + n + 1 > input.len()) { input.len() } else { i + n + 1 };
@@ -1091,7 +1174,7 @@ function run_length(input: [u8], limit: i32, at: i32): Result[u8[], ReadError] {
       i += 1;
     }
   }
-  return Ok(out);
+  return made(out);
 }
 
 // The Paeth predictor of PNG: the one of `left`, `above` and `corner`
@@ -1242,35 +1325,50 @@ function is_codec(name: string): boolean {
 }
 
 // `input` after the filter with the long name `name`, which has no
-// parameters.
-function unpacked(name: string, input: [u8], limit: i32, at: i32): Result[u8[], ReadError] {
+// parameters, and the count of the bytes that the filter made.
+function unpacked(name: string, input: [u8], limit: i32, at: i32): (Result[u8[], ReadError], i64) {
   if (name == "ASCII85Decode") {
-    return ascii85(input, at);
+    return (ascii85(input, at), input.len() as i64);
   }
   if (name == "ASCIIHexDecode") {
-    return ascii_hex(input, at);
+    return (ascii_hex(input, at), input.len() as i64);
   }
   if (name == "RunLengthDecode") {
     return run_length(input, limit, at);
   }
-  return Err(bad(at, "the filter " + name + " is not supported"));
+  return (Err(bad(at, "the filter " + name + " is not supported")), 0i64);
+}
+
+// The result `step` of a filter with no flag for damaged data.
+function plain_step(step: Result[u8[], ReadError]): Result[(u8[], boolean), ReadError] {
+  return Ok((step?, false));
+}
+
+// The result `step` of a filter after the predictor of `parms`.
+function predicted(step: Result[(u8[], boolean), ReadError], parms: pdf.Object, at: i32): Result[(u8[], boolean), ReadError] {
+  let (out, damaged) = step?;
+  return Ok((unpredicted(out, parms, at)?, damaged));
 }
 
 // `input` after the filter with the long name `name` and the parameters
-// `parms`, and whether the data of the filter is damaged.
-function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: i32): Result[(u8[], boolean), ReadError] {
+// `parms`, and whether the data of the filter is damaged. Also the count
+// of the bytes that the filter made. A filter that gives an error also
+// made bytes.
+function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
   if (name == "FlateDecode") {
-    let (out, damaged) = inflated(input, limit, at)?;
-    return Ok((unpredicted(out, parms, at)?, damaged));
+    let (step, made) = inflated(input, limit, at);
+    return (predicted(step, parms, at), made);
   }
   if (name == "LZWDecode") {
-    return Ok((unpredicted(lzw(input, int_of(get(parms, "EarlyChange"), 1) != 0, limit, at)?, parms, at)?, false));
+    let (step, made) = lzw(input, int_of(get(parms, "EarlyChange"), 1) != 0, limit, at);
+    return (predicted(plain_step(step), parms, at), made);
   }
   // The bytes of a stream are decrypted before its filters.
   if (name == "Crypt") {
-    return Ok((copied(input), false));
+    return (Ok((copied(input), false)), input.len() as i64);
   }
-  return Ok((unpacked(name, input, limit, at)?, false));
+  let (step, made) = unpacked(name, input, limit, at);
+  return (plain_step(step), made);
 }
 ```
 
@@ -1284,21 +1382,24 @@ function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: 
 // bytes before the damage.
 pub struct Data { bytes: u8[], codec: string, damaged: boolean }
 
-// The range of the bytes of the stream with the dictionary `dict`, whose
-// first byte is at `from`.
-function (d: Document) range(dict: [pdf.Entry], from: i32): Option[(i32, i32)] {
+// The first byte and the end of the data of a stream, and the cost of the
+// search. The stream has the dictionary `dict` and starts at `from`.
+// `None` is a stream with no end.
+function (d: Document) range(dict: [pdf.Entry], from: i32): (Option[(i32, i32)], i64) {
   let b = d.bytes;
   if (from > b.len()) {
-    return None;
+    return (None, 0i64);
   }
-  let length = int_of(d.resolved(value(dict, "Length")), -1);
+  let (given, cost) = d.resolved_with_cost(value(dict, "Length"));
+  let length = int_of(given, -1);
   if (length >= 0 && length <= b.len() - from && keyword(b, spaces(b, from + length), "endstream")) {
-    return Some((from, from + length));
+    return (Some((from, from + length)), cost);
   }
   let end = find(b, from, "endstream");
   if (end < 0) {
-    return None;
+    return (None, cost + (b.len() - from) as i64);
   }
+  let searched = cost + (end - from) as i64;
   // The end of the line before the keyword is not data.
   if (end > from && b[end - 1] == 10u8) {
     end -= 1;
@@ -1306,81 +1407,121 @@ function (d: Document) range(dict: [pdf.Entry], from: i32): Option[(i32, i32)] {
   if (end > from && b[end - 1] == 13u8) {
     end -= 1;
   }
-  return Some((from, end));
+  return (Some((from, end)), searched);
 }
 
-// The long names of the filters of a stream, and the parameters of each.
-function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[]) {
-  let names: string[] = [];
-  let parms: pdf.Object[] = [];
-  let filter = d.resolved(value(dict, "Filter"));
-  let given = d.resolved(value(dict, "DecodeParms"));
-  if let pdf.List(items) = filter {
-    for k in 0..items.len() {
-      names = names.append(long_name(name_of(d.resolved(items[k]))));
-      if let pdf.List(each) = given {
-        parms = parms.append(if (k < each.len()) { d.resolved(each[k]) } else { pdf.Null });
-      } else {
-        parms = parms.append(pdf.Null);
-      }
-    }
-    return (names, parms);
+// `o` with each reference in it resolved, to `depth` levels of arrays and
+// dictionaries, and the cost of the reads.
+function (d: Document) settled(o: pdf.Object, depth: i32): (pdf.Object, i64) {
+  let (found, cost) = d.resolved_with_cost(o);
+  if (depth == 0) {
+    return (found, cost);
   }
-  if (name_of(filter) != "") {
-    names = names.append(long_name(name_of(filter)));
-    if let pdf.List(each) = given {
-      parms = parms.append(if (each.len() > 0) { d.resolved(each[0]) } else { pdf.Null });
-    } else {
-      parms = parms.append(given);
+  if let pdf.List(items) = found {
+    let out: pdf.Object[] = [];
+    for item in items {
+      let (inside, more) = d.settled(item, depth - 1);
+      out = out.append(inside);
+      cost += more + 1i64;
     }
+    return (pdf.List(out), cost);
   }
-  return (names, parms);
-}
-
-// The parameters `parms` with each value resolved.
-function (d: Document) direct(parms: pdf.Object): pdf.Object {
-  if let pdf.Dict(entries) = parms {
+  if let pdf.Dict(entries) = found {
     let out: pdf.Entry[] = [];
     for e in entries {
-      out = out.append(pdf.entry(e.key, d.resolved(e.value)));
+      let (inside, more) = d.settled(e.value, depth - 1);
+      out = out.append(pdf.entry(e.key, inside));
+      cost += more + 1i64;
     }
-    return pdf.Dict(out);
+    return (pdf.Dict(out), cost);
+  }
+  return (found, cost);
+}
+
+// The parameters of the filter `k` from the `DecodeParms` value `given`:
+// a dictionary, or null. A value that is not an array is the parameters
+// of a filter that is `single`: the `Filter` value is a name.
+function parms_at(given: pdf.Object, k: i32, single: boolean): pdf.Object {
+  let one = if (single) { given } else { pdf.Null };
+  if let pdf.List(each) = given {
+    one = if (k < each.len()) { each[k] } else { pdf.Null };
+  }
+  if let pdf.Dict(_) = one {
+    return one;
   }
   return pdf.Null;
 }
 
-// The bytes `input` of a stream with the dictionary `dict` after its
-// filters, with `limit` bytes of output at most. The stream is at `from`.
-function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32): Result[Data, ReadError] {
-  let (names, parms) = d.filters(dict);
-  if (names.len() == 0 || is_codec(names[0])) {
-    if (input.len() > limit) {
-      return Err(bad(from, "the stream is above the limit"));
+// The long names of the filters of a stream, the parameters of each, and
+// the cost of the reads.
+function (d: Document) filters(dict: [pdf.Entry]): (string[], pdf.Object[], i64) {
+  let names: string[] = [];
+  let parms: pdf.Object[] = [];
+  let (filter, first) = d.settled(value(dict, "Filter"), 1);
+  let (given, second) = d.settled(value(dict, "DecodeParms"), 2);
+  if let pdf.List(items) = filter {
+    for k in 0..items.len() {
+      names = names.append(long_name(name_of(items[k])));
+      parms = parms.append(parms_at(given, k, false));
     }
-    return Ok(Data { bytes: copied(input), codec: if (names.len() == 0) { "" } else { names[0] }, damaged: false });
+  } else if (name_of(filter) != "") {
+    names = names.append(long_name(name_of(filter)));
+    parms = parms.append(parms_at(given, 0, true));
   }
-  let (data, damaged) = filtered(names[0], input, d.direct(parms[0]), limit, from)?;
-  for k in 1..names.len() {
-    if (is_codec(names[k])) {
-      return Ok(Data { bytes: data, codec: names[k], damaged: damaged });
-    }
-    let (out, bad_data) = filtered(names[k], data, d.direct(parms[k]), limit, from)?;
-    data = out;
-    damaged = damaged || bad_data;
-  }
-  return Ok(Data { bytes: data, codec: "", damaged: damaged });
+  return (names, parms, first + second);
 }
 
-// The bytes `d.bytes[from:to]` of the stream of the object `number` with
-// the generation `generation` and the dictionary `dict`, after its cipher
-// and its filters. The file is encrypted.
-function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32): Result[Data, ReadError] {
+// The bytes `input` of a stream at `from` that has no filter, or whose
+// first filter is the codec `codec`.
+function unfiltered(input: [u8], codec: string, from: i32, limit: i32): Result[Data, ReadError] {
+  if (input.len() > limit) {
+    return Err(bad(from, "the stream is above the limit"));
+  }
+  return Ok(Data { bytes: copied(input), codec: codec, damaged: false });
+}
+
+// The bytes `input` of a stream after its filters, with `limit` bytes of
+// output at most, and the cost of the work. The stream has the dictionary
+// `dict` and is at `from`. The cost is the count of the bytes of the
+// input and of the bytes that each filter made.
+function (d: Document) decoded(dict: [pdf.Entry], input: [u8], from: i32, limit: i32): (Result[Data, ReadError], i64) {
+  let (names, parms, cost) = d.filters(dict);
+  let work = cost + input.len() as i64;
+  if (names.len() == 0 || is_codec(names[0])) {
+    return (unfiltered(input, if (names.len() == 0) { "" } else { names[0] }, from, limit), work);
+  }
+  let data: u8[] = [];
+  let damaged = false;
+  for k in 0..names.len() {
+    if (is_codec(names[k])) {
+      return (Ok(Data { bytes: data, codec: names[k], damaged: damaged }), work);
+    }
+    let (step, made) = if (k == 0) { filtered(names[k], input, parms[k], limit, from) } else { filtered(names[k], data, parms[k], limit, from) };
+    work += made;
+    match (step) {
+      Ok((out, bad_data)) => {
+        data = out;
+        damaged = damaged || bad_data;
+      },
+      Err(e) => {
+        return (Err(e), work);
+      }
+    }
+  }
+  return (Ok(Data { bytes: data, codec: "", damaged: damaged }), work);
+}
+
+// The bytes `d.bytes[from:to]` of a stream after its cipher and its
+// filters, and the cost of the work. The stream is in the object `number`
+// with the generation `generation`, and has the dictionary `dict`. The
+// file is encrypted.
+function (d: Document) deciphered_stream(number: i32, generation: i32, dict: [pdf.Entry], from: i32, to: i32, limit: i32): (Result[Data, ReadError], i64) {
   let cipher = d.stream_cipher(dict);
   if (cipher == CLEAR) {
     return d.decoded(dict, d.bytes[from:to], from, limit);
   }
   if (cipher == UNKNOWN) {
-    return Err(bad(from, "the stream has an encryption that the module does not read"));
+    return (Err(bad(from, "the stream has an encryption that the module does not read")), 0i64);
   }
   let key = d.crypt.object_key(cipher, number, generation);
   return d.decoded(dict, deciphered(cipher, key, d.bytes[from:to]), from, limit);
@@ -1395,25 +1536,34 @@ pub function (d: Document) is_stream(number: i32): boolean {
 }
 
 // The bytes of the stream of the object `number` after its filters, with
-// `limit` bytes of output at most.
-pub function (d: Document) stream_with_limit(number: i32, limit: i32): Result[Data, ReadError] {
-  let Some(found) = d.indirect(number) else {
-    return Err(bad(0, "the object is not in the file"));
+// `limit` bytes of output at most, and the cost of the read. The cost is
+// the count of the bytes of the object, of the stream, and of the output
+// of each filter.
+pub function (d: Document) stream_with_cost(number: i32, limit: i32): (Result[Data, ReadError], i64) {
+  let (indirect, cost) = d.indirect_with_cost(number);
+  let Some(found) = indirect else {
+    return (Err(bad(0, "the object is not in the file")), cost);
   };
   let dict: pdf.Entry[] = [];
   if let pdf.Dict(entries) = found.object {
     dict = entries;
   }
   if (found.data < 0) {
-    return Err(bad(0, "the object is not a stream"));
+    return (Err(bad(0, "the object is not a stream")), cost);
   }
-  let Some((from, to)) = d.range(dict, found.data) else {
-    return Err(bad(found.data, "a stream has no end"));
+  let (place, search) = d.range(dict, found.data);
+  let Some((from, to)) = place else {
+    return (Err(bad(found.data, "a stream has no end")), cost + search);
   };
-  if (d.crypt.key.len() == 0) {
-    return d.decoded(dict, d.bytes[from:to], from, limit);
-  }
-  return d.deciphered_stream(found.number, found.generation, dict, from, to, limit);
+  let (data, work) = if (d.crypt.key.len() == 0) { d.decoded(dict, d.bytes[from:to], from, limit) } else { d.deciphered_stream(found.number, found.generation, dict, from, to, limit) };
+  return (data, cost + search + work);
+}
+
+// The bytes of the stream of the object `number` after its filters, with
+// `limit` bytes of output at most.
+pub function (d: Document) stream_with_limit(number: i32, limit: i32): Result[Data, ReadError] {
+  let (data, _) = d.stream_with_cost(number, limit);
+  return data;
 }
 
 // The bytes of the stream of the object `number` after its filters.
@@ -1949,7 +2099,7 @@ function (d: Document) stream_cipher(dict: [pdf.Entry]): i32 {
   if (kind == "XRef" || kind == "Metadata" && !d.crypt.metadata) {
     return CLEAR;
   }
-  let (names, parms) = d.filters(dict);
+  let (names, parms, _) = d.filters(dict);
   if (d.crypt.filters && names.len() > 0 && names[0] == "Crypt") {
     return d.crypt.named(name_of(d.get(parms[0], "Name")));
   }
@@ -2195,15 +2345,17 @@ function (own x: Xref) stream_section(bytes: u8[], at: i32): Result[(Xref, pdf.E
   // The keys of this stream are direct, so a document with no places reads
   // it.
   let alone = document(bytes, [], [], 0);
-  let Some((from, to)) = alone.range(dict, found.data) else {
+  let (place, _) = alone.range(dict, found.data);
+  let Some((from, to)) = place else {
     return Err(bad(found.data, "a stream has no end"));
   };
   x = x.used(to - from, at)?;
-  let (names, parms) = alone.filters(dict);
+  let (names, parms, _) = alone.filters(dict);
   let data: u8[] = [];
   data = data.concat(bytes[from:to]);
   for k in 0..names.len() {
-    let (out, _) = filtered(names[k], data, parms[k], cmp.min(x.left, 2147483647i64) as i32, from)?;
+    let (step, _) = filtered(names[k], data, parms[k], cmp.min(x.left, 2147483647i64) as i32, from);
+    let (out, _) = step?;
     data = out;
     x = Xref { ...x, left: x.left - data.len() as i64 };
   }
@@ -2328,11 +2480,13 @@ function (d: Document) pack(number: i32, own budget: Budget): (Option[Pack], Bud
   let Some((count, first, dict, found)) = d.pack_head(number) else {
     return (None, budget);
   };
-  let Some((from, to)) = d.range(dict, found.data) else {
+  let (place, _) = d.range(dict, found.data);
+  let Some((from, to)) = place else {
     return (None, Budget { raw: budget.raw - (d.bytes.len() - found.data) as i64, left: budget.left });
   };
   let raw = budget.raw - (to - from) as i64;
-  let Ok(got) = d.deciphered_stream(found.number, found.generation, dict, from, to, cmp.min(budget.left, 2147483647i64) as i32) else {
+  let (stream, _) = d.deciphered_stream(found.number, found.generation, dict, from, to, cmp.min(budget.left, 2147483647i64) as i32);
+  let Ok(got) = stream else {
     return (None, Budget { raw: raw, left: budget.left });
   };
   let after = Budget { raw: raw, left: budget.left - got.bytes.len() as i64 };

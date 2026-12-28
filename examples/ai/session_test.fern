@@ -17,6 +17,9 @@ import "std/utf8";
 
 const QUESTION: string = "What is a fern?";
 
+// A prompt that the worker reads in two parts.
+const LONG: string = "What is a fern? It is a plant. Why?";
+
 // The first tokens of the answer of the reference to QUESTION with no chat
 // template.
 const RAW: string = "344 403 403 130 354 139 139 284 205 86 86 284";
@@ -35,6 +38,9 @@ function shown(event: session.Event): string {
     },
     session.Failed(why) => {
       return "failed: " + why;
+    },
+    session.Read(done, count) => {
+      return "read " + done.to_string() + " of " + count.to_string();
     },
     session.Nothing => {
       return "nothing";
@@ -57,7 +63,7 @@ function answer_of(own s: session.Session, prompt: string, limit: i32): (session
     s = after;
     seen = seen.append(shown(event));
     match (event) {
-      session.Token(_, _) => {},
+      session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         return (s, seen.join(" "));
       }
@@ -80,11 +86,11 @@ function test_a_session_serves_two_prompts(): test.TestOutcome {
 
 // The parts that `answer` gives when `emit` asks for a stop after `tokens`
 // parts, and `go` asks for a stop at its call number `reads`.
-function parts_of(limit: i32, tokens: i32, reads: i32): string {
+function parts_of(prompt: string, limit: i32, tokens: i32, reads: i32): string {
   let seen = cell_new("");
   let parts = cell_new(0);
   let calls = cell_new(0);
-  let left = session.answer(session.held(dir()), session.request_of(QUESTION, limit, sample.greedy()), (part: u8[]): boolean => {
+  let left = session.answer(session.held(dir()), session.request_of(prompt, limit, sample.greedy()), (part: u8[]): boolean => {
     seen.set(seen.get() + part[0].to_string());
     parts.set(parts.get() + 1);
     return parts.get() < tokens;
@@ -95,13 +101,13 @@ function parts_of(limit: i32, tokens: i32, reads: i32): string {
   return seen.get() + " after " + calls.get().to_string() + " reads";
 }
 
-// A part of the kind 1 is a token, 2 is the end, and 3 is a failure. After
-// `emit` asks for a stop, the worker sends the end and no other token. The
-// prompt has 10 tokens, which the worker reads in two parts. A stop at the
-// second read sends no token.
+// A part of the kind 1 is a token, 2 is the end, 3 is a failure, and 5 is
+// the progress in the prompt. After `emit` asks for a stop, the worker
+// sends the end and no other token. A stop at the second read of a long
+// prompt sends no token.
 function test_the_worker_stops_in_one_step(): test.TestOutcome {
-  let got = [parts_of(6, 100, 100), parts_of(6, 3, 100), parts_of(6, 1, 100), parts_of(6, 100, 2), parts_of(0, 100, 100)];
-  return test.assert_eq(got.join(" | "), "1111112 after 2 reads | 1112 after 2 reads | 12 after 2 reads | 2 after 2 reads | 3 after 0 reads");
+  let got = [parts_of(LONG, 6, 100, 100), parts_of(QUESTION, 6, 3, 100), parts_of(LONG, 6, 1, 100), parts_of(LONG, 6, 100, 2), parts_of(LONG, 0, 100, 100)];
+  return test.assert_eq(got.join(" | "), "51111112 after 2 reads | 1112 after 1 reads | 52 after 2 reads | 2 after 2 reads | 3 after 0 reads");
 }
 
 // A cancel ends the answer, with the cancel as its cause or with the cause
@@ -114,7 +120,7 @@ function test_a_session_takes_a_cancel(): test.TestOutcome {
     s = after;
     last = shown(event);
     match (event) {
-      session.Token(_, _) => {},
+      session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         break;
       }
@@ -189,6 +195,38 @@ function test_the_cache_stays(): test.TestOutcome {
   let same = [(second == alone).to_string(), (again == alone).to_string(), (other == other_alone).to_string(), (alone != first).to_string()];
   let fewer = [(first_read < all).to_string(), (second_read < all).to_string(), again_read.to_string(), (h4.read <= new2.read).to_string()];
   return test.assert_eq(same.join(" ") + " | " + fewer.join(" ") + " | " + session.shared([1, 2, 3], [1, 2, 4, 5]).to_string(), "true true true true | true true 1 true | 2");
+}
+
+// The worker `h` after it read `prompt` with no answer, and the kinds of its
+// parts. `go` asks for a stop at its call number `stop`.
+function read_of(own h: session.Held, prompt: string, stop: i32): (session.Held, string) {
+  let seen = cell_new("");
+  let calls = cell_new(0);
+  let after = session.answer(h, session.read_request(prompt, 6), (part: u8[]): boolean => {
+    seen.set(seen.get() + part[0].to_string());
+    return true;
+  }, (): boolean => {
+    calls.set(calls.get() + 1);
+    return calls.get() != stop;
+  });
+  return (after, seen.get());
+}
+
+// A worker that read the start of a prompt gives the answer of a worker
+// that did not, and it reads only the rest. A read with a stop keeps the
+// parts before the stop.
+function test_a_worker_reads_before_the_question(): test.TestOutcome {
+  let more = LONG + " Tell me.";
+  let (alone, want) = turn_of(session.held(dir()), more, 6);
+  let (h1, parts) = read_of(session.held(dir()), LONG, 100);
+  let (h2, first) = turn_of(h1, more, 6);
+  let (h3, stopped) = read_of(session.held(dir()), LONG, 2);
+  let kept = h3.tokens.len();
+  let (h4, second) = turn_of(h3, more, 6);
+  let (s, event) = session.start(dir()).read(QUESTION, 6).wait();
+  let status = s.close();
+  let got = [parts, stopped, kept.to_string(), (first == want).to_string(), (second == want).to_string(), (h2.read < alone.read - 16).to_string(), (h4.read == alone.read - kept).to_string(), shown(event)];
+  return test.assert_eq(got.join(" "), "52 2 16 true true true true ended at the token limit");
 }
 
 // The session tells the most memory of its worker after a load and after
@@ -397,7 +435,7 @@ function look_of(own s: session.Session, file: u8[], prompt: string): (session.S
     s = after;
     seen = seen.append(shown(event));
     match (event) {
-      session.Token(_, _) => {},
+      session.Token(_, _) | session.Read(_, _) => {},
       _ => {
         return (s, seen.join(" "));
       }
@@ -413,7 +451,7 @@ function test_a_session_looks_at_a_picture(): test.TestOutcome {
   let status = s2.close();
   let (t1, said) = text_to_end(session.scripted([session.Line { has: "picture", text: "a house" }]).look(house(), picture.asked([], ABOUT), 12, sample.greedy()));
   let closed = t1.close();
-  return test.assert_eq([first, plain, status.to_string(), said].join(" | "), [FIRST + " ended at the token limit", PLAIN + " ended at the token limit", "0", "a house (the stop token 0)"].join(" | "));
+  return test.assert_eq([first, plain, status.to_string(), said].join(" | "), ["read 16 of 37 read 32 of 37 " + FIRST + " ended at the token limit", "read 16 of 31 " + PLAIN + " ended at the token limit", "0", "a house (the stop token 0)"].join(" | "));
 }
 
 function main(): i32 {
@@ -428,6 +466,7 @@ function main(): i32 {
   r = r.it("a session tells a failure", test_a_session_tells_a_failure);
   r = r.it("a check tells the load", test_a_check_tells_the_load);
   r = r.it("the cache stays between two prompts", test_the_cache_stays);
+  r = r.it("a worker reads before the question", test_a_worker_reads_before_the_question);
   r = r.it("a session tells the memory of its worker", test_a_session_tells_its_memory);
   r = r.it("a session tells the tokens of its context", test_a_session_tells_its_tokens);
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);

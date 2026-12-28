@@ -706,34 +706,47 @@ function test_next_end(): test.TestOutcome {
   return Pass;
 }
 
-// `next_end` runs the DFA over two parts of a long text at once. A match in
-// each part, at the start and at the end of a part, and in a line that is
-// longer than a part, is in the line that a search of each line finds.
+// Whether `next_end` over `text` finds the lines that a search of each line
+// finds, of which `least` or more have a match.
+function lines_agree(prog: regex.Regex, text: string, least: i32): boolean {
+  let want = lines_one_by_one(prog, text);
+  return want.len() >= least && lines_at_once(prog, text) == want;
+}
+
+// `next_end` searches 1024 bytes alone, and then two parts of the text at
+// once, each of 65536 bytes at most. A match in each part, at the start and at
+// the end of a part, and in a line that is longer than a part, is in the line
+// that a search of each line finds.
 function test_next_end_of_a_long_text(): test.TestOutcome {
   let filler = "to be or a be to 12 élan\n";
   let near = regex_patterns("[A-Z]\\w*[0-9]", "(?-u)\\w{5}[ \\t]+\\w{5}", "\\w{5}[ \\t]+\\w{5}");
   if (near.len() != 3) {
     return Fail("a pattern does not search lines");
   }
-  for gap in [0, 40, 41, 300, 2600, 6000] {
-    for long in [false, true] {
-      let text = filler.repeat(50);
-      for k in 0..4 {
-        text = text + filler.repeat(gap * (k + 1)) + "Alpha12 gamma\n";
-        if (long && k == 1) {
-          text = text + "no ".repeat(30000) + "\n" + "no ".repeat(30000) + "Gamma7 delta\n";
-        }
-      }
-      for prog in near {
-        for tail in ["", filler.repeat(gap), "Alpha12 gamma"] {
-          let all = text + tail;
-          let want = lines_one_by_one(prog, all);
-          if (want.len() < 4 || lines_at_once(prog, all) != want) {
-            return Fail("a gap of " + gap.to_string() + " lines finds other lines");
-          }
+  for gap in [0, 40, 41, 90] {
+    let text = filler.repeat(50);
+    for k in 0..4 {
+      text = text + filler.repeat(gap * (k + 1)) + "Alpha12 gamma\n";
+    }
+    for prog in near {
+      for tail in ["", filler.repeat(gap), "Alpha12 gamma"] {
+        if (!lines_agree(prog, text + tail, 4)) {
+          return Fail("a gap of " + gap.to_string() + " lines finds other lines");
         }
       }
     }
+  }
+  // The match is in the first part, and the second part is one line.
+  let ends = filler.repeat(45) + "Alpha12 gamma\n" + "no ".repeat(1100) + "\n" + "no ".repeat(900);
+  for prog in near {
+    if (!lines_agree(prog, ends, 1)) {
+      return Fail("a part of one line finds other lines");
+    }
+  }
+  let line = "no ".repeat(30000);
+  let text = filler.repeat(2600) + "Alpha12 gamma\n" + filler.repeat(4000) + "Alpha12 gamma\n" + line + "\n" + line + "Gamma7 delta\n";
+  if (!lines_agree(near[1], text, 3)) {
+    return Fail("parts of the largest size find other lines");
   }
   return Pass;
 }
@@ -750,14 +763,15 @@ function regex_patterns(a: string, b: string, c: string): regex.Regex[] {
   return out;
 }
 
-// A search that fills the table of the lazy DFA still finds the match.
+// A search that fills the table of the lazy DFA still finds the match. Each
+// byte of the second alternative adds a column, so few bytes fill the table.
 function test_next_end_with_full_table(): test.TestOutcome {
-  let Ok(prog) = regex.compile("[ac][ab]{18}[0-9]") else {
+  let Ok(prog) = regex.compile("[ac][ab]{18}[0-9]|defghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#%&,;:=@~<>_") else {
     return Fail("the pattern does not compile");
   };
-  let h = buf_new(200000);
+  let h = buf_new(20000);
   let x = 1u32;
-  for _ in 0..150000 {
+  for _ in 0..14000 {
     x ^= x << 13;
     x ^= x >> 17;
     x ^= x << 5;
@@ -765,7 +779,7 @@ function test_next_end_with_full_table(): test.TestOutcome {
   }
   let head = unsafe { string_from_bytes_unchecked(buf_take_bytes(h)) };
   buf_free(h);
-  let line = "\ncababababababababab7";
+  let line = "cababababababababab7";
   return test.assert_eq(prog.next_end(head + line, 0), head.len() + line.len());
 }
 

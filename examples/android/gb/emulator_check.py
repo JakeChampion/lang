@@ -6,7 +6,7 @@ Usage: emulator_check.py APK OUT_DIR
 It installs the APK, which fern -apk wrote, and starts its NativeActivity.
 The app draws its own pixels, so the check reads the log lines of the app
 and the colours of the screen. It requires the list with the row of the
-ROM of the app, the page of the settings with a SOUND row and a SHADES
+ROM of the app, the page of the free games with a row, the page of the settings with a SOUND row and a SHADES
 row, a tap on the row that starts the machine, 60 pictures of the machine,
 the display in the green shades, a finger on the pad and a tap on A that
 hold their buttons, the list after the back key with a row that goes back
@@ -92,11 +92,24 @@ def main(apk, out):
         fail("the list shows no row")
         row = height // 3
 
-    # The SETTINGS button is at the bottom. The SOUND row is at 38% of the
+    # The FREE GAMES and SETTINGS buttons are at the bottom, next to each
+    # other. The check gets no free game, because it uses no server.
+    dp = min(width, height) / 400
+    tap(int(width // 2 - 83 * dp), int(height - 42 * dp))
+    if not wait_for(r"gb: free games"):
+        fail("a tap on the FREE GAMES button did not show the free games")
+    time.sleep(1)
+    _, _, pixels = screen(out, "1-free")
+    if first_row(width, height, pixels) is None:
+        fail("the page of the free games shows no row")
+    back()
+    if not wait_for(r"gb: free games closed"):
+        fail("the back key on the free games did not show the list")
+
+    # The SOUND row is at 38% of the
     # height, and the SHADES row is below it. 1 dp is 1/400 of the short
     # side.
-    dp = min(width, height) / 400
-    tap(width // 2, int(height - 42 * dp))
+    tap(int(width // 2 + 83 * dp), int(height - 42 * dp))
     if not wait_for(r"gb: settings"):
         fail("a tap on the SETTINGS button did not open the settings")
     tap(width // 2, int(height * 0.38 + 32 * dp))

@@ -74,6 +74,13 @@ func TestAndroidDictateMoonshine(t *testing.T) {
 	runAppSuite(t, dictateApp, "moonshine_test.fern")
 }
 
+// parakeet_test.fern checks the Parakeet speech model in Fern against the
+// reference implementation: the rows of the sound, the rows of the encoder
+// and the tokens, for a small model with random weights.
+func TestAndroidDictateParakeet(t *testing.T) {
+	runAppSuite(t, dictateApp, "parakeet_test.fern")
+}
+
 // moonshine_tool.fern runs the model on a file of audio. With no
 // arguments it tells how to call it.
 func TestAndroidDictateMoonshineTool(t *testing.T) {

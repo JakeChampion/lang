@@ -24,7 +24,65 @@ run. Use only the ROM files that you have the right to use.
   the app.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
-  name in the list and starts it. The app needs no permission.
+  name in the list and starts it. The app needs no permission for this.
+- Tap FREE GAMES to show the free games. Tap a game to get it.
+
+## The free games
+
+The page of the free games has 38 games from the Homebrew Hub of
+gbdev.io. Their makers give each one with an open licence. The app has only
+their names and addresses, and the ROM comes from the hub.
+
+A tap on a game starts its download with the download manager of Android,
+so the app has the permission INTERNET. It uses the network for nothing
+else. The row shows how much of the ROM came, and a second tap stops the
+download. The game starts when the ROM came. If a different game runs at
+that time, the free game only goes in the list.
+
+Each game of the page ran for 1500 frames on the machines of the app
+before it came in the list. A game that a maker changes or removes on the
+hub can stop working.
+
+| Game | Console | Maker | Licence |
+|---|---|---|---|
+| Skyland | Game Boy Advance | evanbowman | MPL-2.0 |
+| Apotris | Game Boy Advance | akouzoukos | GPL-3.0 |
+| The Hat Chooses the Wizard | Game Boy Advance | C and G Kuiper | MPL-2.0 |
+| The Purple Night | Game Boy Advance | C and G Kuiper | MPL-2.0 |
+| Grimlight | Game Boy Advance | retroromrunner | MIT |
+| Galactic Quest | Game Boy Advance | origamiscienceguy | GPL-3.0 |
+| Minicraft | Game Boy Advance | Vulcalien | GPL-3.0 |
+| uCity Advance | Game Boy Advance | AntonioND | GPL-3.0 |
+| MeteoRain | Game Boy Advance | Dr. Ludos | MIT |
+| Solar Guard | Game Boy Advance | Deft Spade | GPL-3.0 |
+| Attack on Voxelburg | Game Boy Advance | nuclear | GPL-3.0 |
+| Aevilia | Game Boy Color | ISSOtm and others | Apache-2.0 |
+| GBHack | Game Boy Color | statico | MIT |
+| Airaki | Game Boy Color | furrtek | GPL-3.0 |
+| Geometrix | Game Boy Color | AntonioND | GPL-3.0 |
+| uCity | Game Boy Color | AntonioND | GPL-3.0 |
+| Tobu Tobu Girl Deluxe | Game Boy Color | Tangram Games | MIT |
+| Big2Small | Game Boy Color | mdsteele | GPL-3.0 |
+| CrossConnect | Game Boy Color | quinnp | MIT |
+| Libbet and the Magic Floor | Game Boy Color | Damian Yerrick | Zlib |
+| Potion Panic Demo | Game Boy Color | DevEd | MIT |
+| A Slime Travel | Game Boy Color | Dribble Studios | Zlib |
+| Flooder | Game Boy Color | Oliver Balfour | MIT |
+| Qulqy | Game Boy Color | plyr0 | BSD-3-Clause |
+| Escape Obliterizer | Game Boy Color | Joao Godinho | GPL-3.0 |
+| Postie | Game Boy Color | invertedHat | MIT |
+| Waternet | Game Boy Color | Willems Davy | MIT |
+| Shock Lobster | Game Boy | tbsp | Zlib |
+| Renegade Rush | Game Boy | quinnp | MIT |
+| Dawn Will Come | Game Boy | eishiya | MIT, CC-BY-4.0 |
+| El Dueloroso | Game Boy | Adrian JG | GPL-3.0 |
+| Crystal Lake | Game Boy | VHVS | Zlib |
+| Wyrmhole | Game Boy | quinnp | MIT |
+| Porklike | Game Boy | binji | MIT |
+| Sushi Nights | Game Boy | Zalo | MIT |
+| GB Corp | Game Boy | Dr. Ludos | MIT |
+| Grub Glide | Game Boy | Ethan Hazel | Zlib |
+| Max Pirate Extra Boom | Game Boy | Lemmy Hawkins | MIT |
 
 ## The buttons
 
@@ -129,7 +187,8 @@ run of characters.
 
 | File | What it holds |
 |---|---|
-| `library` | The names of the ROMs of the list, the newest first. The list keeps 40 names. |
+| `library` | The names of the ROMs of the list, the newest first. The list keeps 200 names. |
+| `download` | The number of the download that runs, and its game. |
 | `NAME.gb` | The ROM, for each of the two machines. |
 | `NAME.sav` | The memory of a cartridge with a battery, and then its clock. Other emulators use the same file. |
 | `NAME.state` | The state of the machine that SAVE kept. A later version of the app can refuse it. |
@@ -157,6 +216,7 @@ run of characters.
 | `advance/timer.fern`, `advance/dma.fern`, `advance/copies.fern`, `advance/devices.fern` | The timers, the copies of memory, and the step that moves the parts with the clock. |
 | `advance/save.fern`, `advance/rtc.fern` | The memory and the clock of a cartridge. |
 | `demo.fern` | The ROM of the app. |
+| `free.fern` | The free games and their addresses. |
 | `ui.fern` | The layout and the look of each page, the buttons below the fingers, and the launcher icon. It draws on a frame and does no other I/O. |
 | `control.fern` | The behaviour of the app on its events: the fingers, the keys, the frames of the display and the files. Each input and output goes through a `Device`. |
 | `app.fern` | The NativeActivity. It gives `control.fern` the device of the phone. |

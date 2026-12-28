@@ -1,68 +1,61 @@
-// The voice codec of the walkie-talkie: Opus packets of one CELT frame,
-// mono, 20 ms at 16 kHz, with the bands up to 8 kHz. A frame takes about
-// 24 kbit/s with the constrained VBR.
+// The voice codec of the walkie-talkie: mono Opus packets of 20 ms, in the
+// voice mode of the encoder, at about 24 kbit/s. Each packet can hold a copy
+// of the speech before it, which replaces a lost packet.
 
-import "std/opus/celt";
-import "std/opus/celt_encoder";
+import "std/audio/pcm";
+import "std/opus";
 import "std/opus/packet";
 
 // The rate of the samples that the codec takes and gives.
-pub const RATE: i32 = 16000;
+pub const RATE: i32 = 48000;
 
 // Samples in one voice frame: 20 ms at `RATE`.
-pub const FRAME: i32 = 320;
+pub const FRAME: i32 = 960;
 
 pub const BITRATE: i32 = 24000;
 
-// The largest packet that `encode` makes. The VBR target is about 60 bytes.
+// The part of the packets that the encoder expects to be lost, in percent.
+// It sets how much of a packet the copy of the speech before it takes.
+const LOSS: i32 = 10;
+
+// The largest packet that `encode` makes. A usual packet has about 60 bytes.
 pub const MAX_PACKET: i32 = 200;
 
-// CELT only, wideband, 20 ms frames, mono, one frame in the packet.
-const TOC: u8 = 184u8;
-
-// The last coded band of a wideband stream.
-const END_BAND: i32 = 17;
-
-pub function encoder(): celt_encoder.Encoder {
-  return celt_encoder.Encoder { ...celt_encoder.new_encoder(1), upsample: 48000 / RATE, end: END_BAND, bitrate: BITRATE, vbr: true, constrained_vbr: true };
+// It is None only when std/opus refuses the settings.
+pub function encoder(): Option[opus.Encoder] {
+  let Ok(e) = opus.encoder(1, BITRATE, opus.Voice) else {
+    return None;
+  };
+  let Ok(ready) = e.with_loss(LOSS) else {
+    return None;
+  };
+  return Some(ready);
 }
 
-// A decoder for the frames of `encoder`. It is None only when std/opus
-// refuses the rate or the channel count.
-pub function decoder(): Option[celt.Decoder] {
-  match (celt.decoder(RATE, 1)) {
-    Ok(d) => {
-      return Some(d);
-    },
-    Err(_) => {
-      return None;
-    }
-  }
+// It is None only when std/opus refuses the rate or the channel count.
+pub function decoder(): Option[opus.Decoder] {
+  let Ok(d) = opus.decoder(RATE, 1) else {
+    return None;
+  };
+  return Some(d);
 }
 
 // The Opus packet of one frame of `FRAME` samples in the 16-bit range.
-// The packet is empty when the encoder fails.
-pub function encode(own e: celt_encoder.Encoder, samples: [i32]): (celt_encoder.Encoder, u8[]) {
+// The packet is empty when the encoder fails, and a new encoder then takes
+// the frames that follow.
+pub function encode(own e: Option[opus.Encoder], samples: [i32]): (Option[opus.Encoder], u8[]) {
+  let Some(enc) = e else {
+    return (None, []);
+  };
   let pcm: f32[] = [];
   for v in samples {
     pcm = pcm.append(v as f32 / 32768.0f32);
   }
-  let celt_encoder.Encoded { st, packet: frame, error } = celt_encoder.encode(e, pcm, FRAME, MAX_PACKET - 1);
-  if (error != 0) {
-    return (st, []);
-  }
-  match (packet.write(TOC, [frame], MAX_PACKET, false)) {
-    Ok(p) => {
-      return (st, p);
-    },
-    Err(_) => {
-      return (st, []);
-    }
-  }
-}
-
-function frame_info(): celt.Frame {
-  return celt.Frame { frame_size: FRAME, stream_channels: 1, start: 0, end: END_BAND };
+  let Ok(coded) = enc.encode(pcm, FRAME, MAX_PACKET) else {
+    return (encoder(), []);
+  };
+  let opus.Encoded { encoder: next, packet: p } = coded;
+  return (Some(next), p);
 }
 
 function to_samples(pcm: [f32]): i32[] {
@@ -79,88 +72,81 @@ function to_samples(pcm: [f32]): i32[] {
   return out;
 }
 
-// The samples of one packet. A packet that is not a frame of this codec
-// gives no samples, and the decoder is not changed.
-pub function decode(own d: celt.Decoder, data: [u8]): (celt.Decoder, i32[]) {
-  if (data.len() == 0 || data[0] != TOC) {
-    return (d, []);
-  }
-  match (packet.parse(data)) {
-    Ok(p) => {
-      if (p.frames.len() != 1) {
-        return (d, []);
-      }
-      let (d1, r) = d.decode(p.frames[0], frame_info());
-      match (r) {
-        Ok(pcm) => {
-          return (d1, to_samples(pcm));
-        },
-        Err(_) => {
-          return (d1, []);
-        }
-      }
-    },
-    Err(_) => {
-      return (d, []);
-    }
-  }
+// True when `data` is an Opus packet of 20 ms.
+function is_frame(data: [u8]): boolean {
+  let Ok(n) = packet.sample_count(data, RATE) else {
+    return false;
+  };
+  return n == FRAME;
 }
 
-// The most lost frames in a row that the receiver conceals, 100 ms. After a
+function played(own d: opus.Decoder, r: Result[f32[], pcm.AudioError]): (opus.Decoder, i32[]) {
+  let Ok(pcm) = r else {
+    return (d.reset(), []);
+  };
+  return (d, to_samples(pcm));
+}
+
+// The samples of one packet. A packet that is not a frame of this codec
+// gives no samples, and the decoder is not changed.
+pub function decode(own d: opus.Decoder, data: [u8]): (opus.Decoder, i32[]) {
+  if (!is_frame(data)) {
+    return (d, []);
+  }
+  let (next, r) = d.decode(data);
+  return played(next, r);
+}
+
+// The samples of the lost frame before the packet `data`: the copy in that
+// packet, or the concealment of the decoder when the packet has no copy.
+function recover(own d: opus.Decoder, data: [u8]): (opus.Decoder, i32[]) {
+  let (next, r) = d.decode_fec(data, FRAME);
+  return played(next, r);
+}
+
+function conceal(own d: opus.Decoder): (opus.Decoder, i32[]) {
+  let (next, r) = d.decode_lost(FRAME);
+  return played(next, r);
+}
+
+// The most lost frames in a row that the receiver replaces, 100 ms. After a
 // longer loss the voice starts again at the frame that arrives.
 pub const MAX_CONCEAL: i64 = 5i64;
 
 // The playout state of the voice from the peer: the decoder, and the
 // sequence number of the last frame that it played, or -1.
-pub struct Receiver { dec: Option[celt.Decoder], last: i64 }
+pub struct Receiver { dec: Option[opus.Decoder], last: i64 }
 
 pub function receiver(): Receiver {
   return Receiver { dec: decoder(), last: -1i64 };
 }
 
-// The frames to play for packet `data` with sequence number `seq`: the
-// concealment of each lost frame before it, up to `MAX_CONCEAL`, then its
-// own samples. A frame that is older than the last frame played comes too
-// late, and gives nothing.
+// The frames to play for packet `data` with sequence number `seq`: each lost
+// frame before it, up to `MAX_CONCEAL`, then its own samples. The packet has
+// a copy of only the last lost frame, so the decoder conceals the others. A
+// frame that is older than the last frame played comes too late, and gives
+// nothing.
 pub function receive(own r: Receiver, seq: i64, data: [u8]): (Receiver, i32[][]) {
   let out: i32[][] = [];
   let Receiver { dec, last } = r;
   if (last >= 0i64 && seq <= last) {
     return (Receiver { dec: dec, last: last }, out);
   }
-  match (dec) {
-    Some(d) => {
-      if (last >= 0i64) {
-        let lost = seq - last - 1i64;
-        if (lost > MAX_CONCEAL) {
-          lost = MAX_CONCEAL;
-        }
-        for k in 0..lost as i32 {
-          let (d1, y) = conceal(d);
-          d = d1;
-          out = out.append(y);
-        }
-      }
-      let (d2, y) = decode(d, data);
-      if (y.len() > 0) {
-        out = out.append(y);
-      }
-      return (Receiver { dec: Some(d2), last: seq }, out);
-    },
-    None => {
-      return (Receiver { dec: None, last: seq }, out);
-    }
+  let Some(d) = dec else {
+    return (Receiver { dec: None, last: seq }, out);
+  };
+  let lost = if (last < 0i64) { 0i64 } else { seq - last - 1i64 };
+  if (lost > MAX_CONCEAL) {
+    lost = MAX_CONCEAL;
   }
-}
-
-function conceal(own d: celt.Decoder): (celt.Decoder, i32[]) {
-  let (d1, r) = d.decode_lost(frame_info());
-  match (r) {
-    Ok(pcm) => {
-      return (d1, to_samples(pcm));
-    },
-    Err(_) => {
-      return (d1, []);
-    }
+  for k in 0..lost as i32 {
+    let (d1, y) = if (k == lost as i32 - 1 && is_frame(data)) { recover(d, data) } else { conceal(d) };
+    d = d1;
+    out = out.append(y);
   }
+  let (d2, y) = decode(d, data);
+  if (y.len() > 0) {
+    out = out.append(y);
+  }
+  return (Receiver { dec: Some(d2), last: seq }, out);
 }

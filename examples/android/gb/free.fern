@@ -1,0 +1,61 @@
+// The free games that the app can get from the Homebrew Hub of gbdev.io.
+// Their makers give each one with an open licence. Each one ran on the
+// machines of this app before it came in this list.
+
+// `kind` is the console and the kind of the game, and `path` the place of
+// its ROM on the hub. `bytes` is the size of the ROM.
+pub struct Game { title: string, kind: string, maker: string, licence: string, bytes: i32, path: string }
+
+const HUB: string = "https://hh3.gbdev.io/static/";
+
+pub const GAMES: Game[] = [
+  Game { title: "Skyland", kind: "GBA STRATEGY", maker: "evanbowman", licence: "MPL-2.0", bytes: 24693968, path: "database-gba/entries/skyland/Skyland.gba" },
+  Game { title: "Apotris", kind: "GBA PUZZLE", maker: "akouzoukos", licence: "GPL-3.0", bytes: 4194304, path: "database-gba/entries/apotris/Apotris.gba" },
+  Game { title: "The Hat Chooses the Wizard", kind: "GBA PLATFORM", maker: "C and G Kuiper", licence: "MPL-2.0", bytes: 2097152, path: "database-gba/entries/the-hat-chooses-the-wizard/the-hat-chooses-the-wizard.gba" },
+  Game { title: "The Purple Night", kind: "GBA ACTION", maker: "C and G Kuiper", licence: "MPL-2.0", bytes: 8388608, path: "database-gba/entries/the-purple-night/the-purple-night.gba" },
+  Game { title: "Grimlight", kind: "GBA PUZZLE", maker: "retroromrunner", licence: "MIT", bytes: 51716, path: "database-gba/entries/grimlight/grimlight-v14.gba" },
+  Game { title: "Galactic Quest", kind: "GBA STRATEGY", maker: "origamiscienceguy", licence: "GPL-3.0", bytes: 2687076, path: "database-gba/entries/origamiscienceguy_galactic-quest/files/Galactic_Quest_jam.gba" },
+  Game { title: "Minicraft", kind: "GBA ADVENTURE", maker: "Vulcalien", licence: "GPL-3.0", bytes: 131072, path: "database-gba/entries/minicraft-gba/minicraft.gba" },
+  Game { title: "uCity Advance", kind: "GBA CITY", maker: "AntonioND", licence: "GPL-3.0", bytes: 1925124, path: "database-gba/entries/ucity-advance/ucity-advance-v1.0.1.gba" },
+  Game { title: "MeteoRain", kind: "GBA ACTION", maker: "Dr. Ludos", licence: "MIT", bytes: 1710503, path: "database-gba/entries/meteorain-gba-jam-2021/MeteoRain.gba" },
+  Game { title: "Solar Guard", kind: "GBA SHOOTER", maker: "Deft Spade", licence: "GPL-3.0", bytes: 4272776, path: "database-gba/entries/solar-guard/Solar_Guard_GBA_JAM_2021.gba" },
+  Game { title: "Attack on Voxelburg", kind: "GBA SHOOTER", maker: "nuclear", licence: "GPL-3.0", bytes: 827676, path: "database-gba/entries/attack-on-voxelburg/voxelburg_jam.gba" },
+  Game { title: "Aevilia", kind: "COLOR RPG", maker: "ISSOtm and others", licence: "Apache-2.0", bytes: 131072, path: "database-gb/entries/aevilia/aevilia.gbc" },
+  Game { title: "GBHack", kind: "COLOR RPG", maker: "statico", licence: "MIT", bytes: 262144, path: "database-gb/entries/gbhack/gbhack.gbc" },
+  Game { title: "Airaki", kind: "COLOR PUZZLE", maker: "furrtek", licence: "GPL-3.0", bytes: 32768, path: "database-gb/entries/airaki/airaki.gb" },
+  Game { title: "Geometrix", kind: "COLOR PUZZLE", maker: "AntonioND", licence: "GPL-3.0", bytes: 32768, path: "database-gb/entries/geometrix/geometrix.gbc" },
+  Game { title: "uCity", kind: "COLOR CITY", maker: "AntonioND", licence: "GPL-3.0", bytes: 131072, path: "database-gb/entries/ucity/ucity.gbc" },
+  Game { title: "Tobu Tobu Girl Deluxe", kind: "COLOR ACTION", maker: "Tangram Games", licence: "MIT", bytes: 262144, path: "database-gb/entries/tobutobugirldeluxe/tobudx.gb" },
+  Game { title: "Big2Small", kind: "COLOR PUZZLE", maker: "mdsteele", licence: "GPL-3.0", bytes: 65536, path: "database-gb/entries/big2small/big2small.gb" },
+  Game { title: "CrossConnect", kind: "COLOR PUZZLE", maker: "quinnp", licence: "MIT", bytes: 32768, path: "database-gb/entries/crossconnect/CrossConnect.gbc" },
+  Game { title: "Libbet and the Magic Floor", kind: "COLOR PUZZLE", maker: "Damian Yerrick", licence: "Zlib", bytes: 32768, path: "database-gb/entries/libbet/libbet.gb" },
+  Game { title: "Potion Panic Demo", kind: "COLOR PLATFORM", maker: "DevEd", licence: "MIT", bytes: 262144, path: "database-gb/entries/deved_potion-panic/files/potionpanic_jam.gbc" },
+  Game { title: "A Slime Travel", kind: "COLOR PLATFORM", maker: "Dribble Studios", licence: "Zlib", bytes: 262144, path: "database-gb/entries/a-slime-travel/aslimetravel.gbc" },
+  Game { title: "Flooder", kind: "COLOR PUZZLE", maker: "Oliver Balfour", licence: "MIT", bytes: 32768, path: "database-gb/entries/flooder/flooder.gb" },
+  Game { title: "Qulqy", kind: "COLOR PUZZLE", maker: "plyr0", licence: "BSD-3-Clause", bytes: 32768, path: "database-gb/entries/plyr0_qulqy/files/qulqy_jam.gbc" },
+  Game { title: "Escape Obliterizer", kind: "COLOR ACTION", maker: "Joao Godinho", licence: "GPL-3.0", bytes: 32768, path: "database-gb/entries/escape-obliterizer-dx/ESCAPE_OBLITERIZER_DX.gb" },
+  Game { title: "Postie", kind: "COLOR PLATFORM", maker: "invertedHat", licence: "MIT", bytes: 262144, path: "database-gb/entries/postie/Postie-1.1.gbc" },
+  Game { title: "Waternet", kind: "COLOR PUZZLE", maker: "Willems Davy", licence: "MIT", bytes: 32768, path: "database-gb/entries/waternet/waternet.gbc" },
+  Game { title: "Shock Lobster", kind: "GB ACTION", maker: "tbsp", licence: "Zlib", bytes: 32768, path: "database-gb/entries/shock-lobster/shocklobster.gb" },
+  Game { title: "Renegade Rush", kind: "GB ACTION", maker: "quinnp", licence: "MIT", bytes: 65536, path: "database-gb/entries/renegade-rush/RenegadeRush.gb" },
+  Game { title: "Dawn Will Come", kind: "GB ACTION", maker: "eishiya", licence: "MIT, CC-BY-4.0", bytes: 2097152, path: "database-gb/entries/dawn-will-come/DawnWillCome.gb" },
+  Game { title: "El Dueloroso", kind: "GB SHOOTER", maker: "Adrian JG", licence: "GPL-3.0", bytes: 65536, path: "database-gb/entries/el-dueloroso/ElDueloroso.gb" },
+  Game { title: "Crystal Lake", kind: "GB ACTION", maker: "VHVS", licence: "Zlib", bytes: 1048576, path: "database-gb/entries/crystal-lake/CrystalLake.gb" },
+  Game { title: "Wyrmhole", kind: "GB SHOOTER", maker: "quinnp", licence: "MIT", bytes: 32768, path: "database-gb/entries/wyrmhole/Wyrmhole.gb" },
+  Game { title: "Porklike", kind: "GB RPG", maker: "binji", licence: "MIT", bytes: 65536, path: "database-gb/entries/porklike-gb/porklike.gb" },
+  Game { title: "Sushi Nights", kind: "GB ACTION", maker: "Zalo", licence: "MIT", bytes: 131072, path: "database-gb/entries/sushi-nights/SushiNights.gb" },
+  Game { title: "GB Corp", kind: "GB IDLE", maker: "Dr. Ludos", licence: "MIT", bytes: 32768, path: "database-gb/entries/gb-corp/gbcorp.gb" },
+  Game { title: "Grub Glide", kind: "GB ACTION", maker: "Ethan Hazel", licence: "Zlib", bytes: 65536, path: "database-gb/entries/grub-glide/GrubGlide.gb" },
+  Game { title: "Max Pirate Extra Boom", kind: "GB ACTION", maker: "Lemmy Hawkins", licence: "MIT", bytes: 65536, path: "database-gb/entries/maxpirateeb/maxpirateeb.gb" },
+];
+
+pub function url(game: Game): string {
+  return HUB + game.path;
+}
+
+// The line below the title of `game`. A ROM of 4 MB or more shows its
+// size, because it can take a long time to come.
+pub function detail(game: Game): string {
+  let mb = game.bytes / 1000000;
+  return game.kind + " - " + game.maker + (if (mb >= 4) { " - " + mb.to_string() + " MB" } else { "" });
+}

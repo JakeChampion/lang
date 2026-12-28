@@ -1423,7 +1423,7 @@ struct Tags { list: Tag[], n: i32 }
 // the callee's contract takes the unit, and retaining the projection would
 // leave the record holding a second count on the buffer the callee then
 // appends to. The supply steals the field instead when the record has no
-// other holder (ssaunits.steal_unit), so thread_run's chain copies nothing;
+// other holder (ssaunits.Steal), so thread_run's chain copies nothing;
 // thread_shared keeps a second holder of the field's box and the callee's
 // append pays the copy that holder needs.
 struct Threaded { acc: Acc, labels: i32[], why: string }

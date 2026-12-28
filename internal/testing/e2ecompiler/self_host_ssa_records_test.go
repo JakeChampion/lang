@@ -85,41 +85,41 @@ func unitRecordCases() []unitCase {
 	return []unitCase{
 		{"record-borrowed-replacement", semanticRecord + "modes = [passing.Borrow];", `
 let created = find(p, 7, 3, 0 - 1);
-if (!supply(created, 0, 1, 0, ssaunits.retain_unit()) || !drops(created, [])) { return 40; }
+if (!supply(created, 0, 1, 0, ssaunits.Retain) || !drops(created, [])) { return 40; }
 if (!drops(find(p, 7, 4, 0 - 1), [3]) || !drops(find(p, 7, 6, 0 - 1), [4])) { return 41; }
 `, "", ""},
 		{"record-counted-replacement", semanticRecord + "modes = [passing.Counted];", `
 if (!drops(find(p, 7, 1, 0 - 1), [0])) { return 42; }
 let created = find(p, 7, 3, 0 - 1);
-if (!supply(created, 0, 1, 0, ssaunits.move_unit()) || !drops(created, [])) { return 43; }
+if (!supply(created, 0, 1, 0, ssaunits.Move) || !drops(created, [])) { return 43; }
 if (!drops(find(p, 7, 4, 0 - 1), [3]) || !drops(find(p, 7, 6, 0 - 1), [4])) { return 50; }
 `, "", ""},
 		{"record-loop-phi", unitRecordDuplicate + "sa = recordType;\n" + unitLoop, `
-if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 0, 0, ssaunits.move_unit())) { return 46; }
-if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.move_unit())) { return 47; }
+if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 0, 0, ssaunits.Move)) { return 46; }
+if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 2, 0, ssaunits.Move)) { return 47; }
 `, "", ""},
 		{"record-recursive-return", unitRecordDuplicate + `
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "children", ty: typeinfo.TypeArray(typeinfo.TypeArray { elem: recordType, view: false }) }], checked: false }];
 params = [recordType]; types = [recordType]; modes = [passing.Borrow];
 graph = ssa.SFunc { ...graph, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
-`, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.retain_unit())) { return 48; }`, "", ""},
+`, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.Retain)) { return 48; }`, "", ""},
 		{"record-empty-construction", unitRecordDuplicate + `
 records = [semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [], checked: false }];
 params = []; types = [recordType]; modes = [];
 graph = ssa.SFunc { ...graph, nparams: 0, nvals: 1, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(ssasem.record_new(), 0, [], 0)], term: ret(0) }] };
-`, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.move_unit())) { return 49; }`, "", ""},
+`, `if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 0, 0, ssaunits.Move)) { return 49; }`, "", ""},
 		{"record-leaked-replacement", semanticRecord + "modes = [passing.Borrow];", "", `let s = find(p, 7, 6, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
 		{"record-missing-borrowed-supply", semanticRecord + "modes = [passing.Borrow];", "", `let s = find(p, 7, 3, 0 - 1); p = replace(p, ssaunits.Step { ...s, supplies: [] });`, "unit supply arity"},
 		{"record-duplicate-stores", unitRecordDuplicate, `
 let s = find(p, 7, 1, 0 - 1);
-if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.move_unit())) { return 44; }
+if (!supply(s, 0, 0, 0, ssaunits.Retain) || !supply(s, 1, 0, 1, ssaunits.Move)) { return 44; }
 `, "", ""},
 		{"record-duplicate-borrowed-stores", unitRecordDuplicate + "modes = [passing.Borrow];", `
 let s = find(p, 7, 1, 0 - 1);
-if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.retain_unit())) { return 45; }
+if (!supply(s, 0, 0, 0, ssaunits.Retain) || !supply(s, 1, 0, 1, ssaunits.Retain)) { return 45; }
 `, "", ""},
-		{"record-double-move", unitRecordDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
-		{"record-borrowed-move", unitRecordDuplicate + "modes = [passing.Borrow];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
+		{"record-double-move", unitRecordDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }, s.supplies[1]] });`, "move without counted unit"},
+		{"record-borrowed-move", unitRecordDuplicate + "modes = [passing.Borrow];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: ssaunits.Move }, s.supplies[1]] });`, "move without counted unit"},
 		{"record-field-handed", unitRecordHanded, `
 let c = find(p, 7, 2, 0 - 1);
 if (c.hand_roots.len() != 1 || c.hand_roots[0] != 0 || c.hand_fields[0] != 0) { return 57; }

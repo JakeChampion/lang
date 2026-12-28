@@ -28,7 +28,7 @@ pub const COUNT: i32 = 15;
 pub const CONTACTS: i32 = 9;
 
 // The number of the values of each setting in the file.
-const VALUES: i32[] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 3, 3, 2];
+const VALUES: i32[] = [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 2, 4, 4, 2];
 
 // The first setting that is not on or off.
 const THREE: i32 = 10;

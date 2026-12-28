@@ -480,7 +480,7 @@ pub const MODEL_QUESTION: string = "REMOVE THE SPEECH MODEL?";
 // lines at most about a download or a test, and its buttons. The state of the model in use has the color of a value.
 pub function speech_models(own c: text.Cache, f: draw.Frame, fs: text.Fonts, cards: models.Card[], hint: string): text.Cache {
   f.fill(0, 0, f.width, f.height, look.bg());
-  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 16, w: f.width, h: f.height / 10 }, "Speech models", look.ink());
+  let at = label_in(c, f, fs, look.Rect { x: 0, y: f.height / 20, w: f.width, h: f.height / 14 }, "Speech models", look.ink());
   let first = models.card_rect(f.width, f.height, 0);
   let row = first.h / 4;
   let room = first.w - row;

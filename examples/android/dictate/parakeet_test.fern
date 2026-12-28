@@ -1,0 +1,104 @@
+import "std/clock";
+import "std/f32";
+import "std/f64";
+import "std/json";
+import "std/number_parse";
+import "std/result";
+import "std/test";
+import "./moonshine/engine";
+import "./parakeet/model";
+import "./parakeet/sound";
+
+const TINY: string = "parakeet/testdata/tiny.gguf";
+
+// The sound that the reference read: 101 frames and a part of a frame.
+function heard(): f32[] {
+  let out: f32[] = [];
+  for i in 0..160 * 101 + 37 {
+    let x = i as f64;
+    out = out.append(((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin() + 0.2 * (x * x / 90000.0).sin()) as f32);
+  }
+  return out;
+}
+
+function golden(name: string): Result[f32[], string] {
+  let Ok(json.JObject(all)) = json.parse(read_file("parakeet/testdata/golden.json").unwrap_or("")) else {
+    return Err("no golden file");
+  };
+  let Some(json.JArray(items)) = all.get(name) else {
+    return Err("no " + name + " in the golden file");
+  };
+  let out: f32[] = [];
+  for item in items {
+    let json.JNumber(digits) = item else {
+      return Err("a value of " + name + " is not a number");
+    };
+    out = out.append(digits.parse[f32]().unwrap_or(1000000.0f32));
+  }
+  return Ok(out);
+}
+
+function gap(got: f32[], want: f32[], near: f32): string {
+  if (got.len() != want.len()) {
+    return got.len().to_string() + " values, not " + want.len().to_string();
+  }
+  let worst = 0.0f32;
+  for i in 0..got.len() {
+    worst = worst.max((got[i] - want[i]).abs());
+  }
+  return if (worst < near) { "near" } else { "a difference of " + worst.to_string() };
+}
+
+function told(r: Result[string, string]): string {
+  return match (r) {
+    Ok(text) => text,
+    Err(text) => text,
+  };
+}
+
+function test_sound(): test.TestOutcome {
+  return test.assert_eq(told(golden("mel").map((want: f32[]): string => gap(sound.rows(heard(), 16), want, 0.002f32))), "near");
+}
+
+function joined(ids: i32[]): string {
+  return ids.map((n: i32): string => n.to_string()).join(" ");
+}
+
+function encoded(): Result[string, string] {
+  let m = model.open(TINY)?;
+  let x = heard();
+  let frames = sound.frames(x.len());
+  let count = model.rows_of(frames);
+  let rows = m.layers(m.fronted(sound.rows(x, m.sizes.bands), frames)?, count)?;
+  let ids = m.tokens(rows, count)?;
+  let want = golden("ids")?.map((x: f32): i32 => x as i32);
+  return Ok(gap(rows, golden("encoder")?, 0.002f32) + " " + (joined(ids) == joined(want)).to_string() + " " + (ids.len() > 0).to_string());
+}
+
+function test_model(): test.TestOutcome {
+  return test.assert_eq(told(encoded()), "near true true");
+}
+
+// The engine finds the weights by the name of the file, and gives the text
+// of the tokens. A sound that is too short has no text.
+function spoken(): Result[string, string] {
+  let dir = "/tmp/fern-parakeet-" + clock.unix_nanos().to_string();
+  let words = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
+  let made = create_dir_all(dir).is_ok() && write_file_bytes(dir + "/" + engine.BLOCKS, read_file_bytes(TINY).unwrap_or([])).is_ok() && write_file(dir + "/" + engine.TOKENIZER, words).is_ok();
+  let text = engine.transcribe(dir, engine.Parakeet, heard())?;
+  let none = engine.transcribe(dir, engine.Parakeet, heard().slice(0, 300))?;
+  let absent = told(engine.transcribe(dir + "/none", engine.Parakeet, heard()));
+  return Ok(made.to_string() + "|" + text + "|" + none + "|" + absent);
+}
+
+function test_engine(): test.TestOutcome {
+  return test.assert_eq(told(spoken()), "true|fh||NO MODEL");
+}
+
+function main(): i32 {
+  let r = test.new("parakeet");
+  r = r.it("the rows of the sound are those of the reference", test_sound);
+  r = r.it("the rows and the tokens are those of the reference", test_model);
+  r = r.it("the engine gives the text of a sound", test_engine);
+  return r.finish();
+}

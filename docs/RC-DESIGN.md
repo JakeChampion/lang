@@ -458,7 +458,7 @@ reads (`units_of`):
   update keeps is not held.
 - **Steal** (`steals`): a direct call's counted slot fed by a field of a
   record this frame owns and reads no further through that field takes the
-  field's unit (`steal_unit`) rather than a retained one, so the callee holds
+  field's unit (`ssaunits.Steal`) rather than a retained one, so the callee holds
   the buffer's only count and grows it in place. The record can also be one
   that the frame took out of a field of its owner (`taken_record_root`): the
   take leaves that record with one count only when the frame is its one

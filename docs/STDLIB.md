@@ -220,6 +220,7 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 `std/pdf/read.open(bytes)` reads a PDF file from another program: its cross-reference tables and streams, its object streams and its updates.
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
+`Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
 The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
@@ -234,6 +235,11 @@ The module reads a file that the standard security handler encrypts: RC4, AES wi
 It finds the characters of each string from the font: from its `ToUnicode` map, from its encoding, or from the names of its glyphs.
 It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
+
+`std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
+It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
+It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It does not paint text, images, shadings or patterns.
 The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
@@ -260,6 +266,13 @@ It has no key for other encryption, and `book.locked(path)` is true for such a f
 It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their transforms, and it calculates each checksum of the font.
 `woff.decode_with_limit(bytes, limit)` sets the largest font that the module gives. `woff.LIMIT` is 64 MiB.
 The module does not read a WOFF2 file of a font collection.
+
+`std/vector` has the paths of vector graphics: lines and curves, and the transforms that move them.
+`vector.fill(path, rule, within)` gives a mask with the coverage of each pixel that the path fills.
+`vector.stroke(path, pen, matrix, within)` gives the mask of a pen that goes along the path: a `Pen` has a width, caps, corners and dashes.
+`vector.stroke_with` also takes the most edges that the stroke can make, for a caller with a budget of work.
+
+The module reads no file and it draws no pixel. A reader of PDF pages or of SVG pictures gives it paths, and `mask` of `std/android/draw` blends a mask into a frame.
 
 `std/css.parse(text)` reads a CSS style sheet, and `css.parse_bytes(bytes)` finds the encoding of the bytes first.
 A parse does not fail: the rules of CSS Syntax Level 3 tell what a parser drops from a text that is not correct.

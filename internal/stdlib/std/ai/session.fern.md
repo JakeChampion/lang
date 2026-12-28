@@ -8,7 +8,9 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 `ask` gives a prompt to the worker. The worker turns the prompt into tokens and runs the model. It sends each token and the text of the token when the model writes it. `poll` gives the next event and does not wait, so a loop calls it on its timeouts. `wait` gives the next event and waits for it.
 
-`cancel` asks the worker to stop the answer. The worker looks for a cancel before each 8 tokens of the prompt and after each token of the answer. Thus it stops in one step of the model, and it is then ready for the next prompt.
+`cancel` asks the worker to stop the answer. The worker looks for a cancel before each 16 tokens of the prompt and after each token of the answer. Thus it stops in one step of the model, and it is then ready for the next prompt. After a stop in the prompt, the cache has the tokens that the model read.
+
+`read` asks the worker to read a prompt and to write no answer. A program that knows the start of the next prompt gives it to the worker while the person types. The next `ask` then reads only the tokens after that start.
 
 A session has one answer at work at a time.
 
@@ -18,7 +20,7 @@ The worker keeps its cache after an answer, with the tokens that the cache has. 
 
 ## Contracts
 
-An answer is a list of `Token` events, and then one `Ended` or one `Failed` event. `Ended` has the cause and the text that the last tokens left: bytes that were not complete UTF-8.
+An answer is a list of `Read` and `Token` events, and then one `Ended` or one `Failed` event. `Read` tells how many of the new tokens of a long prompt the model read, so a program can show the progress. `read` gives no `Token`, and its cause is `Stopped(generate.TokenLimit)`. `Ended` has the cause and the text that the last tokens left: bytes that were not complete UTF-8.
 
 `peak_kb` gives the most resident memory of the worker process, which the worker reads from the Linux kernel at the end of each load and each answer.
 
@@ -130,6 +132,10 @@ pub function (c: Cause) name(): string {
 pub enum Event {
   // A token of the answer, and its text.
   Token(i32, string),
+  // The model read the first value of the tokens of the prompt that are not
+  // in its cache. The second value is the number of those tokens. A prompt
+  // of one part has no such event.
+  Read(i32, i32),
   // The answer ended. The string is the text that the last tokens left.
   Ended(Cause, string),
   // The worker cannot give an answer. The string tells why.
@@ -157,6 +163,8 @@ const FAILED: u8 = 3u8;
 
 const LOADED: u8 = 4u8;
 
+const READ: u8 = 5u8;
+
 function number(n: i32): u8[] {
   return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
 }
@@ -165,7 +173,8 @@ function number_at(bytes: [u8], at: i32): i32 {
   return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
 }
 
-// The bytes before the prompt of a request: the limit, the options, and
+// The bytes before the prompt of a request: the limit, which is negative
+// for a request that reads the prompt and writes no answer, the options, and
 // the number of bytes of the file of a picture after the prompt.
 const HEAD: i32 = 32;
 
@@ -211,6 +220,11 @@ function text_from(bytes: [u8], at: i32): string {
 function token_part(id: i32, text: string): u8[] {
   let head: u8[] = [TOKEN];
   return with_text(head.concat(number(id)), text);
+}
+
+function read_part(done: i32, count: i32): u8[] {
+  let head: u8[] = [READ];
+  return head.concat(number(done)).concat(number(count));
 }
 
 // The kind and the value of a cause: 0 is a stop token and its number, 1
@@ -306,6 +320,9 @@ pub function event_of(part: [u8]): Event {
   if (part.len() >= 5 && part[0] == TOKEN) {
     return Token(number_at(part, 1), text_from(part, 5));
   }
+  if (part.len() == 9 && part[0] == READ) {
+    return Read(number_at(part, 1), number_at(part, 5));
+  }
   if (part.len() >= ENDED_HEAD && part[0] == ENDED) {
     return Ended(cause_of(part[1] as i32, number_at(part, 2)), text_from(part, ENDED_HEAD));
   }
@@ -378,7 +395,7 @@ pub function held_viewer(dir: string): Held {
 
 // The number of tokens of a prompt that the model reads between two
 // looks for a cancel.
-const PART: i32 = 8;
+const PART: i32 = 16;
 
 // A new cache has a size in steps of STEP tokens, so that the next turn of
 // a conversation can use it too.
@@ -416,14 +433,15 @@ struct Left { cause: Cause, rest: string, cache: decoder.Cache, tokens: i32[], r
 
 // The cache after the model read `count` places, and the scores after
 // the last one. `rows` gives the rows of the places from its first value
-// to before its second one. The model reads PART places together. The
-// scores are None when `go` asked for a stop between two parts: the cache
-// then has the parts before the stop.
-function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
+// to before its second one. The model reads PART places together, and
+// `emit` takes the progress between two parts. The scores are None when
+// `emit` or `go` asked for a stop there: the cache then has the parts
+// before the stop.
+function prompt_read(m: decoder.Model, own c: decoder.Cache, count: i32, rows: (i32, i32) => Result[f32[], decoder.Error], emit: (u8[]) => boolean, go: () => boolean): Result[(decoder.Cache, Option[f32[]]), decoder.Error] {
   let row: f32[] = [];
   let at = 0;
   while (at < count) {
-    if (!go()) {
+    if (!go() || at > 0 && !emit(read_part(at, count))) {
       return Ok((c, None));
     }
     let end = if (at + PART < count) { at + PART } else { count };
@@ -487,15 +505,18 @@ function run(l: files.Checkpoint, own kept: Option[decoder.Cache], had: [i32], p
 
 // The answer to the prompt with the tokens `ids`, after the model read
 // them from the token `same`. `rows` gives the rows of those tokens, with
-// 0 for the token `same`.
+// 0 for the token `same`. A negative `limit` asks for no answer.
 function read_on(l: files.Checkpoint, own kept: Option[decoder.Cache], ids: i32[], same: i32, rows: (i32, i32) => Result[f32[], decoder.Error], limit: i32, o: sample.Options, emit: (u8[]) => boolean, go: () => boolean): Result[Left, decoder.Error] {
-  let cache = room_for(l.model, kept, (ids.len() + limit).min(l.model.config.context), same)?;
-  let (filled, scores) = prompt_read(l.model, cache, ids.len() - same, rows, go)?;
+  let cache = room_for(l.model, kept, (ids.len() + limit.abs()).min(l.model.config.context), same)?;
+  let (filled, scores) = prompt_read(l.model, cache, ids.len() - same, rows, emit, go)?;
   let read = filled.len() - same;
   let Some(first) = scores else {
     let tokens = ids.slice(0, filled.len());
     return Ok(Left { cause: Cancelled, rest: "", cache: filled, tokens: tokens, read: read });
   };
+  if (limit < 0) {
+    return Ok(Left { cause: Stopped(generate.TokenLimit), rest: "", cache: filled, tokens: ids, read: read });
+  }
   return written(l, generate.after(filled, first, l.stops, limit).sampled(o, ids), ids, read, emit);
 }
 
@@ -533,7 +554,7 @@ function turn(l: Loaded, own cache: Option[decoder.Cache], tokens: i32[], reques
         let _ = emit(loaded_part());
         return (cache, tokens, 0);
       }
-      if (request.len() < HEAD || number_at(request, 0) < 1) {
+      if (request.len() < HEAD || number_at(request, 0) == 0) {
         let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
         return (cache, tokens, 0);
       }
@@ -653,13 +674,19 @@ pub function too_long(why: string): boolean {
 // The request for an answer to `prompt` of `limit` tokens at most, with
 // the options `o` for the choice of each token.
 pub function request_of(prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit, o, 0), prompt);
+  return with_text(head_of(limit.max(0), o, 0), prompt);
+}
+
+// The request to read `prompt` with no answer. The cache gets room for an
+// answer of `limit` tokens after it.
+pub function read_request(prompt: string, limit: i32): u8[] {
+  return with_text(head_of(-limit.max(1), sample.greedy(), 0), prompt);
 }
 
 // The request for an answer to `prompt` about the picture of the PNG or
 // JPEG file `file`. `prompt` is a text of `picture.asked`.
 pub function look_request(file: [u8], prompt: string, limit: i32, o: sample.Options): u8[] {
-  return with_text(head_of(limit, o, file.len()), prompt).concat(file);
+  return with_text(head_of(limit.max(0), o, file.len()), prompt).concat(file);
 }
 
 // The prompt of the request `request`. A check has no prompt.
@@ -727,6 +754,10 @@ function scripted_turn(lines: Line[], own h: Held, request: [u8], out: worker.Ou
   let emit = (part: u8[]): boolean => out.emit(part) && !out.cancelled();
   match (prompt_in(request)) {
     Some(prompt) => {
+      if (number_at(request, 0) < 0) {
+        let _ = emit(ended_part(Stopped(generate.TokenLimit), "", prompt.split(" ").len()));
+        return h;
+      }
       said(line_for(lines, prompt), prompt.split(" ").len(), emit);
     },
     None => {
@@ -770,6 +801,13 @@ pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options)
   return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
 }
 
+// Asks the worker to read `prompt` and to write no answer, so that the
+// next prompt with the same start has its first token sooner. The cache
+// gets room for an answer of `limit` tokens. The session must not be busy.
+pub function (own s: Session) read(prompt: string, limit: i32): Session {
+  return Session { service: s.service.request(read_request(prompt, limit)), peak: s.peak, context: s.context };
+}
+
 // Asks for an answer to `prompt` about the picture of the PNG or JPEG
 // file `file`. `prompt` is a text of `picture.asked`. The session must
 // not be busy.
@@ -795,7 +833,7 @@ function turned(own service: worker.Service[Held], peak: i32, context: i32, even
     worker.Part(part) => {
       let out = event_of(part);
       match (out) {
-        Token(_, _) => {
+        Token(_, _) | Read(_, _) => {
           return (Session { service: service, peak: peak, context: context }, out);
         },
         _ => {

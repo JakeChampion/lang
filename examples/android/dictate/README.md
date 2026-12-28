@@ -367,8 +367,9 @@ same path for each shape.
 
 ## The speech models
 
-The keyboard can use one of three Moonshine streaming models. A larger
-model makes fewer errors and needs more time for each text.
+The keyboard can use one of three Moonshine streaming models, or Parakeet.
+A larger Moonshine model makes fewer errors and needs more time for each
+text.
 
 | Model | Repository on Hugging Face | Commit | Weights | SHA-256 of the weights |
 | --- | --- | --- | --- | --- |
@@ -376,11 +377,40 @@ model makes fewer errors and needs more time for each text.
 | Small | `moonshine-ai/moonshine-streaming-small` | `2c036506f23a09c18df5a50057599ba6d9280999` | 561 MB | `003635df57b9a47771fd94a6290ab517d7487d0026c165ca9f2ac90411802646` |
 | Medium | `moonshine-ai/moonshine-streaming-medium` | `57b843633a8c183cadf6699ffa761377a933a866` | 1064 MB | `1b431906c919f373c671ffe8516a0125a4e3ffca4a69255c7fd05782abf6a103` |
 
-The licence of each model is MIT. The three models have the same
+The licence of each Moonshine model is MIT. The three models have the same
 `tokenizer.json`. `engine.offers` has the models, and `model.fern` has a
 configuration for each one. In the small and the medium models, the
 encoder is not the size of the decoder. A tensor of the model changes
 the rows of the encoder to the size of the decoder.
+
+### Parakeet
+
+`parakeet/` has Parakeet TDT 0.6B v3 of NVIDIA in Fern. NVIDIA gives the
+model with the licence CC BY 4.0, so a person who gives it to others must
+name NVIDIA. The card of the model names it. The keyboard uses these files
+of `nvidia/parakeet-tdt-0.6b-v3` at the commit
+`541d1f99c6b0c3cd0b11a95167540bb8edefd82b`:
+
+| File | Size | SHA-256 |
+| --- | --- | --- |
+| `parakeet-tdt-0.6b-v3.q8_0.gguf` | 714 MB | `e3880d0aaaaf2c308ea2c35016b2b895c423eb3fda924c1b463d1c19b7f4d32e` |
+| `tokenizer.json` | 1.2 MB | `bd321b096832a3f270bd3b2a88823957920f1a5c5ada71114a26ea729d0cbe91` |
+
+Its matrices have 8 bits for each value. The model reads 25 languages of
+Europe, and it has no setting for the language.
+
+`parakeet/sound.fern` makes one row of 128 bands for each hundredth of a
+second. `parakeet/model.fern` has the encoder of 24 layers and the decoder.
+For each row, the decoder gives a token and the number of rows to go on.
+
+Each row of the encoder depends on all the sound, before it and after it.
+Thus the model reads all the sound of the part again for each text while a
+person speaks. A Moonshine model reads only the new sound. The kernels of
+the matrix products divide the work between the cores.
+
+`parakeet_test.fern` compares the Fern model with the reference
+implementation of `transformers`. `parakeet/testdata/make.py` made its
+small model with random weights.
 
 The page of the speech models has a card for each model. `models.fern`
 has the taps and the lines of the page. A card shows the size, the licence,
