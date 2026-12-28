@@ -245,6 +245,19 @@ function page_of_id(c: Chapter, id: string): i32 {
   return c.pages.page_of(block);
 }
 
+// The reader at the element with the id `id` of the document `spine` of
+// the spine. An id that the document does not have gives the start of
+// the document. A document that the app cannot read changes nothing.
+function (r: Reading) at_id(spine: i32, id: string): Reading {
+  if (spine == r.chapter.spine) {
+    return r.shown(r.chapter, page_of_id(r.chapter, id));
+  }
+  let Ok(c) = chapter(r.book, spine, r.fonts, r.view) else {
+    return r;
+  };
+  return r.shown(c, page_of_id(c, id));
+}
+
 // The reader at the entry `k` of the table of contents of the book. An
 // entry with no document in the spine changes nothing.
 pub function (r: Reading) at_entry(k: i32): Reading {
@@ -253,16 +266,46 @@ pub function (r: Reading) at_entry(k: i32): Reading {
   }
   let point = r.book.toc[k];
   let spine = spine_of(r.book, point.item);
-  if (spine < 0) {
-    return r;
+  return if (spine < 0) { r } else { r.at_id(spine, point.fragment) };
+}
+
+// The target of the link of the row `row` of `c` at `px` units from the
+// left edge of the column, or "".
+function link_in(c: Chapter, row: i32, px: i32): string {
+  let f = c.shaped.source;
+  for s in c.shaped.spans(c.pages, row) {
+    let link = if (s.run >= 0 && s.run < f.runs.len()) { f.runs[s.run].link } else { -1 };
+    if (px >= s.from && px < s.to && link >= 0 && link < f.links.len()) {
+      return f.links[link];
+    }
   }
-  if (spine == r.chapter.spine) {
-    return r.shown(r.chapter, page_of_id(r.chapter, point.fragment));
+  return "";
+}
+
+// The target of the link at the place (x, y) of the page that shows, or
+// "" for a place with no link. The place is in CSS pixels from the top
+// left corner of the column of the page.
+pub function (r: Reading) link_at(x: f64, y: f64): string {
+  let c = r.chapter;
+  let py = (y * 64.0) as i32;
+  if (r.page < 0 || r.page >= c.pages.count()) {
+    return "";
   }
-  let Ok(c) = chapter(r.book, spine, r.fonts, r.view) else {
-    return r;
-  };
-  return r.shown(c, page_of_id(c, point.fragment));
+  for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
+    let at = c.pages.row(row);
+    if (py >= at.y && py < at.y + at.height) {
+      return link_in(c, row, (x * 64.0) as i32);
+    }
+  }
+  return "";
+}
+
+// The reader at the target of the link `href` of the open document. It
+// is None for a target that is not a document of the spine of the book.
+pub function (r: Reading) followed(href: string): Option[Reading] {
+  let (path, id) = epub.resolve(r.chapter.path, href);
+  let spine = spine_of(r.book, r.book.find(path)?);
+  return if (spine < 0) { None } else { Some(r.at_id(spine, id)) };
 }
 
 // The place of the reader in the book: the document of the spine, and the

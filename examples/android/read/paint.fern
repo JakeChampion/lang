@@ -13,12 +13,18 @@ import "./book";
 
 // The colours of a page, as pixel words of `draw.rgb`. Text with the
 // first colour of CSS, which is black, shows in `ink`. Text with a
-// different colour shows in its own colour.
-pub struct Theme { paper: i32, ink: i32 }
+// different colour shows in its own colour. On the dark paper of `night`,
+// text with a dark colour shows in `ink` also.
+pub struct Theme { paper: i32, ink: i32, night: boolean }
 
 // Dark text on light paper.
 pub function day(): Theme {
-  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a) };
+  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a), night: false };
+}
+
+// Light text on dark paper.
+pub function night(): Theme {
+  return Theme { paper: draw.rgb(0x12, 0x12, 0x12), ink: draw.rgb(0xd8, 0xd4, 0xcc), night: true };
 }
 
 // A painter of the pages of one chapter at one size. `scale` is the count
@@ -64,9 +70,15 @@ function rounded(v: f64): i32 {
   return (v + 0.5).floor() as i32;
 }
 
+// The brightness of the colour `c`, from 0 to 255.
+function luma(c: css.Color): i32 {
+  return (c.r as i32 * 299 + c.g as i32 * 587 + c.b as i32 * 114) / 1000;
+}
+
 // The pixel word of the colour `c` of a text.
 function (p: Painter) color(c: css.Color): i32 {
-  if (c.r == 0u8 && c.g == 0u8 && c.b == 0u8 && c.a == 255u8) {
+  let black = c.r == 0u8 && c.g == 0u8 && c.b == 0u8;
+  if (c.a == 255u8 && (black || p.theme.night && luma(c) < 128)) {
     return p.theme.ink;
   }
   return draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32);
