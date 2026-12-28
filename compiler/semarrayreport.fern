@@ -1,345 +1,270 @@
 import "./util";
+import "core/cmp";
 
-pub struct Site { owner: string, stage: string, plan: string, reason: i32, storage: string }
+// A decision about one operation, as text. `reason` is a tag of its report.
+pub struct Site { owner: string, stage: string, plan: string, reason: string, storage: string }
 
-pub function off(): i32 {
-  return 0;
-}
+@derive(cmp.Eq)
+pub enum Sink { Off, Stderr, Stdout }
 
-pub function to_stderr(): i32 {
-  return 1;
-}
-
-pub function to_stdout(): i32 {
-  return 2;
-}
-
-pub function from_env(): i32 {
+pub function from_env(): Sink {
   if (util.debug_flag("FERN_DEBUG_ARRAY_REPORT", "FERN_ARRAY_REPORT")) {
-    return to_stderr();
+    return Stderr;
   }
-  return off();
+  return Off;
 }
 
-pub function write(sink: i32, text: string): void {
-  if (sink == to_stdout()) {
+pub function write(sink: Sink, text: string): void {
+  if (sink == Stdout) {
     print(text);
-  } else if (sink == to_stderr()) {
+  } else if (sink == Stderr) {
     eprint(text);
   }
 }
 
-pub function fusion_fused(): i32 {
-  return 0;
-}
-
-pub function fusion_no_producer(): i32 {
-  return 1;
-}
-
-pub function fusion_intermediate_shared(): i32 {
-  return 2;
-}
-
-pub function fusion_control_flow_boundary(): i32 {
-  return 3;
-}
-
-pub function fusion_effect_boundary(): i32 {
-  return 4;
-}
-
-pub function fusion_element_fn_unresolved(): i32 {
-  return 5;
-}
-
-pub function fusion_element_fn_effectful(): i32 {
-  return 6;
-}
-
-pub function fusion_non_scalar(): i32 {
-  return 7;
-}
-
-pub function fusion_result_escapes(): i32 {
-  return 8;
-}
-
-pub function fusion_no_reduction_sink(): i32 {
-  return 9;
-}
-
-pub function fusion_operator_outside_algebra(): i32 {
-  return 10;
-}
-
-pub function fusion_disabled(): i32 {
-  return 11;
-}
-
-pub function fusion_element_fn_may_abort(): i32 {
-  return 12;
-}
-
-pub function storage_guarded_reuse(): i32 {
-  return 0;
-}
-
-pub function storage_reuse_disabled(): i32 {
-  return 1;
-}
-
-pub function storage_shape_unsupported(): i32 {
-  return 2;
-}
-
-pub function storage_borrow_linked_result(): i32 {
-  return 3;
-}
-
-pub function storage_receiver_not_consumed_param(): i32 {
-  return 4;
-}
-
-pub function storage_receiver_still_live(): i32 {
-  return 5;
-}
-
-pub function storage_receiver_supplied(): i32 {
-  return 6;
-}
-
-pub function storage_element_fn_unresolved(): i32 {
-  return 7;
-}
-
-pub function storage_element_fn_captures(): i32 {
-  return 8;
-}
-
-pub function storage_element_fn_effectful(): i32 {
-  return 9;
-}
-
-pub function storage_aliased_arguments(): i32 {
-  return 10;
-}
-
-pub function kernel_scale_kernel(): i32 {
-  return 0;
-}
-
-pub function kernel_disabled(): i32 {
-  return 1;
-}
-
-pub function kernel_layout_unknown(): i32 {
-  return 2;
-}
-
-pub function kernel_layout_strided(): i32 {
-  return 3;
-}
-
-pub function kernel_layout_row_major(): i32 {
-  return 4;
-}
-
-pub function kernel_element_fn_unresolved(): i32 {
-  return 5;
-}
-
-pub function kernel_element_fn_captures(): i32 {
-  return 6;
-}
-
-pub function kernel_element_not_literal_scale(): i32 {
-  return 7;
-}
-
-pub function kernel_constructor_unavailable(): i32 {
-  return 8;
-}
-
-pub function kernel_builtin_shadowed(): i32 {
-  return 9;
-}
-
-pub function kernel_unsupported_operation(): i32 {
-  return 10;
-}
-
-pub function kernel_unsupported_element_type(): i32 {
-  return 11;
-}
-
-pub function kernel_outer_mul_kernel(): i32 {
-  return 12;
-}
-
-pub function kernel_element_not_binary_multiply(): i32 {
-  return 13;
-}
-
-pub function kernel_inner_mul_add_kernel(): i32 {
-  return 14;
-}
-
-pub function kernel_element_not_binary_add(): i32 {
-  return 15;
-}
-
-pub function reasons(): string[] {
-  return ["fused", "no-producer", "intermediate-shared", "control-flow-boundary", "effect-boundary", "element-fn-unresolved", "element-fn-effectful", "non-scalar", "result-escapes", "no-reduction-sink", "operator-outside-algebra", "disabled", "element-fn-may-abort"];
-}
-
-pub function render(sites: Site[]): string {
-  return render_kind("typed semantic fusion", reasons(), sites);
-}
-
-pub function storage_reasons(): string[] {
-  return ["guarded-reuse", "reuse-disabled", "shape-unsupported", "borrow-linked-result", "receiver-not-consumed-param", "receiver-still-live", "receiver-supplied", "element-fn-unresolved", "element-fn-captures", "element-fn-effectful", "aliased-arguments"];
-}
-
-pub function kernel_reasons(): string[] {
-  return ["scale-kernel", "disabled", "layout-unknown", "layout-strided", "layout-row-major", "element-fn-unresolved", "element-fn-captures", "element-not-literal-scale", "constructor-unavailable", "builtin-shadowed", "unsupported-operation", "unsupported-element-type", "outer-mul-kernel", "element-not-binary-multiply", "inner-mul-add-kernel", "element-not-binary-add"];
-}
-
-pub function scale_storage_guarded_reuse(): i32 {
-  return 0;
-}
-
-pub function scale_storage_reuse_disabled(): i32 {
-  return 1;
-}
-
-pub function scale_storage_receiver_borrowed(): i32 {
-  return 2;
-}
-
-pub function scale_storage_receiver_still_live(): i32 {
-  return 3;
-}
-
-pub function scale_storage_receiver_supplied(): i32 {
-  return 4;
-}
-
-pub function scale_storage_borrow_linked_result(): i32 {
-  return 5;
-}
-
-pub function scale_storage_builtin_shadowed(): i32 {
-  return 6;
-}
-
-pub function scale_storage_shape_unsupported(): i32 {
-  return 7;
-}
-
-pub function scale_storage_reasons(): string[] {
-  return ["guarded-reuse", "reuse-disabled", "receiver-borrowed", "receiver-still-live", "receiver-supplied", "borrow-linked-result", "builtin-shadowed", "shape-unsupported"];
-}
-
-pub function append_sole_owner(): i32 {
-  return 0;
-}
-
-pub function append_guarded(): i32 {
-  return 1;
-}
-
-pub function append_receiver_still_live(): i32 {
-  return 2;
-}
-
-pub function append_receiver_retained(): i32 {
-  return 3;
-}
-
-pub function append_receiver_borrowed(): i32 {
-  return 4;
-}
-
-pub function append_field_grow(): i32 {
-  return 5;
-}
-
-pub function append_borrow_linked(): i32 {
-  return 6;
-}
-
-pub function append_reasons(): string[] {
-  return ["sole-owner", "guarded", "receiver-still-live", "receiver-retained", "receiver-borrowed", "field-grow", "borrow-linked"];
-}
-
-pub function append_storage(reason: i32): string {
-  if (reason == append_sole_owner()) {
-    return "in-place";
-  }
-  if (reason == append_receiver_still_live() || reason == append_receiver_retained()) {
-    return "copy";
-  }
-  return "unique-grow/shared-copy";
-}
-
-pub function with_storage(reason: i32): string {
-  if (reason == append_sole_owner()) {
-    return "in-place";
-  }
-  if (reason == append_receiver_still_live() || reason == append_receiver_retained()) {
-    return "copy";
-  }
-  return "unique-in-place/shared-copy";
-}
-
-pub function constructor_reuse(): i32 {
-  return 0;
-}
-
-pub function constructor_static(): i32 {
-  return 1;
-}
-
-pub function constructor_no_donor(): i32 {
-  return 2;
-}
-
-pub function constructor_shape_unsupported(): i32 {
-  return 3;
-}
-
-pub function constructor_reuse_disabled(): i32 {
-  return 4;
-}
-
-pub function constructor_reasons(): string[] {
-  return ["reuse", "static", "no-donor", "shape-unsupported", "reuse-disabled"];
-}
-
-pub function constructor_storage(reason: i32): string {
-  if (reason == constructor_reuse()) {
-    return "unique-in-place/shared-fresh";
-  }
-  if (reason == constructor_static()) {
-    return "static";
-  }
-  return "fresh";
-}
-
-pub function render_kind(kind: string, tags: string[], sites: Site[]): string {
-  let counts: i32[] = [];
-  for tag in tags {
-    counts = counts.append(0);
-  }
+@derive(cmp.Eq)
+pub enum Fusion {
+  Fused,
+  NoProducer,
+  IntermediateShared,
+  ControlFlowBoundary,
+  EffectBoundary,
+  ElementFnUnresolved,
+  ElementFnEffectful,
+  NonScalar,
+  ResultEscapes,
+  NoReductionSink,
+  OperatorOutsideAlgebra,
+  Disabled,
+  ElementFnMayAbort,
+}
+
+pub function fusion_reasons(): Fusion[] {
+  return [Fusion.Fused, Fusion.NoProducer, Fusion.IntermediateShared, Fusion.ControlFlowBoundary, Fusion.EffectBoundary, Fusion.ElementFnUnresolved, Fusion.ElementFnEffectful, Fusion.NonScalar, Fusion.ResultEscapes, Fusion.NoReductionSink, Fusion.OperatorOutsideAlgebra, Fusion.Disabled, Fusion.ElementFnMayAbort];
+}
+
+pub function fusion_tag(reason: Fusion): string {
+  return match (reason) {
+    Fusion.Fused => "fused",
+    Fusion.NoProducer => "no-producer",
+    Fusion.IntermediateShared => "intermediate-shared",
+    Fusion.ControlFlowBoundary => "control-flow-boundary",
+    Fusion.EffectBoundary => "effect-boundary",
+    Fusion.ElementFnUnresolved => "element-fn-unresolved",
+    Fusion.ElementFnEffectful => "element-fn-effectful",
+    Fusion.NonScalar => "non-scalar",
+    Fusion.ResultEscapes => "result-escapes",
+    Fusion.NoReductionSink => "no-reduction-sink",
+    Fusion.OperatorOutsideAlgebra => "operator-outside-algebra",
+    Fusion.Disabled => "disabled",
+    Fusion.ElementFnMayAbort => "element-fn-may-abort",
+  };
+}
+
+@derive(cmp.Eq)
+pub enum MapStorage {
+  GuardedReuse,
+  ReuseDisabled,
+  ShapeUnsupported,
+  BorrowLinkedResult,
+  ReceiverNotConsumedParam,
+  ReceiverStillLive,
+  ReceiverSupplied,
+  ElementFnUnresolved,
+  ElementFnCaptures,
+  ElementFnEffectful,
+  AliasedArguments,
+}
+
+pub function map_storage_reasons(): MapStorage[] {
+  return [MapStorage.GuardedReuse, MapStorage.ReuseDisabled, MapStorage.ShapeUnsupported, MapStorage.BorrowLinkedResult, MapStorage.ReceiverNotConsumedParam, MapStorage.ReceiverStillLive, MapStorage.ReceiverSupplied, MapStorage.ElementFnUnresolved, MapStorage.ElementFnCaptures, MapStorage.ElementFnEffectful, MapStorage.AliasedArguments];
+}
+
+pub function map_storage_tag(reason: MapStorage): string {
+  return match (reason) {
+    MapStorage.GuardedReuse => "guarded-reuse",
+    MapStorage.ReuseDisabled => "reuse-disabled",
+    MapStorage.ShapeUnsupported => "shape-unsupported",
+    MapStorage.BorrowLinkedResult => "borrow-linked-result",
+    MapStorage.ReceiverNotConsumedParam => "receiver-not-consumed-param",
+    MapStorage.ReceiverStillLive => "receiver-still-live",
+    MapStorage.ReceiverSupplied => "receiver-supplied",
+    MapStorage.ElementFnUnresolved => "element-fn-unresolved",
+    MapStorage.ElementFnCaptures => "element-fn-captures",
+    MapStorage.ElementFnEffectful => "element-fn-effectful",
+    MapStorage.AliasedArguments => "aliased-arguments",
+  };
+}
+
+@derive(cmp.Eq)
+pub enum Kernel {
+  ScaleKernel,
+  Disabled,
+  LayoutUnknown,
+  LayoutStrided,
+  LayoutRowMajor,
+  ElementFnUnresolved,
+  ElementFnCaptures,
+  ElementNotLiteralScale,
+  ConstructorUnavailable,
+  BuiltinShadowed,
+  UnsupportedOperation,
+  UnsupportedElementType,
+  OuterMulKernel,
+  ElementNotBinaryMultiply,
+  InnerMulAddKernel,
+  ElementNotBinaryAdd,
+}
+
+pub function kernel_reasons(): Kernel[] {
+  return [Kernel.ScaleKernel, Kernel.Disabled, Kernel.LayoutUnknown, Kernel.LayoutStrided, Kernel.LayoutRowMajor, Kernel.ElementFnUnresolved, Kernel.ElementFnCaptures, Kernel.ElementNotLiteralScale, Kernel.ConstructorUnavailable, Kernel.BuiltinShadowed, Kernel.UnsupportedOperation, Kernel.UnsupportedElementType, Kernel.OuterMulKernel, Kernel.ElementNotBinaryMultiply, Kernel.InnerMulAddKernel, Kernel.ElementNotBinaryAdd];
+}
+
+pub function kernel_tag(reason: Kernel): string {
+  return match (reason) {
+    Kernel.ScaleKernel => "scale-kernel",
+    Kernel.Disabled => "disabled",
+    Kernel.LayoutUnknown => "layout-unknown",
+    Kernel.LayoutStrided => "layout-strided",
+    Kernel.LayoutRowMajor => "layout-row-major",
+    Kernel.ElementFnUnresolved => "element-fn-unresolved",
+    Kernel.ElementFnCaptures => "element-fn-captures",
+    Kernel.ElementNotLiteralScale => "element-not-literal-scale",
+    Kernel.ConstructorUnavailable => "constructor-unavailable",
+    Kernel.BuiltinShadowed => "builtin-shadowed",
+    Kernel.UnsupportedOperation => "unsupported-operation",
+    Kernel.UnsupportedElementType => "unsupported-element-type",
+    Kernel.OuterMulKernel => "outer-mul-kernel",
+    Kernel.ElementNotBinaryMultiply => "element-not-binary-multiply",
+    Kernel.InnerMulAddKernel => "inner-mul-add-kernel",
+    Kernel.ElementNotBinaryAdd => "element-not-binary-add",
+  };
+}
+
+@derive(cmp.Eq)
+pub enum ScaleStorage {
+  GuardedReuse,
+  ReuseDisabled,
+  ReceiverBorrowed,
+  ReceiverStillLive,
+  ReceiverSupplied,
+  BorrowLinkedResult,
+  BuiltinShadowed,
+  ShapeUnsupported,
+}
+
+pub function scale_storage_reasons(): ScaleStorage[] {
+  return [ScaleStorage.GuardedReuse, ScaleStorage.ReuseDisabled, ScaleStorage.ReceiverBorrowed, ScaleStorage.ReceiverStillLive, ScaleStorage.ReceiverSupplied, ScaleStorage.BorrowLinkedResult, ScaleStorage.BuiltinShadowed, ScaleStorage.ShapeUnsupported];
+}
+
+pub function scale_storage_tag(reason: ScaleStorage): string {
+  return match (reason) {
+    ScaleStorage.GuardedReuse => "guarded-reuse",
+    ScaleStorage.ReuseDisabled => "reuse-disabled",
+    ScaleStorage.ReceiverBorrowed => "receiver-borrowed",
+    ScaleStorage.ReceiverStillLive => "receiver-still-live",
+    ScaleStorage.ReceiverSupplied => "receiver-supplied",
+    ScaleStorage.BorrowLinkedResult => "borrow-linked-result",
+    ScaleStorage.BuiltinShadowed => "builtin-shadowed",
+    ScaleStorage.ShapeUnsupported => "shape-unsupported",
+  };
+}
+
+@derive(cmp.Eq)
+pub enum Update {
+  SoleOwner,
+  Guarded,
+  ReceiverStillLive,
+  ReceiverRetained,
+  ReceiverBorrowed,
+  FieldGrow,
+  BorrowLinked,
+}
+
+pub function update_reasons(): Update[] {
+  return [Update.SoleOwner, Update.Guarded, Update.ReceiverStillLive, Update.ReceiverRetained, Update.ReceiverBorrowed, Update.FieldGrow, Update.BorrowLinked];
+}
+
+pub function update_tag(reason: Update): string {
+  return match (reason) {
+    Update.SoleOwner => "sole-owner",
+    Update.Guarded => "guarded",
+    Update.ReceiverStillLive => "receiver-still-live",
+    Update.ReceiverRetained => "receiver-retained",
+    Update.ReceiverBorrowed => "receiver-borrowed",
+    Update.FieldGrow => "field-grow",
+    Update.BorrowLinked => "borrow-linked",
+  };
+}
+
+@derive(cmp.Eq)
+pub enum Constructor {
+  Reuse,
+  Static,
+  NoDonor,
+  ShapeUnsupported,
+  ReuseDisabled,
+}
+
+pub function constructor_reasons(): Constructor[] {
+  return [Constructor.Reuse, Constructor.Static, Constructor.NoDonor, Constructor.ShapeUnsupported, Constructor.ReuseDisabled];
+}
+
+pub function constructor_tag(reason: Constructor): string {
+  return match (reason) {
+    Constructor.Reuse => "reuse",
+    Constructor.Static => "static",
+    Constructor.NoDonor => "no-donor",
+    Constructor.ShapeUnsupported => "shape-unsupported",
+    Constructor.ReuseDisabled => "reuse-disabled",
+  };
+}
+
+function update_storage(reason: Update, guarded: string): string {
+  return match (reason) {
+    Update.SoleOwner => "in-place",
+    Update.ReceiverStillLive => "copy",
+    Update.ReceiverRetained => "copy",
+    Update.Guarded => guarded,
+    Update.ReceiverBorrowed => guarded,
+    Update.FieldGrow => guarded,
+    Update.BorrowLinked => guarded,
+  };
+}
+
+pub function append_storage(reason: Update): string {
+  return update_storage(reason, "unique-grow/shared-copy");
+}
+
+pub function with_storage(reason: Update): string {
+  return update_storage(reason, "unique-in-place/shared-copy");
+}
+
+pub function constructor_storage(reason: Constructor): string {
+  return match (reason) {
+    Constructor.Reuse => "unique-in-place/shared-fresh",
+    Constructor.Static => "static",
+    Constructor.NoDonor => "fresh",
+    Constructor.ShapeUnsupported => "fresh",
+    Constructor.ReuseDisabled => "fresh",
+  };
+}
+
+pub function render[R](kind: string, reasons: R[], tag: (R) => string, sites: Site[]): string {
   let out = "array report: primary Fern compiler, " + kind + "\n";
   for site in sites {
-    out = out + site.owner + ": " + site.plan + "\n  stage=" + site.stage + " reason=" + tags[site.reason] + " storage=" + site.storage + "\n";
-    counts = counts.with(site.reason, counts[site.reason] + 1);
+    out = out + site.owner + ": " + site.plan + "\n  stage=" + site.stage + " reason=" + site.reason + " storage=" + site.storage + "\n";
   }
   out = out + kind + " decisions: " + util.i32_to_string(sites.len()) + "\n";
-  for i in 0..tags.len() {
-    out = out + "  " + tags[i] + " " + util.i32_to_string(counts[i]) + "\n";
+  for reason in reasons {
+    let name = tag(reason);
+    let count = 0;
+    for site in sites {
+      if (site.reason == name) {
+        count += 1;
+      }
+    }
+    out = out + "  " + name + " " + util.i32_to_string(count) + "\n";
   }
   return out;
 }
