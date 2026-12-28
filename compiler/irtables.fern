@@ -4,6 +4,7 @@ import "./ir";
 import "./irverify";
 import "./parser";
 import "./util";
+import "./valueclass";
 import "./astwalk";
 import "./typeinfo";
 import "./capturebox";
@@ -1068,7 +1069,7 @@ pub struct LowerResult {
   str_slots: i32[],
   why: string,
   name: string,
-  result_kind: i32,
+  result_kind: valueclass.Class,
   dbg_slots: i32[],
   dbg_names: string[],
   dbg_types: string[],
@@ -1093,7 +1094,7 @@ pub struct Lowered {
   f32_params: i32[],
   str_slots: i32[],
   name: string,
-  result_kind: i32,
+  result_kind: valueclass.Class,
   dbg_slots: i32[],
   dbg_names: string[],
   dbg_types: string[],
@@ -1179,7 +1180,7 @@ pub function empty_state(name: string): LowerState {
     unsuspended: no_unsuspended(),
     ok: true, why: "", ops: [], n_locals: 0, n_params: 0,
     erased_wide: false, superseded: false, arr_slots: [], i64_slots: [], f64_slots: [], v128_slots: [], f32_params: [], str_slots: [],
-    name: name, result_kind: result_i32(), dbg_slots: [], dbg_names: [], dbg_types: [], dbg_pieces: [],
+    name: name, result_kind: valueclass.Word, dbg_slots: [], dbg_names: [], dbg_types: [], dbg_pieces: [],
   };
 }
 
@@ -1209,7 +1210,7 @@ pub struct LowerState {
   str_slots: i32[],
   why: string,
   name: string,
-  result_kind: i32,
+  result_kind: valueclass.Class,
   dbg_slots: i32[],
   dbg_names: string[],
   dbg_types: string[],
@@ -1242,26 +1243,6 @@ pub function lower_result(r: LowerState): LowerResult {
     source_positions: r.source_positions,
     unsuspended: r.unsuspended,
   };
-}
-
-pub function result_from_decl(): i32 {
-  return 0;
-}
-
-pub function result_i32(): i32 {
-  return 1;
-}
-
-pub function result_i64(): i32 {
-  return 2;
-}
-
-pub function result_f64(): i32 {
-  return 3;
-}
-
-pub function result_v128(): i32 {
-  return 4;
 }
 
 pub function lane_builtin_op(verb: string): string {
@@ -1535,8 +1516,7 @@ function class_tag(r: LowerResult): string {
   for p in 0..r.n_params {
     tag += if (util.index_of_i32(r.i64_slots, p) >= 0) { "l" } else if (util.index_of_i32(r.f64_slots, p) >= 0) { "d" } else if (util.index_of_i32(r.v128_slots, p) >= 0) { "v" } else { "w" };
   }
-  let k = r.result_kind;
-  return tag + "_" + (if (k == result_i32()) { "w" } else if (k == result_i64()) { "l" } else if (k == result_f64()) { "d" } else if (k == result_v128()) { "v" } else { "x" });
+  return tag + "_" + valueclass.letter(r.result_kind);
 }
 
 function sig_name(fn: ast.FuncDecl): string {

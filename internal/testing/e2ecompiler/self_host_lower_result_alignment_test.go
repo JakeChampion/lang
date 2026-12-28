@@ -11,6 +11,7 @@ import (
 const lowerResultAlignmentProg = `import "./lexer";
 import "./parser";
 import "./irtables";
+import "./valueclass";
 import "./util";
 import "./ir";
 import "./sourcepos";
@@ -62,7 +63,7 @@ function main(): i32 {
     None => { exit(19); }
   };
   let after = irtables.lowered_result(selected);
-  if (!after.ok || after.superseded || after.name != "metadata" || after.n_params != 3 || after.n_locals != 7 || !after.erased_wide || after.result_kind != irtables.result_i32()) { return 7; }
+  if (!after.ok || after.superseded || after.name != "metadata" || after.n_params != 3 || after.n_locals != 7 || !after.erased_wide || after.result_kind != valueclass.Word) { return 7; }
   if (after.ops.len() != 2 || after.ops[0].i32_imm != 11 || after.ops[1].kind_tag != ir.K_RETURN) { return 8; }
   if (after.arr_slots.len() != 1 || after.arr_slots[0] != 0 || after.i64_slots[0] != 1 || after.f64_slots[0] != 2 || after.v128_slots[0] != 3 || after.f32_params[0] != 5 || after.str_slots[0] != 4) { return 9; }
   if (after.dbg_slots[0] != 6 || after.dbg_names[0] != "value" || after.dbg_types[0] != "i64") { return 10; }

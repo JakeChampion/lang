@@ -23,6 +23,7 @@ import "./rtbytecopy";
 import "./rcsigs";
 import "./sysreg";
 import "./passing";
+import "./valueclass";
 import "std/string";
 import "std/option";
 
@@ -4732,24 +4733,24 @@ function supported_op(k: i32): boolean {
   return value_op(k) || container_op(k) || ssasem.is_map_op(k);
 }
 
-function result_kind(t: typeinfo.Type): i32 {
+function class_of(t: typeinfo.Type): valueclass.Class {
   if (ssasem.is_wide(t)) {
-    return irtables.result_i64();
+    return valueclass.Wide;
   }
   if (ssasem.is_float(t)) {
-    return irtables.result_f64();
+    return valueclass.Float;
   }
   if (typeinfo.is_lanes(t)) {
-    return irtables.result_v128();
+    return valueclass.Lane;
   }
-  return irtables.result_i32();
+  return valueclass.Word;
 }
 
 function frame(f: ssasem.Func): irtables.LowerState {
   let r = empty("");
   r = irtables.LowerState {
     ...r, source_positions: f.source_positions, ok: true, n_params: f.params.len(), n_locals: f.graph.nvals, scratch_start: f.graph.nvals + 1,
-    name: f.graph.name, result_kind: result_kind(f.result),
+    name: f.graph.name, result_kind: class_of(f.result),
   };
   for di in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[di];
@@ -7767,9 +7768,9 @@ function key_eq_signature(): i32 {
 function full_signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
   let tag = "w";
   for p in ssasem.func_params(sig) {
-    tag += width_char(p);
+    tag += valueclass.letter(class_of(p));
   }
-  return tag + "_" + width_char(result);
+  return tag + "_" + valueclass.letter(class_of(result));
 }
 
 // The wasm type tag: the full tag, or "" when every width is a word so the
@@ -7782,16 +7783,6 @@ function signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
     }
   }
   return "";
-}
-
-function width_char(t: typeinfo.Type): string {
-  if (ssasem.is_wide(t)) {
-    return "l";
-  }
-  if (ssasem.is_float(t)) {
-    return "d";
-  }
-  return "w";
 }
 
 function dyn_call(ins: ssa.SInst): boolean {

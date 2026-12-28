@@ -1,0 +1,34 @@
+import "core/cmp";
+
+// The class of an operand slot, of a local or of a result. A Word is a 32-bit
+// integer or a pointer, because wasm32 has one type for the two. A result of
+// the class Unknown takes its type from the declaration.
+@derive(cmp.Eq)
+pub enum Class { Unknown, Word, Wide, Float, Lane }
+
+// The letter of a class in a signature tag.
+pub function letter(c: Class): string {
+  return match (c) {
+    Unknown => "x",
+    Word => "w",
+    Wide => "l",
+    Float => "d",
+    Lane => "v",
+  };
+}
+
+// The class of a letter of a signature tag.
+pub function of_letter(c: u8): Class {
+  return if (c == b'w') { Word } else if (c == b'l') { Wide } else if (c == b'd') { Float } else if (c == b'v') { Lane } else { Unknown };
+}
+
+// The digit of a class in the digest of a lowered body.
+pub function digit(c: Class): i32 {
+  return match (c) {
+    Unknown => 0,
+    Word => 1,
+    Wide => 2,
+    Float => 3,
+    Lane => 4,
+  };
+}
