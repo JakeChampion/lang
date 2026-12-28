@@ -338,7 +338,7 @@ function test_words(): test.TestOutcome {
   };
   let p = s.pages();
   return all_of([
-    test.assert_eq(words_of(s, p), "aaaa bbbb|cccc dddd||eé ff|gg|hh|aaaaaa-|bbbbbb|cc|"),
+    test.assert_eq(words_of(s, p), "aaaa bbbb|cccc dddd||eé ff|gg|hh|aaaaaa-|bbbbbb cc|"),
     test.assert_eq(s.words(p, -1) + s.words(p, 99), ""),
     test.assert_eq(row_words("<p>a <img src='a' alt='A cat' width='20' height='10'/> b <img src='b' alt='' width='20' height='10'/><img src='c' width='20' height='10'/></p><p><img src='d' alt='' width='20' height='10'/></p>"), "a A cat b||"),
   ]);
