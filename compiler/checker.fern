@@ -6873,7 +6873,7 @@ function untyped_int_tree(e: ast.Expr, s: Scope): boolean {
     return (u.op == "-" || u.op == "+") && untyped_int_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_code(b.code) && untyped_int_tree(b.left, s) && untyped_int_tree(b.right, s);
+    return ast.int_literal_code(b.code) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
   }
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
@@ -9932,6 +9932,7 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
   let first_lit = join_literal_kind(a.elements[0], gives, s);
   let first_expr = a.elements[0];
   let first_open = open_join_value(first_expr, first, s);
+  let prefix = no_joined_prefix();
   for i in 1..a.elements.len() {
     let et = types[i];
     // An element with an error leaves an empty array in the first element
@@ -9995,9 +9996,10 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
       first_expr = joined.e;
       continue;
     }
-    let composite_join = composite_literal_join(a, i, first, et, s);
-    if (!is_unknown(composite_join)) {
-      first = composite_join;
+    let taken = composite_literal_join(a, i, first, et, prefix, s);
+    if (!is_unknown(taken.t)) {
+      prefix = taken;
+      first = taken.t;
       first_lit = 0;
       first_expr = ast.ExprUnknown(ast.ExprUnknown { fault: ast.fault_mark(""), line: 0, col: 0 });
       continue;
@@ -15279,7 +15281,7 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
       return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.int_literal_code(b.code) && unsettled_tree(b.left, lits) && unsettled_tree(b.right, lits);
+      return ast.int_literal_code(b.code) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -18623,7 +18625,7 @@ pub function numeric_literal_kind(e: ast.Expr): i32 {
     if (!ast.int_literal_code(b.code)) {
       return 0;
     }
-    return arms_literal_kind([b.left, b.right]);
+    return arms_literal_kind([b.right, b.left]);
   }
   return arms_literal_kind(value_if_results(e));
 }
@@ -22308,6 +22310,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
   if (literal_gives_way(anchor_lit, settle)) {
     anchor = settle;
   }
+  let prefix = no_joined_prefix();
   let k = 1;
   while (k < a.elements.len()) {
     let etk = check_expr(a.elements[k], s);
@@ -22326,7 +22329,8 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
         anchor = etk;
         anchor_lit = lit;
       } else {
-        let joined = composite_literal_join(a, k, anchor, etk, s);
+        let taken = composite_literal_join(a, k, anchor, etk, prefix, s);
+        let joined = taken.t;
         if (is_unknown(joined) && typeinfo.is_tuple(etk) && prior_literals_take(a, k, etk, s)) {
           anchor = etk;
           anchor_lit = 0;
@@ -22347,6 +22351,7 @@ function scalar_array_mix(a: ast.ExprArray, anchor: typeinfo.Type, settle: typei
             out = out.append(dg_at("E034", "array element: expected " + want + ", got " + type_label(got), expr_line(a.elements[k]), expr_col(a.elements[k])));
           }
         } else {
+          prefix = taken;
           anchor = joined;
           anchor_lit = 0;
         }
@@ -22379,11 +22384,19 @@ function holds_fault_or_open_part(t: typeinfo.Type): boolean {
   return typeinfo.any_child(t, holds_fault_or_open_part);
 }
 
+// The first count elements of an array literal take the type t.
+struct JoinedPrefix { t: typeinfo.Type, count: i32 }
+
+function no_joined_prefix(): JoinedPrefix {
+  return JoinedPrefix { t: t_unknown("no joined element"), count: 0 };
+}
+
 // composite_literal_join is the tuple or struct type that element k and each
-// element before it can take, or an unknown type.
-function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, s: Scope): typeinfo.Type {
+// element before it can take, or an unknown type. It does not examine again
+// the elements that done gives for the same type.
+function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type, etk: typeinfo.Type, done: JoinedPrefix, s: Scope): JoinedPrefix {
   if (!(typeinfo.is_tuple(anchor) && typeinfo.is_tuple(etk)) && !same_struct(anchor, etk)) {
-    return t_unknown("not two tuples or structs");
+    return JoinedPrefix { t: t_unknown("not two tuples or structs"), count: 0 };
   }
   let lead = VbStore { t: anchor, e: a.elements[0] };
   let next = VbStore { t: etk, e: a.elements[k] };
@@ -22396,9 +22409,10 @@ function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type,
   next = literal_call_store(next, s);
   let joined = if (same_struct(anchor, etk)) { struct_literal_join(lead, next, s) } else { vb_join(lead, next) };
   if (is_unknown(joined.t)) {
-    return joined.t;
+    return JoinedPrefix { t: joined.t, count: 0 };
   }
-  for i in 0..k + 1 {
+  let first = if (!reads && semtypes.equal(done.t, joined.t)) { done.count } else { 0 };
+  for i in first..k + 1 {
     let part = a.elements[i];
     if (reads) {
       part = int_read(part);
@@ -22407,10 +22421,10 @@ function composite_literal_join(a: ast.ExprArray, k: i32, anchor: typeinfo.Type,
       part = literal_call_read(part, s);
     }
     if (!literal_parts_take(part, check_expr(a.elements[i], s), joined.t, s)) {
-      return t_unknown("no shared tuple type");
+      return JoinedPrefix { t: t_unknown("no shared tuple type"), count: 0 };
     }
   }
-  return joined.t;
+  return JoinedPrefix { t: joined.t, count: if (reads) { 0 } else { k + 1 } };
 }
 
 // struct_literal_join joins two struct values of a join argument by
@@ -55158,6 +55172,38 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitI
   return (true, ids, lit_tree_indices(e, s, opened));
 }
 
+// lit_whole_tree_at is lit_tree_at for a caller that does not use the groups of
+// an expression that is not a literal tree.
+function lit_whole_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitInfer) {
+  if let ast.ExprBinary(_) = e {
+    if (lit_operand_misses(e, lit_keyed(s, st))) {
+      return (false, [], st);
+    }
+  }
+  return lit_tree_at(e, s, st);
+}
+
+// lit_operand_misses is true when an operand of the arithmetic e is not a
+// literal tree. An operand with a lambda argument can become one when the
+// lambda opens, so it gives false. The right operand comes first: the operands
+// of a long sum are down the left side.
+function lit_operand_misses(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprBinary(b) = e {
+    return !int_operand_op(b.op) || lit_operand_misses(b.right, s) || lit_operand_misses(b.left, s);
+  }
+  if let ast.ExprUnary(u) = e {
+    return u.op != "-" && u.op != "+" || lit_operand_misses(u.operand, s);
+  }
+  if let ast.ExprCall(c) = e {
+    for a in c.args {
+      if let ast.ExprLambda(_) = a {
+        return false;
+      }
+    }
+  }
+  return !lit_tree(e, s, []).0;
+}
+
 function lit_tree_indices(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if let ast.ExprIndex(ix) = e {
     return lit_tree_indices(ix.array, s, lit_index(ix, s, st));
@@ -55453,7 +55499,7 @@ function holds_seed_leaf(e: ast.Expr): boolean {
     return true;
   }
   if let ast.ExprBinary(b) = e {
-    return float_literal_tree(e) || holds_seed_leaf(b.left) || holds_seed_leaf(b.right);
+    return holds_seed_leaf(b.right) || holds_seed_leaf(b.left);
   }
   if let ast.ExprUnary(u) = e {
     return float_literal_tree(e) || holds_seed_leaf(u.operand);
@@ -57559,7 +57605,7 @@ function lit_lead_names(rw: LitRewrite, arr: ast.ExprArray): string[] {
 }
 
 function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
-  let (seed, ids, at) = lit_tree_at(e, s, st);
+  let (seed, ids, at) = lit_whole_tree_at(e, s, st);
   if (seed) {
     return lit_link(at, ids);
   }
@@ -57573,8 +57619,8 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (b.op != "<<" && b.op != ">>") {
     st = lit_open_beside(b.right, b.left, s, lit_open_beside(b.left, b.right, s, st));
   }
-  let (ls, lids, lst) = lit_tree_at(b.left, s, st);
-  let (rs, rids, rst) = lit_tree_at(b.right, s, lst);
+  let (ls, lids, lst) = lit_whole_tree_at(b.left, s, st);
+  let (rs, rids, rst) = lit_whole_tree_at(b.right, s, lst);
   if (ls && rs) {
     let all = lids;
     for k in rids {
@@ -57658,32 +57704,25 @@ function gcall_operands(b: ast.ExprBinary, lo: boolean, ro: boolean, s: Scope, s
 }
 
 function open_tree(e: ast.Expr, s: Scope): boolean {
-  let (seed, ids) = lit_tree(e, s, []);
-  if (seed || gcall_open(e, s)) {
-    return true;
-  }
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && open_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && open_tree(b.left, s) && open_tree(b.right, s);
+    return int_operand_op(b.op) && open_tree(b.right, s) && open_tree(b.left, s);
   }
-  return false;
+  return lit_tree(e, s, []).0 || gcall_open(e, s);
 }
 
 // float_open_tree is open_tree that also takes a float literal as a leaf. A
 // float place gives its type to such a tree, for example to `q * 3.0`.
 function float_open_tree(e: ast.Expr, s: Scope): boolean {
-  if (float_literal_tree(e) || open_tree(e, s)) {
-    return true;
-  }
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && float_open_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && float_open_tree(b.left, s) && float_open_tree(b.right, s);
+    return int_operand_op(b.op) && float_open_tree(b.right, s) && float_open_tree(b.left, s);
   }
-  return false;
+  return float_literal_tree(e) || open_tree(e, s);
 }
 
 function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
@@ -57698,7 +57737,7 @@ function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
 }
 
 function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  let (seed, ids, at) = lit_tree_at(e, s, st);
+  let (seed, ids, at) = lit_whole_tree_at(e, s, st);
   if (seed) {
     return lit_fix(at, ids, want);
   }
@@ -64632,7 +64671,7 @@ function lit_arg_literal(e: ast.Expr): boolean {
     return (u.op == "-" || u.op == "+") && lit_arg_literal(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return int_operand_op(b.op) && lit_arg_literal(b.left) && lit_arg_literal(b.right);
+    return int_operand_op(b.op) && lit_arg_literal(b.right) && lit_arg_literal(b.left);
   }
   return int_literal_branch(e);
 }
