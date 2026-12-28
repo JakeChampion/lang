@@ -118,6 +118,21 @@ The tests of each part run on the host. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
 an emulator.
 
+## Speed
+
+The app puts one chapter on pages at a time. `scripts/bench-css` measures
+`std/epub/page` on a novel that is one document: 532090 words in 3.0 MB,
+which is 40 chapters of 180 paragraphs. Each time is the least of 12
+runs on one x86-64 host on 2026-12-28, with `-O`.
+
+| Pages | Work | Milliseconds |
+|---|---|---|
+| 1447 pages of 480 by 800 CSS pixels | The first layout | 319 |
+| 2085 pages of 400 by 667 CSS pixels | The layout for the new size | 106 |
+
+One run of the two layouts needs 263 MB of memory at most. The
+documentation of `std/epub/page` has the time of each step.
+
 ## What it does not have
 
 - The `unicode-range` of a font of a book, and a font with more than
