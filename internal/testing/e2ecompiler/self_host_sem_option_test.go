@@ -22,8 +22,8 @@ function fixture(row: i32): ssasem.Func {
   let whole: typeinfo.Type = typeinfo.TypeUnion(typeinfo.TypeUnion { name: "Option", args: [payload] });
   let variants = [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "value", ty: payload }] },
     semrecords.Variant { name: "None", fields: [] }];
-  let layout = semrecords.layout_option();
-  if (row == 8) { layout = semrecords.layout_variant(); }
+  let layout = semrecords.BuiltinSum;
+  if (row == 8) { layout = semrecords.OwnVariants; }
   let enums = [semrecords.Enum { ty: whole, variants: variants, layout: layout, views: false, nests_func: false, checked: false }];
   let constant = ssa.SInst { op: 0, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 7, str: "", counted: false };
   if (row == 6) { constant = ssa.SInst { ...constant, kind_tag: 5, str: "payload" }; }

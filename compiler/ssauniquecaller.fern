@@ -339,7 +339,7 @@ function member_parameter(row: ssaprepare.Emitted, v: semrecords.Variant): boole
 }
 
 function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): boolean {
-  if (e.variants.len() == 0 || e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_member()) {
+  if (e.variants.len() == 0 || e.layout != semrecords.OwnVariants && e.layout != semrecords.MemberStructs) {
     return false;
   }
   let labels: string[] = [];
@@ -347,7 +347,7 @@ function enum_schema(row: ssaprepare.Emitted, e: semrecords.Enum): boolean {
     if (v.name == "" || !record_fields(v.fields)) {
       return false;
     }
-    if (e.layout == semrecords.layout_member() && !member_parameter(row, v)) {
+    if (e.layout == semrecords.MemberStructs && !member_parameter(row, v)) {
       return false;
     }
     labels = labels.append(v.name);

@@ -372,7 +372,7 @@ Unsupported constructs refuse the whole function with a reason.
   builtins that cannot join them: the destination type drives `Map`'s and
   `Cell`'s arguments, so one contract could not name the instantiation.
 
-  The box is a tag word and one payload word (`semrecords.layout_option`),
+  The box is a tag word and one payload word (`semrecords.BuiltinSum`),
   not the shape pointer a declared enum's variant box carries, so its
   variants come from the type arguments rather than from a declaration: Some
   and Ok at position 0, None and Err at position 1, the position being the

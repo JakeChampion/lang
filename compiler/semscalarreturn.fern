@@ -578,7 +578,7 @@ pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): boolean {
     return false;
   }
   let e = f.enums[at];
-  if (e.layout != semrecords.layout_variant() && e.layout != semrecords.layout_option() || e.variants.len() == 0 || e.variants.len() > 16) {
+  if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum || e.variants.len() == 0 || e.variants.len() > 16) {
     return false;
   }
   for v in e.variants {
@@ -1726,7 +1726,7 @@ pub function option_payload(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] 
     return [];
   }
   let e = f.enums[at];
-  if (e.layout != semrecords.layout_option() || e.views) {
+  if (e.layout != semrecords.BuiltinSum || e.views) {
     return [];
   }
   for v in e.variants {

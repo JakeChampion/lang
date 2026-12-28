@@ -586,7 +586,7 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
   let seen = util.name_index([]);
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
-      if (e.layout != semrecords.layout_variant()) {
+      if (e.layout != semrecords.OwnVariants) {
         continue;
       }
       for v in e.variants {
@@ -618,7 +618,7 @@ function instance_variants(built: semsource.Built): ast.StructDecl[] {
   let names: string[] = [];
   for p in util.append_all(built.decls, built.instances) {
     for e in p.func.enums {
-      if (e.layout != semrecords.layout_variant()) {
+      if (e.layout != semrecords.OwnVariants) {
         continue;
       }
       for v in e.variants {
