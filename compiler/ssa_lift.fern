@@ -1016,8 +1016,8 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
   let sc_n = 0;
   let sc_outer_loop: i32 = -1;
 
-  let slot_mark = util.filled_i32(nslots, -1);
-  let slot_pos = util.filled_i32(nslots, -1);
+  let slot_mark = util.filled(nslots, -1);
+  let slot_pos = util.filled(nslots, -1);
   let matb: i32[] = [];
   let dl_slot: i32[] = [];
   let dl_old: i32[] = [];
@@ -1874,7 +1874,7 @@ function edge_end(edge_from: i32[], e: i32, total: i32): i32 {
 }
 
 function last_reads(ops: ir.Op[], nslots: i32, t_load: i32, t_dyn: i32): i32[] {
-  let out = util.filled_i32(nslots, -1);
+  let out = util.filled(nslots, -1);
   for i in 0..ops.len() {
     let o = ops[i];
     let n = 0;

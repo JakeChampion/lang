@@ -18221,7 +18221,7 @@ pub function substitute_const_refs(mod: Module, t: ConstTable): Module {
   }
   let named = util.name_index(t.names);
   // The place in `mod.funcs` of the first const with each name of the table.
-  let ranks = util.filled_i32(t.names.len(), mod.funcs.len());
+  let ranks = util.filled(t.names.len(), mod.funcs.len());
   for at in 0..mod.funcs.len() {
     if (mod.funcs[at].is_const) {
       let k = named.find(mod.funcs[at].name);
