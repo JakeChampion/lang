@@ -397,9 +397,13 @@ function main(): i32 {
   r = r.it("the budget of a resource", test_lookup_budget);
   r = r.it("the budget of a read", test_read_budget);
   r = r.it("many references in one resource", test_many_references);
+  // A file with a font program is large, so only some of them are seeds.
+  let fonts = ["text of a symbol font", "text of a composite font with a map of glyphs", "the text render modes"];
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
-    seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+    if (c.extra.len() < 3 || fonts.contains(c.name)) {
+      seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+    }
   }
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_page);
   return r.finish();

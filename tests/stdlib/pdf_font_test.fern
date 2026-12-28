@@ -1,0 +1,208 @@
+// Tests of std/pdf/font: the values and the widths of simple fonts, the
+// codes of composite fonts, and the budget of a read.
+import "std/pdf/font";
+import "std/pdf/read";
+import "std/result";
+import "std/test";
+
+// A file whose object 3 is `dict`. `more` has the objects after it.
+function file_of(dict: string, more: string): string {
+  let head = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [] /Count 0 >>\nendobj\n";
+  return head + "3 0 obj\n" + dict + "\nendobj\n" + more + "trailer\n<< /Root 1 0 R >>\n";
+}
+
+// The object `number` as a stream with the bytes `data`.
+function stream(number: i32, data: string): string {
+  return number.to_string() + " 0 obj\n<< /Length " + data.len().to_string() + " >>\nstream\n" + data + "\nendstream\nendobj\n";
+}
+
+// The font of the object 3 of `file`, and the budget that stays from
+// `budget`. A file that does not open gives the font of no text.
+function font_in(file: string, budget: i64): (font.Font, i64) {
+  if let Ok(d) = read.open(file.bytes()) {
+    return font.font_of(d, d.object(3), budget);
+  }
+  return (font.plain(), -1i64);
+}
+
+// The values of the codes `codes` of the simple font `f`.
+function values(f: font.Font, codes: [i32]): string {
+  let out = "";
+  for code in codes {
+    out += f.values[code].to_string() + " ";
+  }
+  return out;
+}
+
+// The widths of the codes `codes` of the simple font `f`, in units of
+// 1/1000 of the font size.
+function widths(f: font.Font, codes: [i32]): string {
+  let out = "";
+  for code in codes {
+    out += ((f.width(code) * 1000.0).round() as i32).to_string() + " ";
+  }
+  return out;
+}
+
+// A simple font has the table of its encoding, and its `Differences`
+// change the codes that they name.
+function test_encodings(): test.TestOutcome {
+  let (standard, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>", ""), 1000i64);
+  let (truetype, _) = font_in(file_of("<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Arial >>", ""), 1000i64);
+  let (mac, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /MacRomanEncoding >>", ""), 1000i64);
+  let (symbol, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>", ""), 1000i64);
+  let changed = "<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [65 /Omegagreek /uni20AC 200 /f_f_i /nosuchname] >> >>";
+  let (differences, _) = font_in(file_of(changed, ""), 1000i64);
+  let got = [
+    values(standard, [65, 39, 147, 0]),
+    values(truetype, [65, 39, 147]),
+    values(mac, [65, 128, 147]),
+    values(symbol, [97, 65]),
+    values(differences, [65, 66, 67, 200, 201]) + differences.texts.join("|"),
+    standard.composite.to_string(),
+  ];
+  return test.assert_eq(got.join("| "), "65 8217 65533 65533 | 65 39 8220 | 65 196 236 | 945 913 | 937 8364 67 -1 65533 ffi| false");
+}
+
+// A simple font has the widths of its `Widths` array from `FirstChar`.
+// Each other code has the `MissingWidth` of the font descriptor.
+function test_widths(): test.TestOutcome {
+  let dict = "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 65 /Widths [500 4 0 R 722] /FontDescriptor 5 0 R >>";
+  let (f, _) = font_in(file_of(dict, "4 0 obj\n611.5\nendobj\n5 0 obj\n<< /Type /FontDescriptor /MissingWidth 250 >>\nendobj\n"), 1000i64);
+  let (courier, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>", ""), 1000i64);
+  let (other, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", ""), 1000i64);
+  let type3 = "<< /Type /Font /Subtype /Type3 /FontMatrix [0.01 0 0 0.01 0 0] /FirstChar 65 /Widths [50] >>";
+  let (scaled, _) = font_in(file_of(type3, ""), 1000i64);
+  let got = widths(f, [64, 65, 66, 67, 68, 255]) + "| " + widths(courier, [65]) + "| " + widths(other, [65]) + "| " + widths(scaled, [65]) + "| " + widths(font.plain(), [65]);
+  return test.assert_eq(got, "250 500 612 722 250 250 | 600 | 500 | 500 | 500 ");
+}
+
+const MAP: string = "1 begincodespacerange <00> <7F> endcodespacerange\n2 beginbfchar <41> <03B1> <42> <00660066> endbfchar\n1 beginbfrange <43> <45> <0061> endbfrange";
+
+// The `ToUnicode` map of a simple font gives the text of a code before
+// the encoding.
+function test_simple_map(): test.TestOutcome {
+  let (f, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 4 0 R >>", stream(4, MAP)), 10000i64);
+  let encoded = f.encoded[65].to_string() + " " + f.encoded[66].to_string() + " " + f.encoded.len().to_string();
+  return test.assert_eq(values(f, [65, 66, 67, 69, 70]) + f.texts.join("|") + " | " + encoded, "945 -1 97 99 70 ff | 65 66 256");
+}
+
+// `mac_code` gives the code of a character in `MacRomanEncoding`.
+function test_mac_code(): test.TestOutcome {
+  let got = "";
+  for point in [0x41, 0xc4, 0xec, 0x20, 0x3a9, 0x416, 0, -1] {
+    got += font.mac_code(point).to_string() + " ";
+  }
+  return test.assert_eq(got, "65 128 147 32 189 0 0 0 ");
+}
+
+// The lengths and the codes of the string `b` in the composite font `f`,
+// with the value and the width of each code.
+function codes(f: font.Font, b: [u8]): string {
+  let out = "";
+  let at = 0;
+  while (at < b.len()) {
+    let n = f.length_at(b, at);
+    let code = font.code_of(b[at:at + n]);
+    let (value, before) = f.value(n, code);
+    out += n.to_string() + ":" + code.to_string() + ":" + before + value.to_string() + ":" + ((f.wide(code) * 1000.0).round() as i32).to_string() + " ";
+    at += n;
+  }
+  return out;
+}
+
+const WIDE_MAP: string = "1 begincodespacerange <0000> <FFFF> endcodespacerange\n2 beginbfchar <0003> <0041> <0005> <00660069> endbfchar";
+
+// A composite font with the encoding `Identity-H` has codes of two bytes
+// that are character identifiers. `W` has the width of an identifier.
+function test_identity(): test.TestOutcome {
+  let dict = "<< /Type /Font /Subtype /Type0 /BaseFont /Some /Encoding /Identity-H /DescendantFonts [4 0 R] /ToUnicode 5 0 R >>";
+  let below = "4 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /DW 800 /W [3 [500 600] 10 12 250] >>\nendobj\n";
+  let (f, _) = font_in(file_of(dict, below + stream(5, WIDE_MAP)), 10000i64);
+  let (upright, _) = font_in(file_of("<< /Type /Font /Subtype /Type0 /Encoding /Identity-V /DescendantFonts [4 0 R] >>", "4 0 obj\n<< /Type /Font >>\nendobj\n"), 10000i64);
+  let below_width = "none";
+  if let Ok(d) = read.open(file_of(dict, below + stream(5, WIDE_MAP)).bytes()) {
+    let (found, _) = font.below_of(d, d.object(3));
+    below_width = read.int_of(read.get(found, "DW"), 0).to_string() + " " + f.encoded.len().to_string();
+  }
+  let got = [
+    below_width,
+    f.composite.to_string() + " " + f.identity.to_string() + " " + f.vertical.to_string() + " " + f.direct.to_string(),
+    codes(f, [0u8, 3u8, 0u8, 4u8, 0u8, 5u8, 0u8, 11u8, 0u8, 13u8, 7u8]),
+    upright.vertical.to_string() + " " + codes(upright, [0u8, 65u8]),
+  ];
+  return test.assert_eq(got.join("| "), "800 0| true true false false| 2:3:65:500 2:4:65533:600 2:5:f105:800 2:11:65533:250 2:13:65533:800 1:7:65533:800 | true 2:65:65533:1000 ");
+}
+
+// A font whose encoding is a UTF-16 character map has codes that are
+// code units, and two surrogates are one code.
+function test_utf16(): test.TestOutcome {
+  let dict = "<< /Type /Font /Subtype /Type0 /Encoding /UniJIS-UTF16-H /DescendantFonts [4 0 R] >>";
+  let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font /Subtype /CIDFontType0 >>\nendobj\n"), 10000i64);
+  return test.assert_eq(f.direct.to_string() + " " + f.identity.to_string() + " " + codes(f, [0u8, 65u8, 0xd8u8, 0x3du8, 0xdeu8, 0u8, 0u8, 0u8]), "true false 2:65:65:1000 4:3627933184:128512:1000 2:0:65533:1000 ");
+}
+
+// A character map in the `Encoding` of a composite font gives the
+// lengths of the codes.
+function test_code_lengths(): test.TestOutcome {
+  let lengths = "2 begincodespacerange <00> <7F> <8000> <FFFF> endcodespacerange";
+  let dict = "<< /Type /Font /Subtype /Type0 /Encoding 5 0 R /DescendantFonts [4 0 R] >>";
+  let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /Font >>\nendobj\n" + stream(5, lengths)), 10000i64);
+  return test.assert_eq(codes(f, [65u8, 0x81u8, 0x40u8, 66u8, 0x90u8]), "1:65:65533:1000 2:33088:65533:1000 1:66:65533:1000 1:144:65533:1000 ");
+}
+
+// `font_of` takes the cost of each read and the bytes of the character
+// map from the budget. A font with a budget below 0 has no character
+// map.
+function test_budget(): test.TestOutcome {
+  let file = file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /ToUnicode 4 0 R >>", stream(4, MAP));
+  let (f, left) = font_in(file, 10000i64);
+  let (none, below) = font_in(file, 2i64);
+  let (plain, direct) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", ""), 10000i64);
+  return test.assert_eq([values(f, [65]), (10000i64 - left).to_string(), values(none, [65]), (2i64 - below).to_string(), values(plain, [65]), (10000i64 - direct).to_string()].join("| "), "945 | 346| 65 | 24| 65 | 18");
+}
+
+// A simple font keeps the glyph names of its `Differences` array, and
+// tells if its encoding names a base encoding.
+function test_names(): test.TestOutcome {
+  let changed = "<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding << /Differences [65 /fern.one /B 300 /C 7 /space] >> >>";
+  let (differences, _) = font_in(file_of(changed, ""), 1000i64);
+  let (win, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding /WinAnsiEncoding >>", ""), 1000i64);
+  let below = "<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding << /BaseEncoding /MacRomanEncoding /Differences [1 /A] >> >>";
+  let (mac, _) = font_in(file_of(below, ""), 1000i64);
+  let (bare, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Test >>", ""), 1000i64);
+  let got = [
+    differences.names[65] + " " + differences.names[66] + " " + differences.names[7] + " " + differences.names[67] + ".",
+    differences.names.len().to_string() + " " + differences.based.to_string(),
+    win.names[65] + "." + win.based.to_string(),
+    mac.names[1] + " " + mac.based.to_string(),
+    bare.based.to_string(),
+    font.plain().names.len().to_string(),
+  ];
+  return test.assert_eq(got.join("| "), "fern.one B space .| 256 false| .true| A true| false| 256");
+}
+
+// `name_point` gives the code point of a glyph name with one code point.
+function test_name_point(): test.TestOutcome {
+  let got = "";
+  for name in ["A", "uni20AC", "A.small", "f_f_i", "nosuchname", ""] {
+    got += font.name_point(name).to_string() + " ";
+  }
+  let unknown = font.UNKNOWN.to_string();
+  return test.assert_eq(got, "65 8364 65 " + unknown + " " + unknown + " " + unknown + " ");
+}
+
+function main(): i32 {
+  let r = test.new("std/pdf/font");
+  r = r.it("the encodings of simple fonts", test_encodings);
+  r = r.it("the widths of simple fonts", test_widths);
+  r = r.it("the character map of a simple font", test_simple_map);
+  r = r.it("the codes of MacRomanEncoding", test_mac_code);
+  r = r.it("a composite font of character identifiers", test_identity);
+  r = r.it("a composite font of UTF-16 code units", test_utf16);
+  r = r.it("the lengths of the codes of a character map", test_code_lengths);
+  r = r.it("the budget of a read", test_budget);
+  r = r.it("the glyph names of a simple font", test_names);
+  r = r.it("the code point of a glyph name", test_name_point);
+  return r.finish();
+}

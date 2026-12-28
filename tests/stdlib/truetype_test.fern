@@ -1,6 +1,7 @@
 import "std/shape";
 import "std/test";
 import "std/truetype";
+import "std/vector";
 import "./image_vectors";
 
 // The test font has 1000 units to the em: "A" is a square of 500, "V" is
@@ -10,7 +11,7 @@ function font(): truetype.Font {
   if let Some(f) = truetype.parse(image_vectors.font()) {
     return f;
   }
-  return truetype.Font { data: [], cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [] }, classes: [], mapped: [], slant: 0.0 };
+  return truetype.Font { data: [], maps: -1, cmap: 0, cmap_format: 0, loca: 0, glyf: 0, hmtx: 0, hmetrics: 1, glyphs: 0, long_loca: false, units_per_em: 1000, ascender: 0, descender: 0, line_gap: 0, pairs: [], kern: [], gsub: -1, gpos: -1, gdef: -1, colr: -1, cpal: -1, cbdt: -1, cblc: -1, sbix: -1, fvar: -1, avar: -1, gvar: -1, hvar: -1, coords: [], cff: truetype.Cff { charstrings: -1, gsubrs: -1, subrs: [], fdselect: -1, count_bytes: 2, vstore: -1, vsindex: [], top: -1 }, classes: [], mapped: [], slant: 0.0 };
 }
 
 function test_metrics(): test.TestOutcome {
@@ -88,6 +89,65 @@ function test_left_edge(): test.TestOutcome {
     got += b.coverage[(b.height - 2) * b.width].to_string() + " ";
   }
   return test.assert_eq(got, "251 252 252 253 ");
+}
+
+// The verbs of `p` as letters, and each coordinate as a whole number.
+function shape_of(p: vector.Path): string {
+  let letters = ["M", "L", "Q", "C", "Z"];
+  let out = "";
+  for v in p.verbs {
+    out += letters[v as i32];
+  }
+  for n in p.points {
+    out += " " + (n.round() as i32).to_string();
+  }
+  return out;
+}
+
+// The largest difference between the bitmap of glyph `g` and the fill of
+// its path, at `px` pixels to the em. -1 is a bitmap with no pixels.
+function path_difference(f: truetype.Font, g: i32, px: f64): i32 {
+  let b = f.render(g, px, 0.0);
+  if (b.width == 0) {
+    return -1;
+  }
+  let scale = px / (f.units_per_em as f64);
+  let m = vector.Matrix { a: scale, b: 0.0, c: 0.0, d: 0.0 - scale, e: 0.0 - b.left as f64, f: 0.0 - b.top as f64 };
+  let mask = vector.fill(f.path(g).transformed(m), vector.NonZero, vector.Region { left: 0, top: 0, width: b.width, height: b.height });
+  let most = 0;
+  for y in 0..b.height {
+    for x in 0..b.width {
+      let (mx, my) = (x - mask.left, y - mask.top);
+      let inside = mx >= 0 && my >= 0 && mx < mask.width && my < mask.height;
+      let filled = if (inside) { mask.coverage[my * mask.width + mx] as i32 } else { 0 };
+      most = most.max((filled - b.coverage[y * b.width + x] as i32).abs());
+    }
+  }
+  return most;
+}
+
+// The path of a glyph has its contours in font units with y up. A quarter
+// curve is one quadratic curve, and a composite glyph has the path of its
+// part at the place of the part.
+function test_path(): test.TestOutcome {
+  let f = font();
+  let got = [shape_of(f.path(1)), shape_of(f.path(3)), shape_of(f.path(f.glyph(193))), shape_of(f.slanted(0.25).path(1))];
+  // A glyph that the font does not have.
+  let none = shape_of(f.path(-1)) + shape_of(f.path(9999));
+  return test.assert_eq(got.join(" | ") + " | " + none, "MLLLZ 0 0 0 500 500 500 500 0 | MQLZ 0 0 0 1000 1000 1000 1000 0 | MLLLZ 250 0 250 500 750 500 750 0 | MLLLZ 0 0 125 500 625 500 500 0 | ");
+}
+
+// The fill of the path of a glyph is the bitmap of the glyph. For a glyph
+// of lines the two are equal. For a curve, the two make lines at different
+// places, and `render` makes fewer lines.
+function test_path_fill(): test.TestOutcome {
+  let f = font();
+  let lines = "";
+  for g in [1, 2, f.glyph(193)] {
+    lines += path_difference(f, g, 100.0).to_string() + " " + path_difference(f, g, 13.7).to_string() + " ";
+  }
+  let curve = path_difference(f, 3, 100.0).max(path_difference(f, 3, 13.7));
+  return test.assert_eq(lines + (curve >= 0 && curve <= 20).to_string(), "0 0 0 0 0 0 true");
 }
 
 function test_composite(): test.TestOutcome {
@@ -660,6 +720,8 @@ function main(): i32 {
   r = r.it("a curve", test_curve);
   r = r.it("a composite glyph", test_composite);
   r = r.it("a line that ends at the left side of the bitmap", test_left_edge);
+  r = r.it("the path of a glyph", test_path);
+  r = r.it("the fill of the path of a glyph", test_path_fill);
   r = r.it("a feature list beyond the font", test_feature_list_beyond_the_font);
   r = r.it("a bitmap above the limit", test_bitmap_above_the_limit);
   r = r.it("not a font", test_not_a_font);

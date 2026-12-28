@@ -1,0 +1,86 @@
+// Tests of the origin of a glyph in std/truetype. The left side bearing
+// of a glyph can be different from the left side of its box. Such a
+// glyph moves to its origin, as HarfBuzz and FreeType move it.
+import "std/base64";
+import "std/test";
+import "std/truetype";
+import "./truetype_origin_vectors";
+
+function font_of(data: string): Option[truetype.Font] {
+  if let Ok(b) = base64.decode(data) {
+    return truetype.parse(b);
+  }
+  return None;
+}
+
+function numbers(ns: [i32]): string {
+  let out = "";
+  for n in ns {
+    out += n.to_string() + " ";
+  }
+  return out;
+}
+
+// The box of the path of glyph `g`, and its extents.
+function measured(f: truetype.Font, g: i32): string {
+  let out = "no box ";
+  if let Some(b) = f.path(g).bounds() {
+    out = numbers([b.left.round() as i32, b.top.round() as i32, b.right.round() as i32, b.bottom.round() as i32]);
+  }
+  if let Some(e) = f.extents(g) {
+    return out + numbers([e.x_bearing, e.y_bearing, e.width, e.height]);
+  }
+  return out + "no extents";
+}
+
+// The cases of the font `name`, each against the box and the extents
+// that HarfBuzz gives.
+function check(name: string, data: string): test.TestOutcome {
+  let Some(f) = font_of(data) else {
+    return test.fail("the font does not parse");
+  };
+  let count = 0;
+  for c in truetype_origin_vectors.cases() {
+    if (c.font == name) {
+      let placed = if (c.weight == 0) { f } else { f.at_axis("wght", c.weight as f64) };
+      let got = measured(placed, c.glyph);
+      let want = numbers(c.box) + numbers(c.extents);
+      if (got != want) {
+        return test.fail("glyph " + c.glyph.to_string() + " at " + c.weight.to_string() + ": got " + got + "want " + want);
+      }
+      count += 1;
+    }
+  }
+  return test.assert_eq(count > 0, true);
+}
+
+function test_moved(): test.TestOutcome {
+  return check("moved", truetype_origin_vectors.moved());
+}
+
+function test_varied(): test.TestOutcome {
+  return check("varied", truetype_origin_vectors.varied());
+}
+
+// The bitmap of a glyph has the same origin as its path. The glyph "A"
+// is a square from x = 100 with a left side bearing of 0. At 20 pixels
+// to the em, it has the pixels from 0 to 9 of each row.
+function test_bitmap(): test.TestOutcome {
+  let Some(f) = font_of(truetype_origin_vectors.moved()) else {
+    return test.fail("the font does not parse");
+  };
+  let b = f.render(1, 20.0, 0.0);
+  if (b.width < 11 || b.height < 6) {
+    return test.fail("the bitmap is too small");
+  }
+  let row = 5 * b.width;
+  return test.assert_eq(numbers([b.left, b.coverage[row] as i32, b.coverage[row + 9] as i32, b.coverage[row + 10] as i32]), "0 255 255 0 ");
+}
+
+function main(): i32 {
+  let r = test.new("std/truetype origin");
+  r = r.it("a font with one design", test_moved);
+  r = r.it("a variable font", test_varied);
+  r = r.it("the bitmap of a glyph", test_bitmap);
+  return r.finish();
+}

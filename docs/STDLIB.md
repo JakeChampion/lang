@@ -235,12 +235,20 @@ The module reads a file that the standard security handler encrypts: RC4, AES wi
 It finds the characters of each string from the font: from its `ToUnicode` map, from its encoding, or from the names of its glyphs.
 It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
+The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
+
+`std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
+A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
+`std/pdf/text` and `std/pdf/render` read their fonts with it.
 
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
-It does not paint text, images, shadings or patterns.
-The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
+It paints the text of a font whose program has TrueType outlines or CFF outlines.
+It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
+
+`page_with` keeps the fonts and the masks of their glyphs for the next page.
+It does not paint the text of each other font, and it does not paint shadings or patterns.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.
