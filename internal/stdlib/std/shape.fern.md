@@ -300,7 +300,7 @@ function char_props(c: char): i32 {
 
 // Whether HarfBuzz hides `n`: a default ignorable code point, but not a
 // Hangul filler or a shorthand format control.
-function default_ignorable(n: i32): boolean {
+pub function default_ignorable(n: i32): boolean {
   return n >= 0xAD && in_ranges(n, DEFAULT_IGNORABLES);
 }
 

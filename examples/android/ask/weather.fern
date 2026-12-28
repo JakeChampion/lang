@@ -4,6 +4,7 @@
 import "std/f64";
 import "std/json";
 import "std/number_parse";
+import "std/time";
 import "std/url";
 import "./websearch";
 
@@ -73,6 +74,15 @@ function whole(n: string): string {
   return (x.round() as i64).to_string();
 }
 
+// The date `iso` of the service with its day, such as Friday 2026-12-25.
+// A model that gets no day can write a wrong one.
+function with_day(iso: string): string {
+  return match (time.date_parse_iso(iso)) {
+    Ok(d) => d.weekday_name() + " " + iso,
+    Err(_) => iso,
+  };
+}
+
 // The text that the model reads for the answer `body` of the service
 // about the place `name`.
 pub function told(name: string, body: string): Option[string] {
@@ -87,7 +97,7 @@ pub function told(name: string, body: string): Option[string] {
     let at = "/" + i.to_string();
     let high = text_at(doc, "/daily/temperature_2m_max" + at);
     if (high != "") {
-      lines = lines.append(labels[i] + " (" + text_at(doc, "/daily/time" + at) + "): " + sky(text_at(doc, "/daily/weather_code" + at)) + ", high " + whole(high) + " C, low " + whole(text_at(doc, "/daily/temperature_2m_min" + at)) + " C, chance of rain or snow " + whole(text_at(doc, "/daily/precipitation_probability_max" + at)) + "%.");
+      lines = lines.append(labels[i] + " (" + with_day(text_at(doc, "/daily/time" + at)) + "): " + sky(text_at(doc, "/daily/weather_code" + at)) + ", high " + whole(high) + " C, low " + whole(text_at(doc, "/daily/temperature_2m_min" + at)) + " C, chance of rain or snow " + whole(text_at(doc, "/daily/precipitation_probability_max" + at)) + "%.");
     }
   }
   return Some(lines.join("\n"));

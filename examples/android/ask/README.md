@@ -58,6 +58,7 @@ The conversation uses these modules:
 
 - `tools.fern` has the functions that the model calls: the description of
   each one for the prompt, and the work of a call.
+- `news.fern` has the news of the day, from Wikipedia.
 - `websearch.fern` has the search: the request, and the text of the
   results.
 - `weather.fern` has the weather: the two requests, and the text for the
@@ -219,9 +220,20 @@ A question can come during that reading. The page then stops the reading,
 and the model keeps what it read. The line above the conversation shows
 the part of the prompt that the model read.
 
-The model does not read before the question when the phone is hot. After
+A hot phone reads only the functions before the question, because each
+question needs them. It does not read the conversation. After
 the first reading, the line with the figures shows its tokens and its
 time.
+
+After the first reading or the first answer, the worker writes what the
+model read to the file `start.cache` in the
+directory of the model. The file has no turn of a conversation. The next
+start of the app loads it in less than one second and does not read the
+functions again. The file has 0.3 to 0.4 GB.
+
+The text has the date, so the model reads it again on a new day. It also
+has the name, the instructions and the facts of the person. A change of
+one of them deletes the file, and the model reads the new text.
 
 ## The conversation
 
@@ -676,6 +688,12 @@ The model reads 5 results at most: the title, the site, and 70 words of
 the text of each one. For Wikipedia, the text is the start of the page.
 For DuckDuckGo, it is the text of the result.
 
+A search for the news with no subject, such as "today's news", reads the
+page "Current events" of the English Wikipedia. Volunteers write that
+page, and each event has its source. The model gets 5 events at most, and
+the first event of each group comes first. With no event, the search asks
+DuckDuckGo. A search such as "news about Lisbon" also asks DuckDuckGo.
+
 The model does not read the page of a result. In a measurement, the
 text of the first page did not make the answers better: one page was old,
 and the model used it and not the results. `docs/AI-RUNTIME.md` has the
@@ -839,6 +857,7 @@ The other three checks are these:
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
+| `news_test.fern` | The questions about the news, and the events of a page of Wikipedia with their sources. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |
 
 The Android CI lane runs `emulator_check.py`. It gives the app the same
