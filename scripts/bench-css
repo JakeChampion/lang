@@ -33,7 +33,8 @@ style sheet of the book. The report has the least time of the flow only.
 bench/css/pages.fern puts the same document on pages of 480 by 800 CSS
 pixels with std/epub/page and the Roboto fonts of
 examples/android/paper/testfonts. It does the same for `novel.xhtml`,
-which the script makes: 40 chapters of 180 paragraphs of justified text.
+which the script makes: 40 chapters of 180 paragraphs of justified text,
+with the words of a vocabulary of 20000 words.
 The report has the least time of the style pass and the flow, of `shape`,
 of `pages`, and of the steps for a page of 400 by 667 CSS pixels: the
 flow, `shape_again` and `pages`. bench/css/layout.js gives the time of
@@ -51,6 +52,7 @@ colour parser of cssparser read the same lines.
 FERN names the compiler. The default is the compiler of
 bootstrap/bootstrap.sh stage0.
 """
+import itertools
 import json
 import os
 from pathlib import Path
@@ -79,12 +81,8 @@ BOOK_PROPERTIES = 'display margin padding color background font-size line-height
 BOOK_VALUES = ('0', '1px', '.5rem', '100%', 'auto', 'none', '#fff', '1em 0', 'italic', 'bold', 'justify', '1px solid #ccc')
 BOOK_STATES = (':first-child', ':last-child', ':nth-child(2n+1)', ':not(.btn-card)')
 
-NOVEL_WORDS = ('the of and a to in is you that it he was for on are as with his they I at be this have from or one had '
-               'by word but not what all were we when your can said there use an each which she do how their if will up '
-               'other about out many then them these so some her would make like him into time has look two more write '
-               'go see number no way could people my than first water been call who oil its now find long down day did '
-               'get come made may part mountain between country something thought different children important '
-               'question government remember understand beautiful everything').split()
+NOVEL_STARTS = ' b c d f g h l m n p r s t v w st th ch pr'.split(' ')
+NOVEL_ENDS = ' n r s t l nd ck m'.split(' ')
 NOVEL_SHEET = ('body{font-family:book;font-size:16px;line-height:1.4}p{margin:0;text-indent:1.5em;text-align:justify}'
                'h2{break-before:page;margin:2em 0 1em}')
 FONTS = ['examples/android/paper/testfonts/Roboto-Regular.ttf', 'examples/android/paper/testfonts/Roboto-Bold.ttf']
@@ -219,9 +217,24 @@ def book_document(r):
     yield '</body></html>'
 
 
-def sentence(r):
+def novel_words(r):
+    """20000 made words and their cumulative frequencies.
+
+    A text of this length has about that many different words. The word k
+    has a frequency of 1 / (k + 2.7), as the words of a language have, and
+    the frequent words are the short ones.
+    """
+    words = {}
+    while len(words) < 20000:
+        parts = (r.choice(NOVEL_STARTS) + r.choice('aeiou') + r.choice(NOVEL_ENDS) for _ in range(r.choice((1, 2, 2, 3, 3, 4))))
+        words[''.join(parts)] = True
+    words = sorted(words, key=lambda word: len(word) + 8 * r.random())
+    return words, list(itertools.accumulate(1 / (k + 2.7) for k in range(len(words))))
+
+
+def sentence(r, words, frequencies):
     count = r.randint(5, 22)
-    words = [r.choice(NOVEL_WORDS) for _ in range(count)]
+    words = r.choices(words, cum_weights=frequencies, k=count)
     kind = r.randrange(40)
     if kind < 2:
         words[count // 2] = ('<i>%s</i>', '<b>%s</b>')[kind] % words[count // 2]
@@ -229,11 +242,12 @@ def sentence(r):
 
 
 def novel_document(r):
+    words, frequencies = novel_words(r)
     yield "<html xmlns='http://www.w3.org/1999/xhtml'><head><title>t</title></head><body>"
     for chapter in range(40):
         yield "<h2 id='c%d'>Chapter %d</h2>" % (chapter, chapter + 1)
         for _ in range(180):
-            yield '<p>' + ' '.join(sentence(r) for _ in range(r.randint(2, 9))) + '</p>'
+            yield '<p>' + ' '.join(sentence(r, words, frequencies) for _ in range(r.randint(2, 9))) + '</p>'
     yield '</body></html>'
 
 
