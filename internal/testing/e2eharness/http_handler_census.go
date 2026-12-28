@@ -33,9 +33,15 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	if strings.Count(src, async) != 1 {
 		t.Fatal("std/serve's imports changed; update its bounded census fixture")
 	}
-	src = strings.Replace(src, async, "import \"std/platform\";\n"+async, 1)
+	src = strings.Replace(src, async, "import \"std/errno\";\nimport \"std/platform\";\n"+async, 1)
 	// The fixture is a user program, so the std/time conversions std/serve
 	// may use as a stdlib module are given local copies.
+	// net.udp_socket_with has other parameters than its builtin.
+	const bind = "udp_bind_with("
+	if !strings.Contains(src, bind) {
+		t.Fatal("std/serve's UDP listener changed; update its bounded census fixture")
+	}
+	src = strings.ReplaceAll(src, bind, "census_udp_bind(")
 	src = StdlibAsProgram(t, src)
 	for _, fn := range []string{"millis_timeout", "instant_nanos", "instant_from_nanos"} {
 		src = strings.ReplaceAll(src, "time."+fn+"(", "census_"+fn+"(")
@@ -86,7 +92,10 @@ func HTTPHandlerCensusSource(t *testing.T, root string, rounds int) string {
 	burst = strings.Replace(burst, burstSignature, "stop: __Stop, clk: __Clock, census_completed: i32): (__Conns, __Flights, i32) {\n  let completed: i32 = census_completed;", 1)
 	burst = strings.Replace(burst, answered, answered+"\n                        completed = completed + 1;", 1)
 	burst = strings.Replace(burst, burstReturn, "return (conns, flights, completed);", 1)
-	return src[:start] + body + burst + src[end:] + `
+	return src[:start] + body + burst + src[end:] + UdpCalls + `
+function census_udp_bind(ip: u8[], port: i32, shared: boolean): Socket {
+    return udp_open(net.udp_socket_with(udp_address(ip, port), shared));
+}
 function census_millis_timeout(ms: i32): Option[time.Duration] {
     if (ms < 0) { return None; }
     return Some(time.duration_millis(ms as i64));
