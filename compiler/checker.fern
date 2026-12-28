@@ -14921,6 +14921,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "udp_sendto_bytes") {
     return "net.send_to from \"std/net\"";
   }
+  if (name == "getuid") {
+    return "identity.user from \"std/identity\"";
+  }
+  if (name == "getgid") {
+    return "identity.group from \"std/identity\"";
+  }
+  if (name == "geteuid") {
+    return "identity.effective_user from \"std/identity\"";
+  }
+  if (name == "getegid") {
+    return "identity.effective_group from \"std/identity\"";
+  }
+  if (name == "getgroups") {
+    return "identity.groups from \"std/identity\"";
+  }
+  if (name == "setuid") {
+    return "identity.set_user from \"std/identity\"";
+  }
+  if (name == "setgid") {
+    return "identity.set_group from \"std/identity\"";
+  }
+  if (name == "setgroups") {
+    return "identity.set_groups from \"std/identity\"";
+  }
   return "";
 }
 

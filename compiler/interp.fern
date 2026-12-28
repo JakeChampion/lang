@@ -23,6 +23,7 @@ import "std/f64";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
@@ -4979,11 +4980,11 @@ function call_host_fsmode(name: string, args: Value[]): Value {
 
 function call_host_userid(heap: interpheap.Heap, name: string, args: Value[]): Value {
   return match (name) {
-    "geteuid" => v_uint(geteuid() as i32),
-    "getegid" => v_uint(getegid() as i32),
-    "getuid" => v_uint(getuid() as i32),
-    "getgid" => v_uint(getgid() as i32),
-    "getgroups" => i64_array_value(heap, getgroups()),
+    "geteuid" => v_uint(identity.effective_user() as i32),
+    "getegid" => v_uint(identity.effective_group() as i32),
+    "getuid" => v_uint(identity.user() as i32),
+    "getgid" => v_uint(identity.group() as i32),
+    "getgroups" => i64_array_value(heap, identity.groups()),
     _ => v_err("undefined function: " + name),
   };
 }

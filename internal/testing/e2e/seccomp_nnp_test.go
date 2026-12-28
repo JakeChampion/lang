@@ -15,13 +15,13 @@ import (
 // helper that a sandboxed program runs after it dropped to an ordinary
 // user must stay that user. The same program without the sandbox is the
 // control: there the helper regains root, which proves the helper works.
-// The child inherits the filter, so the driver calls geteuid itself to put
+// The child inherits the filter, so the driver calls identity.effective_user itself to put
 // the helper's one extra system call on the allowlist.
 func TestSeccompNoNewPrivsBlocksSetuidEscalation(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("installing a setuid-root helper needs root")
 	}
-	whoami := buildSandboxed(t, `function main(): i32 { print(geteuid().to_string()); return 0; }`, false)
+	whoami := buildSandboxed(t, `import "std/identity"; function main(): i32 { print(identity.effective_user().to_string()); return 0; }`, false)
 	// The helper must be reachable by the unprivileged user, so it lives
 	// directly under /tmp rather than under the test's private directory.
 	helperDir, err := os.MkdirTemp("/tmp", "fern-nnp-")
@@ -46,14 +46,15 @@ func TestSeccompNoNewPrivsBlocksSetuidEscalation(t *testing.T) {
 	if err := os.Chmod(helper, 0o755|os.ModeSetuid); err != nil {
 		t.Fatal(err)
 	}
-	src := fmt.Sprintf(`import "std/string";
+	src := fmt.Sprintf(`import "std/identity";
+import "std/string";
 function main(): i32 {
-  match (setuid(65534i64)) {
+  match (identity.set_user(65534i64)) {
     Ok(_) => { },
     Err(_) => { print("setuid failed"); return 2; }
   }
   let r: ProcessResult = subprocess(%q, [], "");
-  print("self " + geteuid().to_string() + " helper " + r.stdout.trim_end() + " exit " + r.exit_code.to_string());
+  print("self " + identity.effective_user().to_string() + " helper " + r.stdout.trim_end() + " exit " + r.exit_code.to_string());
   return 0;
 }`, helper)
 	run := func(t *testing.T, bin string) string {

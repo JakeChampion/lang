@@ -9,6 +9,7 @@ import (
 )
 
 const chrootCredsSource = `
+import "std/identity";
 // Naming every variant forces each builtin's Err payload to BE the IoError
 // enum rather than a struct of that name — the shape chdir shipped with
 // (#9090), invisible to a test that never looks inside the error.
@@ -25,7 +26,7 @@ function code_of(e: IoError): i32 {
 }
 
 function main(): i32 {
-    let uid0: u32 = geteuid();
+    let uid0: u32 = identity.effective_user();
     let root: boolean = uid0 == 0;
     let neg: i64 = 0i64 - 1i64;
     let big: i64 = 4294967296i64;
@@ -46,32 +47,32 @@ function main(): i32 {
     }
 
     // The refusals. Each returns Other, since EINVAL has no named variant.
-    match (setuid(neg)) {
+    match (identity.set_user(neg)) {
         Ok(v) => { return 63; },
         Err(e) => { if (code_of(e) != 7) { return 64; } }
     }
-    match (setgid(neg)) {
+    match (identity.set_group(neg)) {
         Ok(v) => { return 65; },
         Err(e) => { if (code_of(e) != 7) { return 66; } }
     }
-    match (setuid(big)) {
+    match (identity.set_user(big)) {
         Ok(v) => { return 67; },
         Err(e) => { if (code_of(e) != 7) { return 68; } }
     }
-    match (setgid(big)) {
+    match (identity.set_group(big)) {
         Ok(v) => { return 69; },
         Err(e) => { if (code_of(e) != 7) { return 70; } }
     }
     // One bad element refuses the WHOLE list rather than the good prefix of
     // it: a partial set would be a credential nobody asked for.
-    match (setgroups([big, 0i64])) {
+    match (identity.set_groups([big, 0i64])) {
         Ok(v) => { return 71; },
         Err(e) => { if (code_of(e) != 7) { return 72; } }
     }
 
     // A refused id did not take effect. Checked against the value read at
     // entry rather than against 0, because this runs at both privileges.
-    if (geteuid() != uid0) { return 73; }
+    if (identity.effective_user() != uid0) { return 73; }
 
     if (root) {
         // Root can move the root, and the move is proved by resolving a path
@@ -94,11 +95,11 @@ function main(): i32 {
         // request — "in no supplementary groups" — and the one
         // chroot --groups="" makes, so it reaches the kernel rather than
         // answering Ok without asking.
-        match (setgroups([])) {
+        match (identity.set_groups([])) {
             Ok(v) => {},
             Err(e) => { return 77; }
         }
-        if (getgroups().len() != 0) { return 78; }
+        if (identity.groups().len() != 0) { return 78; }
     } else {
         // Unprivileged, every one of the three is EPERM — which is an answer,
         // not a no-op that claims a change nothing made.
@@ -111,7 +112,7 @@ function main(): i32 {
         // 'x': Operation not permitted" is byte-for-byte GNU's only because
         // EPERM is not folded into a variant that drops it. Checking the
         // message is what makes this stronger than "it failed somehow".
-        match (setgroups([])) {
+        match (identity.set_groups([])) {
             Ok(v) => { return 79; },
             Err(e) => {
                 match (e) {
@@ -120,7 +121,7 @@ function main(): i32 {
                 }
             }
         }
-        match (setgid(0i64)) {
+        match (identity.set_group(0i64)) {
             Ok(v) => { return 81; },
             Err(e) => {
                 match (e) {
@@ -129,7 +130,7 @@ function main(): i32 {
                 }
             }
         }
-        match (setuid(0i64)) {
+        match (identity.set_user(0i64)) {
             Ok(v) => { return 83; },
             Err(e) => {
                 match (e) {
