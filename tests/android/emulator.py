@@ -299,7 +299,11 @@ def save_log(out, name):
 
 def finish(out=None):
     """Ends the check: exit status 1 after a failure, else "ok". After a
-    failure, OUT gets logcat-all.txt, the log of each tag."""
+    failure, OUT gets logcat-all.txt, the log of each tag. The device then
+    shows the home screen. An activity that stays in front comes back when
+    the app of the next check closes, and its text field can then take the
+    keyboard from that check."""
+    adb("shell", "input", "keyevent", "KEYCODE_HOME", check=False)
     if failures:
         if out:
             save_log(out, "logcat-all.txt")
