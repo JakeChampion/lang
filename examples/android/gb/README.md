@@ -33,8 +33,8 @@ The page of the free games has 28 games from the Homebrew Hub of
 gbdev.io. Their makers give each one with an open licence. The app has only
 their names and addresses, and the ROM comes from the hub.
 
-The page leaves out each game that its maker calls a demo or a prototype,
-and each game that is known to end after a short time.
+The page has no game that its maker calls a demo or a prototype. It also
+has no game that is known to end after a short time.
 
 A tap on a game starts its download with the download manager of Android,
 so the app has the permission INTERNET. It uses the network for nothing
