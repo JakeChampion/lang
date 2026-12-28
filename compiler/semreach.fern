@@ -632,9 +632,10 @@ function key_of(ix: util.NameIndex, usable: boolean[], u: Universe, f: ssasem.Fu
   return -1;
 }
 
+// read[k] is true when a walk read field k.
 // waiters[r] are the functions with a call cut because no record r is built.
 // full[i] is set when function `i` of the queue needs a walk from its start.
-struct World { reach: boolean[], fields: i64[], built: boolean[], rets: i64[], inhabited: boolean[], waiters: i32[][], queue: i32[], next: i32, queued: boolean[], full: boolean[] }
+struct World { reach: boolean[], fields: i64[], read: boolean[], built: boolean[], rets: i64[], inhabited: boolean[], waiters: i32[][], queue: i32[], next: i32, queued: boolean[], full: boolean[] }
 
 function start(ctx: Ctx, roots: boolean[], op: util.NameIndex, zeros: typeinfo.Type[]): World {
   let built: boolean[] = [];
@@ -645,7 +646,7 @@ function start(ctx: Ctx, roots: boolean[], op: util.NameIndex, zeros: typeinfo.T
   while (rets.len() < ctx.funcs.len()) {
     rets = rets.append(none());
   }
-  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), built: built, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), full: __alloc_bool(ctx.funcs.len()) };
+  let w = World { reach: __alloc_bool(ctx.funcs.len()), fields: zero_fields(ctx.u, opaque_fields(ctx.u, op), zeros), read: __alloc_bool(ctx.u.field_owner.len()), built: built, rets: rets, inhabited: inhabited_at_start(ctx.u, op, zeros), waiters: util.empty_i32_lists(ctx.u.recs.len()), queue: [], next: 0, queued: __alloc_bool(ctx.funcs.len()), full: __alloc_bool(ctx.funcs.len()) };
   for i in 0..roots.len() {
     if (roots[i]) {
       w = reached(w, i);
@@ -754,14 +755,14 @@ function walk(ctx: Ctx, w: World, i: i32): Walk {
 }
 
 // The walk `before` of function `i`, after a callee that did not return gave
-// its first result. No instruction that `before` read has a different value,
-// because a call of such a callee cuts its block. The walk thus goes on from
-// the call before each cut.
+// its first result, or after the first record of a type that a call waits for.
+// No instruction that `before` read has a different value, because such a call
+// cuts its block. The walk thus goes on from the instruction before each cut.
 function resumed(ctx: Ctx, w: World, i: i32, before: Walk): Walk {
   let f = ctx.funcs[i];
   let g = f.graph;
   let at = ssa.block_positions(g);
-  let wk = Walk { ...before, partial: true, again: [], went_on: [] };
+  let wk = Walk { ...before, waits: [], partial: true, again: [], went_on: [] };
   let dirty = __alloc_bool(g.blocks.len());
   for pos in 0..g.blocks.len() {
     if (wk.exec[pos] && wk.cut[pos] >= 0) {
@@ -1205,7 +1206,7 @@ function absorb_block(ctx: Ctx, w: World, f: ssasem.Func, i: i32, wk: Walk, pos:
     n = wk.cut[pos];
   }
   for k in from..n {
-    w = absorb_inst(ctx, w, ctx.names[i], wk, b.insts[k]);
+    w = absorb_inst(ctx, w, i, wk, b.insts[k]);
   }
   if (wk.cut[pos] < 0 && b.term.kind_tag == ssa.TERM_RET) {
     w = returned(ctx, w, i, wk, b.term.value);
@@ -1227,12 +1228,16 @@ function returned(ctx: Ctx, w: World, i: i32, wk: Walk, value: i32): World {
   return if (first) { woken_all(w, ctx.callers[i]) } else { queued_all(w, ctx.callers[i]) };
 }
 
-function absorb_inst(ctx: Ctx, w: World, nm: Names, wk: Walk, ins: ssa.SInst): World {
+function absorb_inst(ctx: Ctx, w: World, i: i32, wk: Walk, ins: ssa.SInst): World {
   if (ins.str.len() > 0) {
+    let nm = ctx.names[i];
     let at = nm.first[ins.result];
     for k in 0..nm.count[ins.result] {
       w = reached(w, nm.targets[at + k]);
     }
+  }
+  if (ins.kind_tag == ssasem.record_get()) {
+    return read_field(w, i, wk, ins);
   }
   if (ins.kind_tag == ssasem.record_new()) {
     return built_record(ctx, w, wk.keys[ins.result], wk, ins.args, 0);
@@ -1255,12 +1260,26 @@ function absorb_inst(ctx: Ctx, w: World, nm: Names, wk: Walk, ins: ssa.SInst): W
   return w;
 }
 
+// Function `i` read a field. The walk read it before this absorb began, so a
+// record that the absorb published since then can give it a different value.
+function read_field(w: World, i: i32, wk: Walk, ins: ssa.SInst): World {
+  let fk = wk.keys[ins.result];
+  if (fk < 0) {
+    return w;
+  }
+  if (!w.read[fk]) {
+    w = World { ...w, read: w.read.with(fk, true) };
+  }
+  let had = wk.vals[ins.result];
+  return if (join(had, w.fields[fk]) == had) { w } else { queued_all(w, [i]) };
+}
+
 function built_record(ctx: Ctx, w: World, r: i32, wk: Walk, args: i32[], first: i32): World {
   if (r < 0) {
     return w;
   }
   if (!w.inhabited[r]) {
-    w = queued_all(queued_all(World { ...w, inhabited: w.inhabited.with(r, true) }, ctx.counters[r]), w.waiters[r]);
+    w = woken_all(queued_all(World { ...w, inhabited: w.inhabited.with(r, true) }, ctx.counters[r]), w.waiters[r]);
   }
   let at = ctx.u.rec_fields[r];
   let k = 0;
@@ -1269,7 +1288,10 @@ function built_record(ctx: Ctx, w: World, r: i32, wk: Walk, args: i32[], first: 
     if (fk >= 0) {
       let next = join(w.fields[fk], wk.vals[args[k]]);
       if (next != w.fields[fk]) {
-        w = queued_all(World { ...w, fields: w.fields.with(fk, next) }, ctx.freaders[fk]);
+        w = World { ...w, fields: w.fields.with(fk, next) };
+        if (w.read[fk]) {
+          w = queued_all(w, ctx.freaders[fk]);
+        }
       }
     }
     k += 1;
