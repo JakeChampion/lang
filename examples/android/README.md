@@ -73,6 +73,10 @@ messages. It also finds the page of a document in the picture, and makes
 a PDF file of the pages. The detectors and the decoders are those of the
 standard library.
 
+[Fern Read](read/README.md) is a reader of EPUB books. It makes the pages
+of a book with `std/epub/page`, and it draws each glyph with
+`std/truetype`. It opens a book that a different app gives it.
+
 [`nfc/`](nfc/README.md) is an NFC tool. The phone is a loyalty card for a
 reader. It reads a tag and the loyalty card of a second phone, and it
 writes a text or a link to a tag. It reads the chip of a passport. It also

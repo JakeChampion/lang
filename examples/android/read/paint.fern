@@ -1,0 +1,218 @@
+// Draws a page of a chapter on a frame: the glyphs of each row, the lines
+// below and through the text, the pictures and the rules.
+//
+// It draws on a frame in memory, so the host tests it.
+import "core/map";
+import "std/android/draw";
+import "std/css";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/option";
+import "std/truetype";
+import "./book";
+
+// The colours of a page, as pixel words of `draw.rgb`. Text with the
+// first colour of CSS, which is black, shows in `ink`. Text with a
+// different colour shows in its own colour.
+pub struct Theme { paper: i32, ink: i32 }
+
+// Dark text on light paper.
+pub function day(): Theme {
+  return Theme { paper: draw.rgb(0xfb, 0xf8, 0xf1), ink: draw.rgb(0x1c, 0x1b, 0x1a) };
+}
+
+// A painter of the pages of one chapter at one size. `scale` is the count
+// of the pixels of the frame for one CSS pixel. `glyphs` has each bitmap
+// that the painter made, and `pictures` has each picture at its size on
+// the page. `spine`, `width` and `height` name the chapter that the two
+// lists are for.
+pub struct Painter {
+  scale: f64,
+  theme: Theme,
+  glyphs: Map[i64, truetype.Bitmap],
+  pictures: Map[i64, draw.Image],
+  spine: i32,
+  width: i32,
+  height: i32,
+}
+
+pub function new(scale: f64, theme: Theme): Painter {
+  return Painter { scale: scale, theme: theme, glyphs: map_new(512), pictures: map_new(16), spine: -1, width: 0, height: 0 };
+}
+
+// The count of the bitmaps that the painter keeps.
+pub function (p: Painter) kept(): i32 {
+  return p.glyphs.len();
+}
+
+// `p` for the chapter `c`. The numbers of the faces and of the pictures
+// are those of one chapter at one size, so a different chapter starts
+// with no bitmap.
+function (own p: Painter) of(c: book.Chapter): Painter {
+  if (p.spine == c.spine && p.width == c.shaped.width && p.height == c.shaped.height) {
+    return p;
+  }
+  return Painter { ...p, glyphs: map_new(512), pictures: map_new(16), spine: c.spine, width: c.shaped.width, height: c.shaped.height };
+}
+
+// `units` units of the page in pixels of the frame.
+function (p: Painter) pixels(units: i32): f64 {
+  return units as f64 * p.scale / (page.UNIT as f64);
+}
+
+function rounded(v: f64): i32 {
+  return (v + 0.5).floor() as i32;
+}
+
+// The pixel word of the colour `c` of a text.
+function (p: Painter) color(c: css.Color): i32 {
+  if (c.r == 0u8 && c.g == 0u8 && c.b == 0u8 && c.a == 255u8) {
+    return p.theme.ink;
+  }
+  return draw.rgba(c.r as i32, c.g as i32, c.b as i32, c.a as i32);
+}
+
+// The style of the run `run` of the flow `f`, or of the block `block` for
+// the marker of a list item. -1 is no style.
+function style_of(f: flow.Flow, run: i32, block: i32): i32 {
+  let k = if (run >= 0 && run < f.runs.len()) { f.runs[run].style } else { f.blocks[block].style };
+  return if (k >= 0 && k < f.styles.len()) { k } else { -1 };
+}
+
+function (p: Painter) color_of(f: flow.Flow, style: i32): i32 {
+  return if (style < 0) { p.theme.ink } else { p.color(f.styles[style].color) };
+}
+
+// The picture `src` with each colour multiplied by its alpha, at `w` by
+// `h` pixels.
+function fitted(src: book.Picture, w: i32, h: i32): draw.Image {
+  let pixels = src.pixels;
+  let n = src.width * src.height * 4;
+  if (pixels.len() < n) {
+    return draw.Image { width: 0, height: 0, pixels: [] };
+  }
+  let k = 0;
+  while (k < n) {
+    let a = pixels[k + 3] as i32;
+    if (a != 255) {
+      pixels = pixels.with(k, ((pixels[k] as i32 * a + 127) / 255) as u8).with(k + 1, ((pixels[k + 1] as i32 * a + 127) / 255) as u8).with(k + 2, ((pixels[k + 2] as i32 * a + 127) / 255) as u8);
+    }
+    k += 4;
+  }
+  return draw.Image { width: src.width, height: src.height, pixels: pixels }.scaled(w, h);
+}
+
+// Draws the picture `k` of `c` with its top left corner at (x, y), at `w`
+// by `h` pixels.
+function (own p: Painter) picture(fr: draw.Frame, c: book.Chapter, k: i32, x: i32, y: i32, w: i32, h: i32): Painter {
+  if (k < 0 || k >= c.pictures.len() || w <= 0 || h <= 0 || w > fr.width * 4 || h > fr.height * 4) {
+    return p;
+  }
+  let key = k as i64 << 40 | w as i64 << 20 | h as i64;
+  if let Some(img) = p.pictures.get(key) {
+    fr.blend(x, y, img.width, img.height, img.pixels);
+    return p;
+  }
+  let img = fitted(c.pictures[k], w, h);
+  fr.blend(x, y, img.width, img.height, img.pixels);
+  return Painter { ...p, pictures: p.pictures.insert(key, img) };
+}
+
+// The bitmap of the glyph `g` of the face `face` of `c`. Its pen is
+// `sub` quarters of a pixel to the right of a pixel edge.
+function (own p: Painter) bitmap(c: book.Chapter, face: i32, g: i32, sub: i32): (Painter, truetype.Bitmap) {
+  let key = face as i64 << 32 | g as i64 << 2 | sub as i64;
+  if let Some(bm) = p.glyphs.get(key) {
+    return (p, bm);
+  }
+  let f = c.shaped.faces[face];
+  let bm = f.shaper.font.render(g, p.pixels(f.size), sub as f64 / 4.0);
+  return (Painter { ...p, glyphs: p.glyphs.insert(key, bm) }, bm);
+}
+
+// Draws the glyphs and the pictures of the row `row` of `c`. (x0, y0) is
+// the top left corner of the column of the page.
+function (own p: Painter) ink(fr: draw.Frame, c: book.Chapter, row: i32, block: i32, x0: i32, y0: i32): Painter {
+  let f = c.shaped.source;
+  let ink = c.shaped.ink(c.pages, row);
+  for j in 0..ink.glyphs.len() {
+    let g = ink.glyphs[j];
+    let x = x0 as f64 + p.pixels(ink.xs[j]);
+    let y = rounded(y0 as f64 + p.pixels(ink.ys[j]));
+    let face = ink.faces[j];
+    if (g < 0) {
+      let k = -1 - g;
+      if (k < c.shaped.widths.len()) {
+        let h = rounded(p.pixels(c.shaped.heights[k]));
+        let w = rounded(p.pixels(c.shaped.widths[k]));
+        p = p.picture(fr, c, k, rounded(x), y - h, w, h);
+      }
+    } else if (face >= 0 && face < c.shaped.faces.len()) {
+      let quarters = (x * 4.0).floor() as i32;
+      let (next, bm) = p.bitmap(c, face, g, quarters & 3);
+      p = next;
+      fr.mask((quarters >> 2) + bm.left, y + bm.top, bm.width, bm.height, bm.coverage, p.color_of(f, style_of(f, ink.runs[j], block)));
+    }
+  }
+  return p;
+}
+
+// Draws the lines below and through the text of the row `row` of `c`,
+// whose baseline is at the row `base` of the frame.
+function (p: Painter) lines(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, base: i32): void {
+  let f = c.shaped.source;
+  for s in c.shaped.spans(c.pages, row) {
+    let k = style_of(f, s.run, 0);
+    if (k >= 0 && (f.styles[k].underline || f.styles[k].strike)) {
+      let size = p.pixels(c.shaped.sizes[k]);
+      let thick = rounded(size / 14.0).max(1);
+      let x = rounded(x0 as f64 + p.pixels(s.from));
+      let w = rounded(x0 as f64 + p.pixels(s.to)) - x;
+      if (f.styles[k].underline) {
+        fr.fill(x, base + rounded(size / 9.0), w, thick, p.color(f.styles[k].color));
+      }
+      if (f.styles[k].strike) {
+        fr.fill(x, base - rounded(size * 0.3), w, thick, p.color(f.styles[k].color));
+      }
+    }
+  }
+}
+
+// Draws the row `row` of `c`.
+function (own p: Painter) row(fr: draw.Frame, c: book.Chapter, row: i32, x0: i32, y0: i32): Painter {
+  let r = c.pages.row(row);
+  let f = c.shaped.source;
+  if (r.block < 0 || r.block >= f.blocks.len()) {
+    return p;
+  }
+  let b = f.blocks[r.block];
+  let x = rounded(x0 as f64 + p.pixels(r.x));
+  let y = rounded(y0 as f64 + p.pixels(r.y));
+  let w = rounded(p.pixels(r.width));
+  let h = rounded(p.pixels(r.height));
+  return match (b.kind) {
+    flow.Picture => p.picture(fr, c, b.picture, x, y, w, h),
+    flow.Rule => {
+      fr.fill(x, y, w, rounded(p.scale).max(1), p.theme.ink);
+      p
+    },
+    flow.Text => {
+      p.lines(fr, c, row, x0, rounded(y0 as f64 + p.pixels(r.y + r.base)));
+      p.ink(fr, c, row, r.block, x0, y0)
+    },
+  };
+}
+
+// Draws the page `k` of `c` on `fr`. (x0, y0) is the top left corner of
+// the column of the page in the frame. The painter draws no paper: the
+// caller fills the frame first.
+pub function (own p: Painter) page(fr: draw.Frame, c: book.Chapter, k: i32, x0: i32, y0: i32): Painter {
+  p = p.of(c);
+  if (k < 0 || k >= c.pages.count()) {
+    return p;
+  }
+  for row in c.pages.starts[k]..c.pages.starts[k + 1] {
+    p = p.row(fr, c, row, x0, y0);
+  }
+  return p;
+}

@@ -1,0 +1,301 @@
+// The documents of an EPUB book as pages. A document of the spine goes
+// through the style pass of `std/css`, the flow of `std/epub/flow` and the
+// pages of `std/epub/page`.
+//
+// The module has no Android code, so the host tests it.
+import "std/css";
+import "std/epub";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/jpeg";
+import "std/option";
+import "std/png";
+import "std/result";
+import "std/utf8";
+import "std/xml";
+
+// The column of a page in CSS pixels.
+pub struct View { width: f64, height: f64 }
+
+// A picture of a document: red, green, blue and alpha for each pixel, row
+// by row. A picture that the app cannot read has no pixel.
+pub struct Picture { width: i32, height: i32, pixels: u8[] }
+
+// The most pixels of one picture of a book.
+const MOST_PIXELS: i32 = 16777216;
+
+// One document of the spine on pages. `spine` is its place in the spine,
+// and `path` is the name of its file. `language` is the language of the
+// book, for the text that has no language of its own. `pictures` has an
+// entry for each picture of the flow of `shaped`.
+pub struct Chapter {
+  spine: i32,
+  path: string,
+  language: string,
+  document: xml.Document,
+  sheets: css.Stylesheet[],
+  pictures: Picture[],
+  shaped: page.Shaped,
+  pages: page.Pages,
+}
+
+// A book that a person reads: the open chapter, and the page of the
+// chapter that shows. `anchor` is the place of the first text of the page
+// that the person went to. A new size of the page does not change it.
+// Thus the reader comes back to the same page after a change and the
+// change back.
+pub struct Reading { book: epub.Book, fonts: page.Fonts, view: View, chapter: Chapter, page: i32, anchor: page.Place }
+
+function head_of(d: xml.Document): Option[i32] {
+  for n in d.elements(d.root()) {
+    if (d.has_local(n, "head")) {
+      return Some(n);
+    }
+  }
+  return None;
+}
+
+// True for a `link` element of a style sheet that is not an alternative.
+function links_sheet(d: xml.Document, n: i32): boolean {
+  let rel = " " + d.attribute(n, "rel").unwrap_or("").to_lower() + " ";
+  return d.has_local(n, "link") && rel.contains(" stylesheet ") && !rel.contains(" alternate ");
+}
+
+// The style sheets of the document `d` of the file `path`, in the order
+// of the document. They are each style sheet that a `link` element of
+// its head names, and the text of each `style` element of its head.
+function sheets_of(b: epub.Book, path: string, d: xml.Document): css.Stylesheet[] {
+  let out: css.Stylesheet[] = [];
+  let Some(head) = head_of(d) else {
+    return out;
+  };
+  for n in d.elements(head) {
+    if (d.has_local(n, "style")) {
+      out = out.append(css.parse(d.text(n)));
+    } else if (links_sheet(d, n)) {
+      let (target, _) = epub.resolve(path, d.attribute(n, "href").unwrap_or(""));
+      if let Ok(bytes) = b.read_path(target) {
+        out = out.append(css.parse(utf8.from_bytes_lossy(bytes)));
+      }
+    }
+  }
+  return out;
+}
+
+// The style of the app, which the style of a book can change: hyphens in
+// the text, and none in a heading.
+const READER: string = "body { hyphens: auto } h1, h2, h3, h4, h5, h6 { hyphens: manual }";
+
+function styles_of(d: xml.Document, sheets: css.Stylesheet[], v: View): css.Styles {
+  let st = css.styler(css.screen(v.width, v.height)).add(flow.sheet(), css.Agent).add(css.parse(READER), css.Agent);
+  for s in sheets {
+    st = st.add(s, css.Author);
+  }
+  return st.style(d);
+}
+
+function no_picture(): Picture {
+  return Picture { width: 0, height: 0, pixels: [] };
+}
+
+// The picture of the bytes of a PNG file or of a JPEG file.
+pub function decoded(bytes: u8[]): Picture {
+  if let Ok(p) = png.decode_rgba8(bytes, MOST_PIXELS) {
+    return Picture { width: p.width, height: p.height, pixels: p.rgba };
+  }
+  if let Ok(j) = jpeg.decode_image_limit(bytes, MOST_PIXELS as i64) {
+    return Picture { width: j.width, height: j.height, pixels: j.pixels };
+  }
+  return no_picture();
+}
+
+function pictures_of(b: epub.Book, path: string, f: flow.Flow): Picture[] {
+  let out: Picture[] = [];
+  for p in f.pictures {
+    let (target, _) = epub.resolve(path, p.source);
+    if let Ok(bytes) = b.read_path(target) {
+      out = out.append(decoded(bytes));
+    } else {
+      out = out.append(no_picture());
+    }
+  }
+  return out;
+}
+
+function natural(ps: Picture[]): page.Size[] {
+  return ps.map((p: Picture): page.Size => page.Size { width: p.width as f64, height: p.height as f64 });
+}
+
+// The document `k` of the spine of `b` on pages of the size `v`.
+pub function chapter(b: epub.Book, k: i32, fonts: page.Fonts, v: View): Result[Chapter, string] {
+  if (k < 0 || k >= b.spine.len()) {
+    return Err("the book has no document " + k.to_string());
+  }
+  let item = b.spine[k].item;
+  if (item < 0 || item >= b.items.len()) {
+    return Err("the document " + k.to_string() + " has no file");
+  }
+  let d = b.document(item).map_err((e: epub.EpubError): string => e.message())?;
+  let path = b.items[item].path;
+  let sheets = sheets_of(b, path, d);
+  let language = b.metadata.language;
+  let f = flow.flow(d, styles_of(d, sheets, v), flow.options(v.width).in_language(language));
+  let pictures = pictures_of(b, path, f);
+  let shaped = page.shape(f, fonts, natural(pictures), page.layout(v.width, v.height));
+  return Ok(Chapter { spine: k, path: path, language: language, document: d, sheets: sheets, pictures: pictures, shaped: shaped, pages: shaped.pages() });
+}
+
+// `c` on pages of the size `v`. Only the blocks that the new size changes
+// are shaped again.
+pub function (c: Chapter) resized(fonts: page.Fonts, v: View): Chapter {
+  let f = flow.flow(c.document, styles_of(c.document, c.sheets, v), flow.options(v.width).in_language(c.language));
+  let shaped = page.shape_again(c.shaped, f, fonts, natural(c.pictures), page.layout(v.width, v.height));
+  return Chapter { ...c, shaped: shaped, pages: shaped.pages() };
+}
+
+// The first document of the spine that is in the reading order and that
+// the app can read, from `k` in the direction `step`.
+function loaded(b: epub.Book, fonts: page.Fonts, v: View, k: i32, step: i32): Option[Chapter] {
+  let i = k;
+  while (i >= 0 && i < b.spine.len()) {
+    if (b.spine[i].linear) {
+      if let Ok(c) = chapter(b, i, fonts, v) {
+        return Some(c);
+      }
+    }
+    i += step;
+  }
+  return None;
+}
+
+// `r` at the page `k` of the chapter `c`.
+function (r: Reading) shown(c: Chapter, k: i32): Reading {
+  let at = c.shaped.place(c.pages, k);
+  return Reading { ...r, chapter: c, page: k, anchor: at };
+}
+
+// The book of the bytes of an EPUB file, at its first page.
+pub function open(bytes: u8[], fonts: page.Fonts, v: View): Result[Reading, string] {
+  let b = epub.open(bytes).map_err((e: epub.EpubError): string => e.message())?;
+  let Some(c) = loaded(b, fonts, v, 0, 1) else {
+    return Err("the book has no document that the app can read");
+  };
+  let first = c.shaped.place(c.pages, 0);
+  return Ok(Reading { book: b, fonts: fonts, view: v, chapter: c, page: 0, anchor: first });
+}
+
+// The count of the pages of the open chapter.
+pub function (r: Reading) count(): i32 {
+  return r.chapter.pages.count();
+}
+
+// The reader at the next page. The page after the last page of a chapter
+// is the first page of the next chapter. The last page of the book stays.
+pub function (r: Reading) next(): Reading {
+  let k = r.page + 1;
+  if (k < r.count()) {
+    return r.shown(r.chapter, k);
+  }
+  let Some(c) = loaded(r.book, r.fonts, r.view, r.chapter.spine + 1, 1) else {
+    return r;
+  };
+  return r.shown(c, 0);
+}
+
+// The reader at the page before. The page before the first page of a
+// chapter is the last page of the chapter before.
+pub function (r: Reading) previous(): Reading {
+  let k = r.page - 1;
+  if (k >= 0) {
+    return r.shown(r.chapter, k);
+  }
+  let Some(c) = loaded(r.book, r.fonts, r.view, r.chapter.spine - 1, -1) else {
+    return r;
+  };
+  return r.shown(c, c.pages.count() - 1);
+}
+
+// The reader with pages of the size `v`, at the page that has the place
+// of the reader.
+pub function (r: Reading) resized(v: View): Reading {
+  if (v.width == r.view.width && v.height == r.view.height) {
+    return r;
+  }
+  let c = r.chapter.resized(r.fonts, v);
+  let k = c.shaped.page_at(c.pages, r.anchor);
+  return Reading { ...r, view: v, chapter: c, page: k };
+}
+
+// The place of the item `item` of the book in its spine, or -1.
+function spine_of(b: epub.Book, item: i32): i32 {
+  for k in 0..b.spine.len() {
+    if (b.spine[k].item == item) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// The page of the element with the id `id` in `c`, or 0.
+function page_of_id(c: Chapter, id: string): i32 {
+  let block = c.shaped.source.block_of(id);
+  if (id == "" || block < 0 || block >= c.shaped.source.blocks.len()) {
+    return 0;
+  }
+  return c.pages.page_of(block);
+}
+
+// The reader at the entry `k` of the table of contents of the book. An
+// entry with no document in the spine changes nothing.
+pub function (r: Reading) at_entry(k: i32): Reading {
+  if (k < 0 || k >= r.book.toc.len()) {
+    return r;
+  }
+  let point = r.book.toc[k];
+  let spine = spine_of(r.book, point.item);
+  if (spine < 0) {
+    return r;
+  }
+  if (spine == r.chapter.spine) {
+    return r.shown(r.chapter, page_of_id(r.chapter, point.fragment));
+  }
+  let Ok(c) = chapter(r.book, spine, r.fonts, r.view) else {
+    return r;
+  };
+  return r.shown(c, page_of_id(c, point.fragment));
+}
+
+// The place of the reader in the book: the document of the spine, and the
+// place in it.
+pub struct Mark { spine: i32, place: page.Place }
+
+pub function (r: Reading) mark(): Mark {
+  return Mark { spine: r.chapter.spine, place: r.anchor };
+}
+
+// The reader at the place `m`. A place that the book does not have
+// changes nothing.
+pub function (r: Reading) at_mark(m: Mark): Reading {
+  if (m.spine == r.chapter.spine) {
+    return Reading { ...r, page: r.chapter.shaped.page_at(r.chapter.pages, m.place), anchor: m.place };
+  }
+  let Ok(c) = chapter(r.book, m.spine, r.fonts, r.view) else {
+    return r;
+  };
+  let k = c.shaped.page_at(c.pages, m.place);
+  return Reading { ...r, chapter: c, page: k, anchor: m.place };
+}
+
+// The entry of the table of contents that the open page is in, or -1: the
+// last entry of the open document that starts on the open page or before
+// it.
+pub function (r: Reading) entry(): i32 {
+  let found = -1;
+  for k in 0..r.book.toc.len() {
+    let point = r.book.toc[k];
+    if (spine_of(r.book, point.item) == r.chapter.spine && page_of_id(r.chapter, point.fragment) <= r.page) {
+      found = k;
+    }
+  }
+  return found;
+}

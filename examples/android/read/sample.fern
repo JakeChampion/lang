@@ -1,0 +1,132 @@
+// The book that the app shows when no other app gave it one: a short
+// story in three chapters, as the bytes of an EPUB 3 file. The tests read
+// the same book.
+import "std/png";
+import "std/result";
+import "std/zip";
+
+const CONTAINER: string = "<?xml version=\"1.0\"?><container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\" version=\"1.0\"><rootfiles><rootfile full-path=\"OPS/book.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>";
+
+const PACKAGE: string = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"id\">\n"
+  + "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"id\">urn:fern:read:the-lighthouse-clock</dc:identifier>"
+  + "<dc:title>The Lighthouse Clock</dc:title><dc:creator>Fern Read</dc:creator><dc:language>en</dc:language>"
+  + "<meta property=\"dcterms:modified\">2026-12-28T00:00:00Z</meta></metadata>\n"
+  + "<manifest><item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>"
+  + "<item id=\"css\" href=\"book.css\" media-type=\"text/css\"/><item id=\"mark\" href=\"mark.png\" media-type=\"image/png\"/>"
+  + "<item id=\"c1\" href=\"one.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"c2\" href=\"two.xhtml\" media-type=\"application/xhtml+xml\"/>"
+  + "<item id=\"c3\" href=\"three.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>\n"
+  + "<spine><itemref idref=\"c1\"/><itemref idref=\"c2\"/><itemref idref=\"c3\"/></spine></package>";
+
+const NAV: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\"><head><title>Contents</title></head><body>"
+  + "<nav epub:type=\"toc\"><ol><li><a href=\"one.xhtml\">The keeper</a></li><li><a href=\"two.xhtml\">The storm</a></li>"
+  + "<li><a href=\"three.xhtml\">The morning</a><ol><li><a href=\"three.xhtml#rules\">The rules of the keeper</a></li></ol></li></ol></nav></body></html>";
+
+const SHEET: string = "body { font-family: serif; line-height: 1.4 }\n"
+  + "h1 { font-size: 1.6em; text-align: center; margin: 1.5em 0 1em 0; page-break-before: always }\n"
+  + "h2 { font-size: 1.2em; margin: 1.2em 0 0.6em 0 }\n"
+  + "p { margin: 0; text-indent: 1.5em; text-align: justify; hyphens: auto }\n"
+  + "p.first, p.mark { text-indent: 0 }\n"
+  + "p.mark { text-align: center; margin: 1em 0 }\n"
+  + "li { margin: 0.3em 0 }\n"
+  + "a { color: #1a5fb4; text-decoration: underline }\n";
+
+const ONE: string[] = [
+  "Ines kept the light on the rock for eleven years before she saw that the clock in the lamp room was wrong.",
+  "It was not wrong by much. Each evening it lost a little time, and each morning it had the time back again. She wound it on Sundays, as the book of the station told her to, and she wrote the hour of each lighting in the log. The clock and the log agreed with each other. Only the sea did not agree with them.",
+  "The tide came to the third step of the landing at six, by the clock. In her first year it came to the third step at six. In her eleventh year it came to the third step when the clock said a quarter to six, and she stood on the landing with wet shoes and thought about it for a long time.",
+  "<em>A clock cannot make a tide early,</em> she wrote in the margin of the log that night. Then she drew a line through the words, because the log was not a place for thoughts, and the inspector read each page.",
+  "The supply boat came on the first Tuesday of the month. The man who rowed it was named Tomás, and he had a watch from his father that he was very proud of. She asked him for the time. He told her, and she looked at the clock, and the two were the same to the minute.",
+  "“Is your watch a good one?” she asked.",
+  "“The best on the coast,” Tomás said. “I set it by the clock of the harbour office each time I leave.”",
+  "“And who sets the clock of the harbour office?”",
+  "He laughed. “The harbour master sets it by your light. When your lamp comes on, he says that it is sunset, and he sets the clock for the season from his table. Each person on the coast does the same.”",
+  "Ines gave him the letters and took the oil, the flour and the newspapers. She did not say more. But that evening she did not light the lamp by the clock. She stood at the west window, and she lit the lamp when the edge of the sun touched the water, and she wrote the hour that the clock showed. It was eleven minutes before the hour in the table.",
+];
+
+const TWO: string[] = [
+  "For a week she lit the lamp by the sun and wrote down what the clock said. The difference grew by a minute, and then it stayed. She began to think that the clock was correct and that she was the fault: a keeper who was tired, on a rock, with nobody to speak to.",
+  "The storm came on the eighth day. The glass fell all morning. By noon the gulls sat on the lee side of the rock with their heads down, and the waves broke as high as the second gallery. She closed the shutters of the store room and carried the log up to the lamp room, where it would stay dry.",
+  "At four the sky was as dark as evening. The table in the book said that sunset was at seven minutes after six. The clock said that it was four. A schooner was in the channel: she saw its lights for a moment between two walls of rain, much too near the north reef.",
+  "<strong>The rule of the station was clear.</strong> The lamp was lit at the hour of the table and put out at the hour of the table. A light at the wrong hour was a false light, and a master who saw it could believe that he saw a different station. Keepers lost their place for less.",
+  "She thought about the harbour master, who set his clock by her lamp. She thought about Tomás, who set his watch by the harbour master, and about each kitchen on the coast with a clock that somebody set by the watch of a man like Tomás. All of them looked at her window to know the time. And she looked at a clock that her own hand wound, each Sunday, to agree with a table that a clerk wrote in a city that the sea did not come to.",
+  "Nobody on the coast knew the time. They knew only what the others did.",
+  "Ines lit the lamp at four.",
+  "The schooner saw it. She watched its lights turn slowly south, away from the reef, and go behind the rain. Then she sat on the floor of the lamp room with her back against the warm brass, and she opened the log, and she wrote the true hour and the reason.",
+];
+
+const THREE: string[] = [
+  "The inspector came in the spring. He was a thin man with a careful voice, and he read the log from the first page to the last while she made coffee.",
+  "“You lit at four on the ninth of October,” he said.",
+  "“There was a ship near the reef.”",
+  "“The table says seven minutes after six.” He turned a page. “And from that day you write two hours for each lighting. The hour of the clock, and a second hour.”",
+  "“The second is the hour of the sun,” Ines said. “I measure it at the west window. The clock is eleven minutes away from it now. It was nothing when I came here.”",
+  "The inspector put the log down. He took a watch from his pocket, a better watch than the watch of Tomás, and he looked at it, and at the clock, and at the sun on the floor. He was quiet for some time.",
+  "“The office sent the same table to forty stations,” he said at last. “It was made for the capital. Nobody changed it for the place of each rock.” He closed the watch. “You are the first keeper who looked out of the window.”",
+  "He did not take her place. He wrote a long letter instead, and in the summer a new table came, with the name of her rock at the top of the page.",
+];
+
+const RULES: string[] = [
+  "Light the lamp when the day ends, not when a book says that it ends.",
+  "Write down what you see, and then what the instruments say.",
+  "When all the clocks agree, find out who set the first one.",
+];
+
+function paragraphs(ps: string[]): string {
+  let out = "";
+  for k in 0..ps.len() {
+    out = out + (if (k == 0) { "<p class=\"first\">" } else { "<p>" }) + ps[k] + "</p>\n";
+  }
+  return out;
+}
+
+function document(title: string, body: string): string {
+  return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\"><head><title>" + title + "</title>"
+    + "<link rel=\"stylesheet\" type=\"text/css\" href=\"book.css\"/></head><body>\n<h1>" + title + "</h1>\n" + body + "</body></html>";
+}
+
+function rules(): string {
+  let out = "<h2 id=\"rules\">The rules of the keeper</h2>\n<p class=\"first\">Ines wrote three rules on the first page of the next log. Each keeper after her read them. The <a href=\"one.xhtml\">start of the story</a> tells why.</p>\n<ol>";
+  for r in RULES {
+    out = out + "<li>" + r + "</li>";
+  }
+  return out + "</ol>\n";
+}
+
+// The mark between two parts of a chapter: a ring with a dot, 48 by 48
+// pixels.
+function mark(): u8[] {
+  let size = 48;
+  let pixels: u8[] = [];
+  for y in 0..size {
+    for x in 0..size {
+      let dx = 2 * x - size + 1;
+      let dy = 2 * y - size + 1;
+      let d = dx * dx + dy * dy;
+      let on = d <= 100 || d >= 1500 && d <= 2100;
+      pixels = pixels.append(0x33u8).append(0x44u8).append(0x55u8).append(if (on) { 255u8 } else { 0u8 });
+    }
+  }
+  return png.encode_rgba8(size, size, pixels).unwrap_or([]);
+}
+
+const MARK: string = "<p class=\"mark\"><img src=\"mark.png\" alt=\"\" width=\"24\" height=\"24\"/></p>\n";
+
+function file(name: string, text: string): zip.File {
+  return zip.File { name: name, data: text.bytes() };
+}
+
+// The bytes of the book. They are empty when the archive writer fails.
+pub function book(): u8[] {
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", CONTAINER),
+    file("OPS/book.opf", PACKAGE),
+    file("OPS/nav.xhtml", NAV),
+    file("OPS/book.css", SHEET),
+    zip.File { name: "OPS/mark.png", data: mark() },
+    file("OPS/one.xhtml", document("The keeper", paragraphs(ONE))),
+    file("OPS/two.xhtml", document("The storm", paragraphs(TWO) + MARK)),
+    file("OPS/three.xhtml", document("The morning", paragraphs(THREE) + MARK + rules())),
+  ];
+  return zip.write(files).unwrap_or([]);
+}

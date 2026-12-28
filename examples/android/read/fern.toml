@@ -1,0 +1,16 @@
+# The settings of `fern -apk` for the reader of EPUB books.
+[package]
+name = "read"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.read"
+label = "Fern Read"
+min_sdk = 26
+icon = "icon.png"
+
+# Another app gives the app a book, with "open with".
+[[android.intent_filter]]
+actions = ["android.intent.action.VIEW"]
+categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
+data = ["scheme:content", "mime:application/epub+zip"]
