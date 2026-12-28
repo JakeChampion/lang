@@ -720,6 +720,22 @@ Three parts of `std/ai/decoder` changed for this model:
   model of the checkpoint has its tensors under `model.text_model.`.
 - `advance_rows` reads rows that are not the embeddings of tokens.
 
+### A picture in the model worker
+
+`session.start_viewer` makes a worker for such a model, and `look` gives
+it the file of a picture with a prompt. `picture.asked` makes the prompt
+from the earlier turns and the question. The picture is in the first
+question only.
+
+The worker keeps the rows of its last picture, with the SHA-256 of the
+file. For a second question about that picture, the encoder does not run,
+and the model reads only the new tokens. A different picture does not use
+the cache, because its tokens are equal and its rows are not.
+
+`picture.square` reads a PNG or JPEG file. A phone writes many photographs
+on their side with an EXIF orientation, so the function turns the square
+upright.
+
 ### One picture, with no parts
 
 The reference processor of the model cuts a large picture into parts of
@@ -752,8 +768,10 @@ On the x86-64 container of 4 processors, on 2026-12-28, for
 | BF16 matrices in Fern code on one processor | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
 | The kernel `__bf16_rows` | 2.8 s | 513 tokens/s | 79 tokens/s | 623 MB |
 
-The answer has the tokens of the reference with each. The attention of
-the encoder runs on one processor, one row at a time.
+The answer has the tokens of the reference with each. The encoder takes
+7.0 s on one processor of that container, 4.4 s on two, and 2.8 s on four.
+Thus about 1.3 s of its work runs on one thread: the steps between the
+kernels of the matrices and of the attention, such as the softmax.
 
 ## Tests
 

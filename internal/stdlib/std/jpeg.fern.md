@@ -440,22 +440,34 @@ function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
   return 1;
 }
 
+// True when the segment at the index `at` of `data` is an EXIF segment.
+function is_exif(data: [u8], at: i32): boolean {
+  if (data[at + 1] != 225u8 || at + 10 > data.len()) {
+    return false;
+  }
+  let name = [69u8, 120u8, 105u8, 102u8];
+  for i in 0..4 {
+    if (data[at + 4 + i] != name[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
 // file that has none gives 1, which is an upright picture.
 pub function orientation(data: [u8]): i32 {
   let at = 2;
   while (at + 4 <= data.len() && data[at] == 255u8) {
-    let kind = data[at + 1];
-    let size = exif16(data, at + 2, false);
-    if (kind == 218u8 || size < 2) {
+    let end = at + 2 + exif16(data, at + 2, false);
+    if (data[at + 1] == 218u8 || end < at + 4) {
       return 1;
     }
-    if (kind == 225u8 && at + 10 <= data.len() && data[at + 4] == 69u8 && data[at + 5] == 120u8 && data[at + 6] == 105u8 && data[at + 7] == 102u8) {
-      let end = at + 2 + size;
+    if (is_exif(data, at)) {
       let value = tiff_orientation(data, at + 10, if (end < data.len()) { end } else { data.len() });
       return if (value >= 1 && value <= 8) { value } else { 1 };
     }
-    at += 2 + size;
+    at = end;
   }
   return 1;
 }

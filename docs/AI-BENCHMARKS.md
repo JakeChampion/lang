@@ -384,6 +384,24 @@ Each answer has the same tokens before and after. The peak memory does
 not change. The encoder of SmolVLM reads one picture in 2.8 s, and it
 took 19.5 s.
 
+The next table is from the `record` job of the `ai-checkpoints` workflow
+on 2026-12-28, on computers of GitHub with 4 cores. Each cell is the median
+of five runs. The build before is the commit `425f4cfa`, and the build
+after is `d25e3571`. The cells are tokens for each second.
+
+| Computer | Model, BF16 weights | Prompt before | Prompt after | Answer before | Answer after |
+| --- | --- | --- | --- | --- | --- |
+| arm64 | SmolLM2-360M-Instruct | 28.5 | 167.4 | 23.5 | 56.0 |
+| arm64 | Qwen3-0.6B | 19.7 | 105.5 | 13.6 | 35.3 |
+| arm64 | SmolVLM-256M-Instruct | none | 433.1 | none | 109.4 |
+| x86-64 | SmolLM2-360M-Instruct | 39.5 | 109.4 | 34.2 | 35.3 |
+| x86-64 | Qwen3-0.6B | 27.4 | 71.4 | 20.3 | 21.0 |
+| x86-64 | SmolVLM-256M-Instruct | none | 288.2 | none | 76.5 |
+
+The encoder of SmolVLM reads one picture in 3.6 s on arm64 and in 4.7 s on
+x86-64. The answer on the x86-64 computer of GitHub is almost as fast
+before as after, so more cores do not help it there.
+
 One complete record of the BF16 build:
 
 ```

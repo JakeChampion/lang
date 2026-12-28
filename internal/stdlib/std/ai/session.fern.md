@@ -590,49 +590,57 @@ pub function answer(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () 
   return Held { model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: "" };
 }
 
+// The language model, the encoder and the rows of the picture of `file`
+// for the worker `h`, or the message of a failure.
+function looked(h: Held, limit: i32, mark: string, file: [u8]): Result[(files.Checkpoint, picture.Model, Seen), string] {
+  let l = match (h.model) {
+    Ready(l) => l,
+    NotReady(why) => {
+      return Err(why);
+    },
+  };
+  let Some(eyes) = h.eyes else {
+    return Err("session: this model does not read pictures");
+  };
+  if (limit < 1) {
+    return Err("session: the limit of an answer must be 1 or more");
+  }
+  match (rows_of(eyes, h.seen, mark, file)) {
+    Ok(seen) => {
+      return Ok((l, eyes, seen));
+    },
+    Err(why) => {
+      return Err(why.message());
+    }
+  }
+}
+
 // `answer` for a worker that reads pictures. A request with the file of
 // a picture is a prompt about that picture.
 pub function answer_seen(own h: Held, request: [u8], emit: (u8[]) => boolean, go: () => boolean): Held {
   let at = if (request.len() < HEAD) { request.len() } else { file_at(request) };
   if (at == request.len()) {
     // The cache of a picture is not for a prompt with no picture.
-    if (h.shows != "") {
-      return answer(Held { ...h, cache: None, tokens: [] }, request, emit, go);
-    }
-    return answer(h, request, emit, go);
-  }
-  let model = h.model;
-  let eyes = h.eyes;
-  let cache = h.cache;
-  let tokens = h.tokens;
-  let before = h.seen;
-  let shows = h.shows;
-  let (Ready(l), Some(e)) = (model, eyes) else {
-    let _ = emit(failed_part(match (model) {
-      NotReady(why) => why,
-      _ => "session: this model does not read pictures",
-    }));
-    return Held { model: model, cache: cache, tokens: tokens, read: 0, eyes: eyes, seen: before, shows: shows };
-  };
-  if (number_at(request, 0) < 1) {
-    let _ = emit(failed_part("session: the limit of an answer must be 1 or more"));
-    return Held { model: model, cache: cache, tokens: tokens, read: 0, eyes: eyes, seen: before, shows: shows };
+    return answer(if (h.shows == "") { h } else { Held { ...h, cache: None, tokens: [] } }, request, emit, go);
   }
   let file = request[at:request.len()];
   let mark = hex.encode(crypto.sha256(file));
-  let seen = match (rows_of(e, before, mark, file)) {
-    Ok(seen) => seen,
+  let (l, eyes, seen) = match (looked(h, number_at(request, 0), mark, file)) {
+    Ok(all) => all,
     Err(why) => {
-      let _ = emit(failed_part(why.message()));
-      return Held { model: model, cache: cache, tokens: tokens, read: 0, eyes: eyes, seen: before, shows: shows };
+      let _ = emit(failed_part(why));
+      return Held { ...h, read: 0 };
     },
   };
   // The cache of a different picture, or of no picture, has other rows
   // for the same tokens.
-  let same = shows == mark;
-  let (kept, had, read) = kept_after(run_seen(l, e.config, seen.rows, if (same) { cache } else { None }, if (same) { tokens } else { [] }, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
-  let shown = if (kept.is_some()) { mark } else { "" };
-  return Held { model: model, cache: kept, tokens: had, read: read, eyes: eyes, seen: seen, shows: shown };
+  let same = h.shows == mark;
+  let model = h.model;
+  let tokens = if (same) { h.tokens } else { [] };
+  let cache = if (same) { h.cache } else { None };
+  let (kept, had, read) = kept_after(run_seen(l, eyes.config, seen.rows, cache, tokens, text_between(request, HEAD, at), number_at(request, 0), options_at(request, 4), emit, go), emit);
+  let shows = if (kept.is_some()) { mark } else { "" };
+  return Held { model: model, cache: kept, tokens: had, read: read, eyes: Some(eyes), seen: seen, shows: shows };
 }
 
 // True when `why` is the message of a `Failed` event for a prompt that has
