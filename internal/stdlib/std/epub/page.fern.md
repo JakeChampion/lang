@@ -86,7 +86,9 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 
 ## Speed
 
-The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 532090 words in 3.0 MB, on 1447 pages. Its words come from 20000 different words, and a small number of them are frequent, as in a text of a person.
+The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`.
+
+The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 532090 words in 3.0 MB, on 1447 pages. Its words come from 20000 different words, and a small number of them are frequent, as in a text of a person.
 
 `bench/css/pages.fern` gives the times. Each time is the least of 12 runs on one x86-64 host on 2026-12-28, with `-O`.
 
@@ -96,6 +98,8 @@ The table has the times for two documents of `scripts/bench-css`. The pages are 
 | `shape` | 20 | 220 |
 | `pages` | 11 | 79 |
 | A new size of the page: `flow`, `shape_again` and `pages` | 27 | 106 |
+
+The new size is 400 by 667 CSS pixels. The book has 4135 pages of that size, and the novel has 2085 pages. One run of the two layouts needs 63 MB of memory at most for the book, and 263 MB for the novel.
 
 Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 159 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
 
