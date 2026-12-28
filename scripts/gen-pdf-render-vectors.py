@@ -141,6 +141,11 @@ UNICODE = program([subtable(4, 3, 1, LETTERS)])
 SYMBOL = program([subtable(4, 3, 0, {0xF000 + code: name for code, name in LETTERS.items()})])
 MAC = program([subtable(0, 1, 0, LETTERS)])
 BARE = program([])
+# A font program whose left side bearings are not the left sides of its
+# outlines. A rasterizer moves "C" 50 units to the left and "B" 100 units
+# to the right.
+MOVED = program([subtable(4, 3, 1, LETTERS)],
+                metrics={name: (ADVANCES[name], {'C': 0, 'B': 100}.get(name, LEFT[name])) for name in ORDER})
 WIDTHS = ' '.join(str(ADVANCES[LETTERS[code]]) if code in LETTERS else '0' for code in range(32, 69))
 # A font program with 80 glyphs after the glyph 0. The glyph `k` is a
 # rectangle that is 500 units high and `50 * (k % 8 + 1)` units wide. The
@@ -252,6 +257,8 @@ TEXT_CASES = [
      WIN + [form('/BBox [0 0 32 32] /Resources << /Font << /F2 5 0 R >> >>', 'BT /F2 16 Tf 14 4 Td (B) Tj ET')], 13),
     ('text of a vertical font', BOX, F1, 'BT /F1 10 Tf 16 30 Td <00040002> Tj ET',
      composite('Identity-V', '/CIDToGIDMap /Identity', BARE, []), 22),
+    ('text of a font with left side bearings that move its glyphs', BOX, F1, 'BT /F1 20 Tf 2 8 Td (CB) Tj ET',
+     simple('/Encoding /WinAnsiEncoding', 32, MOVED), 11),
 ]
 
 

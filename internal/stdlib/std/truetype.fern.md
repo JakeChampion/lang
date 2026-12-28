@@ -52,6 +52,8 @@ The length of a run at `run_of` limits each lookup that applies to it, as HarfBu
 
 `path` gives the outline of a glyph as a path of `std/vector`, in font units with y up. A caller that draws text at an angle, or with a pen, transforms the path and gives it to `vector.fill` or to `vector.stroke`. The limits of `render` on the points of a glyph apply. A glyph with only a color bitmap gives an empty path.
 
+The origin of a TrueType glyph is the left side of its box less its left side bearing in `hmtx`. The module moves the outline so that the origin is at x = 0, as FreeType and HarfBuzz do. Thus `render`, `path` and `extents` agree for a glyph whose left side bearing is not the left side of its box. A variable font moves the origin with the first of the four points of `gvar` that are not on the outline. A composite glyph has the origin of a part that has the `USE_MY_METRICS` flag.
+
 ## Executable example
 
 ```fern test name=std-truetype-example
@@ -4410,25 +4412,53 @@ function contours_read(f: Font, g: i32): (Point[][], i32) {
   if (f.cff.charstrings >= 0) {
     return cff_contours(f, g);
   }
-  let (cs, left) = contours_within(f, g, 0, MAX_GLYPH_POINTS);
-  return (cs, MAX_GLYPH_POINTS - left);
+  let (cs, left, origin) = contours_within(f, g, 0, MAX_GLYPH_POINTS);
+  return (moved_left(cs, origin), MAX_GLYPH_POINTS - left);
+}
+
+// `cs` with each point moved to the left by `by`.
+function moved_left(own cs: Point[][], by: f64): Point[][] {
+  if (by == 0.0) {
+    return cs;
+  }
+  let out: Point[][] = [];
+  for c in cs {
+    let moved: Point[] = [];
+    for p in c {
+      moved = moved.append(Point { ...p, x: p.x - by });
+    }
+    out = out.append(moved);
+  }
+  return out;
+}
+
+// The x of the origin of glyph `g`, whose data is at `at`, in the
+// coordinates of its points. It is the left side of the box of the glyph
+// less its left side bearing. A glyph with no data has a box at 0.
+function origin_of(f: Font, g: i32, at: i32): f64 {
+  if (g < 0 || g >= f.glyphs) {
+    return 0.0;
+  }
+  let left = if (at >= 0) { i16_at(f.data, at + 2) } else { 0 };
+  return (left - left_bearing(f, g, left)) as f64;
 }
 
 // The contours of glyph `g` and the points that remain of `room`. A glyph
 // with more points than `room` gives no contours. `depth` stops composite
-// glyphs that refer to themselves.
-function contours_within(f: Font, g: i32, depth: i32, room: i32): (Point[][], i32) {
+// glyphs that refer to themselves. The third result is the x of the origin
+// of the glyph at the place of the font, in the coordinates of its points.
+function contours_within(f: Font, g: i32, depth: i32, room: i32): (Point[][], i32, f64) {
   let (at, end) = glyph_span(f, g);
   if (at < 0 || depth > 8 || room <= 0) {
-    return ([], room);
+    return ([], room, origin_of(f, g, at));
   }
   let n = i16_at(f.data, at);
   if (n < 0) {
-    return composite(f, g, at + 10, depth, room);
+    return composite(f, g, at, depth, room);
   }
   let size = simple_size(f.data, at, end, n);
   if (room < size) {
-    return ([], 0);
+    return ([], 0, 0.0);
   }
   let o = simple(f.data, at, end, n);
   let (dx, dy, left) = glyph_deltas(f, g, o, room - size.max(1));
@@ -4436,7 +4466,7 @@ function contours_within(f: Font, g: i32, depth: i32, room: i32): (Point[][], i3
   for i in 0..o.xs.len() {
     pts = pts.append(Point { x: o.xs[i] as f64 + dx[i], y: o.ys[i] as f64 + dy[i], on: (o.flags[i] & 1) != 0, cubic: false });
   }
-  return (split_contours(pts, o.ends), left);
+  return (split_contours(pts, o.ends), left, origin_of(f, g, at) + dx[o.xs.len()]);
 }
 
 // The points that the simple glyph at `at` with `n` contours says it has.
@@ -4559,8 +4589,9 @@ function split_contours(pts: Point[], ends: i32[]): Point[][] {
 }
 
 // A part of a composite glyph: the glyph, its offset, its matrix, and the
-// offset of the next part in the font, or -1 after the last part.
-struct Part { glyph: i32, dx: i32, dy: i32, a: f64, b: f64, c: f64, d: f64, next: i32 }
+// offset of the next part in the font, or -1 after the last part. With
+// `metrics`, the composite glyph has the origin of this part.
+struct Part { glyph: i32, dx: i32, dy: i32, a: f64, b: f64, c: f64, d: f64, metrics: boolean, next: i32 }
 
 function read_part(b: [u8], at0: i32): Part {
   let flags = u16_at(b, at0);
@@ -4600,7 +4631,7 @@ function read_part(b: [u8], at0: i32): Part {
   if ((flags & 32) == 0) {
     at = -1;
   }
-  return Part { glyph: u16_at(b, at0 + 2), dx: dx, dy: dy, a: a, b: bb, c: c, d: d, next: at };
+  return Part { glyph: u16_at(b, at0 + 2), dx: dx, dy: dy, a: a, b: bb, c: c, d: d, metrics: (flags & 512) != 0, next: at };
 }
 
 // The first `most` parts of the composite glyph at `at`.
@@ -4626,11 +4657,13 @@ function part_outline(ps: Part[]): Outline {
 }
 
 // A composite glyph: the contours of its parts, each moved and scaled, and
-// the points that remain of `room`.
-function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][], i32) {
+// the points that remain of `room`. The data of the glyph is at `at`. The
+// third result is the x of its origin, as `contours_within` gives it.
+function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][], i32, f64) {
   let out: Point[][] = [];
-  let ps = parts(f.data, at, room);
+  let ps = parts(f.data, at + 10, room);
   let (ddx, ddy, left) = glyph_deltas(f, g, part_outline(ps), room - ps.len());
+  let origin = origin_of(f, g, at) + ddx[ps.len()];
   for i in 0..ps.len() {
     if (left <= 0) {
       break;
@@ -4638,8 +4671,11 @@ function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][],
     let q = ps[i];
     let dx = q.dx as f64 + ddx[i];
     let dy = q.dy as f64 + ddy[i];
-    let (inner, after) = contours_within(f, q.glyph, depth + 1, left);
+    let (inner, after, within) = contours_within(f, q.glyph, depth + 1, left);
     left = after;
+    if (q.metrics) {
+      origin = within;
+    }
     for part in inner {
       let moved: Point[] = [];
       for p in part {
@@ -4648,7 +4684,7 @@ function composite(f: Font, g: i32, at: i32, depth: i32, room: i32): (Point[][],
       out = out.append(moved);
     }
   }
-  return (out, left);
+  return (out, left, origin);
 }
 
 function f2dot14(b: [u8], at: i32): f64 {
@@ -5270,7 +5306,7 @@ pub function (f: Font) extents(g: i32): Option[Extents] {
   if (g < 0 || g >= f.glyphs) {
     return None;
   }
-  if (f.cff.charstrings >= 0 || f.coords.len() > 0 || f.slant != 0.0) {
+  if (f.cff.charstrings >= 0 || is_varied(f) || f.slant != 0.0) {
     return Some(points_extents(contours(f, g), f.cff.charstrings >= 0));
   }
   let (at, _) = glyph_span(f, g);
@@ -5280,6 +5316,16 @@ pub function (f: Font) extents(g: i32): Option[Extents] {
   }
   let (x0, y0, x1, y1) = (i16_at(b, at + 2), i16_at(b, at + 4), i16_at(b, at + 6), i16_at(b, at + 8));
   return Some(Extents { x_bearing: left_bearing(f, g, x0.min(x1)), y_bearing: y0.max(y1), width: x0.max(x1) - x0.min(x1), height: y0.min(y1) - y0.max(y1) });
+}
+
+// Whether the font is at a place that is not its default design.
+function is_varied(f: Font): boolean {
+  for c in f.coords {
+    if (c != 0.0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The left side bearing of glyph `g` in `hmtx`, or `none` when the table
