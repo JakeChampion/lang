@@ -1107,6 +1107,46 @@ function test_float_lanes_from_bits(): test.TestOutcome {
   return test.assert_eq(__f32x4_lane(sum, 0).to_string() + " " + __f32x4_lane(sum, 1).to_string() + " " + __f32x4_lane(sum, 2).to_string() + " " + __f32x4_lane(sum, 3).to_string(), "6 4 10 12");
 }
 
+function lanes_text(v: i32x4): string {
+  return __i32x4_lane(v, 0).to_string() + " " + __i32x4_lane(v, 1).to_string() + " " + __i32x4_lane(v, 2).to_string() + " " + __i32x4_lane(v, 3).to_string();
+}
+
+// The whole numbers of the 4 floats with the bits `words`, in lanes and
+// one at a time.
+function whole_of(words: u32[]): string {
+  let v = simd.from_bits_f32x4(__u32x4_of(words[0], words[1], words[2], words[3]));
+  let scalar: string[] = [];
+  for k in 0..4 {
+    scalar = scalar.append((f32_from_bits(words[k] as i32) as i32).to_string());
+  }
+  let lanes = lanes_text(simd.to_i32_f32x4(v));
+  return if (lanes == scalar.join(" ")) { lanes } else { lanes + " but one at a time " + scalar.join(" ") };
+}
+
+// The conversions between signed lanes and float lanes give the numbers
+// of the scalar conversions, at the limits also.
+function test_lane_numbers(): test.TestOutcome {
+  let found: string[] = [];
+  // 1.5, -1.5, -0.0 and 2^24 + 2.
+  found = found.append(whole_of([0x3fc00000u32, 0xbfc00000u32, 0x80000000u32, 0x4b800001u32]));
+  // Not a number, the two infinities, and the largest float below 2^31.
+  found = found.append(whole_of([0x7fc00000u32, 0x7f800000u32, 0xff800000u32, 0x4effffffu32]));
+  // 2^31, -2^31, the float below -2^31, and 0.99999994.
+  found = found.append(whole_of([0x4f000000u32, 0xcf000000u32, 0xcf000001u32, 0x3f7fffffu32]));
+  let numbers: i32[] = [16777217, -2147483648, 2147483647, -7];
+  let f = simd.from_i32_f32x4(__i32x4_of(numbers[0], numbers[1], numbers[2], numbers[3]));
+  let scalar: string[] = [];
+  for k in 0..4 {
+    scalar = scalar.append((f32_bits(numbers[k] as f32) as u32).to_string());
+  }
+  let bits = [__f32x4_lane_bits(f, 0).to_string(), __f32x4_lane_bits(f, 1).to_string(), __f32x4_lane_bits(f, 2).to_string(), __f32x4_lane_bits(f, 3).to_string()];
+  found = found.append(bits.join(" ")).append((bits.join(" ") == scalar.join(" ")).to_string());
+  // A value from a conversion goes on in lane arithmetic.
+  let half = simd.from_i32_f32x4(__i32x4_of(3, -5, 250, 0)) * __f32x4_splat(0.5f32);
+  found = found.append(lanes_text(simd.to_i32_f32x4(half) + __i32x4_splat(1)));
+  return test.assert_eq(found.join("|"), "1 -1 0 16777218|0 2147483647 -2147483648 2147483520|2147483647 -2147483648 -2147483648 0|1266679808 3472883712 1325400064 3235905536|true|2 -1 126 1");
+}
+
 // Each widen and each narrow agrees with its scalar form on each lane.
 function test_lane_shapes_against_the_scalar(): test.TestOutcome {
   let inputs = lane_inputs();
@@ -1449,6 +1489,31 @@ function test_long_lane_constant_shifts(): test.TestOutcome {
   return test.assert_eq(got, "-9223372036854775808,1 4611686018427387904,0 1,0 0,-9223372036854775808 | -9223372036854775808,9223372036854775807 -4611686018427387904,4611686018427387903 -1,0 0,-2");
 }
 
+// The 16 bytes of `v`, as text.
+function signed_bytes(v: i8x16): string {
+  let text: string[] = [];
+  for b in simd.with_i8x16(zeros16(), 0, v) {
+    text = text.append(b.to_string());
+  }
+  return text.join(",");
+}
+
+// A signed shift of bytes to the right by a constant count gives the
+// shift by the same count in a variable, for each count.
+function test_byte_lane_constant_shifts(): test.TestOutcome {
+  let xs: u8[] = [0u8, 1u8, 2u8, 3u8, 0x7fu8, 0x80u8, 0x81u8, 0xffu8, 0x55u8, 0xaau8, 0x40u8, 0xc0u8, 0x0fu8, 0xf0u8, 0x10u8, 0xfeu8];
+  let v = simd.load_i8x16(xs, 0);
+  let got = [signed_bytes(__i8x16_shr(v, 0)), signed_bytes(__i8x16_shr(v, 1)), signed_bytes(__i8x16_shr(v, 2)), signed_bytes(__i8x16_shr(v, 3)), signed_bytes(__i8x16_shr(v, 4)), signed_bytes(__i8x16_shr(v, 5)), signed_bytes(__i8x16_shr(v, 6)), signed_bytes(__i8x16_shr(v, 7))];
+  let bad: string[] = [];
+  for count in 0..8 {
+    let want = signed_bytes(simd.shr_i8x16(v, count));
+    if (got[count] != want) {
+      bad = bad.append("count " + count.to_string() + ": " + got[count] + " but with a variable " + want);
+    }
+  }
+  return test.assert_eq(bad.join("; ") + got[4], "0,0,0,0,7,248,248,255,5,250,4,252,0,255,1,255");
+}
+
 // Lanes of 64 bits read and write 16 bytes of an array, with the low byte
 // of a lane first.
 function test_long_lane_memory(): test.TestOutcome {
@@ -1511,7 +1576,9 @@ function main(): i32 {
   r = r.it("lane raw memory", test_lane_raw_memory);
   r = r.it("long lanes against the scalar", test_long_lanes_against_the_scalar);
   r = r.it("long lane constant shifts", test_long_lane_constant_shifts);
+  r = r.it("byte lane constant shifts", test_byte_lane_constant_shifts);
   r = r.it("long lane memory", test_long_lane_memory);
   r = r.it("float lanes from bits", test_float_lanes_from_bits);
+  r = r.it("lanes of numbers between i32 and f32", test_lane_numbers);
   return r.finish();
 }

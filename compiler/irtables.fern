@@ -1271,6 +1271,12 @@ pub function lane_builtin_op(verb: string): string {
   if (verb == "bitmask") {
     return "vbitmask";
   }
+  if (verb == "from_i32") {
+    return "vfromint";
+  }
+  if (verb == "to_i32") {
+    return "vtoint";
+  }
   let verbs: string[] = ["splat", "sqrt", "abs", "floor", "round", "min", "max", "lt", "ne", "select", "pack", "store"];
   let i = util.index_of_str(verbs, verb);
   if (i < 0) {

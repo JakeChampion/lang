@@ -447,12 +447,235 @@ func FuzzSelfHostStdXML(f *testing.F) {
 	fuzzReaderTarget(f)
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the seven readers, and each
+func cssSeeds(testing.TB) [][]byte {
+	seeds := [][]byte{
+		utf16Of(`a{b:c}`, false),
+		utf16Of(`a{b:c}`, true),
+		[]byte("\xef\xbb\xbfa{b:c}"),
+		[]byte("@charset \"windows-1252\";a{b:'\xe9'}"),
+		[]byte("a{b:'\xff'}"),
+		{0, '{', '}', '@', 0, '{', '}', '.', 0, '{', '}'},
+	}
+	for _, s := range []string{
+		"@namespace svg 'http://www.w3.org/2000/svg';\n@namespace 'http://www.w3.org/1999/xhtml';\nsvg|a > b ~ c + d e:not(.f, #g)[h|='i' i]:nth-child(2n + 1)::before, *|* { j: k !important; l: url(m) }",
+		"@import url(a.css) screen;@import 'b.css';@media (min-width: 30em) { @supports (display: grid) { c { d: e } } }\n@font-face { font-family: f; src: url('g.woff') }\n@page :first { margin: 1in }",
+		"a { b: 'c\\\nd'; e: \\66 oo; f: rgb(1, 2, 3); --g: { h: [i] }; j: k ! important }/* l */<!-- m { n: o } -->",
+		":lang(en):root:empty:link:first-child:nth-last-of-type(-n+3):only-child,[a~=b],[c^=d],[e$=f],[g*=h s],#i.j.k{}",
+		"a{b:'x\ny;c:d;e:f}g{h:url(i j);k:l}m{n:url( 'o' )}p{q:r;;s:t;u}v{w:x}}y{z:0}",
+		"@media x{" + strings.Repeat("@media y{", 300) + "a{b:c}",
+		strings.Repeat("a,", 400) + "a{" + strings.Repeat("b:c;", 400) + "}",
+		"a{b:" + strings.Repeat("([{", 300) + "}",
+		strings.Repeat(":not(", 200) + "a" + strings.Repeat(")", 200) + "{}",
+		"", "a", "a{", "a{b", "a{b:", "@", "@a", "@a{", "}", "{}", "a{}}b{}", "/*", "a{b:c/*", "a\\", "a{b:\\", "\\{}", "#1{}", ".1{}", "a||b{}", "a>{}", ">a{}",
+		":nth-child(){}", ":nth-child(n-){}", ":nth-child(99999999999999999999n+99999999999999999999){}", ":not(){}", ":not(a b){}", "::a::b{}", "::before:hover{}",
+		"[a{}", "[a=]{}", "[a='b' x]{}", "x|a{}", "@namespace;a{}", "@charset \"utf-8\";a{}", "@import;", "@media{", "@font-face{a:b",
+		"p{a:1}.b{a:2!important}#b{a:3}div p{a:4}.a>p+p{a:5}body.c li~li.a{a:6}*{a:7}ul p,html a[href]{a:8}p,.b,#a{a:9}.z p{a:10}a:not(.c){a:11}",
+		"@media (width>=30em) and (not (height<10px)){p{a:1}}@media print,(orientation:landscape){li{a:2}}@media not all{a{a:3}}@media ((((x)))) or (color){div{a:4}}",
+		"@supports (a:b) and ((c:d) or (not (e:fg))){p{a:1}}@supports selector(a>b){li{a:2}}@supports not (x:y){@media screen{a{a:3!important}}}@supports (((({p{a:4}}",
+		"a{b:\";!\";c:'<!>!'}[d='>!']{e:\"}!\"}",
+		"a{margin:1px 2em 3% auto;padding:0;border:thin solid hsl(120 100% 50% / .5);border-left:0;border-color:red #abc rgb(1,2,3) transparent;font:italic small-caps bold condensed 12px/1.5 'A B', serif}",
+		"a{list-style:square inside url(a.png);background:url(a.png) no-repeat #fff left top fixed;margin:inherit;font:caption;border:1px var(--a);background:red, blue;width:calc(1px + 2em);color:#12345}",
+		"body{font:italic 20px/150% serif;color:navy;margin:1em;--a:2em;text-indent:2em}p{font-size:1.5rem;line-height:2em;margin:inherit;color:initial;top:1px}a{font-size:smaller;color:unset;margin:unset;top:inherit}",
+		"li{font-size:larger!important;color:revert;display:revert-layer}ul{font-size:200%;text-shadow:1em 1ch 2ex red;letter-spacing:.1rem}*{font-size:bad;font-size:-1px;font-size:calc(1em + 1px);INHERIT:inherit}html{font-size:10vw;font-size:inherit}",
+	} {
+		seeds = append(seeds, []byte(s))
+	}
+	return seeds
+}
+
+// cssRereads requires that each selector and each declaration of a style
+// sheet reads again from its text as it is, and that a longhand declaration
+// of a shorthand is not a shorthand. It also requires that the styler gives
+// the declarations of the cascade with no index, and that the style of an
+// element has the value of its last declaration.
+func cssRereads(r readerRun) string {
+	if strings.Contains(r.summary, " unstyled") {
+		return fmt.Sprintf("css reads %d bytes, and the style of an element does not have the value of its last declaration: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	if strings.Contains(r.summary, " unlike") {
+		return fmt.Sprintf("css reads %d bytes, and the styler and the cascade with no index give different declarations: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	if strings.Contains(r.summary, " different") {
+		return fmt.Sprintf("css reads %d bytes, and a selector, a declaration or a longhand declaration changes in a second read: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdCSS feeds hostile style sheets to the CSS parser of std/css.
+func FuzzSelfHostStdCSS(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdCSSCost runs the CSS reader on texts that are made to cost
+// much. Each text has 200000 parts. A run must give the count of the rules
+// of the text inside the budgets of a fuzz run.
+func TestSelfHostStdCSSCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	const n = 200000
+	many := func(part string) string { return strings.Repeat(part, n) }
+	numbered := func(count int, format string) string {
+		var b strings.Builder
+		for i := 0; i < count; i++ {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name, text string
+		rules      int
+	}{
+		{"open parentheses", many("("), 0},
+		{"open braces", many("{"), 0},
+		{"open brackets", many("[") + "{}", 0},
+		{"open negations", many(":not(") + "{}", 0},
+		{"a value of open parentheses", "a{b:" + many("("), 1},
+		{"a value of open blocks", "a{b:" + many("{[(") + "}", 1},
+		{"open style rules", many("a{"), 1},
+		{"open media rules", many("@media x{") + "a{b:c}", n + 1},
+		{"close braces", many("}") + "a{}", 0},
+		{"a comment with no end", "/*" + many("*"), 0},
+		{"a string with no end", "a{b:'" + many(`\'`), 1},
+		{"a name of backslashes", many(`\`) + "{}", 1},
+		{"rules", many("a{b:c}"), n},
+		{"selectors", many("a,") + "a{}", 1},
+		{"declarations", "a{" + many("b:c;") + "}", 1},
+		{"statements", many("@a;") + "b{}", 1},
+		{"compound selectors", many("a ") + "{}", 0},
+		{"pieces of a compound selector", "a" + many(".b") + "{}", 1},
+		{"rules for one element", many("p{b:c}"), n},
+		{"selectors for one element", many("p,") + "p{b:c}", 1},
+		{"declarations for one element", "p{" + many("b:c;") + "}", 1},
+		{"rules with an element above", many("div p{b:c}"), n},
+		{"a media query in parentheses", "@media " + many("(") + "color" + many(")") + "{a{}}", 2},
+		{"a media query of negations", "@media " + many("(not ") + "(color)" + many(")") + "{a{}}", 2},
+		{"media queries", "@media " + many("x,") + "x{a{}}", 2},
+		{"a condition in parentheses", "@supports " + many("(") + "a:b" + many(")") + "{a{}}", 2},
+		{"a condition of terms", "@supports (a:b)" + many(" and (a:b)") + "{a{}}", 2},
+		{"the sides of a margin", "a{margin:" + many("1px ") + "}", 1},
+		{"the parts of a font", "a{font:" + many("normal ") + "}", 1},
+		{"the family of a font", "a{font:1px " + many("a, ") + "b}", 1},
+		{"the parts of a background", "a{background:" + many("repeat ") + "}", 1},
+		{"the arguments of a colour", "a{color:rgb(" + many("1 ") + ")}", 1},
+		{"shorthand declarations", "a{" + many("border:1px solid red;") + "}", 1},
+		{"shorthand declarations for one element", "p{" + many("border:1px solid red;") + "}", 1},
+		{"properties for one element", "p{" + numbered(n, "a%d:c;") + "}", 1},
+		{"inherited properties for each element", "html{" + numbered(n, "--a%d:c;") + "}", 1},
+		{"properties with the value of the parent", "body{" + numbered(n/2, "a%d:1em;") + "}div{" + numbered(n/2, "a%d:inherit;") + "}", 2},
+		{"font sizes for one element", "p{" + many("font-size:1.01em;") + "}", 1},
+		{"the lengths of an inherited value", "body{text-shadow:" + many("1em ") + "}", 1},
+		{"keywords for each origin", "p{" + many("color:revert;color:inherit;color:initial;") + "}", 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "css", []byte(c.text))
+			if !strings.HasPrefix(summary, fmt.Sprintf("css ok %d crc ", c.rules)) || !strings.HasSuffix(summary, " same") {
+				t.Errorf("the text has %d rules, and the summary is %q", c.rules, summary)
+			}
+		})
+	}
+}
+
+// flowPage is a document with the body `body`.
+func flowPage(body string) string {
+	return `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>` + body + `</body></html>`
+}
+
+// flowSeeds gives inputs of std/epub/flow: a style sheet, a byte of 0, and a
+// document.
+func flowSeeds(testing.TB) [][]byte {
+	var seeds [][]byte
+	for _, s := range [][2]string{
+		{"", "<h1>Chapter  1</h1><p>The <em>first</em>\n line.</p><p>Second.</p>"},
+		{"div{margin:10px 0;padding:5px 7px;border:2px solid} .n{border:none;padding:0} p{margin:12px 3px}", "<div><p>one</p></div><div class='n'><p>two</p><div><p>three</p></div></div><p>four</p>"},
+		{".a{margin:5px 0 -20px;border-bottom:1px solid} .b{margin:10px 0 40px} p{margin:-20px 0 0}", "<div class='a'><div></div><div class='a'><div class='b'><div></div></div></div></div><p>t</p>"},
+		{".a{width:200px;margin:0 auto} .b{width:50%;margin-left:auto} .e{margin:0 10%;padding:0 5%}", "<p class='a'>a</p><div class='e'><p>e</p><p class='b'>f</p></div>"},
+		{".pre{white-space:pre} .line{white-space:pre-line} .c{text-transform:capitalize}", "<p>  a   b \n c  </p><p class='pre'>  a  \n c </p><p class='line'> a \n c</p><p class='c'>one <b>t</b>wo</p>"},
+		{"ol{list-style-type:upper-roman} .g{list-style-type:lower-greek}", "<ul><li>a</li><li>b<ol start='3998'><li>c</li><li value='-2'>d</li><li>e</li></ol></li><li></li></ul><ol class='g'><li><p>f</p></li></ol>"},
+		{"img.b{display:block;margin:10px auto} hr{width:50%}", "<p>one<br/>two <img src='a.png' alt='A' width='5'/></p><img class='b' src='b.png' height='20'/><hr/><svg xmlns='http://www.w3.org/2000/svg'><text>t</text></svg>"},
+		{"p{font:italic small-caps 300 20px/1.5 'A B', serif;color:#123456;letter-spacing:.1em;text-indent:5%} b{font-weight:bolder}", "<p lang='en' id='p'>a<b>b<b>c</b></b><a href='x#y'>d <sup>e</sup></a> f</p>"},
+		{".a{break-before:page} .k{break-inside:avoid;widows:3;orphans:4} h2{break-after:avoid}", "<h2>a</h2><p>b</p><div class='k'><p>c</p><p class='a'>d</p></div>"},
+		{"", "<table><caption>cap</caption><tr><th>h</th><td>a <b>b</b></td></tr></table><ruby>a<rt>b</rt></ruby><script>x</script>"},
+		{"p{margin:1e30px -1e30px;padding:1e308px;text-indent:1e308%;font-size:1e308px;line-height:1e308;width:1e308px} div{margin:-1e308px;height:1e308px}", "<p>a <b>b</b></p><div></div><img src='x' width='1e308' height='-1e308'/>"},
+		{"*{display:block;margin:-1px;padding:1px;float:left}", strings.Repeat("<div><span>", 40) + "x" + strings.Repeat("</span></div>", 40)},
+		{"*{display:inline}", "<p>a</p><div>b<p>c</p></div>"},
+		{"*{display:contents}", "<p>a</p><ul><li>b</li></ul>"},
+		{"*{display:list-item;list-style-type:lower-alpha}", "<p>a</p><div>b<p>c</p></div>"},
+		{"", ""}, {"", "x"}, {"p{", "<p>"},
+	} {
+		seeds = append(seeds, []byte(s[0]+"\x00"+flowPage(s[1])))
+	}
+	return append(seeds, []byte("<a>no sheet</a>"), []byte{0}, []byte("a{b:c}"))
+}
+
+// flowHolds requires that the runs of a flow are the parts of its text in
+// their order, that its blocks have the runs in their order, that each
+// length is a number, and that the width of the column does not change the
+// text.
+func flowHolds(r readerRun) string {
+	if strings.HasSuffix(r.summary, " broken") {
+		return fmt.Sprintf("flow reads %d bytes, and the flow does not hold: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdFlow feeds hostile documents and style sheets to
+// std/epub/flow.
+func FuzzSelfHostStdFlow(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdFlowCost runs std/epub/flow on documents that are made to
+// cost much. Each document has 100000 parts. A run must give a flow that
+// holds, with the count of the blocks of the document, inside the budgets of
+// a fuzz run.
+func TestSelfHostStdFlowCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	const n = 100000
+	many := func(part string) string { return strings.Repeat(part, n) }
+	numbered := func(format string) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name, sheet, body string
+		blocks            int
+	}{
+		{"paragraphs", "", many("<p>a</p>"), n},
+		{"empty blocks with margins", "div{margin:3px 0 -2px}", many("<div></div>") + "<p>a</p>", 1},
+		{"empty blocks with borders", "div{margin:-3px 0;border-top:1px solid}", many("<div></div>") + "<p>a</p>", 1},
+		{"runs of one block", "", "<p>" + many("<b>a</b> ") + "</p>", 1},
+		{"a style for each run", "", "<p>" + numbered("<span style='letter-spacing:%dpx'>a</span>") + "</p>", 1},
+		{"a link for each run", "", "<p>" + numbered("<a href='%d' id='i%[1]d'>a</a> ") + "</p>", 1},
+		{"spaces", "", "<p>" + many(" ") + "a" + many("<i> </i>") + "b</p>", 1},
+		{"line breaks", "", "<p>" + many("<br/>") + "</p>", 1},
+		{"pictures", "img{display:block;margin:1px auto}", many("<img src='a'/>"), n},
+		{"rules", "", many("<hr/>"), n},
+		{"list items", "ol{list-style-type:upper-roman}", "<ol>" + many("<li>a</li>") + "</ol>", n},
+		{"list items with no text", "", "<ul>" + many("<li></li>") + "</ul>", n},
+		{"lines of a text", "p{white-space:pre-line}", "<p>" + many("a\n") + "</p>", 1},
+		{"words with capitals", "p{text-transform:capitalize}", "<p>" + many("a ") + "</p>", 1},
+		{"properties of one element", "p{" + numbered("--a%d:b;") + "}", "<p>a</p>", 1},
+		{"hidden elements", "div{display:none}", many("<div>a</div>") + "<p>a</p>", 1},
+		{"blocks in an inline element", "", "<span>" + many("<p>a</p>") + "</span>", n},
+		{"blocks to keep on one page", "div{break-inside:avoid} p{break-after:page}", "<div>" + many("<p>a</p>") + "</div>", n},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "flow", []byte(c.sheet+"\x00"+flowPage(c.body)))
+			if !strings.HasPrefix(summary, fmt.Sprintf("flow ok %d runs ", c.blocks)) || !strings.HasSuffix(summary, " holds") {
+				t.Errorf("the document has %d blocks, and the summary is %q", c.blocks, summary)
+			}
+		})
+	}
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the nine readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0

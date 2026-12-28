@@ -338,6 +338,8 @@ const simdLanesWat = `(module
     (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.ceil (local.get $c)))) (f64.const 2.0))) (then (call $fail (i32.const 31))))
     (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.trunc (local.get $c)))) (f64.const 1.0))) (then (call $fail (i32.const 31))))
     (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 0 (f32x4.nearest (local.get $c)))) (f64.const 2.0))) (then (call $fail (i32.const 31))))
+    (if (i32.ne (i32x4.extract_lane 3 (i32x4.trunc_sat_f32x4_s (local.get $c))) (i32.const -4)) (then (call $fail (i32.const 36))))
+    (if (i32.eqz (call $f64_eq (f64.promote_f32 (f32x4.extract_lane 3 (f32x4.convert_i32x4_s (i32x4.trunc_sat_f32x4_s (local.get $c))))) (f64.const -4.0))) (then (call $fail (i32.const 36))))
     (if (i32.ne (i32x4.extract_lane 3 (f32x4.lt (local.get $c) (f32x4.splat (f32.demote_f64 (f64.const 0.0))))) (i32.const -1)) (then (call $fail (i32.const 32))))
     (if (i32.ne (i32x4.extract_lane 3 (f32x4.gt (local.get $c) (f32x4.splat (f32.demote_f64 (f64.const 0.0))))) (i32.const 0)) (then (call $fail (i32.const 32))))
     (if (i32.ne (i32x4.extract_lane 3 (f32x4.le (local.get $c) (f32x4.splat (f32.demote_f64 (f64.const 0.0))))) (i32.const -1)) (then (call $fail (i32.const 32))))

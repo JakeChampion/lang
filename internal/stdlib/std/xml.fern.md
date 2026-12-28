@@ -2608,7 +2608,8 @@ function (d: Document) has_name(n: i32): boolean {
   return k == ELEMENT || k == INSTRUCTION || k == DOCTYPE;
 }
 
-function (d: Document) is_element(n: i32): boolean {
+// Is the node `n` an element?
+pub function (d: Document) is_element(n: i32): boolean {
   return (d.head(n) & KIND) == ELEMENT;
 }
 
@@ -2658,6 +2659,11 @@ pub function (d: Document) named(n: i32, name: string): boolean {
 // `namespace`?
 pub function (d: Document) named_in(n: i32, namespace: string, local: string): boolean {
   return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local) && d.uri(high(d.word(n, 2))) == namespace;
+}
+
+// Does the element `n` have the local name `local`, in each namespace?
+pub function (d: Document) has_local(n: i32, local: string): boolean {
+  return d.is_element(n) && d.spells(d.local_from(d.from(n), d.to(n)), d.to(n), local);
 }
 
 // The first child of the node `n`.

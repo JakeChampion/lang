@@ -196,7 +196,6 @@ function test_bad_configs(): test.TestOutcome {
     fault("{}"),
     changed("\"model_type\":\"llama\"", "\"model_type\":\"gpt2\""),
     changed("\"hidden_act\":\"silu\"", "\"hidden_act\":\"gelu\""),
-    changed("\"tie_word_embeddings\":true", "\"tie_word_embeddings\":false"),
     changed("\"attention_bias\":false", "\"attention_bias\":true"),
     changed("\"mlp_bias\":false", "\"mlp_bias\":true"),
     changed("\"hidden_act\"", "\"rope_scaling\":{\"factor\":2},\"hidden_act\""),
@@ -214,7 +213,6 @@ function test_bad_configs(): test.TestOutcome {
     "decoder: the configuration has no correct model_type",
     "decoder: the configuration has the model_type gpt2, which is not supported",
     "decoder: the configuration has the hidden_act gelu, which is not supported",
-    "decoder: the configuration has the tie_word_embeddings false, which is not supported",
     "decoder: the configuration has the attention_bias true, which is not supported",
     "decoder: the configuration has the mlp_bias true, which is not supported",
     "decoder: the configuration has the rope_scaling that is set, which is not supported",
@@ -706,6 +704,78 @@ function test_blocks(): test.TestOutcome {
   return test.pass();
 }
 
+// A model without tied embeddings reads the matrix of its scores, and
+// the weights of the fixture do not have it.
+function test_not_tied(): test.TestOutcome {
+  let text = ai_decoder_vectors.config().replace("\"tie_word_embeddings\":true", "\"tie_word_embeddings\":false");
+  let Ok(c) = decoder.config(text) else {
+    return test.fail("the configuration does not parse");
+  };
+  let Ok(bytes) = hex.decode(ai_decoder_vectors.weights()) else {
+    return test.fail("the weights are not hexadecimal");
+  };
+  let Ok(all) = safetensors.tensors(bytes) else {
+    return test.fail("the weights do not parse");
+  };
+  let lines: string[] = [c.tied.to_string()];
+  for from in ["model.", "other."] {
+    lines = lines.append(match (decoder.model_at(c, all, from, "lm_head.weight")) {
+      Ok(_) => "a model",
+      Err(e) => e.message(),
+    });
+  }
+  return test.assert_eq(lines.join("\n"), "false\ndecoder: the weights have no tensor lm_head.weight\ndecoder: the weights have no tensor other.embed_tokens.weight");
+}
+
+// A copy of the first `count` values of `x`.
+function rows_of(x: [f32], count: i32): f32[] {
+  let out: f32[] = [];
+  return out.concat(x[0:count]);
+}
+
+// The error of the rows `x` for a cache of 4 tokens.
+function rows_fault(m: decoder.Model, own x: f32[]): string {
+  let Ok(c) = m.cache(4) else {
+    return "there is no cache";
+  };
+  return match (m.advance_rows(c, x)) {
+    Ok(_) => "rows that run",
+    Err(e) => e.message(),
+  };
+}
+
+// The rows of the embeddings give the scores of their tokens, and rows
+// that are not whole are an error.
+function test_rows(): test.TestOutcome {
+  let m = match (model()) {
+    Ok(m) => m,
+    Err(why) => {
+      return test.fail(why);
+    },
+  };
+  let tokens = ai_decoder_vectors.cases()[0].tokens;
+  let Ok(x) = m.embedded(tokens) else {
+    return test.fail("the tokens have no embeddings");
+  };
+  let Ok(a) = m.cache(tokens.len()) else {
+    return test.fail("there is no cache");
+  };
+  let Ok(b) = m.cache(tokens.len()) else {
+    return test.fail("there is no cache");
+  };
+  let Ok((_, want)) = m.advance(a, tokens) else {
+    return test.fail("the tokens do not run");
+  };
+  let Ok((after, got)) = m.advance_rows(b, rows_of(x, x.len())) else {
+    return test.fail("the rows do not run");
+  };
+  let lines: string[] = [apart(got, want).to_string(), after.len().to_string()];
+  for count in [25, 0, x.len()] {
+    lines = lines.append(rows_fault(m, rows_of(x, count)));
+  }
+  return test.assert_eq(lines.join("\n"), "0\n9\ndecoder: tensor: advance_rows: the values are not whole rows of the model\ndecoder: there are no tokens\ndecoder: there are more tokens than the longest context");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/decoder");
   r = r.it("the sizes of a configuration", test_config);
@@ -724,5 +794,7 @@ function main(): i32 {
   r = r.it("the bytes of a cache are the documented formula", test_cache_bytes);
   r = r.it("a step does not allocate more with more tokens in the cache", test_step_allocations);
   r = r.it("a model with matrices of blocks", test_blocks);
+  r = r.it("a model without tied embeddings reads the matrix of its scores", test_not_tied);
+  r = r.it("rows of embeddings in the place of tokens", test_rows);
   return r.finish();
 }

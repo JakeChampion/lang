@@ -1,0 +1,26 @@
+// `__f32x4_from_i32` gives the float nearest to each signed lane.
+// `__f32x4_to_i32` gives the number toward zero of each float lane. A
+// float outside the range of `i32` gives the nearest limit, and a lane
+// that is not a number gives 0.
+
+function text(v: i32x4): string {
+  return __i32x4_lane(v, 0).to_string() + " " + __i32x4_lane(v, 1).to_string() + " " + __i32x4_lane(v, 2).to_string() + " " + __i32x4_lane(v, 3).to_string();
+}
+
+function whole(a: u32, b: u32, c: u32, d: u32): string {
+  return text(__f32x4_to_i32(__f32x4_from_bits(__u32x4_of(a, b, c, d))));
+}
+
+function main(): i32 {
+  // 1.5, -1.5, -0.0 and 16777218.
+  print(whole(0x3fc00000u32, 0xbfc00000u32, 0x80000000u32, 0x4b800001u32));
+  // Not a number, the two infinities, and the largest float below 2^31.
+  print(whole(0x7fc00000u32, 0x7f800000u32, 0xff800000u32, 0x4effffffu32));
+  // 2^31, -2^31, the float below -2^31, and 0.99999994.
+  print(whole(0x4f000000u32, 0xcf000000u32, 0xcf000001u32, 0x3f7fffffu32));
+  let f = __f32x4_from_i32(__i32x4_of(16777217, -2147483648, 2147483647, -7));
+  print(__f32x4_lane_bits(f, 0).to_string() + " " + __f32x4_lane_bits(f, 1).to_string() + " " + __f32x4_lane_bits(f, 2).to_string() + " " + __f32x4_lane_bits(f, 3).to_string());
+  let half = __f32x4_from_i32(__i32x4_of(3, -5, 250, 0)) * __f32x4_splat(0.5f32);
+  print(text(__f32x4_to_i32(half) + __i32x4_splat(1)));
+  return 0;
+}
