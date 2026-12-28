@@ -1,0 +1,67 @@
+// A function that gives a lane value can have a path that the compiler
+// proves dead, and a path that ends in an exit. The
+// code of such a path still ends with a value of the type of the result.
+
+@noinline
+function never(): boolean {
+  return false;
+}
+
+@noinline
+function scaled(a: f64x2, c: f64x2): f64x2 {
+  if (never()) {
+    return a + c;
+  }
+  return a * c;
+}
+
+@noinline
+function halved(v: f32x4): f32x4 {
+  if (never()) {
+    print("not here");
+  }
+  return v * __f32x4_splat(0.5);
+}
+
+@noinline
+function doubled(v: i32x4): i32x4 {
+  if (never()) {}
+  return v + v;
+}
+
+@noinline
+function checked(v: f64x2, ok: boolean): f64x2 {
+  if (ok) {
+    return v + v;
+  }
+  exit(3);
+}
+
+@noinline
+function chosen(v: u8x16, which: i32): u8x16 {
+  match (which) {
+    0 => {
+      return v;
+    },
+    1 => {
+      return v + v;
+    },
+    _ => {
+      exit(4);
+    }
+  }
+}
+
+function main(): i32 {
+  let a = scaled(__f64x2_of(0.5, 2.0), __f64x2_of(-1.25, 4.0));
+  print("scaled " + __f64x2_lane(a, 0).to_string() + " " + __f64x2_lane(a, 1).to_string());
+  let h = halved(__f32x4_of(1.0, 3.0, -5.0, 8.0));
+  print("halved " + (__f32x4_lane(h, 0) as f64).to_string() + " " + (__f32x4_lane(h, 3) as f64).to_string());
+  let d = doubled(__i32x4_of(1, -2, 3, 2000000000));
+  print("doubled " + __i32x4_lane(d, 1).to_string() + " " + __i32x4_lane(d, 3).to_string());
+  let c = checked(__f64x2_of(1.5, -0.25), true);
+  print("checked " + __f64x2_lane(c, 0).to_string() + " " + __f64x2_lane(c, 1).to_string());
+  let u = chosen(__u8x16_splat(200 as u8), 1);
+  print("chosen " + __u8x16_lane(u, 0).to_string() + " " + __u8x16_lane(u, 15).to_string());
+  return 0;
+}
