@@ -245,6 +245,28 @@ func TestSelfHostMethodsOfOneNameCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N structs, each of which holds the one before it, must
+// not grow with the cube of N. The drop helper of a type reads each type below
+// that type one time, so the square of N stays.
+func TestSelfHostNestedStructsDoNotCompileInCubedTime(t *testing.T) {
+	program := func(types int) string {
+		var b strings.Builder
+		b.WriteString("struct Nest0 { a: i32 }\n")
+		for j := 1; j <= types; j++ {
+			fmt.Fprintf(&b, "struct Nest%d { p: Nest%d, a: i32 }\n", j, j-1)
+		}
+		fmt.Fprintf(&b, "@noinline\nfunction size(xs: Nest%d[]): i32 { return xs.len(); }\n", types)
+		fmt.Fprintf(&b, "function main(): i32 {\n  let xs: Nest%d[] = [];\n  print(size(xs));\n  return 0;\n}\n", types)
+		return b.String()
+	}
+	const types = 750
+	short, long := compileGrowth(t, program, types)
+	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+	if long > 24*short {
+		t.Errorf("%d types take %v and %d types take %v: the time grows with the cube of the count", types, short, 4*types, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
