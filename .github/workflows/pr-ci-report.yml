@@ -27,6 +27,12 @@ permissions:
   contents: read
   pull-requests: write
 
+env:
+  # git stops a fetch that gets less than 1000 bytes a second for a minute,
+  # and actions/checkout tries again.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   report:
     name: Report the result on the pull request
