@@ -1192,6 +1192,7 @@ option_result_and_then                               0
 option_result_cmp_traits                             0
 option_result_combinators                            0
 option_str                                           0
+optional_record_array_grown_in_loop                  0
 optresult_transpose                                  0
 ord_struct_enum                                      0
 override_scalar                                      0
@@ -1286,6 +1287,7 @@ param_pattern_two_destructured_params                0
 param_strarr_elem_shared                             0
 path_join                                            0
 payload_binding_is_a_local                           0
+payload_of_either_variant_read_after_the_take        0
 payload_struct_patterns                              0
 pbkdf2_parameter_errors                              0
 pipe_hole_named_argument                             0

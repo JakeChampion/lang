@@ -1,0 +1,126 @@
+// Each arm of `bytes` gives the payload of its variant. `peer` moves that
+// payload out of the address, and reads the rest of the address later.
+enum Ip {
+  V4(u8[]),
+  V6(u8[]),
+}
+
+struct Peer {
+  ip: Ip,
+  port: i32,
+}
+
+function (a: Ip) bytes(): u8[] {
+  match (a) {
+    V4(b) => {
+      return b;
+    },
+    V6(b) => {
+      return b;
+    }
+  }
+}
+
+function (a: Ip) mapped(): boolean {
+  match (a) {
+    V4(b) => {
+      return false;
+    },
+    V6(b) => {
+      return b[0] == 255;
+    }
+  }
+}
+
+function (a: Ip) canonical(): Ip {
+  if (!a.mapped()) {
+    return a;
+  }
+  let b = a.bytes();
+  return short(b[1] as i32, b[2] as i32, b[3] as i32);
+}
+
+function short(a: i32, b: i32, c: i32): Ip {
+  let out: u8[] = [];
+  for v in [a, b, c] {
+    out = out.append(v as u8);
+  }
+  return V4(out);
+}
+
+function named(n: i32): Result[Peer, string] {
+  if (n < 0) {
+    return Err("negative");
+  }
+  let b: u8[] = [255u8];
+  for i in 1..60 {
+    b = b.append((n + i) as u8);
+  }
+  if (n == 1000) {
+    return named(n - 1);
+  }
+  return Ok(Peer { ip: V6(b), port: n });
+}
+
+function peer(n: i32): Result[Peer, string] {
+  match (named(n)) {
+    Ok(a) => {
+      return Ok(Peer { ip: a.ip.canonical(), port: a.port });
+    },
+    Err(e) => {
+      return Err(e);
+    }
+  }
+}
+
+// These two keep the whole record, so `named` and `peer` give a box.
+function all_named(count: i32): Peer[] {
+  let out: Peer[] = [];
+  for n in 0..count {
+    match (named(n)) {
+      Ok(p) => {
+        out = out.append(p);
+      },
+      Err(_) => {}
+    }
+  }
+  return out;
+}
+
+function all_peers(count: i32): Peer[] {
+  let out: Peer[] = [];
+  for n in 0..count {
+    match (peer(n)) {
+      Ok(p) => {
+        out = out.append(p);
+      },
+      Err(_) => {}
+    }
+  }
+  return out;
+}
+
+function main(): i32 {
+  let sum = 0;
+  for p in all_named(4) {
+    if (!p.ip.mapped()) {
+      return 1;
+    }
+  }
+  for p in all_peers(4) {
+    let b = p.ip.bytes();
+    if (b.len() != 3) {
+      return 2;
+    }
+    sum += b[0] as i32 + b[1] as i32 + b[2] as i32 + p.port;
+  }
+  match (peer(-1)) {
+    Ok(_) => {
+      return 3;
+    },
+    Err(e) => {
+      sum += e.len();
+    }
+  }
+  return sum;
+}
