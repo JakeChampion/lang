@@ -12,7 +12,9 @@ The module follows the content from its start to its end. A paint operation chan
 
 `page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
-This module paints paths and text. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font, and it does not paint images, shadings or patterns: #21520 has those parts.
+An *image* is a rectangle of samples that the content paints in the unit square of the user space. The module reads the samples of an image XObject and of an inline image. It reads samples with no image filter, and the samples of a JPEG file.
+
+This module paints paths, text and images. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font, and it does not paint shadings or patterns: #21520 has those parts.
 
 ## Contracts
 
@@ -38,6 +40,18 @@ This module paints paths and text. It paints the text of a font whose program ha
 - A glyph with an outline more than 128 pixels from its origin has no mask. The module fills its outline.
 - The fonts of a document keep the masks of 32 sizes at most. One size keeps 2048 masks and 1048576 bytes of masks at most.
 - The glyphs of one string of each other text are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
+- `Do` paints an image XObject, and `BI` paints an inline image. The first row of the samples is at the top of the unit square. An image paints with the alpha `ca` of the graphics state, in the clip.
+- The samples of an image have 1, 2, 4, 8 or 16 bits for each number. A sample of 16 bits has the level of its high byte. The colour space of an image is one of the spaces that the module reads for a colour. An inline image can name a colour space of the resources.
+- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table.
+- A stencil is an image with `ImageMask`. It paints the colour of the fill where a sample is 0, or where a sample is 1 when its `Decode` array is `[1 0]`.
+- The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
+- An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
+- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image.
+- A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
+- The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `CCITTFaxDecode`, `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
+- Data that stops before the end of an image has samples of 0 after its end.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. The module does not read the stream of an image with more samples than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
@@ -87,6 +101,7 @@ function main(): i32 {
 import "core/map";
 import "std/f64";
 import "std/i32";
+import "std/jpeg";
 import "std/option";
 import "std/pdf";
 import "std/pdf/font";
@@ -110,6 +125,8 @@ import "std/vector";
 <<paints>>
 
 <<text>>
+
+<<images>>
 
 <<content>>
 
@@ -1567,6 +1584,750 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
 }
 ```
 
+### Images
+
+An image is a rectangle of *samples*. The dictionary of the image gives the count of its columns and of its rows, the bits of each number, and the colour space. The module reads the samples into bytes: one byte for each sample of a gray image, and three bytes for each sample of each other image. It also keeps one byte of alpha for each sample when the image has a mask.
+
+The content paints an image in the unit square of the user space. The first row of the samples is at the top of the square. For each pixel of the square, the module finds the sample at the middle of the pixel. When the image has many more samples than the square has pixels, the module first makes a smaller image: each sample of the smaller image is the mean of a block of samples. It then takes the mean of four places in each pixel when the smaller image still has more samples than pixels.
+
+```fern
+<<images>>=
+// The most samples of an image that the module reads.
+const SAMPLES: i64 = 67108864i64;
+
+// The samples of an image, row after row from its top. `data` has
+// `parts` bytes for each sample: one gray level, or a red, a green and a
+// blue. A stencil has 0 parts, and it paints the colour of the fill.
+// `alpha` has one byte for each sample, and it is empty when each sample
+// is opaque.
+struct Samples { width: i32, height: i32, parts: i32, data: u8[], alpha: u8[] }
+
+@inline
+function no_samples(): Samples {
+  return Samples { width: 0, height: 0, parts: 0, data: [], alpha: [] };
+}
+
+// What the dictionary of an image gives. `parts` is the count of the
+// numbers of a sample, and `key` has the ranges of a colour key mask.
+struct Header { width: i32, height: i32, bits: i32, stencil: boolean, space: Space, parts: i32, decode: f64[], key: f64[] }
+
+// The count of the numbers of a colour in the space `s`, or 0.
+function parts_of(s: Space): i32 {
+  if (s.kind == INDEXED) {
+    return 1;
+  }
+  return if (s.kind == GRAY || s.kind == RGB || s.kind == CMYK) { s.kind } else { 0 };
+}
+
+function is_true(o: pdf.Object): boolean {
+  if let pdf.Bool(b) = o {
+    return b;
+  }
+  return false;
+}
+
+// The colour space `o` of an image, and the cost of the read. A name
+// that is not a family is a name of `spaces`.
+function image_space(d: read.Document, o: pdf.Object, spaces: pdf.Object): (Space, i64) {
+  if let pdf.Name(name) = o {
+    return space_named(d, spaces, name);
+  }
+  return space_in(d, o, 0);
+}
+
+// The header of the image dictionary `dict`, and the cost of the read.
+// `spaces` has the colour spaces that an inline image can name.
+function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Header, i64) {
+  let (width, first) = d.get_with_cost(dict, "Width");
+  let (height, second) = d.get_with_cost(dict, "Height");
+  let (bits, third) = d.get_with_cost(dict, "BitsPerComponent");
+  let (mask, fourth) = d.get_with_cost(dict, "ImageMask");
+  let (decode, fifth) = numbers_of(d, read.get(dict, "Decode"));
+  let (key, sixth) = numbers_of(d, read.get(dict, "Mask"));
+  let stencil = is_true(mask);
+  let (space, seventh) = if (stencil) { (plain(GRAY), 0i64) } else { image_space(d, read.get(dict, "ColorSpace"), spaces) };
+  let h = Header {
+    width: read.int_of(width, 0),
+    height: read.int_of(height, 0),
+    bits: if (stencil) { 1 } else { read.int_of(bits, 0) },
+    stencil: stencil,
+    space: space,
+    parts: parts_of(space),
+    decode: decode,
+    key: key,
+  };
+  return (h, first + second + third + fourth + fifth + sixth + seventh);
+}
+
+// The count of the bytes of a row of the image `h`.
+@inline
+function (h: Header) stride(): i64 {
+  return (h.width as i64 * (h.parts as i64) * (h.bits as i64) + 7i64) / 8i64;
+}
+
+// Whether the module reads the samples of an image with the header `h`.
+function (h: Header) is_read(): boolean {
+  let bits = h.bits;
+  if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
+    return false;
+  }
+  if (h.width < 1 || h.height < 1 || h.parts < 1) {
+    return false;
+  }
+  return h.width as i64 * (h.height as i64) <= SAMPLES && h.stride() * (h.height as i64) <= read.LIMIT as i64;
+}
+
+// The value of the part `i` of the row of samples that starts at the byte
+// `row` of `b`. Each part has `bits` bits. A part of 16 bits gives its
+// high byte.
+@inline
+function part_at(b: [u8], row: i32, i: i32, bits: i32): i32 {
+  if (bits == 8) {
+    return b[row + i] as i32;
+  }
+  if (bits == 16) {
+    return b[row + 2 * i] as i32;
+  }
+  let bit = i * bits;
+  return b[row + (bit >> 3)] as i32 >> 8 - bits - (bit & 7) & (1 << bits) - 1;
+}
+
+// The count of the values of a part of `bits` bits.
+@inline
+function span(bits: i32): i32 {
+  return if (bits >= 8) { 256 } else { 1 << bits };
+}
+
+// The number of each value of the part `k` of a sample of `h`. The
+// `Decode` array gives the number of the least value and of the largest
+// value. They are 0 and `most` in an image with no such array.
+function numbers_in(h: Header, k: i32, most: f64): f64[] {
+  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (0.0, most) };
+  let n = span(h.bits);
+  let out: f64[] = [];
+  for v in 0..n {
+    out = out.append(lo + (hi - lo) * (v as f64) / ((n - 1) as f64));
+  }
+  return out;
+}
+
+// The level of each value of the part `k` of a sample of `h`.
+function levels_in(h: Header, k: i32): u8[] {
+  let out: u8[] = [];
+  for x in numbers_in(h, k, 1.0) {
+    out = out.append(level(x) as u8);
+  }
+  return out;
+}
+
+// One byte for each sample of the gray image `h` with the bytes `b`.
+function gray_levels(h: Header, b: u8[]): u8[] {
+  if (h.bits == 8 && h.decode.len() == 0) {
+    return if (b.len() == h.width * h.height) { b } else { b.take(h.width * h.height) };
+  }
+  let levels = levels_in(h, 0);
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      out = out.with(y * h.width + x, levels[part_at(b, y * stride, x, h.bits)]);
+    }
+  }
+  return out;
+}
+
+// The colours of the RGB image `h` with the bytes `b`.
+function rgb_samples(h: Header, b: u8[]): u8[] {
+  let count = 3 * h.width * h.height;
+  if (h.bits == 8 && h.decode.len() == 0) {
+    return if (b.len() == count) { b } else { b.take(count) };
+  }
+  let (red, green, blue) = (levels_in(h, 0), levels_in(h, 1), levels_in(h, 2));
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(count);
+  for y in 0..h.height {
+    let row = y * stride;
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      out = out.with(at, red[part_at(b, row, 3 * x, h.bits)]).with(at + 1, green[part_at(b, row, 3 * x + 1, h.bits)]).with(at + 2, blue[part_at(b, row, 3 * x + 2, h.bits)]);
+    }
+  }
+  return out;
+}
+
+// The colours of the CMYK image `h` with the bytes `b`.
+function cmyk_samples(h: Header, b: [u8]): u8[] {
+  let (cyan, magenta, yellow, key) = (numbers_in(h, 0, 1.0), numbers_in(h, 1, 1.0), numbers_in(h, 2, 1.0), numbers_in(h, 3, 1.0));
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for y in 0..h.height {
+    let row = y * stride;
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      let k = key[part_at(b, row, 4 * x + 3, h.bits)];
+      let (r, g, bl) = (ink(cyan[part_at(b, row, 4 * x, h.bits)], k), ink(magenta[part_at(b, row, 4 * x + 1, h.bits)], k), ink(yellow[part_at(b, row, 4 * x + 2, h.bits)], k));
+      out = out.with(at, r as u8).with(at + 1, g as u8).with(at + 2, bl as u8);
+    }
+  }
+  return out;
+}
+
+// The colours of the image `h` with an `Indexed` space and the bytes `b`.
+function indexed_samples(h: Header, b: [u8]): u8[] {
+  let table: u8[] = [];
+  for x in numbers_in(h, 0, (span(h.bits) - 1) as f64) {
+    let c = indexed(h.space, if (x >= 0.0 && x < 256.0) { x as i32 } else { 0 });
+    table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
+  }
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      let at = 3 * (y * h.width + x);
+      let v = 3 * part_at(b, y * stride, x, h.bits);
+      out = out.with(at, table[v]).with(at + 1, table[v + 1]).with(at + 2, table[v + 2]);
+    }
+  }
+  return out;
+}
+
+// The colours of the image `h` with the bytes `b`: three bytes for each
+// sample.
+function colors_of(h: Header, b: u8[]): u8[] {
+  if (h.space.kind == RGB) {
+    return rgb_samples(h, b);
+  }
+  return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
+}
+
+// The alpha of each sample of the stencil `h` with the bytes `b`. A
+// sample of 0 paints, or a sample of 1 when the `Decode` array is [1 0].
+function stencil_alpha(h: Header, b: [u8]): u8[] {
+  let paints = if (h.decode.len() >= 2 && h.decode[0] > h.decode[1]) { 1 } else { 0 };
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      if (part_at(b, y * stride, x, 1) == paints) {
+        out = out.with(y * h.width + x, 255u8);
+      }
+    }
+  }
+  return out;
+}
+
+// Whether each part of the sample `x` of the row at `row` is in its range
+// of the colour key of `h`.
+function is_keyed(h: Header, b: [u8], row: i32, x: i32): boolean {
+  let scale = if (h.bits == 16) { 256.0 } else { 1.0 };
+  for k in 0..h.parts {
+    let v = part_at(b, row, h.parts * x + k, h.bits) as f64;
+    if (v < (h.key[2 * k] / scale).floor() || v > (h.key[2 * k + 1] / scale).floor()) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The alpha of each sample of the image `h` with a colour key mask. A
+// sample in the ranges of the key is not opaque. An image with no such
+// mask has no alpha.
+function key_alpha(h: Header, b: [u8]): u8[] {
+  if (h.key.len() < 2 * h.parts) {
+    return [];
+  }
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(h.width * h.height);
+  for y in 0..h.height {
+    for x in 0..h.width {
+      if (!is_keyed(h, b, y * stride, x)) {
+        out = out.with(y * h.width + x, 255u8);
+      }
+    }
+  }
+  return out;
+}
+
+// The samples of the JPEG file `b`, with `parts` bytes for each sample.
+function jpeg_samples(b: [u8], parts: i32): Samples {
+  let Ok(image) = jpeg.decode_image_limit(b, SAMPLES) else {
+    return no_samples();
+  };
+  let count = image.width * image.height;
+  let data = __alloc_u8(parts * count);
+  if (parts == 1) {
+    for i in 0..count {
+      data = data.with(i, image.pixels[4 * i]);
+    }
+  } else {
+    for i in 0..count {
+      data = data.with(3 * i, image.pixels[4 * i]).with(3 * i + 1, image.pixels[4 * i + 1]).with(3 * i + 2, image.pixels[4 * i + 2]);
+    }
+  }
+  return Samples { width: image.width, height: image.height, parts: parts, data: data, alpha: [] };
+}
+
+// The samples of the data `data` of an image with the header `h`. Data
+// that stops early has samples of 0 after its end.
+function samples_of(h: Header, data: read.Data): Samples {
+  if (data.codec == "DCTDecode") {
+    return jpeg_samples(data.bytes, if (h.space.kind == GRAY) { 1 } else { 3 });
+  }
+  if (data.codec != "") {
+    return no_samples();
+  }
+  let need = (h.stride() * (h.height as i64)) as i32;
+  let b = if (data.bytes.len() < need) { data.bytes.concat(__alloc_u8(need - data.bytes.len())) } else { data.bytes };
+  if (h.stencil) {
+    return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b) };
+  }
+  let alpha = key_alpha(h, b);
+  if (h.space.kind == GRAY) {
+    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
+  }
+  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
+}
+
+// The samples of the image stream `number` with the dictionary `dict`,
+// and the cost of the read. An image with more samples than `budget` is
+// not read, and its cost is more than `budget`.
+function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+  let (h, first) = header_of(d, dict, pdf.Null);
+  if (!h.is_read()) {
+    return (no_samples(), first);
+  }
+  let work = h.width as i64 * (h.height as i64);
+  if (first + work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  let (stream, second) = d.stream_with_cost(number, d.limit);
+  let Ok(data) = stream else {
+    return (no_samples(), first + second);
+  };
+  return (samples_of(h, data), first + second + work);
+}
+
+// The samples of the inline image with the keys `keys` and the bytes
+// `bytes`, and the cost of the read. `spaces` has the colour spaces of the
+// resources. An image with more samples than `budget` is not read, and
+// its cost is more than `budget`.
+function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.Object, budget: i64): (Samples, i64) {
+  let dict = read.image_dict(keys);
+  let (h, first) = header_of(d, dict, spaces);
+  if (!h.is_read()) {
+    return (no_samples(), first);
+  }
+  let work = h.width as i64 * (h.height as i64);
+  if (first + work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  let (stream, second) = d.image_data(dict, bytes, d.limit);
+  let Ok(data) = stream else {
+    return (no_samples(), first + second);
+  };
+  return (samples_of(h, data), first + second + work);
+}
+
+// The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of
+// `width` by `height` samples. Each new sample is the nearest old sample.
+function resized(plane: u8[], n: i32, w: i32, h: i32, width: i32, height: i32): u8[] {
+  if (w == width && h == height) {
+    return plane;
+  }
+  let out = __alloc_u8(n * width * height);
+  for y in 0..height {
+    let from = (2 * y + 1) * h / (2 * height);
+    for x in 0..width {
+      let at = n * (from * w + (2 * x + 1) * w / (2 * width));
+      for k in 0..n {
+        out = out.with(n * (y * width + x) + k, plane[at + k]);
+      }
+    }
+  }
+  return out;
+}
+
+// One byte for each sample of the mask `m`: the alpha of a stencil, or
+// the level of a gray image.
+function alpha_of(m: Samples): u8[] {
+  if (m.parts < 3) {
+    return if (m.parts == 0) { m.alpha } else { m.data };
+  }
+  let out = __alloc_u8(m.width * m.height);
+  for i in 0..out.len() {
+    out = out.with(i, m.data[3 * i]);
+  }
+  return out;
+}
+
+// The image `s` with the alpha of the mask `m`. The result has the
+// larger count of columns and the larger count of rows of the two.
+function (s: Samples) with_mask(m: Samples): Samples {
+  let (width, height) = (s.width.max(m.width), s.height.max(m.height));
+  return Samples {
+    width: width,
+    height: height,
+    parts: s.parts,
+    data: resized(s.data, s.parts, s.width, s.height, width, height),
+    alpha: resized(alpha_of(m), 1, m.width, m.height, width, height),
+  };
+}
+
+// The object number of the mask of the image dictionary `dict`, or -1:
+// its soft mask, or else its stencil mask.
+function mask_number(dict: pdf.Object): i32 {
+  if let pdf.Ref(soft) = read.get(dict, "SMask") {
+    return soft;
+  }
+  if let pdf.Ref(stencil) = read.get(dict, "Mask") {
+    return stencil;
+  }
+  return -1;
+}
+
+// The image `s` with the alpha of the mask `m`, and the cost of the
+// work. The two are not put together when the result has more samples
+// than `SAMPLES` or than `budget`: the cost is then more than `budget`.
+function joined(own s: Samples, m: Samples, budget: i64): (Samples, i64) {
+  if (m.width == 0) {
+    return (s, 0i64);
+  }
+  let work = s.width.max(m.width) as i64 * (s.height.max(m.height) as i64);
+  if (work > SAMPLES || work > budget) {
+    return (no_samples(), budget + 1i64);
+  }
+  return (s.with_mask(m), work);
+}
+
+// The samples of the image stream `number` with its mask, and the cost
+// of the read.
+function masked_image(d: read.Document, number: i32, dict: pdf.Object, budget: i64): (Samples, i64) {
+  let (s, cost) = image_of(d, number, dict, budget);
+  let mask = mask_number(dict);
+  if (s.width == 0 || s.parts == 0 || mask < 0) {
+    return (s, cost);
+  }
+  let (below, second) = d.object_with_cost(mask);
+  let (m, third) = image_of(d, mask, below, budget - cost - second);
+  let spent = cost + second + third;
+  let (both, fourth) = joined(s, m, budget - spent);
+  return (both, spent + fourth);
+}
+
+// `sums` plus the row of `plane` that starts at the byte `row`. The row
+// has `w` samples of `n` bytes, and each `kx` samples add to one sum for
+// each of the `n` bytes.
+function row_summed(own sums: i32[], plane: [u8], row: i32, n: i32, w: i32, kx: i32): i32[] {
+  let full = n * (w / kx);
+  for step in 0..kx {
+    let from = row + n * step;
+    for k in 0..n {
+      let i = k;
+      let at = from + k;
+      while (i < full) {
+        sums = sums.with(i, sums[i] + plane[at] as i32);
+        i += n;
+        at += n * kx;
+      }
+    }
+  }
+  for i in n * w / kx * kx..n * w {
+    let to = full + i % n;
+    sums = sums.with(to, sums[to] + plane[row + i] as i32);
+  }
+  return sums;
+}
+
+// The plane `plane` of `w` by `h` samples of `n` bytes, with one sample
+// for each block of `kx` columns and `ky` rows: the mean of the block.
+function reduced_plane(plane: [u8], n: i32, w: i32, h: i32, kx: i32, ky: i32): u8[] {
+  let (width, height) = ((w + kx - 1) / kx, (h + ky - 1) / ky);
+  let out = __alloc_u8(n * width * height);
+  for y in 0..height {
+    let rows = ky.min(h - y * ky);
+    let sums = __alloc_i32(n * width);
+    for j in 0..rows {
+      sums = row_summed(sums, plane, n * (y * ky + j) * w, n, w, kx);
+    }
+    let (count, to) = (rows * kx, n * y * width);
+    for i in 0..n * (w / kx) {
+      out = out.with(to + i, ((sums[i] + count / 2) / count) as u8);
+    }
+    let last = rows * (w % kx);
+    for i in n * (w / kx)..n * width {
+      out = out.with(to + i, ((sums[i] + last / 2) / last) as u8);
+    }
+  }
+  return out;
+}
+
+// The sums for the sample `x` of one row of blocks: the alpha, and each
+// byte of colour times its alpha. `rows` is the count of the rows of the
+// block, and its first row starts at the sample `at` of `s`.
+function block_sums(s: Samples, at: i32, x: i32, kx: i32, rows: i32): i32[] {
+  let sums = __alloc_i32(s.parts + 1);
+  for j in 0..rows {
+    for step in 0..kx.min(s.width - x * kx) {
+      let i = at + j * s.width + x * kx + step;
+      let a = s.alpha[i] as i32;
+      sums = sums.with(s.parts, sums[s.parts] + a);
+      for k in 0..s.parts {
+        sums = sums.with(k, sums[k] + s.data[s.parts * i + k] as i32 * a);
+      }
+    }
+  }
+  return sums;
+}
+
+// The colours of `s`, which has an alpha, with one sample for each block
+// of `kx` columns and `ky` rows. A sample with more alpha has more of the
+// mean of the block.
+function reduced_colors(s: Samples, kx: i32, ky: i32): u8[] {
+  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
+  let out = __alloc_u8(s.parts * width * height);
+  for y in 0..height {
+    let rows = ky.min(s.height - y * ky);
+    for x in 0..width {
+      let sums = block_sums(s, y * ky * s.width, x, kx, rows);
+      let all = sums[s.parts];
+      for k in 0..s.parts {
+        out = out.with(s.parts * (y * width + x) + k, (if (all == 0) { 0 } else { (sums[k] + all / 2) / all }) as u8);
+      }
+    }
+  }
+  return out;
+}
+
+// `s` with one sample for each block of `kx` columns and `ky` rows.
+function (s: Samples) reduced(kx: i32, ky: i32): Samples {
+  let (width, height) = ((s.width + kx - 1) / kx, (s.height + ky - 1) / ky);
+  if (s.alpha.len() == 0) {
+    return Samples { width: width, height: height, parts: s.parts, data: reduced_plane(s.data, s.parts, s.width, s.height, kx, ky), alpha: [] };
+  }
+  let alpha = reduced_plane(s.alpha, 1, s.width, s.height, kx, ky);
+  return Samples { width: width, height: height, parts: s.parts, data: if (s.parts == 0) { s.data } else { reduced_colors(s, kx, ky) }, alpha: alpha };
+}
+
+// The count of the samples of one block: the largest power of two that
+// is not more than `ratio`, and 64 at most. `count` is the count of the
+// samples of the image in that direction.
+function block_of(ratio: f64, count: i32): i32 {
+  let k = 1;
+  while (k < 64 && (2 * k) as f64 <= ratio && k < count) {
+    k = 2 * k;
+  }
+  return k;
+}
+
+// `s` with fewer samples: less than two columns and less than two rows
+// for each pixel. `across` and `down` are the counts of the columns and
+// of the rows of `s` for each pixel.
+function shrunk(own s: Samples, across: f64, down: f64): Samples {
+  while (across >= 2.0 && s.width > 1 || down >= 2.0 && s.height > 1) {
+    let (kx, ky) = (block_of(across, s.width), block_of(down, s.height));
+    s = s.reduced(kx, ky);
+    across /= kx as f64;
+    down /= ky as f64;
+  }
+  return s;
+}
+
+// The number of the column of `count` columns at the place `u`. A place
+// outside the image has the nearest column.
+@inline
+function column_at(u: f64, count: i32): i32 {
+  return if (u > 0.0) { (u.min(16777216.0) as i32).min(count - 1) } else { 0 };
+}
+
+// How the module finds the sample of a pixel. `to` moves a point of the
+// picture to a column and a row of `s`. `flat` is the colour of a
+// stencil. `taps` is 1 for the sample at the middle of a pixel, and 2 for
+// the mean of four places in the pixel.
+struct Lookup { s: Samples, to: vector.Matrix, flat: Color, taps: i32 }
+
+// The number of the sample of the image of `l` at the point (px, py) of
+// the picture.
+@inline
+function (l: Lookup) at(px: f64, py: f64): i32 {
+  let column = column_at(l.to.a * px + l.to.c * py + l.to.e, l.s.width);
+  return column_at(l.to.b * px + l.to.d * py + l.to.f, l.s.height) * l.s.width + column;
+}
+
+// The colour of the sample `i` of the image of `l`.
+@inline
+function (l: Lookup) color(i: i32): Color {
+  if (l.s.parts == 1) {
+    let v = l.s.data[i] as i32;
+    return Color { r: v, g: v, b: v, none: false };
+  }
+  if (l.s.parts == 0) {
+    return l.flat;
+  }
+  return Color { r: l.s.data[3 * i] as i32, g: l.s.data[3 * i + 1] as i32, b: l.s.data[3 * i + 2] as i32, none: false };
+}
+
+// The alpha of the sample `i` of the image of `l`.
+@inline
+function (l: Lookup) alpha(i: i32): i32 {
+  return if (l.s.alpha.len() == 0) { 255 } else { l.s.alpha[i] as i32 };
+}
+
+// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
+// `d` of the image of `l`, which has an alpha. A sample with more alpha
+// has more of the mean.
+function (l: Lookup) weighted(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
+  let (red, green, blue, all) = (0, 0, 0, 0);
+  for i in [a, b, c, d] {
+    let (color, part) = (l.color(i), l.alpha(i));
+    red += color.r * part;
+    green += color.g * part;
+    blue += color.b * part;
+    all += part;
+  }
+  if (all == 0) {
+    return (black(), 0);
+  }
+  return (Color { r: (red + all / 2) / all, g: (green + all / 2) / all, b: (blue + all / 2) / all, none: false }, (all + 2) / 4);
+}
+
+// The colour and the alpha of the mean of the samples `a`, `b`, `c` and
+// `d` of the image of `l`.
+@inline
+function (l: Lookup) mean(a: i32, b: i32, c: i32, d: i32): (Color, i32) {
+  if (l.s.alpha.len() != 0) {
+    return l.weighted(a, b, c, d);
+  }
+  let data = l.s.data;
+  if (l.s.parts == 1) {
+    let v = (data[a] as i32 + data[b] as i32 + data[c] as i32 + data[d] as i32 + 2) / 4;
+    return (Color { r: v, g: v, b: v, none: false }, 255);
+  }
+  let red = (data[3 * a] as i32 + data[3 * b] as i32 + data[3 * c] as i32 + data[3 * d] as i32 + 2) / 4;
+  let green = (data[3 * a + 1] as i32 + data[3 * b + 1] as i32 + data[3 * c + 1] as i32 + data[3 * d + 1] as i32 + 2) / 4;
+  let blue = (data[3 * a + 2] as i32 + data[3 * b + 2] as i32 + data[3 * c + 2] as i32 + data[3 * d + 2] as i32 + 2) / 4;
+  return (Color { r: red, g: green, b: blue, none: false }, 255);
+}
+
+// The colour and the alpha of the image of `l` at the pixel (x, y).
+function (l: Lookup) pixel(x: i32, y: i32): (Color, i32) {
+  if (l.taps == 1) {
+    let i = l.at(x as f64 + 0.5, y as f64 + 0.5);
+    return (l.color(i), l.alpha(i));
+  }
+  let (left, top) = (x as f64 + 0.25, y as f64 + 0.25);
+  return l.mean(l.at(left, top), l.at(left + 0.5, top), l.at(left, top + 0.5), l.at(left + 0.5, top + 0.5));
+}
+
+// `out` with the colour `c` over the pixel (x, y), with the alpha `a` of
+// a sample. `cover` is the coverage of the mask at the pixel.
+@inline
+function sampled(own out: u8[], w: i32, x: i32, y: i32, c: Color, a: i32, cover: i32, clip: Clip, alpha: i32): u8[] {
+  if (cover == 255 && alpha == 255 && clip.all) {
+    return over(out, 4 * (y * w + x), c, a);
+  }
+  let part = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
+  return over(out, 4 * (y * w + x), c, (part * a + 127) / 255);
+}
+
+// `out` with the image of `l` over the pixels of the mask `m`, which is
+// in the rectangle of `clip`. The picture has `w` pixels in a row.
+function pictured(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
+  for row in 0..m.height {
+    let y = m.top + row;
+    for col in 0..m.width {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let (c, a) = l.pixel(m.left + col, y);
+        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
+      }
+    }
+  }
+  return out;
+}
+
+// The columns of the image of `l` for the columns of the mask `m`: two
+// for each column of pixels, at 1/4 and at 3/4 of the pixel. An image
+// with one place for each pixel has the column at the middle two times.
+function columns_of(l: Lookup, m: vector.Mask): i32[] {
+  let out = __alloc_i32(2 * m.width);
+  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  for col in 0..m.width {
+    let middle = (m.left + col) as f64 + 0.5;
+    out = out.with(2 * col, column_at(l.to.a * (middle - half) + l.to.e, l.s.width)).with(2 * col + 1, column_at(l.to.a * (middle + half) + l.to.e, l.s.width));
+  }
+  return out;
+}
+
+// `pictured` for an image that the matrix does not turn: each row of
+// pixels has two rows of samples, and each column has two columns.
+function pictured_upright(own out: u8[], w: i32, m: vector.Mask, clip: Clip, l: Lookup, alpha: i32): u8[] {
+  let columns = columns_of(l, m);
+  let half = if (l.taps == 1) { 0.0 } else { 0.25 };
+  for row in 0..m.height {
+    let y = m.top + row;
+    let middle = y as f64 + 0.5;
+    let above = column_at(l.to.d * (middle - half) + l.to.f, l.s.height) * l.s.width;
+    let below = column_at(l.to.d * (middle + half) + l.to.f, l.s.height) * l.s.width;
+    for col in 0..m.width {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let (left, right) = (columns[2 * col], columns[2 * col + 1]);
+        let (c, a) = if (l.taps == 1) { (l.color(above + left), l.alpha(above + left)) } else { l.mean(above + left, above + right, below + left, below + right) };
+        out = sampled(out, w, m.left + col, y, c, a, cover, clip, alpha);
+      }
+    }
+  }
+  return out;
+}
+
+// `r` after a paint of the image `s` in the unit square.
+function (own r: Run) imaged(own s: Samples): Run {
+  let Some(back) = r.g.matrix.inverse() else {
+    return r;
+  };
+  if (r.g.fill_alpha == 0 || s.parts == 0 && r.g.fill.none) {
+    return r;
+  }
+  let across = s.width as f64 * (back.a * back.a + back.c * back.c).sqrt();
+  let down = s.height as f64 * (back.b * back.b + back.d * back.d).sqrt();
+  let (width, height) = (s.width, s.height);
+  let small = shrunk(s, across, down);
+  let (sw, sh) = (small.width as f64, small.height as f64);
+  let to = vector.Matrix { a: sw * back.a, b: 0.0 - sh * back.b, c: sw * back.c, d: 0.0 - sh * back.d, e: sw * back.e, f: sh * (1.0 - back.f) };
+  let fine = across * sw > width as f64 || down * sh > height as f64;
+  let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
+  let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
+  let cost = cost_of(m) * (if (fine) { 4i64 } else { 1i64 });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+}
+
+// `r` after a paint of the inline image of the operation `op`.
+function (own r: Run) with_inline(d: read.Document, op: read.Operation): Run {
+  let pdf.Text(bytes) = op.operands[1] else {
+    return r;
+  };
+  let (s, cost) = inline_of(d, op.operands[0], bytes, r.scope.spaces, r.budget);
+  let spent = Run { ...r, budget: r.budget - PAINT - cost };
+  if (s.width == 0 || spent.budget < 0i64) {
+    return spent;
+  }
+  return spent.imaged(s);
+}
+
+// `r` after a paint of the image stream `number` with the dictionary
+// `dict`.
+function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object): Run {
+  let (s, cost) = masked_image(d, number, dict, r.budget);
+  let spent = Run { ...r, budget: r.budget - cost };
+  if (s.width == 0 || spent.budget < 0i64) {
+    return spent;
+  }
+  return spent.imaged(s);
+}
+```
+
 ### Content
 
 `interpreted` reads the operations of a content stream. The first byte of an operator tells which part of the module has the operator, and each part then looks at the full name.
@@ -1716,7 +2477,11 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   };
   let (dict, cost) = d.object_with_cost(number);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
-  if (read.name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
+  let subtype = read.name_of(read.get(dict, "Subtype"));
+  if (subtype == "Image") {
+    return spent.with_image(d, number, dict);
+  }
+  if (subtype != "Form" || spent.forms.len() >= FORMS) {
     return spent;
   }
   for inside in spent.forms {
@@ -1779,6 +2544,9 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if (name == "Do") {
     return r.painted_object(d, read.name_of(op.operands[0]));
   }
+  if (name == "BI") {
+    return r.with_inline(d, op);
+  }
   return r.penned(d, op);
 }
 
@@ -1805,7 +2573,7 @@ const FOUR: string[] = ["re", "v", "y", "k", "K"];
 
 const THREE: string[] = ["rg", "RG", "\""];
 
-const TWO: string[] = ["m", "l", "d", "Tf", "Td", "TD"];
+const TWO: string[] = ["m", "l", "d", "Tf", "Td", "TD", "BI"];
 
 const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN", "Tj", "TJ", "'", "Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 

@@ -245,8 +245,10 @@ A `Font` gives the length of each code of a string, the text of each code, and t
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
 It paints the text of a font whose program has TrueType outlines or CFF outlines.
+It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
+
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-It does not paint the text of each other font, and it does not paint images, shadings or patterns.
+It does not paint the text of each other font, and it does not paint shadings or patterns.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.
