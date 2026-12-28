@@ -713,7 +713,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-28 v";
+pub const BUILD: string = "build 2026-12-28 w";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -2449,7 +2449,8 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
     let fewer = talk.fewer(reads);
     let skip = p.past.len() - fewer.len();
-    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, p.form, talk.prompt(p.form, fewer, talk.heard(p.prompt, p.attached), p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
+    let form = step_form(p);
+    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, p.form, talk.prompt(form, fewer, talk.heard(p.prompt, p.attached), p.steps), form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
   }
   return (failed(p, why), false);
 }
@@ -2464,14 +2465,20 @@ function reading(own p: Page, done: i32, count: i32): Page {
   return Page { ...p, reads: reads, note: NOTE_READS + (done * 100 / count).to_string() + "%." };
 }
 
+// The form of the text that the model writes now: that of the question, or
+// that after the result of a function.
+function step_form(p: Page): talk.Form {
+  return if (p.steps.len() == 0) { p.form } else { p.form.after(p.using.name) };
+}
+
 // The page after one more token with the text `text`.
 function written(own p: Page, text: string): Page {
   let now = clock.monotonic_nanos();
   let first = if (p.tokens == 0) { now } else { p.first };
   let idle = if (p.paused == 0i64) { p.idle } else { p.idle + now - p.paused };
   let raw = p.raw + text;
-  let (thought, answer) = talk.shown(p.form, raw);
-  let note = if (p.form.thinks && answer == "") { NOTE_THINKING } else { NOTE_WRITING };
+  let (thought, answer) = talk.shown(step_form(p), raw);
+  let note = if (step_form(p).thinks && answer == "") { NOTE_THINKING } else { NOTE_WRITING };
   let spoke = if (p.spoke == 0i64 && answer != "") { now } else { p.spoke };
   return Page { ...p, raw: raw, thought: thought, answer: answer, note: note, tokens: p.tokens + 1, first: first, last: now, idle: idle, paused: 0i64, spoke: spoke };
 }
@@ -2481,11 +2488,11 @@ function written(own p: Page, text: string): Page {
 function after(p: Page, cause: session.Cause): talk.Next {
   match (cause) {
     session.Cancelled => {
-      let (_, answer) = talk.shown(p.form, p.raw);
+      let (_, answer) = talk.shown(step_form(p), p.raw);
       return talk.Answer(answer);
     },
     _ => {
-      return talk.next(p.form, p.raw, uses(p));
+      return talk.next(step_form(p), p.raw, uses(p));
     }
   }
 }
@@ -2500,8 +2507,9 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
       return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: at.sought.append(Did { line: tools.label(u), change: None }), using: u, paused: clock.monotonic_nanos() };
     },
     talk.Continue(text) => {
-      let prompt = talk.prompt(at.form, read_turns(at), talk.heard(at.prompt, at.attached), at.steps) + text;
-      let o = at.form.options(at.asks, at.steps.len());
+      let form = step_form(at);
+      let prompt = talk.prompt(form, read_turns(at), talk.heard(at.prompt, at.attached), at.steps) + text;
+      let o = form.options(at.asks, at.steps.len());
       return Page { ...at, raw: text, model: asked(at.model, at.form, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
     },
     talk.Answer(text) => {
@@ -2730,7 +2738,8 @@ function resumed(own p: Page, result: tools.Outcome): Page {
     }
   }
   let reads = read_turns(p);
-  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, p.form, talk.prompt(p.form, reads, talk.heard(p.prompt, p.attached), steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
+  let form = p.form.after(p.using.name);
+  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, p.form, talk.prompt(form, reads, talk.heard(p.prompt, p.attached), steps), form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
 }
 
 // Takes the results of a search when its worker ends, and asks the model
