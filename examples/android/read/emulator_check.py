@@ -7,12 +7,12 @@ It installs the APK, which fern -apk wrote, and starts its activity. The
 app writes a line to logcat with the tag "fern" for each change of the
 page, of the size of the text and of the problem that it shows. The check
 requires the first page of the book of the app and its text on the screen.
-It turns the pages with touches and with a key, opens a part of the book
-from the table of contents, and makes the text larger. It closes the app
-with the back key, and requires the same place and the same size of the
-text after the next start. It then sends a file that the app cannot open,
-and requires the problem. It fails on a crash in logcat. OUT_DIR gets the
-frames and logcat.
+It turns the pages with touches, with a key and with the volume keys. It
+opens a part of the book from the table of contents, and makes the text
+larger. It closes the app with the back key, and requires the same place
+and the same size of the text after the next start. It then sends a file
+that the app cannot open, and requires the problem. It fails on a crash
+in logcat. OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
@@ -29,6 +29,8 @@ PAPER = (0xFB, 0xF8, 0xF1)
 INK = (0x1C, 0x1B, 0x1A)
 BACK = "4"
 PAGE_DOWN = "93"
+VOLUME_UP = "24"
+VOLUME_DOWN = "25"
 PAGE = r"read: page (\d+):(\d+)/(\d+)"
 # The places that the app gives for the touches of a check.
 TOUCH = r"read: touch contents (\d+),(\d+) larger (\d+),(\d+) smaller (\d+),(\d+) entry (\d+),(\d+) step (\d+)"
@@ -121,6 +123,12 @@ def main(apk, out):
     keyed = after("the Page Down key", lambda: adb("shell", "input", "keyevent", PAGE_DOWN))
     if keyed is not None and keyed != turned:
         fail(f"the Page Down key went to {keyed}, want {turned}")
+    louder = after("the volume up key", lambda: adb("shell", "input", "keyevent", VOLUME_UP))
+    if louder is not None and louder != first:
+        fail(f"the volume up key went to {louder}, want {first}")
+    quieter = after("the volume down key", lambda: adb("shell", "input", "keyevent", VOLUME_DOWN))
+    if quieter is not None and quieter != turned:
+        fail(f"the volume down key went to {quieter}, want {turned}")
 
     # The third entry of the table of contents is the third document. The
     # reader is in an earlier document, on a screen of each size.

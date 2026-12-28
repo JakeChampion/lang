@@ -4131,6 +4131,12 @@ function x86_gas_fixed_op(mnem: string): i32 {
     "cqo" => {
       return x86_pack2(72, 153);
     },
+    "lahf" => {
+      return x86_pack1(159);
+    },
+    "sahf" => {
+      return x86_pack1(158);
+    },
     "pushfq" => {
       return x86_pack1(156);
     },

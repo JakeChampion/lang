@@ -804,7 +804,7 @@ enum Swap { Front(Swap, i32), Back(i32, Swap), Stop }
 function flipped(m: Swap): Swap { match (m) { Front(n, k) => { return Back(k, flipped(n)); }, Back(k, n) => { return Front(flipped(n), k); }, Stop => { return Stop; } } }
 `
 
-const semsourcePrintDriver = `import "./semsource"; import "./ssa"; import "./ssaunits"; import "./typeinfo";
+const semsourcePrintDriver = `import "./passing"; import "./semsource"; import "./ssa"; import "./ssaunits"; import "./typeinfo";
 import "./parser"; import "./lexer"; import "./util"; import "./lift"; import "./monomorph"; import "./checker"; import "./modloader"; import "./flatten";
 function show(p: semsource.Produced): void {
     if (!p.ok) { print("refused " + p.why); return; }
@@ -817,7 +817,7 @@ function show(p: semsource.Produced): void {
         i = i + 1;
     }
     let modes: string = "";
-    for m in p.modes { modes = modes + " " + util.i32_to_string(m); }
+    for m in p.modes { modes = modes + " " + util.i32_to_string(passing.digit(m)); }
     print("modes" + modes + " result " + typeinfo.spelling(p.func.result));
     print(out);
     let plan = ssaunits.plan(p.func, p.modes, ssaunits.no_view());
@@ -932,7 +932,7 @@ function main(): i32 {
 }
 `
 
-const semsourceInferDriver = `import "./semsource"; import "./util";
+const semsourceInferDriver = `import "./passing"; import "./semsource"; import "./util";
 import "./parser"; import "./lexer"; import "./lift"; import "./monomorph";
 function main(): i32 {
     let src: string = "";
@@ -944,7 +944,7 @@ function main(): i32 {
     while (i < built.decls.len()) {
         let line: string = built.names[i];
         if (!built.decls[i].ok) { line = line + " refused " + built.decls[i].why; }
-        for m in built.decls[i].modes { line = line + " " + util.i32_to_string(m); }
+        for m in built.decls[i].modes { line = line + " " + util.i32_to_string(passing.digit(m)); }
         print(line);
         i = i + 1;
     }

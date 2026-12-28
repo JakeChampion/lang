@@ -5,6 +5,7 @@ import "./sourcepos";
 import "./typeinfo";
 import "./rtbytecopy";
 import "./util";
+import "./passing";
 
 // A loop that writes an array it was handed checks the array's count at
 // every push or with, because the array may be shared on entry. One check
@@ -14,7 +15,7 @@ import "./util";
 
 pub struct Hoisted { func: ssasem.Func, changed: boolean }
 
-pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
+pub function hoisted(f: ssasem.Func, modes: passing.Mode[]): Hoisted {
   let at = ssa.block_positions(f.graph);
   let blocks = f.graph.blocks;
   let values = f.values;
@@ -44,7 +45,7 @@ pub function hoisted(f: ssasem.Func, modes: i32[]): Hoisted {
         let t = f.values[e];
         values = values.append(t);
         let check = ssasem.unique_check_name(t);
-        calls = calls.with_contract(ssasem.Contract { name: check, params: [t], modes: [ssasem.counted_mode()], result: t });
+        calls = calls.with_contract(ssasem.Contract { name: check, params: [t], modes: [passing.Counted], result: t });
         let pi = at[h.preds[entry]];
         let pre = blocks[pi];
         blocks = blocks.with(pi, ssa.SBlock { ...pre, insts: pre.insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [e], imm: 0, str: check, counted: false }) });
@@ -113,7 +114,7 @@ function wanted(f: ssasem.Func, phi: ssa.SInst, e: i32, dom: ssadeps.Dom, hi: i3
 // function made from owned arrays is checked. A slot of an option that is
 // None holds no array, and the check reads its array, so an entry that can be
 // such a slot has no check.
-function owned_entry(f: ssasem.Func, modes: i32[], e: i32): boolean {
+function owned_entry(f: ssasem.Func, modes: passing.Mode[], e: i32): boolean {
   let seen = __alloc_bool(f.values.len());
   let frontier: i32[] = [e];
   while (frontier.len() > 0) {
@@ -136,7 +137,7 @@ function owned_entry(f: ssasem.Func, modes: i32[], e: i32): boolean {
         return false;
       }
       if (d.kind_tag == ssasem.param()) {
-        if (!(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == ssasem.counted_mode())) {
+        if (!(d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted)) {
           return false;
         }
         continue;
@@ -161,7 +162,7 @@ function lent_arrays(f: ssasem.Func, call: ssa.SInst, own acc: i32[]): i32[] {
   }
   for i in 0..call.args.len() {
     let a = call.args[i];
-    if (i < f.calls.list[c].modes.len() && f.calls.list[c].modes[i] == ssasem.borrow_mode() && typeinfo.is_array(f.values[a])) {
+    if (i < f.calls.list[c].modes.len() && f.calls.list[c].modes[i] == passing.Borrow && typeinfo.is_array(f.values[a])) {
       acc = acc.append(a);
     }
   }

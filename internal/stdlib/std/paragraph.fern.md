@@ -23,6 +23,8 @@ Each line has one of four classes: tight, decent, loose and very loose. Two line
 
 The algorithm makes three passes at the most. The first pass does not break at a `hyphen` item, and it permits a badness of `pretolerance`. If it finds no set of lines, the second pass breaks at each hyphen and permits a badness of `tolerance`. If that pass finds no set of lines, and `emergency_stretch` is positive, the third pass adds that stretch to each line. The last pass always gives lines.
 
+`first_stretch` is an addition to TeX. A large `emergency_stretch` permits each line that is not too wide. But then the badness of most lines is near 0, and the pass has many active breaks. With a positive `first_stretch`, the third pass adds that smaller stretch, and only a fourth pass adds `emergency_stretch`.
+
 `items()` starts a paragraph, and `finish()` ends it as `\par` ends a paragraph of TeX. `lines(it, width, o)` gives the lines for one width. `lines_shaped(it, widths, o)` gives the lines for a width for each line, such as the lines next to a picture. A `Line` has its first item, its break, and the ratio that sets its glue.
 
 The module has no unit. TeX counts in scaled points, and a point has 65536 of them.
@@ -33,6 +35,7 @@ The module has no unit. TeX counts in scaled points, and a point has 65536 of th
 - The module keeps a total in 64 bits and TeX keeps it in 30 bits. Thus the lines can be different for a paragraph whose total in TeX is near 2 to the power 30.
 - As in TeX, the last pass gives no demerits to a line that it must take: a line with one possible start that cannot be set or that ends at a forced break. Thus `demerits` from the last pass can be less than the sum for the lines.
 - A `hyphen` item is in the paragraph in each pass, although the first pass does not break there. As each hyphen, it starts the line after a break before it.
+- `first_stretch` adds a pass that TeX does not have. With the value 0, the passes are those of TeX.
 - The module has no `\looseness`. It has no hyphen with text after the break or with text for no break.
 - The module does not add glue at the left and at the right of each line. A program subtracts such glue from the width.
 - A paragraph with an item and a width always gets lines, and the last line ends after the last item. When no set of lines is in the tolerance, the badness of a line tells that it is too loose or too wide.
@@ -244,14 +247,18 @@ The parameters have the names of TeX without the word `demerits`: `\pretolerance
 // `emergency_stretch` is stretch that a third pass adds to each line when
 // the second pass finds no set of lines.
 //
+// `first_stretch` is not a parameter of TeX. When it is positive and less
+// than `emergency_stretch`, the third pass adds it, and a fourth pass adds
+// `emergency_stretch`. 0 is no such pass, as in TeX.
+//
 // `active` is the largest count of active breaks. When a break makes more,
 // the ones with the largest totals of demerits leave the list. 0 is no
 // limit, as in TeX.
-pub struct Options { pretolerance: i32, tolerance: i32, line_penalty: i32, double_hyphen: i32, final_hyphen: i32, adjacent: i32, emergency_stretch: i32, active: i32 }
+pub struct Options { pretolerance: i32, tolerance: i32, line_penalty: i32, double_hyphen: i32, final_hyphen: i32, adjacent: i32, emergency_stretch: i32, first_stretch: i32, active: i32 }
 
 // The parameters of Plain TeX.
 pub function options(): Options {
-  return Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0, active: 0 };
+  return Options { pretolerance: 100, tolerance: 200, line_penalty: 10, double_hyphen: 10000, final_hyphen: 5000, adjacent: 10000, emergency_stretch: 0, first_stretch: 0, active: 0 };
 }
 ```
 
@@ -273,7 +280,8 @@ A program sets a line from its `ratio` and its `fill`. The algorithm does not us
 pub struct Line { from: i32, to: i32, ratio: f64, fill: i32, badness: i32 }
 
 // The lines of a paragraph. `demerits` is the cost that the algorithm made
-// as small as possible. `pass` is the pass that found the lines: 1, 2 or 3.
+// as small as possible. `pass` is the pass that found the lines, from 1 to
+// 4.
 // As in TeX, a line that the last pass must take adds no demerits, so the
 // total from the last pass can be less than the sum for the lines.
 pub struct Paragraph { lines: Line[], demerits: i64, pass: i32 }
@@ -288,7 +296,9 @@ The width of a line is the difference between the sums at two items. TeX keeps t
 // The sums of the widths, the stretch and the shrink of the items before
 // each item, and the count of the glue items without a limit. `kept` has
 // the first item at each item or after it that a break does not discard.
-struct Sums { width: i64[], stretch: i64[], shrink: i64[], fil: i32[], kept: i32[] }
+// `ordered` tells that no width and no stretch is negative, so a line that
+// starts later is not wider and cannot stretch more.
+struct Sums { width: i64[], stretch: i64[], shrink: i64[], fil: i32[], kept: i32[], ordered: boolean }
 
 // A break does not discard a box or a hyphen.
 @inline
@@ -318,15 +328,17 @@ function sums_of(it: Items): Sums {
   let stretch = __alloc_i64(n + 1);
   let shrink = __alloc_i64(n + 1);
   let fil = __alloc_i32(n + 1);
+  let ordered = true;
   for i in 0..n {
     let k = it.kind[i];
     let spaced = k <= FIL;
+    ordered = ordered && (!spaced || it.width[i] >= 0) && (k != GLUE || it.stretch[i] >= 0);
     width = width.with(i + 1, width[i] + (if (spaced) { it.width[i] as i64 } else { 0i64 }));
     stretch = stretch.with(i + 1, stretch[i] + (if (k == GLUE) { it.stretch[i] as i64 } else { 0i64 }));
     shrink = shrink.with(i + 1, shrink[i] + (if (k == GLUE) { it.shrink[i] as i64 } else { 0i64 }));
     fil = fil.with(i + 1, fil[i] + (if (k == FIL) { 1 } else { 0 }));
   }
-  return Sums { width: width, stretch: stretch, shrink: shrink, fil: fil, kept: next_kept(it) };
+  return Sums { width: width, stretch: stretch, shrink: shrink, fil: fil, kept: next_kept(it), ordered: ordered };
 }
 ```
 
@@ -338,6 +350,12 @@ function sums_of(it: Items): Sums {
 
 ```fern
 <<the badness of a line>>=
+// The badness for the quotient `r` of `badness`, which is 1290 at the most.
+@inline
+function cubed(r: i64): i32 {
+  return (r * r * r + 0x20000i64 >> 18i64) as i32;
+}
+
 // The badness of a line that must stretch or shrink by `t` and can do so
 // by `s`: about 100 times the cube of `t / s`, and 10000 at the most. The
 // function gives the value that TeX gives.
@@ -364,7 +382,7 @@ function badness(t: i64, s: i64): i32 {
   if (r > 1290i64) {
     return INF_BAD;
   }
-  return (r * r * r + 0x20000i64 >> 18i64) as i32;
+  return cubed(r);
 }
 
 // The badness and the class of a line that is `shortfall` shorter than its
@@ -378,6 +396,15 @@ function stretched(shortfall: i64, stretch: i64, fil: i32): i32 {
   }
   let b = badness(shortfall, stretch);
   return b << 2 | (if (b > 99) { VERY_LOOSE } else if (b > 12) { LOOSE } else { DECENT });
+}
+
+// Tells that a line with no glue without a limit, which is `shortfall`
+// shorter than its place, has a badness of more than the threshold of the
+// pass with the value `reach`. The function has no division. When it gives
+// false, the badness can also be more than the threshold.
+@inline
+function too_loose(reach: i64, shortfall: i64, stretch: i64): boolean {
+  return reach >= 0i64 && shortfall <= 7230584i64 && stretch <= 0x7fffffffi64 && shortfall * 297i64 >= reach * stretch;
 }
 
 // The same for a line that is `excess` longer than its place.
@@ -395,6 +422,10 @@ The nodes are in parallel arrays, and the active list is a linked list in the or
 
 When the last pass has one active node and its line cannot be set, the pass takes the line and gives it no demerits. Thus the last pass never stops with no node.
 
+Most active nodes are too near to the item: a line from them is too loose. `try_break` does not compute the badness of such a line. `too_loose` compares two products, where the badness needs a division. Nodes that start at one item have one line, so the line is measured one time for them.
+
+The nodes with the last line numbers are in the order of their items. When no width and no stretch is negative, a later node has a shorter line with less stretch. Thus the first line that is too loose ends the work for a break: `try_break` goes to `tail`. A forced break tries each node, because it takes each node out of the list.
+
 ```fern
 <<the breaks of a pass>>=
 // The possible breaks of a pass. A node is a break and the class of the
@@ -408,22 +439,27 @@ When the last pass has one active node and its line cannot be set, the pass take
 // `next` makes a list of the active nodes: those that can start a line
 // that ends at the current item. `head` is the first one. The list is in
 // the order of TeX, so equal totals give the lines of TeX. `count` is the
-// count of the active nodes.
-struct Nodes { pos: i32[], start: i32[], line: i32[], fit: i32[], total: i64[], from: i32[], next: i32[], head: i32, count: i32 }
+// count of the active nodes, and `tail` is the last of them.
+//
+// `least` and `place` are for the break in work. For each class of line,
+// they have the least total of a path that ends with a line of the class,
+// and the node where that line starts. Between two breaks each `least` is
+// `AWFUL`.
+struct Nodes { pos: i32[], start: i32[], line: i32[], fit: i32[], total: i64[], from: i32[], next: i32[], head: i32, tail: i32, count: i32, least: i64[], place: i32[] }
 
-// The values of a pass that do not change.
-struct Pass { widths: i32[], o: Options, threshold: i32, last: boolean, extra: i64, hyphens: boolean }
+// The values of a pass that do not change. `reach` is for `too_loose`: -1
+// when the pass permits each badness.
+struct Pass { widths: i32[], o: Options, threshold: i32, last: boolean, extra: i64, hyphens: boolean, reach: i64 }
 
 const END: i32 = -1;
 
-function awful(): i64[] {
-  return [AWFUL, AWFUL, AWFUL, AWFUL];
-}
+// The result of `line_fit` for a line that is too loose for the pass.
+const TOO_LOOSE: i32 = -1;
 
 // The nodes at the start of a pass: one active node for the start of the
 // paragraph.
 function start_nodes(): Nodes {
-  return Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0, count: 1 };
+  return Nodes { pos: [-1], start: [0], line: [1], fit: [DECENT], total: [0i64], from: [END], next: [END], head: 0, tail: 0, count: 1, least: [AWFUL, AWFUL, AWFUL, AWFUL], place: [0, 0, 0, 0] };
 }
 
 // The width of the line with the number `l`, from 1.
@@ -454,12 +490,14 @@ function demerits(o: Options, b: i32, pi: i32, both: boolean, at_end: boolean, a
 // The active list of `nd` without the node `r`, which is after `prev`.
 @noinline
 function without(own nd: Nodes, prev: i32, r: i32): Nodes {
+  let after = nd.next[r];
+  let tail = if (after == END) { prev } else { nd.tail };
   if (prev == END) {
-    return Nodes { ...nd, head: nd.next[r], count: nd.count - 1 };
+    return Nodes { ...nd, head: after, tail: tail, count: nd.count - 1 };
   }
   let next = nd.next;
-  nd = Nodes { ...nd, next: [], count: nd.count - 1 };
-  return Nodes { ...nd, next: next.with(prev, next[r]) };
+  nd = Nodes { ...nd, next: [], tail: tail, count: nd.count - 1 };
+  return Nodes { ...nd, next: next.with(prev, after) };
 }
 
 // `nd` with a new node for the break at `b`, in the active list after
@@ -476,43 +514,43 @@ function with_node(own nd: Nodes, b: i32, start: i32, fit: i32, total: i64, via:
   let from = nd.from;
   let next = nd.next;
   let head = if (prev == END) { made } else { nd.head };
-  nd = Nodes { ...nd, pos: [], start: [], line: [], fit: [], total: [], from: [], next: [], count: nd.count + 1 };
+  let tail = if (r == END) { made } else { nd.tail };
+  nd = Nodes { ...nd, pos: [], start: [], line: [], fit: [], total: [], from: [], next: [], tail: tail, count: nd.count + 1 };
   if (prev != END) {
     next = next.with(prev, made);
   }
   return Nodes { ...nd, pos: pos.append(b), start: starts.append(start), line: lines.append(line), fit: fits.append(fit), total: totals.append(total), from: from.append(via), next: next.append(r), head: head };
 }
 
-// The least totals of the break in work: for each class, the least total,
-// its node and the line number of the node.
-struct Best { least: i64[], place: i32[], number: i32[] }
-
 // `nd` with a new node for each class whose total is near the least total
-// `minimum`. The new nodes are in the active list after `prev` and before
-// `r`.
+// `minimum`, and with no least totals. The new nodes are in the active
+// list after `prev` and before `r`.
 @noinline
-function with_nodes(own nd: Nodes, best: Best, p: Pass, b: i32, start: i32, flag: i32, minimum: i64, prev: i32, r: i32): Nodes {
+function with_nodes(own nd: Nodes, p: Pass, b: i32, start: i32, flag: i32, minimum: i64, prev: i32, r: i32): Nodes {
   let adjacent = if (p.o.adjacent < 0) { 0i64 - p.o.adjacent as i64 } else { p.o.adjacent as i64 };
   let limit = if (minimum + adjacent >= AWFUL) { AWFUL - 1i64 } else { minimum + adjacent };
   let last = prev;
   for fit in 0..4 {
-    if (best.least[fit] <= limit) {
-      nd = with_node(nd, b, start, fit | flag, best.least[fit], best.place[fit], best.number[fit] + 1, last, r);
+    let total = nd.least[fit];
+    if (total <= limit) {
+      let via = nd.place[fit];
+      let line = nd.line[via] + 1;
+      nd = with_node(nd, b, start, fit | flag, total, via, line, last, r);
       last = nd.pos.len() - 1;
     }
   }
-  return nd;
+  let least = nd.least;
+  nd = Nodes { ...nd, least: [] };
+  return Nodes { ...nd, least: least.with(0, AWFUL).with(1, AWFUL).with(2, AWFUL).with(3, AWFUL) };
 }
 
-// `best` with the total `d` for a line of the class `fit` from the node
-// `r`, whose line number is `l`.
+// `nd` with the total `d` for a line of the class `fit` from the node `r`.
 @noinline
-function recorded(own best: Best, fit: i32, d: i64, r: i32, l: i32): Best {
-  let least = best.least;
-  let place = best.place;
-  let number = best.number;
-  best = Best { least: [], place: [], number: [] };
-  return Best { least: least.with(fit, d), place: place.with(fit, r), number: number.with(fit, l) };
+function recorded(own nd: Nodes, fit: i32, d: i64, r: i32): Nodes {
+  let least = nd.least;
+  let place = nd.place;
+  nd = Nodes { ...nd, least: [], place: [] };
+  return Nodes { ...nd, least: least.with(fit, d), place: place.with(fit, r) };
 }
 
 // The values of one break that do not change while the nodes are tried:
@@ -524,14 +562,20 @@ function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Br
   return Break { at: b, cost: if (pi <= -INFINITE) { EJECT } else { pi }, flag: flag, start: s.kept[if (flag != 0 && b < s.kept.len() - 1) { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 };
 }
 
-// The badness and the class of the line from the node `r` to the break
-// `k`, as `stretched` gives them, for a place of the width `width`.
+// The badness and the class of the line from the item `from` to the break
+// `k`, as `stretched` gives them, for a place of the width `width`. The
+// result is `TOO_LOOSE` for a line that `too_loose` finds, when `open`
+// permits that result.
 @inline
-function line_fit(nd: Nodes, s: Sums, k: Break, r: i32, width: i64): i32 {
-  let from = nd.start[r];
+function line_fit(s: Sums, k: Break, from: i32, width: i64, open: boolean, reach: i64): i32 {
   let shortfall = width - (k.width - s.width[from]);
   if (shortfall > 0i64) {
-    return stretched(shortfall, k.stretch - s.stretch[from], k.fil - s.fil[from]);
+    let stretch = k.stretch - s.stretch[from];
+    let fil = k.fil - s.fil[from];
+    if (open && fil == 0 && too_loose(reach, shortfall, stretch)) {
+      return TOO_LOOSE;
+    }
+    return stretched(shortfall, stretch, fil);
   }
   return shrunk(-shortfall, k.shrink - s.shrink[from]);
 }
@@ -556,20 +600,25 @@ function total_of(nd: Nodes, o: Options, k: Break, r: i32, bad: i32, fit: i32): 
 // fern-lint: allow cyclomatic-complexity
 function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Nodes {
   let k = break_at(s, p, b, pi, flag, hyphen);
-  let best = Best { least: awful(), place: [0, 0, 0, 0], number: [0, 0, 0, 0] };
   let easy = p.widths.len() - 1;
   let prev = END;
   let r = nd.head;
   let minimum = AWFUL;
   let old = 0;
   let width = 0i64;
+  // A break that is not forced leaves a node that is too loose as it is.
+  let open = k.cost != EJECT;
+  // The nodes of one break have one line to this break: `fb` is for the
+  // line from the item `seen`.
+  let seen = -1;
+  let fb = 0;
   while (true) {
     let l = if (r == END) { 0x7fffffff } else { nd.line[r] };
     if (l > old) {
+      seen = -1;
       if (minimum < AWFUL && (old != easy || r == END)) {
-        nd = with_nodes(nd, best, p, b, k.start, flag, minimum, prev, r);
+        nd = with_nodes(nd, p, b, k.start, flag, minimum, prev, r);
         prev = if (r == END) { prev } else { nd.pos.len() - 1 };
-        best = Best { least: awful(), place: best.place, number: best.number };
         minimum = AWFUL;
       }
       if (r == END) {
@@ -578,15 +627,33 @@ function try_break(own nd: Nodes, s: Sums, p: Pass, b: i32, pi: i32, flag: i32, 
       old = if (l > easy) { 0x7ffffffe } else { l };
       width = width_of(p, l);
     }
-    let fb = line_fit(nd, s, k, r, width);
+    let after = nd.next[r];
+    if (nd.start[r] != seen) {
+      seen = nd.start[r];
+      fb = line_fit(s, k, seen, width, open, p.reach);
+      // The nodes of the last class are in the order of their items. When
+      // the items are ordered, each later line is too loose also, unless
+      // it has glue without a limit. The last node starts after the break
+      // when the items between them are discarded, and then its line can
+      // have a negative count of such glue.
+      if (fb == TOO_LOOSE && s.ordered && l > easy && s.fil[nd.start[nd.tail]] == k.fil) {
+        prev = nd.tail;
+        r = END;
+        continue;
+      }
+    }
+    if (fb == TOO_LOOSE) {
+      prev = r;
+      r = after;
+      continue;
+    }
     let bad = fb >> 2;
     let ends = bad > INF_BAD || k.cost == EJECT;
-    let after = nd.next[r];
     let forced = ends && p.last && minimum == AWFUL && after == END && prev == END;
     if (bad <= p.threshold || forced) {
       let d = if (forced) { nd.total[r] } else { total_of(nd, p.o, k, r, bad, fb & 3) };
-      if (d <= best.least[fb & 3]) {
-        best = recorded(best, fb & 3, d, r, l);
+      if (d <= nd.least[fb & 3]) {
+        nd = recorded(nd, fb & 3, d, r);
         minimum = if (d < minimum) { d } else { minimum };
       }
     }
@@ -712,13 +779,41 @@ function path_of(it: Items, s: Sums, p: Pass, nd: Nodes, best: i32): Line[] {
   return out;
 }
 
+// The least quotient of `badness` that gives a badness of more than
+// `threshold`, or -1 when no badness is more.
+function reach_of(threshold: i32): i64 {
+  if (threshold >= INF_BAD) {
+    return -1i64;
+  }
+  let r = 0i64;
+  let step = 1024i64;
+  while (step > 0i64) {
+    let next = r + step;
+    if (next <= 1291i64 && cubed(next - 1i64) <= threshold) {
+      r = next;
+    }
+    step >>= 1i64;
+  }
+  return r;
+}
+
+// The count of the passes for `o`.
+function passes(o: Options): i32 {
+  if (o.emergency_stretch <= 0) {
+    return 2;
+  }
+  return if (o.first_stretch > 0 && o.first_stretch < o.emergency_stretch) { 4 } else { 3 };
+}
+
 // The pass with the number `number`: 1 does not break at a hyphen, 2 does,
-// and 3 adds the stretch for an emergency.
+// and each later pass adds a stretch for an emergency.
 function pass_at(widths: i32[], o: Options, number: i32): Pass {
-  let extra = if (number == 3) { o.emergency_stretch as i64 } else { 0i64 };
+  let count = passes(o);
+  let stretch = if (number == 3 && count == 4) { o.first_stretch } else { o.emergency_stretch };
+  let extra = if (number >= 3) { stretch as i64 } else { 0i64 };
   let threshold = if (number == 1) { o.pretolerance } else { o.tolerance };
-  let last = number == 3 || number == 2 && o.emergency_stretch <= 0;
-  return Pass { widths: widths, o: o, threshold: if (threshold > INF_BAD) { INF_BAD } else { threshold }, last: last, extra: extra, hyphens: number > 1 };
+  let most = if (threshold > INF_BAD) { INF_BAD } else { threshold };
+  return Pass { widths: widths, o: o, threshold: most, last: number == count, extra: extra, hyphens: number > 1, reach: reach_of(most) };
 }
 
 // The lines of the paragraph `it`. The line with the number `k` has the
@@ -734,7 +829,8 @@ pub function lines_shaped(it: Items, widths: i32[], o: Options): Paragraph {
   }
   let s = sums_of(it);
   let number = if (o.pretolerance >= 0) { 1 } else { 2 };
-  while (number <= 3) {
+  let count = passes(o);
+  while (number <= count) {
     let p = pass_at(widths, o, number);
     let nd = pass_of(it, s, p);
     let best = best_of(nd);

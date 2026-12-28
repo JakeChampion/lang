@@ -10,6 +10,7 @@ import "../semrecords";
 import "../ssacreditabi" as abi;
 import "../ssacreditincoming" as incoming;
 import "../util";
+import "../passing";
 
 function require(ok: boolean, id: i32): void {
   if (!ok) {
@@ -90,7 +91,7 @@ function contract_controls(sub: ircore.Sub, subject: string): void {
       expect(ircore.Sub { ...sub, physical_contracts: others.append(ssasem.Contract { ...c, params: [] }) }, "handoff", "replace", wrong);
       let i = 0;
       for mode in c.modes {
-        expect(ircore.Sub { ...sub, physical_contracts: others.append(ssasem.Contract { ...c, modes: c.modes.with(i, 2) }) }, "handoff", "replace", wrong);
+        expect(ircore.Sub { ...sub, physical_contracts: others.append(ssasem.Contract { ...c, modes: c.modes.with(i, passing.Borrow) }) }, "handoff", "replace", wrong);
         i += 1;
       }
       if (subject == "handoff") {

@@ -19,6 +19,7 @@ import "./util";
 import "./physicalbody";
 import "./ssaprepare";
 import "./ssacreditbound" as retained_binding;
+import "./passing";
 import "std/option";
 
 struct PhysicalBindings {
@@ -177,14 +178,14 @@ function origin_callee_signature(sub: ircore.Sub, name: string, c: ssasem.Contra
     return refused(name, "missing or ambiguous origin callee ABI");
   }
   let p = selected[0];
-  if (p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != 3 || p.modes[1] != 3 || !semtypes.equal(p.params[0], c.params[1]) || !semtypes.equal(p.params[1], c.params[2]) || !semtypes.equal(p.result, c.result)) {
+  if (p.params.len() != 2 || p.modes.len() != 2 || p.modes[0] != passing.Counted || p.modes[1] != passing.Counted || !semtypes.equal(p.params[0], c.params[1]) || !semtypes.equal(p.params[1], c.params[2]) || !semtypes.equal(p.result, c.result)) {
     return refused(name, "origin callee ABI differs from caller");
   }
   return helper.Proof { ok: true, function_name: name, message: "" };
 }
 
 function assertion_signature_error(c: ssasem.Contract): string {
-  if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != 1 || c.modes[1] != 1) {
+  if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != passing.Value || c.modes[1] != passing.Value) {
     return "assertion requires two scalar parameters";
   }
   let boolean_param = false;
@@ -308,7 +309,7 @@ function incoming_schema_index(sub: ircore.Sub, ty: typeinfo.Type): i32 {
 }
 
 function incoming_modes(c: ssasem.Contract): boolean {
-  return c.params.len() == 4 && c.modes.len() == 4 && c.modes[0] == 1 && c.modes[1] == 3 && c.modes[2] == 3 && c.modes[3] == 3;
+  return c.params.len() == 4 && c.modes.len() == 4 && c.modes[0] == passing.Value && c.modes[1] == passing.Counted && c.modes[2] == passing.Counted && c.modes[3] == passing.Counted;
 }
 
 function incoming_signature_error(sub: ircore.Sub, c: ssasem.Contract): string {
@@ -329,7 +330,7 @@ function incoming_signature_error(sub: ircore.Sub, c: ssasem.Contract): string {
 }
 
 function incoming_consumer_signature(c: ssasem.Contract, d: ssasem.Contract): boolean {
-  return d.params.len() == 2 && d.modes.len() == 2 && d.modes[0] == 3 && d.modes[1] == 3 && semtypes.equal(d.params[1], c.params[3]) && semtypes.equal(d.result, c.result);
+  return d.params.len() == 2 && d.modes.len() == 2 && d.modes[0] == passing.Counted && d.modes[1] == passing.Counted && semtypes.equal(d.params[1], c.params[3]) && semtypes.equal(d.result, c.result);
 }
 
 function incoming_consumer_error(sub: ircore.Sub, c: ssasem.Contract, d: ssasem.Contract): string {
@@ -642,7 +643,7 @@ function producer_metadata_layout(metadata: physicalbody.Metadata, name: string)
       return no_producer_layout("producer parameter differs from field");
     }
     let ref = !semtypes.concrete_scalar(field.ty);
-    if (c.modes[i] != (if (ref) { 3 } else { 1 })) {
+    if (c.modes[i] != (if (ref) { passing.Counted } else { passing.Value })) {
       return no_producer_layout("incorrect producer parameter ownership mode");
     }
     if (ref) {
@@ -677,7 +678,7 @@ pub function check_origin_caller(sub: ircore.Sub, name: string): origin.Origin {
     return no_origin(name, "missing or ambiguous origin caller ABI");
   }
   let c = contracts[0];
-  if (c.params.len() != 3 || c.modes.len() != 3 || c.modes[0] != 1 || c.modes[1] != 3 || c.modes[2] != 3) {
+  if (c.params.len() != 3 || c.modes.len() != 3 || c.modes[0] != passing.Value || c.modes[1] != passing.Counted || c.modes[2] != passing.Counted) {
     return no_origin(name, "origin caller requires scalar and two consuming parameters");
   }
   let boolean_param = false;
@@ -760,7 +761,7 @@ function extraction(sub: ircore.Sub, name: string, drop_name: string, release_na
     return refused(name, "missing or ambiguous selected ABI");
   }
   let c = contracts[0];
-  if (c.params.len() != 1 || c.modes.len() != 1 || c.modes[0] != 3) {
+  if (c.params.len() != 1 || c.modes.len() != 1 || c.modes[0] != passing.Counted) {
     return refused(name, "expected one consuming parent ABI");
   }
   if (!ordinary(c.params[0], sub.physical_finalizers) || !ordinary(c.result, sub.physical_finalizers)) {
@@ -819,7 +820,7 @@ function replacement(sub: ircore.Sub, name: string, drop_name: string, release_n
     return refused(name, "missing or ambiguous selected ABI");
   }
   let c = contracts[0];
-  if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != 3 || c.modes[1] != 3) {
+  if (c.params.len() != 2 || c.modes.len() != 2 || c.modes[0] != passing.Counted || c.modes[1] != passing.Counted) {
     return refused(name, "expected consuming parent and child ABI");
   }
   if (!semtypes.equal(c.result, c.params[0])) {

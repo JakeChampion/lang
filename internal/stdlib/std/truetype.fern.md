@@ -323,6 +323,7 @@ function cmap_subtable(b: [u8], cmap: i32): (i32, i32) {
 }
 
 // The glyph of the code point `cp`, or 0, the glyph of a missing character.
+@inline
 pub function (f: Font) glyph(cp: i32): i32 {
   if (cp >= 0 && cp < f.mapped.len()) {
     return f.mapped[cp] as i32;
@@ -1879,6 +1880,205 @@ function moved_positions(ps: i32[], idx: i32, delta: i32): i32[] {
     out = out.append(ps[j] + delta);
   }
   return out;
+}
+
+// The most rules and sequences that `joins` reads.
+const MAX_JOINS: i32 = 65536;
+
+// A search for a glyph in the sequences of lookups. `left` is the count of
+// rules that it can still read, or 0 when the glyph is in a sequence. `more`
+// has the lookups that the rules apply.
+struct Joins { left: i32, more: i32[] }
+
+// Whether a lookup of `ls` in the GSUB table, or in the GPOS table with
+// `gpos`, can change a glyph because of a glyph on the other side of the
+// glyph `g`. With false, each lookup gives the same result for the glyphs
+// before `g` and for the glyphs after it when the text ends at `g`. It is
+// also true for a lookup that is too large to tell, and for a GSUB lookup
+// that changes `g`.
+//
+// A pair adjustment is the one lookup that can have `g` and give false,
+// when it does not move its second glyph.
+pub function (f: Font) joins(ls: i32[], gpos: boolean, g: i32): boolean {
+  let t = if (gpos) { f.gpos } else { f.gsub };
+  if (t < 0) {
+    return false;
+  }
+  let class = if (f.has_glyph_classes()) { f.glyph_class(g) } else { 1 };
+  let seen: i32[] = [];
+  let next = ls;
+  let left = MAX_JOINS;
+  while (next.len() > 0 && left > 0) {
+    let more: i32[] = [];
+    for li in next {
+      if (left > 0 && !seen.contains(li)) {
+        seen = seen.append(li);
+        let found = lookup_joins(f, lookup_of(f, t, gpos, li), g, class, Joins { left: left, more: more });
+        left = found.left - seen.len();
+        more = found.more;
+      }
+    }
+    next = more;
+  }
+  return left <= 0;
+}
+
+// Whether the flags `flag` of a lookup can skip a glyph of the class
+// `class`. The flags can name a set of marks, so it is true for each mark.
+function can_skip(flag: i32, class: i32): boolean {
+  return class == 3 || class == 1 && (flag & 2) != 0 || class == 2 && (flag & 4) != 0;
+}
+
+// `js` after the subtables of the lookup `l`, for the glyph `g` of the
+// class `class`.
+function lookup_joins(f: Font, l: Lookup, g: i32, class: i32, js: Joins): Joins {
+  if (can_skip(l.flag, class) || l.count >= js.left) {
+    return Joins { ...js, left: 0 };
+  }
+  for i in 0..l.count {
+    let (st, kind) = subtable(f.data, l, i);
+    let context = context_kind(l, kind);
+    if (context != 0) {
+      js = context_joins(f.data, st, context, g, js);
+    } else if (l.gpos) {
+      js = if (position_joins(f.data, st, kind, g)) { Joins { ...js, left: 0 } } else { js };
+    } else {
+      js = substitution_joins(f.data, st, kind, g, js);
+    }
+    if (js.left <= 0) {
+      break;
+    }
+  }
+  return js;
+}
+
+// Whether the GPOS subtable `st` of a type that has no rules can join two
+// glyphs over `g`. A pair adjustment that moves its second glyph does. A
+// cursive join and a mark do when they are `g`.
+function position_joins(b: [u8], st: i32, kind: i32, g: i32): boolean {
+  return match (kind) {
+    1 => false,
+    2 => u16_at(b, st + 6) != 0,
+    3 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
+    4 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
+    5 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
+    6 => coverage(b, st + u16_at(b, st + 2), g) >= 0,
+    _ => true,
+  };
+}
+
+// `js` after the GSUB subtable `st` of a type that has no rules: with none
+// left when the subtable has `g`.
+function substitution_joins(b: [u8], st: i32, kind: i32, g: i32, js: Joins): Joins {
+  if (kind < 1 || kind > 8 || coverage(b, st + u16_at(b, st + 2), g) >= 0) {
+    return Joins { ...js, left: 0 };
+  }
+  return match (kind) {
+    4 => ligature_joins(b, st, g, js),
+    8 => reverse_joins(b, st, g, js),
+    _ => js,
+  };
+}
+
+// `js` after the reverse chaining subtable `st`: with none left when the
+// glyphs before the glyph of the subtable or after it can be `g`.
+function reverse_joins(b: [u8], st: i32, g: i32, js: Joins): Joins {
+  let before = u16_at(b, st + 4);
+  let ahead = st + 6 + 2 * before;
+  let has = seq_holds(b, Seq { kind: 2, table: st, at: st + 6, n: before }, g) || seq_holds(b, Seq { kind: 2, table: st, at: ahead + 2, n: u16_at(b, ahead) }, g);
+  return Joins { ...js, left: if (has) { 0 } else { js.left - 1 } };
+}
+
+// `js` after the ligature subtable `st`: with none left when a ligature has
+// `g` after its first glyph.
+function ligature_joins(b: [u8], st: i32, g: i32, js: Joins): Joins {
+  let left = js.left;
+  for s in 0..u16_at(b, st + 4) {
+    let set = st + u16_at(b, st + 6 + 2 * s);
+    for k in 0..u16_at(b, set) {
+      let lig = set + u16_at(b, set + 2 + 2 * k);
+      let n = u16_at(b, lig + 2) - 1;
+      left -= 1 + n.max(0);
+      if (left <= 0 || seq_holds(b, Seq { kind: 0, table: 0, at: lig + 4, n: n }, g)) {
+        return Joins { ...js, left: 0 };
+      }
+    }
+  }
+  return Joins { ...js, left: left };
+}
+
+// Whether a value of `s` matches the glyph `g`.
+function seq_holds(b: [u8], s: Seq, g: i32): boolean {
+  for k in 0..s.n {
+    if (seq_has(b, s, k, g)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// `js` after the rules of the context subtable `st`, which is of `kind` 5
+// or 6: with none left when a rule has `g`, and with the lookups that the
+// rules apply.
+function context_joins(b: [u8], st: i32, kind: i32, g: i32, js: Joins): Joins {
+  let format = u16_at(b, st);
+  if (format < 1 || format > 3 || first_coverage(b, st, kind, g) >= 0) {
+    return Joins { ...js, left: 0 };
+  }
+  if (format == 3) {
+    return rule_joins(b, st, kind, st + 2, g, js);
+  }
+  let sets = st + 6 + (if (format == 1) { 0 } else if (kind == 5) { 2 } else { 6 });
+  for s in 0..u16_at(b, sets - 2) {
+    let offset = u16_at(b, sets + 2 * s);
+    js = Joins { ...js, left: js.left - 1 };
+    if (offset != 0) {
+      js = rules_joins(b, st, kind, st + offset, g, js);
+    }
+    if (js.left <= 0) {
+      break;
+    }
+  }
+  return js;
+}
+
+// `js` after the rules of the set at `set` of the context subtable `st`.
+function rules_joins(b: [u8], st: i32, kind: i32, set: i32, g: i32, js: Joins): Joins {
+  let format = u16_at(b, st);
+  for k in 0..rule_count(b, set, format) {
+    js = rule_joins(b, st, kind, rule_at(b, st, set, format, k), g, js);
+    if (js.left <= 0) {
+      break;
+    }
+  }
+  return js;
+}
+
+// `js` after the rule at `at` of the context subtable `st`.
+function rule_joins(b: [u8], st: i32, kind: i32, at: i32, g: i32, js: Joins): Joins {
+  let format = u16_at(b, st);
+  let chain = kind - 5;
+  let values = format - 1;
+  let nb = chain * u16_at(b, at);
+  let input_count = at + chain * (2 + 2 * nb);
+  let input = input_count + first_input(chain, format);
+  let n = u16_at(b, input_count) - 1;
+  let end = input + 2 * n;
+  let na = chain * u16_at(b, end);
+  let records = end + chain * (4 + 2 * na);
+  let count = u16_at(b, if (chain == 1) { records - 2 } else { at + 2 });
+  let left = js.left - 1 - nb - n.max(0) - na - count;
+  if (left <= 0 || seq_holds(b, Seq { kind: values, table: rule_table(b, st, format, 4), at: at + 2, n: nb }, g) || seq_holds(b, Seq { kind: values, table: rule_table(b, st, format, 4 + 2 * chain), at: input, n: n }, g) || seq_holds(b, Seq { kind: values, table: rule_table(b, st, format, 8), at: end + 2, n: na }, g)) {
+    return Joins { ...js, left: 0 };
+  }
+  let more = js.more;
+  for r in 0..count {
+    let li = u16_at(b, records + 4 * r + 2);
+    if (!more.contains(li)) {
+      more = more.append(li);
+    }
+  }
+  return Joins { left: left, more: more };
 }
 
 // Cache a lookup and its first-glyph coverage for use across text runs.

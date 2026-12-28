@@ -65,7 +65,7 @@ function branch_on(cond: i32): ssa.STerm { return ssa.STerm { kind_tag: 3, value
 function call_inst(value: i32, callee: string, args: i32[]): ssa.SInst {
     return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: value, args: args, imm: 0, str: callee, counted: false };
 }
-function contract(name: string, params: typeinfo.Type[], modes: i32[], result: typeinfo.Type): ssasem.Contract {
+function contract(name: string, params: typeinfo.Type[], modes: passing.Mode[], result: typeinfo.Type): ssasem.Contract {
     return ssasem.Contract { name: name, params: params, modes: modes, result: result };
 }
 function ret(value: i32): ssa.STerm { return ssa.STerm { kind_tag: 1, value: value, cond: 0, target: 0, t: 0, f: 0, targets: [] }; }
@@ -210,7 +210,7 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 		{"append-range-bound-type", semanticAppendRange + "types = types.with(2, st); params = params.with(2, st);", "append range bound type"},
 		{"byte-view", semanticByteView, ""},
 		{"byte-view-string-view", semanticByteView + "types = [view, bv]; params = [view];", ""},
-		{"byte-view-call", semanticByteView + `calls = [contract("lend", [st], [2], bv)]; anchors = [ssasem.Anchor { name: "lend", params: [0] }]; graph = change(graph, 1, call_inst(1, "lend", [0]));`, ""},
+		{"byte-view-call", semanticByteView + `calls = [contract("lend", [st], [passing.Borrow], bv)]; anchors = [ssasem.Anchor { name: "lend", params: [0] }]; graph = change(graph, 1, call_inst(1, "lend", [0]));`, ""},
 		{"byte-view-literal", semanticByteView + `params = []; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 0, args: [], imm: 0, str: "hello", counted: false });`, ""},
 		{"byte-view-local-source", semanticByteView + `params = []; calls = [contract("source", [], [], st)]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, call_inst(0, "source", []));`, ""},
 		{"array-view-local-source", semanticByteView + `let owned: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: false }); params = []; types = [owned, bv]; graph = ssa.SFunc { ...graph, nparams: 0 }; graph = change(graph, 0, inst(ssasem.array_new(), 0, [], 0)); graph = change(graph, 1, inst(ssasem.array_lend(), 1, [0], 0));`, ""},
@@ -253,14 +253,14 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 		{"string-concat-type", `graph = change(graph, 9, ssa.semantic_binary(9, [4, 4], 0, ast.OP_ADD));`, "binary operator contract"},
 		{"physical-allocation", "graph = change(graph, 6, inst(14, 6, [5], 0));", "unsupported semantic operation"},
 		{"physical-load", "graph = change(graph, 4, inst(15, 4, [3, 1], 32));", "unsupported semantic operation"},
-		{"call", `calls = [contract("g", [sa], [2], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, ""},
-		{"call-argument-type", `calls = [contract("g", [ia], [3], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call argument type"},
-		{"call-arity", `calls = [contract("g", [sa, i32t], [2, 1], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call arity"},
-		{"call-result-type", `calls = [contract("g", [sa], [2], ia)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call result type"},
+		{"call", `calls = [contract("g", [sa], [passing.Borrow], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, ""},
+		{"call-argument-type", `calls = [contract("g", [ia], [passing.Counted], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call argument type"},
+		{"call-arity", `calls = [contract("g", [sa, i32t], [passing.Borrow, passing.Value], st)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call arity"},
+		{"call-result-type", `calls = [contract("g", [sa], [passing.Borrow], ia)]; graph = change(graph, 5, call_inst(5, "g", [3]));`, "call result type"},
 		{"missing-call-contract", `graph = change(graph, 5, call_inst(5, "g", [3]));`, "missing call contract"},
-		{"duplicate-call-contract", `calls = [contract("g", [sa], [2], st), contract("g", [], [], st)];`, "duplicate call contract"},
+		{"duplicate-call-contract", `calls = [contract("g", [sa], [passing.Borrow], st), contract("g", [], [], st)];`, "duplicate call contract"},
 		{"call-contract-modes", `calls = [contract("g", [sa], [], st)];`, "call contract mode dimensions"},
-		{"call-contract-unresolved", `calls = [contract("g", [typeinfo.unchecked()], [2], st)];`, "unresolved call parameter type"},
+		{"call-contract-unresolved", `calls = [contract("g", [typeinfo.unchecked()], [passing.Borrow], st)];`, "unresolved call parameter type"},
 	}
 	base = append(base, semanticRecordCases()...)
 	return append(base, semanticEnumCases()...)
@@ -268,7 +268,7 @@ graph = ssa.SFunc { ...graph, blocks: blocks };
 
 func semanticSource(indices []int) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ast\";\n")
+	source.WriteString("import \"./passing\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers)
 	main.WriteString("function main(): i32 { if (type_checks() != 0) { return 90; }\n")
 	for _, i := range indices {

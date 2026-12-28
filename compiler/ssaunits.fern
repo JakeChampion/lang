@@ -13,19 +13,8 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./optbisect";
+import "./passing";
 import "std/string";
-
-pub function value_mode(): i32 {
-  return ssasem.value_mode();
-}
-
-pub function borrow_mode(): i32 {
-  return ssasem.borrow_mode();
-}
-
-pub function counted_mode(): i32 {
-  return ssasem.counted_mode();
-}
 
 pub function retain_unit(): i32 {
   return 1;
@@ -55,7 +44,7 @@ pub struct Supply { value: i32, slot: i32, mode: i32 }
 
 pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops: i32[], hand_roots: i32[], hand_fields: i32[] }
 
-pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: i32[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[], lenders: ssasem.Lenders, lent: i32 }
+pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: passing.Mode[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[], lenders: ssasem.Lenders, lent: i32 }
 
 // The counted units of the replay. `log` has each value whose flag changed
 // since the row was clear, so a flag that is set has its value in `log`.
@@ -497,13 +486,13 @@ function unit_shape(t: typeinfo.Type, f: ssasem.Func, lookup: boolean): boolean 
   return false;
 }
 
-function mode_error(params: typeinfo.Type[], modes: i32[]): string {
+function mode_error(params: typeinfo.Type[], modes: passing.Mode[]): string {
   for i in 0..modes.len() {
     if (ssasem.reference(params[i])) {
-      if (modes[i] != borrow_mode() && modes[i] != counted_mode()) {
+      if (modes[i] != passing.Borrow && modes[i] != passing.Counted) {
         return "reference parameter mode";
       }
-    } else if (modes[i] != value_mode()) {
+    } else if (modes[i] != passing.Value) {
       return "scalar parameter mode";
     }
   }
@@ -598,7 +587,7 @@ function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
 
 function closure_body_error(f: ssasem.Func, ins: ssa.SInst): string {
   let c = f.calls.list[f.calls.find(ins.str)];
-  if (c.modes.len() > 0 && c.modes[0] == counted_mode()) {
+  if (c.modes.len() > 0 && c.modes[0] == passing.Counted) {
     return "function value consumes its environment";
   }
   return "";
@@ -618,7 +607,7 @@ function function_ops_error(f: ssasem.Func): string {
   return "";
 }
 
-function contract_error(f: ssasem.Func, modes: i32[], view: SchemaView): string {
+function contract_error(f: ssasem.Func, modes: passing.Mode[], view: SchemaView): string {
   if (modes.len() != f.params.len()) {
     return "parameter mode dimensions";
   }
@@ -701,14 +690,14 @@ function literals(f: ssasem.Func, consts: string[]): boolean[] {
   return out;
 }
 
-function owned_values(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], consts: string[], a: ssasem.Analysis): boolean[] {
+function owned_values(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], consts: string[], a: ssasem.Analysis): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   let cells = ssasem.cell_borrows(f);
   for b in f.graph.blocks {
     for ins in b.insts {
       let owns = false;
       if (ins.kind_tag == ssa.PARAM) {
-        owns = modes[ins.imm] == counted_mode() && ssasem.counted(f, f.values[ins.result]);
+        owns = modes[ins.imm] == passing.Counted && ssasem.counted(f, f.values[ins.result]);
       }
       if (ins.kind_tag != ssa.PHI && fresh_unit(ins.kind_tag)) {
         owns = ssasem.counted(f, f.values[ins.result]) && !(ins.kind_tag == ssasem.cell_get() && ssasem.cell_borrowed(cells, ins.result)) && ssasem.lent_of(a, ins.result) < 0;
@@ -1145,7 +1134,7 @@ function call_supplied(f: ssasem.Func, ins: ssa.SInst): boolean[] {
   let c = f.calls.list[f.calls.find(ins.str)];
   let out: boolean[] = [];
   for i in 0..ins.args.len() {
-    out = out.append(c.modes[i] == counted_mode() && ssasem.counted(f, f.values[ins.args[i]]));
+    out = out.append(c.modes[i] == passing.Counted && ssasem.counted(f, f.values[ins.args[i]]));
   }
   return out;
 }
@@ -1971,7 +1960,7 @@ function reads_view(f: ssasem.Func, ins: ssa.SInst, at: i32, lent: boolean, arra
     }
     if (k == ssasem.call()) {
       let modes = ssasem.callee_modes(f, ins);
-      return at < modes.len() && modes[at] == borrow_mode();
+      return at < modes.len() && modes[at] == passing.Borrow;
     }
     return false;
   }
@@ -3404,11 +3393,11 @@ function insert_sorted(own xs: i32[], v: i32): i32[] {
   return xs.with(i, v);
 }
 
-pub function plan(f: ssasem.Func, modes: i32[], view: SchemaView): Plan {
+pub function plan(f: ssasem.Func, modes: passing.Mode[], view: SchemaView): Plan {
   return plan_analyzed(f, modes, ssasem.analyze(f), view);
 }
 
-pub function plan_analyzed(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, view: SchemaView): Plan {
+pub function plan_analyzed(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.Analysis, view: SchemaView): Plan {
   return plan_held(f, modes, semantic, view, __alloc_bool(f.graph.nvals));
 }
 
@@ -3466,7 +3455,7 @@ function grown_params(f: ssasem.Func, p: Plan, grows: GrowTable, ins: ssa.SInst)
   let modes = ssasem.callee_modes(f, ins);
   for i in 0..ins.args.len() {
     let v = ins.args[i];
-    if (i < modes.len() && modes[i] == borrow_mode() && occurrences(ins.args, v) == 1 && handed_array(f, p, v) && grows_buffer(grows, ins.str, i) && !lends_view_of(f, p.unit_analysis, ins.args, v)) {
+    if (i < modes.len() && modes[i] == passing.Borrow && occurrences(ins.args, v) == 1 && handed_array(f, p, v) && grows_buffer(grows, ins.str, i) && !lends_view_of(f, p.unit_analysis, ins.args, v)) {
       out = out.append(v);
     }
   }
@@ -3485,7 +3474,7 @@ function forced_of(p: Plan, f: ssasem.Func): boolean[] {
 }
 
 // plan_held plans with the element reads in forced counted as holds.
-pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, view: SchemaView, forced: boolean[]): Plan {
+pub function plan_held(f: ssasem.Func, modes: passing.Mode[], semantic: ssasem.Analysis, view: SchemaView, forced: boolean[]): Plan {
   if (!semantic.ok) {
     return bad(semantic.why);
   }
@@ -3744,7 +3733,7 @@ function sole_result(f: ssasem.Func, p: Plan, fresh: FreshRows, loans: LoanRows)
     return -1;
   }
   for k in 0..f.graph.nparams {
-    if (typeinfo.is_array(f.values[k]) && p.modes[k] == counted_mode() && returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, k, lent, p.owned))) {
+    if (typeinfo.is_array(f.values[k]) && p.modes[k] == passing.Counted && returns_sole(f, sole_boxes(f, p.steps, p.constants, fresh, loans, k, lent, p.owned))) {
       return k;
     }
   }
@@ -4101,7 +4090,7 @@ function param_use(f: ssasem.Func, index: util.NameIndex, u: ParamUse, ins: ssa.
   if (ins.kind_tag == ssasem.call()) {
     let modes = ssasem.callee_modes(f, ins);
     let callee = index.find(ins.str);
-    if (callee >= 0 && k < modes.len() && modes[k] == borrow_mode()) {
+    if (callee >= 0 && k < modes.len() && modes[k] == passing.Borrow) {
       return ParamUse { ...u, callees: u.callees.append(callee), args: u.args.append(k) };
     }
   }
@@ -4277,7 +4266,7 @@ struct LendWalk { source: i32, values: i32[], slots: i32[] }
 // the static boxes; when it is empty, the plan checks them
 // (`lends_unowned`). undecided marks the functions whose lending is not
 // known yet.
-function lend_walk(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], t: ssasem.Lenders, undecided: boolean[], statics: boolean[]): LendWalk {
+function lend_walk(f: ssasem.Func, modes: passing.Mode[], defs: ssa.SInst[], t: ssasem.Lenders, undecided: boolean[], statics: boolean[]): LendWalk {
   let seen = __alloc_bool(f.graph.nvals);
   let work: i32[] = [];
   for b in f.graph.blocks {
@@ -4340,8 +4329,8 @@ function lend_walk(f: ssasem.Func, modes: i32[], defs: ssa.SInst[], t: ssasem.Le
   return LendWalk { source: source, values: values, slots: slots };
 }
 
-function lent_source(modes: i32[], param: ssa.SInst): i32 {
-  if (param.imm < modes.len() && modes[param.imm] == borrow_mode()) {
+function lent_source(modes: passing.Mode[], param: ssa.SInst): i32 {
+  if (param.imm < modes.len() && modes[param.imm] == passing.Borrow) {
     return param.imm;
   }
   return lend_none();
@@ -4366,7 +4355,7 @@ function with_slots(own slots: i32[], more: i32[]): i32[] {
 // returns is a part of one borrowed parameter or a constant, and each call
 // on the way lends. open marks the functions that can lend: their
 // callers are all in the module and call them directly.
-pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: i32[][], open: boolean[], views: SchemaView[]): ssasem.Lenders {
+pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: passing.Mode[][], open: boolean[], views: SchemaView[]): ssasem.Lenders {
   let t = ssasem.Lenders { rows: util.name_index(keys), params: util.minus_ones(funcs.len()), slots: util.empty_i32_lists(funcs.len()) };
   let none: ssa.SInst[] = [];
   let defs: ssa.SInst[][] = [];
@@ -4408,7 +4397,7 @@ pub function lend_rows(keys: string[], funcs: ssasem.Func[], modes: i32[][], ope
 // Whether a function may lend its result by its signature: the result is a
 // counted value with no view, and a parameter that the frame borrows can
 // hold it.
-pub function may_lend(f: ssasem.Func, modes: i32[]): boolean {
+pub function may_lend(f: ssasem.Func, modes: passing.Mode[]): boolean {
   if (!ssasem.counted(f, f.result) || ssasem.holds_view(f, f.result) || ssasem.is_map(f.result) || modes.len() != f.params.len()) {
     return false;
   }
@@ -4419,7 +4408,7 @@ pub function may_lend(f: ssasem.Func, modes: i32[]): boolean {
     return false;
   }
   for i in 0..modes.len() {
-    if (modes[i] == borrow_mode() && ssasem.counted(f, f.params[i])) {
+    if (modes[i] == passing.Borrow && ssasem.counted(f, f.params[i])) {
       return true;
     }
   }
@@ -5098,15 +5087,15 @@ function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned:
   return BlockProgress { why: "", count: count, units: units_at(u, 0) };
 }
 
-pub function verify(f: ssasem.Func, modes: i32[], p: Plan): string {
+pub function verify(f: ssasem.Func, modes: passing.Mode[], p: Plan): string {
   return verify_analyzed(f, modes, p, ssasem.analyze(f), true);
 }
 
-pub function verify_planned(f: ssasem.Func, modes: i32[], p: Plan): string {
+pub function verify_planned(f: ssasem.Func, modes: passing.Mode[], p: Plan): string {
   return verify_analyzed(f, modes, p, p.analysis, false);
 }
 
-function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem.Analysis, whole: boolean): string {
+function verify_analyzed(f: ssasem.Func, modes: passing.Mode[], p: Plan, semantic: ssasem.Analysis, whole: boolean): string {
   if (!p.ok || p.why != "") {
     return "missing successful unit plan";
   }
@@ -5131,7 +5120,7 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
     return why;
   }
   let owned = p.owned;
-  if (whole || !util.same_i32s(modes, p.modes)) {
+  if (whole || modes != p.modes) {
     let base = owned_values(f, modes, defs, p.constants, analysis);
     analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, base, defs) };
     let units = units_of(f, base, analysis, defs, supply_table(f), forced_of(p, f), p.constants);
@@ -7036,9 +7025,9 @@ function call_root(f: ssasem.Func, step: Step, state: i32[], roots: boolean[], i
   return root;
 }
 
-function lent_last(f: ssasem.Func, step: Step, modes: i32[], ins: ssa.SInst, i: i32): boolean {
+function lent_last(f: ssasem.Func, step: Step, modes: passing.Mode[], ins: ssa.SInst, i: i32): boolean {
   let a = ins.args[i];
-  if (i >= modes.len() || modes[i] != borrow_mode() || occurrences(ins.args, a) != 1) {
+  if (i >= modes.len() || modes[i] != passing.Borrow || occurrences(ins.args, a) != 1) {
     return false;
   }
   if (a < f.graph.nparams) {

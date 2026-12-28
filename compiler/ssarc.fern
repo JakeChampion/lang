@@ -22,6 +22,7 @@ import "./semscalarreturn";
 import "./rtbytecopy";
 import "./rcsigs";
 import "./sysreg";
+import "./passing";
 import "std/string";
 import "std/option";
 
@@ -544,7 +545,7 @@ function bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.Step, ins:
   for i in 0..ins.args.len().min(modes.len()) {
     let v = ins.args[i];
     let last = util.index_of_i32(step.drops, v) >= 0 && ssaunits.occurrences(ins.args, v) == 1 && !ssaunits.lends_view_of(f, a, ins.args, v);
-    if (modes[i] == ssaunits.borrow_mode() && !last) {
+    if (modes[i] == passing.Borrow && !last) {
       let handed = i < step.hand_roots.len() && step.hand_roots[i] >= 0;
       if (bracketable(f.values[v]) && !handed && ssaunits.grows_buffer(grows, ins.str, i) && util.index_of_i32(out.arrays, v) < 0) {
         out = Held { ...out, arrays: out.arrays.append(v) };
@@ -573,7 +574,7 @@ function dispatch_bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.S
     let v = ins.args[i];
     let linked = v < links.len() && links[v] >= 0;
     let last = util.index_of_i32(step.drops, v) >= 0 && ssaunits.occurrences(ins.args, v) == 1 && !linked && !ssaunits.lends_view_of(f, a, ins.args, v);
-    if (i < modes.len() && modes[i] == ssaunits.borrow_mode() && !last && whole_bracketable(f.values[v]) && ssaunits.grows_buffer(grows, name, i)
+    if (i < modes.len() && modes[i] == passing.Borrow && !last && whole_bracketable(f.values[v]) && ssaunits.grows_buffer(grows, name, i)
       && util.index_of_i32(out.arrays, v) < 0) {
       out = Held { ...out, arrays: out.arrays.append(v) };
     }
@@ -581,16 +582,16 @@ function dispatch_bracketed(f: ssasem.Func, a: ssasem.Analysis, step: ssaunits.S
   return out;
 }
 
-function dispatch_modes(f: ssasem.Func, ins: ssa.SInst, first: i32): i32[] {
+function dispatch_modes(f: ssasem.Func, ins: ssa.SInst, first: i32): passing.Mode[] {
   if (first == 0) {
     return ssasem.callee_modes(f, ins);
   }
-  let out: i32[] = [ssaunits.borrow_mode()];
+  let out: passing.Mode[] = [passing.Borrow];
   for i in 1..ins.args.len() {
     if (ssasem.func_param_own(f.values[ins.args[0]], i - 1)) {
-      out = out.append(ssaunits.counted_mode());
+      out = out.append(passing.Counted);
     } else {
-      out = out.append(ssaunits.borrow_mode());
+      out = out.append(passing.Borrow);
     }
   }
   return out;
@@ -3562,7 +3563,7 @@ function key_closure(k: typeinfo.Type, which: string, nparams: i32, contracts: s
   };
   let at = ssasem.find_contract(contracts, callee);
   for p in 1..nparams {
-    if (at >= 0 && p - 1 < contracts.list[at].modes.len() && contracts.list[at].modes[p - 1] == ssasem.counted_mode()) {
+    if (at >= 0 && p - 1 < contracts.list[at].modes.len() && contracts.list[at].modes[p - 1] == passing.Counted) {
       r = helper(r, p, "__fern_rc_inc");
     }
   }
@@ -4637,7 +4638,7 @@ function types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
   return "";
 }
 
-function validate(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, view: ssaunits.SchemaView): string {
+function validate(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, view: ssaunits.SchemaView): string {
   let why = "";
   if (ssadeps.verifying(p.analysis.facts)) {
     why = ssaunits.verify_planned(f, modes, p);
@@ -7239,7 +7240,7 @@ function proven_write(p: ssaunits.Plan, ins: ssa.SInst): boolean {
   return ins.imm == 1 || p.checked_writes[ins.result];
 }
 
-function in_place_maps(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, idx: i32[][], links: i32[], pure: util.NameIndex, no_reuse: boolean): boolean[] {
+function in_place_maps(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, idx: i32[][], links: i32[], pure: util.NameIndex, no_reuse: boolean): boolean[] {
   let out = __alloc_bool(f.graph.nvals);
   if (no_reuse) {
     return out;
@@ -7262,7 +7263,7 @@ function array_reuse_candidate(ins: ssa.SInst): boolean {
   return ins.kind_tag == ssasem.call() && (ins.str == "__scale_f64" || ins.str.starts_with("__arrm_map__"));
 }
 
-function in_place_array(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): boolean {
+function in_place_array(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): boolean {
   if (ins.str == "__scale_f64") {
     return scale_reason(f, p, step, links, ins) == semarrayreport.scale_storage_guarded_reuse();
   }
@@ -7292,7 +7293,7 @@ function scale_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, lin
   return semarrayreport.scale_storage_guarded_reuse();
 }
 
-function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: i32[], step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): i32 {
+function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: passing.Mode[], step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): i32 {
   if (ins.args.len() != 2) {
     return semarrayreport.storage_shape_unsupported();
   }
@@ -7332,7 +7333,7 @@ function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex)
   return semarrayreport.storage_guarded_reuse();
 }
 
-pub function map_report(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, pure: util.NameIndex): semarrayreport.Site[] {
+pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, pure: util.NameIndex): semarrayreport.Site[] {
   let out: semarrayreport.Site[] = [];
   let idx = ssaunits.step_index(p);
   let planned = ssaunits.with_reuse(f, p, idx, ssasem.dominators(f, p.analysis));
@@ -7512,9 +7513,9 @@ function same_wide_array(a: typeinfo.Type, b: typeinfo.Type): boolean {
   return false;
 }
 
-function consumed_param(defs: ssa.SInst[], modes: i32[], v: i32): boolean {
+function consumed_param(defs: ssa.SInst[], modes: passing.Mode[], v: i32): boolean {
   let d = defs[v];
-  return d.result == v && d.kind_tag == ssa.PARAM && d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == ssaunits.counted_mode();
+  return d.result == v && d.kind_tag == ssa.PARAM && d.imm >= 0 && d.imm < modes.len() && modes[d.imm] == passing.Counted;
 }
 
 function supplied(step: ssaunits.Step, v: i32): boolean {
@@ -9868,7 +9869,7 @@ function place_views(own r: irtables.LowerState): irtables.LowerState {
   return irtables.LowerState { ...r, ops: ops, n_locals: next };
 }
 
-function build_lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
+function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): irtables.LowerState {
   f = with_env_drops(f);
   let steps = ssaunits.step_index(p);
   let dom = ssasem.dominators(f, p.analysis);
@@ -9948,6 +9949,6 @@ function located_return(r: irtables.LowerState, block: i32): ir.Op {
   return ir.Op { ...ir.op_return(), source: sourcepos.pack(r.source_positions.terms[block]) };
 }
 
-pub function lower(f: ssasem.Func, modes: i32[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
+pub function lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, structs: irtables.StructTab, grows: ssaunits.GrowTable, pure: util.NameIndex, view: ssaunits.SchemaView, susp: suspend.Set, sw: ssaunits.ReuseSwitches): Result[Option[irtables.Lowered], irtables.LowerState] {
   return irtables.lower_outcome(build_lower(f, modes, p, structs, grows, pure, view, susp, sw));
 }

@@ -24,6 +24,10 @@ an earlier one.
 | physical lowering | `ssarc.fern` | the graph, the modes, the plan | stack IR with retains, releases, reuse tokens, takes, steals and grow brackets |
 | certifier | `rccertify.fern` (through `irverifygate.fern`, memo in `rcmemo.fern`) | the lowered ops, lifted back to SSA | a clean report, or a refusal naming the unit that is leaked or over-spent |
 
+The parameter modes are the enum `passing.Mode` (`passing.fern`): `Value`,
+`Borrow` or `Counted`. Every stage and the certifier use this type, so a number
+is not a mode. The dumps and the census print a mode as the digit 1, 2 or 3.
+
 Before inlining, `semunroll.fern` replaces a counted loop with straight-line
 code. The blocks from the header to the test, and the blocks of the body, must
 each run straight through. A branch on a constant counts as a jump. The loop

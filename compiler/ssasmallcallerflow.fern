@@ -6,6 +6,7 @@ import "./ssaconstructorbound" as constructor;
 import "./typeinfo";
 import "./ssasem";
 import "./util";
+import "./passing";
 
 pub struct Value { kind: i32, identity: i32 }
 
@@ -43,7 +44,7 @@ function parameters(c: ssasem.Contract): boolean {
   }
   let i = 0;
   for p in c.params {
-    if (!typeinfo.is_exact_i32(p) || c.modes[i] != 1) {
+    if (!typeinfo.is_exact_i32(p) || c.modes[i] != passing.Value) {
       return false;
     }
     i += 1;

@@ -3,6 +3,7 @@ import "../semlower";
 import "../ircore";
 import "../ssasem";
 import "../typeinfo";
+import "../passing";
 
 function require(ok: boolean, id: i32): void {
   if (!ok) {
@@ -30,23 +31,23 @@ function row(sub: ircore.Sub, name: string): ssasem.Contract {
 
 function check(sub: ircore.Sub): void {
   let take = row(sub, "extract");
-  require(take.params.len() == 1 && take.modes.len() == 1 && take.modes[0] == 3, 2);
+  require(take.params.len() == 1 && take.modes.len() == 1 && take.modes[0] == passing.Counted, 2);
   require(nominal(take.params[0], "Parent") && nominal(take.result, "Leaf"), 3);
   let replacement = row(sub, "replace");
   require(replacement.params.len() == 2 && replacement.modes.len() == 2, 4);
-  require(replacement.modes[0] == 3 && replacement.modes[1] == 3, 5);
+  require(replacement.modes[0] == passing.Counted && replacement.modes[1] == passing.Counted, 5);
   require(nominal(replacement.params[0], "Parent") && nominal(replacement.params[1], "Leaf") && nominal(replacement.result, "Parent"), 6);
   let read = row(sub, "read");
-  require(read.params.len() == 1 && read.modes.len() == 1 && read.modes[0] == 2, 7);
+  require(read.params.len() == 1 && read.modes.len() == 1 && read.modes[0] == passing.Borrow, 7);
   if let typeinfo.TypeI32(n) = read.result {
     require(n.width == 32 && !n.unsigned && !n.is_char && !n.polymorphic, 8);
   } else {
     exit(9);
   }
   let scalar = row(sub, "read_scalar");
-  require(scalar.params.len() == 1 && scalar.modes.len() == 1 && scalar.modes[0] == 1, 17);
+  require(scalar.params.len() == 1 && scalar.modes.len() == 1 && scalar.modes[0] == passing.Value, 17);
   let boxed = row(sub, "read_box");
-  require(boxed.params.len() == 1 && boxed.modes.len() == 1 && boxed.modes[0] == 2, 10);
+  require(boxed.params.len() == 1 && boxed.modes.len() == 1 && boxed.modes[0] == passing.Borrow, 10);
   if let typeinfo.TypeStruct(b) = boxed.params[0] {
     require(b.name == "Box__i64" && b.args.len() == 0, 11);
     if let typeinfo.TypeI32(n) = boxed.result {

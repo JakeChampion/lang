@@ -41,7 +41,7 @@ function drops(s: ssaunits.Step, expected: i32[]): boolean {
 
 const unitDuplicate = `
 let stored: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, sa] });
-params = [sa]; types = [sa, stored]; result = types[1]; modes = [3];
+params = [sa]; types = [sa, stored]; result = types[1]; modes = [passing.Counted];
 graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.tuple_new(), 1, [0, 0], 0)], term: ret(1) }
 ] };
@@ -50,8 +50,8 @@ graph = ssa.SFunc { name: "duplicate", nparams: 1, nvals: 2, entry: 7, takes_env
 const unitByteViewHandback = `
 let byte: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
 let bv: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: byte, view: true });
-types = [st, i32t, i32t, view, st, bv]; params = [st]; result = bv; modes = [2];
-calls = [contract("borrow_bytes", [st], [2], bv)];
+types = [st, i32t, i32t, view, st, bv]; params = [st]; result = bv; modes = [passing.Borrow];
+calls = [contract("borrow_bytes", [st], [passing.Borrow], bv)];
 anchors = [ssasem.Anchor { name: "borrow_bytes", params: [0] }];
 graph = ssa.SFunc { name: "return_byte_view", nparams: 1, nvals: 6, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 0), inst(1, 2, [], 3),
@@ -60,7 +60,7 @@ graph = ssa.SFunc { name: "return_byte_view", nparams: 1, nvals: 6, entry: 7, ta
 `
 
 const unitLoop = `
-params = [sa, bt]; types = [sa, bt, sa]; result = sa; modes = [3, 1];
+params = [sa, bt]; types = [sa, bt, sa]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "loop", nparams: 2, nvals: 3, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(2) },
     ssa.SBlock { id: 27, preds: [17], insts: [], term: br(17) },
@@ -70,16 +70,16 @@ graph = ssa.SFunc { name: "loop", nparams: 2, nvals: 3, entry: 7, takes_env: fal
 `
 
 const unitCall = `
-let callee: ssasem.Contract = contract("g", [sa, sa], [2, 3], sa);
+let callee: ssasem.Contract = contract("g", [sa, sa], [passing.Borrow, passing.Counted], sa);
 calls = [callee];
-params = [sa, sa]; types = [sa, sa, sa, sa]; result = sa; modes = [3, 3];
+params = [sa, sa]; types = [sa, sa, sa, sa]; result = sa; modes = [passing.Counted, passing.Counted];
 graph = ssa.SFunc { name: "call", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), call_inst(2, "g", [0, 1]), call_inst(3, "g", [0, 0])], term: ret(3) }
 ] };
 `
 
 const unitString = `
-params = [st]; types = [st, st, st]; result = st; modes = [2];
+params = [st]; types = [st, st, st]; result = st; modes = [passing.Borrow];
 graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: 5, result: 1, args: [], imm: 0, str: "a", counted: false }, ssa.semantic_binary(2, [0, 1], 0, ast.OP_ADD)], term: ret(0) }
 ] };
@@ -87,37 +87,37 @@ graph = ssa.SFunc { name: "concat", nparams: 1, nvals: 3, entry: 7, takes_env: f
 
 const unitHeld = `
 let pt: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [sa, st] });
-params = [sa, st, i32t]; types = [sa, st, i32t, st, sa, pt]; result = pt; modes = [3, 3, 1];
+params = [sa, st, i32t]; types = [sa, st, i32t, st, sa, pt]; result = pt; modes = [passing.Counted, passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "held", nparams: 3, nvals: 6, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2), inst(ssasem.array_get(), 3, [0, 2], 0), inst(ssasem.with(), 4, [0, 2, 1], 0), inst(ssasem.tuple_new(), 5, [4, 3], 0)], term: ret(5) }
 ] };
 `
 
 const unitHeldDies = `
-params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [3, 1];
+params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "dies", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), inst(ssasem.with(), 3, [0, 1, 2], 0)], term: ret(3) }
 ] };
 `
 
 const unitLentOwner = `
-calls = [contract("g", [st, sa], [2, 3], sa)];
-params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [3, 1];
+calls = [contract("g", [st, sa], [passing.Borrow, passing.Counted], sa)];
+params = [sa, i32t]; types = [sa, i32t, st, sa]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "lent", nparams: 2, nvals: 4, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), call_inst(3, "g", [2, 0])], term: ret(3) }
 ] };
 `
 
 const unitLentOwnerKept = `
-calls = [contract("g", [st, sa], [2, 3], sa)];
-params = [sa, i32t]; types = [sa, i32t, st, sa, st]; result = sa; modes = [3, 1];
+calls = [contract("g", [st, sa], [passing.Borrow, passing.Counted], sa)];
+params = [sa, i32t]; types = [sa, i32t, st, sa, st]; result = sa; modes = [passing.Counted, passing.Value];
 graph = ssa.SFunc { name: "lentkept", nparams: 2, nvals: 5, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(ssasem.array_get(), 2, [0, 1], 0), call_inst(3, "g", [2, 0]), inst(ssasem.array_get(), 4, [0, 1], 0)], term: ret(3) }
 ] };
 `
 
 const unitLentPhi = `
-params = [pair, st, bt]; types = [pair, st, bt, st, st]; result = st; modes = [2, 2, 1];
+params = [pair, st, bt]; types = [pair, st, bt, st, st]; result = st; modes = [passing.Borrow, passing.Borrow, passing.Value];
 graph = ssa.SFunc { name: "lentphi", nparams: 3, nvals: 5, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 37, preds: [17], insts: [], term: ret(3) },
     ssa.SBlock { id: 27, preds: [17], insts: [inst(ssasem.tuple_get(), 4, [0], 0)], term: br(17) },
@@ -129,7 +129,7 @@ graph = ssa.SFunc { name: "lentphi", nparams: 3, nvals: 5, entry: 7, takes_env: 
 type unitCase struct{ name, setup, check, mutate, want string }
 
 const unitSameDestination = `
-params = [bt, st]; types = [bt, st, st]; result = st; modes = [1, 3];
+params = [bt, st]; types = [bt, st, st]; result = st; modes = [passing.Value, passing.Counted];
 graph = ssa.SFunc { name: "same_destination", nparams: 2, nvals: 3, entry: 7, takes_env: false, blocks: [
     ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1)], term: ssa.STerm { ...branch(), t: 17, f: 17 } },
     ssa.SBlock { id: 17, preds: [7], insts: [inst(8, 2, [1], 0)], term: ret(2) }
@@ -157,7 +157,7 @@ let created = find(p, 7, 6, 0 - 1);
 if (!supply(created, 0, 5, 0, ssaunits.retain_unit()) || !drops(created, [6])) { return 12; }
 if (!drops(find(p, 7, 9, 0 - 1), [8])) { return 13; }
 `, "", ""},
-		{"borrowed-root", "modes = [2, 1];", `
+		{"borrowed-root", "modes = [passing.Borrow, passing.Value];", `
 let r = find(p, 7, ssaunits.return_point(), 0 - 1);
 if (!supply(r, 0, 5, 0, ssaunits.retain_unit()) || !drops(r, [])) { return 14; }
 `, "", ""},
@@ -166,11 +166,11 @@ let s = find(p, 7, 1, 0 - 1);
 if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.move_unit()) || !drops(s, [])) { return 15; }
 if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 1, 0, ssaunits.move_unit())) { return 16; }
 `, "", ""},
-		{"borrowed-store", unitDuplicate + "modes = [2];", `
+		{"borrowed-store", unitDuplicate + "modes = [passing.Borrow];", `
 let s = find(p, 7, 1, 0 - 1);
 if (!supply(s, 0, 0, 0, ssaunits.retain_unit()) || !supply(s, 1, 0, 1, ssaunits.retain_unit())) { return 17; }
 `, "", ""},
-		{"branch-phis", semanticPhi + "modes = [1, 3, 3];", `
+		{"branch-phis", semanticPhi + "modes = [passing.Value, passing.Counted, passing.Counted];", `
 if (!drops(find(p, 7, ssaunits.edge_point(), 17), [2]) || !drops(find(p, 7, ssaunits.edge_point(), 27), [1])) { return 18; }
 if (!supply(find(p, 17, ssaunits.edge_point(), 37), 0, 1, 0, ssaunits.move_unit())) { return 19; }
 if (!supply(find(p, 27, ssaunits.edge_point(), 37), 0, 2, 0, ssaunits.move_unit())) { return 20; }
@@ -184,7 +184,7 @@ if (p.owned[3] || p.owned[4]) { return 57; }
 if (find(p, 7, ssaunits.edge_point(), 17).supplies.len() != 0 || find(p, 27, ssaunits.edge_point(), 17).supplies.len() != 0) { return 58; }
 if (!supply(find(p, 37, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.retain_unit())) { return 59; }
 `, "", ""},
-		{"counted-projection-phi", unitLentPhi + "modes = [3, 2, 1];", `
+		{"counted-projection-phi", unitLentPhi + "modes = [passing.Counted, passing.Borrow, passing.Value];", `
 if (!p.owned[3] || p.owned[4]) { return 60; }
 if (!supply(find(p, 7, ssaunits.edge_point(), 17), 0, 1, 0, ssaunits.retain_unit())) { return 61; }
 if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_unit())) { return 62; }
@@ -196,7 +196,7 @@ if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_uni
 		{"missing-supply", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, supplies: [] });`, "unit supply arity"},
 		{"wrong-slot", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, slot: 1 }, s.supplies[1]] });`, "unit supply identity or slot"},
 		{"double-move", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
-		{"borrowed-move", unitDuplicate + "modes = [2];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
+		{"borrowed-move", unitDuplicate + "modes = [passing.Borrow];", "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 2 }, s.supplies[1]] });`, "move without counted unit"},
 		{"invalid-mode", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); let a = s.supplies[0]; p = replace(p, ssaunits.Step { ...s, supplies: [ssaunits.Supply { ...a, mode: 0 }, s.supplies[1]] });`, "invalid unit supply mode"},
 		{"premature-parent-drop", "", "", `let s = find(p, 7, 5, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [4] }); let r = find(p, 7, ssaunits.return_point(), 0 - 1); p = replace(p, ssaunits.Step { ...r, drops: [] });`, "borrow outlives container unit"},
 		{"leaked-parent", "", "", `let s = find(p, 7, ssaunits.return_point(), 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "counted unit leaks at return"},
@@ -204,9 +204,9 @@ if (!supply(find(p, 27, ssaunits.edge_point(), 17), 0, 4, 0, ssaunits.retain_uni
 		{"missing-return", unitDuplicate, "", `let steps: ssaunits.Step[] = []; for s in p.steps { if (s.point != ssaunits.return_point()) { steps = steps.append(s); } } p = ssaunits.Plan { ...p, steps: steps };`, "missing or duplicate return step"},
 		{"duplicate-step", unitDuplicate, "", `p = ssaunits.Plan { ...p, steps: p.steps.append(p.steps[0]) };`, "missing or duplicate operation step"},
 		{"extra-step", unitDuplicate, "", `p = ssaunits.Plan { ...p, steps: p.steps.append(ssaunits.Step { block: 999, point: 0, target: 0 - 1, supplies: [], drops: [], hand_roots: [], hand_fields: [] }) };`, "extra unit plan steps"},
-		{"broken-edge-invariant", semanticPhi + "modes = [1, 3, 3];", "", `let s = find(p, 7, ssaunits.edge_point(), 17); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "edge unit invariant mismatch"},
-		{"edge-drops-live-unit", semanticPhi + "modes = [1, 3, 3];", "", `let s = find(p, 7, ssaunits.edge_point(), 17); p = replace(p, ssaunits.Step { ...s, drops: [1, 2] });`, "edge unit invariant mismatch"},
-		{"changed-parameter-contract", unitDuplicate, "", `modes = [2];`, "move without counted unit"},
+		{"broken-edge-invariant", semanticPhi + "modes = [passing.Value, passing.Counted, passing.Counted];", "", `let s = find(p, 7, ssaunits.edge_point(), 17); p = replace(p, ssaunits.Step { ...s, drops: [] });`, "edge unit invariant mismatch"},
+		{"edge-drops-live-unit", semanticPhi + "modes = [passing.Value, passing.Counted, passing.Counted];", "", `let s = find(p, 7, ssaunits.edge_point(), 17); p = replace(p, ssaunits.Step { ...s, drops: [1, 2] });`, "edge unit invariant mismatch"},
+		{"changed-parameter-contract", unitDuplicate, "", `modes = [passing.Borrow];`, "move without counted unit"},
 		{"missing-entry", unitDuplicate, "", `let steps: ssaunits.Step[] = []; for s in p.steps { if (s.point != ssaunits.entry_point()) { steps = steps.append(s); } } p = ssaunits.Plan { ...p, steps: steps };`, "missing or duplicate entry step"},
 		{"invalid-drop-id", unitDuplicate, "", `let s = find(p, 7, 1, 0 - 1); p = replace(p, ssaunits.Step { ...s, drops: [99] });`, "drop value out of range"},
 		{"call-supplies", unitCall, `
@@ -217,15 +217,15 @@ if (second.supplies.len() != 1 || !supply(second, 0, 0, 1, ssaunits.retain_unit(
 if (!supply(find(p, 7, ssaunits.return_point(), 0 - 1), 0, 3, 0, ssaunits.move_unit())) { return 26; }
 `, "", ""},
 		{"call-moves-lent-alias", unitCall, "", `let c = find(p, 7, 3, 0 - 1); let a = c.supplies[0]; p = replace(p, ssaunits.Step { ...c, supplies: [ssaunits.Supply { ...a, mode: 2 }], drops: [] });`, "a lent call operand borrows from a unit moved into the call"},
-		{"call-borrowed-argument", unitCall + "modes = [2, 3];", `
+		{"call-borrowed-argument", unitCall + "modes = [passing.Borrow, passing.Counted];", `
 let second = find(p, 7, 3, 0 - 1);
 if (!supply(second, 0, 0, 1, ssaunits.retain_unit()) || !drops(second, [])) { return 27; }
 `, "", ""},
-		{"changed-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [2, 2], sa)]) };`, "unit supply arity"},
-		{"call-contract-mode", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [1, 3], sa)]) };`, "reference parameter mode"},
+		{"changed-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [passing.Borrow, passing.Borrow], sa)]) };`, "unit supply arity"},
+		{"call-contract-mode", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.calls_of([contract("g", [sa, sa], [passing.Value, passing.Counted], sa)]) };`, "reference parameter mode"},
 		{"dropped-call-contract", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.no_calls() };`, "missing call contract"},
 		{"call-contract-index-length", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.Calls { list: f.calls.list, names: ssasem.no_calls().names } };`, "call contract index"},
-		{"call-contract-index-name", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.Calls { list: f.calls.list, names: ssasem.calls_of([contract("h", [sa, sa], [2, 3], sa)]).names } };`, "call contract index"},
+		{"call-contract-index-name", unitCall, "", `f = ssasem.Func { ...f, calls: ssasem.Calls { list: f.calls.list, names: ssasem.calls_of([contract("h", [sa, sa], [passing.Borrow, passing.Counted], sa)]).names } };`, "call contract index"},
 		{"call-lent-operand-owner", unitLentOwner, `
 if (!p.held[2]) { return 55; }
 let c = find(p, 7, 3, 0 - 1);
@@ -306,7 +306,7 @@ func unitReplayCases() []unitCase {
 
 func unitSource(indices []int, named bool) (string, string) {
 	var source, main, want strings.Builder
-	source.WriteString("import \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
+	source.WriteString("import \"./passing\";\nimport \"./ssa\";\nimport \"./ssasem\";\nimport \"./sourcepos\";\nimport \"./semtypes\";\nimport \"./semrecords\";\nimport \"./typeinfo\";\nimport \"./ssaunits\";\nimport \"./ast\";\n")
 	source.WriteString(semanticHelpers + unitHelpers)
 	main.WriteString("function main(): i32 {\n")
 	if named {
@@ -315,7 +315,7 @@ func unitSource(indices []int, named bool) (string, string) {
 	cases := unitCases()
 	for _, i := range indices {
 		tc := cases[i]
-		fmt.Fprintf(&source, "function unit_case_%d(): i32 {\n%s\nlet modes: i32[] = [3, 1];\n%s\n", i, semanticFixture, tc.setup)
+		fmt.Fprintf(&source, "function unit_case_%d(): i32 {\n%s\nlet modes: passing.Mode[] = [passing.Counted, passing.Value];\n%s\n", i, semanticFixture, tc.setup)
 		source.WriteString(`
 let f = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: anchors, dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: result, records: semrecords.records_of(records), enums: enums, calls: ssasem.calls_of(calls) };
 let p = ssaunits.plan(f, modes, ssaunits.no_view());
@@ -329,16 +329,16 @@ while (hp < p.held.len()) { if (p.held[hp] && p.payloads[hp]) { return 90; } hp 
 			source.WriteString(`
 let bad = ssaunits.plan(f, [], ssaunits.no_view());
 if (bad.ok || bad.steps.len() != 0 || bad.why != "parameter mode dimensions") { return 31; }
-bad = ssaunits.plan(f, [1, 1], ssaunits.no_view());
+bad = ssaunits.plan(f, [passing.Value, passing.Value], ssaunits.no_view());
 if (bad.ok || bad.steps.len() != 0 || bad.why != "reference parameter mode") { return 32; }
-bad = ssaunits.plan(f, [3, 3], ssaunits.no_view());
+bad = ssaunits.plan(f, [passing.Counted, passing.Counted], ssaunits.no_view());
 if (bad.ok || bad.steps.len() != 0 || bad.why != "scalar parameter mode") { return 33; }
 let opaque_types: typeinfo.Type[] = [typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Box", args: [] })];
 for opaque in opaque_types {
     let g = ssa.SFunc { name: "opaque", nparams: 1, nvals: 1, entry: 7, takes_env: false, blocks: [
         ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }
     ] };
-    bad = ssaunits.plan(ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [opaque], params: [opaque], result: opaque, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() }, [3], ssaunits.no_view());
+    bad = ssaunits.plan(ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [opaque], params: [opaque], result: opaque, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() }, [passing.Counted], ssaunits.no_view());
     if (bad.ok || bad.steps.len() != 0 || bad.why != "unsupported counted-unit type") { return 34; }
 }
 `)

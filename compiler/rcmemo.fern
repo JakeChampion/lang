@@ -2,6 +2,7 @@ import "./ir";
 import "./rccertify";
 import "./ssa";
 import "./util";
+import "./passing";
 import "std/envflag";
 import "std/string";
 
@@ -227,7 +228,8 @@ function roll_op(d: i64, o: ir.Op): i64 {
 }
 
 function roll_abi(d: i64, a: rccertify.Abi): i64 {
-  let out = util.roll_words(util.roll_flag(d, a.known), a.modes);
+  let out = util.roll_words(util.roll_flag(d, a.known), a.modes.map((m: passing.Mode): i32 => passing.digit(m)));
+  out = util.roll_flag(out, a.drops_children);
   out = util.roll_flag(util.roll_flag(out, a.result_unit), a.pair_first);
   out = util.roll(util.roll(util.roll(out, a.pair_second), a.split_second), a.split_third);
   return util.roll_flag(util.roll_flag(out, a.result_word), a.result_lent);

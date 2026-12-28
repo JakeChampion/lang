@@ -9,6 +9,7 @@ import "./ssacredittext" as retained;
 import "./ssadecrementtext" as text;
 import "./ssaprepare";
 import "./ssasem";
+import "./passing";
 import "./typeinfo";
 import "std/string";
 
@@ -33,8 +34,8 @@ function schema(m: physicalbody.Metadata, c: ssasem.Contract): semrecords.Record
   return found;
 }
 
-function field_matches(field: semrecords.Field, parameter: typeinfo.Type, mode: i32): boolean {
-  return field.name != "" && typeinfo.is_exact_i32(field.ty) && semtypes.equal(field.ty, parameter) && mode == 1;
+function field_matches(field: semrecords.Field, parameter: typeinfo.Type, mode: passing.Mode): boolean {
+  return field.name != "" && typeinfo.is_exact_i32(field.ty) && semtypes.equal(field.ty, parameter) && mode == passing.Value;
 }
 
 function fields(record: semrecords.Record, c: ssasem.Contract): string[] {

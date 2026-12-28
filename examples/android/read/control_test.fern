@@ -70,8 +70,8 @@ struct Size { w: i32, h: i32 }
 
 // One test: the app, its log, the frame of its window and the size of
 // the window. `saved` is the text that the app saved, and `sent` is the
-// book that a different app gives.
-struct Run { app: control.App, log: Cell[string[]], frame: draw.Frame, window: Cell[Size], saved: Cell[string], sent: Cell[u8[]] }
+// book that a different app gives. `dark` is the theme of the system.
+struct Run { app: control.App, log: Cell[string[]], frame: draw.Frame, window: Cell[Size], saved: Cell[string], sent: Cell[u8[]], dark: Cell[boolean] }
 
 function taken(sent: Cell[u8[]]): Option[u8[]] {
   let bytes = sent.get();
@@ -85,6 +85,12 @@ function taken(sent: Cell[u8[]]): Option[u8[]] {
 // An app with the book of `bytes` and the saved text `saved`, before it
 // has a window.
 function made(bytes: u8[], saved: string): Run {
+  return made_in(bytes, saved, false);
+}
+
+// Such an app on a system with the dark theme, for `night`.
+function made_in(bytes: u8[], saved: string, night: boolean): Run {
+  let dark = cell_new(night);
   let log: Cell[string[]] = cell_new([]);
   let window = cell_new(Size { w: W, h: H });
   let kept = cell_new(saved);
@@ -97,12 +103,14 @@ function made(bytes: u8[], saved: string): Run {
     request_frame: (): void => note(log, "frame"),
     given: (): Option[u8[]] => taken(sent),
     keep: (bytes: u8[]): void => note(log, f"keep {bytes.len()}"),
+    browse: (uri: string): void => note(log, "browse " + uri),
+    night: (): boolean => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
     finish: (): void => note(log, "finish"),
   };
   let ui = ui_fonts();
-  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent };
+  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark };
 }
 
 function on(own r: Run, e: android.Event): Run {
@@ -135,11 +143,16 @@ function key(own r: Run, code: i32): Run {
 // The count of the pixels of the rows from `top` to `bottom` of the frame
 // that are not paper.
 function ink(r: Run, top: i32, bottom: i32): i32 {
-  let paper = paint.day().paper;
+  return (bottom - top) * W - colored(r, paint.day().paper, top, bottom);
+}
+
+// The count of the pixels of the rows from `top` to `bottom` of the frame
+// that have the colour `color`.
+function colored(r: Run, color: i32, top: i32, bottom: i32): i32 {
   let n = 0;
   for y in top..bottom {
     for x in 0..W {
-      if (r.frame.pixel(x, y) != paper) {
+      if (r.frame.pixel(x, y) == color) {
         n += 1;
       }
     }
@@ -201,6 +214,10 @@ function test_turns(): test.TestOutcome {
   let last = where(r.app);
   r = key(key(r, 21), 30);
   let middle = where(r.app);
+  r = key(r, 24);
+  let louder = where(r.app);
+  r = key(r, 25);
+  let quieter = where(r.app);
   return done(r, [
     test.assert_starts_with(first, "0:1/"),
     test.assert_eq(frames, 1),
@@ -216,6 +233,8 @@ function test_turns(): test.TestOutcome {
     test.assert_starts_with(upper, "0:0/"),
     test.assert_starts_with(last, "0:2/"),
     test.assert_starts_with(middle, "0:1/"),
+    test.assert_starts_with(louder, "0:0/"),
+    test.assert_starts_with(quieter, "0:1/"),
   ]);
 }
 
@@ -395,6 +414,91 @@ function test_sizes(): test.TestOutcome {
   ]);
 }
 
+// The middle of the first link of the page that shows, in pixels of the
+// window, or (-1, -1). The column starts at (44, 36), and a CSS pixel is 2
+// pixels.
+function first_link(a: control.App): (i32, i32) {
+  let Some(r) = a.reader else {
+    return (-1, -1);
+  };
+  let c = r.chapter;
+  let f = c.shaped.source;
+  for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
+    let at = c.pages.row(row);
+    for s in c.shaped.spans(c.pages, row) {
+      if (s.run >= 0 && f.runs[s.run].link >= 0) {
+        return (44 + (s.from + s.to) / 64, 36 + (at.y * 2 + at.height) / 64);
+      }
+    }
+  }
+  return (-1, -1);
+}
+
+// A book of one document, with a link to a place outside the book.
+function with_site(): u8[] {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest>"
+    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>";
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+    file("book.opf", package),
+    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p><a href=\"https://example.com/a\">The site</a> and <a href=\"gone.xhtml\">nothing</a></p></body></html>"),
+  ];
+  return zip.write(files).unwrap_or([]);
+}
+
+// A touch of a link opens its target, and the back key comes back to the
+// page of the link before it closes the app. A different app shows a link
+// to a place outside the book.
+function test_links(): test.TestOutcome {
+  let r = tap(tap(shown(sample.book(), ""), 360, 600), 608, 50);
+  r = tap(r, 300, 112 + 3 * 96 + 40);
+  let rules = where(r.app);
+  let (x, y) = first_link(r.app);
+  r = tap(r, x, y);
+  let start = where(r.app);
+  r = tap(r, 650, 600);
+  r = key(r, 4);
+  let back = where(r.app);
+  let early = count(r.log, "finish");
+  r = key(r, 4);
+  let finishes = count(r.log, "finish");
+  draw.release(r.frame);
+  let site = shown(with_site(), "");
+  let (sx, sy) = first_link(site.app);
+  site = tap(site, sx, sy);
+  return done(site, [
+    test.assert_gt(x, 0),
+    test.assert_starts_with(start, "0:0/"),
+    test.assert_eq(back, rules),
+    test.assert_eq(early, 0),
+    test.assert_eq(finishes, 1),
+    test.assert_eq(count(site.log, "browse https://example.com/a"), 1),
+    test.assert_eq(where(site.app), "0:0/1"),
+  ]);
+}
+
+// The app has the colours of the theme of the system, at its start and
+// after a change of the configuration.
+function test_night(): test.TestOutcome {
+  let night = paint.night();
+  let r = on(made_in(sample.book(), "", true), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let dark = colored(r, night.paper, 0, H);
+  let light = colored(r, night.ink, 0, H);
+  r.dark.set(false);
+  r = on(on(r, android.Posted(android.CONFIGURATION, 0 as usize)), android.Vsync(0i64));
+  let day = colored(r, paint.day().paper, 0, H);
+  r.dark.set(true);
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  return done(r, [
+    test.assert_gt(dark, W * H / 2),
+    test.assert_gt(light, 1000),
+    test.assert_gt(day, W * H / 2),
+    test.assert_eq(colored(r, night.paper, 0, H), dark),
+    test.assert_eq(colored(r, paint.day().paper, 0, H), 0),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read control");
   r = r.it("the first page", test_start);
@@ -404,5 +508,7 @@ function main(): i32 {
   r = r.it("the saved place", test_saved);
   r = r.it("a book from a different app", test_given);
   r = r.it("the size of the window", test_sizes);
+  r = r.it("the links of a page", test_links);
+  r = r.it("the night theme", test_night);
   return r.finish();
 }

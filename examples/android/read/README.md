@@ -36,16 +36,25 @@ The app keeps the last book that it got, and it starts with that book the
 next time.
 
 - Touch the right side of the page for the next page, and the left side
-  for the page before. A move of a finger to the left or to the right
-  turns the page also.
+  for the page before.
+- Move a finger to the left or to the right to turn the page also.
 - For a book whose pages go from right to left, the sides are the
   opposite.
 - On a keyboard, the arrow keys, Page Up, Page Down and the space bar
   turn the page.
-- Touch the middle of the page to show the bar. `A-` and `A+` change the
-  size of the text, from 80% to 200%. `Contents` shows the table of
-  contents, and a touch of an entry opens that part of the book.
-- The back key closes the table of contents or the bar, and then the app.
+- The volume down key turns to the next page, and the volume up key
+  turns to the page before. The volume does not change.
+
+Touch a link to go to its target in the book. The back key then comes
+back to the page of the link. A browser shows a link to a web page.
+
+Touch the middle of the page to show the bar. `A-` and `A+` change the
+size of the text, from 80% to 200%. `Contents` shows the table of
+contents, and a touch of an entry opens that part of the book. The back
+key closes the table of contents or the bar, and then the app.
+
+The app has dark paper when the system uses the dark theme. Text with a
+dark colour then shows in the light ink of the app.
 
 The line below the page shows the title of the part of the book. It
 shows also the number of the page and the count of the pages of the
@@ -96,11 +105,8 @@ an emulator.
 - The fonts of a book. The app uses the serif, sans-serif and monospace
   fonts of the system.
 - The patterns for hyphens of languages other than English.
-- The volume keys. The system changes the volume after the app gets a
-  volume key, so the app does not use them to turn a page.
-- Links in the text. A touch of a link does not open its target.
 - A search of the text, bookmarks, and a selection of text.
-- A night theme.
+- A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
 - The accessibility tree, and a voice that reads the book.

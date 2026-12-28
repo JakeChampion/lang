@@ -298,6 +298,76 @@ function test_prepared_second_parts(): test.TestOutcome {
   return test.assert_eq(got, "30,31,10,21,5,10,23,10 true 1;41,40,21,22,40,21,5,40,23,40 true 1;");
 }
 
+// Whether the lookup 0 of the table with the lookup table `lookup` joins
+// glyphs over the glyph 3, for a font whose GSUB or GPOS table is `lookup`
+// with two lookups. The lookup 1 is the ligature of the glyphs 10 and 3.
+function joins_over(gpos: boolean, lookup: i32[]): boolean {
+  let Some(base) = devanagari() else {
+    return false;
+  };
+  let words = [1, 0, 0, 0, 10, 2, 6, 6 + 2 * lookup.len()];
+  let second = [4, 0, 1, 8, 1, 18, 1, 8, 1, 4, 30, 2, 3, 1, 1, 10];
+  let font = truetype.Font { ...base, data: be16s(words.concat(lookup).concat(second)), gsub: if (gpos) { -1 } else { 0 }, gpos: if (gpos) { 0 } else { -1 }, gdef: -1 };
+  return font.joins([0], gpos, 3);
+}
+
+// The tables of each type of lookup, with the glyph 3 in no sequence and
+// then in one.
+function test_joins(): test.TestOutcome {
+  let substitutions = [
+    // Single substitutions of the glyph 4 and of the glyph 3.
+    [1, 0, 1, 8, 1, 6, 1, 1, 1, 4],
+    [1, 0, 1, 8, 1, 6, 1, 1, 1, 3],
+    // Ligatures of the glyphs 10, 11 and 4, and of 10, 11 and 3.
+    [4, 0, 1, 8, 1, 20, 1, 8, 1, 4, 30, 3, 11, 4, 1, 1, 10],
+    [4, 0, 1, 8, 1, 20, 1, 8, 1, 4, 30, 3, 11, 3, 1, 1, 10],
+    // A lookup that skips the bases.
+    [4, 2, 1, 8, 1, 20, 1, 8, 1, 4, 30, 3, 11, 4, 1, 1, 10],
+    // Contexts of format 1 with the glyphs 10 and 4, and 10 and 3.
+    [5, 0, 1, 8, 1, 18, 1, 8, 1, 4, 2, 0, 4, 1, 1, 10],
+    [5, 0, 1, 8, 1, 18, 1, 8, 1, 4, 2, 0, 3, 1, 1, 10],
+    // The context of the glyphs 10 and 4, which applies the lookup 1.
+    [5, 0, 1, 8, 1, 22, 1, 8, 1, 4, 2, 1, 4, 0, 1, 1, 1, 10],
+    // Contexts of format 2. The glyph 10 has the class 1, and each other
+    // glyph the class 0. The rules have the classes 1 and 1, and 1 and 0.
+    [5, 0, 1, 8, 2, 24, 30, 2, 0, 12, 1, 4, 2, 0, 1, 0, 1, 1, 10, 1, 10, 1, 1],
+    [5, 0, 1, 8, 2, 24, 30, 2, 0, 12, 1, 4, 2, 0, 0, 0, 1, 1, 10, 1, 10, 1, 1],
+    // Chaining contexts of format 3 for the glyph 10 before the glyph 4,
+    // before the glyph 3, and after the glyph 3.
+    [6, 0, 1, 8, 3, 0, 1, 16, 1, 22, 0, 0, 1, 1, 10, 1, 1, 4],
+    [6, 0, 1, 8, 3, 0, 1, 16, 1, 22, 0, 0, 1, 1, 10, 1, 1, 3],
+    [6, 0, 1, 8, 3, 1, 22, 1, 16, 0, 0, 1, 1, 10, 0, 1, 1, 3],
+    // Reverse chaining substitutions for the glyph 10 before the glyph 4,
+    // and before the glyph 3.
+    [8, 0, 1, 8, 1, 14, 0, 1, 20, 1, 40, 1, 1, 10, 1, 1, 4],
+    [8, 0, 1, 8, 1, 14, 0, 1, 20, 1, 40, 1, 1, 10, 1, 1, 3],
+    // A type that is not there.
+    [9, 0, 1, 8, 1],
+  ];
+  let positions = [
+    // A single adjustment of the glyph 3.
+    [1, 0, 1, 8, 1, 8, 4, 50, 1, 1, 3],
+    // Pairs of the glyphs 10 and 3 that move the first glyph, and the
+    // second one.
+    [2, 0, 1, 8, 1, 18, 4, 0, 1, 12, 1, 3, 65486, 1, 1, 10],
+    [2, 0, 1, 8, 1, 18, 0, 4, 1, 12, 1, 3, 65486, 1, 1, 10],
+    // A cursive join of the glyph 10, and of the glyph 3.
+    [3, 0, 1, 8, 1, 10, 1, 0, 0, 1, 1, 10],
+    [3, 0, 1, 8, 1, 10, 1, 0, 0, 1, 1, 3],
+    // A context of the glyphs 10 and 3.
+    [7, 0, 1, 8, 1, 18, 1, 8, 1, 4, 2, 0, 3, 1, 1, 10],
+  ];
+  let got = "";
+  for t in substitutions {
+    got += if (joins_over(false, t)) { "y" } else { "n" };
+  }
+  got += " ";
+  for t in positions {
+    got += if (joins_over(true, t)) { "y" } else { "n" };
+  }
+  return test.assert_eq(got, "nynyynyynynyynyy nnynyy");
+}
+
 // The tag of a script is its ISO 15924 code, but for the scripts whose tag
 // has spaces, for Hiragana, and for the codes that are no script.
 function test_script_tag(): test.TestOutcome {
@@ -667,6 +737,7 @@ function main(): i32 {
   r = r.it("with_glyph_classes gives the class of each glyph in GDEF", test_glyph_classes_match_gdef);
   r = r.it("the values of a prepared lookup give the glyphs of the coverage search", test_prepared_values);
   r = r.it("the second parts stop a ligature lookup as the ligatures do", test_prepared_second_parts);
+  r = r.it("joins finds the lookups that join glyphs over a glyph", test_joins);
   r = r.it("the OpenType tag of a script code", test_script_tag);
   r = r.it("a lookup with more subtables than the room of a stage applies with no preparation", test_prepared_lookup_above_the_room);
   r = r.it("prepared lookups give the run of each lookup alone", test_prepared_lookups_match_each_lookup);

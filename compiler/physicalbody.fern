@@ -6,6 +6,7 @@ import "./typeinfo";
 import "./rccertify";
 import "./semscalarreturn";
 import "./sempair";
+import "./passing";
 
 // lent names the functions that lend their result (`ssaunits.lend_rows`).
 pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], lent: string[] }
@@ -92,7 +93,7 @@ pub function lowered_origins(lowered: Lowered, producer: i32): Origin[] {
 
 pub function abis(c: Collection): rccertify.Abis {
   let names: string[] = [];
-  let modes: i32[][] = [];
+  let modes: passing.Mode[][] = [];
   let results: boolean[] = [];
   let firsts: boolean[] = [];
   let seconds: i32[] = [];
@@ -116,11 +117,11 @@ pub function abis(c: Collection): rccertify.Abis {
 }
 
 // A parameter that holds no count passes as a word, whatever its declared mode.
-function counted_modes(m: Metadata, k: ssasem.Contract): i32[] {
+function counted_modes(m: Metadata, k: ssasem.Contract): passing.Mode[] {
   let out = k.modes;
   for i in 0..k.modes.len() {
     if (i < k.params.len() && ssasem.reference(k.params[i]) && !ssasem.counted_in(m.enums, m.finalizers, k.params[i])) {
-      out = out.with(i, ssasem.value_mode());
+      out = out.with(i, passing.Value);
     }
   }
   return out;

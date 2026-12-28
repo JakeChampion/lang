@@ -123,10 +123,20 @@ function test_places(fx: Fixture): test.TestOutcome {
 // Three words do not go in 7000 units, and two words need 2500 units of
 // stretch where a space has 125. The two passes of TeX find no lines, and
 // the third pass gives a loose line and not a line that is too wide.
+//
+// In 5500 units two words need 1250 units of stretch. The third pass adds
+// one eighth of the width, 687 units, which is not sufficient. The fourth
+// pass adds the full width.
 function test_loose(fx: Fixture): test.TestOutcome {
   let p = one_face(fx, WORDS, 0, typeset.options());
   let lines = p.lines([7000]);
-  return all_of([test.assert_eq(shown(p, lines), "aaaa bbbb cccc|dddd eeee ffff"), test.assert_eq(widths_of(lines), "7000,6500")]);
+  let looser = p.lines([5500]);
+  return all_of([
+    test.assert_eq(shown(p, lines), "aaaa bbbb cccc|dddd eeee ffff"),
+    test.assert_eq(widths_of(lines), "7000,6500"),
+    test.assert_eq(shown(p, looser), "aaaa bbbb|cccc dddd|eeee ffff"),
+    test.assert_eq(widths_of(looser), "5500,5500,4250"),
+  ]);
 }
 
 // `a hyphen-` has 500, 250, 3000 and 300 units, and the space shrinks by 50
@@ -170,6 +180,28 @@ function test_ligature(fx: Fixture): test.TestOutcome {
     test.assert_eq(shown(word, word.lines([6600])), "mag-|nifi-|cent"),
     test.assert_eq(shown(office, office.lines([3400])), "of-|fice"),
   ]);
+}
+
+// A width of a face is the width of the font times the size, divided by
+// the units of an em and rounded to the nearest unit. In the plain font
+// the letter is 500 units of 1000 and the space is 250 units. The place
+// of the second letter is the sum of the two rounded widths.
+function test_sizes(fx: Fixture): test.TestOutcome {
+  let font = fx.faces[0].shaper.font;
+  for size in [1, 2, 3, 7, 333, 999, 1001, 2499, 65537, 1000003, 100000007] {
+    let p = typeset.prepare(typeset.text().add("a a", 0), [typeset.face(font, "latn", size)], typeset.options());
+    let lines = p.lines([0x3fffffff]);
+    let letter = ((500i64 * (size as i64) + 500i64) / 1000i64) as i32;
+    let space = ((250i64 * (size as i64) + 500i64) / 1000i64) as i32;
+    if (lines.len() != 1 || lines[0].width != 2 * letter + space) {
+      return test.fail("the size " + size.to_string() + " gives the width " + (if (lines.len() == 1) { lines[0].width } else { -1 }).to_string() + ", not " + (2 * letter + space).to_string());
+    }
+    let xs = p.glyphs(lines[0]).xs;
+    if (joined(xs) != "0," + (letter + space).to_string()) {
+      return test.fail("the size " + size.to_string() + " puts the glyphs at " + joined(xs));
+    }
+  }
+  return test.pass();
 }
 
 // A part in a face of two times the size has two times the widths, and the
@@ -312,7 +344,7 @@ function test_model(fx: Fixture): test.TestOutcome {
       }
       it = it.box(word_width(words[k]));
     }
-    let model = paragraph.lines(it.finish(), width, paragraph.Options { ...paragraph.options(), emergency_stretch: width });
+    let model = paragraph.lines(it.finish(), width, paragraph.Options { ...paragraph.options(), emergency_stretch: width, first_stretch: width / 8 });
     let lines = p.lines([width]);
     if (lines.len() != model.lines.len()) {
       return test.fail("the width " + width.to_string() + " gives " + lines.len().to_string() + " lines, the model " + model.lines.len().to_string());
@@ -752,6 +784,71 @@ function check_mixed(fx: Fixture, input: u8[]): test.TestOutcome {
   return test.pass();
 }
 
+// The rich font with the GPOS or the GSUB lookup of `words` for the feature
+// `tag`, at the end of its data. The table has one script, one feature and
+// one lookup.
+function with_lookup(f: truetype.Font, gpos: boolean, tag: string, lookup: i32[]): truetype.Font {
+  let data: u8[] = [];
+  for b in f.data {
+    data = data.append(b);
+  }
+  let at = data.len();
+  let put = (own to: u8[], ws: i32[]): u8[] => {
+    for w in ws {
+      to = to.append((w >> 8 & 255) as u8).append((w & 255) as u8);
+    }
+    return to;
+  };
+  let named = (own to: u8[], name: string): u8[] => {
+    for b in name.as_bytes() {
+      to = to.append(b);
+    }
+    return to;
+  };
+  // The header, the script list with one language system, the feature
+  // list, and the lookup list.
+  data = put(data, [1, 0, 10, 30, 44, 1]);
+  data = put(named(data, "latn"), [8, 4, 0, 0, 65535, 1, 0]);
+  data = put(named(put(data, [1]), tag), [8, 0, 1, 0]);
+  data = put(data, [1, 4].concat(lookup));
+  return if (gpos) { truetype.Font { ...f, data: data, gpos: at } } else { truetype.Font { ...f, data: data, gsub: at } };
+}
+
+// Do the two paragraphs have the same glyphs at the same places?
+function same_glyphs(a: typeset.Prepared, b: typeset.Prepared): boolean {
+  return a.glyph == b.glyph && a.face == b.face && a.at == b.at && a.dx == b.dx && a.dy == b.dy && a.pen == b.pen;
+}
+
+// The texts of a long document with one store of words, at two sizes, give
+// the glyphs of each text alone. The kerning of the font has the space:
+// `A` and the space, and the space and `V`. A text can start and end with
+// a space, and it can have two spaces.
+function test_known_words(fx: Fixture): test.TestOutcome {
+  let rich = fx.faces[1].shaper.font;
+  let space = rich.glyph(32);
+  let (a, v) = (rich.glyph(65), rich.glyph(86));
+  let kerned = with_lookup(rich, true, "kern", [2, 0, 1, 8, 1, 30, 4, 0, 2, 14, 20, 1, v, 65436, 2, space, 65336, v, 65136, 1, 2, space, a]);
+  let joined_font = with_lookup(rich, false, "liga", [4, 0, 1, 8, 1, 18, 1, 8, 1, 4, v, 2, space, 1, 1, a]);
+  let texts = ["A V AV fi", "A  V", " A V ", "", " ", "A", "AV", "fi fi A V", "A V AV fi A V AV fi"];
+  let out = "";
+  for font in [kerned, joined_font] {
+    let faces = [typeset.face(font, "latn", 1000), typeset.face(font, "latn", 730)];
+    let known = typeset.words();
+    let same = true;
+    for text in texts {
+      for face in 0..2 {
+        let t = typeset.text().add(text, face).add(" V" + text, 1 - face);
+        let (p, after) = typeset.prepare_with(t, faces, typeset.options(), known, [4, 9]);
+        known = after;
+        same = same && same_glyphs(p, typeset.prepare(t, faces, typeset.options()));
+      }
+    }
+    let p = typeset.prepare(typeset.text().add("A V", 0), faces, typeset.options());
+    out += faces[0].shaper.has_words_apart().to_string() + " " + same.to_string() + " " + p.glyph.len().to_string() + " " + p.pen[p.pen.len() - 1].to_string() + ";";
+  }
+  return test.assert_eq(out, "true true 3 1500;false true 2 1400;");
+}
+
 function main(): i32 {
   let fx = Fixture { faces: faces(), patterns: en_us.patterns() };
   let r = test.new("std/typeset");
@@ -760,6 +857,7 @@ function main(): i32 {
   r = r.it("a loose line and not a wide line", () => test_loose(fx));
   r = r.it("hyphens of the patterns", () => test_hyphens(fx));
   r = r.it("a ligature and a kern", () => test_ligature(fx));
+  r = r.it("the widths of a face at each size", () => test_sizes(fx));
   r = r.it("faces of two sizes", () => test_faces(fx));
   r = r.it("mandatory breaks", () => test_mandatory(fx));
   r = r.it("hyphens of the text", () => test_text_hyphens(fx));
@@ -778,6 +876,7 @@ function main(): i32 {
   r = r.it("boxes in a line", () => test_boxes(fx));
   r = r.it("a space after each character", () => test_spacing(fx));
   r = r.it("parts in which no line ends", () => test_joined(fx));
+  r = r.it("a store of the words that are known", () => test_known_words(fx));
   r = r.it("a long text", () => test_cost(fx));
   let seeds = [[0x50u8, 0x61u8, 0x20u8, 0x62u8, 0x63u8, 0x0au8, 0x64u8], [0x13u8, 0x68u8, 0x79u8, 0x70u8, 0x68u8, 0x65u8, 0x6eu8, 0x61u8, 0x74u8, 0x69u8, 0x6fu8, 0x6eu8], [0xffu8, 0xe6u8, 0x97u8, 0xa5u8, 0x2du8, 0xc2u8, 0xadu8, 0x66u8, 0x69u8]];
   r = r.fuzz("any text gives lines in order", seeds, fuzz.DEFAULT_ITERATIONS, (input: u8[]) => check_any(fx, input));
