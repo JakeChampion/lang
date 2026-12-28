@@ -292,8 +292,8 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
     while (p.idle() == 0) {
       let (p2, ticket, out) = worker.wait_pool(p);
       p = p2;
-      ok = ok && pool_output_ok(out, sizes[ticket], mark);
-      seen = seen.append(ticket);
+      ok = ok && pool_output_ok(out, sizes[ticket.number], mark);
+      seen = seen.append(ticket.number);
     }
     let n = k * 70001;
     let input: u8[] = [];
@@ -303,7 +303,7 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
     sizes = sizes.append(n);
     let (p3, ticket) = worker.submit(p, input);
     p = p3;
-    ok = ok && ticket == k;
+    ok = ok && ticket.number == k;
   }
   if (p.pending() == 0) {
     worker.close(p);
@@ -312,8 +312,8 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
   while (p.pending() > 0) {
     let (p2, ticket, out) = worker.wait_pool(p);
     p = p2;
-    ok = ok && pool_output_ok(out, sizes[ticket], mark);
-    seen = seen.append(ticket);
+    ok = ok && pool_output_ok(out, sizes[ticket.number], mark);
+    seen = seen.append(ticket.number);
   }
   worker.close(p);
   if (!ok) {

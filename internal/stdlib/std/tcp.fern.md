@@ -49,6 +49,10 @@ import "std/tcp/conn";
 <<pub struct Listener>>=
 pub const CONNECTIONS: i32 = 8;
 
+// The name of one connection of a listener: its slot, below CONNECTIONS. A
+// slot has a new connection after the connection in it closes.
+pub struct ConnectionId { slot: i32 }
+
 pub struct Listener { iface: ip.Interface, port: i32, connections: conn.Connection[], iss: u32 }
 
 pub function listen(iface: ip.Interface, port: i32, iss: u32): Listener {
@@ -71,8 +75,8 @@ pub function (l: Listener) active(): i32 {
 }
 
 // The state of connection `id`.
-pub function (l: Listener) state(id: i32): conn.State {
-  return l.connections[id].state;
+pub function (l: Listener) state(id: ConnectionId): conn.State {
+  return l.connections[id.slot].state;
 }
 ```
 
@@ -82,7 +86,7 @@ pub function (l: Listener) state(id: i32): conn.State {
 
 ```fern
 <<pub enum Event>>=
-pub enum Event { Accepted(i32), Data(i32, u8[]), Finished(i32), Closed(i32) }
+pub enum Event { Accepted(ConnectionId), Data(ConnectionId, u8[]), Finished(ConnectionId), Closed(ConnectionId) }
 ```
 
 ### `receiving`
@@ -123,7 +127,7 @@ pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[
     if (!before.is_closed() && before.matches(s)) {
       let (after, out) = before.receive(s, now);
       l.send_all(out);
-      return l.replace(id, before, after);
+      return l.replace(ConnectionId { slot: id }, before, after);
     }
   }
   for id in 0..CONNECTIONS {
@@ -146,7 +150,7 @@ pub function (l: Listener) deliver(s: conn.Segment, now: i64): (Listener, Event[
 }
 
 // Stores the new state of connection `id` and names what changed.
-function (l: Listener) replace(id: i32, before: conn.Connection, after: conn.Connection): (Listener, Event[]) {
+function (l: Listener) replace(id: ConnectionId, before: conn.Connection, after: conn.Connection): (Listener, Event[]) {
   let events: Event[] = [];
   let known = !before.state.eq(SynReceived);
   if (before.state.eq(SynReceived) && after.state.eq(Established)) {
@@ -164,7 +168,7 @@ function (l: Listener) replace(id: i32, before: conn.Connection, after: conn.Con
   if (known && !before.is_closed() && after.is_closed()) {
     events = events.append(Closed(id));
   }
-  return (Listener { ...l, connections: l.connections.with(id, after) }, events);
+  return (Listener { ...l, connections: l.connections.with(id.slot, after) }, events);
 }
 ```
 
@@ -174,12 +178,12 @@ function (l: Listener) replace(id: i32, before: conn.Connection, after: conn.Con
 
 ```fern
 <<sending>>=
-pub function (l: Listener) write(id: i32, data: u8[]): Listener {
-  return Listener { ...l, connections: l.connections.with(id, l.connections[id].write(data)) };
+pub function (l: Listener) write(id: ConnectionId, data: u8[]): Listener {
+  return Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].write(data)) };
 }
 
-pub function (l: Listener) close(id: i32): Listener {
-  return Listener { ...l, connections: l.connections.with(id, l.connections[id].close()) };
+pub function (l: Listener) close(id: ConnectionId): Listener {
+  return Listener { ...l, connections: l.connections.with(id.slot, l.connections[id.slot].close()) };
 }
 
 function (l: Listener) flush(now: i64): (Listener, Event[]) {
@@ -191,7 +195,7 @@ function (l: Listener) flush(now: i64): (Listener, Event[]) {
     }
     let (after, out) = before.transmit(now);
     l.send_all(out);
-    let (next, more) = l.replace(id, before, after);
+    let (next, more) = l.replace(ConnectionId { slot: id }, before, after);
     l = next;
     for e in more {
       events = events.append(e);
