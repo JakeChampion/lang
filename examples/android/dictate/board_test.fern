@@ -97,18 +97,22 @@ function test_slide(): test.TestOutcome {
 }
 
 // `Back` removes the last word with the marks and the spaces after it.
-// Before the keyboard has the text, it waits for it. A key for a change
-// of the text gives the editor its command.
+// Before the keyboard has the text, it waits for it. While an answer of
+// the editor is on its way, it waits for the last answer. A key for a
+// change of the text gives the editor its command.
 function test_back(): test.TestOutcome {
   let (typed, _) = run(board.start(), [board.Before("so it goes, ")]);
   let (once, first) = run(typed, [board.Back]);
   let (waits, none) = run(once, [board.Back]);
-  let (_, late) = run(waits, [board.Before("so it ")]);
-  let (_, empty) = run(waits, [board.Before("")]);
+  let (early, stale) = run(waits, [board.Before("so it ")]);
+  let (_, late) = run(early, [board.Before("so it ")]);
+  let (_, empty) = run(waits, [board.Before(""), board.Before("")]);
   let (_, busy) = run(listening(""), [board.Back]);
   let (_, menu) = run(typed, [board.Pressed(keys.Editing(4))]);
+  let (raced, early_back) = run(typed, [board.Pressed(keys.Delete), board.Back, board.Before("so it goes,")]);
+  let (_, after) = run(raced, [board.Before("so it goes,")]);
   let counts = [board.tail("so it goes, "), board.tail("café"), board.tail("?!"), board.tail(""), board.tail("a 😀")];
-  return test.assert_eq([first, none, late, empty, busy, menu, counts.map((n: i32): string => n.to_string()).join(" ")].join("|"), "swap(6,)||swap(3,)|||menu(4)|6 4 2 0 4");
+  return test.assert_eq([first, none, stale, late, empty, busy, menu, early_back, after, counts.map((n: i32): string => n.to_string()).join(" ")].join("|"), "swap(6,)|||swap(3,)|||menu(4)|erase|swap(5,)|6 4 2 0 4");
 }
 
 // A letter with an accent is one character of the word: the Delete key
