@@ -137,6 +137,52 @@ function pick(name: string): Case {
     if (name == "counted-param-kept") {
         return Case { f: one_block(1, 2, [param(0), const_int(1, 0)], ret(1)), modes: [counted], returns_unit: false };
     }
+    if (name == "read-after-release" || name == "read-before-release") {
+        // A plain load has no count of its own, but it reads the box.
+        let read = inst(40, 1, [0], 8, "");
+        let release = call(2, "__fern_rc_dec", [0]);
+        let insts: ssa.SInst[] = if (name == "read-after-release") { [param(0), release, read] } else { [param(0), read, release] };
+        return Case { f: one_block(1, 3, insts, ret(1)), modes: [counted], returns_unit: false };
+    }
+    if (name == "lent-after-release") {
+        return Case { f: one_block(0, 4, [fresh_box(0), call(1, "__fern_rc_dec", [0]), call(2, "look", [0]), const_int(3, 0)], ret(3)), modes: [], returns_unit: false };
+    }
+    if (name == "read-after-release-of-a-shared-box") {
+        // The box that holds the second unit keeps the read box alive.
+        let insts: ssa.SInst[] = [param(0), fresh_box(1), call(2, "__fern_rc_inc", [1]), store(0, 8, 2), call(3, "__fern_rc_dec", [1]), inst(40, 4, [1], 8, "")];
+        return Case { f: one_block(1, 5, insts, ret(4)), modes: [borrow], returns_unit: false };
+    }
+    if (name == "read-through-a-phi-after-release" || name == "read-through-a-phi-before-release") {
+        // Each arm makes an array, and the phi that joins them holds no unit.
+        let early = name == "read-through-a-phi-after-release";
+        let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1)], brif(0, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], if (early) { [call(2, "__fern_rc_dec", [1])] } else { [] }, br(3));
+        let b2: ssa.SBlock = block(2, [0], if (early) { [call(3, "__fern_rc_dec", [1])] } else { [] }, br(3));
+        let read: ssa.SInst[] = [inst(8, 4, [1, 7], 0, ""), const_int(5, 0), inst(42, 6, [4, 5], 2, "")];
+        let b3: ssa.SBlock = block(3, [1, 2], if (early) { read } else { read.append(call(8, "__fern_rc_dec", [1])) }, ret(6));
+        return Case { f: func(1, 9, [ssa.SBlock { ...b0, insts: b0.insts.append(inst(47, 7, [], 0, "text")) }, b1, b2, b3]), modes: [value], returns_unit: false };
+    }
+    if (name == "release-before-a-read-through-a-phi") {
+        let b0: ssa.SBlock = block(0, [], [param(0), fresh_box(1), inst(47, 2, [], 0, "text")], brif(0, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [], br(3));
+        let b2: ssa.SBlock = block(2, [0], [], br(3));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 3, [1, 2], 0, ""), call(4, "__fern_rc_dec", [1]), inst(40, 5, [3], 8, "")], ret(5));
+        return Case { f: func(1, 6, [b0, b1, b2, b3]), modes: [value], returns_unit: false };
+    }
+    if (name == "taken-part-read-after-release" || name == "taken-part-read-before-release") {
+        // The token v3 decides whether the part v4 comes with its unit or the
+        // frame retains it. The release of v4 ends its unit in both cases.
+        let b0: ssa.SBlock = block(0, [], [fresh_box(0), call(1, "__fern_rc_is_unique", [0])], brif(1, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [], br(3));
+        let b2: ssa.SBlock = block(2, [0], [const_int(2, 0)], br(3));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 3, [0, 2], 0, ""), counted_load(4, 0, 8), const_int(5, 0), inst(9, 6, [3, 5], 0, "eq")], brif(6, 4, 5));
+        let b4: ssa.SBlock = block(4, [3], [call(7, "__fern_rc_inc", [4]), call(8, "__sem_release_Ip", [0])], br(6));
+        let b5: ssa.SBlock = block(5, [3], [call(9, "__fern_rc_dec", [0])], br(6));
+        let release = call(10, "__fern_rc_dec", [4]);
+        let read = inst(40, 11, [4], 8, "");
+        let b6: ssa.SBlock = block(6, [4, 5], if (name == "taken-part-read-after-release") { [release, read] } else { [read, release] }, ret(11));
+        return Case { f: func(0, 12, [b0, b1, b2, b3, b4, b5, b6]), modes: [], returns_unit: false };
+    }
     if (name == "retained-into-box") {
         // A borrowed parameter retained once and stored into a fresh box the
         // frame then releases: the retain pays for the store.
@@ -1081,7 +1127,7 @@ function main(): i32 {
     // pair1, pair3 and pair7 return a variant in two words whose payload is
     // a reference under tag 0, under tags 0 and 1, and under every tag of
     // 0..2.
-    let abis: rccertify.Abis = rccertify.abis_of(["case", "pair1", "pair3", "pair7", "take", "primary", "mixed"], [c.modes, [], [], [], [passing.Counted], [], []], [c.returns_unit, false, false, false, false, true, true], [false, false, false, false, false, false, false], [0, 1, 3, 7, 0, -2, -1], [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], [false, false, false, false, false, false, false]);
+    let abis: rccertify.Abis = rccertify.abis_of(["case", "pair1", "pair3", "pair7", "take", "primary", "mixed", "look"], [c.modes, [], [], [], [passing.Counted], [], [], [passing.Borrow]], [c.returns_unit, false, false, false, false, true, true, false], [false, false, false, false, false, false, false, false], [0, 1, 3, 7, 0, -2, -1, 0], [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]], [false, false, false, false, false, false, false, false]);
     // A case's call_word names op 0, the first pair word, or op 1, the
     // first slot's lane.
     let irops: ir.Op[] = [ir.op_call_pair_word(0), ir.op_call_scalar_word(0), ir.op_ret_pair_word(0), ir.op_ret_scalar_word(0)];
@@ -1148,6 +1194,15 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"borrowed-param-released", []string{"spent without a unit of v0"}, 0},
 		{"counted-param-returned", nil, 0},
 		{"counted-param-kept", []string{"leaked at return of v0"}, 0},
+		{"read-after-release", []string{"read after its last release of v0"}, 0},
+		{"read-before-release", nil, 0},
+		{"lent-after-release", []string{"read after its last release of v0"}, 0},
+		{"read-after-release-of-a-shared-box", nil, 0},
+		{"read-through-a-phi-after-release", []string{"read after its last release of v1"}, 0},
+		{"read-through-a-phi-before-release", nil, 0},
+		{"release-before-a-read-through-a-phi", []string{"read after its last release of v1"}, 0},
+		{"taken-part-read-after-release", []string{"read after its last release of v4"}, 0},
+		{"taken-part-read-before-release", nil, 0},
 		{"retained-into-box", nil, 0},
 		{"stored-without-retain", []string{"spent without a unit of v0"}, 0},
 		{"address-into-a-borrow-stored", nil, 0},

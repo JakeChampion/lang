@@ -402,10 +402,35 @@ pub function last(have: i32, rate: i32, quiet_ms: i32, speech_ms: i32): i32 {
   return trimmed(have, rate, quiet_ms);
 }
 
-// Whether a recording of `have` samples has enough new speech for a new
-// text, when the last text read `passed` of them: one second.
-pub function due(have: i32, passed: i32, rate: i32): boolean {
-  return rate > 0 && have - passed >= rate;
+// The least and the most new sound for the next text while the person
+// speaks, and the least at a pause.
+pub const STEP_MS: i32 = 300;
+
+pub const MOST_STEP_MS: i32 = 1000;
+
+const PAUSE_STEP_MS: i32 = 40;
+
+// The detector of quiet time counts in frames of this length.
+const QUIET_FRAME_MS: i32 = 20;
+
+// The samples to read for the next text of a part of `have` samples while
+// the person speaks, or 0 when no text is due. The last text read `passed`
+// samples and needed `took_ms`. `spoke` and `quiet_ms` are as for `cut`.
+//
+// The new sound is a quarter longer than `took_ms`, so the processor gets
+// some rest. The first text reads one second, because the model guesses
+// words for less. At a pause, the last words are due at once. A text does not
+// read the quiet time that `cut` and `last` remove, because the listener
+// starts again for a recording that is shorter than the one before it.
+pub function live(have: i32, passed: i32, rate: i32, spoke: boolean, quiet_ms: i32, took_ms: i32): i32 {
+  if (rate <= 0) {
+    return 0;
+  }
+  let paused = spoke && quiet_ms >= KEEP_MS;
+  let keep = if (paused) { trimmed(have, rate, quiet_ms + QUIET_FRAME_MS) } else { have };
+  let step = if (paused) { PAUSE_STEP_MS } else if (!spoke || passed == 0) { MOST_STEP_MS } else { (took_ms.min(MOST_STEP_MS) * 5 / 4).max(STEP_MS).min(MOST_STEP_MS) };
+  let due = (keep - passed) as i64 * 1000i64 >= step as i64 * (rate as i64);
+  return if (due) { keep } else { 0 };
 }
 
 // The model and its vocabulary in memory.

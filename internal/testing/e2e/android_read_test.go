@@ -1,0 +1,70 @@
+package e2e
+
+import (
+	"bytes"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
+)
+
+const readApp = "examples/android/read"
+
+// book_test.fern checks the reader of a book: the pages of each document
+// of the spine, a new size of the page, the table of contents, a saved
+// place, the pictures, and bytes that are not a book.
+func TestAndroidReadBook(t *testing.T) {
+	runAppSuite(t, readApp, "book_test.fern")
+}
+
+// paint_test.fern checks the painter of a page: the glyphs of the text at
+// two scales, the colours, the lines of a link, a rule and a picture.
+func TestAndroidReadPaint(t *testing.T) {
+	runAppSuite(t, readApp, "paint_test.fern")
+}
+
+// control_test.fern runs the app on a device with a frame in memory: the
+// touches and the keys that turn a page, the bar, the size of the text,
+// the table of contents, the saved place, a book from a different app, and
+// a new size of the window.
+func TestAndroidReadControl(t *testing.T) {
+	runAppSuite(t, readApp, "control_test.fern")
+}
+
+// fern -apk builds the app from its fern.toml. The APK has the library for
+// each ABI and the class of the activity. The manifest has the filter for
+// an EPUB file, and no permission.
+func TestAndroidReadApk(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "read.apk")
+	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
+		e2eharness.RepoPath(readApp, "app.fern"), e2eharness.SelfHostStdlibRoot(t))
+	cmd.Env = e2eharness.ChildEnv()
+	if o, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("fern -apk: %v\n%s", err, o)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr := zipOf(t, raw)
+	have := map[string]bool{}
+	for _, f := range zr.File {
+		have[f.Name] = true
+	}
+	for _, name := range []string{"AndroidManifest.xml", "classes.dex", "lib/arm64-v8a/libapp.so", "lib/x86_64/libapp.so"} {
+		if !have[name] {
+			t.Errorf("the APK has no %s", name)
+		}
+	}
+	man := readZipEntry(t, zr, "AndroidManifest.xml")
+	for _, s := range []string{"dev.fern.read", "Fern Read", "dev.fern.read.Main", "android.intent.action.VIEW", "application/epub+zip"} {
+		if !bytes.Contains(man, utf16le(s)) {
+			t.Errorf("the manifest has no string %q", s)
+		}
+	}
+	if n := bytes.Count(man, utf16le("android.permission.")); n != 0 {
+		t.Errorf("the manifest names %d permissions, want 0", n)
+	}
+}

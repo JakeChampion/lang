@@ -83,9 +83,10 @@ function hundredths(ms: i32): string {
   return (n / 100).to_string() + "." + (n / 10 % 10).to_string() + (n % 10).to_string();
 }
 
-// The times of the texts of a recording that grows as a dictation does:
-// the longest time of a text before the last one, the time of the last
-// one, and the parts of the last one.
+// The waits of a recording that comes at the speed of speech, as a
+// dictation does: the longest wait from a sound to a text that has it, the
+// wait from the end of the recording to the last text, and the parts of
+// the last text.
 pub struct Live { worst_ms: i64, last_ms: i64, parts: i32[] }
 
 // A test with no live part.
@@ -120,17 +121,8 @@ pub function result(file_ms: i64, first_ms: i64, next_ms: i64, parts: i32[], liv
   return whole + ". Live " + hundredths(live.worst_ms as i32) + " " + hundredths(live.last_ms as i32) + ": " + last.join(" ");
 }
 
-// The length of the next recording of the live part of a test, or 0 after
-// the full recording. The test has `have` samples at `rate` samples for
-// each second, and its last recording had `asked` of them. Each recording
-// has one more second, and the last one is the full one.
-pub function live_step(have: i32, rate: i32, asked: i32): i32 {
-  if (rate <= 0 || asked >= have) {
-    return 0;
-  }
-  if (asked > 0) {
-    return (asked + rate).min(have);
-  }
-  let first = have % rate;
-  return if (first * 2 < rate) { (first + rate).min(have) } else { first };
+// The samples of the live part of a test that came in `ms` milliseconds.
+// The test has `total` samples at `rate` samples for each second.
+pub function arrived(ms: i64, rate: i32, total: i32): i32 {
+  return (ms.max(0i64) * (rate as i64) / 1000i64).min(total as i64) as i32;
 }

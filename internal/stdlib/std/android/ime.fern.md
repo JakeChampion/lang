@@ -79,7 +79,7 @@ The editor changes its text for `commit`, `compose`, `finish`, `delete` and `era
 
 An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
 
-The kinds 73 to 81, the kind 84 and the kind -1 of `Posted` events belong to this module.
+The kinds 73 to 81 and the kinds -1 and -2 of `Posted` events belong to this module.
 
 ## Module assembly
 
@@ -145,7 +145,7 @@ const INSET: i32 = 81;
 
 const ACTED: i32 = -1;
 
-const SELECTED: i32 = 84;
+const SELECTED: i32 = -2;
 
 // The editor that the keys are for. `input_type` is the inputType of its
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the

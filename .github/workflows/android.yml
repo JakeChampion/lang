@@ -100,6 +100,9 @@ name: Android
 # its check requires the frames of the emulated back camera in the app and
 # their picture on the screen, a second start of the camera for a document,
 # an answer to "Add page", and that the back key closes the camera.
+# examples/android/read shows an EPUB book: its check turns the pages with
+# touches and a key, opens a part from the table of contents, makes the
+# text larger, and requires the same place after the next start.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the
 # phone makes, and requires that the stream stops when the app leaves the
@@ -292,6 +295,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-shooter.apk examples/android/shooter/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-gb.apk examples/android/gb/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-scan.apk examples/android/scan/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-read.apk examples/android/read/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-fluid.apk examples/android/fluid/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-papertest.apk -apk-package dev.fern.papertest -apk-label "Fern Paper Test" tests/android/wallpaper/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-tune.apk examples/android/tune/app.fern
@@ -402,6 +406,7 @@ jobs:
             build/android-stopwatch/fern-shooter.apk
             build/android-stopwatch/fern-gb.apk
             build/android-stopwatch/fern-scan.apk
+            build/android-stopwatch/fern-read.apk
             build/android-stopwatch/fern-fluid.apk
             build/android-stopwatch/fern-papertest.apk
             build/android-stopwatch/fern-tune.apk
@@ -548,6 +553,7 @@ jobs:
             python3 examples/android/shooter/emulator_check.py build/android-stopwatch/fern-shooter.apk build/android-stopwatch/emulator/shooter || echo "examples/android/shooter" >> build/android-stopwatch/emulator/failed
             python3 examples/android/gb/emulator_check.py build/android-stopwatch/fern-gb.apk build/android-stopwatch/emulator/gb || echo "examples/android/gb" >> build/android-stopwatch/emulator/failed
             python3 examples/android/scan/emulator_check.py build/android-stopwatch/fern-scan.apk build/android-stopwatch/emulator/scan || echo "examples/android/scan" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/read/emulator_check.py build/android-stopwatch/fern-read.apk build/android-stopwatch/emulator/read || echo "examples/android/read" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/emulator_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid || echo "examples/android/fluid" >> build/android-stopwatch/emulator/failed
             python3 examples/android/fluid/wallpaper_check.py build/android-stopwatch/fern-fluid.apk build/android-stopwatch/emulator/fluid-wallpaper build/android-stopwatch/fern-papertest.apk || echo "examples/android/fluid as a wallpaper" >> build/android-stopwatch/emulator/failed
             python3 tests/android/wallpaper/emulator_check.py build/android-stopwatch/fern-papertest.apk build/android-stopwatch/emulator/wallpaper build/android-stopwatch/fern-fluid.apk || echo "tests/android/wallpaper" >> build/android-stopwatch/emulator/failed
