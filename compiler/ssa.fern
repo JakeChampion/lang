@@ -11050,6 +11050,12 @@ function position_preds(f: SFunc, at: i32[]): i32[][] {
   return preds;
 }
 
+// A constant that a computation moved in front of a loop reads a copy of.
+// Only a splat reads a float constant there.
+function loop_constant(ins: SInst, nvals: i32): boolean {
+  return is_constant(ins, nvals) || ins.kind_tag == CONST_FLOAT && ins.result >= 0 && ins.result < nvals;
+}
+
 // A pure integer computation in a loop whose operands do not change in the
 // loop moves to the block before the loop, so it runs one time. The loop must
 // have one way in. Inner loops go first, so a value can leave several loops.
@@ -11099,7 +11105,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
           }
           let args: i32[] = [];
           for a in ins.args {
-            if (!is_constant(defs[a], defs.len()) || def_pos[a] < h || def_pos[a] > last) {
+            if (!loop_constant(defs[a], defs.len()) || def_pos[a] < h || def_pos[a] > last) {
               args = args.append(a);
               continue;
             }
@@ -11353,7 +11359,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
       for a in ins.args {
         if (!(a >= 0 && a < f.nvals)) {
           ok = false;
-        } else if (is_constant(defs[a], f.nvals)) {
+        } else if (loop_constant(defs[a], f.nvals)) {
           continue;
         } else if (inv.len() > 0 && inv[a] || defined_before(f, def_pos, a, h, last)) {
           reads_non_constant = true;

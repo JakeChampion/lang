@@ -109,3 +109,91 @@ func TestSelfHostLaneSplatLeavesTheLoop(t *testing.T) {
 		}
 	}
 }
+
+// A loop over f32x4 lanes with the constants of a polynomial, one of them in
+// two places, and a loop with a call that the lanes do not cross.
+const laneFloatHoistProg = `@noinline function poly(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    let v = __f32x4_load_view(x, i);
+    let e = __f32x4_mul_add(v, __f32x4_splat(0.3f32), __f32x4_splat(0.7f32));
+    e = __f32x4_mul_add(e, v, __f32x4_splat(0.1f32));
+    out = __f32x4_with(out, i, e * __f32x4_splat(0.3f32));
+    i += 4;
+  }
+  return out;
+}
+
+// The lanes of poly for the 4 values from the index i, with no loop.
+@noinline function apart(x: [f32], i: i32): f32x4 {
+  let v = __f32x4_load_view(x, i);
+  let e = __f32x4_mul_add(v, __f32x4_splat(0.3f32), __f32x4_splat(0.7f32));
+  return __f32x4_mul_add(e, v, __f32x4_splat(0.1f32)) * __f32x4_splat(0.3f32);
+}
+
+@noinline function step(n: i32): i32 {
+  return n + 4;
+}
+
+@noinline function called(x: [f32]): f32[] {
+  let out = __alloc_f32(x.len());
+  let i = 0;
+  while (i + 4 <= x.len()) {
+    let k = __f32x4_splat(0.1f32);
+    out = __f32x4_with(out, i, __f32x4_load_view(x, i) * k);
+    i = step(i);
+  }
+  return out;
+}
+
+function main(): i32 {
+  let x: f32[] = [];
+  for i in 0..32 {
+    x = x.append(i as f32 * 0.37f32 - 5.0f32);
+  }
+  let a = poly(x);
+  let b = called(x);
+  for i in 0..32 {
+    let four = __f32x4_with([0.0f32, 0.0f32, 0.0f32, 0.0f32], 0, apart(x, i / 4 * 4));
+    if (f32_bits(a[i]) != f32_bits(four[i % 4]) || f32_bits(b[i]) != f32_bits(x[i] * 0.1f32)) {
+      return i + 1;
+    }
+  }
+  return 0;
+}
+`
+
+func TestSelfHostFloatSplatLeavesTheLoop(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(laneFloatHoistProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target string
+		branch *regexp.Regexp
+		splat  *regexp.Regexp
+	}{
+		{"x86-64-linux", regexp.MustCompile(`^\s+j[a-z]+ (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+(cvtsd2ss|shufps) `)},
+		{"arm64-linux", regexp.MustCompile(`^\s+b(?:\.[a-z]+)? (\.L\S+)$`), regexp.MustCompile(`(?m)^\s+(fcvt|dup) `)},
+	} {
+		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fn := functionListing(string(asm), "__fn_poly")
+		if fn == "" {
+			t.Fatalf("%s: no __fn_poly in the listing", tc.target)
+		}
+		body := loopBody(t, fn, tc.branch)
+		if got := tc.splat.FindAllString(body, -1); len(got) != 0 {
+			t.Errorf("%s: the loop of poly builds a splat on each pass %v:\n%s", tc.target, got, body)
+		}
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if stderr, code := cli.exitOf(t, laneFloatHoistProg, target); code != 0 {
+			t.Errorf("%s: exit %d, want 0 (the loop agrees with the lanes outside it)\n%s", target, code, stderr)
+		}
+	}
+}
