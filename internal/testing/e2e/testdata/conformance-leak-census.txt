@@ -971,6 +971,7 @@ lambda_returning_a_capturing_lambda                  0
 lambda_tuple_return                                  0
 lanes_array_memory                                   0
 lanes_calls                                          0
+lanes_dead_paths                                     0
 lanes_f32x4_ops                                      0
 lanes_float_view_load                                0
 lanes_f64x2_fma                                      0
