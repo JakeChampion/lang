@@ -650,16 +650,10 @@ A Q4_1 block has a scale and a least value. A Q6_K block has 256 values of
 6 bits, with a scale for each 16 values. `std/ai/gguf` reads the two
 types, and it gives the bits that the `gguf` library of `llama.cpp`
 gives. `files.load_blocks` then makes blocks of 8 bits from one part of
-the file at a time, with the bits that `tensor.blocks_of` gives for the
-values. A value moves by 1/254 of the largest value of its 32 values at
-most, which is much less than a step of the file.
-
-The embedding has 311 million values, and the three Q4_1 matrices have
-37 million. `gguf.blocks_into` changes 16 values at a time in lanes
-(`__f32x4_from_i32` and `__f32x4_to_i32`, #21482), and it writes into one
-array for the tensor. The load of this file takes 0.96 s on the x86-64
-container, and the Q8_0 file takes 0.5 s. With one value at a time, the
-load took 2.7 s.
+the file at a time (`tensor.blocks_of`). A value moves by 1/254 of the
+largest value of its 32 values at most, which is much less than a step
+of the file. The embedding has 311 million values, so the load of this
+file takes 2.7 s on the x86-64 container, and the Q8_0 file takes 0.6 s.
 
 `Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF` has the same three types.
 The file is larger than 2 GB. `files.load_blocks` reads it in parts with

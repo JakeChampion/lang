@@ -384,18 +384,15 @@ function block_values(r: Reader, e: gguf.Entry): Result[f32[], Error] {
 // The blocks of 8 bits for the values of the tensor `e`, which starts
 // where `r` is. The values go through memory one part at a time.
 function made_blocks(r: Reader, e: gguf.Entry): Result[u8[], Error] {
-  if (e.count % 32 != 0) {
-    return Err(Blocks(gguf.BadShape(e.name)));
-  }
-  let out = __alloc_u8(e.count / 32 * 34);
+  let out: u8[] = [];
   let done = 0;
   while (done < e.count) {
     let count = (e.count - done).min(MOST);
     let bytes = block_part(r, e.kind.size(count), e.name)?;
-    let Ok(next) = gguf.blocks_into(out, done / 32 * 34, bytes, 0, count, e.kind) else {
+    let Ok(blocks) = gguf.blocks_from(bytes, 0, count, e.kind) else {
       return Err(Blocks(gguf.BadShape(e.name)));
     };
-    out = next;
+    out = out.concat(blocks);
     done += count;
   }
   return Ok(out);
