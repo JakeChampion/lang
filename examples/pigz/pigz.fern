@@ -386,7 +386,7 @@ function parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer, path
     }
     let (p3, ticket, raw) = worker.wait_pool(pool);
     pool = p3;
-    done_numbers = done_numbers.append(ticket);
+    done_numbers = done_numbers.append(ticket.number);
     done = done.append(job_out(raw));
     let at = index_of(done_numbers, written);
     while (at >= 0) {
@@ -607,7 +607,7 @@ function rsync_parallel_to(s: layout.Settings, procs: i32, rd: Reader, w: Writer
     }
     let (p3, ticket, bytes) = worker.wait_pool(pool);
     pool = p3;
-    done_numbers = done_numbers.append(ticket);
+    done_numbers = done_numbers.append(ticket.number);
     done = done.append(bytes);
     let at = index_of(done_numbers, written);
     while (at >= 0) {

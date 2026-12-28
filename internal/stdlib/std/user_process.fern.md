@@ -939,23 +939,25 @@ function (p: Process) mprotect(va: usize, len: usize, prot: u64): (Process, Opti
 
 A socket, an epoll instance and a signalfd are descriptors, beside the files. The kind of a descriptor says which it is.
 
-The handle of a socket is its port before `listen`, and the slot of its connection after `accept4`. The generation of a connection socket names the accept of its slot. The handle of an epoll instance is its index in the instances of the process. The mask of a signalfd is the set of its signals.
+`Backing` says what the process has behind a descriptor, and holds the value that only that kind of descriptor has. `bind` gives EINVAL on a socket that listens or that `accept4` made, as Linux does.
 
 Each socket call first runs `pump`, so the call sees the frames that arrived. A call that must wait moves the PC back to the `svc` or the `syscall` instruction, and `run` ends with `Waiting`. The next `run` starts the call again. A timeout of `epoll_pwait` becomes a deadline, which the call that starts again keeps. A struct `epoll_event` on arm64 has 16 bytes: the events, 4 bytes of padding, and the data.
 
 ```fern
 <<sockets>>=
-const FD_FILE: i32 = 0;
-
-const FD_SOCKET: i32 = 1;
-
-const FD_LISTENER: i32 = 2;
-
-const FD_CONNECTION: i32 = 3;
-
-const FD_EPOLL: i32 = 4;
-
-const FD_SIGNALFD: i32 = 5;
+// What the process has open behind a descriptor.
+pub enum Backing {
+  /// A file or a directory.
+  File,
+  /// A socket that does not listen, and the port that `bind` gave it.
+  Unconnected(i32),
+  Listening,
+  Connected(user_net.Socket),
+  /// An epoll instance, and its index in the instances of the process.
+  Epolling(i32),
+  /// A signalfd, and the set of its signals.
+  Signals(u64),
+}
 
 const EAGAIN: i64 = 11;
 
@@ -1034,7 +1036,10 @@ function (p: Process) special_fd_call(n: u64, fd: u64): boolean {
   let Some(f) = p.open_file(fd) else {
     return false;
   };
-  return f.kind != FD_FILE;
+  return match (f.backing) {
+    File => false,
+    _ => true,
+  };
 }
 
 function (p: Process) net_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
@@ -1066,7 +1071,7 @@ function (p: Process) descriptor_call(n: u64, a0: u64, a1: u64, a2: u64, a3: u64
     return p.fcntl(a0, a1, a2);
   }
   if (n == 20 as u64) {
-    return Process { ...p, epolls: p.epolls.append(Epoll { watches: [] }) }.add_file(special_file(FD_EPOLL, p.epolls.len(), false));
+    return Process { ...p, epolls: p.epolls.append(Epoll { watches: [] }) }.add_file(special_file(Epolling(p.epolls.len()), 0o600 as u32, false));
   }
   if (n == 74 as u64) {
     return p.signalfd(a0, a1 as usize, a2, a3);
@@ -1088,14 +1093,22 @@ function (p: Process) send_call(n: u64, f: OpenFile, va: usize, len: usize): (Pr
 
 // bind, listen, accept, the names, the options and shutdown of a socket.
 function (p: Process) socket_call(n: u64, fd: u64, f: OpenFile, a1: u64, a2: u64, a3: u64): (Process, Option[Stop]) {
-  if (f.kind != FD_SOCKET && f.kind != FD_LISTENER && f.kind != FD_CONNECTION) {
-    return p.failed(ENOTSOCK);
+  match (f.backing) {
+    Unconnected(_) => {},
+    Listening => {},
+    Connected(_) => {},
+    _ => {
+      return p.failed(ENOTSOCK);
+    }
   }
   if (n == 200 as u64) {
     let Some(addr) = p.copy_in(a1 as usize, 4 as usize) else {
       return p.failed(EFAULT);
     };
-    return p.set_file(fd, OpenFile { ...f, handle: addr[2] as i32 * 256 + addr[3] as i32 }).done(0i64);
+    let Unconnected(_) = f.backing else {
+      return p.failed(EINVAL);
+    };
+    return p.set_file(fd, OpenFile { ...f, backing: Unconnected(addr[2] as i32 * 256 + addr[3] as i32) }).done(0i64);
   }
   if (n == 201 as u64) {
     return p.listen(fd, f);
@@ -1122,13 +1135,18 @@ function (p: Process) socket_option_call(n: u64, f: OpenFile, a1: u64, a2: u64):
   return p.done(0i64);
 }
 
-function special_file(kind: i32, handle: i32, nonblock: boolean): OpenFile {
-  let mode = 0o140777 as u32;
-  if (kind == FD_EPOLL || kind == FD_SIGNALFD) {
-    mode = 0o600 as u32;
-  }
+const SOCKET_MODE: u32 = 0o140777;
+
+function (f: OpenFile) listens(): boolean {
+  return match (f.backing) {
+    Listening => true,
+    _ => false,
+  };
+}
+
+function special_file(backing: Backing, mode: u32, nonblock: boolean): OpenFile {
   let e = cpio.Entry { name: "", inode: 0 as u32, mode: mode, uid: 0 as u32, gid: 0 as u32, links: 1 as u32, mtime: 0 as u32, start: 0, size: 0 };
-  return OpenFile { path: "", entry: e, offset: ZERO, open: true, memory: false, writable: true, kind: kind, handle: handle, gen: 0, nonblock: nonblock, mask: 0 as u64 };
+  return OpenFile { path: "", entry: e, offset: ZERO, open: true, memory: false, writable: true, backing: backing, nonblock: nonblock };
 }
 
 function (p: Process) pump(): Process {
@@ -1145,39 +1163,38 @@ function (p: Process) socket(domain: u64, kind: u64): (Process, Option[Stop]) {
   if ((kind & 15 as u64) != 1 as u64) {
     return p.failed(EOPNOTSUPP);
   }
-  return p.add_file(special_file(FD_SOCKET, 0, (kind & O_NONBLOCK) != 0 as u64));
+  return p.add_file(special_file(Unconnected(0), SOCKET_MODE, (kind & O_NONBLOCK) != 0 as u64));
 }
 
 function (p: Process) listen(fd: u64, f: OpenFile): (Process, Option[Stop]) {
   let Some(n) = p.net else {
     return p.failed(EAFNOSUPPORT);
   };
-  if (f.kind != FD_SOCKET) {
+  let Unconnected(port) = f.backing else {
     return p.failed(EINVAL);
-  }
-  let Some(listening) = n.listen(f.handle) else {
+  };
+  let Some(listening) = n.listen(port) else {
     return p.failed(EADDRINUSE);
   };
-  return Process { ...p, net: Some(listening) }.set_file(fd, OpenFile { ...f, kind: FD_LISTENER }).done(0i64);
+  return Process { ...p, net: Some(listening) }.set_file(fd, OpenFile { ...f, backing: Listening }).done(0i64);
 }
 
 function (p: Process) accept(f: OpenFile, addr: usize, len: usize, flags: u64): (Process, Option[Stop]) {
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
-  if (f.kind != FD_LISTENER) {
+  if (!f.listens()) {
     return p.failed(EINVAL);
   }
   let (taken, found) = n.accept();
   let Some(c) = found else {
     return p.would_block(f);
   };
-  let (id, gen) = c;
   let q = Process { ...p, net: Some(taken) };
-  if (addr != ZERO && !q.copy_out(addr, sockaddr(taken.peer(id))) || len != ZERO && !q.copy_out(len, u32_bytes(16 as u32))) {
+  if (addr != ZERO && !q.copy_out(addr, sockaddr(taken.peer(c))) || len != ZERO && !q.copy_out(len, u32_bytes(16 as u32))) {
     return q.failed(EFAULT);
   }
-  return q.add_file(OpenFile { ...special_file(FD_CONNECTION, id, (flags & O_NONBLOCK) != 0 as u64), gen: gen });
+  return q.add_file(special_file(Connected(c), SOCKET_MODE, (flags & O_NONBLOCK) != 0 as u64));
 }
 
 // A sockaddr_in: the family, the port and the address in network order.
@@ -1191,32 +1208,43 @@ function (p: Process) socket_name(peer: boolean, f: OpenFile, addr: usize, len: 
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
-  let name = sockaddr(([0u8, 0u8, 0u8, 0u8], f.handle));
-  if (f.kind == FD_LISTENER) {
-    name = sockaddr(([0u8, 0u8, 0u8, 0u8], n.port()));
-  }
-  if (f.kind == FD_CONNECTION) {
-    name = sockaddr((n.iface.address, n.port()));
-    if (peer) {
-      name = sockaddr(n.peer(f.handle));
-    }
-  } else if (peer) {
+  let any = [0u8, 0u8, 0u8, 0u8];
+  let name: u8[] = [];
+  let connected = match (f.backing) {
+    Connected(_) => true,
+    _ => false,
+  };
+  if (peer && !connected) {
     return p.failed(ENOTCONN);
+  }
+  match (f.backing) {
+    Connected(c) => {
+      name = sockaddr(if (peer) { n.peer(c) } else { (n.iface.address, n.port()) });
+    },
+    Listening => {
+      name = sockaddr((any, n.port()));
+    },
+    Unconnected(port) => {
+      name = sockaddr((any, port));
+    },
+    _ => {
+      return p.failed(ENOTSOCK);
+    }
   }
   return (p, p.answer(p.copy_out(addr, name) && p.copy_out(len, u32_bytes(16 as u32)), 0i64));
 }
 
 function (p: Process) receive(f: OpenFile, va: usize, len: usize): (Process, Option[Stop]) {
-  if (f.kind == FD_SIGNALFD) {
-    return p.read_signal(f, va, len);
+  if let Signals(mask) = f.backing {
+    return p.read_signal(f, mask, va, len);
   }
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
-  if (f.kind != FD_CONNECTION) {
+  let Connected(c) = f.backing else {
     return p.failed(ENOTCONN);
-  }
-  let (read, got) = n.read(f.handle, f.gen, limit(len) as i32);
+  };
+  let (read, got) = n.read(c, limit(len) as i32);
   let Some(bytes) = got else {
     return p.would_block(f);
   };
@@ -1228,10 +1256,10 @@ function (p: Process) send(f: OpenFile, b: u8[]): (Process, Option[Stop]) {
   let Some(n) = p.net else {
     return p.failed(EINVAL);
   };
-  if (f.kind != FD_CONNECTION) {
+  let Connected(c) = f.backing else {
     return p.failed(ENOTCONN);
-  }
-  let (written, ok) = n.write(f.handle, f.gen, b);
+  };
+  let (written, ok) = n.write(c, b);
   if (!ok) {
     return p.failed(EPIPE);
   }
@@ -1243,8 +1271,10 @@ function (p: Process) end_stream(f: OpenFile, write: boolean): (Process, Option[
   let Some(n) = p.net else {
     return p.done(0i64);
   };
-  if (f.kind == FD_CONNECTION && write) {
-    return Process { ...p, net: Some(n.close(f.handle, f.gen)) }.pump().done(0i64);
+  if (write) {
+    if let Connected(c) = f.backing {
+      return Process { ...p, net: Some(n.close(c)) }.pump().done(0i64);
+    }
   }
   return p.done(0i64);
 }
@@ -1254,10 +1284,10 @@ function (p: Process) close_special(fd: u64, f: OpenFile): (Process, Option[Stop
   let Some(n) = q.net else {
     return q.done(0i64);
   };
-  if (f.kind == FD_CONNECTION) {
-    return Process { ...q, net: Some(n.close(f.handle, f.gen)) }.pump().done(0i64);
+  if let Connected(c) = f.backing {
+    return Process { ...q, net: Some(n.close(c)) }.pump().done(0i64);
   }
-  if (f.kind == FD_LISTENER) {
+  if (f.listens()) {
     return Process { ...q, net: Some(n.unlisten()) }.done(0i64);
   }
   return q.done(0i64);
@@ -1312,23 +1342,23 @@ function (p: Process) signalfd(fd: u64, mask_va: usize, size: u64, flags: u64): 
   };
   let mask = raw_u64(m, 0);
   if (fd == 0xffffffffffffffff as u64) {
-    return p.add_file(OpenFile { ...special_file(FD_SIGNALFD, 0, (flags & O_NONBLOCK) != 0 as u64), mask: mask });
+    return p.add_file(special_file(Signals(mask), 0o600 as u32, (flags & O_NONBLOCK) != 0 as u64));
   }
   let Some(f) = p.open_file(fd) else {
     return p.failed(EBADF);
   };
-  if (f.kind != FD_SIGNALFD) {
+  let Signals(_) = f.backing else {
     return p.failed(EINVAL);
-  }
-  return p.set_file(fd, OpenFile { ...f, mask: mask }).done(fd as i64);
+  };
+  return p.set_file(fd, OpenFile { ...f, backing: Signals(mask) }).done(fd as i64);
 }
 
 // Gives the lowest pending signal of the mask as a signalfd_siginfo.
-function (p: Process) read_signal(f: OpenFile, va: usize, len: usize): (Process, Option[Stop]) {
+function (p: Process) read_signal(f: OpenFile, mask: u64, va: usize, len: usize): (Process, Option[Stop]) {
   if (len < SIGINFO_BYTES) {
     return p.failed(EINVAL);
   }
-  let ready = p.signals & f.mask;
+  let ready = p.signals & mask;
   if (ready == 0 as u64) {
     return p.would_block(f);
   }
@@ -1345,13 +1375,13 @@ function (p: Process) epoll_call(n: u64, epfd: u64, a1: u64, a2: u64, a3: u64): 
   let Some(f) = p.open_file(epfd) else {
     return p.failed(EBADF);
   };
-  if (f.kind != FD_EPOLL) {
+  let Epolling(ep) = f.backing else {
     return p.failed(EINVAL);
-  }
+  };
   if (n == 21 as u64) {
-    return p.epoll_ctl(f.handle, a1, a2, a3 as usize);
+    return p.epoll_ctl(ep, a1, a2, a3 as usize);
   }
-  return p.epoll_wait(f.handle, a1 as usize, a2 as i32, (a3 as u32) as i32);
+  return p.epoll_wait(ep, a1 as usize, a2 as i32, (a3 as u32) as i32);
 }
 
 function (p: Process) epoll_ctl(ep: i32, op: u64, fd: u64, event: usize): (Process, Option[Stop]) {
@@ -1435,27 +1465,37 @@ function (p: Process) readiness(fd: u64): u32 {
   let Some(f) = p.open_file(fd) else {
     return EPOLLHUP;
   };
-  if (f.kind == FD_SIGNALFD) {
-    return events_if((p.signals & f.mask) != 0 as u64, EPOLLIN);
+  match (f.backing) {
+    File => {
+      return EPOLLIN | EPOLLOUT;
+    },
+    Signals(mask) => {
+      return events_if((p.signals & mask) != 0 as u64, EPOLLIN);
+    },
+    Unconnected(_) => {
+      return 0 as u32;
+    },
+    Epolling(_) => {
+      return 0 as u32;
+    },
+    Listening => {
+      let Some(n) = p.net else {
+        return EPOLLHUP;
+      };
+      return events_if(n.pending(), EPOLLIN);
+    },
+    Connected(c) => {
+      let Some(n) = p.net else {
+        return EPOLLHUP;
+      };
+      return connection_readiness(n, c);
+    }
   }
-  let Some(n) = p.net else {
-    return EPOLLIN | EPOLLOUT;
-  };
-  if (f.kind == FD_LISTENER) {
-    return events_if(n.pending(), EPOLLIN);
-  }
-  if (f.kind == FD_CONNECTION) {
-    return connection_readiness(n, f);
-  }
-  if (f.kind == FD_SOCKET || f.kind == FD_EPOLL) {
-    return 0 as u32;
-  }
-  return EPOLLIN | EPOLLOUT;
 }
 
-function connection_readiness(n: user_net.Net, f: OpenFile): u32 {
-  let events = events_if(n.readable(f.handle, f.gen), EPOLLIN);
-  if (n.live(f.handle, f.gen)) {
+function connection_readiness(n: user_net.Net, c: user_net.Socket): u32 {
+  let events = events_if(n.readable(c), EPOLLIN);
+  if (n.live(c)) {
     return events | EPOLLOUT;
   }
   return events | EPOLLHUP;
@@ -1475,7 +1515,7 @@ An open file holds its entry and its offset. For a directory the offset is the i
 
 ```fern
 <<files>>=
-pub struct OpenFile { path: string, entry: cpio.Entry, offset: usize, open: boolean, memory: boolean, writable: boolean, kind: i32, handle: i32, gen: i32, nonblock: boolean, mask: u64 }
+pub struct OpenFile { path: string, entry: cpio.Entry, offset: usize, open: boolean, memory: boolean, writable: boolean, backing: Backing, nonblock: boolean }
 
 // A file or a directory that the process made, in memory. The entry holds its
 // kind, mode, inode and size, as for an entry of the archive.
@@ -1844,11 +1884,11 @@ function (p: Process) node_file(path: string): Option[OpenFile] {
   let Some(i) = p.node_index(path) else {
     return None;
   };
-  return Some(OpenFile { path: path, entry: p.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: false, kind: FD_FILE, handle: 0, gen: 0, nonblock: false, mask: 0 as u64 });
+  return Some(OpenFile { path: path, entry: p.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: false, backing: File, nonblock: false });
 }
 
 function archive_file(path: string, e: cpio.Entry): OpenFile {
-  return OpenFile { path: path, entry: e, offset: ZERO, open: true, memory: false, writable: false, kind: FD_FILE, handle: 0, gen: 0, nonblock: false, mask: 0 as u64 };
+  return OpenFile { path: path, entry: e, offset: ZERO, open: true, memory: false, writable: false, backing: File, nonblock: false };
 }
 
 function parent_of(path: string): string {
@@ -2303,7 +2343,7 @@ function (p: Process) create_at(dirfd: u64, va: usize, mode: u64): (Process, Opt
       let Some(i) = q.node_index(path) else {
         return q.failed(EIO);
       };
-      return q.add_file(OpenFile { path: path, entry: q.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: true, kind: FD_FILE, handle: 0, gen: 0, nonblock: false, mask: 0 as u64 });
+      return q.add_file(OpenFile { path: path, entry: q.nodes[i].entry, offset: ZERO, open: true, memory: true, writable: true, backing: File, nonblock: false });
     },
     Err(errno) => {
       return p.failed(errno);

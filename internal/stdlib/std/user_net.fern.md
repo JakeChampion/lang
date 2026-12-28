@@ -46,7 +46,12 @@ import "std/tcp";
 
 ```fern
 <<pub struct Net>>=
-pub struct Net { iface: ip.Interface, iss: u32, listener: Option[tcp.Listener], queue: i32[], rx: u8[][], ended: boolean[], gone: boolean[], gen: i32[], closed: i32 }
+// A connection that a process accepted. generation is the number of times
+// that the slot of the connection had a connection, so the name of a
+// connection that closed does not reach the next one in its slot.
+pub struct Socket { id: tcp.ConnectionId, generation: i32 }
+
+pub struct Net { iface: ip.Interface, iss: u32, listener: Option[tcp.Listener], queue: tcp.ConnectionId[], rx: u8[][], ended: boolean[], gone: boolean[], gen: i32[], closed: i32 }
 
 // The network of a process on the interface. iss is the seed of the initial
 // sequence numbers.
@@ -104,24 +109,24 @@ pub function (n: Net) pump(now: i64): Net {
 function (n: Net) record(e: tcp.Event): Net {
   match (e) {
     Accepted(id) => {
-      return Net { ...n, queue: n.queue.append(id), rx: n.rx.with(id, []), ended: n.ended.with(id, false), gone: n.gone.with(id, false), gen: n.gen.with(id, n.gen[id] + 1) };
+      return Net { ...n, queue: n.queue.append(id), rx: n.rx.with(id.slot, []), ended: n.ended.with(id.slot, false), gone: n.gone.with(id.slot, false), gen: n.gen.with(id.slot, n.gen[id.slot] + 1) };
     },
     Data(id, bytes) => {
-      return Net { ...n, rx: n.rx.with(id, n.rx[id].concat(bytes)) };
+      return Net { ...n, rx: n.rx.with(id.slot, n.rx[id.slot].concat(bytes)) };
     },
     Finished(id) => {
-      return Net { ...n, ended: n.ended.with(id, true) };
+      return Net { ...n, ended: n.ended.with(id.slot, true) };
     },
     Closed(id) => {
-      return Net { ...n, ended: n.ended.with(id, true), gone: n.gone.with(id, true), queue: without(n.queue, id), closed: n.closed + 1 };
+      return Net { ...n, ended: n.ended.with(id.slot, true), gone: n.gone.with(id.slot, true), queue: without(n.queue, id), closed: n.closed + 1 };
     }
   }
 }
 
-function without(ids: i32[], id: i32): i32[] {
-  let out: i32[] = [];
+function without(ids: tcp.ConnectionId[], id: tcp.ConnectionId): tcp.ConnectionId[] {
+  let out: tcp.ConnectionId[] = [];
   for i in ids {
-    if (i != id) {
+    if (i.slot != id.slot) {
       out = out.append(i);
     }
   }
@@ -138,73 +143,74 @@ pub function (n: Net) pending(): boolean {
   return n.queue.len() > 0;
 }
 
-// The slot and the generation of the oldest connection that waits.
-pub function (n: Net) accept(): (Net, Option[(i32, i32)]) {
+// The oldest connection that waits.
+pub function (n: Net) accept(): (Net, Option[Socket]) {
   if (n.queue.len() == 0) {
     return (n, None);
   }
   let id = n.queue[0];
-  let rest: i32[] = [];
+  let rest: tcp.ConnectionId[] = [];
   for i in 1..n.queue.len() {
     rest = rest.append(n.queue[i]);
   }
-  return (Net { ...n, queue: rest }, Some((id, n.gen[id])));
+  return (Net { ...n, queue: rest }, Some(Socket { id: id, generation: n.gen[id.slot] }));
 }
 
-pub function (n: Net) live(id: i32, gen: i32): boolean {
-  return n.gen[id] == gen && !n.gone[id];
+pub function (n: Net) live(s: Socket): boolean {
+  return n.gen[s.id.slot] == s.generation && !n.gone[s.id.slot];
 }
 
 // True when read gives bytes or the end without a wait.
-pub function (n: Net) readable(id: i32, gen: i32): boolean {
-  return !n.live(id, gen) || n.rx[id].len() > 0 || n.ended[id];
+pub function (n: Net) readable(s: Socket): boolean {
+  return !n.live(s) || n.rx[s.id.slot].len() > 0 || n.ended[s.id.slot];
 }
 
 // At most max of the bytes that the connection received.
-pub function (n: Net) read(id: i32, gen: i32, max: i32): (Net, Option[u8[]]) {
-  if (!n.live(id, gen)) {
+pub function (n: Net) read(s: Socket, max: i32): (Net, Option[u8[]]) {
+  if (!n.live(s)) {
     return (n, Some([]));
   }
-  let have = n.rx[id];
+  let slot = s.id.slot;
+  let have = n.rx[slot];
   if (have.len() == 0) {
-    if (n.ended[id]) {
+    if (n.ended[slot]) {
       return (n, Some([]));
     }
     return (n, None);
   }
   if (have.len() <= max) {
-    return (Net { ...n, rx: n.rx.with(id, []) }, Some(have));
+    return (Net { ...n, rx: n.rx.with(slot, []) }, Some(have));
   }
-  return (Net { ...n, rx: n.rx.with(id, have.slice(max, have.len())) }, Some(have.slice(0, max)));
+  return (Net { ...n, rx: n.rx.with(slot, have.slice(max, have.len())) }, Some(have.slice(0, max)));
 }
 
-pub function (n: Net) write(id: i32, gen: i32, data: u8[]): (Net, boolean) {
+pub function (n: Net) write(s: Socket, data: u8[]): (Net, boolean) {
   let Some(l) = n.listener else {
     return (n, false);
   };
-  if (!n.live(id, gen)) {
+  if (!n.live(s)) {
     return (n, false);
   }
-  return (Net { ...n, listener: Some(l.write(id, data)) }, true);
+  return (Net { ...n, listener: Some(l.write(s.id, data)) }, true);
 }
 
 // Ends the stream of the process. The connection closes when the peer ends too.
-pub function (n: Net) close(id: i32, gen: i32): Net {
+pub function (n: Net) close(s: Socket): Net {
   let Some(l) = n.listener else {
     return n;
   };
-  if (!n.live(id, gen)) {
+  if (!n.live(s)) {
     return n;
   }
-  return Net { ...n, listener: Some(l.close(id)) };
+  return Net { ...n, listener: Some(l.close(s.id)) };
 }
 
 // The address and the port of the peer of a connection.
-pub function (n: Net) peer(id: i32): (u8[], i32) {
+pub function (n: Net) peer(s: Socket): (u8[], i32) {
   let Some(l) = n.listener else {
     return ([0u8, 0u8, 0u8, 0u8], 0);
   };
-  let c = l.connections[id];
+  let c = l.connections[s.id.slot];
   return (c.remote, c.remote_port);
 }
 

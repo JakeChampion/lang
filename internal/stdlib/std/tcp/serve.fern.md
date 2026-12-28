@@ -84,7 +84,7 @@ pub function (s: Server) step(now: i64): Server {
   for e in events {
     match (e) {
       Accepted(id) => {
-        s = Server { ...s, conns: s.conns.with(id, idle()) };
+        s = Server { ...s, conns: s.conns.with(id.slot, idle()) };
       },
       Data(id, bytes) => {
         s = s.take(id, bytes);
@@ -93,18 +93,18 @@ pub function (s: Server) step(now: i64): Server {
         s = s.close(id);
       },
       Closed(id) => {
-        s = Server { ...s, conns: s.conns.with(id, idle()) };
+        s = Server { ...s, conns: s.conns.with(id.slot, idle()) };
       }
     }
   }
   return s;
 }
 
-function (s: Server) send(id: i32, bytes: u8[]): Server {
+function (s: Server) send(id: tcp.ConnectionId, bytes: u8[]): Server {
   return Server { ...s, listener: s.listener.write(id, bytes) };
 }
 
-function (s: Server) close(id: i32): Server {
+function (s: Server) close(id: tcp.ConnectionId): Server {
   return Server { ...s, listener: s.listener.close(id) };
 }
 ```
@@ -115,8 +115,8 @@ function (s: Server) close(id: i32): Server {
 
 ```fern
 <<one connection>>=
-function (s: Server) take(id: i32, bytes: u8[]): Server {
-  let c = s.conns[id];
+function (s: Server) take(id: tcp.ConnectionId, bytes: u8[]): Server {
+  let c = s.conns[id.slot];
   let buf = concat(c.buf, bytes);
   let from = 0;
   let continued = c.continued;
@@ -148,12 +148,12 @@ function (s: Server) take(id: i32, bytes: u8[]): Server {
       }
     }
   }
-  return Server { ...s, conns: s.conns.with(id, Conn { buf: slice(buf, from, buf.len()), continued: continued, requests: requests }) };
+  return Server { ...s, conns: s.conns.with(id.slot, Conn { buf: slice(buf, from, buf.len()), continued: continued, requests: requests }) };
 }
 
 // Answers one framed request, and closes the connection after the answer
 // when the request does not keep it.
-function (s: Server) answer(id: i32, f: http.HttpFramed): Server {
+function (s: Server) answer(id: tcp.ConnectionId, f: http.HttpFramed): Server {
   let response = s.handler(f.request);
   s = s.send(id, http.serialize_response_to_bytes(f.request.method, f.version, response, f.keep_alive));
   s = Server { ...s, answered: s.answered + 1 };
@@ -165,7 +165,7 @@ function (s: Server) answer(id: i32, f: http.HttpFramed): Server {
 
 // Refuses the request with the status the framing named, and closes the
 // connection after the answer.
-function (s: Server) refuse(id: i32, status: i32): Server {
+function (s: Server) refuse(id: tcp.ConnectionId, status: i32): Server {
   s = s.send(id, http.serialize_response_to_bytes("GET", "HTTP/1.1", http.text(status, ""), false));
   return Server { ...s, answered: s.answered + 1 }.close(id);
 }

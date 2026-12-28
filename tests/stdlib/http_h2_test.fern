@@ -135,24 +135,38 @@ function describe(c: Client, f: frame.Frame): Shown {
   return Shown { client: c, text: "" };
 }
 
+function sid(number: i32): h2.StreamId {
+  return h2.StreamId { number: number };
+}
+
+// The step and the stream of a request that the connection takes.
+function asking(asked: (h2.Step, Option[h2.StreamId])): (h2.Step, h2.StreamId) {
+  let (step, stream) = asked;
+  let Some(id) = stream else {
+    eprint("the connection took no request");
+    exit(1);
+  };
+  return (step, id);
+}
+
 function events_text(events: h2.Event[]): string {
   let out = "";
   for e in events {
     match (e) {
       h2.Request(stream, req) => {
-        out = out + "request " + stream.to_string() + " " + req.method + " " + req.path + " host=" + header_or(req.headers, "host") + " body=" + unsafe { string_from_bytes_unchecked(req.body_bytes()) } + " trailer=" + header_or(req.trailers, "checksum") + "\n";
+        out = out + "request " + stream.number.to_string() + " " + req.method + " " + req.path + " host=" + header_or(req.headers, "host") + " body=" + unsafe { string_from_bytes_unchecked(req.body_bytes()) } + " trailer=" + header_or(req.trailers, "checksum") + "\n";
       },
       h2.Streamed(stream, req) => {
-        out = out + "streamed " + stream.to_string() + " " + req.method + " " + req.path + " host=" + header_or(req.headers, "host") + "\n";
+        out = out + "streamed " + stream.number.to_string() + " " + req.method + " " + req.path + " host=" + header_or(req.headers, "host") + "\n";
       },
       h2.StreamData(stream, bytes) => {
-        out = out + "data " + stream.to_string() + " " + unsafe { string_from_bytes_unchecked(bytes) } + "\n";
+        out = out + "data " + stream.number.to_string() + " " + unsafe { string_from_bytes_unchecked(bytes) } + "\n";
       },
       h2.StreamEnd(stream, trailers) => {
-        out = out + "end " + stream.to_string() + " trailer=" + header_or(trailers, "checksum") + "\n";
+        out = out + "end " + stream.number.to_string() + " trailer=" + header_or(trailers, "checksum") + "\n";
       },
       h2.Reset(stream, code) => {
-        out = out + "reset " + stream.to_string() + " " + code.to_string() + "\n";
+        out = out + "reset " + stream.number.to_string() + " " + code.to_string() + "\n";
       },
       h2.GoAway(code) => {
         out = out + "goaway " + code.to_string() + "\n";
@@ -161,7 +175,7 @@ function events_text(events: h2.Event[]): string {
         out = out + "closed " + code.to_string() + " " + reason + "\n";
       },
       h2.Answered(stream, resp) => {
-        out = out + "answered " + stream.to_string() + " " + resp.status.to_string() + " content-type=" + header_or(resp.headers, "content-type") + " body=" + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + " trailer=" + header_or(resp.trailers, "checksum") + "\n";
+        out = out + "answered " + stream.number.to_string() + " " + resp.status.to_string() + " content-type=" + header_or(resp.headers, "content-type") + " body=" + unsafe { string_from_bytes_unchecked(resp.body_bytes()) } + " trailer=" + header_or(resp.trailers, "checksum") + "\n";
       }
     }
   }
@@ -198,12 +212,12 @@ function test_request_and_response(): test.TestOutcome {
   let step = o.conn.read(bytes);
   let got = events_text(step.events) + "handling " + step.conn.handling().to_string() + "\n";
   let dated = step.conn.with_date("Thu, 01 Jan 2026 00:00:00 GMT");
-  let answered = dated.respond(1, http.ok("hi").with_header("Content-Type", "text/plain").with_header("Connection", "close"));
+  let answered = dated.respond(sid(1), http.ok("hi").with_header("Content-Type", "text/plain").with_header("Connection", "close"));
   let s = shown(cl, step.output.concat(answered.output));
   got = got + s.text + "open " + answered.conn.streams_open().to_string() + " handling " + answered.conn.handling().to_string() + "\n";
   let (cl2, again) = request(s.client, 3, get("/again"), true);
   let step2 = answered.conn.read(again);
-  let answered2 = step2.conn.respond(3, http.ok("hi").with_header("Date", "Fri, 02 Jan 2026 00:00:00 GMT"));
+  let answered2 = step2.conn.respond(sid(3), http.ok("hi").with_header("Date", "Fri, 02 Jan 2026 00:00:00 GMT"));
   let s2 = shown(cl2, step2.output.concat(answered2.output));
   got += s2.text;
   return test.assert_eq(got, "request 1 GET /hello?x=1 host=example.test body= trailer=-\nhandling 1\nHEADERS 1 END_HEADERS :status=200 content-type=text/plain content-length=2 date=Thu, 01 Jan 2026 00:00:00 GMT\nDATA 1 END_STREAM hi\nopen 0 handling 0\nHEADERS 3 END_HEADERS :status=200 date=Fri, 02 Jan 2026 00:00:00 GMT content-length=2\nDATA 3 END_STREAM hi\n");
@@ -275,7 +289,7 @@ function test_bodies_and_trailers(): test.TestOutcome {
   let step = o.conn.read(bytes);
   let got = events_text(step.events);
   let resp = HttpResponse { status: 200, body: BodyText("done"), headers: headers.new(), trailers: headers.new().append("Grpc-Status", "0"), background: None };
-  let answered = step.conn.respond(1, resp);
+  let answered = step.conn.respond(sid(1), resp);
   let s = shown(cl2, step.output.concat(answered.output));
   got += s.text;
   let (cl3, short) = request(cl2, 3, post("/upload", "5"), false);
@@ -289,7 +303,7 @@ function test_flow_control(): test.TestOutcome {
   let narrowed = o.conn.read(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: 4 }])));
   let (cl, bytes) = request(o.client, 1, get("/"), true);
   let step = narrowed.conn.read(bytes);
-  let answered = step.conn.respond(1, http.ok("hello world"));
+  let answered = step.conn.respond(sid(1), http.ok("hello world"));
   let widened = answered.conn.read(frame.encode(frame.WindowUpdate(1, 3)));
   let rest = widened.conn.read(frame.encode(frame.WindowUpdate(1, 100)));
   let s = shown(cl, narrowed.output.concat(answered.output).concat(widened.output).concat(rest.output));
@@ -298,8 +312,8 @@ function test_flow_control(): test.TestOutcome {
   let (cl2, b3) = request(s.client, 3, get("/big"), true);
   let (cl3, b5) = request(cl2, 5, get("/small"), true);
   let two = rest.conn.read(frame.encode(frame.Settings(false, [frame.Setting { id: frame.SETTINGS_INITIAL_WINDOW_SIZE, value: 65535 }])).concat(b3).concat(b5));
-  let first = two.conn.respond(3, http.ok(unsafe { string_from_bytes_unchecked(big) }));
-  let second = first.conn.respond(5, http.ok("tail"));
+  let first = two.conn.respond(sid(3), http.ok(unsafe { string_from_bytes_unchecked(big) }));
+  let second = first.conn.respond(sid(5), http.ok("tail"));
   let freed = second.conn.read(frame.encode(frame.WindowUpdate(0, 10)));
   let freed_more = freed.conn.read(frame.encode(frame.WindowUpdate(0, 100)));
   let s2 = shown(cl3, two.output.concat(first.output).concat(second.output).concat(freed.output).concat(freed_more.output));
@@ -313,7 +327,7 @@ function test_continuation_out(): test.TestOutcome {
   let (cl, bytes) = request(o.client, 1, get("/"), true);
   let step = o.conn.read(bytes);
   let long = unsafe { string_from_bytes_unchecked(__alloc_u8(20000).with(0, 97 as u8)) };
-  let answered = step.conn.respond(1, http.ok("").with_header("x-long", long));
+  let answered = step.conn.respond(sid(1), http.ok("").with_header("x-long", long));
   let count = 0;
   let at = 0;
   let kinds = "";
@@ -360,7 +374,7 @@ function test_rapid_reset(): test.TestOutcome {
   let (c4, r7) = request(c3, 7, get("/d"), true);
   let still = reset.conn.read(r7);
   got = got + events_text(reset.events) + events_text(still.events) + shown(c4, still.output).text;
-  let answered = still.conn.respond(1, http.ok("late"));
+  let answered = still.conn.respond(sid(1), http.ok("late"));
   let (c5, r9) = request(c4, 9, get("/e"), true);
   let now = answered.conn.read(r9);
   got = got + "late output " + answered.output.len().to_string() + " handling " + answered.conn.handling().to_string() + "\n" + events_text(now.events);
@@ -476,7 +490,7 @@ function test_headers_on_closed_streams(): test.TestOutcome {
   let o2 = opened(h2.config());
   let (cl3, req) = request(o2.client, 1, get("/"), true);
   let asked = o2.conn.read(req);
-  let answered = asked.conn.respond(1, http.ok("hi"));
+  let answered = asked.conn.respond(sid(1), http.ok("hi"));
   let (cl4, late) = request(cl3, 1, get("/"), true);
   let closed = answered.conn.read(late);
   got = got + shown(cl4, closed.output).text + events_text(closed.events) + "open " + closed.conn.streams_open().to_string();
@@ -512,15 +526,15 @@ function test_streamed_bodies(): test.TestOutcome {
   let (cl, head) = request(o.client, 1, post("/upload", "5"), false);
   let step = o.conn.read(head.concat(data(1, "hel", false)));
   let got = events_text(step.events);
-  let taken = step.conn.consumed(1, 3);
+  let taken = step.conn.consumed(sid(1), 3);
   let resp = HttpResponse { status: 200, body: BodyText("ignored"), headers: headers.new().append("Content-Type", "application/grpc"), trailers: headers.new(), background: None };
-  let begun = taken.conn.respond_head(1, resp);
-  let written = begun.conn.write(1, "pa".bytes());
+  let begun = taken.conn.respond_head(sid(1), resp);
+  let written = begun.conn.write(sid(1), "pa".bytes());
   let s = shown(cl, step.output.concat(taken.output).concat(begun.output).concat(written.output));
-  got = got + s.text + "pending " + written.conn.pending(1).to_string() + "\n";
+  got = got + s.text + "pending " + written.conn.pending(sid(1)).to_string() + "\n";
   let rest = written.conn.read(data(1, "lo", true));
   got = got + events_text(rest.events) + shown(s.client, rest.output).text;
-  let ended = rest.conn.end(1, headers.new().append("Grpc-Status", "0"));
+  let ended = rest.conn.end(sid(1), headers.new().append("Grpc-Status", "0"));
   let s2 = shown(s.client, ended.output);
   got = got + s2.text + "open " + ended.conn.streams_open().to_string() + "\n";
   let (cl3, short) = request(s2.client, 3, post("/upload", "5"), false);
@@ -542,15 +556,15 @@ function test_headless_and_ended_bodies(): test.TestOutcome {
   let (cl2, h3) = request(cl, 3, head("/b"), true);
   let (cl3, g5) = request(cl2, 5, get("/c"), true);
   let step = o.conn.read(h1.concat(h3).concat(g5));
-  let whole = step.conn.respond(1, http.ok("hi"));
-  let begun = whole.conn.respond_head(3, http.ok(""));
-  let got = "producing 3 " + __bool(begun.conn.producing(3)).to_string() + "\n";
-  let produced = begun.conn.respond_head(5, http.ok(""));
-  got = got + "producing 5 " + __bool(produced.conn.producing(5)).to_string() + "\n";
-  let written = produced.conn.write(5, "pa".bytes());
-  let ended = written.conn.end(5, headers.new());
+  let whole = step.conn.respond(sid(1), http.ok("hi"));
+  let begun = whole.conn.respond_head(sid(3), http.ok(""));
+  let got = "producing 3 " + __bool(begun.conn.producing(sid(3))).to_string() + "\n";
+  let produced = begun.conn.respond_head(sid(5), http.ok(""));
+  got = got + "producing 5 " + __bool(produced.conn.producing(sid(5))).to_string() + "\n";
+  let written = produced.conn.write(sid(5), "pa".bytes());
+  let ended = written.conn.end(sid(5), headers.new());
   let s = shown(cl3, whole.output.concat(begun.output).concat(produced.output).concat(written.output).concat(ended.output));
-  got = got + s.text + "producing 5 " + __bool(ended.conn.producing(5)).to_string() + " open " + ended.conn.streams_open().to_string();
+  got = got + s.text + "producing 5 " + __bool(ended.conn.producing(sid(5))).to_string() + " open " + ended.conn.streams_open().to_string();
   return test.assert_eq(got, "producing 3 0\nproducing 5 1\nHEADERS 1 END_STREAM END_HEADERS :status=200 content-length=2\nHEADERS 3 END_STREAM END_HEADERS :status=200\nHEADERS 5 END_HEADERS :status=200\nDATA 5 pa\nDATA 5 END_STREAM \nproducing 5 0 open 0");
 }
 
@@ -591,9 +605,9 @@ function test_client_round_trip(): test.TestOutcome {
   if (!p.client.settings_acked() || !p.server.settings_acked() || p.events.len() != 0) {
     return test.fail("settings " + __bool(p.client.settings_acked()).to_string() + " " + __bool(p.server.settings_acked()).to_string() + " " + events_text(p.events));
   }
-  let (sent, stream) = p.client.request(outgoing("GET", "/hello?x=1", "", headers.new()));
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/hello?x=1", "", headers.new())));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
-  let got = "stream " + stream.to_string() + "\n" + events_text(p.events);
+  let got = "stream " + stream.number.to_string() + "\n" + events_text(p.events);
   let answered = p.server.respond(stream, http.ok("hi").with_header("Content-Type", "text/plain"));
   p = exchanged(Pair { ...p, server: answered.conn, events: [] }, [], answered.output);
   got = got + events_text(p.events) + "open " + p.client.streams_open().to_string() + " " + p.server.streams_open().to_string();
@@ -602,7 +616,7 @@ function test_client_round_trip(): test.TestOutcome {
 
 function test_client_reads_a_body_past_one_window(): test.TestOutcome {
   let p = paired();
-  let (sent, stream) = p.client.request(outgoing("GET", "/big", "", headers.new()));
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/big", "", headers.new())));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
   let body = "";
   for i in 0..1500 {
@@ -621,7 +635,7 @@ function test_client_reads_a_body_past_one_window(): test.TestOutcome {
 // 0 once the response is complete.
 function test_client_received(): test.TestOutcome {
   let p = paired();
-  let (sent, stream) = p.client.request(outgoing("GET", "/slow", "", headers.new()));
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/slow", "", headers.new())));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
   let head = p.server.respond_head(stream, http.ok(""));
   let part = head.conn.write(stream, "par".bytes());
@@ -636,24 +650,24 @@ function test_client_received(): test.TestOutcome {
 
 function test_client_body_and_interim(): test.TestOutcome {
   let p = paired();
-  let (sent, stream) = p.client.request(outgoing("POST", "/up", "abc", headers.new().append("Checksum", "9")));
+  let (sent, stream) = asking(p.client.request(outgoing("POST", "/up", "abc", headers.new().append("Checksum", "9"))));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
   let got = events_text(p.events);
   let interim = hpack.encoder(4096).encode([hpack.field(":status", "100")]);
-  let early = frame.encode(frame.Headers(frame.HeadersFrame { stream: stream, end_stream: false, end_headers: true, priority: None, block: interim.bytes, padding: 0 }));
+  let early = frame.encode(frame.Headers(frame.HeadersFrame { stream: stream.number, end_stream: false, end_headers: true, priority: None, block: interim.bytes, padding: 0 }));
   let stepped = p.client.read(early);
   got = got + "interim events=" + stepped.events.len().to_string() + " open=" + stepped.conn.streams_open().to_string() + "\n";
   let answered = p.server.respond(stream, HttpResponse { ...http.ok("ok"), trailers: headers.new().append("Checksum", "7") });
   p = exchanged(Pair { ...p, client: stepped.conn, server: answered.conn, events: [] }, [], answered.output);
   got += events_text(p.events);
-  let (again, next) = p.client.request(outgoing("GET", "/again", "", headers.new()));
-  return test.assert_eq(got + "next " + next.to_string(), "request 1 POST /up host=example.test body=abc trailer=9\ninterim events=0 open=1\nanswered 1 200 content-type=- body=ok trailer=7\nnext 3");
+  let (again, next) = asking(p.client.request(outgoing("GET", "/again", "", headers.new())));
+  return test.assert_eq(got + "next " + next.number.to_string(), "request 1 POST /up host=example.test body=abc trailer=9\ninterim events=0 open=1\nanswered 1 200 content-type=- body=ok trailer=7\nnext 3");
 }
 
 function test_client_produces_a_body(): test.TestOutcome {
   let p = paired();
   let head = http.Outgoing { ...outgoing("PUT", "/up", "", headers.new()), headers: headers.new().append("Content-Length", "100000") };
-  let (sent, stream) = p.client.request_producing(head);
+  let (sent, stream) = asking(p.client.request_producing(head));
   let piece = __alloc_u8(50000);
   let first = sent.conn.write(stream, piece);
   let second = first.conn.write(stream, piece);
@@ -665,7 +679,7 @@ function test_client_produces_a_body(): test.TestOutcome {
   for e in p.events {
     match (e) {
       h2.Request(sid, req) => {
-        got = got + "request " + sid.to_string() + " " + req.method + " " + req.body_bytes().len().to_string() + " length=" + header_or(req.headers, "content-length");
+        got = got + "request " + sid.number.to_string() + " " + req.method + " " + req.body_bytes().len().to_string() + " length=" + header_or(req.headers, "content-length");
       },
       _ => {
         got += "other";
@@ -679,7 +693,7 @@ function test_client_tunnel(): test.TestOutcome {
   let cs = h2.client(h2.config());
   let ss = h2.server(h2.Config { ...h2.config(), stream_bodies: true });
   let p = exchanged(Pair { client: cs.conn, server: ss.conn, events: [] }, cs.output, ss.output);
-  let (sent, stream) = p.client.connect("origin.test:443", headers.new().append("Host", "wrong.test").append("Proxy-Authorization", "Basic eA=="));
+  let (sent, stream) = asking(p.client.connect("origin.test:443", headers.new().append("Host", "wrong.test").append("Proxy-Authorization", "Basic eA==")));
   let up = sent.conn.write(stream, "hello".bytes());
   p = exchanged(Pair { ...p, client: up.conn, events: [] }, sent.output.concat(up.output), []);
   let got = events_text(p.events);
@@ -693,7 +707,7 @@ function test_client_tunnel(): test.TestOutcome {
   let closing = p.client.end(stream, headers.new());
   p = exchanged(Pair { ...p, client: closing.conn, events: [] }, closing.output, []);
   got = got + events_text(p.events) + "open " + p.client.streams_open().to_string() + "\n";
-  let (asked, refused) = p.client.connect("origin.test:443", headers.new());
+  let (asked, refused) = asking(p.client.connect("origin.test:443", headers.new()));
   p = exchanged(Pair { ...p, client: asked.conn, events: [] }, asked.output, []);
   let no = p.server.respond(refused, HttpResponse { ...http.ok("no"), status: 403 });
   p = exchanged(Pair { ...p, server: no.conn, events: [] }, [], no.output);
@@ -703,35 +717,35 @@ function test_client_tunnel(): test.TestOutcome {
 
 function test_client_goaway_and_push(): test.TestOutcome {
   let p = paired();
-  let (sent, stream) = p.client.request(outgoing("GET", "/one", "", headers.new()));
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
   p = exchanged(Pair { ...p, client: sent.conn, events: [] }, sent.output, []);
   let gone = p.server.goaway(frame.NO_ERROR);
   p = exchanged(Pair { ...p, server: gone.conn, events: [] }, [], gone.output);
   let got = events_text(p.events) + "going_away " + __bool(p.client.going_away()).to_string() + "\n";
   let (refused, none) = p.client.request(outgoing("GET", "/two", "", headers.new()));
-  got = got + "refused " + none.to_string() + "\n";
+  got = got + "refused " + none.is_none().to_string() + "\n";
   let answered = p.server.respond(stream, http.ok("late"));
   p = exchanged(Pair { ...p, client: refused.conn, server: answered.conn, events: [] }, [], answered.output);
   got += events_text(p.events);
   let q = paired();
-  let (opened, s2) = q.client.request(outgoing("GET", "/three", "", headers.new()));
-  let pushed = frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: s2, promised: 2, end_headers: true, block: [] }));
+  let (opened, s2) = asking(q.client.request(outgoing("GET", "/three", "", headers.new())));
+  let pushed = frame.encode(frame.PushPromise(frame.PushPromiseFrame { stream: s2.number, promised: 2, end_headers: true, block: [] }));
   let closed = opened.conn.read(pushed);
   got = got + events_text(closed.events) + "closed " + __bool(closed.conn.closed()).to_string() + "\n";
   let r = paired();
-  let (asked, s3) = r.client.request(outgoing("GET", "/four", "", headers.new()));
+  let (asked, s3) = asking(r.client.request(outgoing("GET", "/four", "", headers.new())));
   r = exchanged(Pair { ...r, client: asked.conn, events: [] }, asked.output, []);
   got += events_text(r.events);
   let reset = r.server.reset(s3, frame.CANCEL);
   r = exchanged(Pair { ...r, server: reset.conn, events: [] }, [], reset.output);
   got = got + events_text(r.events) + "open " + r.client.streams_open().to_string();
-  return test.assert_eq(got, "goaway 0\ngoing_away 1\nrefused -1\nanswered 1 200 content-type=- body=late trailer=-\nclosed 1 PUSH_PROMISE with push disabled\nclosed 1\nrequest 1 GET /four host=example.test body= trailer=-\nreset 1 8\nopen 0");
+  return test.assert_eq(got, "goaway 0\ngoing_away 1\nrefused true\nanswered 1 200 content-type=- body=late trailer=-\nclosed 1 PUSH_PROMISE with push disabled\nclosed 1\nrequest 1 GET /four host=example.test body= trailer=-\nreset 1 8\nopen 0");
 }
 
 // A client with one request sent, and what it reports when it reads `wire`.
 function client_reads(wire: u8[]): string {
   let p = paired();
-  let (sent, stream) = p.client.request(outgoing("GET", "/one", "", headers.new()));
+  let (sent, stream) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
   let step = sent.conn.read(wire);
   return events_text(step.events) + "open " + step.conn.streams_open().to_string();
 }
@@ -751,10 +765,10 @@ function test_client_rules(): test.TestOutcome {
     return test.fail("a 101 response: " + client_reads(status_only("101")));
   }
   let p = paired();
-  let (first, one) = p.client.request(outgoing("GET", "/one", "", headers.new()));
-  let (second, three) = first.conn.request(outgoing("GET", "/three", "", headers.new()));
-  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: one, code: frame.NO_ERROR, debug: [] })));
-  return test.assert_eq(events_text(gone.events) + "open " + gone.conn.streams_open().to_string(), "goaway 0\nreset " + three.to_string() + " 7\nopen 1");
+  let (first, one) = asking(p.client.request(outgoing("GET", "/one", "", headers.new())));
+  let (second, three) = asking(first.conn.request(outgoing("GET", "/three", "", headers.new())));
+  let gone = second.conn.read(frame.encode(frame.GoAway(frame.GoAwayFrame { last_stream: one.number, code: frame.NO_ERROR, debug: [] })));
+  return test.assert_eq(events_text(gone.events) + "open " + gone.conn.streams_open().to_string(), "goaway 0\nreset " + three.number.to_string() + " 7\nopen 1");
 }
 
 function with_pseudo(method: string, scheme: string, path: string, authority: string, more: hpack.Field[]): hpack.Field[] {

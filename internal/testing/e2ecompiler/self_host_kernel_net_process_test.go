@@ -2,6 +2,8 @@ package e2ecompiler
 
 import (
 	"fmt"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,11 +111,80 @@ function main(): i32 {
 }
 `
 
+// A server that calls bind on each connection it accepts. The call gives
+// EINVAL, and the connection still reaches its own peer.
+const netProcessBindSrc = `const REPLY: string = "HTTP/1.1 200 OK\r\nContent-Length: 15\r\nConnection: close\r\n\r\nhello from fern";
+
+function main(): i32 {
+  let addr = __alloc(16);
+  for i in 0..16 {
+    __store_u8(addr + i as usize, 0);
+  }
+  __store_u8(addr, 2);
+  __store_u8(addr + 3, 80);
+  let buf = __alloc(4096);
+  let out = __alloc(REPLY.len());
+  for i in 0..REPLY.len() {
+    __store_u8(out + i as usize, REPLY[i] as i32);
+  }
+  let s = __syscall3(198, 2, 1, 0);
+  if (__syscall3(200, s, addr as i64, 16) != 0 || __syscall3(201, s, 8, 0) != 0) {
+    return 1;
+  }
+  if (__syscall3(200, s, addr as i64, 16) != -22) {
+    return 4;
+  }
+  for k in 0..3 {
+    let c = __syscall4(242, s, 0, 0, 0);
+    if (__syscall3(200, c, addr as i64, 16) != -22) {
+      return 5;
+    }
+    if (__syscall3(63, c, buf as i64, 4096) <= 0) {
+      return 2;
+    }
+    if (__syscall3(64, c, out as i64, REPLY.len() as i64) != REPLY.len() as i64) {
+      return 3;
+    }
+    let ended = __syscall3(210, c, 1, 0);
+    while (__syscall3(63, c, buf as i64, 4096) > 0) {}
+    let closed = __syscall3(57, c, 0, 0);
+  }
+  return 0;
+}
+`
+
 func TestSelfHostKernelServesFromAProcessOnQemu(t *testing.T) {
+	serveFromAProcess(t, buildSelfHostCLI(t).compileCmd, netProcessServerSrc, "sending SIGTERM after 3 connections\n")
+}
+
+func TestSelfHostKernelBindOfAConnectionOnQemu(t *testing.T) {
+	// The runtime compiler, which admits the raw system calls.
+	runtime := e2eharness.RuntimeCLI(t)
+	compile := func(target, out, src string, flags ...string) *exec.Cmd {
+		return exec.Command(runtime, append([]string{"-target", target, "-o", out}, append(flags, src)...)...)
+	}
+	serveFromAProcess(t, compile, netProcessBindSrc)
+}
+
+// serveFromAProcess builds program with compile, runs it as /bin/srv, gets three replies from it, and
+// checks that the console has each of wants and a clean exit.
+func serveFromAProcess(t *testing.T, compile func(target, out, src string, flags ...string) *exec.Cmd, program string, wants ...string) {
+	t.Helper()
 	qemu := e2eharness.QemuSystem(t, "qemu-system-aarch64")
 	cli := buildSelfHostCLI(t)
 	dir := t.TempDir()
-	archive := processInitrd(t, cli, dir, map[string]string{"srv": netProcessServerSrc}, nil)
+	path, srv := filepath.Join(dir, "srv.fern"), filepath.Join(dir, "srv")
+	if err := os.WriteFile(path, []byte(program), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if msg, err := compile("arm64-linux", srv, path).CombinedOutput(); err != nil {
+		t.Fatalf("build srv: %v\n%s", err, msg)
+	}
+	image, err := os.ReadFile(srv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archive := processInitrd(t, cli, dir, nil, map[string][]byte{"srv": image})
 	src := writeTickProgram(t, processBoardSrc, netProcessMainSrc)
 	kernel := filepath.Join(dir, "kernel.img")
 	if msg, err := cli.compileCmd("arm64-kernel", kernel, src, "-ram", imageRAM, "-emit", "image").CombinedOutput(); err != nil {
@@ -129,7 +200,7 @@ func TestSelfHostKernelServesFromAProcessOnQemu(t *testing.T) {
 	if err != nil {
 		t.Fatalf("qemu: %v; console:\n%s", err, console)
 	}
-	for _, want := range []string{"sending SIGTERM after 3 connections\n", "/bin/srv exit 0\n", "/bin/srv gave back its frames true\n"} {
+	for _, want := range append(wants, "/bin/srv exit 0\n", "/bin/srv gave back its frames true\n") {
 		if !strings.Contains(string(console), want) {
 			t.Errorf("console:\n%s\nwant %q", console, want)
 		}
