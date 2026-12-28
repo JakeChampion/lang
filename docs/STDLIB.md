@@ -125,6 +125,7 @@ A paragraph is a list of boxes, glue, penalties and hyphens, and `paragraph.line
 
 `std/typeset` sets the text of a paragraph in lines: it joins `std/shape`, `std/linebreak`, `std/hyphen` and `std/paragraph`.
 `typeset.prepare(text, faces, options)` shapes a text that has parts in different faces, and `lines(widths)` of its result gives the lines for each width.
+`typeset.prepare_with` does the same with a store of words, `typeset.words()`, so that a long document shapes each different word one time.
 A text can have boxes for the pictures of a line (`add_box`) and more space after each character (`spaced`).
 `joined` starts the parts in which no line ends.
 `glyphs(line)` gives each glyph of a line and its place.

@@ -1424,6 +1424,28 @@ pub struct Shaper {
   forms: truetype.Font,
   fallback: Stage,
   marks: i32[],
+  apart: boolean,
+}
+
+// Whether the words of a text have the same glyphs in each text. With true,
+// the glyphs of a word depend only on the word, on the space before it and
+// on the space after it. The glyph of a space depends only on the two words
+// at its sides. The space is U+0020, and no combining mark is after it.
+pub function (shaper: Shaper) has_words_apart(): boolean {
+  return shaper.apart;
+}
+
+// Whether `shaper` has its words apart, as `has_words_apart` tells it. The
+// kern table divides the distance of a pair between the two glyphs, so a
+// word does not have the full distance.
+function words_apart(shaper: Shaper): boolean {
+  let plain = match (shaper.kind) {
+    Default => shaper.script != "arab" && !shaper.placing.rtl && !shaper.placing.kern,
+    _ => false,
+  };
+  let space = shaper.font.glyph(0x20);
+  let f = shaper.font;
+  return plain && !f.joins(shaper.positioning.lookups, true, space) && shaper.stages.all((s: Stage): boolean => !f.joins(s.lookups, false, space));
 }
 
 // The glyphs of `text` in the font `f`, for the script `script`, an
@@ -1452,8 +1474,11 @@ function shaper_of(font: truetype.Font, script: string, prepare: boolean): Shape
   let none = Stage { lookups: [], masks: [], opts: [], prepared: [] };
   let placing = placing_of(f, kind, script, gpos);
   let positioning = if (placing.gpos) { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
-  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if (f.has_glyph_classes()) { [] } else { nonspacing_marks() } };
-  return if (script == "arab") { with_arabic_fallback(shaper, prepare) } else { shaper };
+  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if (f.has_glyph_classes()) { [] } else { nonspacing_marks() }, apart: false };
+  if (script == "arab") {
+    return with_arabic_fallback(shaper, prepare);
+  }
+  return if (prepare) { Shaper { ...shaper, apart: words_apart(shaper) } } else { shaper };
 }
 
 // The shaper of `script` in the font `f`, and the scripts of its GSUB and

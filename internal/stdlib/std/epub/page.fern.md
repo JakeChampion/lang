@@ -659,16 +659,16 @@ pub struct Shaped {
 ```fern
 <<shape>>=
 // The lists of `shape` that get one entry for each text.
-struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[] }
+struct Texts { texts: typeset.Prepared[], used: i32[], used_from: i32[], words: typeset.Words }
 
 // `t` with the text in work of `b` as its last text.
 function (own t: Texts) with_text(b: Build, o: typeset.Options): Texts {
-  let made = typeset.prepare(b.text, b.faces_in_work(), o);
+  let (made, words) = typeset.prepare_with(b.text, b.faces_in_work(), o, t.words, b.local);
   let used = t.used;
   for k in b.local {
     used = used.append(k);
   }
-  return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()) };
+  return Texts { texts: t.texts.append(made), used: used, used_from: t.used_from.append(used.len()), words: words };
 }
 
 function is_justified(a: flow.Align): boolean {
@@ -859,7 +859,7 @@ function (own t: Texts) kept(old: Shaped, k: i32): Texts {
   for j in old.used_from[k]..old.used_from[k + 1] {
     used = used.append(old.used[j]);
   }
-  return Texts { texts: t.texts.append(old.texts[k]), used: used, used_from: t.used_from.append(used.len()) };
+  return Texts { ...t, texts: t.texts.append(old.texts[k]), used: used, used_from: t.used_from.append(used.len()) };
 }
 
 // `w` with the marker of the block `k` of `f`, when it has one.
@@ -924,7 +924,7 @@ function shaped(old: Shaped, same: boolean, f: flow.Flow, fonts: Fonts, natural:
   if (same) {
     start = Build { ...start, faces: old.faces, first: old.faces.len(), spot: empty_slots(old.faces.len()) };
   }
-  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0] }, text_of: [], marker_of: [], ends: ends };
+  let w = Work { build: start, texts: Texts { texts: [], used: [], used_from: [0], words: typeset.words() }, text_of: [], marker_of: [], ends: ends };
   for k in 0..f.blocks.len() {
     if (reusable(old, f, same, k)) {
       w = w.block_of(old, f, k);
@@ -1200,7 +1200,10 @@ function (own r: Rows) with_lines(s: Shaped, k: i32): Rows {
     let (up, down) = s.reach(b.style, b.leading);
     return r.with_row(k, -1, c.left, 0, up, down, units(b.above), start_of(b));
   }
+  // `r` does not hold the lines while the loop adds to them, so that the
+  // list grows in place.
   let all = r.all;
+  r = Rows { ...r, all: [] };
   for j in 0..count {
     let l = lines[j];
     let (up, down) = s.height_of(b, l);

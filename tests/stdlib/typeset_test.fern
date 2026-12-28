@@ -784,6 +784,71 @@ function check_mixed(fx: Fixture, input: u8[]): test.TestOutcome {
   return test.pass();
 }
 
+// The rich font with the GPOS or the GSUB lookup of `words` for the feature
+// `tag`, at the end of its data. The table has one script, one feature and
+// one lookup.
+function with_lookup(f: truetype.Font, gpos: boolean, tag: string, lookup: i32[]): truetype.Font {
+  let data: u8[] = [];
+  for b in f.data {
+    data = data.append(b);
+  }
+  let at = data.len();
+  let put = (own to: u8[], ws: i32[]): u8[] => {
+    for w in ws {
+      to = to.append((w >> 8 & 255) as u8).append((w & 255) as u8);
+    }
+    return to;
+  };
+  let named = (own to: u8[], name: string): u8[] => {
+    for b in name.as_bytes() {
+      to = to.append(b);
+    }
+    return to;
+  };
+  // The header, the script list with one language system, the feature
+  // list, and the lookup list.
+  data = put(data, [1, 0, 10, 30, 44, 1]);
+  data = put(named(data, "latn"), [8, 4, 0, 0, 65535, 1, 0]);
+  data = put(named(put(data, [1]), tag), [8, 0, 1, 0]);
+  data = put(data, [1, 4].concat(lookup));
+  return if (gpos) { truetype.Font { ...f, data: data, gpos: at } } else { truetype.Font { ...f, data: data, gsub: at } };
+}
+
+// Do the two paragraphs have the same glyphs at the same places?
+function same_glyphs(a: typeset.Prepared, b: typeset.Prepared): boolean {
+  return a.glyph == b.glyph && a.face == b.face && a.at == b.at && a.dx == b.dx && a.dy == b.dy && a.pen == b.pen;
+}
+
+// The texts of a long document with one store of words, at two sizes, give
+// the glyphs of each text alone. The kerning of the font has the space:
+// `A` and the space, and the space and `V`. A text can start and end with
+// a space, and it can have two spaces.
+function test_known_words(fx: Fixture): test.TestOutcome {
+  let rich = fx.faces[1].shaper.font;
+  let space = rich.glyph(32);
+  let (a, v) = (rich.glyph(65), rich.glyph(86));
+  let kerned = with_lookup(rich, true, "kern", [2, 0, 1, 8, 1, 30, 4, 0, 2, 14, 20, 1, v, 65436, 2, space, 65336, v, 65136, 1, 2, space, a]);
+  let joined_font = with_lookup(rich, false, "liga", [4, 0, 1, 8, 1, 18, 1, 8, 1, 4, v, 2, space, 1, 1, a]);
+  let texts = ["A V AV fi", "A  V", " A V ", "", " ", "A", "AV", "fi fi A V", "A V AV fi A V AV fi"];
+  let out = "";
+  for font in [kerned, joined_font] {
+    let faces = [typeset.face(font, "latn", 1000), typeset.face(font, "latn", 730)];
+    let known = typeset.words();
+    let same = true;
+    for text in texts {
+      for face in 0..2 {
+        let t = typeset.text().add(text, face).add(" V" + text, 1 - face);
+        let (p, after) = typeset.prepare_with(t, faces, typeset.options(), known, [4, 9]);
+        known = after;
+        same = same && same_glyphs(p, typeset.prepare(t, faces, typeset.options()));
+      }
+    }
+    let p = typeset.prepare(typeset.text().add("A V", 0), faces, typeset.options());
+    out += faces[0].shaper.has_words_apart().to_string() + " " + same.to_string() + " " + p.glyph.len().to_string() + " " + p.pen[p.pen.len() - 1].to_string() + ";";
+  }
+  return test.assert_eq(out, "true true 3 1500;false true 2 1400;");
+}
+
 function main(): i32 {
   let fx = Fixture { faces: faces(), patterns: en_us.patterns() };
   let r = test.new("std/typeset");
@@ -811,6 +876,7 @@ function main(): i32 {
   r = r.it("boxes in a line", () => test_boxes(fx));
   r = r.it("a space after each character", () => test_spacing(fx));
   r = r.it("parts in which no line ends", () => test_joined(fx));
+  r = r.it("a store of the words that are known", () => test_known_words(fx));
   r = r.it("a long text", () => test_cost(fx));
   let seeds = [[0x50u8, 0x61u8, 0x20u8, 0x62u8, 0x63u8, 0x0au8, 0x64u8], [0x13u8, 0x68u8, 0x79u8, 0x70u8, 0x68u8, 0x65u8, 0x6eu8, 0x61u8, 0x74u8, 0x69u8, 0x6fu8, 0x6eu8], [0xffu8, 0xe6u8, 0x97u8, 0xa5u8, 0x2du8, 0xc2u8, 0xadu8, 0x66u8, 0x69u8]];
   r = r.fuzz("any text gives lines in order", seeds, fuzz.DEFAULT_ITERATIONS, (input: u8[]) => check_any(fx, input));

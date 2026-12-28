@@ -20,6 +20,8 @@ A `Text` can have more than text. `add_box(face, width, ascent, descent)` adds a
 
 `prepare(text, faces, options)` does the work that does not change with the width of the lines. It shapes each part, it finds each place where a line can end, and it makes the list of items that `std/paragraph` reads. Its result is a `Prepared`.
 
+A document has most of its words many times. `prepare_with(text, faces, options, known, ids)` gives the result of `prepare`, and it shapes each different word one time only. `known` is a store of words. `words()` gives an empty store. The call gives the store back with the new words, and the program gives it to the call for the next paragraph. `ids[k]` is a number for `faces[k]`: two faces that are not the same must have different numbers for one store.
+
 `lines(widths)` of a `Prepared` chooses the lines. The line `k` has the width `widths[k]`, and each line after the last width has the last width. Thus a list of one width gives a column. A list of more widths gives lines around a picture, or a first line that is indented. A `Line` tells which bytes of the text the line has, the width of the line, and the largest ascent and descent of its faces.
 
 `glyphs(line)` of a `Prepared` gives the glyphs of a line from left to right, and the place of each. A place is the distance of the origin of the glyph from the start of the line and from the baseline.
@@ -59,6 +61,8 @@ A line can end at a space, after a hyphen of the text, at a soft hyphen, and at 
 - A part whose face is not in the list has no glyph and no width. A text with no part has no line, and a call of `lines` with no width gives no line.
 - Bytes of a part that are not UTF-8 become U+FFFD when `add` gets them. The offsets of a `Line` and of a glyph are byte offsets in `Text.text`.
 - A width or a place is not more than 0x3fffffff units.
+- `prepare_with` uses its store only for a face whose shaper gives `true` for `has_words_apart`, and only for text in the direction of the script. It shapes the other text as `prepare` does. The number of a face is not negative. A face with no number in `ids` does not use the store.
+- A store of words has 65536 words at most, or 1 MiB of text, when a part of the text starts. A store with more words starts again with no word.
 - The time of `prepare` increases in proportion to the length of the text, and most of it is the time of `std/shape`. The time of `lines` is that of `std/paragraph` for one item for each word and each space. The options limit the active breaks to 256. Thus the time of `lines` also increases in proportion to the length of the text at the most.
 
 ## Executable example
@@ -570,11 +574,23 @@ function value(xs: i32[], j: i32): i32 {
 // `s` with the glyphs of the part of `text` from `from` to `to`, which has
 // the level `level`, or -1 for a text whose levels are all 0.
 //
+// A face with a number in `ids` takes its words from the store.
+function shaped_part(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, level: i32, track: i32): Work {
+  let turned = level >= 0 && (level & 1) == 1;
+  if (turned || face >= w.ids.len() || !f.shaper.has_words_apart()) {
+    return Work { ...w, shaped: shaped_anew(w.shaped, text, from, to, f, face, level, track) };
+  }
+  let words = with_words(w.words, text, from, to, f, w.ids[face]);
+  return Work { shaped: with_known(w.shaped, words, face, level, track), words: words, ids: w.ids };
+}
+
+// `shaped_part` with no store.
+//
 // The shaper of a face shapes in the direction of its script. It changes a
 // bracket to its mirror in a script from right to left. When the level has
 // the other direction, the part gets the mirrors first, so that each bracket
 // is correct for the level.
-function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32, level: i32, track: i32): Shaped {
+function shaped_anew(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32, level: i32, track: i32): Shaped {
   let Some(part) = text[from:to] else {
     return s;
   };
@@ -606,8 +622,7 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
     dxs = dxs.append(scaled_by(value(r.pos.dx, j), size, em, inverse));
     dys = dys.append(scaled_by(value(r.pos.dy, j), size, em, inverse));
     let advance = scaled_by(value(r.pos.advances, j), size, em, inverse);
-    // A mark has no advance, and it gets no space after it.
-    pen += (if (advance != 0) { (advance + track).max(0) } else { 0 }) as i64;
+    pen += tracked(advance, track);
     pens = pens.append(pen);
     if (level >= 0) {
       levels = levels.append(level as u8);
@@ -616,15 +631,22 @@ function shaped_part(own s: Shaped, text: string, from: i32, to: i32, f: Face, f
   return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels };
 }
 
+// The advance `advance` with the space `track` after it. A mark has no
+// advance, and it gets no space after it.
+@inline
+function tracked(advance: i32, track: i32): i64 {
+  return (if (advance != 0) { (advance + track).max(0) } else { 0 }) as i64;
+}
+
 function no_glyphs(): Shaped {
   return Shaped { face: [], glyph: [], at: [], dx: [], dy: [], pen: [], level: [] };
 }
 
-// `s` with the glyphs of the part of `text` from `from` to `to`. Each
+// `w` with the glyphs of the part of `text` from `from` to `to`. Each
 // sequence of bytes with one level is shaped alone.
-function shaped_levels(own s: Shaped, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[], track: i32): Shaped {
+function shaped_levels(own w: Work, text: string, from: i32, to: i32, f: Face, face: i32, of: u8[], track: i32): Work {
   if (of.len() == 0) {
-    return shaped_part(s, text, from, to, f, face, -1, track);
+    return shaped_part(w, text, from, to, f, face, -1, track);
   }
   let a = from;
   while (a < to) {
@@ -632,10 +654,10 @@ function shaped_levels(own s: Shaped, text: string, from: i32, to: i32, f: Face,
     while (b < to && of[b] == of[a]) {
       b += 1;
     }
-    s = shaped_part(s, text, a, b, f, face, of[a] as i32, track);
+    w = shaped_part(w, text, a, b, f, face, of[a] as i32, track);
     a = b;
   }
-  return s;
+  return w;
 }
 
 // `s` with the box `box` at the byte `at`, which is `width` units wide.
@@ -647,21 +669,22 @@ function shaped_box(own s: Shaped, at: i32, face: i32, box: i32, width: i32, of:
 }
 
 // The glyphs of each part of `t`, whose bytes have the levels `of`. A part
-// whose face is not in `faces` has no glyph.
-function shaped(t: Text, faces: Face[], of: u8[]): Shaped {
-  let s = Shaped { ...no_glyphs(), pen: [0i64] };
+// whose face is not in `faces` has no glyph. `words` and `ids` are those of
+// `prepare_with`.
+function shaped(t: Text, faces: Face[], of: u8[], own words: Words, ids: i32[]): Work {
+  let w = Work { shaped: Shaped { ...no_glyphs(), pen: [0i64] }, words: words, ids: ids };
   let from = 0;
   for k in 0..t.ends.len() {
     let face = t.faces[k];
     let known = face >= 0 && face < faces.len();
     if (known && t.boxes[k] >= 0) {
-      s = shaped_box(s, from, face, t.boxes[k], t.sizes[3 * t.boxes[k]], of);
+      w = Work { ...w, shaped: shaped_box(w.shaped, from, face, t.boxes[k], t.sizes[3 * t.boxes[k]], of) };
     } else if (known) {
-      s = shaped_levels(s, t.text, from, t.ends[k], faces[face], face, of, t.tracks[k]);
+      w = shaped_levels(w, t.text, from, t.ends[k], faces[face], face, of, t.tracks[k]);
     }
     from = t.ends[k];
   }
-  return s;
+  return w;
 }
 
 // The first glyph from `from` whose character is at `offset` or after it.
@@ -672,6 +695,230 @@ function glyph_at(s: Shaped, from: i32, offset: i32): i32 {
     }
   }
   return s.at.len();
+}
+```
+
+### The words that are known
+
+`Words` keeps the scaled glyphs of each different word of a face, so that the shaper gets each word one time. `with_words` finds the words of a part in the store, and it gives the shaper all the new words of the part in one text. `with_known` then copies the glyphs of each word.
+
+A word is alone only when its glyphs do not depend on the other words of the text. `has_words_apart` of a shaper tells this for all the words of a font. The kerning between a letter and a space can still change the advance of the two. Thus an entry has the space before the word and the word, and it tells whether a space is after the word. A combining mark after a space can join it, so a text does not divide there.
+
+`Words` starts again with no entry when it has `MAX_WORDS` words or `MAX_WORD_BYTES` bytes.
+
+```fern
+<<the glyphs of a text>>=
+// The glyphs of the words of a text. The entry `e` has three numbers from
+// `3 * e` in `entries`: the number of its face times 2, plus 1 when a space
+// is after the word, the end of its bytes in `bytes`, and the end of its
+// glyphs in `glyphs`. A glyph has five numbers: the glyph, its byte from
+// the start of the entry, its two offsets, and its advance. The numbers of
+// an entry are together because a text finds its words in no order, and
+// each list that it reads takes time. `slots` is a table of the entries by
+// their hash: the entry plus 1, or 0. `found` has the entries of the last
+// part, and `starts` has the byte of the text for each of them.
+pub struct Words {
+  slots: i32[],
+  entries: i32[],
+  bytes: u8[],
+  glyphs: i32[],
+  found: i32[],
+  starts: i32[],
+}
+
+const MAX_WORDS: i32 = 65536;
+
+const MAX_WORD_BYTES: i32 = 1048576;
+
+// No word.
+pub function words(): Words {
+  return Words { slots: [], entries: [], bytes: [], glyphs: [], found: [], starts: [] };
+}
+
+// The number `j` of the entry before `e`, or 0 for the first entry.
+@inline
+function before(w: Words, e: i32, j: i32): i32 {
+  return if (e == 0) { 0 } else { w.entries[3 * e - 3 + j] };
+}
+
+// The state of `shaped`.
+struct Work { shaped: Shaped, words: Words, ids: i32[] }
+
+// Whether the text can divide before the space at `i` of `b`: the character
+// after the space is not a combining mark. Only a character of a block with
+// no such mark permits it.
+@inline
+function divides(b: [u8], i: i32): boolean {
+  if (b[i] != 32u8 || i + 1 >= b.len()) {
+    return false;
+  }
+  let c = b[i + 1] as i32;
+  // 0xC3 to 0xCB start the characters U+00C0 to U+02FF. With 0xE2 and
+  // 0x80, a character is from U+2000 to U+203F.
+  return c > 32 && c < 0x80 || c >= 0xC3 && c <= 0xCB || c == 0xE2 && i + 2 < b.len() && b[i + 2] == 0x80u8;
+}
+
+const HASH_STEP: u32 = 16777619u32;
+
+// The slot of the entry for the bytes of `b` from `a` to `z` and the face
+// `id`: that of the entry, or an empty one.
+function word_slot(w: Words, id: i32, b: [u8], a: i32, z: i32): i32 {
+  let h = (id as u32 ^ 2166136261u32) * HASH_STEP;
+  for i in a..z {
+    h = (h ^ b[i] as u32) * HASH_STEP;
+  }
+  let mask = w.slots.len() - 1;
+  let k = (h ^ h >> 15u32) as i32 & mask;
+  while (w.slots[k] != 0 && !is_entry(w, w.slots[k] - 1, id, b, a, z)) {
+    k = k + 1 & mask;
+  }
+  return k;
+}
+
+// Whether the entry `e` is for the bytes of `b` from `a` to `z` and `id`.
+function is_entry(w: Words, e: i32, id: i32, b: [u8], a: i32, z: i32): boolean {
+  let first = before(w, e, 1);
+  if (w.entries[3 * e] != id || w.entries[3 * e + 1] - first != z - a) {
+    return false;
+  }
+  for i in a..z {
+    if (w.bytes[first + i - a] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// `w`, or no word when `w` is full.
+function (own w: Words) with_room(): Words {
+  return if (w.entries.len() >= 3 * MAX_WORDS || w.bytes.len() >= MAX_WORD_BYTES) { words() } else { w };
+}
+
+// `w` with a table of two times the size.
+@noinline
+function (own w: Words) grown(): Words {
+  w = Words { ...w, slots: __alloc_i32((2 * w.slots.len()).max(1024)) };
+  let first = 0;
+  for e in 0..w.entries.len() / 3 {
+    let end = w.entries[3 * e + 1];
+    let k = word_slot(w, w.entries[3 * e], w.bytes, first, end);
+    first = end;
+    w = Words { ...w, slots: w.slots.with(k, e + 1) };
+  }
+  return w;
+}
+
+// `w` with an entry at the empty slot `k` for the bytes of `b` from `a` to
+// `z` and the number `id`. `with_glyphs` gives the entry its glyphs.
+function (own w: Words) with_entry(k: i32, id: i32, b: [u8], a: i32, z: i32): Words {
+  let Words { slots, entries, bytes, glyphs, found, starts } = w;
+  for i in a..z {
+    bytes = bytes.append(b[i]);
+  }
+  entries = entries.append(id).append(bytes.len()).append(glyphs.len());
+  return Words { slots: slots.with(k, entries.len() / 3), entries: entries, bytes: bytes, glyphs: glyphs, found: found, starts: starts };
+}
+
+// `w` with the glyphs of its last `ats.len()` entries, which have none. In
+// `text` each of them starts at its byte in `ats`, and the last one ends at
+// `to`. The face is `f`.
+@noinline
+function (own w: Words) with_glyphs(text: string, ats: i32[], to: i32, f: Face): Words {
+  let r = f.shaper.shape(text);
+  let from = starts_of(text.as_bytes(), 0, text.len());
+  let Words { slots, entries, bytes, glyphs, found, starts } = w;
+  let end = entries.len() / 3 - ats.len();
+  let em = em_of(f);
+  let size = f.size as i64;
+  let inverse = 1.0 / (em as f64);
+  let last = 0;
+  let e = 0;
+  for j in 0..r.glyphs.len() {
+    let c = r.clusters[j];
+    last = last.max(if (c >= 0 && c < from.len()) { from[c] } else { to });
+    if (last >= to) {
+      break;
+    }
+    while (e + 1 < ats.len() && last >= ats[e + 1]) {
+      entries = entries.with(3 * (end + e) + 2, glyphs.len());
+      e += 1;
+    }
+    glyphs = glyphs.append(r.glyphs[j]).append(last - ats[e]);
+    glyphs = glyphs.append(scaled_by(value(r.pos.dx, j), size, em, inverse));
+    glyphs = glyphs.append(scaled_by(value(r.pos.dy, j), size, em, inverse));
+    glyphs = glyphs.append(scaled_by(value(r.pos.advances, j), size, em, inverse));
+  }
+  for k in e..ats.len() {
+    entries = entries.with(3 * (end + k) + 2, glyphs.len());
+  }
+  return Words { slots: slots, entries: entries, bytes: bytes, glyphs: glyphs, found: found, starts: starts };
+}
+
+// `w` whose `found` and `starts` tell the words of `text` from `from` to
+// `to`, in the face `f` of the number `id`. `starts` also has `to`. The
+// shaper gets all the new words in one text, because a call for each of
+// them takes much more time.
+function with_words(own w: Words, text: string, from: i32, to: i32, f: Face, id: i32): Words {
+  let b = text.as_bytes()[0:to];
+  let found: i32[] = [];
+  let starts: i32[] = [];
+  let fresh: string[] = [];
+  let ats: i32[] = [];
+  let size = 0;
+  let spaced = 0;
+  let a = from;
+  w = w.with_room();
+  for i in from + 1..to + 1 {
+    if (i < to && !divides(b, i)) {
+      continue;
+    }
+    let kind = 2 * id + (if (i < to) { 1 } else { 0 });
+    if (2 * w.entries.len() >= 3 * w.slots.len()) {
+      w = w.grown();
+    }
+    let k = word_slot(w, kind, b, a, i);
+    if (w.slots[k] == 0) {
+      w = w.with_entry(k, kind, b, a, i);
+      fresh = fresh.append(text[a:i].unwrap_or("").to_owned());
+      ats = ats.append(size);
+      size += i - a;
+      spaced = kind & 1;
+    }
+    found = found.append(w.slots[k] - 1);
+    starts = starts.append(a);
+    a = i;
+  }
+  if (ats.len() > 0) {
+    w = w.with_glyphs(fresh.append(if (spaced == 1) { " " } else { "" }).join(""), ats, size, f);
+  }
+  return Words { ...w, found: found, starts: starts.append(to) };
+}
+
+// `s` with the glyphs of the words that `with_words` found.
+function with_known(own s: Shaped, w: Words, face: i32, level: i32, track: i32): Shaped {
+  let Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels } = s;
+  let pen = pens[pens.len() - 1];
+  let k = 0;
+  for e in w.found {
+    let a = w.starts[k];
+    k += 1;
+    let end = w.entries[3 * e + 2];
+    let j = before(w, e, 2);
+    while (j < end) {
+      faces = faces.append(face);
+      glyphs = glyphs.append(w.glyphs[j]);
+      ats = ats.append(a + w.glyphs[j + 1]);
+      dxs = dxs.append(w.glyphs[j + 2]);
+      dys = dys.append(w.glyphs[j + 3]);
+      pen += tracked(w.glyphs[j + 4], track);
+      pens = pens.append(pen);
+      if (level >= 0) {
+        levels = levels.append(level as u8);
+      }
+      j += 5;
+    }
+  }
+  return Shaped { face: faces, glyph: glyphs, at: ats, dx: dxs, dy: dys, pen: pens, level: levels };
 }
 ```
 
@@ -1118,8 +1365,17 @@ function boxes_of(t: Text, glyph: i32[]): i32[] {
 // The paragraph `t` with the faces `faces`, shaped and ready for lines.
 // The index of a face in `faces` is the number that `add` takes.
 pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
+  let (p, _) = prepare_with(t, faces, o, words(), []);
+  return p;
+}
+
+// `prepare` for one paragraph of many, and `known` with the words of `t`.
+// `ids[k]` is the number of the face `k` of `faces` in `known`. Each face
+// of `known` must have its own number, and it must keep that number. A face
+// with no entry in `ids` does not use `known`.
+pub function prepare_with(t: Text, faces: Face[], o: Options, own known: Words, ids: i32[]): (Prepared, Words) {
   let levels = levels_of(t.text, o.direction);
-  let s = shaped(t, faces, levels.of);
+  let Work { shaped: s, words: after, ids: _ } = shaped(t, faces, levels.of, known, ids);
   let c = setup_of(faces, o);
   let p = parts_of(t, s, c, o.patterns);
   let count = p.kind.len();
@@ -1131,7 +1387,7 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
     descents = descents.append(scaled(-f.shaper.font.descender, f));
   }
   let box_at = boxes_of(t, s.glyph);
-  return Prepared {
+  let made = Prepared {
     text: t,
     justify: o.justify,
     breaks: o.breaks,
@@ -1156,6 +1412,7 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
     paras: levels.paras,
     box_at: box_at,
   };
+  return (made, after);
 }
 ```
 
