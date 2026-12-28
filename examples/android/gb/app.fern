@@ -50,6 +50,11 @@ function write_text(path: string, text: string): void {
   let written = write_file(path, text);
 }
 
+// A file that is not there is not an error.
+function remove(path: string): void {
+  let removed = remove_file(path);
+}
+
 function write_bytes(path: string, bytes: u8[]): void {
   let written = write_file_bytes(path, bytes);
 }
@@ -146,6 +151,7 @@ function device(ctx: usize, stream: Cell[audio.Buffered]): control.Device {
     write: (path: string, text: string): void => write_text(path, text),
     read_bytes: (path: string): u8[] => read_file_bytes(path).unwrap_or([]),
     write_bytes: (path: string, bytes: u8[]): void => write_bytes(path, bytes),
+    remove: (path: string): void => remove(path),
     size: (window: usize): (i32, i32) => window_size(window),
     lock: (window: usize): draw.Frame => lock(window),
     post: (f: draw.Frame): void => android.post(f),

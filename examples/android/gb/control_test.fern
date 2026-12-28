@@ -78,6 +78,19 @@ function put(l: Log, path: string, bytes: u8[]): void {
   l.files.set(l.files.get().append(bytes));
 }
 
+function take(l: Log, path: string): void {
+  let paths: string[] = [];
+  let files: u8[][] = [];
+  for k in 0..l.paths.get().len() {
+    if (l.paths.get()[k] != path) {
+      paths = paths.append(l.paths.get()[k]);
+      files = files.append(l.files.get()[k]);
+    }
+  }
+  l.paths.set(paths);
+  l.files.set(files);
+}
+
 function bytes_of(s: string): u8[] {
   let out: u8[] = [];
   for b in s.as_bytes() {
@@ -97,6 +110,7 @@ function fake(f: draw.Frame, l: Log): control.Device {
     write: (path: string, t: string): void => put(l, path, bytes_of(t)),
     read_bytes: (path: string): u8[] => file(l, path),
     write_bytes: (path: string, bytes: u8[]): void => put(l, path, bytes),
+    remove: (path: string): void => take(l, path),
     size: (window: usize): (i32, i32) => (W, H),
     lock: (window: usize): draw.Frame => f,
     post: (g: draw.Frame): void => l.posted.set(l.posted.get() + 1),
@@ -561,6 +575,53 @@ function test_list_moves(): test.TestOutcome {
   return test.assert_eq(got + s.scroll.to_string(), "0 200 0 true 0");
 }
 
+// A tap on the cross of the row `k`.
+function tap_cross(s: control.App, k: i32): control.App {
+  return tap_on(s, ui.cross_rect(ui.row_rect(W, H, s.top, s.scroll, k)));
+}
+
+// The files of the ROMs A, B and C, with the saves of A and B.
+function put_roms(l: Log): void {
+  put(l, "/data/library", bytes_of("A\nB\nC\n"));
+  for path in ["/data/A.gb", "/data/A.sav", "/data/A.state", "/data/B.gb", "/data/B.sav", "/data/C.gb"] {
+    put(l, path, if (path.ends_with(".gb")) { saving_rom() } else { [1u8] });
+  }
+}
+
+// A tap on the cross asks. A second tap on the cross, a tap on a different
+// row and the back key keep the ROM. A tap on the row deletes the ROM and
+// its saves, and no other file.
+function test_delete(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  put_roms(l);
+  let s = tap_cross(shown(f, l), 1);
+  save(f, "delete");
+  let got = s.doomed + " ";
+  for t in [tap_cross(s, 1), tap_row(s, 2), tap_row(s, 0), back(s)] {
+    got += "[" + t.doomed + "]" + t.page.to_string() + t.library.len().to_string() + " ";
+  }
+  got += l.closed.get().to_string() + " ";
+  s = tap_row(s, 1);
+  save(f, "deleted");
+  return test.assert_eq(got + s.library.join(",") + " " + text(l, "/data/library").replace("\n", ",") + " " + l.paths.get().join(" ") + " " + s.note, "A []03 []03 []03 []03 false B,C B,C, /data/library /data/B.gb /data/B.sav /data/C.gb A is deleted.");
+}
+
+// The ROM that runs goes with its machine, and its memory makes no new
+// file. The list then has no row that resumes it.
+function test_delete_running(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  put_roms(l);
+  let s = back(frames(tap_row(shown(f, l), 2), 0, 30));
+  s = tap_row(tap_cross(s, 3), 3);
+  let got = s.machine.is_some().to_string() + " [" + s.name + "] " + s.library.join(",") + " ";
+  s = back(s);
+  return test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb");
+}
+
 // The app with the page of the free games.
 function in_free(f: draw.Frame, l: Log): control.App {
   return tap_on(shown(f, l), ui.free_button(W, H));
@@ -605,7 +666,7 @@ function test_free_behind_a_game(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
   s = frames(s, 0, 25);
-  return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] GRIMLIGHT Grimlight is in the list.");
+  return test.assert_eq(s.page.to_string() + " [" + s.name + "] " + s.library.join(",") + " " + s.note, "1 [] UCITY-ADVANCE uCity Advance is in the list.");
 }
 
 // A second tap stops a download, one download runs at a time, and a
@@ -626,7 +687,7 @@ function test_free_stops(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(bytes_of("not found"));
   s = frames(tap_row(s, 2), 50, 25);
-  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 The Hat Chooses the Wizard did not download. 3 This file is not a ROM. 0");
+  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.library.len().to_string(), "One download at a time. 1 -1 1 -1 Grimlight did not download. 3 This file is not a ROM. 0");
 }
 
 // The app finds its download again after Android stopped it.
@@ -638,7 +699,7 @@ function test_free_after_a_stop(): test.TestOutcome {
   far(l, download.DONE, 9i64, 9i64);
   l.came.set(saving_rom());
   let s = frames(shown(f, l), 0, 2);
-  return test.assert_eq(first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "42 GALACTIC-QUEST -1 0");
+  return test.assert_eq(first.job.to_string() + " " + s.library.join(",") + " " + s.job.to_string() + " " + s.page.to_string(), "42 METEORAIN -1 0");
 }
 
 // Each free game has its own name for its files, and an address of the hub.
@@ -680,6 +741,8 @@ function main(): i32 {
   r = r.it("a state and the fast speed", test_state_and_fast);
   r = r.it("the names of files", test_file_names);
   r = r.it("a list that moves", test_list_moves);
+  r = r.it("a ROM that the person deletes", test_delete);
+  r = r.it("a ROM that runs when the person deletes it", test_delete_running);
   r = r.it("a free game", test_free_game);
   r = r.it("a free game that comes while a game runs", test_free_behind_a_game);
   r = r.it("a download that stops", test_free_stops);
