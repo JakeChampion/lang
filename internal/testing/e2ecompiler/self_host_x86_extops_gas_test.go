@@ -146,6 +146,10 @@ func TestSelfHostX86ConvertExtendGas(t *testing.T) {
 
 		{"pushfq", []byte{0x9c}},
 		{"popfq", []byte{0x9d}},
+		{"lahf", []byte{0x9f}},
+		{"sahf", []byte{0x9e}},
+		{"seto %al", []byte{0x0f, 0x90, 0xc0}},
+		{"addb $127, %al", []byte{0x04, 0x7f}},
 		{"ud2", []byte{0x0f, 0x0b}},
 		{"repe cmpsb", []byte{0xf3, 0xa6}},
 		{"repz cmpsb", []byte{0xf3, 0xa6}},

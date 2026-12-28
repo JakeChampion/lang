@@ -392,12 +392,13 @@ function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
 
 // The shadow check `probe` of the address in %rax. A word of a released block
 // goes to the report `abort`, and a fresh word to the code `fresh`, which has
-// the address of the shadow byte in %rax.
+// the address of the shadow byte in %rcx. The flags stay in %ah and %al, because
+// popfq takes many times longer than the check.
 function san_probe_body(probe: string, abort: string, fresh: string): string {
   let ret = ".Lsan_" + probe + "_ret";
-  let o = "__fern_san_" + probe + ":\n    pushfq\n    cmpq __fern_san_hi(%rip), %rax\n    jae " + ret + "\n    subq __fern_san_lo(%rip), %rax\n    jb " + ret + "\n";
-  o = o + "    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    cmpb $" + util.i32_to_string(asmcore.SAN_RELEASED) + ", (%rax)\n    je .Lsan_" + probe + "_released\n    ja .Lsan_" + probe + "_fresh\n";
-  o += ret + ":\n    popfq\n    ret\n";
+  let o = "__fern_san_" + probe + ":\n    pushq %rcx\n    movq %rax, %rcx\n    lahf\n    seto %al\n    cmpq __fern_san_hi(%rip), %rcx\n    jae " + ret + "\n    subq __fern_san_lo(%rip), %rcx\n    jb " + ret + "\n";
+  o = o + "    shrq $3, %rcx\n    addq __fern_san_shadow(%rip), %rcx\n    cmpb $" + util.i32_to_string(asmcore.SAN_RELEASED) + ", (%rcx)\n    je .Lsan_" + probe + "_released\n    ja .Lsan_" + probe + "_fresh\n";
+  o += ret + ":\n    addb $127, %al\n    sahf\n    popq %rcx\n    ret\n";
   o = o + ".Lsan_" + probe + "_released:\n" + san_site_frame(8, abort);
   return o + ".Lsan_" + probe + "_fresh:\n" + fresh + "    jmp " + ret + "\n";
 }
@@ -411,8 +412,8 @@ function san_site_frame(pushed: i32, abort: string): string {
 // A fresh word that lost the poison was written by code with no check, such as
 // the kernel. A read of a fresh word that still holds it reports.
 function san_unwritten_check(): string {
-  let o = "    subq __fern_san_shadow(%rip), %rax\n    shlq $3, %rax\n    addq __fern_san_lo(%rip), %rax\n";
-  return o + "    pushq %rdx\n    movabs $" + rc_poison64() + ", %rdx\n    cmpq %rdx, (%rax)\n    popq %rdx\n    jne .Lsan_rd_ret\n" + san_site_frame(8, "unwritten");
+  let o = "    subq __fern_san_shadow(%rip), %rcx\n    shlq $3, %rcx\n    addq __fern_san_lo(%rip), %rcx\n";
+  return o + "    pushq %rdx\n    movabs $" + rc_poison64() + ", %rdx\n    cmpq %rdx, (%rcx)\n    popq %rdx\n    jne .Lsan_rd_ret\n" + san_site_frame(8, "unwritten");
 }
 
 // __fern_san_shadow_set: %rdi is the base of a block, %rsi its words and %dl
@@ -430,7 +431,7 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    shrq $3, %rax\n    addq __fern_san_shadow(%rip), %rax\n    movq %rsi, %rcx\n    testq %rcx, %rcx\n    jz .Lsan_set_ret\n");
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
-  s = s.write(san_probe_body("rd", "raf", san_unwritten_check()) + san_probe_body("held", "raf", "") + san_probe_body("wr", "waf", "    movb $0, (%rax)\n"));
+  s = s.write(san_probe_body("rd", "raf", san_unwritten_check()) + san_probe_body("held", "raf", "") + san_probe_body("wr", "waf", "    movb $0, (%rcx)\n"));
   s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n"));
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());

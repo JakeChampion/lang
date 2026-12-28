@@ -351,3 +351,27 @@ func lineOfCall(rows []dwarf.LineEntry, addr uint64) int {
 	}
 	return line
 }
+
+// The check of each raw access keeps the flags. popfq is many times slower
+// than the rest of the check, so the check does not use it.
+func TestSelfHostSanitizeCheckHasNoPopfq(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte("function main(): i32 { return 0; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(cli.emit(t, src, "x86-64-linux", "FERN_SANITIZE=1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, probe := range []string{"rd", "held", "wr"} {
+		_, body, ok := strings.Cut(string(text), "__fern_san_"+probe+":\n")
+		if !ok {
+			t.Fatalf("no __fern_san_%s in the assembly", probe)
+		}
+		body, _, _ = strings.Cut(body, "    ret\n")
+		if strings.Contains(body, "popf") || !strings.Contains(body, "sahf") {
+			t.Errorf("__fern_san_%s does not keep the flags with sahf:\n%s", probe, body)
+		}
+	}
+}
