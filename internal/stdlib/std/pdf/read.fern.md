@@ -878,8 +878,9 @@ pub function (d: Document) catalog(): pdf.Object {
   return d.resolved(value(d.trailer, "Root"));
 }
 
-// The integer `o`, or `otherwise`.
-function int_of(o: pdf.Object, otherwise: i32): i32 {
+// The integer `o`, or `otherwise`. An integer outside the range of an
+// `i32` is `otherwise`.
+pub function int_of(o: pdf.Object, otherwise: i32): i32 {
   if let pdf.Int(n) = o {
     if (n >= -2147483648i64 && n <= 2147483647i64) {
       return n as i32;
@@ -903,8 +904,19 @@ function real_of(o: pdf.Object): Option[f64] {
   }
 }
 
+// The number `o` as a real number, or 0.
+pub function real(o: pdf.Object): f64 {
+  if let pdf.Int(n) = o {
+    return n as f64;
+  }
+  if let pdf.Real(x) = o {
+    return x;
+  }
+  return 0.0;
+}
+
 // The name `o`, or the empty text.
-function name_of(o: pdf.Object): string {
+pub function name_of(o: pdf.Object): string {
   if let pdf.Name(name) = o {
     return name;
   }

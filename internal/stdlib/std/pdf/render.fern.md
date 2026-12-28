@@ -285,23 +285,6 @@ function first_in(s: Space): Color {
   return color_in(s, []);
 }
 
-function name_of(o: pdf.Object): string {
-  if let pdf.Name(name) = o {
-    return name;
-  }
-  return "";
-}
-
-function real(o: pdf.Object): f64 {
-  if let pdf.Int(n) = o {
-    return n as f64;
-  }
-  if let pdf.Real(x) = o {
-    return x;
-  }
-  return 0.0;
-}
-
 // The space of the family `name`, for a family that needs no more data.
 function family(name: string): Space {
   if (name == "DeviceGray" || name == "G" || name == "CalGray") {
@@ -320,7 +303,7 @@ function family(name: string): Space {
 // and the cost of the read.
 function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   let (count, cost) = d.get_with_cost(stream, "N");
-  let n = real(count) as i32;
+  let n = read.real(count) as i32;
   return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
 }
 
@@ -371,7 +354,7 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
     return (plain(UNKNOWN), cost);
   }
   let (first, more) = d.resolved_with_cost(items[0]);
-  let name = name_of(first);
+  let name = read.name_of(first);
   let inner = (plain(UNKNOWN), 0i64);
   if (name == "ICCBased" && items.len() > 1) {
     inner = profiled(d, items[1]);
@@ -436,7 +419,7 @@ function numbers_of(d: read.Document, o: pdf.Object): (f64[], i64) {
     cost += items.len() as i64;
     for item in items {
       let (number, more) = d.resolved_with_cost(item);
-      out = out.append(real(number));
+      out = out.append(read.real(number));
       cost += more;
     }
   }
@@ -480,12 +463,12 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
       if (items.len() == 2) {
         let (dashes, cost) = numbers_of(d, items[0]);
         let (phase, more) = d.resolved_with_cost(items[1]);
-        return (g.dashed(dashes, real(phase)), cost + more);
+        return (g.dashed(dashes, read.real(phase)), cost + more);
       }
     }
     return (g, 0i64);
   }
-  return (g.with_number(key, real(value)), 0i64);
+  return (g.with_number(key, read.real(value)), 0i64);
 }
 
 // The keys of a graphics state dictionary that the module reads.
@@ -541,7 +524,7 @@ function no_trace(): Trace {
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if (k < op.operands.len()) { real(op.operands[k]) } else { 0.0 };
+  return if (k < op.operands.len()) { read.real(op.operands[k]) } else { 0.0 };
 }
 
 // `t` with a cubic curve to (x, y).
@@ -746,7 +729,7 @@ function numbers(op: read.Operation): (f64[], boolean) {
     if let pdf.Name(_) = o {
       named = true;
     } else {
-      out = out.append(real(o));
+      out = out.append(read.real(o));
     }
   }
   return (out, named);
@@ -785,7 +768,7 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: r.g.colored(stroke, plain(kind), device(kind, n)) };
   }
   if (name == "cs" || name == "CS") {
-    let (s, cost) = space_named(d, r.scope.spaces, name_of(op.operands[0]));
+    let (s, cost) = space_named(d, r.scope.spaces, read.name_of(op.operands[0]));
     return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
   }
   if (NUMBERS.contains(name)) {
@@ -868,7 +851,7 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   };
   let (dict, cost) = d.object_with_cost(number);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
-  if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
+  if (read.name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
     return spent;
   }
   for inside in spent.forms {
@@ -924,12 +907,12 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
   if (name == "gs") {
-    let (dict, cost) = d.get_with_cost(r.scope.states, name_of(op.operands[0]));
+    let (dict, cost) = d.get_with_cost(r.scope.states, read.name_of(op.operands[0]));
     let (g, more) = r.g.with_state(d, dict);
     return Run { ...r, g: g, budget: r.budget - cost - more };
   }
   if (name == "Do") {
-    return r.painted_object(d, name_of(op.operands[0]));
+    return r.painted_object(d, read.name_of(op.operands[0]));
   }
   return r.penned(d, op);
 }

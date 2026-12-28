@@ -470,36 +470,6 @@ struct Font {
 // each, and the font. The first font is for text with no font.
 pub struct Fonts { numbers: i32[], fonts: Font[] }
 
-// The number `o` as a real number, or 0.
-function real(o: pdf.Object): f64 {
-  if let pdf.Int(n) = o {
-    return n as f64;
-  }
-  if let pdf.Real(x) = o {
-    return x;
-  }
-  return 0.0;
-}
-
-// The integer `o`, or `otherwise`. An integer outside the range of an
-// `i32` is `otherwise`.
-function whole(o: pdf.Object, otherwise: i32): i32 {
-  if let pdf.Int(n) = o {
-    if (n >= -2147483648i64 && n <= 2147483647i64) {
-      return n as i32;
-    }
-  }
-  return otherwise;
-}
-
-// The name `o`, or no text.
-function name_of(o: pdf.Object): string {
-  if let pdf.Name(name) = o {
-    return name;
-  }
-  return "";
-}
-
 // The base font name `name` with no subset tag: the six letters and the
 // `+` before the name.
 function family(name: string): string {
@@ -569,7 +539,7 @@ function (own v: Values) with_differences(differences: pdf.Object): Values {
       v = v.with_points(code, glyph_points(name));
       code += 1;
     } else {
-      code = whole(item, code).max(0).min(256);
+      code = read.int_of(item, code).max(0).min(256);
     }
   }
   return v;
@@ -617,8 +587,8 @@ function widths_of(d: read.Document, dict: pdf.Object, base: string): (f64[], f6
   let unit = 0.001;
   let (matrix, cost) = d.get_with_cost(dict, "FontMatrix");
   if let pdf.List(six) = matrix {
-    if (six.len() == 6 && name_of(read.get(dict, "Subtype")) == "Type3") {
-      unit = real(six[0]);
+    if (six.len() == 6 && read.name_of(read.get(dict, "Subtype")) == "Type3") {
+      unit = read.real(six[0]);
     }
   }
   let out: f64[] = [];
@@ -630,31 +600,31 @@ function widths_of(d: read.Document, dict: pdf.Object, base: string): (f64[], f6
   cost += items.len() as i64;
   for item in items {
     let (width, read_cost) = d.resolved_with_cost(item);
-    out = out.append(real(width) * unit);
+    out = out.append(read.real(width) * unit);
     cost += read_cost;
   }
   let (descriptor, third) = d.get_with_cost(dict, "FontDescriptor");
   let (missing, fourth) = d.get_with_cost(descriptor, "MissingWidth");
-  return (out, real(missing) * unit, cost + third + fourth);
+  return (out, read.real(missing) * unit, cost + third + fourth);
 }
 
 // The name of the encoding `encoding` of a simple font, or of its base
 // encoding, and the cost of the read.
 function encoding_name(d: read.Document, encoding: pdf.Object): (string, i64) {
-  let named = name_of(encoding);
+  let named = read.name_of(encoding);
   if (named != "") {
     return (named, 0i64);
   }
   let (base, cost) = d.get_with_cost(encoding, "BaseEncoding");
-  return (name_of(base), cost);
+  return (read.name_of(base), cost);
 }
 
 // The simple font `dict`, with the character map `chars`, and the cost of
 // the read.
 function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
   let (name, first) = d.get_with_cost(dict, "BaseFont");
-  let base = family(name_of(name));
-  let usual = if (name_of(read.get(dict, "Subtype")) == "TrueType") { WIN } else { STANDARD };
+  let base = family(read.name_of(name));
+  let usual = if (read.name_of(read.get(dict, "Subtype")) == "TrueType") { WIN } else { STANDARD };
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let (named, third) = encoding_name(d, encoding);
   let start = Values { values: values_of(table_of(named, base, usual)), texts: [] };
@@ -667,7 +637,7 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     vertical: false,
     values: values,
     texts: texts,
-    first: whole(first_code, 0).max(0).min(256),
+    first: read.int_of(first_code, 0).max(0).min(256),
     widths: widths,
     other: other,
     spaces: [],
@@ -682,7 +652,7 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
 
 // The character identifier `o`, or `otherwise`: from 0 to 16777215.
 function identifier(o: pdf.Object, otherwise: i32): i32 {
-  return whole(o, otherwise).max(0).min(16777215);
+  return read.int_of(o, otherwise).max(0).min(16777215);
 }
 
 // `wides` and then the widths in `items` from `k` for the identifiers
@@ -691,12 +661,12 @@ function identifier(o: pdf.Object, otherwise: i32): i32 {
 function with_wides(own wides: Wide[], items: [pdf.Object], k: i32, first: i32): (Wide[], i32) {
   if let pdf.List(each) = items[k] {
     for n in 0..each.len() {
-      wides = wides.append(Wide { low: first + n, high: first + n, width: real(each[n]) * 0.001 });
+      wides = wides.append(Wide { low: first + n, high: first + n, width: read.real(each[n]) * 0.001 });
     }
     return (wides, 1);
   }
   if (k + 1 < items.len()) {
-    wides = wides.append(Wide { low: first, high: identifier(items[k], first), width: real(items[k + 1]) * 0.001 });
+    wides = wides.append(Wide { low: first, high: identifier(items[k], first), width: read.real(items[k + 1]) * 0.001 });
   }
   return (wides, 2);
 }
@@ -744,7 +714,7 @@ function spaces_of(d: read.Document, encoding: pdf.Object, chars: Chars, budget:
     }
   }
   let (value, more) = d.resolved_with_cost(encoding);
-  let name = name_of(value);
+  let name = read.name_of(value);
   if (name.starts_with("Identity") || name.contains("UCS2") || name.contains("UTF16")) {
     return ([], cost + more);
   }
@@ -757,7 +727,7 @@ function usual_width(o: pdf.Object): f64 {
   if let pdf.Null = o {
     return 1.0;
   }
-  return real(o) * 0.001;
+  return read.real(o) * 0.001;
 }
 
 // The font below the composite font `dict`, and the cost of the read.
@@ -777,7 +747,7 @@ function below_of(d: read.Document, dict: pdf.Object): (pdf.Object, i64) {
 function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64): (Font, i64) {
   let encoding = read.get(dict, "Encoding");
   let (named, first) = d.resolved_with_cost(encoding);
-  let name = name_of(named);
+  let name = read.name_of(named);
   let (below, second) = below_of(d, dict);
   let (spaces, third) = spaces_of(d, encoding, chars, budget);
   let (usual, fourth) = d.get_with_cost(below, "DW");
@@ -803,7 +773,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
 // The font of the dictionary `dict`, and `budget` less the work.
 function font_of(d: read.Document, dict: pdf.Object, budget: i64): (Font, i64) {
   let (chars, left) = chars_in(d, dict, budget - read.entry_count(dict));
-  let (font, cost) = if (name_of(read.get(dict, "Subtype")) == "Type0") { composite(d, dict, chars, left) } else { simple(d, dict, chars) };
+  let (font, cost) = if (read.name_of(read.get(dict, "Subtype")) == "Type0") { composite(d, dict, chars, left) } else { simple(d, dict, chars) };
   return (font, left - cost);
 }
 
@@ -1101,7 +1071,7 @@ const NAMED: i32 = 256;
 
 // The operand `k` of `op` as a real number, or 0.
 function operand(op: read.Operation, k: i32): f64 {
-  return if (k < op.operands.len()) { real(op.operands[k]) } else { 0.0 };
+  return if (k < op.operands.len()) { read.real(op.operands[k]) } else { 0.0 };
 }
 
 // The scope of the resources `resources`, and the cost of the read.
@@ -1170,7 +1140,7 @@ function (own r: Run) set(d: read.Document, op: read.Operation): Run {
   let t = r.g.style;
   let x = operand(op, 0);
   if (op.operator == "Tf") {
-    return r.with_font(d, if (op.operands.len() > 0) { name_of(op.operands[0]) } else { "" }, operand(op, 1));
+    return r.with_font(d, if (op.operands.len() > 0) { read.name_of(op.operands[0]) } else { "" }, operand(op, 1));
   }
   if (op.operator == "Tc") {
     return r.with_style(Style { ...t, spacing: x });
@@ -1266,7 +1236,7 @@ function (own r: Run) shown(items: [pdf.Object]): Run {
       out = next;
       at = end;
     } else {
-      at -= real(item) * 0.001 * t.size * (if (f.vertical) { 1.0 } else { t.scale });
+      at -= read.real(item) * 0.001 * t.size * (if (f.vertical) { 1.0 } else { t.scale });
     }
   }
   let after = Run { out: out, g: g, saved: saved, depth: depth, text: text, line: line, known: known, scope: scope, forms: forms, budget: budget };
@@ -1315,7 +1285,7 @@ function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
 function matrix_of(o: pdf.Object): Matrix {
   if let pdf.List(n) = o {
     if (n.len() == 6) {
-      return Matrix { a: real(n[0]), b: real(n[1]), c: real(n[2]), d: real(n[3]), e: real(n[4]), f: real(n[5]) };
+      return Matrix { a: read.real(n[0]), b: read.real(n[1]), c: read.real(n[2]), d: read.real(n[3]), e: read.real(n[4]), f: read.real(n[5]) };
     }
   }
   return unit();
@@ -1361,7 +1331,7 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
   };
   let (dict, cost) = d.object_with_cost(number);
   let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
-  if (name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
+  if (read.name_of(read.get(dict, "Subtype")) != "Form" || spent.forms.len() >= FORMS) {
     return spent;
   }
   for inside in spent.forms {
@@ -1393,7 +1363,7 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: Graphics { ...r.g, matrix: m.then(r.g.matrix) } };
   }
   if (name == "Do" && op.operands.len() > 0) {
-    return r.painted_object(d, name_of(op.operands[0]));
+    return r.painted_object(d, read.name_of(op.operands[0]));
   }
   return r;
 }
