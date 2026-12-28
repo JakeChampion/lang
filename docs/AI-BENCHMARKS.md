@@ -311,10 +311,7 @@ it at 24.7 and 25.5 and writes at 9.4 and 9.8.
 
 The load is longer because the embedding of the file has the type Q6_K.
 `std/ai` makes blocks of 8 bits from its 311 million values
-("Weights of 4 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)). From 2026-12-28
-the loader changes 16 values at a time (#21449). Four loads of the Q4_0
-file on the same container then took 0.95 to 1.00 s. One load of the
-Qwen3-4B file below took 1.60 s.
+("Weights of 4 bits" in [AI-RUNTIME.md](AI-RUNTIME.md)).
 
 Qwen3-4B has 36 layers of 2,560 values, which is 2.3 times the weights of
 Qwen3-1.7B. Two runs of `Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF`
@@ -468,28 +465,6 @@ The answer on the arm64 computer is 1.7 to 2.2 times as fast as on the
 x86-64 computer for each model. For Qwen3-1.7B on arm64, weights of 4 bits
 make the prompt slower than weights of 8 bits: 35.5 against 42.2. They make
 the answer faster: 23.6 against 21.5.
-
-The record of 2026-12-28 is from the same job at the commit `425f4cfa`,
-which has the two changes of #21449. The arm64 kernel of 4 bits unpacks a
-row of a matrix one time for all the rows of a prompt. The loader changes
-a Q6_K or Q4_1 matrix to blocks of 8 bits 16 values at a time. The x86-64
-computer of this record has an AMD EPYC 9V45, so its columns do not
-compare with the table above.
-
-| Model | Weights | Load arm64 | Load x86-64 | Prompt arm64 | Prompt x86-64 | Answer arm64 | Answer x86-64 | Peak memory |
-|---|---|---|---|---|---|---|---|---|
-| SmolLM2-360M-Instruct | BF16 | 136 ms | 111 ms | 28.5 | 39.5 | 23.5 | 34.2 | 787 MB |
-| Qwen3-0.6B | BF16 | 246 ms | 219 ms | 19.7 | 27.4 | 13.6 | 20.3 | 1,430 MB |
-| Qwen3-0.6B | Q8_0 | 167 ms | 137 ms | 123.3 | 102.7 | 57.4 | 52.2 | 771 MB |
-| Qwen3-1.7B | Q8_0 | 265 ms | 234 ms | 44.1 | 36.6 | 24.0 | 21.4 | 2,053 MB |
-| Qwen3-1.7B | Q4_0 | 818 ms | 701 ms | 44.8 | 37.4 | 23.4 | 25.2 | 1,256 MB |
-| Qwen3-4B | Q4_0 | 1,192 ms | 1,008 ms | 18.2 | 14.8 | 10.6 | 11.5 | 2,669 MB |
-
-On arm64, the prompt of Qwen3-1.7B with weights of 4 bits is now as fast
-as with weights of 8 bits: 44.8 against 44.1 tokens for each second. It
-was 35.5 against 42.2. The load of the Q4_0 file is 818 ms, and it was
-2,710 ms. For Qwen3-4B the prompt is 18.2 tokens for each second, and it
-was 14.4. The load is 1,192 ms, and it was 3,764 ms.
 
 Moonshine reads the 10.4 s of `1.flac`. Its real-time factor is 0.043 on
 the arm64 computer and 0.064 on the x86-64 computer. The peak memory is
