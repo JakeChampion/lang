@@ -8,7 +8,7 @@ The content of a page shows *strings*. A string is a list of codes, and the font
 
 `font_of(d, dict, budget)` reads the font dictionary `dict` of the document `d`. `plain()` is the font for a string with no font.
 
-A string of a simple font has one code for each byte. `values` has the value of each code, and `width(code)` gives the width of its glyph. `encoded` has the value that the encoding alone gives to each code. A program that draws the glyphs finds a glyph from that value.
+A string of a simple font has one code for each byte. `values` has the value of each code, and `width(code)` gives the width of its glyph. `encoded` has the value that the encoding alone gives to each code. A program that draws the glyphs finds a glyph from that value. `names` has the glyph name that the `Differences` array gives to each code, and `based` tells if the encoding names a base encoding. `name_point` gives the code point of a glyph name, or `UNKNOWN` for a name that is not one known code point.
 
 A string of a composite font has codes of one to four bytes. `length_at(b, at)` gives the length of the code at one place of a string, and `code_of` gives the code of those bytes. `value(n, code)` gives the value of a code, and `wide(code)` gives the width of its glyph.
 
@@ -440,6 +440,11 @@ pub struct Font {
   // The value of each code from the encoding of a simple font only,
   // with no character map.
   encoded: i32[],
+  // The glyph name that the `Differences` array of the encoding gives to
+  // each code of a simple font, or "".
+  names: string[],
+  // Whether the encoding of a simple font names a base encoding.
+  based: boolean,
   // The widths of the codes of a simple font from `first`, and the width
   // of each other code.
   first: i32,
@@ -542,6 +547,36 @@ function (own v: Values) with_differences(differences: pdf.Object): Values {
   return v;
 }
 
+// The glyph name that `differences` gives to each of the 256 codes, or
+// "" for a code with no name.
+function names_of(differences: pdf.Object): string[] {
+  let out: string[] = [];
+  for code in 0..256 {
+    out = out.append("");
+  }
+  let pdf.List(items) = differences else {
+    return out;
+  };
+  let code = 0;
+  for item in items {
+    if let pdf.Name(name) = item {
+      out = if (code < 256) { out.with(code, name) } else { out };
+      code += 1;
+    } else {
+      code = read.int_of(item, code).max(0).min(256);
+    }
+  }
+  return out;
+}
+
+// The code point of the glyph name `name`. A name that the module does
+// not know gives `UNKNOWN`, and so does a name of more than one code
+// point.
+pub function name_point(name: string): i32 {
+  let points = glyph_points(name);
+  return if (points.len() == 1) { points[0] } else { UNKNOWN };
+}
+
 // `v` with the text that the character map `maps` gives to the codes of
 // one byte.
 function (own v: Values) with_maps(maps: [Mapped]): Values {
@@ -637,6 +672,8 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     values: values,
     texts: texts,
     encoded: encoded,
+    names: names_of(differences),
+    based: named == "WinAnsiEncoding" || named == "MacRomanEncoding" || named == "StandardEncoding",
     first: read.int_of(first_code, 0).max(0).min(256),
     widths: widths,
     other: other,
@@ -758,6 +795,8 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     values: [],
     texts: [],
     encoded: [],
+    names: [],
+    based: false,
     first: 0,
     widths: [],
     other: usual_width(usual),
@@ -786,6 +825,8 @@ pub function plain(): Font {
     values: values_of(WIN),
     texts: [],
     encoded: values_of(WIN),
+    names: names_of(pdf.Null),
+    based: true,
     first: 0,
     widths: [],
     other: 0.5,

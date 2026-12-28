@@ -162,6 +162,36 @@ function test_budget(): test.TestOutcome {
   return test.assert_eq([values(f, [65]), (10000i64 - left).to_string(), values(none, [65]), (2i64 - below).to_string(), values(plain, [65]), (10000i64 - direct).to_string()].join("| "), "945 | 346| 65 | 24| 65 | 18");
 }
 
+// A simple font keeps the glyph names of its `Differences` array, and
+// tells if its encoding names a base encoding.
+function test_names(): test.TestOutcome {
+  let changed = "<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding << /Differences [65 /fern.one /B 300 /C 7 /space] >> >>";
+  let (differences, _) = font_in(file_of(changed, ""), 1000i64);
+  let (win, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding /WinAnsiEncoding >>", ""), 1000i64);
+  let below = "<< /Type /Font /Subtype /Type1 /BaseFont /Test /Encoding << /BaseEncoding /MacRomanEncoding /Differences [1 /A] >> >>";
+  let (mac, _) = font_in(file_of(below, ""), 1000i64);
+  let (bare, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Test >>", ""), 1000i64);
+  let got = [
+    differences.names[65] + " " + differences.names[66] + " " + differences.names[7] + " " + differences.names[67] + ".",
+    differences.names.len().to_string() + " " + differences.based.to_string(),
+    win.names[65] + "." + win.based.to_string(),
+    mac.names[1] + " " + mac.based.to_string(),
+    bare.based.to_string(),
+    font.plain().names.len().to_string(),
+  ];
+  return test.assert_eq(got.join("| "), "fern.one B space .| 256 false| .true| A true| false| 256");
+}
+
+// `name_point` gives the code point of a glyph name with one code point.
+function test_name_point(): test.TestOutcome {
+  let got = "";
+  for name in ["A", "uni20AC", "A.small", "f_f_i", "nosuchname", ""] {
+    got += font.name_point(name).to_string() + " ";
+  }
+  let unknown = font.UNKNOWN.to_string();
+  return test.assert_eq(got, "65 8364 65 " + unknown + " " + unknown + " " + unknown + " ");
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/font");
   r = r.it("the encodings of simple fonts", test_encodings);
@@ -172,5 +202,7 @@ function main(): i32 {
   r = r.it("a composite font of UTF-16 code units", test_utf16);
   r = r.it("the lengths of the codes of a character map", test_code_lengths);
   r = r.it("the budget of a read", test_budget);
+  r = r.it("the glyph names of a simple font", test_names);
+  r = r.it("the code point of a glyph name", test_name_point);
   return r.finish();
 }
