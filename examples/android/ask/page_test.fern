@@ -840,46 +840,6 @@ function test_a_changed_fact(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
-// The settings save a copy of all that the app keeps, as a file. A second
-// install asks before it adds the copy, and then it has the same
-// conversations and facts. A text that is not a copy changes nothing.
-function test_a_copy(): test.TestOutcome {
-  let talks = new_dir("copy from");
-  let file = new_dir("copy file") + "/copy";
-  let sys = page.System { ...searches(""), file: (name: string, bytes: u8[]): boolean => write_file(file + ".name", name).is_ok() && write_file_bytes(file, bytes).is_ok() };
-  let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
-  s = until(until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.SEARCHING), page.READY);
-  s = sim.frame(sim.tap(sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL), page.SAVE_COPY_LABEL));
-  let text = read_file(file).unwrap_or("");
-  let made = [read_file(file + ".name").unwrap_or(""), s.shell.app.note, s.shell.app.setting.to_string()];
-  s = sim.event(s, android.Destroy);
-  let other = new_dir("copy to");
-  let t = sim.send(ready_in(other, searches("")), page.GotCopy("{\"turns\": []}"));
-  let bad = [t.shell.app.note, sim.shows(t, page.ADD_COPY_LABEL).to_string(), store.list(other).len().to_string()];
-  t = sim.send(t, page.GotCopy(text));
-  let asked = [t.shell.app.note, sim.shows(t, page.ADD_COPY_LABEL).to_string(), store.list(other).len().to_string()];
-  t = sim.tap(t, page.NO_COPY_LABEL);
-  let refused = [t.shell.app.note, sim.shows(t, page.ADD_COPY_LABEL).to_string(), store.list(other).len().to_string()];
-  t = sim.tap(sim.send(t, page.GotCopy(text)), page.ADD_COPY_LABEL);
-  let added = [t.shell.app.note, sim.shows(t, page.ADD_COPY_LABEL).to_string(), store.list(other).len().to_string(), t.shell.app.who.facts.join(";"), store.person(other).facts.join(";")];
-  t = sim.tap(sim.send(t, page.GotCopy(text)), page.ADD_COPY_LABEL);
-  let again = [t.shell.app.note, store.list(other).len().to_string()];
-  t = sim.tap(t, page.TALKS_LABEL);
-  let listed = shown_list(t);
-  t = sim.event(t, android.Destroy);
-  let got = [made.join("|"), bad.join("|"), asked.join("|"), refused.join("|"), added.join("|"), again.join("|"), listed];
-  let want = [
-    store.COPY_NAME + ".json|" + page.NOTE_COPY_SAVED + "|false",
-    store.COPY_DAMAGED + "|false|0",
-    page.copy_question(2, 1) + "|true|0",
-    page.NOTE_COPY_NOT_ADDED + "|false|0",
-    page.copy_added(2, 1) + "|false|2|The person is vegetarian|The person is vegetarian",
-    page.copy_added(0, 0) + "|2",
-    "I am vegetarian.,What is the capital of France?",
-  ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
-}
-
 // The model starts a timer. The system gets the intent, the page shows a
 // line, and the model reads what the phone did. A phone with no app for
 // the task tells the model so.
@@ -1381,7 +1341,6 @@ function main(): i32 {
   r = r.it("a tap on a link of an answer", test_links);
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model changes and deletes a fact", test_a_changed_fact);
-  r = r.it("a copy of the conversations and the facts, for a second install", test_a_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);

@@ -84,60 +84,6 @@ pub const NOTE_READING: string = "The app reads the page.";
 
 pub const NOTE_SUMMARIZING: string = "The model writes a summary of the earlier turns.";
 
-pub const SAVE_COPY_LABEL: string = "Save a copy";
-
-pub const COPY_ABOUT: string = "A copy is one file with your conversations, your name, your instructions and the facts. Open the file with this app on a different phone to add them there.";
-
-pub const NOTE_COPY_SAVED: string = "The copy is in the folder Download/Fern Ask of the phone.";
-
-pub const NOTE_COPY_NOT_SAVED: string = "The app could not save the copy.";
-
-pub const ADD_COPY_LABEL: string = "Add the copy";
-
-pub const NO_COPY_LABEL: string = "Do not add";
-
-pub const NOTE_COPY_NOT_ADDED: string = "The app did not add the copy.";
-
-// The note that asks the person about a copy with `talks` conversations
-// and `facts` facts.
-pub function copy_question(talks: i32, facts: i32): string {
-  return "The copy has " + counted(talks, "conversation") + " and " + counted(facts, "fact") + ". The app adds only those that it does not have.";
-}
-
-// The note after the app added `talks` conversations and `facts` facts.
-pub function copy_added(talks: i32, facts: i32): string {
-  return "The app added " + counted(talks, "conversation") + " and " + counted(facts, "fact") + ".";
-}
-
-function counted(n: i32, thing: string): string {
-  return n.to_string() + " " + thing + (if (n == 1) { "" } else { "s" });
-}
-
-// The page after a different app gave the text `text` of a copy. The
-// page asks before it adds the copy. A text that is not a copy gives a
-// message.
-function got_copy(own p: Page, text: string): Page {
-  if (answers(p)) {
-    return p;
-  }
-  return match (store.read_copy(text)) {
-    Ok(c) => Page { ...p, setting: false, listing: false, incoming: text, note: copy_question(c.talks.len(), c.who.facts.len()) },
-    Err(why) => Page { ...p, incoming: "", note: why },
-  };
-}
-
-// Adds the copy that the person said yes to.
-function add_copy(own p: Page): Page {
-  if (p.incoming == "" || answers(p)) {
-    return p;
-  }
-  let Ok(c) = store.read_copy(p.incoming) else {
-    return Page { ...p, incoming: "", note: store.COPY_DAMAGED };
-  };
-  let (talks, facts) = store.add_copy(p.dirs.talks, c);
-  return relisted(Page { ...p, incoming: "", who: store.person(p.dirs.talks), note: copy_added(talks, facts) });
-}
-
 pub const UNDO_LABEL: string = "Undo the change of the memory";
 
 pub const NOTE_UNDONE: string = "The facts about you are as before.";
@@ -213,7 +159,7 @@ pub function no_fetch(): Fetch {
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, file: (string, u8[]) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -227,7 +173,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, file: (name: string, bytes: u8[]): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -314,11 +260,6 @@ pub struct Page {
   link: string,
   // The text that the page shares at its next step.
   offer: string,
-  // The text of a copy that the page gives to the system as a file, or
-  // "". `incoming` is the text of a copy from a different app, before the
-  // person says to add it.
-  backup: string,
-  incoming: string,
   // The pages that the answer on the page comes from.
   sources: tools.Source[],
   // The text that the app read for the question on the page.
@@ -427,7 +368,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo, SaveCopy, GotCopy(string), AddCopy, NoCopy, Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo, Remembering, Suggesting, Forget, Browse(string), Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -469,7 +410,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", backup: "", incoming: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], undo: [], undoes: false, using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], undo: [], undoes: false, using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -752,7 +693,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-27 l";
+pub const BUILD: string = "build 2026-12-27 k";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1165,8 +1106,6 @@ function settings_view(p: Page): ui.El[Msg] {
   ];
   let last: ui.El[Msg][] = [
     ui.text(KEPT).sized(12.0).colored(ui.MUTED).wrapped(),
-    ui.text(COPY_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
-    ui.text_button(SAVE_COPY_LABEL, SaveCopy),
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
@@ -1243,9 +1182,6 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
     ui.text(p.note).sized(12.0).colored(ui.MUTED).wrapped(),
     ui.column(talk(p)).spaced(14.0).aligned(ui.STRETCH).scroll_at_end("talk").tall(),
   ];
-  if (p.incoming != "") {
-    rows = rows.append(ui.row([ui.text_button(ADD_COPY_LABEL, AddCopy), ui.text_button(NO_COPY_LABEL, NoCopy)]).spaced(8.0).aligned(ui.CENTER));
-  }
   // The file that the next question is about.
   if (p.file != "") {
     rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).grow(1.0), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
@@ -1601,18 +1537,6 @@ function on_settings(own p: Page, msg: Msg): own Page {
     Unlearn(index) => {
       let who = tools.unlearned(p.who, index);
       return introduced(p, who);
-    },
-    SaveCopy => {
-      return Page { ...p, backup: store.copy(p.dirs.talks), sure: false };
-    },
-    GotCopy(text) => {
-      return got_copy(p, text);
-    },
-    AddCopy => {
-      return add_copy(p);
-    },
-    NoCopy => {
-      return Page { ...p, incoming: "", note: NOTE_COPY_NOT_ADDED };
     },
     Undo => {
       if (!p.undoes || answers(p)) {
@@ -2306,10 +2230,6 @@ function given(own p: Page, sys: System): Page {
   if (p.offer != "") {
     let offered = sys.share(p.offer);
     return Page { ...p, offer: "" };
-  }
-  if (p.backup != "") {
-    let saved = sys.file(store.COPY_NAME + ".json", p.backup.bytes());
-    return Page { ...p, backup: "", setting: false, note: if (saved) { NOTE_COPY_SAVED } else { NOTE_COPY_NOT_SAVED } };
   }
   if (p.clip != "") {
     let done = sys.copy(p.clip);

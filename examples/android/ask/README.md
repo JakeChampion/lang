@@ -458,25 +458,6 @@ each question.
 tap deletes each file that the app keeps about the person. The files of
 the model stay.
 
-## A copy of the conversations and the facts
-
-"Save a copy" in the settings writes one file,
-`Download/Fern Ask/fern-ask-copy.json`, and shows the apps that can take
-it. The file has each conversation with its title, its pin and its file,
-the name, the instructions, the facts and the switches of the settings.
-It is JSON with the number of its form, and it has no weights.
-
-Open the file with the app on a different phone, or after a new install.
-The app shows how many conversations and facts the copy has, and it adds
-them only after "Add the copy". It does not add a conversation that it
-has. It keeps its name and its instructions when it has them, and it
-gets the facts that it does not have.
-
-The name of the file must start with `fern-ask-copy` and end with
-`.json`. A different JSON file is a file of a model. A copy from a later
-build and a file that is not a copy give a message, and the app changes
-nothing.
-
 ## The choice of each token
 
 The model card of Qwen3 gives the options for a model that thinks: a
@@ -726,9 +707,6 @@ none. One case is for a fact that the person corrects: the app keeps
 only the new fact, the model deletes a fact, and the button puts the
 facts back.
 
-One case is for a copy: the settings save it, a second install asks and
-then adds it, and a text that is not a copy changes nothing.
-
 One case is for a timer: the system gets the intent, and a phone
 with no app for it tells the model.
 
@@ -764,7 +742,7 @@ The other three checks are these:
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
-| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, the file that a conversation is about, and a copy for a second install. |
+| `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, the facts that the model changes and deletes, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
 | `websearch_test.fern` | The results of a page of DuckDuckGo and of an answer of Wikipedia with their links, the text for the model, and the main text of a page. |

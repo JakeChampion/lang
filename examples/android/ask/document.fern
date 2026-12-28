@@ -56,21 +56,6 @@ pub function whole_of_fd(name: string, mime: string, fd: i32): Result[string, st
   return whole(name, mime, bytes);
 }
 
-// All the text of the file of the descriptor `fd`. The function closes
-// the descriptor. An error is a message for the person.
-pub function text_of_fd(fd: i32): Result[string, string] {
-  let Some(bytes) = bytes_of(fd) else {
-    return Err(NOT_READ);
-  };
-  if (bytes.len() > BYTES) {
-    return Err(TOO_LARGE);
-  }
-  return match (utf8.from_bytes(bytes)) {
-    Ok(text) => Ok(text),
-    Err(_) => Err(NOT_TEXT),
-  };
-}
-
 // The end of the name `name` after its last point, in small letters.
 function kind(name: string): string {
   return match (name.last_index_of(".")) {
