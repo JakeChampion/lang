@@ -25,6 +25,8 @@ run. Use only the ROM files that you have the right to use.
 - Tap OPEN A ROM to choose a ROM file with the picker of documents of
   Android. The app copies the file to its private directory, puts its
   name in the list and starts it. The app needs no permission for this.
+- Tap the cross of a ROM to delete it. The row asks first. Tap the row to
+  delete the ROM and its saves, or tap the cross again to keep them.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 
 ## The free games
