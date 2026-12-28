@@ -57,7 +57,11 @@ pub struct Step { block: i32, point: i32, target: i32, supplies: Supply[], drops
 
 pub struct Plan { ok: boolean, why: string, steps: Step[], owned: boolean[], literal: boolean[], grows: i32[], grow_fields: i32[], grow_tops: i32[], takes: i32[], held: boolean[], payloads: boolean[], likely: boolean[], kept: boolean[], entry_kept: boolean[], frame_views: boolean[], constants: string[], text_lens: i32[], appended: boolean[], analysis: ssasem.Analysis, defs: ssa.SInst[], modes: i32[], unit_analysis: ssasem.Analysis, unique_receivers: boolean[], linked_receivers: boolean[], fresh_seeded: boolean, checked_writes: boolean[], links: i32[], chained: boolean[], reuse: Reuse, forced: boolean[], lenders: ssasem.Lenders, lent: i32 }
 
-struct Ledger { ok: boolean, why: string, bits: boolean[], held: i32 }
+// The counted units of the replay. `log` has each value whose flag changed
+// since the row was clear, so a flag that is set has its value in `log`.
+struct Counted { on: boolean[], held: i32, log: i32[] }
+
+struct Ledger { ok: boolean, why: string, units: Counted }
 
 pub struct GrowRow { callee: string, param: i32, field: i32 }
 
@@ -406,7 +410,7 @@ pub function refused(why: string): Plan {
 }
 
 function rejected(why: string): Ledger {
-  return Ledger { ok: false, why: why, bits: [], held: 0 };
+  return Ledger { ok: false, why: why, units: Counted { on: [], held: 0, log: [] } };
 }
 
 function step(block: i32, point: i32, target: i32): Step {
@@ -941,6 +945,30 @@ function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
     at = defs[at].args[0];
   }
   return at;
+}
+
+// The reads between each borrowing join and the values that lend to it. A take
+// of such a read moves the part out of the value that keeps it for the join.
+function joined_reads(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[]): boolean[] {
+  let out: boolean[] = [];
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (ins.kind_tag != ssa.PHI || owned[ins.result] || !ssasem.counted(f, f.values[ins.result])) {
+        continue;
+      }
+      for arg in ins.args {
+        let at = arg;
+        while (at >= 0 && part_read(defs[at].kind_tag) && defs[at].args.len() > 0) {
+          if (out.len() == 0) {
+            out = __alloc_bool(f.graph.nvals);
+          }
+          out = out.with(at, true);
+          at = defs[at].args[0];
+        }
+      }
+    }
+  }
+  return out;
 }
 
 pub function part_read(kind: i32): boolean {
@@ -2643,6 +2671,9 @@ function slot_takeable(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], go
 }
 
 function needed_past_slot(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], bi: i32, pos: i32, take: ssa.SInst, strict: boolean, own_root: boolean, through_take: boolean): boolean {
+  if (a.joined.len() > 0 && a.joined[take.result]) {
+    return true;
+  }
   let root = take.args[0];
   let b = f.graph.blocks[bi];
   if (ssalive.live_out_has(a.flow, bi, root) && (strict || named_after(f, a, defs, bi, root, take))) {
@@ -3439,6 +3470,7 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   let defs = ssa.inst_defs(f.graph);
   let consts = constants(f, defs, view);
   let owned = owned_values(f, modes, defs, consts, analysis);
+  analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, owned, defs) };
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced, consts);
@@ -4540,22 +4572,41 @@ function read_error(state: boolean[], value: i32, owned: boolean[], deps: i32[][
   return "";
 }
 
-function invariant(f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow): (boolean[], i32) {
-  let state = __alloc_bool(f.graph.nvals);
-  let held = 0;
+function unit_set(own u: Counted, v: i32): Counted {
+  return Counted { on: u.on.with(v, true), held: u.held + 1, log: u.log.append(v) };
+}
+
+function unit_cleared(own u: Counted, v: i32): Counted {
+  return Counted { on: u.on.with(v, false), held: u.held - 1, log: u.log.append(v) };
+}
+
+// u as it was when its log had `mark` entries.
+function units_at(own u: Counted, mark: i32): Counted {
+  let on = u.on;
+  let held = u.held;
+  let k = u.log.len();
+  while (k > mark) {
+    k -= 1;
+    let v = u.log[k];
+    held += if (on[v]) { -1 } else { 1 };
+    on = on.with(v, !on[v]);
+  }
+  return Counted { on: on, held: held, log: u.log.slice(0, mark) };
+}
+
+// `u` must be clear.
+function invariant(f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow, own u: Counted): Counted {
   for v in ssalive.live_in_ids(flow, bi) {
-    if (owned[v] && !state[v]) {
-      state = state.with(v, true);
-      held += 1;
+    if (owned[v] && !u.on[v]) {
+      u = unit_set(u, v);
     }
   }
   for ins in f.graph.blocks[bi].insts {
-    if ((ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.PARAM) && owned[ins.result] && !state[ins.result]) {
-      state = state.with(ins.result, true);
-      held += 1;
+    if ((ins.kind_tag == ssa.PHI || ins.kind_tag == ssa.PARAM) && owned[ins.result] && !u.on[ins.result]) {
+      u = unit_set(u, ins.result);
     }
   }
-  return (state, held);
+  return u;
 }
 
 function holds_invariant(state: boolean[], held: i32, f: ssasem.Func, bi: i32, owned: boolean[], flow: ssalive.Flow): boolean {
@@ -4807,58 +4858,48 @@ function replay_error(state: boolean[], s: Step, wanted: Supply[], result: i32, 
   return "";
 }
 
-function apply_step(own state: boolean[], held: i32, s: Step, result: i32, owned: boolean[], ids: i32[]): (boolean[], i32) {
+function apply_step(own u: Counted, s: Step, result: i32, owned: boolean[], ids: i32[]): Counted {
   for got in s.supplies {
     if (got.mode == move_unit()) {
-      let u = supplied_unit(owned, ids, got.value);
-      if (state[u]) {
-        state = state.with(u, false);
-        held -= 1;
+      let moved = supplied_unit(owned, ids, got.value);
+      if (u.on[moved]) {
+        u = unit_cleared(u, moved);
       }
     }
   }
-  if (result >= 0 && owned[result] && !state[result]) {
-    state = state.with(result, true);
-    held += 1;
+  if (result >= 0 && owned[result] && !u.on[result]) {
+    u = unit_set(u, result);
   }
   for value in s.drops {
-    if (state[value]) {
-      state = state.with(value, false);
-      held -= 1;
+    if (u.on[value]) {
+      u = unit_cleared(u, value);
     }
   }
-  return (state, held);
+  return u;
 }
 
-function copy_row(state: boolean[]): boolean[] {
-  if (state.len() == 0) {
-    return state;
-  }
-  return state.with(0, state[0]);
-}
-
-struct ReplayProgress { why: string, state: boolean[], held: i32, count: i32 }
+struct ReplayProgress { why: string, units: Counted, count: i32 }
 
 function progress_error(why: string): ReplayProgress {
-  return ReplayProgress { why: why, state: [], held: 0, count: 0 };
+  return ReplayProgress { why: why, units: Counted { on: [], held: 0, log: [] }, count: 0 };
 }
 
-function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, own state: boolean[], held: i32, owned: boolean[], ids: i32[], deps: i32[][]): ReplayProgress {
+function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, own next: Counted, owned: boolean[], ids: i32[], deps: i32[][]): ReplayProgress {
   let at0 = find_step(b, idx, entry_point(), -1);
   if (at0 < 0) {
     return progress_error("missing or duplicate entry step");
   }
-  let entry_why = replay_error(state, p.steps[at0], [], -1, owned, ids, deps);
+  let entry_why = replay_error(next.on, p.steps[at0], [], -1, owned, ids, deps);
   if (entry_why != "") {
     return progress_error(entry_why);
   }
-  let (next, n) = apply_step(state, held, p.steps[at0], -1, owned, ids);
+  next = apply_step(next, p.steps[at0], -1, owned, ids);
   let count = 0;
   let pos = 0;
   for ins in b.insts {
     if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI) {
       for arg in ins.args {
-        let why = read_error(next, arg, owned, deps);
+        let why = read_error(next.on, arg, owned, deps);
         if (why != "") {
           return progress_error(why);
         }
@@ -4868,22 +4909,20 @@ function verify_operations(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIn
         return progress_error("missing or duplicate operation step");
       }
       let supplies = operation_supplies(f, ins);
-      let lent = lent_error(next, p.steps[at], ins, supplies, owned, ids, deps);
+      let lent = lent_error(next.on, p.steps[at], ins, supplies, owned, ids, deps);
       if (lent != "") {
         return progress_error(lent);
       }
-      let why = replay_error(next, p.steps[at], supplies, ins.result, owned, ids, deps);
+      let why = replay_error(next.on, p.steps[at], supplies, ins.result, owned, ids, deps);
       if (why != "") {
         return progress_error(why);
       }
-      let (bits, count_held) = apply_step(next, n, p.steps[at], ins.result, owned, ids);
-      next = bits;
-      n = count_held;
+      next = apply_step(next, p.steps[at], ins.result, owned, ids);
       count += 1;
     }
     pos += 1;
   }
-  return ReplayProgress { why: "", state: next, held: n, count: count };
+  return ReplayProgress { why: "", units: next, count: count };
 }
 
 function lent_error(state: boolean[], s: Step, ins: ssa.SInst, counted: Supply[], owned: boolean[], ids: i32[], deps: i32[][]): string {
@@ -4936,8 +4975,8 @@ function step_clears(s: Step, state: boolean[], owned: boolean[], ids: i32[]): i
   return cleared.len();
 }
 
-// `held` is the number of units of `state`.
-function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, state: boolean[], held: i32, owned: boolean[], ids: i32[], deps: i32[][]): string {
+function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex, u: Counted, owned: boolean[], ids: i32[], deps: i32[][]): string {
+  let state = u.on;
   if (b.term.kind_tag == ssa.TERM_RET) {
     let why = read_error(state, b.term.value, owned, deps);
     if (why != "") {
@@ -4952,87 +4991,80 @@ function verify_return(f: ssasem.Func, b: ssa.SBlock, p: Plan, idx: ReplayIndex,
   if (why != "") {
     return why;
   }
-  if (step_clears(p.steps[at], state, owned, ids) != held) {
+  if (step_clears(p.steps[at], state, owned, ids) != u.held) {
     return "counted unit leaks at return";
   }
   return "";
 }
 
-function enter_phis(b: ssa.SBlock, own state: boolean[], held: i32, owned: boolean[]): Ledger {
+function enter_phis(b: ssa.SBlock, own u: Counted, owned: boolean[]): Ledger {
   for ins in b.insts {
     if (ins.kind_tag == ssa.PHI && owned[ins.result]) {
-      if (state[ins.result]) {
+      if (u.on[ins.result]) {
         return rejected("phi unit already present");
       }
-      state = state.with(ins.result, true);
-      held += 1;
+      u = unit_set(u, ins.result);
     }
   }
-  return Ledger { ok: true, why: "", bits: state, held: held };
+  return Ledger { ok: true, why: "", units: u };
 }
 
-function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: ReplayIndex, own state: boolean[], held: i32, owned: boolean[], ids: i32[], analysis: ssasem.Analysis): string {
+function verify_edge(f: ssasem.Func, b: ssa.SBlock, target: i32, p: Plan, idx: ReplayIndex, own u: Counted, owned: boolean[], ids: i32[], analysis: ssasem.Analysis): Ledger {
   let at = find_step(b, idx, edge_point(), target);
   if (at < 0) {
-    return "missing or duplicate edge step";
+    return rejected("missing or duplicate edge step");
   }
   let si = ssalive.position(analysis.flow, target);
-  let why = replay_error(state, p.steps[at], edge_supplies(f, b, si, owned), -1, owned, ids, analysis.dependencies);
+  let why = replay_error(u.on, p.steps[at], edge_supplies(f, b, si, owned), -1, owned, ids, analysis.dependencies);
   if (why != "") {
-    return why;
+    return rejected(why);
   }
-  let (left, left_held) = apply_step(state, held, p.steps[at], -1, owned, ids);
-  let entered = enter_phis(f.graph.blocks[si], left, left_held, owned);
-  if (!entered.ok) {
-    return entered.why;
+  let entered = enter_phis(f.graph.blocks[si], apply_step(u, p.steps[at], -1, owned, ids), owned);
+  if (entered.ok && !holds_invariant(entered.units.on, entered.units.held, f, si, owned, analysis.flow)) {
+    return rejected("edge unit invariant mismatch");
   }
-  if (!holds_invariant(entered.bits, entered.held, f, si, owned, analysis.flow)) {
-    return "edge unit invariant mismatch";
-  }
-  return "";
+  return entered;
 }
 
-struct BlockProgress { why: string, count: i32 }
+// `units` is clear when `why` is empty.
+struct BlockProgress { why: string, count: i32, units: Counted }
 
-function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned: boolean[], ids: i32[], analysis: ssasem.Analysis): BlockProgress {
+function block_error(why: string): BlockProgress {
+  return BlockProgress { why: why, count: 0, units: Counted { on: [], held: 0, log: [] } };
+}
+
+// `clear` must be clear.
+function verify_block(f: ssasem.Func, bi: i32, p: Plan, idx: ReplayIndex, owned: boolean[], ids: i32[], analysis: ssasem.Analysis, own clear: Counted): BlockProgress {
   let b = f.graph.blocks[bi];
-  let (entry_row, entry_held) = invariant(f, bi, owned, analysis.flow);
-  let operations = verify_operations(f, b, p, idx, entry_row, entry_held, owned, ids, analysis.dependencies);
+  let operations = verify_operations(f, b, p, idx, invariant(f, bi, owned, analysis.flow, clear), owned, ids, analysis.dependencies);
   if (operations.why != "") {
-    return BlockProgress { why: operations.why, count: 0 };
+    return block_error(operations.why);
   }
-  let state = operations.state;
+  let u = operations.units;
   let count = 1 + operations.count;
   if (b.term.kind_tag == ssa.TERM_RET || b.term.kind_tag == ssa.TERM_UNREACHABLE) {
-    let why = verify_return(f, b, p, idx, state, operations.held, owned, ids, analysis.dependencies);
+    let why = verify_return(f, b, p, idx, u, owned, ids, analysis.dependencies);
     if (why != "") {
-      return BlockProgress { why: why, count: 0 };
+      return block_error(why);
     }
     count += 1;
   }
   if (b.term.kind_tag == ssa.TERM_BRIF) {
-    let why = read_error(state, b.term.cond, owned, analysis.dependencies);
+    let why = read_error(u.on, b.term.cond, owned, analysis.dependencies);
     if (why != "") {
-      return BlockProgress { why: why, count: 0 };
+      return block_error(why);
     }
   }
-  let targets = ssa.successor_count(b.term);
-  for which in 0..targets - 1 {
-    let first = copy_row(state);
-    let why = verify_edge(f, b, ssa.nth_successor(b.term, which), p, idx, first, operations.held, owned, ids, analysis);
-    if (why != "") {
-      return BlockProgress { why: why, count: 0 };
+  let before = u.log.len();
+  for which in 0..ssa.successor_count(b.term) {
+    let edge = verify_edge(f, b, ssa.nth_successor(b.term, which), p, idx, u, owned, ids, analysis);
+    if (!edge.ok) {
+      return block_error(edge.why);
     }
+    u = units_at(edge.units, before);
     count += 1;
   }
-  if (targets > 0) {
-    let why = verify_edge(f, b, ssa.nth_successor(b.term, targets - 1), p, idx, state, operations.held, owned, ids, analysis);
-    if (why != "") {
-      return BlockProgress { why: why, count: 0 };
-    }
-    count += 1;
-  }
-  return BlockProgress { why: "", count: count };
+  return BlockProgress { why: "", count: count, units: units_at(u, 0) };
 }
 
 pub function verify(f: ssasem.Func, modes: i32[], p: Plan): string {
@@ -5069,7 +5101,9 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   }
   let owned = p.owned;
   if (whole || !util.same_i32s(modes, p.modes)) {
-    let units = units_of(f, owned_values(f, modes, defs, p.constants, analysis), analysis, defs, supply_table(f), forced_of(p, f), p.constants);
+    let base = owned_values(f, modes, defs, p.constants, analysis);
+    analysis = ssasem.Analysis { ...analysis, joined: joined_reads(f, base, defs) };
+    let units = units_of(f, base, analysis, defs, supply_table(f), forced_of(p, f), p.constants);
     owned = units.owned;
     if (!util.same_i32s(units.takes, p.takes)) {
       return "tuple take disagrees with the plan";
@@ -5091,13 +5125,15 @@ function verify_analyzed(f: ssasem.Func, modes: i32[], p: Plan, semantic: ssasem
   let idx = replay_index(f, p, analysis.flow);
   let ids = identity_roots(defs);
   let count = 0;
+  let clear = Counted { on: __alloc_bool(f.graph.nvals), held: 0, log: [] };
   for bi in 0..f.graph.blocks.len() {
     if (reachable[bi]) {
-      let done = verify_block(f, bi, p, idx, owned, ids, analysis);
+      let done = verify_block(f, bi, p, idx, owned, ids, analysis, clear);
       if (done.why != "") {
         return done.why;
       }
       count += done.count;
+      clear = done.units;
     }
   }
   if (count != p.steps.len()) {

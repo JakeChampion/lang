@@ -9323,22 +9323,22 @@ function san_probe_body(s: asmcore.EmitState, probe: string, abort: string, fres
   o = o + quar_addr("x17", "__fern_san_hi") + "    ldr x17, [x17]\n    cmp x16, x17\n    b.hs " + ret + "\n";
   o = o + quar_addr("x17", "__fern_san_lo") + "    ldr x17, [x17]\n    subs x16, x16, x17\n    b.lo " + ret + "\n";
   o = o + quar_addr("x17", "__fern_san_shadow") + "    ldr x17, [x17]\n    lsr x16, x16, #3\n    add x16, x17, x16\n    ldrb w17, [x16]\n";
-  o = o + "    cbz w17, " + ret + "\n    cmp w17, #" + released + "\n    b.ne .Lsan_" + probe + "_fresh\n" + san_site_frame(abort);
+  o = o + "    cbz w17, " + ret + "\n    cmp w17, #" + released + "\n    b.ne .Lsan_" + probe + "_fresh\n" + san_site_frame(s, abort);
   o = o + ".Lsan_" + probe + "_fresh:\n" + fresh;
   return o + ret + ":\n    ldr x17, [sp], #16\n    msr nzcv, x17\n    ret\n";
 }
 
 // A fresh word that lost the poison was written by code with no check, such as
 // the kernel. A read of a fresh word that still holds it reports.
-function san_unwritten_check(): string {
+function san_unwritten_check(s: asmcore.EmitState): string {
   let o = "    ldr x16, [sp, #8]\n    and x16, x16, #-8\n    ldr x16, [x16]\n" + rc_poison_into("w17") + "    orr x17, x17, x17, lsl #32\n";
-  return o + "    cmp x16, x17\n    b.ne .Lsan_rd_ret\n" + san_site_frame("unwritten");
+  return o + "    cmp x16, x17\n    b.ne .Lsan_rd_ret\n" + san_site_frame(s, "unwritten");
 }
 
 // Leaves a check that has 16 bytes on the stack for the report `abort`. The
 // frame that it builds gives the backtrace the address of the access first.
-function san_site_frame(abort: string): string {
-  return "    add sp, sp, #16\n    stp x29, x30, [sp, #-16]!\n    mov x29, sp\n    b __fern_san_abort_" + abort + "\n";
+function san_site_frame(s: asmcore.EmitState, abort: string): string {
+  return "    add sp, sp, #16\n" + rt_frame(s) + "    mov x29, sp\n    b __fern_san_abort_" + abort + "\n";
 }
 
 // The check `probe` of each word of the x17 bytes from x16. `fresh` runs on a
@@ -9351,7 +9351,7 @@ function san_range_body(s: asmcore.EmitState, probe: string, abort: string, fres
   o += quar_addr("x13", "__fern_san_lo") + "    ldr x13, [x13]\n    subs x16, x16, x13\n    b.lo " + l + "_pop\n";
   o += "    sub x12, x12, x13\n    sub x12, x12, #1\n    add x17, x16, x17\n    sub x17, x17, #1\n    cmp x17, x12\n    csel x17, x17, x12, ls\n";
   o += quar_addr("x13", "__fern_san_shadow") + "    ldr x13, [x13]\n    add x17, x13, x17, lsr #3\n    add x16, x13, x16, lsr #3\n";
-  o += l + "_loop:\n    ldrb w12, [x16], #1\n    cbz w12, " + l + "_next\n    cmp w12, #" + util.i32_to_string(asmcore.SAN_RELEASED) + "\n    b.ne " + l + "_fresh\n" + san_site_frame(abort);
+  o += l + "_loop:\n    ldrb w12, [x16], #1\n    cbz w12, " + l + "_next\n    cmp w12, #" + util.i32_to_string(asmcore.SAN_RELEASED) + "\n    b.ne " + l + "_fresh\n" + san_site_frame(s, abort);
   o += l + "_fresh:\n" + fresh;
   o += l + "_next:\n    cmp x16, x17\n    b.ls " + l + "_loop\n";
   return o + l + "_pop:\n    ldp x12, x13, [sp], #16\n" + l + "_ret:\n    ret\n";
@@ -9379,7 +9379,7 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
 // checks of __fern_san_held and __fern_san_wr on a range.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
-  s = s.write(san_probe_body(s, "rd", "raf", san_unwritten_check()) + san_probe_body(s, "held", "raf", "") + san_probe_body(s, "wr", "waf", "    strb wzr, [x16]\n"));
+  s = s.write(san_probe_body(s, "rd", "raf", san_unwritten_check(s)) + san_probe_body(s, "held", "raf", "") + san_probe_body(s, "wr", "waf", "    strb wzr, [x16]\n"));
   s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n"));
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());

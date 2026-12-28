@@ -1,0 +1,43 @@
+// The picker of photos of Android: the person selects one, and the app
+// reads its bytes. The app needs no permission for the photo.
+import "std/android";
+import "std/jni";
+import "../document" as documents;
+
+// The `android.tell` kind of the result of the picker.
+const PICKED: i32 = 0x41534b50;
+
+// The request code of the picker in onActivityResult.
+const REQUEST: i32 = 7421;
+
+// The most bytes of a photo that the app reads.
+pub const MOST_BYTES: i32 = 67108864;
+
+const NOT_READ: string = "The app cannot read the photo.";
+
+pub function pick(ctx: usize): boolean {
+  return documents.pick(ctx, "image/*", REQUEST);
+}
+
+// Gives the result of the picker to the loop of the app.
+pub function result(env: jni.Env, request: i32, code: i32, data: usize): void {
+  if (request == REQUEST) {
+    documents.picked(env, PICKED, code, data);
+  }
+}
+
+// The bytes of the photo of the event `e`, or the reason that the app has
+// none. None for an event of a different kind, and when the person selected
+// no photo.
+pub function event(ctx: usize, e: android.Event): Option[Result[u8[], string]] {
+  let android.Posted(kind, uri) = e else {
+    return None;
+  };
+  if (kind != PICKED || uri == 0 as usize) {
+    return None;
+  }
+  return Some(match (documents.read(ctx, uri, android.data_dir(ctx) + "/photo", MOST_BYTES as i64)) {
+    Some((_, bytes)) => Ok(bytes),
+    None => Err(NOT_READ),
+  });
+}

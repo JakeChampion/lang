@@ -9951,19 +9951,20 @@ function check_array_expr(a: ast.ExprArray, s: Scope): typeinfo.Type {
     // Two enum elements join as the branches of a value `if` do. An argument
     // that one element leaves open takes the argument of the other.
     if (union_type(first) && union_type(et)) {
-      if (!elements_take_floats(a, i, first, et, s)) {
-        continue;
-      }
       let filled = join_result_types(first, et);
-      if (union_type(filled)) {
-        first = filled;
+      let joins = union_type(filled);
+      if (!joins) {
+        filled = prior_elements_take(a, i, et, s);
+      }
+      if (!elements_take_floats(a, i, first, if (union_type(filled)) { filled } else { et }, s)) {
         continue;
       }
-      filled = prior_elements_take(a, i, et, s);
       if (union_type(filled)) {
         first = filled;
-        first_lit = 0;
-        first_expr = a.elements[i];
+        if (!joins) {
+          first_lit = 0;
+          first_expr = a.elements[i];
+        }
         continue;
       }
     }

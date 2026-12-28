@@ -78,7 +78,10 @@ pub function do_act(ctx: usize, action: i32): i32 {
   return flag(ime.act(ctx, KEYS, action));
 }
 pub function do_key(ctx: usize): i32 {
-  return flag(ime.key(ctx, KEYS, ime.KEY_DELETE));
+  return flag(ime.key(ctx, KEYS, 21));
+}
+pub function do_erase(ctx: usize): i32 {
+  return flag(ime.erase(ctx, KEYS));
 }
 pub function do_tap(ctx: usize): i32 {
   return flag(ime.tap(ctx, KEYS));
@@ -152,7 +155,7 @@ void AAsset_close(void *asset) { fern_assets_open--; }
 #include <dlfcn.h>
 
 enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400, CONFIG = 0x410, DIALOG = 0x418, IME_WINDOW = 0x420, DECOR = 0x428, BARS = 0x430,
-       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
+       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, SELECTED = 0x550, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
        APP = 0x570, ASSETS = 0x580, AUDIO = 0x590, VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
@@ -160,6 +163,8 @@ struct message { int32_t kind; uintptr_t arg; };
 
 static int globals, next = 5000, nnames, nstrings, views, handlers, supers, configs, waits, visibility, bar = -1, old, added, sends, hides, key_sent, taps, sounds, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
+// The text before the cursor of the editor, and its selected text or null.
+static const char *before = "Dear Sam,", *selected;
 static float dots = 2.75f;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
 static const char *names[64];
@@ -233,7 +238,8 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   }
   if (is(id, "getCurrentInputConnection")) { require(obj == SERVICE, "the connection of the service"); return has_editor ? CONNECTION : 0; }
   if (is(id, "getTextBeforeCursor")) { require(obj == CONNECTION && args[1] == 0, "the text before the cursor"); asked = (int32_t)args[0]; return SEQ; }
-  if (is(id, "toString")) { require(obj == SEQ, "the text of the CharSequence"); return text("Dear Sam,"); }
+  if (is(id, "getSelectedText")) { require(obj == CONNECTION && args[0] == 0, "the selected text"); return selected ? SELECTED : 0; }
+  if (is(id, "toString")) { require(obj == SEQ || obj == SELECTED && selected, "the text of the CharSequence"); return text(obj == SEQ ? before : selected); }
   return fresh();
 }
 static uintptr_t static_object(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *args) {
@@ -391,6 +397,7 @@ int main(int argc, char **argv) {
   int *assets_open = dlsym(android, "fern_assets_open");
   int32_t (*do_act)(uintptr_t, int32_t) = dlsym(lib, "do_act");
   int32_t (*do_key)(uintptr_t) = dlsym(lib, "do_key");
+  int32_t (*do_erase)(uintptr_t) = dlsym(lib, "do_erase");
   int32_t (*do_tap)(uintptr_t) = dlsym(lib, "do_tap");
   int32_t (*do_bar)(uintptr_t, int32_t) = dlsym(lib, "do_bar");
   int32_t (*do_sound)(uintptr_t) = dlsym(lib, "do_sound");
@@ -398,7 +405,7 @@ int main(int argc, char **argv) {
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_tap && do_sound && do_bar && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_erase && do_tap && do_sound && do_bar && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -484,7 +491,7 @@ int main(int argc, char **argv) {
   require(do_delete(c, 4, 70000) == 1 && sent_what == 4 && on_message(e, SERVICE, MESSAGE) == 1, "delete");
   require(do_act(c, 3) == 1 && sent_what == 7 && on_message(e, SERVICE, MESSAGE) == 1, "act");
   require(do_edit(c, 16908338) == 1 && sent_what == 11 && on_message(e, SERVICE, MESSAGE) == 1, "edit");
-  require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 67, "key sends the Delete key");
+  require(do_key(c) == 1 && sent_what == 8 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 21, "key sends the key to the left");
   require(do_tap(c) == 1 && sent_what == 9 && on_message(e, SERVICE, MESSAGE) == 1 && taps == 1, "tap gives the vibration of a key");
   require(do_sound(c) == 1 && sent_what == 14 && on_message(e, SERVICE, MESSAGE) == 1 && sounds == 1, "sound plays the sound of a key");
   old = 1;
@@ -516,6 +523,20 @@ int main(int argc, char **argv) {
   require(action_of(3) == 3 && action_of(6) == 6 && action_of(0) == 0 && action_of(1) == 0 && action_of(1073741827) == 0 && action_of(33554436) == 4, "the action of the Enter key of an editor");
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
   expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
+
+  // erase reads the editor and changes it in one command, so no key goes
+  // to an editor that gives its text.
+  key_sent = asked = 0;
+  require(do_erase(c) == 1 && sent_what == 18 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "erase reads the text before the cursor");
+  before = "ok \xf0\x9f\x91\x8d\xf0\x9f\x8f\xbd";
+  require(do_erase(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "erase of an emoji with a skin tone");
+  selected = "Sam";
+  require(do_erase(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 0, "erase of a selection");
+  selected = 0;
+  called("deleteSurroundingText(1,0);deleteSurroundingText(4,0);finishComposingText();commitText('',1);", "erase removes a character, a whole emoji, and the selection");
+  before = "";
+  require(do_erase(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 67 && calls[0] == 0, "erase sends the Delete key when the editor gives no text");
+  before = "Dear Sam,";
   require(do_hide(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && hides == 1, "hide closes the keys");
 
   // The loop has no activity, so an asset comes from the Application Context.
@@ -531,6 +552,8 @@ int main(int argc, char **argv) {
   require(do_commit(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && calls[0] == 0, "a commit with no editor");
   require(do_ask(c, 8) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "ask_before with no editor");
   expect("79:'';", "an empty text with no editor");
+  key_sent = 0;
+  require(do_erase(c) == 1 && on_message(e, SERVICE, MESSAGE) == 1 && key_sent == 0 && calls[0] == 0, "erase with no editor");
   has_editor = 1;
 
   // A new view takes the place of the old one: the window of the old view
@@ -559,7 +582,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 17, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 22, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -581,5 +604,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_erase,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }
