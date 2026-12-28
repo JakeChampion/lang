@@ -111,6 +111,12 @@ function kept(ctx: usize, bytes: u8[]): void {
   }
 }
 
+function browse(ctx: usize, uri: string): void {
+  if (!intents.browse(ctx, uri)) {
+    log.warn("read: no app shows the link");
+  }
+}
+
 function saved(ctx: usize, text: string): void {
   if let Err(_) = write_file(android.data_dir(ctx) + PLACE, text) {
     log.warn("read: the app cannot save the place");
@@ -125,6 +131,8 @@ function device(ctx: usize): control.Device {
     request_frame: (): void => android.request_frame(ctx),
     given: (): Option[u8[]] => given(ctx),
     keep: (bytes: u8[]): void => kept(ctx, bytes),
+    browse: (uri: string): void => browse(ctx, uri),
+    night: (): boolean => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
     finish: (): void => android.finish(ctx),
@@ -152,6 +160,7 @@ function stepped(own a: control.App, e: android.Event): control.App {
 }
 
 function app_main(ctx: usize): usize {
+  android.volume_keys(ctx, true);
   let density = android.density(ctx) as f64 / 160.0;
   let ui = text.system(ctx, CONTROLS, WEIGHTS);
   let first = read_file_bytes(android.data_dir(ctx) + BOOK).unwrap_or(sample.book());

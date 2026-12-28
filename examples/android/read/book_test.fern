@@ -138,6 +138,52 @@ function test_contents(): test.TestOutcome {
   ]);
 }
 
+// The middle of the first link of the page that shows, in CSS pixels, or
+// (-1, -1) for a page with no link.
+function first_link(r: book.Reading): (f64, f64) {
+  let c = r.chapter;
+  let f = c.shaped.source;
+  for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
+    let at = c.pages.row(row);
+    for s in c.shaped.spans(c.pages, row) {
+      if (s.run >= 0 && f.runs[s.run].link >= 0) {
+        return ((s.from + s.to) as f64 / 128.0, (at.y as f64 + at.height as f64 / 2.0) / 64.0);
+      }
+    }
+  }
+  return (-1.0, -1.0);
+}
+
+function place_of(r: Option[book.Reading]): string {
+  return match (r) {
+    Some(to) => where(to),
+    None => "none",
+  };
+}
+
+// The page of the rules has a link to the first document.
+function test_links(): test.TestOutcome {
+  let rules = opened().at_entry(3);
+  let (x, y) = first_link(rules);
+  let (no_x, _) = first_link(opened());
+  let href = rules.link_at(x, y);
+  return all_of([
+    test.assert_gt(x, 0.0),
+    test.assert_eq(no_x, -1.0),
+    test.assert_eq(href, "one.xhtml"),
+    test.assert_eq(rules.link_at(x, y + 40.0), ""),
+    test.assert_eq(rules.link_at(-5.0, y), ""),
+    test.assert_eq(rules.link_at(x, 5000.0), ""),
+    test.assert_eq(place_of(rules.followed(href)), "0:0"),
+    test.assert_eq(place_of(opened().followed("three.xhtml#rules")), where(rules)),
+    test.assert_eq(place_of(rules.at_entry(2).followed("#rules")), where(rules)),
+    test.assert_eq(place_of(opened().followed("two.xhtml#absent")), "1:0"),
+    test.assert_eq(place_of(rules.followed("https://example.com/one.xhtml")), "none"),
+    test.assert_eq(place_of(rules.followed("absent.xhtml")), "none"),
+    test.assert_eq(place_of(rules.followed("book.css")), "none"),
+  ]);
+}
+
 function test_marks(): test.TestOutcome {
   let r = turned(opened(), 1).at_entry(3);
   let m = r.mark();
@@ -298,6 +344,7 @@ function main(): i32 {
   r = r.it("the next page and the page before", test_turns);
   r = r.it("a new size of the page", test_sizes);
   r = r.it("the table of contents", test_contents);
+  r = r.it("the links of a page", test_links);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("documents that the app cannot read", test_faults);

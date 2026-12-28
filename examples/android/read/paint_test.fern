@@ -74,9 +74,13 @@ function one(sheet: string, body: string): book.Reading {
 struct Seen { ink: i32, left: i32, top: i32, right: i32, bottom: i32, found: i32, run: i32, kept: i32, bytes: u8[] }
 
 function seen(r: book.Reading, k: i32, scale: f64, find: i32): Seen {
+  return seen_in(r, k, scale, find, paint.day());
+}
+
+// What a frame has after a painter with the theme `theme` drew a page.
+function seen_in(r: book.Reading, k: i32, scale: f64, find: i32, theme: paint.Theme): Seen {
   let w = (WIDTH as f64 * scale) as i32;
   let h = (HEIGHT as f64 * scale) as i32;
-  let theme = paint.day();
   let fr = draw.offscreen(w, h);
   fr.fill(0, 0, w, h, theme.paper);
   let p = paint.new(scale, theme).page(fr, r.chapter, k, 0, 0);
@@ -163,6 +167,23 @@ function test_colours(): test.TestOutcome {
   ]);
 }
 
+// On the dark paper of the night theme, black text and text with a dark
+// colour show in the ink of the theme. Text with a light colour keeps its
+// colour.
+function test_night(): test.TestOutcome {
+  let night = paint.night();
+  let black = seen_in(one("", "<p>xxxxxxxxxx</p>"), 0, 2.0, night.ink, night);
+  let navy = seen_in(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, night.ink, night);
+  let yellow = one("p { color: #ff0 }", "<p>xxxxxxxxxx</p>");
+  return all_of([
+    test.assert_gt(black.found, 50),
+    test.assert_eq(navy.found, black.found),
+    test.assert_eq(seen_in(yellow, 0, 2.0, night.ink, night).found, 0),
+    test.assert_eq(seen_in(yellow, 0, 2.0, draw.rgb(255, 255, 0), night).found, black.found),
+    test.assert_eq(seen(one("p { color: #00f }", "<p>xxxxxxxxxx</p>"), 0, 2.0, draw.rgb(0, 0, 255)).found, black.found),
+  ]);
+}
+
 // A rule is a line as wide as the column.
 function test_rule(): test.TestOutcome {
   let s = seen(one("hr { margin: 10px 0 }", "<hr/>"), 0, 1.0, paint.day().ink);
@@ -205,6 +226,7 @@ function main(): i32 {
   r = r.it("the same page two times", test_again);
   r = r.it("two pixels for each CSS pixel", test_scale);
   r = r.it("colours and lines", test_colours);
+  r = r.it("the colours of the night theme", test_night);
   r = r.it("a rule", test_rule);
   r = r.it("a picture", test_picture);
   return r.finish();

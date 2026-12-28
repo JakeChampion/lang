@@ -17,7 +17,9 @@ import "./paint";
 // The input and output of the app. `size` and `lock` take the pointer of a
 // window. `given` gives the bytes of a book that a different app sent,
 // one time for each book. `keep` gets the bytes of such a book that the
-// app opened. `load` gives the text that `save` got last, or "".
+// app opened. `browse` shows a link in a different app. `night` tells
+// that the system uses the dark theme. `load` gives the text that `save`
+// got last, or "".
 pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
@@ -25,6 +27,8 @@ pub struct Device {
   request_frame: () => void,
   given: () => Option[u8[]],
   keep: (u8[]) => void,
+  browse: (string) => void,
+  night: () => boolean,
   load: () => string,
   save: (string) => void,
   finish: () => void,
@@ -51,9 +55,13 @@ const ENTRY: i32 = 48;
 // A finger must move this far to turn a page or to move a list.
 const SLOP: i32 = 16;
 
-// The keys of Android that the app reads: the back key, and the keys of
-// a keyboard that turn a page.
+// The keys of Android that the app reads: the back key, the volume keys,
+// and the keys of a keyboard that turn a page.
 const KEY_BACK: i32 = 4;
+
+const KEY_VOLUME_UP: i32 = 24;
+
+const KEY_VOLUME_DOWN: i32 = 25;
 
 const KEY_LEFT: i32 = 21;
 
@@ -100,6 +108,8 @@ pub struct App {
   waiting: Option[u8[]],
   sent: boolean,
   reader: Option[book.Reading],
+  // The places that the person left with a link, the last one at the end.
+  trail: book.Mark[],
   // Why the app shows no book, or "".
   problem: string,
   layer: Layer,
@@ -115,6 +125,7 @@ pub struct App {
 // pixel.
 pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f64, bytes: u8[]): App {
   let zoom = saved_zoom(dev.load());
+  let theme = if (dev.night()) { paint.night() } else { paint.day() };
   return App {
     dev: dev,
     ui: ui,
@@ -122,8 +133,8 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     fonts: fonts,
     density: density,
     zoom: zoom,
-    theme: paint.day(),
-    painter: paint.new(density * (zoom as f64) / 100.0, paint.day()),
+    theme: theme,
+    painter: paint.new(density * (zoom as f64) / 100.0, theme),
     window: 0 as usize,
     left: 0,
     top: 0,
@@ -132,6 +143,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     waiting: Some(bytes),
     sent: false,
     reader: None,
+    trail: [],
     problem: "",
     layer: Page,
     scroll: 0,
@@ -228,10 +240,10 @@ function opened(own a: App, v: book.View, bytes: u8[]): App {
       }
       let at = saved_mark(a.dev.load(), r.book.metadata.identifier.replace("\n", " "));
       let placed = if let Some(m) = at { r.at_mark(m) } else { r };
-      return App { ...a, reader: Some(placed), problem: "", layer: Page, scroll: 0 };
+      return App { ...a, reader: Some(placed), trail: [], problem: "", layer: Page, scroll: 0 };
     },
     Err(why) => {
-      return App { ...a, reader: None, problem: "The app cannot open this book: " + why + ".", layer: Page };
+      return App { ...a, reader: None, trail: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
     }
   }
 }
@@ -455,9 +467,59 @@ function bar_tap(own a: App, x: i32): App {
   return a;
 }
 
-// A touch of the page at `x`. The side of the next page turns to it, the
-// other side turns to the page before, and the middle shows the bar.
-function page_tap(own a: App, x: i32): App {
+// The most places that the app keeps for the back key.
+const TRAIL: i32 = 32;
+
+// The target of the link of the page at the place (x, y) of the window,
+// or "".
+function (a: App) link_under(x: i32, y: i32): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  let (left, top, _, _) = a.column();
+  return r.link_at((x - left) as f64 / a.scale(), (y - top) as f64 / a.scale());
+}
+
+// True for a link that a different app shows.
+function is_remote(href: string): boolean {
+  return href.starts_with("http://") || href.starts_with("https://") || href.starts_with("mailto:");
+}
+
+// The app at the target of the link `href` of the page. The back key
+// comes back to the page of the link. A different app shows a link to a
+// place outside the book.
+function linked(own a: App, href: string): App {
+  let Some(r) = a.reader else {
+    return a;
+  };
+  let Some(to) = r.followed(href) else {
+    if (is_remote(href)) {
+      a.dev.browse(href);
+    }
+    return a;
+  };
+  let from = if (a.trail.len() >= TRAIL) { a.trail.drop(1) } else { a.trail };
+  return turned(App { ...a, trail: from.append(r.mark()) }, to);
+}
+
+// The app at the place that the person left with the last link.
+function returned(own a: App): App {
+  let Some(r) = a.reader else {
+    return a;
+  };
+  let n = a.trail.len();
+  let m = a.trail[n - 1];
+  return turned(App { ...a, trail: a.trail.take(n - 1) }, r.at_mark(m));
+}
+
+// A touch of the page at (x, y). A link opens its target. The side of
+// the next page turns to it, the other side turns to the page before,
+// and the middle shows the bar.
+function page_tap(own a: App, x: i32, y: i32): App {
+  let href = a.link_under(x, y);
+  if (href != "") {
+    return linked(a, href);
+  }
   let (w, _) = a.dev.size(a.window);
   if (x * 3 >= w && x * 3 < w * 2) {
     return ask(App { ...a, layer: Bar });
@@ -486,7 +548,7 @@ function tapped(own a: App, x: i32, y: i32): App {
     Bar => if (y < a.top + a.dp(BAR)) {
       bar_tap(a, x)
     } else { ask(App { ...a, layer: Page }) },
-    Page => page_tap(a, x),
+    Page => page_tap(a, x, y),
   };
 }
 
@@ -528,12 +590,13 @@ function touch(own a: App, action: i32, x: f32, y: f32): App {
 
 // The page that the key `code` of a keyboard turns to: 1 for the next
 // page, -1 for the page before, and 0 for a key that turns no page. The
-// arrow keys agree with the sides of the screen.
+// arrow keys agree with the sides of the screen. The volume down key
+// turns to the next page.
 function (a: App) turn_of(code: i32): i32 {
-  if (code == KEY_PAGE_DOWN || code == KEY_SPACE) {
+  if (code == KEY_PAGE_DOWN || code == KEY_SPACE || code == KEY_VOLUME_DOWN) {
     return 1;
   }
-  if (code == KEY_PAGE_UP) {
+  if (code == KEY_PAGE_UP || code == KEY_VOLUME_UP) {
     return -1;
   }
   if (code != KEY_LEFT && code != KEY_RIGHT) {
@@ -542,25 +605,44 @@ function (a: App) turn_of(code: i32): i32 {
   return if (code == KEY_RIGHT != a.turns_left()) { 1 } else { -1 };
 }
 
-// The back key closes the part that shows above the page, and then the
-// app. A key of a keyboard turns the page.
+// The back key closes the part that shows above the page. On the page,
+// it comes back to the place of the last link, and then it closes the
+// app.
+function back(own a: App): App {
+  if (a.layer != Page) {
+    return ask(App { ...a, layer: Page });
+  }
+  if (a.trail.len() > 0) {
+    return returned(a);
+  }
+  a.dev.finish();
+  return a;
+}
+
+// A key of a keyboard and a volume key turn the page.
 function key_down(own a: App, code: i32): App {
   let turn = a.turn_of(code);
   if (turn != 0 && a.layer == Page) {
     return moved(a, turn > 0);
   }
-  if (code != KEY_BACK) {
-    return a;
-  }
-  if (a.layer == Page) {
-    a.dev.finish();
-    return a;
-  }
-  return ask(App { ...a, layer: Page });
+  return if (code == KEY_BACK) { back(a) } else { a };
 }
 
-// The app with the book that a different app gave, if there is one.
+// The app with the colours of the theme of the system.
+function themed(own a: App): App {
+  let night = a.dev.night();
+  if (night == a.theme.night) {
+    return a;
+  }
+  let theme = if (night) { paint.night() } else { paint.day() };
+  let scale = a.scale();
+  return ask(App { ...a, theme: theme, painter: paint.new(scale, theme) });
+}
+
+// The app when its activity comes to the front: with the theme of the
+// system, and with the book that a different app gave, if there is one.
 function received(own a: App): App {
+  a = themed(a);
   let Some(bytes) = a.dev.given() else {
     return a;
   };
@@ -581,7 +663,7 @@ function input_step(own a: App, e: android.Event): App {
       return received(a);
     },
     android.Posted(kind, _) => {
-      if (kind == android.FRONT) {
+      if (kind == android.FRONT || kind == android.CONFIGURATION) {
         return received(a);
       }
     },
