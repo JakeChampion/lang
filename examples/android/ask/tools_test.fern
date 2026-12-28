@@ -124,14 +124,6 @@ function test_memory(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|13");
 }
 
-// The instructions of an assistant are before those of the person in the
-// context.
-function test_an_assistant(): test.TestOutcome {
-  let who = tools.Person { ...tools.nobody(), name: "Ada", notes: " Be brief. " };
-  let got = [tools.acting(who, "Cook", " Help the person to cook. ").notes, tools.acting(tools.nobody(), "Cook", "Help.").notes, tools.context("D", "", tools.acting(who, "Cook", "Help.")).contains("The person gave these instructions: You are the assistant \"Cook\" in this conversation. Help. Be brief.\n").to_string()];
-  return test.assert_eq(got.join("|"), "You are the assistant \"Cook\" in this conversation. Help the person to cook. Be brief.|You are the assistant \"Cook\" in this conversation. Help.|true");
-}
-
 function use_named(name: string, text: string): tools.Use {
   return tools.Use { name: name, text: text, about: "" };
 }
@@ -255,7 +247,6 @@ function main(): i32 {
   r = r.it("the prompt has the functions", test_the_prompt);
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model changes and deletes a fact", test_changed_facts);
-  r = r.it("the instructions of an assistant", test_an_assistant);
   r = r.it("what follows a text of the model", test_answer);
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);

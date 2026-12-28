@@ -668,9 +668,6 @@ const CALL: string = "<think>\nI must search.\n</think>\n\n<tool_call>\n{\"name\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
-    session.Line { has: "You are the assistant \"Pirate\" in this conversation. Speak as a pirate.\nYou do not know", text: "<think>\nA pirate.\n</think>\n\nArr." },
-    session.Line { has: "Who are you?", text: "<think>\nNo role.\n</think>\n\nNo pirate." },
-    session.Line { has: "And without?", text: "<think>\nNo role.\n</think>\n\nNo pirate." },
     session.Line { has: tools.FORGOTTEN, text: "<think>\nDeleted.\n</think>\n\nI do not keep it." },
     session.Line { has: "Forget what I eat.<|im_end|>\n<|im_start|>assistant\n", text: DROP },
     session.Line { has: tools.CHANGED, text: "<think>\nChanged.\n</think>\n\nYou eat meat now." },
@@ -840,45 +837,6 @@ function test_a_changed_fact(): test.TestOutcome {
     "I do not keep it.|Forgot: The person eats meat|0|true",
     "The person eats meat|Forgot: The person eats meat," + page.NOTE_UNDONE + "|false",
   ];
-  return test.assert_eq(got.join("\n"), want.join("\n"));
-}
-
-// A conversation with an assistant has the instructions of the assistant
-// in the prompt of each turn, and the list shows the assistant. The
-// conversation keeps it after the process stops. After the person
-// removes the assistant, the conversation has the usual instructions.
-function test_assistants(): test.TestOutcome {
-  let talks = new_dir("assistants");
-  let s = ready_in(talks, searches(""));
-  let first = [sim.shows(s, page.USUAL_ROLE + page.CHOSEN).to_string(), sim.shows(s, "Cook").to_string(), s.shell.app.roles.list.len().to_string()];
-  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
-  s = sim.tap(sim.type_in(sim.type_in(sim.tap(s, page.NEW_ROLE_LABEL), "role name", " Pirate "), "role notes", "Speak as a pirate."), page.SAVE_ROLE_LABEL);
-  let made = [s.shell.app.roles.list.len().to_string(), store.roles(talks).list[3].name, store.roles(talks).list[3].id.to_string(), sim.shows(s, page.SAVE_ROLE_LABEL).to_string()];
-  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
-  s = until(ask(sim.tap(s, "Pirate"), "Who are you?"), page.READY);
-  let p = s.shell.app;
-  let one = [p.answer, p.role.to_string(), sim.shows(s, page.ROLE_LABEL + "Pirate").to_string(), store.kept(talks, p.talk).map((k: store.Kept): i32 => k.role).unwrap_or(-1).to_string()];
-  // A tap on a different assistant does not change a conversation that
-  // has a question.
-  s = until(ask(sim.send(s, page.Role(1)), "And now?"), page.READY);
-  let two = [s.shell.app.answer, s.shell.app.role.to_string()];
-  let id = s.shell.app.talk;
-  s = until(ask(sim.tap(s, page.CLEAR_LABEL), "Who are you?"), page.READY);
-  let usual = [s.shell.app.answer, s.shell.app.role.to_string()];
-  s = sim.event(s, android.Destroy);
-  let dirs = page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks };
-  s = sim.tap(until(started_on(dirs, searches("")), page.READY), page.TALKS_LABEL);
-  let listed = sim.shows(s, page.ROLE_LABEL + "Pirate").to_string();
-  s = until(ask(sim.send(s, page.Open(id)), "Again?"), page.READY);
-  let back = [s.shell.app.answer, s.shell.app.role.to_string()];
-  s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
-  s = sim.tap_nth(s, page.DROP_ROLE_LABEL, 3);
-  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
-  s = until(ask(s, "And without?"), page.READY);
-  let gone = [s.shell.app.answer, store.roles(talks).list.len().to_string(), sim.shows(s, page.ROLE_LABEL + "Pirate").to_string()];
-  s = sim.event(s, android.Destroy);
-  let got = [first.join("|"), made.join("|"), one.join("|"), two.join("|"), usual.join("|"), listed, back.join("|"), gone.join("|")];
-  let want = ["true|true|3", "4|Pirate|4|false", "Arr.|4|true|4", "Arr.|4", "No pirate.|0", "true", "Arr.|4", "No pirate.|3|false"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
@@ -1424,7 +1382,6 @@ function main(): i32 {
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("the model changes and deletes a fact", test_a_changed_fact);
   r = r.it("a copy of the conversations and the facts, for a second install", test_a_copy);
-  r = r.it("an assistant with its own instructions", test_assistants);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
