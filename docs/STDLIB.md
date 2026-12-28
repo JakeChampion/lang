@@ -278,6 +278,7 @@ A `css.Styler` has the style sheets of a document, each with its origin.
 A hash table of the IDs, the classes and the types of the selectors finds the selectors that the styler tries for an element.
 
 `css.parts(value)` gives the component values of a value.
+`sheet.font_face(rule)` gives the family, the weights, the style and the sources of an `@font-face` rule.
 `css.length(text)` reads a length, a percentage or a number, and `css.color(text)` reads a colour of CSS Color Level 4 without the colour spaces.
 `css.expand(declaration)` gives the longhand declarations of a shorthand property of CSS 2.1.
 
