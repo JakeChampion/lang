@@ -5,6 +5,7 @@
 // with the last book that a different app sent, or with the book of
 // sample.fern.
 import "std/android";
+import "std/android/access";
 import "std/android/draw";
 import "std/android/intents";
 import "std/android/launch";
@@ -132,6 +133,7 @@ function device(ctx: usize): control.Device {
     given: (): Option[u8[]] => given(ctx),
     keep: (bytes: u8[]): void => kept(ctx, bytes),
     browse: (uri: string): void => browse(ctx, uri),
+    access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     night: (): boolean => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),

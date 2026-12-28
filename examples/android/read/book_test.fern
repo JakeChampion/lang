@@ -338,6 +338,61 @@ function test_hyphens(): test.TestOutcome {
   ]);
 }
 
+// The text of each passage of the page that shows.
+function texts(r: book.Reading): string {
+  let out = "";
+  for p in r.passages() {
+    out += p.text + "|";
+  }
+  return out;
+}
+
+// The count of the widths from 200 to 400 at which the passages of the
+// first page of the book `bytes` are not `want`.
+function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
+  let n = 0;
+  for k in 0..11 {
+    let Ok(r) = book.open(bytes, fs, book.View { width: (200 + k * 20) as f64, height: 4000.0 }) else {
+      return -1;
+    };
+    n += if (texts(r) == want) { 0 } else { 1 };
+  }
+  return n;
+}
+
+// True when each passage is in a column of `width`, below the passage
+// before it.
+function in_order(ps: book.Passage[], width: f64): boolean {
+  let top = 0.0;
+  for p in ps {
+    if (p.x < 0.0 || p.x + p.width > width + 0.5 || p.y < top || p.height <= 0.0) {
+      return false;
+    }
+    top = p.y + p.height;
+  }
+  return true;
+}
+
+// A page gives the text of each block as one passage. A word that a
+// hyphen breaks is one word.
+function test_passages(): test.TestOutcome {
+  let Ok(short) = book.open(packed(ENGLISH, document("", "<h2>Head</h2><p>one <b>two</b></p><hr/><p>three<br/>four</p><p></p>"), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let fs = fonts().hyphenated("en", en_us.patterns());
+  let plain = LONG_WORDS.replace("<p>", "").replace("</p>", "") + "|";
+  let first = opened().passages();
+  return all_of([
+    test.assert_eq(texts(short), "Head|one two|three four|"),
+    test.assert_true(in_order(short.passages(), 360.0)),
+    test.assert_eq(wrong_passages(packed(ENGLISH, document("", LONG_WORDS), GOOD), fs, plain), 0),
+    test.assert_gt(first.len(), 3),
+    test.assert_eq(first[0].text, "The keeper"),
+    test.assert_true(in_order(first, 360.0)),
+    test.assert_neq(texts(opened().next()), texts(opened())),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -345,6 +400,7 @@ function main(): i32 {
   r = r.it("a new size of the page", test_sizes);
   r = r.it("the table of contents", test_contents);
   r = r.it("the links of a page", test_links);
+  r = r.it("the passages of a page", test_passages);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("documents that the app cannot read", test_faults);

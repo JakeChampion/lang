@@ -17,7 +17,8 @@ import "./paint";
 // The input and output of the app. `size` and `lock` take the pointer of a
 // window. `given` gives the bytes of a book that a different app sent,
 // one time for each book. `keep` gets the bytes of such a book that the
-// app opened. `browse` shows a link in a different app. `night` tells
+// app opened. `browse` shows a link in a different app. `access` gives
+// the items of the screen to an accessibility service. `night` tells
 // that the system uses the dark theme. `load` gives the text that `save`
 // got last, or "".
 pub struct Device {
@@ -28,6 +29,7 @@ pub struct Device {
   given: () => Option[u8[]],
   keep: (u8[]) => void,
   browse: (string) => void,
+  access: (android.AccessItem[]) => void,
   night: () => boolean,
   load: () => string,
   save: (string) => void,
@@ -436,6 +438,114 @@ pub function picture(own a: App, f: draw.Frame): App {
   };
 }
 
+// The ids of the items that an accessibility service reads. A passage of
+// the page has an id from ITEM_TEXT, and an entry of the table of
+// contents has an id from ITEM_ENTRY.
+const ITEM_BEFORE: i32 = 1;
+
+const ITEM_NEXT: i32 = 2;
+
+const ITEM_PLACE: i32 = 3;
+
+const ITEM_CONTENTS: i32 = 4;
+
+const ITEM_LARGER: i32 = 5;
+
+const ITEM_SMALLER: i32 = 6;
+
+const ITEM_HEADING: i32 = 7;
+
+const ITEM_TEXT: i32 = 100;
+
+const ITEM_ENTRY: i32 = 10000;
+
+function item(id: i32, x: i32, y: i32, w: i32, h: i32, text: string, actions: i32): android.AccessItem {
+  return android.AccessItem { id: id, x: x, y: y, w: w, h: h, text: text, actions: actions };
+}
+
+// The text of the page: one item for each passage, or the problem.
+function (a: App) text_items(): android.AccessItem[] {
+  let (x, y, w, _) = a.column();
+  let Some(r) = a.reader else {
+    return if (a.problem == "") { [] } else { [item(ITEM_TEXT, x, y, w, a.dp(BAR), a.problem, 0)] };
+  };
+  let s = a.scale();
+  let out: android.AccessItem[] = [];
+  for p in r.passages() {
+    out = out.append(item(ITEM_TEXT + out.len(), x + (p.x * s) as i32, y + (p.y * s) as i32, (p.width * s).ceil() as i32, (p.height * s).ceil() as i32, p.text, 0));
+  }
+  return out;
+}
+
+// What a service reads for the line below the page.
+function (a: App) place(): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  let pages = "page " + (r.page + 1).to_string() + " of " + r.count().to_string();
+  let name = a.title();
+  return if (name == "") { pages } else { name + ", " + pages };
+}
+
+// The line below the page, as three items. The sides turn the page as
+// the sides of the page do, and the middle shows the bar or hides it.
+function (a: App) foot_items(): android.AccessItem[] {
+  let (x, y, w, h) = a.column();
+  if (a.reader.is_none()) {
+    return [];
+  }
+  let side = w / 4;
+  let size = a.dp(FOOT);
+  let left = if (a.turns_left()) { (ITEM_NEXT, "Next page") } else { (ITEM_BEFORE, "Page before") };
+  let right = if (a.turns_left()) { (ITEM_BEFORE, "Page before") } else { (ITEM_NEXT, "Next page") };
+  return [
+    item(left.0, x, y + h, side, size, left.1, android.ACCESS_CLICK),
+    item(ITEM_PLACE, x + side, y + h, w - side * 2, size, a.place(), android.ACCESS_CLICK),
+    item(right.0, x + w - side, y + h, side, size, right.1, android.ACCESS_CLICK),
+  ];
+}
+
+// The buttons of the bar.
+function (a: App) bar_items(): android.AccessItem[] {
+  let (w, _) = a.dev.size(a.window);
+  let size = a.dp(BAR);
+  let bs = a.buttons(w);
+  return [
+    item(ITEM_SMALLER, bs[2].1, a.top, size, size, "Smaller text", android.ACCESS_CLICK),
+    item(ITEM_LARGER, bs[1].1, a.top, size, size, "Larger text", android.ACCESS_CLICK),
+    item(ITEM_CONTENTS, bs[0].1, a.top, size * 2, size, "Contents", android.ACCESS_CLICK),
+  ];
+}
+
+// The entries of the table of contents that show.
+function (a: App) entry_items(): android.AccessItem[] {
+  let (w, h) = a.dev.size(a.window);
+  let x = a.left + a.dp(SIDE);
+  let wide = w - a.right - a.dp(SIDE) - x;
+  let row = a.dp(ENTRY);
+  let out = [item(ITEM_HEADING, x, a.top, wide, a.dp(BAR), "Contents", 0)];
+  let Some(r) = a.reader else {
+    return out;
+  };
+  for k in 0..r.book.toc.len() {
+    let top = a.list_top() + k * row - a.scroll;
+    if (top >= a.list_top() && top + row <= h) {
+      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, r.book.toc[k].title, android.ACCESS_CLICK));
+    }
+  }
+  return out;
+}
+
+// The items of the screen for an accessibility service, in the order in
+// which the service reads them.
+function (a: App) items(): android.AccessItem[] {
+  return match (a.layer) {
+    Contents => a.entry_items(),
+    Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Page => a.text_items().concat(a.foot_items()),
+  };
+}
+
 // Draws the screen and shows it on the window.
 function drawn(own a: App): App {
   if (a.window == 0 as usize) {
@@ -447,6 +557,7 @@ function drawn(own a: App): App {
   }
   a = picture(a, f);
   a.dev.post(f);
+  a.dev.access(a.items());
   return a;
 }
 
@@ -456,15 +567,12 @@ function bar_tap(own a: App, x: i32): App {
   let size = a.dp(BAR);
   let buttons = a.buttons(w);
   if (x >= buttons[0].1) {
-    return ask(App { ...a, layer: Contents, scroll: 0 });
+    return accessed(a, ITEM_CONTENTS);
   }
   if (x >= buttons[1].1) {
-    return zoomed(a, true);
+    return accessed(a, ITEM_LARGER);
   }
-  if (x >= buttons[2].1) {
-    return zoomed(a, false);
-  }
-  return a;
+  return if (x >= buttons[2].1) { accessed(a, ITEM_SMALLER) } else { a };
 }
 
 // The most places that the app keeps for the back key.
@@ -531,14 +639,37 @@ function page_tap(own a: App, x: i32, y: i32): App {
 // A touch of the table of contents at the row `y`: the reader goes to
 // the entry there.
 function contents_tap(own a: App, y: i32): App {
-  let k = (y - a.list_top() + a.scroll) / a.dp(ENTRY);
+  let k = if (y < a.list_top()) { -1 } else { (y - a.list_top() + a.scroll) / a.dp(ENTRY) };
+  return entered(a, k);
+}
+
+// The page of the entry `k` of the table of contents, or the page that
+// the reader has for a `k` that is no entry.
+function entered(own a: App, k: i32): App {
   let Some(r) = a.reader else {
     return a;
   };
-  if (y < a.list_top() || k < 0 || k >= r.book.toc.len()) {
+  if (k < 0 || k >= r.book.toc.len()) {
     return ask(App { ...a, layer: Page });
   }
   return turned(App { ...a, layer: Page }, r.at_entry(k));
+}
+
+// A click of an accessibility service on the item `id`.
+function accessed(own a: App, id: i32): App {
+  if (id >= ITEM_ENTRY) {
+    return if (a.layer == Contents) { entered(a, id - ITEM_ENTRY) } else { a };
+  }
+  if (id == ITEM_BEFORE || id == ITEM_NEXT) {
+    return moved(a, id == ITEM_NEXT);
+  }
+  if (id == ITEM_PLACE) {
+    return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
+  }
+  if (id == ITEM_CONTENTS) {
+    return ask(App { ...a, layer: Contents, scroll: 0 });
+  }
+  return if (id == ITEM_LARGER || id == ITEM_SMALLER) { zoomed(a, id == ITEM_LARGER) } else { a };
 }
 
 // A finger that went up at (x, y) and did not move.
@@ -657,6 +788,11 @@ function input_step(own a: App, e: android.Event): App {
     android.Key(code, action) => {
       if (action == 0) {
         return key_down(a, code);
+      }
+    },
+    android.Access(id, action) => {
+      if (action == android.ACCESS_CLICK) {
+        return accessed(a, id);
       }
     },
     android.Resume => {

@@ -53,6 +53,12 @@ size of the text, from 80% to 200%. `Contents` shows the table of
 contents, and a touch of an entry opens that part of the book. The back
 key closes the table of contents or the bar, and then the app.
 
+An accessibility service, such as TalkBack, reads the text of the page,
+one paragraph at a time. Below the text, it finds the name of the part
+of the book with the number of the page. Two buttons there turn the
+page. The buttons of the bar and the entries of the table of contents
+have names also.
+
 The app has dark paper when the system uses the dark theme. Text with a
 dark colour then shows in the light ink of the app.
 
@@ -109,5 +115,5 @@ an emulator.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
-- The accessibility tree, and a voice that reads the book.
+- A voice that reads the book.
 - PDF files.

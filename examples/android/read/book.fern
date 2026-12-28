@@ -300,6 +300,47 @@ pub function (r: Reading) link_at(x: f64, y: f64): string {
   return "";
 }
 
+// The text of the rows of one block on a page, and the rectangle of the
+// rows. The lengths are in CSS pixels from the top left corner of the
+// column of the page.
+pub struct Passage { text: string, x: f64, y: f64, width: f64, height: f64 }
+
+// `to` with the row `row` of `c`, whose text is `words`. A row of the
+// block of the last passage goes into that passage.
+function with_row(to: Passage[], c: Chapter, row: i32, words: string, joined: boolean): Passage[] {
+  let at = c.pages.row(row);
+  let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
+  let n = to.len();
+  if (n == 0 || row == 0 || c.pages.block[row - 1] != at.block) {
+    return to.append(Passage { text: words, x: x, y: y, width: w, height: h });
+  }
+  let last = to[n - 1];
+  let left = last.x.min(x);
+  let right = (last.x + last.width).max(x + w);
+  let text = last.text + (if (joined) { "" } else { " " }) + words;
+  return to.take(n - 1).append(Passage { text: text, x: left, y: last.y, width: right - left, height: y + h - last.y });
+}
+
+// The passages of the page that shows, for a program that reads the page
+// aloud. A word that a hyphen breaks at the end of a row is one word in
+// the text.
+pub function (r: Reading) passages(): Passage[] {
+  let c = r.chapter;
+  let out: Passage[] = [];
+  if (r.page < 0 || r.page >= c.pages.count()) {
+    return out;
+  }
+  let joined = false;
+  for row in c.pages.starts[r.page]..c.pages.starts[r.page + 1] {
+    let words = c.shaped.words(c.pages, row);
+    if (words != "") {
+      out = with_row(out, c, row, words, joined);
+      joined = c.pages.lines[c.pages.first[c.pages.block[row]] + c.pages.line[row]].hyphen;
+    }
+  }
+  return out;
+}
+
 // The reader at the target of the link `href` of the open document. It
 // is None for a target that is not a document of the spine of the book.
 pub function (r: Reading) followed(href: string): Option[Reading] {

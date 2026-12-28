@@ -14,7 +14,8 @@ const readApp = "examples/android/read"
 
 // book_test.fern checks the reader of a book: the pages of each document
 // of the spine, a new size of the page, the table of contents, the links,
-// a saved place, the pictures, the hyphens, and bytes that are not a book.
+// a saved place, the pictures, the hyphens, the passages of a page, and
+// bytes that are not a book.
 func TestAndroidReadBook(t *testing.T) {
 	runAppSuite(t, readApp, "book_test.fern")
 }
@@ -29,7 +30,8 @@ func TestAndroidReadPaint(t *testing.T) {
 // control_test.fern runs the app on a device with a frame in memory: the
 // touches and the keys that turn a page, the bar, the size of the text,
 // the table of contents, the saved place, a book from a different app, a
-// new size of the window, the links and the night theme.
+// new size of the window, the links, the night theme, and the items for
+// an accessibility service.
 func TestAndroidReadControl(t *testing.T) {
 	runAppSuite(t, readApp, "control_test.fern")
 }
