@@ -734,7 +734,10 @@ the cache, because its tokens are equal and its rows are not.
 
 `picture.square` reads a PNG or JPEG file. A phone writes many photographs
 on their side with an EXIF orientation, so the function turns the square
-upright.
+upright. `picture.preview` gives a small picture with its shape kept, for a
+screen.
+
+`examples/android/ask` uses this worker for its questions about a photo.
 
 ### One picture, with no parts
 
@@ -775,8 +778,8 @@ The answer has the tokens of the reference with each. The last form takes
 The keys of one head of the encoder are 256 KB, and the keys of its 12
 heads are 3 MB. For one row at a time, a processor reads the 3 MB again
 for each row. For 64 rows together, `tensor.attend` gives the rows of one
-head to the kernels in sequence, so the keys of that head stay in the L2
-cache. The kernels did not change: a row is one more query head that
+head to the kernels in sequence. The keys of that head then stay in the
+L2 cache. The kernels did not change: a row is one more query head that
 shares the keys of its head.
 
 The softmax and the GELU run on one thread. Their loops are 1.7 times

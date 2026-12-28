@@ -1,0 +1,151 @@
+// The downloads of the files of a model: how an app gives them to the
+// system, their progress, and the free storage that they need. It has no
+// Android code.
+import "std/ai/install";
+import "std/i64";
+
+pub const NOTE_NO_DOWNLOAD: string = "The download did not start. Tap the button to try again.";
+
+pub const NOTE_DOWNLOAD_FAILED: string = "The download failed. Examine the connection, then tap the button again.";
+
+pub const NOTE_DOWNLOADING: string = "The system downloads the model";
+
+// A download that the system has not ended.
+pub const FETCH_RUNNING: i32 = 0;
+
+pub const FETCH_DONE: i32 = 1;
+
+pub const FETCH_FAILED: i32 = 2;
+
+// How the page downloads a file. `start` gives the address and the name of
+// a file to the system, which puts the file in the shared directory, on
+// Wi-Fi only when its last argument is true. It returns the number of the
+// download, or -1. `state` gives the state of a download and the bytes
+// that came. `remove` deletes a download and its file.
+pub struct Fetch { start: (string, string, boolean) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
+
+// A page that cannot download.
+pub function no_fetch(): Fetch {
+  return Fetch { start: (address: string, name: string, wifi: boolean): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
+}
+
+function megabytes(bytes: i64): string {
+  return (bytes / 1000000i64).to_string();
+}
+
+// Tells the system to delete the downloads `ids` and their files.
+pub function removed(f: Fetch, ids: i64[]): void {
+  let remove = f.remove;
+  for id in ids {
+    remove(id);
+  }
+}
+
+// The free bytes of the storage that holds `dir`, or -1.
+function free_at(dir: string): i64 {
+  if let Ok(s) = statfs(dir) {
+    return s.blocks_avail * s.block_size;
+  }
+  return -1i64;
+}
+
+// The bytes that stay free after the model is on the phone.
+const SPARE: i64 = 200000000i64;
+
+// The note for a phone with `free` bytes of free storage and a model of
+// `size` bytes, or "" when the model fits or `free` is not known. The
+// phone holds the download and its copy at the same time, so the model
+// needs its size two times.
+pub function room_note(free: i64, size: i64): string {
+  let need = 2i64 * size + SPARE;
+  if (free < 0i64 || free >= need) {
+    return "";
+  }
+  return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
+}
+
+function tenths_of_gb(bytes: i64): string {
+  let tenths = bytes / 100000000i64;
+  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
+}
+
+// The bytes of the files of `m`.
+pub function size_of(m: install.Manifest): i64 {
+  let total = 0i64;
+  for file in m.files {
+    total += file.size;
+  }
+  return total;
+}
+
+// A file to download: its address, and its name in the shared directory.
+pub struct Item { address: string, name: string }
+
+// Gives the files `items` to the system for a download into `shared`, on
+// Wi-Fi only when `wifi` is true. A file with the same name there goes
+// first. `size` is the bytes of all the files. The result has the number
+// of each download, or the note for the person.
+pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: boolean): Result[i64[], string] {
+  let short = room_note(free_at(shared), size);
+  if (short != "") {
+    return Err(short);
+  }
+  let ids: i64[] = [];
+  let start = f.start;
+  for item in items {
+    let gone = remove_file(shared + "/" + item.name);
+    let id = start(item.address, item.name, wifi);
+    if (id < 0i64) {
+      removed(f, ids);
+      return Err(NOTE_NO_DOWNLOAD);
+    }
+    ids = ids.append(id);
+  }
+  return Ok(ids);
+}
+
+// The state of a set of downloads: the bytes that came, or each file
+// came, or one of them failed.
+pub enum State { Came(i64), All, Broken }
+
+// The state of the downloads `ids`. After a failure, the system deletes
+// all of them.
+pub function look(f: Fetch, ids: i64[]): State {
+  let state = f.state;
+  let came = 0i64;
+  let left = 0;
+  for id in ids {
+    let (status, bytes) = state(id);
+    if (status == FETCH_FAILED) {
+      removed(f, ids);
+      return Broken;
+    }
+    if (status != FETCH_DONE) {
+      left += 1;
+    }
+    came += bytes;
+  }
+  return if (left > 0) { Came(came) } else { All };
+}
+
+// The time before the first estimate of the time that remains.
+const STEADY_NS: i64 = 5000000000i64;
+
+// The line of the page for a download with `came` of `total` bytes after
+// `ns` nanoseconds. `waits` is true for a download on Wi-Fi only, which
+// waits when the phone has no Wi-Fi.
+pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): string {
+  let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
+  if (came <= 0i64) {
+    return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
+  }
+  if (ns < STEADY_NS || came >= total) {
+    return part + ".";
+  }
+  let seconds = (total - came) * (ns / 1000000i64) / came / 1000i64;
+  if (seconds < 60i64) {
+    return part + ". Less than 1 minute remains.";
+  }
+  let minutes = (seconds + 59i64) / 60i64;
+  return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
+}
