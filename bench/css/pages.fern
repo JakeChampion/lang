@@ -1,10 +1,11 @@
 // Puts a document on pages with std/epub/page. `pages RUNS SHEET
 // DOCUMENT REGULAR BOLD` prints `ok`, the count of the pages, the count
-// of the rows, and four least times in nanoseconds of RUNS runs. The
-// first time is for the style pass and the flow. The second time is for
-// `shape`. The third time is for `pages`. The fourth time is for a new
-// size of the page: the flow, `shape_again` and `pages`. REGULAR and BOLD
-// are font files. scripts/bench-css runs it.
+// of the rows, four least times in nanoseconds of RUNS runs, and the
+// count of the pages of the new size. The first time is for the style
+// pass and the flow. The second time is for `shape`. The third time is
+// for `pages`. The fourth time is for a new size of the page: the flow,
+// `shape_again` and `pages`. REGULAR and BOLD are font files.
+// scripts/bench-css runs it.
 import "std/clock";
 import "std/css";
 import "std/epub/flow";
@@ -65,6 +66,7 @@ function main(): i32 {
   let again = 0i64;
   let count = 0;
   let rows = 0;
+  let narrowed = 0;
   for run in 0..count_of(argv[1]) {
     let first = clock.monotonic_nanos();
     let styles = st.style(d);
@@ -78,12 +80,13 @@ function main(): i32 {
     let q = page.shape_again(s, narrow, fonts, [], page.layout(400.0, 667.0)).pages();
     let last = clock.monotonic_nanos();
     count = p.count();
-    rows = p.block.len() + q.count() * 0;
+    rows = p.block.len();
+    narrowed = q.count();
     styling = least(run, styling, start - first);
     shaping = least(run, shaping, mid - start);
     paging = least(run, paging, end - mid);
     again = least(run, again, last - end);
   }
-  print("ok " + count.to_string() + " " + rows.to_string() + " " + styling.to_string() + " " + shaping.to_string() + " " + paging.to_string() + " " + again.to_string());
+  print("ok " + count.to_string() + " " + rows.to_string() + " " + styling.to_string() + " " + shaping.to_string() + " " + paging.to_string() + " " + again.to_string() + " " + narrowed.to_string());
   return 0;
 }

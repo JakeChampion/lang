@@ -37,7 +37,9 @@ which the script makes: 40 chapters of 180 paragraphs of justified text,
 with the words of a vocabulary of 20000 words.
 The report has the least time of the style pass and the flow, of `shape`,
 of `pages`, and of the steps for a page of 400 by 667 CSS pixels: the
-flow, `shape_again` and `pages`. bench/css/layout.js gives the time of
+flow, `shape_again` and `pages`. It has also the count of the pages of
+each size, and the largest memory of the program in kilobytes for one
+run of the two layouts. bench/css/layout.js gives the time of
 Chromium for the novel: the first layout in a column of 480 CSS pixels,
 and the layout after a change of the width to 400 CSS pixels. Chromium
 makes lines with the first fit and makes no pages. Without node and
@@ -263,6 +265,13 @@ def chromium(tmp, sheet, document):
     return {'version': ' '.join(words[2:]), 'ns': {'first_layout': int(words[0]), 'layout_of_a_new_width': int(words[1])}}
 
 
+def peak_kb(command):
+    """The largest resident memory of one run of `command`, in kilobytes."""
+    quiet = [(os.POSIX_SPAWN_OPEN, 1, os.devnull, os.O_WRONLY, 0)]
+    usage = os.wait4(os.posix_spawn(command[0], command, os.environ, file_actions=quiet), 0)[2]
+    return usage.ru_maxrss // (1024 if platform.system() == 'Darwin' else 1)
+
+
 def pages(tmp):
     """The report of bench/css/pages.fern on the book and on a novel."""
     r = random.Random(20261230)
@@ -272,14 +281,16 @@ def pages(tmp):
     report = {}
     for name in ('book', 'novel'):
         sheet, document = tmp / (name + '.css'), tmp / (name + '.xhtml')
-        words = subprocess.check_output([str(tmp / 'pages'), str(RUNS), str(sheet), str(document), *FONTS], text=True).split()
+        command = [str(tmp / 'pages'), str(RUNS), str(sheet), str(document), *FONTS]
+        words = subprocess.check_output(command, text=True).split()
         row = {'sheet': {'sha256': sha(sheet), 'bytes': sheet.stat().st_size},
                'document': {'sha256': sha(document), 'bytes': document.stat().st_size}}
         report[name] = row
-        if words[0] != 'ok' or len(words) != 7:
+        if words[0] != 'ok' or len(words) != 8:
             row['fern'] = ' '.join(words)
             continue
-        row |= {'pages': int(words[1]), 'rows': int(words[2]),
+        row |= {'pages': int(words[1]), 'rows': int(words[2]), 'pages_of_new_size': int(words[7]),
+                'peak_kb': peak_kb([command[0], '1', *command[2:]]),
                 'ns': {'fern_style_and_flow': int(words[3]), 'fern_shape': int(words[4]), 'fern_pages': int(words[5]),
                        'fern_new_page_size': int(words[6])}}
     report['novel']['chromium'] = chromium(tmp, tmp / 'novel.css', tmp / 'novel.xhtml')

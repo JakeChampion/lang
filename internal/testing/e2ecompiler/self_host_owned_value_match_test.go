@@ -17,6 +17,8 @@ function guard(own state: State): boolean { return state.values.len() > 0; }
 function take_bytes(own value: u8[]): i32 { return value.len(); }
 function take_handles(own value: Writer[]): i32 { return value.len(); }
 function copied(input: [u8]): u8[] { let result: u8[] = []; for byte in input { result = result.append(byte); } return result; }
+struct Held { out: Writer[], n: i32 }
+function step(own held: Held, n: i32): Held { return Held { ...held, n: n }; }
 `
 
 func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string) {
@@ -44,6 +46,25 @@ func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"array-handles-truncate", "value: Writer[]", "i32", `return take_handles(value.truncate(0));`, true},
 
 		{"borrowed", "state: State, tag: i32", "i32", `return match (tag) { 0 => consume(state), _ => consume(state) };`, true},
+
+		{"if-let-variant", "own held: Held, k: Option[i32]", "Held", `held = if let Some(n) = k { step(held, n) } else { step(held, 1) }; return held;`, false},
+		{"if-let-alternatives", "own held: Held, k: Result[i32, i32]", "Held", `held = if let Ok(n) | Err(n) = k { step(held, n) } else { held }; return held;`, false},
+		{"if-let-literal", "own held: Held, k: i32", "Held", `held = if let 1 | 2 = k { step(held, 1) } else { step(held, 2) }; return held;`, false},
+		{"if-let-literal-of-a-call", "own held: Held, k: i32", "Held", `held = if let 4 = k + 1 { step(held, 1) } else { step(held, 2) }; return held;`, false},
+		{"if-let-after-else", "own held: Held, k: Option[i32], on: boolean", "Held", `held = if (on) { step(held, 0) } else if let Some(n) = k { step(held, n) } else { held }; return held;`, false},
+		{"if-let-tuple-payload", "own held: Held, k: Option[(i32, i32)]", "Held", `held = if let Some((1, n)) = k { step(held, n) } else { held }; return held;`, false},
+		{"if-let-nested-variant", "own held: Held, k: Option[Option[i32]]", "Held", `held = if let Some(Some(n)) = k { step(held, n) } else { held }; return held;`, false},
+		{"if-let-tuple", "own held: Held, k: (i32, i32)", "Held", `held = if let (1, n) | (n, 1) = k { step(held, n) } else { held }; return held;`, false},
+		{"match-tuple", "own held: Held, k: (i32, i32)", "Held", `held = match (k) { (1, n) => step(held, n), (2, n) => step(held, n + 1), _ => held }; return held;`, false},
+		{"if-let-borrowed-arm", "own held: Held, other: Held, k: Option[i32]", "Held", `held = if let Some(n) = k { step(held, n) } else { other }; return held;`, true},
+		{"if-let-borrowed-binder", "own held: Held, other: Option[Held]", "Held", `held = if let Some(inner) = other { inner } else { held }; return held;`, true},
+		{"if-let-tuple-payload-borrowed-binder", "own held: Held, other: Option[(Held, i32)]", "Held", `held = if let Some((inner, 1)) = other { inner } else { held }; return held;`, true},
+		{"if-let-nested-variant-borrowed-binder", "own held: Held, other: Option[Option[Held]]", "Held", `held = if let Some(Some(inner)) = other { inner } else { held }; return held;`, true},
+		{"if-let-nested-variant-borrowed-arm", "own held: Held, other: Held, k: Option[Option[i32]]", "Held", `held = if let Some(Some(n)) = k { step(held, n) } else { other }; return held;`, true},
+		{"if-let-tuple-borrowed-binder", "own held: Held, pair: (Held, i32)", "Held", `held = if let (inner, 1) = pair { inner } else { held }; return held;`, true},
+		{"match-tuple-borrowed-binder", "own held: Held, pair: (Held, i32)", "Held", `held = match (pair) { (inner, 1) => inner, _ => held }; return held;`, true},
+		{"match-tuple-borrowed-arm", "own held: Held, other: Held, k: (i32, i32)", "Held", `held = match (k) { (1, n) => step(held, n), _ => other }; return held;`, true},
+		{"if-let-tuple-payload-after-move", "own held: Held, k: Option[(i32, i32)]", "i32", `let next = if let Some((1, n)) = k { step(held, n) } else { held }; return next.n + held.n;`, true},
 	}
 
 	for _, tc := range cases {
@@ -104,6 +125,11 @@ function main(): i32 {
  return if (a == 2 && b == 3 && c == 1 && d == 2 && e == 0) { 0 } else { 1 };
 }`
 
+	runOwnedValueProgram(t, cli, source)
+}
+
+func runOwnedValueProgram(t *testing.T, cli *selfHostCLI, source string) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "main.fern")
 	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
 		t.Fatal(err)
@@ -121,4 +147,42 @@ function main(): i32 {
 			}
 		})
 	}
+}
+
+// A value `if let` and a value match on a tuple replace an `own` binding.
+func TestSelfHostOwnedValueIfLetRuns(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	source := ownedValueMatchDecls + `
+function by_variant(own held: Held, k: Option[i32]): Held {
+ held = if let Some(n) = k { step(held, n) } else { step(held, 1) };
+ return held;
+}
+function by_tuple_payload(own held: Held, k: Option[(i32, i32)]): Held {
+ held = if let Some((1, n)) = k { step(held, n) } else { held };
+ return held;
+}
+function by_nested_variant(own held: Held, k: Option[Option[i32]]): Held {
+ held = if let Some(Some(n)) = k { step(held, n) } else { held };
+ return held;
+}
+function by_tuple(own held: Held, k: (i32, i32)): Held {
+ held = if let (1, n) | (n, 1) = k { step(held, n) } else { held };
+ return held;
+}
+function by_tuple_match(own held: Held, k: (i32, i32)): Held {
+ held = match (k) { (1, n) => step(held, n), (2, n) => step(held, n + 1), _ => held };
+ return held;
+}
+function fresh(): Held {
+ return Held { out: [], n: 9 + args().len() - args().len() };
+}
+function main(): i32 {
+ let a = by_variant(fresh(), Some(5)).n == 5 && by_variant(fresh(), None).n == 1;
+ let b = by_tuple_payload(fresh(), Some((1, 7))).n == 7 && by_tuple_payload(fresh(), Some((2, 7))).n == 9 && by_tuple_payload(fresh(), None).n == 9;
+ let c = by_nested_variant(fresh(), Some(Some(4))).n == 4 && by_nested_variant(fresh(), Some(None)).n == 9;
+ let d = by_tuple(fresh(), (1, 3)).n == 3 && by_tuple(fresh(), (6, 1)).n == 6 && by_tuple(fresh(), (2, 2)).n == 9;
+ let e = by_tuple_match(fresh(), (1, 3)).n == 3 && by_tuple_match(fresh(), (2, 3)).n == 4 && by_tuple_match(fresh(), (5, 5)).n == 9;
+ return if (a && b && c && d && e) { 0 } else { 1 };
+}`
+	runOwnedValueProgram(t, cli, source)
 }

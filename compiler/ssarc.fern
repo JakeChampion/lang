@@ -746,6 +746,26 @@ function has_children(t: typeinfo.Type, f: ssasem.Func): boolean {
   return false;
 }
 
+// Environment types with an index by `ssasem.env_key`, so a search compares
+// only the types of one key.
+struct EnvTypes { types: typeinfo.Type[], keys: util.NameIndex }
+
+function env_types(types: typeinfo.Type[]): EnvTypes {
+  return EnvTypes { types: types, keys: util.name_index(types.map(ssasem.env_key)) };
+}
+
+function (e: EnvTypes) has(t: typeinfo.Type): boolean {
+  let key = ssasem.env_key(t);
+  let i = e.keys.chain(key);
+  while (i >= 0) {
+    if (e.keys.names[i] == key && semtypes.equal(e.types[i], t)) {
+      return true;
+    }
+    i = e.keys.next[i];
+  }
+  return false;
+}
+
 function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] {
   // The stable sort keeps a later record before an earlier record of its body.
   let droppers: semrecords.Record[] = [];
@@ -760,9 +780,9 @@ function env_records(f: ssasem.Func, fn_ty: typeinfo.Type): semrecords.Record[] 
   if (droppers.len() == 0) {
     return out;
   }
-  let envs = row_types(f.envs, fn_ty);
+  let envs = env_types(row_types(f.envs, fn_ty));
   for rec in droppers {
-    if (has_type(envs, rec.ty)) {
+    if (envs.has(rec.ty)) {
       out = out.append(rec);
     }
   }
@@ -780,8 +800,9 @@ function with_env_drops(f: ssasem.Func): ssasem.Func {
   }
   let fn_types: typeinfo.Type[] = [];
   if (droppers.len() > 0) {
+    let dropped = env_types(droppers);
     for row in f.envs {
-      if (!has_type(fn_types, row.fn_ty) && has_type(droppers, row.env_ty)) {
+      if (!has_type(fn_types, row.fn_ty) && dropped.has(row.env_ty)) {
         fn_types = fn_types.append(row.fn_ty);
       }
     }
@@ -793,17 +814,17 @@ function has_env_records(f: ssasem.Func, fn_ty: typeinfo.Type): boolean {
   if (f.env_drops.known) {
     return has_type(f.env_drops.fn_types, fn_ty);
   }
-  let envs: typeinfo.Type[] = [];
+  let envs = env_types([]);
   let read = false;
   for rec in f.records.list {
     if (!env_dropper(rec, f)) {
       continue;
     }
     if (!read) {
-      envs = row_types(f.envs, fn_ty);
+      envs = env_types(row_types(f.envs, fn_ty));
       read = true;
     }
-    if (has_type(envs, rec.ty)) {
+    if (envs.has(rec.ty)) {
       return true;
     }
   }

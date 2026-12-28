@@ -1,0 +1,96 @@
+// A value `if let` is owned when each arm gives an owned value, so it can
+// replace an `own` binding. A value match on a tuple is the same. A binder
+// of a scrutinee that lends nothing is not a loan.
+struct Names { all: string[] }
+
+function (own n: Names) with(name: string): Names {
+  return Names { all: n.all.append(name) };
+}
+
+struct State { count: i32, names: Names }
+
+enum Step { Add(string), Skip }
+
+function added(own s: State, name: string): State {
+  return State { count: s.count + 1, names: s.names.with(name) };
+}
+
+function by_variant(own s: State, k: Option[i32]): State {
+  s = if let Some(n) = k { added(s, n.to_string()) } else { added(s, "none") };
+  return s;
+}
+
+function by_alternatives(own s: State, k: Result[i32, i32]): State {
+  s = if let Ok(n) | Err(n) = k { added(s, n.to_string()) } else { s };
+  return s;
+}
+
+function by_literal(own s: State, k: i32): State {
+  s = if let 1 | 2 = k { added(s, "low") } else { added(s, "high") };
+  return s;
+}
+
+function by_literal_of_a_call(own s: State, k: i32): State {
+  s = if let 4 = k + 1 { added(s, "three") } else { added(s, "other") };
+  return s;
+}
+
+function after_else(own s: State, k: Option[i32], on: boolean): State {
+  s = if (on) { added(s, "on") } else if let Some(n) = k { added(s, n.to_string()) } else { s };
+  return s;
+}
+
+function by_payload(own s: State, step: Step): State {
+  s = if let Add(name) = step { added(s, name) } else { s };
+  return s;
+}
+
+function by_tuple_payload(own s: State, k: Option[(i32, i32)]): State {
+  s = if let Some((1, n)) = k { added(s, n.to_string()) } else { s };
+  return s;
+}
+
+function by_nested_variant(own s: State, k: Option[Option[i32]]): State {
+  s = if let Some(Some(n)) = k { added(s, n.to_string()) } else { s };
+  return s;
+}
+
+function by_tuple(own s: State, k: (i32, i32)): State {
+  s = if let (1, n) | (n, 1) = k { added(s, n.to_string()) } else { s };
+  return s;
+}
+
+function by_tuple_match(own s: State, k: (i32, i32)): State {
+  s = match (k) {
+    (1, n) => added(s, n.to_string()),
+    (2, n) => added(s, (n + 1).to_string()),
+    _ => s,
+  };
+  return s;
+}
+
+function main(): i32 {
+  let s = State { count: 0, names: Names { all: [] } };
+  s = by_variant(s, Some(7));
+  s = by_variant(s, None);
+  s = by_alternatives(s, Err(8));
+  s = by_literal(s, 2);
+  s = by_literal_of_a_call(s, 3);
+  s = after_else(s, Some(9), false);
+  s = by_payload(s, Add("word"));
+  s = by_payload(s, Skip);
+  s = by_tuple_payload(s, Some((1, 10)));
+  s = by_tuple_payload(s, Some((2, 10)));
+  s = by_nested_variant(s, Some(Some(11)));
+  s = by_nested_variant(s, Some(None));
+  s = by_tuple(s, (12, 1));
+  s = by_tuple(s, (3, 3));
+  s = by_tuple_match(s, (2, 12));
+  s = by_tuple_match(s, (5, 5));
+  let line = s.count.to_string();
+  for name in s.names.all {
+    line = line + " " + name;
+  }
+  print(line);
+  return 0;
+}

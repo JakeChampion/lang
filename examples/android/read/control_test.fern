@@ -70,8 +70,18 @@ struct Size { w: i32, h: i32 }
 
 // One test: the app, its log, the frame of its window and the size of
 // the window. `saved` is the text that the app saved, and `sent` is the
-// book that a different app gives. `dark` is the theme of the system.
-struct Run { app: control.App, log: Cell[string[]], frame: draw.Frame, window: Cell[Size], saved: Cell[string], sent: Cell[u8[]], dark: Cell[boolean] }
+// book that a different app gives. `dark` is the theme of the system, and
+// `tree` has the last items for an accessibility service.
+struct Run {
+  app: control.App,
+  log: Cell[string[]],
+  frame: draw.Frame,
+  window: Cell[Size],
+  saved: Cell[string],
+  sent: Cell[u8[]],
+  dark: Cell[boolean],
+  tree: Cell[android.AccessItem[]],
+}
 
 function taken(sent: Cell[u8[]]): Option[u8[]] {
   let bytes = sent.get();
@@ -91,6 +101,7 @@ function made(bytes: u8[], saved: string): Run {
 // Such an app on a system with the dark theme, for `night`.
 function made_in(bytes: u8[], saved: string, night: boolean): Run {
   let dark = cell_new(night);
+  let tree: Cell[android.AccessItem[]] = cell_new([]);
   let log: Cell[string[]] = cell_new([]);
   let window = cell_new(Size { w: W, h: H });
   let kept = cell_new(saved);
@@ -104,13 +115,16 @@ function made_in(bytes: u8[], saved: string, night: boolean): Run {
     given: (): Option[u8[]] => taken(sent),
     keep: (bytes: u8[]): void => note(log, f"keep {bytes.len()}"),
     browse: (uri: string): void => note(log, "browse " + uri),
+    access: (items: android.AccessItem[]): void => tree.set(items),
+    say: (words: string): void => note(log, "say " + words),
+    hush: (): void => note(log, "hush"),
     night: (): boolean => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
     finish: (): void => note(log, "finish"),
   };
   let ui = ui_fonts();
-  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark };
+  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree };
 }
 
 function on(own r: Run, e: android.Event): Run {
@@ -478,6 +492,200 @@ function test_links(): test.TestOutcome {
   ]);
 }
 
+// The text of each item of the tree, with "*" after an item that takes a
+// click.
+function read(r: Run): string {
+  let out = "";
+  for it in r.tree.get() {
+    out += it.text + (if (it.actions == android.ACCESS_CLICK) { "*" } else { "" }) + "|";
+  }
+  return out;
+}
+
+// The id of the item of the tree with the text `text`, or -1.
+function id_of(r: Run, text: string): i32 {
+  for it in r.tree.get() {
+    if (it.text == text) {
+      return it.id;
+    }
+  }
+  return -1;
+}
+
+// A click of an accessibility service on the item with the text `text`.
+function click(own r: Run, text: string): Run {
+  let id = id_of(r, text);
+  return on(on(r, android.Access(id, android.ACCESS_CLICK)), android.Vsync(0i64));
+}
+
+// True when each item of the tree is in the window and has a size.
+function in_window(r: Run): boolean {
+  for it in r.tree.get() {
+    if (it.x < 0 || it.y < 0 || it.w <= 0 || it.h <= 0 || it.x + it.w > W || it.y + it.h > H) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// An accessibility service reads the text of the page, the line below
+// it, the bar and the table of contents. Its clicks do what the touches
+// do.
+function test_access(): test.TestOutcome {
+  let r = shown(sample.book(), "");
+  let first = read(r);
+  let inside = in_window(r);
+  r = click(r, "Next page");
+  let second = read(r);
+  let turned = where(r.app);
+  r = click(r, "Page before");
+  let again = read(r);
+  r = click(r, "The Lighthouse Clock, page 1 of 3");
+  let bar = read(r);
+  r = click(r, "Larger text");
+  let larger = control.zoom(r.app);
+  r = click(r, "Contents");
+  let contents = read(r);
+  let listed = in_window(r);
+  r = click(r, "The storm");
+  let storm = where(r.app);
+  let problem = shown([1u8, 2u8], "");
+  return done(r, [
+    test.assert_starts_with(first, "The keeper|"),
+    test.assert_contains(first, "|Page before*|The Lighthouse Clock, page 1 of 3*|Next page*|"),
+    test.assert_true(inside),
+    test.assert_starts_with(turned, "0:1/"),
+    test.assert_contains(second, "page 2 of 3*|"),
+    test.assert_neq(second, first),
+    test.assert_eq(again, first),
+    test.assert_starts_with(bar, "Smaller text*|Larger text*|Contents*|The keeper|"),
+    test.assert_eq(larger, 115),
+    test.assert_eq(contents, "Contents|The keeper*|The storm*|The morning*|The rules of the keeper*|"),
+    test.assert_true(listed),
+    test.assert_starts_with(storm, "1:0/"),
+    test.assert_starts_with(read(r), "The storm|"),
+    test.assert_starts_with(read(problem), "The app cannot open this book: "),
+  ]);
+}
+
+// The count of the texts that the app gave to the voice.
+function says(r: Run): i32 {
+  return r.log.get().filter((c: string): boolean => c.starts_with("say ")).len();
+}
+
+// The last text that the app gave to the voice, or "".
+function said(r: Run): string {
+  let out = "";
+  for c in r.log.get() {
+    if (c.starts_with("say ")) {
+      out = c[4:c.len()].unwrap_or("").to_owned();
+    }
+  }
+  return out;
+}
+
+// A touch at (x, y), and the next frame.
+function touched(own r: Run, x: i32, y: i32): Run {
+  return on(tap(r, x, y), android.Vsync(0i64));
+}
+
+// A message of the voice, and the next frame.
+function voice(own r: Run, v: control.Voice): Run {
+  let app = r.app;
+  return on(Run { ...r, app: control.voiced(app, v) }, android.Vsync(0i64));
+}
+
+// The count of the passages of the page that shows.
+function passages(a: control.App): i32 {
+  return match (a.reader) {
+    Some(r) => r.passages().len(),
+    None => 0,
+  };
+}
+
+// The voice reads the passages of a page in sequence, and it goes on
+// with the next page. The passage that it reads has the colour of the
+// mark behind it. A turn of the page by the person starts the voice at
+// the new page. The button of the bar stops the voice.
+function test_aloud(): test.TestOutcome {
+  let mark = paint.day().mark;
+  let r = touched(shown(sample.book(), ""), 360, 600);
+  let mute = read(r);
+  r = voice(touched(touched(r, 216, 50), 360, 600), control.CanSpeak);
+  let none = says(r);
+  r = touched(touched(r, 360, 600), 216, 50);
+  let first = said(r);
+  let marked = colored(r, mark, 0, H);
+  let page = read(r);
+  let count = passages(r.app);
+  r = voice(r, control.Spoke);
+  let second = control.aloud(r.app);
+  for _ in 1..count {
+    r = voice(r, control.Spoke);
+  }
+  let turned = where(r.app);
+  let texts = says(r);
+  r = touched(r, 650, 600);
+  let third = where(r.app);
+  let restarted = says(r);
+  r = touched(r, 360, 600);
+  let bar = read(r);
+  r = click(r, "Stop the voice");
+  let hushed = count_of(r, "hush");
+  r = voice(r, control.Spoke);
+  let quiet = says(r);
+  r = voice(r, control.NoVoice);
+  r = touched(r, 360, 600);
+  return done(r, [
+    test.assert_false(mute.contains("Read aloud")),
+    test.assert_eq(none, 0),
+    test.assert_eq(first, "The keeper"),
+    test.assert_gt(marked, 1000),
+    test.assert_starts_with(page, "The keeper|"),
+    test.assert_gt(count, 2),
+    test.assert_eq(second, 1),
+    test.assert_starts_with(turned, "0:1/"),
+    test.assert_eq(texts, count + 1),
+    test.assert_eq(control.aloud(r.app), -1),
+    test.assert_starts_with(third, "0:2/"),
+    test.assert_eq(restarted, texts + 1),
+    test.assert_starts_with(bar, "Stop the voice*|Smaller text*|"),
+    test.assert_eq(hushed, 1),
+    test.assert_eq(quiet, restarted),
+    test.assert_eq(colored(r, mark, 0, H), 0),
+    test.assert_false(read(r).contains("Read aloud")),
+  ]);
+}
+
+function count_of(r: Run, call: string): i32 {
+  return count(r.log, call);
+}
+
+// The voice stops at the end of the book, and when a different book
+// opens.
+function test_aloud_ends(): test.TestOutcome {
+  let r = voice(shown(with_site(), ""), control.CanSpeak);
+  r = click(touched(r, 360, 600), "Read aloud");
+  let first = said(r);
+  let reads = control.aloud(r.app);
+  r = voice(r, control.Spoke);
+  let after = control.aloud(r.app);
+  let texts = says(r);
+  r = click(touched(r, 360, 600), "Read aloud");
+  r.sent.set(sample.book());
+  r = on(on(r, android.Resume), android.Vsync(0i64));
+  return done(r, [
+    test.assert_eq(first, "The site and nothing"),
+    test.assert_eq(reads, 0),
+    test.assert_eq(after, -1),
+    test.assert_eq(texts, 1),
+    test.assert_eq(says(r), 2),
+    test.assert_eq(count_of(r, "hush"), 1),
+    test.assert_eq(control.aloud(r.app), -1),
+    test.assert_starts_with(where(r.app), "0:0/"),
+  ]);
+}
+
 // The app has the colours of the theme of the system, at its start and
 // after a change of the configuration.
 function test_night(): test.TestOutcome {
@@ -510,5 +718,8 @@ function main(): i32 {
   r = r.it("the size of the window", test_sizes);
   r = r.it("the links of a page", test_links);
   r = r.it("the night theme", test_night);
+  r = r.it("an accessibility service", test_access);
+  r = r.it("a voice reads the book", test_aloud);
+  r = r.it("the end of the book and a new book", test_aloud_ends);
   return r.finish();
 }

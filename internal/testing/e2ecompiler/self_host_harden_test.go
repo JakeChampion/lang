@@ -924,3 +924,43 @@ func signedStateRows(t *testing.T, path string) (rows int, faults []string) {
 	}
 	return rows, faults
 }
+
+// The program takes the address of each routine that __fern_kernel_run runs. A
+// call through a pointer must find a landing pad: bti, or paciasp.
+func TestSelfHostHardenArm64KernelsHaveLandingPads(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src, err := filepath.Abs("../../../tests/stdlib/ai_tensor_test.fern")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out.s")
+	if msg, err := cli.compileCmd("arm64-linux", out, src, "-emit", "asm", "-harden").CombinedOutput(); err != nil {
+		t.Fatalf("compile: %v\n%s", err, msg)
+	}
+	raw, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(raw)
+	taken := regexp.MustCompile(`adrp x\d+, (__fern_\w+_range)\n`).FindAllStringSubmatch(text, -1)
+	seen := map[string]bool{}
+	for _, m := range taken {
+		name := m[1]
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		_, body, ok := strings.Cut(text, "\n"+name+":\n")
+		if !ok {
+			t.Errorf("no body of %s", name)
+			continue
+		}
+		first, _, _ := strings.Cut(body, "\n")
+		if first = strings.TrimSpace(first); !strings.HasPrefix(first, "bti ") && first != "paciasp" {
+			t.Errorf("%s starts with %q, not with a landing pad", name, first)
+		}
+	}
+	if !seen["__fern_nibble_range"] || len(seen) < 5 {
+		t.Errorf("the program takes the addresses of %v, want the kernels of std/ai/tensor", seen)
+	}
+}
