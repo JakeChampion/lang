@@ -70,6 +70,7 @@ func simdZeroSelectProgram() string {
  if (low!=expected[i*12+6+mode*2] as u64 || high!=expected[i*12+7+mode*2] as u64) {return 20+mode;}
  }
  }
+ if (raw[0] as i64 != words[at] & 255i64) {return 30;}
  }
  return 0;
 }`)

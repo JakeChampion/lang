@@ -25,6 +25,8 @@ var FixedOps = []FixedOp{
 	{Spellings: []string{"cwtd", "cwd"}, Bytes: []byte{0x66, 0x99}, Feature: Base},
 	{Spellings: []string{"cltd", "cdq"}, Bytes: []byte{0x99}, Feature: Base},
 	{Spellings: []string{"cqto", "cqo"}, Bytes: []byte{0x48, 0x99}, Feature: Base},
+	{Spellings: []string{"lahf"}, Bytes: []byte{0x9F}, Feature: Base},
+	{Spellings: []string{"sahf"}, Bytes: []byte{0x9E}, Feature: Base},
 	{Spellings: []string{"pushfq", "pushf"}, Bytes: []byte{0x9C}, Feature: Base},
 	{Spellings: []string{"popfq", "popf"}, Bytes: []byte{0x9D}, Feature: Base},
 	{Spellings: []string{"ud2"}, Bytes: []byte{0x0F, 0x0B}, Feature: Base},
