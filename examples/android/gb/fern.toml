@@ -8,3 +8,4 @@ package = "dev.fern.gb"
 label = "Fern GB"
 icon = "icon.png"
 min_sdk = 26
+permissions = ["INTERNET"]
