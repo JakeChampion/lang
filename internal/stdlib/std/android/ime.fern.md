@@ -38,14 +38,15 @@ A system bar can cover the bottom of the window of an input method. Then the vie
 
 `Started` comes when Android shows the keys for an editor. Its `Editor` has the `inputType` and the `imeOptions` of the `EditorInfo`. `Finished` comes when the keys go.
 
-The loop changes the text of the editor with five functions. Each one sends a command to the main thread through `std/android/handler`, because an input method calls its `InputConnection` there. The main thread runs the commands in their order.
+The loop changes the text of the editor with the functions of this list. Each one sends a command to the main thread through `std/android/handler`, because an input method calls its `InputConnection` there. The main thread runs the commands in their order.
 
 - `commit` puts text at the cursor. The text replaces the composing text, when the editor has one.
 - `compose` makes text the composing text. That is provisional text, which the next `compose` or `commit` replaces.
 - `finish` makes the composing text stay as it is.
-- `delete` removes characters before and after the cursor.
+- `delete` removes characters before and after the cursor. It counts UTF-16 code units.
+- `erase` removes the selected text, or else the whole character before the cursor, also an emoji of some code points. It is the Delete key of a keyboard.
 - `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
-- `key` sends the editor a press and a release of a key. With `KEY_DELETE` the editor removes the whole character before the cursor, also an emoji of some code points. `delete` counts UTF-16 code units.
+- `key` sends the editor a press and a release of a key, such as a key that moves the cursor.
 - `tap` makes the phone give the short vibration of a key. The phone gives none when the person has the vibration of touches off. It needs no permission.
 - `resize` gives the view of the keys a new height in dp. The view asks for a new layout, and the loop then gets `SurfaceChanged`.
 - `light_bar` tells Android that the view is light below the keys, or dark. The buttons of the system there then have a color that is clear on it. Android 10 and earlier ignore it.
@@ -65,9 +66,13 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `key`, `tap`, `sound`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `erase`, `key`, `tap`, `sound`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
+
+The editor changes its text for `commit`, `compose`, `finish`, `delete` and `erase` before it answers a later `ask_before`. It handles the key of `key` at a later time. Thus an `ask_before` after `key` can give the text from before the key. A keyboard does not use `key` to change a text that it reads.
+
+`erase` removes one grapheme cluster of Unicode, of at most 64 UTF-16 code units. When the editor gives no text before the cursor, `erase` sends it the Delete key. Thus an editor with no text, such as a terminal, gets the key. An editor with the cursor at the start of its text also gets it.
 
 An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
 
@@ -108,6 +113,7 @@ import "std/jni";
 import "std/number_parse";
 import "std/result";
 import "std/string";
+import "std/unicode";
 ```
 
 ### `events`
@@ -741,6 +747,14 @@ const LAYOUT: i32 = 16;
 
 const ITEMS: i32 = 17;
 
+const ERASE: i32 = 18;
+
+// The most UTF-16 code units before the cursor that `erase` reads.
+const ERASE_UNITS: i32 = 64;
+
+// KeyEvent.KEYCODE_DEL.
+const KEY_DELETE: i32 = 67;
+
 // WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS.
 const LIGHT_BAR: i32 = 16;
 
@@ -767,10 +781,8 @@ function call_flag(e: jni.Env, obj: usize, name: string, sig: string, values: us
   return jni.check(e).is_ok() && got != 0;
 }
 
-// The text before the cursor of the editor of `ic`, at most `n`
-// characters, or "".
-function text_before(e: jni.Env, ic: usize, n: i32): string {
-  let seq = jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]);
+// The text of the CharSequence `seq`, or "" for null and after a throw.
+function text_of(e: jni.Env, seq: jni.Local): string {
   if (jni.check(e).is_err() || seq.is_null()) {
     return "";
   }
@@ -779,6 +791,51 @@ function text_before(e: jni.Env, ic: usize, n: i32): string {
     return "";
   }
   return jni.string_of(e, text.ref);
+}
+
+// The text before the cursor of the editor of `ic`, at most `n`
+// characters, or "".
+function text_before(e: jni.Env, ic: usize, n: i32): string {
+  return text_of(e, jni.call_object(e, ic, "getTextBeforeCursor", "(II)Ljava/lang/CharSequence;", [n as usize, 0 as usize]));
+}
+
+// The number of UTF-16 code units of the last character of `text`: its
+// last grapheme cluster. It is 0 for "".
+pub function last_units(text: string): i32 {
+  let start = 0;
+  let at = 0;
+  while (at < text.len()) {
+    start = at;
+    at = unicode.grapheme_end(text, at).unwrap_or(at).max(at + 1);
+  }
+  let b = text.as_bytes();
+  let n = 0;
+  for k in start..b.len() {
+    n += if (b[k] >= 240u8) { 2 } else if (b[k] >= 128u8 && b[k] < 192u8) { 0 } else { 1 };
+  }
+  return n;
+}
+
+// Removes the selected text of the editor of `ic`, or else the last
+// character before its cursor. Each call is in the order of the commands,
+// so the next `ask_before` gets the text after it. The editor gets the
+// Delete key when it gives no text before the cursor.
+function erase_one(e: jni.Env, service: usize, ic: jni.Local): void {
+  if (ic.is_null() || erased_text(e, ic.ref)) {
+    return;
+  }
+  let pressed = jni.call_void(e, service, "sendDownUpKeyEvents", "(I)V", [KEY_DELETE as usize]);
+}
+
+// Tells if the editor of `ic` gave a selection or a character to remove.
+function erased_text(e: jni.Env, ic: usize): boolean {
+  let selected = text_of(e, jni.call_object(e, ic, "getSelectedText", "(I)Ljava/lang/CharSequence;", [0 as usize]));
+  if (selected.len() > 0) {
+    let kept = call_flag(e, ic, "finishComposingText", "()Z", []);
+    return call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, "").ref, 1 as usize]);
+  }
+  let n = last_units(text_before(e, ic, ERASE_UNITS));
+  return n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [n as usize, 0 as usize]);
 }
 
 // The Window of `service`, or null.
@@ -909,6 +966,10 @@ function run(e: jni.Env, service: usize, m: handler.Command): void {
     let sent = send(e, Before(if (ic.is_null()) { "" } else { text_before(e, ic.ref, m.arg) }));
     return;
   }
+  if (m.what == ERASE) {
+    erase_one(e, service, ic);
+    return;
+  }
   if (!ic.is_null()) {
     change_field(e, ic.ref, m);
   }
@@ -1005,14 +1066,17 @@ pub function delete(ctx: usize, class_name: string, before: i32, after: i32): bo
   return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
 }
 
-// The key code of the key that removes the character before the cursor.
-pub const KEY_DELETE: i32 = 67;
+// Removes the selection of the editor, or else the whole character before
+// the cursor: an emoji of some code points goes as one. `delete` counts
+// UTF-16 code units, so it can cut such a character.
+pub function erase(ctx: usize, class_name: string): boolean {
+  return command(ctx, class_name, ERASE, 0, false, "");
+}
 
 // Sends the editor a press and a release of the key with the Android key
-// code `code`. With `KEY_DELETE` the editor removes the selection, or the
-// whole character before the cursor: an emoji of some code points goes
-// as one. `delete` counts UTF-16 code units, so it can cut such a
-// character.
+// code `code`. The editor moves its cursor or changes its text at a later
+// time, so an `ask_before` after `key` can give the text from before the
+// key.
 pub function key(ctx: usize, class_name: string, code: i32): boolean {
   return command(ctx, class_name, KEY, code, false, "");
 }
