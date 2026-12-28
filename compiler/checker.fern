@@ -22625,7 +22625,7 @@ function open_call_parts_take(e: ast.Expr, from: typeinfo.Type, to: typeinfo.Typ
   let ast.ExprCall(c) = signed_operand(e) else {
     return false;
   };
-  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+  let Some(sig) = gcall_view_sig(c, s) else {
     return false;
   };
   // open_call_shape reads each argument, so it runs only when the two types
@@ -33623,9 +33623,6 @@ function ow_fresh_arg(a: ast.Expr, ctx: OwnCtx): boolean {
     let name = ow_ident_name(a);
     return name.len() > 0 && !ow_name_bound(ctx, name) && ctx.scope.has_sig(name);
   }
-  if let ast.ExprCall(c) = a {
-    return ow_call_checked_result(c, ctx.scope);
-  }
   if (ow_ident_name(a).len() > 0 || ow_reads_a_part(a)) {
     return false;
   }
@@ -39220,24 +39217,23 @@ function ow_walk_call(c: ast.ExprCall, moved: MovedEntry[], ctx: OwnCtx): OwnWal
     immediate = true;
   }
   if (!immediate && oc.args.len() == c.args.len()) {
-    let rc = ru_borrow(c.callee, m, ctx);
-    if (ow_once_callee(c, ctx)) {
-      rc = ow_consume_arg(c.callee, m, ctx);
-    }
+    let rc = if (ow_once_callee(c, ctx)) { ow_consume_arg(c.callee, m, ctx) } else { ru_borrow(c.callee, m, ctx) };
     m = rc.moved;
     d = util.append_diags(d, rc.diags);
   }
   let stored = ow_array_update_element(c, ctx);
   let held = if (stored < 0) { ow_stored_args(c, ctx) } else { [] };
   for i in 0..oc.args.len() {
-    let ra = ru_borrow(oc.args[i], m, ctx);
-    if (i < oc.flags.len() && oc.flags[i]) {
-      ra = ow_consume_arg(oc.args[i], m, ctx);
+    // One walk of the argument: it can be a long chain of calls.
+    let ra = if (i < oc.flags.len() && oc.flags[i]) {
+      ow_consume_arg(oc.args[i], m, ctx)
     } else if (i == stored) {
-      ra = ow_store_local(oc.args[i], ru_expr(oc.args[i], m, ctx), ctx);
+      ow_store_local(oc.args[i], ru_expr(oc.args[i], m, ctx), ctx)
     } else if (held.len() > 0) {
-      ra = ow_store_local(oc.args[i], ra, ctx);
-    }
+      ow_store_local(oc.args[i], ru_borrow(oc.args[i], m, ctx), ctx)
+    } else {
+      ru_borrow(oc.args[i], m, ctx)
+    };
     m = ra.moved;
     d = util.append_diags(d, ra.diags);
     ow_mark_in_flight(moved, m, ctx);
@@ -57848,6 +57844,22 @@ function gcall_view(c: ast.ExprCall, s: Scope): ast.ExprCall {
   return ast.ExprCall { ...c, args: c.args.append(fa.obj) };
 }
 
+// The signature of the call `gcall_view(c, s)`. It looks for the method one
+// time, because the receiver can be a long chain of calls.
+function gcall_view_sig(c: ast.ExprCall, s: Scope): Option[FuncSig] {
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return gcall_sig(c, s);
+  };
+  let Some(msig) = gcall_method(fa, s) else {
+    return None;
+  };
+  let n = msig.param_type_names.len();
+  if (c.args.len() == n + 1 || c.args.len() == n && c.type_args.len() == 0) {
+    return Some(method_view_sig(msig, s));
+  }
+  return None;
+}
+
 // gcall_method is the method that fa names on an array or on a generic
 // struct or enum, or the generic method that fa names on another struct or
 // enum.
@@ -57917,7 +57929,7 @@ function gcall_result_base(e: ast.Expr, s: Scope): string {
   if (parser.is_value_block(c)) {
     return "";
   }
-  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+  let Some(sig) = gcall_view_sig(c, s) else {
     return "";
   };
   let r = sig_ret_ref(sig);
@@ -61812,7 +61824,7 @@ function lit_open_call_value(e: ast.Expr, s: Scope): boolean {
 // lit_whole_struct_call is true when a generic struct literal of literals is
 // each argument of c that binds the result type parameter of c.
 function lit_whole_struct_call(c: ast.ExprCall, s: Scope): boolean {
-  let Some(sig) = gcall_sig(gcall_view(c, s), s) else {
+  let Some(sig) = gcall_view_sig(c, s) else {
     return false;
   };
   let tp = sig.ret_type_name;

@@ -140,7 +140,7 @@ function main(): i32 {
   print("again " + mixed(__block_rows(x, w, 2, 300)));
   print("edge " + mixed(__block_rows(x, blocks(77 * 240, 1, 3u32), 2, 77)));
   print("small " + mixed(__block_rows(x, w[0:63 * 8160], 2, 63)));
-  print("nibble " + mixed(__nibble_rows(x, nibbles(301 * 240, 23u32), 2, 301)));
+  print("nibble " + mixed(__nibble_rows(x, nibbles(301 * 160, 23u32), 3, 301)));
   print("half " + mixed(__half_rows(halves(6 * 150, 5u32), halves(301 * 150, 9u32), 6, 301)));
   print("half one " + mixed(__half_rows(halves(512, 7u32), halves(300 * 512, 11u32), 1, 300)));
   print("brain " + mixed(__bf16_rows(floats(6 * 150, 25u32), halves(301 * 150, 9u32), 6, 301)));
@@ -168,7 +168,7 @@ func kernelThreadsWant(threads int) string {
 	big := kernelMixed(interp.BlockRows(x, w, 2, 300))
 	edge := kernelMixed(interp.BlockRows(x, blockCase(77*240, 1, 3), 2, 77))
 	small := kernelMixed(interp.BlockRows(x, w[:63*8160], 2, 63))
-	nibble := kernelMixed(interp.NibbleRows(x, nibbleCase(301*240, 0, 23), 2, 301))
+	nibble := kernelMixed(interp.NibbleRows(x, nibbleCase(301*160, 0, 23), 3, 301))
 	half := kernelMixed(interp.HalfRows(halfCase(6*150, 0, 5), halfCase(301*150, 0, 9), 6, 301))
 	one := kernelMixed(interp.HalfRows(halfCase(512, 0, 7), halfCase(300*512, 0, 11), 1, 300))
 	brain := kernelMixed(interp.Bf16Rows(attendCase(6*150, 25), halfCase(301*150, 0, 9), 6, 301))

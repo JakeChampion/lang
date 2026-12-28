@@ -441,6 +441,63 @@ function test_gelus(): test.TestOutcome {
   return test.assert_eq((worst < 1.0f32 && !moved).to_string() + " " + got.len().to_string() + " " + bits, "true 1302 0 100 0 0 0");
 }
 
+// The bytes of the block of the 32 values, one value at a time.
+function plain_block(v: [f32]): u8[] {
+  let most = 0.0f32;
+  for x in v {
+    if (x.abs() > most) {
+      most = x.abs();
+    }
+  }
+  let d = most / 127.0f32;
+  let inv = if (d > 0.0f32) { 1.0f32 / d } else { 0.0f32 };
+  let out = __half_of([d]);
+  for x in v {
+    let r = x * inv;
+    let size = r.abs();
+    let n = if (size >= 127.0f32) { 127 } else if (size >= 0.0f32) { (size + 0.5f32) as i32 } else { 0 };
+    out = out.append(((if (r < 0.0f32) { -n } else { n }) & 255) as u8);
+  }
+  return out;
+}
+
+// The blocks have the bytes of the plain steps for halves of a step, for
+// values of many sizes, and for values that are not numbers.
+function test_blocks_plain(): test.TestOutcome {
+  let nan = f32_from_bits(2143289344);
+  let huge = f32_from_bits(2139095040);
+  let sizes = [1.0f32, 0.003f32, 1.0e20f32, 1.0e-20f32, 1.0e-29f32, 1.0e-32f32, 1.0e-39f32, 3.0e38f32, 0.0f32, -1.0f32];
+  let all: f32[] = [];
+  for k in 0..sizes.len() {
+    for i in 0..32 {
+      let whole = if (i == 7) { 127.0f32 } else { ((i * 29 + k * 13) % 251 - 125) as f32 * 0.5f32 };
+      all = all.append(whole / 127.0f32 * sizes[k]);
+    }
+  }
+  let odd = [nan, huge, -huge, -nan];
+  for k in 0..4 {
+    for i in 0..32 {
+      all = all.append(if (i == 3 * k) { odd[k] } else { (i * 7 % 32 - 16) as f32 });
+    }
+  }
+  let want: u8[] = [];
+  for b in 0..all.len() / 32 {
+    want = want.concat(plain_block(all[32 * b:32 * b + 32]));
+  }
+  let Ok(got) = tensor.blocks_of(all) else {
+    return test.fail("blocks_of refuses the values");
+  };
+  for i in 0..want.len() {
+    if (got.len() != want.len() || got[i] != want[i]) {
+      return test.fail("the byte " + i.to_string() + " is not " + want[i].to_string());
+    }
+  }
+  // The blocks from an index leave the other bytes.
+  let part = tensor.with_blocks(__alloc_u8(104), 33, all[64:128]);
+  let same = part[32] == 0u8 && part[33] == want[68] && part[100] == want[135] && part[101] == 0u8;
+  return test.assert_eq(same.to_string(), "true");
+}
+
 // `blocks_of` gives the scale and the bytes of each block, and `at` gives
 // each value within one half step.
 function test_blocks_of(): test.TestOutcome {
@@ -747,6 +804,7 @@ function main(): i32 {
   r = r.it("the shape of a matrix of F16 values in a file", test_narrow_shape);
   r = r.it("the f32 value of an F16 value", test_half_value);
   r = r.it("blocks_of gives the scale and the bytes of each block", test_blocks_of);
+  r = r.it("blocks_of gives the bytes of the plain steps", test_blocks_plain);
   r = r.it("a matrix of blocks gives the rows of its values within the bound", test_blocks_matrix);
   r = r.it("a matrix of blocks reads each byte value and an input that is not a number", test_blocks_ends);
   r = r.it("a matrix of small blocks gives the bits of the blocks with its values", test_nibbles_matrix);

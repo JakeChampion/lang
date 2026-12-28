@@ -573,6 +573,25 @@ then did not find a function for a question that starts with "Text" and
 a number, and it called `dial_number`. With the name `send_text` it calls
 the function.
 
+A fourth record is for `change_fact` and `delete_fact` (#21450). The four
+questions are in `measure/cases.tsv`, each with two facts that the model
+knows. Each row is a run of those four questions on 2026-12-27.
+
+| Model | Seed | Correct function |
+| --- | --- | --- |
+| Qwen3-0.6B, Q8_0 | 1 | 3 of 4 |
+| Qwen3-0.6B, Q8_0 | 2 | 4 of 4 |
+| Qwen3-0.6B, Q8_0 | 3 | 4 of 4 |
+| Qwen3-1.7B, Q4_0 | 1 | 4 of 4 |
+
+In the first text for these functions, the message still told the model to
+call `save_fact` first for each thing about the person. Qwen3-0.6B then
+gave no call for "I moved from York to Leeds.", and Qwen3-1.7B saved a
+second home. The message now has one rule for a known fact and for a new
+one. The result of `save_fact` also lists the facts that the app has, so
+the model can delete one that is not true now. With no known fact, the
+prompt has the same bytes as before.
+
 The first name of the function was `remember`. Qwen3-0.6B then wrote the
 fact in a tag of that name, and not as a call. With the name `save_fact`
 it writes a call. Qwen3-1.7B saved each of the three facts.
@@ -624,10 +643,10 @@ A Q4_1 block has a scale and a least value. A Q6_K block has 256 values of
 6 bits, with a scale for each 16 values. `std/ai/gguf` reads the two
 types, and it gives the bits that the `gguf` library of `llama.cpp`
 gives. `files.load_blocks` then makes blocks of 8 bits from one part of
-the file at a time (`tensor.blocks_of`). A value moves by 1/254 of the
+the file at a time (`gguf.fill_blocks`). A value moves by 1/254 of the
 largest value of its 32 values at most, which is much less than a step
 of the file. The embedding has 311 million values, so the load of this
-file takes 2.7 s on the x86-64 container, and the Q8_0 file takes 0.6 s.
+file takes 0.9 s on the x86-64 container, and the Q8_0 file takes 0.6 s.
 
 `Qwen3-4B-Q4_0.gguf` of `unsloth/Qwen3-4B-GGUF` has the same three types.
 The file is larger than 2 GB. `files.load_blocks` reads it in parts with

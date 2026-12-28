@@ -334,6 +334,36 @@ faster, because the kernel is not the only cost. The processor reads less memory
 does the same count of multiplications, and the attention and the Fern
 code between the kernels do not change.
 
+### The kernels of 4 and 8 bits, and the load of Q4_0
+
+The record of #21449 is from 2026-12-27, on the x86-64 container with
+4 cores. "Before" and "after" are two builds that ran one after the other,
+three times each. The question is "Write three sentences about ferns.",
+and the answer stops at 48 tokens. The tokens of each answer did not
+change.
+
+| Qwen3-1.7B | Q4_0, before | Q4_0, after | Q8_0, before | Q8_0, after |
+| --- | --- | --- | --- | --- |
+| Load, the median | 2.83 s | 0.88 s | 0.79 s | 0.86 s |
+| Prompt of 19 tokens | 23.6 to 25.0 | 35.7 to 41.5 | 22.2 to 23.1 | 31.3 to 34.6 |
+| Answer | 11.1 to 11.9 | 12.1 to 12.7 | 10.1 to 10.3 | 9.9 to 11.1 |
+| Peak resident memory | 1,319 MB | 1,256 MB | 2,053 MB | 2,053 MB |
+
+The prompt and answer rows are tokens for each second. The computer had
+other work. Thus the load of the Q8_0 file differs by 0.24 s between runs
+of one build.
+
+- The load reads the values of Q6_K and of Q4_1 with lanes, and
+  `tensor.with_blocks` makes the blocks with lanes. The blocks have the
+  same bytes. A value takes 1.1 ns, and it took 6.4 ns.
+
+- The two kernels on x86-64 stored the scales of 4 blocks as 4 values of 2
+  bytes and loaded them as 8 bytes. That load waited for each store. The
+  kernels now collect the scales in a register.
+
+- `__nibble_rows` changes a row of the matrix to bytes one time for all
+  the rows of the input, on x86-64 and arm64.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
@@ -471,34 +501,37 @@ This is one run, so the times are not medians.
 The record of 2026-12-27 is from the job `record` of the workflow
 `ai-checkpoints.yml`. The job runs `scripts/ai-checkpoints record` on an
 arm64 computer and on an x86-64 computer of GitHub. Each computer has
-4 cores and 16 GB of RAM. The x86-64 computer has an Intel Xeon 6975P-C. The
-record of the arm64 computer does not name its processor.
+4 cores and 16 GB of RAM. The arm64 computer has a Neoverse N2, and the
+x86-64 computer has an AMD EPYC 9V45.
 
-The code is the commit `64e751dc`. Each cell is the median of five runs. The
+The code is the commit `54b07a84`. Each cell is the median of five runs. The
 summary of the job has the full records.
 
 | Model | Weights | Load arm64 | Load x86-64 | Prompt arm64 | Prompt x86-64 | Answer arm64 | Answer x86-64 | Peak memory |
 |---|---|---|---|---|---|---|---|---|
-| SmolLM2-360M-Instruct | BF16 | 156 ms | 197 ms | 25.7 | 28.2 | 20.1 | 9.6 | 787 MB |
-| Qwen3-0.6B | BF16 | 294 ms | 422 ms | 17.1 | 19.4 | 12.1 | 5.6 | 1,430 MB |
-| Qwen3-0.6B | Q8_0 | 191 ms | 261 ms | 113.7 | 66.2 | 50.4 | 30.2 | 771 MB |
-| Qwen3-1.7B | Q8_0 | 307 ms | 531 ms | 42.2 | 23.4 | 21.5 | 11.6 | 2,053 MB |
-| Qwen3-1.7B | Q4_0 | 2,710 ms | 2,615 ms | 35.5 | 25.2 | 23.6 | 13.3 | 1,319 MB |
-| Qwen3-4B | Q4_0 | 3,764 ms | 3,753 ms | 14.4 | 10.2 | 10.7 | 6.0 | 2,704 MB |
+| SmolLM2-360M-Instruct | BF16 | 158 ms | 116 ms | 25.5 | 38.1 | 20.5 | 33.1 | 787 MB |
+| Qwen3-0.6B | BF16 | 322 ms | 242 ms | 16.9 | 26.8 | 12.3 | 19.2 | 1,430 MB |
+| Qwen3-0.6B | Q8_0 | 220 ms | 185 ms | 123.3 | 125.0 | 48.9 | 48.5 | 771 MB |
+| Qwen3-1.7B | Q8_0 | 330 ms | 288 ms | 44.2 | 43.5 | 21.0 | 19.5 | 2,053 MB |
+| Qwen3-1.7B | Q4_0 | 854 ms | 485 ms | 45.0 | 52.9 | 23.7 | 26.9 | 1,256 MB |
+| Qwen3-4B | Q4_0 | 1,267 ms | 723 ms | 18.0 | 21.4 | 10.9 | 12.4 | 2,669 MB |
 
 The prompt and answer columns are tokens for each second. The prompt has
 36 tokens for SmolLM2 and 19 tokens for the Qwen3 models. The answer has
 32 tokens for SmolLM2 and 48 tokens for the Qwen3 models. The peak memory
-is the same on the two computers to 1 MB.
+is the same on the two computers to 3 MB.
 
-The answer on the arm64 computer is 1.7 to 2.2 times as fast as on the
-x86-64 computer for each model. For Qwen3-1.7B on arm64, weights of 4 bits
-make the prompt slower than weights of 8 bits: 35.5 against 42.2. They make
-the answer faster: 23.6 against 21.5.
+The commit `64e751dc` is before the kernels and the load of #21449. Its
+record on the arm64 computer had these figures for the Q4_0 file of
+Qwen3-1.7B: a load of 2,710 ms, 35.5 for the prompt, and 23.6 for the
+answer. Weights of 4 bits do not make the prompt slower than weights of
+8 bits now.
 
-Moonshine reads the 10.4 s of `1.flac`. Its real-time factor is 0.043 on
-the arm64 computer and 0.064 on the x86-64 computer. The peak memory is
-about 164 MB.
+Moonshine reads the 10.4 s of `1.flac`. Its real-time factor is 0.051 on
+the arm64 computer and 0.048 on the x86-64 computer. The peak memory is
+about 164 MB. The decoder took 346 ms on arm64, and the record of
+`64e751dc` had 263 ms. The cause is not known. The inner loops did not get
+longer, and the new program takes less time in qemu.
 
 ### A phone
 

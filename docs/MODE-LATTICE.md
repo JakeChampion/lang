@@ -154,7 +154,8 @@ hold a handle stays owned, so the handle moves once (E050). Consuming
 (`own self`) and `dyn`-trait methods move their receiver. An argument
 in an `own` position must be provably owned: a fresh construction,
 another `own` parameter, a result of a callee whose pointer parameters
-are all `own`, a struct literal whose field values are owned or hold
+are all `own`, a call that takes only fresh values into its result, at
+each depth of a nested call, a struct literal whose field values are owned or hold
 no handle and whose base is owned or keeps only fields that hold no
 handle (`ow_struct_lit_owned`), a variant construction or an array,
 tuple or map literal whose parts are owned or hold no handle

@@ -1,0 +1,29 @@
+// The time to check a chain of method calls does not double with each
+// call. With that defect, neither of these two chains ends.
+struct Handle { fd: i32 }
+
+function (own h: Handle) close(): void {}
+
+struct Sum { h: Handle, n: i32 }
+
+function start(): Sum {
+  return Sum { h: Handle { fd: 0 }, n: 0 };
+}
+
+function (own s: Sum) add(n: i32): Sum {
+  return Sum { ...s, n: s.n + n };
+}
+
+function (s: Sum) same(n: i32): Sum {
+  return s;
+}
+
+function (own s: Sum) total(): i32 {
+  return s.n;
+}
+
+function main(): void {
+  print(start().add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).add(1).total());
+  let s = start().same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1).same(1);
+  print(s.n);
+}

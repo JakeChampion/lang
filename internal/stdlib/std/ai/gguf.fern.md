@@ -14,7 +14,7 @@ A Q6_K tensor has blocks of 210 bytes for 256 values: 128 bytes of low halves, 6
 
 `tensors` keeps a matrix of Q8_0 or of Q4_0 in the type of the file: `tensor.Tensor.blocks` or `tensor.Tensor.nibbles` has its bytes. A matrix of Q8_0 uses 8.5 bits for each value, and a matrix of Q4_0 uses 4.5 bits. `Entry.keeps_blocks` tells these from the other tensors.
 
-A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits: `tensors` reads its values and makes the blocks with `tensor.blocks_of`. The new step of a block is its largest absolute value divided by 127. Thus a value moves by half of that step at most, which is 1/254 of the largest value of its 32 values. `Entry.makes_blocks` tells these tensors. Each other tensor has its values in `data`.
+A matrix of Q4_1 or of Q6_K becomes blocks of 8 bits: `tensors` reads its values and makes the blocks with `fill_blocks`. The new step of a block is its largest absolute value divided by 127. Thus a value moves by half of that step at most, which is 1/254 of the largest value of its 32 values. `Entry.makes_blocks` tells these tensors. Each other tensor has its values in `data`.
 
 The file gives the extents of a tensor with the last extent first. `Entry.shape` has them in row-major order, as the tensors of `std/ai/safetensors` have them.
 
@@ -619,27 +619,54 @@ function half_at(bytes: [u8], at: i32): f32 {
   return tensor.half_value(bytes[at] as i32 | bytes[at + 1] as i32 << 8);
 }
 
+// The signed byte at the index `at` of `bytes`.
+function signed_at(bytes: [u8], at: i32): i32 {
+  return (bytes[at] as i32 ^ 128) - 128;
+}
+
+// 1.5 times 2 to the power 23, and its bits. The sum of the bits with a
+// small whole number is the bits of the sum.
+const LARGE: f32 = 12582912.0f32;
+
+const LARGE_BITS: u32 = 1262485504u32;
+
+// `out` with 16 values from the index `to`: `scale` times the number of
+// each lane of `n` less a number `m`. Each lane of `bits` is `LARGE_BITS`
+// less `m`, and each lane of `whole` is `LARGE`.
+@inline
+function with_scaled(own out: f32[], to: i32, n: u8x16, scale: f32, bits: u32x4, whole: f32x4): f32[] {
+  let by = __f32x4_splat(scale);
+  let low = __u8x16_widen_lo(n);
+  let high = __u8x16_widen_hi(n);
+  out = __f32x4_with(out, to, by * (__f32x4_from_bits(__u16x8_widen_lo(low) + bits) - whole));
+  out = __f32x4_with(out, to + 4, by * (__f32x4_from_bits(__u16x8_widen_hi(low) + bits) - whole));
+  out = __f32x4_with(out, to + 8, by * (__f32x4_from_bits(__u16x8_widen_lo(high) + bits) - whole));
+  return __f32x4_with(out, to + 12, by * (__f32x4_from_bits(__u16x8_widen_hi(high) + bits) - whole));
+}
+
 // `out` with the 32 values of the Q4_0 block at `from`, from the index
 // `to`.
 function fill_four(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   let scale = half_at(bytes, from);
-  for i in 0..16 {
-    let both = bytes[from + 2 + i] as i32;
-    out = out.with(to + i, scale * (((both & 15) - 8) as f32));
-    out = out.with(to + 16 + i, scale * (((both >> 4) - 8) as f32));
-  }
-  return out;
+  let both = __u8x16_load_view(bytes, from + 2);
+  let bits = __u32x4_splat(LARGE_BITS - 8u32);
+  let whole = __f32x4_splat(LARGE);
+  out = with_scaled(out, to, __u8x16_and(both, __u8x16_splat(15u8)), scale, bits, whole);
+  return with_scaled(out, to + 16, __u8x16_shr(both, 4), scale, bits, whole);
 }
 
 // `out` with the 32 values of the Q4_1 block at `from`, from the index
 // `to`.
 function fill_least(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   let scale = half_at(bytes, from);
-  let least = half_at(bytes, from + 2);
-  for i in 0..16 {
-    let both = bytes[from + 4 + i] as i32;
-    out = out.with(to + i, scale * ((both & 15) as f32) + least);
-    out = out.with(to + 16 + i, scale * ((both >> 4) as f32) + least);
+  let least = __f32x4_splat(half_at(bytes, from + 2));
+  let both = __u8x16_load_view(bytes, from + 4);
+  let bits = __u32x4_splat(LARGE_BITS);
+  let whole = __f32x4_splat(LARGE);
+  out = with_scaled(out, to, __u8x16_and(both, __u8x16_splat(15u8)), scale, bits, whole);
+  out = with_scaled(out, to + 16, __u8x16_shr(both, 4), scale, bits, whole);
+  for k in 0..8 {
+    out = __f32x4_with(out, to + 4 * k, __f32x4_load(out, to + 4 * k) + least);
   }
   return out;
 }
@@ -651,20 +678,28 @@ function fill_least(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
 // pairs. The scale of 16 values is a signed byte.
 function fill_six(own out: f32[], to: i32, bytes: [u8], from: i32): f32[] {
   let d = half_at(bytes, from + 208);
-  for half in 0..2 {
-    let low = from + 64 * half;
-    let high = from + 128 + 32 * half;
-    let scales = from + 192 + 8 * half;
-    for l in 0..32 {
-      let pairs = bytes[high + l] as i32;
-      for g in 0..4 {
-        let both = bytes[low + l + 32 * (g % 2)] as i32;
-        let four = if (g < 2) { both & 15 } else { both >> 4 };
-        let six = (four | (pairs >> 2 * g & 3) << 4) - 32;
-        let scale = (bytes[scales + l / 16 + 2 * g] as i32 ^ 128) - 128;
-        out = out.with(to + 128 * half + 32 * g + l, d * (scale as f32) * (six as f32));
-      }
-    }
+  let four = __u8x16_splat(15u8);
+  let two = __u8x16_splat(48u8);
+  let bits = __u32x4_splat(LARGE_BITS - 32u32);
+  let whole = __f32x4_splat(LARGE);
+  // Each step makes 16 values of each group of a half.
+  for k in 0..4 {
+    let half = k >> 1;
+    let odd = k & 1;
+    let start = to + 128 * half + 16 * odd;
+    let scales = from + 192 + 8 * half + odd;
+    let low = from + 64 * half + 16 * odd;
+    let a = __u8x16_load_view(bytes, low);
+    let b = __u8x16_load_view(bytes, low + 32);
+    let pairs = __u8x16_load_view(bytes, from + 128 + 16 * k);
+    let sa = d * (signed_at(bytes, scales) as f32);
+    let sb = d * (signed_at(bytes, scales + 2) as f32);
+    let sc = d * (signed_at(bytes, scales + 4) as f32);
+    let sd = d * (signed_at(bytes, scales + 6) as f32);
+    out = with_scaled(out, start, __u8x16_or(__u8x16_and(a, four), __u8x16_and(__u8x16_shl(pairs, 4), two)), sa, bits, whole);
+    out = with_scaled(out, start + 32, __u8x16_or(__u8x16_and(b, four), __u8x16_and(__u8x16_shl(pairs, 2), two)), sb, bits, whole);
+    out = with_scaled(out, start + 64, __u8x16_or(__u8x16_shr(a, 4), __u8x16_and(pairs, two)), sc, bits, whole);
+    out = with_scaled(out, start + 96, __u8x16_or(__u8x16_shr(b, 4), __u8x16_and(__u8x16_shr(pairs, 2), two)), sd, bits, whole);
   }
   return out;
 }
@@ -686,7 +721,7 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kin
         let from = at + 34 * b;
         let scale = half_at(bytes, from);
         for i in 0..32 {
-          out = out.with(to + 32 * b + i, scale * (((bytes[from + 2 + i] as i32 ^ 128) - 128) as f32));
+          out = out.with(to + 32 * b + i, scale * (signed_at(bytes, from + 2 + i) as f32));
         }
       }
       return out;
@@ -712,18 +747,28 @@ pub function fill(own out: f32[], to: i32, bytes: [u8], at: i32, count: i32, kin
   }
 }
 
-// The blocks of 8 bits for `count` values of the type `kind` that start
-// at the index `at` of `bytes`. `count` is a multiple of 32 and of the
-// values of a block of the type.
-pub function blocks_from(bytes: [u8], at: i32, count: i32, kind: Kind): Result[u8[], Error] {
-  match (tensor.blocks_of(fill(__alloc_f32(count), 0, bytes, at, count, kind))) {
-    Ok(blocks) => {
-      return Ok(blocks);
-    },
-    Err(_) => {
-      return Err(Bad("number of values"));
-    }
+// The values that `fill_blocks` has in memory at one time. The array is
+// smaller than the cache of a processor.
+const AT_ONCE: i32 = 8192;
+
+// The number of bytes of the blocks of 8 bits for the matrix of the entry.
+pub function (e: Entry) made_size(): i64 {
+  return e.count as i64 / 32i64 * 34i64;
+}
+
+// `out` with the blocks of 8 bits of `count` values from the index `to`:
+// the values of the type `kind` that start at the index `at` of `bytes`.
+// `count` is a multiple of 32 and of the values of a block of the type.
+pub function fill_blocks(own out: u8[], to: i32, bytes: [u8], at: i32, count: i32, kind: Kind): u8[] {
+  let values = __alloc_f32(count.min(AT_ONCE));
+  let done = 0;
+  while (done < count) {
+    let some = (count - done).min(AT_ONCE);
+    values = fill(values, 0, bytes, at + kind.size(done), some, kind);
+    out = tensor.with_blocks(out, to + done / 32 * 34, values[0:some]);
+    done += some;
   }
+  return out;
 }
 
 // All the tensors of the file `bytes`, with the names of the file.
@@ -736,7 +781,7 @@ pub function tensors(bytes: [u8]): Result[safetensors.Tensors, Error] {
       let blocks: u8[] = [];
       all = all.append(e.kept(blocks.concat(bytes[start:start + e.size() as i32])));
     } else if (e.makes_blocks()) {
-      all = all.append(tensor.of_blocks(e.shape, blocks_from(bytes, start, e.count, e.kind)?));
+      all = all.append(tensor.of_blocks(e.shape, fill_blocks(__alloc_u8(e.made_size() as i32), 0, bytes, start, e.count, e.kind)));
     } else {
       all = all.append(tensor.of(e.shape, fill(__alloc_f32(e.count), 0, bytes, start, e.count, e.kind)));
     }
