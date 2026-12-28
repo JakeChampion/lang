@@ -53,6 +53,18 @@ size of the text, from 80% to 200%. `Contents` shows the table of
 contents, and a touch of an entry opens that part of the book. The back
 key closes the table of contents or the bar, and then the app.
 
+An accessibility service, such as TalkBack, reads the text of the page,
+one paragraph at a time. Below the text, it finds the name of the part
+of the book with the number of the page. Two buttons there turn the
+page. The buttons of the bar and the entries of the table of contents
+have names also.
+
+`Read` in the bar starts a voice that reads the book from the top of
+the page. The paragraph that the voice reads has a colour behind it. The
+voice turns the pages, and it stops at the end of the book. `Stop` in
+the bar stops it. The button shows only when the device has a speech
+engine. The voice reads in the language of the device.
+
 The app has dark paper when the system uses the dark theme. Text with a
 dark colour then shows in the light ink of the app.
 
@@ -85,6 +97,12 @@ has the place of the reader.
 `mark` and `at_mark` save and restore a place, and `at_entry` goes to an
 entry of the table of contents.
 
+The text shows in the fonts of the book. An `@font-face` rule of a
+style sheet names a font file of the book: an OpenType font, or a WOFF
+file or a WOFF2 file of one. The reader reads a font file one time, when
+the first document that names it opens. Text with a different family
+shows in the serif, sans-serif and monospace fonts of the system.
+
 ```fern
 import "./book";
 
@@ -102,12 +120,13 @@ an emulator.
 
 ## What it does not have
 
-- The fonts of a book. The app uses the serif, sans-serif and monospace
-  fonts of the system.
+- The `unicode-range` of a font of a book, and a font with more than
+  one weight in one file.
 - The patterns for hyphens of languages other than English.
 - A search of the text, bookmarks, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.
-- The accessibility tree, and a voice that reads the book.
+- A mark for the sentence that the voice reads, and a voice in the
+  language of the book.
 - PDF files.

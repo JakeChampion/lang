@@ -95,7 +95,7 @@ profile/x86-64-linux/array_append.safe.bytes	6048
 profile/x86-64-linux/array_append.safe.emit	1304
 profile/x86-64-linux/array_append.safe.ir	8005589
 profile/x86-64-linux/call_overhead.diagnostic.bytes	10504
-profile/x86-64-linux/call_overhead.diagnostic.emit	1013
+profile/x86-64-linux/call_overhead.diagnostic.emit	1028
 profile/x86-64-linux/call_overhead.diagnostic.ir	7913366
 profile/x86-64-linux/call_overhead.hardened.bytes	2944
 profile/x86-64-linux/call_overhead.hardened.emit	454
@@ -155,7 +155,7 @@ profile/x86-64-linux/http_hello.safe.bytes	82384
 profile/x86-64-linux/http_hello.safe.emit	18866
 profile/x86-64-linux/http_hello.safe.ir	19804352
 profile/x86-64-linux/int_loop.diagnostic.bytes	9816
-profile/x86-64-linux/int_loop.diagnostic.emit	930
+profile/x86-64-linux/int_loop.diagnostic.emit	945
 profile/x86-64-linux/int_loop.diagnostic.ir	12000230
 profile/x86-64-linux/int_loop.hardened.bytes	2752
 profile/x86-64-linux/int_loop.hardened.emit	382
@@ -179,7 +179,7 @@ profile/x86-64-linux/map_string.safe.bytes	28000
 profile/x86-64-linux/map_string.safe.emit	6501
 profile/x86-64-linux/map_string.safe.ir	43066020	2
 profile/x86-64-linux/startup.diagnostic.bytes	9272
-profile/x86-64-linux/startup.diagnostic.emit	905
+profile/x86-64-linux/startup.diagnostic.emit	920
 profile/x86-64-linux/startup.diagnostic.ir	213
 profile/x86-64-linux/startup.hardened.bytes	2592
 profile/x86-64-linux/startup.hardened.emit	361

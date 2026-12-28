@@ -224,6 +224,11 @@ function small(first: string, second: string): u8[] {
 // A book with the metadata `metadata`, and with the documents `first` and
 // `second` in its spine.
 function packed(metadata: string, first: string, second: string): u8[] {
+  return packed_with(metadata, first, second, []);
+}
+
+// Such a book with the files `more` in its archive also.
+function packed_with(metadata: string, first: string, second: string, more: zip.File[]): u8[] {
   let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">" + metadata + "<manifest>"
     + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"b\" href=\"b.xhtml\" media-type=\"application/xhtml+xml\"/>"
     + "<item id=\"n\" href=\"n.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>"
@@ -236,7 +241,7 @@ function packed(metadata: string, first: string, second: string): u8[] {
     file("b.xhtml", second),
     file("n.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>A note</p></body></html>"),
   ];
-  return zip.write(files).unwrap_or([]);
+  return zip.write(files.concat(more)).unwrap_or([]);
 }
 
 const GOOD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>p { text-align: center }</style><link rel=\"alternate stylesheet\" href=\"no.css\"/><link rel=\"stylesheet\" href=\"absent.css\"/></head><body><p>Text</p></body></html>";
@@ -338,6 +343,159 @@ function test_hyphens(): test.TestOutcome {
   ]);
 }
 
+function b32(own out: u8[], v: i32): u8[] {
+  return out.append((v >> 24 & 255) as u8).append((v >> 16 & 255) as u8).append((v >> 8 & 255) as u8).append((v & 255) as u8);
+}
+
+function r32(b: u8[], at: i32): i32 {
+  return b[at] as i32 << 24 | b[at + 1] as i32 << 16 | b[at + 2] as i32 << 8 | b[at + 3] as i32;
+}
+
+// A WOFF file with the tables of the OpenType font `font`. The tables
+// are not compressed.
+function woff_of(font: u8[]): u8[] {
+  let count = font[4] as i32 << 8 | font[5] as i32;
+  let directory: u8[] = [];
+  let tables: u8[] = [];
+  let first = 44 + count * 20;
+  let size = 12 + count * 16;
+  for k in 0..count {
+    let entry = 12 + k * 16;
+    let from = r32(font, entry + 8);
+    let length = r32(font, entry + 12);
+    directory = b32(b32(b32(b32(b32(directory, r32(font, entry)), first + tables.len()), length), length), r32(font, entry + 4));
+    for i in 0..length {
+      tables = tables.append(font[from + i]);
+    }
+    while (tables.len() % 4 != 0) {
+      tables = tables.append(0u8);
+    }
+    size += (length + 3) / 4 * 4;
+  }
+  let head = b32(b32(b32([0x77u8, 0x4fu8, 0x46u8, 0x46u8], r32(font, 0)), first + tables.len()), count << 16);
+  head = b32(b32(head, size), 0x00010000);
+  for k in 0..5 {
+    head = b32(head, 0);
+  }
+  return head.concat(directory).concat(tables);
+}
+
+const FACES: string = "@font-face { font-family: \"Book Face\"; src: url(../fonts/gone.woff2) format(\"woff2\"), url(../fonts/bad.ttf), url(../fonts/b.woff) format(\"woff\") }"
+  + "@font-face { font-family: Plain Face; font-weight: 700; src: local(Nothing), url('../fonts/b.ttf') }"
+  + "@font-face { font-family: \"No Face\"; src: url(../fonts/bad.ttf) }"
+  + "@font-face { font-family: \"Out Face\"; src: url(https://example.com/b.ttf), url(../../b.ttf) }"
+  + "p { margin: 0; font-family: \"Book Face\" } .b { font-family: \"Plain Face\"; font-weight: 700 } .c { font-family: \"No Face\" }";
+
+const FACE_TEXT: string = "<head><link rel=\"stylesheet\" href=\"css/book.css\"/></head><body><p>Wide words</p><p class=\"b\">Wide words</p><p class=\"c\">Wide words</p></body></html>";
+
+const INLINE: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>@font-face { font-family: \"Book Face\"; src: url(fonts/b.ttf) } @font-face { font-family: \"Here Face\"; font-style: italic; src: url(fonts/b.ttf) }</style></head><body><p>Text</p></body></html>";
+
+// The families of the fonts of `r` after the first `skip` fonts, each
+// with its weight and with "i" for an italic font.
+function faces_after(r: book.Reading, skip: i32): string {
+  let out = "";
+  for k in skip..r.fonts.families.len() {
+    out += r.fonts.families[k] + " " + r.fonts.weights[k].to_string() + (if (r.fonts.italics[k]) { "i" } else { "" }) + "|";
+  }
+  return out;
+}
+
+// The widths of the first three rows of the chapter of `r`.
+function widths(r: book.Reading): string {
+  let p = r.chapter.pages;
+  return f"{p.row(0).width} {p.row(1).width} {p.row(2).width}";
+}
+
+// The text of a book shows in the fonts that the style of the book
+// names: an OpenType file and a WOFF file. A file that is not a font and
+// a file that is not in the book give no font. The bold font of the app
+// is the bold font of the book. Thus the row of the class `b` has one
+// width in the two books.
+function test_fonts(): test.TestOutcome {
+  let bold = read_file_bytes(font_dir() + "/Roboto-Bold.ttf").unwrap_or([]);
+  let first = "<html xmlns=\"http://www.w3.org/1999/xhtml\">" + FACE_TEXT;
+  let more = [file("css/book.css", FACES), zip.File { name: "fonts/b.woff", data: woff_of(bold) }, zip.File { name: "fonts/b.ttf", data: bold }, file("fonts/bad.ttf", "not a font")];
+  let Ok(r) = book.open(packed_with(ENGLISH, first, INLINE, more), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let Ok(plain) = book.open(packed_with(ENGLISH, first, INLINE, [file("css/book.css", FACES)]), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let base = fonts().families.len();
+  let w = widths(r);
+  let rows = r.chapter.pages;
+  let fallback = rows.row(2).width;
+  let next = r.next();
+  return all_of([
+    test.assert_true(book.font_of(woff_of(bold)).is_some()),
+    test.assert_true(book.font_of(bold).is_some()),
+    test.assert_true(book.font_of("not a font".bytes()).is_none()),
+    test.assert_eq(faces_after(r, base), "book face 400|plain face 700|"),
+    test.assert_eq(faces_after(plain, base), ""),
+    test.assert_eq(rows.row(0).width, rows.row(1).width),
+    test.assert_gt(rows.row(0).width, fallback),
+    test.assert_eq(widths(plain), f"{fallback} {rows.row(1).width} {fallback}"),
+    test.assert_eq(faces_after(next, base), "book face 400|plain face 700|here face 400i|"),
+    test.assert_eq(faces_after(next.previous(), base), "book face 400|plain face 700|here face 400i|"),
+    test.assert_eq(widths(next.previous().resized(book.View { width: 300.0, height: 640.0 })), w),
+  ]);
+}
+
+// The text of each passage of the page that shows.
+function texts(r: book.Reading): string {
+  let out = "";
+  for p in r.passages() {
+    out += p.text + "|";
+  }
+  return out;
+}
+
+// The count of the widths from 200 to 400 at which the passages of the
+// first page of the book `bytes` are not `want`.
+function wrong_passages(bytes: u8[], fs: page.Fonts, want: string): i32 {
+  let n = 0;
+  for k in 0..11 {
+    let Ok(r) = book.open(bytes, fs, book.View { width: (200 + k * 20) as f64, height: 4000.0 }) else {
+      return -1;
+    };
+    n += if (texts(r) == want) { 0 } else { 1 };
+  }
+  return n;
+}
+
+// True when each passage is in a column of `width`, below the passage
+// before it.
+function in_order(ps: book.Passage[], width: f64): boolean {
+  let top = 0.0;
+  for p in ps {
+    if (p.x < 0.0 || p.x + p.width > width + 0.5 || p.y < top || p.height <= 0.0) {
+      return false;
+    }
+    top = p.y + p.height;
+  }
+  return true;
+}
+
+// A page gives the text of each block as one passage. A word that a
+// hyphen breaks is one word.
+function test_passages(): test.TestOutcome {
+  let Ok(short) = book.open(packed(ENGLISH, document("", "<h2>Head</h2><p>one <b>two</b></p><hr/><p>three<br/>four</p><p></p>"), GOOD), fonts(), PHONE) else {
+    return test.fail("no book");
+  };
+  let fs = fonts().hyphenated("en", en_us.patterns());
+  let plain = LONG_WORDS.replace("<p>", "").replace("</p>", "") + "|";
+  let first = opened().passages();
+  return all_of([
+    test.assert_eq(texts(short), "Head|one two|three four|"),
+    test.assert_true(in_order(short.passages(), 360.0)),
+    test.assert_eq(wrong_passages(packed(ENGLISH, document("", LONG_WORDS), GOOD), fs, plain), 0),
+    test.assert_gt(first.len(), 3),
+    test.assert_eq(first[0].text, "The keeper"),
+    test.assert_true(in_order(first, 360.0)),
+    test.assert_neq(texts(opened().next()), texts(opened())),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read book");
   r = r.it("the first page of a book", test_open);
@@ -345,6 +503,8 @@ function main(): i32 {
   r = r.it("a new size of the page", test_sizes);
   r = r.it("the table of contents", test_contents);
   r = r.it("the links of a page", test_links);
+  r = r.it("the passages of a page", test_passages);
+  r = r.it("the fonts of a book", test_fonts);
   r = r.it("a place in the book", test_marks);
   r = r.it("the pictures of a chapter", test_pictures);
   r = r.it("documents that the app cannot read", test_faults);

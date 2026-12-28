@@ -290,6 +290,7 @@ a_use_settles_a_struct_literal_part_of_a_generic_call 0
 a_use_settles_a_variant_literal_of_a_value_if_or_an_array 0
 a_use_widens_the_literal_part_of_an_array_of_struct_literals 0
 a_value_branch_of_literals_follows_a_generic_call    0
+a_value_if_let_of_owned_arms_is_owned                0
 a_value_if_of_literals_takes_the_type_of_its_first_use 0
 a_value_if_of_literals_takes_the_typed_operand 0
 a_value_if_of_literals_takes_the_typed_value_beside_it 0

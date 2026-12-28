@@ -7,6 +7,7 @@ It installs the APK, which fern -apk wrote, and starts its activity. The
 app writes a line to logcat with the tag "fern" for each change of the
 page, of the size of the text and of the problem that it shows. The check
 requires the first page of the book of the app and its text on the screen.
+It reads the text of the page from the accessibility layer.
 It turns the pages with touches, with a key and with the volume keys. It
 opens a part of the book from the table of contents, and makes the text
 larger. It closes the app with the back key, and requires the same place
@@ -16,6 +17,7 @@ in logcat. OUT_DIR gets the frames and logcat.
 """
 
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -84,6 +86,29 @@ def start():
     adb("shell", "am", "start", "-W", "-n", ACTIVITY)
 
 
+def check_access(out, width, height):
+    """An accessibility service reads the page: uiautomator dumps the
+    window through the accessibility layer. The dump has the heading of
+    the first page as text in the window, and the item that turns to the
+    next page as a button."""
+    adb("shell", "uiautomator", "dump", "/sdcard/read-ui.xml", check=False)
+    dump = adb("shell", "cat", "/sdcard/read-ui.xml", check=False)
+    Path(out, "ui.xml").write_text(dump)
+    heading = re.search(r'<node [^>]*text="The keeper"[^>]*package="dev\.fern\.read"[^>]*', dump)
+    if not heading:
+        fail("the accessibility layer does not have the heading of the first page")
+        return
+    box = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', heading.group(0))
+    if not box:
+        fail("the heading has no box in the accessibility layer")
+        return
+    left, top, right, bottom = (int(v) for v in box.groups())
+    if not (0 <= left < right <= width and 0 <= top < bottom <= height / 2):
+        fail(f"the heading has the box {left},{top} {right},{bottom}, want a box in the top half of the screen")
+    if not re.search(r'<node [^>]*text="Next page"[^>]*package="dev\.fern\.read"[^>]*clickable="true"', dump):
+        fail("the accessibility layer has no button for the next page")
+
+
 def entry(width, height, at, k):
     """Shows the bar with a touch of the middle of the page, then the table
     of contents with its button, and touches the entry `k`."""
@@ -112,6 +137,7 @@ def main(apk, out):
     at = places()
     if at is None:
         finish(out)
+    check_access(out, width, height)
 
     first = last_page()
     turned = after("a touch of the right side", lambda: tap(width * 0.9, height / 2))
