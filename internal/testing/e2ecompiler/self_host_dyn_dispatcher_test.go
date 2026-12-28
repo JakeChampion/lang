@@ -132,3 +132,107 @@ func TestSelfHostDynCallTestsGrowLinearly(t *testing.T) {
 		t.Errorf("20 types add %d branches and 80 types add %d: the code grows faster than the count", short-none, long-none)
 	}
 }
+
+// A call with many struct arms finds the arm by the shape tag, and tests the
+// arms of enums and primitives after that. `inline` sets one call site, which
+// keeps the arms at the call. `gap` is the number of structs with no arm
+// between two arms: a large gap makes a search in place of a table.
+func dynMixedReceivers(structs, gap int, inline bool) (string, string) {
+	var b, want strings.Builder
+	b.WriteString("import \"std/i32\";\ntrait N { function (self: Self) at(k: i32): string; }\n")
+	b.WriteString("enum Flat { FA, FB }\nimpl N for Flat { function (self: Flat) at(k: i32): string { return match (self) { FA => \"fa\", FB => \"fb\" } + k.to_string(); } }\n")
+	b.WriteString("enum Full { Text(string), Pair(i32, i32) }\nimpl N for Full { function (self: Full) at(k: i32): string { return match (self) { Text(t) => t, Pair(a, c) => (a + c).to_string() } + k.to_string(); } }\n")
+	b.WriteString("impl N for i32 { function (self: i32) at(k: i32): string { return (self * k).to_string(); } }\n")
+	b.WriteString("impl N for string { function (self: string) at(k: i32): string { return self + k.to_string(); } }\n")
+	for i := range structs {
+		for g := range gap {
+			fmt.Fprintf(&b, "struct G%[1]d_%[2]d { s: string }\nfunction g%[1]d_%[2]d(): i32 { return G%[1]d_%[2]d { s: \"g\" }.s.len(); }\n", i, g)
+		}
+		fmt.Fprintf(&b, "struct S%[1]d { s: string }\nimpl N for S%[1]d { function (self: S%[1]d) at(k: i32): string { return self.s + \"/%[1]d/\" + k.to_string(); } }\n", i)
+	}
+	b.WriteString("function main(): i32 {\n  let all: (dyn N)[] = [];\n  all = all.append(FA);\n  all = all.append(7);\n  all = all.append(Text(\"t\"));\n")
+	want.WriteString("fa3\n21\nt3\n")
+	for i := range structs {
+		fmt.Fprintf(&b, "  all = all.append(S%[1]d { s: \"s\" + %[1]d.to_string() });\n", i)
+		fmt.Fprintf(&want, "s%[1]d/%[1]d/3\n", i)
+	}
+	b.WriteString("  all = all.append(Pair(4, 5));\n  all = all.append(\"w\");\n  all = all.append(FB);\n")
+	want.WriteString("93\nw3\nfb3\n")
+	b.WriteString("  for v in all { print(v.at(3)); }\n")
+	if !inline {
+		b.WriteString("  print(all[1].at(5));\n")
+		want.WriteString("35\n")
+	}
+	b.WriteString("  let t = 0;\n")
+	for i := range structs {
+		for g := range gap {
+			fmt.Fprintf(&b, "  t += g%d_%d();\n", i, g)
+		}
+	}
+	b.WriteString("  print(t);\n  return 0;\n}\n")
+	fmt.Fprintf(&want, "%d\n", structs*gap)
+	return b.String(), want.String()
+}
+
+func TestSelfHostDynSearchKeepsEachReceiver(t *testing.T) {
+	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, e2eharness.TargetWasm32Wasi} {
+		for _, structs := range []int{4, 5, 30} {
+			for _, gap := range []int{0, 1, 4} {
+				for _, inline := range []bool{true, false} {
+					t.Run(fmt.Sprintf("%s/%d/gap=%d/inline=%v", target, structs, gap, inline), func(t *testing.T) {
+						t.Parallel()
+						src, want := dynMixedReceivers(structs, gap, inline)
+						stdout, stderr := runLeakChecked(t, target, src)
+						if stdout != want {
+							t.Errorf("stdout is %q, want %q", stdout, want)
+						}
+						if !strings.Contains(stderr, "live_bytes=0") {
+							t.Errorf("the program leaks:\n%s", stderr)
+						}
+					})
+				}
+			}
+		}
+	}
+}
+
+// One dyn call has the same number of tests for each count of struct types.
+func TestSelfHostDynCallHasOneTable(t *testing.T) {
+	cli := e2eharness.SelfHostCLI(t)
+	stdlib := e2eharness.SelfHostStdlibRoot(t)
+	tests := func(types int) int {
+		var b strings.Builder
+		b.WriteString("trait Shape { function (self: Self) size(): i32; }\n")
+		for i := range types {
+			fmt.Fprintf(&b, "struct S%[1]d { v: i32 }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return self.v * %[1]d; } }\n", i)
+		}
+		b.WriteString("@noinline\nfunction g(v: dyn Shape): i32 { return v.size(); }\nfunction main(): i32 {\n  let t = 0;\n")
+		for i := range types {
+			fmt.Fprintf(&b, "  t = t + g(S%d { v: t });\n", i)
+		}
+		b.WriteString("  print(t);\n  return 0;\n}\n")
+		src := filepath.Join(t.TempDir(), "main.fern")
+		if err := os.WriteFile(src, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out := src + ".s"
+		cmd := exec.Command(cli, "-target", "x86-64-linux", "-emit", "asm", "-o", out, src, stdlib)
+		if text, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("compile of %d: %v\n%s", types, err, text)
+		}
+		asm, err := os.ReadFile(out)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, body, found := bytes.Cut(asm, []byte("\n__fn_g:\n"))
+		if !found {
+			t.Fatal("the assembly has no function g")
+		}
+		body, _, _ = bytes.Cut(body, []byte("\n__fn_"))
+		return bytes.Count(body, []byte("cmpl $"))
+	}
+	short, long := tests(10), tests(80)
+	if short == 0 || short != long {
+		t.Errorf("a call has %d tests for 10 types and %d for 80 types, want one equal count", short, long)
+	}
+}

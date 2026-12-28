@@ -6321,8 +6321,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     return emit(r, ir.op_store_local(ins.result));
   }
   if (dyn_call(ins)) {
-    r = dyn_site(r, ins);
-    return emit(r, ir.op_store_local(ins.result));
+    return dyn_site(r, ins, structs);
   }
   if (sign_tested(ins)) {
     r = sign_test(r, f, ins);
@@ -7807,8 +7806,128 @@ function consecutive(args: i32[]): boolean {
   return args.len() > 0;
 }
 
-function dyn_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
-  return emit(r, ir.op_dyn_dispatch(ssasem.dyn_call_arms(ins.str), ins.args[0], ins.args.len()));
+// An arm of a dyn call whose receiver is a struct: the function `callee` for
+// the shape `shape`, whose index in the struct table is `index`.
+struct DynArm { callee: string, shape: string, index: i32 }
+
+function dyn_arm_after(a: DynArm, b: DynArm): boolean {
+  return a.index > b.index;
+}
+
+// The most arms that a dyn call tests one after the other.
+const DYN_CHAIN: i32 = 4;
+
+// Puts the result of a dyn call in its slot. A call with many struct arms
+// finds the arm by the shape tag. The chain of the `dyn_dispatch` op has the
+// other arms, and it traps on a shape that no arm has.
+function dyn_site(own r: irtables.LowerState, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
+  let all = ssasem.dyn_call_arms(ins.str);
+  let found: DynArm[] = [];
+  let rest: string[] = [];
+  for callee in all {
+    let shape = method_receiver(callee);
+    let index = irtables.shape_index(structs, shape);
+    if (index >= 0 && structs.decls[index].enum_owner == "" && structs.decls[index].name == shape) {
+      found = found.append(DynArm { callee: callee, shape: shape, index: index });
+    } else {
+      rest = rest.append(callee);
+    }
+  }
+  if (found.len() <= DYN_CHAIN) {
+    r = emit(r, ir.op_dyn_dispatch(all, ins.args[0], ins.args.len()));
+    return emit(r, ir.op_store_local(ins.result));
+  }
+  found = util.sorted_by(found, dyn_arm_after);
+  let shapes = dyn_table_shapes(found, structs);
+  r = emit(r, ir.op_block(0));
+  r = if (shapes.len() > 0) { dyn_table(r, ins, found, shapes) } else { dyn_search(r, ins, found, 0, found.len(), 0) };
+  r = emit(r, ir.op_dyn_dispatch(rest, ins.args[0], ins.args.len()));
+  r = emit(r, ir.op_store_local(ins.result));
+  return emit(r, ir.op_end());
+}
+
+function method_receiver(callee: string): string {
+  let at = callee.len() - 1;
+  while (at >= 0 && callee[at] != b'.') {
+    at -= 1;
+  }
+  return slice_unchecked(callee, 0, at.max(0)).to_owned();
+}
+
+// The shapes of a table on the tag for `arms`, which are in the order of their
+// tags: each shape from the first arm to the last. It is empty when most of
+// the entries would have no arm, or when a shape cannot be an entry.
+function dyn_table_shapes(arms: DynArm[], structs: irtables.StructTab): string[] {
+  let first = arms[0].index;
+  let last = arms[arms.len() - 1].index;
+  let none: string[] = [];
+  if (last - first >= 2 * arms.len()) {
+    return none;
+  }
+  let shapes: string[] = [];
+  for i in first..=last {
+    let shape = irtables.decl_shape(structs.decls[i]);
+    if (irtables.shape_index(structs, shape) != i || util.index_of_sub(shape, " ") >= 0) {
+      return none;
+    }
+    shapes = shapes.append(shape);
+  }
+  return shapes;
+}
+
+// The arms by a table on the tag. Block k ends at arm k, and the block around
+// them ends at the code for a shape with no arm in the table.
+function dyn_table(own r: irtables.LowerState, ins: ssa.SInst, arms: DynArm[], shapes: string[]): irtables.LowerState {
+  let n = arms.len();
+  let depths: i32[] = [];
+  let k = 0;
+  for at in 0..shapes.len() {
+    let hit = arms[k].index == arms[0].index + at;
+    depths = depths.append(if (hit) { k } else { n });
+    k += if (hit) { 1 } else { 0 };
+  }
+  for _ in 0..n + 1 {
+    r = emit(r, ir.op_block(0));
+  }
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_variant_index(shapes, arms[0].index));
+  r = emit(r, ir.op_br_table(depths, n));
+  for a in 0..n {
+    r = emit(r, ir.op_end());
+    r = dyn_arm_call(r, ins, arms[a], n - a);
+  }
+  return emit(r, ir.op_end());
+}
+
+// The call of one arm, and the branch out of `d` blocks to the end of the site.
+function dyn_arm_call(own r: irtables.LowerState, ins: ssa.SInst, arm: DynArm, d: i32): irtables.LowerState {
+  for a in ins.args {
+    r = emit(r, ir.op_load_local(a));
+  }
+  r = emit(r, ir.op_call_direct(arm.callee, ins.args.len()));
+  r = emit(r, ir.op_store_local(ins.result));
+  return emit(r, ir.op_br(d));
+}
+
+// The arms `lo..hi` of `arms`, which are in the order of their tags. Each step
+// halves them with one test of the tag. `d` is the number of `if` ops around
+// the step. An arm that takes the call leaves the block around the search.
+function dyn_search(own r: irtables.LowerState, ins: ssa.SInst, arms: DynArm[], lo: i32, hi: i32, d: i32): irtables.LowerState {
+  if (hi - lo == 1) {
+    r = emit(r, ir.op_load_local(ins.args[0]));
+    r = emit(r, ir.op_variant_is(arms[lo].shape));
+    r = emit(r, ir.op_if(0));
+    r = dyn_arm_call(r, ins, arms[lo], d + 1);
+    return emit(r, ir.op_end());
+  }
+  let mid = (lo + hi) / 2;
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_variant_below(arms[mid].shape, arms[mid].index));
+  r = emit(r, ir.op_if(0));
+  r = dyn_search(r, ins, arms, lo, mid, d + 1);
+  r = emit(r, ir.op_else());
+  r = dyn_search(r, ins, arms, mid, hi, d + 1);
+  return emit(r, ir.op_end());
 }
 
 function mark_reference_result(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, producer: boolean): irtables.LowerState {
