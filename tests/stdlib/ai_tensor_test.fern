@@ -673,6 +673,33 @@ function test_gelu_tanhs(): test.TestOutcome {
   return test.assert_eq((worst < 0.000001).to_string(), "true");
 }
 
+// The attention of 70 rows together gives the bits of each row alone,
+// when each row reads the same keys and when each reads one key more. The 4
+// heads of the queries share 2 heads of the keys.
+function test_attend_rows(): test.TestOutcome {
+  let q = values(70 * 4 * 6, 3);
+  let k = values(2 * 80 * 6, 11);
+  let v = values(2 * 80 * 6, 29);
+  let found: string[] = [];
+  for (count, more) in [(80, 0), (5, 1), (1, 1)] {
+    let Ok(all) = tensor.attend(q, 4, 6, k, v, 80, count, more) else {
+      return test.fail("the attention does not run");
+    };
+    let same = all.len() == q.len();
+    for row in 0..70 {
+      let Ok(one) = tensor.attend(q[row * 24:row * 24 + 24], 4, 6, k, v, 80, count + row * more, 0) else {
+        return test.fail("the attention of one row does not run");
+      };
+      for i in 0..24 {
+        same = same && f32_bits(one[i]) == f32_bits(all[row * 24 + i]);
+      }
+    }
+    found = found.append(same.to_string());
+  }
+  let bad = tensor.attend(q[0:23], 4, 6, k, v, 80, 1, 0).is_err();
+  return test.assert_eq(found.join(" ") + " " + bad.to_string(), "true true true true");
+}
+
 // The attention of one row: equal scores give the mean of the values of
 // each head, and a large score gives the value of its key.
 function test_attend(): test.TestOutcome {
@@ -681,13 +708,13 @@ function test_attend(): test.TestOutcome {
   let keys = tensor.by_head(__alloc_f32(12), 0, 3, 0, rows, 2, 2, 2);
   let values: f32[] = [2.0f32, 4.0f32, 6.0f32, 8.0f32, 0.0f32, 0.0f32, 1.0f32, 3.0f32, 5.0f32, 7.0f32, 0.0f32, 0.0f32];
   let none: f32[] = [0.0f32, 0.0f32, 0.0f32, 0.0f32, 40.0f32, 0.0f32, 0.0f32, 0.0f32];
-  let Ok(mean) = tensor.attend(none, 0, 2, 2, keys, values, 3, 2) else {
+  let Ok(mean) = tensor.attend(none[0:4], 2, 2, keys, values, 3, 2, 0) else {
     return test.fail("the attention does not run");
   };
-  let Ok(first) = tensor.attend(none, 4, 2, 2, keys, values, 3, 2) else {
+  let Ok(first) = tensor.attend(none[4:8], 2, 2, keys, values, 3, 2, 0) else {
     return test.fail("the attention does not run");
   };
-  let Ok(one) = tensor.attend(none, 4, 2, 2, keys, values, 3, 1) else {
+  let Ok(one) = tensor.attend(none[4:8], 2, 2, keys, values, 3, 1, 0) else {
     return test.fail("the attention does not run");
   };
   let parts: string[] = [];
@@ -725,5 +752,6 @@ function main(): i32 {
   r = r.it("a matrix of small blocks gives the bits of the blocks with its values", test_nibbles_matrix);
   r = r.it("the tanh form of GELU", test_gelu_tanhs);
   r = r.it("the attention of one row to the keys of each head", test_attend);
+  r = r.it("the attention of rows together gives the bits of each row", test_attend_rows);
   return r.finish();
 }

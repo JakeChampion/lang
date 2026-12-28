@@ -663,13 +663,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let v = checked(tensor.linear(a, rows, l.v.w, l.v.bias))?;
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.heads, dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.heads, dim);
-  let mixed = __alloc_f32(rows * c.hidden);
-  for row in 0..rows {
-    let sum = checked(tensor.attend(q, row * c.hidden, c.heads, dim, keys, values, rows, rows))?;
-    for i in 0..c.hidden {
-      mixed = mixed.with(row * c.hidden + i, sum[i]);
-    }
-  }
+  let mixed = checked(tensor.attend(q, c.heads, dim, keys, values, rows, rows, 0))?;
   return checked(tensor.linear(mixed, rows, l.o.w, l.o.bias));
 }
 

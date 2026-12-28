@@ -766,12 +766,22 @@ On the x86-64 container of 4 processors, on 2026-12-28, for
 | Code | Picture | Prompt, 81 tokens | Answer | Peak memory |
 | --- | --- | --- | --- | --- |
 | BF16 matrices in Fern code on one processor | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
-| The kernel `__bf16_rows` | 2.8 s | 513 tokens/s | 79 tokens/s | 623 MB |
+| The kernel `__bf16_rows` | 2.7 s | 513 tokens/s | 79 tokens/s | 623 MB |
+| 64 rows of attention together, and the loops of #21495 | 1.8 s | 513 tokens/s | 79 tokens/s | 625 MB |
 
-The answer has the tokens of the reference with each. The encoder takes
-7.0 s on one processor of that container, 4.4 s on two, and 2.8 s on four.
-Thus about 1.3 s of its work runs on one thread: the steps between the
-kernels of the matrices and of the attention, such as the softmax.
+The answer has the tokens of the reference with each. The last form takes
+5.3 s on one processor of that container, 3.0 s on two, and 1.8 s on four.
+
+The keys of one head of the encoder are 256 KB, and the keys of its 12
+heads are 3 MB. For one row at a time, a processor reads the 3 MB again
+for each row. For 64 rows together, `tensor.attend` gives the rows of one
+head to the kernels in sequence, so the keys of that head stay in the L2
+cache. The kernels did not change: a row is one more query head that
+shares the keys of its head.
+
+The softmax and the GELU run on one thread. Their loops are 1.7 times
+faster because the compiler makes a splat of a float constant one time,
+in front of the loop (#21495).
 
 ## Tests
 

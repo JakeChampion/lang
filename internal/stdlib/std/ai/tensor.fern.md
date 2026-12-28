@@ -30,7 +30,7 @@ For a matrix of F16 values, the result has the same bits on each target. An outp
 
 `head_dots` and `head_sums` give the same bits on each target and for each count of processors. A sum of `head_dots` has 16 parts, one for each place in a run of 16 numbers. A number of `head_sums` gets its products in the sequence of the values. Neither joins a product and a sum into one operation.
 
-`attend` is the attention of one row of queries. It divides the row by the root of the size of a head and takes `head_dots`. Then it applies `softmax` to the scores of each head and takes `head_sums`. `by_head` puts rows of keys or of values in the order that these functions read.
+`attend` is the attention of rows of queries. It divides the rows by the root of the size of a head and takes `head_dots`. Then it applies `softmax` to the scores of each head and takes `head_sums`. It gives 64 rows to the two functions together, so that a processor reads the keys of a head one time for more than one row. An output value of a row does not change with the rows that are with it. `by_head` puts rows of keys or of values in the order that these functions read.
 
 `dot` adds four sums of four lanes each. Thus its result is not the result of a sum in order to the last bit. For values near 1, the difference from a sum in 64-bit floats is less than 2e-6 times the sum of the absolute products. `linear`, `layer_norm` and `rms_norm` have the same bound for each output value.
 
@@ -369,21 +369,69 @@ pub function head_sums(weights: [f32], v: [f32], heads: i32, span: i32, dim: i32
   return __attend_sums(weights, v, heads, span, dim);
 }
 
-// The attention of one row of queries to `count` keys. The row starts at
-// `q_at` in `q`, and it has `heads` heads of `dim` values. `k` and `v` have
-// the shape that `head_dots` reads, with `span` places for each head. The
-// result has one row of `heads * dim` values.
-pub function attend(q: [f32], q_at: i32, heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32): Result[f32[], Error] {
+// The rows of queries that `attend` gives to the kernels together. The
+// keys of one head then stay in the cache of the processor for more than
+// one row, and the scores of the rows take little memory.
+const TOGETHER: i32 = 64;
+
+// The attention of the rows of queries `q` to `count` keys. A row has
+// `heads` heads of `dim` values. `k` and `v` have the shape that
+// `head_dots` reads, with `span` places for each head. Each row reads
+// `more` keys more than the row before it: 0 when each row reads the same
+// keys, and 1 when a row reads its own key and those before it. The result
+// has one row of `heads * dim` values for each row of `q`.
+pub function attend(q: [f32], heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32, more: i32): Result[f32[], Error] {
+  let wide = heads * dim;
+  if (wide <= 0 || q.len() % wide != 0) {
+    return Err(BadShape("attend: the queries are not rows of the heads"));
+  }
+  let rows = q.len() / wide;
+  let out = __alloc_f32(q.len());
+  let first = 0;
+  while (first < rows) {
+    let some = if (rows - first < TOGETHER) { rows - first } else { TOGETHER };
+    let sums = attend_some(q[first * wide:(first + some) * wide], some, heads, dim, k, v, span, count + first * more, more)?;
+    out = by_row(out, first * wide, sums, some, heads, dim);
+    first += some;
+  }
+  return Ok(out);
+}
+
+// `attend` for `rows` rows together. The kernels read the queries of one
+// head for all the rows as `rows` heads that share the keys of that head.
+// Thus the result has the rows of one head together.
+function attend_some(q: [f32], rows: i32, heads: i32, dim: i32, k: [f32], v: [f32], span: i32, count: i32, more: i32): Result[f32[], Error] {
   let scale = 1.0f32 / (dim as f32).sqrt();
-  let row = __alloc_f32(heads * dim);
-  for i in 0..row.len() {
-    row = row.with(i, q[q_at + i] * scale);
+  let asks = by_head(__alloc_f32(q.len()), 0, rows, 0, q, rows, heads, dim);
+  for i in 0..asks.len() {
+    asks = asks.with(i, asks[i] * scale);
   }
-  let scores = head_dots(row, k, heads, span, count);
+  let most = count + (rows - 1) * more;
+  let scores = head_dots(asks, k, heads * rows, span, most);
+  for ask in 0..heads * rows {
+    // A key after the last one of the row has the weight 0.
+    let own_count = count + ask % rows * more;
+    scores = softmax(scores, ask * most, own_count)?;
+    for i in own_count..most {
+      scores = scores.with(ask * most + i, 0.0f32);
+    }
+  }
+  return Ok(head_sums(scores, v, heads * rows, span, dim));
+}
+
+// `to` with `rows` rows from the index `at`, where a row has its heads in
+// sequence. `x` has the rows of one head together.
+function by_row(own to: f32[], at: i32, x: [f32], rows: i32, heads: i32, dim: i32): f32[] {
   for head in 0..heads {
-    scores = softmax(scores, head * count, count)?;
+    for row in 0..rows {
+      let from = (head * rows + row) * dim;
+      let start = at + (row * heads + head) * dim;
+      for i in 0..dim {
+        to = to.with(start + i, x[from + i]);
+      }
+    }
   }
-  return Ok(head_sums(scores, v, heads, span, dim));
+  return to;
 }
 
 // `to` with the `rows` rows `x` of keys or of values, as `attend` reads

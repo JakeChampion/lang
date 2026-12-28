@@ -384,6 +384,18 @@ Each answer has the same tokens before and after. The peak memory does
 not change. The encoder of SmolVLM reads one picture in 2.8 s, and it
 took 19.5 s.
 
+Two later changes of the same day make the attention faster: 64 rows of
+queries go to the kernels together, and a lane loop makes its float
+constants one time (#21495). The table has the median of five runs of each
+build of `ask` on the same container.
+
+| Work | Before | After |
+| --- | --- | --- |
+| SmolVLM-256M-Instruct, one picture | 2,665 ms | 1,784 ms |
+| SmolLM2-360M-Instruct, a prompt of 803 tokens | 181.6 tokens/s | 216.5 tokens/s |
+| SmolLM2-360M-Instruct, 32 tokens after that prompt | 36.8 tokens/s | 38.4 tokens/s |
+| SmolLM2-360M-Instruct, peak memory | 904 MB | 914 MB |
+
 The next table is from the `record` job of the `ai-checkpoints` workflow
 on 2026-12-28, on computers of GitHub with 4 cores. Each cell is the median
 of five runs. The build before is the commit `425f4cfa`, and the build

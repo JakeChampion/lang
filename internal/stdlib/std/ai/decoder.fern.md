@@ -61,7 +61,6 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<rotary positions>>
 
-<<attention>>
 
 <<blocks>>
 
@@ -479,26 +478,6 @@ function (c: Config) turned(own x: f32[], rows: i32, heads: i32, first: i32): f3
 }
 ```
 
-### `attention`
-
-```fern
-<<attention>>=
-// The attention of the `rows` rows of queries `q`. The row `i` reads the
-// first `used + i + 1` keys of each head of `k` and `v`, which have the
-// shape that `tensor.attend` reads. The result has one row for each row of `q`.
-function (c: Config) attend_rows(q: [f32], rows: i32, k: [f32], v: [f32], span: i32, used: i32): Result[f32[], Error] {
-  let wide = c.heads * c.head_dim;
-  let mixed = __alloc_f32(rows * wide);
-  for row in 0..rows {
-    let sum = checked(tensor.attend(q, row * wide, c.heads, c.head_dim, k, v, span, used + row + 1))?;
-    for i in 0..wide {
-      mixed = mixed.with(row * wide + i, sum[i]);
-    }
-  }
-  return Ok(mixed);
-}
-```
-
 ### `blocks`
 
 ```fern
@@ -531,7 +510,7 @@ function (m: Model) attention(l: Layer, x: [f32], rows: i32): Result[f32[], Erro
   let v = checked(tensor.linear(a, rows, l.v, none))?;
   let keys = tensor.by_head(__alloc_f32(k.len()), 0, rows, 0, k, rows, c.kv_heads, c.head_dim);
   let values = tensor.by_head(__alloc_f32(v.len()), 0, rows, 0, v, rows, c.kv_heads, c.head_dim);
-  let mixed = c.attend_rows(q, rows, keys, values, rows, 0)?;
+  let mixed = checked(tensor.attend(q, c.heads, c.head_dim, keys, values, rows, 1, 1))?;
   return checked(tensor.linear(mixed, rows, l.o, none));
 }
 
@@ -699,7 +678,7 @@ function (m: Model) block_step(l: Layer, n: i32, own x: f32[], rows: i32, own c:
   let values = c.values;
   keys = tensor.by_head(keys, base, limit, used, k, rows, cfg.kv_heads, cfg.head_dim);
   values = tensor.by_head(values, base, limit, used, v, rows, cfg.kv_heads, cfg.head_dim);
-  let mixed = cfg.attend_rows(q, rows, keys[base:base + limit * width], values[base:base + limit * width], limit, used)?;
+  let mixed = checked(tensor.attend(q, cfg.heads, cfg.head_dim, keys[base:base + limit * width], values[base:base + limit * width], limit, used + 1, 1))?;
   x = checked(tensor.add(x, checked(tensor.linear(mixed, rows, l.o, none))?))?;
   let more = m.mlp(l, x, rows)?;
   return Ok((checked(tensor.add(x, more))?, Cache { limit: limit, used: used, keys: keys, values: values }));
