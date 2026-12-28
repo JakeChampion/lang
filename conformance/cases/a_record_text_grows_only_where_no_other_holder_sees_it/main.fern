@@ -1,0 +1,152 @@
+struct Text { text: string, ends: i32[] }
+struct State { inner: Text, count: i32 }
+enum Kind { Plain(Text), Empty }
+@noinline
+function step(t: Text, part: string): Text {
+  if (part.len() == 0) { return t; }
+  let all = t.text + part;
+  return Text { ...t, text: all, ends: t.ends.append(all.len()) };
+}
+@noinline
+function joined(t: Text, part: string): Text {
+  let n = part.len();
+  let out = if (n > 1) { let all = t.text + part; Text { ...t, text: all } } else { t };
+  return Text { ...out, ends: out.ends.append(n) };
+}
+@noinline
+function nested(b: State, part: string): State {
+  let t = b.inner;
+  let all = t.text + part;
+  return State { ...b, inner: Text { ...t, text: all, ends: t.ends.append(all.len()) }, count: b.count + 1 };
+}
+@noinline
+function kept(b: State, part: string): (State, string) {
+  let t = b.inner;
+  let all = t.text + part;
+  return (b, all);
+}
+@noinline
+function looped(t: Text, n: i32): Text {
+  for i in 0..n {
+    if (i == 2) { continue; }
+    let all = t.text + "xy";
+    t = Text { ...t, text: all };
+  }
+  return t;
+}
+@noinline
+function element(ts: Text[], part: string): Text[] {
+  let t = ts[0];
+  let all = t.text + part;
+  return ts.with(0, Text { ...t, text: all });
+}
+@noinline
+function payload(k: Kind, part: string): Kind {
+  match (k) {
+    Plain(t) => {
+      let all = t.text + part;
+      return Plain(Text { ...t, text: all });
+    },
+    Empty => { return k; }
+  }
+}
+@noinline
+function own_step(own t: Text, part: string): Text {
+  if (part.len() == 0) { return t; }
+  let all = t.text + part;
+  return Text { ...t, text: all, ends: t.ends.append(all.len()) };
+}
+@noinline
+function own_joined(own t: Text, part: string): Text {
+  let n = part.len();
+  let out = if (n > 1) { let all = t.text + part; Text { ...t, text: all } } else { t };
+  return Text { ...out, ends: out.ends.append(n) };
+}
+@noinline
+function own_nested(own b: State, part: string): State {
+  let t = b.inner;
+  let all = t.text + part;
+  return State { ...b, inner: Text { ...t, text: all, ends: t.ends.append(all.len()) }, count: b.count + 1 };
+}
+@noinline
+function own_kept(own b: State, part: string): (State, string) {
+  let t = b.inner;
+  let all = t.text + part;
+  return (b, all);
+}
+@noinline
+function own_looped(own t: Text, n: i32): Text {
+  for i in 0..n {
+    if (i == 2) { continue; }
+    let all = t.text + "xy";
+    t = Text { ...t, text: all };
+  }
+  return t;
+}
+@noinline
+function own_element(own ts: Text[], part: string): Text[] {
+  let t = ts[0];
+  let all = t.text + part;
+  return ts.with(0, Text { ...t, text: all });
+}
+@noinline
+function own_payload(own k: Kind, part: string): Kind {
+  match (k) {
+    Plain(t) => {
+      let all = t.text + part;
+      return Plain(Text { ...t, text: all });
+    },
+    Empty => { return k; }
+  }
+}
+
+function fresh(t: Text): Text { return Text { ...t, ends: t.ends }; }
+function own_main(): void {
+  let base = Text { text: long(), ends: [40] };
+  print(own_step(fresh(base), "ab").text + " " + own_step(fresh(base), "").text + " " + base.text);
+  print(own_joined(fresh(base), "ef").text + " " + own_joined(fresh(base), "g").text + " " + base.text);
+  let x = own_nested(State { inner: base, count: 0 }, "hi");
+  let y = own_nested(State { inner: base, count: 0 }, "jk");
+  print(x.inner.text + " " + y.inner.text + " " + base.text);
+  let held = x.inner;
+  let z = own_nested(own_nested(x, "1"), "2");
+  print(held.text + " " + z.inner.text);
+  let (k, all) = own_kept(z, "5");
+  print(k.inner.text + " " + all);
+  print(own_looped(fresh(base), 5).text + " " + base.text);
+  print(own_element(own_element([base, held], "r"), "s")[0].text + " " + base.text);
+  for v in [own_payload(Plain(base), "no"), own_payload(own_payload(Plain(fresh(base)), "u"), "v"), own_payload(Empty, "w")] {
+    print(match (v) { Plain(t) => t.text, Empty => "empty" });
+  }
+  print(base.text);
+}
+function long(): string { return "01234567890123456789" + "01234567890123456789"; }
+function main(): i32 {
+  let base = Text { text: long(), ends: [40] };
+  let a = step(base, "ab");
+  let b = step(base, "cd");
+  let c = step(base, "");
+  print(a.text + " " + b.text + " " + c.text + " " + base.text);
+  print(joined(base, "ef").text + " " + joined(base, "g").text + " " + base.text);
+  let s = State { inner: base, count: 0 };
+  let x = nested(s, "hi");
+  let y = nested(s, "jk");
+  let z = nested(nested(nested(State { inner: Text { text: long(), ends: [] }, count: 0 }, "1"), "2"), "3");
+  print(x.inner.text + " " + y.inner.text + " " + s.inner.text + " " + z.inner.text);
+  let inner = z.inner;
+  let w = nested(z, "4");
+  print(inner.text + " " + w.inner.text);
+  let (k, all) = kept(w, "5");
+  print(k.inner.text + " " + all);
+  print(looped(base, 5).text + " " + base.text);
+  let ts = [base, a];
+  let us = element(ts, "lm");
+  print(ts[0].text + " " + us[0].text + " " + element(element([step(base, "q")], "r"), "s")[0].text);
+  let p = Plain(base);
+  let q = payload(p, "no");
+  for v in [p, q, payload(payload(Plain(step(base, "t")), "u"), "v"), payload(Empty, "w")] {
+    print(match (v) { Plain(t) => t.text, Empty => "empty" });
+  }
+  own_main();
+  return 0;
+}
