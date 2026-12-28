@@ -1,0 +1,184 @@
+// Runs the screen for pictures on the simulator of std/android/ui/sim, on
+// the host, with the checkpoint of examples/ai/testdata/tiny-viewer as the
+// model.
+//
+//   pictures_test DIR PICTURE
+//
+// DIR is the directory of that checkpoint, and PICTURE is a PNG file.
+import "std/ai/picture";
+import "std/android/fonts";
+import "std/android/text";
+import "std/android/ui/sim";
+import "std/clock";
+import "std/result";
+import "std/test";
+import "./fetch";
+import "./page";
+import "./pictures";
+
+function test_fonts(): text.Fonts {
+  let dir = if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") { "examples/android/paper/testfonts" } else { "../paper/testfonts" };
+  let ws = [400, 500, 700];
+  return text.load(ws.map((w: i32): Option[fonts.Found] => fonts.find_in(dir, "Roboto", w)), ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+function new_dir(name: string): string {
+  let dir = temp_dir("pictures").unwrap_or("/tmp") + "/" + name;
+  let made = create_dir_all(dir);
+  return dir;
+}
+
+function photo(): u8[] {
+  return read_file_bytes(args()[2]).unwrap_or([]);
+}
+
+// The page on a phone with no other model, where the model for pictures is
+// the small checkpoint.
+function started(private: string, shared: string, f: fetch.Fetch, picks: Cell[i32]): sim.Sim[page.Page, page.Msg] {
+  let base = page.system(f);
+  let sys = page.System {
+    ...base,
+    pictures: pictures.System {
+      ...base.pictures,
+      files: pictures.fixture(),
+      pick: (): boolean => {
+        picks.set(picks.get() + 1);
+        return true;
+      },
+    },
+  };
+  return sim.start(page.start_with(page.Dirs { model: private, shared: shared, talks: "" }, 8000000i64), page.program(sys), test_fonts(), 1080, 2400, 2.75);
+}
+
+// The page with the files of the model in its private directory.
+function installed(): sim.Sim[page.Page, page.Msg] {
+  let private = new_dir("model");
+  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  return started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0));
+}
+
+function show(own s: sim.Sim[page.Page, page.Msg], bytes: u8[]): sim.Sim[page.Page, page.Msg] {
+  return sim.send(s, page.Picture(pictures.Show(bytes)));
+}
+
+// The simulator after `done` is true, or after 20 seconds.
+function until(own s: sim.Sim[page.Page, page.Msg], done: (pictures.State) => boolean): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while (!done(s.shell.app.look) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+function ready(s: pictures.State): boolean {
+  return s.phase == pictures.READY && s.drawing.is_none();
+}
+
+function ask(own s: sim.Sim[page.Page, page.Msg], question: string): sim.Sim[page.Page, page.Msg] {
+  let before = s.shell.app.look.turns.len();
+  let asked = sim.tap(sim.type_in(s, "picture prompt", question), "Ask");
+  return until(asked, (at: pictures.State): boolean => at.turns.len() > before);
+}
+
+// A photo from another app opens the screen, and the model answers two
+// questions about it. The context of the small checkpoint has no room for
+// the first turn, so the model does not read it again. An empty field asks
+// what is in the picture.
+function test_questions(): test.TestOutcome {
+  let s = until(show(installed(), photo()), ready);
+  let shape = s.shell.app.look.shape.is_some();
+  let first = ask(s, "What color?");
+  let second = ask(first, "");
+  let turns = second.shell.app.look.turns;
+  let got = [
+    shape.to_string(),
+    turns.map((t: picture.Turn): string => t.question).join(","),
+    turns.all((t: picture.Turn): boolean => t.answer != "").to_string(),
+    sim.shows(second, "What color?").to_string(),
+    sim.says(second, "The picture").to_string(),
+    (second.shell.app.look.skip > 0).to_string(),
+  ];
+  return test.assert_eq(got.join(" "), "true What color?," + pictures.HINT + " true true true true");
+}
+
+// A new photo starts a new conversation. A file that is not a picture
+// shows the reason, and the screen asks for a photo.
+function test_other(): test.TestOutcome {
+  let s = ask(until(show(installed(), photo()), ready), "What color?");
+  let next = until(show(s, photo()), ready);
+  let none = next.shell.app.look.turns.len();
+  let bad = until(show(next, [1u8, 2u8, 3u8]), ready);
+  return test.assert_eq(none.to_string() + " " + sim.shows(bad, pictures.NOTE_NOT_READ).to_string() + " " + sim.shows(bad, pictures.PICK_LABEL).to_string(), "0 true true");
+}
+
+// Back ends the worker of the model and forgets the picture. The button
+// Photo opens the screen again with no picture, and the picker starts.
+function test_back(): test.TestOutcome {
+  let private = new_dir("model");
+  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  let picks = cell_new(0);
+  let s = until(show(started(private, new_dir("shared"), fetch.no_fetch(), picks), photo()), ready);
+  let gone = sim.back(s);
+  let state = gone.shell.app.look;
+  let left = [state.open, state.model.is_some(), state.file.len() > 0, sim.shows(gone, "Fern Ask")];
+  let again = until(sim.tap(gone, page.PHOTO_LABEL), ready);
+  let asks = sim.shows(again, pictures.NOTE_NO_PICTURE);
+  let picked = sim.tap(again, pictures.PICK_LABEL);
+  return test.assert_eq(left.map((b: boolean): string => b.to_string()).join(" ") + " " + asks.to_string() + " " + picks.get().to_string(), "false false false true true 1");
+}
+
+// The downloads of a system that puts the files of the checkpoint in
+// `shared`. `asked` has the names, and `gone` has the number of downloads
+// that the page deleted.
+function downloads(shared: string, asked: Cell[string], gone: Cell[i32]): fetch.Fetch {
+  return fetch.Fetch {
+    start: (address: string, name: string, wifi: boolean): i64 => {
+      asked.set(asked.get() + name + (if (wifi) { " " } else { "* " }));
+      let file = name.drop(8);
+      let put = write_file_bytes(shared + "/" + name, read_file_bytes(args()[1] + "/" + file).unwrap_or([]));
+      return asked.get().len() as i64;
+    },
+    state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 1000i64),
+    remove: (id: i64): void => gone.set(gone.get() + 1),
+  };
+}
+
+// A phone with no model for pictures shows the size of the download. The
+// files have names of their own, because the shared directory has the
+// files of the other model. After the copy, the model answers.
+function test_download(): test.TestOutcome {
+  let shared = new_dir("shared");
+  let asked = cell_new("");
+  let gone = cell_new(0);
+  let s = show(started(new_dir("model"), shared, downloads(shared, asked, gone), cell_new(0)), photo());
+  let needs = s.shell.app.look.note == pictures.NOTE_NEEDS;
+  let loaded = until(sim.tap(s, "Any network"), ready);
+  let answered = ask(loaded, "What color?");
+  let got = [needs.to_string(), asked.get().trim(), gone.get().to_string(), answered.shell.app.look.turns.len().to_string()];
+  return test.assert_eq(got.join("|"), "true|picture-config.json* picture-generation_config.json* picture-tokenizer.json* picture-model.safetensors*|4|1");
+}
+
+// A download that fails tells it, and the button stays.
+function test_no_download(): test.TestOutcome {
+  let s = show(started(new_dir("model"), new_dir("shared"), fetch.no_fetch(), cell_new(0)), photo());
+  let failed = sim.tap(s, "Download on Wi-Fi");
+  return test.assert_eq(sim.shows(failed, fetch.NOTE_NO_DOWNLOAD).to_string() + " " + sim.shows(failed, "Download on Wi-Fi").to_string(), "true true");
+}
+
+function test_wanted(): test.TestOutcome {
+  let got = [pictures.wanted("a.bin", "image/jpeg"), pictures.wanted("A.JPG", ""), pictures.wanted("a.png", "application/octet-stream"), pictures.wanted("a.txt", "text/plain"), pictures.wanted("model.gguf", "")];
+  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true false false");
+}
+
+function main(): i32 {
+  let r = test.new("fern ask, pictures");
+  r = r.it("two questions about a photo", test_questions);
+  r = r.it("a new photo, and a file that is not a picture", test_other);
+  r = r.it("back, and the picker", test_back);
+  r = r.it("the download of the model", test_download);
+  r = r.it("a download that fails", test_no_download);
+  r = r.it("the files that the screen reads", test_wanted);
+  return r.finish();
+}
