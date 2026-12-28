@@ -724,8 +724,8 @@ pub function any_true(xs: boolean[]): boolean {
   return false;
 }
 
-pub function filled_i32(n: i32, v: i32): i32[] {
-  let out: i32[] = [];
+pub function filled[T](n: i32, v: T): T[] {
+  let out: T[] = [];
   while (out.len() < n) {
     out = out.append(v);
   }

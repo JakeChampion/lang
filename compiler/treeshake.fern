@@ -692,7 +692,7 @@ struct TsGrown { rs: util.NameIndex, pending: i32[] }
 function ts_grow(mod: parser.Module, kept_keys: string[][], rs0: util.NameIndex, pending0: i32[]): TsGrown {
   let open = ts_open_tags(mod);
   let rs = rs0;
-  let woken = util.filled_i32(mod.funcs.len(), 0);
+  let woken = util.filled(mod.funcs.len(), 0);
   let queue: i32[] = [];
   let keys: string[] = [];
   let waiters: i32[] = [];

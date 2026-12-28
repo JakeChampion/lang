@@ -81,10 +81,10 @@ function slots(ops: ir.Op[], n_params: i32, n_locals: i32, sc: Scopes): Slots {
   let k_load = ir.K_LOAD_LOCAL;
   let k_store = ir.K_STORE_LOCAL;
   let k_tee = ir.K_TEE_LOCAL;
-  let first = filled_i32(n_locals, -1);
-  let last = filled_i32(n_locals, -1);
-  let first_scope = filled_i32(n_locals, 0);
-  let inner = filled_i32(n_locals, 0);
+  let first = filled(n_locals, -1);
+  let last = filled(n_locals, -1);
+  let first_scope = filled(n_locals, 0);
+  let inner = filled(n_locals, 0);
   let stored_first = filled_bool(n_locals, false);
   for i in 0..ops.len() {
     let k = ops[i].kind_tag;
@@ -140,7 +140,7 @@ function extend_over_loops(sl: Slots, sc: Scopes): i32[] {
 }
 
 pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_slots: i32[]): i32[] {
-  let types = filled_i32(n_locals, 0);
+  let types = filled(n_locals, 0);
   for s in i64_slots {
     types = types.with(s, 1);
   }
@@ -155,8 +155,8 @@ pub function slot_types(n_locals: i32, i64_slots: i32[], f64_slots: i32[], v128_
 
 function assign(ops: ir.Op[], n_params: i32, sl: Slots, types: i32[]): i32[] {
   let n = sl.first.len();
-  let map = filled_i32(n, -1);
-  let starts = filled_i32(ops.len(), -1);
+  let map = filled(n, -1);
+  let starts = filled(ops.len(), -1);
   let next = 0;
   for s in 0..n {
     if (s < n_params || sl.pinned[s] || sl.first[s] >= 0 && !sl.share[s]) {
@@ -198,7 +198,7 @@ function remapped_types(map: i32[], types: i32[]): i32[] {
   for m in map {
     n = max_i32(n, m + 1);
   }
-  let out = filled_i32(n, 0);
+  let out = filled(n, 0);
   for s in 0..map.len() {
     if (map[s] >= 0) {
       out = out.with(map[s], types[s]);
@@ -241,7 +241,7 @@ function max_i32(a: i32, b: i32): i32 {
   return b;
 }
 
-function filled_i32(n: i32, v: i32): i32[] {
+function filled(n: i32, v: i32): i32[] {
   let out: i32[] = [];
   for i in 0..n {
     out = out.append(v);

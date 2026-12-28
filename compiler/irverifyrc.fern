@@ -437,7 +437,7 @@ function changes_count_of(ops: ir.Op[], i: i32, held: i32[], sigs: rcsigs.Table)
   if (!sig.known) {
     return false;
   }
-  let counts = sig.effect == rcsigs.effect_retain() || sig.effect == rcsigs.effect_release() || sig.effect == rcsigs.effect_move();
+  let counts = sig.effect == rcsigs.Retain || sig.effect == rcsigs.Release || sig.effect == rcsigs.Move;
   if (counts && sig.arg >= 0 && sig.arg < ops[i].i32_imm && util.index_of_i32(held, arg_local(ops, i, sig.arg)) >= 0) {
     return true;
   }
