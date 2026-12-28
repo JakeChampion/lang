@@ -480,6 +480,7 @@ jobs:
           - { runner: ubuntu-24.04,     host: x86_64,  slug: linebreak, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdLinebreak, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: typeset, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdTypeset, wasmtime: "false" }
           - { runner: ubuntu-24.04,     host: x86_64,  slug: css, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdCSS, wasmtime: "false" }
+          - { runner: ubuntu-24.04,     host: x86_64,  slug: flow, pkg: ./internal/testing/e2ecompiler, target: FuzzSelfHostStdFlow, wasmtime: "false" }
     name: nightly-fuzz-${{ matrix.slug }}-${{ matrix.host }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 65

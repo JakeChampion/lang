@@ -574,12 +574,108 @@ func TestSelfHostStdCSSCost(t *testing.T) {
 	}
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the eight readers, and each
+// flowPage is a document with the body `body`.
+func flowPage(body string) string {
+	return `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>t</title></head><body>` + body + `</body></html>`
+}
+
+// flowSeeds gives inputs of std/epub/flow: a style sheet, a byte of 0, and a
+// document.
+func flowSeeds(testing.TB) [][]byte {
+	var seeds [][]byte
+	for _, s := range [][2]string{
+		{"", "<h1>Chapter  1</h1><p>The <em>first</em>\n line.</p><p>Second.</p>"},
+		{"div{margin:10px 0;padding:5px 7px;border:2px solid} .n{border:none;padding:0} p{margin:12px 3px}", "<div><p>one</p></div><div class='n'><p>two</p><div><p>three</p></div></div><p>four</p>"},
+		{".a{margin:5px 0 -20px;border-bottom:1px solid} .b{margin:10px 0 40px} p{margin:-20px 0 0}", "<div class='a'><div></div><div class='a'><div class='b'><div></div></div></div></div><p>t</p>"},
+		{".a{width:200px;margin:0 auto} .b{width:50%;margin-left:auto} .e{margin:0 10%;padding:0 5%}", "<p class='a'>a</p><div class='e'><p>e</p><p class='b'>f</p></div>"},
+		{".pre{white-space:pre} .line{white-space:pre-line} .c{text-transform:capitalize}", "<p>  a   b \n c  </p><p class='pre'>  a  \n c </p><p class='line'> a \n c</p><p class='c'>one <b>t</b>wo</p>"},
+		{"ol{list-style-type:upper-roman} .g{list-style-type:lower-greek}", "<ul><li>a</li><li>b<ol start='3998'><li>c</li><li value='-2'>d</li><li>e</li></ol></li><li></li></ul><ol class='g'><li><p>f</p></li></ol>"},
+		{"img.b{display:block;margin:10px auto} hr{width:50%}", "<p>one<br/>two <img src='a.png' alt='A' width='5'/></p><img class='b' src='b.png' height='20'/><hr/><svg xmlns='http://www.w3.org/2000/svg'><text>t</text></svg>"},
+		{"p{font:italic small-caps 300 20px/1.5 'A B', serif;color:#123456;letter-spacing:.1em;text-indent:5%} b{font-weight:bolder}", "<p lang='en' id='p'>a<b>b<b>c</b></b><a href='x#y'>d <sup>e</sup></a> f</p>"},
+		{".a{break-before:page} .k{break-inside:avoid;widows:3;orphans:4} h2{break-after:avoid}", "<h2>a</h2><p>b</p><div class='k'><p>c</p><p class='a'>d</p></div>"},
+		{"", "<table><caption>cap</caption><tr><th>h</th><td>a <b>b</b></td></tr></table><ruby>a<rt>b</rt></ruby><script>x</script>"},
+		{"p{margin:1e30px -1e30px;padding:1e308px;text-indent:1e308%;font-size:1e308px;line-height:1e308;width:1e308px} div{margin:-1e308px;height:1e308px}", "<p>a <b>b</b></p><div></div><img src='x' width='1e308' height='-1e308'/>"},
+		{"*{display:block;margin:-1px;padding:1px;float:left}", strings.Repeat("<div><span>", 40) + "x" + strings.Repeat("</span></div>", 40)},
+		{"*{display:inline}", "<p>a</p><div>b<p>c</p></div>"},
+		{"*{display:contents}", "<p>a</p><ul><li>b</li></ul>"},
+		{"*{display:list-item;list-style-type:lower-alpha}", "<p>a</p><div>b<p>c</p></div>"},
+		{"", ""}, {"", "x"}, {"p{", "<p>"},
+	} {
+		seeds = append(seeds, []byte(s[0]+"\x00"+flowPage(s[1])))
+	}
+	return append(seeds, []byte("<a>no sheet</a>"), []byte{0}, []byte("a{b:c}"))
+}
+
+// flowHolds requires that the runs of a flow are the parts of its text in
+// their order, that its blocks have the runs in their order, that each
+// length is a number, and that the width of the column does not change the
+// text.
+func flowHolds(r readerRun) string {
+	if strings.HasSuffix(r.summary, " broken") {
+		return fmt.Sprintf("flow reads %d bytes, and the flow does not hold: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdFlow feeds hostile documents and style sheets to
+// std/epub/flow.
+func FuzzSelfHostStdFlow(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdFlowCost runs std/epub/flow on documents that are made to
+// cost much. Each document has 100000 parts. A run must give a flow that
+// holds, with the count of the blocks of the document, inside the budgets of
+// a fuzz run.
+func TestSelfHostStdFlowCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	const n = 100000
+	many := func(part string) string { return strings.Repeat(part, n) }
+	numbered := func(format string) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name, sheet, body string
+		blocks            int
+	}{
+		{"paragraphs", "", many("<p>a</p>"), n},
+		{"empty blocks with margins", "div{margin:3px 0 -2px}", many("<div></div>") + "<p>a</p>", 1},
+		{"empty blocks with borders", "div{margin:-3px 0;border-top:1px solid}", many("<div></div>") + "<p>a</p>", 1},
+		{"runs of one block", "", "<p>" + many("<b>a</b> ") + "</p>", 1},
+		{"a style for each run", "", "<p>" + numbered("<span style='letter-spacing:%dpx'>a</span>") + "</p>", 1},
+		{"a link for each run", "", "<p>" + numbered("<a href='%d' id='i%[1]d'>a</a> ") + "</p>", 1},
+		{"spaces", "", "<p>" + many(" ") + "a" + many("<i> </i>") + "b</p>", 1},
+		{"line breaks", "", "<p>" + many("<br/>") + "</p>", 1},
+		{"pictures", "img{display:block;margin:1px auto}", many("<img src='a'/>"), n},
+		{"rules", "", many("<hr/>"), n},
+		{"list items", "ol{list-style-type:upper-roman}", "<ol>" + many("<li>a</li>") + "</ol>", n},
+		{"list items with no text", "", "<ul>" + many("<li></li>") + "</ul>", n},
+		{"lines of a text", "p{white-space:pre-line}", "<p>" + many("a\n") + "</p>", 1},
+		{"words with capitals", "p{text-transform:capitalize}", "<p>" + many("a ") + "</p>", 1},
+		{"properties of one element", "p{" + numbered("--a%d:b;") + "}", "<p>a</p>", 1},
+		{"hidden elements", "div{display:none}", many("<div>a</div>") + "<p>a</p>", 1},
+		{"blocks in an inline element", "", "<span>" + many("<p>a</p>") + "</span>", n},
+		{"blocks to keep on one page", "div{break-inside:avoid} p{break-after:page}", "<div>" + many("<p>a</p>") + "</div>", n},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "flow", []byte(c.sheet+"\x00"+flowPage(c.body)))
+			if !strings.HasPrefix(summary, fmt.Sprintf("flow ok %d runs ", c.blocks)) || !strings.HasSuffix(summary, " holds") {
+				t.Errorf("the document has %d blocks, and the summary is %q", c.blocks, summary)
+			}
+		})
+	}
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the nine readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0

@@ -26,6 +26,10 @@ declarations: `fern_style`. css-inline does the work of the declarations
 on the same bytes, and also writes the document with a `style` attribute
 on each element.
 
+bench/css/flow.fern gives the blocks of the same document with
+std/epub/flow, with the style sheet of the defaults of XHTML before the
+style sheet of the book. The report has the least time of the flow only.
+
 With no FILE, the script also makes three files of 4000 colours each:
 names, hexadecimal forms, and `rgb()` and `hsl()` functions.
 bench/css/values.fern reads each line with `css.color`, and the report
@@ -210,7 +214,12 @@ def cascade(tmp, rust):
     if rust is not None:
         inline = subprocess.check_output([str(tmp / 'rust/release/fern-css-inline'), str(RUNS), str(sheet), str(document)], text=True)
         times['css_inline'] = int(inline.split()[0])
-    return report | {'elements': int(words[1]), 'declarations': int(words[2]), 'ns': times}
+    report |= {'elements': int(words[1]), 'declarations': int(words[2]), 'ns': times}
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'flow'), 'bench/css/flow.fern'], check=True)
+    flow = subprocess.check_output([str(tmp / 'flow'), str(RUNS), str(sheet), str(document)], text=True).split()
+    if flow[0] != 'ok' or len(flow) != 5:
+        return report | {'flow': ' '.join(flow)}
+    return report | {'flow': {'blocks': int(flow[1]), 'runs': int(flow[2]), 'ns': {'fern_style': int(flow[3]), 'fern_flow_only': int(flow[4])}}}
 
 
 def color_lines(r, kind):

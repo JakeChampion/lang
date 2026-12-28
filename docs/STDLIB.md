@@ -279,6 +279,14 @@ A hash table of the IDs, the classes and the types of the selectors finds the se
 The module does not replace `var()`, and it does not know the initial value of a property.
 `styles.entries(place)` gives the entries of an element, for a program that reads many properties of each element.
 
+`std/epub/flow.flow(document, styles, options)` gives the blocks of a content document: the paragraphs, the pictures and the rules.
+Each `flow.Block` has the space above it as CSS collapses the margins, and its left and right edge.
+It also has the values for its lines and for the pages.
+
+The text of a block is in runs of one style, with white space as CSS shows it, and a list item has its marker.
+`flow.sheet()` is the style sheet of the defaults of XHTML.
+The module gives no lines: `std/typeset` breaks the text of a block.
+
 `std/barcode.encode(kind, text)` gives the widths of the bars and the spaces of an EAN-13, EAN-8, UPC-A, UPC-E, Code 128 or Code 39 symbol.
 `barcode.line(runs)` reads each symbol of one line of a picture, in the two directions.
 `barcode.code39_from_ascii(text)` and `barcode.code39_to_ascii(text)` convert a text to and from the full ASCII form of Code 39.

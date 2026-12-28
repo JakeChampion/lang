@@ -6,6 +6,7 @@ import "std/bzip2";
 import "std/classfile";
 import "std/cpio";
 import "std/css";
+import "std/epub/flow";
 import "std/csv";
 import "std/deflate";
 import "std/dns";
@@ -1745,6 +1746,65 @@ function css_summary(raw: u8[]): string {
   return "css ok " + count.to_string() + " crc " + sum.to_string() + cascade + (if (same) { " same" } else { " different" });
 }
 
+// Do the runs of `f` have the text in their order, with each place in
+// its list?
+function flow_runs_hold(f: flow.Flow): boolean {
+  let at = 0;
+  for r in f.runs {
+    if (r.from != at || r.to <= r.from || r.to > f.text.len() || r.style < 0 || r.style >= f.styles.len()) {
+      return false;
+    }
+    if (r.link >= f.links.len() || r.picture >= f.pictures.len()) {
+      return false;
+    }
+    at = r.to;
+  }
+  return at == f.text.len();
+}
+
+// Do the blocks of `f` have the runs in their order, with each length a
+// number?
+function flow_blocks_hold(f: flow.Flow): boolean {
+  let next = 0;
+  for b in f.blocks {
+    let lengths = b.above + b.left + b.right + b.indent;
+    if (b.from != next || b.to < b.from || b.to > f.runs.len() || b.picture >= f.pictures.len() || lengths - lengths != 0.0) {
+      return false;
+    }
+    next = b.to;
+  }
+  for p in f.places {
+    if (p < 0 || p > f.blocks.len()) {
+      return false;
+    }
+  }
+  return next == f.runs.len() && f.below - f.below == 0.0 && f.ids.len() == f.places.len();
+}
+
+// The count of the blocks and of the runs of the flow of a document, and
+// a checksum of its text. The bytes before the first byte of 0 are the
+// style sheet of the document, and the bytes after it are the document.
+// "holds" tells that the runs and the blocks are in order, and that a
+// column of a different width gives the same text.
+function flow_summary(raw: u8[]): string {
+  let cut = raw.len();
+  for i in 0..raw.len() {
+    if (raw[i] == 0u8) {
+      cut = i;
+      break;
+    }
+  }
+  let Ok(d) = xml.parse_bytes(raw[(cut + 1).min(raw.len()):raw.len()]) else {
+    return "flow refused";
+  };
+  let st = css.styler(css.screen(400.0, 600.0)).add(flow.sheet(), css.Agent).add(css.parse_bytes(raw[0:cut]), css.Author);
+  let styles = st.style(d);
+  let f = flow.flow(d, styles, flow.options(400.0));
+  let narrow = flow.flow(d, styles, flow.options(37.0));
+  let holds = utf8.is_valid(f.text) && flow_runs_hold(f) && flow_blocks_hold(f) && flow_runs_hold(narrow) && flow_blocks_hold(narrow) && narrow.text == f.text;
+  return "flow ok " + f.blocks.len().to_string() + " runs " + f.runs.len().to_string() + " crc " + crc32.of(f.text.as_bytes()).to_string() + (if (holds) { " holds" } else { " broken" });
+}
+
 // A read with namespaces, and a read without them and with the named
 // character references of HTML.
 function xml_summary(raw: u8[]): string {
@@ -2036,7 +2096,7 @@ function typeset_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|flow|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2203,6 +2263,10 @@ function main(): i32 {
   }
   if (av[1] == "css") {
     print(css_summary(raw));
+    return 0;
+  }
+  if (av[1] == "flow") {
+    print(flow_summary(raw));
     return 0;
   }
   if (av[1] == "url") {

@@ -1,0 +1,61 @@
+// Gives the blocks of a document with std/epub/flow. `flow RUNS SHEET
+// DOCUMENT` prints `ok`, the count of the blocks, the count of the runs,
+// and two least times in nanoseconds of RUNS runs. The first time is for
+// the parse of the two texts and the style pass. The second time is for
+// the flow only. scripts/bench-css runs it.
+import "std/clock";
+import "std/css";
+import "std/epub/flow";
+import "std/result";
+import "std/xml";
+
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The least of `old` and `new`, or `new` for the first run.
+function least(run: i32, old: i64, new: i64): i64 {
+  return if (run == 0) { new } else { old.min(new) };
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 4) {
+    print("usage: flow RUNS SHEET DOCUMENT");
+    return 2;
+  }
+  let Ok(text) = read_file(argv[2]) else {
+    return 3;
+  };
+  let Ok(page) = read_file(argv[3]) else {
+    return 3;
+  };
+  let before = 0i64;
+  let pass = 0i64;
+  let blocks = 0;
+  let runs = 0;
+  for run in 0..count_of(argv[1]) {
+    let start = clock.monotonic_nanos();
+    let Ok(d) = xml.parse(page) else {
+      return 4;
+    };
+    let st = css.styler(css.screen(1024.0, 768.0)).add(flow.sheet(), css.Agent).add(css.parse(text), css.Author);
+    let styles = st.style(d);
+    let mid = clock.monotonic_nanos();
+    let f = flow.flow(d, styles, flow.options(1024.0));
+    let end = clock.monotonic_nanos();
+    blocks = f.blocks.len();
+    runs = f.runs.len();
+    before = least(run, before, mid - start);
+    pass = least(run, pass, end - mid);
+  }
+  print("ok " + blocks.to_string() + " " + runs.to_string() + " " + before.to_string() + " " + pass.to_string());
+  return 0;
+}
