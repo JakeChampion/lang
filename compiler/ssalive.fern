@@ -149,9 +149,6 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
   if (ssa.position_of(at, f.entry) < 0) {
     return "missing entry block";
   }
-  if (f.nvals > 0 && f.blocks.len() > 2147483647 / f.nvals) {
-    return "live matrix overflow";
-  }
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     if (b.id < 0 || ssa.position_of(at, b.id) != bi) {
@@ -449,6 +446,9 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
     }
   }
   let words: i32 = (slot_value.len() + 63) / 64;
+  if (words > 0 && nb > 2147483647 / words) {
+    return failed("live matrix overflow");
+  }
   let uses = __alloc_i64(nb * words);
   let defs = __alloc_i64(nb * words);
   bi = 0;
