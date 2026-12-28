@@ -12,7 +12,7 @@ A program with an event loop, such as an Android app, must not run a model on it
 
 `read` asks the worker to read a prompt and to write no answer. A program that knows the start of the next prompt gives it to the worker while the person types. The next `ask` then reads only the tokens after that start.
 
-The first `keep` bytes of the text of `read` can be a text that each prompt starts with. The worker then writes the cache of those bytes to a file in the directory of the checkpoint, with `files.save_start`. A later worker of the same checkpoint loads that file and does not read the text again. The file has the tokens of the text, so do not give a text that must not stay on the disk.
+The first `keep` bytes of the text of `read` or of `ask_and_keep` can be a text that each prompt starts with. The worker then writes the cache of those bytes to a file in the directory of the checkpoint, with `files.save_start`. A later worker of the same checkpoint loads that file and does not read the text again. The file has the tokens of the text, so do not give a text that must not stay on the disk.
 
 A session has one answer at work at a time.
 
@@ -867,6 +867,13 @@ pub function (s: Session) tokens(): i32 {
 // answer each time. The session must not be busy.
 pub function (own s: Session) ask(prompt: string, limit: i32, o: sample.Options): Session {
   return Session { service: s.service.request(request_of(prompt, limit, o)), peak: s.peak, context: s.context };
+}
+
+// `ask` for a prompt whose first `keep` bytes are the start of each prompt.
+// After the answer, the worker writes the cache of those bytes to a file
+// for the next session.
+pub function (own s: Session) ask_and_keep(prompt: string, limit: i32, o: sample.Options, keep: i32): Session {
+  return Session { service: s.service.request(with_text(head_of(limit.max(0), o, 0, keep.clamp(0, prompt.len())), prompt)), peak: s.peak, context: s.context };
 }
 
 // Asks the worker to read `prompt` and to write no answer, so that the

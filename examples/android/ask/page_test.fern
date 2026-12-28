@@ -1038,7 +1038,8 @@ function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, pag
 
 // While the page waits, the model reads the start of the next prompt: the
 // functions, and then the conversation too. A question that comes during
-// the reading gets its answer. A phone that is hot does not read ahead.
+// the reading gets its answer. A phone that is hot reads the functions, and
+// it does not read the conversation before the question.
 function test_read_ahead(): test.TestOutcome {
   let none: chat.Message[] = [];
   let sys = page.System { ...searches(""), spare: (): boolean => true };
@@ -1056,9 +1057,12 @@ function test_read_ahead(): test.TestOutcome {
   let second = [next.starts_with(p2.primed).to_string(), p2.primed.contains("Paris.").to_string()];
   s = sim.event(s, android.Destroy);
   let hot = read_ahead(ready_in(new_dir("hot"), searches("")));
-  let idle = hot.shell.app.primed;
+  let once = hot.shell.app.primed;
+  hot = until(ask(hot, "What is the capital of France?"), page.READY);
+  hot = sim.after(sim.after(hot, 30i64), 30i64);
+  let idle = [(once != "").to_string(), (hot.shell.app.primed == once).to_string(), hot.shell.app.priming.to_string()].join(" ");
   hot = sim.event(hot, android.Destroy);
-  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\n");
+  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\ntrue true false");
 }
 
 // The file of what the model read has the name and the facts of the person,

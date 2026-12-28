@@ -713,7 +713,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-28 t";
+pub const BUILD: string = "build 2026-12-28 u";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -2196,9 +2196,9 @@ function look(own p: Page, sys: System): Page {
   return find(p, sys);
 }
 
-function asked(own m: Option[session.Session], prompt: string, o: sample.Options): Option[session.Session] {
+function asked(own m: Option[session.Session], f: talk.Form, prompt: string, o: sample.Options): Option[session.Session] {
   return match (m) {
-    Some(s) => Some(s.ask(prompt, LIMIT, o)),
+    Some(s) => Some(s.ask_and_keep(prompt, LIMIT, o, fixed_part(f, prompt))),
     None => None,
   };
 }
@@ -2261,7 +2261,7 @@ function sent(own p: Page): Page {
   let none: chat.Message[] = [];
   let prompt = talk.prompt(p.form, read_turns(p), talk.heard(p.prompt, p.attached), none);
   let o = p.form.options(p.asks, 0);
-  return Page { ...p, model: asked(p.model, prompt, o), asks: p.asks + 1, phase: WRITING, note: NOTE_WRITING };
+  return Page { ...p, model: asked(p.model, p.form, prompt, o), asks: p.asks + 1, phase: WRITING, note: NOTE_WRITING };
 }
 
 // The page after the app read the page of the link in the question: the
@@ -2449,7 +2449,7 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   if (p.phase == WRITING && reads.len() > 0 && session.too_long(why)) {
     let fewer = talk.fewer(reads);
     let skip = p.past.len() - fewer.len();
-    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, talk.prompt(p.form, fewer, talk.heard(p.prompt, p.attached), p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
+    return (Page { ...p, skip: skip, raw: "", model: asked(p.model, p.form, talk.prompt(p.form, fewer, talk.heard(p.prompt, p.attached), p.steps), p.form.options(p.asks, p.steps.len())), asks: p.asks + 1, since: clock.monotonic_nanos() }, true);
   }
   return (failed(p, why), false);
 }
@@ -2502,7 +2502,7 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
     talk.Continue(text) => {
       let prompt = talk.prompt(at.form, read_turns(at), talk.heard(at.prompt, at.attached), at.steps) + text;
       let o = at.form.options(at.asks, at.steps.len());
-      return Page { ...at, raw: text, model: asked(at.model, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
+      return Page { ...at, raw: text, model: asked(at.model, at.form, prompt, o), asks: at.asks + 1, phase: WRITING, note: NOTE_WRITING };
     },
     talk.Answer(text) => {
       let used = used_of(at.model);
@@ -2549,6 +2549,9 @@ function hinted(own p: Page, sys: System): Page {
 // They have no turn and no summary of a conversation, because the worker
 // writes them to a file.
 function fixed_part(f: talk.Form, text: string): i32 {
+  if (!f.tools) {
+    return 0;
+  }
   let fixed = talk.before(f.with_summary(""), []);
   return if (text.starts_with(fixed)) { fixed.len() } else { 0 };
 }
@@ -2561,7 +2564,9 @@ function primed(own p: Page, sys: System): Page {
   if (p.priming) {
     return if (idle || p.hushing) { p } else { Page { ...p, model: helper.cancelled(p.model), hushing: true } };
   }
-  if (!idle || !sys.spare()) {
+  // The first question needs the reading in each case, so a hot phone does
+  // it too. After that, a hot phone reads only when the person asks.
+  if (!idle || p.primed != "" && !sys.spare()) {
     return p;
   }
   let at = Page { ...p, form: next_form(p, sys) };
@@ -2725,7 +2730,7 @@ function resumed(own p: Page, result: tools.Outcome): Page {
     }
   }
   let reads = read_turns(p);
-  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, talk.prompt(p.form, reads, talk.heard(p.prompt, p.attached), steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
+  return Page { ...p, sources: sources, steps: steps, raw: "", thought: "", model: asked(p.model, p.form, talk.prompt(p.form, reads, talk.heard(p.prompt, p.attached), steps), p.form.options(p.asks, steps.len())), asks: p.asks + 1, phase: WRITING, note: if (p.form.thinks) { NOTE_THINKING } else { NOTE_WRITING } };
 }
 
 // Takes the results of a search when its worker ends, and asks the model

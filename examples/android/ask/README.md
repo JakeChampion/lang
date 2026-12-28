@@ -220,11 +220,13 @@ A question can come during that reading. The page then stops the reading,
 and the model keeps what it read. The line above the conversation shows
 the part of the prompt that the model read.
 
-The model does not read before the question when the phone is hot. After
+A hot phone reads only the functions before the question, because each
+question needs them. It does not read the conversation. After
 the first reading, the line with the figures shows its tokens and its
 time.
 
-The worker writes what the model read to the file `start.cache` in the
+After the first reading or the first answer, the worker writes what the
+model read to the file `start.cache` in the
 directory of the model. The file has no turn of a conversation. The next
 start of the app loads it in less than one second and does not read the
 functions again. The file has 0.3 to 0.4 GB.

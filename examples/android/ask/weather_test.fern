@@ -15,7 +15,7 @@ function test_place(): test.TestOutcome {
 }
 
 function test_told(): test.TestOutcome {
-  let want = "Weather in London now: rain, 5 C, feels like 2 C, wind 19 km/h, humidity 87%.\nToday (2026-12-25): rain, high 6 C, low 1 C, chance of rain or snow 85%.\nTomorrow (2026-12-26): overcast, high 8 C, low 2 C, chance of rain or snow 20%.\nThe day after (2026-12-27): snow, high 0 C, low -4 C, chance of rain or snow 60%.";
+  let want = "Weather in London now: rain, 5 C, feels like 2 C, wind 19 km/h, humidity 87%.\nToday (Friday 2026-12-25): rain, high 6 C, low 1 C, chance of rain or snow 85%.\nTomorrow (Saturday 2026-12-26): overcast, high 8 C, low 2 C, chance of rain or snow 20%.\nThe day after (Sunday 2026-12-27): snow, high 0 C, low -4 C, chance of rain or snow 60%.";
   let got = [weather.told("London", WEATHER).unwrap_or(""), weather.told("London", "{\"error\":true,\"reason\":\"Daily API request limit exceeded.\"}").is_none().to_string()];
   return test.assert_eq(got.join("\n--\n"), want + "\n--\ntrue");
 }

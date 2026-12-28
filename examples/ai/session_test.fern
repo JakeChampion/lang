@@ -285,7 +285,18 @@ function test_a_new_worker_has_the_start(): test.TestOutcome {
   let _ = write_file_bytes(at + "/model.safetensors", read_file_bytes(dir() + "/model.safetensors").unwrap_or([]).concat([0u8]));
   let weights = !has_start(at);
   let _ = remove_dir_all(at);
-  return test.assert_eq([none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true");
+  let asked_at = copy_of_dir("asked");
+  let s = session.start(asked_at).ask_and_keep(more, 6, sample.greedy(), fixed.len());
+  let last = "";
+  while (!last.starts_with("ended")) {
+    let (after, event) = s.wait();
+    s = after;
+    last = shown(event);
+  }
+  let status = s.close();
+  let by_question = fresh(asked_at, more, want) == rest.read.to_string() + "true";
+  let _ = remove_dir_all(asked_at);
+  return test.assert_eq([by_question, none, bytes.len() > 0, good, short, again, other.ends_with("true"), weights].map((b: boolean): string => b.to_string()).join(" "), "true true true true true true true true");
 }
 
 // The session tells the most memory of its worker after a load and after
