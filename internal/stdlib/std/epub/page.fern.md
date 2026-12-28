@@ -84,27 +84,31 @@ The space above a block that starts a page is not there, as in CSS. It stays abo
 
 ## Speed
 
-The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 530899 words in 2.7 MB, on 1308 pages.
+The table has the times for two documents of `scripts/bench-css`. The pages are 480 by 800 CSS pixels, and the fonts are the Roboto fonts of `examples/android/paper/testfonts`. The book is the document of the style benchmarks: 13921 elements with a style sheet of 1500 rules, on 4128 pages. The novel has 40 chapters of 180 paragraphs of justified text: 530899 words in 2.7 MB, on 1307 pages.
 
 `bench/css/pages.fern` gives the times. Each time is the least of 12 runs on one x86-64 host on 2026-12-28, with `-O`.
 
 | Step | Book, milliseconds | Novel, milliseconds |
 |---|---|---|
-| The style pass and `flow` | 82 | 24 |
-| `shape` | 33 | 337 |
-| `pages` | 13 | 139 |
-| A new size of the page: `flow`, `shape_again` and `pages` | 32 | 223 |
+| The style pass and `flow` | 91 | 25 |
+| `shape` | 36 | 319 |
+| `pages` | 14 | 71 |
+| A new size of the page: `flow`, `shape_again` and `pages` | 33 | 113 |
 
 Chromium is the program to compare with. `bench/css/layout.js` gives the time of Chromium 158 for the novel with the same fonts. Its first layout is in a column of 480 CSS pixels, and its second layout is for a width of 400 CSS pixels.
 
 | Work on the novel | `std/epub/page`, milliseconds | Chromium 158, milliseconds |
 |---|---|---|
-| The first layout | 500 | 374 |
-| The layout for a new width | 223 | 130 |
+| The first layout | 415 | 367 |
+| The layout for a new width | 113 | 131 |
 
-The module is slower than Chromium: 1.3 times for the first layout, and 1.7 times for a new width. The two programs do not do the same work. Chromium ends a line at the last word that fits, and it makes no pages. The module finds the best lines of each paragraph with the algorithm of TeX, and it puts the lines on pages.
+The module is faster than Chromium for a new width: it needs 86% of the time. It is slower for the first layout: it needs 113% of the time.
 
-About 90% of the time of `pages` is the line breaker of `std/paragraph`. Text with no hyphenation frequently does not fit the tolerance of TeX in a column of this width. The line breaker then does three passes. Chromium also shapes each different word one time, and `std/typeset` shapes each word of the text. Issue #21492 has the work to pass Chromium.
+The two programs do not do the same work. Chromium ends a line at the last word that fits, and it makes no pages. The module finds the best lines of each paragraph with the algorithm of TeX, and it puts the lines on pages.
+
+About 77% of the first layout is `shape`, and 60% of that time is `std/shape`. `std/typeset` shapes the full text of each paragraph. It cannot shape each different word one time and keep the result: Roboto kerns a letter with the space next to it, so a word that is shaped alone has other widths. Of the first 3000 paragraphs of the novel, 1253 are different when their words are shaped alone. Issue #21492 has the work to pass Chromium for the first layout.
+
+About 87% of the time of `pages` is the line breaker of `std/paragraph`. Text with no hyphenation frequently does not fit the tolerance of TeX in a column of this width. For 29% of the paragraphs of the novel the line breaker does three passes.
 
 `TestSelfHostStdPageCost` has documents that are made to cost much, with 100000 texts or blocks each. The time stays in proportion to the size for each of them. The memory does also: 100000 paragraphs of one letter need 160 MB.
 
