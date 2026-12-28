@@ -89,6 +89,9 @@ pub const NOTE_READY: string = "The model is ready.";
 
 pub const NOTE_WRITING: string = "The model writes.";
 
+// Before the part of the prompt that the model read.
+pub const NOTE_READS: string = "The model reads: ";
+
 pub const NOTE_THINKING: string = "The model thinks.";
 
 pub const NOTE_SEARCHING: string = "The model uses a function.";
@@ -315,10 +318,18 @@ pub struct Page {
   // The model can write next questions for the answer on the page.
   hint_due: boolean,
   // The model writes the next questions for the moment `hint_for`, and
-  // `hints` has its text. With `hushing`, the page asked it to stop.
+  // `hints` has its text. With `hushing`, the page asked it to stop that
+  // work, or to stop the reading of `priming`.
   hinting: boolean,
   hushing: boolean,
   hint_for: string,
+  // With `priming`, the model reads `primed`, the start of the next
+  // prompt, before the person asks. Without it, the model has that text.
+  priming: boolean,
+  primed: string,
+  // The new tokens of the last long prompt, and the start of its reading.
+  reads: i32,
+  reads_since: i64,
   hints: string,
   // The index of the turn whose thoughts show, or -1.
   unfolded: i32,
@@ -416,7 +427,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -647,7 +658,8 @@ function figures_of(p: Page): string {
   if (p.tokens == 0) {
     return "";
   }
-  let line = "first token " + seconds(p.first - p.since) + ", " + p.tokens.to_string() + " tokens";
+  let read = if (p.reads > 0) { " after " + p.reads.to_string() + " new tokens" } else { "" };
+  let line = "first token " + seconds(p.first - p.since) + read + ", " + p.tokens.to_string() + " tokens";
   if (p.spoke > p.first) {
     line = "answer after " + seconds(p.spoke - p.since) + ", " + line;
   }
@@ -692,7 +704,7 @@ function wait_ms(p: Page): i32 {
   if (p.phase == DOWNLOADING && p.want == NOTHING) {
     return if (look >= 0 && look < FETCH_MS) { look } else { FETCH_MS };
   }
-  if (at_work(p) || p.hinting || p.hint_due || p.hands || p.want != NOTHING) {
+  if (at_work(p) || p.hinting || p.hint_due || p.priming || p.hands || p.want != NOTHING) {
     return POLL_MS;
   }
   return look;
@@ -700,7 +712,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-28 q";
+pub const BUILD: string = "build 2026-12-28 r";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1550,7 +1562,7 @@ function summarize(own p: Page): Page {
     Some(s) => Some(s.ask(prompt, talk.SUMMARY_LIMIT, o)),
     None => None,
   };
-  return Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", since: clock.monotonic_nanos() };
+  return Page { ...p, model: model, asks: p.asks + 1, phase: SUMMARIZING, note: NOTE_SUMMARIZING, gist: "", primed: "", since: clock.monotonic_nanos() };
 }
 
 // The page after the model wrote the summary `raw`. The model does not
@@ -1596,7 +1608,7 @@ function note_next(own p: Page): Page {
     None => None,
   };
   let note = NOTE_NOTING + (at + 1).to_string() + " of " + some.len().to_string() + ".";
-  return Page { ...p, model: model, asks: p.asks + 1, phase: NOTING, note: note, gist: "", since: clock.monotonic_nanos() };
+  return Page { ...p, model: model, asks: p.asks + 1, phase: NOTING, note: note, primed: "", gist: "", since: clock.monotonic_nanos() };
 }
 
 // The page after the model wrote the notes `raw` about a section. After
@@ -2125,7 +2137,7 @@ function without_model(own p: Page, phase: i32, note: string): Page {
   if let Some(m) = p.model {
     let _ = m.stop();
   }
-  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "", halted: false };
+  return Page { ...p, model: None, phase: phase, note: note, hint_due: false, hinting: false, hushing: false, hints: "", priming: false, primed: "", halted: false };
 }
 
 // Starts a worker that copies the file that another app gave.
@@ -2213,6 +2225,7 @@ function ask(own p: Page): Page {
     sought: [],
     sources: [],
     tokens: 0,
+    reads: 0,
     figures: "",
     since: clock.monotonic_nanos(),
     paused: 0i64,
@@ -2298,6 +2311,13 @@ function take_fetch(own p: Page, sys: System): Page {
   }
 }
 
+// The form of the next question. The date, the person and the assistant can
+// be different from those of the last question.
+function next_form(p: Page, sys: System): talk.Form {
+  let form = sys.form;
+  return form(p.dirs.model, tools.guided(p.who, p.assistant)).thinking(!p.fast).with_summary(p.summary);
+}
+
 // Does what `update` asked for.
 function wanted(own p: Page, sys: System): Page {
   let want = p.want;
@@ -2308,16 +2328,12 @@ function wanted(own p: Page, sys: System): Page {
   if (want == LOOK) {
     return look(at, sys);
   }
-  if (want == ASK && at.phase == READY && at.hinting) {
-    // `hinted` stops the next questions, and the question goes after that.
+  if (want == ASK && at.phase == READY && (at.hinting || at.priming)) {
+    // `hinted` or `primed` stops that work, and the question goes after that.
     return Page { ...at, want: ASK };
   }
   if (want == ASK && at.phase == READY) {
-    // The date, the person and the assistant can be different from those
-    // of the last question.
-    let form = sys.form;
-    let fresh = form(at.dirs.model, tools.guided(at.who, at.assistant)).thinking(!at.fast).with_summary(at.summary);
-    let next = Page { ...at, form: fresh };
+    let next = Page { ...at, form: next_form(at, sys) };
     if (crowded(next)) {
       return summarize(next);
     }
@@ -2428,6 +2444,16 @@ function not_answered(own p: Page, why: string): (Page, boolean) {
   return (failed(p, why), false);
 }
 
+// The page after the model read `done` of the `count` new tokens of its
+// prompt.
+function reading(own p: Page, done: i32, count: i32): Page {
+  if (p.phase != WRITING) {
+    return p;
+  }
+  let reads = if (p.tokens == 0) { count } else { p.reads };
+  return Page { ...p, reads: reads, note: NOTE_READS + (done * 100 / count).to_string() + "%." };
+}
+
 // The page after one more token with the text `text`.
 function written(own p: Page, text: string): Page {
   let now = clock.monotonic_nanos();
@@ -2509,12 +2535,65 @@ function hinted(own p: Page, sys: System): Page {
   return Page { ...p, model: model, asks: p.asks + 1, hint_due: false, hinting: true, hushing: false, hint_for: at, hints: "" };
 }
 
+// Gives the model the start of the next prompt while the page has no
+// other task for it, so that the first token of the answer comes sooner. A
+// question stops the reading, and the model keeps what it read.
+function primed(own p: Page, sys: System): Page {
+  let idle = p.phase == READY && p.want == NOTHING && !p.eager && !p.hinting && !p.hint_due;
+  if (p.priming) {
+    return if (idle || p.hushing) { p } else { Page { ...p, model: helper.cancelled(p.model), hushing: true } };
+  }
+  if (!idle || !sys.spare()) {
+    return p;
+  }
+  let at = Page { ...p, form: next_form(p, sys) };
+  if (!at.form.tools || crowded(at)) {
+    return p;
+  }
+  let text = talk.before(at.form, next_turns(at));
+  if (text == p.primed) {
+    return p;
+  }
+  let model = match (p.model) {
+    Some(s) => Some(s.read(text, LIMIT)),
+    None => None,
+  };
+  return Page { ...p, model: model, priming: true, primed: text, hushing: false, reads: 0, reads_since: clock.monotonic_nanos() };
+}
+
+// The page after the event `e` of the model while it reads the start of
+// the next prompt.
+function prime_heard(own p: Page, e: session.Event): (Page, boolean) {
+  match (e) {
+    session.Read(_, count) => {
+      return (Page { ...p, reads: count }, true);
+    },
+    session.Ended(_, _) => {
+      let first = p.reads > 0 && !p.hushing && p.tokens == 0;
+      let told = if (first) { p.figures + ", read " + p.reads.to_string() + " tokens in " + seconds(clock.monotonic_nanos() - p.reads_since) } else { p.figures };
+      return (Page { ...p, priming: false, primed: if (p.hushing) { "" } else { p.primed }, hushing: false, figures: told }, false);
+    },
+    session.Failed(_) => {
+      return (Page { ...p, priming: false, hushing: false }, false);
+    },
+    session.Gone(_) => {
+      return (without_model(p, STOPPED, NOTE_GONE), false);
+    },
+    _ => {
+      return (p, false);
+    }
+  }
+}
+
 // The page after the event `e` of the model while it writes the next
 // questions.
 function hint_heard(own p: Page, e: session.Event): (Page, boolean) {
   match (e) {
     session.Token(_, text) => {
       return (Page { ...p, hints: p.hints + text }, true);
+    },
+    session.Read(_, _) => {
+      return (p, true);
     },
     session.Ended(_, rest) => {
       let found = if (p.hushing || p.hint_for != moment(p)) { [] } else { talk.nexts(p.hints + rest) };
@@ -2549,6 +2628,9 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
   if (p.hinting) {
     return hint_heard(p, e);
   }
+  if (p.priming) {
+    return prime_heard(p, e);
+  }
   if (p.halted) {
     let last = after_stop(e);
     if let session.Ended(_, _) = last {
@@ -2566,6 +2648,9 @@ function told_by(own p: Page, e: session.Event): (Page, boolean) {
         return (Page { ...p, gist: p.gist + text }, true);
       }
       return (written(p, text), true);
+    },
+    session.Read(done, count) => {
+      return (reading(p, done, count), true);
     },
     session.Ended(cause, rest) => {
       if (p.phase == SUMMARIZING) {
@@ -2601,7 +2686,7 @@ function told_by(own p: Page, e: session.Event): (Page, boolean) {
 
 // Takes the events that the model has, with no wait.
 function take_events(own p: Page): Page {
-  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING || p.phase == NOTING || p.hinting;
+  let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING || p.phase == NOTING || p.hinting || p.priming;
   while (more) {
     let (after, e) = helper.polled(p.model);
     let (next, again) = heard(Page { ...p, model: after }, e);
@@ -2659,7 +2744,7 @@ pub function effects(own p: Page, sys: System): own Page {
   }
   let look = pictures.effects(p.look, sys.pictures);
   p = Page { ...p, look: look };
-  return informed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys);
+  return informed(primed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys), sys);
 }
 
 // True while the model is at work for an answer, or starts that work at

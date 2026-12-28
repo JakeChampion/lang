@@ -204,7 +204,7 @@ function test_copy_load_and_answer(): test.TestOutcome {
   let kept = page.fixture().verify(s.shell.app.dirs.model).is_ok();
   s = until(ask(s, "What is a fern?"), page.READY);
   let p = s.shell.app;
-  let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, p.figures.starts_with("first token ").to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB")).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.figures.ends_with(" MB")).to_string()];
+  let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, (p.figures.starts_with("first token ") && p.figures.contains(" new tokens, ")).to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB")).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.figures.ends_with(" MB")).to_string()];
   s = sim.event(s, android.Destroy);
   return test.assert_eq(got.join("|"), page.NOTE_READY + "|true|What is a fern?||" + "232|true|true|" + FULL + "|true|true|true");
 }
@@ -1024,6 +1024,42 @@ function test_nexts(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// The page after the model read the start of the next prompt.
+function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  while ((s.shell.app.priming || s.shell.app.hinting || s.shell.app.hint_due) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
+// While the page waits, the model reads the start of the next prompt: the
+// functions, and then the conversation too. A question that comes during
+// the reading gets its answer. A phone that is hot does not read ahead.
+function test_read_ahead(): test.TestOutcome {
+  let none: chat.Message[] = [];
+  let sys = page.System { ...searches(""), spare: (): boolean => true };
+  let s = ready_in(new_dir("ahead"), sys);
+  let during = s.shell.app.priming.to_string();
+  s = read_ahead(s);
+  let first = s.shell.app.primed;
+  s = until(ask(s, "What is the capital of France?"), page.READY);
+  let p = s.shell.app;
+  let asked = talk.prompt(p.form, [], p.prompt, none);
+  let answered = [p.answer, (first != "" && asked.starts_with(first)).to_string(), (first.len() > asked.len() - 200).to_string()];
+  s = read_ahead(s);
+  let p2 = s.shell.app;
+  let next = talk.prompt(p2.form, [talk.turn(p2.prompt, p2.answer)], "And France again?", none);
+  let second = [next.starts_with(p2.primed).to_string(), p2.primed.contains("Paris.").to_string()];
+  s = sim.event(s, android.Destroy);
+  let hot = read_ahead(ready_in(new_dir("hot"), searches("")));
+  let idle = hot.shell.app.primed;
+  hot = sim.event(hot, android.Destroy);
+  return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\n");
+}
+
 // A search gives its sources to the answer. The page shows them below the
 // answer, a tap gives the link to the browser, and the file keeps them.
 function test_sources(): test.TestOutcome {
@@ -1499,6 +1535,7 @@ function main(): i32 {
   r = r.it("a copy of all, and its restore in a second install", test_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
+  r = r.it("the model reads the start of the next prompt", test_read_ahead);
   r = r.it("a table shows as a grid, and a block of code has a button that copies it", test_tables_and_code);
   r = r.it("the list of the conversations has a search, a pin, a title and a share", test_the_list_of_conversations);
   r = r.it("the parts of a long file that fit a question", test_a_long_file);
