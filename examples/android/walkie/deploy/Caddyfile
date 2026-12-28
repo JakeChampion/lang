@@ -1,0 +1,6 @@
+{$WALKIE_HOST} {
+	tls {
+		issuer acme
+	}
+	respond "walkie-talkie room server"
+}

@@ -317,6 +317,9 @@ fern -o walkie-server examples/android/walkie/server.fern
 Open TCP port 47130 and UDP port 47130 in the firewall. The key can be P-256,
 P-384 or Ed25519. The server cannot sign with an RSA key.
 
+`deploy/` has the files that run only this server on a host. See
+`deploy/README.md`.
+
 Before it accepts new clients, the server reads the two files again. A new
 pair takes effect with no restart. A pair that does not load, such as a
 renewal that is half written, keeps the old pair. The showcase deployment
