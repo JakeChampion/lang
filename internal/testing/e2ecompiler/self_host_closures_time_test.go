@@ -256,6 +256,41 @@ func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
 
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
+// The time to compile a nest of generic calls must not double with each level.
+// With a doubled time, 40 levels do not end.
+func TestSelfHostNestedGenericCallsCompileInPolynomialTime(t *testing.T) {
+	compileGrowth(t, func(levels int) string {
+		return "@noinline\nfunction g[T](a: T, b: i32): T { return if (b > 90000) { a } else { a }; }\n" +
+			"@noinline\nfunction f(k: i32): i32 { return " + strings.Repeat("g(", levels) + "k" + strings.Repeat(", 1)", levels) + "; }\n" +
+			"function main(): i32 { return f(args().len()) % 7; }\n"
+	}, 10)
+}
+
+// The time to compile a chain of calls of a generic array method must not
+// double with each call.
+func TestSelfHostArrayMethodChainCompilesInPolynomialTime(t *testing.T) {
+	compileGrowth(t, func(calls int) string {
+		return "import \"std/array\";\n@noinline\nfunction f(xs: i32[]): i32 { return xs" +
+			strings.Repeat(".map((x: i32): i32 => x ^ 5)", calls) + ".len(); }\n" +
+			"function main(): i32 { return f([1, 2, 3]) % 7; }\n"
+	}, 10)
+}
+
+// The time to compile a chain of N method calls must not grow with the cube
+// of N.
+func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
+	program := func(calls int) string {
+		return "struct P { n: i32 }\n@noinline\nfunction (self: P) add(k: i32): P { return P { n: self.n ^ k }; }\n" +
+			"@noinline\nfunction f(k: i32): i32 { return P { n: k }" + strings.Repeat(".add(3)", calls) + ".n; }\n" +
+			"function main(): i32 { return f(args().len()) % 7; }\n"
+	}
+	const calls = 100
+	short, long := compileGrowth(t, program, calls)
+	if long > 32*short {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)

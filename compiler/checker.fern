@@ -24523,14 +24523,16 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
   let ast.ExprCall(_) = mfa.obj else {
     return none;
   };
-  let owner = open_call_nominal(mfa.obj, s);
-  if (owner.len() == 0) {
-    if let typeinfo.TypeStruct(wanted) = dest {
-      owner = wanted.name;
-    }
-  }
+  let owner = "";
   if let typeinfo.TypeStruct(found) = member_type(receiver) {
     owner = found.name;
+  } else {
+    owner = open_call_nominal(mfa.obj, s);
+    if (owner.len() == 0) {
+      if let typeinfo.TypeStruct(wanted) = dest {
+        owner = wanted.name;
+      }
+    }
   }
   let Some(msig) = s.scoped_method(mfa.field, owner) else {
     return none;
@@ -52953,7 +52955,11 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // where each open local took its fill. -1 is not yet.
 // omarks holds the type of each open local with the marker of each literal
 // part, for a match on the local or on a part of it.
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[] }
+// A call that is an argument of a generic call, with the type that the
+// destination of the generic call gave it.
+struct LitDemanded { call: ast.ExprCall, want: typeinfo.Type }
+
+struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -56349,7 +56355,7 @@ function lit_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): L
       }
       let (call, lifted, lifts) = lit_place_lift(e, want, s);
       if (lifts) {
-        return lit_expr(e, s, gcall_demand(call, lifted, s, st));
+        return lit_demanded_call(e, call, lifted, s, st);
       }
     }
   }
@@ -57332,7 +57338,7 @@ function lit_other_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInf
       }
     }
   }
-  return lit_expr(e, s, gcall_demand(e, want, s, lit_open_result_demand(e, want, s, st)));
+  return lit_demanded_call(e, e, want, s, lit_open_result_demand(e, want, s, st));
 }
 
 // lit_open_result_demand gives an open local the type arguments that the
@@ -57808,7 +57814,7 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
   if let ast.ExprBinary(b) = e {
     return demand_open(b.right, want, s, demand_open(b.left, want, s, st));
   }
-  return lit_expr(e, s, gcall_demand(e, want, s, st));
+  return lit_demanded_call(e, e, want, s, st);
 }
 
 function open_wide(e: ast.Expr, s: Scope): boolean {
@@ -58044,13 +58050,29 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
       }
     }
   }
-  if (name.len() == 0) {
+  if (name.len() == 0 && !takes_no_type_args(t, s)) {
     name = gcall_result_base(fa.obj, s);
   }
   if (name.len() == 0) {
     return generic_method_of(fa.field, t, s);
   }
   return s.lookup_method(fa.field, name);
+}
+
+// takes_no_type_args is true when t is a struct or an enum whose declaration
+// has no type parameter.
+function takes_no_type_args(t: typeinfo.Type, s: Scope): boolean {
+  if let typeinfo.TypeStruct(ts) = t {
+    if let Some(sig) = s.lookup_struct(ts.name) {
+      return sig.type_params.len() == 0;
+    }
+  }
+  if let typeinfo.TypeUnion(tu) = t {
+    if let Some(sig) = s.lookup_union(tu.name) {
+      return sig.type_params.len() == 0 && sig.instance == "";
+    }
+  }
+  return false;
 }
 
 // generic_method_of is the method named field of the struct or enum type t
@@ -58274,7 +58296,7 @@ function lit_part_demand(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: t
   if (!passed && !lit_part_call(sig, k, tp, e, s) && !lit_part_place(sig, k, tp, e, s)) {
     return st;
   }
-  return lit_demand(e, want, s, st);
+  return lit_first_demand(e, want, s, st);
 }
 
 // lit_ctor_elements_demand gives each variant literal of the array literal e,
@@ -58637,6 +58659,34 @@ function gcall_open_tvars(e: ast.Expr, s: Scope): (ast.Expr, string[]) {
   return (ce, tvs);
 }
 
+// lit_demanded_call gives want to the generic call that e reads, then walks e.
+// The walk does not go again into an argument that the first step gave the
+// same type. Without that, each level of a nest of calls doubles the time.
+function lit_demanded_call(e: ast.Expr, call: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let first = st.demanded.len();
+  let out = lit_expr(e, s, gcall_demand(call, want, s, st));
+  return LitInfer { ...out, demanded: out.demanded.truncate(first) };
+}
+
+function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  let out = lit_demand(arg, want, s, st);
+  if let ast.ExprCall(c) = arg {
+    return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { call: c, want: want }) };
+  }
+  return out;
+}
+
+function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
+  if let ast.ExprCall(c) = arg {
+    for d in st.demanded {
+      if (d.call.line == c.line && d.call.col == c.col && asteq.same_type(d.want, want) && asteq.same_expr_call(d.call, c)) {
+        return st;
+      }
+    }
+  }
+  return lit_demand(arg, want, s, st);
+}
+
 function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let (ce, lifted, ok) = gcall_of(e, want, s);
   if (!ok) {
@@ -58780,7 +58830,7 @@ function gcall_demand_whole(c: ast.ExprCall, sig: FuncSig, tp: string, w: typein
     } else if (sig.param_type_names[k] == tp && lit_ctor_literal(c.args[k], s)) {
       st = lit_ctor_dest_literals(c.args[k], w, s, st);
     } else if (sig.param_type_names[k] == tp) {
-      st = lit_demand(c.args[k], w, s, st);
+      st = lit_first_demand(c.args[k], w, s, st);
     } else {
       st = lit_part_demand(c, sig, k, tp, w, s, st);
     }
@@ -59528,18 +59578,18 @@ function lit_call_payload(c: ast.ExprCall, payload: typeinfo.Type[], s: Scope, s
     let (blocked, linked) = lit_block_arg(c, i, s, out);
     let given = if (lit_holds_open_call(c.args[i], s)) { lit_given_whole(c, i, st) } else { t_unknown("no open call") };
     if (!is_unknown(given)) {
-      out = lit_demand(c.args[i], given, s, out);
+      out = lit_second_demand(c.args[i], given, s, out);
     } else if (i < gwants.len() && settled_type(gwants[i]) && lit_ctor_literal(c.args[i], s)) {
       out = lit_ctor_dest_literals(c.args[i], gwants[i], s, out);
     } else if (i < gwants.len() && (settled_number(gwants[i]) || settled_type(gwants[i]) && (gcall_open(c.args[i], s) || lit_whole_read(c.args[i], s) || lit_holds_open_call(c.args[i], s)))) {
-      out = lit_demand(c.args[i], gwants[i], s, out);
+      out = lit_second_demand(c.args[i], gwants[i], s, out);
     } else if (linked) {
       out = blocked;
     } else if (i < pts.len() && lit_variant_ctor(c, s) && call_keeps_float(c.args[i], pts[i], s)) {
       // The call keeps its float, and the destination refuses the constructor call.
       out = lit_arg(c.args[i], s, out);
     } else if (i < pts.len() && !(mentions_foreign_type_variable(pts[i], s) && lit_joins_open(c.args[i], s))) {
-      out = lit_demand(c.args[i], pts[i], s, out);
+      out = lit_second_demand(c.args[i], pts[i], s, out);
     } else {
       out = lit_arg(c.args[i], s, out);
     }
@@ -64885,7 +64935,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
