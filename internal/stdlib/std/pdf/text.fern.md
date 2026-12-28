@@ -629,7 +629,7 @@ function widths_of(d: read.Document, dict: pdf.Object, base: string): (f64[], f6
   };
   cost += items.len() as i64;
   for item in items {
-    let (width, read_cost) = d.resolved_with_cost(item);
+    let (width, read_cost) = d.resolved_within(item, cost);
     out = out.append(real(width) * unit);
     cost += read_cost;
   }
