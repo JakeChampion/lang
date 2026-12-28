@@ -1,0 +1,89 @@
+// Puts a document on pages with std/epub/page. `pages RUNS SHEET
+// DOCUMENT REGULAR BOLD` prints `ok`, the count of the pages, the count
+// of the rows, and four least times in nanoseconds of RUNS runs. The
+// first time is for the style pass and the flow. The second time is for
+// `shape`. The third time is for `pages`. The fourth time is for a new
+// size of the page: the flow, `shape_again` and `pages`. REGULAR and BOLD
+// are font files. scripts/bench-css runs it.
+import "std/clock";
+import "std/css";
+import "std/epub/flow";
+import "std/epub/page";
+import "std/result";
+import "std/truetype";
+import "std/xml";
+
+function count_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The least of `old` and `new`, or `new` for the first run.
+function least(run: i32, old: i64, new: i64): i64 {
+  return if (run == 0) { new } else { old.min(new) };
+}
+
+function font_of(path: string): Option[truetype.Font] {
+  let Ok(data) = read_file_bytes(path) else {
+    return None;
+  };
+  return truetype.parse(data);
+}
+
+function main(): i32 {
+  let argv = args();
+  if (argv.len() < 6) {
+    print("usage: pages RUNS SHEET DOCUMENT REGULAR BOLD");
+    return 2;
+  }
+  let Ok(text) = read_file(argv[2]) else {
+    return 3;
+  };
+  let Ok(document) = read_file(argv[3]) else {
+    return 3;
+  };
+  let Some(regular) = font_of(argv[4]) else {
+    return 3;
+  };
+  let Some(bold) = font_of(argv[5]) else {
+    return 3;
+  };
+  let Ok(d) = xml.parse(document) else {
+    return 4;
+  };
+  let fonts = page.fonts().add("book", 400, false, regular).add("book", 700, false, bold);
+  let st = css.styler(css.screen(480.0, 800.0)).add(flow.sheet(), css.Agent).add(css.parse(text), css.Author);
+  let styling = 0i64;
+  let shaping = 0i64;
+  let paging = 0i64;
+  let again = 0i64;
+  let count = 0;
+  let rows = 0;
+  for run in 0..count_of(argv[1]) {
+    let first = clock.monotonic_nanos();
+    let styles = st.style(d);
+    let f = flow.flow(d, styles, flow.options(480.0));
+    let start = clock.monotonic_nanos();
+    let s = page.shape(f, fonts, [], page.layout(480.0, 800.0));
+    let mid = clock.monotonic_nanos();
+    let p = s.pages();
+    let end = clock.monotonic_nanos();
+    let narrow = flow.flow(d, styles, flow.options(400.0));
+    let q = page.shape_again(s, narrow, fonts, [], page.layout(400.0, 667.0)).pages();
+    let last = clock.monotonic_nanos();
+    count = p.count();
+    rows = p.block.len() + q.count() * 0;
+    styling = least(run, styling, start - first);
+    shaping = least(run, shaping, mid - start);
+    paging = least(run, paging, end - mid);
+    again = least(run, again, last - end);
+  }
+  print("ok " + count.to_string() + " " + rows.to_string() + " " + styling.to_string() + " " + shaping.to_string() + " " + paging.to_string() + " " + again.to_string());
+  return 0;
+}
