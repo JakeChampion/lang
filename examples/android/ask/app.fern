@@ -22,6 +22,8 @@ import "std/log";
 import "./actions";
 import "./document";
 import "./page";
+import "./photo";
+import "./pictures";
 import "./store";
 
 pub function ANativeActivity_onCreate(activity: usize, saved: usize, saved_size: usize): void {
@@ -36,6 +38,12 @@ function app_main_entry(): usize;
 @jni("dev.fern.ask.Main extends android.app.NativeActivity", "void onNewIntent(android.content.Intent)")
 pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
+}
+
+// The result of the picker of photos.
+@jni("dev.fern.ask.Main", "void onActivityResult(int, int, android.content.Intent)")
+pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
+  photo.result(env, request, result, data);
 }
 
 // The actions that open a new conversation: with the keyboard, and with the
@@ -176,6 +184,12 @@ function given(ctx: usize): page.Msg {
       Err(why) => page.Unfiled(why),
     };
   }
+  if (pictures.wanted(name, mime)) {
+    return page.Picture(match (document.bytes_of(file, photo.MOST_BYTES)) {
+      Some(bytes) => pictures.Show(bytes),
+      None => pictures.Unread(document.NOT_READ),
+    });
+  }
   if (!document.wanted(name, mime)) {
     return page.Given(file);
   }
@@ -220,6 +234,12 @@ function system(ctx: usize, e: android.Event): Option[page.Msg] {
       voice.Ready => page.CanSpeak,
       _ => page.Spoken,
     });
+  }
+  if let Some(got) = photo.event(ctx, e) {
+    return Some(page.Picture(match (got) {
+      Ok(bytes) => pictures.Show(bytes),
+      Err(why) => pictures.Unread(why),
+    }));
   }
   let back = match (e) {
     android.Resume => true,
@@ -277,8 +297,10 @@ function app_main(ctx: usize): usize {
   if (!listed) {
     log.warn("ask: the launcher did not take the shortcuts");
   }
+  let base = page.system(fetch(ctx));
   let sys = page.System {
-    ...page.system(fetch(ctx)),
+    ...base,
+    pictures: pictures.System { ...base.pictures, pick: (): boolean => photo.pick(ctx) },
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
     spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,
     browse: (link: string): boolean => intents.browse(ctx, link),

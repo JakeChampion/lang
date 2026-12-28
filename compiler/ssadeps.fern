@@ -160,8 +160,8 @@ pub function analyze(f: ssa.SFunc, dependencies: i32[][]): ssalive.Flow {
 }
 
 pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssalive.Flow {
-  let why = limits_error(f);
-  let verify_enabled = why == "" && verifying(g);
+  let why = "";
+  let verify_enabled = verifying(g);
   if (verify_enabled) {
     if (g.checked) {
       why = dependencies_error(f, dependencies, g);
@@ -181,17 +181,6 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
 // Checked facts come only from an analysis that verifies, so they need no read of the switch.
 pub function verifying(g: Facts): boolean {
   return g.checked || util.verify_on();
-}
-
-pub function limits_error(f: ssa.SFunc): string {
-  let n = f.blocks.len();
-  if (n > 0 && n > 2147483647 / n) {
-    return "dominator matrix overflow";
-  }
-  if (f.nvals > 0 && n > 2147483647 / f.nvals) {
-    return "live matrix overflow";
-  }
-  return "";
 }
 
 pub struct Facts { checked: boolean, why: string, at: i32[], defs: i32[], positions: i32[], reachable: boolean[], dom: Dom }
@@ -224,9 +213,6 @@ pub function check_graph(f: ssa.SFunc): Facts {
   let err = ssalive.graph_error_at(f, at);
   if (err != "") {
     return refused(err);
-  }
-  if (f.blocks.len() > 2147483647 / f.blocks.len()) {
-    return refused("dominator matrix overflow");
   }
   if (f.nparams < 0 || f.nparams > f.nvals) {
     return refused("parameter dimensions");

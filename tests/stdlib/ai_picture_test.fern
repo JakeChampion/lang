@@ -423,6 +423,23 @@ function test_square(): test.TestOutcome {
   return test.assert_eq(got.join(" ") + "|" + bad, "rrbb rrbb brbr|picture: the file is not a picture that the module reads: jpeg: not a JPEG file");
 }
 
+// A picture of 32 by 16 pixels with a red left half, as a PNG file and as
+// a JPEG file of a camera on its side.
+function test_preview(): test.TestOutcome {
+  let rgba: u8[] = [];
+  for i in 0..512 {
+    rgba = rgba.concat(if (i % 32 < 16) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+  }
+  let got: string[] = [];
+  for file in [png.encode_rgba8(32, 16, rgba).unwrap_or([]), with_exif(jpeg.encode_rgba8(32, 16, rgba, jpeg.options()).unwrap_or([]), 6u8)] {
+    got = got.append(match (picture.preview(file, 8)) {
+      Ok(p) => p.width.to_string() + "x" + p.height.to_string() + " " + [0, p.width - 1, p.width * (p.height - 1)].map((at: i32): string => if (p.rgba[at * 4] > 150u8 && p.rgba[at * 4 + 2] < 100u8 && p.rgba[at * 4 + 3] == 255u8) { "r" } else { "b" }).join(""),
+      Err(e) => e.message(),
+    });
+  }
+  return test.assert_eq(got.join(" "), "8x4 rbr 4x8 rrb");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/picture");
   r = r.it("the sizes of a configuration", test_config);
@@ -436,5 +453,6 @@ function main(): i32 {
   r = r.it("the text of a conversation", test_asked);
   r = r.it("a square becomes upright", test_upright);
   r = r.it("the square of a file", test_square);
+  r = r.it("a small picture for a screen", test_preview);
   return r.finish();
 }

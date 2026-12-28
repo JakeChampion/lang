@@ -15,11 +15,15 @@ import "std/worker";
 import "./markdown";
 import "./actions";
 import "./assistants";
+import "./fetch";
+import "./helper";
 import "./passages";
+import "./pictures";
 import "./store";
 import "./talk";
 import "./tools";
 import "./websearch";
+pub use "./fetch".{Fetch, no_fetch, FETCH_RUNNING, FETCH_DONE, FETCH_FAILED, NOTE_DOWNLOADING, NOTE_NO_DOWNLOAD, NOTE_DOWNLOAD_FAILED, room_note, progress_note};
 
 // `model` is the private directory of the files of the model. `shared` is
 // the directory that a person can put the files in, or "". `talks` is the
@@ -113,12 +117,6 @@ pub const NOTE_GONE: string = "The system stopped the model. Tap Load to start i
 
 pub const NOTE_NOT_READ: string = "The app cannot read the file.";
 
-pub const NOTE_NO_DOWNLOAD: string = "The download did not start. Tap the button to try again.";
-
-pub const NOTE_DOWNLOAD_FAILED: string = "The download failed. Examine the connection, then tap the button again.";
-
-pub const NOTE_DOWNLOADING: string = "The system downloads the model";
-
 pub const NOTE_COMPLETE: string = "The answer is complete.";
 
 // The line of the page after an answer that ended at `cause`.
@@ -131,26 +129,8 @@ function ended_note(cause: session.Cause): string {
   };
 }
 
-// A download that the system has not ended.
-pub const FETCH_RUNNING: i32 = 0;
-
-pub const FETCH_DONE: i32 = 1;
-
-pub const FETCH_FAILED: i32 = 2;
-
-// How the page downloads a file. `start` gives the address and the name of
-// a file to the system, which puts the file in the shared directory, on
-// Wi-Fi only when its last argument is true. It returns the number of the
-// download, or -1. `state` gives the state of a download and the bytes
-// that came. `remove` deletes a download and its file.
-pub struct Fetch { start: (string, string, boolean) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
-
-// A page that cannot download.
-pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string, wifi: boolean): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
-}
-
-// What the page takes from the system: its downloads, `model`, which
+// What the page takes from the system: its downloads, `pictures`, which
+// is the part of the screen for pictures, `model`, which
 // starts the worker for the model of a directory, `form`, which tells how
 // that model reads a conversation, `run`, which starts a worker that
 // gives the result of a function, `copy`, which gives a text to the
@@ -164,7 +144,7 @@ pub function no_fetch(): Fetch {
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: Fetch, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: fetch.Fetch, pictures: pictures.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -177,8 +157,8 @@ pub const LISTEN_FAILED: i32 = 2;
 // The system with the downloads `f`, the worker of std/ai/session, the
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
-pub function system(f: Fetch): System {
-  return System { fetch: f, model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+pub function system(f: fetch.Fetch): System {
+  return System { fetch: f, pictures: pictures.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -368,6 +348,8 @@ pub struct Page {
   mine: boolean,
   paused: i64,
   idle: i64,
+  // The screen for questions about a picture.
+  look: pictures.State,
 }
 
 // What a person or the system can do. `Given` has the descriptor of a file
@@ -386,10 +368,11 @@ pub struct Page {
 // settings, `Hire` makes an assistant, `Coach` and `Dismiss` change and
 // delete the one of their id, and `Called`, `Taught` and `Ponder` give a
 // name, instructions and thoughts to the one that the settings show.
+// `Picture` has a message of the screen for pictures.
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(i32), Change, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -431,7 +414,7 @@ pub function start(dirs: Dirs): Page {
 
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
-  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64 };
+  return Page { memory: memory, choice: -1, loaded: "", dropping: false, dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -703,18 +686,19 @@ function at_work(p: Page): boolean {
 }
 
 function wait_ms(p: Page): i32 {
+  let look = pictures.wait_ms(p.look);
   if (p.phase == DOWNLOADING && p.want == NOTHING) {
-    return FETCH_MS;
+    return if (look >= 0 && look < FETCH_MS) { look } else { FETCH_MS };
   }
   if (at_work(p) || p.hinting || p.hint_due || p.hands || p.want != NOTHING) {
     return POLL_MS;
   }
-  return -1;
+  return look;
 }
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-28 j";
+pub const BUILD: string = "build 2026-12-28 q";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1057,6 +1041,9 @@ function choices(p: Page): ui.El[Msg][] {
   return rows;
 }
 
+// The button that opens the screen for pictures.
+pub const PHOTO_LABEL: string = "Ask about a photo";
+
 // The conversation in the sequence of time, with the newest text at the
 // end.
 function talk(p: Page): ui.El[Msg][] {
@@ -1066,6 +1053,9 @@ function talk(p: Page): ui.El[Msg][] {
   }
   if (p.phase == READY && p.prompt == "") {
     said = opening(p);
+  }
+  if (p.prompt == "" && (p.phase == READY || p.phase == NO_MODEL)) {
+    said = said.append(ui.row([ui.text_button(PHOTO_LABEL, Picture(pictures.Open))]));
   }
   for i in 0..p.past.len() {
     // A long press on an answer copies it.
@@ -1329,6 +1319,9 @@ function seated(own p: Page, id: string): Page {
 }
 
 pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
+  if (p.look.open) {
+    return pictures.view(p.look, s, (m: pictures.Msg): Msg => Picture(m));
+  }
   if (p.setting) {
     return settings_view(p);
   }
@@ -2111,6 +2104,10 @@ pub function update(own p: Page, msg: Msg): own Page {
     Tick => {
       return p;
     },
+    Picture(m) => {
+      let look = pictures.update(p.look, m);
+      return Page { ...p, look: look };
+    },
     _ => {
       return listed(p, msg);
     }
@@ -2180,45 +2177,6 @@ function asked(own m: Option[session.Session], prompt: string, o: sample.Options
     Some(s) => Some(s.ask(prompt, LIMIT, o)),
     None => None,
   };
-}
-
-function cancelled(own m: Option[session.Session]): Option[session.Session] {
-  return match (m) {
-    Some(s) => Some(s.cancel()),
-    None => None,
-  };
-}
-
-// The model `m`, and its next event with no wait.
-function polled(own m: Option[session.Session]): (Option[session.Session], session.Event) {
-  match (m) {
-    Some(s) => {
-      let (after, e) = s.poll();
-      return (Some(after), e);
-    },
-    None => {
-      return (None, session.Nothing);
-    }
-  }
-}
-
-// The worker `j` if it runs, or its result if it ended.
-function ended[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.Worker[T]], Option[T]) {
-  match (j) {
-    Some(w) => {
-      match (w.poll()) {
-        worker.Finished(note) => {
-          return (None, Some(note));
-        },
-        worker.Running(again) => {
-          return (Some(again), None);
-        }
-      }
-    },
-    None => {
-      return (None, None);
-    }
-  }
 }
 
 // Asks the question of the draft. The model reads the recent turns of the
@@ -2300,102 +2258,23 @@ function cancel(own p: Page): Page {
   if (p.phase == SEARCHING) {
     return Page { ...p, phase: READY, note: NOTE_CANCELLED, mine: false, figures: figures_of(p) + peak_of(p.model) };
   }
-  return Page { ...p, model: cancelled(p.model) };
+  return Page { ...p, model: helper.cancelled(p.model) };
 }
 
 // The megabytes of `bytes`.
-function megabytes(bytes: i64): string {
-  return (bytes / 1000000i64).to_string();
-}
-
-// Tells the system to delete the downloads `ids` and their files.
-function removed(f: Fetch, ids: i64[]): void {
-  let remove = f.remove;
-  for id in ids {
-    remove(id);
-  }
-}
-
 // Gives the files of the model of the page to the system for a download
-// into the shared directory, on Wi-Fi only when `p.wifi` is true. A file with the same
-// name there goes first.
-// The free bytes of the storage that holds `dir`, or -1.
-function free_at(dir: string): i64 {
-  if let Ok(s) = statfs(dir) {
-    return s.blocks_avail * s.block_size;
-  }
-  return -1i64;
-}
-
-// The bytes that stay free after the model is on the phone.
-const SPARE: i64 = 200000000i64;
-
-// The note for a phone with `free` bytes of free storage and a model of
-// `size` bytes, or "" when the model fits or `free` is not known. The
-// phone holds the download and its copy at the same time, so the model
-// needs its size two times.
-pub function room_note(free: i64, size: i64): string {
-  let need = 2i64 * size + SPARE;
-  if (free < 0i64 || free >= need) {
-    return "";
-  }
-  return "The model needs " + tenths_of_gb(need) + " GB of free storage, and the phone has " + tenths_of_gb(free) + " GB. Delete some files, then tap the button again.";
-}
-
-function tenths_of_gb(bytes: i64): string {
-  let tenths = bytes / 100000000i64;
-  return (tenths / 10i64).to_string() + "." + (tenths % 10i64).to_string();
-}
-
-function download(own p: Page, f: Fetch): Page {
+// into the shared directory, on Wi-Fi only when `p.wifi` is true.
+function download(own p: Page, f: fetch.Fetch): Page {
   let m = chosen(p);
-  let short = room_note(free_at(p.dirs.shared), size_of(m));
-  if (short != "") {
-    return Page { ...p, phase: NO_MODEL, note: short };
-  }
-  let ids: i64[] = [];
-  for file in m.files.files {
-    let gone = remove_file(p.dirs.shared + "/" + file.name);
-    let start = f.start;
-    let id = start(address_of(m, file.name), file.name, p.wifi);
-    if (id < 0i64) {
-      removed(f, ids);
-      return Page { ...p, phase: NO_MODEL, note: NOTE_NO_DOWNLOAD };
+  let files = m.files.files.map((file: install.File): fetch.Item => fetch.Item { address: address_of(m, file.name), name: file.name });
+  match (fetch.begin(f, p.dirs.shared, files, fetch.size_of(m.files), p.wifi)) {
+    Ok(ids) => {
+      return Page { ...p, phase: DOWNLOADING, note: fetch.NOTE_DOWNLOADING + ".", fetching: ids, since: clock.monotonic_nanos() };
+    },
+    Err(why) => {
+      return Page { ...p, phase: NO_MODEL, note: why };
     }
-    ids = ids.append(id);
   }
-  return Page { ...p, phase: DOWNLOADING, note: NOTE_DOWNLOADING + ".", fetching: ids, since: clock.monotonic_nanos() };
-}
-
-// The bytes of the files of the model `m`.
-function size_of(m: Model): i64 {
-  let total = 0i64;
-  for file in m.files.files {
-    total += file.size;
-  }
-  return total;
-}
-
-// The time before the first estimate of the time that remains.
-const STEADY_NS: i64 = 5000000000i64;
-
-// The line of the page for a download with `came` of `total` bytes after
-// `ns` nanoseconds. `waits` is true for a download on Wi-Fi only, which
-// waits when the phone has no Wi-Fi.
-pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): string {
-  let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
-  if (came <= 0i64) {
-    return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
-  }
-  if (ns < STEADY_NS || came >= total) {
-    return part + ".";
-  }
-  let seconds = (total - came) * (ns / 1000000i64) / came / 1000i64;
-  if (seconds < 60i64) {
-    return part + ". Less than 1 minute remains.";
-  }
-  let minutes = (seconds + 59i64) / 60i64;
-  return part + (if (minutes == 1i64) { ". About 1 minute remains." } else { ". About " + minutes.to_string() + " minutes remain." });
 }
 
 // Looks at the downloads. When each one ended, the page looks for the
@@ -2404,24 +2283,17 @@ function take_fetch(own p: Page, sys: System): Page {
   if (p.phase != DOWNLOADING) {
     return p;
   }
-  let came = 0i64;
-  let left = 0;
-  for id in p.fetching {
-    let state = sys.fetch.state;
-    let (status, bytes) = state(id);
-    if (status == FETCH_FAILED) {
-      removed(sys.fetch, p.fetching);
-      return Page { ...p, phase: NO_MODEL, note: NOTE_DOWNLOAD_FAILED, fetching: [] };
+  match (fetch.look(sys.fetch, p.fetching)) {
+    fetch.Broken => {
+      return Page { ...p, phase: NO_MODEL, note: fetch.NOTE_DOWNLOAD_FAILED, fetching: [] };
+    },
+    fetch.Came(bytes) => {
+      return Page { ...p, note: fetch.progress_note(bytes, fetch.size_of(chosen(p).files), clock.monotonic_nanos() - p.since, p.wifi) };
+    },
+    fetch.All => {
+      return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [], fetched: p.fetching }, sys);
     }
-    if (status != FETCH_DONE) {
-      left += 1;
-    }
-    came += bytes;
   }
-  if (left > 0) {
-    return Page { ...p, note: progress_note(came, size_of(chosen(p)), clock.monotonic_nanos() - p.since, p.wifi) };
-  }
-  return look(Page { ...p, phase: NO_MODEL, note: NOTE_COPYING, fetching: [], fetched: p.fetching }, sys);
 }
 
 // Does what `update` asked for.
@@ -2517,7 +2389,7 @@ function entered(own p: Page, sys: System): Page {
 
 // Takes the result of the copy when its worker ends.
 function take_setup(own p: Page, sys: System): Page {
-  let (setup, done) = ended(p.setup);
+  let (setup, done) = helper.ended(p.setup);
   let at = Page { ...p, setup: setup };
   let Some(note) = done else {
     return at;
@@ -2527,7 +2399,7 @@ function take_setup(own p: Page, sys: System): Page {
     return Page { ...at, phase: NO_MODEL, note: note };
   }
   // The private directory has the files, so the downloads can go.
-  removed(sys.fetch, at.fetched);
+  fetch.removed(sys.fetch, at.fetched);
   return look(Page { ...at, phase: NO_MODEL, fetched: [] }, sys);
 }
 
@@ -2614,7 +2486,7 @@ function hinted(own p: Page, sys: System): Page {
   let idle = p.phase == READY && p.want == NOTHING && !p.eager;
   if (p.hinting) {
     if (!p.hushing && (!idle || p.hint_for != moment(p))) {
-      return Page { ...p, model: cancelled(p.model), hushing: true };
+      return Page { ...p, model: helper.cancelled(p.model), hushing: true };
     }
     return p;
   }
@@ -2707,7 +2579,7 @@ function heard(own p: Page, e: session.Event): (Page, boolean) {
 function take_events(own p: Page): Page {
   let more = p.phase == LOADING || p.phase == WRITING || p.phase == SUMMARIZING || p.phase == NOTING || p.hinting;
   while (more) {
-    let (after, e) = polled(p.model);
+    let (after, e) = helper.polled(p.model);
     let (next, again) = heard(Page { ...p, model: after }, e);
     p = next;
     more = again;
@@ -2733,7 +2605,7 @@ function resumed(own p: Page, result: tools.Outcome): Page {
 // again with them. It starts the search that the model waits for when no
 // worker runs.
 function take_search(own p: Page, sys: System): Page {
-  let (search, done) = ended(p.search);
+  let (search, done) = helper.ended(p.search);
   let mine = p.mine;
   let at = Page { ...p, search: search, mine: mine && done.is_none() };
   if let Some(result) = done {
@@ -2761,13 +2633,15 @@ pub function effects(own p: Page, sys: System): own Page {
   if (p.eager && p.door == DOOR_CLOSED && p.phase == READY && p.want == NOTHING) {
     return effects(Page { ...p, eager: false, want: ASK }, sys);
   }
+  let look = pictures.effects(p.look, sys.pictures);
+  p = Page { ...p, look: look };
   return informed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys);
 }
 
 // True while the model is at work for an answer, or starts that work at
 // the next step.
 function at_answer(p: Page): boolean {
-  return answers(p) || p.phase == READY && (p.want == ASK || p.eager);
+  return answers(p) || p.phase == READY && (p.want == ASK || p.eager) || pictures.at_answer(p.look);
 }
 
 // Tells the system when the work for an answer starts and when it ends.
@@ -2782,11 +2656,16 @@ function informed(own p: Page, sys: System): Page {
 
 // Ends the workers when the app closes.
 pub function closed(own p: Page): own Page {
-  return without_model(p, STOPPED, NOTE_GONE);
+  let look = pictures.closed(p.look);
+  return without_model(Page { ...p, look: look }, STOPPED, NOTE_GONE);
 }
 
-// The back key hides the settings, or the list of the conversations.
+// The back key hides the screen for pictures, the settings, or the list of
+// the conversations.
 function back(p: Page): Option[Msg] {
+  if (p.look.open) {
+    return Some(Picture(pictures.Close));
+  }
   return if (p.listing || p.setting) { Some(Close) } else { None };
 }
 

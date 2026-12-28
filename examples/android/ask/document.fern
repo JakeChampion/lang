@@ -25,9 +25,9 @@ pub const NO_PDF_TEXT: string = "The PDF file has no text. Its pages are possibl
 
 pub const NOT_READ: string = "The app could not read the file.";
 
-// The bytes of the file of the descriptor `fd`, or its first bytes when
-// it has more than `most`. The function closes the descriptor.
-function bytes_of(fd: i32, most: i32): Option[u8[]] {
+// The bytes of the file of the descriptor `fd`. The read stops after more
+// than `most` bytes. The function closes the descriptor.
+pub function bytes_of(fd: i32, most: i32): Option[u8[]] {
   let Ok(r) = reader_from_fd(fd) else {
     return None;
   };

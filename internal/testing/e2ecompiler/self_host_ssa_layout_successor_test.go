@@ -53,6 +53,11 @@ function main(): i32 {
   let irreducible = graph([block(0, [], branch(1, 2)), block(1, [0, 2], br(2)),
     block(2, [0, 1], branch(1, 3)), block(3, [2], ret())]);
   if (ssalayout.compute(irreducible, ssadeps.dominates(irreducible)).ok) { return 4; }
+  // A loop holds two loops, and the second of them holds a loop of one block.
+  let deep = graph([block(9, [1], ret()), block(5, [4, 5], branch(5, 6)), block(3, [2], br(2)),
+    block(0, [], br(1)), block(8, [7], br(1)), block(6, [5], br(4)), block(2, [1, 3], branch(3, 4)),
+    block(7, [4], br(8)), block(4, [2, 6], branch(5, 7)), block(1, [0, 8], branch(2, 9))]);
+  if (!matches(deep, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [-1, 8, 3, -1, 6, 5, -1, -1, -1, -1])) { return 5; }
   return 0;
 }`
 	gcc, runner := x86_64Tooling(t)

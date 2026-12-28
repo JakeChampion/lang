@@ -4,7 +4,9 @@ import "./util";
 
 pub struct Layout { ok: boolean, order: i32[], loop_end: i32[] }
 
-struct Loops { n: i32, header: boolean[], members: boolean[], at: i32[], succ: i32[][] }
+// members[h] has the blocks of the loop of header h in rising order, with h.
+// It is empty for a block that is not a header.
+struct Loops { n: i32, header: boolean[], members: i32[][], at: i32[], succ: i32[][] }
 
 function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   let out: i32[][] = [];
@@ -22,54 +24,86 @@ function successor_table(f: ssa.SFunc, at: i32[]): i32[][] {
   return out;
 }
 
-function absorb(f: ssa.SFunc, own l: Loops, h: i32, u: i32, reachable: boolean[]): Loops {
-  let work: i32[] = [u];
-  let sp = 1;
+// The blocks of the loop of h, which the back edges from `tails` close.
+// `mark` must hold no h + 1.
+function loop_of(f: ssa.SFunc, at: i32[], h: i32, tails: i32[], reachable: boolean[], own mark: i32[]): (i32[], i32[]) {
+  let found: i32[] = [h];
+  mark = mark.with(h, h + 1);
+  let work = tails;
+  let sp = work.len();
   while (sp > 0) {
     sp -= 1;
     let x = work[sp];
-    if (x == h || l.members[h * l.n + x]) {
+    if (mark[x] == h + 1) {
       continue;
     }
-    l = Loops { ...l, members: l.members.with(h * l.n + x, true) };
+    mark = mark.with(x, h + 1);
+    found = found.append(x);
     for pred in f.blocks[x].preds {
-      let pi = ssa.position_of(l.at, pred);
+      let pi = ssa.position_of(at, pred);
       if (reachable[pi]) {
         work = ssadeps.push_at(work, sp, pi);
         sp += 1;
       }
     }
   }
-  return l;
+  return (util.sorted_by(found, (a: i32, b: i32): boolean => a > b), mark);
 }
 
 function find_loops(f: ssa.SFunc, reachable: boolean[], dom: ssadeps.Dom): Loops {
   let n = f.blocks.len();
   let at = ssa.block_positions(f);
-  let l = Loops { n: n, header: __alloc_bool(n), members: __alloc_bool(n * n), at: at, succ: successor_table(f, at) };
+  let succ = successor_table(f, at);
+  let header = __alloc_bool(n);
+  let tails: i32[][] = [];
+  for u in 0..n {
+    tails = tails.append([]);
+  }
   for u in 0..n {
     if (reachable[u]) {
-      for h in l.succ[u] {
+      for h in succ[u] {
         if (ssadeps.dom_holds(dom, u, h)) {
-          l = Loops { ...l, header: l.header.with(h, true), members: l.members.with(h * n + h, true) };
-          l = absorb(f, l, h, u, reachable);
+          header = header.with(h, true);
+          tails = tails.with(h, tails[h].append(u));
         }
       }
     }
   }
-  return l;
+  let members: i32[][] = [];
+  let mark = __alloc_i32(n);
+  for h in 0..n {
+    if (header[h]) {
+      let (found, marked_now) = loop_of(f, at, h, tails[h], reachable, mark);
+      members = members.append(found);
+      mark = marked_now;
+    } else {
+      members = members.append([]);
+    }
+  }
+  return Loops { n: n, header: header, members: members, at: at, succ: succ };
 }
 
-function representatives(l: Loops, list: i32[], root: i32): i32[] {
+function representatives(l: Loops, region: boolean[], list: i32[], root: i32): i32[] {
   let out = __alloc_i32(l.n);
   for x in 0..l.n {
     out = out.with(x, x);
   }
+  // inner[x] holds when x is in the loop of a different header of the region.
+  let inner = __alloc_bool(l.n);
+  for h in list {
+    if (h != root && l.header[h]) {
+      for y in l.members[h] {
+        if (y != h) {
+          inner = inner.with(y, true);
+        }
+      }
+    }
+  }
   let taken = __alloc_bool(l.n);
   for h in list {
-    if (h != root && l.header[h] && outermost(l, list, root, h)) {
-      for y in list {
-        if (!taken[y] && l.members[h * l.n + y]) {
+    if (h != root && l.header[h] && !inner[h]) {
+      for y in l.members[h] {
+        if (region[y] && !taken[y]) {
           out = out.with(y, h);
           taken = taken.with(y, true);
         }
@@ -77,15 +111,6 @@ function representatives(l: Loops, list: i32[], root: i32): i32[] {
     }
   }
   return out;
-}
-
-function outermost(l: Loops, list: i32[], root: i32, h: i32): boolean {
-  for other in list {
-    if (other != root && other != h && l.header[other] && l.members[other * l.n + h]) {
-      return false;
-    }
-  }
-  return true;
 }
 
 function pending_edges(l: Loops, region: boolean[], list: i32[], root: i32, reps: i32[]): i32[] {
@@ -170,19 +195,9 @@ function next_ready(l: Loops, region: boolean[], list: i32[], ready: Ready, done
 }
 
 function row(l: Loops, h: i32): boolean[] {
-  let out: boolean[] = [];
-  for i in 0..l.n {
-    out = out.append(l.members[h * l.n + i]);
-  }
-  return out;
-}
-
-function row_list(l: Loops, h: i32): i32[] {
-  let out: i32[] = [];
-  for i in 0..l.n {
-    if (l.members[h * l.n + i]) {
-      out = out.append(i);
-    }
+  let out = __alloc_bool(l.n);
+  for x in l.members[h] {
+    out = out.with(x, true);
   }
   return out;
 }
@@ -210,7 +225,7 @@ function complete(list: i32[], done: boolean[], reps: i32[]): boolean {
 
 function region_order(l: Loops, region: boolean[], list: i32[], root: i32, out: Layout): Layout {
   let start = out.order.len();
-  let reps = representatives(l, list, root);
+  let reps = representatives(l, region, list, root);
   let members = members_by_rep(l, list, reps);
   let index = indexes_of(l, list);
   let ready = Ready { pending: pending_edges(l, region, list, root, reps), floor: 0 };
@@ -219,7 +234,7 @@ function region_order(l: Loops, region: boolean[], list: i32[], root: i32, out: 
   while (chosen >= 0) {
     done = done.with(chosen, true);
     if (chosen != root && l.header[chosen]) {
-      out = region_order(l, row(l, chosen), row_list(l, chosen), chosen, out);
+      out = region_order(l, row(l, chosen), l.members[chosen], chosen, out);
       if (!out.ok) {
         return out;
       }

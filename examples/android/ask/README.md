@@ -24,7 +24,7 @@ The model runs on the phone, so the conversation stays there. The app
 reaches the network for four things only, and no other text goes to a
 service:
 
-- The download of the files of the model, when a person taps the button
+- The download of the files of a model, when a person taps the button
   for it.
 - A search of the model: the query goes to the search service.
 - A link in a question: the app gets the page of the link.
@@ -443,6 +443,33 @@ The page shows how many sections the notes are about.
 `document.fern` has the reader and `passages.fern` has the parts and
 their fit. `document_test.fern` and `passages_test.fern` have the cases.
 
+## Questions about a picture
+
+"Ask about a photo" in an empty conversation opens the screen for
+pictures. The person selects a photo with the picker of Android, or
+shares one from a different app. The app needs no permission for it. The
+app reads JPEG and PNG files.
+
+A second model answers the questions: SmolVLM-256M-Instruct, a download
+of 513 MB. The app tells the size and downloads it only after a tap. The
+pin of its files is the pin of `examples/ai/checkpoints/manifest.tsv`, and
+the copy into the private directory examines each file. The picture and
+the questions stay on the phone.
+
+The model reads the picture one time. The next questions about it have
+the earlier turns before them, and the app drops the oldest turns when the
+context is full.
+
+A new photo starts a new conversation. "Back" ends the
+worker of the model, which gives its memory back, and forgets the
+picture. The list of the conversations does not have this conversation.
+
+The model is small. It sees the full picture as a square of 512 pixels, so
+it does not read small text. It has no functions and no search.
+
+`pictures.fern` has the screen, `photo.fern` has the picker, and
+`fetch.fern` has the downloads of the two models.
+
 ## The settings
 
 The list of the conversations has a Settings button. The page of the
@@ -692,6 +719,10 @@ Run it after a change of the prompt, of a function, or of the model.
 
 ## Limits
 
+- The screen for pictures did not run on a phone or on the emulator. Its
+  tests run on the host.
+- The settings do not delete the model for pictures. The storage settings
+  of Android do.
 - One phone ran an earlier build of this app, a OnePlus Open.
   `docs/AI-BENCHMARKS.md` has its figures.
 - The model is small. It can give a wrong answer from correct results, and
@@ -704,7 +735,7 @@ Run it after a change of the prompt, of a function, or of the model.
 
 ## Tests
 
-`internal/testing/e2e/android_ask_test.go` runs four checks.
+`internal/testing/e2e/android_ask_test.go` runs five checks.
 
 `TestAndroidAskPage` runs `page_test.fern` with the checkpoint of
 `examples/ai/testdata/tiny`, which has random weights. The page copies
@@ -787,6 +818,7 @@ The other three checks are these:
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
 | `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
+| `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, and a download that fails. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |
 | `weather_test.fern` | The place and the weather of saved answers of the service. |
