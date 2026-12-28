@@ -349,14 +349,10 @@ pub function uses_only(u: Uses, v: i32, allowed: i32[]): boolean {
 }
 
 pub function read_after(u: Uses, bi: i32, pos: i32, v: i32): boolean {
-  let i = first_use_in(u, v, bi);
-  while (i < u.start[v + 1] && u.block[i] == bi) {
-    if (u.at[i] > pos) {
-      return true;
-    }
-    i += 1;
-  }
-  return false;
+  // The uses of a value are in the order of the blocks and their
+  // instructions, so the last use in the block tells the answer.
+  let last = first_use_in(u, v, bi + 1) - 1;
+  return last >= u.start[v] && u.block[last] == bi && u.at[last] > pos;
 }
 
 pub function string_append(f: Func, ins: ssa.SInst): boolean {

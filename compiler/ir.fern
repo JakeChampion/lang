@@ -6524,24 +6524,23 @@ function cp_max_slot(ops: Op[]): i32 {
   return maxs;
 }
 
-function cp_kill_after(own has: boolean[], wrote: i32[], at: i32, bound: i32[]): boolean[] {
-  for k in 0..bound.len() {
-    let s = bound[k];
-    if (has[s] && wrote[s] > at) {
-      has = has.with(s, false);
-    }
+// The slots that a scan wrote, in order. A frame that ends takes its own
+// slots off the end, so a later frame does not read them again.
+struct CpWrites { slots: i32[], count: i32 }
+
+function (own w: CpWrites) wrote(s: i32): CpWrites {
+  if (w.count < w.slots.len()) {
+    return CpWrites { slots: w.slots.with(w.count, s), count: w.count + 1 };
   }
-  return has;
+  return CpWrites { slots: w.slots.append(s), count: w.count + 1 };
 }
 
-function cp_still_bound(bound: i32[], has: boolean[]): i32[] {
-  let out: i32[] = [];
-  for k in 0..bound.len() {
-    if (has[bound[k]]) {
-      out = out.append(bound[k]);
-    }
+// has with no constant for the slots of w from the write first.
+function cp_kill_from(own has: boolean[], w: CpWrites, first: i32): boolean[] {
+  for k in first..w.count {
+    has = has.with(w.slots[k], false);
   }
-  return out;
+  return has;
 }
 
 function cp_loop_body_kill(ops: Op[], at: i32, own has: boolean[]): boolean[] {
@@ -6599,18 +6598,15 @@ pub function const_propagate(ops: Op[]): Op[] {
   let known: Op[] = [];
   let zero = op_const_i32(0);
   let has = __alloc_bool(nslots);
-  let wrote = util.minus_ones(nslots);
-  let bound: i32[] = [];
+  let writes = CpWrites { slots: [], count: 0 };
   for z in 0..nslots {
     known = known.append(zero);
   }
 
   let fr_kind: i32[] = [];
-  let fr_at: i32[] = [];
-  let fr_wc: i32[] = [];
+  let fr_first: i32[] = [];
   let fr_br: boolean[] = [];
   let depth = 0;
-  let wc = 0;
 
   let out: Op[] = [];
   let copying = false;
@@ -6621,13 +6617,11 @@ pub function const_propagate(ops: Op[]): Op[] {
     if (kt == k_block || kt == k_loop || kt == k_if) {
       if (depth < fr_kind.len()) {
         fr_kind = fr_kind.with(depth, kt);
-        fr_at = fr_at.with(depth, i);
-        fr_wc = fr_wc.with(depth, wc);
+        fr_first = fr_first.with(depth, writes.count);
         fr_br = fr_br.with(depth, false);
       } else {
         fr_kind = fr_kind.append(kt);
-        fr_at = fr_at.append(i);
-        fr_wc = fr_wc.append(wc);
+        fr_first = fr_first.append(writes.count);
         fr_br = fr_br.append(false);
       }
       depth += 1;
@@ -6635,16 +6629,16 @@ pub function const_propagate(ops: Op[]): Op[] {
         has = cp_loop_body_kill(ops, i, has);
       }
     } else if (kt == k_else) {
-      if (depth > 0 && fr_kind[depth - 1] == k_if && wc != fr_wc[depth - 1]) {
-        has = cp_kill_after(has, wrote, fr_at[depth - 1], bound);
-        bound = cp_still_bound(bound, has);
+      if (depth > 0 && fr_kind[depth - 1] == k_if) {
+        has = cp_kill_from(has, writes, fr_first[depth - 1]);
+        writes = CpWrites { ...writes, count: fr_first[depth - 1] };
       }
     } else if (kt == k_end) {
       if (depth > 0) {
         let straight = fr_kind[depth - 1] == k_block && !fr_br[depth - 1];
-        if (!straight && wc != fr_wc[depth - 1]) {
-          has = cp_kill_after(has, wrote, fr_at[depth - 1], bound);
-          bound = cp_still_bound(bound, has);
+        if (!straight) {
+          has = cp_kill_from(has, writes, fr_first[depth - 1]);
+          writes = CpWrites { ...writes, count: fr_first[depth - 1] };
         }
         depth -= 1;
       }
@@ -6664,24 +6658,17 @@ pub function const_propagate(ops: Op[]): Op[] {
       for fk in 0..3 {
         let fs = fb + fk;
         if (fs >= 0 && fs < nslots) {
-          wrote = wrote.with(fs, i);
-          wc += 1;
-          if (has[fs]) {
-            has = has.with(fs, false);
-          }
+          writes = writes.wrote(fs);
+          has = has.with(fs, false);
         }
       }
     } else if (kt == k_store || kt == k_tee) {
       let sl = o.i32_imm;
       if (sl >= 0 && sl < nslots) {
-        wrote = wrote.with(sl, i);
-        wc += 1;
+        writes = writes.wrote(sl);
         let prev = cp_prev(ops, out, copying, i);
         if (const_i32_readable(prev) || const_i64_readable(prev)) {
           known = known.with(sl, prev);
-          if (!has[sl]) {
-            bound = bound.append(sl);
-          }
           has = has.with(sl, true);
         } else if (has[sl]) {
           has = has.with(sl, false);
