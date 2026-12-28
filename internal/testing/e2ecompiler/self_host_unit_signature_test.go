@@ -10,6 +10,7 @@ func TestSelfHostLoweredUnitSignatureGate(t *testing.T) {
 	dir := copySelfHostTree(t)
 	const source = `import "std/option";
 import "./ir";
+import "./ircore";
 import "./irtables";
 import "./irverify";
 import "./irverifygate";
@@ -20,8 +21,7 @@ function calls(g: irverifygate.Gate, name: string, count: i32): irverify.Problem
   let ops: ir.Op[] = [];
   for i in 0..count { ops = ops.append(ir.op_const_i32(i)); }
   ops = ops.append(ir.op_call_direct(name, count)).append(ir.op_return());
-  let Ok(body) = irtables.helper_outcome(irtables.LowerState { ...irtables.empty_state("caller"), ops: ops }) else { exit(9); };
-  return irverifygate.verify_problems("caller", body, g);
+  return irverifygate.verify_problems("caller", ircore.body_for_emit("caller", irtables.LowerResult { ...irtables.empty_result("caller"), ops: ops }), g);
 }
 
 function main(): i32 {

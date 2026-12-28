@@ -28,6 +28,15 @@ func TestAndroidAskPage(t *testing.T) {
 	}
 }
 
+// pictures_test.fern runs the screen for pictures with the small checkpoint
+// of a model that reads a picture.
+func TestAndroidAskPictures(t *testing.T) {
+	out := askProgram(t, "pictures_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny-viewer"), e2eharness.RepoPath("examples/ai", "checkpoints", "house.png"))
+	if !bytes.Contains(out, []byte("# pass 6\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+		t.Fatalf("pictures_test:\n%s", out)
+	}
+}
+
 // The tests of the modules of the app need no model and no network. Each
 // has the number of its cases.
 func TestAndroidAskModules(t *testing.T) {
@@ -163,7 +172,7 @@ func TestAndroidAskApk(t *testing.T) {
 		t.Error("the manifest has no query for the speech engine")
 	}
 	dex := readZipEntry(t, zr, "classes.dex")
-	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone", "Ldev/fern/ask/Answering;", "onStartCommand", "Ldev/fern/ask/Main;", "onNewIntent", "Ldev/fern/ask/Question;", "onClick", "Ldev/fern/ask/Widget;", "onReceive"} {
+	for _, name := range []string{"Ldev/fern/android/Voice;", "Landroid/speech/tts/TextToSpeech$OnInitListener;", "onInit", "Ldev/fern/android/VoiceEnd;", "Landroid/speech/tts/UtteranceProgressListener;", "onDone", "Ldev/fern/ask/Answering;", "onStartCommand", "Ldev/fern/ask/Main;", "onNewIntent", "onActivityResult", "Ldev/fern/ask/Question;", "onClick", "Ldev/fern/ask/Widget;", "onReceive"} {
 		if !bytes.Contains(dex, []byte(name)) {
 			t.Errorf("classes.dex has no %s", name)
 		}
@@ -171,7 +180,7 @@ func TestAndroidAskApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.intent.action.SEND")) {
 		t.Error("the manifest does not take a shared file")
 	}
-	for _, mime := range []string{"text/*", "application/pdf"} {
+	for _, mime := range []string{"text/*", "application/pdf", "image/*"} {
 		if !bytes.Contains(manifest, utf16le(mime)) {
 			t.Errorf("the manifest does not take a file of the type %s", mime)
 		}

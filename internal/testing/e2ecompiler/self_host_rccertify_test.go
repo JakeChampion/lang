@@ -1013,6 +1013,16 @@ function pick(name: string): Case {
         let b0: ssa.SBlock = block(0, [], [fresh_box(0), const_int(1, 0), inst(56, 2, [1, 0], 0, "1"), const_int(3, 0)], ret(3));
         return Case { f: func(0, 4, [b0]), modes: [], returns_unit: false };
     }
+    if (name == "indirect-call-reads-a-phi" || name == "indirect-call-takes-a-phi") {
+        // v5 is the fresh box v2 or a borrowed field of it. A call that only
+        // reads v5 leaves the unit with v2.
+        let units = if (name == "indirect-call-takes-a-phi") { "1" } else { "0" };
+        let b0: ssa.SBlock = block(0, [], [param(0), param(1), fresh_box(2)], brif(1, 1, 2));
+        let b1: ssa.SBlock = block(1, [0], [counted_load(3, 2, 8)], br(3));
+        let b2: ssa.SBlock = block(2, [0], [], br(3));
+        let b3: ssa.SBlock = block(3, [1, 2], [inst(8, 5, [3, 2], 0, ""), inst(56, 4, [0, 5], 0, units), call(6, "__fern_rc_dec", [2]), const_int(7, 0)], ret(7));
+        return Case { f: func(2, 8, [b0, b1, b2, b3]), modes: [borrow, rccertify.value_mode()], returns_unit: false };
+    }
     if (name == "indirect-call-result-released" || name == "indirect-call-result-leaked") {
         // The result of the call through v0 holds a unit (ir.call_units_result).
         let release: ssa.SInst[] = [call(2, "__fern_rc_dec", [1])];
@@ -1229,6 +1239,8 @@ func TestSelfHostRcCertifyCases(t *testing.T) {
 		{"call-result-is-the-borrow", nil, 0},
 		{"call-result-is-the-borrow-released", []string{"spent without a unit of v1"}, 1},
 		{"indirect-call-takes-its-operand", nil, 0},
+		{"indirect-call-reads-a-phi", nil, 0},
+		{"indirect-call-takes-a-phi", nil, 2},
 		{"indirect-call-result-released", nil, 0},
 		{"indirect-call-result-leaked", []string{"leaked at return of v1"}, 0},
 		{"indirect-call-with-no-contract", nil, 1},

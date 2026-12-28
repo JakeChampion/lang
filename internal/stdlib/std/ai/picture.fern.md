@@ -24,7 +24,7 @@ Third, the connector joins each group of `shrink` by `shrink` squares into one r
 
 `rows` reads a square picture of `image` by `image` pixels: three bytes for each pixel, red, green and blue, from the top row. Each other number of bytes gives `BadPicture`. `sized` gives such a square from a picture of each size, with a Lanczos filter in each direction. The module does not cut a large picture into parts, so a picture is always `tokens()` rows.
 
-`square` returns `NotRead` with the message of the decoder for a file that is not a PNG or JPEG picture, and for a picture with more than `MOST_PIXELS` pixels.
+`square` and `preview` return `NotRead` with the message of the decoder for a file that is not a PNG or JPEG picture. They return it also for a picture with more than `MOST_PIXELS` pixels.
 
 `asked` puts the picture in the first question. It takes each `PLACE` out of the text of the person and of the model, so the result has one `PLACE`.
 
@@ -578,13 +578,14 @@ pub function upright(rgb: [u8], side: i32, o: i32): u8[] {
   return out;
 }
 
-// The picture of the PNG or JPEG file `data` as an upright square of
-// `side` pixels on each side, which `rows` reads.
-pub function square(data: [u8], side: i32): Result[u8[], Error] {
+// The pixels of a file, 3 bytes for each, and its EXIF orientation.
+struct Pixels { width: i32, height: i32, rgb: u8[], orientation: i32 }
+
+function pixels_of(data: [u8]): Result[Pixels, Error] {
   if (data.len() > 0 && data[0] == 137u8) {
     match (png.decode_rgba8(data, MOST_PIXELS)) {
       Ok(image) => {
-        return sized(image.width, image.height, opaque(image.rgba, image.width * image.height), side);
+        return Ok(Pixels { width: image.width, height: image.height, rgb: opaque(image.rgba, image.width * image.height), orientation: 1 });
       },
       Err(e) => {
         return Err(NotRead(e.message()));
@@ -593,12 +594,68 @@ pub function square(data: [u8], side: i32): Result[u8[], Error] {
   }
   match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
     Ok(image) => {
-      return Ok(upright(sized(image.width, image.height, opaque(image.pixels, image.width * image.height), side)?, side, jpeg.orientation(data)));
+      return Ok(Pixels { width: image.width, height: image.height, rgb: opaque(image.pixels, image.width * image.height), orientation: jpeg.orientation(data) });
     },
     Err(e) => {
       return Err(NotRead(e.message()));
     }
   }
+}
+
+// The picture of the PNG or JPEG file `data` as an upright square of
+// `side` pixels on each side, which `rows` reads.
+pub function square(data: [u8], side: i32): Result[u8[], Error] {
+  let p = pixels_of(data)?;
+  return Ok(upright(sized(p.width, p.height, p.rgb, side)?, side, p.orientation));
+}
+
+// A small upright picture for a screen: 4 bytes for each pixel, red,
+// green, blue and an alpha of 255.
+pub struct Preview { width: i32, height: i32, rgba: u8[] }
+
+// The picture of the PNG or JPEG file `data` with its shape kept. Its
+// longer side has `side` pixels.
+pub function preview(data: [u8], side: i32): Result[Preview, Error] {
+  let p = pixels_of(data)?;
+  let rgb = upright(sized(p.width, p.height, p.rgb, side)?, side, p.orientation);
+  let turned = p.orientation >= 5;
+  let (w, h) = if (turned) { (p.height, p.width) } else { (p.width, p.height) };
+  let long = if (w > h) { w } else { h };
+  let width = part_of(side, w, long);
+  let height = part_of(side, h, long);
+  let out = __alloc_u8(width * height * 4);
+  for y in 0..height {
+    for x in 0..width {
+      let to = (y * width + x) * 4;
+      // One of the two sides has all its pixels, so one pair of pixels
+      // is between the two that make the new one.
+      let (x0, x1, part) = between(x, width, side);
+      let (y0, y1, down) = between(y, height, side);
+      let share = part + down;
+      for c in 0..3 {
+        let a = rgb[(y0 * side + x0) * 3 + c] as f64;
+        let b = rgb[(y1 * side + x1) * 3 + c] as f64;
+        out = out.with(to + c, ((a + (b - a) * share + 0.5) as i32) as u8);
+      }
+      out = out.with(to + 3, 255u8);
+    }
+  }
+  return Ok(Preview { width: width, height: height, rgba: out });
+}
+
+// `side` times `part` divided by `all`, and 1 at least.
+function part_of(side: i32, part: i32, all: i32): i32 {
+  let n = (side as i64 * (part as i64) / (all as i64)) as i32;
+  return if (n < 1) { 1 } else { n };
+}
+
+// The two of `side` pixels that the pixel `at` of `count` is between, and
+// the share of the second one. With `count` equal to `side`, the share is 0.
+function between(at: i32, count: i32, side: i32): (i32, i32, f64) {
+  let place = (at as f64 + 0.5) * (side as f64) / (count as f64) - 0.5;
+  let first = place as i32;
+  let next = if (first + 1 < side) { first + 1 } else { first };
+  return if (count == side) { (at, at, 0.0) } else { (first, next, place - first as f64) };
 }
 ```
 

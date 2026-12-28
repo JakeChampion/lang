@@ -1,0 +1,43 @@
+// A worker, or the session of a model, that a screen has or does not have.
+import "std/ai/session";
+import "std/worker";
+
+// Asks the model `m` to stop its answer.
+pub function cancelled(own m: Option[session.Session]): Option[session.Session] {
+  return match (m) {
+    Some(s) => Some(s.cancel()),
+    None => None,
+  };
+}
+
+// The model `m`, and its next event with no wait.
+pub function polled(own m: Option[session.Session]): (Option[session.Session], session.Event) {
+  match (m) {
+    Some(s) => {
+      let (after, e) = s.poll();
+      return (Some(after), e);
+    },
+    None => {
+      return (None, session.Nothing);
+    }
+  }
+}
+
+// The worker `j` if it runs, or its result if it ended.
+pub function ended[T: worker.Send](own j: Option[worker.Worker[T]]): (Option[worker.Worker[T]], Option[T]) {
+  match (j) {
+    Some(w) => {
+      match (w.poll()) {
+        worker.Finished(note) => {
+          return (None, Some(note));
+        },
+        worker.Running(again) => {
+          return (Some(again), None);
+        }
+      }
+    },
+    None => {
+      return (None, None);
+    }
+  }
+}

@@ -25,15 +25,15 @@ pub const NO_PDF_TEXT: string = "The PDF file has no text. Its pages are possibl
 
 pub const NOT_READ: string = "The app could not read the file.";
 
-// The bytes of the file of the descriptor `fd`, one byte more than
-// `BYTES` at most. The function closes the descriptor.
-function bytes_of(fd: i32): Option[u8[]] {
+// The bytes of the file of the descriptor `fd`. The read stops after more
+// than `most` bytes. The function closes the descriptor.
+pub function bytes_of(fd: i32, most: i32): Option[u8[]] {
   let Ok(r) = reader_from_fd(fd) else {
     return None;
   };
   let out: u8[] = [];
   let failed = false;
-  while (out.len() <= BYTES) {
+  while (out.len() <= most) {
     let Ok(chunk) = r.read_chunk_bytes(65536) else {
       failed = true;
       break;
@@ -50,7 +50,7 @@ function bytes_of(fd: i32): Option[u8[]] {
 // The text of the file of the descriptor `fd`, as `whole` gives it. The
 // function closes the descriptor.
 pub function whole_of_fd(name: string, mime: string, fd: i32): Result[string, string] {
-  let Some(bytes) = bytes_of(fd) else {
+  let Some(bytes) = bytes_of(fd, BYTES) else {
     return Err(NOT_READ);
   };
   return whole(name, mime, bytes);
