@@ -12,7 +12,9 @@ Second, a stack of encoder blocks runs. Each block has a layer norm and attentio
 
 Third, the connector joins each group of `shrink` by `shrink` squares into one row. A matrix then gives the row the width of the language model.
 
-`prompt` gives the text of a question about a picture, with one mark for each row. `mixed` gives the embeddings of the tokens of that text, with the rows of the picture in the place of the marks. `decoder.Model.advance_rows` reads the result.
+`square` reads a PNG or JPEG file. It gives the square that `rows` reads, and it puts a photograph upright by the EXIF orientation of its file.
+
+`prompt` gives the text of a question about a picture, with one mark for each row. `asked` gives the text of a conversation about a picture, with `PLACE` where the picture goes, and `shown` puts the marks there. `mixed` gives the embeddings of the tokens of that text, with the rows of the picture in the place of the marks. `decoder.Model.advance_rows` reads the result.
 
 ## Contracts
 
@@ -21,6 +23,10 @@ Third, the connector joins each group of `shrink` by `shrink` squares into one r
 `model` returns an error for a missing tensor and for a wrong shape, before any step runs.
 
 `rows` reads a square picture of `image` by `image` pixels: three bytes for each pixel, red, green and blue, from the top row. Each other number of bytes gives `BadPicture`. `sized` gives such a square from a picture of each size, with a Lanczos filter in each direction. The module does not cut a large picture into parts, so a picture is always `tokens()` rows.
+
+`square` returns `NotRead` with the message of the decoder for a file that is not a PNG or JPEG picture, and for a picture with more than `MOST_PIXELS` pixels.
+
+`asked` puts the picture in the first question. It takes each `PLACE` out of the text of the person and of the model, so the result has one `PLACE`.
 
 `mixed` returns `BadMarks` when the number of marks in the tokens is not the number of rows of the picture.
 
@@ -64,6 +70,8 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<size>>
 
+<<files>>
+
 <<squares>>
 
 <<blocks>>
@@ -91,8 +99,10 @@ import "std/ai/decoder";
 import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/f64";
+import "std/jpeg";
 import "std/json";
 import "std/number_parse";
+import "std/png";
 ```
 
 ### `errors`
@@ -114,6 +124,9 @@ pub enum Error {
   WrongShape(string),
   // The picture does not have the number of bytes of the configuration.
   BadPicture,
+  // The file is not a picture that the module reads. The string is the
+  // message of the decoder.
+  NotRead(string),
   // The tokens do not have one mark for each row of the picture.
   BadMarks,
   // The language model refused the tokens.
@@ -143,6 +156,9 @@ pub function (e: Error) message(): string {
     },
     BadPicture => {
       return "picture: the picture does not have the size of the configuration";
+    },
+    NotRead(why) => {
+      return "picture: the file is not a picture that the module reads: " + why;
     },
     BadMarks => {
       return "picture: the tokens do not have one mark for each row of the picture";
@@ -509,6 +525,83 @@ function across_none(rgb: [u8]): u8[] {
 }
 ```
 
+### `files`
+
+A camera can hold its sensor on its side, and it then writes the EXIF orientation of the picture to the file. `sized` gives a square, and it works on each direction alone. Thus a turn of the square gives the same picture as a turn of the file before `sized`.
+
+```fern
+<<files>>=
+// The most pixels of a file that `square` decodes.
+pub const MOST_PIXELS: i32 = 67108864;
+
+// `rgba` with no alpha: three bytes for each of the `count` pixels.
+function opaque(rgba: [u8], count: i32): u8[] {
+  let out = __alloc_u8(count * 3);
+  for i in 0..count {
+    out = out.with(i * 3, rgba[i * 4]).with(i * 3 + 1, rgba[i * 4 + 1]).with(i * 3 + 2, rgba[i * 4 + 2]);
+  }
+  return out;
+}
+
+// The column and the row of the pixel that goes to the column `x` and the
+// row `y`, when a square with the EXIF orientation `o` becomes upright.
+// `last` is the largest column.
+function origin(o: i32, x: i32, y: i32, last: i32): (i32, i32) {
+  return match (o) {
+    2 => (last - x, y),
+    3 => (last - x, last - y),
+    4 => (x, last - y),
+    5 => (y, x),
+    6 => (y, last - x),
+    7 => (last - y, last - x),
+    8 => (last - y, x),
+    _ => (x, y),
+  };
+}
+
+// The square `rgb` of `side` pixels on each side, upright: `o` is the
+// EXIF orientation of its file, a number from 1 to 8. A different number
+// and a wrong number of bytes give the same pixels.
+pub function upright(rgb: [u8], side: i32, o: i32): u8[] {
+  let out = __alloc_u8(rgb.len());
+  let turns = o >= 2 && o <= 8 && rgb.len() == side * side * 3;
+  for y in 0..side {
+    for x in 0..side {
+      let (col, row) = if (turns) { origin(o, x, y, side - 1) } else { (x, y) };
+      let from = (row * side + col) * 3;
+      let to = (y * side + x) * 3;
+      if (to + 2 < rgb.len() && from + 2 < rgb.len()) {
+        out = out.with(to, rgb[from]).with(to + 1, rgb[from + 1]).with(to + 2, rgb[from + 2]);
+      }
+    }
+  }
+  return out;
+}
+
+// The picture of the PNG or JPEG file `data` as an upright square of
+// `side` pixels on each side, which `rows` reads.
+pub function square(data: [u8], side: i32): Result[u8[], Error] {
+  if (data.len() > 0 && data[0] == 137u8) {
+    match (png.decode_rgba8(data, MOST_PIXELS)) {
+      Ok(image) => {
+        return sized(image.width, image.height, opaque(image.rgba, image.width * image.height), side);
+      },
+      Err(e) => {
+        return Err(NotRead(e.message()));
+      }
+    }
+  }
+  match (jpeg.decode_image_limit(data, MOST_PIXELS as i64)) {
+    Ok(image) => {
+      return Ok(upright(sized(image.width, image.height, opaque(image.pixels, image.width * image.height), side)?, side, jpeg.orientation(data)));
+    },
+    Err(e) => {
+      return Err(NotRead(e.message()));
+    }
+  }
+}
+```
+
 ### `squares`
 
 ```fern
@@ -650,14 +743,42 @@ pub function (m: Model) rows(rgb: [u8]): Result[f32[], Error] {
 
 ```fern
 <<prompt>>=
+// The mark of one row of a picture. In the text of `asked`, one mark is
+// the place of the picture.
+pub const PLACE: string = "<image>";
+
+// A question about the picture and the answer of the model.
+pub struct Turn { question: string, answer: string }
+
+function plain(text: string): string {
+  return text.replace(PLACE, "image");
+}
+
+// The text of a conversation about one picture: the turns `earlier`, then
+// `question`, then the start of the answer. The first question has
+// `PLACE` before it.
+pub function asked(earlier: [Turn], question: string): string {
+  let out = "<|im_start|>";
+  for i in 0..earlier.len() {
+    out += "User:" + (if (i == 0) { PLACE } else { " " }) + plain(earlier[i].question) + "<end_of_utterance>\nAssistant: " + plain(earlier[i].answer) + "<end_of_utterance>\n";
+  }
+  return out + "User:" + (if (earlier.len() == 0) { PLACE } else { " " }) + plain(question) + "<end_of_utterance>\nAssistant:";
+}
+
+// The text `text` of `asked` for a picture of `count` rows: one mark for
+// each row in the place of `PLACE`.
+pub function shown(text: string, count: i32): string {
+  let marks: string[] = [];
+  for _ in 0..count {
+    marks = marks.append(PLACE);
+  }
+  return text.replace(PLACE, "<fake_token_around_image><global-img>" + marks.join("") + "<fake_token_around_image>");
+}
+
 // The text that asks `question` about one picture of `count` rows, with
 // the start of the answer. The text has one `<image>` mark for each row.
 pub function prompt(question: string, count: i32): string {
-  let marks: string[] = [];
-  for _ in 0..count {
-    marks = marks.append("<image>");
-  }
-  return "<|im_start|>User:<fake_token_around_image><global-img>" + marks.join("") + "<fake_token_around_image>" + question + "<end_of_utterance>\nAssistant:";
+  return shown(asked([], question), count);
 }
 
 // The embeddings of `tokens` for the language model `words`, with the rows

@@ -9,6 +9,8 @@ import "std/ai/safetensors";
 import "std/ai/tensor";
 import "std/f32";
 import "std/hex";
+import "std/jpeg";
+import "std/png";
 import "std/test";
 import "./ai_picture_vectors";
 
@@ -358,6 +360,69 @@ function test_prompt(): test.TestOutcome {
   return test.assert_eq(picture.prompt("Why?", 3) + "|" + picture.prompt("", 0), "<|im_start|>User:<fake_token_around_image><global-img><image><image><image><fake_token_around_image>Why?<end_of_utterance>\nAssistant:|<|im_start|>User:<fake_token_around_image><global-img><fake_token_around_image><end_of_utterance>\nAssistant:");
 }
 
+// The text of a conversation: the picture is in the first question only,
+// and a mark in the words of the person or of the model is not a picture.
+function test_asked(): test.TestOutcome {
+  let turns = [picture.Turn { question: "What <image> is it?", answer: "A fern." }, picture.Turn { question: "Where?", answer: "An <image>." }];
+  let text = picture.asked(turns, "Why <image>?");
+  let want = "<|im_start|>User:<image>What image is it?<end_of_utterance>\nAssistant: A fern.<end_of_utterance>\nUser: Where?<end_of_utterance>\nAssistant: An image.<end_of_utterance>\nUser: Why image?<end_of_utterance>\nAssistant:";
+  return test.assert_eq(text + "|" + (picture.shown(picture.asked([], "Why?"), 2) == picture.prompt("Why?", 2)).to_string(), want + "|true");
+}
+
+// A square of 2 by 2 pixels whose red values are 0 to 3, after `upright`
+// for the orientation `o`.
+function reds(o: i32): string {
+  let rgb: u8[] = [];
+  for i in 0..4 {
+    rgb = rgb.concat([i as u8, 0u8, 0u8]);
+  }
+  let out = picture.upright(rgb, 2, o);
+  return [0, 3, 6, 9].map((i: i32): string => out[i].to_string()).join("");
+}
+
+// Each EXIF orientation, and a number that is not one.
+function test_upright(): test.TestOutcome {
+  let got: string[] = [];
+  for o in 1..10 {
+    got = got.append(reds(o));
+  }
+  return test.assert_eq(got.join(" "), "0123 1032 3210 2301 0213 2031 3120 1302 0123");
+}
+
+// `jpg` with an EXIF segment for the orientation `value` after its start.
+function with_exif(jpg: u8[], value: u8): u8[] {
+  let body = [69u8, 120u8, 105u8, 102u8, 0u8, 0u8, 73u8, 73u8, 42u8, 0u8, 8u8, 0u8, 0u8, 0u8, 1u8, 0u8, 18u8, 1u8, 3u8, 0u8, 1u8, 0u8, 0u8, 0u8, value, 0u8, 0u8, 0u8];
+  return jpg.take(2).concat([255u8, 225u8, 0u8, (body.len() + 2) as u8]).concat(body).concat(jpg.drop(2));
+}
+
+function is_red(rgb: [u8], at: i32): boolean {
+  return rgb[at * 3] > 150u8 && rgb[at * 3 + 1] < 100u8;
+}
+
+// A picture of 16 by 16 pixels with a red top half and a blue bottom
+// half: a PNG file, a JPEG file, and a JPEG file whose camera was on its
+// side. In the last square, the red half is at the right. A file that is
+// not a picture is an error.
+function test_square(): test.TestOutcome {
+  let rgba: u8[] = [];
+  for i in 0..256 {
+    rgba = rgba.concat(if (i < 128) { [220u8, 20u8, 20u8, 255u8] } else { [20u8, 20u8, 220u8, 255u8] });
+  }
+  let jpg = jpeg.encode_rgba8(16, 16, rgba, jpeg.options()).unwrap_or([]);
+  let got: string[] = [];
+  for file in [png.encode_rgba8(16, 16, rgba).unwrap_or([]), jpg, with_exif(jpg, 6u8)] {
+    got = got.append(match (picture.square(file, 8)) {
+      Ok(rgb) => [0, 7, 56, 63].map((at: i32): string => if (is_red(rgb, at)) { "r" } else { "b" }).join(""),
+      Err(e) => e.message(),
+    });
+  }
+  let bad = match (picture.square([1u8, 2u8], 8)) {
+    Ok(_) => "a square",
+    Err(e) => e.message(),
+  };
+  return test.assert_eq(got.join(" ") + "|" + bad, "rrbb rrbb brbr|picture: the file is not a picture that the module reads: jpeg: not a JPEG file");
+}
+
 function main(): i32 {
   let r = test.new("std/ai/picture");
   r = r.it("the sizes of a configuration", test_config);
@@ -368,5 +433,8 @@ function main(): i32 {
   r = r.it("the rows of a picture in the place of the marks", test_marks);
   r = r.it("a picture as a square, as Pillow makes it", test_sized);
   r = r.it("the text of a question about a picture", test_prompt);
+  r = r.it("the text of a conversation", test_asked);
+  r = r.it("a square becomes upright", test_upright);
+  r = r.it("the square of a file", test_square);
   return r.finish();
 }

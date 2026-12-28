@@ -1,13 +1,19 @@
-// Tests of std/ai/session with the checkpoint of testdata/tiny.
+// Tests of std/ai/session with the checkpoints of testdata/tiny and of
+// testdata/tiny-viewer.
 //
-//   session_test DIR
+//   session_test DIR VIEWER PICTURE
 //
-// DIR is the directory of the checkpoint. The reference tokens are in
-// testdata/expected.txt.
+// DIR is the directory of the checkpoint, and VIEWER is the directory of
+// the checkpoint that reads pictures. PICTURE is the file
+// checkpoints/house.png. The reference tokens are in testdata/expected.txt
+// and in testdata/viewer-expected.txt.
 
+import "std/ai/picture";
 import "std/ai/sample";
 import "std/ai/session";
+import "std/png";
 import "std/test";
+import "std/utf8";
 
 const QUESTION: string = "What is a fern?";
 
@@ -292,9 +298,127 @@ function test_a_request_carries_the_options(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "true false false true");
 }
 
+// The reference tokens of testdata/viewer-expected.txt: the first
+// question about the picture, the second question of that conversation,
+// the first question about a different picture, and the first question
+// with no picture.
+const FIRST: string = "187 474 322 283 354 283 34 149 70 322 458 324";
+
+const SECOND: string = "324 238 223 300 450 309 380 210 21 309 387 282";
+
+const OTHER: string = "93 175 324 296 458 324 447 296 2 304 144 33";
+
+const PLAIN: string = "187 53 440 309 238 144 94 300 282 457 296 18";
+
+const ABOUT: string = "What is in this picture?";
+
+function house(): u8[] {
+  return read_file_bytes(args()[3]).unwrap_or([]);
+}
+
+// The PNG file of the second picture of testdata/make_viewer.py.
+function other_picture(): u8[] {
+  let rgba: u8[] = [];
+  for y in 0..16 {
+    for x in 0..16 {
+      rgba = rgba.concat([(x * 16) as u8, (y * 16) as u8, ((x + y) * 8) as u8, 255u8]);
+    }
+  }
+  return png.encode_rgba8(16, 16, rgba).unwrap_or([]);
+}
+
+// The token numbers of the answer of `h` to the request `request`, or the
+// message of its failure, and the worker after it.
+function seen_of(own h: session.Held, request: u8[]): (session.Held, string) {
+  let seen: string[] = [];
+  let got = cell_new(seen);
+  let after = session.answer_seen(h, request, (part: u8[]): boolean => {
+    match (part[0]) {
+      1u8 => {
+        got.set(got.get().append((part[1] as i32 | part[2] as i32 << 8 | part[3] as i32 << 16 | part[4] as i32 << 24).to_string()));
+      },
+      3u8 => {
+        got.set(got.get().append(shown(session.Failed(utf8.from_bytes_lossy(part.slice(1, part.len()))))));
+      },
+      _ => {}
+    }
+    return true;
+  }, (): boolean => true);
+  return (after, got.get().join(" "));
+}
+
+function look(file: u8[], prompt: string): u8[] {
+  return session.look_request(file, prompt, 12, sample.greedy());
+}
+
+// A worker answers a question about a picture with the tokens of the
+// reference. For the second question about the same picture, the model
+// reads only the new tokens. A different picture, and a prompt with no
+// picture, do not use the cache of the first picture.
+function test_a_worker_reads_a_picture(): test.TestOutcome {
+  let first = picture.asked([], ABOUT);
+  let second = picture.asked([picture.Turn { question: ABOUT, answer: "A fern." }], "Why?");
+  let (new1, alone) = seen_of(session.held_viewer(args()[2]), look(house(), second));
+  let all = new1.read;
+  let (h1, a) = seen_of(session.held_viewer(args()[2]), look(house(), first));
+  let (h2, b) = seen_of(h1, look(house(), second));
+  let fewer = h2.read < all && h2.read > 0;
+  let (h3, c) = seen_of(h2, look(other_picture(), first));
+  let whole = h3.read;
+  let (h4, d) = seen_of(h3, session.request_of("<|im_start|>User: " + ABOUT + "<end_of_utterance>\nAssistant:", 12, sample.greedy()));
+  let (h5, e) = seen_of(h4, look(house(), first));
+  let got = [a, b, (b == alone).to_string(), fewer.to_string(), c, whole.to_string(), d, (e == a).to_string(), h5.read.to_string()];
+  return test.assert_eq(got.join(" | "), [FIRST, SECOND, "true", "true", OTHER, "37", PLAIN, "true", "37"].join(" | "));
+}
+
+// The failures of a worker that reads pictures: a file that is not a
+// picture, and a limit below 1. A worker with no encoder refuses a
+// picture.
+function test_a_worker_refuses_a_picture(): test.TestOutcome {
+  let prompt = picture.asked([], ABOUT);
+  let (h1, bad) = seen_of(session.held_viewer(args()[2]), look([1u8, 2u8, 3u8], prompt));
+  let (h2, low) = seen_of(h1, session.look_request(house(), prompt, 0, sample.greedy()));
+  let (h3, good) = seen_of(h2, look(house(), prompt));
+  let parts: string[] = [];
+  let got = cell_new(parts);
+  let after = session.answer(session.held(dir()), look(house(), prompt), (part: u8[]): boolean => {
+    got.set(got.get().append(utf8.from_bytes_lossy(part.slice(1, part.len()))));
+    return true;
+  }, (): boolean => true);
+  return test.assert_eq([bad.starts_with("failed: picture: the file is not a picture that the module reads: ").to_string(), low, good, got.get().join("+")].join(" | "), ["true", "failed: session: the limit of an answer must be 1 or more", FIRST, "session: this model does not read pictures"].join(" | "));
+}
+
+// The events of one answer about a picture, read with `wait`.
+function look_of(own s: session.Session, file: u8[], prompt: string): (session.Session, string) {
+  s = s.look(file, prompt, 12, sample.greedy());
+  let seen: string[] = [];
+  while (true) {
+    let (after, event) = s.wait();
+    s = after;
+    seen = seen.append(shown(event));
+    match (event) {
+      session.Token(_, _) => {},
+      _ => {
+        return (s, seen.join(" "));
+      }
+    }
+  }
+}
+
+// A session with a worker that reads pictures, and a scripted session
+// that gets a picture.
+function test_a_session_looks_at_a_picture(): test.TestOutcome {
+  let (s1, first) = look_of(session.start_viewer(args()[2]), house(), picture.asked([], ABOUT));
+  let (s2, plain) = answer_of(s1, "<|im_start|>User: " + ABOUT + "<end_of_utterance>\nAssistant:", 12);
+  let status = s2.close();
+  let (t1, said) = text_to_end(session.scripted([session.Line { has: "picture", text: "a house" }]).look(house(), picture.asked([], ABOUT), 12, sample.greedy()));
+  let closed = t1.close();
+  return test.assert_eq([first, plain, status.to_string(), said].join(" | "), [FIRST + " ended at the token limit", PLAIN + " ended at the token limit", "0", "a house (the stop token 0)"].join(" | "));
+}
+
 function main(): i32 {
-  if (args().len() != 2) {
-    eprint("usage: session_test DIR");
+  if (args().len() != 4) {
+    eprint("usage: session_test DIR VIEWER PICTURE");
     return 2;
   }
   let r = test.new("std/ai/session");
@@ -308,5 +432,8 @@ function main(): i32 {
   r = r.it("a session tells the tokens of its context", test_a_session_tells_its_tokens);
   r = r.it("a scripted session writes the text of a test", test_a_scripted_session);
   r = r.it("a request carries the options of the choice", test_a_request_carries_the_options);
+  r = r.it("a worker reads a picture", test_a_worker_reads_a_picture);
+  r = r.it("a worker refuses a picture", test_a_worker_refuses_a_picture);
+  r = r.it("a session looks at a picture", test_a_session_looks_at_a_picture);
   return r.finish();
 }

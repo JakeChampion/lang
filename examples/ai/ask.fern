@@ -22,9 +22,7 @@ import "std/clock";
 import "std/crypto";
 import "std/hex";
 import "std/io";
-import "std/jpeg";
 import "std/number_parse";
-import "std/png";
 import "std/string";
 
 // The SHA-256 of each file of SmolLM2-360M-Instruct at the commit
@@ -296,32 +294,6 @@ function stats(load: i64, prompt: i32, prompt_ms: i64, first: i64, answer: i32, 
   return out + " cache_kb=" + cache_kb.to_string() + peak_memory();
 }
 
-// The largest picture that the tool decodes.
-const MOST_PIXELS: i32 = 67108864;
-
-// `rgba` with no alpha: three bytes for each of the `count` pixels.
-function opaque(rgba: [u8], count: i32): u8[] {
-  let out = __alloc_u8(count * 3);
-  for i in 0..count {
-    out = out.with(i * 3, rgba[i * 4]).with(i * 3 + 1, rgba[i * 4 + 1]).with(i * 3 + 2, rgba[i * 4 + 2]);
-  }
-  return out;
-}
-
-// The picture of the PNG or JPEG file at `path` as a square of `side`
-// pixels, which the encoder reads.
-function square_of(path: string, side: i32): Result[u8[], string] {
-  let Ok(data) = read_file_bytes(path) else {
-    return Err("cannot read " + path);
-  };
-  if (data.len() > 0 && data[0] == 137u8) {
-    let image = told(png.decode_rgba8(data, MOST_PIXELS))?;
-    return told(picture.sized(image.width, image.height, opaque(image.rgba, image.width * image.height), side));
-  }
-  let image = told(jpeg.decode_image_limit(data, MOST_PIXELS as i64))?;
-  return told(picture.sized(image.width, image.height, opaque(image.pixels, image.width * image.height), side));
-}
-
 // The answer to a question about the picture file at `path`.
 function run_picture(a: cli.CliArgs, dir: string, path: string, question: string, limit: i32): Result[void, string] {
   let options = options_of(a)?;
@@ -331,7 +303,10 @@ function run_picture(a: cli.CliArgs, dir: string, path: string, question: string
   let l = v.words;
   let sizes = v.eyes.config;
   let t1 = clock.monotonic_nanos();
-  let square = square_of(path, sizes.image)?;
+  let Ok(data) = read_file_bytes(path) else {
+    return Err("cannot read " + path);
+  };
+  let square = told(picture.square(data, sizes.image))?;
   let rows = told(v.eyes.rows(square))?;
   let t2 = clock.monotonic_nanos();
   let ids = l.words.encode(picture.prompt(question, sizes.tokens()));

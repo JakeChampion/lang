@@ -16,6 +16,8 @@ The transform and the conversion are the integer forms of the Independent JPEG G
 
 The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit` takes the limit, and `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold. Data that ends early gives `Truncated`. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels are RGBA, and each alpha is 255.
 
+The decoder does not turn the image. `orientation` gives the EXIF orientation of a file, a number from 1 to 8, and 1 is an upright image. A camera writes a different number when it holds the sensor on its side. A file with no EXIF segment, and a segment that the function cannot read, give 1.
+
 The encoder accepts a width and a height from 1 to 65535, and pixels with three or four bytes each. Other dimensions give `InvalidDimensions`, and pixels of a different length give `InvalidBufferLength`. A quality below 1 is 1, and a quality above 100 is 100.
 
 ## Executable example
@@ -404,6 +406,58 @@ function next_marker(b: [u8], at: i32): i32 {
     }
   }
   return -1;
+}
+
+function exif16(data: [u8], at: i32, little: boolean): i32 {
+  return if (little) { data[at] as i32 + data[at + 1] as i32 * 256 } else { data[at] as i32 * 256 + data[at + 1] as i32 };
+}
+
+function exif32(data: [u8], at: i32, little: boolean): i32 {
+  return if (little) { exif16(data, at, true) + exif16(data, at + 2, true) * 65536 } else { exif16(data, at, false) * 65536 + exif16(data, at + 2, false) };
+}
+
+// The orientation in the TIFF data of an EXIF segment, or 1. The data is
+// the bytes of `data` from `from` to `to`.
+function tiff_orientation(data: [u8], from: i32, to: i32): i32 {
+  if (to - from < 14) {
+    return 1;
+  }
+  let little = data[from] == 73u8;
+  let dir = exif32(data, from + 4, little);
+  if (dir < 8 || dir > to - from - 2) {
+    return 1;
+  }
+  let count = exif16(data, from + dir, little);
+  for i in 0..count {
+    let at = from + dir + 2 + i * 12;
+    if (at + 12 > to) {
+      return 1;
+    }
+    if (exif16(data, at, little) == 0x0112) {
+      return exif16(data, at + 8, little);
+    }
+  }
+  return 1;
+}
+
+// The EXIF orientation of the JPEG file `data`: a number from 1 to 8. A
+// file that has none gives 1, which is an upright picture.
+pub function orientation(data: [u8]): i32 {
+  let at = 2;
+  while (at + 4 <= data.len() && data[at] == 255u8) {
+    let kind = data[at + 1];
+    let size = exif16(data, at + 2, false);
+    if (kind == 218u8 || size < 2) {
+      return 1;
+    }
+    if (kind == 225u8 && at + 10 <= data.len() && data[at + 4] == 69u8 && data[at + 5] == 120u8 && data[at + 6] == 105u8 && data[at + 7] == 102u8) {
+      let end = at + 2 + size;
+      let value = tiff_orientation(data, at + 10, if (end < data.len()) { end } else { data.len() });
+      return if (value >= 1 && value <= 8) { value } else { 1 };
+    }
+    at += 2 + size;
+  }
+  return 1;
 }
 
 // The frame markers that this module decodes: baseline, extended and
