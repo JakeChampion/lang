@@ -584,7 +584,7 @@ function cards(s: App): models.Card[] {
     } else if (!there && engine.megabytes(dir, all[k].files) > 0i64) {
       note = "One file is absent: tap Get";
     }
-    out = out.append(models.Card { name: all[k].name, megabytes: engine.size(all[k].files), about: engine.about(all[k].files), there: there, used: there && k == s.prefs.model, note: note });
+    out = out.append(models.Card { name: all[k].name, megabytes: engine.size(all[k].files), about: engine.about(all[k]), there: there, used: there && k == s.prefs.model, note: note });
   }
   return out;
 }
@@ -647,7 +647,7 @@ function load_trial(own s: App, t: Trial): App {
   let Some(speech) = sample(at.ctx) else {
     return draw_page(noted(end_trial(at), t.k, NO_SAMPLE));
   };
-  let ears = listener.start(offer_dir(at, t.k), engine.offers()[t.k].config).ask(speech, engine.RATE);
+  let ears = listener.start(offer_dir(at, t.k), engine.offers()[t.k].kind).ask(speech, engine.RATE);
   return App { ...at, probe: Some(ears), trial: Some(Trial { ...t, from_ms: now_ms(), file_ms: file_ms }) };
 }
 
@@ -796,7 +796,7 @@ function forget(own s: App): App {
 }
 
 function app_main(ctx: usize): usize {
-  let first = App { listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: ["", "", ""], fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
+  let first = App { listing: -1, typing: None, named_ms: 0i64, modeling: false, dropping: -1, trial: None, probe: None, warming: None, speed: "", notes: engine.offers().map((_: engine.Offer): string => ""), fetching: false, prefs: read_prefs(ctx), theme: theme.dark(), setting: false, asked: false, hint_at: -1, hint_id: -1, clip_at: -1, hint_ms: 0i64, stroke_mark: false, stroke_face: false, newest: 0, popup: keys.no_popup(), picking: false, down_ms: 0i64, slid: 0, drag: keys.no_drag(), emoji_note: "", clip_stamp: 0i64, clip_ms: 0i64, stroke: [], stroke_key: "", stroke_id: -1, drawn_ms: 0i64, tongue: 0, mine: read_learned(ctx, language.of(0)), unsaved: 0, words: read_words(ctx, language.of(0)), net: read_net(ctx), hints: [], told: [], fonts: text.system(ctx, "sans-serif", [500]), glyphs: text.new_cache(), repeat_at: 0i64, by_model: false, heard: [], ears: None, kind: 0, todo: [], kept: "", spoken: 0, passed: 0, asked_ms: 0i64, took: 0, heard_rate: 0, setup: None, model_note: "", system: None, by_system: false, below: 0, ctx: ctx, model: first_model(ctx), stub: recognizer.stub(), keys: 0 as usize, page: 0 as usize, mic: audio.Stream { ptr: 0 as usize, rate: 0 }, capturing: false, ear: endpoint.start(RATE) };
   let last = android.run(ctx, first, (own s: App, e: android.Event): App => step(s, e), (s: App): i32 => wait_ms(s));
   return 0 as usize;
 }
@@ -1102,7 +1102,7 @@ function ears_for(own s: App): App {
     return s;
   }
   let at = deaf(s);
-  return App { ...at, ears: Some(listener.start(model_dir(at), chosen(at).config)) };
+  return App { ...at, ears: Some(listener.start(model_dir(at), chosen(at).kind)) };
 }
 
 // Asks the listener for the text of `samples`. `kind` is the kind of the

@@ -402,11 +402,11 @@ function model_dir(): Result[string, string] {
 function heard_text(): Result[string, string] {
   let dir = model_dir()?;
   let empty: f32[] = [];
-  let missing = match (engine.transcribe(dir + "/none", small(), audio())) {
+  let missing = match (engine.transcribe(dir + "/none", engine.Moonshine(small()), audio())) {
     Ok(text) => text,
     Err(why) => why,
   };
-  return Ok(engine.transcribe(dir, small(), audio())? + "|" + engine.transcribe(dir, small(), empty)? + "|" + missing);
+  return Ok(engine.transcribe(dir, engine.Moonshine(small()), audio())? + "|" + engine.transcribe(dir, engine.Moonshine(small()), empty)? + "|" + missing);
 }
 
 function test_transcribe(): test.TestOutcome {
@@ -513,10 +513,10 @@ function test_listener(): test.TestOutcome {
     },
   };
   let samples = recording();
-  let want = told(engine.transcribe(dir, small(), engine.sound(samples, engine.RATE)));
+  let want = told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(samples, engine.RATE)));
   let half = samples.slice(0, samples.len() / 2);
-  let want_half = told(engine.transcribe(dir, small(), engine.sound(half, engine.RATE)));
-  let l = listener.start(dir, small());
+  let want_half = told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(half, engine.RATE)));
+  let l = listener.start(dir, engine.Moonshine(small()));
   let got: string[] = [];
   let none: i32[] = [];
   for piece in [samples, half, none, samples] {
@@ -543,7 +543,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
   for v in long_audio(200) {
     all = all.append((v * 32767.0f32) as i32);
   }
-  let l = listener.start(dir, small());
+  let l = listener.start(dir, engine.Moonshine(small()));
   let got: string[] = [];
   let want: string[] = [];
   for part in 1..6 {
@@ -551,7 +551,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
     let (after, d) = l.ask(so_far, engine.RATE).wait();
     l = after;
     got = got.append(shown(d));
-    want = want.append("true " + told(engine.transcribe(dir, small(), engine.sound(so_far, engine.RATE))));
+    want = want.append("true " + told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(so_far, engine.RATE))));
   }
   l.stop();
   return test.assert_eq(got.join("|"), want.join("|"));
@@ -560,7 +560,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
 // A listener with no model gives the cause for each recording, and a
 // poll gives nothing when no recording waits.
 function test_listener_with_no_model(): test.TestOutcome {
-  let l = listener.start(temp("empty"), small());
+  let l = listener.start(temp("empty"), engine.Moonshine(small()));
   let (idle, nothing) = l.poll();
   let (first, a) = idle.ask(recording(), engine.RATE).wait();
   let (second, b) = first.ask(recording(), engine.RATE).wait();
@@ -568,15 +568,22 @@ function test_listener_with_no_model(): test.TestOutcome {
   return test.assert_eq(nothing.is_none().to_string() + "|" + shown(a) + "|" + shown(b), "true|false NO MODEL|false NO MODEL");
 }
 
-// The models that the keyboard offers have different directories, the
-// sizes of their configurations, and one tokenizer. A directory with the
+function shape(k: engine.Kind): string {
+  return match (k) {
+    engine.Moonshine(c) => c.ears.hidden.to_string() + "/" + c.words.hidden.to_string() + " " + c.back.len().to_string(),
+    engine.Parakeet => "whole",
+  };
+}
+
+// The models that the keyboard offers have different directories, and the
+// Moonshine models have one tokenizer. A directory with the
 // weights gets the tokenizer of a second directory.
 function test_offers(): test.TestOutcome {
   let all = engine.offers();
   let lines: string[] = [];
   for o in all {
     let words = o.files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("");
-    lines = lines.append(o.name + " " + o.dir + " " + engine.size(o.files).to_string() + " " + o.config.ears.hidden.to_string() + "/" + o.config.words.hidden.to_string() + " " + o.config.back.len().to_string() + " " + (words == all[0].files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("-")).to_string());
+    lines = lines.append(o.name + " " + o.dir + " " + engine.size(o.files).to_string() + " " + shape(o.kind) + " " + (words == all[0].files.file(engine.TOKENIZER).map((f: install.File): string => f.sha256).unwrap_or("-")).to_string());
   }
   let good = two_files();
   let has = temp("has");
@@ -584,8 +591,8 @@ function test_offers(): test.TestOutcome {
   let wrote = write_file(has + "/" + engine.TOKENIZER, "PQR").is_ok() && write_file(lacks + "/" + engine.WEIGHTS, "abc").is_ok();
   engine.lend_words([temp("none"), has], lacks, good);
   lines = lines.append(wrote.to_string() + " " + engine.installed(lacks, good).to_string());
-  lines = lines.append(engine.about(all[2].files));
-  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|true true|MIT licence, English, version 57b8436");
+  lines = lines.concat([engine.about(all[2]), engine.about(all[3])]);
+  return test.assert_eq(lines.join("|"), "Tiny moonshine 178 320/320 6 true|Small moonshine-small 563 620/512 10 true|Medium moonshine-medium 1066 768/640 14 true|Parakeet parakeet 716 whole false|true true|MIT licence, English, version 57b8436|CC BY 4.0 licence, NVIDIA, 25 languages, version 541d1f9");
 }
 
 // The encoder gives the same rows with one worker and with workers that
