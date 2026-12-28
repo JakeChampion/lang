@@ -4709,12 +4709,20 @@ function offset_at(b: [u8], at: i32, size: i32): i32 {
   return v;
 }
 
-// The count of the INDEX at `at`, whose count has `cb` bytes.
+// The count of the INDEX at `at`, whose count has `cb` bytes. An INDEX
+// whose offsets are not all in the bytes has no item.
 function index_count(b: [u8], at: i32, cb: i32): i32 {
-  return offset_at(b, at, cb);
+  let n = offset_at(b, at, cb);
+  let size = u8_at(b, at + cb);
+  let room = b.len() - at - cb - 1;
+  if (at < 0 || n <= 0 || size < 1 || size > 4 || (n as i64 + 1i64) * (size as i64) > room as i64) {
+    return 0;
+  }
+  return n;
 }
 
-// The start and the end of item `i` of the INDEX at `at`.
+// The start and the end of item `i` of the INDEX at `at`. An item that
+// is not in the bytes gives an empty item at 0.
 function index_item(b: [u8], at: i32, cb: i32, i: i32): (i32, i32) {
   let n = index_count(b, at, cb);
   if (i < 0 || i >= n) {
@@ -4723,7 +4731,12 @@ function index_item(b: [u8], at: i32, cb: i32, i: i32): (i32, i32) {
   let size = u8_at(b, at + cb);
   let offsets = at + cb + 1;
   let data = offsets - 1 + (n + 1) * size;
-  return (data + offset_at(b, offsets + i * size, size), data + offset_at(b, offsets + (i + 1) * size, size));
+  let start = data + offset_at(b, offsets + i * size, size);
+  let end = data + offset_at(b, offsets + (i + 1) * size, size);
+  if (start < offsets || end < start || end > b.len()) {
+    return (0, 0);
+  }
+  return (start, end);
 }
 
 // The offset after the INDEX at `at`.
@@ -4779,11 +4792,12 @@ function real_end(b: [u8], at: i32): i32 {
 
 // The operands of the operator `op` in the DICT from `start` up to `end`,
 // or none. An operator is a byte up to 27, and the operator 12 x is
-// 1200 + x.
+// 1200 + x. The read stays in the bytes.
 function dict_operands(b: [u8], start: i32, end: i32, op: i32): i32[] {
   let args: i32[] = [];
-  let i = start;
-  while (i < end) {
+  let i = start.max(0);
+  let stop = end.min(b.len());
+  while (i < stop) {
     let b0 = u8_at(b, i);
     if (b0 > 27) {
       let (v, next) = dict_operand(b, i);

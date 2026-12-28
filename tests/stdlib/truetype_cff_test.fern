@@ -188,6 +188,40 @@ function test_a_cut_font_does_not_crash(): test.TestOutcome {
   return test.assert_eq(drawn_glyphs > 0, true);
 }
 
+// The offset of the `CFF ` table in the font `data`, or -1.
+function cff_offset(data: [u8]): i32 {
+  let count = data[4] as i32 << 8 | data[5] as i32;
+  for k in 0..count {
+    let at = 12 + 16 * k;
+    if (data[at] == 67u8 && data[at + 1] == 70u8 && data[at + 2] == 70u8 && data[at + 3] == 32u8) {
+      return data[at + 8] as i32 << 24 | data[at + 9] as i32 << 16 | data[at + 10] as i32 << 8 | data[at + 11] as i32;
+    }
+  }
+  return -1;
+}
+
+// The first bytes of a CFF table hold the offsets of its parts. A font
+// with a different value in one of those bytes parses, or gives None, and
+// the read ends. An offset that is far outside the font does not make a
+// long read.
+function test_a_changed_offset_does_not_make_a_long_read(): test.TestOutcome {
+  let reads = 0;
+  for data in [bytes(cff_vectors.cff()), bytes(cff_vectors.cid())] {
+    let at = cff_offset(data);
+    if (at < 0) {
+      return test.fail("the font has no CFF table");
+    }
+    for n in at..at + 120 {
+      for value in [127u8, data[n] ^ 1u8, data[n] ^ 128u8] {
+        if let Some(f) = truetype.parse(data.with(n, value)) {
+          reads += f.path(1).verbs.len().min(1);
+        }
+      }
+    }
+  }
+  return test.assert_eq(reads > 0, true);
+}
+
 function main(): i32 {
   let r = test.new("std/truetype CFF");
   r = r.it("a CFF font draws as its TrueType copy", test_cff);
@@ -198,5 +232,6 @@ function main(): i32 {
   r = r.it("the path of a CFF glyph", test_path);
   r = r.it("parse_index takes a font of a collection", test_collection);
   r = r.it("a cut CFF font does not crash", test_a_cut_font_does_not_crash);
+  r = r.it("a changed offset of a CFF table does not make a long read", test_a_changed_offset_does_not_make_a_long_read);
   return r.finish();
 }
