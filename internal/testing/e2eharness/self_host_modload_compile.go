@@ -105,15 +105,14 @@ func WriteSourceModloadProject(t *testing.T, entrySrc string) (progDir string) {
 		if p == modload.SourceEntry {
 			continue
 		}
-		b := strings.TrimSuffix(filepath.Base(p), ".fern")
-		if prev, ok := seen[b]; ok {
-			t.Fatalf("module-name collision: %q and %q both map to %q", prev, p, b)
+		name, stdlib := strings.CutPrefix(p, "stdlib://")
+		if !stdlib {
+			name = filepath.Base(p)
 		}
-		seen[b] = p
-		name := b + ".fern"
-		if strings.HasPrefix(p, "stdlib://") {
-			name = strings.TrimPrefix(p, "stdlib://")
+		if prev, ok := seen[name]; ok {
+			t.Fatalf("module-name collision: %q and %q both map to %q", prev, p, name)
 		}
+		seen[name] = p
 		path := filepath.Join(progDir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)

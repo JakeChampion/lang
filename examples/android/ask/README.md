@@ -371,6 +371,10 @@ The model thinks before each answer, and the page shows the thoughts while
 it writes them. When the answer starts, the page folds the thoughts into
 one line. A tap on the line shows them and hides them.
 
+After the result of a search or of a page, the model thinks again. After
+the result of each other function, such as the weather or a calculation,
+it writes the answer immediately. Such a result is short and complete.
+
 The line below the field turns the thoughts off for fast answers. The
 model then writes the answer immediately. Without thoughts, the model
 does not search for each question that needs a search. The line tells a

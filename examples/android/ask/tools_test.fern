@@ -211,6 +211,14 @@ function test_answer(): test.TestOutcome {
   return test.assert_eq(got.append(last).join("|"), "Paris.|continue <think>\nIt is Paris.\n</think>\n\n|It is Paris.|" + talk.NO_ANSWER + "|I must search.|use web_search fern|It is Paris.|I know it.|falsetrue");
 }
 
+// The model thinks after a search and after a page, and not after the
+// result of another function. A model that does not think stays so.
+function test_after(): test.TestOutcome {
+  let form = talk.form(true, "", 0i64);
+  let on = [tools.SEARCH, tools.READ, tools.WEATHER, tools.CALCULATE, tools.CONVERT, tools.TIME, tools.REMEMBER].map((name: string): string => form.after(name).thinks.to_string());
+  return test.assert_eq(on.join(" ") + " " + form.thinking(false).after(tools.SEARCH).thinks.to_string(), "true true false false false false false false");
+}
+
 // The summary of the older turns: the prompt that asks for it, the half
 // that goes into it, the estimate of the tokens, and its place in the
 // prompt of a question.
@@ -274,5 +282,6 @@ function main(): i32 {
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);
   r = r.it("the words of a conversation by voice", test_voice_words);
+  r = r.it("the thoughts after a result", test_after);
   return r.finish();
 }

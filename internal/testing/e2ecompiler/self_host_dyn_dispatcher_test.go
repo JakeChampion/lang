@@ -133,8 +133,8 @@ func TestSelfHostDynCallTestsGrowLinearly(t *testing.T) {
 	}
 }
 
-// A call with many struct arms finds the arm by the shape tag, and tests the
-// arms of enums and primitives after that. `inline` sets one call site, which
+// A call with many tags finds the arm of a struct or of an enum by the shape
+// tag, and tests the arms of primitives and of field-less enums after that. `inline` sets one call site, which
 // keeps the arms at the call. `gap` is the number of structs with no arm
 // between two arms: a large gap makes a search in place of a table.
 func dynMixedReceivers(structs, gap int, inline bool) (string, string) {
@@ -196,19 +196,27 @@ func TestSelfHostDynSearchKeepsEachReceiver(t *testing.T) {
 	}
 }
 
-// One dyn call has the same number of tests for each count of struct types.
+// One dyn call has the same number of tests for each count of types.
 func TestSelfHostDynCallHasOneTable(t *testing.T) {
 	cli := e2eharness.SelfHostCLI(t)
 	stdlib := e2eharness.SelfHostStdlibRoot(t)
-	tests := func(types int) int {
+	tests := func(types int, enums bool) int {
 		var b strings.Builder
 		b.WriteString("trait Shape { function (self: Self) size(): i32; }\n")
 		for i := range types {
-			fmt.Fprintf(&b, "struct S%[1]d { v: i32 }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return self.v * %[1]d; } }\n", i)
+			if enums {
+				fmt.Fprintf(&b, "enum S%[1]d { A%[1]d(i32), B%[1]d(i32) }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return %[1]d; } }\n", i)
+			} else {
+				fmt.Fprintf(&b, "struct S%[1]d { v: i32 }\nimpl Shape for S%[1]d { function (self: S%[1]d) size(): i32 { return self.v * %[1]d; } }\n", i)
+			}
 		}
 		b.WriteString("@noinline\nfunction g(v: dyn Shape): i32 { return v.size(); }\nfunction main(): i32 {\n  let t = 0;\n")
 		for i := range types {
-			fmt.Fprintf(&b, "  t = t + g(S%d { v: t });\n", i)
+			if enums {
+				fmt.Fprintf(&b, "  t = t + g(A%[1]d(t)) + g(B%[1]d(t));\n", i)
+			} else {
+				fmt.Fprintf(&b, "  t = t + g(S%d { v: t });\n", i)
+			}
 		}
 		b.WriteString("  print(t);\n  return 0;\n}\n")
 		src := filepath.Join(t.TempDir(), "main.fern")
@@ -231,8 +239,52 @@ func TestSelfHostDynCallHasOneTable(t *testing.T) {
 		body, _, _ = bytes.Cut(body, []byte(".cfi_endproc"))
 		return bytes.Count(body, []byte("cmpl $"))
 	}
-	short, long := tests(10), tests(80)
-	if short == 0 || short != long {
-		t.Errorf("a call has %d tests for 10 types and %d for 80 types, want one equal count", short, long)
+	for _, enums := range []bool{false, true} {
+		short, long := tests(10, enums), tests(80, enums)
+		if short == 0 || short != long {
+			t.Errorf("enums=%v: a call has %d tests for 10 types and %d for 80 types, want one equal count", enums, short, long)
+		}
+	}
+}
+
+// Each variant of an enum goes to the arm of its enum.
+func TestSelfHostDynCallFindsEachEnum(t *testing.T) {
+	var b, want strings.Builder
+	b.WriteString("trait N { function (self: Self) told(k: i32): string; }\n")
+	const enums, variants = 6, 5
+	for e := range enums {
+		fmt.Fprintf(&b, "enum E%d { Bare%[1]d", e)
+		for v := range variants {
+			fmt.Fprintf(&b, ", V%dx%d(i32, string)", e, v)
+		}
+		fmt.Fprintf(&b, " }\nimpl N for E%[1]d { function (self: E%[1]d) told(k: i32): string { return match (self) { Bare%[1]d => \"bare%[1]d\"", e)
+		for v := range variants {
+			fmt.Fprintf(&b, ", V%[1]dx%[2]d(n, s) => \"%[1]d.%[2]d.\" + (n + k).to_string() + s", e, v)
+		}
+		b.WriteString(" }; } }\n")
+	}
+	b.WriteString("function main(): i32 {\n  let all: (dyn N)[] = [];\n")
+	for v := range variants {
+		for e := range enums {
+			fmt.Fprintf(&b, "  all = all.append(V%dx%d(%d, \"s\" + all.len().to_string()));\n", e, v, v*10)
+			fmt.Fprintf(&want, "%d.%d.%ds%d\n", e, v, v*10+3, v*enums+e)
+		}
+	}
+	for e := range enums {
+		fmt.Fprintf(&b, "  all = all.append(Bare%d);\n", e)
+		fmt.Fprintf(&want, "bare%d\n", e)
+	}
+	b.WriteString("  for v in all { print(v.told(3)); }\n  return 0;\n}\n")
+	for _, target := range []string{e2eharness.TargetX86_64Linux, e2eharness.TargetArm64Linux, e2eharness.TargetWasm32Wasi} {
+		t.Run(target, func(t *testing.T) {
+			t.Parallel()
+			stdout, stderr := runLeakChecked(t, target, b.String())
+			if stdout != want.String() {
+				t.Errorf("stdout is %q, want %q", stdout, want.String())
+			}
+			if !strings.Contains(stderr, "live_bytes=0") {
+				t.Errorf("the program leaks:\n%s", stderr)
+			}
+		})
 	}
 }

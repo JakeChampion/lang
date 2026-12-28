@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -79,6 +80,79 @@ func TestSelfHostByteLaneBoundsCheck(t *testing.T) {
 			args := []string{fmt.Sprint(tc.length), fmt.Sprint(tc.index), tc.mode}
 			if stderr, code := cli.exitOfFileArgs(t, src, target, nil, args); code != tc.want {
 				t.Errorf("%s: %v: exit %d, want %d\n%s", target, args, code, tc.want, stderr)
+			}
+		}
+	}
+}
+
+// Each function tests the length and then moves 16 bytes at constant places.
+// The guard of proven covers the last place. The guard of short is one
+// byte too small for it.
+const laneGuardProg = `import "std/simd";
+
+@noinline function proven(own work: u8[]): u8[] {
+  if (work.len() < 80) {
+    return work;
+  }
+  let first = simd.load_u8x16(work, 0);
+  for k in 0..40 {
+    work = work.with(k, 1u8);
+  }
+  work = simd.with_u8x16(work, 64, first);
+  let last = simd.load_u8x16(work, 64);
+  return simd.with_u8x16(work, 16, last);
+}
+
+@noinline function short(own work: u8[]): u8[] {
+  if (work.len() < 79) {
+    return work;
+  }
+  return simd.with_u8x16(work, 64, simd.splat_u8x16(7u8));
+}
+
+function bytes(n: i32): u8[] {
+  let out = __alloc_u8(n);
+  for k in 0..n {
+    out = out.with(k, k as u8);
+  }
+  return out;
+}
+
+function main(): i32 {
+  let n = args().len() + 77;
+  let a = proven(bytes(n + 1));
+  if (n + 1 == 80 && (a[16] != 0u8 || a[31] != 15u8 || a[64] != 0u8 || a[79] != 15u8 || a[39] != 1u8)) {
+    return 1;
+  }
+  let b = short(bytes(n));
+  return b[b.len() - 1] as i32;
+}
+`
+
+// A length test proves a lane load and a lane store at a constant place, also
+// after writes to the array. A test that is one byte too small proves nothing.
+func TestSelfHostByteLaneLengthGuard(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(laneGuardProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checks := map[string]string{"x86-64-linux": "cmpq $16, %rdx", "arm64-linux": "cmp x16, #16"}
+	for target, check := range checks {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]int{"proven": 0, "short": 1} {
+			body := tailCallBody(t, string(asm), name)
+			if got := strings.Count(body, check); got != want {
+				t.Errorf("%s: %s has %d checks, want %d:\n%s", target, name, got, want, body)
+			}
+		}
+		// The arrays have 79 and 78 bytes, then 80 and 79.
+		for args, want := range map[int]int{1: 77, 2: 134} {
+			if stderr, code := cli.exitOfFileArgs(t, src, target, nil, make([]string, args-1)); code != want {
+				t.Errorf("%s: %d arguments: exit %d, want %d\n%s", target, args, code, want, stderr)
 			}
 		}
 	}

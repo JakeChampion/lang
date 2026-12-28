@@ -405,6 +405,7 @@ pub function features(): string[] {
     "It has a light theme, a dark theme and the theme of the phone",
     "A tap on the line of the speech model gets the model",
     "Settings has the speech models: get, test and remove each one",
+    "A setting lets Parakeet correct the words after each pause",
     "Settings has the learned words: add and remove each one",
     "A setting puts the names of your contacts in the suggestions",
     "The face shows emoji, with the last ones first",

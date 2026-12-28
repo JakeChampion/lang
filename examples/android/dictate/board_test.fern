@@ -668,6 +668,37 @@ function test_level(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "7 0 0 true false");
 }
 
+// The effects of `msgs` after the final result "send it cow", with the
+// looks at the editor.
+function rechecked(msgs: board.Msg[]): string {
+  let (m, _) = run(listening("Hi, "), [board.Heard(recognizer.Final("send it cow")), board.Heard(recognizer.Partial("and"))]);
+  let names: string[] = [];
+  for msg in msgs {
+    let (next, effects) = board.update(m, msg);
+    m = next;
+    for e in effects {
+      names = names.append(name_of(e));
+    }
+  }
+  return names.join(" ") + " " + m.checks.len().to_string() + m.text.spans.len().to_string();
+}
+
+// A correction looks at the editor first. It comes when the editor still
+// has the words, during and after the dictation. It does not come when the
+// person typed or moved, or when the editor is a different one.
+function test_checked(): test.TestOutcome {
+  let now = board.Checked("send it now");
+  let live = rechecked([now, board.Before("Hi, send it cow and")]);
+  let moved = rechecked([now, board.Before("Hi")]);
+  let stopped = [board.Pressed(keys.Stop), board.Heard(recognizer.Final("and go"))];
+  let after = rechecked(stopped.concat([now, board.Checked("and so"), board.Before("Hi, send it cow and go"), board.Before("Hi, send it now and go"), board.Before("Hi, send it now and so")]));
+  let more = rechecked([now, board.Heard(recognizer.Partial("and go")), board.Before("Hi, send it cow and"), board.Before("Hi, send it cow and go")]);
+  let typed = rechecked(stopped.concat([now, board.Pressed(keys.Letter("x")), board.Before("Hi, send it cow and go"), board.Before("Hi, send it cow and gox")]));
+  let quiet = rechecked([board.Heard(recognizer.Partial("")), board.Pressed(keys.Stop), board.Quiet, now, board.Before("Hi, send it cow")]);
+  let other = rechecked(stopped.concat([now, board.Shown(false, true, 0, true), board.Before("Hi, send it cow and go"), board.Before("Hi, send it cow and go"), now]));
+  return test.assert_eq([live, moved, after, more, typed, quiet, other].join("|"), "look replace(3,now) compose( and) 00|look 00|stop commit( and go) look replace(10,now and go) look replace(2,so) look 00|look compose( and go) look replace(3,now) compose( and go) 00|stop commit( and go) look type(x) look 01|clear stop cancel look replace(3,now) look 00|stop commit( and go) look look 00");
+}
+
 function main(): i32 {
   let r = test.new("dictate board");
   r = r.it("the keys type text, and shift is for one letter", test_typing);
@@ -710,5 +741,6 @@ function main(): i32 {
   r = r.it("no more speech ends the dictation, with a line only for no words", test_quiet);
   r = r.it("the level shows only while the microphone is open", test_level);
   r = r.it("the keys and the words of German", test_german);
+  r = r.it("a second recognizer corrects a dictation", test_checked);
   return r.finish();
 }
