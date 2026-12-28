@@ -6,7 +6,7 @@ This module reads a content document of a book with its styles. It gives the blo
 
 A content document of an EPUB book is an XHTML document. `std/xml` reads it, and `std/css` gives each element its style. A program that shows the document then needs boxes: which text is one paragraph, how much space a paragraph has above it, and where its left edge is. CSS calls this step box generation.
 
-`sheet()` gives the style sheet of the defaults of XHTML: a `p` element is a block, an `h1` element has a large bold font, and a `script` element shows nothing. Add it to the styler with the origin `css.Agent`, before the style sheets of the book. The sheet gives the `body` element no margin, because the margins of a page are the business of the program.
+`sheet()` gives the style sheet of the defaults of XHTML: a `p` element is a block, an `h1` element has a large bold font, and a `script` element shows nothing. Add it to the styler with the origin `css.Agent`, before the style sheets of the book. The sheet gives the `body` element no margin, because the margins of a page are the business of the program. The padding of a list is on the side where its lines start: the sheet gives it with `-webkit-padding-start`, which gives a side only when the element has no `padding-left` or `padding-right` for that side.
 
 `flow(d, styles, o)` gives a `Flow`. `o.width` is the width of the column of the page in CSS pixels.
 
@@ -44,6 +44,7 @@ The module gives no lines. `std/typeset` breaks the text of a block into lines, 
 - Each length of the result is a number. A length of a box is not longer than 16777216 CSS pixels, as in a browser.
 - The module opens no file. A reference of a picture or of a link is the text of its attribute. `resolve` of `std/epub` gives its file.
 - A percentage of a margin, a padding or a width is a part of the width of the box that the element is in. `margin-left: auto` and `margin-right: auto` with a `width` put a block in the middle or at an edge.
+- `margin-inline-start`, `margin-inline-end`, `padding-inline-start` and `padding-inline-end` give a side of an element for its direction. Each wins over the property of that side, also when that property comes after it in the style sheet. `margin-inline-start: auto` is no margin.
 - `float` and `position` change nothing: the element stays in the flow. `visibility` changes nothing.
 - A block is not wider than the box that it is in.
 - A table gives the blocks of its cells in the order of the document. Each cell has the full width of the table.
@@ -68,7 +69,7 @@ The table has the time for the document of `scripts/bench-css`: 13921 elements w
 
 No other program does only this step: a browser and a reader of books do it together with the layout of the lines. Thus the table has no time of a different program.
 
-The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They also agree for the cases of `tests/stdlib/epub_flow_test.fern`. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`.
+The space and the text agree with Chromium 158 for 1000 documents of random blocks with margins, padding and borders. They also agree for the cases of `tests/stdlib/epub_flow_test.fern`. The cases that do not agree are in the Contracts: a table, a float, a block that is wider than its box, and the font size of `monospace`. A logical property with the property of its side after it is one more.
 
 ## Executable example
 
@@ -150,9 +151,9 @@ const SHEET: string[] = [
   "big{font-size:larger}small,sub,sup{font-size:smaller}sub{vertical-align:sub}sup{vertical-align:super}",
   "s,strike,del{text-decoration:line-through}u,ins{text-decoration:underline}",
   "a[href]{color:#0000ee;text-decoration:underline}",
-  "ol,ul,dir,menu{padding-left:40px}ul,dir,menu{list-style-type:disc}ol{list-style-type:decimal}",
+  "ol,ul,dir,menu{-webkit-padding-start:40px}ul,dir,menu{list-style-type:disc}ol{list-style-type:decimal}",
   "ol ol,ol ul,ul ol,ul ul{margin-top:0;margin-bottom:0}ol ul,ul ul{list-style-type:circle}ol ol ul,ol ul ul,ul ol ul,ul ul ul{list-style-type:square}",
-  "dd{margin-left:40px}center{text-align:center}hr{margin:.5em auto;border:1px inset}",
+  "dd{-webkit-margin-start:40px}center{text-align:center}hr{margin:.5em auto;border:1px inset}",
   "[dir=rtl]{direction:rtl}[dir=ltr]{direction:ltr}[align=left]{text-align:left}[align=right]{text-align:right}[align=center]{text-align:center}[align=justify]{text-align:justify}",
 ];
 
@@ -365,6 +366,10 @@ const P_HYPHENS: i32 = 40;
 
 const P_OVERFLOW: i32 = 41;
 
+const P_MARGIN_START: i32 = 42;
+
+const P_PADDING_START: i32 = 46;
+
 const NAMES: string[] = [
   "display", "margin-top", "margin-right", "margin-bottom", "margin-left",
   "padding-top", "padding-right", "padding-bottom", "padding-left", "border-top-width",
@@ -374,7 +379,8 @@ const NAMES: string[] = [
   "font-family", "font-weight", "font-style", "font-variant", "color",
   "text-decoration", "vertical-align", "letter-spacing", "direction", "list-style-type",
   "break-before", "break-after", "break-inside", "widows", "orphans",
-  "hyphens", "overflow",
+  "hyphens", "overflow", "margin-inline-start", "margin-inline-end", "-webkit-margin-start",
+  "-webkit-margin-end", "padding-inline-start", "padding-inline-end", "-webkit-padding-start", "-webkit-padding-end",
 ];
 
 // A second name of a property, and the number of the property.
@@ -1002,9 +1008,29 @@ A block with a `width` and an `auto` margin goes to the middle or to one edge. E
 // The four sides of an element, in CSS pixels.
 struct Sides { top: f64, right: f64, bottom: f64, left: f64 }
 
+// The property that gives a side of the element in work. `logical` wins
+// when it has a value. `old` gives the side only when `physical` has no
+// value.
+function (w: Walk) side(physical: i32, logical: i32, old: i32): i32 {
+  if (w.has(logical)) {
+    return logical;
+  }
+  return if (!w.has(physical) && w.has(old)) { old } else { physical };
+}
+
 // The sides of the four properties from `first`. `auto` counts as 0.
-function (w: Walk) sides(first: i32, em: f64, whole: f64): Sides {
-  return Sides { top: w.size(first, em, whole, 0.0), right: w.size(first + 1, em, whole, 0.0), bottom: w.size(first + 2, em, whole, 0.0), left: w.size(first + 3, em, whole, 0.0) };
+// `group` is the first of four properties for the two sides of a line:
+// the logical properties of the start and of the end, and then the
+// `-webkit-` properties of the start and of the end. `rtl` is the
+// direction of the element.
+function (w: Walk) sides(first: i32, group: i32, rtl: boolean, em: f64, whole: f64): Sides {
+  let from = if (rtl) { first + 1 } else { first + 3 };
+  let to = if (rtl) { first + 3 } else { first + 1 };
+  let start = w.size(w.side(from, group, group + 2), em, whole, 0.0);
+  let end = w.size(w.side(to, group + 1, group + 3), em, whole, 0.0);
+  let right = if (rtl) { start } else { end };
+  let left = if (rtl) { end } else { start };
+  return Sides { top: w.size(first, em, whole, 0.0), right: right, bottom: w.size(first + 2, em, whole, 0.0), left: left };
 }
 
 // The width of the border of the side `k`: 0 with no border style.
@@ -1105,8 +1131,8 @@ function stronger(a: i32, b: i32): i32 {
 // of the block.
 function (own w: Walk) block_top(own f: Frame, kind: i32): (Walk, Frame) {
   let up = w.stack[f.cont];
-  let m = w.sides(P_MARGIN, f.size, up.width);
-  let pad = w.sides(P_PADDING, f.size, up.width);
+  let m = w.sides(P_MARGIN, P_MARGIN_START, f.rtl, f.size, up.width);
+  let pad = w.sides(P_PADDING, P_PADDING_START, f.rtl, f.size, up.width);
   let inner = Sides { top: pad.top.max(0.0) + w.border(0, f.size), right: pad.right.max(0.0) + w.border(1, f.size), bottom: pad.bottom.max(0.0) + w.border(2, f.size), left: pad.left.max(0.0) + w.border(3, f.size) };
   let barrier = kind == D_CELL || w.has(P_OVERFLOW) && w.given(P_OVERFLOW) != "visible" && w.given(P_OVERFLOW) != "";
   let avoid = BREAK_KINDS[w.pick(P_INSIDE, BREAKS, 0)] == B_AVOID;
@@ -1575,7 +1601,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
   let source = if (svg) { "" } else { d.attribute(n, "src").unwrap_or("") };
   let p = Picture { node: n, source: source, alt: d.attribute(n, "alt").unwrap_or(""), width: w.measure(d, n, "width", P_WIDTH, up.size, c.width), height: w.measure(d, n, "height", P_HEIGHT, up.size, 0.0) };
   let k = w.pictures.len();
-  let m = w.sides(P_MARGIN, up.size, c.width);
+  let m = w.sides(P_MARGIN, P_MARGIN_START, up.rtl, up.size, c.width);
   let with = Walk { ...w, pictures: w.pictures.append(p) };
   if (kind != D_INLINE) {
     let at = with.closed().margin(m.top).boxed(m, false);
@@ -1592,7 +1618,7 @@ function (own w: Walk) picture(d: xml.Document, n: i32, up: Frame, kind: i32): W
 // `w` with the rule of an `hr` element `n`.
 function (own w: Walk) rule(n: i32, up: Frame): Walk {
   let c = w.stack[up.cont];
-  let m = w.sides(P_MARGIN, up.size, c.width);
+  let m = w.sides(P_MARGIN, P_MARGIN_START, up.rtl, up.size, c.width);
   let at = w.closed().margin(m.top).boxed(m, true);
   let from = at.runs.len();
   return at.emitted(Rule, n, from, -1).margin(m.bottom);
