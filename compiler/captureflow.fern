@@ -41,6 +41,9 @@ pub function block(stmts: ast.Stmt[], scope: Scope): Writes {
   for at in 0..scope.size {
     last = last.append(-1);
   }
+  if (scope.size == 0) {
+    return Writes { scope: scope, last: last };
+  }
   for i in 0..stmts.len() {
     for name in irtables.capture_assign_targets([stmts[i]]) {
       let slot = scope.names.find(name);
