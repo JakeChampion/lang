@@ -2319,7 +2319,22 @@ function touch_inst(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
     return touch_named(t, w, ins);
   }
   if (k == ssa.CALL_IND || k == ssa.DYN_DISPATCH) {
+    return touch_indirect(t, w, ins);
+  }
+  return t;
+}
+
+// The arguments that apply_indirect spends: an argument that the contract
+// leaves with the caller is only read.
+function touch_indirect(own t: Touch, w: Walk, ins: ssa.SInst): Touch {
+  let units = indirect_units(ins);
+  if (units < 0) {
     return touch_all(t, w, ins.args);
+  }
+  for i in 1..ins.args.len() {
+    if ((units & 1 << i - 1) != 0) {
+      t = touch(t, w, ins.args[i]);
+    }
   }
   return t;
 }
