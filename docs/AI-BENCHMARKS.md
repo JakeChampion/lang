@@ -368,6 +368,25 @@ the bytes. When the speed of memory is the limit, it is faster. When the
 values are in the cache, as for the 8 tokens of a part of a prompt, it is
 slower by the instructions.
 
+### BF16 matrices in a kernel of the runtime
+
+The code above for a BF16 matrix was Fern code on one core. From
+2026-12-28, `linear` gives a BF16 matrix to the kernel `__bf16_rows`, on
+as many as 4 cores (#21488, "CPU baseline" in
+[BACKEND-PARITY.md](BACKEND-PARITY.md)). The table has one run of each
+build of `ask` on the x86-64 container with 4 cores, one after the other.
+The prompt and answer cells are tokens for each second.
+
+| Model, BF16 weights | Prompt before | Prompt after | Answer before | Answer after |
+| --- | --- | --- | --- | --- |
+| SmolLM2-360M-Instruct, 36 and 32 tokens | 27.9 | 218.1 | 9.4 | 41.7 |
+| Qwen3-0.6B, 19 and 48 tokens | 19.0 | 136.6 | 5.4 | 26.8 |
+| SmolVLM-256M-Instruct, 81 and 29 tokens | 78 | 513 | 25 | 79 |
+
+Each answer has the same tokens before and after. The peak memory does
+not change. The encoder of SmolVLM reads one picture in 2.8 s, and it
+took 19.5 s.
+
 One complete record of the BF16 build:
 
 ```

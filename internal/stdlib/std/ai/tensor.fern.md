@@ -18,7 +18,7 @@ A kernel reads views of floats. A row of a matrix, a head of an attention row an
 
 `dot` is the inner kernel. It checks nothing but the bounds of the two arrays, and an index outside an array stops the program. Each other function checks its shapes and returns `Error` for a wrong one.
 
-`linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. It adds the products in a different order, with the same bound.
+`linear` on a matrix of BF16 values gives the result for the 32-bit floats with those high halves. A kernel of the runtime makes the sums. It adds the products in a different order, with the same bound, and each product and its sum round one time. The result has the same bits on each target. An output value of a row does not change with the rows that are with it.
 
 `linear` on a matrix of F16 values makes its products and its sums in 16-bit floats. Thus its result is less exact than the result for 32-bit floats: the difference is less than 1e-3 times (1 + `ins` / 16) times the sum of the absolute products. `ins` is the number of values in a row of the matrix. A value of the input that is too large for F16 becomes an infinity.
 
@@ -345,51 +345,6 @@ pub function dot(a: [f32], at_a: i32, b: [f32], at_b: i32, count: i32): f32 {
   while (i < count) {
     sum += a[at_a + i] * b[at_b + i];
     i += 1;
-  }
-  return sum;
-}
-
-// Each of the `rows` rows of `width` values of `x` as the values at its
-// even indexes, then the values at its odd indexes. An odd `width` leaves
-// the last value of each row out.
-function split(x: [f32], rows: i32, width: i32): f32[] {
-  let pairs = width / 2;
-  let out = __alloc_f32(rows * 2 * pairs);
-  for row in 0..rows {
-    for k in 0..pairs {
-      out = out.with(row * 2 * pairs + k, x[row * width + 2 * k]);
-      out = out.with(row * 2 * pairs + pairs + k, x[row * width + 2 * k + 1]);
-    }
-  }
-  return out;
-}
-
-// The sum of the products of the row of `x` that `split` made at `at_x`
-// and the BF16 values of `b` from the value `at_b`, for `pairs` pairs of
-// values. Four bytes of
-// `b` are two values. As a `u32`, a shift of 16 bits makes the `f32` bits
-// of the first value, and the high half is the `f32` bits of the second.
-function dot_pairs(x: [f32], at_x: i32, b: [u8], at_b: i32, pairs: i32): f32 {
-  let high = __u32x4_splat(0xffff0000u32);
-  let s0 = __f32x4_splat(0.0f32);
-  let s1 = s0;
-  let s2 = s0;
-  let s3 = s0;
-  let k = 0;
-  while (k + 8 <= pairs) {
-    let w0 = __u32x4_load_view(b, at_b * 2 + k * 4);
-    let w1 = __u32x4_load_view(b, at_b * 2 + k * 4 + 16);
-    s0 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k), __f32x4_from_bits(__u32x4_shl(w0, 16)), s0);
-    s1 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k), __f32x4_from_bits(__u32x4_and(w0, high)), s1);
-    s2 = __f32x4_mul_add(__f32x4_load_view(x, at_x + k + 4), __f32x4_from_bits(__u32x4_shl(w1, 16)), s2);
-    s3 = __f32x4_mul_add(__f32x4_load_view(x, at_x + pairs + k + 4), __f32x4_from_bits(__u32x4_and(w1, high)), s3);
-    k += 8;
-  }
-  let s = s0 + s1 + (s2 + s3);
-  let sum = __f32x4_lane(s, 0) + __f32x4_lane(s, 1) + __f32x4_lane(s, 2) + __f32x4_lane(s, 3);
-  while (k < pairs) {
-    sum += x[at_x + k] * half_at(b, at_b + 2 * k) + x[at_x + pairs + k] * half_at(b, at_b + 2 * k + 1);
-    k += 1;
   }
   return sum;
 }
@@ -782,23 +737,10 @@ function dot4_of_file(a: [u8], at_a: i32, step: i32, b: [f32], at_b: i32, count:
 function linear_half(x: [f32], rows: i32, w: Tensor, bias: [f32]): f32[] {
   let outs = w.shape[0];
   let ins = w.shape[1];
-  let pairs = ins / 2;
-  let both = split(x, rows, ins);
-  let out = __alloc_f32(rows * outs);
-  // Each row of the matrix is read one time for all the rows of `x`.
-  for o in 0..outs {
-    for row in 0..rows {
-      let sum = dot_pairs(both, row * 2 * pairs, w.half, o * ins, pairs);
-      if (ins % 2 == 1) {
-        sum += x[row * ins + ins - 1] * half_at(w.half, o * ins + ins - 1);
-      }
-      if (bias.len() > 0) {
-        sum += bias[o];
-      }
-      out = out.with(row * outs + o, sum);
-    }
+  if (rows == 0 || outs == 0) {
+    return [];
   }
-  return out;
+  return plus_bias(__bf16_rows(x[0:rows * ins], w.half[0:2 * outs * ins], rows, outs), rows, outs, bias);
 }
 ```
 

@@ -658,6 +658,7 @@ is the number of slots it leaves.
 | `nibble_rows` | 630 | 4 | 1 |
 | `vfromint` | 631 | 1 | 1 |
 | `vtoint` | 632 | 1 | 1 |
+| `bf16_rows` | 633 | 4 | 1 |
 <!-- END ir_effects_run -->
 
 `vpermute` preserves all lane bits in two 128-bit inputs.

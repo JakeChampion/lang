@@ -8,7 +8,7 @@ This module loads the files of a model: the tensors of a safetensors file or of 
 
 `map` maps the file. A matrix of F32 or of F16 keeps its values in the file, so `map` reads only the header and the small tensors. The process then holds no copy of such a matrix. The time of the call does not go up with the size of the matrices. An engine that cannot map a file reads it.
 
-`halve` writes a copy of a safetensors file in which each matrix of F32 or of BF16 is a matrix of F16. The copy of a file of F32 is about half the size, and the copy of a file of BF16 has the same size. `map` of the copy gives a model that is faster. `linear` has a kernel on more than one processor for a matrix of F16, and it has none for a matrix of BF16. On a processor with 16-bit floats, the model is also less exact (`std/ai/tensor`). `halved` makes the copy in the directory of a checkpoint, with the name `model.half.safetensors`.
+`halve` writes a copy of a safetensors file in which each matrix of F32 is a matrix of F16. The copy is about half the size. On a processor with 16-bit floats, `map` of the copy gives a model that is faster and less exact (`std/ai/tensor`).
 
 `load_without` is `load` for a file with tensors that the program does not use. It does not read their values.
 
@@ -16,7 +16,7 @@ This module loads the files of a model: the tensors of a safetensors file or of 
 
 `open` loads a language model from a directory with the files of a Hugging Face checkpoint: `config.json`, `tokenizer.json`, `generation_config.json` and `model.safetensors`. A directory with a file `model.gguf` gives its weights from that file, and `open` does not read `model.safetensors`. It does not check the sums of the files. The model takes its scores from the embedding matrix, so `open` does not read the `lm_head.weight` tensor that the file of Qwen3 has.
 
-`open_viewer` loads a language model that reads pictures, with the encoder of the pictures (`std/ai/picture`), from a directory with the files of an Idefics3 checkpoint. It maps `model.half.safetensors` when the directory has that copy, and `model.safetensors` when it does not. It reads the `lm_head.weight` tensor, because such a model does not take its scores from the embedding matrix.
+`open_viewer` loads a language model that reads pictures, with the encoder of the pictures (`std/ai/picture`), from a directory with the files of an Idefics3 checkpoint. It reads the `lm_head.weight` tensor, because such a model does not take its scores from the embedding matrix.
 
 The other modules of `std/ai` do not open files, so a program with no file system can use them. This module is the one that needs the file system.
 
@@ -24,7 +24,7 @@ The other modules of `std/ai` do not open files, so a program with no file syste
 
 `map` returns the errors of `load`. The program must not change the file while it uses a tensor of `map`: the values of such a tensor are the bytes of the file at each read.
 
-`halve` and `halved` return `CannotWrite` when they cannot write the copy, and they leave no file. `halved` writes to a name that ends in `.part`, and then it gives the file its name. The copy is full only when the call returns. A program that can stop before that must write to a different name, and then rename the file.
+`halve` returns `CannotWrite` when it cannot write the copy, and it leaves no file. The copy is full only when the call returns. A program that can stop before that must write to a different name, and then rename the file.
 
 `load` returns `CannotOpen` for a path that the program cannot open. For a file that is not a correct safetensors file, it returns `Format` with the error of `std/ai/safetensors`. `load_blocks` returns `Blocks` with the error of `std/ai/gguf` for a file that is not a correct GGUF file.
 
@@ -450,7 +450,7 @@ pub function load_blocks(path: string): Result[safetensors.Tensors, Error] {
 <<halve>>=
 // Whether `halve` writes the tensor `e` as F16.
 function halves(e: safetensors.Entry): boolean {
-  return e.dtype.name() != "F16" && e.shape.len() == 2;
+  return e.dtype.name() == "F32" && e.shape.len() == 2;
 }
 
 // The header of the copy with the tensors `entries`, with its length.
@@ -492,7 +492,7 @@ function wrote(w: Writer, bytes: [u8], e: safetensors.Entry): boolean {
 }
 
 // Writes the safetensors file at `from` to the file `to` with each matrix
-// of F32 or of BF16 as F16.
+// of F32 as F16.
 pub function halve(from: string, to: string): Result[void, Error] {
   let mapped = unsafe { map_file_unchecked(from) };
   let Ok(file) = mapped else {
@@ -509,27 +509,6 @@ pub function halve(from: string, to: string): Result[void, Error] {
   }
   if (w.close().is_err() || !ok) {
     let _ = remove_file(to);
-    return Err(CannotWrite(to));
-  }
-  return Ok(());
-}
-
-// The name of the copy with matrices of F16 in the directory of a
-// checkpoint.
-pub const HALF: string = "model.half.safetensors";
-
-// Makes the copy `HALF` of the file `model.safetensors` of the directory
-// `dir`, when the directory does not have it. The copy has its name only
-// when it is full.
-pub function halved(dir: string): Result[void, Error] {
-  let to = dir + "/" + HALF;
-  if (stat(to).is_ok()) {
-    return Ok(());
-  }
-  let part = to + ".part";
-  halve(dir + "/model.safetensors", part)?;
-  if (rename(part, to).is_err()) {
-    let _ = remove_file(part);
     return Err(CannotWrite(to));
   }
   return Ok(());
@@ -634,17 +613,14 @@ function seen[T](r: Result[T, picture.Error]): Result[T, Error] {
 }
 
 // The viewer in the directory `dir`, which has the files of an Idefics3
-// checkpoint. The function maps the file `HALF` when the directory has
-// it, and `model.safetensors` when it does not. The file stays in use.
-// The function reads the small files first.
+// checkpoint. The function reads the small files first.
 pub function open_viewer(dir: string): Result[Viewer, Error] {
   let text = text_of(dir + "/config.json")?;
   let sizes = seen(picture.config(text))?;
   let config = seen(picture.words_config(text))?;
   let words = words_of(dir)?;
   let stops = stops_of(dir)?;
-  let half = dir + "/" + HALF;
-  let all = map(if (stat(half).is_ok()) { half } else { dir + "/model.safetensors" })?;
+  let all = load(dir + "/model.safetensors")?;
   let eyes = seen(picture.model(sizes, all))?;
   match (decoder.model_at(config, all, "model.text_model.", "lm_head.weight")) {
     Ok(model) => {

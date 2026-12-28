@@ -119,7 +119,6 @@ The capital of France is Paris.
 | `--system TEXT` | The system message is `TEXT`, not the message of the checkpoint. |
 | `--checkpoint NAME` | The checkpoint of the directory: `smollm2`, `smolvlm`, `qwen3`, `qwen3-q8`, `qwen3-1.7b-q8`, `qwen3-1.7b-q4` or `qwen3-4b-q4`. It gives the chat template and the sums. The default is `smollm2`, or `smolvlm` with a picture. |
 | `--picture FILE` | The question is about the picture in `FILE`, a PNG or JPEG file. The directory has a checkpoint that reads pictures. |
-| `--half` | With a picture, make and use a copy of the weights with 16-bit floats, `model.half.safetensors` in the directory. The model is faster with it. |
 | `--think` | A Qwen3 model writes its thoughts before the answer, between `<think>` and `</think>`. |
 | `--raw` | The model reads the question with no chat template. |
 | `--sums FILE` | The sums of the files come from `FILE`, in the form of `sha256sum`. Use it for a checkpoint that the tool does not have the sums of. |
@@ -144,7 +143,7 @@ mkdir smolvlm
 for name in config.json generation_config.json tokenizer.json model.safetensors; do
   curl -sSL --fail -o smolvlm/$name $base/$name
 done
-./ask --half --picture checkpoints/house.png smolvlm "What is in this picture?"
+./ask --picture checkpoints/house.png smolvlm "What is in this picture?"
 ```
 
 ```

@@ -249,7 +249,6 @@ record() {
   one_record moonshine-streaming-tiny F32 "$bin/moonshine_tool" "$dir/moonshine/model.safetensors" "$dir/moonshine/tokenizer.json" "$dir/speech/1.flac"
   one_record Qwen3-0.6B BF16 "$bin/ask" --checkpoint qwen3 --limit 48 --stats "$dir/qwen3" "Write three sentences about ferns."
   one_record SmolVLM-256M-Instruct BF16 "$bin/ask" --limit 32 --stats --picture "$root/examples/ai/checkpoints/house.png" "$dir/smolvlm" "What is in this picture?"
-  one_record SmolVLM-256M-Instruct F16 "$bin/ask" --half --limit 32 --stats --picture "$root/examples/ai/checkpoints/house.png" "$dir/smolvlm" "What is in this picture?"
   while read -r name model dtype; do
     one_record "$model" "$dtype" "$bin/ask" --checkpoint "$name" --limit 48 --stats "$dir/$name" "Write three sentences about ferns."
   done << 'EOF'

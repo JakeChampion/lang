@@ -68,7 +68,6 @@ function spec(): cli.CliSpec {
   s = s.option("system", "s", "The system message, in place of the message of the checkpoint.");
   s = s.option("checkpoint", "c", "The checkpoint of DIR: smollm2, qwen3, qwen3-q8 and qwen3-1.7b-q8 for Qwen3 with weights of 8 bits, or qwen3-1.7b-q4 and qwen3-4b-q4 for weights of 4 bits, or smolvlm for a model that reads a picture. It gives the chat template and the sums. The default is smollm2, or smolvlm with a picture.");
   s = s.option("picture", "p", "A PNG or JPEG file. The question is about this picture, and DIR has a checkpoint that reads pictures.");
-  s = s.flag("half", "", "With a picture, make and use a copy of the weights with 16-bit floats, model.half.safetensors in DIR. The model is faster with it.");
   s = s.flag("think", "", "Let a Qwen3 model write its thoughts before the answer.");
   s = s.flag("raw", "r", "Give the question to the model with no chat template.");
   s = s.option("sums", "", "A file of SHA-256 sums for the files of DIR, in the form of sha256sum. The default is the sums of the checkpoint.");
@@ -327,9 +326,6 @@ function square_of(path: string, side: i32): Result[u8[], string] {
 function run_picture(a: cli.CliArgs, dir: string, path: string, question: string, limit: i32): Result[void, string] {
   let options = options_of(a)?;
   verified(dir, sums_of(a)?)?;
-  if (a.is_set("half")) {
-    told(files.halved(dir))?;
-  }
   let t0 = clock.monotonic_nanos();
   let v = told(files.open_viewer(dir))?;
   let l = v.words;
@@ -384,7 +380,7 @@ function run(a: cli.CliArgs, dir: string, question: string, limit: i32): Result[
   return Ok(());
 }
 
-const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--checkpoint NAME] [--picture FILE] [--half] [--think] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
+const USAGE: string = "usage: ask [--limit N] [--temperature T] [--top-k K] [--top-p P] [--repeat R] [--seed S] [--room N] [--system TEXT] [--checkpoint NAME] [--picture FILE] [--think] [--raw] [--sums FILE] [--stats] [--tokens] DIR QUESTION";
 
 function main(): i32 {
   let s = spec();

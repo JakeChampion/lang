@@ -691,8 +691,8 @@ runtime starts helper threads that run only the loop of the kernel
 ("Threads of the matrix kernel" in
 [BACKEND-PARITY.md](BACKEND-PARITY.md)). No Fern code runs on a helper, and
 the result has the same bits for each count of threads. `__half_rows`, the
-kernel for F16 weights, has the same threads. BF16 weights go through Fern
-code on one processor.
+kernel for F16 weights, and `__bf16_rows`, the kernel for BF16 weights,
+have the same threads (#21488).
 
 The attention has two kernels with the same threads
 ("The kernels of the attention" in
@@ -770,27 +770,22 @@ test, each byte is equal to the byte that Pillow gives.
 
 ### The speed
 
-A matrix of BF16 has no kernel on more than one processor: `linear` reads
-it with code that runs on one processor. The encoder has 87 GFLOP of
-matrix products for one picture, so the form of the matrices decides the
-time. `files.halve` now also writes a matrix of BF16 as F16, and
-`files.halved` makes that copy in the directory of the checkpoint. A
-value of BF16 is exact as F16 unless it is below 6e-8 or above 65,504,
-and a weight is not. `files.open_viewer` maps the copy when the directory
-has it.
+The encoder has 87 GFLOP of matrix products for one picture, so the
+kernel of the matrices decides the time. The weights of the checkpoint
+are BF16, and `linear` gives them to the kernel `__bf16_rows` on as many
+as 4 processors (#21488). `files.open_viewer` reads the weights into
+memory, as `files.open` does for a language model.
 
 On the x86-64 container of 4 processors, on 2026-12-28, for
 `examples/ai/checkpoints/house.png`:
 
-| Weights | Picture | Prompt, 81 tokens | Answer | Peak memory |
+| Code | Picture | Prompt, 81 tokens | Answer | Peak memory |
 | --- | --- | --- | --- | --- |
-| BF16 | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
-| F16 copy | 5.5 s | 182 tokens/s | 46 tokens/s | 555 MB |
+| BF16 matrices in Fern code on one processor | 19.5 s | 78 tokens/s | 25 tokens/s | 1,071 MB |
+| The kernel `__bf16_rows` | 2.8 s | 513 tokens/s | 79 tokens/s | 623 MB |
 
-The answer has the tokens of the reference with each form on x86-64,
-where the kernel computes in 32-bit floats. On arm64 the kernel computes
-in 16-bit floats, which is less exact. The arm64 build with the F16 copy
-also gave the tokens of the reference, in an emulator.
+The answer has the tokens of the reference with each. The attention of
+the encoder runs on one processor, one row at a time.
 
 ## Tests
 

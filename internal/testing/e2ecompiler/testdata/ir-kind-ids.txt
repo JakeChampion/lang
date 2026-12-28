@@ -579,3 +579,4 @@ attend_sums=629
 nibble_rows=630
 vfromint=631
 vtoint=632
+bf16_rows=633
