@@ -2,6 +2,7 @@ import "./ir";
 import "./irverify";
 import "./irverifyclass";
 import "./util";
+import "./valueclass";
 
 pub struct StackResult {
   problems: irverify.Problem[],
@@ -62,9 +63,9 @@ pub function stack_table(pops: i32[]): StackTable {
   return StackTable { pops: pops, shapes: irverifyclass.shape_table(pops.len()) };
 }
 
-function set_class(own cls: i32[], at: i32, c: i32): i32[] {
+function set_class(own cls: valueclass.Class[], at: i32, c: valueclass.Class): valueclass.Class[] {
   while (cls.len() <= at) {
-    cls = cls.append(0);
+    cls = cls.append(valueclass.Unknown);
   }
   return cls.with(at, c);
 }
@@ -81,7 +82,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
   let depth = 1;
 
   let height = 0;
-  let cls: i32[] = [];
+  let cls: valueclass.Class[] = [];
 
   for i in 0..ops.len() {
     let o = ops[i];
@@ -92,7 +93,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
     if (t == ir.K_BLOCK || t == ir.K_LOOP || t == ir.K_IF) {
       if (t == ir.K_IF) {
         if (height > base) {
-          out = irverifyclass.problems(out, fn_name, i, o, [irverifyclass.WORD], cls, height);
+          out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
         } else if (!unreach) {
           out = out.append(irverify.Problem {
@@ -149,7 +150,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
       depth -= 1;
     } else if (t == ir.K_BR_TABLE) {
       if (height > base) {
-        out = irverifyclass.problems(out, fn_name, i, o, [irverifyclass.WORD], cls, height);
+        out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
         height -= 1;
       } else if (!unreach) {
         out = out.append(irverify.Problem {
@@ -167,7 +168,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
     } else if (t == ir.K_BR || t == ir.K_BRIF) {
       if (t == ir.K_BRIF) {
         if (height > base) {
-          out = irverifyclass.problems(out, fn_name, i, o, [irverifyclass.WORD], cls, height);
+          out = irverifyclass.problems(out, fn_name, i, o, [valueclass.Word], cls, height);
           height -= 1;
         } else if (!unreach) {
           out = out.append(irverify.Problem {
@@ -215,7 +216,7 @@ pub function verify_stack_fn(fn_name: string, ops: ir.Op[], tab: StackTable, fr:
         height -= np;
       }
       // A tee of a local of no known class leaves the class of its operand.
-      if (ir.op_pushes(o) == 1 && (t != ir.K_TEE_LOCAL || shape.result != irverifyclass.UNKNOWN)) {
+      if (ir.op_pushes(o) == 1 && (t != ir.K_TEE_LOCAL || shape.result != valueclass.Unknown)) {
         cls = set_class(cls, height, shape.result);
       }
       height += ir.op_pushes(o);
