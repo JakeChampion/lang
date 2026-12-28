@@ -40494,10 +40494,10 @@ function ow_pattern_scope(pat: ast.Pattern, scope: Scope, whole: typeinfo.Type):
     out = ow_tuple_scope(pv, out, payload);
   }
   for i in 0..pv.nested.len() {
-    let part = match (whole) {
-      typeinfo.TypeStruct(st) => struct_field_type(st, pv.field_names[i], scope),
-      _ => variant_pattern_payload_type(scope, pv.type_name, whole, i),
-    };
+    let part = variant_pattern_payload_type(scope, pv.type_name, whole, i);
+    if let typeinfo.TypeStruct(st) = whole {
+      part = struct_field_type(st, pv.field_names[i], scope);
+    }
     out = ow_pattern_scope(pv.nested[i], out, part);
   }
   return out;

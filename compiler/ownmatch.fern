@@ -132,7 +132,7 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
     if (arm.body.len() == 0) {
       return st;
     }
-    if (arm_leaves(arm.body[arm.body.len() - 1])) {
+    if (parser.branch_stmts_diverge(arm.body) || parser.is_missing_tail(arm.body[arm.body.len() - 1])) {
       arms = arms.append(arm);
       continue;
     }
@@ -149,16 +149,6 @@ function valued_arms(st: ast.Stmt, local: string): ast.Stmt {
     arms = arms.append(ast.MatchArm { ...arm, body: body.append(astbuild.s_return(a.value)) });
   }
   return ast.StmtMatch(ast.StmtMatch { ...m, arms: arms });
-}
-
-// `last` ends an arm that leaves the match without a value.
-function arm_leaves(last: ast.Stmt): boolean {
-  return match (last) {
-    ast.StmtReturn(_) => true,
-    ast.StmtBreak(_) => true,
-    ast.StmtContinue(_) => true,
-    _ => parser.is_missing_tail(last),
-  };
 }
 
 function same_names(e: ast.Expr, own names: string[]): string[] {
