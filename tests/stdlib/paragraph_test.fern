@@ -1,7 +1,7 @@
 // Tests of std/paragraph: the lines that TeX gives for the paragraphs of
 // scripts/gen-paragraph-vectors.py, the glue of a line, hyphens, forced
-// breaks, lines of different widths, the three passes, paragraphs that
-// cannot be set, and paragraphs that are made to cost much.
+// breaks, lines of different widths, the passes, paragraphs that cannot be
+// set, and paragraphs that are made to cost much.
 import "std/fuzz";
 import "std/paragraph";
 import "std/test";
@@ -48,7 +48,7 @@ function built(flat: i32[]): paragraph.Items {
 }
 
 function options_of(o: i32[]): paragraph.Options {
-  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6], active: 0 };
+  return paragraph.Options { pretolerance: o[0], tolerance: o[1], line_penalty: o[2], double_hyphen: o[3], final_hyphen: o[4], adjacent: o[5], emergency_stretch: o[6], first_stretch: 0, active: 0 };
 }
 
 // The pass, the total of demerits and the break of each line.
@@ -196,6 +196,53 @@ function test_shape(): test.TestOutcome {
   ]);
 }
 
+// A positive `first_stretch` that is less than `emergency_stretch` is the
+// stretch of the third pass. A fourth pass adds `emergency_stretch` when
+// the third pass finds no set of lines.
+function test_first_stretch(): test.TestOutcome {
+  let o = paragraph.Options { ...paragraph.options(), emergency_stretch: 20 };
+  let stiff = paragraph.items().box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).glue(3, 0, 0).box(10).finish();
+  let small = paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 1 });
+  let enough = paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 5 });
+  return all_of([
+    test.assert_eq(summary(paragraph.lines(stiff, 25, o)), "pass 3 demerits 200 breaks 3 9"),
+    test.assert_eq(summary(small), "pass 4 demerits 200 breaks 3 9"),
+    test.assert_eq(small.lines[0].badness, 0),
+    test.assert_eq(summary(enough), "pass 3 demerits 356 breaks 3 9"),
+    test.assert_eq(enough.lines[0].badness, 6),
+    test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 20 })), "pass 3 demerits 200 breaks 3 9"),
+    test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, first_stretch: 30 })), "pass 3 demerits 200 breaks 3 9"),
+    test.assert_eq(summary(paragraph.lines(stiff, 25, paragraph.Options { ...o, emergency_stretch: 0, first_stretch: 5 })), "pass 2 demerits 0 breaks 5 9"),
+  ]);
+}
+
+// The line from the break at the item 19 starts at the item 26, because
+// the break discards the items between them. The break at the item 20 is
+// before that start, and the line to it has a negative count of glue
+// without a limit. That line is permitted, although the line from the
+// start of the paragraph to the same break is too loose.
+function test_discarded(): test.TestOutcome {
+  let it = built([
+    0, 12, 0, 0, 1, 2, 4, 1, 0, 7, 0, 0, 0, 12, 0, 0, 0, 10, 0, 0, 5, 1, -50, 0, 0, 4, 0, 0,
+    1, 6, 2, 3, 1, 0, 3, 0, 3, 500, 0, 0, 0, 5, 0, 0, 3, 9999, 0, 0, 5, 3, -50, 0, 0, 5, 0, 0,
+    0, 5, 0, 0, 3, 0, 0, 0, 1, 2, 3, 2, 4, 2, 0, 0, 0, 5, 0, 0, 1, 5, 3, 1, 3, -9999, 0, 0,
+    1, 3, 6, 2, 2, 5, 0, 0, 1, 1, 0, 1, 1, 3, 2, 1, 1, 7, 3, 0, 0, 5, 0, 0, 2, 0, 0, 0,
+    0, 2, 0, 0, 0, 5, 0, 0, 4, 2, 10000, 0, 0, 4, 0, 0, 1, 6, 1, 3, 1, 3, 3, 2, 2, 7, 0, 0,
+    0, 6, 0, 0, 4, 3, 50, 0, 0, 6, 0, 0, 4, 1, 50, 0, 0, 2, 0, 0, 4, 3, 50, 0, 0, 5, 0, 0,
+    0, 16, 0, 0, 1, 4, 4, 2, 1, 2, 1, 2, 3, 9999, 0, 0, 1, 5, 6, 0, 0, 11, 0, 0, 1, 5, 2, 1,
+    0, 16, 0, 0, 1, 1, 5, 1, 3, -10000, 0, 0, 1, 2, 0, 0, 3, 50, 0, 0, 0, 6, 0, 0, 1, 2, 7, 2,
+    3, -50, 0, 0, 0, 2, 0, 0, 1, 6, 6, 3, 0, 3, 0, 0, 1, 4, 7, 1, 0, 8, 0, 0, 3, 10000, 0, 0,
+    2, 0, 0, 0,
+  ]);
+  let o = paragraph.Options { ...paragraph.options(), pretolerance: -1, tolerance: 100, line_penalty: 50, emergency_stretch: 40 };
+  let p = paragraph.lines(it, 69, o);
+  return all_of([
+    test.assert_eq(summary(p), "pass 2 demerits -99945001 breaks 19 20 38 51 64"),
+    test.assert_eq(p.lines[1].from, 26),
+    test.assert_eq(p.lines[1].fill, -88),
+  ]);
+}
+
 // A paragraph that no pass can set in the tolerance still gets lines: the
 // last pass takes a line that is too long before it takes no line. The
 // third pass adds stretch to each line.
@@ -254,7 +301,7 @@ function largest(big: i32): paragraph.Items {
 // no box.
 function test_large(): test.TestOutcome {
   let big = 0x7fffffff;
-  let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big, active: big });
+  let p = paragraph.lines(largest(big), big, paragraph.Options { pretolerance: big, tolerance: big, line_penalty: big, double_hyphen: big, final_hyphen: -big, adjacent: -big, emergency_stretch: big, first_stretch: big, active: big });
   let small = paragraph.lines(largest(big), -big, paragraph.options());
   return all_of([test.assert_eq(p.pass, 1), test.assert_eq(p.lines.len(), 64), test.assert_eq(small.pass, 2), test.assert_eq(small.lines.len(), 129)]);
 }
@@ -356,6 +403,8 @@ function main(): i32 {
   r = r.it("penalties", test_penalties);
   r = r.it("lines of different widths", test_shape);
   r = r.it("the three passes", test_passes);
+  r = r.it("a first stretch for an emergency", test_first_stretch);
+  r = r.it("a line of items that a break discards", test_discarded);
   r = r.it("the end of a paragraph", test_ends);
   r = r.it("large numbers", test_large);
   r = r.it("a paragraph that is made to cost much", test_cost);

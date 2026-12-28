@@ -1132,7 +1132,7 @@ pub function prepare(t: Text, faces: Face[], o: Options): Prepared {
 
 `std/paragraph` gives the first item and the last item of each line, and how much the glue of the line changes: `ratio` is the part of the stretch that the line uses, or the part of the shrink when it is negative. `line_of` changes the items to byte offsets and adds the widths.
 
-TeX gives a line that is too wide when its two passes find no set of lines, unless the document has an emergency stretch. The module always gives the third pass an emergency stretch of one line width. With that stretch each line that is not too wide is permitted, and the lines with the least change of their spaces are still preferred.
+TeX gives a line that is too wide when its two passes find no set of lines, unless the document has an emergency stretch. The module always has an emergency stretch. The third pass adds one eighth of the width of a line to the stretch of each line, or the stretch of `Options.breaks`. With a small stretch the badness still tells a loose line from a good line, and few breaks are active. When that pass finds no set of lines, a fourth pass adds the full width of a line. With that stretch each line that is not too wide is permitted, and the lines with the least change of their spaces are still preferred.
 
 ```fern
 <<pub struct Line>>=
@@ -1266,10 +1266,16 @@ function line_of(p: Prepared, l: paragraph.Line): Line {
   return Line { from: from, to: to, hyphen: hyphen, width: clamped(width), ascent: ascent, descent: descent, rtl: rtl, first: l.from, last: last, ratio: ratio };
 }
 
+// The part of the width of a line that the third pass adds to the stretch
+// of each line.
+const FRACTION: i32 = 8;
+
 // The parameters for lines of the widths `widths`. When the two passes of
-// the algorithm find no set of lines, the third pass can add the width of a
-// line to the stretch of each line. Thus it permits each line that is not
-// too wide, and it prefers the lines whose spaces change the least.
+// the algorithm find no set of lines, the third pass adds a part of the
+// width of a line to the stretch of each line, or the stretch that the
+// parameters of the paragraph give. When that pass also finds no set, the
+// last pass adds the full width. Thus it permits each line that is not too
+// wide, and it prefers the lines whose spaces change the least.
 function parameters(p: Prepared, widths: i32[]): paragraph.Options {
   let most = p.breaks.emergency_stretch;
   for w in widths {
@@ -1277,7 +1283,8 @@ function parameters(p: Prepared, widths: i32[]): paragraph.Options {
       most = w;
     }
   }
-  return paragraph.Options { ...p.breaks, emergency_stretch: most };
+  let given = p.breaks.first_stretch.max(p.breaks.emergency_stretch);
+  return paragraph.Options { ...p.breaks, emergency_stretch: most, first_stretch: if (given > 0) { given } else { most / FRACTION } };
 }
 
 // The lines of the paragraph. The line `k` has the width `widths[k]`, and

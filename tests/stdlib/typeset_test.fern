@@ -123,10 +123,20 @@ function test_places(fx: Fixture): test.TestOutcome {
 // Three words do not go in 7000 units, and two words need 2500 units of
 // stretch where a space has 125. The two passes of TeX find no lines, and
 // the third pass gives a loose line and not a line that is too wide.
+//
+// In 5500 units two words need 1250 units of stretch. The third pass adds
+// one eighth of the width, 687 units, which is not sufficient. The fourth
+// pass adds the full width.
 function test_loose(fx: Fixture): test.TestOutcome {
   let p = one_face(fx, WORDS, 0, typeset.options());
   let lines = p.lines([7000]);
-  return all_of([test.assert_eq(shown(p, lines), "aaaa bbbb cccc|dddd eeee ffff"), test.assert_eq(widths_of(lines), "7000,6500")]);
+  let looser = p.lines([5500]);
+  return all_of([
+    test.assert_eq(shown(p, lines), "aaaa bbbb cccc|dddd eeee ffff"),
+    test.assert_eq(widths_of(lines), "7000,6500"),
+    test.assert_eq(shown(p, looser), "aaaa bbbb|cccc dddd|eeee ffff"),
+    test.assert_eq(widths_of(looser), "5500,5500,4250"),
+  ]);
 }
 
 // `a hyphen-` has 500, 250, 3000 and 300 units, and the space shrinks by 50
@@ -312,7 +322,7 @@ function test_model(fx: Fixture): test.TestOutcome {
       }
       it = it.box(word_width(words[k]));
     }
-    let model = paragraph.lines(it.finish(), width, paragraph.Options { ...paragraph.options(), emergency_stretch: width });
+    let model = paragraph.lines(it.finish(), width, paragraph.Options { ...paragraph.options(), emergency_stretch: width, first_stretch: width / 8 });
     let lines = p.lines([width]);
     if (lines.len() != model.lines.len()) {
       return test.fail("the width " + width.to_string() + " gives " + lines.len().to_string() + " lines, the model " + model.lines.len().to_string());
