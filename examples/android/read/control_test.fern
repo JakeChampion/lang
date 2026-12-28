@@ -1,0 +1,408 @@
+// Checks the behaviour of the reader app on its events, on the host. A
+// device with a frame in memory writes the name of each call in a log.
+import "std/android";
+import "std/android/draw";
+import "std/android/fonts";
+import "std/android/text";
+import "std/epub/page";
+import "std/option";
+import "std/result";
+import "std/test";
+import "std/zip";
+import "./control";
+import "./paint";
+import "./sample";
+
+const W: i32 = 720;
+
+const H: i32 = 1280;
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+// The fonts of the controls: Roboto at two weights.
+function ui_fonts(): text.Fonts {
+  let ws = [400, 700];
+  let found: Option[fonts.Found][] = [];
+  for w in ws {
+    found = found.append(fonts.find_in(font_dir(), "Roboto", w));
+  }
+  return text.load(found, ws, (path: string): u8[] => read_file_bytes(path).unwrap_or([]));
+}
+
+// The fonts of the book: the same faces.
+function book_fonts(ui: text.Fonts): page.Fonts {
+  let out = page.fonts();
+  for k in 0..ui.faces.len() {
+    out = out.add("Roboto", ui.weights[k], false, ui.faces[k]);
+  }
+  return out.named("serif", "Roboto");
+}
+
+function note(log: Cell[string[]], call: string): void {
+  log.set(log.get().append(call));
+}
+
+function count(log: Cell[string[]], call: string): i32 {
+  let n = 0;
+  for c in log.get() {
+    if (c == call) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+struct Size { w: i32, h: i32 }
+
+// One test: the app, its log, the frame of its window and the size of
+// the window. `saved` is the text that the app saved, and `sent` is the
+// book that a different app gives.
+struct Run { app: control.App, log: Cell[string[]], frame: draw.Frame, window: Cell[Size], saved: Cell[string], sent: Cell[u8[]] }
+
+function taken(sent: Cell[u8[]]): Option[u8[]] {
+  let bytes = sent.get();
+  if (bytes.len() == 0) {
+    return None;
+  }
+  sent.set([]);
+  return Some(bytes);
+}
+
+// An app with the book of `bytes` and the saved text `saved`, before it
+// has a window.
+function made(bytes: u8[], saved: string): Run {
+  let log: Cell[string[]] = cell_new([]);
+  let window = cell_new(Size { w: W, h: H });
+  let kept = cell_new(saved);
+  let sent: Cell[u8[]] = cell_new([]);
+  let f = draw.offscreen(W, H);
+  let dev = control.Device {
+    size: (ptr: usize): (i32, i32) => (window.get().w, window.get().h),
+    lock: (ptr: usize): draw.Frame => f,
+    post: (g: draw.Frame): void => note(log, "post"),
+    request_frame: (): void => note(log, "frame"),
+    given: (): Option[u8[]] => taken(sent),
+    keep: (bytes: u8[]): void => note(log, f"keep {bytes.len()}"),
+    load: (): string => kept.get(),
+    save: (s: string): void => kept.set(s),
+    finish: (): void => note(log, "finish"),
+  };
+  let ui = ui_fonts();
+  return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent };
+}
+
+function on(own r: Run, e: android.Event): Run {
+  let app = r.app;
+  return Run { ...r, app: control.step(app, e) };
+}
+
+// An app whose window shows.
+function shown(bytes: u8[], saved: string): Run {
+  return on(made(bytes, saved), android.WindowCreated(android.Window { ptr: 1 as usize }));
+}
+
+// A finger that goes down at (x, y) and goes up at (x + dx, y + dy).
+function finger(own r: Run, x: i32, y: i32, dx: i32, dy: i32): Run {
+  r = on(r, android.Touch(0, x as f32, y as f32));
+  if (dx != 0 || dy != 0) {
+    r = on(r, android.Touch(2, (x + dx) as f32, (y + dy) as f32));
+  }
+  return on(r, android.Touch(1, (x + dx) as f32, (y + dy) as f32));
+}
+
+function tap(own r: Run, x: i32, y: i32): Run {
+  return finger(r, x, y, 0, 0);
+}
+
+function key(own r: Run, code: i32): Run {
+  return on(on(r, android.Key(code, 0)), android.Key(code, 1));
+}
+
+// The count of the pixels of the rows from `top` to `bottom` of the frame
+// that are not paper.
+function ink(r: Run, top: i32, bottom: i32): i32 {
+  let paper = paint.day().paper;
+  let n = 0;
+  for y in top..bottom {
+    for x in 0..W {
+      if (r.frame.pixel(x, y) != paper) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+// The place of the reader, or "" for an app that shows no book.
+function where(a: control.App): string {
+  let s = control.shows(a);
+  return if (s.starts_with("page ")) { s.drop(5) } else { "" };
+}
+
+function done(r: Run, outcomes: test.TestOutcome[]): test.TestOutcome {
+  draw.release(r.frame);
+  return all_of(outcomes);
+}
+
+function test_start(): test.TestOutcome {
+  let before = made(sample.book(), "");
+  let idle = on(before, android.Touch(0, 600.0f32, 600.0f32));
+  let early = where(idle.app);
+  let nowhere = control.targets(idle.app);
+  let r = on(idle, android.WindowCreated(android.Window { ptr: 1 as usize }));
+  return done(r, [
+    test.assert_eq(early, ""),
+    test.assert_eq(nowhere, ""),
+    test.assert_eq(control.targets(r.app), "contents 608,56 larger 440,56 smaller 328,56 entry 360,160 step 96"),
+    test.assert_starts_with(where(r.app), "0:0/"),
+    test.assert_eq(count(r.log, "post"), 1),
+    test.assert_gt(ink(r, 100, 1100), 5000),
+    test.assert_gt(ink(r, 1200, 1270), 50),
+    test.assert_eq(ink(r, 0, 30), 0),
+  ]);
+}
+
+function test_turns(): test.TestOutcome {
+  let r = tap(shown(sample.book(), ""), 650, 600);
+  let first = where(r.app);
+  let frames = count(r.log, "frame");
+  let saved = r.saved.get();
+  r = on(r, android.Vsync(0i64));
+  let posts = count(r.log, "post");
+  r = tap(r, 60, 600);
+  let back = where(r.app);
+  r = tap(r, 60, 600);
+  let stays = where(r.app);
+  r = finger(r, 500, 600, -200, 10);
+  let swiped = where(r.app);
+  r = finger(r, 300, 600, 200, -10);
+  let returned = where(r.app);
+  r = finger(r, 300, 600, 10, 300);
+  let down = where(r.app);
+  r = key(r, 93);
+  let lower = where(r.app);
+  r = key(r, 92);
+  let upper = where(r.app);
+  r = key(key(r, 22), 62);
+  let last = where(r.app);
+  r = key(key(r, 21), 30);
+  let middle = where(r.app);
+  return done(r, [
+    test.assert_starts_with(first, "0:1/"),
+    test.assert_eq(frames, 1),
+    test.assert_starts_with(saved, "100 0 "),
+    test.assert_contains(saved, "\nurn:fern:read:the-lighthouse-clock"),
+    test.assert_eq(posts, 2),
+    test.assert_starts_with(back, "0:0/"),
+    test.assert_starts_with(stays, "0:0/"),
+    test.assert_starts_with(swiped, "0:1/"),
+    test.assert_starts_with(returned, "0:0/"),
+    test.assert_starts_with(down, "0:0/"),
+    test.assert_starts_with(lower, "0:1/"),
+    test.assert_starts_with(upper, "0:0/"),
+    test.assert_starts_with(last, "0:2/"),
+    test.assert_starts_with(middle, "0:1/"),
+  ]);
+}
+
+// The bar shows after a touch of the middle of the page. Its buttons
+// change the size of the text, and a touch below it hides it.
+function test_bar(): test.TestOutcome {
+  let r = shown(sample.book(), "");
+  let pages = where(r.app);
+  r = on(tap(r, 360, 600), android.Vsync(0i64));
+  let bar = ink(r, 0, 112);
+  r = on(tap(r, 720 - 112 * 3 + 20, 50), android.Vsync(0i64));
+  let saved = r.saved.get();
+  for _ in 0..9 {
+    r = tap(r, 720 - 112 * 3 + 20, 50);
+  }
+  let larger = where(r.app);
+  let largest = r.saved.get();
+  for _ in 0..6 {
+    r = tap(r, 720 - 112 * 4 + 20, 50);
+  }
+
+  r = tap(tap(r, 720 - 112 * 4 + 20, 50), 720 - 112 * 4 + 20, 50);
+  let smaller = r.saved.get();
+  r = on(tap(r, 360, 600), android.Vsync(0i64));
+  let hidden = ink(r, 0, 30);
+  r = tap(r, 650, 600);
+  return done(r, [
+    test.assert_gt(bar, 500),
+    test.assert_eq(pages, "0:0/3"),
+    test.assert_starts_with(saved, "115 0 "),
+    test.assert_starts_with(largest, "200 0 "),
+    test.assert_starts_with(larger, "0:0/"),
+    test.assert_false(larger == "0:0/3" || larger == "0:0/4"),
+    test.assert_starts_with(smaller, "80 0 "),
+    test.assert_eq(hidden, 0),
+    test.assert_starts_with(where(r.app), "0:1/"),
+  ]);
+}
+
+// The table of contents shows after the Contents button. A touch of an
+// entry goes to it, and the back key closes each part and then the app.
+function test_contents(): test.TestOutcome {
+  let r = tap(tap(shown(sample.book(), ""), 360, 600), 720 - 112, 50);
+  r = on(r, android.Vsync(0i64));
+  let list = ink(r, 112, 112 + 4 * 96);
+  let below = ink(r, 112 + 4 * 96, 1280);
+  r = tap(r, 300, 112 + 96 + 40);
+  let second = where(r.app);
+  r = tap(tap(r, 360, 600), 720 - 112, 50);
+  r = tap(r, 300, 112 + 3 * 96 + 40);
+  let rules = where(r.app);
+  r = tap(tap(r, 360, 600), 720 - 112, 50);
+  r = key(r, 4);
+  let closed = where(r.app);
+  let finishes = count(r.log, "finish");
+  r = key(tap(r, 360, 600), 4);
+  let still = count(r.log, "finish");
+  r = key(r, 4);
+  return done(r, [
+    test.assert_gt(list, 2000),
+    test.assert_eq(below, 0),
+    test.assert_starts_with(second, "1:0/"),
+    test.assert_starts_with(rules, "2:"),
+    test.assert_false(rules.starts_with("2:0/")),
+    test.assert_eq(closed, rules),
+    test.assert_eq(finishes, 0),
+    test.assert_eq(still, 0),
+    test.assert_eq(count(r.log, "finish"), 1),
+  ]);
+}
+
+// The app opens a book at its saved place, with the saved size of the
+// text. The place of a different book is not used.
+function test_saved(): test.TestOutcome {
+  let first = tap(tap(shown(sample.book(), ""), 650, 600), 650, 600);
+  let saved = first.saved.get();
+  let place = where(first.app);
+  draw.release(first.frame);
+  let again = shown(sample.book(), saved);
+  let same = where(again.app);
+  draw.release(again.frame);
+  let other = shown(sample.book(), "130 2 0 0\nurn:another:book");
+  let large = shown(sample.book(), "");
+  let pages = where(large.app);
+  draw.release(large.frame);
+  return done(other, [
+    test.assert_eq(place, "0:2/3"),
+    test.assert_eq(same, place),
+    test.assert_starts_with(where(other.app), "0:0/"),
+    test.assert_neq(where(other.app), pages),
+  ]);
+}
+
+function file(name: string, text: string): zip.File {
+  return zip.File { name: name, data: text.bytes() };
+}
+
+// A book of one page whose pages go from right to left, with two
+// documents.
+function leftward(): u8[] {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"id\"><metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:identifier id=\"id\">urn:leftward</dc:identifier></metadata><manifest>"
+    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"b\" href=\"b.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>"
+    + "<spine page-progression-direction=\"rtl\"><itemref idref=\"a\"/><itemref idref=\"b\"/></spine></package>";
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+    file("book.opf", package),
+    file("a.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>One</p></body></html>"),
+    file("b.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>Two</p></body></html>"),
+  ];
+  return zip.write(files).unwrap_or([]);
+}
+
+// A book that a different app gives opens when the app comes to the
+// front. The left side of a book from right to left has the next page.
+function test_given(): test.TestOutcome {
+  let r = tap(shown(sample.book(), ""), 650, 600);
+  let book = leftward();
+  r.sent.set(book);
+  r = on(r, android.Resume);
+  let opened = where(r.app);
+  let kept = r.log.get().filter((call: string): boolean => call.starts_with("keep"));
+  r = tap(r, 650, 600);
+  let right = where(r.app);
+  r = key(r, 22);
+  let key_right = where(r.app);
+  r = tap(r, 60, 600);
+  let left = where(r.app);
+  r = finger(r, 300, 600, 200, 0);
+  let swiped = where(r.app);
+  r.sent.set([1u8, 2u8, 3u8]);
+  r = on(on(r, android.Posted(android.FRONT, 0 as usize)), android.Vsync(0i64));
+  let none = shown([], "");
+  let empty = control.shows(none.app);
+  draw.release(none.frame);
+  return done(r, [
+    test.assert_starts_with(empty, "The app cannot open this book: "),
+    test.assert_eq(opened, "0:0/1"),
+    test.assert_eq(kept.join(","), f"keep {book.len()}"),
+    test.assert_eq(count(r.log, f"keep {book.len()}"), 1),
+    test.assert_eq(count(r.log, "keep 3"), 0),
+    test.assert_eq(right, "0:0/1"),
+    test.assert_eq(key_right, "0:0/1"),
+    test.assert_eq(left, "1:0/1"),
+    test.assert_eq(swiped, "1:0/1"),
+    test.assert_starts_with(control.shows(r.app), "The app cannot open this book: "),
+    test.assert_gt(ink(r, 36, 200), 300),
+    test.assert_eq(ink(r, 300, 1280), 0),
+  ]);
+}
+
+// A new size of the window and the bars of the system change the pages,
+// and the reader stays at its place.
+function test_sizes(): test.TestOutcome {
+  let r = tap(shown(sample.book(), ""), 650, 600);
+  let before = where(r.app);
+  r = on(r, android.Insets(0, 300, 20, 300));
+  let inset = where(r.app);
+  let places = control.targets(r.app);
+  let top = ink(r, 0, 300);
+  r.window.set(Size { w: W, h: 900 });
+  r = on(r, android.WindowResized(android.Window { ptr: 1 as usize }));
+  let short = where(r.app);
+  r.window.set(Size { w: W, h: H });
+  r = on(on(r, android.WindowResized(android.Window { ptr: 1 as usize })), android.Insets(0, 0, 0, 0));
+  let after = where(r.app);
+  r = on(r, android.WindowDestroyed(android.Window { ptr: 1 as usize }));
+  let posts = count(r.log, "post");
+  r = on(r, android.Vsync(0i64));
+  return done(r, [
+    test.assert_neq(inset, before),
+    test.assert_eq(places, "contents 588,356 larger 420,356 smaller 308,356 entry 360,460 step 96"),
+    test.assert_eq(top, 0),
+    test.assert_neq(short, inset),
+    test.assert_eq(after, before),
+    test.assert_eq(count(r.log, "post"), posts),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/read control");
+  r = r.it("the first page", test_start);
+  r = r.it("the next page and the page before", test_turns);
+  r = r.it("the bar and the size of the text", test_bar);
+  r = r.it("the table of contents", test_contents);
+  r = r.it("the saved place", test_saved);
+  r = r.it("a book from a different app", test_given);
+  r = r.it("the size of the window", test_sizes);
+  return r.finish();
+}

@@ -8,7 +8,7 @@ A content document of an EPUB book is an XHTML document. `std/xml` reads it, and
 
 `sheet()` gives the style sheet of the defaults of XHTML: a `p` element is a block, an `h1` element has a large bold font, and a `script` element shows nothing. Add it to the styler with the origin `css.Agent`, before the style sheets of the book. The sheet gives the `body` element no margin, because the margins of a page are the business of the program. The padding of a list is on the side where its lines start: the sheet gives it with `-webkit-padding-start`, which gives a side only when the element has no `padding-left` or `padding-right` for that side.
 
-`flow(d, styles, o)` gives a `Flow`. `o.width` is the width of the column of the page in CSS pixels.
+`flow(d, styles, o)` gives a `Flow`. `o.width` is the width of the column of the page in CSS pixels. `options(width).in_language(tag)` gives the language of the text that no `lang` attribute applies to, such as the language of the package of a book.
 
 A `Block` is one box that goes below the box before it:
 
@@ -277,11 +277,17 @@ pub struct Flow {
   below: f64,
 }
 
-pub struct Options { width: f64 }
+pub struct Options { width: f64, language: string }
 
 // The options for a column of `width` CSS pixels.
 pub function options(width: f64): Options {
-  return Options { width: width };
+  return Options { width: width, language: "" };
+}
+
+// `o` in which `tag` is the language of the text that no `lang` attribute
+// applies to.
+pub function (o: Options) in_language(tag: string): Options {
+  return Options { ...o, language: tag };
 }
 
 // The text of the run `r`.
@@ -530,7 +536,7 @@ struct Walk {
 }
 
 // The frame of the root: the initial value of each inherited property.
-function root_frame(width: f64): Frame {
+function root_frame(width: f64, lang: string): Frame {
   return Frame {
     node: -1,
     style: -1,
@@ -544,7 +550,7 @@ function root_frame(width: f64): Frame {
     spacing: 0.0,
     white: 0,
     transform: 0,
-    lang: "",
+    lang: lang,
     underline: false,
     strike: false,
     shift: 0,
@@ -1799,7 +1805,7 @@ pub function flow(d: xml.Document, styles: css.Styles, o: Options): Flow {
     root: styles.root,
     media: css.screen(styles.media.width, styles.media.height),
     slots: none,
-    stack: [root_frame(if (o.width > 0.0) { bound(o.width) } else { 0.0 })],
+    stack: [root_frame(if (o.width > 0.0) { bound(o.width) } else { 0.0 }, o.language)],
     h: buf_new(d.text.len()),
     blocks: blocks,
     runs: runs,

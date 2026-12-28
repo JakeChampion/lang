@@ -1,0 +1,306 @@
+// Tests of the pages of a book: the sample book of the app at the size of
+// a phone, with the Roboto fonts of the paper app.
+import "std/epub/flow";
+import "std/epub/page";
+import "std/hyphen/en_us";
+import "std/option";
+import "std/result";
+import "std/test";
+import "std/truetype";
+import "std/zip";
+import "./book";
+import "./sample";
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+function font_of(name: string): truetype.Font {
+  let Some(f) = truetype.parse(read_file_bytes(font_dir() + "/" + name).unwrap_or([])) else {
+    exit(90);
+  };
+  return f;
+}
+
+function fonts(): page.Fonts {
+  return page.fonts().add("Roboto", 400, false, font_of("Roboto-Regular.ttf")).add("Roboto", 700, false, font_of("Roboto-Bold.ttf")).named("serif", "Roboto");
+}
+
+const PHONE: book.View = book.View { width: 360.0, height: 640.0 };
+
+function opened(): book.Reading {
+  let Ok(r) = book.open(sample.book(), fonts(), PHONE) else {
+    exit(91);
+  };
+  return r;
+}
+
+// The reader after `n` turns to the next page.
+function turned(r: book.Reading, n: i32): book.Reading {
+  let out = r;
+  for _ in 0..n {
+    out = out.next();
+  }
+  return out;
+}
+
+function centred(a: flow.Align): boolean {
+  return match (a) {
+    flow.Center => true,
+    _ => false,
+  };
+}
+
+function where(r: book.Reading): string {
+  return r.chapter.spine.to_string() + ":" + r.page.to_string();
+}
+
+function test_open(): test.TestOutcome {
+  let r = opened();
+  let first = r.chapter.shaped.source.blocks[0];
+  return all_of([
+    test.assert_eq(where(r), "0:0"),
+    test.assert_eq(r.book.metadata.title, "The Lighthouse Clock"),
+    test.assert_gt(r.count(), 1),
+    test.assert_gt(r.chapter.pages.rows(0).len(), 5),
+    test.assert_true(centred(first.align)),
+    test.assert_eq(r.chapter.sheets.len(), 1),
+    test.assert_eq(r.chapter.path, "OPS/one.xhtml"),
+  ]);
+}
+
+function test_turns(): test.TestOutcome {
+  let r = opened();
+  let pages = r.count();
+  let second = turned(r, pages);
+  let back = second.previous();
+  let end = turned(opened(), 1000);
+  let start = opened().previous();
+  return all_of([
+    test.assert_eq(where(turned(opened(), 1)), "0:1"),
+    test.assert_eq(where(second), "1:0"),
+    test.assert_eq(where(back), "0:" + (pages - 1).to_string()),
+    test.assert_eq(where(end), "2:" + (end.count() - 1).to_string()),
+    test.assert_eq(where(end.next()), where(end)),
+    test.assert_eq(where(start), "0:0"),
+  ]);
+}
+
+// The page of a reader has the same first text after a change of the size
+// of the page and after the change back.
+function test_sizes(): test.TestOutcome {
+  let r = turned(opened(), 1);
+  let before = r.mark();
+  let small = r.resized(book.View { width: 240.0, height: 400.0 });
+  let again = small.resized(PHONE);
+  let same = opened().resized(PHONE);
+  return all_of([
+    test.assert_gt(small.count(), r.count()),
+    test.assert_ge(small.page, r.page),
+    test.assert_eq(small.chapter.shaped.page_at(small.chapter.pages, before.place), small.page),
+    test.assert_eq(where(again), where(r)),
+    test.assert_eq(again.mark().place.at, before.place.at),
+    test.assert_eq(where(same), "0:0"),
+  ]);
+}
+
+function test_contents(): test.TestOutcome {
+  let r = opened();
+  let storm = r.at_entry(1);
+  let rules = opened().at_entry(3);
+  let block = rules.chapter.shaped.source.block_of("rules");
+  let here = rules.at_entry(2);
+  return all_of([
+    test.assert_eq(r.book.toc.len(), 4),
+    test.assert_eq(r.entry(), 0),
+    test.assert_eq(where(storm), "1:0"),
+    test.assert_eq(storm.entry(), 1),
+    test.assert_eq(rules.chapter.spine, 2),
+    test.assert_gt(rules.page, 0),
+    test.assert_eq(rules.page, rules.chapter.pages.page_of(block)),
+    test.assert_eq(rules.entry(), 3),
+    test.assert_eq(where(here), "2:0"),
+    test.assert_eq(here.entry(), 2),
+    test.assert_eq(where(opened().at_entry(9)), "0:0"),
+    test.assert_eq(where(opened().at_entry(-1)), "0:0"),
+  ]);
+}
+
+function test_marks(): test.TestOutcome {
+  let r = turned(opened(), 1).at_entry(3);
+  let m = r.mark();
+  let other = opened().at_mark(m);
+  let near = turned(opened(), 1);
+  let close = opened().at_mark(near.mark());
+  let absent = opened().at_mark(book.Mark { spine: 7, place: m.place });
+  return all_of([
+    test.assert_eq(m.spine, 2),
+    test.assert_eq(where(other), where(r)),
+    test.assert_eq(where(close), "0:1"),
+    test.assert_eq(where(absent), "0:0"),
+  ]);
+}
+
+function test_pictures(): test.TestOutcome {
+  let r = opened().at_entry(1);
+  let c = r.chapter;
+  return all_of([
+    test.assert_eq(c.pictures.len(), 1),
+    test.assert_eq(c.pictures[0].width, 48),
+    test.assert_eq(c.pictures[0].pixels.len(), 48 * 48 * 4),
+    test.assert_eq(c.shaped.widths[0], 24 * page.UNIT),
+    test.assert_eq(opened().chapter.pictures.len(), 0),
+    test.assert_eq(book.decoded([1u8, 2u8, 3u8]).width, 0),
+  ]);
+}
+
+function file(name: string, text: string): zip.File {
+  return zip.File { name: name, data: text.bytes() };
+}
+
+// A book with the documents `first` and `second` in its spine.
+function small(first: string, second: string): u8[] {
+  return packed("<metadata/>", first, second);
+}
+
+// A book with the metadata `metadata`, and with the documents `first` and
+// `second` in its spine.
+function packed(metadata: string, first: string, second: string): u8[] {
+  let package = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">" + metadata + "<manifest>"
+    + "<item id=\"a\" href=\"a.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"b\" href=\"b.xhtml\" media-type=\"application/xhtml+xml\"/>"
+    + "<item id=\"n\" href=\"n.xhtml\" media-type=\"application/xhtml+xml\"/></manifest>"
+    + "<spine><itemref idref=\"a\"/><itemref idref=\"n\" linear=\"no\"/><itemref idref=\"b\"/></spine></package>";
+  let files = [
+    file("mimetype", "application/epub+zip"),
+    file("META-INF/container.xml", "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"),
+    file("book.opf", package),
+    file("a.xhtml", first),
+    file("b.xhtml", second),
+    file("n.xhtml", "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>A note</p></body></html>"),
+  ];
+  return zip.write(files).unwrap_or([]);
+}
+
+const GOOD: string = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><head><style>p { text-align: center }</style><link rel=\"alternate stylesheet\" href=\"no.css\"/><link rel=\"stylesheet\" href=\"absent.css\"/></head><body><p>Text</p></body></html>";
+
+const BAD: string = "<html><body><p>not closed";
+
+// A document that is not XML is not a chapter, and a document that is
+// not in the reading order is not one also.
+function test_faults(): test.TestOutcome {
+  let after = book.open(small(BAD, GOOD), fonts(), PHONE);
+  let before = book.open(small(GOOD, BAD), fonts(), PHONE);
+  let none = book.open(small(BAD, BAD), fonts(), PHONE);
+  let Ok(a) = after else {
+    return test.fail("a book with one good document does not open");
+  };
+  let Ok(b) = before else {
+    return test.fail("a book with one good document does not open");
+  };
+  return all_of([
+    test.assert_eq(where(a), "2:0"),
+    test.assert_eq(where(a.previous()), "2:0"),
+    test.assert_eq(where(b), "0:0"),
+    test.assert_eq(where(b.next()), "0:0"),
+    test.assert_eq(b.chapter.sheets.len(), 1),
+    test.assert_true(centred(b.chapter.shaped.source.blocks[0].align)),
+    test.assert_true(none.is_err()),
+    test.assert_true(book.open([1u8, 2u8, 3u8], fonts(), PHONE).is_err()),
+    test.assert_true(book.chapter(b.book, 5, fonts(), PHONE).is_err()),
+  ]);
+}
+
+const ENGLISH: string = "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:language>en</dc:language></metadata>";
+
+const LONG_WORDS: string = "<p>The representatives of the international organization understandably misunderstood the extraordinary communication of the committee, notwithstanding the considerable responsibilities that the administration gave them for the investigation of the circumstances.</p>";
+
+function document(attributes: string, body: string): string {
+  return "<html xmlns=\"http://www.w3.org/1999/xhtml\"" + attributes + "><body>" + body + "</body></html>";
+}
+
+// The glyph that `std/typeset` puts at the end of a line that ends in a
+// word: U+2010, or the hyphen-minus for a font that does not have it.
+function hyphen_of(name: string): i32 {
+  let f = font_of(name);
+  let g = f.glyph(0x2010);
+  return if (g == 0) { f.glyph(0x2d) } else { g };
+}
+
+// The count of the hyphens of the first document of the book `bytes`, for
+// columns of 200 to 400 CSS pixels.
+function hyphens(bytes: u8[], fs: page.Fonts): i32 {
+  let hyphen = hyphen_of("Roboto-Regular.ttf");
+  let n = 0;
+  for k in 0..11 {
+    let Ok(r) = book.open(bytes, fs, book.View { width: (200 + k * 20) as f64, height: 4000.0 }) else {
+      return -1;
+    };
+    let c = r.chapter;
+    for row in 0..c.pages.starts[c.pages.count()] {
+      n += c.shaped.ink(c.pages, row).glyphs.filter((g: i32): boolean => g == hyphen).len();
+    }
+  }
+  return n;
+}
+
+// How the first block of the first document of the book `bytes` gets
+// hyphens, and its language.
+function block(bytes: u8[]): string {
+  let Ok(r) = book.open(bytes, fonts(), PHONE) else {
+    return "no book";
+  };
+  let f = r.chapter.shaped.source;
+  let b = f.blocks[0];
+  let how = match (b.hyphens) {
+    flow.Automatic => "auto",
+    flow.Never => "none",
+    _ => "manual",
+  };
+  return how + " " + f.styles[b.style].lang;
+}
+
+// The app breaks a word of the text at a hyphen, and not a word of a
+// heading. The style of a book can change that. The language of a
+// document with no language is the language of the book.
+function test_hyphens(): test.TestOutcome {
+  let fs = fonts().hyphenated("en", en_us.patterns());
+  let heading = LONG_WORDS.replace("<p>", "<h3>").replace("</p>", "</h3>");
+  let never = LONG_WORDS.replace("<p>", "<p style=\"hyphens: none\">");
+  let english = packed(ENGLISH, document("", LONG_WORDS), GOOD);
+  let french = packed(ENGLISH, document(" lang=\"fr\"", LONG_WORDS), GOOD);
+  return all_of([
+    test.assert_eq(block(english), "auto en"),
+    test.assert_eq(block(packed("<metadata/>", document("", LONG_WORDS), GOOD)), "auto "),
+    test.assert_eq(block(french), "auto fr"),
+    test.assert_eq(block(packed(ENGLISH, document("", heading), GOOD)), "manual en"),
+    test.assert_eq(block(packed(ENGLISH, document("", never), GOOD)), "none en"),
+    test.assert_gt(hyphens(english, fs), 0),
+    test.assert_eq(hyphens(french, fs), 0),
+    test.assert_eq(hyphens(english, fonts()), 0),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/read book");
+  r = r.it("the first page of a book", test_open);
+  r = r.it("the next page and the page before", test_turns);
+  r = r.it("a new size of the page", test_sizes);
+  r = r.it("the table of contents", test_contents);
+  r = r.it("a place in the book", test_marks);
+  r = r.it("the pictures of a chapter", test_pictures);
+  r = r.it("documents that the app cannot read", test_faults);
+  r = r.it("hyphens in the language of the book", test_hyphens);
+  return r.finish();
+}

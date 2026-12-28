@@ -1,0 +1,107 @@
+# Fern Read
+
+Fern Read is a reader of EPUB books for Android (#20880). It is a
+NativeActivity. All of the work on a book is Fern code: the archive, the
+XML, the style sheets, the line breaker, the fonts and the pictures. The
+app uses no WebView.
+
+| Step | Module |
+|---|---|
+| The files of the archive | `std/zip` |
+| The package, the spine and the table of contents | `std/epub` |
+| The style of each element | `std/css` |
+| The blocks and the text of a document | `std/epub/flow` |
+| The lines and the pages | `std/epub/page`, with `std/typeset` and `std/paragraph` |
+| The hyphens | `std/hyphen` |
+| The glyphs | `std/truetype` |
+| The pictures | `std/png` and `std/jpeg` |
+
+[What it does not have](#what-it-does-not-have) lists the parts that come
+later.
+
+## Build it
+
+```sh
+fern -apk fern-read.apk examples/android/read/app.fern
+adb install -r fern-read.apk
+```
+
+The app needs Android 8 or later, and no permission.
+
+## Use it
+
+The app starts with a short book that `sample.fern` makes. To read a
+different book, open an EPUB file in a file manager and select Fern Read.
+The app keeps the last book that it got, and it starts with that book the
+next time.
+
+- Touch the right side of the page for the next page, and the left side
+  for the page before. A move of a finger to the left or to the right
+  turns the page also.
+- For a book whose pages go from right to left, the sides are the
+  opposite.
+- On a keyboard, the arrow keys, Page Up, Page Down and the space bar
+  turn the page.
+- Touch the middle of the page to show the bar. `A-` and `A+` change the
+  size of the text, from 80% to 200%. `Contents` shows the table of
+  contents, and a touch of an entry opens that part of the book.
+- The back key closes the table of contents or the bar, and then the app.
+
+The line below the page shows the title of the part of the book. It
+shows also the number of the page and the count of the pages of the
+document. The app saves the place and the size of the text at each turn
+of a page. A new size of the text or of the window keeps the first words
+of the page on the page.
+
+The app breaks a word at the end of a line with a hyphen, for text in
+English. The language of a document that gives none is the language of
+the book. The style of a book can stop the hyphens.
+
+## What it has
+
+| File | Contents |
+|---|---|
+| `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
+| `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
+| `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
+| `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
+| `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
+
+`book.fern` reads one document of the spine at a time. `book.open` gives
+a `Reading` at the first page. `next` and `previous` turn the page. At the
+end of a document they go to the next document or to the document before.
+`resized` makes the pages again for a new size. It shows the page that
+has the place of the reader.
+
+`mark` and `at_mark` save and restore a place, and `at_entry` goes to an
+entry of the table of contents.
+
+```fern
+import "./book";
+
+let reader = book.open(bytes, fonts, book.View { width: 360.0, height: 640.0 })?;
+let after = reader.next();
+```
+
+The painter keeps the bitmap of each glyph that it drew, for each quarter
+of a pixel of the pen. It keeps also each picture at the size of the
+page. One painter is for one document at one size.
+
+The tests of each part run on the host. `control_test.fern` runs the app
+on a device with a frame in memory. `emulator_check.py` runs the APK on
+an emulator.
+
+## What it does not have
+
+- The fonts of a book. The app uses the serif, sans-serif and monospace
+  fonts of the system.
+- The patterns for hyphens of languages other than English.
+- The volume keys. The system changes the volume after the app gets a
+  volume key, so the app does not use them to turn a page.
+- Links in the text. A touch of a link does not open its target.
+- A search of the text, bookmarks, and a selection of text.
+- A night theme.
+- GIF, WebP and SVG pictures.
+- Text from the top to the bottom, and the layout of fixed pages.
+- The accessibility tree, and a voice that reads the book.
+- PDF files.

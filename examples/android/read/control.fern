@@ -1,0 +1,648 @@
+// The behaviour of the reader app on its events. Each input and output of
+// the device goes through a Device: app.fern gives the device of the
+// phone, and control_test.fern gives a device with a frame in memory.
+import "core/cmp";
+import "std/android";
+import "std/android/draw";
+import "std/android/text";
+import "std/epub/page";
+import "std/f32";
+import "std/number_parse";
+import "std/option";
+import "std/result";
+import "std/string";
+import "./book";
+import "./paint";
+
+// The input and output of the app. `size` and `lock` take the pointer of a
+// window. `given` gives the bytes of a book that a different app sent,
+// one time for each book. `keep` gets the bytes of such a book that the
+// app opened. `load` gives the text that `save` got last, or "".
+pub struct Device {
+  size: (usize) => (i32, i32),
+  lock: (usize) => draw.Frame,
+  post: (draw.Frame) => void,
+  request_frame: () => void,
+  given: () => Option[u8[]],
+  keep: (u8[]) => void,
+  load: () => string,
+  save: (string) => void,
+  finish: () => void,
+}
+
+// The sizes of the text that the person can set, in percent.
+const ZOOMS: i32[] = [80, 90, 100, 115, 130, 150, 175, 200];
+
+// Lengths in density-independent pixels: the space at each side of the
+// column, the space above it and the space below it, which has the line
+// with the page number.
+const SIDE: i32 = 22;
+
+const HEAD: i32 = 18;
+
+const FOOT: i32 = 40;
+
+// The height of the bar with the controls, and of one entry of the table
+// of contents.
+const BAR: i32 = 56;
+
+const ENTRY: i32 = 48;
+
+// A finger must move this far to turn a page or to move a list.
+const SLOP: i32 = 16;
+
+// The keys of Android that the app reads: the back key, and the keys of
+// a keyboard that turn a page.
+const KEY_BACK: i32 = 4;
+
+const KEY_LEFT: i32 = 21;
+
+const KEY_RIGHT: i32 = 22;
+
+const KEY_SPACE: i32 = 62;
+
+const KEY_PAGE_UP: i32 = 92;
+
+const KEY_PAGE_DOWN: i32 = 93;
+
+// A finger on the screen: where it went down, the top of the list at that
+// time, and whether it moved more than `SLOP`.
+struct Finger { down: boolean, x: f32, y: f32, top: i32, moved: boolean }
+
+// The parts of the screen that show above the page.
+@derive(cmp.Eq)
+pub enum Layer {
+  Page,
+  Bar,
+  Contents,
+}
+
+pub struct App {
+  dev: Device,
+  ui: text.Fonts,
+  cache: text.Cache,
+  fonts: page.Fonts,
+  // The count of the pixels of one density-independent pixel.
+  density: f64,
+  // The size of the text of the book in percent.
+  zoom: i32,
+  theme: paint.Theme,
+  painter: paint.Painter,
+  // The pointer of the window, or 0, and the parts of its edges that the
+  // bars of the system cover.
+  window: usize,
+  left: i32,
+  top: i32,
+  right: i32,
+  bottom: i32,
+  // The bytes of a book that waits for a window, and whether a different
+  // app sent them.
+  waiting: Option[u8[]],
+  sent: boolean,
+  reader: Option[book.Reading],
+  // Why the app shows no book, or "".
+  problem: string,
+  layer: Layer,
+  // The first row of pixels of the table of contents that shows.
+  scroll: i32,
+  finger: Finger,
+  // The loop has a request for a frame.
+  asked: boolean,
+}
+
+// The app with the book of `bytes`, which opens when the app has a
+// window. `density` is the count of the pixels of one density-independent
+// pixel.
+pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f64, bytes: u8[]): App {
+  let zoom = saved_zoom(dev.load());
+  return App {
+    dev: dev,
+    ui: ui,
+    cache: text.new_cache(),
+    fonts: fonts,
+    density: density,
+    zoom: zoom,
+    theme: paint.day(),
+    painter: paint.new(density * (zoom as f64) / 100.0, paint.day()),
+    window: 0 as usize,
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+    waiting: Some(bytes),
+    sent: false,
+    reader: None,
+    problem: "",
+    layer: Page,
+    scroll: 0,
+    finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, moved: false },
+    asked: false,
+  };
+}
+
+// `n` density-independent pixels in pixels.
+function (a: App) dp(n: i32): i32 {
+  return (n as f64 * a.density + 0.5) as i32;
+}
+
+// The count of the pixels of one CSS pixel of the book.
+function (a: App) scale(): f64 {
+  return a.density * (a.zoom as f64) / 100.0;
+}
+
+// The saved text has the size of the text and the place in a book in its
+// first line: four numbers. Its second line is the identifier of the book.
+function numbers_of(saved: string): i32[] {
+  let out: i32[] = [];
+  let lines = saved.split("\n");
+  if (lines.len() == 0) {
+    return out;
+  }
+  for word in lines[0].split(" ") {
+    if let Ok(v) = word.parse[i32]() {
+      out = out.append(v);
+    }
+  }
+  return out;
+}
+
+function saved_zoom(saved: string): i32 {
+  let ns = numbers_of(saved);
+  return if (ns.len() == 4 && ZOOMS.contains(ns[0])) { ns[0] } else { 100 };
+}
+
+// The place that the saved text has for the book `id`.
+function saved_mark(saved: string, id: string): Option[book.Mark] {
+  let ns = numbers_of(saved);
+  let lines = saved.split("\n");
+  if (ns.len() != 4 || lines.len() < 2 || lines[1] != id || id == "") {
+    return None;
+  }
+  return Some(book.Mark { spine: ns[1], place: page.Place { block: ns[2], at: ns[3] } });
+}
+
+// Saves the size of the text and the place of the reader.
+function kept(a: App): void {
+  let Some(r) = a.reader else {
+    return;
+  };
+  let m = r.mark();
+  let id = r.book.metadata.identifier.replace("\n", " ");
+  a.dev.save(a.zoom.to_string() + " " + m.spine.to_string() + " " + m.place.block.to_string() + " " + m.place.at.to_string() + "\n" + id);
+}
+
+// Asks the loop for a frame, one time for each `Vsync`.
+function ask(own a: App): App {
+  if (!a.asked) {
+    a.dev.request_frame();
+  }
+  return App { ...a, asked: true };
+}
+
+// The column of the page in the window: its left edge, its top, its width
+// and its height in pixels.
+function (a: App) column(): (i32, i32, i32, i32) {
+  let (w, h) = if (a.window == 0 as usize) { (0, 0) } else { a.dev.size(a.window) };
+  let x = a.left + a.dp(SIDE);
+  let y = a.top + a.dp(HEAD);
+  return (x, y, w - a.right - a.dp(SIDE) - x, h - a.bottom - a.dp(FOOT) - y);
+}
+
+// The size of a page of the book in CSS pixels, or None for a window
+// with no room.
+function (a: App) view(): Option[book.View] {
+  let (_, _, w, h) = a.column();
+  let v = book.View { width: (w as f64 / a.scale()).floor(), height: (h as f64 / a.scale()).floor() };
+  return if (v.width < 40.0 || v.height < 40.0) { None } else { Some(v) };
+}
+
+// The app with the book of `bytes` at its saved place, or with the
+// problem of bytes that are not a book.
+function opened(own a: App, v: book.View, bytes: u8[]): App {
+  let sent = a.sent;
+  a = App { ...a, waiting: None, sent: false };
+  match (book.open(bytes, a.fonts, v)) {
+    Ok(r) => {
+      if (sent) {
+        a.dev.keep(bytes);
+      }
+      let at = saved_mark(a.dev.load(), r.book.metadata.identifier.replace("\n", " "));
+      let placed = if let Some(m) = at { r.at_mark(m) } else { r };
+      return App { ...a, reader: Some(placed), problem: "", layer: Page, scroll: 0 };
+    },
+    Err(why) => {
+      return App { ...a, reader: None, problem: "The app cannot open this book: " + why + ".", layer: Page };
+    }
+  }
+}
+
+// The app with pages of the size of its window.
+function laid_out(own a: App): App {
+  let Some(v) = a.view() else {
+    return a;
+  };
+  if let Some(bytes) = a.waiting {
+    return opened(a, v, bytes);
+  }
+  let Some(r) = a.reader else {
+    return a;
+  };
+  return App { ...a, reader: Some(r.resized(v)) };
+}
+
+// The app with the reader `r` at a new page.
+function turned(own a: App, r: book.Reading): App {
+  a = App { ...a, reader: Some(r) };
+  kept(a);
+  return ask(a);
+}
+
+// The app at the next page for `forward`, or at the page before.
+function moved(own a: App, forward: boolean): App {
+  let Some(r) = a.reader else {
+    return a;
+  };
+  return turned(a, if (forward) { r.next() } else { r.previous() });
+}
+
+// True for a book whose pages go from right to left.
+function (a: App) turns_left(): boolean {
+  if let Some(r) = a.reader {
+    return r.book.direction == "rtl";
+  }
+  return false;
+}
+
+// The app with the next size of the text for `larger`, or with the size
+// before.
+function zoomed(own a: App, larger: boolean): App {
+  let at = ZOOMS.index_of(a.zoom).unwrap_or(2) + (if (larger) { 1 } else { -1 });
+  if (at < 0 || at >= ZOOMS.len()) {
+    return a;
+  }
+  let zoom = ZOOMS[at];
+  let density = a.density;
+  let theme = a.theme;
+  a = laid_out(App { ...a, zoom: zoom, painter: paint.new(density * (zoom as f64) / 100.0, theme) });
+  kept(a);
+  return ask(a);
+}
+
+// The three buttons of the bar from the right edge of the window: each
+// has its label and its left edge. A button is `BAR` wide.
+function (a: App) buttons(w: i32): (string, i32)[] {
+  let size = a.dp(BAR);
+  let right = w - a.right;
+  return [("Contents", right - size * 2), ("A+", right - size * 3), ("A-", right - size * 4)];
+}
+
+function (a: App) title(): string {
+  if let Some(r) = a.reader {
+    return r.book.metadata.title;
+  }
+  return "";
+}
+
+// The text of the line below the page: the title of the part of the book
+// and the number of the page in its document.
+function (a: App) footer(): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  let k = r.entry();
+  let name = if (k >= 0) { r.book.toc[k].title } else { r.book.metadata.title };
+  let pages = (r.page + 1).to_string() + " / " + r.count().to_string();
+  return if (name == "") { pages } else { name + " · " + pages };
+}
+
+// Draws `s` with its centre at `cx` and its baseline at `y`. `size` is
+// the size of the text in density-independent pixels.
+function (own a: App) centred(f: draw.Frame, s: string, weight: i32, size: i32, cx: i32, y: i32, color: i32): App {
+  let face = text.face_for(a.ui, weight);
+  let px = a.dp(size);
+  let x = cx - text.width(a.ui, face, px, s) / 2;
+  let ui = a.ui;
+  return App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, s, color) };
+}
+
+// Draws `s` from `x`, cut to `room` pixels, with its baseline at `y`.
+// `size` is the size of the text in density-independent pixels.
+function (own a: App) written(f: draw.Frame, s: string, weight: i32, size: i32, x: i32, y: i32, room: i32, color: i32): App {
+  let face = text.face_for(a.ui, weight);
+  let px = a.dp(size);
+  let ui = a.ui;
+  let shown = text.fit(ui, face, px, s, room);
+  return App { ...a, cache: text.text(a.cache, f, ui, face, px, 0, x, y, shown, color) };
+}
+
+// The colour of the text of the controls that is less important.
+function (a: App) quiet(): i32 {
+  return draw.with_alpha(a.theme.ink, 150);
+}
+
+// Draws the page of the reader, or the problem, and the line below it.
+function with_page(own a: App, f: draw.Frame): App {
+  let (x, y, w, h) = a.column();
+  let Some(r) = a.reader else {
+    let problem = a.problem;
+    let ink = a.theme.ink;
+    let base = y + a.dp(40);
+    return a.written(f, problem, 400, 16, x, base, w, ink);
+  };
+  a = App { ...a, painter: a.painter.page(f, r.chapter, r.page, x, y) };
+  let line = a.footer();
+  let quiet = a.quiet();
+  let base = y + h + a.dp(26);
+  return a.centred(f, line, 400, 12, x + w / 2, base, quiet);
+}
+
+// Draws the bar with the title of the book and the buttons.
+function with_bar(own a: App, f: draw.Frame): App {
+  let size = a.dp(BAR);
+  let base = a.top + size / 2 + a.dp(6);
+  f.fill(0, 0, f.width, a.top + size, a.theme.paper);
+  f.fill(0, a.top + size, f.width, a.dp(1).max(1), a.quiet());
+  let ink = a.theme.ink;
+  let buttons = a.buttons(f.width);
+  for (label, x) in buttons {
+    let wide = if (label == "Contents") { size * 2 } else { size };
+    a = a.centred(f, label, 700, 15, x + wide / 2, base, ink);
+  }
+  let from = a.left + a.dp(SIDE);
+  let name = a.title();
+  let room = buttons[2].1 - from - a.dp(8);
+  return a.written(f, name, 700, 17, from, base, room, ink);
+}
+
+// The height of the table of contents in pixels.
+function (a: App) list_height(): i32 {
+  if let Some(r) = a.reader {
+    return r.book.toc.len() * a.dp(ENTRY);
+  }
+  return 0;
+}
+
+// The top of the first entry of the table of contents in the window.
+function (a: App) list_top(): i32 {
+  return a.top + a.dp(BAR);
+}
+
+// Draws the table of contents: a title, and an entry for each part of
+// the book. The entry of the open page is bold.
+function with_contents(own a: App, f: draw.Frame): App {
+  let Some(r) = a.reader else {
+    return a;
+  };
+  f.fill(0, 0, f.width, f.height, a.theme.paper);
+  let row = a.dp(ENTRY);
+  let here = r.entry();
+  let ink = a.theme.ink;
+  let x = a.left + a.dp(SIDE);
+  for k in 0..r.book.toc.len() {
+    let top = a.list_top() + k * row - a.scroll;
+    if (top + row > a.list_top() && top < f.height) {
+      let p = r.book.toc[k];
+      let from = x + p.depth.min(4) * a.dp(16);
+      let base = top + row / 2 + a.dp(6);
+      let room = f.width - a.right - a.dp(SIDE) - from;
+      a = a.written(f, p.title, if (k == here) { 700 } else { 400 }, 16, from, base, room, ink);
+    }
+  }
+  f.fill(0, 0, f.width, a.list_top(), a.theme.paper);
+  f.fill(0, a.list_top(), f.width, a.dp(1).max(1), a.quiet());
+  let base = a.top + a.dp(BAR) / 2 + a.dp(6);
+  return a.written(f, "Contents", 700, 17, x, base, f.width, ink);
+}
+
+// Draws the screen of the app on `f`.
+pub function picture(own a: App, f: draw.Frame): App {
+  f.fill(0, 0, f.width, f.height, a.theme.paper);
+  return match (a.layer) {
+    Contents => with_contents(a, f),
+    Bar => with_bar(with_page(a, f), f),
+    Page => with_page(a, f),
+  };
+}
+
+// Draws the screen and shows it on the window.
+function drawn(own a: App): App {
+  if (a.window == 0 as usize) {
+    return a;
+  }
+  let f = a.dev.lock(a.window);
+  if (f.width == 0) {
+    return a;
+  }
+  a = picture(a, f);
+  a.dev.post(f);
+  return a;
+}
+
+// A touch of the bar at `x`: the button there does its work.
+function bar_tap(own a: App, x: i32): App {
+  let (w, _) = a.dev.size(a.window);
+  let size = a.dp(BAR);
+  let buttons = a.buttons(w);
+  if (x >= buttons[0].1) {
+    return ask(App { ...a, layer: Contents, scroll: 0 });
+  }
+  if (x >= buttons[1].1) {
+    return zoomed(a, true);
+  }
+  if (x >= buttons[2].1) {
+    return zoomed(a, false);
+  }
+  return a;
+}
+
+// A touch of the page at `x`. The side of the next page turns to it, the
+// other side turns to the page before, and the middle shows the bar.
+function page_tap(own a: App, x: i32): App {
+  let (w, _) = a.dev.size(a.window);
+  if (x * 3 >= w && x * 3 < w * 2) {
+    return ask(App { ...a, layer: Bar });
+  }
+  let forward = x * 3 >= w * 2 != a.turns_left();
+  return moved(a, forward);
+}
+
+// A touch of the table of contents at the row `y`: the reader goes to
+// the entry there.
+function contents_tap(own a: App, y: i32): App {
+  let k = (y - a.list_top() + a.scroll) / a.dp(ENTRY);
+  let Some(r) = a.reader else {
+    return a;
+  };
+  if (y < a.list_top() || k < 0 || k >= r.book.toc.len()) {
+    return ask(App { ...a, layer: Page });
+  }
+  return turned(App { ...a, layer: Page }, r.at_entry(k));
+}
+
+// A finger that went up at (x, y) and did not move.
+function tapped(own a: App, x: i32, y: i32): App {
+  return match (a.layer) {
+    Contents => contents_tap(a, y),
+    Bar => if (y < a.top + a.dp(BAR)) {
+      bar_tap(a, x)
+    } else { ask(App { ...a, layer: Page }) },
+    Page => page_tap(a, x),
+  };
+}
+
+// A finger that moved by (dx, dy) and went up. On the page, a move to the
+// left turns to the next page of a book from left to right.
+function swiped(own a: App, dx: f32, dy: f32): App {
+  if (a.layer != Page || dx.abs() < dy.abs()) {
+    return a;
+  }
+  let forward = dx < 0.0f32 != a.turns_left();
+  return moved(a, forward);
+}
+
+// The list of the table of contents with its top at `top`.
+function scrolled(own a: App, top: i32): App {
+  let (_, h) = a.dev.size(a.window);
+  let most = (a.list_height() - (h - a.list_top() - a.bottom)).max(0);
+  return ask(App { ...a, scroll: top.max(0).min(most) });
+}
+
+function touch(own a: App, action: i32, x: f32, y: f32): App {
+  if (action == 0) {
+    return App { ...a, finger: Finger { down: true, x: x, y: y, top: a.scroll, moved: false } };
+  }
+  if (!a.finger.down || action > 2) {
+    return App { ...a, finger: Finger { ...a.finger, down: false } };
+  }
+  let fg = a.finger;
+  let dx = x - fg.x;
+  let dy = y - fg.y;
+  let far = fg.moved || dx.abs().max(dy.abs()) > a.dp(SLOP) as f32;
+  if (action == 2) {
+    a = App { ...a, finger: Finger { ...fg, moved: far } };
+    return if (far && a.layer == Contents) { scrolled(a, fg.top - dy as i32) } else { a };
+  }
+  a = App { ...a, finger: Finger { ...fg, down: false } };
+  return if (far) { swiped(a, dx, dy) } else { tapped(a, x as i32, y as i32) };
+}
+
+// The page that the key `code` of a keyboard turns to: 1 for the next
+// page, -1 for the page before, and 0 for a key that turns no page. The
+// arrow keys agree with the sides of the screen.
+function (a: App) turn_of(code: i32): i32 {
+  if (code == KEY_PAGE_DOWN || code == KEY_SPACE) {
+    return 1;
+  }
+  if (code == KEY_PAGE_UP) {
+    return -1;
+  }
+  if (code != KEY_LEFT && code != KEY_RIGHT) {
+    return 0;
+  }
+  return if (code == KEY_RIGHT != a.turns_left()) { 1 } else { -1 };
+}
+
+// The back key closes the part that shows above the page, and then the
+// app. A key of a keyboard turns the page.
+function key_down(own a: App, code: i32): App {
+  let turn = a.turn_of(code);
+  if (turn != 0 && a.layer == Page) {
+    return moved(a, turn > 0);
+  }
+  if (code != KEY_BACK) {
+    return a;
+  }
+  if (a.layer == Page) {
+    a.dev.finish();
+    return a;
+  }
+  return ask(App { ...a, layer: Page });
+}
+
+// The app with the book that a different app gave, if there is one.
+function received(own a: App): App {
+  let Some(bytes) = a.dev.given() else {
+    return a;
+  };
+  return ask(laid_out(App { ...a, waiting: Some(bytes), sent: true }));
+}
+
+function input_step(own a: App, e: android.Event): App {
+  match (e) {
+    android.Touch(action, x, y) => {
+      return touch(a, action, x, y);
+    },
+    android.Key(code, action) => {
+      if (action == 0) {
+        return key_down(a, code);
+      }
+    },
+    android.Resume => {
+      return received(a);
+    },
+    android.Posted(kind, _) => {
+      if (kind == android.FRONT) {
+        return received(a);
+      }
+    },
+    _ => {}
+  }
+  return a;
+}
+
+pub function step(own a: App, e: android.Event): App {
+  match (e) {
+    android.WindowCreated(w) => {
+      return drawn(laid_out(App { ...a, window: w.ptr }));
+    },
+    android.WindowResized(w) => {
+      return drawn(laid_out(App { ...a, window: w.ptr }));
+    },
+    android.WindowRedraw(_) => {
+      return drawn(a);
+    },
+    android.WindowDestroyed(_) => {
+      return App { ...a, window: 0 as usize };
+    },
+    android.Insets(l, t, r, b) => {
+      return drawn(laid_out(App { ...a, left: l, top: t, right: r, bottom: b }));
+    },
+    android.Vsync(_) => {
+      return drawn(App { ...a, asked: false });
+    },
+    _ => {
+      return input_step(a, e);
+    }
+  }
+}
+
+// The places that a check of the app touches, in pixels of the window:
+// the middle of each button of the bar and of the first entry of the
+// table of contents, and the height of an entry. It is "" for an app
+// with no window.
+pub function targets(a: App): string {
+  if (a.window == 0 as usize) {
+    return "";
+  }
+  let (w, _) = a.dev.size(a.window);
+  let size = a.dp(BAR);
+  let y = a.top + size / 2;
+  let bs = a.buttons(w);
+  let entry = a.list_top() + a.dp(ENTRY) / 2;
+  return f"contents {bs[0].1 + size},{y} larger {bs[1].1 + size / 2},{y} smaller {bs[2].1 + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
+}
+
+// The size of the text of the book in percent.
+pub function zoom(a: App): i32 {
+  return a.zoom;
+}
+
+// What the app shows: "page " with the document of the spine, the page
+// and the count of the pages, or the problem, or "" before the first
+// window. The tests and the log of the app read it.
+pub function shows(a: App): string {
+  if let Some(r) = a.reader {
+    return "page " + r.chapter.spine.to_string() + ":" + r.page.to_string() + "/" + r.count().to_string();
+  }
+  return a.problem;
+}
