@@ -19,6 +19,10 @@ function take_handles(own value: Writer[]): i32 { return value.len(); }
 function copied(input: [u8]): u8[] { let result: u8[] = []; for byte in input { result = result.append(byte); } return result; }
 struct Held { out: Writer[], n: i32 }
 function step(own held: Held, n: i32): Held { return Held { ...held, n: n }; }
+function few(own held: Held): boolean { return held.n < 4; }
+struct Pair { a: i32, b: i32 }
+struct Maybe { o: Option[i32], b: i32 }
+struct Kept { a: i32, held: Held }
 `
 
 func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string) {
@@ -65,6 +69,19 @@ func ownedValueMatchCases(t *testing.T, bin string, runner []string, dir string)
 		{"match-tuple-borrowed-binder", "own held: Held, pair: (Held, i32)", "Held", `held = match (pair) { (inner, 1) => inner, _ => held }; return held;`, true},
 		{"match-tuple-borrowed-arm", "own held: Held, other: Held, k: (i32, i32)", "Held", `held = match (k) { (1, n) => step(held, n), _ => other }; return held;`, true},
 		{"if-let-tuple-payload-after-move", "own held: Held, k: Option[(i32, i32)]", "i32", `let next = if let Some((1, n)) = k { step(held, n) } else { held }; return next.n + held.n;`, true},
+
+		{"match-struct", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a: 1, b } => step(held, b), Pair { a, b: 3 } => step(held, a), _ => held }; return held;`, false},
+		{"match-struct-one-arm", "own held: Held, p: Pair", "Held", `held = match (p) { Pair { a, b } => step(held, a + b) }; return held;`, false},
+		{"match-struct-returned", "own held: Held, p: Pair", "own Held", `return match (p) { Pair { a: 1, b } => step(held, b), _ => step(held, 2) };`, false},
+		{"match-struct-statement", "own held: Held, p: Pair", "i32", `let n = 0; match (p) { Pair { a: 1, b } => { n = step(held, b).n; }, _ => { n = step(held, 1).n; } } return n;`, false},
+		{"match-struct-guard", "own held: Held, p: Pair", "Held", `return match (p) { Pair { a, b } when a > b => step(held, b), _ => step(held, 2) };`, false},
+		{"match-struct-nested", "own held: Held, m: Maybe", "Held", `held = match (m) { Maybe { o: Some(1), b } => step(held, b), _ => held }; return held;`, false},
+		{"match-struct-local", "p: Pair", "Held", `let held = Held { out: [], n: 3 }; return match (p) { Pair { a: 1, b } => step(held, b), _ => step(held, 2) };`, false},
+		{"match-struct-owned-binder", "own held: Held, own k: Kept", "Held", `held = match (k) { Kept { a: 1, held: inner } => inner, _ => held }; return held;`, false},
+		{"match-struct-borrowed-binder", "own held: Held, k: Kept", "Held", `held = match (k) { Kept { a: 1, held: inner } => inner, _ => held }; return held;`, true},
+		{"match-struct-borrowed-arm", "own held: Held, other: Held, p: Pair", "Held", `held = match (p) { Pair { a: 1, b } => step(held, b), _ => other }; return held;`, true},
+		{"match-struct-after-move", "own held: Held, p: Pair", "i32", `match (p) { Pair { a: 1, b } => { let next = step(held, b); }, _ => {} } return held.n;`, true},
+		{"match-struct-guard-takes", "own held: Held, p: Pair", "Held", `return match (p) { Pair { a, b } when few(held) => step(Held { out: [], n: a }, b), _ => step(held, 2) };`, true},
 	}
 
 	for _, tc := range cases {
@@ -183,6 +200,49 @@ function main(): i32 {
  let d = by_tuple(fresh(), (1, 3)).n == 3 && by_tuple(fresh(), (6, 1)).n == 6 && by_tuple(fresh(), (2, 2)).n == 9;
  let e = by_tuple_match(fresh(), (1, 3)).n == 3 && by_tuple_match(fresh(), (2, 3)).n == 4 && by_tuple_match(fresh(), (5, 5)).n == 9;
  return if (a && b && c && d && e) { 0 } else { 1 };
+}`
+	runOwnedValueProgram(t, cli, source)
+}
+
+// Two arms of a match on a struct can take one owned value.
+func TestSelfHostOwnedStructMatchRuns(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	source := ownedValueMatchDecls + `
+function by_struct(own held: Held, p: Pair): Held {
+ held = match (p) { Pair { a: 1, b } => step(held, b), Pair { a, b: 3 } => step(held, a), _ => held };
+ return held;
+}
+function by_guard(own held: Held, p: Pair): Held {
+ return match (p) { Pair { a, b } when a > b => step(held, b), _ => step(held, 2) };
+}
+function by_nested(own held: Held, m: Maybe): Held {
+ held = match (m) { Maybe { o: Some(1), b } => step(held, b), _ => held };
+ return held;
+}
+function by_statement(own held: Held, p: Pair): i32 {
+ let n = 0;
+ match (p) { Pair { a: 1, b } => { n = step(held, b).n; }, _ => { n = step(held, 1).n; } }
+ return n;
+}
+function by_local(p: Pair): Held {
+ let held = fresh();
+ return match (p) { Pair { a: 1, b } => step(held, b), _ => step(held, 2) };
+}
+function by_binder(own held: Held, own k: Kept): Held {
+ held = match (k) { Kept { a: 1, held: inner } => inner, _ => held };
+ return held;
+}
+function fresh(): Held {
+ return Held { out: [], n: 9 + args().len() - args().len() };
+}
+function main(): i32 {
+ let a = by_struct(fresh(), Pair { a: 1, b: 7 }).n == 7 && by_struct(fresh(), Pair { a: 6, b: 3 }).n == 6 && by_struct(fresh(), Pair { a: 6, b: 6 }).n == 9;
+ let b = by_guard(fresh(), Pair { a: 5, b: 4 }).n == 4 && by_guard(fresh(), Pair { a: 4, b: 5 }).n == 2;
+ let c = by_nested(fresh(), Maybe { o: Some(1), b: 8 }).n == 8 && by_nested(fresh(), Maybe { o: Some(2), b: 8 }).n == 9 && by_nested(fresh(), Maybe { o: None, b: 8 }).n == 9;
+ let d = by_statement(fresh(), Pair { a: 1, b: 7 }) == 7 && by_statement(fresh(), Pair { a: 2, b: 7 }) == 1;
+ let e = by_local(Pair { a: 1, b: 7 }).n == 7 && by_local(Pair { a: 3, b: 7 }).n == 2;
+ let f = by_binder(fresh(), Kept { a: 1, held: step(fresh(), 5) }).n == 5 && by_binder(fresh(), Kept { a: 2, held: step(fresh(), 5) }).n == 9;
+ return if (a && b && c && d && e && f) { 0 } else { 1 };
 }`
 	runOwnedValueProgram(t, cli, source)
 }
