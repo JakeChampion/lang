@@ -3116,14 +3116,37 @@ function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
   return out;
 }
 
-function field_grow_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
+function field_grow_root(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32): i32 {
   let ins = f.graph.blocks[bi].insts[pos];
   if (!ssasem.string_append(f, ins) && !box_update(ins)) {
     return -1;
   }
   let root = projection_root(f, a, owned, defs, bi, pos, ins.args[0]);
+  if (root < 0 && ssasem.string_append(f, ins)) {
+    root = taken_record_root(f, a, payloads, defs, bi, pos, ins.args[0]);
+  }
   if (root < 0 || ssasem.string_append(f, ins) && !owned[root] || spent_in_another_block(f, a, root, bi)) {
     return -1;
+  }
+  return root;
+}
+
+// The root of `v`, a read of a field of a record that the frame took out of
+// a field of its owner, or -1. The take leaves the box of the record with
+// one count only when the frame is its one holder. Thus a test of that box
+// is sufficient for a grow or a steal of the field.
+function taken_record_root(f: ssasem.Func, a: ssasem.Analysis, payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, v: i32): i32 {
+  let none: i32 = -1;
+  let get = defs[v];
+  if (get.kind_tag != ssasem.record_get()) {
+    return none;
+  }
+  let root = get.args[0];
+  if (!payloads[root] || defs[root].kind_tag != ssasem.record_get() || !grow_record(f, f.values[root])) {
+    return none;
+  }
+  if (needed_past_slot(f, a, defs, bi, pos, get, false, true, false)) {
+    return none;
   }
   return root;
 }
@@ -3169,18 +3192,78 @@ function grow_record(f: ssasem.Func, t: typeinfo.Type): boolean {
   return typeinfo.is_record(t) && !ssasem.has_finalizer(f, t);
 }
 
+// The blocks that a path joins with one block: each block of `before` gets
+// to that block, and that block gets to each block of `after`.
+struct Joined { before: boolean[], after: boolean[] }
+
+// The blocks that have a path to the block `bi`, and the blocks that a path
+// from `bi` gets to.
+function joined_with(f: ssasem.Func, at: i32[], bi: i32): Joined {
+  let before = __alloc_bool(f.graph.blocks.len());
+  let after = __alloc_bool(f.graph.blocks.len());
+  let work = [bi];
+  while (work.len() > 0) {
+    let last = work.len() - 1;
+    let preds = f.graph.blocks[work[last]].preds;
+    work = work.truncate(last);
+    for id in preds {
+      let k = at[id];
+      if (!before[k]) {
+        before = before.with(k, true);
+        work = work.append(k);
+      }
+    }
+  }
+  work = [bi];
+  while (work.len() > 0) {
+    let last = work.len() - 1;
+    let term = f.graph.blocks[work[last]].term;
+    work = work.truncate(last);
+    for id in ssa.successors(term) {
+      let k = at[id];
+      if (!after[k]) {
+        after = after.with(k, true);
+        work = work.append(k);
+      }
+    }
+  }
+  return Joined { before: before, after: after };
+}
+
+// The block in which the use `u` reads its value. A phi reads its argument
+// at the end of the block that the argument comes from.
+function block_of_use(f: ssasem.Func, a: ssasem.Analysis, at: i32[], u: i32): i32 {
+  let block = a.uses.block[u];
+  if (a.uses.kinds[u] != ssa.PHI) {
+    return block;
+  }
+  return at[f.graph.blocks[block].preds[a.uses.slot[u]]];
+}
+
+function field_read(f: ssasem.Func, a: ssasem.Analysis, u: i32): boolean {
+  return a.uses.kinds[u] != ssasem.term_use() && f.graph.blocks[a.uses.block[u]].insts[a.uses.at[u]].kind_tag == ssasem.record_get();
+}
+
 // The grow tests the count of the box of `root` and writes its field. A use
 // in another block that is not a field read can move or release the box
-// before the grow runs.
+// before the grow runs, or read the box after the grow. A use in a block
+// that no path joins with the block of the grow does neither.
 function spent_in_another_block(f: ssasem.Func, a: ssasem.Analysis, root: i32, bi: i32): boolean {
+  let at = if (a.facts.checked) { a.facts.at } else { ssa.block_positions(f.graph) };
+  let paths = Joined { before: [], after: [] };
   for u in a.uses.start[root]..a.uses.start[root + 1] {
-    if (a.uses.block[u] != bi) {
-      if (a.uses.kinds[u] == ssasem.term_use()) {
-        return true;
-      }
-      if (f.graph.blocks[a.uses.block[u]].insts[a.uses.at[u]].kind_tag != ssasem.record_get()) {
-        return true;
-      }
+    if (a.uses.block[u] == bi || field_read(f, a, u)) {
+      continue;
+    }
+    let from = block_of_use(f, a, at, u);
+    if (from == bi) {
+      return true;
+    }
+    if (paths.before.len() == 0) {
+      paths = joined_with(f, at, bi);
+    }
+    if (paths.before[from] || paths.after[from]) {
+      return true;
     }
   }
   return false;
@@ -3196,7 +3279,7 @@ pub function occurrences(xs: i32[], v: i32): i32 {
   return n;
 }
 
-function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
+function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], payloads: boolean[], defs: ssa.SInst[], bi: i32, pos: i32, s: Step): Step {
   let ins = f.graph.blocks[bi].insts[pos];
   if (ins.kind_tag != ssasem.call()) {
     return s;
@@ -3207,6 +3290,9 @@ function steals(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], defs: ssa.
     let v = out[i].value;
     if (out[i].mode == retain_unit() && defs[v].kind_tag == ssasem.record_get() && !owned[v] && occurrences(ins.args, v) == 1) {
       let root = projection_root(f, a, owned, defs, bi, pos, v);
+      if (root < 0) {
+        root = taken_record_root(f, a, payloads, defs, bi, pos, v);
+      }
       if (root >= 0 && owned[root]) {
         out = out.with(i, Supply { ...out[i], mode: steal_unit() });
       }
@@ -3453,8 +3539,8 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
             }
           }
           let supplies = sup.at(bi, pos);
-          steps = steps.append(steals(f, analysis, owned, defs, bi, pos, hands(f, analysis, owned, defs, bi, pos, choose_ids(step(b.id, pos, -1), supplies, dead, owned, ids, lent_owners(ins, supplies, analysis.dependencies, owned, ids)))));
-          let root = field_grow_root(f, analysis, owned, defs, bi, pos);
+          steps = steps.append(steals(f, analysis, owned, units.payloads, defs, bi, pos, hands(f, analysis, owned, defs, bi, pos, choose_ids(step(b.id, pos, -1), supplies, dead, owned, ids, lent_owners(ins, supplies, analysis.dependencies, owned, ids)))));
+          let root = field_grow_root(f, analysis, owned, units.payloads, defs, bi, pos);
           let top = if (root < 0) { nested_grow_top(f, analysis, owned, defs, bi, pos) } else { -1 };
           if (top >= 0) {
             root = defs[ins.args[0]].args[0];

@@ -845,6 +845,7 @@ func selfHostStdTestCases(t *testing.T, tls bool) []selfHostStdTestCase {
 		{"css_values", langSrcAbs(t, "tests/stdlib/css_values_test.fern"), ""},
 		{"css_style", langSrcAbs(t, "tests/stdlib/css_style_test.fern"), ""},
 		{"epub_flow", langSrcAbs(t, "tests/stdlib/epub_flow_test.fern"), ""},
+		{"epub_page", langSrcAbs(t, "tests/stdlib/epub_page_test.fern"), ""},
 		{"csv", langSrcAbs(t, "tests/stdlib/csv_test.fern"), ""},
 		{"int", langSrcAbs(t, "tests/stdlib/int_test.fern"), ""},
 		{"i32", langSrcAbs(t, "tests/stdlib/i32_test.fern"), ""},

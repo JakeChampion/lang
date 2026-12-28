@@ -353,6 +353,12 @@ func typesetFault(in []byte, summary string) string {
 	if !found {
 		return fmt.Sprintf("the text has %d bytes and the place %d", len(text), place)
 	}
+	// The harness also lays out the text with boxes, spaces after the
+	// characters and parts in which no line ends.
+	rest, found = strings.CutSuffix(rest, " objects-holds")
+	if !found {
+		return "the text with boxes and parts in which no line ends has lines that are not in order, a line that starts in such a part, or a line that is lower than its box"
+	}
 	// The harness lays out the text with Hebrew letters, and each text as
 	// a paragraph from right to left.
 	rest, found = strings.CutSuffix(rest, " hebrew-same")

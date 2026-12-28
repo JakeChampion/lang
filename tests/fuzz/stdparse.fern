@@ -7,6 +7,7 @@ import "std/classfile";
 import "std/cpio";
 import "std/css";
 import "std/epub/flow";
+import "std/epub/page";
 import "std/csv";
 import "std/deflate";
 import "std/dns";
@@ -55,6 +56,7 @@ import "std/xml";
 import "std/xz";
 import "std/zip";
 import "std/zstd";
+import "../stdlib/page_checks";
 import "../stdlib/typeset_vectors";
 
 // Feeds a file to one network-facing parser of the standard library: the
@@ -1768,7 +1770,8 @@ function flow_blocks_hold(f: flow.Flow): boolean {
   let next = 0;
   for b in f.blocks {
     let lengths = b.above + b.left + b.right + b.indent;
-    if (b.from != next || b.to < b.from || b.to > f.runs.len() || b.picture >= f.pictures.len() || lengths - lengths != 0.0) {
+    let places = b.picture < f.pictures.len() && b.style >= 0 && b.style < f.styles.len();
+    if (b.from != next || b.to < b.from || b.to > f.runs.len() || !places || lengths - lengths != 0.0) {
       return false;
     }
     next = b.to;
@@ -1781,19 +1784,24 @@ function flow_blocks_hold(f: flow.Flow): boolean {
   return next == f.runs.len() && f.below - f.below == 0.0 && f.ids.len() == f.places.len();
 }
 
+// The place of the first byte of 0 of `raw` at `from` or after it, or the
+// length of `raw`.
+function sheet_end(raw: u8[], from: i32): i32 {
+  for i in from..raw.len() {
+    if (raw[i] == 0u8) {
+      return i;
+    }
+  }
+  return raw.len();
+}
+
 // The count of the blocks and of the runs of the flow of a document, and
 // a checksum of its text. The bytes before the first byte of 0 are the
 // style sheet of the document, and the bytes after it are the document.
 // "holds" tells that the runs and the blocks are in order, and that a
 // column of a different width gives the same text.
 function flow_summary(raw: u8[]): string {
-  let cut = raw.len();
-  for i in 0..raw.len() {
-    if (raw[i] == 0u8) {
-      cut = i;
-      break;
-    }
-  }
+  let cut = sheet_end(raw, 0);
   let Ok(d) = xml.parse_bytes(raw[(cut + 1).min(raw.len()):raw.len()]) else {
     return "flow refused";
   };
@@ -1926,7 +1934,7 @@ function paragraph_item(own it: paragraph.Items, k: i32, v: i32): paragraph.Item
 // input.
 function paragraph_options(bits: i32): paragraph.Options {
   let tolerances = [200, 100, 1000, 10000];
-  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 } };
+  return paragraph.Options { pretolerance: if ((bits & 1) != 0) { -1 } else { 100 }, tolerance: tolerances[bits >> 2 & 3], line_penalty: if ((bits & 64) != 0) { 50 } else { 10 }, double_hyphen: 10000, final_hyphen: 5000, adjacent: if ((bits & 32) != 0) { 0 } else { 10000 }, emergency_stretch: if ((bits & 2) != 0) { 6 } else { 0 }, active: 0 };
 }
 
 // The first byte of an input is the width of a line, and the second byte
@@ -2067,11 +2075,101 @@ function typeset_directions(t: typeset.Text, faces: typeset.Face[], o: typeset.O
   return if (a == b) { "same" } else { "differs" };
 }
 
+// The text of an input in parts. A byte whose two high bits are set
+// changes what comes next and gives no character. Its two low bits select
+// a box, a space after each character, the start of the parts in which no
+// line ends, or their end. `wholes` gets the bounds of those parts.
+struct TypesetMixed { text: typeset.Text, wholes: i32[] }
+
+function typeset_mixed(raw: u8[]): TypesetMixed {
+  let picks = TYPESET_PICKS.as_bytes();
+  let t = typeset.text();
+  let wholes: i32[] = [];
+  let part = __alloc_u8(0);
+  let on = false;
+  for i in 1..raw.len() + 1 {
+    if (i < raw.len() && (raw[i] as i32 & 0xc0) != 0xc0) {
+      let v = raw[i] as i32 & 63;
+      part = if (v == 63) { part.append(0xc2u8).append(0xadu8) } else { part.append(picks[v]) };
+      continue;
+    }
+    let from = t.text.len();
+    t = t.add(text_of(part), 0);
+    part = __alloc_u8(0);
+    if (on && t.text.len() > from) {
+      wholes = wholes.append(from).append(t.text.len());
+    }
+    if (i == raw.len()) {
+      break;
+    }
+    let pick = raw[i] as i32 & 3;
+    if (pick == 0) {
+      t = t.add_box(0, 100 * (raw[i] as i32 >> 2 & 15), 3000, 100);
+    } else if (pick == 1) {
+      t = t.spaced(60 * ((raw[i] as i32 >> 2 & 3) - 1));
+    } else {
+      on = pick == 2;
+      t = t.joined(on);
+    }
+  }
+  return TypesetMixed { text: t, wholes: wholes };
+}
+
+// `true` when the line `l` starts in one of the parts with the bounds
+// `wholes`, after a character that does not end a line.
+function typeset_splits(text: string, wholes: i32[], l: typeset.Line): boolean {
+  for k in 0..wholes.len() / 2 {
+    if (l.from > wholes[2 * k] && l.from < wholes[2 * k + 1]) {
+      return text.as_bytes()[l.from - 1] != 10u8;
+    }
+  }
+  return false;
+}
+
+// The count of the boxes of the glyphs `g` of the line `l`, or -1 when a
+// glyph is not in the text of the line.
+function typeset_boxes(g: typeset.Glyphs, l: typeset.Line): i32 {
+  let boxes = 0;
+  for k in 0..g.glyphs.len() {
+    boxes += if (g.glyphs[k] < 0) { 1 } else { 0 };
+    if (g.offsets[k] < l.from || g.offsets[k] > l.to) {
+      return -1;
+    }
+  }
+  return boxes;
+}
+
+// `holds` when the lines of a text with boxes, spaces after the
+// characters and parts in which no line ends are in the order of the
+// text. No line starts in a part in which no line ends, unless a line
+// feed is before it. A line with a box is as high as the box, and each
+// glyph is in its line.
+function typeset_objects(raw: u8[], faces: typeset.Face[], o: typeset.Options, width: i32): string {
+  let m = typeset_mixed(raw);
+  let p = typeset.prepare(m.text, faces, o);
+  let before = 0;
+  for l in p.lines([width]) {
+    let boxes = typeset_boxes(p.glyphs(l), l);
+    if (boxes < 0) {
+      return "strays";
+    }
+    if (l.from < before || l.to < l.from || l.to > p.text.text.len() || boxes > 0 && l.ascent < 3000) {
+      return "broken";
+    }
+    if (typeset_splits(p.text.text, m.wholes, l)) {
+      return "splits";
+    }
+    before = l.to;
+  }
+  return "holds";
+}
+
 // The first byte gives the width of the lines and the options, and each
 // other byte gives a character of `TYPESET_PICKS`. The summary has the
 // bounds, the width and the count of the glyphs of each line. Then it has
 // the result of typeset_directions for that text, and for the text with
-// Hebrew letters, in which each script has its face.
+// Hebrew letters, in which each script has its face. Last, it has the
+// result of typeset_objects.
 function typeset_summary(raw: u8[]): string {
   if (raw.len() == 0) {
     return "typeset none";
@@ -2090,13 +2188,50 @@ function typeset_summary(raw: u8[]): string {
   let faces = [typeset.face(font, "latn", 1000 * scale), typeset.face(font, "hebr", 1000 * scale)];
   let p = typeset.prepare(typeset.text().add(text, 0), faces, o);
   let mixed = typeset.text().add_scripts(typeset_text(raw, true), faces, 0);
-  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width);
+  return "typeset " + text.len().to_string() + " " + width.to_string() + typeset_lines(p, width, false) + " rtl-" + typeset_directions(typeset.text().add(text, 0), faces, o, width) + " hebrew-" + typeset_directions(mixed, faces, o, width) + " objects-" + typeset_objects(raw, faces, o, width);
+}
+
+// All that a program reads of `s`, the counts of its pages and of its rows,
+// and whether it obeys the rules. A program keeps one result of `shape`,
+// and thus `s` is not there for the second shaping of page_summary.
+@noinline
+function page_first(s: page.Shaped): (string, string, boolean) {
+  let p = s.pages();
+  return (page_checks.everything(s), p.count().to_string() + " rows " + p.block.len().to_string(), page_checks.wrong(s) == "");
+}
+
+// The count of the pages and of the rows of the pages of a document, and a
+// checksum of all that a program reads of them. The first byte gives the
+// width of the page, and the second byte gives its height. The bytes after
+// them are those of the `flow` reader. "holds" tells that the pages obey
+// the rules of tests/stdlib/page_checks.fern, and that `shape_again` from
+// a page of a different size gives the result of `shape`.
+function page_summary(raw: u8[]): string {
+  if (raw.len() < 2) {
+    return "page none";
+  }
+  let width = (raw[0] as i32 * 4 + 4) as f64;
+  let height = (raw[1] as i32 * 4 + 4) as f64;
+  let cut = sheet_end(raw, 2);
+  let Ok(d) = xml.parse_bytes(raw[(cut + 1).min(raw.len()):raw.len()]) else {
+    return "page refused";
+  };
+  let st = css.styler(css.screen(width, height)).add(flow.sheet(), css.Agent).add(css.parse_bytes(raw[2:cut]), css.Author);
+  let styles = st.style(d);
+  let fonts = page_checks.fonts();
+  let f = flow.flow(d, styles, flow.options(width));
+  let wide = flow.flow(d, styles, flow.options(400.0));
+  let (all, counts, right) = page_first(page.shape(f, fonts, [], page.layout(width, height)));
+  let other = page.shape(wide, fonts, [], page.layout(400.0, 600.0));
+  let again = page.shape_again(other, f, fonts, [], page.layout(width, height));
+  let holds = right && page_checks.everything(again) == all;
+  return "page ok " + counts + " crc " + crc32.of(all.as_bytes()).to_string() + (if (holds) { " holds" } else { " broken" });
 }
 
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|flow|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2267,6 +2402,10 @@ function main(): i32 {
   }
   if (av[1] == "flow") {
     print(flow_summary(raw));
+    return 0;
+  }
+  if (av[1] == "page") {
+    print(page_summary(raw));
     return 0;
   }
   if (av[1] == "url") {

@@ -610,9 +610,8 @@ function hebrew_form(a: i32, b: i32): i32 {
 
 // A run of the glyphs of `cs` in the font `f`, with the masks `masks` and
 // the properties of the characters. The shaper value of each glyph holds
-// its character from the bit CP_SHIFT.
-function run_of_chars(f: truetype.Font, cs: Chars, masks: i32[], vars: i32[]): truetype.Run {
-  let marks = if (f.has_glyph_classes()) { [] } else { nonspacing_marks() };
+// its character from the bit CP_SHIFT. `marks` is that of the shaper.
+function run_of_chars(f: truetype.Font, cs: Chars, masks: i32[], vars: i32[], marks: i32[]): truetype.Run {
   let glyphs = __alloc_i32(cs.cps.len());
   let props = __alloc_i32(cs.cps.len());
   let needs_vars = vars.len() == 0;
@@ -1412,7 +1411,8 @@ enum Kind { Default, Khmer, Hangul, Myanmar, Universal, Indic(IndicRules) }
 // it. `gsub` is the script of the GSUB lookups. `stages` are the stages of
 // GSUB in the order of the shaper, and `positioning` is the stage of GPOS.
 // `fallback` is the stage of the Arabic fallback in the font `forms`, or
-// has no lookups.
+// has no lookups. `marks` has the ranges of the general category Mn for a
+// font with no glyph classes.
 pub struct Shaper {
   font: truetype.Font,
   script: string,
@@ -1423,6 +1423,7 @@ pub struct Shaper {
   placing: Placing,
   forms: truetype.Font,
   fallback: Stage,
+  marks: i32[],
 }
 
 // The glyphs of `text` in the font `f`, for the script `script`, an
@@ -1451,7 +1452,7 @@ function shaper_of(font: truetype.Font, script: string, prepare: boolean): Shape
   let none = Stage { lookups: [], masks: [], opts: [], prepared: [] };
   let placing = placing_of(f, kind, script, gpos);
   let positioning = if (placing.gpos) { stage_lookups(f, gpos, position_features(), true, prepare) } else { none };
-  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none };
+  let shaper = Shaper { font: f, script: script, kind: kind, gsub: gsub, stages: stages, positioning: positioning, placing: placing, forms: f, fallback: none, marks: if (f.has_glyph_classes()) { [] } else { nonspacing_marks() } };
   return if (script == "arab") { with_arabic_fallback(shaper, prepare) } else { shaper };
 }
 
@@ -1541,7 +1542,7 @@ function default_shaped(shaper: Shaper, text: string): truetype.Run {
   let arabic = script == "arab";
   let n = Normalizer { script: script, indic: false, forms: script == "hebr" && !f.has_feature(script, "mark"), splits_all: false, marks_stay: false, none: false };
   let cs = normalized(f, preprocessed(f, characters(text), script, shaper.placing.rtl), n);
-  let r = run_of_chars(f, cs, masks_of(cs, arabic), []);
+  let r = run_of_chars(f, cs, masks_of(cs, arabic), [], shaper.marks);
   for k in 0..shaper.stages.len() {
     r = staged(shaper, r, k);
     if (arabic && k == RLIG_STAGE) {
@@ -2187,7 +2188,7 @@ function indic_shaped(shaper: Shaper, p: IndicRules, text: string): truetype.Run
   for c in cs.cps {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
   }
-  let r = with_syllables(started(shaper, run_of_chars(f, cs, cs.masks, vars)), "indic");
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, cs.masks, vars, shaper.marks)), "indic");
   r = staged(shaper, r, 2);
   r = run_of_glyphs(r, initially_reordered(f, p, glyphs_of(r)));
   let last = shaper.stages.len() - 1;
@@ -3283,7 +3284,7 @@ function khmer_shaped(shaper: Shaper, text: string): truetype.Run {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
     masks = masks.append(GLOBAL);
   }
-  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars)), "khmer");
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars, shaper.marks)), "khmer");
   r = run_of_glyphs(r, khmer_reordered(f, glyphs_of(r)));
   return placed(shaper, staged(shaper, without_syllables(staged(shaper, r, 2)), 3));
 }
@@ -3508,7 +3509,7 @@ function myanmar_shaped(shaper: Shaper, text: string): truetype.Run {
     vars = vars.append(indic.properties(c as i32) | c as i32 << CP_SHIFT);
     masks = masks.append(GLOBAL);
   }
-  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars)), "myanmar");
+  let r = with_syllables(started(shaper, run_of_chars(f, cs, masks, vars, shaper.marks)), "myanmar");
   r = staged(shaper, r, 2);
   r = run_of_glyphs(r, myanmar_reordered(f, glyphs_of(r)));
   let last = shaper.stages.len() - 1;
@@ -3844,7 +3845,7 @@ function use_shaped(shaper: Shaper, text: string): truetype.Run {
     vars = vars.append(universal.category(c as i32) | c as i32 << CP_SHIFT);
   }
   let masks = if (joining) { use_joining_masks(cs, script) } else { cs.masks };
-  let r = started(shaper, run_of_chars(f, cs, masks, vars));
+  let r = started(shaper, run_of_chars(f, cs, masks, vars, shaper.marks));
   r = use_masked(f, with_use_syllables(r), shaper.gsub, joining);
   r = use_substituted(shaper, r);
   r = run_of_glyphs(r, use_reordered(f, glyphs_of(r)));
@@ -4318,7 +4319,7 @@ function hangul_shaped(shaper: Shaper, text: string): truetype.Run {
   for i in 0..cs.cps.len() {
     masks = masks.append(cs.masks[i] | (if (is_jamo(cs.cps[i] as i32)) { 0 } else { CALT }));
   }
-  return placed(shaper, started(shaper, run_of_chars(f, cs, masks, [])));
+  return placed(shaper, started(shaper, run_of_chars(f, cs, masks, [], shaper.marks)));
 }
 
 // The features of each stage of the Hangul shaper. The jamo take their
@@ -4512,8 +4513,9 @@ const ZERO_LATE: i32 = 2;
 // HarfBuzz gives them. With `gpos`, the GPOS lookups apply, and with `kern`
 // the kern table. `zeroing` tells when the marks lose their advance, and
 // with `shift` they also move back by it. With `bases`, the marks go on
-// their bases by the boxes of the glyphs. `rtl` is the direction of the run.
-struct Placing { gpos: boolean, kern: boolean, zeroing: i32, shift: boolean, bases: boolean, rtl: boolean }
+// their bases by the boxes of the glyphs, and `marks` has the ranges of Mn.
+// `rtl` is the direction of the run.
+struct Placing { gpos: boolean, kern: boolean, zeroing: i32, shift: boolean, bases: boolean, rtl: boolean, marks: i32[] }
 
 // The positioning of `shaper` for `script` in the font `f`, with the GPOS
 // lookups of the script `gpos`. Only the default shaper and the Hangul
@@ -4526,7 +4528,7 @@ function placing_of(f: truetype.Font, kind: Kind, script: string, gpos: string):
   let kern = fallback && f.has_kern_table() && !(positioned && f.has_position_feature(gpos, "kern"));
   let adjust = !positioned && !(kern && f.has_cross_kern());
   let rtl = rtl(script);
-  return Placing { gpos: positioned, kern: kern, zeroing: if (kern && f.has_kern_machine()) { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl };
+  return Placing { gpos: positioned, kern: kern, zeroing: if (kern && f.has_kern_machine()) { ZERO_NONE } else { zero }, shift: adjust && !rtl, bases: adjust && fallback, rtl: rtl, marks: if (adjust && fallback) { nonspacing_marks() } else { [] } };
 }
 
 // Whether the GPOS table of `f` applies to `script`. In Hebrew, it applies
@@ -4557,7 +4559,7 @@ function placed(shaper: Shaper, r0: truetype.Run): truetype.Run {
   r = if (p.gpos) { apply_lookups(f, r, shaper.positioning, true) } else { r };
   r = if (p.kern) { f.with_kern_table(r) } else { r };
   r = finished(if (p.zeroing == ZERO_LATE) { marks_zeroed(f, r, p.shift) } else { r });
-  return hidden(f, if (p.bases) { fallback_placed(f, r, p.shift) } else { r });
+  return hidden(f, if (p.bases) { fallback_placed(f, r, p.shift, p.marks) } else { r });
 }
 
 // `r` with no advance and no offset for each default ignorable glyph, and
@@ -4685,9 +4687,8 @@ function is_mark_at(r: truetype.Run, i: i32, mn: i32[]): boolean {
 
 // `r` with the marks placed on their bases by the boxes of the ink of the
 // glyphs, as the fallback positioning of HarfBuzz places them. `shift` is
-// that of `marks_zeroed`.
-function fallback_placed(f: truetype.Font, r: truetype.Run, shift: boolean): truetype.Run {
-  let mn = nonspacing_marks();
+// that of `marks_zeroed`, and `mn` has the ranges of Mn.
+function fallback_placed(f: truetype.Font, r: truetype.Run, shift: boolean, mn: i32[]): truetype.Run {
   let p = r.pos;
   let start = 0;
   for i in 1..r.glyphs.len() {

@@ -32,6 +32,11 @@ pub function on_configuration_changed(env: jni.Env, thiz: usize, config: usize):
   ime.configured(env, thiz, config);
 }
 
+@jni("dev.fern.imetest.Keys", "void onUpdateSelection(int, int, int, int, int, int)")
+pub function on_update_selection(env: jni.Env, thiz: usize, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): void {
+  ime.selected(env, thiz, was_start, was_end, start, end, composing_start, composing_end);
+}
+
 @jni("dev.fern.imetest.Keys", "void onDestroy()")
 pub function on_destroy(env: jni.Env, thiz: usize): void {
   ime.destroyed(env, thiz);

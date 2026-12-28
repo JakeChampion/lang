@@ -670,12 +670,108 @@ func TestSelfHostStdFlowCost(t *testing.T) {
 	}
 }
 
-// TestSelfHostStdFileReaderSeeds runs each seed of the nine readers, and each
+// pageSeeds gives inputs of std/epub/page: a byte for the width of the page,
+// a byte for its height, and an input of std/epub/flow.
+func pageSeeds(t testing.TB) [][]byte {
+	var seeds [][]byte
+	sizes := [][2]byte{{99, 149}, {0, 0}, {12, 9}, {255, 255}, {3, 200}}
+	for i, s := range flowSeeds(t) {
+		size := sizes[i%len(sizes)]
+		seeds = append(seeds, append([]byte{size[0], size[1]}, s...))
+	}
+	for _, s := range [][2]string{
+		{"p{text-align:justify;hyphens:auto;widows:3;orphans:3} h2{break-before:right}", "<h2>One</h2><p>" + strings.Repeat("some words of a line ", 30) + "</p><h2>Two</h2><p>x</p>"},
+		{"p{direction:rtl;text-indent:2em} b{font-family:rich;font-size:30px;vertical-align:super}", "<p>abc <b>def</b> \u05d0\u05d1\u05d2 ghi\u00adjkl <img src='a' width='30' height='40'/> mno</p>"},
+		{"li{break-inside:avoid;line-height:3} ol{padding-left:90%}", "<ol><li>a b c d e f</li><li><p>g</p><p>h</p></li></ol><hr/><img src='b' width='1000' height='5000'/>"},
+	} {
+		seeds = append(seeds, []byte("\x09\x07"+s[0]+"\x00"+flowPage(s[1])))
+	}
+	return append(seeds, []byte{}, []byte{7}, []byte{7, 7}, []byte{7, 7, 0})
+}
+
+// pageHolds requires that the rows of the pages are in order and on their
+// pages, that each glyph has a face and a run that are there, that the place
+// of each page is on that page, and that a second shaping gives the result of
+// a first one.
+func pageHolds(r readerRun) string {
+	if strings.HasSuffix(r.summary, " broken") {
+		return fmt.Sprintf("page reads %d bytes, and the pages do not hold: %s\ninput: %q", len(r.input), r.summary, r.input)
+	}
+	return ""
+}
+
+// FuzzSelfHostStdPage feeds hostile documents, style sheets and sizes of the
+// page to std/epub/page.
+func FuzzSelfHostStdPage(f *testing.F) {
+	fuzzReaderTarget(f)
+}
+
+// TestSelfHostStdPageCost runs std/epub/page on documents that are made to
+// cost much. Each document has 100000 texts or blocks, and its page is 400 by
+// 600 CSS pixels unless the case gives a size. A run must give pages that hold inside
+// the budgets of a fuzz run. A case gives the count of the pages or of the
+// rows when the parts of the document give it, and -1 when the fonts give it.
+func TestSelfHostStdPageCost(t *testing.T) {
+	bin := fuzzStdParse(t)
+	const n = 100000
+	const size = "\x63\x95"
+	const picture = "<img src='a' width='3' height='3'/>"
+	many := func(part string) string { return strings.Repeat(part, n) }
+	numbered := func(format string) string {
+		var b strings.Builder
+		for i := 0; i < n; i++ {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+	for _, c := range []struct {
+		name, size, sheet, body string
+		pages, rows             int
+	}{
+		{"paragraphs", size, "", many("<p>a</p>"), -1, n},
+		{"words of a justified text with small letters", size, "p{text-align:justify;font-size:0.1px}", "<p>" + many("a ") + "</p>", 1, -1},
+		{"runs of one block", size, "", "<p>" + many("<b>a</b> ") + "</p>", -1, -1},
+		{"a font for each run", size, ".r{font-family:rich}", "<p>" + many("a <span class='r'>b</span> ") + "</p>", -1, -1},
+		{"a style for each run", size, "", "<p>" + numbered("<span style='letter-spacing:%dpx'>a</span> ") + "</p>", -1, -1},
+		{"changes of the direction", size, "", "<p>" + many("a \u05d0 ") + "</p>", -1, -1},
+		{"text above the baseline", size, "", "<p>" + many("<sup>a</sup> ") + "</p>", -1, -1},
+		{"pictures in a line", size, "", "<p>" + many(picture+" ") + "</p>", -1, -1},
+		{"pictures with no space between them", size, "", "<p>" + many(picture) + "</p>", -1, -1},
+		{"pictures that are blocks", size, "img{display:block}", many(picture), -1, n},
+		{"rules", size, "", many("<hr/>"), -1, n},
+		// A list item has two texts: its marker and its content.
+		{"list items", size, "", "<ol>" + strings.Repeat("<li>a</li>", n/2) + "</ol>", -1, n / 2},
+		{"soft hyphens", size, "", "<p>" + many("a\u00ad") + "</p>", -1, -1},
+		{"one word", size, "", "<p>" + many("a") + "</p>", 1, 1},
+		{"line breaks", size, "", "<p>" + many("a<br/>") + "</p>", -1, n},
+		{"a page for each block", size, "p{break-before:page}", many("<p>a</p>"), n, n},
+		{"a right page for each block", size, "p{break-before:right}", many("<p>a</p>"), 2*n - 1, n},
+		{"blocks to keep with the block before", size, "p{break-before:avoid}", many("<p>a</p>"), -1, n},
+		{"blocks to keep on one page", size, "div{break-inside:avoid}", "<div>" + many("<p>a</p>") + "</div>", -1, n},
+		{"lines to keep on one page", size, "p{orphans:99999;widows:99999}", "<p>" + many("a ") + "</p>", -1, -1},
+		{"a page for each word", "\x00\x00", "", "<p>" + many("a ") + "</p>", n, n},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			summary := runStdReader(t, bin, "page", []byte(c.size+c.sheet+"\x00"+flowPage(c.body)))
+			var pages, rows int
+			var crc uint32
+			var state string
+			if _, err := fmt.Sscanf(summary, "page ok %d rows %d crc %d %s", &pages, &rows, &crc, &state); err != nil || state != "holds" {
+				t.Fatalf("the summary is %q", summary)
+			}
+			if rows == 0 || c.pages >= 0 && pages != c.pages || c.rows >= 0 && rows != c.rows {
+				t.Errorf("the document has %d pages and %d rows, and the summary is %q", c.pages, c.rows, summary)
+			}
+		})
+	}
+}
+
+// TestSelfHostStdFileReaderSeeds runs each seed of the ten readers, and each
 // whole font of the tree, in a plain test run. A seed must give a summary
 // with exit 0 inside the budgets of a fuzz run.
 func TestSelfHostStdFileReaderSeeds(t *testing.T) {
 	bin := fuzzStdParse(t)
-	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow"} {
+	for _, target := range []string{"FuzzSelfHostStdCpio", "FuzzSelfHostStdClassFile", "FuzzSelfHostStdFdt", "FuzzSelfHostStdTrueType", "FuzzSelfHostStdTZif", "FuzzSelfHostStdCSV", "FuzzSelfHostStdXML", "FuzzSelfHostStdCSS", "FuzzSelfHostStdFlow", "FuzzSelfHostStdPage"} {
 		r := readerTargetOf(t, target)
 		t.Run(r.reader, func(t *testing.T) {
 			accepted := 0

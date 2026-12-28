@@ -13,6 +13,7 @@ The app declares two @jni classes. The first one extends `android.inputmethodser
 | `void onFinishInputView(boolean)` | `finished` |
 | `boolean handleMessage(android.os.Message)` | `message` |
 | `void onConfigurationChanged(android.content.res.Configuration)` | `configured` |
+| `void onUpdateSelection(int, int, int, int, int, int)` | `selected` |
 | `void onDestroy()` | `destroyed` |
 
 The second class is the view of the keys. It extends `android.view.SurfaceView`, and it takes a context in its constructor:
@@ -38,6 +39,8 @@ A system bar can cover the bottom of the window of an input method. Then the vie
 
 `Started` comes when Android shows the keys for an editor. Its `Editor` has the `inputType` and the `imeOptions` of the `EditorInfo`. `Finished` comes when the keys go.
 
+`Selected` comes when the selection of the editor changes. It has the start and the end of the new selection, in UTF-16 code units from the start of the text. The two numbers are equal when the editor has a cursor and no selected text. The event also comes for a change that the input method made, such as a `commit`. A service that does not declare `onUpdateSelection` gets no such event.
+
 The loop changes the text of the editor with the functions of this list. Each one sends a command to the main thread through `std/android/handler`, because an input method calls its `InputConnection` there. The main thread runs the commands in their order.
 
 - `commit` puts text at the cursor. The text replaces the composing text, when the editor has one.
@@ -58,7 +61,7 @@ The loop changes the text of the editor with the functions of this list. Each on
 
 ## Contracts
 
-`input_view`, `started`, `finished`, `configured`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `configured`, `message`, `measured` and `insets` waits until the step of the loop returns.
+`input_view`, `started`, `finished`, `selected`, `configured`, `destroyed`, `message` and the functions of the view run on the main thread, in the native methods of the app. Each of them but `configured`, `message`, `measured` and `insets` waits until the step of the loop returns.
 
 `Acted` needs the class of `std/android/ime/access`, which has its contracts.
 
@@ -70,13 +73,13 @@ Call `commit`, `compose`, `finish`, `delete`, `erase`, `key`, `tap`, `sound`, `r
 
 `delete` takes at most 32767 characters on each side.
 
-The editor changes its text for `commit`, `compose`, `finish`, `delete` and `erase` before it answers a later `ask_before`. It handles the key of `key` at a later time. Thus an `ask_before` after `key` can give the text from before the key. A keyboard does not use `key` to change a text that it reads.
+The editor changes its text for `commit`, `compose`, `finish`, `delete` and `erase` before it answers a later `ask_before`. It handles the key of `key` at a later time. Thus an `ask_before` after `key` can give the text from before the key. A keyboard does not use `key` to change a text that it reads. When a key moves the cursor, the `Selected` event tells that the editor handled it.
 
 `erase` removes one grapheme cluster of Unicode, of at most 64 UTF-16 code units. When the editor gives no text before the cursor, `erase` sends it the Delete key. Thus an editor with no text, such as a terminal, gets the key. An editor with the cursor at the start of its text also gets it.
 
 An event from `posted` holds memory until `release` frees it, or until `event` takes a `Before` event. Call `release` one time for each other event, after the step that gets it returns.
 
-The kinds 73 to 81 and the kind -1 of `Posted` events belong to this module.
+The kinds 73 to 81, the kind 84 and the kind -1 of `Posted` events belong to this module.
 
 ## Module assembly
 
@@ -118,7 +121,7 @@ import "std/unicode";
 
 ### `events`
 
-The argument of `Started`, of the surface events and of `Touched` is the address of a `Note`. The main thread makes the note, and frees it after the step of the loop returns. The argument of `Before` is a buffer of `android.text_buffer`.
+The argument of `Started`, of the surface events, of `Touched` and of `Selected` is the address of a `Note`. The main thread makes the note, and frees it after the step of the loop returns. The argument of `Before` is a buffer of `android.text_buffer`.
 
 ```fern
 <<events>>=
@@ -141,6 +144,8 @@ const DESTROYED: i32 = 80;
 const INSET: i32 = 81;
 
 const ACTED: i32 = -1;
+
+const SELECTED: i32 = 84;
 
 // The editor that the keys are for. `input_type` is the inputType of its
 // EditorInfo and `options` is its imeOptions. `restarting` tells that the
@@ -166,7 +171,8 @@ pub function (ed: Editor) action(): i32 {
 // of the bottom part of the view that a system bar covers. `Acted` has the
 // id of an item of `std/android/ime/access` and the action of an
 // accessibility service on it, `android.ACCESS_CLICK` or
-// `android.ACCESS_LONG_CLICK`.
+// `android.ACCESS_LONG_CLICK`. `Selected` has the start and the end of the
+// selection of the editor in UTF-16 code units.
 pub enum Event {
   Started(Editor),
   Finished,
@@ -178,13 +184,15 @@ pub enum Event {
   Destroyed,
   Inset(i32),
   Acted(i32, i32),
+  Selected(i32, i32),
 }
 
 // What an event carries from the main thread to the loop. For Started,
 // `flag` tells that the input starts again, `width` is the inputType and
 // `height` is the imeOptions. For Touched, `flag` is the action, `width`
 // is the index, `height` is the number of pointers, and `points` is the
-// address of one point for each pointer.
+// address of one point for each pointer. For Selected, `width` is the
+// start and `height` is the end.
 @derive(ffi.CLayout)
 struct Note { flag: i32, width: i32, height: i32, window: usize, points: usize }
 
@@ -214,6 +222,7 @@ function packed(ev: Event): (i32, usize) {
     Destroyed => (DESTROYED, 0 as usize),
     Inset(bottom) => (INSET, bottom as usize),
     Acted(id, action) => (ACTED, id as usize << 8 | action as usize),
+    Selected(start, end) => (SELECTED, stored(note_of(0, start, end))),
   };
 }
 
@@ -232,12 +241,15 @@ function unpacked(kind: i32, n: Note): Event {
   if (kind == SURFACE_DESTROYED) {
     return SurfaceDestroyed(w);
   }
+  if (kind == SELECTED) {
+    return Selected(n.width, n.height);
+  }
   return Touched(n.flag, n.width, android.pointers_of(n.points, n.height));
 }
 
 // True for the kinds whose argument is a note.
 function noted(kind: i32): boolean {
-  return kind == STARTED || kind >= SURFACE_CREATED && kind <= TOUCHED;
+  return kind == STARTED || kind == SELECTED || kind >= SURFACE_CREATED && kind <= TOUCHED;
 }
 
 // The event of this module in the event `e` of the loop, or None. Call it
@@ -537,6 +549,12 @@ pub function started(e: jni.Env, service: usize, info: usize, restarting: u8): v
 // The onFinishInputView of the service.
 pub function finished(e: jni.Env): void {
   let sent = send(e, Finished);
+}
+
+// The onUpdateSelection of the service, with its six positions.
+pub function selected(e: jni.Env, service: usize, was_start: i32, was_end: i32, start: i32, end: i32, composing_start: i32, composing_end: i32): void {
+  call_super(e, service, "onUpdateSelection", "(IIIIII)V", [was_start as usize, was_end as usize, start as usize, end as usize, composing_start as usize, composing_end as usize]);
+  let sent = send(e, Selected(start, end));
 }
 
 // The time from the last new configuration until the window hides, and

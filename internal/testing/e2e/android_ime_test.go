@@ -32,6 +32,9 @@ pub function on_finish(e: usize): void {
 pub function on_config(e: usize, service: usize, config: usize): void {
   ime.configured(jni.Env { ptr: e }, service, config);
 }
+pub function on_select(e: usize, service: usize, start: i32, end: i32): void {
+  ime.selected(jni.Env { ptr: e }, service, 4, 4, start, end, -1, -1);
+}
 pub function on_destroy(e: usize, service: usize): void {
   ime.destroyed(jni.Env { ptr: e }, service);
 }
@@ -161,7 +164,7 @@ struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
 struct message { int32_t kind; uintptr_t arg; };
 
-static int globals, next = 5000, nnames, nstrings, views, handlers, supers, configs, waits, visibility, bar = -1, old, added, sends, hides, key_sent, taps, sounds, callbacks = 1, has_editor = 1, *windows_held;
+static int globals, next = 5000, nnames, nstrings, views, handlers, supers, configs, moves, waits, visibility, bar = -1, old, added, sends, hides, key_sent, taps, sounds, callbacks = 1, has_editor = 1, *windows_held;
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 // The text before the cursor of the editor, and its selected text or null.
 static const char *before = "Dear Sam,", *selected;
@@ -310,6 +313,11 @@ static float float_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj
 static uintptr_t object_field(uintptr_t e, uintptr_t obj, uintptr_t id) { require(obj == MESSAGE && is(id, "obj"), "the object of the message"); return sent_obj; }
 static uintptr_t new_local(uintptr_t e, uintptr_t ref) { return ref; }
 static uintptr_t nonvirtual(uintptr_t e, uintptr_t obj, uintptr_t cls, uintptr_t id, const uint64_t *args) {
+  if (is(id, "onUpdateSelection")) {
+    require(obj == SERVICE && cls == IME_CLASS && args[0] == 4 && args[1] == 4 && (int32_t)args[4] == -1 && (int32_t)args[5] == -1, "InputMethodService gets the old selection and the composing text");
+    moves += (int32_t)args[2] * 100 + (int32_t)args[3];
+    return 0;
+  }
   if (is(id, "onConfigurationChanged")) { require(obj == SERVICE && cls == IME_CLASS && args[0] == CONFIG, "InputMethodService gets the new configuration"); configs++; return 0; }
   require(obj == SERVICE && cls == IME_CLASS && is(id, "onDestroy"), "the onDestroy of InputMethodService"); supers++; return 0; }
 static uintptr_t get_long(uintptr_t e, uintptr_t cls, uintptr_t field) { require(cls == KEYS_CLASS || cls == BOARD_CLASS, "the field of a class of the app"); return cls == KEYS_CLASS ? keys_field : board_field; }
@@ -379,6 +387,7 @@ int main(int argc, char **argv) {
   void (*on_finish)(uintptr_t) = dlsym(lib, "on_finish");
   void (*on_destroy)(uintptr_t, uintptr_t) = dlsym(lib, "on_destroy");
   void (*on_config)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_config");
+  void (*on_select)(uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_select");
   int32_t (*on_message)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_message");
   void (*on_surface)(uintptr_t, uintptr_t, uintptr_t) = dlsym(lib, "on_surface");
   void (*on_size)(uintptr_t, uintptr_t, uintptr_t, int32_t, int32_t) = dlsym(lib, "on_size");
@@ -404,7 +413,7 @@ int main(int argc, char **argv) {
   int32_t (*do_resize)(uintptr_t, int32_t) = dlsym(lib, "do_resize");
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
-  require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
+  require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_select && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
           && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_erase && do_tap && do_sound && do_bar && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
@@ -482,6 +491,9 @@ int main(int argc, char **argv) {
   expect("73:f1 131073x6 w0 h0;75:f0 0x0 w10700 h1;76:f0 1080x660 w10700 h1;", "the keys start for an editor and get a surface");
   require(on_touch(e, board, MOTION) == 1, "the view takes the touch");
   expect("78:f0 0x1 w0 h1;(3/1 10050,20025 1234000000)", "a touch of one pointer");
+  on_select(e, SERVICE, 7, 9);
+  require(moves == 709, "InputMethodService gets the new selection");
+  expect("84:f0 7x9 w0 h1;", "the loop gets the new selection");
 
   // Each command goes to the Handler, and the main thread runs it.
   require(do_commit(c) == 1 && sends == 1 && sent_what == 1 && !strcmp(string_of(sent_obj), "Hello"), "commit sends its text");
@@ -604,5 +616,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_erase,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_select,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_erase,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }

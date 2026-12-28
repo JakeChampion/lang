@@ -455,9 +455,13 @@ reads (`units_of`):
 - **Steal** (`steals`): a direct call's counted slot fed by a field of a
   record this frame owns and reads no further through that field takes the
   field's unit (`steal_unit`) rather than a retained one, so the callee holds
-  the buffer's only count and grows it in place. Pinned by
-  `TestSelfHostTrmcConsumeIR*` and the `Emit { ...e, r: emit(e.r, op) }` rows
-  in `TestSelfHostSemanticAllocationCounts`.
+  the buffer's only count and grows it in place. The record can also be one
+  that the frame took out of a field of its owner (`taken_record_root`): the
+  take leaves that record with one count only when the frame is its one
+  holder. Pinned by
+  `TestSelfHostTrmcConsumeIR*`, the `Emit { ...e, r: emit(e.r, op) }` rows
+  in `TestSelfHostSemanticAllocationCounts`, and
+  `TestSelfHostStringFieldGrowsInPlace`.
 - **Sole box** (`sole_boxes`, `sole_result`): a buffer no unit but the
   frame's own ever holds, from a fresh array, a `with` whose receiver no
   borrowed parameter carries (`lent_withs`), or a fresh row, kept
@@ -529,8 +533,15 @@ reads (`units_of`):
   callee that grows a field of its parameter (`hands`). The bracket of that
   call is then gated: it retains the middle record only when the parameter
   has more than one holder, and the buffers only when the middle record has
-  (`Held.gated`, `Held.gated_records`). Pinned by
-  `TestSelfHostFieldAppendInPlace*`,
+  (`Held.gated`, `Held.gated_records`). A grow of a field tests the count of
+  its root. Thus the frame must not move, release or read the root on a path
+  through the grow. A use of the root in a block that no path joins with the
+  block of the grow does not stop the grow (`spent_in_another_block`). An
+  early return of the record is such a use. A phi reads its argument at the
+  end of the block that the argument comes from. The root of a string append
+  can be a record that the frame took out of a field of its owner
+  (`taken_record_root`). Pinned by
+  `TestSelfHostFieldAppendInPlace*`, `TestSelfHostStringFieldGrowsInPlace`,
   `TestSelfHostGrowFieldBracketReleasesRetainedX86_64`,
   `TestSelfHostLentArrayBracket`, `TestSelfHostDispatchedBracket*`,
   `TestSelfHostNestedFieldGrowKeepsTheCallersValues` and the
