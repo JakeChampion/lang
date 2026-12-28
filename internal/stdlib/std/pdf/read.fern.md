@@ -49,6 +49,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - A node whose `Count` is the number of its `Kids` has only pages below it, and `open` does not read those objects. `Document.page` reads the object of a page as a page, also when the object is not one.
 - `operation_at` reads content that has errors. An operand with an error is not an operand of the operation, and the next operand or operator starts at the byte of the error. A string, an array or a dictionary with no end stops the content.
 - An inline image is the operation `BI`. Its operands are the dictionary of the image and the bytes of the image. The bytes go to the first `EI` that has white space before it and after it.
+- `image_dict(keys)` gives the dictionary of an inline image with the long name of each short key, for example `Width` for `W`. `Document.image_data(dict, bytes, limit)` gives the bytes of the image after the filters of that dictionary, and the cost of the work.
 - `text` reads UTF-16 with a byte order mark, UTF-8 with a byte order mark, and PDFDocEncoding.
 
 ## Executable example
@@ -2994,6 +2995,44 @@ function operand_at(b: [u8], i: i32): (Option[pdf.Object], i32) {
       return (None, e.offset.max(i + 1));
     }
   }
+}
+
+// The short keys of an inline image, each before its long key.
+const IMAGE_KEYS: string[] = ["BPC", "BitsPerComponent", "CS", "ColorSpace", "D", "Decode", "DP", "DecodeParms", "F", "Filter", "H", "Height", "IM", "ImageMask", "I", "Interpolate", "W", "Width"];
+
+// The long key of the key `key` of an inline image.
+function long_key(key: string): string {
+  let k = 0;
+  while (k < IMAGE_KEYS.len()) {
+    if (IMAGE_KEYS[k] == key) {
+      return IMAGE_KEYS[k + 1];
+    }
+    k += 2;
+  }
+  return key;
+}
+
+// The dictionary of an inline image with the long name of each key.
+// `keys` is the first operand of the operation `BI`.
+pub function image_dict(keys: pdf.Object): pdf.Object {
+  let out: pdf.Entry[] = [];
+  if let pdf.Dict(entries) = keys {
+    for e in entries {
+      out = out.append(pdf.entry(long_key(e.key), e.value));
+    }
+  }
+  return pdf.Dict(out);
+}
+
+// The bytes `bytes` of an inline image after the filters of `dict`, with
+// `limit` bytes of output at most, and the cost of the work. `dict` is a
+// result of `image_dict`.
+pub function (d: Document) image_data(dict: pdf.Object, bytes: [u8], limit: i32): (Result[Data, ReadError], i64) {
+  let entries: pdf.Entry[] = [];
+  if let pdf.Dict(given) = dict {
+    entries = given;
+  }
+  return d.decoded(entries, bytes, 0, limit);
 }
 
 // The operation at or after `at`, or `None` when no operator is there.
