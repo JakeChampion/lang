@@ -931,6 +931,46 @@ function phi_ownership(f: ssasem.Func, owned: boolean[], defs: ssa.SInst[], cons
   return out;
 }
 
+// The lent phis that a take leaves without a holder. A lent phi reads a part
+// that a held value keeps alive. A take moves the part out of that value, so
+// the phi must then own a unit. A phi that a robbed phi enters is robbed too.
+function robbed_joins(f: ssasem.Func, defs: ssa.SInst[], owned: boolean[], units: Units): i32[] {
+  let out: i32[] = [];
+  let robbed = __alloc_bool(f.graph.nvals);
+  let grown = true;
+  while (grown) {
+    grown = false;
+    for b in f.graph.blocks {
+      for ins in b.insts {
+        if (ins.kind_tag != ssa.PHI || owned[ins.result] || robbed[ins.result] || !ssasem.counted(f, f.values[ins.result])) {
+          continue;
+        }
+        for a in ins.args {
+          if (a >= 0 && !robbed[ins.result] && taken_on_the_way(f, defs, units, robbed, a)) {
+            robbed = robbed.with(ins.result, true);
+            out = out.append(ins.result);
+            grown = true;
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// v, or a value that v is a part of, is a take or a robbed phi.
+function taken_on_the_way(f: ssasem.Func, defs: ssa.SInst[], units: Units, robbed: boolean[], v: i32): boolean {
+  let root = lent_root(f, defs, v);
+  let at = v;
+  while (at != root) {
+    if (units.payloads[at] || units.takes[at] >= 0) {
+      return true;
+    }
+    at = defs[at].args[0];
+  }
+  return robbed[root];
+}
+
 function lent_root(f: ssasem.Func, defs: ssa.SInst[], v: i32): i32 {
   let at = v;
   while (part_read(defs[at].kind_tag) && defs[at].args.len() > 0) {
@@ -3356,6 +3396,14 @@ pub function plan_held(f: ssasem.Func, modes: i32[], semantic: ssasem.Analysis, 
   let reachable = ssadeps.reachable_in(f.graph, analysis.facts);
   let sup = supply_table(f);
   let units = units_of(f, owned, analysis, defs, sup, forced, consts);
+  let robbed = robbed_joins(f, defs, owned, units);
+  while (robbed.len() > 0) {
+    for v in robbed {
+      owned = owned.with(v, true);
+    }
+    units = units_of(f, owned, analysis, defs, sup, forced, consts);
+    robbed = robbed_joins(f, defs, owned, units);
+  }
   owned = units.owned;
   let takes = units.takes;
   analysis = units_analysis(f, analysis, units);

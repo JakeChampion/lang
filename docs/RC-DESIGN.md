@@ -289,6 +289,11 @@ of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
 
+A take moves a part out of the value that holds it, and the takes are found
+after the lent phis. So a lent phi that such a part enters has no holder. The
+plan gives that phi a unit, and finds the takes again
+(`ssaunits.robbed_joins`, `payload_of_either_variant_read_after_the_take`).
+
 A join with no held value is lent before that test (`ssaunits.phi_ownership`).
 Each value that enters it is a borrowed parameter, a string constant, a
 static box or a lent phi, or a part of one. A static box is immortal, so it
