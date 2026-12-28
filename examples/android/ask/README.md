@@ -223,6 +223,15 @@ The model does not read before the question when the phone is hot. After
 the first reading, the line with the figures shows its tokens and its
 time.
 
+The worker writes what the model read to the file `start.cache` in the
+directory of the model. The file has no turn of a conversation. The next
+start of the app loads it in less than one second and does not read the
+functions again. The file has 0.3 to 0.4 GB.
+
+The text has the date, so the model reads it again on a new day. It also
+has the name, the instructions and the facts of the person. A change of
+one of them deletes the file, and the model reads the new text.
+
 ## The conversation
 
 The page shows the turns of the conversation in the sequence of time. The
