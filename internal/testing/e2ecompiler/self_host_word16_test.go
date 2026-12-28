@@ -80,12 +80,12 @@ function main(): i32 {
 var wordAddress = map[string]map[string]string{
 	"x86-64-linux": {
 		"le16":  `movzwl 8\(%r\w+,%r\w+\), %\w+`,
-		"le32":  `movslq 8\(%r\w+,%r\w+\), %r\w+`,
+		"le32":  `movl 8\(%r\w+,%r\w+\), %\w+`,
 		"mix64": `movq 8\(%r\w+,%r\w+\), %r\w+`,
 	},
 	"arm64-linux": {
 		"le16":  `ldrh w\d+, \[x\d+, #8\]`,
-		"le32":  `ldrsw x\d+, \[x\d+, #8\]`,
+		"le32":  `ldr w\d+, \[x\d+, #8\]`,
 		"mix64": `ldr x\d+, \[x\d+, #8\]`,
 	},
 }
