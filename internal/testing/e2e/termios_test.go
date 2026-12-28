@@ -7,13 +7,14 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
-const termiosSource = `function main(): i32 {
-    match (termios_get(0)) {
+const termiosSource = `import "std/terminal";
+function main(): i32 {
+    match (terminal.attributes(0)) {
         Err(_) => { return 10; },
         Ok(t) => {
             if (t.len() != 24) { return 11; }
@@ -26,8 +27,8 @@ const termiosSource = `function main(): i32 {
                 off = off.with(i, (i + 40) as i64);
                 i = i + 1;
             }
-            match (termios_set(0, 1, off)) { Err(_) => { return 13; }, Ok(_) => {} }
-            match (termios_get(0)) {
+            match (terminal.set_attributes(0, 1, off)) { Err(_) => { return 13; }, Ok(_) => {} }
+            match (terminal.attributes(0)) {
                 Err(_) => { return 14; },
                 Ok(u) => {
                     if (u[3] != (t[3] - (8 as i64))) { return 15; }
@@ -38,13 +39,13 @@ const termiosSource = `function main(): i32 {
                     }
                 }
             }
-            match (termios_set(0, 1, t)) { Err(_) => { return 16; }, Ok(_) => {} }
-            match (termios_get(0)) {
+            match (terminal.set_attributes(0, 1, t)) { Err(_) => { return 16; }, Ok(_) => {} }
+            match (terminal.attributes(0)) {
                 Err(_) => { return 17; },
                 Ok(v) => { if (v[3] != t[3]) { return 18; } }
             }
-            match (termios_set(0, 1, [1 as i64])) { Ok(_) => { return 19; }, Err(_) => {} }
-            match (termios_set(0, 9, t)) { Ok(_) => { return 20; }, Err(_) => {} }
+            match (terminal.set_attributes(0, 1, [1 as i64])) { Ok(_) => { return 19; }, Err(_) => {} }
+            match (terminal.set_attributes(0, 9, t)) { Ok(_) => { return 20; }, Err(_) => {} }
             return 0;
         }
     }
@@ -127,9 +128,9 @@ func TestInterpTermios(t *testing.T) {
 }
 
 func TestWASMTermiosRefused(t *testing.T) {
-	prog, err := parser.Parse(termiosSource)
+	prog, _, err := modload.LoadSource(termiosSource)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)

@@ -27,6 +27,7 @@ import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
+import "std/terminal";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -4472,7 +4473,7 @@ function call_host_core(name: string, args: Value[]): Value {
     return v_void();
   }
   if (name == "isatty") {
-    return v_bool(isatty(arg_i32(args, 0)));
+    return v_bool(terminal.is_terminal(arg_i32(args, 0)));
   }
   return v_err("undefined function: " + name);
 }
@@ -4992,11 +4993,11 @@ function call_host_userid(heap: interpheap.Heap, name: string, args: Value[]): V
 function call_host_tty(heap: interpheap.Heap, name: string, args: Value[]): Value {
   let fd = arg_i32(args, 0);
   return match (name) {
-    "window_size" => win_size_result_value(window_size(fd)),
-    "set_window_size" => void_result_value(set_window_size(fd, arg_i32(args, 1), arg_i32(args, 2))),
-    "termios_get" => i64s_result_value(heap, termios_get(fd)),
-    "termios_set" => void_result_value(termios_set(fd, arg_i32(args, 1), arg_i64s(args, 2))),
-    _ => void_result_value(set_extproc(fd, arg_bool(args, 1))),
+    "window_size" => win_size_result_value(terminal.size(fd)),
+    "set_window_size" => void_result_value(terminal.set_size(fd, arg_i32(args, 1), arg_i32(args, 2))),
+    "termios_get" => i64s_result_value(heap, terminal.attributes(fd)),
+    "termios_set" => void_result_value(terminal.set_attributes(fd, arg_i32(args, 1), arg_i64s(args, 2))),
+    _ => void_result_value(terminal.set_external_processing(fd, arg_bool(args, 1))),
   };
 }
 

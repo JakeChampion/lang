@@ -4,6 +4,7 @@ import "std/i64";
 import "std/u32";
 import "std/signal";
 import "std/net";
+import "std/terminal";
 
 function kind(e: IoError): string {
   match (e) {
@@ -190,17 +191,17 @@ function main(): i32 {
     },
     Err(e) => { print(f"listen_unix: {e.errno()}"); }
   }
-  match (window_size(0)) {
+  match (terminal.size(0)) {
     Ok(_) => { print("window_size: ok"); },
     Err(e) => { print("window_size: " + kind(e)); }
   }
-  done("set_window_size", set_window_size(0, 24, 80));
-  match (termios_get(0)) {
+  done("set_window_size", terminal.set_size(0, 24, 80));
+  match (terminal.attributes(0)) {
     Ok(_) => { print("termios_get: ok"); },
     Err(e) => { print("termios_get: " + kind(e)); }
   }
-  done("termios_set", termios_set(0, 0, []));
-  done("set_extproc", set_extproc(0, true));
+  done("termios_set", terminal.set_attributes(0, 0, []));
+  done("set_extproc", terminal.set_external_processing(0, true));
   match (sysctl([1, 1])) {
     Ok(b) => { print(f"sysctl: {b.len() > 0}"); },
     Err(e) => { print("sysctl: " + kind(e)); }

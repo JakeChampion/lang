@@ -7,6 +7,7 @@ import "std/array";
 import "std/f64";
 import "std/i32";
 import "std/string";
+import "std/terminal";
 import "std/utf8";
 import "./report";
 
@@ -70,10 +71,10 @@ pub struct Live {
 // screen, as ratatui does. `total` is -n, or `duration` the time of -z.
 pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: boolean): Live {
   let saved: i64[] = [];
-  if let Ok(t) = termios_get(0) {
+  if let Ok(t) = terminal.attributes(0) {
     saved = t;
     let raw = t.with(0, t[0] & ~(ICRNL | IXON)).with(1, t[1] & ~OPOST).with(3, t[3] & ~(ECHO | ICANON | ISIG | IEXTEN));
-    let _ = termios_set(0, 0, raw);
+    let _ = terminal.set_attributes(0, 0, raw);
   }
   let _ = stdout().write("\x1b[?1049h\x1b[?25l");
   let none: i64[] = [];
@@ -85,7 +86,7 @@ pub function start(start_ns: i64, total: i64, duration: i64, fps: i32, color: bo
 pub function (l: Live) stop(): void {
   let _ = stdout().write("\x1b[?25h\x1b[?1049l");
   if (l.saved.len() > 0) {
-    let _ = termios_set(0, 0, l.saved);
+    let _ = terminal.set_attributes(0, 0, l.saved);
   }
 }
 

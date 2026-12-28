@@ -1,4 +1,5 @@
 import "std/string";
+import "std/terminal";
 import "./lib/gnu";
 import "./lib/tty";
 
@@ -51,7 +52,7 @@ pub function main(): i32 {
   }
 
   if (silent) {
-    if (isatty(0)) {
+    if (terminal.is_terminal(0)) {
       return 0;
     }
     return 1;
@@ -62,7 +63,7 @@ pub function main(): i32 {
       return 0;
     },
     None => {
-      if (isatty(0)) {
+      if (terminal.is_terminal(0)) {
         gnu.error("ttyname error");
         return 4;
       }

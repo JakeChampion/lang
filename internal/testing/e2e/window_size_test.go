@@ -16,8 +16,9 @@ const (
 	wsCols = 57
 )
 
-const windowSizeSource = `function main(): i32 {
-    match (window_size(1)) {
+const windowSizeSource = `import "std/terminal";
+function main(): i32 {
+    match (terminal.size(1)) {
         Ok(ws) => {
             if (ws.rows != (13 as i64)) { return 21; }
             if (ws.cols != (57 as i64)) { return 22; }
@@ -27,8 +28,9 @@ const windowSizeSource = `function main(): i32 {
     }
 }`
 
-const windowSizeNoTtySource = `function main(): i32 {
-    match (window_size(1)) {
+const windowSizeNoTtySource = `import "std/terminal";
+function main(): i32 {
+    match (terminal.size(1)) {
         Ok(ws) => { return 24; },
         Err(e) => { return 0; }
     }
@@ -148,8 +150,9 @@ func TestWASMWindowSizeRefused(t *testing.T) {
 	dir := t.TempDir()
 	bin := buildFernCLI(t)
 	srcPath := filepath.Join(dir, "w.fern")
-	src := `function main(): i32 {
-    match (window_size(1)) { Ok(ws) => { return 0; }, Err(e) => { return 1; } }
+	src := `import "std/terminal";
+function main(): i32 {
+    match (terminal.size(1)) { Ok(ws) => { return 0; }, Err(e) => { return 1; } }
 }
 `
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -161,7 +164,7 @@ func TestWASMWindowSizeRefused(t *testing.T) {
 	if err := emit.Run(); err == nil {
 		t.Fatalf("expected a refusal for window_size on wasm32-wasi, got success")
 	}
-	for _, want := range []string{"E066", "window_size", srcPath} {
+	for _, want := range []string{"E066", "window_size", `from module "terminal"`} {
 		if !bytes.Contains(eb.Bytes(), []byte(want)) {
 			t.Errorf("refusal missing %q:\n%s", want, eb.String())
 		}
