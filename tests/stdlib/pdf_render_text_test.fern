@@ -201,6 +201,29 @@ function test_text_masks(): test.TestOutcome {
   ]);
 }
 
+// The paint of a glyph with no clip does 4 pixels in a step. With a clip
+// it does one pixel in a step. A clip that has each pixel of the page
+// changes no pixel. Thus the two pictures of one content must be the same.
+// The glyphs have four sizes, and the page has only a part of two of them.
+function test_text_steps(): test.TestOutcome {
+  let win = font_of("text of a font with a Unicode map");
+  let content = "BT /F1 20 Tf 0.6 0 0.3 rg 1.25 2 Td (C) Tj ET BT /F1 9 Tf 0.1 0.5 0.2 rg 10.3 9.6 Td (C) Tj /F1 5 Tf (CC) Tj ET";
+  content += " BT /F1 20 Tf 0 0 1 rg 9.4 -3.2 Td (C) Tj ET BT /F1 14 Tf 1 0 0 rg -2.5 9 Td (C) Tj ET";
+  let Some(fast) = drawn(file_of(BOX, F1, content, win), 1.0, read.LIMIT) else {
+    return test.fail("no picture with no clip");
+  };
+  let Some(slow) = drawn(file_of(BOX, F1, "0 0 16 16 re W n " + content, win), 1.0, read.LIMIT) else {
+    return test.fail("no picture with a clip");
+  };
+  let levels = 0;
+  for b in fast.rgba {
+    if (b != 255u8) {
+      levels += 1;
+    }
+  }
+  return all_of([test.assert_gt(levels, 150), test.assert_eq(hex.encode(fast.rgba), hex.encode(slow.rgba))]);
+}
+
 // The picture of a page with the font of 80 glyphs and the content
 // `content`: the levels of the pixels (1, 8), (2, 8), (8, 8) and (9, 8).
 function many_inked(content: string): string {
@@ -328,6 +351,7 @@ function main(): i32 {
   r = r.it("the fonts of a page stay for the next page", test_text_known);
   r = r.it("the budget of a glyph", test_text_budget);
   r = r.it("text from the masks of its glyphs", test_text_masks);
+  r = r.it("the steps of the paint of a glyph", test_text_steps);
   r = r.it("a strike with no more room", test_text_full_strike);
   r = r.it("a strike with masks of many bytes", test_text_large_strike);
   r = r.it("a font program that stops early", test_text_cut);
