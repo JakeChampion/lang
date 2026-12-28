@@ -93,3 +93,43 @@ func TestSelfHostUniqueCheckLeavesTheLoop(t *testing.T) {
 		t.Errorf("x86-64 exited %d, want 81", got)
 	}
 }
+
+// The loop starts with no window, and the array of a window grows in it.
+const uniqueNoneLoopProg = `struct Window { bytes: i32[], at: i32 }
+
+@noinline function fill(n: i32): i32 {
+  let held: Option[Window] = None;
+  let sum = 0;
+  for i in 0..n {
+    held = match (held) {
+      None => Some(Window { bytes: [i], at: i }),
+      Some(w) => if (w.bytes.len() > 3) { None } else { Some(Window { bytes: w.bytes.append(i), at: w.at }) }
+    };
+    if let Some(w) = held {
+      sum += w.bytes.len() + w.at;
+    }
+  }
+  return sum;
+}
+
+function main(): i32 {
+  return fill(10);
+}
+`
+
+// The check before a loop reads its array, so an option that is None on entry
+// has no check (semunique.owned_entry).
+func TestSelfHostLoopFromNoneHasNoUniqueCheck(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const want = 40
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		stderr, code := cli.exitOf(t, uniqueNoneLoopProg, target, "FERN_LEAKCHECK=1", "FERN_SANITIZE=1")
+		if code != want {
+			t.Fatalf("%s: exit %d, want %d\n%s", target, code, want, stderr)
+		}
+		allocs, frees, live := parseLeakcheck(t, "none-loop", stderr)
+		if allocs != frees || live != 0 {
+			t.Errorf("%s: allocs=%d frees=%d live_bytes=%d, want a balanced census", target, allocs, frees, live)
+		}
+	}
+}

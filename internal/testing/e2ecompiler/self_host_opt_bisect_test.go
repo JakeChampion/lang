@@ -119,7 +119,7 @@ func TestSelfHostOptBisectGatesTheCleanups(t *testing.T) {
 	for _, c := range []struct{ name, pass string }{
 		{"match_arm_tuple", "fold-constants"},
 		{"match_arm_tuple", "thread"},
-		{"alloc_flat_map_get", "prune"},
+		{"alloc_flat_read_chunk", "prune"},
 	} {
 		t.Run(c.name+"/"+c.pass, func(t *testing.T) {
 			src := e2eharness.RepoPath("conformance", "cases", c.name, "main.fern")

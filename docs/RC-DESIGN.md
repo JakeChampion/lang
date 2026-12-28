@@ -288,6 +288,9 @@ value that borrows from the join. No operation takes a unit of the join or
 of a borrow of it, and no return and no other phi takes one. Then an arm
 that picks an array the frame keeps counts nothing
 (`TestSelfHostJoinOfKeptArraysBorrows`).
+The join can read a part of a held value. That part stays in the held value
+until the last read of the join. Thus no take moves it out
+(`ssaunits.joined_reads`, `TestSelfHostJoinOfPayloadsKeepsThem`).
 
 A join with no held value is lent before that test (`ssaunits.phi_ownership`).
 Each value that enters it is a borrowed parameter, a string constant, a
@@ -852,7 +855,8 @@ call that `ssa.slot_calls` rewrites keeps the contract after `slot:`. A raw
 call names no contract, so its operands and its result stay unproved. A phi takes one unit of an input that holds one. The exception is
 a phi that no operation touches, that no return takes, and that feeds no phi
 that is touched or returned: nothing can spend a unit of it, so its inputs
-keep their units (`spent_phis`). The slot of a loop that borrows and a join that
+keep their units (`spent_phis`). A call through a function value that has a
+contract touches only the operands whose units it takes. The slot of a loop that borrows and a join that
 borrows are such phis. A load inside the arm a box was proved unique in (the children
 release, a reuse token's non-null arm, a `__sem_drop_<T>` body) is the frame's
 to release. A join a reuse token the function branches on decides is walked

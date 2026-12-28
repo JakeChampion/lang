@@ -100,7 +100,7 @@ function spill_frame(out: ssaprepare.Output, arm: boolean): void {
 function spills(g: ircore.Gated, arm: boolean, params: i32): void {
   let ops = [ir.op_load_local(0)];
   for i in 1..params {
-    ops = ops.append(ir.op_load_local(i)).append(ir.op_bin("add", 64, false));
+    ops = ops.append(ir.op_load_local(i)).append(ir.op_bin("add", 32, false));
   }
   let r = irtables.LowerResult { ...g.cache[0], n_params: params, n_locals: params, ops: ops.append(ir.op_return()) };
   let out = checked(g, r, arm);
@@ -244,11 +244,11 @@ function fusion(out: ssaprepare.Output, fused: boolean, inverted: boolean, align
 function comparison(g: ircore.Gated, arm: boolean, mode: i32): void {
   let left = if (mode == 2) { ir.op_const_i32(13) } else { ir.op_load_local(0) };
   let right = if (mode == 1) { ir.op_const_i32(13) } else { ir.op_load_local(1) };
-  let ops = [left, right, ir.op_bin("gt_s", 64, false)];
+  let ops = [left, right, ir.op_bin("gt_s", 32, false)];
   if (mode == 1) {
     ops = ops.append(ir.op_bin("not", 32, false));
   }
-  ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_load_local(1), ir.op_load_local(1), ir.op_bin("div_s", 64, false), ir.op_return(), ir.op_end()]);
+  ops = util.append_all(ops, [ir.op_if(0), ir.op_const_i32(7), ir.op_return(), ir.op_else(), ir.op_load_local(1), ir.op_load_local(1), ir.op_bin("div_s", 32, false), ir.op_return(), ir.op_end()]);
   let out = checked(g, irtables.LowerResult { ...g.cache[0], n_params: 2, n_locals: 2, ops: ops }, arm);
   compare_fusion(out.bodies[0], mode);
 }
@@ -287,7 +287,7 @@ function unique_pressure(g: ircore.Gated, arm: boolean): void {
   }
   ops = ops.append(ir.op_const_i32(0));
   for i in 0..50 {
-    ops = util.append_all(ops, [ir.op_load_local(i), ir.op_bin("add", 64, false)]);
+    ops = util.append_all(ops, [ir.op_load_local(i), ir.op_bin("add", 32, false)]);
   }
   let r = irtables.LowerResult { ...g.cache[0], n_params: 25, n_locals: 50, ops: ops.append(ir.op_return()) };
   let row = checked(g, r, arm).bodies[0];
@@ -298,7 +298,7 @@ function unique_pressure(g: ircore.Gated, arm: boolean): void {
 function rotated(g: ircore.Gated, arm: boolean): void {
   let ops = [
     ir.op_block(0), ir.op_loop(0), ir.op_load_local(0), ir.op_call_direct("__fern_rc_is_unique", 1), ir.op_bin("not", 32, false), ir.op_brif(1),
-    ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin("add", 64, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
+    ir.op_load_local(0), ir.op_const_i32(8), ir.op_bin("add", 32, false), ir.op_store_local(0), ir.op_br(0), ir.op_end(), ir.op_end(), ir.op_const_i32(9), ir.op_return(),
   ];
   let out = checked(g, irtables.LowerResult { ...g.cache[0], n_params: 1, n_locals: 1, ops: ops }, arm);
   sites.rotated(out.bodies[0]);
