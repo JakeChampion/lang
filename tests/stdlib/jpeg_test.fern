@@ -84,6 +84,100 @@ function test_exact_pixels(): test.TestOutcome {
   return test.assert_eq(wrong, "");
 }
 
+// "" when `p` has the colours of `img` with one or three bytes for each
+// pixel, or what is wrong.
+function colors_differ(img: jpeg.Image, p: jpeg.Pixels): string {
+  if (p.width != img.width || p.height != img.height || p.bytes.len() != p.width * p.height * p.channels) {
+    return "size";
+  }
+  for i in 0..p.width * p.height {
+    for c in 0..3 {
+      let got = if (p.channels == 1) { p.bytes[i] } else { p.bytes[3 * i + c] };
+      if (got != img.pixels[4 * i + c]) {
+        return f"pixel {i}";
+      }
+    }
+  }
+  return "";
+}
+
+// "" when `decode_pixels` gives the colours of `decode_image` for `file`
+// with `channels` bytes for each pixel, or what is wrong.
+function pixels_differ(file: u8[], channels: i32): string {
+  let Ok(img) = jpeg.decode_image(file) else {
+    return "decode_image";
+  };
+  let Ok(p) = jpeg.decode_pixels(file, jpeg.MAX_PIXELS) else {
+    return "decode_pixels";
+  };
+  if (p.channels != channels) {
+    return f"{p.channels} channels";
+  }
+  return colors_differ(img, p);
+}
+
+// `decode_pixels` gives one byte for each pixel of a file with one
+// component, and three for each layout of the chroma samples.
+function test_pixels(): test.TestOutcome {
+  let wrong = pixels_differ(image_vectors.jpeg_gray(), 1);
+  for e in image_vectors.exact_jpegs() {
+    let Ok(file) = base64.decode(e.file) else {
+      return test.fail("base64: " + e.name);
+    };
+    let found = pixels_differ(file, 3);
+    if (found != "") {
+      wrong += f"{e.name}: {found}; ";
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+// The conversion writes 8 pixels of 3 bytes at a time, and each width
+// leaves a different rest.
+function test_pixels_widths(): test.TestOutcome {
+  let wrong = "";
+  for w in 1..20 {
+    let h = w % 5 + 1;
+    let px = smooth(w, h, 4);
+    for sub in [jpeg.S444, jpeg.S420] {
+      let found = pixels_differ(encoded(w, h, px, 90, sub), 3);
+      if (found != "") {
+        wrong += f"{w}x{h}: {found}; ";
+      }
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+function pixels_message(data: u8[], limit: i64): string {
+  match (jpeg.decode_pixels(data, limit)) {
+    Ok(p) => {
+      return f"{p.width} by {p.height}, {p.channels}";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function test_pixels_errors(): test.TestOutcome {
+  let good = image_vectors.jpeg_base444();
+  let got = pixels_message([1u8, 2u8, 3u8], 256i64) + " | " + pixels_message(good.take(40), 256i64) + " | " + pixels_message(good, 255i64) + " | " + pixels_message(good, 256i64);
+  return test.assert_eq(got, "jpeg: not a JPEG file | jpeg: the data ends early | " + message_limit(good, 255i64) + " | 16 by 16, 3");
+}
+
+// The message of `decode_image_limit` for `data`.
+function message_limit(data: u8[], limit: i64): string {
+  match (jpeg.decode_image_limit(data, limit)) {
+    Ok(_) => {
+      return "ok";
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
 function message(data: u8[]): string {
   match (jpeg.decode_image(data)) {
     Ok(_) => {
@@ -376,43 +470,16 @@ function test_encode_frame(): test.TestOutcome {
   return test.assert_eq(got, "12x20 34 17");
 }
 
-// The bytes of `decode_samples` as a checksum, with the sizes and the channels.
+// The bytes of `decode_smaller` as a checksum, with the sizes and the channels.
 function summary(file: u8[], shrink: i32): string {
-  let Ok(got) = jpeg.decode_samples(file, 100000i64, shrink) else {
+  let Ok(got) = jpeg.decode_smaller(file, 100000i64, shrink) else {
     return "error";
   };
   let sum = 0i64;
-  for x in got.pixels {
+  for x in got.bytes {
     sum = (sum * 31i64 + x as i64) % 1000000007i64;
   }
-  return got.width.to_string() + "x" + got.height.to_string() + "x" + got.channels.to_string() + " " + got.pixels.len().to_string() + " " + sum.to_string();
-}
-
-// `decode_samples` gives the channels of the file, and the same samples as
-// `decode_image`.
-function test_samples(): test.TestOutcome {
-  let wrong = "";
-  for file in [image_vectors.jpeg_gray(), image_vectors.jpeg_base420(), image_vectors.jpeg_prog444()] {
-    let Ok(full) = jpeg.decode_image(file) else {
-      return test.fail("decode_image");
-    };
-    let Ok(got) = jpeg.decode_samples(file, 256i64, 1) else {
-      return test.fail("decode_samples");
-    };
-    let n = got.channels;
-    if (got.pixels.len() != 256 * n) {
-      return test.fail("length");
-    }
-    wrong += n.to_string();
-    for i in 0..256 {
-      for k in 0..3 {
-        if (got.pixels[n * i + (if (n == 1) { 0 } else { k })] != full.pixels[4 * i + k]) {
-          wrong += "x";
-        }
-      }
-    }
-  }
-  return test.assert_eq(wrong, "133");
+  return got.width.to_string() + "x" + got.height.to_string() + "x" + got.channels.to_string() + " " + got.bytes.len().to_string() + " " + sum.to_string();
 }
 
 // The smaller sizes have the samples of libjpeg-turbo.
@@ -426,7 +493,7 @@ function test_smaller(): test.TestOutcome {
 
 // The limit is for the pixels of the frame and not of the smaller image.
 function test_smaller_limit(): test.TestOutcome {
-  let refused = match (jpeg.decode_samples(image_vectors.jpeg_gray(), 255i64, 8)) {
+  let refused = match (jpeg.decode_smaller(image_vectors.jpeg_gray(), 255i64, 8)) {
     Err(jpeg.Unsupported(_)) => true,
     Err(_) | Ok(_) => false,
   };
@@ -467,6 +534,9 @@ function main(): i32 {
   r = r.it("restart intervals", test_restart_interval);
   r = r.it("grayscale", test_grayscale);
   r = r.it("exact pixels", test_exact_pixels);
+  r = r.it("pixels with the channels of the file", test_pixels);
+  r = r.it("pixels of each width", test_pixels_widths);
+  r = r.it("errors of the pixels", test_pixels_errors);
   r = r.it("errors", test_errors);
   r = r.it("pixel limit", test_pixel_limit);
   r = r.it("huge frame", test_huge_frame);
@@ -474,7 +544,6 @@ function main(): i32 {
   r = r.it("undefined table", test_undefined_table);
   r = r.it("no scan", test_no_scan);
   r = r.it("EXIF orientation", test_orientation);
-  r = r.it("samples of the file", test_samples);
   r = r.it("smaller images", test_smaller);
   r = r.it("smaller image limit", test_smaller_limit);
   r = r.it("separate scans", test_separate_scans);

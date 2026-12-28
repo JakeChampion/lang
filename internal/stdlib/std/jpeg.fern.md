@@ -10,7 +10,9 @@ A scan of a baseline file has all the coefficients of a block together. The deco
 
 The samples of a component are in a plane. A baseline scan with all the components needs the planes of only one row of blocks: the decoder writes the pixels of each row before it decodes the next one. The decoder changes the YCbCr samples to RGB. A chroma component with fewer samples gives each pixel its nearest sample.
 
-`decode_samples` gives the components of the file and not RGBA: one byte for each pixel of a gray image, and three for a color image. It can also make the image 2, 4 or 8 times smaller. The transform of a block then gives 4 by 4, 2 by 2 or 1 by 1 samples from the low frequencies. This is less work than a decode of the full image.
+`decode_pixels` gives the pixels with the channels of the file. A file with one component gives one gray byte for each pixel. A file with three components gives a red, a green and a blue byte for each pixel.
+
+`decode_smaller` gives an image that is 2, 4 or 8 times smaller in each direction. The transform of a block then gives 4 by 4, 2 by 2 or 1 by 1 samples from the low frequencies. This is less work than a decode of the full image.
 
 The transform and the conversion are the integer forms of the Independent JPEG Group code. The pixels of a valid file are the same as those of libjpeg-turbo with `JDCT_ISLOW` and without its fancy chroma filter, at each size.
 
@@ -18,7 +20,7 @@ The transform and the conversion are the integer forms of the Independent JPEG G
 
 ## Contracts
 
-The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit` and `decode_samples` take the limit, which is for the pixels of the frame at its full size. `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
+The decoder accepts 8-bit Huffman-coded files with one or three components: baseline (SOF0), extended (SOF1) and progressive (SOF2), with any sampling factors and with restart intervals. It refuses lossless and arithmetic-coded files with `Unsupported`. It also refuses with `Unsupported` a frame with more pixels than the limit, before it allocates for the image. `decode_image_limit`, `decode_pixels` and `decode_smaller` take the limit, which is for the pixels of the frame at its full size. `decode_image` uses `MAX_PIXELS`, the most pixels that the buffers of an image can hold.
 
 Data that ends early gives `Truncated`. The decoder does not read the data after a baseline scan that has all the components, so a fault there is not an error. A scan with corrupt data gives an image with wrong pixels in the blocks after the fault, not an error. A scan that uses a Huffman table that the file does not define is corrupt data in the same way. The pixels of `decode_image` are RGBA, and each alpha is 255.
 
@@ -48,8 +50,8 @@ function main(): i32 {
   let Ok(file) = jpeg.encode_rgba8(2, 1, red, jpeg.options()) else { return 3; };
   let Ok(img) = jpeg.decode_image(file) else { return 4; };
   if (img.width != 2 || img.pixels[0] < 240u8 || img.pixels[1] > 15u8) { return 5; }
-  let Ok(small) = jpeg.decode_samples(file, 100i64, 2) else { return 6; };
-  if (small.width != 1 || small.channels != 3 || small.pixels.len() != 3) { return 7; }
+  let Ok(small) = jpeg.decode_smaller(file, 100i64, 2) else { return 6; };
+  if (small.width != 1 || small.channels != 3 || small.bytes.len() != 3) { return 7; }
   return 0;
 }
 ```
@@ -107,9 +109,10 @@ import "std/f64";
 // alpha for each pixel. A JPEG image is opaque, so each alpha is 255.
 pub struct Image { width: i32, height: i32, pixels: u8[] }
 
-// The samples of an image of `width` by `height` pixels, row by row, with
-// `channels` bytes for each pixel: 1 for gray, or 3 for red, green and blue.
-pub struct Samples { width: i32, height: i32, channels: i32, pixels: u8[] }
+// The pixels of an image of `width` by `height` pixels, row by row, with
+// `channels` bytes for each pixel. One channel is a gray level. Three
+// channels are red, green and blue.
+pub struct Pixels { width: i32, height: i32, channels: i32, bytes: u8[] }
 
 pub enum DecodeError { NotJpeg, Unsupported(string), Truncated, Corrupt(string) }
 
@@ -273,8 +276,8 @@ function (d: Decoder) no_pixels(opaque: boolean): u8[] {
   return __alloc_u8(d.out_width() * d.out_height() * d.channels(opaque));
 }
 
-function (d: Decoder) samples(own pixels: u8[], opaque: boolean): Samples {
-  return Samples { width: d.out_width(), height: d.out_height(), channels: d.channels(opaque), pixels: pixels };
+function (d: Decoder) pixels(own bytes: u8[], opaque: boolean): Pixels {
+  return Pixels { width: d.out_width(), height: d.out_height(), channels: d.channels(opaque), bytes: bytes };
 }
 
 function u16_at(b: [u8], at: i32): i32 {
@@ -379,21 +382,29 @@ pub function decode_image(data: [u8]): Result[Image, DecodeError] {
 // The image in the JPEG file `data`, or an error for a frame of more than
 // `max_pixels` pixels.
 pub function decode_image_limit(data: [u8], max_pixels: i64): Result[Image, DecodeError] {
-  let Samples { width, height, channels: _, pixels } = decode_file(data, max_pixels, 8, true)?;
-  return Ok(Image { width: width, height: height, pixels: pixels });
+  let Pixels { width, height, channels: _, bytes } = decode_file(data, max_pixels, 8, true)?;
+  return Ok(Image { width: width, height: height, pixels: bytes });
 }
 
-// The samples of the JPEG file `data`, at 1/`shrink` of its size, or an error
-// for a frame of more than `max_pixels` pixels. `shrink` is 1, 2, 4 or 8. A
-// different number gives the next one of these that is smaller, or 1.
-pub function decode_samples(data: [u8], max_pixels: i64, shrink: i32): Result[Samples, DecodeError] {
+// The pixels of the JPEG file `data` with the channels of the file, or an
+// error for a frame of more than `max_pixels` pixels. A file with one
+// component gives one gray byte for each pixel. A file with three
+// components gives a red, a green and a blue byte for each pixel.
+pub function decode_pixels(data: [u8], max_pixels: i64): Result[Pixels, DecodeError] {
+  return decode_file(data, max_pixels, 8, false);
+}
+
+// As `decode_pixels`, for an image `shrink` times smaller in each direction.
+// `shrink` is 1, 2, 4 or 8. A different number gives the next one of these
+// that is smaller, or 1.
+pub function decode_smaller(data: [u8], max_pixels: i64, shrink: i32): Result[Pixels, DecodeError] {
   let size = if (shrink >= 8) { 1 } else if (shrink >= 4) { 2 } else if (shrink >= 2) { 4 } else { 8 };
   return decode_file(data, max_pixels, size, false);
 }
 
 // The image in `data`, with `size` samples for each 8 of the frame. With
 // `opaque`, it has four bytes for each pixel.
-function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): Result[Samples, DecodeError] {
+function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): Result[Pixels, DecodeError] {
   let b = copy(data);
   if (!starts_jpeg(b)) {
     return Err(NotJpeg);
@@ -429,7 +440,7 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): R
         planes = empty_planes(d);
         if (direct) {
           let (_, pixels, _) = sequential_scan(d, seg, planes, d.no_pixels(opaque), d.channels(opaque), true);
-          return Ok(d.samples(pixels, opaque));
+          return Ok(d.pixels(pixels, opaque));
         }
         if (d.progressive) {
           coef = __alloc_i32(total_blocks(d) * 64);
@@ -467,7 +478,7 @@ function decode_file(data: [u8], max_pixels: i64, size: i32, opaque: boolean): R
     planes = transformed(d, coef, planes);
   }
   let pixels = put_rows(d.no_pixels(opaque), d, planes, d.channels(opaque), 0, d.out_height());
-  return Ok(d.samples(pixels, opaque));
+  return Ok(d.pixels(pixels, opaque));
 }
 
 function copy(data: [u8]): u8[] {
