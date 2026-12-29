@@ -2,6 +2,7 @@ import "std/base64";
 import "std/jpeg";
 import "std/test";
 import "./image_vectors";
+import "./jpeg_ink_vectors";
 
 // The largest difference between the pixels of `got` and the RGB pixels of
 // `want`, or 1000 when the sizes differ.
@@ -525,6 +526,155 @@ function test_separate_scans(): test.TestOutcome {
   return test.assert_eq(summary(file, 2), "8x8x3 192 895640855");
 }
 
+// The largest difference between the bytes `got` and the bytes of the
+// base64 text `want`, or 1000 when their counts differ.
+function most_differs(got: [u8], want: string): i32 {
+  let Ok(bytes) = base64.decode(want) else {
+    return 1000;
+  };
+  if (got.len() != bytes.len()) {
+    return 1000;
+  }
+  let most = 0;
+  for i in 0..got.len() {
+    most = most.max((got[i] as i32 - bytes[i] as i32).abs());
+  }
+  return most;
+}
+
+// The red, the green and the blue of each pixel of `img`, or no bytes for
+// an image with an alpha that is not 255.
+function colours_of(img: jpeg.Image): u8[] {
+  let out: u8[] = [];
+  for i in 0..img.width * img.height {
+    if (img.pixels[4 * i + 3] != 255u8) {
+      return [];
+    }
+    out = out.append(img.pixels[4 * i]).append(img.pixels[4 * i + 1]).append(img.pixels[4 * i + 2]);
+  }
+  return out;
+}
+
+// "" when the decoders give the levels and the colours of `v`, or what
+// is wrong.
+function ink_differs(v: jpeg_ink_vectors.Ink): string {
+  let Ok(file) = base64.decode(v.file) else {
+    return "base64";
+  };
+  let Ok(p) = jpeg.decode_pixels(file, jpeg.MAX_PIXELS) else {
+    return "decode_pixels";
+  };
+  let Ok(img) = jpeg.decode_image(file) else {
+    return "decode_image";
+  };
+  if (p.width != 16 || p.height != 16 || img.width != 16 || img.height != 16 || p.bytes.len() != 256 * p.channels) {
+    return "size";
+  }
+  let levels = most_differs(p.bytes, v.levels);
+  let colours = most_differs(colours_of(img), v.colours);
+  return if (levels > v.slack || colours > v.slack) { f"levels {levels}, colours {colours}" } else { "" };
+}
+
+// A file with four components gives the levels of its inks, and the
+// colours that they make. A file with the Adobe transform 0 and three
+// components gives its components as the colours.
+function test_inks(): test.TestOutcome {
+  let wrong = "";
+  for v in jpeg_ink_vectors.inks() {
+    let found = ink_differs(v);
+    if (found != "") {
+      wrong += f"{v.name}: {found}; ";
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+function test_inks_smaller(): test.TestOutcome {
+  let v = jpeg_ink_vectors.half();
+  let Ok(file) = base64.decode(v.file) else {
+    return test.fail("base64");
+  };
+  let Ok(p) = jpeg.decode_smaller(file, 256i64, 2) else {
+    return test.fail("decode_smaller");
+  };
+  return test.assert_eq(f"{p.width}x{p.height}x{p.channels} {most_differs(p.bytes, v.levels)}", "8x8x4 0");
+}
+
+// The file `file` with an Adobe segment that has the colour transform
+// `transform`, after its first marker.
+function with_adobe(file: [u8], transform: u8): u8[] {
+  let out: u8[] = [255u8, 216u8, 255u8, 238u8, 0u8, 14u8, 65u8, 100u8, 111u8, 98u8, 101u8, 0u8, 100u8, 0u8, 0u8, 0u8, 0u8, transform];
+  for i in 2..file.len() {
+    out = out.append(file[i]);
+  }
+  return out;
+}
+
+// The transform 1 of an Adobe segment is YCbCr, which is also the form of
+// a file with three components and no such segment. With the transform
+// 0, the decoder does not change the levels of the components.
+function test_adobe_transform(): test.TestOutcome {
+  let file = image_vectors.jpeg_base444();
+  let Ok(plain) = jpeg.decode_pixels(file, 256i64) else {
+    return test.fail("the file");
+  };
+  let Ok(same) = jpeg.decode_pixels(with_adobe(file, 1u8), 256i64) else {
+    return test.fail("the transform 1");
+  };
+  let Ok(raw) = jpeg.decode_pixels(with_adobe(file, 0u8), 256i64) else {
+    return test.fail("the transform 0");
+  };
+  // The first pixel of the picture is blue. Its second level is the luma
+  // and the chroma of that blue.
+  let first = f"{plain.bytes[0]} {plain.bytes[1]} {plain.bytes[2]}, {raw.bytes[0]} {raw.bytes[1]} {raw.bytes[2]}";
+  return test.assert_eq(f"{same.bytes == plain.bytes} {raw.bytes == plain.bytes} {first}", "true false 0 2 255, 30 255 106");
+}
+
+function size_text(data: [u8]): string {
+  match (jpeg.size_of(data)) {
+    Some((width, height)) => {
+      return f"{width}x{height}";
+    },
+    None => {
+      return "none";
+    }
+  }
+}
+
+// `size_of` gives the size of the frame of each file that the decoder
+// accepts, with no read of the scans.
+function test_size_of(): test.TestOutcome {
+  let wrong = "";
+  for e in image_vectors.exact_jpegs() {
+    let Ok(file) = base64.decode(e.file) else {
+      return test.fail("base64: " + e.name);
+    };
+    if (size_text(file) != f"{e.width}x{e.height}") {
+      wrong += e.name + "; ";
+    }
+  }
+  let good = image_vectors.jpeg_prog420();
+  // The frame of the file, and nothing after it.
+  let frame = segment_at(good, 194);
+  // A frame marker of arithmetic coding, SOF9.
+  let arith: u8[] = [255u8, 216u8, 255u8, 201u8, 0u8, 11u8, 8u8, 0u8, 1u8, 0u8, 1u8, 1u8, 1u8, 17u8, 0u8];
+  // A frame of two components, and a frame with no width.
+  let two: u8[] = [255u8, 216u8, 255u8, 192u8, 0u8, 14u8, 8u8, 0u8, 1u8, 0u8, 1u8, 2u8, 1u8, 17u8, 0u8, 2u8, 17u8, 0u8];
+  let flat: u8[] = [255u8, 216u8, 255u8, 192u8, 0u8, 11u8, 8u8, 0u8, 1u8, 0u8, 0u8, 1u8, 1u8, 17u8, 0u8];
+  let got = [
+    size_text(good),
+    size_text(good.take(frame + 4 + 15)),
+    size_text(good.take(frame + 8)),
+    size_text(good.take(frame)),
+    size_text([1u8, 2u8, 3u8]),
+    size_text([]),
+    size_text(arith),
+    size_text(two),
+    size_text(flat),
+  ];
+  return test.assert_eq(wrong + got.join(" "), "16x16 16x16 none none none none none none none");
+}
+
 function main(): i32 {
   let r = test.new("std/jpeg");
   r = r.it("baseline 4:4:4", test_baseline_444);
@@ -547,6 +697,10 @@ function main(): i32 {
   r = r.it("smaller images", test_smaller);
   r = r.it("smaller image limit", test_smaller_limit);
   r = r.it("separate scans", test_separate_scans);
+  r = r.it("four components, and components that are colours", test_inks);
+  r = r.it("smaller image of four components", test_inks_smaller);
+  r = r.it("the colour transform of an Adobe segment", test_adobe_transform);
+  r = r.it("the size of the frame", test_size_of);
   r = r.it("encode 4:4:4", test_encode_444);
   r = r.it("encode 4:2:0", test_encode_420);
   r = r.it("encode odd sizes", test_encode_odd_sizes);

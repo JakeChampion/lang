@@ -81,12 +81,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
 - An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
 - An image with the filter `CCITTFaxDecode` has the rows that `std/pdf/read` gives for its fax data.
-- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image. In a space with inks, such an image paints only when the space has one ink.
+- An image with the filter `DCTDecode` is a JPEG file. The file gives the count of its columns and of its rows, and each level of a component is a sample of 8 bits. The `Decode` array, the colour key and the colour space apply to those samples.
+- A JPEG file with four components has the four numbers of a CMYK colour. Adobe software writes a level of 255 for no ink, and the `Decode` array of such an image is `[1 0 1 0 1 0 1 0]`.
+- A JPEG file with three components gives its reds to a space with one number. A file with one component gives its level to each of the three numbers of a space. A file with a different count of components than the numbers of the space paints nothing.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
 - The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
-- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `JBIG2Decode` and `JPXDecode`. A JPEG file with damage also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
@@ -2456,56 +2458,64 @@ function key_alpha(h: Header, b: [u8]): u8[] {
   return out;
 }
 
-// The samples of the JPEG file `b`, with `parts` bytes for each sample.
-// A file with three components gives its reds to a gray image.
-function jpeg_samples(b: [u8], parts: i32): Samples {
+// The levels of `count` samples with `parts` levels each, from the bytes
+// of a JPEG file with `channels` levels for each pixel. A file with three
+// components gives its reds to a sample with one level. A gray file gives
+// its level to each level of a sample with three. Each other difference
+// gives no levels.
+function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
+  if (channels == parts) {
+    return bytes;
+  }
+  if (channels == 3 && parts == 1) {
+    let reds = __alloc_u8(count);
+    for i in 0..count {
+      reds = reds.with(i, bytes[3 * i]);
+    }
+    return reds;
+  }
+  if (channels != 1 || parts != 3) {
+    return [];
+  }
+  let grays = __alloc_u8(3 * count);
+  for i in 0..count {
+    grays = grays.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
+  }
+  return grays;
+}
+
+// The header of the image `h` with the data `data`. A JPEG file gives
+// the size of its frame, and its samples have 8 bits. Data that is not a
+// JPEG file gives a header with no size.
+function framed(h: Header, data: read.Data): Header {
+  if (data.codec != "DCTDecode") {
+    return h;
+  }
+  let (width, height) = jpeg.size_of(data.bytes).unwrap_or((0, 0));
+  return Header { ...h, width: width, height: height, bits: 8 };
+}
+
+// The samples of the JPEG file `b` of an image with the header `h`, which
+// has the size of the frame of the file.
+function jpeg_of(h: Header, b: [u8]): Samples {
   let Ok(pixels) = jpeg.decode_pixels(b, SAMPLES) else {
     return no_samples();
   };
   let jpeg.Pixels { width, height, channels, bytes } = pixels;
-  if (channels == parts) {
-    return Samples { width: width, height: height, parts: parts, data: bytes, alpha: [] };
+  let levels = refitted(bytes, channels, h.parts, width * height);
+  if (width != h.width || height != h.height || levels.len() == 0) {
+    return no_samples();
   }
-  let count = width * height;
-  let data = __alloc_u8(parts * count);
-  if (parts == 1) {
-    for i in 0..count {
-      data = data.with(i, bytes[3 * i]);
-    }
-  } else {
-    for i in 0..count {
-      data = data.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
-    }
-  }
-  return Samples { width: width, height: height, parts: parts, data: data, alpha: [] };
+  return coloured(h, levels);
 }
 
-// The samples of the JPEG file `b` of an image with the space `s`, which
-// has one ink. The levels of the file are the numbers of the ink.
-function inked_jpeg(s: Space, b: [u8]): Samples {
-  let gray = jpeg_samples(b, 1);
-  if (gray.width == 0) {
-    return gray;
+// The samples of the image `h` from the bytes `b` of its rows.
+function coloured(h: Header, b: u8[]): Samples {
+  let alpha = key_alpha(h, b);
+  if (h.space.kind == GRAY) {
+    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
   }
-  let numbers: f64[] = [];
-  for v in 0..256 {
-    numbers = numbers.append(v as f64 / 255.0);
-  }
-  let table = ink_colors(s, numbers);
-  let data = __alloc_u8(3 * gray.data.len());
-  for i in 0..gray.data.len() {
-    let v = 3 * (gray.data[i] as i32);
-    data = data.with(3 * i, table[v]).with(3 * i + 1, table[v + 1]).with(3 * i + 2, table[v + 2]);
-  }
-  return Samples { width: gray.width, height: gray.height, parts: 3, data: data, alpha: [] };
-}
-
-// The samples of the JPEG file `b` of an image with the header `h`.
-function jpeg_of(h: Header, b: [u8]): Samples {
-  if (h.space.kind != TINT) {
-    return jpeg_samples(b, if (h.space.kind == GRAY) { 1 } else { 3 });
-  }
-  return if (h.parts == 1) { inked_jpeg(h.space, b) } else { no_samples() };
+  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
@@ -2522,11 +2532,23 @@ function samples_of(h: Header, data: read.Data): Samples {
   if (h.stencil) {
     return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b) };
   }
-  let alpha = key_alpha(h, b);
-  if (h.space.kind == GRAY) {
-    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
+  return coloured(h, b);
+}
+
+// The samples of the data `data` of an image with the header `h`, and
+// the part of the budget that they use. `left` is the budget that
+// remains. An image that needs more has no samples, and a cost of more
+// than `left`.
+function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
+  let real = framed(h, data);
+  if (!real.is_read()) {
+    return (no_samples(), h.work());
   }
-  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
+  let work = real.work();
+  if (work > left) {
+    return (no_samples(), left + 1i64);
+  }
+  return (samples_of(real, data), work);
 }
 
 // The samples of the image stream `number` with the dictionary `dict`,
@@ -2545,7 +2567,8 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
   let Ok(data) = stream else {
     return (no_samples(), first + second);
   };
-  return (samples_of(h, data), first + second + work);
+  let (samples, used) = read_samples(h, data, budget - first - second);
+  return (samples, first + second + used);
 }
 
 // The samples of the inline image with the keys `keys` and the bytes
@@ -2566,7 +2589,8 @@ function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.
   let Ok(data) = stream else {
     return (no_samples(), first + second);
   };
-  return (samples_of(h, data), first + second + work);
+  let (samples, used) = read_samples(h, data, budget - first - second);
+  return (samples, first + second + used);
 }
 
 // The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of

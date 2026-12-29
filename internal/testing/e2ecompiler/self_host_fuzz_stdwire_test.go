@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"hash/crc32"
@@ -186,6 +187,28 @@ func imageVectorJPEGs(f testing.TB) [][]byte {
 	return out
 }
 
+// inkVectorJPEGs gives the files of tests/stdlib/jpeg_ink_vectors.fern: files
+// with four components, and a file whose components are red, green and blue.
+func inkVectorJPEGs(f testing.TB) [][]byte {
+	f.Helper()
+	src, err := os.ReadFile(e2eharness.RepoPath("tests", "stdlib", "jpeg_ink_vectors.fern"))
+	if err != nil {
+		f.Fatal(err)
+	}
+	var out [][]byte
+	for _, m := range regexp.MustCompile(`file: "([^"]+)"`).FindAllSubmatch(src, -1) {
+		b, err := base64.StdEncoding.DecodeString(string(m[1]))
+		if err != nil {
+			f.Fatalf("jpeg_ink_vectors.fern: %v", err)
+		}
+		out = append(out, b)
+	}
+	if len(out) == 0 {
+		f.Fatal("jpeg_ink_vectors.fern has no JPEG vectors")
+	}
+	return out
+}
+
 // goJPEGs gives JPEG files that Go's encoder wrote: colour gradients at three
 // qualities and sizes that are not a multiple of the block size, and gray.
 func goJPEGs(f testing.TB) [][]byte {
@@ -239,6 +262,7 @@ func FuzzSelfHostStdJPEG(f *testing.F) {
 
 func jpegSeeds(f testing.TB) [][]byte {
 	seeds := append(goJPEGs(f), imageVectorJPEGs(f)...)
+	seeds = append(seeds, inkVectorJPEGs(f)...)
 	base := seeds[0]
 	seeds = append(seeds, damaged(base)...)
 	seeds = append(seeds,
@@ -382,7 +406,8 @@ func TestSelfHostStdPNGAgainstGo(t *testing.T) {
 }
 
 // TestSelfHostStdJPEGAgainstGo decodes the files that Go's encoder wrote and
-// the Pillow vectors, and requires the dimensions that Go reads.
+// the Pillow vectors, and requires the dimensions that Go reads. It also
+// decodes the vectors with four components.
 func TestSelfHostStdJPEGAgainstGo(t *testing.T) {
 	bin := fuzzStdParse(t)
 	for i, in := range append(goJPEGs(t), imageVectorJPEGs(t)...) {
@@ -394,6 +419,13 @@ func TestSelfHostStdJPEGAgainstGo(t *testing.T) {
 		want := "jpeg ok " + strconv.Itoa(cfg.Width) + " " + strconv.Itoa(cfg.Height) + " "
 		if !strings.HasPrefix(got, want) {
 			t.Errorf("file %d: stdparse jpeg gives %q, want the prefix %q", i, got, want)
+		}
+	}
+	// Go refuses four components when only the first has more samples, so
+	// the size of these files is the size of their vectors.
+	for i, in := range inkVectorJPEGs(t) {
+		if got := runStdReader(t, bin, "jpeg", in); !strings.HasPrefix(got, "jpeg ok 16 16 ") {
+			t.Errorf("ink vector %d: stdparse jpeg gives %q, want a decode of 16 by 16 pixels", i, got)
 		}
 	}
 	if got := runStdReader(t, bin, "jpeg", hugeJPEG(goJPEGs(t)[0])); !strings.HasPrefix(got, "jpeg refused") {
