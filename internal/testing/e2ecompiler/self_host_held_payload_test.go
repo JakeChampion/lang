@@ -47,19 +47,137 @@ function main(): i32 {
 }
 `
 
+// The same shape through unions of structs. A member has no box but that of
+// the union, and each field read out of it is a box of its own.
+const heldMemberProg = `import "std/i64";
+struct Lam { body: i32[], tag: string }
+struct Num { z: i32 }
+enum Ex { Lam(Lam), Num(Num) }
+struct Let { name: string, init: Ex }
+struct Stop { z: i32 }
+enum St { Let(Let), Stop(Stop) }
+struct S { stmts: St[], reads: string[][], n: i32, a: i32, b: i32, c: i32 }
+
+@noinline function apply(own s: S, name: string, lam: Lam, at: i32): S {
+  if (lam.tag.len() == 0) {
+    return s;
+  }
+  let n = s.n + name.len() + lam.body.len();
+  return S { ...s, reads: s.reads.with(at, s.reads[at + 1]), n: n };
+}
+
+@noinline function step(own s: S, at: i32): S {
+  if let Let(v) = s.stmts[at] {
+    if let Lam(lam) = v.init {
+      return apply(s, v.name, lam, at);
+    }
+  }
+  return s;
+}
+
+function main(): i32 {
+  let k = args().len();
+  let stmts: St[] = [];
+  let reads: string[][] = [];
+  for i in 0..8 {
+    stmts = stmts.append(Let(Let { name: f"n{k}", init: Lam(Lam { body: [k, i], tag: f"t{i}" }) }));
+    reads = reads.append([f"r{i}"]);
+  }
+  let s = S { stmts: stmts, reads: reads, n: 0, a: k, b: k, c: k };
+  s = step(s, 0);
+  let before: i64 = __heap_alloc_count();
+  for i in 0..1000 {
+    s = step(s, i % 7);
+  }
+  let allocs: i64 = __heap_alloc_count() - before;
+  if (s.n != 4004 || s.reads[0][0] != "r7" || s.stmts.len() != 8) {
+    print(f"wrong {s.n} {s.reads[0][0]}");
+    return 1;
+  }
+  print(allocs.to_string());
+  return 0;
+}
+`
+
+// The update of the record is conditional, and a call that keeps its
+// argument reads the element that the update replaces. The record is live on
+// the other path, so the update reads its list again.
+const heldConditionalUpdateProg = `import "std/i64";
+struct F { rows: string[][], n: i32, a: i32, b: i32, c: i32 }
+
+@noinline function merge(into: string[], from: string[]): string[] {
+  if (from.len() == 0) {
+    return into;
+  }
+  return from;
+}
+
+@noinline function look(f: F, at: i32): i32 {
+  return f.rows.len() + at;
+}
+
+@noinline function run(own f: F, more: string[], none: string[], k: i32): F {
+  for i in 0..k {
+    let at = i % 8;
+    if (look(f, at) < 0) {
+      return f;
+    }
+    let grown = merge(f.rows[at], if (i % 3 == 0) { more } else { none });
+    if (grown.len() > 1) {
+      f = F { ...f, rows: f.rows.with(at, grown) };
+    }
+  }
+  return f;
+}
+
+function main(): i32 {
+  let k = args().len();
+  let rows: string[][] = [];
+  for i in 0..8 {
+    rows = rows.append([f"r{i}"]);
+  }
+  let more = [f"m{k}", "m"];
+  let none: string[] = [];
+  let f = run(F { rows: rows, n: k, a: k, b: k, c: k }, more, none, 1);
+  let before: i64 = __heap_alloc_count();
+  f = run(f, more, none, 1000);
+  let allocs: i64 = __heap_alloc_count() - before;
+  let total = 0;
+  for row in f.rows {
+    total += row.len();
+  }
+  if (total != 16 || f.rows.len() != 8) {
+    print(f"wrong {total}");
+    return 1;
+  }
+  print(allocs.to_string());
+  return 0;
+}
+`
+
 func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
-	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
-		t.Run(target, func(t *testing.T) {
+	for _, tc := range []struct{ name, prog, target string }{
+		{"payload", heldPayloadProg, "x86-64-linux"},
+		{"payload", heldPayloadProg, "arm64-linux"},
+		{"payload", heldPayloadProg, "wasm32-wasi"},
+		{"member", heldMemberProg, "x86-64-linux"},
+		{"member", heldMemberProg, "arm64-linux"},
+		{"member", heldMemberProg, "wasm32-wasi"},
+		{"conditional-update", heldConditionalUpdateProg, "x86-64-linux"},
+		{"conditional-update", heldConditionalUpdateProg, "arm64-linux"},
+		{"conditional-update", heldConditionalUpdateProg, "wasm32-wasi"},
+	} {
+		t.Run(tc.name+"/"+tc.target, func(t *testing.T) {
 			for _, sanitize := range []bool{false, true} {
 				var flags []string
 				if sanitize {
 					flags = append(flags, "-sanitize")
 				}
-				bin := compileCPUProfile(t, cli, heldPayloadProg, target, "", flags...)
+				bin := compileCPUProfile(t, cli, tc.prog, tc.target, "", flags...)
 				var cmd *exec.Cmd
-				switch target {
+				switch tc.target {
 				case "x86-64-linux":
 					cmd = runX86_64Bin(cli.runner, bin)
 				case "arm64-linux":
@@ -75,7 +193,7 @@ func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 				}
 				if !sanitize {
 					if got := stdout.String(); got != "0\n" {
-						t.Errorf("1000 updates beside a held payload allocate %q, want 0", got)
+						t.Errorf("1000 updates allocate %q, want 0", got)
 					}
 					continue
 				}

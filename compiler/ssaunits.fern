@@ -2333,18 +2333,18 @@ function units_analysis(f: ssasem.Func, a: ssasem.Analysis, units: Units): ssase
 
 function retainable_read(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[], w: i32): boolean {
   let k = defs[w].kind_tag;
-  if (k != ssasem.array_get() && k != ssasem.record_get() && k != ssasem.tuple_get() && !boxed_payload_read(f, defs, w) && ssasem.lent_of(a, w) < 0) {
+  if (k != ssasem.array_get() && k != ssasem.record_get() && k != ssasem.tuple_get() && !payload_read(defs[w]) && ssasem.lent_of(a, w) < 0) {
     return false;
   }
   let t = f.values[w];
   return ssasem.counted(f, t) && !ssasem.is_view(t);
 }
 
-// A member union lays the member in the union's own box, so a count on that
-// read would count the union.
-function boxed_payload_read(f: ssasem.Func, defs: ssa.SInst[], w: i32): boolean {
-  let d = defs[w];
-  return d.kind_tag == ssasem.variant_get() && d.args.len() == 1 && d.args[0] >= 0 && !member_union(f, f.values[d.args[0]]);
+// A read of a field of a variant, or of the member of a union as its struct.
+// Such a member is the box of the union, and a count on it is a count of
+// that box.
+function payload_read(ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.variant_get() || ins.kind_tag == ssasem.variant_as()) && ins.args.len() == 1 && ins.args[0] >= 0;
 }
 
 function retainable_reads(f: ssasem.Func, a: ssasem.Analysis, defs: ssa.SInst[]): boolean[] {

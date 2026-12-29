@@ -1035,6 +1035,31 @@ function child_spent_between(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
   return child_spent_between_for(rd, bi, v, depth, false);
 }
 
+// A path that leaves between the spend in `from` and bi still reads the
+// value that v is read out of. The plan then cannot take a child of v at the
+// spend, because the slot of that child must stay good on the other path.
+function kept_beside(rd: Reads, bi: i32, v: i32, from: i32): boolean {
+  let g = rd.src.graph;
+  if (!ssadeps.dom_holds(rd.dom, bi, from) || !single_chain(g, rd.pos, rd.dom, from, bi)) {
+    return false;
+  }
+  let root = v;
+  while (rd.at[root] >= 0) {
+    root = rd.par[root];
+  }
+  let c = bi;
+  while (c != from) {
+    c = rd.dom.idom[c];
+    for which in 0..ssa.successor_count(g.blocks[c].term) {
+      let t = rd.pos[ssa.nth_successor(g.blocks[c].term, which)];
+      if (!ssadeps.dom_holds(rd.dom, bi, t) && ssalive.live_in_has(rd.flow, t, root)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // With donors, only a direct field of the record counts, and not one the
 // update block reads again: a field lent to a call before the update is
 // taken afresh there, not kept. A deeper descendant, such as an element of
@@ -1046,7 +1071,7 @@ function child_spent_between_for(rd: Reads, bi: i32, v: i32, depth: i32, donors:
   for c in rd.kids[rd.first[v]] {
     if ((!donors || ssasem.box_shape(rd.types[c]) && !field_read_in(rd, bi, v, c)) && !ssalive.live_in_has(rd.flow, bi, c)) {
       for s in rd.spent[c] {
-        if (s != bi && ssadeps.dom_holds(rd.dom, s, rd.at[v])) {
+        if (s != bi && ssadeps.dom_holds(rd.dom, s, rd.at[v]) && (donors || !kept_beside(rd, bi, v, s))) {
           return true;
         }
       }
