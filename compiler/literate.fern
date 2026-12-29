@@ -1,4 +1,5 @@
 import "./util";
+import "core/cmp";
 import "std/string";
 import "std/utf8";
 import "std/option";
@@ -187,17 +188,12 @@ pub function de_escape(text: string): string {
   return text;
 }
 
-pub const PROSE: i32 = 0;
+// What a block of a document is: text, a fence that only the document shows, a
+// named chunk, the text of a file, or a test.
+@derive(cmp.Eq)
+pub enum BlockKind { Prose, Display, Chunk, File, Test }
 
-pub const DISPLAY: i32 = 1;
-
-pub const CHUNK: i32 = 2;
-
-pub const FILE: i32 = 3;
-
-pub const TEST: i32 = 4;
-
-pub struct Block { kind: i32, name: string, raw: string, line: i32, is_entry: boolean, first: i32, count: i32 }
+pub struct Block { kind: BlockKind, name: string, raw: string, line: i32, is_entry: boolean, first: i32, count: i32 }
 
 pub struct Doc { blocks: Block[], lines: string[] }
 
@@ -221,7 +217,7 @@ pub function join_range(lines: string[], from: i32, to: i32): string {
 }
 
 function fence_block(lines: string[], open: i32, count: i32, raw: string): Block {
-  let b = Block { kind: PROSE, name: "", raw: raw, line: open + 1, is_entry: false, first: open + 1, count: count };
+  let b = Block { kind: Prose, name: "", raw: raw, line: open + 1, is_entry: false, first: open + 1, count: count };
   let info = fence_info(lines[open]);
   if (info.len() < 4 || !slice_unchecked(info, 0, 4).eq_ignore_ascii_case("fern")) {
     return b;
@@ -231,21 +227,21 @@ function fence_block(lines: string[], open: i32, count: i32, raw: string): Block
   }
   let d = directives(slice_unchecked(info, 4, info.len()));
   if (d.file.len() > 0) {
-    return Block { ...b, kind: FILE, name: d.file, is_entry: d.entry };
+    return Block { ...b, kind: File, name: d.file, is_entry: d.entry };
   }
   if (d.test) {
-    return Block { ...b, kind: TEST, name: d.name };
+    return Block { ...b, kind: Test, name: d.name };
   }
   for h in 0..count {
     let text = lines[open + 1 + h].trim();
     if (text.len() > 0) {
       if (is_header(text)) {
-        return Block { ...b, kind: CHUNK, name: header_name(text), first: open + 2 + h, count: count - h - 1 };
+        return Block { ...b, kind: Chunk, name: header_name(text), first: open + 2 + h, count: count - h - 1 };
       }
       break;
     }
   }
-  return Block { ...b, kind: DISPLAY };
+  return Block { ...b, kind: Display };
 }
 
 pub function parse(src: string): Doc {
@@ -284,7 +280,7 @@ pub function parse(src: string): Doc {
     if (open_len > 0) {
       blocks = blocks.append(fence_block(lines, start, count, raw));
     } else {
-      blocks = blocks.append(Block { kind: PROSE, name: "", raw: raw, line: start + 1, is_entry: false, first: 0, count: 0 });
+      blocks = blocks.append(Block { kind: Prose, name: "", raw: raw, line: start + 1, is_entry: false, first: 0, count: 0 });
     }
   }
   return Doc { blocks: blocks, lines: lines };
@@ -294,7 +290,7 @@ pub function parse(src: string): Doc {
 // header with no line after it defines nothing.
 pub function chunk_line(d: Doc, name: string): i32 {
   for b in d.blocks {
-    if (b.kind == CHUNK && b.count > 0 && b.name == name) {
+    if (b.kind == Chunk && b.count > 0 && b.name == name) {
       return b.first;
     }
   }
@@ -304,7 +300,7 @@ pub function chunk_line(d: Doc, name: string): i32 {
 pub function defined_chunks(d: Doc): string[] {
   let names: string[] = [];
   for b in d.blocks {
-    if (b.kind == CHUNK && !stack_has(names, b.name)) {
+    if (b.kind == Chunk && !stack_has(names, b.name)) {
       names = names.append(b.name);
     }
   }
@@ -372,7 +368,7 @@ function expand(d: Doc, name: string, indent: string, active: string[], buffer: 
   }
   let within = active.append(name);
   for b in d.blocks {
-    if (b.kind == CHUNK && b.name == name) {
+    if (b.kind == Chunk && b.name == name) {
       o = expand_body(d, b, indent, within, buffer, o)?;
     }
   }
@@ -387,7 +383,7 @@ function tangled(d: Doc, parts: Block[]): Result[Tangled, Error] {
   let made: Result[Lines, Error] = Ok(Lines { lits: [], shifts: [] });
   for b in parts {
     if let Ok(o) = made {
-      made = expand_body(d, b, "", if (b.kind == CHUNK) { [b.name] } else { [] }, buffer, o);
+      made = expand_body(d, b, "", if (b.kind == Chunk) { [b.name] } else { [] }, buffer, o);
     }
   }
   let code = buf_take(buffer);
@@ -396,13 +392,13 @@ function tangled(d: Doc, parts: Block[]): Result[Tangled, Error] {
   return Ok(Tangled { code: code, lits: o.lits, shifts: o.shifts });
 }
 
-function blocks_named(d: Doc, kind: i32, name: string): Block[] {
+function blocks_named(d: Doc, kind: BlockKind, name: string): Block[] {
   return d.blocks.filter((b: Block): boolean => b.kind == kind && b.name == name);
 }
 
 pub function is_program(src: string): boolean {
   for b in parse(src).blocks {
-    if (b.count > 0 && (b.kind == FILE || b.kind == CHUNK && b.name == "*")) {
+    if (b.count > 0 && (b.kind == File || b.kind == Chunk && b.name == "*")) {
       return true;
     }
   }
@@ -413,14 +409,14 @@ pub function tangle(d: Doc): Result[Tangled, Error] {
   if (!chunk_defined(d, "*")) {
     return Err(Error { msg: "literate: no root chunk \"<<*>>\" defined (every literate program needs a `<<*>>=` block to tangle from)", line: 1, col: 1 });
   }
-  return tangled(d, blocks_named(d, CHUNK, "*"));
+  return tangled(d, blocks_named(d, Chunk, "*"));
 }
 
 pub function tangle_chunk(d: Doc, name: string): Result[Tangled, Error] {
   if (!chunk_defined(d, name)) {
     return Err(Error { msg: "literate: no chunk \"<<" + name + ">>\" defined", line: 1, col: 1 });
   }
-  return tangled(d, blocks_named(d, CHUNK, name));
+  return tangled(d, blocks_named(d, Chunk, name));
 }
 
 // The chunks that the body of `b` refers to.
@@ -439,7 +435,7 @@ function refs_of(d: Doc, b: Block, own names: string[]): string[] {
 pub function unused_chunks(d: Doc): string[] {
   let todo: string[] = ["*"];
   for b in d.blocks {
-    if (b.kind == FILE) {
+    if (b.kind == File) {
       todo = refs_of(d, b, todo);
     }
   }
@@ -451,7 +447,7 @@ pub function unused_chunks(d: Doc): string[] {
     if (!stack_has(reached, n)) {
       reached = reached.append(n);
       for b in d.blocks {
-        if (b.kind == CHUNK && b.name == n) {
+        if (b.kind == Chunk && b.name == n) {
           todo = refs_of(d, b, todo);
         }
       }
@@ -459,7 +455,7 @@ pub function unused_chunks(d: Doc): string[] {
   }
   let out: string[] = [];
   for b in d.blocks {
-    if (b.kind == CHUNK && b.count > 0 && !stack_has(reached, b.name) && !stack_has(out, b.name)) {
+    if (b.kind == Chunk && b.count > 0 && !stack_has(reached, b.name) && !stack_has(out, b.name)) {
       out = out.append(b.name);
     }
   }
@@ -470,7 +466,7 @@ pub function unused_chunks(d: Doc): string[] {
 pub function file_paths(d: Doc): string[] {
   let paths: string[] = [];
   for b in d.blocks {
-    if (b.kind == FILE && b.count > 0 && !stack_has(paths, b.name)) {
+    if (b.kind == File && b.count > 0 && !stack_has(paths, b.name)) {
       paths = paths.append(b.name);
     }
   }
@@ -495,7 +491,7 @@ function path_escapes(path: string): boolean {
 
 pub function fence_line(d: Doc, path: string): i32 {
   for b in d.blocks {
-    if (b.kind == FILE && b.name == path) {
+    if (b.kind == File && b.name == path) {
       return b.line;
     }
   }
@@ -514,7 +510,7 @@ pub function tangle_files(d: Doc): Result[FileResult[], Error] {
     if (path_escapes(p)) {
       return Err(Error { msg: "literate: `file=" + p + "` must name a file below the output directory (no absolute path, no `..` segment)", line: fence_line(d, p), col: 1 });
     }
-    let parts = blocks_named(d, FILE, p);
+    let parts = blocks_named(d, File, p);
     let o = tangled(d, parts)?;
     results = results.append(FileResult { path: p, code: o.code, is_entry: parts.any((b: Block): boolean => b.is_entry && b.count > 0), lits: o.lits, shifts: o.shifts });
   }
@@ -526,7 +522,7 @@ pub struct Doctest { name: string, line: i32, code: string, lits: i32[], shifts:
 pub function doctests(d: Doc): Result[Doctest[], Error] {
   let tests: Doctest[] = [];
   for b in d.blocks {
-    if (b.kind == TEST) {
+    if (b.kind == Test) {
       let o = tangled(d, [b])?;
       tests = tests.append(Doctest { name: b.name, line: b.line, code: o.code, lits: o.lits, shifts: o.shifts });
     }

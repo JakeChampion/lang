@@ -50,6 +50,7 @@ import "./semreach";
 import "./flatten";
 import "./treeshake";
 import "./passing";
+import "core/cmp";
 import "std/envflag";
 import "std/string";
 
@@ -8493,25 +8494,22 @@ function reach_call(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 // of a type, as `Finder.make(a)`, gets its first argument as parameter 0.
 // A name that the body does not bind can be a type that a key does not
 // show, so such a call takes both readings.
-const CALL_METHOD: i32 = 0;
+@derive(cmp.Eq)
+enum FieldCall { MethodCall, StaticCall, EitherCall }
 
-const CALL_STATIC: i32 = 1;
-
-const CALL_EITHER: i32 = 2;
-
-function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): i32 {
+function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): FieldCall {
   if let ast.ExprIdent(id) = fa.obj {
     if (c.values.has(id.name)) {
-      return CALL_METHOD;
+      return MethodCall;
     }
     if (known.statics.has(id.name + "." + fa.field)) {
-      return CALL_STATIC;
+      return StaticCall;
     }
     if (known.static_names.has(fa.field)) {
-      return CALL_EITHER;
+      return EitherCall;
     }
   }
-  return CALL_METHOD;
+  return MethodCall;
 }
 
 // The parameters that the arguments in the positions `kept` can hold.
@@ -8522,14 +8520,14 @@ function reach_positions(call: ast.ExprCall, kept: i64, c: Carried, known: Hande
   let out: i64 = 0;
   if let ast.ExprFieldAccess(fa) = call.callee {
     let how = field_call(fa, c, known);
-    if (how == CALL_STATIC) {
+    if (how == StaticCall) {
       return reach_args(call.args, kept, c, known);
     }
     if ((kept & param_bit(0)) != 0) {
       out = reach(fa.obj, c, known);
     }
     for i in 0..call.args.len() {
-      let bits = if (how == CALL_EITHER) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
+      let bits = if (how == EitherCall) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
       if ((kept & bits) != 0) {
         out |= reach(call.args[i], c, known);
       }
@@ -8593,7 +8591,7 @@ function static_bits(fa: ast.ExprFieldAccess, known: Handers, keyed: i64[]): i64
 // A call of a field of a function type can keep each of its arguments.
 function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods: i64[], statics: i64[], keyed: i64[]): i64 {
   let how = field_call(fa, c, known);
-  if (how == CALL_STATIC) {
+  if (how == StaticCall) {
     return static_bits(fa, known, keyed);
   }
   if (known.closure_fields.has(fa.field) && !known.method_names.has(fa.field)) {
@@ -8605,7 +8603,7 @@ function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods
     out = methods[mat];
   }
   let sat = known.static_names.find(fa.field);
-  if (how == CALL_EITHER && sat >= 0) {
+  if (how == EitherCall && sat >= 0) {
     out |= statics[sat];
   }
   return out;

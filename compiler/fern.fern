@@ -199,7 +199,7 @@ function format_chunk_body(body: string): (boolean, string) {
 }
 
 function formats_body(b: literate.Block): boolean {
-  return b.kind == literate.CHUNK || b.kind == literate.FILE;
+  return b.kind == literate.Chunk || b.kind == literate.File;
 }
 
 function format_literate(src: string): string {

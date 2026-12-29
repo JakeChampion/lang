@@ -7,6 +7,7 @@ import "./astwalk";
 import "./lexer";
 import "./parser";
 import "./util";
+import "core/cmp";
 import "std/string";
 
 // The first place where the output does not keep the program of the input.
@@ -50,20 +51,14 @@ function differs(line: i32, out_line: i32, msg: string): Difference {
   return Difference { line: max_of(line, 1), out_line: max_of(out_line, 1), msg: msg };
 }
 
-// A content token must be in the output, in the same order.
-const CONTENT: i32 = 0;
+// The part that a token has in the comparison. A `Content` token must be in
+// the output, in the same order. The formatter can add or remove a
+// `Separator`. The comparison of the two syntax trees decides if that kept
+// the program. `Fault` is text that is not a token.
+@derive(cmp.Eq)
+enum Class { Content, Separator, Brace, Comment, Fault }
 
-// The formatter can add or remove a separator. The comparison of the two
-// syntax trees decides if that kept the program.
-const SEPARATOR: i32 = 1;
-
-const BRACE: i32 = 2;
-
-const COMMENT: i32 = 3;
-
-const FAULT: i32 = 4;
-
-struct Item { line: i32, key: string, show: string, class: i32, trailing: boolean }
+struct Item { line: i32, key: string, show: string, class: Class, trailing: boolean }
 
 pub function difference(src: string, out: string): Difference {
   let a = lexer.tokenize_full(src);
@@ -81,10 +76,10 @@ function quoted(text: string): string {
 }
 
 function word_item(name: string, line: i32): Item {
-  let class = CONTENT;
+  let class = Content;
   let key = name;
   if (name == "return" || name == "void") {
-    class = SEPARATOR;
+    class = Separator;
   } else if (name == "bool") {
     key = "boolean";
   }
@@ -92,11 +87,11 @@ function word_item(name: string, line: i32): Item {
 }
 
 function punct_item(text: string, line: i32): Item {
-  let class = CONTENT;
+  let class = Content;
   if (text == "," || text == ";" || text == "(" || text == ")") {
-    class = SEPARATOR;
+    class = Separator;
   } else if (text == "{" || text == "}") {
-    class = BRACE;
+    class = Brace;
   }
   return Item { line: line, key: "p" + text, show: quoted(text), class: class, trailing: false };
 }
@@ -109,7 +104,7 @@ function fstring_key(parts: lexer.FStringPart[]): string {
     if (part.is_expr) {
       out = out.append("{");
       for it in items(lexer.tokenize_full(part.expr)) {
-        if (it.class == CONTENT || it.class == FAULT) {
+        if (it.class == Content || it.class == Fault) {
           out = out.append(it.key);
           out = out.append(" ");
         }
@@ -140,19 +135,19 @@ function token_item(t: lexer.Token): Item {
       if (x.raw.len() > 0) {
         shown = x.raw;
       }
-      return Item { line: x.line, key: "n" + x.text + " " + x.suffix(), show: quoted(shown + x.suffix()), class: CONTENT, trailing: false };
+      return Item { line: x.line, key: "n" + x.text + " " + x.suffix(), show: quoted(shown + x.suffix()), class: Content, trailing: false };
     },
     lexer.TokString(x) => {
-      return Item { line: x.line, key: "s" + x.value, show: "the string " + util.quoted(x.value), class: CONTENT, trailing: false };
+      return Item { line: x.line, key: "s" + x.value, show: "the string " + util.quoted(x.value), class: Content, trailing: false };
     },
     lexer.TokFString(x) => {
-      return Item { line: x.line, key: fstring_key(x.parts), show: "an f-string", class: CONTENT, trailing: false };
+      return Item { line: x.line, key: fstring_key(x.parts), show: "an f-string", class: Content, trailing: false };
     },
     lexer.TokError(x) => {
-      return Item { line: x.line, key: "e" + x.msg, show: "text that is not a token (" + x.msg + ")", class: FAULT, trailing: false };
+      return Item { line: x.line, key: "e" + x.msg, show: "text that is not a token (" + x.msg + ")", class: Fault, trailing: false };
     },
     lexer.TokEof(x) => {
-      return Item { line: x.line, key: "", show: "", class: SEPARATOR, trailing: false };
+      return Item { line: x.line, key: "", show: "", class: Separator, trailing: false };
     }
   }
 }
@@ -192,7 +187,7 @@ function token_before(t: lexer.Token, c: lexer.Comment): boolean {
 
 function comment_item(c: lexer.Comment): Item {
   let text = c.text.trim_end();
-  return Item { line: c.line, key: "c" + text, show: "the comment " + quoted("//" + text), class: COMMENT, trailing: c.trailing };
+  return Item { line: c.line, key: "c" + text, show: "the comment " + quoted("//" + text), class: Comment, trailing: c.trailing };
 }
 
 function items(lx: lexer.LexResult): Item[] {
@@ -240,7 +235,7 @@ function without_shorthand(xs: Item[]): Item[] {
 }
 
 function is_content(it: Item): boolean {
-  return it.class == CONTENT || it.class == FAULT;
+  return it.class == Content || it.class == Fault;
 }
 
 function content_count(it: Item): i32 {
@@ -268,7 +263,7 @@ function before_modifiers(a: Item[], b: Item[]): Item[] {
   let b_before = content_before(b);
   let out = a;
   for k in 0..a.len() {
-    if (out[k].class != COMMENT) {
+    if (out[k].class != Comment) {
       continue;
     }
     let start = modifiers_start(out, k);
@@ -281,7 +276,7 @@ function before_modifiers(a: Item[], b: Item[]): Item[] {
 
 function has_comment_at(xs: Item[], before: i32[], key: string, at: i32): boolean {
   for k in 0..xs.len() {
-    if (xs[k].class == COMMENT && xs[k].key == key && before[k] == at) {
+    if (xs[k].class == Comment && xs[k].key == key && before[k] == at) {
       return true;
     }
   }
@@ -301,7 +296,7 @@ function modifiers_start(xs: Item[], k: i32): i32 {
     if (xs[j].key == "p)") {
       // The arguments of `pub(package)`, of `fbip(2)` or of an attribute.
       j = matching_open(xs, j, "p)", "p(") - 1;
-    } else if (xs[j].class == COMMENT) {
+    } else if (xs[j].class == Comment) {
       j -= 1;
     } else if (j > 0 && xs[j].key[0] == b'w' && xs[j - 1].key == "p@") {
       start = j - 1;
@@ -324,7 +319,7 @@ function to_block_heads(a: Item[], b: Item[]): Item[] {
   let head_keys: string[] = [];
   let head_at: i32[] = [];
   for k in 1..b.len() {
-    if (b[k].class == COMMENT && b[k - 1].key == "p{") {
+    if (b[k].class == Comment && b[k - 1].key == "p{") {
       head_keys = head_keys.append(b[k].key);
       head_at = head_at.append(b_before[k]);
     }
@@ -335,7 +330,7 @@ function to_block_heads(a: Item[], b: Item[]): Item[] {
   let a_before = content_before(a);
   let out = a;
   for k in 0..a.len() {
-    if (out[k].class != COMMENT || !out[k].trailing) {
+    if (out[k].class != Comment || !out[k].trailing) {
       continue;
     }
     let open = head_of(out, k, a_before, head_keys, head_at);
@@ -350,7 +345,7 @@ function to_block_heads(a: Item[], b: Item[]): Item[] {
 // where the output has that comment after the same brace. -1 for none.
 function head_of(xs: Item[], k: i32, before: i32[], head_keys: string[], head_at: i32[]): i32 {
   let j = k - 1;
-  while (j >= 0 && !is_content(xs[j]) && xs[j].class != COMMENT) {
+  while (j >= 0 && !is_content(xs[j]) && xs[j].class != Comment) {
     if (xs[j].key == "p}") {
       let open = matching_open(xs, j, "p}", "p{");
       if (open < 0) {
@@ -433,7 +428,7 @@ function item_difference(a: Item[], b: Item[]): Difference {
     }
     i = ga;
     j = gb;
-    if (j < b.len() && b[j].class == FAULT) {
+    if (j < b.len() && b[j].class == Fault) {
       return differs(line_at(a, i), b[j].line, "the output has " + b[j].show);
     }
     if (i == a.len() && j == b.len()) {
@@ -453,7 +448,7 @@ function item_difference(a: Item[], b: Item[]): Difference {
   }
 }
 
-function next_of(xs: Item[], i: i32, end: i32, class: i32, other: i32): i32 {
+function next_of(xs: Item[], i: i32, end: i32, class: Class, other: Class): i32 {
   for k in i..end {
     if (xs[k].class == class || xs[k].class == other) {
       return k;
@@ -463,8 +458,8 @@ function next_of(xs: Item[], i: i32, end: i32, class: i32, other: i32): i32 {
 }
 
 function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): Difference {
-  let i = next_of(a, a0, a1, COMMENT, COMMENT);
-  let j = next_of(b, b0, b1, COMMENT, COMMENT);
+  let i = next_of(a, a0, a1, Comment, Comment);
+  let j = next_of(b, b0, b1, Comment, Comment);
   while (i < a1 || j < b1) {
     if (j == b1) {
       return differs(a[i].line, line_at(b, b0), "the output loses " + a[i].show);
@@ -478,39 +473,39 @@ function gap_difference(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32
     if (b[j].trailing && !a[i].trailing) {
       return differs(a[i].line, b[j].line, "the output moves " + a[i].show + " to the end of a line of code");
     }
-    i = next_of(a, i + 1, a1, COMMENT, COMMENT);
-    j = next_of(b, j + 1, b1, COMMENT, COMMENT);
+    i = next_of(a, i + 1, a1, Comment, Comment);
+    j = next_of(b, j + 1, b1, Comment, Comment);
   }
   if (!same_braces(a, a0, a1, b, b0, b1)) {
     return same();
   }
   // Where the formatter kept the braces of a gap, each comment must stay on
   // its side of each brace.
-  i = next_of(a, a0, a1, COMMENT, BRACE);
-  j = next_of(b, b0, b1, COMMENT, BRACE);
+  i = next_of(a, a0, a1, Comment, Brace);
+  j = next_of(b, b0, b1, Comment, Brace);
   while (i < a1 && j < b1) {
     if (a[i].key != b[j].key) {
       let moved = a[i];
-      if (moved.class != COMMENT) {
+      if (moved.class != Comment) {
         moved = b[j];
       }
       return differs(a[i].line, b[j].line, "the output moves " + moved.show + " across a brace");
     }
-    i = next_of(a, i + 1, a1, COMMENT, BRACE);
-    j = next_of(b, j + 1, b1, COMMENT, BRACE);
+    i = next_of(a, i + 1, a1, Comment, Brace);
+    j = next_of(b, j + 1, b1, Comment, Brace);
   }
   return same();
 }
 
 function same_braces(a: Item[], a0: i32, a1: i32, b: Item[], b0: i32, b1: i32): boolean {
-  let i = next_of(a, a0, a1, BRACE, BRACE);
-  let j = next_of(b, b0, b1, BRACE, BRACE);
+  let i = next_of(a, a0, a1, Brace, Brace);
+  let j = next_of(b, b0, b1, Brace, Brace);
   while (i < a1 && j < b1) {
     if (a[i].key != b[j].key) {
       return false;
     }
-    i = next_of(a, i + 1, a1, BRACE, BRACE);
-    j = next_of(b, j + 1, b1, BRACE, BRACE);
+    i = next_of(a, i + 1, a1, Brace, Brace);
+    j = next_of(b, j + 1, b1, Brace, Brace);
   }
   return i == a1 && j == b1;
 }
