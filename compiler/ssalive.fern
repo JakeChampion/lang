@@ -194,6 +194,7 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
   let listed = util.minus_ones(f.blocks.len());
   let entered = util.minus_ones(f.blocks.len());
   let unlisted = 0;
+  let tables = ssa.edge_tables(f);
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     if (b.id < 0 || ssa.position_of(at, b.id) != bi) {
@@ -216,7 +217,7 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
       listed = listed.with(pb, bi);
       unlisted -= 1;
       let pt = f.blocks[pb].term;
-      if (ssa.edge_to(pt, b.id) < 0) {
+      if (ssa.edge_to(pt, ssa.table_of(tables, pb), b.id) < 0) {
         return "predecessor is not an edge";
       }
     }

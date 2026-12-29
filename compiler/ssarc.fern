@@ -9889,14 +9889,18 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
   let froms: i32[] = [];
   let tos: i32[] = [];
   let stub: i32[] = [];
+  // The last stub of each block, and the stub before each stub of its block.
+  let last = util.minus_ones(e.chains.of.len());
+  let before: i32[] = [];
   for k in 0..c.from.len() {
-    let at = froms.len();
-    for s in 0..froms.len() {
-      if (at == froms.len() && froms[s] == c.from[k] && tos[s] == c.to[k]) {
-        at = s;
-      }
+    let at = last[c.from[k]];
+    while (at >= 0 && tos[at] != c.to[k]) {
+      at = before[at];
     }
-    if (at == froms.len()) {
+    if (at < 0) {
+      at = froms.len();
+      before = before.append(last[c.from[k]]);
+      last = last.with(c.from[k], at);
       froms = froms.append(c.from[k]);
       tos = tos.append(c.to[k]);
     }

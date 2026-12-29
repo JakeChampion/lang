@@ -4589,8 +4589,16 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
   if (at < 0) {
     return false;
   }
+  let others = 0;
   for v in f.enums.list[at].variants {
-    if (semrecords.inhabited(v) && v.name != ins.str && !util.has_str(known.gone, v.name)) {
+    others += if (semrecords.inhabited(v) && v.name != ins.str) { 1 } else { 0 };
+  }
+  if (others > known.gone.len()) {
+    return false;
+  }
+  let gone = util.name_index(known.gone);
+  for v in f.enums.list[at].variants {
+    if (semrecords.inhabited(v) && v.name != ins.str && !gone.has(v.name)) {
       return false;
     }
   }

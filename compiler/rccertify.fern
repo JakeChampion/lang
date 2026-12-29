@@ -514,6 +514,7 @@ struct Walk {
   // The index of the first edge of each block in an array with one entry for
   // each edge, and the number of edges after the last block.
   edge_at: i32[],
+  tables: i32[][],
   insts: ssa.SInst[],
   firsts: i32[][],
   carried: i32[][],
@@ -3912,7 +3913,7 @@ function met_maybe(own p: Progress, k: i32, bi: i32): Progress {
 }
 
 function edge_base(w: Walk, lv: Live, pb: i32, id: i32): i32 {
-  let e = ssa.edge_to(w.f.blocks[pb].term, id);
+  let e = ssa.edge_to(w.f.blocks[pb].term, ssa.table_of(w.tables, pb), id);
   if (e < 0) {
     return -1;
   }
@@ -4976,8 +4977,9 @@ function hand_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
   // Only a second edge reads the row as the block left it.
   let saved: i32[] = if (ssa.edge_count(t) > 1) { row_values(p, lv, bi) } else { [] };
   let changed = false;
+  let table = ssa.table_of(w.tables, bi);
   for e in 0..ssa.edge_count(t) {
-    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, e) >= 0) {
+    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, table, e) >= 0) {
       if (e > 0) {
         p = restore_row(p, lv, bi, saved);
       }
@@ -5005,7 +5007,7 @@ function edge_live(p: Progress, w: Walk, pb: i32, id: i32): boolean {
   if (pb < 0 || !p.done[pb]) {
     return false;
   }
-  let e = ssa.edge_to(w.f.blocks[pb].term, id);
+  let e = ssa.edge_to(w.f.blocks[pb].term, ssa.table_of(w.tables, pb), id);
   return e < 0 || !p.dead[w.edge_at[pb] + e];
 }
 
@@ -5139,8 +5141,9 @@ function no_side_of(p: Progress, w: Walk, x: i32, y: i32, equal: boolean): boole
 function kill_edges(own p: Progress, w: Walk, lv: Live, bi: i32): RoundResult {
   let changed = false;
   let t = w.f.blocks[bi].term;
+  let table = ssa.table_of(w.tables, bi);
   for e in 0..ssa.edge_count(t) {
-    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, e) >= 0) {
+    if (lv.out_at[w.edge_at[bi] + e] >= 0 && ssa.distinct_successor(t, table, e) >= 0) {
       let r = kill_edge(p, w, lv, bi, e);
       p = r.p;
       changed = changed || r.changed;
@@ -5548,7 +5551,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), tables: ssa.edge_tables(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);

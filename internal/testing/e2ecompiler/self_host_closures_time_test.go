@@ -192,7 +192,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			short, long := compileGrowth(t, c.program, items)
 			// A square law gives 16. The live rows keep a small square part.
-			if long > 10*short {
+			if long > 7*short {
 				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
 			}
 		})
@@ -369,7 +369,7 @@ func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 	}
 	const variants = 1000
 	short, long := compileGrowth(t, program, variants)
-	if long > 10*short {
+	if long > 7*short {
 		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
@@ -573,7 +573,7 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 			short, long := compileGrowth(t, program, loops)
 			// The bit sets of the liveness passes still have one bit for each block
 			// and value. A phi for each local at each loop gives 13.
-			if long > 10*short {
+			if long > 7*short {
 				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
 			}
 		})
