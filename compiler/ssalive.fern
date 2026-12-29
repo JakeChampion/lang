@@ -1,6 +1,12 @@
 import "./ssa";
 import "./util";
+import "core/cmp";
 
+// `slot` gives the bit of a value in each row, or -1 when no row has the value.
+// A value that only phis read, and only on the edges out of its own block, is
+// live nowhere but at the end of that block. It has no bit: its slot is -2
+// less the position of the block, and `leaving` has it at the block, from
+// `leaving_from`, in the order of the values.
 pub struct Flow {
   ok: boolean,
   why: string,
@@ -11,10 +17,12 @@ pub struct Flow {
   slot_value: i32[],
   at: i32[],
   none: boolean[],
+  leaving: i32[],
+  leaving_from: i32[],
 }
 
-function failed(why: string): Flow {
-  return Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] };
+pub function failed(why: string): Flow {
+  return Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [], leaving: [], leaving_from: [] };
 }
 
 pub function position(fl: Flow, id: i32): i32 {
@@ -26,7 +34,12 @@ pub function live_in_has(fl: Flow, bi: i32, v: i32): boolean {
 }
 
 pub function live_out_has(fl: Flow, bi: i32, v: i32): boolean {
-  return bit_has(fl.live_out, bi * fl.words, slot_of(fl, v));
+  let slot = slot_of(fl, v);
+  return slot == leaves_from(bi) || bit_has(fl.live_out, bi * fl.words, slot);
+}
+
+function leaves_from(bi: i32): i32 {
+  return -2 - bi;
 }
 
 function slot_of(fl: Flow, v: i32): i32 {
@@ -41,11 +54,35 @@ pub function live_in_ids(fl: Flow, bi: i32): i32[] {
 }
 
 pub function live_out_ids(fl: Flow, bi: i32): i32[] {
-  return set_ids(fl.live_out, bi * fl.words, [], 0, fl.words, fl.slot_value);
+  return with_leaving(fl, bi, set_ids(fl.live_out, bi * fl.words, [], 0, fl.words, fl.slot_value));
 }
 
 pub function out_not_in(fl: Flow, bi: i32, si: i32): i32[] {
-  return set_ids(fl.live_out, bi * fl.words, fl.live_in, si * fl.words, fl.words, fl.slot_value);
+  return with_leaving(fl, bi, set_ids(fl.live_out, bi * fl.words, fl.live_in, si * fl.words, fl.words, fl.slot_value));
+}
+
+// `ids` with the values that leave block `bi`, in the order of the values.
+function with_leaving(fl: Flow, bi: i32, ids: i32[]): i32[] {
+  if (fl.leaving.len() == 0) {
+    return ids;
+  }
+  let k = fl.leaving_from[bi];
+  let end = fl.leaving_from[bi + 1];
+  if (k == end) {
+    return ids;
+  }
+  let out: i32[] = [];
+  for v in ids {
+    while (k < end && fl.leaving[k] < v) {
+      out = out.append(fl.leaving[k]);
+      k += 1;
+    }
+    out = out.append(v);
+  }
+  for j in k..end {
+    out = out.append(fl.leaving[j]);
+  }
+  return out;
 }
 
 function set_ids(rows: i64[], base: i32, minus: i64[], mbase: i32, words: i32, values: i32[]): i32[] {
@@ -80,18 +117,20 @@ function set_word(rows: i64[], base: i32, minus: i64[], mbase: i32, w: i32): i64
 }
 
 pub function live_in_bits(fl: Flow, nblocks: i32, nvals: i32): boolean[] {
-  return spelled(fl, fl.live_in, nblocks, nvals);
-}
-
-pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): boolean[] {
-  return spelled(fl, fl.live_out, nblocks, nvals);
-}
-
-function spelled(fl: Flow, rows: i64[], nblocks: i32, nvals: i32): boolean[] {
   let out: boolean[] = [];
   for bi in 0..nblocks {
     for v in 0..nvals {
-      out = out.append(bit_has(rows, bi * fl.words, slot_of(fl, v)));
+      out = out.append(live_in_has(fl, bi, v));
+    }
+  }
+  return out;
+}
+
+pub function live_out_bits(fl: Flow, nblocks: i32, nvals: i32): boolean[] {
+  let out: boolean[] = [];
+  for bi in 0..nblocks {
+    for v in 0..nvals {
+      out = out.append(live_out_has(fl, bi, v));
     }
   }
   return out;
@@ -225,15 +264,28 @@ function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]
   return bits;
 }
 
-function named_with(own named: boolean[], value: i32, dependencies: i32[][]): boolean[] {
+// How the rows need a value. An `Edge` value is read only on the edges out of
+// the block that defines it.
+@derive(cmp.Eq)
+enum Need { Unread, Edge, Row }
+
+function edge_need(own need: Need[], def_b: i32[], from: i32, value: i32): Need[] {
+  if (def_b[value] != from) {
+    return need.with(value, Row);
+  }
+  return if (need[value] == Unread) { need.with(value, Edge) } else { need };
+}
+
+// A phi reads `value` on the edge from the block at `from`.
+function named_on_edge(own need: Need[], def_b: i32[], from: i32, value: i32, dependencies: i32[][]): Need[] {
   if (value < 0) {
-    return named;
+    return need;
   }
-  named = named.with(value, true);
+  need = edge_need(need, def_b, from, value);
   for dep in dependencies[value] {
-    named = named.with(dep, true);
+    need = edge_need(need, def_b, from, dep);
   }
-  return named;
+  return need;
 }
 
 @inline
@@ -409,7 +461,10 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
   let nb = f.blocks.len();
   let up: i32[] = [];
   let up_from: i32[] = [];
-  let named = __alloc_bool(f.nvals);
+  let need: Need[] = [];
+  for _ in 0..f.nvals {
+    need = need.append(Unread);
+  }
   let phi_at: i32[] = [];
   let phi_from: i32[] = [];
   let bi = 0;
@@ -425,8 +480,8 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
         }
       } else {
         phi_at = phi_at.append(k);
-        for arg in ins.args {
-          named = named_with(named, arg, dependencies);
+        for ai in 0..ins.args.len() {
+          need = named_on_edge(need, def_b, at[b.preds[ai]], ins.args[ai], dependencies);
         }
       }
       k += 1;
@@ -442,16 +497,32 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
   up_from = up_from.append(up.len());
   phi_from = phi_from.append(phi_at.len());
   for u in up {
-    named = named.with(u, true);
+    need = need.with(u, Row);
   }
-  let slot = __alloc_i32(f.nvals);
+  let slot = util.minus_ones(f.nvals);
   let slot_value: i32[] = [];
+  let leaving_from = __alloc_i32(nb + 1);
   for v in 0..f.nvals {
-    if (named[v] && (keep.len() == 0 || keep[v])) {
+    if (need[v] == Unread || keep.len() > 0 && !keep[v]) {
+      continue;
+    }
+    if (need[v] == Row) {
       slot = slot.with(v, slot_value.len());
       slot_value = slot_value.append(v);
     } else {
-      slot = slot.with(v, -1);
+      slot = slot.with(v, leaves_from(def_b[v]));
+      leaving_from = leaving_from.with(def_b[v] + 1, leaving_from[def_b[v] + 1] + 1);
+    }
+  }
+  for b in 0..nb {
+    leaving_from = leaving_from.with(b + 1, leaving_from[b + 1] + leaving_from[b]);
+  }
+  let fill = leaving_from;
+  let leaving = __alloc_i32(leaving_from[nb]);
+  for v in 0..f.nvals {
+    if (slot[v] < -1) {
+      leaving = leaving.with(fill[def_b[v]], v);
+      fill = fill.with(def_b[v], fill[def_b[v]] + 1);
     }
   }
   let words: i32 = (slot_value.len() + 63) / 64;
@@ -474,10 +545,8 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
   let live_out = __alloc_i64(nb * words);
   let row = __alloc_i64(words);
   let dirty: boolean[] = [];
-  bi = 0;
-  while (bi < nb) {
+  for _ in 0..nb {
     dirty = dirty.append(true);
-    bi += 1;
   }
   // In this order, one sweep brings the uses of a graph with no loop to
   // each block.
@@ -553,7 +622,7 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
       }
     }
   }
-  return Flow { ok: true, why: "", words: words, live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals) };
+  return Flow { ok: true, why: "", words: words, live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals), leaving: leaving, leaving_from: leaving_from };
 }
 
 // The allocator gives one position to each instruction and to each terminator.

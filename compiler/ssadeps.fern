@@ -170,7 +170,7 @@ pub function analyze_checked(f: ssa.SFunc, dependencies: i32[][], g: Facts): ssa
     }
   }
   if (why != "") {
-    return ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] };
+    return ssalive.failed(why);
   }
   if (verify_enabled && g.checked) {
     return ssalive.compute_checked_with_sites(f, dependencies, [], g.at, g.defs, g.positions);

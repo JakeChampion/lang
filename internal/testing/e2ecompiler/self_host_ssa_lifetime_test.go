@@ -76,7 +76,7 @@ func testSelfHostSSALifetimeIR(t *testing.T, target string) {
 	}
 }
 
-var lifetimeFixtureNames = []string{"nested-projection", "phi-edges", "loop-anchor", "rebound-value", "wide", "params-sparse"}
+var lifetimeFixtureNames = []string{"nested-projection", "phi-edges", "edge-only", "loop-anchor", "rebound-value", "wide", "params-sparse"}
 
 func lifetimeFixture(t *testing.T, name string) (source, want string) {
 	t.Helper()

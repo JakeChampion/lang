@@ -91,8 +91,12 @@ on x86-64, with all the changes.
 
 `TestSelfHostConstantArmsAndDefersCompileInLinearTime` keeps the first two.
 
-## Next lead
+## The live rows
 
-The live rows of `ssalive` have a bit for each value that is live in some
-block. A long chain of tests thus costs the square of its length, divided by
-64.
+`ssalive` had a bit in the row of each block for each operand of a phi. A
+value that only the edge out of its own block reads is live nowhere but at the
+end of that block. It now has no bit. `Flow.leaving` has these values for each
+block, and `live_out_ids` merges them in the order of the values.
+
+The instructions to compile two chains of 4000 `&&` go from 3101 M to 2330 M.
+The growth from 1000 to 4000 is now 4.05 times. This repairs #21686.
