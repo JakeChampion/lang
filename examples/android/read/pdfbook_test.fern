@@ -1,9 +1,12 @@
 // Checks the reader of a PDF file on the host: the picture of each page
-// for the size of the column, the turns, and the outline.
+// for the size of the column, the turns, the outline, and the fonts of
+// the reader.
 import "std/android/draw";
 import "std/option";
+import "std/pdf/font";
 import "std/result";
 import "std/test";
+import "std/truetype";
 import "./fixture";
 import "./pdfbook";
 
@@ -33,7 +36,7 @@ function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
 }
 
 function opened(zoom: i32): Result[pdfbook.Reading, string] {
-  return pdfbook.open(fixture.file(), pdfbook.Room { width: W, height: H, zoom: zoom });
+  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: W, height: H, zoom: zoom });
 }
 
 // The place of a reader: its page, the size of its picture, and the
@@ -69,6 +72,48 @@ function test_open(): Result[test.TestOutcome, string] {
     test.assert_eq(r.bounds().1.to_string() + " " + r.wide().to_string(), "50 false"),
     test.assert_eq(got.join(" "), "1,2,3 255,0,0 255,0,0 255,255,255 255,255,255 1,2,3 1,2,3 1,2,3"),
     test.assert_eq(r.passages.join("|"), "The first page. It has two lines."),
+  ]));
+}
+
+function font_dir(): string {
+  if let Ok(_) = read_file_bytes("examples/android/paper/testfonts/Roboto-Regular.ttf") {
+    return "examples/android/paper/testfonts";
+  }
+  return "../paper/testfonts";
+}
+
+// The count of the pixels of the rows from `top` to `bottom` of the
+// picture of `r` that are not white.
+function inked(r: pdfbook.Reading, top: i32, bottom: i32): i32 {
+  let n = 0;
+  for k in top * r.picture.width..bottom * r.picture.width {
+    if (r.picture.rgba[4 * k] != 255u8 || r.picture.rgba[4 * k + 1] != 255u8) {
+      n += 1;
+    }
+  }
+  return n;
+}
+
+// The text of the fixture is in Helvetica, and the file has no font
+// program. The text has the glyphs of a font of the reader. Its first
+// line is 24 pixels high, above the row 400 of the picture. The text of
+// the second page is above the row 100.
+function test_spares(): Result[test.TestOutcome, string] {
+  let Some(program) = truetype.parse(read_file_bytes(font_dir() + "/Roboto-Regular.ttf").unwrap_or([])) else {
+    return Err("the test font did not load");
+  };
+  let room = pdfbook.Room { width: W, height: H, zoom: 100 };
+  let with = pdfbook.open(fixture.file(), [pdfbook.Spare { family: font.Sans, bold: false, italic: false, program: program }], room)?;
+  let without = opened(100)?;
+  let line = inked(with, 370, 404);
+  let above = inked(with, 300, 370);
+  // The fonts stay for the next page.
+  let second = with.next();
+  return Ok(all_of([
+    test.assert_gt(line, 100),
+    test.assert_eq(above, 0),
+    test.assert_eq(inked(without, 300, 600), 0),
+    test.assert_gt(inked(second, 80, 104), 100),
   ]));
 }
 
@@ -188,8 +233,8 @@ function test_refusals(): test.TestOutcome {
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
   let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
   return all_of([
-    test.assert_eq(pdfbook.open("not a file".bytes(), room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
-    test.assert_eq(pdfbook.open(none.bytes(), room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
+    test.assert_eq(pdfbook.open("not a file".bytes(), [], room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
+    test.assert_eq(pdfbook.open(none.bytes(), [], room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
   ]);
 }
 
@@ -202,5 +247,6 @@ function main(): i32 {
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("files that the reader refuses", test_refusals);
+  r = r.it("the fonts of the reader for a file with no font program", () => settled(test_spares()));
   return r.finish();
 }

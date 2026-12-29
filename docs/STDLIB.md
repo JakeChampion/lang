@@ -246,6 +246,8 @@ The module does not have the predefined character maps of Chinese, Japanese and 
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
+A font with no widths and the name of one of the 14 standard fonts has the widths of that font.
+The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
 
 `std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
@@ -263,7 +265,8 @@ It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a p
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-It does not paint the text of each other font or a shading that is a mesh.
+`fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the simple fonts of a file that have no font program.
+It does not paint the text of a composite font with no font program, or a shading that is a mesh.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.

@@ -39057,7 +39057,10 @@ function ow_once_callee(c: ast.ExprCall, ctx: OwnCtx): boolean {
 
 // Explain the failed ownership check using the same typed reads as last-use
 // analysis. Match a local use by position so shadowed declarations stay distinct.
-function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
+function ow_refusal(arg: ast.Expr, ctx: OwnCtx): string {
+  if let ast.ExprCall(c) = arg {
+    return ow_callback_refusal(c, ctx);
+  }
   if (ow_ident_name(arg) == "" && !struct_lit_arg(arg)) {
     return "";
   }
@@ -39082,6 +39085,9 @@ function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
       }
     }
   }
+  if let ast.ExprCall(c) = value {
+    return ow_callback_refusal(c, ctx);
+  }
   let ast.ExprStructLit(sl) = value else {
     return "";
   };
@@ -39096,6 +39102,25 @@ function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
     return "";
   }
   return "argument to owned parameter cannot take the spread: field \"" + field + "\" uses spread source \"" + lexical.source_name(src.name) + "\" beyond a borrow or copy";
+}
+
+// The result of a call of a function value is borrowed unless its type says
+// `own`.
+function ow_callback_refusal(c: ast.ExprCall, ctx: OwnCtx): string {
+  let ast.ExprIdent(id) = c.callee else {
+    return "";
+  };
+  if (!ow_name_bound(ctx, id.name)) {
+    return "";
+  }
+  let typeinfo.TypeFunc(ft) = check_expr(c.callee, ctx.scope) else {
+    return "";
+  };
+  if (ft.ret_own) {
+    return "";
+  }
+  let owned = typeinfo.TypeFunc(typeinfo.TypeFunc { ...ft, ret_own: true });
+  return "argument to owned parameter must be an owned value, and a call of \"" + lexical.source_name(id.name) + "\" can return a value that it does not own: if each call returns a new value, give it the type " + type_label(owned);
 }
 
 function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
@@ -39113,7 +39138,7 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
         aline = c.line;
         acol = c.col;
       }
-      let message = ow_spread_refusal(oc.args[i], ctx);
+      let message = ow_refusal(oc.args[i], ctx);
       if (message == "") {
         message = "argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one";
       }
