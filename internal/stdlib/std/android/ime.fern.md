@@ -309,7 +309,9 @@ pub function release(e: android.Event): void {
 
 ### `the table`
 
-The static field `fern` of the service class holds the address of a table of seven words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in dp. The next word is the height of the system bar that covers the bottom of the view. The last word is the tree of `std/android/ime/access`.
+The static field `fern` of the service class holds the address of a table of eight words. The view class holds the same address. The first three words are global references: to the service, to its `Handler` and to the view. The next two words are the window of the view and the height of the keys in dp.
+
+The next word is the height of the system bar that covers the bottom of the view. The next word is the tree of `std/android/ime/access`. The last word is 1 when the loop has the height of the system bar for this view.
 
 A word is 0 when the service has none. Only the main thread writes the table. The loop thread reads the `Handler` when it sends a command.
 
@@ -329,7 +331,9 @@ const BELOW: i32 = 5;
 
 const TREE: i32 = 6;
 
-const WORDS: i32 = 7;
+const TOLD: i32 = 7;
+
+const WORDS: i32 = 8;
 
 // The table of the class `class`, which this call makes when `make` is
 // true and the class has none. It is 0 when there is none.
@@ -521,6 +525,7 @@ pub function input_view(e: jni.Env, service: usize, view_class: string, height_d
   drop_ref(e, table, VIEW);
   set_word(table, VIEW, jni.new_global_ref(e, made.ref).ref);
   set_word(table, HEIGHT, height_dp as usize);
+  set_word(table, TOLD, 0 as usize);
   let holder = jni.call_object(e, made.ref, "getHolder", "()Landroid/view/SurfaceHolder;", []);
   if (jni.check(e).is_ok() && !holder.is_null()) {
     let added = jni.call_void(e, holder.ref, "addCallback", "(Landroid/view/SurfaceHolder$Callback;)V", [made.ref]);
@@ -692,7 +697,8 @@ pub function measured(e: jni.Env, view: usize, width_spec: i32, height_spec: i32
 
 // The onApplyWindowInsets of the view, with its WindowInsets. It gives the
 // same insets. When the height of the system bar at the bottom changes,
-// the view gets a new height and the loop gets `Inset`.
+// the view gets a new height and the loop gets `Inset`. The loop also gets
+// it for each new view, because the table lives longer than the loop.
 pub function insets(e: jni.Env, view: usize, given: usize): usize {
   let table = table_for(e, view);
   if (table == 0 as usize || given == 0 as usize) {
@@ -703,13 +709,19 @@ pub function insets(e: jni.Env, view: usize, given: usize): usize {
   let bottom: i32 = jni.call_int_method_a(e, given, jni.get_method_id(e, class.borrow(), "getSystemWindowInsetBottom", "()I"), none);
   jni.free_buffer(none);
   let dropped: usize = jni.delete_local_class(e, class);
-  if (jni.check(e).is_err() || bottom < 0 || bottom as usize == word(table, BELOW)) {
+  if (jni.check(e).is_err() || bottom < 0) {
     return given;
   }
-  set_word(table, BELOW, bottom as usize);
-  // Android ignores a request for a layout in the layout that gives the insets.
-  later(e, word(table, SERVICE), LAYOUT, 0);
-  let sent = send(e, Inset(bottom));
+  let changed = bottom as usize != word(table, BELOW);
+  if (!changed && word(table, TOLD) != 0 as usize) {
+    return given;
+  }
+  if (changed) {
+    set_word(table, BELOW, bottom as usize);
+    // Android ignores a request for a layout in the layout that gives the insets.
+    later(e, word(table, SERVICE), LAYOUT, 0);
+  }
+  set_word(table, TOLD, if (send(e, Inset(bottom))) { 1 as usize } else { 0 as usize });
   return given;
 }
 
