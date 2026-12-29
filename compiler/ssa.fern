@@ -11425,7 +11425,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
     if (pre >= 0) {
       let nvals = f.nvals + made.len();
       let reads = if (loop_lanes(blocks, h, last) && loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
-      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre);
+      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre, inner);
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
@@ -11736,25 +11736,27 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // with more than one count in `reads` stays. The result is empty when no
 // value moves.
 //
-// The length of an array that is not null in front of the loop, or a length
-// that the loop head loads, moves when a binary computation that
+// The length of an array that is not null in front of an innermost loop, or a
+// length that the loop head loads, moves when a binary computation that
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
-// target can compare with the word in memory.
+// target can compare with the word in memory. A length that a block of an outer
+// loop loads stays, because it would hold a register in the loops inside.
 //
 // A load of a field of a record defined before the loop moves when the loop
 // head loads a word of that record at the same offset or further in, and the
 // loop stores to no field and to no address.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32): boolean[] {
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, inner: i32[]): boolean[] {
   let inv: boolean[] = [];
   // The head length that a value waits for, plus one, or 0.
   let waits: i32[] = [];
   let moves: boolean[] = [];
   let waiting = false;
   if (!changes_lengths(blocks, h, last)) {
+    let innermost = !holds_loop(inner, h, last);
     for bi in h..=last {
       for ins in blocks[bi].insts {
-        if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre))) {
+        if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || innermost && array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre))) {
           if (!waiting) {
             waits = __alloc_i32(f.nvals);
             moves = __alloc_bool(f.nvals);
@@ -11859,14 +11861,17 @@ function moves_from(b: SBlock, inv: boolean[]): boolean {
   return false;
 }
 
-// The values that a function tests for null, and the blocks that a value
-// other than null reaches: `block[k]` runs only when `value[k]` is not null.
+// The values that a function tests for null, and the blocks that prove a value
+// not null: a block that only a value other than null reaches, or one that
+// loads the length of the value. `last[v]` is the last proof of `v`, plus one,
+// and `prev[k]` is the proof of the same value before the proof `k`.
 // An option of an array is the array, or null for `None`.
-struct NullTests { tested: boolean[], value: i32[], block: i32[] }
+struct NullTests { tested: boolean[], last: i32[], prev: i32[], block: i32[] }
 
 function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
   let tested = __alloc_bool(f.nvals);
-  let value: i32[] = [];
+  let last = __alloc_i32(f.nvals);
+  let prev: i32[] = [];
   let block: i32[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
@@ -11890,8 +11895,9 @@ function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
     }
     let b = position_of(at, there);
     if (t.kind_tag == TERM_BRIF && t.t != t.f && b >= 0 && f.blocks[b].preds.len() == 1) {
-      value = value.append(v);
+      prev = prev.append(last[v]);
       block = block.append(b);
+      last = last.with(v, block.len());
     }
   }
   let changed = true;
@@ -11906,7 +11912,19 @@ function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
       }
     }
   }
-  return NullTests { tested: tested, value: value, block: block };
+  for b in 0..f.blocks.len() {
+    for ins in f.blocks[b].insts {
+      if (array_length(ins)) {
+        let v = ins.args[0];
+        if (v >= 0 && v < f.nvals && tested[v] && (last[v] == 0 || block[last[v] - 1] != b)) {
+          prev = prev.append(last[v]);
+          block = block.append(b);
+          last = last.with(v, block.len());
+        }
+      }
+    }
+  }
+  return NullTests { tested: tested, last: last, prev: prev, block: block };
 }
 
 // The value that `ins` compares with zero, or -1.
@@ -11928,10 +11946,12 @@ function never_null_at(f: SFunc, at: i32[], n: NullTests, v: i32, b: i32): boole
   if (v < 0 || v >= n.tested.len() || !n.tested[v]) {
     return true;
   }
-  for k in 0..n.value.len() {
-    if (n.value[k] == v && dominates_position(f, at, n.block[k], b)) {
+  let k = n.last[v];
+  while (k > 0) {
+    if (dominates_position(f, at, n.block[k - 1], b)) {
       return true;
     }
+    k = n.prev[k - 1];
   }
   return false;
 }
@@ -11991,6 +12011,16 @@ function innermost_loops(latch: i32[]): i32[] {
     }
   }
   return out;
+}
+
+// Whether the loop from `h` to `last` holds another loop.
+function holds_loop(inner: i32[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    if (inner[bi] != h) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The number of reads of each value of the loop from `h` to `last`, and 2 for
