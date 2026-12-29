@@ -2,6 +2,7 @@ package e2ecompiler
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -10,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
@@ -48,7 +50,9 @@ func TestSelfHostIREffects(t *testing.T) {
 	dir := t.TempDir()
 	copySelfHostDriver(t, dir, "drivers/ireffects_run.fern")
 	bin := buildSelfHostBin(t, gcc, dir, "drivers/ireffects_run.fern", "ireffects_run")
-	out, err := exec.Command(bin).CombinedOutput()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, bin).CombinedOutput()
 	if err != nil {
 		t.Fatalf("ireffects_run: %v\n%s", err, out)
 	}

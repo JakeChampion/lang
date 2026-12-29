@@ -85,6 +85,29 @@ function cases_agree(cases: Case[]): boolean {
   return ok;
 }
 
+// `n` arms that each make the same call. All of the counts from 0 to n are
+// possible at the last arm, so a check that keeps them all does not end in
+// the time limit of the test.
+function many_arms(n: i32): ir.Op[] {
+  let out: ir.Op[] = call("a");
+  for _ in 0..n {
+    out = out.append(ir.op_load_local(0));
+    out = out.append(ir.op_if(0));
+    out = util.append_all(out, call("f"));
+    out = out.append(ir.op_end());
+  }
+  return out;
+}
+
+function long_body_agrees(): boolean {
+  let why = ireffects.problem(many_arms(100000), many_arms(99999));
+  if (why != "") {
+    print("ireffects: one arm of 100000 left out: [" + why + "], want no problem");
+    return false;
+  }
+  return true;
+}
+
 struct Effect { op: ir.Op, bits: i32 }
 
 function table_agrees(): boolean {
@@ -138,9 +161,10 @@ function passes_agree(): boolean {
 function main(): i32 {
   let memory = cases_agree(memory_cases());
   let branches = cases_agree(branch_cases());
+  let long = long_body_agrees();
   let table = table_agrees();
   let passes = passes_agree();
-  if (!memory || !branches || !table || !passes) {
+  if (!memory || !branches || !long || !table || !passes) {
     return 1;
   }
   print("ireffects: all effect checks agree");

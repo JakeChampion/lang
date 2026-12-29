@@ -1,0 +1,855 @@
+// The look of Fern Salvo: the stages, the ship, the foes and the pages, in
+// small pixels that grow to fill the window. It draws on a frame and does
+// no other I/O, so the host tests it on a frame in memory.
+import "std/android/draw";
+import "std/f64";
+import "std/i32";
+import "std/string";
+import "../arcade";
+import "../look";
+import "../matrix";
+import "./art";
+import "./salvo";
+import "./stages";
+
+// `scores` is the table of the best scores, and `place` the place in it of
+// the game that ended, or -1. `sound` tells that the sound is on, and `time`
+// is the seconds that the title shows for.
+pub struct View { page: i32, game: salvo.Game, scores: i32[], place: i32, sound: boolean, time: f64 }
+
+// The height of the picture: the field and the bar below it.
+pub const HIGH: i32 = 216;
+
+const FIELD: i32 = 200;
+
+// Where the picture is on the window. One of its pixels is `scale` pixels
+// of the window, and it is `w` pixels wide.
+pub struct Layout { x0: i32, y0: i32, scale: i32, w: i32 }
+
+// The layout of a window of `w` by `h`: the picture is as high as a whole
+// count of pixels lets it be, and it is as wide as the window when the
+// rules permit that.
+pub function layout(w: i32, h: i32): Layout {
+  let scale = (h / HIGH).min(w / (salvo.MIN_W as i32)).max(1);
+  let wide = (w / scale).clamp(salvo.MIN_W as i32, salvo.MAX_W as i32);
+  return Layout { x0: (w - wide * scale) / 2, y0: (h - HIGH * scale) / 2, scale: scale, w: wide };
+}
+
+// The button of the beam and the button of the pod: circles at the bottom
+// right of the window.
+pub struct Button { x: i32, y: i32, r: i32 }
+
+pub function beam_button(w: i32, h: i32): Button {
+  let r = arcade.dp(w, h, 48);
+  return Button { x: w - r - arcade.dp(w, h, 34), y: h - r - arcade.dp(w, h, 46), r: r };
+}
+
+pub function pod_button(w: i32, h: i32): Button {
+  let b = beam_button(w, h);
+  return Button { x: b.x - arcade.dp(w, h, 108), y: b.y + arcade.dp(w, h, 14), r: arcade.dp(w, h, 36) };
+}
+
+// True when a finger at (`x`, `y`) is on the button `b`, or near it.
+pub function on_button(b: Button, x: f32, y: f32): boolean {
+  let dx = x - b.x as f32;
+  let dy = y - b.y as f32;
+  let r = b.r as f32 * 1.35f32;
+  return dx * dx + dy * dy <= r * r;
+}
+
+// The button on the title that sets the sound on or off, in the top right
+// corner.
+pub function sound_button(w: i32, h: i32): look.Rect {
+  let bw = arcade.dp(w, h, 120);
+  return look.Rect { x: w - bw - arcade.dp(w, h, 16), y: arcade.dp(w, h, 14), w: bw, h: arcade.dp(w, h, 34) };
+}
+
+function px(v: f64): i32 {
+  return v.round() as i32;
+}
+
+// Words in small pixels with a shadow, with their left at `x`.
+function words(f: draw.Frame, x: i32, y: i32, text: string, color: i32): void {
+  let bytes: [u8] = text.as_bytes();
+  for k in 0..bytes.len() {
+    for row in 0..matrix.ROWS {
+      for col in 0..matrix.COLS {
+        if (matrix.lit(bytes[k], col, row)) {
+          art.put(f, x + k * 6 + col + 1, y + row + 1, look.bg());
+          art.put(f, x + k * 6 + col, y + row, color);
+        }
+      }
+    }
+  }
+}
+
+function centred(f: draw.Frame, y: i32, text: string, color: i32): void {
+  words(f, (f.width - matrix.width(text, 1)) / 2, y, text, color);
+}
+
+// Large words with a ramp of colors from the top to the bottom, in blocks
+// of `n` pixels.
+function banner(f: draw.Frame, y: i32, text: string, n: i32, ramp: [i32]): void {
+  let bytes: [u8] = text.as_bytes();
+  let left = (f.width - matrix.width(text, n)) / 2;
+  for pass in 0..2 {
+    for k in 0..bytes.len() {
+      for row in 0..matrix.ROWS {
+        for col in 0..matrix.COLS {
+          if (matrix.lit(bytes[k], col, row)) {
+            let x = left + (k * 6 + col) * n;
+            let at = y + row * n;
+            if (pass == 0) {
+              f.store(x - 1, at - 1, n + 3, n + 4, ramp[0]);
+            } else {
+              f.store(x, at, n, n, ramp[4 - row * 4 / matrix.ROWS]);
+              f.store(x, at, n, 1, ramp[(5 - row * 4 / matrix.ROWS).min(4)]);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// The colors of the sky of each stage, from the top to the bottom.
+function sky(stage: i32): i32[] {
+  if (stage == 0) {
+    return [draw.rgb(4, 4, 18), draw.rgb(10, 10, 38), draw.rgb(22, 18, 62), draw.rgb(44, 28, 84), draw.rgb(80, 42, 98), draw.rgb(128, 64, 100)];
+  }
+  if (stage == 1) {
+    return [draw.rgb(30, 8, 34), draw.rgb(22, 6, 30), draw.rgb(12, 6, 24), draw.rgb(8, 14, 26), draw.rgb(8, 26, 30), draw.rgb(12, 42, 36)];
+  }
+  return [draw.rgb(4, 6, 14), draw.rgb(8, 14, 26), draw.rgb(12, 28, 42), draw.rgb(22, 48, 60), draw.rgb(56, 72, 70), draw.rgb(120, 96, 68)];
+}
+
+function gradient(f: draw.Frame, colors: [i32]): void {
+  for y in 0..FIELD {
+    let v = y as f64 / (FIELD as f64);
+    for x in 0..4 {
+      let color = colors[art.shade(v, colors.len(), x, y)];
+      let at = x;
+      while (at < f.width) {
+        art.put(f, at, y, color);
+        at += 4;
+      }
+    }
+  }
+}
+
+// `v` in the range from 0 to `n`, for a thing that goes round.
+function around(v: f64, n: f64): f64 {
+  return v - n * (v / n).floor();
+}
+
+// The stars go to the left with the view: the near ones go faster and are
+// lighter.
+function stars(f: draw.Frame, at: f64): void {
+  let colors = [draw.rgb(84, 84, 132), draw.rgb(148, 156, 200), draw.rgb(236, 244, 255)];
+  for k in 0..70 {
+    let layer = k % 3;
+    let x = around((k * 7919 % 1024) as f64 - at * (0.12 + 0.16 * (layer as f64)), 540.0) as i32;
+    let y = k * 4337 % 196;
+    art.put(f, x, y, colors[layer]);
+    if (layer == 2 && k % 2 == 0) {
+      art.put(f, x + 1, y, colors[1]);
+    }
+  }
+}
+
+// The colors of the planet: dark, so that a bullet in front of it shows.
+function dusk(): i32[] {
+  return [draw.rgb(16, 12, 38), draw.rgb(34, 24, 70), draw.rgb(56, 40, 102), draw.rgb(84, 62, 132), draw.rgb(110, 86, 156)];
+}
+
+// A planet with a ring, and the broken frames of ships in front of it.
+function reef(f: draw.Frame, at: f64): void {
+  let x = f.width * 3 / 4 - (at * 0.03) as i32;
+  art.ball(f, x, 78, 46, dusk());
+  for k in -78..79 {
+    let y = 78 + k / 5;
+    let high = (1.0 - (k * k) as f64 / 6100.0).max(0.0).sqrt() * 6.0;
+    if (k.abs() > 40) {
+      art.put(f, x + k, y - high as i32, dusk()[3]);
+      art.put(f, x + k, y - high as i32 + 1, dusk()[2]);
+    }
+    art.put(f, x + k, y + high as i32, draw.rgb(178, 140, 156));
+    art.put(f, x + k, y + high as i32 + 1, dusk()[2]);
+  }
+  for k in 0..6 {
+    truss(f, around((k * 113) as f64 - at * 0.35, 680.0) as i32 - 130, 150 + k * 37 % 34, 70 + k * 29 % 50);
+  }
+}
+
+// A broken frame of a ship: two bars with a zigzag between them.
+function truss(f: draw.Frame, x: i32, y: i32, long: i32): void {
+  let dark = draw.rgb(30, 24, 60);
+  let light = draw.rgb(54, 40, 88);
+  for k in 0..long {
+    let top = y + k / 6;
+    let zig = (k % 28 - 14).abs();
+    f.store(x + k, top, 1, 3, light);
+    f.store(x + k, top + 3 + zig, 1, 3, dark);
+    f.store(x + k, top + 19, 1, 4, dark);
+    if (k % 28 == 0) {
+      f.store(x + k, top, 3, 21, dark);
+    }
+  }
+}
+
+// Slow pillars of the living cave, with a light that pulses in them.
+function cave(f: draw.Frame, at: f64, time: f64): void {
+  let glow = art.shade(0.5 + 0.4 * (time * 1.7).sin(), 3, 1, 1);
+  for k in 0..7 {
+    let x = around((k * 97) as f64 - at * 0.4, 680.0) as i32 - 60;
+    for y in 0..FIELD {
+      let bend = 8.0 * (y as f64 * 0.045 + k as f64).sin();
+      let half = 9.0 + 0.0011 * (((y - 100) * (y - 100)) as f64);
+      let left = x + (bend - half) as i32;
+      let wide = (half * 2.0) as i32;
+      f.store(left, y, wide, 1, draw.rgb(42, 14, 46));
+      f.store(left, y, 3, 1, draw.rgb(80, 28, 70));
+      f.store(left + wide - 4, y, 4, 1, draw.rgb(24, 8, 32));
+    }
+    art.disc(f, x + (8.0 * (4.5 + k as f64).sin()) as i32, 100, 4, [draw.rgb(90, 40, 60), draw.rgb(150, 70, 60), draw.rgb(220, 130, 80)][glow]);
+  }
+}
+
+// The far ships of the fleet, with rows of lights.
+function fleet(f: draw.Frame, at: f64): void {
+  for k in 0..6 {
+    let deep = 0.14 + 0.12 * ((k % 2) as f64);
+    let x = around((k * 131) as f64 - at * deep, 800.0) as i32 - 200;
+    let y = 34 + k * 53 % 110;
+    let body = if (k % 2 == 0) { draw.rgb(18, 34, 48) } else { draw.rgb(28, 46, 58) };
+    let edge = if (k % 2 == 0) { draw.rgb(34, 58, 74) } else { draw.rgb(56, 82, 92) };
+    for row in 0..18 {
+      let cut = (row - 7).abs() * 5;
+      f.store(x + cut, y + row, 170 - cut * 3 / 2, 1, if (row == 0) { edge } else { body });
+    }
+    f.store(x + 96, y - 9, 26, 10, body);
+    f.store(x + 96, y - 9, 26, 1, edge);
+    for n in 0..12 {
+      art.put(f, x + 40 + n * 8, y + 8, if (n % 3 == 0) { draw.rgb(250, 200, 110) } else { edge });
+    }
+  }
+}
+
+function backdrop(f: draw.Frame, stage: i32, at: f64, time: f64): void {
+  gradient(f, sky(stage));
+  if (stage == 1) {
+    cave(f, at, time);
+    return;
+  }
+  stars(f, at);
+  if (stage == 0) {
+    reef(f, at);
+  } else {
+    fleet(f, at);
+  }
+}
+
+function ground_ramp(stage: i32): i32[] {
+  return [art.steel(), art.flesh(), art.brass()][stage];
+}
+
+// The light of plates of metal, with rivets, `deep` pixels below the surface.
+function plates(x: i32, y: i32, deep: i32): i32 {
+  let col = x % 24;
+  let row = (y + x / 24 * 8) % 16;
+  if (col == 0 || row == 0 || col % 20 == 3 && row % 10 == 3) {
+    return 0;
+  }
+  if (col == 1 || row == 1) {
+    return if (deep < 26) { 3 } else { 2 };
+  }
+  let lamp = (x / 24 * 31 + y / 16 * 17) % 7;
+  return if (lamp < 2 || deep > 40) { 1 } else { 2 };
+}
+
+// The light of the ground at the pixel (`x`, `y`) of the stage, `deep`
+// pixels below its surface: plates of metal, or folds of the cave.
+function texture(stage: i32, x: i32, y: i32, deep: i32): i32 {
+  if (deep == 0) {
+    return 4;
+  }
+  if (deep == 1) {
+    return 3;
+  }
+  if (stage == 1) {
+    let v = 0.55 - 0.012 * (deep as f64) + 0.22 * (x as f64 * 0.21 + 3.0 * (y as f64 * 0.13).sin()).sin();
+    return art.shade(v, 4, x, y);
+  }
+  return plates(x, y, deep);
+}
+
+// The floor and the ceiling.
+function terrain(f: draw.Frame, g: salvo.Game): void {
+  let ramp = ground_ramp(g.stage);
+  let cam = g.cam as i32;
+  for x in 0..f.width {
+    let at = cam + x;
+    let top = stages.floor_y(g.ground, at as f64) as i32;
+    for y in top..FIELD {
+      art.put(f, x, y, ramp[texture(g.stage, at, y, y - top)]);
+    }
+    let low = stages.ceil_y(g.ground, at as f64) as i32;
+    for y in 0..low {
+      let light = texture(g.stage, at, y, low - 1 - y);
+      art.put(f, x, y, ramp[(light - 1).max(0)]);
+    }
+  }
+}
+
+// The ship, with the fire of its engine.
+function ship(f: draw.Frame, g: salvo.Game): void {
+  if (g.state >= salvo.OVER || g.state == salvo.DYING || g.safe > 0.0 && (g.time * 16.0) as i32 % 2 == 0) {
+    return;
+  }
+  let x = px(g.x);
+  let y = px(g.y);
+  let fire = art.ice();
+  let long = 5 + (g.time * 30.0) as i32 % 4;
+  for k in 0..long {
+    let high = 2 - k * 2 / long;
+    f.store(x - 18 - k, y - high + 1, 1, high * 2 + 1, fire[(4 - k * 4 / long).max(1)]);
+  }
+  art.picture(f, x, y, art.SHIP, art.hull(), art.PLAIN, false);
+  if (g.charge > salvo.AIM_S) {
+    charge(f, g, x + 21, y);
+  }
+}
+
+// The light at the nose of a ship that charges.
+function charge(f: draw.Frame, g: salvo.Game, x: i32, y: i32): void {
+  let full = g.charge >= salvo.OVER_S;
+  let ramp = if (full) { art.ember() } else { art.ice() };
+  let r = 2 + (g.charge / salvo.OVER_S * 6.0).min(6.0) as i32;
+  for k in 0..6 {
+    let a = k as f64 * 1.0472 + g.time * 5.0;
+    let far = (r + 4) as f64 + 7.0 * (1.0 - around(g.time * 2.5 + k as f64 * 0.3, 1.0));
+    art.put(f, x + (far * a.cos()) as i32, y + (far * a.sin()) as i32, ramp[3]);
+  }
+  art.disc(f, x, y, r + (g.time * 24.0) as i32 % 2, ramp[2]);
+  art.disc(f, x, y, r - 1, ramp[4]);
+}
+
+function laser_ramp(color: i32): i32[] {
+  return [art.ember(), art.ice(), art.gold()][color];
+}
+
+// The pod is a ball with a bright core and claws that turn.
+function pod(f: draw.Frame, g: salvo.Game): void {
+  if (g.pod == 0) {
+    return;
+  }
+  let x = px(g.px);
+  let y = px(g.py);
+  let ramp = laser_ramp(g.color);
+  for k in 0..g.pod + 1 {
+    let a = g.time * 4.0 + 6.283185 * (k as f64) / ((g.pod + 1) as f64);
+    art.ball(f, x + (8.0 * a.cos()) as i32, y + (8.0 * a.sin()) as i32, 3, art.steel());
+  }
+  art.ball(f, x, y, 7, ramp);
+  art.disc(f, x, y, 1 + (g.time * 8.0) as i32 % 2, ramp[4]);
+}
+
+function guards(f: draw.Frame, g: salvo.Game): void {
+  for k in 0..g.guards {
+    let (x, y) = salvo.guard_at(g, k);
+    art.ball(f, px(x), px(y), 5, art.gold());
+    art.ring(f, px(x), px(y), 6, 1, art.gold()[1]);
+  }
+}
+
+function shot(f: draw.Frame, s: salvo.Shot): void {
+  let x = px(s.x);
+  let y = px(s.y);
+  let r = px(salvo.shot_r(s));
+  if (s.kind == salvo.PLAIN) {
+    f.store(x - 5, y - 1, 10, 3, art.ice()[2]);
+    f.store(x - 4, y, 9, 1, art.ice()[4]);
+  } else if (s.kind == salvo.BEAM) {
+    beam(f, x, y, r);
+  } else if (s.kind == salvo.LANCE) {
+    f.store(x - 9, y - 3, 18, 7, art.ember()[1]);
+    f.store(x - 9, y - 2, 18, 5, art.ember()[2]);
+    f.store(x - 9, y - 1, 18, 3, art.ember()[4]);
+  } else if (s.kind == salvo.PRISM) {
+    let up = if (s.vy == 0.0) { 0 } else if (s.vy > 0.0) { 1 } else { -1 };
+    let side = if (s.vx > 0.0) { 1 } else { -1 };
+    for k in -6..7 {
+      f.store(x + k * side - 1, y + k * up - 1, 3, 3, art.ice()[2]);
+      f.store(x + k * side, y + k * up, 1, 2, art.ice()[4]);
+    }
+  } else if (s.kind == salvo.CREEPER) {
+    art.disc(f, x, y, 4, art.gold()[2]);
+    art.disc(f, x, y, 2, art.gold()[4]);
+    f.store(x - 9, y - 1, 6, 2, art.gold()[1]);
+  } else {
+    f.store(x - 5, y - 1, 8, 3, art.steel()[4]);
+    f.store(x - 8, y, 3, 1, art.ember()[3]);
+    f.store(x + 3, y, 2, 1, art.ember()[1]);
+  }
+}
+
+// A beam: a bright head with a tail.
+function beam(f: draw.Frame, x: i32, y: i32, r: i32): void {
+  let ramp = art.ice();
+  for k in 0..r * 3 {
+    let high = r * (r * 3 - k) / (r * 3);
+    f.store(x - k, y - high, 1, high * 2 + 1, ramp[1]);
+    f.store(x - k, y - high * 2 / 3, 1, high * 4 / 3 + 1, ramp[2]);
+  }
+  art.disc(f, x, y, r, ramp[2]);
+  art.disc(f, x, y, r * 3 / 4, ramp[3]);
+  art.disc(f, x + r / 4, y, r / 2, ramp[4]);
+}
+
+function foe_ramp(kind: i32, stage: i32): i32[] {
+  if (kind == stages.CARRIER) {
+    return art.gold();
+  }
+  return [art.rust(), art.moss(), art.steel()][stage];
+}
+
+function rows(e: salvo.Foe): string[] {
+  if (e.kind == stages.WALKER) {
+    return if ((e.age * 5.0) as i32 % 2 == 0) { art.WALKER } else { art.WALKER_STEP };
+  }
+  if (e.kind == stages.TURRET) {
+    return art.TURRET;
+  }
+  if (e.kind == stages.HATCH) {
+    return art.HATCH;
+  }
+  if (e.kind == stages.GUNSHIP) {
+    return art.GUNSHIP;
+  }
+  if (e.kind == stages.CARRIER) {
+    return art.CARRIER;
+  }
+  return art.DART;
+}
+
+// A hook: a ball with three blades that turn.
+function hook(f: draw.Frame, e: salvo.Foe, ramp: [i32]): void {
+  for k in 0..3 {
+    let a = e.age * 9.0 + 2.0944 * (k as f64);
+    for n in 4..10 {
+      let bend = a + 0.09 * (n as f64);
+      f.store(px(e.x + n as f64 * bend.cos()) - 1, px(e.y + n as f64 * bend.sin()) - 1, 3, 3, ramp[if (n > 7) { 4 } else { 3 }]);
+    }
+  }
+  art.ball(f, px(e.x), px(e.y), 5, art.ember());
+}
+
+// A mine: a ball with spikes and a light that goes on and off.
+function mine(f: draw.Frame, e: salvo.Foe, ramp: [i32]): void {
+  for k in 0..8 {
+    let a = 0.7854 * (k as f64) + e.age * 0.8;
+    f.store(px(e.x + 9.0 * a.cos()) - 1, px(e.y + 9.0 * a.sin()) - 1, 3, 3, ramp[3]);
+  }
+  art.ball(f, px(e.x), px(e.y), 7, ramp);
+  let on = (e.age * 4.0) as i32 % 2;
+  art.disc(f, px(e.x), px(e.y), 2, art.ember()[1 + 2 * on]);
+}
+
+// The eye of a boss: the part that a shot must hit. A shut eye is dark.
+function eye(f: draw.Frame, x: i32, y: i32, r: i32, open: boolean, lit: boolean): void {
+  art.ball(f, x, y, r, art.steel());
+  if (!open) {
+    f.store(x - r + 2, y - 1, r * 2 - 3, 3, art.steel()[0]);
+    return;
+  }
+  art.ball(f, x, y, r - 3, if (lit) { art.ice() } else { art.ember() });
+  art.disc(f, x - 2, y - 2, 2, look.ink());
+}
+
+function warden(f: draw.Frame, e: salvo.Foe): void {
+  let x = px(e.x);
+  let y = px(e.y);
+  art.plate(f, x + 4, y - 58, 34, 116, art.steel());
+  for k in 0..5 {
+    art.plate(f, x + 26, y - 50 + k * 21, 18, 16, art.rust());
+  }
+  for side in [-1, 1] {
+    art.ball(f, x + 8, y + side * 38, 26, art.steel());
+    art.ring(f, x + 8, y + side * 38, 19, 2, art.steel()[0]);
+    art.ball(f, x + 8, y + side * 38, 11, art.rust());
+    art.plate(f, x - 30, y + side * 44 - 4, 24, 9, art.steel());
+    f.store(x - 32, y + side * 44 - 2, 3, 5, art.ember()[2]);
+  }
+  art.ball(f, x + 14, y, 22, art.steel());
+  eye(f, x - 18, y, 13, salvo.core_open(e), e.lit > 0.0);
+}
+
+function eel(f: draw.Frame, e: salvo.Foe): void {
+  let all = salvo.parts(e);
+  for back in 1..all.len() {
+    let p = all[all.len() - back];
+    let r = px(p.r);
+    art.ball(f, px(p.x), px(p.y), r, if (back % 2 == 0) { art.moss() } else { art.flesh() });
+    art.disc(f, px(p.x), px(p.y) - r - 1, 2, art.gold()[3]);
+  }
+  let x = px(e.x);
+  let y = px(e.y);
+  let side = if ((e.age * 0.8).sin() > 0.0) { -1 } else { 1 };
+  art.ball(f, x, y, 15, art.moss());
+  for k in 0..4 {
+    f.store(x + side * (5 + k * 3), y + 5, 2, 5 - k, look.ink());
+  }
+  eye(f, x + side * 4, y - 3, 8, true, e.lit > 0.0);
+}
+
+function engine(f: draw.Frame, e: salvo.Foe, time: f64): void {
+  let x = px(e.x);
+  let y = px(e.y);
+  let mode = salvo.laser(e);
+  if (mode == 1 && (time * 14.0) as i32 % 2 == 0) {
+    f.store(0, y, x - 38, 1, art.ember()[2]);
+  }
+  for k in 0..3 {
+    art.plate(f, x + 18, y - 52 + k * 38, 44, 28, art.brass());
+  }
+  art.ball(f, x + 14, y, 40, art.brass());
+  art.ring(f, x + 14, y, 32, 2, art.brass()[0]);
+  art.ring(f, x + 14, y, 22, 3, art.ember()[1 + (time * 6.0) as i32 % 3]);
+  eye(f, x - 26, y, 14, true, e.lit > 0.0);
+  let all = salvo.parts(e);
+  for k in 2..all.len() {
+    art.ball(f, px(all[k].x), px(all[k].y), 10, art.violet());
+  }
+  if (mode == 2) {
+    let wave = (time * 40.0) as i32 % 3;
+    f.store(0, y - 11 - wave, x - 34, 23 + 2 * wave, art.ember()[1]);
+    f.store(0, y - 8, x - 34, 17, art.ember()[3]);
+    f.store(0, y - 4, x - 34, 9, art.ember()[4]);
+  }
+}
+
+function boss(f: draw.Frame, e: salvo.Foe, time: f64): void {
+  if (e.kind == stages.WARDEN) {
+    warden(f, e);
+  } else if (e.kind == stages.EEL) {
+    eel(f, e);
+  } else {
+    engine(f, e, time);
+  }
+}
+
+function foe(f: draw.Frame, e: salvo.Foe, stage: i32, time: f64): void {
+  if (salvo.is_boss(e.kind)) {
+    boss(f, e, time);
+    return;
+  }
+  let ramp = foe_ramp(e.kind, stage);
+  if (e.kind == stages.HOOK) {
+    hook(f, e, ramp);
+  } else if (e.kind == stages.MINE) {
+    mine(f, e, ramp);
+  } else {
+    let half = e.kind == stages.DART || e.kind == stages.GUNSHIP || e.kind == stages.CARRIER;
+    let how = if (half) { art.MIRRORED } else if (e.up) { art.FLIPPED } else { art.PLAIN };
+    art.picture(f, px(e.x), px(e.y), rows(e), art.foe_colors(ramp), how, e.lit > 0.0);
+  }
+}
+
+// The letter of an item on the screen.
+pub function item_letter(kind: i32): string {
+  return ["R", "B", "G", "M", "O"][kind];
+}
+
+function item(f: draw.Frame, i: salvo.Item, time: f64): void {
+  let x = px(i.x);
+  let y = px(i.y);
+  let ramp = [art.ember(), art.ice(), art.gold(), art.steel(), art.violet()][i.kind];
+  let glow = (time * 6.0) as i32 % 2;
+  art.disc(f, x, y, 10, ramp[1 + glow]);
+  art.disc(f, x, y, 8, ramp[0]);
+  words(f, x - 2, y - 3, item_letter(i.kind), look.ink());
+}
+
+// An explosion: a ball of fire that grows, and then smoke with holes.
+function burst(f: draw.Frame, b: salvo.Burst): void {
+  if (b.age < 0.0) {
+    return;
+  }
+  let part = b.age / salvo.BURST_S;
+  let r = (b.size * (0.35 + 0.65 * part.sqrt())) as i32;
+  let ramp = art.ember();
+  let cx = px(b.x);
+  let cy = px(b.y);
+  for y in -r..r + 1 {
+    for x in -r..r + 1 {
+      let d = ((x * x + y * y) as f64).sqrt() / (r as f64 + 0.5);
+      let grain = ((x * 13 ^ y * 7) & 7) as f64 / 7.0;
+      if (d <= 1.0 && d > part * 1.25 - 0.45 * grain) {
+        art.put(f, cx + x, cy + y, ramp[art.shade(1.15 - 0.75 * d - 0.5 * part, 5, x & 63, y & 63)]);
+      }
+    }
+  }
+}
+
+function field(f: draw.Frame, g: salvo.Game): void {
+  let at = g.cam + (if (g.fought) { g.time * 6.0 } else { 0.0 });
+  backdrop(f, g.stage, at, g.time);
+  terrain(f, g);
+  for i in g.items {
+    item(f, i, g.time);
+  }
+  for e in g.foes {
+    foe(f, e, g.stage, g.time);
+  }
+  for s in g.shots {
+    shot(f, s);
+  }
+  guards(f, g);
+  ship(f, g);
+  pod(f, g);
+  for b in g.bullets {
+    art.disc(f, px(b.x), px(b.y), 3, art.ember()[1]);
+    art.disc(f, px(b.x), px(b.y), 2, if ((g.time * 20.0) as i32 % 2 == 0) { look.ink() } else { art.ember()[3] });
+  }
+  for b in g.bursts {
+    burst(f, b);
+  }
+}
+
+// The warning before a boss goes on and off.
+function warns(g: salvo.Game): boolean {
+  for e in g.foes {
+    if (salvo.is_boss(e.kind)) {
+      return e.age < 2.6 && (e.age * 5.0) as i32 % 2 == 0;
+    }
+  }
+  return false;
+}
+
+// The words over the field: the name of a stage at its start, the boss that
+// comes, and the end of a stage.
+function notes(f: draw.Frame, g: salvo.Game): void {
+  if (g.state == salvo.CLEAR && g.clock > 1.6) {
+    let last = g.stage + 1 == stages.COUNT;
+    banner(f, 78, if (last) { "MISSION COMPLETE" } else { "STAGE CLEAR" }, if (last) { 2 } else { 3 }, art.gold());
+    return;
+  }
+  if (g.state != salvo.PLAY) {
+    return;
+  }
+  if (g.clock < 2.6) {
+    banner(f, 60, "STAGE " + (g.stage + 1 + g.lap * stages.COUNT).to_string(), 3, art.ice());
+    centred(f, 92, stages.name(g.stage), look.ink());
+  }
+  if (warns(g)) {
+    banner(f, 78, "WARNING", 3, art.ember());
+  }
+}
+
+// The line that shows the strength of a boss.
+function boss_line(f: draw.Frame, g: salvo.Game): void {
+  for e in g.foes {
+    if (salvo.is_boss(e.kind)) {
+      let wide = 120;
+      let left = (f.width - wide) / 2;
+      f.store(left - 1, 4, wide + 2, 5, look.bg());
+      f.store(left, 5, (wide * e.hp / salvo.strength(e.kind, g.lap)).max(1), 3, art.ember()[2]);
+    }
+  }
+}
+
+// The bar at the bottom: the ships that are left, the charge of the beam
+// and the scores.
+function bar(f: draw.Frame, v: View): void {
+  let g = v.game;
+  let y = FIELD;
+  f.store(0, y, f.width, HIGH - y, draw.rgb(10, 12, 26));
+  f.store(0, y, f.width, 1, art.steel()[2]);
+  for k in 0..g.lives.max(0) {
+    f.store(6 + k * 11, y + 7, 7, 3, art.hull()[3]);
+    f.store(6 + k * 11, y + 5, 3, 7, art.hull()[8]);
+  }
+  let left = f.width / 2 - 70;
+  words(f, left - 30, y + 5, "BEAM", art.ice()[3]);
+  f.store(left, y + 4, 102, 9, art.steel()[1]);
+  f.store(left + 1, y + 5, 100, 7, look.bg());
+  let first = (g.charge / salvo.FULL_S * 100.0).min(100.0) as i32;
+  f.store(left + 1, y + 5, first, 7, art.ice()[2]);
+  f.store(left + 1, y + 5, first, 2, art.ice()[3]);
+  let over = ((g.charge - salvo.FULL_S) / (salvo.OVER_S - salvo.FULL_S) * 100.0).clamp(0.0, 100.0) as i32;
+  let hot = if (over == 100 && (g.time * 10.0) as i32 % 2 == 0) { art.ember()[4] } else { art.ember()[2] };
+  f.store(left + 1, y + 5, over, 7, hot);
+  let best = g.score.max(if (v.scores.len() > 0) { v.scores[0] } else { 0 });
+  let score = g.score.to_string().pad_start_str(7, "0");
+  let high = "HI " + best.to_string().pad_start_str(7, "0");
+  words(f, f.width - 6 - matrix.width(high, 1), y + 5, high, art.steel()[3]);
+  words(f, f.width - 76 - matrix.width(score, 1), y + 5, score, look.ink());
+}
+
+// The name of the game.
+pub const NAME: string = "SALVO";
+
+// A line of the title goes on and off.
+function blinks(time: f64): boolean {
+  return (time * 1.6) as i32 % 2 == 0;
+}
+
+// The table of the best scores from `y` down. The score at `place` is lit.
+function table(f: draw.Frame, y: i32, v: View): void {
+  centred(f, y, "BEST SCORES", art.steel()[3]);
+  if (v.scores.len() == 0) {
+    centred(f, y + 12, "NO SCORE YET", art.steel()[2]);
+  }
+  for k in 0..v.scores.len().min(5) {
+    let text = (k + 1).to_string() + ". " + v.scores[k].to_string().pad_start_str(7, " ");
+    centred(f, y + 12 + k * 10, text, if (k == v.place) { art.gold()[3] } else { look.ink() });
+  }
+}
+
+// The title: a ship that flies over the first stage, the name and the
+// table of scores.
+function title(f: draw.Frame, v: View): void {
+  backdrop(f, 0, v.time * 40.0, v.time);
+  let g = salvo.Game { ...v.game, state: salvo.PLAY, safe: 0.0, charge: 0.0, time: v.time, x: f.width as f64 * 0.17, y: 118.0 + 8.0 * (v.time * 1.3).sin(), pod: 3, color: salvo.BLUE };
+  let near = salvo.Game { ...g, px: g.x + salvo.POD_AT, py: g.y };
+  ship(f, near);
+  pod(f, near);
+  centred(f, 24, "FERN", art.ice()[3]);
+  banner(f, 36, NAME, 7, art.ember());
+  table(f, 104, v);
+  if (blinks(v.time)) {
+    centred(f, 180, "TAP TO START", look.ink());
+  }
+  f.store(0, FIELD, f.width, HIGH - FIELD, look.bg());
+  centred(f, FIELD + 4, "LEFT: DRAG TO FLY   RIGHT: BEAM AND POD", art.steel()[3]);
+}
+
+// Each second row of the picture becomes dark.
+function dimmed(f: draw.Frame): void {
+  for y in 0..FIELD {
+    f.fill(0, y, f.width, 1, draw.rgba(0, 0, 12, if (y % 2 == 0) { 190 } else { 130 }));
+  }
+}
+
+function ended(f: draw.Frame, v: View): void {
+  dimmed(f);
+  banner(f, 28, "GAME OVER", 4, art.ember());
+  centred(f, 68, "SCORE " + v.game.score.to_string(), look.ink());
+  if (v.place == 0) {
+    centred(f, 80, "NEW BEST SCORE", art.gold()[3]);
+  }
+  table(f, 100, v);
+  centred(f, 180, "TAP TO PLAY AGAIN", look.ink());
+}
+
+function paused(f: draw.Frame): void {
+  dimmed(f);
+  banner(f, 64, "PAUSED", 4, art.ice());
+  centred(f, 112, "TAP TO RESUME", look.ink());
+  centred(f, 126, "BACK TO QUIT", art.steel()[3]);
+}
+
+// Draws the view `v` on the picture `f`, which has HIGH rows.
+pub function picture(f: draw.Frame, v: View): void {
+  if (v.page == arcade.TITLE) {
+    title(f, v);
+    return;
+  }
+  field(f, v.game);
+  boss_line(f, v.game);
+  bar(f, v);
+  if (v.page == arcade.PAUSED) {
+    paused(f);
+  } else if (v.page == arcade.ENDED) {
+    ended(f, v);
+  } else {
+    notes(f, v.game);
+  }
+}
+
+// Copies the picture `small` to the window, with `scale` pixels for each of
+// its pixels.
+function grown(f: draw.Frame, small: draw.Frame, l: Layout): void {
+  let wide = small.width.min((f.width - l.x0.max(0)) / l.scale);
+  if (l.x0 < 0 || l.y0 < 0) {
+    f.blit(small, 0, 0);
+    return;
+  }
+  unsafe {
+    for y in 0..small.height {
+      let row = f.bits + (((l.y0 + y * l.scale) * f.stride + l.x0) * 4) as usize;
+      let from = small.bits + (y * small.stride * 4) as usize;
+      let to = row;
+      for x in 0..wide {
+        let color = __load_i32(from + (x * 4) as usize);
+        for k in 0..l.scale {
+          __store_i32(to, color);
+          to += 4 as usize;
+        }
+      }
+      for k in 1..l.scale {
+        __memcpy(row + (k * f.stride * 4) as usize, row, wide * l.scale * 4);
+      }
+    }
+  }
+}
+
+// The two buttons of the game. The picture shows through them.
+function controls(f: draw.Frame, g: salvo.Game): void {
+  let w = f.width;
+  let h = f.height;
+  let edge = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let small = arcade.at_least(arcade.dp(w, h, 2), 1);
+  let names = ["BEAM", "POD"];
+  let all = [beam_button(w, h), pod_button(w, h)];
+  for k in 0..2 {
+    let b = all[k];
+    let on = k == 0 && g.held;
+    f.disc(b.x, b.y, b.r, draw.rgba(160, 200, 255, if (on) { 90 } else { 26 }));
+    let strong = if (k == 1 && g.pod == 0) { 60 } else { 150 };
+    f.ring(b.x, b.y, b.r, edge, draw.rgba(210, 230, 255, strong));
+    matrix.text(f, b.x - matrix.width(names[k], small) / 2, b.y - matrix.height(small) / 2, names[k], small, draw.rgba(255, 255, 255, strong + 40));
+  }
+}
+
+// Draws the view `v` on the whole window.
+pub function render(f: draw.Frame, v: View): void {
+  let l = layout(f.width, f.height);
+  let small = draw.offscreen(l.w, HIGH);
+  picture(small, v);
+  if (l.x0 != 0 || l.y0 != 0 || l.w * l.scale != f.width) {
+    f.store(0, 0, f.width, f.height, look.bg());
+  }
+  grown(f, small, l);
+  draw.release(small);
+  if (v.page == arcade.PLAYING) {
+    controls(f, v.game);
+  }
+  if (v.page == arcade.TITLE) {
+    look.outlined(f, sound_button(f.width, f.height), if (v.sound) { "SOUND ON" } else { "SOUND OFF" }, look.muted());
+  }
+}
+
+// The launcher icon on a square frame: the ship and its pod in front of a
+// planet, in a disc with transparent corners.
+pub function icon(f: draw.Frame): void {
+  let n = 48;
+  let small = draw.offscreen(n, n);
+  gradient(small, sky(0));
+  art.ball(small, 34, 12, 16, art.violet());
+  let g = salvo.Game { ...salvo.new_game(400.0), x: 19.0, y: 29.0, pod: 3, px: 39.0, py: 29.0 };
+  ship(small, g);
+  pod(small, g);
+  f.store(0, 0, f.width, f.height, 0);
+  let side = f.width;
+  for y in 0..side {
+    for x in 0..side {
+      let dx = 2 * x + 1 - side;
+      let dy = 2 * y + 1 - side;
+      if (dx * dx + dy * dy <= side * side) {
+        art.put(f, x, y, small.pixel(x * n / side, y * n / side));
+      }
+    }
+  }
+  draw.release(small);
+}
