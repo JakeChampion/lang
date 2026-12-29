@@ -643,8 +643,7 @@ four files of `measure/files`. The model is Qwen3-0.6B with Q8_0 weights
 and the seed 1, on 2026-12-29. In the first design, the model had only the
 function `search_files` and a rule for it in the system message. For six
 questions such as "What is the code of my boiler?", three texts of that
-rule gave 0, 2 and 0 correct answers. With the text that gave 2, the model
-also searched the web for the capital of France.
+rule gave 0, 2 and 0 correct answers.
 
 In the design of the app, the app searches the files and gives the part
 that fits with the question. The answers to the same six questions were
