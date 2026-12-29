@@ -3,7 +3,7 @@
 
 Usage: scripts/bench-pdf-render [FILE...]
 
-With no FILE, the script makes six files. `words.pdf` has 20 pages with
+With no FILE, the script makes seven files. `words.pdf` has 20 pages with
 50 lines of words each, in a TrueType font that reportlab embeds.
 `paths.pdf` has 5 pages with 400 shapes each: fills with an alpha, and
 strokes with dashes. `scan_flate.pdf` has one gray image of 2480 by 3508
@@ -16,6 +16,9 @@ Each page has two fills with a pattern of tiles: one pattern with its own
 colours, and one with the colour of the paint. The steps of the patterns
 are whole pixels on the first page. The patterns of the second page have
 a scale of 0.66, and those of the third page have a turn of 30 degrees.
+`glyphs.pdf` has 4 pages with 60 lines of 80 glyphs each, in two Type 3
+fonts. A glyph of the first font is a fill of a path with curves. A glyph
+of the second font is a stencil of 32 by 40 samples.
 
 bench/pdf/render.fern gives the least time of 10 runs on each file. One
 run is the open of the file from its bytes and the paint of each page.
@@ -37,6 +40,7 @@ compiler. The default is the compiler of bootstrap/bootstrap.sh stage0.
 """
 import io
 import json
+import math
 import os
 from pathlib import Path
 import platform
@@ -56,6 +60,8 @@ WORD_PAGES = 20
 SHAPE_PAGES = 5
 SCAN = (2480, 3508)
 SHADE_PAGES = 4
+GLYPH_PAGES = 4
+GLYPHS = 90
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -197,9 +203,66 @@ def tiles(path):
     written(path, objects)
 
 
+def outline_glyph(k):
+    """The content of a glyph that is a fill of a stem and of two curves."""
+    rng = random.Random(k)
+    left = rng.randrange(40, 200)
+    parts = [b'600 0 0 0 700 700 d1 %d 0 120 700 re' % left]
+    for _ in range(2):
+        parts.append(b'%d %d m' % (rng.randrange(250, 400), rng.randrange(0, 300)))
+        for _ in range(3):
+            parts.append(b'%d %d %d %d %d %d c' % tuple(rng.randrange(200, 700) for _ in range(6)))
+        parts.append(b'h')
+    return b' '.join(parts) + b' f'
+
+
+def stencil_glyph(k):
+    """The content of a glyph that is a stencil of a stem and of a ring."""
+    rng = random.Random(k)
+    stem, cx, cy, radius = rng.randrange(3, 9), rng.randrange(16, 22), rng.randrange(14, 26), rng.randrange(7, 11)
+    rows = bytearray()
+    for y in range(40):
+        bits = 0xffffffff
+        for x in range(32):
+            if stem <= x < stem + 4 and 2 <= y < 38 or radius - 3 <= math.hypot(x - cx, y - cy) < radius:
+                bits &= ~(1 << (31 - x))
+        rows += bits.to_bytes(4, 'big')
+    return b'36 0 0 0 32 40 d1 q 32 0 0 40 0 0 cm BI /IM true /W 32 /H 40 /BPC 1 ID ' + bytes(rows) + b' EI Q'
+
+
+def glyphs(path):
+    """A file with pages of text in two Type 3 fonts. The catalog is object
+    1, and each page has two objects after the object of the pages. The
+    two fonts and the content streams of their glyphs are after the pages."""
+    rng = random.Random(7)
+    fonts = 3 + 2 * GLYPH_PAGES
+    kids = b' '.join(b'%d 0 R' % (3 + 2 * k) for k in range(GLYPH_PAGES))
+    objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [%s] /Count %d >>' % (kids, GLYPH_PAGES)]
+    for k in range(GLYPH_PAGES):
+        lines = [b'BT /F%d 10 Tf 12 TL 50 790 Td' % (1 + k % 2)]
+        for _ in range(60):
+            text = bytes(33 + rng.randrange(GLYPHS) for _ in range(80))
+            lines.append(b'<%s> Tj T*' % text.hex().encode())
+        content = zlib.compress(b'\n'.join(lines) + b'\nET', 6)
+        objects.append(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> >>' % (
+            4 + 2 * k, fonts, fonts + 1 + GLYPHS))
+        objects.append(b'<< /Filter /FlateDecode /Length %d >>\nstream\n' % len(content) + content + b'\nendstream')
+    for matrix, width, glyph in ((b'0.001 0 0 0.001 0 0', 600, outline_glyph), (b'0.0138 0 0 0.0138 0 0', 36, stencil_glyph)):
+        first = len(objects) + 2
+        procs = b' '.join(b'/g%d %d 0 R' % (k, first + k) for k in range(GLYPHS))
+        names = b' '.join(b'/g%d' % k for k in range(GLYPHS))
+        objects.append(b'<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] /FontMatrix [%s] /CharProcs << %s >> /Encoding << /Type /Encoding '
+                       b'/Differences [33 %s] >> /FirstChar 33 /LastChar %d /Widths [%s] /Resources << >> >>' % (
+                           matrix, procs, names, 32 + GLYPHS, b' '.join([b'%d' % width] * GLYPHS)))
+        for k in range(GLYPHS):
+            body = zlib.compress(glyph(k), 6)
+            objects.append(b'<< /Filter /FlateDecode /Length %d >>\nstream\n' % len(body) + body + b'\nendstream')
+    written(path, objects)
+
+
 def made(tmp):
     """The paths of the files that the script makes."""
-    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'shades.pdf', tmp / 'tiles.pdf', tmp / 'scan_flate.pdf']
+    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'shades.pdf', tmp / 'tiles.pdf', tmp / 'glyphs.pdf', tmp / 'scan_flate.pdf']
     try:
         words(paths[0])
         shapes(paths[1])
@@ -207,8 +270,9 @@ def made(tmp):
         sys.exit('bench-pdf-render: the files need the Python package reportlab')
     shades(paths[2])
     tiles(paths[3])
+    glyphs(paths[4])
     samples = scan_samples()
-    one_image(paths[4], b'/Filter /FlateDecode', zlib.compress(samples, 6))
+    one_image(paths[5], b'/Filter /FlateDecode', zlib.compress(samples, 6))
     try:
         from PIL import Image
     except ImportError:
@@ -216,7 +280,7 @@ def made(tmp):
     data = io.BytesIO()
     Image.frombytes('L', SCAN, samples).save(data, 'JPEG', quality=80)
     paths.append(tmp / 'scan_jpeg.pdf')
-    one_image(paths[5], b'/Filter /DCTDecode', data.getvalue())
+    one_image(paths[6], b'/Filter /DCTDecode', data.getvalue())
     return paths
 
 
