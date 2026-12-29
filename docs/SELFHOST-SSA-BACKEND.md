@@ -914,9 +914,14 @@ four kinds:
 
 An integer value live across only the first three kinds can sit in a caller
 register. The emitter keeps it there. A push's slow path stores the live
-caller registers to frame words and loads them back: eight on arm64, four on
-x86-64. A cold-branch call does the same around all of its code
-(`ssa_cold_save`).
+caller registers to frame words and loads them back. The integer registers
+take eight words on arm64 and four on x86-64. Each float register takes two
+words, because it can hold a lane value. A cold-branch call does the same
+around all of its code (`ssa_cold_save`).
+
+The same rule applies to a float value and to a lane value
+(`ssa.clobbers_floats`). On arm64 a call keeps only the low half of `d8` to
+`d15`, so a cold call saves the lane values in those registers also.
 
 On x86-64 the slow path of a push goes in the cold section of its function
 (`EmitState.cold_begin`). The emitter writes that section after the body,
@@ -1184,9 +1189,10 @@ location holds a value only when each predecessor leaves that value there.
 
 - A definition writes its home. The moves of an edge write the phis of the
   target block.
-- A call that the allocator counts removes the values in the caller float
-  registers, and a lane value in a saved float register. A call that is not
-  cold removes the values in the caller integer registers too.
+- A call that is not cold removes the values in the caller registers of the
+  two classes, and a lane value in a saved float register.
+- A call to a box routine (`COLD_LIGHT`) removes the same float values and
+  keeps the integer registers that the routine does not change.
 - A fixed register that the instruction changes holds no value at that
   position (`Rules.before`). A register that a cold call or a kernel changes
   holds no value across that position (`Rules.clobbers`).

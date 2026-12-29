@@ -27,18 +27,28 @@ func TestAndroidReadPaint(t *testing.T) {
 	runAppSuite(t, readApp, "paint_test.fern")
 }
 
+// pdfbook_test.fern checks the reader of a PDF file: the picture of each
+// page for the size of the column, the turns of a page that is longer
+// than the column, a page that is wider than the column, the outline,
+// the next page for a voice, and bytes that are not a PDF file.
+func TestAndroidReadPdfBook(t *testing.T) {
+	runAppSuite(t, readApp, "pdfbook_test.fern")
+}
+
 // control_test.fern runs the app on a device with a frame in memory: the
 // touches and the keys that turn a page, the bar, the size of the text,
 // the table of contents, the saved place, a book from a different app, a
 // new size of the window, the links, the night theme, the items for an
-// accessibility service, and the voice that reads the book.
+// accessibility service, and the voice that reads the book. It runs the
+// app on a PDF file also: its pages, its outline, a page that is larger
+// than the column, its saved page, and the voice.
 func TestAndroidReadControl(t *testing.T) {
 	runAppSuite(t, readApp, "control_test.fern")
 }
 
 // fern -apk builds the app from its fern.toml. The APK has the library for
 // each ABI and the class of the activity. The manifest has the filter for
-// an EPUB file, and no permission.
+// an EPUB file and for a PDF file, and no permission.
 func TestAndroidReadApk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "read.apk")
 	cmd := exec.Command(e2eharness.SelfHostCLI(t), "-apk", out,
@@ -62,7 +72,7 @@ func TestAndroidReadApk(t *testing.T) {
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.read", "Fern Read", "dev.fern.read.Main", "android.intent.action.VIEW", "application/epub+zip"} {
+	for _, s := range []string{"dev.fern.read", "Fern Read", "dev.fern.read.Main", "android.intent.action.VIEW", "application/epub+zip", "application/pdf"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}

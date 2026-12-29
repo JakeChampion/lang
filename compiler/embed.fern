@@ -3,6 +3,7 @@ import "./ast";
 import "./astwalk";
 import "./parser";
 import "./util";
+import "core/cmp";
 import "std/utf8";
 
 pub struct Assets { root: string, names: string[], contents: u8[][], present: boolean }
@@ -11,11 +12,8 @@ pub function no_assets(): Assets {
   return Assets { root: "", names: [], contents: [], present: false };
 }
 
-const ENTRY_OTHER: i32 = 0;
-
-const ENTRY_DIR: i32 = 1;
-
-const ENTRY_FILE: i32 = 2;
+@derive(cmp.Eq)
+enum Entry { OtherEntry, DirEntry, FileEntry }
 
 pub function load(dir: string): Result[Assets, string] {
   let root_dir = false;
@@ -62,11 +60,11 @@ pub function load(dir: string): Result[Assets, string] {
       }
       let child = dir + "/" + child_rel;
       let kind = classify(child);
-      if (kind == ENTRY_DIR) {
+      if (kind == DirEntry) {
         rels = rels.append(child_rel + "");
         continue;
       }
-      if (kind != ENTRY_FILE) {
+      if (kind != FileEntry) {
         continue;
       }
       if (!utf8.is_valid(child_rel)) {
@@ -92,19 +90,19 @@ pub function load(dir: string): Result[Assets, string] {
   return Ok(Assets { root: dir, names: sn, contents: sc, present: true });
 }
 
-function classify(path: string): i32 {
+function classify(path: string): Entry {
   match (lstat(path)) {
     Ok(st) => {
       if (st.is_dir) {
-        return ENTRY_DIR;
+        return DirEntry;
       }
       if (st.is_file) {
-        return ENTRY_FILE;
+        return FileEntry;
       }
-      return ENTRY_OTHER;
+      return OtherEntry;
     },
     Err(e) => {
-      return ENTRY_OTHER;
+      return OtherEntry;
     }
   }
 }

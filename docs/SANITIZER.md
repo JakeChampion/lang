@@ -173,11 +173,12 @@ Real, and the reason this is opt-in:
   `fern-sanitizer: write-after-free (a quarantined block was written)` at the
   store (the `write-after-free-at-the-store` case). A read and a write of an
   array element make the same two checks after the bounds check. A vector access
-  of an array makes the check of a vector access. The bounds check first checks
-  that the array is not released, because a release overwrites the length. An
-  access after the release of the array thus reports a use after free, not an
-  index out of range (the `element-after-free` case, and
-  `TestWasmSanitizeReportsElementAfterFree`). The index of a string has no check. A `__memcpy` or a
+  of an array makes the check of a vector access. A release overwrites the
+  length of the array. An index that is out of range thus first checks that the
+  array is not released. An access after the release of the array reports a use
+  after free, not an index out of range (the `element-after-free` case, and
+  `TestWasmSanitizeReportsElementAfterFree`). An index in range makes only the
+  check of the element. The index of a string has no check. A `__memcpy` or a
   `__memset` first checks each word of its destination in the same way, and a
   `__memcpy` checks each word of its source with the read check (the
   `bulk-after-free` case). Each `__atomic_*` builtin checks its word on

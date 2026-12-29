@@ -1,4 +1,4 @@
-# The settings of `fern -apk` for the reader of EPUB books.
+# The settings of `fern -apk` for the reader of EPUB books and PDF files.
 [package]
 name = "read"
 lib = "app.fern"
@@ -13,4 +13,4 @@ icon = "icon.png"
 [[android.intent_filter]]
 actions = ["android.intent.action.VIEW"]
 categories = ["android.intent.category.DEFAULT", "android.intent.category.BROWSABLE"]
-data = ["scheme:content", "mime:application/epub+zip"]
+data = ["scheme:content", "mime:application/epub+zip", "mime:application/pdf"]

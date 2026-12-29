@@ -203,6 +203,7 @@ var Named = []NamedFamily{
 		{ATT: "pcmpistri", Op: 0x63, ATTProbe: "pcmpistri $0, %xmm1, %xmm0", Feature: SSE42},
 		{ATT: "pclmulqdq", Op: 0x44, ATTProbe: "pclmulqdq $0, %xmm1, %xmm0", Feature: PCLMULQDQ},
 		{ATT: "aeskeygenassist", Op: 0xDF, ATTProbe: "aeskeygenassist $1, %xmm1, %xmm0", Feature: AES},
+		{ATT: "insertps", Op: 0x21, ATTProbe: "insertps $16, %xmm1, %xmm0"},
 		{ATT: "palignr", Op: 0x0F, ATTProbe: "palignr $4, %xmm1, %xmm0", Feature: SSSE3},
 		{ATT: "pblendw", Op: 0x0E, ATTProbe: "pblendw $5, %xmm1, %xmm0"},
 		{ATT: "sha1rnds4", Op: 0xCC, No66: true, ATTProbe: "sha1rnds4 $1, %xmm1, %xmm0", Feature: SHA},

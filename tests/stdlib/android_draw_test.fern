@@ -644,6 +644,33 @@ function test_blend(): test.TestOutcome {
   return test.assert_eq(got.join(" "), "255,0,0,255 0,128,0,255 0,0,0,255");
 }
 
+// A part of a picture of 4 by 3 pixels, whose red is 10 times the row and
+// the column of each pixel. The part of 2 by 2 pixels from (1, 1) goes to
+// (2, 1) of the frame, and the frame cuts its right column. A part that
+// is not all in the picture draws nothing.
+function test_blend_part(): test.TestOutcome {
+  let f = frame(3, 3);
+  let rgba: u8[] = [];
+  for row in 0..3 {
+    for column in 0..4 {
+      rgba = rgba.concat([(row * 10 + column) as u8, 0 as u8, 0 as u8, 255 as u8]);
+    }
+  }
+  f.blend_part(2, 1, 2, 2, rgba, 4, 1, 1);
+  f.blend_part(0, 0, 2, 2, rgba, 4, 3, 0);
+  f.blend_part(0, 0, 2, 2, rgba, 4, 0, 2);
+  f.blend_part(0, 0, 2, 2, rgba, 4, -1, 0);
+  f.blend_part(0, 0, 2, 2, rgba, 4, 0, -1);
+  let got: string[] = [];
+  for y in 0..3 {
+    for x in 0..3 {
+      got = got.append((f.pixel(x, y) & 255).to_string());
+    }
+  }
+  free_frame(f);
+  return test.assert_eq(got.join(" "), "0 0 0 0 0 11 0 0 21");
+}
+
 // An image of `w` by `h` pixels, each of the pixel word `color`.
 function solid(w: i32, h: i32, color: i32): draw.Image {
   let px: u8[] = [];
@@ -926,6 +953,7 @@ function main(): i32 {
   r = r.it("mask blends a colour by a coverage map", test_mask);
   r = r.it("mask blends a wide coverage map as each channel gives", test_mask_wide);
   r = r.it("blend puts premultiplied colors over the frame", test_blend);
+  r = r.it("blend_part puts a part of a picture over the frame", test_blend_part);
   r = r.it("a blend over a transparent pixel is premultiplied", test_premultiplied);
   r = r.it("a color goes to OKLCH and back", test_lch_round_trip);
   r = r.it("color_of fits a color that no pixel word shows", test_color_of_fits_a_wide_color);

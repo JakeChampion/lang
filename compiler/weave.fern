@@ -8,7 +8,7 @@ struct UsedIn { refs: string[], users: string[] }
 function used_in(d: literate.Doc): UsedIn {
   let u = UsedIn { refs: [], users: [] };
   for b in d.blocks {
-    if (b.kind == literate.CHUNK) {
+    if (b.kind == literate.Chunk) {
       for k in b.first..b.first + b.count {
         let t = d.lines[k].trim();
         if (literate.is_ref(t)) {
@@ -71,10 +71,10 @@ pub function weave(src: string): string {
     if (i > 0) {
       out += "\n";
     }
-    if (b.kind == literate.CHUNK || b.kind == literate.FILE) {
+    if (b.kind == literate.Chunk || b.kind == literate.File) {
       let continuation = has(seen, b.name);
       seen = seen.append(b.name);
-      if (b.kind == literate.CHUNK) {
+      if (b.kind == literate.Chunk) {
         out = out + "**" + label(b.name) + marker(continuation) + "**\n\n" + body_md(d, b) + note_md(b.name, users_of(u, b.name));
       } else {
         out = out + "**📄 `" + b.name + "`" + marker(continuation) + "**\n\n" + body_md(d, b);
@@ -135,16 +135,16 @@ pub function weave_html(src: string): string {
   let seen: string[] = [];
   let body = "";
   for b in d.blocks {
-    if (b.kind == literate.CHUNK) {
+    if (b.kind == literate.Chunk) {
       let continuation = has(seen, b.name);
       seen = seen.append(b.name);
       body += chunk_html(d, b, continuation, users_of(u, b.name));
-    } else if (b.kind == literate.FILE) {
+    } else if (b.kind == literate.File) {
       let continuation = has(seen, b.name);
       seen = seen.append(b.name);
       body = body + "<section class=\"chunk file\">\n<div class=\"chunk-label\"><span class=\"chunk-name\">📄 <code>" + html_escape(b.name)
         + "</code></span>" + marker(continuation) + "</div>\n" + body_html(d, b) + "</section>\n";
-    } else if (b.kind == literate.PROSE) {
+    } else if (b.kind == literate.Prose) {
       body += markdown_to_html(b.raw);
     } else {
       body += "<pre class=\"code display\"><code>";
@@ -247,7 +247,7 @@ function index_html(d: literate.Doc, u: UsedIn): string {
 
 function html_title(d: literate.Doc): string {
   for b in d.blocks {
-    if (b.kind == literate.PROSE) {
+    if (b.kind == literate.Prose) {
       for line in literate.split_lines(b.raw) {
         let h = line.trim();
         if (h.starts_with("# ")) {
@@ -263,7 +263,7 @@ function toc_html(d: literate.Doc): string {
   let levels: i32[] = [];
   let texts: string[] = [];
   for b in d.blocks {
-    if (b.kind == literate.PROSE) {
+    if (b.kind == literate.Prose) {
       let in_fence = 0;
       for line in literate.split_lines(b.raw) {
         let t = line.trim();

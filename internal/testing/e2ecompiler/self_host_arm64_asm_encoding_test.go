@@ -434,6 +434,11 @@ _start:
     ins v0.s[2], w16
     dup v17.2d, v1.d[0]
     dup v3.4s, v0.s[0]
+    dup d3, v18.d[1]
+    dup s17, v2.s[3]
+    mov d25, v24.d[1]
+    mov d1, v31.d[0]
+    mov s25, v3.s[2]
     fcvt s0, d1
     fcvt d17, s0
     fmov s0, w16
@@ -675,6 +680,25 @@ func TestSelfHostArm64AsmVectorMovLaneRefused(t *testing.T) {
 	got := refusalsFor(t, bin, runner, ".text\n_start:\n    mov v0.s[1], w0\n    ret\n")
 	if len(got) != 1 || got[0] != "mov:vec" {
 		t.Errorf("refusals = %v, want exactly [mov:vec]", got)
+	}
+}
+
+// A register of the wrong class has no encoding.
+func TestSelfHostArm64AsmRefusesFloatRegisterAsInteger(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	bin := buildAsmBenchDriver(t, gcc)
+	for _, c := range []string{
+		"mov d1, d2", "mov x1, d2", "mov d1, x2", "mov d1, #5", "movk d1, #5",
+		"add x1, d2, x3", "add d1, d2, #3", "subs x1, x2, d3", "cmp x1, d2",
+		"sxtw x1, d2", "sxtb w1, s2", "uxtb s1, w2",
+		"ldrb d1, [x2]", "strb d1, [x2]", "ldrsw d1, [x2]",
+		"ldr x1, [d2]", "ldr x1, [x2, d3]", "str x1, [d2, #8]", "ldur x1, [d2, #-8]",
+		"mov s1, v2.d[1]", "umov d1, v2.d[1]", "ins v1.d[1], d2", "dup v1.2d, d2",
+		"fmov x1, x2", "fmov d1, s2", "fcvtzs x1, x2", "scvtf x1, x2", "cnt d1, d2",
+	} {
+		if got := refusalsFor(t, bin, runner, ".text\n_start:\n    "+c+"\n    ret\n"); len(got) == 0 {
+			t.Errorf("%q: the self-host assembler accepts it", c)
+		}
 	}
 }
 
