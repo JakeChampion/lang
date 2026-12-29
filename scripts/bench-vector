@@ -19,9 +19,9 @@ large circle with a pen of 3 pixels, dashes of 10 pixels and gaps of 5.
 bench/vector/rust makes the same masks, and the report has the least
 time of the same count. zeno keeps only the cells that an edge crosses,
 as FreeType does. ab_glyph_rasterizer has one number for each pixel, as
-font-rs does, and it has no stroke. The two use 32-bit floats, and
-std/vector uses 64-bit floats. Without cargo, the report has no time for
-the two.
+font-rs does, and it has no stroke. The two use 32-bit floats.
+std/vector has 64-bit floats for the edges and 32-bit integers for the
+cells. Without cargo, the report has no time for the two.
 
 A mask has one byte for each pixel, and the time has no part for the
 path. The report has the sum of the coverage of each mask. The sums are

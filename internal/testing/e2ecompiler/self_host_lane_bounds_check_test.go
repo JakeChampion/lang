@@ -157,3 +157,97 @@ func TestSelfHostByteLaneLengthGuard(t *testing.T) {
 		}
 	}
 }
+
+// guarded and chained test the index once, and then each access is in the
+// array. below has a guard that is one element too large, and above has a
+// guard of one element, not of the two of a lane value.
+const floatLaneGuardProg = `
+@noinline function guarded(x: f64[], y: f32[], at: i32): f64 {
+  if (at < 0 || at > x.len() - 4 || at > y.len() - 4) {
+    return 0.0;
+  }
+  let two = __f64x2_load(x, at) + __f64x2_load(x, at + 2);
+  return __f64x2_lane(two, 1) + (__f32x4_lane(__f32x4_load(y, at), 3) as f64);
+}
+
+@noinline function chained(own x: u8[], at: i32): u8[] {
+  let ones = __u8x16_splat(1u8);
+  while (at >= 0 && at <= x.len() - 32) {
+    x = __u8x16_with(__u8x16_with(x, at, ones), at + 16, ones);
+    at += 32;
+  }
+  return x;
+}
+
+@noinline function above(x: f64[], at: i32): f64 {
+  if (at < 0 || at >= x.len()) {
+    return 0.0;
+  }
+  return __f64x2_lane(__f64x2_load(x, at), 1);
+}
+
+@noinline function below(own x: f32[], at: i32): f32[] {
+  if (at < 0 || at > x.len() - 3) {
+    return x;
+  }
+  return __f32x4_with(x, at, __f32x4_splat(2.0f32));
+}
+
+@noinline function singles(n: i32): f32[] {
+  let out: f32[] = [];
+  for i in 0..n {
+    out = out.append((i + 1) as f32);
+  }
+  return out;
+}
+
+function main(): i32 {
+  let n = args().len();
+  let x: f64[] = [1.0, 2.0, 3.0, 4.0, 5.0];
+  let y = singles(5);
+  if (guarded(x, y, 1) != 13.0 || guarded(x, y, 2) != 0.0 || guarded(x, y, -1) != 0.0) {
+    return 1;
+  }
+  let sum = 0;
+  for b in chained(__alloc_u8(100), 1) {
+    sum += b as i32;
+  }
+  if (sum != 96 || above(x, 3) != 5.0 || below(singles(5), 1)[4] != 2.0f32) {
+    return 2;
+  }
+  if (n == 2) {
+    return above(x, 4) as i32;
+  }
+  if (n == 3) {
+    return below(singles(5), 2)[0] as i32;
+  }
+  return 0;
+}
+`
+
+// A guard proves the lane values of 2 or 4 floats, and each write of a chain
+// in a loop. A guard with too few elements proves nothing.
+func TestSelfHostFloatLaneGuard(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(floatLaneGuardProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, checked := range map[string]bool{"guarded": false, "chained": false, "above": true, "below": true} {
+			body := tailCallBody(t, string(asm), name)
+			if strings.Contains(body, "__fern_oob_abort") != checked {
+				t.Errorf("%s: %s: a check is there: %v, want %v:\n%s", target, name, !checked, checked, body)
+			}
+		}
+		for extra, want := range map[int]int{0: 0, 1: 134, 2: 134} {
+			if stderr, code := cli.exitOfFileArgs(t, src, target, nil, make([]string, extra)); code != want {
+				t.Errorf("%s: %d arguments: exit %d, want %d\n%s", target, extra, code, want, stderr)
+			}
+		}
+	}
+}
