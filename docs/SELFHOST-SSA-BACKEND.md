@@ -110,7 +110,10 @@ lowered function it:
    examples. A lane value of constants moves also, because it takes more
    than one instruction to make. A
    length that the loop head loads moves with a binary computation that
-   reads it, when nothing in the loop can change a length. A load of a
+   reads it, when nothing in the loop can change a length. Another
+   block of the loop can also load the length of an array. That load moves
+   only when the array cannot be null in front of the loop
+   (`ssa.never_null_at`). `None` of an option of an array is null. A load of a
    field of a record or of a tuple can move too, when the record comes from
    before the loop. The loop head must also load a word of that record at
    the same offset or further in. The head runs each time the block before
@@ -815,6 +818,10 @@ An `add`, `sub` or `mul` whose only use is the zero-extension after it is one
 `subl` or `imull`, and on arm64 it is the `w` form. Both write the upper half
 as zero.
 
+A sum `x + k` has no sign extension when a test above it bounds `x`
+(`ssa.counter_step`). The test is `x < y` with a `k` of 1, or `x <= n - k`
+where `n` is the length of an array.
+
 `ssa.zero_extended_indices` makes an i32 sign extension a
 zero-extension when only array indices read it. A byte view index is a
 zero-extension too (`ssabytes`). No length reaches 2^31, so a negative index
@@ -1105,6 +1112,16 @@ Parameter p arrives in the float class's location p: `%xmm3` up on x86-64,
 `q<p>` on arm64. The result returns in `%xmm3` or `q0`. A call that must
 pass a lane value on the stack stops the compile (`ssa_lane_refuse`). The
 checkers keep lane values out of function values (E085).
+
+A splat of zero has one form for each type and width (`ssa.zero_splats`), so
+equal zeros merge. `ssa.fold_lane_shuffles` follows each 32-bit lane through
+a tree of permutes. A tree that gives one lane in each place is a broadcast
+of that lane. A tree that gives one half of each 64-bit lane beside a zero is
+a shift by 32.
+
+The count of a lane shift goes to a lane register. `ssa.hoisted_lane_counts`
+makes that register one time in front of a loop with no call, when the count
+does not change in the loop.
 
 ### Single-precision chains
 

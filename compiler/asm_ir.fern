@@ -10052,6 +10052,10 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     return ssa_vint_unary(ins, b, reg_of, s);
   }
   if (b == ir.K_VISPLAT) {
+    if (imm.is_imm[ins.args[0]]) {
+      let zero = ssa_fsrc(reg_of, ins.result, "%xmm0");
+      return ssa_fput(reg_of, ins.result, zero, s.write("    vpxor " + zero + ", " + zero + ", " + zero + "\n"));
+    }
     s = ssa_read(reg_of, ins.args[0], "%rcx", s);
     let r = ssa_src(reg_of, ins.args[0], "%rcx");
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
@@ -10207,6 +10211,11 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
       return ssa_fput(reg_of, ins.result, d, s.write(x86_quad_sar("$" + util.i32_to_string(count), a, d)));
     }
     return ssa_fput(reg_of, ins.result, d, x86_lane_shift_by(s, b, op, ins.imm, count, a, d));
+  }
+  if (ins.str == ssa.lane_count_mark()) {
+    s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
+    s = s.write("    " + op + ssa_vint_sfx(ins.imm) + " " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", " + a + ", " + d + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
   }
   s = ssa_load(reg_of, ins.args[1], "%rcx", s);
   s = s.write("    andl $" + util.i32_to_string(ins.imm - 1) + ", %ecx\n    movd %ecx, %xmm2\n");
@@ -10426,8 +10435,8 @@ function ssa_vpermute(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   let mode = asmcore.ssa_lane_index(ins.str);
-  if (mode == 0 || mode == 3) {
-    let mask = if (ins.imm == 32 && mode == 0) { 27 } else { 78 };
+  if (mode == 0 || mode == 3 || mode >= 8) {
+    let mask = if (mode >= 8) { 85 * (mode - 8) } else if (ins.imm == 32 && mode == 0) { 27 } else { 78 };
     s = s.write("    pshufd $" + util.i32_to_string(mask) + ", " + a + ", " + d + "\n");
   } else {
     s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
@@ -10546,31 +10555,6 @@ function ssa_vbin_form(b: i32): VBinForm {
 
 function ssa_vbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let form = ssa_vbin_form(ins.ir_kind);
-  if (form.pred < 0) {
-    return ssa_vbin_avx(ins, reg_of, form, s);
-  }
-  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
-  s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
-  let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
-  let b = ssa_fsrc(reg_of, ins.args[1], "%xmm2");
-  if (form.right) {
-    let t = a;
-    a = b;
-    b = t;
-  }
-  let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-  if (a != d) {
-    s = s.write("    movapd " + a + ", " + d + "\n");
-  }
-  let imm = "";
-  if (form.pred >= 0) {
-    imm = "$" + util.i32_to_string(form.pred) + ", ";
-  }
-  s = s.write("    " + form.mnem + ssa_lane_sfx(ins.imm) + " " + imm + b + ", " + d + "\n");
-  return ssa_fput(reg_of, ins.result, d, s);
-}
-
-function ssa_vbin_avx(ins: ssa.SInst, reg_of: i32[], form: VBinForm, s: asmcore.EmitState): asmcore.EmitState {
   let left = ins.args[0];
   let right = ins.args[1];
   if (form.right) {
@@ -10589,7 +10573,8 @@ function ssa_vbin_avx(ins: ssa.SInst, reg_of: i32[], form: VBinForm, s: asmcore.
     }
   }
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-  s = s.write("    v" + form.mnem + ssa_lane_sfx(ins.imm) + " " + b + ", " + a + ", " + d + "\n");
+  let pred = if (form.pred < 0) { "" } else { "$" + util.i32_to_string(form.pred) + ", " };
+  s = s.write("    v" + form.mnem + ssa_lane_sfx(ins.imm) + " " + pred + b + ", " + a + ", " + d + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
@@ -14255,7 +14240,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   // The sanitizer finds a released array at the check of its length. A limit
   // is more code than the check that it replaces.
   let limited = if (s.sanitize || s.size) { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
-  let f = ssa.hoisted_constants(ssa.shared_sum_offsets(limited), true);
+  let f = ssa.hoisted_constants(ssa.hoisted_lane_counts(ssa.shared_sum_offsets(limited), false), true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let floats = ssa.float_values(f, []);

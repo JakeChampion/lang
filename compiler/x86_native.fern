@@ -3748,18 +3748,21 @@ function x86_vex_three_op(mnem: string): i32 {
   return -1;
 }
 
-function x86_gas_vex_shuffle(own a: X86Asm, rest: string): X86Asm {
+// vshufps, vcmpps and vcmppd: a third operand and an immediate byte.
+function x86_gas_vex_select(own a: X86Asm, mnem: string, rest: string): X86Asm {
+  let op = if (mnem == "vshufps") { 198 } else { 194 };
+  let pp = if (mnem == "vcmppd") { 1 } else { 0 };
   let ops = x86_gas_split_ops(rest);
   if (ops.len() != 4 || !ops[0].starts_with("$")) {
-    return x86_gas_bad(a, "vshufps " + rest);
+    return x86_gas_bad(a, mnem + " " + rest);
   }
   let first = x86_gas_vreg(ops[2]);
   let dest = x86_gas_vreg(ops[3]);
   let second = x86_gas_vreg(ops[1]);
   if (first < 0 || dest < 0 || first >= 16 != dest >= 16 || second >= 0 && second >= 16 != dest >= 16) {
-    return x86_gas_bad(a, "vshufps " + rest);
+    return x86_gas_bad(a, mnem + " " + rest);
   }
-  a = x86_gas_vex_rm(a, "vshufps", 1, 0, first & 15, 198, dest & 15, ops[1], dest >= 16, false, 1);
+  a = x86_gas_vex_rm(a, mnem, 1, pp, first & 15, op, dest & 15, ops[1], dest >= 16, false, 1);
   buf_push_byte(a.code, x86_gas_atoi(ops[0]) & 255);
   return a;
 }
@@ -3836,7 +3839,7 @@ function x86_gas_vpinsrw(own a: X86Asm, rest: string): X86Asm {
 
 // The VEX forms that end in an immediate byte.
 function x86_gas_vex_imm_tail(mnem: string): boolean {
-  return mnem == "vpinsrw" || mnem == "vshufps" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
+  return mnem == "vpinsrw" || mnem == "vshufps" || mnem == "vcmpps" || mnem == "vcmppd" || mnem == "vperm2i128" || mnem == "vblendvps" || mnem == "vcvtps2ph";
 }
 
 function x86_gas_vex_imm(own a: X86Asm, mnem: string, rest: string): X86Asm {
@@ -3852,7 +3855,7 @@ function x86_gas_vex_imm(own a: X86Asm, mnem: string, rest: string): X86Asm {
   if (mnem == "vpinsrw") {
     return x86_gas_vpinsrw(a, rest);
   }
-  return x86_gas_vex_shuffle(a, rest);
+  return x86_gas_vex_select(a, mnem, rest);
 }
 
 function x86_gas_vex_three(own a: X86Asm, mnem: string, rest: string): X86Asm {

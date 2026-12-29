@@ -126,6 +126,10 @@ Unsupported constructs refuse the whole function with a reason.
   (`docs/INTEGER-SEMANTICS.md`): `x / 0` is 0, `x % 0` is x, `INT_MIN / -1`
   wraps, and a shift count is masked to the operand width. So none of them
   needs a guard, a branch or an abort path here.
+- `==` and `!=` on an enum whose variants hold no field, when a derive wrote
+  its `eq`. The value is the index of its variant, so the comparison is one
+  compare of two words. A comparison with a variant is the test of a pattern.
+  An `eq` that the source declares is a call.
 
   Each runs at ONE width AND signedness: both operands carry the same integer
   type and so does the result. Fern has no implicit numeric CONVERSION, so a

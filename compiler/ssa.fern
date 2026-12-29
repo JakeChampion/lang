@@ -1392,24 +1392,18 @@ function cold_call_cost(f: SFunc, cold: i32[], bw: i32[]): i32[] {
 
 function order_by_lo(n: i32, lo: i32[]): i32[] {
   let maxp = 0;
-  let v = 0;
-  while (v < n) {
+  for v in 0..n {
     if (lo[v] < 2000000000 && lo[v] > maxp) {
       maxp = lo[v];
     }
-    v += 1;
   }
   let starts = __alloc_i32(maxp + 3);
-  v = 0;
-  while (v < n) {
+  for v in 0..n {
     let b = order_bucket(lo[v], maxp);
     starts = starts.with(b + 1, starts[b + 1] + 1);
-    v += 1;
   }
-  let b2 = 1;
-  while (b2 < starts.len()) {
-    starts = starts.with(b2, starts[b2] + starts[b2 - 1]);
-    b2 += 1;
+  for b in 1..starts.len() {
+    starts = starts.with(b, starts[b] + starts[b - 1]);
   }
   let out = __alloc_i32(n);
   for v in 0..n {
@@ -5517,6 +5511,9 @@ function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], lef
   if (ins.kind_tag == FLAT_OP && ins.str == "str_hash" && a == 1) {
     return true;
   }
+  if (ins.kind_tag == UNARY && ins.ir_kind == ir.K_VISPLAT) {
+    return c == 0i64;
+  }
   if ((ins.kind_tag == LD_IDX || ins.kind_tag == ST_IDX) && a == 1) {
     return c >= 0i64 && c <= 4095i64;
   }
@@ -6742,6 +6739,126 @@ function fold_f32_round_trips(f: SFunc): SFunc {
 
 function f32_unary(d: SInst, kind: i32): boolean {
   return d.kind_tag == UNARY && d.ir_kind == kind && d.args.len() == 1;
+}
+
+// A splat of zero has the same bits for each type and width of lane. One form
+// for each of them lets the equal ones merge.
+function zero_splats(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  for bi in 0..blocks.len() {
+    let out: SInst[] = [];
+    let edited = false;
+    for ins in blocks[bi].insts {
+      if (ins.kind_tag != UNARY || ins.ir_kind != ir.K_VSPLAT && ins.ir_kind != ir.K_VISPLAT || ins.args.len() != 1) {
+        out = out.append(ins);
+        continue;
+      }
+      if (defs.len() == 0) {
+        defs = inst_defs(f);
+      }
+      if (!zero_bits(defs, ins.args[0])) {
+        out = out.append(ins);
+        continue;
+      }
+      out = out.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: 0, str: "", counted: false });
+      out = out.append(SInst { ...ins, ir_kind: ir.K_VISPLAT, args: [nvals], imm: 32, str: "visplat" });
+      nvals += 1;
+      edited = true;
+    }
+    if (edited) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: out });
+    }
+  }
+  if (nvals == f.nvals) {
+    return f;
+  }
+  return prune_dead(SFunc { ...f, blocks: blocks, nvals: nvals });
+}
+
+// An integer zero, or the float zero whose bits are all 0.
+function zero_bits(defs: SInst[], v: i32): boolean {
+  return v >= 0 && v < defs.len() && defs[v].kind_tag == CONST_FLOAT && defs[v].str == "0" || const_is(defs, v, 0i64);
+}
+
+// The mark of a permute that gives each 32-bit lane the lane `k` of its operand.
+function lane_broadcast(k: i32): string {
+  return ":" + util.i32_to_string(8 + k);
+}
+
+// Permutes of permutes often give lanes that one instruction gives: one lane
+// in each place, or the half of each 64-bit lane beside a zero, which is a
+// shift by 32. `from` has the four 32-bit lanes of each value that a permute
+// makes, as 4 times a value plus the lane of it, or -1 for zero.
+function fold_lane_shuffles(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let from: i32[][] = [];
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  let edited = false;
+  for bi in 0..blocks.len() {
+    let out: SInst[] = [];
+    let here = false;
+    for ins in blocks[bi].insts {
+      if (ins.kind_tag != BINARY || ins.ir_kind != ir.K_VPERMUTE || ins.args.len() != 2 || ins.result < 0) {
+        out = out.append(ins);
+        continue;
+      }
+      if (defs.len() == 0) {
+        defs = inst_defs(f);
+        from = util.empty_i32_lists(f.nvals);
+      }
+      let lanes = permuted_lanes(ins, lanes_from(from, defs, ins.args[0]), lanes_from(from, defs, ins.args[1]));
+      from = from.with(ins.result, lanes);
+      let v = lanes[if (lanes[0] < 0) { 1 } else { 0 }];
+      let whole = v >> 2;
+      if (v >= 0 && lanes[0] == v && lanes[1] == v && lanes[2] == v && lanes[3] == v) {
+        out = out.append(SInst { ...ins, args: [whole, whole], str: lane_broadcast(v & 3) });
+        here = true;
+        continue;
+      }
+      let left = v >= 0 && lanes == [-1, whole * 4, -1, whole * 4 + 2];
+      if (left || v >= 0 && lanes == [whole * 4 + 1, -1, whole * 4 + 3, -1]) {
+        out = out.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: 32, str: "", counted: false });
+        out = out.append(SInst { ...ins, ir_kind: if (left) { ir.K_VISHL } else { ir.K_VISHRU }, args: [whole, nvals], imm: 64, str: "" });
+        nvals += 1;
+        here = true;
+        continue;
+      }
+      out = out.append(ins);
+    }
+    if (here) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: out });
+      edited = true;
+    }
+  }
+  return if (edited) { prune_dead(SFunc { ...f, blocks: blocks, nvals: nvals }) } else { f };
+}
+
+// The lanes of `v`, which are its own lanes when no permute makes it.
+function lanes_from(from: i32[][], defs: SInst[], v: i32): i32[] {
+  if (from[v].len() == 4) {
+    return from[v];
+  }
+  let d = defs[v];
+  if (d.kind_tag == UNARY && (d.ir_kind == ir.K_VISPLAT || d.ir_kind == ir.K_VSPLAT) && d.args.len() == 1 && zero_bits(defs, d.args[0])) {
+    return [-1, -1, -1, -1];
+  }
+  return [4 * v, 4 * v + 1, 4 * v + 2, 4 * v + 3];
+}
+
+// The 32-bit lanes that the permute `ins` makes from those of its operands.
+function permuted_lanes(ins: SInst, a: i32[], b: i32[]): i32[] {
+  let mode = util.digits_to_i32(slice_unchecked(ins.str, 1, ins.str.len()));
+  let lanes = [a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]];
+  let places = [mode & 3, mode & 3, mode & 3, mode & 3];
+  if (ins.imm == 64 && mode < 3) {
+    places = [[2, 3, 0, 1], [0, 1, 4, 5], [2, 3, 6, 7]][mode];
+  } else if (mode < 8) {
+    places = [[3, 2, 1, 0], [0, 4, 1, 5], [2, 6, 3, 7], [2, 3, 0, 1], [0, 2, 4, 6], [1, 3, 5, 7], [6, 4, 2, 0], [7, 5, 3, 1]][mode];
+  }
+  return [lanes[places[0]], lanes[places[1]], lanes[places[2]], lanes[places[3]]];
 }
 
 // A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
@@ -9284,7 +9401,7 @@ pub function form(f: SFunc): Formed {
     trimmed = pruned.repl;
   }
   g = switch_or_chains(g).f;
-  let dominated = merge_duplicates(g, true);
+  let dominated = merge_duplicates(fold_lane_shuffles(zero_splats(g)), true);
   // An unsigned group check reads only the low half of its first index.
   let grouped = drop_low_wraps(zero_extended_loads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
   let hoisted = hoisted_invariants(known_tests_threaded(sink_loads(combine_byte_stores(grouped.f))));
@@ -10993,7 +11110,7 @@ function stores_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
 // index with the length in memory on each trip. When the loop has one way
 // in, and nothing in it can change a length, one load of the length in the
 // block before the loop serves each trip. The base must be defined before
-// the loop. A target that compares with the length in memory gains nothing.
+// the loop, and it must not be null there. A target that compares with the length in memory gains nothing.
 // A load of the first word of such a base in the loop head, as the length in
 // `while (i < a.len())`, moves to that block too. The head runs each time
 // that block runs, so the load runs no more often than before.
@@ -11012,6 +11129,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
   let def_pos = def_positions(f);
   let defs = inst_defs(f);
   let preds = position_preds(f, at);
+  let nulls = null_tests(f, defs, at);
   let blocks = f.blocks;
   let made: i32[] = [];
   let moved = false;
@@ -11048,7 +11166,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       for ins in blocks[bi].insts {
         let b = if (ins.args.len() > 0) { ins.args[0] } else { -1 };
         let invariant = defined_before(f, def_pos, b, h, last);
-        let checked = length_checked(ins, used) && invariant;
+        let checked = length_checked(ins, used) && invariant && never_null_at(f, at, nulls, b, pre);
         // A byte read, or a repeated scaled access in the loop, loads
         // from the address of the elements,
         // which the block before the loop forms one time.
@@ -11158,9 +11276,9 @@ const LANE_LIMIT_VALUES: i32 = 7;
 // A checked read or write of lanes loads the length and compares it two
 // times. In a loop that cannot change a length, the block before the loop
 // makes the limit of the index of an array one time, and each check is one
-// compare with the limit. The base must be defined before the loop. The limit
-// stays next to the innermost loop, because it holds a register in an outer
-// loop.
+// compare with the limit. The base must be defined before the loop, and it must
+// not be null there. The limit stays next to the innermost loop, because it
+// holds a register in an outer loop.
 pub function hoisted_lane_limits(f: SFunc): SFunc {
   if (f.blocks.len() < 3 || !f.blocks.any((b: SBlock): boolean => b.insts.any(lanes_checked))) {
     return f;
@@ -11170,6 +11288,7 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
   let def_pos = def_positions(f);
   let preds = position_preds(f, at);
   let inner = innermost_loops(latch);
+  let nulls = null_tests(f, inst_defs(f), at);
   let blocks = f.blocks;
   let nvals = f.nvals;
   for h in 0..latch.len() {
@@ -11192,7 +11311,7 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
       let insts: SInst[] = [];
       let changed = false;
       for ins in blocks[bi].insts {
-        if (!lanes_checked(ins) || !defined_before(f, def_pos, ins.args[0], h, last)) {
+        if (!lanes_checked(ins) || !defined_before(f, def_pos, ins.args[0], h, last) || !never_null_at(f, at, nulls, ins.args[0], pre)) {
           insts = insts.append(ins);
           continue;
         }
@@ -11292,6 +11411,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
   let preds = position_preds(f, at);
   let defs = inst_defs(f);
   let def_pos = def_positions(f);
+  let nulls = null_tests(f, defs, at);
   let blocks = f.blocks;
   let made: i32[] = [];
   let changed = false;
@@ -11305,7 +11425,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
     if (pre >= 0) {
       let nvals = f.nvals + made.len();
       let reads = if (loop_lanes(blocks, h, last) && loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
-      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads);
+      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre);
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
@@ -11479,6 +11599,109 @@ pub function hoisted_constants(f: SFunc, immediates: boolean): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
+// The mark of a lane shift whose count is a lane value.
+pub function lane_count_mark(): string {
+  return "lane_count";
+}
+
+// The count of a lane shift goes to a lane register for each shift. When the
+// count does not change in a loop with no call, that register is made one
+// time in front of the loop. With `negated`, a right shift is a left shift by
+// a negative count in each lane, as on arm64. The other form has the count in
+// the low 64 bits, as on x86-64, which has no such shift for bytes or for
+// signed lanes of 64 bits.
+pub function hoisted_lane_counts(f: SFunc, negated: boolean): SFunc {
+  if (f.blocks.len() < 3 || !shifts_lanes(f)) {
+    return f;
+  }
+  let at = block_positions(f);
+  let latch = furthest_latches(f, at);
+  if (!has_loop_body(latch)) {
+    return f;
+  }
+  let preds = position_preds(f, at);
+  let defs = inst_defs(f);
+  let def_pos = def_positions(f);
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  for h in 0..latch.len() {
+    let last = latch[h];
+    let pre = if (last > h) { loop_entry(blocks, preds, at, h, last) } else { -1 };
+    if (pre < 0 || loop_calls(blocks, h, last)) {
+      continue;
+    }
+    // The count, the width and the direction of each register made here.
+    let counts: i32[] = [];
+    let widths: i32[] = [];
+    let lefts: boolean[] = [];
+    let lanes: i32[] = [];
+    let made: SInst[] = [];
+    for bi in h..=last {
+      let insts = blocks[bi].insts;
+      let edited = false;
+      for k in 0..insts.len() {
+        let ins = insts[k];
+        if (!lane_shift(ins) || ins.str == lane_count_mark() || !negated && (ins.imm == 8 || ins.imm == 64 && ins.ir_kind == ir.K_VISHRS)) {
+          continue;
+        }
+        let count = ins.args[1];
+        if (count >= 0 && count < defs.len() && is_constant(defs[count], defs.len()) || !defined_before(f, def_pos, count, h, last)) {
+          continue;
+        }
+        let left = !negated || ins.ir_kind == ir.K_VISHL;
+        let j = counts.len();
+        for at in 0..counts.len() {
+          if (counts[at] == count && widths[at] == ins.imm && lefts[at] == left) {
+            j = at;
+          }
+        }
+        if (j == counts.len()) {
+          counts = counts.append(count);
+          widths = widths.append(ins.imm);
+          lefts = lefts.append(left);
+          made = made.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: ins.imm - 1, str: "", counted: false });
+          made = made.append(binary_inst(nvals + 1, [count, nvals], 32, ir.K_AND));
+          let from = nvals + 1;
+          nvals += 2;
+          if (!left) {
+            made = made.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals, args: [], imm: 0, str: "", counted: false });
+            made = made.append(binary_inst(nvals + 1, [nvals, from], 32, ir.K_SUB));
+            from = nvals + 1;
+            nvals += 2;
+          }
+          made = made.append(SInst { op: 0, ir_kind: ir.K_VISPLAT, kind_tag: UNARY, result: nvals, args: [from], imm: if (negated) { ins.imm } else { 64 }, str: "visplat", counted: false });
+          lanes = lanes.append(nvals);
+          nvals += 1;
+        }
+        insts = insts.with(k, SInst { ...ins, args: [ins.args[0], lanes[j]], str: lane_count_mark() });
+        edited = true;
+      }
+      if (edited) {
+        blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+      }
+    }
+    if (made.len() > 0) {
+      blocks = blocks.with(pre, SBlock { ...blocks[pre], insts: blocks[pre].insts.concat(made) });
+    }
+  }
+  return if (nvals == f.nvals) { f } else { SFunc { ...f, blocks: blocks, nvals: nvals } };
+}
+
+function lane_shift(ins: SInst): boolean {
+  return ins.kind_tag == BINARY && ins.ir_kind >= ir.K_VISHL && ins.ir_kind <= ir.K_VISHRU && ins.args.len() == 2;
+}
+
+function shifts_lanes(f: SFunc): boolean {
+  for blk in f.blocks {
+    for ins in blk.insts {
+      if (lane_shift(ins)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 // A lane computation in the loop from `h` to `last`.
 function loop_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
   for bi in h..=last {
@@ -11513,7 +11736,8 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // with more than one count in `reads` stays. The result is empty when no
 // value moves.
 //
-// A length that the loop head loads moves when a binary computation that
+// The length of an array that is not null in front of the loop, or a length
+// that the loop head loads, moves when a binary computation that
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
 // target can compare with the word in memory.
@@ -11521,21 +11745,23 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // A load of a field of a record defined before the loop moves when the loop
 // head loads a word of that record at the same offset or further in, and the
 // loop stores to no field and to no address.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[]): boolean[] {
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32): boolean[] {
   let inv: boolean[] = [];
   // The head length that a value waits for, plus one, or 0.
   let waits: i32[] = [];
   let moves: boolean[] = [];
   let waiting = false;
   if (!changes_lengths(blocks, h, last)) {
-    for ins in blocks[h].insts {
-      if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last)) {
-        if (!waiting) {
-          waits = __alloc_i32(f.nvals);
-          moves = __alloc_bool(f.nvals);
-          waiting = true;
+    for bi in h..=last {
+      for ins in blocks[bi].insts {
+        if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre))) {
+          if (!waiting) {
+            waits = __alloc_i32(f.nvals);
+            moves = __alloc_bool(f.nvals);
+            waiting = true;
+          }
+          waits = waits.with(ins.result, ins.result + 1);
         }
-        waits = waits.with(ins.result, ins.result + 1);
       }
     }
   }
@@ -11631,6 +11857,88 @@ function moves_from(b: SBlock, inv: boolean[]): boolean {
     }
   }
   return false;
+}
+
+// The values that a function tests for null, and the blocks that a value
+// other than null reaches: `block[k]` runs only when `value[k]` is not null.
+// An option of an array is the array, or null for `None`.
+struct NullTests { tested: boolean[], value: i32[], block: i32[] }
+
+function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
+  let tested = __alloc_bool(f.nvals);
+  let value: i32[] = [];
+  let block: i32[] = [];
+  for blk in f.blocks {
+    for ins in blk.insts {
+      let v = null_tested(ins, defs);
+      if (v >= 0 && v < f.nvals) {
+        tested = tested.with(v, true);
+      }
+    }
+    let t = blk.term;
+    if (!tests(t) || t.cond < 0 || t.cond >= f.nvals) {
+      continue;
+    }
+    let c = defs[t.cond];
+    let v = null_tested(c, defs);
+    let there = t.t;
+    if (v < 0) {
+      v = t.cond;
+      tested = tested.with(v, true);
+    } else if (c.kind_tag == UNARY || c.ir_kind == ir.K_EQ) {
+      there = t.f;
+    }
+    let b = position_of(at, there);
+    if (t.kind_tag == TERM_BRIF && t.t != t.f && b >= 0 && f.blocks[b].preds.len() == 1) {
+      value = value.append(v);
+      block = block.append(b);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for blk in f.blocks {
+      for ins in blk.insts {
+        if ((ins.kind_tag == PHI || ins.kind_tag == COPY || ins.kind_tag == SELECT) && ins.result >= 0 && ins.result < f.nvals && !tested[ins.result] && phi_joins_lane(ins, tested)) {
+          tested = tested.with(ins.result, true);
+          changed = true;
+        }
+      }
+    }
+  }
+  return NullTests { tested: tested, value: value, block: block };
+}
+
+// The value that `ins` compares with zero, or -1.
+function null_tested(ins: SInst, defs: SInst[]): i32 {
+  if (ins.kind_tag == UNARY && ins.ir_kind == ir.K_NOT && ins.args.len() == 1) {
+    return ins.args[0];
+  }
+  if (ins.kind_tag != BINARY || ins.ir_kind != ir.K_EQ && ins.ir_kind != ir.K_NE || ins.args.len() != 2) {
+    return -1;
+  }
+  if (const_is(defs, ins.args[1], 0i64)) {
+    return ins.args[0];
+  }
+  return if (const_is(defs, ins.args[0], 0i64)) { ins.args[1] } else { -1 };
+}
+
+// Whether the array `v` cannot be null at the end of the block `b`.
+function never_null_at(f: SFunc, at: i32[], n: NullTests, v: i32, b: i32): boolean {
+  if (v < 0 || v >= n.tested.len() || !n.tested[v]) {
+    return true;
+  }
+  for k in 0..n.value.len() {
+    if (n.value[k] == v && dominates_position(f, at, n.block[k], b)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A load of the length of an array.
+function array_length(ins: SInst): boolean {
+  return ins.kind_tag == LD_AT && ins.ir_kind == ir.K_ARR_LEN && ins.args.len() == 1 && ins.imm == 0;
 }
 
 // A load of a field of a record or of a tuple.
@@ -13062,26 +13370,49 @@ function block_reads_replaced(blk: SBlock, repl: i32[]): boolean {
   return tv >= 0 && tv < repl.len() && repl[tv] != tv;
 }
 
-// x + 1 below a test that x is less than an i32, or x - 1 below a test that x is greater.
+// x + k below a test that leaves k free above x, or x - 1 below a test that x is greater than an i32.
 function counter_step(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): boolean {
   let st = def_at(f, def_b, def_k, a);
   if (st.kind_tag != BINARY || st.imm == 64 || st.args.len() != 2) {
     return false;
   }
   if (st.ir_kind == ir.K_SUB) {
-    return const_one(f, def_b, def_k, st.args[1]) && tested(f, at, heads, def_b, def_k, st.args[0], def_b[a], false);
+    return const_one(f, def_b, def_k, st.args[1]) && tested(f, at, heads, def_b, def_k, st.args[0], def_b[a], false, 1);
   }
   if (st.ir_kind != ir.K_ADD) {
     return false;
   }
-  if (const_one(f, def_b, def_k, st.args[1])) {
-    return tested(f, at, heads, def_b, def_k, st.args[0], def_b[a], true);
+  for k in 0..2 {
+    let step = def_at(f, def_b, def_k, st.args[k]);
+    if (step.kind_tag == CONST_INT && step.imm > 0 && tested(f, at, heads, def_b, def_k, st.args[1 - k], def_b[a], true, step.imm)) {
+      return true;
+    }
   }
-  return const_one(f, def_b, def_k, st.args[0]) && tested(f, at, heads, def_b, def_k, st.args[1], def_b[a], true);
+  return false;
 }
 
-// Some branch on a signed compare of `v` reaches block `d` only on the edge where `v` is below (or above) the other operand.
-function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: boolean): boolean {
+// n when `v` is the length of an array minus the constant n, or 0. A length
+// is not negative, so the difference does not wrap.
+function length_less(f: SFunc, def_b: i32[], def_k: i32[], v: i32): i32 {
+  let d = def_at(f, def_b, def_k, v);
+  if (signed_extension(d)) {
+    d = def_at(f, def_b, def_k, d.args[0]);
+  }
+  if (d.kind_tag != BINARY || d.ir_kind != ir.K_SUB || d.imm == 64 || d.args.len() != 2) {
+    return 0;
+  }
+  let n = def_at(f, def_b, def_k, d.args[1]);
+  if (n.kind_tag != CONST_INT || n.imm < 0 || !array_length(def_at(f, def_b, def_k, d.args[0]))) {
+    return 0;
+  }
+  return n.imm;
+}
+
+// Some branch on a signed compare of `v` reaches block `d` only on the edge
+// where `v` is below (or above) the other operand by `step` or more. The
+// other operand can be a length minus a constant, and the sum can then go up
+// to that length.
+function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: boolean, step: i32): boolean {
   if (v < 0 || v >= heads.first.len()) {
     return false;
   }
@@ -13092,13 +13423,25 @@ function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i
     let t = h.term;
     let c = def_at(f, def_b, def_k, t.cond);
     let pass: i32 = -1;
+    let room = 1;
     if (below && compares_below(c, v, ir.K_LT_S, ir.K_GT_S) || !below && compares_below(c, v, ir.K_GT_S, ir.K_LT_S)) {
       pass = t.t;
     } else if (below && compares_below(c, v, ir.K_GE_S, ir.K_LE_S) || !below && compares_below(c, v, ir.K_LE_S, ir.K_GE_S)) {
       pass = t.f;
+    } else if (below && compares_below(c, v, ir.K_LE_S, ir.K_GE_S)) {
+      pass = t.t;
+      room = 0;
+    } else if (below && compares_below(c, v, ir.K_GT_S, ir.K_LT_S)) {
+      pass = t.f;
+      room = 0;
+    } else {
+      continue;
+    }
+    if (below && step > room) {
+      room += length_less(f, def_b, def_k, c.args[if (c.args[0] == v) { 1 } else { 0 }]);
     }
     let b = position_of(at, pass);
-    if (b >= 0 && f.blocks[b].preds.len() == 1 && f.blocks[b].preds[0] == h.id && dominates_position(f, at, b, d)) {
+    if (step <= room && b >= 0 && f.blocks[b].preds.len() == 1 && f.blocks[b].preds[0] == h.id && dominates_position(f, at, b, d)) {
       return true;
     }
   }

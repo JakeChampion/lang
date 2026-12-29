@@ -3585,7 +3585,10 @@ function binary_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
   if (ins.args.len() != 2) {
     return "binary operator arity";
   }
-  let want = binary_result(ins.op, f.values[ins.args[0]], f.values[ins.args[1]]);
+  let left = f.values[ins.args[0]];
+  let right = f.values[ins.args[1]];
+  let same_word = (ins.op == ast.OP_EQ || ins.op == ast.OP_NE) && semtypes.equal(left, right) && immediate_enum(f, left);
+  let want = if (same_word) { typeinfo.TypeBool(typeinfo.TypeBool { tag: 0 }) } else { binary_result(ins.op, left, right) };
   if (!semtypes.concrete(want, false) || !semtypes.equal(want, result)) {
     return "binary operator contract";
   }

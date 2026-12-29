@@ -173,7 +173,7 @@ function expr_bool_left(a: ast.ExprBool, b: ast.ExprBool, left: i32): i32 {
 }
 
 function expr_binary_left(a: ast.ExprBinary, b: ast.ExprBinary, left: i32): i32 {
-  if (left <= 0 || a.line != b.line || a.col != b.col || a.lit != b.lit || a.code != b.code || a.sc != b.sc || a.op != b.op || a.ty != b.ty) {
+  if (left <= 0 || a.line != b.line || a.col != b.col || a.lit != b.lit || a.code != b.code || a.scalar != b.scalar || a.op != b.op || a.ty != b.ty) {
     return -1;
   }
   left = expr_left(a.left, b.left, left - 1);
@@ -935,31 +935,10 @@ function type_float_left(a: typeinfo.TypeFloat, b: typeinfo.TypeFloat, left: i32
 }
 
 function type_lanes_left(a: typeinfo.TypeLanes, b: typeinfo.TypeLanes, left: i32): i32 {
-  if (left <= 0 || a.width != b.width) {
+  if (left <= 0 || a.width != b.width || a.kind != b.kind) {
     return -1;
   }
-  return lane_kind_left(a.kind, b.kind, left - 1);
-}
-
-function lane_kind_left(a: typeinfo.LaneKind, b: typeinfo.LaneKind, left: i32): i32 {
-  match (a) {
-    typeinfo.FloatLane => {
-      if let typeinfo.FloatLane = b {
-        return left;
-      }
-    },
-    typeinfo.SignedLane => {
-      if let typeinfo.SignedLane = b {
-        return left;
-      }
-    },
-    typeinfo.UnsignedLane => {
-      if let typeinfo.UnsignedLane = b {
-        return left;
-      }
-    }
-  }
-  return -1;
+  return left - 1;
 }
 
 function type_array_left(a: typeinfo.TypeArray, b: typeinfo.TypeArray, left: i32): i32 {

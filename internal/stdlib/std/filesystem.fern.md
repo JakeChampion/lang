@@ -1,6 +1,6 @@
 # File systems
 
-This module gives facts about the file systems of the machine, and writes their data to the disk.
+This module gives facts about the file systems of the machine, writes their data to the disk, and changes their entries.
 
 ## Contracts
 
@@ -14,11 +14,14 @@ A `Reader` and a `Writer` have methods that write the data of one file to the di
 
 ```fern
 <<*>>=
-// This module gives facts about the file systems of the machine.
+// This module gives facts about the file systems of the machine, writes
+// their data to the disk, and changes their entries.
 
 <<one file system>>
 
 <<all file systems>>
+
+<<the entries>>
 ```
 
 ### One file system
@@ -44,5 +47,31 @@ pub function mounted(): Result[MountEntry[], IoError] {
 // Writes the changed data of all file systems to the disk.
 pub function flush(): void {
   sync();
+}
+```
+
+### The entries
+
+A rename in one step prevents a race. A program that first looks for the destination, and then renames, can replace a file that another process makes between the two steps.
+
+```fern
+<<the entries>>=
+// Renames `from` to `to`. If `to` exists, the result is `AlreadyExists` and
+// nothing changes.
+pub function rename_new(from: string, to: string): Result[void, IoError] {
+  return rename_noreplace(from, to);
+}
+
+// Each of the two names gets the file of the other name, in one step. The
+// two names must exist.
+pub function exchange(a: string, b: string): Result[void, IoError] {
+  return rename_exchange(a, b);
+}
+
+// Makes a FIFO or a device at `path`. `mode` has the bits of the file type
+// and the permission bits, and the file mode mask removes bits from it. A
+// FIFO does not use `major` and `minor`.
+pub function make_node(path: string, mode: i32, major: i32, minor: i32): Result[void, IoError] {
+  return mknod(path, mode, major, minor);
 }
 ```

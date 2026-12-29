@@ -510,7 +510,7 @@ func halfFormCases() []string {
 		"vcvtph2ps %xmm12, %ymm13", "vcvtps2ph $0, %ymm0, (%rdi,%rcx,2)", "vcvtps2ph $0, %ymm10, %xmm10", "vcvtps2ph $0, %xmm0, %xmm0",
 		"vcvtps2ph $4, %ymm1, %xmm9", "vfnmsub213ps %ymm3, %ymm8, %ymm10", "vfnmsub213ps %xmm9, %xmm1, %xmm2", "vfmadd213ps %ymm7, %ymm9, %ymm11",
 		"vblendvps %ymm12, %ymm11, %ymm10, %ymm10", "vblendvps %xmm3, %xmm2, %xmm1, %xmm0", "vxorps %ymm15, %ymm10, %ymm10",
-		"vpslld $31, %ymm11, %ymm12", "vperm2i128 $1, %ymm0, %ymm0, %ymm10", "vshufps $177, %xmm2, %xmm2, %xmm10", "vaddps %xmm10, %xmm4, %xmm4",
+		"vpslld $31, %ymm11, %ymm12", "vperm2i128 $1, %ymm0, %ymm0, %ymm10", "vcmppd $1, %xmm4, %xmm5, %xmm4", "vcmppd $4, 16(%rax), %xmm9, %xmm1", "vcmpps $2, %xmm12, %xmm3, %xmm10", "vshufps $177, %xmm2, %xmm2, %xmm10", "vaddps %xmm10, %xmm4, %xmm4",
 		"ldmxcsr -56(%rbp)", "stmxcsr -52(%rbp)", "divq %r12", "vpmovzxwd %xmm12, %ymm3", "vpmovsxbw (%rsi), %ymm11",
 		// The forms of the kernel over blocks, __fern_block_rows.
 		"vphaddd %ymm5, %ymm4, %ymm4", "vphaddd %xmm9, %xmm12, %xmm1", "vphaddd (%rsi), %ymm7, %ymm6", "vcvtdq2ps %xmm4, %xmm4",

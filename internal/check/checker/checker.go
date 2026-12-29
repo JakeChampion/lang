@@ -10427,6 +10427,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"set_process_group": "process.set_group from \"std/process\"",
 	"priority":          "process.niceness from \"std/process\"",
 	"set_priority":      "process.set_niceness from \"std/process\"",
+	"rename_noreplace":  "filesystem.rename_new from \"std/filesystem\"",
+	"rename_exchange":   "filesystem.exchange from \"std/filesystem\"",
+	"mknod":             "filesystem.make_node from \"std/filesystem\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

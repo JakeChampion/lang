@@ -3017,6 +3017,7 @@ function sockets(): i32 {
 function main(): i32 { return sockets(); }
 `},
 	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/filemode";
+import "std/filesystem";
 import "std/terminal";
 import "std/workdir";
 function files(dir: string): i32 {
@@ -3038,7 +3039,7 @@ function files(dir: string): i32 {
         Ok(st) => { if (st.mtime == 2000000i64) { n = n + 1; } },
         Err(_) => {}
     }
-    match (mknod(dir + "/fifo", 4096 + 420, 0, 0)) {
+    match (filesystem.make_node(dir + "/fifo", 4096 + 420, 0, 0)) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
