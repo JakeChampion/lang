@@ -432,9 +432,30 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
   s = s.write(san_probe_body("rd", "raf", san_unwritten_check()) + san_probe_body("held", "raf", "") + san_probe_body("wr", "waf", "    movb $0, (%rcx)\n"));
-  s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n"));
+  s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n") + san_copy_body());
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
+}
+
+// __fern_san_copy: before a copy of %rdx bytes from %rsi to %rdi, each whole
+// word of the destination that gets a fresh word becomes fresh. A fresh word
+// that lost the poison is written, so only a word that holds it counts. It
+// changes %rax, %r10 and the flags.
+function san_copy_body(): string {
+  let fresh = util.i32_to_string(asmcore.SAN_FRESH);
+  let o = "__fern_san_copy:\n    pushq %rcx\n    pushq %r8\n    pushq %r11\n    movabs $" + rc_poison64() + ", %rcx\n";
+  o += "    leaq 7(%rdi), %rax\n    andq $-8, %rax\n    leaq -8(%rdi,%rdx), %r11\n    movq %rsi, %r10\n    subq %rdi, %r10\n";
+  o += ".Lsan_copy_loop:\n    cmpq %r11, %rax\n    ja .Lsan_copy_ret\n    cmpq %rcx, (%rax,%r10)\n    jne .Lsan_copy_next\n";
+  o += "    leaq (%rax,%r10), %r8\n" + san_shadow_at("%r8", ".Lsan_copy_next") + "    cmpb $" + fresh + ", (%r8)\n    jne .Lsan_copy_next\n";
+  o += "    movq %rax, %r8\n" + san_shadow_at("%r8", ".Lsan_copy_next") + "    movb $" + fresh + ", (%r8)\n";
+  return o + ".Lsan_copy_next:\n    addq $8, %rax\n    jmp .Lsan_copy_loop\n.Lsan_copy_ret:\n    popq %r11\n    popq %r8\n    popq %rcx\n    ret\n";
+}
+
+// The address in `r` to the address of its shadow byte. An address outside the
+// arena goes to `none`.
+function san_shadow_at(r: string, none: string): string {
+  let o = "    cmpq __fern_san_hi(%rip), " + r + "\n    jae " + none + "\n    subq __fern_san_lo(%rip), " + r + "\n    jb " + none + "\n";
+  return o + "    shrq $3, " + r + "\n    addq __fern_san_shadow(%rip), " + r + "\n";
 }
 
 // The check `probe` of each word of the %r10 bytes from %rax. `each` runs on a
@@ -554,13 +575,15 @@ function san_census(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The same fill for the elements of an array that an uninitialized
-// allocation makes. %rax is the box and %r12 the count of bytes. It uses %r12
-// and %r13, and its labels start with `l`.
+// allocation makes. Their words are fresh in the shadow map. %rax is the box
+// and %r12 the count of bytes. It uses %rdx, %rsi, %rdi, %r12 and %r13, and its
+// labels start with `l`.
 function san_uninit_fill(s: asmcore.EmitState, l: string): string {
   if (!s.sanitize) {
     return "";
   }
-  return "    addq $7, %r12\n    shrq $3, %r12\n    movabs $" + rc_poison64() + ", %r13\n" + l + "_fill:\n    testq %r12, %r12\n    jz " + l + "_filled\n"
+  let mark = "    leaq 8(%rax), %rdi\n    movq %r12, %rsi\n    movl $" + util.i32_to_string(asmcore.SAN_FRESH) + ", %edx\n    call __fern_san_shadow_set\n";
+  return "    addq $7, %r12\n    shrq $3, %r12\n" + mark + "    movabs $" + rc_poison64() + ", %r13\n" + l + "_fill:\n    testq %r12, %r12\n    jz " + l + "_filled\n"
     + "    movq %r13, (%rax,%r12,8)\n    decq %r12\n    jmp " + l + "_fill\n" + l + "_filled:\n";
 }
 
@@ -11361,6 +11384,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     if (ins.imm == 2) {
       return s;
     }
+    s = san_read(s, ssa_mem_i(a, b, ssa_elem_bits(ins.str) / 8, 8));
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
   if (k == ssa.STR_AT) {
@@ -11381,6 +11405,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
   }
   let bits = ssa_elem_bits(ins.str);
+  s = san_write(s, ssa_mem_i(a, b, bits / 8, 8));
   return ssa_mov_rmi(s, bits, false, c, a, b, bits / 8, 8);
 }
 
@@ -11454,13 +11479,15 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     s = s.write("    movzbl " + util.i32_to_string(c) + "(%rdx), " + ssa_r32(d) + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
+  let bits = ssa_elem_bits(ins.str);
+  let at = 8 + bits / 8 * c;
   if (k == ssa.ARR_AT) {
+    s = san_read(s, ssa_mem(a, at, false));
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
   let v = ssa_src(reg_of, ins.args[2], "%rdx");
   s = ssa_load(reg_of, ins.args[2], v, s);
-  let bits = ssa_elem_bits(ins.str);
-  return ssa_mov_rm(s, bits, false, v, a, 8 + bits / 8 * c);
+  return ssa_mov_rm(san_write(s, ssa_mem(a, at, false)), bits, false, v, a, at);
 }
 
 // A runtime function compiled from Fern has a `.r` entry that takes its
@@ -11909,7 +11936,7 @@ function ssa_host_call(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
 function ir_memcpy_asm(s: asmcore.EmitState): string {
   let check = "";
   if (san_redzone_on(s)) {
-    check = "    movq %rdi, %rax\n    movq %rdx, %r10\n    call __fern_san_wr_n\n    movq %rsi, %rax\n    call __fern_san_rd_n\n";
+    check = "    movq %rdi, %rax\n    movq %rdx, %r10\n    call __fern_san_wr_n\n    movq %rsi, %rax\n    call __fern_san_rd_n\n    call __fern_san_copy\n";
   }
   return check + "    call __fern_memcpy\n";
 }

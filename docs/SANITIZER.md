@@ -24,9 +24,9 @@ changes the code the backend emits — so it goes on the build, not on the run.
 | use-after-free | an `inc`/`dec` touches a quarantined block | `fern-sanitizer: use-after-free (touched a quarantined block)` + backtrace, exit 124 |
 | heap-buffer-overflow | a release finds that the redzone after a block was written | `fern-sanitizer: heap-buffer-overflow (a block was written past its end)` + backtrace, exit 124 |
 | heap-buffer-overflow, between two blocks | a release, an allocation or the census finds that the link record after a redzone was written | `fern-sanitizer: heap-buffer-overflow (the words between two blocks were written)` + backtrace, exit 124 |
-| raw read after free | a raw load or an atomic load reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
-| raw write after free | a raw store or an atomic store, add or compare-and-swap writes a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
-| uninitialized read | a raw load, a vector load or an atomic load reads a word of an `__alloc` block that no write reached | `fern-sanitizer: uninitialized read (a raw block was read before it was written)` + backtrace, exit 124 |
+| raw read after free | a raw load, an atomic load or a read of an array element reads a word of a block in the quarantine | `fern-sanitizer: use-after-free (a released block was read)` + backtrace, exit 124 |
+| raw write after free | a raw store, a write of an array element or an atomic store, add or compare-and-swap writes a word of a block in the quarantine | `fern-sanitizer: write-after-free (a quarantined block was written)` + backtrace, exit 124 |
+| uninitialized read | a raw load, a vector load, an atomic load or a read of an array element reads a word of a block from `__alloc` or `__alloc_u8_uninit` that no write reached, or a copy of such a word | `fern-sanitizer: uninitialized read (a raw block was read before it was written)` + backtrace, exit 124 |
 | misaligned atomic | an `__atomic_*` builtin gets an address that is not a multiple of 8 | `fern-sanitizer: misaligned atomic (an atomic access of an address that is not a multiple of 8)` + backtrace, exit 124 |
 | second context | a context that does not own the heap allocates or releases a block | `fern-sanitizer: second context (a thread or stack that does not own the heap used it)` + backtrace, exit 124 |
 | leak census | `main` returns with live bytes outstanding | `leakcheck: …` summary + `fern-sanitizer: leak <K> bytes in <N> blocks`, then one line for each shape that leaked |
@@ -171,7 +171,8 @@ Real, and the reason this is opt-in:
   with exit 124 (the `read-after-free` case of `TestSelfHostQuarantinePolicy`).
   Each raw store calls `__fern_san_wr` first. A set byte reports
   `fern-sanitizer: write-after-free (a quarantined block was written)` at the
-  store (the `write-after-free-at-the-store` case). A `__memcpy` or a
+  store (the `write-after-free-at-the-store` case). A read and a write of an
+  array element make the same two checks after the bounds check. A `__memcpy` or a
   `__memset` first checks each word of its destination in the same way, and a
   `__memcpy` checks each word of its source with the read check (the
   `bulk-after-free` case). Each `__atomic_*` builtin checks its word on
@@ -187,9 +188,14 @@ Real, and the reason this is opt-in:
   (the `uninitialized-read` case of `TestSelfHostQuarantinePolicy`). A word that
   the kernel or C code wrote has lost the pattern, so it makes no report. The
   unit is the word: a write of one byte makes the 8 bytes written. A `__memcpy`
-  out of fresh words makes no report, and its destination counts as written.
-  `__alloc_u8_uninit(n)` fills its elements with the pattern, but a read of an
-  element makes no report. The pattern is `0x7EEDFACE7EEDFACE` on each run
+  makes no report itself. Before the copy, `__fern_san_copy` makes each whole
+  word of the destination fresh when its source word is fresh and still holds
+  the pattern. The destination of a part of a word counts as written. A copy that
+  moves its bytes by a distance that is not a multiple of 4 loses the pattern, so
+  its destination makes no report.
+  `__alloc_u8_uninit(n)` fills its elements with the pattern and marks their
+  words fresh, as `__alloc` does. The routines of the runtime that read an array,
+  such as a write to a file, do not make the check. The pattern is `0x7EEDFACE7EEDFACE` on each run
   (`TestSanitizeFillsFreshRawBlocks`).
 
 With the flag **off**, none of this exists: every check is unemitted and the
@@ -308,6 +314,8 @@ block and the link record before it. A
 release into the quarantine sets the bits of its block, and an eviction clears
 them. Each raw load passes its address through `__fern_san_rd` first. A set
 bit reports `fern-sanitizer: use-after-free (a released block was read)`.
+A read and a write of an array element pass their address through the same two
+checks.
 Each raw store passes its address through `__fern_san_wr` first. A set bit
 reports `fern-sanitizer: write-after-free (a quarantined block was written)`
 (`TestWasmSanitizeReportsStoreAfterFree`). A

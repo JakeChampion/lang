@@ -145,21 +145,24 @@ func TestSanitizeOwnerCleanRunIsSilent(t *testing.T) {
 	}
 }
 
-// sanUninitSrc copies raw memory that it never wrote. Under -sanitize each
-// byte holds the poison pattern 0x7EEDFACE7EEDFACE, little-endian. A copy makes
-// no report, so the program can read the pattern in the copy.
+// sanUninitSrc writes one byte of a word and reads the others. Under -sanitize
+// each byte that it never wrote holds the poison pattern 0x7EEDFACE7EEDFACE,
+// little-endian. The word is the unit of a report, so the reads make none.
 const sanUninitSrc = `function main(): i32 {
   unsafe {
     let p: usize = __alloc(20);
     let q: usize = __alloc(20);
+    __store_u8(p + 8, 0);
+    __store_u8(p + 16, 0);
     __memcpy(q, p, 20);
     let w: i64 = __load_i64(q + 8 as usize);
     let b: i32 = __load_u8(q + 19 as usize);
     let a: u8[] = __alloc_u8_uninit(13);
+    a = a.with(8, 0u8);
     let c: i32 = a[12] as i32;
     __free(p, 20);
     __free(q, 20);
-    if (w == 9146242183059077838i64 && b == 126 && c == 206) {
+    if (w == 9146242183059077632i64 && b == 126 && c == 206) {
       return 42;
     }
     return 1;

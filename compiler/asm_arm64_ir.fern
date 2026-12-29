@@ -3642,6 +3642,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     if (ins.imm == 2) {
       return s;
     }
+    s = san_read(s, a, b, ssa_elem_shift(ins.str), 8i64);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
   if (k == ssa.STR_AT) {
@@ -3666,6 +3667,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
     s = ssa_cmp_rr(s, b, "x7");
     s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
   }
+  s = san_write(s, a, b, ssa_elem_shift(ins.str), 8i64);
   if (ins.str == "u8") {
     s = ssa_addsub_rr(s, false, "x5", a, b);
     return ssa_strb(s, ssa_wreg(c), "x5", 8);
@@ -3686,6 +3688,12 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
 function ssa_elem_bytes(mark: string): i32 {
   let bits = ssa.mark_bits(mark);
   return if (bits == 0) { 8 } else { bits / 8 };
+}
+
+// The shift that makes an element index a byte offset.
+function ssa_elem_shift(mark: string): i32 {
+  let bytes = ssa_elem_bytes(mark);
+  return if (bytes == 8) { 3 } else { bytes / 2 };
 }
 
 // A read of element `b` of the array at `a` into `d`, which an "i16" or an
@@ -3766,11 +3774,13 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     s = ssa_ldrb(s, ssa_wreg(d), "x6", c);
     return ssa_store(reg_of, ins.result, d, s);
   }
+  let at = (8 + ssa_elem_bytes(ins.str) * c) as i64;
   if (k == ssa.ARR_AT) {
+    s = san_read(s, a, "", 0, at);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
   let v = ssa_src(reg_of, ins.args[2], "x6");
-  s = ssa_load(reg_of, ins.args[2], v, s);
+  s = san_write(ssa_load(reg_of, ins.args[2], v, s), a, "", 0, at);
   return ssa_elem_write_at(s, ins.str, v, a, c);
 }
 
@@ -9237,13 +9247,15 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The same fill for the elements of an array that an uninitialized
-// allocation makes. x0 is the box and x19 the count of bytes. It uses x19 and
-// x20, and its labels start with `l`.
+// allocation makes. Their words are fresh in the shadow map. x0 is the box and
+// x19 the count of bytes. It uses x1, x10, x12, x13, x19 and x20, and its labels
+// start with `l`.
 function san_uninit_fill(s: asmcore.EmitState, l: string): string {
   if (!s.sanitize) {
     return "";
   }
-  return "    add x19, x19, #7\n    lsr x19, x19, #3\n" + rc_poison_into("w20") + "    orr x20, x20, x20, lsl #32\n"
+  let mark = "    add x0, x0, #8\n    mov x1, x19\n    mov w10, #" + util.i32_to_string(asmcore.SAN_FRESH) + "\n" + san_shadow_fill(s, "fresh" + l, "w10") + "    sub x0, x0, #8\n";
+  return "    add x19, x19, #7\n    lsr x19, x19, #3\n" + mark + rc_poison_into("w20") + "    orr x20, x20, x20, lsl #32\n"
     + l + "_fill:\n    cbz x19, " + l + "_filled\n    str x20, [x0, x19, lsl #3]\n    sub x19, x19, #1\n    b " + l + "_fill\n" + l + "_filled:\n";
 }
 
@@ -9357,6 +9369,28 @@ function san_range_body(s: asmcore.EmitState, probe: string, abort: string, fres
   return o + l + "_pop:\n    ldp x12, x13, [sp], #16\n" + l + "_ret:\n    ret\n";
 }
 
+// __fern_san_copy: before a copy of x2 bytes from x1 to x0, each whole word of
+// the destination that gets a fresh word becomes fresh. A fresh word that lost
+// the poison is written, so only a word that holds it counts. It changes x16,
+// x17 and the flags.
+function san_copy_body(s: asmcore.EmitState): string {
+  let fresh = util.i32_to_string(asmcore.SAN_FRESH);
+  let o = "__fern_san_copy:\n    stp x9, x10, [sp, #-48]!\n    stp x11, x12, [sp, #16]\n    str x13, [sp, #32]\n" + rc_poison_into("w9") + "    orr x9, x9, x9, lsl #32\n";
+  o += "    add x10, x0, #7\n    and x10, x10, #-8\n    add x11, x0, x2\n    sub x12, x1, x0\n";
+  o += ".Lsan_copy_loop:\n    add x16, x10, #8\n    cmp x16, x11\n    b.hi .Lsan_copy_ret\n    ldr x16, [x10, x12]\n    cmp x16, x9\n    b.ne .Lsan_copy_next\n";
+  o += "    add x16, x10, x12\n" + san_shadow_at(s, "x16", "x17", ".Lsan_copy_next") + "    ldrb w17, [x16]\n    cmp w17, #" + fresh + "\n    b.ne .Lsan_copy_next\n";
+  o += "    mov x16, x10\n" + san_shadow_at(s, "x16", "x13", ".Lsan_copy_next") + "    strb w17, [x16]\n";
+  return o + ".Lsan_copy_next:\n    add x10, x10, #8\n    b .Lsan_copy_loop\n.Lsan_copy_ret:\n    ldr x13, [sp, #32]\n    ldp x11, x12, [sp, #16]\n    ldp x9, x10, [sp], #48\n    ret\n";
+}
+
+// The address in `r` to the address of its shadow byte. An address outside the
+// arena goes to `none`. `tmp` is a scratch register.
+function san_shadow_at(s: asmcore.EmitState, r: string, tmp: string, none: string): string {
+  let o = strip_tag(s, r, r) + quar_addr(tmp, "__fern_san_hi") + "    ldr " + tmp + ", [" + tmp + "]\n    cmp " + r + ", " + tmp + "\n    b.hs " + none + "\n";
+  o += quar_addr(tmp, "__fern_san_lo") + "    ldr " + tmp + ", [" + tmp + "]\n    subs " + r + ", " + r + ", " + tmp + "\n    b.lo " + none + "\n";
+  return o + quar_addr(tmp, "__fern_san_shadow") + "    ldr " + tmp + ", [" + tmp + "]\n    add " + r + ", " + tmp + ", " + r + ", lsr #3\n";
+}
+
 // Under -sanitize a __memcpy or a __memset first checks each word of its
 // destination, and a __memcpy each word of its source. x0 is the
 // destination, x1 the source and x2 the byte count.
@@ -9366,7 +9400,7 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
   }
   s = s.write("    mov x16, x0\n    mov x17, x2\n    bl __fern_san_wr_n\n");
   if (copy) {
-    s = s.write("    mov x16, x1\n    mov x17, x2\n    bl __fern_san_rd_n\n");
+    s = s.write("    mov x16, x1\n    mov x17, x2\n    bl __fern_san_rd_n\n    bl __fern_san_copy\n");
   }
   return s;
 }
@@ -9380,7 +9414,7 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write(san_probe_body(s, "rd", "raf", san_unwritten_check(s)) + san_probe_body(s, "held", "raf", "") + san_probe_body(s, "wr", "waf", "    strb wzr, [x16]\n"));
-  s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n"));
+  s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n") + san_copy_body(s));
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }

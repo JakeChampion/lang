@@ -328,7 +328,8 @@ function test_a_pool_returns_each_output_with_its_ticket(): test.TestOutcome {
 
 // A worker reads a large input in pieces of the size of a pipe. A read that
 // asked for the rest of the input each time left a block of each large size
-// class on the free lists: about 13 MB for an input of 2 MiB.
+// class on the free lists: about 13 MB for an input of 2 MiB. A build with
+// -sanitize takes a little more than 6 MiB.
 function bump_of(out: u8[]): i64 {
   let n = 0i64;
   for k in 0..8 {
@@ -353,7 +354,7 @@ function test_a_pool_reads_a_large_input_in_one_buffer(): test.TestOutcome {
   let (p4, _, large) = worker.wait_pool(p3);
   worker.close(p4);
   let grown = bump_of(large) - bump_of(small);
-  if (grown > (3 * n) as i64) {
+  if (grown > (4 * n) as i64) {
     return test.fail("the read of " + n.to_string() + " bytes took " + grown.to_string() + " bytes of the heap");
   }
   return test.pass();
