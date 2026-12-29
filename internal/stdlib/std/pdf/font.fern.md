@@ -27,6 +27,7 @@ A string of a composite font has codes of one to four bytes. `length_at(b, at)` 
 - The family of a font is from the start of its name: `Courier`, `Helvetica`, `Arial`, `Times`, `Symbol` or `ZapfDingbats`. A font with a different name has the family that the `Flags` of its font descriptor give: a font with fixed widths, or else a font with serifs, or else a font with no serifs.
 - A font is bold when its name has `Bold`, or when its `Flags` have the bit `ForceBold`. A font is italic when its name has `Italic` or `Oblique`, or when its `Flags` have the bit `Italic`. The case of the letters of a name makes no difference.
 - A width is in units of the font size.
+- The `ascent` and the `descent` of a font are the parts of the font size above the baseline and below it. They are the `Ascent` and the `Descent` of the font descriptor, and the descent is below 0. A descent above 0 has its sign changed. A font with no such number, or with a number of 0 or of more than 2 font sizes, has 0.8 and -0.2.
 - `font_of` takes the cost of its work from the budget, and gives the budget that stays. Each read of an indirect object uses the cost that `std/pdf/read` gives for it. The bytes of a character map also use the budget. A font that starts with a budget below 0 has an empty character map.
 
 ## Executable example
@@ -635,6 +636,10 @@ pub struct Font {
   // Whether a code is a character identifier.
   identity: boolean,
   wides: Wide[],
+  // The parts of the font size above the baseline and below it. The
+  // descent is below 0.
+  ascent: f64,
+  descent: f64,
 }
 
 // The base font name `name` with no subset tag: the six letters and the
@@ -826,21 +831,43 @@ function encoding_name(d: read.Document, encoding: pdf.Object): (string, i64) {
   return (read.name_of(base), cost);
 }
 
-// The name of the font `dict` with no subset tag, and its look. `holder`
-// is the dictionary with the font descriptor of the font. Also the cost
-// of the read.
-function look_in(d: read.Document, dict: pdf.Object, holder: pdf.Object): (string, Look, i64) {
+// The ascent and the descent of a font with no such number.
+const ASCENT: f64 = 0.8;
+
+const DESCENT: f64 = -0.2;
+
+// The part `x` of the font size above the baseline or below it, or
+// `usual` for a part that a font cannot have.
+function height_of(x: f64, usual: f64): f64 {
+  let part = x.abs() * 0.001;
+  if (!(part > 0.0) || part > 2.0) {
+    return usual;
+  }
+  return if (usual < 0.0) { -part } else { part };
+}
+
+// What the font descriptor of a font gives, with the name of the font
+// with no subset tag.
+struct Described { base: string, look: Look, ascent: f64, descent: f64 }
+
+// What the font `dict` has in its font descriptor, and the cost of the
+// read. `holder` is the dictionary with the font descriptor of the font.
+function described(d: read.Document, dict: pdf.Object, holder: pdf.Object): (Described, i64) {
   let (name, first) = d.get_with_cost(dict, "BaseFont");
   let (descriptor, second) = d.get_with_cost(holder, "FontDescriptor");
   let (flags, third) = d.get_with_cost(descriptor, "Flags");
+  let (up, fourth) = d.get_with_cost(descriptor, "Ascent");
+  let (down, fifth) = d.get_with_cost(descriptor, "Descent");
   let base = family(read.name_of(name));
-  return (base, look_of(base, read.int_of(flags, 0)), first + second + third);
+  let out = Described { base: base, look: look_of(base, read.int_of(flags, 0)), ascent: height_of(read.real(up), ASCENT), descent: height_of(read.real(down), DESCENT) };
+  return (out, first + second + third + fourth + fifth);
 }
 
 // The simple font `dict`, with the character map `chars`, and the cost of
 // the read.
 function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
-  let (base, look, first) = look_in(d, dict, dict);
+  let (about, first) = described(d, dict, dict);
+  let (base, look) = (about.base, about.look);
   let usual = if (read.name_of(read.get(dict, "Subtype")) == "TrueType") { WIN } else { STANDARD };
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let (named, third) = encoding_name(d, encoding);
@@ -871,6 +898,8 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     direct: false,
     identity: false,
     wides: [],
+    ascent: about.ascent,
+    descent: about.descent,
   };
   return (font, first + second + third + fourth + fifth + sixth);
 }
@@ -977,7 +1006,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
   let (spaces, third) = spaces_of(d, encoding, chars, budget);
   let (usual, fourth) = d.get_with_cost(below, "DW");
   let (wides, fifth) = d.get_with_cost(below, "W");
-  let (_, look, sixth) = look_in(d, dict, below);
+  let (about, sixth) = described(d, dict, below);
   let font = Font {
     composite: true,
     vertical: name.ends_with("-V"),
@@ -986,7 +1015,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     encoded: [],
     names: [],
     based: false,
-    look: look,
+    look: about.look,
     first: 0,
     widths: [],
     other: usual_width(usual),
@@ -996,6 +1025,8 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     direct: name.contains("UCS2") || name.contains("UTF16"),
     identity: name.starts_with("Identity"),
     wides: wides_of(wides),
+    ascent: about.ascent,
+    descent: about.descent,
   };
   return (font, first + second + third + fourth + fifth + sixth);
 }
@@ -1027,6 +1058,8 @@ pub function plain(): Font {
     direct: false,
     identity: false,
     wides: [],
+    ascent: ASCENT,
+    descent: DESCENT,
   };
 }
 

@@ -100,9 +100,10 @@ the page in the file.
   browser shows a link to a web page.
 
 The voice reads the text of each page, and it goes over a page with no
-text. An accessibility service reads the same text, and each text has
-the rectangle of the page. A page of a PDF file has its own colours in
-the dark theme.
+text. The lines of the passage that the voice reads have a colour over
+them. An accessibility service reads the same text, and each passage
+has the rectangle of its lines that show. A page of a PDF file has its
+own colours in the dark theme.
 
 A worker process makes the picture and the text of each page, so a page
 with much work does not stop the app. The app waits 250 milliseconds for
@@ -160,7 +161,7 @@ reader has a service of `std/worker`. The worker holds the file, and the
 fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
 For each page, the reader sends the page and the size of the column. The
 worker gives the pixels of the picture, and then the passages of the
-text.
+text with the rectangle of each of their lines.
 
 `spares` has the fonts for the text of a font with no font program in
 the file. `doc.open` makes them from the fonts of a book.
@@ -213,6 +214,6 @@ documentation of `std/epub/page` has the time of each step.
 - A mark for the sentence that the voice reads, and a voice in the
   language of the book.
 - For a PDF file: the text of a composite font that the file does not
-  hold, a password, and the place of each text on its page.
+  hold, and a password.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

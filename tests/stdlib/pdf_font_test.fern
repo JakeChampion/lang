@@ -77,6 +77,34 @@ function test_widths(): test.TestOutcome {
   return test.assert_eq(got, "250 500 612 722 250 250 | 600 | 500 | 500 | 500 ");
 }
 
+// The ascent and the descent of a font whose font descriptor has the
+// keys `keys`.
+function heights(keys: string): string {
+  let (f, _) = font_in(file_of("<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FontDescriptor 5 0 R >>", "5 0 obj\n<< /Type /FontDescriptor " + keys + " >>\nendobj\n"), 1000i64);
+  return f"{f.ascent} {f.descent}";
+}
+
+// The ascent and the descent of a font are from its font descriptor. A
+// descent above 0 has its sign changed. A number that a font cannot
+// have gives 0.8 and -0.2.
+function test_heights(): test.TestOutcome {
+  let below = "<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Song /FontDescriptor 6 0 R >>";
+  let composite = "<< /Type /Font /Subtype /Type0 /BaseFont /Song /Encoding /Identity-H /DescendantFonts [5 0 R] >>";
+  let (wide, _) = font_in(file_of(composite, "5 0 obj\n" + below + "\nendobj\n6 0 obj\n<< /Type /FontDescriptor /Ascent 880 /Descent -120 >>\nendobj\n"), 1000i64);
+  let (none, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Garamond >>", ""), 1000i64);
+  let got = [
+    heights("/Ascent 905 /Descent -212"),
+    heights("/Ascent 750 /Descent 250"),
+    heights("/Ascent 0 /Descent 0"),
+    heights("/Ascent 9000 /Descent -3000"),
+    heights("/Ascent /High /Descent (low)"),
+    heights(""),
+    f"{wide.ascent} {wide.descent}",
+    f"{none.ascent} {none.descent} {font.plain().ascent} {font.plain().descent}",
+  ];
+  return test.assert_eq(got.join(" | "), "0.905 -0.212 | 0.75 -0.25 | 0.8 -0.2 | 0.8 -0.2 | 0.8 -0.2 | 0.8 -0.2 | 0.88 -0.12 | 0.8 -0.2 0.8 -0.2");
+}
+
 // The font with the keys `keys` and no widths.
 function bare(keys: string): font.Font {
   let (f, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 " + keys + " >>", ""), 1000i64);
@@ -292,6 +320,7 @@ function main(): i32 {
   r = r.it("the encodings of simple fonts", test_encodings);
   r = r.it("the widths of simple fonts", test_widths);
   r = r.it("the widths of the standard fonts", test_standard_widths);
+  r = r.it("the ascent and the descent of a font", test_heights);
   r = r.it("the look of a font", test_look);
   r = r.it("the character map of a simple font", test_simple_map);
   r = r.it("the codes of MacRomanEncoding", test_mac_code);
