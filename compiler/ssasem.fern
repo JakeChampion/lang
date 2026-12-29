@@ -960,10 +960,15 @@ pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
   return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
 }
 
-// `e` with each row of `more` that it does not have.
+// `e` with each row of `more` that it does not have. Two lists often start with
+// the same rows, so the row at the same place comes first.
 pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   let out = e;
-  for row in more {
+  for i in 0..more.len() {
+    let row = more[i];
+    if (i < e.rows.len() && semtypes.equal(e.rows[i].env_ty, row.env_ty) && semtypes.equal(e.rows[i].fn_ty, row.fn_ty)) {
+      continue;
+    }
     let key = env_key(row.env_ty);
     if (!out.has_keyed(key, row.fn_ty, row.env_ty)) {
       out = out.added_keyed(key, row);
@@ -4206,18 +4211,20 @@ struct Known { held: string[], gone: string[] }
 function settled(f: Func, value: i32, bi: i32, g: Guards): Known {
   let held: string[] = [];
   let gone: string[] = [];
-  for pi in g.tests {
-    let b = f.graph.blocks[pi];
+  if (g.tests.items.len() == 0) {
+    return Known { held: held, gone: gone };
+  }
+  let twin = twin_of(g, value);
+  for k in g.tests.first[twin]..g.tests.first[twin + 1] {
+    let b = f.graph.blocks[g.tests.items[k]];
     let test = g.defs[b.term.cond];
-    if (test.args[0] == value || twin_of(g, test.args[0]) == twin_of(g, value)) {
-      let ti = sole_successor(f, g.at, b.term.t, b.id);
-      if (ti >= 0 && ssadeps.dom_holds(g.dom, bi, ti)) {
-        held = held.append(test.str);
-      }
-      let fi = sole_successor(f, g.at, b.term.f, b.id);
-      if (fi >= 0 && ssadeps.dom_holds(g.dom, bi, fi)) {
-        gone = gone.append(test.str);
-      }
+    let ti = sole_successor(f, g.at, b.term.t, b.id);
+    if (ti >= 0 && ssadeps.dom_holds(g.dom, bi, ti)) {
+      held = held.append(test.str);
+    }
+    let fi = sole_successor(f, g.at, b.term.f, b.id);
+    if (fi >= 0 && ssadeps.dom_holds(g.dom, bi, fi)) {
+      gone = gone.append(test.str);
     }
   }
   return Known { held: held, gone: gone };
@@ -4324,22 +4331,25 @@ function same_known(a: Known, b: Known): boolean {
     && common(a.gone, b.gone).len() == a.gone.len();
 }
 
-struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: i32[], same: i32[] }
+// tests holds the blocks that test the variant of a value, by the twin of the
+// value.
+struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: util.Groups, same: i32[] }
 
 function twins(defs: ssa.SInst[]): i32[] {
-  let t = Twins { same: [], kids: [] };
-  let v = 0;
-  while (v < defs.len()) {
-    t = Twins { same: t.same.append(-1), kids: t.kids.append([]) };
-    v += 1;
-  }
+  let t = Twins { same: util.minus_ones(defs.len()), heads: util.minus_ones(util.bucket_count(defs.len())), next: util.minus_ones(defs.len()) };
   for v in 0..defs.len() {
     t = twin_into(defs, t, v);
   }
   return t.same;
 }
 
-struct Twins { same: i32[], kids: i32[][] }
+// `heads` has the last read of each bucket, and `next` the read before each
+// one in its bucket. Only a read that is its own twin is in a bucket.
+struct Twins { same: i32[], heads: i32[], next: i32[] }
+
+function twin_bucket(d: ssa.SInst, parent: i32, buckets: i32): i32 {
+  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1;
+}
 
 function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   if (t.same[v] >= 0) {
@@ -4351,12 +4361,15 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   }
   t = twin_into(defs, t, d.args[0]);
   let p = t.same[d.args[0]];
-  for k in t.kids[p] {
-    if (defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
+  let b = twin_bucket(d, p, t.heads.len());
+  let k = t.heads[b];
+  while (k >= 0) {
+    if (t.same[defs[k].args[0]] == p && defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
       return Twins { ...t, same: t.same.with(v, k) };
     }
+    k = t.next[k];
   }
-  return Twins { same: t.same.with(v, v), kids: t.kids.with(p, t.kids[p].append(v)) };
+  return Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) };
 }
 
 // A checked read and a proven read of one element read the same value.
@@ -4386,21 +4399,28 @@ function twin_of(g: Guards, v: i32): i32 {
 
 function guards_of(f: Func, facts: ssadeps.Facts): Guards {
   let defs = ssa.inst_defs(f.graph);
-  let tests: i32[] = [];
+  let same = twins(defs);
+  let blocks: i32[] = [];
+  let tested: i32[] = [];
   for pi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[pi];
     if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f && b.term.cond >= 0 && b.term.cond < defs.len()) {
       let k = defs[b.term.cond].kind_tag;
       if (k == variant_is() || k == dyn_is()) {
-        tests = tests.append(pi);
+        blocks = blocks.append(pi);
+        tested = tested.append(same[defs[b.term.cond].args[0]]);
       }
     }
   }
+  let tests = util.Groups { first: [], items: [] };
+  if (blocks.len() > 0) {
+    tests = util.grouped(tested, blocks, defs.len());
+  }
   if (facts.checked) {
-    return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: twins(defs) };
+    return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: same };
   }
   let at = ssa.block_positions(f.graph);
-  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: twins(defs) };
+  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: same };
 }
 
 function has_guarded_projection(f: Func): boolean {
@@ -5623,7 +5643,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): boolean {
     }
   }
   if (typeinfo.is_dyn(t)) {
-    return dyn_view_concretes(f, t).len() > 0;
+    return dyn_holds_view(f, t);
   }
   return false;
 }
@@ -5711,6 +5731,31 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
     }
   }
   return "";
+}
+
+// Whether a concrete type of the `dyn` type `t` holds a view. A concrete type
+// is a string, a record or an enum, and only the last two can hold one.
+function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
+  for r in f.records.list {
+    if (r.views && dyn_has(f, t, r.ty)) {
+      return true;
+    }
+  }
+  for e in f.enums {
+    if (e.views && dyn_has(f, t, e.ty)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function dyn_has(f: Func, t: typeinfo.Type, c: typeinfo.Type): boolean {
+  for row in f.dyns {
+    if (semtypes.equal(row.env_ty, c) && semtypes.equal(row.fn_ty, t)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
@@ -6124,10 +6169,12 @@ function variant_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   return out;
 }
 
-pub struct MergePlan { copies: MergeCopy[], why: string }
+// `lent` is the first value that takes a `[T]` view past the block of its
+// storage, or -1. No copy can own that storage.
+pub struct MergePlan { copies: MergeCopy[], why: string, lent: i32 }
 
 pub function merge_copies(f: Func): MergePlan {
-  let plan = MergePlan { copies: [], why: "" };
+  let plan = MergePlan { copies: [], why: "", lent: -1 };
   if (!has_view_phi(f)) {
     return plan;
   }
@@ -6184,6 +6231,9 @@ function held_copies(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, consum
     return with_copy(f, defs, m, consumer, slot, x, plan);
   }
   if (projects(d.kind_tag) && d.args.len() > 0) {
+    if (typeinfo.is_array_view(f.values[x]) && !holds_view(f, f.values[d.args[0]])) {
+      return with_lent(plan, consumer);
+    }
     return held_copies(f, defs, m, join, x, 0, d.args[0], next, plan);
   }
   if (!gathers_views(d.kind_tag)) {
@@ -6225,6 +6275,30 @@ function holds_outlived(f: Func, defs: ssa.SInst[], m: MergeScan, join: i32, x: 
   return !counted_view(f, defs, x, m.none) && roots_outlived(f, defs, m, x, join);
 }
 
+function with_lent(own plan: MergePlan, consumer: i32): MergePlan {
+  if (plan.lent >= 0) {
+    return plan;
+  }
+  return MergePlan { ...plan, lent: consumer };
+}
+
+// Whether a value of `t` holds a `[T]` view. `seen` has the types that the
+// search is in.
+function holds_array_view(f: Func, t: typeinfo.Type, seen: typeinfo.Type[]): boolean {
+  if (typeinfo.is_array_view(t)) {
+    return true;
+  }
+  if (!holds_view(f, t) || is_view(t) || has_type(seen, t)) {
+    return false;
+  }
+  for p in copy_parts(f, t) {
+    if (holds_array_view(f, p, seen.append(t))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot: i32, x: i32, own plan: MergePlan): MergePlan {
   if (copies_slot(plan.copies, consumer, slot)) {
     return plan;
@@ -6238,6 +6312,9 @@ function with_copy(f: Func, defs: ssa.SInst[], m: MergeScan, consumer: i32, slot
       return plan;
     }
     at = m.at[preds[slot]];
+  }
+  if (holds_array_view(f, f.values[x], [])) {
+    plan = with_lent(plan, consumer);
   }
   return MergePlan { ...plan, copies: plan.copies.append(MergeCopy { at: at, edge: edge, consumer: consumer, slot: slot, value: x }) };
 }

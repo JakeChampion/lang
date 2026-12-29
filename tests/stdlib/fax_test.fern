@@ -1,0 +1,403 @@
+// Tests of std/fax: the data that libtiff writes for pictures in each
+// scheme, and data that a correct encoder does not write.
+import "std/base64";
+import "std/deflate";
+import "std/fax";
+import "std/hex";
+import "std/option";
+import "std/test";
+import "./fax_vectors";
+
+function bytes(data: string): u8[] {
+  if let Ok(b) = base64.decode(data) {
+    return b;
+  }
+  return [];
+}
+
+// The rows of the picture `p`.
+function rows_of(p: fax_vectors.Picture): u8[] {
+  if let Ok(b) = deflate.zlib_decode(bytes(p.want), 16777216) {
+    return b;
+  }
+  return [];
+}
+
+// What a decode gave: the count of its rows, and its error.
+function summary(d: fax.Decoded): string {
+  let error = if let Some(e) = d.error { e.message() } else { "no error" };
+  return d.rows.to_string() + " rows, " + error;
+}
+
+// The first difference between the decode `d` and the `rows` rows `want`
+// of `columns` pixels, or "".
+function difference(d: fax.Decoded, want: [u8], columns: i32, rows: i32): string {
+  if (d.error.is_some() || d.rows != rows) {
+    return "got " + summary(d) + ", want " + rows.to_string() + " rows";
+  }
+  let width = (columns + 7) / 8;
+  if (d.out.len() != want.len() || want.len() != rows * width) {
+    return "got " + d.out.len().to_string() + " bytes, want " + want.len().to_string();
+  }
+  for i in 0..want.len() {
+    if (d.out[i] != want[i]) {
+      return "row " + (i / width).to_string() + " is different at the byte " + (i % width).to_string();
+    }
+  }
+  return "";
+}
+
+function options_of(c: fax_vectors.Case, p: fax_vectors.Picture, rows: i32): fax.Options {
+  return fax.Options { ...fax.options(c.scheme, p.columns), rows: rows, aligned: c.aligned };
+}
+
+// Each picture in each form, with the count of the rows and with no count.
+function test_vectors(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  for c in fax_vectors.cases() {
+    let p = pictures[c.picture];
+    let want = rows_of(p);
+    let data = bytes(c.data);
+    for rows in [0, p.rows] {
+      let wrong = difference(fax.decode(data, options_of(c, p, rows)), want, p.columns, p.rows);
+      if (wrong != "") {
+        return test.fail(p.name + " " + c.form + " with " + rows.to_string() + " rows: " + wrong);
+      }
+    }
+  }
+  return test.pass();
+}
+
+// A decode stops after the count of the rows of its options.
+function test_some_rows(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  for c in fax_vectors.cases() {
+    let p = pictures[c.picture];
+    let rows = p.rows / 2;
+    let want = rows_of(p)[0:rows * ((p.columns + 7) / 8)];
+    let wrong = difference(fax.decode(bytes(c.data), options_of(c, p, rows)), want, p.columns, rows);
+    if (wrong != "") {
+      return test.fail(p.name + " " + c.form + ": " + wrong);
+    }
+  }
+  return test.pass();
+}
+
+// `data` with the bytes `more` after it.
+function with_bytes(own data: u8[], more: [u8]): u8[] {
+  for b in more {
+    data = data.append(b);
+  }
+  return data;
+}
+
+// A decode with no count of rows stops at the codes that end the data.
+// The bytes after those codes are not rows. The data of Group 4 from
+// libtiff end with two end-of-line codes. The test puts six such codes
+// after the data of Group 3. In the two-dimensional scheme, each has the 1
+// bit of a one-dimensional row after it.
+function test_end_codes(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  let junk = [0xa5u8, 0x5au8, 0xffu8, 0x13u8, 0x80u8, 0x01u8, 0xffu8, 0xffu8];
+  let six = [0x00u8, 0x10u8, 0x01u8, 0x00u8, 0x10u8, 0x01u8, 0x00u8, 0x10u8, 0x01u8];
+  let tagged = [0x00u8, 0x18u8, 0x00u8, 0xc0u8, 0x06u8, 0x00u8, 0x30u8, 0x01u8, 0x80u8, 0x0cu8];
+  for c in fax_vectors.cases() {
+    if (c.aligned) {
+      continue;
+    }
+    let p = pictures[c.picture];
+    let end: u8[] = match (c.scheme) {
+      fax.TwoD => [],
+      fax.OneD => six,
+      fax.Mixed => tagged,
+    };
+    let data = with_bytes(with_bytes(bytes(c.data), end), junk);
+    let wrong = difference(fax.decode(data, options_of(c, p, 0)), rows_of(p), p.columns, p.rows);
+    if (wrong != "") {
+      return test.fail(p.name + " " + c.form + ": " + wrong);
+    }
+  }
+  return test.pass();
+}
+
+// A black pixel is a 1 bit with `black_one`: each bit is the other bit.
+function test_black_one(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  for c in fax_vectors.cases() {
+    let p = pictures[c.picture];
+    let want = rows_of(p);
+    for i in 0..want.len() {
+      want = want.with(i, ~want[i]);
+    }
+    let o = fax.Options { ...options_of(c, p, 0), black_one: true };
+    let wrong = difference(fax.decode(bytes(c.data), o), want, p.columns, p.rows);
+    if (wrong != "") {
+      return test.fail(p.name + " " + c.form + ": " + wrong);
+    }
+  }
+  return test.pass();
+}
+
+// The decode of `data` as text: the rows in hexadecimal digits, and the
+// error.
+function shown(data: [u8], o: fax.Options): string {
+  let d = fax.decode(data, o);
+  return hex.encode(d.out) + " " + summary(d);
+}
+
+// Rows that the test writes bit by bit.
+function test_by_hand(): test.TestOutcome {
+  let g4 = fax.options(fax.TwoD, 8);
+  let g3 = fax.options(fax.OneD, 8);
+  let wide3 = fax.Options { ...fax.options(fax.OneD, 16), rows: 1 };
+  let wide4 = fax.Options { ...fax.options(fax.TwoD, 16), rows: 1 };
+  let got = [
+    // Horizontal: 3 white and 5 black. Then two vertical codes.
+    shown([0x30u8, 0x78u8], g4),
+    // The same, and the two end-of-line codes.
+    shown([0x30u8, 0x78u8, 0x00u8, 0x80u8, 0x08u8], g4),
+    // A white row is one vertical code.
+    shown([0xe0u8], fax.Options { ...g4, rows: 3 }),
+    // Horizontal with a white run of 0 pixels and a black run of 8: a row
+    // that starts black.
+    shown([0x26u8, 0xa2u8, 0x80u8], g4),
+    // One-dimensional: 3 white, 5 black. Then 8 white.
+    shown([0x83u8, 0x98u8], g3),
+    // Pass: the row before has a black run from 2 to 4, and this row has a
+    // black run from 6 to 8.
+    shown([0x2fu8, 0xc4u8, 0x28u8], g4),
+    // One-dimensional: 3 white, 0 black, 5 white. A run of 0 pixels is no
+    // change of color.
+    shown([0x80u8, 0xdfu8, 0x00u8], g3),
+    // One-dimensional: 0 white, 0 black, 8 white.
+    shown([0x35u8, 0x0du8, 0xe6u8], g3),
+    // Horizontal with 3 white and 0 black. Then a vertical code to the end.
+    shown([0x30u8, 0x1bu8, 0xc0u8], g4),
+    // One-dimensional rows of 16 pixels: 8 white, 0 black, 8 white.
+    shown([0x98u8, 0x6fu8, 0x30u8], wide3),
+    // 4 white, 4 black, 0 white, 0 black, 8 white: the second run of 0
+    // pixels puts the change at the pixel 8 back.
+    shown([0xb6u8, 0x6au8, 0x1bu8, 0xccu8], wide3),
+    // Horizontal with 8 white and 0 black in a row of 16 pixels. Then a
+    // vertical code to the end.
+    shown([0x33u8, 0x0du8, 0xe0u8], wide4),
+    // Horizontal with 0 white and 0 black. Then a vertical code to the end.
+    shown([0x26u8, 0xa1u8, 0xbcu8], g4),
+  ];
+  let want = [
+    "e0e0 2 rows, no error",
+    "e0e0 2 rows, no error",
+    "ffffff 3 rows, no error",
+    "00 1 rows, no error",
+    "e0ff 2 rows, no error",
+    "cffc 2 rows, no error",
+    "ff 1 rows, no error",
+    "ff 1 rows, no error",
+    "ff 1 rows, no error",
+    "ffff 1 rows, no error",
+    "f0ff 1 rows, no error",
+    "ffff 1 rows, no error",
+    "ff 1 rows, no error",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// Data that a correct encoder does not write: the rows before the error,
+// and the error.
+function test_errors(): test.TestOutcome {
+  let g4 = fax.options(fax.TwoD, 8);
+  let g3 = fax.options(fax.OneD, 8);
+  let got = [
+    // A white row, then the extension code.
+    shown([0x81u8, 0xe0u8], g4),
+    // A white row, then 7 bits that are no mode, with more data after them.
+    shown([0x80u8, 0x40u8, 0xffu8, 0xffu8], g4),
+    // A white row, then a horizontal code and the end of the data.
+    shown([0x90u8], g4),
+    // Horizontal with 3 white and 9 black in a row of 8 pixels.
+    shown([0x30u8, 0x20u8], g4),
+    // A white row, then a change 3 pixels to the right of the end.
+    shown([0x83u8, 0xffu8, 0xffu8], g4),
+    // A black row, then a change to the left of the first pixel.
+    shown([0x26u8, 0xa2u8, 0xa0u8], g4),
+    // A white run of 9 pixels in a row of 8.
+    shown([0xa0u8, 0xffu8, 0xffu8], g3),
+    // Make-up codes of 2560 pixels with no end.
+    shown([0x01u8, 0xf0u8, 0x1fu8, 0x01u8, 0xf0u8, 0x1fu8, 0x01u8, 0xf0u8, 0x1fu8, 0xffu8, 0xffu8], g3),
+    // 3 white, then a black code that is not valid.
+    shown([0x80u8, 0x00u8, 0xffu8, 0xffu8], g3),
+    // Rows of 3 pixels: 2 white and 1 black. Then the first bit of the code
+    // of 3 white pixels, and the end of the data.
+    shown([0x75u8], fax.options(fax.OneD, 3)),
+    // 10 bits of 0 and a 1 bit: no end-of-line code, and no code of a run.
+    shown([0x00u8, 0x20u8, 0x00u8], g3),
+    // No pixels in a row, and too many.
+    shown([0x80u8], fax.options(fax.TwoD, 0)),
+    shown([0x80u8], fax.options(fax.TwoD, fax.MAX_COLUMNS + 1)),
+    shown([0x80u8], fax.Options { ...g4, rows: -1 }),
+  ];
+  let want = [
+    "ff 1 rows, the uncompressed mode is not supported",
+    "ff 1 rows, a code is not valid",
+    "ff 1 rows, the data end in a row",
+    " 0 rows, a run ends after the end of its row",
+    "ff 1 rows, a run ends after the end of its row",
+    "00 1 rows, a run ends after the end of its row",
+    " 0 rows, a run ends after the end of its row",
+    " 0 rows, a run ends after the end of its row",
+    " 0 rows, a code is not valid",
+    "df 1 rows, the data end in a row",
+    " 0 rows, a code is not valid",
+    " 0 rows, the row or the data are too large",
+    " 0 rows, the row or the data are too large",
+    " 0 rows, the row or the data are too large",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// Output above the limit of the caller.
+function test_limit(): test.TestOutcome {
+  let o = fax.options(fax.TwoD, 16);
+  let data = [0xffu8, 0xffu8];
+  let got = [
+    summary(fax.decode_with_limit(data, o, 32)),
+    summary(fax.decode_with_limit(data, o, 31)),
+    summary(fax.decode_with_limit(data, o, 7)),
+    summary(fax.decode_with_limit(data, o, 1)),
+    summary(fax.decode_with_limit(data, o, 0)),
+  ];
+  let want = [
+    "16 rows, no error",
+    "15 rows, the output is larger than the limit",
+    "3 rows, the output is larger than the limit",
+    "0 rows, the output is larger than the limit",
+    "0 rows, the output is larger than the limit",
+  ];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// Some parts of the data of each case, and data with a changed bit: a
+// decode gives rows of the correct length, and no more rows than the
+// options tell.
+function test_damaged(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  let decodes = 0;
+  for c in fax_vectors.cases() {
+    let p = pictures[c.picture];
+    let data = bytes(c.data);
+    let width = (p.columns + 7) / 8;
+    let step = 1 + data.len() / 6;
+    let at = 0;
+    while (at < data.len()) {
+      let cut = fax.decode(data[0:at], options_of(c, p, p.rows));
+      let changed = fax.decode(data.with(at, data[at] ^ 1u8 << (at % 8) as u8), options_of(c, p, p.rows));
+      for d in [cut, changed] {
+        if (d.rows > p.rows || d.out.len() != d.rows * width) {
+          return test.fail(p.name + " " + c.form + " at the byte " + at.to_string() + ": " + summary(d));
+        }
+      }
+      decodes += 2;
+      at += step;
+    }
+  }
+  return test.assert_gt(decodes, 600);
+}
+
+// The first difference between the bytes `got` and `want`, or the empty
+// string.
+function unequal(got: [u8], want: [u8]): string {
+  if (got.len() != want.len()) {
+    return got.len().to_string() + " bytes, not " + want.len().to_string();
+  }
+  for i in 0..want.len() {
+    if (got[i] != want[i]) {
+      return "the byte " + i.to_string() + " is " + got[i].to_string() + ", not " + want[i].to_string();
+    }
+  }
+  return "";
+}
+
+// The encoder gives the bytes that libtiff writes for each picture in the
+// scheme of Group 4.
+function test_encode(): test.TestOutcome {
+  let pictures = fax_vectors.pictures();
+  let done = 0;
+  for c in fax_vectors.cases() {
+    if (c.form != "g4") {
+      continue;
+    }
+    let p = pictures[c.picture];
+    let Ok(data) = fax.encode_group4(rows_of(p), p.columns) else {
+      return test.fail(p.name + ": the encoder gave an error");
+    };
+    let wrong = unequal(data, bytes(c.data));
+    if (wrong != "") {
+      return test.fail(p.name + ": " + wrong);
+    }
+    done += 1;
+  }
+  return test.assert_eq(done, pictures.len());
+}
+
+// The encoder does not read the bits after the last pixel of a row. A
+// decode of its data gives the rows with white bits there.
+function test_encode_pad(): test.TestOutcome {
+  let rows = [0xa5u8, 0x00u8, 0x5au8, 0xffu8, 0xffu8, 0x07u8];
+  let clean = [0xa5u8, 0x3fu8, 0x5au8, 0xffu8, 0xffu8, 0x3fu8];
+  let Ok(data) = fax.encode_group4(rows, 10) else {
+    return test.fail("the encoder gave an error");
+  };
+  let Ok(same) = fax.encode_group4(clean, 10) else {
+    return test.fail("the encoder gave an error");
+  };
+  let d = fax.decode(data, fax.options(fax.TwoD, 10));
+  return test.assert_eq(unequal(data, same) + "|" + unequal(d.out, clean) + "|" + summary(d), "||3 rows, no error");
+}
+
+// Rows that the encoder does not take, and no rows.
+function test_encode_sizes(): test.TestOutcome {
+  // One row of one pixel more than the most pixels.
+  let wide: u8[] = [];
+  for i in 0..fax.MAX_COLUMNS / 8 + 1 {
+    wide = wide.append(0xffu8);
+  }
+  let got = [
+    encoded([], 8),
+    encoded([0xffu8], 8),
+    encoded([0xffu8], 0),
+    encoded([0xffu8], fax.MAX_COLUMNS + 1),
+    encoded([0xffu8, 0xffu8, 0xffu8], 9),
+    encoded(wide, fax.MAX_COLUMNS + 1),
+  ];
+  let size = "the row or the data are too large";
+  let want = ["001001", "80080080", size, size, size, size];
+  return test.assert_eq(got.join(" | "), want.join(" | "));
+}
+
+// The data of the encoder for `rows` in hexadecimal digits, or its error.
+function encoded(rows: [u8], columns: i32): string {
+  match (fax.encode_group4(rows, columns)) {
+    Ok(data) => {
+      return hex.encode(data);
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+function main(): i32 {
+  let r = test.new("std/fax");
+  r = r.it("the pictures of the vectors in each form", test_vectors);
+  r = r.it("a count of rows below the rows of the data", test_some_rows);
+  r = r.it("the codes that end the data", test_end_codes);
+  r = r.it("a black pixel as a 1 bit", test_black_one);
+  r = r.it("rows that the test writes", test_by_hand);
+  r = r.it("data that are not valid", test_errors);
+  r = r.it("output above the limit", test_limit);
+  r = r.it("damaged data", test_damaged);
+  r = r.it("the encoder gives the bytes of libtiff", test_encode);
+  r = r.it("the encoder and the bits after a row", test_encode_pad);
+  r = r.it("the encoder and sizes", test_encode_sizes);
+  return r.finish();
+}

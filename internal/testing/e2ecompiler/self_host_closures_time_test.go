@@ -142,6 +142,46 @@ func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a chain of N `&&` tests must grow with N, not with the
+// square of N. The false edge of each test goes through N blocks that only
+// jump.
+func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
+	program := func(tests int) string {
+		var b strings.Builder
+		for j := range 2 {
+			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): boolean {\n  return a != -1", j)
+			for i := range tests {
+				fmt.Fprintf(&b, " && a != %d", i)
+			}
+			b.WriteString(";\n}\n")
+		}
+		b.WriteString("function main(): i32 { return if (f0(3) && f1(3)) { 1 } else { 0 }; }\n")
+		return b.String()
+	}
+	const tests = 1000
+	short, long := compileGrowth(t, program, tests)
+	if long > 8*short {
+		t.Errorf("%d tests take %v and %d tests take %v: the time grows faster than the count", tests, short, 4*tests, long)
+	}
+}
+
+// The time to compile a function that matches N results of a call must grow
+// with N, not with the square of N. The call is not inlined, so each match
+// gets blocks for the variants of its result, and a block that joins them.
+func TestSelfHostMatchedResultsCompileInLinearTime(t *testing.T) {
+	program := func(matches int) string {
+		return "@noinline\nfunction g(k: i32): Option[string] { return if (k > 0) { Some(\"a\") } else { None }; }\n" +
+			"function main(): i32 {\n  let t = 0;\n" +
+			strings.Repeat("  match (g(t)) { Some(s) => { t = t ^ s.len(); }, None => { t = t + 1; } }\n", matches) +
+			"  return t & 1;\n}\n"
+	}
+	const matches = 1000
+	short, long := compileGrowth(t, program, matches)
+	if long > 8*short {
+		t.Errorf("%d matches take %v and %d matches take %v: the time grows faster than the count", matches, short, 4*matches, long)
+	}
+}
+
 // The time to compile a function that changes one array N times must grow with
 // N, not with the square of N. Each change reads the result of the one before.
 func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {
@@ -383,6 +423,98 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 				t.Errorf("20 levels take %v", long)
 			}
 		})
+	}
+}
+
+// The time to compile N tests of an enum of N variants must grow with N. No
+// test can read all the variants of the enum again.
+func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
+	program := func(variants int) string {
+		var decl, body strings.Builder
+		for i := range variants {
+			fmt.Fprintf(&decl, "  V%d(i32),\n", i)
+			fmt.Fprintf(&body, "  if let V%d(x) = E.V%d(k) { t = t ^ x; }\n", i, i)
+		}
+		return "enum E {\n  Z,\n" + decl.String() + "}\nfunction main(): i32 {\n  let k = args().len();\n  let t = 0;\n" + body.String() + "  return t % 7;\n}\n"
+	}
+	const variants = 1000
+	short, long := compileGrowth(t, program, variants)
+	// A read of each variant at each test gives 16.
+	if long > 11*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
+	}
+}
+
+// The time to compile a function with N loops must grow with N, not with the
+// square of N. A loop can change only the locals that it writes, so its header
+// has no phi for the other locals of the function.
+func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
+	program := func(loops int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for i := range loops {
+			fmt.Fprintf(&b, "  let w%d = 0;\n  while (w%d < k) { t = t ^ w%d; w%d = w%d + 1; }\n", i, i, i, i, i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}
+	const loops = 1000
+	short, long := compileGrowth(t, program, loops)
+	// The bit sets of the liveness passes still have one bit for each block and
+	// value. A phi for each local at each loop gives 13.
+	if long > 10*short {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	}
+}
+
+// The time to compile nested lambdas must not multiply with each level. The
+// first reader of a lambda body must keep its answer for the next one.
+func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
+	for _, nest := range []struct{ name, open, close string }{
+		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
+		{"filter chain", "[1].filter((x: i32): boolean => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
+		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
+		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
+		{"generic method", "B { v: 1 }.app((x: i32): i32 => { let y = ", "; return y; })"},
+		{"assignment", "gr((x: i32): i32 => { let y = 0; y = ", "; return y; })"},
+		{"fold", "[1, 2].fold(0, (a: i32, x: i32): i32 => a + ", ")"},
+		{"condition", "gr((x: i32): i32 => { if (", " > 0) { return 1; } return 2; })"},
+		{"if statement", "gr((x: i32): i32 => { let y = 0; if (", " > 0) { y = 1; } else { y = 2; } return y; })"},
+		{"match statement", "gr((x: i32): i32 => { let y = 0; match (Some(", ")) { Some(v) => { y = v; }, None => { y = 2; } } return y; })"},
+		{"if value", "gr((x: i32): i32 => { if (x > 0) { ", " } else { 2 } })"},
+		{"match value", "gr((x: i32): i32 => { match (Some(x)) { Some(v) => { ", " }, None => { 2 } } })"},
+		{"match return", "gr((x: i32): i32 => { match (Some(x)) { Some(v) => { return ", "; }, None => { return 2; } } })"},
+	} {
+		t.Run(nest.name, func(t *testing.T) {
+			_, long := compileGrowth(t, func(levels int) string {
+				return "import \"std/array\";\nimport \"std/option\";\nstruct B[T] { v: T }\n" +
+					"function (b: B[T]) app[U](f: (T) => U): U { return f(b.v); }\n" +
+					"@noinline\nfunction ap(f: (i32) => i32): i32 { return f(2); }\n" +
+					"function gr[R](f: (i32) => R): R { return f(1); }\n" +
+					"function main(): i32 { return (" +
+					strings.Repeat(nest.open, levels) + "3" + strings.Repeat(nest.close, levels) + ") % 7; }\n"
+			}, 5)
+			if long > 2*time.Second {
+				t.Errorf("20 levels take %v", long)
+			}
+		})
+	}
+}
+
+// The ownership checks ask when the loan of each lambda ends, and the lift
+// replaces one binding at a time.
+func TestSelfHostLocalLambdasCompileInLinearTime(t *testing.T) {
+	short, long := compileGrowth(t, func(lambdas int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for i := range lambdas {
+			fmt.Fprintf(&b, "  let g%d = (x: i32): i32 => x + k + %d;\n  t = t ^ g%d(k);\n", i, i, i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}, 1000)
+	if long > 12*short {
+		t.Errorf("4000 lambdas take %v, more than 12 times the %v that 1000 take", long, short)
 	}
 }
 

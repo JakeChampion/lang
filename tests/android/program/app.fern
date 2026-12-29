@@ -5,6 +5,7 @@
 // writes each result to logcat. The back key ends the activity.
 import "std/android";
 import "std/android/launch";
+import "std/filemode";
 import "std/log";
 import "std/process";
 import "std/string";
@@ -58,7 +59,7 @@ function copied(ctx: usize, program: string): string {
   if let Err(e) = write_file_bytes(copy, image) {
     return "";
   }
-  if let Err(e) = chmod(copy, 493) {
+  if let Err(e) = filemode.set(copy, 493) {
     return "";
   }
   return copy;

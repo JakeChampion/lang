@@ -689,6 +689,135 @@ function test_page_tree_faults(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// A catalog with the keys `keys`, and a tree with three pages of 200 by
+// 300 points, as the objects 1 to 5.
+function three_pages(keys: string): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R " + keys + " >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>");
+  return m.object(3, "<< /Type /Page /Parent 2 0 R >>").object(4, "<< /Type /Page /Parent 2 0 R >>").object(5, "<< /Type /Page /Parent 2 0 R >>");
+}
+
+// The items of the outline of a document: the depth, the title and the
+// page of each.
+function outline_of(d: read.Document): string {
+  let out: string[] = [];
+  for h in d.outline() {
+    out = out.append(h.depth.to_string() + " " + h.title + " " + h.page.to_string());
+  }
+  return out.join(", ");
+}
+
+// The outline of the file `m` with the trailer of a catalog at object 1.
+function outlined(m: Made): Result[string, test.TestOutcome] {
+  return Ok(outline_of(opened(m.table("/Root 1 0 R"))?));
+}
+
+function test_outline(): Result[test.TestOutcome, test.TestOutcome] {
+  // Two items at the top. The first has two items below it, and the
+  // second of those has one item below it.
+  let m = three_pages("/Outlines 6 0 R").object(6, "<< /Type /Outlines /First 7 0 R /Last 11 0 R /Count 5 >>");
+  m = m.object(7, "<< /Title (One) /Parent 6 0 R /Next 11 0 R /First 8 0 R /Last 9 0 R /Count 3 /Dest [3 0 R /Fit] >>");
+  m = m.object(8, "<< /Title (One A) /Parent 7 0 R /Next 9 0 R /Dest [4 0 R /XYZ 0 300 0] >>");
+  m = m.object(9, "<< /Title 12 0 R /Parent 7 0 R /Prev 8 0 R /First 10 0 R /Dest 13 0 R >>");
+  m = m.object(10, "<< /Title <FEFF00440065006500700020D83DDE00> /Parent 9 0 R /A << /S /GoTo /D [5 0 R /Fit] >> >>");
+  m = m.object(11, "<< /Title (Tw\\215o\\216) /Parent 6 0 R /Prev 7 0 R /A 14 0 R >>");
+  m = m.object(12, "(One B)").object(13, "[5 0 R /FitH 10]").object(14, "<< /S /GoTo /D 13 0 R >>");
+  // Items with no page: a link to the web, no destination, a page that
+  // is not in the file, an object that is not a page, and an index that
+  // is not of a page. An index of a page is a page.
+  let n = three_pages("/Outlines 6 0 R").object(6, "<< /First 7 0 R >>");
+  n = n.object(7, "<< /Title (web) /Next 8 0 R /A << /S /URI /URI (https://example.com) /D [3 0 R /Fit] >> >>");
+  n = n.object(8, "<< /Title (none) /Next 9 0 R >>");
+  n = n.object(9, "<< /Title (gone) /Next 10 0 R /Dest [99 0 R /Fit] >>");
+  n = n.object(10, "<< /Title (tree) /Next 11 0 R /Dest [2 0 R /Fit] >>");
+  n = n.object(11, "<< /Title (far) /Next 12 0 R /Dest [3 /Fit] >>");
+  n = n.object(12, "<< /Title (index) /Next 13 0 R /Dest [2 /Fit] >>");
+  n = n.object(13, "<< /Next 14 0 R /Dest [] >>");
+  n = n.object(14, "<< /Title /Name /Dest 7 >>");
+  let none = outlined(three_pages(""))?;
+  let empty = outlined(three_pages("/Outlines 6 0 R").object(6, "<< /Type /Outlines >>"))?;
+  return Ok(all_of([
+    test.assert_eq(outlined(m)?, "0 One 0, 1 One A 1, 1 One B 2, 2 Deep 😀 2, 0 Tw“o” 2"),
+    test.assert_eq(outlined(n)?, "0 web -1, 0 none -1, 0 gone -1, 0 tree -1, 0 far -1, 0 index 2, 0  -1, 0  -1"),
+    test.assert_eq(none + "|" + empty, "|"),
+  ]));
+}
+
+function test_named_destinations(): Result[test.TestOutcome, test.TestOutcome] {
+  // The names `a` and `c` are in the dictionary of the catalog. The
+  // strings are in a name tree with two nodes below its root.
+  let m = three_pages("/Outlines 6 0 R /Dests 20 0 R /Names << /Dests 21 0 R >>").object(6, "<< /First 7 0 R >>");
+  m = m.object(7, "<< /Title (a) /Next 8 0 R /Dest /a >>");
+  m = m.object(8, "<< /Title (c) /Next 9 0 R /A << /S /GoTo /D /c >> >>");
+  m = m.object(9, "<< /Title (alpha) /Next 10 0 R /Dest (alpha) >>");
+  m = m.object(10, "<< /Title (beta) /Next 11 0 R /Dest (beta) >>");
+  m = m.object(11, "<< /Title (gamma) /Next 12 0 R /Dest <67616D6D61> >>");
+  m = m.object(12, "<< /Title (delta) /Next 13 0 R /Dest (delta) >>");
+  m = m.object(13, "<< /Title (zeta) /Next 14 0 R /Dest (zeta) >>");
+  // A key that is not in the tree, a key before the first node, a key
+  // between two nodes, a key after the last node, and a name that is
+  // only in the tree.
+  m = m.object(14, "<< /Title (be) /Next 15 0 R /Dest (be) >>");
+  m = m.object(15, "<< /Title (aaa) /Next 16 0 R /Dest (aaa) >>");
+  m = m.object(16, "<< /Title (c) /Next 17 0 R /Dest (c) >>");
+  m = m.object(17, "<< /Title (zz) /Next 18 0 R /Dest (zz) >>");
+  m = m.object(18, "<< /Title (name) /Dest /gamma >>");
+  m = m.object(20, "<< /a [4 0 R /Fit] /c << /D [5 0 R /Fit] >> /be 77 >>");
+  m = m.object(21, "<< /Kids [22 0 R 23 0 R] >>");
+  m = m.object(22, "<< /Limits [(alpha) (beta)] /Names [(alpha) [3 0 R /Fit] (beta) 24 0 R] >>");
+  m = m.object(23, "<< /Limits [(delta) (zeta)] /Kids [25 0 R] >>");
+  m = m.object(24, "<< /D [4 0 R /Fit] >>");
+  m = m.object(25, "<< /Limits [(delta) (zeta)] /Names [(delta) [5 0 R /Fit] 26 0 R [4 0 R /Fit] (zeta) [3 0 R /Fit]] >>");
+  m = m.object(26, "(gamma)");
+  // A tree whose root is its own kid, and a tree with a node that has
+  // no limits.
+  let ring = three_pages("/Outlines 6 0 R /Names << /Dests 21 0 R >>").object(6, "<< /First 7 0 R >>");
+  ring = ring.object(7, "<< /Title (x) /Dest (x) >>").object(21, "<< /Kids [21 0 R] >>");
+  let open = three_pages("/Outlines 6 0 R /Names << /Dests 21 0 R >>").object(6, "<< /First 7 0 R >>");
+  open = open.object(7, "<< /Title (x) /Dest (x) >>").object(21, "<< /Kids [22 0 R] >>").object(22, "<< /Names [(x) [5 0 R]] >>");
+  return Ok(all_of([
+    test.assert_eq(outlined(m)?, "0 a 1, 0 c 2, 0 alpha 0, 0 beta 1, 0 gamma 1, 0 delta 2, 0 zeta 0, 0 be -1, 0 aaa -1, 0 c 2, 0 zz -1, 0 name 1"),
+    test.assert_eq(outlined(ring)?, "0 x -1"),
+    test.assert_eq(outlined(open)?, "0 x 2"),
+  ]));
+}
+
+// A file with an outline of `count` items, each with the title `title`.
+// Each item is below the item before it for `nested`, or after it.
+function chained(count: i32, nested: boolean, title: string): Made {
+  let m = three_pages("/Outlines 6 0 R").object(6, "<< /First 7 0 R >>");
+  let link = if (nested) { "/First " } else { "/Next " };
+  for k in 0..count {
+    m = m.object(7 + k, "<< /Title (" + title + ") " + link + (8 + k).to_string() + " 0 R /Dest [3 0 R /Fit] >>");
+  }
+  return m;
+}
+
+function test_outline_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  // An item that is the item after itself, an item that is below
+  // itself, and two items that have the same item below them.
+  let m = three_pages("/Outlines 6 0 R").object(6, "<< /First 7 0 R >>");
+  m = m.object(7, "<< /Title (a) /Next 8 0 R /First 7 0 R >>");
+  m = m.object(8, "<< /Title (b) /Next 9 0 R /First 10 0 R >>");
+  m = m.object(9, "<< /Title (c) /Next 7 0 R /First 10 0 R >>");
+  m = m.object(10, "<< /Title (d) /Next 10 0 R /Parent 8 0 R >>");
+  // 70 items, each below the item before it: the walk reads 64 of them.
+  let deep = opened(chained(70, true, "t").table("/Root 1 0 R"))?.outline();
+  // 40 items with a title of 2000 bytes. With the limit 0, the walk
+  // stops when its reads cost more than 65536: after 32 items.
+  let long = chained(40, false, "0123456789".repeat(200)).table("/Root 1 0 R");
+  let all = opened(long)?.outline();
+  let Ok(small) = read.open_with(long, read.Options { ...read.options(), limit: 0 }) else {
+    return Ok(test.fail("the file did not open with a limit"));
+  };
+  return Ok(all_of([
+    test.assert_eq(outlined(m)?, "0 a -1, 0 b -1, 1 d -1, 0 c -1"),
+    test.assert_eq(deep.len().to_string() + " " + deep[deep.len() - 1].depth.to_string(), "64 63"),
+    test.assert_eq(all.len(), 40),
+    test.assert_eq(small.outline().len(), 32),
+  ]));
+}
+
 function test_refusals(): test.TestOutcome {
   let encrypted = one_page().object(5, "<< /Filter /Standard >>").table("/Root 1 0 R /Encrypt 5 0 R");
   let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
@@ -893,6 +1022,48 @@ function test_each_prefix(): test.TestOutcome {
   return test.pass();
 }
 
+// The length of the stream `number` with `limit` bytes at most, and
+// whether it is damaged, or the error.
+function stream_size(d: read.Document, number: i32, limit: i32): string {
+  match (d.stream_with_limit(number, limit)) {
+    Ok(got) => {
+      return got.bytes.len().to_string() + (if (got.damaged) { " damaged" } else { "" });
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// Fax data from libtiff. The rows have 8 pixels, and the bytes of the rows
+// are letters.
+function test_fax(): Result[test.TestOutcome, test.TestOutcome] {
+  let hex = "/Filter [/ASCIIHexDecode /CCITTFaxDecode] /DecodeParms [null << ";
+  let g4 = with_stream(hex + "/K -1 /Columns 8 >>]", "26A88E7E94004004>".as_bytes())?;
+  let black = with_stream("/Filter [/AHx /CCF] /DecodeParms [null << /K -1 /Columns 8 /BlackIs1 true >>]", "23A5D280080080>".as_bytes())?;
+  let g3 = with_stream(hex + "/Columns 8 >>]", "001354398E0026A8763A>".as_bytes())?;
+  let mixed = with_stream(hex + "/K 4 /Columns 8 >>]", "0019AA1CC700174A0033543B1D00>".as_bytes())?;
+  let aligned = with_stream(hex + "/Columns 8 /EncodedByteAlign true >>]", "354398E03543B1D0>".as_bytes())?;
+  let one = with_stream(hex + "/K -1 /Columns 8 /Rows 1 >>]", "26A88E7E94004004>".as_bytes())?;
+  // The data stop in the second row.
+  let cut = with_stream(hex + "/K -1 /Columns 8 >>]", "26A88E7E>".as_bytes())?;
+  // Three white rows of 1728 pixels, the usual count of columns.
+  let usual = with_stream("/Filter /CCITTFaxDecode /DecodeParms << /K -1 >>", [0xe0u8])?;
+  let none = with_stream("/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 0 >>", [0xe0u8])?;
+  return Ok(all_of([
+    test.assert_eq(stream_text(g4, 5), "AB"),
+    test.assert_eq(stream_text(black, 5), "AB"),
+    test.assert_eq(stream_text(g3, 5), "AB"),
+    test.assert_eq(stream_text(mixed, 5), "ABB"),
+    test.assert_eq(stream_text(aligned, 5), "AB"),
+    test.assert_eq(stream_text(one, 5), "A"),
+    test.assert_eq(stream_text(cut, 5), "A damaged"),
+    test.assert_eq(stream_size(usual, 5, 648), "648"),
+    test.assert_eq(stream_size(usual, 5, 647).starts_with("pdf: CCITTFaxDecode: the output is above the limit at byte "), true),
+    test.assert_eq(stream_size(none, 5, 648), "pdf: CCITTFaxDecode: the row or the data are too large at byte " + unknown_offset(none).to_string()),
+  ]));
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/read");
   r = r.it("each kind of object reads", () => settled(test_syntax()));
@@ -906,12 +1077,16 @@ function main(): i32 {
   r = r.it("each filter decodes", () => settled(test_filters()));
   r = r.it("LZW with clear codes, and a code that is not in the table", () => settled(test_lzw()));
   r = r.it("the PNG and the TIFF predictors", () => settled(test_predictors()));
+  r = r.it("fax data", () => settled(test_fax()));
   r = r.it("a damaged FlateDecode stream", () => settled(test_damaged_flate()));
   r = r.it("the length of a stream", () => settled(test_stream_length()));
   r = r.it("a file with bad cross-reference data is searched", () => settled(test_repair()));
   r = r.it("the search reads object streams", () => settled(test_repair_object_streams()));
   r = r.it("pages take values from the nodes above them", () => settled(test_pages()));
   r = r.it("a page tree with a loop and a bad count", () => settled(test_page_tree_faults()));
+  r = r.it("the outline of a document", () => settled(test_outline()));
+  r = r.it("named destinations of an outline", () => settled(test_named_destinations()));
+  r = r.it("an outline with loops, with deep items and with much work", () => settled(test_outline_limits()));
   r = r.it("open refuses", test_refusals);
   r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));

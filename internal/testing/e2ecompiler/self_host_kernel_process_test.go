@@ -398,6 +398,7 @@ function main(): i32 {
 // a file, sets a mode, lists the new directory, and removes a file. Each change
 // of the archive fails with EROFS.
 const processWriterSrc = `import "std/array";
+import "std/filemode";
 
 function ok(label: string, r: Result[void, IoError]): void {
   match (r) {
@@ -414,7 +415,7 @@ function main(): i32 {
   ok("mkdir", create_dir_all("/home/user/.cache/fern"));
   ok("write", write_file("/home/user/.cache/fern/tmp-key", "key 1"));
   ok("rename", rename("/home/user/.cache/fern/tmp-key", "/home/user/.cache/fern/key.txt"));
-  ok("chmod", chmod("/home/user/.cache/fern/key.txt", 384));
+  ok("chmod", filemode.set("/home/user/.cache/fern/key.txt", 384));
   match (read_file("/home/user/.cache/fern/key.txt")) {
     Ok(s) => {
       print("read back " + s);

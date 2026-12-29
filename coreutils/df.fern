@@ -1,6 +1,7 @@
 import "./lib/locale";
 import "std/string";
 import "std/array";
+import "std/filesystem";
 import "std/u64";
 import "std/i64";
 import "./lib/gnu";
@@ -191,7 +192,7 @@ function field_left(f: i32): boolean {
 }
 
 function read_mounts(): MountEntry[] {
-  match (mounts()) {
+  match (filesystem.mounted()) {
     Ok(ms) => {
       return ms;
     },
@@ -633,7 +634,7 @@ function list_all(c: Conf): Row[] {
     }
     let u = no_usage();
     if (st != state_alias()) {
-      match (statfs(mt.target)) {
+      match (filesystem.info(mt.target)) {
         Ok(fs) => {
           u = usage_of(fs);
         },
@@ -790,7 +791,7 @@ function list_operands(c: Conf, names: string[]): (Row[], boolean) {
     }
     let u = no_usage();
     let bad = false;
-    match (statfs(probe)) {
+    match (filesystem.info(probe)) {
       Ok(fs) => {
         u = usage_of(fs);
       },

@@ -18,6 +18,8 @@ import "../coreutils/lib/datetime";
 import "../coreutils/lib/selinux";
 import "./lib/cmdline";
 import "std/clock";
+import "std/filemode";
+import "std/filesystem";
 
 // The kinds of a node of the expression. The operators come first.
 const N_AND: i32 = 1;
@@ -1559,7 +1561,7 @@ function samefile_test(own ps0: Parser): Parser {
       // WASI has no access probe. Keep the trace for the resolved reference.
       ref_debug(ps, f);
     } else {
-      if let Ok(_) = access(f, 4) {
+      if let Ok(_) = filemode.check_access(f, 4) {
         ref_debug(ps, f);
       }
     }
@@ -1803,7 +1805,7 @@ function fstype_test(own ps0: Parser, name: string): Parser {
 
 function mount_list(): MountEntry[] {
   if (target_os() != "wasi") {
-    if let Ok(ms) = mounts() {
+    if let Ok(ms) = filesystem.mounted() {
       return ms;
     }
   }
@@ -2172,7 +2174,7 @@ function stray(ps: Parser, a: string): void {
       exists = true;
     }
   } else {
-    if let Ok(_) = access(a, 0) {
+    if let Ok(_) = filemode.check_access(a, 0) {
       exists = true;
     }
   }
@@ -3583,7 +3585,7 @@ function file_context(p: Prog, e: Ent): Result[string, IoError] {
     return Err(Unsupported);
   } else {
     if (target_os() == "darwin" && !e.is_top) {
-      if let Err(err) = access(slice_unchecked(e.path, 0, e.base) + "", 1) {
+      if let Err(err) = filemode.check_access(slice_unchecked(e.path, 0, e.base) + "", 1) {
         return Err(err);
       }
     }
@@ -3607,7 +3609,7 @@ function fs_type(own r0: Run, dev: i64): (string, Run) {
   if (!r.have_mounts) {
     let list: MountEntry[] = [];
     if (target_os() != "wasi") {
-      if let Ok(ms) = mounts() {
+      if let Ok(ms) = filesystem.mounted() {
         list = ms;
       }
     }
@@ -4475,7 +4477,7 @@ function eval_test(p: Prog, n: Node, own r: Run): Run {
       return set_ok(r, false);
     } else {
       let ok = false;
-      if let Ok(_) = access(r.e.path, n.a) {
+      if let Ok(_) = filemode.check_access(r.e.path, n.a) {
         ok = true;
       }
       return set_ok(r, ok);
@@ -4711,7 +4713,7 @@ function run_batch(p: Prog, own r0: Run, x: i32): Run {
   if (spec.dir) {
     // GNU find changes into the directory of the batch before it starts the
     // command, and stops when it cannot.
-    if let Err(err) = access(b.dir, 1) {
+    if let Err(err) = filemode.check_access(b.dir, 1) {
       let r1 = report(r0, "failed to return to initial working directory: " + why(err));
       exit(finish(r1, false));
     }
@@ -4810,7 +4812,7 @@ function fts_order(path: string, es: DirEntry[]): DirEntry[] {
   if (es.len() <= SORT_THRESHOLD) {
     return es;
   }
-  match (statfs(path)) {
+  match (filesystem.info(path)) {
     Ok(fs) => {
       let t = fs.fs_type;
       if (t == 16914836i64 || t == 26985i64 || t == 4283649346i64) {

@@ -262,8 +262,8 @@ function test_blocks(): test.TestOutcome {
   }
 
   let d25 = literate.parse("# T\n\n```go\nx\n```\n```fern\nshow\n```\n");
-  if (d25.blocks.len() != 4 || d25.blocks[0].raw != "# T\n" || d25.blocks[1].kind != literate.PROSE || d25.blocks[1].raw != "```go\nx\n```"
-    || d25.blocks[2].kind != literate.DISPLAY || d25.blocks[2].line != 6 || d25.blocks[3].raw != "") {
+  if (d25.blocks.len() != 4 || d25.blocks[0].raw != "# T\n" || d25.blocks[1].kind != literate.Prose || d25.blocks[1].raw != "```go\nx\n```"
+    || d25.blocks[2].kind != literate.Display || d25.blocks[2].line != 6 || d25.blocks[3].raw != "") {
     return test.fail("parsed block contents or location");
   }
 
@@ -273,8 +273,8 @@ function test_blocks(): test.TestOutcome {
 function test_directive_whitespace(): test.TestOutcome {
   for space in ["\t", "\r", "\x0b", "\x0c", "\u{0085}", "\u{00A0}", "\u{1680}", "\u{2007}", "\u{2028}", "\u{202F}", "\u{3000}"] {
     let d = literate.parse("```fern file=alpha.fern" + space + "entry\nsource\n```\n```fern test" + space + "name=sample\ncheck\n```");
-    if (d.blocks[0].kind != literate.FILE || d.blocks[0].name != "alpha.fern" || !d.blocks[0].is_entry
-      || d.blocks[1].kind != literate.TEST || d.blocks[1].name != "sample") {
+    if (d.blocks[0].kind != literate.File || d.blocks[0].name != "alpha.fern" || !d.blocks[0].is_entry
+      || d.blocks[1].kind != literate.Test || d.blocks[1].name != "sample") {
       return test.fail("whitespace between fence directives");
     }
   }

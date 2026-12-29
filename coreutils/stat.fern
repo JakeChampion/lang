@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/filesystem";
 import "std/i64";
 import "std/u64";
 import "std/io_buffered";
@@ -1129,7 +1130,7 @@ function fsstat_fallback(name: string, original: IoError): Result[FsStat, IoErro
           match (dev_of(point)) {
             Some(dev) => {
               if (dev == st.dev && point != name) {
-                match (statfs(point)) {
+                match (filesystem.info(point)) {
                   Ok(fs) => {
                     return Ok(fs);
                   },
@@ -1150,7 +1151,7 @@ function fsstat_fallback(name: string, original: IoError): Result[FsStat, IoErro
 
 function do_fs(o: io_buffered.BufWriter, pieces: Piece[], name: string, newline: boolean, qi: Quoting): (io_buffered.BufWriter, boolean, Quoting) {
   let w = o;
-  let probe = statfs(name);
+  let probe = filesystem.info(name);
   if (target_os() == "darwin") {
     if let Err(original) = probe {
       probe = fsstat_fallback(name, original);

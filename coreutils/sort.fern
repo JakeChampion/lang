@@ -3,6 +3,7 @@ import "./lib/ascii_fold";
 import "std/array";
 import "std/io_buffered";
 import "std/crypto";
+import "std/filemode";
 import "./lib/gnu";
 import "./lib/vercmp";
 import "./lib/ld";
@@ -1462,7 +1463,7 @@ function concat_bytes(a: u8[], b: u8[]): u8[] {
 
 function check_input(path: string): Result[void, IoError] {
   if (target_os() != "wasi") {
-    return access(path, 4);
+    return filemode.check_access(path, 4);
   }
   match (open_reader(path)) {
     Ok(r) => {

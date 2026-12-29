@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "./lib/gnu";
 
@@ -121,7 +122,7 @@ pub function main(): i32 {
     exit(1);
   }
   if (operands.len() == 0 || file_system && target_os() == "darwin") {
-    sync();
+    filesystem.flush();
     return 0;
   }
   let mode = mode_file();

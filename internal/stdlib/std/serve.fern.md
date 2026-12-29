@@ -84,9 +84,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<35 function __serve_drain[D: async.Driver](drv: D, c: __Conns, at: i32, opts: Config, clk: __Clock): (__Conns,...>>
 
-<<36 const H2_NOT: i32>>
+<<36 enum __H2Mode>>
 
-<<37 function __h2_mode(c: __Conns, at: i32, opts: Config): i32>>
+<<37 function __h2_mode(c: __Conns, at: i32, opts: Config): __H2Mode>>
 
 <<38 function __h2_after_pulls[D: async.Driver](drv: D, c: __Conns, fls: __Flights, fd: i32, opts: Config): (__...>>
 
@@ -2085,33 +2085,32 @@ function __serve_drain[D: async.Driver](drv: D, own c: __Conns, at: i32, opts: C
 }
 ```
 
-### `36 const H2_NOT: i32`
+### `36 enum __H2Mode`
 
 ```fern
-<<36 const H2_NOT: i32>>=
-const H2_NOT: i32 = 0;
-
-const H2_SERVED: i32 = 1;
-
-const H2_AWAITED: i32 = 2;
+<<36 enum __H2Mode>>=
+// Whether a connection speaks HTTP/2. `Http2Awaited` is a connection that sent
+// a part of the preface.
+@derive(cmp.Eq)
+enum __H2Mode { Http2Absent, Http2Served, Http2Awaited }
 ```
 
-### `37 function __h2_mode(c: __Conns, at: i32, opts: Config): i32`
+### `37 function __h2_mode(c: __Conns, at: i32, opts: Config): __H2Mode`
 
 ```fern
-<<37 function __h2_mode(c: __Conns, at: i32, opts: Config): i32>>=
-function __h2_mode(c: __Conns, at: i32, opts: Config): i32 {
+<<37 function __h2_mode(c: __Conns, at: i32, opts: Config): __H2Mode>>=
+function __h2_mode(c: __Conns, at: i32, opts: Config): __H2Mode {
   match (c.framing[at]) {
     Http2(conn) => {
-      return H2_SERVED;
+      return Http2Served;
     },
     _ => {}
   }
   if (!opts.h2 || c.served[at] > 0) {
-    return H2_NOT;
+    return Http2Absent;
   }
   if (__alpn_h2(c, at)) {
-    return H2_SERVED;
+    return Http2Served;
   }
   let buf: u8[] = c.bufs[at];
   let from: i32 = c.offs[at];
@@ -2119,14 +2118,14 @@ function __h2_mode(c: __Conns, at: i32, opts: Config): i32 {
   let i: i32 = 0;
   while (i < want.len() && from + i < buf.len()) {
     if (buf[from + i] != want[i]) {
-      return H2_NOT;
+      return Http2Absent;
     }
     i = i + 1;
   }
   if (buf.len() - from < want.len()) {
-    return H2_AWAITED;
+    return Http2Awaited;
   }
-  return H2_SERVED;
+  return Http2Served;
 }
 
 function __alpn_h2(c: __Conns, at: i32): boolean {
@@ -2281,8 +2280,8 @@ function __h2_taken(own c: __Conns, at: i32): own __Conns {
   return __Conns { ...c, bufs: c.bufs.with(at, []), offs: c.offs.with(at, 0), lent: lent };
 }
 
-function __h2_turn_with[D: async.Driver, S](drv: D, lent: __Lent, own c: __Conns, at: i32, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop, eof: boolean, mode: i32): (__Conns, S) {
-  if (mode != H2_SERVED) {
+function __h2_turn_with[D: async.Driver, S](drv: D, lent: __Lent, own c: __Conns, at: i32, st: S, handler: (S, HttpRequest, platform.Host) => (S, HttpResponse), opts: Config, stop: __Stop, eof: boolean, mode: __H2Mode): (__Conns, S) {
+  if (mode != Http2Served) {
     if (eof) {
       return (__serve_close(drv, c, at), st);
     }
@@ -2358,8 +2357,8 @@ function __h2_close[D: async.Driver](drv: D, own c: __Conns, fls: __Flights, at:
   return (__serve_close(drv, c, at), __flights_of(kept));
 }
 
-function __h2_turn[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own fls: __Flights, at: i32, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop, eof: boolean, mode: i32): (__Conns, __Flights) {
-  if (mode == H2_SERVED) {
+function __h2_turn[D: async.Driver](drv: D, lent: __Lent, own c: __Conns, own fls: __Flights, at: i32, handler: (HttpRequest, platform.Host) => HttpResponse, opts: Config, stop: __Stop, eof: boolean, mode: __H2Mode): (__Conns, __Flights) {
+  if (mode == Http2Served) {
     return __serve_h2(drv, lent, c, fls, at, handler, opts, stop, eof);
   }
   if (eof) {
@@ -4872,7 +4871,7 @@ function __serve_loop(l: __Listen, handler: (HttpRequest, platform.Host) => Http
       }
       let mode = __h2_mode(conns, at, opts);
       lent = __lent_to(lent, conns.addresses[at]);
-      if (mode != H2_NOT) {
+      if (mode != Http2Absent) {
         let served = __h2_turn(drv, lent, conns, flights, at, handler, opts, stop, ev.2, mode);
         conns = served.0;
         flights = served.1;
@@ -5062,7 +5061,7 @@ function __serve_loop_with[S](l: __Listen, init: S, handler: (S, HttpRequest, pl
       }
       let mode = __h2_mode(conns, at, opts);
       lent = __lent_to(lent, conns.addresses[at]);
-      if (mode != H2_NOT) {
+      if (mode != Http2Absent) {
         let served = __h2_turn_with(drv, lent, conns, at, st, handler, opts, stop, ev.2, mode);
         conns = served.0;
         st = served.1;

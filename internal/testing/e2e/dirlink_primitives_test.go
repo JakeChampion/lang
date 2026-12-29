@@ -14,7 +14,8 @@ func dirLinkSource(prefix string, withUmask bool) string {
 		}
 		return filepath.Join(prefix, name)
 	}
-	src := fmt.Sprintf(`function main(): i32 {
+	src := fmt.Sprintf(`import "std/filemode";
+function main(): i32 {
     // create_dir makes ONE directory and reports EEXIST rather than folding
     // it away, which is the whole difference from create_dir_all.
     match (create_dir(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 1; } }
@@ -58,8 +59,8 @@ func dirLinkSource(prefix string, withUmask bool) string {
     match (remove_dir(%[3]q)) { Ok(_) => { return 20; }, Err(_) => {} }
 `, p("d"), p("d/nope/deep"), p("f.txt"), p("hard.txt"), p("missing.txt"), p("from-missing.txt"), p("link"), p("d/inner.txt"))
 	if withUmask {
-		src += `    let prev: i32 = umask(18);
-    if (umask(prev) != 18) { return 21; }
+		src += `    let prev: i32 = filemode.set_mask(18);
+    if (filemode.set_mask(prev) != 18) { return 21; }
 `
 	}
 	src += `    return 0;

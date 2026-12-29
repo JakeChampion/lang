@@ -30,7 +30,7 @@ Both namespaces have public APIs for application code.
 Module function names omit the module name prefix: use `hex.encode` and `uuid.v4`.
 Constructors use `new`, `of`, or `from`.
 Examples include `cli.new`, `log.new`, and `log.new_json`.
-Constants use uppercase names and `pub const`, such as `uuid.NIL`, `log.INFO`, and `fuzz.DEFAULT_ITERATIONS`.
+Constants use uppercase names and `pub const`, such as `uuid.NIL`, `errno.ENOENT`, and `fuzz.DEFAULT_ITERATIONS`.
 
 Import a module to use its functions and receiver methods.
 A qualified call uses the final path segment, or an explicit `as` alias.
@@ -214,6 +214,7 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 
 `std/pdf.document(pages)` gives the bytes of a PDF file in which each page shows one image.
 `gray_image`, `rgb_image` and `mono_image` take the samples of an image, and `jpeg_image` keeps a JPEG file as it is.
+A black-and-white image has the fax data of Group 4 when they are smaller than its Flate data.
 `page(image, dpi)` makes a page of the size of the image, and `page_fit` puts the image in the centre of a sheet.
 `pdf.File` writes a file from the objects of PDF, with its cross-reference table.
 
@@ -221,11 +222,17 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
-The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
+The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with the PNG and the TIFF predictors.
+
+`std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
+`fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
+The result has the rows before the first error, and the error.
+`fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
+`Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.
 
 The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
 `open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.
@@ -239,16 +246,27 @@ The module does not have the predefined character maps of Chinese, Japanese and 
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
+A font with no widths and the name of one of the 14 standard fonts has the widths of that font.
+The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
+
+`std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
+`eval(inputs)` gives the outputs of a function.
+`std/pdf/render` uses it for the tint function of a colour space and for the colours of a shading.
 
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
-It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
+It paints the text of a Type 3 font from the content streams of its glyphs.
+It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
+It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
+It paints a pattern of tiles, with its own colours or with the colour of the paint.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-It does not paint the text of each other font, and it does not paint shadings or patterns.
+`fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the simple fonts of a file that have no font program.
+It does not paint the text of a composite font with no font program, or a shading that is a mesh.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.

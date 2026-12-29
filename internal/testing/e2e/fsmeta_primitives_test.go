@@ -19,7 +19,8 @@ func fsMetaSource(prefix string, withChmod, withNoFollow bool) string {
 		}
 		return filepath.Join(prefix, name)
 	}
-	src := fmt.Sprintf(`function main(): i32 {
+	src := fmt.Sprintf(`import "std/filemode";
+function main(): i32 {
     // A rename moves the entry: the bytes arrive under the new name and the
     // old one stops resolving. Nothing is copied.
     match (write_file(%[1]q, "one\n")) { Ok(_) => {}, Err(_) => { return 1; } }
@@ -77,11 +78,11 @@ func fsMetaSource(prefix string, withChmod, withNoFollow bool) string {
 	if withChmod {
 		src += fmt.Sprintf(`    // chmod sets the bits verbatim — the umask filters a creation, and
     // this is not one — and it can only be read back through stat.
-    match (chmod(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 31; } }
+    match (filemode.set(%[1]q, 493)) { Ok(_) => {}, Err(_) => { return 31; } }
     match (stat(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 493) { return 32; } }, Err(_) => { return 33; } }
-    match (chmod(%[1]q, 384)) { Ok(_) => {}, Err(_) => { return 34; } }
+    match (filemode.set(%[1]q, 384)) { Ok(_) => {}, Err(_) => { return 34; } }
     match (stat(%[1]q)) { Ok(st) => { if ((st.mode & 4095) != 384) { return 35; } }, Err(_) => { return 36; } }
-    match (chmod(%[2]q, 420)) { Ok(_) => { return 37; }, Err(_) => {} }
+    match (filemode.set(%[2]q, 420)) { Ok(_) => { return 37; }, Err(_) => {} }
 `, p("b.txt"), p("missing.txt"))
 	}
 	if withNoFollow {

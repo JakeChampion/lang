@@ -3,6 +3,7 @@
 import "../../coreutils/lib/canon";
 import "std/array";
 import "std/errno";
+import "std/filemode";
 import "std/option";
 import "std/result";
 import "std/string";
@@ -302,7 +303,7 @@ function check_worktree(dir: string, cfg: config.Config, version: i64): Result[v
     } else if (path == "") {
       return Err("fatal: cannot chdir to '': No such file or directory");
     } else if (!path.starts_with("/")) {
-      if let Err(e) = access(dir + "/" + path + "/.", 1) {
+      if let Err(e) = filemode.check_access(dir + "/" + path + "/.", 1) {
         return Err("fatal: cannot chdir to '" + path + "': " + errno.text(errno.of(e)));
       }
     }
@@ -389,7 +390,7 @@ function gitdir_signature(path: string, cwd: string): boolean {
     Some(dir) => lookup_path(cwd, dir),
     None => common + "/objects",
   };
-  return access(objects_path, 1).is_ok() && access(common + "/refs", 1).is_ok();
+  return filemode.check_access(objects_path, 1).is_ok() && filemode.check_access(common + "/refs", 1).is_ok();
 }
 
 function lookup_path(cwd: string, name: string): string {

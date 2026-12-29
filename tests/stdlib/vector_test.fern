@@ -124,6 +124,26 @@ function test_area(): test.TestOutcome {
   ]);
 }
 
+// An edge that is almost at the right side of a pixel, at the right side of
+// the mask and at its left side.
+function test_near_sides(): test.TestOutcome {
+  let slope = vector.path().move_to(0.0, 0.0).line_to(3.9994, 0.0).line_to(3.9996, 1.0).line_to(0.0, 1.0).close();
+  let hole = vector.path().rect(0.0, 0.0, 6.0, 1.0).move_to(3.9995, 0.0).line_to(3.9995, 1.0).line_to(5.0, 1.0).line_to(5.0, 0.0).close();
+  return all_of([
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 3.9995, 1.0), vector.NonZero, ALL)), "255 255 255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(1.5, 0.0, 2.4995, 2.0), vector.NonZero, ALL)), "128 255 255 / 128 255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 3.5, 1.0), vector.NonZero, ALL)), "255 255 255 128"),
+    test.assert_eq(levels(vector.fill(slope, vector.NonZero, ALL)), "255 255 255 255"),
+    test.assert_eq(levels(vector.fill(hole, vector.NonZero, ALL)), "255 255 255 255 0 255"),
+    // A region that ends where the path ends.
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 2.9995, 1.0), vector.NonZero, vector.Region { left: 1, top: 0, width: 2, height: 1 })), "255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 9.0, 1.0), vector.NonZero, vector.Region { left: 1, top: 0, width: 2, height: 1 })), "255 255"),
+    // The left side.
+    test.assert_eq(levels(vector.fill(vector.path().rect(1.0005, 0.0, 2.0, 1.0), vector.NonZero, ALL)), "255 255 0"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.9995, 0.0, 2.0, 1.0), vector.NonZero, ALL)), "0 255 255"),
+  ]);
+}
+
 // A rectangle in a rectangle is a hole with `EvenOdd`. With `NonZero` it is
 // a hole only when it goes the other way.
 function test_rules(): test.TestOutcome {
@@ -186,12 +206,14 @@ function test_within(): test.TestOutcome {
 // is in the two masks, so the ends of their rows have the cells of an edge.
 function test_widths(): test.TestOutcome {
   let outcomes: test.TestOutcome[] = [];
-  for w in 1..37 {
+  for i in 0..50 {
+    // The widths near 256 and 512 are at the end of a word of marks.
+    let w = if (i < 36) { i + 1 } else if (i < 43) { i + 217 } else { i + 466 };
     let right = w as f64 - 0.25;
-    let p = vector.path().move_to(right, 0.0).line_to(right - 0.5, 9.0).line_to(right * 0.5, 17.5).line_to(0.0, 11.0).line_to(right * 0.75, 6.0);
-    let wide = vector.path().rect(40.0, 0.0, 2.0, 1.0).with_path(p, vector.identity());
+    let p = vector.path().move_to(right, 0.0).line_to(right - 0.5, 18.0).line_to(right * 0.5, 17.5).line_to(0.0, 11.0).line_to(right * 0.75, 6.0);
+    let wide = vector.path().rect(w as f64 + 3.0, 0.0, 2.0, 1.0).with_path(p, vector.identity());
     let within = vector.Region { left: 0, top: 0, width: w, height: 18 };
-    let whole = vector.fill(wide, vector.NonZero, vector.Region { left: 0, top: 0, width: 50, height: 18 });
+    let whole = vector.fill(wide, vector.NonZero, vector.Region { left: 0, top: 0, width: w + 13, height: 18 });
     outcomes = outcomes.append(test.assert_eq(cut_differs(whole, vector.fill(p, vector.NonZero, within), within, 1), ""));
   }
   return all_of(outcomes);
@@ -217,6 +239,23 @@ function test_wide(): test.TestOutcome {
     test.assert_eq(in_row(m, 1, [256, 300, 513, 16385, 16642]), "255 0 255 255 255"),
     test.assert_eq(in_row(level, 0, [0, 8500, 16999]), "255 127 0"),
   ]);
+}
+
+// The last row of a band of a very wide mask has the pixels of a small mask.
+function test_very_wide(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  let shape = vector.path().move_to(2.25, 0.0).line_to(9.5, 0.0).line_to(5.75, 16.0).line_to(6.5, 16.0);
+  let small = vector.fill(shape, vector.EvenOdd, vector.Region { left: 0, top: 0, width: 12, height: 16 });
+  for w in [999000, 1000000, 1000001, 1500000] {
+    let at = w - 12;
+    let p = vector.path().rect(0.0, 0.0, 1.0, 1.0).with_path(shape, vector.translation(at as f64, 0.0));
+    let m = vector.fill(p, vector.EvenOdd, vector.Region { left: 0, top: 0, width: w, height: 16 });
+    let places = [2, 3, 4, 5, 6, 7, 8, 9];
+    for y in [0, 7, 15] {
+      outcomes = outcomes.append(test.assert_eq(in_row(m, y, places.map((x: i32): i32 => x + at)), in_row(small, y, places)));
+    }
+  }
+  return all_of(outcomes);
 }
 
 // Rows whose edges all go straight down are copies of one row. The rows
@@ -836,10 +875,12 @@ function main(): i32 {
   let r = test.new("std/vector");
   r = r.it("the coverage of the vectors", test_vectors);
   r = r.it("the area of a pixel", test_area);
+  r = r.it("an edge near the side of a pixel", test_near_sides);
   r = r.it("the two rules", test_rules);
   r = r.it("a fill in a part of the pixels", test_within);
   r = r.it("each width of a mask", test_widths);
   r = r.it("a mask of many columns", test_wide);
+  r = r.it("a very wide mask", test_very_wide);
   r = r.it("rows that are the same", test_straight);
   r = r.it("many edges over one pixel", test_overlap);
   r = r.it("curves", test_curves);

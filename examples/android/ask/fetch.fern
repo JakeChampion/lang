@@ -2,6 +2,7 @@
 // system, their progress, and the free storage that they need. It has no
 // Android code.
 import "std/ai/install";
+import "std/filesystem";
 import "std/i64";
 
 pub const NOTE_NO_DOWNLOAD: string = "The download did not start. Tap the button to try again.";
@@ -43,7 +44,7 @@ pub function removed(f: Fetch, ids: i64[]): void {
 
 // The free bytes of the storage that holds `dir`, or -1.
 function free_at(dir: string): i64 {
-  if let Ok(s) = statfs(dir) {
+  if let Ok(s) = filesystem.info(dir) {
     return s.blocks_avail * s.block_size;
   }
   return -1i64;

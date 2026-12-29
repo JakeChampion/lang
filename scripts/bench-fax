@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Measure std/fax against libtiff.
+
+Usage: scripts/bench-fax
+
+The script makes two pages of 2480 by 3508 pixels, which is an A4 page
+at 300 dots for each inch. `text` has lines of text in a font of 42
+pixels. `halftone` has a pattern of dots in each part of the page, as a
+scan of a photograph has. The second page is slow to decode in each
+program: it has a change of color for each few pixels.
+
+libtiff encodes each page in the three schemes that std/fax reads. `g4`
+is the scheme of Group 4. `g3` is the one-dimensional scheme of Group 3.
+`g3_2d` is the two-dimensional scheme of Group 3.
+
+bench/fax/decode.fern decodes the data of one strip with `fax.decode`,
+and the report has the least time of 30 decodes. The script then calls
+`TIFFReadEncodedStrip` of libtiff for the same strip, and the report has
+the least time of the same count. The time of libtiff has no part for
+the open of the file.
+
+The report has the count of the black pixels that each program gives.
+The two counts must be the same.
+
+bench/fax/encode.fern encodes the rows of each page with
+`fax.encode_group4`. The script then calls `TIFFWriteEncodedStrip` of
+libtiff for the same rows, with a file in memory. The report has the
+least time of each, and the count of the bytes of the data, which must be
+the same.
+
+The script needs Pillow with libtiff. FERN names the compiler. The
+default is the compiler of bootstrap/bootstrap.sh stage0.
+"""
+import ctypes
+import glob
+import io
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+import time
+
+import PIL
+from PIL import Image, ImageDraw, ImageFont, features
+
+from bench_hash import sha
+
+RUNS = 30
+WIDTH, HEIGHT = 2480, 3508
+SCHEMES = (('g4', 'group4', None), ('g3', 'group3', 0), ('g3_2d', 'group3', 1))
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+
+def text_page():
+    page = Image.new('1', (WIDTH, HEIGHT), 0)
+    draw = ImageDraw.Draw(page)
+    words = ('the quick brown fox jumps over the lazy dog and reads a fax page of group four data, '
+             '0123456789; Fern (T.4 / T.6)').split()
+    draw.text((200, 180), 'A page of text', font=ImageFont.load_default(size=90), fill=1)
+    font = ImageFont.load_default(size=42)
+    y, first = 380, 0
+    while y < HEIGHT - 250:
+        line = ' '.join(words[(first + k) % len(words)] for k in range(16))
+        draw.text((200, y), line[:99], font=font, fill=1)
+        y += 58
+        first += 7
+    draw.rectangle((200, HEIGHT - 200, WIDTH - 200, HEIGHT - 196), fill=1)
+    return page
+
+
+def halftone_page():
+    """Dots of 4 by 4 pixels whose size grows down the page."""
+    page = Image.new('1', (WIDTH, HEIGHT), 0)
+    pixels = page.load()
+    order = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5]
+    for y in range(HEIGHT):
+        level = 16 * y // HEIGHT
+        for x in range(WIDTH):
+            if order[4 * (y % 4) + x % 4] < level:
+                pixels[x, y] = 1
+    return page
+
+
+def strip_of(page, compression, options, path):
+    """Writes the TIFF file of the page with one strip, and gives the
+    bytes of the strip."""
+    info = {278: HEIGHT}
+    if options is not None:
+        info[292] = options
+    out = io.BytesIO()
+    page.save(out, format='TIFF', compression=compression, tiffinfo=info)
+    raw = out.getvalue()
+    path.write_bytes(raw)
+    tags = Image.open(io.BytesIO(raw)).tag_v2
+    assert len(tags[273]) == 1, 'more than one strip'
+    return raw[tags[273][0]:tags[273][0] + tags[279][0]]
+
+
+def libtiff():
+    lib = ctypes.CDLL(glob.glob(os.path.join(os.path.dirname(PIL.__file__), '..', 'pillow.libs', 'libtiff*'))[0])
+    lib.TIFFOpen.restype = ctypes.c_void_p
+    lib.TIFFOpen.argtypes = [ctypes.c_char_p, ctypes.c_char_p]
+    lib.TIFFReadEncodedStrip.restype = ctypes.c_ssize_t
+    lib.TIFFReadEncodedStrip.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_ssize_t]
+    lib.TIFFClose.argtypes = [ctypes.c_void_p]
+    lib.TIFFWriteEncodedStrip.restype = ctypes.c_ssize_t
+    lib.TIFFWriteEncodedStrip.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_ssize_t]
+    return lib
+
+
+def libtiff_run(lib, path):
+    """The least time of one strip in nanoseconds, and the count of the
+    black pixels. A 1 bit of the strip is a black pixel."""
+    size = (WIDTH + 7) // 8 * HEIGHT
+    rows = ctypes.create_string_buffer(size)
+    least = None
+    for _ in range(RUNS):
+        handle = lib.TIFFOpen(str(path).encode(), b'r')
+        start = time.perf_counter_ns()
+        got = lib.TIFFReadEncodedStrip(handle, 0, rows, size)
+        spent = time.perf_counter_ns() - start
+        lib.TIFFClose(handle)
+        assert got == size, got
+        least = spent if least is None else min(least, spent)
+    return least, int.from_bytes(rows.raw, 'big').bit_count()
+
+
+def packed(page):
+    """The rows of the page: a 1 bit is a black pixel."""
+    return page.tobytes()
+
+
+def libtiff_write(lib, rows, path):
+    """The least time in nanoseconds of one strip of Group 4 from the rows,
+    and the count of the bytes of the strip. libtiff takes a 0 bit as a
+    white pixel."""
+    least = None
+    for _ in range(RUNS):
+        handle = lib.TIFFOpen(str(path).encode(), b'w')
+        for tag, value in ((256, WIDTH), (257, HEIGHT), (258, 1), (277, 1), (259, 4), (262, 0), (278, HEIGHT)):
+            lib.TIFFSetField(ctypes.c_void_p(handle), ctypes.c_uint32(tag), ctypes.c_uint32(value))
+        start = time.perf_counter_ns()
+        got = lib.TIFFWriteEncodedStrip(handle, 0, rows, len(rows))
+        spent = time.perf_counter_ns() - start
+        lib.TIFFClose(handle)
+        assert got == len(rows), got
+        least = spent if least is None else min(least, spent)
+    return least, Image.open(path).tag_v2[279][0]
+
+
+with tempfile.TemporaryDirectory(dir='/dev/shm' if os.path.isdir('/dev/shm') else None) as tmp:
+    tmp = Path(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'decode'), 'bench/fax/decode.fern'], check=True)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'encode'), 'bench/fax/encode.fern'], check=True)
+    lib = libtiff()
+    pages = {}
+    for name, page in (('text', text_page()), ('halftone', halftone_page())):
+        pages[name] = {}
+        black = packed(page)
+        rows = tmp / (name + '.rows')
+        rows.write_bytes(bytes(b ^ 255 for b in black))
+        words = subprocess.check_output([str(tmp / 'encode'), str(RUNS), str(WIDTH), str(rows)], text=True).split()
+        assert words[0] == 'ok', words
+        other, size = libtiff_write(lib, black, tmp / (name + '_out.tif'))
+        pages[name]['encode_g4'] = {'bytes': {'fern': int(words[1]), 'libtiff': size},
+                                    'ns': {'fern': int(words[2]), 'libtiff': other}}
+        for scheme, compression, options in SCHEMES:
+            tiff = tmp / ('%s_%s.tif' % (name, scheme))
+            data = tmp / ('%s_%s.fax' % (name, scheme))
+            data.write_bytes(strip_of(page, compression, options, tiff))
+            words = subprocess.check_output([str(tmp / 'decode'), str(RUNS), scheme, str(WIDTH), str(data)], text=True).split()
+            assert words[0] == 'ok' and int(words[1]) == HEIGHT, words
+            other, ink = libtiff_run(lib, tiff)
+            pages[name][scheme] = {'bytes': data.stat().st_size, 'ns': {'fern': int(words[3]), 'libtiff': other},
+                                   'black_pixels': {'fern': int(words[2]), 'libtiff': ink}}
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'pillow': PIL.__version__, 'libtiff': features.version('libtiff'), 'runs': RUNS,
+                      'scope': 'the least time of one decode of the data of a page in memory to rows of bits, or of one encode of the rows, on one thread',
+                      'pages': pages}, indent=2))

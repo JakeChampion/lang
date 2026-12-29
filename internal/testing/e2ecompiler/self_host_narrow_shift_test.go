@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-const narrowRightShiftFunctions = `
+const narrowShiftFunctions = `
 @noinline function signed_shift(x: i64, n: i32): i64 { return ((x as i32) >> n) as i64; }
 @noinline function unsigned_shift(x: i64, n: i32): i64 { return ((x as u32) >> n as u32) as i64; }
 @noinline function byte_shift(bytes: u8[], at: i32, n: i32): i64 { return (bytes[at] as i32 >> n) as i64; }
@@ -18,6 +18,11 @@ const narrowRightShiftFunctions = `
 @noinline function wide_unsigned(x: i64, n: i32): i64 { return (x as u64 >> n as u64) as i64; }
 @noinline function wide_known_signed(x: i64, n: i32): i64 { return ((x as i32) as i64) >> n as i64; }
 @noinline function wide_known_unsigned(x: i64, n: i32): i64 { return (((x as u32) as u64) >> n as u64) as i64; }
+@noinline function left_shift(x: i64, n: i32): i64 { return ((x as i32) << n) as i64; }
+@noinline function unsigned_left(x: i64, n: i32): i64 { return ((x as u32) << n as u32) as i64; }
+@noinline function left_store(out: i32[], x: i64, n: i32): i32[] { return out.with(0, x as i32 << n); }
+@noinline function wide_left(x: i64, n: i32): i64 { return x << n as i64; }
+@noinline function converted(x: f64, n: i32): i64 { return ((x as i32) >> n) as i64; }
 @noinline function unproven(x: i32, n: i32): i64 { return (x >> n) as i64; }
 @noinline function pressure(x0:i64,x1:i64,x2:i64,x3:i64,x4:i64,x5:i64,x6:i64,x7:i64,x8:i64,x9:i64,x10:i64,x11:i64,n:i32):i64 {
  let a0=x0 as i32;let a1=x1 as i32;let a2=x2 as i32;let a3=x3 as i32;
@@ -32,7 +37,7 @@ const narrowRightShiftFunctions = `
 }
 `
 
-func narrowRightShiftProgram() string {
+func narrowShiftProgram() string {
 	inputs := []int64{0, 1, -1, 127, 128, 255, 256, 2147483647, 2147483648, 4294967295, 4294967296, -2147483648, -9223372036854775808, 9223372036854775807}
 	rng := rand.New(rand.NewSource(417))
 	for range 32 {
@@ -43,7 +48,7 @@ func narrowRightShiftProgram() string {
 		counts = append(counts, n)
 	}
 	var src strings.Builder
-	src.WriteString(narrowRightShiftFunctions)
+	src.WriteString(narrowShiftFunctions)
 	src.WriteString("function main(): i32 {\nlet inputs: i64[] = [")
 	for _, x := range inputs {
 		fmt.Fprintf(&src, "%di64,", x)
@@ -62,7 +67,7 @@ func narrowRightShiftProgram() string {
 				sum += int64(a)
 				xor ^= int64(a >> shift)
 			}
-			for _, value := range []int64{int64(int32(x) >> shift), int64(uint32(x) >> shift), int64(uint8(x) >> shift), x >> (uint32(n) & 63), int64(uint64(x) >> (uint32(n) & 63)), xor ^ sum, int64(int32(x)) >> (uint32(n) & 63), int64(uint64(uint32(x)) >> (uint32(n) & 63))} {
+			for _, value := range []int64{int64(int32(x) >> shift), int64(uint32(x) >> shift), int64(uint8(x) >> shift), x >> (uint32(n) & 63), int64(uint64(x) >> (uint32(n) & 63)), xor ^ sum, int64(int32(x)) >> (uint32(n) & 63), int64(uint64(uint32(x)) >> (uint32(n) & 63)), int64(int32(x) << shift), int64(uint32(x) << shift), x << (uint32(n) & 63)} {
 				fmt.Fprintf(&src, "%di64,", value)
 			}
 		}
@@ -73,6 +78,7 @@ func narrowRightShiftProgram() string {
 	}
 	src.WriteString(`];
  let at=0;
+ let out=[0];
  for x in inputs {
   for n in counts {
    if (signed_shift(x,n)!=expected[at]) { return 1; }
@@ -82,7 +88,11 @@ func narrowRightShiftProgram() string {
    if (pressure(x,x+1i64,x+2i64,x+3i64,x+4i64,x+5i64,x+6i64,x+7i64,x+8i64,x+9i64,x+10i64,x+11i64,n)!=expected[at+5]) { return 5; }
    if (unproven(x as i32,n)!=expected[at]) { return 6; }
    if (wide_known_signed(x,n)!=expected[at+6] || wide_known_unsigned(x,n)!=expected[at+7]) { return 8; }
-   at+=8;
+   if (left_shift(x,n)!=expected[at+8] || unsigned_left(x,n)!=expected[at+9] || wide_left(x,n)!=expected[at+10]) { return 9; }
+   out=left_store(out,x,n);
+   if (out[0] as i64!=expected[at+8]) { return 10; }
+   if (converted((x as i32) as f64,n)!=expected[at]) { return 11; }
+   at+=11;
   }
  }
 `)
@@ -93,10 +103,10 @@ func narrowRightShiftProgram() string {
 	return src.String()
 }
 
-func TestSelfHostNarrowRightShift(t *testing.T) {
+func TestSelfHostNarrowShift(t *testing.T) {
 	cli := buildSelfHostCLI(t)
-	source := narrowRightShiftProgram()
-	for _, target := range []string{"x86-64-linux", "wasm32-wasi"} {
+	source := narrowShiftProgram()
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {
 			if stderr, code := cli.exitOf(t, source, target); code != 0 {
 				t.Fatalf("shift differs from Go reference: exit %d\n%s", code, stderr)
@@ -120,10 +130,10 @@ func TestSelfHostNarrowRightShift(t *testing.T) {
 
 }
 
-func TestSelfHostNarrowRightShiftShape(t *testing.T) {
+func TestSelfHostNarrowShiftShape(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "narrow_shifts.fern")
-	if err := os.WriteFile(src, []byte(narrowRightShiftProgram()), 0o644); err != nil {
+	if err := os.WriteFile(src, []byte(narrowShiftProgram()), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(cli.emit(t, src, "x86-64-linux"))
@@ -131,11 +141,14 @@ func TestSelfHostNarrowRightShiftShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, name := range []string{"signed_shift", "unsigned_shift", "byte_shift", "self_shift", "pressure"} {
+	for _, name := range []string{"signed_shift", "unsigned_shift", "byte_shift", "self_shift", "pressure", "converted", "left_shift", "unsigned_left", "left_store"} {
 		body := asmFuncBody(t, text, "__fn_"+name)
 		op := "sarxl"
 		if name == "unsigned_shift" {
 			op = "shrxl"
+		}
+		if strings.Contains(name, "left") {
+			op = "shlxl"
 		}
 		if !strings.Contains(body, op) || strings.Contains(body, "andl $31") {
 			t.Errorf("%s did not use narrow hardware count masking:\n%s", name, body)
@@ -149,11 +162,14 @@ func TestSelfHostNarrowRightShiftShape(t *testing.T) {
 	if !spilled {
 		t.Fatalf("pressure test does not exercise a spilled shift source:\n%s", pressureBody)
 	}
-	for _, name := range []string{"wide_signed", "wide_unsigned", "wide_known_signed", "wide_known_unsigned", "unproven"} {
+	for _, name := range []string{"wide_signed", "wide_unsigned", "wide_known_signed", "wide_known_unsigned", "wide_left", "unproven"} {
 		body := asmFuncBody(t, text, "__fn_"+name)
 		op := "sarxq"
 		if name == "wide_unsigned" || name == "wide_known_unsigned" {
 			op = "shrxq"
+		}
+		if name == "wide_left" {
+			op = "shlxq"
 		}
 		if !strings.Contains(body, op) {
 			t.Errorf("%s lost its full-width shift:\n%s", name, body)

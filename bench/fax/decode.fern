@@ -1,0 +1,60 @@
+// Decodes fax data with std/fax. `decode RUNS SCHEME COLUMNS FILE` prints
+// `ok`, the count of the rows, the count of the black pixels, and the least
+// time in nanoseconds of RUNS decodes. SCHEME is `g4`, `g3` or `g3_2d`.
+// scripts/bench-fax makes the files and runs libtiff on the same data.
+import "std/clock";
+import "std/fax";
+import "std/i32";
+import "std/option";
+
+function number_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+// The count of the 0 bits of `rows`. A row has `columns` pixels, and the
+// bits after them are 1.
+function black(rows: [u8]): i64 {
+  let n = 0i64;
+  for b in rows {
+    n += (8 - (b as i32).count_ones()) as i64;
+  }
+  return n;
+}
+
+function main(): i32 {
+  let a = args();
+  if (a.len() != 5) {
+    eprint("usage: decode RUNS SCHEME COLUMNS FILE");
+    return 2;
+  }
+  let Ok(data) = read_file_bytes(a[4]) else {
+    eprint("decode: cannot read " + a[4]);
+    return 1;
+  };
+  let scheme = if (a[2] == "g4") { fax.TwoD } else if (a[2] == "g3") { fax.OneD } else { fax.Mixed };
+  let o = fax.options(scheme, number_of(a[3]));
+  let least = 0i64;
+  let rows = 0;
+  let ink = 0i64;
+  for run in 0..number_of(a[1]) {
+    let start = clock.monotonic_nanos();
+    let d = fax.decode(data, o);
+    let spent = clock.monotonic_nanos() - start;
+    least = if (run == 0) { spent } else { least.min(spent) };
+    if (d.error.is_some()) {
+      eprint("decode: the data have an error");
+      return 1;
+    }
+    rows = d.rows;
+    ink = black(d.out);
+  }
+  print("ok " + rows.to_string() + " " + ink.to_string() + " " + least.to_string());
+  return 0;
+}

@@ -102,6 +102,27 @@ pub function minus_ones(n: i32): i32[] {
   return out;
 }
 
+// Items in groups by key: items[first[k]] to items[first[k + 1] - 1] for key k.
+pub struct Groups { first: i32[], items: i32[] }
+
+// Each items[i] in the group of keys[i], in order. Each key is below `n`.
+pub function grouped(keys: i32[], items: i32[], n: i32): Groups {
+  let first = __alloc_i32(n + 1);
+  for k in keys {
+    first = first.with(k + 1, first[k + 1] + 1);
+  }
+  for k in 0..n {
+    first = first.with(k + 1, first[k + 1] + first[k]);
+  }
+  let fill = first;
+  let out = __alloc_i32(items.len());
+  for i in 0..items.len() {
+    out = out.with(fill[keys[i]], items[i]);
+    fill = fill.with(keys[i], fill[keys[i]] + 1);
+  }
+  return Groups { first: first, items: out };
+}
+
 // `stack` with `v` at `sp`, for a stack whose depth is `sp`.
 pub function pushed(own stack: i32[], sp: i32, v: i32): i32[] {
   if (sp < stack.len()) {

@@ -74,6 +74,7 @@ import "core/error";
 import "std/rand";
 import "std/string";
 import "std/clock";
+import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -198,7 +199,7 @@ function format_chunk_body(body: string): (boolean, string) {
 }
 
 function formats_body(b: literate.Block): boolean {
-  return b.kind == literate.CHUNK || b.kind == literate.FILE;
+  return b.kind == literate.Chunk || b.kind == literate.File;
 }
 
 function format_literate(src: string): string {
@@ -3303,7 +3304,7 @@ function write_image_exec(out_path: string, image: u8[]): Result[void, IoError] 
     },
     Ok(_) => {}
   }
-  return chmod(out_path, 493);
+  return filemode.set(out_path, 493);
 }
 
 // The output is the image when the build made one, and the text otherwise.
@@ -5902,7 +5903,7 @@ function find_on_path(name: string): string {
         if (i == path.len() || path[i] == b':') {
           if (i > start) {
             let cand = slice_unchecked(path, start, i) + "/" + name;
-            if let Ok(_) = access(cand, 1) {
+            if let Ok(_) = filemode.check_access(cand, 1) {
               return cand;
             }
           }

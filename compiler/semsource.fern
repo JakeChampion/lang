@@ -50,12 +50,13 @@ import "./semreach";
 import "./flatten";
 import "./treeshake";
 import "./passing";
+import "core/cmp";
 import "std/envflag";
 import "std/string";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, dropped: boolean, idle: boolean }
+pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: boolean, idle: boolean }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -117,7 +118,7 @@ struct State {
   word_reads: WordRead[],
   tested: Tested[],
   range_proofs: boolean,
-  carried: Cell[CarriedMemo],
+  unions: Cell[UnionMemo],
   dyn_met: Cell[string[]],
   dyn_found: Cell[DynMemo],
 }
@@ -243,31 +244,18 @@ function leave(s: State, count: i32, scope: checker.Scope): State {
   return State { ...s, names: prefix_names(s.names, count), by_name: s.by_name.cut_to(s.names, count), vals: prefix(s.vals, count), scope: scope };
 }
 
-function merge_binding(s: State, envs: i32[][], at: i32): Value {
-  let first = envs[0][at];
-  let same = true;
-  let args: i32[] = [];
-  for env in envs {
-    if (env[at] != first) {
-      same = false;
-    }
-    args = args.append(env[at]);
-  }
-  if (same) {
-    return Value { s: s, id: first };
-  }
-  return define(s, ssa.PHI, args, 0, "", s.values[first]);
-}
-
 function merge_env(s: State, envs: i32[][], count: i32): State {
-  let vals: i32[] = [];
+  let vals = prefix(envs[0], count);
   for at in 0..count {
-    let merged = merge_binding(s, envs, at);
-    s = merged.s;
-    if (merged.id != envs[0][at]) {
-      s = note_binding(s, s.names[at], merged.id);
+    let first = envs[0][at];
+    for env in envs {
+      if (env[at] != first) {
+        let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
+        s = note_binding(phi.s, s.names[at], phi.id);
+        vals = vals.with(at, phi.id);
+        break;
+      }
     }
-    vals = vals.append(merged.id);
   }
   return State { ...s, vals: vals };
 }
@@ -809,6 +797,10 @@ function union_variants(s: State, name: string): string[] {
 }
 
 function union_layout(s: State, name: string): semrecords.EnumLayout {
+  return union_facts(s, name).layout;
+}
+
+function found_layout(s: State, name: string, held: CarriedStructs): semrecords.EnumLayout {
   let variants = union_variants(s, name);
   if (variants.len() == 0) {
     return builtin_union_layout(name);
@@ -825,7 +817,7 @@ function union_layout(s: State, name: string): semrecords.EnumLayout {
       plain += 1;
     }
   }
-  if (plain == 0 && carried(s, name).structs.len() == 0) {
+  if (plain == 0 && held.structs.names.len() == 0) {
     return semrecords.OwnVariants;
   }
   if (owned == 0 || plain == 0) {
@@ -841,24 +833,69 @@ function union_layout(s: State, name: string): semrecords.EnumLayout {
 // the value of a `dyn` type, or when a variant does not carry exactly one
 // struct of its own with no type parameters. A `drop` and a `dyn` value find
 // the type from the tag of the box, and such a union has no tag of its own.
-struct CarriedStructs { variants: string[], structs: string[] }
+struct CarriedStructs { variants: util.NameIndex, structs: util.NameIndex }
 
-// The carried structs of each union of the module that a body asked about.
-struct CarriedMemo { owners: util.NameIndex, rows: CarriedStructs[] }
+struct UnionFacts { carried: CarriedStructs, layout: semrecords.EnumLayout }
+
+// The names of the variants of a type that a value can have, and of those
+// that hold a `never` field.
+struct ArmNames { inhabited: util.NameIndex, absent: util.NameIndex }
+
+// The facts of each union of the module that a body asked about, by its name,
+// and the names of each matched type. `matched` has the name of the union of
+// each type.
+struct UnionMemo { owners: util.NameIndex, facts: UnionFacts[], matched: util.NameIndex, types: typeinfo.Type[], names: ArmNames[] }
+
+function union_facts(s: State, owner: string): UnionFacts {
+  let at = s.unions.get().owners.find(owner);
+  if (at >= 0) {
+    return s.unions.get().facts[at];
+  }
+  let held = carried_structs(s, owner);
+  let found = UnionFacts { carried: held, layout: found_layout(s, owner, held) };
+  let memo = s.unions.get();
+  s.unions.set(UnionMemo { ...memo, owners: util.grown(memo.owners, owner), facts: memo.facts.append(found) });
+  return found;
+}
 
 function carried(s: State, owner: string): CarriedStructs {
-  let memo = s.carried.get();
-  let at = memo.owners.find(owner);
-  if (at >= 0) {
-    return memo.rows[at];
+  return union_facts(s, owner).carried;
+}
+
+function arm_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): ArmNames {
+  if (layout == semrecords.BuiltinSum) {
+    return names_of(builtin_variants(whole));
   }
-  let c = carried_structs(s, owner);
-  s.carried.set(CarriedMemo { owners: util.grown(memo.owners, owner), rows: memo.rows.append(c) });
-  return c;
+  let owner = typeinfo.union_name(whole);
+  let kept = s.unions.get();
+  let at = kept.matched.chain(owner);
+  while (at >= 0) {
+    if (semtypes.equal(kept.types[at], whole)) {
+      return kept.names[at];
+    }
+    at = kept.matched.next[at];
+  }
+  let found = names_of(declared_layout(s, whole, layout));
+  let memo = s.unions.get();
+  s.unions.set(UnionMemo { ...memo, matched: util.grown(memo.matched, owner), types: memo.types.append(whole), names: memo.names.append(found) });
+  return found;
+}
+
+function names_of(variants: semrecords.Variant[]): ArmNames {
+  let inhabited: string[] = [];
+  let absent: string[] = [];
+  for v in variants {
+    if (semrecords.inhabited(v)) {
+      inhabited = inhabited.append(v.name);
+    } else {
+      absent = absent.append(v.name);
+    }
+  }
+  return ArmNames { inhabited: util.name_index(inhabited), absent: util.name_index(absent) };
 }
 
 function carried_structs(s: State, owner: string): CarriedStructs {
-  let none = CarriedStructs { variants: [], structs: [] };
+  let none = CarriedStructs { variants: util.name_index([]), structs: util.name_index([]) };
   let Some(sig) = checker.union_sig(s.scope, owner) else {
     return none;
   };
@@ -869,7 +906,7 @@ function carried_structs(s: State, owner: string): CarriedStructs {
     return none;
   }
   let variants = union_variants(s, owner);
-  let structs: string[] = [];
+  let structs = util.name_index([]);
   for v in variants {
     let Some(vs) = checker.variant_shape_sig(s.scope, v, owner) else {
       return none;
@@ -878,12 +915,12 @@ function carried_structs(s: State, owner: string): CarriedStructs {
       return none;
     }
     let member = carried_struct(s, vs.field_types[0]);
-    if (member == "" || util.has_str(structs, member)) {
+    if (member == "" || structs.has(member)) {
       return none;
     }
-    structs = structs.append(member);
+    structs = util.grown(structs, member);
   }
-  return CarriedStructs { variants: variants, structs: structs };
+  return CarriedStructs { variants: util.name_index(variants), structs: structs };
 }
 
 // The name of the record of `ty`, or "" when it is not a struct with no type
@@ -899,12 +936,12 @@ function carried_struct(s: State, ty: typeinfo.Type): string {
 
 // The member that stands for variant `name` of a union layout.
 function carried_name(c: CarriedStructs, name: string): string {
-  let at = util.index_of_str(c.variants, name);
-  return if (at >= 0) { c.structs[at] } else { name };
+  let at = c.variants.find(name);
+  return if (at >= 0) { c.structs.names[at] } else { name };
 }
 
 function member_shape_sig(s: State, c: CarriedStructs, name: string, owner: string): Option[checker.StructSig] {
-  if (util.has_str(c.structs, name)) {
+  if (c.structs.has(name)) {
     return checker.struct_sig(s.scope, name);
   }
   return checker.variant_shape_sig(s.scope, name, owner);
@@ -1576,7 +1613,7 @@ function variant(name: string, whole: typeinfo.Type, written: ast.Expr[], s: Sta
   name = literal_variant_name(s, whole, name);
   let layout = union_layout(s, typeinfo.union_name(whole));
   let c = carried(s, typeinfo.union_name(whole));
-  if (util.has_str(c.variants, name)) {
+  if (c.variants.has(name)) {
     return carried_literal(name, carried_name(c, name), whole, written, s);
   }
   if (layout != semrecords.OwnVariants && layout != semrecords.BuiltinSum) {
@@ -1646,7 +1683,7 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   let name = literal_variant_name(s, whole, sl.type_name);
   let layout = union_layout(s, typeinfo.union_name(whole));
   let c = carried(s, typeinfo.union_name(whole));
-  if (util.has_str(c.variants, name) && !sl.has_base) {
+  if (c.variants.has(name) && !sl.has_base) {
     return carried_literal(name, carried_name(c, name), whole, sl.field_values, s);
   }
   if (layout != semrecords.OwnVariants || sl.has_base || !semtypes.concrete(whole, false)) {
@@ -2567,7 +2604,7 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
 
 function try_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): boolean {
   return layout == semrecords.BuiltinSum || layout == semrecords.OwnVariants
-    || layout == semrecords.MemberStructs && carried(s, typeinfo.union_name(whole)).structs.len() > 0;
+    || layout == semrecords.MemberStructs && carried(s, typeinfo.union_name(whole)).structs.names.len() > 0;
 }
 
 function type_detail(t: typeinfo.Type): string {
@@ -4570,7 +4607,7 @@ function widen(v: Value, expected: typeinfo.Type): Value {
   }
   let layout = union_layout(s, owner);
   if (layout == semrecords.MemberStructs) {
-    if (!util.has_str(carried(s, owner).structs, member)) {
+    if (!carried(s, owner).structs.has(member)) {
       if let None = checker.variant_shape_sig(s.scope, member, owner) {
         return v;
       }
@@ -5376,17 +5413,7 @@ function scalar_arm(a: ast.MatchArm, scrut: i32, arms: Arms, entry: i32[], join:
 }
 
 function variant_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): string[] {
-  return inhabited_names(typed_variants(s, whole));
-}
-
-function inhabited_names(variants: semrecords.Variant[]): string[] {
-  let out: string[] = [];
-  for v in variants {
-    if (semrecords.inhabited(v)) {
-      out = out.append(v.name);
-    }
-  }
-  return out;
+  return arm_names(s, whole, layout).inhabited.names;
 }
 
 function arm_variant_name(a: ast.MatchArm, owner: string, c: CarriedStructs): string {
@@ -5399,26 +5426,31 @@ function arm_variant_name(a: ast.MatchArm, owner: string, c: CarriedStructs): st
   return "";
 }
 
-function total_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): boolean {
-  let declared = inhabited_names(variants);
-  if (declared.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard) {
+function all_named(named: boolean[]): boolean {
+  for yes in named {
+    if (!yes) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): boolean {
+  if (declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard) {
     return false;
   }
-  let named: string[] = [];
+  let named = __alloc_bool(declared.names.len());
   for a in m.arms {
     if (a.has_guard) {
       continue;
     }
-    let name = arm_variant_name(a, typeinfo.union_name(whole), c);
-    if (util.index_of_str(declared, name) < 0) {
+    let at = declared.find(arm_variant_name(a, typeinfo.union_name(whole), c));
+    if (at < 0 || named[at]) {
       return false;
     }
-    if (util.index_of_str(named, name) >= 0) {
-      return false;
-    }
-    named = named.append(name);
+    named = named.with(at, true);
   }
-  return named.len() == declared.len();
+  return all_named(named);
 }
 
 // A guard that tests only the literals of a payload. The parser folds a
@@ -5439,24 +5471,23 @@ function literal_guard(e: ast.Expr): boolean {
 // Each variant has an arm with no guard, or with a guard of payload
 // literals only, as Ok(true) and Ok(false) cover Ok together. The checker
 // proves such a match exhaustive, so no value falls past its last arm.
-function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): boolean {
-  let declared = inhabited_names(variants);
-  if (declared.len() == 0) {
+function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): boolean {
+  if (declared.names.len() == 0) {
     return false;
   }
-  let named: string[] = [];
+  let named = __alloc_bool(declared.names.len());
   for a in m.arms {
     if (a.alt_cont || a.has_guard && !literal_guard(a.guard)) {
       continue;
     }
     if let ast.PatVariant(pv) = a.pattern {
-      let name = carried_name(c, unqualified(pv, typeinfo.union_name(whole)).type_name);
-      if (util.index_of_str(declared, name) >= 0 && util.index_of_str(named, name) < 0) {
-        named = named.append(name);
+      let at = declared.find(carried_name(c, unqualified(pv, typeinfo.union_name(whole)).type_name));
+      if (at >= 0 && !named[at]) {
+        named = named.with(at, true);
       }
     }
   }
-  return named.len() == declared.len();
+  return all_named(named);
 }
 
 function match_stmt(m: ast.StmtMatch, s: State): State {
@@ -5535,15 +5566,15 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
   let whole = s.values[scrut];
   let owner = typeinfo.union_name(whole);
   let layout = union_layout(s, owner);
-  let variants = laid_variants(s, whole, layout);
+  let names = arm_names(s, whole, layout);
   let c = carried(s, owner);
-  m = inhabited_arms(m, whole, variants, c);
+  m = inhabited_arms(m, whole, names.absent, c);
   let scalar = scalar_match_type(whole);
   if (!supported_match_scrutinee(m, owner, layout, scalar)) {
     return no_chain(fail(s, "unsupported match scrutinee"));
   }
   let closes: i32 = -1;
-  if (total_match(m, whole, variants, c)) {
+  if (total_match(m, whole, names.inhabited, c)) {
     closes = m.arms.len() - 1;
   }
   if (ssasem.is_bool(whole) && scalar_boolean_total(m)) {
@@ -5560,7 +5591,7 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
     arms = match_arm(m.arms[i], scrut, owner, layout, arms, arms.s.vals, join, count, scope, i == closes, ty);
     i += 1;
   }
-  return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, variants, c) };
+  return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, names.inhabited, c) };
 }
 
 function scalar_boolean_total(m: ast.StmtMatch): boolean {
@@ -5579,14 +5610,8 @@ function scalar_boolean_total(m: ast.StmtMatch): boolean {
   return yes && no;
 }
 
-function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrecords.Variant[], c: CarriedStructs): ast.StmtMatch {
-  let absent: string[] = [];
-  for v in variants {
-    if (!semrecords.inhabited(v)) {
-      absent = absent.append(v.name);
-    }
-  }
-  if (absent.len() == 0) {
+function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, absent: util.NameIndex, c: CarriedStructs): ast.StmtMatch {
+  if (absent.names.len() == 0) {
     return m;
   }
   let arms: ast.MatchArm[] = [];
@@ -5595,7 +5620,7 @@ function inhabited_arms(m: ast.StmtMatch, whole: typeinfo.Type, variants: semrec
     if let ast.PatVariant(pv) = a.pattern {
       name = carried_name(c, unqualified(pv, typeinfo.union_name(whole)).type_name);
     }
-    if (util.index_of_str(absent, name) < 0) {
+    if (!absent.has(name)) {
       arms = arms.append(a);
     }
   }
@@ -5655,17 +5680,68 @@ function with_loop_at(s: State, at: i32, l: Loop): State {
   return State { ...s, loops: s.loops.with(at, l) };
 }
 
-function header_phis(s: State, count: i32): State {
-  for at in 0..count {
-    let entry = s.vals[at];
-    let name = s.names[at];
+// The bindings of a loop at its header. The phis of the header are, in order,
+// the bindings at the positions `at`.
+struct Header { at: i32[], vals: i32[] }
+
+// Each name that the statements of a loop can give a new value.
+function loop_writes(body: ast.Stmt[], own acc: string[]): string[] {
+  for st in body {
+    acc = astwalk.fold_stmt_nodes(st, acc, write_of, astwalk.keep_names, astwalk.descend_all);
+  }
+  return acc;
+}
+
+function write_of(st: ast.Stmt, own acc: string[]): string[] {
+  return astwalk.binders_of(st, astwalk.assign_target_of(st, acc));
+}
+
+// The positions of the visible bindings that `writes` names, in order.
+function written_at(s: State, count: i32, writes: string[]): i32[] {
+  let written = __alloc_bool(count);
+  for name in writes {
+    let i = s.by_name.find(s.names, name);
+    if (i >= 0) {
+      written = written.with(i, true);
+    }
+  }
+  let at: i32[] = [];
+  for i in 0..count {
+    if (written[i]) {
+      at = at.append(i);
+    }
+  }
+  return at;
+}
+
+function open_header(s: State, header: i32, pred: i32, at: i32[]): State {
+  s = open(s, header, [pred]);
+  for i in at {
+    let entry = s.vals[i];
+    let name = s.names[i];
     let phi = define(s, ssa.PHI, [entry], 0, "", s.values[entry]);
-    s = note_binding(State { ...phi.s, vals: phi.s.vals.with(at, phi.id) }, name, phi.id);
+    s = note_binding(State { ...phi.s, vals: phi.s.vals.with(i, phi.id) }, name, phi.id);
   }
   return s;
 }
 
-function complete_header(s: State, header: i32, exits: Exit[]): State {
+// Whether `env` changes only the bindings of `h` that have a phi.
+function kept_bindings(h: Header, env: i32[]): boolean {
+  let k = 0;
+  for i in 0..env.len() {
+    if (env[i] != h.vals[i]) {
+      while (k < h.at.len() && h.at[k] < i) {
+        k += 1;
+      }
+      if (k == h.at.len() || h.at[k] != i) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function complete_header(s: State, header: i32, h: Header, exits: Exit[]): State {
   let i = 0;
   while (i < s.blocks.len() && s.blocks[i].id != header) {
     i += 1;
@@ -5677,10 +5753,13 @@ function complete_header(s: State, header: i32, exits: Exit[]): State {
   let preds = b.preds;
   let insts = b.insts;
   for e in exits {
+    if (!kept_bindings(h, e.env)) {
+      return fail(s, "a loop changes a binding that has no phi");
+    }
     preds = preds.append(e.block);
-    for at in 0..e.env.len() {
-      let phi = insts[at];
-      insts = insts.with(at, ssa.SInst { ...phi, args: phi.args.append(e.env[at]) });
+    for k in 0..h.at.len() {
+      let phi = insts[k];
+      insts = insts.with(k, ssa.SInst { ...phi, args: phi.args.append(e.env[h.at[k]]) });
     }
   }
   return State { ...s, blocks: s.blocks.with(i, ssa.SBlock { ...b, preds: preds, insts: insts }) };
@@ -5695,7 +5774,9 @@ function iterate(w: ast.StmtWhile, s: State): State {
   let count = s.names.len();
   let scope = s.scope;
   s = terminate(s, ssa.t_br(header));
-  s = header_phis(open(s, header, [pred]), count);
+  let at_header = written_at(s, count, loop_writes(w.body, astwalk.fold_expr_nodes(w.cond, [], write_of, astwalk.keep_names, astwalk.descend_all)));
+  s = open_header(s, header, pred, at_header);
+  let h = Header { at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: w.label, header: header, next: header, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
   let c = cond(w.cond, s, body, exit_id);
   s = c.s;
@@ -5713,7 +5794,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   if (latch.live) {
     back = back.append(Exit { block: latch.end, env: latch.env });
   }
-  s = complete_header(s, header, back);
+  s = complete_header(s, header, h, back);
   let preds = c.no;
   let envs = c.no_envs;
   for e in l.breaks {
@@ -5780,7 +5861,9 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   let count = s.names.len();
   let scope = s.scope;
   s = terminate(s, ssa.t_br(header));
-  s = header_phis(open(s, header, [pred]), count);
+  let at_header = written_at(s, count, loop_writes(fo.body, ast.append_for_names([index_name()], fo)));
+  s = open_header(s, header, pred, at_header);
+  let h = Header { at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
 
   let at = lookup(s, index_name());
@@ -5824,7 +5907,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   }
   let l = current_loop(s);
   s = State { ...s, loops: prefix_loops(s.loops, s.loops.len() - 1) };
-  s = step_index(leave(s, count, scope), step_id, header, l.continues, count);
+  s = step_index(leave(s, count, scope), step_id, header, h, l.continues, count);
   let preds: i32[] = [cond_end];
   let envs: i32[][] = [held];
   for e in l.breaks {
@@ -5837,7 +5920,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
 
 // The body's last block steps the index, as a while loop's latch does. Only a
 // `continue` that targets the loop needs the step block.
-function step_index(s: State, step_id: i32, header: i32, continues: Exit[], count: i32): State {
+function step_index(s: State, step_id: i32, header: i32, h: Header, continues: Exit[], count: i32): State {
   if (continues.len() > 0) {
     let preds: i32[] = [];
     let envs: i32[][] = [];
@@ -5860,7 +5943,7 @@ function step_index(s: State, step_id: i32, header: i32, continues: Exit[], coun
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = terminate(s, ssa.t_br(header));
-  return complete_header(s, header, [back]);
+  return complete_header(s, header, h, [back]);
 }
 
 function bind_position(s: State, b: ast.DestrBind, id: i32, after: checker.Scope): State {
@@ -6434,15 +6517,15 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false };
 }
 
 // What a body takes from the options of the build and from the module.
 // plain has the receivers of each `drop`, and the enums that a `dyn` value can
 // hold, as far as the build knows. dyn_met gets each enum outside plain that a
-// body found in a `dyn` type. carried and dyn_found keep the answers of
+// body found in a `dyn` type. unions and dyn_found keep the answers of
 // searches that each body can ask.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, carried: Cell[CarriedMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
 
 function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[]): Layout {
   let finalized: string[] = [];
@@ -6452,8 +6535,8 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
     plain = plain.append(parser.receiver_base(row.receiver));
   }
   let none: string[] = [];
-  let carried = cell_new(CarriedMemo { owners: util.name_index(none), rows: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), carried: carried, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), concretes: [] }) };
+  let unions = cell_new(UnionMemo { owners: util.name_index(none), facts: [], matched: util.name_index(none), types: [], names: [] });
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -6529,7 +6612,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, carried: m.layout.carried, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
+    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
   };
 }
 
@@ -7034,7 +7117,7 @@ function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, out: Sche
       }
     }
   }
-  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants), checked: false };
+  let e = semrecords.Enum { ty: t, variants: variants, layout: layout, views: util.index_of_str(s.views, u.name) >= 0, nests_func: variants_nest_func(variants), names: semrecords.no_names() };
   return enum_members(e, s, with_new_enum(out, e));
 }
 
@@ -7195,7 +7278,9 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let exit_id = header + 2;
   s = State { ...s, next_block: exit_id + 1 };
   let count = s.names.len();
-  s = header_phis(open(terminate(s, ssa.t_br(header)), header, [pred]), count);
+  let at_header = written_at(s, count, [lent_index_name(), lent_array_name()]);
+  s = open_header(terminate(s, ssa.t_br(header)), header, pred, at_header);
+  let h = Header { at: at_header, vals: s.vals };
   let at = lookup(s, lent_index_name());
   let n = define(s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
   let test = define_binary(n.s, [at, n.id], 0, ast.OP_LT, typeinfo.t_bool());
@@ -7214,7 +7299,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let step = define_binary(one.s, [at, one.id], 0, ast.OP_ADD, typeinfo.t_i32());
   s = replace(replace(step.s, lent_index_name(), step.id), lent_array_name(), grown.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
-  s = complete_header(terminate(s, ssa.t_br(header)), header, [back]);
+  s = complete_header(terminate(s, ssa.t_br(header)), header, h, [back]);
   s = merge_env(open(s, exit_id, [cond_end]), [held], count);
   return Value { s: leave(s, before, scope), id: lookup(s, lent_array_name()) };
 }
@@ -7671,7 +7756,7 @@ function builtin_enum_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
       views = true;
     }
   }
-  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.BuiltinSum, views: views, nests_func: variants_nest_func(variants), checked: false });
+  return with_new_enum(out, semrecords.Enum { ty: t, variants: variants, layout: semrecords.BuiltinSum, views: views, nests_func: variants_nest_func(variants), names: semrecords.no_names() });
 }
 
 struct EnvContract { contract: ssasem.Contract, fn_ty: typeinfo.Type, vars: string[] }
@@ -7744,7 +7829,7 @@ function (ts: TypeSet) added_type(key: string, t: typeinfo.Type): TypeSet {
 
 function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, envs: EnvContract[]): Closed {
   let rows = ssasem.no_env_rows();
-  let drows = ssasem.no_env_rows();
+  let drows: ssasem.EnvRow[] = [];
   let requests: Request[] = [];
   let table = schemas(named, s, memo);
   let no_names: string[] = [];
@@ -7774,12 +7859,9 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     for id in first_dyn..reached.dyns.types.len() {
       let t = reached.dyns.types[id];
-      for c in dyn_concretes(t, s) {
-        if (drows.has(t, c)) {
-          continue;
-        }
-        drows = drows.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
-        named = named.append(c);
+      for row in dyn_rows(t, s) {
+        drows = drows.append(row);
+        named = named.append(row.env_ty);
         grown = true;
       }
     }
@@ -7788,7 +7870,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     table = schemas(named, s, table.memo);
   }
-  return Closed { rows: rows.rows, dyns: drows.rows, table: table, requests: requests };
+  return Closed { rows: rows.rows, dyns: drows, table: table, requests: requests };
 }
 
 struct Reach { fns: TypeSet, dyns: TypeSet }
@@ -7846,20 +7928,25 @@ function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
   return r;
 }
 
-// The concrete types of each `dyn` type that a body of the module met, by its
-// spelling.
-struct DynMemo { types: util.NameIndex, concretes: typeinfo.Type[][] }
+// The rows of each `dyn` type that a body of the module met, by its spelling.
+struct DynMemo { types: util.NameIndex, rows: ssasem.EnvRow[][] }
 
-function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
+// A row for each concrete type of the `dyn` type `t`.
+function dyn_rows(t: typeinfo.Type, s: State): ssasem.EnvRow[] {
   let key = typeinfo.spelling(t);
   let memo = s.dyn_found.get();
   let at = memo.types.find(key);
   if (at >= 0) {
-    return memo.concretes[at];
+    return memo.rows[at];
   }
-  let found = dyn_concretes_of(t, s);
-  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), concretes: memo.concretes.append(found) });
-  return found;
+  let found = ssasem.no_env_rows();
+  for c in dyn_concretes_of(t, s) {
+    if (!found.has(t, c)) {
+      found = found.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
+    }
+  }
+  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), rows: memo.rows.append(found.rows) });
+  return found.rows;
 }
 
 function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
@@ -7873,7 +7960,7 @@ function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
       out = out.append(typeinfo.TypeStruct(typeinfo.TypeStruct { name: n, args: [] }));
     } else if (union_layout(s, n) == semrecords.OwnVariants) {
       out = out.append(typeinfo.TypeUnion(typeinfo.TypeUnion { name: n, args: [] }));
-    } else if (carried(s, n).structs.len() > 0) {
+    } else if (carried(s, n).structs.names.len() > 0) {
       // The module is produced again, with a box for each variant of `n`.
       s.dyn_met.set(s.dyn_met.get().append(n));
     }
@@ -7891,7 +7978,7 @@ function note_dyn_enums(s: State): void {
     seen = reach_in(t, seen, false);
   }
   for t in seen.dyns.types {
-    let ignored = dyn_concretes(t, s);
+    let ignored = dyn_rows(t, s);
   }
 }
 
@@ -8154,7 +8241,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false }, memo: table.memo };
+  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo };
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -8409,25 +8496,22 @@ function reach_call(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 // of a type, as `Finder.make(a)`, gets its first argument as parameter 0.
 // A name that the body does not bind can be a type that a key does not
 // show, so such a call takes both readings.
-const CALL_METHOD: i32 = 0;
+@derive(cmp.Eq)
+enum FieldCall { MethodCall, StaticCall, EitherCall }
 
-const CALL_STATIC: i32 = 1;
-
-const CALL_EITHER: i32 = 2;
-
-function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): i32 {
+function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): FieldCall {
   if let ast.ExprIdent(id) = fa.obj {
     if (c.values.has(id.name)) {
-      return CALL_METHOD;
+      return MethodCall;
     }
     if (known.statics.has(id.name + "." + fa.field)) {
-      return CALL_STATIC;
+      return StaticCall;
     }
     if (known.static_names.has(fa.field)) {
-      return CALL_EITHER;
+      return EitherCall;
     }
   }
-  return CALL_METHOD;
+  return MethodCall;
 }
 
 // The parameters that the arguments in the positions `kept` can hold.
@@ -8438,14 +8522,14 @@ function reach_positions(call: ast.ExprCall, kept: i64, c: Carried, known: Hande
   let out: i64 = 0;
   if let ast.ExprFieldAccess(fa) = call.callee {
     let how = field_call(fa, c, known);
-    if (how == CALL_STATIC) {
+    if (how == StaticCall) {
       return reach_args(call.args, kept, c, known);
     }
     if ((kept & param_bit(0)) != 0) {
       out = reach(fa.obj, c, known);
     }
     for i in 0..call.args.len() {
-      let bits = if (how == CALL_EITHER) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
+      let bits = if (how == EitherCall) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
       if ((kept & bits) != 0) {
         out |= reach(call.args[i], c, known);
       }
@@ -8509,7 +8593,7 @@ function static_bits(fa: ast.ExprFieldAccess, known: Handers, keyed: i64[]): i64
 // A call of a field of a function type can keep each of its arguments.
 function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods: i64[], statics: i64[], keyed: i64[]): i64 {
   let how = field_call(fa, c, known);
-  if (how == CALL_STATIC) {
+  if (how == StaticCall) {
     return static_bits(fa, known, keyed);
   }
   if (known.closure_fields.has(fa.field) && !known.method_names.has(fa.field)) {
@@ -8521,7 +8605,7 @@ function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods
     out = methods[mat];
   }
   let sat = known.static_names.find(fa.field);
-  if (how == CALL_EITHER && sat >= 0) {
+  if (how == EitherCall && sat >= 0) {
     out |= statics[sat];
   }
   return out;
@@ -9786,6 +9870,10 @@ function with_params(held: i32[], more: i32[]): i32[] {
   return held;
 }
 
+// The `view_escape` of a body that stores a view in a variable that outlives
+// the storage of the view. `view_store` has the position.
+const VIEW_STORED: i32 = 3;
+
 function anchor_module(all: Produced[], names: string[], verify: boolean): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -9831,9 +9919,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
       let source = ssasem.result_anchor(p.func, anchors, names);
       p = Produced { ...refuse("view result escapes its source"), key: p.key, view_escape: source.escape_kind };
     }
-    if (verify && p.ok && !p.template) {
+    if (p.ok && !p.template) {
       p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
       let plan = ssasem.merge_copies(p.func);
+      if (!verify && plan.lent < 0) {
+        out = out.append(p);
+        continue;
+      }
       if (plan.why != "") {
         p = Produced { ...refuse(plan.why), key: p.key };
       } else {
@@ -9845,7 +9937,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
         }
         let analysis = ssasem.analyze(p.func);
         if (!analysis.ok) {
-          p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key };
+          let why = "produced graph fails semantic verification: " + analysis.why;
+          if (plan.lent >= 0) {
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
+            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
+          } else {
+            p = Produced { ...refuse(why), key: p.key };
+          }
         } else {
           p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
@@ -10480,8 +10578,22 @@ pub function build_module_with(mod: parser.Module, opts: BuildOpts): Built {
   return produce_module(mod, true, opts);
 }
 
+function stores_view(all: Produced[]): boolean {
+  for p in all {
+    if (p.view_escape == VIEW_STORED) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function check_views(mod: parser.Module): util.Diag[] {
-  return view_escape_diags(mod, produce_module(mod, false, plain_build()));
+  let built = produce_module(mod, false, plain_build());
+  if (stores_view(built.decls) || stores_view(built.instances)) {
+    // Only a build with debug lines has the position of the store.
+    built = produce_module(mod, false, BuildOpts { ...plain_build(), debug_lines: true });
+  }
+  return view_escape_diags(mod, built);
 }
 
 function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
@@ -10586,6 +10698,7 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     if (opts.passes.range_proofs) {
       all = sign_tested_reads(all);
     }
+    all = forwarded_reads(all);
     let flat = flat_arrays(all, names, table, opts.passes);
     all = flat.all;
     table = flat.table;
@@ -10649,10 +10762,12 @@ function laid_records(records: semrecords.Records, laid: semrecords.Record[]): s
 
 pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
   let kinds: i32[] = [];
+  let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
     kinds = kinds.append(built.decls[i].view_escape);
+    stored = stored.append(built.decls[i].view_store);
     names = names.append(parser.decl_key(mod.funcs[i]));
     i += 1;
   }
@@ -10661,11 +10776,12 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
     let at = decl_index.find(p.key);
     if (p.view_escape > 0 && at >= 0 && kinds[at] == 0) {
       kinds = kinds.with(at, p.view_escape);
+      stored = stored.with(at, p.view_store);
     }
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if (kinds[i] > 0) {
+    if (kinds[i] > 0 && kinds[i] != VIEW_STORED) {
       let code = "E063";
       if (kinds[i] == 2) {
         code = "E065";
@@ -10688,6 +10804,30 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
         });
       }
     }
+  }
+  let reported = util.name_index([]);
+  for i in 0..kinds.len() {
+    if (kinds[i] != VIEW_STORED) {
+      continue;
+    }
+    let fd = mod.funcs[i];
+    let at = stored[i];
+    if (at.line <= 0) {
+      at = sourcepos.SourcePos { line: fd.line, col: util.i32_to_string(fd.col), scope: 0 };
+    }
+    let key = util.i32_to_string(at.line) + ":" + at.col;
+    if (reported.has(key)) {
+      continue;
+    }
+    reported = reported.added(key);
+    out = out.append(util.Diag {
+      length: 0,
+      related: [],
+      code: "E063",
+      message: "a `[T]` slice is stored in a variable that outlives the block of its storage: store an owned array (`T[]`), or declare the storage in the block of the variable",
+      line: at.line, col: util.digits_to_i32(at.col),
+      fix: None,
+    });
   }
   return out;
 }
@@ -10883,6 +11023,22 @@ function sign_tested_reads(all: Produced[]): Produced[] {
       let r = ssabounds.sign_tested_reads(p.func);
       if (r.changed && optbisect.allowed_by(sw, "sign-test", p.func.graph.name)) {
         p = Produced { ...p, func: r.func, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
+function forwarded_reads(all: Produced[]): Produced[] {
+  let out: Produced[] = [];
+  let sw = optbisect.switches();
+  for old in all {
+    let p = old;
+    if (p.ok && !p.template && !p.bodyless) {
+      let r = semhoist.forward(p.func);
+      if (r.moved > 0 && optbisect.allowed_by(sw, "forward", p.func.graph.name)) {
+        p = Produced { ...p, func: r.f, analysis: None };
       }
     }
     out = out.append(p);

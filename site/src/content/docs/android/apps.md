@@ -33,7 +33,7 @@ phones and on x86-64 emulators.
 | Shooter | A game: a ship shoots waves of foes, with drops for its gun, shields, bombs, a chain multiplier and a boss | [`fern-shooter.apk`][shooter] | [`shooter`][shooter-src] |
 | GB | An emulator of the Game Boy, Game Boy Color and Game Boy Advance consoles: it runs a ROM file that the person chose, with sound, a pad and buttons for the fingers, and the files of cartridges with a battery | [`fern-gb.apk`][gb] | [`gb`][gb-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
-| Read | A reader of EPUB books: pages with justified text and hyphens, the table of contents, and text of 8 sizes | [`fern-read.apk`][read] | [`read`][read-src] |
+| Read | A reader of EPUB books and PDF files: pages with justified text and hyphens, the pages of a PDF file, the table of contents, and 8 sizes | [`fern-read.apk`][read] | [`read`][read-src] |
 | Ask | A language model that runs on the phone and can search the web. The app downloads the 1.5 GB model | [`fern-ask.apk`][ask] | [`ask`][ask-src] |
 | Dictate | A keyboard with voice-to-text on the phone. It is not complete | [`fern-dictate.apk`][dictate] | [`dictate`][dictate-src] |
 | Walkie | A walkie-talkie on the LAN | [`fern-walkie.apk`][walkie] | [`walkie`][walkie-src] |

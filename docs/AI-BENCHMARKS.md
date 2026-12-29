@@ -274,8 +274,8 @@ reading. It has one run of each with Qwen3-4B Q4_0.
 
 A OnePlus Open wrote an answer of 480 tokens with an earlier build, on
 the same day. The first token came after 127.5 s, the speed was 5.5
-tokens for each second, and the peak was 4,077 MB. The peak agrees with
-Qwen3-4B, but the figures do not have the name of the model.
+tokens for each second, and the peak was 4,077 MB. The model was Qwen3-4B:
+the file of Qwen3-1.7B and a cache of 4,096 tokens are 2,646 MB.
 
 The reading before the question with Qwen3-0.6B took 19.7 s. The worker reads 16 tokens
 of a prompt together. This table has the time of the full prompt for
@@ -598,6 +598,15 @@ questions. The first is the commit `d74c2f53`. The second is the commit
 
 The worker has the weights and the cache. Each figure is
 one run, from a picture of the page.
+
+Four answers of Qwen3-4B with Q4_0 weights on 2026-12-28, on the same
+phone, had 480 to 553 tokens. The speed was 5.1 to 5.8 tokens for each
+second. The target of #21367 was 6.
+
+For each token, the model reads all its weights, which are 2,376 MB. At 5.5 tokens for each second, the phone
+reads 13 GB for each second. The arm64 computer in the table of all
+models reads 26 GB for each second with this model. Thus the speed of the
+memory is probably the limit, but no measurement on the phone shows it.
 
 ### The speech models on a phone
 

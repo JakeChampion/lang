@@ -196,6 +196,21 @@ var unwrittenReads = []unwrittenCase{
 	{"index", "__store_u8(p, 7)", "__load_u8(p + ((p & 1) + 40))", ""},
 	{"vector", "__store_u8(p + 24, 7)", "__i64x2_lane(__i64x2_load_ptr(p + 16), 0)", ""},
 	{"compare", "__store_u8(p, 7)", "if (__load_i64(p + 40) > ((p & 1) as i64)) { 1 } else { 0 }", ""},
+	{"copy", "__memcpy(q, p, 64)", "__load_u8(q + 40)", ""},
+	{"copy-of-a-copy", "let r: usize = __alloc(64); __memcpy(r, p, 64); __memcpy(q, r, 64); __free(r, 64)", "__load_u8(q + 63)", ""},
+	{"copy-to-a-half-word", "__memcpy(q + 4, p, 40)", "__load_u8(q + 24)", ""},
+	{"copy-of-a-part", "__memset(p, 1, 40); __memcpy(q, p, 64)", "__load_u8(q + 40)", ""},
+	{"copied-around-the-written-part", "__memset(p, 1, 40); __memcpy(q, p, 64)", "__load_u8(q + 39)", "1"},
+	{"copy-of-less-than-a-word", "__memcpy(q + 1, p, 6)", "__load_u8(q + 1)", "206"},
+	{"array", "let a: u8[] = __alloc_u8_uninit(64)", "a[(p & 1) as i32 + 40]", ""},
+	{"array-constant-index", "let a: u8[] = __alloc_u8_uninit(64)", "a[40]", ""},
+	{"array-last-element", "let a: u8[] = __alloc_u8_uninit(61)", "a[60]", ""},
+	{"array-raw-read", "let a: u8[] = __alloc_u8_uninit(64)", "__load_u8(a as usize + 48) + a.len()", ""},
+	{"array-from-a-copy", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64)", "a[(p & 1) as i32 + 5]", ""},
+	{"written-array", "let a: u8[] = __alloc_u8_uninit(64); a = a.with((p & 1) as i32 + 40, 9u8)", "a[(p & 1) as i32 + 40]", "9"},
+	{"written-array-with-the-pattern", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64); a = a.with((p & 1) as i32 + 5, 9146242183059077838i64)", "a[(p & 1) as i32 + 5]", "9146242183059077838"},
+	{"vector-element", "let a: u8[] = __alloc_u8_uninit(64)", "__u8x16_lane(__u8x16_load(a, 40), 0)", ""},
+	{"element-written-by-vector", "let a: u8[] = __u8x16_with(__alloc_u8_uninit(64), 32, __u8x16_splat(9u8))", "a[40]", "9"},
 	{"written-u8", "__store_u8(p + 40, 7)", "__load_u8(p + 40)", "7"},
 	{"written-i64", "__store_i64(p + 40, 7)", "__load_i64(p + 40)", "7"},
 	{"written-by-memset", "__memset(p, 0, 48)", "__load_i64(p + 40)", "0"},
@@ -210,6 +225,29 @@ var unwrittenAtomics = []unwrittenCase{
 	{"atomic", "__store_u8(p, 7)", "__atomic_load_acquire(p + 40)", ""},
 	{"written-by-atomic", "__atomic_store_release(p + 40, 5i64)", "__atomic_load_acquire(p + 40)", "5"},
 }
+
+// A read of an element of an array after the release of the array.
+const releasedElementSrc = `@noinline
+function release(at: usize): void {
+  unsafe {
+    __fern_rc_dec(at);
+  }
+}
+
+function main(): i32 {
+  let k = args().len();
+  let a: ELEM[] = [];
+  for i in 0..16 {
+    a = a.append(i as ELEM);
+  }
+  unsafe {
+    release(a as usize);
+  }
+  let n = a[INDEX] as i32;
+  print(n.to_string());
+  return 0;
+}
+`
 
 // Each block is written and released, and the quarantine evicts it. The read
 // after the loop is of a block that is used again and that nothing wrote.
@@ -747,6 +785,69 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
 						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
 					}
+				}
+			})
+			t.Run("element-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, elem := range []string{"u8", "i16", "i32", "i64", "f64"} {
+					for _, index := range []string{"9", "k + 9"} {
+						src := strings.NewReplacer("ELEM", elem, "INDEX", index).Replace(releasedElementSrc)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Errorf("%s[%s]: exit %d, want 124 with the report and no output\n%s%s", elem, index, r.code, r.stdout, r.stderr)
+						}
+					}
+				}
+			})
+			t.Run("array-vector-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, index := range []string{"0", "k - 1"} {
+					src := strings.NewReplacer("ELEM", "u8", "a[INDEX]", "__u8x16_lane(__u8x16_load(a, "+index+"), 9)").Replace(releasedElementSrc)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+						t.Errorf("[%s]: exit %d, want 124 with the report and no output\n%s%s", index, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("live-array-out-of-range", func(t *testing.T) {
+				live := strings.Replace(releasedElementSrc, "    release(a as usize);\n", "", 1)
+				for _, read := range []string{"a[k + 15]", "a[k - 2]", "__u8x16_lane(__u8x16_load(a, k), 0)"} {
+					src := strings.NewReplacer("ELEM", "u8", "a[INDEX]", read).Replace(live)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 134 || !strings.Contains(r.stderr, "fern: array index out of range") || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Errorf("%s: exit %d, want 134 with the bounds report\n%s%s", read, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("assembly-labels-are-unique", func(t *testing.T) {
+				dir := t.TempDir()
+				path, out := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.s")
+				src := strings.NewReplacer("ELEM", "u8", "INDEX", "k + 9] + a[k + 8").Replace(releasedElementSrc)
+				if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				cmd := runX86_64Bin(cli.runner, cli.bin, "-sanitize", "-emit", "asm", "-target", target, "-o", out, path, cli.stdlib)
+				cmd.Env = childEnv()
+				if msg, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("self-host CLI: %v\n%s", err, msg)
+				}
+				text, err := os.ReadFile(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]bool{}
+				for _, line := range strings.Split(string(text), "\n") {
+					label, ok := strings.CutSuffix(line, ":")
+					if !ok || label == "" || strings.ContainsAny(label, " \t\"") || label[0] >= '0' && label[0] <= '9' {
+						continue
+					}
+					if seen[label] {
+						t.Errorf("the label %s has more than one definition", label)
+					}
+					seen[label] = true
+				}
+				if len(seen) == 0 {
+					t.Error("the output has no labels")
 				}
 			})
 			t.Run("uninitialized-read", func(t *testing.T) {

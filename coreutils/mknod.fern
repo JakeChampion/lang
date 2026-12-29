@@ -1,4 +1,5 @@
 import "std/array";
+import "std/filemode";
 import "std/u64";
 import "./lib/gnu";
 import "./lib/mode";
@@ -93,8 +94,7 @@ function scan_options(): (Scan, string[]) {
 function compile_mode(text: string): i32 {
   match (mode.compile(text)) {
     Some(c) => {
-      let mask = umask(0);
-      umask(mask);
+      let mask = filemode.mask();
       let a = c.adjust(438, false, mask);
       if ((a.mode & mode.complement(mode.s_irwxugo())) != 0) {
         gnu.error("mode must specify only file permission bits");
@@ -211,7 +211,7 @@ function make(name: string, whole: i32, major: i32, minor: i32): void {
 }
 
 function set_mode(name: string, perm: i32): void {
-  match (chmod(name, perm)) {
+  match (filemode.set(name, perm)) {
     Ok(_) => {},
     Err(e) => {
       gnu.error("cannot set permissions of " + gnu.quotea(name) + ": " + gnu.io_error_text(e));

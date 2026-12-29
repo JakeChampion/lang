@@ -257,26 +257,6 @@ function ir_bin_asm(tag: i32, width: i32, d: string, r: string, t: string): stri
   if (tag == ir.K_XOR) {
     return "    eor " + d + ", " + d + ", " + r + "\n";
   }
-  if (width == 64) {
-    if (tag == ir.K_SHL) {
-      return "    lsl " + d + ", " + d + ", " + r + "\n";
-    }
-    if (tag == ir.K_SHR_S) {
-      return "    asr " + d + ", " + d + ", " + r + "\n";
-    }
-    if (tag == ir.K_SHR_U) {
-      return "    lsr " + d + ", " + d + ", " + r + "\n";
-    }
-  }
-  if (tag == ir.K_SHL) {
-    return "    and " + r + ", " + r + ", #31\n    lsl " + d + ", " + d + ", " + r + "\n";
-  }
-  if (tag == ir.K_SHR_S) {
-    return "    and " + r + ", " + r + ", #31\n    asr " + d + ", " + d + ", " + r + "\n";
-  }
-  if (tag == ir.K_SHR_U) {
-    return "    and " + r + ", " + r + ", #31\n    lsr " + d + ", " + d + ", " + r + "\n";
-  }
   if (tag == ir.K_EQ) {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", eq\n";
   }
@@ -1896,11 +1876,13 @@ function ssa_word_masks(f: ssa.SFunc, r: irtables.Lowered): i32[] {
   return masks;
 }
 
-struct ColdSaves { by_pos: i32[], by_val: i32[], any: boolean }
+// The registers that each cold call saves, and the words of the frame for the
+// largest set: a word for an integer and two for a float.
+struct ColdSaves { by_pos: i64[], by_val: i64[], words: i32 }
 
 function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
-  let by_pos = __alloc_i32(alloc.cold.len());
-  let by_val = __alloc_i32(f.nvals);
+  let by_pos = __alloc_i64(alloc.cold.len());
+  let by_val = __alloc_i64(f.nvals);
   let at: i32[] = [];
   let results: i32[] = [];
   let pos = 0;
@@ -1914,32 +1896,34 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
     }
     pos += 1;
   }
-  let live = ssa.live_masks(alloc, ssa_nregs(), at, results);
-  let any = false;
+  let live = ssa.live_masks(alloc, ssa.Changes { caller: ssa.register_range(0, ssa_nregs()) | ssa.register_range(ssa_fbase(), ssa_fbase() + ssa_nfregs()), saved: ssa.register_range(ssa_fbase() + ssa_nfregs(), ssa_fbase() + ssa_nfregs() + ssa_nfsaved()), lanes: ssa.lane_values(f) }, at, results);
+  let words = 0;
   for j in 0..at.len() {
-    let mask = live[j] - (live[j] & COLD_CLOBBERS);
-    any = any || mask != 0;
+    let mask = live[j] & ~(COLD_CLOBBERS as i64);
+    if (mask != 0i64) {
+      words = words.max(COLD_SLOTS + 2 * __popcount64((mask >> ssa_fbase() as i64) as u64));
+    }
     if (alloc.cold[at[j]] == ssa.COLD_SLOW) {
       by_val = by_val.with(results[j], mask);
     } else {
       by_pos = by_pos.with(at[j], mask);
     }
   }
-  return ColdSaves { by_pos: by_pos, by_val: by_val, any: any };
+  return ColdSaves { by_pos: by_pos, by_val: by_val, words: words };
 }
 
-function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i32 {
+function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i64 {
   if (ins.result < 0 || ins.result >= fr.cold.by_val.len()) {
-    return 0;
+    return 0i64;
   }
   return fr.cold.by_val[ins.result];
 }
 
-function ssa_cold_save(s: asmcore.EmitState, mask: i32, base: i32, load: boolean): asmcore.EmitState {
+function ssa_cold_save(s: asmcore.EmitState, mask: i64, base: i32, load: boolean): asmcore.EmitState {
   let k = 0;
   let j = 0;
   while (k < ssa_nregs()) {
-    if ((mask & 1 << k) != 0) {
+    if ((mask & 1i64 << k as i64) != 0i64) {
       if (load) {
         s = ssa_fr_ldr(s, ssa_caller_reg(k), ssa_slot_off(base + j), 0);
       } else {
@@ -1948,6 +1932,13 @@ function ssa_cold_save(s: asmcore.EmitState, mask: i32, base: i32, load: boolean
       j += 1;
     }
     k += 1;
+  }
+  j = COLD_SLOTS;
+  for d in ssa_fbase()..ssa_fbase() + ssa_nfregs() + ssa_nfsaved() {
+    if ((mask & 1i64 << d as i64) != 0i64) {
+      s = ssa_fr_q(s, load, ssa_vq(ssa_freg(d)), ssa_slot_off(base + j), 0);
+      j += 2;
+    }
   }
   return s;
 }
@@ -1958,7 +1949,7 @@ function ssa_bl_saving(s: asmcore.EmitState, name: string, saves: SlowSaves): as
   return ssa_cold_save(s, saves.mask, saves.base, true);
 }
 
-struct SlowSaves { mask: i32, base: i32 }
+struct SlowSaves { mask: i64, base: i32 }
 
 function ssa_b(s: asmcore.EmitState, l: asmcore.Lab): asmcore.EmitState {
   if (s.records()) {
@@ -2082,6 +2073,20 @@ function ssa_rhs_scratch(reg_of: i32[], v: i32, s: asmcore.EmitState): string {
     return "x4";
   }
   return "x5";
+}
+
+// A 32-bit shift by a register count, in `d`. `mode` is that of
+// `ssa.narrow_shifts`.
+function ssa_shift32(ins: ssa.SInst, reg_of: i32[], mode: i32, d: string, s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_read(reg_of, ins.args[0], "x4", s);
+  s = ssa_read(reg_of, ins.args[1], "x5", s);
+  let a = ssa_src(reg_of, ins.args[0], "x4");
+  let n = ssa_src(reg_of, ins.args[1], "x5");
+  if (mode == 0) {
+    return s.write("    and w5, " + ssa_wreg(n) + ", #31\n" + ssa_bin3_asm(ins.ir_kind, d, a, "x5"));
+  }
+  s = s.write(ssa_bin3_asm(ins.ir_kind, ssa_wreg(d), ssa_wreg(a), ssa_wreg(n)));
+  return if (mode == 1) { s.write("    sxtw " + d + ", " + ssa_wreg(d) + "\n") } else { s };
 }
 
 function ssa_bin_in_place(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
@@ -2741,11 +2746,14 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if (b == ir.K_VPACK) {
     s = ssa_fread(reg_of, ins.args[0], "d1", s);
     s = ssa_fread(reg_of, ins.args[1], "d2", s);
-    let a = slice_unchecked(ssa_fsrc(reg_of, ins.args[0], "d1"), 1, ssa_fsrc(reg_of, ins.args[0], "d1").len());
-    let b = slice_unchecked(ssa_fsrc(reg_of, ins.args[1], "d2"), 1, ssa_fsrc(reg_of, ins.args[1], "d2").len());
-    s = s.write("    fcvtn v0.2s, v" + a + ".2d\n    fcvtn2 v0.4s, v" + b + ".2d\n");
+    let a = ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), 64);
+    let b = ssa_fsrc(reg_of, ins.args[1], "d2");
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    mov v" + slice_unchecked(d, 1, d.len()) + ".16b, v0.16b\n");
+    let to = if (b == d) { "v0" } else { "v" + slice_unchecked(d, 1, d.len()) };
+    s = s.write("    fcvtn " + to + ".2s, " + a + "\n    fcvtn2 " + to + ".4s, " + ssa_varr(b, 64) + "\n");
+    if (b == d) {
+      s = s.write("    mov " + ssa_vbytes(d) + ", v0.16b\n");
+    }
     return ssa_fput(reg_of, ins.result, d, s);
   }
   if (b == ir.K_VSPLAT) {
@@ -2849,9 +2857,15 @@ function ssa_vextract(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let v = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
   if (ins.imm == 32) {
-    s = s.write("    umov w16, " + ssa_vq_lane(v, 32, lane) + "\n    fmov s0, w16\n    fcvt " + d + ", s0\n");
-  } else {
-    s = s.write("    umov x16, " + ssa_vq_lane(v, 64, lane) + "\n    fmov " + d + ", x16\n");
+    if (lane > 0) {
+      s = s.write("    mov s0, " + ssa_vq_lane(v, 32, lane) + "\n");
+      v = "d0";
+    }
+    s = s.write("    fcvt " + d + ", " + ssa_sreg(v) + "\n");
+  } else if (lane > 0) {
+    s = s.write("    mov " + d + ", " + ssa_vq_lane(v, 64, lane) + "\n");
+  } else if (v != d) {
+    s = s.write("    fmov " + d + ", " + v + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -2863,19 +2877,21 @@ function ssa_vreplace(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let v = ssa_fsrc(reg_of, ins.args[0], "d1");
   let x = ssa_fsrc(reg_of, ins.args[1], "d2");
   let d = ssa_fdst(reg_of, ins.result);
-  let width = 64;
-  let g = "x16";
+  if (ins.imm == 64 && lane == 1) {
+    s = s.write("    zip1 " + ssa_varr(d, 64) + ", " + ssa_varr(v, 64) + ", " + ssa_varr(x, 64) + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   if (ins.imm == 32) {
-    width = 32;
-    g = "w16";
-    s = s.write("    fcvt s0, " + x + "\n    fmov w16, s0\n");
-  } else {
-    s = s.write("    fmov x16, " + x + "\n");
+    s = s.write("    fcvt s2, " + x + "\n");
+    x = "d2";
+  } else if (x == d && v != d) {
+    s = s.write("    fmov d2, " + x + "\n");
+    x = "d2";
   }
   if (v != d) {
     s = s.write("    mov " + ssa_vbytes(d) + ", " + ssa_vbytes(v) + "\n");
   }
-  s = s.write("    ins " + ssa_vq_lane(d, width, lane) + ", " + g + "\n");
+  s = s.write("    ins " + ssa_vq_lane(d, ins.imm, lane) + ", " + ssa_vq_lane(x, ins.imm, 0) + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
@@ -2996,7 +3012,7 @@ function ssa_lane_memory(ins: ssa.SInst, reg_of: i32[], b: i32, s: asmcore.EmitS
 function ssa_vload(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   let d = ssa_fdst(reg_of, ins.result);
-  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "x4"), if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
+  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "x4"), 0, if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
   if (ins.ir_kind == ir.K_VLOAD_F32) {
     s = s.write("    ldr d1, [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n    fcvtl v0.2d, v1.2s\n    mov " + ssa_vbytes(d) + ", v0.16b\n");
   } else {
@@ -3011,7 +3027,7 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   }
   s = ssa_read(reg_of, ins.args[0], "x4", s);
   s = ssa_fread(reg_of, ins.args[1], "d1", s);
-  s = san_span(s, "wr", ssa_src(reg_of, ins.args[0], "x4"), 16);
+  s = san_span(s, "wr", ssa_src(reg_of, ins.args[0], "x4"), 0, 16);
   return s.write("    str " + ssa_vq(ssa_fsrc(reg_of, ins.args[1], "d1")) + ", [" + ssa_src(reg_of, ins.args[0], "x4") + "]\n");
 }
 
@@ -3020,6 +3036,7 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   s = ssa_load(reg_of, ins.args[0], a, s);
   if (ssa.lane_shared(ins.str)) {
     let d = ssa_fdst(reg_of, ins.result);
+    s = san_span(s, "rd", a, 8 + ssa.lane_distance(ins.str), 16);
     s = s.write("    ldr " + ssa_vq(d) + ", [" + a + ", #" + util.i32_to_string(8 + ssa.lane_distance(ins.str)) + "]\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
@@ -3032,11 +3049,12 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
       // The subtract borrows for an index above the length, and a negative
       // index is above each length.
       s = s.write("    subs x16, x6, " + b + "\n");
-      s = ssa_trap_guard(s, CC_HS, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_HS, a), CC_HS, "__fern_oob_abort");
       s = s.write("    cmp x16, #16\n");
-      s = ssa_trap_guard(s, CC_HS, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_HS, a), CC_HS, "__fern_oob_abort");
     }
     s = s.write("    add x17, " + a + ", " + b + "\n");
+    s = san_span(s, if (set) { "wr" } else { "rd" }, "x17", 8, 16);
     if (set) {
       s = ssa_fread(reg_of, ins.args[2], "d1", s);
       return s.write("    str " + ssa_vq(ssa_fsrc(reg_of, ins.args[2], "d1")) + ", [x17, #8]\n");
@@ -3049,12 +3067,13 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
     s = s.need("heap");
     s = ssa_ldst0(s, true, "x6", a);
     s = ssa_cmp_rr(s, b, "x6");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
     s = s.write("    add x16, " + b + ", #" + util.i32_to_string(128 / ins.imm - 1) + "\n");
     s = ssa_cmp_rr(s, "x16", "x6");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
   }
   s = s.write("    add x17, " + a + ", " + b + ", lsl #" + util.i32_to_string(if (ins.imm == 64) { 3 } else { 2 }) + "\n");
+  s = san_span(s, if (set) { "wr" } else { "rd" }, "x17", 8, 16);
   if (set) {
     s = ssa_fread(reg_of, ins.args[2], "d1", s);
     return s.write("    str " + ssa_vq(ssa_fsrc(reg_of, ins.args[2], "d1")) + ", [x17, #8]\n");
@@ -3388,8 +3407,8 @@ function ssa_back_copy(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSav
 }
 
 // An instruction whose caller registers are saved around its call.
-function ssa_saved_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, around: i32, own s: asmcore.EmitState): asmcore.EmitState {
-  if (around != 0 && (asmcore.ssa_inline_rc_dec(blk.insts[ii], s) || ssa_box_release(blk.insts[ii], s))) {
+function ssa_saved_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, around: i64, own s: asmcore.EmitState): asmcore.EmitState {
+  if (around != 0i64 && (asmcore.ssa_inline_rc_dec(blk.insts[ii], s) || ssa_box_release(blk.insts[ii], s))) {
     return ssa_rc_dec(blk.insts[ii], reg_of, lp, around, fr.cold_base, asmcore.ssa_x0_forget(s));
   }
   s = ssa_cold_save(s, around, fr.cold_base, false);
@@ -3403,7 +3422,7 @@ function ssa_box_release(ins: ssa.SInst, s: asmcore.EmitState): boolean {
   return ssa.inline_release(ins) && ins.imm == 7 && !s.rc_free_debug && !s.size;
 }
 
-function ssa_rc_dec(ins: ssa.SInst, reg_of: i32[], lp: string, around: i32, base: i32, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_rc_dec(ins: ssa.SInst, reg_of: i32[], lp: string, around: i64, base: i32, s: asmcore.EmitState): asmcore.EmitState {
   if (ins.imm == ssa.SOLE_BOX && fast_box_calls(s)) {
     s = ssa_bl_sym(helper_arg_moves(ins, reg_of, s).need("box_free"), "__fn___fern_box_free.u");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
@@ -3637,11 +3656,12 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
       s = s.need("heap");
       s = ssa_ldst0(s, true, "x6", a);
       s = ssa_cmp_rr(s, b, "x6");
-      s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
     }
     if (ins.imm == 2) {
       return s;
     }
+    s = san_read(s, a, b, ssa_elem_shift(ins.str), 8i64);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
   if (k == ssa.STR_AT) {
@@ -3664,8 +3684,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (ins.imm != 1) {
     s = ssa_ldst0(s, true, "x7", a);
     s = ssa_cmp_rr(s, b, "x7");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
   }
+  s = san_write(s, a, b, ssa_elem_shift(ins.str), 8i64);
   if (ins.str == "u8") {
     s = ssa_addsub_rr(s, false, "x5", a, b);
     return ssa_strb(s, ssa_wreg(c), "x5", 8);
@@ -3686,6 +3707,12 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
 function ssa_elem_bytes(mark: string): i32 {
   let bits = ssa.mark_bits(mark);
   return if (bits == 0) { 8 } else { bits / 8 };
+}
+
+// The shift that makes an element index a byte offset.
+function ssa_elem_shift(mark: string): i32 {
+  let bytes = ssa_elem_bytes(mark);
+  return if (bytes == 8) { 3 } else { bytes / 2 };
 }
 
 // A read of element `b` of the array at `a` into `d`, which an "i16" or an
@@ -3756,6 +3783,9 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
       trap = "__fern_str_oob_abort";
     }
     s = ssa_cmp_imm(ssa_ldst(s, true, "x6", a, len_at), "x6", c);
+    if (k != ssa.STR_AT) {
+      s = san_outside(s, CC_HI, a);
+    }
     s = ssa_trap_guard(s, CC_HI, trap);
   }
   if (k != ssa.ARR_ST && ins.imm == 2) {
@@ -3766,11 +3796,13 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     s = ssa_ldrb(s, ssa_wreg(d), "x6", c);
     return ssa_store(reg_of, ins.result, d, s);
   }
+  let at = (8 + ssa_elem_bytes(ins.str) * c) as i64;
   if (k == ssa.ARR_AT) {
+    s = san_read(s, a, "", 0, at);
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
   let v = ssa_src(reg_of, ins.args[2], "x6");
-  s = ssa_load(reg_of, ins.args[2], v, s);
+  s = san_write(ssa_load(reg_of, ins.args[2], v, s), a, "", 0, at);
   return ssa_elem_write_at(s, ins.str, v, a, c);
 }
 
@@ -4445,15 +4477,12 @@ function lc_rt_uncount(s: asmcore.EmitState, bytes: string, count: string): asmc
 // An append whose array and value are in registers that the fast path does
 // not change. Only the slow path moves them to the registers of the call.
 function push_in_place(reg_of: i32[], args: i32[]): boolean {
-  if (args.len() != 2) {
-    return false;
-  }
-  for v in args {
-    if (!ssa_in_x(reg_of, v) || ssa_reg(reg_of[v]) == "x2" || ssa_reg(reg_of[v]) == "x3") {
-      return false;
-    }
-  }
-  return true;
+  return args.len() == 2 && ssa_in_x(reg_of, args[0]) && push_keeps(reg_of[args[0]]) && push_keeps(reg_of[args[1]]);
+}
+
+// Whether `home` is a register that the fast path does not change.
+function push_keeps(home: i32): boolean {
+  return home >= 0 && ssa_reg(home) != "x2" && ssa_reg(home) != "x3";
 }
 
 function arr_push_in_place(ins: ssa.SInst, reg_of: i32[], sym: string, l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
@@ -4569,7 +4598,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, lits: ssa.Literals, lbase: i32, leaf: boolean, fmask: string, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: boolean, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, leaf: boolean, fmask: string, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: boolean, compact: i32, emit_at: i32[], loop_weight: i32[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -5136,7 +5165,7 @@ function san_raw_probe(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, a: string, 
     return san_probe(s, probe, a, b, 3, 0i64);
   }
   if (ins.ir_kind == ssa.SUM_SCALED) {
-    return san_probe(s, probe, a, b, if (ssa_elem_bytes(ins.str) == 2) { 1 } else { 2 }, 0i64);
+    return san_probe(s, probe, a, b, ssa_elem_shift(ins.str), 0i64);
   }
   return san_probe(s, probe, a, b, 0, ins.imm as i64);
 }
@@ -5428,6 +5457,9 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
     return ssa_bin_in_place(ins, reg_of, fr, s);
   } else if (k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind) && (fr.imm.is_imm[ins.args[1]] || ins.imm == 64)) {
     return ssa_bin_in_place(ins, reg_of, fr, s);
+  } else if (k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind)) {
+    let mode = if (ins.result < fr.shift32.len()) { fr.shift32[ins.result] } else { 0 };
+    s = ssa_shift32(ins, reg_of, mode, d, s);
   } else if (k == ssa.BINARY && ssa_div_tag(ins.ir_kind) && fr.imm.konst[ins.args[1]]) {
     s = ssa_read(reg_of, ins.args[0], "x4", s);
     s = ssa_div_const(ins.ir_kind, ins.imm, fr.imm.value[ins.args[1]], ssa_src(reg_of, ins.args[0], "x4"), d, s);
@@ -6328,9 +6360,9 @@ function ssa_allocated(f: ssa.SFunc, r: irtables.Lowered, s: asmcore.EmitState):
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let imm = ssa_arm64_imms(f);
   let call_kinds = ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false);
-  let live = ssalive.lives(f, ssa.hard_call_positions(f, call_kinds));
-  let floats = ssa.float_values(f, ssa_float_calls(f, s), true);
-  let alloc = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, false, ssa_homeless(f, imm), ssa_arg_prefs(f, s), floats, ssa_nfregs(), ssa_nfsaved(), ssa_cold_fixed(f, r, call_kinds, s.ssa_deny), call_kinds, live.crossing, live.crossing_all, live.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
+  let live = ssalive.lives(f, ssa.hard_call_positions(f, call_kinds), ssa.float_call_positions(f, call_kinds));
+  let floats = ssa.float_values(f, ssa_float_calls(f, s));
+  let alloc = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, false, ssa_homeless(f, imm), ssa_arg_prefs(f, s), floats, ssa_nfregs(), ssa_nfsaved(), ssa_cold_fixed(f, r, call_kinds, s.ssa_deny), call_kinds, live.crossing, live.crossing_float, live.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   return Allocated { imm: imm, call_kinds: call_kinds, alloc: alloc, floats: floats };
 }
 
@@ -6394,7 +6426,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
-  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
+  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
   if (util.verify_on() && util.checks_on(s.switches.quick)) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }
@@ -6402,9 +6434,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fr = SsaFrame { ...fr_plain, emit_at: ssa_emit_starts(f, order) };
   let fusions: ssaprepare.Fusion[] = [];
   let frame: i32 = (fr.nspill + 3 * ssa.view_count(views)) * 8;
-  if (cold.any) {
-    frame += COLD_SLOTS * 8;
-  }
+  frame += cold.words * 8;
   if (frame % 16 != 0) {
     frame += 8;
   }
@@ -9237,13 +9267,15 @@ function emit_raw_alloc(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The same fill for the elements of an array that an uninitialized
-// allocation makes. x0 is the box and x19 the count of bytes. It uses x19 and
-// x20, and its labels start with `l`.
+// allocation makes. Their words are fresh in the shadow map. x0 is the box and
+// x19 the count of bytes. It uses x1, x10, x12, x13, x19 and x20, and its labels
+// start with `l`.
 function san_uninit_fill(s: asmcore.EmitState, l: string): string {
   if (!s.sanitize) {
     return "";
   }
-  return "    add x19, x19, #7\n    lsr x19, x19, #3\n" + rc_poison_into("w20") + "    orr x20, x20, x20, lsl #32\n"
+  let mark = "    add x0, x0, #8\n    mov x1, x19\n    mov w10, #" + util.i32_to_string(asmcore.SAN_FRESH) + "\n" + san_shadow_fill(s, "fresh" + l, "w10") + "    sub x0, x0, #8\n";
+  return "    add x19, x19, #7\n    lsr x19, x19, #3\n" + mark + rc_poison_into("w20") + "    orr x20, x20, x20, lsl #32\n"
     + l + "_fill:\n    cbz x19, " + l + "_filled\n    str x20, [x0, x19, lsl #3]\n    sub x19, x19, #1\n    b " + l + "_fill\n" + l + "_filled:\n";
 }
 
@@ -9274,20 +9306,35 @@ function san_shadow_fill(s: asmcore.EmitState, name: string, byte: string): stri
   return o + done + ":\n";
 }
 
-// A vector access of `bytes` bytes at the address in `base` checks the word of
-// its first byte, of its middle byte and of its last byte. A load can read past
-// the written part of a block, so only its first word must be written.
-function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
-  s = san_probe(s, probe, base, "", 0, 0i64);
+// A vector access of `bytes` bytes at `disp` past the address in `base` checks
+// the word of its first byte, of its middle byte and of its last byte. A load can
+// read past the written part of a block, so only its first word must be written.
+function san_span(s: asmcore.EmitState, probe: string, base: string, disp: i32, bytes: i32): asmcore.EmitState {
+  s = san_probe(s, probe, base, "", 0, disp as i64);
   let rest = if (probe == "rd") { "held" } else { probe };
   if (bytes > 8) {
-    s = san_probe(s, rest, base, "", 0, 8i64);
+    s = san_probe(s, rest, base, "", 0, (disp + 8) as i64);
   }
-  return san_probe(s, rest, base, "", 0, (bytes - 1) as i64);
+  return san_probe(s, rest, base, "", 0, (disp + bytes - 1) as i64);
 }
 
 function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
   return san_probe(s, "rd", base, index, shift, disp);
+}
+
+// Under -sanitize an index that is out of range first checks that the array at
+// `base` is not released, because a release overwrites the length. An index
+// in range, which `inside` says, needs no such check: the check of the element
+// finds the release. It keeps the flags for the jump to the trap.
+function san_outside(s: asmcore.EmitState, inside: i32, base: string): asmcore.EmitState {
+  if (!san_redzone_on(s)) {
+    return s;
+  }
+  if (s.records()) {
+    let ln = asmcore.lab_new(s, "1");
+    return san_probe(ssa_bcond(ln.state, inside, ln.lab), "held", base, "", 0, 0i64).lab_def(ln.lab);
+  }
+  return san_probe(s.write("    " + "b." + arm64_native.arm64_cond_name(inside) + " 1f\n"), "held", base, "", 0, 0i64).write("1:\n");
 }
 
 function san_write(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {
@@ -9357,6 +9404,28 @@ function san_range_body(s: asmcore.EmitState, probe: string, abort: string, fres
   return o + l + "_pop:\n    ldp x12, x13, [sp], #16\n" + l + "_ret:\n    ret\n";
 }
 
+// __fern_san_copy: before a copy of x2 bytes from x1 to x0, each whole word of
+// the destination that gets a fresh word becomes fresh. A fresh word that lost
+// the poison is written, so only a word that holds it counts. It changes x16,
+// x17 and the flags.
+function san_copy_body(s: asmcore.EmitState): string {
+  let fresh = util.i32_to_string(asmcore.SAN_FRESH);
+  let o = "__fern_san_copy:\n    stp x9, x10, [sp, #-48]!\n    stp x11, x12, [sp, #16]\n    str x13, [sp, #32]\n" + rc_poison_into("w9") + "    orr x9, x9, x9, lsl #32\n";
+  o += "    add x10, x0, #7\n    and x10, x10, #-8\n    add x11, x0, x2\n    sub x12, x1, x0\n";
+  o += ".Lsan_copy_loop:\n    add x16, x10, #8\n    cmp x16, x11\n    b.hi .Lsan_copy_ret\n    ldr x16, [x10, x12]\n    cmp x16, x9\n    b.ne .Lsan_copy_next\n";
+  o += "    add x16, x10, x12\n" + san_shadow_at(s, "x16", "x17", ".Lsan_copy_next") + "    ldrb w17, [x16]\n    cmp w17, #" + fresh + "\n    b.ne .Lsan_copy_next\n";
+  o += "    mov x16, x10\n" + san_shadow_at(s, "x16", "x13", ".Lsan_copy_next") + "    strb w17, [x16]\n";
+  return o + ".Lsan_copy_next:\n    add x10, x10, #8\n    b .Lsan_copy_loop\n.Lsan_copy_ret:\n    ldr x13, [sp, #32]\n    ldp x11, x12, [sp, #16]\n    ldp x9, x10, [sp], #48\n    ret\n";
+}
+
+// The address in `r` to the address of its shadow byte. An address outside the
+// arena goes to `none`. `tmp` is a scratch register.
+function san_shadow_at(s: asmcore.EmitState, r: string, tmp: string, none: string): string {
+  let o = strip_tag(s, r, r) + quar_addr(tmp, "__fern_san_hi") + "    ldr " + tmp + ", [" + tmp + "]\n    cmp " + r + ", " + tmp + "\n    b.hs " + none + "\n";
+  o += quar_addr(tmp, "__fern_san_lo") + "    ldr " + tmp + ", [" + tmp + "]\n    subs " + r + ", " + r + ", " + tmp + "\n    b.lo " + none + "\n";
+  return o + quar_addr(tmp, "__fern_san_shadow") + "    ldr " + tmp + ", [" + tmp + "]\n    add " + r + ", " + tmp + ", " + r + ", lsr #3\n";
+}
+
 // Under -sanitize a __memcpy or a __memset first checks each word of its
 // destination, and a __memcpy each word of its source. x0 is the
 // destination, x1 the source and x2 the byte count.
@@ -9366,7 +9435,7 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
   }
   s = s.write("    mov x16, x0\n    mov x17, x2\n    bl __fern_san_wr_n\n");
   if (copy) {
-    s = s.write("    mov x16, x1\n    mov x17, x2\n    bl __fern_san_rd_n\n");
+    s = s.write("    mov x16, x1\n    mov x17, x2\n    bl __fern_san_rd_n\n    bl __fern_san_copy\n");
   }
   return s;
 }
@@ -9380,7 +9449,7 @@ function san_bulk_check(s: asmcore.EmitState, copy: boolean): asmcore.EmitState 
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .bss\n    .align 3\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write(san_probe_body(s, "rd", "raf", san_unwritten_check(s)) + san_probe_body(s, "held", "raf", "") + san_probe_body(s, "wr", "waf", "    strb wzr, [x16]\n"));
-  s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n"));
+  s = s.write(san_range_body(s, "rd", "raf", "") + san_range_body(s, "wr", "waf", "    strb wzr, [x16, #-1]\n") + san_copy_body(s));
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
@@ -16468,7 +16537,7 @@ function ssa_vstore_shuffle(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState)
   let pool = asmcore.shuffle_mask(s, slice_unchecked(ins.str, 15, ins.str.len()).to_owned());
   let label = asmcore.shuffle_mask_label(pool.state, pool.idx);
   s = pool.state.write("    adrp x16, " + label + "\n    add x16, x16, :lo12:" + label + "\n    ldr q0, [x16]\n    tbl v0.16b, {v1.16b-v2.16b}, v0.16b\n");
-  s = san_span(s, "wr", at, ins.imm);
+  s = san_span(s, "wr", at, 0, ins.imm);
   if (ins.imm == 16) {
     return s.write("    str q0, [" + at + "]\n");
   }

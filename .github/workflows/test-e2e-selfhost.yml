@@ -47,7 +47,7 @@ name: Test e2e self-host
 # suite has a few multi-minute tests (whole-compiler self-builds / fixpoints)
 # among hundreds of sub-second ones; LPT pins each heavy test to its own
 # near-empty bucket, so max-shard wall-clock ≈ the single slowest test. The
-# x86 lane has 12 shards: a worker holds about 21 minutes of weight and a
+# x86 lane has 12 shards: a worker holds about 19 minutes of weight and a
 # 3-minute compiler build, under the 28-minute timeout. New
 # tests are picked up automatically at weight 1; `verify` audits the weights
 # against the measured durations every run, and docs/CI-WEIGHT-REFRESH.md is
@@ -94,9 +94,9 @@ on:
 # BOTH the `cli` job's -run filter and the `test` shards' -test.list exclusion,
 # so the two cannot drift.
 env:
-  # git stops a fetch that gets less than 1000 bytes a second for a minute,
+  # git stops a fetch that gets less than 1 MB a second for a minute,
   # and actions/checkout tries again.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
   # gotestsum reads this as --jsonfile: the event stream the
   # failure-annotation step names the failed tests from.
@@ -373,25 +373,9 @@ jobs:
           - { leg: interp, shard: 2, count: 4 }
           - { leg: interp, shard: 3, count: 4 }
           - { leg: x86-64-tls, shard: 0, count: 1 }
-          - { leg: x86-64-harden, shard: 0, count: 2 }
-          - { leg: x86-64-harden, shard: 1, count: 2 }
-          - { leg: arm64-harden, shard: 0, count: 4 }
-          - { leg: arm64-harden, shard: 1, count: 4 }
-          - { leg: arm64-harden, shard: 2, count: 4 }
-          - { leg: arm64-harden, shard: 3, count: 4 }
-          - { leg: arm64-harden-bidi, shard: 0, count: 1 }
-          - { leg: x86-64-few-registers, shard: 0, count: 2 }
-          - { leg: x86-64-few-registers, shard: 1, count: 2 }
           - { leg: arm64-tls, shard: 0, count: 1 }
           - { leg: crypto-wasm, shard: 0, count: 1 }
           # Seven shards keep a run with no cached oracle verdicts under the 33-minute timeout.
-          - { leg: wasm, shard: 0, count: 7 }
-          - { leg: wasm, shard: 1, count: 7 }
-          - { leg: wasm, shard: 2, count: 7 }
-          - { leg: wasm, shard: 3, count: 7 }
-          - { leg: wasm, shard: 4, count: 7 }
-          - { leg: wasm, shard: 5, count: 7 }
-          - { leg: wasm, shard: 6, count: 7 }
           - { leg: wasm-sanitize, shard: 0, count: 7 }
           - { leg: wasm-sanitize, shard: 1, count: 7 }
           - { leg: wasm-sanitize, shard: 2, count: 7 }
@@ -399,36 +383,19 @@ jobs:
           - { leg: wasm-sanitize, shard: 4, count: 7 }
           - { leg: wasm-sanitize, shard: 5, count: 7 }
           - { leg: wasm-sanitize, shard: 6, count: 7 }
-          - { leg: wasm-harden, shard: 0, count: 7 }
-          - { leg: wasm-harden, shard: 1, count: 7 }
-          - { leg: wasm-harden, shard: 2, count: 7 }
-          - { leg: wasm-harden, shard: 3, count: 7 }
-          - { leg: wasm-harden, shard: 4, count: 7 }
-          - { leg: wasm-harden, shard: 5, count: 7 }
-          - { leg: wasm-harden, shard: 6, count: 7 }
     # .github/stdtest-weights.txt sets which cases each shard runs.
-    # A pull request does not run six of the legs: main runs them. On wasm
-    # the sanitized leg makes each comparison of the plain leg and adds the
-    # checks of the sanitizer, so the plain leg adds nothing to it. The legs
-    # under -harden and with one register run the suites of the plain legs
-    # through other code generation. Such a leg starts and does no step.
     env:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/${{ matrix.count }}"
-      LEG_RUNS: ${{ inputs.extras || !contains(fromJSON('["wasm", "x86-64-harden", "arm64-harden", "arm64-harden-bidi", "wasm-harden", "x86-64-few-registers"]'), matrix.leg) }}
-    steps:
+    steps: &stdtest-steps
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
-        if: ${{ env.LEG_RUNS == 'true' }}
         with:
           wasmtime: "true"
       - uses: ./.github/actions/selfhost-driver-cache
-        if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/oracle-verdict-cache
-        if: ${{ env.LEG_RUNS == 'true' }}
         with:
           slot: stdtest-${{ matrix.leg }}-${{ matrix.shard }}
       - name: the verdicts of the oracle job
-        if: ${{ env.LEG_RUNS == 'true' }}
         uses: actions/download-artifact@v8
         continue-on-error: true
         with:
@@ -436,12 +403,11 @@ jobs:
           path: ${{ runner.temp }}/selfhost-unicache
           merge-multiple: true
       - name: aarch64 cross-gcc + qemu
-        if: ${{ env.LEG_RUNS == 'true' && (startsWith(matrix.leg, 'arm64')) }}
+        if: ${{ startsWith(matrix.leg, 'arm64') }}
         uses: ./.github/actions/apt-cross-toolchain
       - uses: ./.github/actions/build-e2e-binaries
-        if: ${{ env.LEG_RUNS == 'true' }}
       - name: stdlib suites on x86-64
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'x86-64') }}
+        if: ${{ !cancelled() && matrix.leg == 'x86-64' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -450,7 +416,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestE2E$' -test.v -test.timeout 33m
       - name: stdlib TLS suites on x86-64
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'x86-64-tls') }}
+        if: ${{ !cancelled() && matrix.leg == 'x86-64-tls' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -459,7 +425,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestE2ETLS$' -test.v -test.timeout 33m
       - name: stdlib suites on x86-64 under -harden
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'x86-64-harden') }}
+        if: ${{ !cancelled() && matrix.leg == 'x86-64-harden' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -468,7 +434,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestHarden$' -test.v -test.timeout 33m
       - name: stdlib suites on arm64 under -harden and qemu
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && startsWith(matrix.leg, 'arm64-harden')) }}
+        if: ${{ !cancelled() && startsWith(matrix.leg, 'arm64-harden') }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -481,7 +447,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" "${selection[@]}" -test.v -test.timeout 33m
       - name: stdlib suites on x86-64 with one integer register
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'x86-64-few-registers') }}
+        if: ${{ !cancelled() && matrix.leg == 'x86-64-few-registers' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -490,7 +456,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestFewRegisters$' -test.v -test.timeout 33m
       - name: stdlib suites on arm64 under qemu
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && startsWith(matrix.leg, 'arm64') && matrix.leg != 'arm64-tls' && !startsWith(matrix.leg, 'arm64-harden')) }}
+        if: ${{ !cancelled() && startsWith(matrix.leg, 'arm64') && matrix.leg != 'arm64-tls' && !startsWith(matrix.leg, 'arm64-harden') }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -503,7 +469,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" "${selection[@]}" -test.v -test.timeout 33m
       - name: stdlib TLS suites on arm64 under qemu
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'arm64-tls') }}
+        if: ${{ !cancelled() && matrix.leg == 'arm64-tls' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -512,7 +478,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestE2EArm64TLS$' -test.v -test.timeout 33m
       - name: stdlib suites under the self-host interpreter
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'interp') }}
+        if: ${{ !cancelled() && matrix.leg == 'interp' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -521,7 +487,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestInterp$' -test.v -test.timeout 33m
       - name: std/crypto and std/tls suites on wasm
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'crypto-wasm') }}
+        if: ${{ !cancelled() && matrix.leg == 'crypto-wasm' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -530,7 +496,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostCryptoSuitesWasm$' -test.v -test.timeout 33m
       - name: stdlib suites on wasm
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'wasm') }}
+        if: ${{ !cancelled() && matrix.leg == 'wasm' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -539,7 +505,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestWasm$' -test.v -test.timeout 33m
       - name: stdlib suites on wasm under -sanitize
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'wasm-sanitize') }}
+        if: ${{ !cancelled() && matrix.leg == 'wasm-sanitize' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -548,7 +514,7 @@ jobs:
           gotestsum --format standard-verbose --raw-command -- \
             go tool test2json -t -p e2ecompiler "$BIN" -test.run '^TestSelfHostStdTestWasmSanitize$' -test.v -test.timeout 33m
       - name: stdlib suites on wasm under -harden
-        if: ${{ env.LEG_RUNS == 'true' && (!cancelled() && matrix.leg == 'wasm-harden') }}
+        if: ${{ !cancelled() && matrix.leg == 'wasm-harden' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test
@@ -561,6 +527,49 @@ jobs:
         run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
       - uses: ./.github/actions/oracle-verdict-save
         if: always()
+
+  # The legs that only main and the `ci-full` label run ("Main-only variants"
+  # in docs/TEST-GATES.md). They have a job of their own because a matrix leg
+  # that does no work still waits for a runner. On wasm the sanitized leg makes
+  # each comparison of the plain leg and adds the checks of the sanitizer. The
+  # legs under -harden and with one register run the suites of the plain legs
+  # through other code generation.
+  selfhost-stdtest-main-only:
+    needs: [driver-sizes, stdtest-oracle]
+    if: ${{ !cancelled() && inputs.extras && needs.driver-sizes.result == 'success' }}
+    name: selfhost-stdtest-${{ matrix.leg }}-${{ matrix.shard }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { leg: x86-64-harden, shard: 0, count: 2 }
+          - { leg: x86-64-harden, shard: 1, count: 2 }
+          - { leg: arm64-harden, shard: 0, count: 4 }
+          - { leg: arm64-harden, shard: 1, count: 4 }
+          - { leg: arm64-harden, shard: 2, count: 4 }
+          - { leg: arm64-harden, shard: 3, count: 4 }
+          - { leg: arm64-harden-bidi, shard: 0, count: 1 }
+          - { leg: x86-64-few-registers, shard: 0, count: 2 }
+          - { leg: x86-64-few-registers, shard: 1, count: 2 }
+          - { leg: wasm, shard: 0, count: 7 }
+          - { leg: wasm, shard: 1, count: 7 }
+          - { leg: wasm, shard: 2, count: 7 }
+          - { leg: wasm, shard: 3, count: 7 }
+          - { leg: wasm, shard: 4, count: 7 }
+          - { leg: wasm, shard: 5, count: 7 }
+          - { leg: wasm, shard: 6, count: 7 }
+          - { leg: wasm-harden, shard: 0, count: 7 }
+          - { leg: wasm-harden, shard: 1, count: 7 }
+          - { leg: wasm-harden, shard: 2, count: 7 }
+          - { leg: wasm-harden, shard: 3, count: 7 }
+          - { leg: wasm-harden, shard: 4, count: 7 }
+          - { leg: wasm-harden, shard: 5, count: 7 }
+          - { leg: wasm-harden, shard: 6, count: 7 }
+    env:
+      FERN_STDTEST_SHARD: "${{ matrix.shard }}/${{ matrix.count }}"
+    steps: *stdtest-steps
 
   # An arm64-kernel image boots on qemu-system-aarch64 -M virt, prints on the
   # board's UART and powers the VM off through PSCI. An x86-64-kernel image
@@ -1052,29 +1061,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [x86_64, aarch64]
+        # The comparison does not depend on the host, so a pull request makes
+        # it on x86-64 only.
+        host: ${{ fromJSON(inputs.extras && '["x86_64","aarch64"]' || '["x86_64"]') }}
         shard: [0, 1, 2, 3]
-    # A pull request makes the comparison on x86-64 only: main makes it on
-    # aarch64 too. The comparison does not depend on the host. A leg that does
-    # not run starts and does no step.
     env:
       GOMAXPROCS: "4"
       FERN_CHECK_CORPUS_SHARD: "${{ matrix.shard }}/4"
-      LEG_RUNS: ${{ inputs.extras || matrix.host != 'aarch64' }}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
-        if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/selfhost-driver-cache
-        if: ${{ env.LEG_RUNS == 'true' }}
       - uses: ./.github/actions/oracle-verdict-cache
-        if: ${{ env.LEG_RUNS == 'true' }}
         with:
           slot: checker-stdlib-${{ matrix.host }}-${{ matrix.shard }}
       - uses: ./.github/actions/build-e2e-binaries
-        if: ${{ env.LEG_RUNS == 'true' }}
       - name: compare every stdlib test and every example with the Go checker
-        if: ${{ env.LEG_RUNS == 'true' }}
         run: |
           set -euo pipefail
           chmod +x e2ecompiler.test

@@ -396,7 +396,7 @@ function readable(p: Path): boolean {
 
 ### The edges of a path
 
-An *edge* is a line of the path that can change a pixel, cut to the rows of the mask. It is six numbers in an array. The first three are the x of its top, the y of its top, and the change of x for one row. The last three are the y of its bottom, the x of its bottom, and 1 or -1 for its direction. A line that goes up in the path is an edge that goes down, with the direction -1.
+An *edge* is a line of the path that can change a pixel, cut to the rows of the mask. It is six numbers in an array. The first four are the x of its top, the x of its bottom, the y of its top, and the y of its bottom. The last two are the change of x for one row, and 1 or -1 for its direction. A line that goes up in the path is an edge that goes down, with the direction -1.
 
 A line with no height is no edge. A line that is above the mask, below it or to its right changes no pixel, so it is no edge. A line whose height is so small that its slope is not finite is no edge: its area is less than any part of a pixel that a coverage can show.
 
@@ -405,31 +405,48 @@ A line with no height is no edge. A line that is above the mask, below it or to 
 // The count of the numbers of an edge.
 const EDGE: i32 = 6;
 
+// The largest finite number.
+const MAX_SLOPE: f64 = 1.7976931348623157e308;
+
 // Adds the edge from (ax, ay) down to (bx, by), for a mask of `w` by `h`
 // pixels.
-function edge(own edges: f64[], w: i32, h: i32, a: Point, b: Point, dir: f64): f64[] {
+@inline
+function edge(own edges: f64[], w: i32, h: i32, ax: f64, ay: f64, bx: f64, by: f64, dir: f64): f64[] {
   let low = h as f64;
-  if (b.y <= 0.0 || a.y >= low || lesser(a.x, b.x) >= w as f64) {
+  if (by <= 0.0 || ay >= low || lesser(ax, bx) >= w as f64) {
     return edges;
   }
-  let slope = (b.x - a.x) / (b.y - a.y);
-  if (!slope.is_finite()) {
+  let slope = (bx - ax) / (by - ay);
+  if (!(slope.abs() <= MAX_SLOPE)) {
     return edges;
   }
-  let top = if (a.y < 0.0) { a.x - a.y * slope } else { a.x };
-  let bottom = if (b.y > low) { a.x + (low - a.y) * slope } else { b.x };
-  return edges.append(top).append(greater(a.y, 0.0)).append(slope).append(lesser(b.y, low)).append(bottom).append(dir);
+  if (by > low) {
+    bx = ax + (low - ay) * slope;
+    by = low;
+  }
+  if (ay < 0.0) {
+    ax -= ay * slope;
+    ay = 0.0;
+  }
+  return edges.append(ax).append(bx).append(ay).append(by).append(slope).append(dir);
 }
 
 // Adds the line from (x0, y0) to (x1, y1) to the edges.
-function line(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64): f64[] {
+@inline
+function line_edge(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64): f64[] {
   if (y0 < y1) {
-    return edge(edges, w, h, Point { x: x0, y: y0 }, Point { x: x1, y: y1 }, 1.0);
+    return edge(edges, w, h, x0, y0, x1, y1, 1.0);
   }
   if (y0 > y1) {
-    return edge(edges, w, h, Point { x: x1, y: y1 }, Point { x: x0, y: y0 }, -1.0);
+    return edge(edges, w, h, x1, y1, x0, y0, -1.0);
   }
   return edges;
+}
+
+// `line_edge` as a call.
+@noinline
+function line(own edges: f64[], w: i32, h: i32, x0: f64, y0: f64, x1: f64, y1: f64): f64[] {
+  return line_edge(edges, w, h, x0, y0, x1, y1);
 }
 ```
 
@@ -473,18 +490,28 @@ function bend(a: Point, b: Point, c: Point): f64 {
   return (x * x + y * y).sqrt();
 }
 
-function quad_steps(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point, n: i32): f64[] {
-  let (px, py) = (a.x, a.y);
-  for i in 1..n {
-    let t = i as f64 / (n as f64);
-    let u = 1.0 - t;
-    let x = u * u * a.x + 2.0 * u * t * c.x + t * t * b.x;
-    let y = u * u * a.y + 2.0 * u * t * c.y + t * t * b.y;
-    edges = line(edges, w, h, px, py, x, y);
+// Adds the `n` lines of the curve `((third t + second) t + first) t + start`
+// that ends at `b`.
+@noinline
+function curve_steps(own edges: f64[], start: f64x2, first: f64x2, second: f64x2, third: f64x2, w: i32, h: i32, b: Point, n: i32): f64[] {
+  let (px, py) = (__f64x2_lane(start, 0), __f64x2_lane(start, 1));
+  let count = n as f64;
+  for i in 1..n + 1 {
+    let t = __f64x2_splat(i as f64 / count);
+    let p = ((third * t + second) * t + first) * t + start;
+    let (x, y) = if (i == n) { (b.x, b.y) } else { (__f64x2_lane(p, 0), __f64x2_lane(p, 1)) };
+    edges = line_edge(edges, w, h, px, py, x, y);
     px = x;
     py = y;
   }
-  return line(edges, w, h, px, py, b.x, b.y);
+  return edges;
+}
+
+function quad_steps(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point, n: i32): f64[] {
+  let start = __f64x2_of(a.x, a.y);
+  let half = __f64x2_of(c.x, c.y) - start;
+  let second = __f64x2_of(b.x, b.y) - __f64x2_of(c.x, c.y) - half;
+  return curve_steps(edges, start, half + half, second, __f64x2_splat(0.0), w, h, b, n);
 }
 
 // Adds the quadratic curve from `a` to `b` with the control point `c`.
@@ -510,18 +537,13 @@ function quad(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point): f
 struct Cubic { a: Point, c: Point, d: Point, b: Point }
 
 function cubic_steps(own edges: f64[], w: i32, h: i32, k: Cubic, n: i32): f64[] {
-  let (px, py) = (k.a.x, k.a.y);
-  for i in 1..n {
-    let t = i as f64 / (n as f64);
-    let u = 1.0 - t;
-    let (p, q, r, s) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
-    let x = p * k.a.x + q * k.c.x + r * k.d.x + s * k.b.x;
-    let y = p * k.a.y + q * k.c.y + r * k.d.y + s * k.b.y;
-    edges = line(edges, w, h, px, py, x, y);
-    px = x;
-    py = y;
-  }
-  return line(edges, w, h, px, py, k.b.x, k.b.y);
+  let start = __f64x2_of(k.a.x, k.a.y);
+  let c = __f64x2_of(k.c.x, k.c.y);
+  let three = __f64x2_splat(3.0);
+  let first = (c - start) * three;
+  let second = (__f64x2_of(k.d.x, k.d.y) - c) * three - first;
+  let third = __f64x2_of(k.b.x, k.b.y) - start - first - second;
+  return curve_steps(edges, start, first, second, third, w, h, k.b, n);
 }
 
 function cubic_place(w: i32, h: i32, k: Cubic): i32 {
@@ -616,9 +638,13 @@ A row of a band has one cell for each pixel, and more cells after them. In a row
 
 A cell is an integer of 32 bits in 4 bytes, with `scale` bits after the point. The parts of an edge in a row have its height as their exact sum. Thus edges in two directions cancel to 0, and no error goes to the pixels after them. A band of many edges has a smaller `scale`, so that no sum is out of range.
 
-`crossed` adds the part of an edge in a band. `steep` is for an edge that crosses one boundary of two pixels or none in a row, away from the sides of the mask. Its 3 cells go in one lane operation. `shallow` is for each other edge, and `part` has one row of it. The part to the left of the pixels counts as a line down the left edge. The part to the right of the pixels changes no pixel.
+`crossed` adds the edges to a band. An edge that is between the sides of the mask, and that touches at most three pixels in a row, becomes *parts* in an array. A part is the piece of an edge in one row. `parted` makes the parts, and `settled` adds four parts to the cells at a time.
+
+`shallow` is for each other edge, and `part` has one row of it. The part to the left of the pixels counts as a line down the left edge. The part to the right of the pixels changes no pixel.
 
 A row has one bit for each group of 4 cells that an edge changed. `swept` reads the bits from the left. It makes the 8 pixels of a changed group and of the group after it together, and makes their cells 0 again. Between them, the pixels have one coverage, and `run` writes them together. Thus a row costs its changed groups and not its pixels.
+
+A mask of 64 by 64 pixels or less has one band and no bits. Most of its groups have a change, so `swept_all` reads all the cells.
 
 Where each edge of a band goes straight down through all its rows, the rows are the same. `covered` then makes one row and copies it, also for the bands after it that have the same edges.
 
@@ -634,7 +660,7 @@ function by_band(edges: f64[], bands: i32): (i32[], i32[]) {
   let n = edges.len() / EDGE;
   let starts = __alloc_i32(bands + 2);
   for e in 0..n {
-    let band = (edges[e * EDGE + 1] as i32 >> 4) + 2;
+    let band = (edges[e * EDGE + 2] as i32 >> 4) + 2;
     starts = starts.with(band, starts[band] + 1);
   }
   for b in 2..bands + 2 {
@@ -642,7 +668,7 @@ function by_band(edges: f64[], bands: i32): (i32[], i32[]) {
   }
   let order = __alloc_i32(n);
   for e in 0..n {
-    let band = (edges[e * EDGE + 1] as i32 >> 4) + 1;
+    let band = (edges[e * EDGE + 2] as i32 >> 4) + 1;
     let at = starts[band];
     order = order.with(at, e);
     starts = starts.with(band, at + 1);
@@ -652,9 +678,10 @@ function by_band(edges: f64[], bands: i32): (i32[], i32[]) {
 
 // The size of a band. The mask has `w` columns, and a row has `stride` bytes
 // of cells. The cells of a row are in groups of 4, and `words` words have a
-// bit for each group that an edge changed. `scale` is the count of the bits
-// after the point in a cell.
-struct Band { w: i32, stride: i32, words: i32, scale: i32 }
+// bit for each group that an edge changed. A `dense` band has no bits, because
+// each cell is read. `scale` is the count of the bits after the point in a
+// cell.
+struct Band { w: i32, stride: i32, words: i32, scale: i32, dense: boolean }
 
 // Adds `v` to the cell at the byte `at`.
 @inline
@@ -689,6 +716,18 @@ function marked_groups(own bits: i64[], at: i32, first: i32, last: i32): i64[] {
   return bits;
 }
 
+// The part of the pixel `j` that is to the left of an edge. The edge goes
+// from the x `lo` to the x `hi` and ends in that pixel. `tall` is the height
+// of the edge, and `each` is its height for each pixel across.
+@inline
+function left_of(lo: f64, hi: f64, j: i32, tall: i32, each: f64): i32 {
+  let start = j as f64;
+  if (lo >= start) {
+    return whole(tall as f64 * (0.5 * (lo + hi) - start));
+  }
+  return whole(0.5 * each * (hi - start) * (hi - start));
+}
+
 // Adds a part of an edge in the row `r` of a band, between the x `x0` and the
 // x `x1`. `tall` is the height of the part in the units of the cells, and
 // `dir` is 1 or -1.
@@ -720,9 +759,7 @@ function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64,
   let i = lo as i32;
   let j = i.max(hi.ceil() as i32 - 1);
   let each = tall as f64 / greater(hi - lo, 1e-9);
-  // The part of the last pixel that is to the left of the edge.
-  let from = greater(lo, j as f64);
-  let after = whole(0.5 * each * (hi - from) * (hi + from - 2.0 * (j as f64)));
+  let after = left_of(lo, hi, j, tall, each);
   let k = i;
   // The height that the pixels before `k` have, and the pixels up to `k`.
   let had = 0;
@@ -751,78 +788,223 @@ function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64,
   return (acc, marked(bits, at, i, j + 1));
 }
 
-// The least distance of an edge from the two sides of the mask, for `steep`.
-// It is more than the error of an x.
+// The least distance of an edge from the two sides of the mask, for
+// `parted`. It is more than the error of an x.
 const INSIDE: f64 = 0.001;
 
-// Adds the edge at `k` of `edges` to the rows of the band from `y0` to before
-// `y1`.
+// The most columns of a mask whose edges have parts. The number of a cell in a
+// band is then exact as a 32-bit float.
+const MOST_COLUMNS: i32 = 1000000;
+
+// The widest part of an edge in a row, for `parted`.
+const REACH: f64 = 2.0;
+
+// The count of the numbers of a part.
+const PART: i32 = 4;
+
+// `crossed` makes the cells of its parts when it has more parts than this.
+const ROOM: i32 = 120;
+
+// The area to the left of `x`, for a part that goes from `lo` to `hi`. The
+// sum starts at `lo`. `wide` is `hi - lo`, `tall` is the height of the part,
+// and `half` is one half of its height for each pixel across.
 @inline
-function crossed(own acc: u8[], own bits: i64[], b: Band, edges: f64[], k: i32, y0: i32, y1: i32): (u8[], i64[]) {
-  let (x, slope, xb) = (edges[k], edges[k + 2], edges[k + 4]);
-  let (left, right) = (lesser(x, xb), greater(x, xb));
-  if ((slope.abs() <= 1.0 || right - left <= 1.0) && left > INSIDE && right < b.w as f64 - INSIDE) {
-    return steep(acc, bits, b, edges, k, y0, y1);
-  }
-  return shallow(acc, bits, b, edges, k, y0, y1);
+function area_to(x: f32x4, lo: f32x4, wide: f32x4, hi: f32x4, tall: f32x4, half: f32x4, zero: f32x4): f32x4 {
+  let u = __f32x4_min(x - lo, wide);
+  return u * u * half + tall * __f32x4_max(x - hi, zero);
 }
 
-// `crossed` for an edge that is between the sides of the mask and goes across
-// at most one boundary of two pixels in a row.
-@noinline
-function steep(own acc: u8[], own bits: i64[], b: Band, edges: f64[], k: i32, y0: i32, y1: i32): (u8[], i64[]) {
-  let (x, ay, slope, by, up) = (edges[k], edges[k + 1], edges[k + 2], edges[k + 3], edges[k + 5] < 0.0);
-  let one = (1 << b.scale) as f64;
-  let run = slope.abs();
-  let half = if (run > 1e-9) { 0.5 * one / run } else { 0.0 };
-  let from = y0.max(ay as i32);
-  let row = (from - y0) * b.stride;
-  let at = (from - y0) * b.words;
-  let y = from as f64;
-  let top = greater(ay, y);
-  let x0 = x + (top - ay) * slope;
-  let above = whole((top - y) * one);
-  for _ in from..y1.min(by.ceil() as i32) {
-    let bottom = lesser(by, y + 1.0);
-    let x1 = x + (bottom - ay) * slope;
-    let below = whole((bottom - y) * one);
-    let i = lesser(x0, x1) as i32;
-    let next = (i + 1) as f64;
-    let over = greater(greater(x0, x1) - next, 0.0);
-    let far = half * over * over;
-    let near = far + (next - 0.5 * (x0 + x1)) * ((below - above) as f64);
-    let last = whole(far);
-    let first = whole(near);
-    let c = row + 4 * i;
-    if (c < 0 || c > acc.len() - 16) {
-      break;
-    }
-    let parts = __i32x4_of(first, below - above - first - last, last, 0);
-    let old = __i32x4_load(acc, c);
-    acc = __i32x4_with(acc, c, if (up) { old - parts } else { old + parts });
+// 1.5 times 2^23. A float near it has the integers in steps of 1.
+const EXACT: f32 = 12582912.0f32;
+
+// Adds four cells to the cells from the cell `i`, and marks their groups. A
+// cell is an integer, and its size is less than 2^22.
+@inline
+function with_cells(own acc: u8[], own bits: i64[], dense: boolean, i: i32, cells: f32x4): (u8[], i64[]) {
+  let c = 4 * i;
+  if (c >= 0 && c <= acc.len() - 16) {
+    // The bits of `EXACT + v` are the bits of `EXACT` and the integer `v`.
+    let added = __f32x4_to_bits(cells + __f32x4_splat(EXACT)) - __f32x4_to_bits(__f32x4_splat(EXACT));
+    acc = __u32x4_with(acc, c, __u32x4_load(acc, c) + added);
+  }
+  if (!dense) {
     let g = i >> 2;
-    let h = i + 2 >> 2;
-    let word = at + (g >> 6);
-    let bit = 1i64 << (g & 63) as i64;
-    if ((h & 63) != 0) {
-      bits = bits.with(word, bits[word] | bit | 1i64 << (h & 63) as i64);
-    } else {
-      bits = bits.with(word, bits[word] | bit);
-      bits = bits.with(at + (h >> 6), bits[at + (h >> 6)] | 1i64);
-    }
-    x0 = x1;
-    above = 0;
-    y += 1.0;
-    row += b.stride;
-    at += b.words;
+    let h = i + 3 >> 2;
+    bits = bits.with(g >> 6, bits[g >> 6] | 1i64 << (g & 63) as i64);
+    bits = bits.with(h >> 6, bits[h >> 6] | 1i64 << (h & 63) as i64);
   }
   return (acc, bits);
 }
 
-// `crossed` for each other edge.
+// Adds the first `count` parts to the cells of a band, four parts at a time.
+// The heights and the cells are integers in floats, so their sums are exact.
+@noinline
+function settled(own acc: u8[], own bits: i64[], dense: boolean, own parts: f32[], count: i32): (u8[], i64[], f32[]) {
+  let zero = __f32x4_splat(0.0f32);
+  let near = __f32x4_splat(0.5f32);
+  let one = __f32x4_splat(1.0f32);
+  // The parts after the last one have no height.
+  for i in 0..3 {
+    parts = with_part(parts, (count + i) * PART, zero);
+  }
+  let k = 0;
+  while (k < count * PART && k <= parts.len() - 16) {
+    let p = __f32x4_load(parts, k);
+    let q = __f32x4_load(parts, k + 4);
+    let r = __f32x4_load(parts, k + 8);
+    let s = __f32x4_load(parts, k + 12);
+    let pr = __f32x4_zip_lo(p, r);
+    let qs = __f32x4_zip_lo(q, s);
+    let a = __f32x4_zip_lo(pr, qs);
+    let z = __f32x4_zip_hi(pr, qs);
+    let pr2 = __f32x4_zip_hi(p, r);
+    let qs2 = __f32x4_zip_hi(q, s);
+    let tall = __f32x4_zip_lo(pr2, qs2);
+    let first = __f32x4_min(a, z);
+    let floor = __f32x4_floor(first);
+    let columns = __f32x4_to_i32(__f32x4_zip_hi(pr2, qs2) + floor);
+    let lo = first - floor;
+    let wide = __f32x4_max(a, z) - first;
+    let hi = lo + wide;
+    let half = near * tall / __f32x4_max(wide, __f32x4_splat(1e-9f32));
+    let to_one = area_to(one, lo, wide, hi, tall, half, zero);
+    let to_two = area_to(one + one, lo, wide, hi, tall, half, zero);
+    let to_three = area_to(one + one + one, lo, wide, hi, tall, half, zero);
+    let c0 = __f32x4_floor(to_one + near);
+    let s1 = __f32x4_floor(to_two - to_one + near);
+    let s2 = __f32x4_floor(to_three - to_two + near);
+    let c1 = s1 - c0;
+    let c2 = s2 - s1;
+    let c3 = tall - s2;
+    let evens = __f32x4_zip_lo(c0, c2);
+    let odds = __f32x4_zip_lo(c1, c3);
+    let (a0, b0) = with_cells(acc, bits, dense, __i32x4_lane(columns, 0), __f32x4_zip_lo(evens, odds));
+    let (a1, b1) = with_cells(a0, b0, dense, __i32x4_lane(columns, 1), __f32x4_zip_hi(evens, odds));
+    let evens2 = __f32x4_zip_hi(c0, c2);
+    let odds2 = __f32x4_zip_hi(c1, c3);
+    let (a2, b2) = with_cells(a1, b1, dense, __i32x4_lane(columns, 2), __f32x4_zip_lo(evens2, odds2));
+    let (a3, b3) = with_cells(a2, b2, dense, __i32x4_lane(columns, 3), __f32x4_zip_hi(evens2, odds2));
+    acc = a3;
+    bits = b3;
+    k += 16;
+  }
+  return (acc, bits, parts);
+}
+
+@inline
+function with_part(own parts: f32[], k: i32, v: f32x4): f32[] {
+  if (k >= 0 && k <= parts.len() - PART) {
+    return __f32x4_with(parts, k, v);
+  }
+  return parts;
+}
+
+// Makes the parts of the edges of `active` from `i`, for the rows of a band
+// from `y0` to before `y1`. It gives the parts, their count, and the place in
+// `active` where it stopped. It stops at an edge that has no parts, and when
+// it has more than `ROOM` parts.
+//
+// An edge that is between the sides of the mask, and that touches at most
+// three pixels in a row, has parts. A part is the piece of an edge in one
+// row. It is four numbers: its x at the top, its x at the bottom, its height,
+// and the cell from which the two x count. The heights are integers from the
+// top of the band, so two edges that share a point have the same height there.
+@noinline
+function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, y0: i32, y1: i32): (f32[], i32, i32) {
+  let scale = b.scale;
+  let n = 0;
+  let one = (1 << scale) as f64;
+  let cells = b.stride >> 2;
+  let ones = __f64x2_splat(one);
+  let half = __f64x2_splat(0.5);
+  let base = __f64x2_splat(y0 as f64);
+  let top = __f64x2_splat(0.0);
+  let low = __f64x2_splat((y1 - y0) as f64 * one);
+  let inside = __f64x2_splat(INSIDE);
+  let side = __f64x2_splat(if (b.w <= MOST_COLUMNS) { b.w as f64 - INSIDE } else { -1.0 });
+  let below = __f32x4_of(0.0f32, 0.0f32, 0.0f32, cells as f32);
+  while (i < active.len() && n <= ROOM) {
+    let k = active[i] * EDGE;
+    let (slope, dir) = (edges[k + 4], edges[k + 5]);
+    if (k < 0 || k > edges.len() - EDGE) {
+      break;
+    }
+    let x = __f64x2_load(edges, k);
+    let far = __f64x2_swap_halves(x);
+    let least = __f64x2_min(x, far);
+    let most = __f64x2_max(x, far);
+    if (__f64x2_bitmask(__f64x2_lt(least, inside)) + __f64x2_bitmask(__f64x2_lt(side, most)) != 0) {
+      break;
+    }
+    if (slope.abs() > REACH && __f64x2_lane(most - least, 0) > REACH) {
+      break;
+    }
+    i += 1;
+    // The heights and the x of the two ends in the band.
+    let y = __f64x2_load(edges, k + 2);
+    let ends = __f64x2_max(__f64x2_min(__f64x2_floor((y - base) * ones + half), low), top);
+    let (from, to) = (__f64x2_lane(ends, 0) as i32, __f64x2_lane(ends, 1) as i32);
+    if (to <= from) {
+      continue;
+    }
+    let slopes = __f64x2_splat(slope);
+    let x0 = __f64x2_zip_lo(x, x);
+    let across = __f64x2_max(__f64x2_min(x0 + (ends / ones + base - __f64x2_zip_lo(y, y)) * slopes, most), least);
+    let left = __f64x2_lane(__f64x2_min(across, __f64x2_swap_halves(across)), 0) as i32;
+    let near = across - __f64x2_splat(left as f64);
+    let r = from >> scale;
+    let end = to - 1 >> scale;
+    let at = (r * cells + left) as f64;
+    if (r == end) {
+      parts = with_part(parts, n * PART, __f32x4_pack(near, __f64x2_of((to - from) as f64 * dir, at)));
+      n += 1;
+      continue;
+    }
+    // The x at the bottom of the first row, and of the row after it.
+    let tall = ((r + 1 << scale) - from) as f64;
+    let next = __f64x2_max(__f64x2_min(__f64x2_zip_lo(near, near) + __f64x2_of(tall, tall + one) / ones * slopes, most), least - __f64x2_splat(left as f64));
+    parts = with_part(parts, n * PART, __f32x4_pack(__f64x2_zip_lo(near, next), __f64x2_of(tall * dir, at)));
+    n += 1;
+    let v = __f32x4_pack(next, __f64x2_of(one * dir, at)) + below;
+    let step = __f32x4_pack(slopes, top) + below;
+    for _ in r + 1..end {
+      parts = with_part(parts, n * PART, v);
+      n += 1;
+      v += step;
+    }
+    let rest = (to - (end << scale)) as f64 * dir;
+    parts = with_part(parts, n * PART, __f32x4_of(__f32x4_lane(v, 0), __f64x2_lane(near, 1) as f32, rest as f32, __f32x4_lane(v, 3)));
+    n += 1;
+  }
+  return (parts, n, i);
+}
+
+// Adds the edges of `active` to the rows of a band from `y0` to before `y1`.
+function crossed(own acc: u8[], own bits: i64[], b: Band, edges: f64[], active: i32[], y0: i32, y1: i32): (u8[], i64[]) {
+  let parts = __alloc_f32((ROOM + y1 - y0 + 8) * PART);
+  let i = 0;
+  while (i < active.len()) {
+    let (made, n, stop) = parted(parts, b, edges, active, i, y0, y1);
+    let (a, m, p) = settled(acc, bits, b.dense, made, n);
+    acc = a;
+    bits = m;
+    parts = p;
+    i = stop;
+    if (n <= ROOM && i < active.len()) {
+      let (a2, m2) = shallow(acc, bits, b, edges, active[i] * EDGE, y0, y1);
+      acc = a2;
+      bits = m2;
+      i += 1;
+    }
+  }
+  return (acc, bits);
+}
+
+// Adds the edge at `k` of `edges` to the rows of a band from `y0` to before
+// `y1`, a row at a time.
 @noinline
 function shallow(own acc: u8[], own bits: i64[], b: Band, edges: f64[], k: i32, y0: i32, y1: i32): (u8[], i64[]) {
-  let (x, ay, slope, by) = (edges[k], edges[k + 1], edges[k + 2], edges[k + 3]);
+  let (x, ay, by, slope) = (edges[k], edges[k + 2], edges[k + 3], edges[k + 4]);
   let dir = edges[k + 5] as i32;
   let one = (1 << b.scale) as f64;
   let from = y0.max(ay as i32);
@@ -872,23 +1054,16 @@ function summed(cells: u32x4, before: u32x4): u32x4 {
 }
 
 // `out` with the coverage `v` from `from` to before `to`. It can write up to
-// 15 pixels more, and `out` has 64 bytes or more after `to`. A new mask has 0
-// in each pixel. There is no call here, so that the loops of `swept` can keep
+// 63 pixels more, and `out` has 64 bytes or more after `to`. There is no call here, so that the loops of `swept` can keep
 // their lane values in registers.
 @inline
 function run(own out: u8[], from: i32, to: i32, v: u8): u8[] {
-  if (v != 0u8) {
-    let lanes = __u8x16_splat(v);
-    let i = from;
-    while (i >= 0 && i <= to - 64 && i <= out.len() - 64) {
-      out = __u8x16_with(__u8x16_with(out, i, lanes), i + 16, lanes);
-      out = __u8x16_with(__u8x16_with(out, i + 32, lanes), i + 48, lanes);
-      i += 64;
-    }
-    while (i >= 0 && i < to && i <= out.len() - 16) {
-      out = __u8x16_with(out, i, lanes);
-      i += 16;
-    }
+  let lanes = __u8x16_splat(v);
+  let i = from;
+  while (i >= 0 && i < to && i <= out.len() - 64) {
+    out = __u8x16_with(__u8x16_with(out, i, lanes), i + 16, lanes);
+    out = __u8x16_with(__u8x16_with(out, i + 32, lanes), i + 48, lanes);
+    i += 64;
   }
   return out;
 }
@@ -896,10 +1071,11 @@ function run(own out: u8[], from: i32, to: i32, v: u8): u8[] {
 // Writes `rows` rows of pixels from `at` in `out`, from the cells of a band.
 // The cells and the bits of the rows are 0 after it. It makes 8 pixels at a
 // time from the start of a changed group, because the cells that an edge
-// changes in a row are often in two groups.
+// changes in a row are often in two groups. The pixels that it writes after
+// the end of a row are in the row after it, which then writes them again.
 @noinline
 function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32, at: i32, even_odd: boolean): (u8[], u8[], i64[]) {
-  let Band { w, stride, words, scale } = b;
+  let Band { w, stride, words, scale, dense: _ } = b;
   let zero = __u32x4_splat(0u32);
   for r in 0..rows {
     let done = 0;
@@ -932,12 +1108,8 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
         sum = summed(__u32x4_load(acc, c + 16), left_sums);
         acc = __u32x4_with(__u32x4_with(acc, c, zero), c + 16, zero);
         let right = levels(sum, scale, even_odd);
-        let pixels = __u16x8_narrow(__u32x4_narrow(levels(left_sums, scale, even_odd), right), __u16x8_splat(0u16));
-        if (x + 8 > w) {
-          let places = __u8x16_of(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
-          pixels = __u8x16_and(pixels, __u8x16_lt(places, __u8x16_splat((w - x) as u8)));
-        }
-        out = __u8x16_with(out, o, pixels);
+        let pixels = __u32x4_narrow(levels(left_sums, scale, even_odd), right);
+        out = __u8x16_with(out, o, __u16x8_narrow(pixels, pixels));
         last = __u32x4_lane(right, 3) as u8;
         done = x + 8;
       }
@@ -946,10 +1118,6 @@ function swept(own out: u8[], own acc: u8[], own bits: i64[], b: Band, rows: i32
       out = run(out, at + done, at + w, last);
     }
     at += w;
-    if (at >= 0 && at <= out.len() - 16) {
-      // What the last pixels wrote after the row.
-      out = __u8x16_with(out, at, __u8x16_splat(0u8));
-    }
   }
   return (out, acc, bits);
 }
@@ -976,7 +1144,7 @@ function straight(edges: f64[], active: i32[], y0: i32, h: i32): i32 {
   let end = h;
   for e in active {
     let k = e * EDGE;
-    if (edges[k + 2] != 0.0 || edges[k + 1] > y0 as f64) {
+    if (edges[k + 4] != 0.0 || edges[k + 2] > y0 as f64) {
       return y0;
     }
     end = end.min(edges[k + 3] as i32);
@@ -997,16 +1165,67 @@ function remaining(own active: i32[], edges: f64[], y: i32): i32[] {
   return active.truncate(kept);
 }
 
+// The most columns and rows of a mask that has one band.
+const SMALL: i32 = 64;
+
+// `covered` for a small mask. Its band has all the rows, and it has no marks,
+// so each cell of a row is read.
+@noinline
+function covered_small(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
+  let count = edges.len() / EDGE;
+  // A row has the 3 cells after its last pixel, and `swept_all` reads the
+  // cells of 8 pixels together.
+  let stride = 4 * (w + 7 & -8) + 32;
+  let scale = 20.min(__clz32(count as u32) - 1);
+  let b = Band { w: w, stride: stride, words: 1, scale: scale, dense: true };
+  let all = __alloc_i32(count);
+  for e in 0..count {
+    all = all.with(e, e);
+  }
+  let (acc, _) = crossed(__alloc_u8(stride * h), __alloc_i64(h), b, edges, all, 0, h);
+  // `swept_all` writes each pixel, so no byte needs a value first.
+  return swept_all(unsafe { __alloc_u8_uninit(w * h + 16) }, acc, b, h, even_odd).truncate(w * h);
+}
+
+// The coverages of all the pixels of a band, from its cells. The pixels after
+// the end of a row are in the row after it, which then writes them again.
+@noinline
+function swept_all(own out: u8[], acc: u8[], b: Band, rows: i32, even_odd: boolean): u8[] {
+  let zero = __u32x4_splat(0u32);
+  for r in 0..rows {
+    let sum = zero;
+    let c = r * b.stride;
+    let o = r * b.w;
+    let end = o + b.w;
+    while (o < end && c >= 0 && c <= acc.len() - 32 && o >= 0 && o <= out.len() - 16) {
+      let left = summed(__u32x4_load(acc, c), sum);
+      sum = summed(__u32x4_load(acc, c + 16), left);
+      let pixels = __u32x4_narrow(levels(left, b.scale, even_odd), levels(sum, b.scale, even_odd));
+      out = __u8x16_with(out, o, __u16x8_narrow(pixels, pixels));
+      c += 32;
+      o += 8;
+    }
+  }
+  return out;
+}
+
 // The coverage of the pixels of a mask of `w` by `h` pixels, from its
 // edges.
 function covered(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
+  if (w <= SMALL && h <= SMALL) {
+    return covered_small(edges, w, h, even_odd);
+  }
   let bands = h + BAND - 1 >> 4;
   let (order, starts) = by_band(edges, bands);
-  // `run` and `swept` write after the last row.
-  let out = __alloc_u8(w * h + 64);
+  // `run` and `swept` write after the last row. `swept` and `repeated` write
+  // each pixel of each row, so no byte needs a value first.
+  let out = unsafe { __alloc_u8_uninit(w * h + 64) };
   let rows = h.min(BAND);
-  // A row has the 8 cells from the last group that `steep` can mark.
-  let band = Band { w: w, stride: 4 * (w + 2 & -4) + 32, words: (w >> 8) + 1, scale: 20 };
+  // An edge can mark the group of the third cell after the last pixel, and
+  // `swept` reads the 4 cells after that group. The cells of a mark word are
+  // in one row.
+  let stride = 4 * (w + 265 & -256);
+  let band = Band { w: w, stride: stride, words: stride >> 10, scale: 20, dense: false };
   let acc = __alloc_u8(band.stride * rows);
   let bits = __alloc_i64(band.words * rows);
   let active: i32[] = [];
@@ -1024,15 +1243,13 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
     if (scale != band.scale) {
       band = Band { ...band, scale: scale };
     }
-    for e in active {
-      let (a, m) = crossed(acc, bits, band, edges, e * EDGE, y0, last);
-      acc = a;
-      bits = m;
-    }
-    let (o, a, m) = swept(out, acc, bits, band, last - y0, y0 * w, even_odd);
-    out = o;
+    let (a, m) = crossed(acc, bits, band, edges, active, y0, last);
     acc = a;
     bits = m;
+    let (o, a2, m2) = swept(out, acc, bits, band, last - y0, y0 * w, even_odd);
+    out = o;
+    acc = a2;
+    bits = m2;
     b += 1;
     if (last < y1) {
       while (b < bands && h.min((b + 1) * BAND) <= end && starts[b] == starts[b + 1]) {
@@ -1946,9 +2163,9 @@ function fitted(edges: f64[], w: i32, h: i32): Region {
   let (top, bottom) = (h as f64, 0.0);
   let i = 0;
   while (i + 5 < edges.len()) {
-    left = lesser(left, lesser(edges[i], edges[i + 4]));
-    right = greater(right, greater(edges[i], edges[i + 4]));
-    top = lesser(top, edges[i + 1]);
+    left = lesser(left, lesser(edges[i], edges[i + 1]));
+    right = greater(right, greater(edges[i], edges[i + 1]));
+    top = lesser(top, edges[i + 2]);
     bottom = greater(bottom, edges[i + 3]);
     i += EDGE;
   }
@@ -1959,14 +2176,12 @@ function fitted(edges: f64[], w: i32, h: i32): Region {
 
 // The edges, moved to the left by `dx` and up by `dy`.
 function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
-  let starts = __f64x2_of(dx, dy);
-  let middles = __f64x2_of(0.0, dy);
-  let ends = __f64x2_of(dx, 0.0);
+  let across = __f64x2_splat(dx);
+  let down = __f64x2_splat(dy);
   let i = 0;
   while (i >= 0 && i <= edges.len() - EDGE) {
-    edges = __f64x2_with(edges, i, __f64x2_load(edges, i) - starts);
-    edges = __f64x2_with(edges, i + 2, __f64x2_load(edges, i + 2) - middles);
-    edges = __f64x2_with(edges, i + 4, __f64x2_load(edges, i + 4) - ends);
+    edges = __f64x2_with(edges, i, __f64x2_load(edges, i) - across);
+    edges = __f64x2_with(edges, i + 2, __f64x2_load(edges, i + 2) - down);
     i += EDGE;
   }
   return edges;

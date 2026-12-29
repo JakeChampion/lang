@@ -2477,7 +2477,7 @@ function (s: Scope) next_id(): i32 {
 // A comparison reads a limited number of nodes (`asteq.same_expr_call`),
 // because the tree of a `match` holds each arm two times. A call that is
 // larger than the limit never compares the same. The memo keeps the position
-// of such a call as an entry of the query Q_LARGE, and then it does not
+// of such a call as an entry of the query AskLarge, and then it does not
 // compare a call at that position again.
 //
 // The memo keeps no answer for a value block. A value block is not a call of
@@ -2488,7 +2488,7 @@ struct QueryMemo {
   head: i32[],
   next: i32[],
   hashes: i32[],
-  queries: i32[],
+  queries: MemoQuery[],
   scopes: i32[],
   calls: ast.ExprCall[],
   dests: typeinfo.Type[],
@@ -2499,29 +2499,34 @@ struct QueryMemo {
 
 const MEMO_LIMIT: i32 = 4096;
 
-const Q_RESULT: i32 = 1;
+// The query of an entry of the memo. AskLarge has no answer: it marks the
+// position of a call that is too large for one comparison.
+@derive(cmp.Eq)
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue }
 
-const Q_OPEN_VALUE: i32 = 2;
-
-const Q_OPEN_CALL: i32 = 3;
-
-const Q_HELD_OPEN_CALL: i32 = 4;
-
-const Q_LARGE: i32 = 5;
-
-const Q_VALUE: i32 = 6;
+// The part of the query in the hash of an entry.
+function memo_query_hash(q: MemoQuery): i32 {
+  return match (q) {
+    AskResult => 1,
+    AskOpenValue => 2,
+    AskOpenCall => 3,
+    AskHeldOpenCall => 4,
+    AskLarge => 5,
+    AskValue => 6,
+  };
+}
 
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
 
-function memo_hash(q: i32, c: ast.ExprCall, scope: i32): i32 {
-  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + q;
+function memo_hash(q: MemoQuery, c: ast.ExprCall, scope: i32): i32 {
+  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + memo_query_hash(q);
 }
 
 // memo_holds_position is true when m has an entry of the query q in the
 // scope `scope` for a call at the position of c.
-function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall): boolean {
+function memo_holds_position(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.ExprCall): boolean {
   if (m.head.len() == 0) {
     return false;
   }
@@ -2540,13 +2545,13 @@ function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall):
 // memo_large is true when m has the position of c as that of a call that is
 // too large for one comparison.
 function memo_large(m: QueryMemo, c: ast.ExprCall): boolean {
-  return memo_holds_position(m, Q_LARGE, 0, c);
+  return memo_holds_position(m, AskLarge, 0, c);
 }
 
 // memo_read is the answer of the query q on the call c at the destination
 // type dest in the scope s, when the memo has it. The first part is false
 // when the memo does not have it.
-function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
+function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
   if (s.unions.queries.size.get() == 0 || parser.is_value_block(c)) {
     return (false, dest, false, false);
   }
@@ -2574,7 +2579,7 @@ function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boo
 
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
-function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
+function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
   if (parser.is_value_block(c)) {
     return;
   }
@@ -2590,14 +2595,14 @@ function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: ty
   // The cell gives up the memo, so the arrays of the memo grow in place.
   s.unions.queries.memo.set(None);
   if (large) {
-    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(Q_LARGE, c, 0), Q_LARGE, 0, c, dest, t, false, false)));
+    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(AskLarge, c, 0), AskLarge, 0, c, dest, t, false, false)));
   } else {
     s.unions.queries.memo.set(Some(memo_with(m, h, q, s.id, c, dest, t, found, held)));
   }
   s.unions.queries.size.set(if (size < MEMO_LIMIT) { size + 1 } else { 1 });
 }
 
-function memo_with(own m: QueryMemo, h: i32, q: i32, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): QueryMemo {
+function memo_with(own m: QueryMemo, h: i32, q: MemoQuery, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): QueryMemo {
   let at = m.queries.len();
   let head = m.head;
   let next = m.next;
@@ -5821,7 +5826,25 @@ function try_operand_success(s: Scope, tu: typeinfo.TypeUnion): typeinfo.Type {
 
 function is_variant_of(struct_name: string, union_name: string, unions: UnionTable): boolean {
   let at = unions.index.find(union_name);
-  return at >= 0 && util.has_str(unions.unions[at].variants, struct_name);
+  if (at < 0) {
+    return false;
+  }
+  let e = unions.head[util.hash_bucket(struct_name, 4093)];
+  while (e >= 0) {
+    if (unions.vowner[e] == at && unions.vnames[e] == struct_name) {
+      return true;
+    }
+    e = unions.next[e];
+  }
+  return false;
+}
+
+// A builtin enum can have a signature with no row in the table.
+function sig_has_variant(sig: UnionSig, name: string, unions: UnionTable): boolean {
+  if (unions.index.has(sig.name)) {
+    return is_variant_of(name, sig.name, unions);
+  }
+  return util.has_str(sig.variants, name);
 }
 
 // A component of a value takes the type of its slot, but a value does not
@@ -6737,12 +6760,12 @@ function open_value_parts(e: ast.Expr, s: Scope): (typeinfo.Type, boolean, boole
   let ast.ExprCall(c) = e else {
     return (none, false, false);
   };
-  let (known, kept, kept_found, kept_held) = memo_read(s, Q_OPEN_VALUE, c, none);
+  let (known, kept, kept_found, kept_held) = memo_read(s, AskOpenValue, c, none);
   if (known) {
     return (kept, kept_found, kept_held);
   }
   let (open, found, held) = open_value_parts_once(e, c, s);
-  memo_keep(s, Q_OPEN_VALUE, c, none, open, found, held);
+  memo_keep(s, AskOpenValue, c, none, open, found, held);
   return (open, found, held);
 }
 
@@ -7172,12 +7195,12 @@ function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
 }
 
 function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  let (known, kept, _, _) = memo_read(s, Q_RESULT, c, dest);
+  let (known, kept, _, _) = memo_read(s, AskResult, c, dest);
   if (known) {
     return kept;
   }
   let t = call_result_type_once(c, dest, s);
-  memo_keep(s, Q_RESULT, c, dest, t, false, false);
+  memo_keep(s, AskResult, c, dest, t, false, false);
   return t;
 }
 
@@ -9590,12 +9613,12 @@ function nest_type(e: ast.Expr, line: i32, col: i32, s: Scope): typeinfo.Type {
   }
   let key = ast.ExprCall { callee: e, args: [], line: line, col: col, type_args: [], ty: "" };
   let none = t_unknown("no destination");
-  let (known, kept, _, _) = memo_read(s, Q_VALUE, key, none);
+  let (known, kept, _, _) = memo_read(s, AskValue, key, none);
   if (known) {
     return kept;
   }
   let t = nest_type_once(e, s);
-  memo_keep(s, Q_VALUE, key, none, t, false, false);
+  memo_keep(s, AskValue, key, none, t, false, false);
   return t;
 }
 
@@ -15013,6 +15036,54 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "chroot") {
     return "workdir.change_root from \"std/workdir\"";
   }
+  if (name == "umask") {
+    return "filemode.set_mask from \"std/filemode\"";
+  }
+  if (name == "chmod") {
+    return "filemode.set from \"std/filemode\"";
+  }
+  if (name == "chmod_at") {
+    return "filemode.set_at from \"std/filemode\"";
+  }
+  if (name == "chown_at") {
+    return "filemode.set_owner from \"std/filemode\"";
+  }
+  if (name == "access") {
+    return "filemode.check_access from \"std/filemode\"";
+  }
+  if (name == "getxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "lgetxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "getxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "lgetxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "setxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "lsetxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "setxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
+  if (name == "lsetxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
+  if (name == "statfs") {
+    return "filesystem.info from \"std/filesystem\"";
+  }
+  if (name == "mounts") {
+    return "filesystem.mounted from \"std/filesystem\"";
+  }
+  if (name == "sync") {
+    return "filesystem.flush from \"std/filesystem\"";
+  }
   return "";
 }
 
@@ -18262,7 +18333,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
   for stmt in stmts {
     match (stmt) {
       ast.StmtMatch(m) => {
-        let seen: string[] = [];
+        let seen = util.name_index([]);
         for a in 0..m.arms.len() {
           match (m.arms[a].pattern) {
             ast.PatLiteral(_) => {},
@@ -18275,10 +18346,10 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
               out = util.append_diags(out, payloadless_binder_diags(pv, structs, unions, m.arms[a].line, m.arms[a].col));
               if (pv.type_name.len() > 0) {
                 let variant_name = is_variant_pattern(pv, structs);
-                if (variant_name && util.has_str(seen, pv.type_name)) {
+                if (variant_name && seen.has(pv.type_name)) {
                   out = out.append(dg_at("E028", "variant \"" + shown_variant_in(structs, pv.type_name) + "\" already covered earlier in this match", m.arms[a].line, m.arms[a].col));
                 } else if (variant_name && !m.arms[a].has_guard) {
-                  seen = seen.append(pv.type_name);
+                  seen = util.grown(seen, pv.type_name);
                 }
                 if (parser.is_record_pattern(pv)) {
                   out = util.append_diags(out, record_pattern_diags(pv, structs, m.arms[a].line, m.arms[a].col));
@@ -19877,8 +19948,8 @@ function qual_enum_name(obj: ast.Expr, s: Scope): string {
 }
 
 function qual_variant_exists(en: string, field: string, s: Scope): boolean {
-  if let Some(ou) = s.lookup_union(en) {
-    return util.has_str(ou.variants, field);
+  if (s.has_union(en)) {
+    return is_variant_of(field, en, s.unions);
   }
   return parser.builtin_enum_of(field) == en;
 }
@@ -26097,7 +26168,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                           if (!elem.has_guard) {
                             covered = covered.append(cbare + "");
                           }
-                          if (!util.has_str(usig.variants, cbare)) {
+                          if (!sig_has_variant(usig, cbare, cur.unions)) {
                             out = out.append(unknown_variant_diag(cur, cbare, usig, elem.line, elem.col));
                           }
                         } else if (cur.has_union(cqual)) {
@@ -26109,7 +26180,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                         if (!elem.has_guard) {
                           covered = covered.append(cpv.type_name);
                         }
-                        if (!util.has_str(usig.variants, cpv.type_name)) {
+                        if (!sig_has_variant(usig, cpv.type_name, cur.unions)) {
                           out = out.append(unknown_variant_diag(cur, cpv.type_name, usig, elem.line, elem.col));
                         } else if (!parser.is_record_pattern(cpv) && variant_owner_count(cpv.type_name, cur.structs) >= 2) {
                           out = util.append_diags(out, payload_arity_diags(cpv, mun.name + "." + cpv.type_name, cur.structs, cur.unions, elem.line, elem.col));
@@ -26121,8 +26192,9 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
               }
               if (!saw_wild && m.sugar.len() == 0) {
                 let lit_rows = literal_payload_rows(m.arms);
+                let covers = util.name_index(covered);
                 for variant in usig.variants {
-                  if (!util.has_str(covered, variant) && !rows_cover(lit_rows, mst, variant, cur)) {
+                  if (!covers.has(variant) && !rows_cover(lit_rows, mst, variant, cur)) {
                     out = out.append(dg_at("E030", "match does not cover variant " + util.unqualified(variant, usig.module) + " of enum " + shown_enum(cur, mun.name) + " — add an arm for it, or a `_` arm", m.line, m.col));
                   }
                 }
@@ -26157,15 +26229,8 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             },
             ast.PatVariant(apv) => {
               let foreign = false;
-              match (mst) {
-                typeinfo.TypeUnion(amu) => {
-                  if let Some(ausig) = cur.lookup_union(amu.name) {
-                    if (!util.has_str(ausig.variants, variant_pattern_name(apv.type_name))) {
-                      foreign = true;
-                    }
-                  }
-                },
-                _ => {}
+              if let typeinfo.TypeUnion(amu) = mst {
+                foreign = cur.has_union(amu.name) && !is_variant_of(variant_pattern_name(apv.type_name), amu.name, cur.unions);
               }
               if (!foreign) {
                 armScope = bind_variant_payloads(armScope, cur, apv, mst);
@@ -26705,15 +26770,6 @@ function expr_line(e: ast.Expr): i32 {
 
 function expr_col(e: ast.Expr): i32 {
   return ast.expr_col(e);
-}
-
-function dup_name_before(names: string[], idx: i32): boolean {
-  for j in 0..idx {
-    if (names[j] == names[idx]) {
-      return true;
-    }
-  }
-  return false;
 }
 
 pub function receiver_namespace(rt: string): string {
@@ -27539,8 +27595,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     for field in sd.fields {
       fnames = fnames.append(field.name);
     }
+    let first_field = util.name_index(fnames);
     for fk in 0..fnames.len() {
-      if (dup_name_before(fnames, fk)) {
+      if (first_field.find(fnames[fk]) != fk) {
         out = out.append(dg_at("E007", "duplicate field \"" + fnames[fk] + "\" in struct " + sd.name, sd.line, sd.col));
       }
     }
@@ -27553,8 +27610,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     for cp in const_tparams(fd) {
       pnames = pnames.append(cp);
     }
+    let first_param = util.name_index(pnames);
     for pk in 0..pnames.len() {
-      if (dup_name_before(pnames, pk)) {
+      if (first_param.find(pnames[pk]) != pk) {
         out = out.append(dg_at("E018", "duplicate parameter \"" + pnames[pk] + "\"", fd.line, fd.col));
       }
     }
@@ -27615,8 +27673,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
       out = out.append(dg_at("E006", "enum \"" + mod.enums[en].name + "\" redeclared", mod.enums[en].line, mod.enums[en].col));
     }
     let vn = mod.enums[en].variant_names;
+    let first_variant = util.name_index(vn);
     for vk in 0..vn.len() {
-      if (dup_name_before(vn, vk)) {
+      if (first_variant.find(vn[vk]) != vk) {
         out = out.append(dg_at("E017", "duplicate variant \"" + vn[vk] + "\" in enum " + mod.enums[en].name, mod.enums[en].line, mod.enums[en].col));
       }
     }
@@ -35480,15 +35539,15 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): boolean {
   }
   let cx = LuValueWalk { fx: fx, fl: fl, name: name, at: at };
   let first = lu_value_after(cx, n, lu_flow_stmts(fx, fl, fl.block[n])[fl.slot[n]]);
-  if (first != VALUE_ON) {
-    return first == VALUE_READ;
+  if (first != ValueGoesOn) {
+    return first == ValueRead;
   }
   let cur = n;
   loop {
     let b = fl.block[cur];
     let rest = lu_value_in_block(cx, b, fl.slot[cur] + 1);
-    if (rest != VALUE_ON) {
-      return rest == VALUE_READ;
+    if (rest != ValueGoesOn) {
+      return rest == ValueRead;
     }
     let up = fl.owner[b];
     if (up < 0) {
@@ -35513,11 +35572,8 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): boolean {
 struct LuValueWalk { fx: LuFn, fl: LuFlow, name: string, at: i64 }
 
 // The value is dead, a run reads it at the place, or a run goes on with it.
-const VALUE_DEAD: i32 = 0;
-
-const VALUE_READ: i32 = 1;
-
-const VALUE_ON: i32 = 2;
+@derive(cmp.Eq)
+enum LuValue { ValueDead, ValueRead, ValueGoesOn }
 
 function lu_stores_whole(st: ast.Stmt, name: string): boolean {
   if let ast.StmtAssign(a) = st {
@@ -35565,53 +35621,53 @@ function lu_block_stores(stmts: ast.Stmt[], name: string): boolean {
 }
 
 // The state after statement `m`, which does not hold the place.
-function lu_value_after(cx: LuValueWalk, m: i32, st: ast.Stmt): i32 {
+function lu_value_after(cx: LuValueWalk, m: i32, st: ast.Stmt): LuValue {
   if (cx.fl.ends[m]) {
-    return VALUE_DEAD;
+    return ValueDead;
   }
   if (lu_jumps_anywhere(st)) {
-    return VALUE_READ;
+    return ValueRead;
   }
   if (lu_stores_on_each_path(st, cx.name)) {
-    return VALUE_DEAD;
+    return ValueDead;
   }
-  return VALUE_ON;
+  return ValueGoesOn;
 }
 
 // The state after the statements of block `b` from slot `from`.
-function lu_value_in_block(cx: LuValueWalk, b: i32, from: i32): i32 {
+function lu_value_in_block(cx: LuValueWalk, b: i32, from: i32): LuValue {
   let nodes = cx.fl.blocks[b];
   if (from >= nodes.len()) {
-    return VALUE_ON;
+    return ValueGoesOn;
   }
   let stmts = lu_flow_stmts(cx.fx, cx.fl, b);
   for j in from..nodes.len() {
     let m = nodes[j];
     let state = if (lu_holds(cx.fl, m, cx.at)) { lu_value_at(cx, m) } else { lu_value_after(cx, m, stmts[j]) };
-    if (state != VALUE_ON) {
+    if (state != ValueGoesOn) {
       return state;
     }
   }
-  return VALUE_ON;
+  return ValueGoesOn;
 }
 
 // The state at the place, which statement `m` holds. A loop can run its body
 // again, and the head of a statement runs before its blocks.
-function lu_value_at(cx: LuValueWalk, m: i32): i32 {
+function lu_value_at(cx: LuValueWalk, m: i32): LuValue {
   if (cx.fl.looping[m]) {
-    return VALUE_READ;
+    return ValueRead;
   }
   for kb in cx.fl.kids[m] {
     for k in cx.fl.blocks[kb] {
       if (lu_holds(cx.fl, k, cx.at)) {
-        if (lu_value_in_block(cx, kb, 0) == VALUE_DEAD) {
-          return VALUE_DEAD;
+        if (lu_value_in_block(cx, kb, 0) == ValueDead) {
+          return ValueDead;
         }
-        return VALUE_READ;
+        return ValueRead;
       }
     }
   }
-  return VALUE_READ;
+  return ValueRead;
 }
 
 function lu_mentions(st: ast.Stmt, name: string): i32 {
@@ -35660,9 +35716,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: st
 }
 
 // Whether a part of the statement can leave the block: a return, a jump, a
-// loop, or a call that does not return.
+// loop, or a call that does not return. A return in a lambda leaves only the
+// lambda.
 function lu_can_leave(st: ast.Stmt, noret: util.NameIndex): boolean {
-  return astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: boolean): boolean => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: boolean): boolean => found, astwalk.descend_all);
+  return astwalk.fold_stmt_nodes(st, false, (part: ast.Stmt, own found: boolean): boolean => found || lu_leaves_here(part, noret), (e: ast.Expr, own found: boolean): boolean => found, not_lambda);
 }
 
 function lu_leaves_here(st: ast.Stmt, noret: util.NameIndex): boolean {
@@ -36134,17 +36191,10 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
     scope = life.scope;
   }
   if let ast.StmtMatch(m) = st {
-    let r = LU_CONTINUES;
     let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: "" };
-    if (lu_same_ident(m.scrutinee, aid)) {
-      r = lu_match_tag_live(reach, m, aid.name, fx.interp);
-    } else if (lu_mentions_at(m.scrutinee, aid)) {
-      r = lu_call_tag_settles(reach, m, aid);
-    } else {
-      r = LU_NOT_TAG;
-    }
-    if (r != LU_NOT_TAG) {
-      return r == LU_LIVE || r == LU_CONTINUES && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
+    let taken: Option[LuPath] = if (lu_same_ident(m.scrutinee, aid)) { Some(lu_match_tag_live(reach, m, aid.name, fx.interp)) } else if (lu_mentions_at(m.scrutinee, aid)) { Some(lu_call_tag_settles(reach, m, aid)) } else { None };
+    if let Some(r) = taken {
+      return r == PathLive || r == PathContinues && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
     }
   }
   if (lu_later_in(st, aid) && !lu_later_in_values(st, aid)) {
@@ -36165,43 +36215,41 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   return lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
 }
 
-const LU_CONTINUES: i32 = 0;
-
-const LU_LIVE: i32 = 1;
-
-const LU_SETTLED: i32 = 2;
-
-const LU_NOT_TAG: i32 = 3;
+// The paths that follow a take of a name. PathLive: a path reads the taken
+// value. PathSettled: no path does, and none goes on with it. PathContinues: a
+// path goes on with the taken value still in the name.
+@derive(cmp.Eq)
+enum LuPath { PathContinues, PathLive, PathSettled }
 
 // The argument at aid is in the expression, so a call in a match tag takes it.
 function lu_mentions_at(e: ast.Expr, aid: ast.ExprIdent): boolean {
   return lu_expr_mentions(e, aid, false);
 }
 
-// A local that a call in a match tag takes. LU_LIVE: a later read in the
-// tag, or a read in a guard or an arm before a whole assignment. LU_SETTLED:
+// A local that a call in a match tag takes. PathLive: a later read in the
+// tag, or a read in a guard or an arm before a whole assignment. PathSettled:
 // every arm assigns the local whole or leaves the statement.
-function lu_call_tag_settles(reach: LuReach, m: ast.StmtMatch, aid: ast.ExprIdent): i32 {
+function lu_call_tag_settles(reach: LuReach, m: ast.StmtMatch, aid: ast.ExprIdent): LuPath {
   if (lu_expr_mentions(m.scrutinee, aid, true) && !lu_later_in_expr_values(m.scrutinee, aid)) {
-    return LU_LIVE;
+    return PathLive;
   }
   let settled = m.arms.len() > 0;
   for arm in m.arms {
     if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, aid.name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, aid.name);
-    if (r == LU_LIVE) {
-      return LU_LIVE;
+    if (r == PathLive) {
+      return PathLive;
     }
-    if (r != LU_SETTLED) {
+    if (r != PathSettled) {
       settled = false;
     }
   }
   if (settled) {
-    return LU_SETTLED;
+    return PathSettled;
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
 function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
@@ -36213,32 +36261,32 @@ function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
 
 // The value a match takes from the local name, as seen from inside the match.
 // An arm that binds nothing leaves the local whole, so its reads are not reads
-// of the taken value. LU_LIVE: an arm that binds a payload reads the taken
-// value. LU_SETTLED: every such arm gives the local a new value or leaves the
+// of the taken value. PathLive: an arm that binds a payload reads the taken
+// value. PathSettled: every such arm gives the local a new value or leaves the
 // statement, so the statements after the match do not read the taken value.
 // With `whole`, the match takes the local out of its slot, so no arm leaves
 // the local whole.
-function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): i32 {
+function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): LuPath {
   let settled = true;
   for arm in m.arms {
     if (!whole && astwalk.pattern_binders(arm.pattern, []).len() == 0) {
       continue;
     }
     if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, name);
-    if (r == LU_LIVE) {
-      return LU_LIVE;
+    if (r == PathLive) {
+      return PathLive;
     }
-    if (r != LU_SETTLED) {
+    if (r != PathSettled) {
       settled = false;
     }
   }
   if (settled) {
-    return LU_SETTLED;
+    return PathSettled;
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
 // Where a statement list sits: a break or a continue in it leaves to a loop
@@ -36278,62 +36326,59 @@ function lu_reads_path(f: LuFacts, line: i32, col: i32, field: string): boolean 
   return sel.len() == 0 && !lu_replaces(f, line, col, field) || sel == field;
 }
 
-// A statement list that follows a take of name. LU_LIVE: a read of name
+// A statement list that follows a take of name. PathLive: a read of name
 // before a whole assignment to it, also after a break or a continue.
-// LU_SETTLED: every path assigns name whole or leaves the list early.
-// LU_CONTINUES: a path reaches the end with the taken value still in name.
-function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): i32 {
-  let chain = LuChain { flag: "", settles: true, result: LU_NOT_ARM };
+// PathSettled: every path assigns name whole or leaves the list early.
+// PathContinues: a path reaches the end with the taken value still in name.
+function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): LuPath {
+  let chain = LuChain { flag: "", settles: true, result: None };
   for st in stmts {
     let whole = lu_whole_assign(reach, st, name);
-    if (whole != LU_CONTINUES) {
+    if (whole != PathContinues) {
       return whole;
     }
     chain = lu_chain_next(reach, st, name, chain);
-    let r = lu_settle_step(reach, st, name, chain);
-    if (r == LU_LIVE || r == LU_SETTLED) {
+    if let Some(r) = lu_settle_step(reach, st, name, chain) {
+      if (r == PathContinues) {
+        continue;
+      }
       return r;
     }
-    if (r == LU_CONTINUES) {
-      continue;
-    }
     if (lu_reach_reads_stmt(reach, st, name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let one: ast.Stmt[] = [st];
     if (ow_block_diverges(one, reach.noret)) {
-      return LU_SETTLED;
+      return PathSettled;
     }
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
-const LU_NOT_BRANCH: i32 = 3;
-
-const LU_NOT_ARM: i32 = LU_NOT_BRANCH;
-
 // The statement as an arm of the chain, else as a branch.
-function lu_settle_step(reach: LuReach, st: ast.Stmt, name: string, chain: LuChain): i32 {
-  if (chain.result != LU_NOT_ARM) {
-    return chain.result;
+function lu_settle_step(reach: LuReach, st: ast.Stmt, name: string, chain: LuChain): Option[LuPath] {
+  if let Some(r) = chain.result {
+    return Some(r);
   }
   return lu_branch_settle(reach, st, name);
 }
 
-const LU_ARM_GUARDED: i32 = 1;
-
-const LU_ARM_ALWAYS: i32 = 2;
+// A statement as an arm of a chain. AlwaysArm: `if (true)` or `if (!flag)`
+// that sets the flag first. GuardedArm: another `if (!flag && ...)` with no
+// else. NotFlagArm: any other statement.
+@derive(cmp.Eq)
+enum LuFlagArm { NotFlagArm, GuardedArm, AlwaysArm }
 
 // A chain of arms on a flag, as the parser lowers a tuple pattern:
 // `let flag = false;` and then `if (!flag && ...) { ...; flag = true; ... }`
 // for each arm. A path that does not set the flag goes on to the next arm.
 // `settles`: each path of the arms so far that sets the flag settles.
-// `result`: LU_NOT_ARM when the statement is not an arm, else as
+// `result`: None when the statement is not an arm, else as
 // lu_stmts_settle.
-struct LuChain { flag: string, settles: boolean, result: i32 }
+struct LuChain { flag: string, settles: boolean, result: Option[LuPath] }
 
 // The chain after `st`. An arm that sets the flag on each path that enters
 // it ends the chain: when each arm settles, so does the chain.
@@ -36342,21 +36387,21 @@ function lu_chain_next(reach: LuReach, st: ast.Stmt, name: string, chain: LuChai
   let ast.StmtIf(f) = st else {
     return lu_chain_after(st, chain);
   };
-  if (kind == LU_NOT_ARM) {
+  if (kind == NotFlagArm) {
     return lu_chain_after(st, chain);
   }
   if (lu_reach_reads_expr(reach, f.cond, name)) {
-    return LuChain { ...chain, result: LU_LIVE };
+    return LuChain { ...chain, result: Some(PathLive) };
   }
   let r = lu_flag_arm_settle(reach, f.then_body, name, chain.flag);
-  if (r == LU_LIVE) {
-    return LuChain { ...chain, result: LU_LIVE };
+  if (r == PathLive) {
+    return LuChain { ...chain, result: Some(PathLive) };
   }
-  let settles = chain.settles && r == LU_SETTLED;
-  if (kind == LU_ARM_ALWAYS && settles) {
-    return LuChain { ...chain, result: LU_SETTLED };
+  let settles = chain.settles && r == PathSettled;
+  if (kind == AlwaysArm && settles) {
+    return LuChain { ...chain, result: Some(PathSettled) };
   }
-  return LuChain { flag: chain.flag, settles: settles, result: LU_CONTINUES };
+  return LuChain { flag: chain.flag, settles: settles, result: Some(PathContinues) };
 }
 
 // `let flag = false` starts a chain. Any other mention of the flag ends it.
@@ -36364,29 +36409,27 @@ function lu_chain_after(st: ast.Stmt, chain: LuChain): LuChain {
   if let ast.StmtVar(v) = st {
     if let ast.ExprBool(b) = v.init {
       if (!b.value && v.destr.binds.len() <= 1) {
-        return LuChain { flag: v.name, settles: true, result: LU_NOT_ARM };
+        return LuChain { flag: v.name, settles: true, result: None };
       }
     }
   }
   if (chain.flag.len() > 0 && lu_mentions(st, chain.flag) > 0) {
-    return LuChain { flag: "", settles: true, result: LU_NOT_ARM };
+    return LuChain { flag: "", settles: true, result: None };
   }
-  return LuChain { ...chain, result: LU_NOT_ARM };
+  return LuChain { ...chain, result: None };
 }
 
-// LU_ARM_ALWAYS: `if (true)` or `if (!flag)` that sets the flag first.
-// LU_ARM_GUARDED: another `if (!flag && ...)` with no else.
-function lu_flag_arm_kind(st: ast.Stmt, flag: string): i32 {
+function lu_flag_arm_kind(st: ast.Stmt, flag: string): LuFlagArm {
   let ast.StmtIf(f) = st else {
-    return LU_NOT_ARM;
+    return NotFlagArm;
   };
   if (flag.len() == 0 || f.else_body.len() > 0 || f.then_body.len() == 0 || !lu_flag_gated(f.cond, flag)) {
-    return LU_NOT_ARM;
+    return NotFlagArm;
   }
   if (lu_sets_flag(f.then_body[0], flag) && lu_flag_test(f.cond, flag)) {
-    return LU_ARM_ALWAYS;
+    return AlwaysArm;
   }
-  return LU_ARM_GUARDED;
+  return GuardedArm;
 }
 
 // `true`, `!flag`, or one of them followed by `&& e` where e does not
@@ -36422,7 +36465,7 @@ function lu_sets_flag(st: ast.Stmt, flag: string): boolean {
 // The paths of an arm body that set the flag. The body binds names first,
 // and then sets the flag, or ends in `if (guard) { flag = true; ... }`.
 // A body of another shape is settled on each of its paths.
-function lu_flag_arm_settle(reach: LuReach, body: ast.Stmt[], name: string, flag: string): i32 {
+function lu_flag_arm_settle(reach: LuReach, body: ast.Stmt[], name: string, flag: string): LuPath {
   let k = lu_first_nonbinding(body, name, flag);
   if (k < body.len() && lu_sets_flag(body[k], flag)) {
     return lu_stmts_settle(reach, lu_stmts_from(body, k), name);
@@ -36468,56 +36511,56 @@ function lu_stmts_from(stmts: ast.Stmt[], k: i32): ast.Stmt[] {
 }
 
 // A match or an if statement settles when each of its paths settles, and is
-// live when one path reads name. Any other statement is LU_NOT_BRANCH.
-function lu_branch_settle(reach: LuReach, st: ast.Stmt, name: string): i32 {
+// live when one path reads name. Any other statement gives None.
+function lu_branch_settle(reach: LuReach, st: ast.Stmt, name: string): Option[LuPath] {
   match (st) {
     ast.StmtMatch(m) => {
       if (lu_reach_reads_expr(reach, m.scrutinee, name)) {
-        return LU_LIVE;
+        return Some(PathLive);
       }
       let settled = m.arms.len() > 0;
       for arm in m.arms {
         if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name)) {
-          return LU_LIVE;
+          return Some(PathLive);
         }
         let r = lu_stmts_settle(reach, arm.body, name);
-        if (r == LU_LIVE) {
-          return LU_LIVE;
+        if (r == PathLive) {
+          return Some(PathLive);
         }
-        if (r != LU_SETTLED) {
+        if (r != PathSettled) {
           settled = false;
         }
       }
       if (settled) {
-        return LU_SETTLED;
+        return Some(PathSettled);
       }
-      return LU_CONTINUES;
+      return Some(PathContinues);
     },
     ast.StmtIf(f) => {
       if (lu_reach_reads_expr(reach, f.cond, name)) {
-        return LU_LIVE;
+        return Some(PathLive);
       }
       let rt = lu_stmts_settle(reach, f.then_body, name);
-      if (rt == LU_LIVE) {
-        return LU_LIVE;
+      if (rt == PathLive) {
+        return Some(PathLive);
       }
       if (lu_if_always_runs(f)) {
-        return rt;
+        return Some(rt);
       }
       if (f.else_body.len() == 0) {
-        return LU_CONTINUES;
+        return Some(PathContinues);
       }
       let re = lu_stmts_settle(reach, f.else_body, name);
-      if (re == LU_LIVE) {
-        return LU_LIVE;
+      if (re == PathLive) {
+        return Some(PathLive);
       }
-      if (rt == LU_SETTLED && re == LU_SETTLED) {
-        return LU_SETTLED;
+      if (rt == PathSettled && re == PathSettled) {
+        return Some(PathSettled);
       }
-      return LU_CONTINUES;
+      return Some(PathContinues);
     },
     _ => {
-      return LU_NOT_BRANCH;
+      return None;
     }
   }
 }
@@ -36669,17 +36712,17 @@ function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex, exit_bound: b
 
 // A whole assignment to name settles unless its value reads the taken value.
 // The value is read before the store. Another statement continues.
-function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): i32 {
+function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   let ast.StmtAssign(a) = st else {
-    return LU_CONTINUES;
+    return PathContinues;
   };
   if (a.target != name) {
-    return LU_CONTINUES;
+    return PathContinues;
   }
   if (lu_reach_reads_expr(reach, a.value, name)) {
-    return LU_LIVE;
+    return PathLive;
   }
-  return LU_SETTLED;
+  return PathSettled;
 }
 
 function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): boolean {
@@ -36698,10 +36741,10 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
     // A new value on every path replaces the local before any read of the
     // old one.
     let r = lu_stmts_settle(reach, [f.stmts[j]], name);
-    if (r == LU_LIVE) {
+    if (r == PathLive) {
       return true;
     }
-    if (r == LU_SETTLED) {
+    if (r == PathSettled) {
       return false;
     }
     j = lu_next_touch(f, j, name);
@@ -37407,7 +37450,7 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
       let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: field };
       let settled = true;
       for arm in m.arms {
-        if (lu_stmts_settle(reach, arm.body, q.name) != LU_SETTLED) {
+        if (lu_stmts_settle(reach, arm.body, q.name) != PathSettled) {
           settled = false;
         }
       }
@@ -38456,24 +38499,58 @@ function lu_count_name(e: ast.Expr, own counts: LuNameCount): LuNameCount {
   return counts;
 }
 
+// Occurrences by their place. `heads` has the last one of each bucket, and
+// `prior` the one before each in its bucket.
+struct LuPlaces { occ: LuOcc[], heads: i32[], prior: i32[] }
+
+function lu_place_bucket(line: i32, col: i32, buckets: i32): i32 {
+  return line * 31 + col & buckets - 1;
+}
+
+function lu_places(occ: LuOcc[]): LuPlaces {
+  let heads = util.minus_ones(util.bucket_count(occ.len()));
+  let prior = util.minus_ones(occ.len());
+  for i in 0..occ.len() {
+    let b = lu_place_bucket(occ[i].line, occ[i].col, heads.len());
+    prior = prior.with(i, heads[b]);
+    heads = heads.with(b, i);
+  }
+  return LuPlaces { occ: occ, heads: heads, prior: prior };
+}
+
+// The index of the last occurrence of `name` at the place, or -1.
+function (p: LuPlaces) last_of(name: string, line: i32, col: i32): i32 {
+  let i = p.heads[lu_place_bucket(line, col, p.heads.len())];
+  while (i >= 0) {
+    if (p.occ[i].line == line && p.occ[i].col == col && p.occ[i].name == name) {
+      return i;
+    }
+    i = p.prior[i];
+  }
+  return -1;
+}
+
+function lu_occ_names(occ: LuOcc[]): util.NameIndex {
+  let names: string[] = [];
+  for o in occ {
+    names = names.append(o.name);
+  }
+  return util.name_index(names);
+}
+
 // The indexes of the occurrences that can end a value of the owner: each
 // assignment, the last occurrence before an assignment whose value does not
 // read the owner, and the last occurrence of all.
-function lu_loan_moves(facts: LuFacts, assigns: ast.StmtAssign[], owner: string): i32[] {
+function lu_loan_moves(facts: LuFacts, uses: util.NameIndex, assigns: ast.StmtAssign[], targets: LuPlaces, owner: string): i32[] {
   let moves: i32[] = [];
   let last = -1;
-  for i in 0..facts.occ.len() {
-    let occ = facts.occ[i];
-    if (occ.name != owner) {
-      continue;
-    }
-    for a in assigns {
-      if (a.target == owner && a.target_line == occ.line && a.target_col == occ.col) {
-        if (last >= 0 && astwalk.fold_expr(a.value, LuNameCount { name: owner, count: 0 }, lu_count_name).count == 0) {
-          moves = moves.append(last);
-        }
-        moves = moves.append(i);
+  for i in uses.entries(owner) {
+    let at = targets.last_of(owner, facts.occ[i].line, facts.occ[i].col);
+    if (at >= 0) {
+      if (last >= 0 && astwalk.fold_expr(assigns[at].value, LuNameCount { name: owner, count: 0 }, lu_count_name).count == 0) {
+        moves = moves.append(last);
       }
+      moves = moves.append(i);
     }
     last = i;
   }
@@ -38481,59 +38558,45 @@ function lu_loan_moves(facts: LuFacts, assigns: ast.StmtAssign[], owner: string)
 }
 
 // The first move of the owner after the lambda reads it. The last move is the
-// result when no move follows the lambda.
-function lu_loan_bound(facts: LuFacts, moves: i32[], lm: ast.ExprLambda, owner: string): i32 {
-  let inside: LuOcc[] = [];
-  for st in lm.body {
-    inside = astwalk.fold_stmt_nodes(st, LuFacts { ...lu_empty_facts(), occ: inside }, lu_fact_stmt, lu_fact_expr, astwalk.descend_all).occ;
-  }
+// result when no move follows the lambda. The moves are in order.
+function lu_loan_bound(places: LuPlaces, moves: i32[], inside: LuOcc[], owner: string): i32 {
   let read = -1;
-  for i in 0..facts.occ.len() {
-    if (facts.occ[i].name == owner && lu_occ_in(inside, facts.occ[i])) {
-      read = i;
+  for o in inside {
+    read = read.max(places.last_of(owner, o.line, o.col));
+  }
+  let lo = 0;
+  let hi = moves.len() - 1;
+  while (lo < hi) {
+    let mid = lo + (hi - lo) / 2;
+    if (moves[mid] > read) {
+      hi = mid;
+    } else {
+      lo = mid + 1;
     }
   }
-  let bound = moves[moves.len() - 1];
-  for move in moves {
-    if (move > read && move < bound) {
-      bound = move;
-    }
-  }
-  return bound;
+  return moves[lo];
 }
 
 // Every use of this callback is a direct call before the owner's last read.
-function lu_loan_ends(facts: LuFacts, calls: LuOcc[], callback: string, owner: string): boolean {
+function lu_loan_ends(facts: LuFacts, uses: util.NameIndex, calls: LuOcc[], callback: string, owner: string): boolean {
   let last = -1;
-  for i in 0..facts.occ.len() {
-    if (facts.occ[i].name == owner) {
-      last = i;
-    }
+  for i in uses.entries(owner) {
+    last = i;
   }
-  return lu_loan_ends_before(facts, calls, callback, last);
+  return lu_last_direct_use(facts, uses, lu_places(calls), callback) < last;
 }
 
-// Every use of this callback is a direct call before index `last`.
-function lu_loan_ends_before(facts: LuFacts, calls: LuOcc[], callback: string, last: i32): boolean {
-  for i in 0..facts.occ.len() {
-    let occurrence = facts.occ[i];
-    if (occurrence.name != callback) {
-      continue;
+// The index of the last use of this callback, or -1 when it has none. The
+// count of the occurrences when a use is not a direct call.
+function lu_last_direct_use(facts: LuFacts, uses: util.NameIndex, calls: LuPlaces, callback: string): i32 {
+  let last = -1;
+  for i in uses.entries(callback) {
+    if (calls.last_of(callback, facts.occ[i].line, facts.occ[i].col) < 0) {
+      return facts.occ.len();
     }
-    if (i >= last) {
-      return false;
-    }
-    let direct = false;
-    for call in calls {
-      if (call.name == occurrence.name && call.line == occurrence.line && call.col == occurrence.col) {
-        direct = true;
-      }
-    }
-    if (!direct) {
-      return false;
-    }
+    last = i;
   }
-  return true;
+  return last;
 }
 
 function lu_loan_captures(lm: ast.ExprLambda, owner: string): boolean {
@@ -38544,24 +38607,23 @@ function lu_loan_captures(lm: ast.ExprLambda, owner: string): boolean {
   return util.has_str(names, owner);
 }
 
-function lu_owner_loan_ends(vars: ast.StmtVar[], facts: LuFacts, calls: LuOcc[], owner: string, moves: i32[]): boolean {
-  let captured = false;
-  let safe = true;
-  for callback in vars {
-    if let ast.ExprLambda(lm) = callback.init {
-      if (lu_loan_captures(lm, owner)) {
-        captured = true;
-        safe = safe && lu_loan_ends_before(facts, calls, callback.name, lu_loan_bound(facts, moves, lm, owner));
-      }
-    }
+// A lambda in a local of the body: the names that it reads or writes, and
+// the last use of the local as lu_last_direct_use gives it.
+struct LuLoanCallback { inside: LuOcc[], last_use: i32 }
+
+function lu_lambda_occ(lm: ast.ExprLambda): LuOcc[] {
+  let inside: LuOcc[] = [];
+  for st in lm.body {
+    inside = astwalk.fold_stmt_nodes(st, LuFacts { ...lu_empty_facts(), occ: inside }, lu_fact_stmt, lu_fact_expr, astwalk.descend_all).occ;
   }
-  return captured && safe;
+  return inside;
 }
 
 function lu_without_names(names: string[], removed: string[]): string[] {
+  let gone = util.name_index(removed);
   let out: string[] = [];
   for name in names {
-    if (!util.has_str(removed, name)) {
+    if (!gone.has(name)) {
       out = out.append(name);
     }
   }
@@ -38597,9 +38659,42 @@ function lu_ended_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts 
   if (!check.valid || check.lambdas != bound || check.assigns != assigns.len()) {
     return facts;
   }
+  let targets: LuOcc[] = [];
+  for a in assigns {
+    targets = targets.append(LuOcc { name: a.target, line: a.target_line, col: a.target_col });
+  }
+  let uses = lu_occ_names(facts.occ);
+  let places = lu_places(facts.occ);
+  let target_places = lu_places(targets);
+  let call_places = lu_places(calls);
+  // Each name that a callback captures, with the index of the callback.
+  let callbacks: LuLoanCallback[] = [];
+  let captured: string[] = [];
+  let captor: i32[] = [];
+  for v in vars {
+    if let ast.ExprLambda(lm) = v.init {
+      let inside = lu_lambda_occ(lm);
+      for name in util.distinct(lu_occ_names(inside).names) {
+        captured = captured.append(name);
+        captor = captor.append(callbacks.len());
+      }
+      callbacks = callbacks.append(LuLoanCallback { inside: inside, last_use: lu_last_direct_use(facts, uses, call_places, v.name) });
+    }
+  }
+  let captures = util.name_index(captured);
   let ended: string[] = [];
   for owner in vars {
-    if (lu_owner_loan_ends(vars, facts, calls, owner.name, lu_loan_moves(facts, assigns, owner.name))) {
+    let held = captures.entries(owner.name);
+    if (held.len() == 0) {
+      continue;
+    }
+    let moves = lu_loan_moves(facts, uses, assigns, target_places, owner.name);
+    let safe = true;
+    for at in held {
+      let callback = callbacks[captor[at]];
+      safe = safe && callback.last_use < lu_loan_bound(places, moves, callback.inside, owner.name);
+    }
+    if (safe) {
       ended = ended.append(owner.name);
     }
   }
@@ -38649,11 +38744,11 @@ function lu_calls_before_owner(binding: LuCallbackBinding, owner: string): LuOcc
   return calls;
 }
 
-function lu_called_before_owner(binding: LuCallbackBinding, facts: LuFacts, owner: string): boolean {
+function lu_called_before_owner(binding: LuCallbackBinding, facts: LuFacts, uses: util.NameIndex, owner: string): boolean {
   let calls = lu_calls_before_owner(binding, owner);
   for call in calls {
     if (call.name == binding.name) {
-      return lu_loan_ends(facts, calls, binding.name, owner);
+      return lu_loan_ends(facts, uses, calls, binding.name, owner);
     }
   }
   return false;
@@ -38675,11 +38770,9 @@ function lu_direct_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts
   if (!check.valid || check.lambdas != bindings.len()) {
     return facts;
   }
+  let uses = lu_occ_names(facts.occ);
   let ended: string[] = [];
-  for owner in facts.captured {
-    if (util.has_str(ended, owner)) {
-      continue;
-    }
+  for owner in util.distinct(facts.captured) {
     let local = false;
     for v in facts.vars {
       if (v.name == owner) {
@@ -38694,7 +38787,7 @@ function lu_direct_callback_loans(body: ast.Stmt[], own facts: LuFacts): LuFacts
     for binding in bindings {
       if (lu_loan_captures(binding.lm, owner)) {
         captured = true;
-        if (!lu_called_before_owner(binding, facts, owner)) {
+        if (!lu_called_before_owner(binding, facts, uses, owner)) {
           safe = false;
           break;
         }
@@ -38964,7 +39057,10 @@ function ow_once_callee(c: ast.ExprCall, ctx: OwnCtx): boolean {
 
 // Explain the failed ownership check using the same typed reads as last-use
 // analysis. Match a local use by position so shadowed declarations stay distinct.
-function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
+function ow_refusal(arg: ast.Expr, ctx: OwnCtx): string {
+  if let ast.ExprCall(c) = arg {
+    return ow_callback_refusal(c, ctx);
+  }
   if (ow_ident_name(arg) == "" && !struct_lit_arg(arg)) {
     return "";
   }
@@ -38989,6 +39085,9 @@ function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
       }
     }
   }
+  if let ast.ExprCall(c) = value {
+    return ow_callback_refusal(c, ctx);
+  }
   let ast.ExprStructLit(sl) = value else {
     return "";
   };
@@ -39003,6 +39102,25 @@ function ow_spread_refusal(arg: ast.Expr, ctx: OwnCtx): string {
     return "";
   }
   return "argument to owned parameter cannot take the spread: field \"" + field + "\" uses spread source \"" + lexical.source_name(src.name) + "\" beyond a borrow or copy";
+}
+
+// The result of a call of a function value is borrowed unless its type says
+// `own`.
+function ow_callback_refusal(c: ast.ExprCall, ctx: OwnCtx): string {
+  let ast.ExprIdent(id) = c.callee else {
+    return "";
+  };
+  if (!ow_name_bound(ctx, id.name)) {
+    return "";
+  }
+  let typeinfo.TypeFunc(ft) = check_expr(c.callee, ctx.scope) else {
+    return "";
+  };
+  if (ft.ret_own) {
+    return "";
+  }
+  let owned = typeinfo.TypeFunc(typeinfo.TypeFunc { ...ft, ret_own: true });
+  return "argument to owned parameter must be an owned value, and a call of \"" + lexical.source_name(id.name) + "\" can return a value that it does not own: if each call returns a new value, give it the type " + type_label(owned);
 }
 
 function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
@@ -39020,7 +39138,7 @@ function ow_guard_call(c: ast.ExprCall, ctx: OwnCtx): util.Diag[] {
         aline = c.line;
         acol = c.col;
       }
-      let message = ow_spread_refusal(oc.args[i], ctx);
+      let message = ow_refusal(oc.args[i], ctx);
       if (message == "") {
         message = "argument to owned parameter must be an owned value (a fresh construction, another `own` parameter, or a local at its last use), not a borrowed one";
       }
@@ -40262,10 +40380,69 @@ function ow_borrowed_replacement(a: ast.StmtAssign, ctx: OwnCtx): boolean {
   if (ow_target_update_borrows(a, ctx)) {
     return true;
   }
-  if (ow_self_update(a.target, a.value, ctx.borrowed) || ow_bound_from_self_update(a.target, a.value, ctx)) {
+  let Some(value) = ow_other_results(a.target, a.value, ctx.borrowed) else {
+    return false;
+  };
+  if (ow_bound_from_self_update(a.target, a.value, ctx)) {
     return false;
   }
-  return !ow_is_owned_expr(a.value, ctx) && ow_result_loan(a.value, ctx);
+  return !ow_is_owned_expr(value, ctx) && ow_result_loan(value, ctx);
+}
+
+// value without the results that are target or a self-update of target: an
+// arm of a value block with such a result leaves the block instead. None
+// means that value has no other result.
+function ow_other_results(target: string, value: ast.Expr, borrowed: string[]): Option[ast.Expr] {
+  if (ow_self_update(target, value, borrowed)) {
+    return None;
+  }
+  let ast.ExprCall(c) = value else {
+    return Some(value);
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return Some(value);
+  };
+  if (!ow_value_block_call(c, lm)) {
+    return Some(value);
+  }
+  let body = ow_other_arms(target, lm.body, borrowed);
+  let results: ast.Expr[] = [];
+  results = slc_returned_values(body, results);
+  if (results.len() == 0) {
+    return None;
+  }
+  return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
+}
+
+function ow_other_arms(target: string, stmts: ast.Stmt[], borrowed: string[]): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    if let ast.StmtReturn(r) = st {
+      let other = if (ow_ident_name(r.value) == target) { None } else { ow_other_results(target, r.value, borrowed) };
+      let Some(value) = other else {
+        return [ast.StmtBreak(ast.StmtBreak { tag: 0, line: r.line, col: r.col, label: "" })];
+      };
+      st = ast.StmtReturn(ast.StmtReturn { ...r, value: value });
+    } else if let ast.StmtIf(f) = st {
+      let lits: ast.LitArm[] = [];
+      for arm in f.sugar.lits {
+        lits = lits.append(ast.LitArm { ...arm, body: ow_other_arms(target, arm.body, borrowed) });
+      }
+      st = ast.StmtIf(ast.StmtIf { ...f, then_body: ow_other_arms(target, f.then_body, borrowed), else_body: ow_other_arms(target, f.else_body, borrowed), sugar: ast.MatchSugar { ...f.sugar, lits: lits } });
+    } else if let ast.StmtMatch(m) = st {
+      st = ast.StmtMatch(ast.StmtMatch { ...m, arms: ow_other_match_arms(target, m.arms, borrowed), sugar: ow_other_match_arms(target, m.sugar, borrowed) });
+    }
+    out = out.append(st);
+  }
+  return out;
+}
+
+function ow_other_match_arms(target: string, arms: ast.MatchArm[], borrowed: string[]): ast.MatchArm[] {
+  let out: ast.MatchArm[] = [];
+  for arm in arms {
+    out = out.append(ast.MatchArm { ...arm, body: ow_other_arms(target, arm.body, borrowed) });
+  }
+  return out;
 }
 
 // The root of value is a name that a let, a destructure or a match pattern
@@ -40281,9 +40458,37 @@ function ow_bound_from_self_update(target: string, value: ast.Expr, ctx: OwnCtx)
   }
   for group in [facts.vars, facts.unpacked, facts.matched] {
     for v in group {
-      if (v.name == root && ow_self_update(target, v.init, ctx.borrowed)) {
+      if (v.name == root && ow_other_results(target, v.init, ctx.borrowed).is_none()) {
         return true;
       }
+    }
+  }
+  return false;
+}
+
+// The literal sl has the base target and sets no field to a borrowed name.
+function ow_literal_self_update(target: string, sl: ast.ExprStructLit, borrowed: string[]): boolean {
+  if (!sl.has_base || ow_ident_name(sl.base) != target) {
+    return false;
+  }
+  for v in sl.field_values {
+    if (util.has_str(borrowed, ow_ident_name(v))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// The call c has target as its receiver or as an argument.
+function ow_call_takes(target: string, c: ast.ExprCall): boolean {
+  if let ast.ExprFieldAccess(fa) = c.callee {
+    if (ow_ident_name(fa.obj) == target) {
+      return true;
+    }
+  }
+  for arg in c.args {
+    if (ow_ident_name(arg) == target) {
+      return true;
     }
   }
   return false;
@@ -40296,30 +40501,12 @@ function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): bo
     return u.op == "try_" && ow_self_update(target, u.operand, borrowed);
   }
   if let ast.ExprStructLit(sl) = value {
-    if (!sl.has_base || ow_ident_name(sl.base) != target) {
-      return false;
-    }
-    for v in sl.field_values {
-      if (util.has_str(borrowed, ow_ident_name(v))) {
-        return false;
-      }
-    }
-    return true;
+    return ow_literal_self_update(target, sl, borrowed);
   }
   let ast.ExprCall(c) = value else {
     return false;
   };
-  if let ast.ExprFieldAccess(fa) = c.callee {
-    if (ow_ident_name(fa.obj) == target) {
-      return true;
-    }
-  }
-  for arg in c.args {
-    if (ow_ident_name(arg) == target) {
-      return true;
-    }
-  }
-  return false;
+  return ow_call_takes(target, c);
 }
 
 struct OwnLocalScope { parent: OwnCtx, moved: MovedEntry[], name: string }
@@ -40885,10 +41072,11 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
       return ctx;
     }
     let names = ctx.owned;
-    let owner = ow_scrutinee_enum(whole, vname, ctx.structs);
+    let owner = ow_scrutinee_enum(whole, vname, ctx);
     let declared = false;
-    for sd in ctx.structs {
-      if (sd.name != vname || owner.len() > 0 && sd.enum_owner != owner) {
+    for at in ctx.snames.entries(vname) {
+      let sd = ctx.structs[at];
+      if (owner.len() > 0 && sd.enum_owner != owner) {
         continue;
       }
       declared = true;
@@ -40917,15 +41105,10 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
 }
 
 // The enum the scrutinee's type names for the arm's variant, which a same-named variant elsewhere must not stand in for.
-function ow_scrutinee_enum(whole: typeinfo.Type, vname: string, structs: ast.StructDecl[]): string {
+function ow_scrutinee_enum(whole: typeinfo.Type, vname: string, ctx: OwnCtx): string {
   if let typeinfo.TypeUnion(u) = whole {
-    if (parser.builtin_enum_of(vname) == u.name) {
+    if (parser.builtin_enum_of(vname) == u.name || ow_variant_known(ctx, vname, u.name)) {
       return u.name;
-    }
-    for sd in structs {
-      if (sd.name == vname && sd.enum_owner == u.name) {
-        return u.name;
-      }
     }
   }
   return "";
@@ -52051,14 +52234,14 @@ function colliding_variant_names(mod: parser.Module): string[] {
       full = full.append(sd.name);
     }
   }
-  let seen: string[] = [];
+  let seen = util.name_index([]);
   let seen_full: string[] = [];
   let out: string[] = [];
   for i in 0..full.len() {
     let b = variant_bare_name(full[i]);
-    let at = util.index_of_str(seen, b);
+    let at = seen.find(b);
     if (at < 0) {
-      seen = seen.append(b);
+      seen = util.grown(seen, b);
       seen_full = seen_full.append(full[i]);
     } else if (seen_full[at] != full[i] && !util.has_str(out, b)) {
       out = out.append(b);
@@ -52991,14 +53174,6 @@ struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], key
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
-const PENDING_LOCAL: i32 = 0;
-
-const PENDING_STRUCT: i32 = 1;
-
-const PENDING_OPEN: i32 = 2;
-
-const PENDING_OPEN_ARG: i32 = 3;
-
 const LIT_WIDE: i32 = 0;
 
 // Each inference group holds an index into the module's literal width table.
@@ -53010,36 +53185,32 @@ const LIT_I32_WIDTH: i32 = 3;
 
 const LIT_FLOAT_LITERAL_WIDTH: i32 = 2;
 
-function pending(kind: i32, id: i32, name: string, ids: i32[]): typeinfo.Type {
-  return typeinfo.TypePending(typeinfo.TypePending { kind: kind, id: id, name: name, ids: ids });
+function pending(what: typeinfo.Pending): typeinfo.Type {
+  return typeinfo.TypePending(typeinfo.TypePending { what: what });
 }
 
-// The local number of a placeholder of the given kind, or -1.
-function pending_id(t: typeinfo.Type, kind: i32): i32 {
+function lit_marker(k: i32): typeinfo.Type {
+  return pending(typeinfo.LitLocal(typeinfo.LitLocal { id: k }));
+}
+
+// The number of the unannotated local of a placeholder, or -1.
+function lit_id(t: typeinfo.Type): i32 {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == kind) {
-      return p.id;
+    if let typeinfo.LitLocal(l) = p.what {
+      return l.id;
     }
   }
   return -1;
 }
 
-function lit_marker(k: i32): typeinfo.Type {
-  return pending(PENDING_LOCAL, k, "", []);
-}
-
-function lit_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_LOCAL);
-}
-
 function lit_struct_marker(name: string, ids: i32[]): typeinfo.Type {
-  return pending(PENDING_STRUCT, -1, name, ids);
+  return pending(typeinfo.LitStruct(typeinfo.LitStruct { name: name, ids: ids }));
 }
 
 function lit_struct_of(t: typeinfo.Type): (string, i32[]) {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == PENDING_STRUCT) {
-      return (p.name, p.ids);
+    if let typeinfo.LitStruct(l) = p.what {
+      return (l.name, l.ids);
     }
   }
   let none: i32[] = [];
@@ -53190,7 +53361,7 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
-  let q = if (open_args_bind) { Q_OPEN_CALL } else { Q_HELD_OPEN_CALL };
+  let q = if (open_args_bind) { AskOpenCall } else { AskHeldOpenCall };
   let (known, kept, kept_found, _) = memo_read(s, q, c, none);
   if (known) {
     return (kept, kept_found);
@@ -53267,29 +53438,39 @@ function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): (t
 // lit_open_marker is the type of open enum local k. It keeps the name of the
 // generic type of the local, so a method call on the local finds its method.
 function lit_open_marker(k: i32, name: string): typeinfo.Type {
-  return pending(PENDING_OPEN, k, name, []);
+  return pending(typeinfo.OpenLocal(typeinfo.OpenLocal { id: k, name: name }));
 }
 
 function lit_open_name(t: typeinfo.Type): string {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == PENDING_OPEN) {
-      return p.name;
+    if let typeinfo.OpenLocal(l) = p.what {
+      return l.name;
     }
   }
   return "";
 }
 
 function lit_open_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_OPEN);
+  if let typeinfo.TypePending(p) = t {
+    if let typeinfo.OpenLocal(l) = p.what {
+      return l.id;
+    }
+  }
+  return -1;
 }
 
 // lit_open_arg_marker is the type of open argument i of enum local k.
 function lit_open_arg_marker(k: i32, i: i32): typeinfo.Type {
-  return pending(PENDING_OPEN_ARG, k, "", [i]);
+  return pending(typeinfo.OpenArg(typeinfo.OpenArg { id: k, index: i }));
 }
 
 function lit_open_arg_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_OPEN_ARG);
+  if let typeinfo.TypePending(p) = t {
+    if let typeinfo.OpenArg(g) = p.what {
+      return g.id;
+    }
+  }
+  return -1;
 }
 
 // lit_open_entry is the open entry of a local of type t: an open local, or an
@@ -53597,23 +53778,27 @@ pub function unknown_reason(t: typeinfo.Type): string {
 }
 
 function pending_reason(p: typeinfo.TypePending): string {
-  if (p.kind == PENDING_OPEN) {
-    return "open enum local #" + util.i32_to_string(p.id);
-  }
-  if (p.kind == PENDING_OPEN_ARG) {
-    return "open argument of enum local #" + util.i32_to_string(p.id);
-  }
-  if (p.kind == PENDING_LOCAL) {
-    return "literal local #" + util.i32_to_string(p.id);
-  }
-  let out = "literal struct #" + p.name + "|";
-  for i in 0..p.ids.len() {
-    if (i > 0) {
-      out += ",";
+  match (p.what) {
+    typeinfo.OpenLocal(l) => {
+      return "open enum local #" + util.i32_to_string(l.id);
+    },
+    typeinfo.OpenArg(g) => {
+      return "open argument of enum local #" + util.i32_to_string(g.id);
+    },
+    typeinfo.LitLocal(l) => {
+      return "literal local #" + util.i32_to_string(l.id);
+    },
+    typeinfo.LitStruct(l) => {
+      let out = "literal struct #" + l.name + "|";
+      for i in 0..l.ids.len() {
+        if (i > 0) {
+          out += ",";
+        }
+        out += util.i32_to_string(l.ids[i]);
+      }
+      return out;
     }
-    out += util.i32_to_string(p.ids[i]);
   }
-  return out;
 }
 
 // A struct or tuple literal around an open enum settles at its first use, as
@@ -54679,6 +54864,18 @@ function lit_float_tree(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
     return lit_float_tree(b.left, s) || lit_float_tree(b.right, s);
   }
+  return lit_float_leaf(e, s);
+}
+
+// lit_float_leaf is lit_float_tree for a part of a literal tree that is not
+// arithmetic, so a walk over the parts of a tree reads each part once.
+function lit_float_leaf(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprBinary(_) = e {
+    return false;
+  }
+  if let ast.ExprUnary(_) = e {
+    return false;
+  }
   return float_literal_tree(e) || float_read_side(e, s) || lit_call_float(e, s);
 }
 
@@ -55137,7 +55334,7 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
   st = lit_new(st, lit_lambda_site(lm));
   let float = false;
   for v in lit_returned_values(lm.body, []) {
-    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_tree(x, s));
+    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_leaf(x, s));
     st = lit_call_literals(v, s, st, k);
   }
   if (float) {
@@ -55265,7 +55462,7 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitI
   let opened = lit_seed_lambda_args(e, s, st);
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if (!seed) {
-    return (false, ids, st);
+    return (false, ids, opened);
   }
   return (true, ids, lit_tree_indices(e, s, opened));
 }
@@ -57707,7 +57904,7 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if (seed) {
     return lit_link(at, ids);
   }
-  return lit_expr(e, s, st);
+  return lit_expr(e, s, at);
 }
 
 function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
@@ -57734,7 +57931,7 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (rs) {
     return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
-  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, st)));
+  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, rst)));
 }
 
 // lit_open_beside gives the open local that e reads the number type of the
@@ -57840,12 +58037,12 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
     return lit_fix(at, ids, want);
   }
   if let ast.ExprUnary(u) = e {
-    return demand_open(u.operand, want, s, st);
+    return demand_open(u.operand, want, s, at);
   }
   if let ast.ExprBinary(b) = e {
-    return demand_open(b.right, want, s, demand_open(b.left, want, s, st));
+    return demand_open(b.right, want, s, demand_open(b.left, want, s, at));
   }
-  return lit_demanded_call(e, e, want, s, st);
+  return lit_demanded_call(e, e, want, s, at);
 }
 
 function open_wide(e: ast.Expr, s: Scope): boolean {
@@ -58768,14 +58965,14 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let giver = gcall_binding_giver(c, sig, bn[i], s);
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
-        if (giver == GIVER_DEST) {
+        if (giver == ByDest) {
           out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
           // The destination refuses the float literals of a nested call at that call.
           if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
             out = gcall_demand(inner, bt[i], s, out);
           }
         }
-        let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
+        let failed = giver == ByLiteral && join_failed_arg(sig, c, k, s);
         if (failed) {
           // The literals of an array whose elements do not join take the destination.
           out = gcall_settle_arg(c, sig, k, bn[i], bt[i], s, out);
@@ -58834,17 +59031,16 @@ function float_call_at(r: parser.TypeRef, e: ast.Expr, tp: string, t: typeinfo.T
   return None;
 }
 
-const GIVER_DEST: i32 = 0;
-
-const GIVER_TYPED: i32 = 1;
-
-const GIVER_LITERAL: i32 = 2;
+// What gives the binding of a type parameter: the destination of the call, a
+// typed argument, or a literal argument.
+@derive(cmp.Eq)
+enum BindingGiver { ByDest, ByTyped, ByLiteral }
 
 // gcall_binding_giver is what gives the binding of the type parameter tp of
 // the call c that has a destination. A typed argument gives it. A literal
 // argument next to an array argument whose elements do not join gives it.
 // Else the destination gives it.
-function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): i32 {
+function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): BindingGiver {
   let failed = false;
   let bound = false;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
@@ -58853,16 +59049,16 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
         failed = true;
       } else if (!binds_nothing(c.args[k], s)) {
         if (!lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s))) {
-          return GIVER_TYPED;
+          return ByTyped;
         }
         bound = true;
       }
     }
   }
   if (failed && bound) {
-    return GIVER_LITERAL;
+    return ByLiteral;
   }
-  return GIVER_DEST;
+  return ByDest;
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
@@ -60684,8 +60880,8 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
     return lit_open_fill(st, o, want);
   }
   if let typeinfo.TypePending(p) = have {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_demand(st, p.id, p.ids[0], want);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_demand(st, g.id, g.index, want);
     }
   }
   let k = lit_id(have);
@@ -60745,13 +60941,13 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
     return lit_open_fill(st, lit_open_id(b), a);
   }
   if let typeinfo.TypePending(p) = a {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_link(st, p.id, p.ids[0], b);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_link(st, g.id, g.index, b);
     }
   }
   if let typeinfo.TypePending(p) = b {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_link(st, p.id, p.ids[0], a);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_link(st, g.id, g.index, a);
     }
   }
   let left = lit_id(a);
@@ -62839,7 +63035,7 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
 function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, at) = lit_tree_at(ix.index, s, st);
   if (!seed) {
-    return lit_expr(ix.index, s, st);
+    return lit_expr(ix.index, s, at);
   }
   if (ids.len() == 0) {
     return at;
@@ -63228,6 +63424,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (s.bind(v.name, held), st);
         }
       }
+      // Each route below reads the lambda arguments, so they open here.
+      st = lit_seed_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -63318,7 +63516,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_tree(x, s))) {
+      if (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_leaf(x, s))) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_literals(v.init, s, nst, k);
@@ -63535,6 +63733,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
+  st = lit_seed_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if (seed) {
     let marked = lit_call_literals(a.value, s, seeded, tk);

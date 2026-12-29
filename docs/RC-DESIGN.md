@@ -198,6 +198,25 @@ unit. An owned read of an array can have one use, an update (`with`,
 in the same cell. If no cell op and no call come between the read and the
 store, `semcell.take_cells` stores an empty array in the cell after the read.
 The read is then the one holder, so the update changes the array in place.
+
+A write copies its array while a later instruction reads that array.
+`semhoist.hoist` moves such a read above the write. The read and the write
+must be in one block, with no call and no division between them.
+
+`semhoist.forward` changes a read that cannot move. After `w = with(a, i, v)`,
+a read of `a` at an index that is not `i` reads `w`, because the two arrays
+have the same element there. No instruction moves, so each trap stays in its
+place. The two indexes are the same `i32` value plus two different small
+constants, or they are two different constants. A lane access has one index
+for each element of its span. A read of the length and a test of an index
+read `w` for each index.
+
+The read follows a chain of writes to the newest result that is defined
+before it on each path. The pass changes the reads of `a` only when `a` then
+has no use after its write. Each use of the new array that is not a read
+must come after the read. Thus no write copies an array that it did not copy
+before.
+
 The closure of those chains
 (`Closure.dependencies`) is what liveness is computed over (`ssalive`,
 validated by `ssadeps`): a container is live wherever a value anchored to it
@@ -434,9 +453,9 @@ reads (`units_of`):
   counts as in hand. A payload lent beside the root it was read from is
   therefore held, and the root moves. Without the hold, `lent_owners` pins
   the root with a retain around the call, and the callee's updates find it
-  shared. A hold takes an array, record or tuple read, or a payload read
-  whose member has its own box (`retainable_read`). A member union's payload
-  shares the union's box, so it is not held. The holds are found twice. The second pass counts a
+  shared. A hold takes an array, record, tuple or payload read, or a member
+  of a union of structs (`retainable_read`). Such a member is the box of the
+  union, so its hold counts that box. The holds are found twice. The second pass counts a
   read in hand only through its own uses. It also counts the reads anchored
   to it that the first pass did not hold. Thus a list read only to reach a held
   element is not held itself. A read that is a take already has its unit and is
@@ -559,6 +578,9 @@ The sink pass preserves an earlier record projection when a later record
 update replaces a consumed descendant. A read of another sibling does not
 force a second projection after a loop. The existing descendant-spend and
 dominance checks still apply. Array updates retain their separate read guard.
+A read stays for the element that is taken out of it only when the element
+can be taken. It cannot be taken when a path beside the update still reads the
+record (`kept_beside`). The update then reads the list again.
 
 Once a plan is final, it decides where a construction builds in a dying
 box, and those decisions are tables of its own (`Plan.reuse`, `Plan.links`,

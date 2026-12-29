@@ -27,9 +27,12 @@ import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
+import "std/filemode";
+import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
+import "std/xattr";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -2999,12 +3002,7 @@ function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
   let follow = name[0] != 108 as u8;
   if (reading) {
     if (name == "getxattr_bytes" || name == "lgetxattr_bytes") {
-      let result: Result[u8[], IoError] = Err(Unsupported);
-      if (follow) {
-        result = getxattr_bytes(path, attr);
-      } else {
-        result = lgetxattr_bytes(path, attr);
-      }
+      let result = xattr.get_bytes(path, attr, follow);
       match (result) {
         Ok(bytes) => {
           return v_variant("Ok", [byte_array_value(heap, bytes)]);
@@ -3014,12 +3012,7 @@ function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
         }
       }
     }
-    let result: Result[string, IoError] = Err(Unsupported);
-    if (follow) {
-      result = getxattr(path, attr);
-    } else {
-      result = lgetxattr(path, attr);
-    }
+    let result = xattr.get(path, attr, follow);
     match (result) {
       Ok(text) => {
         return v_variant("Ok", [v_string(text)]);
@@ -3041,11 +3034,7 @@ function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
         bytes = bytes.with(i, vint_bits(arr_at(a, i)) as u8);
         i += 1;
       }
-      if (follow) {
-        result = setxattr_bytes(path, attr, bytes);
-      } else {
-        result = lsetxattr_bytes(path, attr, bytes);
-      }
+      result = xattr.set_bytes(path, attr, bytes, follow);
     } else {
       return v_err(name + ": expected byte array");
     }
@@ -3054,11 +3043,7 @@ function call_xattr(heap: interpheap.Heap, name: string, args: Value[]): Value {
       return v_err(name + ": expected string value");
     }
     let text = vstr_of(args[2]);
-    if (follow) {
-      result = setxattr(path, attr, text);
-    } else {
-      result = lsetxattr(path, attr, text);
-    }
+    result = xattr.set(path, attr, text, follow);
   }
   match (result) {
     Ok(_) => {
@@ -4973,10 +4958,10 @@ function call_host_fsmode(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   return match (name) {
     "write_file_exec" => void_result_value(write_file_exec(path, arg_str(args, 1))),
-    "access" => void_result_value(access(path, arg_i32(args, 1))),
-    "umask" => v_int(umask(arg_i32(args, 0))),
-    "chmod" => void_result_value(chmod(path, arg_i32(args, 1))),
-    "chmod_at" => void_result_value(chmod_at(path, arg_i32(args, 1), arg_bool(args, 2))),
+    "access" => void_result_value(filemode.check_access(path, arg_i32(args, 1))),
+    "umask" => v_int(filemode.set_mask(arg_i32(args, 0))),
+    "chmod" => void_result_value(filemode.set(path, arg_i32(args, 1))),
+    "chmod_at" => void_result_value(filemode.set_at(path, arg_i32(args, 1), arg_bool(args, 2))),
     _ => v_err("undefined function: " + name),
   };
 }
@@ -5095,7 +5080,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return void_result_value(mknod(path, arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
   }
   if (name == "sync") {
-    sync();
+    filesystem.flush();
     return v_void();
   }
   if (name == "rename_noreplace") {
@@ -5105,13 +5090,13 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return void_result_value(rename_exchange(path, arg_str(args, 1)));
   }
   if (name == "chown_at") {
-    return void_result_value(chown_at(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
+    return void_result_value(filemode.set_owner(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
   }
   if (name == "statfs") {
-    return fs_stat_result_value(statfs(path));
+    return fs_stat_result_value(filesystem.info(path));
   }
   if (name == "mounts") {
-    return mounts_result_value(heap, mounts());
+    return mounts_result_value(heap, filesystem.mounted());
   }
   if (name == "open_dir") {
     return dir_result_value(open_dir(path));

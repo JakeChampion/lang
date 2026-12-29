@@ -1,3 +1,5 @@
+import "std/filemode";
+import "std/filesystem";
 import "std/identity";
 import "std/i32";
 import "std/i64";
@@ -48,27 +50,28 @@ function perm(what: string, r: Result[FileStat, IoError]): void {
 
 function main(): i32 {
   let d: string = args()[1];
-  let old: i32 = umask(18);
-  print(f"umask: {umask(old)}");
+  let old: i32 = filemode.set_mask(18);
+  print(f"mask: {filemode.mask()} {filemode.mask()}");
+  print(f"umask: {filemode.set_mask(old)}");
   done("write_file_exec", write_file_exec(d + "/run.sh", "#!/bin/sh\necho ran\n"));
   perm("exec stat", stat(d + "/run.sh"));
-  done("access x", access(d + "/run.sh", 1));
-  done("access missing", access(d + "/nope", 0));
-  done("chmod", chmod(d + "/run.sh", 384));
+  done("access x", filemode.check_access(d + "/run.sh", 1));
+  done("access missing", filemode.check_access(d + "/nope", 0));
+  done("chmod", filemode.set(d + "/run.sh", 384));
   perm("chmod stat", stat(d + "/run.sh"));
-  done("chmod_at", chmod_at(d + "/run.sh", 448, true));
+  done("chmod_at", filemode.set_at(d + "/run.sh", 448, true));
   perm("chmod_at stat", stat(d + "/run.sh"));
-  done("chown_at", chown_at(d + "/run.sh", identity.effective_user() as i32, identity.effective_group() as i32, true));
+  done("chown_at", filemode.set_owner(d + "/run.sh", identity.effective_user() as i32, identity.effective_group() as i32, true));
   done("mknod fifo", mknod(d + "/fifo", 4516, 0, 0));
   perm("fifo stat", lstat(d + "/fifo"));
-  sync();
+  filesystem.flush();
   print("sync: ok");
   done("rename_noreplace new", rename_noreplace(d + "/fifo", d + "/fifo2"));
-  match (statfs(d)) {
+  match (filesystem.info(d)) {
     Ok(f) => { print(f"statfs: block_size>0={f.block_size > 0i64} name_max={f.name_max}"); },
     Err(e) => { print("statfs: " + kind(e)); }
   }
-  match (mounts()) {
+  match (filesystem.mounted()) {
     Ok(ms) => { print(f"mounts: {ms.len() > 0}"); },
     Err(e) => { print("mounts: " + kind(e)); }
   }

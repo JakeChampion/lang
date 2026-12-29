@@ -1069,7 +1069,61 @@ function type_unbound_left(a: typeinfo.TypeUnbound, b: typeinfo.TypeUnbound, lef
 }
 
 function type_pending_left(a: typeinfo.TypePending, b: typeinfo.TypePending, left: i32): i32 {
-  if (left <= 0 || a.kind != b.kind || a.id != b.id || a.name != b.name || a.ids != b.ids) {
+  if (left <= 0) {
+    return -1;
+  }
+  return pending_left(a.what, b.what, left - 1);
+}
+
+function pending_left(a: typeinfo.Pending, b: typeinfo.Pending, left: i32): i32 {
+  match (a) {
+    typeinfo.LitLocal(x) => {
+      if let typeinfo.LitLocal(y) = b {
+        return lit_local_left(x, y, left);
+      }
+    },
+    typeinfo.LitStruct(x) => {
+      if let typeinfo.LitStruct(y) = b {
+        return lit_struct_left(x, y, left);
+      }
+    },
+    typeinfo.OpenLocal(x) => {
+      if let typeinfo.OpenLocal(y) = b {
+        return open_local_left(x, y, left);
+      }
+    },
+    typeinfo.OpenArg(x) => {
+      if let typeinfo.OpenArg(y) = b {
+        return open_arg_left(x, y, left);
+      }
+    }
+  }
+  return -1;
+}
+
+function lit_local_left(a: typeinfo.LitLocal, b: typeinfo.LitLocal, left: i32): i32 {
+  if (left <= 0 || a.id != b.id) {
+    return -1;
+  }
+  return left - 1;
+}
+
+function lit_struct_left(a: typeinfo.LitStruct, b: typeinfo.LitStruct, left: i32): i32 {
+  if (left <= 0 || a.name != b.name || a.ids != b.ids) {
+    return -1;
+  }
+  return left - 1;
+}
+
+function open_local_left(a: typeinfo.OpenLocal, b: typeinfo.OpenLocal, left: i32): i32 {
+  if (left <= 0 || a.id != b.id || a.name != b.name) {
+    return -1;
+  }
+  return left - 1;
+}
+
+function open_arg_left(a: typeinfo.OpenArg, b: typeinfo.OpenArg, left: i32): i32 {
+  if (left <= 0 || a.id != b.id || a.index != b.index) {
     return -1;
   }
   return left - 1;

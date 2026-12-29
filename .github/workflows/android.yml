@@ -100,9 +100,10 @@ name: Android
 # its check requires the frames of the emulated back camera in the app and
 # their picture on the screen, a second start of the camera for a document,
 # an answer to "Add page", and that the back key closes the camera.
-# examples/android/read shows an EPUB book: its check turns the pages with
-# touches and a key, opens a part from the table of contents, makes the
-# text larger, and requires the same place after the next start.
+# examples/android/read shows an EPUB book or a PDF file: its check turns
+# the pages of a book with touches and a key, opens a part from the table
+# of contents, makes the text larger, and requires the same place after
+# the next start.
 # examples/android/synth is a synthesizer: its check holds a key of the
 # keyboard and requires a voice in the engine, which the audio thread of the
 # phone makes, and requires that the stream stops when the app leaves the
@@ -180,9 +181,9 @@ on:
 permissions:
   contents: read
 env:
-  # git stops a fetch that gets less than 1000 bytes a second for a minute,
+  # git stops a fetch that gets less than 1 MB a second for a minute,
   # and actions/checkout tries again.
-  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000000
   GIT_HTTP_LOW_SPEED_TIME: 60
   # gotestsum reads this as --jsonfile: the event stream the
   # failure-annotation step names the failed tests from.

@@ -15,8 +15,9 @@ func TestSelfHostFsTypeName(t *testing.T) {
 	dir := t.TempDir()
 	first := hostFsTypeName(t, dir)
 	other := hostFsTypeName(t, "/dev")
-	source := fmt.Sprintf(`function name(path: string): string {
-  match (statfs(path)) {
+	source := fmt.Sprintf(`import "std/filesystem";
+function name(path: string): string {
+  match (filesystem.info(path)) {
     Ok(fs) => { return fs.fs_type_name; },
     Err(_) => { return "statfs failed"; }
   }
@@ -25,7 +26,7 @@ function exercise(): void {
   let saved: string = name(%[1]q);
   assert(saved == %[2]q);
   for i in 0..32 {
-    match (statfs("/dev")) {
+    match (filesystem.info("/dev")) {
       Ok(fs) => {
         let alias: FsStat = FsStat { ...fs };
         let values: FsStat[] = [fs, alias];
@@ -36,7 +37,7 @@ function exercise(): void {
     }
     assert(saved == %[2]q);
   }
-  match (statfs(%[4]q)) {
+  match (filesystem.info(%[4]q)) {
     Ok(_) => { assert(false); },
     Err(_) => {}
   }

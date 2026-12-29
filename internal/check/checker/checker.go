@@ -10407,6 +10407,22 @@ var StdlibOnlyBuiltins = map[string]string{
 	"getcwd":           "workdir.current from \"std/workdir\"",
 	"chdir":            "workdir.change from \"std/workdir\"",
 	"chroot":           "workdir.change_root from \"std/workdir\"",
+	"umask":            "filemode.set_mask from \"std/filemode\"",
+	"chmod":            "filemode.set from \"std/filemode\"",
+	"chmod_at":         "filemode.set_at from \"std/filemode\"",
+	"chown_at":         "filemode.set_owner from \"std/filemode\"",
+	"access":           "filemode.check_access from \"std/filemode\"",
+	"getxattr":         "xattr.get from \"std/xattr\"",
+	"getxattr_bytes":   "xattr.get_bytes from \"std/xattr\"",
+	"lgetxattr":        "xattr.get from \"std/xattr\"",
+	"lgetxattr_bytes":  "xattr.get_bytes from \"std/xattr\"",
+	"setxattr":         "xattr.set from \"std/xattr\"",
+	"setxattr_bytes":   "xattr.set_bytes from \"std/xattr\"",
+	"lsetxattr":        "xattr.set from \"std/xattr\"",
+	"lsetxattr_bytes":  "xattr.set_bytes from \"std/xattr\"",
+	"statfs":           "filesystem.info from \"std/filesystem\"",
+	"mounts":           "filesystem.mounted from \"std/filesystem\"",
+	"sync":             "filesystem.flush from \"std/filesystem\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

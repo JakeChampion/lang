@@ -76,6 +76,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 ```fern
 <<dependencies 2>>=
+import "core/cmp";
 import "core/mem";
 import "std/number_parse";
 import "std/string";
@@ -1050,17 +1051,10 @@ pub enum TaskStatus[T] { Done(T), Suspended(Wait) }
 // after the task moved on reads the task's state, not a freed record.
 // `step` counts the parks, and `wait` is what the task waits for now.
 // `detached` says that another scheduler keeps the task by its id.
-struct TaskShared { phase: i32, step: i32, wait: Wait, detached: boolean }
+struct TaskShared { phase: TaskPhase, step: i32, wait: Wait, detached: boolean }
 
-const TASK_NEW: i32 = 0;
-
-const TASK_RUNNING: i32 = 1;
-
-const TASK_PARKED: i32 = 2;
-
-const TASK_DONE: i32 = 3;
-
-const TASK_CANCELLED: i32 = 4;
+@derive(cmp.Eq)
+enum TaskPhase { NewTask, RunningTask, ParkedTask, DoneTask, CancelledTask }
 
 // Only this module builds a handle or reads its fields, so a program cannot
 // pair an id with another function or with another state.
@@ -1079,10 +1073,10 @@ function __task_dropped[T](id: i32, entry: () => T, state: TaskShared): void {
     return;
   }
   unsafe {
-    if (state.phase == TASK_NEW) {
+    if (state.phase == NewTask) {
       __task_free(id);
     }
-    if (state.phase == TASK_PARKED) {
+    if (state.phase == ParkedTask) {
       __task_set_cancelled(id);
       __task_enter(id, 2);
       let v = entry();
@@ -1099,7 +1093,7 @@ function __task_dropped[T](id: i32, entry: () => T, state: TaskShared): void {
 <<19 pub function task_new[T](entry: () => T): Task[T]>>=
 pub function task_new[T](entry: () => T): Task[T] {
   unsafe {
-    return Task { id: __task_new(), entry: entry, shared: cell_new(__task_shared(TASK_NEW)) };
+    return Task { id: __task_new(), entry: entry, shared: cell_new(__task_shared(NewTask)) };
   }
 }
 
@@ -1107,7 +1101,7 @@ pub function task_new[T](entry: () => T): Task[T] {
 // proves that `id` is the id of that task and that `entry` is its entry.
 // The scheduler keeps the task, so the handle does not cancel it.
 pub unsafe function task_adopted[T](id: i32, entry: () => T): Task[T] {
-  return Task { id: id, entry: entry, shared: cell_new(TaskShared { ...__task_shared(TASK_PARKED), detached: true }) };
+  return Task { id: id, entry: entry, shared: cell_new(TaskShared { ...__task_shared(ParkedTask), detached: true }) };
 }
 
 // Gives the task to a scheduler that keeps it by its id and its entry, and
@@ -1126,19 +1120,19 @@ pub function task_entry[T](t: Task[T]): () => T {
   return t.entry;
 }
 
-function __task_shared(phase: i32): TaskShared {
+function __task_shared(phase: TaskPhase): TaskShared {
   return TaskShared { phase: phase, step: 0, wait: Wait { set: [], until: None }, detached: false };
 }
 
 pub function task_start[T](t: Task[T]): TaskStatus[T] {
-  __task_expect(t.shared.get().phase, TASK_NEW);
+  __task_expect(t.shared.get().phase, NewTask);
   return __task_ran(t, 0);
 }
 
 // Cancelled runs the task on to its end with every wait answering Cancelled
 // and none parking, so a cancelled task always answers Done.
 pub function task_resume[T](t: Task[T], wake: Wake): TaskStatus[T] {
-  __task_expect(t.shared.get().phase, TASK_PARKED);
+  __task_expect(t.shared.get().phase, ParkedTask);
   __task_wake(t.id, wake);
   return __task_ran(t, 2);
 }
@@ -1156,7 +1150,7 @@ pub function task_cancel[T](t: Task[T]): void {
 // task started two times, or a task or a future resumed when its task
 // ended, was not started, or is running. A handler can reach this code, and
 // a handler has no ambient log, so there is no message.
-function __task_expect(phase: i32, want: i32): void {
+function __task_expect(phase: TaskPhase, want: TaskPhase): void {
   if (phase != want) {
     exit(134);
   }
@@ -1164,14 +1158,14 @@ function __task_expect(phase: i32, want: i32): void {
 
 function __task_ran[T](t: Task[T], mode: i32): TaskStatus[T] {
   let before = t.shared.get();
-  t.shared.set(TaskShared { ...before, phase: TASK_RUNNING });
+  t.shared.set(TaskShared { ...before, phase: RunningTask });
   let st = __settled(t.id, run_task(t, mode));
   match (st) {
     Done(v) => {
-      t.shared.set(TaskShared { ...before, phase: TASK_DONE });
+      t.shared.set(TaskShared { ...before, phase: DoneTask });
     },
     Suspended(w) => {
-      t.shared.set(TaskShared { ...before, phase: TASK_PARKED, step: before.step + 1, wait: w });
+      t.shared.set(TaskShared { ...before, phase: ParkedTask, step: before.step + 1, wait: w });
     }
   }
   return st;
@@ -1226,10 +1220,10 @@ function __task_future[T](t: Task[T], st: TaskStatus[T]): Future[T] {
 // stops the program with a message.
 function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
   let now = t.shared.get();
-  if (now.phase == TASK_CANCELLED) {
+  if (now.phase == CancelledTask) {
     return Future.Cancelled;
   }
-  if (now.phase == TASK_PARKED && now.step != step) {
+  if (now.phase == ParkedTask && now.step != step) {
     return Pending(now.wait, (later: Wake): Future[T] => __task_woken(t, now.step, later));
   }
   let st = task_resume(t, wake);
@@ -1238,7 +1232,7 @@ function __task_woken[T](t: Task[T], step: i32, wake: Wake): Future[T] {
       Done(_) => {},
       Suspended(_) => {}
     }
-    t.shared.set(TaskShared { ...t.shared.get(), phase: TASK_CANCELLED });
+    t.shared.set(TaskShared { ...t.shared.get(), phase: CancelledTask });
     return Future.Cancelled;
   }
   return __task_future(t, st);
