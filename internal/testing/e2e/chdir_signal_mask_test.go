@@ -8,11 +8,12 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const chdirSource = `
+const chdirSource = `import "std/workdir";
 // Naming every variant forces chdir's Err payload to BE the IoError enum.
 // Matching Err(e) and then dropping e does not, which is how the builtin
 // shipped with its error declared as a STRUCT of that name: unusable by
@@ -35,7 +36,7 @@ function main(): i32 {
         Ok(v) => { return 61; },
         Err(e) => {}
     }
-    match (chdir("/")) {
+    match (workdir.change("/")) {
         Ok(v) => {},
         Err(e) => { return 62; }
     }
@@ -44,7 +45,7 @@ function main(): i32 {
         Err(e) => { return 63; }
     }
     // A path that does not exist is an error, not a silent no-op...
-    match (chdir("/no-such-directory-at-all-9090")) {
+    match (workdir.change("/no-such-directory-at-all-9090")) {
         Ok(v) => { return 64; },
         Err(e) => {
             if (code_of(e) != 1) { return 68; }
@@ -57,7 +58,7 @@ function main(): i32 {
     }
     // A regular file is ENOTDIR rather than success, which the IoError carries
     // as Other since there is no named variant for it.
-    match (chdir("/dev/null")) {
+    match (workdir.change("/dev/null")) {
         Ok(v) => { return 66; },
         Err(e) => {
             if (code_of(e) != 7) { return 69; }
@@ -173,20 +174,22 @@ func TestInterpChdirSignalMask(t *testing.T) {
 }
 
 func TestWASMChdirRefused(t *testing.T) {
-	src := `
+	src := `import "std/workdir";
 function main(): i32 {
-    match (chdir("/")) {
+    match (workdir.change("/")) {
         Ok(v) => { return 0; },
         Err(e) => { return 1; }
     }
 }`
-	prog, err := parser.Parse(src)
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

@@ -3,6 +3,7 @@ import "./caps";
 import "./modloader";
 import "./util";
 import "std/string";
+import "std/workdir";
 
 pub struct ManifestAt { dir: string, man: fern_toml.Manifest }
 
@@ -15,7 +16,7 @@ pub function canonical_dir(dir: string): string {
   if (target_os() == "wasi") {
     return util.clean_path(dir);
   } else {
-    match (getcwd()) {
+    match (workdir.current()) {
       Ok(cwd) => {
         return util.clean_path(cwd + "/" + dir);
       },

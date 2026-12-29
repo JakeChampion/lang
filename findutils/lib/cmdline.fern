@@ -4,6 +4,7 @@ import "std/string";
 import "std/errno";
 import "../../coreutils/lib/gnu";
 import "std/signal";
+import "std/workdir";
 
 // The size of the command buffer of GNU findutils: the bytes of the
 // arguments of a command, each with its terminating zero.
@@ -360,7 +361,7 @@ function child(argv: string[], dir: string, stdin_mode: i32, envp: string[], ew:
     reopen_tty();
   }
   if (dir.len() > 0) {
-    if let Err(e) = chdir(dir) {
+    if let Err(e) = workdir.change(dir) {
       gnu.error("Failed to change directory: " + gnu.io_error_text(e));
       exit(1);
     }

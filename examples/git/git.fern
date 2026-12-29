@@ -68,6 +68,7 @@ import "./ws";
 import "std/clock";
 import "std/system";
 import "std/terminal";
+import "std/workdir";
 
 const USAGE: string = "usage: git hash-object [-w] [-t KIND] [--stdin] [FILE...]\n   or: git cat-file (-t | -s | -p | -e) NAME\n   or: git cat-file (--batch | --batch-check)\n   or: git rev-parse [--verify] [--short[=N]] [--git-dir] NAME...\n   or: git verify-pack [-v | -s] [--object-format=HASH] FILE.idx...\n   or: git ls-tree [-r] [-t] [-d] [-l] [--name-only] [--full-tree] TREE\n   or: git log [-n N] [--oneline] [--format=FORMAT] [NAME]\n   or: git index-pack [-o FILE.idx] FILE.pack";
 
@@ -804,11 +805,11 @@ function cat_converted(conversion: CatConversion, r: refs.Repo, path: string, oi
 function cat_run_textconv(top: string, path: string, command: string, converted: u8[]): Result[u8[], string] {
   let back = canon.current_dir().unwrap_or("");
   if (top != "" && top != back) {
-    if let Err(e) = chdir(top) {
+    if let Err(e) = workdir.change(top) {
       return Err(why(e));
     }
   }
-  defer chdir(back);
+  defer workdir.change(back);
   let dir = match (temp_dir("git-blob")) { Ok(d) => d, Err(e) => { return Err("unable to create temp directory: " + why(e)); } };
   defer remove_dir(dir);
   let basename = gnu.base_name(path);
@@ -7017,7 +7018,7 @@ function main(): i32 {
     }
     let path = argv[command + 1];
     if (path != "") {
-      if let Err(e) = chdir(path) {
+      if let Err(e) = workdir.change(path) {
         return fatal("cannot change to '" + switch_text(path) + "': " + errno.text(errno.of(e)));
       }
     }
