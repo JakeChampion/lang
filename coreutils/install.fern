@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "std/errno";
+import "std/filemode";
 import "./lib/gnu";
 import "./lib/copy";
 import "./lib/mode";
@@ -354,7 +355,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: boolean,
       owner_error = "cannot change owner and permissions of ";
       mode_error = owner_error;
     }
-    match (chown_at(path, ids.uid as i32, ids.gid as i32, true)) {
+    match (filemode.set_owner(path, ids.uid as i32, ids.gid as i32, true)) {
       Ok(_) => {},
       Err(e) => {
         w = gnu.error_out(w, owner_error + gnu.quotea(path) + ": " + gnu.io_error_text(e));
@@ -362,7 +363,7 @@ function apply_attributes(path: string, want: i32, ids: Ids, directory: boolean,
       }
     }
   }
-  match (chmod(path, want)) {
+  match (filemode.set(path, want)) {
     Ok(_) => {},
     Err(e2) => {
       w = gnu.error_out(w, mode_error + gnu.quotea(path) + ": " + gnu.io_error_text(e2));
@@ -598,7 +599,7 @@ function spawnable(name: string): Option[string] {
 }
 
 function executable(path: string): Option[IoError] {
-  match (access(path, 1)) {
+  match (filemode.check_access(path, 1)) {
     Ok(_) => {
       return None;
     },

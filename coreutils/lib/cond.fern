@@ -1,3 +1,4 @@
+import "std/filemode";
 import "std/identity";
 import "std/terminal";
 import "./filetype";
@@ -440,7 +441,7 @@ function mode_bit(path: string, bit: u32): boolean {
 }
 
 function accessible(path: string, mode: i32): boolean {
-  match (access(path, mode)) {
+  match (filemode.check_access(path, mode)) {
     Ok(_) => {
       return true;
     },

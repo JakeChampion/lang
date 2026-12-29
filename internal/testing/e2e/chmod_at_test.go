@@ -31,19 +31,20 @@ func chmodAtSource(dir string, linkHasMode bool) string {
             _ => { return %d; }
         } }`, okCode, wrongCode, wrongCode+1)
 	}
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filemode";
+function main(): i32 {
     // follow=true on a plain file is chmod: the low TWELVE bits verbatim,
     // setuid and sticky among them, and the umask not consulted.
-    match (chmod_at(%[1]q, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filemode.set_at(%[1]q, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 1; } }
     match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[2]d as u32)) { return 2; } }, Err(_) => { return 3; } }
-    match (chmod_at(%[1]q, %[3]d, true)) { Ok(_) => {}, Err(_) => { return 4; } }
+    match (filemode.set_at(%[1]q, %[3]d, true)) { Ok(_) => {}, Err(_) => { return 4; } }
     match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[3]d as u32)) { return 5; } }, Err(_) => { return 6; } }
     // follow=false on a plain file is the same change: there is no final
     // symlink for the flag to stop at. Under a kernel (or qemu) without
     // fchmodat2 it is ENOSYS instead, passed through rather than hidden;
     // the probe records that in a marker so the Go side expects the mode
     // this call did NOT change.
-    match (chmod_at(%[1]q, %[4]d, false)) {
+    match (filemode.set_at(%[1]q, %[4]d, false)) {
         Ok(_) => {
             match (stat(%[1]q)) { Ok(f) => { if ((f.mode & (4095 as u32)) != (%[4]d as u32)) { return 8; } }, Err(_) => { return 9; } }
         },
@@ -58,24 +59,24 @@ func chmodAtSource(dir string, linkHasMode bool) string {
     }
 
     // A symlink chmoded WITH following reaches through to the target...
-    match (chmod_at(%[5]q, %[6]d, true)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filemode.set_at(%[5]q, %[6]d, true)) { Ok(_) => {}, Err(_) => { return 10; } }
     // ...and one chmoded WITHOUT following does not. This one comes second
     // so that a backend which followed anyway leaves its mode on tgt for
     // the Go side to find, rather than having it overwritten above.
-    match (chmod_at(%[7]q, %[8]d, false)) { %[9]s }
+    match (filemode.set_at(%[7]q, %[8]d, false)) { %[9]s }
 
     // A missing path names the kind rather than answering a silent Ok.
-    match (chmod_at(%[10]q, %[8]d, true)) {
+    match (filemode.set_at(%[10]q, %[8]d, true)) {
         Ok(_) => { return 20; },
         Err(e) => { match (e) { NotFound(_) => {}, _ => { return 21; } } }
     }
     // A dangling symlink followed cannot resolve; not followed, it is the
     // same answer as any other symlink.
-    match (chmod_at(%[11]q, %[8]d, true)) {
+    match (filemode.set_at(%[11]q, %[8]d, true)) {
         Ok(_) => { return 22; },
         Err(e) => { match (e) { NotFound(_) => {}, _ => { return 23; } } }
     }
-    match (chmod_at(%[11]q, %[8]d, false)) { %[12]s }
+    match (filemode.set_at(%[11]q, %[8]d, false)) { %[12]s }
     return 0;
 }
 `, p("plain"), chmodAtSuid, chmodAtPlain, chmodAtNoFol,
@@ -189,8 +190,9 @@ func TestWASMChmodAtRefused(t *testing.T) {
 	dir := t.TempDir()
 	bin := buildFernCLI(t)
 	srcPath := filepath.Join(dir, "cm.fern")
-	src := `function main(): i32 {
-    match (chmod_at("f", 420, false)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+	src := `import "std/filemode";
+function main(): i32 {
+    match (filemode.set_at("f", 420, false)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
 }
 `
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -202,7 +204,7 @@ func TestWASMChmodAtRefused(t *testing.T) {
 	if err := emit.Run(); err == nil {
 		t.Fatalf("expected a refusal for chmod_at on wasm32-wasi, got success")
 	}
-	for _, want := range []string{"E066", "chmod_at", srcPath} {
+	for _, want := range []string{"E066", "required by `chmod_at` (reached via \"set_at\" from module \"filemode\")"} {
 		if !bytes.Contains(eb.Bytes(), []byte(want)) {
 			t.Errorf("refusal missing %q:\n%s", want, eb.String())
 		}

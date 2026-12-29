@@ -598,7 +598,6 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
       return RExpr { rexpr: ast.ExprUnary(ast.rebuild_unary(u, o.rexpr, u.line, u.col, u.ty)), rins: o.rins };
     },
     ast.ExprCall(c) => {
-      let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
       match (c.callee) {
         ast.ExprIdent(cid) => {
           let bi = parser.bg_find(funcs, cid.name);
@@ -612,6 +611,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
             }
             if (ct.len() > 0) {
               let mang = parser.instance_name(cid.name, ct);
+              let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
               cur = cur.iadd(cid.name, ct);
               return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprIdent(ast.ExprIdent { ...cid, name: mang }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
             }
@@ -634,6 +634,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
                   ct2 = checked_result_inst(funcs.decls[bi2], c, env, funcs);
                 }
                 if (ct2.len() > 0) {
+                  let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
                   cur = cur.iadd(qn, ct2);
                   return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fac, field: parser.instance_name(fac.field, ct2) }), args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: cur };
                 }
@@ -644,31 +645,32 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
           if (funcs.array_concrete.len() > 0) {
             let concrete = parser.concrete_array_method_at(funcs, parser.mono_infer(fac.obj, env, funcs), fac.field);
             if (concrete >= 0) {
-              let receiver = mono_expr(fac.obj, env, funcs, cur);
-              let args: ast.Expr[] = [receiver.rexpr];
-              for arg in nargs {
-                args = args.append(arg);
-              }
               let name = funcs.decls[concrete].name;
-              let instances = receiver.rins;
-              let bound = true;
-              if (funcs.decls[concrete].type_params.len() > 0) {
+              let key = "";
+              let bound = funcs.decls[concrete].type_params.len() == 0;
+              if (!bound) {
                 let raw: ast.Expr[] = [fac.obj];
                 for arg in c.args {
                   raw = raw.append(arg);
                 }
-                let key = parser.explicit_inst_key(funcs.decls[concrete], c.type_args);
+                key = parser.explicit_inst_key(funcs.decls[concrete], c.type_args);
                 if (key.len() == 0) {
                   key = parser.infer_inst(funcs.decls[concrete], raw, env, funcs);
                 }
+                bound = key.len() > 0;
+              }
+              if (bound) {
+                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
+                let receiver = mono_expr(fac.obj, env, funcs, cur);
+                let args: ast.Expr[] = [receiver.rexpr];
+                for arg in nargs {
+                  args = args.append(arg);
+                }
+                let instances = receiver.rins;
                 if (key.len() > 0) {
                   instances = instances.iadd(name, key);
                   name = parser.instance_name(name, key);
-                } else {
-                  bound = false;
                 }
-              }
-              if (bound) {
                 return RExpr { rexpr: ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprIdent(ast.ExprIdent { name: name, line: fac.line, col: fac.col, ty: "", builtin: false, slot: 0 }), args: args }), rins: instances };
               }
             }
@@ -704,6 +706,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
               }
               let mct = infer_folded_inst(funcs.decls[mmg], mraw, c.type_args, env, funcs);
               if (mct.len() > 0) {
+                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
                 let mro = mono_expr(fac.obj, env, funcs, cur);
                 cur = mro.rins;
                 let mfolded: ast.Expr[] = [mro.rexpr];
@@ -729,6 +732,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
               }
               let sct = infer_folded_inst(funcs.decls[smg], sraw, c.type_args, env, funcs);
               if (sct.len() > 0) {
+                let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
                 let sro = mono_expr(fac.obj, env, funcs, cur);
                 cur = sro.rins;
                 let sfolded: ast.Expr[] = [sro.rexpr];
@@ -743,6 +747,7 @@ function mono_expr(e: ast.Expr, env: parser.MEnv, funcs: parser.MFns, ins: parse
         },
         _ => {}
       }
+      let (nargs, cur) = mono_call_args(c, "", env, funcs, ins);
       let rc = mono_expr(c.callee, env, funcs, cur);
       return RExpr { rexpr: ast.ExprCall(ast.ExprCall { callee: rc.rexpr, args: nargs, line: c.line, col: c.col, type_args: c.type_args, ty: c.ty }), rins: rc.rins };
     },

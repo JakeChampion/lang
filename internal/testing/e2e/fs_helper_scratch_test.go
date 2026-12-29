@@ -6,11 +6,12 @@ import (
 )
 
 func fsHelperBundleSrc(rounds int) string {
-	return fmt.Sprintf(`function step(): i32 {
+	return fmt.Sprintf(`import "std/filemode";
+function step(): i32 {
   match (create_dir_all("/tmp/fern_fs_scratch_gate/d/sub")) { Ok(_) => {}, Err(_) => { return 10; } }
   match (write_file("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "hello")) { Ok(_) => {}, Err(_) => { return 11; } }
   match (read_file("/tmp/fern_fs_scratch_gate/d/sub/f.txt")) { Ok(s) => { if (s.len() != 5) { return 12; } }, Err(_) => { return 13; } }
-  match (access("/tmp/fern_fs_scratch_gate/d/sub/f.txt", 4)) { Ok(_) => {}, Err(_) => { return 14; } }
+  match (filemode.check_access("/tmp/fern_fs_scratch_gate/d/sub/f.txt", 4)) { Ok(_) => {}, Err(_) => { return 14; } }
   match (create_symlink("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(_) => {}, Err(_) => { return 17; } }
   match (read_link("/tmp/fern_fs_scratch_gate/d/lnk")) { Ok(t) => { if (t.len() == 0) { return 20; } }, Err(_) => { return 21; } }
   match (create_link("/tmp/fern_fs_scratch_gate/d/sub/f.txt", "/tmp/fern_fs_scratch_gate/d/hard")) { Ok(_) => {}, Err(_) => { return 22; } }

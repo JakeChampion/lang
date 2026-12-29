@@ -15013,6 +15013,21 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "chroot") {
     return "workdir.change_root from \"std/workdir\"";
   }
+  if (name == "umask") {
+    return "filemode.set_mask from \"std/filemode\"";
+  }
+  if (name == "chmod") {
+    return "filemode.set from \"std/filemode\"";
+  }
+  if (name == "chmod_at") {
+    return "filemode.set_at from \"std/filemode\"";
+  }
+  if (name == "chown_at") {
+    return "filemode.set_owner from \"std/filemode\"";
+  }
+  if (name == "access") {
+    return "filemode.check_access from \"std/filemode\"";
+  }
   return "";
 }
 
@@ -40348,26 +40363,32 @@ function ow_bound_from_self_update(target: string, value: ast.Expr, ctx: OwnCtx)
   return false;
 }
 
-// value is a call with target as its receiver or as an argument, or a
-// literal with base target that sets no field to a borrowed name.
-function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): boolean {
-  if let ast.ExprUnary(u) = value {
-    return u.op == "try_" && ow_self_update(target, u.operand, borrowed);
+// The literal sl has the base target and sets no field to a borrowed name.
+function ow_literal_self_update(target: string, sl: ast.ExprStructLit, borrowed: string[]): boolean {
+  if (!sl.has_base || ow_ident_name(sl.base) != target) {
+    return false;
   }
-  if let ast.ExprStructLit(sl) = value {
-    if (!sl.has_base || ow_ident_name(sl.base) != target) {
+  for v in sl.field_values {
+    if (util.has_str(borrowed, ow_ident_name(v))) {
       return false;
     }
-    for v in sl.field_values {
-      if (util.has_str(borrowed, ow_ident_name(v))) {
-        return false;
-      }
-    }
-    return true;
   }
-  let ast.ExprCall(c) = value else {
-    return false;
-  };
+  return true;
+}
+
+// Each arm of the value block body gives target or a self-update of target.
+function ow_arms_self_update(target: string, body: ast.Stmt[], borrowed: string[]): boolean {
+  let arms = mx_body_result_exprs(body);
+  for arm in arms {
+    if (ow_ident_name(arm) != target && !ow_self_update(target, arm, borrowed)) {
+      return false;
+    }
+  }
+  return arms.len() > 0;
+}
+
+// The call c has target as its receiver or as an argument.
+function ow_call_takes(target: string, c: ast.ExprCall): boolean {
   if let ast.ExprFieldAccess(fa) = c.callee {
     if (ow_ident_name(fa.obj) == target) {
       return true;
@@ -40379,6 +40400,26 @@ function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): bo
     }
   }
   return false;
+}
+
+// value is a call with target as its receiver or as an argument, or a
+// literal with base target that sets no field to a borrowed name. It is
+// also a value `if`, `match` or block whose arms each give target or such
+// a value.
+function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): boolean {
+  if let ast.ExprUnary(u) = value {
+    return u.op == "try_" && ow_self_update(target, u.operand, borrowed);
+  }
+  if let ast.ExprStructLit(sl) = value {
+    return ow_literal_self_update(target, sl, borrowed);
+  }
+  let ast.ExprCall(c) = value else {
+    return false;
+  };
+  if let ast.ExprLambda(lm) = c.callee {
+    return ow_value_block_call(c, lm) && ow_arms_self_update(target, lm.body, borrowed);
+  }
+  return ow_call_takes(target, c);
 }
 
 struct OwnLocalScope { parent: OwnCtx, moved: MovedEntry[], name: string }
@@ -55324,7 +55365,7 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitI
   let opened = lit_seed_lambda_args(e, s, st);
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if (!seed) {
-    return (false, ids, st);
+    return (false, ids, opened);
   }
   return (true, ids, lit_tree_indices(e, s, opened));
 }
@@ -57766,7 +57807,7 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if (seed) {
     return lit_link(at, ids);
   }
-  return lit_expr(e, s, st);
+  return lit_expr(e, s, at);
 }
 
 function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
@@ -57793,7 +57834,7 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (rs) {
     return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
-  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, st)));
+  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, rst)));
 }
 
 // lit_open_beside gives the open local that e reads the number type of the
@@ -57899,12 +57940,12 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
     return lit_fix(at, ids, want);
   }
   if let ast.ExprUnary(u) = e {
-    return demand_open(u.operand, want, s, st);
+    return demand_open(u.operand, want, s, at);
   }
   if let ast.ExprBinary(b) = e {
-    return demand_open(b.right, want, s, demand_open(b.left, want, s, st));
+    return demand_open(b.right, want, s, demand_open(b.left, want, s, at));
   }
-  return lit_demanded_call(e, e, want, s, st);
+  return lit_demanded_call(e, e, want, s, at);
 }
 
 function open_wide(e: ast.Expr, s: Scope): boolean {
@@ -62898,7 +62939,7 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
 function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, at) = lit_tree_at(ix.index, s, st);
   if (!seed) {
-    return lit_expr(ix.index, s, st);
+    return lit_expr(ix.index, s, at);
   }
   if (ids.len() == 0) {
     return at;
@@ -63287,6 +63328,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (s.bind(v.name, held), st);
         }
       }
+      // Each route below reads the lambda arguments, so they open here.
+      st = lit_seed_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -63594,6 +63637,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
+  st = lit_seed_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if (seed) {
     let marked = lit_call_literals(a.value, s, seeded, tk);

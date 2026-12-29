@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/errno";
+import "std/filemode";
 import "./lib/gnu";
 import "./lib/mode";
 import "./lib/selinux";
@@ -142,7 +143,7 @@ function make_final(o0: Out, cfg: Cfg, dir: string): Out {
         Ok(st) => {
           match (finish_mode(cfg.plan, st.mode as i32)) {
             Some(m) => {
-              match (chmod(dir, m)) {
+              match (filemode.set(dir, m)) {
                 Ok(_) => {},
                 Err(e) => {
                   return report(o, "cannot change permissions of " + gnu.quote(dir) + ": " + gnu.io_error_text(e));
@@ -262,7 +263,7 @@ pub function main(): i32 {
     gnu.die_usage("missing operand", 1);
   }
 
-  let mask = umask(0);
+  let mask = filemode.set_mask(0);
 
   let plan = plan_default(mask);
   if (s.mode_given) {

@@ -4149,6 +4149,7 @@ function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
         p = next;
         continue;
       }
+      p = next;
     }
     let (is_stmt, ip) = item_is_stmt(p);
     p = ip;
@@ -4240,47 +4241,77 @@ function tail_item_at(p: Par, tail_value: boolean): (boolean, Par) {
   return (!is_stmt, q);
 }
 
+// with_tail is `p` with the answers of `from`, a parse that starts at `p`, and
+// the answer of the item at `at`. The next parse of the same tokens reads them.
+function (p: Par) with_tail(from: Par, at: i32, value: boolean): Par {
+  let known = util.index_of_i32(from.tail_at, at);
+  if (known >= 0) {
+    return Par { ...p, tail_at: from.tail_at, tail_is: from.tail_is.with(known, value) };
+  }
+  return Par { ...p, tail_at: from.tail_at.append(at), tail_is: from.tail_is.append(value) };
+}
+
 function valueless_branch_tail(p: Par): (boolean, ast.Stmt, Par) {
   let kw = p.peek_keyword();
-  if (kw != "match" && kw != "if" || kw == "match" && !match_arms_braced(p)) {
+  let value = kw != "match" && kw != "if";
+  if (!value) {
+    let known = util.index_of_i32(p.tail_at, p.pos);
+    if (known >= 0) {
+      value = p.tail_is[known];
+    } else if (kw == "match") {
+      let (braced, scanned) = match_arms_braced(p);
+      value = !braced;
+      p = p.with_tail(scanned, p.pos, value);
+    }
+  }
+  if (value) {
     return (false, s_unknown(p, ast.fault_mark("")), p);
   }
   // A branch that ends in an unterminated expression gives the value.
   let (st, q) = parse_stmt(Par { ...p, strict_semi: true });
-  if (q.type_errs.len() == p.type_errs.len() && q.peek_punct() == "}") {
+  let clean = q.type_errs.len() == p.type_errs.len();
+  if (clean && (q.peek_punct() == "}" || starts_next_item(q) && !stmt_faulted(p, st, q))) {
     return (true, st, Par { ...q, strict_semi: p.strict_semi });
   }
-  return (false, st, p);
+  return (false, st, p.with_tail(q, p.pos, true));
 }
 
-function match_arms_braced(p: Par): boolean {
+// starts_next_item is true at a word that cannot continue an expression, so
+// the item before it is complete.
+function starts_next_item(p: Par): boolean {
+  let word = p.peek_keyword();
+  return word.len() > 0 && word != "as" || p.peek_ident().len() > 0;
+}
+
+function match_arms_braced(p: Par): (boolean, Par) {
   if (p.too_deep_by(BLOCK_NEST_UNITS)) {
-    return false;
+    return (false, p);
   }
   let open = p.head_body_open(p.pos + 1);
   if (open < 0) {
-    return false;
+    return (false, p);
   }
   let depth = 0;
   let k = open - p.pos;
   while (p.pos + k < p.toks.len()) {
     let t = p.peek_punct_at(k);
     if (t == "=>" && depth == 1) {
-      let body_start = Par { ...p, pos: p.pos + k + 1, depth: p.depth + BLOCK_NEST_UNITS };
+      let body_start = Par { ...p, pos: p.pos + k + 1, depth: p.depth + BLOCK_NEST_UNITS, strict_semi: false };
       let (leading, have_tail, tail, ok, after) = parse_block_items(body_start);
       if (!ok || gives_value(after, body_start.pos, have_tail) || after.type_errs.len() != p.type_errs.len()) {
-        return false;
+        return (false, after);
       }
       k = after.pos - p.pos;
+      p = Par { ...p, tail_at: after.tail_at, tail_is: after.tail_is };
       continue;
     }
     depth += bracket_step(t);
     if (depth == 0 && t == "}") {
-      return true;
+      return (true, p);
     }
     k += 1;
   }
-  return false;
+  return (false, p);
 }
 
 function bracket_step(t: string): i32 {
@@ -4306,9 +4337,9 @@ function nested_block_tail(p: Par): (boolean, Par) {
   if (k >= 0) {
     return (p.tail_is[k], p);
   }
-  let (nb_leading, nb_have_tail, nb_tail, nb_ok, nb_p) = parse_block_items(open);
+  let (nb_leading, nb_have_tail, nb_tail, nb_ok, nb_p) = parse_block_items(Par { ...open, strict_semi: false });
   let yes = nb_ok && gives_value(nb_p, open.pos, nb_have_tail) && nb_p.peek_punct() == "}";
-  return (yes, Par { ...p, tail_at: nb_p.tail_at.append(open.pos), tail_is: nb_p.tail_is.append(yes) });
+  return (yes, p.with_tail(nb_p, open.pos, yes));
 }
 
 // The block that opens at `open` ends in a value. A let-else gives a value
@@ -5156,6 +5187,7 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
         body = body.append(vb_stmt);
         continue;
       }
+      p = vb_p;
     }
     let (tail_item, tp) = tail_item_at(p, tail_value);
     p = tp;

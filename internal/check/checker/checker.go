@@ -10407,6 +10407,11 @@ var StdlibOnlyBuiltins = map[string]string{
 	"getcwd":           "workdir.current from \"std/workdir\"",
 	"chdir":            "workdir.change from \"std/workdir\"",
 	"chroot":           "workdir.change_root from \"std/workdir\"",
+	"umask":            "filemode.set_mask from \"std/filemode\"",
+	"chmod":            "filemode.set from \"std/filemode\"",
+	"chmod_at":         "filemode.set_at from \"std/filemode\"",
+	"chown_at":         "filemode.set_owner from \"std/filemode\"",
+	"access":           "filemode.check_access from \"std/filemode\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
