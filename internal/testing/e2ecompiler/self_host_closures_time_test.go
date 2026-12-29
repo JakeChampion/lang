@@ -165,6 +165,35 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a Map of N entries must grow less than the square of N.
+// A map literal is a chain of N calls, as is a written chain of `insert`, and
+// the receiver of each call is the rest of the chain. The time grew with the
+// fourth power of N when each query on a call read that chain again (#21646).
+func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
+	const entries = 100
+	for _, tc := range []struct{ name, head, entry, tail string }{
+		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n"},
+		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n"},
+		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			program := func(entries int) string {
+				var b strings.Builder
+				b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = " + tc.head)
+				for i := range entries {
+					fmt.Fprintf(&b, tc.entry, i, i)
+				}
+				b.WriteString(tc.tail + "  return m.len();\n}\n")
+				return b.String()
+			}
+			short, long := compileGrowth(t, program, entries)
+			if long > 16*short {
+				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", entries, short, 4*entries, long)
+			}
+		})
+	}
+}
+
 // The time to compile a function that matches N results of a call must grow
 // with N, not with the square of N. The call is not inlined, so each match
 // gets blocks for the variants of its result, and a block that joins them.
@@ -532,18 +561,9 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 		}
 		paths = append(paths, path)
 	}
-	// Each round compiles the three programs in turn, so a period of load on
-	// the machine slows each of them and not only one.
-	best := make([]time.Duration, len(paths))
-	for range 3 {
-		for i, path := range paths {
-			if took := cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, path, stdlib); best[i] == 0 || took < best[i] {
-				best[i] = took
-			}
-		}
-	}
-	short := max(best[1]-best[0], time.Millisecond)
-	long := best[2] - best[0]
-	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
+	base, short, long := growthTimes(func(i int) time.Duration {
+		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+	})
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long
 }

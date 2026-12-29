@@ -81,6 +81,13 @@ track starts soon. The player reads the `.part` file while it grows. It
 gives the stream samples only while the phone has the next window of the
 deck. A complete file gets the name of the track.
 
+When the connection stops, the worker tries the part again two times, and
+a request for the library one time. Then
+the player asks the account for the addresses of the server again, and it
+tries the address that failed last. The queue and the place in the track
+stay. This helps when the phone moves to a different network or starts a
+VPN. The player shows the error when no address gives the file.
+
 The phone keeps the files, so a track that played before plays again with
 no network. When the files have more than 2 GiB, the oldest files go. The
 files of the downloads stay.

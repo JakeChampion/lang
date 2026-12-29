@@ -1,6 +1,7 @@
 import "std/errno";
 import "std/string";
 import "std/array";
+import "std/process";
 import "std/signal";
 import "./lib/gnu";
 import "./lib/diagnostic";
@@ -275,7 +276,7 @@ pub function main(): i32 {
   }
 
   if (!cfg.foreground) {
-    match (set_process_group(0, 0)) {
+    match (process.set_group(0, 0)) {
       Ok(_) => {},
       Err(_) => {}
     }

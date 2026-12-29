@@ -29,6 +29,7 @@ import "std/net";
 import "std/errno";
 import "std/filemode";
 import "std/filesystem";
+import "std/process";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -4959,13 +4960,13 @@ function call_host_proc(name: string, args: Value[]): Value {
     return enosys_error("");
   }
   if (name == "process_alive") {
-    return v_bool(process_alive(arg_i32(args, 0)));
+    return v_bool(process.is_alive(arg_i32(args, 0)));
   }
   if (name == "signal_send") {
     return void_result_value(signal.send(arg_i32(args, 0), arg_i32(args, 1)));
   }
   if (name == "set_process_group") {
-    return void_result_value(set_process_group(arg_i32(args, 0), arg_i32(args, 1)));
+    return void_result_value(process.set_group(arg_i32(args, 0), arg_i32(args, 1)));
   }
   return call_host_limits(name, args);
 }
@@ -4974,8 +4975,8 @@ function call_host_limits(name: string, args: Value[]): Value {
   return match (name) {
     "rlimit_nofile" => v_int64(rlimit_nofile()),
     "disable_core_dumps" => v_bool(disable_core_dumps()),
-    "priority" => v_int(priority()),
-    "set_priority" => void_result_value(set_priority(arg_i32(args, 0))),
+    "priority" => v_int(process.niceness()),
+    "set_priority" => void_result_value(process.set_niceness(arg_i32(args, 0))),
     _ => v_err("undefined function: " + name),
   };
 }

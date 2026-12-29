@@ -162,6 +162,22 @@ func TestCheckerScopeCopiesTakeANumber(t *testing.T) {
 			t.Errorf("a copy of a scope does not take a number of its own (`id: s.next_id()`):\n  %s", line)
 		}
 	}
+	// keyed_id reads the number of a list of binding sites as the identity of
+	// the list, so a changed list takes a number too.
+	sites := regexp.MustCompile(`\bLitInfer \{ [^\n]*\bkeys: [^\n]*`).FindAllString(string(src), -1)
+	made := 0
+	for _, line := range sites {
+		if strings.HasPrefix(line, "LitInfer { queries: Queries,") {
+			continue
+		}
+		made++
+		if !regexp.MustCompile(`\bkeys_id: (next_scope_id\(|\w+\.next_id\()`).MatchString(line) {
+			t.Errorf("a changed list of binding sites does not take a number of its own (`keys_id: next_scope_id(st.queries)`):\n  %s", line)
+		}
+	}
+	if made == 0 {
+		t.Fatal("found no list of binding sites in compiler/checker.fern: the pattern is stale")
+	}
 	// Each other compiler file gets its scopes from the checker.
 	files, err := filepath.Glob(filepath.Join(root, "compiler", "*.fern"))
 	if err != nil {

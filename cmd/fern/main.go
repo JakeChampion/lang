@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"strings"
 
 	"github.com/jakechampion/lang/internal/check/checker"
@@ -738,6 +739,9 @@ func runInterp(srcPath string, argv []string) (int, error) {
 		return 1, formatErr(err)
 	}
 
+	// The interpreter allocates a box for most values and keeps few of them.
+	debug.SetGCPercent(400)
+	debug.SetMemoryLimit(4 << 30)
 	ip := interp.New()
 	ip.SetDynCoercions(info.DynCoercions)
 	ip.Args = append([]string{srcPath}, argv...)

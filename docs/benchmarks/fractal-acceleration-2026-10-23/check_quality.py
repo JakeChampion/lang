@@ -28,7 +28,7 @@ def main():
         calls = "\n".join(f"  sample({z}, {x}, {y});" for _, z, x, y in compare.CASES)
         (directory / "samples.fern").write_text((HERE / "samples.fern.in").read_text().replace("CALLS", calls))
         subprocess.run([str(options.fern.resolve()), "-target", "x86-64-linux", "-O", "-o", str(directory / "samples"), str(directory / "samples.fern"), str(ROOT / "internal/stdlib")], check=True)
-        subprocess.run(["g++", "-O2", "-ffp-contract=off", str(HERE / "quad.cpp"), "-o", str(directory / "quad")], check=True)
+        subprocess.run(["g++", "-O2", "-ffp-contract=off", str(ROOT / "examples/fractal/tests/quad.cpp"), "-o", str(directory / "quad")], check=True)
         data = subprocess.check_output([str(directory / "samples")])
         samples = list(struct.iter_unpack(">ddIii", data))
         if len(samples) != len(compare.CASES) * 289:

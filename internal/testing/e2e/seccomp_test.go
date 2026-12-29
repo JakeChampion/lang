@@ -206,9 +206,10 @@ function main(): i32 {
 }`},
 		{"caught signal", `import "std/signal";
 import "std/clock";
+import "std/process";
 function main(): i32 {
     if (signal.catch(10) != 0) { return 1; }
-    match (set_process_group(0, 0)) {
+    match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }

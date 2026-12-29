@@ -149,6 +149,9 @@ jobs:
       MISE_ENV: net-nightly
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
 
       # The load generator mise.toml pins and the Rust and Zig toolchains
@@ -214,6 +217,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Install oha (mise.toml)
         run: mise install oha
@@ -238,6 +244,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Install nginx, h2o and h2load
         uses: ./.github/actions/apt-install
@@ -255,6 +264,9 @@ jobs:
       MISE_ENV: net-nightly
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       # openssl, curl, cmake and Go are the runner image's; the Rust
       # toolchain that builds rustls' examples is mise.net-nightly.toml's,
@@ -290,6 +302,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore tlsfuzzer and its venv
         uses: actions/cache@v5
@@ -305,6 +320,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Run the Autobahn suite against the server
         run: scripts/net-autobahn "${{ runner.temp }}/autobahn-report.txt"
@@ -324,6 +342,9 @@ jobs:
       FERN_IO_URING: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true" # the reactor tests' wasm32-wasi subtests need wasm-tools
@@ -351,6 +372,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore httplint's venv
         uses: actions/cache@v5
@@ -377,6 +401,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore aioquic's venv
         uses: actions/cache@v5
@@ -404,6 +431,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore h2spec
         uses: actions/cache@v5
@@ -429,6 +459,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore h3spec
         uses: actions/cache@v5
@@ -454,6 +487,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - name: Restore the interop client
         uses: actions/cache@v5

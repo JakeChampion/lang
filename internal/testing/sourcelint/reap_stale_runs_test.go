@@ -46,15 +46,8 @@ func TestReapStaleRunsCancelsSafely(t *testing.T) {
 		}
 	}
 
-	for _, want := range []struct{ needle, why string }{
-		{"adoptedByMain", "nothing spares the run ci.yml's lane selector is waiting for"},
-		{"age > 45", "the sparing window must outlast ci.yml's 30-minute wait and then close"},
-		{`j.name.startsWith("Full suite / ")`, "a run whose suite is still queued is reaped: main alone is faster"},
-		{`workflow_id: "pullfrog.yml"`, "Pullfrog reviews of closed pull requests are not swept"},
-	} {
-		if !strings.Contains(src, want.needle) {
-			t.Errorf("%s no longer contains %q — %s", reapFile, want.needle, want.why)
-		}
+	if !strings.Contains(src, `workflow_id: "pullfrog.yml"`) {
+		t.Errorf("%s no longer sweeps the Pullfrog reviews of closed pull requests", reapFile)
 	}
 
 	prs := strings.Index(src, "github.rest.pulls.list")

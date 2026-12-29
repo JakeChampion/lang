@@ -71,6 +71,10 @@ const BATCH: i32 = 12;
 // The tracks of a radio.
 const RADIO: i32 = 100;
 
+// The time before the player looks for an address of the server again,
+// when no file came since the last time.
+const HUNT_MS: i64 = 300000i64;
+
 // The time before a radio that got no new track asks again.
 const REFILL_MS: i64 = 30000i64;
 
@@ -120,6 +124,16 @@ pub enum Want { Load(i32), Follow(i32), Resume, Hold, Seek(f64), KeepSession, Ke
 // The work of a worker: send a request and give its reply under a name,
 // with a time limit in seconds, get the file of a track, or get the
 // pictures at addresses.
+// A request with the name `tag` whose connection stopped, and its reply.
+pub struct Unread { tag: string, request: plex.Request, seconds: i32, reply: plex.Reply }
+
+// Whether the request `r` with the name `tag` reads the library, so that
+// the player can send it again.
+pub function rereads(tag: string, r: plex.Request): boolean {
+  let name = tag.split(":")[0];
+  return r.method == "GET" && ["hubs", "page", "playlists", "children", "items", "search", "leaves", "station", "nearest", "radioqueue", "radiomix", "radiomore"].contains(name);
+}
+
 pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, music.Track), Art(Picture[]) }
 
 // `fresh` is true until the first message, which sends the first
@@ -150,9 +164,13 @@ pub enum Job { Ask(string, plex.Request, i32), Fetch(plex.Client, plex.Base, mus
 // phone has, and `fetching` has the keys of those that a worker gets.
 // While `picking` is true, the person chooses a playlist for the track of
 // the menu, and `naming` is the name that they type for a new playlist.
-// `failed` has the keys of those that no worker could get. `pins` has the
-// tracks that the person downloads: the phone keeps their files. `asking`
-// has what a media browser asked for and did not get yet.
+// `failed` has the keys of those that no worker could get. `cut` has the
+// keys of those that lost their connection, for the reason `cause`, and
+// `unread` has the requests that did. While they have items, the player
+// looks for an address of the server that works. It does not do that again
+// before `hunt_at`. `pins` has the tracks that the person downloads: the
+// phone keeps their files. `asking` has what a media browser asked for and
+// did not get yet.
 // `wanted` is what the player told the workers last. `reported` and
 // `reported_ms` are the state and the time of the last report to the
 // server, and `scrobbled` is the key of the track that the player marked
@@ -239,6 +257,10 @@ pub struct Model {
   have: string[],
   fetching: string[],
   failed: string[],
+  cut: string[],
+  cause: string,
+  unread: Unread[],
+  hunt_at: i64,
   pins: music.Track[],
   asking: Query[],
   wanted: string,
@@ -290,6 +312,8 @@ pub enum Msg {
   ToAlbum,
   ToArtist,
   Fetched(string, boolean, string),
+  Cut(string, string),
+  Lost(Unread),
   Gone(string),
   Toggle,
   Next,
@@ -635,7 +659,7 @@ pub function start(id: string, device: string, s: Session, p: Prefs): Model {
     lost: false,
     have: [],
     fetching: [],
-    failed: [], pins: [], asking: [],
+    failed: [], cut: [], cause: "", unread: [], hunt_at: 0i64, pins: [], asking: [],
     wanted: "",
     reported: "",
     reported_ms: 0i64,
@@ -726,14 +750,99 @@ function race(m: Model, s: plex.Server): Model {
   if (order.len() == 0) {
     return Model { ...m, stage: FINDING, server: s, probes: [], note: s.name + " has no address" };
   }
-  let next = Model { ...m, stage: FINDING, server: s, machine: s.id, probes: order.map((uri: string): Probe => Probe { uri: uri, state: 0 }), note: "Looking for " + s.name };
+  return probed(Model { ...m, stage: FINDING, machine: s.id, note: "Looking for " + s.name }, s, order);
+}
+
+// The player that asks each address of `order` of the server `s`.
+function probed(m: Model, s: plex.Server, order: string[]): Model {
+  let next = Model { ...m, server: s, probes: order.map((uri: string): Probe => Probe { uri: uri, state: 0 }) };
   for uri in order {
     next = ask_in(next, "probe:" + uri, plex.identity(m.client, plex.Base { uri: uri, token: s.token }), 5);
   }
   return next;
 }
 
+// The player after the file `key` lost its connection for the reason
+// `why`. The queue stays.
+function lost_file(m: Model, key: string, why: string): Model {
+  if (m.cut.contains(key)) {
+    return m;
+  }
+  return hunted(m, Model { ...m, cut: m.cut.append(key), cause: why });
+}
+
+// The player after the request of `u` lost its connection. The tag stays
+// in `asked`, so the request does not go again before there is an address.
+function lost_reply(m: Model, u: Unread): Model {
+  if (m.stage != READY || !u.request.url.starts_with(m.base.uri)) {
+    return replied(m, u.tag, u.reply);
+  }
+  return hunted(m, Model { ...m, unread: m.unread.append(u) });
+}
+
+// The player `next`, which lost a connection that `m` had. The phone can
+// be on a different network, so the player asks for the addresses of the
+// server again.
+function hunted(m: Model, next: Model): Model {
+  if (hunting(m)) {
+    return next;
+  }
+  if (m.stage != READY || m.now_ms < m.hunt_at || m.client.token.len() == 0) {
+    return gave_up(next);
+  }
+  return ask(Model { ...next, hunt_at: m.now_ms + HUNT_MS, probes: [] }, "resources", plex.resources_request(m.client));
+}
+
+function hunting(m: Model): boolean {
+  return m.stage == READY && (m.cut.len() > 0 || m.unread.len() > 0);
+}
+
+// The player that found no address for the files of `cut` and the requests
+// of `unread`.
+function gave_up(m: Model): Model {
+  let next = Model { ...m, failed: m.failed.concat(m.cut), cut: [], unread: [], probes: [] };
+  for u in m.unread {
+    next = Model { ...replied(next, u.tag, u.reply), note: m.server.name + ": " + u.reply.problem() };
+  }
+  if (!m.cut.contains(current_key(m))) {
+    return next;
+  }
+  return Model { ...next, playing: false, waiting: false, error: m.cause, wants: next.wants.append(Hold) };
+}
+
+// The player at the address `base`, which sends the requests of `unread`
+// there. The next step gets the files of `cut`.
+function moved(m: Model, base: plex.Base): Model {
+  let next = Model { ...m, base: base, probes: [], cut: [], unread: [], bare: [], wants: m.wants.append(KeepSession) };
+  for u in m.unread {
+    let r = plex.Request { ...u.request, url: base.uri + u.request.url.drop(m.base.uri.len()) };
+    next = Model { ...next, jobs: next.jobs.append(Ask(u.tag, r, u.seconds)) };
+  }
+  return next;
+}
+
+// The addresses of the server of the library, with the address that lost
+// the connection last.
+function got_addresses(m: Model, r: plex.Reply): Model {
+  for s in if (r.ok()) { plex.parse_servers(r.text()) } else { [] } {
+    if (s.id.len() > 0 && (s.id == m.server.id || s.id == m.machine)) {
+      let order = plex.connection_order(s);
+      let others = order.filter((uri: string): boolean => uri != m.base.uri);
+      if (others.len() < order.len()) {
+        others = others.append(m.base.uri);
+      }
+      if (others.len() > 0) {
+        return probed(m, s, others);
+      }
+    }
+  }
+  return gave_up(m);
+}
+
 function got_resources(m: Model, r: plex.Reply): Model {
+  if (hunting(m)) {
+    return got_addresses(m, r);
+  }
   if (!r.ok()) {
     if (r.status == 401) {
       return Model { ...m, stage: SIGNED_OUT, client: m.client.with_token(""), note: "The sign-in ran out. Sign in again.", wants: m.wants.append(KeepSession) };
@@ -759,7 +868,7 @@ function got_resources(m: Model, r: plex.Reply): Model {
 // The address that the player takes: the first one of the order that
 // answers, when each address before it did not.
 function got_probe(m: Model, uri: string, r: plex.Reply): Model {
-  if (m.stage != FINDING || m.probes.len() == 0) {
+  if (m.stage != FINDING && !hunting(m) || m.probes.len() == 0) {
     return m;
   }
   let probes = m.probes.map((p: Probe): Probe => if (p.uri == uri) { Probe { uri: uri, state: if (r.ok()) { 1 } else { 2 } } } else { p });
@@ -770,8 +879,14 @@ function got_probe(m: Model, uri: string, r: plex.Reply): Model {
     }
     if (p.state == 1) {
       let base = plex.Base { uri: p.uri, token: m.server.token };
+      if (hunting(m)) {
+        return moved(next, base);
+      }
       return ask(Model { ...next, base: base, probes: [] }, "sections", plex.sections(m.client, base));
     }
+  }
+  if (hunting(m)) {
+    return gave_up(next);
   }
   return Model { ...next, probes: [], note: "No address of " + m.server.name + " answers" };
 }
@@ -807,7 +922,8 @@ function got_sections(m: Model, r: plex.Reply): Model {
 // The player in the music library `s`, with the first requests for its
 // lists.
 function entered(m: Model, s: plex.Section): Model {
-  let next = Model { ...m, stage: READY, section: s, note: "", tab: HOME, pages: [], shelves: [], artists: [], artists_total: 0, albums: [], albums_total: 0, playlists: [], found: [], query: "", wants: m.wants.append(KeepSession) };
+  let asked = m.asked.filter((t: string): boolean => !m.unread.any((u: Unread): boolean => u.tag == t));
+  let next = Model { ...m, stage: READY, section: s, asked: asked, cut: [], unread: [], hunt_at: 0i64, note: "", tab: HOME, pages: [], shelves: [], artists: [], artists_total: 0, albums: [], albums_total: 0, playlists: [], found: [], query: "", wants: m.wants.append(KeepSession) };
   next = ask(next, "identity", plex.identity(m.client, m.base));
   next = ask(next, "hubs", music.hubs(m.client, m.base, s.key));
   next = ask(next, "playlists", music.playlists(m.client, m.base));
@@ -900,7 +1016,7 @@ function played_at(m: Model, spot: i32): Model {
     return m;
   }
   let t = m.queue[spot];
-  let next = Model { ...m, spot: spot, playing: true, waiting: true, at_ms: 0i64, length_ms: t.ms, error: "", lyrics: [], sung: false, detail: music.no_detail(), lost: false, scrobbled: "", failed: [] };
+  let next = Model { ...m, spot: spot, playing: true, waiting: true, at_ms: 0i64, length_ms: t.ms, error: "", lyrics: [], sung: false, detail: music.no_detail(), lost: false, scrobbled: "", failed: [], hunt_at: 0i64 };
   if (t.thumb != m.art_of) {
     next = Model { ...next, art: None, art_of: "" };
   }
@@ -1044,7 +1160,7 @@ function toggled(m: Model): Model {
   if (m.playing) {
     return Model { ...m, playing: false, lost: false, wants: m.wants.append(Hold).append(KeepPlace) };
   }
-  return Model { ...m, playing: true, lost: false, error: "", failed: [], wants: m.wants.append(Resume) };
+  return Model { ...m, playing: true, lost: false, error: "", failed: [], hunt_at: 0i64, wants: m.wants.append(Resume) };
 }
 
 // The start of the track again, or the track before it in the first 3
@@ -1450,7 +1566,7 @@ function supplied(m: Model): Model {
       let t = m.queue[spot];
       if (!keys.contains(t.key)) {
         keys = keys.append(t.key);
-        if (!next.have.contains(t.key) && !next.fetching.contains(t.key) && !next.failed.contains(t.key)) {
+        if (!next.have.contains(t.key) && !next.fetching.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key)) {
           next = Model { ...next, fetching: next.fetching.append(t.key), jobs: next.jobs.append(Fetch(m.client, m.base, t)) };
         }
       }
@@ -1459,7 +1575,7 @@ function supplied(m: Model): Model {
   // One download at a time, after the tracks that play.
   if (m.stage == READY && !next.fetching.any((k: string): boolean => is_pinned(m, k))) {
     for t in m.pins {
-      if (!next.have.contains(t.key) && !next.failed.contains(t.key)) {
+      if (!next.have.contains(t.key) && !next.failed.contains(t.key) && !next.cut.contains(t.key)) {
         if (!keys.contains(t.key)) {
           keys = keys.append(t.key);
         }
@@ -1853,7 +1969,7 @@ function changed(own m: Model, msg: Msg): Model {
     Fetched(key, ok, why) => {
       let next = Model { ...m, fetching: m.fetching.filter((k: string): boolean => k != key) };
       if (ok) {
-        return Model { ...next, have: next.have.append(key) };
+        return Model { ...next, have: next.have.append(key), hunt_at: 0i64 };
       }
       if (why.len() == 0) {
         return next;
@@ -1863,6 +1979,12 @@ function changed(own m: Model, msg: Msg): Model {
         return Model { ...next, playing: false, waiting: false, error: why, wants: next.wants.append(Hold) };
       }
       return next;
+    },
+    Cut(key, why) => {
+      return lost_file(Model { ...m, fetching: m.fetching.filter((k: string): boolean => k != key) }, key, why);
+    },
+    Lost(u) => {
+      return lost_reply(m, u);
     },
     Gone(key) => {
       return Model { ...m, have: m.have.filter((k: string): boolean => k != key) };
@@ -2145,6 +2267,10 @@ function told(m: Model, summary: string): string {
   return summary;
 }
 
+function told_lines(m: Model): i32 {
+  return if (m.error.len() > 0 || m.note.len() > 0) { 5 } else { 1 };
+}
+
 // The button with three dots that shows the menu of a track.
 function more_button(t: music.Track): ui.El[Msg] {
   return ui.canvas("more", icons.dots(grey(), true)).width(40.0).height(48.0).on_tap(Menu(t)).described("More");
@@ -2240,7 +2366,7 @@ function heading(m: Model, theme: ui.Theme): ui.El[Msg] {
   } else if (m.tab == PLAYLISTS) {
     summary = count(m.playlists.len(), "playlist");
   }
-  let top: ui.El[Msg][] = [ui.text(tab_name(m.tab)).sized(34.0).weighted(500).clamped(1), ui.text(told(m, summary)).colored(ui.MUTED).clamped(1)];
+  let top: ui.El[Msg][] = [ui.text(tab_name(m.tab)).sized(34.0).weighted(500).clamped(1), ui.text(told(m, summary)).colored(ui.MUTED).clamped(told_lines(m))];
   return ui.row([ui.column(top).spaced(4.0).wide(), round(icons.gear(theme.ink, theme.surface), "gear:" + theme.surface.to_string(), 48.0, Settings(true), "Settings")]).spaced(8.0).aligned(ui.CENTER).padding_xy(16.0, 0.0);
 }
 
@@ -2296,7 +2422,7 @@ function page_head(m: Model, p: Page): ui.El[Msg] {
       detail = if (here == kept.len()) { count(p.tracks.len(), "song") + " · On the phone" } else { "Downloading " + (here + 1).to_string() + " of " + kept.len().to_string() };
     }
   }
-  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), thumb(m, e.thumb, e.title, 72.0), ui.column([ui.text(e.title).sized(22.0).weighted(500).clamped(2), ui.text(told(m, detail)).colored(ui.MUTED).clamped(1)]).spaced(4.0).wide()]).spaced(12.0).aligned(ui.CENTER);
+  let head = ui.row([round(icons.chevron(grey(), true), "back", 48.0, Up, "Up"), thumb(m, e.thumb, e.title, 72.0), ui.column([ui.text(e.title).sized(22.0).weighted(500).clamped(2), ui.text(told(m, detail)).colored(ui.MUTED).clamped(told_lines(m))]).spaced(4.0).wide()]).spaced(12.0).aligned(ui.CENTER);
   return ui.column([head, ui.row(keys).spaced(8.0).scroll("page-keys")]).spaced(12.0).padding_xy(16.0, 0.0);
 }
 
@@ -2492,7 +2618,7 @@ function now_playing(m: Model, s: ui.Screen): ui.El[Msg] {
     big = words(m);
   }
   let state = if (m.error.len() > 0) { m.error } else if (m.waiting && m.playing) { "Loading · " + t.album } else { t.album };
-  let about = ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(1), stars(t, theme)]).spaced(2.0);
+  let about = ui.column([ui.text(t.title).sized(26.0).clamped(2), ui.text(t.artist).sized(16.0).colored(ui.PRIMARY).clamped(1), ui.text(state).sized(15.0).colored(ui.MUTED).clamped(if (m.error.len() > 0) { 5 } else { 1 }), stars(t, theme)]).spaced(2.0);
   let time = ui.column([ui.slider(part(m), (at: f64): Msg => Sought((at * 1000.0 + 0.5) as i32)).described("Position"), ui.row([ui.text(tune.clock(m.at_ms)).sized(13.0), ui.space(), ui.text(tune.clock(m.length_ms)).sized(13.0)])]);
   let sound = if (m.playing) { icons.pause(ink) } else { icons.play(ink) };
   let keys = ui.row(

@@ -4637,42 +4637,26 @@ function g_optionals(g: G, p: P, body: i32, count: i32, nxt: i32): (G, i32) {
   return g_add(inner.0, gk_fork(), 0, inner.1, nxt);
 }
 
-// A set of keys in order. A key is a node and its constraints: node * 256 +
-// constraints. head[node] is the place of the last key of the node, and
-// prev[place] is the place of the key before it with the same node, or -1.
-// The head of a node that has no key can be any place.
-struct GSet { keys: i32[], prev: i32[], head: i32[] }
+// The keys that g_closure reaches, in order. `last` holds the newest index
+// in `keys` for each node, and `prev` the next older index of the same node.
+struct Reach { keys: i32[], prev: i32[], last: i32[] }
 
-function (s: GSet) last_of(node: i32): i32 {
-  let at = s.head[node];
-  return if (at < s.keys.len() && s.keys[at] / 256 == node) { at } else { -1 };
-}
-
-function (s: GSet) has(key: i32): boolean {
-  let at = s.last_of(key / 256);
+function (r: Reach) has(key: i32): boolean {
+  let at = r.last[key / 256];
   while (at >= 0) {
-    if (s.keys[at] == key) {
+    if (r.keys[at] == key) {
       return true;
     }
-    at = s.prev[at];
+    at = r.prev[at];
   }
   return false;
 }
 
-function (s: GSet) contains(other: GSet): boolean {
-  for key in other.keys {
-    if (!s.has(key)) {
-      return false;
-    }
-  }
-  return true;
-}
-
 // g_closure gives the nodes that glibc reaches from `from` with no byte
 // read, each with the constraints of the assertions on its way, in order.
-// `head` has a place for each node, and its values can be any places.
-function g_closure(g: G, from: i32, own head: i32[]): GSet {
-  let out = GSet { keys: [], prev: [], head: head };
+function g_closure(g: G, from: i32): Reach {
+  let none: i32[] = [];
+  let out = Reach { keys: none, prev: none, last: fill(g.kind.len(), -1) };
   let stack = [from * 256];
   let sp = 1;
   while (sp > 0) {
@@ -4682,8 +4666,7 @@ function g_closure(g: G, from: i32, own head: i32[]): GSet {
       continue;
     }
     let node = key / 256;
-    let before = out.last_of(node);
-    out = GSet { keys: out.keys.append(key), prev: out.prev.append(before), head: out.head.with(node, out.keys.len()) };
+    out = Reach { keys: out.keys.append(key), prev: out.prev.append(out.last[node]), last: out.last.with(node, out.keys.len()) };
     let cons = key % 256;
     let kind = g.kind[node];
     if (kind == gk_fork()) {
@@ -4700,6 +4683,15 @@ function g_closure(g: G, from: i32, own head: i32[]): GSet {
   return out;
 }
 
+function (a: Reach) within(b: Reach): boolean {
+  for key in a.keys {
+    if (!b.has(key)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 // first_is_star tells whether the first node of glibc for the syntax node
 // can be a star. Only then a character leaves glibc in its initial state.
 function first_is_star(nodes: Node[], at: i32): boolean {
@@ -4709,15 +4701,6 @@ function first_is_star(nodes: Node[], at: i32): boolean {
   }
   if (n.kind == nd_rep()) {
     return n.c < 0 && rep_min(n) == 0 || rep_min(n) > 0 && first_is_star(nodes, n.a);
-  }
-  return false;
-}
-
-function any_anchor(g: G, s: GSet): boolean {
-  for key in s.keys {
-    if (g.kind[key / 256] == gk_anchor()) {
-      return true;
-    }
   }
   return false;
 }
@@ -4733,20 +4716,22 @@ function shift_plan(p: P, root: i32, syntax: Syntax): Shift {
   if (g.bad || g.star[b.1] == 0) {
     return no_shift();
   }
-  let init = g_closure(g, b.1, __alloc_i32(g.kind.len()));
-  if (!any_anchor(g, init)) {
+  let init = g_closure(g, b.1);
+  let anchored = false;
+  for key in init.keys {
+    anchored = anchored || g.kind[key / 256] == gk_anchor();
+  }
+  if (!anchored) {
     return no_shift();
   }
   let leaves: ShiftLeaf[] = [];
-  let spare = __alloc_i32(g.kind.len());
   for key in init.keys {
     let node = key / 256;
     let kind = g.kind[node];
     if (kind == gk_leaf() || kind == gk_unit() || kind == gk_chain()) {
-      let after = g_closure(g, g.e1[node], spare);
-      let sub = init.contains(after);
+      let after = g_closure(g, g.e1[node]);
+      let sub = after.within(init);
       leaves = leaves.append(ShiftLeaf { kind: kind, a: g.a[node], cons: key % 256, full: sub && after.has(b.1 * 256), sub: sub });
-      spare = after.head;
     }
   }
   return Shift { on: true, utf8: syntax.utf8, icase: syntax.icase, leaves: leaves, nodes: p.nodes };

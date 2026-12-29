@@ -80,11 +80,12 @@ function check_pathological(): i32 {
   if (end_of("a*\\{3200\\}", "ab") != 1 || end_of("a\\{1,32767\\}", "aaa") != 3) {
     return 20;
   }
+  // The assertion makes the compile read the closure of each copy.
+  if (end_of("a*\\{800\\}\\b", "a b") != 1) {
+    return 23;
+  }
   if (group1("\\(a\\)\\{1,32767\\}", "aaa") != "a") {
     return 21;
-  }
-  if (end_of("\\(^a*\\)*\\{800\\}", "aab") != 2) {
-    return 23;
   }
   let many: u8[] = subject(1, 20000, "a");
   if (bre.bre_compile("a\\{20000\\}").exec_bytes(many).end != 20000 || bre.bre_compile("a\\{20001\\}").exec_bytes(many).matched) {
