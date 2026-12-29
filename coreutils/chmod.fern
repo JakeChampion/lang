@@ -1,5 +1,6 @@
 import "std/array";
 import "std/errno";
+import "std/filemode";
 import "./lib/gnu";
 import "./lib/filetype";
 import "./lib/fts";
@@ -344,7 +345,7 @@ function ent_chmod(e: Ent, m: i32, follow: boolean): Result[void, IoError] {
       return d.chmod(e.name, m, follow);
     },
     None => {
-      return chmod_at(e.path, m, follow);
+      return filemode.set_at(e.path, m, follow);
     }
   }
 }
@@ -466,8 +467,7 @@ function visit(st0: St, s: Settings, t: Target, ent: Ent, info: FileStat, link: 
 }
 
 function current_umask(): i32 {
-  let mask = umask(0);
-  let back = umask(mask);
+  let mask = filemode.mask();
   return mask & mode.all_bits();
 }
 

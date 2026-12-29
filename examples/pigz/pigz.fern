@@ -22,6 +22,7 @@ import "./gz";
 import "./layout";
 import "./zopfli";
 import "std/clock";
+import "std/filemode";
 import "std/system";
 import "std/terminal";
 
@@ -1271,8 +1272,8 @@ function copymeta(from: string, to: string): void {
   if ((st.mode & S_IFMT) != S_IFREG) {
     return;
   }
-  let _ = chmod(to, (st.mode & 4095u32) as i32);
-  let _ = chown_at(to, st.uid as i32, st.gid as i32, true);
+  let _ = filemode.set(to, (st.mode & 4095u32) as i32);
+  let _ = filemode.set_owner(to, st.uid as i32, st.gid as i32, true);
   let _ = set_file_times(to, st.atime, 0i64, st.mtime, 0i64, 0);
 }
 

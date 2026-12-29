@@ -15013,6 +15013,21 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "chroot") {
     return "workdir.change_root from \"std/workdir\"";
   }
+  if (name == "umask") {
+    return "filemode.set_mask from \"std/filemode\"";
+  }
+  if (name == "chmod") {
+    return "filemode.set from \"std/filemode\"";
+  }
+  if (name == "chmod_at") {
+    return "filemode.set_at from \"std/filemode\"";
+  }
+  if (name == "chown_at") {
+    return "filemode.set_owner from \"std/filemode\"";
+  }
+  if (name == "access") {
+    return "filemode.check_access from \"std/filemode\"";
+  }
   return "";
 }
 

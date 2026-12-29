@@ -431,7 +431,8 @@ function main(): i32 {
     return 7;
 }
 `},
-	{name: "os_floor", src: `import "std/system";
+	{name: "os_floor", src: `import "std/filemode";
+import "std/system";
 import "std/i32";
 import "std/identity";
 import "std/workdir";
@@ -442,8 +443,8 @@ function probe_ids(): i32 {
     if (system.host_name().len() > 0) { n = n + 4; }
     match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 8; } }, Err(e) => {} }
     if (system.uname(0).len() > 0) { n = n + 16; }
-    let old: i32 = umask(18);
-    if (umask(old) == 18) { n = n + 32; }
+    let old: i32 = filemode.set_mask(18);
+    if (filemode.set_mask(old) == 18) { n = n + 32; }
     return n;
 }
 function probe_handle(path: string): i32 {

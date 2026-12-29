@@ -319,11 +319,12 @@ function main(): i32 { let a: i64 = clock.monotonic_nanos(); let b: i64 = clock.
 
 	chmodPath := filepath.Join(dir, "chmod_target.txt")
 	runCase("chmod_roundtrip",
-		`function main(): i32 {
+		`import "std/filemode";
+function main(): i32 {
   match (write_file("`+chmodPath+`", "x")) { Err(e) => { return 1; }, Ok(_) => {} }
-  match (chmod("`+chmodPath+`", 2541)) { Err(e) => { return 2; }, Ok(_) => {} }
+  match (filemode.set("`+chmodPath+`", 2541)) { Err(e) => { return 2; }, Ok(_) => {} }
   match (stat("`+chmodPath+`")) { Ok(f) => { if ((f.mode & (4095 as u32)) != (2541 as u32)) { return 3; } }, Err(e) => { return 4; } }
-  match (chmod("`+filepath.Join(dir, "no_such_chmod_zzz")+`", 420)) { Ok(_) => { return 5; }, Err(e) => {} }
+  match (filemode.set("`+filepath.Join(dir, "no_such_chmod_zzz")+`", 420)) { Ok(_) => { return 5; }, Err(e) => {} }
   return 7;
 }`,
 		7)

@@ -1,4 +1,5 @@
 import "std/errno";
+import "std/filemode";
 import "std/terminal";
 import "./lib/filetype";
 import "./lib/fts";
@@ -196,7 +197,7 @@ function ent_access(e: Ent, mode: i32): Result[void, IoError] {
       return d.access(e.name, mode);
     },
     None => {
-      return access(e.path, mode);
+      return filemode.check_access(e.path, mode);
     }
   }
 }

@@ -66,6 +66,7 @@ import "./store";
 import "./walk";
 import "./ws";
 import "std/clock";
+import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -6132,7 +6133,7 @@ function stage_pack_file(path: string, kind: string, mode: i32, bytes: u8[]): Re
       remove_file(temp);
       return Err("unable to write '" + path + "': " + why(e));
     }
-    if let Err(e) = chmod_at(temp, mode, true) {
+    if let Err(e) = filemode.set_at(temp, mode, true) {
       remove_file(temp);
       return Err("unable to chmod '" + path + "': " + why(e));
     }
@@ -6175,8 +6176,7 @@ function matches_pack_file(path: string, bytes: u8[]): Result[boolean, IoError] 
 // An automatically named file may already have been published by another index-pack.
 function install_pack_file(stem: string, kind: string, bytes: u8[]): Result[void, string] {
   let path = stem + "." + kind;
-  let mask = umask(0o777);
-  umask(mask);
+  let mask = filemode.mask();
   let temp = stage_pack_file(path, kind, 0o444 & (0o777 ^ mask), bytes)?;
   defer remove_file(temp);
   match (create_link(temp, path)) {
@@ -6455,7 +6455,7 @@ function build_index_pack(a: PackArgs, repo: refs.Repo[], level: i32, algo: i32,
     if let Err(e) = writer.write_bytes(built.data.bytes()) {
       return fatal("unable to write '" + a.file + "': " + why(e));
     }
-    if let Err(e) = chmod_at(a.file, 292, true) {
+    if let Err(e) = filemode.set_at(a.file, 292, true) {
       return fatal("unable to chmod '" + a.file + "': " + why(e));
     }
   } else if (a.stdin) {
