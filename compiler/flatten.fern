@@ -398,6 +398,17 @@ pub function resolve_imports(mod: parser.Module, dir: string, root: string): par
   return parser.Module { ...mod, imports: out };
 }
 
+// Gives each import of `mod` that `resolve_imports` resolved to `aliases[i]`
+// the ident `idents[i]` of its file.
+pub function with_idents(mod: parser.Module, aliases: string[], idents: string[]): parser.Module {
+  let out: parser.Import[] = [];
+  for imp in mod.imports {
+    let k = util.index_of_str(aliases, imp.resolved);
+    out = out.append(if (k >= 0) { parser.Import { ...imp, resolved: idents[k] } } else { imp });
+  }
+  return parser.Module { ...mod, imports: out };
+}
+
 pub function handler_serve_diags(entry: parser.Module, target: string): util.Diag[] {
   if (top_fn_index(entry, "main").is_some() || platforms.for_target(target).environment == "wasi-http") {
     return [];
