@@ -5665,7 +5665,11 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     return x86_gas_emit(a, lm, lr);
   }
   if (k == GK_SETCC) {
-    util.push_bytes(a.code, x86_setcc_reg8([], 144 + l.ext, x86_gas_reg8(rest)));
+    let r = x86_gas_reg8(rest);
+    if (r < 0) {
+      return x86_gas_bad(a, mnem + " " + rest);
+    }
+    util.push_bytes(a.code, x86_setcc_reg8([], 144 + l.ext, r));
     return a;
   }
   if (k == GK_BRANCH) {
@@ -5720,7 +5724,11 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
         }
         util.push_bytes(a.code, x86_push_mem([], pm.base, pm.has_index, pm.index, pm.scale, pm.disp));
       } else {
-        util.push_bytes(a.code, x86_push_r64([], x86_gas_reg(rest)));
+        let r = x86_gas_reg64(rest);
+        if (r < 0) {
+          return x86_gas_bad(a, mnem + " " + rest);
+        }
+        util.push_bytes(a.code, x86_push_r64([], r));
       }
     }
     return a;
@@ -5736,7 +5744,11 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
       }
       util.push_bytes(a.code, x86_pop_mem([], qm.base, qm.has_index, qm.index, qm.scale, qm.disp));
     } else {
-      util.push_bytes(a.code, x86_pop_r64([], x86_gas_reg(rest)));
+      let r = x86_gas_reg64(rest);
+      if (r < 0) {
+        return x86_gas_bad(a, mnem + " " + rest);
+      }
+      util.push_bytes(a.code, x86_pop_r64([], r));
     }
     return a;
   }
@@ -5783,6 +5795,9 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
       }
       return x86_lea_rip_label(a, ld, m.label);
     }
+    if (!m.no_base && !x86_gas_mem_ok(m)) {
+      return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+    }
     if (m.no_base) {
       if (lsz != 64) {
         return x86_gas_bad(a, mnem + " " + src + ", " + dst);
@@ -5800,7 +5815,11 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     return x86_gas_mov_rm(a, mnem, l.ext, src, dst);
   }
   if (k == GK_MOVABS) {
-    util.push_bytes(a.code, x86_movabsq([], x86_gas_reg(dst), x86_gas_atoi64(src)));
+    let r = x86_gas_reg64(dst);
+    if (r < 0 || !src.starts_with("$")) {
+      return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+    }
+    util.push_bytes(a.code, x86_movabsq([], r, x86_gas_atoi64(src)));
     return a;
   }
   if (k == GK_VEX_TWO) {
@@ -5925,6 +5944,10 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
     return x86_gas_sse38(a, mnem, l.ext, src, dst);
   }
   if (k == GK_MOVSXD) {
+    let r = x86_gas_reg64(dst);
+    if (r < 0) {
+      return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+    }
     if (x86_gas_has_paren(src)) {
       let sm = x86_gas_parse_mem(src);
       if (sm.no_base) {
@@ -5933,9 +5956,13 @@ function x86_gas_emit_op(own a: X86Asm, l: GasLine): X86Asm {
       if (sm.is_rip) {
         return X86Asm { ...a, unknown: a.unknown.append("rip-relative operand not encoded here: " + src) };
       }
-      util.push_bytes(a.code, x86_movslq_load([], x86_gas_reg(dst), sm.base, sm.has_index, sm.index, sm.scale, sm.disp));
+      util.push_bytes(a.code, x86_movslq_load([], r, sm.base, sm.has_index, sm.index, sm.scale, sm.disp));
     } else {
-      util.push_bytes(a.code, x86_movslq_rr([], x86_gas_reg(dst), x86_gas_reg32(src)));
+      let from = x86_gas_reg32(src);
+      if (from < 0) {
+        return x86_gas_bad(a, mnem + " " + src + ", " + dst);
+      }
+      util.push_bytes(a.code, x86_movslq_rr([], r, from));
     }
     return a;
   }

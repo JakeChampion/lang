@@ -244,32 +244,31 @@ function exposed(own up: i32[], def_b: i32[], def_k: i32[], bi: i32, k: i32, val
 
 // What the register allocator reads from the liveness. `crossing` gives, for
 // each value, whether it is live just after a call that `hard` marks, by
-// position. `crossing_all` gives the same for each call that the allocator
-// counts, cold or not. A value is not live after the call that defines it.
+// position. `crossing_float` gives the same for the calls that `floats` marks. A value is not live after the call that defines it.
 // `lengths` gives the number of positions at which each value is live. All
 // are empty when `compute` fails.
-pub struct Lives { crossing: boolean[], crossing_all: boolean[], lengths: i32[] }
+pub struct Lives { crossing: boolean[], crossing_float: boolean[], lengths: i32[] }
 
-pub function lives(f: ssa.SFunc, hard: boolean[]): Lives {
+pub function lives(f: ssa.SFunc, hard: boolean[], floats: boolean[]): Lives {
   let none: i32[][] = [];
   for v in 0..f.nvals {
     none = none.append([]);
   }
   let fl = compute(f, none);
   if (!fl.ok) {
-    return Lives { crossing: [], crossing_all: [], lengths: [] };
+    return Lives { crossing: [], crossing_float: [], lengths: [] };
   }
-  let calls = call_crossers(f, fl, hard, ssa.hard_call_positions(f, []));
-  return Lives { crossing: calls.hard, crossing_all: calls.all, lengths: live_lengths(f, fl) };
+  let calls = call_crossers(f, fl, hard, floats);
+  return Lives { crossing: calls.hard, crossing_float: calls.floats, lengths: live_lengths(f, fl) };
 }
 
-function call_crossers(f: ssa.SFunc, fl: Flow, hard: boolean[], all: boolean[]): Cross {
-  let w = Cross { live: __alloc_bool(f.nvals), hard: __alloc_bool(f.nvals), all: __alloc_bool(f.nvals) };
+function call_crossers(f: ssa.SFunc, fl: Flow, hard: boolean[], floats: boolean[]): Cross {
+  let w = Cross { live: __alloc_bool(f.nvals), hard: __alloc_bool(f.nvals), floats: __alloc_bool(f.nvals) };
   let start = 0;
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
-    if (any_call(hard, all, start, b.insts.len())) {
-      w = crossers_in(w, live_out_ids(fl, bi), b, start, hard, all);
+    if (any_call(hard, floats, start, b.insts.len())) {
+      w = crossers_in(w, live_out_ids(fl, bi), b, start, hard, floats);
     }
     start = start + b.insts.len() + 1;
   }
@@ -278,21 +277,21 @@ function call_crossers(f: ssa.SFunc, fl: Flow, hard: boolean[], all: boolean[]):
 
 // One backward walk supplies both call masks. The walk clears `live`
 // at the end of each block.
-struct Cross { live: boolean[], hard: boolean[], all: boolean[] }
+struct Cross { live: boolean[], hard: boolean[], floats: boolean[] }
 
-function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, hard: boolean[], all: boolean[]): Cross {
+function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, hard: boolean[], floats: boolean[]): Cross {
   let live = w.live;
   let across_hard = w.hard;
-  let across_all = w.all;
+  let across_float = w.floats;
   let seen = live_out.append(ssa.term_operand(b.term));
   for v in seen {
     live = mark_live(live, v);
   }
   // A value before `from_hard` in `seen` has its hard mark or is dead, and a
-  // dead value is live again only as a new entry. `from_all` is the same for
+  // dead value is live again only as a new entry. `from_float` is the same for
   // the other mask. So each call reads only the entries after the last one.
   let from_hard = 0;
-  let from_all = 0;
+  let from_float = 0;
   let k = b.insts.len();
   while (k > 0) {
     k -= 1;
@@ -306,13 +305,13 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
       }
       from_hard = seen.len();
     }
-    if (call_at(all, start + k)) {
-      for i in from_all..seen.len() {
+    if (call_at(floats, start + k)) {
+      for i in from_float..seen.len() {
         if (seen[i] >= 0 && live[seen[i]]) {
-          across_all = across_all.with(seen[i], true);
+          across_float = across_float.with(seen[i], true);
         }
       }
-      from_all = seen.len();
+      from_float = seen.len();
     }
     if (ins.kind_tag != ssa.PHI) {
       for arg in ins.args {
@@ -326,7 +325,7 @@ function crossers_in(own w: Cross, live_out: i32[], b: ssa.SBlock, start: i32, h
   for v in seen {
     live = mark_dead(live, v);
   }
-  return Cross { live: live, hard: across_hard, all: across_all };
+  return Cross { live: live, hard: across_hard, floats: across_float };
 }
 
 // The value a terminator reads, or -1.
@@ -348,9 +347,9 @@ function call_at(calls: boolean[], k: i32): boolean {
   return k < calls.len() && calls[k];
 }
 
-function any_call(hard: boolean[], all: boolean[], start: i32, n: i32): boolean {
+function any_call(hard: boolean[], floats: boolean[], start: i32, n: i32): boolean {
   for k in start..start + n {
-    if (call_at(hard, k) || call_at(all, k)) {
+    if (call_at(hard, k) || call_at(floats, k)) {
       return true;
     }
   }

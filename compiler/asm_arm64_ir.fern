@@ -1896,11 +1896,13 @@ function ssa_word_masks(f: ssa.SFunc, r: irtables.Lowered): i32[] {
   return masks;
 }
 
-struct ColdSaves { by_pos: i32[], by_val: i32[], any: boolean }
+// The registers that each cold call saves, and the words of the frame for the
+// largest set: a word for an integer and two for a float.
+struct ColdSaves { by_pos: i64[], by_val: i64[], words: i32 }
 
 function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
-  let by_pos = __alloc_i32(alloc.cold.len());
-  let by_val = __alloc_i32(f.nvals);
+  let by_pos = __alloc_i64(alloc.cold.len());
+  let by_val = __alloc_i64(f.nvals);
   let at: i32[] = [];
   let results: i32[] = [];
   let pos = 0;
@@ -1914,32 +1916,34 @@ function ssa_cold_saves(f: ssa.SFunc, alloc: ssa.Alloc): ColdSaves {
     }
     pos += 1;
   }
-  let live = ssa.live_masks(alloc, ssa_nregs(), at, results);
-  let any = false;
+  let live = ssa.live_masks(alloc, ssa.Changes { caller: ssa.register_range(0, ssa_nregs()) | ssa.register_range(ssa_fbase(), ssa_fbase() + ssa_nfregs()), saved: ssa.register_range(ssa_fbase() + ssa_nfregs(), ssa_fbase() + ssa_nfregs() + ssa_nfsaved()), lanes: ssa.lane_values(f) }, at, results);
+  let words = 0;
   for j in 0..at.len() {
-    let mask = live[j] - (live[j] & COLD_CLOBBERS);
-    any = any || mask != 0;
+    let mask = live[j] & ~(COLD_CLOBBERS as i64);
+    if (mask != 0i64) {
+      words = words.max(COLD_SLOTS + 2 * __popcount64((mask >> ssa_fbase() as i64) as u64));
+    }
     if (alloc.cold[at[j]] == ssa.COLD_SLOW) {
       by_val = by_val.with(results[j], mask);
     } else {
       by_pos = by_pos.with(at[j], mask);
     }
   }
-  return ColdSaves { by_pos: by_pos, by_val: by_val, any: any };
+  return ColdSaves { by_pos: by_pos, by_val: by_val, words: words };
 }
 
-function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i32 {
+function ssa_cold_mask(fr: SsaFrame, ins: ssa.SInst): i64 {
   if (ins.result < 0 || ins.result >= fr.cold.by_val.len()) {
-    return 0;
+    return 0i64;
   }
   return fr.cold.by_val[ins.result];
 }
 
-function ssa_cold_save(s: asmcore.EmitState, mask: i32, base: i32, load: boolean): asmcore.EmitState {
+function ssa_cold_save(s: asmcore.EmitState, mask: i64, base: i32, load: boolean): asmcore.EmitState {
   let k = 0;
   let j = 0;
   while (k < ssa_nregs()) {
-    if ((mask & 1 << k) != 0) {
+    if ((mask & 1i64 << k as i64) != 0i64) {
       if (load) {
         s = ssa_fr_ldr(s, ssa_caller_reg(k), ssa_slot_off(base + j), 0);
       } else {
@@ -1948,6 +1952,13 @@ function ssa_cold_save(s: asmcore.EmitState, mask: i32, base: i32, load: boolean
       j += 1;
     }
     k += 1;
+  }
+  j = COLD_SLOTS;
+  for d in ssa_fbase()..ssa_fbase() + ssa_nfregs() + ssa_nfsaved() {
+    if ((mask & 1i64 << d as i64) != 0i64) {
+      s = ssa_fr_q(s, load, ssa_vq(ssa_freg(d)), ssa_slot_off(base + j), 0);
+      j += 2;
+    }
   }
   return s;
 }
@@ -1958,7 +1969,7 @@ function ssa_bl_saving(s: asmcore.EmitState, name: string, saves: SlowSaves): as
   return ssa_cold_save(s, saves.mask, saves.base, true);
 }
 
-struct SlowSaves { mask: i32, base: i32 }
+struct SlowSaves { mask: i64, base: i32 }
 
 function ssa_b(s: asmcore.EmitState, l: asmcore.Lab): asmcore.EmitState {
   if (s.records()) {
@@ -3391,8 +3402,8 @@ function ssa_back_copy(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSav
 }
 
 // An instruction whose caller registers are saved around its call.
-function ssa_saved_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, around: i32, own s: asmcore.EmitState): asmcore.EmitState {
-  if (around != 0 && (asmcore.ssa_inline_rc_dec(blk.insts[ii], s) || ssa_box_release(blk.insts[ii], s))) {
+function ssa_saved_inst(blk: ssa.SBlock, ii: i32, reg_of: i32[], lp: string, fr: SsaFrame, r: irtables.Lowered, around: i64, own s: asmcore.EmitState): asmcore.EmitState {
+  if (around != 0i64 && (asmcore.ssa_inline_rc_dec(blk.insts[ii], s) || ssa_box_release(blk.insts[ii], s))) {
     return ssa_rc_dec(blk.insts[ii], reg_of, lp, around, fr.cold_base, asmcore.ssa_x0_forget(s));
   }
   s = ssa_cold_save(s, around, fr.cold_base, false);
@@ -3406,7 +3417,7 @@ function ssa_box_release(ins: ssa.SInst, s: asmcore.EmitState): boolean {
   return ssa.inline_release(ins) && ins.imm == 7 && !s.rc_free_debug && !s.size;
 }
 
-function ssa_rc_dec(ins: ssa.SInst, reg_of: i32[], lp: string, around: i32, base: i32, s: asmcore.EmitState): asmcore.EmitState {
+function ssa_rc_dec(ins: ssa.SInst, reg_of: i32[], lp: string, around: i64, base: i32, s: asmcore.EmitState): asmcore.EmitState {
   if (ins.imm == ssa.SOLE_BOX && fast_box_calls(s)) {
     s = ssa_bl_sym(helper_arg_moves(ins, reg_of, s).need("box_free"), "__fn___fern_box_free.u");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
@@ -4460,15 +4471,12 @@ function lc_rt_uncount(s: asmcore.EmitState, bytes: string, count: string): asmc
 // An append whose array and value are in registers that the fast path does
 // not change. Only the slow path moves them to the registers of the call.
 function push_in_place(reg_of: i32[], args: i32[]): boolean {
-  if (args.len() != 2) {
-    return false;
-  }
-  for v in args {
-    if (!ssa_in_x(reg_of, v) || ssa_reg(reg_of[v]) == "x2" || ssa_reg(reg_of[v]) == "x3") {
-      return false;
-    }
-  }
-  return true;
+  return args.len() == 2 && ssa_in_x(reg_of, args[0]) && push_keeps(reg_of[args[0]]) && push_keeps(reg_of[args[1]]);
+}
+
+// Whether `home` is a register that the fast path does not change.
+function push_keeps(home: i32): boolean {
+  return home >= 0 && ssa_reg(home) != "x2" && ssa_reg(home) != "x3";
 }
 
 function arr_push_in_place(ins: ssa.SInst, reg_of: i32[], sym: string, l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
@@ -6343,9 +6351,9 @@ function ssa_allocated(f: ssa.SFunc, r: irtables.Lowered, s: asmcore.EmitState):
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };
   let imm = ssa_arm64_imms(f);
   let call_kinds = ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false);
-  let live = ssalive.lives(f, ssa.hard_call_positions(f, call_kinds));
-  let floats = ssa.float_values(f, ssa_float_calls(f, s), true);
-  let alloc = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, false, ssa_homeless(f, imm), ssa_arg_prefs(f, s), floats, ssa_nfregs(), ssa_nfsaved(), ssa_cold_fixed(f, r, call_kinds, s.ssa_deny), call_kinds, live.crossing, live.crossing_all, live.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
+  let live = ssalive.lives(f, ssa.hard_call_positions(f, call_kinds), ssa.float_call_positions(f, call_kinds));
+  let floats = ssa.float_values(f, ssa_float_calls(f, s));
+  let alloc = ssa.regalloc_linear_fixed_costs(f, ssa_nregs(), ssa_nsaved(), 0, false, ssa_homeless(f, imm), ssa_arg_prefs(f, s), floats, ssa_nfregs(), ssa_nfsaved(), ssa_cold_fixed(f, r, call_kinds, s.ssa_deny), call_kinds, live.crossing, live.crossing_float, live.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   return Allocated { imm: imm, call_kinds: call_kinds, alloc: alloc, floats: floats };
 }
 
@@ -6417,9 +6425,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let fr = SsaFrame { ...fr_plain, emit_at: ssa_emit_starts(f, order) };
   let fusions: ssaprepare.Fusion[] = [];
   let frame: i32 = (fr.nspill + 3 * ssa.view_count(views)) * 8;
-  if (cold.any) {
-    frame += COLD_SLOTS * 8;
-  }
+  frame += cold.words * 8;
   if (frame % 16 != 0) {
     frame += 8;
   }

@@ -417,14 +417,14 @@ function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
 }
 
 // `st` after the instruction at `k` changes the registers that are not its
-// result. A call that the allocator counts changes each caller float
-// register and the high half of each saved float register. A call that is
-// not cold changes each caller integer register too.
+// result. A call that the allocator counts changes each caller register and
+// the high half of each saved float register. A cold call saves the float
+// registers, and `clobbers` has the integer registers that it changes.
 function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[] {
   let ins = blk.insts[k];
   let m = c.m;
   if (ssa.counted_call(blk, k)) {
-    st = after_call(c, st, m.cold.len() == 0 || pos < m.cold.len() && m.cold[pos] == ssa.COLD_NONE);
+    st = after_call(c, st, if (m.cold.len() == 0) { ssa.COLD_NONE } else { m.cold[pos] });
   }
   st = without(st, m.clobber_first, mask_at(m.clobbers, pos));
   if (m.abi_reg >= 0 && ins.kind_tag == ssa.BINARY && ssa.binary_fixes_abi(ins.ir_kind) && !ssa.wide_product_at(blk, k - 1)) {
@@ -433,10 +433,13 @@ function changed(c: Ctx, own st: i32[], blk: ssa.SBlock, k: i32, pos: i32): i32[
   return st;
 }
 
-function after_call(c: Ctx, own st: i32[], hard: boolean): i32[] {
+function after_call(c: Ctx, own st: i32[], kind: i32): i32[] {
   let m = c.m;
-  if (hard) {
+  if (kind == ssa.COLD_NONE) {
     st = without_range(st, 0, m.nregs);
+  }
+  if (!ssa.clobbers_floats(kind)) {
+    return st;
   }
   let fbase = m.nregs + m.nsaved;
   st = without_range(st, fbase, fbase + m.nf);
