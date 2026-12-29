@@ -3,26 +3,42 @@
 import "std/android/draw";
 import "std/hash/crc32";
 import "std/option";
+import "std/pdf/font";
 import "std/pdf/read";
 import "std/pdf/render";
 import "std/pdf/text";
 import "std/result";
 import "std/string";
+import "std/truetype";
 
 // The column of the window in pixels, and the size of a page in percent
 // of the size that fits the column.
 pub struct Room { width: i32, height: i32, zoom: i32 }
 
+// A font of the reader for the text of a font with no font program in
+// the file: its family, and whether it is bold or italic.
+pub struct Spare { family: font.Family, bold: boolean, italic: boolean, program: truetype.Font }
+
+// The fonts of no page, with `spares` as the substitute fonts.
+function fresh(spares: [Spare]): render.Fonts {
+  let out = render.fonts();
+  for s in spares {
+    out = out.with_substitute(s.family, s.bold, s.italic, s.program);
+  }
+  return out;
+}
+
 // A PDF file that a person reads: the picture of the open page, and the
 // pixel of the picture at the top left corner of the column. `passages`
 // has the text of the page for a voice. `id` identifies the file for the
 // saved place. `fonts` and `words` have the fonts that the pages before
-// used.
+// used, and `spares` has the fonts of the reader.
 pub struct Reading {
   file: read.Document,
   title: string,
   id: string,
   outline: read.Heading[],
+  spares: Spare[],
   fonts: render.Fonts,
   words: text.Fonts,
   room: Room,
@@ -108,7 +124,7 @@ function (own r: Reading) pictured(): Reading {
       return Reading { ...r, fonts: after, picture: picture };
     },
     Err(_) => {
-      return Reading { ...r, fonts: render.fonts(), picture: none };
+      return Reading { ...r, fonts: fresh(r.spares), picture: none };
     }
   }
 }
@@ -126,8 +142,9 @@ pub function (own r: Reading) at(k: i32): Reading {
   return Reading { ...r, words: after, page: k, passages: found, left: 0, top: 0 }.pictured();
 }
 
-// The reader of the bytes of a PDF file, at its first page.
-pub function open(bytes: u8[], room: Room): Result[Reading, string] {
+// The reader of the bytes of a PDF file, at its first page. `spares`
+// has the fonts for the text of a font with no font program.
+pub function open(bytes: u8[], spares: Spare[], room: Room): Result[Reading, string] {
   let id = "pdf " + bytes.len().to_string() + " " + crc32.of(bytes).to_string();
   let file = read.open(bytes).map_err((e: read.ReadError): string => if (e.password) { "the file needs a password" } else { e.message() })?;
   if (file.page_count() == 0) {
@@ -136,7 +153,7 @@ pub function open(bytes: u8[], room: Room): Result[Reading, string] {
   let title = file.info().title;
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
-  let r = Reading { file: file, title: title, id: id, outline: outline, fonts: render.fonts(), words: text.fonts(), room: room, page: -1, picture: none, passages: [], left: 0, top: 0 };
+  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, fonts: fresh(spares), words: text.fonts(), room: room, page: -1, picture: none, passages: [], left: 0, top: 0 };
   return Ok(r.at(0));
 }
 

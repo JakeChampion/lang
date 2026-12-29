@@ -1,5 +1,5 @@
-// Tests of std/pdf/font: the values and the widths of simple fonts, the
-// codes of composite fonts, and the budget of a read.
+// Tests of std/pdf/font: the values, the widths and the look of simple
+// fonts, the codes of composite fonts, and the budget of a read.
 import "std/pdf/font";
 import "std/pdf/read";
 import "std/result";
@@ -70,11 +70,106 @@ function test_widths(): test.TestOutcome {
   let dict = "<< /Type /Font /Subtype /TrueType /BaseFont /Arial /FirstChar 65 /Widths [500 4 0 R 722] /FontDescriptor 5 0 R >>";
   let (f, _) = font_in(file_of(dict, "4 0 obj\n611.5\nendobj\n5 0 obj\n<< /Type /FontDescriptor /MissingWidth 250 >>\nendobj\n"), 1000i64);
   let (courier, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold >>", ""), 1000i64);
-  let (other, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", ""), 1000i64);
+  let (other, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Garamond >>", ""), 1000i64);
   let type3 = "<< /Type /Font /Subtype /Type3 /FontMatrix [0.01 0 0 0.01 0 0] /FirstChar 65 /Widths [50] >>";
   let (scaled, _) = font_in(file_of(type3, ""), 1000i64);
   let got = widths(f, [64, 65, 66, 67, 68, 255]) + "| " + widths(courier, [65]) + "| " + widths(other, [65]) + "| " + widths(scaled, [65]) + "| " + widths(font.plain(), [65]);
   return test.assert_eq(got, "250 500 612 722 250 250 | 600 | 500 | 500 | 500 ");
+}
+
+// The font with the keys `keys` and no widths.
+function bare(keys: string): font.Font {
+  let (f, _) = font_in(file_of("<< /Type /Font /Subtype /Type1 " + keys + " >>", ""), 1000i64);
+  return f;
+}
+
+// A font with no `Widths` array and the name of a standard font has the
+// widths of that font. A code with no character has the width 0.5.
+function test_standard_widths(): test.TestOutcome {
+  // The codes of " ", "A", "W", "i", the bullet, and a code with no
+  // character.
+  let codes = [32, 65, 87, 105, 183, 31];
+  let renamed = "/BaseFont /Helvetica /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [65 /W /space] >>";
+  let got = [
+    widths(bare("/BaseFont /Helvetica"), codes),
+    widths(bare("/BaseFont /Helvetica-BoldOblique"), codes),
+    widths(bare("/BaseFont /Times-Roman"), codes),
+    widths(bare("/BaseFont /Times-Bold"), codes),
+    widths(bare("/BaseFont /Times-Italic"), codes),
+    widths(bare("/BaseFont /Times-BoldItalic"), codes),
+    widths(bare("/BaseFont /Courier-Oblique"), codes),
+    // The names of other programs for the same fonts.
+    widths(bare("/BaseFont /ABCDEF+ArialMT"), [65]) + widths(bare("/BaseFont /Arial,Bold"), [65]),
+    widths(bare("/BaseFont /TimesNewRomanPS-BoldItalicMT"), [65]) + widths(bare("/BaseFont /CourierNew"), [65]),
+    // The codes of alpha and of a code with no character in Symbol, and
+    // the first glyph of ZapfDingbats.
+    widths(bare("/BaseFont /Symbol"), [97, 31]) + widths(bare("/BaseFont /ZapfDingbats"), [33]),
+    // The names of the `Differences` array give the widths of their
+    // glyphs. In WinAnsiEncoding, the code 160 has the width of a space.
+    widths(bare(renamed), [65, 66, 67, 160, 173]),
+    // The name alpha in a font with letters: the font has no such glyph.
+    widths(bare("/BaseFont /Helvetica /Encoding << /Differences [65 /alpha] >>"), [65]),
+    // The name alpha at a different code of Symbol.
+    widths(bare("/BaseFont /Symbol /Encoding << /Differences [65 /alpha] >>"), [65, 66]),
+  ];
+  let want = [
+    "278 667 944 222 350 500 ",
+    "278 722 944 278 350 500 ",
+    "250 722 944 278 350 500 ",
+    "250 722 1000 278 350 500 ",
+    "250 611 833 278 350 500 ",
+    "250 667 889 278 350 500 ",
+    "600 600 600 600 600 600 ",
+    "667 722 ",
+    "667 600 ",
+    "631 500 974 ",
+    "944 278 722 278 333 ",
+    "500 ",
+    "631 667 ",
+  ];
+  return test.assert_eq(got.join("| "), want.join("| "));
+}
+
+// The look of the font `f`.
+function look(f: font.Font): string {
+  let family = match (f.look.family) {
+    font.Sans => "sans",
+    font.Serif => "serif",
+    font.Mono => "mono",
+    font.Symbol => "symbol",
+    font.Dingbats => "dingbats",
+  };
+  return family + (if (f.look.bold) { " bold" } else { "" }) + (if (f.look.italic) { " italic" } else { "" });
+}
+
+// The name of a font gives its look, and then the flags of its font
+// descriptor.
+function test_look(): test.TestOutcome {
+  let flagged = (flags: i32): font.Font => {
+    let dict = "<< /Type /Font /Subtype /TrueType /BaseFont /ABCDEF+Garamond /FontDescriptor 4 0 R >>";
+    let (f, _) = font_in(file_of(dict, "4 0 obj\n<< /Type /FontDescriptor /Flags " + flags.to_string() + " >>\nendobj\n"), 1000i64);
+    return f;
+  };
+  let below = "4 0 obj\n<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Mincho /FontDescriptor 5 0 R >>\nendobj\n5 0 obj\n<< /Type /FontDescriptor /Flags 66 >>\nendobj\n";
+  let (composite, _) = font_in(file_of("<< /Type /Font /Subtype /Type0 /BaseFont /Mincho-Bold /Encoding /Identity-H /DescendantFonts [4 0 R] >>", below), 1000i64);
+  let got = [
+    look(bare("/BaseFont /Helvetica")),
+    look(bare("/BaseFont /HELVETICA-BOLDOBLIQUE")),
+    look(bare("/BaseFont /TimesNewRoman,Italic")),
+    look(bare("/BaseFont /Courier-Bold")),
+    look(bare("/BaseFont /Symbol")),
+    look(bare("/BaseFont /ZapfDingbats")),
+    look(bare("/BaseFont /Garamond")),
+    // The flags: fixed widths, serifs, the two, italic, and ForceBold.
+    look(flagged(1)),
+    look(flagged(2)),
+    look(flagged(3)),
+    look(flagged(64)),
+    look(flagged(262144 + 2)),
+    look(composite),
+    look(font.plain()),
+  ];
+  return test.assert_eq(got.join("|"), "sans|sans bold italic|serif italic|mono bold|symbol|dingbats|sans|mono|serif|mono|sans italic|serif bold|serif bold italic|sans");
 }
 
 const MAP: string = "1 begincodespacerange <00> <7F> endcodespacerange\n2 beginbfchar <41> <03B1> <42> <00660066> endbfchar\n1 beginbfrange <43> <45> <0061> endbfrange";
@@ -159,7 +254,7 @@ function test_budget(): test.TestOutcome {
   let (f, left) = font_in(file, 10000i64);
   let (none, below) = font_in(file, 2i64);
   let (plain, direct) = font_in(file_of("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>", ""), 10000i64);
-  return test.assert_eq([values(f, [65]), (10000i64 - left).to_string(), values(none, [65]), (2i64 - below).to_string(), values(plain, [65]), (10000i64 - direct).to_string()].join("| "), "945 | 346| 65 | 24| 65 | 18");
+  return test.assert_eq([values(f, [65]), (10000i64 - left).to_string(), values(none, [65]), (2i64 - below).to_string(), values(plain, [65]), (10000i64 - direct).to_string()].join("| "), "945 | 350| 65 | 28| 65 | 21");
 }
 
 // A simple font keeps the glyph names of its `Differences` array, and
@@ -196,6 +291,8 @@ function main(): i32 {
   let r = test.new("std/pdf/font");
   r = r.it("the encodings of simple fonts", test_encodings);
   r = r.it("the widths of simple fonts", test_widths);
+  r = r.it("the widths of the standard fonts", test_standard_widths);
+  r = r.it("the look of a font", test_look);
   r = r.it("the character map of a simple font", test_simple_map);
   r = r.it("the codes of MacRomanEncoding", test_mac_code);
   r = r.it("a composite font of character identifiers", test_identity);
