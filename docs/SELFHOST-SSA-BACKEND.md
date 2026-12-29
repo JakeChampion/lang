@@ -744,6 +744,18 @@ value then covers the loop, but the value is dead in the loop. With the
 interval as the count, the `diff` port spilled `x` and `y` in its snake loops
 (#15650). The temporaries of the other loop took their registers.
 
+After the scan, a value with no register takes one whose values are all dead
+where that value is live (`ssa.fill_register_gaps`, #16418). The pass has a
+mask of the registers in use at each position, from the ranges of each value
+in each block. It places the value with the most weight first. A caller
+register must have no call in those ranges, and a saved register must be in
+the frame already.
+
+A phi and an operand of it in one slot have no move on their edge. The gain
+of a register for one of them is thus less than its weight (`ssa.gap_gain`).
+When no one value has a gain, the pass tries a phi and its mates together,
+and it keeps them only when they have a gain together (`ssa.web_gain`).
+
 A value in a frame slot has one home for its whole interval. Two splits
 give it a register in a part of the function.
 
