@@ -502,12 +502,19 @@ function call_contract_error(c: ssasem.Contract, f: ssasem.Func): string {
   return mode_error(c.params, c.modes);
 }
 
+// Whether the fields of each record and of each enum of a table pass the checks
+// of a unit and of a walk, for a table with `records` records and `enums` enums.
+pub struct SchemaFacts { records: i32, enums: i32, rec_unit: boolean, rec_walk: boolean, enum_unit: boolean, enum_walk: boolean }
+
+pub function no_facts(): SchemaFacts {
+  return SchemaFacts { records: 0, enums: 0, rec_unit: true, rec_walk: true, enum_unit: true, enum_walk: true };
+}
+
 // lent is the parameter that the function lends its result from, or -1.
-pub struct SchemaView { rec_unit: boolean[], rec_walk: boolean[], enum_unit: boolean[], enum_walk: boolean[], writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
+pub struct SchemaView { facts: SchemaFacts, writes: WriteRows, loans: LoanRows, raw_result: boolean, raw_values: i32[], raw_known: boolean, lenders: ssasem.Lenders, lent: i32 }
 
 pub function no_view(): SchemaView {
-  let none: boolean[] = [];
-  return SchemaView { rec_unit: none, rec_walk: none, enum_unit: none, enum_walk: none, writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
+  return SchemaView { facts: no_facts(), writes: no_writes(), loans: no_loans(), raw_result: false, raw_values: [], raw_known: false, lenders: ssasem.no_lenders(), lent: -1 };
 }
 
 // A view under which a raw write can reach every value, so the plan builds
@@ -521,7 +528,7 @@ pub function heap_view(f: ssasem.Func): SchemaView {
 }
 
 pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
-  return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.list.len();
+  return v.facts.records == f.records.list.len() && v.facts.enums == f.enums.list.len();
 }
 
 pub function record_unit(r: semrecords.Record, f: ssasem.Func): boolean {
@@ -549,29 +556,11 @@ pub function enum_unit(e: semrecords.Enum, f: ssasem.Func): boolean {
 
 function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
   let fits = view_fits(view, f);
-  let i = 0;
-  while (i < f.records.list.len()) {
-    let ok = false;
-    if (fits) {
-      ok = view.rec_unit[i];
-    } else {
-      ok = record_unit(f.records.list[i], f);
-    }
-    if (!ok) {
-      return "unsupported counted record field";
-    }
-    i += 1;
+  if (!(if (fits) { view.facts.rec_unit } else { f.records.list.all((r: semrecords.Record): boolean => record_unit(r, f)) })) {
+    return "unsupported counted record field";
   }
-  for i in 0..f.enums.list.len() {
-    let ok = false;
-    if (fits) {
-      ok = view.enum_unit[i];
-    } else {
-      ok = enum_unit(f.enums.list[i], f);
-    }
-    if (!ok) {
-      return "unsupported counted variant field";
-    }
+  if (!(if (fits) { view.facts.enum_unit } else { f.enums.list.all((e: semrecords.Enum): boolean => enum_unit(e, f)) })) {
+    return "unsupported counted variant field";
   }
   return "";
 }
