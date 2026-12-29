@@ -877,7 +877,7 @@ function shaped(f: ssasem.Func): boolean {
   if (at < 0) {
     return false;
   }
-  let e = f.enums[at];
+  let e = f.enums.list[at];
   if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum) {
     return false;
   }
@@ -943,10 +943,10 @@ function splits(f: ssasem.Func): boolean {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
-  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums[at])) {
+  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at])) {
     return false;
   }
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (v.fields.len() == 1 && payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0) {
       return true;
     }
@@ -1016,7 +1016,7 @@ function shape_of(f: ssasem.Func, ty: typeinfo.Type, split: boolean): Shape {
   if (pair.len() == 2 || semscalarreturn.two_reference_tail(ty) || semscalarreturn.three_reference_tuple(ty)) {
     return Shape { ty: ty, names: [], payloads: pair, has: [true, true], pair: true, lanes: false, split: false, parts: [], layouts: [], elem: -1, base: 0 };
   }
-  let e = f.enums[semrecords.find_enum(f.enums, ty)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, ty)];
   let names: string[] = [];
   let payloads: typeinfo.Type[] = [];
   let has: boolean[] = [];
@@ -1790,7 +1790,7 @@ function word_contract(slot: i32): ssasem.Contract {
 function with_callee_enum(f0: ssasem.Func, callee: ssasem.Func, sh: Shape): ssasem.Func {
   let f = f0;
   if (semrecords.find_enum(f.enums, sh.ty) < 0) {
-    f = ssasem.Func { ...f, enums: f.enums.append(callee.enums[semrecords.find_enum(callee.enums, sh.ty)]), schema_checked: false };
+    f = ssasem.Func { ...f, enums: semrecords.with_enum(f.enums, callee.enums.list[semrecords.find_enum(callee.enums, sh.ty)]), schema_checked: false };
   }
   for i in 0..sh.payloads.len() {
     let at = semrecords.find(callee.records, sh.payloads[i]);
@@ -2543,11 +2543,11 @@ function payloads_apart(f: ssasem.Func): boolean {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
-  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums[at])) {
+  if (at < 0 || semscalarreturn.variant_in_lanes(f.enums.list[at])) {
     return false;
   }
   let any = false;
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (v.fields.len() == 1) {
       let apart = payload_words(f.records, f.finalizers, v.fields[0].ty).len() > 0;
       if (!apart && may_split(v.fields[0].ty)) {
@@ -2801,7 +2801,7 @@ function may_hold(f: ssasem.Func, ty: typeinfo.Type, t: typeinfo.Type, depth: i3
   }
   let e = semrecords.find_enum(f.enums, ty);
   if (e >= 0) {
-    for v in f.enums[e].variants {
+    for v in f.enums.list[e].variants {
       for field in v.fields {
         if (may_hold(f, field.ty, t, depth - 1)) {
           return true;
@@ -3223,7 +3223,7 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
 function union_members(funcs: ssasem.Func[]): util.NameIndex {
   let out = util.name_index([]);
   for f in funcs {
-    for e in f.enums {
+    for e in f.enums.list {
       if (e.layout != semrecords.MemberStructs) {
         continue;
       }
@@ -3378,7 +3378,7 @@ function variant_types(f: ssasem.Func, t: typeinfo.Type): typeinfo.Type[] {
   if (at < 0) {
     return out;
   }
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     for fl in v.fields {
       out = out.append(fl.ty);
     }

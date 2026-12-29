@@ -237,3 +237,61 @@ func TestSelfHostSemReachGoesOnFromARecordThatWasNotMade(t *testing.T) {
 		}
 	}
 }
+
+// A fact that a block read changes after the walk of the function, and only
+// that block walks again. `kind` tests an enum before a call builds its first
+// variant, and the next call builds the second one. `Never` gets no variant.
+// `level` reads a field that gets its second value later, and `count` the
+// length of an array whose first record is built later.
+const semReachLateFactsMain = `import "std/i32";
+enum Shape { Dot, Line(i32), Box(i32) }
+enum Never { Red(i32), Blue(i32) }
+struct Knob { level: i32 }
+struct Row { n: i32 }
+
+@noinline function kind(s: Shape): i32 {
+  return match (s) { Dot => 1, Line(n) => 10 + n, Box(n) => 20 + n };
+}
+
+@noinline function level(k: Knob): i32 {
+  return if (k.level == 3) { 100 } else { 200 };
+}
+
+@noinline function count(rows: Row[]): i32 {
+  return if (rows.len() == 0) { 1000 } else { 2000 };
+}
+
+@noinline function shade(xs: Never[]): i32 {
+  let t = 5;
+  for c in xs {
+    t = t + match (c) { Red(r) => r, Blue(b) => b + 1 };
+  }
+  return t;
+}
+
+@noinline function line(k: i32): Shape { return Line(k); }
+@noinline function boxed(k: i32): Shape { return Box(k); }
+@noinline function low(): Knob { return Knob { level: 3 }; }
+@noinline function high(): Knob { return Knob { level: 4 }; }
+@noinline function rows(k: i32): Row[] { return if (k > 0) { [Row { n: k }] } else { [] }; }
+
+function main(): i32 {
+  let one = args().len().min(1);
+  let total = shade([]) + count([]) + level(low()) + kind(line(one));
+  total = total + kind(boxed(one)) + level(high()) + count(rows(one));
+  return if (total == 5 + 1000 + 100 + 11 + 21 + 200 + 2000) { 0 } else { 1 };
+}
+`
+
+func TestSelfHostSemReachReadsAFactThatChangesLate(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(semReachLateFactsMain), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
+		if _, code := cli.exitOfFile(t, path, target, nil); code != 0 {
+			t.Errorf("%s: exit %d, want 0", target, code)
+		}
+	}
+}

@@ -653,10 +653,10 @@ function decide(f: ssasem.Func, facts: Facts, ix: FactIndex, h: i32, path: Facts
   if (e < 0) {
     return -1;
   }
-  if (ruled.len() + 1 < f.enums[e].variants.len()) {
+  if (ruled.len() + 1 < f.enums.list[e].variants.len()) {
     return -1;
   }
-  for v in f.enums[e].variants {
+  for v in f.enums.list[e].variants {
     if (v.name != q.variant && util.index_of_str(ruled, v.name) < 0) {
       return -1;
     }

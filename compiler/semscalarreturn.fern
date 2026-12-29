@@ -574,10 +574,10 @@ pub function enum_element(f: ssasem.Func): i32 {
 // and each payload goes to the area as parts.
 pub function enum_element_type(f: ssasem.Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].views || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t) || ssasem.niche_option(f, t)) {
+  if (at < 0 || f.enums.list[at].views || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t) || ssasem.niche_option(f, t)) {
     return false;
   }
-  let e = f.enums[at];
+  let e = f.enums.list[at];
   if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum || e.variants.len() == 0 || e.variants.len() > 16) {
     return false;
   }
@@ -1213,11 +1213,11 @@ pub function with_records_of(f0: ssasem.Func, callee: ssasem.Func, t: typeinfo.T
 // three or more parts, which the pair words cannot carry.
 pub function area_enum(f: ssasem.Func, ty: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, ty);
-  if (at < 0 || f.enums[at].views || ssasem.has_finalizer(f, ty)) {
+  if (at < 0 || f.enums.list[at].views || ssasem.has_finalizer(f, ty)) {
     return false;
   }
   let wide = false;
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (v.fields.len() > 1) {
       return false;
     }
@@ -1236,7 +1236,7 @@ pub function area_enum(f: ssasem.Func, ty: typeinfo.Type): boolean {
 // largest payload.
 pub function area_enum_words(f: ssasem.Func, ty: typeinfo.Type): i32 {
   let n = 1;
-  for v in f.enums[semrecords.find_enum(f.enums, ty)].variants {
+  for v in f.enums.list[semrecords.find_enum(f.enums, ty)].variants {
     if (v.fields.len() == 1 && area_payload(f, v.fields[0].ty).len() + 1 > n) {
       n = area_payload(f, v.fields[0].ty).len() + 1;
     }
@@ -1725,7 +1725,7 @@ pub function option_payload(f: ssasem.Func, ty: typeinfo.Type): typeinfo.Type[] 
   if (at < 0 || ssasem.has_finalizer(f, ty)) {
     return [];
   }
-  let e = f.enums[at];
+  let e = f.enums.list[at];
   if (e.layout != semrecords.BuiltinSum || e.views) {
     return [];
   }
