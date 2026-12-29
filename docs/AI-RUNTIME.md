@@ -651,6 +651,39 @@ all correct. For the 32 questions of `measure/cases.tsv`, a person with
 these files got 30 correct functions and 13 of 16 answers. Without files it
 was 29 and 14.
 
+An eighth record is for the automatic choice of the model (#21719), on
+2026-12-29 with the seed 1. An easy question has one sentence of less than
+15 words. Each other question is hard, for example a question with a
+calculation or with an order of persons. Each cell has the correct answers.
+The rule came from the first 20 questions. The other 11 questions were then
+written to examine it. `measure/easy.tsv` and `measure/hard.tsv` of Fern
+Ask have all of them, in this sequence.
+
+| Model | Easy, first | Hard, first | Easy, second | Hard, second |
+| --- | --- | --- | --- | --- |
+| Qwen3-0.6B Q8_0 | 10 of 10 | 7 of 10 | 4 of 5 | 4 of 6 |
+| Qwen3-1.7B Q4_0 | 10 of 10 | 8 of 10 | Not measured | Not measured |
+| Qwen3-4B Q4_0 | 10 of 10 | 10 of 10 | 5 of 5 | 6 of 6 |
+
+The length of a question thus shows if the smallest model is sufficient. The
+x86-64 machine of the tests needed 192 s for the first ten easy questions
+with the 0.6B model. It needed 1343 s with the 4B model. Other work ran beside a
+part of the measurement of the 4B model.
+
+A change of the model has the cost of the time to the first token. A model
+that the app starts for the first time reads the full system message. After
+that, the app has the saved start of the conversation.
+
+| Model | First start | Later starts |
+| --- | --- | --- |
+| Qwen3-0.6B Q8_0 | 35.1 s | 2.2 s, 2.0 s |
+| Qwen3-1.7B Q4_0 | 70.6 s | 4.6 s, 4.2 s |
+| Qwen3-4B Q4_0 | 181.0 s | 8.8 s, 7.9 s |
+
+These times are also from that x86-64 machine. No phone has a figure for a
+change of the model. The app thus selects the model only for the first
+question of a conversation.
+
 ## Weights of 8 bits
 
 A larger model needs smaller weights (#21222). A phone reads each weight of

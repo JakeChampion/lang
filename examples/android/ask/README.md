@@ -332,6 +332,12 @@ while the person speaks. After the last words, the app stops the worker of
 the model, and its memory goes back to the system. In a conversation by
 voice, the worker stays until the conversation ends.
 
+On the x86-64 machine of the tests, a sentence of 10.4 s from LibriSpeech
+came back with the correct words. The text was complete 3.9 s after the
+microphone closed. The worker of the model used 0.9 GB while it worked, and
+the app had less than 8 MB after the worker stopped. No phone has a figure
+for this model.
+
 `parcel.fern` has the download of this model and of the model for photos.
 
 ## An answer read aloud

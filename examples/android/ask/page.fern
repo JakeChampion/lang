@@ -589,7 +589,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 ze";
+pub const BUILD: string = "build 2026-12-29 zf";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
