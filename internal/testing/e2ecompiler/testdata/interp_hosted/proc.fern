@@ -3,6 +3,7 @@ import "std/i64";
 import "std/io";
 import "std/rand";
 import "std/clock";
+import "std/system";
 import "std/terminal";
 
 function kind(e: IoError): string {
@@ -42,7 +43,7 @@ function main(): i32 {
       }
     }
     print(f"environ: {found}");
-    print("hostname: " + hostname());
+    print("hostname: " + system.host_name());
     print(f"random_bytes: {rand.bytes(16).len()}");
     let ri: i32 = rand.next_i32();
     print(f"random_i32: {ri == ri}");

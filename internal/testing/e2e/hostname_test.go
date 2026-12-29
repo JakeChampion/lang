@@ -8,8 +8,9 @@ import (
 )
 
 func hostnameProbeSource(want string) string {
-	return fmt.Sprintf(`function main(): i32 {
-    let h: string = hostname();
+	return fmt.Sprintf(`import "std/system";
+function main(): i32 {
+    let h: string = system.host_name();
     print(h);
     if (h == %q) { return 0; }
     return 1;
@@ -53,8 +54,9 @@ func TestInterpHostname(t *testing.T) {
 }
 
 func TestWasmHostnameIsEmpty(t *testing.T) {
-	const src = `function main(): i32 {
-    let h: string = hostname();
+	const src = `import "std/system";
+function main(): i32 {
+    let h: string = system.host_name();
     if (h.len() != 0) { return 1; }
     if (h != "") { return 2; }
     let s: string = "[" + h + "]";

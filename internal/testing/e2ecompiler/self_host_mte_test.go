@@ -13,7 +13,8 @@ import (
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const mteRequestSrc = `import "std/mitigations";
+const mteRequestSrc = `import "std/system";
+import "std/mitigations";
 
 function main(): i32 {
   for row in mitigations.manifest() {
@@ -21,7 +22,7 @@ function main(): i32 {
       print(row.line());
     }
   }
-  print("ctl " + prctl_query(56).to_string());
+  print("ctl " + system.process_control(56).to_string());
   return 0;
 }
 `

@@ -13,14 +13,15 @@ import (
 )
 
 func unameFieldProbeSource() string {
-	return `function main(): i32 {
+	return `import "std/system";
+function main(): i32 {
     let i: i32 = 0;
     while (i < 5) {
-        print(uname_field(i));
+        print(system.uname(i));
         i = i + 1;
     }
-    print("[" + uname_field(5) + "]");
-    print("[" + uname_field(0 - 1) + "]");
+    print("[" + system.uname(5) + "]");
+    print("[" + system.uname(0 - 1) + "]");
     return 0;
 }
 `
@@ -136,8 +137,9 @@ func TestInterpGetcwd(t *testing.T) {
 	checkGetcwdProbe(t, exec.Command(buildLangBinForInterp(t), "-interp", src))
 }
 
-const cpuCountProbeSource = `function main(): i32 {
-    return cpu_count();
+const cpuCountProbeSource = `import "std/system";
+function main(): i32 {
+    return system.cpus();
 }
 `
 
@@ -166,15 +168,16 @@ func TestArm64CPUCount(t *testing.T) {
 
 func TestInterpSysinfo(t *testing.T) {
 	want := hostUtsname(t)
-	src := fmt.Sprintf(`function main(): i32 {
-    if (uname_field(0) != %q) { return 1; }
-    if (uname_field(4) != %q) { return 2; }
-    if (uname_field(5) != "") { return 3; }
+	src := fmt.Sprintf(`import "std/system";
+function main(): i32 {
+    if (system.uname(0) != %q) { return 1; }
+    if (system.uname(4) != %q) { return 2; }
+    if (system.uname(5) != "") { return 3; }
     match (getcwd()) {
         Ok(wd) => { if (wd != %q) { return 4; } },
         Err(e) => { return 6; }
     }
-    if (cpu_count() != %d) { return 5; }
+    if (system.cpus() != %d) { return 5; }
     return 0;
 }
 `, want[0], want[4], hostCwd(t), runtime.NumCPU())
@@ -187,12 +190,12 @@ func TestWasmSysinfoIsRefused(t *testing.T) {
 	bin := buildLangBinForInterp(t)
 	dir := t.TempDir()
 	for _, tc := range []struct{ name, call, capability string }{
-		{"uname_field", "let n: i32 = uname_field(0).len()", "sysinfo"},
-		{"cpu_count", "let n: i32 = cpu_count()", "sysinfo"},
+		{"uname_field", "let n: i32 = system.uname(0).len()", "sysinfo"},
+		{"cpu_count", "let n: i32 = system.cpus()", "sysinfo"},
 		{"getcwd", "let r: Result[string, IoError] = getcwd()", "cwd"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			src := fmt.Sprintf("function main(): i32 {\n    %s;\n    return 0;\n}\n", tc.call)
+			src := fmt.Sprintf("import \"std/system\";\nfunction main(): i32 {\n    %s;\n    return 0;\n}\n", tc.call)
 			path := filepath.Join(dir, tc.name+".fern")
 			if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 				t.Fatalf("write %s: %v", path, err)

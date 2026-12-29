@@ -14936,6 +14936,21 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "proc_new_session") {
     return "pty.new_session from \"std/pty\"";
   }
+  if (name == "hostname") {
+    return "system.host_name from \"std/system\"";
+  }
+  if (name == "uname_field") {
+    return "system.uname from \"std/system\"";
+  }
+  if (name == "cpu_count") {
+    return "system.cpus from \"std/system\"";
+  }
+  if (name == "prctl_query") {
+    return "system.process_control from \"std/system\"";
+  }
+  if (name == "sysctl") {
+    return "system.kernel_variable from \"std/system\"";
+  }
   return "";
 }
 

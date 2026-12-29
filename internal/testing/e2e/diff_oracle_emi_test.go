@@ -173,9 +173,10 @@ func emiCandidateCheck(t *testing.T, fernBin, stdlibRoot string) func(string) bo
 // to the target the sweep compiles for. A dead block that copies a darwin-only
 // call out of its target_os guard is refused, so no mutant fails with E066.
 func TestChecksCleanOnRefusesAnUnguardedGatedBuiltin(t *testing.T) {
-	guarded := `function boot_word(): i32 {
+	guarded := `import "std/system";
+function boot_word(): i32 {
     if (target_os() == "darwin") {
-        match (sysctl([1, 1])) { Ok(bs) => { return bs.len(); }, Err(_) => { return 0; } }
+        match (system.kernel_variable([1, 1])) { Ok(bs) => { return bs.len(); }, Err(_) => { return 0; } }
     }
     return 0;
 }
@@ -186,7 +187,7 @@ function main(): i32 {
 }
 `
 	unguarded := strings.Replace(guarded, "    return 0;\n}\n@noinline",
-		"    if (emi_false()) {\n        match (sysctl([1, 1])) { Ok(bs) => { return bs.len(); }, Err(_) => { return 0; } }\n    }\n    return 0;\n}\n@noinline", 1)
+		"    if (emi_false()) {\n        match (system.kernel_variable([1, 1])) { Ok(bs) => { return bs.len(); }, Err(_) => { return 0; } }\n    }\n    return 0;\n}\n@noinline", 1)
 	if unguarded == guarded {
 		t.Fatal("the unguarded copy was not inserted")
 	}
