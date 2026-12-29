@@ -58,6 +58,12 @@ PDF standard tells:
   only for a caller that has a form environment.
 - An annotation with no appearance stream. PDFium makes an appearance
   for some kinds, and std/pdf/render paints none.
+- The sides of a mesh. PDFium paints a pixel when a triangle covers a
+  part of it, and std/pdf/render paints a pixel when its middle is in
+  the triangle. Each case with a mesh has a clip in the mesh.
+- A patch with a function, and a patch with a fast change of colour.
+  The levels of PDFium differ by 10 from the colour at the middle of a
+  pixel, also at 64 times the size.
 
 The cases with a Type 3 font are also at four times their size. The
 stencil of a glyph has its samples with no filter. PDFium did not read
@@ -955,6 +961,112 @@ LAB_SHADE_CASES = [
 ]
 
 
+class Bits:
+    """The data of a mesh: numbers of some bits each."""
+
+    def __init__(self):
+        self.value = 0
+        self.count = 0
+
+    def put(self, number, bits):
+        self.value = (self.value << bits) | (number & ((1 << bits) - 1))
+        self.count += bits
+
+    def align(self):
+        self.put(0, -self.count % 8)
+
+    def digits(self):
+        self.align()
+        return self.value.to_bytes(self.count // 8, 'big').hex().upper()
+
+
+def part(x, least, most, bits):
+    """The number of `bits` bits for the value `x` from `least` to `most`."""
+    return round((x - least) / (most - least) * ((1 << bits) - 1))
+
+
+def corners(items, flag=8, place=16, level=8):
+    """The data of the corners of a mesh of type 4 or 5. An item has a
+    flag, x, y and the numbers of a colour. A coordinate is from 0 to 32."""
+    data = Bits()
+    for mark, x, y, colour in items:
+        data.put(mark, flag)
+        data.put(part(x, 0, 32, place), place)
+        data.put(part(y, 0, 32, place), place)
+        for number in colour:
+            data.put(part(number, 0, 1, level), level)
+        data.align()
+    return data.digits()
+
+
+def patches(items):
+    """The data of the patches of a mesh of type 6 or 7. An item has a
+    flag, its points and the colours of its corners."""
+    data = Bits()
+    for mark, points, colours in items:
+        data.put(mark, 8)
+        for x, y in points:
+            data.put(part(x, 0, 32, 16), 16)
+            data.put(part(y, 0, 32, 16), 16)
+        for colour in colours:
+            for number in colour:
+                data.put(part(number, 0, 1, 8), 8)
+        data.align()
+    return data.digits()
+
+
+def mesh(kind, keys, data, space='/DeviceRGB', parts=3, flag=8, place=16, level=8):
+    """The object of a mesh of the type `kind` with the data `data`."""
+    flags = '/BitsPerFlag %d ' % flag if flag else ''
+    return ('<< /ShadingType %d /ColorSpace %s /BitsPerCoordinate %d /BitsPerComponent %d %s'
+            '/Decode [0 32 0 32%s] %s/Filter /ASCIIHexDecode /Length %d >>\nstream\n%s>\nendstream'
+            % (kind, space, place, level, flags, ' 0 1' * parts, keys, len(data) + 1, data))
+
+
+RED, GREEN, BLUE, WHITE, YELLOW = (1, 0, 0), (0, 1, 0), (0, 0, 1), (1, 1, 1), (1, 1, 0)
+MESH = '/Shading << /Sh1 5 0 R >>'
+GROUND = '0.8 g 0 0 32 32 re f '
+FAN = [(0, 2, 2, RED), (0, 16, 16, WHITE), (0, 30, 2, GREEN), (1, 30, 30, BLUE), (2, 2, 30, YELLOW), (2, 2, 2, RED)]
+ALONG = [(0, 2, 2, (0,)), (0, 30, 2, (0.5,)), (0, 16, 30, (1,))]
+LATTICE = [(0, 2, 2, RED), (0, 16, 4, GREEN), (0, 30, 2, BLUE),
+           (0, 4, 16, YELLOW), (0, 16, 14, WHITE), (0, 28, 16, RED),
+           (0, 2, 30, BLUE), (0, 16, 28, GREEN), (0, 30, 30, YELLOW)]
+CURVED = [(4, 6), (2, 12), (8, 20), (4, 28), (12, 24), (20, 31), (28, 28), (31, 20), (24, 12), (28, 4), (20, 8), (12, 1)]
+TWIST = [(8, 8), (14, 24), (26, 22), (22, 6)]
+LEFT = [(2, 4), (2, 12), (2, 20), (2, 28), (6, 28), (10, 30), (14, 28), (16, 20), (12, 12), (14, 4), (10, 2), (6, 4)]
+RIGHT = [(18, 6), (24, 2), (30, 4), (28, 12), (30, 20), (30, 28), (24, 30), (18, 26)]
+FOUR = [RED, GREEN, BLUE, YELLOW]
+
+# PDFium paints a pixel when a triangle of a mesh covers a part of it.
+# std/pdf/render paints a pixel when its middle is in the triangle. Thus
+# each of these cases has a clip in the mesh. PDFium draws each case at
+# 16 times its size, as it does for the other shadings.
+MESH_CASES = [
+    ('a mesh of triangles', BOX, MESH, GROUND + 'q 10 6 12 8 re W n /Sh1 sh Q',
+     [mesh(4, '', corners([(0, 2, 2, RED), (0, 30, 4, GREEN), (0, 16, 30, BLUE)]))], 4),
+    ('a mesh of triangles with flags', BOX, MESH, GROUND + 'q 5 5 22 22 re W n /Sh1 sh Q',
+     [mesh(4, '', corners(FAN))], 7),
+    ('a mesh of triangles with a function in a transform and a clip', BOX, MESH,
+     GROUND + 'q 12 8 m 22 9 l 16 20 l h W n 1 0.2 -0.2 1 3 -2 cm /Sh1 sh Q',
+     [mesh(4, '/Function %s ' % STOPS, corners(ALONG), parts=1)], 5),
+    ('a mesh of triangles with 12 bits for a number, in a gray space', BOX, MESH,
+     GROUND + 'q 10 4 12 8 re W n /Sh1 sh Q',
+     [mesh(4, '', corners(ALONG, flag=2, place=12, level=12), space='/DeviceGray', parts=1, flag=2, place=12, level=12)], 4),
+    ('a mesh that is a lattice', BOX, MESH, GROUND + 'q 5 5 22 22 re W n /Sh1 sh Q',
+     [mesh(5, '/VerticesPerRow 3 ', corners(LATTICE, flag=0), flag=0)], 10),
+    ('a mesh with a patch of 12 points', BOX, MESH, GROUND + 'q 8 8 16 16 re W n /Sh1 sh Q',
+     [mesh(6, '', patches([(0, CURVED, FOUR)]))], 6),
+    ('a mesh with two patches that have a common side', BOX, MESH, GROUND + 'q 4 7 23 18 re W n /Sh1 sh Q',
+     [mesh(6, '', patches([(0, LEFT, FOUR), (2, RIGHT, [WHITE, RED])]))], 7),
+    ('a mesh with a patch of 16 points', BOX, MESH, GROUND + 'q 8 8 16 16 re W n /Sh1 sh Q',
+     [mesh(7, '', patches([(0, CURVED + TWIST, FOUR)]))], 6),
+    ('a pattern with a mesh as a fill and as a stroke', BOX,
+     '/Pattern << /P1 << /PatternType 2 /Shading 5 0 R /Matrix [0.5 0 0 0.5 8 8] >> >>',
+     GROUND + '/Pattern cs /P1 scn 12 12 4 8 re f /Pattern CS /P1 SCN 2 w 18 13 m 18 19 l S',
+     [mesh(6, '', patches([(0, CURVED, FOUR)]))], 7),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case[:6]
@@ -1004,7 +1116,7 @@ def picture(path, fine):
 def fine_of(case):
     """The count of the pixels of PDFium for each side of a pixel of a
     case."""
-    if case in SHADE_CASES + FINE_TILE_CASES + LAB_SHADE_CASES:
+    if case in SHADE_CASES + FINE_TILE_CASES + LAB_SHADE_CASES + MESH_CASES:
         return SHADE_FINE
     if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES + SOFT_TEXT_CASES:
         return FINE
@@ -1026,7 +1138,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
                      + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES + SOFT_CASES
-                     + SOFT_TEXT_CASES + LAB_CASES + LAB_SHADE_CASES):
+                     + SOFT_TEXT_CASES + LAB_CASES + LAB_SHADE_CASES + MESH_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
