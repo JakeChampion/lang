@@ -48,6 +48,16 @@ PDF standard tells:
   the mean of 256 pixels of PDFium.
 - A pattern of tiles in a paint with an alpha, when its cell also has an
   alpha. PDFium does not use the alpha of the paint there.
+- Text of a Type 3 font with a pattern as its colour. PDFium paints such
+  text gray.
+- A glyph of a Type 3 font with an alpha from an `ExtGState`. PDFium
+  does not use that alpha.
+- A glyph of a Type 3 font with two fills that have a side between two
+  pixels. PDFium paints the glyph as one bitmap.
+
+The cases with a Type 3 font are also at four times their size. The
+stencil of a glyph has its samples with no filter. PDFium did not read
+an inline image with the `AHx` filter in a glyph.
 
 tests/stdlib/pdf_render_test.fern and
 tests/stdlib/pdf_render_text_test.fern have tests of those parts.
@@ -610,6 +620,72 @@ T1_CASES = [
 ]
 
 
+def procedure(content):
+    """The object of the content stream of a glyph of a Type 3 font."""
+    return '<< /Length %d >>\nstream\n%s\nendstream' % (len(content), content)
+
+
+def type3(names, widths, procedures, keys='/FontMatrix [0.001 0 0 0.001 0 0] /Resources << >>'):
+    """The objects of a Type 3 font. The glyphs have the names `names`
+    for the codes from 65, and their content streams are the objects
+    from 6."""
+    numbers = ' '.join('/%s %d 0 R' % (name, 6 + k) for k, name in enumerate(names))
+    font = ('<< /Type /Font /Subtype /Type3 /FontBBox [0 0 1000 1000] /CharProcs << %s >> '
+            '/Encoding << /Type /Encoding /Differences [65 %s] >> /FirstChar 65 /LastChar %d /Widths [%s] %s >>'
+            % (numbers, ' '.join('/' + name for name in names), 64 + len(names), ' '.join(str(w) for w in widths), keys))
+    return [font] + [procedure(content) for content in procedures]
+
+
+# The glyphs of the cases with a Type 3 font: a square, a triangle, and a
+# stencil of 8 by 8 samples. Each byte of the samples is a character.
+SQUARE = '1000 0 0 0 750 750 d1 0 0 750 750 re f'
+WEDGE3 = '800 0 0 0 800 800 d1 0 0 m 800 0 l 400 800 l f'
+BITS = 'BI /IM true /W 8 /H 8 /BPC 1 %s ID <~fBBf~< EI'
+SHAPES = type3(['sq', 'tri'], [1000, 800], [SQUARE, WEDGE3])
+
+# The cases with text of a Type 3 font. PDFium draws a glyph of such a
+# font from a bitmap, as it draws small text.
+T3_CASES = [
+    ('text of a Type 3 font with paths', BOX, F1, '0 0 0.8 rg BT /F1 8 Tf 1 4 Td (ABA) Tj ET', SHAPES, 22),
+    ('text of a Type 3 font with colours in its glyphs', BOX, F1, '0 0.6 0 rg BT /F1 8 Tf 1 4 Td (ABC) Tj ET',
+     type3(['sq', 'tri', 'own'], [1000, 800, 1000],
+           ['1000 0 0 0 750 750 d1 1 0 0 rg 0 0 750 750 re f', '800 0 0 0 800 800 d1 0.5 g 0 0 m 800 0 l 400 800 l f',
+            '1000 0 d0 1 0 0 rg 0 0 750 500 re f 0 0 1 rg 0 500 750 250 re f']), 27),
+    ('text of a Type 3 font with a text state', BOX, F1,
+     '0 0 0.8 rg BT /F1 6 Tf 150 Tz 1 Tc 2 Ts 1 12 Td (AA) Tj 0 -9 Td [(A) -500 (B)] TJ ET', SHAPES, 5),
+    ('turned text of a Type 3 font and text with the mode 3', BOX, F1,
+     '0 0 0.8 rg BT /F1 8 Tf 0.8 0.6 -0.6 0.8 6 1 Tm (AB) Tj 3 Tr 1 0 0 1 1 22 Tm (A) Tj 0 Tr (B) Tj ET', SHAPES, 5),
+    ('text of a Type 3 font with stencils', BOX, F1, '0.8 0 0 rg BT /F1 8 Tf 2 4 Td (AB) Tj /F1 16 Tf 2 -1 Td (A) Tj ET',
+     type3(['ring', 'hole'], [1000, 1000],
+           ['1000 0 0 0 1000 1000 d1 q 1000 0 0 1000 0 0 cm ' + BITS % '/D [1 0]' + ' Q',
+            '1000 0 0 0 1000 1000 d1 1000 0 0 1000 0 0 cm ' + BITS % '']), 3),
+    ('text of a Type 3 font with a form in a glyph and no resources', BOX,
+     F1 + ' /XObject << /Fm1 8 0 R >>', '0 0 0.8 rg BT /F1 8 Tf 1 4 Td (ABA) Tj ET',
+     type3(['sq', 'box'], [1000, 1000], [SQUARE, '1000 0 d0 /Fm1 Do'], '/FontMatrix [0.001 0 0 0.001 0 0]')
+     + [form('/BBox [0 0 800 800]', '0.9 0.5 0 rg 100 100 600 600 re f')], 5),
+    ('text of a Type 3 font with two fills in a glyph', BOX, F1, '0 0 0.8 rg BT /F1 8 Tf 1 4 Td (ABA) Tj ET',
+     type3(['two', 'ring'], [1000, 1000],
+           ['1000 0 0 0 900 900 d1 0 0 300 900 re f 1 0 0 rg 500 0 300 900 re f',
+            '1000 0 0 0 900 900 d1 0 0 900 900 re 300 300 300 300 re f*']), 3),
+    ('text of a Type 3 font with a matrix of 0.01 and a stroke mode', BOX, F1,
+     '0 0 0.8 rg 1 0 0 RG BT /F1 8 Tf 1 Tr 1 4 Td (AB) Tj ET',
+     type3(['sq', 'tri'], [100, 80], ['100 0 0 0 75 75 d1 0 0 75 75 re f', '80 0 0 0 80 80 d1 0 0 m 80 0 l 40 80 l f'],
+           '/FontMatrix [0.01 0 0 0.01 0 0]'), 3),
+    ('text of a Type 3 font with a stroke in a glyph', BOX, F1, '0 0 0.8 rg 1 0 0 RG BT /F1 8 Tf 1 4 Td (ABC) Tj ET',
+     type3(['line', 'tri', 'own'], [1000, 800, 1000],
+           ['1000 0 0 0 750 750 d1 250 w 125 125 m 625 625 l S', WEDGE3, '1000 0 d0 250 w 125 125 m 625 625 l S']), 5),
+    ('text of a Type 3 font with a clip in a glyph', BOX, F1, '0 0 0.8 rg BT /F1 8 Tf 1 4 Td (AB) Tj ET',
+     type3(['clip', 'tri'], [1000, 800], ['1000 0 0 0 750 750 d1 0 0 500 750 re W n 0 0 750 500 re f', WEDGE3]), 3),
+    ('text of a Type 3 font in a glyph of the font', BOX, F1, '0 0 0.8 rg BT /F1 8 Tf 1 4 Td (AB) Tj ET',
+     type3(['self', 'tri'], [1000, 800], ['1000 0 0 0 750 750 d1 0 0 500 500 re f BT /F1 500 Tf (AB) Tj ET', WEDGE3],
+           '/FontMatrix [0.001 0 0 0.001 0 0] /Resources << /Font << /F1 5 0 R >> >>'), 3),
+    ('text of a Type 3 font with an alpha', BOX, F1 + ' /ExtGState << /Half << /ca 0.5 >> >>',
+     '0 0 0.8 rg /Half gs BT /F1 8 Tf 1 4 Td (AB) Tj ET', SHAPES, 5),
+    ('text of a Type 3 font with a clip mode', BOX, F1,
+     '0 0 0.8 rg BT /F1 8 Tf 7 Tr 1 4 Td (AB) Tj ET 1 0 0 rg 0 0 32 8 re f', SHAPES, 3),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case
@@ -661,7 +737,7 @@ def fine_of(case):
     case."""
     if case in SHADE_CASES + FINE_TILE_CASES:
         return SHADE_FINE
-    if case in TEXT_CASES:
+    if case in TEXT_CASES + T3_CASES:
         return FINE
     return CFF_FINE if case in CFF_CASES + T1_CASES else 1
 
@@ -679,7 +755,7 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES:
+        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))

@@ -256,6 +256,7 @@ It paints the paths of the content: fills, strokes, clips, the alpha of a graphi
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
+It paints the text of a Type 3 font from the content streams of its glyphs.
 It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
 It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
