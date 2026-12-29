@@ -106,14 +106,35 @@ function test_vectors(): test.TestOutcome {
   return test.pass();
 }
 
-// The size of the picture of a page with the keys `page` at the scale
-// `scale`.
-function size_of(page: string, scale: f64): string {
-  let Some(p) = drawn(file_of(page, "", "0 g 0 0 4 4 re f", []), scale, read.LIMIT) else {
+// What `render.size_of` gives for the first page of the file `file` at
+// the scale `scale`.
+function told_size(file: string, scale: f64): string {
+  let Ok(d) = read.open(file.bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Some((w, h)) = render.size_of(p, scale) else {
     return "none";
   };
+  return w.to_string() + " " + h.to_string();
+}
+
+// The size of the picture of a page with the keys `page` at the scale
+// `scale`. `render.size_of` must give the same size.
+function size_of(page: string, scale: f64): string {
+  let file = file_of(page, "", "0 g 0 0 4 4 re f", []);
+  let told = told_size(file, scale);
+  let Some(p) = drawn(file, scale, read.LIMIT) else {
+    return if (told == "none") { "none" } else { "no picture, and a size of " + told };
+  };
   let opaque = p.rgba.len() == 4 * p.width * p.height && p.rgba[3] == 255u8 && p.rgba[p.rgba.len() - 1] == 255u8;
-  return p.width.to_string() + " " + p.height.to_string() + (if (opaque) { "" } else { " with pixels that are not opaque" });
+  let size = p.width.to_string() + " " + p.height.to_string();
+  if (told != size) {
+    return size + ", and a size of " + told;
+  }
+  return size + (if (opaque) { "" } else { " with pixels that are not opaque" });
 }
 
 function test_sizes(): test.TestOutcome {
