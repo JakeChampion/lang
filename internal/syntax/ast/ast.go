@@ -2369,6 +2369,10 @@ func (s *ImplDecl) Pos() Position  { return s.P }
 // module, as a function of an imported module does under its module prefix.
 const EntryShadowPrefix = "__entry__"
 
+// LineColumns gives the column of the first token and of the first comma on a
+// line. Comma is 0 when the line has none.
+type LineColumns struct{ Head, Comma int }
+
 type Program struct {
 	Funcs             []*FuncDecl
 	Structs           []*StructDecl
@@ -2392,6 +2396,9 @@ type Program struct {
 	// BraceCloses gives the line of the brace that closes the brace at each
 	// position. Only the formatter reads it.
 	BraceCloses map[Position]int
+	// LineColumns gives the columns of each line that has a token. Only the
+	// formatter reads it.
+	LineColumns map[int]LineColumns
 	TypeRefs    []TypeRef
 }
 
