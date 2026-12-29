@@ -31046,7 +31046,7 @@ function ow_owned_shape(e: ast.Expr, ctx: OwnCtx): boolean {
           if (ctx.ofuncs.ctors.has(cid.name) && !ow_ctor_name_taken(ctx, cid.name) || ow_builtin_variant(ctx, cid.name) || ow_cell_new(c, ctx)) {
             return ow_parts_owned(c.args, ctx);
           }
-          return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get());
+          return cid.name == "share_unchecked" || !ow_name_bound(ctx, cid.name) && (ctx.fresh.has(cid.name) || ow_call_args_fresh(c, ctx)) || ow_callback_args_owned(c, ctx.last_use.get()) || ow_local_lambda_owned(c, cid.name, ctx);
         },
         ast.ExprFieldAccess(mfa) => {
           // An associated call with no arguments has no source for a loan.
@@ -33862,6 +33862,88 @@ function ow_callback_args_owned(c: ast.ExprCall, lu: LastUses): boolean {
     }
   }
   return found;
+}
+
+// The names that the statements and the lambdas of a function bind, one
+// entry for each place, and the names that its statements assign.
+struct OwnNameUse { bound: string[], assigned: string[] }
+
+function ow_name_use_stmt(st: ast.Stmt, own u: OwnNameUse): OwnNameUse {
+  if let ast.StmtAssign(a) = st {
+    return OwnNameUse { ...u, assigned: u.assigned.append(a.target) };
+  }
+  return OwnNameUse { ...u, bound: astwalk.binders_of(st, u.bound) };
+}
+
+function ow_lambda_param_names(params: ast.ParamDecl[], own acc: string[]): string[] {
+  for param in params {
+    acc = acc.append(param.name);
+  }
+  return acc;
+}
+
+function ow_name_use_expr(e: ast.Expr, own u: OwnNameUse): OwnNameUse {
+  let ast.ExprLambda(lm) = e else {
+    return u;
+  };
+  return OwnNameUse { ...u, bound: ow_lambda_param_names(lm.params, u.bound) };
+}
+
+// The lambda that the local `name` of `fn` holds at each of its reads.
+// The function binds the name one time, to a lambda in one of its blocks,
+// and no statement assigns it.
+function ow_local_lambda(fn: ast.FuncDecl, name: string): Option[ast.ExprLambda] {
+  if (fn.receiver_name == name) {
+    return None;
+  }
+  for param in fn.params {
+    if (param.name == name) {
+      return None;
+    }
+  }
+  let found = OwnNameUse { bound: [], assigned: [] };
+  for st in fn.body {
+    found = astwalk.fold_stmt_nodes(st, found, ow_name_use_stmt, ow_name_use_expr, astwalk.descend_all);
+  }
+  if (util.count_str(found.bound, name) != 1 || util.has_str(found.assigned, name)) {
+    return None;
+  }
+  for binding in lu_callback_bindings(fn.body, []) {
+    if (binding.name == name) {
+      return Some(binding.lm);
+    }
+  }
+  return None;
+}
+
+// The names that a lambda reads whose values can lend a handle.
+function ow_lending_reads(lm: ast.ExprLambda, ctx: OwnCtx): string[] {
+  let reads: string[] = [];
+  for name in astwalk.collect_lambda_idents(lm, []) {
+    if (!ctx.scope.is_bound(name) || typeinfo.ownable(ctx.scope.lookup(name))) {
+      reads = reads.append(name);
+    }
+  }
+  return reads;
+}
+
+// A call of a local lambda gives an owned value when the result of the
+// lambda borrows from no name that the lambda reads, and each argument is
+// fresh.
+function ow_local_lambda_owned(c: ast.ExprCall, name: string, ctx: OwnCtx): boolean {
+  if (!ow_name_bound(ctx, name)) {
+    return false;
+  }
+  let lu = ctx.last_use.get();
+  let Some(lm) = ow_local_lambda(lu.fn, name) else {
+    return false;
+  };
+  for arg in c.args {
+    if (!ow_fresh_arg(arg, ctx)) {
+      return false;
+    }
+  }
+  return !ow_lambda_result_borrows(lm, lu.ofuncs, ow_lending_reads(lm, ctx), [], [], lu.borrows, lu.builtins, borrow_context(lu.lenders));
 }
 
 function lu_lends(row: OwnLend, i: i32): boolean {
