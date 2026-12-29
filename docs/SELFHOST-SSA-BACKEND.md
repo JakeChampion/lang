@@ -1049,13 +1049,14 @@ from the address of its first element (`ssa_vgroup`). An f64 group is one
 
 `ssa.hoisted_lane_limits` runs before the allocation on x86-64 and arm64. A
 check of a group of lanes loads the length and compares it two times. When a
-loop has one way in and cannot change a length, the block before the loop
-makes one limit for each array and each number of lanes. The limit is the
+loop has one way in and cannot change a length, the block before the
+innermost loop makes one limit for each array and each number of lanes. The limit is the
 number of indexes at which the lanes fit: the length less the number of lanes
 plus 1, or 0 for a shorter array. Each check in the loop is then one `BOUND`
 with the limit, and the load has no check of its own. An index below 0 is
 above each limit, because the compare has no sign. The pass does not run
-under `-sanitize`, where the check needs the array.
+under `-sanitize`, where the check needs the array. It also does not run in
+the size mode, because one limit is more code than one check.
 
 On arm64, `ssa.shared_lane_addresses` runs before the allocation. It finds
 the unchecked `vget` loads of one block whose indexes are one root value

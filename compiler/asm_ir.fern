@@ -14252,8 +14252,9 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  // The sanitizer finds a released array at the check of its length.
-  let limited = if (s.sanitize) { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
+  // The sanitizer finds a released array at the check of its length. A limit
+  // is more code than the check that it replaces.
+  let limited = if (s.sanitize || s.size) { formed.f } else { ssa.hoisted_lane_limits(formed.f) };
   let f = ssa.hoisted_constants(ssa.shared_sum_offsets(limited), true);
   let imm = ssa_imms(f, s);
   s = asmcore.EmitState { ...s, ssa_boxed: ssadeps.boxed_values(f), ssa_even: ssadeps.even_values(f) };

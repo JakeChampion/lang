@@ -214,10 +214,10 @@ x86_64/hex_encode.text	1702
 x86_64/hex_encode.ir	34304821
 aarch64/hex_encode.text	1905
 x86_64/base64_encode.text	2011
-x86_64/base64_encode.ir	58316091
+x86_64/base64_encode.ir	55166547
 aarch64/base64_encode.text	2163
 aarch64/hex_encode.ir	32405092
-aarch64/base64_encode.ir	44373864
+aarch64/base64_encode.ir	41224064
 x86_64/hex_decode.text	2268
 x86_64/hex_decode.ir	106768512
 aarch64/hex_decode.text	2453
@@ -240,7 +240,7 @@ aarch64/array_scale_f64.dr	8332522
 aarch64/array_with.dr	1639642
 aarch64/ascii_scan.dr	8499535
 aarch64/base64_decode.dr	8432512
-aarch64/base64_encode.dr	2115123
+aarch64/base64_encode.dr	1065529
 aarch64/byte_copy_append.dr	3226435
 aarch64/byte_copy_with.dr	3127460
 aarch64/call_overhead.dr	187566
@@ -286,7 +286,7 @@ x86_64/array_scale_f64.dr	4248333
 x86_64/array_with.dr	1246
 x86_64/ascii_scan.dr	5156859
 x86_64/base64_decode.dr	48376947
-x86_64/base64_encode.dr	14697780
+x86_64/base64_encode.dr	13649716
 x86_64/byte_copy_append.dr	1708438
 x86_64/byte_copy_with.dr	1588467
 x86_64/call_overhead.dr	187564
