@@ -260,7 +260,7 @@ The `look` of a font tells its family, and whether it is bold or italic.
 
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels, and `render.size_of(page, scale)` gives the size of that picture.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
-It applies the blend mode of a graphics state, and it paints a transparency group as one object.
+It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.

@@ -84,6 +84,11 @@ PDFium also paints two files with a blend mode differently, and the
 cases have no such file. It gives the mode `Normal` to an array of
 blend modes. In a transparency group that is not isolated, it gives a
 blend mode the colour of the pixels below the group.
+
+PDFium paints two files with a soft mask differently, and the cases
+have no such file. For a form that is not a transparency group, it
+applies the mask to each object of the form and then to the form. For
+a pattern of tiles, it also applies the mask to the content of a cell.
 """
 import importlib.util
 import io
@@ -839,6 +844,81 @@ BLEND_TEXT_CASES = [
 ]
 
 
+def soft(kind, number=5, more=''):
+    """The keys of a graphics state with a soft mask of the kind `kind`.
+    The group of the mask is the object `number`."""
+    return '/SMask << /Type /Mask /S /%s /G %d 0 R %s >>' % (kind, number, more)
+
+
+GRAY_GROUP = '/BBox [0 0 32 32] /Group << /S /Transparency /CS /DeviceGray >>'
+HALVES = '/Resources << %s >>' % states('/ca 0.5', '/ca 1')
+# Three bars of grays, and a part of the page above them with no paint.
+BARS = form(GRAY_GROUP, '0.25 g 0 0 12 24 re f 0.6 g 12 0 10 24 re f 1 g 22 0 10 24 re f')
+# A bar with an alpha and a bar with none.
+ALPHAS = form(GRAY_GROUP + ' ' + HALVES, '/G0 gs 0 g 0 0 12 24 re f /G1 gs 12 0 10 24 re f')
+INVERSE = '/TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>'
+RED_PAGE = '1 0 0 rg 0 0 32 32 re f'
+SOFT_CASES = [
+    ('a soft mask of the luminosity', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE, [BARS], 3),
+    ('a soft mask of the alpha', BOX, states(soft('Alpha')), GRAY_PAGE + '/G0 gs ' + RED_PAGE, [ALPHAS], 3),
+    ('a soft mask of the luminosity whose group has an alpha', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' ' + HALVES, '/G0 gs 1 g 0 0 16 24 re f /G1 gs 16 0 16 12 re f')], 3),
+    ('a soft mask with a backdrop colour', BOX, states(soft('Luminosity', 5, '/BC [0.5]')),
+     GRAY_PAGE + '/G0 gs ' + RED_PAGE, [BARS], 3),
+    ('a soft mask of colours with a backdrop colour', BOX, states(soft('Luminosity', 5, '/BC [0 0 1]')),
+     GRAY_PAGE + '/G0 gs 0 g 0 0 32 32 re f',
+     [form('/BBox [0 0 32 32] /Group << /S /Transparency /CS /DeviceRGB >>',
+           '1 0 0 rg 0 0 10 24 re f 0 1 0 rg 10 0 10 24 re f 1 1 0 rg 20 0 6 24 re f')], 3),
+    ('soft masks with a transfer function', BOX,
+     states(soft('Luminosity', 5, INVERSE), soft('Alpha', 6, INVERSE), soft('Luminosity', 5, '/TR /Identity')),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 10 re f /G1 gs 0 0 1 rg 0 10 32 10 re f /G2 gs 0 0.6 0 rg 0 20 32 12 re f',
+     [BARS, ALPHAS], 3),
+    ('no soft mask after the name None and after Q', BOX, states(soft('Luminosity'), '/SMask /None'),
+     GRAY_PAGE + 'q /G0 gs 1 0 0 rg 0 0 32 10 re f Q 0 0.6 0 rg 0 10 32 6 re f '
+     '/G0 gs 0 0 1 rg 0 16 32 8 re f /G1 gs 0 24 32 8 re f', [BARS], 3),
+    ('a soft mask with a matrix before it', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '0.5 0 0 0.5 8 8 cm /G0 gs 1 0 0 rg 0 0 64 64 re f', [BARS], 3),
+    ('a soft mask with a matrix after it', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs 0.5 0 0 0.5 8 8 cm 1 0 0 rg 0 0 64 64 re f', [BARS], 3),
+    ('a soft mask whose group has a matrix', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Matrix [0.5 0 0 0.5 8 8]', '0.25 g 0 0 12 24 re f 1 g 12 0 20 24 re f')], 3),
+    ('a clip before a soft mask and after it', BOX, states(soft('Luminosity'), '/SMask /None'),
+     GRAY_PAGE + '2 2 m 30 4 l 16 30 l h W n /G0 gs 1 0 0 rg 0 0 32 32 re f 0 0 16 16 re W n '
+     '0 0 1 rg 0 0 32 32 re f /G1 gs 0 0.6 0 rg 0 0 32 8 re f',
+     [form(GRAY_GROUP, '1 g 0 0 m 32 0 l 0 32 l h f 0.5 g 32 0 m 32 32 l 0 32 l h f')], 3),
+    ('a transparency group and a clip with a soft mask', BOX, states(soft('Luminosity')) + ' /XObject << /F0 6 0 R >>',
+     GRAY_PAGE + '2 2 m 30 4 l 16 30 l h W n /G0 gs /F0 Do',
+     [form(GRAY_GROUP, '0.5 g 0 0 32 32 re f'),
+      form('/BBox [0 0 32 32] /Group << /S /Transparency >>', '1 0 0 rg 4 4 16 16 re f 0 0 1 rg 12 12 16 16 re f')], 3),
+    ('a soft mask with a blend mode and with an alpha', BOX,
+     states(soft('Luminosity') + ' /BM /Multiply', soft('Luminosity') + ' /BM /Normal /ca 0.5'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg 0 0 32 16 re f /G1 gs 0 16 32 16 re f', [BARS], 3),
+    ('a stroke with a soft mask whose group has a slope', BOX, states(soft('Alpha')),
+     GRAY_PAGE + '/G0 gs 1 0 0 RG 6 w 2 2 m 30 30 l S 0 0 1 rg 20 2 10 10 re f',
+     [form(GRAY_GROUP, '0 g 2 2 m 30 6 l 30 30 l 12 30 l h f')], 3),
+    ('a soft mask after a soft mask', BOX, states(soft('Luminosity'), soft('Luminosity', 6)),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 32 re f /G1 gs 0 0 1 rg 0 0 32 32 re f',
+     [BARS, form(GRAY_GROUP, '1 g 0 16 32 16 re f')], 3),
+    ('a soft mask in the group of a soft mask', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Resources << %s >>' % states(soft('Luminosity', 6)), '/G0 gs 1 g 0 0 32 32 re f'), BARS],
+     3),
+    ('a soft mask whose group is in itself', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Resources << %s >>' % states(soft('Luminosity')), '/G0 gs 1 g 0 0 32 32 re f')], 3),
+    ('a soft mask with no group', BOX, states('/SMask << /S /Luminosity >>', soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 16 re f /G1 gs 0 16 32 16 re f', ['<< /A 1 >>'], 3),
+    ('an image with a soft mask', BOX, states(soft('Luminosity', 6)) + ' /XObject << /I0 5 0 R >>',
+     GRAY_PAGE + '/G0 gs q 32 0 0 32 0 0 cm /I0 Do Q',
+     [FOUR_PIXELS, form(GRAY_GROUP, '0.3 g 0 0 32 12 re f 1 g 0 12 20 12 re f')], 3),
+]
+# The text of this case is at four times its size.
+SOFT_TEXT_CASES = [
+    ('text with a soft mask', BOX, F1 + ' ' + states(soft('Luminosity', 5 + len(WIN))),
+     GRAY_PAGE + '/G0 gs 0.8 0 0 rg BT /F1 24 Tf 2 6 Td (AB) Tj ET', WIN + [BARS], 13),
+]
+
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case[:6]
@@ -890,7 +970,7 @@ def fine_of(case):
     case."""
     if case in SHADE_CASES + FINE_TILE_CASES:
         return SHADE_FINE
-    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES:
+    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES + SOFT_TEXT_CASES:
         return FINE
     return CFF_FINE if case in CFF_CASES + T1_CASES else 1
 
@@ -909,7 +989,8 @@ def main():
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
         for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
-                     + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES):
+                     + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES + SOFT_CASES
+                     + SOFT_TEXT_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))

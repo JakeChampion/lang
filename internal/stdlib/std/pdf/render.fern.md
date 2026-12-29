@@ -12,7 +12,7 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of most pages.
 
-A *blend mode* is a function that gives a colour from the colour of a paint and the colour below it. A paint with a blend mode goes into a *layer* first: a second picture with no paint. The layer then goes over the page with the function of the mode. A *transparency group* is a form that paints as one object, and it also uses a layer.
+A *blend mode* is a function that gives a colour from the colour of a paint and the colour below it. A paint with a blend mode goes into a *layer* first: a second picture with no paint. The layer then goes over the page with the function of the mode. A *transparency group* is a form that paints as one object, and it also uses a layer. A *soft mask* makes each paint more or less transparent at each pixel, and its values come from a group that paints in a layer.
 
 `page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
@@ -50,11 +50,18 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - Patterns of tiles and forms are 16 deep at most together. A pattern that is in its own cell paints nothing there.
 - A scope keeps the pictures of the last 16 patterns of tiles that its content named. Those pictures have two times the pixels of the page at most.
 - A pen with the width 0 paints a line that is one pixel wide.
-- The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the soft mask of a graphics state.
+- The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha.
 - The blend mode is the `BM` of the graphics state. The module reads the 16 modes of the PDF specification, and `Compatible` is `Normal`. An array gives its first name that the module reads. A value with no such name gives `Normal`.
 - A paint with a blend mode uses the colour of the pixels below it only where they have paint. Where the page has no paint, the colour of the paint goes on the page as it is. A fill and a stroke of one operator are one paint.
 - A form with a `Group` whose `S` is `Transparency` is a transparency group. Its content starts with the alpha 1 and the blend mode `Normal`. The `ca` and the blend mode of the graphics state apply to the group one time, when it goes over the page.
 - A blend mode in a layer uses only the pixels of that layer. Thus a group that is not isolated has the result of an isolated group. The module does not read the `K` of a group.
+- The soft mask is the `SMask` of the graphics state. A dictionary gives a new soft mask, and each other value removes the soft mask. `Q` gives back the soft mask that `q` saved.
+- The `G` of a soft mask is a reference to its group, which is a form. The group paints in a layer when the content sets the graphics state. The matrix of the content at that time, with the `Matrix` of the form, places the group. The group starts with the graphics state of a page.
+- A mask whose `S` is `Alpha` has the alpha of each pixel of its group as its value. Each other mask has the luminosity of the group over the colour `BC`: 0.30 of the red, 0.59 of the green and 0.11 of the blue. `BC` is in the `CS` of the group, or in the device space with its count of numbers. A mask with no `BC` has black.
+- The `TR` of a soft mask is a function with one input, and it changes each value of the mask. Each other object changes no value.
+- The value of the soft mask at a pixel multiplies the alpha of each paint there. For a transparency group, the value applies to the group one time, and the content of the group has no soft mask. The content of a cell of a pattern and of an annotation has no soft mask.
+- A soft mask has no effect when it has no `G`, or when its `G` is not a stream that the module reads. A group that is in itself has no paint, and so does a group that is more than 16 deep with the forms.
+- A soft mask uses 1 of the budget for each pixel of the rectangle of the clip, and the cost of its group. The group paints only in that rectangle.
 - A layer has the size of the page. The module keeps one spare layer for each depth of groups. A new layer uses the cost of a mask of the page. Each paint in a layer uses 16 times the cost of the rectangle of that paint.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
@@ -223,6 +230,21 @@ struct Color { r: i32, g: i32, b: i32, none: boolean }
 // change, and a paint changes no pixel outside the mask.
 struct Clip { all: boolean, mask: vector.Mask }
 
+// The clip that has each pixel of the picture.
+function no_clip(): Clip {
+  return Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } };
+}
+
+// The clip that has each pixel of the rectangle `box` and no other
+// pixel.
+function clip_of(box: vector.Region): Clip {
+  let coverage = __alloc_u8(box.width * box.height);
+  for i in 0..coverage.len() {
+    coverage = coverage.with(i, 255u8);
+  }
+  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+}
+
 // The rectangle of the clip `c` in a picture of `w` by `h` pixels.
 function region_of(c: Clip, w: i32, h: i32): vector.Region {
   if (c.all) {
@@ -384,6 +406,15 @@ function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip
 function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, alpha: i32): u8[] {
   let p = Part { left: m.left, top: m.top, row: 0, rows: m.height, col: 0, cols: m.width };
   return painted_part(out, w, m, p, clip, c, alpha);
+}
+
+// The soft mask `veil` after a clip to the mask `m`.
+function shaped(veil: [Veil], m: vector.Mask): Veil[] {
+  let out: Veil[] = [];
+  for v in veil {
+    out = out.append(Veil { shape: narrowed(v.shape, m), values: v.values });
+  }
+  return out;
 }
 
 // The clip `c` with only the part of each pixel that is also in the mask
@@ -698,6 +729,11 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
 // mode.
 struct Style { face: i32, size: f64, spacing: f64, word: f64, scale: f64, leading: f64, rise: f64, mode: i32 }
 
+// The soft mask of a graphics state. `shape` is the clip with no soft
+// mask. `values` has the value of the mask, from 0 to 255, for each
+// pixel of the rectangle of `shape`.
+struct Veil { shape: Clip, values: Clip }
+
 // What `q` saves and `Q` gives back. `matrix` takes the units of the
 // content to pixels. The two alphas are from 0 to 255.
 struct Graphics {
@@ -718,8 +754,19 @@ struct Graphics {
   // The blend mode, as its index in `MODES`.
   blend: i32,
   pen: vector.Pen,
+  // The pixels that a paint can change, with the soft mask in them.
   clip: Clip,
+  // The soft mask: no item, or one item.
+  veil: Veil[],
   style: Style,
+}
+
+// `g` with no soft mask.
+function (g: Graphics) unveiled(): Graphics {
+  if (g.veil.len() == 0) {
+    return g;
+  }
+  return Graphics { ...g, clip: g.veil[0].shape, veil: [] };
 }
 
 function cap_of(n: f64): vector.Cap {
@@ -1771,8 +1818,9 @@ function (own r: Run) stroked(path: vector.Path): Run {
 // pixels.
 function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
   let (m, work) = vector.fill_with(path, rule, region_of(r.g.clip, r.w, r.h), r.budget);
-  let cost = work + CLIP * cost_of(m);
-  let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m) };
+  let veil = r.g.veil;
+  let cost = work + CLIP * cost_of(m) * ((1 + veil.len()) as i64);
+  let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m), veil: shaped(veil, m) };
   return Run { ...r, g: g, budget: r.budget - cost };
 }
 
@@ -1826,6 +1874,8 @@ A *layer* has the pixels of a paint that does not go over the page directly. The
 A blend mode other than `Normal` needs a layer. The module paints the object in the layer, and then the layer goes over the page. For each pixel, the colour of the layer and the colour of the page give a third colour by the function of the blend mode. A pixel of the page with no paint has no colour for that function: the colour of the layer goes there as it is.
 
 A *transparency group* is a form that paints as one object. When the graphics state has an alpha or a blend mode, the content of the group paints in a layer. The alpha then applies to the layer one time.
+
+A *soft mask* has a value from 0 to 1 for each pixel, and that value multiplies the alpha of a paint. The values come from a group, which paints in a layer one time, when the content sets the graphics state. The module then keeps the values as a part of the clip: each paint function has the clip already. The graphics state also keeps the clip with no soft mask, for the state that removes the mask.
 
 ```fern
 <<layers>>=
@@ -2064,17 +2114,50 @@ function blended_pixel(own page: u8[], layer: [u8], i: i32, mode: i32, alpha: i3
 }
 
 // `page` with the pixels of the layer `layer` over it, in the rectangle
-// `box`. The two have `w` pixels in a row.
-function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32): u8[] {
+// `box`. The two have `w` pixels in a row. `values` has the value of a
+// soft mask for each pixel of the layer that has paint.
+function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip): u8[] {
   for y in box.top..box.top + box.height {
     for x in box.left..box.left + box.width {
       let i = 4 * (y * w + x);
       if (layer[i + 3] != 0u8) {
-        page = blended_pixel(page, layer, i, mode, alpha);
+        page = blended_pixel(page, layer, i, mode, (alpha * clip_at(values, x, y) + 127) / 255);
       }
     }
   }
   return page;
+}
+
+// How a soft mask gets its values from the layer of its group. `back` is
+// the colour below the group, for a mask of the luminosity. `table` has
+// the value of the mask for each level of the alpha or of the
+// luminosity.
+struct Soft { luminosity: boolean, back: Color, table: u8[] }
+
+// The value of `s` for the pixel at `i` of the layer `layer`.
+function (s: Soft) at(layer: [u8], i: i32): u8 {
+  let cover = layer[i + 3] as i32;
+  if (!s.luminosity) {
+    return s.table[cover];
+  }
+  let none = 255 - cover;
+  let r = layer[i] as i32 + (none * s.back.r + 127) / 255;
+  let g = layer[i + 1] as i32 + (none * s.back.g + 127) / 255;
+  let b = layer[i + 2] as i32 + (none * s.back.b + 127) / 255;
+  return s.table[((30 * r + 59 * g + 11 * b) / 100).min(255)];
+}
+
+// The values of `s` for the pixels of the rectangle `box` of the layer
+// `layer`, which has `w` pixels in a row.
+function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): Clip {
+  let coverage = __alloc_u8(box.width * box.height);
+  for y in 0..box.height {
+    let row = 4 * ((box.top + y) * w + box.left);
+    for x in 0..box.width {
+      coverage = coverage.with(y * box.width + x, s.at(layer, row + 4 * x));
+    }
+  }
+  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
 }
 
 // `layer` with no paint in the rectangle `box`.
@@ -2103,16 +2186,27 @@ function (own r: Run) lifted(): (u8[], Mark, Run) {
 // `r` with its layer over the pixels `page`, which become its pixels
 // again. `under` is the rectangle of the paint in `page`. `mode` is the
 // blend mode of the layer and of `r` after it, and `alpha` is the alpha
-// of the layer.
-function (own r: Run) settled(own page: u8[], under: Mark, mode: i32, alpha: i32): Run {
+// of the layer. `values` has the values of a soft mask for the layer.
+function (own r: Run) settled(own page: u8[], under: Mark, mode: i32, alpha: i32, values: Clip): Run {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let box = layer.mark.region(w, h);
-  let next = composed(page, out, w, box, mode, alpha);
+  let next = composed(page, out, w, box, mode, alpha, values);
   let spare = cleared(out, w, box);
   let cost = box.width as i64 * (box.height as i64);
   let after = Graphics { ...g, blend: mode };
   let both = Layer { spare: spare, mark: under.with(box.left, box.top, box.width, box.height) };
   return Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both };
+}
+
+// The values of the soft mask `soft` in the rectangle `box`, from the
+// layer of `r`. Also `r` with the pixels `page` again, as they were
+// before `lifted`. Each pixel of `box` uses 1 of the budget.
+function (own r: Run) lowered(own page: u8[], under: Mark, soft: Soft, box: vector.Region): (Clip, Run) {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let values = soft.values(out, w, box);
+  let spare = cleared(out, w, layer.mark.region(w, h));
+  let cost = box.width as i64 * (box.height as i64);
+  return (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: under } });
 }
 ```
 
@@ -5125,21 +5219,137 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
 function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Object): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.with_image(d, number, dict).settled(page, under, mode, 255);
+  return top.with_image(d, number, dict).settled(page, under, mode, 255, no_clip());
 }
 
 // `r` after the content `content` of a form with the dictionary `dict`.
 // A transparency group paints in a layer when the graphics state has an
-// alpha or a blend mode. The content of the group starts with no alpha
-// and with the blend mode `Normal`.
+// alpha, a blend mode or a soft mask. The content of the group starts
+// with no alpha, with the blend mode `Normal` and with no soft mask.
 function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: [u8]): Run {
-  let (mode, alpha) = (r.g.blend, r.g.fill_alpha);
-  if (mode == 0 && alpha == 255 || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency") {
+  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
+  let plain = mode == 0 && alpha == 255 && veil.len() == 0;
+  if (plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency") {
     return interpreted(d, r, content);
   }
+  let values = if (veil.len() == 0) { no_clip() } else { veil[0].values };
   let (page, under, top) = r.lifted();
-  let inside = Run { ...top, g: Graphics { ...top.g, fill_alpha: 255, stroke_alpha: 255 } };
-  return interpreted(d, inside, content).settled(page, under, mode, alpha);
+  let bare = top.g.unveiled();
+  let inside = Run { ...top, g: Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 } };
+  return interpreted(d, inside, content).settled(page, under, mode, alpha, values);
+}
+
+// The table of a soft mask with the transfer function `o`, and the cost
+// of the read. An object that is not a function with one input gives each
+// level as it is.
+function transfer_of(d: read.Document, o: pdf.Object): (u8[], i64) {
+  let table = __alloc_u8(256);
+  for k in 0..256 {
+    table = table.with(k, k as u8);
+  }
+  let budget = d.limit as i64;
+  let (found, left) = func.function_of(d, o, budget);
+  let Some(f) = found else {
+    return (table, budget - left);
+  };
+  if (f.inputs != 1 || f.outputs < 1) {
+    return (table, budget - left);
+  }
+  for k in 0..256 {
+    table = table.with(k, level(f.eval([k as f64 / 255.0])[0]) as u8);
+  }
+  return (table, budget - left + 256i64 * f.steps());
+}
+
+// The colour below the group of a soft mask, and the cost of the read:
+// the `BC` of the mask `mask` in the `CS` of the group `group`. A mask
+// with no `BC` has black. A group with no `CS` that the module reads
+// has the device space with the count of the numbers.
+function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color, i64) {
+  let (array, first) = d.get_with_cost(mask, "BC");
+  let (n, second) = numbers_of(d, array);
+  let (about, third) = d.get_with_cost(group, "Group");
+  let (named, fourth) = space_in(d, read.get(about, "CS"), 0);
+  let cost = first + second + third + fourth + read.entry_count(about);
+  let s = if (named.kind == UNKNOWN) { plain(n.len()) } else { named };
+  if (n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN) {
+    return (black(), cost);
+  }
+  return (color_in(s, n), cost);
+}
+
+// How the soft mask `mask` gets its values, and the cost of the read.
+// `group` is the dictionary of its group. A mask whose `S` is not `Alpha`
+// is a mask of the luminosity.
+function soft_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Soft, i64) {
+  let (kind, first) = d.get_with_cost(mask, "S");
+  let (table, second) = transfer_of(d, read.get(mask, "TR"));
+  if (read.name_of(kind) == "Alpha") {
+    return (Soft { luminosity: false, back: black(), table: table }, first + second);
+  }
+  let (back, third) = back_of(d, mask, group);
+  return (Soft { luminosity: true, back: back, table: table }, first + second + third);
+}
+
+// `r` with the soft mask `soft`, whose group is the form `number` with
+// the dictionary `dict` and the content `content`. The matrix of the
+// group goes on the matrix of `r`, and the group starts with the graphics
+// state of a page. The group paints only in the rectangle of the clip of
+// `r`, because the mask has no values for the other pixels.
+function (own r: Run) veiled(d: read.Document, number: i32, dict: pdf.Object, content: [u8], soft: Soft): Run {
+  let (g, trace, outer, depth, floor) = (r.g, r.trace, r.scope, r.depth, r.floor);
+  let form = form_of(d, dict, outer.resources);
+  let m = form.matrix.then(g.matrix);
+  let forms = r.forms.append(number);
+  let whole = region_of(g.clip, r.w, r.h);
+  let (page, under, top) = r.lifted();
+  let inner = Graphics { ...first_state(m), clip: if (g.clip.all) { no_clip() } else { clip_of(whole) } };
+  let start = Run { ...top, g: inner, floor: depth, trace: no_trace(), scope: Scope { ...form.scope, base: m }, forms: forms, budget: top.budget - form.cost };
+  if let Some(box) = form.box {
+    start = start.clipped(box.transformed(m), vector.NonZero);
+  }
+  let done = interpreted(d, start, content);
+  let (values, back) = done.lowered(page, under, soft, whole);
+  let masked = Graphics { ...g, clip: narrowed(g.clip, values.mask), veil: [Veil { shape: g.clip, values: values }] };
+  let before: i32[] = [];
+  return Run { ...back, g: masked, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(back.forms[0:back.forms.len() - 1]), budget: back.budget - CLIP * cost_of(values.mask) };
+}
+
+// `r` with the soft mask of the dictionary `mask`. A mask has no effect
+// when its group is not a stream that the module can read. A group that
+// is in itself, or that is too deep, has no paint.
+function (own r: Run) with_veil(d: read.Document, mask: pdf.Object): Run {
+  let pdf.Ref(number) = read.get(mask, "G") else {
+    return r;
+  };
+  let (dict, first) = d.object_with_cost(number);
+  let (stream, second) = d.stream_with_cost(number, d.limit);
+  let spent = Run { ...r, budget: r.budget - PAINT - first - second };
+  let Ok(data) = stream else {
+    return spent;
+  };
+  if (data.codec != "") {
+    return spent;
+  }
+  let (soft, cost) = soft_of(d, mask, dict);
+  let ready = Run { ...spent, budget: spent.budget - cost };
+  let shut = ready.forms.len() >= FORMS || ready.forms.contains(number);
+  return ready.veiled(d, number, dict, data.bytes[0:if (shut) { 0 } else { data.bytes.len() }], soft);
+}
+
+// `r` after the `SMask` of the graphics state dictionary `state`. A
+// dictionary gives a new soft mask. Each other value removes the soft
+// mask.
+function (own r: Run) softened(d: read.Document, state: pdf.Object): Run {
+  let (value, cost) = d.get_with_cost(state, "SMask");
+  if let pdf.Null = value {
+    return Run { ...r, budget: r.budget - cost };
+  }
+  let bare = Run { ...r, g: r.g.unveiled(), budget: r.budget - cost };
+  if let pdf.Dict(_) = value {
+    return bare.with_veil(d, value);
+  }
+  return bare;
 }
 
 // `r` after `Do` paints the external object `name`.
@@ -5215,7 +5425,8 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if (name == "gs") {
     let (dict, cost) = d.get_with_cost(r.scope.states, read.name_of(op.operands[0]));
     let (g, more) = r.g.with_state(d, dict);
-    return Run { ...r, g: g, budget: r.budget - cost - more };
+    let next = Run { ...r, g: g, budget: r.budget - cost - more };
+    return next.softened(d, dict);
   }
   if (name == "Do") {
     return r.painted_object(d, read.name_of(op.operands[0]));
@@ -5365,7 +5576,7 @@ function paints(name: string): boolean {
 function (own r: Run) blended(d: read.Document, op: read.Operation): Run {
   let mode = r.g.blend;
   let (page, under, top) = r.lifted();
-  return top.acted(d, op).settled(page, under, mode, 255);
+  return top.acted(d, op).settled(page, under, mode, 255, no_clip());
 }
 
 // `r` after the operation `op`, which has the operands that its operator
@@ -5515,7 +5726,8 @@ function first_state(m: vector.Matrix): Graphics {
     stroke_alpha: 255,
     blend: 0,
     pen: vector.pen(1.0),
-    clip: Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } },
+    clip: no_clip(),
+    veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };
 }
