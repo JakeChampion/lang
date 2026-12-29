@@ -94,7 +94,7 @@ pub function drop(ctx: usize, held: usize): void {
 #include <unistd.h>
 #include <dlfcn.h>
 
-enum { ASKED = 0x700, TEL = 0x701, ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, RESOLVER = 0xa00, ROWS = 0xa80, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00, LINK = 0xd00, NO_TAKER = 0xd01, SENT = 0xe00 };
+enum { ASKED = 0x700, TEL = 0x701, ACTIVITY = 0x100, INTENT = 0x200, NEW_INTENT = 0x300, BLANK_INTENT = 0x400, LATE_INTENT = 0x500, THROWN = 0x800, URI = 0x900, STYLED = 0x901, RESOLVER = 0xa00, ROWS = 0xa80, PARSED = 0xb00, PARSED_NONE = 0xb01, PARSED_DENIED = 0xb02, OPENED = 0xc00, LINK = 0xd00, NO_TAKER = 0xd01, SENT = 0xe00 };
 struct message { int32_t kind; uintptr_t arg; };
 
 static char extras[128];
@@ -151,6 +151,7 @@ static int has_mark(uintptr_t obj) {
 static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
   if (obj == THROWN) return is(id, "toString") ? text("java.lang.RuntimeException") : 0;
   if (is(id, "getIntent")) { require(obj == ACTIVITY, "getIntent of the activity"); return kept; }
+  if (obj == STYLED) { require(is(id, "toString"), "toString of a text with styles"); return text("hello"); }
   if (is(id, "toString")) { require(obj == URI, "toString of the URI"); return text("content://x/1"); }
   if (is(id, "getContentResolver")) { require(obj == ACTIVITY, "getContentResolver of the activity"); return RESOLVER; }
   if (is(id, "openFileDescriptor")) {
@@ -187,8 +188,8 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
     marked[marks++] = obj;
     return obj;
   }
-  if (is(id, "getStringExtra") && throws) { pending = 1; return 0; }
-  if (is(id, "getStringExtra")) return !strcmp(string_of(args[0]), "note") ? text("hello") : 0;
+  if (is(id, "getCharSequenceExtra") && throws) { pending = 1; return 0; }
+  if (is(id, "getCharSequenceExtra")) return !strcmp(string_of(args[0]), "note") ? STYLED : 0;
   if (is(id, "getParcelableExtra")) return !strcmp(string_of(args[0]), "stream") ? URI : 0;
   if (obj == BLANK_INTENT) return 0;
   if (is(id, "getAction")) return text("android.intent.action.VIEW");

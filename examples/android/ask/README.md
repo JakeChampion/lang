@@ -442,6 +442,12 @@ A different app can share a link or a text with Fern Ask. A link starts
 a new conversation that asks for a summary of the page. Other text goes
 to the field, and the person adds a question.
 
+The menu of a text that a person selects in a different app has "Ask
+Fern". It starts a new conversation that shows the text and four buttons:
+"Explain", "Rewrite", "Translate" and "Reply". Each button asks its
+question about the text. The person can also write a question. The app
+does not open a link in the text.
+
 ## Questions about a file
 
 A different app can share a file with Fern Ask, or open a file with it.

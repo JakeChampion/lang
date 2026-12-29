@@ -44,6 +44,13 @@ actions = ["android.intent.action.VIEW"]
 categories = ["android.intent.category.DEFAULT"]
 data = ["scheme:content", "mime:text/*", "mime:application/pdf"]
 
+# The menu of a text that a person selects in another app has "Ask Fern".
+[[android.intent_filter]]
+label = "Ask Fern"
+actions = ["android.intent.action.PROCESS_TEXT"]
+categories = ["android.intent.category.DEFAULT"]
+data = ["mime:text/plain"]
+
 # Another app shares a photo, and the app asks a second model about it.
 [[android.intent_filter]]
 actions = ["android.intent.action.SEND"]

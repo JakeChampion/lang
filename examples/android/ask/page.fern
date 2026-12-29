@@ -392,7 +392,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -514,7 +514,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 z";
+pub const BUILD: string = "build 2026-12-29 za";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -731,7 +731,37 @@ function file_el(attached: string): ui.El[Msg][] {
   if (name == "") {
     return [];
   }
+  if (name == PICKED) {
+    return [ui.text(talk.text_of(attached)).sized(12.0).colored(ui.MUTED).wrapped().clamped(3)];
+  }
   return [ui.row([ui.space(), ui.text(FILE_LABEL + name).sized(12.0).colored(ui.MUTED).clamped(1)])];
+}
+
+// The name of a text that a person selected in a different app.
+pub const PICKED: string = "Selected text";
+
+// The buttons for a selected text, each with its question.
+pub const QUICKS: (string, string)[] = [
+  ("Explain", "Explain this text in simple words."),
+  ("Rewrite", "Rewrite this text so that it is clear and correct. Keep its meaning and its language."),
+  ("Translate", "Translate this text into English."),
+  ("Reply", "Write a short reply to this text."),
+];
+
+// The selected text `text` before its first question, with a button for
+// each usual question. The person can also write a question.
+function picked_el(text: string): ui.El[Msg] {
+  let buttons: ui.El[Msg][] = [];
+  for (label, question) in QUICKS {
+    buttons = buttons.append(ui.text_button(label, Quick(question)));
+  }
+  return ui.column(
+    [
+      ui.row([ui.text(PICKED).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER).height(48.0),
+      ui.text(text).wrapped().clamped(6),
+      ui.row(buttons).spaced(4.0),
+    ],
+  ).spaced(4.0).aligned(ui.STRETCH).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0);
 }
 
 pub const UNDO_LABEL: string = "Undo";
@@ -829,8 +859,12 @@ function assistant_row(name: string, id: string, on: boolean): ui.El[Msg] {
   return ui.row([ui.text(name + (if (on) { CHOSEN } else { "" })).sized(TEXT_SP).weighted(if (on) { 700 } else { 400 }).clamped(1).grow(1.0)]).aligned(ui.CENTER).height(48.0).on_tap(Choose(id));
 }
 
-// What the page shows before the first question of a conversation.
+// What the page shows before the first question of a conversation. A
+// question about a file or a selected text needs no example.
 function opening(p: Page): ui.El[Msg][] {
+  if (p.file != "") {
+    return assistant_rows(p);
+  }
   let said: ui.El[Msg][] = [ui.text(HINT).colored(ui.MUTED).wrapped()];
   if (p.past.len() == 0) {
     said = said.concat(assistant_rows(p));
@@ -869,7 +903,7 @@ function talk(p: Page): ui.El[Msg][] {
   if (p.phase == READY && p.prompt == "") {
     said = opening(p);
   }
-  if (p.prompt == "" && (p.phase == READY || p.phase == NO_MODEL)) {
+  if (p.prompt == "" && p.file == "" && (p.phase == READY || p.phase == NO_MODEL)) {
     said = said.append(ui.row([ui.text_button(PHOTO_LABEL, Picture(pictures.Open))]));
   }
   for i in 0..p.past.len() {
@@ -1208,8 +1242,10 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   ];
   rows = rows.concat(incoming_el(p));
   // The file that the next question is about.
-  if (p.file != "") {
-    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).grow(1.0), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
+  if (p.file == PICKED && p.held != "") {
+    rows = rows.append(picked_el(p.held));
+  } else if (p.file != "") {
+    rows = rows.append(ui.row([ui.text(FILE_LABEL + p.file).sized(12.0).colored(ui.MUTED).clamped(1).wide(), ui.text_button(UNFILE_LABEL, Unfile)]).spaced(8.0).aligned(ui.CENTER));
   }
   rows = rows.append(ui.row(entry(p)).spaced(12.0).aligned(ui.CENTER));
   let below: ui.El[Msg][] = [ui.row([ui.text(if (p.fast) { FAST_ON } else { FAST_OFF }).sized(12.0).colored(ui.PRIMARY).wrapped().grow(1.0)]).aligned(ui.CENTER).height(32.0).grow(1.0).on_tap(Fast)];
@@ -1221,12 +1257,22 @@ pub function view(p: Page, s: ui.Screen): ui.El[Msg] {
   return ui.column(rows).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
-// The page with no conversation. An answer that the model writes stays.
+// The page after the screen for pictures closes.
+function in_front(own p: Page): Page {
+  if (!p.look.open) {
+    return p;
+  }
+  let look = pictures.update(p.look, pictures.Close);
+  return Page { ...p, look: look };
+}
+
+// The page with no conversation, in front of the screen for pictures. An
+// answer that the model writes stays.
 function cleared(own p: Page): Page {
   if (answers(p)) {
     return p;
   }
-  let at = seated(p, "");
+  let at = seated(in_front(p), "");
   return Page { ...at, past: [], skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
 }
 
@@ -1326,6 +1372,16 @@ function shared(own p: Page, text: string): Page {
     return Page { ...cleared(p), setting: false, draft: SUMMARY + given, eager: true };
   }
   return Page { ...cleared(p), setting: false, draft: given };
+}
+
+// The page after the person selected `text` in a different app. A new
+// conversation is about the text, and it waits for a question.
+function picked(own p: Page, text: string): Page {
+  let given = text.trim().to_owned();
+  if (given == "" || answers(p)) {
+    return p;
+  }
+  return Page { ...cleared(p), setting: false, file: PICKED, held: given, draft: "", eager: false };
 }
 
 pub const FILE_SUMMARY: string = "Give a summary of this file.";
@@ -1661,6 +1717,12 @@ function on_settings(own p: Page, msg: Msg): own Page {
     },
     Shared(text) => {
       return shared(p, text);
+    },
+    Picked(text) => {
+      return picked(p, text);
+    },
+    Quick(question) => {
+      return Page { ...p, draft: question, eager: true };
     },
     Filed(name, text) => {
       return filed(p, name, text);
