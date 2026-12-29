@@ -401,6 +401,43 @@ of one build.
 - `__nibble_rows` changes a row of the matrix to bytes one time for all
   the rows of the input, on x86-64 and arm64.
 
+### A small model that drafts for a large model
+
+With a draft, Qwen3-0.6B writes some tokens, and Qwen3-4B reads all of
+them in one pass. The large model keeps each token with the correct
+probability, so the answers have the same distribution. #21714 asked if
+this makes the answers of the app faster. It does not.
+
+The record is from 2026-12-29, on the x86-64 container with 4 cores. The
+large model has the Q4_0 file, and the small model has the Q8_0 file. The
+answers have the sampling options of the app. At each token, the two
+models read the same text, and the large model wrote the token.
+
+| Question | Mode | Tokens | Part of the drafts that the large model keeps |
+| --- | --- | --- | --- |
+| What is a fern? | Thinks | 200 | 0.70 |
+| How do I cook rice for four people? | Thinks | 200 | 0.68 |
+| What is a fern? | Fast | 200 | 0.68 |
+| Write a short email that asks for a day off. | Fast | 100 | 0.70 |
+
+A token of the small model takes 32 ms. The next table has the median of
+seven passes of the large model. The two columns after it are calculated
+with a part of 0.69.
+
+| Drafts | One pass of the large model | Tokens for each pass | Time for each token |
+| --- | --- | --- | --- |
+| None | 167 ms | 1 | 167 ms |
+| 1 | 269 ms | 1.69 | 178 ms |
+| 3 | 441 ms | 2.49 | 216 ms |
+| 7 | 782 ms | 3.06 | 329 ms |
+
+One more token in a pass costs 91 ms, which is more than half of a full
+pass. Three drafts give a gain only if that cost is less than 51 ms. The
+phone has almost the same ratio: it read a prompt of 1,211 tokens at
+10.5 tokens for each second, and it wrote 5.3. Thus the kernel for more
+than one row must be about 2 times as fast before a draft is useful. No
+code of a draft is in `std/ai`.
+
 ### The weights as BF16 in memory
 
 `std/ai` keeps each matrix of a BF16 checkpoint as the bytes of the file
