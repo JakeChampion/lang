@@ -1,0 +1,107 @@
+{
+  "build_flags": [
+    "-O",
+    "-stdlib",
+    "internal/stdlib",
+    "-target",
+    "x86-64-linux"
+  ],
+  "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "compiler_sha256": "58c92f6ca82f2f6254d0e895ccf08d03282b536d45692ebc0e7637dc257ed2c2",
+  "pillow": "13.0.0",
+  "libtiff": "4.7.2",
+  "runs": 30,
+  "scope": "the least time of one decode of the data of a page in memory to rows of bits, or of one encode of the rows, on one thread",
+  "pages": {
+    "text": {
+      "encode_g4": {
+        "bytes": {
+          "fern": 72583,
+          "libtiff": 72583
+        },
+        "ns": {
+          "fern": 3557004,
+          "libtiff": 9965770
+        }
+      },
+      "g4": {
+        "bytes": 72583,
+        "ns": {
+          "fern": 2803199,
+          "libtiff": 4252827
+        },
+        "black_pixels": {
+          "fern": 652854,
+          "libtiff": 652854
+        }
+      },
+      "g3": {
+        "bytes": 158344,
+        "ns": {
+          "fern": 2450958,
+          "libtiff": 3298414
+        },
+        "black_pixels": {
+          "fern": 652854,
+          "libtiff": 652854
+        }
+      },
+      "g3_2d": {
+        "bytes": 118146,
+        "ns": {
+          "fern": 2542307,
+          "libtiff": 3711211
+        },
+        "black_pixels": {
+          "fern": 652854,
+          "libtiff": 652854
+        }
+      }
+    },
+    "halftone": {
+      "encode_g4": {
+        "bytes": {
+          "fern": 2871086,
+          "libtiff": 2871086
+        },
+        "ns": {
+          "fern": 36790771,
+          "libtiff": 124924536
+        }
+      },
+      "g4": {
+        "bytes": 2871086,
+        "ns": {
+          "fern": 33617115,
+          "libtiff": 35512881
+        },
+        "black_pixels": {
+          "fern": 4077120,
+          "libtiff": 4077120
+        }
+      },
+      "g3": {
+        "bytes": 2355712,
+        "ns": {
+          "fern": 24254565,
+          "libtiff": 22921875
+        },
+        "black_pixels": {
+          "fern": 4077120,
+          "libtiff": 4077120
+        }
+      },
+      "g3_2d": {
+        "bytes": 2624731,
+        "ns": {
+          "fern": 28768507,
+          "libtiff": 27351453
+        },
+        "black_pixels": {
+          "fern": 4077120,
+          "libtiff": 4077120
+        }
+      }
+    }
+  }
+}
