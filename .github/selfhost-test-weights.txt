@@ -1095,7 +1095,7 @@ TestSelfHostMvsVersionResult 4
 TestSelfHostNarrowMapKeyAnswersX86_64 5
 TestSelfHostNarrowRawStore 2
 TestSelfHostNarrowRawStoreShape 2
-TestSelfHostNarrowRightShift 3
+TestSelfHostNarrowShift 3
 TestSelfHostNativeAcceptedShapesIRArm64 3
 TestSelfHostNativeSocketSetupReclaimsDescriptors 2
 TestSelfHostNdarrayAdapterPrune 7

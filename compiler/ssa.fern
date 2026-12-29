@@ -2198,7 +2198,7 @@ pub function mark_bits(mark: string): i32 {
 function float_use(ins: SInst): boolean {
   let k = ins.kind_tag;
   if (k == BINARY) {
-    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind);
+    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind) || ins.ir_kind == ir.K_VREPLACE;
   }
   if (k == UNARY) {
     return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT || ins.ir_kind == ir.K_FS_BITS;
@@ -6739,6 +6739,36 @@ function f32_unary(d: SInst, kind: i32): boolean {
   return d.kind_tag == UNARY && d.ir_kind == kind && d.args.len() == 1;
 }
 
+// A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
+// A float register holds a scalar in lane 0, so the splat of a scalar gives
+// the scalar itself.
+function drop_replaced_splats(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let blocks = f.blocks;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let edited = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if (ins.kind_tag != BINARY || ins.ir_kind != ir.K_VREPLACE || ins.imm != 64 || !ins.str.ends_with("1")) {
+        continue;
+      }
+      if (defs.len() == 0) {
+        defs = inst_defs(f);
+      }
+      let v = ins.args[0];
+      if (v >= 0 && v < defs.len() && f32_unary(defs[v], ir.K_VSPLAT)) {
+        insts = insts.with(k, SInst { ...ins, args: [defs[v].args[0], ins.args[1]] });
+        edited = true;
+      }
+    }
+    if (edited) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+    }
+  }
+  return SFunc { ...f, blocks: blocks };
+}
+
 // x + 0, x - 0, x | 0, x ^ 0, x & -1, x shifted by 0 and x * 1 are x.
 // x & 0 is 0 and x | -1 is -1.
 function fold_identities(f: SFunc): Formed {
@@ -9224,7 +9254,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 pub function form(f: SFunc): Formed {
   let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
   let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f)))));
+  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(drop_replaced_splats(fold_f32_round_trips(merged.f))))));
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
@@ -12253,10 +12283,11 @@ function has_unsigned_conversion(f: SFunc): boolean {
   return false;
 }
 
-// Native 32-bit right shifts preserve a proven narrow source. Mode 1 needs
-// sign extension afterwards; mode 2 already has a zero-extended result.
-// Other shifts retain their full-width physical IR semantics.
-pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
+// A native 32-bit shift reads only five bits of its count. Mode 1 needs sign
+// extension afterwards, and mode 2 has its result. A right shift needs a source
+// that is proven narrow, and a left shift needs uses that read only the low 32
+// bits. Mode 0 keeps the full-width shift.
+pub function narrow_shifts(f: SFunc, imm: Imms): i32[] {
   let any = false;
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12267,9 +12298,7 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
     return [];
   }
   let facts = ext_facts(f, def_sites_of(f));
-  if (facts.len() == 0) {
-    return [];
-  }
+  let required = low_demand(f, false).required;
   let modes = __alloc_i32(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12278,6 +12307,8 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
         if (ins.ir_kind == ir.K_SHR_S && (held & EXT_I32) != 0) {
           modes = modes.with(ins.result, if ((held & EXT_U32) != 0) { 2 } else { 1 });
         } else if (ins.ir_kind == ir.K_SHR_U && (held & EXT_U32) != 0) {
+          modes = modes.with(ins.result, 2);
+        } else if (ins.ir_kind == ir.K_SHL && required[ins.result] <= 32) {
           modes = modes.with(ins.result, 2);
         }
       }
@@ -12288,7 +12319,7 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
 
 function narrow_shift_candidate(ins: SInst, imm: Imms): boolean {
   return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.imm != 64
-    && (ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
+    && (ins.ir_kind == ir.K_SHL || ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
 }
 
 // The block position and the index of the definition of each value, and the
@@ -12570,6 +12601,9 @@ function unary_facts(ins: SInst, held: i32): i32 {
   }
   if (cast_target(ins) == "u16") {
     return EXT_U16;
+  }
+  if (ins.ir_kind == ir.K_F64_TO_I32 && ins.imm != 1) {
+    return EXT_I32;
   }
   return if (cast_target(ins) == "i16") { EXT_I32 } else { 0 };
 }

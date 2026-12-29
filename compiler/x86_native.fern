@@ -2627,6 +2627,9 @@ function x86_gas_imm3a_op(mnem: string): Option[i32] {
     "aeskeygenassist" => {
       return Some(223);
     },
+    "insertps" => {
+      return Some(33);
+    },
     "palignr" => {
       return Some(15);
     },

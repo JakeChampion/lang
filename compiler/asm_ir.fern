@@ -10372,9 +10372,8 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if (b == ir.K_VPACK) {
     s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
     s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
-    s = s.write("    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", %xmm1\n    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", %xmm2\n    movlhps %xmm2, %xmm1\n");
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-    s = s.write("    movaps %xmm1, " + d + "\n");
+    s = s.write("    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", %xmm2\n    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", " + d + "\n    movlhps %xmm2, " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
   if (b == ir.K_VSPLAT) {
@@ -10480,10 +10479,7 @@ function ssa_vsplat(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   if (ins.imm == 32) {
     s = s.write("    cvtsd2ss " + a + ", " + d + "\n    shufps $0, " + d + ", " + d + "\n");
   } else {
-    if (a != d) {
-      s = s.write("    movapd " + a + ", " + d + "\n");
-    }
-    s = s.write("    unpcklpd " + d + ", " + d + "\n");
+    s = s.write("    vpunpcklqdq " + a + ", " + a + ", " + d + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -10493,34 +10489,46 @@ function ssa_vextract(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
   let v = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-  if (v != d) {
-    s = s.write("    movapd " + v + ", " + d + "\n");
+  if (lane == 0) {
+    if (v != d) {
+      s = s.write("    movapd " + v + ", " + d + "\n");
+    }
+  } else if (ins.imm == 32) {
+    s = s.write("    pshufd $" + util.i32_to_string(lane) + ", " + v + ", " + d + "\n");
+  } else {
+    s = s.write("    vpunpckhqdq " + v + ", " + v + ", " + d + "\n");
   }
   if (ins.imm == 32) {
-    if (lane > 0) {
-      s = s.write("    shufps $" + util.i32_to_string(lane) + ", " + d + ", " + d + "\n");
-    }
     s = s.write("    cvtss2sd " + d + ", " + d + "\n");
-  } else if (lane == 1) {
-    s = s.write("    unpckhpd " + d + ", " + d + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
 function ssa_vreplace(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
-  let lane = util.i32_to_string(asmcore.ssa_lane_index(ins.str));
+  let lane = asmcore.ssa_lane_index(ins.str);
   s = ssa_fread(reg_of, ins.args[0], "%xmm2", s);
+  s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
   let v = ssa_fsrc(reg_of, ins.args[0], "%xmm2");
+  let x = ssa_fsrc(reg_of, ins.args[1], "%xmm1");
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+  if (ins.imm == 64 && lane == 1) {
+    s = s.write("    vpunpcklqdq " + x + ", " + v + ", " + d + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
+  if (ins.imm == 32) {
+    s = s.write("    cvtsd2ss " + x + ", %xmm1\n");
+    x = "%xmm1";
+  } else if (x == d && v != d) {
+    s = s.write("    movapd " + x + ", %xmm1\n");
+    x = "%xmm1";
+  }
   if (v != d) {
     s = s.write("    movapd " + v + ", " + d + "\n");
   }
   if (ins.imm == 32) {
-    s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
-    s = s.write("    cvtsd2ss " + ssa_fsrc(reg_of, ins.args[1], "%xmm1") + ", %xmm1\n    movd %xmm1, %ecx\n    pinsrd $" + lane + ", %ecx, " + d + "\n");
+    s = s.write("    insertps $" + util.i32_to_string(16 * lane) + ", " + x + ", " + d + "\n");
   } else {
-    s = ssa_load(reg_of, ins.args[1], "%rcx", s);
-    s = s.write("    pinsrq $" + lane + ", %rcx, " + d + "\n");
+    s = s.write("    movsd " + x + ", " + d + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -10938,8 +10946,8 @@ function ssa_shift(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitS
 
 // A shift by a register count is one BMI2 shlx, shrx or sarx, which reads
 // the count from any register and the source from a register or a slot. A
-// 32-bit count uses a mask unless a proven narrow right shift can use the
-// hardware's 32-bit count masking directly.
+// 32-bit count uses a mask, unless a mode of `ssa.narrow_shifts` lets the
+// 32-bit instruction mask it.
 function ssa_shiftx(ins: ssa.SInst, reg_of: i32[], mode: i32, s: asmcore.EmitState): asmcore.EmitState {
   let count = ssa_src(reg_of, ins.args[1], "%r11");
   if (ins.imm != 64 && mode == 0) {
@@ -10955,8 +10963,8 @@ function ssa_shiftx(ins: ssa.SInst, reg_of: i32[], mode: i32, s: asmcore.EmitSta
   }
   let d = ssa_dst(reg_of, ins.result);
   if (mode != 0) {
-    let mnem = if (ins.ir_kind == ir.K_SHR_S) { "sarxl" } else { "shrxl" };
-    s = s.write("    " + mnem + " " + ssa_r32(count) + ", " + ssa_rhs32(src) + ", " + ssa_r32(d) + "\n");
+    let mnem = ssa_shiftx_mnem(ins.ir_kind);
+    s = s.write("    " + slice_unchecked(mnem, 0, 4) + "l " + ssa_r32(count) + ", " + ssa_rhs32(src) + ", " + ssa_r32(d) + "\n");
     if (mode == 1) {
       s = s.write("    movslq " + ssa_r32(d) + ", " + d + "\n");
     }
@@ -14319,7 +14327,7 @@ function emit_ssa_allocated_x86(prepared: ssaprepare.Body, label_name: string, e
   let lanes = ssa.lane_values(f);
   let uses = ssa.use_counts(f);
   let carry = ssa.carry_roles(f, uses);
-  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_right_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
+  let fr = SsaFrame { nspill: nspill, views: views, blk_pos: bp, uses: uses, local_last: ssa.dies_where_defined(f, uses, carry), read_next: ssa.read_by_next(f, imm), carry: carry, nsave: save, saved: saved, leaf: leaf, bare: bare, epilogue: epilogue, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, lanes: lanes, cold: cold, cold_base: nspill + 3 * ssa.view_count(views), canary: canary };
   if (util.verify_on() && util.checks_on(s.switches.quick)) {
     ssa_check_allocation(f, imm, floats, alloc, fr.carry, prepared.lowered.ops, label_name, s);
   }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -48,12 +49,14 @@ function main(): i32 {
 }
 `
 
-var laneSlotStore = regexp.MustCompile(`movupd %xmm\d+, -?\d+\(%rbp\)`)
+var (
+	laneSlotMove = regexp.MustCompile(`movupd (?:%xmm\d+, -?\d+\(%rbp\)|-?\d+\(%rbp\), %xmm\d+)`)
+	asmLabelLine = regexp.MustCompile(`(?m)^\.L\w+:$`)
+)
 
-// A lane value that no call crosses keeps its register. x86-64 saves no
-// float register across a call, so a value that a call crosses is in a
-// frame slot. The splats move in front of the loop and a call crosses
-// them, so the loop loads them. No step of the loop stores a lane value.
+// The arm that calls note is cold, so it saves the lane values around the
+// call and loads them back. The other blocks of the loop keep the splats and
+// v in registers, and do not use the frame.
 func TestSelfHostLaneDeadAtCallKeepsItsRegister(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	src := filepath.Join(t.TempDir(), "main.fern")
@@ -70,8 +73,10 @@ func TestSelfHostLaneDeadAtCallKeepsItsRegister(t *testing.T) {
 		t.Fatalf("no loop in sum_until_zero:\n%s", body)
 	}
 	for _, l := range loops {
-		if stores := laneSlotStore.FindAllString(l, -1); len(stores) != 0 {
-			t.Errorf("the loop of sum_until_zero stores a lane value in its frame %d time(s), want none:\n%s", len(stores), body)
+		for _, block := range asmLabelLine.Split(l, -1) {
+			if moves := laneSlotMove.FindAllString(block, -1); len(moves) != 0 && !strings.Contains(block, "call __fn_note") {
+				t.Errorf("a block of sum_until_zero with no call uses the frame for a lane value %d time(s):\n%s", len(moves), body)
+			}
 		}
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
