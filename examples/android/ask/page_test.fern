@@ -722,10 +722,10 @@ function searches(hold: string): page.System {
     session.Line { has: "Forget where I live.<|im_end|>\n<|im_start|>assistant\n", text: FORGET },
     session.Line { has: tools.REMEMBERED, text: "<think>\nKept.\n</think>\n\nI will remember that." },
     session.Line { has: "I am vegetarian.<|im_end|>\n<|im_start|>assistant\n", text: KEEP },
-    session.Line { has: "- The person is vegetarian\nYou do not know", text: "<think>\nI know a fact.\n</think>\n\nVegetables." },
+    session.Line { has: "- The person is vegetarian\nWhen the person", text: "<think>\nI know a fact.\n</think>\n\nVegetables." },
     session.Line { has: "Write a summary of the conversation below", text: "The person asked about a long word." },
     session.Line { has: talk.SUMMARY_HEAD + "The person asked about a long word.", text: "<think>\nI read the summary.\n</think>\n\nFrom the summary." },
-    session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nYou do not know", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
+    session.Line { has: "The name of the person is Ada. The person gave these instructions: Be brief.\nWhen the person", text: "<think>\nI know the name.\n</think>\n\nHello Ada." },
     session.Line { has: tools.NOT_READ + "https://f.example/gone", text: "<think>\nNo page.\n</think>\n\nI could not read it." },
     session.Line { has: "has this text:\nFerns are old.<|im_end|>\n<|im_start|>assistant\n", text: "<think>\nI read the page.\n</think>\n\nThe page tells that ferns are old." },
     session.Line { has: "assistant\n<think>\n\n</think>\n\n", text: "Fast Paris." },
@@ -1065,8 +1065,8 @@ function test_read_ahead(): test.TestOutcome {
   return test.assert_eq([during, answered.join("|"), second.join("|"), idle].join("\n"), "true\nParis.|true|true\ntrue|true\ntrue true false");
 }
 
-// The file of what the model read has the name and the facts of the person,
-// so a change of them deletes it. A change of a different setting does not.
+// The file of what the model read has nothing about the person, so a change
+// of the settings keeps it. The delete of all that the app keeps deletes it.
 function test_the_file_of_the_reading(): test.TestOutcome {
   let s = ready_in(new_dir("reading"), searches(""));
   let file = s.shell.app.dirs.model + "/" + files.START;
@@ -1080,7 +1080,7 @@ function test_the_file_of_the_reading(): test.TestOutcome {
   s = sim.send(sim.send(s, page.Forget), page.Forget);
   got = got.append(stat(file).is_ok().to_string());
   s = sim.event(s, android.Destroy);
-  return test.assert_eq(got.join(" "), "true false false false false");
+  return test.assert_eq(got.join(" "), "true true true true false");
 }
 
 // A search gives its sources to the answer. The page shows them below the

@@ -44,10 +44,43 @@ function framed(e: jni.Env, refs: i32, body: () => boolean): boolean {
   }
 }
 
+// The android.net.Uri of `text`, or null.
+function uri_of(e: jni.Env, text: string): jni.Local {
+  let class = jni.find_class(e, "android/net/Uri");
+  if (!healthy(e, class.ref)) {
+    return jni.Local { ref: 0 as usize };
+  }
+  let parse = jni.get_static_method_id(e, class.borrow(), "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+  if (jni.check(e).is_err()) {
+    return jni.Local { ref: 0 as usize };
+  }
+  let args = jni.jvalues([jni.new_string(e, text).ref]);
+  let uri = jni.call_static_object_method_a(e, class.borrow(), parse, args);
+  jni.free_buffer(args);
+  return if (healthy(e, uri.ref)) { uri } else { jni.Local { ref: 0 as usize } };
+}
+
+// The folder Download on the storage of the phone. The picker shows each
+// file of it. Its page of the downloads shows only the files that the
+// index of Android has.
+pub const DOWNLOADS: string = "content://com.android.externalstorage.documents/document/primary%3ADownload";
+
+// Tells the picker of `intent` to start in the folder `folder`, a URI of a
+// document, or in its last folder for "".
+function start_in(e: jni.Env, intent: usize, folder: string): boolean {
+  if (folder.len() == 0) {
+    return true;
+  }
+  let uri = uri_of(e, folder);
+  // DocumentsContract.EXTRA_INITIAL_URI.
+  let name = jni.new_string(e, "android.provider.extra.INITIAL_URI");
+  return !uri.is_null() && healthy(e, jni.call_object(e, intent, "putExtra", "(Ljava/lang/String;Landroid/os/Parcelable;)" + INTENT, [name.ref, uri.ref]).ref);
+}
+
 // Shows the picker of documents of Android for one file of the MIME type
-// `mime`. The result comes to onActivityResult of the activity with the
+// `mime`. It starts in `folder`, as start_in tells. The result comes to onActivityResult of the activity with the
 // request code `request`, which gives it to `picked`.
-pub function pick(ctx: usize, mime: string, request: i32): boolean {
+pub function pick(ctx: usize, mime: string, folder: string, request: i32): boolean {
   if (android.detached(ctx)) {
     return false;
   }
@@ -61,6 +94,7 @@ pub function pick(ctx: usize, mime: string, request: i32): boolean {
     let kind = jni.new_string(e, mime);
     return healthy(e, jni.call_object(e, intent.ref, "addCategory", "(Ljava/lang/String;)" + INTENT, [category.ref]).ref)
       && healthy(e, jni.call_object(e, intent.ref, "setType", "(Ljava/lang/String;)" + INTENT, [kind.ref]).ref)
+      && start_in(e, intent.ref, folder)
       && jni.call_void(e, android.activity_object(ctx), "startActivityForResult", "(" + INTENT + "I)V", [intent.ref, request as usize]);
   });
 }

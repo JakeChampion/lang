@@ -7,6 +7,7 @@ import "std/f64";
 import "std/ai/files";
 import "std/ai/safetensors";
 import "std/ai/tensor";
+import "std/system";
 import "std/worker";
 
 // The sizes of the encoder or of the decoder: the values of a row, the
@@ -575,7 +576,7 @@ function (m: Model) answered(input: u8[]): u8[] {
 // The workers of the model. They stay for one text, so the system starts
 // each of them one time only.
 pub function (m: Model) pool(): worker.Pool {
-  let helpers = if (worker.parallel() && m.config.workers > 1) { m.config.workers.min(cpu_count()) } else { 0 };
+  let helpers = if (worker.parallel() && m.config.workers > 1) { m.config.workers.min(system.cpus()) } else { 0 };
   return worker.pool(helpers, (input: u8[]): u8[] => m.answered(input));
 }
 

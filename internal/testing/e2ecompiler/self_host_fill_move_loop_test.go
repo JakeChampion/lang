@@ -314,6 +314,10 @@ const fillMoveLoopMain = `function main(): i32 {
   let held = shared;
   let slid = top16(shared, 0);
   if (!same16(held, seq16(12)) || !same16(slid, rslide16(seq16(12), 0, 32768))) { return 19; }
+  let both = seq8(32);
+  let first = both;
+  let moved = move8(both, 0, 10, 5);
+  if (!same8(first, seq8(32)) || moved[0] != first[10] || moved[4] != first[14] || moved[5] != first[5]) { return 20; }
   return 0;
 }`
 

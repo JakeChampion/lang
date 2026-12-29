@@ -1,6 +1,7 @@
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest import mock
 
 
 spec = importlib.util.spec_from_file_location("gb_emulator_check", Path(__file__).with_name("emulator_check.py"))
@@ -30,6 +31,19 @@ class RowTests(unittest.TestCase):
 
     def test_no_row(self):
         self.assertIsNone(check.first_row(320, 640, list_screen(320, 640, [])))
+
+
+class PickerTests(unittest.TestCase):
+    def closed(self, answers):
+        with mock.patch.object(check, "back") as back, mock.patch.object(check, "wait_for", side_effect=answers):
+            return check.close_picker(), back.call_count
+
+    def test_a_folder_needs_a_second_back_key(self):
+        self.assertEqual(self.closed([True]), (True, 1))
+        self.assertEqual(self.closed([None, True]), (True, 2))
+
+    def test_a_picker_that_stays(self):
+        self.assertEqual(self.closed([None, None, None]), (False, 3))
 
 
 if __name__ == "__main__":

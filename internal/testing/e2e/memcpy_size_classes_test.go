@@ -65,37 +65,52 @@ const bulkMemoryProgram = `function main(): i32 {
 }`
 
 const memsetSizeClassesProgram = `
-function check(n: i32, off: i32, byte: i32): i32 {
+function check(room: i32, n: i32, off: i32, byte: i32): i32 {
   unsafe {
-      let p: usize = __alloc(200);
+      let p: usize = __alloc(room);
       let i: i32 = 0;
-      while (i < 200) {
+      while (i < room) {
           __store_u8(p + i as usize, 0xEE);
           i = i + 1;
       }
       __memset(p + off as usize, byte, n);
       let bad: i32 = 0;
       i = 0;
-      while (i < 200) {
+      while (i < room) {
           let want: i32 = 0xEE;
           if (i >= off && i < off + n) { want = byte; }
           if (__load_u8(p + i as usize) != want) { bad = bad + 1; }
           i = i + 1;
       }
-      __free(p, 200);
+      __free(p, room);
       return bad;
   }
+}
+
+// A fill of n bytes at each of 65 offsets, so that each
+// alignment of its first byte and of its last byte occurs.
+function long(n: i32): i32 {
+    let bad: i32 = 0;
+    let off: i32 = 0;
+    while (off <= 64) {
+        bad = bad + check(5400, n, off, 1 + off);
+        off = off + 1;
+    }
+    return bad;
 }
 
 function main(): i32 {
     let bad: i32 = 0;
     let n: i32 = 0;
     while (n <= 150) {
-        bad = bad + check(n, 0, 0);
-        bad = bad + check(n, 1, 255);
-        bad = bad + check(n, 7, 128);
-        bad = bad + check(n, 33, 65);
+        bad = bad + check(200, n, 0, 0);
+        bad = bad + check(200, n, 1, 255);
+        bad = bad + check(200, n, 7, 128);
+        bad = bad + check(200, n, 33, 65);
         n = n + 1;
+    }
+    for size in [95, 96, 97, 127, 128, 129, 151, 191, 192, 193, 255, 256, 257, 600, 1023, 1024, 1025, 4031, 4032, 4095, 4096, 4097, 5000] {
+        bad = bad + long(size);
     }
     if (bad > 255) { return 255; }
     return bad;

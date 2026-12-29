@@ -20,6 +20,7 @@ import "std/number_parse";
 import "std/option";
 import "std/qr";
 import "std/rand";
+import "std/system";
 import "../host";
 import "../invite";
 import "../serve";
@@ -101,7 +102,7 @@ function main(): i32 {
   }
   let format = c.size();
   let down = 0;
-  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: hostname(), iface: iface };
+  let settings = serve.Settings { address: address, port: port, key: key, secret: secret, pins: pins, sessions: sessions, name: system.host_name(), iface: iface };
   let code = serve.run(settings, "remote_host", format, (tick: i32): Option[u32[]] => capture.newest(c), (event: host.Input): void => {
     if (control) {
       down = input.give(format, down, event);

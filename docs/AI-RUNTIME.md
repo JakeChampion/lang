@@ -596,6 +596,25 @@ The first name of the function was `remember`. Qwen3-0.6B then wrote the
 fact in a tag of that name, and not as a call. With the name `save_fact`
 it writes a call. Qwen3-1.7B saved each of the three facts.
 
+A fifth record is for the place of the text that changes. The template of
+Qwen3 puts the first message before the functions. A date in that message
+thus makes the model read the functions again each day. Three texts had
+the seven questions of `measure/cases.tsv` about the memory, and three
+questions about the date and the known facts. Each row is Qwen3-0.6B with
+Q8_0 weights and the seeds 1 to 4 on 2026-12-29.
+
+| Text | Correct function | Answer with its facts |
+| --- | --- | --- |
+| All in the first message | 27 of 40 | 10 of 12 |
+| The date and the person in a second message, after the functions | 30 of 40 | 12 of 12 |
+| Also the text that tells when to save a fact | 38 of 40 | 12 of 12 |
+
+The app has the third text. With it, the model called the correct
+function for 27 of the 28 questions about the memory. With the first text
+it was 19 of 28. For the other 20 questions of `measure/cases.tsv` and the
+seed 1, the first text gave 18 correct functions and 11 of 14 answers. The
+third text gave 17 and 13.
+
 ## Weights of 8 bits
 
 A larger model needs smaller weights (#21222). A phone reads each weight of

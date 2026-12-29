@@ -16,7 +16,7 @@ pub const MOST_BYTES: i32 = 67108864;
 const NOT_READ: string = "The app cannot read the photo.";
 
 pub function pick(ctx: usize): boolean {
-  return documents.pick(ctx, "image/*", REQUEST);
+  return documents.pick(ctx, "image/*", "", REQUEST);
 }
 
 // Gives the result of the picker to the loop of the app.

@@ -1,3 +1,4 @@
+import "std/system";
 import "std/u64";
 import "./lib/gnu";
 import "./lib/diagnostic";
@@ -87,7 +88,7 @@ function parse_omp(name: string): u64 {
 }
 
 function available_count(): u64 {
-  let n = cpu_count();
+  let n = system.cpus();
   if (n <= 0) {
     return 1 as u64;
   }
