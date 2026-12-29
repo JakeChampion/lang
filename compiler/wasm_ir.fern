@@ -489,6 +489,7 @@ function san_bulk(san: boolean, copy: boolean, d: i32, v: i32, n: i32): string {
   o += "    local.get " + ds + "\n    local.get " + ns + "\n    call $__fern_san_wr_n\n";
   if (copy) {
     o += "    local.get " + vs + "\n    local.get " + ns + "\n    call $__fern_san_rd_n\n";
+    o += "    local.get " + ds + "\n    local.get " + vs + "\n    local.get " + ns + "\n    call $__fern_san_copy\n";
   }
   return o + "    local.get " + ds + "\n    local.get " + vs + "\n    local.get " + ns + "\n";
 }
@@ -5320,9 +5321,9 @@ function emit_ir_op(o: ir.Op, cx: WasmOpCtx): string {
   } else if (o.kind_tag == ir.K_ARR_MAKE) {
     parts = emit_wasm_arr_make(arrtmp, eltmp, f64tmp, i64tmp, o, parts);
   } else if (o.kind_tag == ir.K_ARR_GET) {
-    parts = emit_wasm_arr_get(arrtmp, bctmp, o, parts);
+    parts = emit_wasm_arr_get(arrtmp, bctmp, o, parts, cx.san);
   } else if (o.kind_tag == ir.K_ARR_SET) {
-    parts = emit_wasm_arr_set(arrtmp, bctmp, eltmp, f64tmp, i64tmp, o, parts);
+    parts = emit_wasm_arr_set(arrtmp, bctmp, eltmp, f64tmp, i64tmp, o, parts, cx.san);
   } else if (o.kind_tag == ir.K_ARR_LEN) {
     parts = parts.append("    i32.load\n");
   } else if (o.kind_tag == ir.K_STORAGE_BYTES) {
@@ -9547,6 +9548,9 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   o = o + "      (i64.store (local.get $p) (i64.const " + san_poison64() + "))\n";
   o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n";
   o += "      (br $sf))))\n";
+  o += "  (func $__fern_san_fresh (param $p i32) (param $n i32)\n";
+  o += "    (call $__fern_san_fill (local.get $p) (local.get $n))\n";
+  o += "    (call $__fern_san_mark (local.get $p) (local.get $n) (i32.const 1) (i32.const 16384)))\n";
   // A raw release of `$n` bytes: the bytes of the last word past the request
   // hold the poison from the allocation, so a byte that lost it was written
   // past the end of the block.
@@ -9560,8 +9564,7 @@ function san_redzone_funcs(h: WasmHeap, flc: string): string {
   // the block stays next to the link record that is before it.
   o += "    (call $__fern_san_cover (global.get $heap))\n    (call $__fern_san_cover (i32.add (global.get $heap) (i32.add (local.get $n) (i32.const 64))))\n";
   o += "    (local.set $p (call $__fern_alloc (local.get $n)))\n";
-  o += "    (call $__fern_san_fill (local.get $p) (local.get $n))\n";
-  o += "    (call $__fern_san_mark (local.get $p) (local.get $n) (i32.const 1) (i32.const 16384))\n";
+  o += "    (call $__fern_san_fresh (local.get $p) (local.get $n))\n";
   return o + "    (local.get $p))\n";
 }
 
@@ -9757,9 +9760,22 @@ function san_shadow_funcs(h: WasmHeap): string {
   o += "      (br $sm)))\n  )\n";
   // Each raw load and each raw store passes its address through a check first.
   let fresh = "(i32.add (i32.const 16384) " + byte + ")";
-  let unwritten = "      (if (i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + fresh + ") " + bit + ") (i32.const 0))) (then\n        (if (i64.eq (i64.load (i32.and (local.get $p) (i32.const -8))) (i64.const " + san_poison64() + ")) (then (call $__fern_san_unwritten)))))\n";
+  let holds = "(i32.and (i32.ne (local.get $d) (i32.const 0)) (i32.ne (i32.and (i32.load8_u " + fresh + ") " + bit + ") (i32.const 0)))";
+  let unwritten = "      (if " + holds + " (then\n        (if (i64.eq (i64.load (i32.and (local.get $p) (i32.const -8))) (i64.const " + san_poison64() + ")) (then (call $__fern_san_unwritten)))))\n";
   let written = "      (if (local.get $d) (then (i32.store8 " + fresh + " (i32.and (i32.load8_u " + fresh + ") (i32.xor " + bit + " (i32.const -1))))))\n";
   o = o + san_probe_wat("rd", "raf", h, slot, byte, bit, unwritten) + san_probe_wat("held", "raf", h, slot, byte, bit, "") + san_probe_wat("wr", "waf", h, slot, byte, bit, written);
+  // Before a copy of `$n` bytes from `$q` to `$p`, each whole word of the
+  // destination that gets a fresh word becomes fresh. A fresh word that lost the
+  // poison is written, so only a word that holds it counts.
+  o = o + "  (func $__fern_san_is_fresh (param $p i32) (result i32)\n    (local $d i32)\n    (if (i32.or (i32.lt_u (local.get $p) (i32.const " + util.i32_to_string(h.base) + ")) (i32.ge_u (local.get $p) (global.get $heap))) (then (return (i32.const 0))))\n";
+  o = o + "    (local.set $d (i32.load " + slot + "))\n    (if (result i32) (local.get $d) (then " + holds + ") (else (i32.const 0))))\n";
+  o += "  (func $__fern_san_copy (param $p i32) (param $q i32) (param $n i32)\n    (local $e i32)\n";
+  o += "    (local.set $e (i32.add (local.get $p) (local.get $n)))\n    (local.set $q (i32.sub (local.get $q) (local.get $p)))\n";
+  o += "    (local.set $p (i32.and (i32.add (local.get $p) (i32.const 7)) (i32.const -8)))\n";
+  o += "    (block $done (loop $next\n      (br_if $done (i32.gt_u (i32.add (local.get $p) (i32.const 8)) (local.get $e)))\n";
+  o = o + "      (if (i64.eq (i64.load (i32.add (local.get $p) (local.get $q))) (i64.const " + san_poison64() + ")) (then\n";
+  o += "        (if (call $__fern_san_is_fresh (i32.add (local.get $p) (local.get $q))) (then (call $__fern_san_mark (local.get $p) (i32.const 8) (i32.const 1) (i32.const 16384))))))\n";
+  o += "      (local.set $p (i32.add (local.get $p) (i32.const 8)))\n      (br $next))))\n";
   return o + san_range_wat("rd", "held") + san_range_wat("wr", "wr");
 }
 
@@ -11162,7 +11178,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(rc_runtime_helpers(heap.base, san));
   } else if (san) {
     parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
-    parts = parts.append("  (func $__fern_san_rd_n (param $p i32) (param $n i32))\n  (func $__fern_san_wr_n (param $p i32) (param $n i32))\n");
+    parts = parts.append("  (func $__fern_san_rd_n (param $p i32) (param $n i32))\n  (func $__fern_san_wr_n (param $p i32) (param $n i32))\n  (func $__fern_san_copy (param $p i32) (param $q i32) (param $n i32))\n");
   }
   if (need(needs, "@calls_set_args")) {
     parts = parts.append(set_args_func());
@@ -14234,7 +14250,7 @@ function emit_wasm_alloc_u8(caggs: Placed, ns: string, arrtmp: i32, eltmp: i32, 
   if (o.kind_tag != ir.K_ALLOC_UNINIT) {
     parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n    i32.const 0\n" + bytes + "    memory.fill\n");
   } else if (san) {
-    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n" + bytes + "    call $__fern_san_fill\n");
+    parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    i32.const 8\n    i32.add\n" + bytes + "    call $__fern_san_fresh\n");
   }
   parts = parts.append("    local.get " + util.i32_to_string(arrtmp) + "\n    end\n");
 
@@ -14285,7 +14301,7 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
   return parts;
 }
 
-function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[]): string[] {
+function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
   if (o.i32_imm == 2 || o.i32_imm == 3) {
     parts = parts.append(if (o.i32_imm == 3) { wasm_index_sign_trap(bctmp, "arr") } else { wasm_arr_index_trap(arrtmp, bctmp, "arr") });
@@ -14303,12 +14319,12 @@ function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[]): 
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
   }
   if (o.width == 64 && o.unsigned) {
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n    i64.load\n");
+    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_rd(san) + "    i64.load\n");
   } else if (o.width == 64) {
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n    f64.load\n");
+    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_rd(san) + "    f64.load\n");
   } else {
     let el = narrow_elem(o);
-    parts = parts.append(elem_offset(el.size) + "    " + el.load + "\n");
+    parts = parts.append(elem_offset(el.size) + san_rd(san) + "    " + el.load + "\n");
   }
 
   return parts;
@@ -14327,23 +14343,23 @@ function emit_wasm_str_index(arrtmp: i32, bctmp: i32, check: i32, parts: string[
   return parts;
 }
 
-function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[]): string[] {
+function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
   if (o.width == 64 && o.unsigned) {
     parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
+    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
   } else if (o.width == 64) {
     parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
-    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
+    parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
   } else {
     let el = narrow_elem(o);
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
     parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
-    parts = parts.append(elem_offset(el.size) + "    local.get " + util.i32_to_string(eltmp) + "\n    " + el.store + "\n");
+    parts = parts.append(elem_offset(el.size) + san_wr_top(san) + "    local.get " + util.i32_to_string(eltmp) + "\n    " + el.store + "\n");
   }
 
   return parts;
