@@ -54787,6 +54787,18 @@ function lit_float_tree(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
     return lit_float_tree(b.left, s) || lit_float_tree(b.right, s);
   }
+  return lit_float_leaf(e, s);
+}
+
+// lit_float_leaf is lit_float_tree for a part of a literal tree that is not
+// arithmetic, so a walk over the parts of a tree reads each part once.
+function lit_float_leaf(e: ast.Expr, s: Scope): boolean {
+  if let ast.ExprBinary(_) = e {
+    return false;
+  }
+  if let ast.ExprUnary(_) = e {
+    return false;
+  }
   return float_literal_tree(e) || float_read_side(e, s) || lit_call_float(e, s);
 }
 
@@ -55245,7 +55257,7 @@ function lit_lambda_literal_result(lm: ast.ExprLambda, s: Scope, st: LitInfer): 
   st = lit_new(st, lit_lambda_site(lm));
   let float = false;
   for v in lit_returned_values(lm.body, []) {
-    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_tree(x, s));
+    float = float || value_leaf_any(v, (x: ast.Expr) => lit_float_leaf(x, s));
     st = lit_call_literals(v, s, st, k);
   }
   if (float) {
@@ -63428,7 +63440,7 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
       }
       let k = sst.parent.len();
       let nst = lit_new(sst, lit_var_site(v));
-      if (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_tree(x, s))) {
+      if (lit_float_group(nst, ids) || value_leaf_any(v.init, (x: ast.Expr) => lit_float_leaf(x, s))) {
         nst = LitInfer { ...nst, width: nst.width.with(k, LIT_FLOAT_LITERAL_WIDTH) };
       }
       nst = lit_call_literals(v.init, s, nst, k);

@@ -142,6 +142,46 @@ func TestSelfHostOptionalResultsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a chain of N `&&` tests must grow with N, not with the
+// square of N. The false edge of each test goes through N blocks that only
+// jump.
+func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
+	program := func(tests int) string {
+		var b strings.Builder
+		for j := range 2 {
+			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): boolean {\n  return a != -1", j)
+			for i := range tests {
+				fmt.Fprintf(&b, " && a != %d", i)
+			}
+			b.WriteString(";\n}\n")
+		}
+		b.WriteString("function main(): i32 { return if (f0(3) && f1(3)) { 1 } else { 0 }; }\n")
+		return b.String()
+	}
+	const tests = 1000
+	short, long := compileGrowth(t, program, tests)
+	if long > 8*short {
+		t.Errorf("%d tests take %v and %d tests take %v: the time grows faster than the count", tests, short, 4*tests, long)
+	}
+}
+
+// The time to compile a function that matches N results of a call must grow
+// with N, not with the square of N. The call is not inlined, so each match
+// gets blocks for the variants of its result, and a block that joins them.
+func TestSelfHostMatchedResultsCompileInLinearTime(t *testing.T) {
+	program := func(matches int) string {
+		return "@noinline\nfunction g(k: i32): Option[string] { return if (k > 0) { Some(\"a\") } else { None }; }\n" +
+			"function main(): i32 {\n  let t = 0;\n" +
+			strings.Repeat("  match (g(t)) { Some(s) => { t = t ^ s.len(); }, None => { t = t + 1; } }\n", matches) +
+			"  return t & 1;\n}\n"
+	}
+	const matches = 1000
+	short, long := compileGrowth(t, program, matches)
+	if long > 8*short {
+		t.Errorf("%d matches take %v and %d matches take %v: the time grows faster than the count", matches, short, 4*matches, long)
+	}
+}
+
 // The time to compile a function that changes one array N times must grow with
 // N, not with the square of N. Each change reads the result of the one before.
 func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {

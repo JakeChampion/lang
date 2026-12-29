@@ -156,9 +156,51 @@ function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
   return Work { ...w, pending: pending };
 }
 
-// Takes the edges from the blocks of `chosen` out of the counts. The result has
-// the first position of the list that can have a block with no edge left.
-function released(l: Loops, root: i32, chosen: i32, floor: i32, own w: Work): (Work, i32) {
+// The positions in the list of the blocks that no edge waits for, the least
+// first (`heap_pushed`).
+function ready_positions(list: i32[], w: Work): i32[] {
+  let heap: i32[] = [];
+  for i in 0..list.len() {
+    if (w.rep[list[i]] == list[i] && w.pending[list[i]] == 0) {
+      heap = heap.append(i);
+    }
+  }
+  return heap;
+}
+
+function heap_pushed(own heap: i32[], v: i32): i32[] {
+  let i = heap.len();
+  heap = heap.append(v);
+  while (i > 0 && heap[(i - 1) / 2] > v) {
+    heap = heap.with(i, heap[(i - 1) / 2]);
+    i = (i - 1) / 2;
+  }
+  return heap.with(i, v);
+}
+
+function heap_popped(own heap: i32[]): i32[] {
+  let n = heap.len() - 1;
+  let v = heap[n];
+  heap = heap.truncate(n);
+  if (n == 0) {
+    return heap;
+  }
+  let i = 0;
+  while (2 * i + 1 < n) {
+    let l = 2 * i + 1;
+    let c = if (l + 1 < n && heap[l + 1] < heap[l]) { l + 1 } else { l };
+    if (heap[c] >= v) {
+      break;
+    }
+    heap = heap.with(i, heap[c]);
+    i = c;
+  }
+  return heap.with(i, v);
+}
+
+// Takes the edges from the blocks of `chosen` out of the counts. The heap gets
+// the position of each block with no edge left.
+function released(l: Loops, root: i32, chosen: i32, own heap: i32[], own w: Work): (Work, i32[]) {
   let pending = w.pending;
   let x = w.first[chosen];
   while (x >= 0) {
@@ -166,29 +208,31 @@ function released(l: Loops, root: i32, chosen: i32, floor: i32, own w: Work): (W
       if (w.owner[y] == root && y != root && w.rep[y] != chosen) {
         let r = w.rep[y];
         pending = pending.with(r, pending[r] - 1);
-        if (pending[r] == 0 && w.index[r] < floor) {
-          floor = w.index[r];
+        if (pending[r] == 0) {
+          heap = heap_pushed(heap, w.index[r]);
         }
       }
     }
     x = w.next[x];
   }
-  return (Work { ...w, pending: pending }, floor);
+  return (Work { ...w, pending: pending }, heap);
 }
 
-function next_ready(l: Loops, list: i32[], root: i32, w: Work, floor: i32, previous: i32): (i32, i32) {
+// A block that `previous` jumps to stays in the heap when it is taken first.
+function next_ready(l: Loops, list: i32[], root: i32, w: Work, own heap: i32[], previous: i32): (i32, i32[]) {
   for y in l.succ[previous] {
     if (w.owner[y] == root && !w.done[w.rep[y]] && w.pending[w.rep[y]] == 0) {
-      return (w.rep[y], floor);
+      return (w.rep[y], heap);
     }
   }
-  for i in floor..list.len() {
-    let x = list[i];
-    if (!w.done[x] && w.rep[x] == x && w.pending[x] == 0) {
-      return (x, i);
+  while (heap.len() > 0) {
+    let x = list[heap[0]];
+    heap = heap_popped(heap);
+    if (!w.done[x]) {
+      return (x, heap);
     }
   }
-  return (-1, list.len());
+  return (-1, heap);
 }
 
 function complete(list: i32[], w: Work): boolean {
@@ -205,16 +249,16 @@ function complete(list: i32[], w: Work): boolean {
 function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) {
   w = with_pending(l, list, root, represented(l, list, root, claimed(w, list, root)));
   let parts: i32[] = [];
-  let floor = 0;
+  let heap = ready_positions(list, w);
   let chosen = root;
   while (chosen >= 0) {
     w = Work { ...w, done: w.done.with(chosen, true) };
     parts = parts.append(chosen);
-    let (freed, lowest) = released(l, root, chosen, floor, w);
+    let (freed, grown) = released(l, root, chosen, heap, w);
     w = freed;
-    let (next, from) = next_ready(l, list, root, w, lowest, chosen);
+    let (next, left) = next_ready(l, list, root, w, grown, chosen);
     chosen = next;
-    floor = from;
+    heap = left;
   }
   if (!complete(list, w)) {
     return ([], w);
