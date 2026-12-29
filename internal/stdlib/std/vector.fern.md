@@ -52,12 +52,12 @@ The table has microseconds for one mask: the least time of 200 masks on one x86-
 | The fill of a circle with a radius of 290 pixels | 29 | 32 | 342 |
 | The fill of a circle with a radius of 10.5 pixels | 1.4 | 1.1 | 1.6 |
 | The fill of 200 lines that cross, in 600 by 600 pixels | 238 | 2626 | 534 |
-| The stroke of the large circle, 4 pixels, round | 71 | 64 | |
-| The stroke of the small circle, 1.5 pixels | 6.5 | 3.4 | |
-| The stroke of the 200 lines, 2 pixels | 490 | 7323 | |
-| The stroke of the large circle, 3 pixels, with dashes | 85 | 115 | |
+| The stroke of the large circle, 4 pixels, round | 58 | 64 | |
+| The stroke of the small circle, 1.5 pixels | 4.8 | 3.4 | |
+| The stroke of the 200 lines, 2 pixels | 474 | 7157 | |
+| The stroke of the large circle, 3 pixels, with dashes | 78 | 113 | |
 
-The module is the fastest for the rectangle, for the large circle, for the lines that cross and for the dashes. zeno is faster for the small circle and for the round strokes. It needs 84% of the time of the module for the small circle, and one half for the stroke of that circle. #21515 has the profile and the next steps.
+The module is the fastest for all the masks but the fill and the stroke of the small circle. zeno needs 84% of the time of the module for the fill, and 70% for the stroke. #21515 has the profile and the next steps.
 
 ## Executable example
 
@@ -1420,7 +1420,11 @@ pub function fill(p: Path, rule: Rule, within: Region): Mask {
 
 A *nib* has the numbers of one stroke: the transform without its translation, the inverse of that, and one half of the width of the pen. A direction is a vector of length 1 in the coordinates of the path. The pen is a circle there, so a transform that is not uniform gives a pen that is an ellipse in pixels.
 
-A stroke is the sum of pieces: a piece for each line, a piece for each corner on its outer side, and a piece for each cap. Each piece goes around its points in one direction, so `NonZero` gives the pixels that one piece or more covers. Two pieces that touch have one edge in the two directions, and the two edges add nothing. Thus `band` and `corner` do not add an edge between two pieces, and the edges are the outline of the stroke. An arc is cubic curves, and `nib.arc` is the largest angle of one curve that stays within 1/32 of a pixel of the circle.
+A stroke is the sum of pieces: a piece for each line, a piece for each corner on its outer side, and a piece for each cap. Each piece goes around its points in one direction, so `NonZero` gives the pixels that one piece or more covers. Two pieces that touch have one edge in the two directions, and the two edges add nothing. Thus `band` and `corner` do not add an edge between two pieces, and the edges are the outline of the stroke.
+
+Some corners come to a point. The sides of the two lines then go to that point, and the corner has no piece. Almost all the corners in a curve are of this type. Thus a line of a curve has only two edges.
+
+An arc is cubic curves, and `nib.arc` is the largest angle of one curve that stays within 1/32 of a pixel of the circle.
 
 ```fern
 <<the pieces of a stroke>>=
@@ -1527,9 +1531,14 @@ const OPEN: f64 = 0.0;
 // corners of the rectangle.
 const FLUSH: f64 = 2.0;
 
+// An end of a line at a corner that comes to a point. The sides of the two
+// lines meet on the left and on the right, so the corner has no piece.
+const POINTED: f64 = 3.0;
+
 // A line of a stroke from `a` to `b`, with the direction `u` and the length
 // `len` in the coordinates of the path. `side_a` tells the end at `a`:
-// `OPEN`, `FLUSH`, or the side of a corner. For 1, the sides of the corner
+// `OPEN`, `FLUSH`, `POINTED`, or the side of a corner. The sides of a
+// `POINTED` corner meet at `a` plus `in_a` and at `a` minus `in_a`. For 1, the sides of the corner
 // meet on the left of the line, at `a` plus `in_a`. For -1 they meet on the
 // right. `side_b` and `in_b` are the same for `b`.
 struct Seg { a: Point, b: Point, u: Point, len: f64, in_a: Point, side_a: f64, in_b: Point, side_b: f64 }
@@ -1539,10 +1548,10 @@ struct Seg { a: Point, b: Point, u: Point, len: f64, in_a: Point, side_a: f64, i
 // where the sides of the corner meet.
 function band(own edges: f64[], n: Nib, s: Seg): f64[] {
   let o = to_pixels(n, across(n, s.u));
-  let left_a = plus(s.a, if (s.side_a == 1.0) { s.in_a } else { o });
-  let right_a = if (s.side_a == -1.0) { plus(s.a, s.in_a) } else { minus(s.a, o) };
-  let left_b = plus(s.b, if (s.side_b == 1.0) { s.in_b } else { o });
-  let right_b = if (s.side_b == -1.0) { plus(s.b, s.in_b) } else { minus(s.b, o) };
+  let left_a = plus(s.a, if (s.side_a == 1.0 || s.side_a == POINTED) { s.in_a } else { o });
+  let right_a = if (s.side_a == -1.0) { plus(s.a, s.in_a) } else { minus(s.a, if (s.side_a == POINTED) { s.in_a } else { o }) };
+  let left_b = plus(s.b, if (s.side_b == 1.0 || s.side_b == POINTED) { s.in_b } else { o });
+  let right_b = if (s.side_b == -1.0) { plus(s.b, s.in_b) } else { minus(s.b, if (s.side_b == POINTED) { s.in_b } else { o }) };
   edges = side(side(edges, n, left_a, left_b), n, right_b, right_a);
   if (s.side_b == OPEN) {
     edges = side(edges, n, left_b, right_b);
@@ -1556,11 +1565,24 @@ function plain(n: Nib, a: Point, b: Point, u: Point): Seg {
   return Seg { a: a, b: b, u: u, len: measure(n, minus(b, a)), in_a: a, side_a: OPEN, in_b: a, side_b: OPEN };
 }
 
+// True when the outer side of a corner comes to a point. `dot` is the cosine
+// of the angle between the two lines. A round corner has a point when the
+// point is within 1/64 of a pixel of the arc.
+@inline
+function pointed(n: Nib, dot: f64, round: boolean): boolean {
+  let shape = join_number(n.join);
+  if (round || shape == 1) {
+    return n.radius * (1.0 - dot) <= 0.0625;
+  }
+  return shape == 0 && dot >= n.miter;
+}
+
 // The point where the inner sides of the corner between the lines `s` and
 // `t` meet, from the corner, and the side of the lines where it is. The
 // side is `FLUSH` for two lines of one direction. It is `OPEN` when one of
-// the lines is too short for the sides to meet there.
-function inner(n: Nib, s: Seg, t: Seg): (Point, f64) {
+// the lines is too short for the sides to meet there. For a corner that is
+// `POINTED`, the point is the one on the left. `round` is as in `join`.
+function inner(n: Nib, s: Seg, t: Seg, round: boolean): (Point, f64) {
   let cross = s.u.x * t.u.y - s.u.y * t.u.x;
   let dot = s.u.x * t.u.x + s.u.y * t.u.y;
   if (cross == 0.0) {
@@ -1569,8 +1591,11 @@ function inner(n: Nib, s: Seg, t: Seg): (Point, f64) {
   if (!(1.0 + dot > 0.0) || n.half * cross.abs() / (1.0 + dot) > 0.5 * lesser(s.len, t.len)) {
     return (s.b, OPEN);
   }
-  let turn = if (cross > 0.0) { 1.0 } else { -1.0 };
   let (n1, n2) = (across(n, s.u), across(n, t.u));
+  if (pointed(n, dot, round)) {
+    return (to_pixels(n, Point { x: (n1.x + n2.x) / (1.0 + dot), y: (n1.y + n2.y) / (1.0 + dot) }), POINTED);
+  }
+  let turn = if (cross > 0.0) { 1.0 } else { -1.0 };
   return (to_pixels(n, Point { x: turn * (n1.x + n2.x) / (1.0 + dot), y: turn * (n1.y + n2.y) / (1.0 + dot) }), turn);
 }
 
@@ -1621,12 +1646,8 @@ function corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point, dot:
   return if (whole) { side(edges, n, q, v) } else { edges };
 }
 
-// Adds the outer side of a round corner: an arc, or a point when the
-// point is within 1/64 of a pixel of the arc.
+// Adds the outer side of a round corner, which is an arc.
 function round_corner(own edges: f64[], n: Nib, v: Point, from: Point, to: Point, cross: f64, dot: f64, whole: boolean): f64[] {
-  if (n.radius * (1.0 - dot) <= 0.0625) {
-    return corner(edges, n, v, from, to, dot, true, whole);
-  }
   if (whole) {
     edges = side(edges, n, v, plus(v, to_pixels(n, from)));
   }
@@ -1647,11 +1668,11 @@ function join(own edges: f64[], n: Nib, v: Point, u1: Point, u2: Point, round: b
   let (n1, n2) = (across(n, u1), across(n, u2));
   let from = if (cross > 0.0) { Point { x: 0.0 - n2.x, y: 0.0 - n2.y } } else { n1 };
   let to = if (cross > 0.0) { Point { x: 0.0 - n1.x, y: 0.0 - n1.y } } else { n2 };
-  let shape = join_number(n.join);
-  if (round || shape == 1) {
+  let point = pointed(n, dot, round);
+  if (!point && (round || join_number(n.join) == 1)) {
     return round_corner(edges, n, v, from, to, cross, dot, whole);
   }
-  return corner(edges, n, v, from, to, dot, shape == 0 && dot >= n.miter, whole);
+  return corner(edges, n, v, from, to, dot, point, whole);
 }
 
 @inline
@@ -1906,8 +1927,10 @@ function closed(own edges: f64[], n: Nib, c: Chain): (f64[], Chain) {
   if (!c.has || !c.waits) {
     return (finished(edges, n, c), chain_at(n, c.start));
   }
-  let (v, turn) = inner(n, c.pend, c.head);
-  edges = join(edges, n, c.start, c.pend.u, c.head.u, false, turn == OPEN);
+  let (v, turn) = inner(n, c.pend, c.head, false);
+  if (turn != POINTED) {
+    edges = join(edges, n, c.start, c.pend.u, c.head.u, false, turn == OPEN);
+  }
   edges = band(edges, n, Seg { ...c.pend, in_b: v, side_b: turn });
   return (band(edges, n, Seg { ...c.head, in_a: v, side_a: turn }), chain_at(n, c.start));
 }
@@ -1915,10 +1938,12 @@ function closed(own edges: f64[], n: Nib, c: Chain): (f64[], Chain) {
 // Adds the corner between the last line of the run `c` and the line `s`,
 // and the piece of that last line when it does not wait.
 function cornered(own edges: f64[], n: Nib, c: Chain, s: Seg, smooth: boolean): (f64[], Chain) {
-  let (v, turn) = inner(n, c.pend, s);
+  let (v, turn) = inner(n, c.pend, s, smooth);
   let done = Seg { ...c.pend, in_b: v, side_b: turn };
   let next = Chain { ...c, at: s.b, lines: true, pend: Seg { ...s, in_a: v, side_a: turn }, has: true, lead: false };
-  edges = join(edges, n, c.at, c.pend.u, s.u, smooth, turn == OPEN);
+  if (turn != POINTED) {
+    edges = join(edges, n, c.at, c.pend.u, s.u, smooth, turn == OPEN);
+  }
   if (c.lead) {
     return (edges, Chain { ...next, head: done, waits: true });
   }

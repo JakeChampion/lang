@@ -684,7 +684,7 @@ function test_edge_limits(): test.TestOutcome {
   let (solid, few) = limited(line, short, 36);
   let (none, wasted) = limited(line, short, 3);
   let (capped, caps) = limited(line, round, 64);
-  let (corners, most) = limited(bent, vector.pen(2.0), 8);
+  let (corners, most) = limited(bent, vector.pen(2.0), 5);
   return all_of([
     // Eight dashes with four edges each.
     test.assert_eq(unlike(all, ink(line, short), 0) + " " + count.to_string(), " 32"),
@@ -698,7 +698,7 @@ function test_edge_limits(): test.TestOutcome {
     test.assert_eq(unlike(capped, ink(line, pen_of(2.0, vector.RoundCap, vector.Miter)), 0), ""),
     test.assert_eq(caps > 64 && caps < 128, true),
     // The pen stops after the piece that goes over the limit.
-    test.assert_eq(corners.coverage.len().to_string() + " " + most.to_string(), "0 9"),
+    test.assert_eq(corners.coverage.len().to_string() + " " + most.to_string(), "0 6"),
     test.assert_eq(limited(line, short, 0).0.coverage.len() + limited(line, short, -5).0.coverage.len(), 0),
   ]);
 }
