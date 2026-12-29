@@ -320,3 +320,23 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
 	return short, long
 }
+
+// The time to compile a function with N conditional writes to one array must
+// grow with N. The proof of each access finds the array of the length test
+// through each join before it, and a walk of each path doubles at each join.
+func TestSelfHostConditionalArrayWritesCompileInLinearTime(t *testing.T) {
+	program := func(writes int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction f(own w: i32[], n: i32): i32 {\n  if (w.len() < 64) { return 0; }\n")
+		for i := range writes {
+			fmt.Fprintf(&b, "  if (n > %d) { w = w.with(%d, n); }\n", i, i%64)
+		}
+		b.WriteString("  return w[3];\n}\nfunction main(): i32 { return f(__alloc_i32(64), args().len()) % 7; }\n")
+		return b.String()
+	}
+	const writes = 250
+	short, long := compileGrowth(t, program, writes)
+	if long > 8*short {
+		t.Errorf("%d writes take %v and %d writes take %v: the time grows faster than the count", writes, short, 4*writes, long)
+	}
+}
