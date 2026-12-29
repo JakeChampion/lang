@@ -3640,6 +3640,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k == ssa.ST_AT) {
     s = san_write(s, a, "", 0, ins.imm as i64);
   }
+  if (k == ssa.ST_AT && ssa_fhome(reg_of, ins.args[1]) != "") {
+    return ssa_ldst(s, false, ssa_fhome(reg_of, ins.args[1]), a, ins.imm);
+  }
   let b = ssa_src(reg_of, ins.args[1], "x5");
   if (k == ssa.ST_AT && imm.is_imm[ins.args[1]]) {
     // The one immediate that a store takes is zero (ssa.imm_operands).
@@ -4385,6 +4388,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ins.str == "arr_push_owned_i64" && ins.args.len() == 3) {
     return ssa_push_pair(ins, reg_of, lp + "apair" + util.i32_to_string(ins.result), saves, s);
   }
+  if (ssa.push_room(ins)) {
+    return ssa_push_room(ins, reg_of, lp + "aroom" + util.i32_to_string(ins.result), saves, s);
+  }
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
@@ -4412,6 +4418,33 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
     s = lc_rt_uncount(s, "__fern_lc_alloc_bytes", "__fern_lc_alloc_count");
   }
   return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+}
+
+// The room for more words (ssa.push_room). The fast path changes only x2 and
+// x3.
+function ssa_push_room(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  s = s.need("arr_push_room");
+  let n = ins.imm >> 4;
+  let sn = asmcore.lab_new(s, l + "s");
+  let on = asmcore.lab_new(sn.state, l + "o");
+  let en = asmcore.lab_new(on.state, l + "e");
+  s = en.state;
+  let a = "x0";
+  if (!s.rc_free_debug && ssa_in_x(reg_of, ins.args[0]) && push_keeps(reg_of[ins.args[0]])) {
+    a = ssa_reg(reg_of[ins.args[0]]);
+  } else {
+    s = ssa_load_abi_args(reg_of, ins.args, 1, s);
+  }
+  if (!s.rc_free_debug) {
+    s = ssa_unscaled(ssa_ldst0(s, true, "x2", a), true, "x3", a, -16);
+    s = ssa_cmp_rr(ssa_addsub_imm(s, false, "x2", "x2", n), "x2", "x3");
+    s = push_count_test(a, (ins.imm & 1) == 1, sn.lab, on.lab, ssa_bcond(s, CC_GT, sn.lab)).lab_def(on.lab);
+    s = ssa_b(ssa_store(reg_of, ins.result, a, s), en.lab).lab_def(sn.lab);
+  }
+  s = if (a == "x0") { s } else { ssa_load_abi_args(reg_of, ins.args, 1, s) };
+  s = ssa_bl_saving(s.write("    mov w1, #" + util.i32_to_string(n) + "\n"), "__fern_arr_push_room", saves);
+  s = ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
+  return asmcore.ssa_x0_forget(s.lab_def(en.lab));
 }
 
 // Append two words to a unique array, keeping the ordinary growth path.
@@ -10018,6 +10051,9 @@ function emit_packed_arrays(s: asmcore.EmitState): asmcore.EmitState {
     s = s.write("__fern_arr_push_pair:\n" + rt_frame(s) + "    mov x29, sp\n    str x2, [sp, #-16]!\n");
     s = s.write("    bl __fern_arr_push_owned\n    ldr x1, [sp], #16\n" + rt_unframe(s) + "    b __fern_arr_push_owned\n");
   }
+  if (s.has_need("arr_push_room")) {
+    s = emit_arr_push_room(s);
+  }
   if (s.has_need("arr_pushn_u8")) {
     s = emit_arr_pushn_u8(s);
   }
@@ -10117,6 +10153,18 @@ function emit_arr_push_packed(s: asmcore.EmitState, sfx: string, shift: i32, own
 }
 
 // The store of `v` to element `i` of the box at `b`, with `t` for the address.
+// The array at x0 with room for w1 words more: the slow path of
+// `ssa.push_room`. It appends zeros until the array has that room, and then
+// puts the length back. The first append makes the array one that no other
+// value holds.
+function emit_arr_push_room(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_arr_push_room:\n");
+  s = s.write(rt_frame(s) + "    mov x29, sp\n    stp x19, x20, [sp, #-16]!\n    ldr x19, [x0]\n    add x20, x19, w1, uxtw\n");
+  s = s.write(".Larr_push_room_loop:\n");
+  s = s.write("    mov x1, xzr\n    bl __fern_arr_push_owned\n    ldur x1, [x0, #-16]\n    cmp x1, x20\n    b.lt .Larr_push_room_loop\n    str x19, [x0]\n");
+  return s.write("    ldp x19, x20, [sp], #16\n" + rt_unframe(s) + "    ret\n");
+}
+
 // The append of the w2 bytes packed in w1, low byte first, to the byte array
 // at x0: the slow path of a fused append (ssa.fused_push).
 function emit_arr_pushn_u8(s: asmcore.EmitState): asmcore.EmitState {
