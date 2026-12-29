@@ -18,7 +18,7 @@ uses no WebView.
 | The pictures | `std/png` and `std/jpeg` |
 | The objects, the pages and the outline of a PDF file | `std/pdf/read` |
 | The picture of a page of a PDF file | `std/pdf/render` |
-| The text of a page of a PDF file, for a voice | `std/pdf/text` |
+| The text of a page of a PDF file, for a voice and for a search | `std/pdf/text` |
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -99,6 +99,23 @@ the page in the file.
 - A touch of a link goes to its page, and the back key comes back. A
   browser shows a link to a web page.
 
+`Find` in the bar shows the bar of a search and the keyboard of the
+system. Type a text, and touch the search key of the keyboard. The app
+goes to the first page with that text, from the open page. Each place of
+the text on the page has a colour over it.
+
+`>` goes to the next page
+with the text, and `<` goes to the page before with it. The line below
+the page tells when no more pages have the text. The pages that you turn
+to show the places of the text also. `Done` and the back key close the
+search. The keys of a hardware keyboard type in the field also, and the
+Enter key starts the search.
+
+- A letter of ASCII is equal to its other case. Each other character
+  must be the same.
+- The end of a line is equal to a space. A word that a line breaks with
+  a hyphen is two words.
+
 The voice reads the text of each page, and it goes over a page with no
 text. The lines of the passage that the voice reads have a colour over
 them. An accessibility service reads the same text, and each passage
@@ -106,7 +123,8 @@ has the rectangle of its lines that show. A page of a PDF file has its
 own colours in the dark theme.
 
 A worker process makes the picture and the text of each page, so a page
-with much work does not stop the app. The app waits 250 milliseconds for
+with much work does not stop the app. The same worker looks for the
+page of a search. The app waits 250 milliseconds for
 the worker. After that time it shows a white page of the correct size,
 and the picture comes when the worker gives it. A turn to a different
 page stops the work on the page before. The voice waits for the text of
@@ -122,7 +140,7 @@ the widths of the 14 standard fonts of PDF.
 | File | Contents |
 |---|---|
 | `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
-| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It keeps the place on the page. |
+| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It looks for the page of a search also. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
@@ -161,7 +179,14 @@ reader has a service of `std/worker`. The worker holds the file, and the
 fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
 For each page, the reader sends the page and the size of the column. The
 worker gives the pixels of the picture, and then the passages of the
-text with the rectangle of each of their lines.
+text with the rectangle of each of their lines. The rectangles of the
+places of the query come last.
+
+`searched` gives the reader a query and a direction. The worker reads
+the text of each page from the first page of the search. It gives
+the number of the first page with the query. The parts of that page
+follow. `found` gives the rectangles of the places that show, and
+`missed` tells that the search found no page.
 
 `spares` has the fonts for the text of a font with no font program in
 the file. `doc.open` makes them from the fonts of a book.
@@ -207,7 +232,7 @@ documentation of `std/epub/page` has the time of each step.
 - The `unicode-range` of a font of a book, and a font with more than
   one weight in one file.
 - The patterns for hyphens of languages other than English.
-- A search of the text, bookmarks, and a selection of text.
+- A search of the text of a book. Bookmarks, and a selection of text.
 - A choice of the theme. The app follows the theme of the system.
 - GIF, WebP and SVG pictures.
 - Text from the top to the bottom, and the layout of fixed pages.

@@ -300,6 +300,42 @@ pub function (own d: Reading) moved(left: i32, top: i32): Reading {
   };
 }
 
+// True for a document that the app can search: a PDF file.
+pub function (d: Reading) searches(): boolean {
+  return match (d) {
+    Epub(_) => false,
+    Pdf(_) => true,
+  };
+}
+
+// The document with the query `query`, at the first page whose text
+// has it. A `step` of 0 starts at the open page, and 1 starts at the
+// next page. A `step` of -1 starts at the page before and goes to the
+// start. Each page then shows the places of the query. A query of
+// spaces is no query. A book stays as it is.
+pub function (own d: Reading) searched(query: string, step: i32): Reading {
+  return match (d) {
+    Epub(r) => Epub(r),
+    Pdf(r) => Pdf(r.searched(query, step)),
+  };
+}
+
+// True when the last search found no page.
+pub function (d: Reading) missed(): boolean {
+  return match (d) {
+    Epub(_) => false,
+    Pdf(r) => r.missed,
+  };
+}
+
+// True while a search looks for a page.
+pub function (d: Reading) seeks(): boolean {
+  return match (d) {
+    Epub(_) => false,
+    Pdf(r) => r.seek != 0,
+  };
+}
+
 // True for a page that is wider than the column.
 pub function (d: Reading) wide(): boolean {
   return match (d) {
@@ -343,7 +379,7 @@ const OVER: i32 = 112;
 // of `mark` has the colour of the mark. The colour is behind the text of
 // a book, and over the lines of a page of a PDF file. The paper of a PDF
 // file is not the paper of the theme, so its mark has the colour of the
-// day.
+// day. The places of the query of a PDF file have the same colour.
 pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark): paint.Painter {
   match (d) {
     Epub(r) => {
@@ -357,7 +393,7 @@ pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32
     Pdf(r) => {
       r.draw(f, x, y);
       let over = draw.with_alpha(paint.day().mark, OVER);
-      for l in r.lines_of(mark.passage) {
+      for l in r.lines_of(mark.passage).concat(r.found()) {
         f.fill(x + l.x, y + l.y, l.width, l.height, over);
       }
       return painter;

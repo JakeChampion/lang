@@ -11,6 +11,7 @@ import "std/number_parse";
 import "std/option";
 import "std/result";
 import "std/string";
+import "std/utf8";
 import "./book";
 import "./doc";
 import "./paint";
@@ -20,7 +21,10 @@ import "./paint";
 // one time for each book. `keep` gets the bytes of such a book that the
 // app opened. `browse` shows a link in a different app. `access` gives
 // the items of the screen to an accessibility service. `say` reads a text
-// aloud, and `hush` stops the voice. `night` tells
+// aloud, and `hush` stops the voice. `show_keyboard` shows the keyboard
+// of the system for a field with the text that it gets, and
+// `hide_keyboard` hides that keyboard. `set_field` gives that field a
+// new text. `night` tells
 // that the system uses the dark theme. `load` gives the text that `save`
 // got last, or "". `patience` is the time in milliseconds that the app
 // waits for the picture of a page of a PDF file. After that time the app
@@ -36,6 +40,9 @@ pub struct Device {
   access: (android.AccessItem[]) => void,
   say: (string) => void,
   hush: () => void,
+  show_keyboard: (string) => void,
+  hide_keyboard: () => void,
+  set_field: (string) => void,
   night: () => boolean,
   load: () => string,
   save: (string) => void,
@@ -72,6 +79,10 @@ const SLOP: i32 = 16;
 // and the keys of a keyboard that turn a page.
 const KEY_BACK: i32 = 4;
 
+const KEY_ENTER: i32 = 66;
+
+const KEY_DEL: i32 = 67;
+
 const KEY_VOLUME_UP: i32 = 24;
 
 const KEY_VOLUME_DOWN: i32 = 25;
@@ -90,11 +101,13 @@ const KEY_PAGE_DOWN: i32 = 93;
 // corner of the page at that time, and whether it moved more than `SLOP`.
 struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean }
 
-// The parts of the screen that show above the page.
+// The parts of the screen that show above the page. `Find` is the bar
+// of a search.
 @derive(cmp.Eq)
 pub enum Layer {
   Page,
   Bar,
+  Find,
   Contents,
 }
 
@@ -135,6 +148,8 @@ pub struct App {
   // Why the app shows no book, or "".
   problem: string,
   layer: Layer,
+  // The text of the field of the search.
+  query: string,
   // The first row of pixels of the table of contents that shows.
   scroll: i32,
   finger: Finger,
@@ -172,6 +187,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     empty: 0,
     problem: "",
     layer: Page,
+    query: "",
     scroll: 0,
     finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, corner: (0, 0), moved: false },
     asked: false,
@@ -295,7 +311,7 @@ function opened(own a: App, m: doc.Room, bytes: u8[]): App {
       }
       let at = saved_mark(a.dev.load(), r.id());
       let placed = if let Some(mark) = at { r.at_mark(mark) } else { r };
-      return App { ...a, reader: Some(placed), trail: [], problem: "", layer: Page, scroll: 0 };
+      return App { ...a, reader: Some(placed), trail: [], problem: "", layer: Page, query: "", scroll: 0 };
     },
     Err(why) => {
       return App { ...a, reader: None, trail: [], problem: "The app cannot open this book: " + why + ".", layer: Page };
@@ -436,20 +452,69 @@ function zoomed(own a: App, larger: boolean): App {
   return ask(a);
 }
 
-// The buttons of the bar from the right edge of the window: each has its
-// label and its left edge. A button is `BAR` wide, and `Contents` is two
-// times as wide. The last button starts and stops the voice. It shows
-// only when the device has a voice.
-function (a: App) buttons(w: i32): (string, i32)[] {
-  let size = a.dp(BAR);
-  let right = w - a.right;
-  let voice = if (a.aloud >= 0) { "Stop" } else { "Read" };
-  return [("Contents", right - size * 2), ("A+", right - size * 3), ("A-", right - size * 4), (voice, right - size * 5)];
+// A button of the bar: the id of its item, its label, and its left edge
+// and its width in pixels.
+struct Button { id: i32, label: string, x: i32, width: i32 }
+
+// `bs` with one more button of `width` pixels at its left.
+function with_button(own bs: Button[], right: i32, id: i32, label: string, width: i32): Button[] {
+  let x = if (bs.len() == 0) { right - width } else { bs[bs.len() - 1].x - width };
+  return bs.append(Button { id: id, label: label, x: x, width: width });
 }
 
-// The count of the buttons of the bar that show.
-function (a: App) shown_buttons(): i32 {
-  return if (a.speaks) { 4 } else { 3 };
+// True for a document that the app can search.
+function (a: App) searches(): boolean {
+  if let Some(r) = a.reader {
+    return r.searches();
+  }
+  return false;
+}
+
+// The buttons of the bar from the right edge of the window. A button is
+// `BAR` wide, and `Contents` is two times as wide. The button of the
+// voice starts and stops the voice. It shows only when the device has a
+// voice. `Find` shows only for a document that the app can search.
+function (a: App) buttons(w: i32): Button[] {
+  let size = a.dp(BAR);
+  let right = w - a.right;
+  let out = with_button(with_button(with_button([], right, ITEM_CONTENTS, "Contents", size * 2), right, ITEM_LARGER, "A+", size), right, ITEM_SMALLER, "A-", size);
+  if (a.speaks) {
+    out = with_button(out, right, ITEM_VOICE, if (a.aloud >= 0) { "Stop" } else { "Read" }, size);
+  }
+  return if (a.searches()) { with_button(out, right, ITEM_FIND, "Find", size) } else { out };
+}
+
+// The buttons of the bar of a search from the right edge of the window:
+// the end of the search, the next page with the text, and the page
+// before with the text.
+function (a: App) find_buttons(w: i32): Button[] {
+  let size = a.dp(BAR);
+  let right = w - a.right;
+  return with_button(with_button(with_button([], right, ITEM_FIND_DONE, "Done", size), right, ITEM_FIND_NEXT, ">", size), right, ITEM_FIND_BEFORE, "<", size);
+}
+
+// The buttons of the bar that shows.
+function (a: App) bar(w: i32): Button[] {
+  return if (a.layer == Find) { a.find_buttons(w) } else { a.buttons(w) };
+}
+
+// The text of the field of the search, or what the field is for.
+function (a: App) field(): string {
+  return if (a.query == "") { "Find in the file" } else { a.query };
+}
+
+// What the search does, for the line below the page, or "".
+function (a: App) note(): string {
+  let Some(r) = a.reader else {
+    return "";
+  };
+  if (a.layer != Find) {
+    return "";
+  }
+  if (r.seeks()) {
+    return "The search is in progress";
+  }
+  return if (r.missed()) { "No more pages have this text" } else { "" };
 }
 
 function (a: App) title(): string {
@@ -460,11 +525,16 @@ function (a: App) title(): string {
 }
 
 // The text of the line below the page: the title of the part of the book
-// and the number of the page in its document.
+// and the number of the page in its document. While a search shows, the
+// line tells what the search does.
 function (a: App) footer(): string {
   let Some(r) = a.reader else {
     return "";
   };
+  let note = a.note();
+  if (note != "") {
+    return note;
+  }
   let name = r.part_title();
   let pages = (r.page() + 1).to_string() + " / " + r.count().to_string();
   return if (name == "") { pages } else { name + " · " + pages };
@@ -512,23 +582,26 @@ function with_page(own a: App, f: draw.Frame): App {
   return a.centred(f, line, 400, 12, x + w / 2, base, quiet);
 }
 
-// Draws the bar with the title of the book and the buttons.
+// Draws the bar with its buttons. The bar has the title of the book, and
+// the bar of a search has the text of its field.
 function with_bar(own a: App, f: draw.Frame): App {
   let size = a.dp(BAR);
   let base = a.top + size / 2 + a.dp(6);
   f.fill(0, 0, f.width, a.top + size, a.theme.paper);
   f.fill(0, a.top + size, f.width, a.dp(1).max(1), a.quiet());
   let ink = a.theme.ink;
-  let buttons = a.buttons(f.width);
-  let count = a.shown_buttons();
-  for k in 0..count {
-    let (label, x) = buttons[k];
-    let wide = if (k == 0) { size * 2 } else { size };
-    a = a.centred(f, label, 700, 15, x + wide / 2, base, ink);
+  let buttons = a.bar(f.width);
+  for b in buttons {
+    a = a.centred(f, b.label, 700, 15, b.x + b.width / 2, base, ink);
   }
   let from = a.left + a.dp(SIDE);
+  let room = buttons[buttons.len() - 1].x - from - a.dp(8);
+  if (a.layer == Find) {
+    let color = if (a.query == "") { a.quiet() } else { ink };
+    let field = a.field();
+    return a.written(f, field, 400, 17, from, base, room, color);
+  }
   let name = a.title();
-  let room = buttons[count - 1].1 - from - a.dp(8);
   let least = a.dp(TITLE);
   return if (room < least) { a } else { a.written(f, name, 700, 17, from, base, room, ink) };
 }
@@ -579,6 +652,7 @@ pub function picture(own a: App, f: draw.Frame): App {
   return match (a.layer) {
     Contents => with_contents(a, f),
     Bar => with_bar(with_page(a, f), f),
+    Find => with_bar(with_page(a, f), f),
     Page => with_page(a, f),
   };
 }
@@ -602,6 +676,16 @@ const ITEM_HEADING: i32 = 7;
 
 const ITEM_VOICE: i32 = 8;
 
+const ITEM_FIND: i32 = 9;
+
+const ITEM_FIND_TEXT: i32 = 10;
+
+const ITEM_FIND_BEFORE: i32 = 11;
+
+const ITEM_FIND_NEXT: i32 = 12;
+
+const ITEM_FIND_DONE: i32 = 13;
+
 const ITEM_TEXT: i32 = 100;
 
 const ITEM_ENTRY: i32 = 10000;
@@ -623,14 +707,17 @@ function (a: App) text_items(): android.AccessItem[] {
   return out;
 }
 
-// What a service reads for the line below the page.
+// What a service reads for the line below the page. While a search
+// shows, it starts with what the search does.
 function (a: App) place(): string {
   let Some(r) = a.reader else {
     return "";
   };
   let pages = "page " + (r.page() + 1).to_string() + " of " + r.count().to_string();
   let name = a.title();
-  return if (name == "") { pages } else { name + ", " + pages };
+  let told = if (name == "") { pages } else { name + ", " + pages };
+  let note = a.note();
+  return if (note == "") { told } else { note + ". " + told };
 }
 
 // The line below the page, as three items. The sides turn the page as
@@ -651,18 +738,33 @@ function (a: App) foot_items(): android.AccessItem[] {
   ];
 }
 
-// The buttons of the bar.
+// What an accessibility service reads for the button `id` of a bar.
+function (a: App) label_of(id: i32): string {
+  let labels = [(ITEM_CONTENTS, "Contents"), (ITEM_LARGER, "Larger text"), (ITEM_SMALLER, "Smaller text"), (ITEM_FIND, "Find"), (ITEM_FIND_DONE, "Close the search"), (ITEM_FIND_NEXT, "Next page with the text"), (ITEM_FIND_BEFORE, "Page before with the text")];
+  for l in labels {
+    if (l.0 == id) {
+      return l.1;
+    }
+  }
+  return if (a.aloud >= 0) { "Stop the voice" } else { "Read aloud" };
+}
+
+// The buttons of the bar that shows, from the left. The field of a
+// search is before its buttons.
 function (a: App) bar_items(): android.AccessItem[] {
   let (w, _) = a.dev.size(a.window);
   let size = a.dp(BAR);
-  let bs = a.buttons(w);
-  let voice = if (a.aloud >= 0) { "Stop the voice" } else { "Read aloud" };
-  let first = if (a.speaks) { [item(ITEM_VOICE, bs[3].1, a.top, size, size, voice, android.ACCESS_CLICK)] } else { [] };
-  return first.concat([
-    item(ITEM_SMALLER, bs[2].1, a.top, size, size, "Smaller text", android.ACCESS_CLICK),
-    item(ITEM_LARGER, bs[1].1, a.top, size, size, "Larger text", android.ACCESS_CLICK),
-    item(ITEM_CONTENTS, bs[0].1, a.top, size * 2, size, "Contents", android.ACCESS_CLICK),
-  ]);
+  let bs = a.bar(w);
+  let from = a.left + a.dp(SIDE);
+  let out: android.AccessItem[] = [];
+  if (a.layer == Find) {
+    out = out.append(item(ITEM_FIND_TEXT, from, a.top, bs[bs.len() - 1].x - from, size, "Find: " + a.query, android.ACCESS_CLICK));
+  }
+  for k in 0..bs.len() {
+    let b = bs[bs.len() - 1 - k];
+    out = out.append(item(b.id, b.x, a.top, b.width, size, a.label_of(b.id), android.ACCESS_CLICK));
+  }
+  return out;
 }
 
 // The entries of the table of contents that show.
@@ -690,6 +792,7 @@ function (a: App) items(): android.AccessItem[] {
   return match (a.layer) {
     Contents => a.entry_items(),
     Bar => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
+    Find => a.bar_items().concat(a.text_items()).concat(a.foot_items()),
     Page => a.text_items().concat(a.foot_items()),
   };
 }
@@ -709,21 +812,19 @@ function drawn(own a: App): App {
   return a;
 }
 
-// A touch of the bar at `x`: the button there does its work.
+// A touch of the bar at `x`: the button there does its work. A touch of
+// the field of a search shows the keyboard.
 function bar_tap(own a: App, x: i32): App {
   let (w, _) = a.dev.size(a.window);
-  let size = a.dp(BAR);
-  let buttons = a.buttons(w);
-  if (x >= buttons[0].1) {
-    return pressed(a, ITEM_CONTENTS);
+  let id = if (a.layer == Find) { ITEM_FIND_TEXT } else { 0 };
+  let found = false;
+  for b in a.bar(w) {
+    if (!found && x >= b.x) {
+      id = b.id;
+      found = true;
+    }
   }
-  if (x >= buttons[1].1) {
-    return pressed(a, ITEM_LARGER);
-  }
-  if (x >= buttons[2].1) {
-    return pressed(a, ITEM_SMALLER);
-  }
-  return if (a.speaks && x >= buttons[3].1) { pressed(a, ITEM_VOICE) } else { a };
+  return if (id == 0) { a } else { pressed(a, id) };
 }
 
 // The most places that the app keeps for the back key.
@@ -775,13 +876,18 @@ function returned(own a: App): App {
 
 // A touch of the page at (x, y). A link opens its target. The side of
 // the next page turns to it, the other side turns to the page before,
-// and the middle shows the bar.
+// and the middle shows the bar. While a search shows, the middle hides
+// the keyboard.
 function page_tap(own a: App, x: i32, y: i32): App {
   let href = a.link_under(x, y);
   if (href != "") {
     return linked(a, href);
   }
   let (w, _) = a.dev.size(a.window);
+  if (x * 3 >= w && x * 3 < w * 2 && a.layer == Find) {
+    a.dev.hide_keyboard();
+    return a;
+  }
   if (x * 3 >= w && x * 3 < w * 2) {
     return ask(App { ...a, layer: Bar });
   }
@@ -808,7 +914,38 @@ function entered(own a: App, k: i32): App {
   return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k)));
 }
 
-// A press of the button `id` of the bar.
+// The app at the first page with the text of the field of the search.
+// A `step` of 0 starts at the open page, 1 starts at the next page, and
+// -1 starts at the page before. The keyboard hides, and a voice stops.
+function sought(own a: App, step: i32): App {
+  a.dev.hide_keyboard();
+  let query = a.query;
+  return turned(changed(silent(a), (own r: doc.Reading): doc.Reading => r.searched(query, step)));
+}
+
+// The app with no search: the keyboard hides, and the page shows no
+// place of a query.
+function unsought(own a: App): App {
+  a.dev.hide_keyboard();
+  return ask(changed(App { ...a, layer: Page, query: "" }, (own r: doc.Reading): doc.Reading => r.searched("", 0)));
+}
+
+// A press of the item `id` of the bar of a search.
+function find_pressed(own a: App, id: i32): App {
+  if (id == ITEM_FIND || id == ITEM_FIND_TEXT) {
+    if (!a.searches()) {
+      return a;
+    }
+    a.dev.show_keyboard(a.query);
+    return ask(App { ...a, layer: Find });
+  }
+  if (id == ITEM_FIND_NEXT || id == ITEM_FIND_BEFORE) {
+    return sought(a, if (id == ITEM_FIND_NEXT) { 1 } else { -1 });
+  }
+  return if (id == ITEM_FIND_DONE) { unsought(a) } else { a };
+}
+
+// A press of the button `id` of a bar.
 function pressed(own a: App, id: i32): App {
   if (id == ITEM_CONTENTS) {
     return ask(App { ...a, layer: Contents, scroll: 0 });
@@ -816,7 +953,7 @@ function pressed(own a: App, id: i32): App {
   if (id == ITEM_VOICE) {
     return spoken(a);
   }
-  return if (id == ITEM_LARGER || id == ITEM_SMALLER) { zoomed(a, id == ITEM_LARGER) } else { a };
+  return if (id == ITEM_LARGER || id == ITEM_SMALLER) { zoomed(a, id == ITEM_LARGER) } else { find_pressed(a, id) };
 }
 
 // A click of an accessibility service on the item `id`.
@@ -826,6 +963,9 @@ function accessed(own a: App, id: i32): App {
   }
   if (id == ITEM_BEFORE || id == ITEM_NEXT) {
     return moved(a, id == ITEM_NEXT);
+  }
+  if (id == ITEM_PLACE && a.layer == Find) {
+    return unsought(a);
   }
   if (id == ITEM_PLACE) {
     return ask(App { ...a, layer: if (a.layer == Page) { Bar } else { Page } });
@@ -840,15 +980,24 @@ function tapped(own a: App, x: i32, y: i32): App {
     Bar => if (y < a.top + a.dp(BAR)) {
       bar_tap(a, x)
     } else { ask(App { ...a, layer: Page }) },
+    Find => if (y < a.top + a.dp(BAR)) {
+      bar_tap(a, x)
+    } else { page_tap(a, x, y) },
     Page => page_tap(a, x, y),
   };
+}
+
+// True when the page takes the moves of a finger: no part of the screen
+// is above it, or the bar of a search is.
+function (a: App) reads(): boolean {
+  return a.layer == Page || a.layer == Find;
 }
 
 // A finger that moved by (dx, dy) and went up. On the page, a move to the
 // left turns to the next page of a book from left to right. A page that
 // is wider than the column does not turn.
 function swiped(own a: App, dx: f32, dy: f32): App {
-  if (a.layer != Page || dx.abs() < dy.abs() || a.wide()) {
+  if (!a.reads() || dx.abs() < dy.abs() || a.wide()) {
     return a;
   }
   let forward = dx < 0.0f32 != a.turns_left();
@@ -870,7 +1019,7 @@ function dragged(own a: App, from: Finger, dx: i32, dy: i32): App {
   if (a.layer == Contents) {
     return scrolled(a, from.top - dy);
   }
-  if (a.layer != Page) {
+  if (!a.reads()) {
     return a;
   }
   let (left, top) = from.corner;
@@ -922,6 +1071,9 @@ function (a: App) turn_of(code: i32): i32 {
 // it comes back to the place of the last link, and then it closes the
 // app.
 function back(own a: App): App {
+  if (a.layer == Find) {
+    return unsought(a);
+  }
   if (a.layer != Page) {
     return ask(App { ...a, layer: Page });
   }
@@ -932,8 +1084,32 @@ function back(own a: App): App {
   return a;
 }
 
-// A key of a keyboard and a volume key turn the page.
+// The search with the text `q` in its field, after a key of a hardware
+// keyboard. The field of the keyboard of the system gets the same text.
+function keyed(own a: App, q: string): App {
+  a.dev.set_field(q);
+  return ask(App { ...a, query: q });
+}
+
+// A key that goes down while a search shows. The Enter key starts the
+// search, and the delete key removes the last character of the field.
+function find_key(own a: App, code: i32): App {
+  if (code == KEY_ENTER) {
+    return sought(a, 0);
+  }
+  if (code == KEY_DEL && a.query != "") {
+    let cs = a.query.chars();
+    return keyed(a, utf8.encode_all(cs.take(cs.len() - 1)));
+  }
+  return if (code == KEY_BACK) { back(a) } else { a };
+}
+
+// A key of a keyboard and a volume key turn the page. While a search
+// shows, the keys are for its field.
 function key_down(own a: App, code: i32): App {
+  if (a.layer == Find) {
+    return find_key(a, code);
+  }
   let turn = a.turn_of(code);
   if (turn != 0 && a.layer == Page) {
     return moved(a, turn > 0);
@@ -981,14 +1157,20 @@ pub function wait(a: App): i32 {
 
 // The app with the picture and the text of its page, when the worker
 // gave them. A voice that waited for the text starts. The app looks at
-// each event, because no `Tick` comes while other events come.
+// each event, because no `Tick` comes while other events come. A search
+// can give a different page, and the app saves that place.
 function looked(own a: App): App {
   if (wait(a) < 0) {
     return a;
   }
+  let place = shows(a);
   let after = changed(a, (own r: doc.Reading): doc.Reading => r.settled(0));
+  let moved = shows(after) != place;
+  if (moved) {
+    kept(after);
+  }
   if (after.busy()) {
-    return after;
+    return if (moved) { ask(after) } else { after };
   }
   let at = after.aloud;
   return if (after.waits) { reading(App { ...after, waits: false }, at) } else { ask(after) };
@@ -997,6 +1179,30 @@ function looked(own a: App): App {
 // Stops the worker of the document of the app.
 pub function closed(own a: App): void {
   let _ = shut(a);
+}
+
+// An event of a keyboard for the field of the search. The action key of
+// the keyboard of the system starts the search. A key of a hardware
+// keyboard types its character.
+function text_step(own a: App, e: android.Event): App {
+  if (a.layer != Find) {
+    return a;
+  }
+  match (e) {
+    android.Text(s) => {
+      return ask(App { ...a, query: s });
+    },
+    android.Char(c) => {
+      let q = a.query + utf8.encode(c as char);
+      return if (c < 32 || c == 127) { a } else { keyed(a, q) };
+    },
+    android.TextAction(_) => {
+      return sought(a, 0);
+    },
+    _ => {
+      return a;
+    }
+  }
 }
 
 function input_step(own a: App, e: android.Event): App {
@@ -1022,7 +1228,9 @@ function input_step(own a: App, e: android.Event): App {
         return received(a);
       }
     },
-    _ => {}
+    _ => {
+      return text_step(a, e);
+    }
   }
   return a;
 }
@@ -1070,7 +1278,7 @@ pub function targets(a: App): string {
   let y = a.top + size / 2;
   let bs = a.buttons(w);
   let entry = a.list_top() + a.dp(ENTRY) / 2;
-  return f"contents {bs[0].1 + size},{y} larger {bs[1].1 + size / 2},{y} smaller {bs[2].1 + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
+  return f"contents {bs[0].x + size},{y} larger {bs[1].x + size / 2},{y} smaller {bs[2].x + size / 2},{y} entry {w / 2},{entry} step {a.dp(ENTRY)}";
 }
 
 // The passage of the page that the voice reads, or -1.

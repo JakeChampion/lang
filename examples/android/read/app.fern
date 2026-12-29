@@ -9,6 +9,7 @@ import "std/android";
 import "std/android/access";
 import "std/android/draw";
 import "std/android/intents";
+import "std/android/keyboard";
 import "std/android/launch";
 import "std/android/text";
 import "std/android/voice";
@@ -154,6 +155,9 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     say: (words: string): void => say(ctx, mouth, words),
     hush: (): void => hush(ctx, mouth),
+    show_keyboard: (field: string): void => keyboard.show(ctx, field, android.INPUT_TEXT, android.ACTION_SEARCH),
+    hide_keyboard: (): void => keyboard.hide(ctx),
+    set_field: (field: string): void => keyboard.set_text(ctx, field),
     night: (): boolean => android.night_mode(ctx),
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),

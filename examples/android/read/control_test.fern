@@ -122,6 +122,9 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     access: (items: android.AccessItem[]): void => tree.set(items),
     say: (words: string): void => note(log, "say " + words),
     hush: (): void => note(log, "hush"),
+    show_keyboard: (field: string): void => note(log, "keyboard " + field),
+    hide_keyboard: (): void => note(log, "no keyboard"),
+    set_field: (field: string): void => note(log, "field " + field),
     night: (): boolean => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
@@ -996,6 +999,129 @@ function test_pdf_aloud(): test.TestOutcome {
   ]);
 }
 
+// `Find` of the bar shows the bar of a search and the keyboard of the
+// system. The action key of the keyboard goes to the first page with the
+// text of the field. That page shows each place of the text in the
+// colour of the mark. The word `page` of the first page is in the rows
+// 745 to 784 of the window.
+//
+// The buttons `>` and `<` go to the next page with the text and to the
+// page before with it. The third page has no text. `Done` closes the
+// search.
+function test_pdf_find(): test.TestOutcome {
+  let tint = draw.over(draw.with_alpha(paint.day().mark, 112), draw.rgb(255, 255, 255));
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  let bar = read(r);
+  let keyboards = count(r.log, "keyboard ");
+  r = on(on(r, android.Text("PAGE")), android.Vsync(0i64));
+  let typed = read(r);
+  r = on(on(r, android.TextAction(android.ACTION_SEARCH)), android.Vsync(0i64));
+  let first = f"{where(r.app)} {colored(r, tint, 0, 745)} {colored(r, tint, 745, 784) > 1500} {colored(r, tint, 784, H)} {count(r.log, "no keyboard")}";
+  r = touched(r, 552, 50);
+  let second = f"{where(r.app)} {colored(r, tint, 0, H) > 1500}";
+  r = touched(r, 552, 50);
+  let last = where(r.app);
+  r = touched(r, 552, 50);
+  let end = where(r.app) + " " + read(r);
+  r = touched(r, 440, 50);
+  let before = where(r.app) + " " + read(r);
+  // A touch of the field shows the keyboard with the text of the field.
+  r = touched(r, 200, 50);
+  let again = count(r.log, "keyboard PAGE");
+  // A turn of the page keeps the search, and the next page has no text.
+  r = touched(r, 650, 600);
+  let turned = f"{where(r.app)} {read(r).starts_with("Find: PAGE*|")} {colored(r, tint, 0, H)}";
+  r = touched(touched(r, 440, 50), 664, 50);
+  let closed = f"{where(r.app)} {colored(r, tint, 0, H)} {read(r).starts_with("Find")}";
+  return done(r, [
+    test.assert_starts_with(bar, "Find: *|Page before with the text*|Next page with the text*|Close the search*|The first page."),
+    test.assert_eq(keyboards, 1),
+    test.assert_starts_with(typed, "Find: PAGE*|"),
+    test.assert_eq(first, "0:0/4 0 true 0 1"),
+    test.assert_eq(second, "0:1/4 true"),
+    test.assert_eq(last, "0:3/4"),
+    test.assert_starts_with(end, "0:3/4 Find: PAGE*|"),
+    test.assert_contains(end, "|No more pages have this text. The fixture, page 4 of 4*|"),
+    test.assert_starts_with(before, "0:1/4 "),
+    test.assert_contains(before, "|The fixture, page 2 of 4*|"),
+    test.assert_eq(again, 1),
+    test.assert_eq(turned, "0:2/4 true 0"),
+    test.assert_eq(closed, "0:1/4 0 false"),
+  ]);
+}
+
+// The keys of a hardware keyboard type in the field of a search. The
+// field of the keyboard of the system gets the same text. The delete
+// key removes the last character, and the Enter key starts the search.
+// The space bar does not turn the page then.
+function test_find_keys(): test.TestOutcome {
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  for c in "las té".chars() {
+    r = on(r, android.Char(c as i32));
+  }
+  r = on(key(on(key(r, 62), android.Char(7)), 67), android.Vsync(0i64));
+  let typed = read(r);
+  r = on(key(key(r, 67), 67), android.Vsync(0i64));
+  let cut = read(r);
+  r = on(key(on(r, android.Char(116)), 66), android.Vsync(0i64));
+  let found = f"{where(r.app)} {count(r.log, "field last")} {count(r.log, "field las t")}";
+  return done(r, [
+    test.assert_starts_with(typed, "Find: las t*|"),
+    test.assert_starts_with(cut, "Find: las*|"),
+    test.assert_eq(found, "0:3/4 1 2"),
+  ]);
+}
+
+// The back key closes the search, and it does not close the app. An
+// accessibility service does a search with its clicks. A book has no
+// `Find`, and the keyboard changes nothing while no search shows. With a
+// voice, `Find` is left of the button of the voice.
+function test_find_controls(): test.TestOutcome {
+  let r = touched(touched(shown(fixture.file(), ""), 360, 600), 216, 50);
+  r = on(r, android.Text("last"));
+  r = click(r, "Next page with the text");
+  let found = where(r.app);
+  r = click(r, "Page before with the text");
+  let none = f"{where(r.app)} {read(r).contains("No more pages have this text")}";
+  r = on(key(r, 4), android.Vsync(0i64));
+  let left = f"{where(r.app)} {read(r).starts_with("Find")} {count(r.log, "finish")}";
+  r = on(on(r, android.Text("page")), android.TextAction(android.ACTION_SEARCH));
+  let idle = where(r.app);
+  let book = touched(touched(shown(sample.book(), ""), 360, 600), 216, 50);
+  let plain = f"{read(book).starts_with("Smaller text*|")} {count(book.log, "keyboard ")}";
+  draw.release(book.frame);
+  let loud = touched(voice(shown(fixture.file(), ""), control.CanSpeak), 360, 600);
+  let both = read(loud);
+  draw.release(loud.frame);
+  return done(r, [
+    test.assert_eq(found, "0:3/4"),
+    test.assert_eq(none, "0:3/4 true"),
+    test.assert_eq(left, "0:3/4 false 0"),
+    test.assert_eq(idle, "0:3/4"),
+    test.assert_eq(plain, "true 0"),
+    test.assert_starts_with(both, "Find*|Read aloud*|Smaller text*|Larger text*|Contents*|"),
+  ]);
+}
+
+// A search does not stop the app. The worker of the document looks for
+// the page while the app shows the open page. The app saves the place
+// of the page that the search found.
+function test_find_waits(): test.TestOutcome {
+  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  r = touched(touched(ticked(r), 360, 600), 216, 50);
+  r = on(on(r, android.Text("quick")), android.TextAction(android.ACTION_SEARCH));
+  r = ticked(r);
+  let found = f"{where(r.app)} {control.wait(r.app)} {r.frame.pixel(360, 600) == draw.rgb(0, 255, 0)}";
+  let saved = r.saved.get();
+  let app = r.app;
+  control.closed(app);
+  draw.release(r.frame);
+  return all_of([
+    test.assert_eq(found, "0:1/2 -1 true"),
+    test.assert_starts_with(saved, "100 1 0 0\n"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read control");
   r = r.it("the first page", test_start);
@@ -1019,5 +1145,9 @@ function main(): i32 {
   r = r.it("a page of a PDF file that is wider than the column", test_pdf_zoom);
   r = r.it("the saved page of a PDF file", test_pdf_saved);
   r = r.it("a voice reads a PDF file", test_pdf_aloud);
+  r = r.it("a search in a PDF file", test_pdf_find);
+  r = r.it("the controls of a search", test_find_controls);
+  r = r.it("a search with the keys of a hardware keyboard", test_find_keys);
+  r = r.it("a search that takes time", test_find_waits);
   return r.finish();
 }
