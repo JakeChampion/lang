@@ -117,7 +117,8 @@ func inflated(t *testing.T, data []byte) []byte {
 
 // TestSelfHostStdPDFReadsBack reads a file of std/pdf with a reader that is
 // not Fern code: the table, the length of each stream, the samples through
-// compress/zlib and the JPEG file through image/jpeg.
+// compress/zlib, the fax data against the bytes of libtiff, and the JPEG file
+// through image/jpeg.
 func TestSelfHostStdPDFReadsBack(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	var gray, rgb []byte
@@ -126,7 +127,9 @@ func TestSelfHostStdPDFReadsBack(t *testing.T) {
 		rgb = append(rgb, byte(k*17), byte(255-k*17), byte(k*5))
 	}
 	// A pixel of 120 or more is a bit of 1, and a row of 5 pixels is one byte.
-	mono := []byte{0, 0b00011000, 0b11111000}
+	// Thus the rows are 0, 0b00011000 and 0b11111000. These are the bytes that
+	// libtiff 4.7.2 gives for them in Group 4, where a bit of 0 is black.
+	mono := []byte{0x26, 0xa7, 0x0a, 0x30, 0x01, 0x00, 0x10}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {
 		t.Run(target, func(t *testing.T) {
 			stderr, code := cli.exitOf(t, stdPDFProgram, target, "FERN_STRICT_IR=1")
@@ -156,15 +159,18 @@ func TestSelfHostStdPDFReadsBack(t *testing.T) {
 					t.Errorf("the contents of page %d are %q, not %q", k+1, got, want)
 				}
 			}
-			for k, want := range [][]byte{gray, rgb, mono} {
+			for k, want := range [][]byte{gray, rgb} {
 				if got := inflated(t, pdfStream(t, objects[5+3*k])); !bytes.Equal(got, want) {
 					t.Errorf("the samples of page %d are %v, not %v", k+1, got, want)
 				}
 			}
+			if got := pdfStream(t, objects[11]); !bytes.Equal(got, mono) {
+				t.Errorf("the fax data of page 3 are %x, not %x", got, mono)
+			}
 			for k, want := range []string{
 				"/Width 5 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode",
 				"/Width 5 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode",
-				"/Width 5 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode",
+				"/Width 5 /Height 3 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 5 /Rows 3 >>",
 				"/Width 5 /Height 3 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode",
 			} {
 				if !bytes.Contains(objects[5+3*k], []byte("<< /Type /XObject /Subtype /Image "+want+" /Length ")) {
