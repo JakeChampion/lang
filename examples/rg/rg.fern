@@ -38,6 +38,7 @@ import "./walk";
 import "std/clock";
 import "std/errno";
 import "std/signal";
+import "std/terminal";
 
 const FLUSH_BYTES: i32 = 65536;
 
@@ -1597,13 +1598,13 @@ function decompress_log(o: flags.Options): void {
 function context_of(o: flags.Options, paths: string[], one_file: boolean, pre_globs: ignore.Matcher): Ctx {
   let pattern = if (o.searches()) { flags.pattern(o) } else { "" };
   return Ctx {
-    p: search.printer(o, isatty(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
+    p: search.printer(o, terminal.is_terminal(1), term_color(), one_file, paths.len() == 1 && paths[0] == "-"), pattern: pattern, pcre: false,
     pcre_pattern: if (o.searches()) { flags.pcre_pattern(o) } else { "" }, pcre_options: flags.pcre_options(o),
     implicit: o.paths.len() == 0, mmap: maps(o, paths),
     binary: o.binary, threads: o.threads, quiet: o.has(flags.QUIET), messages: !o.has(flags.NO_MESSAGES),
     ignore_messages: !o.has(flags.NO_IGNORE_MESSAGES), encoding: o.encoding, decoder: encoding.decoder(o.encoding),
     pre: o.pre, pre_globs: pre_globs, search_zip: o.has(flags.SEARCH_ZIP),
-    line_buffered: o.buffer == 1 || o.buffer == 0 && isatty(1),
+    line_buffered: o.buffer == 1 || o.buffer == 0 && terminal.is_terminal(1),
   };
 }
 
@@ -1853,7 +1854,7 @@ function list_types(types: ignore.Types, o: flags.Options): i32 {
   if (target_os() != "wasi") {
     signal.ignore(signal.SIGPIPE);
   }
-  let line = o.buffer == 1 || o.buffer == 0 && isatty(1);
+  let line = o.buffer == 1 || o.buffer == 0 && terminal.is_terminal(1);
   let cap = if (line) { 1024 } else { 8192 };
   let h = buf_new(cap);
   for row in types.listing() {

@@ -48,7 +48,7 @@ x86_64/array_scale_f64.ir	21309613
 x86_64/array_with.ir	31137597
 x86_64/array_with.text	1189
 x86_64/ascii_scan.text	2021
-x86_64/ascii_scan.ir	42850812
+x86_64/ascii_scan.ir	42400843
 x86_64/byte_copy_append.text	1439
 x86_64/byte_copy_append.ir	7103580
 x86_64/byte_copy_with.text	1465
@@ -185,7 +185,7 @@ aarch64/tokenize.ir	27840123
 aarch64/utf8_ingest_unchecked.text	10169
 aarch64/utf8_ingest_unchecked.ir	1620470
 aarch64/utf8_ingest_validated.text	10982
-aarch64/utf8_ingest_validated.ir	3605897
+aarch64/utf8_ingest_validated.ir	3565131
 x86_64/perceus_cfold.text	2344
 x86_64/perceus_cfold.ir	34647730
 x86_64/perceus_deriv.text	3032
@@ -221,7 +221,7 @@ aarch64/base64_encode.ir	44373864
 x86_64/hex_decode.text	2268
 x86_64/hex_decode.ir	106768512
 aarch64/hex_decode.text	2453
-x86_64/base64_decode.text	2913
+x86_64/base64_decode.text	2881
 x86_64/base64_decode.ir	262813819
 aarch64/base64_decode.text	2976
 aarch64/base64_decode.ir	197210549
@@ -341,9 +341,9 @@ x86_64/draw_mask.dr	8106710
 x86_64/draw_rgba.text	2399
 x86_64/draw_rgba.ir	117834512
 x86_64/draw_rgba.dr	11668870
-x86_64/jpeg_decode.text	19180
-x86_64/jpeg_decode.ir	99246528
-x86_64/jpeg_decode.dr	17702152
+x86_64/jpeg_decode.text	24197
+x86_64/jpeg_decode.ir	71858957
+x86_64/jpeg_decode.dr	14306815
 aarch64/draw_fill.text	1979
 aarch64/draw_fill.ir	61847450
 aarch64/draw_fill.dr	4032493
@@ -353,9 +353,9 @@ aarch64/draw_mask.dr	4708685
 aarch64/draw_rgba.text	2533
 aarch64/draw_rgba.ir	98902311
 aarch64/draw_rgba.dr	6867517
-aarch64/jpeg_decode.text	19895
-aarch64/jpeg_decode.ir	94136149
-aarch64/jpeg_decode.dr	11793651
+aarch64/jpeg_decode.text	25820
+aarch64/jpeg_decode.ir	71548637
+aarch64/jpeg_decode.dr	9426504
 aarch64/draw_image.text	2008
 aarch64/draw_image.ir	12916994
 aarch64/draw_image.dr	2219913

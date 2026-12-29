@@ -451,14 +451,10 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
   }
   let uses = __alloc_i64(nb * words);
   let defs = __alloc_i64(nb * words);
-  bi = 0;
-  while (bi < nb) {
-    let j = up_from[bi];
-    while (j < up_from[bi + 1]) {
-      uses = bit_set(uses, bi * words, slot[up[j]]);
-      j += 1;
+  for b in 0..nb {
+    for j in up_from[b]..up_from[b + 1] {
+      uses = bit_set(uses, b * words, slot[up[j]]);
     }
-    bi += 1;
   }
   for sv in slot_value {
     if (def_b[sv] >= 0) {
@@ -474,12 +470,16 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
     dirty = dirty.append(true);
     bi += 1;
   }
+  // In this order, one sweep brings the uses of a graph with no loop to
+  // each block.
+  let order = ssa.flow_order(f, at);
   let pending = nb;
   while (pending > 0) {
-    bi = nb - 1;
-    while (bi >= 0) {
+    let from = nb;
+    while (from > 0) {
+      from -= 1;
+      bi = order[from];
       if (!dirty[bi]) {
-        bi -= 1;
         continue;
       }
       dirty = dirty.with(bi, false);
@@ -542,7 +542,6 @@ function compute_prepared(f: ssa.SFunc, dependencies: i32[][], keep: boolean[], 
           }
         }
       }
-      bi -= 1;
     }
   }
   return Flow { ok: true, why: "", words: words, live_in: live_in, live_out: live_out, slot: slot, slot_value: slot_value, at: at, none: __alloc_bool(f.nvals) };

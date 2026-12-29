@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 	"github.com/jakechampion/lang/internal/tools/tty"
 )
 
@@ -23,14 +24,15 @@ func TestSelfHostIsattyFollowsTheStream(t *testing.T) {
 	mmc := buildSelfHostBin(t, gcc, dir, "drivers/asm_load_run.fern", "mmc")
 
 	src := filepath.Join(t.TempDir(), "tty.fern")
-	if err := os.WriteFile(src, []byte(`function main(): i32 {
-    if (isatty(1)) { print("tty"); } else { print("not-tty"); }
+	if err := os.WriteFile(src, []byte(`import "std/terminal";
+function main(): i32 {
+    if (terminal.is_terminal(1)) { print("tty"); } else { print("not-tty"); }
     return 0;
 }
 `), 0o644); err != nil {
 		t.Fatalf("write src: %v", err)
 	}
-	asm, err := exec.Command(mmc, src).Output()
+	asm, err := exec.Command(mmc, src, e2eharness.SelfHostStdlibRoot(t)).Output()
 	if err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {

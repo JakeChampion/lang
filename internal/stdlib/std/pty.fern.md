@@ -70,6 +70,13 @@ pub function open(): Result[Pty, IoError] {
   return pty_open();
 }
 
+// new_session makes the process the leader of a new session, with the
+// terminal of `fd` as its controlling terminal. It gives 0, or the negated
+// error number of the host.
+pub function new_session(fd: i32): i32 {
+  return proc_new_session(fd);
+}
+
 function __pty_close(own p: Pty): void {
   let _ = p.r.close();
   let _ = p.w.close();
@@ -173,7 +180,7 @@ function __pty_child(slave: Reader, paths: string[], argv: string[], envp: strin
   let _ = slave.dup_onto(0);
   let _ = slave.dup_onto(1);
   let _ = slave.dup_onto(2);
-  let rc = proc_new_session(0);
+  let rc = new_session(0);
   if (rc < 0) {
     process.fail_child(status, "session", -rc);
   }

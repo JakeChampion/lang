@@ -4,6 +4,15 @@ import "./transcript";
 // The edits as one line, and the text that an editor has after them.
 struct Editor { before: string, composing: string, log: string }
 
+// `text` with no last `n` UTF-16 code units.
+function before_units(text: string, n: i32): string {
+  let at = text.len();
+  while (transcript.units(text.split_at(at).1) < n || at < text.len() && text[at] >= 128u8 && text[at] < 192u8) {
+    at -= 1;
+  }
+  return text.split_at(at).0.to_owned();
+}
+
 function applied(e: Editor, edits: transcript.Edit[]): Editor {
   let out = e;
   for ed in edits {
@@ -12,7 +21,7 @@ function applied(e: Editor, edits: transcript.Edit[]): Editor {
       transcript.Commit(s) => Editor { before: out.before + s, composing: "", log: out.log + "commit;" },
       transcript.Clear => Editor { ...out, composing: "", log: out.log + "clear;" },
       transcript.Keep => Editor { before: out.before + out.composing, composing: "", log: out.log + "keep;" },
-      transcript.Replace(n, s) => Editor { before: out.before.split_at(out.before.len() - n).0 + s, composing: "", log: out.log + "replace;" },
+      transcript.Replace(n, s) => Editor { before: before_units(out.before, n) + s, composing: "", log: out.log + "replace;" },
     };
   }
   return out;
@@ -121,6 +130,54 @@ function test_lost_focus(): test.TestOutcome {
   return test.assert_eq(t2.listening.to_string() + " " + edits.len().to_string(), "false 0");
 }
 
+// The editor and the dictation after the check `text`.
+function fixed(e: Editor, t: transcript.Transcript, text: string): (Editor, transcript.Transcript) {
+  let (next, edits) = t.checked(text);
+  return (applied(e, edits), next);
+}
+
+// A check changes its own final result only, with the words after it and
+// the provisional text the same. The checks come in the order of the
+// results, also after the end.
+function test_checks(): test.TestOutcome {
+  let (t1, a) = transcript.begin("Hi. ", true).final("The king is flooded disgrace.");
+  let (t2, b) = t1.final("Your café is a sking.");
+  let (t3, c) = t2.partial("and so");
+  let e = applied(applied(applied(editor("Hi. "), a), b), c);
+  let (e1, t4) = fixed(e, t3, "The king has fled in disgrace.");
+  let (t5, d) = t4.stop().final("and so on");
+  let (e2, t6) = fixed(applied(e1, d), t5, "Your café is asking.");
+  let (e3, t7) = fixed(e2, t6, "And so on.");
+  let got = [shown(e1), shown(e3), t6.listening.to_string(), t7.spans.len().to_string(), (t7.tail == e3.before).to_string()];
+  return test.assert_eq(got.join("|"), "Hi. The king has fled in disgrace. Your café is a sking.[ And so]|Hi. The king has fled in disgrace. Your café is asking. And so on.[]|false|0|true");
+}
+
+// A check with other words, a command, or the same words changes nothing.
+// A command and a mark for the words before it get no check.
+function test_no_check(): test.TestOutcome {
+  let (t, _) = transcript.begin("", true).final("send it now");
+  let out: string[] = [];
+  for text in ["", "a different set of words", "delete that", "send it now", "SEND IT, NOW", "send it cow"] {
+    let (after, edits) = t.checked(text);
+    out = out.append(edits.len().to_string() + " " + after.tail);
+  }
+  let (gone, _) = t.final("delete that");
+  let (none, edits) = gone.checked("send it cow");
+  let (two, _) = none.checked("delete hat");
+  out = out.concat([gone.spans.len().to_string() + edits.len().to_string() + two.spans.len().to_string() + "[" + two.tail + "]"]);
+  let (idle, still) = transcript.idle().checked("a");
+  out = out.append(still.len().to_string());
+  return test.assert_eq(out.join("|"), "0 Send it now|0 Send it now|0 Send it now|0 Send it now|1 SEND IT, NOW|1 Send it cow|200[]|0");
+}
+
+// The text before the cursor must have the words. The editor gives 64
+// characters at most.
+function test_shows(): test.TestOutcome {
+  let long = "0123456789".repeat(9);
+  let got = [transcript.shows("so it is", "it is"), transcript.shows("it is x", "it is"), transcript.shows(long.split_at(26).1, long), transcript.shows(long.split_at(30).1, long), transcript.shows("", "it")];
+  return test.assert_eq(got.map((g: boolean): string => g.to_string()).join(" "), "true false true false false");
+}
+
 function main(): i32 {
   let r = test.new("dictate transcript");
   r = r.it("a partial result replaces the provisional text", test_partials_replace);
@@ -133,5 +190,8 @@ function main(): i32 {
   r = r.it("an empty result clears the provisional text", test_empty_results);
   r = r.it("a failure keeps the provisional text", test_failure_keeps);
   r = r.it("a lost focus sends no edit to the new editor", test_lost_focus);
+  r = r.it("a second recognizer corrects the final results", test_checks);
+  r = r.it("a check that changes nothing", test_no_check);
+  r = r.it("the text before the cursor has the words", test_shows);
   return r.finish();
 }

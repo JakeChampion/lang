@@ -516,7 +516,7 @@ function test_listener(): test.TestOutcome {
   let want = told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(samples, engine.RATE)));
   let half = samples.slice(0, samples.len() / 2);
   let want_half = told(engine.transcribe(dir, engine.Moonshine(small()), engine.sound(half, engine.RATE)));
-  let l = listener.start(dir, engine.Moonshine(small()));
+  let l = listener.start(dir, engine.Moonshine(small()), 0);
   let got: string[] = [];
   let none: i32[] = [];
   for piece in [samples, half, none, samples] {
@@ -543,7 +543,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
   for v in long_audio(200) {
     all = all.append((v * 32767.0f32) as i32);
   }
-  let l = listener.start(dir, engine.Moonshine(small()));
+  let l = listener.start(dir, engine.Moonshine(small()), 0);
   let got: string[] = [];
   let want: string[] = [];
   for part in 1..6 {
@@ -560,7 +560,7 @@ function test_listener_keeps_rows(): test.TestOutcome {
 // A listener with no model gives the cause for each recording, and a
 // poll gives nothing when no recording waits.
 function test_listener_with_no_model(): test.TestOutcome {
-  let l = listener.start(temp("empty"), engine.Moonshine(small()));
+  let l = listener.start(temp("empty"), engine.Moonshine(small()), 0);
   let (idle, nothing) = l.poll();
   let (first, a) = idle.ask(recording(), engine.RATE).wait();
   let (second, b) = first.ask(recording(), engine.RATE).wait();

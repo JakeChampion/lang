@@ -21,14 +21,16 @@ pub const FREE: i32 = 3;
 pub const PALETTES: string[] = ["GREY", "GREEN", "SEPIA"];
 
 // `rows` are the rows of the list, and `details` the small line of each
-// row of the free games. `scroll` is how far the list moved up, in pixels.
+// row, if it has one. Each row from `crossed` on has a cross, and `doomed`
+// is the row that asks to delete its ROM, or -1.
+// `scroll` is how far the list moved up, in pixels.
 // `note` is a line about the last file that the person
 // chose. `top` is the height of the part of the window that the system
 // covers. `keys` are the buttons that are down, in the bits of console.fern.
 // `fast` tells that the machine runs fast. `kept` tells that the ROM has a
 // state to go back to. `lit` is the button of the bar that the person
 // used a moment ago, or 0.
-pub struct View { page: i32, top: i32, rows: string[], details: string[], scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, fast: boolean, kept: boolean, lit: i32, machine: Option[console.Console] }
+pub struct View { page: i32, top: i32, rows: string[], details: string[], crossed: i32, doomed: i32, scroll: i32, note: string, sound: boolean, palette: i32, keys: i32, fast: boolean, kept: boolean, lit: i32, machine: Option[console.Console] }
 
 // The buttons of the bar above the display.
 pub const MENU: i32 = 1;
@@ -376,6 +378,11 @@ pub function row_at(w: i32, h: i32, top: i32, scroll: i32, rows: i32, x: f32, y:
   return -1;
 }
 
+// The part of the row `r` with the cross.
+pub function cross_rect(r: look.Rect): look.Rect {
+  return look.Rect { ...r, x: r.x + r.w - r.h, w: r.h };
+}
+
 // The two buttons at the bottom of the list, next to each other. In a wide
 // window they are in the top right corner.
 pub function settings_button(w: i32, h: i32): look.Rect {
@@ -391,22 +398,37 @@ pub function free_button(w: i32, h: i32): look.Rect {
   return look.Rect { ...r, x: r.x - r.w - arcade.dp(w, h, 16) };
 }
 
-// The row `r` of a list, with the small line `detail` below its text.
-function row_card(f: draw.Frame, r: look.Rect, text: string, detail: string): void {
+// The row `r` of a list, with the small line `detail` below its text. The
+// text has the width `room`, and the outline the colour `edge`.
+function row_card(f: draw.Frame, r: look.Rect, room: i32, edge: i32, text: string, detail: string): void {
   let w = f.width;
   let h = f.height;
   let side = arcade.dp(w, h, 20);
-  let pitch = matrix.fit_pitch(text, r.w - 2 * side, arcade.at_least(arcade.dp(w, h, 3), 1));
-  look.card(f, r, look.outline());
+  let pitch = matrix.fit_pitch(text, room, arcade.at_least(arcade.dp(w, h, 3), 1));
+  look.card(f, r, edge);
   if (detail.len() == 0) {
     matrix.text(f, r.x + side, r.y + (r.h - matrix.height(pitch)) / 2, text, pitch, look.ink());
     return;
   }
-  let tiny = matrix.fit_pitch(detail, r.w - 2 * side, arcade.at_least(arcade.dp(w, h, 2), 1));
+  let tiny = matrix.fit_pitch(detail, room, arcade.at_least(arcade.dp(w, h, 2), 1));
   let gap = arcade.dp(w, h, 7);
   let y = r.y + (r.h - matrix.height(pitch) - gap - matrix.height(tiny)) / 2;
   matrix.text(f, r.x + side, y, text, pitch, look.ink());
   matrix.text(f, r.x + side, y + matrix.height(pitch) + gap, detail, tiny, look.muted());
+}
+
+// The row `k` of the list at `r`, with its cross.
+function list_row(f: draw.Frame, v: View, k: i32, r: look.Rect): void {
+  let side = arcade.dp(f.width, f.height, 20);
+  let edge = if (k == v.doomed) { look.red() } else { look.outline() };
+  let detail = if (k < v.details.len()) { v.details[k] } else { "" };
+  if (k < v.crossed) {
+    row_card(f, r, r.w - 2 * side, edge, v.rows[k], detail);
+    return;
+  }
+  let c = cross_rect(r);
+  row_card(f, r, r.w - side - c.w, edge, v.rows[k], detail);
+  look.dots_in(f, c, "X", look.label_pitch(c), look.muted());
 }
 
 // The head `name`, each row that is whole in the box of the list, and the
@@ -419,7 +441,7 @@ function list(f: draw.Frame, v: View, name: string): void {
   for k in 0..v.rows.len() {
     let r = row_rect(w, h, v.top, v.scroll, k);
     if (r.y >= box.y && r.y + r.h <= box.end) {
-      row_card(f, r, v.rows[k], if (k < v.details.len()) { v.details[k] } else { "" });
+      list_row(f, v, k, r);
     }
   }
   if (v.note.len() > 0) {

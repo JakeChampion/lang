@@ -1,6 +1,7 @@
 import "std/i64";
 import "std/option";
 import "std/string";
+import "std/terminal";
 import "../coreutils/lib/filetype";
 import "../coreutils/lib/gnu";
 
@@ -425,7 +426,7 @@ function shared_stdin(inputs: Input[]): boolean {
 
 // stdio flushes a terminal at the newline and other outputs when a block fills.
 function output_block_size(): i32 {
-  if (isatty(1)) {
+  if (terminal.is_terminal(1)) {
     return 0;
   }
   if let Ok(st) = stdout().stat() {

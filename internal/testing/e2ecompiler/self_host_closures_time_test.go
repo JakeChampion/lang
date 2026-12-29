@@ -188,6 +188,47 @@ func TestSelfHostLiteralArmsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that hands on N errors with `?` must not
+// grow faster than the square of N. The error arms are blocks that come far
+// after their tests.
+func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
+	program := func(calls int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction g(k: i32): Result[i32, string] {\n  if (k > 9000) { return Err(\"e\"); }\n  return Ok(k);\n}\n")
+		b.WriteString("@noinline\nfunction f(k: i32): Result[i32, string] {\n  let t = 0;\n")
+		for i := range calls {
+			fmt.Fprintf(&b, "  t = t ^ g(k + %d)?;\n", i%7)
+		}
+		b.WriteString("  return Ok(t);\n}\nfunction main(): i32 {\n  return match (f(args().len())) { Ok(v) => v % 7, Err(_) => 1 };\n}\n")
+		return b.String()
+	}
+	const calls = 200
+	short, long := compileGrowth(t, program, calls)
+	if long > 16*short {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
+	}
+}
+
+// The time to compile an enum of N variants and a match of N arms must not
+// grow faster than the square of N.
+func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
+	program := func(variants int) string {
+		var names, arms strings.Builder
+		for i := range variants {
+			fmt.Fprintf(&names, "V%d(i32), ", i)
+			fmt.Fprintf(&arms, "    E.V%d(x) => x + %d,\n", i, i)
+		}
+		return "enum E { " + names.String() + "Last(i32) }\n" +
+			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
+			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
+	}
+	const variants = 250
+	short, long := compileGrowth(t, program, variants)
+	if long > 16*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the square of the count", variants, short, 4*variants, long)
+	}
+}
+
 // The time to compile a function that makes a record of each of N types must
 // grow with N, not with the square of N. A call that takes a record waits for
 // the first record of its type, and the reach pass goes on from that call.
@@ -269,6 +310,41 @@ func TestSelfHostNestedStructsDoNotCompileInCubedTime(t *testing.T) {
 
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
+// The time to compile a nest of generic calls must not double with each level.
+// With a doubled time, 40 levels do not end.
+func TestSelfHostNestedGenericCallsCompileInPolynomialTime(t *testing.T) {
+	compileGrowth(t, func(levels int) string {
+		return "@noinline\nfunction g[T](a: T, b: i32): T { return if (b > 90000) { a } else { a }; }\n" +
+			"@noinline\nfunction f(k: i32): i32 { return " + strings.Repeat("g(", levels) + "k" + strings.Repeat(", 1)", levels) + "; }\n" +
+			"function main(): i32 { return f(args().len()) % 7; }\n"
+	}, 10)
+}
+
+// The time to compile a chain of calls of a generic array method must not
+// double with each call.
+func TestSelfHostArrayMethodChainCompilesInPolynomialTime(t *testing.T) {
+	compileGrowth(t, func(calls int) string {
+		return "import \"std/array\";\n@noinline\nfunction f(xs: i32[]): i32 { return xs" +
+			strings.Repeat(".map((x: i32): i32 => x ^ 5)", calls) + ".len(); }\n" +
+			"function main(): i32 { return f([1, 2, 3]) % 7; }\n"
+	}, 10)
+}
+
+// The time to compile a chain of N method calls must not grow with the cube
+// of N.
+func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
+	program := func(calls int) string {
+		return "struct P { n: i32 }\n@noinline\nfunction (self: P) add(k: i32): P { return P { n: self.n ^ k }; }\n" +
+			"@noinline\nfunction f(k: i32): i32 { return P { n: k }" + strings.Repeat(".add(3)", calls) + ".n; }\n" +
+			"function main(): i32 { return f(args().len()) % 7; }\n"
+	}
+	const calls = 100
+	short, long := compileGrowth(t, program, calls)
+	if long > 32*short {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the square of the count", calls, short, 4*calls, long)
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)

@@ -51,8 +51,9 @@ pub enum Phase { Typing, Asking, Listening, Stopping }
 // strip shows the emoji whose names have those words. `asked` is the
 // number of `Look` effects that have no `Before` answer. While it is not
 // 0, the editor can have a different text from the text that the model
-// has.
-pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set }
+// has. `checks` has the texts of the second recognizer that wait for a
+// look at the editor, and `sought` the words that must be before the cursor.
+pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, notice: string, level: i32, said: boolean, secret: boolean, signs: boolean, action: i32, word: string, before: string, from: string, corrected: string, spaced: boolean, alts: string[], swiped: i32, fix: string, undo: string, undo_len: i32, tail: string, keep: string, caps: boolean, gap: boolean, last: i32, owed: i32, asked: i32, faces: i32, recent: string[], clips: string[], kept: string[], pasting: boolean, menu: boolean, offer: boolean, lock: boolean, finding: boolean, query: string, others: boolean, sum: string, prefs: settings.Settings, height_dp: i32, emojis: emoji.Set, checks: string[], sought: string }
 
 // `Pressed` is a key that a finger went down on. `Before` has the text
 // before the cursor. `Heard` is a result of the recognizer. `Shown` tells
@@ -73,7 +74,7 @@ pub struct Model { phase: Phase, shift: boolean, text: transcript.Transcript, no
 // word before the cursor. `Forgot` has a
 // learned word that the person removed. `Prefs` has the settings, and the
 // height of the keys in dp.
-pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Hidden }
+pub enum Msg { Pressed(keys.Key), Before(string), Heard(recognizer.Heard), Speech(endpoint.Event), Level(i32), Quiet, Shown(boolean, boolean, i32, boolean), Picked(string), Swiped(string[]), Corrects(string), Recents(string[]), Copied(string), Kept(string[]), Held(i32), Expired, Slid(i32), Lined(i32), Moved, Back, Forgot(string), Noticed(string), Turned(i32), Newest(i32), Prefs(settings.Settings, i32), Checked(string), Hidden }
 
 // `Type` puts text at the cursor. `Erase` removes one character before it.
 // `Swap` removes characters before the cursor and puts text in their
@@ -132,14 +133,71 @@ pub const NOT_READ: string = "CANNOT READ THE FILE";
 pub const HEIGHT_DP: i32 = 260;
 
 pub function start(): Model {
-  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, tail: "", keep: "", caps: false, gap: false, last: 0, owed: 0, asked: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST) };
+  return Model { phase: Typing, shift: false, text: transcript.idle(), notice: "", level: 0, said: false, secret: false, signs: false, action: 0, word: "", before: "", from: "", corrected: "", spaced: false, alts: [], swiped: 0, fix: "", undo: "", undo_len: 0, tail: "", keep: "", caps: false, gap: false, last: 0, owed: 0, asked: 0, faces: -1, recent: [], clips: [], kept: [], pasting: false, menu: false, offer: false, lock: false, finding: false, query: "", others: false, sum: "", prefs: settings.defaults(), height_dp: HEIGHT_DP, emojis: emoji.set(emoji.OLDEST), checks: [], sought: "" };
 }
 
 // The state after a dictation, for the same editor. It keeps what does
 // not come from the text: the editor, the emoji and the texts of the
 // clipboard that the person used, and the settings.
 function reset(m: Model): Model {
-  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action, caps: m.caps, recent: m.recent, clips: m.clips, kept: m.kept, prefs: m.prefs, height_dp: m.height_dp };
+  return Model { ...start(), secret: m.secret, signs: m.signs, action: m.action, caps: m.caps, recent: m.recent, clips: m.clips, kept: m.kept, prefs: m.prefs, height_dp: m.height_dp, asked: m.asked };
+}
+
+// The state after the dictation `text`, which the second recognizer can
+// still correct.
+function spoken_end(m: Model, text: transcript.Transcript): Model {
+  return Model { ...reset(m), text: text, checks: m.checks, sought: m.sought };
+}
+
+// Takes the text of the second recognizer for the next final result.
+function checked(m: Model, text: string): (Model, Effect[]) {
+  if (m.text.spans.len() == 0) {
+    return (m, []);
+  }
+  let next = Model { ...m, checks: m.checks.append(text) };
+  return if (m.checks.len() > 0) { (next, []) } else { next_check(next) };
+}
+
+// Looks at the editor before a correction, so that a correction changes
+// only the words of the dictation.
+function next_check(own m: Model): (Model, Effect[]) {
+  while (m.checks.len() > 0) {
+    let words = m.text.expected();
+    if (words != "") {
+      return (Model { ...m, sought: words }, [Look]);
+    }
+    m = Model { ...m, text: m.text.skipped(), checks: m.checks.slice(1, m.checks.len()) };
+  }
+  return (m, []);
+}
+
+// Makes the next correction when `text` before the cursor still has the
+// words of the dictation.
+function corrected(m: Model, text: string): (Model, Effect[]) {
+  if (m.checks.len() == 0 || m.asked > 0) {
+    return (m, []);
+  }
+  if (m.text.expected() != m.sought) {
+    return next_check(Model { ...m });
+  }
+  let rest = m.checks.slice(1, m.checks.len());
+  if (!transcript.shows(text, m.sought)) {
+    return next_check(Model { ...m, text: m.text.skipped(), checks: rest });
+  }
+  let (t, es) = m.text.checked(m.checks[0]);
+  let (next, more) = next_check(Model { ...m, text: t, checks: rest });
+  if (es.len() > 0 && more.len() == 0 && !next.dictating()) {
+    more = [Look];
+  }
+  return (next, edits(es).concat(more));
+}
+
+// The text `text` before the cursor came from the editor.
+function seen(m: Model, text: string): (Model, Effect[]) {
+  let at = Model { ...m, asked: (m.asked - 1).max(0) };
+  let (next, effects) = if (m.dictating()) { (at, []) } else { looked(at, text) };
+  let (after, more) = corrected(next, text);
+  return (after, effects.concat(more));
 }
 
 // True while the microphone is, or can be, active.
@@ -657,8 +715,8 @@ function stopped(m: Model): (Model, Effect[]) {
 }
 
 function cancelled(m: Model): (Model, Effect[]) {
-  let (_, es) = m.text.cancel();
-  return (reset(m), edits(es).append(Cancel));
+  let (t, es) = m.text.cancel();
+  return (spoken_end(m, t), edits(es).append(Cancel));
 }
 
 function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
@@ -681,13 +739,13 @@ function heard(m: Model, h: recognizer.Heard): (Model, Effect[]) {
       }
       // The command to stop ends a dictation that the person did not stop.
       if (!m.text.closing) {
-        return (reset(m), edits(es).append(Cancel));
+        return (spoken_end(m, t), edits(es).append(Cancel));
       }
-      return (reset(m), edits(es));
+      return (spoken_end(m, t), edits(es));
     },
     recognizer.Failed(why) => {
-      let (_, es) = m.text.failed();
-      return (Model { ...reset(m), notice: why }, edits(es).append(Cancel));
+      let (t, es) = m.text.failed();
+      return (Model { ...spoken_end(m, t), notice: why }, edits(es).append(Cancel));
     }
   }
 }
@@ -713,7 +771,7 @@ function quiet(m: Model): (Model, Effect[]) {
 // The keys show no more: a dictation ends, and the new editor gets no edit.
 function hidden(m: Model): (Model, Effect[]) {
   if (!m.dictating()) {
-    return (m, []);
+    return (Model { ...m, text: transcript.idle(), checks: [] }, []);
   }
   return (reset(m), [Cancel]);
 }
@@ -742,7 +800,7 @@ function shown(m: Model, is_secret: boolean, fresh: boolean, action: i32): (Mode
     return (Model { ...ended, secret: is_secret, action: action }, effects);
   }
   if (fresh) {
-    return (Model { ...m, secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, menu: false, finding: false, query: "" }, []);
+    return (Model { ...m, text: transcript.idle(), checks: [], secret: is_secret, action: action, word: "", before: "", spaced: false, gap: false, shift: false, lock: false, signs: false, others: false, faces: -1, pasting: false, menu: false, finding: false, query: "" }, []);
   }
   return (Model { ...m, secret: is_secret, action: action }, []);
 }
@@ -858,11 +916,11 @@ function changed(m: Model, msg: Msg): (Model, Effect[]) {
   return match (msg) {
     Pressed(key) => pressed(m, key),
     Before(text) => match (m.phase) {
-      Asking => (Model { ...m, phase: Listening, text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
-      Typing => looked(Model { ...m, asked: (m.asked - 1).max(0) }, text),
-      _ => (m, []),
+      Asking => (Model { ...m, phase: Listening, checks: [], text: transcript.begin(text, m.prefs.spoken) }, [Listen]),
+      _ => seen(m, text),
     },
     Heard(h) => heard(m, h),
+    Checked(text) => checked(m, text),
     Speech(e) => speech(m, e),
     Quiet => quiet(m),
     Level(n) => (Model { ...m, level: if (m.listening()) { n } else { 0 } }, []),

@@ -193,9 +193,9 @@ selfhost/wasm32-wasi/draw_mask.emit	2849
 selfhost/x86-64-linux/draw_rgba.emit	2399
 selfhost/arm64-linux/draw_rgba.emit	2533
 selfhost/wasm32-wasi/draw_rgba.emit	3045
-selfhost/x86-64-linux/jpeg_decode.emit	19180
-selfhost/arm64-linux/jpeg_decode.emit	19895
-selfhost/wasm32-wasi/jpeg_decode.emit	36230
+selfhost/x86-64-linux/jpeg_decode.emit	24197
+selfhost/arm64-linux/jpeg_decode.emit	25820
+selfhost/wasm32-wasi/jpeg_decode.emit	49004
 selfhost/x86-64-linux/draw_image.emit	1779
 selfhost/arm64-linux/draw_image.emit	2008
 selfhost/wasm32-wasi/draw_image.emit	1670

@@ -19,6 +19,7 @@ import "std/tz";
 import "./selinux";
 import "./vercmp";
 import "std/clock";
+import "std/terminal";
 
 function op_all(): i32 {
   return 1;
@@ -2559,7 +2560,7 @@ function when_on(w: i32): boolean {
   if (w == when_never()) {
     return false;
   }
-  return isatty(1);
+  return terminal.is_terminal(1);
 }
 
 function format_names(): string[] {
@@ -3017,7 +3018,7 @@ function resolve_width(c: Cfg, seen: boolean): Cfg {
   if (seen) {
     return c;
   }
-  match (window_size(1)) {
+  match (terminal.size(1)) {
     Ok(ws) => {
       if (ws.cols > 0 as i64) {
         return Cfg { ...c, width: ws.cols };
@@ -3041,7 +3042,7 @@ function resolve_width(c: Cfg, seen: boolean): Cfg {
 }
 
 pub function ls(): i32 {
-  if (isatty(1)) {
+  if (terminal.is_terminal(1)) {
     return run(fmt_vertical(), qstyle_shell_escape(), true);
   }
   return run(fmt_single(), qstyle_literal(), false);

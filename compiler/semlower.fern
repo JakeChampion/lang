@@ -33,6 +33,7 @@ import "./semhelperreach";
 import "./rtmodule";
 import "./keyhelpers";
 import "./passing";
+import "./valueclass";
 import "std/envflag";
 import "std/string";
 
@@ -80,11 +81,11 @@ function tally(what: string, why: string): i32 {
 }
 
 function declined_state(why: string): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why, result_kind: irtables.result_from_decl() };
+  return irtables.LowerState { ...irtables.empty_state(""), ok: false, why: why, result_kind: valueclass.Unknown };
 }
 
 function superseded(): irtables.LowerResult {
-  return irtables.LowerResult { ...irtables.empty_result(""), superseded: true, result_kind: irtables.result_from_decl() };
+  return irtables.LowerResult { ...irtables.empty_result(""), superseded: true, result_kind: valueclass.Unknown };
 }
 
 function produced_plan(p: semsource.Produced, view: ssaunits.SchemaView, dump: Option[string]): ssaunits.Plan {
@@ -887,8 +888,8 @@ function contract_rows(cs: ssasem.Contracts, r: Rows): string[] {
   return out;
 }
 
-function array_storage_report(mod: parser.Module, built: semsource.Built, r: Rows, sink: i32): i32 {
-  if (sink == semarrayreport.off()) {
+function array_storage_report(mod: parser.Module, built: semsource.Built, r: Rows, sink: semarrayreport.Sink): i32 {
+  if (sink == semarrayreport.Off) {
     return 0;
   }
   let sites: semarrayreport.Site[] = [];
@@ -906,11 +907,11 @@ function array_storage_report(mod: parser.Module, built: semsource.Built, r: Row
       constructors = util.append_all(constructors, ssarc.constructor_report(p.func, r.plans[i]));
     }
   }
-  semarrayreport.write(sink, semarrayreport.render_kind("map storage", semarrayreport.storage_reasons(), sites));
-  semarrayreport.write(sink, semarrayreport.render_kind("scale storage", semarrayreport.scale_storage_reasons(), scales));
-  semarrayreport.write(sink, semarrayreport.render_kind("append storage", semarrayreport.append_reasons(), appends));
-  semarrayreport.write(sink, semarrayreport.render_kind("with storage", semarrayreport.append_reasons(), withs));
-  semarrayreport.write(sink, semarrayreport.render_kind("constructor storage", semarrayreport.constructor_reasons(), constructors));
+  semarrayreport.write(sink, semarrayreport.render("map storage", semarrayreport.map_storage_reasons(), semarrayreport.map_storage_tag, sites));
+  semarrayreport.write(sink, semarrayreport.render("scale storage", semarrayreport.scale_storage_reasons(), semarrayreport.scale_storage_tag, scales));
+  semarrayreport.write(sink, semarrayreport.render("append storage", semarrayreport.update_reasons(), semarrayreport.update_tag, appends));
+  semarrayreport.write(sink, semarrayreport.render("with storage", semarrayreport.update_reasons(), semarrayreport.update_tag, withs));
+  semarrayreport.write(sink, semarrayreport.render("constructor storage", semarrayreport.constructor_reasons(), semarrayreport.constructor_tag, constructors));
   return 0;
 }
 
@@ -1045,7 +1046,7 @@ pub function view_escape_diags(annotated: parser.Module): util.Diag[] {
   return semsource.check_views(im);
 }
 
-pub function build_opts(debug_lines: boolean, size: boolean, whole: boolean, array_report: i32): semsource.BuildOpts {
+pub function build_opts(debug_lines: boolean, size: boolean, whole: boolean, array_report: semarrayreport.Sink): semsource.BuildOpts {
   return semsource.BuildOpts { debug_lines: debug_lines, size: size, whole: whole, array_report: array_report, stack_phi_joins: false, shape_slot: false, pack_fields: true, passes: semsource.env_passes() };
 }
 

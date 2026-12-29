@@ -23,6 +23,7 @@ import "./rtbytecopy";
 import "./rcsigs";
 import "./sysreg";
 import "./passing";
+import "./valueclass";
 import "std/string";
 import "std/option";
 
@@ -4723,24 +4724,24 @@ function supported_op(k: i32): boolean {
   return value_op(k) || container_op(k) || ssasem.is_map_op(k);
 }
 
-function result_kind(t: typeinfo.Type): i32 {
+function class_of(t: typeinfo.Type): valueclass.Class {
   if (ssasem.is_wide(t)) {
-    return irtables.result_i64();
+    return valueclass.Wide;
   }
   if (ssasem.is_float(t)) {
-    return irtables.result_f64();
+    return valueclass.Float;
   }
   if (typeinfo.is_lanes(t)) {
-    return irtables.result_v128();
+    return valueclass.Lane;
   }
-  return irtables.result_i32();
+  return valueclass.Word;
 }
 
 function frame(f: ssasem.Func): irtables.LowerState {
   let r = empty("");
   r = irtables.LowerState {
     ...r, source_positions: f.source_positions, ok: true, n_params: f.params.len(), n_locals: f.graph.nvals, scratch_start: f.graph.nvals + 1,
-    name: f.graph.name, result_kind: result_kind(f.result),
+    name: f.graph.name, result_kind: class_of(f.result),
   };
   for di in 0..f.dbg_vals.len() {
     let v = f.dbg_vals[di];
@@ -6312,8 +6313,7 @@ function instruction_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunit
     return emit(r, ir.op_store_local(ins.result));
   }
   if (dyn_call(ins)) {
-    r = dyn_site(r, ins);
-    return emit(r, ir.op_store_local(ins.result));
+    return dyn_site(r, ins, structs);
   }
   if (sign_tested(ins)) {
     r = sign_test(r, f, ins);
@@ -7256,72 +7256,72 @@ function array_reuse_candidate(ins: ssa.SInst): boolean {
 
 function in_place_array(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): boolean {
   if (ins.str == "__scale_f64") {
-    return scale_reason(f, p, step, links, ins) == semarrayreport.scale_storage_guarded_reuse();
+    return scale_reason(f, p, step, links, ins) == semarrayreport.ScaleStorage.GuardedReuse;
   }
-  return map_reason(f, p.defs, modes, step, links, pure, ins) == semarrayreport.storage_guarded_reuse();
+  return map_reason(f, p.defs, modes, step, links, pure, ins) == semarrayreport.MapStorage.GuardedReuse;
 }
 
-function scale_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, links: i32[], ins: ssa.SInst): i32 {
+function scale_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, links: i32[], ins: ssa.SInst): semarrayreport.ScaleStorage {
   if (util.has_str(f.shadows, ins.str)) {
-    return semarrayreport.scale_storage_builtin_shadowed();
+    return semarrayreport.ScaleStorage.BuiltinShadowed;
   }
   if (ins.args.len() != 2 || !semtypes.equal(f.values[ins.args[0]], f.values[ins.result])) {
-    return semarrayreport.scale_storage_shape_unsupported();
+    return semarrayreport.ScaleStorage.ShapeUnsupported;
   }
   if (links[ins.result] >= 0) {
-    return semarrayreport.scale_storage_borrow_linked_result();
+    return semarrayreport.ScaleStorage.BorrowLinkedResult;
   }
   let recv = ins.args[0];
   if (!p.owned[recv]) {
-    return semarrayreport.scale_storage_receiver_borrowed();
+    return semarrayreport.ScaleStorage.ReceiverBorrowed;
   }
   if (util.index_of_i32(step.drops, recv) < 0) {
-    return semarrayreport.scale_storage_receiver_still_live();
+    return semarrayreport.ScaleStorage.ReceiverStillLive;
   }
   if (supplied(step, recv)) {
-    return semarrayreport.scale_storage_receiver_supplied();
+    return semarrayreport.ScaleStorage.ReceiverSupplied;
   }
-  return semarrayreport.scale_storage_guarded_reuse();
+  return semarrayreport.ScaleStorage.GuardedReuse;
 }
 
-function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: passing.Mode[], step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): i32 {
+function map_reason(f: ssasem.Func, defs: ssa.SInst[], modes: passing.Mode[], step: ssaunits.Step, links: i32[], pure: util.NameIndex, ins: ssa.SInst): semarrayreport.MapStorage {
   if (ins.args.len() != 2) {
-    return semarrayreport.storage_shape_unsupported();
+    return semarrayreport.MapStorage.ShapeUnsupported;
   }
   if (ins.args[0] == ins.args[1]) {
-    return semarrayreport.storage_aliased_arguments();
+    return semarrayreport.MapStorage.AliasedArguments;
   }
   if (links[ins.result] >= 0) {
-    return semarrayreport.storage_borrow_linked_result();
+    return semarrayreport.MapStorage.BorrowLinkedResult;
   }
   let recv = ins.args[0];
   if (!same_wide_array(f.values[recv], f.values[ins.result])) {
-    return semarrayreport.storage_shape_unsupported();
+    return semarrayreport.MapStorage.ShapeUnsupported;
   }
   if (!consumed_param(defs, modes, recv)) {
-    return semarrayreport.storage_receiver_not_consumed_param();
+    return semarrayreport.MapStorage.ReceiverNotConsumedParam;
   }
   if (util.index_of_i32(step.drops, recv) < 0) {
-    return semarrayreport.storage_receiver_still_live();
+    return semarrayreport.MapStorage.ReceiverStillLive;
   }
   if (supplied(step, recv)) {
-    return semarrayreport.storage_receiver_supplied();
+    return semarrayreport.MapStorage.ReceiverSupplied;
   }
   return map_element_reason(defs, ins.args[1], pure);
 }
 
-function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex): i32 {
+function map_element_reason(defs: ssa.SInst[], value: i32, pure: util.NameIndex): semarrayreport.MapStorage {
   let fn = defs[value];
   if (fn.result != value || fn.kind_tag != ssasem.closure_new()) {
-    return semarrayreport.storage_element_fn_unresolved();
+    return semarrayreport.MapStorage.ElementFnUnresolved;
   }
   if (fn.args.len() != 0) {
-    return semarrayreport.storage_element_fn_captures();
+    return semarrayreport.MapStorage.ElementFnCaptures;
   }
   if (!pure.has(fn.str)) {
-    return semarrayreport.storage_element_fn_effectful();
+    return semarrayreport.MapStorage.ElementFnEffectful;
   }
-  return semarrayreport.storage_guarded_reuse();
+  return semarrayreport.MapStorage.GuardedReuse;
 }
 
 pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, pure: util.NameIndex): semarrayreport.Site[] {
@@ -7335,14 +7335,14 @@ pub function map_report(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan,
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call() && ins.str.starts_with("__arrm_map__")) {
         let why = map_reason(f, p.defs, modes, at(p, idx, b.id, pos, -1), links, pure, ins);
-        if (disabled && why == semarrayreport.storage_guarded_reuse()) {
-          why = semarrayreport.storage_reuse_disabled();
+        if (disabled && why == semarrayreport.MapStorage.GuardedReuse) {
+          why = semarrayreport.MapStorage.ReuseDisabled;
         }
         let storage = "combinator-buffer";
-        if (why == semarrayreport.storage_guarded_reuse()) {
+        if (why == semarrayreport.MapStorage.GuardedReuse) {
           storage = "unique-reuse/shared-copy";
         }
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "map; ownership lowering", reason: why, storage: storage });
+        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "map; ownership lowering", reason: semarrayreport.map_storage_tag(why), storage: storage });
       }
       pos += 1;
     }
@@ -7361,16 +7361,16 @@ pub function scale_report(f: ssasem.Func, p: ssaunits.Plan): semarrayreport.Site
     for ins in b.insts {
       if (ins.kind_tag == ssasem.call() && ins.str == "__scale_f64") {
         let why = scale_reason(f, p, at(p, idx, b.id, pos, -1), links, ins);
-        if (disabled && why == semarrayreport.scale_storage_guarded_reuse()) {
-          why = semarrayreport.scale_storage_reuse_disabled();
+        if (disabled && why == semarrayreport.ScaleStorage.GuardedReuse) {
+          why = semarrayreport.ScaleStorage.ReuseDisabled;
         }
         let storage = "fresh-kernel-buffer";
-        if (why == semarrayreport.scale_storage_guarded_reuse()) {
+        if (why == semarrayreport.ScaleStorage.GuardedReuse) {
           storage = "unique-reuse/shared-copy";
-        } else if (why == semarrayreport.scale_storage_builtin_shadowed()) {
+        } else if (why == semarrayreport.ScaleStorage.BuiltinShadowed) {
           storage = "user-call";
         }
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "scale; ownership lowering", reason: why, storage: storage });
+        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: ins.str + "@v" + util.i32_to_string(ins.result), plan: "scale; ownership lowering", reason: semarrayreport.scale_storage_tag(why), storage: storage });
       }
       pos += 1;
     }
@@ -7397,7 +7397,7 @@ function update_report(f: ssasem.Func, p: ssaunits.Plan, kind: i32, label: strin
         let why = append_reason(f, q, at(q, idx, b.id, pos, -1), ins);
         let stage = label + "@v" + util.i32_to_string(ins.result) + " receiver=v" + util.i32_to_string(ins.args[0]) + bound_names(f, ins.args[0]) + append_location(f, ins.result);
         let storage = if (kind == ssasem.with()) { semarrayreport.with_storage(why) } else { semarrayreport.append_storage(why) };
-        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage, plan: label + "; ownership lowering", reason: why, storage: storage });
+        out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage, plan: label + "; ownership lowering", reason: semarrayreport.update_tag(why), storage: storage });
       }
       pos += 1;
     }
@@ -7425,17 +7425,17 @@ pub function constructor_report(f: ssasem.Func, p: ssaunits.Plan): semarrayrepor
         continue;
       }
       let donor = if (pairs.builds[pos] >= 0) { pairs.builds[pos] } else { pairs.selfs[pos] };
-      let why = semarrayreport.constructor_no_donor();
+      let why = semarrayreport.Constructor.NoDonor;
       let stage = constructor_name(f, ins) + "@v" + util.i32_to_string(ins.result);
       if (ssaunits.static_box(q, ins.result)) {
-        why = semarrayreport.constructor_static();
+        why = semarrayreport.Constructor.Static;
       } else if (donor >= 0) {
-        why = if (off) { semarrayreport.constructor_reuse_disabled() } else { semarrayreport.constructor_reuse() };
+        why = if (off) { semarrayreport.Constructor.ReuseDisabled } else { semarrayreport.Constructor.Reuse };
         stage = stage + " donor=v" + util.i32_to_string(donor) + bound_names(f, donor);
       } else if (ssaunits.recipient_slots(f, q, ins) < 0) {
-        why = semarrayreport.constructor_shape_unsupported();
+        why = semarrayreport.Constructor.ShapeUnsupported;
       }
-      out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage + append_location(f, ins.result), plan: "constructor; ownership lowering", reason: why, storage: semarrayreport.constructor_storage(why) });
+      out = out.append(semarrayreport.Site { owner: f.graph.name, stage: stage + append_location(f, ins.result), plan: "constructor; ownership lowering", reason: semarrayreport.constructor_tag(why), storage: semarrayreport.constructor_storage(why) });
     }
   }
   return out;
@@ -7456,27 +7456,27 @@ function append_location(f: ssasem.Func, value: i32): string {
   return " line=" + util.i32_to_string(util.pos_line(pos.line)) + ":" + pos.col;
 }
 
-function append_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, ins: ssa.SInst): i32 {
+function append_reason(f: ssasem.Func, p: ssaunits.Plan, step: ssaunits.Step, ins: ssa.SInst): semarrayreport.Update {
   if (link_at(f, p.links, ins).root >= 0) {
-    return semarrayreport.append_borrow_linked();
+    return semarrayreport.Update.BorrowLinked;
   }
   let defer0 = ssaunits.deferred_retain(f, p, step, ins);
   if (defer0 && p.grows[ins.result] >= 0) {
-    return semarrayreport.append_field_grow();
+    return semarrayreport.Update.FieldGrow;
   }
   if (defer0) {
-    return semarrayreport.append_receiver_borrowed();
+    return semarrayreport.Update.ReceiverBorrowed;
   }
   if (p.unique_receivers[ins.result]) {
-    return semarrayreport.append_sole_owner();
+    return semarrayreport.Update.SoleOwner;
   }
   if (!ssaunits.receiver_retained(step)) {
-    return semarrayreport.append_guarded();
+    return semarrayreport.Update.Guarded;
   }
   if (p.kept[ins.result]) {
-    return semarrayreport.append_receiver_still_live();
+    return semarrayreport.Update.ReceiverStillLive;
   }
-  return semarrayreport.append_receiver_retained();
+  return semarrayreport.Update.ReceiverRetained;
 }
 
 function bound_names(f: ssasem.Func, v: i32): string {
@@ -7758,9 +7758,9 @@ function key_eq_signature(): i32 {
 function full_signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
   let tag = "w";
   for p in ssasem.func_params(sig) {
-    tag += width_char(p);
+    tag += valueclass.letter(class_of(p));
   }
-  return tag + "_" + width_char(result);
+  return tag + "_" + valueclass.letter(class_of(result));
 }
 
 // The wasm type tag: the full tag, or "" when every width is a word so the
@@ -7773,16 +7773,6 @@ function signature_tag(sig: typeinfo.Type, result: typeinfo.Type): string {
     }
   }
   return "";
-}
-
-function width_char(t: typeinfo.Type): string {
-  if (ssasem.is_wide(t)) {
-    return "l";
-  }
-  if (ssasem.is_float(t)) {
-    return "d";
-  }
-  return "w";
 }
 
 function dyn_call(ins: ssa.SInst): boolean {
@@ -7798,8 +7788,180 @@ function consecutive(args: i32[]): boolean {
   return args.len() > 0;
 }
 
-function dyn_site(own r: irtables.LowerState, ins: ssa.SInst): irtables.LowerState {
-  return emit(r, ir.op_dyn_dispatch(ssasem.dyn_call_arms(ins.str), ins.args[0], ins.args.len()));
+// A tag that a dyn call can find by its value: the shape `shape`, its index in
+// the struct table, and the place of its arm in the arms of the call.
+struct DynTag { shape: string, index: i32, arm: i32 }
+
+function dyn_tag_after(a: DynTag, b: DynTag): boolean {
+  return a.index > b.index;
+}
+
+// The most tags that a dyn call tests one after the other.
+const DYN_CHAIN: i32 = 4;
+
+// Puts the result of a dyn call in its slot. A call with many tags finds the
+// arm by the shape tag. The chain of the `dyn_dispatch` op has the other arms,
+// and it traps on a shape that no arm has.
+function dyn_site(own r: irtables.LowerState, ins: ssa.SInst, structs: irtables.StructTab): irtables.LowerState {
+  let all = ssasem.dyn_call_arms(ins.str);
+  let tags = dyn_tags(all, structs, true);
+  let shapes = dyn_table_shapes(tags, structs);
+  if (shapes.len() == 0) {
+    tags = dyn_tags(all, structs, false);
+    shapes = dyn_table_shapes(tags, structs);
+  }
+  if (tags.len() <= DYN_CHAIN) {
+    r = emit(r, ir.op_dyn_dispatch(all, ins.args[0], ins.args.len()));
+    return emit(r, ir.op_store_local(ins.result));
+  }
+  let found = util.filled(all.len(), false);
+  for t in tags {
+    found = found.with(t.arm, true);
+  }
+  let rest: string[] = [];
+  for k in 0..all.len() {
+    if (!found[k]) {
+      rest = rest.append(all[k]);
+    }
+  }
+  r = emit(r, ir.op_block(0));
+  r = if (shapes.len() > 0) { dyn_table(r, ins, all, tags, shapes) } else { dyn_search(r, ins, all, tags, 0, tags.len(), 0) };
+  r = emit(r, ir.op_dyn_dispatch(rest, ins.args[0], ins.args.len()));
+  r = emit(r, ir.op_store_local(ins.result));
+  return emit(r, ir.op_end());
+}
+
+// The tags of the struct arms of `all`, and with `enums` also the tag of each
+// variant of the enum arms, in the order of the tags. A dyn box holds a value
+// of an enum with no field as a word, so such an enum has no tag here.
+function dyn_tags(all: string[], structs: irtables.StructTab, enums: boolean): DynTag[] {
+  let out: DynTag[] = [];
+  for k in 0..all.len() {
+    let receiver = method_receiver(all[k]);
+    let index = irtables.shape_index(structs, receiver);
+    if (index >= 0 && structs.decls[index].enum_owner == "" && structs.decls[index].name == receiver) {
+      out = out.append(DynTag { shape: receiver, index: index, arm: k });
+    } else if (enums && enum_has_field(structs, receiver)) {
+      let i = irtables.stab_enum_first(structs, receiver);
+      while (i >= 0) {
+        let shape = irtables.decl_shape(structs.decls[i]);
+        out = out.append(DynTag { shape: shape, index: irtables.shape_index(structs, shape), arm: k });
+        i = irtables.stab_enum_next(structs, i, receiver);
+      }
+    }
+  }
+  return util.sorted_by(out, dyn_tag_after);
+}
+
+function enum_has_field(structs: irtables.StructTab, owner: string): boolean {
+  let i = irtables.stab_enum_first(structs, owner);
+  while (i >= 0) {
+    if (structs.decls[i].fields.len() > 0) {
+      return true;
+    }
+    i = irtables.stab_enum_next(structs, i, owner);
+  }
+  return false;
+}
+
+function method_receiver(callee: string): string {
+  let at = callee.len() - 1;
+  while (at >= 0 && callee[at] != b'.') {
+    at -= 1;
+  }
+  return slice_unchecked(callee, 0, at.max(0)).to_owned();
+}
+
+// The shapes of a table on the tag: each shape from the first of `tags` to the
+// last. It is empty when a test of each tag in turn is not slower, when most of
+// the entries would have no arm, or when a shape cannot be an entry.
+function dyn_table_shapes(tags: DynTag[], structs: irtables.StructTab): string[] {
+  let none: string[] = [];
+  if (tags.len() <= DYN_CHAIN) {
+    return none;
+  }
+  let first = tags[0].index;
+  let last = tags[tags.len() - 1].index;
+  if (first < 0 || last - first >= 2 * tags.len()) {
+    return none;
+  }
+  for k in 1..tags.len() {
+    if (tags[k].index == tags[k - 1].index) {
+      return none;
+    }
+  }
+  let shapes: string[] = [];
+  for i in first..=last {
+    let shape = irtables.decl_shape(structs.decls[i]);
+    if (irtables.shape_index(structs, shape) != i || util.index_of_sub(shape, " ") >= 0) {
+      return none;
+    }
+    shapes = shapes.append(shape);
+  }
+  return shapes;
+}
+
+// The arms by a table on the tag. Block k ends at the arm k of the table, and
+// the block around them ends at the code for a shape with no arm in the table.
+function dyn_table(own r: irtables.LowerState, ins: ssa.SInst, all: string[], tags: DynTag[], shapes: string[]): irtables.LowerState {
+  let place = util.filled(all.len(), -1);
+  let arms: i32[] = [];
+  for t in tags {
+    if (place[t.arm] < 0) {
+      place = place.with(t.arm, arms.len());
+      arms = arms.append(t.arm);
+    }
+  }
+  let n = arms.len();
+  let depths: i32[] = [];
+  let k = 0;
+  for at in 0..shapes.len() {
+    let hit = tags[k].index == tags[0].index + at;
+    depths = depths.append(if (hit) { place[tags[k].arm] } else { n });
+    k += if (hit) { 1 } else { 0 };
+  }
+  for _ in 0..n + 1 {
+    r = emit(r, ir.op_block(0));
+  }
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_variant_index(shapes, tags[0].index));
+  r = emit(r, ir.op_br_table(depths, n));
+  for a in 0..n {
+    r = emit(r, ir.op_end());
+    r = dyn_arm_call(r, ins, all[arms[a]], n - a);
+  }
+  return emit(r, ir.op_end());
+}
+
+// The call of one arm, and the branch out of `d` blocks to the end of the site.
+function dyn_arm_call(own r: irtables.LowerState, ins: ssa.SInst, callee: string, d: i32): irtables.LowerState {
+  for a in ins.args {
+    r = emit(r, ir.op_load_local(a));
+  }
+  r = emit(r, ir.op_call_direct(callee, ins.args.len()));
+  r = emit(r, ir.op_store_local(ins.result));
+  return emit(r, ir.op_br(d));
+}
+
+// The arms of the tags `lo..hi` of `tags`, which are in order. Each step
+// halves them with one test of the tag. `d` is the number of `if` ops around
+// the step. An arm that takes the call leaves the block around the search.
+function dyn_search(own r: irtables.LowerState, ins: ssa.SInst, all: string[], tags: DynTag[], lo: i32, hi: i32, d: i32): irtables.LowerState {
+  if (hi - lo == 1) {
+    r = emit(r, ir.op_load_local(ins.args[0]));
+    r = emit(r, ir.op_variant_is(tags[lo].shape));
+    r = emit(r, ir.op_if(0));
+    r = dyn_arm_call(r, ins, all[tags[lo].arm], d + 1);
+    return emit(r, ir.op_end());
+  }
+  let mid = (lo + hi) / 2;
+  r = emit(r, ir.op_load_local(ins.args[0]));
+  r = emit(r, ir.op_variant_below(tags[mid].shape, tags[mid].index));
+  r = emit(r, ir.op_if(0));
+  r = dyn_search(r, ins, all, tags, lo, mid, d + 1);
+  r = emit(r, ir.op_else());
+  r = dyn_search(r, ins, all, tags, mid, hi, d + 1);
+  return emit(r, ir.op_end());
 }
 
 function mark_reference_result(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst, producer: boolean): irtables.LowerState {

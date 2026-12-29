@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
@@ -27,10 +27,10 @@ func ptySource(forks bool) string {
     }
     if (pid == 0) {
         match (p.slave.dup_onto(0)) { Ok(_) => {}, Err(_) => { exit(21); } }
-        if (proc_new_session(0) != 0) {
+        if (pty.new_session(0) != 0) {
             exit(22);
         }
-        if (proc_new_session(0) >= 0) {
+        if (pty.new_session(0) >= 0) {
             exit(23);
         }
         proc_exec("/bin/sh", ["-c", ": < /dev/tty && exit 7; exit 9"]);
@@ -41,8 +41,9 @@ func ptySource(forks bool) string {
         return 30 + code;
     }`
 	}
-	return `function main(): i32 {
-    let Ok(p) = pty_open() else { return 10; };
+	return `import "std/pty";
+function main(): i32 {
+    let Ok(p) = pty.open() else { return 10; };
     if (!p.slave.isatty() || !p.r.isatty()) {
         return 11;
     }
@@ -121,22 +122,22 @@ func TestAndroidPtyBuilds(t *testing.T) {
 }
 
 // The Go interpreter opens a real pseudo-terminal. It cannot fork, so
-// proc_new_session gives ENOSYS as the other proc_* calls do.
+// pty.new_session gives ENOSYS as the other proc_* calls do.
 func TestInterpPty(t *testing.T) {
 	if code := runInterpExit(t, ptySource(false)); code != 7 {
 		t.Fatalf("exit = %d, want 7 — the code names the step (see ptySource)", code)
 	}
-	if code := runInterpExit(t, "function main(): i32 { return 0 - proc_new_session(0); }\n"); code != 38 {
-		t.Fatalf("proc_new_session in the interpreter gave %d, want -38", -code)
+	if code := runInterpExit(t, "import \"std/pty\";\nfunction main(): i32 { return 0 - pty.new_session(0); }\n"); code != 38 {
+		t.Fatalf("pty.new_session in the interpreter gave %d, want -38", -code)
 	}
 }
 
 // A WASI component and a freestanding image have no processes and no
 // terminal devices. The gate refuses both builtins under proc.
 func TestPtyRefused(t *testing.T) {
-	prog, err := parser.Parse(ptySource(true))
+	prog, _, err := modload.LoadSource(ptySource(true))
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)

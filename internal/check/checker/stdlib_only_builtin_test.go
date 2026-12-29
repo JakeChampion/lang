@@ -148,3 +148,32 @@ func TestIdentityBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program reaches a terminal through std/terminal and std/pty.
+func TestTerminalBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, module, wrapper string }{
+		{"isatty(1)", "terminal", "terminal.is_terminal(1)"},
+		{"window_size(1)", "terminal", "terminal.size(1)"},
+		{"set_window_size(1, 24, 80)", "terminal", "terminal.set_size(1, 24, 80)"},
+		{"termios_get(0)", "terminal", "terminal.attributes(0)"},
+		{"termios_set(0, 0, [])", "terminal", "terminal.set_attributes(0, 0, [])"},
+		{"set_extproc(0, true)", "terminal", "terminal.set_external_processing(0, true)"},
+		{"pty_open()", "pty", "pty.open()"},
+		{"proc_new_session(0)", "pty", "pty.new_session(0)"},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/" + tc.module + "\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

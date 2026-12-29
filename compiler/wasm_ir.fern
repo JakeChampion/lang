@@ -23,6 +23,7 @@ import "./physicalbody";
 import "./wasmlocals";
 import "./rtbytecopy";
 import "./wasm_abort";
+import "./valueclass";
 import "std/string";
 
 pub function fl_cells(): i32 {
@@ -5617,7 +5618,7 @@ function emit_function_ir(ns: string, r: irtables.LowerResult, fd: ast.FuncDecl,
 }
 
 function result_wat(r: irtables.Lowered, fd: ast.FuncDecl, structs: irtables.StructTab): string {
-  if (r.result_kind == irtables.result_from_decl() || irtables.erased_passthrough_safe(fd)) {
+  if (r.result_kind == valueclass.Unknown || irtables.erased_passthrough_safe(fd)) {
     return decl_result_wat(fd, structs);
   }
   return produced_result_wat(r);
@@ -5640,16 +5641,16 @@ function decl_result_wat(fd: ast.FuncDecl, structs: irtables.StructTab): string 
 }
 
 function produced_result_wat(r: irtables.Lowered): string {
-  if (r.result_kind == irtables.result_i32()) {
+  if (r.result_kind == valueclass.Word) {
     return " (result i32)\n";
   }
-  if (r.result_kind == irtables.result_i64()) {
+  if (r.result_kind == valueclass.Wide) {
     return " (result i64)\n";
   }
-  if (r.result_kind == irtables.result_f64()) {
+  if (r.result_kind == valueclass.Float) {
     return " (result f64)\n";
   }
-  if (r.result_kind == irtables.result_v128()) {
+  if (r.result_kind == valueclass.Lane) {
     return " (result v128)\n";
   }
   eprint("fern: error: produced body " + r.name + " carries no result kind");

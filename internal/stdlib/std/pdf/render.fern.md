@@ -139,6 +139,8 @@ A paint has a mask from `std/vector`, a colour and an alpha. `painted` puts the 
 
 A *clip* is all the pixels of the picture, or a mask. Each paint asks `std/vector` for the pixels in the rectangle of the clip only. Thus each pixel of a paint has a place in the mask of the clip.
 
+A paint with no clip does 4 pixels in a step, on lanes of 16 bits. The pixels are the same as those of one pixel in a step. 16 pixels with no coverage are one step. A step writes 4 pixels, and a pixel after the end of a row gets the coverage 0. Thus only the last 3 pixels of a picture can need a step of one pixel. The paint of a glyph uses the same steps.
+
 ```fern
 <<pictures>>=
 // The pixels of a page. Each pixel has four bytes: its red, its green, its
@@ -190,22 +192,133 @@ function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
   return out.with(i, r).with(i + 1, g).with(i + 2, b);
 }
 
+// Each lane of `x` divided by 255, for a lane from 0 to 65152.
+@inline
+function by_255(x: u16x8): u16x8 {
+  return __u16x8_shr(x + __u16x8_shr(x, 8) + __u16x8_splat(1), 8);
+}
+
+// The 8 levels `under` with the levels `part` over them, as `mixed` gives
+// them. Each lane of `cover` and of `alpha` is from 0 to 255, and the
+// alpha of a level is their product divided by 255.
+@inline
+function mixed_lanes(under: u16x8, cover: u16x8, part: u16x8, alpha: u16x8): u16x8 {
+  let half = __u16x8_splat(127);
+  let a = by_255(cover * alpha + half);
+  return by_255(under * (__u16x8_splat(255) - a) + part * a + half);
+}
+
+// `out` with a colour over the 4 pixels whose bytes start at `i`. The
+// first 4 lanes of `cover` have the coverage of the pixels. `part` has the
+// three levels of the colour two times, each with 0 after them. The
+// fourth byte of a pixel thus gets the coverage 0 and does not change.
+@inline
+function over_four(own out: u8[], i: i32, cover: u8x16, part: u16x8, alpha: u16x8): u8[] {
+  let a = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 16u8, 1u8, 1u8, 1u8, 16u8, 2u8, 2u8, 2u8, 16u8, 3u8, 3u8, 3u8, 16u8));
+  let d = __u8x16_load_view(out, i);
+  let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), part, alpha);
+  let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), part, alpha);
+  return __u8x16_with(out, i, __u16x8_narrow(lo, hi));
+}
+
+// The 16 bytes of `cov` from the index `i`, with 0 for a byte at or after
+// `end`. `cov` has 16 bytes or more.
+@inline
+function window(cov: [u8], i: i32, end: i32): u8x16 {
+  let places = __u8x16_of(0u8, 1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8);
+  let back = (i + 16 - cov.len()).max(0);
+  let bytes = __u8x16_swizzle(__u8x16_load_view(cov, i - back), places + __u8x16_splat(back as u8));
+  return __u8x16_and(bytes, __u8x16_lt(places, __u8x16_splat((end - i).min(16) as u8)));
+}
+
+// The part of a mask that a paint uses. The first pixel of the mask is
+// the pixel (left, top) of the picture. The paint uses the rows from `row`
+// to before `rows`, and the columns from `col` to before `cols`.
+struct Part { left: i32, top: i32, row: i32, rows: i32, col: i32, cols: i32 }
+
+// `out` with the colour `c` over the pixels of the row `row` of the part
+// `p` of the mask `m`, from the column `first`.
+function painted_pixels(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32, row: i32, first: i32): u8[] {
+  let y = p.top + row;
+  for col in first..p.cols {
+    let cover = m.coverage[row * m.width + col] as i32;
+    if (cover != 0) {
+      let x = p.left + col;
+      let a = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
+      out = over(out, 4 * (y * w + x), c, a);
+    }
+  }
+  return out;
+}
+
+// The last pixels of a row of `painted_fours`, from the pixel `x` to
+// before the pixel `n`. The bytes of the pixel 0 start at `to`, and its
+// coverage is at the index `from` of `cov`. A step writes 4 pixels, and a
+// pixel after the row gets the coverage 0. The second result is the count
+// of the pixels of the row that have their colour.
+@inline
+function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i32, part: u16x8, alpha: u16x8): (u8[], i32) {
+  while (x < n && cov.len() >= 16 && to + 4 * x + 16 <= out.len()) {
+    let cover = window(cov, from + x, from + n);
+    if ((__u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8))) & 15) != 0) {
+      out = over_four(out, to + 4 * x, cover, part, alpha);
+    }
+    x += 4;
+  }
+  return (out, x.min(n));
+}
+
+// `painted_part` with no clip, 4 pixels at a time. 16 pixels with no
+// coverage are one step. Only the last 3 pixels of `out`, and a mask with
+// less than 16 pixels, use `painted_pixels`.
+function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
+  let part = __u16x8_of(c.r, c.g, c.b, 0, c.r, c.g, c.b, 0);
+  let weight = __u16x8_splat(alpha);
+  let n = p.cols - p.col;
+  for row in p.row..p.rows {
+    let to = 4 * ((p.top + row) * w + p.left + p.col);
+    let from = row * m.width + p.col;
+    let x = 0;
+    while (x + 4 <= n && from + x + 16 <= m.coverage.len()) {
+      let cover = __u8x16_load_view(m.coverage, from + x);
+      let found = __u8x16_bitmask(__u8x16_ne(cover, __u8x16_splat(0u8)));
+      if (found == 0 && x + 16 <= n) {
+        x += 16;
+        continue;
+      }
+      if ((found & 15) != 0) {
+        out = over_four(out, to + 4 * x, cover, part, weight);
+      }
+      x += 4;
+    }
+    let (o, done) = painted_ends(out, to, m.coverage, from, x, n, part, weight);
+    out = o;
+    if (done < n) {
+      out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col + done);
+    }
+  }
+  return out;
+}
+
+// `out` with the colour `c` over the pixels of the part `p` of the mask
+// `m`, which is in the rectangle of `clip`. The picture has `w` pixels in
+// a row, and `alpha` is from 0 to 255.
+function painted_part(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
+  if (clip.all) {
+    return painted_fours(out, w, m, p, clip, c, alpha);
+  }
+  for row in p.row..p.rows {
+    out = painted_pixels(out, w, m, p, clip, c, alpha, row, p.col);
+  }
+  return out;
+}
+
 // `out` with the colour `c` over the pixels of the mask `m`, which is in
 // the rectangle of `clip`. The picture has `w` pixels in a row, and
 // `alpha` is from 0 to 255.
 function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, alpha: i32): u8[] {
-  for row in 0..m.height {
-    let y = m.top + row;
-    for col in 0..m.width {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
-        let x = m.left + col;
-        let a = (cover * clip_at(clip, x, y) * alpha + 32512) / 65025;
-        out = over(out, 4 * (y * w + x), c, a);
-      }
-    }
-  }
-  return out;
+  let p = Part { left: m.left, top: m.top, row: 0, rows: m.height, col: 0, cols: m.width };
+  return painted_part(out, w, m, p, clip, c, alpha);
 }
 
 // The clip `c` with only the part of each pixel that is also in the mask
@@ -1058,18 +1171,15 @@ function glyph_mask(p: truetype.Font, g: i32, a: f64, d: f64, px: i32, py: i32):
 function stamped(own out: u8[], w: i32, m: vector.Mask, x: i32, y: i32, within: vector.Region, clip: Clip, c: Color): u8[] {
   let left = m.left + x;
   let top = m.top + y;
-  let last_row = (within.top + within.height - top).min(m.height);
-  let last_col = (within.left + within.width - left).min(m.width);
-  for row in (within.top - top).max(0)..last_row {
-    for col in (within.left - left).max(0)..last_col {
-      let cover = m.coverage[row * m.width + col] as i32;
-      if (cover != 0) {
-        let a = (cover * clip_at(clip, left + col, top + row) + 127) / 255;
-        out = over(out, 4 * ((top + row) * w + left + col), c, a);
-      }
-    }
-  }
-  return out;
+  let p = Part {
+    left: left,
+    top: top,
+    row: (within.top - top).max(0),
+    rows: (within.top + within.height - top).min(m.height),
+    col: (within.left - left).max(0),
+    cols: (within.left + within.width - left).min(m.width),
+  };
+  return painted_part(out, w, m, p, clip, c, 255);
 }
 
 // The pixel of the place `q`, which is a count of `parts` of a pixel, and
@@ -1849,22 +1959,27 @@ function key_alpha(h: Header, b: [u8]): u8[] {
 }
 
 // The samples of the JPEG file `b`, with `parts` bytes for each sample.
+// A file with three components gives its reds to a gray image.
 function jpeg_samples(b: [u8], parts: i32): Samples {
-  let Ok(image) = jpeg.decode_image_limit(b, SAMPLES) else {
+  let Ok(pixels) = jpeg.decode_pixels(b, SAMPLES) else {
     return no_samples();
   };
-  let count = image.width * image.height;
+  let jpeg.Pixels { width, height, channels, bytes } = pixels;
+  if (channels == parts) {
+    return Samples { width: width, height: height, parts: parts, data: bytes, alpha: [] };
+  }
+  let count = width * height;
   let data = __alloc_u8(parts * count);
   if (parts == 1) {
     for i in 0..count {
-      data = data.with(i, image.pixels[4 * i]);
+      data = data.with(i, bytes[3 * i]);
     }
   } else {
     for i in 0..count {
-      data = data.with(3 * i, image.pixels[4 * i]).with(3 * i + 1, image.pixels[4 * i + 1]).with(3 * i + 2, image.pixels[4 * i + 2]);
+      data = data.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
     }
   }
-  return Samples { width: image.width, height: image.height, parts: parts, data: data, alpha: [] };
+  return Samples { width: width, height: height, parts: parts, data: data, alpha: [] };
 }
 
 // The samples of the data `data` of an image with the header `h`. Data

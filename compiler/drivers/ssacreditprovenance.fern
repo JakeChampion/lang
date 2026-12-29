@@ -7,6 +7,7 @@ import "../semlower";
 import "../physicalbody";
 import "../lexer";
 import "../parser";
+import "../valueclass";
 
 function require(ok: boolean, code: i32): void {
   if (!ok) {
@@ -15,7 +16,7 @@ function require(ok: boolean, code: i32): void {
 }
 
 function state(name: string, ops: ir.Op[]): irtables.LowerState {
-  return irtables.LowerState { ...irtables.empty_state(name), ops: ops, result_kind: 0 };
+  return irtables.LowerState { ...irtables.empty_state(name), ops: ops, result_kind: valueclass.Unknown };
 }
 
 function body(name: string, ops: ir.Op[]): irtables.LowerResult {

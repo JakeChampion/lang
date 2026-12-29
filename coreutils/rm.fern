@@ -1,4 +1,5 @@
 import "std/errno";
+import "std/terminal";
 import "./lib/filetype";
 import "./lib/fts";
 import "./lib/gnu";
@@ -592,7 +593,7 @@ function parse(argv: string[]): (Settings, gnu.Getopt) {
       }
     }
   }
-  return (Settings { ...s, tty: presume || isatty(0) }, g);
+  return (Settings { ...s, tty: presume || terminal.is_terminal(0) }, g);
 }
 
 function prompt_once(s: Settings, n: i32): boolean {

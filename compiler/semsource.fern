@@ -10504,10 +10504,10 @@ pub function quick_passes(): PassSwitches {
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
-pub struct BuildOpts { debug_lines: boolean, size: boolean, whole: boolean, array_report: i32, stack_phi_joins: boolean, shape_slot: boolean, pack_fields: boolean, passes: PassSwitches }
+pub struct BuildOpts { debug_lines: boolean, size: boolean, whole: boolean, array_report: semarrayreport.Sink, stack_phi_joins: boolean, shape_slot: boolean, pack_fields: boolean, passes: PassSwitches }
 
 pub function plain_build(): BuildOpts {
-  return BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.off(), stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() };
+  return BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() };
 }
 
 pub function build_module(mod: parser.Module): Built {
@@ -11371,9 +11371,9 @@ function kernel_calls(all: Produced[], names: string[], mod: parser.Module): str
   return out;
 }
 
-function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], sink: i32, passes: PassSwitches): Produced[] {
+function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[], sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
   let enabled = passes.fusion;
-  let report = sink != semarrayreport.off();
+  let report = sink != semarrayreport.Off;
   if (!enabled && !report) {
     return all;
   }
@@ -11399,7 +11399,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
     out = semfuse.Fused { ...out, funcs: seminline.inline_closures(out.funcs, names, modes, inlinable, out.pipelines) };
   }
   if (report) {
-    semarrayreport.write(sink, semarrayreport.render(out.sites));
+    semarrayreport.write(sink, semarrayreport.render("typed semantic fusion", semarrayreport.fusion_reasons(), semarrayreport.fusion_tag, out.sites));
     semarrayreport.write(sink, semreserve.render(out.reserves));
   }
   let result: Produced[] = [];
@@ -11520,8 +11520,8 @@ function ndarray_kernels_needed(names: string[], enabled: boolean, products: boo
   return semndarray.has_kernel(names) || report && semndarray.any_operation(names);
 }
 
-function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module, sink: i32, passes: PassSwitches): Produced[] {
-  let report = sink != semarrayreport.off();
+function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module, sink: semarrayreport.Sink, passes: PassSwitches): Produced[] {
+  let report = sink != semarrayreport.Off;
   let enabled = passes.scale_kernel;
   let products = passes.product_kernel;
   if (!ndarray_kernels_needed(names, enabled, products, report)) {
@@ -11538,7 +11538,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module
   let open = ndarray_open(all, names, mod, funcs);
   let out = semndarray.scale_maps(funcs, names, usable, open, stdlib_names(all, names, mod.funcs, "std/ndarray"), enabled, products, report);
   if (report) {
-    semarrayreport.write(sink, semarrayreport.render_kind("ndarray kernels", semarrayreport.kernel_reasons(), out.sites));
+    semarrayreport.write(sink, semarrayreport.render("ndarray kernels", semarrayreport.kernel_reasons(), semarrayreport.kernel_tag, out.sites));
   }
   let result: Produced[] = [];
   for i in 0..all.len() {

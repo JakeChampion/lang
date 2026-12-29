@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/terminal";
 
 function dirs(): string[] {
   return ["/dev/pts", "/dev"];
@@ -64,7 +65,7 @@ function walk_dev(want: i64): Option[string] {
 }
 
 pub function name_of_stdin(): Option[string] {
-  if (!isatty(0)) {
+  if (!terminal.is_terminal(0)) {
     return None;
   }
   let want: i64 = 0;
