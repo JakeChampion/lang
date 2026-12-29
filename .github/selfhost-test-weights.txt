@@ -3171,7 +3171,6 @@ TestSelfHostSSATailCallThroughJoin 4
 TestSelfHostSSATokenKeep 4
 TestSelfHostSSATokenSplit 4
 TestSelfHostSSATokenSplitCopiesLabelledOps 4
-TestSelfHostSSATokenSplitCopiesNoLabel 7
 TestSelfHostSSATokenSplitReusesLoads 3
 TestSelfHostSSATrivialPhiVoidReturn 2
 TestSelfHostSSAUnits 506
