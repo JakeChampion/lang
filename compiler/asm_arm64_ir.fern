@@ -7255,8 +7255,8 @@ function arm64_zero_words(s: asmcore.EmitState, dst: string, n: i32): asmcore.Em
   return s;
 }
 
-// The cursor and the end move into [start, end), and both free lists are
-// zeroed so no block outside the region is handed out again.
+// The cursor and the end move into [start, end). Both free lists and the
+// quarantine become empty, so no block outside the region is handed out again.
 function emit_arm64_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
   s = s.need("heap_adopt");
@@ -7281,6 +7281,11 @@ function emit_arm64_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitSt
   s = s.write("    adrp x2, __fern_heap_ptr\n    add x2, x2, :lo12:__fern_heap_ptr\n    str x0, [x2]\n");
   s = s.write("    adrp x2, __fern_heap_end\n    add x2, x2, :lo12:__fern_heap_end\n    str x1, [x2]\n");
   s = s.write("    adrp x2, __fern_fork_mark\n    add x2, x2, :lo12:__fern_fork_mark\n    str xzr, [x2]\n");
+  if (s.rc_free_debug) {
+    for name in ["__fern_quar_head", "__fern_quar_tail", "__fern_quar_bytes"] {
+      s = s.write(quar_addr("x2", name) + "    str xzr, [x2]\n");
+    }
+  }
   s = arm64_zero_freelist(s);
   s = arm64_zero_words(s, "__fern_large_freelist", 2560);
   s = flat_const(f, 0i64, s);
