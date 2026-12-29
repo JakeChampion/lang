@@ -1387,24 +1387,18 @@ function cold_call_cost(f: SFunc, cold: i32[], bw: i32[]): i32[] {
 
 function order_by_lo(n: i32, lo: i32[]): i32[] {
   let maxp = 0;
-  let v = 0;
-  while (v < n) {
+  for v in 0..n {
     if (lo[v] < 2000000000 && lo[v] > maxp) {
       maxp = lo[v];
     }
-    v += 1;
   }
   let starts = __alloc_i32(maxp + 3);
-  v = 0;
-  while (v < n) {
+  for v in 0..n {
     let b = order_bucket(lo[v], maxp);
     starts = starts.with(b + 1, starts[b + 1] + 1);
-    v += 1;
   }
-  let b2 = 1;
-  while (b2 < starts.len()) {
-    starts = starts.with(b2, starts[b2] + starts[b2 - 1]);
-    b2 += 1;
+  for b in 1..starts.len() {
+    starts = starts.with(b, starts[b] + starts[b - 1]);
   }
   let out = __alloc_i32(n);
   for v in 0..n {
@@ -6852,22 +6846,14 @@ function lanes_from(from: i32[][], defs: SInst[], v: i32): i32[] {
 // The 32-bit lanes that the permute `ins` makes from those of its operands.
 function permuted_lanes(ins: SInst, a: i32[], b: i32[]): i32[] {
   let mode = util.digits_to_i32(slice_unchecked(ins.str, 1, ins.str.len()));
-  if (mode == 3 || mode == 0 && ins.imm == 64) {
-    return [a[2], a[3], a[0], a[1]];
+  let lanes = [a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3]];
+  let places = [mode & 3, mode & 3, mode & 3, mode & 3];
+  if (ins.imm == 64 && mode < 3) {
+    places = [[2, 3, 0, 1], [0, 1, 4, 5], [2, 3, 6, 7]][mode];
+  } else if (mode < 8) {
+    places = [[3, 2, 1, 0], [0, 4, 1, 5], [2, 6, 3, 7], [2, 3, 0, 1], [0, 2, 4, 6], [1, 3, 5, 7], [6, 4, 2, 0], [7, 5, 3, 1]][mode];
   }
-  if (ins.imm == 64) {
-    return if (mode == 1) { [a[0], a[1], b[0], b[1]] } else { [a[2], a[3], b[2], b[3]] };
-  }
-  return match (mode) {
-    0 => [a[3], a[2], a[1], a[0]],
-    1 => [a[0], b[0], a[1], b[1]],
-    2 => [a[2], b[2], a[3], b[3]],
-    4 => [a[0], a[2], b[0], b[2]],
-    5 => [a[1], a[3], b[1], b[3]],
-    6 => [b[2], b[0], a[2], a[0]],
-    7 => [b[3], b[1], a[3], a[1]],
-    _ => [a[mode - 8], a[mode - 8], a[mode - 8], a[mode - 8]],
-  };
+  return [lanes[places[0]], lanes[places[1]], lanes[places[2]], lanes[places[3]]];
 }
 
 // A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
@@ -11523,9 +11509,11 @@ pub function hoisted_lane_counts(f: SFunc, negated: boolean): SFunc {
           continue;
         }
         let left = !negated || ins.ir_kind == ir.K_VISHL;
-        let j = 0;
-        while (j < counts.len() && !(counts[j] == count && widths[j] == ins.imm && lefts[j] == left)) {
-          j += 1;
+        let j = counts.len();
+        for at in 0..counts.len() {
+          if (counts[at] == count && widths[at] == ins.imm && lefts[at] == left) {
+            j = at;
+          }
         }
         if (j == counts.len()) {
           counts = counts.append(count);
