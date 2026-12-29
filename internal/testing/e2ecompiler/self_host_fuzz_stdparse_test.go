@@ -114,6 +114,7 @@ var readerTargets = []readerTarget{
 	{"FuzzSelfHostStdTZif", stdparse, "tzif", tzifSeeds, nil, false},
 	{"FuzzSelfHostStdCSV", stdparse, "csv", csvSeeds, csvRoundTrips, false},
 	{"FuzzSelfHostStdPDF", stdparse, "pdf", pdfSeeds, nil, false},
+	{"FuzzSelfHostStdPDFRender", stdparse, "pdf-render", pdfRenderSeeds, nil, false},
 	{"FuzzSelfHostStdXML", stdparse, "xml", xmlSeeds, xmlRoundTrips, false},
 	{"FuzzSelfHostStdHyphen", stdparse, "hyphen", hyphenSeeds, hyphenAgreesWithGo, false},
 	{"FuzzSelfHostStdParagraph", stdparse, "paragraph", paragraphSeeds, paragraphAgreesWithGo, false},

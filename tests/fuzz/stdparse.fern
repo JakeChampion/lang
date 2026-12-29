@@ -32,7 +32,9 @@ import "std/lz4";
 import "std/lzw";
 import "std/option";
 import "std/pdf";
+import "std/pdf/font";
 import "std/pdf/read";
+import "std/pdf/render";
 import "std/pdf/text";
 import "std/protobuf";
 import "std/quic/frames";
@@ -830,6 +832,80 @@ function pdf_summary(raw: u8[]): string {
       let info = d.info();
       sum = sum.update(info.title.as_bytes()).update(info.author.as_bytes()).update(info.creator.as_bytes());
       return "pdf ok " + d.object_count().to_string() + " " + d.page_count().to_string() + " sum " + sum.finish().to_string() + streams + " text " + words.finish().to_string();
+    }
+  }
+}
+
+// The longer side of the picture of a fuzzed page, in pixels.
+const PDF_PICTURE_SIDE: f64 = 96.0;
+
+// The scale that keeps the picture of the page in PDF_PICTURE_SIDE. A page
+// with a size that is not a number has the scale 1, and the renderer
+// refuses it.
+function pdf_render_scale(p: read.Page): f64 {
+  let across = (p.crop.right - p.crop.left).abs();
+  let down = (p.crop.top - p.crop.bottom).abs();
+  let longer = if (down > across) { down } else { across };
+  if (longer > PDF_PICTURE_SIDE) {
+    return PDF_PICTURE_SIDE / longer;
+  }
+  return 1.0;
+}
+
+// A TrueType program with outlines for the letters A to D: the font of the
+// case `text of a font with a Unicode map` of
+// tests/stdlib/pdf_render_vectors.fern, in hexadecimal.
+const PDF_SPARE_FONT: string = "000100000008008000030000636D61700077003C0000012000000034676C79667D468B18000001640000007A686561646C5E439C0000008C0000003668686561106AF674000000C400000024686D747815E0003200000108000000166C6F636100600042000001540000000E6D61787000090009000000E800000020706F73740057004A000001E00000002E00010000000100004101B31A5F0F3CF5000303E800000000000000000000000000000000000000000D4802BC000000030002000000000000000100000320FF380000028A0000F4AC0D48000100000000000000000000000000000005000100000006000700020000000000020000000000000000000000000000000001F40000012C0000028A0000028A000001F400320BB8000000000001000300010000000C000400280000000600040001000200200044FFFF000000200041FFFFFFE1FFC10001000000000000000000000000001200230030003D0000000200000000025802BC000200050000310101253327012C012CFE70C86402BCFD4496FA000100000000025802BC0006000031112120111021012C012CFED402BCFEA2FEA20000010032000001C201F4000300003311211132019001F4FE0C0000010BB800000D4801F400030000211121110BB8019001F4FE0C0000000200000000000000000000000000000000000000000000000000000000000000060000000300240025002600270000";
+
+// The fonts of the renderer before the first page. PDF_SPARE_FONT is the
+// substitute for each font that the file does not hold, as a viewer gives
+// the fonts of the system.
+function pdf_render_fonts(): render.Fonts {
+  let Ok(program) = hex.decode(PDF_SPARE_FONT) else {
+    return render.fonts();
+  };
+  let Some(spare) = truetype.parse_program(program) else {
+    return render.fonts();
+  };
+  return render.fonts().with_substitute(font.Sans, false, false, spare);
+}
+
+// The count of the pages of the file, the count of the first pages that
+// the renderer painted, and a checksum of the outline and of the pixels of
+// those pages. A picture with a wrong count of bytes is a fault.
+function pdf_render_summary(raw: u8[]): string {
+  match (pdf_opened(raw)) {
+    Err(e) => {
+      return "pdf-render refused " + e.offset.to_string();
+    },
+    Ok(d) => {
+      let sum = crc32.new();
+      for heading in d.outline() {
+        let place = " " + heading.depth.to_string() + " " + heading.page.to_string();
+        sum = sum.update(heading.title.as_bytes()).update(place.as_bytes());
+      }
+      let known = pdf_render_fonts();
+      let painted = 0;
+      for k in 0..d.page_count().min(4) {
+        let Some(p) = d.page(k) else {
+          return "pdf-render ok with no page at " + k.to_string();
+        };
+        match (render.page_with(d, p, pdf_render_scale(p), known)) {
+          Ok((picture, fonts)) => {
+            if (picture.rgba.len() != 4 * picture.width * picture.height) {
+              return "fault: the picture of page " + k.to_string() + " has " + picture.rgba.len().to_string() + " bytes";
+            }
+            sum = sum.update(picture.rgba);
+            known = fonts;
+            painted += 1;
+          },
+          Err(e) => {
+            sum = sum.update(e.reason.as_bytes());
+            known = pdf_render_fonts();
+          }
+        }
+      }
+      return "pdf-render ok " + d.page_count().to_string() + " painted " + painted.to_string() + " sum " + sum.finish().to_string();
     }
   }
 }
@@ -2231,7 +2307,7 @@ function page_summary(raw: u8[]): string {
 function main(): i32 {
   let av = args();
   if (av.len() < 3) {
-    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
+    eprint("usage: stdparse http|h2|hpack|qpack|quic|frames|tls|tls-server|tls-client|tls-hello|x509|inflate|gunzip|zlib|zstd|brotli|bzip2|lz4|lzw|xz|lzma|zip|dns|protobuf|jpeg|png|elf|cpio|classfile|fdt|truetype|woff|tzif|csv|pdf|pdf-render|json|xml|css|flow|page|url|utf8|hyphen|paragraph|linebreak|typeset FILE");
     return 2;
   }
   let raw: u8[] = [];
@@ -2338,6 +2414,10 @@ function main(): i32 {
   }
   if (av[1] == "pdf") {
     print(pdf_summary(raw));
+    return 0;
+  }
+  if (av[1] == "pdf-render") {
+    print(pdf_render_summary(raw));
     return 0;
   }
   if (av[1] == "dns") {
