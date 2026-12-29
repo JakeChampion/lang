@@ -15151,6 +15151,18 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "sync") {
     return "filesystem.flush from \"std/filesystem\"";
   }
+  if (name == "process_alive") {
+    return "process.is_alive from \"std/process\"";
+  }
+  if (name == "set_process_group") {
+    return "process.set_group from \"std/process\"";
+  }
+  if (name == "priority") {
+    return "process.niceness from \"std/process\"";
+  }
+  if (name == "set_priority") {
+    return "process.set_niceness from \"std/process\"";
+  }
   return "";
 }
 

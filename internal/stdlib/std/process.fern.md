@@ -1,6 +1,6 @@
 # Child processes with pipes
 
-This module runs a program as a child process, and collects all of its standard output and its standard error.
+This module runs a program as a child process, and collects all of its standard output and its standard error. It also controls the group and the niceness of a process.
 
 ## Model
 
@@ -32,7 +32,8 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module runs a program as a child process, and collects all of its
-// standard output and its standard error.
+// standard output and its standard error. It also controls the group and
+// the niceness of a process.
 import "std/string";
 import "std/errno";
 
@@ -41,6 +42,8 @@ import "std/errno";
 <<the run>>
 
 <<the child that runs beside the caller>>
+
+<<the control of a process>>
 ```
 
 ### The search of the program
@@ -404,5 +407,37 @@ pub function wait(c: Child): (i32, i32) {
 pub function close(own c: Child): void {
   let _ = c.stdin.close();
   let _ = c.stdout.close();
+}
+```
+
+### The control of a process
+
+A program reaches these builtins only through this module. They are reserved for the standard library (E097).
+
+A shell sends a signal to all processes of a group. A niceness is a number from -20 to 19. A process with a higher number gets less time from the processor.
+
+```fern
+<<the control of a process>>=
+// A process with the id `pid` exists. The caller can have no permission to
+// send a signal to it. A `pid` of zero or less gives false.
+pub function is_alive(pid: i32): boolean {
+  return process_alive(pid);
+}
+
+// Moves the process `pid` to the group `group`. Zero as `pid` is the
+// caller, and zero as `group` is a group with the id of the process.
+pub function set_group(pid: i32, group: i32): Result[void, IoError] {
+  return set_process_group(pid, group);
+}
+
+// The niceness of the caller.
+pub function niceness(): i32 {
+  return priority();
+}
+
+// A value outside the range of the kernel becomes the nearest limit. Only a
+// caller with privileges can decrease its niceness.
+pub function set_niceness(value: i32): Result[void, IoError] {
+  return set_priority(value);
 }
 ```
