@@ -308,8 +308,9 @@ pub function (d: Reading) wide(): boolean {
   };
 }
 
-// The passages of the open page. The text of a page of a PDF file has no
-// place, so each of its passages has the rectangle of the page.
+// The passages of the open page. A passage of a page of a PDF file has
+// the rectangle of its lines that show. It has the rectangle of the
+// page when no line of the passage shows.
 pub function (d: Reading) passages(m: Room): Passage[] {
   let out: Passage[] = [];
   match (d) {
@@ -320,24 +321,45 @@ pub function (d: Reading) passages(m: Room): Passage[] {
       }
     },
     Pdf(r) => {
-      let (x, y, w, h) = r.bounds();
-      for words in r.passages {
-        out = out.append(Passage { text: words, x: x, y: y, width: w, height: h });
+      for l in r.frames() {
+        out = out.append(Passage { text: r.passages[l.passage], x: l.x, y: l.y, width: l.width, height: l.height });
       }
     }
   }
   return out;
 }
 
+// The mark of the passage `passage` that a voice reads. A book has the
+// colour `color` behind the passage, and `pad` pixels more at each side.
+// No passage has the number -1.
+pub struct Mark { passage: i32, pad: i32, color: i32 }
+
+// The weight from 0 to 255 of the colour of the mark over a line of a
+// page of a PDF file.
+const OVER: i32 = 112;
+
 // Draws the open page with the top left corner of the column at (x, y).
-// `painter` draws the page of a book.
-pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32): paint.Painter {
+// `painter` draws the page of a book, and `m` is the column. The passage
+// of `mark` has the colour of the mark. The colour is behind the text of
+// a book, and over the lines of a page of a PDF file. The paper of a PDF
+// file is not the paper of the theme, so its mark has the colour of the
+// day.
+pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32, m: Room, mark: Mark): paint.Painter {
   match (d) {
     Epub(r) => {
+      let ps = if (mark.passage >= 0) { d.passages(m) } else { [] };
+      if (mark.passage >= 0 && mark.passage < ps.len()) {
+        let p = ps[mark.passage];
+        f.fill(x + p.x - mark.pad, y + p.y, p.width + mark.pad * 2, p.height, mark.color);
+      }
       return painter.page(f, r.chapter, r.page, x, y);
     },
     Pdf(r) => {
       r.draw(f, x, y);
+      let over = draw.with_alpha(paint.day().mark, OVER);
+      for l in r.lines_of(mark.passage) {
+        f.fill(x + l.x, y + l.y, l.width, l.height, over);
+      }
       return painter;
     }
   }
