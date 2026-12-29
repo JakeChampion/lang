@@ -582,8 +582,8 @@ The module reads a glyph in two steps. The first step makes the plan of the glyp
 // and the coordinates of a simple glyph. `parts` and `parts_size` are the
 // place of the components of a composite glyph. `code` and `code_size` are
 // the place of the instructions, and `code_size` is -1 for a composite
-// glyph with none. `box` is the place of the bounding box, or -1. `fail` is
-// not 0 after an error.
+// glyph with none. `box` is the place of the bounding box, or -1.
+// `fault` is the error that stops the read.
 struct Cursor {
   points: i32,
   flags: i32,
@@ -602,38 +602,24 @@ struct Cursor {
   code_size: i32,
   box: i32,
   first: i32,
-  fail: i32,
+  fault: Option[Fault],
 }
 
-const TRUNCATED: i32 = 1;
+enum Fault { Truncated, NoBox, BadCount, ManyPoints, EmptyBox }
 
-const NO_BOX: i32 = 2;
-
-const BAD_COUNT: i32 = 3;
-
-const MANY_POINTS: i32 = 4;
-
-const EMPTY_BOX: i32 = 5;
-
-function reason_of(fail: i32): string {
-  if (fail == TRUNCATED) {
-    return "a stream of the glyph table has no end";
-  }
-  if (fail == NO_BOX) {
-    return "a glyph does not have the bounding box that it needs";
-  }
-  if (fail == BAD_COUNT) {
-    return "the count of the contours of a glyph is not correct";
-  }
-  if (fail == EMPTY_BOX) {
-    return "a glyph with no outline has a bounding box";
-  }
-  return "a glyph has more than 65535 points";
+function reason_of(fault: Fault): string {
+  return match (fault) {
+    Truncated => "a stream of the glyph table has no end",
+    NoBox => "a glyph does not have the bounding box that it needs",
+    BadCount => "the count of the contours of a glyph is not correct",
+    ManyPoints => "a glyph has more than 65535 points",
+    EmptyBox => "a glyph with no outline has a bounding box",
+  };
 }
 
 @noinline
-function stopped(own c: Cursor, fail: i32): Cursor {
-  return Cursor { ...c, fail: fail };
+function stopped(own c: Cursor, fault: Fault): Cursor {
+  return Cursor { ...c, fault: Some(fault) };
 }
 
 // The count of the bytes of the number at `p` in the 255UInt16 form.
@@ -666,11 +652,11 @@ function span(f: u8): i32 {
 // of the glyph stream.
 function with_code(own c: Cursor, t: [u8], s: Streams, p: i32): Cursor {
   if (p >= s.composites || p + width255(t, p) > s.composites) {
-    return stopped(c, TRUNCATED);
+    return stopped(c, Truncated);
   }
   let size = value255(t, p);
   if (size > s.end - c.instructions) {
-    return stopped(c, TRUNCATED);
+    return stopped(c, Truncated);
   }
   return Cursor { ...c, glyphs: p + width255(t, p), code: c.instructions, code_size: size, instructions: c.instructions + size };
 }
@@ -681,16 +667,16 @@ function simple_plan(own c: Cursor, t: [u8], s: Streams, contours: i32): Cursor 
   let total = 0;
   for k in 0..contours {
     if (p >= s.flags || p + width255(t, p) > s.flags) {
-      return stopped(c, TRUNCATED);
+      return stopped(c, Truncated);
     }
     total += value255(t, p);
     p += width255(t, p);
   }
   if (total > 65535) {
-    return stopped(c, MANY_POINTS);
+    return stopped(c, ManyPoints);
   }
   if (total > s.glyphs - c.flags) {
-    return stopped(c, TRUNCATED);
+    return stopped(c, Truncated);
   }
   let data = c.glyphs;
   let after = data;
@@ -698,7 +684,7 @@ function simple_plan(own c: Cursor, t: [u8], s: Streams, contours: i32): Cursor 
     after += span(t[c.flags + i]);
   }
   if (after > s.composites) {
-    return stopped(c, TRUNCATED);
+    return stopped(c, Truncated);
   }
   return with_code(Cursor { ...c, contours: contours, total: total, ends: c.points, points: p, marks: c.flags, flags: c.flags + total, data: data }, t, s, after);
 }
@@ -729,14 +715,14 @@ function composite_plan(own c: Cursor, t: [u8], s: Streams): Cursor {
   while (more) {
     let part = component(t, p, s.bitmap);
     if (part == 0) {
-      return stopped(c, TRUNCATED);
+      return stopped(c, Truncated);
     }
     p += part & 0xff;
     code = code || (part & 0x10000) != 0;
     more = (part & 0x2000) != 0;
   }
   if (c.box < 0) {
-    return stopped(c, NO_BOX);
+    return stopped(c, NoBox);
   }
   let at = c.glyphs;
   let next = Cursor { ...c, contours: -1, total: 0, parts: c.composites, parts_size: p - c.composites, composites: p, code_size: -1 };
@@ -763,17 +749,17 @@ function planned(own c: Cursor, t: [u8], s: Streams, index: i32): Cursor {
   let first = first_flag(t, s, index);
   let box = if (boxed) { c.boxes } else { -1 };
   if (boxed && c.boxes + 8 > s.instructions) {
-    return stopped(c, TRUNCATED);
+    return stopped(c, Truncated);
   }
   let next = Cursor { ...c, box: box, boxes: if (boxed) { c.boxes + 8 } else { c.boxes }, first: first, contours: 0 };
   if (contours == 0) {
-    return if (boxed) { stopped(next, EMPTY_BOX) } else { next };
+    return if (boxed) { stopped(next, EmptyBox) } else { next };
   }
   if (contours == -1) {
     return composite_plan(next, t, s);
   }
   if (contours < 0) {
-    return stopped(next, BAD_COUNT);
+    return stopped(next, BadCount);
   }
   return simple_plan(next, t, s, contours);
 }
@@ -1030,11 +1016,11 @@ function glyphs_of(t: [u8], from: i32, size: i32, limit: i32): Result[Glyphs, Wo
   let end = 0;
   let offsets = __alloc_i32(s.count + 1);
   let lows = __alloc_i32(s.count);
-  let c = Cursor { points: s.points, flags: s.flags, glyphs: s.glyphs, composites: s.composites, boxes: s.boxes, instructions: s.instructions, contours: 0, total: 0, ends: 0, marks: 0, data: 0, parts: 0, parts_size: 0, code: 0, code_size: 0, box: -1, first: 0, fail: 0 };
+  let c = Cursor { points: s.points, flags: s.flags, glyphs: s.glyphs, composites: s.composites, boxes: s.boxes, instructions: s.instructions, contours: 0, total: 0, ends: 0, marks: 0, data: 0, parts: 0, parts_size: 0, code: 0, code_size: 0, box: -1, first: 0, fault: None };
   for index in 0..s.count {
     c = planned(c, t, s, index);
-    if (c.fail != 0) {
-      return Err(bad(from, reason_of(c.fail)));
+    if let Some(fault) = c.fault {
+      return Err(bad(from, reason_of(fault)));
     }
     offsets = offsets.with(index, end);
     if (c.contours != 0) {
