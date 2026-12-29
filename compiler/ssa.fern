@@ -7686,15 +7686,15 @@ pub function constant_switches(f: SFunc): Threading {
   }
   let defs = inst_defs(f);
   let at = block_positions(f);
-  let next_id = f.blocks.len();
+  let first_id = f.blocks.len();
   for b in f.blocks {
-    next_id = if (b.id >= next_id) { b.id + 1 } else { next_id };
+    first_id = if (b.id >= first_id) { b.id + 1 } else { first_id };
   }
   let nvals = f.nvals;
   let blocks = f.blocks;
-  // The new blocks, and the position that each one comes after.
+  // The new blocks. The block for the switch at position h is made[slot[h] - 1].
   let made: SBlock[] = [];
-  let after: i32[] = [];
+  let slot = __alloc_i32(f.blocks.len());
   let changed = false;
   for h in 0..f.blocks.len() {
     let t = f.blocks[h].term;
@@ -7706,6 +7706,7 @@ pub function constant_switches(f: SFunc): Threading {
     let one = arms[0];
     let alike = arms.all((a: ArmConstant): boolean => a.ok && a.join == one.join);
     if (alike && arms.any((a: ArmConstant): boolean => a.value != one.value) && arms.all((a: ArmConstant): boolean => a.value >= 0i64 && a.value < 256i64)) {
+      let next_id = first_id + made.len();
       // A switch reads only the low half of its index.
       let index = nvals;
       let test = nvals + 2;
@@ -7713,7 +7714,7 @@ pub function constant_switches(f: SFunc): Threading {
       insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: arms.len(), str: "", counted: false });
       insts = insts.append(binary_inst(test, [index, nvals + 1], 0, ir.K_LT_U));
       made = made.append(table_block(next_id, nvals + 3, index, arms));
-      after = after.append(h);
+      slot = slot.with(h, made.len());
       blocks = blocks.with(h, SBlock { ...blocks[h], insts: insts, term: t_brif(test, next_id, t.f) });
       if (one.join >= 0) {
         let jp = at[one.join];
@@ -7722,7 +7723,6 @@ pub function constant_switches(f: SFunc): Threading {
         blocks = blocks.with(jp, SBlock { ...j, insts: j.insts.with(0, SInst { ...phi, args: phi.args.append(nvals + 6) }), preds: j.preds.append(next_id) });
       }
       nvals += 7;
-      next_id += 1;
       changed = true;
       continue;
     }
@@ -7754,12 +7754,10 @@ pub function constant_switches(f: SFunc): Threading {
     return Threading { f: f, changed: false };
   }
   let placed: SBlock[] = [];
-  let m = 0;
   for i in 0..blocks.len() {
     placed = placed.append(blocks[i]);
-    if (m < after.len() && after[m] == i) {
-      placed = placed.append(made[m]);
-      m += 1;
+    if (slot[i] > 0) {
+      placed = placed.append(made[slot[i] - 1]);
     }
   }
   let g = SFunc { ...f, blocks: placed, nvals: nvals };
