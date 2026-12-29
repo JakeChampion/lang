@@ -886,7 +886,7 @@ pub function refused_analysis(why: string): Analysis {
 }
 
 function failed(why: string): Analysis {
-  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.Flow { ok: false, why: why, words: 0, live_in: [], live_out: [], slot: [], slot_value: [], at: [], none: [] }, uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] };
+  return Analysis { ok: false, why: why, parents: [], dependencies: [], flow: ssalive.failed(why), uses: Uses { start: [0], kinds: [], block: [], at: [], slot: [] }, anchored: Anchored { start: [0], at: [] }, facts: ssadeps.unchecked(), lends: no_lends(), lent: [], lent_parts: [], joined: [] };
 }
 
 pub function is_i32(t: typeinfo.Type): boolean {
