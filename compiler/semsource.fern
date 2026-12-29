@@ -10624,6 +10624,7 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     if (opts.passes.range_proofs) {
       all = sign_tested_reads(all);
     }
+    all = forwarded_reads(all);
     let flat = flat_arrays(all, names, table, opts.passes);
     all = flat.all;
     table = flat.table;
@@ -10921,6 +10922,22 @@ function sign_tested_reads(all: Produced[]): Produced[] {
       let r = ssabounds.sign_tested_reads(p.func);
       if (r.changed && optbisect.allowed_by(sw, "sign-test", p.func.graph.name)) {
         p = Produced { ...p, func: r.func, analysis: None };
+      }
+    }
+    out = out.append(p);
+  }
+  return out;
+}
+
+function forwarded_reads(all: Produced[]): Produced[] {
+  let out: Produced[] = [];
+  let sw = optbisect.switches();
+  for old in all {
+    let p = old;
+    if (p.ok && !p.template && !p.bodyless) {
+      let r = semhoist.forward(p.func);
+      if (r.moved > 0 && optbisect.allowed_by(sw, "forward", p.func.graph.name)) {
+        p = Produced { ...p, func: r.f, analysis: None };
       }
     }
     out = out.append(p);
