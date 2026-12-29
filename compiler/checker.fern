@@ -2893,15 +2893,18 @@ function (ut: UnionTable) variant_chain_next(e: i32): i32 {
   return ut.next[e];
 }
 
-// The impls of a module, with an index by the base of the receiver.
-pub struct ImplTable { list: parser.ImplInfo[], by_recv: util.NameIndex }
+// The impls of a module, with an index by the base of the receiver and an
+// index by its impl_receiver.
+pub struct ImplTable { list: parser.ImplInfo[], by_recv: util.NameIndex, by_type: util.NameIndex }
 
 function impl_table(impls: parser.ImplInfo[]): ImplTable {
   let bases: string[] = [];
+  let types: string[] = [];
   for imp in impls {
     bases = bases.append(parser.receiver_base(imp.impl_type));
+    types = types.append(impl_receiver(imp));
   }
-  return ImplTable { list: impls, by_recv: util.name_index(bases) };
+  return ImplTable { list: impls, by_recv: util.name_index(bases), by_type: util.name_index(types) };
 }
 
 // names indexes the full method names, simple the names without their receiver.
@@ -4256,8 +4259,9 @@ function type_implements(s: Scope, t: typeinfo.Type, base: string, module: strin
   if (tn.len() == 0) {
     return false;
   }
-  for imp in s.impls.list {
-    if (impl_receiver(imp) == tn && bound_names_trait(base, module, imp.trait_name, imp.trait_module)) {
+  for at in s.impls.by_type.entries(tn) {
+    let imp = s.impls.list[at];
+    if (bound_names_trait(base, module, imp.trait_name, imp.trait_module)) {
       return impl_bounds_hold(s, imp, t);
     }
   }
@@ -48246,11 +48250,11 @@ function expanding_type_diag(mod: parser.Module, e: ParamEdge): util.Diag {
 // holds the E106 of each type that an instance writes. `refused` names each
 // generic function that has a call with a type argument over a type limit.
 // Such a call has no instance.
-struct Clones { funcs: ast.FuncDecl[], written: util.Diag[], refused: string[], keys: string[] }
+struct Clones { funcs: ast.FuncDecl[], written: util.Diag[], refused: string[], keys: util.NameIndex }
 
 // What the instances are made from. `written` holds the generic functions
 // before the checker gives a local the type of its value.
-struct InstSource { mod: parser.Module, written: Templates, env: ModuleEnv, msc: Scope, gens: Templates, mf: parser.MFns }
+struct InstSource { written: Templates, env: ModuleEnv, msc: Scope, gens: Templates, mf: parser.MFns }
 
 // The type variables of the template of fd. A function that is not generic
 // has none.
@@ -48282,7 +48286,7 @@ function generic_funcs(mod: parser.Module, s: Scope): Templates {
 }
 
 function instantiated_clones(mod: parser.Module, source: parser.Module, env: ModuleEnv): Clones {
-  let made = Clones { funcs: [], written: [], refused: [], keys: [] };
+  let made = Clones { funcs: [], written: [], refused: [], keys: util.name_index([]) };
   let msc = new_scope_full(env.sigs, env.structs, env.unions, env.methods, env.imports, env.impls, env.trait_reqs);
   let gens = generic_funcs(mod, msc);
   if (gens.funcs.len() == 0) {
@@ -48294,7 +48298,7 @@ function instantiated_clones(mod: parser.Module, source: parser.Module, env: Mod
       calls = body_insts(fd, env, msc, gens, calls);
     }
   }
-  let from = InstSource { mod: mod, written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
+  let from = InstSource { written: generic_funcs(source, msc), env: env, msc: msc, gens: gens, mf: parser.mfns_of(mod.funcs, mod.structs, mod.enums, mod.impls) };
   return make_instances(calls, from, made);
 }
 
@@ -48309,14 +48313,14 @@ function make_instances(calls: Inst[], from: InstSource, own made: Clones): Clon
       if (!util.has_str(made.refused, inst.name)) {
         made = Clones { ...made, refused: made.refused.append(inst.name) };
       }
-    } else if (!util.has_str(made.keys, inst.key)) {
-      made = Clones { ...made, keys: made.keys.append(inst.key) };
+    } else if (!made.keys.has(inst.key)) {
+      made = Clones { ...made, keys: util.grown(made.keys, inst.key) };
       if (!result_over_limit(from.gens.funcs[template_index(from.gens, inst.name)], inst.cts)) {
-        fresh = inst_sorted_in(fresh, inst);
+        fresh = fresh.append(inst);
       }
     }
   }
-  for inst in fresh {
+  for inst in util.sorted_by(fresh, inst_after) {
     let g = from.gens.funcs[template_index(from.gens, inst.name)];
     let written = made.written;
     let wi = template_index(from.written, inst.name);
@@ -48324,7 +48328,7 @@ function make_instances(calls: Inst[], from: InstSource, own made: Clones): Clon
       written = util.append_diags(written, body_depth_diags(from.written.funcs[wi], g.all_type_params, inst.cts));
     }
     let routed = ast.FuncDecl { ...g, body: parser.route_bound_calls(g, inst.cts, from.env.trait_reqs, from.mf) };
-    let cl = parser.instantiate_func(routed, inst.key, g.all_type_params, inst.cts, from.mod.impls);
+    let cl = parser.instantiate_func(routed, inst.key, g.all_type_params, inst.cts, from.mf.projecting);
     made = Clones { ...made, funcs: made.funcs.append(cl), written: written };
     if (made.refused.len() == 0) {
       made = make_instances(body_insts(cl, from.env, from.msc, from.gens, []), from, made);
@@ -48340,21 +48344,9 @@ function result_over_limit(g: ast.FuncDecl, cts: string[]): boolean {
   return ret.len() > 0 && monomorph.over_type_limit([parser.subst_ty(ret, g.all_type_params, cts)]);
 }
 
-// `list` with `inst` in the sort order of the names, then of the keys.
-function inst_sorted_in(list: Inst[], inst: Inst): Inst[] {
-  let out: Inst[] = [];
-  let placed = false;
-  for e in list {
-    if (!placed && (util.str_less(inst.name, e.name) || inst.name == e.name && util.str_less(inst.key, e.key))) {
-      out = out.append(inst);
-      placed = true;
-    }
-    out = out.append(e);
-  }
-  if (!placed) {
-    out = out.append(inst);
-  }
-  return out;
+// The sort order of the instances: by name, then by key.
+function inst_after(a: Inst, b: Inst): boolean {
+  return util.str_less(b.name, a.name) || a.name == b.name && util.str_less(b.key, a.key);
 }
 
 // The E107 of the first generic function of `refused`, in the sort order of

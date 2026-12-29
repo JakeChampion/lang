@@ -194,6 +194,30 @@ func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
 	}
 }
 
+// The time to compile N instances of a generic function with a bound must grow
+// with N, not with the square of N. Each instance is for a struct with an impl
+// of its own (#21683).
+func TestSelfHostBoundInstancesCompileInLinearTime(t *testing.T) {
+	program := func(structs int) string {
+		var b strings.Builder
+		b.WriteString("trait T { function (self: Self) v(): i32; }\n")
+		for i := range structs {
+			fmt.Fprintf(&b, "struct S%d { a: i32 }\nimpl T for S%d { function (self: Self) v(): i32 { return self.a; } }\n", i, i)
+		}
+		b.WriteString("function g[X: T](x: X): i32 { return x.v(); }\nfunction main(): i32 {\n  let t = 0;\n")
+		for i := range structs {
+			fmt.Fprintf(&b, "  t = t ^ g(S%d { a: %d });\n", i, i)
+		}
+		b.WriteString("  return t & 1;\n}\n")
+		return b.String()
+	}
+	const structs = 2000
+	short, long := compileGrowth(t, program, structs)
+	if long > 8*short {
+		t.Errorf("%d instances take %v and %d instances take %v: the time grows faster than the count", structs, short, 4*structs, long)
+	}
+}
+
 // The time to compile a function that matches N results of a call must grow
 // with N, not with the square of N. The call is not inlined, so each match
 // gets blocks for the variants of its result, and a block that joins them.
