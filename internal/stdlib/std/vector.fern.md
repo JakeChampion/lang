@@ -44,20 +44,20 @@ The *winding number* of a point counts the subpaths around it: a subpath that go
 
 `scripts/bench-vector` fills four shapes and strokes four shapes, and it compares the module with two Rust rasterizers. zeno keeps only the cells that an edge crosses, as FreeType does. ab_glyph_rasterizer has one number for each pixel, as font-rs does, and it has no stroke. The two use 32-bit floats. The module has 64-bit floats for the edges and 32-bit integers for the cells.
 
-The table has microseconds for one mask: the least time of 200 masks on one x86-64 host on 2026-12-28, with `-O`. A mask has one byte for each pixel, and the time has no part for the path.
+The table has microseconds for one mask: the least time of 200 masks on one x86-64 host on 2026-12-29, with `-O`. A mask has one byte for each pixel, and the time has no part for the path.
 
 | Mask | `std/vector` | zeno 0.3.3 | ab_glyph_rasterizer 0.1.10 |
 |---|---|---|---|
-| The fill of a rectangle of 599 by 599 pixels | 14 | 16 | 333 |
-| The fill of a circle with a radius of 290 pixels | 40 | 32 | 338 |
-| The fill of a circle with a radius of 10.5 pixels | 2.4 | 1.2 | 1.5 |
-| The fill of 200 lines that cross, in 600 by 600 pixels | 371 | 2622 | 530 |
-| The stroke of the large circle, 4 pixels, round | 85 | 64 | |
-| The stroke of the small circle, 1.5 pixels | 8.9 | 3.4 | |
-| The stroke of the 200 lines, 2 pixels | 731 | 7330 | |
-| The stroke of the large circle, 3 pixels, with dashes | 102 | 115 | |
+| The fill of a rectangle of 599 by 599 pixels | 8.7 | 17 | 338 |
+| The fill of a circle with a radius of 290 pixels | 31 | 32 | 344 |
+| The fill of a circle with a radius of 10.5 pixels | 1.7 | 1.2 | 1.5 |
+| The fill of 200 lines that cross, in 600 by 600 pixels | 263 | 2631 | 536 |
+| The stroke of the large circle, 4 pixels, round | 72 | 65 | |
+| The stroke of the small circle, 1.5 pixels | 6.7 | 3.5 | |
+| The stroke of the 200 lines, 2 pixels | 516 | 7333 | |
+| The stroke of the large circle, 3 pixels, with dashes | 88 | 115 | |
 
-The module is the fastest for the rectangle, for the lines that cross and for the dashes. zeno is faster for the two circles and for their strokes. It needs three quarters of the time of the module for the large circle, and one half for the small one. #21515 has the profile and the next steps.
+The module is the fastest for the rectangle, for the lines that cross and for the dashes. For the fill of the large circle, the module and zeno need the same time. zeno is faster for the small circle and for the round strokes. It needs 70% of the time of the module for the small circle, and one half for the stroke of that circle. #21515 has the profile and the next steps.
 
 ## Executable example
 
@@ -916,6 +916,8 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
   let one = (1 << scale) as f64;
   let cells = b.stride >> 2;
   let ones = __f64x2_splat(one);
+  // The inverse of a power of two is exact.
+  let unit = __f64x2_splat(1.0 / one);
   let half = __f64x2_splat(0.5);
   let base = __f64x2_splat(y0 as f64);
   let top = __f64x2_splat(0.0);
@@ -925,10 +927,10 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
   let below = __f32x4_of(0.0f32, 0.0f32, 0.0f32, cells as f32);
   while (i < active.len() && n <= ROOM) {
     let k = active[i] * EDGE;
-    let (slope, dir) = (edges[k + 4], edges[k + 5]);
     if (k < 0 || k > edges.len() - EDGE) {
       break;
     }
+    let (slope, dir) = (edges[k + 4], edges[k + 5]);
     let x = __f64x2_load(edges, k);
     let far = __f64x2_swap_halves(x);
     let least = __f64x2_min(x, far);
@@ -949,7 +951,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
     }
     let slopes = __f64x2_splat(slope);
     let x0 = __f64x2_zip_lo(x, x);
-    let across = __f64x2_max(__f64x2_min(x0 + (ends / ones + base - __f64x2_zip_lo(y, y)) * slopes, most), least);
+    let across = __f64x2_max(__f64x2_min(x0 + (ends * unit + base - __f64x2_zip_lo(y, y)) * slopes, most), least);
     let left = __f64x2_lane(__f64x2_min(across, __f64x2_swap_halves(across)), 0) as i32;
     let near = across - __f64x2_splat(left as f64);
     let r = from >> scale;
@@ -962,7 +964,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
     }
     // The x at the bottom of the first row, and of the row after it.
     let tall = ((r + 1 << scale) - from) as f64;
-    let next = __f64x2_max(__f64x2_min(__f64x2_zip_lo(near, near) + __f64x2_of(tall, tall + one) / ones * slopes, most), least - __f64x2_splat(left as f64));
+    let next = __f64x2_max(__f64x2_min(__f64x2_zip_lo(near, near) + __f64x2_of(tall, tall + one) * unit * slopes, most), least - __f64x2_splat(left as f64));
     parts = with_part(parts, n * PART, __f32x4_pack(__f64x2_zip_lo(near, next), __f64x2_of(tall * dir, at)));
     n += 1;
     let v = __f32x4_pack(next, __f64x2_of(one * dir, at)) + below;

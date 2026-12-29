@@ -72,7 +72,7 @@ var Outside = []OutsideOp{
 	{Spellings: []string{
 		"vaddpd", "vaddps", "vsubpd", "vsubps", "vmulpd", "vmulps", "vdivpd", "vdivps", "vandpd",
 		"vandps", "vorpd", "vorps", "vxorpd", "vxorps", "vandnpd", "vandnps", "vminpd", "vminps",
-		"vmaxpd", "vmaxps", "vmovupd", "vmovdqu", "vmovq", "vmovmskpd", "vshufps", "vblendvps", "vzeroupper",
+		"vmaxpd", "vmaxps", "vmovupd", "vmovdqu", "vmovq", "vmovmskpd", "vshufps", "vcmpps", "vcmppd", "vblendvps", "vzeroupper",
 		"vcvtdq2ps",
 	}, Feature: AVX},
 	{Spellings: []string{"vbroadcastsd"}, Feature: AVX, YMM: AVX2},
