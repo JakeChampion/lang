@@ -354,9 +354,9 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 	}
 }
 
-// The time to compile an enum of N variants and a match of N arms must not
-// grow faster than the square of N.
-func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
+// The time to compile an enum of N variants and a match of N arms must grow
+// with N, not with the square of N.
+func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 	program := func(variants int) string {
 		var names, arms strings.Builder
 		for i := range variants {
@@ -367,10 +367,10 @@ func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
 			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
 			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 	}
-	const variants = 250
+	const variants = 1000
 	short, long := compileGrowth(t, program, variants)
-	if long > 16*short {
-		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the square of the count", variants, short, 4*variants, long)
+	if long > 10*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
 
