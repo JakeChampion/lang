@@ -2477,7 +2477,7 @@ function (s: Scope) next_id(): i32 {
 // A comparison reads a limited number of nodes (`asteq.same_expr_call`),
 // because the tree of a `match` holds each arm two times. A call that is
 // larger than the limit never compares the same. The memo keeps the position
-// of such a call as an entry of the query Q_LARGE, and then it does not
+// of such a call as an entry of the query AskLarge, and then it does not
 // compare a call at that position again.
 //
 // The memo keeps no answer for a value block. A value block is not a call of
@@ -2488,7 +2488,7 @@ struct QueryMemo {
   head: i32[],
   next: i32[],
   hashes: i32[],
-  queries: i32[],
+  queries: MemoQuery[],
   scopes: i32[],
   calls: ast.ExprCall[],
   dests: typeinfo.Type[],
@@ -2499,29 +2499,34 @@ struct QueryMemo {
 
 const MEMO_LIMIT: i32 = 4096;
 
-const Q_RESULT: i32 = 1;
+// The query of an entry of the memo. AskLarge has no answer: it marks the
+// position of a call that is too large for one comparison.
+@derive(cmp.Eq)
+enum MemoQuery { AskResult, AskOpenValue, AskOpenCall, AskHeldOpenCall, AskLarge, AskValue }
 
-const Q_OPEN_VALUE: i32 = 2;
-
-const Q_OPEN_CALL: i32 = 3;
-
-const Q_HELD_OPEN_CALL: i32 = 4;
-
-const Q_LARGE: i32 = 5;
-
-const Q_VALUE: i32 = 6;
+// The part of the query in the hash of an entry.
+function memo_query_hash(q: MemoQuery): i32 {
+  return match (q) {
+    AskResult => 1,
+    AskOpenValue => 2,
+    AskOpenCall => 3,
+    AskHeldOpenCall => 4,
+    AskLarge => 5,
+    AskValue => 6,
+  };
+}
 
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
 
-function memo_hash(q: i32, c: ast.ExprCall, scope: i32): i32 {
-  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + q;
+function memo_hash(q: MemoQuery, c: ast.ExprCall, scope: i32): i32 {
+  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + memo_query_hash(q);
 }
 
 // memo_holds_position is true when m has an entry of the query q in the
 // scope `scope` for a call at the position of c.
-function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall): boolean {
+function memo_holds_position(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.ExprCall): boolean {
   if (m.head.len() == 0) {
     return false;
   }
@@ -2540,13 +2545,13 @@ function memo_holds_position(m: QueryMemo, q: i32, scope: i32, c: ast.ExprCall):
 // memo_large is true when m has the position of c as that of a call that is
 // too large for one comparison.
 function memo_large(m: QueryMemo, c: ast.ExprCall): boolean {
-  return memo_holds_position(m, Q_LARGE, 0, c);
+  return memo_holds_position(m, AskLarge, 0, c);
 }
 
 // memo_read is the answer of the query q on the call c at the destination
 // type dest in the scope s, when the memo has it. The first part is false
 // when the memo does not have it.
-function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
+function memo_read(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type): (boolean, typeinfo.Type, boolean, boolean) {
   if (s.unions.queries.size.get() == 0 || parser.is_value_block(c)) {
     return (false, dest, false, false);
   }
@@ -2574,7 +2579,7 @@ function memo_read(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type): (boo
 
 // memo_keep puts an answer that memo_read did not have in the memo. A full
 // memo starts again with no answer, so the memo of a large module stays small.
-function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
+function memo_keep(s: Scope, q: MemoQuery, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): void {
   if (parser.is_value_block(c)) {
     return;
   }
@@ -2590,14 +2595,14 @@ function memo_keep(s: Scope, q: i32, c: ast.ExprCall, dest: typeinfo.Type, t: ty
   // The cell gives up the memo, so the arrays of the memo grow in place.
   s.unions.queries.memo.set(None);
   if (large) {
-    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(Q_LARGE, c, 0), Q_LARGE, 0, c, dest, t, false, false)));
+    s.unions.queries.memo.set(Some(memo_with(m, memo_hash(AskLarge, c, 0), AskLarge, 0, c, dest, t, false, false)));
   } else {
     s.unions.queries.memo.set(Some(memo_with(m, h, q, s.id, c, dest, t, found, held)));
   }
   s.unions.queries.size.set(if (size < MEMO_LIMIT) { size + 1 } else { 1 });
 }
 
-function memo_with(own m: QueryMemo, h: i32, q: i32, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): QueryMemo {
+function memo_with(own m: QueryMemo, h: i32, q: MemoQuery, scope: i32, c: ast.ExprCall, dest: typeinfo.Type, t: typeinfo.Type, found: boolean, held: boolean): QueryMemo {
   let at = m.queries.len();
   let head = m.head;
   let next = m.next;
@@ -6737,12 +6742,12 @@ function open_value_parts(e: ast.Expr, s: Scope): (typeinfo.Type, boolean, boole
   let ast.ExprCall(c) = e else {
     return (none, false, false);
   };
-  let (known, kept, kept_found, kept_held) = memo_read(s, Q_OPEN_VALUE, c, none);
+  let (known, kept, kept_found, kept_held) = memo_read(s, AskOpenValue, c, none);
   if (known) {
     return (kept, kept_found, kept_held);
   }
   let (open, found, held) = open_value_parts_once(e, c, s);
-  memo_keep(s, Q_OPEN_VALUE, c, none, open, found, held);
+  memo_keep(s, AskOpenValue, c, none, open, found, held);
   return (open, found, held);
 }
 
@@ -7172,12 +7177,12 @@ function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
 }
 
 function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
-  let (known, kept, _, _) = memo_read(s, Q_RESULT, c, dest);
+  let (known, kept, _, _) = memo_read(s, AskResult, c, dest);
   if (known) {
     return kept;
   }
   let t = call_result_type_once(c, dest, s);
-  memo_keep(s, Q_RESULT, c, dest, t, false, false);
+  memo_keep(s, AskResult, c, dest, t, false, false);
   return t;
 }
 
@@ -9590,12 +9595,12 @@ function nest_type(e: ast.Expr, line: i32, col: i32, s: Scope): typeinfo.Type {
   }
   let key = ast.ExprCall { callee: e, args: [], line: line, col: col, type_args: [], ty: "" };
   let none = t_unknown("no destination");
-  let (known, kept, _, _) = memo_read(s, Q_VALUE, key, none);
+  let (known, kept, _, _) = memo_read(s, AskValue, key, none);
   if (known) {
     return kept;
   }
   let t = nest_type_once(e, s);
-  memo_keep(s, Q_VALUE, key, none, t, false, false);
+  memo_keep(s, AskValue, key, none, t, false, false);
   return t;
 }
 
@@ -35519,15 +35524,15 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): boolean {
   }
   let cx = LuValueWalk { fx: fx, fl: fl, name: name, at: at };
   let first = lu_value_after(cx, n, lu_flow_stmts(fx, fl, fl.block[n])[fl.slot[n]]);
-  if (first != VALUE_ON) {
-    return first == VALUE_READ;
+  if (first != ValueGoesOn) {
+    return first == ValueRead;
   }
   let cur = n;
   loop {
     let b = fl.block[cur];
     let rest = lu_value_in_block(cx, b, fl.slot[cur] + 1);
-    if (rest != VALUE_ON) {
-      return rest == VALUE_READ;
+    if (rest != ValueGoesOn) {
+      return rest == ValueRead;
     }
     let up = fl.owner[b];
     if (up < 0) {
@@ -35552,11 +35557,8 @@ function lu_value_reaches(fx: LuFn, name: string, n: i32, at: i64): boolean {
 struct LuValueWalk { fx: LuFn, fl: LuFlow, name: string, at: i64 }
 
 // The value is dead, a run reads it at the place, or a run goes on with it.
-const VALUE_DEAD: i32 = 0;
-
-const VALUE_READ: i32 = 1;
-
-const VALUE_ON: i32 = 2;
+@derive(cmp.Eq)
+enum LuValue { ValueDead, ValueRead, ValueGoesOn }
 
 function lu_stores_whole(st: ast.Stmt, name: string): boolean {
   if let ast.StmtAssign(a) = st {
@@ -35604,53 +35606,53 @@ function lu_block_stores(stmts: ast.Stmt[], name: string): boolean {
 }
 
 // The state after statement `m`, which does not hold the place.
-function lu_value_after(cx: LuValueWalk, m: i32, st: ast.Stmt): i32 {
+function lu_value_after(cx: LuValueWalk, m: i32, st: ast.Stmt): LuValue {
   if (cx.fl.ends[m]) {
-    return VALUE_DEAD;
+    return ValueDead;
   }
   if (lu_jumps_anywhere(st)) {
-    return VALUE_READ;
+    return ValueRead;
   }
   if (lu_stores_on_each_path(st, cx.name)) {
-    return VALUE_DEAD;
+    return ValueDead;
   }
-  return VALUE_ON;
+  return ValueGoesOn;
 }
 
 // The state after the statements of block `b` from slot `from`.
-function lu_value_in_block(cx: LuValueWalk, b: i32, from: i32): i32 {
+function lu_value_in_block(cx: LuValueWalk, b: i32, from: i32): LuValue {
   let nodes = cx.fl.blocks[b];
   if (from >= nodes.len()) {
-    return VALUE_ON;
+    return ValueGoesOn;
   }
   let stmts = lu_flow_stmts(cx.fx, cx.fl, b);
   for j in from..nodes.len() {
     let m = nodes[j];
     let state = if (lu_holds(cx.fl, m, cx.at)) { lu_value_at(cx, m) } else { lu_value_after(cx, m, stmts[j]) };
-    if (state != VALUE_ON) {
+    if (state != ValueGoesOn) {
       return state;
     }
   }
-  return VALUE_ON;
+  return ValueGoesOn;
 }
 
 // The state at the place, which statement `m` holds. A loop can run its body
 // again, and the head of a statement runs before its blocks.
-function lu_value_at(cx: LuValueWalk, m: i32): i32 {
+function lu_value_at(cx: LuValueWalk, m: i32): LuValue {
   if (cx.fl.looping[m]) {
-    return VALUE_READ;
+    return ValueRead;
   }
   for kb in cx.fl.kids[m] {
     for k in cx.fl.blocks[kb] {
       if (lu_holds(cx.fl, k, cx.at)) {
-        if (lu_value_in_block(cx, kb, 0) == VALUE_DEAD) {
-          return VALUE_DEAD;
+        if (lu_value_in_block(cx, kb, 0) == ValueDead) {
+          return ValueDead;
         }
-        return VALUE_READ;
+        return ValueRead;
       }
     }
   }
-  return VALUE_READ;
+  return ValueRead;
 }
 
 function lu_mentions(st: ast.Stmt, name: string): i32 {
@@ -36173,17 +36175,10 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
     scope = life.scope;
   }
   if let ast.StmtMatch(m) = st {
-    let r = LU_CONTINUES;
     let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: "" };
-    if (lu_same_ident(m.scrutinee, aid)) {
-      r = lu_match_tag_live(reach, m, aid.name, fx.interp);
-    } else if (lu_mentions_at(m.scrutinee, aid)) {
-      r = lu_call_tag_settles(reach, m, aid);
-    } else {
-      r = LU_NOT_TAG;
-    }
-    if (r != LU_NOT_TAG) {
-      return r == LU_LIVE || r == LU_CONTINUES && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
+    let taken: Option[LuPath] = if (lu_same_ident(m.scrutinee, aid)) { Some(lu_match_tag_live(reach, m, aid.name, fx.interp)) } else if (lu_mentions_at(m.scrutinee, aid)) { Some(lu_call_tag_settles(reach, m, aid)) } else { None };
+    if let Some(r) = taken {
+      return r == PathLive || r == PathContinues && lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
     }
   }
   if (lu_later_in(st, aid) && !lu_later_in_values(st, aid)) {
@@ -36204,43 +36199,41 @@ function lu_live_after(fx: LuFn, site: LuSite, call: ast.Expr, aid: ast.ExprIden
   return lu_live_from(fx.noret, site.frames, site.frames.len() - 1, aid.name, scope);
 }
 
-const LU_CONTINUES: i32 = 0;
-
-const LU_LIVE: i32 = 1;
-
-const LU_SETTLED: i32 = 2;
-
-const LU_NOT_TAG: i32 = 3;
+// The paths that follow a take of a name. PathLive: a path reads the taken
+// value. PathSettled: no path does, and none goes on with it. PathContinues: a
+// path goes on with the taken value still in the name.
+@derive(cmp.Eq)
+enum LuPath { PathContinues, PathLive, PathSettled }
 
 // The argument at aid is in the expression, so a call in a match tag takes it.
 function lu_mentions_at(e: ast.Expr, aid: ast.ExprIdent): boolean {
   return lu_expr_mentions(e, aid, false);
 }
 
-// A local that a call in a match tag takes. LU_LIVE: a later read in the
-// tag, or a read in a guard or an arm before a whole assignment. LU_SETTLED:
+// A local that a call in a match tag takes. PathLive: a later read in the
+// tag, or a read in a guard or an arm before a whole assignment. PathSettled:
 // every arm assigns the local whole or leaves the statement.
-function lu_call_tag_settles(reach: LuReach, m: ast.StmtMatch, aid: ast.ExprIdent): i32 {
+function lu_call_tag_settles(reach: LuReach, m: ast.StmtMatch, aid: ast.ExprIdent): LuPath {
   if (lu_expr_mentions(m.scrutinee, aid, true) && !lu_later_in_expr_values(m.scrutinee, aid)) {
-    return LU_LIVE;
+    return PathLive;
   }
   let settled = m.arms.len() > 0;
   for arm in m.arms {
     if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, aid.name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, aid.name);
-    if (r == LU_LIVE) {
-      return LU_LIVE;
+    if (r == PathLive) {
+      return PathLive;
     }
-    if (r != LU_SETTLED) {
+    if (r != PathSettled) {
       settled = false;
     }
   }
   if (settled) {
-    return LU_SETTLED;
+    return PathSettled;
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
 function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
@@ -36252,32 +36245,32 @@ function lu_same_ident(e: ast.Expr, aid: ast.ExprIdent): boolean {
 
 // The value a match takes from the local name, as seen from inside the match.
 // An arm that binds nothing leaves the local whole, so its reads are not reads
-// of the taken value. LU_LIVE: an arm that binds a payload reads the taken
-// value. LU_SETTLED: every such arm gives the local a new value or leaves the
+// of the taken value. PathLive: an arm that binds a payload reads the taken
+// value. PathSettled: every such arm gives the local a new value or leaves the
 // statement, so the statements after the match do not read the taken value.
 // With `whole`, the match takes the local out of its slot, so no arm leaves
 // the local whole.
-function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): i32 {
+function lu_match_tag_live(reach: LuReach, m: ast.StmtMatch, name: string, whole: boolean): LuPath {
   let settled = true;
   for arm in m.arms {
     if (!whole && astwalk.pattern_binders(arm.pattern, []).len() == 0) {
       continue;
     }
     if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let r = lu_stmts_settle(reach, arm.body, name);
-    if (r == LU_LIVE) {
-      return LU_LIVE;
+    if (r == PathLive) {
+      return PathLive;
     }
-    if (r != LU_SETTLED) {
+    if (r != PathSettled) {
       settled = false;
     }
   }
   if (settled) {
-    return LU_SETTLED;
+    return PathSettled;
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
 // Where a statement list sits: a break or a continue in it leaves to a loop
@@ -36317,62 +36310,59 @@ function lu_reads_path(f: LuFacts, line: i32, col: i32, field: string): boolean 
   return sel.len() == 0 && !lu_replaces(f, line, col, field) || sel == field;
 }
 
-// A statement list that follows a take of name. LU_LIVE: a read of name
+// A statement list that follows a take of name. PathLive: a read of name
 // before a whole assignment to it, also after a break or a continue.
-// LU_SETTLED: every path assigns name whole or leaves the list early.
-// LU_CONTINUES: a path reaches the end with the taken value still in name.
-function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): i32 {
-  let chain = LuChain { flag: "", settles: true, result: LU_NOT_ARM };
+// PathSettled: every path assigns name whole or leaves the list early.
+// PathContinues: a path reaches the end with the taken value still in name.
+function lu_stmts_settle(reach: LuReach, stmts: ast.Stmt[], name: string): LuPath {
+  let chain = LuChain { flag: "", settles: true, result: None };
   for st in stmts {
     let whole = lu_whole_assign(reach, st, name);
-    if (whole != LU_CONTINUES) {
+    if (whole != PathContinues) {
       return whole;
     }
     chain = lu_chain_next(reach, st, name, chain);
-    let r = lu_settle_step(reach, st, name, chain);
-    if (r == LU_LIVE || r == LU_SETTLED) {
+    if let Some(r) = lu_settle_step(reach, st, name, chain) {
+      if (r == PathContinues) {
+        continue;
+      }
       return r;
     }
-    if (r == LU_CONTINUES) {
-      continue;
-    }
     if (lu_reach_reads_stmt(reach, st, name)) {
-      return LU_LIVE;
+      return PathLive;
     }
     if (lu_jumps_live(reach.noret, reach.frames, reach.level, lu_jumps(st), name, reach.scope, reach.field)) {
-      return LU_LIVE;
+      return PathLive;
     }
     let one: ast.Stmt[] = [st];
     if (ow_block_diverges(one, reach.noret)) {
-      return LU_SETTLED;
+      return PathSettled;
     }
   }
-  return LU_CONTINUES;
+  return PathContinues;
 }
 
-const LU_NOT_BRANCH: i32 = 3;
-
-const LU_NOT_ARM: i32 = LU_NOT_BRANCH;
-
 // The statement as an arm of the chain, else as a branch.
-function lu_settle_step(reach: LuReach, st: ast.Stmt, name: string, chain: LuChain): i32 {
-  if (chain.result != LU_NOT_ARM) {
-    return chain.result;
+function lu_settle_step(reach: LuReach, st: ast.Stmt, name: string, chain: LuChain): Option[LuPath] {
+  if let Some(r) = chain.result {
+    return Some(r);
   }
   return lu_branch_settle(reach, st, name);
 }
 
-const LU_ARM_GUARDED: i32 = 1;
-
-const LU_ARM_ALWAYS: i32 = 2;
+// A statement as an arm of a chain. AlwaysArm: `if (true)` or `if (!flag)`
+// that sets the flag first. GuardedArm: another `if (!flag && ...)` with no
+// else. NotFlagArm: any other statement.
+@derive(cmp.Eq)
+enum LuFlagArm { NotFlagArm, GuardedArm, AlwaysArm }
 
 // A chain of arms on a flag, as the parser lowers a tuple pattern:
 // `let flag = false;` and then `if (!flag && ...) { ...; flag = true; ... }`
 // for each arm. A path that does not set the flag goes on to the next arm.
 // `settles`: each path of the arms so far that sets the flag settles.
-// `result`: LU_NOT_ARM when the statement is not an arm, else as
+// `result`: None when the statement is not an arm, else as
 // lu_stmts_settle.
-struct LuChain { flag: string, settles: boolean, result: i32 }
+struct LuChain { flag: string, settles: boolean, result: Option[LuPath] }
 
 // The chain after `st`. An arm that sets the flag on each path that enters
 // it ends the chain: when each arm settles, so does the chain.
@@ -36381,21 +36371,21 @@ function lu_chain_next(reach: LuReach, st: ast.Stmt, name: string, chain: LuChai
   let ast.StmtIf(f) = st else {
     return lu_chain_after(st, chain);
   };
-  if (kind == LU_NOT_ARM) {
+  if (kind == NotFlagArm) {
     return lu_chain_after(st, chain);
   }
   if (lu_reach_reads_expr(reach, f.cond, name)) {
-    return LuChain { ...chain, result: LU_LIVE };
+    return LuChain { ...chain, result: Some(PathLive) };
   }
   let r = lu_flag_arm_settle(reach, f.then_body, name, chain.flag);
-  if (r == LU_LIVE) {
-    return LuChain { ...chain, result: LU_LIVE };
+  if (r == PathLive) {
+    return LuChain { ...chain, result: Some(PathLive) };
   }
-  let settles = chain.settles && r == LU_SETTLED;
-  if (kind == LU_ARM_ALWAYS && settles) {
-    return LuChain { ...chain, result: LU_SETTLED };
+  let settles = chain.settles && r == PathSettled;
+  if (kind == AlwaysArm && settles) {
+    return LuChain { ...chain, result: Some(PathSettled) };
   }
-  return LuChain { flag: chain.flag, settles: settles, result: LU_CONTINUES };
+  return LuChain { flag: chain.flag, settles: settles, result: Some(PathContinues) };
 }
 
 // `let flag = false` starts a chain. Any other mention of the flag ends it.
@@ -36403,29 +36393,27 @@ function lu_chain_after(st: ast.Stmt, chain: LuChain): LuChain {
   if let ast.StmtVar(v) = st {
     if let ast.ExprBool(b) = v.init {
       if (!b.value && v.destr.binds.len() <= 1) {
-        return LuChain { flag: v.name, settles: true, result: LU_NOT_ARM };
+        return LuChain { flag: v.name, settles: true, result: None };
       }
     }
   }
   if (chain.flag.len() > 0 && lu_mentions(st, chain.flag) > 0) {
-    return LuChain { flag: "", settles: true, result: LU_NOT_ARM };
+    return LuChain { flag: "", settles: true, result: None };
   }
-  return LuChain { ...chain, result: LU_NOT_ARM };
+  return LuChain { ...chain, result: None };
 }
 
-// LU_ARM_ALWAYS: `if (true)` or `if (!flag)` that sets the flag first.
-// LU_ARM_GUARDED: another `if (!flag && ...)` with no else.
-function lu_flag_arm_kind(st: ast.Stmt, flag: string): i32 {
+function lu_flag_arm_kind(st: ast.Stmt, flag: string): LuFlagArm {
   let ast.StmtIf(f) = st else {
-    return LU_NOT_ARM;
+    return NotFlagArm;
   };
   if (flag.len() == 0 || f.else_body.len() > 0 || f.then_body.len() == 0 || !lu_flag_gated(f.cond, flag)) {
-    return LU_NOT_ARM;
+    return NotFlagArm;
   }
   if (lu_sets_flag(f.then_body[0], flag) && lu_flag_test(f.cond, flag)) {
-    return LU_ARM_ALWAYS;
+    return AlwaysArm;
   }
-  return LU_ARM_GUARDED;
+  return GuardedArm;
 }
 
 // `true`, `!flag`, or one of them followed by `&& e` where e does not
@@ -36461,7 +36449,7 @@ function lu_sets_flag(st: ast.Stmt, flag: string): boolean {
 // The paths of an arm body that set the flag. The body binds names first,
 // and then sets the flag, or ends in `if (guard) { flag = true; ... }`.
 // A body of another shape is settled on each of its paths.
-function lu_flag_arm_settle(reach: LuReach, body: ast.Stmt[], name: string, flag: string): i32 {
+function lu_flag_arm_settle(reach: LuReach, body: ast.Stmt[], name: string, flag: string): LuPath {
   let k = lu_first_nonbinding(body, name, flag);
   if (k < body.len() && lu_sets_flag(body[k], flag)) {
     return lu_stmts_settle(reach, lu_stmts_from(body, k), name);
@@ -36507,56 +36495,56 @@ function lu_stmts_from(stmts: ast.Stmt[], k: i32): ast.Stmt[] {
 }
 
 // A match or an if statement settles when each of its paths settles, and is
-// live when one path reads name. Any other statement is LU_NOT_BRANCH.
-function lu_branch_settle(reach: LuReach, st: ast.Stmt, name: string): i32 {
+// live when one path reads name. Any other statement gives None.
+function lu_branch_settle(reach: LuReach, st: ast.Stmt, name: string): Option[LuPath] {
   match (st) {
     ast.StmtMatch(m) => {
       if (lu_reach_reads_expr(reach, m.scrutinee, name)) {
-        return LU_LIVE;
+        return Some(PathLive);
       }
       let settled = m.arms.len() > 0;
       for arm in m.arms {
         if (arm.has_guard && lu_reach_reads_expr(reach, arm.guard, name)) {
-          return LU_LIVE;
+          return Some(PathLive);
         }
         let r = lu_stmts_settle(reach, arm.body, name);
-        if (r == LU_LIVE) {
-          return LU_LIVE;
+        if (r == PathLive) {
+          return Some(PathLive);
         }
-        if (r != LU_SETTLED) {
+        if (r != PathSettled) {
           settled = false;
         }
       }
       if (settled) {
-        return LU_SETTLED;
+        return Some(PathSettled);
       }
-      return LU_CONTINUES;
+      return Some(PathContinues);
     },
     ast.StmtIf(f) => {
       if (lu_reach_reads_expr(reach, f.cond, name)) {
-        return LU_LIVE;
+        return Some(PathLive);
       }
       let rt = lu_stmts_settle(reach, f.then_body, name);
-      if (rt == LU_LIVE) {
-        return LU_LIVE;
+      if (rt == PathLive) {
+        return Some(PathLive);
       }
       if (lu_if_always_runs(f)) {
-        return rt;
+        return Some(rt);
       }
       if (f.else_body.len() == 0) {
-        return LU_CONTINUES;
+        return Some(PathContinues);
       }
       let re = lu_stmts_settle(reach, f.else_body, name);
-      if (re == LU_LIVE) {
-        return LU_LIVE;
+      if (re == PathLive) {
+        return Some(PathLive);
       }
-      if (rt == LU_SETTLED && re == LU_SETTLED) {
-        return LU_SETTLED;
+      if (rt == PathSettled && re == PathSettled) {
+        return Some(PathSettled);
       }
-      return LU_CONTINUES;
+      return Some(PathContinues);
     },
     _ => {
-      return LU_NOT_BRANCH;
+      return None;
     }
   }
 }
@@ -36708,17 +36696,17 @@ function lu_call_never_returns(e: ast.Expr, noret: util.NameIndex, exit_bound: b
 
 // A whole assignment to name settles unless its value reads the taken value.
 // The value is read before the store. Another statement continues.
-function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): i32 {
+function lu_whole_assign(reach: LuReach, st: ast.Stmt, name: string): LuPath {
   let ast.StmtAssign(a) = st else {
-    return LU_CONTINUES;
+    return PathContinues;
   };
   if (a.target != name) {
-    return LU_CONTINUES;
+    return PathContinues;
   }
   if (lu_reach_reads_expr(reach, a.value, name)) {
-    return LU_LIVE;
+    return PathLive;
   }
-  return LU_SETTLED;
+  return PathSettled;
 }
 
 function lu_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32, name: string, scope: i32): boolean {
@@ -36737,10 +36725,10 @@ function lu_path_live_from(noret: util.NameIndex, frames: LuFrame[], level: i32,
     // A new value on every path replaces the local before any read of the
     // old one.
     let r = lu_stmts_settle(reach, [f.stmts[j]], name);
-    if (r == LU_LIVE) {
+    if (r == PathLive) {
       return true;
     }
-    if (r == LU_SETTLED) {
+    if (r == PathSettled) {
       return false;
     }
     j = lu_next_touch(f, j, name);
@@ -37446,7 +37434,7 @@ function lu_field_path_dead(fx: LuFn, site: LuSite, q: ast.ExprIdent, field: str
       let reach = LuReach { noret: fx.noret, frames: site.frames, level: site.frames.len() - 1, scope: scope, field: field };
       let settled = true;
       for arm in m.arms {
-        if (lu_stmts_settle(reach, arm.body, q.name) != LU_SETTLED) {
+        if (lu_stmts_settle(reach, arm.body, q.name) != PathSettled) {
           settled = false;
         }
       }
@@ -53099,14 +53087,6 @@ struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], key
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
-const PENDING_LOCAL: i32 = 0;
-
-const PENDING_STRUCT: i32 = 1;
-
-const PENDING_OPEN: i32 = 2;
-
-const PENDING_OPEN_ARG: i32 = 3;
-
 const LIT_WIDE: i32 = 0;
 
 // Each inference group holds an index into the module's literal width table.
@@ -53118,36 +53098,32 @@ const LIT_I32_WIDTH: i32 = 3;
 
 const LIT_FLOAT_LITERAL_WIDTH: i32 = 2;
 
-function pending(kind: i32, id: i32, name: string, ids: i32[]): typeinfo.Type {
-  return typeinfo.TypePending(typeinfo.TypePending { kind: kind, id: id, name: name, ids: ids });
+function pending(what: typeinfo.Pending): typeinfo.Type {
+  return typeinfo.TypePending(typeinfo.TypePending { what: what });
 }
 
-// The local number of a placeholder of the given kind, or -1.
-function pending_id(t: typeinfo.Type, kind: i32): i32 {
+function lit_marker(k: i32): typeinfo.Type {
+  return pending(typeinfo.LitLocal(typeinfo.LitLocal { id: k }));
+}
+
+// The number of the unannotated local of a placeholder, or -1.
+function lit_id(t: typeinfo.Type): i32 {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == kind) {
-      return p.id;
+    if let typeinfo.LitLocal(l) = p.what {
+      return l.id;
     }
   }
   return -1;
 }
 
-function lit_marker(k: i32): typeinfo.Type {
-  return pending(PENDING_LOCAL, k, "", []);
-}
-
-function lit_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_LOCAL);
-}
-
 function lit_struct_marker(name: string, ids: i32[]): typeinfo.Type {
-  return pending(PENDING_STRUCT, -1, name, ids);
+  return pending(typeinfo.LitStruct(typeinfo.LitStruct { name: name, ids: ids }));
 }
 
 function lit_struct_of(t: typeinfo.Type): (string, i32[]) {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == PENDING_STRUCT) {
-      return (p.name, p.ids);
+    if let typeinfo.LitStruct(l) = p.what {
+      return (l.name, l.ids);
     }
   }
   let none: i32[] = [];
@@ -53298,7 +53274,7 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
-  let q = if (open_args_bind) { Q_OPEN_CALL } else { Q_HELD_OPEN_CALL };
+  let q = if (open_args_bind) { AskOpenCall } else { AskHeldOpenCall };
   let (known, kept, kept_found, _) = memo_read(s, q, c, none);
   if (known) {
     return (kept, kept_found);
@@ -53375,29 +53351,39 @@ function open_chain_type(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: Scope): (t
 // lit_open_marker is the type of open enum local k. It keeps the name of the
 // generic type of the local, so a method call on the local finds its method.
 function lit_open_marker(k: i32, name: string): typeinfo.Type {
-  return pending(PENDING_OPEN, k, name, []);
+  return pending(typeinfo.OpenLocal(typeinfo.OpenLocal { id: k, name: name }));
 }
 
 function lit_open_name(t: typeinfo.Type): string {
   if let typeinfo.TypePending(p) = t {
-    if (p.kind == PENDING_OPEN) {
-      return p.name;
+    if let typeinfo.OpenLocal(l) = p.what {
+      return l.name;
     }
   }
   return "";
 }
 
 function lit_open_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_OPEN);
+  if let typeinfo.TypePending(p) = t {
+    if let typeinfo.OpenLocal(l) = p.what {
+      return l.id;
+    }
+  }
+  return -1;
 }
 
 // lit_open_arg_marker is the type of open argument i of enum local k.
 function lit_open_arg_marker(k: i32, i: i32): typeinfo.Type {
-  return pending(PENDING_OPEN_ARG, k, "", [i]);
+  return pending(typeinfo.OpenArg(typeinfo.OpenArg { id: k, index: i }));
 }
 
 function lit_open_arg_id(t: typeinfo.Type): i32 {
-  return pending_id(t, PENDING_OPEN_ARG);
+  if let typeinfo.TypePending(p) = t {
+    if let typeinfo.OpenArg(g) = p.what {
+      return g.id;
+    }
+  }
+  return -1;
 }
 
 // lit_open_entry is the open entry of a local of type t: an open local, or an
@@ -53705,23 +53691,27 @@ pub function unknown_reason(t: typeinfo.Type): string {
 }
 
 function pending_reason(p: typeinfo.TypePending): string {
-  if (p.kind == PENDING_OPEN) {
-    return "open enum local #" + util.i32_to_string(p.id);
-  }
-  if (p.kind == PENDING_OPEN_ARG) {
-    return "open argument of enum local #" + util.i32_to_string(p.id);
-  }
-  if (p.kind == PENDING_LOCAL) {
-    return "literal local #" + util.i32_to_string(p.id);
-  }
-  let out = "literal struct #" + p.name + "|";
-  for i in 0..p.ids.len() {
-    if (i > 0) {
-      out += ",";
+  match (p.what) {
+    typeinfo.OpenLocal(l) => {
+      return "open enum local #" + util.i32_to_string(l.id);
+    },
+    typeinfo.OpenArg(g) => {
+      return "open argument of enum local #" + util.i32_to_string(g.id);
+    },
+    typeinfo.LitLocal(l) => {
+      return "literal local #" + util.i32_to_string(l.id);
+    },
+    typeinfo.LitStruct(l) => {
+      let out = "literal struct #" + l.name + "|";
+      for i in 0..l.ids.len() {
+        if (i > 0) {
+          out += ",";
+        }
+        out += util.i32_to_string(l.ids[i]);
+      }
+      return out;
     }
-    out += util.i32_to_string(p.ids[i]);
   }
-  return out;
 }
 
 // A struct or tuple literal around an open enum settles at its first use, as
@@ -58876,14 +58866,14 @@ function gcall_demand(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer):
       let giver = gcall_binding_giver(c, sig, bn[i], s);
       for k in 0..sig.param_type_names.len().min(c.args.len()) {
         let before = out.xkeys.len();
-        if (giver == GIVER_DEST) {
+        if (giver == ByDest) {
           out = lit_mark_float_parts(c.args[k], sig_param_ref(sig, k), bn[i], bt[i], out);
           // The destination refuses the float literals of a nested call at that call.
           if let Some(inner) = float_call_at(sig_param_ref(sig, k), c.args[k], bn[i], bt[i], s) {
             out = gcall_demand(inner, bt[i], s, out);
           }
         }
-        let failed = giver == GIVER_LITERAL && join_failed_arg(sig, c, k, s);
+        let failed = giver == ByLiteral && join_failed_arg(sig, c, k, s);
         if (failed) {
           // The literals of an array whose elements do not join take the destination.
           out = gcall_settle_arg(c, sig, k, bn[i], bt[i], s, out);
@@ -58942,17 +58932,16 @@ function float_call_at(r: parser.TypeRef, e: ast.Expr, tp: string, t: typeinfo.T
   return None;
 }
 
-const GIVER_DEST: i32 = 0;
-
-const GIVER_TYPED: i32 = 1;
-
-const GIVER_LITERAL: i32 = 2;
+// What gives the binding of a type parameter: the destination of the call, a
+// typed argument, or a literal argument.
+@derive(cmp.Eq)
+enum BindingGiver { ByDest, ByTyped, ByLiteral }
 
 // gcall_binding_giver is what gives the binding of the type parameter tp of
 // the call c that has a destination. A typed argument gives it. A literal
 // argument next to an array argument whose elements do not join gives it.
 // Else the destination gives it.
-function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): i32 {
+function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope): BindingGiver {
   let failed = false;
   let bound = false;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
@@ -58961,16 +58950,16 @@ function gcall_binding_giver(c: ast.ExprCall, sig: FuncSig, tp: string, s: Scope
         failed = true;
       } else if (!binds_nothing(c.args[k], s)) {
         if (!lit_holds_int_literal(c.args[k]) && !gcall_open(signed_operand(c.args[k]), s) && !type_contains_unknown(check_expr(c.args[k], s))) {
-          return GIVER_TYPED;
+          return ByTyped;
         }
         bound = true;
       }
     }
   }
   if (failed && bound) {
-    return GIVER_LITERAL;
+    return ByLiteral;
   }
-  return GIVER_DEST;
+  return ByDest;
 }
 
 // gcall_demand_whole gives w to each composite literal argument of c that
@@ -60792,8 +60781,8 @@ function lit_type_demand(have: typeinfo.Type, want: typeinfo.Type, st: LitInfer)
     return lit_open_fill(st, o, want);
   }
   if let typeinfo.TypePending(p) = have {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_demand(st, p.id, p.ids[0], want);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_demand(st, g.id, g.index, want);
     }
   }
   let k = lit_id(have);
@@ -60853,13 +60842,13 @@ function lit_type_link(a: typeinfo.Type, b: typeinfo.Type, st: LitInfer): LitInf
     return lit_open_fill(st, lit_open_id(b), a);
   }
   if let typeinfo.TypePending(p) = a {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_link(st, p.id, p.ids[0], b);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_link(st, g.id, g.index, b);
     }
   }
   if let typeinfo.TypePending(p) = b {
-    if (p.kind == PENDING_OPEN_ARG && p.ids.len() == 1) {
-      return lit_open_arg_link(st, p.id, p.ids[0], a);
+    if let typeinfo.OpenArg(g) = p.what {
+      return lit_open_arg_link(st, g.id, g.index, a);
     }
   }
   let left = lit_id(a);

@@ -129,10 +129,25 @@ pub struct TypeVar { name: string, declared: boolean }
 // and it is "" when the name is not known.
 pub struct TypeUnbound { param: string }
 
-// TypePending is a placeholder of the literal inference of the checker: an
-// unannotated local, an open enum local, or a struct literal, by `kind`. `id`
-// numbers a local, and `name` and `ids` give a struct and its field locals.
-pub struct TypePending { kind: i32, id: i32, name: string, ids: i32[] }
+// An unannotated local of a literal, by its number.
+pub struct LitLocal { id: i32 }
+
+// A struct literal: the name of the struct and the numbers of its field
+// locals.
+pub struct LitStruct { name: string, ids: i32[] }
+
+// An open enum local: its number and the name of its generic type.
+pub struct OpenLocal { id: i32, name: string }
+
+// An open argument of an enum local: the number of the local and the index
+// of the argument.
+pub struct OpenArg { id: i32, index: i32 }
+
+// What the literal inference of the checker has not typed yet.
+pub enum Pending { LitLocal(LitLocal), LitStruct(LitStruct), OpenLocal(OpenLocal), OpenArg(OpenArg) }
+
+// TypePending is a placeholder of the literal inference of the checker.
+pub struct TypePending { what: Pending }
 
 pub struct TypeErased { name: string }
 
