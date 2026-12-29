@@ -21673,7 +21673,7 @@ function operand_diags_typed(e: ast.Expr, s: Scope): (util.Diag[], typeinfo.Type
 // True for a lane type whose elements are integers.
 function integer_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT;
+    return l.kind != typeinfo.FloatLane;
   }
   return false;
 }
@@ -21681,7 +21681,7 @@ function integer_lanes(t: typeinfo.Type): boolean {
 // Integer lanes of 8 and of 64 bits have no multiply.
 function unmultiplied_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT && (l.width == 8 || l.width == 64);
+    return l.kind != typeinfo.FloatLane && (l.width == 8 || l.width == 64);
   }
   return false;
 }
@@ -21695,7 +21695,7 @@ function lanes_bits(t: typeinfo.Type): i32 {
 
 function unsigned_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind == typeinfo.LANE_UNSIGNED;
+    return l.kind == typeinfo.UnsignedLane;
   }
   return false;
 }

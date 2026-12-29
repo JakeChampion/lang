@@ -91,7 +91,7 @@ pub struct VCellV { root: interpheap.Root }
 
 // `kind` is the kind of an element, as in typeinfo.TypeLanes. An integer
 // lane is in `bits` as an unsigned number.
-pub struct VLanes { width: i32, kind: i32, bits: i64[] }
+pub struct VLanes { width: i32, kind: typeinfo.LaneKind, bits: i64[] }
 
 pub enum Value {
   VInt(VInt),
@@ -3621,7 +3621,7 @@ function lanes_splat(width: i32, x: f64): Value {
   while (bits.len() < 128 / width) {
     bits = bits.append(lane_bits(width, x));
   }
-  return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: width, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lanes_map_bits(l: VLanes, flip: i64, clear: i64): Value {
@@ -3629,7 +3629,7 @@ function lanes_map_bits(l: VLanes, flip: i64, clear: i64): Value {
   for b in l.bits {
     bits = bits.append((b ^ flip) & (clear ^ -1));
   }
-  return VLanes(VLanes { width: l.width, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: l.width, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lane_arith(op: string, x: f64, y: f64): f64 {
@@ -3652,7 +3652,7 @@ function lane_ones(width: i32): i64 {
 // lane of 64 bits keeps its bits, so it compares and shifts as a u64.
 function lane_number(l: VLanes, i: i32): i64 {
   let x = l.bits[i];
-  if (l.kind == typeinfo.LANE_SIGNED && l.width < 64 && x >> (l.width - 1) as i64 != 0i64) {
+  if (l.kind == typeinfo.SignedLane && l.width < 64 && x >> (l.width - 1) as i64 != 0i64) {
     return x - (1i64 << l.width as i64);
   }
   return x;
@@ -3674,8 +3674,8 @@ function lane_mask(l: VLanes, hold: boolean): i64 {
 
 // `x` held to the range of a lane of `l`.
 function lane_saturated(l: VLanes, x: i64): i64 {
-  let high = if (l.kind == typeinfo.LANE_SIGNED) { lane_ones(l.width - 1) } else { lane_ones(l.width) };
-  let low = if (l.kind == typeinfo.LANE_SIGNED) { 0i64 - high - 1i64 } else { 0i64 };
+  let high = if (l.kind == typeinfo.SignedLane) { lane_ones(l.width - 1) } else { lane_ones(l.width) };
+  let low = if (l.kind == typeinfo.SignedLane) { 0i64 - high - 1i64 } else { 0i64 };
   if (x > high) {
     return high;
   }
@@ -3691,7 +3691,7 @@ function integer_lane_op(verb: string, l: VLanes, x: i64, y: i64): i64 {
     "max" => if (x < y) { y } else { x },
     "eq" => lane_mask(l, x == y),
     "ne" => lane_mask(l, x != y),
-    "lt" => lane_mask(l, if (l.kind == typeinfo.LANE_UNSIGNED) { x as u64 < y as u64 } else { x < y }),
+    "lt" => lane_mask(l, if (l.kind == typeinfo.UnsignedLane) { x as u64 < y as u64 } else { x < y }),
     "add_sat" => lane_saturated(l, x + y),
     "sub_sat" => lane_saturated(l, x - y),
     "avg" => x + y + 1i64 >> 1i64,
@@ -3703,7 +3703,7 @@ function integer_lane_op(verb: string, l: VLanes, x: i64, y: i64): i64 {
 }
 
 // The integer lane value of the numbers `xs`. One number is a splat.
-function integer_lanes_of(width: i32, kind: i32, xs: Value[]): Value {
+function integer_lanes_of(width: i32, kind: typeinfo.LaneKind, xs: Value[]): Value {
   let bits: i64[] = [];
   for i in 0..128 / width {
     bits = bits.append(vint_as_i64(xs[i % xs.len()]) & lane_ones(width));
@@ -3712,7 +3712,7 @@ function integer_lanes_of(width: i32, kind: i32, xs: Value[]): Value {
 }
 
 // The integer lane value of the 16 bytes of `a` from index `at`.
-function integer_lanes_load(width: i32, kind: i32, a: VArr, at: i32): Value {
+function integer_lanes_load(width: i32, kind: typeinfo.LaneKind, a: VArr, at: i32): Value {
   let bits: i64[] = [];
   let size = width / 8;
   for i in 0..128 / width {
@@ -3774,7 +3774,7 @@ function lane_write(heap: interpheap.Heap, name: string, own args: Value[]): Val
     return v_err("lane with: expected 3 arguments");
   }
   let width = typeinfo.lane_builtin_width(name);
-  let elements = typeinfo.lane_builtin_kind(name) == typeinfo.LANE_FLOAT && name.ends_with("_with");
+  let elements = typeinfo.lane_builtin_kind(name) == typeinfo.FloatLane && name.ends_with("_with");
   let at = lane_window(if (elements) { width } else { 8 }, args);
   if (at < 0) {
     return lane_abort(args);
@@ -3813,7 +3813,7 @@ function integer_lanes_shift(l: VLanes, verb: string, count: i32): Value {
   let bits: i64[] = [];
   for i in 0..l.bits.len() {
     let x = lane_number(l, i);
-    let unsigned = l.kind == typeinfo.LANE_UNSIGNED;
+    let unsigned = l.kind == typeinfo.UnsignedLane;
     let moved = if (verb == "shl") { x << by } else if (unsigned) { (x as u64 >> by as u64) as i64 } else { x >> by };
     bits = bits.append(moved & lane_ones(l.width));
   }
@@ -3860,7 +3860,7 @@ function integer_lanes_shape(verb: string, ls: VLanes[]): Value {
   if (verb == "widen_lo" || verb == "widen_hi") {
     return integer_lanes_widened(a, if (verb == "widen_hi") { count / 2 } else { 0 });
   }
-  let to = VLanes { width: a.width / 2, kind: if (verb == "narrow_u") { typeinfo.LANE_UNSIGNED } else { a.kind }, bits: [] };
+  let to = VLanes { width: a.width / 2, kind: if (verb == "narrow_u") { typeinfo.UnsignedLane } else { a.kind }, bits: [] };
   for l in ls {
     for i in 0..count {
       bits = bits.append(lane_saturated(to, lane_number(l, i)) & lane_ones(to.width));
@@ -3870,20 +3870,20 @@ function integer_lanes_shape(verb: string, ls: VLanes[]): Value {
 }
 
 function integer_lane_value(l: VLanes, i: i32): Value {
-  if (l.kind == typeinfo.LANE_UNSIGNED && l.width == 8) {
+  if (l.kind == typeinfo.UnsignedLane && l.width == 8) {
     return v_byte(l.bits[i] as i32);
   }
-  if (l.kind == typeinfo.LANE_UNSIGNED && l.width == 32) {
+  if (l.kind == typeinfo.UnsignedLane && l.width == 32) {
     return v_uint(l.bits[i] as i32);
   }
   if (l.width == 64) {
-    return if (l.kind == typeinfo.LANE_UNSIGNED) { v_uint64(l.bits[i]) } else { v_int64(l.bits[i]) };
+    return if (l.kind == typeinfo.UnsignedLane) { v_uint64(l.bits[i]) } else { v_int64(l.bits[i]) };
   }
   return v_int(lane_number(l, i) as i32);
 }
 
 // `load` of an integer lane type: 16 bytes of an array.
-function integer_lanes_memory(width: i32, kind: i32, args: Value[]): Value {
+function integer_lanes_memory(width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
   let at = lane_window(8, args);
   if (at < 0) {
     return lane_abort(args);
@@ -3896,7 +3896,7 @@ function integer_lanes_memory(width: i32, kind: i32, args: Value[]): Value {
 
 // The 16 bytes at an address as an integer lane value, or a lane value
 // written to them.
-function integer_lanes_raw(verb: string, width: i32, kind: i32, args: Value[]): Value {
+function integer_lanes_raw(verb: string, width: i32, kind: typeinfo.LaneKind, args: Value[]): Value {
   let address = vint_as_i64(args[0]) as usize;
   let size = width / 8;
   if (verb == "load_ptr") {
@@ -3981,7 +3981,7 @@ function call_integer_lane_builtin(name: string, args: Value[]): Value {
 function lanes_binary(code: i32, a: VLanes, rv: Value): Value {
   let op = ast.binary_text(code);
   if let VLanes(b) = rv {
-    if (a.kind != typeinfo.LANE_FLOAT && (op == "+" || op == "-" || op == "*")) {
+    if (a.kind != typeinfo.FloatLane && (op == "+" || op == "-" || op == "*")) {
       return integer_lanes_map(a, b, op);
     }
     if (util.has_str(["+", "-", "*", "/"], op)) {
@@ -3989,14 +3989,14 @@ function lanes_binary(code: i32, a: VLanes, rv: Value): Value {
       for i in 0..a.bits.len() {
         bits = bits.append(lane_bits(a.width, lane_arith(op, lane_at(a, i), lane_at(b, i))));
       }
-      return VLanes(VLanes { width: a.width, kind: typeinfo.LANE_FLOAT, bits: bits });
+      return VLanes(VLanes { width: a.width, kind: typeinfo.FloatLane, bits: bits });
     }
   }
   return v_err("operator `" + op + "` on lane values");
 }
 
 function lane_value(l: VLanes, i: i32): Value {
-  if (l.kind != typeinfo.LANE_FLOAT) {
+  if (l.kind != typeinfo.FloatLane) {
     return integer_lane_value(l, i);
   }
   if (l.width == 32) {
@@ -4045,7 +4045,7 @@ function lanes_apply(verb: string, ls: VLanes[]): Value {
     bits = bits.append(lane_bits(w, lane_fn(verb, w, xs)));
     i += 1;
   }
-  return VLanes(VLanes { width: w, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: w, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lanes_mask(verb: string, a: VLanes, b: VLanes): Value {
@@ -4060,7 +4060,7 @@ function lanes_mask(verb: string, a: VLanes, b: VLanes): Value {
     let hold = verb == "lt" && x < y || verb == "ne" && x != y;
     bits = bits.append(if (hold) { ones } else { 0 });
   }
-  return VLanes(VLanes { width: a.width, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: a.width, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lanes_select(ls: VLanes[]): Value {
@@ -4071,7 +4071,7 @@ function lanes_select(ls: VLanes[]): Value {
     bits = bits.append(ls[0].bits[i] & m | ls[1].bits[i] & (m ^ -1));
     i += 1;
   }
-  return VLanes(VLanes { width: ls[0].width, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: ls[0].width, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lanes_of(width: i32, args: Value[]): Value {
@@ -4082,7 +4082,7 @@ function lanes_of(width: i32, args: Value[]): Value {
   for a in args {
     bits = bits.append(lane_bits(width, vfloat_as_f64(a)));
   }
-  return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: bits });
+  return VLanes(VLanes { width: width, kind: typeinfo.FloatLane, bits: bits });
 }
 
 function lane_window(width: i32, args: Value[]): i32 {
@@ -4133,7 +4133,7 @@ function lanes_load_bytes(width: i32, args: Value[]): Value {
       }
       bits = bits.append(value);
     }
-    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: bits });
+    return VLanes(VLanes { width: width, kind: typeinfo.FloatLane, bits: bits });
   }
   return v_err("packed lane access requires bytes");
 }
@@ -4145,7 +4145,7 @@ const CALL_LANE_BUILTIN_SET: string[] = ["reverse", "swap_halves", "zip_lo", "zi
 // number.
 function lanes_converted(verb: string, lanes: VLanes[]): Value {
   let from = verb == "from_i32";
-  if (lanes.len() != 1 || lanes[0].width != 32 || lanes[0].kind != (if (from) { typeinfo.LANE_SIGNED } else { typeinfo.LANE_FLOAT })) {
+  if (lanes.len() != 1 || lanes[0].width != 32 || lanes[0].kind != (if (from) { typeinfo.SignedLane } else { typeinfo.FloatLane })) {
     return v_err(verb + " requires one value of 4 lanes");
   }
   let bits: i64[] = [];
@@ -4158,12 +4158,12 @@ function lanes_converted(verb: string, lanes: VLanes[]): Value {
       bits = bits.append(n & lane_ones(32));
     }
   }
-  return VLanes(VLanes { width: 32, kind: if (from) { typeinfo.LANE_FLOAT } else { typeinfo.LANE_SIGNED }, bits: bits });
+  return VLanes(VLanes { width: 32, kind: if (from) { typeinfo.FloatLane } else { typeinfo.SignedLane }, bits: bits });
 }
 
 function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
   let verb = typeinfo.lane_builtin_verb(name);
-  if (typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) {
+  if (typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane) {
     return call_integer_lane_builtin(name, args);
   }
   if (verb == "from_bits" || verb == "to_bits") {
@@ -4171,7 +4171,7 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
     if (lanes.len() != 1 || lanes[0].width != width) {
       return v_err(verb + " requires one lane value of the same width");
     }
-    return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.LANE_UNSIGNED } else { typeinfo.LANE_FLOAT }, bits: lanes[0].bits });
+    return VLanes(VLanes { width: width, kind: if (verb == "to_bits") { typeinfo.UnsignedLane } else { typeinfo.FloatLane }, bits: lanes[0].bits });
   }
   if (verb == "from_i32" || verb == "to_i32") {
     return lanes_converted(verb, lane_args(args));
@@ -4193,12 +4193,12 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
       let at = if (verb == "swap_halves") { (i + count / 2) % count } else if (verb == "reverse") { count - 1 - i } else { i / 2 + (if (verb == "zip_hi") { count / 2 } else { 0 }) };
       bits = bits.append(lanes[source].bits[at]);
     }
-    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: bits });
+    return VLanes(VLanes { width: width, kind: typeinfo.FloatLane, bits: bits });
   }
   if (verb == "load_f32_ptr") {
     let address = vint_as_i64(args[0]) as usize;
     unsafe {
-      return VLanes(VLanes { width: 64, kind: typeinfo.LANE_FLOAT, bits: [f64_bits(f32_from_bits(__load_i32(address)) as f64), f64_bits(f32_from_bits(__load_i32(address + 4 as usize)) as f64)] });
+      return VLanes(VLanes { width: 64, kind: typeinfo.FloatLane, bits: [f64_bits(f32_from_bits(__load_i32(address)) as f64), f64_bits(f32_from_bits(__load_i32(address + 4 as usize)) as f64)] });
     }
   }
   if (verb == "load_ptr") {
@@ -4209,7 +4209,7 @@ function call_lane_builtin(name: string, width: i32, args: Value[]): Value {
         bits = bits.append(if (width == 32) { (__load_i32(address + (4 * i) as usize) as u32) as i64 } else { __load_i64(address + (8 * i) as usize) });
       }
     }
-    return VLanes(VLanes { width: width, kind: typeinfo.LANE_FLOAT, bits: bits });
+    return VLanes(VLanes { width: width, kind: typeinfo.FloatLane, bits: bits });
   }
   if (verb == "store") {
     let lanes = lane_args([args[1]]);
@@ -6425,7 +6425,7 @@ function eval_unary_neg(ov: Value): Value {
       return v_float32(-f.v);
     },
     VLanes(l) => {
-      if (l.kind != typeinfo.LANE_FLOAT) {
+      if (l.kind != typeinfo.FloatLane) {
         return integer_lanes_negated(l, false);
       }
       return lanes_map_bits(l, lane_sign(l.width), 0);

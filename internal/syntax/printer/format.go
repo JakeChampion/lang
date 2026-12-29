@@ -16,7 +16,7 @@ func Format(prog *ast.Program) string {
 	for _, ln := range prog.BlankLines {
 		blanks[ln] = true
 	}
-	f := &formatter{comments: prog.Comments, blanks: blanks, closes: prog.BraceCloses}
+	f := &formatter{comments: prog.Comments, blanks: blanks, closes: prog.BraceCloses, columns: prog.LineColumns}
 	implMethods := map[*ast.FuncDecl]bool{}
 	for _, id := range prog.Impls {
 		for _, m := range id.Methods {
@@ -135,7 +135,8 @@ type formatter struct {
 	// The line of the brace that closes the block in progress, or 0.
 	closeLine int
 	// The line of the brace that closes the brace at each position.
-	closes map[ast.Position]int
+	closes  map[ast.Position]int
+	columns map[int]ast.LineColumns
 }
 
 func (f *formatter) blankBefore(line int) bool {
@@ -209,8 +210,9 @@ func (f *formatter) keepListLines(open, last int) bool {
 	return open > 0 && last > open || f.innerCommentPending(open, last)
 }
 
-// An element after a lambda closing brace on the same line stays in its group.
-func listLines(elems []ast.Expr, lines []int) []int {
+// An element after a comma on its own line stays in the group of the element
+// before it.
+func (f *formatter) listLines(elems []ast.Expr, lines []int) []int {
 	if lines == nil {
 		lines = make([]int, len(elems))
 		for i, elem := range elems {
@@ -218,23 +220,20 @@ func listLines(elems []ast.Expr, lines []int) []int {
 		}
 	}
 	for i := 1; i < len(elems); i++ {
-		if firstLine(elems[i]) == firstLine(elems[i-1]) {
-			lines[i] = lines[i-1]
-		} else if lambda, ok := elems[i-1].(*ast.Lambda); ok && lambda.Body != nil && lambda.Body.End.Line > 0 && lambda.Body.End.Line == firstLine(elems[i]) {
+		at := firstPos(elems[i])
+		if comma := f.columns[at.Line].Comma; comma > 0 && comma < at.Col {
 			lines[i] = lines[i-1]
 		}
 	}
 	return lines
 }
 
-func writtenBreak(b *ast.Binary) bool {
-	op := b.P.Line
-	if op == 0 {
+func (f *formatter) writtenBreak(b *ast.Binary) bool {
+	op := b.P
+	if op.Line == 0 {
 		return false
 	}
-	left := lastLine(b.Left)
-	right := firstLine(b.Right)
-	return left > 0 && op > left || right > op
+	return f.columns[op.Line].Head == op.Col || firstLine(b.Right) > op.Line
 }
 
 // written gives the call that the parser replaced with a block, or e.
@@ -252,34 +251,39 @@ func asBlock(e ast.Expr) (*ast.BlockExpr, bool) {
 }
 
 func firstLine(e ast.Expr) int {
-	switch x := written(e).(type) {
-	case *ast.Binary:
-		return firstLine(x.Left)
-	case *ast.Call:
-		if x.IsPipe && len(x.Args) > 0 {
-			return firstLine(x.Args[0])
-		}
-		return firstLine(x.Callee)
-	case *ast.Index:
-		return firstLine(x.Array)
-	case *ast.SliceExpr:
-		return firstLine(x.Source)
-	case *ast.FieldAccess:
-		return firstLine(x.Target)
-	case *ast.CastExpr:
-		return firstLine(x.Inner)
-	case *ast.TryOp:
-		return firstLine(x.Inner)
-	}
-	return e.Pos().Line
+	return firstPos(e).Line
 }
 
-func lastLine(e ast.Expr) int {
+// firstPos gives the position of the part of e that the source writes first.
+func firstPos(e ast.Expr) ast.Position {
+	switch x := written(e).(type) {
+	case *ast.Binary:
+		return firstPos(x.Left)
+	case *ast.Call:
+		if x.IsPipe && len(x.Args) > 0 {
+			return firstPos(x.Args[0])
+		}
+		return firstPos(x.Callee)
+	case *ast.Index:
+		return firstPos(x.Array)
+	case *ast.SliceExpr:
+		return firstPos(x.Source)
+	case *ast.FieldAccess:
+		return firstPos(x.Target)
+	case *ast.CastExpr:
+		return firstPos(x.Inner)
+	case *ast.TryOp:
+		return firstPos(x.Inner)
+	}
+	return e.Pos()
+}
+
+func (f *formatter) lastLine(e ast.Expr) int {
 	ln := e.Pos().Line
 	more := func(es ...ast.Expr) {
 		for _, x := range es {
 			if x != nil {
-				ln = max(ln, lastLine(x))
+				ln = max(ln, f.lastLine(x))
 			}
 		}
 	}
@@ -299,12 +303,12 @@ func lastLine(e ast.Expr) int {
 		more(x.Callee)
 		more(x.Args...)
 		if n := len(x.Args); n > 0 && !x.IsPipe {
-			closer(x.P.Line, listLines(x.Args, nil)[n-1])
+			closer(x.P.Line, f.listLines(x.Args, nil)[n-1])
 		}
 	case *ast.ArrayLit:
 		more(x.Elems...)
 		if n := len(x.Elems); n > 0 {
-			closer(x.P.Line, listLines(x.Elems, nil)[n-1])
+			closer(x.P.Line, f.listLines(x.Elems, nil)[n-1])
 		}
 	case *ast.TupleLit:
 		more(x.Elems...)
@@ -1114,28 +1118,28 @@ func (f *formatter) formatStmtLine(s ast.Stmt, depth int) {
 	if isSingleLineStmt(s) {
 		f.emitTrailing(s.Pos().Line)
 		// The comment on the line that closes the block is not of this statement.
-		if last := stmtLastLine(s); last != f.closeLine || last == s.Pos().Line {
+		if last := f.stmtLastLine(s); last != f.closeLine || last == s.Pos().Line {
 			f.emitTrailing(last)
 		}
 	}
 }
 
-func stmtLastLine(s ast.Stmt) int {
+func (f *formatter) stmtLastLine(s ast.Stmt) int {
 	switch x := s.(type) {
 	case *ast.Return:
 		if x.Value != nil {
-			return lastLine(x.Value)
+			return f.lastLine(x.Value)
 		}
 	case *ast.Var:
 		if x.Init != nil {
-			return lastLine(x.Init)
+			return f.lastLine(x.Init)
 		}
 	case *ast.Destructure:
 		if x.Init != nil {
-			return lastLine(x.Init)
+			return f.lastLine(x.Init)
 		}
 	case *ast.ExprStmt:
-		return lastLine(x.Expr)
+		return f.lastLine(x.Expr)
 	}
 	return s.Pos().Line
 }
@@ -1259,7 +1263,7 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 	}
 	f.formatExpr(tail, 0)
 	f.emitTrailing(ln)
-	f.emitTrailing(lastLine(tail))
+	f.emitTrailing(f.lastLine(tail))
 }
 
 // formatLetElseValue writes a let-else whose rest ends in the value of the
@@ -2050,8 +2054,8 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			f.b.WriteByte('(')
 		}
 		f.formatExpr(x.Left, operandPrec(x.Op, x.Left, p))
-		if writtenBreak(x) {
-			f.emitTrailing(lastLine(x.Left))
+		if f.writtenBreak(x) {
+			f.emitTrailing(f.lastLine(x.Left))
 			f.b.WriteByte('\n')
 			if f.ci < len(f.comments) && f.comments[f.ci].Pos.Line > firstLine(x.Left) {
 				f.drainLeading(x.P.Line, f.depth+1)
@@ -2134,7 +2138,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		f.formatExpr(x.Callee, precPrimary)
 		f.writeCallTypeArgs(x)
 		f.b.WriteByte('(')
-		lines := listLines(x.Args, nil)
+		lines := f.listLines(x.Args, nil)
 		if n := len(x.Args); n > 0 && f.keepListLines(x.P.Line, lines[n-1]) {
 			f.writeListLines(n, func(i int) int { return lines[i] },
 				func(i int) { f.writeCallArg(x, i, x.Args[i]) }, ")")
@@ -2165,7 +2169,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		f.b.WriteByte(']')
 	case *ast.ArrayLit:
 		f.b.WriteByte('[')
-		lines := listLines(x.Elems, nil)
+		lines := f.listLines(x.Elems, nil)
 		if n := len(x.Elems); n > 0 && f.keepListLines(x.P.Line, lines[n-1]) {
 			f.writeListLines(n, func(i int) int { return lines[i] },
 				func(i int) { f.formatExpr(x.Elems[i], precLowest) }, "]")
@@ -2246,7 +2250,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			elems = append(elems, field.Value)
 			lines = append(lines, field.NamePos.Line)
 		}
-		lines = listLines(elems, lines)
+		lines = f.listLines(elems, lines)
 		elemLine := func(i int) int { return lines[i] }
 		if n := nb + len(x.Fields); n > 0 && f.keepListLines(x.P.Line, elemLine(n-1)) {
 			f.b.WriteString(" {")

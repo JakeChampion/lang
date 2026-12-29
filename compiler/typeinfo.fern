@@ -1,3 +1,4 @@
+import "core/cmp";
 import "std/string";
 
 pub struct TypeI32 { is_char: boolean, width: i32, unsigned: boolean, polymorphic: boolean }
@@ -39,15 +40,12 @@ pub struct TypeString { tag: i32 }
 
 pub struct TypeFloat { width: i32, polymorphic: boolean }
 
-// `kind` is the kind of an element: LANE_FLOAT, LANE_SIGNED or
-// LANE_UNSIGNED. Two lane types with one width and two kinds are two types.
-pub struct TypeLanes { width: i32, kind: i32 }
+// The kind of an element of a lane type.
+@derive(cmp.Eq)
+pub enum LaneKind { FloatLane, SignedLane, UnsignedLane }
 
-pub const LANE_FLOAT: i32 = 0;
-
-pub const LANE_SIGNED: i32 = 1;
-
-pub const LANE_UNSIGNED: i32 = 2;
+// Two lane types with one width and two kinds are two types.
+pub struct TypeLanes { width: i32, kind: LaneKind }
 
 pub struct TypeArray { elem: Type, view: boolean }
 
@@ -632,8 +630,8 @@ function renamed_list(ts: Type[], clone_of: (Type) => string): Type[] {
   return out;
 }
 
-pub function lanes_spelling(width: i32, kind: i32): string {
-  if (kind != LANE_FLOAT) {
+pub function lanes_spelling(width: i32, kind: LaneKind): string {
+  if (kind != FloatLane) {
     for t in integer_lane_types() {
       if (lanes_width(t) == width && lanes_kind(t) == kind) {
         return t;
@@ -657,11 +655,11 @@ pub function lanes_named(t: string): Type {
 }
 
 // The kind of an element of the lane type with the name `t`.
-pub function lanes_kind(t: string): i32 {
+pub function lanes_kind(t: string): LaneKind {
   if (t.starts_with("u")) {
-    return LANE_UNSIGNED;
+    return UnsignedLane;
   }
-  return if (t.starts_with("i")) { LANE_SIGNED } else { LANE_FLOAT };
+  return if (t.starts_with("i")) { SignedLane } else { FloatLane };
 }
 
 // The integer lane types of the portable tier.
@@ -672,13 +670,13 @@ pub function integer_lane_types(): string[] {
 // The type of one element of a lane type. An integer lane with no scalar
 // type of its width and sign has the element i32.
 pub function lane_elem(l: TypeLanes): Type {
-  if (l.kind == LANE_FLOAT) {
+  if (l.kind == FloatLane) {
     return TypeFloat(TypeFloat { width: l.width, polymorphic: false });
   }
   if (l.width == 64) {
-    return TypeI32(TypeI32 { is_char: false, width: 64, unsigned: l.kind == LANE_UNSIGNED, polymorphic: false });
+    return TypeI32(TypeI32 { is_char: false, width: 64, unsigned: l.kind == UnsignedLane, polymorphic: false });
   }
-  if (l.kind == LANE_UNSIGNED && l.width != 16) {
+  if (l.kind == UnsignedLane && l.width != 16) {
     return TypeI32(TypeI32 { is_char: false, width: l.width, unsigned: true, polymorphic: false });
   }
   return TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false });
@@ -690,11 +688,11 @@ pub function lane_builtin_lanes(name: string): TypeLanes {
 }
 
 // The kind of an element of the lane type of a lane builtin.
-pub function lane_builtin_kind(name: string): i32 {
+pub function lane_builtin_kind(name: string): LaneKind {
   if (name.starts_with("__u")) {
-    return LANE_UNSIGNED;
+    return UnsignedLane;
   }
-  return if (name.starts_with("__i")) { LANE_SIGNED } else { LANE_FLOAT };
+  return if (name.starts_with("__i")) { SignedLane } else { FloatLane };
 }
 
 // vec_lanes is the lane type spelled `Vec[n, elem]`, or "" when the portable
@@ -875,16 +873,16 @@ pub function lane_builtin_params(name: string): Type[] {
     return [TypeI32(TypeI32 { is_char: false, width: -1, unsigned: true, polymorphic: false }), lt];
   }
   if (v == "pack") {
-    return [TypeLanes(TypeLanes { width: 64, kind: LANE_FLOAT }), TypeLanes(TypeLanes { width: 64, kind: LANE_FLOAT })];
+    return [TypeLanes(TypeLanes { width: 64, kind: FloatLane }), TypeLanes(TypeLanes { width: 64, kind: FloatLane })];
   }
   if (v == "splat") {
     return [e];
   }
   if (v == "from_bits") {
-    return [TypeLanes(TypeLanes { width: w, kind: LANE_UNSIGNED })];
+    return [TypeLanes(TypeLanes { width: w, kind: UnsignedLane })];
   }
   if (v == "from_i32") {
-    return [TypeLanes(TypeLanes { width: w, kind: LANE_SIGNED })];
+    return [TypeLanes(TypeLanes { width: w, kind: SignedLane })];
   }
   if (v == "of") {
     let out: Type[] = [];
@@ -896,7 +894,7 @@ pub function lane_builtin_params(name: string): Type[] {
   if (v == "lane" || v == "lane_bits" || v == "shl" || v == "shr") {
     return [lt, i];
   }
-  if (lanes.kind != LANE_FLOAT) {
+  if (lanes.kind != FloatLane) {
     // An integer lane type reads and writes 16 bytes.
     arr = TypeArray(TypeArray { elem: TypeI32(TypeI32 { is_char: false, width: 8, unsigned: true, polymorphic: false }), view: false });
   }
@@ -936,8 +934,8 @@ pub function lane_builtin_result(name: string): Type {
   let v = lane_builtin_verb(name);
   return match (v) {
     "lane_bits" => TypeI32(TypeI32 { is_char: false, width: w, unsigned: true, polymorphic: false }),
-    "to_bits" => TypeLanes(TypeLanes { width: w, kind: LANE_UNSIGNED }),
-    "to_i32" => TypeLanes(TypeLanes { width: w, kind: LANE_SIGNED }),
+    "to_bits" => TypeLanes(TypeLanes { width: w, kind: UnsignedLane }),
+    "to_i32" => TypeLanes(TypeLanes { width: w, kind: SignedLane }),
     "store" => TypeVoid(TypeVoid { tag: 0 }),
     "bitmask" => TypeI32(TypeI32 { is_char: false, width: 32, unsigned: false, polymorphic: false }),
     "lane" => lane_elem(lane_builtin_lanes(name)),
@@ -946,7 +944,7 @@ pub function lane_builtin_result(name: string): Type {
     "widen_lo" => TypeLanes(TypeLanes { width: w * 2, kind: lane_builtin_kind(name) }),
     "widen_hi" => TypeLanes(TypeLanes { width: w * 2, kind: lane_builtin_kind(name) }),
     "narrow" => TypeLanes(TypeLanes { width: w / 2, kind: lane_builtin_kind(name) }),
-    "narrow_u" => TypeLanes(TypeLanes { width: w / 2, kind: LANE_UNSIGNED }),
+    "narrow_u" => TypeLanes(TypeLanes { width: w / 2, kind: UnsignedLane }),
     _ => TypeLanes(lane_builtin_lanes(name)),
   };
 }
