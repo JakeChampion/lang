@@ -269,6 +269,24 @@ func TestSelfHostMatchedResultsCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function that reads N instances of a generic enum must
+// grow with N, not with the square of N (#21693).
+func TestSelfHostEnumInstancesCompileInLinearTime(t *testing.T) {
+	program := func(instances int) string {
+		var b, reads strings.Builder
+		for i := range instances {
+			fmt.Fprintf(&b, "struct S%d { a: i32 }\nfunction o%d(): Option[S%d] { return Some(S%d { a: %d }); }\n", i, i, i, i, i)
+			fmt.Fprintf(&reads, "  if let Some(v) = o%d() { t = t ^ v.a; }\n", i)
+		}
+		return b.String() + "function main(): i32 {\n  let t = 0;\n" + reads.String() + "  return t & 1;\n}\n"
+	}
+	const instances = 1000
+	short, long := compileGrowth(t, program, instances)
+	if long > 9*short {
+		t.Errorf("%d instances take %v and %d instances take %v: the time grows faster than the count", instances, short, 4*instances, long)
+	}
+}
+
 // The time to compile a function that changes one array N times must grow with
 // N, not with the square of N. Each change reads the result of the one before.
 func TestSelfHostArrayUpdatesCompileInLinearTime(t *testing.T) {

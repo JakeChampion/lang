@@ -93,6 +93,10 @@ lowered function it:
    backend emits a switch of two targets and at most 64 entries as one test
    of a bit in a 64-bit mask (x86-64 `bt`, arm64 `lsr` and `tst`), not as a
    jump through a table; then
+   replaces a switch where each entry only gives a constant to a return or to
+   one phi (`ssa.constant_switches`). Entries of 0 and 1 are the bits of one
+   word, and entries of one byte are a static array. For larger constants the
+   switch stays, and the entries with the same constant go to one block; then
    maps a multiply, divide or remainder onto the same operation in a block
    that dominates it (`ssa.merge_duplicates` with `across`). A cheaper
    operation stays, because it costs less to compute again than to keep live

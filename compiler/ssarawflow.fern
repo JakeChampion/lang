@@ -73,7 +73,7 @@ function shallow_kind(f: ssasem.Func, t: typeinfo.Type): i32 {
       return 1;
     }
     let kind = types_kind(union.args);
-    for variant in f.enums[row].variants {
+    for variant in f.enums.list[row].variants {
       kind = combined_kind(kind, fields_kind(variant.fields));
       if (kind > 0) {
         return kind;
@@ -115,7 +115,7 @@ function union_children(f: ssasem.Func, t: typeinfo.Type): Children {
     if (row < 0) {
       return Children { types: types, opaque: true };
     }
-    for variant in f.enums[row].variants {
+    for variant in f.enums.list[row].variants {
       for field in variant.fields {
         types = types.append(field.ty);
       }
