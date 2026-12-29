@@ -1,4 +1,5 @@
 import "std/errno";
+import "std/filemode";
 import "./lib/gnu";
 import "std/signal";
 import "std/terminal";
@@ -38,9 +39,9 @@ function help_text(): string {
 }
 
 function open_nohup_out(path: string): Result[Writer, IoError] {
-  let mask = umask(0o077);
+  let mask = filemode.set_mask(0o077);
   let r = open_appender(path);
-  umask(mask);
+  filemode.set_mask(mask);
   return r;
 }
 

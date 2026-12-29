@@ -17,6 +17,7 @@
 import "std/array";
 import "std/crypto";
 import "std/crypto/chacha20poly1305";
+import "std/filemode";
 import "std/hex";
 import "std/option";
 import "std/path";
@@ -498,9 +499,8 @@ function sink_write(own k: Sink, b: [u8]): Sink {
 // Gives the temporary file the mode that os.Create gives a new file, then
 // the name of the output.
 function install(temp: string, path: string): Option[string] {
-  let mask = umask(63);
-  umask(mask);
-  if let Err(e) = chmod(temp, 438 & ~mask) {
+  let mask = filemode.mask();
+  if let Err(e) = filemode.set(temp, 438 & ~mask) {
     remove_file(temp);
     return Some(f"chmod {temp}: {text.errno_text(e)}");
   }

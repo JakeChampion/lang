@@ -1,5 +1,6 @@
 import "std/string";
 import "std/errno";
+import "std/filemode";
 import "core/map";
 import "std/rand";
 import "../coreutils/lib/gnu";
@@ -2450,8 +2451,8 @@ function finish_edit(p: Prog, own r: Run, e: Edit): Run {
     r.outs[OUT_EDIT].w.close_unchecked();
   }
   if (target_os() != "wasi") {
-    chown_at(e.tmp, e.st.uid as i32, e.st.gid as i32, false);
-    chmod(e.tmp, (e.st.mode & 4095) as i32);
+    filemode.set_owner(e.tmp, e.st.uid as i32, e.st.gid as i32, false);
+    filemode.set(e.tmp, (e.st.mode & 4095) as i32);
   }
   if (p.o.suffix.len() > 0 && p.o.suffix != "*") {
     let backup = backup_name(e.target, p.o.suffix);

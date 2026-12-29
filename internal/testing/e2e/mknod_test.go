@@ -31,10 +31,11 @@ func linuxRdev(major, minor uint64) uint64 {
 
 func mknodSource(dir string, withDev bool) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
-	src := fmt.Sprintf(`function main(): i32 {
+	src := fmt.Sprintf(`import "std/filemode";
+function main(): i32 {
     // The mask is set here rather than inherited, so what it filters is
     // the same number on every runner.
-    umask(0);
+    filemode.set_mask(0);
     match (mknod(%[1]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 1; } }
     match (lstat(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 2; } }, Err(_) => { return 3; } }
     // ...and a FIFO is not a file: stat has to say so, or every later
@@ -43,10 +44,10 @@ func mknodSource(dir string, withDev bool) string {
 
     // The umask DOES apply, which is the whole difference from chmod:
     // this is a creation, and a mask is what filters one.
-    umask(23);
+    filemode.set_mask(23);
     match (mknod(%[3]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 7; } }
     match (lstat(%[3]q)) { Ok(st) => { if ((st.mode as i64) != (%[4]d as i64)) { return 8; } }, Err(_) => { return 9; } }
-    umask(0);
+    filemode.set_mask(0);
 
     // An existing name is EEXIST and reaches the caller.
     match (mknod(%[1]q, %[2]d, 0, 0)) { Ok(_) => { return 10; }, Err(_) => {} }

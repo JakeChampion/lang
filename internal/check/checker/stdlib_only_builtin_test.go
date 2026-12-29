@@ -227,3 +227,29 @@ func TestWorkdirBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program changes the mode and the owner of a file through std/filemode.
+func TestFileModeBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`umask(18)`, `filemode.set_mask(18)`},
+		{`chmod("x", 420)`, `filemode.set("x", 420)`},
+		{`chmod_at("x", 420, false)`, `filemode.set_at("x", 420, false)`},
+		{`chown_at("x", 1, 1, false)`, `filemode.set_owner("x", 1, 1, false)`},
+		{`access("x", 4)`, `filemode.check_access("x", 4)`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/filemode\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}
