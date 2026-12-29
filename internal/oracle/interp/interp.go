@@ -2825,7 +2825,8 @@ func (i *Interp) verifyExclusive(arr Array) error {
 	holders := 0
 	seen := make(map[*binding]bool)
 	for _, e := range i.envs {
-		for _, v := range e.vars {
+		for _, l := range e.vars {
+			v := l.value
 			if slot, ok := v.(*binding); ok {
 				if seen[slot] {
 					continue
@@ -6503,9 +6504,36 @@ func (i *Interp) CallByName(name string, args []Value) (Value, error) {
 	return nil, fmt.Errorf("undefined function %q", name)
 }
 
+// A scope holds a few names, so a scan of a slice is faster than a map.
 type env struct {
 	parent *env
-	vars   map[string]Value
+	vars   []local
+}
+
+type local struct {
+	name  string
+	value Value
+}
+
+// own is the entry of name in this scope alone, or nil.
+func (e *env) own(name string) *local {
+	for k := range e.vars {
+		if e.vars[k].name == name {
+			return &e.vars[k]
+		}
+	}
+	return nil
+}
+
+// find is the entry of name in the nearest scope that has one, or nil. The
+// next bindValue in that scope invalidates it.
+func (e *env) find(name string) *local {
+	for cur := e; cur != nil; cur = cur.parent {
+		if l := cur.own(name); l != nil {
+			return l
+		}
+	}
+	return nil
 }
 
 type binding struct {
@@ -6527,10 +6555,10 @@ func (e *env) capture(names []ast.Param) *env {
 		return out
 	}
 	for cur := e; cur != nil; cur = cur.parent {
-		for name := range cur.vars {
-			if _, found := out.vars[name]; !found {
-				slot, _ := cur.captureCell(name)
-				out.captureBinding(name, slot)
+		for _, l := range cur.vars {
+			if out.own(l.name) == nil {
+				slot, _ := cur.captureCell(l.name)
+				out.captureBinding(l.name, slot)
 			}
 		}
 	}
@@ -6542,93 +6570,80 @@ func (e *env) captureBinding(name string, slot *binding) {
 }
 
 func (e *env) captureCell(name string) (*binding, bool) {
-	for cur := e; cur != nil; cur = cur.parent {
-		if v, ok := cur.vars[name]; ok {
-			if slot, ok := v.(*binding); ok {
-				return slot, true
-			}
-			slot := &binding{value: v}
-			cur.captureBinding(name, slot)
-			return slot, true
-		}
+	l := e.find(name)
+	if l == nil {
+		return nil, false
 	}
-	return nil, false
+	slot, ok := l.value.(*binding)
+	if !ok {
+		slot = &binding{value: l.value}
+		l.value = slot
+	}
+	return slot, true
 }
 
 // slot is the entry of name, which is a *binding when a closure captured it.
 func (e *env) slot(name string) Value {
-	for cur := e; cur != nil; cur = cur.parent {
-		if v, ok := cur.vars[name]; ok {
-			return v
-		}
+	if l := e.find(name); l != nil {
+		return l.value
 	}
 	return nil
 }
 
 func (e *env) get(name string) (Value, bool) {
-	for cur := e; cur != nil; cur = cur.parent {
-		if v, ok := cur.vars[name]; ok {
-			if slot, ok := v.(*binding); ok {
-				return slot.value, true
-			}
-			return v, true
-		}
+	l := e.find(name)
+	if l == nil {
+		return nil, false
 	}
-	return nil, false
+	if slot, ok := l.value.(*binding); ok {
+		return slot.value, true
+	}
+	return l.value, true
 }
 
 // swap stores v in the slot of name, as set does, and gives the value that the
 // slot held.
 func (e *env) swap(name string, v Value) Value {
-	for cur := e; cur != nil; cur = cur.parent {
-		if old, ok := cur.vars[name]; ok {
-			if slot, ok := old.(*binding); ok {
-				was := slot.value
-				slot.value = v
-				return was
-			}
-			cur.vars[name] = v
-			return old
-		}
+	l := e.find(name)
+	if l == nil {
+		e.bindValue(name, v)
+		return nil
 	}
-	e.bindValue(name, v)
-	return nil
+	old := l.value
+	if slot, ok := old.(*binding); ok {
+		old = slot.value
+		slot.value = v
+	} else {
+		l.value = v
+	}
+	return old
 }
 
 // vacate leaves the slot of name empty and reports whether it did. A slot
 // that a closure captured keeps its value.
 func (e *env) vacate(name string) bool {
-	for cur := e; cur != nil; cur = cur.parent {
-		if v, ok := cur.vars[name]; ok {
-			if _, captured := v.(*binding); captured {
-				return false
-			}
-			cur.vars[name] = Void{}
-			return true
-		}
+	l := e.find(name)
+	if l == nil {
+		return false
 	}
-	return false
+	if _, captured := l.value.(*binding); captured {
+		return false
+	}
+	l.value = Void{}
+	return true
 }
 
-func (e *env) set(name string, v Value) {
-	for cur := e; cur != nil; cur = cur.parent {
-		if old, ok := cur.vars[name]; ok {
-			if slot, ok := old.(*binding); ok {
-				slot.value = v
-			} else {
-				cur.vars[name] = v
-			}
-			return
-		}
-	}
-	e.bindValue(name, v)
-}
+func (e *env) set(name string, v Value) { e.swap(name, v) }
 
 func (e *env) bindValue(name string, v Value) {
-	if e.vars == nil {
-		e.vars = make(map[string]Value)
+	if l := e.own(name); l != nil {
+		l.value = v
+		return
 	}
-	e.vars[name] = v
+	if e.vars == nil {
+		e.vars = make([]local, 0, 4)
+	}
+	e.vars = append(e.vars, local{name, v})
 }
 
 func (e *env) declare(name string, v Value) {
@@ -6640,23 +6655,20 @@ func (e *env) declare(name string, v Value) {
 // detach gives name a new cell, so a closure that captured its old cell
 // keeps the value that the cell has now.
 func (e *env) detach(name string) {
-	for cur := e; cur != nil; cur = cur.parent {
-		if v, ok := cur.vars[name]; ok {
-			if slot, ok := v.(*binding); ok {
-				cur.vars[name] = slot.value
-			}
-			return
+	if l := e.find(name); l != nil {
+		if slot, ok := l.value.(*binding); ok {
+			l.value = slot.value
 		}
 	}
 }
 
 func (e *env) releaseScope() {
-	for _, v := range e.vars {
-		if _, captured := v.(*binding); captured {
+	for _, l := range e.vars {
+		if _, captured := l.value.(*binding); captured {
 			continue
 		}
-		release(v)
-		arrDisown(v)
+		release(l.value)
+		arrDisown(l.value)
 	}
 }
 
@@ -6693,16 +6705,21 @@ func (i *Interp) callFunc(fn *ast.FuncDecl, args []Value) (Value, error) {
 	if fn.Body == nil && fn.ImportIface != "" && fn.ImportIface != ast.CallbackIface {
 		return nil, fmt.Errorf("the interpreter cannot call `%s`: it imports %s from %s", fn.Name, fn.ImportWITName, fn.ImportIface)
 	}
-	i.callDepth++
-	defer func() { i.callDepth-- }()
 	i.analyse(fn)
-	e := newEnv(nil)
+	return i.runBody(newEnv(nil), fn, args)
+}
+
+// runBody runs the body of fn with args bound in e, the new scope of the call.
+func (i *Interp) runBody(e *env, fn *ast.FuncDecl, args []Value) (Value, error) {
+	i.callDepth++
 	for k, p := range fn.Params {
 		e.declare(p.Name, args[k])
 	}
-	defer e.releaseScope()
 	i.envs = append(i.envs, e)
-	defer func() { i.envs = i.envs[:len(i.envs)-1] }()
+	defer func() {
+		i.leaveScope(e)
+		i.callDepth--
+	}()
 	i.deferStack = append(i.deferStack, nil)
 	r, err := i.execBlock(fn.Body, e)
 	defers := i.deferStack[len(i.deferStack)-1]
@@ -6783,15 +6800,20 @@ func (i *Interp) isErrReturnValue(v Value) bool {
 	return ok && ed.Try
 }
 
+// leaveScope drops e, the last entry of envs, and then its holds.
+func (i *Interp) leaveScope(e *env) {
+	i.envs = i.envs[:len(i.envs)-1]
+	e.releaseScope()
+}
+
 func (i *Interp) execBlock(b *ast.Block, parent *env) (result, error) {
 	e := newEnv(parent)
-	defer e.releaseScope()
 	i.envs = append(i.envs, e)
-	defer func() { i.envs = i.envs[:len(i.envs)-1] }()
+	defer i.leaveScope(e)
 	groups := i.mutualLocalFuncs(b)
 	for _, s := range b.Stmts {
 		if fn, ok := s.(*ast.FuncDecl); ok && groups[fn.Name] != nil {
-			if _, bound := e.vars[fn.Name]; !bound {
+			if e.own(fn.Name) == nil {
 				declareMutualFuncs(b, groups[fn.Name], e)
 			}
 			continue
@@ -7799,61 +7821,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 		}
 		return arr.At(int(idx)), nil
 	case *ast.SliceExpr:
-		srcV, err := i.evalExpr(x.Source, env)
-		if err != nil {
-			return nil, err
-		}
-		arrOwn(srcV)
-		defer arrDisown(srcV)
-		var slen int64
-		switch v := srcV.(type) {
-		case Array:
-			slen = int64(v.Len())
-		case String:
-			slen = int64(len(v))
-		default:
-			return nil, fmt.Errorf("cannot slice non-array/string %T", srcV)
-		}
-		low := int64(0)
-		if x.Low != nil {
-			lv, err := i.evalExpr(x.Low, env)
-			if err != nil {
-				return nil, err
-			}
-			n, ok := lv.(Number)
-			if !ok {
-				return nil, fmt.Errorf("slice low must be number, got %T", lv)
-			}
-			low = int64(n)
-		}
-		high := slen
-		if x.High != nil {
-			hv, err := i.evalExpr(x.High, env)
-			if err != nil {
-				return nil, err
-			}
-			n, ok := hv.(Number)
-			if !ok {
-				return nil, fmt.Errorf("slice high must be number, got %T", hv)
-			}
-			high = int64(n)
-		}
-		switch v := srcV.(type) {
-		case Array:
-			if low < 0 || high > slen || low > high {
-				return nil, sliceAbort(CauseSliceRange, "slice", low, high, slen)
-			}
-			return v.view(int(low), int(high)), nil
-		case String:
-			if low < 0 || high > slen || low > high {
-				return optionNone(), nil
-			}
-			if !interpCharBoundary(v, low) || !interpCharBoundary(v, high) {
-				return optionNone(), nil
-			}
-			return optionSome(String(string(v)[low:high])), nil
-		}
-		return nil, fmt.Errorf("unreachable: srcV type %T not Array/String after pre-check", srcV)
+		return i.evalSlice(x, env)
 	case *ast.Lambda:
 		decl := &ast.FuncDecl{
 			P:          x.P,
@@ -7913,21 +7881,7 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 	case *ast.Assign:
 		return i.evalAssign(x, env)
 	case *ast.BlockExpr:
-		blockEnv := newEnv(env)
-		defer blockEnv.releaseScope()
-		for _, s := range x.Stmts {
-			r, err := i.execStmt(s, blockEnv)
-			if err != nil {
-				return nil, err
-			}
-			if r.flow != flowNormal {
-				return nil, &controlFlowSignal{r: r}
-			}
-		}
-		if x.Tail == nil {
-			return nil, fmt.Errorf("interp: block-expression has no trailing value")
-		}
-		return i.evalExpr(x.Tail, blockEnv)
+		return i.evalBlockExpr(x, env)
 	case *ast.IfExpr:
 		c, err := i.evalExpr(x.Cond, env)
 		if err != nil {
@@ -8200,6 +8154,82 @@ func (i *Interp) evalBare(e ast.Expr, env *env) (Value, error) {
 	return nil, fmt.Errorf("interp: unsupported expression %T", e)
 }
 
+func (i *Interp) evalSlice(x *ast.SliceExpr, env *env) (Value, error) {
+	srcV, err := i.evalExpr(x.Source, env)
+	if err != nil {
+		return nil, err
+	}
+	arrOwn(srcV)
+	defer arrDisown(srcV)
+	var slen int64
+	switch v := srcV.(type) {
+	case Array:
+		slen = int64(v.Len())
+	case String:
+		slen = int64(len(v))
+	default:
+		return nil, fmt.Errorf("cannot slice non-array/string %T", srcV)
+	}
+	low := int64(0)
+	if x.Low != nil {
+		lv, err := i.evalExpr(x.Low, env)
+		if err != nil {
+			return nil, err
+		}
+		n, ok := lv.(Number)
+		if !ok {
+			return nil, fmt.Errorf("slice low must be number, got %T", lv)
+		}
+		low = int64(n)
+	}
+	high := slen
+	if x.High != nil {
+		hv, err := i.evalExpr(x.High, env)
+		if err != nil {
+			return nil, err
+		}
+		n, ok := hv.(Number)
+		if !ok {
+			return nil, fmt.Errorf("slice high must be number, got %T", hv)
+		}
+		high = int64(n)
+	}
+	switch v := srcV.(type) {
+	case Array:
+		if low < 0 || high > slen || low > high {
+			return nil, sliceAbort(CauseSliceRange, "slice", low, high, slen)
+		}
+		return v.view(int(low), int(high)), nil
+	case String:
+		if low < 0 || high > slen || low > high {
+			return optionNone(), nil
+		}
+		if !interpCharBoundary(v, low) || !interpCharBoundary(v, high) {
+			return optionNone(), nil
+		}
+		return optionSome(String(string(v)[low:high])), nil
+	}
+	return nil, fmt.Errorf("unreachable: srcV type %T not Array/String after pre-check", srcV)
+}
+
+func (i *Interp) evalBlockExpr(x *ast.BlockExpr, env *env) (Value, error) {
+	blockEnv := newEnv(env)
+	defer blockEnv.releaseScope()
+	for _, s := range x.Stmts {
+		r, err := i.execStmt(s, blockEnv)
+		if err != nil {
+			return nil, err
+		}
+		if r.flow != flowNormal {
+			return nil, &controlFlowSignal{r: r}
+		}
+	}
+	if x.Tail == nil {
+		return nil, fmt.Errorf("interp: block-expression has no trailing value")
+	}
+	return i.evalExpr(x.Tail, blockEnv)
+}
+
 // evalVariantLit evaluates the fields of a variant literal in written order,
 // and gives each payload its declared position.
 func (i *Interp) evalVariantLit(x *ast.StructLit, env *env) (Value, error) {
@@ -8225,19 +8255,27 @@ func (i *Interp) evalVariantLit(x *ast.StructLit, env *env) (Value, error) {
 }
 
 func (i *Interp) evalCall(c *ast.Call, env *env) (Value, error) {
-	var callee, receiver Value
+	if c.DynTrait == "" {
+		return i.evalCallOn(c, nil, env)
+	}
+	fa, ok := c.Callee.(*ast.FieldAccess)
+	if !ok {
+		return nil, fmt.Errorf("interp: dyn %s call without a field-access callee", c.DynTrait)
+	}
+	receiver, err := i.evalExpr(fa.Target, env)
+	if err != nil {
+		return nil, err
+	}
+	arrOwn(receiver)
+	defer arrDisown(receiver)
+	return i.evalCallOn(c, receiver, env)
+}
+
+// evalCallOn makes the call c. receiver is the receiver of a dyn call.
+func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error) {
+	var callee Value
 	if c.DynTrait != "" {
-		fa, ok := c.Callee.(*ast.FieldAccess)
-		if !ok {
-			return nil, fmt.Errorf("interp: dyn %s call without a field-access callee", c.DynTrait)
-		}
-		var err error
-		receiver, err = i.evalExpr(fa.Target, env)
-		if err != nil {
-			return nil, err
-		}
-		arrOwn(receiver)
-		defer arrDisown(receiver)
+		// The receiver decides the callee after the arguments.
 	} else if id, named := c.Callee.(*ast.Ident); named {
 		if !id.Builtin {
 			callee, _ = env.get(id.Name)
@@ -8359,32 +8397,7 @@ func (i *Interp) callClosure(c *Closure, args []Value) (Value, error) {
 	if err := i.tooDeep(); err != nil {
 		return nil, err
 	}
-	i.callDepth++
-	defer func() { i.callDepth-- }()
-	e := newEnv(c.Env)
-	for k, p := range c.Decl.Params {
-		e.declare(p.Name, args[k])
-	}
-	defer e.releaseScope()
-	i.envs = append(i.envs, e)
-	defer func() { i.envs = i.envs[:len(i.envs)-1] }()
-	i.deferStack = append(i.deferStack, nil)
-	r, err := i.execBlock(c.Decl.Body, e)
-	defers := i.deferStack[len(i.deferStack)-1]
-	i.deferStack = i.deferStack[:len(i.deferStack)-1]
-	if err != nil {
-		if early, ok := err.(*tryOpEarlyReturn); ok {
-			i.runDefers(defers, true)
-			return early.val, nil
-		}
-		i.runDefers(defers, false)
-		return nil, err
-	}
-	i.runDefers(defers, r.flow == flowReturn && i.isErrReturnValue(r.val))
-	if r.flow == flowReturn {
-		return r.val, nil
-	}
-	return Void{}, nil
+	return i.runBody(newEnv(c.Env), c.Decl, args)
 }
 
 func shiftCount(rn Number, width int) Number {

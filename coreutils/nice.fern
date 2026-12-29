@@ -1,4 +1,5 @@
 import "std/errno";
+import "std/process";
 import "./lib/gnu";
 import "./lib/diagnostic";
 
@@ -183,12 +184,12 @@ pub function main(): i32 {
     }
   }
   if (rest.len() == 0) {
-    gnu.write_out_with(priority().to_string() + "\n", 125);
+    gnu.write_out_with(process.niceness().to_string() + "\n", 125);
     return 0;
   }
 
-  let target = clamp_nice(priority() as i64 + adj);
-  match (set_priority(target)) {
+  let target = clamp_nice(process.niceness() as i64 + adj);
+  match (process.set_niceness(target)) {
     Ok(_) => {},
     Err(e) => {
       let message = gnu.prog() + ": cannot set niceness: " + gnu.io_error_text(e) + "\n";

@@ -1,0 +1,339 @@
+// The models of the app: the files of each one, and its directory on the
+// phone. The phone can have more than one model, and the app loads the
+// model that the person selected.
+import "std/ai/files";
+import "std/ai/install";
+import "std/number_parse";
+
+pub const WEIGHTS: string = "model.safetensors";
+
+// The name of the file of weights of 8 bits.
+pub const BLOCKS: string = "model.gguf";
+
+pub const NOTE_NOT_READ: string = "The app cannot read the file.";
+
+function file(name: string, size: i64, sha256: string): install.File {
+  return install.File { name: name, size: size, sha256: sha256 };
+}
+
+// The memory in kilobytes that the text of /proc/meminfo tells, or -1.
+pub function memory_of(meminfo: string): i64 {
+  for line in meminfo.split("\n") {
+    if (line.starts_with("MemTotal:") && line.ends_with(" kB")) {
+      return line.drop(9).remove_suffix(" kB").trim().parse[i64]().unwrap_or(-1i64);
+    }
+  }
+  return -1i64;
+}
+
+// A model of the app: its name and a line about it for the page, its
+// files, and the name of the file of its weights. `source` is the path of
+// the weights at Hugging Face, which is not in the repository of the
+// other files. `needs` is the least memory of a phone that runs the
+// model, in kilobytes.
+pub struct Model { name: string, about: string, files: install.Manifest, weights: string, source: string, needs: i64 }
+
+// Qwen3-0.6B with weights of 8 bits, as
+// examples/ai/checkpoints/manifest.tsv pins it.
+pub function small(): Model {
+  return Model {
+    name: "Qwen3-0.6B",
+    about: "A download of 0.7 GB. It writes fast.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-0.6B",
+      revision: "c1899de289a04d12100db370d81485cdf75e47ca",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "660db3b73d788119c04535e48cf9be5f55bc3100841a718637ae695b442f27dd"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 639446688i64, "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "Qwen/Qwen3-0.6B-GGUF/resolve/23749fefcc72300e3a2ad315e1317431b06b590a/Qwen3-0.6B-Q8_0.gguf",
+    needs: 0i64,
+  };
+}
+
+// Qwen3-1.7B with weights of 8 bits, for a phone with 8 GB of memory.
+pub function large(): Model {
+  return Model {
+    name: "Qwen3-1.7B",
+    about: "A download of 1.8 GB. It knows more, and it writes at one third of the speed.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-1.7B",
+      revision: "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "1ddb5b89ebc90dcb417a45c213d818577e65976454d29385c8f6140771d95197"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 1834426016i64, "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf",
+    needs: 7000000i64,
+  };
+}
+
+// The memory of a phone that gets the large model with no choice, in
+// kilobytes: a phone with 12 GB.
+pub const ROOMY: i64 = 11000000i64;
+
+// Qwen3-4B with weights of 4 bits, for a phone with 12 GB of memory. The
+// repository of Qwen has no file of this type.
+pub function largest(): Model {
+  return Model {
+    name: "Qwen3-4B",
+    about: "A download of 2.4 GB. It knows the most, and it writes at half the speed of Qwen3-1.7B.",
+    files: install.Manifest {
+      model: "Qwen/Qwen3-4B",
+      revision: "1cfa9a7208912126459214e8b04321603b3df60c",
+      licence: "Apache-2.0",
+      files: [
+        file("config.json", 726i64, "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a"),
+        file("generation_config.json", 239i64, "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2"),
+        file("tokenizer.json", 11422654i64, "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4"),
+        file(BLOCKS, 2375773472i64, "92f4a83cdfe691b216a949f915e47f35f0ed85b833aa03490c719160ac5cdf7a"),
+      ],
+    },
+    weights: BLOCKS,
+    source: "unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_0.gguf",
+    needs: ROOMY,
+  };
+}
+
+// Each model that a phone can download, the smallest first.
+pub function models(): Model[] {
+  return [small(), large(), largest()];
+}
+
+// The models that a phone with `memory` kilobytes can run. A phone whose
+// memory is not known gets each model.
+pub function offered(memory: i64): Model[] {
+  let all: Model[] = [];
+  for m in models() {
+    if (memory < 0i64 || memory >= m.needs) {
+      all = all.append(m);
+    }
+  }
+  return all;
+}
+
+// The address of the file `name` of the model `m`.
+pub function address_of(m: Model, name: string): string {
+  if (name == m.weights && m.source != "") {
+    return "https://huggingface.co/" + m.source;
+  }
+  return "https://huggingface.co/" + m.files.model + "/resolve/" + m.files.revision + "/" + name;
+}
+
+// The checkpoint of examples/ai/testdata/tiny, which has random weights.
+// The tests and the emulator use it.
+pub function fixture(): install.Manifest {
+  return install.Manifest {
+    model: "examples/ai/testdata/tiny",
+    revision: "",
+    licence: "",
+    files: [
+      file("config.json", 458i64, "cc9fe27ab8889243cb693433c2b0b1c0de47f887b0899484f6d49f8e5c93b462"),
+      file("generation_config.json", 45i64, "5d1ec5cead41d3f706140730065a8a422954c11c51f70f69d038bb26ec660def"),
+      file("tokenizer.json", 20688i64, "0ec28b69021ec548fea7bf5a9c1b5a94deb495e81bdf2e58c9b451a621ff0e43"),
+      file(WEIGHTS, 84936i64, "b0445808d20f8593169e892a5d4893d17ca2a6d11a09fbd04cea8d9bbf3be578"),
+    ],
+  };
+}
+
+// Each model that the app can load.
+pub function known(): Model[] {
+  return models().append(Model { name: "Test checkpoint", about: "", files: fixture(), weights: WEIGHTS, source: "", needs: 0i64 });
+}
+
+// The model whose weights have the size of the weights in `dir`.
+function weights_in(dir: string): Option[Model] {
+  for m in known() {
+    let size = match (m.files.file(m.weights)) {
+      Some(f) => f.size,
+      None => -1i64,
+    };
+    if let Ok(st) = stat(dir + "/" + m.weights) {
+      if (st.size == size) {
+        return Some(m);
+      }
+    }
+  }
+  return None;
+}
+
+// The model of `dir`. With no weights of a model there, it is the small
+// model.
+pub function model_in(dir: string): Model {
+  return weights_in(dir).unwrap_or(small());
+}
+
+// The line of the page for the fault `e` of an install.
+function told(e: install.Error): string {
+  return e.message();
+}
+
+// Each file of the models that a phone can download.
+function every_file(): install.Manifest {
+  let files: install.File[] = [];
+  for m in models() {
+    files = files.concat(m.files.files);
+  }
+  return install.Manifest { model: "", revision: "", licence: "", files: files };
+}
+
+// The line of the page after the file of the descriptor `fd` went to the
+// directory `root`, or did not. With the last file of a model, the model
+// goes to its own directory.
+pub function taken(fd: i32, root: string): string {
+  let Ok(r) = reader_from_fd(fd) else {
+    return NOTE_NOT_READ;
+  };
+  let got = every_file().take(root, r);
+  let _ = r.close();
+  return match (got) {
+    Ok(name) => if (settled(root)) { "" } else { "The app has " + name + ". It needs the other files of the model." },
+    Err(e) => told(e),
+  };
+}
+
+// The directory of the models and of the selection. `root` is the
+// directory for files that a different app gives, one at a time. Before
+// build 2026-12-29 z it had the one model of the app.
+function shelf(root: string): string {
+  return root + "s";
+}
+
+// The directory of the files of the model `name`.
+pub function home(root: string, name: string): string {
+  return shelf(root) + "/" + name;
+}
+
+// Moves the model of `root` to its own directory. False when `root` does
+// not have each file of a model.
+function settled(root: string): boolean {
+  let Some(m) = weights_in(root) else {
+    return false;
+  };
+  if (!m.files.adopt(root) || create_dir_all(shelf(root)).is_err()) {
+    return false;
+  }
+  let to = home(root, m.name);
+  if (stat(to).is_ok() && remove_dir_all(to).is_err()) {
+    return false;
+  }
+  return rename(root, to).is_ok();
+}
+
+// The names of the models on the phone.
+pub function names(root: string): string[] {
+  if (root == "") {
+    return [];
+  }
+  return known().filter((m: Model): boolean => m.files.installed(home(root, m.name))).map((m: Model): string => m.name);
+}
+
+function selection(root: string): string {
+  return shelf(root) + "/selected";
+}
+
+// Keeps `name` as the model that the app loads.
+pub function select(root: string, name: string): boolean {
+  let part = selection(root) + ".part";
+  return write_file(part, name).is_ok() && rename(part, selection(root)).is_ok();
+}
+
+// The name of the model that the app loads: the selection of the person,
+// or the first model on the phone. "" when the phone has no model.
+pub function current(root: string): string {
+  if (root == "") {
+    return "";
+  }
+  let _ = settled(root);
+  let mine = read_file(selection(root)).unwrap_or("");
+  for m in known() {
+    if (m.name == mine && m.files.adopt(home(root, m.name))) {
+      return m.name;
+    }
+  }
+  let have = names(root);
+  if (have.len() == 0) {
+    return "";
+  }
+  let _ = select(root, have[0]);
+  return have[0];
+}
+
+// True when the directory `from` has the weights of a model.
+pub function offers(from: string): boolean {
+  return from != "" && weights_in(from).is_some();
+}
+
+// Copies the model of the directory `from` to its own directory. The
+// result is the line of the page for a failure, or "".
+pub function copied(from: string, root: string): string {
+  let m = model_in(from);
+  if let Err(e) = m.files.copy(from, home(root, m.name)) {
+    return told(e);
+  }
+  // An early build had weights of 16 bits in this file.
+  let _ = remove_file(root + "/" + WEIGHTS);
+  return "";
+}
+
+// Deletes the files of the model `name`.
+pub function deleted(root: string, name: string): boolean {
+  let dir = home(root, name);
+  return root != "" && known().any((m: Model): boolean => m.name == name) && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
+}
+
+// Deletes what the models read before the first question of a
+// conversation.
+pub function forget_starts(root: string): void {
+  let _ = remove_file(root + "/" + files.START);
+  for m in known() {
+    let _ = remove_file(home(root, m.name) + "/" + files.START);
+  }
+}
+
+// A download that the system has: the name of its model, the monotonic
+// time of its start in ns, and the numbers of its files.
+pub struct Coming { name: string, since: i64, wifi: boolean, ids: i64[] }
+
+function coming_path(root: string): string {
+  return shelf(root) + "/coming";
+}
+
+// Keeps the download `c`, so that the app finds it after a new start.
+pub function keep_coming(root: string, c: Coming): boolean {
+  if (create_dir_all(shelf(root)).is_err()) {
+    return false;
+  }
+  let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
+  return write_file(coming_path(root), lines.join("\n")).is_ok();
+}
+
+pub function forget_coming(root: string): void {
+  let _ = remove_file(coming_path(root));
+}
+
+// The download that `keep_coming` kept, or None.
+pub function coming(root: string): Option[Coming] {
+  let lines = read_file(coming_path(root)).unwrap_or("").split("\n");
+  if (root == "" || lines.len() < 4) {
+    return None;
+  }
+  let ids: i64[] = [];
+  for line in lines.drop(3) {
+    let Ok(id) = line.parse[i64]() else {
+      return None;
+    };
+    ids = ids.append(id);
+  }
+  return Some(Coming { name: lines[0].to_owned(), since: lines[1].parse[i64]().unwrap_or(0i64), wifi: lines[2] == "true", ids: ids });
+}

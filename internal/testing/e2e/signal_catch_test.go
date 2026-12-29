@@ -15,6 +15,7 @@ import (
 
 const signalCatchSource = `import "std/signal";
 import "std/clock";
+import "std/process";
 function wait_taken(sig: i32): boolean {
     let n: i32 = 0;
     while (n < 5000) {
@@ -34,7 +35,7 @@ function main(): i32 {
     if (signal.disposition(usr1) != 2) { return 3; }
     // Catching sets nothing by itself.
     if (signal.taken(usr1)) { return 4; }
-    match (set_process_group(0, 0)) {
+    match (process.set_group(0, 0)) {
         Ok(_) => {},
         Err(_) => { return 5; }
     }

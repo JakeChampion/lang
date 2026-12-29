@@ -38,10 +38,14 @@ trap 'rm -rf "$tmp"' EXIT
 export FERN_RATCHET_BASE_TREE=${FERN_RATCHET_BASE_TREE:-$tmp/base}
 rm -rf "$FERN_RATCHET_BASE_TREE"
 mkdir -p "$FERN_RATCHET_BASE_TREE"
-if ! git archive "$base" -- compiler coreutils examples internal/stdlib | tar -x -C "$FERN_RATCHET_BASE_TREE"; then
-  echo "check-ratchets: cannot read the tree at $base" >&2
-  exit 1
-fi
+# One archive for each directory: an archive of BASE gets each file of the
+# commit, and a CI checkout does not have those of docs/benchmarks.
+for dir in compiler coreutils examples internal/stdlib; do
+  if ! git archive --prefix="$dir/" "$base:$dir" | tar -x -C "$FERN_RATCHET_BASE_TREE"; then
+    echo "check-ratchets: cannot read $dir at $base" >&2
+    exit 1
+  fi
+done
 
 # findings ROOT — one line per modern-form finding: the file and the message.
 # The position is left out, because an edit above a finding moves it.

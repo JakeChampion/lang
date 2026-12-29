@@ -99,8 +99,9 @@ function test_questions(): test.TestOutcome {
     sim.shows(second, "What color?").to_string(),
     sim.says(second, "The picture").to_string(),
     (second.shell.app.look.skip > 0).to_string(),
+    second.shell.app.look.figures.contains(" tokens for each second").to_string(),
   ];
-  return test.assert_eq(got.join(" "), "true What color?," + pictures.HINT + " true true true true");
+  return test.assert_eq(got.join(" "), "true What color?," + pictures.HINT + " true true true true true");
 }
 
 // A new photo starts a new conversation. A file that is not a picture

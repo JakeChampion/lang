@@ -603,6 +603,10 @@ int main(int argc, char **argv) {
   uintptr_t turned = make(e, SERVICE);
   require(turned == VIEW + 1 && globals == 3 && handlers == 1 && *windows_held == 0, "a second view, with no second Handler");
   expect("77:f0 0x0 w10700 h1;", "the window of the old view goes");
+  inset_bottom = 126;
+  int asked_before = layouts;
+  require(on_insets(e, turned, INSETS) == INSETS && on_message(e, SERVICE, MESSAGE) == 1 && layouts == asked_before + 1, "a bar below the second view");
+  expect("81:126;", "the loop gets the bar of the second view");
   on_surface(e, turned, HOLDER + 1);
   on_gone(e, board, HOLDER);
   on_size(e, board, HOLDER, 5, 5);
@@ -630,6 +634,11 @@ int main(int argc, char **argv) {
   callbacks = 0;
   uintptr_t plain = make(e, SERVICE);
   require(plain == VIEW + 2 && globals == 2 && do_commit(c) == 0, "a service with no Handler");
+  // The next service has a new loop, which does not know the bar.
+  seen[0] = 0;
+  require(on_insets(e, plain, INSETS) == INSETS && layouts == asked_before + 1, "the same bar needs no layout");
+  expect("81:126;", "the loop of the next service gets the same bar");
+  require(on_insets(e, plain, INSETS) == INSETS && seen[0] == 0, "the loop gets the bar one time");
   on_destroy(e, SERVICE);
   require(globals == 0, "the service with no Handler leaves nothing");
 

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
+	pathpkg "path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,6 +43,7 @@ func TestLivingDocPathsExist(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	tracked := trackedPaths(t)
 	checked := 0
 	for _, rel := range paths {
 		data, err := os.ReadFile(filepath.Join(root, rel))
@@ -52,7 +55,7 @@ func TestLivingDocPathsExist(t *testing.T) {
 		}
 		checked++
 		for _, ref := range docSourcePaths(string(data)) {
-			if !docSourcePathExists(root, rel, ref.path) {
+			if !docSourcePathExists(root, rel, ref.path, tracked) {
 				t.Errorf("%s:%d: repository path %q does not exist. Update the reference or remove the obsolete claim.", rel, ref.line, ref.path)
 			}
 		}
@@ -135,13 +138,36 @@ func repoDocPathRoot(head string) bool {
 	return false
 }
 
-func docSourcePathExists(root, doc, path string) bool {
+// trackedPaths has each file and directory in the git index. A CI checkout
+// does not have the files of docs/benchmarks, but its index names them.
+func trackedPaths(t *testing.T) map[string]bool {
+	t.Helper()
+	cmd := exec.Command("git", "-C", "../../..", "ls-files", "-z")
+	cmd.Env = gitEnv()
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	tracked := map[string]bool{}
+	for _, name := range strings.Split(string(out), "\x00") {
+		for name != "" && name != "." && !tracked[name] {
+			tracked[name] = true
+			name = pathpkg.Dir(name)
+		}
+	}
+	return tracked
+}
+
+func docSourcePathExists(root, doc, path string, tracked map[string]bool) bool {
 	path = strings.TrimSuffix(path, "/...")
 	for _, base := range []string{root, filepath.Join(root, filepath.Dir(doc)), filepath.Join(root, "docs")} {
 		all := true
 		for _, part := range docExpandBraces(path) {
 			target := filepath.Join(base, filepath.FromSlash(part))
 			if _, err := os.Stat(target); err == nil {
+				continue
+			}
+			if rel, err := filepath.Rel(root, target); err == nil && tracked[filepath.ToSlash(rel)] {
 				continue
 			}
 			if matches, err := filepath.Glob(target); err == nil && len(matches) > 0 {
@@ -196,10 +222,10 @@ func TestDocSourcePathSyntax(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !docSourcePathExists(root, "docs/README.md", "{A,B}.md") {
+	if !docSourcePathExists(root, "docs/README.md", "{A,B}.md", nil) {
 		t.Fatal("relative document alternatives not found")
 	}
-	if docSourcePathExists(root, "docs/README.md", "{A,Missing}.md") {
+	if docSourcePathExists(root, "docs/README.md", "{A,Missing}.md", nil) {
 		t.Fatal("missing document alternative accepted")
 	}
 	if !livingDocPath("docs/CURRENT.md", "Status: [reference]\n") {

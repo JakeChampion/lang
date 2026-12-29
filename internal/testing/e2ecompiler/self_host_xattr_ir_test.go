@@ -120,6 +120,13 @@ func TestSelfHostXattrIRArm64(t *testing.T) {
 	}
 }
 
+func TestSelfHostStdXattr(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	if stderr, code := cli.exitOf(t, selfHostXattrSource(t, t.TempDir(), xattrStdCalls), "x86-64-linux", "FERN_STRICT_IR=1"); code != 0 {
+		t.Fatalf("program exited %d, want 0 — the code names the step (see selfHostXattrSource)\n%s", code, stderr)
+	}
+}
+
 func TestSelfHostArm64DarwinXattr(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("requires Apple Silicon")

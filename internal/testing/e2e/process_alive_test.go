@@ -4,24 +4,26 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const processAliveSource = `function main(): i32 {
+const processAliveSource = `import "std/process";
+function main(): i32 {
     // pid 1 exists on any system this runs on. When the caller is not root
     // the kernel answers EPERM, which is still a live process — a helper
     // that only accepted a zero return would fail here and nowhere else.
-    if (!process_alive(1)) { return 1; }
+    if (!process.is_alive(1)) { return 1; }
 
     // Above the kernel's own pid ceiling: ESRCH, and never a live process.
-    if (process_alive(4194304)) { return 2; }
+    if (process.is_alive(4194304)) { return 2; }
 
     // kill(2) reads these as process GROUPS, not processes. Passing one
     // through would answer a different question and report the caller's own
     // group as alive.
-    if (process_alive(0)) { return 3; }
-    if (process_alive(0 - 1)) { return 4; }
+    if (process.is_alive(0)) { return 3; }
+    if (process.is_alive(0 - 1)) { return 4; }
     return 0;
 }
 `
@@ -46,13 +48,15 @@ func TestInterpProcessAlive(t *testing.T) {
 }
 
 func TestWASMProcessAliveRefused(t *testing.T) {
-	prog, err := parser.Parse(processAliveSource)
+	prog, _, err := modload.LoadSource(processAliveSource)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

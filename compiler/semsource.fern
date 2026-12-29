@@ -254,7 +254,8 @@ function merge_env(s: State, envs: i32[][], count: i32): State {
     for env in envs {
       if (env[at] != first) {
         let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
-        s = note_binding(phi.s, s.names[at], phi.id);
+        s = phi.s;
+        s = note_binding(s, s.names[at], phi.id);
         vals = vals.with(at, phi.id);
         break;
       }
