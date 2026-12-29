@@ -638,6 +638,20 @@ appointment?". One time it wrote a date that it did not read. One run had
 Qwen3-1.7B with Q4_0 weights and the seed 1. It chose the correct function
 for the five new questions, and for 8 of 9 earlier ones.
 
+A seventh record is for the files of a folder (#21721). The person has the
+four files of `measure/files`. The model is Qwen3-0.6B with Q8_0 weights
+and the seed 1, on 2026-12-29. In the first design, the model had only the
+function `search_files` and a rule for it in the system message. For six
+questions such as "What is the code of my boiler?", three texts of that
+rule gave 0, 2 and 0 correct answers. With the text that gave 2, the model
+also searched the web for the capital of France.
+
+In the design of the app, the app searches the files and gives the part
+that fits with the question. The answers to the same six questions were
+all correct. For the 32 questions of `measure/cases.tsv`, a person with
+these files got 30 correct functions and 13 of 16 answers. Without files it
+was 29 and 14.
+
 ## Weights of 8 bits
 
 A larger model needs smaller weights (#21222). A phone reads each weight of
