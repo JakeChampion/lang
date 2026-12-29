@@ -83,6 +83,9 @@ function check_pathological(): i32 {
   if (group1("\\(a\\)\\{1,32767\\}", "aaa") != "a") {
     return 21;
   }
+  if (end_of("\\(^a*\\)*\\{800\\}", "aab") != 2) {
+    return 23;
+  }
   let many: u8[] = subject(1, 20000, "a");
   if (bre.bre_compile("a\\{20000\\}").exec_bytes(many).end != 20000 || bre.bre_compile("a\\{20001\\}").exec_bytes(many).matched) {
     return 22;
