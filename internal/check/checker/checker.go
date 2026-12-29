@@ -498,16 +498,23 @@ func targetHasEnv(target string) bool {
 	return d == nil || slices.Contains(d.Capabilities, "env")
 }
 
+// configFromEnv makes each config_get of the standard library a call of env. A
+// config_get of a program keeps its name, because the program gets E097 for it.
 func configFromEnv(prog *ast.Program) {
-	ast.WalkProgram(prog, func(n ast.Node) bool {
-		if call, ok := n.(*ast.Call); ok {
-			if id, ok := call.Callee.(*ast.Ident); ok && id.Name == "config_get" {
-				call.SourceCallee = id.Name
-				id.Name = "env"
-			}
+	for _, d := range prog.Funcs {
+		if !strings.HasPrefix(d.BodyModule(), "stdlib://") {
+			continue
 		}
-		return true
-	})
+		ast.Walk(d, func(n ast.Node) bool {
+			if call, ok := n.(*ast.Call); ok {
+				if id, ok := call.Callee.(*ast.Ident); ok && id.Name == "config_get" {
+					call.SourceCallee = id.Name
+					id.Name = "env"
+				}
+			}
+			return true
+		})
+	}
 }
 
 func targetSupervises(target string) bool {
@@ -10440,6 +10447,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"truncate":           "filesystem.resize from \"std/filesystem\"",
 	"write_file_exec":    "filesystem.write_program from \"std/filesystem\"",
 	"set_file_times":     "filetime.set_with from \"std/filetime\"",
+	"config_get":         "platform.host().config from \"std/platform\"",
+	"tcp_ktls":           "ktls.install from \"std/tls/ktls\"",
+	"map_file_unchecked": "filesystem.map_unchecked from \"std/filesystem\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

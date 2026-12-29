@@ -1,6 +1,7 @@
 // The objects of a repository: the loose objects and the packfiles.
 import "std/array";
 import "core/cmp";
+import "std/filesystem";
 import "std/i64";
 import "std/hex";
 import "std/option";
@@ -282,7 +283,7 @@ function loaded(s: Store, i: i32): Store {
   if (s.packs[i].loaded) {
     return s;
   }
-  let data = match (unsafe { map_file_unchecked(s.packs[i].path) }) {
+  let data = match (unsafe { filesystem.map_unchecked(s.packs[i].path) }) {
     Ok(text) => text,
     Err(_) => "",
   };

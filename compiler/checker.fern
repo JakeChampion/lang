@@ -15212,6 +15212,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "set_file_times") {
     return "filetime.set_with from \"std/filetime\"";
   }
+  if (name == "config_get") {
+    return "platform.host().config from \"std/platform\"";
+  }
+  if (name == "tcp_ktls") {
+    return "ktls.install from \"std/tls/ktls\"";
+  }
+  if (name == "map_file_unchecked") {
+    return "filesystem.map_unchecked from \"std/filesystem\"";
+  }
   return "";
 }
 

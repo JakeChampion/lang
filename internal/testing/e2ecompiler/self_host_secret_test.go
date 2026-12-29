@@ -458,7 +458,8 @@ function main(): i32 {
 // side must read none back. A mapped file is a read-only mapping of the
 // file: the drop must leave it, and the file keeps its bytes. KEYFILE holds
 // 56 bytes "A".
-const secretBuiltStringSrc = `import "std/string";
+const secretBuiltStringSrc = `import "std/filesystem";
+import "std/string";
 
 @secret
 struct Key { text: string, n: i32 }
@@ -503,7 +504,7 @@ function plain(how: string, n: i32): i32 {
 
 @noinline
 function mapped(): i32 {
-  let file = unsafe { map_file_unchecked("KEYFILE") };
+  let file = unsafe { filesystem.map_unchecked("KEYFILE") };
   match (file) {
     Ok(s) => {
       let k = Key { text: s, n: 1 };

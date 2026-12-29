@@ -19,6 +19,7 @@ func TestConfigGetDiagnosticName(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
+				prog.Funcs[0].SourceModule = "stdlib://std/example"
 				_, err = CheckTarget(prog, target)
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("diagnostic = %v, want %q", err, tc.want)

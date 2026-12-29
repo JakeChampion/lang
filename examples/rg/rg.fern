@@ -12,6 +12,7 @@
 //   $ cmd | rg -o PATTERN       # each match of the standard input
 import "core/cmp";
 import "std/encoding" as whatwg;
+import "std/filesystem";
 import "std/io";
 import "std/filetime";
 import "std/time";
@@ -632,7 +633,7 @@ function haystack(ctx: Ctx, it: walk.Item, name: string): Result[Haystack, strin
     return decompressed(cmd, path, name);
   }
   if (ctx.mmap && path != "-") {
-    return match (unsafe { map_file_unchecked(path) }) {
+    return match (unsafe { filesystem.map_unchecked(path) }) {
       Ok(text) => Ok(Haystack { read_ends: [], text: text, prefix: "", late: "", stderr_empty: true, piped: false, log: "" }),
       Err(e) => Err(ignore.os_error(e)),
     };

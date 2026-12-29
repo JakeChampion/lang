@@ -584,6 +584,9 @@ function main(): i32 { match (read(1, "GREETING")) { Some(v) => { return 0; }, N
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
+	for _, d := range prog.Funcs {
+		d.SourceModule = "stdlib://std/example"
+	}
 	info, err := checker.CheckTarget(prog, "wasm32-wasi-http")
 	if err != nil {
 		t.Fatalf("check: %v", err)

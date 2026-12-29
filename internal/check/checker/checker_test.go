@@ -5286,6 +5286,7 @@ func TestConfigGetFollowsTheTargetsEnvironment(t *testing.T) {
 			if err != nil {
 				t.Fatalf("parse: %v", err)
 			}
+			prog.Funcs[0].SourceModule = "stdlib://std/example"
 			info, err := CheckTarget(prog, tc.target)
 			if err != nil {
 				t.Fatalf("check: %v", err)

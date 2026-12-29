@@ -1,6 +1,7 @@
 import "std/i32";
 import "std/i64";
 import "std/io";
+import "std/platform";
 import "std/rand";
 import "std/clock";
 import "std/system";
@@ -32,9 +33,9 @@ function main(): i32 {
       Some(v) => { print("env absent: " + v); },
       None => { print("env absent: none"); }
     }
-    match (config_get("FERN_HOSTED_PROBE")) {
-      Some(v) => { print("config_get: " + v); },
-      None => { print("config_get: none"); }
+    match (platform.host().config("FERN_HOSTED_PROBE")) {
+      Some(v) => { print("config: " + v); },
+      None => { print("config: none"); }
     }
     let found: boolean = false;
     for kv in environ() {

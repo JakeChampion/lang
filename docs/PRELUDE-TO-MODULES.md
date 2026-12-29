@@ -384,10 +384,11 @@ directory builtins (`getcwd`, `chdir`, `chroot`), the file mode builtins
 builtins (`getxattr`, `setxattr` and their forms), the file system builtins
 (`statfs`, `mounts`, `sync`, `rename_noreplace`, `rename_exchange`, `mknod`,
 `create_link`, `create_symlink`, `read_link`, `read_link_bytes`, `clone_file`,
-`truncate`, `write_file_exec`), the file times builtin (`set_file_times`), and
-the process builtins (`process_alive`, `set_process_group`, `priority`,
-`set_priority`, `rlimit_nofile`, `disable_core_dumps`). A program that calls one
-gets E097, which names the stdlib function to call. #14400 moves the other
+`truncate`, `write_file_exec`, `map_file_unchecked`), the file times builtin
+(`set_file_times`), the configuration builtin (`config_get`), the kernel TLS
+builtin (`tcp_ktls`), and the process builtins (`process_alive`,
+`set_process_group`, `priority`, `set_priority`, `rlimit_nofile`,
+`disable_core_dumps`). A program that calls one gets E097, which names the stdlib function to call. #14400 moves the other
 effectful builtins behind modules the same way. Then `import` is the only way to reach the host.
 
 `modload` loads each imported `std/` / `core/` module (and its transitive
