@@ -796,9 +796,8 @@ function resumed(ctx: Ctx, w: World, i: i32, before: Walk, unread: i32[]): Walk 
     } else if (wk.exec[pos] && wk.cut[pos] >= 0) {
       let from = (wk.cut[pos] - 1).max(0);
       wk = walked_block(ctx, w, f, users.at, Walk { ...wk, went_on: wk.went_on.append(pos).append(from) }, pos, from);
-      let (next, marks) = spread(users, wk, d);
-      wk = next;
-      d = marks;
+      d = spread(users, wk, d);
+      wk = spent(wk);
     }
   }
   return settled(ctx, w, i, wk, d);
@@ -822,7 +821,7 @@ function marked(users: Users, d: Dirty, pos: i32): Dirty {
 
 // `d` with each block that reads a value of `wk.touched`, and each block of
 // `wk.entered`.
-function spread(users: Users, wk: Walk, d: Dirty): (Walk, Dirty) {
+function spread(users: Users, wk: Walk, d: Dirty): Dirty {
   for v in wk.touched {
     for k in users.by_value.first[v]..users.by_value.first[v + 1] {
       d = marked(users, d, users.by_value.items[k]);
@@ -831,7 +830,12 @@ function spread(users: Users, wk: Walk, d: Dirty): (Walk, Dirty) {
   for b in wk.entered {
     d = marked(users, d, b);
   }
-  return (Walk { ...wk, touched: wk.touched.truncate(0), entered: wk.entered.truncate(0) }, d);
+  return d;
+}
+
+// `wk` after `spread` read its changes.
+function spent(wk: Walk): Walk {
+  return Walk { ...wk, touched: wk.touched.truncate(0), entered: wk.entered.truncate(0) };
 }
 
 // `wk` after each block of `d` has no input that changed.
@@ -839,27 +843,28 @@ function settled(ctx: Ctx, w: World, i: i32, wk: Walk, d: Dirty): Walk {
   let f = ctx.funcs[i];
   let users = ctx.users[i];
   // A pass reaches a dirty block of a higher rank itself, so only a block at
-  // or before rank r needs one more pass.
-  while (d.first <= d.last) {
-    let r = d.first;
-    d = Dirty { ...d, first: users.order.len() };
-    while (r <= d.last) {
-      let pos = users.order[r];
-      if (d.set[pos]) {
-        d = Dirty { ...d, set: d.set.with(pos, false) };
-        if (wk.exec[pos]) {
-          if (wk.partial) {
-            wk = Walk { ...wk, again: wk.again.append(pos) };
-          }
-          wk = walked_block(ctx, w, f, users.at, wk, pos, 0);
-          let ahead = d.first;
-          let (next, marks) = spread(users, wk, Dirty { ...d, first: users.order.len() });
-          wk = next;
-          d = Dirty { ...marks, first: if (marks.first <= r) { marks.first.min(ahead) } else { ahead } };
-        }
-      }
-      r += 1;
+  // or before rank r needs one more pass, from `d.first`.
+  let r = users.order.len();
+  while (r <= d.last || d.first <= d.last) {
+    if (r > d.last) {
+      r = d.first;
+      d = Dirty { ...d, first: users.order.len() };
     }
+    let pos = users.order[r];
+    if (d.set[pos]) {
+      d = Dirty { ...d, set: d.set.with(pos, false) };
+      if (wk.exec[pos]) {
+        if (wk.partial) {
+          wk = Walk { ...wk, again: wk.again.append(pos) };
+        }
+        wk = walked_block(ctx, w, f, users.at, wk, pos, 0);
+        let ahead = d.first;
+        d = spread(users, wk, Dirty { ...d, first: users.order.len() });
+        d = Dirty { ...d, first: if (d.first <= r) { d.first.min(ahead) } else { ahead } };
+        wk = spent(wk);
+      }
+    }
+    r += 1;
   }
   return wk;
 }
