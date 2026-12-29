@@ -250,6 +250,9 @@ function leave(s: State, count: i32, scope: checker.Scope): State {
 
 function merge_env(s: State, envs: i32[][], count: i32): State {
   let vals = prefix(envs[0], count);
+  if (envs.len() == 1) {
+    return State { ...s, vals: vals };
+  }
   for at in 0..count {
     let first = envs[0][at];
     for env in envs {
@@ -5722,7 +5725,7 @@ function with_loop_at(s: State, at: i32, l: Loop): State {
 
 // The bindings of a loop at its header. The phis of the header are, in order,
 // the bindings at the positions `at`.
-struct Header { at: i32[], vals: i32[] }
+struct Header { block: i32, at: i32[], vals: i32[] }
 
 // Each name that the statements of a loop can give a new value.
 function loop_writes(body: ast.Stmt[], own acc: string[]): string[] {
@@ -5781,15 +5784,11 @@ function kept_bindings(h: Header, env: i32[]): boolean {
   return true;
 }
 
-function complete_header(s: State, header: i32, h: Header, exits: Exit[]): State {
-  let i = 0;
-  while (i < s.blocks.len() && s.blocks[i].id != header) {
-    i += 1;
-  }
-  if (i == s.blocks.len()) {
+function complete_header(s: State, h: Header, exits: Exit[]): State {
+  if (h.block == s.blocks.len()) {
     return fail(s, "loop header is still open");
   }
-  let b = s.blocks[i];
+  let b = s.blocks[h.block];
   let preds = b.preds;
   let insts = b.insts;
   for e in exits {
@@ -5802,7 +5801,7 @@ function complete_header(s: State, header: i32, h: Header, exits: Exit[]): State
       insts = insts.with(k, ssa.SInst { ...phi, args: phi.args.append(e.env[h.at[k]]) });
     }
   }
-  return State { ...s, blocks: s.blocks.with(i, ssa.SBlock { ...b, preds: preds, insts: insts }) };
+  return State { ...s, blocks: s.blocks.with(h.block, ssa.SBlock { ...b, preds: preds, insts: insts }) };
 }
 
 function iterate(w: ast.StmtWhile, s: State): State {
@@ -5816,7 +5815,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   s = terminate(s, ssa.t_br(header));
   let at_header = written_at(s, count, loop_writes(w.body, astwalk.fold_expr_nodes(w.cond, [], write_of, astwalk.keep_names, astwalk.descend_all)));
   s = open_header(s, header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: w.label, header: header, next: header, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
   let c = cond(w.cond, s, body, exit_id);
   s = c.s;
@@ -5834,7 +5833,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   if (latch.live) {
     back = back.append(Exit { block: latch.end, env: latch.env });
   }
-  s = complete_header(s, header, h, back);
+  s = complete_header(s, h, back);
   let preds = c.no;
   let envs = c.no_envs;
   for e in l.breaks {
@@ -5903,7 +5902,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   s = terminate(s, ssa.t_br(header));
   let at_header = written_at(s, count, loop_writes(fo.body, ast.append_for_names([index_name()], fo)));
   s = open_header(s, header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
 
   let at = lookup(s, index_name());
@@ -5983,7 +5982,7 @@ function step_index(s: State, step_id: i32, header: i32, h: Header, continues: E
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = terminate(s, ssa.t_br(header));
-  return complete_header(s, header, h, [back]);
+  return complete_header(s, h, [back]);
 }
 
 function bind_position(s: State, b: ast.DestrBind, id: i32, after: checker.Scope): State {
@@ -7327,7 +7326,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let count = s.names.len();
   let at_header = written_at(s, count, [lent_index_name(), lent_array_name()]);
   s = open_header(terminate(s, ssa.t_br(header)), header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   let at = lookup(s, lent_index_name());
   let n = define(s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
   let test = define_binary(n.s, [at, n.id], 0, ast.OP_LT, typeinfo.t_bool());
@@ -7346,7 +7345,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let step = define_binary(one.s, [at, one.id], 0, ast.OP_ADD, typeinfo.t_i32());
   s = replace(replace(step.s, lent_index_name(), step.id), lent_array_name(), grown.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
-  s = complete_header(terminate(s, ssa.t_br(header)), header, h, [back]);
+  s = complete_header(terminate(s, ssa.t_br(header)), h, [back]);
   s = merge_env(open(s, exit_id, [cond_end]), [held], count);
   return Value { s: leave(s, before, scope), id: lookup(s, lent_array_name()) };
 }
