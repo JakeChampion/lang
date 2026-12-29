@@ -128,7 +128,7 @@ This is a compiler optimization, with no new table API or palette-specific speci
 
 ## Numerical regression budget
 
-[check_numerics.py](check_numerics.py) compares 12,015 points across 15 tiles.
+[check_numerics.py](../../../examples/fractal/tests/check_numerics.py) compares 12,015 points across 15 tiles.
 Each tile contains a 17-by-17 grid, 256 seeded random points, and 256 edge points.
 Cases include the cardioid cusp, a period-two tangent, a critical orbit, and adjacent deep tiles.
 The oracle uses 113-bit `__float128` arithmetic at the same input coordinates and iteration limits.
@@ -193,7 +193,7 @@ An embedded compiler must contain the updated modules.
 
 ```sh
 bin/fern -target x86-64-linux -O -o /tmp/fern-dev compiler/fern.fern internal/stdlib
-python3 docs/benchmarks/fractal-delivery-2026-10-24/check_numerics.py \
+python3 examples/fractal/tests/check_numerics.py \
   --fern /tmp/fern-dev --check --output /tmp/numerics.json
 python3 docs/benchmarks/fractal-delivery-2026-10-24/benchmark_png.py \
   --fern /tmp/fern-dev --baseline e20f0ae15 --runs 7 --output /tmp/png.json

@@ -43,6 +43,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
 
       - name: Set up Go (pinned in mise.toml)
         uses: jdx/mise-action@v4

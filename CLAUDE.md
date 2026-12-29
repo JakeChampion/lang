@@ -301,55 +301,29 @@ diff that removes lines is at least as valuable as one that adds them.
 
 ## Subsystems with their own docs
 
-Short pointers — the detail lives in the doc, and belongs there when you extend
-it.
+Read the document before you change the subsystem. Put new detail there.
 
-- **Literate programming** (`.fern.md`, tangle/weave, multi-module documents,
-  importable literate libraries) — `docs/LITERATE.md`. Engine:
-  `compiler/literate.fern` and `compiler/weave.fern`. When extending the chunk grammar or the remap, add cases
-  at the layer you touched; the **diagnostic remap (generated line → document
-  line) is the most regression-prone surface**.
-- **Test runner** — `internal/stdlib/std/test.fern.md`, the pure-Fern TAP-13 runner
-  the project migrates to once Go-side `*_test.go` files retire. Programs
-  `import "std/test";` and call qualified (`test.new`, `test.assert_eq`,
-  `test.fail`, …) with the type written `test.TestRunner`; receiver methods
-  (`.it`, `.finish`) stay bare. Examples in `tests/stdlib/`; the Go-side gate is
-  `internal/testing/e2e/test_runner_test.go`. **When adding an assertion helper, add a
-  case to `runner_self_test.fern` covering both the passing and the failing
-  path** — the failure-reporting contract (predicate name in the message, actual
-  + expected both quoted) is the runner's most regression-prone surface. Migration
-  audit: `docs/TEST-RUNNER-MIGRATION.md`.
-- **Linter** (`fern -lint`, cyclomatic complexity, change risk from a `-cover`
-  run, `[lint]` config, `// fern-lint: allow` suppression) — `docs/LINT.md`. Engine: `compiler/lint.fern`. It runs on the
-  PARSE tree, so a rule needing types belongs in the checker instead. This
-  repository's own Fern sources are held to ratchets that compare a change
-  with its base commit (`scripts/check-ratchets`, in the Lint lane and the
-  pre-push hook). No count is pinned. A per-function exception is an `allow`
-  comment on the function.
-- **Bootstrap** (`make bootstrap`, `bootstrap/stage0.lock`, `make distcheck`) —
-  `docs/BOOTSTRAP.md`. The pin is a release asset, refreshed by dispatching
-  `bootstrap.yml` with `publish` on the branch that needs it, never by hand.
-- **Module loading** — there is no prelude injector; a program sees no stdlib
-  module it does not `import`, but the builtins stay visible until #14400
-  lands. `docs/PRELUDE-TO-MODULES.md` covers mangling, the transitive-import
-  dedupe, `pub use` re-exports, and the in-memory (`modload.LoadSource`) path.
-- **Reference counting** (the semantic graph, ownership inference, the unit
-  plan and its replay, the physical lowering, the certifier, the runtime box
-  contract, and how to debug a leak or a copy) — `docs/RC-DESIGN.md`. The
-  design as it stands; `docs/rc-log/` is its history.
-- **SSA backend** (`-backend ssa`, per-function register allocation,
-  the only emitter on the native ISAs, the compiler half of #4112) —
-  `docs/SELFHOST-SSA-BACKEND.md`. A function the lift cannot take is a
-  refusal naming the op, never a fall-through.
-- **Capabilities** — two independent systems. `internal/pkg/platforms` gates what a
-  *target* provides (the OS boundary; E066 post-tree-shake) —
-  `docs/FREESTANDING-CORE.md` has the core-vs-host rule and every judgement call.
-  `internal/pkg/caps` gates what a *package* may reach — `docs/PACKAGE-CAPABILITIES-BRIEF.md`.
-  **A new builtin usually needs classifying in both**; a completeness test in each
-  fails when one is missed. The compiler mirrors both — the target half in
-  `compiler/platforms.fern`, the package half in
-  `compiler/caps.fern` — each pinned entry-for-entry by a parity test
-  in the Go package it mirrors, so **a new builtin is now four classifications**.
+- **Literate programming** (`.fern.md`): `docs/LITERATE.md`.
+- **Linter** (`fern -lint`): `docs/LINT.md`. A rule that needs types belongs in
+  the checker. `scripts/check-ratchets` compares this repository's Fern sources
+  with the base commit. For an exception, put `// fern-lint: allow RULE` on the
+  function.
+- **Bootstrap**: `docs/BOOTSTRAP.md`. Never refresh the stage0 pin by hand.
+- **Module loading**: `docs/PRELUDE-TO-MODULES.md`. A program sees no stdlib
+  module that it does not `import`.
+- **Reference counting**: `docs/RC-DESIGN.md` is the current design.
+  `docs/rc-log/` is its history.
+- **SSA backend**, the only emitter on the native ISAs:
+  `docs/SELFHOST-SSA-BACKEND.md`.
+- **Capabilities**: `docs/FREESTANDING-CORE.md` for what a *target* provides, and
+  `docs/PACKAGE-CAPABILITIES-BRIEF.md` for what a *package* can reach. **A new
+  builtin needs four classifications**: `internal/pkg/platforms`,
+  `internal/pkg/caps`, `compiler/platforms.fern` and `compiler/caps.fern`.
+- **Test runner**: `internal/stdlib/std/test.fern.md`, with examples in
+  `tests/stdlib/`. Call it qualified (`test.new`, `test.TestRunner`), but keep the
+  receiver methods (`.it`, `.finish`) bare. **For each new assertion helper, add
+  a pass case and a failure case to `runner_self_test.fern`.** The failure
+  message must name the predicate and quote the actual and expected values.
 
 ## Keeping this file small
 

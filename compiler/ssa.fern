@@ -11084,6 +11084,17 @@ function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i
   return reads.map((n: i32): boolean => n > 1);
 }
 
+// Whether an instruction from block `h` to block `last` stores a group of
+// lanes.
+function stores_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    if (blocks[bi].insts.any(lane_group_store)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A checked read or write of an array or a string in a loop compares its
 // index with the length in memory on each trip. When the loop has one way
 // in, and nothing in it can change a length, one load of the length in the
@@ -11092,6 +11103,8 @@ function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i
 // A load of the first word of such a base in the loop head, as the length in
 // `while (i < a.len())`, moves to that block too. The head runs each time
 // that block runs, so the load runs no more often than before.
+// A loop that stores lanes keeps its loads: the lengths and the addresses in
+// front of it take the registers that the loops in it need.
 pub function hoisted_lengths(f: SFunc): SFunc {
   if (f.blocks.len() < 3) {
     return f;
@@ -11115,7 +11128,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       continue;
     }
     let pre = loop_entry(blocks, preds, at, h, last);
-    if (pre < 0 || changes_lengths(blocks, h, last)) {
+    if (pre < 0 || changes_lengths(blocks, h, last) || stores_lanes(blocks, h, last)) {
       continue;
     }
     let bases: i32[] = [];
@@ -11212,6 +11225,120 @@ pub function hoisted_lengths(f: SFunc): SFunc {
     return f;
   }
   return SFunc { ...f, blocks: blocks, nvals: f.nvals + made.len() };
+}
+
+// A store of lanes into the elements of an array.
+function lane_group_store(ins: SInst): boolean {
+  return ins.kind_tag == LANE_STORE && ins.ir_kind == ir.K_VSET && ins.args.len() == 3;
+}
+
+// A read or a write of the lanes of an array that checks its index.
+function lanes_checked(ins: SInst): boolean {
+  if (ins.str.ends_with(":unchecked") || ins.str.ends_with(":unchecked:bytes")) {
+    return false;
+  }
+  return lane_group_store(ins) || ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2;
+}
+
+// The number of elements that a read or a write of lanes touches.
+function lane_count(ins: SInst): i32 {
+  return if (ins.str.ends_with(":bytes")) { 16 } else { 128 / ins.imm };
+}
+
+// The number of indexes at which `count` lanes fit in the array `base`:
+// `length - count + 1`, or 0 when the array is shorter. The values start at
+// `id`, and the last one is the limit.
+function lane_limit(id: i32, base: i32, count: i32): SInst[] {
+  return [
+    SInst { op: 0, ir_kind: 0, kind_tag: LD_AT, result: id, args: [base], imm: 0, str: "", counted: false },
+    SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: id + 1, args: [], imm: count - 1, str: "", counted: false },
+    binary_inst(id + 2, [id, id + 1], 64, ir.K_SUB),
+    SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: id + 3, args: [], imm: 63, str: "", counted: false },
+    binary_inst(id + 4, [id + 2, id + 3], 64, ir.K_SHR_S),
+    binary_inst(id + 5, [id + 2, id + 4], 64, ir.K_AND),
+    binary_inst(id + 6, [id + 2, id + 5], 64, ir.K_SUB),
+  ];
+}
+
+const LANE_LIMIT_VALUES: i32 = 7;
+
+// A checked read or write of lanes loads the length and compares it two
+// times. In a loop that cannot change a length, the block before the loop
+// makes the limit of the index of an array one time, and each check is one
+// compare with the limit. The base must be defined before the loop. The limit
+// stays next to the innermost loop, because it holds a register in an outer
+// loop.
+pub function hoisted_lane_limits(f: SFunc): SFunc {
+  if (f.blocks.len() < 3 || !f.blocks.any((b: SBlock): boolean => b.insts.any(lanes_checked))) {
+    return f;
+  }
+  let at = block_positions(f);
+  let latch = furthest_latches(f, at);
+  let def_pos = def_positions(f);
+  let preds = position_preds(f, at);
+  let inner = innermost_loops(latch);
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  for h in 0..latch.len() {
+    let last = latch[h];
+    if (last < h) {
+      continue;
+    }
+    let pre = loop_entry(blocks, preds, at, h, last);
+    if (pre < 0 || changes_lengths(blocks, h, last)) {
+      continue;
+    }
+    let bases: i32[] = [];
+    let counts: i32[] = [];
+    let limits: i32[] = [];
+    let made: SInst[] = [];
+    for bi in h..=last {
+      if (inner[bi] != h) {
+        continue;
+      }
+      let insts: SInst[] = [];
+      let changed = false;
+      for ins in blocks[bi].insts {
+        if (!lanes_checked(ins) || !defined_before(f, def_pos, ins.args[0], h, last)) {
+          insts = insts.append(ins);
+          continue;
+        }
+        let count = lane_count(ins);
+        let limit = -1;
+        for k in 0..bases.len() {
+          if (bases[k] == ins.args[0] && counts[k] == count) {
+            limit = limits[k];
+          }
+        }
+        if (limit < 0) {
+          made = made.concat(lane_limit(nvals, ins.args[0], count));
+          nvals += LANE_LIMIT_VALUES;
+          limit = nvals - 1;
+          bases = bases.append(ins.args[0]);
+          counts = counts.append(count);
+          limits = limits.append(limit);
+        }
+        insts = insts.append(SInst { op: 0, ir_kind: 0, kind_tag: BOUND, result: -1, args: [ins.args[1], limit], imm: 0, str: "", counted: false });
+        insts = insts.append(SInst { ...ins, str: unchecked_lanes(ins.str) });
+        changed = true;
+      }
+      if (changed) {
+        blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+      }
+    }
+    if (made.len() > 0) {
+      blocks = blocks.with(pre, SBlock { ...blocks[pre], insts: blocks[pre].insts.concat(made) });
+    }
+  }
+  return SFunc { ...f, blocks: blocks, nvals: nvals };
+}
+
+// The mark of a read or a write of lanes with the mark `str`, with no check.
+function unchecked_lanes(str: string): string {
+  if (str.ends_with(":bytes")) {
+    return slice_unchecked(str, 0, str.len() - 6).to_owned() + ":unchecked:bytes";
+  }
+  return str + ":unchecked";
 }
 
 // The position of the block that defines each value, or -1.
@@ -11904,7 +12031,7 @@ function changes_lengths(blocks: SBlock[], h: i32, last: i32): boolean {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       let k = ins.kind_tag;
-      if (inst_has_effect(k) && k != LINE && k != ARR_AT && k != STR_AT && k != ARR_ST && k != BOUND && !(k == LANE_STORE && ins.ir_kind == ir.K_VSET)) {
+      if (inst_has_effect(k) && k != LINE && k != ARR_AT && k != STR_AT && k != ARR_ST && k != BOUND && !lane_group_store(ins)) {
         return true;
       }
     }

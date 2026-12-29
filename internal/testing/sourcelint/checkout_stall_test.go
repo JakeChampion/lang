@@ -37,3 +37,37 @@ func TestCheckoutStopsASlowFetch(t *testing.T) {
 		t.Fatalf("only %d workflows use actions/checkout; did the pattern change?", seen)
 	}
 }
+
+// wholeTreeCheckouts have a reason to get docs/benchmarks with each other
+// file: auto-rebase-prs.yml and main-housekeeping.yml merge whole trees, the
+// review agent of pullfrog.yml reads any file, and the comparisons of perf.yml
+// get a commit that can be older than the sources action.
+var wholeTreeCheckouts = map[string]int{
+	"auto-rebase-prs.yml":   1,
+	"main-housekeeping.yml": 1,
+	"perf.yml":              4,
+	"pullfrog.yml":          1,
+}
+
+func TestCheckoutSkipsRecordedBenchmarks(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("..", "..", "..", ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range files {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		whole := 0
+		for _, step := range strings.Split(string(b), "\n      - ") {
+			if strings.Contains(step, "uses: actions/checkout@") && !strings.Contains(step, "sparse-checkout: ") {
+				whole++
+			}
+		}
+		name := filepath.Base(file)
+		if whole != wholeTreeCheckouts[name] {
+			t.Errorf("%s has %d checkouts of the whole tree, want %d: give actions/checkout the input `sparse-checkout: .github/actions`, then use ./.github/actions/sources", name, whole, wholeTreeCheckouts[name])
+		}
+	}
+}

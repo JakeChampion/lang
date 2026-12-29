@@ -91,7 +91,7 @@ func TestStdTestCorpusMatrixCoversEveryShard(t *testing.T) {
 	if strings.Contains(job, "inputs.extras") || !strings.Contains(mainOnly, "if: ${{ !cancelled() && inputs.extras && ") {
 		t.Error("only the main-only stdlib legs may depend on inputs.extras")
 	}
-	expected := map[string]int{"x86-64": 8, "arm64": 8, "arm64-bidi": 1, "interp": 4, "x86-64-tls": 1, "x86-64-harden": 2, "arm64-harden": 4, "arm64-harden-bidi": 1, "x86-64-few-registers": 2, "arm64-tls": 1, "crypto-wasm": 1, "wasm": 7, "wasm-sanitize": 7, "wasm-harden": 7}
+	expected := map[string]int{"x86-64": 3, "arm64": 3, "arm64-bidi": 1, "interp": 4, "x86-64-tls": 1, "x86-64-harden": 2, "arm64-harden": 4, "arm64-harden-bidi": 1, "x86-64-few-registers": 2, "arm64-tls": 1, "crypto-wasm": 1, "wasm": 7, "wasm-sanitize": 2, "wasm-harden": 7}
 	onlyOnMain := map[string]bool{"x86-64-harden": true, "arm64-harden": true, "arm64-harden-bidi": true, "x86-64-few-registers": true, "wasm": true, "wasm-harden": true}
 	rowRE := regexp.MustCompile(`\{ leg: ([a-z0-9-]+), shard: ([0-9]+), count: ([0-9]+) \}`)
 	for _, row := range rowRE.FindAllStringSubmatch(job, -1) {

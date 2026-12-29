@@ -269,7 +269,10 @@ function made(open: (plex.Request, i32) => Flow, dir: string, c: plex.Client, b:
   if (flow.error.len() > 0 || flow.status < 200 || flow.status > 299) {
     let closes = flow.close;
     closes();
-    return jukebox.Fetched(t.key, false, problem + ": " + (if (flow.error.len() > 0) { flow.error } else { "the server answered " + flow.status.to_string() }));
+    if (flow.error.len() > 0) {
+      return jukebox.Cut(t.key, problem + ": " + flow.error);
+    }
+    return jukebox.Fetched(t.key, false, problem + ": the server answered " + flow.status.to_string());
   }
   let next = flow.next;
   let closes = flow.close;
@@ -310,6 +313,12 @@ function made(open: (plex.Request, i32) => Flow, dir: string, c: plex.Client, b:
   return jukebox.Fetched(t.key, true, "");
 }
 
+// The time limit for each wait for bytes of a part, and the number of
+// connections that a worker tries for one part.
+const PART_SECONDS: i32 = 30;
+
+const TRIES: i32 = 3;
+
 // Gets the file of the track `t` a part at a time, and tells the result.
 // The bytes go to the end of a part file, which the player can read while
 // it grows, and which gets the name of the file at its end. The work goes
@@ -338,6 +347,7 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
   }
   let part = part_path(dir, t);
   let jump = -1i64;
+  let tries = 0;
   while (true) {
     if (!wanted(dir, t.key)) {
       return jukebox.Fetched(t.key, false, "");
@@ -366,7 +376,14 @@ function fetched(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i
     let from = if (far) { jump + tail } else { have };
     let limit = if (live && !far) { jump } else { size };
     let step = if (if (far) { tail == 0i64 } else { have == 0i64 }) { FIRST } else { CHUNK };
-    let reply = send(music.named(music.file(c, b, t, from, (from + step).min(limit) - 1i64)), 120);
+    let reply = send(music.named(music.file(c, b, t, from, (from + step).min(limit) - 1i64)), PART_SECONDS);
+    tries = if (reply.status == 0) { tries + 1 } else { 0 };
+    if (tries > 0 && tries < TRIES) {
+      continue;
+    }
+    if (tries > 0) {
+      return jukebox.Cut(t.key, problem + ": " + reply.problem());
+    }
     if (!reply.ok()) {
       return jukebox.Fetched(t.key, false, problem + ": " + reply.problem());
     }
@@ -423,7 +440,14 @@ function pictured(send: (plex.Request, i32) => plex.Reply, dir: string, pictures
 pub function work(send: (plex.Request, i32) => plex.Reply, open: (plex.Request, i32) => Flow, dir: string, job: jukebox.Job): jukebox.Msg {
   match (job) {
     jukebox.Ask(tag, r, seconds) => {
-      return jukebox.Reply(tag, send(r, seconds));
+      let reply = send(r, seconds);
+      if (reply.status == 0 && jukebox.rereads(tag, r)) {
+        reply = send(r, seconds);
+        if (reply.status == 0) {
+          return jukebox.Lost(jukebox.Unread { tag: tag, request: r, seconds: seconds, reply: reply });
+        }
+      }
+      return jukebox.Reply(tag, reply);
     },
     jukebox.Fetch(c, b, t) => {
       return fetched(send, open, dir, c, b, t);
