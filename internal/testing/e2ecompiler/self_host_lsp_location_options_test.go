@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-const lspLocationOptionProbe = `import "./lspquery";
+const lspLocationOptionProbe = `import "./lsp";
+import "./lspquery";
 import "./lsprefs";
 import "./lsptokens";
 import "./parser";
@@ -31,7 +32,7 @@ function main():i32 {
  let refs=lsprefs.references(p,line,col);print("REFS|"+util.i32_to_string(refs.len()));
  for ref in refs {print(coords(ref.line,ref.col,ref.len)+"|"+if(ref.decl){"D"}else{"U"});}
  let tokens=lsptokens.semantic_tokens(p,0);print("TOKENS|"+util.i32_to_string(tokens.len()));
- for token in tokens {print(coords(token.line,token.col,token.len)+"|"+util.i32_to_string(token.kind));}
+ for token in tokens {print(coords(token.line,token.col,token.len)+"|"+util.i32_to_string(lsp.token_number(token.kind)));}
  return 0;
 }
 `
