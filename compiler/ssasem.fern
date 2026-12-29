@@ -4331,19 +4331,20 @@ function same_known(a: Known, b: Known): boolean {
 struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: util.Groups, same: i32[] }
 
 function twins(defs: ssa.SInst[]): i32[] {
-  let t = Twins { same: [], kids: [] };
-  let v = 0;
-  while (v < defs.len()) {
-    t = Twins { same: t.same.append(-1), kids: t.kids.append([]) };
-    v += 1;
-  }
+  let t = Twins { same: util.minus_ones(defs.len()), heads: util.minus_ones(util.bucket_count(defs.len())), next: util.minus_ones(defs.len()) };
   for v in 0..defs.len() {
     t = twin_into(defs, t, v);
   }
   return t.same;
 }
 
-struct Twins { same: i32[], kids: i32[][] }
+// `heads` has the last read of each bucket, and `next` the read before each
+// one in its bucket. Only a read that is its own twin is in a bucket.
+struct Twins { same: i32[], heads: i32[], next: i32[] }
+
+function twin_bucket(d: ssa.SInst, parent: i32, buckets: i32): i32 {
+  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1;
+}
 
 function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   if (t.same[v] >= 0) {
@@ -4355,12 +4356,15 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   }
   t = twin_into(defs, t, d.args[0]);
   let p = t.same[d.args[0]];
-  for k in t.kids[p] {
-    if (defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
+  let b = twin_bucket(d, p, t.heads.len());
+  let k = t.heads[b];
+  while (k >= 0) {
+    if (t.same[defs[k].args[0]] == p && defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
       return Twins { ...t, same: t.same.with(v, k) };
     }
+    k = t.next[k];
   }
-  return Twins { same: t.same.with(v, v), kids: t.kids.with(p, t.kids[p].append(v)) };
+  return Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) };
 }
 
 // A checked read and a proven read of one element read the same value.

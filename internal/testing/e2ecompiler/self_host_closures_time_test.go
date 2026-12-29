@@ -426,6 +426,25 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 	}
 }
 
+// The time to compile N tests of an enum of N variants must grow with N. No
+// test can read all the variants of the enum again.
+func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
+	program := func(variants int) string {
+		var decl, body strings.Builder
+		for i := range variants {
+			fmt.Fprintf(&decl, "  V%d(i32),\n", i)
+			fmt.Fprintf(&body, "  if let V%d(x) = E.V%d(k) { t = t ^ x; }\n", i, i)
+		}
+		return "enum E {\n  Z,\n" + decl.String() + "}\nfunction main(): i32 {\n  let k = args().len();\n  let t = 0;\n" + body.String() + "  return t % 7;\n}\n"
+	}
+	const variants = 1000
+	short, long := compileGrowth(t, program, variants)
+	// A read of each variant at each test gives 16.
+	if long > 11*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
+	}
+}
+
 // The time to compile a function with N loops must grow with N, not with the
 // square of N. A loop can change only the locals that it writes, so its header
 // has no phi for the other locals of the function.

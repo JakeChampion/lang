@@ -5826,7 +5826,25 @@ function try_operand_success(s: Scope, tu: typeinfo.TypeUnion): typeinfo.Type {
 
 function is_variant_of(struct_name: string, union_name: string, unions: UnionTable): boolean {
   let at = unions.index.find(union_name);
-  return at >= 0 && util.has_str(unions.unions[at].variants, struct_name);
+  if (at < 0) {
+    return false;
+  }
+  let e = unions.head[util.hash_bucket(struct_name, 4093)];
+  while (e >= 0) {
+    if (unions.vowner[e] == at && unions.vnames[e] == struct_name) {
+      return true;
+    }
+    e = unions.next[e];
+  }
+  return false;
+}
+
+// A builtin enum can have a signature with no row in the table.
+function sig_has_variant(sig: UnionSig, name: string, unions: UnionTable): boolean {
+  if (unions.index.has(sig.name)) {
+    return is_variant_of(name, sig.name, unions);
+  }
+  return util.has_str(sig.variants, name);
 }
 
 // A component of a value takes the type of its slot, but a value does not
@@ -18306,7 +18324,7 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
   for stmt in stmts {
     match (stmt) {
       ast.StmtMatch(m) => {
-        let seen: string[] = [];
+        let seen = util.name_index([]);
         for a in 0..m.arms.len() {
           match (m.arms[a].pattern) {
             ast.PatLiteral(_) => {},
@@ -18319,10 +18337,10 @@ function match_diags(stmts: ast.Stmt[], structs: StructTable, unions: UnionTable
               out = util.append_diags(out, payloadless_binder_diags(pv, structs, unions, m.arms[a].line, m.arms[a].col));
               if (pv.type_name.len() > 0) {
                 let variant_name = is_variant_pattern(pv, structs);
-                if (variant_name && util.has_str(seen, pv.type_name)) {
+                if (variant_name && seen.has(pv.type_name)) {
                   out = out.append(dg_at("E028", "variant \"" + shown_variant_in(structs, pv.type_name) + "\" already covered earlier in this match", m.arms[a].line, m.arms[a].col));
                 } else if (variant_name && !m.arms[a].has_guard) {
-                  seen = seen.append(pv.type_name);
+                  seen = util.grown(seen, pv.type_name);
                 }
                 if (parser.is_record_pattern(pv)) {
                   out = util.append_diags(out, record_pattern_diags(pv, structs, m.arms[a].line, m.arms[a].col));
@@ -19921,8 +19939,8 @@ function qual_enum_name(obj: ast.Expr, s: Scope): string {
 }
 
 function qual_variant_exists(en: string, field: string, s: Scope): boolean {
-  if let Some(ou) = s.lookup_union(en) {
-    return util.has_str(ou.variants, field);
+  if (s.has_union(en)) {
+    return is_variant_of(field, en, s.unions);
   }
   return parser.builtin_enum_of(field) == en;
 }
@@ -26141,7 +26159,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                           if (!elem.has_guard) {
                             covered = covered.append(cbare + "");
                           }
-                          if (!util.has_str(usig.variants, cbare)) {
+                          if (!sig_has_variant(usig, cbare, cur.unions)) {
                             out = out.append(unknown_variant_diag(cur, cbare, usig, elem.line, elem.col));
                           }
                         } else if (cur.has_union(cqual)) {
@@ -26153,7 +26171,7 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
                         if (!elem.has_guard) {
                           covered = covered.append(cpv.type_name);
                         }
-                        if (!util.has_str(usig.variants, cpv.type_name)) {
+                        if (!sig_has_variant(usig, cpv.type_name, cur.unions)) {
                           out = out.append(unknown_variant_diag(cur, cpv.type_name, usig, elem.line, elem.col));
                         } else if (!parser.is_record_pattern(cpv) && variant_owner_count(cpv.type_name, cur.structs) >= 2) {
                           out = util.append_diags(out, payload_arity_diags(cpv, mun.name + "." + cpv.type_name, cur.structs, cur.unions, elem.line, elem.col));
@@ -26165,8 +26183,9 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
               }
               if (!saw_wild && m.sugar.len() == 0) {
                 let lit_rows = literal_payload_rows(m.arms);
+                let covers = util.name_index(covered);
                 for variant in usig.variants {
-                  if (!util.has_str(covered, variant) && !rows_cover(lit_rows, mst, variant, cur)) {
+                  if (!covers.has(variant) && !rows_cover(lit_rows, mst, variant, cur)) {
                     out = out.append(dg_at("E030", "match does not cover variant " + util.unqualified(variant, usig.module) + " of enum " + shown_enum(cur, mun.name) + " — add an arm for it, or a `_` arm", m.line, m.col));
                   }
                 }
@@ -26201,15 +26220,8 @@ function stmts_call_diags(stmts: ast.Stmt[], s: Scope): util.Diag[] {
             },
             ast.PatVariant(apv) => {
               let foreign = false;
-              match (mst) {
-                typeinfo.TypeUnion(amu) => {
-                  if let Some(ausig) = cur.lookup_union(amu.name) {
-                    if (!util.has_str(ausig.variants, variant_pattern_name(apv.type_name))) {
-                      foreign = true;
-                    }
-                  }
-                },
-                _ => {}
+              if let typeinfo.TypeUnion(amu) = mst {
+                foreign = cur.has_union(amu.name) && !is_variant_of(variant_pattern_name(apv.type_name), amu.name, cur.unions);
               }
               if (!foreign) {
                 armScope = bind_variant_payloads(armScope, cur, apv, mst);
@@ -26749,15 +26761,6 @@ function expr_line(e: ast.Expr): i32 {
 
 function expr_col(e: ast.Expr): i32 {
   return ast.expr_col(e);
-}
-
-function dup_name_before(names: string[], idx: i32): boolean {
-  for j in 0..idx {
-    if (names[j] == names[idx]) {
-      return true;
-    }
-  }
-  return false;
 }
 
 pub function receiver_namespace(rt: string): string {
@@ -27583,8 +27586,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     for field in sd.fields {
       fnames = fnames.append(field.name);
     }
+    let first_field = util.name_index(fnames);
     for fk in 0..fnames.len() {
-      if (dup_name_before(fnames, fk)) {
+      if (first_field.find(fnames[fk]) != fk) {
         out = out.append(dg_at("E007", "duplicate field \"" + fnames[fk] + "\" in struct " + sd.name, sd.line, sd.col));
       }
     }
@@ -27597,8 +27601,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
     for cp in const_tparams(fd) {
       pnames = pnames.append(cp);
     }
+    let first_param = util.name_index(pnames);
     for pk in 0..pnames.len() {
-      if (dup_name_before(pnames, pk)) {
+      if (first_param.find(pnames[pk]) != pk) {
         out = out.append(dg_at("E018", "duplicate parameter \"" + pnames[pk] + "\"", fd.line, fd.col));
       }
     }
@@ -27659,8 +27664,9 @@ function collect_decl_diags(mod: parser.Module): util.Diag[] {
       out = out.append(dg_at("E006", "enum \"" + mod.enums[en].name + "\" redeclared", mod.enums[en].line, mod.enums[en].col));
     }
     let vn = mod.enums[en].variant_names;
+    let first_variant = util.name_index(vn);
     for vk in 0..vn.len() {
-      if (dup_name_before(vn, vk)) {
+      if (first_variant.find(vn[vk]) != vk) {
         out = out.append(dg_at("E017", "duplicate variant \"" + vn[vk] + "\" in enum " + mod.enums[en].name, mod.enums[en].line, mod.enums[en].col));
       }
     }
@@ -40981,10 +40987,11 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
       return ctx;
     }
     let names = ctx.owned;
-    let owner = ow_scrutinee_enum(whole, vname, ctx.structs);
+    let owner = ow_scrutinee_enum(whole, vname, ctx);
     let declared = false;
-    for sd in ctx.structs {
-      if (sd.name != vname || owner.len() > 0 && sd.enum_owner != owner) {
+    for at in ctx.snames.entries(vname) {
+      let sd = ctx.structs[at];
+      if (owner.len() > 0 && sd.enum_owner != owner) {
         continue;
       }
       declared = true;
@@ -41013,15 +41020,10 @@ function ow_arm_payload_ctx(ctx: OwnCtx, pat: ast.Pattern, whole: typeinfo.Type)
 }
 
 // The enum the scrutinee's type names for the arm's variant, which a same-named variant elsewhere must not stand in for.
-function ow_scrutinee_enum(whole: typeinfo.Type, vname: string, structs: ast.StructDecl[]): string {
+function ow_scrutinee_enum(whole: typeinfo.Type, vname: string, ctx: OwnCtx): string {
   if let typeinfo.TypeUnion(u) = whole {
-    if (parser.builtin_enum_of(vname) == u.name) {
+    if (parser.builtin_enum_of(vname) == u.name || ow_variant_known(ctx, vname, u.name)) {
       return u.name;
-    }
-    for sd in structs {
-      if (sd.name == vname && sd.enum_owner == u.name) {
-        return u.name;
-      }
     }
   }
   return "";
@@ -52147,14 +52149,14 @@ function colliding_variant_names(mod: parser.Module): string[] {
       full = full.append(sd.name);
     }
   }
-  let seen: string[] = [];
+  let seen = util.name_index([]);
   let seen_full: string[] = [];
   let out: string[] = [];
   for i in 0..full.len() {
     let b = variant_bare_name(full[i]);
-    let at = util.index_of_str(seen, b);
+    let at = seen.find(b);
     if (at < 0) {
-      seen = seen.append(b);
+      seen = util.grown(seen, b);
       seen_full = seen_full.append(full[i]);
     } else if (seen_full[at] != full[i] && !util.has_str(out, b)) {
       out = out.append(b);

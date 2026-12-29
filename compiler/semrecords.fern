@@ -114,8 +114,17 @@ function field_types_of(v: Variant): typeinfo.Type[] {
 @derive(cmp.Eq)
 pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 
-// `checked` marks an enum that passed own_enum_error. A change to its type or variants must clear it.
-pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: boolean, nests_func: boolean, checked: boolean }
+// `names` has the names of the variants of an enum that passed own_enum_error,
+// and is empty for all others. A change to its type or variants must clear it.
+pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: boolean, nests_func: boolean, names: util.NameIndex }
+
+pub function no_names(): util.NameIndex {
+  return util.name_index([]);
+}
+
+function indexed(e: Enum): boolean {
+  return e.names.names.len() > 0;
+}
 
 pub function find(records: Records, ty: typeinfo.Type): i32 {
   if let typeinfo.TypeStruct(s) = ty {
@@ -193,6 +202,9 @@ function find_union(enums: Enum[], u: typeinfo.TypeUnion): i32 {
 }
 
 pub function find_variant(e: Enum, name: string): i32 {
+  if (indexed(e)) {
+    return e.names.find(name);
+  }
   for i in 0..e.variants.len() {
     if (e.variants[i].name == name) {
       return i;
@@ -357,15 +369,21 @@ pub function inhabited(v: Variant): boolean {
   return true;
 }
 
-function own_variants_error(variants: Variant[]): string {
+function variant_names(variants: Variant[]): util.NameIndex {
+  let names: string[] = [];
+  for v in variants {
+    names = names.append(v.name);
+  }
+  return util.name_index(names);
+}
+
+function own_variants_error(variants: Variant[], names: util.NameIndex): string {
   for i in 0..variants.len() {
     if (variants[i].name == "") {
       return "empty variant name";
     }
-    for j in 0..i {
-      if (variants[j].name == variants[i].name) {
-        return "duplicate variant name";
-      }
+    if (names.find(variants[i].name) != i) {
+      return "duplicate variant name";
     }
     let why = own_fields_error(variants[i].fields, true);
     if (why != "") {
@@ -386,16 +404,17 @@ function enum_identity_error(e: Enum): string {
 }
 
 // The checks of an enum that do not depend on the table that holds it.
-pub function own_enum_error(e: Enum): string {
+function own_enum_error(e: Enum, names: util.NameIndex): string {
   let why = enum_identity_error(e);
   if (why != "") {
     return why;
   }
-  return own_variants_error(e.variants);
+  return own_variants_error(e.variants, names);
 }
 
 pub function own_checked_enum(e: Enum): Enum {
-  return Enum { ...e, checked: own_enum_error(e) == "" };
+  let names = variant_names(e.variants);
+  return Enum { ...e, names: if (own_enum_error(e, names) == "") { names } else { no_names() } };
 }
 
 function layout_error(e: Enum, records: Records): string {
@@ -455,7 +474,7 @@ function same_fields(a: Field[], b: Field[]): boolean {
 function enums_error(records: Records, enums: Enum[]): string {
   for i in 0..enums.len() {
     let e = enums[i];
-    if (!e.checked) {
+    if (!indexed(e)) {
       let why = enum_identity_error(e);
       if (why != "") {
         return why;
@@ -466,8 +485,8 @@ function enums_error(records: Records, enums: Enum[]): string {
         return "duplicate enum schema";
       }
     }
-    if (!e.checked) {
-      let why = own_variants_error(e.variants);
+    if (!indexed(e)) {
+      let why = own_variants_error(e.variants, variant_names(e.variants));
       if (why != "") {
         return why;
       }
