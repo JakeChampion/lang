@@ -283,12 +283,16 @@ func TestXattrBuiltinsAreStdlibOnly(t *testing.T) {
 	}
 }
 
-// A program reads the facts of a file system through std/filesystem.
+// A program reads the facts of a file system, and changes its entries, through
+// std/filesystem.
 func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 	for _, tc := range []struct{ call, wrapper string }{
 		{`statfs("/")`, `filesystem.info("/")`},
 		{`mounts()`, `filesystem.mounted()`},
 		{`sync()`, `filesystem.flush()`},
+		{`rename_noreplace("a", "b")`, `filesystem.rename_new("a", "b")`},
+		{`rename_exchange("a", "b")`, `filesystem.exchange("a", "b")`},
+		{`mknod("p", 4516, 0, 0)`, `filesystem.make_node("p", 4516, 0, 0)`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {
