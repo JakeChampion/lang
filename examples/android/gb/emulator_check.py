@@ -67,6 +67,16 @@ def back():
     adb("shell", "input", "keyevent", "4")
 
 
+def close_picker():
+    """Whether the back key closes the picker. The picker starts in a
+    folder, so the first back key can go to the folder above it."""
+    for _ in range(3):
+        back()
+        if wait_for(r"gb: no file chosen", timeout=8):
+            return True
+    return False
+
+
 def held(pattern, bit, what):
     """Requires a log line of the buttons that has the bit `bit`."""
     m = wait_for(pattern)
@@ -138,8 +148,7 @@ def main(apk, out):
     if top not in PICKERS:
         fail(f"the button did not start the document picker: {top or 'no activity'} has the focus")
     else:
-        back()
-        if not wait_for(r"gb: no file chosen"):
+        if not close_picker():
             fail("the app did not get the empty result of the picker")
     # The activity result can arrive before the window regains input focus.
     top = wait_for_focus((PACKAGE,))
