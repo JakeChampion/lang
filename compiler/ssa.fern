@@ -240,6 +240,14 @@ pub function tests(t: STerm): boolean {
   return t.kind_tag == TERM_BRIF || t.kind_tag == TERM_SWITCH;
 }
 
+// The value that the end of a block reads, or -1.
+pub function term_read(t: STerm): i32 {
+  if (t.kind_tag == TERM_RET) {
+    return t.value;
+  }
+  return if (tests(t)) { t.cond } else { -1 };
+}
+
 // Semantic instruction kinds. Negative IDs index SEMANTIC_KIND_NAMES.
 pub const SEM_ARRAY_NEW: i32 = -1;
 

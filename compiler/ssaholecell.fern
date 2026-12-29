@@ -330,7 +330,7 @@ function read_outside(f: ssa.SFunc, web: i32[]): boolean {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF && util.index_of_i32(web, b.term.cond) >= 0) {
+    if (ssa.tests(b.term) && util.index_of_i32(web, b.term.cond) >= 0) {
       return true;
     }
   }
