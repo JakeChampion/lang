@@ -15,7 +15,8 @@ func MakeOSTextFixture(t *testing.T, dirMethods bool) OSTextFixture {
 	t.Helper()
 	dir := t.TempDir()
 	var source strings.Builder
-	source.WriteString(`import "std/system";
+	source.WriteString(`import "std/filesystem";
+import "std/system";
 import "std/workdir";
 function invalid[T](r: Result[T, IoError], path: string): boolean {
   match (r) { Ok(_) => { return false; }, Err(e) => {
@@ -46,7 +47,7 @@ function main(): i32 {
 	if dirMethods {
 		check(`if (system.host_name().len() < 0 || system.uname(-1) != "") { return FAIL; }`)
 		check(`match (workdir.current()) { Err(_) => { return FAIL; }, Ok(p) => { if (p.len() == 0) { return FAIL; } } }`)
-		check(`match (mounts()) { Err(_) => { return FAIL; }, Ok(ms) => { let i: i32 = 0; while (i < ms.len()) { let m: MountEntry = ms[i]; if (m.source.len() < 0 || m.target.len() < 0 || m.fstype.len() < 0) { return FAIL; } i = i + 1; } } }`)
+		check(`match (filesystem.mounted()) { Err(_) => { return FAIL; }, Ok(ms) => { let i: i32 = 0; while (i < ms.len()) { let m: MountEntry = ms[i]; if (m.source.len() < 0 || m.target.len() < 0 || m.fstype.len() < 0) { return FAIL; } i = i + 1; } } }`)
 	}
 	bad := []string{"\x80", "\xff", "\xc0\x80", "\xc2", "\xe0\x80\x80", "\xe2\x82", "\xed\xa0\x80", "\xf0\x80\x80\x80", "\xf0\x9f\x98", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xc2A", strings.Repeat("a", 180) + "\xff"}
 	for i, name := range bad {

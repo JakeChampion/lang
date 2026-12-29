@@ -15075,6 +15075,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "lsetxattr_bytes") {
     return "xattr.set_bytes from \"std/xattr\"";
   }
+  if (name == "statfs") {
+    return "filesystem.info from \"std/filesystem\"";
+  }
+  if (name == "mounts") {
+    return "filesystem.mounted from \"std/filesystem\"";
+  }
+  if (name == "sync") {
+    return "filesystem.flush from \"std/filesystem\"";
+  }
   return "";
 }
 

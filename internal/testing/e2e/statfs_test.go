@@ -5,16 +5,18 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 func statfsProbe(t *testing.T, dir string) string {
 	t.Helper()
 	blockSize, nameMax, pathMax := hostFsFacts(t, dir)
 	fsType, fsid, fragSize := hostFsIdentity(t, dir)
-	return fmt.Sprintf(`function main(): i32 {
-    match (statfs(%[1]q)) {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.info(%[1]q)) {
         Ok(fs) => {
             if (fs.block_size != (%[2]d as i64)) { return 1; }
             if (fs.name_max != (%[3]d as i64)) { return 2; }
@@ -30,7 +32,7 @@ func statfsProbe(t *testing.T, dir string) string {
         Err(_) => { return 8; }
     }
     // A path that does not resolve is an Err, not a zero-filled record.
-    match (statfs(%[5]q)) {
+    match (filesystem.info(%[5]q)) {
         Ok(_) => { return 9; },
         Err(_) => {}
     }
@@ -60,16 +62,19 @@ func TestInterpStatfs(t *testing.T) {
 }
 
 func TestWASMStatfsRefused(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 {
-    match (statfs(".")) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+	prog, _, err := modload.LoadSource(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.info(".")) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
 }
 `)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

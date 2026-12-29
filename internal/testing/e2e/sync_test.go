@@ -8,8 +8,9 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 func syncSource(prefix string, wasm bool, chardev bool) string {
@@ -46,7 +47,7 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
 		closedReader = `r.close();`
 	}
 
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`%[8]sfunction main(): i32 {
     // A Writer flushed through every method, then read back by the Go side.
     match (open_writer(%[1]q)) {
         Ok(w) => {
@@ -79,14 +80,21 @@ func syncSource(prefix string, wasm bool, chardev bool) string {
     return 0;
 }
 `, p("durable.txt"), syncCall(wasm), syncfsOnFile, chardevBlock, p("after.txt"),
-		closedWriter, closedReader)
+		closedWriter, closedReader, syncImport(wasm))
+}
+
+func syncImport(wasm bool) string {
+	if wasm {
+		return ""
+	}
+	return "import \"std/filesystem\";\n"
 }
 
 func syncCall(wasm bool) string {
 	if wasm {
-		return "// sync() is E066-refused on this target; see TestWASMSyncRefused."
+		return "// The flush is E066-refused on this target; see TestWASMSyncRefused."
 	}
-	return "sync();"
+	return "filesystem.flush();"
 }
 
 func syncCheckTree(t *testing.T, dir string) {
@@ -152,17 +160,20 @@ func TestWASMSync(t *testing.T) {
 }
 
 func TestWASMSyncRefused(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 {
-    sync();
+	prog, _, err := modload.LoadSource(`import "std/filesystem";
+function main(): i32 {
+    filesystem.flush();
     return 0;
 }
 `)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

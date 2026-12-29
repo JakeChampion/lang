@@ -19,6 +19,7 @@ import "../coreutils/lib/selinux";
 import "./lib/cmdline";
 import "std/clock";
 import "std/filemode";
+import "std/filesystem";
 
 // The kinds of a node of the expression. The operators come first.
 const N_AND: i32 = 1;
@@ -1804,7 +1805,7 @@ function fstype_test(own ps0: Parser, name: string): Parser {
 
 function mount_list(): MountEntry[] {
   if (target_os() != "wasi") {
-    if let Ok(ms) = mounts() {
+    if let Ok(ms) = filesystem.mounted() {
       return ms;
     }
   }
@@ -3608,7 +3609,7 @@ function fs_type(own r0: Run, dev: i64): (string, Run) {
   if (!r.have_mounts) {
     let list: MountEntry[] = [];
     if (target_os() != "wasi") {
-      if let Ok(ms) = mounts() {
+      if let Ok(ms) = filesystem.mounted() {
         list = ms;
       }
     }
@@ -4811,7 +4812,7 @@ function fts_order(path: string, es: DirEntry[]): DirEntry[] {
   if (es.len() <= SORT_THRESHOLD) {
     return es;
   }
-  match (statfs(path)) {
+  match (filesystem.info(path)) {
     Ok(fs) => {
       let t = fs.fs_type;
       if (t == 16914836i64 || t == 26985i64 || t == 4283649346i64) {

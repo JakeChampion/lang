@@ -8,21 +8,23 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const mountsProbe = `import "std/i64";
+const mountsProbe = `import "std/filesystem";
+import "std/i64";
 function main(): i32 {
   let i: i32 = 0;
   while (i < 3) {
-    match (mounts()) {
+    match (filesystem.mounted()) {
       Ok(ms) => { if (ms.len() == 0) { return 2; } },
       Err(_) => { return 3; }
     }
     i = i + 1;
   }
-  match (mounts()) {
+  match (filesystem.mounted()) {
     Ok(ms) => {
       for m in ms {
         print(m.source + "\t" + m.target + "\t" + m.fstype + "\t" + m.dev.to_string());
@@ -74,16 +76,19 @@ func TestArm64Mounts(t *testing.T) {
 }
 
 func TestWASMMountsRefused(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 {
-    match (mounts()) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+	prog, _, err := modload.LoadSource(`import "std/filesystem";
+function main(): i32 {
+    match (filesystem.mounted()) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
 }
 `)
 	if err != nil {
 		t.Fatalf("parse: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 {

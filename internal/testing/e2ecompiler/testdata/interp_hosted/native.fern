@@ -1,4 +1,5 @@
 import "std/filemode";
+import "std/filesystem";
 import "std/identity";
 import "std/i32";
 import "std/i64";
@@ -63,14 +64,14 @@ function main(): i32 {
   done("chown_at", filemode.set_owner(d + "/run.sh", identity.effective_user() as i32, identity.effective_group() as i32, true));
   done("mknod fifo", mknod(d + "/fifo", 4516, 0, 0));
   perm("fifo stat", lstat(d + "/fifo"));
-  sync();
+  filesystem.flush();
   print("sync: ok");
   done("rename_noreplace new", rename_noreplace(d + "/fifo", d + "/fifo2"));
-  match (statfs(d)) {
+  match (filesystem.info(d)) {
     Ok(f) => { print(f"statfs: block_size>0={f.block_size > 0i64} name_max={f.name_max}"); },
     Err(e) => { print("statfs: " + kind(e)); }
   }
-  match (mounts()) {
+  match (filesystem.mounted()) {
     Ok(ms) => { print(f"mounts: {ms.len() > 0}"); },
     Err(e) => { print("mounts: " + kind(e)); }
   }
