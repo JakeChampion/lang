@@ -101,7 +101,7 @@ func TestSelfHostWordAppendsShareOneRoom(t *testing.T) {
 	for _, tc := range []struct {
 		target, stores string
 	}{
-		{"x86-64-linux", `(?m)^\s+movsd %xmm\d+, \d+\(%r`},
+		{"x86-64-linux", `(?m)^\s+movsd %xmm\d+, \d+\(%r\w+\)$`},
 		{"arm64-linux", `(?m)^\s+(?:str|stur) d\d+, \[x(?:\d|1\d|2[0-8]), #\d+\]`},
 	} {
 		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
@@ -112,8 +112,8 @@ func TestSelfHostWordAppendsShareOneRoom(t *testing.T) {
 		if n := len(regexp.MustCompile(`(?m)^\s+(?:call|bl) \S*__fern_arr_push_room`).FindAllString(body, -1)); n != 1 {
 			t.Errorf("%s: a chain of appends asks for room %d times, want 1:\n%s", tc.target, n, body)
 		}
-		if n := len(regexp.MustCompile(tc.stores).FindAllString(body, -1)); n < 5 {
-			t.Errorf("%s: %d words are stores from a float register, want 5 or more:\n%s", tc.target, n, body)
+		if n := len(regexp.MustCompile(tc.stores).FindAllString(body, -1)); n != 4 {
+			t.Errorf("%s: %d words of the chain are stores from a float register, want 4:\n%s", tc.target, n, body)
 		}
 	}
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "wasm32-wasi"} {

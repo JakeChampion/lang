@@ -48,16 +48,16 @@ The table has microseconds for one mask: the least time of 200 masks on one x86-
 
 | Mask | `std/vector` | zeno 0.3.3 | ab_glyph_rasterizer 0.1.10 |
 |---|---|---|---|
-| The fill of a rectangle of 599 by 599 pixels | 8.7 | 17 | 338 |
-| The fill of a circle with a radius of 290 pixels | 31 | 32 | 344 |
-| The fill of a circle with a radius of 10.5 pixels | 1.7 | 1.2 | 1.5 |
-| The fill of 200 lines that cross, in 600 by 600 pixels | 263 | 2631 | 536 |
-| The stroke of the large circle, 4 pixels, round | 72 | 65 | |
-| The stroke of the small circle, 1.5 pixels | 6.7 | 3.5 | |
-| The stroke of the 200 lines, 2 pixels | 516 | 7333 | |
-| The stroke of the large circle, 3 pixels, with dashes | 88 | 115 | |
+| The fill of a rectangle of 599 by 599 pixels | 8.7 | 17 | 337 |
+| The fill of a circle with a radius of 290 pixels | 29 | 32 | 342 |
+| The fill of a circle with a radius of 10.5 pixels | 1.4 | 1.1 | 1.6 |
+| The fill of 200 lines that cross, in 600 by 600 pixels | 238 | 2626 | 534 |
+| The stroke of the large circle, 4 pixels, round | 71 | 64 | |
+| The stroke of the small circle, 1.5 pixels | 6.5 | 3.4 | |
+| The stroke of the 200 lines, 2 pixels | 490 | 7323 | |
+| The stroke of the large circle, 3 pixels, with dashes | 85 | 115 | |
 
-The module is the fastest for the rectangle, for the lines that cross and for the dashes. For the fill of the large circle, the module and zeno need the same time. zeno is faster for the small circle and for the round strokes. It needs 70% of the time of the module for the small circle, and one half for the stroke of that circle. #21515 has the profile and the next steps.
+The module is the fastest for the rectangle, for the large circle, for the lines that cross and for the dashes. zeno is faster for the small circle and for the round strokes. It needs 84% of the time of the module for the small circle, and one half for the stroke of that circle. #21515 has the profile and the next steps.
 
 ## Executable example
 
