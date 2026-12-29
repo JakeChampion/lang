@@ -646,8 +646,10 @@ struct ClosureLift { body: ast.Stmt[], acc: LiftAcc }
 // The tables are made at the first binding (`ready`). They count only the
 // names of the bindings of the body (`keys`): the names that each statement
 // reads, the statements that may read each key, and the binders of each key.
-// `decls` holds the binding statements of the body by name.
+// `decls` holds the binding statements of the body by name. A name in `kept`
+// has a read outside the body, so its binding stays.
 struct LiftBody {
+  kept: string[],
   stmts: ast.Stmt[],
   ready: boolean,
   changed: boolean,
@@ -669,9 +671,9 @@ struct LiftBody {
 
 struct LiftStep { lb: LiftBody, acc: LiftAcc, name: string, changed: boolean }
 
-function lift_body(stmts: ast.Stmt[]): LiftBody {
+function lift_body(stmts: ast.Stmt[], kept: string[]): LiftBody {
   let none: string[] = [];
-  return LiftBody { stmts: stmts, ready: false, changed: false, dead: [], keys: util.name_index(none), reads: [], counts: [], readers: [], bound: [], assigns: util.name_index(none), decls: util.name_index(none), decl_at: [], stale: -1, failed: [], at: 0, inner: [], sub: 0 };
+  return LiftBody { kept: kept, stmts: stmts, ready: false, changed: false, dead: [], keys: util.name_index(none), reads: [], counts: [], readers: [], bound: [], assigns: util.name_index(none), decls: util.name_index(none), decl_at: [], stale: -1, failed: [], at: 0, inner: [], sub: 0 };
 }
 
 function key_names(keys: util.NameIndex, names: string[]): string[] {
@@ -845,7 +847,7 @@ function lifted_fn(lam: ast.ExprLambda, fd: ast.FuncDecl, lname: string): Option
 function lift_binding_at(own lb: LiftBody, idx: i32, fname: string, lam: ast.ExprLambda, fd: ast.FuncDecl, prefix: string, own acc: LiftAcc): LiftStep {
   lb = ready_body(settled(lb));
   let k = lb.keys.find(fname);
-  if (lb.assigns.has(fname) || lb.bound[k] != 1) {
+  if (lb.assigns.has(fname) || lb.bound[k] != 1 || util.has_str(lb.kept, fname)) {
     return LiftStep { lb: lb, acc: acc, name: "", changed: false };
   }
   let lname = prefix + util.i32_to_string(acc.counter);
@@ -1018,7 +1020,7 @@ function lift_step(own lb: LiftBody, fd: ast.FuncDecl, prefix: string, own acc: 
       if (lb.inner.len() == 0 && bodies.len() > 0) {
         let inner: LiftBody[] = [];
         for b in bodies {
-          inner = inner.append(lift_body(b));
+          inner = inner.append(lift_body(b, lb.kept));
         }
         lb = LiftBody { ...lb, inner: inner, sub: 0 };
       }
@@ -1047,8 +1049,8 @@ function lift_step(own lb: LiftBody, fd: ast.FuncDecl, prefix: string, own acc: 
 
 // Lifts each closure binding of body that can lift, as repeated single lifts
 // from the first statement would.
-function closure_lift_all(body: ast.Stmt[], fd: ast.FuncDecl, prefix: string, own acc: LiftAcc): ClosureLift {
-  let lb = lift_body(body);
+function closure_lift_all(body: ast.Stmt[], fd: ast.FuncDecl, prefix: string, kept: string[], own acc: LiftAcc): ClosureLift {
+  let lb = lift_body(body, kept);
   let more = true;
   while (more) {
     let s = lift_step(lb, fd, prefix, acc);
@@ -1545,7 +1547,7 @@ function iife_arms_all_marked(stmts: ast.Stmt[], mfuncs: MFuncs): boolean {
 function lift_iife_body(stmts: ast.Stmt[], fd: ast.FuncDecl, vars: VarDecls, funcs: Hoisted, counter: i32, mfuncs: MFuncs, structs: irtables.StructTab): (ast.Stmt[], InlineCloAcc) {
   let scope = iife_scope_fd(fd, stmts);
   let scope_vars = iife_scope_vars(vars, stmts);
-  let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", LiftAcc { funcs: [], counter: counter });
+  let cl = closure_lift_all(stmts, scope, parser.decl_key(scope) + "$direct", vars.deferred, LiftAcc { funcs: [], counter: counter });
   let body = cl.body;
   for f in cl.acc.funcs {
     funcs = funcs.added(f);
@@ -1939,7 +1941,10 @@ function spelled_param_is_fn(parts: string[], idx: i32): boolean {
 }
 
 // uses holds the lambda uses of the body, made on the first lambda binding.
-struct VarDecls { decls: ast.StmtVar[], names: util.NameIndex, uses: Cell[Option[LambdaUses]] }
+// deferred holds the names that a deferred statement reads out of a nested
+// block. The statement is outside the block, so a call in it reads the local as
+// a value.
+struct VarDecls { decls: ast.StmtVar[], names: util.NameIndex, uses: Cell[Option[LambdaUses]], deferred: string[] }
 
 // The names that the body uses as values, and the names that a hoisted IIFE
 // of the body captures.
@@ -1963,12 +1968,32 @@ function var_decls_in(body: ast.Stmt[], own acc: VarCollect): VarCollect {
 
 function var_decls_of(body: ast.Stmt[]): VarDecls {
   let c = var_decls_in(body, VarCollect { decls: [], names: [] });
-  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None) };
+  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), deferred: deferred_nested_locals(body) };
+}
+
+function deferred_nested_locals(body: ast.Stmt[]): string[] {
+  let names = deferlower.try_cleanup(body).names;
+  let outer: string[] = [];
+  let out: string[] = [];
+  if (names.len() == 0) {
+    return out;
+  }
+  for stmt in body {
+    if let ast.StmtVar(v) = stmt {
+      outer = ast.append_var_names(outer, v);
+    }
+  }
+  for name in names {
+    if (!util.has_str(outer, name)) {
+      out = out.append(name);
+    }
+  }
+  return out;
 }
 
 function iife_scope_vars(vars: VarDecls, body: ast.Stmt[]): VarDecls {
   let c = var_decls_in(body, VarCollect { decls: vars.decls, names: vars.names.names });
-  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None) };
+  return VarDecls { decls: c.decls, names: util.name_index(c.names), uses: cell_new(None), deferred: vars.deferred };
 }
 
 function first_var_decl(vars: VarDecls, name: string): Option[i32] {
@@ -3020,6 +3045,9 @@ function lambda_uses(fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFun
 
 // Whether the body of fd uses the lambda bound to name as a value.
 function lambda_used_as_value(vars: VarDecls, name: string, fd: ast.FuncDecl, structs: irtables.StructTab, mfuncs: MFuncs): boolean {
+  if (util.has_str(vars.deferred, name)) {
+    return true;
+  }
   let uses = vars.uses.get();
   if let Some(u) = uses {
     return u.values.has(name) || u.iife.has(name);
@@ -4260,7 +4288,7 @@ pub function lift_lambdas_view_typed(raw_mod: parser.Module, view: ast.FuncDecl[
         }
       }
     }
-    let cl = closure_lift_all(fd.body, fd, parser.LAMBDA_PREFIX, acc);
+    let cl = closure_lift_all(fd.body, fd, parser.LAMBDA_PREFIX, [], acc);
     acc = cl.acc;
     let r = lift_stmts(cl.body, acc);
     acc = r.acc;

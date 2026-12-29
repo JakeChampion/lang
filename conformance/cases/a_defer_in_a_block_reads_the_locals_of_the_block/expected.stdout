@@ -1,0 +1,26 @@
+locals end
+list 3
+text ab
+inferred 5
+locals end
+patterns end
+let else 2
+record 2 p p
+tuple 1 2 c
+patterns end
+arms end
+if let 6
+whole 6
+arm 5 dot
+arms end
+functions end
+count 2
+function 11 21
+value 7 3
+7
+value t2
+5
+lambda 4
+9 9
+loop 10
+loop 20

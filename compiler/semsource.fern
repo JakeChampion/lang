@@ -5162,7 +5162,7 @@ function at_bound(pv: ast.PatVariant, scrut: i32, s: State): State {
   if (pv.at_binding == "" || pv.at_binding == "_") {
     return s;
   }
-  return bind(s, pv.at_binding, scrut);
+  return bind_var(s, pv.at_binding, scrut);
 }
 
 function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: State, layout: semrecords.EnumLayout): State {
@@ -6537,7 +6537,7 @@ function ref_dyn_sets(r: parser.TypeRef, own acc: string[]): string[] {
 
 function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
   let s = fresh(Module { scope: scope, contracts: contracts, handers: handers, shadows: shadows, views: views, funcs: funcs, impls: impls, layout: layout }, binding, name, result_type(fd, scope, binding, contracts.list));
-  return State { ...s, template: generic_decl(fd), try_cleanup: deferlower.try_cleanup(fd.body), escaping: escaping_bindings(fd.body) };
+  return State { ...s, template: generic_decl(fd), try_cleanup: deferlower.try_cleanup(fd.body).actions, escaping: escaping_bindings(fd.body) };
 }
 
 // What each body of a module reads.
@@ -6563,16 +6563,9 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
   };
 }
 
-function ident_uses(e: ast.Expr, own acc: string[]): string[] {
-  if let ast.ExprIdent(id) = e {
-    return acc.append(id.name);
-  }
-  return acc;
-}
-
 function uses_in(stmts: ast.Stmt[], own acc: string[]): string[] {
   for st in stmts {
-    acc = astwalk.fold_stmt_nodes(st, acc, astwalk.assign_target_of, ident_uses, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(st, acc, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
   }
   return acc;
 }
@@ -6580,24 +6573,22 @@ function uses_in(stmts: ast.Stmt[], own acc: string[]): string[] {
 function arm_local_uses(st: ast.Stmt, own acc: string[]): string[] {
   if let ast.StmtMatch(m) = st {
     for a in m.arms {
-      if let ast.PatVariant(pv) = a.pattern {
-        let local = uses_in(a.body, []);
-        if (a.has_guard) {
-          local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, ident_uses, astwalk.descend_all);
+      let names = astwalk.pattern_binders(a.pattern, []);
+      if (names.len() == 0) {
+        continue;
+      }
+      let local = uses_in(a.body, []);
+      if (a.has_guard) {
+        local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
+      }
+      for n in names {
+        if (n == "_") {
+          continue;
         }
-        let names: string[] = [pv.binding];
-        for n in pv.extra_bindings {
-          names = names.append(n);
-        }
-        for n in names {
-          if (n == "" || n == "_") {
-            continue;
-          }
-          acc = acc.append("=" + n);
-          for u in local {
-            if (u == n) {
-              acc = acc.append(n);
-            }
+        acc = acc.append("=" + n);
+        for u in local {
+          if (u == n) {
+            acc = acc.append(n);
           }
         }
       }
@@ -6651,8 +6642,9 @@ function list_var_uses(stmts: ast.Stmt[], own acc: string[]): string[] {
   let names: string[] = [];
   for st in stmts {
     if let ast.StmtVar(v) = st {
-      if (!ast.destructures(v)) {
-        names = names.append(v.name);
+      names = ast.append_var_names(names, v);
+      if (v.destr.at.len() > 0) {
+        names = names.append(v.destr.at);
       }
     }
   }
