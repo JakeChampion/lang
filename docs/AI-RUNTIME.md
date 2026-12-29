@@ -654,7 +654,9 @@ was 29 and 14.
 An eighth record is for the automatic choice of the model (#21719), on
 2026-12-29 with the seed 1. An easy question has one sentence of less than
 15 words. Each other question is hard, for example a question with a
-calculation or with an order of persons. Each cell has the correct answers.
+calculation or with an order of persons.
+
+Each cell of the table has the correct answers.
 The rule came from the first 20 questions. The other 11 questions were then
 written to examine it. `measure/easy.tsv` and `measure/hard.tsv` of Fern
 Ask have all of them, in this sequence.
