@@ -167,14 +167,15 @@ function main(): i32 {
 `, value)
 }
 
-// A value `if` or `match` whose arms are each a self-update of the target is
-// a self-update, as each arm is when it is a statement (#21624).
+// A value `if`, `match` or block whose arms are each a self-update of the
+// target is a self-update, as each arm is when it is a statement (#21624).
 func TestSelfHostValueArmSelfUpdateRuns(t *testing.T) {
 	for _, value := range []string{
 		"s.with_outline(c.program, if (twice) { g + 1 } else { g })",
 		"if (twice) { s.with_outline(c.program, g + 1) } else { s.with_outline(c.program, g) }",
 		"match (twice) { true => s.with_outline(c.program, g + 1), false => s.with_outline(c.program, g) }",
 		"if (twice) { match (g) { 0 => s.with_outline(c.program, 1), _ => s } } else { s.with_outline(c.program, g) }",
+		"{ let n = if (twice) { g + 1 } else { g }; s.with_outline(c.program, n) }",
 	} {
 		t.Run(value, func(t *testing.T) {
 			selfHostExitsZeroOnEveryTarget(t, valueArmSelfUpdateProgram(value))
@@ -188,6 +189,7 @@ func TestSelfHostValueArmSelfUpdateRefusals(t *testing.T) {
 	for _, value := range []string{
 		"if (twice) { s.with_outline(c.program, g + 1) } else { Shown { path: c.program.path(g), n: 1 } }",
 		"match (twice) { true => Shown { path: c.program.path(g + 1), n: 2 }, false => s.with_outline(c.program, g) }",
+		"{ let n = g + 1; Shown { path: c.program.path(n), n: 1 } }",
 	} {
 		t.Run(value, func(t *testing.T) {
 			src := writeSelfHostProgram(t, valueArmSelfUpdateProgram(value))
