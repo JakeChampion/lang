@@ -29,15 +29,13 @@ when it starts, so add the label before the push, or run the workflow again.
 
 Pull requests take two queues (`pr-ci-even` / `pr-ci-odd`, `queue: max`, first
 in first out, chosen by the parity of the PR number): at most two PRs' suites
-run at a time and each one's lanes run in parallel inside its run. Two rather
-than one because the runner ceiling fits two and one leaves half of it idle;
-`docs/ci-log/2026-09-15-performance.md` has the measurements. Main runs take their own
-(`ci-main`), keyed on the ref and never
-cancelled, so every merge gets a full, attributable run and a burst queues
-rather than losing one. Keying main on `github.sha` would give each merge its
-own group and an uncancellable run ahead of every open PR (#8124), which
-`TestGateLanesRunOnMain` (`internal/testing/sourcelint/pr_workflow_filters_test.go`)
-rejects.
+run at a time and each one's lanes run in parallel inside its run. More queues
+add no throughput, because two suites and main fill the runner pool.
+`docs/ci-log/2026-12-29-ci-recalibration.md` has the measurements.
+
+Main has one group (`ci-main-latest`). The active run is never cancelled. Only
+the newest push waits, and it replaces an older push that waits. Thus one run
+of main can test several merges.
 
 ## Main-only variants
 
@@ -57,8 +55,9 @@ and each variant is work for each pull request. Main runs each variant, and
 
 On 2026-11-29 these were 187 of the 1,334 job-minutes of a full pull request
 run. `changes` in `ci.yml` gives the `extras` output: false for a pull request
-with no `ci-full` label. A leg of `selfhost-stdtest` that does not run starts
-and does the checkout only. The `Every variant` job of `ci.yml` marks a run that has the
+with no `ci-full` label. The legs of `selfhost-stdtest` in this table are in the
+job `selfhost-stdtest-main-only`, which a pull request skips. A leg that does
+no work must not start, because it waits for a runner. The `Every variant` job of `ci.yml` marks a run that has the
 variants. A main push takes a lane with such variants as proven by the run of
 its pull request only when that run has the mark.
 

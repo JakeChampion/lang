@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/u64";
 import "./gnu";
@@ -80,7 +81,7 @@ pub function current(): u64 {
   if let Ok(_) = stat(root + "/cgroup.controllers") {
     return hierarchy(root, group);
   }
-  if let Ok(entries) = mounts() {
+  if let Ok(entries) = filesystem.mounted() {
     for entry in entries {
       if (entry.fstype == "cgroup2") {
         return hierarchy(entry.target, group);

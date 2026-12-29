@@ -4206,18 +4206,20 @@ struct Known { held: string[], gone: string[] }
 function settled(f: Func, value: i32, bi: i32, g: Guards): Known {
   let held: string[] = [];
   let gone: string[] = [];
-  for pi in g.tests {
-    let b = f.graph.blocks[pi];
+  if (g.tests.items.len() == 0) {
+    return Known { held: held, gone: gone };
+  }
+  let twin = twin_of(g, value);
+  for k in g.tests.first[twin]..g.tests.first[twin + 1] {
+    let b = f.graph.blocks[g.tests.items[k]];
     let test = g.defs[b.term.cond];
-    if (test.args[0] == value || twin_of(g, test.args[0]) == twin_of(g, value)) {
-      let ti = sole_successor(f, g.at, b.term.t, b.id);
-      if (ti >= 0 && ssadeps.dom_holds(g.dom, bi, ti)) {
-        held = held.append(test.str);
-      }
-      let fi = sole_successor(f, g.at, b.term.f, b.id);
-      if (fi >= 0 && ssadeps.dom_holds(g.dom, bi, fi)) {
-        gone = gone.append(test.str);
-      }
+    let ti = sole_successor(f, g.at, b.term.t, b.id);
+    if (ti >= 0 && ssadeps.dom_holds(g.dom, bi, ti)) {
+      held = held.append(test.str);
+    }
+    let fi = sole_successor(f, g.at, b.term.f, b.id);
+    if (fi >= 0 && ssadeps.dom_holds(g.dom, bi, fi)) {
+      gone = gone.append(test.str);
     }
   }
   return Known { held: held, gone: gone };
@@ -4324,22 +4326,25 @@ function same_known(a: Known, b: Known): boolean {
     && common(a.gone, b.gone).len() == a.gone.len();
 }
 
-struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: i32[], same: i32[] }
+// tests holds the blocks that test the variant of a value, by the twin of the
+// value.
+struct Guards { dom: ssadeps.Dom, at: i32[], defs: ssa.SInst[], tests: util.Groups, same: i32[] }
 
 function twins(defs: ssa.SInst[]): i32[] {
-  let t = Twins { same: [], kids: [] };
-  let v = 0;
-  while (v < defs.len()) {
-    t = Twins { same: t.same.append(-1), kids: t.kids.append([]) };
-    v += 1;
-  }
+  let t = Twins { same: util.minus_ones(defs.len()), heads: util.minus_ones(util.bucket_count(defs.len())), next: util.minus_ones(defs.len()) };
   for v in 0..defs.len() {
     t = twin_into(defs, t, v);
   }
   return t.same;
 }
 
-struct Twins { same: i32[], kids: i32[][] }
+// `heads` has the last read of each bucket, and `next` the read before each
+// one in its bucket. Only a read that is its own twin is in a bucket.
+struct Twins { same: i32[], heads: i32[], next: i32[] }
+
+function twin_bucket(d: ssa.SInst, parent: i32, buckets: i32): i32 {
+  return (__str_hash(d.str, 0) ^ parent * 31 + d.kind_tag) & buckets - 1;
+}
 
 function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   if (t.same[v] >= 0) {
@@ -4351,12 +4356,15 @@ function twin_into(defs: ssa.SInst[], own t: Twins, v: i32): Twins {
   }
   t = twin_into(defs, t, d.args[0]);
   let p = t.same[d.args[0]];
-  for k in t.kids[p] {
-    if (defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
+  let b = twin_bucket(d, p, t.heads.len());
+  let k = t.heads[b];
+  while (k >= 0) {
+    if (t.same[defs[k].args[0]] == p && defs[k].kind_tag == d.kind_tag && twin_imm(defs[k]) == twin_imm(d) && defs[k].str == d.str && (d.args.len() == 1 || defs[k].args[1] == d.args[1])) {
       return Twins { ...t, same: t.same.with(v, k) };
     }
+    k = t.next[k];
   }
-  return Twins { same: t.same.with(v, v), kids: t.kids.with(p, t.kids[p].append(v)) };
+  return Twins { same: t.same.with(v, v), heads: t.heads.with(b, v), next: t.next.with(v, t.heads[b]) };
 }
 
 // A checked read and a proven read of one element read the same value.
@@ -4386,21 +4394,28 @@ function twin_of(g: Guards, v: i32): i32 {
 
 function guards_of(f: Func, facts: ssadeps.Facts): Guards {
   let defs = ssa.inst_defs(f.graph);
-  let tests: i32[] = [];
+  let same = twins(defs);
+  let blocks: i32[] = [];
+  let tested: i32[] = [];
   for pi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[pi];
     if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f && b.term.cond >= 0 && b.term.cond < defs.len()) {
       let k = defs[b.term.cond].kind_tag;
       if (k == variant_is() || k == dyn_is()) {
-        tests = tests.append(pi);
+        blocks = blocks.append(pi);
+        tested = tested.append(same[defs[b.term.cond].args[0]]);
       }
     }
   }
+  let tests = util.Groups { first: [], items: [] };
+  if (blocks.len() > 0) {
+    tests = util.grouped(tested, blocks, defs.len());
+  }
   if (facts.checked) {
-    return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: twins(defs) };
+    return Guards { dom: facts.dom, at: facts.at, defs: defs, tests: tests, same: same };
   }
   let at = ssa.block_positions(f.graph);
-  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: twins(defs) };
+  return Guards { dom: ssadeps.dominates_at(f.graph, at), at: at, defs: defs, tests: tests, same: same };
 }
 
 function has_guarded_projection(f: Func): boolean {

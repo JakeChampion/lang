@@ -423,6 +423,22 @@ function test_flatten_calm_rows(): test.TestOutcome {
   return test.assert_eq_array([half_turn, up_tilt, down_tilt, mirror, long, right_edge, bottom_edge, smaller].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true, true, true, true, true]);
 }
 
+// One side of each page is nearer to the camera. A straight line of 64 pixels
+// is then up to half a pixel from the true positions, so `flatten` uses its
+// curved spans. The widths leave 14, 33 and 28 pixels after the last whole
+// span. The last page is so near at one side that a straight line of 16
+// pixels is almost half a pixel from the true positions.
+function test_flatten_curved_spans(): test.TestOutcome {
+  let left = flat_error([(20.0, 60.0), (295.0, 66.0), (295.0, 194.0), (20.0, 200.0)], 270, 140);
+  let right = flat_error([(20.0, 66.0), (295.0, 60.0), (295.0, 200.0), (20.0, 194.0)], 270, 140);
+  let half_turn = flat_error([(295.0, 200.0), (20.0, 194.0), (20.0, 66.0), (295.0, 60.0)], 289, 140);
+  let larger = flat_error([(20.0, 60.0), (295.0, 72.0), (295.0, 188.0), (20.0, 200.0)], 540, 280);
+  let tilt = flat_error([(20.0, 90.0), (295.0, 50.0), (295.0, 178.0), (20.0, 230.0)], 540, 280);
+  let columns = flat_error([(262.0, 20.0), (256.0, 225.0), (64.0, 225.0), (58.0, 20.0)], 190, 220);
+  let too_curved = flat_error([(20.0, 60.0), (295.0, 120.0), (295.0, 140.0), (20.0, 200.0)], 1200, 100);
+  return test.assert_eq_array([left, right, half_turn, larger, tilt, columns, too_curved].map((e: i32): boolean => e >= 0 && e <= 1), [true, true, true, true, true, true, true]);
+}
+
 // A page on its side has calm columns. `flatten` makes its columns as rows.
 function test_flatten_calm_columns(): test.TestOutcome {
   let quarter = flat_error([(260.0, 30.0), (270.0, 210.0), (60.0, 200.0), (50.0, 40.0)], 180, 210);
@@ -665,6 +681,7 @@ function main(): i32 {
   r = r.it("find_color refuses chroma planes of a different size", test_color_refuses);
   r = r.it("the size of the flat picture", test_size);
   r = r.it("the four corners of a picture give the same picture", test_flatten_same);
+  r = r.it("a page that is nearer to the camera at one side keeps its positions", test_flatten_curved_spans);
   r = r.it("a mark of the page is at its place in the flat picture", test_flatten_page);
   r = r.it("each position of a flat picture is correct", test_flatten_positions);
   r = r.it("each position is correct for 8 pixels in one step", test_flatten_calm_rows);

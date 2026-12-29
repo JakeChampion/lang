@@ -380,8 +380,9 @@ builtins (`getuid`, `setuid`, `getgroups` and more), the terminal builtins
 (`isatty`, `window_size`, `termios_get`, `pty_open` and more), the system
 builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`), the
 directory builtins (`getcwd`, `chdir`, `chroot`), the file mode builtins
-(`umask`, `chmod`, `chmod_at`, `chown_at`, `access`), and the extended attribute
-builtins (`getxattr`, `setxattr` and their forms). A program that calls one
+(`umask`, `chmod`, `chmod_at`, `chown_at`, `access`), the extended attribute
+builtins (`getxattr`, `setxattr` and their forms), and the file system builtins
+(`statfs`, `mounts`, `sync`). A program that calls one
 gets E097, which names the stdlib function to call. #14400 moves the other
 effectful builtins behind modules the same way. Then `import` is the only way to reach the host.
 

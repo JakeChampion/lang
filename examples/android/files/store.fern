@@ -4,6 +4,7 @@
 import "std/array";
 import "std/base64";
 import "std/crypto";
+import "std/filesystem";
 import "std/hex";
 import "std/number_parse";
 import "std/string";
@@ -750,7 +751,7 @@ pub function search(place: Place, path: string, needle: string): Result[smb.Entr
 
 // The total and the free bytes of the storage that holds `path`.
 pub function space(path: string): Option[(i64, i64)] {
-  if let Ok(fs) = statfs(path) {
+  if let Ok(fs) = filesystem.info(path) {
     return Some((fs.block_size * fs.blocks, fs.block_size * fs.blocks_avail));
   }
   return None;

@@ -22,6 +22,7 @@ func TestSelfHostTypeVar(t *testing.T) {
 		"pending local: unknown=yes open=no name= reason=literal local #4 label=unknown\n" +
 		"pending struct: unknown=yes open=no name= reason=literal struct #Point|2,-1 label=unknown\n" +
 		"pending open enum: unknown=yes open=no name= reason=open enum local #7 label=unknown\n" +
+		"pending open argument: unknown=yes open=no name= reason=open argument of enum local #7 label=unknown\n" +
 		"unchecked: unknown=yes open=no name= reason=not yet checked label=unknown\n" +
 		"erased: unknown=no open=no name= reason= label=T\n" +
 		"i32: unknown=no open=no name= reason= label=i32\n"

@@ -241,6 +241,23 @@ function test_wide(): test.TestOutcome {
   ]);
 }
 
+// The last row of a band of a very wide mask has the pixels of a small mask.
+function test_very_wide(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  let shape = vector.path().move_to(2.25, 0.0).line_to(9.5, 0.0).line_to(5.75, 16.0).line_to(6.5, 16.0);
+  let small = vector.fill(shape, vector.EvenOdd, vector.Region { left: 0, top: 0, width: 12, height: 16 });
+  for w in [999000, 1000000, 1000001, 1500000] {
+    let at = w - 12;
+    let p = vector.path().rect(0.0, 0.0, 1.0, 1.0).with_path(shape, vector.translation(at as f64, 0.0));
+    let m = vector.fill(p, vector.EvenOdd, vector.Region { left: 0, top: 0, width: w, height: 16 });
+    let places = [2, 3, 4, 5, 6, 7, 8, 9];
+    for y in [0, 7, 15] {
+      outcomes = outcomes.append(test.assert_eq(in_row(m, y, places.map((x: i32): i32 => x + at)), in_row(small, y, places)));
+    }
+  }
+  return all_of(outcomes);
+}
+
 // Rows whose edges all go straight down are copies of one row. The rows
 // before and after an edge starts or ends are not.
 function test_straight(): test.TestOutcome {
@@ -863,6 +880,7 @@ function main(): i32 {
   r = r.it("a fill in a part of the pixels", test_within);
   r = r.it("each width of a mask", test_widths);
   r = r.it("a mask of many columns", test_wide);
+  r = r.it("a very wide mask", test_very_wide);
   r = r.it("rows that are the same", test_straight);
   r = r.it("many edges over one pixel", test_overlap);
   r = r.it("curves", test_curves);

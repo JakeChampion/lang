@@ -10420,6 +10420,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"setxattr_bytes":   "xattr.set_bytes from \"std/xattr\"",
 	"lsetxattr":        "xattr.set from \"std/xattr\"",
 	"lsetxattr_bytes":  "xattr.set_bytes from \"std/xattr\"",
+	"statfs":           "filesystem.info from \"std/filesystem\"",
+	"mounts":           "filesystem.mounted from \"std/filesystem\"",
+	"sync":             "filesystem.flush from \"std/filesystem\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {
