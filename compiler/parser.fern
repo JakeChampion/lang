@@ -10885,6 +10885,10 @@ pub function split_key(s: string, n: i32, structs: ast.StructDecl[], enums: Enum
   if (util.contains(s, ";")) {
     return util.split_char(s, b';');
   }
+  // A key with a bracket is the spelling of one type, not a mangled name.
+  if (n <= 1 && (util.contains(s, "[") || util.contains(s, "("))) {
+    return [s];
+  }
   let tokens = split_dunder(s);
   if (n <= 1 && tokens.len() == 1) {
     return [s];
