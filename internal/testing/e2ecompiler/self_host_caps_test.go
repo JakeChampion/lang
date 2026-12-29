@@ -36,14 +36,15 @@ func TestSelfHostCapsPathIdentityWithoutProcessDirectory(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	dir := copySelfHostTree(t)
 	entry := filepath.Join(dir, "caps_path_identity.fern")
-	src := `import "./pkggrants";
+	src := `import "std/workdir";
+import "./pkggrants";
 function main(): i32 {
   if (pkggrants.canonical_dir("/one/../two") != "/two") { return 1; }
   let relative = pkggrants.canonical_dir("./one/../two");
   if (target_os() == "wasi") {
     if (relative != "two") { return 2; }
   } else {
-    match (getcwd()) {
+    match (workdir.current()) {
       Ok(cwd) => { if (relative != cwd + "/two") { return 3; } },
       Err(_) => { return 4; }
     }

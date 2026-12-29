@@ -8,6 +8,7 @@ import "std/errno";
 import "std/process";
 import "std/result";
 import "std/signal";
+import "std/workdir";
 import "./objects";
 
 pub const CLEAN: i32 = 1;
@@ -162,10 +163,10 @@ function start(p: Processes, cmd: string, top: string): (boolean, string[], stri
   }
   let back = canon.current_dir().unwrap_or("");
   if (top != "") {
-    let _ = chdir(top);
+    let _ = workdir.change(top);
   }
   let spawned = if (direct) { process.spawn(cmd, []) } else { process.spawn("/bin/sh", ["-c", cmd, cmd]) };
-  let _ = chdir(back);
+  let _ = workdir.change(back);
   let child = match (spawned) {
     Ok(c) => c,
     Err(e) => {

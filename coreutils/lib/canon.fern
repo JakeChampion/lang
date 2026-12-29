@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/errno";
+import "std/workdir";
 
 pub function existing(): i32 {
   return 0;
@@ -29,7 +30,7 @@ struct Seen { key: string, dev: i64, ino: i64 }
 // The physical working directory, preserving its filename bytes when getcwd
 // cannot return the path as UTF-8.
 pub function current_dir(): Result[string, IoError] {
-  let result = getcwd();
+  let result = workdir.current();
   if let Err(InvalidUtf8(_)) = result {
     return match (walked_cwd()) {
       Ok(path) => Ok(path),

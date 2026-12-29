@@ -5,6 +5,7 @@ import "../../coreutils/lib/canon";
 import "std/array";
 import "std/process";
 import "std/string";
+import "std/workdir";
 import "./config";
 import "./date";
 import "./objects";
@@ -454,7 +455,7 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
   let back = "";
   if (p.dir.len() > 0) {
     back = canon.current_dir().unwrap_or("");
-    let _ = chdir(p.dir);
+    let _ = workdir.change(p.dir);
   }
   let c = none;
   if (fmt == SSH) {
@@ -465,7 +466,7 @@ pub function check(p: Programs, payload: u8[], signature: u8[], signer: string):
     c = parse(ran.out, ran.err, ran.started && ran.status == 0);
   }
   if (back.len() > 0) {
-    let _ = chdir(back);
+    let _ = workdir.change(back);
   }
   let _ = remove_file(sig_file);
   let _ = remove_file(payload_file);

@@ -2805,9 +2805,10 @@ function main(): i32 {
 	{name: "os-floor-queries", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/system";
 import "std/terminal";
 import "std/identity";
+import "std/workdir";
 function queries(): i32 {
     let n: i32 = 0;
-    match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
+    match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (system.host_name().len() > 0) { n = n + 2; }
     if (system.cpus() > 0) { n = n + 4; }
     if ((identity.effective_user() as i64) >= 0) { n = n + 8; }
@@ -2943,6 +2944,7 @@ function main(): i32 {
 `},
 	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
 import "std/signal";
+import "std/workdir";
 
 function signals(): i32 {
     let n: i32 = 0;
@@ -2962,7 +2964,7 @@ function signals(): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    match (chroot("/")) {
+    match (workdir.change_root("/")) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -3010,6 +3012,7 @@ function sockets(): i32 {
 function main(): i32 { return sockets(); }
 `},
 	{name: "os-floor-times-nodes-terminal", atLeast: 3, want: "12|", nativeOnly: true, src: `import "std/terminal";
+import "std/workdir";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let f: string = dir + "/f";
@@ -3033,7 +3036,7 @@ function files(dir: string): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
-    match (chdir(dir)) {
+    match (workdir.change(dir)) {
         Ok(_) => { n = n + 1; },
         Err(_) => {}
     }
@@ -3151,6 +3154,7 @@ function main(): i32 {
 import "std/terminal";
 import "std/identity";
 import "std/rand";
+import "std/workdir";
 function leaves(dir: string, p: string): i32 {
     let n: i32 = 0;
     match (create_dir(p + ".d", 493)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
@@ -3162,12 +3166,12 @@ function leaves(dir: string, p: string): i32 {
     match (chmod_at(p, 420, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (chown_at(p, 0 - 1, 0 - 1, true)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     match (set_file_times(p, 1000i64, 0i64, 1000i64, 0i64, 0)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
-    match (chdir(dir)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
+    match (workdir.change(dir)) { Ok(_) => { n = n + 1; }, Err(_) => { n = n + 2; } }
     return n;
 }
 function each(dir: string): i32 {
     let n: i32 = 0;
-    match (getcwd()) { Ok(cwd) => { if (cwd.len() > 0) { n = n + 1; } }, Err(_) => {} }
+    match (workdir.current()) { Ok(cwd) => { if (cwd.len() > 0) { n = n + 1; } }, Err(_) => {} }
     let host: string = system.host_name();
     if (host.len() > 0) { n = n + 1; }
     let sys: string = system.uname(0);
@@ -4825,11 +4829,12 @@ function main(): i32 {
 			"runtime __fern_getcwd: produced", "runtime __fern_hostname: produced",
 			"runtime __fern_uname_field: produced", "runtime __fern_rlimit_nofile: produced",
 		}, src: `import "std/system";
+import "std/workdir";
 function main(): i32 {
     let n: i32 = 0;
     match (env("FERN_SEM_PROBE")) { Some(v) => { n = n + v.len(); }, None => { n = n + 100; } }
     if (environ().len() > 0) { n = n + 1; }
-    match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
+    match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (system.host_name().len() > 0) { n = n + 1; }
     if (system.uname(0).len() > 0) { n = n + 1; }
     if (rlimit_nofile() > 0) { n = n + 1; }

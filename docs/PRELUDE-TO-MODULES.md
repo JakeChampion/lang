@@ -377,8 +377,9 @@ exception: the entropy builtins and the clock builtins (`now_ns`,
 `sleep_ns`), the `signal_*` builtins, the local-socket builtins (`unix_listen`,
 `unix_connect`, `vsock_connect`), the `udp_*` builtins, the user and group
 builtins (`getuid`, `setuid`, `getgroups` and more), the terminal builtins
-(`isatty`, `window_size`, `termios_get`, `pty_open` and more), and the system
-builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`). A program that calls one
+(`isatty`, `window_size`, `termios_get`, `pty_open` and more), the system
+builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`), and
+the directory builtins (`getcwd`, `chdir`, `chroot`). A program that calls one
 gets E097, which names the stdlib function to call. #14400 moves the other
 effectful builtins behind modules the same way. Then `import` is the only way to reach the host.
 

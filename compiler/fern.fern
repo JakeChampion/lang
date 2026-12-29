@@ -76,6 +76,7 @@ import "std/string";
 import "std/clock";
 import "std/system";
 import "std/terminal";
+import "std/workdir";
 
 function blank_line_map(src: string): boolean[] {
   let out: boolean[] = [false];
@@ -759,7 +760,7 @@ function words_of(recs: usize): u8[] {
 }
 
 function comp_dir(): string {
-  match (getcwd()) {
+  match (workdir.current()) {
     Ok(wd) => {
       return wd;
     },
@@ -6676,7 +6677,7 @@ function abs_dir(p: string): string {
   if (mvs.is_abs(p)) {
     return p;
   }
-  match (getcwd()) {
+  match (workdir.current()) {
     Ok(cwd) => {
       if (p.len() == 0) {
         return cwd;

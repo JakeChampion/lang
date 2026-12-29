@@ -29,6 +29,7 @@ import "std/net";
 import "std/errno";
 import "std/system";
 import "std/terminal";
+import "std/workdir";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
 // its own type. For each other value it is 0.
@@ -5041,8 +5042,8 @@ function call_host_system(heap: interpheap.Heap, name: string, args: Value[]): V
     "uname_field" => v_string(system.uname(arg_i32(args, 0))),
     "cpu_count" => v_int(system.cpus()),
     "prctl_query" => v_int64(system.process_control(arg_i32(args, 0))),
-    "getcwd" => string_result_value(getcwd()),
-    "chdir" => void_result_value(chdir(arg_str(args, 0))),
+    "getcwd" => string_result_value(workdir.current()),
+    "chdir" => void_result_value(workdir.change(arg_str(args, 0))),
     "unix_listen" => opened_socket(net.listen_unix(arg_str(args, 0), arg_i32(args, 1))),
     "unix_connect" => opened_socket(net.connect_unix(arg_str(args, 0))),
     "timer_fd" => v_int(timer_fd(arg_i32(args, 0))),

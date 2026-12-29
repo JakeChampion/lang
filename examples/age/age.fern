@@ -21,6 +21,7 @@ import "std/hex";
 import "std/option";
 import "std/path";
 import "std/rand";
+import "std/workdir";
 import "./cli";
 import "./format";
 import "./keys";
@@ -1374,7 +1375,7 @@ function abs_path(name: string): string {
   if (path.is_absolute(name)) {
     return path.clean(name);
   }
-  return match (getcwd()) {
+  return match (workdir.current()) {
     Ok(dir) => path.clean(dir + "/" + name),
     Err(_) => name,
   };

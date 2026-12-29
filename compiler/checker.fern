@@ -15007,6 +15007,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "sysctl") {
     return "system.kernel_variable from \"std/system\"";
   }
+  if (name == "getcwd") {
+    return "workdir.current from \"std/workdir\"";
+  }
+  if (name == "chdir") {
+    return "workdir.change from \"std/workdir\"";
+  }
+  if (name == "chroot") {
+    return "workdir.change_root from \"std/workdir\"";
+  }
   return "";
 }
 
