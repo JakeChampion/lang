@@ -532,18 +532,9 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 		}
 		paths = append(paths, path)
 	}
-	// Each round compiles the three programs in turn, so a period of load on
-	// the machine slows each of them and not only one.
-	best := make([]time.Duration, len(paths))
-	for range 3 {
-		for i, path := range paths {
-			if took := cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, path, stdlib); best[i] == 0 || took < best[i] {
-				best[i] = took
-			}
-		}
-	}
-	short := max(best[1]-best[0], time.Millisecond)
-	long := best[2] - best[0]
-	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
+	base, short, long := growthTimes(func(i int) time.Duration {
+		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+	})
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long
 }
