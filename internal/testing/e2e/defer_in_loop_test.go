@@ -220,6 +220,28 @@ function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 13},
     return a.get();
 }
 function main(): i32 { let a: Cell[i32] = cell_new(0); return f(a); }`, 50},
+		{"array_for_in_reads_the_loop_variable", `function f(a: Cell[i32]): i32 {
+    for v in [1, 2] {
+        defer a.set(a.get() + v);
+    }
+    return a.get();
+}
+function main(): i32 {
+    let a: Cell[i32] = cell_new(0);
+    let inside: i32 = f(a);
+    return inside * 10 + a.get();
+}`, 33},
+		{"tuple_for_in_reads_the_loop_variables", `function f(a: Cell[i32]): i32 {
+    for (x, y) in [(1, 0), (0, 2)] {
+        defer a.set(a.get() + x + y);
+    }
+    return a.get();
+}
+function main(): i32 {
+    let a: Cell[i32] = cell_new(0);
+    let inside: i32 = f(a);
+    return inside * 10 + a.get();
+}`, 33},
 		{"map_for_in_per_entry", `import "core/map";
 function f(a: Cell[i32]): i32 {
     let m: Map[string, i32] = Map { "a": 1, "b": 2 };
