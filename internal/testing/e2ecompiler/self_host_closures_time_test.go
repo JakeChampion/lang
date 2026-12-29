@@ -345,6 +345,47 @@ func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
 	}
 }
 
+// The time to compile a chain of N `else if` arms must not grow with the
+// square of N. The rest of the chain is one statement of each `else` block.
+func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
+	program := func(arms int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction f(k: i32): i32 {\n  let t = 0;\n  if (k == -1) { t = 1; }")
+		for i := range arms {
+			fmt.Fprintf(&b, " else if (k == %d) { t = %s%d; }", i*3, strings.Repeat("k ^ ", 30), i)
+		}
+		b.WriteString("\n  return t;\n}\nfunction main(): i32 { return f(args().len()) % 7; }\n")
+		return b.String()
+	}
+	const arms = 500
+	short, long := compileGrowth(t, program, arms)
+	if long > 8*short {
+		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
+	}
+}
+
+// The time to compile nested literals must not multiply with each level. A
+// factor of 2 for each level takes more than 10 s at 20 levels.
+func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
+	for _, nest := range []struct{ name, open, inner, close string }{
+		{"array", "[k, ", "3", "].len()"},
+		{"struct", "B { v: ", "k", " }.v"},
+		{"index", "[1, 2, 3][(", "0", ") & 1]"},
+		{"constructor", "Some(", "3", ").unwrap_or(1)"},
+	} {
+		t.Run(nest.name, func(t *testing.T) {
+			_, long := compileGrowth(t, func(levels int) string {
+				return "import \"std/option\";\nstruct B[T] { v: T }\n@noinline\nfunction f(k: i32): i32 { return " +
+					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
+					"function main(): i32 { return f(args().len()) % 7; }\n"
+			}, 5)
+			if long > 2*time.Second {
+				t.Errorf("20 levels take %v", long)
+			}
+		})
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)

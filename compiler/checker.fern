@@ -2512,6 +2512,8 @@ const Q_HELD_OPEN_CALL: i32 = 4;
 
 const Q_LARGE: i32 = 5;
 
+const Q_VALUE: i32 = 6;
+
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
@@ -9568,6 +9570,51 @@ function array_too_large_diags(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out
   return too_large_diags(t, a.elements, a.line, a.col, s, out);
 }
 
+// nests is true when e is not a leaf: it is or it holds a call, a literal
+// with parts, an index expression or a slice.
+function nests(e: ast.Expr): boolean {
+  return match (e) {
+    ast.ExprBinary(b) => nests(b.left) || nests(b.right),
+    ast.ExprUnary(u) => nests(u.operand),
+    ast.ExprFieldAccess(fa) => nests(fa.obj),
+    ast.ExprCall(_) | ast.ExprArray(_) | ast.ExprIndex(_) | ast.ExprSlice(_) | ast.ExprStructLit(_) | ast.ExprTuple(_) => true,
+    ast.ExprNumber(_) | ast.ExprBool(_) | ast.ExprString(_) | ast.ExprIdent(_) | ast.ExprBytes(_) | ast.ExprZero(_) => false,
+    ast.ExprLambda(_) | ast.ExprMapLit(_) | ast.ExprFString(_) | ast.ExprUnknown(_) => false,
+  };
+}
+
+// nest_type is the type of e, which it keeps in the memo when e nests. The
+// check of each level of nested literals asks for the types of its parts more
+// than one time, so without the memo the time is exponential in the depth.
+// The memo holds e as the callee of a call.
+function nest_type(e: ast.Expr, line: i32, col: i32, s: Scope): typeinfo.Type {
+  if (!nests(e)) {
+    return check_expr(e, s);
+  }
+  let key = ast.ExprCall { callee: e, args: [], line: line, col: col, type_args: [], ty: "" };
+  let none = t_unknown("no destination");
+  let (known, kept, _, _) = memo_read(s, Q_VALUE, key, none);
+  if (known) {
+    return kept;
+  }
+  let t = nest_type_once(e, s);
+  memo_keep(s, Q_VALUE, key, none, t, false, false);
+  return t;
+}
+
+function nest_type_once(e: ast.Expr, s: Scope): typeinfo.Type {
+  if let ast.ExprArray(a) = e {
+    return bounded_type(check_array_expr(a, s));
+  }
+  if let ast.ExprIndex(x) = e {
+    return check_index_expr(x, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return struct_lit_type(sl, t_unknown("no destination"), s);
+  }
+  return check_expr(e, s);
+}
+
 function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
   match (e) {
     ast.ExprNumber(n) => {
@@ -9603,18 +9650,27 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return whole_open_call(bounded_type(t_tuple(elems)));
     },
     ast.ExprArray(a) => {
+      if (a.elements.any(nests)) {
+        return nest_type(e, a.line, a.col, s);
+      }
       return bounded_type(check_array_expr(a, s));
     },
     ast.ExprBytes(_) => {
       return t_array(typeinfo.t_u8());
     },
     ast.ExprIndex(x) => {
+      if (nests(x.array) || nests(x.index)) {
+        return nest_type(e, x.line, x.col, s);
+      }
       return check_index_expr(x, s);
     },
     ast.ExprSlice(sl) => {
       return check_slice_expr(sl, s);
     },
     ast.ExprStructLit(sl) => {
+      if (sl.field_values.any(nests)) {
+        return nest_type(e, sl.line, sl.col, s);
+      }
       return struct_lit_type(sl, t_unknown("no destination"), s);
     },
     ast.ExprFieldAccess(fa) => {
@@ -24139,7 +24195,7 @@ function lit_read_root(e: ast.Expr): boolean {
 // is an index of an array literal or a field of a tuple or struct literal.
 function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, ast.Expr, typeinfo.Type) {
   if let ast.ExprIndex(ix) = e {
-    if (lit_read_root(ix.array) && is_integer(check_expr(ix.index, s))) {
+    if (lit_read_root(ix.array) && is_integer(nest_type(ix.index, ix.line, ix.col, s))) {
       return (true, ix.array, t_array(want));
     }
   }
@@ -30999,7 +31055,8 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // the place of the let of each.
 // `seen` has each name that a statement of `stmts` mentions, in the order of
 // the statements, and `seen_at` has the statement of each. `leave_from[j]` is
-// the first statement at or after `j` that can leave the block.
+// the first statement at or after `j` that can leave the block. Both leave out
+// statement 0, because each query is about the statements after `idx`.
 struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], leave_from: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
@@ -35575,6 +35632,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: st
     names = lu_var_names(stmts[j], names);
     while (at.len() < names.len()) {
       at = at.append(j);
+    }
+    // The first statement of an `else` can be the full rest of a chain.
+    if (j == 0) {
+      continue;
     }
     seen = lu_all_names(stmts[j], seen);
     while (seen_at.len() < seen.len()) {
@@ -54821,9 +54882,12 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     return (false, ids);
   };
   let tp = sig.ret_type_name;
-  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s) || !lit_bound_typevar(sig, c, tp, s)) {
+  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s)) {
     return (false, ids);
   }
+  let Some(groups) = lit_bound_groups(sig, c, tp, s) else {
+    return (false, ids);
+  };
   let out = ids;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_open_call_arg(c.args[k], s)) {
@@ -54838,7 +54902,7 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     } else if (lit_func_param(sig, k, tp)) {
       out = out.append(lit_func_group(c.args[k], s));
     } else {
-      let g = lit_part_group(sig, k, tp, c.args[k], s);
+      let g = groups[k];
       if (g.len() == 0 && lit_part_call(sig, k, tp, c.args[k], s)) {
         return (false, ids);
       }
@@ -58099,16 +58163,26 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
   return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
 }
 
+// lit_bound_typevar is true when literal arguments of c bind tp, and no other
+// argument does.
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): boolean {
+  return lit_bound_groups(sig, c, tp, s).is_some();
+}
+
+// lit_bound_groups gives the lit_part_group of each argument of c when
+// lit_bound_typevar holds.
+function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): Option[i32[][]] {
   let (wn, _) = written_type_bindings(sig, c, s);
   if (util.has_str(wn, tp)) {
-    return false;
+    return None;
   }
   let found = false;
+  let groups: i32[][] = [];
   for k in 0..sig.param_type_names.len() {
     if (k >= c.args.len()) {
       break;
     }
+    groups = groups.append([]);
     // An empty array in a part binds nothing, so tp stays open for any type.
     if (empty_array_literal(c.args[k]) && sig.param_type_names[k] != tp) {
       continue;
@@ -58118,20 +58192,28 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
         continue;
       }
       if (!lit_open_arg(c.args[k], s)) {
-        return false;
+        return None;
       }
       found = true;
     } else if (lit_func_param(sig, k, tp) && lit_func_group(c.args[k], s) >= 0) {
       found = true;
-    } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
-      found = true;
-    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
-      // A part that pins no type, such as `None`, or an array whose elements
-      // do not join, leaves tp open for any type.
-      return false;
+    } else {
+      let (whole, ids) = lit_part_walk(sig, k, tp, c.args[k], s);
+      if (whole) {
+        groups = groups.with(k, ids);
+      }
+      if (whole && ids.len() > 0 || lit_walked_literal(sig, k, tp, c.args[k], whole, ids, s) || lit_part_call(sig, k, tp, c.args[k], s)) {
+        found = true;
+        continue;
+      }
+      if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
+        // A part that pins no type, such as `None`, or an array whose elements
+        // do not join, leaves tp open for any type.
+        return None;
+      }
     }
   }
-  return found;
+  return if (found) { Some(groups) } else { None };
 }
 
 // lit_part_call is true when argument e of parameter k of sig is an open
@@ -58335,15 +58417,17 @@ function lit_part_typevar(sig: FuncSig, tp: string, s: Scope): boolean {
 // `(T, i32)`. It is empty when such a part is not a literal tree, or when no
 // part reads a literal local.
 function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): i32[] {
-  let none: i32[] = [];
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return if (whole) { ids } else { [] };
+}
+
+// lit_part_walk is lit_part_ids for the argument e of parameter k of sig. It
+// is false when the parameter is tp itself.
+function lit_part_walk(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): (boolean, i32[]) {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp) {
-    return none;
+    return (false, []);
   }
-  let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
-  if (!ok) {
-    return none;
-  }
-  return ids;
+  return lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
 }
 
 // lit_part_literal is true when argument e of parameter k of sig is a tuple,
@@ -58351,6 +58435,12 @@ function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope)
 // literals only, such as the `(2, 3)` of `first((2, 3))`. It is false when
 // no part binds tp, such as the `Ok(2)` of a parameter `Result[T, U]` for U.
 function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return lit_walked_literal(sig, k, tp, e, whole, ids, s);
+}
+
+// lit_walked_literal is lit_part_literal when lit_part_walk gave whole and ids.
+function lit_walked_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, whole: boolean, ids: i32[], s: Scope): boolean {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
     return false;
   }
@@ -58363,11 +58453,11 @@ function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scop
     return false;
   }
   if (parts.len() == 0) {
-    parts = [e];
+    return whole && lit_not_wide(ids).len() == 0;
   }
   for part in parts {
-    let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
-    if (!ok || lit_not_wide(ids).len() > 0) {
+    let (ok, part_ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
+    if (!ok || lit_not_wide(part_ids).len() > 0) {
       return false;
     }
   }
