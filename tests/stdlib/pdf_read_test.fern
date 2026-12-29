@@ -671,6 +671,35 @@ function test_pages(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// The unit of each page of a file whose pages have the `UserUnit` values
+// `values`. A page with an empty value has no such key.
+function units_of(values: string[]): Result[string, test.TestOutcome] {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  let kids = "";
+  for k in 0..values.len() {
+    kids += f" {3 + k} 0 R";
+    m = m.object(3 + k, "<< /Type /Page /Parent 2 0 R" + (if (values[k] == "") { "" } else { " /UserUnit " + values[k] }) + " >>");
+  }
+  m = m.object(2, "<< /Type /Pages /Kids [" + kids + "] /Count " + values.len().to_string() + " /UserUnit 7 >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let out: string[] = [];
+  for k in 0..d.page_count() {
+    if let Some(p) = d.page(k) {
+      out = out.append(p.unit.to_string());
+    }
+  }
+  return Ok(out.join(" "));
+}
+
+// A page does not get the unit of the node above it. A value that is not
+// a number above 0 gives the unit 1.
+function test_page_unit(): Result[test.TestOutcome, test.TestOutcome] {
+  return Ok(all_of([
+    test.assert_eq(units_of(["", "2", "0.5", "72"])?, "1 2 0.5 72"),
+    test.assert_eq(units_of(["0", "-3", "/Two", "(2)", "[2]"])?, "1 1 1 1 1"),
+  ]));
+}
+
 function test_page_tree_faults(): Result[test.TestOutcome, test.TestOutcome] {
   // A node that is its own kid, a page that two nodes have, a kid that is
   // not in the file, and a count that is wrong.
@@ -1374,6 +1403,7 @@ function main(): i32 {
   r = r.it("a file with bad cross-reference data is searched", () => settled(test_repair()));
   r = r.it("the search reads object streams", () => settled(test_repair_object_streams()));
   r = r.it("pages take values from the nodes above them", () => settled(test_pages()));
+  r = r.it("the unit of a page", () => settled(test_page_unit()));
   r = r.it("a page tree with a loop and a bad count", () => settled(test_page_tree_faults()));
   r = r.it("the outline of a document", () => settled(test_outline()));
   r = r.it("named destinations of an outline", () => settled(test_named_destinations()));

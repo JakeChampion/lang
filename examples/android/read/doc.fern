@@ -257,7 +257,7 @@ pub function (own d: Reading) at_mark(m: book.Mark): Reading {
 pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
   return match (d) {
     Epub(r) => r.link_at(x as f64 / m.scale(), y as f64 / m.scale()),
-    Pdf(_) => "",
+    Pdf(r) => r.link_at(x, y),
   };
 }
 
@@ -272,7 +272,11 @@ pub function (own d: Reading) followed(href: string): (Reading, boolean) {
       return (Epub(r), false);
     },
     Pdf(r) => {
-      return (Pdf(r), false);
+      let k = pdfbook.page_of(href);
+      if (k < 0 || k >= r.count()) {
+        return (Pdf(r), false);
+      }
+      return (Pdf(r.at(k)), true);
     }
   }
 }
