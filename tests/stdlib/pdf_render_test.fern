@@ -209,6 +209,237 @@ function test_inks(): test.TestOutcome {
   ]);
 }
 
+// The dictionary of a shading of the type `kind` in the space
+// `DeviceGray`. Its function gives the parameter.
+function shading(kind: i32, keys: string): string {
+  return "<< /ShadingType " + kind.to_string() + " /ColorSpace /DeviceGray /Function << /FunctionType 2 /Domain [0 1] /N 1 >> " + keys + " >>";
+}
+
+// The pixel (x, y) of a red page after the operator `sh` paints the
+// shading `dict`.
+function shaded(dict: string, x: i32, y: i32): string {
+  return pixel_of("/Shading << /Sh1 " + dict + " >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [], x, y);
+}
+
+// A shading along a line: the colour at the middle of a pixel, the two
+// ends, a sharp change of the function, and the direction of the page.
+function test_axial_shadings(): test.TestOutcome {
+  let red = "255 0 0";
+  let line = "/Coords [4 0 12 0]";
+  let step = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [4 0 12 0] /Function << /FunctionType 3 /Domain [0 1] /Bounds [0.5] /Encode [0 1 0 1] "
+    + "/Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0] /C1 [0] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [1] /N 1 >>] >> >>";
+  return all_of([
+    test.assert_eq(shaded(shading(2, line), 4, 8), "16 16 16"),
+    test.assert_eq(shaded(shading(2, line), 11, 8), "239 239 239"),
+    // No colour continues past an end.
+    test.assert_eq(shaded(shading(2, line), 3, 8), red),
+    test.assert_eq(shaded(shading(2, line), 12, 8), red),
+    test.assert_eq(shaded(shading(2, line + " /Extend [true false]"), 2, 8), "0 0 0"),
+    test.assert_eq(shaded(shading(2, line + " /Extend [true false]"), 13, 8), red),
+    test.assert_eq(shaded(shading(2, line + " /Extend [false true]"), 2, 8), red),
+    test.assert_eq(shaded(shading(2, line + " /Extend [false true]"), 13, 8), "255 255 255"),
+    test.assert_eq(shaded(shading(2, line + " /Extend [true]"), 13, 8), red),
+    test.assert_eq(shaded(step, 7, 8), "0 0 0"),
+    test.assert_eq(shaded(step, 8, 8), "255 255 255"),
+    // The first row of the picture is the top of the page.
+    test.assert_eq(shaded(shading(2, "/Coords [0 0 0 16]"), 8, 0), "247 247 247"),
+    test.assert_eq(shaded(shading(2, "/Coords [0 0 0 16]"), 8, 15), "8 8 8"),
+    // The domain gives the inputs of the function at the two ends.
+    test.assert_eq(shaded(shading(2, "/Coords [0 0 16 0] /Domain [0.5 1]"), 0, 8), "132 132 132"),
+    test.assert_eq(shaded(shading(2, "/Coords [0 0 16 0] /Domain [0.5 0]"), 15, 8), "4 4 4"),
+  ]);
+}
+
+// A shading between two circles: circles of one size, a circle that
+// becomes a point, and a point with two circles of the shading.
+function test_radial_shadings(): test.TestOutcome {
+  let red = "255 0 0";
+  let tube = "/Coords [4 8 2 12 8 2]";
+  let point = "/Coords [4 8 4 12 8 0] /Extend [false true]";
+  let grow = "/Coords [4 8 0 12 8 4]";
+  return all_of([
+    // The colour is that of the later circle of the two.
+    test.assert_eq(shaded(shading(3, tube), 8, 7), "205 205 205"),
+    test.assert_eq(shaded(shading(3, tube), 3, 8), "46 46 46"),
+    test.assert_eq(shaded(shading(3, tube), 1, 8), red),
+    test.assert_eq(shaded(shading(3, tube), 15, 8), red),
+    test.assert_eq(shaded(shading(3, tube + " /Extend [true false]"), 1, 8), "0 0 0"),
+    test.assert_eq(shaded(shading(3, tube + " /Extend [false true]"), 15, 8), "255 255 255"),
+    test.assert_eq(shaded(shading(3, tube + " /Extend [true true]"), 8, 2), red),
+    // No circle is past the point where the radius is 0.
+    test.assert_eq(shaded(shading(3, point), 8, 8), "179 179 179"),
+    test.assert_eq(shaded(shading(3, point), 14, 8), red),
+    test.assert_eq(shaded(shading(3, "/Coords [4 8 1 12 8 4] /Extend [true true]"), 1, 8), red),
+    // The later circle is past the end, and the other circle has a colour.
+    test.assert_eq(shaded(shading(3, grow + " /Extend [true false]"), 14, 10), "243 243 243"),
+    test.assert_eq(shaded(shading(3, grow + " /Extend [true true]"), 14, 10), "255 255 255"),
+    // The ramp has a colour for each pixel of the larger scale of the
+    // matrix: 10 colours here.
+    test.assert_eq(pixel_of("/Shading << /Sh1 << /ShadingType 3 /ColorSpace /DeviceGray /Coords [8 2 0 8 2 2] /Function << /FunctionType 2 /Domain [0 1] /N 3 >> >> >>", "1 0 0 4 0 0 cm /Sh1 sh", [], 8, 5), "17 17 17"),
+    test.assert_eq(pixel_of("/Shading << /Sh1 << /ShadingType 3 /ColorSpace /DeviceGray /Coords [8 2 0 8 2 2] /Function << /FunctionType 2 /Domain [0 1] /N 3 >> >> >>", "1 0 0 4 0 0 cm /Sh1 sh", [], 9, 8), "110 110 110"),
+    // The distance between the centres is the change of the radius.
+    test.assert_eq(shaded(shading(3, "/Coords [4 8 0 12 8 8]"), 10, 8), "104 104 104"),
+    test.assert_eq(shaded(shading(3, "/Coords [4 8 0 12 8 8]"), 2, 8), red),
+  ]);
+}
+
+// A shading of a function of a point, the box and the background of a
+// shading, and a pattern with a shading.
+function test_shading_patterns(): test.TestOutcome {
+  let red = "255 0 0";
+  let sum = calculator("/Domain [0 16 0 16] /Range [0 1]", "{ add 32 div }");
+  let plane = (keys: string, x: i32, y: i32) => pixel_of("/Shading << /Sh1 << /ShadingType 1 /ColorSpace /DeviceGray /Function 5 0 R " + keys + " >> >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [sum], x, y);
+  let across = shading(2, "/Coords [0 0 16 0] /Extend [true true]");
+  let boxed = shading(2, "/Coords [0 0 16 0] /Extend [true true] /BBox [4 4 12 12] /Background [0.5]");
+  let patterns = "/Pattern << /P1 << /PatternType 2 /Shading " + boxed + " >> /P2 << /PatternType 2 /Matrix [1 0 0 1 8 0] /Shading " + across + " >> "
+    + "/P3 << /PatternType 1 /PaintType 1 /Shading " + across + " >> /P4 << /PatternType 2 /Matrix [0 0 0 0 0 0] /Shading " + across + " >> /P5 << /PatternType 2 >> "
+    + "/P6 << /PatternType 2 /Shading " + shading(2, "/Coords [4 0 12 0] /Background []") + " >> /Sh1 << /PatternType 2 /Shading " + shading(2, "/Coords [0 0 0 16] /Extend [true true]") + " >> >> "
+    + "/Shading << /Sh1 " + across + " >>";
+  let with = (content: string, x: i32, y: i32) => pixel_of(patterns, "1 0 0 rg 0 0 16 16 re f " + content, [], x, y);
+  let fill = " 2 2 12 12 re f";
+  return all_of([
+    test.assert_eq(plane("/Domain [0 16 0 16]", 3, 8), "88 88 88"),
+    // The matrix takes the inputs of the function to the page.
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 0 0]", 3, 12), "28 28 28"),
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 0 0]", 10, 12), red),
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 0 0]", 3, 5), red),
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 4 4]", 5, 10), "12 12 12"),
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 4 4]", 3, 10), red),
+    test.assert_eq(plane("/Domain [0 4 0 4] /Matrix [2 0 0 2 4 4]", 5, 12), red),
+    test.assert_eq(plane("", 0, 15), "8 8 8"),
+    test.assert_eq(plane("", 1, 15), red),
+    test.assert_eq(plane("/Matrix [0 0 0 0 0 0]", 0, 15), red),
+    // A shading paints only in its box. The background of a pattern
+    // paints the other pixels of the fill.
+    test.assert_eq(with("/Pattern cs /P1 scn" + fill, 8, 8), "135 135 135"),
+    test.assert_eq(with("/Pattern cs /P1 scn" + fill, 2, 8), "128 128 128"),
+    test.assert_eq(with("/Pattern cs /P1 scn" + fill, 0, 8), red),
+    test.assert_eq(shaded(boxed, 8, 8), "135 135 135"),
+    test.assert_eq(shaded(boxed, 2, 8), red),
+    // The space of a pattern is that of the page, not of the fill.
+    test.assert_eq(with("q 0.5 0 0 0.5 0 0 cm /Pattern cs /P2 scn 0 0 32 32 re f Q", 12, 8), "72 72 72"),
+    test.assert_eq(with("/Pattern CS /P2 SCN 8 w 0 8 m 16 8 l S", 12, 8), "72 72 72"),
+    // The name of a pattern is the last operand.
+    test.assert_eq(with("/Pattern cs 1 0 0 /P2 scn" + fill, 12, 8), "72 72 72"),
+    // A colour after a pattern, and a pattern in a saved state.
+    test.assert_eq(with("/Pattern cs /P2 scn 0 0 1 rg" + fill, 12, 8), "0 0 255"),
+    test.assert_eq(with("/Pattern cs /P2 scn q 0 0 1 rg Q" + fill, 12, 8), "72 72 72"),
+    test.assert_eq(with("q /Pattern cs /P2 scn Q" + fill, 12, 8), red),
+    // Patterns that paint nothing.
+    test.assert_eq(with("/Pattern cs /P3 scn" + fill, 8, 8), red),
+    test.assert_eq(with("/Pattern cs /P4 scn" + fill, 8, 8), red),
+    test.assert_eq(with("/Pattern cs /P5 scn" + fill, 8, 8), red),
+    test.assert_eq(with("/Pattern cs /Nope scn" + fill, 8, 8), red),
+    test.assert_eq(with("/DeviceRGB cs /P2 scn" + fill, 12, 8), red),
+    test.assert_eq(with("/Pattern cs /P2 scn /P3 scn" + fill, 12, 8), red),
+    // A background with too few numbers.
+    test.assert_eq(with("/Pattern cs /P6 scn" + fill, 2, 8), red),
+    // A colour of a stroke after a pattern.
+    test.assert_eq(with("/Pattern CS /P2 SCN 0 0 1 RG 8 w 0 8 m 16 8 l S", 12, 8), "0 0 255"),
+    // A shading and a pattern with the same name.
+    test.assert_eq(with("/Sh1 sh /Pattern cs /Sh1 scn" + fill, 12, 13), "40 40 40"),
+    test.assert_eq(with("/Pattern cs /Sh1 scn" + fill + "/Sh1 sh", 12, 13), "199 199 199"),
+  ]);
+}
+
+// Shadings that paint nothing.
+function test_bad_shadings(): test.TestOutcome {
+  let red = "255 0 0";
+  let gray = "<< /FunctionType 2 /Domain [0 1] /N 1 >>";
+  let two = "<< /FunctionType 4 /Domain [0 1 0 1] /Range [0 1] /Length 7 >>\nstream\n{ add }\nendstream";
+  let plain = (keys: string) => pixel_of("/Shading << /Sh1 << " + keys + " >> >> /ExtGState << /GS1 << /ca 0 >> >>", "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [two], 8, 8);
+  let axis = "/ShadingType 2 /Coords [0 0 16 0] ";
+  return all_of([
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function " + gray), "135 135 135"),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [" + gray + " " + gray + " " + gray + "]"), "135 135 135"),
+    // A shading of a different type, and a shading with no type.
+    test.assert_eq(plain("/ShadingType 4 /Coords [0 16 0 16 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/Coords [0 16 0 16 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 2 /Coords [0 0 0." + "0".repeat(170) + "1 0] /Extend [true true] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 2 /Coords [3 3 3 3] /Extend [true true] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 2 /Coords [0 0 16] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 3 /Coords [8 8 -1 8 8 20] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 3 /Coords [8 8 20 8 8 -1] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain("/ShadingType 3 /Coords [8 8 0 8 8] /ColorSpace /DeviceGray /Function " + gray), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceGray"), red),
+    test.assert_eq(plain(axis + "/Function " + gray), red),
+    test.assert_eq(plain(axis + "/ColorSpace [/Indexed /DeviceGray 1 <00FF>] /Function " + gray), red),
+    test.assert_eq(plain(axis + "/ColorSpace [/Separation /None /DeviceGray " + gray + "] /Function " + gray), red),
+    // A function with two inputs, and too few functions for the space.
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function 5 0 R"), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function " + gray), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [" + gray + " " + gray + "]"), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [" + gray + " " + gray + " 5 0 R]"), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceRGB /Function [<< /FunctionType 2 /Domain [0 1] /C0 [0 0 0] /C1 [1 1 1] /N 1 >> " + gray + "]"), red),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function [" + (gray + " ").repeat(32) + "]"), "135 135 135"),
+    test.assert_eq(plain(axis + "/ColorSpace /DeviceGray /Function [" + (gray + " ").repeat(33) + "]"), red),
+    test.assert_eq(plain("/ShadingType 1 /ColorSpace /DeviceGray /Function " + gray), red),
+    // A fill with the alpha 0 paints no shading.
+    test.assert_eq(pixel_of("/Shading << /Sh1 << " + axis + "/ColorSpace /DeviceGray /Function " + gray + " >> >> /ExtGState << /GS1 << /ca 0 >> >>", "1 0 0 rg 0 0 16 16 re f /GS1 gs /Sh1 sh", [], 8, 8), red),
+  ]);
+}
+
+// The pixel (8, 8) of a page of 16 by 16 units, in a document with the
+// limit `limit`.
+function pixel_with(resources: string, content: string, extra: string[], limit: i32): string {
+  let Some(p) = drawn(file_of(BOX, resources, content, extra), 1.0, limit) else {
+    return "no picture";
+  };
+  let at = 4 * (8 * p.width + 8);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+// The budget of a shading. A ramp uses the steps of its function for each
+// of its colours, and a page of 16 pixels has a ramp of 18 colours. The
+// function of these shadings has 101 steps.
+function test_shading_budget(): test.TestOutcome {
+  let long = calculator("/Domain [0 1] /Range [0 1]", "{ " + "1 add 1 sub ".repeat(25) + "}");
+  let wide = calculator("/Domain [0 1 0 1] /Range [0 1]", "{ pop " + "1 add 1 sub ".repeat(25) + "}");
+  let line = "<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 16 0] /Function 5 0 R >>";
+  let ramp = "/Shading << /Sh1 " + line + " >> /Pattern << /P1 << /PatternType 2 /Shading " + line + " >> >>";
+  let plane = "/Shading << /Sh1 << /ShadingType 1 /ColorSpace /DeviceGray /Matrix [16 0 0 16 0 0] /Function 5 0 R >> >>";
+  let (many, each) = ("/Shading <<", "");
+  for k in 0..17 {
+    many += " /S" + k.to_string() + " " + line;
+    each += "/S" + k.to_string() + " sh ";
+  }
+  let fill = " 0 0 16 16 re f ";
+  let three = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function [5 0 R 5 0 R 5 0 R] >> >>";
+  let far = "/Shading << /Sh1 << /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 100000 0] /Function 5 0 R >> >>";
+  return all_of([
+    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 3500), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh", [long], 2200), false),
+    // A scope keeps the ramp of a shading that its content names again.
+    test.assert_eq(reaches(ramp, "/Sh1 sh /Sh1 sh /Sh1 sh", [long], 3500), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 1 0 0 1 3 0 cm /Sh1 sh Q", [long], 3500), true),
+    test.assert_eq(reaches(ramp, "/Pattern cs /P1 scn" + fill + "/P1 scn" + fill + "/Pattern CS /P1 SCN", [long], 3500), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh /Pattern cs /P1 scn" + fill, [long], 3500), false),
+    // A shading of two times the length has a ramp of 34 colours.
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 4500), false),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh Q", [long], 7500), true),
+    test.assert_eq(reaches(ramp, "/Sh1 sh q 2 0 0 2 0 0 cm /Sh1 sh /Sh1 sh Q", [long], 7500), true),
+    // A scope keeps 16 shadings. The first of 17 shadings has a new ramp
+    // after the others.
+    test.assert_eq(reaches(many + " >>", each + "/S1 sh", [long], 48000), true),
+    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 48000), false),
+    test.assert_eq(reaches(many + " >>", each + "/S0 sh", [long], 51000), true),
+    // A function of a point uses its steps for each pixel of each paint.
+    test.assert_eq(reaches(plane, "/Sh1 sh", [wide], 30000), true),
+    test.assert_eq(reaches(plane, "/Sh1 sh", [wide], 24000), false),
+    test.assert_eq(reaches(plane, "/Sh1 sh /Sh1 sh", [wide], 30000), false),
+    test.assert_eq(reaches(plane, "0 12 4 4 re W n /Sh1 sh", [wide], 10000), true),
+    // A shading that needs more than the budget paints nothing.
+    test.assert_eq(pixel_with(plane, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [wide], 30000), "135 135 135"),
+    test.assert_eq(pixel_with(plane, "1 0 0 rg 0 0 16 16 re f /Sh1 sh", [wide], 24000), "255 0 0"),
+    // One function for each number uses the steps of each function.
+    test.assert_eq(reaches(three, "/Sh1 sh", [long], 9500), true),
+    test.assert_eq(reaches(three, "/Sh1 sh", [long], 5500), false),
+    // A ramp has 4096 colours at most.
+    test.assert_eq(reaches(far, "/Sh1 sh", [long], 600000), true),
+    test.assert_eq(reaches(far, "/Sh1 sh", [long], 300000), false),
+  ]);
+}
+
 // The pen of the content, and a pen with no width.
 function test_pens(): test.TestOutcome {
   let state = "/ExtGState << /Wide << /LW 6 /Type /ExtGState /Font [5 0 R 9] /CA 1.5 >> /Bad [1 2] >>";
@@ -472,6 +703,11 @@ function main(): i32 {
   r = r.it("the size of a picture", test_sizes);
   r = r.it("colour spaces", test_colours);
   r = r.it("colour spaces with inks", test_inks);
+  r = r.it("shadings along a line", test_axial_shadings);
+  r = r.it("shadings between two circles", test_radial_shadings);
+  r = r.it("patterns with a shading", test_shading_patterns);
+  r = r.it("shadings that paint nothing", test_bad_shadings);
+  r = r.it("the budget of a shading", test_shading_budget);
   r = r.it("pens", test_pens);
   r = r.it("the graphics state", test_states);
   r = r.it("the steps of a paint", test_paint_steps);

@@ -3,13 +3,15 @@
 
 Usage: scripts/bench-pdf-render [FILE...]
 
-With no FILE, the script makes four files. `words.pdf` has 20 pages with
+With no FILE, the script makes five files. `words.pdf` has 20 pages with
 50 lines of words each, in a TrueType font that reportlab embeds.
 `paths.pdf` has 5 pages with 400 shapes each: fills with an alpha, and
 strokes with dashes. `scan_flate.pdf` has one gray image of 2480 by 3508
 samples on an A4 page, with Flate data. `scan_jpeg.pdf` has the same
 image as a JPEG file, and the script makes it only with the Python
-package PIL.
+package PIL. `shades.pdf` has 4 pages of A4. Each page has a shading
+along a line, a shading between two circles in a clip, and a pattern
+with a shading as a fill and as a stroke.
 
 bench/pdf/render.fern gives the least time of 10 runs on each file. One
 run is the open of the file from its bytes and the paint of each page.
@@ -47,6 +49,7 @@ PERCENT = 100
 WORD_PAGES = 20
 SHAPE_PAGES = 5
 SCAN = (2480, 3508)
+SHADE_PAGES = 4
 
 root = Path(__file__).resolve().parent.parent
 os.chdir(root)
@@ -121,15 +124,8 @@ def scan_samples():
     return b''.join(rows)
 
 
-def one_image(path, keys, data):
-    """A file with one A4 page that paints the image with the data `data`."""
-    width, height = SCAN
-    content = b'q 595 0 0 842 0 0 cm /Im1 Do Q'
-    image = b'<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace /DeviceGray %s /Length %d >>\nstream\n' % (
-        width, height, keys, len(data))
-    objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-               b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>',
-               b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream', image + data + b'\nendstream']
+def written(path, objects):
+    """Write a file with the objects `objects`, from object 1."""
     out = bytearray(b'%PDF-1.4\n')
     offsets = []
     for number, body in enumerate(objects, 1):
@@ -143,16 +139,48 @@ def one_image(path, keys, data):
     path.write_bytes(bytes(out))
 
 
+def one_image(path, keys, data):
+    """A file with one A4 page that paints the image with the data `data`."""
+    width, height = SCAN
+    content = b'q 595 0 0 842 0 0 cm /Im1 Do Q'
+    image = b'<< /Type /XObject /Subtype /Image /Width %d /Height %d /BitsPerComponent 8 /ColorSpace /DeviceGray %s /Length %d >>\nstream\n' % (
+        width, height, keys, len(data))
+    written(path, [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+                   b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /XObject << /Im1 5 0 R >> >> >>',
+                   b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream', image + data + b'\nendstream'])
+
+
+def shades(path):
+    """A file with pages of shadings. The catalog is object 1, and each
+    page has two objects after the object of the pages."""
+    colours = b'<< /FunctionType 2 /Domain [0 1] /C0 [1 0.5 0.25] /C1 [0.25 0.5 1] /N 1 >>'
+    kids = b' '.join(b'%d 0 R' % (3 + 2 * k) for k in range(SHADE_PAGES))
+    objects = [b'<< /Type /Catalog /Pages 2 0 R >>', b'<< /Type /Pages /Kids [%s] /Count %d >>' % (kids, SHADE_PAGES)]
+    for k in range(SHADE_PAGES):
+        line = b'<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 %d 595 %d] /Extend [true true] /Function %s >>' % (
+            100 * k, 842 - 100 * k, colours)
+        circles = b'<< /ShadingType 3 /ColorSpace /DeviceRGB /Coords [%d 420 20 300 420 260] /Extend [true true] /Function %s >>' % (
+            250 + 20 * k, colours)
+        resources = b'/Shading << /Sh1 %s /Sh2 %s >> /Pattern << /P1 << /PatternType 2 /Shading %s >> >>' % (line, circles, circles)
+        content = (b'/Sh1 sh q 60 180 475 480 re W n /Sh2 sh Q /Pattern cs /P1 scn 40 700 515 100 re f '
+                   b'/Pattern CS /P1 SCN 12 w 40 60 m 555 %d l S' % (120 + 10 * k))
+        objects.append(b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents %d 0 R /Resources << %s >> >>' % (
+            4 + 2 * k, resources))
+        objects.append(b'<< /Length %d >>\nstream\n' % len(content) + content + b'\nendstream')
+    written(path, objects)
+
+
 def made(tmp):
     """The paths of the files that the script makes."""
-    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'scan_flate.pdf']
+    paths = [tmp / 'words.pdf', tmp / 'paths.pdf', tmp / 'shades.pdf', tmp / 'scan_flate.pdf']
     try:
         words(paths[0])
         shapes(paths[1])
     except ImportError:
         sys.exit('bench-pdf-render: the files need the Python package reportlab')
+    shades(paths[2])
     samples = scan_samples()
-    one_image(paths[2], b'/Filter /FlateDecode', zlib.compress(samples, 6))
+    one_image(paths[3], b'/Filter /FlateDecode', zlib.compress(samples, 6))
     try:
         from PIL import Image
     except ImportError:
@@ -160,7 +188,7 @@ def made(tmp):
     data = io.BytesIO()
     Image.frombytes('L', SCAN, samples).save(data, 'JPEG', quality=80)
     paths.append(tmp / 'scan_jpeg.pdf')
-    one_image(paths[3], b'/Filter /DCTDecode', data.getvalue())
+    one_image(paths[4], b'/Filter /DCTDecode', data.getvalue())
     return paths
 
 

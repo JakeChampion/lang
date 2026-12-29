@@ -14,7 +14,9 @@ The module follows the content from its start to its end. A paint operation chan
 
 An *image* is a rectangle of samples that the content paints in the unit square of the user space. The module reads the samples of an image XObject and of an inline image. It reads samples with no image filter, and the samples of a JPEG file.
 
-This module paints paths, text and images. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font, and it does not paint shadings or patterns: #21520 has those parts.
+A *shading* gives a colour to each point of the page. The operator `sh` paints a shading, and a *pattern* with a shading is the colour of a fill, of a stroke or of text.
+
+This module paints paths, text, images and shadings. It paints the text of a font whose program has TrueType outlines or CFF outlines. It does not paint the text of each other font. It does not paint a pattern of tiles or a shading that is a mesh: #21520 has those parts.
 
 ## Contracts
 
@@ -25,7 +27,15 @@ This module paints paths, text and images. It paints the text of a font whose pr
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
 - A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours.
 - A `Separation` space with the ink `None` paints nothing.
-- A fill or a stroke with a colour of a `Pattern` space paints nothing. A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
+- A colour of a `Pattern` space names a pattern. A pattern with a shading paints the shading in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
+- A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
+- `sh` paints a shading on each pixel of the clip, with the alpha of the fill. The module paints the shadings of the types 1, 2 and 3: a function of a point, a line, and two circles. A shading of each other type paints nothing.
+- The colour space of a shading is one of the spaces that the module reads for a colour, but not an `Indexed` space. Its `Function` entry is one function, or an array of 32 functions at most with one output each. A shading with other functions paints nothing.
+- A pixel has the colour of a shading at its middle. For a shading of type 2 or 3, the module first calculates the colours of a *ramp*. The ramp has one colour for each pixel of the length of the shading and two more, and 4096 colours at most. A pixel then has a colour between the two colours of the ramp that are nearest to it. The length of a shading of type 3 is the distance between its centres plus the change of its radius.
+- A point of a shading of type 3 can be on two circles of the shading. The colour is that of the later circle that has a colour. A circle has no colour when its radius is below 0, or when it is past an end that does not continue.
+- A shading paints only in its `BBox`. The `Background` of the shading of a pattern paints the other pixels of the fill or the stroke. It also paints the pixels where the shading has no colour. `sh` does not paint the background.
+- The matrix of a pattern takes the space of the pattern to the space at the start of the page. In a form, it is the space at the start of the form. The module does not read the `ExtGState` entry of a pattern and the `AntiAlias` entry of a shading.
+- A shading paints nothing when its line has its two points at the same place, or when a radius is below 0. A shading with a matrix that has no inverse also paints nothing.
 - A pen with the width 0 paints a line that is one pixel wide.
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
@@ -54,6 +64,8 @@ This module paints paths, text and images. It paints the text of a font whose pr
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `CCITTFaxDecode`, `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
 - An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
+- The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading uses 1 for each 16 pixels of its mask, or 4 with a `BBox`. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
+- A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
@@ -130,6 +142,8 @@ import "std/vector";
 <<text>>
 
 <<images>>
+
+<<shadings>>
 
 <<content>>
 
@@ -369,7 +383,7 @@ const NO_INK: i32 = 8;
 
 // A colour space. `base` and `table` are for the kind `INDEXED`: the kind
 // of the space of the table, and the numbers of its colours as bytes. A
-// space of the kind `TINT` has its tint function in `tint`, and `base` is
+// space of the kind `TINT` has its tint function in `tint`. Its `base` is
 // the kind of the space of the outputs of that function.
 struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[] }
 
@@ -636,6 +650,10 @@ struct Graphics {
   stroke: Color,
   fill_space: Space,
   stroke_space: Space,
+  // The shading of a pattern that is the colour of a fill or of a stroke:
+  // no item, or one item.
+  fill_shade: Shade[],
+  stroke_shade: Shade[],
   fill_alpha: i32,
   stroke_alpha: i32,
   pen: vector.Pen,
@@ -1281,16 +1299,32 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 
 ```fern
 <<paints>>=
-// The parts of the resources that the content names.
-struct Scope { resources: pdf.Object, objects: pdf.Object, spaces: pdf.Object, states: pdf.Object, fonts: pdf.Object }
+// The parts of the resources that the content names. `base` is the
+// matrix at the start of the content, which takes the space of a pattern
+// to pixels. `kept` has the shadings that the content named.
+struct Scope {
+  resources: pdf.Object,
+  objects: pdf.Object,
+  spaces: pdf.Object,
+  states: pdf.Object,
+  fonts: pdf.Object,
+  patterns: pdf.Object,
+  shadings: pdf.Object,
+  base: vector.Matrix,
+  kept: Kept[],
+}
 
-// The scope of the resources `resources`, and the cost of the read.
-function scope_of(d: read.Document, resources: pdf.Object): (Scope, i64) {
+// The scope of the resources `resources` for content that starts with the
+// matrix `base`, and the cost of the read.
+function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix): (Scope, i64) {
   let (objects, first) = d.get_with_cost(resources, "XObject");
   let (spaces, second) = d.get_with_cost(resources, "ColorSpace");
   let (states, third) = d.get_with_cost(resources, "ExtGState");
   let (fonts, fourth) = d.get_with_cost(resources, "Font");
-  return (Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts }, first + second + third + fourth);
+  let (patterns, fifth) = d.get_with_cost(resources, "Pattern");
+  let (shadings, sixth) = d.get_with_cost(resources, "Shading");
+  let scope = Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts, patterns: patterns, shadings: shadings, base: base, kept: [] };
+  return (scope, first + second + third + fourth + fifth + sixth);
 }
 
 // The state of the module while it paints the content of one page.
@@ -1344,23 +1378,31 @@ function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
 
 // `r` after a fill of `path` with the rule `rule`.
 function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
-  if (r.g.fill.none || r.g.fill_alpha == 0) {
+  if (r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_shade.len() == 0) {
     return r;
   }
   let m = vector.fill(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h));
   let (c, alpha) = (r.g.fill, r.g.fill_alpha);
+  if (r.g.fill_shade.len() > 0) {
+    let s = r.g.fill_shade[0];
+    return r.shaded(m, s, alpha);
+  }
   return r.paint(m, c, alpha);
 }
 
 // `r` after a stroke of `path`.
 function (own r: Run) stroked(path: vector.Path): Run {
-  if (r.g.stroke.none || r.g.stroke_alpha == 0) {
+  if (r.g.stroke_alpha == 0 || r.g.stroke.none && r.g.stroke_shade.len() == 0) {
     return r;
   }
   let most = if (r.budget / EDGE < vector.MAX_EDGES as i64) { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
   let (m, made) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most);
   let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
   let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 };
+  if (spent.g.stroke_shade.len() > 0) {
+    let s = spent.g.stroke_shade[0];
+    return spent.shaded(m, s, alpha);
+  }
   return spent.paint(m, c, alpha);
 }
 
@@ -2625,6 +2667,566 @@ function (own r: Run) with_image(d: read.Document, number: i32, dict: pdf.Object
 }
 ```
 
+### Shadings
+
+A *shading* gives a colour to each point of a plane. The module paints three types. A shading of type 1 has a function of the two coordinates of a point. A shading of type 2 changes its colour along a line between two points. A shading of type 3 changes its colour between two circles.
+
+For the types 2 and 3, the module makes a *ramp* before the paint: the colours for some values of the parameter, at equal steps. A pixel then has a colour between the two colours of the ramp that are nearest to its parameter. The ramp has one colour for each pixel of the length of the shading and two more, and `RAMP` colours at most. For type 1, the module calculates the function for each pixel.
+
+The parameter of an axial shading is a linear function of the pixel, and the module keeps the three numbers of that function. A point of a radial shading is on a circle of the shading for two values of the parameter at most. The colour is that of the larger value that the shading has.
+
+The content of a page can name one shading many times. A scope keeps the last `KEPT` shadings that its content named, each with its ramp. The module makes a ramp again only for a different count of colours.
+
+```fern
+<<shadings>>=
+// The most colours of a ramp.
+const RAMP: i32 = 4096;
+
+// The most shadings that a scope keeps.
+const KEPT: i32 = 16;
+
+// The parameter of a point that a shading does not paint.
+const NOWHERE: f64 = -1.0;
+
+// The types of shading: a function of a point, a line, and two circles.
+const PLANE: i32 = 1;
+
+const AXIAL: i32 = 2;
+
+const RADIAL: i32 = 3;
+
+// The parts of a shading that are the same for each matrix of the
+// content.
+struct Source {
+  kind: i32,
+  // For a plane, the least and the largest input of the two inputs. For
+  // a line, the coordinates of its two points. For two circles, the
+  // centre and the radius of each circle.
+  numbers: f64[],
+  // The matrix of a plane, and the matrix of a pattern.
+  inner: vector.Matrix,
+  outer: vector.Matrix,
+  // Whether the colour of each end continues past that end.
+  before: boolean,
+  after: boolean,
+  // No number, or the four numbers of the box of the shading.
+  box: f64[],
+  space: Space,
+  functions: func.Function[],
+  // The colour where the shading has no colour.
+  ground: Color,
+  // The inputs of the functions at the two ends.
+  from: f64,
+  to: f64,
+  // The steps of the functions for one colour.
+  work: i64,
+}
+
+// A shading that the content named `name`, and its last ramp. `pattern`
+// is true for the name of a pattern.
+struct Kept { pattern: boolean, name: string, source: Source, ramp: u8[] }
+
+// A shading for a paint. The parts with no comment are those of its
+// source.
+struct Shade {
+  kind: i32,
+  // The matrix from the space of the shading to pixels.
+  to: vector.Matrix,
+  // The matrix from a pixel to the space of the numbers of a plane or of
+  // two circles.
+  back: vector.Matrix,
+  // The numbers of the source. But a line has the parameter at the pixel
+  // (0, 0), then its change for one pixel across and for one pixel down.
+  numbers: f64[],
+  before: boolean,
+  after: boolean,
+  // 3 bytes for each colour of a line or of two circles, and the index
+  // of the last colour. The ramp has that colour two times.
+  ramp: u8[],
+  last: f64,
+  functions: func.Function[],
+  space: Space,
+  box: f64[],
+  ground: Color,
+  work: i64,
+}
+
+// The numbers of a colour from the functions `fs` for the inputs `x`.
+function values_of(fs: [func.Function], x: [f64]): f64[] {
+  if (fs.len() == 1) {
+    return fs[0].eval(x);
+  }
+  let out: f64[] = [];
+  for f in fs {
+    out = out.append(f.eval(x)[0]);
+  }
+  return out;
+}
+
+// The steps of one colour from the functions `fs`.
+function steps_of(fs: [func.Function]): i64 {
+  let steps = 0i64;
+  for f in fs {
+    steps += f.steps();
+  }
+  return steps;
+}
+
+// The functions of the object `o`, which is one function or an array of
+// functions with one output each. Each function has `inputs` inputs, and
+// the functions give `outputs` numbers or more. Also the budget that
+// stays. The result is empty for other functions.
+function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32, budget: i64): (func.Function[], i64) {
+  let none: func.Function[] = [];
+  let (value, cost) = d.resolved_with_cost(o);
+  let items = [o];
+  if let pdf.List(list) = value {
+    items = list;
+  }
+  let left = budget - cost - items.len() as i64;
+  if (items.len() > func.MAX_OUTPUTS) {
+    return (none, left);
+  }
+  let out: func.Function[] = [];
+  let count = 0;
+  for item in items {
+    let (found, after) = func.function_of(d, item, left);
+    left = after;
+    let Some(f) = found else {
+      return (none, left);
+    };
+    if (f.inputs != inputs) {
+      return (none, left);
+    }
+    count += if (items.len() == 1) { f.outputs } else { 1 };
+    out = out.append(f);
+  }
+  return (if (count >= outputs) { out } else { none }, left);
+}
+
+// The two flags of the `Extend` array `o`, and the cost of the read.
+function flags_of(d: read.Document, o: pdf.Object): (boolean, boolean, i64) {
+  let (value, cost) = d.resolved_with_cost(o);
+  let flags = [false, false];
+  if let pdf.List(items) = value {
+    for k in 0..items.len().min(2) {
+      let (item, more) = d.resolved_within(items[k], cost);
+      cost += more;
+      if let pdf.Bool(b) = item {
+        flags = flags.with(k, b);
+      }
+    }
+  }
+  return (flags[0], flags[1], cost);
+}
+
+// The numbers of a shading of the type `kind` for the numbers `c` of its
+// dictionary. The result is empty for a shading that paints nothing.
+function numbers_for(kind: i32, c: f64[]): f64[] {
+  if (kind == PLANE) {
+    return if (c.len() == 4) { c } else { [0.0, 1.0, 0.0, 1.0] };
+  }
+  if (kind == AXIAL) {
+    return if (c.len() == 4) { c } else { [] };
+  }
+  return if (c.len() == 6 && c[2] >= 0.0 && c[5] >= 0.0) { c } else { [] };
+}
+
+// The colours of a shading: its space, its functions, its background and
+// the inputs of the functions at the two ends.
+struct Dye { space: Space, functions: func.Function[], ground: Color, from: f64, to: f64 }
+
+// The colours of a shading of the type `kind` from its dictionary `o`,
+// and the cost of the read. `pattern` is true for the shading of a
+// pattern, which can have a background. `budget` is the most that the
+// read can use. The result is empty for colours that the module does not
+// read.
+function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: boolean, budget: i64): (Dye[], i64) {
+  let (s, first) = space_in(d, read.get(o, "ColorSpace"), 0);
+  let need = parts_of(s);
+  if (need == 0 || s.kind == INDEXED) {
+    return ([], first);
+  }
+  let (fs, left) = functions_of(d, read.get(o, "Function"), if (kind == PLANE) { 2 } else { 1 }, need, budget - first);
+  if (fs.len() == 0) {
+    return ([], budget - left);
+  }
+  let (back, second) = numbers_of(d, read.get(o, "Background"));
+  let (ends, third) = numbers_of(d, read.get(o, "Domain"));
+  let ground = if (pattern && back.len() >= need) { color_in(s, back) } else { Color { r: 0, g: 0, b: 0, none: true } };
+  let (from, to) = if (ends.len() == 2) { (ends[0], ends[1]) } else { (0.0, 1.0) };
+  return ([Dye { space: s, functions: fs, ground: ground, from: from, to: to }], budget - left + second + third);
+}
+
+// The source of the shading of the dictionary `o`, and the cost of the
+// read. `outer` is the matrix of its pattern. `pattern` and `budget` are
+// as in `dye_in`. The result is empty for a shading that the module does
+// not paint.
+function source_in(d: read.Document, o: pdf.Object, pattern: boolean, outer: vector.Matrix, budget: i64): (Source[], i64) {
+  let (number, first) = d.get_with_cost(o, "ShadingType");
+  let kind = read.int_of(number, 0);
+  if (kind < PLANE || kind > RADIAL) {
+    return ([], first);
+  }
+  let (c, second) = numbers_of(d, read.get(o, if (kind == PLANE) { "Domain" } else { "Coords" }));
+  let (six, third) = numbers_of(d, read.get(o, "Matrix"));
+  let (flag_before, flag_after, fourth) = flags_of(d, read.get(o, "Extend"));
+  let (box, fifth) = numbers_of(d, read.get(o, "BBox"));
+  let cost = first + second + third + fourth + fifth;
+  let numbers = numbers_for(kind, c);
+  if (numbers.len() == 0) {
+    return ([], cost);
+  }
+  let (dyes, sixth) = dye_in(d, o, kind, pattern, budget - cost);
+  if (dyes.len() == 0) {
+    return ([], cost + sixth);
+  }
+  let Dye { space, functions, ground, from, to } = dyes[0];
+  let source = Source {
+    kind: kind,
+    numbers: numbers,
+    inner: matrix_of(six),
+    outer: outer,
+    before: flag_before,
+    after: flag_after,
+    box: if (box.len() == 4) { box } else { [] },
+    space: space,
+    functions: functions,
+    ground: ground,
+    from: from,
+    to: to,
+    work: steps_of(functions),
+  };
+  return ([source], cost + sixth);
+}
+
+// The source of the pattern `name` of the patterns `patterns`, and the
+// cost of the read. The result is empty for a pattern with no shading
+// that the module paints.
+function pattern_source(d: read.Document, patterns: pdf.Object, name: string, budget: i64): (Source[], i64) {
+  let (dict, first) = d.get_with_cost(patterns, name);
+  let (number, second) = d.get_with_cost(dict, "PatternType");
+  let cost = first + second + read.entry_count(patterns);
+  if (read.int_of(number, 0) != 2) {
+    return ([], cost);
+  }
+  let (six, third) = numbers_of(d, read.get(dict, "Matrix"));
+  let (shading, fourth) = d.get_with_cost(dict, "Shading");
+  let (found, fifth) = source_in(d, shading, true, matrix_of(six), budget - cost - third - fourth);
+  return (found, cost + third + fourth + fifth);
+}
+
+// The count of the colours of the ramp of `s`, when `to` takes the space
+// of the shading to pixels. A plane has no ramp.
+function colours_for(s: Source, to: vector.Matrix): i32 {
+  if (s.kind == PLANE) {
+    return 0;
+  }
+  let c = s.numbers;
+  let (dx, dy) = if (s.kind == AXIAL) { (c[2] - c[0], c[3] - c[1]) } else { (c[3] - c[0], c[4] - c[1]) };
+  let (px, py) = (to.a * dx + to.c * dy, to.b * dx + to.d * dy);
+  let (across, down) = (to.a * to.a + to.b * to.b, to.c * to.c + to.d * to.d);
+  let wide = if (s.kind == AXIAL) { 0.0 } else { (c[5] - c[2]).abs() * (if (across > down) { across } else { down }).sqrt() };
+  let length = (px * px + py * py).sqrt() + wide;
+  if (!(length + 2.0 < RAMP as f64)) {
+    return RAMP;
+  }
+  return length as i32 + 2;
+}
+
+// The ramp of `n` colours of the source `s`. The ramp has its last colour
+// two times, thus each colour has a colour after it.
+function ramp_of(s: Source, n: i32): u8[] {
+  let out = __alloc_u8(3 * n + 3);
+  let last = (n - 1) as f64;
+  for i in 0..n + 1 {
+    let c = color_in(s.space, values_of(s.functions, [s.from + (s.to - s.from) * (i.min(n - 1) as f64) / last]));
+    out = out.with(3 * i, c.r as u8).with(3 * i + 1, c.g as u8).with(3 * i + 2, c.b as u8);
+  }
+  return out;
+}
+
+// The numbers of a line for the coordinates `c` of its two points, when
+// `back` takes a pixel to the space of the points. The result is empty
+// for two points at the same place.
+function line_of(c: f64[], back: vector.Matrix): f64[] {
+  let (dx, dy) = (c[2] - c[0], c[3] - c[1]);
+  let length = dx * dx + dy * dy;
+  if (!(length > 0.0)) {
+    return [];
+  }
+  let at = ((back.e - c[0]) * dx + (back.f - c[1]) * dy) / length;
+  return [at, (back.a * dx + back.b * dy) / length, (back.c * dx + back.d * dy) / length];
+}
+
+// The shading of the source `s` with the ramp `ramp`, when `to` takes
+// the space of the shading to pixels. The result is empty for a matrix
+// with no inverse, and for a line with its two points at the same place.
+function placed(s: Source, to: vector.Matrix, ramp: u8[]): Shade[] {
+  let whole = if (s.kind == PLANE) { s.inner.then(to) } else { to };
+  let Some(back) = whole.inverse() else {
+    return [];
+  };
+  let numbers = if (s.kind == AXIAL) { line_of(s.numbers, back) } else { s.numbers };
+  if (numbers.len() == 0) {
+    return [];
+  }
+  let shade = Shade {
+    kind: s.kind,
+    to: to,
+    back: back,
+    numbers: numbers,
+    before: s.before,
+    after: s.after,
+    ramp: ramp,
+    last: (ramp.len() / 3 - 2) as f64,
+    functions: s.functions,
+    space: s.space,
+    box: s.box,
+    ground: s.ground,
+    work: if (s.kind == PLANE) { s.work } else { 0i64 },
+  };
+  return [shade];
+}
+
+// The parameter `t`, or the parameter of the end that continues to `t`.
+// The result is `NOWHERE` when the shading has no colour at `t`.
+@inline
+function (s: Shade) ended(t: f64): f64 {
+  if (t < 0.0) {
+    return if (s.before) { 0.0 } else { NOWHERE };
+  }
+  if (t > 1.0) {
+    return if (s.after) { 1.0 } else { NOWHERE };
+  }
+  return t;
+}
+
+// The parameter for the circle of `s` at the parameter `t`, which has
+// no colour when its radius is below 0.
+function (s: Shade) circled(t: f64): f64 {
+  if (s.numbers[2] + t * (s.numbers[5] - s.numbers[2]) < 0.0) {
+    return NOWHERE;
+  }
+  return s.ended(t);
+}
+
+// The parameter of the point (u, v) between the two circles of `s`.
+function (s: Shade) around(u: f64, v: f64): f64 {
+  let c = s.numbers;
+  let (dx, dy, dr) = (c[3] - c[0], c[4] - c[1], c[5] - c[2]);
+  let (px, py) = (u - c[0], v - c[1]);
+  // The point is on the circle of `t` when a * t * t - 2 * b * t + k is 0.
+  let a = dx * dx + dy * dy - dr * dr;
+  let b = px * dx + py * dy + c[2] * dr;
+  let k = px * px + py * py - c[2] * c[2];
+  if (a == 0.0) {
+    return if (b == 0.0) { NOWHERE } else { s.circled(k / (2.0 * b)) };
+  }
+  let under = b * b - a * k;
+  if (!(under >= 0.0)) {
+    return NOWHERE;
+  }
+  let root = under.sqrt();
+  let (first, second) = ((b + root) / a, (b - root) / a);
+  let large = s.circled(if (first > second) { first } else { second });
+  return if (large >= 0.0) { large } else { s.circled(if (first > second) { second } else { first }) };
+}
+
+// The colour of the ramp of `s` for the parameter `t`: a colour between
+// the two colours of the ramp that are nearest to `t`.
+@inline
+function (s: Shade) ramped(t: f64): Color {
+  if (!(t >= 0.0)) {
+    return s.ground;
+  }
+  let place = (t * s.last * 256.0) as i32;
+  let i = 3 * (place >> 8);
+  let more = place & 255;
+  let less = 256 - more;
+  return Color {
+    r: s.ramp[i] as i32 * less + s.ramp[i + 3] as i32 * more + 128 >> 8,
+    g: s.ramp[i + 1] as i32 * less + s.ramp[i + 4] as i32 * more + 128 >> 8,
+    b: s.ramp[i + 2] as i32 * less + s.ramp[i + 5] as i32 * more + 128 >> 8,
+    none: false,
+  };
+}
+
+// The colour of `s` at the middle of the pixel (x, y).
+function (s: Shade) color_at(x: i32, y: i32): Color {
+  let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+  if (s.kind == AXIAL) {
+    return s.ramped(s.ended(s.numbers[0] + s.numbers[1] * px + s.numbers[2] * py));
+  }
+  let (u, v) = s.back.apply(px, py);
+  if (s.kind == RADIAL) {
+    return s.ramped(s.around(u, v));
+  }
+  let n = s.numbers;
+  if (!(u >= n[0] && u <= n[1] && v >= n[2] && v <= n[3])) {
+    return s.ground;
+  }
+  return color_in(s.space, values_of(s.functions, [u, v]));
+}
+
+// `out` with the shading `s` over the pixels of the mask `m`, which is
+// in the rectangle of `clip`. The picture has `w` pixels in a row.
+function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+  for row in 0..m.height {
+    let y = m.top + row;
+    for col in 0..m.width {
+      let cover = m.coverage[row * m.width + col] as i32;
+      if (cover != 0) {
+        let c = s.color_at(m.left + col, y);
+        if (!c.none) {
+          out = sampled(out, w, m.left + col, y, c, 255, cover, clip, alpha);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// The mask `m` with only its part in the mask `box`, or with only its
+// part outside `box` when `inside` is false.
+function boxed(m: vector.Mask, box: vector.Mask, inside: boolean): vector.Mask {
+  let out = __alloc_u8(m.width * m.height);
+  for row in 0..m.height {
+    let y = m.top + row - box.top;
+    for col in 0..m.width {
+      let x = m.left + col - box.left;
+      let in_box = if (x >= 0 && x < box.width && y >= 0 && y < box.height) { box.coverage[y * box.width + x] as i32 } else { 0 };
+      let part = if (inside) { in_box } else { 255 - in_box };
+      out = out.with(row * m.width + col, ((m.coverage[row * m.width + col] as i32 * part + 127) / 255) as u8);
+    }
+  }
+  return vector.Mask { left: m.left, top: m.top, width: m.width, height: m.height, coverage: out };
+}
+
+// `out` with the shading `s` over the pixels of the mask `m`. The
+// shading paints only in its box, and its background paints the other
+// pixels of the mask.
+function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Shade, alpha: i32): u8[] {
+  if (s.box.len() == 0) {
+    return shaded_pixels(out, w, m, clip, s, alpha);
+  }
+  let b = s.box;
+  let path = vector.path().rect(b[0], b[1], b[2] - b[0], b[3] - b[1]).transformed(s.to);
+  let box = vector.fill(path, vector.NonZero, vector.Region { left: m.left, top: m.top, width: m.width, height: m.height });
+  if (!s.ground.none) {
+    out = painted(out, w, boxed(m, box, false), clip, s.ground, alpha);
+  }
+  return shaded_pixels(out, w, boxed(m, box, true), clip, s, alpha);
+}
+
+// `r` after a paint of the shading `s` over the mask `m` with the alpha
+// `alpha`. A shading that needs more than the budget paints nothing.
+function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
+  let area = m.width as i64 * (m.height as i64);
+  let cost = cost_of(m) * (if (s.box.len() == 0) { 1i64 } else { 4i64 }) + s.work * area;
+  if (cost > r.budget) {
+    return Run { ...r, budget: r.budget - cost };
+  }
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let next = shaded_in_box(out, w, m, g.clip, s, alpha);
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+}
+
+// The index in `kept` of the shading that the content named `name`, or
+// -1.
+function kept_at(kept: [Kept], pattern: boolean, name: string): i32 {
+  for k in 0..kept.len() {
+    if (kept[k].pattern == pattern && kept[k].name == name) {
+      return k;
+    }
+  }
+  return -1;
+}
+
+// `kept` with the shading `k` at the index `at`. An index of -1 adds the
+// shading, and the oldest shading goes when `kept` is full.
+function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
+  if (at >= 0) {
+    return kept.with(at, k);
+  }
+  if (kept.len() < KEPT) {
+    return kept.append(k);
+  }
+  let out: Kept[] = [];
+  return out.concat(kept[1:kept.len()]).append(k);
+}
+
+// The source of the shading that the content of `r` names `name`. Also
+// its index in the shadings that the scope keeps, or -1, and the cost.
+function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (Source[], i32, i64) {
+  let at = kept_at(r.scope.kept, pattern, name);
+  if (at >= 0) {
+    return ([r.scope.kept[at].source], at, 1i64);
+  }
+  if (pattern) {
+    let (found, cost) = pattern_source(d, r.scope.patterns, name, r.budget);
+    return (found, -1, cost);
+  }
+  let (dict, first) = d.get_with_cost(r.scope.shadings, name);
+  let cost = first + read.entry_count(r.scope.shadings);
+  let (found, second) = source_in(d, dict, false, vector.identity(), r.budget - cost);
+  return (found, -1, cost + second);
+}
+
+// `r` and the shading that its content names `name`, for a paint with
+// the matrix of `r`. A pattern has its own matrix from the start of the
+// content. The result has no shading when the module does not paint the
+// shading, or when its ramp needs more than the budget.
+function (own r: Run) with_shade(d: read.Document, pattern: boolean, name: string): (Run, Shade[]) {
+  let (sources, at, cost) = r.source_of(d, pattern, name);
+  let spent = Run { ...r, budget: r.budget - cost };
+  if (sources.len() == 0 || spent.budget < 0i64) {
+    return (spent, []);
+  }
+  let s = sources[0];
+  let to = if (pattern) { s.outer.then(spent.scope.base) } else { spent.g.matrix };
+  let n = colours_for(s, to);
+  let old: u8[] = if (at >= 0) { spent.scope.kept[at].ramp } else { [] };
+  let fresh = s.kind != PLANE && old.len() != 3 * n + 3;
+  let work = if (fresh) { s.work * (n as i64) } else { 0i64 };
+  if (work > spent.budget) {
+    return (Run { ...spent, budget: spent.budget - work }, []);
+  }
+  let ramp = if (fresh) { ramp_of(s, n) } else { old };
+  let kept = keeping(spent.scope.kept, at, Kept { pattern: pattern, name: name, source: s, ramp: ramp });
+  let scope = Scope { ...spent.scope, kept: kept };
+  return (Run { ...spent, scope: scope, budget: spent.budget - work }, placed(s, to, ramp));
+}
+
+// `r` after the operator `sh` paints the shading that the content names
+// `name`. The shading paints each pixel of the clip.
+function (own r: Run) with_shading(d: read.Document, name: string): Run {
+  let (spent, found) = r.with_shade(d, false, name);
+  if (found.len() == 0) {
+    return spent;
+  }
+  let within = region_of(spent.g.clip, spent.w, spent.h);
+  let all = vector.path().rect(within.left as f64, within.top as f64, within.width as f64, within.height as f64);
+  let alpha = spent.g.fill_alpha;
+  return spent.shaded(vector.fill(all, vector.NonZero, within), found[0], alpha);
+}
+
+// `r` with the pattern that the content names `name` as the colour of a
+// fill, or of a stroke when `stroke` is true. A pattern with a shading
+// paints the shading. Each other pattern paints nothing.
+function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string): Run {
+  let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
+  let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
+  let plain = Run { ...r, g: g };
+  if (s.kind != PATTERN) {
+    return plain;
+  }
+  let (spent, found) = plain.with_shade(d, true, name);
+  let next = if (stroke) { Graphics { ...spent.g, stroke_shade: found } } else { Graphics { ...spent.g, fill_shade: found } };
+  return Run { ...spent, g: next };
+}
+```
+
 ### Content
 
 `interpreted` reads the operations of a content stream. The first byte of an operator tells which part of the module has the operator, and each part then looks at the full name.
@@ -2661,9 +3263,9 @@ function numbers(op: read.Operation): (f64[], boolean) {
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
 function (g: Graphics) colored(stroke: boolean, s: Space, c: Color): Graphics {
   if (stroke) {
-    return Graphics { ...g, stroke_space: s, stroke: c };
+    return Graphics { ...g, stroke_space: s, stroke: c, stroke_shade: [] };
   }
-  return Graphics { ...g, fill_space: s, fill: c };
+  return Graphics { ...g, fill_space: s, fill: c, fill_shade: [] };
 }
 
 // The operators that set the numbers of a colour in the current space.
@@ -2695,9 +3297,11 @@ function (own r: Run) tinted(d: read.Document, op: read.Operation): Run {
     return Run { ...r, g: r.g.colored(stroke, s, first_in(s)), budget: r.budget - cost };
   }
   if (NUMBERS.contains(name)) {
+    if (named) {
+      return r.patterned(d, stroke, read.name_of(op.operands[op.operands.len() - 1]));
+    }
     let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
-    let c = if (named) { Color { r: 0, g: 0, b: 0, none: true } } else { color_in(s, n) };
-    return Run { ...r, g: r.g.colored(stroke, s, c) };
+    return Run { ...r, g: r.g.colored(stroke, s, color_in(s, n)) };
   }
   return r;
 }
@@ -2739,7 +3343,7 @@ function form_of(d: read.Document, dict: pdf.Object, outer: pdf.Object): Form {
   let (box, third) = d.get_with_cost(dict, "BBox");
   let (four, fourth) = numbers_of(d, box);
   let (resources, fifth) = resources_of(d, dict, outer);
-  let (scope, sixth) = scope_of(d, resources);
+  let (scope, sixth) = scope_of(d, resources, vector.identity());
   return Form { matrix: matrix_of(six), scope: scope, box: box_of(four), cost: first + second + third + fourth + fifth + sixth };
 }
 
@@ -2758,7 +3362,7 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   let form = form_of(d, dict, outer.resources);
   let m = form.matrix.then(g.matrix);
   let forms = spent.forms.append(number);
-  let start = Run { ...spent, g: Graphics { ...g, matrix: m }, floor: depth, trace: no_trace(), scope: form.scope, forms: forms, budget: spent.budget - form.cost };
+  let start = Run { ...spent, g: Graphics { ...g, matrix: m }, floor: depth, trace: no_trace(), scope: Scope { ...form.scope, base: m }, forms: forms, budget: spent.budget - form.cost };
   if let Some(box) = form.box {
     start = start.clipped(box.transformed(m), vector.NonZero);
   }
@@ -2844,6 +3448,9 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if (name == "BI") {
     return r.with_inline(d, op);
   }
+  if (name == "sh") {
+    return r.with_shading(d, read.name_of(op.operands[0]));
+  }
   return r.penned(d, op);
 }
 
@@ -2872,7 +3479,7 @@ const THREE: string[] = ["rg", "RG", "\""];
 
 const TWO: string[] = ["m", "l", "d", "Tf", "Td", "TD", "BI"];
 
-const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN", "Tj", "TJ", "'", "Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
+const ONE: string[] = ["w", "J", "j", "M", "g", "G", "gs", "Do", "cs", "CS", "sc", "scn", "SC", "SCN", "sh", "Tj", "TJ", "'", "Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // The count of the operands that the operator `name` needs.
 function needs(name: string): i32 {
@@ -3012,6 +3619,8 @@ function first_state(m: vector.Matrix): Graphics {
     stroke: black(),
     fill_space: plain(GRAY),
     stroke_space: plain(GRAY),
+    fill_shade: [],
+    stroke_shade: [],
     fill_alpha: 255,
     stroke_alpha: 255,
     pen: vector.pen(1.0),
@@ -3034,7 +3643,7 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
   let Some(view) = view_of(p, scale) else {
     return Err(read.ReadError { offset: 0, reason: "the picture of the page has no size that the module can make", password: false });
   };
-  let (scope, cost) = scope_of(d, p.resources);
+  let (scope, cost) = scope_of(d, p.resources, view.matrix);
   let start = Run {
     out: white(view.width, view.height),
     w: view.width,

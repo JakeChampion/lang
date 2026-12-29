@@ -36,6 +36,11 @@ PDF standard tells:
 - A function of type 0 with two or more inputs and samples that are not
   on a plane. PDFium does not use each corner of a cell of the table.
   The table of the `DeviceN` case has its samples on a plane.
+- A shading with a sharp change of colour, and a side of a shading
+  between two circles. PDFium and std/pdf/render do not have the colour
+  of a shading at the same place in a pixel.
+- A shading with a box and a background. PDFium paints the background
+  only in the box.
 
 tests/stdlib/pdf_render_test.fern and
 tests/stdlib/pdf_render_text_test.fern have tests of those parts.
@@ -360,6 +365,72 @@ CASES = [
 
 # The cases with text. PDFium draws each of them at `FINE` pixels for each
 # unit. A pixel of the vector is the mean of a square of those pixels.
+# The colours of the shadings: two colours, three colours, and a tint for
+# a `Separation` space. Each colour changes by half of its range at most,
+# because PDFium has only 256 colours for a shading.
+WARM = '<< /FunctionType 2 /Domain [0 1] /C0 [1 0.5 0.25] /C1 [0.5 0.75 0.75] /N 1 >>'
+STOPS = ('<< /FunctionType 3 /Domain [0 1] /Bounds [0.5] /Encode [0 1 0 1] /Functions ['
+         '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0.5 0.5] /N 1 >> '
+         '<< /FunctionType 2 /Domain [0 1] /C0 [1 0.5 0.5] /C1 [0.5 0.5 1] /N 1 >>] >>')
+TINT = '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.5 0.75 0.5] /N 1 >>'
+LEVEL = '<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>'
+
+
+def shading(kind, keys, function=WARM, space='/DeviceRGB'):
+    """The dictionary of a shading of the type `kind`."""
+    return '<< /ShadingType %d /ColorSpace %s %s /Function %s >>' % (kind, space, keys, function)
+
+
+# PDFium has the colour of a shading at a corner of each pixel, and
+# std/pdf/render has the colour at the middle. Thus PDFium draws each of
+# these cases at 16 times its size. A shading with no colour past an end
+# has that end at a place where the two programs paint the same pixels.
+SHADE_FINE = 16
+SHADE_CASES = [
+    ('an axial shading', BOX, '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 0 32 0] /Extend [true true]'),
+     '/Sh1 sh', [], 4),
+    ('an axial shading in a transform and a clip', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [4 4 20 12] /Extend [true true]', STOPS),
+     'q 4 4 m 28 6 l 16 28 l h W n 1 0.2 -0.2 1 3 -2 cm /Sh1 sh Q', [], 7),
+    ('an axial shading with no colour past its ends', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [8 0 23.9 0]'),
+     '0.5 g 0 0 32 32 re f /Sh1 sh', [], 5),
+    ('an axial shading with a domain, one function for each number, and a box', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 2 0 30] /Domain [1 3] /Extend [true true] /BBox [4 4 28 20]',
+                                        '[%s %s %s]' % (LEVEL.replace('[0 1]', '[1 3]') % ('1', '0.5'),
+                                                        LEVEL.replace('[0 1]', '[1 3]') % ('0.25', '0.75'),
+                                                        LEVEL.replace('[0 1]', '[1 3]') % ('0.5', '1'))),
+     '/Sh1 sh', [], 4),
+    ('a radial shading', BOX,
+     '/Shading << /Sh1 %s >>' % shading(3, '/Coords [16 16 0 16 16 14] /Extend [false true]', STOPS),
+     '/Sh1 sh', [], 8),
+    ('a radial shading with one circle in the other circle', BOX,
+     '/Shading << /Sh1 %s >>' % shading(3, '/Coords [12 14 3 16 16 15] /Extend [true true]'),
+     '/Sh1 sh', [], 5),
+    ('a radial shading in a Separation space with the alpha of the fill', BOX,
+     '/ExtGState << /GS1 << /ca 0.5 >> >> /Shading << /Sh1 %s >>'
+     % shading(3, '/Coords [16 16 20 16 16 2] /Extend [true true]', '<< /FunctionType 2 /Domain [0 1] /N 1 >>',
+               '[/Separation /Spot /DeviceRGB %s]' % TINT),
+     '0 0 1 rg 0 0 16 32 re f /GS1 gs /Sh1 sh', [], 4),
+    ('a shading of a function of a point', BOX,
+     '/Shading << /Sh1 %s >>' % shading(1, '/Domain [0 1 0 2] /Matrix [32 0 0 16 0 0]', '5 0 R'),
+     '/Sh1 sh', [calculator('/Domain [0 1 0 2] /Range [0 1 0 1 0 1]', '{ 2 copy mul 0.25 mul exch 0.25 mul 0.5 add exch 3 -1 roll 0.5 mul 3 1 roll }')], 4),
+    ('a pattern with a shading as a fill and as a stroke', BOX,
+     '/Pattern << /P1 << /PatternType 2 /Shading %s /Matrix [0.5 0 0 0.5 4 2] >> >>'
+     % shading(2, '/Coords [0 0 48 48] /Extend [true true]', STOPS),
+     'q 2 0 0 2 -8 -8 cm /Pattern cs /P1 scn 6 6 8 8 re f Q /Pattern CS /P1 SCN 4 w 2 28 m 30 28 l S '
+     '0 0 1 rg 20 20 4 4 re f', [], 5),
+    ('a pattern with a shading and a background', BOX,
+     '/Pattern << /P1 << /PatternType 2 /Shading %s >> >>'
+     % shading(2, '/Coords [8 0 23.9 0] /Background [0 0.5 0]'),
+     '/Pattern cs /P1 scn 0 4 32 24 re f', [], 5),
+    ('a pattern with a shading in a form', BOX, '/XObject << /Fm0 5 0 R >>',
+     'q 0.5 0 0 0.5 0 0 cm /Fm0 Do Q q 0.5 0 0 0.5 16 16 cm /Fm0 Do Q',
+     [form('/BBox [0 0 32 32] /Resources << /Pattern << /P1 << /PatternType 2 /Shading %s >> >> >>'
+           % shading(3, '/Coords [16 16 0 16 16 16] /Extend [true true]'),
+           '/Pattern cs /P1 scn 0 0 32 32 re f')], 5),
+]
+
 FINE = 4
 TEXT_CASES = [
     ('text of a font with a Unicode map', BOX, F1, 'BT /F1 20 Tf 2 8 Td 0 0 0.8 rg (ACB) Tj ET', WIN, 11),
@@ -462,6 +533,16 @@ def picture(path, fine):
     return width, height, rgb.hex()
 
 
+def fine_of(case):
+    """The count of the pixels of PDFium for each side of a pixel of a
+    case."""
+    if case in SHADE_CASES:
+        return SHADE_FINE
+    if case in TEXT_CASES:
+        return FINE
+    return CFF_FINE if case in CFF_CASES else 1
+
+
 def quoted(text):
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
 
@@ -475,11 +556,11 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + TEXT_CASES + CFF_CASES:
+        for case in CASES + SHADE_CASES + TEXT_CASES + CFF_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
-            width, height, rgb = picture(path, FINE if case in TEXT_CASES else CFF_FINE if case in CFF_CASES else 1)
+            width, height, rgb = picture(path, fine_of(case))
             name, page, resources, content, extra, slack = case
             lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
                          'height: %d, rgb: %s },'
