@@ -310,6 +310,27 @@ func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile nested literals must not multiply with each level. A
+// factor of 2 for each level takes more than 10 s at 20 levels.
+func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
+	for _, nest := range []struct{ name, open, inner, close string }{
+		{"array", "[k, ", "3", "].len()"},
+		{"struct", "B { v: ", "k", " }.v"},
+		{"index", "[1, 2, 3][(", "0", ") & 1]"},
+	} {
+		t.Run(nest.name, func(t *testing.T) {
+			_, long := compileGrowth(t, func(levels int) string {
+				return "struct B[T] { v: T }\n@noinline\nfunction f(k: i32): i32 { return " +
+					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
+					"function main(): i32 { return f(args().len()) % 7; }\n"
+			}, 5)
+			if long > 2*time.Second {
+				t.Errorf("20 levels take %v", long)
+			}
+		})
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)
