@@ -960,10 +960,15 @@ pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
   return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
 }
 
-// `e` with each row of `more` that it does not have.
+// `e` with each row of `more` that it does not have. Two lists often start with
+// the same rows, so the row at the same place comes first.
 pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   let out = e;
-  for row in more {
+  for i in 0..more.len() {
+    let row = more[i];
+    if (i < e.rows.len() && semtypes.equal(e.rows[i].env_ty, row.env_ty) && semtypes.equal(e.rows[i].fn_ty, row.fn_ty)) {
+      continue;
+    }
     let key = env_key(row.env_ty);
     if (!out.has_keyed(key, row.fn_ty, row.env_ty)) {
       out = out.added_keyed(key, row);
@@ -5638,7 +5643,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): boolean {
     }
   }
   if (typeinfo.is_dyn(t)) {
-    return dyn_view_concretes(f, t).len() > 0;
+    return dyn_holds_view(f, t);
   }
   return false;
 }
@@ -5726,6 +5731,31 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
     }
   }
   return "";
+}
+
+// Whether a concrete type of the `dyn` type `t` holds a view. A concrete type
+// is a string, a record or an enum, and only the last two can hold one.
+function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
+  for r in f.records.list {
+    if (r.views && dyn_has(f, t, r.ty)) {
+      return true;
+    }
+  }
+  for e in f.enums {
+    if (e.views && dyn_has(f, t, e.ty)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function dyn_has(f: Func, t: typeinfo.Type, c: typeinfo.Type): boolean {
+  for row in f.dyns {
+    if (semtypes.equal(row.env_ty, c) && semtypes.equal(row.fn_ty, t)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {

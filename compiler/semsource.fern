@@ -6536,7 +6536,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   }
   let none: string[] = [];
   let unions = cell_new(UnionMemo { owners: util.name_index(none), facts: [], matched: util.name_index(none), types: [], names: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), concretes: [] }) };
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -7829,7 +7829,7 @@ function (ts: TypeSet) added_type(key: string, t: typeinfo.Type): TypeSet {
 
 function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, envs: EnvContract[]): Closed {
   let rows = ssasem.no_env_rows();
-  let drows = ssasem.no_env_rows();
+  let drows: ssasem.EnvRow[] = [];
   let requests: Request[] = [];
   let table = schemas(named, s, memo);
   let no_names: string[] = [];
@@ -7859,12 +7859,9 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     for id in first_dyn..reached.dyns.types.len() {
       let t = reached.dyns.types[id];
-      for c in dyn_concretes(t, s) {
-        if (drows.has(t, c)) {
-          continue;
-        }
-        drows = drows.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
-        named = named.append(c);
+      for row in dyn_rows(t, s) {
+        drows = drows.append(row);
+        named = named.append(row.env_ty);
         grown = true;
       }
     }
@@ -7873,7 +7870,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     table = schemas(named, s, table.memo);
   }
-  return Closed { rows: rows.rows, dyns: drows.rows, table: table, requests: requests };
+  return Closed { rows: rows.rows, dyns: drows, table: table, requests: requests };
 }
 
 struct Reach { fns: TypeSet, dyns: TypeSet }
@@ -7931,20 +7928,25 @@ function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
   return r;
 }
 
-// The concrete types of each `dyn` type that a body of the module met, by its
-// spelling.
-struct DynMemo { types: util.NameIndex, concretes: typeinfo.Type[][] }
+// The rows of each `dyn` type that a body of the module met, by its spelling.
+struct DynMemo { types: util.NameIndex, rows: ssasem.EnvRow[][] }
 
-function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
+// A row for each concrete type of the `dyn` type `t`.
+function dyn_rows(t: typeinfo.Type, s: State): ssasem.EnvRow[] {
   let key = typeinfo.spelling(t);
   let memo = s.dyn_found.get();
   let at = memo.types.find(key);
   if (at >= 0) {
-    return memo.concretes[at];
+    return memo.rows[at];
   }
-  let found = dyn_concretes_of(t, s);
-  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), concretes: memo.concretes.append(found) });
-  return found;
+  let found = ssasem.no_env_rows();
+  for c in dyn_concretes_of(t, s) {
+    if (!found.has(t, c)) {
+      found = found.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
+    }
+  }
+  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), rows: memo.rows.append(found.rows) });
+  return found.rows;
 }
 
 function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
@@ -7976,7 +7978,7 @@ function note_dyn_enums(s: State): void {
     seen = reach_in(t, seen, false);
   }
   for t in seen.dyns.types {
-    let ignored = dyn_concretes(t, s);
+    let ignored = dyn_rows(t, s);
   }
 }
 
