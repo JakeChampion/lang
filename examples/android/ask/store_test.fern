@@ -2,6 +2,7 @@
 // files.
 import "std/test";
 import "./assistants";
+import "./daily";
 import "./store";
 import "./talk";
 import "./tools";
@@ -106,7 +107,7 @@ function test_assistants(): test.TestOutcome {
 function test_person(): test.TestOutcome {
   let d = dir("person");
   let none = store.person(d);
-  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false, suggests: false, assistants: [helper()] });
+  let kept = store.keep_person(d, tools.Person { name: "Ada \"L\"", notes: "Be brief.\nUse metres.", facts: ["Has a dog", "Lives in \"Leeds\""], memory: false, suggests: false, daily: daily.Daily { on: true, at: 405, city: "Leeds" }, assistants: [helper()] });
   let who = store.person(d);
   let id = store.save(d, 0, [turn("One", "Two")], "");
   let bad = write_file(d + "/person.json", "[1]");
@@ -207,7 +208,7 @@ function test_copy(): test.TestOutcome {
   let d = dir("copy-from");
   let a = store.save(d, 0, [talk.Turn { ...turn("What is a \"fern\"?", "A plant 🌿.\nIt has fronds."), thought: "A thought.", sources: [tools.Source { title: "Ferns", link: "https://f.example" }], attached: "Ferns are old." }], "");
   let b = store.save(d, 0, [turn("Give a summary.", "A manual."), turn("Why?", "Because.")], "7");
-  let set = [store.retitle(d, a, "Plants"), store.pin(d, a, true), store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }), store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Has a dog", "Lives in Leeds"], memory: false, suggests: false, assistants: [helper()] })];
+  let set = [store.retitle(d, a, "Plants"), store.pin(d, a, true), store.keep_paper(d, b, store.Paper { name: "manual.txt", text: "Line one\nLine two" }), store.keep_person(d, tools.Person { name: "Ada", notes: "Be brief.", facts: ["Has a dog", "Lives in Leeds"], memory: false, suggests: false, daily: daily.Daily { on: true, at: 405, city: "Leeds" }, assistants: [helper()] })];
   let text = store.copy(d);
   let Ok(c) = store.copy_of(text) else {
     return test.fail("no copy");
