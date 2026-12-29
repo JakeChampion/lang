@@ -3197,12 +3197,14 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
   let seen = union_members(funcs);
   let list: Relay[] = [];
   let keys: string[] = [];
+  let read: i32[] = [];
   for i in 0..funcs.len() {
     if (!rewrite[i]) {
       continue;
     }
     let f = funcs[i];
-    for rec in f.records.list {
+    for at in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      let rec = f.records.list[at];
       let key = ssasem.type_key(rec.ty);
       if (seen.has(key)) {
         continue;
@@ -3214,6 +3216,7 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
         keys = keys.append(key);
       }
     }
+    read = semrecords.with_read(read, f.records, f.enums);
   }
   return Layout { keys: util.name_index(keys), list: list };
 }
@@ -3222,8 +3225,10 @@ function field_candidates(funcs: ssasem.Func[], rewrite: boolean[]): Layout {
 // fields of its members by their declared places, so they stay whole.
 function union_members(funcs: ssasem.Func[]): util.NameIndex {
   let out = util.name_index([]);
+  let read: i32[] = [];
   for f in funcs {
-    for e in f.enums.list {
+    for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      let e = f.enums.list[i];
       if (e.layout != semrecords.MemberStructs) {
         continue;
       }
@@ -3234,6 +3239,7 @@ function union_members(funcs: ssasem.Func[]): util.NameIndex {
         }
       }
     }
+    read = semrecords.with_read(read, f.records, f.enums);
   }
   return out;
 }

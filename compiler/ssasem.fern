@@ -84,7 +84,7 @@ pub struct Func {
   calls: Calls,
   envs: EnvRow[],
   anchors: Anchor[],
-  dyns: EnvRow[],
+  dyns: DynType[],
   shadows: string[],
   finalizers: Finalizer[],
   map_module: boolean,
@@ -97,6 +97,35 @@ pub struct Func {
   // targets keep the shape in the header, and wasm keeps it in the first slot.
   shape_slot: boolean,
   env_drops: EnvDrops,
+}
+
+// A `dyn` type with all the concrete types that the module makes a value of it
+// from. `views` holds when one of them holds a view. `drops` has those with a
+// child to drop, and is None until the lowering finds them.
+pub struct DynType { ty: typeinfo.Type, concretes: typeinfo.Type[], views: boolean, drops: Option[typeinfo.Type[]] }
+
+// `rows` with each entry of `more` whose type it does not have.
+pub function with_dyn_types(own rows: DynType[], more: DynType[]): DynType[] {
+  for d in more {
+    if (dyn_type_at(rows, d.ty) < 0) {
+      rows = rows.append(d);
+    }
+  }
+  return rows;
+}
+
+pub function dyn_type_at(rows: DynType[], t: typeinfo.Type): i32 {
+  for i in 0..rows.len() {
+    if (semtypes.equal(rows[i].ty, t)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+pub function dyn_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
+  let at = dyn_type_at(f.dyns, t);
+  return if (at < 0) { [] } else { f.dyns[at].concretes };
 }
 
 // The function types of a function that have an environment with a child to
@@ -5685,36 +5714,18 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   return "";
 }
 
-// Whether a concrete type of the `dyn` type `t` holds a view. A concrete type
-// is a string, a record or an enum, and only the last two can hold one.
 function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
-  for r in f.records.list {
-    if (r.views && dyn_has(f, t, r.ty)) {
-      return true;
-    }
-  }
-  for e in f.enums.list {
-    if (e.views && dyn_has(f, t, e.ty)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function dyn_has(f: Func, t: typeinfo.Type, c: typeinfo.Type): boolean {
-  for row in f.dyns {
-    if (semtypes.equal(row.env_ty, c) && semtypes.equal(row.fn_ty, t)) {
-      return true;
-    }
-  }
-  return false;
+  let at = dyn_type_at(f.dyns, t);
+  return at >= 0 && f.dyns[at].views;
 }
 
 function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for row in f.dyns {
-    if (semtypes.equal(row.fn_ty, t) && !semtypes.equal(row.env_ty, t) && holds_view(f, row.env_ty)) {
-      out = out.append(row.env_ty);
+  if (dyn_holds_view(f, t)) {
+    for c in dyn_concretes(f, t) {
+      if (holds_view(f, c)) {
+        out = out.append(c);
+      }
     }
   }
   return out;

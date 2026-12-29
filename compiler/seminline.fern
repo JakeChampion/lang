@@ -450,8 +450,10 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   let shapes: OwnerShape[] = [];
   let seen = util.name_index([]);
   let seen_types = semtypes.no_types();
+  let read: i32[] = [];
   for f in funcs {
-    for r in f.records.list {
+    for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      let r = f.records.list[i];
       if (seen_types.has(r.ty)) {
         continue;
       }
@@ -467,7 +469,8 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         shapes = shapes.append(OwnerShape { key: key, fields: fields });
       }
     }
-    for e in f.enums.list {
+    for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      let e = f.enums.list[i];
       if (seen_types.has(e.ty)) {
         continue;
       }
@@ -484,19 +487,23 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         shapes = shapes.append(OwnerShape { key: key, fields: fields });
       }
     }
+    read = semrecords.with_read(read, f.records, f.enums);
   }
   let environments = util.name_index([]);
+  let dyns: ssasem.DynType[] = [];
   for f in funcs {
-    for rows in [f.envs, f.dyns] {
-      for row in rows {
-        let key = ssasem.type_key(row.fn_ty);
-        let edge = key + "=" + ssasem.type_key(row.env_ty);
-        if (!environments.has(edge)) {
-          environments = util.grown(environments, edge);
-          shapes = shapes.append(OwnerShape { key: key, fields: [row.env_ty] });
-        }
+    for row in f.envs {
+      let key = ssasem.type_key(row.fn_ty);
+      let edge = key + "=" + ssasem.type_key(row.env_ty);
+      if (!environments.has(edge)) {
+        environments = util.grown(environments, edge);
+        shapes = shapes.append(OwnerShape { key: key, fields: [row.env_ty] });
       }
     }
+    dyns = ssasem.with_dyn_types(dyns, f.dyns);
+  }
+  for d in dyns {
+    shapes = shapes.append(OwnerShape { key: ssasem.type_key(d.ty), fields: d.concretes });
   }
   let more = true;
   while (more) {
@@ -2438,7 +2445,7 @@ struct Small {
   enums: semrecords.Enums,
   anchors: ssasem.Anchor[],
   envs: ssasem.EnvRows,
-  dyns: ssasem.EnvRows,
+  dyns: ssasem.DynType[],
   merged: util.NameIndex,
   dbg_vals: i32[],
   dbg_names: string[],
@@ -2515,7 +2522,7 @@ function small_of(f: ssasem.Func): Small {
     enums: f.enums,
     anchors: f.anchors,
     envs: ssasem.no_env_rows(),
-    dyns: ssasem.no_env_rows(),
+    dyns: f.dyns,
     merged: util.name_index([]),
     dbg_vals: f.dbg_vals,
     dbg_names: f.dbg_names,
@@ -2544,12 +2551,14 @@ function (own s: Small) with_contracts(callee: ssasem.Func): Small {
 }
 
 function (own s: Small) with_schema(callee: ssasem.Func): Small {
-  for r in callee.records.list {
+  for i in semrecords.unread_from([s.records.start.id], callee.records.start)..callee.records.list.len() {
+    let r = callee.records.list[i];
     if (semrecords.find(s.records, r.ty) < 0) {
       s = Small { ...s, records: semrecords.with_record(s.records, r) };
     }
   }
-  for e in callee.enums.list {
+  for i in semrecords.unread_from([s.enums.start.id], callee.enums.start)..callee.enums.list.len() {
+    let e = callee.enums.list[i];
     if (semrecords.find_enum(s.enums, e.ty) < 0) {
       s = Small { ...s, enums: semrecords.with_enum(s.enums, e) };
     }
@@ -2600,7 +2609,7 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
   }
   if (!s.merged.has(call.str)) {
     s = s.with_contracts(callee).with_schema(callee);
-    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), merged: s.merged.added(call.str) };
+    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: ssasem.with_dyn_types(s.dyns, callee.dyns), merged: s.merged.added(call.str) };
   }
   let site = call_site(s.source, call, s.insts, s.insts.len());
   s = s.with_debug(callee, call.str, site, vmap, base);
@@ -2656,7 +2665,6 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
     return Rewrite { f: f, changed: false };
   }
   let envs = if (s.envs.rows.len() > 0) { s.envs.rows } else { f.envs };
-  let dyns = if (s.dyns.rows.len() > 0) { s.dyns.rows } else { f.dyns };
   let schema_checked = f.schema_checked && s.records.list.len() == f.records.list.len() && s.enums.list.len() == f.enums.list.len();
   let out = ssasem.Func {
     ...f,
@@ -2668,7 +2676,7 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
     schema_checked: schema_checked,
     envs: envs,
     anchors: s.anchors,
-    dyns: dyns,
+    dyns: s.dyns,
     dbg_vals: s.dbg_vals,
     dbg_names: s.dbg_names,
     dbg_pieces: s.dbg_pieces,
@@ -3014,22 +3022,16 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
   for c in callee.calls.list {
     calls = calls.with_contract(c);
   }
-  let fresh: semrecords.Record[] = [];
-  for r in callee.records.list {
-    if (semrecords.find(f.records, r.ty) < 0) {
-      fresh = fresh.append(r);
-    }
-  }
   let table = f.records;
-  if (fresh.len() > 0) {
-    let records = f.records.list;
-    for r in fresh {
-      records = records.append(r);
+  for i in semrecords.unread_from([table.start.id], callee.records.start)..callee.records.list.len() {
+    let r = callee.records.list[i];
+    if (semrecords.find(table, r.ty) < 0) {
+      table = semrecords.with_record(table, r);
     }
-    table = semrecords.records_of(records);
   }
   let enums = f.enums;
-  for e in callee.enums.list {
+  for i in semrecords.unread_from([enums.start.id], callee.enums.start)..callee.enums.list.len() {
+    let e = callee.enums.list[i];
     if (semrecords.find_enum(enums, e.ty) < 0) {
       enums = semrecords.with_enum(enums, e);
     }
@@ -3040,6 +3042,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
       anchors = anchors.append(a);
     }
   }
+  let dyns = f.dyns;
   let dbg_vals = f.dbg_vals;
   let dbg_names = f.dbg_names;
   for i in 0..callee.dbg_vals.len() {
@@ -3047,7 +3050,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
     dbg_names = dbg_names.append(callee.dbg_names[i]);
   }
   let dbg_pieces = util.append_all(f.dbg_pieces, ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))));
-  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
+  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && table.list.len() == f.records.list.len() && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: ssasem.with_dyn_types(dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {

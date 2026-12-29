@@ -12,19 +12,48 @@ pub struct Field { name: string, ty: typeinfo.Type }
 // `checked` marks a record that passed own_error. A change to its type or fields must clear it.
 pub struct Record { ty: typeinfo.Type, fields: Field[], views: boolean, nests_func: boolean, declared: Field[], secret: boolean, flat: boolean, checked: boolean }
 
-pub struct Records { list: Record[], names: util.NameIndex }
+pub struct Records { list: Record[], names: util.NameIndex, start: Start }
+
+// The first `len` entries of a table, which are the same entries in each table
+// whose start has this `id`. A table of its own has the id 0. Two starts with
+// the same `checked`, not 0, passed `verify` together.
+pub struct Start { id: i32, len: i32, checked: i32 }
+
+pub function own_start(): Start {
+  return Start { id: 0, len: 0, checked: 0 };
+}
+
+pub function checked_together(records: Records, enums: Enums): boolean {
+  return records.start.checked > 0 && records.start.checked == enums.start.checked;
+}
+
+// The place of the first entry that a pass must read, when it has read the
+// starts with the ids of `read`.
+pub function unread_from(read: i32[], start: Start): i32 {
+  return if (start.id > 0 && util.has_i32(read, start.id)) { start.len } else { 0 };
+}
+
+// `read` with the starts of `records` and of `enums`.
+pub function with_read(own read: i32[], records: Records, enums: Enums): i32[] {
+  for id in [records.start.id, enums.start.id] {
+    if (id > 0 && !util.has_i32(read, id)) {
+      read = read.append(id);
+    }
+  }
+  return read;
+}
 
 pub function records_of(list: Record[]): Records {
   let names: string[] = [];
   for r in list {
     names = names.append(record_name(r));
   }
-  return Records { list: list, names: util.name_index(names) };
+  return Records { list: list, names: util.name_index(names), start: own_start() };
 }
 
 // `records` with `r` at its end.
 pub function with_record(own records: Records, r: Record): Records {
-  return Records { list: records.list.append(r), names: records.names.added(record_name(r)) };
+  return Records { list: records.list.append(r), names: records.names.added(record_name(r)), start: records.start };
 }
 
 pub function no_records(): Records {
@@ -119,19 +148,19 @@ pub enum EnumLayout { NoLayout, OwnVariants, MemberStructs, BuiltinSum }
 pub struct Enum { ty: typeinfo.Type, variants: Variant[], layout: EnumLayout, views: boolean, nests_func: boolean, names: util.NameIndex }
 
 // `types` has the type of each enum of `list`.
-pub struct Enums { list: Enum[], types: semtypes.TypeIndex }
+pub struct Enums { list: Enum[], types: semtypes.TypeIndex, start: Start }
 
 pub function enums_of(list: Enum[]): Enums {
-  return Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)) };
+  return Enums { list: list, types: semtypes.type_index(list.map((e: Enum): typeinfo.Type => e.ty)), start: own_start() };
 }
 
 pub function no_enums(): Enums {
-  return Enums { list: [], types: semtypes.no_types() };
+  return Enums { list: [], types: semtypes.no_types(), start: own_start() };
 }
 
 // `enums` with `e` at its end.
 pub function with_enum(own enums: Enums, e: Enum): Enums {
-  return Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty) };
+  return Enums { list: enums.list.append(e), types: semtypes.with_type(enums.types, e.ty), start: enums.start };
 }
 
 pub function no_names(): util.NameIndex {
@@ -316,8 +345,8 @@ pub function record_name(r: Record): string {
   return name_of(r.ty);
 }
 
-function records_error(records: Records, enums: Enums): string {
-  for i in 0..records.list.len() {
+function records_error(records: Records, enums: Enums, first: i32): string {
+  for i in first..records.list.len() {
     let record = records.list[i];
     if (!record.checked) {
       let why = identity_error(record);
@@ -461,8 +490,8 @@ function same_fields(a: Field[], b: Field[]): boolean {
   return true;
 }
 
-function enums_error(records: Records, enums: Enums): string {
-  for i in 0..enums.list.len() {
+function enums_error(records: Records, enums: Enums, first: i32): string {
+  for i in first..enums.list.len() {
     let e = enums.list[i];
     if (!indexed(e)) {
       let why = enum_identity_error(e);
@@ -495,9 +524,10 @@ function enums_error(records: Records, enums: Enums): string {
 }
 
 pub function verify(records: Records, enums: Enums): string {
-  let why = records_error(records, enums);
+  let both = checked_together(records, enums);
+  let why = records_error(records, enums, if (both) { records.start.len } else { 0 });
   if (why != "") {
     return why;
   }
-  return enums_error(records, enums);
+  return enums_error(records, enums, if (both) { enums.start.len } else { 0 });
 }
