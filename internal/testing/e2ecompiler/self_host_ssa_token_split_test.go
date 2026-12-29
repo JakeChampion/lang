@@ -159,7 +159,7 @@ function run(): void {
   let Ok(second) = step(first.state, 3) else {
     exit(1);
   };
-  exit(second.state.n + saved.len());
+  exit(second.state.n + saved.len() + retained.len());
 }
 function main(): i32 { run(); return 0; }
 `
@@ -168,8 +168,8 @@ func TestSelfHostSSATokenSplitCopiesLabelledOps(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
 		t.Run(target, func(t *testing.T) {
-			if stderr, code := cli.exitOf(t, ssaTokenSplitMemcpyProg, target); code != 13 {
-				t.Fatalf("exit %d, want 13\n%s", code, stderr)
+			if stderr, code := cli.exitOf(t, ssaTokenSplitMemcpyProg, target); code != 17 {
+				t.Fatalf("exit %d, want 17\n%s", code, stderr)
 			}
 		})
 	}
