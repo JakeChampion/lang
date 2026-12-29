@@ -386,10 +386,19 @@ function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
   return san_probe(s, "rd", at);
 }
 
-// Under -sanitize the bounds check of an array first checks that the array at
-// `base` is not released, because a release overwrites the length.
-function san_length(s: asmcore.EmitState, base: string): asmcore.EmitState {
-  return san_probe(s, "held", "(" + base + ")");
+// Under -sanitize an index that is out of range first checks that the array at
+// `base` is not released, because a release overwrites the length. An index
+// in range, which `inside` says, needs no such check: the check of the element
+// finds the release. It keeps the flags for the jump to the trap.
+function san_outside(s: asmcore.EmitState, inside: i32, base: string): asmcore.EmitState {
+  if (!san_redzone_on(s)) {
+    return s;
+  }
+  if (s.records()) {
+    let ln = asmcore.lab_new(s, "1");
+    return san_probe(ssa_branch(ln.state, inside, ln.lab), "held", "(" + base + ")").lab_def(ln.lab);
+  }
+  return san_probe(s.write("    " + ssa_jump_text(inside) + " 1f\n"), "held", "(" + base + ")").write("1:\n");
 }
 
 function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
@@ -10685,10 +10694,10 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
       s = s.need("heap");
       // The subtract borrows for an index above the length, and a negative
       // index is above each length.
-      s = san_length(s, a).write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
-      s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
+      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
+      s = ssa_trap_jump(san_outside(s, J_JAE, a), "jb", "__fern_oob_abort");
       s = s.write("    cmpq $16, %rdx\n");
-      s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
+      s = ssa_trap_jump(san_outside(s, J_JAE, a), "jb", "__fern_oob_abort");
     }
     let address = "8(" + a + "," + b + ")";
     s = san_span(s, if (set) { "wr" } else { "rd" }, 8, "(" + a + "," + b + ")", 16);
@@ -10702,9 +10711,9 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   }
   if (!ins.str.ends_with(":unchecked")) {
     s = s.need("heap");
-    s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
+    s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, b, a), J_JB, a), "jae", "__fern_oob_abort");
     s = s.write("    leaq " + util.i32_to_string(128 / ins.imm - 1) + "(" + b + "), %rdx\n");
-    s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, "%rdx", a), "jae", "__fern_oob_abort");
+    s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, "%rdx", a), J_JB, a), "jae", "__fern_oob_abort");
   }
   let at = "(" + a + "," + b + "," + util.i32_to_string(ins.imm / 8) + ")";
   let lo = "8" + at;
@@ -11388,7 +11397,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k == ssa.ARR_AT) {
     s = s.need("heap");
     if (ins.imm != 1) {
-      s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
+      s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, b, a), J_JB, a), "jae", "__fern_oob_abort");
     }
     if (ins.imm == 2) {
       return s;
@@ -11411,7 +11420,7 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   s = ssa_load(reg_of, ins.args[2], c, s);
   s = s.need("heap");
   if (ins.imm != 1) {
-    s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
+    s = ssa_trap_jump(san_outside(ssa_alu_rm0(s, 7, 64, true, b, a), J_JB, a), "jae", "__fern_oob_abort");
   }
   let bits = ssa_elem_bits(ins.str);
   s = san_write(s, ssa_mem_i(a, b, bits / 8, 8));
@@ -11477,10 +11486,12 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     if (k == ssa.STR_AT) {
       len_at = 8;
       trap = "__fern_str_oob_abort";
-    } else {
-      s = san_length(s, a);
     }
-    s = ssa_trap_jump(ssa_alu_im(s, 7, 64, c, a, len_at), "jbe", trap);
+    s = ssa_alu_im(s, 7, 64, c, a, len_at);
+    if (k != ssa.STR_AT) {
+      s = san_outside(s, J_JA, a);
+    }
+    s = ssa_trap_jump(s, "jbe", trap);
   }
   if (k != ssa.ARR_ST && ins.imm == 2) {
     return s;

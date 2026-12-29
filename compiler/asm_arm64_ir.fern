@@ -3029,13 +3029,13 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   if (ins.str.ends_with(":bytes")) {
     if (!ins.str.ends_with(":unchecked:bytes")) {
       s = s.need("heap");
-      s = ssa_ldst0(san_length(s, a), true, "x6", a);
+      s = ssa_ldst0(s, true, "x6", a);
       // The subtract borrows for an index above the length, and a negative
       // index is above each length.
       s = s.write("    subs x16, x6, " + b + "\n");
-      s = ssa_trap_guard(s, CC_HS, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_HS, a), CC_HS, "__fern_oob_abort");
       s = s.write("    cmp x16, #16\n");
-      s = ssa_trap_guard(s, CC_HS, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_HS, a), CC_HS, "__fern_oob_abort");
     }
     s = s.write("    add x17, " + a + ", " + b + "\n");
     s = san_span(s, if (set) { "wr" } else { "rd" }, "x17", 8, 16);
@@ -3049,12 +3049,12 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   }
   if (!ins.str.ends_with(":unchecked")) {
     s = s.need("heap");
-    s = ssa_ldst0(san_length(s, a), true, "x6", a);
+    s = ssa_ldst0(s, true, "x6", a);
     s = ssa_cmp_rr(s, b, "x6");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
     s = s.write("    add x16, " + b + ", #" + util.i32_to_string(128 / ins.imm - 1) + "\n");
     s = ssa_cmp_rr(s, "x16", "x6");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
   }
   s = s.write("    add x17, " + a + ", " + b + ", lsl #" + util.i32_to_string(if (ins.imm == 64) { 3 } else { 2 }) + "\n");
   s = san_span(s, if (set) { "wr" } else { "rd" }, "x17", 8, 16);
@@ -3638,9 +3638,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k == ssa.ARR_AT) {
     if (ins.imm != 1) {
       s = s.need("heap");
-      s = ssa_ldst0(san_length(s, a), true, "x6", a);
+      s = ssa_ldst0(s, true, "x6", a);
       s = ssa_cmp_rr(s, b, "x6");
-      s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+      s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
     }
     if (ins.imm == 2) {
       return s;
@@ -3666,9 +3666,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   s = ssa_load(reg_of, ins.args[2], c, s);
   s = s.need("heap");
   if (ins.imm != 1) {
-    s = ssa_ldst0(san_length(s, a), true, "x7", a);
+    s = ssa_ldst0(s, true, "x7", a);
     s = ssa_cmp_rr(s, b, "x7");
-    s = ssa_trap_guard(s, CC_LO, "__fern_oob_abort");
+    s = ssa_trap_guard(san_outside(s, CC_LO, a), CC_LO, "__fern_oob_abort");
   }
   s = san_write(s, a, b, ssa_elem_shift(ins.str), 8i64);
   if (ins.str == "u8") {
@@ -3765,10 +3765,11 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     if (k == ssa.STR_AT) {
       len_at = 8;
       trap = "__fern_str_oob_abort";
-    } else {
-      s = san_length(s, a);
     }
     s = ssa_cmp_imm(ssa_ldst(s, true, "x6", a, len_at), "x6", c);
+    if (k != ssa.STR_AT) {
+      s = san_outside(s, CC_HI, a);
+    }
     s = ssa_trap_guard(s, CC_HI, trap);
   }
   if (k != ssa.ARR_ST && ins.imm == 2) {
@@ -9307,10 +9308,19 @@ function san_read(s: asmcore.EmitState, base: string, index: string, shift: i32,
   return san_probe(s, "rd", base, index, shift, disp);
 }
 
-// Under -sanitize the bounds check of an array first checks that the array at
-// `base` is not released, because a release overwrites the length.
-function san_length(s: asmcore.EmitState, base: string): asmcore.EmitState {
-  return san_probe(s, "held", base, "", 0, 0i64);
+// Under -sanitize an index that is out of range first checks that the array at
+// `base` is not released, because a release overwrites the length. An index
+// in range, which `inside` says, needs no such check: the check of the element
+// finds the release. It keeps the flags for the jump to the trap.
+function san_outside(s: asmcore.EmitState, inside: i32, base: string): asmcore.EmitState {
+  if (!san_redzone_on(s)) {
+    return s;
+  }
+  if (s.records()) {
+    let ln = asmcore.lab_new(s, "1");
+    return san_probe(ssa_bcond(ln.state, inside, ln.lab), "held", base, "", 0, 0i64).lab_def(ln.lab);
+  }
+  return san_probe(s.write("    " + "b." + arm64_native.arm64_cond_name(inside) + " 1f\n"), "held", base, "", 0, 0i64).write("1:\n");
 }
 
 function san_write(s: asmcore.EmitState, base: string, index: string, shift: i32, disp: i64): asmcore.EmitState {

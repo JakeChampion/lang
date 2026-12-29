@@ -799,6 +799,57 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					}
 				}
 			})
+			t.Run("array-vector-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, index := range []string{"0", "k - 1"} {
+					src := strings.NewReplacer("ELEM", "u8", "a[INDEX]", "__u8x16_lane(__u8x16_load(a, "+index+"), 9)").Replace(releasedElementSrc)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+						t.Errorf("[%s]: exit %d, want 124 with the report and no output\n%s%s", index, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("live-array-out-of-range", func(t *testing.T) {
+				live := strings.Replace(releasedElementSrc, "    release(a as usize);\n", "", 1)
+				for _, read := range []string{"a[k + 15]", "a[k - 2]", "__u8x16_lane(__u8x16_load(a, k), 0)"} {
+					src := strings.NewReplacer("ELEM", "u8", "a[INDEX]", read).Replace(live)
+					r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+					if r.code != 134 || !strings.Contains(r.stderr, "fern: array index out of range") || strings.Contains(r.stderr, "fern-sanitizer") {
+						t.Errorf("%s: exit %d, want 134 with the bounds report\n%s%s", read, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("assembly-labels-are-unique", func(t *testing.T) {
+				dir := t.TempDir()
+				path, out := filepath.Join(dir, "main.fern"), filepath.Join(dir, "main.s")
+				src := strings.NewReplacer("ELEM", "u8", "INDEX", "k + 9] + a[k + 8").Replace(releasedElementSrc)
+				if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				cmd := runX86_64Bin(cli.runner, cli.bin, "-sanitize", "-emit", "asm", "-target", target, "-o", out, path, cli.stdlib)
+				cmd.Env = childEnv()
+				if msg, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("self-host CLI: %v\n%s", err, msg)
+				}
+				text, err := os.ReadFile(out)
+				if err != nil {
+					t.Fatal(err)
+				}
+				seen := map[string]bool{}
+				for _, line := range strings.Split(string(text), "\n") {
+					label, ok := strings.CutSuffix(line, ":")
+					if !ok || label == "" || strings.ContainsAny(label, " \t\"") || label[0] >= '0' && label[0] <= '9' {
+						continue
+					}
+					if seen[label] {
+						t.Errorf("the label %s has more than one definition", label)
+					}
+					seen[label] = true
+				}
+				if len(seen) == 0 {
+					t.Error("the output has no labels")
+				}
+			})
 			t.Run("uninitialized-read", func(t *testing.T) {
 				const report = "fern-sanitizer: uninitialized read (a raw block was read before it was written)"
 				for _, tc := range append(append([]unwrittenCase{}, unwrittenReads...), unwrittenAtomics...) {
