@@ -10967,6 +10967,17 @@ function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i
   return reads.map((n: i32): boolean => n > 1);
 }
 
+// Whether an instruction from block `h` to block `last` stores a group of
+// lanes.
+function stores_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    if (blocks[bi].insts.any(lane_group_store)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // A checked read or write of an array or a string in a loop compares its
 // index with the length in memory on each trip. When the loop has one way
 // in, and nothing in it can change a length, one load of the length in the
@@ -10975,6 +10986,8 @@ function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i
 // A load of the first word of such a base in the loop head, as the length in
 // `while (i < a.len())`, moves to that block too. The head runs each time
 // that block runs, so the load runs no more often than before.
+// A loop that stores lanes keeps its loads: the lengths and the addresses in
+// front of it take the registers that the loops in it need.
 pub function hoisted_lengths(f: SFunc): SFunc {
   if (f.blocks.len() < 3) {
     return f;
@@ -10997,7 +11010,7 @@ pub function hoisted_lengths(f: SFunc): SFunc {
       continue;
     }
     let pre = loop_entry(blocks, preds, at, h, last);
-    if (pre < 0 || changes_lengths(blocks, h, last)) {
+    if (pre < 0 || changes_lengths(blocks, h, last) || stores_lanes(blocks, h, last)) {
       continue;
     }
     let bases: i32[] = [];
