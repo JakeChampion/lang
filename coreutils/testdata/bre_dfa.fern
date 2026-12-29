@@ -80,6 +80,10 @@ function check_pathological(): i32 {
   if (end_of("a*\\{3200\\}", "ab") != 1 || end_of("a\\{1,32767\\}", "aaa") != 3) {
     return 20;
   }
+  // The assertion makes the compile read the closure of each copy.
+  if (end_of("a*\\{800\\}\\b", "a b") != 1) {
+    return 23;
+  }
   if (group1("\\(a\\)\\{1,32767\\}", "aaa") != "a") {
     return 21;
   }
