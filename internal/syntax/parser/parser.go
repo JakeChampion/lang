@@ -4045,9 +4045,11 @@ func (p *parser) parseMatch() (ast.Stmt, error) {
 			break
 		}
 	}
-	if _, err := p.expect(lexer.Punct, "}"); err != nil {
+	closeTok, err := p.expect(lexer.Punct, "}")
+	if err != nil {
 		return nil, err
 	}
+	m.End = closeTok.Pos
 	m.Arms = flatStmtArms(raw)
 	p.accept(lexer.Punct, ";")
 	return m, nil

@@ -117,13 +117,19 @@ func items(src string) ([]item, error) {
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
-// forms become the short one.
+// forms become the short one, as does `x: (x)`.
 func withoutShorthand(xs []item) []item {
 	out := xs[:0]
 	for i := 0; i < len(xs); i++ {
 		out = append(out, xs[i])
-		if i+2 < len(xs) && xs[i].key[0] == 'w' && xs[i+1].key == colonKey && xs[i+2].key == xs[i].key {
-			i += 2
+		if i+2 < len(xs) && xs[i].key[0] == 'w' && xs[i+1].key == colonKey {
+			at := i + 2
+			for at+1 < len(xs) && xs[at].key == lparKey {
+				at++
+			}
+			if xs[at].key == xs[i].key {
+				i = at
+			}
 		}
 	}
 	return out

@@ -134,6 +134,11 @@ type formatter struct {
 	depth    int
 	// The line of the brace that closes the block in progress, or 0.
 	closeLine int
+	// The line where the code after the text in print starts, or 0. A comment
+	// at the end of that line is after that code.
+	limit int
+	// The line of the brace that closes the last block printed, or 0.
+	endLine int
 	// The line of the brace that closes the brace at each position.
 	closes  map[ast.Position]int
 	columns map[int]ast.LineColumns
@@ -179,8 +184,53 @@ func (f *formatter) drainDeclLeading(line int) {
 	}
 }
 
+// limitTo sets the limit to line, unless the limit in force is before it, and
+// returns the function that restores it.
+func (f *formatter) limitTo(line int) func() {
+	outer := f.limit
+	if line > 0 && (outer == 0 || line < outer) {
+		f.limit = line
+	}
+	return func() { f.limit = outer }
+}
+
+// emitAfter writes the comment at the end of the text that started on line. The
+// comment on the line that closes the block is not of a statement of the block.
+func (f *formatter) emitAfter(line int) {
+	if f.ci >= len(f.comments) {
+		return
+	}
+	at := f.comments[f.ci].Pos.Line
+	if at <= line || f.closeLine == 0 || at < f.closeLine {
+		f.emitTrailing(at)
+	}
+}
+
+// nextLine is the line of the element after element i, or 0.
+func nextLine(es []ast.Expr, i int) int {
+	if i+1 < len(es) {
+		return firstLine(es[i+1])
+	}
+	return 0
+}
+
+// startLine is the line of the first statement, or 0 when there is none.
+func startLine(stmts []ast.Stmt) int {
+	if len(stmts) == 0 {
+		return 0
+	}
+	return stmts[0].Pos().Line
+}
+
+// formatBefore writes text that has more code after it. next is the line
+// where that code starts, or 0.
+func (f *formatter) formatBefore(next int, write func()) {
+	defer f.limitTo(next)()
+	write()
+}
+
 func (f *formatter) emitTrailing(line int) {
-	if f.ci < len(f.comments) && f.comments[f.ci].Pos.Line == line && f.comments[f.ci].Trailing {
+	if (f.limit == 0 || line < f.limit) && f.ci < len(f.comments) && f.comments[f.ci].Pos.Line == line && f.comments[f.ci].Trailing {
 		f.b.WriteString("  //")
 		f.b.WriteString(f.comments[f.ci].Text)
 		f.ci++
@@ -352,10 +402,19 @@ func (f *formatter) writeListLines(n int, line func(int) int, write func(int), c
 			if j > i {
 				f.b.WriteString(", ")
 			}
-			write(j)
+			next := 0
+			if j+1 < n {
+				next = line(j + 1)
+			}
+			f.formatBefore(next, func() { write(j) })
 		}
 		f.b.WriteByte(',')
-		f.emitTrailing(ln)
+		if j < n {
+			f.formatBefore(line(j), func() { f.emitAfter(ln) })
+		} else {
+			// The line of the last element is known only where a block ends it.
+			f.emitTrailing(max(ln, f.endLine))
+		}
 		f.b.WriteByte('\n')
 		i = j
 	}
@@ -1039,8 +1098,9 @@ func (f *formatter) formatBlock(blk *ast.Block, depth int) {
 	f.b.WriteByte('\n')
 	outer := f.closeLine
 	f.closeLine = blk.End.Line
-	f.formatStmtLines(blk.Stmts, depth+1, 0)
+	f.formatStmtLines(blk.Stmts, depth+1, 0, 0)
 	f.closeLine = outer
+	f.endLine = blk.End.Line
 	f.b.WriteByte('\n')
 	if blk.End.Line > 0 {
 		f.drainLeading(blk.End.Line, depth+1)
@@ -1064,8 +1124,9 @@ func (f *formatter) formatEmptyBlock(blk *ast.Block, depth int) {
 }
 
 // formatStmtLines writes one statement to a line. after is the line of the
-// statement that the first one follows, or 0 when it opens a block.
-func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth int, after int) {
+// statement that the first one follows, or 0 when it opens a block. end is the
+// line of the value that follows the last one, or 0.
+func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth, after, end int) {
 	for i := 0; i < len(stmts); i++ {
 		s := stmts[i]
 		if i > 0 {
@@ -1081,7 +1142,13 @@ func (f *formatter) formatStmtLines(stmts []ast.Stmt, depth int, after int) {
 			i++
 			continue
 		}
+		next := end
+		if i+1 < len(stmts) {
+			next = stmts[i+1].Pos().Line
+		}
+		restore := f.limitTo(next)
 		f.formatStmtLine(s, depth)
+		restore()
 	}
 }
 
@@ -1107,7 +1174,7 @@ func (f *formatter) formatUse(fd *ast.FuncDecl, depth int) {
 	f.emitTrailing(fd.P.Line)
 	if fd.Body != nil && len(fd.Body.Stmts) > 0 {
 		f.b.WriteByte('\n')
-		f.formatStmtLines(fd.Body.Stmts, depth, fd.P.Line)
+		f.formatStmtLines(fd.Body.Stmts, depth, fd.P.Line, 0)
 	}
 }
 
@@ -1116,32 +1183,8 @@ func (f *formatter) formatStmtLine(s ast.Stmt, depth int) {
 	f.indent(depth)
 	f.formatStmt(s, depth)
 	if isSingleLineStmt(s) {
-		f.emitTrailing(s.Pos().Line)
-		// The comment on the line that closes the block is not of this statement.
-		if last := f.stmtLastLine(s); last != f.closeLine || last == s.Pos().Line {
-			f.emitTrailing(last)
-		}
+		f.emitAfter(s.Pos().Line)
 	}
-}
-
-func (f *formatter) stmtLastLine(s ast.Stmt) int {
-	switch x := s.(type) {
-	case *ast.Return:
-		if x.Value != nil {
-			return f.lastLine(x.Value)
-		}
-	case *ast.Var:
-		if x.Init != nil {
-			return f.lastLine(x.Init)
-		}
-	case *ast.Destructure:
-		if x.Init != nil {
-			return f.lastLine(x.Init)
-		}
-	case *ast.ExprStmt:
-		return f.lastLine(x.Expr)
-	}
-	return s.Pos().Line
 }
 
 func isSingleLineStmt(s ast.Stmt) bool {
@@ -1208,6 +1251,10 @@ func (f *formatter) formatValueBody(open ast.Position, stmts []ast.Stmt, tail as
 
 // formatBody writes a value block whose closing brace is on line end, or 0.
 func (f *formatter) formatBody(stmts []ast.Stmt, tail ast.Expr, lines bool, end int) {
+	defer func(restore func()) {
+		restore()
+		f.endLine = end
+	}(f.limitTo(end))
 	if lines {
 		f.formatBodyLines(stmts, tail, end)
 		return
@@ -1242,11 +1289,14 @@ func (f *formatter) formatBodyLines(stmts []ast.Stmt, tail ast.Expr, end int) {
 // one on each line at depth, after the line after. A let-else that gives the
 // tail is a statement, and the rest of its block follows it.
 func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, after int) {
-	f.formatStmtLines(stmts, depth, after)
+	ln := 0
+	if tail != nil {
+		ln = firstLine(tail)
+	}
+	f.formatStmtLines(stmts, depth, after, ln)
 	if tail == nil {
 		return
 	}
-	ln := firstLine(tail)
 	if len(stmts) > 0 {
 		f.b.WriteByte('\n')
 		after = stmts[len(stmts)-1].Pos().Line
@@ -1262,8 +1312,7 @@ func (f *formatter) formatBodyContent(stmts []ast.Stmt, tail ast.Expr, depth, af
 		return
 	}
 	f.formatExpr(tail, 0)
-	f.emitTrailing(ln)
-	f.emitTrailing(f.lastLine(tail))
+	f.emitAfter(ln)
 }
 
 // formatLetElseValue writes a let-else whose rest ends in the value of the
@@ -1450,7 +1499,13 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		f.b.WriteString("if (")
 		f.formatExpr(x.Cond, precLowest)
 		f.b.WriteString(") ")
-		f.formatStmt(x.Then, depth)
+		next := 0
+		if els, ok := x.Else.(*ast.Block); ok {
+			next = startLine(els.Stmts)
+		} else if x.Else != nil {
+			next = x.Else.Pos().Line
+		}
+		f.formatBefore(next, func() { f.formatStmt(x.Then, depth) })
 		if x.Else != nil {
 			f.b.WriteString(" else ")
 			f.formatStmt(x.Else, depth)
@@ -1532,16 +1587,16 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 			}
 			if x.Origin == ast.OriginLetElse {
 				f.b.WriteString(" else ")
-				f.formatBlock(els, depth)
+				f.formatBefore(startLine(success.Stmts), func() { f.formatBlock(els, depth) })
 				f.b.WriteByte(';')
 				if len(success.Stmts) > 0 {
 					f.b.WriteByte('\n')
-					f.formatStmtLines(success.Stmts, depth, x.P.Line)
+					f.formatStmtLines(success.Stmts, depth, x.P.Line, 0)
 				}
 				return
 			}
 			f.b.WriteByte(' ')
-			f.formatBlock(success, depth)
+			f.formatBefore(startLine(els.Stmts), func() { f.formatBlock(success, depth) })
 			if len(els.Stmts) > 0 {
 				f.b.WriteString(" else ")
 				if x.ElseChained && len(els.Stmts) == 1 {
@@ -1555,7 +1610,7 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 		f.b.WriteString("match (")
 		f.formatExpr(x.Tag, precLowest)
 		f.b.WriteString(") {")
-		if x.P.Line > 0 && len(arms) > 0 && arms[0].P.Line > x.P.Line {
+		if x.P.Line > 0 && len(arms) > 0 && (arms[0].P.Line > x.P.Line || x.End.Line == x.P.Line) {
 			f.emitTrailing(x.P.Line)
 		}
 		f.b.WriteByte('\n')
@@ -1576,7 +1631,11 @@ func (f *formatter) formatStmt(s ast.Stmt, depth int) {
 				f.formatExpr(arm.Guard, precLowest)
 			}
 			f.b.WriteString(" => ")
-			f.formatBlock(arm.Body, depth+1)
+			next := 0
+			if i+1 < len(arms) {
+				next = arms[i+1].P.Line
+			}
+			f.formatBefore(next, func() { f.formatBlock(arm.Body, depth+1) })
 			if i < len(arms)-1 {
 				f.b.WriteByte(',')
 			}
@@ -2053,7 +2112,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 		if needsParens {
 			f.b.WriteByte('(')
 		}
-		f.formatExpr(x.Left, operandPrec(x.Op, x.Left, p))
+		f.formatBefore(firstLine(x.Right), func() { f.formatExpr(x.Left, operandPrec(x.Op, x.Left, p)) })
 		if f.writtenBreak(x) {
 			f.emitTrailing(f.lastLine(x.Left))
 			f.b.WriteByte('\n')
@@ -2148,7 +2207,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			if i > 0 {
 				f.b.WriteString(", ")
 			}
-			f.writeCallArg(x, i, a)
+			f.formatBefore(nextLine(x.Args, i), func() { f.writeCallArg(x, i, a) })
 		}
 		f.b.WriteByte(')')
 	case *ast.Index:
@@ -2179,7 +2238,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			if i > 0 {
 				f.b.WriteString(", ")
 			}
-			f.formatExpr(el, precLowest)
+			f.formatBefore(nextLine(x.Elems, i), func() { f.formatExpr(el, precLowest) })
 		}
 		f.b.WriteByte(']')
 	case *ast.Assign:
@@ -2281,7 +2340,11 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			}
 			f.b.WriteString(fld.Name)
 			f.b.WriteString(": ")
-			f.formatExpr(fld.Value, precLowest)
+			next := 0
+			if i+1 < len(x.Fields) {
+				next = x.Fields[i+1].NamePos.Line
+			}
+			f.formatBefore(next, func() { f.formatExpr(fld.Value, precLowest) })
 		}
 		f.b.WriteString(" }")
 	case *ast.MapLit:
@@ -2302,7 +2365,7 @@ func (f *formatter) formatExpr(e ast.Expr, parentPrec int) {
 			if i > 0 {
 				f.b.WriteString(", ")
 			}
-			f.formatExpr(e, precLowest)
+			f.formatBefore(nextLine(x.Elems, i), func() { f.formatExpr(e, precLowest) })
 		}
 		f.b.WriteByte(')')
 	case *ast.FieldAccess:
@@ -2365,6 +2428,11 @@ func (f *formatter) formatMatchExpr(x *ast.MatchExpr) {
 	f.b.WriteString("match (")
 	f.formatExpr(x.Tag, precLowest)
 	f.b.WriteString(") {")
+	end := f.closes[x.ArmsOpen]
+	defer func(restore func()) {
+		restore()
+		f.endLine = end
+	}(f.limitTo(end))
 	var groups []int
 	for i, arm := range x.Arms {
 		if i == 0 || !arm.AltCont {
@@ -2380,17 +2448,25 @@ func (f *formatter) formatMatchExpr(x *ast.MatchExpr) {
 		if g > 0 {
 			f.b.WriteString(", ")
 		}
-		f.formatExprArmGroup(x.Arms, i)
+		f.formatBefore(armLine(x.Arms, groups, g+1), func() { f.formatExprArmGroup(x.Arms, i) })
 	}
 	f.b.WriteString(" }")
+}
+
+// armLine is the line of arm group g, or 0 when there is none.
+func armLine(arms []*ast.MatchExprArm, groups []int, g int) int {
+	if g < len(groups) {
+		return arms[groups[g]].P.Line
+	}
+	return 0
 }
 
 func (f *formatter) armsSpanLines(arms []*ast.MatchExprArm, groups []int) bool {
 	saved, ci := f.b, f.ci
 	defer func() { f.b, f.ci = saved, ci }()
-	for _, i := range groups {
+	for g, i := range groups {
 		f.b = strings.Builder{}
-		f.formatExprArmGroup(arms, i)
+		f.formatBefore(armLine(arms, groups, g+1), func() { f.formatExprArmGroup(arms, i) })
 		if strings.Contains(f.b.String(), "\n") {
 			return true
 		}
@@ -2414,11 +2490,11 @@ func (f *formatter) writeArmLines(arms []*ast.MatchExprArm, groups []int) {
 				f.b.WriteString(", ")
 			}
 			start := f.b.Len()
-			f.formatExprArmGroup(arms, groups[h])
+			f.formatBefore(armLine(arms, groups, h+1), func() { f.formatExprArmGroup(arms, groups[h]) })
 			spans = strings.Contains(f.b.String()[start:], "\n")
 		}
 		f.b.WriteByte(',')
-		f.emitTrailing(ln)
+		f.formatBefore(armLine(arms, groups, h), func() { f.emitAfter(ln) })
 		f.b.WriteByte('\n')
 		g = h
 	}

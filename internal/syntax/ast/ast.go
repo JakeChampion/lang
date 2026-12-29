@@ -1767,6 +1767,7 @@ const (
 
 type Match struct {
 	P           Position
+	End         Position
 	Tag         Expr
 	Arms        []*MatchArm
 	StructMatch string

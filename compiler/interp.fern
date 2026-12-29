@@ -68,7 +68,7 @@ pub struct VTuple { elements: Value[], key: i64 }
 
 // A named function value keeps its declaration's per-statement capture plan
 // in `captures`. The captured bindings themselves are in `captured_values`.
-pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: ast.Stmt[], tynames: boolean, moves: interpheap.MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
+pub struct VFunc { params: ast.ParamDecl[], ret_type: string, body: ast.Stmt[], captured_names: string[], captured_values: Value[], captured_types: string[], generic_name: string, self_name: string, peers: i32, cells: boolean, captures: string[][], try_cleanup: deferlower.Cleanup, tynames: boolean, moves: interpheap.MoveKeys, bound_fn: string, bound_tps: string[], bound_traits: string[] }
 
 pub struct VMap { keys: Value[], values: Value[], key: i64 }
 
@@ -1327,7 +1327,7 @@ function interp_char_boundary(s: string, i: i32): boolean {
 }
 
 // `base` is the index of the first parameter in the first scope of a call.
-pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: ast.Stmt[], heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys, take: ElemTake, bound_fn: string, bound_tps: string[], bound_traits: string[] }
+pub struct Env { outer: Option[Env], depth: i32, base: i32, names: string[], values: Value[], types: string[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls, ret: string, try_cleanup: deferlower.Cleanup, heap: interpheap.Heap, cells: boolean, tynames: boolean, moves: interpheap.MoveKeys, take: ElemTake, bound_fn: string, bound_tps: string[], bound_traits: string[] }
 
 // The element that eval_with_take took out of an array for the read at `at`,
 // or `at` -1. `index` is the index of the `with` that stores it back.
@@ -1353,7 +1353,7 @@ pub struct CallParams { names: string[], types: string[], codes: i32[], result_c
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: ast.Stmt[][], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1776,7 +1776,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let receivers: string[] = [];
   let receiver_args: string[][] = [];
   let receiver_refs: parser.TypeRef[] = [];
-  let cleanups: ast.Stmt[][] = [];
+  let cleanups: deferlower.Cleanup[] = [];
   let captures: string[][][] = [];
   let plain: boolean[] = [];
   let qualifiers = util.name_index([]);
@@ -1923,14 +1923,14 @@ pub function new_env(heap: interpheap.Heap): Env {
   let fs: ast.FuncDecl[] = [];
   let al: VariantOwner[] = [];
   let no_structs: ast.StructDecl[] = [];
-  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, None, no_structs, []), owners: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_fn: "", bound_tps: [], bound_traits: [] };
+  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: funcs_of(fs, None, no_structs, []), owners: al, type_decls: module_type_decls(no_structs), ret: "", try_cleanup: deferlower.no_cleanup(), heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_fn: "", bound_tps: [], bound_traits: [] };
 }
 
 function new_module_env(heap: interpheap.Heap, fs: Funcs, al: VariantOwner[], vd: TypeDecls): Env {
   let ns: string[] = [];
   let vs: Value[] = [];
   let ts: string[] = [];
-  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: fs, owners: al, type_decls: vd, ret: "", try_cleanup: [], heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_fn: "", bound_tps: [], bound_traits: [] };
+  return Env { outer: None, depth: 0, base: 0, names: ns, values: vs, types: ts, funcs: fs, owners: al, type_decls: vd, ret: "", try_cleanup: deferlower.no_cleanup(), heap: heap, cells: true, tynames: false, moves: interpheap.no_moves(), take: no_take(), bound_fn: "", bound_tps: [], bound_traits: [] };
 }
 
 function (e: Env) bind(name: string, v: Value): Env {
@@ -7284,7 +7284,12 @@ function eval_expr_call(c: ast.ExprCall, own env: Env): ExprResult {
 function eval_expr_call_expect(c: ast.ExprCall, own env: Env, expect: string): ExprResult {
   if let ast.ExprLambda(lm) = c.callee {
     if (c.args.len() == 0 && interpslots.is_value_block_lambda(lm)) {
-      let step = eval_value_body(lm.body, unsafe { share_unchecked(env) }, expect, []);
+      let deferred = env.try_cleanup.names.len() > 0;
+      let base = env.depth;
+      let step = eval_value_body(lm.body, scope_env(unsafe { share_unchecked(env) }, deferred), expect, []);
+      if (deferred) {
+        env = trim_env(step.env, base);
+      }
       if (step.sig == 0 || step.sig == 1 && is_err(step.ret)) {
         return with_env(step.ret, env);
       }
@@ -8433,7 +8438,7 @@ function call_block(heap: interpheap.Heap, body: ast.Stmt[], own env: Env, captu
 }
 
 function call_closure(heap: interpheap.Heap, cv: Value, args: Value[], funcs: Funcs, owners: VariantOwner[], type_decls: TypeDecls): Value {
-  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, captures: [], try_cleanup: [], tynames: false, moves: interpheap.no_moves(), bound_fn: "", bound_tps: [], bound_traits: [] };
+  let fv = VFunc { params: [], ret_type: "", body: [], captured_names: [], captured_values: [], captured_types: [], generic_name: "", self_name: "", peers: 0, cells: true, captures: [], try_cleanup: deferlower.no_cleanup(), tynames: false, moves: interpheap.no_moves(), bound_fn: "", bound_tps: [], bound_traits: [] };
   match (cv) {
     VFunc(v) => {
       fv = v;
@@ -13082,7 +13087,11 @@ function scope_env(own e: Env, needed: boolean): Env {
   return unsafe { share_unchecked(Env { ...e, depth: e.depth + 1, base: 0, outer: Some(e), names: [], values: [], types: [] }) };
 }
 
+// Leaves the scopes of e that are deeper than base.
 function trim_env(own e: Env, base: i32): Env {
+  if (e.depth > base && e.try_cleanup.names.len() > 0) {
+    return trim_deferred(e, base);
+  }
   let out = e;
   while (out.depth > base) {
     match (out.outer) {
@@ -13092,6 +13101,39 @@ function trim_env(own e: Env, base: i32): Env {
       None => {
         return out;
       }
+    }
+  }
+  return out;
+}
+
+// A deferred statement runs at the end of the function, so the locals that it
+// names stay bound in the scope at base.
+@noinline
+function trim_deferred(own e: Env, base: i32): Env {
+  let deferred = e.try_cleanup.names;
+  let kept: (string, Value, string)[] = [];
+  let out = e;
+  while (out.depth > base) {
+    for i in 0..out.names.len() {
+      if (util.has_str(deferred, out.names[i])) {
+        kept = kept.append((out.names[i], out.values[i], out.types[i]));
+      }
+    }
+    match (out.outer) {
+      Some(parent) => {
+        out = parent;
+      },
+      None => {
+        break;
+      }
+    }
+  }
+  for (name, value, ty) in kept {
+    let at = util.index_of_str(out.names, name);
+    if (at >= 0) {
+      out = out.write_slot(0, at, value);
+    } else {
+      out = out.bind_decl(name, value, ty);
     }
   }
   return out;
@@ -13178,7 +13220,7 @@ function eval_block(body: ast.Stmt[], own env: Env): StepResult {
 
 function eval_block_with_captures(body: ast.Stmt[], own env: Env, captures: string[][]): StepResult {
   let r = eval_statements(body, body.len(), env, captures, "");
-  if (r.sig != 0 && r.env.try_cleanup.len() > 0) {
+  if (r.sig != 0 && r.env.try_cleanup.actions.len() > 0) {
     if let VTry(left) = r.ret {
       return leave_by_try(left.box, r.env);
     }
@@ -13230,12 +13272,12 @@ function eval_statements(body: ast.Stmt[], end: i32, own cur: Env, captures: str
 // that are armed run in the scope of that block, and the value then returns
 // as a `return` does.
 function leave_by_try(value: Value, own env: Env): StepResult {
-  let actions = env.try_cleanup;
-  let cleanup = eval_block(actions, Env { ...env, try_cleanup: [] });
+  let left = env.try_cleanup;
+  let cleanup = eval_block(left.actions, Env { ...env, try_cleanup: deferlower.no_cleanup() });
   if (cleanup.sig != 0 && is_err(cleanup.ret)) {
     return cleanup;
   }
-  return StepResult { env: Env { ...cleanup.env, try_cleanup: actions }, ret: value, sig: 1 };
+  return StepResult { env: Env { ...cleanup.env, try_cleanup: left }, ret: value, sig: 1 };
 }
 
 pub function exit_status(v: Value): (boolean, i32) {
