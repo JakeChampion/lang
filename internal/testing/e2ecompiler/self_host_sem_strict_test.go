@@ -69,11 +69,13 @@ func TestSelfHostSemIRStrict(t *testing.T) {
 	}
 
 	helpers := `import "std/clock";
+import "std/identity";
+import "std/terminal";
 function main(): i32 {
-    let ids: u32 = geteuid() + getegid() + getuid() + getgid();
+    let ids: u32 = identity.effective_user() + identity.effective_group() + identity.user() + identity.group();
     let t: i64 = clock.monotonic_nanos() + clock.unix_millis() + clock.unix_nanos();
     if (t < 0 || ids == 4294967295 as u32) { return 1; }
-    match (termios_get(99)) {
+    match (terminal.attributes(99)) {
         Ok(words) => { return words.len(); },
         Err(e) => { return 0; }
     }

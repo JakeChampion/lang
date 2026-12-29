@@ -1,5 +1,6 @@
 import "std/string";
 import "std/array";
+import "std/system";
 import "./lib/gnu";
 import "./lib/resolv";
 
@@ -28,7 +29,7 @@ function stored_id(): Option[i64] {
 }
 
 function darwin_host_id(): i64 {
-  match (sysctl([1, 11])) {
+  match (system.kernel_variable([1, 11])) {
     Ok(bs) => {
       if (bs.len() < 4) {
         return 0;
@@ -56,7 +57,7 @@ function host_id(): i64 {
     },
     None => {}
   }
-  let name = hostname();
+  let name = system.host_name();
   if (name.len() == 0) {
     return 0;
   }

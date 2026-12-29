@@ -6,6 +6,7 @@ import "./lib/timefmt";
 import "std/tz";
 import "./lib/utmp";
 import "std/clock";
+import "std/system";
 
 function help_text(): string {
   let out = "";
@@ -57,7 +58,7 @@ function load_averages(): Option[string] {
 }
 
 function darwin_load_averages(): Option[string] {
-  match (sysctl([2, 2])) {
+  match (system.kernel_variable([2, 2])) {
     Ok(bs) => {
       if (bs.len() < 24) {
         return None;
@@ -97,7 +98,7 @@ function le_bytes(bs: u8[], at: i32, width: i32): i64 {
 }
 
 function darwin_boot_time(): i64 {
-  match (sysctl([1, 21])) {
+  match (system.kernel_variable([1, 21])) {
     Ok(bs) => {
       if (bs.len() < 8) {
         return 0 as i64;

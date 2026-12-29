@@ -194,17 +194,17 @@ F1 = '/Font << /F1 5 0 R >>'
 WIN = simple('/Encoding /WinAnsiEncoding', 32, UNICODE)
 
 
-def cff_programs():
-    """The module of scripts/gen-cff-program-vectors.py, which writes a
-    CFF font program byte by byte."""
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gen-cff-program-vectors.py')
-    spec = importlib.util.spec_from_file_location('cff_programs', path)
+def script(name):
+    """The module of the script `name` of this directory, which writes a
+    font program byte by byte."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name + '.py')
+    spec = importlib.util.spec_from_file_location(name.replace('-', '_'), path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-CFF = cff_programs()
+CFF = script('gen-cff-program-vectors')
 CFF_NAMES = [b'fern.one', b'fern.two']
 # The glyphs of a CFF font program: "A" is a square, "B" is a triangle,
 # "fern.one" is a tall bar and "fern.two" is a flat bar. The encoding of
@@ -271,6 +271,43 @@ def cid_keyed(data, widths, subtype='CIDFontType0C'):
     below = ('<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Test /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) '
              '/Supplement 0 >> /DW 500 /W [%s] /FontDescriptor 7 0 R >>' % widths)
     return [font, below, descriptor(4, 8).replace('/FontFile2', '/FontFile3'), cff_file(data, subtype)]
+
+T1 = script('gen-type1-vectors')
+T1_NAMES = ['A', 'B', 'fern.one', 'fern.two']
+
+
+def charstring(points, width):
+    """The text of a Type 1 charstring of one contour of lines."""
+    out = '0 %d hsbw %d %d rmoveto' % (width, points[0][0], points[0][1])
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        out += ' %d %d rlineto' % (bx - ax, by - ay)
+    return out + ' closepath endchar'
+
+
+def plain_program(**form):
+    """The three parts of a Type 1 font program with the glyphs of the CFF
+    font programs. The encoding of the program gives them the codes of
+    "A", "B", "C" and "D", unless `form` asks for the Standard encoding."""
+    glyphs = {'.notdef': '0 500 hsbw endchar'}
+    for name, shape in zip(T1_NAMES, CFF.SHAPES):
+        glyphs[name] = charstring(shape, 650 if name in 'AB' else 500)
+    return T1.program(subrs=[], glyphs=glyphs, codes=dict(zip([65, 66, 67, 68], T1_NAMES)), **form)
+
+
+def plain_file(parts):
+    """The object of the Type 1 font program `parts`, as hexadecimal
+    digits."""
+    digits = b''.join(parts).hex().upper() + '>'
+    lengths = ' '.join('/Length%d %d' % (k + 1, len(part)) for k, part in enumerate(parts))
+    return '<< /Length %d %s /Filter /ASCIIHexDecode >>\nstream\n%s\nendstream' % (len(digits), lengths, digits)
+
+
+def plain(keys, flags, parts):
+    """The objects 5 to 7 of a Type 1 font with the keys `keys`. Its font
+    program is a `FontFile` stream."""
+    font = '<< /Type /Font /Subtype /Type1 /BaseFont /Test /FirstChar 32 /LastChar 68 /Widths [%s] %s /FontDescriptor 6 0 R >>'
+    return [font % (WIDTHS, keys), descriptor(flags, 7).replace('/FontFile2', '/FontFile'), plain_file(parts)]
+
 
 # Each case: its name, the keys of its page, the keys of its resources,
 # its content, its objects after the content, and its slack.
@@ -369,6 +406,22 @@ CFF_CASES = [
 ]
 
 
+# The cases with text of a Type 1 font program. PDFium draws them as it
+# draws the cases with a CFF font program.
+T1_CASES = [
+    ('text of a font with a Type 1 program and no encoding', BOX, F1, 'BT /F1 10 Tf 2 8 Td (ADB) Tj ET',
+     plain('', 4, plain_program()), 11),
+    ('text of a font with a Type 1 program and a base encoding', BOX, F1, 'BT /F1 10 Tf 2 8 Td (BA) Tj ET',
+     plain('/Encoding /WinAnsiEncoding', 32, plain_program()), 11),
+    ('text of a font with a Type 1 program and differences', BOX, F1, 'BT /F1 10 Tf 2 8 Td (ABC) Tj ET',
+     plain('/Encoding << /Type /Encoding /Differences [65 /fern.two /A] >>', 4, plain_program()), 11),
+    ('text of a font with a Type 1 program of 2000 units to the em', BOX, F1, 'BT /F1 20 Tf 2 8 Td (AD) Tj ET',
+     plain('', 4, plain_program(scale='0.0005')), 11),
+    ('text of a font with a Type 1 program in hexadecimal digits', BOX, F1, 'BT /F1 10 Tf 2 8 Td (BCA) Tj ET',
+     plain('', 4, plain_program(standard=True, hexed=True)), 11),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case
@@ -428,11 +481,11 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + TEXT_CASES + CFF_CASES:
+        for case in CASES + TEXT_CASES + CFF_CASES + T1_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
-            width, height, rgb = picture(path, FINE if case in TEXT_CASES else CFF_FINE if case in CFF_CASES else 1)
+            width, height, rgb = picture(path, FINE if case in TEXT_CASES else CFF_FINE if case in CFF_CASES + T1_CASES else 1)
             name, page, resources, content, extra, slack = case
             lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
                          'height: %d, rgb: %s },'

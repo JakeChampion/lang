@@ -144,8 +144,9 @@ func TestEnforceProcByTarget(t *testing.T) {
 }
 
 func TestEnforceHostByTarget(t *testing.T) {
-	src := `function main(): i32 {
-    let h: string = hostname();
+	src := `import "std/system";
+function main(): i32 {
+    let h: string = system.host_name();
     return 0;
 }`
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-darwin", "arm64-android", "wasm32-wasi"} {

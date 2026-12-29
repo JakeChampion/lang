@@ -17,6 +17,7 @@ import "std/net";
 import "std/quic/conn" as quic;
 import "std/rand";
 import "std/signal";
+import "std/system";
 import "std/terminal";
 import "std/time";
 import "std/tls/client";
@@ -299,7 +300,7 @@ function closed(): Conn {
 function reactors(o: options.Options, connections: i32): i32 {
   let n = o.threads;
   if (n == 0) {
-    n = cpu_count() as i32;
+    n = system.cpus() as i32;
   }
   if (n < 1 || !worker.parallel()) {
     n = 1;

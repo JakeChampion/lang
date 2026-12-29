@@ -6,14 +6,14 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
-	"github.com/jakechampion/lang/internal/syntax/parser"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 )
 
 func runCapture(t *testing.T, src string) (val string, stdout string) {
 	t.Helper()
-	prog, err := parser.Parse(src)
+	prog, _, err := modload.LoadSource(src)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
 	if _, err := checker.Check(prog); err != nil {
 		t.Fatalf("check: %v", err)
@@ -51,6 +51,7 @@ function main(): i32 {
 }`,
 
 	"map_iteration": `
+import "core/map";
 function main(): i32 {
 	let m: Map[string, i32] = Map { "a": 1, "b": 2, "c": 3 };
 	let total: i32 = 0;
@@ -59,6 +60,7 @@ function main(): i32 {
 }`,
 
 	"map_print_order": `
+import "core/map";
 function main(): void {
 	let m: Map[string, i32] = Map { "a": 1, "b": 2, "c": 3 };
 	for (k, v) in m { print(k); }

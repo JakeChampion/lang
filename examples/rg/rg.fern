@@ -38,6 +38,7 @@ import "./walk";
 import "std/clock";
 import "std/errno";
 import "std/signal";
+import "std/system";
 import "std/terminal";
 
 const FLUSH_BYTES: i32 = 65536;
@@ -168,7 +169,7 @@ function compiled(ctx: Ctx, o: flags.Options, banned: u8[]): Option[(Ctx, matche
 // The host name of the links, and the logs of a --hostname-bin that fails,
 // as ripgrep writes them.
 function resolve_host(o: flags.Options): string {
-  let platform = hostname();
+  let platform = system.host_name();
   let bin = o.hostname_bin;
   if (bin == "") {
     return platform;

@@ -250,7 +250,7 @@ A `Font` gives the length of each code of a string, the text of each code, and t
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
-It paints the text of a font whose program has TrueType outlines or CFF outlines.
+It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
@@ -275,6 +275,11 @@ The `Book` has the metadata, the items of the manifest, the spine, and the table
 `epub.resolve(from, href)` gives the path in the book that a reference names.
 The module gives back the fonts that a book hides with the two font obfuscation methods.
 It has no key for other encryption, and `book.locked(path)` is true for such a file.
+
+`std/type1.parse(bytes)` reads a Type 1 font program in the PFA format or in the PFB format.
+A `Font` has the name of each glyph and the glyph of each code of the encoding of the program.
+`font.path(glyph)` gives the outline of a glyph as a path of `std/vector`, and `font.advance(glyph)` gives its width.
+The hints of a charstring have no effect.
 
 `std/woff.decode(bytes)` gives the OpenType font of a WOFF file or a WOFF2 file, for `std/truetype` to read.
 It makes the `glyf`, `loca` and `hmtx` tables of a WOFF2 file again from their transforms, and it calculates each checksum of the font.

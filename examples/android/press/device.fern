@@ -15,7 +15,7 @@ const MOST_BYTES: i64 = 268435456i64;
 // Shows the picker of documents of Android for one image. The result comes
 // to onActivityResult, which gives it to `picked`.
 pub function pick(ctx: usize): boolean {
-  return document.pick(ctx, "image/*", REQUEST);
+  return document.pick(ctx, "image/*", "", REQUEST);
 }
 
 // Gives the URI of the chosen image to the loop of the app as a global

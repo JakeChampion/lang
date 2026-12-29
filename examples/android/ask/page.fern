@@ -713,7 +713,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-28 w";
+pub const BUILD: string = "build 2026-12-29 x";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1433,15 +1433,7 @@ function deleted(own p: Page, id: i32): Page {
 // The page after the person told the app `who`. The file keeps it.
 function introduced(own p: Page, who: tools.Person): Page {
   let kept = store.keep_person(p.dirs.talks, who);
-  let same = who.name == p.who.name && who.notes == p.who.notes && who.memory == p.who.memory && who.facts.join("\n") == p.who.facts.join("\n");
-  return Page { ...if (same) { p } else { unread(p) }, who: who, sure: false };
-}
-
-// The page after it deleted the file of what the model read, which has the
-// name and the facts of the person. A worker that reads them stops.
-function unread(own p: Page): Page {
-  let _ = remove_file(p.dirs.model + "/" + files.START);
-  return if (p.priming && !p.hushing) { Page { ...p, model: helper.cancelled(p.model), hushing: true } } else { p };
+  return Page { ...p, who: who, sure: false };
 }
 
 // The page after the person took the copy that waits.
@@ -1460,7 +1452,9 @@ function forgotten(own p: Page): Page {
     return Page { ...p, sure: !answers(p) };
   }
   let gone = store.delete_all(p.dirs.talks);
-  return Page { ...cleared(unread(p)), setting: true, who: tools.nobody(), list: [], sure: false };
+  // The file of an earlier version of the app has the name of the person.
+  let _ = remove_file(p.dirs.model + "/" + files.START);
+  return Page { ...cleared(p), setting: true, who: tools.nobody(), list: [], sure: false };
 }
 
 pub const SUMMARY: string = "Give a summary of this page: ";
@@ -2553,14 +2547,10 @@ function hinted(own p: Page, sys: System): Page {
   return Page { ...p, model: model, asks: p.asks + 1, hint_due: false, hinting: true, hushing: false, hint_for: at, hints: "" };
 }
 
-// The bytes of `text`, the start of a prompt, that each conversation has.
-// They have no turn and no summary of a conversation, because the worker
-// writes them to a file.
+// The bytes of `text`, the start of a prompt, that each prompt has. The
+// worker writes them to a file.
 function fixed_part(f: talk.Form, text: string): i32 {
-  if (!f.tools) {
-    return 0;
-  }
-  let fixed = talk.before(f.with_summary(""), []);
+  let fixed = talk.fixed(f);
   return if (text.starts_with(fixed)) { fixed.len() } else { 0 };
 }
 
