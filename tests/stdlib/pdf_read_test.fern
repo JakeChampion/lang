@@ -818,6 +818,87 @@ function test_outline_limits(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// The annotations of the page `index` of a document: the kind, the
+// rectangle, the flags and the appearance of each.
+function notes_of(d: read.Document, index: i32): string {
+  let Some(p) = d.page(index) else {
+    return "no page";
+  };
+  let out: string[] = [];
+  for a in d.annotations(p) {
+    out = out.append(f"{a.kind} {a.box.left as i32},{a.box.bottom as i32},{a.box.right as i32},{a.box.top as i32} {a.flags} {a.appearance}");
+  }
+  return out.join("|");
+}
+
+// A file of three pages. The first page has the annotations `notes`, and
+// the third page has an `Annots` that is not an array.
+function noted(notes: string): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Annots " + notes + " >>").object(4, "<< /Type /Page /Parent 2 0 R >>");
+  return m.object(5, "<< /Type /Page /Parent 2 0 R /Annots 12 >>");
+}
+
+function test_annotations(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = noted("6 0 R").object(6, "[7 0 R << /Subtype /Text /Rect [1 2 3 4] >> 8 0 R 9 0 R 12 (text) 10 0 R 11 0 R 99 0 R]");
+  // An appearance that is a stream. The rectangle has its sides in order.
+  m = m.object(7, "<< /Type /Annot /Subtype /Link /Rect [30 40 10 20] /F 4 /AP << /N 20 0 R >> >>");
+  // An appearance for each state, with values that are references.
+  m = m.object(8, "<< /Subtype /Widget /Rect 21 0 R /F 22 0 R /AS /On /AP 23 0 R >>");
+  // A state whose appearance is not a stream, and a rectangle of three
+  // numbers.
+  m = m.object(9, "<< /Subtype /Widget /Rect [0 0 1] /AS /Off /AP << /N 25 0 R >> >>");
+  // An appearance that is a dictionary with no state, and an annotation
+  // with only an appearance for a pointer that is down.
+  m = m.object(10, "<< /Rect [0 0 2 2] /AP << /N 24 0 R >> >>");
+  m = m.object(11, "<< /Subtype /Popup /Rect [0 0 2 2] /AP << /D 20 0 R >> >>");
+  m = m.stream(20, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", "0 0 1 1 re f".bytes());
+  m = m.object(21, "[0 0 5 5]").object(22, "34").object(23, "<< /N << /On 20 0 R /Off 24 0 R >> >>");
+  m = m.object(24, "<< /Not /Stream >>").object(25, "<< /On 20 0 R /Off 24 0 R >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (all, cost) = d.annotations_with_cost(first);
+  return Ok(all_of([
+    test.assert_eq(notes_of(d, 0), "Link 10,20,30,40 4 20|Text 1,2,3,4 0 0|Widget 0,0,5,5 34 20|Widget 0,0,0,0 0 0| 0,0,2,2 0 0|Popup 0,0,2,2 0 0"),
+    test.assert_eq(notes_of(d, 1) + "|" + notes_of(d, 2), "|"),
+    test.assert_eq(all.len(), 6),
+    test.assert_gt(cost, 400i64),
+    test.assert_eq(read.HIDDEN | read.NO_VIEW, 34),
+  ]));
+}
+
+// 3000 annotations, each an object of 2000 bytes. The read of
+// the page costs 30000. With the limit 60000, the module reads no
+// annotation after its reads cost more than 60000.
+function test_annotation_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  let refs: string[] = [];
+  for k in 0..3000 {
+    refs = refs.append((10 + k).to_string() + " 0 R");
+  }
+  let m = noted("[" + refs.join(" ") + "]");
+  for k in 0..3000 {
+    m = m.object(10 + k, "<< /Subtype /Text /Rect [0 0 1 1] /Contents (" + "0123456789".repeat(200) + ") >>");
+  }
+  let file = m.table("/Root 1 0 R");
+  let d = opened(file)?;
+  let Ok(small) = read.open_with(file, read.Options { ...read.options(), limit: 60000 }) else {
+    return Ok(test.fail("the file did not open with a limit"));
+  };
+  let Some(p) = small.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (few, cost) = small.annotations_with_cost(p);
+  return Ok(all_of([
+    test.assert_eq(notes_of(d, 0).split("|").len(), 3000),
+    test.assert_eq(few.len(), 17),
+    test.assert_gt(cost, 60000i64),
+    test.assert_gt(70000i64, cost),
+  ]));
+}
+
 function test_refusals(): test.TestOutcome {
   let encrypted = one_page().object(5, "<< /Filter /Standard >>").table("/Root 1 0 R /Encrypt 5 0 R");
   let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
@@ -1087,6 +1168,8 @@ function main(): i32 {
   r = r.it("the outline of a document", () => settled(test_outline()));
   r = r.it("named destinations of an outline", () => settled(test_named_destinations()));
   r = r.it("an outline with loops, with deep items and with much work", () => settled(test_outline_limits()));
+  r = r.it("the annotations of a page", () => settled(test_annotations()));
+  r = r.it("a page with many annotations", () => settled(test_annotation_limits()));
   r = r.it("open refuses", test_refusals);
   r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));

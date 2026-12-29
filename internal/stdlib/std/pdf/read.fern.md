@@ -20,6 +20,8 @@ The *content* of a page is a list of operations. An operation is its operands an
 
 The *outline* of a document is the list of its parts, which a reader shows as bookmarks. `Document.outline()` gives its items as a list of `Heading`: the title of each, its depth, and the index of its page.
 
+An *annotation* is a mark on a page that is not a part of its content: a link, a note, or a field of a form. `Document.annotations(page)` gives the annotations of a page as a list of `Annotation`. Each has its kind, its rectangle, its flags, and the number of the stream of its appearance.
+
 An *encrypted* file has strings and streams that a cipher changed, and the key of the cipher comes from a password. Many encrypted files have the empty password: `open` reads them. `open_with(bytes, options)` takes a password in its `Options`. `Document.object` then gives strings that are decrypted, and `Document.stream` decrypts a stream before its filters.
 
 ## Contracts
@@ -64,6 +66,11 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The keys of a node of a name tree are in order, and the module finds a key by halves. A key that is not in order can be a key that the module does not find. A key is 32 nodes below the root at most.
 - An object is one item of the outline at most, so an outline with a loop ends. `Document.outline` gives 65536 items at most, and it does not read the items below the depth of 63.
 - `Document.outline` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the items before that.
+- `Document.annotations` gives the annotations in the order of the `Annots` array of the page, 65536 at most. A value of the array that is not a dictionary gives no annotation.
+- The appearance of an annotation is the `N` stream of its `AP` dictionary. When `N` is a dictionary of states, the appearance is the stream of the state that `AS` names. An annotation with no such stream has the appearance 0.
+- The rectangle of an annotation is its `Rect`. An annotation whose `Rect` is not four numbers has a rectangle with no area.
+- The module applies no flag. `HIDDEN` and `NO_VIEW` are the bits of the flags for an annotation that a reader does not show on a screen.
+- `Document.annotations` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the annotations before that. `Document.annotations_with_cost` also gives the cost of the reads.
 
 ## Executable example
 
@@ -127,6 +134,8 @@ function main(): i32 {
 <<text>>
 
 <<outline>>
+
+<<annotations>>
 ```
 
 ### Errors
@@ -3551,5 +3560,117 @@ pub function (d: Document) outline(): Heading[] {
   let p = Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
   let root = d.get(catalog, "Outlines");
   return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, p, get(root, "First"), 0).out;
+}
+```
+
+### The annotations
+
+A page names its annotations with `Annots`. An annotation has a `Subtype` and a `Rect`. Its `AP` dictionary has its *appearances*: each is a form that a reader paints in the rectangle. `N` is the normal appearance.
+
+`N` can also be a dictionary with one appearance for each state of the annotation, for example `On` and `Off` of a check box. `AS` then names the state that shows.
+
+```fern
+<<annotations>>=
+// An annotation of a page. `kind` is its subtype, such as `Link`. `box`
+// is its rectangle on the page. `flags` has the bits of its `F` value.
+// `appearance` is the number of the object of its normal appearance, or
+// 0 for an annotation with no such stream.
+pub struct Annotation { kind: string, box: Box, flags: i32, appearance: i32 }
+
+// The bit of `Annotation.flags` for an annotation that does not show.
+pub const HIDDEN: i32 = 2;
+
+// The bit of `Annotation.flags` for an annotation that shows only on
+// paper.
+pub const NO_VIEW: i32 = 32;
+
+// The most annotations of a page that `annotations` gives.
+const ANNOTATIONS: i32 = 65536;
+
+// The number of the object that `o` refers to when that object is a
+// stream, or 0, and the cost of the read. `spent` is the cost of the
+// reads before this one.
+function (d: Document) stream_number(o: pdf.Object, spent: i64): (i32, i64) {
+  let pdf.Ref(n) = o else {
+    return (0, 0i64);
+  };
+  if (spent > d.limit as i64) {
+    return (0, 0i64);
+  }
+  let (found, cost) = d.indirect_with_cost(n);
+  if let Some(indirect) = found {
+    return (if (indirect.data >= 0) { n } else { 0 }, cost);
+  }
+  return (0, cost);
+}
+
+// The number of the object of the normal appearance of the annotation
+// `item`, or 0, and the cost of the reads.
+function (d: Document) appearance_of(item: pdf.Object, spent: i64): (i32, i64) {
+  let (all, first) = d.resolved_within(get(item, "AP"), spent);
+  let normal = get(all, "N");
+  let cost = first + entry_count(all);
+  let (direct, second) = d.stream_number(normal, spent + cost);
+  if (direct > 0) {
+    return (direct, cost + second);
+  }
+  let (states, third) = d.resolved_within(normal, spent + cost + second);
+  let (state, fourth) = d.resolved_within(get(item, "AS"), spent + cost + second + third);
+  let (chosen, fifth) = d.stream_number(get(states, name_of(state)), spent + cost + second + third + fourth);
+  return (chosen, cost + second + third + fourth + fifth + entry_count(states));
+}
+
+// The rectangle of the array `o` of four numbers, or a rectangle with no
+// area.
+function (d: Document) rect_of(o: pdf.Object): Box {
+  let none = Box { left: 0.0, bottom: 0.0, right: 0.0, top: 0.0 };
+  if let pdf.List(items) = o {
+    if (items.len() == 4) {
+      return d.box_of(o, none);
+    }
+  }
+  return none;
+}
+
+// The annotation of the dictionary `item`, and the cost of the reads.
+function (d: Document) annotation_of(item: pdf.Object, spent: i64): (Annotation, i64) {
+  let (kind, first) = d.resolved_within(get(item, "Subtype"), spent);
+  let (rect, second) = d.resolved_within(get(item, "Rect"), spent + first);
+  let (flags, third) = d.resolved_within(get(item, "F"), spent + first + second);
+  let (appearance, fourth) = d.appearance_of(item, spent + first + second + third);
+  return (Annotation { kind: name_of(kind), box: d.rect_of(rect), flags: int_of(flags, 0), appearance: appearance }, first + second + third + fourth + entry_count(item));
+}
+
+// The annotations of the page `p`, and the cost of the reads.
+pub function (d: Document) annotations_with_cost(p: Page): (Annotation[], i64) {
+  let out: Annotation[] = [];
+  if (p.number <= 0) {
+    return (out, 0i64);
+  }
+  let (node, first) = d.object_with_cost(p.number);
+  let (list, second) = d.resolved_with_cost(get(node, "Annots"));
+  let spent = first + second + entry_count(node);
+  let pdf.List(items) = list else {
+    return (out, spent);
+  };
+  for item in items {
+    if (out.len() >= ANNOTATIONS || spent > budget(d.limit)) {
+      break;
+    }
+    let (dict, cost) = d.resolved_within(item, spent);
+    spent += cost + 1i64;
+    if let pdf.Dict(_) = dict {
+      let (found, more) = d.annotation_of(dict, spent);
+      out = out.append(found);
+      spent += more;
+    }
+  }
+  return (out, spent);
+}
+
+// The annotations of the page `p`, in the order of the page.
+pub function (d: Document) annotations(p: Page): Annotation[] {
+  let (out, _) = d.annotations_with_cost(p);
+  return out;
 }
 ```
