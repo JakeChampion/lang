@@ -1,0 +1,35 @@
+struct W[T] { v: T }
+
+function wrap[T](v: T): W[T] {
+  return W { v: v };
+}
+
+function ident[T](v: T): T {
+  return v;
+}
+
+function first[T](a: T, b: T): T {
+  return a;
+}
+
+function yes(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  let a = wrap(ident(wrap(1.5).v)).v;
+  let b = wrap(first(wrap(2.5).v, ident(39.5))).v;
+  let c = wrap(first(ident(3.5), wrap(39.5).v)).v;
+  let d: f32 = ident(wrap(4.5).v);
+  let e: f32 = first(wrap(5.5).v, 2.5);
+  let f: f32 = ident(-wrap(6.5).v);
+  print(a.to_string() + " " + b.to_string() + " " + c.to_string());
+  print(d.to_string() + " " + e.to_string() + " " + f.to_string());
+  // The type goes through two calls, and into each branch.
+  let g: u8 = wrap(ident(wrap(7).v)).v;
+  let h: f32 = wrap(ident(wrap(8.5).v)).v;
+  let i: f32 = ident(if (yes()) { 9.5 } else { wrap(5.5).v });
+  let j: f32 = wrap(match (yes()) { true => wrap(10.5).v, _ => 2.5 }).v;
+  print(g.to_string() + " " + h.to_string() + " " + i.to_string() + " " + j.to_string());
+  return 0;
+}

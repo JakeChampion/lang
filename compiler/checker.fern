@@ -50158,7 +50158,7 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: call, ty: ct, known: true };
     },
     ast.ExprFieldAccess(fa) => {
-      let oa = annotate_typed(fa.obj, s);
+      let oa = annotate_read(fa.obj, s);
       let receiver = typed_type(oa, fa.obj, s);
       let vqu = qual_variant_union(fa, s);
       let ft = if (vqu.len() > 0) { t_union(vqu) } else { field_access_result_type(fa.field, receiver, s) };
@@ -50172,13 +50172,13 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
       return Typed { e: ast.ExprFieldAccess(ast.ExprFieldAccess { ...fa, obj: oa.e, field: member, ty: type_to_irtag(ft) }), ty: ft, known: true };
     },
     ast.ExprIndex(x) => {
-      let aa = annotate_typed(x.array, s);
+      let aa = annotate_read(x.array, s);
       let ia = annotate_typed(x.index, s);
       let xt = index_result_type(typed_type(aa, x.array, s), typed_type(ia, x.index, s));
       return Typed { e: ast.ExprIndex(ast.ExprIndex { array: aa.e, index: ia.e, unchecked: x.unchecked, ty: type_to_irtag(xt), line: x.line, col: x.col }), ty: xt, known: true };
     },
     ast.ExprSlice(sl) => {
-      let aa = annotate_typed(sl.array, s);
+      let aa = annotate_read(sl.array, s);
       let start = annotate_typed(sl.start, s);
       let end = annotate_typed(sl.end, s);
       let at = typed_type(aa, sl.array, s);
@@ -50235,7 +50235,28 @@ function annotate_typed(e: ast.Expr, s: Scope): Typed {
   }
 }
 
+// annotate_read is annotate_typed for a value that no destination settles
+// later: one that a field, an element or a slice is read from, or a statement.
+// A generic call there takes the default of each literal width.
+function annotate_read(e: ast.Expr, s: Scope): Typed {
+  let out = annotate_typed(e, s);
+  if let ast.ExprCall(c) = out.e {
+    if (c.type_args.len() == 0) {
+      if let ast.ExprCall(written) = e {
+        return Typed { ...out, e: ast.ExprCall(ast.ExprCall { ...c, type_args: type_args_with(written, s, all_widths_fixed) }) };
+      }
+    }
+  }
+  return out;
+}
+
 function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
+  return type_args_with(c, s, (sig: FuncSig, bn: string[], bt: typeinfo.Type[]) => unbound_widths_fixed(unreturned_widths_fixed(sig, bn, bt)));
+}
+
+// type_args_with are the type arguments of the call c after fix settles the
+// literal widths in its bindings.
+function type_args_with(c: ast.ExprCall, s: Scope, fix: (FuncSig, string[], typeinfo.Type[]) => typeinfo.Type[]): string[] {
   let Some(sig) = free_generic_sig(c, s) else {
     return c.type_args;
   };
@@ -50243,7 +50264,7 @@ function stamped_type_args(c: ast.ExprCall, s: Scope): string[] {
     return c.type_args;
   }
   let (bn, bt) = call_type_bindings(sig, c, s);
-  let spelled = spelled_type_args(sig, bn, unbound_widths_fixed(unreturned_widths_fixed(sig, bn, bt)));
+  let spelled = spelled_type_args(sig, bn, fix(sig, bn, bt));
   if (spelled.len() == 0) {
     return c.type_args;
   }
@@ -50273,6 +50294,10 @@ function unbound_widths_fixed(bt: typeinfo.Type[]): typeinfo.Type[] {
     }
   }
   return bt;
+}
+
+function all_widths_fixed(sig: FuncSig, bn: string[], bt: typeinfo.Type[]): typeinfo.Type[] {
+  return bt.map((t: typeinfo.Type) => parts_mapped(t, fixed_width));
 }
 
 function fixed_width(t: typeinfo.Type): typeinfo.Type {
@@ -51166,7 +51191,7 @@ function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
       return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(settle_before_annotate(r.value, s.ret_type, s), s), s.ret_type, s), line: r.line, col: r.col });
     },
     ast.StmtExpr(x) => {
-      return ast.StmtExpr(ast.StmtExpr { ...x, value: annotate_expr(x.value, s) });
+      return ast.StmtExpr(ast.StmtExpr { ...x, value: annotate_read(x.value, s).e });
     },
     ast.StmtIf(f) => {
       return ast.StmtIf(ast.StmtIf { ...f, cond: annotate_expr(f.cond, s), then_body: annotate_block(f.then_body, s), else_body: annotate_block(f.else_body, s) });
@@ -53337,9 +53362,9 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // where each open local took its fill. -1 is not yet.
 // omarks holds the type of each open local with the marker of each literal
 // part, for a match on the local or on a part of it.
-// A call that is an argument of a generic call, with the type that the
-// destination of the generic call gave it.
-struct LitDemanded { call: ast.ExprCall, want: typeinfo.Type }
+// An argument of a generic call that gives_open_call takes, with the type that
+// the destination of the generic call gave it.
+struct LitDemanded { arg: ast.Expr, want: typeinfo.Type }
 
 // keys_id is the number of the list keys. A list with one more site has a new
 // number.
@@ -54566,17 +54591,24 @@ function lit_call_result_id(c: ast.ExprCall, s: Scope): i32 {
 
 // lit_operand_literals is lit_call_literals for argument p of c. The site of
 // arithmetic gives the width of the group k to each literal operand beside a
-// call, such as the `1` of `id(2) + 1`.
+// call, such as the `1` of `id(2) + 1`. The site of a value block gives it to
+// each branch that is a number literal.
 function lit_operand_literals(c: ast.ExprCall, p: i32, s: Scope, st: LitInfer, k: i32): LitInfer {
-  if let ast.ExprBinary(_) = signed_operand(c.args[p]) {
+  let binary = if let ast.ExprBinary(_) = signed_operand(c.args[p]) { true } else { false };
+  if (binary || lit_number_branch(c.args[p])) {
     st = LitInfer { ...st, eargs: st.eargs.append(lit_arg_site(c, p)), eids: st.eids.append(k) };
   }
   return lit_call_literals(c.args[p], s, st, k);
 }
 
 // lit_call_literals ties each literal argument of a call that lit_call_tree
-// takes to the group k, so that the argument takes the width of the group.
+// takes to the group k, so that the argument takes the width of the group. A
+// read of an open call ties the group of that call.
 function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfer {
+  let (pt, pst, place) = lit_open_place(e, s, st);
+  if (place) {
+    return lit_link(pst, [lit_id(pt), k]);
+  }
   if let ast.ExprBinary(b) = e {
     return lit_call_literals(b.right, s, lit_call_literals(b.left, s, st, k), k);
   }
@@ -54596,7 +54628,7 @@ function lit_call_literals(e: ast.Expr, s: Scope, st: LitInfer, k: i32): LitInfe
   let Some(sig) = gcall_sig(c, s) else {
     return st;
   };
-  if (!seed) {
+  if (!seed && !lit_bound_typevar(sig, c, sig.ret_type_name, s)) {
     return st;
   }
   let out = st;
@@ -55058,7 +55090,13 @@ function lit_float_leaf(e: ast.Expr, s: Scope): boolean {
   if (ok) {
     return leaves.any((v: ast.Expr) => lit_float_tree(v, s));
   }
-  return float_literal_side(e, s) || lit_call_float(e, s);
+  return float_literal_side(e, s) || lit_call_float(e, s) || open_float_place(e, s);
+}
+
+// open_float_place is true for a read of a generic call that gives an open
+// float, such as `wrap(2.5).v`.
+function open_float_place(e: ast.Expr, s: Scope): boolean {
+  return lit_call_place(e, s) && is_poly_float(check_expr(e, s));
 }
 
 // lit_ctor_dest_literals gives each literal payload of the constructor call e
@@ -55196,7 +55234,7 @@ function lit_parts_of_reads(e: ast.Expr, s: Scope): boolean {
 // when number literals only bind T and one of them is a float, such as
 // `id(2.5)` or `pr(id(1), id(2.5))`. The float makes each of them a float.
 function lit_call_float(e: ast.Expr, s: Scope): boolean {
-  return lit_call_bound_by(e, s, (x: ast.Expr) => int_literal_tree(x) || lit_yields_float(x) || float_value_side(x, s)) && !lit_call_bound_by(e, s, int_literal_tree);
+  return lit_call_bound_by(e, s, (x: ast.Expr) => int_literal_tree(x) || lit_yields_float(x) || float_value_side(x, s) || open_float_place(x, s)) && !lit_call_bound_by(e, s, int_literal_tree);
 }
 
 // lit_operands_bound_by is true when e is a leaf, a generic call that
@@ -58792,10 +58830,11 @@ function lit_open_call_arg(e: ast.Expr, s: Scope): boolean {
 }
 
 // lit_open_arg is true for an argument whose type is still open: a literal
-// tree, a generic call that literals bind, or arithmetic over them.
+// tree, a generic call that literals bind, arithmetic over them, or a value
+// block that yields them.
 function lit_open_arg(e: ast.Expr, s: Scope): boolean {
   let (seed, ids) = lit_tree(e, s, []);
-  if (seed || lit_open_number(e, s) || gcall_open(e, s) && gcall_yields_typevar(e, s) || lit_call_place(e, s)) {
+  if (seed || lit_arg_literal(e) || float_literal_side(e, s) || gcall_open(e, s) && gcall_yields_typevar(e, s) || lit_call_place(e, s)) {
     return true;
   }
   if let ast.ExprUnary(u) = e {
@@ -58804,7 +58843,8 @@ function lit_open_arg(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
     return int_operand_op(b.op) && lit_open_arg(b.left, s) && lit_open_arg(b.right, s);
   }
-  return false;
+  let (leaves, ok) = literals.branch_leaves(e, []);
+  return ok && leaves.len() > 0 && leaves.all((v: ast.Expr) => lit_open_arg(v, s));
 }
 
 // lit_part_typevar is true when tp is a type parameter of sig that a
@@ -59128,18 +59168,28 @@ function lit_demanded_call(e: ast.Expr, call: ast.Expr, want: typeinfo.Type, s: 
   return LitInfer { ...out, demanded: out.demanded.truncate(first) };
 }
 
+// gives_open_call is true when the value of e comes from a call or from a read
+// of an open call.
+function gives_open_call(e: ast.Expr, s: Scope): boolean {
+  return value_leaf_any(e, (x: ast.Expr) => plain_call(x) || lit_call_place(x, s));
+}
+
 function lit_first_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   let out = lit_demand(arg, want, s, st);
-  if let ast.ExprCall(c) = arg {
-    return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { call: c, want: want }) };
+  if (gives_open_call(arg, s)) {
+    return LitInfer { ...out, demanded: out.demanded.append(LitDemanded { arg: arg, want: want }) };
   }
   return out;
 }
 
+// lit_second_demand gives want to an argument that lit_first_demand can have
+// settled. An argument that is not itself a call keeps its first type when want
+// has none.
 function lit_second_demand(arg: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
-  if let ast.ExprCall(c) = arg {
+  let call = plain_call(arg);
+  if (st.demanded.len() > 0 && (call || gives_open_call(arg, s))) {
     for d in st.demanded {
-      if (d.call.line == c.line && d.call.col == c.col && asteq.same_type(d.want, want) && asteq.same_expr_call(d.call, c)) {
+      if (expr_line(d.arg) == expr_line(arg) && expr_col(d.arg) == expr_col(arg) && (asteq.same_type(d.want, want) || !call && !settled_type(want)) && asteq.same_expr(d.arg, arg)) {
         return st;
       }
     }
@@ -59571,12 +59621,13 @@ function gcall_settle_arg(c: ast.ExprCall, sig: FuncSig, k: i32, tp: string, w: 
   if (sig.param_type_names[k] == tp) {
     let (seed, ids, at) = lit_tree_at(c.args[k], s, out);
     out = lit_fix(at, ids, w);
-    if (lit_number_arg(c.args[k]) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
+    if ((lit_number_arg(c.args[k]) || lit_number_branch(c.args[k])) && (tag == "i32" && !is_poly_int(w) || is_float(w) && !is_poly_float(w) || lit_suffix_spelled(tag))) {
       out = LitInfer { ...out, cargs: out.cargs.append(lit_arg_site(c, k)), ctags: out.ctags.append(tag) };
     }
-    // Arithmetic over open calls takes the demand at each call.
-    if (value_leaf_any(c.args[k], plain_call) && !plain_call(c.args[k])) {
-      return lit_demand(c.args[k], w, s, out);
+    // Arithmetic over open calls takes the demand at each call, and a read of
+    // an open call takes it at that call.
+    if (gives_open_call(c.args[k], s) && !plain_call(c.args[k])) {
+      return lit_first_demand(c.args[k], w, s, out);
     }
     return gcall_demand(c.args[k], w, s, out);
   }
@@ -64730,6 +64781,13 @@ function lit_settle_arg(e: ast.Expr, tag: string): ast.Expr {
   return literals.settle_int_tree(e, tag);
 }
 
+// lit_number_branch is true for a value block with a branch that yields a
+// lit_number_arg.
+function lit_number_branch(e: ast.Expr): boolean {
+  let (leaves, ok) = literals.branch_leaves(e, []);
+  return ok && leaves.any(lit_number_arg);
+}
+
 // lit_number_arg is true for an argument that lit_settle_arg settles: a number
 // literal tree, a read of one, a value block that yields them, or arithmetic
 // over them.
@@ -64745,16 +64803,6 @@ function lit_number_arg(e: ast.Expr): boolean {
   }
   let (leaves, ok) = literals.branch_leaves(e, []);
   return ok && leaves.len() > 0 && leaves.all(lit_number_arg);
-}
-
-// lit_open_number is true for a number literal tree or a read that has no
-// fixed type, and for a value block that yields them.
-function lit_open_number(e: ast.Expr, s: Scope): boolean {
-  if (lit_arg_literal(e) || float_literal_side(e, s)) {
-    return true;
-  }
-  let (leaves, ok) = literals.branch_leaves(e, []);
-  return ok && leaves.len() > 0 && leaves.all((v: ast.Expr) => lit_open_number(v, s));
 }
 
 // lit_number_read is true when e reads a number literal out of a composite
