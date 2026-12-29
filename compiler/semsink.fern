@@ -437,16 +437,16 @@ function raised_reads(f: ssasem.Func, insts: ssa.SInst[], record: i32): ssa.SIns
 // The call consumes the record at one parameter and gets it at no other.
 function takes_once(f: ssasem.Func, call: ssa.SInst, record: i32): boolean {
   let modes = ssasem.callee_modes(f, call);
-  let n = 0;
+  let taken = false;
   for k in 0..call.args.len() {
     if (call.args[k] == record) {
-      if (k >= modes.len() || modes[k] != passing.Counted) {
+      if (taken || k >= modes.len() || modes[k] != passing.Counted) {
         return false;
       }
-      n += 1;
+      taken = true;
     }
   }
-  return n == 1;
+  return taken;
 }
 
 // moves_past_lent moves a record or tuple field read down to its first use

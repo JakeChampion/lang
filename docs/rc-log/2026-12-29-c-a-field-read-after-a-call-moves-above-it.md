@@ -75,14 +75,19 @@ predecessor that grew with N:
   `ssaalloccheck` and `rccertify` do not look for the edge when the join has
   no phi.
 
+A match on integers is also an `else if` chain. `checker.lu_stmts` had a frame
+for each `else if`, and copied the list of the frames each time.
+`checker.lu_if` keeps only the innermost of these frames. The other ones
+declare nothing and have no later statement.
+
 The output is the same, byte for byte. This table has the time of one compile
-on x86-64, with both changes.
+on x86-64, with all the changes.
 
 | | before | after |
 | :-- | --: | --: |
-| a match with 8000 integer arms | 2.21 s | 0.85 s |
+| a match with 8000 integer arms | 2.21 s | 0.60 s |
 | a function with 8000 defers | 3.80 s | 1.26 s |
-| a match with 4000 string arms | 0.98 s | 0.63 s |
+| a match with 4000 string arms | 0.98 s | 0.59 s |
 
 `TestSelfHostConstantArmsAndDefersCompileInLinearTime` keeps the first two.
 
@@ -91,7 +96,3 @@ on x86-64, with both changes.
 The live rows of `ssalive` have a bit for each value that is live in some
 block. A long chain of tests thus costs the square of its length, divided by
 64.
-
-`checker.lu_site_frames` copies the list of the open blocks for each
-statement. A match on integers is an `else if` chain, so the list is as long
-as the count of the arms.

@@ -38348,6 +38348,27 @@ function lu_alias_take(fx: LuFn, v: ast.StmtVar, site: LuSite, own acc: string[]
 
 // An IIFE body and a deferred action count as their enclosing statement, so
 // they and the blocks inside them add no frame of their own.
+// An `if` with its `else if` chain. The block of an `else if` declares nothing
+// and has no later statement, so only the innermost one needs a frame.
+function lu_if(first: ast.StmtIf, at: LuSite, sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
+  let f = first;
+  let site = at;
+  while (true) {
+    acc = lu_root(f.cond, site, outer, has_outer, fx, acc);
+    acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body, fx.noret) }, outer, has_outer, fx, acc);
+    let rest = f.else_body;
+    let head = lu_plain_frame(rest, fx.noret);
+    if (rest.len() != 1) {
+      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, has_outer, fx, acc);
+    }
+    let ast.StmtIf(next) = rest[0] else {
+      return lu_stmts(rest, LuScope { ...sc, frames: site.frames, head: head }, outer, has_outer, fx, acc);
+    };
+    site = LuSite { ...at, stmts: rest, idx: 0, frames: lu_site_frames(LuScope { ...sc, frames: at.frames, head: head }, 0) };
+    f = next;
+  }
+}
+
 function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: boolean, fx: LuFn, own acc: string[]): string[] {
   for i in 0..stmts.len() {
     let site = LuSite { stmts: stmts, idx: i, frames: lu_site_frames(sc, i), binders: sc.binders, bindings: sc.bindings, loop_depth: sc.loop_depth, in_loop: sc.in_loop, in_iife: sc.in_iife, in_defer: sc.in_defer, stored: false };
@@ -38380,9 +38401,7 @@ function lu_stmts(stmts: ast.Stmt[], sc: LuScope, outer: ast.Expr, has_outer: bo
         acc = lu_root(x.value, site, outer, has_outer, fx, acc);
       },
       ast.StmtIf(f) => {
-        acc = lu_root(f.cond, site, outer, has_outer, fx, acc);
-        acc = lu_stmts(f.then_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.then_body, fx.noret) }, outer, has_outer, fx, acc);
-        acc = lu_stmts(f.else_body, LuScope { ...sc, frames: site.frames, head: lu_plain_frame(f.else_body, fx.noret) }, outer, has_outer, fx, acc);
+        acc = lu_if(f, site, sc, outer, has_outer, fx, acc);
       },
       ast.StmtWhile(w) => {
         // A while condition repeats with its body. A for iterator does not.

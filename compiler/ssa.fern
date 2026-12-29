@@ -7776,12 +7776,9 @@ function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): boolean {
 }
 
 function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
-  // The two lists have the same order in most blocks.
-  let k = lo;
-  for p in ps {
-    if (k < hi && flat[k] == p) {
-      k += 1;
-    } else if (!has_pred_in(flat, lo, hi, p)) {
+  // The two lists are the same in most blocks.
+  for i in 0..ps.len() {
+    if ((lo + i >= hi || flat[lo + i] != ps[i]) && !has_pred_in(flat, lo, hi, ps[i])) {
       return false;
     }
   }
