@@ -643,3 +643,26 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long
 }
+
+// The time to compile a function that takes N tuples and N records apart must
+// grow with N, not with the square of N. A rebuild of one call must not copy
+// the block of the call, and a bind must not copy the scope.
+func TestSelfHostDestructuredResultsCompileInLinearTime(t *testing.T) {
+	program := func(calls int) string {
+		var b strings.Builder
+		b.WriteString("struct Two { p: i32, q: i32 }\n")
+		b.WriteString("@noinline\nfunction pair(x: i32): (i32, i32) {\n  return (x + 1, x ^ 3);\n}\n")
+		b.WriteString("@noinline\nfunction two(x: i32): Two {\n  return Two { p: x + 1, q: x ^ 5 };\n}\n")
+		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range calls {
+			fmt.Fprintf(&b, "  let (a%d, b%d) = pair(t);\n  let Two { p: c%d, q: d%d } = two(a%d);\n  t = b%d ^ c%d ^ d%d;\n", i, i, i, i, i, i, i, i)
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const calls = 700
+	short, long := compileGrowth(t, program, calls)
+	if long > 8*short {
+		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
+	}
+}

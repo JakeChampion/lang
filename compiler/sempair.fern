@@ -1531,6 +1531,46 @@ function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: bool
   return -1;
 }
 
+// The calls of block bi from `from` on that a rebuild replaces in the block, up
+// to the first call that divides the block. `next` is the position of that call
+// or -1. Each rebuild gets a block with its call only, so that it does not copy
+// the block.
+struct InPlace { f: ssasem.Func, next: i32 }
+
+function rebuild_in_place(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: Pairing, areas: Option[Shape][], places: i32[], bi: i32, from: i32): InPlace {
+  let f = f0;
+  let b = f.graph.blocks[bi];
+  let k = paired_call_at(f, b, ix, pg.ok, from);
+  let out: ssa.SInst[] = [];
+  let done = 0;
+  while (k >= 0) {
+    let at = paired_callee(f, b.insts[k], ix, pg.ok);
+    if (areas[at].is_some() || !stays_in_block(funcs[at], pg.split[at], pg.wide[at])) {
+      break;
+    }
+    for p in done..k {
+      out = out.append(b.insts[p]);
+    }
+    f = rebuild_at(with_block(f, bi, ssa.SBlock { ...b, insts: [b.insts[k]] }), places, bi, 0, funcs[at], pg.split[at], pg.wide[at]);
+    out = util.append_all(out, f.graph.blocks[bi].insts);
+    done = k + 1;
+    k = paired_call_at(f, b, ix, pg.ok, done);
+  }
+  if (done == 0) {
+    return InPlace { f: f, next: k };
+  }
+  let next = if (k < 0) { -1 } else { out.len() + k - done };
+  for p in done..b.insts.len() {
+    out = out.append(b.insts[p]);
+  }
+  return InPlace { f: with_block(f, bi, ssa.SBlock { ...b, insts: out }), next: next };
+}
+
+// stays_in_block says that rebuild_at makes no new blocks for a call of callee.
+function stays_in_block(callee: ssasem.Func, split: boolean, wide: boolean): boolean {
+  return wide || semscalarreturn.eligible(callee, callee.result) || area_result(callee, callee.result) || shape_of(callee, callee.result, split).pair;
+}
+
 // The search goes on after the instructions that each rebuild puts in place of
 // its call. The call of an area result keeps imm 0, so it must not be found
 // again.
@@ -1540,10 +1580,11 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
   let bi = 0;
   let from = 0;
   while (bi < f.graph.blocks.len()) {
-    let k = paired_call_at(f, f.graph.blocks[bi], ix, pg.ok, from);
+    let run = rebuild_in_place(f, funcs, ix, pg, areas, places, bi, from);
+    f = run.f;
+    let k = run.next;
     if (k >= 0) {
       let at = paired_callee(f, f.graph.blocks[bi].insts[k], ix, pg.ok);
-      let before = f.graph.blocks[bi].insts.len();
       let nblocks = f.graph.blocks.len();
       if let Some(sh) = areas[at] {
         // The rest of the block moves to the join of the variants.
@@ -1552,16 +1593,10 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
         } else {
           f = rebuild_area_enum(f, places, bi, k, funcs[at], sh);
         }
-        from = f.graph.blocks[bi].insts.len();
       } else {
         f = rebuild_at(f, places, bi, k, funcs[at], pg.split[at], pg.wide[at]);
-        // A pair rebuild can move the rest of the block to new blocks.
-        let grown = f.graph.blocks[bi].insts.len() - before;
-        from = k + 1;
-        if (grown > 0) {
-          from += grown;
-        }
       }
+      from = f.graph.blocks[bi].insts.len();
       places = placed_from(places, f.graph, nblocks);
     } else {
       bi += 1;
