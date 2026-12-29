@@ -54,6 +54,10 @@ PDF standard tells:
   does not use that alpha.
 - A glyph of a Type 3 font with two fills that have a side between two
   pixels. PDFium paints the glyph as one bitmap.
+- An annotation of the kind `Widget`. PDFium draws a field of a form
+  only for a caller that has a form environment.
+- An annotation with no appearance stream. PDFium makes an appearance
+  for some kinds, and std/pdf/render paints none.
 
 The cases with a Type 3 font are also at four times their size. The
 stencil of a glyph has its samples with no filter. PDFium did not read
@@ -356,6 +360,10 @@ def plain(keys, flags, parts):
 
 # Each case: its name, the keys of its page, the keys of its resources,
 # its content, its objects after the content, and its slack.
+# The appearance of an annotation: a red half, a blue half and a line.
+FLAG_CONTENT = '1 0 0 rg 0 0 6 8 re f 0 0 1 rg 6 0 6 8 re f 0 g 1 w 2 2 m 10 6 l S'
+FLAG = form('/BBox [0 0 12 8]', FLAG_CONTENT)
+
 CASES = [
     ('fills', BOX, '', '1 0 0 rg 4 4 12 10 re f 0 0.5 0 rg 16.5 6 m 28 9.25 l 20 27.5 l f', [], 5),
     ('the even-odd rule', BOX, '', '0 0 1 rg 4 4 24 24 re 10.5 10.5 11 11 re f* 0.5 g 13 13 m 19 13 l 19 19 l 13 19 l f', [], 5),
@@ -415,6 +423,28 @@ CASES = [
      '1 0 0 rg 2 2 12 6 re f 0 0 1 rg 20 12 8 10 re f', [], 4),
     ('a crop box', '/MediaBox [0 0 32 32] /CropBox [4 8 28 30]', '',
      '0 0.5 0 rg 0 0 16 16 re f 0.5 0 0.5 rg 16.5 16.5 m 36 16.5 l 36 36 l 20.5 36 l f', [], 6),
+    ('an annotation', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [4 6 28 22] /AP << /N 6 0 R >> >>', FLAG], 4),
+    ('an annotation with a matrix', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [8 4 16 28] /AP << /N 6 0 R >> >>',
+      form('/BBox [0 0 12 8] /Matrix [0 1 -1 0 3 5]', FLAG_CONTENT)], 5),
+    ('an annotation with a turn', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 30 30] /AP << /N 6 0 R >> >>',
+      form('/BBox [0 0 12 8] /Matrix [0.866 0.5 -0.5 0.866 0 0]', FLAG_CONTENT)], 7),
+    ('the state of an annotation', BOX + ' /Annots [5 0 R 6 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 14 10] /AS /Off /AP << /N << /On 7 0 R /Off 8 0 R >> >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [16 16 28 24] /AS /On /AP << /N << /On 7 0 R /Off 8 0 R >> >> >>',
+      FLAG, form('/BBox [0 0 12 8]', '0 0.5 0 rg 0 0 12 8 re f')], 5),
+    ('the flags of an annotation', BOX + ' /Annots [5 0 R 6 0 R 7 0 R 8 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 14 10] /F 2 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [16 2 28 10] /F 32 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [2 16 14 24] /F 4 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Popup /Rect [16 16 28 24] /AP << /N 9 0 R >> >>', FLAG], 5),
+    ('annotations after content that leaves a state', BOX + ' /Annots [5 0 R 6 0 R]', '',
+     '0.9 g 0 0 32 32 re f q 0 0 8 8 re W n 0 0 1 rg 3 w',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [4 4 28 20] /AP << /N 7 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [10 12 22 28] /AP << /N 8 0 R >> >>',
+      form('/BBox [0 0 12 8]', '0 0 12 8 re f'), form('/BBox [0 0 6 8]', '1 0 0 rg 0 0 6 8 re f 0 0 m 6 8 l S')], 6),
 ]
 
 # The cases with text. PDFium draws each of them at `FINE` pixels for each

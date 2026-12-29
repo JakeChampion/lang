@@ -985,6 +985,91 @@ function test_forms(): test.TestOutcome {
   ]);
 }
 
+// The picture of a page of 16 by 16 units with the content `content` and
+// the annotations `notes`. The annotations are the objects from 5, and
+// the objects `forms` come after them.
+function with_notes(content: string, notes: string[], forms: string[], limit: i32): Option[render.Picture] {
+  let refs: string[] = [];
+  for k in 0..notes.len() {
+    refs = refs.append((5 + k).to_string() + " 0 R");
+  }
+  return drawn(file_of(BOX + " /Annots [" + refs.join(" ") + "]", "", content, notes.concat(forms)), 1.0, limit);
+}
+
+// The pixel (x, y) of such a page.
+function note_pixel(content: string, notes: string[], forms: string[], x: i32, y: i32): string {
+  let Some(p) = with_notes(content, notes, forms, read.LIMIT) else {
+    return "no picture";
+  };
+  let at = 4 * (y * p.width + x);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+// The pixel (12, 4) of a red page with one annotation that has the keys
+// `keys`. Its rectangle is the top right quarter of the page. The object
+// 6 fills the box of 4 by 4 units with green, and the object 7 fills it
+// with blue.
+function one_note(keys: string): string {
+  let forms = [form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f"), form("/BBox [0 0 4 4]", "0 0 1 rg 0 0 4 4 re f")];
+  return note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4);
+}
+
+function test_annotations(): test.TestOutcome {
+  let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
+  let square = ["<< /Subtype /Square /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"];
+  let at = (x: i32, y: i32) => note_pixel(RED_PAGE, square, [green], x, y);
+  // The matrix of this appearance turns its box of 4 by 2 units. The box
+  // then is 2 by 4 units, and it gets the left half of the page. The
+  // content fills one half of the box.
+  let turned = [form("/BBox [0 0 4 2] /Matrix [0 1 -1 0 0 0]", "0 0 1 rg 0 0 2 2 re f")];
+  let half = ["<< /Subtype /Stamp /Rect [0 0 8 16] /AP << /N 6 0 R >> >>"];
+  // The content of the page leaves a clip, a saved state and a colour.
+  let left = "q 0 0 4 4 re W n 0 0 1 rg";
+  let black = [form("/BBox [0 0 4 4]", "0 0 4 4 re f")];
+  let wide = [form("/BBox [0 0 4 4]", "0 1 0 rg -100 -100 300 300 re f")];
+  let two = ["<< /Rect [8 8 16 16] /AP << /N 7 0 R >> >>", "<< /Rect [8 0 16 16] /AP << /N 8 0 R >> >>"];
+  let both = [green, form("/BBox [0 0 1 1]", "0 0 1 rg 0 0 1 1 re f")];
+  return all_of([
+    // An appearance paints in the rectangle of its annotation.
+    test.assert_eq(at(12, 4) + "|" + at(4, 4) + "|" + at(12, 12), "0 255 0|255 0 0|255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, half, turned, 4, 12) + "|" + note_pixel(RED_PAGE, half, turned, 4, 4) + "|" + note_pixel(RED_PAGE, half, turned, 12, 12), "0 0 255|255 0 0|255 0 0"),
+    // An appearance for each state: `AS` names the state that paints.
+    test.assert_eq(one_note("/AS /On /AP << /N << /On 6 0 R /Off 7 0 R >> >>") + "|" + one_note("/AS /Off /AP << /N << /On 6 0 R /Off 7 0 R >> >>") + "|" + one_note("/AS /No /AP << /N << /On 6 0 R /Off 7 0 R >> >>"), "0 255 0|0 0 255|255 0 0"),
+    // The flags `Hidden` and `NoView` stop the paint, and `Print` does
+    // not. A `Popup` does not paint.
+    test.assert_eq(one_note("/F 2 /AP << /N 6 0 R >>") + "|" + one_note("/F 32 /AP << /N 6 0 R >>") + "|" + one_note("/F 4 /AP << /N 6 0 R >>"), "255 0 0|255 0 0|0 255 0"),
+    test.assert_eq(note_pixel(RED_PAGE, ["<< /Subtype /Popup /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"], [green], 12, 4), "255 0 0"),
+    // An appearance starts with the graphics state of the start of a
+    // page, and it clips to its box.
+    test.assert_eq(note_pixel(left, square, black, 12, 4) + "|" + note_pixel(left, square, black, 4, 4), "0 0 0|255 255 255"),
+    test.assert_eq(note_pixel(RED_PAGE, square, wide, 12, 4) + "|" + note_pixel(RED_PAGE, square, wide, 4, 4), "0 255 0|255 0 0"),
+    // The annotations paint in their order.
+    test.assert_eq(note_pixel(RED_PAGE, two, both, 12, 4) + "|" + note_pixel(RED_PAGE, two, both, 12, 12), "0 0 255|0 0 255"),
+    // No appearance, an appearance with no box, and a rectangle with no
+    // area.
+    test.assert_eq(one_note("") + "|" + one_note("/AP << /N 99 0 R >>"), "255 0 0|255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, square, [form("", "0 1 0 rg 0 0 4 4 re f")], 12, 4), "255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, ["<< /Rect [8 8 8 16] /AP << /N 6 0 R >> >>"], [green], 12, 4), "255 0 0"),
+  ]);
+}
+
+// The budget of a small document stops the annotations, and the picture
+// has the content of the page.
+function test_annotation_budget(): test.TestOutcome {
+  let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
+  let square = ["<< /Subtype /Square /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
+  let corner = (limit: i32) => {
+    let Some(p) = with_notes(RED_PAGE, square, [green], limit) else {
+      return "no picture";
+    };
+    return p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string();
+  };
+  return all_of([
+    test.assert_eq(corner(read.LIMIT), "0 255 0"),
+    test.assert_eq(corner(2000) + " " + corner(1560), "0 255 0 255 0 0"),
+  ]);
+}
+
 // A stroke with very short dashes makes many edges, and each edge uses
 // the budget. The stroke has no dashes when the budget is too small for
 // them. It has no pixels when the budget is too small for its line.
@@ -1187,6 +1272,8 @@ function main(): i32 {
   r = r.it("the graphics state", test_states);
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
+  r = r.it("the appearances of annotations", test_annotations);
+  r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);
   r = r.it("the budget of the lines of a path", test_line_budget);
   r = r.it("the budget of each kind of paint", test_paint_rates);

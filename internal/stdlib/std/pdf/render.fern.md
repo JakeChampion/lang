@@ -49,6 +49,9 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
+- The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
+- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. An annotation with no appearance stream does not paint: the module makes no appearance from the other keys of an annotation. The flags `NoZoom` and `NoRotate` have no effect.
+- The read of the annotations uses the cost that `std/pdf/read` gives for it. Each appearance uses 1024, and the budget of a form.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
 - A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
 - A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
@@ -4926,6 +4929,8 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 
 The *view* of a page is the size of the picture, and the transform from the units of the page to its pixels. The y of a page goes up, and the rows of a picture go down. A rotation of the page turns the picture to the right by that angle.
 
+An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
+
 ```fern
 <<pub function page>>=
 // The transform from the units of a page to pixels, and the size of the
@@ -5001,6 +5006,73 @@ function first_state(m: vector.Matrix): Graphics {
   };
 }
 
+// The matrix that moves the appearance `dict` to the rectangle `to` of
+// its annotation, and the cost of the read. The box of the appearance,
+// after the matrix of the appearance, gets the place and the size of the
+// rectangle. `None` for a box or a rectangle with no area.
+function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
+  let (matrix, first) = d.get_with_cost(dict, "Matrix");
+  let (six, second) = numbers_of(d, matrix);
+  let (box, third) = d.get_with_cost(dict, "BBox");
+  let (four, fourth) = numbers_of(d, box);
+  let cost = first + second + third + fourth;
+  if (four.len() != 4) {
+    return (None, cost);
+  }
+  let m = matrix_of(six);
+  let (x0, y0) = m.apply(four[0], four[1]);
+  let (x1, y1) = m.apply(four[2], four[1]);
+  let (x2, y2) = m.apply(four[2], four[3]);
+  let (x3, y3) = m.apply(four[0], four[3]);
+  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
+  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
+  if (!(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom)) {
+    return (None, cost);
+  }
+  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
+  return (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost);
+}
+
+// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
+// only when a person opens it.
+function shows(a: read.Annotation): boolean {
+  return a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup";
+}
+
+// `r` after the appearance of the annotation `a` of a page whose view
+// has the matrix `view`. The appearance starts with the graphics state
+// of the start of a page.
+function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix): Run {
+  if (!shows(a)) {
+    return r;
+  }
+  let (dict, cost) = d.object_with_cost(a.appearance);
+  let (place, more) = fitted(d, dict, a.box);
+  let spent = Run { ...r, budget: r.budget - PAINT - cost - more };
+  let Some(m) = place else {
+    return spent;
+  };
+  let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
+  return start.formed(d, a.appearance, dict);
+}
+
+// `r` after the appearances of the annotations of the page `p`, in the
+// order of the page.
+function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
+  if (r.budget < 0i64) {
+    return r;
+  }
+  let (all, cost) = d.annotations_with_cost(p);
+  r = Run { ...r, budget: r.budget - cost };
+  for a in all {
+    if (r.budget < 0i64) {
+      break;
+    }
+    r = r.noted(d, a, view);
+  }
+  return r;
+}
+
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
 // of the page.
 pub function page(d: read.Document, p: read.Page, scale: f64): Result[Picture, read.ReadError] {
@@ -5033,7 +5105,7 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
     letters: vector.path(),
     known: known,
   };
-  let done = interpreted(d, start, content);
+  let done = interpreted(d, start, content).annotated(d, p, view.matrix);
   return Ok((Picture { width: view.width, height: view.height, rgba: done.out }, done.known));
 }
 ```

@@ -234,6 +234,8 @@ The result has the rows before the first error, and the error.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
 `Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.
 
+`Document.annotations(page)` gives the annotations of a page: the kind, the rectangle, the flags and the appearance stream of each.
+
 The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
 `open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.
 `std/crypto/legacy/rc4.apply(key, data)` is the RC4 stream cipher, for such old formats only.
@@ -263,6 +265,7 @@ It paints the text of a Type 3 font from the content streams of its glyphs.
 It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
 It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
+It paints the appearance stream of each annotation of the page, after the content.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
 `fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the simple fonts of a file that have no font program.
