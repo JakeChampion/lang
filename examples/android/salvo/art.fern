@@ -41,6 +41,18 @@ pub function violet(): i32[] {
   return [draw.rgb(24, 14, 56), draw.rgb(60, 36, 116), draw.rgb(104, 72, 176), draw.rgb(162, 128, 224), draw.rgb(226, 208, 252)];
 }
 
+pub function frost(): i32[] {
+  return [draw.rgb(8, 16, 34), draw.rgb(20, 44, 74), draw.rgb(40, 84, 112), draw.rgb(86, 150, 168), draw.rgb(190, 236, 236)];
+}
+
+pub function coal(): i32[] {
+  return [draw.rgb(18, 8, 10), draw.rgb(54, 20, 22), draw.rgb(96, 36, 30), draw.rgb(150, 62, 36), draw.rgb(244, 150, 70)];
+}
+
+pub function bone(): i32[] {
+  return [draw.rgb(40, 34, 44), draw.rgb(96, 86, 92), draw.rgb(150, 140, 138), draw.rgb(204, 196, 184), draw.rgb(250, 246, 230)];
+}
+
 // The colors of the ship: its outline, its hull, its glass and its marks.
 pub function hull(): i32[] {
   return [draw.rgb(16, 20, 44), draw.rgb(58, 72, 116), draw.rgb(118, 138, 178), draw.rgb(188, 204, 224), draw.rgb(248, 252, 255), draw.rgb(160, 60, 16), draw.rgb(248, 152, 40), draw.rgb(18, 122, 116), draw.rgb(60, 212, 184)];

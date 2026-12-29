@@ -228,7 +228,7 @@ function buttons(own s: App, beam: boolean, pod: boolean): App {
   if (pod && !s.on_pod) {
     game = salvo.pod_sent(game);
   }
-  return App { ...s, game: salvo.charging(game, beam || (s.keys & KEY_BEAM) != 0), on_beam: beam, on_pod: pod, dirty: true };
+  return App { ...s, game: salvo.charging(game, beam || (s.keys & KEY_BEAM) != 0), on_beam: beam, on_pod: pod };
 }
 
 // The ship moves as its finger moves, from where the ship is.

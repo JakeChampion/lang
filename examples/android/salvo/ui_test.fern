@@ -123,7 +123,7 @@ function test_title(): test.TestOutcome {
 }
 
 function test_play(): test.TestOutcome {
-  // The three stages have different ground, and the bar is below it.
+  // Each stage has a different ground, and the bar is below it.
   let got = "";
   let last = 0;
   for stage in 0..stages.COUNT {
@@ -133,23 +133,30 @@ function test_play(): test.TestOutcome {
     got += (c[0] != last).to_string() + " " + same(c[1], art.steel()[2]) + " " + (c[2] == look.ink() || c[2] == art.ember()[3]).to_string() + ", ";
     last = c[0];
   }
-  return test.assert_eq(got, "true true true, true true true, true true true, ");
+  return test.assert_eq(got, "true true true, true true true, true true true, true true true, true true true, ");
 }
 
 function test_bosses(): test.TestOutcome {
   // The line at the top shows the strength of a boss.
   let got = "";
   for stage in 0..stages.COUNT {
-    let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if (stage == 2) { 12.3 } else { 6.0 })), [at(184, 6)]);
+    let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if (stage == 2) { 12.3 } else { 6.5 })), [at(184, 6)]);
     got += same(c[0], art.ember()[2]) + " ";
   }
-  return test.assert_eq(got, "true true true ");
+  return test.assert_eq(got, "true true true true true ");
 }
 
 function test_engine_laser(): test.TestOutcome {
   // The laser goes from the engine to the left side of the view.
   let c = colours_at("laser", W, H, view(arcade.PLAYING, boss(2, 12.3)), [at(2, 100)]);
   return test.assert_eq(same(c[0], art.ember()[4]), "true");
+}
+
+function test_press_rams(): test.TestOutcome {
+  // The rams go from the press to the left side of the view. The way
+  // between them shows the sky.
+  let c = colours_at("rams", W, H, view(arcade.PLAYING, boss(4, 6.5)), [at(5, 100 + salvo.RAM_Y as i32), at(5, 100 - salvo.RAM_Y as i32), at(5, 100)]);
+  return test.assert_eq(same(c[0], art.bone()[2]) + " " + same(c[1], art.bone()[2]) + " " + same(c[2], art.bone()[2]), "true true false");
 }
 
 function test_charge_shows(): test.TestOutcome {
@@ -210,6 +217,7 @@ function main(): i32 {
   r = r.it("a game in play", test_play);
   r = r.it("the bosses", test_bosses);
   r = r.it("the laser of the engine", test_engine_laser);
+  r = r.it("the rams of the press", test_press_rams);
   r = r.it("the charge shows", test_charge_shows);
   r = r.it("a safe ship goes on and off", test_safe_ship_goes_on_and_off);
   r = r.it("the pause and the last page", test_pages);

@@ -166,6 +166,23 @@ function test_drag_moves_the_ship(): test.TestOutcome {
   return test.assert_eq(got, "true true true false");
 }
 
+function test_drag_draws_no_picture(): test.TestOutcome {
+  // A finger gives more moves than the display has frames. Only a frame of
+  // the display draws the game.
+  let f = draw.offscreen(W, H);
+  defer draw.release(f);
+  let l = new_log("");
+  let s = frames(in_play(f, l), 0, 1);
+  let before = l.posted.get();
+  let t = touch(s, l, 0, [finger(0, 200, 300)]);
+  for k in 0..8 {
+    t = touch(t, l, 2, [finger(0, 200 + k * 5, 300)]);
+  }
+  let moves = l.posted.get() - before;
+  t = frames(t, 1, 1);
+  return test.assert_eq(moves.to_string() + " " + (l.posted.get() - before).to_string(), "0 1");
+}
+
 function test_two_fingers(): test.TestOutcome {
   // One finger holds the beam while a different one moves the ship. The
   // finger that moves keeps its work when the first one goes up.
@@ -332,6 +349,7 @@ function main(): i32 {
   r = r.it("the button of the sound", test_sound_button);
   r = r.it("the sound fills its room", test_sound_fills_its_room);
   r = r.it("a drag moves the ship", test_drag_moves_the_ship);
+  r = r.it("a drag draws no picture", test_drag_draws_no_picture);
   r = r.it("two fingers", test_two_fingers);
   r = r.it("a finger that moves over a button", test_steer_over_a_button);
   r = r.it("the button of the pod", test_pod_button);

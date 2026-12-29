@@ -294,7 +294,7 @@ function test_view_stops_at_the_boss(): test.TestOutcome {
     let t = at_boss(stage, 240);
     got += t.cam.to_string() + " " + t.foes[0].kind.to_string() + " " + has(t, salvo.S_WARN) + ", ";
   }
-  return test.assert_eq(got, "2600 8 true, 2600 9 true, 2600 10 true, ");
+  return test.assert_eq(got, "2600 8 true, 2600 9 true, 2600 10 true, 2600 11 true, 2600 12 true, ");
 }
 
 function test_warden_opens(): test.TestOutcome {
@@ -343,6 +343,51 @@ function test_engine_laser(): test.TestOutcome {
   return test.assert_eq(modes + " " + low.lives.to_string() + " " + clear.lives.to_string(), "012 2 3");
 }
 
+function test_one_twin_takes_damage(): test.TestOutcome {
+  // A shot harms the first twin and does nothing to the second. After
+  // SWAP_S seconds, the second twin is the one that takes damage.
+  let g = at_boss(3, 300);
+  let all = salvo.parts(g.foes[0]);
+  let got = all.len().to_string();
+  for k in [0, 1] {
+    let u = salvo.step(salvo.Game { ...g, sounds: 0, shots: [shot(salvo.PLAIN, all[k].x, all[k].y, 0.0, 0.0, 2)] }, 0.01);
+    got += " " + u.foes[0].hp.to_string() + " " + has(u, salvo.S_CLINK);
+  }
+  let later = steps(g, (salvo.SWAP_S * 60.0) as i32);
+  return test.assert_eq(got + " " + (salvo.weak_twin(later.foes[0]) != salvo.weak_twin(g.foes[0])).to_string(), "2 178 false 180 true true");
+}
+
+function test_press_rams(): test.TestOutcome {
+  // The eye is shut while the press follows the ship. The lines come before
+  // the rams. A ram hits a ship at its height, and the way between the two
+  // rams is free.
+  let g = at_boss(4, 240);
+  let eye = salvo.parts(g.foes[0])[0];
+  let shut = salvo.step(salvo.Game { ...g, sounds: 0, shots: [shot(salvo.PLAIN, eye.x, eye.y, 0.0, 0.0, 2)] }, 0.01);
+  let t = g;
+  let modes = "";
+  let last = -1;
+  for k in 0..60 * 7 {
+    t = steps(t, 1);
+    let mode = salvo.ram_mode(t.foes[0]);
+    if (mode != last) {
+      modes += mode.to_string();
+      last = mode;
+    }
+    if (mode == 2) {
+      break;
+    }
+  }
+  t = steps(t, 30);
+  let e = t.foes[0];
+  let core = salvo.parts(e)[0];
+  let open = salvo.step(salvo.Game { ...t, bullets: [], shots: [shot(salvo.PLAIN, core.x, core.y, 0.0, 0.0, 2)] }, 0.01);
+  let low = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y + salvo.RAM_Y, ty: e.y + salvo.RAM_Y }, 0.01);
+  let clear = salvo.step(salvo.Game { ...t, safe: 0.0, bullets: [], y: e.y, ty: e.y }, 0.01);
+  let got = shut.foes[0].hp.to_string() + " " + has(shut, salvo.S_CLINK) + " " + modes + " " + has(t, salvo.S_LASER) + " " + open.foes[0].hp.to_string() + " " + low.lives.to_string() + " " + clear.lives.to_string();
+  return test.assert_eq(got, "200 true 012 true 198 2 3");
+}
+
 function test_boss_ends_the_stage(): test.TestOutcome {
   let g = at_boss(0, 350);
   let e = g.foes[0];
@@ -353,7 +398,7 @@ function test_boss_ends_the_stage(): test.TestOutcome {
 }
 
 function test_stages_start_again(): test.TestOutcome {
-  let g = salvo.Game { ...at_boss(2, 240), state: salvo.CLEAR, clock: 100.0 };
+  let g = salvo.Game { ...at_boss(stages.COUNT - 1, 240), state: salvo.CLEAR, clock: 100.0 };
   let t = steps(g, 1);
   return test.assert_eq(t.stage.to_string() + " " + t.lap.to_string() + " " + salvo.strength(stages.MINE, 1).to_string() + " " + salvo.strength(stages.MINE, 0).to_string(), "0 1 4 3");
 }
@@ -404,6 +449,8 @@ function main(): i32 {
   r = r.it("the core of the warden opens", test_warden_opens);
   r = r.it("the body of the eel is hard", test_eel_body_is_hard);
   r = r.it("the laser of the engine", test_engine_laser);
+  r = r.it("one twin takes damage", test_one_twin_takes_damage);
+  r = r.it("the rams of the press", test_press_rams);
   r = r.it("a boss ends its stage", test_boss_ends_the_stage);
   r = r.it("the stages start again", test_stages_start_again);
   r = r.it("an extra ship", test_extra_ship);
