@@ -100,33 +100,40 @@ pub struct FunctionInlineHint { line: i32, col: i32, never: boolean }
 pub struct ParsedFmt { pmod: Module, ptraits: TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
 
 // else_of[i] is the span whose `}` comes just before `else` and span i, or -1.
-pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[] }
+// heads and commas give the column of the first token and of the first comma
+// on each line, or 0.
+pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[] }
 
 function token_line(t: lexer.Token): i32 {
+  let (line, _) = token_place(t);
+  return line;
+}
+
+function token_place(t: lexer.Token): (i32, i32) {
   match (t) {
     lexer.TokEof(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokNumber(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokIdent(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokKeyword(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokPunct(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokString(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokError(x) => {
-      return x.line;
+      return (x.line, x.col);
     },
     lexer.TokFString(x) => {
-      return x.line;
+      return (x.line, x.col);
     }
   }
 }
@@ -207,7 +214,27 @@ function block_spans(toks: lexer.Token[]): BlockSpans {
       }
     }
   }
-  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of };
+  let (heads, commas) = line_columns(toks);
+  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas };
+}
+
+function line_columns(toks: lexer.Token[]): (i32[], i32[]) {
+  let heads: i32[] = [];
+  let commas: i32[] = [];
+  for i in 0..toks.len() {
+    let (line, col) = token_place(toks[i]);
+    if (heads.len() <= line) {
+      while (heads.len() <= line) {
+        heads = heads.append(0);
+        commas = commas.append(0);
+      }
+      heads = heads.with(line, col);
+    }
+    if (commas[line] == 0 && token_text(toks, i) == ",") {
+      commas = commas.with(line, col);
+    }
+  }
+  return (heads, commas);
 }
 
 function else_owner(toks: lexer.Token[], i: i32, closed: i32): i32 {

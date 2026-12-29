@@ -19,7 +19,7 @@ function main(): i32 {
     },
     Err(e) => {
       print(e);
-    },
+    }
   }
   let seen = cell_new(0);
   if (run((n: i32): void => {
