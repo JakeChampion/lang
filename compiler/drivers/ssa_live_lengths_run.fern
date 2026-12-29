@@ -63,13 +63,17 @@ function call_crossings(): boolean {
   ];
   let b = ssa.SBlock { id: 0, insts: ops, term: ret(4), preds: [] };
   let f = ssa.SFunc { name: "call_crossings", nparams: 0, nvals: 5, blocks: [b], entry: 0, takes_env: false };
-  let mask = ssa.hard_call_positions(f, [0, ssa.COLD_SLOW, 0, 0, 0, 0]);
-  let live = ssalive.lives(f, mask);
-  let unmarked = ssalive.lives(f, []);
+  let slow: i32[] = [0, ssa.COLD_SLOW, 0, 0, 0, 0];
+  let light: i32[] = [0, ssa.COLD_LIGHT, 0, 0, 0, 0];
+  let live = ssalive.lives(f, ssa.hard_call_positions(f, slow), ssa.float_call_positions(f, slow));
+  let boxed = ssalive.lives(f, ssa.hard_call_positions(f, light), ssa.float_call_positions(f, light));
+  let unmarked = ssalive.lives(f, [], ssa.float_call_positions(f, []));
   return live.crossing == [false, false, true, false, false]
-    && live.crossing_all == [true, false, true, false, false]
+    && live.crossing_float == live.crossing
+    && boxed.crossing == live.crossing
+    && boxed.crossing_float == [true, false, true, false, false]
     && unmarked.crossing == [false, false, false, false, false]
-    && unmarked.crossing_all == live.crossing_all;
+    && unmarked.crossing_float == boxed.crossing_float;
 }
 
 // The first side entry bypasses the store. The second passes the store but
@@ -186,7 +190,7 @@ function main(): i32 {
   failures = check(split_with_side_entry(false, false), "a single-entry loop still splits", failures);
   failures = check(call_crossings(), "the masks distinguish cold calls and exclude call results", failures);
   let f = two_loops(false);
-  let live = ssalive.lives(f, ssa.hard_call_positions(f, []));
+  let live = ssalive.lives(f, ssa.hard_call_positions(f, []), ssa.hard_call_positions(f, []));
   let lens = live.lengths;
   failures = check(lens.len() == f.nvals, "a live length for every value", failures);
   if (lens.len() != f.nvals) {
@@ -197,12 +201,12 @@ function main(): i32 {
   failures = check(lens[0] == 21, "v0 is live up to its last read: " + util.i32_to_string(lens[0]), failures);
   failures = check(lens[4] == 4 && lens[9] == 3 && lens[13] == 2, "a value is live from its definition to its last read", failures);
   failures = check(lens[7] == 5, "a loop phi is live up to its last read, not to the back edge: " + util.i32_to_string(lens[7]), failures);
-  let lent = ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], live.crossing, live.crossing_all, lens, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
+  let lent = ssa.regalloc_linear_fixed_costs(f, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], live.crossing, live.crossing_float, lens, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   failures = check(lent.reg_of[1] >= 0 && lent.reg_of[0] >= 0, "the second loop borrows the register of the value that is dead in it", failures);
   let g = two_loops(true);
-  let glive = ssalive.lives(g, ssa.hard_call_positions(g, []));
-  let by_live = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_all, glive.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
-  let by_span = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_all, [], ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
+  let glive = ssalive.lives(g, ssa.hard_call_positions(g, []), ssa.hard_call_positions(g, []));
+  let by_live = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, glive.lengths, ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
+  let by_span = ssa.regalloc_linear_fixed_costs(g, 4, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], glive.crossing, glive.crossing_float, [], ssa.SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
   failures = check(by_live.reg_of[1] >= 0 && by_live.reg_of[0] < 0, "with live lengths the value dead in the second loop keeps its register", failures);
   failures = check(by_span.reg_of[1] < 0, "with interval spans the value dead in the second loop is spilled", failures);
   print("failures=" + util.i32_to_string(failures));

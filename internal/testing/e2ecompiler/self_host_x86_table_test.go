@@ -58,6 +58,28 @@ func TestSelfHostX86SSERegOnlyRefusesMemory(t *testing.T) {
 	}
 }
 
+// An operand of the wrong register class has no encoding.
+func TestSelfHostX86RefusesFloatRegisterAsInteger(t *testing.T) {
+	gcc, runner := x86_64Tooling(t)
+	bin := buildX86AsmBenchDriver(t, gcc)
+	for _, c := range []string{
+		"pushq %xmm11",
+		"popq %xmm11",
+		"sete %xmm3",
+		"movabsq $5, %xmm11",
+		"movslq %xmm11, %rax",
+		"movslq %eax, %xmm11",
+		"movslq (%rax), %xmm11",
+		"leaq (%rax,%xmm3), %rcx",
+		"leaq (%xmm3), %rcx",
+	} {
+		out := runX86BenchDriver(t, bin, runner, ".text\n_start:\n    "+c+"\n", "-bytes")
+		if len(asmRefusals(out)) == 0 {
+			t.Errorf("%q: the self-host assembler accepts it\n%s", c, out)
+		}
+	}
+}
+
 func TestSelfHostX86RefusesUnknownVectorRegisters(t *testing.T) {
 	gcc, runner := x86_64Tooling(t)
 	bin := buildX86AsmBenchDriver(t, gcc)
