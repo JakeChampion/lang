@@ -58,6 +58,7 @@ unknown 0
 
 const errnoXattrSource = `import "std/errno";
 import "std/i32";
+import "std/xattr";
 
 function report(label: string, r: Result[string, IoError]): void {
     match (r) {
@@ -72,9 +73,9 @@ function report(label: string, r: Result[string, IoError]): void {
 }
 
 function main(): i32 {
-    report("enoent", getxattr("missing.txt", "user.absent"));
-    report("enotdir", getxattr("f.txt/x", "user.absent"));
-    report("enodata", getxattr("f.txt", "user.absent"));
+    report("enoent", xattr.get("missing.txt", "user.absent", true));
+    report("enotdir", xattr.get("f.txt/x", "user.absent", true));
+    report("enodata", xattr.get("f.txt", "user.absent", true));
     return 0;
 }
 `

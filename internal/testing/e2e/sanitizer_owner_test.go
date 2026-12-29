@@ -668,6 +668,21 @@ func TestWasmSanitizeReportsUninitializedRead(t *testing.T) {
 		{"written-by-memcpy", "__memcpy(p, q, 64)", "__load_u8(p + 63)", "7"},
 		{"written-by-vector", "__i64x2_store(p + 32, __i64x2_splat(3i64))", "__load_i64(p + 40)", "3"},
 		{"vector-past-the-written-part", "__store_i64(p + 40, 5)", "__i64x2_lane(__i64x2_load_ptr(p + 40), 0)", "5"},
+		{"copy", "__memcpy(q, p, 64)", "__load_u8(q + 40)", ""},
+		{"copy-of-a-copy", "let r: usize = __alloc(64); __memcpy(r, p, 64); __memcpy(q, r, 64); __free(r, 64)", "__load_u8(q + 63)", ""},
+		{"copy-to-a-half-word", "__memcpy(q + 4, p, 40)", "__load_u8(q + 24)", ""},
+		{"copy-of-a-part", "__memset(p, 1, 40); __memcpy(q, p, 64)", "__load_u8(q + 40)", ""},
+		{"copied-around-the-written-part", "__memset(p, 1, 40); __memcpy(q, p, 64)", "__load_u8(q + 39)", "1"},
+		{"copy-of-less-than-a-word", "__memcpy(q + 1, p, 6)", "__load_u8(q + 1)", "206"},
+		{"array", "let a: u8[] = __alloc_u8_uninit(64)", "a[(p & 1) as i32 + 40]", ""},
+		{"array-constant-index", "let a: u8[] = __alloc_u8_uninit(64)", "a[40]", ""},
+		{"array-last-element", "let a: u8[] = __alloc_u8_uninit(61)", "a[60]", ""},
+		{"array-raw-read", "let a: u8[] = __alloc_u8_uninit(64)", "__load_u8(a as usize + 48) + a.len()", ""},
+		{"array-from-a-copy", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64)", "a[(p & 1) as i32 + 5]", ""},
+		{"written-array", "let a: u8[] = __alloc_u8_uninit(64); a = a.with((p & 1) as i32 + 40, 9u8)", "a[(p & 1) as i32 + 40]", "9"},
+		{"written-array-with-the-pattern", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64); a = a.with((p & 1) as i32 + 5, 9146242183059077838i64)", "a[(p & 1) as i32 + 5]", "9146242183059077838"},
+		{"vector-element", "let a: u8[] = __alloc_u8_uninit(64)", "__u8x16_lane(__u8x16_load(a, 40), 0)", ""},
+		{"element-written-by-vector", "let a: u8[] = __u8x16_with(__alloc_u8_uninit(64), 32, __u8x16_splat(9u8))", "a[40]", "9"},
 	} {
 		prog := strings.Replace(strings.Replace(src, "WRITE", tc.write, 1), "READ", tc.read, 1)
 		stdout, stderr, code := runSanitizeWasmFlags(t, prog, "-sanitize")
@@ -699,6 +714,42 @@ func TestWasmSanitizeReportsUninitializedRead(t *testing.T) {
 	stdout, stderr, code = runSanitizeWasmFlags(t, reuse)
 	if code != 0 || strings.TrimSpace(stdout) != "7" {
 		t.Errorf("release build: exit=%d, printed %q; want the stale byte 7\nstderr: %s", code, stdout, stderr)
+	}
+}
+
+// A read of an element of an array after the release of the array reports. Each
+// width of element is checked with a constant index and with a variable one.
+func TestWasmSanitizeReportsElementAfterFree(t *testing.T) {
+	const report = "fern-sanitizer: use-after-free (a released block was read)"
+	const releasedElementSrc = `@noinline
+function release(at: usize): void {
+  unsafe {
+    __fern_rc_dec(at);
+  }
+}
+
+function main(): i32 {
+  let k = args().len();
+  let a: ELEM[] = [];
+  for i in 0..16 {
+    a = a.append(i as ELEM);
+  }
+  unsafe {
+    release(a as usize);
+  }
+  let n = a[INDEX] as i32;
+  print(n.to_string());
+  return 0;
+}
+`
+	for _, elem := range []string{"u8", "i16", "i32", "i64", "f64"} {
+		for _, index := range []string{"9", "k + 9"} {
+			src := strings.NewReplacer("ELEM", elem, "INDEX", index).Replace(releasedElementSrc)
+			stdout, stderr, code := runSanitizeWasmFlags(t, src, "-sanitize")
+			if code != e2eharness.ExitSanitizer || !strings.Contains(stderr, report) || stdout != "" {
+				t.Errorf("%s[%s]: exit=%d, want %d with the report and no output\nstdout: %s\nstderr: %s", elem, index, code, e2eharness.ExitSanitizer, stdout, stderr)
+			}
+		}
 	}
 }
 

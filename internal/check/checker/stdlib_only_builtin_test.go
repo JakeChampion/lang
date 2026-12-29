@@ -253,3 +253,32 @@ func TestFileModeBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program uses the extended attributes of a file through std/xattr.
+func TestXattrBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`getxattr("x", "user.x")`, `xattr.get("x", "user.x", true)`},
+		{`getxattr_bytes("x", "user.x")`, `xattr.get_bytes("x", "user.x", true)`},
+		{`lgetxattr("x", "user.x")`, `xattr.get("x", "user.x", false)`},
+		{`lgetxattr_bytes("x", "user.x")`, `xattr.get_bytes("x", "user.x", false)`},
+		{`setxattr("x", "user.x", "v")`, `xattr.set("x", "user.x", "v", true)`},
+		{`setxattr_bytes("x", "user.x", [])`, `xattr.set_bytes("x", "user.x", [], true)`},
+		{`lsetxattr("x", "user.x", "v")`, `xattr.set("x", "user.x", "v", false)`},
+		{`lsetxattr_bytes("x", "user.x", [])`, `xattr.set_bytes("x", "user.x", [], false)`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/xattr\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}
