@@ -386,6 +386,40 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 	}
 }
 
+// The time to compile nested lambdas must not multiply with each level. The
+// first reader of a lambda body must keep its answer for the next one.
+func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
+	for _, nest := range []struct{ name, open, close string }{
+		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
+		{"filter chain", "[1].filter((x: i32): boolean => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
+		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
+		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
+		{"generic method", "B { v: 1 }.app((x: i32): i32 => { let y = ", "; return y; })"},
+		{"assignment", "gr((x: i32): i32 => { let y = 0; y = ", "; return y; })"},
+		{"fold", "[1, 2].fold(0, (a: i32, x: i32): i32 => a + ", ")"},
+		{"condition", "gr((x: i32): i32 => { if (", " > 0) { return 1; } return 2; })"},
+		{"if statement", "gr((x: i32): i32 => { let y = 0; if (", " > 0) { y = 1; } else { y = 2; } return y; })"},
+		{"match statement", "gr((x: i32): i32 => { let y = 0; match (Some(", ")) { Some(v) => { y = v; }, None => { y = 2; } } return y; })"},
+		{"if value", "gr((x: i32): i32 => { if (x > 0) { ", " } else { 2 } })"},
+		{"match value", "gr((x: i32): i32 => { match (Some(x)) { Some(v) => { ", " }, None => { 2 } } })"},
+		{"match return", "gr((x: i32): i32 => { match (Some(x)) { Some(v) => { return ", "; }, None => { return 2; } } })"},
+	} {
+		t.Run(nest.name, func(t *testing.T) {
+			_, long := compileGrowth(t, func(levels int) string {
+				return "import \"std/array\";\nimport \"std/option\";\nstruct B[T] { v: T }\n" +
+					"function (b: B[T]) app[U](f: (T) => U): U { return f(b.v); }\n" +
+					"@noinline\nfunction ap(f: (i32) => i32): i32 { return f(2); }\n" +
+					"function gr[R](f: (i32) => R): R { return f(1); }\n" +
+					"function main(): i32 { return (" +
+					strings.Repeat(nest.open, levels) + "3" + strings.Repeat(nest.close, levels) + ") % 7; }\n"
+			}, 5)
+			if long > 2*time.Second {
+				t.Errorf("20 levels take %v", long)
+			}
+		})
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)

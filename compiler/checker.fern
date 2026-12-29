@@ -55324,7 +55324,7 @@ function lit_tree_at(e: ast.Expr, s: Scope, st: LitInfer): (boolean, i32[], LitI
   let opened = lit_seed_lambda_args(e, s, st);
   let (seed, ids) = lit_tree(e, lit_keyed(s, opened), []);
   if (!seed) {
-    return (false, ids, st);
+    return (false, ids, opened);
   }
   return (true, ids, lit_tree_indices(e, s, opened));
 }
@@ -57766,7 +57766,7 @@ function lit_arg(e: ast.Expr, s: Scope, st: LitInfer): LitInfer {
   if (seed) {
     return lit_link(at, ids);
   }
-  return lit_expr(e, s, st);
+  return lit_expr(e, s, at);
 }
 
 function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
@@ -57793,7 +57793,7 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (rs) {
     return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
-  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, st)));
+  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, rst)));
 }
 
 // lit_open_beside gives the open local that e reads the number type of the
@@ -57899,12 +57899,12 @@ function demand_open(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): 
     return lit_fix(at, ids, want);
   }
   if let ast.ExprUnary(u) = e {
-    return demand_open(u.operand, want, s, st);
+    return demand_open(u.operand, want, s, at);
   }
   if let ast.ExprBinary(b) = e {
-    return demand_open(b.right, want, s, demand_open(b.left, want, s, st));
+    return demand_open(b.right, want, s, demand_open(b.left, want, s, at));
   }
-  return lit_demanded_call(e, e, want, s, st);
+  return lit_demanded_call(e, e, want, s, at);
 }
 
 function open_wide(e: ast.Expr, s: Scope): boolean {
@@ -62898,7 +62898,7 @@ function lit_struct_lit_dest(sl: ast.ExprStructLit, dest: typeinfo.Type[], local
 function lit_index(ix: ast.ExprIndex, s: Scope, st: LitInfer): LitInfer {
   let (seed, ids, at) = lit_tree_at(ix.index, s, st);
   if (!seed) {
-    return lit_expr(ix.index, s, st);
+    return lit_expr(ix.index, s, at);
   }
   if (ids.len() == 0) {
     return at;
@@ -63287,6 +63287,8 @@ function lit_stmt(stmt: ast.Stmt, s: Scope, st: LitInfer): (Scope, LitInfer) {
           return (s.bind(v.name, held), st);
         }
       }
+      // Each route below reads the lambda arguments, so they open here.
+      st = lit_seed_lambda_args(v.init, s, st);
       // Only the routes that walk the arms read wst. The others read st.
       let wst = lit_walk_value(v.init, s, st);
       let (seed, ids, sst) = lit_seed(v.init, s, wst);
@@ -63594,6 +63596,7 @@ function lit_assign(a: ast.StmtAssign, s: Scope, st: LitInfer): LitInfer {
     st = lit_store_links(target_type, a.value, s, lit_store_fix(target_type, literal_holes(a.value, check_expr(a.value, s), s), st));
     return lit_demand(a.value, target_type, s, st);
   }
+  st = lit_seed_lambda_args(a.value, s, st);
   let (seed, ids, seeded) = lit_seed(a.value, s, st);
   if (seed) {
     let marked = lit_call_literals(a.value, s, seeded, tk);
