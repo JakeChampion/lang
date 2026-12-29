@@ -9,6 +9,7 @@ import "std/ai/files";
 import "std/ai/session";
 import "std/android";
 import "std/android/calendar";
+import "std/android/folder";
 import "std/android/draw";
 import "std/android/fonts";
 import "std/android/testkit";
@@ -23,6 +24,7 @@ import "std/test";
 import "std/time";
 import "std/tz";
 import "std/worker";
+import "./archive";
 import "./assistants";
 import "./document";
 import "./fetch";
@@ -447,6 +449,74 @@ function test_use_a_different_model(): test.TestOutcome {
   return test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT);
 }
 
+// A descriptor that gives the text `text`.
+function open_text(text: string): Option[i32] {
+  let Ok(p) = pipe() else {
+    return None;
+  };
+  let wrote = p.w.write(text);
+  let closed = p.w.close();
+  return Some(p.r.fd);
+}
+
+// The person chooses a folder with three files. The model searches them,
+// and its answer names the file. A second look reads only the file that
+// changed, and a folder that the person leaves goes with its texts.
+function test_files(): test.TestOutcome {
+  let texts = [("1", "trip.md", "The train to Leeds goes at nine."), ("2", "house/boiler.txt", "The code of the boiler is 4417."), ("3", "food.txt", "Bread needs flour.")];
+  let changed = cell_new(1i64);
+  let opened = cell_new("");
+  let dropped = cell_new("");
+  let base = searches("");
+  let sys = page.System {
+    ...base,
+    folders: page.Folders {
+      pick: (): boolean => true,
+      list: (address: string): Option[folder.File[]] => Some(texts.map(((id, name, text): (string, string, string)): folder.File => folder.File { id: id, name: name, mime: "text/plain", size: text.len() as i64, changed: if (id == "3") { changed.get() } else { 1i64 } })),
+      open: (address: string, id: string): Option[i32] => {
+        opened.set(opened.get() + id);
+        return open_text(texts[id.parse[i32]().unwrap_or(1) - 1].2);
+      },
+      drop: (address: string): void => dropped.set(dropped.get() + address),
+    },
+    run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)),
+  };
+  let talks = new_dir("files");
+  let s = settings(ready_in(talks, sys), page.FILES_CHOOSE);
+  s = read_all(sim.send(sim.tap(s, page.FILES_CHOOSE), page.Folder("content://x/tree/primary%3ANotes")));
+  let shown = [sim.shows(s, "Folder: Notes").to_string(), sim.shows(s, "The model can search 3 files.").to_string(), opened.get()];
+  let picture = save_page(s, "files.png");
+  changed.set(2i64);
+  s = read_all(sim.tap(s, page.FILES_AGAIN));
+  shown = shown.append(opened.get());
+  s = until(ask(sim.back(sim.back(s)), "What is my boiler code?"), page.READY);
+  let told = [s.shell.app.answer, sim.shows(s, page.FILE_LABEL + "house/boiler.txt").to_string()];
+  let fits = save_page(s, "file-part.png");
+  s = until(ask(sim.send(s, page.New(false)), "Search my notes"), page.READY);
+  told = told.concat([s.shell.app.answer, lines(s.shell.app)]);
+  s = sim.event(s, android.Destroy);
+  s = read_all(ready_in(talks, sys));
+  shown = shown.append(opened.get());
+  s = sim.after(sim.tap(settings(s, page.FILES_LEAVE), page.FILES_LEAVE), 30i64);
+  let gone = [archive.kept(talks + "/files").items.len().to_string(), dropped.get(), s.shell.app.form.files.to_string()];
+  s = until(ask(sim.back(sim.back(s)), "France?"), page.READY);
+  gone = gone.append(s.shell.app.form.files.to_string());
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq([shown.join(" "), told.join("|"), gone.join(" ")].join("\n"), "true true 123 1233 1233\nThe code is 4417.|true|It is 4417, from house/boiler.txt.|Searched your files: boiler code\n0 content://x/tree/primary%3ANotes true false");
+}
+
+// The page after the app read each file of the folder.
+function read_all(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.Msg] {
+  let steps = 0;
+  s = sim.after(s, 30i64);
+  while ((s.shell.app.filing != 0 || s.shell.app.todo.len() > 0 || s.shell.app.reader.is_some()) && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  return s;
+}
+
 // Below an answer of the small model, a button asks the stronger model of
 // the phone the same question. The answer of that model has no such button.
 function test_stronger(): test.TestOutcome {
@@ -868,6 +938,9 @@ const PLANS: string = "<tool_call>\n{\"name\": \"get_events\", \"arguments\": {\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "From the file house/boiler.txt:\nThe code of the boiler is 4417.", text: "<think>\nThe file tells.\n</think>\n\nIt is 4417, from house/boiler.txt." },
+    session.Line { has: "What is my boiler code?\n\nThe text of the file house/boiler.txt:\nThe code of the boiler is 4417.<|im_end|>", text: "<think>\n</think>\n\nThe code is 4417." },
+    session.Line { has: "Search my notes<|im_end|>\n<|im_start|>assistant\n", text: "<tool_call>\n{\"name\": \"search_files\", \"arguments\": {\"query\": \"boiler code\"}}\n</tool_call>" },
     session.Line { has: "Snow today: Leeds\nThe calendar has no events", text: "<think>\nI read it.\n</think>\n\nA dry day with a dentist." },
     session.Line { has: "Summary again?", text: "<think>\nI have the notes.\n</think>\n\nStill a manual." },
     session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
@@ -1858,6 +1931,7 @@ function main(): i32 {
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the calendar of the phone", test_calendar);
   r = r.it("the summary of the day", test_day);
+  r = r.it("the files of a folder", test_files);
   r = r.it("the same question to a stronger model", test_stronger);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);

@@ -6,6 +6,7 @@ import "std/android";
 import "std/android/calendar";
 import "std/android/clipboard";
 import "std/android/download";
+import "std/android/folder";
 import "std/android/intents";
 import "std/android/job";
 import "std/android/thermal";
@@ -46,9 +47,16 @@ pub function main_new_intent(env: jni.Env, thiz: usize, intent: usize): void {
   intents.arrived(env, thiz, intent);
 }
 
-// The result of the picker of photos.
+// The request code of the picker of folders in onActivityResult.
+const FOLDER: i32 = 7422;
+
+// The result of the picker of photos, or of the picker of folders.
 @jni("dev.fern.ask.Main", "void onActivityResult(int, int, android.content.Intent)")
 pub function main_result(env: jni.Env, thiz: usize, request: i32, result: i32, data: usize): void {
+  if (request == FOLDER) {
+    folder.picked(env, thiz, result, data);
+    return;
+  }
   photo.result(env, request, result, data);
 }
 
@@ -361,6 +369,9 @@ function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Optio
       _ => page.Spoken,
     });
   }
+  if let Some(address) = folder.event(e) {
+    return Some(page.Folder(address));
+  }
   if let Some(got) = photo.event(ctx, e) {
     return Some(page.Picture(match (got) {
       Ok(bytes) => pictures.Show(bytes),
@@ -427,6 +438,7 @@ function app_main(ctx: usize): usize {
   let base = page.system(fetch(ctx));
   let sys = page.System {
     ...base,
+    folders: page.Folders { pick: (): boolean => folder.pick(ctx, FOLDER), list: (address: string): Option[folder.File[]] => folder.files(ctx, address), open: (address: string, id: string): Option[i32] => folder.open(ctx, address, id), drop: (address: string): void => folder.drop(ctx, address) },
     pictures: pictures.System { ...base.pictures, pick: (): boolean => photo.pick(ctx) },
     copy: (text: string): boolean => clipboard.set_text(ctx, "Fern Ask", text),
     spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,

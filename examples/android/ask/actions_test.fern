@@ -166,7 +166,7 @@ function test_done(): test.TestOutcome {
     actions.done(actions.DIAL, "555 0100", yes).contains("taps the call button").to_string(),
     actions.done(actions.MESSAGE, "\nHello", yes).contains("taps the send button").to_string(),
     tools.run(tools.Use { name: actions.ALARM, text: "7:30", about: "" }).text,
-    tools.list(tools.Off).len().to_string(),
+    tools.list(tools.Off, false).len().to_string(),
     tools.system().contains(actions.WHEN).to_string(),
   ];
   let want = [

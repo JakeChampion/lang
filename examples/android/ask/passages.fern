@@ -1,6 +1,7 @@
 // The parts of a long text that fit a question. The app gives the model
 // these parts, because the model cannot read a long file whole.
 import "core/cmp";
+import "std/f64";
 import "std/string";
 
 // The most words of a part.
@@ -103,27 +104,31 @@ function ln(x: f64): f64 {
   return twos * 0.6931471805599453 + 2.0 * sum;
 }
 
-// How well each part of `parts` fits `question`, as BM25 gives it. A part
-// with no word of the question has 0.
-pub function scores(parts: [string], question: string): f64[] {
-  let asked = terms(question);
+// How well a part fits a question. `score` is that of BM25, and 0 for a
+// part with no word of the question. `hits` is the number of the different
+// words of the question in the part, and `weight` the sum of their
+// weights: a word in few parts has more weight.
+pub struct Fit { score: f64, hits: i32, weight: f64 }
+
+// The fit of each part of some texts, the number of the different words of
+// the question, and the sum of the weights of those that a part has.
+pub struct Fits { parts: Fit[], asked: i32, weight: f64 }
+
+// How well each part of `parts` fits `question`.
+pub function fits(parts: [string], question: string): Fits {
   let bags: string[][] = [];
   let total = 0;
+  let out: Fit[] = [];
   for part in parts {
     let bag = terms(part);
     bags = bags.append(bag);
     total += bag.len();
+    out = out.append(Fit { score: 0.0, hits: 0, weight: 0.0 });
   }
-  let out: f64[] = [];
-  for part in parts {
-    out = out.append(0.0);
-  }
-  if (parts.len() == 0 || total == 0) {
-    return out;
-  }
-  let mean = total as f64 / (parts.len() as f64);
   let seen: string[] = [];
-  for term in asked {
+  let all = 0.0;
+  let mean = (total as f64 / (parts.len().max(1) as f64)).max(1.0);
+  for term in terms(question) {
     if (seen.contains(term)) {
       continue;
     }
@@ -146,15 +151,17 @@ pub function scores(parts: [string], question: string): f64[] {
       continue;
     }
     let rare = ln(1.0 + ((parts.len() - with) as f64 + 0.5) / (with as f64 + 0.5));
+    all += rare;
     for i in 0..parts.len() {
       if (hits[i] > 0) {
         let n = hits[i] as f64;
         let long = bags[i].len() as f64 / mean;
-        out = out.with(i, out[i] + rare * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * long)));
+        let had = out[i];
+        out = out.with(i, Fit { score: had.score + rare * n * 2.2 / (n + 1.2 * (0.25 + 0.75 * long)), hits: had.hits + 1, weight: had.weight + rare });
       }
     }
   }
-  return out;
+  return Fits { parts: out, asked: seen.len(), weight: all };
 }
 
 // `some` numbers from 0 to `all` - 1 at equal distances, with the first
@@ -182,7 +189,7 @@ function spread(all: i32, some: i32): i32[] {
 // all the parts that the model does not have are in the limit, the result
 // has them all.
 pub function pick(parts: [string], question: string, had: [boolean], most: i32): i32[] {
-  let fit = scores(parts, question);
+  let fit = fits(parts, question).parts.map((f: Fit): f64 => f.score);
   let order: i32[] = [];
   let any = false;
   for i in 0..parts.len() {

@@ -22,6 +22,8 @@ call:
 - The events of the calendar, and a new event in the calendar app. The
   person saves the event there.
 
+The model can also search the files of one folder that the person chose.
+
 The model runs on the phone, so the conversation stays there. The app
 reaches the network for five things only, and no other text goes to a
 service:
@@ -78,6 +80,9 @@ The conversation uses these modules:
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
 - `store.fern` keeps the conversations as files.
+
+`archive.fern` has the files of a folder: the index, the texts, and the
+search for the model.
 
 Two files run the program without a phone:
 
@@ -689,6 +694,45 @@ model tells the person to ask again after that. The events stay on the
 phone. But the model can put a word of an event into a search of the web,
 when a question asks for the two things.
 
+## The files of a folder
+
+A person can choose one folder in the settings, and ask questions about its
+files. `std/android/folder` shows the picker of the system and keeps the
+right to read the folder after a restart of the phone.
+
+The app searches the files itself for each question. When a part of a file
+fits, the app gives it to the model with the question. The page then shows
+the name of the file below the question. A part fits when it has two or
+more words of the question, and at least half of them. These words must also
+have half of the weight of the words that the files have. A rare word has
+more weight.
+
+The model can also call `search_files` to search for other words.
+
+The first design gave the model only `search_files`. Qwen3-0.6B did not call
+it for a question such as "What is the code of my boiler?", and told the
+person that it had no access.
+
+The app reads the text files and the PDF files of the folder and of the
+folders in it: 300 files and 500,000 words at most. It keeps their texts
+in its private directory, and a worker process reads one file at a time
+while the model does nothing. The app looks at the folder after the
+choice, at a start, and when the person comes back after more than
+10 minutes. It reads a file again only when the name, the size or the time
+of the last change is different.
+
+A part has 120 words at most, and `search_files` gives the best parts of
+600 words at most. The name of a file counts as words of each of its parts.
+The search needs one of the words, with or without an `s` at the end. Thus
+`heating` does not find `boiler`. A search of 490,000 words takes 0.1 s on a
+computer.
+
+No file goes to a service. But the model can put a word of a file into a
+search of the web, when a question asks for the two things. The button
+"Stop using the folder" deletes the texts and gives the right to read the
+folder back. A saved copy of the conversations has no text of a file, but
+an answer in it can have words of one.
+
 ## The summary of the day
 
 A person can start a summary of the day in the settings, with a time and a
@@ -822,6 +866,10 @@ saved text from `measure/`, and the names in those texts are not real.
 fern -o measure examples/android/ask/measure.fern
 cd examples/android/ask && ../../../measure --seed 1 DIR/qwen3 measure/cases.tsv
 ```
+
+`measure/files.tsv` has questions about the files of the person. The
+option `--files measure/files` gives the model those files, and the search
+reads them as the app does.
 
 A question can have a fifth field with facts that the model knows about
 the person. The model then has the functions that change and delete a

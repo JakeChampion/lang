@@ -1,0 +1,245 @@
+// The files of the folder that the person chose: the app keeps the text of
+// each one in its private directory, and the model searches the texts. The
+// files stay on the phone.
+import "core/cmp";
+import "std/android/folder";
+import "std/json";
+import "std/number_parse";
+import "std/string";
+import "./document";
+import "./passages";
+import "./websearch";
+
+// The model calls this function to search the files.
+pub const SEARCH: string = "search_files";
+
+// The most files that the app keeps, and the most words of all of them.
+pub const MOST: i32 = 300;
+
+pub const MOST_WORDS: i32 = 500000;
+
+// A file that the app read. `number` names the file of its text, and
+// `words` is 0 for a file with no text that the app can read.
+pub struct Item { file: folder.File, number: i32, words: i32 }
+
+// The folder with the address `address`, or "" for no folder, and its
+// files.
+pub struct Index { address: string, items: Item[] }
+
+// The name of the folder of `address`: the end of the last part of its
+// path.
+pub function name_of(address: string): string {
+  let last = address.drop(address.last_index_of("/").unwrap_or(-1) + 1).replace("%3A", "/").replace("%3a", "/").replace("%2F", "/").replace("%2f", "/").replace("%20", " ");
+  let name = last.trim_end_chars("/");
+  return name.drop(name.last_index_of("/").unwrap_or(-1) + 1).to_owned();
+}
+
+function state(dir: string): string {
+  return dir + "/index.json";
+}
+
+function text_path(dir: string, number: i32): string {
+  return dir + "/" + number.to_string() + ".txt";
+}
+
+function text_in(o: json.JsonObject, name: string): string {
+  return match (o.get(name)) {
+    Some(json.JString(text)) => text,
+    _ => "",
+  };
+}
+
+function number_in(o: json.JsonObject, name: string): i64 {
+  return match (o.get(name)) {
+    Some(json.JNumber(n)) => n.parse[i64]().unwrap_or(0i64),
+    _ => 0i64,
+  };
+}
+
+function item_of(value: json.JsonValue): Option[Item] {
+  let json.JObject(o) = value else {
+    return None;
+  };
+  let f = folder.File { id: text_in(o, "id"), name: text_in(o, "name"), mime: text_in(o, "mime"), size: number_in(o, "size"), changed: number_in(o, "changed") };
+  return Some(Item { file: f, number: number_in(o, "number") as i32, words: number_in(o, "words") as i32 });
+}
+
+// The index that the app keeps in `dir`.
+pub function kept(dir: string): Index {
+  let none = Index { address: "", items: [] };
+  let Ok(text) = read_file(state(dir)) else {
+    return none;
+  };
+  let Ok(json.JObject(o)) = json.parse(text) else {
+    return none;
+  };
+  let items: Item[] = [];
+  if let Some(json.JArray(all)) = o.get("files") {
+    for value in all {
+      if let Some(item) = item_of(value) {
+        items = items.append(item);
+      }
+    }
+  }
+  return Index { address: text_in(o, "folder"), items: items };
+}
+
+function number(n: i64): json.JsonValue {
+  return json.JNumber(n.to_string());
+}
+
+// Keeps the index `x` in `dir`.
+pub function keep(dir: string, x: Index): boolean {
+  if (dir == "" || create_dir_all(dir).is_err()) {
+    return false;
+  }
+  let all: json.JsonValue[] = [];
+  for item in x.items {
+    let f = item.file;
+    all = all.append(json.JObject(json.object().insert("id", json.JString(f.id)).insert("name", json.JString(f.name)).insert("mime", json.JString(f.mime)).insert("size", number(f.size)).insert("changed", number(f.changed)).insert("number", number(item.number as i64)).insert("words", number(item.words as i64))));
+  }
+  let part = state(dir) + ".part";
+  return write_file(part, json.encode(json.JObject(json.object().insert("folder", json.JString(x.address)).insert("files", json.JArray(all))))).is_ok() && rename(part, state(dir)).is_ok();
+}
+
+// Deletes the index of `dir` and each text.
+pub function forget(dir: string): boolean {
+  return dir != "" && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
+}
+
+// The files of `all` that the app reads: `MOST` documents at most.
+pub function wanted(all: folder.File[]): folder.File[] {
+  let some = all.filter((f: folder.File): boolean => document.wanted(f.name, f.mime));
+  return some.slice(0, some.len().min(MOST));
+}
+
+function same(a: folder.File, b: folder.File): boolean {
+  return a.id == b.id && a.name == b.name && a.size == b.size && a.changed == b.changed;
+}
+
+// The index `x` of `dir` without the files that `now` does not have or
+// that changed, and the files of `now` that the app must read.
+pub function compared(dir: string, x: Index, now: folder.File[]): (Index, folder.File[]) {
+  let items: Item[] = [];
+  for item in x.items {
+    if (now.any((f: folder.File): boolean => same(f, item.file))) {
+      items = items.append(item);
+    } else {
+      let _ = remove_file(text_path(dir, item.number));
+    }
+  }
+  let todo = now.filter((f: folder.File): boolean => !items.any((item: Item): boolean => same(f, item.file)));
+  let next = Index { ...x, items: items };
+  let _ = keep(dir, next);
+  return (next, todo);
+}
+
+// The words of all the files of `x`.
+pub function words(x: Index): i32 {
+  let n = 0;
+  for item in x.items {
+    n += item.words;
+  }
+  return n;
+}
+
+// The index `x` of `dir` with the file `f`, whose text is `text`, or ""
+// for a file that the app cannot read.
+pub function put(dir: string, x: Index, f: folder.File, text: string): Index {
+  let last = 0;
+  for item in x.items {
+    last = last.max(item.number);
+  }
+  let size = passages.count(text);
+  let fits = size > 0 && words(x) + size <= MOST_WORDS && create_dir_all(dir).is_ok() && write_file(text_path(dir, last + 1), text).is_ok();
+  let next = Index { ...x, items: x.items.append(Item { file: f, number: last + 1, words: if (fits) { size } else { 0 } }) };
+  let _ = keep(dir, next);
+  return next;
+}
+
+pub const NO_FILES: string = "The app has no file of the person to search. Tell the person to choose a folder in the settings.";
+
+// The most names of files that the model reads after a search that found
+// nothing.
+const NAMES: i32 = 20;
+
+function nothing(x: Index): string {
+  let names = x.items.map((item: Item): string => item.file.name);
+  let some = names.slice(0, names.len().min(NAMES)).join("\n- ");
+  return "No file of the person has the words of this search. The files have these names:\n- " + some + (if (names.len() > NAMES) { "\nThere are " + (names.len() - NAMES).to_string() + " more files." } else { "" });
+}
+
+// The parts of all the files of an index, and the name of the file of
+// each part.
+struct Parts { texts: string[], names: string[] }
+
+// The parts of the files of `dir`. The name of a file is the first line of
+// each of its parts, so that its words count.
+function parts_of(dir: string): Parts {
+  let texts: string[] = [];
+  let names: string[] = [];
+  for item in kept(dir).items {
+    if (item.words == 0) {
+      continue;
+    }
+    for part in passages.split(read_file(text_path(dir, item.number)).unwrap_or("")) {
+      texts = texts.append(item.file.name.replace("/", " ").replace(".", " ").replace("\n", " ") + "\n" + part);
+      names = names.append(item.file.name);
+    }
+  }
+  return Parts { texts: texts, names: names };
+}
+
+// The part with the number `i`, without the line with the name.
+function (p: Parts) text(i: i32): string {
+  return p.texts[i].drop(p.texts[i].index_of("\n").unwrap_or(-1) + 1).to_owned();
+}
+
+// The parts of the files of `dir` that fit `query` best, as the model
+// reads them.
+pub function search(dir: string, query: string): string {
+  let x = kept(dir);
+  if (words(x) == 0) {
+    return NO_FILES;
+  }
+  let p = parts_of(dir);
+  let fit = passages.fits(p.texts, query).parts;
+  let order: i32[] = [];
+  for i in 0..fit.len() {
+    if (fit[i].hits > 0) {
+      order = order.append(i);
+    }
+  }
+  if (order.len() == 0) {
+    return nothing(x);
+  }
+  order = cmp.sort_by(order, (a: i32, b: i32): i32 => if (fit[a].score > fit[b].score) { -1 } else if (fit[a].score < fit[b].score) { 1 } else { a - b });
+  let out = ["These parts of the files of the person fit the search best. Name the file in your answer."];
+  let count = 0;
+  for i in order {
+    let size = passages.count(p.texts[i]);
+    if (out.len() > 1 && count + size > websearch.PAGE_WORDS) {
+      break;
+    }
+    count += size;
+    out = out.append("From the file " + p.names[i] + ":\n" + p.text(i));
+  }
+  return out.join("\n\n");
+}
+
+// The part of the files of `dir` that has the words of `question`, and the
+// name of its file. It has two of the words or more, half of them or more,
+// and half of the weight of those that the files have. Thus words that are
+// in many files do not give a part.
+pub function found(dir: string, question: string): Option[(string, string)] {
+  let p = parts_of(dir);
+  let f = passages.fits(p.texts, question);
+  let best = -1;
+  for i in 0..f.parts.len() {
+    let a = f.parts[i];
+    if (a.hits >= 2 && a.hits * 2 >= f.asked && a.weight * 2.0 >= f.weight && (best < 0 || a.score > f.parts[best].score)) {
+      best = i;
+    }
+  }
+  return if (best < 0) { None } else { Some((p.names[best], p.text(best))) };
+}

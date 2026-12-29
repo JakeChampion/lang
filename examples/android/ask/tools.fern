@@ -11,6 +11,7 @@ import "std/json";
 import "std/string";
 import "std/time";
 import "std/tz";
+import "./archive";
 import "./assistants";
 import "./actions";
 import "./agenda";
@@ -82,20 +83,22 @@ function memory_list(memory: Memory): chat.Tool[] {
   };
 }
 
-// The functions that the model can call, with the memory `memory`.
-pub function list(memory: Memory): chat.Tool[] {
-  return [
+// The functions that the model can call, with the memory `memory`. With
+// `search`, the person chose a folder of files.
+pub function list(memory: Memory, search: boolean): chat.Tool[] {
+  let all = [
     one(SEARCH, "Search the internet for current information: news, sports results, prices, recent events, people, products.", "query", "The search query"),
     one(WEATHER, "Get the weather now and the forecast for a city.", "city", "The name of the city"),
     one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
   ].concat(memory_list(memory)).concat(actions.list()).append(agenda.tool());
+  return if (search) { all.append(one(archive.SEARCH, "Search the files of the person: their notes, letters, bills, manuals and other documents.", "query", "The words that the file must have")) } else { all };
 }
 
 // The name of the argument of the function `name`, or "" for none.
 function argument_of(name: string): Option[string] {
-  for (known, argument) in [(SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (FORGET, "fact"), (TIME, "")] {
+  for (known, argument) in [(SEARCH, "query"), (archive.SEARCH, "query"), (WEATHER, "city"), (CALCULATE, "expression"), (REMEMBER, "fact"), (FORGET, "fact"), (TIME, "")] {
     if (known == name) {
       return Some(argument);
     }
@@ -158,6 +161,9 @@ pub function label(u: Use): string {
   }
   if (u.name == SEARCH) {
     return "Searched the web: " + u.text;
+  }
+  if (u.name == archive.SEARCH) {
+    return "Searched your files: " + u.text;
   }
   if (u.name == agenda.READ) {
     return "Read the calendar: " + u.text;
@@ -380,6 +386,10 @@ pub function when_to_remember(memory: Memory): string {
   };
 }
 
+// When to call the search of the files, for a person who chose a folder.
+// The app gives the part that fits the question best with the question.
+pub const WHEN_TO_SEARCH_FILES: string = "To search the files of the person, call " + archive.SEARCH + ". ";
+
 // A page that an answer comes from: its title, and its address.
 pub struct Source { title: string, link: string }
 
@@ -488,6 +498,11 @@ pub function run(u: Use): Outcome {
   }
   if (u.name == daily.READ) {
     return day_read(u.text);
+  }
+  // The first line of the text is the directory of the index.
+  if (u.name == archive.SEARCH) {
+    let (dir, query) = u.text.split_once("\n").unwrap_or(("", u.text));
+    return only(archive.search(dir, query));
   }
   if (u.name == SEARCH) {
     return searched(news.search(u.text));
