@@ -1159,8 +1159,13 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
         continue;
       }
       let pick: i32 = -1;
-      for pid in f.blocks[b].preds {
-        let p = position_of(at, pid);
+      // The last predecessor is the deepest in most joins, and each step from
+      // it to the next one is then short.
+      let preds = f.blocks[b].preds;
+      let k = preds.len();
+      while (k > 0) {
+        k -= 1;
+        let p = position_of(at, preds[k]);
         if (p < 0) {
           continue;
         }
@@ -7690,7 +7695,7 @@ function jump_step(f: SFunc, at: i32[], id: i32): i32 {
   return b.term.target;
 }
 
-function has_phi(b: SBlock): boolean {
+pub function has_phi(b: SBlock): boolean {
   for ins in b.insts {
     if (ins.kind_tag == PHI) {
       return true;
@@ -7723,7 +7728,8 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
     let t = f.blocks[i].term;
     for which in 0..edge_count(t) {
       let s = position_of(at, successor_id(t, which));
-      if (s >= 0 && !has_pred_in(flat, start[s], fill[s], id)) {
+      // Two edges of one block to s come one after the other.
+      if (s >= 0 && (fill[s] == start[s] || flat[fill[s] - 1] != id)) {
         flat = flat.with(fill[s], id);
         fill = fill.with(s, fill[s] + 1);
       }
@@ -7770,8 +7776,12 @@ function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): boolean {
 }
 
 function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
+  // The two lists have the same order in most blocks.
+  let k = lo;
   for p in ps {
-    if (!has_pred_in(flat, lo, hi, p)) {
+    if (k < hi && flat[k] == p) {
+      k += 1;
+    } else if (!has_pred_in(flat, lo, hi, p)) {
       return false;
     }
   }
@@ -9554,8 +9564,12 @@ function upper_only(t: SBlock, pred: i32, defs: SInst[]): boolean {
   return true;
 }
 
-// Whether each phi of `e` takes the same value on the edges from `x` and `y`.
+// Whether each phi of `e` takes the same value on the edges from its
+// predecessors `x` and `y`.
 function same_edge_values(e: SBlock, x: i32, y: i32): boolean {
+  if (!has_phi(e)) {
+    return true;
+  }
   let xi = util.index_of_i32(e.preds, x);
   let yi = util.index_of_i32(e.preds, y);
   if (xi < 0 || yi < 0) {
@@ -11119,7 +11133,8 @@ function position_preds(f: SFunc, at: i32[]): i32[][] {
         continue;
       }
       let p = position_of(at, id);
-      if (p >= 0 && !util.has_i32(preds[p], bi)) {
+      // Two edges of one block to p come one after the other.
+      if (p >= 0 && (preds[p].len() == 0 || preds[p][preds[p].len() - 1] != bi)) {
         preds = preds.with(p, preds[p].append(bi));
       }
     }
@@ -14852,6 +14867,9 @@ pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred
     return false;
   }
   let tb = f.blocks[ti];
+  if (!has_phi(tb)) {
+    return false;
+  }
   let sl = pred_slot(tb, pred);
   for ins in tb.insts {
     if (ins.kind_tag == PHI && reg_of[ins.result] != -1 && (imm.is_imm[ins.args[sl]] || reg_of[ins.args[sl]] != reg_of[ins.result])) {

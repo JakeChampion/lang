@@ -149,6 +149,12 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
   if (ssa.position_of(at, f.entry) < 0) {
     return "missing entry block";
   }
+  // The last block that has each block as a predecessor, and the last block
+  // that has each block as a successor. The two counts are of different edges.
+  let listed = util.minus_ones(f.blocks.len());
+  let entered = util.minus_ones(f.blocks.len());
+  let backward = 0;
+  let forward = 0;
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
     if (b.id < 0 || ssa.position_of(at, b.id) != bi) {
@@ -165,9 +171,11 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
     }
     for pi in 0..b.preds.len() {
       let pb = ssa.position_of(at, b.preds[pi]);
-      if (pb < 0 || pred_index(b, b.preds[pi]) != pi) {
+      if (pb < 0 || listed[pb] == bi) {
         return "invalid predecessor";
       }
+      listed = listed.with(pb, bi);
+      backward += 1;
       let pt = f.blocks[pb].term;
       if (ssa.edge_to(pt, b.id) < 0) {
         return "predecessor is not an edge";
@@ -193,15 +201,17 @@ pub function graph_error_at(f: ssa.SFunc, at: i32[]): string {
         if (sb < 0) {
           return "missing successor";
         }
-        if (pred_index(f.blocks[sb], b.id) < 0) {
-          return "missing predecessor edge";
+        if (entered[sb] != bi) {
+          entered = entered.with(sb, bi);
+          forward += 1;
         }
       } else if (ssa.tests(b.term) || b.term.kind_tag == ssa.TERM_BR && si == 0) {
         return "negative successor";
       }
     }
   }
-  return "";
+  // Each predecessor is an edge, so equal counts mean that no edge is missing.
+  return if (forward == backward) { "" } else { "missing predecessor edge" };
 }
 
 function add_use(own bits: i64[], slot: i32[], value: i32, dependencies: i32[][]): i64[] {

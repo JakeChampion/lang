@@ -4889,6 +4889,9 @@ function feed(own p: Progress, w: Walk, bi: i32, sid: i32): Progress {
   }
   p = settle_edge(p, w, bi, sid);
   let s = w.f.blocks[si];
+  if (!ssa.has_phi(s)) {
+    return p;
+  }
   let pi = util.index_of_i32(s.preds, w.f.blocks[bi].id);
   if (pi < 0) {
     return p;
@@ -5159,7 +5162,7 @@ function kill_edge(own p: Progress, w: Walk, lv: Live, bi: i32, e: i32): RoundRe
     p = Progress { ...p, dirty: p.dirty.with(si, true) };
   }
   let s = w.f.blocks[si];
-  let pi = util.index_of_i32(s.preds, w.f.blocks[bi].id);
+  let pi = if (ssa.has_phi(s)) { util.index_of_i32(s.preds, w.f.blocks[bi].id) } else { -1 };
   if (pi < 0) {
     return RoundResult { p: p, changed: changed };
   }

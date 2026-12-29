@@ -55,8 +55,43 @@ with `FERN_IR_VERIFY=1`.
 - With an explicit `own` parameter, the checker refuses this shape (E051).
   Only a parameter with an inferred count has it.
 
+## The joins of many arms
+
+A match with N arms makes a chain of N joins. `semthread.forward_empty_joins`
+forwarded the chain one join at a time, and each step made the operands again.
+It now finds all the joins of a round first, and then makes each remaining
+join one time.
+
+A join can also have N predecessors. These places did work for each
+predecessor that grew with N:
+
+- `ssa.dominance` starts at the last predecessor, which is the deepest one.
+- `ssalive.graph_error_at` marks the predecessors, and compares the count of
+  the edges.
+- `ssa.refreshed_preds` and `ssa.position_preds` compare a new edge with the
+  last one only.
+- `ssarc.depth` finds an open label by the rank of its block.
+- `ssa.edge_moves`, `ssa.same_edge_values`, `ssaunits`, `ssarc.edge`,
+  `ssaalloccheck` and `rccertify` do not look for the edge when the join has
+  no phi.
+
+The output is the same, byte for byte. This table has the time of one compile
+on x86-64, with both changes.
+
+| | before | after |
+| :-- | --: | --: |
+| a match with 8000 integer arms | 2.21 s | 0.85 s |
+| a function with 8000 defers | 3.80 s | 1.26 s |
+| a match with 4000 string arms | 0.98 s | 0.63 s |
+
+`TestSelfHostConstantArmsAndDefersCompileInLinearTime` keeps the first two.
+
 ## Next lead
 
-`semthread.thread` forwards a chain of joins one at a time. Each step makes the
-list of the predecessors again, so the cost grows with the square of the
-number of arms.
+The live rows of `ssalive` have a bit for each value that is live in some
+block. A long chain of tests thus costs the square of its length, divided by
+64.
+
+`checker.lu_site_frames` copies the list of the open blocks for each
+statement. A match on integers is an `else if` chain, so the list is as long
+as the count of the arms.

@@ -165,6 +165,40 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a match with N constant arms, or a function with N
+// defers, must grow with N, not with the square of N. The arms make a chain of
+// N joins, and the compiler makes one join of it.
+func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
+	const items = 2000
+	for _, c := range []struct {
+		name    string
+		program func(n int) string
+	}{
+		{"constant-arms", func(n int) string {
+			var b strings.Builder
+			b.WriteString("function main(): i32 {\n  let t = 0;\n  match (args().len()) {\n")
+			for i := range n {
+				fmt.Fprintf(&b, "    %d => { t = %d; },\n", i, 3*i)
+			}
+			b.WriteString("    _ => { t = 1; }\n  }\n  return t & 1;\n}\n")
+			return b.String()
+		}},
+		{"defers", func(n int) string {
+			return "function d(k: i32): i32 {\n  let a: i32[] = [k];\n" +
+				strings.Repeat("  defer print(a.len());\n", n) +
+				"  return a[0];\n}\nfunction main(): i32 { return d(args().len()) & 1; }\n"
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			short, long := compileGrowth(t, c.program, items)
+			// A square law gives 16. The live rows keep a small square part.
+			if long > 10*short {
+				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
+			}
+		})
+	}
+}
+
 // The time to compile a function that matches N results of a call must grow
 // with N, not with the square of N. The call is not inlined, so each match
 // gets blocks for the variants of its result, and a block that joins them.
