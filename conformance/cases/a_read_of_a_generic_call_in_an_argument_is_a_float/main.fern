@@ -31,5 +31,10 @@ function main(): i32 {
   let i: f32 = ident(if (yes()) { 9.5 } else { wrap(5.5).v });
   let j: f32 = wrap(match (yes()) { true => wrap(10.5).v, _ => 2.5 }).v;
   print(g.to_string() + " " + h.to_string() + " " + i.to_string() + " " + j.to_string());
+  // The other operand gives the type.
+  let q: f32 = 0.5;
+  let k: f32 = q + ident(wrap(11.5).v);
+  let l: f32 = wrap(if (yes()) { wrap(12.5).v } else { 2.5 }).v * q;
+  print(k.to_string() + " " + l.to_string());
   return 0;
 }

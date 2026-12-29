@@ -58168,7 +58168,16 @@ function lit_binary(b: ast.ExprBinary, s: Scope, st: LitInfer): LitInfer {
   if (rs) {
     return lit_expr(b.left, s, lit_beside(rids, b.left, lo, s, rst));
   }
-  return lit_expr(b.right, s, lit_expr(b.left, s, gcall_operands(b, lo, ro, s, rst)));
+  if (lo && !ro) {
+    return lit_expr(b.right, s, demand_typed(b.left, check_expr(b.right, s), s, rst));
+  }
+  if (ro && !lo) {
+    return lit_expr(b.left, s, demand_typed(b.right, check_expr(b.left, s), s, rst));
+  }
+  if (lo && ro && (open_wide(b.left, s) || open_wide(b.right, s))) {
+    rst = demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, rst));
+  }
+  return lit_expr(b.right, s, lit_expr(b.left, s, rst));
 }
 
 // lit_open_beside gives the open local that e reads the number type of the
@@ -58220,21 +58229,6 @@ function lit_beside(ids: i32[], other: ast.Expr, open: boolean, s: Scope, st: Li
   return LitInfer { ...out, pend: out.pend.append(other), pend_id: out.pend_id.append(ids[0]), pend_scope: out.pend_scope.append(s) };
 }
 
-// gcall_operands gives the type of a typed operand to an open call beside it.
-// A float literal gives none: the call acts as its literal arguments.
-function gcall_operands(b: ast.ExprBinary, lo: boolean, ro: boolean, s: Scope, st: LitInfer): LitInfer {
-  if (lo && !ro) {
-    return demand_typed(b.left, check_expr(b.right, s), s, st);
-  }
-  if (ro && !lo) {
-    return demand_typed(b.right, check_expr(b.left, s), s, st);
-  }
-  if (lo && ro && (open_wide(b.left, s) || open_wide(b.right, s))) {
-    return demand_open(b.right, typeinfo.t_i64(), s, demand_open(b.left, typeinfo.t_i64(), s, st));
-  }
-  return st;
-}
-
 function open_tree(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprUnary(u) = e {
     return (u.op == "-" || u.op == "+") && open_tree(u.operand, s);
@@ -58257,9 +58251,12 @@ function float_open_tree(e: ast.Expr, s: Scope): boolean {
   return float_literal_tree(e) || open_tree(e, s);
 }
 
+// demand_typed gives want, the type of a typed operand, to the open call e
+// beside it, and walks e. A float literal gives none: the call acts as its
+// literal arguments.
 function demand_typed(e: ast.Expr, want: typeinfo.Type, s: Scope, st: LitInfer): LitInfer {
   if (is_poly_float(want)) {
-    return st;
+    return lit_expr(e, s, st);
   }
   // A float literal makes the open value a float, so it takes no integer type.
   if (is_integer(want) && lit_float_tree(e, s)) {
