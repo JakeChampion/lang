@@ -13,6 +13,7 @@ import "std/clock";
 import "std/worker";
 import "./fetch";
 import "./helper";
+import "./parcel";
 
 // The states of the model of the screen.
 pub const NO_MODEL: i32 = 0;
@@ -99,8 +100,6 @@ const LIMIT: i32 = 256;
 
 const POLL_MS: i32 = 30;
 
-const FETCH_MS: i32 = 500;
-
 // The longer side of the picture on the screen, in pixels.
 const PREVIEW: i32 = 640;
 
@@ -117,8 +116,7 @@ pub function system(f: fetch.Fetch): System {
   return System { fetch: f, model: (dir: string): own session.Session => session.start_viewer(dir), files: viewer(), pick: (): boolean => false };
 }
 
-// `dir` is the private directory of the files of the model, and `shared`
-// is the directory of the downloads. `file` is the PNG or JPEG file of the
+// `dir` is the private directory of the files of the model. `file` is the PNG or JPEG file of the
 // picture, and `shape` is the picture for the screen. `question` and
 // `answer` are the turn that the model answers now, or "".
 pub struct State {
@@ -128,7 +126,6 @@ pub struct State {
   have: i32,
   note: string,
   dir: string,
-  shared: string,
   file: u8[],
   // The number of the picture, which names its pixels for the screen.
   number: i32,
@@ -141,12 +138,11 @@ pub struct State {
   question: string,
   answer: string,
   want: i32,
-  model: Option[session.Session],
-  setup: Option[worker.Worker[string]],
-  fetching: i64[],
-  fetched: i64[],
+  // True for a download on Wi-Fi only.
   wifi: boolean,
-  // The start of the download or of the question, and the times of the
+  model: Option[session.Session],
+  parcel: parcel.Parcel,
+  // The start of the question, and the times of the
   // first token and of the last one, in ns.
   since: i64,
   first: i64,
@@ -163,9 +159,8 @@ pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load,
 // The screen of a phone with the private directory `dir`, or "", and the
 // directory of the downloads `shared`.
 pub function start(dir: string, shared: string): State {
-  let c = fetch.coming(coming_path(dir));
-  let comes = c.ids.len() > 0;
-  return State { open: false, phase: if (comes) { DOWNLOADING } else { NO_MODEL }, have: UNKNOWN, note: if (comes) { fetch.NOTE_DOWNLOADING + "." } else { "" }, dir: dir, shared: shared, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, model: None, setup: None, fetching: c.ids, fetched: [], wifi: c.wifi, since: c.since, first: 0i64, last: 0i64, tokens: 0, figures: "" };
+  let p = parcel.find(MODEL, dir, shared, PREFIX, NOTE_COPYING);
+  return State { open: false, phase: phase_of(p), have: UNKNOWN, note: p.note, dir: dir, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, wifi: p.wifi, model: None, parcel: p, since: 0i64, first: 0i64, last: 0i64, tokens: 0, figures: "" };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -203,9 +198,9 @@ pub function fixture(): install.Manifest {
   };
 }
 
-// The file about the download that the system has.
-function coming_path(dir: string): string {
-  return if (dir == "") { "" } else { dir + ".coming" };
+// The state of a screen with no model for the state of the parcel `p`.
+function phase_of(p: parcel.Parcel): i32 {
+  return if (p.phase == parcel.DOWNLOADING) { DOWNLOADING } else if (p.phase == parcel.COPYING) { COPYING } else { NO_MODEL };
 }
 
 // True when the screen reads a file with the name `name` and the type
@@ -222,10 +217,10 @@ pub function at_answer(s: State): boolean {
 
 // The time to the next `Tick` of the page for this screen, or -1.
 pub function wait_ms(s: State): i32 {
-  if (s.want != NOTHING || s.phase == COPYING || s.phase == LOADING || s.phase == WRITING || s.drawing.is_some()) {
+  if (s.want != NOTHING || s.phase == LOADING || s.phase == WRITING || s.drawing.is_some()) {
     return POLL_MS;
   }
-  return if (s.phase == DOWNLOADING) { FETCH_MS } else { -1 };
+  return s.parcel.wait_ms();
 }
 
 function ready_note(s: State): string {
@@ -329,25 +324,9 @@ function without_model(own s: State, phase: i32, note: string): State {
   return State { ...s, model: None, phase: phase, note: note };
 }
 
-// Copies the files of `files` from `shared` to `dir`, and examines each
-// one. The result is the note for the person, or "".
-function copied(files: install.Manifest, shared: string, dir: string): string {
-  for f in files.files {
-    let Ok(r) = open_reader(shared + "/" + PREFIX + f.name) else {
-      return fetch.NOTE_DOWNLOAD_FAILED;
-    };
-    let put = files.put(dir, f.name, r);
-    let closed = r.close();
-    if let Err(e) = put {
-      return e.message();
-    }
-  }
-  return "";
-}
-
 // Starts the worker of the model when its files are on the phone.
 function find(own s: State, sys: System): State {
-  if (s.model.is_some() || s.setup.is_some() || s.phase == DOWNLOADING) {
+  if (s.model.is_some() || s.parcel.phase != parcel.IDLE) {
     return s;
   }
   if (s.dir == "" || !sys.files.adopt(s.dir)) {
@@ -357,64 +336,20 @@ function find(own s: State, sys: System): State {
   return State { ...s, phase: LOADING, note: NOTE_LOADING, model: Some(model(s.dir).check()) };
 }
 
-function download(own s: State, sys: System): State {
-  let from = "https://huggingface.co/" + sys.files.model + "/resolve/" + sys.files.revision + "/";
-  let items = sys.files.files.map((f: install.File): fetch.Item => fetch.Item { address: from + f.name, name: PREFIX + f.name });
-  match (fetch.begin(sys.fetch, s.shared, items, fetch.size_of(sys.files), s.wifi)) {
-    Ok(ids) => {
-      let now = clock.monotonic_nanos();
-      let _ = fetch.keep_coming(coming_path(s.dir), fetch.Coming { name: MODEL, since: now, wifi: s.wifi, ids: ids });
-      return State { ...s, phase: DOWNLOADING, note: fetch.NOTE_DOWNLOADING + ".", fetching: ids, since: now };
-    },
-    Err(why) => {
-      return State { ...s, phase: NO_MODEL, note: why };
-    }
-  }
-}
-
-// Stops the download, and deletes the files that came.
-function halted(own s: State, sys: System): State {
-  if (s.phase != DOWNLOADING) {
+// Does the next step of the download or of the copy.
+function take_parcel(own s: State, sys: System): State {
+  if (s.parcel.phase == parcel.IDLE) {
     return s;
   }
-  fetch.removed(sys.fetch, s.fetching);
-  fetch.forget_coming(coming_path(s.dir));
-  return State { ...s, phase: NO_MODEL, note: fetch.NOTE_STOPPED, fetching: [] };
-}
-
-function take_fetch(own s: State, sys: System): State {
-  if (s.phase != DOWNLOADING) {
-    return s;
+  let p = s.parcel.step(sys.fetch, sys.files);
+  let phase = phase_of(p);
+  let note = p.note;
+  let next = State { ...s, parcel: p, phase: phase, note: note };
+  if (next.phase != NO_MODEL) {
+    return next;
   }
-  match (fetch.look(sys.fetch, s.fetching)) {
-    fetch.Broken => {
-      fetch.forget_coming(coming_path(s.dir));
-      return State { ...s, phase: NO_MODEL, note: fetch.NOTE_DOWNLOAD_FAILED, fetching: [] };
-    },
-    fetch.Came(bytes) => {
-      return State { ...s, note: fetch.progress_note(bytes, fetch.size_of(sys.files), clock.monotonic_nanos() - s.since, s.wifi) };
-    },
-    fetch.All => {
-      let files = sys.files;
-      let shared = s.shared;
-      let dir = s.dir;
-      return State { ...s, phase: COPYING, note: NOTE_COPYING, fetching: [], fetched: s.fetching, setup: Some(worker.spawn((): string => copied(files, shared, dir))) };
-    }
-  }
-}
-
-// Takes the result of the copy when its worker ends. The downloads then
-// go.
-function take_setup(own s: State, sys: System): State {
-  let (setup, done) = helper.ended(s.setup);
-  let at = State { ...s, setup: setup };
-  let Some(note) = done else {
-    return at;
-  };
-  fetch.removed(sys.fetch, at.fetched);
-  fetch.forget_coming(coming_path(at.dir));
-  let next = State { ...at, have: UNKNOWN, fetched: [], phase: NO_MODEL, note: note };
-  return if (note == "" && next.open) { find(next, sys) } else { next };
+  let at = State { ...next, have: UNKNOWN };
+  return if (at.note == "" && at.open) { find(at, sys) } else { at };
 }
 
 // Asks the model the question of `s`, after the turns that it reads.
@@ -435,10 +370,16 @@ function did(own s: State, sys: System): State {
     return find(at, sys);
   }
   if (want == DOWNLOAD) {
-    return download(at, sys);
+    let p = at.parcel.begin(sys.fetch, sys.files, at.wifi);
+    let phase = phase_of(p);
+    let note = p.note;
+    return State { ...at, parcel: p, phase: phase, note: note };
   }
   if (want == HALT) {
-    return halted(at, sys);
+    let p = at.parcel.halt(sys.fetch);
+    let phase = phase_of(p);
+    let note = p.note;
+    return State { ...at, parcel: p, phase: phase, note: note };
   }
   if (want == ASK && at.phase == READY) {
     let question = if (at.draft.trim() == "") { HINT } else { at.draft.trim() };
@@ -542,7 +483,7 @@ function take_events(own s: State): State {
 // Does the work of the screen on its workers and on the downloads of
 // `sys`. The page calls it after each message.
 pub function effects(own s: State, sys: System): own State {
-  return counted(take_shape(take_events(take_setup(take_fetch(did(s, sys), sys), sys))), sys);
+  return counted(take_shape(take_events(take_parcel(did(s, sys), sys))), sys);
 }
 
 // Finds out if the phone has the files of the model, when that can be new.

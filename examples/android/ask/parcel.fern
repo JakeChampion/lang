@@ -1,0 +1,120 @@
+// The way of a second model to the phone, such as the model for pictures:
+// the download by the system, and then the copy to the private directory
+// of the model. It has no Android code.
+import "std/ai/install";
+import "std/clock";
+import "std/worker";
+import "./fetch";
+import "./helper";
+
+pub const IDLE: i32 = 0;
+
+pub const DOWNLOADING: i32 = 1;
+
+pub const COPYING: i32 = 2;
+
+// A model with the name `name` that goes to the directory `dir`. `shared`
+// is the directory of the downloads, which has the files of other models
+// also, so the name of each file starts with `prefix` there. `note` is the
+// line for the person, and `copying` is that line during the copy.
+// `fetching` has the numbers of the downloads, and `fetched` has them
+// during the copy.
+pub struct Parcel { name: string, dir: string, shared: string, prefix: string, copying: string, phase: i32, note: string, fetching: i64[], fetched: i64[], wifi: boolean, since: i64, setup: Option[worker.Worker[string]] }
+
+// The file about the download that the system has.
+function coming_path(dir: string): string {
+  return if (dir == "") { "" } else { dir + ".coming" };
+}
+
+// The parcel of the model `name`. A download that started before the app
+// did continues.
+pub function find(name: string, dir: string, shared: string, prefix: string, copying: string): Parcel {
+  let c = fetch.coming(coming_path(dir));
+  let comes = c.ids.len() > 0;
+  return Parcel { name: name, dir: dir, shared: shared, prefix: prefix, copying: copying, phase: if (comes) { DOWNLOADING } else { IDLE }, note: if (comes) { fetch.NOTE_DOWNLOADING + "." } else { "" }, fetching: c.ids, fetched: [], wifi: c.wifi, since: c.since, setup: None };
+}
+
+// The time to the next step of the parcel in milliseconds, or -1.
+pub function (p: Parcel) wait_ms(): i32 {
+  return if (p.phase == COPYING) { 30 } else if (p.phase == DOWNLOADING) { 500 } else { -1 };
+}
+
+// Starts the download of `files`, on Wi-Fi only when `wifi` is true.
+pub function (own p: Parcel) begin(f: fetch.Fetch, files: install.Manifest, wifi: boolean): Parcel {
+  if (p.phase != IDLE) {
+    return p;
+  }
+  let from = "https://huggingface.co/" + files.model + "/resolve/" + files.revision + "/";
+  let prefix = p.prefix;
+  let items = files.files.map((file: install.File): fetch.Item => fetch.Item { address: from + file.name, name: prefix + file.name });
+  match (fetch.begin(f, p.shared, items, fetch.size_of(files), wifi)) {
+    Ok(ids) => {
+      let now = clock.monotonic_nanos();
+      let _ = fetch.keep_coming(coming_path(p.dir), fetch.Coming { name: p.name, since: now, wifi: wifi, ids: ids });
+      return Parcel { ...p, phase: DOWNLOADING, note: fetch.NOTE_DOWNLOADING + ".", fetching: ids, wifi: wifi, since: now };
+    },
+    Err(why) => {
+      return Parcel { ...p, note: why };
+    }
+  }
+}
+
+// Stops the download, and deletes the files that came.
+pub function (own p: Parcel) halt(f: fetch.Fetch): Parcel {
+  if (p.phase != DOWNLOADING) {
+    return p;
+  }
+  fetch.removed(f, p.fetching);
+  fetch.forget_coming(coming_path(p.dir));
+  return Parcel { ...p, phase: IDLE, note: fetch.NOTE_STOPPED, fetching: [] };
+}
+
+// Copies the files of `files` from `shared` to `dir`, and examines each
+// one. The result is the note for the person, or "".
+function copied(files: install.Manifest, shared: string, prefix: string, dir: string): string {
+  for f in files.files {
+    let Ok(r) = open_reader(shared + "/" + prefix + f.name) else {
+      return fetch.NOTE_DOWNLOAD_FAILED;
+    };
+    let put = files.put(dir, f.name, r);
+    let closed = r.close();
+    if let Err(e) = put {
+      return e.message();
+    }
+  }
+  return "";
+}
+
+// Looks at the download, starts the copy when all the files came, and
+// takes the result of the copy. The phase is `IDLE` at the end, and the
+// note is "" when the files are in their directory. The downloads then go.
+pub function (own p: Parcel) step(f: fetch.Fetch, files: install.Manifest): Parcel {
+  if (p.phase == DOWNLOADING) {
+    match (fetch.look(f, p.fetching)) {
+      fetch.Broken => {
+        fetch.forget_coming(coming_path(p.dir));
+        return Parcel { ...p, phase: IDLE, note: fetch.NOTE_DOWNLOAD_FAILED, fetching: [] };
+      },
+      fetch.Came(bytes) => {
+        let note = fetch.progress_note(bytes, fetch.size_of(files), clock.monotonic_nanos() - p.since, p.wifi);
+        return Parcel { ...p, note: note };
+      },
+      fetch.All => {
+        let shared = p.shared;
+        let prefix = p.prefix;
+        let dir = p.dir;
+        let came = p.fetching;
+        let line = p.copying;
+        return Parcel { ...p, phase: COPYING, note: line, fetching: [], fetched: came, setup: Some(worker.spawn((): string => copied(files, shared, prefix, dir))) };
+      }
+    }
+  }
+  let (setup, done) = helper.ended(p.setup);
+  let at = Parcel { ...p, setup: setup };
+  let Some(note) = done else {
+    return at;
+  };
+  fetch.removed(f, at.fetched);
+  fetch.forget_coming(coming_path(at.dir));
+  return Parcel { ...at, fetched: [], phase: IDLE, note: note };
+}

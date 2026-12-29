@@ -187,7 +187,7 @@ function test_stop_the_download(): test.TestOutcome {
   let system = endless(gone);
   let first = sim.tap(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), "Any network");
   let s = sim.after(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), 600i64);
-  let found = s.shell.app.look.phase == pictures.DOWNLOADING && !s.shell.app.look.wifi;
+  let found = s.shell.app.look.phase == pictures.DOWNLOADING && !s.shell.app.look.parcel.wifi;
   s = sim.after(sim.tap(s, fetch.STOP_LABEL), 30i64);
   let stopped = [s.shell.app.look.note, gone.get().to_string(), sim.shows(s, "Download on Wi-Fi").to_string()];
   s = sim.after(sim.tap(s, "Download on Wi-Fi"), 30i64);
