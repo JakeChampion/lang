@@ -2528,23 +2528,22 @@ function returned_roots(w: Walk): boolean[] {
 function spent_phis(w: Walk, touched: boolean[]): boolean[] {
   let out = __alloc_bool(w.f.nvals);
   let returned = returned_roots(w);
+  let work: i32[] = [];
   for v in w.phis {
-    out = out.with(v, touched[w.root[v]] || returned[w.root[v]]);
+    if (touched[w.root[v]] || returned[w.root[v]]) {
+      out = out.with(v, true);
+      work = work.append(v);
+    }
   }
-  let grown = true;
-  while (grown) {
-    grown = false;
-    for v in w.phis {
-      if (!out[v]) {
-        continue;
-      }
-      for a in def_at(w, v).args {
-        if (a >= 0 && !w.derived[a] && !out[w.root[a]] && def_at(w, w.root[a]).kind_tag == ssa.PHI) {
-          out = out.with(w.root[a], true);
-          grown = true;
-        }
+  let head = 0;
+  while (head < work.len()) {
+    for a in def_at(w, work[head]).args {
+      if (a >= 0 && !w.derived[a] && !out[w.root[a]] && def_at(w, w.root[a]).kind_tag == ssa.PHI) {
+        out = out.with(w.root[a], true);
+        work = work.append(w.root[a]);
       }
     }
+    head += 1;
   }
   return out;
 }

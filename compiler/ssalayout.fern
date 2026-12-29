@@ -83,13 +83,40 @@ function find_loops(f: ssa.SFunc, reachable: boolean[], dom: ssadeps.Dom): Loops
   return Loops { n: n, header: header, members: members, at: at, succ: succ };
 }
 
-function representatives(l: Loops, region: boolean[], list: i32[], root: i32): i32[] {
-  let out = __alloc_i32(l.n);
-  for x in 0..l.n {
-    out = out.with(x, x);
+// The state of the region in hand, by block. A region writes each row of its
+// own blocks before it reads one, so the regions of a function share the rows.
+// owner[x] is the root of the last region that had block x. rep[x] is the block
+// that stands for x: the header of the outermost loop of the region around x,
+// or x. first[r] and next[x] list the blocks that r stands for. index[x] is
+// the position of x in the list of the region. pending[r] counts the edges from
+// blocks not yet placed.
+struct Work { owner: i32[], rep: i32[], inner: boolean[], first: i32[], next: i32[], index: i32[], pending: i32[], done: boolean[] }
+
+function no_work(n: i32): Work {
+  return Work {
+    owner: util.minus_ones(n), rep: __alloc_i32(n), inner: __alloc_bool(n), first: __alloc_i32(n),
+    next: __alloc_i32(n), index: __alloc_i32(n), pending: __alloc_i32(n), done: __alloc_bool(n),
+  };
+}
+
+function claimed(own w: Work, list: i32[], root: i32): Work {
+  let (owner, rep, inner, first) = (w.owner, w.rep, w.inner, w.first);
+  let (index, pending, done) = (w.index, w.pending, w.done);
+  for i in 0..list.len() {
+    let x = list[i];
+    owner = owner.with(x, root);
+    rep = rep.with(x, x);
+    inner = inner.with(x, false);
+    first = first.with(x, -1);
+    index = index.with(x, i);
+    pending = pending.with(x, 0);
+    done = done.with(x, false);
   }
-  // inner[x] holds when x is in the loop of a different header of the region.
-  let inner = __alloc_bool(l.n);
+  return Work { ...w, owner: owner, rep: rep, inner: inner, first: first, index: index, pending: pending, done: done };
+}
+
+function represented(l: Loops, list: i32[], root: i32, own w: Work): Work {
+  let inner = w.inner;
   for h in list {
     if (h != root && l.header[h]) {
       for y in l.members[h] {
@@ -99,166 +126,136 @@ function representatives(l: Loops, region: boolean[], list: i32[], root: i32): i
       }
     }
   }
-  let taken = __alloc_bool(l.n);
+  let rep = w.rep;
   for h in list {
     if (h != root && l.header[h] && !inner[h]) {
       for y in l.members[h] {
-        if (region[y] && !taken[y]) {
-          out = out.with(y, h);
-          taken = taken.with(y, true);
+        if (w.owner[y] == root && rep[y] == y) {
+          rep = rep.with(y, h);
         }
       }
     }
   }
-  return out;
+  let (first, next) = (w.first, w.next);
+  for x in list {
+    next = next.with(x, first[rep[x]]);
+    first = first.with(rep[x], x);
+  }
+  return Work { ...w, inner: inner, rep: rep, first: first, next: next };
 }
 
-function pending_edges(l: Loops, region: boolean[], list: i32[], root: i32, reps: i32[]): i32[] {
-  let pending = __alloc_i32(l.n);
+function with_pending(l: Loops, list: i32[], root: i32, own w: Work): Work {
+  let pending = w.pending;
   for x in list {
-    let rx = reps[x];
     for y in l.succ[x] {
-      if (!region[y] || y == root) {
-        continue;
-      }
-      let ry = reps[y];
-      if (rx != ry) {
-        pending = pending.with(ry, pending[ry] + 1);
+      if (w.owner[y] == root && y != root && w.rep[x] != w.rep[y]) {
+        pending = pending.with(w.rep[y], pending[w.rep[y]] + 1);
       }
     }
   }
-  return pending;
+  return Work { ...w, pending: pending };
 }
 
-struct Members { start: i32[], list: i32[] }
-
-function members_by_rep(l: Loops, list: i32[], reps: i32[]): Members {
-  let start = __alloc_i32(l.n + 2);
-  for x in list {
-    let r = reps[x] + 2;
-    start = start.with(r, start[r] + 1);
-  }
-  let r2 = 2;
-  while (r2 < start.len()) {
-    start = start.with(r2, start[r2] + start[r2 - 1]);
-    r2 += 1;
-  }
-  let out = __alloc_i32(start[l.n + 1]);
-  for x in list {
-    let r = reps[x] + 1;
-    out = out.with(start[r], x);
-    start = start.with(r, start[r] + 1);
-  }
-  return Members { start: start, list: out };
-}
-
-struct Ready { pending: i32[], floor: i32 }
-
-function release(l: Loops, region: boolean[], root: i32, chosen: i32, own ready: Ready, reps: i32[], members: Members, index: i32[]): Ready {
-  let pending = ready.pending;
-  let floor = ready.floor;
-  let m = members.start[chosen];
-  while (m < members.start[chosen + 1]) {
-    let x = members.list[m];
+// Takes the edges from the blocks of `chosen` out of the counts. The result has
+// the first position of the list that can have a block with no edge left.
+function released(l: Loops, root: i32, chosen: i32, floor: i32, own w: Work): (Work, i32) {
+  let pending = w.pending;
+  let x = w.first[chosen];
+  while (x >= 0) {
     for y in l.succ[x] {
-      if (!region[y] || y == root) {
-        continue;
-      }
-      let ry = reps[y];
-      if (ry != chosen) {
-        let left = pending[ry] - 1;
-        pending = pending.with(ry, left);
-        if (left == 0 && index[ry] < floor) {
-          floor = index[ry];
+      if (w.owner[y] == root && y != root && w.rep[y] != chosen) {
+        let r = w.rep[y];
+        pending = pending.with(r, pending[r] - 1);
+        if (pending[r] == 0 && w.index[r] < floor) {
+          floor = w.index[r];
         }
       }
     }
-    m += 1;
+    x = w.next[x];
   }
-  return Ready { pending: pending, floor: floor };
+  return (Work { ...w, pending: pending }, floor);
 }
 
-function next_ready(l: Loops, region: boolean[], list: i32[], ready: Ready, done: boolean[], reps: i32[], previous: i32): (i32, i32) {
-  for successor in l.succ[previous] {
-    let candidate = reps[successor];
-    if (region[candidate] && !done[candidate] && ready.pending[candidate] == 0) {
-      return (candidate, ready.floor);
+function next_ready(l: Loops, list: i32[], root: i32, w: Work, floor: i32, previous: i32): (i32, i32) {
+  for y in l.succ[previous] {
+    if (w.owner[y] == root && !w.done[w.rep[y]] && w.pending[w.rep[y]] == 0) {
+      return (w.rep[y], floor);
     }
   }
-  for i in ready.floor..list.len() {
+  for i in floor..list.len() {
     let x = list[i];
-    if (!done[x] && reps[x] == x && ready.pending[x] == 0) {
+    if (!w.done[x] && w.rep[x] == x && w.pending[x] == 0) {
       return (x, i);
     }
   }
   return (-1, list.len());
 }
 
-function row(l: Loops, h: i32): boolean[] {
-  let out = __alloc_bool(l.n);
-  for x in l.members[h] {
-    out = out.with(x, true);
-  }
-  return out;
-}
-
-function indexes_of(l: Loops, list: i32[]): i32[] {
-  let out = util.minus_ones(l.n);
-  for i in 0..list.len() {
-    out = out.with(list[i], i);
-  }
-  return out;
-}
-
-function irreducible(): Layout {
-  return Layout { ok: false, order: [], loop_end: [] };
-}
-
-function complete(list: i32[], done: boolean[], reps: i32[]): boolean {
+function complete(list: i32[], w: Work): boolean {
   for x in list {
-    if (!done[reps[x]]) {
+    if (!w.done[w.rep[x]]) {
       return false;
     }
   }
   return true;
 }
 
-function region_order(l: Loops, region: boolean[], list: i32[], root: i32, out: Layout): Layout {
-  let start = out.order.len();
-  let reps = representatives(l, region, list, root);
-  let members = members_by_rep(l, list, reps);
-  let index = indexes_of(l, list);
-  let ready = Ready { pending: pending_edges(l, region, list, root, reps), floor: 0 };
-  let done = __alloc_bool(l.n);
+// The blocks and the inner loops of a region in their order, a loop by its
+// header. It is empty when the region is irreducible.
+function parts_of(l: Loops, list: i32[], root: i32, own w: Work): (i32[], Work) {
+  w = with_pending(l, list, root, represented(l, list, root, claimed(w, list, root)));
+  let parts: i32[] = [];
+  let floor = 0;
   let chosen = root;
   while (chosen >= 0) {
-    done = done.with(chosen, true);
-    if (chosen != root && l.header[chosen]) {
-      out = region_order(l, row(l, chosen), l.members[chosen], chosen, out);
+    w = Work { ...w, done: w.done.with(chosen, true) };
+    parts = parts.append(chosen);
+    let (freed, lowest) = released(l, root, chosen, floor, w);
+    w = freed;
+    let (next, from) = next_ready(l, list, root, w, lowest, chosen);
+    chosen = next;
+    floor = from;
+  }
+  if (!complete(list, w)) {
+    return ([], w);
+  }
+  return (parts, w);
+}
+
+function region_order(l: Loops, list: i32[], root: i32, own out: Layout, own w: Work): (Layout, Work) {
+  let start = out.order.len();
+  let (parts, after) = parts_of(l, list, root, w);
+  w = after;
+  if (parts.len() == 0) {
+    return (irreducible(), w);
+  }
+  for x in parts {
+    if (x != root && l.header[x]) {
+      let (inside, left) = region_order(l, l.members[x], x, out, w);
+      out = inside;
+      w = left;
       if (!out.ok) {
-        return out;
+        return (out, w);
       }
     } else {
-      out = Layout { ok: true, order: out.order.append(chosen), loop_end: out.loop_end.append(-1) };
+      out = Layout { ok: true, order: out.order.append(x), loop_end: out.loop_end.append(-1) };
     }
-    ready = release(l, region, root, chosen, ready, reps, members, index);
-    let (next, floor) = next_ready(l, region, list, ready, done, reps, chosen);
-    ready = Ready { ...ready, floor: floor };
-    chosen = next;
-  }
-  if (!complete(list, done, reps)) {
-    return irreducible();
   }
   if (l.header[root]) {
     out = Layout { ...out, loop_end: out.loop_end.with(start, out.order.len() - 1) };
   }
-  return out;
+  return (out, w);
+}
+
+function irreducible(): Layout {
+  return Layout { ok: false, order: [], loop_end: [] };
 }
 
 pub function compute(f: ssa.SFunc, dom: ssadeps.Dom): Layout {
   let reachable = ssadeps.reachable_blocks(f);
   let l = find_loops(f, reachable, dom);
-  return region_order(l, reachable, marked(reachable), ssa.position_of(l.at, f.entry), Layout { ok: true, order: [], loop_end: [] });
+  let (out, _) = region_order(l, marked(reachable), ssa.position_of(l.at, f.entry), Layout { ok: true, order: [], loop_end: [] }, no_work(l.n));
+  return out;
 }
 
 function marked(region: boolean[]): i32[] {

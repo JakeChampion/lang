@@ -6606,6 +6606,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
   let iter_expr = fiter_expr;
   let range_punct = p.peek_punct();
   if (range_punct == ".." || range_punct == "..=") {
+    let (range_line, range_col) = (p.peek_line(), p.peek_col());
     p = p.advance();
     let hi_saved = p.no_struct;
     let (fhi_expr, fhi_p) = parse_binary(p.with_no_struct(true), 1);
@@ -6615,7 +6616,7 @@ function parse_for_stmt(p: Par): (ast.Stmt, Par) {
     if (range_punct == "..=") {
       range_fn = ast.RANGE_INCL_CALLEE;
     }
-    iter_expr = astbuild.e_call(astbuild.e_ident(range_fn), rargs);
+    iter_expr = astbuild.e_call_at(astbuild.e_ident(range_fn), rargs, range_line, range_col);
   }
   if (p.peek_punct() != "{" && holds_sentinel(iter_expr)) {
     return iter_fault_end(p, iter_expr);

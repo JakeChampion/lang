@@ -386,6 +386,28 @@ func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
 	}
 }
 
+// The time to compile a function with N loops must grow with N, not with the
+// square of N. A loop can change only the locals that it writes, so its header
+// has no phi for the other locals of the function.
+func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
+	program := func(loops int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for i := range loops {
+			fmt.Fprintf(&b, "  let w%d = 0;\n  while (w%d < k) { t = t ^ w%d; w%d = w%d + 1; }\n", i, i, i, i, i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}
+	const loops = 1000
+	short, long := compileGrowth(t, program, loops)
+	// The bit sets of the liveness passes still have one bit for each block and
+	// value. A phi for each local at each loop gives 13.
+	if long > 10*short {
+		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)
