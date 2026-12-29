@@ -2364,8 +2364,8 @@ TestSelfHostNarrowFieldsShareAWord 5
 TestSelfHostNarrowMapKeyAnswersX86_64 9
 TestSelfHostNarrowRawStore 7
 TestSelfHostNarrowRawStoreShape 7
-TestSelfHostNarrowRightShift 10
-TestSelfHostNarrowRightShiftShape 6
+TestSelfHostNarrowShift 10
+TestSelfHostNarrowShiftShape 6
 TestSelfHostNativeAcceptedShapesIRArm64 6
 TestSelfHostNativeAcceptedShapesIRX86_64 6
 TestSelfHostNativeAcceptedShapesWasmIR 6

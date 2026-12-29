@@ -257,26 +257,6 @@ function ir_bin_asm(tag: i32, width: i32, d: string, r: string, t: string): stri
   if (tag == ir.K_XOR) {
     return "    eor " + d + ", " + d + ", " + r + "\n";
   }
-  if (width == 64) {
-    if (tag == ir.K_SHL) {
-      return "    lsl " + d + ", " + d + ", " + r + "\n";
-    }
-    if (tag == ir.K_SHR_S) {
-      return "    asr " + d + ", " + d + ", " + r + "\n";
-    }
-    if (tag == ir.K_SHR_U) {
-      return "    lsr " + d + ", " + d + ", " + r + "\n";
-    }
-  }
-  if (tag == ir.K_SHL) {
-    return "    and " + r + ", " + r + ", #31\n    lsl " + d + ", " + d + ", " + r + "\n";
-  }
-  if (tag == ir.K_SHR_S) {
-    return "    and " + r + ", " + r + ", #31\n    asr " + d + ", " + d + ", " + r + "\n";
-  }
-  if (tag == ir.K_SHR_U) {
-    return "    and " + r + ", " + r + ", #31\n    lsr " + d + ", " + d + ", " + r + "\n";
-  }
   if (tag == ir.K_EQ) {
     return "    cmp " + d + ", " + r + "\n    cset " + d + ", eq\n";
   }
@@ -2095,6 +2075,20 @@ function ssa_rhs_scratch(reg_of: i32[], v: i32, s: asmcore.EmitState): string {
   return "x5";
 }
 
+// A 32-bit shift by a register count, in `d`. `mode` is that of
+// `ssa.narrow_shifts`.
+function ssa_shift32(ins: ssa.SInst, reg_of: i32[], mode: i32, d: string, s: asmcore.EmitState): asmcore.EmitState {
+  s = ssa_read(reg_of, ins.args[0], "x4", s);
+  s = ssa_read(reg_of, ins.args[1], "x5", s);
+  let a = ssa_src(reg_of, ins.args[0], "x4");
+  let n = ssa_src(reg_of, ins.args[1], "x5");
+  if (mode == 0) {
+    return s.write("    and w5, " + ssa_wreg(n) + ", #31\n" + ssa_bin3_asm(ins.ir_kind, d, a, "x5"));
+  }
+  s = s.write(ssa_bin3_asm(ins.ir_kind, ssa_wreg(d), ssa_wreg(a), ssa_wreg(n)));
+  return if (mode == 1) { s.write("    sxtw " + d + ", " + ssa_wreg(d) + "\n") } else { s };
+}
+
 function ssa_bin_in_place(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, s: asmcore.EmitState): asmcore.EmitState {
   return ssa_bin_sized(ins, ins.result, 64, reg_of, fr, s);
 }
@@ -2752,11 +2746,14 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   if (b == ir.K_VPACK) {
     s = ssa_fread(reg_of, ins.args[0], "d1", s);
     s = ssa_fread(reg_of, ins.args[1], "d2", s);
-    let a = slice_unchecked(ssa_fsrc(reg_of, ins.args[0], "d1"), 1, ssa_fsrc(reg_of, ins.args[0], "d1").len());
-    let b = slice_unchecked(ssa_fsrc(reg_of, ins.args[1], "d2"), 1, ssa_fsrc(reg_of, ins.args[1], "d2").len());
-    s = s.write("    fcvtn v0.2s, v" + a + ".2d\n    fcvtn2 v0.4s, v" + b + ".2d\n");
+    let a = ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), 64);
+    let b = ssa_fsrc(reg_of, ins.args[1], "d2");
     let d = ssa_fdst(reg_of, ins.result);
-    s = s.write("    mov v" + slice_unchecked(d, 1, d.len()) + ".16b, v0.16b\n");
+    let to = if (b == d) { "v0" } else { "v" + slice_unchecked(d, 1, d.len()) };
+    s = s.write("    fcvtn " + to + ".2s, " + a + "\n    fcvtn2 " + to + ".4s, " + ssa_varr(b, 64) + "\n");
+    if (b == d) {
+      s = s.write("    mov " + ssa_vbytes(d) + ", v0.16b\n");
+    }
     return ssa_fput(reg_of, ins.result, d, s);
   }
   if (b == ir.K_VSPLAT) {
@@ -2860,9 +2857,15 @@ function ssa_vextract(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let v = ssa_fsrc(reg_of, ins.args[0], "d1");
   let d = ssa_fdst(reg_of, ins.result);
   if (ins.imm == 32) {
-    s = s.write("    umov w16, " + ssa_vq_lane(v, 32, lane) + "\n    fmov s0, w16\n    fcvt " + d + ", s0\n");
-  } else {
-    s = s.write("    umov x16, " + ssa_vq_lane(v, 64, lane) + "\n    fmov " + d + ", x16\n");
+    if (lane > 0) {
+      s = s.write("    mov s0, " + ssa_vq_lane(v, 32, lane) + "\n");
+      v = "d0";
+    }
+    s = s.write("    fcvt " + d + ", " + ssa_sreg(v) + "\n");
+  } else if (lane > 0) {
+    s = s.write("    mov " + d + ", " + ssa_vq_lane(v, 64, lane) + "\n");
+  } else if (v != d) {
+    s = s.write("    fmov " + d + ", " + v + "\n");
   }
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -2874,19 +2877,21 @@ function ssa_vreplace(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let v = ssa_fsrc(reg_of, ins.args[0], "d1");
   let x = ssa_fsrc(reg_of, ins.args[1], "d2");
   let d = ssa_fdst(reg_of, ins.result);
-  let width = 64;
-  let g = "x16";
+  if (ins.imm == 64 && lane == 1) {
+    s = s.write("    zip1 " + ssa_varr(d, 64) + ", " + ssa_varr(v, 64) + ", " + ssa_varr(x, 64) + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   if (ins.imm == 32) {
-    width = 32;
-    g = "w16";
-    s = s.write("    fcvt s0, " + x + "\n    fmov w16, s0\n");
-  } else {
-    s = s.write("    fmov x16, " + x + "\n");
+    s = s.write("    fcvt s2, " + x + "\n");
+    x = "d2";
+  } else if (x == d && v != d) {
+    s = s.write("    fmov d2, " + x + "\n");
+    x = "d2";
   }
   if (v != d) {
     s = s.write("    mov " + ssa_vbytes(d) + ", " + ssa_vbytes(v) + "\n");
   }
-  s = s.write("    ins " + ssa_vq_lane(d, width, lane) + ", " + g + "\n");
+  s = s.write("    ins " + ssa_vq_lane(d, ins.imm, lane) + ", " + ssa_vq_lane(x, ins.imm, 0) + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
@@ -4592,7 +4597,7 @@ function ssa_frame_box(ins: ssa.SInst, reg_of: i32[], base_off: i32, s: asmcore.
 
 // frameless says the block runs before the function makes its frame
 // (ssa.frame_split), so its return takes no frame down.
-struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, lits: ssa.Literals, lbase: i32, leaf: boolean, fmask: string, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: boolean, compact: i32, emit_at: i32[], loop_weight: i32[] }
+struct SsaFrame { nspill: i32, views: i32[], blk_pos: i32[], uses: i32[], carry: i32[], nsave: i32, saved: i32[], imm: ssa.Imms, shift32: i32[], lits: ssa.Literals, lbase: i32, leaf: boolean, fmask: string, lanes: boolean[], cold: ColdSaves, cold_base: i32, canary: i32, frameless: boolean, compact: i32, emit_at: i32[], loop_weight: i32[] }
 
 // `shape` names the shape whose tag `b` is, when the fused test covers the
 // instruction that makes `b`. `eq` is the index in the block of a string
@@ -5451,6 +5456,9 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], fr: SsaFrame, lp: string, r: ir
     return ssa_bin_in_place(ins, reg_of, fr, s);
   } else if (k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind) && (fr.imm.is_imm[ins.args[1]] || ins.imm == 64)) {
     return ssa_bin_in_place(ins, reg_of, fr, s);
+  } else if (k == ssa.BINARY && asmcore.ssa_shift_tag(ins.ir_kind)) {
+    let mode = if (ins.result < fr.shift32.len()) { fr.shift32[ins.result] } else { 0 };
+    s = ssa_shift32(ins, reg_of, mode, d, s);
   } else if (k == ssa.BINARY && ssa_div_tag(ins.ir_kind) && fr.imm.konst[ins.args[1]]) {
     s = ssa_read(reg_of, ins.args[0], "x4", s);
     s = ssa_div_const(ins.ir_kind, ins.imm, fr.imm.value[ins.args[1]], ssa_src(reg_of, ins.args[0], "x4"), d, s);
@@ -6417,7 +6425,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let lanes = ssa.lane_values(f);
   let cold = ssa_cold_saves(f, alloc);
   let uses = ssa.use_counts(f);
-  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
+  let fr_plain = SsaFrame { nspill: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)), views: views, blk_pos: bp, uses: uses, carry: ssa.carry_roles(f, uses), nsave: save, saved: saved, imm: imm, shift32: ssa.narrow_shifts(f, imm), lits: ssa.literals(f), lbase: lbase, leaf: leaf, fmask: s.float_mask(asmcore.sanitize_label(label_name)), lanes: lanes, cold: cold, cold_base: asmcore.ssa_lane_spill(f, ssa.spill_count(reg_of)) + 3 * ssa.view_count(views), canary: canary, frameless: false, compact: 0, emit_at: [], loop_weight: ssa.block_loop_weights(f) };
   if (util.verify_on() && util.checks_on(s.switches.quick)) {
     ssa_check_allocation(f, r, picked, fr_plain.carry, label_name, s);
   }
