@@ -87,3 +87,26 @@ deferred call. The garbage collector runs at 400% growth, with a soft limit of
 the same output for 120 stdlib suites. One more suite prints times, and only
 those times differed. The other 37 suites of the sample passed the time limit
 of the comparison. No suite lost a case.
+
+**Two slow tests were two cubic algorithms.** Neither test lost a case.
+
+- `TestSelfHostBREDFA` took 673 s in run 52371529466. The pattern `a*\{3200\}`
+  used almost all of it. `shift_plan` in `coreutils/lib/bre.fern` made the
+  closure of each copy, and found each member of a closure with a scan. It now
+  stops first when no assertion is present, and finds a member through its node.
+
+  The sanitized x86-64 run goes from 165 s to 0.4 s. The arm64 run under qemu
+  goes from more than 400 s to 4.1 s.
+- Two `e106-depth-array-literal` cases of `TestSelfHostCheckerCodesX86_64` took
+  153 s each. The checker scanned the elements of a nested array literal two
+  times at each level, from each level. `fern -check` of 2,000 levels goes from
+  40.7 s to 0.2 s.
+
+The old and the new regex library give the same results for 6,000 generated
+patterns with seven texts each.
+
+`TestSelfHostExamplePigzUnit` and `TestSelfHostRetainedNativeBodies*` stay as
+they are. Their profiles show no function that takes most of the time.
+
+The shard weights of `TestSelfHostBREDFA` and `TestSelfHostCheckerCodesX86_64`
+are estimates from a local run. The next refresh replaces them.

@@ -213,7 +213,7 @@ TestSelfHostAtBindingX86_64 2
 TestSelfHostAttendKernelMisuse 3
 TestSelfHostAuditDataArm64 2
 TestSelfHostAuditDataX86_64 3
-TestSelfHostBREDFA 842
+TestSelfHostBREDFA 30
 TestSelfHostBREInputBytes 5
 TestSelfHostBREPatternBytes 5
 TestSelfHostBREPrefixBytes 4
@@ -356,7 +356,7 @@ TestSelfHostCheckedX86IR 2
 TestSelfHostCheckerArm64 51
 TestSelfHostCheckerBundleDifferentialX86_64 87
 TestSelfHostCheckerCodeSequenceX86_64 44
-TestSelfHostCheckerCodesX86_64 500
+TestSelfHostCheckerCodesX86_64 200
 TestSelfHostCheckerDeclarationScopeSequenceX86_64 27
 TestSelfHostCheckerDeclarationScopeWasm 37
 TestSelfHostCheckerDifferentialX86_64 70
