@@ -12,6 +12,8 @@ The module follows the content from its start to its end. A paint operation chan
 
 `page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
+Many files do not have the font programs of their fonts: the reader of the file has fonts for them. `with_substitute` gives the module a *substitute font* for such fonts. A caller gives the substitute fonts before the first page, because a font that the module read before keeps its glyphs.
+
 An *image* is a rectangle of samples that the content paints in the unit square of the user space. The module reads the samples of an image XObject and of an inline image. It reads samples with no image filter, and the samples of a JPEG file.
 
 A *shading* gives a colour to each point of the page. The operator `sh` paints a shading. A *pattern* is the colour of a fill, of a stroke or of text. It has a shading, or it has *tiles*: one small picture that repeats across and down.
@@ -47,7 +49,11 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
-- The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. Text of each other font paints nothing, and the widths of that font still move the text after it. The hints of a font program have no effect.
+- The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
+- A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
+- A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
+- A glyph of a substitute font that is wider than the width that the font gives to its code becomes narrower, to that width. For an italic font, the glyphs of a substitute font that is not italic slant.
+- Text of each other font paints nothing, and the widths of that font still move the text after it. That is a simple font when the caller gave no substitute font, and a composite font with no font program.
 - A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
@@ -893,9 +899,29 @@ struct Procedures {
   resources: pdf.Object,
 }
 
+// A font program of the caller, and the look of the fonts that it is
+// for. It shows the text of a font with no font program.
+struct Substitute { look: font.Look, font: truetype.Font }
+
+// A substitute font as the program of one font. The glyph `k + 1` is
+// the glyph of the code `k`: the glyph `glyphs[k]` of the substitute
+// font, with `across[k]` of its width. A point of a glyph moves across
+// by `slant` of its height.
+struct Borrowed { font: truetype.Font, glyphs: i32[], across: f64[], slant: f64 }
+
 // The font program of a font: no program, a program that `std/truetype`
-// reads, a Type 1 program, or the glyph procedures of a Type 3 font.
-enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedures) }
+// reads, a Type 1 program, the glyph procedures of a Type 3 font, or a
+// substitute font.
+enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedures), Lent(Borrowed) }
+
+// The outline of the glyph `g` of `b`, in the units of the substitute
+// font.
+function (b: Borrowed) path(g: i32): vector.Path {
+  if (g < 1 || g > b.glyphs.len()) {
+    return vector.path();
+  }
+  return b.font.path(b.glyphs[g - 1]).transformed(vector.Matrix { a: b.across[g - 1], b: 0.0, c: b.slant, d: 1.0, e: 0.0, f: 0.0 });
+}
 
 // The count of the units of `p` in one em, or 0 for no program. The
 // outlines of a Type 3 font are in the units of the text.
@@ -909,6 +935,9 @@ function (p: Program) units(): i32 {
     },
     Drawn(_) => {
       return 1;
+    },
+    Lent(b) => {
+      return b.font.units_per_em;
     },
     Absent => {
       return 0;
@@ -928,6 +957,9 @@ function (p: Program) path(g: i32): vector.Path {
     Drawn(f) => {
       return if (g < f.outlines.len()) { f.outlines[g] } else { vector.path() };
     },
+    Lent(b) => {
+      return b.path(g);
+    },
     Absent => {
       return vector.path();
     }
@@ -942,12 +974,20 @@ struct Face { font: font.Font, program: Program, glyphs: i32[], map: u8[] }
 // The fonts of a document that the module read: the object number of
 // each, and the font. The first font is for text with no font. `strikes`
 // has the masks of the glyphs of the fonts, and `turn` is the count of
-// the strikes that took the place of a strike.
-pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32 }
+// the strikes that took the place of a strike. `substitutes` has the
+// substitute fonts of the caller.
+pub struct Fonts { numbers: i32[], faces: Face[], strikes: Strike[], turn: i32, substitutes: Substitute[] }
 
-// The fonts of no document.
+// The fonts of no document, with no substitute font.
 pub function fonts(): Fonts {
-  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0 };
+  return Fonts { numbers: [-1], faces: [no_program(font.plain())], strikes: [], turn: 0, substitutes: [] };
+}
+
+// `f` with the substitute font `program` for the fonts of the family
+// `family`. `bold` and `italic` tell the look of `program`.
+pub function (own f: Fonts) with_substitute(family: font.Family, bold: boolean, italic: boolean, program: truetype.Font): Fonts {
+  let look = font.Look { family: family, bold: bold, italic: italic };
+  return Fonts { ...f, substitutes: f.substitutes.append(Substitute { look: look, font: program }) };
 }
 
 // The font `f` with no font program. Its text paints nothing.
@@ -958,6 +998,74 @@ function no_program(own f: font.Font): Face {
 // The part of the budget that the search for the glyphs of a simple font
 // uses.
 const GLYPHS: i64 = 4096i64;
+
+// How well `s` fits a font with the look `l`: the family first, then
+// bold, then italic.
+function (s: Substitute) fit(l: font.Look): i32 {
+  let family = if (s.look.family == l.family) { 4 } else { 0 };
+  let bold = if (s.look.bold == l.bold) { 2 } else { 0 };
+  return family + bold + (if (s.look.italic == l.italic) { 1 } else { 0 });
+}
+
+// The index in `all` of the substitute font for a font with the look
+// `l`: the first one that fits best. No substitute font gives -1.
+function substitute_for(all: [Substitute], l: font.Look): i32 {
+  let best = -1;
+  let most = -1;
+  for k in 0..all.len() {
+    let fit = all[k].fit(l);
+    if (fit > most) {
+      best = k;
+      most = fit;
+    }
+  }
+  return best;
+}
+
+// The character of the code `code` of the simple font `f` for a glyph
+// of a substitute font, or 0. The encoding gives it, or else the text
+// of the code when that text is one character.
+function character_of(f: font.Font, code: i32): i32 {
+  let point = f.encoded[code];
+  if (point > 0 && point != font.UNKNOWN) {
+    return point;
+  }
+  let value = f.values[code];
+  return if (value > 0 && value != font.UNKNOWN) { value } else { 0 };
+}
+
+// The part of its height that a point of a glyph moves across, when a
+// substitute font that is not italic shows an italic font.
+const SLANT: f64 = 0.2;
+
+// The simple font `f` with the glyphs of the substitute font `s`.
+function borrowed_face(own f: font.Font, s: Substitute): Face {
+  let upem = s.font.units_per_em as f64;
+  let glyphs: i32[] = [];
+  let across: f64[] = [];
+  let codes: i32[] = [];
+  for code in 0..256 {
+    let g = s.font.glyph(character_of(f, code));
+    let natural = s.font.advance(g) as f64 / upem;
+    let w = f.width(code);
+    glyphs = glyphs.append(g);
+    across = across.append(if (w > 0.0 && natural > w) { w / natural } else { 1.0 });
+    codes = codes.append(if (g > 0) { code + 1 } else { 0 });
+  }
+  let slant = if (f.look.italic && !s.look.italic) { SLANT } else { 0.0 };
+  return Face { font: f, program: Lent(Borrowed { font: s.font, glyphs: glyphs, across: across, slant: slant }), glyphs: codes, map: [] };
+}
+
+// The simple font `f`, which has no font program, with the glyphs of
+// one of the substitute fonts `all`. Also the cost of the search for its
+// glyphs.
+function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
+  let k = substitute_for(all, f.look);
+  if (k < 0) {
+    return (no_program(f), 0i64);
+  }
+  return (borrowed_face(f, all[k]), GLYPHS);
+}
 
 // The object number of the stream of the font program of `descriptor`,
 // or -1: a `FontFile2` stream, or else a `FontFile3` stream, or else a
@@ -1231,8 +1339,9 @@ function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget
 }
 
 // The font of the dictionary `dict`, and `budget` less the cost of the
-// read. A font that the budget does not have has no program.
-function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
+// read. A font that the budget does not have has no program. `all` has
+// the substitute fonts for a simple font with no font program.
+function face_of(d: read.Document, dict: pdf.Object, all: [Substitute], budget: i64): (Face, i64) {
   let (f, left) = font.font_of(d, dict, budget);
   if (left < 0i64) {
     return (no_program(f), left);
@@ -1250,7 +1359,8 @@ function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
     return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - first - second - GLYPHS);
   }
   let Tables(p) = program else {
-    return (no_program(f), left - first - second);
+    let (face, third) = substituted(f, all);
+    return (face, left - first - second - third);
   };
   if (p.cff.top >= 0) {
     let glyphs = named_glyphs(cff_names(p), p.cff_encoding(), f);
@@ -1384,18 +1494,18 @@ function strike_at(strikes: [Strike], face: i32, a: f64, d: f64): i32 {
 // that has its font and its scales. For `k` below 0, it is a new strike,
 // or it takes the place of the oldest strike.
 function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i32) {
-  let Fonts { numbers, faces, strikes, turn } = known;
+  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
   let none = strike(fresh.face, fresh.a, fresh.d);
   if (k >= 0) {
     let found = strikes[k];
-    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn }, k);
+    return (found, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, none), turn: turn, substitutes: substitutes }, k);
   }
   if (strikes.len() < STRIKES) {
     let at = strikes.len();
-    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn }, at);
+    return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.append(none), turn: turn, substitutes: substitutes }, at);
   }
   let at = turn % STRIKES;
-  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1 }, at);
+  return (fresh, Fonts { numbers: numbers, faces: faces, strikes: strikes.with(at, none), turn: turn + 1, substitutes: substitutes }, at);
 }
 
 // The mask of the glyph `g` of `p` in a strike with the scales `a` and
@@ -1643,7 +1753,7 @@ function (own r: Run) loaded(d: read.Document, name: string): (Run, i32) {
   let pdf.Dict(_) = dict else {
     return (Run { ...r, budget: r.budget - search - cost }, 0);
   };
-  let (face, left) = face_of(d, dict, r.budget - search - cost);
+  let (face, left) = face_of(d, dict, r.known.substitutes, r.budget - search - cost);
   let slot = r.known.faces.len();
   return (Run { ...r, known: Fonts { ...r.known, numbers: r.known.numbers.append(number), faces: r.known.faces.append(face) }, budget: left }, slot);
 }
@@ -1847,8 +1957,8 @@ function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
 // its strikes.
 function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32): Run {
   let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
-  let Fonts { numbers, faces, strikes, turn } = known;
-  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn };
+  let Fonts { numbers, faces, strikes, turn, substitutes } = known;
+  let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
   return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest };
 }
 

@@ -56,7 +56,7 @@ import "std/string";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, dropped: boolean, idle: boolean }
+pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: boolean, idle: boolean }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -6517,7 +6517,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false };
 }
 
 // What a body takes from the options of the build and from the module.
@@ -8242,7 +8242,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false }, memo: table.memo };
+  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo };
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -9871,6 +9871,10 @@ function with_params(held: i32[], more: i32[]): i32[] {
   return held;
 }
 
+// The `view_escape` of a body that stores a view in a variable that outlives
+// the storage of the view. `view_store` has the position.
+const VIEW_STORED: i32 = 3;
+
 function anchor_module(all: Produced[], names: string[], verify: boolean): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -9916,9 +9920,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
       let source = ssasem.result_anchor(p.func, anchors, names);
       p = Produced { ...refuse("view result escapes its source"), key: p.key, view_escape: source.escape_kind };
     }
-    if (verify && p.ok && !p.template) {
+    if (p.ok && !p.template) {
       p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
       let plan = ssasem.merge_copies(p.func);
+      if (!verify && plan.lent < 0) {
+        out = out.append(p);
+        continue;
+      }
       if (plan.why != "") {
         p = Produced { ...refuse(plan.why), key: p.key };
       } else {
@@ -9930,7 +9938,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
         }
         let analysis = ssasem.analyze(p.func);
         if (!analysis.ok) {
-          p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key };
+          let why = "produced graph fails semantic verification: " + analysis.why;
+          if (plan.lent >= 0) {
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
+            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
+          } else {
+            p = Produced { ...refuse(why), key: p.key };
+          }
         } else {
           p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
@@ -10565,8 +10579,22 @@ pub function build_module_with(mod: parser.Module, opts: BuildOpts): Built {
   return produce_module(mod, true, opts);
 }
 
+function stores_view(all: Produced[]): boolean {
+  for p in all {
+    if (p.view_escape == VIEW_STORED) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function check_views(mod: parser.Module): util.Diag[] {
-  return view_escape_diags(mod, produce_module(mod, false, plain_build()));
+  let built = produce_module(mod, false, plain_build());
+  if (stores_view(built.decls) || stores_view(built.instances)) {
+    // Only a build with debug lines has the position of the store.
+    built = produce_module(mod, false, BuildOpts { ...plain_build(), debug_lines: true });
+  }
+  return view_escape_diags(mod, built);
 }
 
 function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
@@ -10735,10 +10763,12 @@ function laid_records(records: semrecords.Records, laid: semrecords.Record[]): s
 
 pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
   let kinds: i32[] = [];
+  let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
     kinds = kinds.append(built.decls[i].view_escape);
+    stored = stored.append(built.decls[i].view_store);
     names = names.append(parser.decl_key(mod.funcs[i]));
     i += 1;
   }
@@ -10747,11 +10777,12 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
     let at = decl_index.find(p.key);
     if (p.view_escape > 0 && at >= 0 && kinds[at] == 0) {
       kinds = kinds.with(at, p.view_escape);
+      stored = stored.with(at, p.view_store);
     }
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if (kinds[i] > 0) {
+    if (kinds[i] > 0 && kinds[i] != VIEW_STORED) {
       let code = "E063";
       if (kinds[i] == 2) {
         code = "E065";
@@ -10774,6 +10805,30 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
         });
       }
     }
+  }
+  let reported = util.name_index([]);
+  for i in 0..kinds.len() {
+    if (kinds[i] != VIEW_STORED) {
+      continue;
+    }
+    let fd = mod.funcs[i];
+    let at = stored[i];
+    if (at.line <= 0) {
+      at = sourcepos.SourcePos { line: fd.line, col: util.i32_to_string(fd.col), scope: 0 };
+    }
+    let key = util.i32_to_string(at.line) + ":" + at.col;
+    if (reported.has(key)) {
+      continue;
+    }
+    reported = reported.added(key);
+    out = out.append(util.Diag {
+      length: 0,
+      related: [],
+      code: "E063",
+      message: "a `[T]` slice is stored in a variable that outlives the block of its storage: store an owned array (`T[]`), or declare the storage in the block of the variable",
+      line: at.line, col: util.digits_to_i32(at.col),
+      fix: None,
+    });
   }
   return out;
 }

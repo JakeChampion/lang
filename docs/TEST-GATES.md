@@ -8,6 +8,39 @@ compiler bugs shipped past three heavyweight green gates in a row.
 This document is about *which* lanes carry signal for *which* kind of
 change, and — more usefully — which ones look authoritative and are not.
 
+## Start here: the gates for your change
+
+Do not read this document from start to end. It is a reference.
+
+1. Find the row for your change, and run its gates before you push.
+2. Find each gate in "Gate → what it actually proves" to learn what it cannot see. Use `grep` for the name of the gate.
+3. For an area with no row, read "Quick sets per area" in `docs/LOCAL-DEV-LOOP.md`. That section also has fast commands with times.
+4. When a gate fails with heap damage, read "Diagnostic modes" in this document.
+
+The pull request runs the full suite, so this table gives the first signal and not the last one.
+In the table, `e2e` is `./internal/testing/e2e` and `e2ecompiler` is `./internal/testing/e2ecompiler`.
+Give `-timeout 60m` to each `go test` command of these two packages.
+
+| You changed | Run before you push | Know this |
+|---|---|---|
+| Any source in `compiler/` | `make check-sources` | It checks types only. Add the row for your area. |
+| The lexer or the parser | `go test ./internal/syntax/...`, and `e2e -run 'TestGrammar'` | Add a parser test for each desugar. |
+| A checker rule | `go test ./internal/check/...`, and `e2ecompiler -run 'TestSelfHostCheckerCode'` | The two checkers must accept and reject the same programs. |
+| Lowering, or a pass over the IR | The `e2ecompiler` tests for the shape that you changed, and `e2ecompiler -run 'TestSelfHostIRVerify'` | `e2ecompiler` is primary. A green fixpoint does not show that the output is correct. |
+| Reference counts or ownership | `e2e -run 'RcCorpusLeakGate$'`, `e2ecompiler -run 'TestSelfHostLeakMatrix'` and `e2ecompiler -run 'TestSelfHostRcCertifyCases'` | Select tests by the shape of the fixture, not by the name of the test ("Practical rules", rule 14). |
+| Emission for a native target | `e2ecompiler -run 'TestSelfHostSSA'`, and the `TestFernFixturesSelfHost` leg of the target in `e2e` with `FERN_SELFHOST_FIXTURES=1` | Without the variable, the fixture leg skips. |
+| Emission for wasm | `e2e -run 'TestFernFixturesSelfHostWasm$'` with `FERN_SELFHOST_FIXTURES=1`, and `e2ecompiler -run 'TestSelfHostWasm'` | The second set took 887 s on the 4-core container. |
+| A stdlib module | `make check-sources`, and `e2ecompiler -run 'TestSelfHostStdTestE2E$/cases/NAME'` for its `tests/stdlib/` program | `NAME` is an entry of `selfHostStdTestCases`. A wrong name passes, so read the `--- PASS` lines with `-v`. |
+| A builtin | `go test ./internal/pkg/caps ./internal/pkg/platforms` | A new builtin needs four classifications. |
+| The formatter | `go test ./internal/syntax/printer ./internal/syntax/fmtsource`, and `e2ecompiler -run 'TestSelfHostFmt'` | |
+| The linter | `e2ecompiler -run 'TestSelfHostLint'` | |
+| The literate tools | `e2e -run 'TestLiterate'`, `e2ecompiler -run 'TestSelfHostLiterate'` and `e2ecompiler -run 'TestSelfHostWeave'` | |
+| A utility in `coreutils/` | `go test ./internal/testing/coreutils -run` with the name of the utility | The tests compare with GNU coreutils and fail when there is none. `FERN_GNU_COREUTILS` gives its path. |
+| A document | `go test ./internal/testing/sourcelint -run 'Doc'` | It checks paths and the index in `docs/README.md`. |
+| A workflow or a CI script | `make ci-selftest actionlint testnames` | |
+
+## How CI selects and runs the lanes
+
 `.github/workflows/ci.yml` is the shared CI entry point.
 Each suite lane uses `workflow_call`.
 The registry and planner select its dependencies for pull requests and main.
