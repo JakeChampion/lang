@@ -57,6 +57,7 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The number of an object is below the length of the file in bytes, or below 65536 for a small file, and below 8388608. `open` does not keep an object with a number above that.
 - The time of `open` is in proportion to the length of the file and to its limit. This is true also for a file that is made to be slow.
 - A page with no `MediaBox` has a box of 612 by 792 points. The crop box of a page is in its media box. The rotation is 0, 90, 180 or 270.
+- The `unit` of a page is its `UserUnit`: the count of points in one unit of its boxes and of its content. A point is 1/72 of an inch. A page does not get the number from a node above it. A page with no such number above 0 has the unit 1.
 - An object is one page at most. A tree with a loop does not repeat a page.
 - A node whose `Count` is the number of its `Kids` has only pages below it, and `open` does not read those objects. `Document.page` reads the object of a page as a page, also when the object is not one.
 - `operation_at` reads content that has errors. An operand with an error is not an operand of the operation, and the next operand or operator starts at the byte of the error. A string, an array or a dictionary with no end stops the content.
@@ -743,8 +744,9 @@ pub struct Box { left: f64, bottom: f64, right: f64, top: f64 }
 
 // One page. `number` is the number of its object, or 0. `resources` is the
 // dictionary of its resources, or `Null`. `contents` has the numbers of
-// its content streams.
-pub struct Page { number: i32, media: Box, crop: Box, rotate: i32, resources: pdf.Object, contents: i32[] }
+// its content streams. `unit` is the count of points in one unit of the
+// boxes and of the content.
+pub struct Page { number: i32, media: Box, crop: Box, rotate: i32, unit: f64, resources: pdf.Object, contents: i32[] }
 
 // The values that a page takes from the nodes above it in the page tree.
 struct Above { resources: pdf.Object, media: pdf.Object, crop: pdf.Object, rotate: pdf.Object }
@@ -2976,6 +2978,14 @@ pub function (d: Document) page_count(): i32 {
   return d.leaves.len();
 }
 
+// The `UserUnit` of a page from its value `o`: a number above 0, or 1.
+function unit_of(o: pdf.Object): f64 {
+  let Some(u) = real_of(o) else {
+    return 1.0;
+  };
+  return if (u > 0.0 && u.is_finite()) { u } else { 1.0 };
+}
+
 // The page at the index `index`, from 0. `None` for an index that is not
 // of a page.
 pub function (d: Document) page(index: i32): Option[Page] {
@@ -3000,6 +3010,7 @@ pub function (d: Document) page(index: i32): Option[Page] {
     media: media,
     crop: inside,
     rotate: if (turn % 90 == 0) { turn } else { 0 },
+    unit: unit_of(d.resolved(get(node, "UserUnit"))),
     resources: d.resolved(values.resources),
     contents: d.content_numbers(get(node, "Contents")),
   });

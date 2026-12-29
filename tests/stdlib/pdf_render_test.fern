@@ -154,12 +154,68 @@ function test_sizes(): test.TestOutcome {
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /Rotate 540", 2.0), "40 20"),
     test.assert_eq(size_of("/MediaBox [20 10 0 0]", 1.0), "20 10"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /CropBox [5 5 15 9]", 1.0), "10 4"),
+    // The unit of a page multiplies the scale.
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 2", 1.0), "40 20"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0.5 /Rotate 90", 3.0), "15 30"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit -2", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit /Two", 1.0), "20 10|20 10|20 10"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 1000000000", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit 0.0000001", 1.0), "none|1 1"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 0.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", -1.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", nan), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 1.0 / (BOX.len() as f64 - 21.0)), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 2000.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 0]", 1.0), "none"),
+  ]);
+}
+
+// The pixel of a picture at the place that `render.page_matrix` gives for
+// the point (4, 4) of a page. The page has the keys `keys`, and a red
+// rectangle from (3, 3) to (5, 5).
+function placed(keys: string, scale: f64): string {
+  let Ok(d) = read.open(file_of(keys, "", "1 0 0 rg 3 3 2 2 re f", []).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Some(m) = render.page_matrix(p, scale) else {
+    return "none";
+  };
+  let Ok(picture) = render.page(d, p, scale) else {
+    return "no picture";
+  };
+  let (x, y) = m.apply(4.0, 4.0);
+  let at = 4 * (y as i32 * picture.width + x as i32);
+  let (ax, ay) = m.apply(3.0, 3.0);
+  return f"{x},{y} {ax},{ay} {picture.rgba[at]} {picture.rgba[at + 1]}";
+}
+
+// The matrix of a page is the matrix of its picture, for each rotation,
+// with a crop box and with a unit.
+function test_matrix(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(placed("/MediaBox [0 0 20 10]", 1.0), "4,6 3,7 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 90", 1.0), "4,4 3,3 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 180", 2.0), "32,8 34,6 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 270", 1.0), "6,16 7,17 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /CropBox [2 1 18 9] /UserUnit 2", 1.5), "6,15 3,18 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10]", 0.0), "none"),
+  ]);
+}
+
+// A page whose unit is 2 points has, at the scale 1, the picture of the
+// same page with no unit at the scale 2.
+function test_unit(): test.TestOutcome {
+  let content = "1 0 0 rg 1 1 m 15 3 l 6 14 l h f 0 0 1 RG 2 w 2 12 m 14 12 l S";
+  let Some(one) = drawn(file_of(BOX + " /UserUnit 2", "", content, []), 1.0, read.LIMIT) else {
+    return test.fail("no picture with a unit");
+  };
+  let Some(two) = drawn(file_of(BOX, "", content, []), 2.0, read.LIMIT) else {
+    return test.fail("no picture with a scale");
+  };
+  return all_of([
+    test.assert_eq(f"{one.width} {one.height}", "32 32"),
+    test.assert_eq(hex.encode(one.rgba), hex.encode(two.rgba)),
   ]);
 }
 
@@ -1520,6 +1576,8 @@ function main(): i32 {
   let r = test.new("std/pdf/render");
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the size of a picture", test_sizes);
+  r = r.it("the unit of a page", test_unit);
+  r = r.it("the matrix of a page", test_matrix);
   r = r.it("colour spaces", test_colours);
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);
