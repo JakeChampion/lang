@@ -1,15 +1,17 @@
 // Tests of the text of std/pdf/render. The tests are of fonts with no
-// program, the fonts that stay for the next page, and the budget of a
-// glyph. They are also of the masks of glyphs, of a font program that
-// stops early, and of the glyph procedures of a Type 3 font.
+// program, substitute fonts, the fonts that stay for the next page, and
+// the budget of a glyph. They are also of the masks of glyphs, of a font
+// program that stops early, and of the glyph procedures of a Type 3 font.
 import "std/hex";
 import "std/i32";
 import "std/option";
+import "std/pdf/font";
 import "std/pdf/read";
 import "std/pdf/render";
 import "std/result";
 import "std/string";
 import "std/test";
+import "std/truetype";
 import "./pdf_render_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -127,6 +129,192 @@ function test_text_fonts(): test.TestOutcome {
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td Tj Tf (C) Tj ET", win), "true false"),
     // Text with no font and no `BT`.
     test.assert_eq(inked("(C) Tj 1 2 Td 20 TL T* ET ET", win), "false false"),
+  ]);
+}
+
+// The font program of the case `name` of the vectors.
+function program_of(name: string): Option[truetype.Font] {
+  let Ok(d) = read.open(file_of(BOX, F1, "", font_of(name)).bytes()) else {
+    return None;
+  };
+  let Ok(data) = d.stream(7) else {
+    return None;
+  };
+  return truetype.parse_program(data.bytes);
+}
+
+// A font with the keys `keys` and no font program, as the object 8: the
+// font `F2` of a page. `more` has the objects from 9.
+function bare(keys: string, more: string[]): string[] {
+  let out = font_of("text of a font with a Unicode map").append("<< /Type /Font /Subtype /Type1 " + keys + " >>");
+  for o in more {
+    out = out.append(o);
+  }
+  return out;
+}
+
+// "1" for each pixel of `points` that is black, and "0" for each other
+// one. The page has the content `content`, the objects `extra` from
+// object 5, and the fonts `known`.
+function black(content: string, extra: string[], own known: render.Fonts, points: [(i32, i32)]): string {
+  let Ok(d) = read.open(file_of(BOX, F1, content, extra).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Ok((picture, _)) = render.page_with(d, p, 1.0, known) else {
+    return "no picture";
+  };
+  let out = "";
+  for (x, y) in points {
+    out += if (picture.rgba[4 * (y * 16 + x)] == 0u8) { "1" } else { "0" };
+  }
+  return out;
+}
+
+// The pixels (5, 8) and (14, 8): see `inked`.
+const TWO: (i32, i32)[] = [(5, 8), (14, 8)];
+
+const HELVETICA: string = "/BaseFont /Helvetica";
+
+// The fonts with `program` as the substitute font for a font with no
+// serifs.
+function sans(program: truetype.Font): render.Fonts {
+  return render.fonts().with_substitute(font.Sans, false, false, program);
+}
+
+// A font with no font program has the glyphs of a substitute font. The
+// glyph "C" of the substitute font is a rectangle from 50 to 450 units
+// across, and from 0 to 500 units up.
+function test_substitute(): test.TestOutcome {
+  let Some(program) = program_of("text of a font with a Unicode map") else {
+    return test.fail("the vectors have no font program");
+  };
+  let show = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
+  let map = "1 begincodespacerange <00> <7F> endcodespacerange\n1 beginbfchar <01> <0043> endbfchar";
+  let mapped = "<< /Length " + map.len().to_string() + " >>\nstream\n" + map + "\nendstream";
+  let win = font_of("text of a font with a Unicode map");
+  let damaged = [win[0], win[1], "<< /Length 9 /Filter /ASCIIHexDecode >>\nstream\n00010000>\nendstream"];
+  return all_of([
+    test.assert_eq(black(show, bare(HELVETICA, []), render.fonts(), TWO), "00"),
+    test.assert_eq(black(show, bare(HELVETICA, []), sans(program), TWO), "10"),
+    // The substitute font has no glyph "J". The width of "J" in
+    // Helvetica still moves the text by 10 units.
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td (JC) Tj ET", bare(HELVETICA, []), sans(program), TWO), "01"),
+    // The encoding gives the character "C" to the code of "J".
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td (J) Tj ET", bare(HELVETICA + " /Encoding << /Differences [74 /C] >>", []), sans(program), TWO), "10"),
+    // The code 1 has no character in the encoding. Its text is "C".
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <01> Tj ET", bare(HELVETICA + " /ToUnicode 9 0 R", [mapped]), sans(program), TWO), "10"),
+    test.assert_eq(black("BT /F2 20 Tf 1 2 Td <02> Tj ET", bare(HELVETICA + " /ToUnicode 9 0 R", [mapped]), sans(program), TWO), "00"),
+    // A font program that the module does not read.
+    test.assert_eq(black("BT /F1 20 Tf 1 2 Td (C) Tj ET", damaged, sans(program), TWO), "10"),
+    // The text render mode 1 strokes the outline with a pen of 2 units:
+    // the middle of the glyph has no ink.
+    test.assert_eq(black("2 w BT /F2 20 Tf 1 Tr 1 2 Td (C) Tj ET", bare(HELVETICA, []), sans(program), [(2, 8), (5, 8)]), "10"),
+  ]);
+}
+
+// A glyph of a substitute font is not wider than the width of the font,
+// and it slants for an italic font.
+function test_substitute_shape(): test.TestOutcome {
+  let Some(program) = program_of("text of a font with a Unicode map") else {
+    return test.fail("the vectors have no font program");
+  };
+  let show = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
+  // The glyph "C" is 500 units wide in the substitute font. With the
+  // width 250, it is from 1.5 to 5.5 units across the page.
+  let narrow = bare("/BaseFont /Garamond /FirstChar 67 /Widths [250]", []);
+  let wide = bare("/BaseFont /Garamond /FirstChar 67 /Widths [900]", []);
+  let across = [(3, 8), (8, 8)];
+  // The top of the glyph of an italic font is 2 units to the right.
+  let top = [(2, 5), (10, 5)];
+  return all_of([
+    test.assert_eq(black(show, narrow, sans(program), across), "10"),
+    test.assert_eq(black(show, wide, sans(program), across), "11"),
+    test.assert_eq(black(show, bare(HELVETICA, []), sans(program), top), "10"),
+    test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), sans(program), top), "01"),
+    test.assert_eq(black(show, bare("/BaseFont /Helvetica-Oblique", []), render.fonts().with_substitute(font.Sans, false, true, program), top), "10"),
+  ]);
+}
+
+const SHOW: string = "BT /F2 20 Tf 1 2 Td (C) Tj ET";
+
+// Whether the glyph "C" of the font with the keys `keys` has ink, with
+// the fonts `known`.
+function shown(keys: string, own known: render.Fonts): string {
+  return black(SHOW, bare(keys, []), known, [(5, 8)]);
+}
+
+// Substitute fonts of two families: `empty` with no serifs, and `full`
+// with fixed widths.
+function families(empty: truetype.Font, full: truetype.Font): render.Fonts {
+  return render.fonts().with_substitute(font.Sans, false, false, empty).with_substitute(font.Mono, false, false, full);
+}
+
+// Two substitute fonts with serifs: `empty`, and `full` that is bold.
+function weights(empty: truetype.Font, full: truetype.Font): render.Fonts {
+  return render.fonts().with_substitute(font.Serif, false, false, empty).with_substitute(font.Serif, true, false, full);
+}
+
+// Two substitute fonts with serifs: `full` that is italic, and `empty`.
+function slants(empty: truetype.Font, full: truetype.Font): render.Fonts {
+  return render.fonts().with_substitute(font.Serif, false, true, full).with_substitute(font.Serif, false, false, empty);
+}
+
+// The module uses the substitute font with the family of a font, then
+// one that is bold as the font is, then one that is italic as it is.
+function test_substitute_choice(): test.TestOutcome {
+  let Some(full) = program_of("text of a font with a Unicode map") else {
+    return test.fail("the vectors have no font program");
+  };
+  // A font program with no Unicode map: it has no glyph for a character.
+  let Some(empty) = program_of("text of a font with a Macintosh map") else {
+    return test.fail("the vectors have no font program with a Macintosh map");
+  };
+  let got = [
+    shown(HELVETICA, families(empty, full)) + shown("/BaseFont /Courier", families(empty, full)) + shown("/BaseFont /CourierNew,Bold", families(empty, full)),
+    // No substitute font has serifs: the first one that fits best.
+    shown("/BaseFont /Times-Roman", families(empty, full)),
+    shown("/BaseFont /Times-Roman", render.fonts().with_substitute(font.Mono, false, false, full)),
+    shown("/BaseFont /Times-Roman", weights(empty, full)) + shown("/BaseFont /Times-Bold", weights(empty, full)) + shown("/BaseFont /Times-BoldItalic", weights(empty, full)),
+    shown("/BaseFont /Times-Roman", slants(empty, full)) + shown("/BaseFont /Times-Italic", slants(empty, full)) + shown("/BaseFont /Times-BoldItalic", slants(empty, full)),
+    // The flags of the font descriptor: a font with serifs.
+    shown("/BaseFont /Garamond /FontDescriptor 9 0 R", weights(empty, full)),
+  ];
+  let flagged = black(SHOW, bare("/BaseFont /Garamond-Bold /FontDescriptor 9 0 R", ["<< /Type /FontDescriptor /Flags 2 >>"]), weights(empty, full), [(5, 8)]);
+  return all_of([
+    test.assert_eq(got.join(" "), "011 0 1 011 011 0"),
+    test.assert_eq(flagged, "1"),
+  ]);
+}
+
+// The substitute fonts stay in the fonts for the next page.
+function test_substitute_known(): test.TestOutcome {
+  let Some(program) = program_of("text of a font with a Unicode map") else {
+    return test.fail("the vectors have no font program");
+  };
+  let file = file_of(BOX, F1, "BT /F2 20 Tf 1 2 Td (C) Tj /F2 10 Tf (C) Tj ET", bare(HELVETICA, []));
+  let Ok(d) = read.open(file.bytes()) else {
+    return test.fail("the file did not open");
+  };
+  let Some(p) = d.page(0) else {
+    return test.fail("the file has no page");
+  };
+  let Ok((first, known)) = render.page_with(d, p, 1.0, sans(program)) else {
+    return test.fail("the page has no picture");
+  };
+  let Ok((second, _)) = render.page_with(d, p, 1.0, known) else {
+    return test.fail("the page has no picture with its fonts");
+  };
+  let Ok((third, _)) = render.page_with(d, p, 4.0, sans(program)) else {
+    return test.fail("the page has no large picture");
+  };
+  return all_of([
+    test.assert_eq(first.rgba == second.rgba, true),
+    test.assert_eq(first.rgba[4 * (8 * 16 + 5)], 0u8),
+    // At 80 pixels to the em, the module fills the outline of a glyph.
+    test.assert_eq(third.rgba[4 * (32 * 64 + 20)], 0u8),
   ]);
 }
 
@@ -727,6 +915,10 @@ function test_type3_known(): test.TestOutcome {
 function main(): i32 {
   let r = test.new("std/pdf/render text");
   r = r.it("text of fonts with no program", test_text_fonts);
+  r = r.it("a substitute font", test_substitute);
+  r = r.it("the shape of a glyph of a substitute font", test_substitute_shape);
+  r = r.it("the choice of a substitute font", test_substitute_choice);
+  r = r.it("the substitute fonts stay for the next page", test_substitute_known);
   r = r.it("the fonts of a page stay for the next page", test_text_known);
   r = r.it("the budget of a glyph", test_text_budget);
   r = r.it("text from the masks of its glyphs", test_text_masks);
