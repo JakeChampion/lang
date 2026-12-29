@@ -18,6 +18,7 @@ import "./markdown";
 import "./actions";
 import "./agenda";
 import "./assistants";
+import "./daily";
 import "./fetch";
 import "./helper";
 import "./library";
@@ -144,7 +145,7 @@ function ended_note(cause: session.Cause): string {
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: fetch.Fetch, pictures: pictures.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, events: (i64, i64) => agenda.Reply, browse: (string) => boolean, share: (string) => boolean, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: fetch.Fetch, pictures: pictures.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, events: (i64, i64) => agenda.Reply, browse: (string) => boolean, share: (string) => boolean, plan: (daily.Daily) => void, brief: (string) => void, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -158,7 +159,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, pictures: pictures.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): boolean => false, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+  return System { fetch: f, pictures: pictures.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): boolean => false, plan: (d: daily.Daily): void => {}, brief: (text: string): void => {}, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -182,6 +183,14 @@ const CANCEL: i32 = 3;
 const DOWNLOAD: i32 = 4;
 
 const HALT: i32 = 5;
+
+// The states of the summary of the day: none, one that waits for the
+// model, and one that the model writes.
+const DAY_NONE: i32 = 0;
+
+const DAY_DUE: i32 = 1;
+
+const DAY_RUNS: i32 = 2;
 
 // The line of the page for one use of a function, and the change of the
 // facts that "Undo" takes back.
@@ -226,6 +235,10 @@ pub struct Page {
   // The list of the conversations, while the page shows it.
   listing: boolean,
   setting: boolean,
+  // The state of the summary of the day. `replan` asks the system to
+  // change its time.
+  day: i32,
+  replan: boolean,
   who: tools.Person,
   // The id of the assistant of the conversation, or "".
   assistant: string,
@@ -396,7 +409,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -439,7 +452,7 @@ pub function start(dirs: Dirs): Page {
 // The page of a phone with `memory` kilobytes of memory, or -1.
 pub function start_with(dirs: Dirs, memory: i64): Page {
   let came = fetch.coming(library.coming_path(dirs.model));
-  return Page { memory: memory, choice: "", loaded: "", have: [], dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
+  return Page { memory: memory, choice: "", loaded: "", have: [], dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
 // The model that the page downloads: the choice of the person, or the
@@ -510,7 +523,7 @@ function wait_ms(p: Page): i32 {
   if (at_work(p) || p.hinting || p.hint_due || p.priming || p.hands || p.want != NOTHING || p.setup.is_some()) {
     return POLL_MS;
   }
-  if (p.fetching.len() > 0) {
+  if (p.fetching.len() > 0 || p.day != DAY_NONE) {
     return if (look >= 0 && look < FETCH_MS) { look } else { FETCH_MS };
   }
   return look;
@@ -518,7 +531,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 zc";
+pub const BUILD: string = "build 2026-12-29 zd";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -1123,6 +1136,39 @@ function suggest_rows(p: Page): ui.El[Msg][] {
   ];
 }
 
+pub const DAILY_ABOUT: string = "At this time each day, the model writes a short summary and shows it in a notification. The app gets the weather and the news from the network, and the work uses the battery for some minutes. Android can start it later than this time.";
+
+pub const DAILY_START: string = "Start the summary of the day";
+
+pub const DAILY_STOP: string = "Stop the summary of the day";
+
+pub const SOONER_LABEL: string = "30 minutes earlier";
+
+pub const LATER_LABEL: string = "30 minutes later";
+
+// The rows of the settings for the summary of the day.
+function daily_rows(p: Page): ui.El[Msg][] {
+  let d = p.who.daily;
+  let rows: ui.El[Msg][] = [
+    ui.text("Summary of the day").sized(16.0).weighted(700),
+    ui.text(DAILY_ABOUT).sized(12.0).colored(ui.MUTED).wrapped(),
+  ];
+  if (d.on) {
+    rows = rows.concat([
+      ui.text("Each day at " + daily.time_of(d)).sized(TEXT_SP),
+      ui.row([ui.text_button(SOONER_LABEL, Sooner(-30)), ui.text_button(LATER_LABEL, Sooner(30))]).spaced(8.0),
+      ui.field("town", d.city, "Your city, for the weather").on_edit((text: string): Msg => Town(text)),
+    ]);
+  }
+  return rows.append(ui.text_button(if (d.on) { DAILY_STOP } else { DAILY_START }, Daily));
+}
+
+// The page with the summary of the day `d`.
+function timed(own p: Page, d: daily.Daily, replan: boolean): Page {
+  let who = tools.Person { ...p.who, daily: d };
+  return Page { ...introduced(p, who), replan: replan };
+}
+
 // The page of the settings: the name and the instructions of the person,
 // the assistants, the model, and the button that deletes all that the app keeps.
 function settings_view(p: Page): ui.El[Msg] {
@@ -1140,7 +1186,7 @@ function settings_view(p: Page): ui.El[Msg] {
     ui.text_button(if (p.sure) { SURE_LABEL } else { FORGET_LABEL }, Forget),
     ui.text(BUILD).sized(10.0).colored(ui.MUTED),
   ];
-  let all = model_rows(p).concat(rows).concat(assistants_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(last);
+  let all = model_rows(p).concat(rows).concat(assistants_rows(p)).concat(memory_rows(p)).concat(suggest_rows(p)).concat(daily_rows(p)).concat(last);
   return ui.column([head, ui.column(all).spaced(12.0).aligned(ui.STRETCH).scroll("settings").tall()]).spaced(8.0).padding(16.0).aligned(ui.STRETCH);
 }
 
@@ -1697,6 +1743,18 @@ function on_settings(own p: Page, msg: Msg): own Page {
       let who = tools.Person { ...p.who, memory: !p.who.memory };
       return introduced(p, who);
     },
+    Daily => {
+      let d = p.who.daily;
+      return timed(p, daily.Daily { ...d, on: !d.on }, true);
+    },
+    Sooner(minutes) => {
+      let d = daily.moved(p.who.daily, minutes);
+      return timed(p, d, true);
+    },
+    Town(city) => {
+      let d = daily.Daily { ...p.who.daily, city: city };
+      return timed(p, d, false);
+    },
     Suggesting => {
       let who = tools.Person { ...p.who, suggests: !p.who.suggests };
       return introduced(p, who);
@@ -2098,6 +2156,16 @@ pub function update(own p: Page, msg: Msg): own Page {
     Look => {
       return Page { ...p, want: LOOK };
     },
+    Morning => {
+      return Page { ...p, day: DAY_DUE, want: if (p.want == NOTHING) { LOOK } else { p.want } };
+    },
+    Evening => {
+      return asking(p.day == DAY_RUNS && answers(p), Page { ...p, day: DAY_NONE }, CANCEL);
+    },
+    OpenDay => {
+      let id = store.day(p.dirs.talks);
+      return if (id == 0 || id == p.talk) { Page { ...p, setting: false, listing: false } } else { opened(Page { ...p, setting: false }, id) };
+    },
     Given(fd) => {
       return Page { ...p, given: fd, want: LOOK };
     },
@@ -2253,6 +2321,10 @@ function ask(own p: Page): Page {
   // gets the question.
   if (at.attached != "") {
     return sent(at);
+  }
+  if (at.day == DAY_RUNS) {
+    let u = tools.Use { name: daily.READ, text: at.who.daily.city.trim(), about: "" };
+    return Page { ...at, phase: SEARCHING, note: NOTE_SEARCHING, sought: [Did { line: tools.label(u), change: None }], using: u, paused: clock.monotonic_nanos() };
   }
   if let Some(link) = talk.link_in(at.prompt) {
     let u = tools.Use { name: tools.READ, text: link, about: at.prompt };
@@ -2791,7 +2863,7 @@ function take_search(own p: Page, sys: System): Page {
   let at = Page { ...p, search: search, mine: mine && done.is_none() };
   if let Some(result) = done {
     if (mine && at.phase == SEARCHING) {
-      return if (at.using.name == tools.READ) { attached(at, result) } else { resumed(at, result) };
+      return if (at.using.name == tools.READ || at.using.name == daily.READ) { attached(at, result) } else { resumed(at, result) };
     }
   }
   if (at.phase == SEARCHING && at.search.is_none() && actions.has(at.using.name)) {
@@ -2807,9 +2879,35 @@ function take_search(own p: Page, sys: System): Page {
       let sought = at.sought.with(at.sought.len() - 1, Did { line: n.line, change: n.change });
       return resumed(introduced(Page { ...at, sought: sought }, n.who), tools.only(n.told));
     }
-    return Page { ...at, search: Some(sys.run(at.using)), mine: true };
+    let u = if (at.using.name == daily.READ) { tools.Use { ...at.using, text: at.using.text + "\n" + agenda.of_today(sys.events) } } else { at.using };
+    return Page { ...at, search: Some(sys.run(u)), mine: true };
   }
   return at;
+}
+
+// Does the next step of the summary of the day. It starts a conversation
+// of its own when the model is ready and the person writes nothing. After
+// the answer, the system shows it. With no model, there is no summary.
+function day_step(own p: Page, sys: System): Page {
+  if (p.replan) {
+    sys.plan(p.who.daily);
+    return Page { ...p, replan: false };
+  }
+  if (p.day == DAY_NONE || p.want != NOTHING || at_work(p)) {
+    return p;
+  }
+  if (p.phase != READY || p.day == DAY_RUNS) {
+    let text = if (p.phase == READY && p.day == DAY_RUNS) { p.answer } else { "" };
+    if (text != "") {
+      let kept = store.keep_day(p.dirs.talks, p.talk);
+    }
+    sys.brief(markdown.spoken(text));
+    return Page { ...p, day: DAY_NONE };
+  }
+  if (p.draft != "" || p.file != "" || p.hands || p.eager || p.ear != EAR_QUIET) {
+    return p;
+  }
+  return Page { ...cleared(p), draft: daily.QUESTION, day: DAY_RUNS, want: ASK };
 }
 
 // Does the work of the page on the workers and on the downloads of `sys`.
@@ -2820,7 +2918,7 @@ pub function effects(own p: Page, sys: System): own Page {
   }
   let look = pictures.effects(p.look, sys.pictures);
   p = Page { ...p, look: look };
-  return informed(primed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys), sys);
+  return informed(day_step(primed(hinted(entered(take_search(take_events(take_setup(take_fetch(wanted(p, sys), sys), sys)), sys), sys), sys), sys), sys), sys);
 }
 
 // True while the model is at work for an answer, or starts that work at

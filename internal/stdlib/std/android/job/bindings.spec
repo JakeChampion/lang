@@ -2,7 +2,7 @@
 #   jnibind $ANDROID_HOME/platforms/android-34/android.jar bindings.spec
 android.app.job.JobInfo -
 android.app.job.JobInfo$Builder <init>(ILandroid/content/ComponentName;)V setMinimumLatency setRequiredNetworkType setPersisted build
-android.app.job.JobParameters -
+android.app.job.JobParameters getJobId
 android.app.job.JobScheduler schedule cancel
 android.app.job.JobService jobFinished
 android.content.ComponentName <init>(Landroid/content/Context;Ljava/lang/String;)V

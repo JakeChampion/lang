@@ -23,7 +23,7 @@ const askApp = "examples/android/ask"
 // only searches.
 func TestAndroidAskPage(t *testing.T) {
 	out := askProgram(t, "page_test.fern", e2eharness.RepoPath("examples/ai", "testdata", "tiny"))
-	if !bytes.Contains(out, []byte("# pass 52\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
+	if !bytes.Contains(out, []byte("# pass 53\n")) || !bytes.Contains(out, []byte("# fail 0\n")) {
 		t.Fatalf("page_test:\n%s", out)
 	}
 }
@@ -46,6 +46,7 @@ func TestAndroidAskModules(t *testing.T) {
 	}{
 		{"actions_test.fern", "# pass 6\n"},
 		{"agenda_test.fern", "# pass 5\n"},
+		{"daily_test.fern", "# pass 3\n"},
 		{"calc_test.fern", "# pass 3\n"},
 		{"document_test.fern", "# pass 3\n"},
 		{"markdown_test.fern", "# pass 6\n"},
@@ -159,8 +160,8 @@ func TestAndroidAskApk(t *testing.T) {
 	if !bytes.Contains(manifest, utf16le("android.permission.BIND_QUICK_SETTINGS_TILE")) {
 		t.Error("the manifest lets each app bind the tile service, which only the system can do")
 	}
-	if n := bytes.Count(manifest, utf16le(".permission.")); n != 9 {
-		t.Errorf("the manifest names %d permissions, want the eight of fern.toml and the guard of the tile", n)
+	if n := bytes.Count(manifest, utf16le(".permission.")); n != 12 {
+		t.Errorf("the manifest names %d permissions, want the ten of fern.toml and the guards of the tile and of the job", n)
 	}
 	for _, s := range []string{"android.intent.action.PROCESS_TEXT", "Ask Fern"} {
 		if !bytes.Contains(manifest, utf16le(s)) {

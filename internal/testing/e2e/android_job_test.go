@@ -25,8 +25,9 @@ pub function on_destroy(e: usize, service: usize): void {
 pub function take(ctx: usize, kind: i32, arg: usize, finish: i32): i32 {
   return match (job.event(android.Posted(kind, arg))) {
     Some(job.Started(j)) => {
+      let id = job.id(ctx, j);
       if (finish == 1) { job.finish(ctx, j); } else { job.drop(ctx, j); }
-      1
+      id
     },
     Some(job.Stopped) => 2,
     None => 0,
@@ -99,6 +100,7 @@ static uintptr_t made(uintptr_t e, uintptr_t cls, uintptr_t id, const uint64_t *
   return BUILDER;
 }
 static uintptr_t icall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t *args) {
+  if (is(id, "getJobId")) { require(obj == PARAMS, "the number of a job"); return 7; }
   require(obj == SCHEDULER && args[0] == INFO && is(id, "schedule"), "schedule of the job");
   if (throws) { pending = 1; return 0; }
   return result;
@@ -229,7 +231,7 @@ int main(int argc, char **argv) {
 
   require(on_start(e, SERVICE, PARAMS) == 1 && *held == 32 && globals == 2, "onStartJob holds the loop and two references");
   expect("101;", "onStartJob sends Started");
-  require(take(c, last.kind, last.arg, 1) == 1 && globals == 0, "finish deletes the references");
+  require(take(c, last.kind, last.arg, 1) == 7 && globals == 0, "finish deletes the references");
   called("jobFinished;", "finish tells Android");
   require(on_start(e, SERVICE, PARAMS) == 1, "a second job");
   expect("101;", "the second onStartJob sends Started");
@@ -237,7 +239,7 @@ int main(int argc, char **argv) {
   require(on_stop(e) == 0, "onStopJob asks for no new start");
   expect("102;", "onStopJob sends Stopped");
   require(take(c, 102, 0, 0) == 2 && take(c, 58, 0, 0) == 0, "the events of the module only");
-  require(take(c, second.kind, second.arg, 0) == 1 && globals == 0, "drop deletes the references");
+  require(take(c, second.kind, second.arg, 0) == 7 && globals == 0, "drop deletes the references");
   called("", "drop does not call Android");
 
   require(plan(c, 1) == 1 && globals == 0 && frames == 0, "a job for each day");

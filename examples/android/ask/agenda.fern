@@ -198,3 +198,14 @@ pub function read(text: string, zone: tz.Zone, today: time.Date, events: (i64, i
     Failed => FAILED,
   };
 }
+
+// The text about the events of today, or "" when the app cannot read them.
+pub function of_today(events: (i64, i64) => Reply): string {
+  let zone = tz.local_zone();
+  let d = Days { from: today(), count: 1 };
+  let (from, to) = range(zone, d);
+  return match (events(from, to)) {
+    Have(all) => told(zone, d, all),
+    _ => "",
+  };
+}

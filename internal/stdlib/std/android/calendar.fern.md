@@ -70,9 +70,7 @@ pub function allowed(ctx: usize): boolean {
 // Shows the dialog of the permission. The answer comes with the next
 // Resume.
 pub function ask(ctx: usize): void {
-  if (!android.detached(ctx)) {
-    android.request_permissions(ctx, [PERMISSION]);
-  }
+  android.request_permissions(ctx, [PERMISSION]);
 }
 
 function rows(e: jni.Env, c: bindings.Classes, cursor: bindings.Cursor): Result[Event[], jni.JavaError] {
