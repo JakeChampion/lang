@@ -178,7 +178,22 @@ function test_budget(): test.TestOutcome {
     // samples, and then 3600000000 samples.
     test.assert_eq(reaches(WHOLE, [strip(4000, 1, "/SMask 6 0 R"), strip(1, 4000, "")], 1000000), false),
     test.assert_eq(reaches(WHOLE, [strip(60000, 1, "/SMask 6 0 R"), strip(1, 60000, "")], read.LIMIT), false),
+    // The paint of an image uses 8 times the cost of its mask. The mask of
+    // a page of 256 by 256 pixels has the cost 4097.
+    test.assert_eq(paints(10, 390000).to_string() + " " + paints(10, 305000).to_string(), "true false"),
   ]);
+}
+
+// A page of 256 by 256 pixels with `count` paints of an image of 4
+// samples, and then a fill of the page. The result is true when the
+// budget `limit` permits the fill.
+function paints(count: i32, limit: i32): boolean {
+  let small = image("/Width 2 /Height 2 /BitsPerComponent 8 /ColorSpace /DeviceGray", "00FF FF00");
+  let content = "q 256 0 0 256 0 0 cm /Im1 Do Q ".repeat(count) + "0 0 1 rg 0 0 256 256 re f";
+  let Some(p) = drawn(file_of("/MediaBox [0 0 256 256]", IM1, content, [small]), limit) else {
+    return false;
+  };
+  return p.rgba[0] == 0u8 && p.rgba[2] == 255u8;
 }
 
 // The object of a function of type 4 with two inputs and the program

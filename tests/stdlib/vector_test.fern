@@ -459,6 +459,48 @@ function test_cost(): test.TestOutcome {
   ]);
 }
 
+// The work of a mask has 2 for each line, 1 for each row that an edge
+// crosses and 1 for each 8 columns. A mask that needs more work than the
+// limit of its caller has no pixel.
+function test_work(): test.TestOutcome {
+  let work_of = (p: vector.Path) => vector.fill_with(p, vector.NonZero, ALL, vector.MAX_WORK).1;
+  // The square has 6 lines: its 4 sides, and 2 lines that close the
+  // subpath. Its left side crosses 10 rows. Its right side is at the end
+  // of the mask, so it is no edge.
+  let square = vector.path().rect(2.0, 3.0, 10.0, 10.0);
+  let (same, needed) = vector.fill_with(square, vector.NonZero, ALL, 22i64);
+  let (none, over) = vector.fill_with(square, vector.NonZero, ALL, 21i64);
+  // Two edges cross 16 rows, and one of them crosses 16 columns.
+  let slant = vector.path().move_to(0.0, 0.0).line_to(16.0, 16.0).line_to(0.0, 16.0);
+  let curve = vector.path().move_to(0.0, 0.0).cubic_to(16.0, 0.0, 0.0, 16.0, 16.0, 16.0);
+  let far = vector.LIMIT;
+  let large = vector.path().move_to(0.0 - far, 0.0).cubic_to(far, 0.0 - far, 0.0 - far, far, far, 3.0);
+  let many = vector.path().move_to(0.0, 0.0);
+  for i in 0..vector.MAX_EDGES / 2 {
+    many = many.line_to(16.0, 16.0).line_to(0.0, (i % 16) as f64);
+  }
+  let line = vector.path().move_to(1.0, 6.0).line_to(15.0, 9.0);
+  let stroke = (most: i64) => vector.stroke_with(line, vector.pen(2.0), vector.identity(), ALL, vector.MAX_EDGES, most);
+  let (inked, made, strokes) = stroke(vector.MAX_WORK);
+  let (blank, _, more) = stroke(strokes - 1i64);
+  return all_of([
+    test.assert_eq(unlike(same, paint(square), 0) + " " + needed.to_string(), " 22"),
+    test.assert_eq(none.coverage.len().to_string() + " " + over.to_string(), "0 22"),
+    test.assert_eq(work_of(slant), 42i64),
+    // The curve becomes 21 lines.
+    test.assert_eq(work_of(curve), 102i64),
+    // A curve of the largest size counts lines only where it is near the
+    // pixels.
+    test.assert_eq(work_of(large) < 4000i64, true),
+    // A fill of more than `MAX_EDGES` lines has no pixel.
+    test.assert_eq(vector.fill(many, vector.NonZero, ALL).coverage.len(), 0),
+    test.assert_eq(work_of(many), 2i64 * (vector.MAX_EDGES as i64 + 2i64)),
+    // The stroke of the line has 4 edges.
+    test.assert_eq(unlike(inked, ink(line, vector.pen(2.0)), 0) + " " + made.to_string() + " " + strokes.to_string(), " 4 24"),
+    test.assert_eq(blank.coverage.len().to_string() + " " + (more == strokes).to_string(), "0 true"),
+  ]);
+}
+
 // A coordinate from two bytes: -16 to 48 in steps of 1/1024.
 function coordinate(input: u8[], k: i32): f64 {
   return ((input[k] as i32 * 256 + input[k + 1] as i32) as f64 - 16384.0) / 1024.0;
@@ -678,13 +720,13 @@ function test_edge_limits(): test.TestOutcome {
   let bent = vector.path().move_to(1.0, 8.0).line_to(15.0, 8.0).line_to(15.0, 2.0).line_to(8.0, 5.0);
   let short = dashes_of(2.0, [1.0, 1.0], 0.0);
   let round = vector.Pen { ...short, cap: vector.RoundCap };
-  let limited = (p: vector.Path, pen: vector.Pen, edges: i32) => vector.stroke_with(p, pen, vector.identity(), ALL, edges);
-  let (all, count) = limited(line, short, vector.MAX_EDGES);
-  let (same, again) = limited(line, short, 37);
-  let (solid, few) = limited(line, short, 36);
-  let (none, wasted) = limited(line, short, 3);
-  let (capped, caps) = limited(line, round, 64);
-  let (corners, most) = limited(bent, vector.pen(2.0), 8);
+  let limited = (p: vector.Path, pen: vector.Pen, edges: i32) => vector.stroke_with(p, pen, vector.identity(), ALL, edges, vector.MAX_WORK);
+  let (all, count, _) = limited(line, short, vector.MAX_EDGES);
+  let (same, again, _) = limited(line, short, 37);
+  let (solid, few, _) = limited(line, short, 36);
+  let (none, wasted, _) = limited(line, short, 3);
+  let (capped, caps, _) = limited(line, round, 64);
+  let (corners, most, _) = limited(bent, vector.pen(2.0), 8);
   return all_of([
     // Eight dashes with four edges each.
     test.assert_eq(unlike(all, ink(line, short), 0) + " " + count.to_string(), " 32"),
@@ -890,6 +932,7 @@ function main(): i32 {
   r = r.it("a path that the module cannot read", test_unreadable);
   r = r.it("a line of almost no height", test_thin);
   r = r.it("curves that are made to cost much", test_cost);
+  r = r.it("the work of a mask", test_work);
   r = r.it("the strokes of the vectors", test_stroke_vectors);
   r = r.it("the area at a sharp corner", test_stroke_exact);
   r = r.it("the stroke of a line", test_stroke_lines);

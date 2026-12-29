@@ -27,6 +27,8 @@ The *winding number* of a point counts the subpaths around it: a subpath that go
 - After `close`, the current point is the start of the subpath.
 - The mask is in `within`, and the caller sets its size with `within`. A mask of more than `MAX_PIXELS` pixels has no pixels. `fill` also allocates 48 bytes for each line that can change a pixel, and 64 bytes for each column of the mask.
 - The time of `fill` is in proportion to three counts together: the rows of the mask, the rows and the columns that each line crosses in it, and the pixels that the path covers. A curve that is outside the mask costs the same as one line.
+- The *work* of a mask has 2 for each line of a fill or each edge of a stroke. It also has 1 for each row that an edge crosses in the mask, and 1 for each 8 columns. `fill_with` and `stroke_with` give the work, and they take a limit from a caller with a budget. A mask that needs more work than the limit has no pixel. The module then stops before the rows of the mask, which are the slow part.
+- A fill of more than `MAX_EDGES` lines gives no pixels. A curve that is not near the pixels counts as one line.
 - `Matrix.inverse` gives `None` for a transform that has no inverse.
 - A stroke is the pixels of its pieces: a piece for each line, a piece for each corner and a piece for each cap. The pieces do not overlap at a corner whose two lines are long for the width of the pen. Where two pieces overlap in a part of a pixel, the coverage comes from the sum of the two areas. Thus it can be more than the exact value at a corner between short lines, and where a stroke crosses itself.
 - A line of no length gets a disc from a `RoundCap` pen and no pixel from the other pens. A subpath that has only a move gets no pixel.
@@ -105,6 +107,8 @@ function main(): i32 {
 
 <<the lines of a path>>
 
+<<the work of a mask>>
+
 <<the rows of a mask>>
 
 <<pub function fill>>
@@ -146,6 +150,13 @@ pub const LIMIT: f64 = 1073741824.0;
 
 // The most pixels of a mask.
 pub const MAX_PIXELS: i64 = 67108864i64;
+
+// The most lines of one fill, and the most edges of the pieces of one
+// stroke.
+pub const MAX_EDGES: i32 = 1048576;
+
+// A limit of work that no fill and no stroke reaches.
+pub const MAX_WORK: i64 = 4611686018427387904i64;
 ```
 
 ### Transforms
@@ -514,9 +525,13 @@ function quad_steps(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Poi
   return curve_steps(edges, start, half + half, second, __f64x2_splat(0.0), w, h, b, n);
 }
 
+function quad_place(w: i32, h: i32, a: Point, c: Point, b: Point): i32 {
+  return place(w, h, lesser(lesser(a.x, c.x), b.x), lesser(lesser(a.y, c.y), b.y), greater(greater(a.x, c.x), b.x), greater(greater(a.y, c.y), b.y));
+}
+
 // Adds the quadratic curve from `a` to `b` with the control point `c`.
 function quad(own edges: f64[], w: i32, h: i32, a: Point, c: Point, b: Point): f64[] {
-  let where = place(w, h, lesser(lesser(a.x, c.x), b.x), lesser(lesser(a.y, c.y), b.y), greater(greater(a.x, c.x), b.x), greater(greater(a.y, c.y), b.y));
+  let where = quad_place(w, h, a, c, b);
   if (where == OUTSIDE) {
     return edges;
   }
@@ -627,6 +642,103 @@ function traced(own edges: f64[], w: i32, h: i32, p: Path, o: Point): f64[] {
     k += 2 * n;
   }
   return line(edges, w, h, at.x, at.y, start.x, start.y);
+}
+```
+
+### The work of a mask
+
+The *work* of a mask is a count that is in proportion to the time of its edges. It has 2 for each line. It also has 1 for each row and 1 for each 8 columns that an edge crosses in the mask. A caller with a budget of work gives a limit, and the module does not make a mask that needs more.
+
+`fill` counts the lines of a path before it makes them. The count goes into the halves of a curve as `cubic` and `quad` do. Thus a very large curve counts lines only where it is near the pixels. A curve that is not near the pixels counts as one line.
+
+```fern
+<<the work of a mask>>=
+// The count of the lines that `quad` makes for a curve, and 1 for a curve
+// that is outside the pixels.
+function quad_lines(w: i32, h: i32, a: Point, c: Point, b: Point): f64 {
+  if (quad_place(w, h, a, c, b) != NEAR) {
+    return 1.0;
+  }
+  let n = (4.0 * bend(a, c, b)).sqrt().ceil();
+  if (n > STEPS) {
+    let ac = mid(a, c);
+    let cb = mid(c, b);
+    let m = mid(ac, cb);
+    return quad_lines(w, h, a, ac, m) + quad_lines(w, h, m, cb, b);
+  }
+  return greater(n, 1.0);
+}
+
+// The count of the lines that `cubic` makes for `k`, and 1 for a curve
+// that is outside the pixels.
+function cubic_lines(w: i32, h: i32, k: Cubic): f64 {
+  if (cubic_place(w, h, k) != NEAR) {
+    return 1.0;
+  }
+  let n = (12.0 * greater(bend(k.a, k.c, k.d), bend(k.c, k.d, k.b))).sqrt().ceil();
+  if (n > STEPS) {
+    let ac = mid(k.a, k.c);
+    let cd = mid(k.c, k.d);
+    let db = mid(k.d, k.b);
+    let first = mid(ac, cd);
+    let second = mid(cd, db);
+    let m = mid(first, second);
+    return cubic_lines(w, h, Cubic { a: k.a, c: ac, d: first, b: m }) + cubic_lines(w, h, Cubic { a: m, c: second, d: db, b: k.b });
+  }
+  return greater(n, 1.0);
+}
+
+// The count of the lines that `drawn` makes for the verb `verb` from the
+// point `at`.
+function lines_of_verb(w: i32, h: i32, p: Path, verb: u8, k: i32, at: Point, o: Point): f64 {
+  if (verb == QUAD) {
+    return quad_lines(w, h, at, point(p, k, o.x, o.y), point(p, k + 2, o.x, o.y));
+  }
+  if (verb == CUBIC) {
+    return cubic_lines(w, h, Cubic { a: at, c: point(p, k, o.x, o.y), d: point(p, k + 2, o.x, o.y), b: point(p, k + 4, o.x, o.y) });
+  }
+  return 1.0;
+}
+
+// The count of the lines that `traced` makes for `p`, which is readable.
+function lines_of(w: i32, h: i32, p: Path, o: Point): f64 {
+  let count = 1.0;
+  let start = o;
+  let at = o;
+  let k = 0;
+  for verb in p.verbs {
+    let n = points_of(verb);
+    if (verb == MOVE) {
+      start = point(p, k, o.x, o.y);
+      at = start;
+      count += 1.0;
+    } else if (verb == CLOSE) {
+      at = start;
+      count += 1.0;
+    } else if (n > 0) {
+      count += lines_of_verb(w, h, p, verb, k, at, o);
+      at = point(p, k + 2 * n - 2, o.x, o.y);
+    }
+    k += 2 * n;
+  }
+  return count;
+}
+
+// The rows that the edges cross, and 1 more for each 8 columns that they
+// cross in a mask of `w` columns.
+function crossings(edges: f64[], w: i32): i64 {
+  let wide = w as f64;
+  let rows = 0.0;
+  let columns = 0.0;
+  let i = 0;
+  while (i + 5 < edges.len()) {
+    let a = lesser(greater(edges[i], 0.0), wide);
+    let b = lesser(greater(edges[i + 1], 0.0), wide);
+    rows += edges[i + 3].ceil() - edges[i + 2].floor();
+    columns += (b - a).abs();
+    i += EDGE;
+  }
+  return (rows + columns / 8.0).ceil() as i64;
 }
 ```
 
@@ -1296,24 +1408,40 @@ function touched(b: Bounds, within: Region): Region {
 // `rule`. The mask has no pixel for a path that touches no pixel of
 // `within`, and for a path that the module cannot read.
 pub function fill(p: Path, rule: Rule, within: Region): Mask {
+  let (mask, _) = fill_with(p, rule, within, MAX_WORK);
+  return mask;
+}
+
+// `fill` for a caller with a budget of work. The second value is the work
+// of the mask. A fill that needs more work than `most` has no pixel, and
+// the second value is then more than `most`.
+pub function fill_with(p: Path, rule: Rule, within: Region, most: i64): (Mask, i64) {
   let none = Mask { left: within.left, top: within.top, width: 0, height: 0, coverage: [] };
   if (!readable(p) || within.width <= 0 || within.height <= 0) {
-    return none;
+    return (none, 0i64);
   }
   let Some(b) = p.bounds() else {
-    return none;
+    return (none, 0i64);
   };
   let r = touched(b, within);
   if (r.width <= 0 || r.height <= 0 || r.width as i64 * (r.height as i64) > MAX_PIXELS) {
-    return none;
+    return (none, 0i64);
   }
   let o = Point { x: 0.0 - r.left as f64, y: 0.0 - r.top as f64 };
+  let lines = lines_of(r.width, r.height, p, o);
+  if (lines > MAX_EDGES as f64 || 2.0 * lines > most as f64) {
+    return (none, 2i64 * (lines as i64));
+  }
   let edges = traced([], r.width, r.height, p, o);
+  let work = 2i64 * (lines as i64) + crossings(edges, r.width);
+  if (work > most) {
+    return (none, work);
+  }
   let even_odd = match (rule) {
     NonZero => false,
     EvenOdd => true,
   };
-  return Mask { left: r.left, top: r.top, width: r.width, height: r.height, coverage: covered(edges, r.width, r.height, even_odd) };
+  return (Mask { left: r.left, top: r.top, width: r.width, height: r.height, coverage: covered(edges, r.width, r.height, even_odd) }, work);
 }
 ```
 
@@ -1350,9 +1478,6 @@ pub function pen(width: f64): Pen {
 
 // The most lines of one stroke.
 pub const MAX_LINES: i32 = 262144;
-
-// The most edges of the pieces of one stroke.
-pub const MAX_EDGES: i32 = 1048576;
 
 const PI: f64 = 3.141592653589793;
 
@@ -2188,21 +2313,23 @@ function moved(own edges: f64[], dx: f64, dy: f64): f64[] {
 }
 
 // The mask of the stroke of `q`, whose points are pixels, in the rectangle
-// `r`, and the count of the edges that the function made. The nib `n` has
-// the size of `r`. The stroke makes `most` edges at most.
-function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32): (Mask, i32) {
+// `r`. Also the count of the edges that the function made, and the work
+// of the mask. The nib `n` has the size of `r`. The stroke makes `most`
+// edges at most, and it has no pixel when its work is more than `work`.
+function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32, work: i64): (Mask, i32, i64) {
   let none = Mask { left: r.left, top: r.top, width: 0, height: 0, coverage: [] };
   let v = walked(q, n, Point { x: 0.0 - r.left as f64, y: 0.0 - r.top as f64 });
   if (v.len() > 3 * MAX_LINES) {
-    return (none, 0);
+    return (none, 0, 0i64);
   }
   let (edges, made) = stroked(v, pen, n, most);
+  let needed = 2i64 * ((edges.len() / EDGE) as i64) + crossings(edges, r.width);
   let fit = fitted(edges, r.width, r.height);
-  if (fit.width <= 0 || fit.height <= 0 || fit.width as i64 * (fit.height as i64) > MAX_PIXELS) {
-    return (none, made);
+  if (needed > work || fit.width <= 0 || fit.height <= 0 || fit.width as i64 * (fit.height as i64) > MAX_PIXELS) {
+    return (none, made, needed);
   }
   let coverage = covered(moved(edges, fit.left as f64, fit.top as f64), fit.width, fit.height, false);
-  return (Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage }, made);
+  return (Mask { left: r.left + fit.left, top: r.top + fit.top, width: fit.width, height: fit.height, coverage: coverage }, made, needed);
 }
 
 // The coverage of the pixels of `within` that the pen `pen` covers when it
@@ -2211,31 +2338,33 @@ function stroke_in(q: Path, pen: Pen, n: Nib, r: Region, most: i32): (Mask, i32)
 // touches no pixel of `within`, and for a path, a pen or a transform that
 // the module cannot read.
 pub function stroke(p: Path, pen: Pen, m: Matrix, within: Region): Mask {
-  let (mask, _) = stroke_with(p, pen, m, within, MAX_EDGES);
+  let (mask, _, _) = stroke_with(p, pen, m, within, MAX_EDGES, MAX_WORK);
   return mask;
 }
 
 // `stroke` for a caller with a budget of work. The stroke makes `edges`
 // edges at most, and not more than `MAX_EDGES`. The second value is the
 // count of the edges that the function made, which can be some edges more
-// than the limit.
-pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i32): (Mask, i32) {
+// than the limit. The third value is the work of the mask. A stroke that
+// needs more work than `most` has no pixel, and the third value is then
+// more than `most`.
+pub function stroke_with(p: Path, pen: Pen, m: Matrix, within: Region, edges: i32, most: i64): (Mask, i32, i64) {
   let none = Mask { left: within.left, top: within.top, width: 0, height: 0, coverage: [] };
   let q = p.transformed(m);
   if (!readable(q) || within.width <= 0 || within.height <= 0) {
-    return (none, 0);
+    return (none, 0, 0i64);
   }
   let Some(nib) = nib_of(pen, m) else {
-    return (none, 0);
+    return (none, 0, 0i64);
   };
   let Some(b) = q.bounds() else {
-    return (none, 0);
+    return (none, 0, 0i64);
   };
   let r = touched(Bounds { left: b.left - nib.reach, top: b.top - nib.reach, right: b.right + nib.reach, bottom: b.bottom + nib.reach }, within);
   if (r.width <= 0 || r.height <= 0) {
-    return (none, 0);
+    return (none, 0, 0i64);
   }
-  let most = if (edges < MAX_EDGES) { edges } else { MAX_EDGES };
-  return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, most);
+  let limit = if (edges < MAX_EDGES) { edges } else { MAX_EDGES };
+  return stroke_in(q, pen, Nib { ...nib, w: r.width, h: r.height }, r, limit, most);
 }
 ```

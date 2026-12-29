@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Measure the time that std/pdf/render gives to a hostile page.
+
+Usage: scripts/bench-pdf-budget
+
+The budget of a page is a limit on its work, and thus on its time. The
+script makes pages that cost much time for few bytes, one page for each
+kind of work. Each page repeats one operation more times than the
+default budget permits, so its time is the time of the full budget.
+
+bench/pdf/render.fern paints each page one time. A picture has 2 pixels
+for each unit of a US Letter page: 1224 by 1584 pixels. The report has
+the bytes of each file and the time of its run. One run is the open of
+the file and the paint of the page. A page that takes more than 120
+seconds has no time.
+
+`fills` and `opaque` fill the page, with an alpha and with none.
+`zigzag`, `thin` and `curves` fill a path of 10000 lines across the
+page, of 10000 lines along its side, and of 6000 curves. `clip` and
+`stroke` use the path of `zigzag`. `wide` is a stroke with a pen of 500
+units and round corners, and `dashes` has dashes of 0.01 units. `forms`
+is a form that paints 50 forms, 14 deep.
+
+`tiles` is a pattern with steps of 0.01 units. The tiles of `turned`
+have a turn, and those of `smooth` have a scale of 0.37. `axial` and
+`radial` paint a shading along a line and between two circles. `boxed`
+has a `BBox`, and `pattern` is a fill with a shading. `program` has a
+function of 60000 operators.
+
+`image` paints 16 samples over the page, and `tilted` turns them.
+`inline` has its 4 samples in the content, and `stencil` is a mask of
+64 samples. `states` and `matrices` are operators that paint nothing.
+
+FERN names the compiler. The default is the compiler of
+bootstrap/bootstrap.sh stage0.
+"""
+import json
+import os
+from pathlib import Path
+import platform
+import shutil
+import subprocess
+import tempfile
+import time
+import zlib
+
+from bench_hash import sha
+
+PERCENT = 200
+MOST_SECONDS = 120
+PAGE = b'0 0 612 792 re '
+ZIGZAG = b'0 0 m ' + b'612 792 l 0 0 l ' * 5000
+
+
+def stream(keys, data):
+    """The text of a stream object with the keys `keys` and Flate data."""
+    packed = zlib.compress(data, 9)
+    return b'<< %s /Length %d /Filter /FlateDecode >>\nstream\n' % (keys.encode(), len(packed)) + packed + b'\nendstream'
+
+
+def pdf(content, resources='', extra=()):
+    """A file with one page. `extra` has the objects from the number 5."""
+    out = b'%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n'
+    out += b'2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n'
+    out += b'3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << %s >> >>\nendobj\n' % resources.encode()
+    out += b'4 0 obj\n' + stream('', content) + b'\nendobj\n'
+    for k, text in enumerate(extra):
+        out += b'%d 0 obj\n' % (5 + k) + text + b'\nendobj\n'
+    return out + b'trailer\n<< /Root 1 0 R >>\n'
+
+
+def shading(keys, content=b'/S sh ' * 20000, extra=()):
+    """A page that paints the shading with the keys `keys`."""
+    return pdf(content, '/Shading << /S << /ColorSpace /DeviceRGB /Extend [true true] %s >> >>' % keys, extra)
+
+
+def tiled(matrix, steps='/BBox [0 0 10 10] /XStep 10 /YStep 10'):
+    """A page that fills with a pattern of tiles with the matrix `matrix`."""
+    tile = stream('/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 %s /Matrix [%s] /Resources << >>' % (steps, matrix),
+                  b'0 0 5 5 re f')
+    return pdf(b'/Pattern cs /P scn ' + (PAGE + b'f ') * 30000, '/Pattern << /P 5 0 R >>', [tile])
+
+
+def image(content, keys='/Width 4 /Height 4 /BitsPerComponent 8 /ColorSpace /DeviceRGB', size=48):
+    """A page that paints one image many times."""
+    return pdf(content * 30000, '/XObject << /I 5 0 R >>', [stream('/Type /XObject /Subtype /Image ' + keys, bytes(size))])
+
+
+def pages():
+    """The name and the bytes of each page."""
+    ramp = '/Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 1] /N 1 >>'
+    along = '/ShadingType 2 /Coords [0 0 612 792] ' + ramp
+    forms = [stream('/Type /XObject /Subtype /Form /BBox [0 0 612 792] /Resources << /XObject << /F %d 0 R >> >>' % (6 + k),
+                    b'/F Do ' * 50) for k in range(14)]
+    forms.append(stream('/Type /XObject /Subtype /Form /BBox [0 0 612 792]', PAGE + b'f'))
+    program = stream('/FunctionType 4 /Domain [0 1] /Range [0 1 0 1 0 1]', b'{ ' + b'dup mul sqrt ' * 20000 + b' dup dup }')
+    whole = b'q 612 0 0 792 0 0 cm /I Do Q '
+    return {
+        'fills': pdf(b'/G gs ' + (PAGE + b'f ') * 300000, '/ExtGState << /G << /ca 0.5 >> >>'),
+        'opaque': pdf((PAGE + b'f ') * 300000),
+        'zigzag': pdf((ZIGZAG + b'f ') * 1500),
+        'thin': pdf((b'0 0 m ' + b'0.01 792 l 0 0 l ' * 5000 + b'f ') * 3000),
+        'curves': pdf((b'0 0 m ' + b'612 0 0 792 612 792 c 0 792 612 0 0 0 c ' * 3000 + b'f ') * 1500),
+        'clip': pdf((ZIGZAG + b'W n ') * 1500 + PAGE + b'f'),
+        'stroke': pdf(b'0.1 w ' + (ZIGZAG + b'S ') * 1500),
+        'wide': pdf(b'1 j 1 J 500 w ' + b'0 0 m 612 792 l 0 792 l 612 0 l S ' * 30000),
+        'dashes': pdf(b'[0.01 0.01] 0 d 0.5 w ' + b'0 0 m 612 792 l S ' * 20000),
+        'forms': pdf(b'/F Do', '/XObject << /F 5 0 R >>', forms),
+        'tiles': tiled('1 0 0 1 0 0', '/BBox [0 0 1 1] /XStep 0.01 /YStep 0.01'),
+        'turned': tiled('0.8 0.6 -0.6 0.8 0 0'),
+        'smooth': tiled('0.37 0 0 0.37 0 0'),
+        'axial': shading(along),
+        'radial': shading('/ShadingType 3 /Coords [306 396 0 306 396 500] ' + ramp),
+        'boxed': shading(along + ' /BBox [10 10 600 780] /Background [1 1 0]'),
+        'pattern': pdf(b'/Pattern cs /P scn ' + (PAGE + b'f ') * 30000,
+                       '/Pattern << /P << /PatternType 2 /Shading << /ColorSpace /DeviceRGB /Extend [true true] %s >> >> >>' % along),
+        'program': shading('/ShadingType 2 /Coords [0 0 612 792] /Function 5 0 R', extra=[program]),
+        'image': image(whole),
+        'tilted': image(b'q 500 300 -300 500 300 0 cm /I Do Q '),
+        'inline': pdf(b'q 612 0 0 792 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x00\xff\xff\x00 EI Q ' * 30000),
+        'stencil': image(whole, '/Width 8 /Height 8 /ImageMask true /BitsPerComponent 1', 8),
+        'states': pdf(b'q Q ' * 20000000),
+        'matrices': pdf(b'1 0 0 1 0 0 cm ' * 6000000),
+    }
+
+
+root = Path(__file__).resolve().parent.parent
+os.chdir(root)
+compiler = os.environ.get('FERN') or subprocess.check_output(['./bootstrap/bootstrap.sh', 'stage0'], text=True).strip()
+compiler = shutil.which(compiler) or compiler
+target = {'x86_64': 'x86-64-linux', 'aarch64': 'arm64-linux', 'arm64': 'arm64-darwin'}[os.uname().machine]
+build_flags = ['-O', '-stdlib', 'internal/stdlib', '-target', target]
+
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = Path(tmp)
+    subprocess.run([compiler, *build_flags, '-o', str(tmp / 'render'), 'bench/pdf/render.fern'], check=True)
+    files = {}
+    for name, data in pages().items():
+        path = tmp / (name + '.pdf')
+        path.write_bytes(data)
+        row = {'bytes': len(data), 'seconds': None}
+        files[name] = row
+        start = time.monotonic()
+        try:
+            found = subprocess.run([str(tmp / 'render'), '1', str(PERCENT), str(path)], capture_output=True, text=True,
+                                   timeout=MOST_SECONDS).stdout.split()
+        except subprocess.TimeoutExpired:
+            continue
+        row['seconds'] = round(time.monotonic() - start, 2)
+        row['ink'] = int(found[3]) if len(found) == 5 and found[0] == 'ok' else None
+        path.unlink()
+    times = [row['seconds'] for row in files.values() if row['seconds'] is not None]
+    print(json.dumps({'build_flags': build_flags, 'machine': platform.platform(), 'compiler_sha256': sha(compiler),
+                      'pixels_for_100_units': PERCENT, 'most_seconds': max(times, default=None),
+                      'scope': 'one run on each file, on one thread: the open and the paint of the page at the default budget',
+                      'files': files}, indent=2))
