@@ -103,3 +103,51 @@ function main(): i32 {
 		}
 	}
 }
+
+// The caller of a function that returns an enum with no payload takes the
+// word as it is. It does not find the variant to make the value again.
+func TestSelfHostEnumWordReturnHasNoTest(t *testing.T) {
+	h := selfHostCLIForHost(t)
+	dir := t.TempDir()
+	src := filepath.Join(dir, "wheel.fern")
+	prog := `enum Shade { Red, Green, Blue, Black, White, Pink }
+@noinline
+function next(a: Shade): Shade {
+    return match (a) { Red => Green, Green => Blue, Blue => Black, Black => White, White => Pink, Pink => Red };
+}
+@noinline
+function forward(a: Shade): Shade { return next(a); }
+function place(a: Shade): i32 {
+    return match (a) { Red => 1, Green => 2, Blue => 3, Black => 4, White => 5, Pink => 6 };
+}
+function main(): i32 {
+    let n = 0;
+    let all: Shade[] = [];
+    for i in 0..12 { all = all.append(if (i % 2 == 0) { Blue } else { next(Pink) }); }
+    for a in [Red, Green, Blue, Black, White, Pink] { all = all.append(a); }
+    for a in all { n = n * 7 + place(forward(a)) - place(next(a)); }
+    return n;
+}
+`
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(dir, "wheel.s")
+	cmd := exec.Command(h.cli, "-target", "x86-64-linux", "-emit", "asm", "-o", out, src, h.stdlib)
+	if combined, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("emitting: %v\n%s", err, combined)
+	}
+	asm, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, found := strings.Cut(string(asm), "__fn_forward:\n")
+	if !found {
+		t.Fatal("no function forward in the listing")
+	}
+	body, _, _ = strings.Cut(body, ".cfi_endproc")
+	if !strings.Contains(body, "__fn_next") || strings.Contains(body, "cmp") {
+		t.Errorf("forward does more than the call of next:\n%s", body)
+	}
+	selfHostRunOnEveryTarget(t, prog)
+}

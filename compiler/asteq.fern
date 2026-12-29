@@ -173,7 +173,7 @@ function expr_bool_left(a: ast.ExprBool, b: ast.ExprBool, left: i32): i32 {
 }
 
 function expr_binary_left(a: ast.ExprBinary, b: ast.ExprBinary, left: i32): i32 {
-  if (left <= 0 || a.line != b.line || a.col != b.col || a.lit != b.lit || a.code != b.code || a.scalar != b.scalar || a.op != b.op || a.ty != b.ty) {
+  if (left <= 0 || a.line != b.line || a.col != b.col || a.lit != b.lit || a.operator != b.operator || a.scalar != b.scalar || a.op != b.op || a.ty != b.ty) {
     return -1;
   }
   left = expr_left(a.left, b.left, left - 1);

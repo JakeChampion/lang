@@ -174,7 +174,7 @@ function prefix_names(xs: string[], n: i32): string[] {
 }
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 
 function t_none(): ssa.STerm {
@@ -191,7 +191,7 @@ function define(s: State, kind: i32, args: i32[], imm: i32, str: string, ty: typ
   return Value { s: emit(next, inst(kind, id, args, imm, str)), id: id };
 }
 
-function define_binary(s: State, args: i32[], imm: i32, op: i32, ty: typeinfo.Type): Value {
+function define_binary(s: State, args: i32[], imm: i32, op: ast.Operator, ty: typeinfo.Type): Value {
   let id = s.values.len();
   let next = State { ...s, values: s.values.append(ty) };
   return Value { s: emit(next, ssa.semantic_binary(id, args, imm, op)), id: id };
@@ -1281,7 +1281,7 @@ function index_operand(v: Value): Value {
     return narrowed;
   }
   let back = define(narrowed.s, ssasem.cast(), [narrowed.id], 0, "", source);
-  let fits = define_binary(back.s, [back.id, v.id], 0, ast.OP_EQ, typeinfo.t_bool());
+  let fits = define_binary(back.s, [back.id, v.id], 0, ast.EqOp, typeinfo.t_bool());
   s = fits.s;
   let pred = s.cur.id;
   let hit = s.next_block;
@@ -1308,25 +1308,25 @@ function slice_probe(t: SliceTree, src: i32, at: i32, len: i32, sink: i32): Slic
   s = State { ...s, next_block: ok + 1 };
 
   let zero = define(s, ssa.CONST_INT, [], 0, "", typeinfo.t_i32());
-  let after_start = define_binary(zero.s, [at, zero.id], 0, ast.OP_GT, typeinfo.t_bool());
+  let after_start = define_binary(zero.s, [at, zero.id], 0, ast.GtOp, typeinfo.t_bool());
   s = terminate(after_start.s, ssa.t_brif(after_start.id, below, ok));
 
-  let inside = define_binary(open(s, below, [interior]), [at, len], 0, ast.OP_LT, typeinfo.t_bool());
+  let inside = define_binary(open(s, below, [interior]), [at, len], 0, ast.LtOp, typeinfo.t_bool());
   s = terminate(inside.s, ssa.t_brif(inside.id, byte, ok));
 
   let b = define(open(s, byte, [below]), ssasem.str_index(), [src, at], 0, "", typeinfo.t_u8());
   let low = define(b.s, ssa.CONST_INT, [], 128, "", typeinfo.t_u8());
-  let ascii = define_binary(low.s, [b.id, low.id], 0, ast.OP_LT, typeinfo.t_bool());
+  let ascii = define_binary(low.s, [b.id, low.id], 0, ast.LtOp, typeinfo.t_bool());
   s = terminate(ascii.s, ssa.t_brif(ascii.id, ok, lead));
 
   let first = define(open(s, lead, [byte]), 1, [], 192, "", typeinfo.t_u8());
-  let starts = define_binary(first.s, [b.id, first.id], 0, ast.OP_GE, typeinfo.t_bool());
+  let starts = define_binary(first.s, [b.id, first.id], 0, ast.GeOp, typeinfo.t_bool());
   s = terminate(starts.s, ssa.t_brif(starts.id, ok, sink));
 
   return SliceTree { s: open(s, ok, [interior, below, byte, lead]), preds: preds.append(lead) };
 }
 
-function slice_bound(t: SliceTree, left: i32, op: i32, right: i32, sink: i32): SliceTree {
+function slice_bound(t: SliceTree, left: i32, op: ast.Operator, right: i32, sink: i32): SliceTree {
   let s = t.s;
   let preds = t.preds;
   let from = s.cur.id;
@@ -1407,9 +1407,9 @@ function slice_expr(e: ast.Expr, sl: ast.ExprSlice, s: State): Value {
   s = floor.s;
 
   let t = SliceTree { s: s, preds: [] };
-  t = slice_bound(t, floor.id, ast.OP_LE, lo.id, sink);
-  t = slice_bound(t, lo.id, ast.OP_LE, hi, sink);
-  t = slice_bound(t, hi, ast.OP_LE, len.id, sink);
+  t = slice_bound(t, floor.id, ast.LeOp, lo.id, sink);
+  t = slice_bound(t, lo.id, ast.LeOp, hi, sink);
+  t = slice_bound(t, hi, ast.LeOp, len.id, sink);
   t = slice_probe(t, src.id, lo.id, len.id, sink);
   t = slice_probe(t, src.id, hi, len.id, sink);
   s = t.s;
@@ -1737,7 +1737,7 @@ function operand_type(t: typeinfo.Type): boolean {
 }
 
 function operand_width(e: ast.Expr, b: ast.ExprBinary, s: State, expected: typeinfo.Type, types: checker.OperatorTypes): typeinfo.Type {
-  if (ast.is_checked_code(b.code)) {
+  if (ast.is_checked(b.operator)) {
     expected = option_payload(expected);
   }
   if (ast.int_literal_tree(e) && ssasem.is_integer(expected)) {
@@ -1934,18 +1934,18 @@ function arithmetic(b: ast.ExprBinary, left: i32, right: i32, s: State): Value {
     s = wide.s;
     right = wide.id;
   }
-  let ty = ssasem.binary_result(b.code, s.values[left], s.values[right]);
+  let ty = ssasem.binary_result(b.operator, s.values[left], s.values[right]);
   if (!semtypes.concrete(ty, false)) {
     return refused(s, "operator contract: " + typeinfo.spelling(s.values[left]) + " " + b.op + " " + typeinfo.spelling(s.values[right]));
   }
-  if let Some(v) = folded_value(s, b.code, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
+  if let Some(v) = folded_value(s, b.operator, left, right, ty, ast.literal_operand(b.left) && ast.literal_operand(b.right)) {
     return v;
   }
-  return define_binary(s, [left, right], 0, b.code, ty);
+  return define_binary(s, [left, right], 0, b.operator, ty);
 }
 
 // An i32 or i64 operation on constants that the block just defined, folded.
-function folded_value(s: State, op: i32, left: i32, right: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
+function folded_value(s: State, op: ast.Operator, left: i32, right: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
   if let Some(v) = folded_constants(s, op, left, right, ty) {
     return Some(folded(s, v, ty, [left, right], literal));
   }
@@ -2005,23 +2005,23 @@ function widened_constant(s: State, src: ssa.SInst, cast: ssa.SInst): Option[Wid
 }
 
 // The i64 sum or difference of two constants when the result fits.
-function folded_i64(op: i32, a: i64, b: i64): Option[i64] {
+function folded_i64(op: ast.Operator, a: i64, b: i64): Option[i64] {
   if (!wide_fits(op, a, b)) {
     return None;
   }
-  if (op == ast.OP_ADD) {
+  if (op == ast.AddOp) {
     return Some(a + b);
   }
-  if (op == ast.OP_SUB) {
+  if (op == ast.SubOp) {
     return Some(a - b);
   }
   return None;
 }
 
-function wide_fits(op: i32, a: i64, b: i64): boolean {
+function wide_fits(op: ast.Operator, a: i64, b: i64): boolean {
   let most = 9223372036854775807i64;
   let least = -most - 1i64;
-  if (op == ast.OP_ADD) {
+  if (op == ast.AddOp) {
     return !(b > 0 && a > most - b || b < 0 && a < least - b);
   }
   return !(b < 0 && a > most + b || b > 0 && a < least + b);
@@ -2061,7 +2061,7 @@ function without_temporaries(s: State, ids: i32[]): State {
 }
 
 // An i32 operation on two constants that the block just defined, folded.
-function folded_constants(s: State, op: i32, left: i32, right: i32, ty: typeinfo.Type): Option[i32] {
+function folded_constants(s: State, op: ast.Operator, left: i32, right: i32, ty: typeinfo.Type): Option[i32] {
   if (!ssasem.is_i32(ty)) {
     return None;
   }
@@ -2177,7 +2177,7 @@ function comparison_verb(op: string): string {
 function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State): Value {
   if (word_equality(s, key, s.values[left])) {
     let right = expr(b.right, s, s.values[left]);
-    return if (right.s.ok) { same_variant(right.s, left, right.id, b.code) } else { right };
+    return if (right.s.ok) { same_variant(right.s, left, right.id, b.operator) } else { right };
   }
   let contract = s.contracts.list[ssasem.find_contract(s.contracts, key)];
   if (contract.params.len() != 2) {
@@ -2201,7 +2201,7 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
     return refused(s, "operator contract: " + key + " answers " + typeinfo.spelling(s.values[call.id]));
   }
   let zero = define(s, ssa.CONST_INT, [], 0, "", s.values[call.id]);
-  return define_binary(zero.s, [call.id, zero.id], 0, b.code, typeinfo.t_bool());
+  return define_binary(zero.s, [call.id, zero.id], 0, b.operator, typeinfo.t_bool());
 }
 
 // Reports that the method `key` is the derived `eq` of an enum whose value is
@@ -2226,13 +2226,13 @@ function word_equality(s: State, key: string, t: typeinfo.Type): boolean {
 
 // `a` compared with `b`, two values that word_equality accepts, by OP_EQ or
 // OP_NE. A comparison with a variant is the test of a pattern.
-function same_variant(s: State, a: i32, b: i32, op: i32): Value {
+function same_variant(s: State, a: i32, b: i32, op: ast.Operator): Value {
   let n = s.cur.insts.len();
   if (n == 0 || s.cur.insts[n - 1].result != b || s.cur.insts[n - 1].kind_tag != ssasem.variant_new()) {
     return define_binary(s, [a, b], 0, op, typeinfo.t_bool());
   }
   let test = define(s, ssasem.variant_is(), [a], 0, s.cur.insts[n - 1].str, typeinfo.t_bool());
-  return if (op == ast.OP_EQ) { test } else { define(test.s, ssa.UNARY, [test.id], 0, "!", typeinfo.t_bool()) };
+  return if (op == ast.EqOp) { test } else { define(test.s, ssa.UNARY, [test.id], 0, "!", typeinfo.t_bool()) };
 }
 
 function shift_count(op: string, count: i32, s: State, value: typeinfo.Type): Value {
@@ -2280,7 +2280,7 @@ function unary(e: ast.Expr, u: ast.ExprUnary, s: State, expected: typeinfo.Type)
         text = "0";
       }
       let zero = define(s, ssa.CONST_INT, [], 0, text, ot);
-      return define_binary(zero.s, [zero.id, operand.id], 0, ast.OP_SUB, ot);
+      return define_binary(zero.s, [zero.id, operand.id], 0, ast.SubOp, ot);
     }
   }
   let ty = ssasem.unary_result(u.op, s.values[operand.id]);
@@ -2307,15 +2307,15 @@ function bitwise_not(s: State, operand: i32): Value {
   }
   let zero = define(s, ssa.CONST_INT, [], 0, zero_text, ot);
   let one = define(zero.s, ssa.CONST_INT, [], one_imm, one_text, ot);
-  let ones = define_binary(one.s, [zero.id, one.id], 0, ast.OP_SUB, ot);
-  return define_binary(ones.s, [operand, ones.id], 0, ast.OP_XOR, ot);
+  let ones = define_binary(one.s, [zero.id, one.id], 0, ast.SubOp, ot);
+  return define_binary(ones.s, [operand, ones.id], 0, ast.BitXorOp, ot);
 }
 
 // A negation of an i32 constant that the block just defined is that constant.
 function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal: boolean): Value {
   if (op == "-" && ssasem.is_i32(ty)) {
     if let Some(a) = recent_constant(s, operand) {
-      if let Some(v) = semunroll.folded_i32(ast.OP_SUB, 0, a) {
+      if let Some(v) = semunroll.folded_i32(ast.SubOp, 0, a) {
         return folded(s, v, ty, [operand], literal);
       }
     }
@@ -2348,7 +2348,7 @@ function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: boolea
     return None;
   }
   if let Some(a) = recent_wide(s, operand) {
-    if let Some(v) = folded_i64(ast.OP_SUB, 0, a.value) {
+    if let Some(v) = folded_i64(ast.SubOp, 0, a.value) {
       return Some(folded_text(s, v, ty, a.temps, literal));
     }
   }
@@ -2566,7 +2566,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
   let names = variant_names(s, whole, semrecords.BuiltinSum);
   let t = define(s, ssasem.cast(), [v.id], 0, "", target);
   let back = define(t.s, ssasem.cast(), [t.id], 0, "", source);
-  let fits = define_binary(back.s, [back.id, v.id], 0, ast.OP_EQ, typeinfo.t_bool());
+  let fits = define_binary(back.s, [back.id, v.id], 0, ast.EqOp, typeinfo.t_bool());
   s = fits.s;
   let signed: i32 = -1;
   if (!ssasem.is_unsigned_int(source) && ssasem.is_unsigned_int(target)) {
@@ -2596,7 +2596,7 @@ function checked_int_cast(u: ast.ExprUnary, v: Value, s: State): Value {
       text = "0";
     }
     let zero = define(open(s, sign, [pred]), 1, [], 0, text, st);
-    let nonneg = define_binary(zero.s, [signed, zero.id], 0, ast.OP_GE, typeinfo.t_bool());
+    let nonneg = define_binary(zero.s, [signed, zero.id], 0, ast.GeOp, typeinfo.t_bool());
     hit_pred = nonneg.s.cur.id;
     miss_preds = miss_preds.append(hit_pred);
     s = terminate(nonneg.s, ssa.t_brif(nonneg.id, hit, miss));
@@ -2618,7 +2618,7 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   let names = variant_names(s, whole, semrecords.BuiltinSum);
   let w = define(s, ssasem.cast(), [v.id], 0, "", wide);
   let top = define(w.s, 1, [], 0, "1114111", wide);
-  let below = define_binary(top.s, [w.id, top.id], 0, ast.OP_LE, typeinfo.t_bool());
+  let below = define_binary(top.s, [w.id, top.id], 0, ast.LeOp, typeinfo.t_bool());
   s = below.s;
   let pred = s.cur.id;
   let rest = s.next_block;
@@ -2627,9 +2627,9 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   let join = rest + 3;
   s = terminate(State { ...s, next_block: join + 1 }, ssa.t_brif(below.id, rest, miss));
   let base = define(open(s, rest, [pred]), 1, [], 0, "55296", wide);
-  let folded = define_binary(base.s, [w.id, base.id], 0, ast.OP_XOR, wide);
+  let folded = define_binary(base.s, [w.id, base.id], 0, ast.BitXorOp, wide);
   let span = define(folded.s, 1, [], 0, "2048", wide);
-  let scalar = define_binary(span.s, [folded.id, span.id], 0, ast.OP_GE, typeinfo.t_bool());
+  let scalar = define_binary(span.s, [folded.id, span.id], 0, ast.GeOp, typeinfo.t_bool());
   let rest_end = scalar.s.cur.id;
   s = terminate(scalar.s, ssa.t_brif(scalar.id, hit, miss));
   let c = define(open(s, hit, [rest_end]), ssasem.cast(), [w.id], 0, "", target);
@@ -3623,7 +3623,7 @@ function lend(v: Value, param: typeinfo.Type, m: passing.Mode, kept: boolean): V
     return define(s, ssasem.str_as(), [v.id], 0, "", param);
   }
   let empty = define(s, ssa.CONST_STR, [], 0, "", param);
-  return define_binary(empty.s, [v.id, empty.id], 0, ast.OP_ADD, param);
+  return define_binary(empty.s, [v.id, empty.id], 0, ast.AddOp, param);
 }
 
 // True if the callee can hand back its parameter `at` in its result, or stores it.
@@ -4258,10 +4258,10 @@ function close_count(fd: Value): Value {
 function socket_of(fd: Value): Value {
   let count = close_count(fd);
   let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
-  let high = define_binary(half.s, [count.id, half.id], 0, ast.OP_SHL, typeinfo.t_u64());
+  let high = define_binary(half.s, [count.id, half.id], 0, ast.ShlOp, typeinfo.t_u64());
   let bits = define(high.s, ssasem.cast(), [fd.id], 0, "", typeinfo.t_u32());
   let low = define(bits.s, ssasem.cast(), [bits.id], 0, "", typeinfo.t_u64());
-  let word = define_binary(low.s, [high.id, low.id], 0, ast.OP_OR, typeinfo.t_u64());
+  let word = define_binary(low.s, [high.id, low.id], 0, ast.BitOrOp, typeinfo.t_u64());
   return define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_descriptor("Socket"));
 }
 
@@ -4272,13 +4272,13 @@ function socket_number(sock: Value): Value {
   let fd = define(word.s, ssasem.cast(), [word.id], 0, "", typeinfo.t_i32());
   let count = close_count(fd);
   let half = define(count.s, ssa.CONST_INT, [], 0, "32", typeinfo.t_u64());
-  let made = define_binary(half.s, [word.id, half.id], 0, ast.OP_SHR, typeinfo.t_u64());
-  let differ = define_binary(made.s, [made.id, count.id], 0, ast.OP_XOR, typeinfo.t_u64());
+  let made = define_binary(half.s, [word.id, half.id], 0, ast.ShrOp, typeinfo.t_u64());
+  let differ = define_binary(made.s, [made.id, count.id], 0, ast.BitXorOp, typeinfo.t_u64());
   let ones = define(differ.s, ssa.CONST_INT, [], 0, "4294967295", typeinfo.t_u64());
-  let carried = define_binary(ones.s, [differ.id, ones.id], 0, ast.OP_ADD, typeinfo.t_u64());
-  let stale = define_binary(carried.s, [carried.id, half.id], 0, ast.OP_SHR, typeinfo.t_u64());
-  let mask = define_binary(stale.s, [stale.id, ones.id], 0, ast.OP_MUL, typeinfo.t_u64());
-  let low = define_binary(mask.s, [word.id, mask.id], 0, ast.OP_OR, typeinfo.t_u64());
+  let carried = define_binary(ones.s, [differ.id, ones.id], 0, ast.AddOp, typeinfo.t_u64());
+  let stale = define_binary(carried.s, [carried.id, half.id], 0, ast.ShrOp, typeinfo.t_u64());
+  let mask = define_binary(stale.s, [stale.id, ones.id], 0, ast.MulOp, typeinfo.t_u64());
+  let low = define_binary(mask.s, [word.id, mask.id], 0, ast.BitOrOp, typeinfo.t_u64());
   return define(low.s, ssasem.cast(), [low.id], 0, "", typeinfo.t_i32());
 }
 
@@ -5369,7 +5369,7 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if (!low.s.ok) {
     return ScalarGate { s: low.s, hit: [], miss: [] };
   }
-  let op = if (literal.has_range) { ast.OP_GE } else { ast.OP_EQ };
+  let op = if (literal.has_range) { ast.GeOp } else { ast.EqOp };
   let test = define_binary(low.s, [scrut, low.id], 0, op, typeinfo.t_bool());
   let pred = test.s.cur.id;
   if (!literal.has_range) {
@@ -5381,7 +5381,7 @@ function scalar_literal_gate(literal: ast.PatLiteral, scrut: i32, s: State, hit:
   if (!high.s.ok) {
     return ScalarGate { s: high.s, hit: [], miss: [] };
   }
-  let upper_op = if (literal.range_inclusive) { ast.OP_LE } else { ast.OP_LT };
+  let upper_op = if (literal.range_inclusive) { ast.LeOp } else { ast.LtOp };
   let test_high = define_binary(high.s, [scrut, high.id], 0, upper_op, typeinfo.t_bool());
   let upper_pred = test_high.s.cur.id;
   return ScalarGate { s: terminate(test_high.s, ssa.t_brif(test_high.id, hit, miss)), hit: [upper_pred], miss: [pred, upper_pred] };
@@ -5908,7 +5908,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
 
   let at = lookup(s, index_name());
   let n = define(s, ssasem.length(), [it], 0, "", typeinfo.t_i32());
-  let test = define_binary(n.s, [at, n.id], 0, ast.OP_LT, typeinfo.t_bool());
+  let test = define_binary(n.s, [at, n.id], 0, ast.LtOp, typeinfo.t_bool());
   s = test.s;
   if (!s.ok) {
     return s;
@@ -5979,7 +5979,7 @@ function step_index(s: State, step_id: i32, header: i32, h: Header, continues: E
     return s;
   }
   let one = define(s, ssa.CONST_INT, [], 1, "", typeinfo.t_i32());
-  let step = define_binary(one.s, [lookup(one.s, index_name()), one.id], 0, ast.OP_ADD, typeinfo.t_i32());
+  let step = define_binary(one.s, [lookup(one.s, index_name()), one.id], 0, ast.AddOp, typeinfo.t_i32());
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = terminate(s, ssa.t_br(header));
@@ -7330,7 +7330,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let h = Header { at: at_header, vals: s.vals };
   let at = lookup(s, lent_index_name());
   let n = define(s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
-  let test = define_binary(n.s, [at, n.id], 0, ast.OP_LT, typeinfo.t_bool());
+  let test = define_binary(n.s, [at, n.id], 0, ast.LtOp, typeinfo.t_bool());
   if (!test.s.ok) {
     return test;
   }
@@ -7343,7 +7343,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   }
   let grown = define(item.s, ssasem.append(), [lookup(item.s, lent_array_name()), item.id], 0, "", expected);
   let one = define(grown.s, ssa.CONST_INT, [], 1, "", typeinfo.t_i32());
-  let step = define_binary(one.s, [at, one.id], 0, ast.OP_ADD, typeinfo.t_i32());
+  let step = define_binary(one.s, [at, one.id], 0, ast.AddOp, typeinfo.t_i32());
   s = replace(replace(step.s, lent_index_name(), step.id), lent_array_name(), grown.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = complete_header(terminate(s, ssa.t_br(header)), header, h, [back]);
@@ -7583,7 +7583,7 @@ function packed_word(s: State, ids: i32[], types: typeinfo.Type[], p: Packing): 
   }
   if (kept.word >= 0) {
     let mask = word_const(s, kept.mask);
-    acc = define_binary(mask.s, [kept.word, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
+    acc = define_binary(mask.s, [kept.word, mask.id], ssasem.field_step(), ast.BitAndOp, typeinfo.t_i64());
   }
   let fixed = 0i64;
   for i in 0..ids.len() {
@@ -7607,7 +7607,7 @@ function joined(acc: Value, part: Value): Value {
   if (acc.id < 0) {
     return part;
   }
-  return define_binary(part.s, [acc.id, part.id], ssasem.field_step(), ast.OP_OR, typeinfo.t_i64());
+  return define_binary(part.s, [acc.id, part.id], ssasem.field_step(), ast.BitOrOp, typeinfo.t_i64());
 }
 
 function field_mask(bits: i32): i64 {
@@ -7711,13 +7711,13 @@ function shifted_part(s: State, id: i32, ty: typeinfo.Type, shift: i32): Value {
   part = define(part.s, ssasem.cast(), [part.id], ssasem.field_step(), "", typeinfo.t_i64());
   if (is_i32(ty)) {
     let mask = word_const(part.s, 4294967295i64);
-    part = define_binary(mask.s, [part.id, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
+    part = define_binary(mask.s, [part.id, mask.id], ssasem.field_step(), ast.BitAndOp, typeinfo.t_i64());
   }
   if (shift == 0) {
     return part;
   }
   let by = word_const(part.s, shift as i64);
-  return define_binary(by.s, [part.id, by.id], ssasem.field_step(), ast.OP_SHL, typeinfo.t_i64());
+  return define_binary(by.s, [part.id, by.id], ssasem.field_step(), ast.ShlOp, typeinfo.t_i64());
 }
 
 function constant_field(s: State, id: i32, ty: typeinfo.Type): Option[i64] {
@@ -7753,11 +7753,11 @@ function payload_read(s: State, base: i32, types: typeinfo.Type[], k: i32, name:
   let word = whole;
   if (p.shift[k] > 0) {
     let by = word_const(word.s, p.shift[k] as i64);
-    word = define_binary(by.s, [word.id, by.id], ssasem.field_step(), ast.OP_SHR, typeinfo.t_i64());
+    word = define_binary(by.s, [word.id, by.id], ssasem.field_step(), ast.ShrOp, typeinfo.t_i64());
   }
   if (p.bits[k] == 8) {
     let mask = word_const(word.s, 255i64);
-    word = define_binary(mask.s, [word.id, mask.id], ssasem.field_step(), ast.OP_AND, typeinfo.t_i64());
+    word = define_binary(mask.s, [word.id, mask.id], ssasem.field_step(), ast.BitAndOp, typeinfo.t_i64());
   }
   if (typeinfo.union_name(types[k]) != "") {
     word = define(word.s, ssasem.cast(), [word.id], ssasem.field_step(), "", typeinfo.t_usize());
@@ -8314,7 +8314,7 @@ function build(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contrac
   s = learn_body(fd, body, s);
   s = prebind(parameters(fd, s));
   if (s.ok && s.values.len() == 2 && word_equality(s, parser.decl_key(fd), s.values[0])) {
-    let same = same_variant(s, 0, 1, ast.OP_EQ);
+    let same = same_variant(s, 0, 1, ast.EqOp);
     return complete(fd, terminate(same.s, ssa.t_ret(same.id)), name, memo, finalizers, envs);
   }
   s = stmts(body, s);

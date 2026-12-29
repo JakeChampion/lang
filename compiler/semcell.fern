@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./ssasem";
 import "./typeinfo";
@@ -64,7 +65,7 @@ function takes_any(f: ssasem.Func, insts: ssa.SInst[], uses: i32[]): boolean {
 }
 
 function sem_inst(kind: i32, result: i32, args: i32[]): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: kind, result: result, args: args, imm: 0, str: "", counted: false };
 }
 
 // Whether the one use of the cell read at `p` is an update, and the block

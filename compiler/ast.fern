@@ -14,9 +14,9 @@ pub struct ExprString { value: string, line: i32, col: i32 }
 pub struct ExprBool { value: boolean, line: i32, col: i32 }
 
 // lit is the literal class of the node. `binary` and `unary` calculate it, so
-// each node comes from one of them. code is `binary_code(op)` and scalar is
+// each node comes from one of them. operator is `operator_of(op)` and scalar is
 // `scalar_of(ty)`.
-pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, code: i32, scalar: Scalar }
+pub struct ExprBinary { op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string, lit: i32, operator: Operator, scalar: Scalar }
 
 // A cast has the op CAST or CHECKED_CAST, and `cast` holds its target type.
 pub struct ExprUnary { op: string, operand: Expr, line: i32, col: i32, ty: string, lit: i32, cast: string }
@@ -158,125 +158,115 @@ const LIT_PLACES: i32 = 256;
 const LIT_PLACE: i32 = 512;
 
 pub function binary(op: string, left: Expr, right: Expr, line: i32, col: i32, ty: string): Expr {
-  let code = binary_code(op);
-  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(code, lit_class(left), lit_class(right)), code: code, scalar: scalar_of(ty) });
+  let operator = operator_of(op);
+  return ExprBinary(ExprBinary { op: op, left: left, right: right, line: line, col: col, ty: ty, lit: binary_class(operator, lit_class(left), lit_class(right)), operator: operator, scalar: scalar_of(ty) });
 }
 
-// The codes of the binary operators. Each group is a range, so a test for a
-// group is two compares. An op that is not an operator has the code 0.
-pub const OP_ADD: i32 = 1;
+// A binary operator. NoOp is an operator that the language does not have, and
+// the operator of an instruction that has none.
+@derive(cmp.Eq)
+pub enum Operator { NoOp, AddOp, SubOp, MulOp, DivOp, RemOp, BitAndOp, BitOrOp, BitXorOp, ShlOp, ShrOp, LtOp, LeOp, GtOp, GeOp, EqOp, NeOp, AndOp, OrOp, SatAddOp, SatSubOp, SatMulOp, SatShlOp, CheckedAddOp, CheckedSubOp, CheckedMulOp, CheckedDivOp, CheckedRemOp, CheckedShlOp, CheckedShrOp }
 
-pub const OP_SUB: i32 = 2;
-
-pub const OP_MUL: i32 = 3;
-
-pub const OP_DIV: i32 = 4;
-
-pub const OP_REM: i32 = 5;
-
-pub const OP_AND: i32 = 6;
-
-pub const OP_OR: i32 = 7;
-
-pub const OP_XOR: i32 = 8;
-
-pub const OP_SHL: i32 = 9;
-
-pub const OP_SHR: i32 = 10;
-
-pub const OP_LT: i32 = 11;
-
-pub const OP_LE: i32 = 12;
-
-pub const OP_GT: i32 = 13;
-
-pub const OP_GE: i32 = 14;
-
-pub const OP_EQ: i32 = 15;
-
-pub const OP_NE: i32 = 16;
-
-pub const OP_LAND: i32 = 17;
-
-pub const OP_LOR: i32 = 18;
-
-pub const OP_SAT_ADD: i32 = 19;
-
-pub const OP_SAT_SUB: i32 = 20;
-
-pub const OP_SAT_MUL: i32 = 21;
-
-pub const OP_SAT_SHL: i32 = 22;
-
-pub const OP_CHECKED_ADD: i32 = 23;
-
-pub const OP_CHECKED_SUB: i32 = 24;
-
-pub const OP_CHECKED_MUL: i32 = 25;
-
-pub const OP_CHECKED_DIV: i32 = 26;
-
-pub const OP_CHECKED_REM: i32 = 27;
-
-pub const OP_CHECKED_SHL: i32 = 28;
-
-pub const OP_CHECKED_SHR: i32 = 29;
-
-const BINARY_OPS: string[] = ["", "+", "-", "*", "/", "%", "&", "|", "^", "<<", ">>", "<", "<=", ">", ">=", "==", "!=", "&&", "||", "+|", "-|", "*|", "<<|", "+?", "-?", "*?", "/?", "%?", "<<?", ">>?"];
-
-pub function binary_code(op: string): i32 {
+// The operator that `op` spells.
+pub function operator_of(op: string): Operator {
   let n = op.len();
   if (n == 1) {
-    let c = op[0];
-    return if (c == b'<') { OP_LT } else if (c == b'>') { OP_GT } else { byte_rank("+-*/%&|^", c, OP_ADD) };
+    return byte_operator(op[0]);
   }
   if (n == 2) {
-    return pair_code(op[0], op[1]);
+    return pair_operator(op[0], op[1]);
   }
   if (n == 3 && op[0] == op[1]) {
-    return shift_suffix_code(op[0], op[2]);
+    return shift_suffix_operator(op[0], op[2]);
   }
-  return 0;
+  return NoOp;
 }
 
-// first + i, where i is the index of c in bytes, or 0 when bytes does not
-// hold c.
-function byte_rank(bytes: string, c: u8, first: i32): i32 {
-  for i in 0..bytes.len() {
-    if (bytes[i] == c) {
-      return first + i;
-    }
-  }
-  return 0;
+function byte_operator(c: u8): Operator {
+  return if (c == b'+') { AddOp } else if (c == b'-') { SubOp } else if (c == b'*') { MulOp } else if (c == b'<') { LtOp } else if (c == b'>') { GtOp } else if (c == b'/') { DivOp } else if (c == b'%') { RemOp } else if (c == b'&') { BitAndOp } else if (c == b'|') { BitOrOp } else if (c == b'^') { BitXorOp } else { NoOp };
 }
 
-function pair_code(a: u8, b: u8): i32 {
-  if (b == b'|') {
-    return if (a == b'|') { OP_LOR } else { byte_rank("+-*", a, OP_SAT_ADD) };
+function pair_operator(a: u8, b: u8): Operator {
+  if (b == b'=') {
+    return if (a == b'<') { LeOp } else if (a == b'>') { GeOp } else if (a == b'=') { EqOp } else if (a == b'!') { NeOp } else { NoOp };
   }
   if (b == b'?') {
-    return byte_rank("+-*/%", a, OP_CHECKED_ADD);
+    return checked_operator(a);
   }
-  if (b == b'=') {
-    return if (a == b'<') { OP_LE } else if (a == b'>') { OP_GE } else if (a == b'=') { OP_EQ } else if (a == b'!') { OP_NE } else { 0 };
+  if (b == b'|') {
+    return if (a == b'|') { OrOp } else if (a == b'+') { SatAddOp } else if (a == b'-') { SatSubOp } else if (a == b'*') { SatMulOp } else { NoOp };
   }
   if (a != b) {
-    return 0;
+    return NoOp;
   }
-  return if (a == b'<') { OP_SHL } else if (a == b'>') { OP_SHR } else if (a == b'&') { OP_LAND } else { 0 };
+  return if (a == b'<') { ShlOp } else if (a == b'>') { ShrOp } else if (a == b'&') { AndOp } else { NoOp };
 }
 
-// The code of `<<|`, `<<?` or `>>?`, from its first and its last byte.
-function shift_suffix_code(a: u8, c: u8): i32 {
+// The operator of the byte c with a `?` after it.
+function checked_operator(c: u8): Operator {
+  return if (c == b'+') { CheckedAddOp } else if (c == b'-') { CheckedSubOp } else if (c == b'*') { CheckedMulOp } else if (c == b'/') { CheckedDivOp } else if (c == b'%') { CheckedRemOp } else { NoOp };
+}
+
+// The operator `<<|`, `<<?` or `>>?`, from its first and its last byte.
+function shift_suffix_operator(a: u8, c: u8): Operator {
   if (a == b'<') {
-    return if (c == b'|') { OP_SAT_SHL } else if (c == b'?') { OP_CHECKED_SHL } else { 0 };
+    return if (c == b'|') { SatShlOp } else if (c == b'?') { CheckedShlOp } else { NoOp };
   }
-  return if (a == b'>' && c == b'?') { OP_CHECKED_SHR } else { 0 };
+  return if (a == b'>' && c == b'?') { CheckedShrOp } else { NoOp };
 }
 
-// The spelling of the operator with the code `code`.
-pub function binary_text(code: i32): string {
-  return BINARY_OPS[code];
+// The spelling of the operator.
+// fern-lint: allow cyclomatic-complexity
+pub function binary_text(op: Operator): string {
+  return match (op) {
+    NoOp => "",
+    AddOp => "+",
+    SubOp => "-",
+    MulOp => "*",
+    DivOp => "/",
+    RemOp => "%",
+    BitAndOp => "&",
+    BitOrOp => "|",
+    BitXorOp => "^",
+    ShlOp => "<<",
+    ShrOp => ">>",
+    LtOp => "<",
+    LeOp => "<=",
+    GtOp => ">",
+    GeOp => ">=",
+    EqOp => "==",
+    NeOp => "!=",
+    AndOp => "&&",
+    OrOp => "||",
+    SatAddOp => "+|",
+    SatSubOp => "-|",
+    SatMulOp => "*|",
+    SatShlOp => "<<|",
+    CheckedAddOp => "+?",
+    CheckedSubOp => "-?",
+    CheckedMulOp => "*?",
+    CheckedDivOp => "/?",
+    CheckedRemOp => "%?",
+    CheckedShlOp => "<<?",
+    CheckedShrOp => ">>?",
+  };
+}
+
+// The groups of the operators.
+@derive(cmp.Eq)
+pub enum OperatorGroup { NoGroup, ArithmeticGroup, BitGroup, OrderGroup, EqualGroup, LogicGroup, SaturatingGroup, CheckedGroup }
+
+pub function group_of(op: Operator): OperatorGroup {
+  return match (op) {
+    NoOp => NoGroup,
+    AddOp | SubOp | MulOp | DivOp | RemOp => ArithmeticGroup,
+    BitAndOp | BitOrOp | BitXorOp | ShlOp | ShrOp => BitGroup,
+    LtOp | LeOp | GtOp | GeOp => OrderGroup,
+    EqOp | NeOp => EqualGroup,
+    AndOp | OrOp => LogicGroup,
+    SatAddOp | SatSubOp | SatMulOp | SatShlOp => SaturatingGroup,
+    CheckedAddOp | CheckedSubOp | CheckedMulOp | CheckedDivOp | CheckedRemOp | CheckedShlOp | CheckedShrOp => CheckedGroup,
+  };
 }
 
 // The scalar that a type name can be.
@@ -321,16 +311,16 @@ pub function scalar_of(t: string): Scalar {
   return OtherScalar;
 }
 
-pub function is_order_code(code: i32): boolean {
-  return code >= OP_LT && code <= OP_GE;
+pub function is_ordering(op: Operator): boolean {
+  return op == LtOp || op == LeOp || op == GtOp || op == GeOp;
 }
 
-pub function is_saturating_code(code: i32): boolean {
-  return code >= OP_SAT_ADD && code <= OP_SAT_SHL;
+pub function is_saturating(op: Operator): boolean {
+  return op == SatAddOp || op == SatSubOp || op == SatMulOp || op == SatShlOp;
 }
 
-pub function is_checked_code(code: i32): boolean {
-  return code >= OP_CHECKED_ADD;
+pub function is_checked(op: Operator): boolean {
+  return group_of(op) == CheckedGroup;
 }
 
 pub const CAST: string = "as";
@@ -450,23 +440,29 @@ function unary_class(op: string, operand: Expr): i32 {
   return 0;
 }
 
-function binary_class(code: i32, left: i32, right: i32): i32 {
+function binary_class(op: Operator, left: i32, right: i32): i32 {
   let both = left & right;
-  if (code >= OP_ADD && code <= OP_MUL) {
+  if (op == AddOp || op == SubOp || op == MulOp) {
     return both | (left | right) & LIT_PLACE;
   }
-  if (code == OP_DIV) {
+  if (op == DivOp) {
     return both & (LIT_INT | LIT_I32 | LIT_ARITH | LIT_FLOAT | LIT_READ | LIT_FLOAT_INT | LIT_NUMBER | LIT_PLACES) | (left | right) & LIT_PLACE;
   }
-  if (int_literal_code(code)) {
+  if (gives_integer(op)) {
     return both & (LIT_INT | LIT_READ | LIT_NUMBER);
   }
   return 0;
 }
 
-// The arithmetic, bitwise, shift and saturating operators.
-pub function int_literal_code(code: i32): boolean {
-  return code >= OP_ADD && code <= OP_SHR || code >= OP_SAT_ADD && code <= OP_SAT_SHL;
+// Reports an operator on integers that has a result for all operands.
+pub function is_total(op: Operator): boolean {
+  return op == AddOp || op == SubOp || op == MulOp || group_of(op) == BitGroup;
+}
+
+// Reports an operator that gives an integer from two integers.
+pub function gives_integer(op: Operator): boolean {
+  let group = group_of(op);
+  return group == ArithmeticGroup || group == BitGroup || group == SaturatingGroup;
 }
 
 pub function int_literal_tree(e: Expr): boolean {

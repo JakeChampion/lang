@@ -87,7 +87,7 @@ function liftable(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst, at: i32, done
     return false;
   }
   let pure = ins.kind_tag == ssa.CONST_INT && ins.str == "" || ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get() || ins.kind_tag == ssasem.length();
-  let arithmetic = ins.kind_tag == ssa.BINARY && ssasem.is_i32(f.values[ins.result]) && (ins.op >= ast.OP_ADD && ins.op <= ast.OP_MUL || ins.op >= ast.OP_AND && ins.op <= ast.OP_SHR);
+  let arithmetic = ins.kind_tag == ssa.BINARY && ssasem.is_i32(f.values[ins.result]) && ast.is_total(ins.op);
   if (!pure && !arithmetic) {
     return false;
   }
@@ -170,7 +170,7 @@ function at_block(g: ssa.SFunc, id: i32): i32 {
 }
 
 function constant(result: i32, k: i32): ssa.SInst {
-  return ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: k, str: "", counted: false };
+  return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: result, args: [], imm: k, str: "", counted: false };
 }
 
 // A zero at the end of the entry block, `iv + 1` at the end of the latch
@@ -189,8 +189,8 @@ function rewritten(f: ssasem.Func, s: Site): ssasem.Func {
   let values = f.values.append(i32_type).append(i32_type).append(i32_type).append(i32_type);
   let edges = [0, 0];
   edges = edges.with(s.entry, zero).with(s.latch, step);
-  let phi = ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: iv, args: edges, imm: 0, str: "", counted: false };
-  let add = ssa.SInst { op: ast.OP_ADD, ir_kind: 0, kind_tag: ssa.BINARY, result: step, args: [iv, one], imm: 0, str: "", counted: false };
+  let phi = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: iv, args: edges, imm: 0, str: "", counted: false };
+  let add = ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: step, args: [iv, one], imm: 0, str: "", counted: false };
   let blocks: ssa.SBlock[] = [];
   for i in 0..g.blocks.len() {
     let b = g.blocks[i];

@@ -9,10 +9,11 @@ import (
 )
 
 func rccertifyCasesSource() string {
-	return `import "./passing"; import "./rccertify"; import "./rcsigs"; import "./ssa"; import "./ir"; import "./util";
+	return `import "./passing"; import "./rccertify"; import "./rcsigs"; import "./ast";
+import "./ssa"; import "./ir"; import "./util";
 
 function inst(kind: i32, result: i32, args: i32[], imm: i32, str: string): ssa.SInst {
-    return ssa.SInst { op: 0, ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
+    return ssa.SInst { op: ast.NoOp, ir_kind: binary_kind(kind, str), kind_tag: kind, result: result, args: args, imm: imm, str: str, counted: false };
 }
 function binary_kind(kind: i32, str: string): i32 {
     if (kind != 9) { return 0; }
