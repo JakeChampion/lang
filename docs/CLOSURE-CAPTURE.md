@@ -247,6 +247,8 @@ The result of a call of a function value is an owned value only when the type of
 A callback can return a value that it captured, and a function type does not name the captures.
 Thus `let a = f();` with `f: () => Handle` gives a borrowed `a`, and a consume of `a` is E051.
 Write `() => own Handle` for a callback that returns a new value.
+A lambda says so in its own result: `let make = (): own Handle => open();`.
+The E051 diagnostic names the type to write.
 A result of plain value data is a copy and stays owned.
 The case `diag_e051_callback_result_holds_a_capture` covers this rule.
 
