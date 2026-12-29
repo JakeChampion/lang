@@ -6,27 +6,34 @@ function object(n: i32, body: string): string {
   return n.to_string() + " 0 obj\n" + body + "\nendobj\n";
 }
 
-// The text of a page with the parent 2, the box of `w` by `h` units, and
-// the content stream `content`.
+// The text of a page with the parent 2, the box of `w` by `h` units, the
+// content stream `content`, and the keys `more`.
+function leaf_with(w: i32, h: i32, content: i32, more: string): string {
+  return "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w.to_string() + " " + h.to_string() + "] /Contents " + content.to_string() + " 0 R /Resources << /Font << /F1 15 0 R >> >>" + more + " >>";
+}
+
 function leaf(w: i32, h: i32, content: i32): string {
-  return "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w.to_string() + " " + h.to_string() + "] /Contents " + content.to_string() + " 0 R /Resources << /Font << /F1 15 0 R >> >> >>";
+  return leaf_with(w, h, content, "");
 }
 
 function stream(content: string): string {
   return "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
 }
 
-// The bodies of the objects 1 to 15 of the file. The file has four
+// The bodies of the objects 1 to 20 of the file. The file has four
 // pages. The first two are 200 by 300 units: red in the top half, and
 // green in the bottom half. The third is 200 by 900 units with no text,
 // blue in its last 100 units. The fourth is 400 by 300 units, all gray.
 // The outline has `One` for the first page. It has `Two` for the second
 // page, with `Tall` for the third page below it, and `Web` with no page.
+// The first page has three links. The link on its first line goes to the
+// fourth page, and the link on its second line has an address. The link
+// in its bottom right corner has an address that no app shows.
 function bodies(): string[] {
   return [
     "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R >>",
     "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
-    leaf(200, 300, 7),
+    leaf_with(200, 300, 7, " /Annots [18 0 R 19 0 R 20 0 R]"),
     leaf(200, 300, 8),
     leaf(200, 900, 9),
     leaf(400, 300, 10),
@@ -41,6 +48,9 @@ function bodies(): string[] {
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Title (Web) /Parent 11 0 R /A << /S /URI /URI (https://example.com) >> >>",
     "<< /Title (The fixture) >>",
+    "<< /Type /Annot /Subtype /Link /Rect [20 96 120 112] /Dest [6 0 R /Fit] >>",
+    "<< /Type /Annot /Subtype /Link /Rect [20 82 120 96] /A << /S /URI /URI (https://example.com/pdf) >> >>",
+    "<< /Type /Annot /Subtype /Link /Rect [150 0 200 20] /A << /S /URI /URI (javascript:run\\(\\)) >> >>",
   ];
 }
 

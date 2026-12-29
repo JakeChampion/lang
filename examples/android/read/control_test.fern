@@ -757,6 +757,30 @@ function test_pdf(): test.TestOutcome {
   ]);
 }
 
+// The picture of the first page has 3.16 pixels for each unit. Its first
+// link is from the row 739 to the row 788 of the window, and it goes to
+// the fourth page. The back key comes back from there. A different app
+// shows the address of the second link. A link with an address that no
+// app shows does nothing, and the touch does not turn the page.
+function test_pdf_links(): test.TestOutcome {
+  let r = tap(shown(fixture.file(), ""), 200, 760);
+  let there = where(r.app);
+  r = key(r, 4);
+  let back = where(r.app);
+  r = tap(r, 200, 810);
+  let same = where(r.app);
+  r = tap(r, 600, 1060);
+  return done(r, [
+    test.assert_eq(there, "0:3/4"),
+    test.assert_eq(back, "0:0/4"),
+    test.assert_eq(same, "0:0/4"),
+    test.assert_eq(where(r.app), "0:0/4"),
+    test.assert_eq(count(r.log, "browse https://example.com/pdf"), 1),
+    test.assert_eq(count(r.log, "browse javascript:run()"), 0),
+    test.assert_eq(count(r.log, "finish"), 0),
+  ]);
+}
+
 // The third page of the file is 2844 pixels long in a column of 1164. A
 // turn moves it by 1047 pixels, and then goes to the next page. A finger
 // that moves up or down moves such a page also. A finger that moves to
@@ -975,6 +999,7 @@ function main(): i32 {
   r = r.it("the end of the book and a new book", test_aloud_ends);
   r = r.it("the first page of a PDF file", test_pdf);
   r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
+  r = r.it("the links of a page of a PDF file", test_pdf_links);
   r = r.it("a page of a PDF file with much work", test_pdf_slow);
   r = r.it("a voice waits for the text of a PDF file", test_pdf_aloud_waits);
   r = r.it("the outline of a PDF file", test_pdf_contents);

@@ -8,7 +8,7 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 `page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one point, which is 1/72 of an inch. One unit of a page is one point, or the count of points that the `unit` of the page gives. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
 
-`size_of(p, scale)` gives the width and the height of that picture, and it paints nothing.
+`size_of(p, scale)` gives the width and the height of that picture, and it paints nothing. `page_matrix(p, scale)` gives the matrix that takes a point of the page to its place in that picture. A reader uses it for the rectangle of a link.
 
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of most pages.
 
@@ -5669,6 +5669,17 @@ function view_of(p: read.Page, scale: f64): Option[View] {
     return None;
   }
   return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
+}
+
+// The matrix that takes a point of the page `p`, in the units of the
+// page, to its place in the picture that `page` gives at the scale
+// `scale`. The place is in pixels from the top left corner of the
+// picture. It is `None` for a picture that the module cannot make.
+pub function page_matrix(p: read.Page, scale: f64): Option[vector.Matrix] {
+  let Some(view) = view_of(p, scale) else {
+    return None;
+  };
+  return Some(view.matrix);
 }
 
 // The width and the height of the picture that `page` gives for the page
