@@ -297,6 +297,9 @@ pub struct Page {
   loaded: string,
   // The names of the models on the phone, for the settings.
   have: string[],
+  // With `settled`, the automatic choice of the model does not change it in
+  // this conversation.
+  settled: boolean,
   // The name of the model that the first of two taps selected for its
   // deletion, or "".
   dropping: string,
@@ -448,7 +451,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, PickFolder, Folder(string), Reread, LeaveFolder, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Stronger, Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, PickFolder, Folder(string), Reread, LeaveFolder, Choose(string), Coach(string), Hire, Dismiss(string), Automatic, Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Stronger, Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -497,7 +500,7 @@ function shelf(dirs: Dirs): string {
 pub function start_with(dirs: Dirs, memory: i64): Page {
   let came = fetch.coming(library.coming_path(dirs.model));
   let index = archive.kept(shelf(dirs));
-  return Page { memory: memory, choice: "", loaded: "", have: [], dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if (index.address == "") { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
+  return Page { memory: memory, choice: "", loaded: "", have: [], settled: false, dropping: "", coming: came.name, progress: "", dirs: dirs, hands: false, told: 0, saying: "", silent: 0, was_fast: false, file: "", held: "", paper: "", whole: "", notes: [], digest: "", find: "", chosen: 0, renaming: false, title: "", phase: NO_MODEL, note: NOTE_NO_MODEL, draft: "", past: [], skip: 0, summary: "", gist: "", nexts: [], nexts_for: "", hint_due: false, hinting: false, hushing: false, hint_for: "", hints: "", priming: false, primed: "", reads: 0, reads_since: 0i64, used: 0, talk: 0, listing: false, setting: false, assistant: "", coaching: "", ruled: false, usual: false, who: store.person(dirs.talks), sure: false, list: [], clip: "", link: "", offer: "", keeping: false, incoming: None, sources: [], attached: "", eager: false, door: DOOR_CLOSED, typing: 0, hears: false, ear: EAR_QUIET, voice: VOICE_NONE, reading: -1, working: false, said: "", asks: 0, halted: false, fast: false, unfolded: -1, spoke: 0i64, prompt: "", answer: "", tokens: 0, want: LOOK, given: -1, model: None, setup: None, fetching: came.ids, fetched: [], wifi: came.wifi, since: 0i64, fetch_since: came.since, first: 0i64, last: 0i64, figures: "", form: talk.form(false, "", 0i64), raw: "", thought: "", steps: [], sought: [], using: tools.Use { name: "", text: "", about: "" }, search: None, mine: false, paused: 0i64, idle: 0i64, day: DAY_NONE, replan: false, index: index, filing: if (index.address == "") { FILES_NONE } else { FILES_LOOK }, left: "", todo: [], scanning: None, reader: None, looked: 0i64, files_note: "", look: pictures.start(if (dirs.model == "") { "" } else { dirs.model + "-pictures" }, dirs.shared) };
 }
 
 // The model that the page downloads: the choice of the person, or the
@@ -1090,11 +1093,23 @@ function viewer_el(p: Page): ui.El[Msg] {
   return card(pictures.MODEL, "", about, [ui.outlined_button(GET_LABEL + pictures.MODEL, say(pictures.Download(true))), ui.text_button(ANY_LABEL, say(pictures.Download(false)))]);
 }
 
+pub const AUTOMATIC_ON: string = "Automatic: the smallest model answers a short question. The strongest model answers a question of two sentences or more, or of 15 words or more. The first question of a conversation selects the model.";
+
+pub const AUTOMATIC_OFF: string = "One model answers all questions.";
+
+pub const AUTOMATIC_START: string = "Select the model automatically";
+
+pub const AUTOMATIC_STOP: string = "Use one model";
+
 // The models that the phone has or can run.
 function model_rows(p: Page): ui.El[Msg][] {
   let rows: ui.El[Msg][] = [ui.text(MODELS_LABEL).sized(TEXT_SP).weighted(700), ui.text(MODELS_ABOUT).sized(12.0).colored(ui.MUTED).wrapped()];
   if (p.progress != "") {
     rows = rows.append(ui.text(p.progress).sized(12.0).wrapped());
+  }
+  if (p.have.len() > 1) {
+    rows = rows.append(ui.text(if (p.who.automatic) { AUTOMATIC_ON } else { AUTOMATIC_OFF }).sized(12.0).colored(ui.MUTED).wrapped());
+    rows = rows.append(ui.text_button(if (p.who.automatic) { AUTOMATIC_STOP } else { AUTOMATIC_START }, Automatic));
   }
   let runs = library.offered(p.memory).map((m: library.Model): string => m.name);
   for m in library.known() {
@@ -1453,7 +1468,7 @@ function cleared(own p: Page): Page {
     return p;
   }
   let at = seated(in_front(p), "");
-  return Page { ...at, past: [], skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
+  return Page { ...at, past: [], settled: false, skip: 0, summary: "", used: 0, voice: hushed(at.voice), talk: 0, listing: false, prompt: "", answer: "", thought: "", sought: [], sources: [], attached: "", paper: "", whole: "", notes: [], digest: "", file: "", held: "", figures: "" };
 }
 
 // The turns of the page: the earlier turns, and then the turn of the
@@ -1873,6 +1888,10 @@ function on_settings(own p: Page, msg: Msg): own Page {
       let d = daily.Daily { ...p.who.daily, city: city };
       return timed(p, d, false);
     },
+    Automatic => {
+      let who = tools.Person { ...p.who, automatic: !p.who.automatic };
+      return introduced(p, who);
+    },
     Suggesting => {
       let who = tools.Person { ...p.who, suggests: !p.who.suggests };
       return introduced(p, who);
@@ -1972,14 +1991,27 @@ function used(own p: Page, name: string): Page {
   return Page { ...without_model(p, NO_MODEL, NOTE_LOADING), loaded: "", dropping: "", want: LOOK };
 }
 
+// The name of the model for the question of the draft. Only the first
+// question of a conversation changes the model, because a new model reads
+// the full conversation again.
+function fitting(p: Page): string {
+  if (!p.who.automatic || p.settled || p.hands || p.day != DAY_NONE || p.have.len() < 2 || turns(p).len() > 0) {
+    return p.loaded;
+  }
+  return library.fitting(p.have, p.draft);
+}
+
 // The page after a message about the models of the phone.
 function on_models(own p: Page, msg: Msg): own Page {
   match (msg) {
     Pick(name) => {
       return if (p.phase == NO_MODEL) { Page { ...p, choice: name } } else { p };
     },
+    // A person who selects a model stops the automatic choice.
     Use(name) => {
-      return used(p, name);
+      let who = tools.Person { ...p.who, automatic: false };
+      let at = if (p.who.automatic) { introduced(p, who) } else { p };
+      return used(at, name);
     },
     // The page asks the draft when the model is ready.
     Stronger => {
@@ -1988,7 +2020,7 @@ function on_models(own p: Page, msg: Msg): own Page {
       }
       let strong = library.strongest(p.have);
       let at = used(p, strong);
-      return if (at.want == LOOK) { Page { ...edited(at), eager: true } } else { at };
+      return if (at.want == LOOK) { Page { ...edited(at), eager: true, settled: true } } else { at };
     },
     Get(name, wifi) => {
       return asking(p.coming == "", Page { ...p, choice: name, wifi: wifi, dropping: "" }, DOWNLOAD);
@@ -2601,6 +2633,12 @@ function wanted(own p: Page, sys: System): Page {
     return Page { ...at, want: ASK };
   }
   if (want == ASK && at.phase == READY) {
+    let fit = fitting(at);
+    if (fit != at.loaded) {
+      let change = used(at, fit);
+      // The page asks the draft when the model is ready.
+      return Page { ...change, eager: true, settled: true };
+    }
     let next = Page { ...at, form: next_form(at, sys) };
     if (crowded(next)) {
       return summarize(next);

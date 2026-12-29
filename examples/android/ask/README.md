@@ -393,6 +393,19 @@ Four buttons are below the last answer:
   phone, and asks it the last question. The button is there when a weaker
   model gave the answer. The stronger model then stays in use.
 
+## The automatic choice of the model
+
+A phone with two models or more can select one automatically. A person
+starts this in the settings, and it is off at the start. The smallest model
+answers a short question. The strongest model answers a question of two
+sentences or more, or of 15 words or more. `docs/AI-RUNTIME.md` has the
+measurement that gives this rule.
+
+Only the first question of a conversation selects the model, because a new
+model must read the full conversation again. The button "Ask again with"
+gives the question to the strongest model, and the conversation then keeps
+that model. A tap on "Use" for one model stops the automatic choice.
+
 ## Thoughts
 
 The model thinks before each answer, and the page shows the thoughts while

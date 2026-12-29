@@ -536,6 +536,36 @@ function test_stronger(): test.TestOutcome {
   return test.assert_eq(first.join("|") + "\n" + second.join("|"), "Paris.|Qwen3-0.6B|true\nThe city of Paris.|Qwen3-1.7B|false|France?||0|Qwen3-1.7B");
 }
 
+// With the automatic choice, a short question loads the small model, and a
+// question of two sentences loads the strong one. The next questions of a
+// conversation keep its model, and the button for the strong model does
+// too.
+function test_automatic(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  pretend(private, library.large());
+  let _ = library.select(private, "Qwen3-1.7B");
+  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "?", text: "<think>\n</think>\n\nYes." }]) };
+  let s = until(started_on(page.Dirs { model: private, shared: "", talks: new_dir("automatic") }, sys), page.READY);
+  let out: string[] = [];
+  s = settings(s, page.AUTOMATIC_START);
+  s = sim.back(sim.back(sim.tap(s, page.AUTOMATIC_START)));
+  for q in ["Is it?", "I have two. Is it more?", "new", "I have two. Is it more?", "Is it?", "new", "Is it?"] {
+    if (q == "new") {
+      s = sim.send(s, page.New(false));
+      continue;
+    }
+    s = until_asked(ask(s, q));
+    out = out.append(s.shell.app.prompt + " " + s.shell.app.loaded);
+  }
+  s = until_asked(sim.tap(s, page.STRONGER_LABEL + "Qwen3-1.7B"));
+  out = out.append(s.shell.app.loaded);
+  s = sim.tap(settings(s, page.USE_LABEL + "Qwen3-0.6B"), page.USE_LABEL + "Qwen3-0.6B");
+  out = out.append(s.shell.app.who.automatic.to_string());
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(out.join("|"), "Is it? Qwen3-0.6B|I have two. Is it more? Qwen3-0.6B|I have two. Is it more? Qwen3-1.7B|Is it? Qwen3-1.7B|Is it? Qwen3-0.6B|Qwen3-1.7B|false");
+}
+
 // A model answers while the system downloads a different one. The app finds
 // the download again after a new start. After the copy, the settings show
 // the new model, and the model in use stays.
@@ -1932,6 +1962,7 @@ function main(): i32 {
   r = r.it("the calendar of the phone", test_calendar);
   r = r.it("the summary of the day", test_day);
   r = r.it("the files of a folder", test_files);
+  r = r.it("the automatic choice of the model", test_automatic);
   r = r.it("the same question to a stronger model", test_stronger);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);

@@ -300,7 +300,7 @@ function person_in(value: json.JsonValue): Option[tools.Person] {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, assistants: assistants_in(o), daily: daily_in(o) });
+  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, automatic: match (o.get("automatic")) { Some(json.JBool(on)) => on, _ => false }, assistants: assistants_in(o), daily: daily_in(o) });
 }
 
 // The summary of the day of a person. A file of an earlier build has none.
@@ -344,7 +344,7 @@ function person_value(who: tools.Person): json.JsonValue {
     all = all.append(json.JObject(json.object().insert("id", json.JString(a.id)).insert("name", json.JString(a.name)).insert("notes", json.JString(a.notes)).insert("thoughts", json.JString(assistants.thoughts_text(a.thoughts)))));
   }
   let day = json.object().insert("on", json.JBool(who.daily.on)).insert("at", json.JNumber(who.daily.at.to_string())).insert("city", json.JString(who.daily.city));
-  return json.JObject(json.object().insert("daily", json.JObject(day)).insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("assistants", json.JArray(all)));
+  return json.JObject(json.object().insert("daily", json.JObject(day)).insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("automatic", json.JBool(who.automatic)).insert("assistants", json.JArray(all)));
 }
 
 // Keeps `who` in its file in `dir`.
@@ -526,7 +526,7 @@ pub function new_talks(dir: string, c: Copy): Copied[] {
 // instructions when it has none.
 pub function joined(who: tools.Person, told: tools.Person): tools.Person {
   let none = tools.nobody();
-  if (who.name == "" && who.notes == "" && who.facts.len() == 0 && who.memory == none.memory && who.suggests == none.suggests && assistants.are_new(who.assistants)) {
+  if (who.name == "" && who.notes == "" && who.facts.len() == 0 && who.memory == none.memory && who.suggests == none.suggests && who.automatic == none.automatic && assistants.are_new(who.assistants)) {
     return told;
   }
   let facts = who.facts;

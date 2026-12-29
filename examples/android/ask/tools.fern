@@ -220,12 +220,13 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
 // What a person told the app about them: a name, instructions for each
 // conversation, the facts that the model keeps, with the oldest first,
 // and the assistants. Without `memory`, the model reads no fact and keeps
-// none. `daily` is the summary of the day.
-pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, assistants: assistants.Assistant[], daily: daily.Daily }
+// none. With `automatic`, the first question of a conversation selects the
+// model. `daily` is the summary of the day.
+pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, automatic: boolean, assistants: assistants.Assistant[], daily: daily.Daily }
 
 // A person who told the app nothing.
 pub function nobody(): Person {
-  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, assistants: assistants.examples(), daily: daily.off() };
+  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, automatic: false, assistants: assistants.examples(), daily: daily.off() };
 }
 
 // `who` as the assistant `id` reads them: with the instructions of the

@@ -243,6 +243,29 @@ pub function strongest(have: string[]): string {
   return if (have.len() == 0) { "" } else { have[have.len() - 1] };
 }
 
+// The words of a question of one sentence that needs more work.
+const LONG: i32 = 15;
+
+// True for a question that needs more work: one of two sentences or more,
+// or of `LONG` words or more. docs/AI-RUNTIME.md has the measurement.
+pub function demanding(question: string): boolean {
+  let words = question.replace("\n", " ").split(" ").filter((w: string): boolean => w != "");
+  let sentences = 0;
+  for i in 0..words.len() {
+    let w = words[i].trim_end_chars("\"')*");
+    if (w.ends_with(".") && w.len() > 2 || w.ends_with("?") || w.ends_with("!") || i == words.len() - 1) {
+      sentences += 1;
+    }
+  }
+  return sentences >= 2 || words.len() >= LONG;
+}
+
+// The model of `have`, which has the names of `names`, for `question`: the
+// strongest one for a question that needs more work, or the smallest one.
+pub function fitting(have: string[], question: string): string {
+  return if (have.len() == 0) { "" } else if (demanding(question)) { strongest(have) } else { have[0] };
+}
+
 function selection(root: string): string {
   return shelf(root) + "/selected";
 }
