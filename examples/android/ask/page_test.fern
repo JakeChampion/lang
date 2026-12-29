@@ -21,6 +21,7 @@ import "std/test";
 import "std/worker";
 import "./assistants";
 import "./document";
+import "./library";
 import "./page";
 import "./actions";
 import "./store";
@@ -99,6 +100,13 @@ function held(hold: string): page.System {
       context: 0,
     },
   };
+}
+
+const CHECKPOINT: string = "Test checkpoint";
+
+// The directory of the small checkpoint for the private directory `root`.
+function home_of(root: string): string {
+  return library.home(root, CHECKPOINT);
 }
 
 function new_dir(name: string): string {
@@ -202,7 +210,7 @@ function test_copy_load_and_answer(): test.TestOutcome {
   let s = ready();
   let note = s.shell.app.note;
   let loaded = s.shell.app.figures;
-  let kept = page.fixture().verify(s.shell.app.dirs.model).is_ok();
+  let kept = library.fixture().verify(home_of(s.shell.app.dirs.model)).is_ok();
   s = until(ask(s, "What is a fern?"), page.READY);
   let p = s.shell.app;
   let got = [note, kept.to_string(), p.prompt, p.draft, p.tokens.to_string(), (p.answer.len() > 0).to_string(), sim.shows(s, "What is a fern?").to_string(), p.note, (p.figures.starts_with("first token ") && p.figures.contains(" new tokens, ")).to_string(), (loaded.starts_with("load ") && loaded.contains(", peak ") && loaded.ends_with(" MB, " + p.loaded)).to_string(), (p.figures.contains(" tokens for each second, peak ") && p.loaded != "" && p.figures.ends_with(" MB, " + p.loaded)).to_string()];
@@ -232,9 +240,9 @@ function test_stop_and_ask_again(): test.TestOutcome {
 // model.
 function test_a_wrong_file(): test.TestOutcome {
   let shared = new_dir("shared");
-  for f in page.fixture().files {
+  for f in library.fixture().files {
     let bytes = read_file_bytes(fixture_dir() + "/" + f.name).unwrap_or([]);
-    if (f.name == page.WEIGHTS) {
+    if (f.name == library.WEIGHTS) {
       bytes = bytes.with(bytes.len() - 1, bytes[bytes.len() - 1] ^ 1 as u8);
     }
     let wrote = write_file_bytes(shared + "/" + f.name, bytes);
@@ -260,14 +268,14 @@ function downloads(shared: string, looks: Cell[i32]): page.Fetch {
       if (!address.starts_with("https://huggingface.co/Qwen/") && !address.starts_with("https://huggingface.co/unsloth/Qwen3-")) {
         return -1i64;
       }
-      let file = if (name == page.BLOCKS) { page.WEIGHTS } else { name };
+      let file = if (name == library.BLOCKS) { library.WEIGHTS } else { name };
       let wrote = write_file_bytes(shared + "/" + file, read_file_bytes(fixture_dir() + "/" + file).unwrap_or([]));
       let noted = write_file(shared + "/.wifi", wifi.to_string());
       let asked = write_file(shared + "/.asked", read_file(shared + "/.asked").unwrap_or("") + address + "\n");
       return 7i64;
     },
     remove: (id: i64): void => {
-      for f in page.fixture().files {
+      for f in library.fixture().files {
         let gone = remove_file(shared + "/" + f.name);
       }
     },
@@ -332,8 +340,8 @@ function test_models(): test.TestOutcome {
   let large = LARGE_AT + "config.json\n" + LARGE_AT + "generation_config.json\n" + LARGE_AT + "tokenizer.json\nhttps://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/90862c4b9d2787eaed51d12237eafdfe7c5f6077/Qwen3-1.7B-Q8_0.gguf\n";
   let largest = LARGEST_AT + "config.json\n" + LARGEST_AT + "generation_config.json\n" + LARGEST_AT + "tokenizer.json\nhttps://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_0.gguf\n";
   let none = sim.after(phone(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: "" }, page.system(page.no_fetch()), 4000000i64), 30i64);
-  let shown = [sim.shows(none, "Qwen3-0.6B" + page.CHOSEN).to_string(), sim.shows(none, "Qwen3-1.7B").to_string(), sim.shows(none, page.large().about).to_string()];
-  let memory = [page.memory_of("MemTotal:       15995084 kB\nMemFree:  1 kB\n").to_string(), page.memory_of("").to_string(), page.offered(-1i64).len().to_string(), page.offered(8000000i64).len().to_string(), page.offered(16000000i64).len().to_string()];
+  let shown = [sim.shows(none, "Qwen3-0.6B" + page.CHOSEN).to_string(), sim.shows(none, "Qwen3-1.7B").to_string(), sim.shows(none, library.large().about).to_string()];
+  let memory = [library.memory_of("MemTotal:       15995084 kB\nMemFree:  1 kB\n").to_string(), library.memory_of("").to_string(), library.offered(-1i64).len().to_string(), library.offered(8000000i64).len().to_string(), library.offered(16000000i64).len().to_string()];
   let got = [
     (asked_on(8000000i64, []) == small).to_string(),
     (asked_on(16000000i64, []) == large).to_string(),
@@ -347,25 +355,128 @@ function test_models(): test.TestOutcome {
   return test.assert_eq(got.join("|"), "true|true|true|true|true|true|true false false|15995084 -1 3 2 3");
 }
 
-// The settings name the model. The second tap on their button deletes its
-// files, and the page shows the models again. A copy of a model deletes
-// the weights of an earlier model, which have the other name.
-function test_change_the_model(): test.TestOutcome {
+// The settings show each model of the phone. The second tap on a button
+// deletes the files of the model, and the page then shows the models for a
+// download again. An early build had weights of 16 bits, which a copy of a
+// model deletes.
+function test_delete_the_model(): test.TestOutcome {
   let private = new_dir("private");
-  let stale = write_file(private + "/" + page.BLOCKS, "the weights of an earlier model");
+  let stale = write_file(private + "/" + library.WEIGHTS, "the weights of an early build");
   let s = until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, page.system(page.no_fetch())), page.READY);
-  let copied = [read_file(private + "/" + page.BLOCKS).is_ok().to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
-  s = settings(s, page.CHANGE_LABEL);
-  let named = sim.shows(s, "The model is the test checkpoint.");
-  s = sim.tap(s, page.CHANGE_LABEL);
-  let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.CHANGE_SURE).to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string()];
-  s = sim.tap(s, page.CHANGE_SURE);
+  let weights = home_of(private) + "/" + library.WEIGHTS;
+  let copied = [stat(private + "/" + library.WEIGHTS).is_ok().to_string(), stat(weights).is_ok().to_string()];
+  s = settings(s, page.DROP_LABEL + CHECKPOINT);
+  let named = sim.shows(s, page.IN_USE);
+  s = sim.tap(s, page.DROP_LABEL + CHECKPOINT);
+  let asked = [s.shell.app.phase.to_string(), sim.shows(s, page.DROP_SURE).to_string(), stat(weights).is_ok().to_string()];
+  s = sim.tap(s, page.DROP_SURE);
   let p = s.shell.app;
-  let gone = [p.phase.to_string(), p.setting.to_string(), p.model.is_none().to_string(), read_file_bytes(private + "/" + page.WEIGHTS).is_ok().to_string(), read_file_bytes(private + "/config.json").is_ok().to_string(), sim.shows(s, "Qwen3-0.6B" + page.CHOSEN).to_string()];
+  let gone = [p.phase.to_string(), p.setting.to_string(), p.model.is_none().to_string(), stat(home_of(private)).is_ok().to_string(), sim.shows(s, "Qwen3-0.6B" + page.CHOSEN).to_string()];
   s = sim.event(s, android.Destroy);
   let got = [copied.join(" "), named.to_string(), asked.join(" "), gone.join(" ")];
-  let want = ["false true", "true", page.READY.to_string() + " true true", page.NO_MODEL.to_string() + " false true false false true"];
+  let want = ["false true", "true", page.READY.to_string() + " true true", page.NO_MODEL.to_string() + " false true false true"];
   return test.assert_eq(got.join("|"), want.join("|"));
+}
+
+// The build before this one had one model, in the directory of the files
+// that a different app gives. The model goes to its own directory with no
+// copy, and a file next to it goes with it.
+function test_the_model_of_an_earlier_build(): test.TestOutcome {
+  let private = new_dir("private");
+  let put = library.fixture().copy(fixture_dir(), private);
+  let _ = write_file(private + "/mark", "1");
+  let s = until(started(page.Dirs { model: private, shared: "", talks: "" }), page.READY);
+  let got = [s.shell.app.loaded, stat(private).is_ok().to_string(), read_file(home_of(private) + "/mark").unwrap_or(""), library.names(private).join(",")];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(got.join("|"), CHECKPOINT + "|false|1|" + CHECKPOINT);
+}
+
+// A directory with sparse files of the sizes of the model `m`, and with
+// the record of an install. The model does not load.
+function pretend(root: string, m: library.Model): void {
+  let dir = library.home(root, m.name);
+  let made = create_dir_all(dir);
+  let lines: string[] = [];
+  for f in m.files.files {
+    let _ = write_file(dir + "/" + f.name, "");
+    let _ = truncate(dir + "/" + f.name, f.size);
+    lines = lines.append(f.sha256 + "  " + f.name);
+  }
+  let _ = write_file(dir + "/installed.sha256", lines.join("\n") + "\n");
+}
+
+// The phone keeps two models. "Use" loads the other model with no download
+// and with no delete, the conversation stays, and the app loads the same
+// model at its next start. The delete of the model in use loads the model
+// that remains.
+function test_use_a_different_model(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  let put = library.fixture().copy(fixture_dir(), home_of(private));
+  let _ = library.select(private, CHECKPOINT);
+  let dirs = page.Dirs { model: private, shared: "", talks: "" };
+  // The model of a directory of sparse files is the small checkpoint.
+  let base = page.system(page.no_fetch());
+  let model = base.model;
+  let form = base.form;
+  let sys = page.System { ...base, model: (dir: string): own session.Session => model(home_of(private)), form: (dir: string, who: tools.Person): talk.Form => form(fixture_dir(), who) };
+  let s = until(ask(until(started_on(dirs, sys), page.READY), "What is a fern?"), page.READY);
+  let first = s.shell.app.loaded;
+  s = sim.tap(settings(s, page.USE_LABEL + "Qwen3-0.6B"), page.USE_LABEL + "Qwen3-0.6B");
+  s = until(s, page.READY);
+  if let Some(dir) = env("ASK_UI_PNG") {
+    let fr = sim.picture(s);
+    let saved = testkit.save_png(fr, dir + "/models.png");
+    draw.release(fr);
+  }
+  let p = s.shell.app;
+  let second = [p.loaded, p.prompt, p.have.join(","), p.setting.to_string(), sim.shows(s, page.USE_LABEL + "Qwen3-0.6B").to_string()];
+  s = until(ask(sim.back(sim.back(s)), "Why?"), page.READY);
+  let answered = s.shell.app.figures.ends_with(", Qwen3-0.6B");
+  s = sim.event(s, android.Destroy);
+  s = until(started_on(dirs, sys), page.READY);
+  let again = s.shell.app.loaded;
+  s = settings(s, page.DROP_LABEL + "Qwen3-0.6B");
+  s = until(sim.tap(sim.tap(s, page.DROP_LABEL + "Qwen3-0.6B"), page.DROP_SURE), page.READY);
+  let last = s.shell.app.loaded;
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT);
+}
+
+// A model answers while the system downloads a different one. The app finds
+// the download again after a new start. After the copy, the settings show
+// the new model, and the model in use stays.
+function test_download_a_second_model(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  let shared = new_dir("shared");
+  let looks = cell_new(-100000);
+  let dirs = page.Dirs { model: private, shared: shared, talks: "" };
+  let base = page.system(downloads(shared, looks));
+  let model = base.model;
+  let form = base.form;
+  let sys = page.System { ...base, model: (dir: string): own session.Session => model(fixture_dir()), form: (dir: string, who: tools.Person): talk.Form => form(fixture_dir(), who) };
+  let s = until(started_on(dirs, sys), page.READY);
+  s = sim.after(sim.send(sim.send(s, page.Settings), page.Get("Qwen3-1.7B", true)), 30i64);
+  let shown = [s.shell.app.phase.to_string(), s.shell.app.progress.starts_with(page.NOTE_DOWNLOADING).to_string(), s.shell.app.coming];
+  s = until(ask(sim.back(s), "What is a fern?"), page.READY);
+  let answered = s.shell.app.tokens > 0;
+  s = sim.event(s, android.Destroy);
+  s = until(started_on(dirs, sys), page.READY);
+  let kept = s.shell.app.coming + " " + s.shell.app.fetching.len().to_string();
+  looks.set(100);
+  let steps = 0;
+  while (s.shell.app.coming != "" && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 600i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  let end = [p.phase.to_string(), p.loaded, p.note, p.have.join(","), stat(shared + "/config.json").is_ok().to_string(), library.coming(private).is_some().to_string()];
+  s = sim.event(s, android.Destroy);
+  let ready = page.READY.to_string();
+  let want = [ready + " true Qwen3-1.7B", "true", "Qwen3-1.7B 4", ready + "|Qwen3-0.6B|Qwen3-1.7B" + page.CAME + "|Qwen3-0.6B," + CHECKPOINT + "|false|false"];
+  return test.assert_eq([shown.join(" "), answered.to_string(), kept, end.join("|")].join("\n"), want.join("\n"));
 }
 
 // A phone with too little free storage gets a note and no download. A
@@ -1069,7 +1180,7 @@ function test_read_ahead(): test.TestOutcome {
 // of the settings keeps it. The delete of all that the app keeps deletes it.
 function test_the_file_of_the_reading(): test.TestOutcome {
   let s = ready_in(new_dir("reading"), searches(""));
-  let file = s.shell.app.dirs.model + "/" + files.START;
+  let file = home_of(s.shell.app.dirs.model) + "/" + files.START;
   let got: string[] = [];
   for msg in [page.Suggesting, page.Name("Ada"), page.Notes("Be brief."), page.Remembering] {
     let _ = write_file(file, "read");
@@ -1527,7 +1638,10 @@ function main(): i32 {
   r = r.it("a wrong file gives the cause", test_a_wrong_file);
   r = r.it("the button downloads the model", test_download);
   r = r.it("the models of a phone, by its memory", test_models);
-  r = r.it("the settings delete the model", test_change_the_model);
+  r = r.it("the settings delete the model", test_delete_the_model);
+  r = r.it("the model of an earlier build moves to its directory", test_the_model_of_an_earlier_build);
+  r = r.it("the settings load a different model of the phone", test_use_a_different_model);
+  r = r.it("a second model comes while the first one answers", test_download_a_second_model);
   r = r.it("a second question reads the first turn", test_conversation);
   r = r.it("a conversation that is too long drops its earlier turns", test_a_long_conversation);
   r = r.it("the model searches the web and answers from the results", test_search);
