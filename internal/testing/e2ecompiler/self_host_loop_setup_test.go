@@ -246,3 +246,72 @@ func TestSelfHostLoopSetupKeepsResults(t *testing.T) {
 		}
 	}
 }
+
+// An array that a match gives, whose length the function reads before a loop,
+// and a length that a block of an outer loop reads.
+const movedLengthProg = `@noinline
+function chosen(o: Option[u8[]], other: u8[], n: i32): i32 {
+  let a = match (o) {
+    Some(v) => v,
+    None => other,
+  };
+  let t = a.len();
+  for j in 0..n {
+    if (a[j * 3 & 7] == a[j & 7]) {
+      t += 1;
+    }
+  }
+  return t;
+}
+
+@noinline
+function nested(a: u8[], n: i32): i32 {
+  let t = 0;
+  for i in 0..n {
+    if (i % 3 == 0) {
+      t += (a.len() - n) * 5;
+    }
+    for j in 0..n {
+      t += j ^ t;
+    }
+  }
+  return t;
+}
+
+function main(): i32 {
+  let a = [1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8];
+  eprint(chosen(Some(a), [], 9).to_string() + " " + chosen(None, a, 9).to_string() + " " + nested(a, 7).to_string());
+  return 0;
+}
+`
+
+func TestSelfHostLoopLengthNeedsNoNullAndNoInnerLoop(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(movedLengthProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target         string
+		branch, length *regexp.Regexp
+	}{
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+j[a-z]+ \.L\S+$`), regexp.MustCompile(`(?m)^\s+movq 0\(%r[a-z0-9]+\), %r[a-z0-9]+$`)},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+b\.[a-z]+ \.L\S+$`), regexp.MustCompile(`(?m)^\s+ldr x\d+, \[x\d+(?:, #0)?\]$`)},
+	} {
+		if out, code := cli.exitOf(t, movedLengthProg, tc.target); code != 0 || out != "11 11 -551665928\n" {
+			t.Errorf("%s: exit %d, stderr %q", tc.target, code, out)
+		}
+		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		chosen := functionListing(string(asm), "__fn_chosen")
+		if at := tc.branch.FindStringIndex(chosen); at == nil || tc.length.MatchString(chosen[at[1]:]) {
+			t.Errorf("%s: the loop of chosen loads the length again:\n%s", tc.target, chosen)
+		}
+		nested := functionListing(string(asm), "__fn_nested")
+		if at := tc.branch.FindStringIndex(nested); at == nil || tc.length.MatchString(nested[:at[0]]) || !tc.length.MatchString(nested[at[1]:]) {
+			t.Errorf("%s: the length of nested is in front of the outer loop:\n%s", tc.target, nested)
+		}
+	}
+}

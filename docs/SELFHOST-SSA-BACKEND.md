@@ -113,7 +113,9 @@ lowered function it:
    reads it, when nothing in the loop can change a length. Another
    block of the loop can also load the length of an array. That load moves
    only when the array cannot be null in front of the loop
-   (`ssa.never_null_at`). `None` of an option of an array is null. A load of a
+   (`ssa.never_null_at`), and only out of a loop with no loop in it. `None`
+   of an option of an array is null. An array is not null after a test for
+   null, or after a load through it. A load of a
    field of a record or of a tuple can move too, when the record comes from
    before the loop. The loop head must also load a word of that record at
    the same offset or further in. The head runs each time the block before
