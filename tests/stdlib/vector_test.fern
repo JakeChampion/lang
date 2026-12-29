@@ -419,6 +419,36 @@ function test_thin(): test.TestOutcome {
   return all_of(outcomes);
 }
 
+// The coverage of 20 rows of a shape with steep right edges in the last pixel
+// of `w` columns, after `left` columns.
+function steep_end(left: i32, w: i32): vector.Mask {
+  let x = (left + w) as f64;
+  let p = vector.path().move_to(0.0, 0.0).line_to(x - 0.25, 0.25).line_to(x - 0.5, 9.0).line_to(x - 0.25, 20.0).line_to(0.0, 20.0).close();
+  return vector.fill(p, vector.NonZero, vector.Region { left: 0, top: 0, width: left + w, height: 20 });
+}
+
+// The bits of a row are in words of 256 columns. An edge in the last pixel
+// gives the same coverage for each width near the end of a word.
+function test_word_ends(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  for end in [256, 512, 768] {
+    for w in end - 6..end + 4 {
+      let near = steep_end(0, w);
+      let wide = steep_end(8, w);
+      let differs = 0;
+      for y in 0..20 {
+        for k in 1..=8 {
+          if (near.coverage[(y + 1) * w - k] != wide.coverage[(y + 1) * (w + 8) - k]) {
+            differs += 1;
+          }
+        }
+      }
+      outcomes = outcomes.append(test.assert_eq(place(near) + " differs " + differs.to_string(), "0 0 " + w.to_string() + " 20 differs 0"));
+    }
+  }
+  return all_of(outcomes);
+}
+
 // Curves of the largest size cost lines only where they are near the
 // pixels. 2000 such curves fill in less than two seconds.
 function test_cost(): test.TestOutcome {
@@ -869,6 +899,7 @@ function main(): i32 {
   r = r.it("a path at the end of a path", test_with_path);
   r = r.it("a path that the module cannot read", test_unreadable);
   r = r.it("a line of almost no height", test_thin);
+  r = r.it("steep edges at the end of a word of bits", test_word_ends);
   r = r.it("curves that are made to cost much", test_cost);
   r = r.it("the strokes of the vectors", test_stroke_vectors);
   r = r.it("the area at a sharp corner", test_stroke_exact);

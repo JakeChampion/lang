@@ -1015,8 +1015,9 @@ function covered(edges: f64[], w: i32, h: i32, even_odd: boolean): u8[] {
   // `run` and `swept` write after the last row.
   let out = __alloc_u8(w * h + 64);
   let rows = h.min(BAND);
-  // A row has the 8 cells from the last group that `steep` can mark.
-  let band = Band { w: w, stride: 4 * (w + 2 & -4) + 32, words: (w >> 8) + 1, scale: 20 };
+  // The last cell that `steep` can mark is `w + 1`. A row has a bit for its
+  // group, and 8 cells from that group.
+  let band = Band { w: w, stride: 4 * (w + 2 & -4) + 32, words: (w + 1 >> 8) + 1, scale: 20 };
   let acc = __alloc_u8(band.stride * rows);
   let bits = __alloc_i64(band.words * rows);
   let active: i32[] = [];
