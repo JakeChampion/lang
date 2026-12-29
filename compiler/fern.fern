@@ -6480,7 +6480,7 @@ function lint_config(first: string, sets: string[], opts: string[]): (lint.Confi
 function lint_text(st: DiagStyle, f: lint.Finding, src: string): string {
   let label = "warning";
   let sgr = "1;33";
-  if (f.severity == lint.DENY) {
+  if (f.severity == lint.Deny) {
     label = "error";
     sgr = "1;31";
   }
@@ -6550,7 +6550,7 @@ function lint_module(st: DiagStyle, cfg: lint.Config, shown: string, code: strin
 function lint_cover(cfg: lint.Config, cover_path: string): (coverreport.File[], string) {
   let none: coverreport.File[] = [];
   if (cover_path.len() == 0) {
-    if (cfg.risk_configured && cfg.risk != lint.ALLOW) {
+    if (cfg.risk_configured && cfg.risk != lint.Allow) {
       return (none, lint.RISK + " is configured but no coverage was given: pass -lint-cover FILE, a saved -cover run's stderr");
     }
     return (none, "");
@@ -6639,7 +6639,7 @@ function run_lint(st: DiagStyle, paths: string[], sets: string[], opts: string[]
       }
     }
   }
-  if (cfg.risk != lint.ALLOW && cov_files.len() > 0 && covered_files == 0) {
+  if (cfg.risk != lint.Allow && cov_files.len() > 0 && covered_files == 0) {
     eprint("fern: -lint-cover " + cover_path + " covers none of the linted files: it names " + lint.cover_names(cov_files));
     return 2;
   }

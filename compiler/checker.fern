@@ -1437,10 +1437,7 @@ function sysreg_name_diags(name: string, c: ast.ExprCall): util.Diag[] {
   if (c.args.len() == 0 || !sysreg.intrinsic(name)) {
     return [];
   }
-  let access = sysreg.READ;
-  if (name == "__sysreg_write") {
-    access = sysreg.WRITE;
-  }
+  let access = if (name == "__sysreg_write") { sysreg.Write } else { sysreg.Read };
   if let ast.ExprString(lit) = c.args[0] {
     if (sysreg.known(lit.value, access)) {
       return [];
