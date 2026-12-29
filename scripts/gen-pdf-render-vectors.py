@@ -33,6 +33,21 @@ PDF standard tells:
 - A fill after `cs` with no `sc`. PDFium does not give the colour its
   first value in the new space.
 - A dash that ends near a corner, where PDFium leaves a hole.
+- A function of type 0 with two or more inputs and samples that are not
+  on a plane. PDFium does not use each corner of a cell of the table.
+  The table of the `DeviceN` case has its samples on a plane.
+- A shading with a sharp change of colour, and a side of a shading
+  between two circles. PDFium and std/pdf/render do not have the colour
+  of a shading at the same place in a pixel.
+- A shading with a box and a background. PDFium paints the background
+  only in the box.
+- A pattern of tiles with a scale or a turn that is not a quarter of a
+  turn. PDFium gives a cell a whole number of pixels, and it moves each
+  cell to a whole pixel. Two cases have steps that are not whole pixels.
+  PDFium draws them at 16 times their size, and a pixel of the vector is
+  the mean of 256 pixels of PDFium.
+- A pattern of tiles in a paint with an alpha, when its cell also has an
+  alpha. PDFium does not use the alpha of the paint there.
 
 tests/stdlib/pdf_render_test.fern and
 tests/stdlib/pdf_render_text_test.fern have tests of those parts.
@@ -63,6 +78,26 @@ def form(keys, content):
     """The object of a form with the keys `keys` and the content `content`."""
     return '<< /Type /XObject /Subtype /Form %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
 
+
+def calculator(keys, text):
+    """The object of a function of type 4 with the program `text`."""
+    return '<< /FunctionType 4 %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(text), text)
+
+
+def sampled(keys, digits):
+    """The object of a function of type 0. `digits` has two hexadecimal
+    digits for each byte of the samples."""
+    return ('<< /FunctionType 0 %s /Filter /ASCIIHexDecode /Length %d >>\nstream\n%s>\nendstream'
+            % (keys, len(digits) + 1, digits))
+
+
+# Four bars with the tints 0, 0.25, 0.5 and 1 of the space S1, and a line
+# with the tint 0.75.
+BARS = ('/S1 cs 0 scn 0 0 8 32 re f 0.25 scn 8 0 8 32 re f 0.5 sc 16 0 8 32 re f 1 scn 24 0 8 16 re f '
+        '/S1 CS 0.75 SCN 4 w 2 24 m 30 24 l S')
+# The red for the tints to 0.5, and the black for the tints after it.
+TO_RED = '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>'
+TO_BLACK = '<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 0] /N 2 >>'
 
 ORDER = ['.notdef', 'space', 'A', 'B', 'C', 'D']
 ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500, 'D': 500}
@@ -329,6 +364,30 @@ CASES = [
      '0.7 G 20 4 m 28 4 l S /DeviceGray cs 0.6 sc 16 6 4 4 re f', [], 5),
     ('an indexed colour space', BOX, '/ColorSpace << /CS0 [/Indexed /DeviceRGB 2 <FF000000FF000000FF>] >>',
      '/CS0 cs 0 sc 2 2 8 28 re f 1 sc 12 2 8 28 re f 2 scn 22 2 8 28 re f', [], 4),
+    ('a Separation space with a program', BOX, '/ColorSpace << /S1 [/Separation /Spot /DeviceRGB 5 0 R] >>', BARS,
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')], 4),
+    ('a Separation space with a function of type 2 and a gray space', BOX,
+     '/ColorSpace << /S1 [/Separation /Black /DeviceGray << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0.1] /N 1.5 >>] >>',
+     BARS, [], 4),
+    ('a Separation space with a function of type 3', BOX, '/ColorSpace << /S1 [/Separation /All /DeviceRGB 5 0 R] >>',
+     BARS, ['<< /FunctionType 3 /Domain [0 1] /Functions [6 0 R 7 0 R] /Bounds [0.5] /Encode [0 1 0 1] >>',
+            TO_RED, TO_BLACK], 4),
+    ('a DeviceN space with a table', BOX, '/ColorSpace << /S1 [/DeviceN [/First /Second] /DeviceRGB 5 0 R] >>',
+     '/S1 cs 0 0 scn 0 0 8 16 re f 1 0 scn 8 0 8 16 re f 0 1 scn 16 0 8 16 re f 1 1 scn 24 0 8 16 re f '
+     '0.5 0.5 scn 0 16 16 16 re f 0.25 0.75 scn 16 16 16 16 re f /S1 CS 0.8 0.1 SCN 2 w 0 16 m 32 16 l S',
+     [sampled('/Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Size [2 2] /BitsPerSample 8', 'ffffff00ff80ff00bf000040')], 4),
+    ('a DeviceN space with three inks and a program', BOX,
+     '/ColorSpace << /S1 [/DeviceN [/First /Second /Third] /DeviceRGB 5 0 R] >>',
+     '/S1 cs 0.2 0.5 0.9 scn 0 0 16 32 re f 1 0 0.3 scn 16 0 16 16 re f 0 1 1 scn 16 16 16 16 re f',
+     [calculator('/Domain [0 1 0 1 0 1] /Range [0 1 0 1 0 1]', '{ exch 3 -1 roll 2 index 0.5 gt { 0.5 mul } if }')], 4),
+    ('an indexed colour space of Separation colours', BOX,
+     '/ColorSpace << /S1 [/Indexed [/Separation /Spot /DeviceRGB 5 0 R] 2 <0080FF>] >>',
+     '/S1 cs 0 sc 2 2 8 28 re f 1 sc 12 2 8 28 re f 2 scn 22 2 8 28 re f',
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')], 4),
+    ('a Separation space with the ink None', BOX,
+     '/ColorSpace << /S0 [/Separation /None /DeviceRGB 5 0 R] /S1 [/Separation /Spot /DeviceRGB 5 0 R] >>',
+     '1 0 0 rg 0 0 32 32 re f /S0 cs 0.5 scn 4 4 24 24 re f /S0 CS 1 SCN 4 w 0 16 m 32 16 l S /S1 cs 1 scn 12 12 8 8 re f',
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ pop 0 0 1 }')], 4),
     ('a form', BOX, '/XObject << /Fm0 5 0 R >>', 'q 2 0 0 1 4 4 cm /Fm0 Do Q q 0 1 -1 0 30 14 cm /Fm0 Do Q',
      [form('/BBox [0 0 10 10]', '0 0.5 1 rg -5 -5 30 12 re f 1 0.5 0 rg 5 5 m 20 5 l 5 20 l f')], 4),
     ('a form with a matrix and resources', BOX, '/XObject << /Fm0 5 0 R >> /ExtGState << /GS1 << /LW 5 >> >>',
@@ -350,6 +409,135 @@ CASES = [
 
 # The cases with text. PDFium draws each of them at `FINE` pixels for each
 # unit. A pixel of the vector is the mean of a square of those pixels.
+# The colours of the shadings: two colours, three colours, and a tint for
+# a `Separation` space. Each colour changes by half of its range at most,
+# because PDFium has only 256 colours for a shading.
+WARM = '<< /FunctionType 2 /Domain [0 1] /C0 [1 0.5 0.25] /C1 [0.5 0.75 0.75] /N 1 >>'
+STOPS = ('<< /FunctionType 3 /Domain [0 1] /Bounds [0.5] /Encode [0 1 0 1] /Functions ['
+         '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0.5 0.5] /N 1 >> '
+         '<< /FunctionType 2 /Domain [0 1] /C0 [1 0.5 0.5] /C1 [0.5 0.5 1] /N 1 >>] >>')
+TINT = '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.5 0.75 0.5] /N 1 >>'
+LEVEL = '<< /FunctionType 2 /Domain [0 1] /C0 [%s] /C1 [%s] /N 1 >>'
+
+
+def shading(kind, keys, function=WARM, space='/DeviceRGB'):
+    """The dictionary of a shading of the type `kind`."""
+    return '<< /ShadingType %d /ColorSpace %s %s /Function %s >>' % (kind, space, keys, function)
+
+
+# PDFium has the colour of a shading at a corner of each pixel, and
+# std/pdf/render has the colour at the middle. Thus PDFium draws each of
+# these cases at 16 times its size. A shading with no colour past an end
+# has that end at a place where the two programs paint the same pixels.
+SHADE_FINE = 16
+SHADE_CASES = [
+    ('an axial shading', BOX, '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 0 32 0] /Extend [true true]'),
+     '/Sh1 sh', [], 4),
+    ('an axial shading in a transform and a clip', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [4 4 20 12] /Extend [true true]', STOPS),
+     'q 4 4 m 28 6 l 16 28 l h W n 1 0.2 -0.2 1 3 -2 cm /Sh1 sh Q', [], 7),
+    ('an axial shading with no colour past its ends', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [8 0 23.9 0]'),
+     '0.5 g 0 0 32 32 re f /Sh1 sh', [], 5),
+    ('an axial shading with a domain, one function for each number, and a box', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 2 0 30] /Domain [1 3] /Extend [true true] /BBox [4 4 28 20]',
+                                        '[%s %s %s]' % (LEVEL.replace('[0 1]', '[1 3]') % ('1', '0.5'),
+                                                        LEVEL.replace('[0 1]', '[1 3]') % ('0.25', '0.75'),
+                                                        LEVEL.replace('[0 1]', '[1 3]') % ('0.5', '1'))),
+     '/Sh1 sh', [], 4),
+    ('a radial shading', BOX,
+     '/Shading << /Sh1 %s >>' % shading(3, '/Coords [16 16 0 16 16 14] /Extend [false true]', STOPS),
+     '/Sh1 sh', [], 8),
+    ('a radial shading with one circle in the other circle', BOX,
+     '/Shading << /Sh1 %s >>' % shading(3, '/Coords [12 14 3 16 16 15] /Extend [true true]'),
+     '/Sh1 sh', [], 5),
+    ('a radial shading in a Separation space with the alpha of the fill', BOX,
+     '/ExtGState << /GS1 << /ca 0.5 >> >> /Shading << /Sh1 %s >>'
+     % shading(3, '/Coords [16 16 20 16 16 2] /Extend [true true]', '<< /FunctionType 2 /Domain [0 1] /N 1 >>',
+               '[/Separation /Spot /DeviceRGB %s]' % TINT),
+     '0 0 1 rg 0 0 16 32 re f /GS1 gs /Sh1 sh', [], 4),
+    ('a shading of a function of a point', BOX,
+     '/Shading << /Sh1 %s >>' % shading(1, '/Domain [0 1 0 2] /Matrix [32 0 0 16 0 0]', '5 0 R'),
+     '/Sh1 sh', [calculator('/Domain [0 1 0 2] /Range [0 1 0 1 0 1]', '{ 2 copy mul 0.25 mul exch 0.25 mul 0.5 add exch 3 -1 roll 0.5 mul 3 1 roll }')], 4),
+    ('a pattern with a shading as a fill and as a stroke', BOX,
+     '/Pattern << /P1 << /PatternType 2 /Shading %s /Matrix [0.5 0 0 0.5 4 2] >> >>'
+     % shading(2, '/Coords [0 0 48 48] /Extend [true true]', STOPS),
+     'q 2 0 0 2 -8 -8 cm /Pattern cs /P1 scn 6 6 8 8 re f Q /Pattern CS /P1 SCN 4 w 2 28 m 30 28 l S '
+     '0 0 1 rg 20 20 4 4 re f', [], 5),
+    ('a pattern with a shading and a background', BOX,
+     '/Pattern << /P1 << /PatternType 2 /Shading %s >> >>'
+     % shading(2, '/Coords [8 0 23.9 0] /Background [0 0.5 0]'),
+     '/Pattern cs /P1 scn 0 4 32 24 re f', [], 5),
+    ('a pattern with a shading in a form', BOX, '/XObject << /Fm0 5 0 R >>',
+     'q 0.5 0 0 0.5 0 0 cm /Fm0 Do Q q 0.5 0 0 0.5 16 16 cm /Fm0 Do Q',
+     [form('/BBox [0 0 32 32] /Resources << /Pattern << /P1 << /PatternType 2 /Shading %s >> >> >>'
+           % shading(3, '/Coords [16 16 0 16 16 16] /Extend [true true]'),
+           '/Pattern cs /P1 scn 0 0 32 32 re f')], 5),
+]
+
+def tiles(keys, content):
+    """The object of a pattern of tiles with the keys `keys` and the content
+    `content`."""
+    return '<< /PatternType 1 /TilingType 1 %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
+
+# Two squares, red and blue, in a cell of 8 by 8.
+CHECK = '1 0 0 rg 0 0 4 4 re f 0 0 1 rg 4 4 4 4 re f'
+# A triangle in a cell of 8 by 8.
+WEDGE = '1 1 m 7 2 l 3 7 l f'
+ALL = '0 0 32 32 re f'
+
+TILE_CASES = [
+    ('tiles with their own colours', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 2),
+    ('tiles with a space between them and a matrix', BOX, '/Pattern << /P1 5 0 R >>',
+     '0.9 0.9 0.5 rg ' + ALL + ' /Pattern cs /P1 scn 2 2 28 28 re f',
+     [tiles('/PaintType 1 /BBox [0 0 4 4] /XStep 8 /YStep 6 /Matrix [1 0 0 1 3 2]', CHECK + ' 0 0.5 0 rg 1 1 m 3 1 l 2 3 l f')], 3),
+    ('tiles with the colour of the paint', BOX,
+     '/Pattern << /P1 5 0 R >> /ColorSpace << /Cs1 [/Pattern /DeviceRGB] >>',
+     '/Cs1 cs 0.2 0.6 0.4 /P1 scn ' + ALL + ' 0.8 0.2 0.2 /P1 scn 8 8 16 16 re f',
+     [tiles('/PaintType 2 /BBox [0 0 8 8] /XStep 8 /YStep 8', '0 0 1 rg ' + WEDGE)], 4),
+    ('tiles with a larger matrix in a stroke', BOX, '/Pattern << /P1 5 0 R >>',
+     '/Pattern CS /P1 SCN 6 w 5 5 22 22 re S',
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Matrix [2 0 0 2 0 0]', CHECK + ' 0 0.6 0 rg ' + WEDGE)], 3),
+    ('tiles with a quarter of a turn', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 6] /XStep 8 /YStep 6 /Matrix [0 1 -1 0 30 1]', CHECK + ' 0 0.6 0 rg 5 1 m 7 1 l 6 3 l f')], 3),
+    ('tiles on a page with a quarter of a turn', BOX + ' /Rotate 90', '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 6] /XStep 8 /YStep 6 /Matrix [1 0 0 -1 2 31]', CHECK + ' 0 0.6 0 rg 5 1 m 7 1 l 6 3 l f')], 3),
+    ('tiles in a paint with an alpha', BOX, '/Pattern << /P1 5 0 R >> /ExtGState << /GS1 << /ca 0.5 >> >>',
+     '0 0.6 0 rg 0 0 32 16 re f /GS1 gs /Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 3),
+    ('tiles with an alpha in the cell', BOX, '/Pattern << /P1 5 0 R >>',
+     '0 0.6 0 rg 0 0 32 16 re f /Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Resources << /ExtGState << /GS2 << /ca 0.25 >> >> >>',
+            CHECK + ' /GS2 gs 0 g 0 4 4 4 re f 1 0 0 rg 2 2 4 4 re f')], 4),
+    ('tiles with a box that is larger than the steps', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 12 12] /XStep 8 /YStep 8', '1 0 0 rg 0 0 6 6 re f 0 0 1 rg 7 7 4 4 re f')], 2),
+    ('tiles with a cell that is larger than the page', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 48 48] /XStep 48 /YStep 48 /Matrix [1 0 0 1 -8 -8]', '1 0 0 rg 10 10 m 40 14 l 20 40 l f 0 0 1 rg 0 0 12 48 re f')], 3),
+    ('tiles in a form and in a transform', BOX, '/XObject << /F1 5 0 R >>', 'q 1 0 0 1 3 5 cm /F1 Do Q',
+     [form('/BBox [0 0 24 24] /Resources << /Pattern << /P1 6 0 R >> >>', '/Pattern cs /P1 scn 0 0 24 24 re f'),
+      tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 2),
+    ('tiles with tiles in a cell', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 16 16] /XStep 16 /YStep 16 /Resources << /Pattern << /P2 6 0 R >> >>',
+            '0.9 g 0 0 16 16 re f /Pattern cs /P2 scn 2 2 12 12 re f'),
+      tiles('/PaintType 1 /BBox [0 0 4 4] /XStep 4 /YStep 4', '1 0 0 rg 0 0 2 2 re f')], 2),
+]
+
+# PDFium draws these cases at 16 times their size.
+FINE_TILE_CASES = [
+    ('tiles with steps of 5.5 and 4.5 pixels', BOX, '/Pattern << /P1 5 0 R >>', '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 5.5 4.5] /XStep 5.5 /YStep 4.5',
+            '0.2 0.4 0.8 rg 0 0 5.5 4.5 re f 1 0.8 0 rg 1 1 m 4.5 1.5 l 2 3.5 l f')], 3),
+    ('tiles with steps of 2.5 pixels and a different colour at each side', BOX, '/Pattern << /P1 5 0 R >>',
+     '/Pattern cs /P1 scn ' + ALL,
+     [tiles('/PaintType 1 /BBox [0 0 2.5 2.5] /XStep 2.5 /YStep 2.5',
+            '0 0 1 rg 0 0 1 2.5 re f 0 1 0 rg 1.5 0 1 2.5 re f 1 0 0 rg 0 2 2.5 0.5 re f')], 3),
+    ('tiles with a quarter of a turn and steps of 3.5 and 2.5 pixels', BOX,
+     '/Pattern << /P1 5 0 R >> /ColorSpace << /Cs1 [/Pattern /DeviceRGB] >>',
+     '0.9 0.9 0.5 rg ' + ALL + ' /Cs1 cs 0.2 0.3 0.7 /P1 scn ' + ALL,
+     [tiles('/PaintType 2 /BBox [0 0 7 5] /XStep 7 /YStep 5 /Matrix [0 0.5 -0.5 0 31 1]', '1 1 m 6 1.5 l 2 4 l f')], 3),
+]
+
 FINE = 4
 TEXT_CASES = [
     ('text of a font with a Unicode map', BOX, F1, 'BT /F1 20 Tf 2 8 Td 0 0 0.8 rg (ACB) Tj ET', WIN, 11),
@@ -468,6 +656,16 @@ def picture(path, fine):
     return width, height, rgb.hex()
 
 
+def fine_of(case):
+    """The count of the pixels of PDFium for each side of a pixel of a
+    case."""
+    if case in SHADE_CASES + FINE_TILE_CASES:
+        return SHADE_FINE
+    if case in TEXT_CASES:
+        return FINE
+    return CFF_FINE if case in CFF_CASES + T1_CASES else 1
+
+
 def quoted(text):
     return '"' + text.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n') + '"'
 
@@ -481,11 +679,11 @@ def main():
              'slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + TEXT_CASES + CFF_CASES + T1_CASES:
+        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES:
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
-            width, height, rgb = picture(path, FINE if case in TEXT_CASES else CFF_FINE if case in CFF_CASES + T1_CASES else 1)
+            width, height, rgb = picture(path, fine_of(case))
             name, page, resources, content, extra, slack = case
             lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
                          'height: %d, rgb: %s },'

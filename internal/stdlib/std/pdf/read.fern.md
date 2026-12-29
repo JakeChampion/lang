@@ -34,8 +34,9 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - The generation number of a reference is not kept.
 - `Document.object` gives `Null` for a number with no object, and for an object that does not parse. PDF gives a reference to such an object the value null.
 - An object nests arrays and dictionaries 100 deep at most. `Document.resolved` follows 32 references at most.
-- `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode` and `RunLengthDecode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
-- `Document.stream` stops at `DCTDecode`, `JPXDecode`, `CCITTFaxDecode` and `JBIG2Decode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- `Document.stream` decodes the filters `FlateDecode`, `LZWDecode`, `ASCII85Decode`, `ASCIIHexDecode`, `RunLengthDecode` and `CCITTFaxDecode`, and their short names. It applies the PNG predictors and the TIFF predictor of 8 and of 16 bits.
+- `Document.stream` stops at `DCTDecode`, `JPXDecode` and `JBIG2Decode`. `Data.codec` has the long name of that filter. It is empty when all the filters are done.
+- A `CCITTFaxDecode` stream gives the rows that `std/fax` reads, with the `K`, `Columns`, `Rows`, `EncodedByteAlign` and `BlackIs1` parameters. Damaged data gives the rows before the damage, and `Data.damaged` is true. The module does not read the `EndOfLine`, `EndOfBlock` and `DamagedRowsBeforeError` parameters: `std/fax` reads data with and without the codes that those parameters tell of.
 - A `FlateDecode` stream with a bad checksum, with bytes after its end, or with no zlib header decodes. A stream with no bytes gives no bytes.
 - A `FlateDecode` stream with damaged data gives the bytes before the damage, and `Data.damaged` is true. A stream that gives no byte before the damage is an error.
 - The length of a stream comes from its `Length` key. When the keyword `endstream` is not at that length, the stream goes to the first `endstream`.
@@ -127,6 +128,7 @@ import "std/crypto";
 import "std/crypto/aes";
 import "std/crypto/legacy/rc4";
 import "std/deflate";
+import "std/fax";
 import "std/i32";
 import "std/option";
 import "std/pdf";
@@ -1363,7 +1365,41 @@ function long_name(name: string): string {
 // Whether the filter with the long name `name` is an image filter, which
 // the module does not decode.
 function is_codec(name: string): boolean {
-  return name == "DCTDecode" || name == "JPXDecode" || name == "CCITTFaxDecode" || name == "JBIG2Decode";
+  return name == "DCTDecode" || name == "JPXDecode" || name == "JBIG2Decode";
+}
+
+// Whether `o` is the boolean value true.
+function is_true(o: pdf.Object): boolean {
+  if let pdf.Bool(b) = o {
+    return b;
+  }
+  return false;
+}
+
+// The rows of the fax data `input` with the parameters `parms`, whether
+// the data is damaged, and the count of the bytes that the filter made.
+// Damaged data gives the rows before the damage.
+function faxed(input: [u8], parms: pdf.Object, limit: i32, at: i32): (Result[(u8[], boolean), ReadError], i64) {
+  let k = int_of(get(parms, "K"), 0);
+  let scheme = if (k < 0) { fax.TwoD } else if (k == 0) { fax.OneD } else { fax.Mixed };
+  let rows = int_of(get(parms, "Rows"), 0).max(0);
+  let o = fax.Options { scheme: scheme, columns: int_of(get(parms, "Columns"), 1728), rows: rows, aligned: is_true(get(parms, "EncodedByteAlign")), black_one: is_true(get(parms, "BlackIs1")) };
+  let d = fax.decode_with_limit(input, o, limit);
+  let made = d.out.len() as i64;
+  match (d.error) {
+    Some(fax.OutputLimit) => {
+      return (Err(bad(at, "CCITTFaxDecode: the output is above the limit")), limit as i64);
+    },
+    Some(fax.BadSize) => {
+      return (Err(bad(at, "CCITTFaxDecode: " + fax.BadSize.message())), made);
+    },
+    Some(_) => {
+      return (Ok((d.out, true)), made);
+    },
+    None => {
+      return (Ok((d.out, false)), made);
+    }
+  }
 }
 
 // `input` after the filter with the long name `name`, which has no
@@ -1404,6 +1440,9 @@ function filtered(name: string, input: [u8], parms: pdf.Object, limit: i32, at: 
   if (name == "LZWDecode") {
     let (step, made) = lzw(input, int_of(get(parms, "EarlyChange"), 1) != 0, limit, at);
     return (predicted(plain_step(step), parms, at), made);
+  }
+  if (name == "CCITTFaxDecode") {
+    return faxed(input, parms, limit, at);
   }
   // The bytes of a stream are decrypted before its filters.
   if (name == "Crypt") {

@@ -230,6 +230,15 @@ func ownReplacement(body string) string {
 	return ownReplacementPrelude + body + "\nfunction main(): i32 { return 0; }\n"
 }
 
+// ownReplacementArms puts update, which assigns a value block to value, in a
+// function where put can give back its borrowed argument.
+func ownReplacementArms(update string) string {
+	return ownReplacement(`function (own h: Holder) put(r: Holder): Holder { return if (r.n > 0) { r } else { h }; }
+function (own h: Holder) two(r: Holder): Step { return Step { h: h.put(r), err: "" }; }
+enum Pick { One(Option[Holder]), Two }
+function f(own value: Holder, o: Holder, q: Holder, p: Pick, t: boolean): i32 { ` + update + ` return consume(value); }`)
+}
+
 // An own parameter that an assignment replaces must take an owned value.
 var ownReplacementCases = []struct {
 	name string
@@ -255,6 +264,21 @@ function f(own value: Holder, r: Handle): i32 { match (value.step(r)) { Ok((next
 	{"own-replacement-other-own-parameter", ownReplacement(`function f(own value: Holder, own other: Holder): i32 { let n = consume(value); value = other; return consume(value) + n; }`), nil},
 	{"own-replacement-local-last-use", ownReplacement(`function f(own value: Holder): i32 { let n = consume(value); let next = fresh(); value = next; return consume(value) + n; }`), nil},
 	{"own-replacement-owned-sibling-field", ownReplacement(`function f(own value: Holder): i32 { let s = step(value); value = s.h; if (s.err.len() > 0) { return 1; } return consume(value); }`), nil},
+	{"own-replacement-arms-value-if", ownReplacementArms(`value = if (t) { value.put(o) } else { value.put(q) };`), nil},
+	{"own-replacement-arms-value-if-keeps", ownReplacementArms(`value = if (t) { value.put(o) } else { value };`), nil},
+	{"own-replacement-arms-value-if-fresh", ownReplacementArms(`value = if (t) { value.put(o) } else { fresh() };`), nil},
+	{"own-replacement-arms-value-if-nested", ownReplacementArms(`value = if (t) { if (o.n > 1) { value.put(o) } else { fresh() } } else { value.put(q) };`), nil},
+	{"own-replacement-arms-value-if-let-arm", ownReplacementArms(`value = if (t) { let r = o; value.put(r) } else { value.put(q) };`), nil},
+	{"own-replacement-arms-value-match", ownReplacementArms(`value = match (o.n) { 0 => { value.put(o) }, 1 => { value }, _ => { fresh() } };`), nil},
+	{"own-replacement-arms-value-match-variant", ownReplacementArms(`value = match (p) { One(x) => { value.put(o) }, Two => { fresh() } };`), nil},
+	{"own-replacement-arms-value-match-nested-pattern", ownReplacementArms(`value = match (p) { One(Some(x)) => { value.put(x) }, One(None()) => { fresh() }, Two => { value } };`), nil},
+	{"own-replacement-arms-value-block", ownReplacementArms(`value = { let r = o; value.put(r) };`), nil},
+	{"own-replacement-arms-value-if-bound", ownReplacementArms(`let s = if (t) { value.two(o) } else { value.two(q) }; value = s.h;`), nil},
+	{"own-replacement-arms-value-if-borrowed-arm", ownReplacementArms(`value = if (t) { value.put(o) } else { o };`), []string{"E051"}},
+	{"own-replacement-arms-value-if-borrowed-nested", ownReplacementArms(`value = if (t) { if (o.n > 1) { value.put(o) } else { q } } else { value };`), []string{"E051"}},
+	{"own-replacement-arms-value-if-borrowed-let-arm", ownReplacementArms(`value = if (t) { let r = o; r } else { value.put(q) };`), []string{"E051"}},
+	{"own-replacement-arms-value-match-borrowed-arm", ownReplacementArms(`value = match (o.n) { 0 => { value.put(o) }, _ => { q } };`), []string{"E051"}},
+	{"own-replacement-arms-value-match-borrowed-payload", ownReplacementArms(`value = match (p) { One(Some(x)) => { x }, One(None()) => { fresh() }, Two => { value.put(o) } };`), []string{"E051"}},
 	{"own-replacement-handle-free", ownReplacement(`struct P { xs: i32[] }
 function g(own p: P, q: P): i32 { p = q; return p.xs.len(); }`), nil},
 	{"spread-field-path-replaced-read-argument", ownReplacement(`struct Hs { hs: Handle[], xs: i32[], n: i32 }

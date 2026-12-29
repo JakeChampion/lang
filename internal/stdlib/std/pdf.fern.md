@@ -16,7 +16,8 @@ A `Page` is a size in points and the rectangle of its image. A point is 1/72 of 
 
 - `document` writes PDF 1.4 with a cross-reference table. A file has no date and no identifier, so the same pages give the same bytes.
 - `document` with no pages gives a file with an empty page tree. Some programs refuse to open such a file.
-- The samples of a grey, an RGB and a black-and-white image are compressed with `std/deflate`, with no predictor. A JPEG file is not decoded and not compressed again.
+- The samples of a grey and an RGB image are compressed with `std/deflate`, with no predictor. A JPEG file is not decoded and not compressed again.
+- A black-and-white image has the fax data of Group 4 from `std/fax` when they are smaller than its data from `std/deflate`.
 - `gray_image`, `rgb_image` and `mono_image` give `None` for a width or a height below 1. They also give `None` for a number of bytes that is not that of the size.
 - `jpeg_image` reads the size from the frame header. It gives `None` for bytes that are not a baseline, extended or progressive JPEG file of 8 bits with 1 or 3 components.
 - A name can hold each byte but 0. A string that has a byte outside printable ASCII is written in hexadecimal.
@@ -69,6 +70,8 @@ import "core/cmp";
 import "std/binary";
 import "std/deflate";
 import "std/f64";
+import "std/fax";
+import "std/result";
 import "std/string";
 import "std/utf8";
 
@@ -455,12 +458,20 @@ function __pdf_image_stream(image: Image): (Entry[], u8[]) {
     entry("Height", Int(image.height as i64)),
     entry("ColorSpace", Name(if (rgb) { "DeviceRGB" } else { "DeviceGray" })),
     entry("BitsPerComponent", Int(if (image.samples == Mono) { 1i64 } else { 8i64 })),
-    entry("Filter", Name(if (jpeg) { "DCTDecode" } else { "FlateDecode" })),
   ];
   if (jpeg) {
-    return (entries, image.data);
+    return (entries.append(entry("Filter", Name("DCTDecode"))), image.data);
   }
-  return (entries, deflate.zlib_compress(image.data, 6));
+  let packed = deflate.zlib_compress(image.data, 6);
+  if (image.samples != Mono) {
+    return (entries.append(entry("Filter", Name("FlateDecode"))), packed);
+  }
+  let faxed = fax.encode_group4(image.data, image.width).unwrap_or(packed);
+  if (faxed.len() >= packed.len()) {
+    return (entries.append(entry("Filter", Name("FlateDecode"))), packed);
+  }
+  let parms = Dict([entry("K", Int(-1i64)), entry("Columns", Int(image.width as i64)), entry("Rows", Int(image.height as i64))]);
+  return (entries.append(entry("Filter", Name("CCITTFaxDecode"))).append(entry("DecodeParms", parms)), faxed);
 }
 ```
 

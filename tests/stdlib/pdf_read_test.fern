@@ -893,6 +893,48 @@ function test_each_prefix(): test.TestOutcome {
   return test.pass();
 }
 
+// The length of the stream `number` with `limit` bytes at most, and
+// whether it is damaged, or the error.
+function stream_size(d: read.Document, number: i32, limit: i32): string {
+  match (d.stream_with_limit(number, limit)) {
+    Ok(got) => {
+      return got.bytes.len().to_string() + (if (got.damaged) { " damaged" } else { "" });
+    },
+    Err(e) => {
+      return e.message();
+    }
+  }
+}
+
+// Fax data from libtiff. The rows have 8 pixels, and the bytes of the rows
+// are letters.
+function test_fax(): Result[test.TestOutcome, test.TestOutcome] {
+  let hex = "/Filter [/ASCIIHexDecode /CCITTFaxDecode] /DecodeParms [null << ";
+  let g4 = with_stream(hex + "/K -1 /Columns 8 >>]", "26A88E7E94004004>".as_bytes())?;
+  let black = with_stream("/Filter [/AHx /CCF] /DecodeParms [null << /K -1 /Columns 8 /BlackIs1 true >>]", "23A5D280080080>".as_bytes())?;
+  let g3 = with_stream(hex + "/Columns 8 >>]", "001354398E0026A8763A>".as_bytes())?;
+  let mixed = with_stream(hex + "/K 4 /Columns 8 >>]", "0019AA1CC700174A0033543B1D00>".as_bytes())?;
+  let aligned = with_stream(hex + "/Columns 8 /EncodedByteAlign true >>]", "354398E03543B1D0>".as_bytes())?;
+  let one = with_stream(hex + "/K -1 /Columns 8 /Rows 1 >>]", "26A88E7E94004004>".as_bytes())?;
+  // The data stop in the second row.
+  let cut = with_stream(hex + "/K -1 /Columns 8 >>]", "26A88E7E>".as_bytes())?;
+  // Three white rows of 1728 pixels, the usual count of columns.
+  let usual = with_stream("/Filter /CCITTFaxDecode /DecodeParms << /K -1 >>", [0xe0u8])?;
+  let none = with_stream("/Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 0 >>", [0xe0u8])?;
+  return Ok(all_of([
+    test.assert_eq(stream_text(g4, 5), "AB"),
+    test.assert_eq(stream_text(black, 5), "AB"),
+    test.assert_eq(stream_text(g3, 5), "AB"),
+    test.assert_eq(stream_text(mixed, 5), "ABB"),
+    test.assert_eq(stream_text(aligned, 5), "AB"),
+    test.assert_eq(stream_text(one, 5), "A"),
+    test.assert_eq(stream_text(cut, 5), "A damaged"),
+    test.assert_eq(stream_size(usual, 5, 648), "648"),
+    test.assert_eq(stream_size(usual, 5, 647).starts_with("pdf: CCITTFaxDecode: the output is above the limit at byte "), true),
+    test.assert_eq(stream_size(none, 5, 648), "pdf: CCITTFaxDecode: the row or the data are too large at byte " + unknown_offset(none).to_string()),
+  ]));
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/read");
   r = r.it("each kind of object reads", () => settled(test_syntax()));
@@ -906,6 +948,7 @@ function main(): i32 {
   r = r.it("each filter decodes", () => settled(test_filters()));
   r = r.it("LZW with clear codes, and a code that is not in the table", () => settled(test_lzw()));
   r = r.it("the PNG and the TIFF predictors", () => settled(test_predictors()));
+  r = r.it("fax data", () => settled(test_fax()));
   r = r.it("a damaged FlateDecode stream", () => settled(test_damaged_flate()));
   r = r.it("the length of a stream", () => settled(test_stream_length()));
   r = r.it("a file with bad cross-reference data is searched", () => settled(test_repair()));

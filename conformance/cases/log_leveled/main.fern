@@ -5,14 +5,14 @@ import "std/log";
 
 
 function main(): i32 {
-    let lg: log.Logger = log.new(log.INFO);
+    let lg: log.Logger = log.new(log.Info);
 
     print(lg.info_().str("user", "alice").int("id", 7).bool("ok", true).render("login"));
 
 
     print("filtered=[" + lg.debug_().str("k", "v").render("noisy") + "]");
 
-    let jl: log.Logger = log.new_json(log.WARN);
+    let jl: log.Logger = log.new_json(log.Warn);
     print(jl.error_().int("code", 42).render("a\"b"));
 
     print(jl.warn_().render("edge"));

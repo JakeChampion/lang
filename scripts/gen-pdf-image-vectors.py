@@ -3,7 +3,7 @@
 with images, and the colours of their pixels.
 
 PDFium draws each page. The script needs the Python packages pypdfium2
-and Pillow. Run it from the root of the repository:
+and Pillow. libtiff, which Pillow has, writes the data of the fax images. Run it from the root of the repository:
 
     python3 scripts/gen-pdf-image-vectors.py
 
@@ -82,6 +82,45 @@ def jpeg(picture):
     return data.getvalue()
 
 
+# The spaces with inks of the cases. Their tint function is object 6, or
+# it is in the space.
+SPOT = '[/Separation /Spot /DeviceRGB 6 0 R]'
+SPOT_PROGRAM = PAGES.calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')
+FADE = '[/Separation /Fade /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 0.5] /C1 [0 0.2 0.6] /N 1 >>]'
+TWO_INKS = '[/DeviceN [/First /Second] /DeviceRGB 6 0 R]'
+TWO_PROGRAM = PAGES.calculator('/Domain [0 1 0 1] /Range [0 1 0 1 0 1]', '{ 2 copy mul }')
+
+# 16 by 16 pixels for the fax images: 1 is a black pixel. The rows have
+# runs that go down to the right, a row of one colour, and a row that
+# starts black.
+INK = [[1 if (x + 2 * y) % 7 < 3 or y == 5 else 0 for x in range(16)] for y in range(16)]
+INK[9] = [0] * 16
+INK[12] = [1] * 5 + [0] * 11
+
+
+def fax(compression, options=None, ink=INK):
+    """The fax data that libtiff writes for the pixels `ink`. `options` is
+    the T4Options tag."""
+    picture = Image.new('1', (len(ink[0]), len(ink)), 0)
+    pixels = picture.load()
+    for y, row in enumerate(ink):
+        for x, black in enumerate(row):
+            pixels[x, y] = black
+    info = {278: len(ink)}
+    if options is not None:
+        info[292] = options
+    data = io.BytesIO()
+    picture.save(data, format='TIFF', compression=compression, tiffinfo=info)
+    tags = Image.open(io.BytesIO(data.getvalue())).tag_v2
+    assert len(tags[273]) == 1 and tags[262] == 1, 'the strip is not in the form that the script reads'
+    return data.getvalue()[tags[273][0]:tags[273][0] + tags[279][0]]
+
+
+def fax_image(keys, parms, data):
+    return image('%s /DecodeParms [null << %s >>]' % (keys, parms), data, '[/ASCIIHexDecode /CCITTFaxDecode]')
+
+
+BITS = size(16, 16, 1, '/DeviceGray')
 PALETTE = ''.join('%02X%02X%02X' % (16 * k, 255 - 16 * k, (k * 67) % 256) for k in range(16))
 CASES = [
     ('an RGB image of 8 bits', BOX, IM1, SHOW, [PLAIN], 1),
@@ -99,6 +138,19 @@ CASES = [
      [image(size(4, 2, 4, '[/Indexed /DeviceRGB 15 <%s>]' % PALETTE), packed([[0, 3, 9, 15], [12, 7, 1, 5]], 4))], 1),
     ('an image with an Indexed space of 1 bit', BOX, IM1, SHOW,
      [image(size(2, 2, 1, '[/Indexed /DeviceRGB 1 <FF8000 0040C0>]'), packed([[0, 1], [1, 0]], 1))], 1),
+    ('an image with a Separation space of 8 bits', BOX, IM1, SHOW,
+     [image(size(4, 4, 8, SPOT), bytes(17 * k for k in range(16))), SPOT_PROGRAM], 1),
+    ('an image with a Separation space of 2 bits and a Decode array', BOX, IM1, 'q 24 0 0 16 4 8 cm /Im1 Do Q',
+     [image(size(3, 2, 2, FADE) + ' /Decode [1 0]', packed([[0, 1, 2], [3, 2, 1]], 2))], 1),
+    ('an image with a DeviceN space of two inks', BOX, IM1, SHOW,
+     [image(size(4, 4, 8, TWO_INKS), bytes(part for y in range(4) for x in range(4) for part in (85 * (x // 2 * 2), 85 * y))),
+      TWO_PROGRAM], 1),
+    ('an image with a DeviceN space of 4 bits and a Decode array', BOX, IM1, SHOW,
+     [image(size(2, 2, 4, TWO_INKS) + ' /Decode [0 1 1 0]', packed([[15, 0, 0, 15], [5, 5, 10, 3]], 4)), TWO_PROGRAM], 1),
+    ('an image with an Indexed space of Separation colours', BOX, IM1, 'q 32 0 0 16 0 8 cm /Im1 Do Q',
+     [image(size(4, 2, 4, '[/Indexed %s 3 <0055AAFF>]' % SPOT), packed([[0, 1, 2, 3], [3, 1, 0, 2]], 4)), SPOT_PROGRAM], 1),
+    ('a JPEG image with a Separation space', BOX, IM1, SHOW,
+     [image(size(16, 16, 8, SPOT), jpeg(SMOOTH.convert('L')), '[/ASCIIHexDecode /DCTDecode]'), SPOT_PROGRAM], 4),
     ('a gray image with a Decode array', BOX, IM1, SHOW,
      [image(size(2, 2, 8, '/DeviceGray') + ' /Decode [1 0]', bytes([0, 64, 128, 255]))], 1),
     ('an RGB image with a Decode array', BOX, IM1, SHOW,
@@ -137,6 +189,22 @@ CASES = [
     ('an inline image with the long names of its keys', BOX, '',
      'q 16 0 0 16 8 8 cm BI /Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceGray /Filter /ASCIIHexDecode '
      'ID 40 C0> EI Q', [], 1),
+    ('a fax image of Group 4', BOX, IM1, SHOW, [fax_image(BITS, '/K -1 /Columns 16 /Rows 16', fax('group4'))], 1),
+    ('a fax image of Group 3', BOX, IM1, SHOW, [fax_image(BITS, '/Columns 16', fax('group3'))], 1),
+    ('a fax image of Group 3 with two-dimensional rows', BOX, IM1, SHOW,
+     [fax_image(BITS, '/K 4 /Columns 16 /EndOfLine true', fax('group3', 1))], 1),
+    ('a fax image with rows that start at a byte', BOX, IM1, SHOW,
+     [fax_image(BITS, '/K 0 /Columns 16 /Rows 16 /EncodedByteAlign true', fax('tiff_ccitt'))], 1),
+    ('a fax image with BlackIs1', BOX, IM1, SHOW,
+     [fax_image(BITS, '/K -1 /Columns 16 /BlackIs1 true', fax('group4'))], 1),
+    ('a fax stencil', BOX, IM1, UNDER + '0.8 0 0 rg ' + SHOW,
+     [fax_image('/Width 16 /Height 16 /ImageMask true', '/K -1 /Columns 16', fax('group4'))], 1),
+    ('a fax image of 5 columns', BOX, IM1, 'q 20 0 0 16 4 8 cm /Im1 Do Q',
+     [fax_image(size(5, 4, 1, '/DeviceGray'), '/K -1 /Columns 5 /Rows 4',
+                fax('group4', None, [[1, 0, 1, 0, 1], [0, 1, 0, 1, 0], [1, 1, 0, 0, 1], [0, 0, 0, 1, 1]]))], 1),
+    ('an inline fax image', BOX, '',
+     'q 16 0 0 16 8 8 cm BI /W 16 /H 16 /BPC 1 /CS /G /F [/AHx /CCF] /DP [null << /K -1 /Columns 16 >>] ID %s> EI Q'
+     % fax('group4').hex().upper(), [], 1),
 ]
 
 
