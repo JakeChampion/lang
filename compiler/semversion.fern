@@ -506,7 +506,7 @@ function covered(f: ssasem.Func, ix: Index, s: Shape): Site[] {
         let site = index_site(f, ix, s, low);
         let array = fixed_length(f, ix, s, ins.args[0]);
         if (site.counter >= 0 && util.index_of_i32(s.counters[site.counter].outside, id) < 0 && array >= 0) {
-          out = out.append(Site { ...site, result: ins.result, array: array, span: if (probe) { extra + 1 } else { span_of(f, ins) }, probe: probe });
+          out = out.append(Site { ...site, result: ins.result, array: array, span: if (probe) { extra + 1 } else { ssasem.span_of(f.values, ins) }, probe: probe });
         }
       }
     }
@@ -548,19 +548,6 @@ function probe_low(d: ssa.SInst[], v: i32): (i32, i32) {
     return (-1, 0);
   }
   return (lo, c);
-}
-
-// The elements that the access reads or writes: 16 bytes for a lane value
-// of bytes, the lanes of a lane value of floats, and otherwise one.
-function span_of(f: ssasem.Func, ins: ssa.SInst): i32 {
-  if (ins.str == "lane_bytes") {
-    return 16;
-  }
-  let v = if (ins.kind_tag == ssasem.with()) { ins.args[2] } else { ins.result };
-  if let typeinfo.TypeLanes(l) = f.values[v] {
-    return 128 / l.width;
-  }
-  return 1;
 }
 
 // The index `v` as a counter plus a sum of constants and values from before

@@ -57,6 +57,7 @@ pub struct EmitState {
   builtin_i32: util.NameIndex,
   builtin_string: util.NameIndex,
   funcs_ix: util.NameIndex,
+  methods_ix: util.NameIndex,
   kinds: ssa_lift.KindTable,
   local_names: string[],
   local_ix: util.LastIndex,
@@ -657,6 +658,7 @@ pub function new_state(): EmitState {
     builtin_i32: util.name_index(builtin_i32_names()),
     builtin_string: util.name_index(builtin_string_names()),
     funcs_ix: util.name_index(ns),
+    methods_ix: util.name_index(ns),
     kinds: ssa_lift.kind_table(),
     local_names: ns,
     local_ix: util.last_index_of(ns),
@@ -1021,10 +1023,37 @@ pub function rc_trace_deep_on(): boolean {
 
 pub function with_funcs(s: EmitState, funcs: ast.FuncDecl[]): EmitState {
   let names: string[] = [];
+  let methods: string[] = [];
   for fd in funcs {
     names = names.append(fd.name);
+    methods = methods.append(if (fd.receiver_type.len() > 0) { method_key(fd.name, fd.receiver_type) } else { fd.name });
   }
-  return EmitState { ...s, funcs: funcs, funcs_ix: util.name_index(names) };
+  return EmitState { ...s, funcs: funcs, funcs_ix: util.name_index(names), methods_ix: util.name_index(methods) };
+}
+
+function method_key(name: string, receiver: string): string {
+  return name + " " + receiver;
+}
+
+// The first method `name` whose receiver has the type `rt`, or -1. Only a
+// receiver spelled as the name of a struct has the type of that struct, and
+// no receiver has the type of a struct without a name.
+function method_on(name: string, rt: Ty, s: EmitState): i32 {
+  if (ty_ord(rt) == ty_ord(TyStruct)) {
+    return -1;
+  }
+  if let TyStructNamed(owner) = rt {
+    let at = s.methods_ix.find(method_key(name, owner));
+    return if (at >= 0 && is_struct_decl_name(owner, s)) { at } else { -1 };
+  }
+  let i = s.funcs_ix.chain(name);
+  while (i >= 0) {
+    if (s.funcs[i].name == name && s.funcs[i].receiver_type.len() > 0 && ty_eq(struct_local_tag(s.funcs[i].receiver_type, s), rt)) {
+      return i;
+    }
+    i = s.funcs_ix.next[i];
+  }
+  return -1;
 }
 
 // A body that other units can also emit starts with its `.weak` lines. A
@@ -2212,17 +2241,15 @@ pub function match_payload_type(scrut: ast.Expr, s: EmitState): Ty {
             return ty_i32();
           }
           if (!ty_is_unknown(rcv)) {
-            for fi in 0..s.funcs.len() {
-              if (s.funcs[fi].name == fa.field && ty_eq(struct_local_tag(s.funcs[fi].receiver_type, s), rcv)) {
-                let rt = s.funcs[fi].ret_type;
-                if (rt.len() >= 8 && rt.starts_with("Option[") && rt[rt.len() - 1] == b']') {
-                  return ty_from_name(slice_unchecked(rt, 7, rt.len() - 1));
-                }
-                if (rt.len() >= 8 && rt.starts_with("Result[")) {
-                  let inner = "(" + slice_unchecked(rt, 7, rt.len() - 1) + ")";
-                  return split_tuple_ret(inner).a;
-                }
-                return ty_unknown();
+            let fi = method_on(fa.field, rcv, s);
+            if (fi >= 0) {
+              let rt = s.funcs[fi].ret_type;
+              if (rt.len() >= 8 && rt.starts_with("Option[") && rt[rt.len() - 1] == b']') {
+                return ty_from_name(slice_unchecked(rt, 7, rt.len() - 1));
+              }
+              if (rt.len() >= 8 && rt.starts_with("Result[")) {
+                let inner = "(" + slice_unchecked(rt, 7, rt.len() - 1) + ")";
+                return split_tuple_ret(inner).a;
               }
             }
           }
@@ -3381,13 +3408,9 @@ function infer_call_method_type_part_18(fa: ast.ExprFieldAccess, c: ast.ExprCall
 
 function infer_call_method_type_part_19(fa: ast.ExprFieldAccess, c: ast.ExprCall, s: EmitState, rt: Ty): Ty {
   if (!ty_is_unknown(rt)) {
-    let mi = s.funcs_ix.chain(fa.field);
-    while (mi >= 0) {
-      if (s.funcs[mi].name == fa.field && s.funcs[mi].receiver_type.len() > 0
-        && ty_eq(struct_local_tag(s.funcs[mi].receiver_type, s), rt)) {
-        return ty_from_name(s.funcs[mi].ret_type);
-      }
-      mi = s.funcs_ix.next[mi];
+    let mi = method_on(fa.field, rt, s);
+    if (mi >= 0) {
+      return ty_from_name(s.funcs[mi].ret_type);
     }
   }
   return ty_unknown();

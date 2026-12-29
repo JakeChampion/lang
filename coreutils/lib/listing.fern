@@ -19,6 +19,7 @@ import "std/tz";
 import "./selinux";
 import "./vercmp";
 import "std/clock";
+import "std/system";
 import "std/terminal";
 
 function op_all(): i32 {
@@ -1779,7 +1780,7 @@ function write_name(c: Cfg, o: Out, p: Paint, e: Ent, colour: (string, boolean),
     body = slice_unchecked(text, 1, text.len() - 1) + "";
   }
   if (c.hyperlink) {
-    out = put(out, "\x1b]8;;file://" + hostname() + uri_encode(canonical(ent_path(e))) + osc_end());
+    out = put(out, "\x1b]8;;file://" + system.host_name() + uri_encode(canonical(ent_path(e))) + osc_end());
   }
   if (record) {
     out = put_name(c, out, body);

@@ -38,7 +38,7 @@ func TestCheckTargetFreestandingAllowsCore(t *testing.T) {
 }
 
 func TestCheckWithoutTargetSkipsEnforcement(t *testing.T) {
-	entry := writeFern(t, "function main(): i32 {\n  match (sysctl([1, 1])) {\n    Ok(bs) => { return bs.len(); },\n    Err(_) => { return 2; }\n  }\n  return 0;\n}\n")
+	entry := writeFern(t, "import \"std/system\";\nfunction main(): i32 {\n  match (system.kernel_variable([1, 1])) {\n    Ok(bs) => { return bs.len(); },\n    Err(_) => { return 2; }\n  }\n  return 0;\n}\n")
 	if err := runCheck(entry, ""); err != nil {
 		t.Fatalf("bare -check should not enforce a target: %v", err)
 	}

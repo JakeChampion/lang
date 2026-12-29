@@ -3,6 +3,7 @@
 import "std/path";
 import "std/string";
 import "std/number_parse";
+import "std/system";
 
 function capped(count: i32, limit: string, period: string): i32 {
   let Ok(n) = limit.parse[u64]() else {
@@ -105,7 +106,7 @@ pub function linux_limit(groups: string, root: string, mountinfo: string, cpus: 
 }
 
 pub function available(): i32 {
-  let cpus = (cpu_count() as i32).max(1).min(12);
+  let cpus = (system.cpus() as i32).max(1).min(12);
   if (cpus > 1 && target_os() == "linux") {
     if let Ok(groups) = read_file("/proc/self/cgroup") {
       return linux_limit(groups, "/sys/fs/cgroup", "/proc/self/mountinfo", cpus);

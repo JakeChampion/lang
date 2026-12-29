@@ -8,12 +8,14 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
-const sysctlSource = `function main(): i32 {
-    match (sysctl([1, 1])) {
+const sysctlSource = `import "std/system";
+function main(): i32 {
+    match (system.kernel_variable([1, 1])) {
         Ok(bs) => {
             let text: u8[] = [];
             let n: i32 = 0;
@@ -25,11 +27,11 @@ const sysctlSource = `function main(): i32 {
         },
         Err(_) => { return 2; }
     }
-    match (sysctl([2, 2])) {
+    match (system.kernel_variable([2, 2])) {
         Ok(bs) => { if (bs.len() != 24) { return 3; } },
         Err(_) => { return 4; }
     }
-    match (sysctl([999999, 1])) {
+    match (system.kernel_variable([999999, 1])) {
         Ok(_) => { return 5; },
         Err(_) => {}
     }
@@ -61,13 +63,15 @@ func TestArm64DarwinSysctl(t *testing.T) {
 }
 
 func TestSysctlRefusedOffDarwin(t *testing.T) {
-	prog, err := parser.Parse(`function main(): i32 { match (sysctl([1, 1])) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }`)
+	prog, _, err := modload.LoadSource(`import "std/system"; function main(): i32 { match (system.kernel_variable([1, 1])) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }`)
 	if err != nil {
-		t.Fatalf("parse: %v", err)
+		t.Fatalf("load: %v", err)
 	}
-	if _, err := checker.Check(prog); err != nil {
+	info, err := checker.Check(prog)
+	if err != nil {
 		t.Fatalf("check: %v", err)
 	}
+	treeshake.Run(prog, info)
 	for _, target := range []string{"x86-64-linux", "arm64-linux", "arm64-android", "wasm32-wasi", "wasm32-wasi-http"} {
 		vs := platforms.Enforce(prog, target)
 		if len(vs) == 0 || vs[0].Builtin != "sysctl" || vs[0].Capability != "sysctl" {

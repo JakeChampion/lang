@@ -594,6 +594,11 @@ function marked_address(managed: u8[], value: i32): boolean {
   return value >= 0 && value < managed.len() && managed[value] != 0u8;
 }
 
+function numeric_store(ins: ssa.SInst, f: ssasem.Func): boolean {
+  return ins.kind_tag == ssasem.call() && (ins.str == "__store_i32" || ins.str == "__store_i64") && !util.has_str(f.shadows, ins.str)
+    && ins.args.len() == 2;
+}
+
 // Start from addresses in managed storage. A phi needs proof for every
 // input, so a cycle alone cannot establish that its address is managed.
 function managed_addresses(f: ssasem.Func): u8[] {
@@ -921,7 +926,9 @@ function calls_with_read_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.Nam
       }
       // A number loaded from managed storage reads its owner at once, as an
       // element read does, and keeps no word.
-      if (!numeric_load(ins, f)) {
+      // A store of a number through the address of its owner is as short.
+      let stores = numeric_store(ins, f) && !reads_any([ins.args[1]], read);
+      if (!numeric_load(ins, f) && !stores) {
         return true;
       }
       if (managed.len() == 0) {
@@ -3120,7 +3127,7 @@ struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
 // `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: typeinfo.Type[], chained: boolean[], carried: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: BuiltTypes, chained: boolean[], carried: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3810,7 +3817,7 @@ function joins(k: i32): boolean {
 // Whether the sweep after the round drops the definition of v when v has no
 // read.
 function droppable(f: ssasem.Func, e: Edits, v: i32): boolean {
-  return built_type(f, e.built, f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
+  return e.built.has(f.values[v]) && !ssasem.has_finalizer(f, f.values[v]);
 }
 
 // A value that the round added has no count.
@@ -4110,11 +4117,18 @@ function result_swap(call: ssa.SInst, rets: i32[], ret_vals: i32[], first: typei
   return swap.with(call.result, ret_vals[0]);
 }
 
-function built_type(f: ssasem.Func, built: typeinfo.Type[], t: typeinfo.Type): boolean {
-  for b in built {
-    if (semtypes.equal(b, t)) {
+// The types that the instructions of a function build, by the names of the
+// record types.
+struct BuiltTypes { names: util.NameIndex, types: typeinfo.Type[] }
+
+function (built: BuiltTypes) has(t: typeinfo.Type): boolean {
+  let name = ssasem.seen_name(t);
+  let i = built.names.chain(name);
+  while (i >= 0) {
+    if (built.names.names[i] == name && semtypes.equal(built.types[i], t)) {
       return true;
     }
+    i = built.names.next[i];
   }
   return false;
 }
@@ -4407,12 +4421,13 @@ function donor_root(defs: Defs, gone: boolean[], v: i32): i32 {
   return root;
 }
 
-function built_types(g: ssa.SFunc, f: ssasem.Func): typeinfo.Type[] {
-  let built: typeinfo.Type[] = [];
+function built_types(g: ssa.SFunc, f: ssasem.Func): BuiltTypes {
+  let built = BuiltTypes { names: util.name_index([]), types: [] };
   for b in g.blocks {
     for ins in b.insts {
-      if (builds(ins.kind_tag) && ins.result >= 0 && !built_type(f, built, f.values[ins.result])) {
-        built = built.append(f.values[ins.result]);
+      if (builds(ins.kind_tag) && ins.result >= 0 && !built.has(f.values[ins.result])) {
+        let t = f.values[ins.result];
+        built = BuiltTypes { names: built.names.added(ssasem.seen_name(t)), types: built.types.append(t) };
       }
     }
   }

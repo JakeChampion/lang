@@ -157,3 +157,206 @@ func TestSelfHostByteLaneLengthGuard(t *testing.T) {
 		}
 	}
 }
+
+// guarded and chained test the index once, and then each access is in the
+// array. below has a guard that is one element too large, and above has a
+// guard of one element, not of the two of a lane value.
+const floatLaneGuardProg = `
+@noinline function guarded(x: f64[], y: f32[], at: i32): f64 {
+  if (at < 0 || at > x.len() - 4 || at > y.len() - 4) {
+    return 0.0;
+  }
+  let two = __f64x2_load(x, at) + __f64x2_load(x, at + 2);
+  return __f64x2_lane(two, 1) + (__f32x4_lane(__f32x4_load(y, at), 3) as f64);
+}
+
+@noinline function chained(own x: u8[], at: i32): u8[] {
+  let ones = __u8x16_splat(1u8);
+  while (at >= 0 && at <= x.len() - 32) {
+    x = __u8x16_with(__u8x16_with(x, at, ones), at + 16, ones);
+    at += 32;
+  }
+  return x;
+}
+
+@noinline function above(x: f64[], at: i32): f64 {
+  if (at < 0 || at >= x.len()) {
+    return 0.0;
+  }
+  return __f64x2_lane(__f64x2_load(x, at), 1);
+}
+
+@noinline function below(own x: f32[], at: i32): f32[] {
+  if (at < 0 || at > x.len() - 3) {
+    return x;
+  }
+  return __f32x4_with(x, at, __f32x4_splat(2.0f32));
+}
+
+@noinline function singles(n: i32): f32[] {
+  let out: f32[] = [];
+  for i in 0..n {
+    out = out.append((i + 1) as f32);
+  }
+  return out;
+}
+
+function main(): i32 {
+  let n = args().len();
+  let x: f64[] = [1.0, 2.0, 3.0, 4.0, 5.0];
+  let y = singles(5);
+  if (guarded(x, y, 1) != 13.0 || guarded(x, y, 2) != 0.0 || guarded(x, y, -1) != 0.0) {
+    return 1;
+  }
+  let sum = 0;
+  for b in chained(__alloc_u8(100), 1) {
+    sum += b as i32;
+  }
+  if (sum != 96 || above(x, 3) != 5.0 || below(singles(5), 1)[4] != 2.0f32) {
+    return 2;
+  }
+  if (n == 2) {
+    return above(x, 4) as i32;
+  }
+  if (n == 3) {
+    return below(singles(5), 2)[0] as i32;
+  }
+  return 0;
+}
+`
+
+// A guard proves the lane values of 2 or 4 floats, and each write of a chain
+// in a loop. A guard with too few elements proves nothing.
+func TestSelfHostFloatLaneGuard(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(floatLaneGuardProg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, checked := range map[string]bool{"guarded": false, "chained": false, "above": true, "below": true} {
+			body := tailCallBody(t, string(asm), name)
+			if strings.Contains(body, "__fern_oob_abort") != checked {
+				t.Errorf("%s: %s: a check is there: %v, want %v:\n%s", target, name, !checked, checked, body)
+			}
+		}
+		for extra, want := range map[int]int{0: 0, 1: 134, 2: 134} {
+			if stderr, code := cli.exitOfFileArgs(t, src, target, nil, make([]string, extra)); code != want {
+				t.Errorf("%s: %d arguments: exit %d, want %d\n%s", target, extra, code, want, stderr)
+			}
+		}
+	}
+}
+
+// Each function tests the length of one array. The array of joins passes 40
+// joins, the array of nested passes a join in two loops, and each has the
+// length of the array that the test reads. The array of either can have the
+// length of an array with no test.
+const joinedLengthProg = `import "std/simd";
+
+@noinline function joins(own work: u8[], n: i32): u8[] {
+  if (work.len() < 80) {
+    return work;
+  }
+JOINS  return simd.with_u8x16(work, 64, simd.splat_u8x16(7u8));
+}
+
+@noinline function nested(own work: u8[], n: i32): u8[] {
+  if (work.len() < 80) {
+    return work;
+  }
+  for i in 0..n {
+    if (i % 2 == 0) {
+      work = work.with(i, 1u8);
+    }
+    for j in 0..n {
+      if (j % 3 == 0) {
+        work = work.with(j, 2u8);
+      }
+    }
+  }
+  return simd.with_u8x16(work, 64, simd.splat_u8x16(7u8));
+}
+
+@noinline function either(own work: u8[], own other: u8[], n: i32): u8[] {
+  if (work.len() < 80) {
+    return work;
+  }
+  if (n > 1) {
+    work = other;
+  }
+  for i in 0..n {
+    work = work.with(i, 1u8);
+  }
+  return simd.with_u8x16(work, 64, simd.splat_u8x16(7u8));
+}
+
+function main(): i32 {
+  let n = args().len();
+  let a = joins(__alloc_u8(80), n);
+  let b = nested(__alloc_u8(80), n + 1);
+  let c = either(__alloc_u8(80), __alloc_u8(70), n);
+  return (a[79] + b[79] + c[c.len() - 1]) as i32;
+}
+`
+
+// The proof of a lane store finds the array of a length test through joins
+// and loops. A join of two arrays with one test keeps the check.
+func TestSelfHostByteLaneLengthGuardThroughJoins(t *testing.T) {
+	var joins strings.Builder
+	for i := range 40 {
+		fmt.Fprintf(&joins, "  if (n > %d) { work = work.with(%d, 1u8); }\n", i, i)
+	}
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(strings.Replace(joinedLengthProg, "JOINS", joins.String(), 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	checks := map[string]string{"x86-64-linux": "cmpq $16, %rdx", "arm64-linux": "cmp x16, #16"}
+	for target, check := range checks {
+		asm, err := os.ReadFile(cli.emit(t, src, target))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for name, want := range map[string]int{"joins": 0, "nested": 0, "either": 1} {
+			body := tailCallBody(t, string(asm), name)
+			if got := strings.Count(body, check); got != want {
+				t.Errorf("%s: %s has %d checks, want %d:\n%s", target, name, got, want, body)
+			}
+		}
+		// With two arguments the store of either is past the end of other.
+		for args, want := range map[int]int{1: 21, 2: 134} {
+			if stderr, code := cli.exitOfFileArgs(t, src, target, nil, make([]string, args-1)); code != want {
+				t.Errorf("%s: %d arguments: exit %d, want %d\n%s", target, args, code, want, stderr)
+			}
+		}
+	}
+}
+
+// An array whose size comes from the array of the last iteration has no
+// known length, and the search for its length must end.
+func TestSelfHostArraySizedByItself(t *testing.T) {
+	const prog = `function main(): i32 {
+  let x: i32[] = __alloc_i32(4);
+  for i in 0..args().len() + 4 {
+    x = __alloc_i32(x.len());
+    x = x.with(2, i);
+  }
+  return x[2] * 10 + x.len();
+}
+`
+	cli := buildSelfHostCLI(t)
+	src := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"x86-64-linux", "arm64-linux"} {
+		if stderr, code := cli.exitOfFileArgs(t, src, target, nil, nil); code != 44 {
+			t.Errorf("%s: exit %d, want 44\n%s", target, code, stderr)
+		}
+	}
+}

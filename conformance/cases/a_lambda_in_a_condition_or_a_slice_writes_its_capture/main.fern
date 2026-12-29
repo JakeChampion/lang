@@ -1,0 +1,64 @@
+function make(a: i32, f: (i32) => i32): i32[] {
+  return [f(a), 2, 3];
+}
+
+struct Held {
+  f: () => i32,
+}
+
+function hold(f: () => i32): Held {
+  return Held { f: f };
+}
+
+function main(): i32 {
+  let n = 0;
+  if (((x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  })(3) > 0) {
+    print(f"if {n}");
+  }
+  if (n > 5) {
+    print("no");
+  } else if (((x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  })(3) > 0) {
+    print(f"else if {n}");
+  }
+  let i = 0;
+  while (i + ((x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  })(2) < 12) {
+    i = i + 3;
+  }
+  print(f"while {i} {n}");
+  for v in make(3, (x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  }) {
+    print(f"for {v} {n}");
+  }
+  if (make(2, (x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  }).len() == 3) {
+    print(f"argument {n}");
+  }
+  let head = make(2, (x: i32): i32 => {
+    n = n + 1;
+    return x + n;
+  })[0:2];
+  print(f"slice {head.len()} {n}");
+  let tail = [4, 5, 6][make(0, (x: i32): i32 => {
+    n = n + 1;
+    return x * n;
+  })[0]:3];
+  print(f"bound {tail.len()} {n}");
+  for held in [hold(() => n)] {
+    n = 70;
+    print(f"held {held.f()}");
+  }
+  return 0;
+}

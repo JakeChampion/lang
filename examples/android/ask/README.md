@@ -227,13 +227,15 @@ time.
 
 After the first reading or the first answer, the worker writes what the
 model read to the file `start.cache` in the
-directory of the model. The file has no turn of a conversation. The next
-start of the app loads it in less than one second and does not read the
-functions again. The file has 0.3 to 0.4 GB.
+directory of the model. The file has only the functions and when to call
+them. The next start of the app loads it in less than one second and does
+not read the functions again. The file has 0.3 to 0.4 GB.
 
-The text has the date, so the model reads it again on a new day. It also
-has the name, the instructions and the facts of the person. A change of
-one of them deletes the file, and the model reads the new text.
+The date, the name, the instructions and the facts of the person are in a
+second message after the functions. Thus a new day or a new fact costs
+the tokens of that message only. The model reads the functions again
+when their list changes. This occurs with the first fact of the person,
+because a model that knows a fact can also change and delete it.
 
 ## The conversation
 
@@ -507,10 +509,10 @@ it does not read small text. It has no functions and no search.
 
 The list of the conversations has a Settings button. The page of the
 settings takes a name and instructions, such as "answer in short
-sentences". The app keeps them in a file, and the model reads them at
-the start of each prompt.
+sentences". The app keeps them in a file, and the model reads them in
+the second message of each prompt.
 
-The same part of the prompt has the local date with the day of the week,
+The same message has the local date with the day of the week,
 the time zone, and the language of the phone. The page makes it again for
 each question.
 
@@ -637,9 +639,8 @@ tells the person.
 
 ## The functions of the model
 
-The first message of each prompt tells the model the local date and when
-to call each function. The prompt also has the description of the
-eleven functions:
+The first message of each prompt tells the model when to call each
+function. It also has the description of the eleven functions:
 
 | Function | Parameter | Result |
 | --- | --- | --- |

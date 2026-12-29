@@ -13,8 +13,9 @@ import (
 // compiled program does: option 0 is not a prctl option, so Linux answers
 // -EINVAL and the other hosts answer -ENOSYS.
 func TestSelfHostInterpPrctlQuery(t *testing.T) {
-	const src = `function main(): void {
-  print(prctl_query(0));
+	const src = `import "std/system";
+function main(): void {
+  print(system.process_control(0));
 }
 `
 	want := "-22\n"

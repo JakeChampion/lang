@@ -5142,6 +5142,16 @@ function emit_runtime_memcpy(s: asmcore.EmitState): asmcore.EmitState {
   return s.write("    ret\n");
 }
 
+// __fern_memset: %rcx bytes at %rdi become the low byte of %rax, for 96
+// bytes or more. The loop stores at addresses that 32 divides. The first
+// store and the last two stores can write a byte two times.
+function emit_runtime_memset(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_memset:\n    vmovq %rax, %xmm0\n    vpbroadcastb %xmm0, %ymm0\n    leaq -64(%rdi,%rcx), %r8\n");
+  s = s.write("    vmovdqu %ymm0, (%rdi)\n    addq $32, %rdi\n    andq $-32, %rdi\n");
+  s = s.write(".Lmst_bulk:\n    vmovdqu %ymm0, (%rdi)\n    vmovdqu %ymm0, 32(%rdi)\n    addq $64, %rdi\n    cmpq %r8, %rdi\n    jb .Lmst_bulk\n");
+  return s.write("    vmovdqu %ymm0, (%r8)\n    vmovdqu %ymm0, 32(%r8)\n    vzeroupper\n    ret\n");
+}
+
 function ssa_trap(s: asmcore.EmitState, trap: string): string {
   return trap + s.ssa_trap_suffix;
 }
@@ -6486,6 +6496,9 @@ function emit_ir_runtime_part_7(s: asmcore.EmitState): asmcore.EmitState {
   }
   if (s.has_need("memcpy")) {
     s = emit_runtime_memcpy(s);
+  }
+  if (s.has_need("memset")) {
+    s = emit_runtime_memset(s);
   }
   return s;
 }
@@ -11901,12 +11914,18 @@ function ir_memcpy_asm(s: asmcore.EmitState): string {
   return check + "    call __fern_memcpy\n";
 }
 
-function ir_memset_asm(s: asmcore.EmitState): string {
-  let check = "";
+// The fill of %rcx bytes at %rdi with the low byte of %rax. `rep stosb` is
+// the fastest fill of less than 96 bytes and of 4096 bytes or more. Its
+// start costs more than the stores of __fern_memset between them.
+function emit_x64_op_memset(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
+  let tag = asmcore.fresh_label(s);
+  s = flat_in(f, ["%rdi", "%rax", "%rcx"], tag.state);
   if (san_redzone_on(s)) {
-    check = "    pushq %rax\n    movq %rdi, %rax\n    movq %rcx, %r10\n    call __fern_san_wr_n\n    popq %rax\n";
+    s = s.write("    pushq %rax\n    movq %rdi, %rax\n    movq %rcx, %r10\n    call __fern_san_wr_n\n    popq %rax\n");
   }
-  return check + "    cld\n    rep stosb\n";
+  s = s.write("    leaq -96(%rcx), %r8\n    cmpq $4000, %r8\n    jae " + tag.name + "msr\n    call __fern_memset\n    jmp " + tag.name + "msd\n");
+  s = s.write(tag.name + "msr:\n    cld\n    rep stosb\n" + tag.name + "msd:\n");
+  return flat_const(f, 0i64, s).need("memset");
 }
 
 function ssa_dyn_dispatch(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
@@ -14815,7 +14834,7 @@ function emit_flat_op(o: ir.Op, f: Flat, s: asmcore.EmitState): asmcore.EmitStat
   if (o.kind_tag == ir.K_MEMCPY) {
     s = flat_const(f, 0i64, flat_in(f, ["%rdi", "%rsi", "%rdx"], s).write(ir_memcpy_asm(s))).need("memcpy");
   } else if (o.kind_tag == ir.K_MEMSET) {
-    s = flat_const(f, 0i64, flat_in(f, ["%rdi", "%rax", "%rcx"], s).write(ir_memset_asm(s)));
+    s = emit_x64_op_memset(f, s);
   } else if (o.kind_tag == ir.K_FREE) {
     s = flat_in(f, ["%rdi", "%rsi"], s);
     let owned = s.leak_check && s.rt_owned_allocs;

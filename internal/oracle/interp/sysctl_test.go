@@ -6,8 +6,9 @@ import (
 )
 
 func TestSysctlTakesItsMib(t *testing.T) {
-	src := `function main(): i32 {
-    match (sysctl([1, 1])) {
+	src := `import "std/system";
+function main(): i32 {
+    match (system.kernel_variable([1, 1])) {
         Ok(b) => { if (b.len() > 0) { return 10; } return 11; },
         Err(e) => {
             match (e) {

@@ -13,7 +13,10 @@ function __fern_arr_move(own a: i32[], at: i32, from: i32, n: i32, shift: i32): 
   if (at as u32 > a.len() as u32 || n > a.len() - at) {
     __fern_oob_abort();
   }
-  let out = __fern_arr_sole(a, shift);
+  let out = a;
+  if (!__FERN_RUNTIME_REUSE || __load_i32(__raw_arr_ptr(out) - 8) != 1) {
+    out = __fern_arr_sole(out, shift);
+  }
   let base = __raw_arr_ptr(out) + 8;
   let d = if (at > from) { at - from } else { from - at };
   if (d == 0) {

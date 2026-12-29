@@ -1203,69 +1203,41 @@ function recursive(t: typeinfo.Type, f: ssasem.Func): boolean {
   if (named(t) == "") {
     return false;
   }
-  return fields_reach(t, t, f, Visited { records: [], enums: [] }).found;
-}
-
-struct Visited { records: i32[], enums: i32[] }
-
-struct Reach { found: boolean, seen: Visited }
-
-function fields_reach(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, own seen: Visited): Reach {
-  if (typeinfo.has_fields(t)) {
-    let at = semrecords.find(f.records, t);
-    if (at < 0 || holds(seen.records, at)) {
-      return Reach { found: false, seen: seen };
+  let records = __alloc_bool(f.records.list.len());
+  let enums = __alloc_bool(f.enums.len());
+  let work = held_types(t, f, []);
+  let next = 0;
+  while (next < work.len()) {
+    let held = work[next];
+    next += 1;
+    if (semtypes.equal(held, t) || typeinfo.is_dyn(held)) {
+      return true;
     }
-    seen = Visited { ...seen, records: seen.records.append(at) };
-    for field in f.records.list[at].fields {
-      let got = type_reaches(field.ty, target, f, seen);
-      if (got.found) {
-        return got;
+    if let typeinfo.TypeFunc(_) = held {
+      return true;
+    }
+    let record = semrecords.find(f.records, held);
+    if (record >= 0) {
+      if (records[record]) {
+        continue;
       }
-      seen = got.seen;
+      records = records.with(record, true);
     }
-  }
-  if let typeinfo.TypeUnion(_) = t {
-    let at = semrecords.find_enum(f.enums, t);
-    if (at < 0 || holds(seen.enums, at)) {
-      return Reach { found: false, seen: seen };
-    }
-    seen = Visited { ...seen, enums: seen.enums.append(at) };
-    for v in f.enums[at].variants {
-      for i in 0..v.fields.len() {
-        if (in_chain_loop(v, i, t, f)) {
-          continue;
-        }
-        let got = type_reaches(v.fields[i].ty, target, f, seen);
-        if (got.found) {
-          return got;
-        }
-        seen = got.seen;
+    let sum = semrecords.find_enum(f.enums, held);
+    if (sum >= 0) {
+      if (enums[sum]) {
+        continue;
       }
+      enums = enums.with(sum, true);
     }
+    work = held_types(held, f, work);
   }
-  return Reach { found: false, seen: seen };
+  return false;
 }
 
-// Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
-// the next node, or a child that waits on the stack of the loop.
-function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssasem.Func): boolean {
-  if (!semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f)) {
-    return false;
-  }
-  return i == self_tail_field(v, t) || holds(waiting_fields(v, t), i);
-}
-
-function type_reaches(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, own seen: Visited): Reach {
-  if (!ssasem.counted(f, t)) {
-    return Reach { found: false, seen: seen };
-  }
-  if (semtypes.equal(t, target) || typeinfo.is_dyn(t)) {
-    return Reach { found: true, seen: seen };
-  }
-  if let typeinfo.TypeFunc(_) = t {
-    return Reach { found: true, seen: seen };
-  }
+// `out` and the counted types that a value of `t` holds itself. A child that
+// the loop of the chain drop of `t` takes is not one of them.
+function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]): typeinfo.Type[] {
   let parts: typeinfo.Type[] = [];
   if let typeinfo.TypeArray(a) = t {
     parts = [a.elem];
@@ -1278,18 +1250,37 @@ function type_reaches(t: typeinfo.Type, target: typeinfo.Type, f: ssasem.Func, o
   }
   if (typeinfo.is_cell(t)) {
     parts = [typeinfo.cell_elem(t)];
+  } else {
+    let record = semrecords.find(f.records, t);
+    if (record >= 0) {
+      parts = f.records.list[record].fields.map((field: semrecords.Field): typeinfo.Type => field.ty);
+    }
+  }
+  let sum = semrecords.find_enum(f.enums, t);
+  if (sum >= 0) {
+    for v in f.enums[sum].variants {
+      for i in 0..v.fields.len() {
+        if (!in_chain_loop(v, i, t, f)) {
+          parts = parts.append(v.fields[i].ty);
+        }
+      }
+    }
   }
   for part in parts {
-    let got = type_reaches(part, target, f, seen);
-    if (got.found) {
-      return got;
+    if (ssasem.counted(f, part)) {
+      out = out.append(part);
     }
-    seen = got.seen;
   }
-  if (parts.len() > 0) {
-    return Reach { found: false, seen: seen };
+  return out;
+}
+
+// Whether the loop of the chain drop of `t` takes field `i` of variant `v`:
+// the next node, or a child that waits on the stack of the loop.
+function in_chain_loop(v: semrecords.Variant, i: i32, t: typeinfo.Type, f: ssasem.Func): boolean {
+  if (!semtypes.equal(v.fields[i].ty, t) || ssasem.niche_option(f, t) || !self_tail_enum(t, f)) {
+    return false;
   }
-  return fields_reach(t, target, f, seen);
+  return i == self_tail_field(v, t) || holds(waiting_fields(v, t), i);
 }
 
 function drop_state_word(own r: irtables.LowerState, word: i32): irtables.LowerState {
@@ -5195,7 +5186,7 @@ function scalar(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): irt
     return float_scalar(r, f, ins);
   }
   if let typeinfo.TypeLanes(l) = f.values[ins.args[0]] {
-    if (l.kind != typeinfo.LANE_FLOAT) {
+    if (l.kind != typeinfo.FloatLane) {
       return emit(r, ir.op_lane(irtables.lane_int_operator(ins.kind_tag == ssa.UNARY, ins.op), l.width));
     }
     return emit(r, ir.op_lane(irtables.lane_operator(ins.kind_tag, ins.op), l.width));
@@ -8903,7 +8894,7 @@ function lane_f32_argument(f: ssasem.Func, defs: ssa.SInst[], value: i32): i32 {
 // for a value with no known limit.
 function lane_limit(defs: ssa.SInst[], v: i32, full: i64, depth: i32): i64 {
   let d = defs[v];
-  if (depth == 0 || d.kind_tag != ssasem.call() || typeinfo.lane_builtin_kind(d.str) != typeinfo.LANE_UNSIGNED) {
+  if (depth == 0 || d.kind_tag != ssasem.call() || typeinfo.lane_builtin_kind(d.str) != typeinfo.UnsignedLane) {
     return full;
   }
   let w = typeinfo.lane_builtin_width(d.str);
@@ -8985,7 +8976,7 @@ function low_word(x: i64): i32 {
 // A builtin of an integer lane type. Its arguments are on the stack.
 function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst, verb: string): irtables.LowerState {
   let w = typeinfo.lane_builtin_width(ins.str);
-  let signed = typeinfo.lane_builtin_kind(ins.str) == typeinfo.LANE_SIGNED;
+  let signed = typeinfo.lane_builtin_kind(ins.str) == typeinfo.SignedLane;
   if (verb == "lane") {
     r = emit(r, ir.op_drop());
     return emit(r, ir.op_lane_at(if (signed) { "viextracts" } else { "viextractu" }, w, defs[ins.args[1]].imm));
@@ -9034,7 +9025,7 @@ function integer_lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa
 function lane_site(own r: irtables.LowerState, f: ssasem.Func, defs: ssa.SInst[], ins: ssa.SInst): irtables.LowerState {
   let w = typeinfo.lane_builtin_width(ins.str);
   let verb = typeinfo.lane_builtin_verb(ins.str);
-  if (typeinfo.lane_builtin_kind(ins.str) != typeinfo.LANE_FLOAT) {
+  if (typeinfo.lane_builtin_kind(ins.str) != typeinfo.FloatLane) {
     return integer_lane_site(r, f, defs, ins, verb);
   }
   if (verb == "load_f32_ptr") {

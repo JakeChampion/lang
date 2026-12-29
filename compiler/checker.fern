@@ -2512,6 +2512,8 @@ const Q_HELD_OPEN_CALL: i32 = 4;
 
 const Q_LARGE: i32 = 5;
 
+const Q_VALUE: i32 = 6;
+
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
@@ -2847,6 +2849,17 @@ function (ut: UnionTable) seen_from(fd: ast.FuncDecl): UnionTable {
   return UnionTable { ...ut, from_import: fd.module.len() > 0 };
 }
 
+function (ut: UnionTable) names_variant(name: string): boolean {
+  let e = ut.head[util.hash_bucket(name, 4093)];
+  while (e >= 0) {
+    if (ut.vnames[e] == name) {
+      return true;
+    }
+    e = ut.next[e];
+  }
+  return false;
+}
+
 function (ut: UnionTable) variant_chain_head(name: string): i32 {
   if (ut.from_import) {
     return ut.lib_head[util.hash_bucket(name, 4093)];
@@ -2861,8 +2874,6 @@ function (ut: UnionTable) variant_chain_next(e: i32): i32 {
   return ut.next[e];
 }
 
-// names indexes the full method names, simple the names without their receiver.
-// bases holds the base of each receiver spelling.
 // The impls of a module, with an index by the base of the receiver.
 pub struct ImplTable { list: parser.ImplInfo[], by_recv: util.NameIndex }
 
@@ -2874,11 +2885,17 @@ function impl_table(impls: parser.ImplInfo[]): ImplTable {
   return ImplTable { list: impls, by_recv: util.name_index(bases) };
 }
 
+// names indexes the full method names, simple the names without their receiver.
+// bases holds the base of each receiver spelling.
+// takers indexes the taker_key of each receiver spelling and of its base, and
+// taker_of holds the place of the method of each key.
 pub struct MethodTable {
   methods: MethodSig[],
   names: util.NameIndex,
   simple: util.NameIndex,
   bases: string[],
+  takers: util.NameIndex,
+  taker_of: i32[],
 }
 
 function method_table(methods: MethodSig[]): MethodTable {
@@ -2890,7 +2907,27 @@ function method_table(methods: MethodSig[]): MethodTable {
     simple = simple.append(last_name_segment(m.name));
     bases = bases.append(method_base(m.receiver_type));
   }
-  return MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases };
+  let takers: string[] = [];
+  let taker_of: i32[] = [];
+  for k in 0..methods.len() {
+    takers = takers.append(taker_key(simple[k], methods[k].receiver_type));
+    taker_of = taker_of.append(k);
+    if (bases[k] != methods[k].receiver_type) {
+      takers = takers.append(taker_key(simple[k], bases[k]));
+      taker_of = taker_of.append(k);
+    }
+  }
+  return MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases, takers: util.name_index(takers), taker_of: taker_of };
+}
+
+function taker_key(simple: string, receiver: string): string {
+  return simple + " " + receiver;
+}
+
+// The places, in order, of the methods with the last name segment `simple`
+// whose receiver spelling, or its base, is `receiver`.
+function (t: MethodTable) taking(simple: string, receiver: string): i32[] {
+  return t.takers.entries(taker_key(simple, receiver)).map((k: i32): i32 => t.taker_of[k]);
 }
 
 function method_base(receiver: string): string {
@@ -2903,13 +2940,11 @@ function method_base(receiver: string): string {
 
 function (s: Scope) trait_providers(name: string, recv_type: string): MethodSig[] {
   let out: MethodSig[] = [];
-  let i = s.methods.simple.chain(name);
-  while (i >= 0) {
+  for i in s.methods.taking(name, recv_type) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() > 0 && last_name_segment(m.name) == name && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+    if (m.impl_trait.len() > 0) {
       out = out.append(m);
     }
-    i = s.methods.simple.next[i];
   }
   return out;
 }
@@ -4444,8 +4479,7 @@ function (s: Scope) receiver_accepted(method: MethodSig, obj: ast.Expr, recv: ty
 // on the struct or enum `ns` takes `recv`. None when one takes it, or none exists.
 function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, field: string, ns: string): Option[string] {
   let declared: Option[string] = None;
-  let i = s.methods.names.chain(field);
-  while (i >= 0) {
+  for i in s.methods.taking(last_name_segment(field), ns) {
     let method = s.methods.methods[i];
     if (method.name == field && s.methods.bases[i] == ns && s.method_visible(method)) {
       // A receiver spelled without type arguments takes each instance.
@@ -4456,7 +4490,6 @@ function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
         declared = Some(method.receiver_type);
       }
     }
-    i = s.methods.names.next[i];
   }
   return declared;
 }
@@ -5085,6 +5118,15 @@ function (s: Scope) names_variant_of(type_name: string, owner: string): boolean 
   return match (find_struct_sig(s.structs, type_name)) { Some(sig) => sig.enum_owner.len() > 0, None => true };
 }
 
+// The places, in order, of the methods with the last name segment `simple`
+// that `recv_type` receives. A variant also receives the methods of its enum.
+function (s: Scope) received(simple: string, recv_type: string): i32[] {
+  if (!s.unions.names_variant(recv_type)) {
+    return s.methods.taking(simple, recv_type);
+  }
+  return s.methods.simple.entries(simple).filter((i: i32): boolean => s.receives(i, recv_type));
+}
+
 function (s: Scope) lookup_method(name: string, recv_type: string): Option[MethodSig] {
   if (name == "iter" && recv_type == "Map") {
     if let Some(provider) = s.lookup_method("__iterator", recv_type) {
@@ -5095,16 +5137,10 @@ function (s: Scope) lookup_method(name: string, recv_type: string): Option[Metho
   if (near.len() > 0) {
     return Some(near[0]);
   }
-  let i = s.methods.names.chain(name);
-  while (i >= 0) {
-    if (s.methods.methods[i].name != name) {
-      i = s.methods.names.next[i];
-      continue;
-    }
-    if (s.receives(i, recv_type)) {
+  for i in s.received(last_name_segment(name), recv_type) {
+    if (s.methods.methods[i].name == name) {
       return Some(s.methods.methods[i]);
     }
-    i = s.methods.names.next[i];
   }
   let at = s.trait_spelled_method(name, recv_type);
   if (at >= 0) {
@@ -5124,13 +5160,12 @@ function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32
     return none;
   }
   let cands: MethodSig[] = [];
-  let i = s.methods.simple.chain(field);
-  while (i >= 0) {
+  let named = if (view >= 0) { s.methods.simple.entries(field) } else { s.received(field, recv_type) };
+  for i in named {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() == 0 && last_segment_is(m.name, field) && s.inherent_receives(i, recv_type, view)) {
+    if (m.impl_trait.len() == 0 && (view < 0 || array_receiver_matches(m.receiver_type, view == 1))) {
       cands = cands.append(m);
     }
-    i = s.methods.simple.next[i];
   }
   if (cands.len() < 2) {
     return none;
@@ -5169,13 +5204,6 @@ function (s: Scope) resolved_member(member: string, recv: typeinfo.Type): string
     return near[0].name;
   }
   return member;
-}
-
-function (s: Scope) inherent_receives(i: i32, recv_type: string, view: i32): boolean {
-  if (view >= 0) {
-    return array_receiver_matches(s.methods.methods[i].receiver_type, view == 1);
-  }
-  return s.receives(i, recv_type);
 }
 
 function sig_declared_after(a: MethodSig, b: MethodSig): boolean {
@@ -5220,34 +5248,19 @@ function (s: Scope) trait_spelled_method(name: string, recv_type: string): i32 {
   }
   let tname = last_name_segment(slice_unchecked(name, 0, dot).to_owned());
   let simple = slice_unchecked(name, dot + 1, name.len()).to_owned();
-  let i = s.methods.simple.chain(simple);
-  while (i >= 0) {
-    let m = s.methods.methods[i];
-    if (last_name_segment(m.impl_trait) == tname && last_name_segment(m.name) == simple && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+  for i in s.methods.taking(simple, recv_type) {
+    if (last_name_segment(s.methods.methods[i].impl_trait) == tname) {
       return i;
     }
-    i = s.methods.simple.next[i];
   }
   return -1;
 }
 
 function (s: Scope) has_method(name: string, recv_type: string): boolean {
-  let i = s.methods.names.chain(name);
-  while (i >= 0) {
-    if (s.methods.methods[i].name != name) {
-      i = s.methods.names.next[i];
-      continue;
-    }
-    if (s.methods.methods[i].receiver_type == recv_type) {
+  for i in s.received(last_name_segment(name), recv_type) {
+    if (s.methods.methods[i].name == name) {
       return true;
     }
-    if (s.methods.bases[i] == recv_type) {
-      return true;
-    }
-    if (s.names_variant_of(recv_type, s.methods.methods[i].receiver_type)) {
-      return true;
-    }
-    i = s.methods.names.next[i];
   }
   return s.trait_spelled_method(name, recv_type) >= 0;
 }
@@ -9557,6 +9570,51 @@ function array_too_large_diags(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out
   return too_large_diags(t, a.elements, a.line, a.col, s, out);
 }
 
+// nests is true when e is not a leaf: it is or it holds a call, a literal
+// with parts, an index expression or a slice.
+function nests(e: ast.Expr): boolean {
+  return match (e) {
+    ast.ExprBinary(b) => nests(b.left) || nests(b.right),
+    ast.ExprUnary(u) => nests(u.operand),
+    ast.ExprFieldAccess(fa) => nests(fa.obj),
+    ast.ExprCall(_) | ast.ExprArray(_) | ast.ExprIndex(_) | ast.ExprSlice(_) | ast.ExprStructLit(_) | ast.ExprTuple(_) => true,
+    ast.ExprNumber(_) | ast.ExprBool(_) | ast.ExprString(_) | ast.ExprIdent(_) | ast.ExprBytes(_) | ast.ExprZero(_) => false,
+    ast.ExprLambda(_) | ast.ExprMapLit(_) | ast.ExprFString(_) | ast.ExprUnknown(_) => false,
+  };
+}
+
+// nest_type is the type of e, which it keeps in the memo when e nests. The
+// check of each level of nested literals asks for the types of its parts more
+// than one time, so without the memo the time is exponential in the depth.
+// The memo holds e as the callee of a call.
+function nest_type(e: ast.Expr, line: i32, col: i32, s: Scope): typeinfo.Type {
+  if (!nests(e)) {
+    return check_expr(e, s);
+  }
+  let key = ast.ExprCall { callee: e, args: [], line: line, col: col, type_args: [], ty: "" };
+  let none = t_unknown("no destination");
+  let (known, kept, _, _) = memo_read(s, Q_VALUE, key, none);
+  if (known) {
+    return kept;
+  }
+  let t = nest_type_once(e, s);
+  memo_keep(s, Q_VALUE, key, none, t, false, false);
+  return t;
+}
+
+function nest_type_once(e: ast.Expr, s: Scope): typeinfo.Type {
+  if let ast.ExprArray(a) = e {
+    return bounded_type(check_array_expr(a, s));
+  }
+  if let ast.ExprIndex(x) = e {
+    return check_index_expr(x, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return struct_lit_type(sl, t_unknown("no destination"), s);
+  }
+  return check_expr(e, s);
+}
+
 function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
   match (e) {
     ast.ExprNumber(n) => {
@@ -9592,18 +9650,27 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return whole_open_call(bounded_type(t_tuple(elems)));
     },
     ast.ExprArray(a) => {
+      if (a.elements.any(nests)) {
+        return nest_type(e, a.line, a.col, s);
+      }
       return bounded_type(check_array_expr(a, s));
     },
     ast.ExprBytes(_) => {
       return t_array(typeinfo.t_u8());
     },
     ast.ExprIndex(x) => {
+      if (nests(x.array) || nests(x.index)) {
+        return nest_type(e, x.line, x.col, s);
+      }
       return check_index_expr(x, s);
     },
     ast.ExprSlice(sl) => {
       return check_slice_expr(sl, s);
     },
     ast.ExprStructLit(sl) => {
+      if (sl.field_values.any(nests)) {
+        return nest_type(e, sl.line, sl.col, s);
+      }
       return struct_lit_type(sl, t_unknown("no destination"), s);
     },
     ast.ExprFieldAccess(fa) => {
@@ -13217,52 +13284,6 @@ function slc_call_name_at(e: ast.Expr, own acc: string[]): string[] {
   return acc;
 }
 
-function slc_callees(calls: util.NameIndex, names: util.NameIndex): i32[] {
-  let out: i32[] = [];
-  for name in calls.names {
-    out = out.concat(names.entries(name));
-  }
-  return out;
-}
-
-// slc_callee_order puts each function after the functions its call names reach, except in a cycle.
-function slc_callee_order(calls: util.NameIndex[], names: util.NameIndex): i32[] {
-  let edges: i32[][] = [];
-  for c in calls {
-    edges = edges.append(slc_callees(c, names));
-  }
-  let order: i32[] = [];
-  let seen = __alloc_bool(calls.len());
-  let stack = __alloc_i32(calls.len());
-  let next = __alloc_i32(calls.len());
-  for r in 0..calls.len() {
-    if (!seen[r]) {
-      seen = seen.with(r, true);
-      stack = stack.with(0, r);
-      next = next.with(0, 0);
-      let depth = 1;
-      while (depth > 0) {
-        let v = stack[depth - 1];
-        let e = next[depth - 1];
-        if (e < edges[v].len()) {
-          next = next.with(depth - 1, e + 1);
-          let w = edges[v][e];
-          if (!seen[w]) {
-            seen = seen.with(w, true);
-            stack = stack.with(depth, w);
-            next = next.with(depth, 0);
-            depth += 1;
-          }
-        } else {
-          order = order.append(v);
-          depth -= 1;
-        }
-      }
-    }
-  }
-  return order;
-}
-
 // slc_stale says a callee name changed its summary after the walk at stamp `walked`.
 function slc_stale(calls: util.NameIndex, names: util.NameIndex, changed: i32[], walked: i32): boolean {
   for name in calls.names {
@@ -14970,6 +14991,21 @@ function stdlib_only_wrapper(name: string): string {
   }
   if (name == "proc_new_session") {
     return "pty.new_session from \"std/pty\"";
+  }
+  if (name == "hostname") {
+    return "system.host_name from \"std/system\"";
+  }
+  if (name == "uname_field") {
+    return "system.uname from \"std/system\"";
+  }
+  if (name == "cpu_count") {
+    return "system.cpus from \"std/system\"";
+  }
+  if (name == "prctl_query") {
+    return "system.process_control from \"std/system\"";
+  }
+  if (name == "sysctl") {
+    return "system.kernel_variable from \"std/system\"";
   }
   return "";
 }
@@ -21637,7 +21673,7 @@ function operand_diags_typed(e: ast.Expr, s: Scope): (util.Diag[], typeinfo.Type
 // True for a lane type whose elements are integers.
 function integer_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT;
+    return l.kind != typeinfo.FloatLane;
   }
   return false;
 }
@@ -21645,7 +21681,7 @@ function integer_lanes(t: typeinfo.Type): boolean {
 // Integer lanes of 8 and of 64 bits have no multiply.
 function unmultiplied_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT && (l.width == 8 || l.width == 64);
+    return l.kind != typeinfo.FloatLane && (l.width == 8 || l.width == 64);
   }
   return false;
 }
@@ -21659,7 +21695,7 @@ function lanes_bits(t: typeinfo.Type): i32 {
 
 function unsigned_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind == typeinfo.LANE_UNSIGNED;
+    return l.kind == typeinfo.UnsignedLane;
   }
   return false;
 }
@@ -24159,7 +24195,7 @@ function lit_read_root(e: ast.Expr): boolean {
 // is an index of an array literal or a field of a tuple or struct literal.
 function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, ast.Expr, typeinfo.Type) {
   if let ast.ExprIndex(ix) = e {
-    if (lit_read_root(ix.array) && is_integer(check_expr(ix.index, s))) {
+    if (lit_read_root(ix.array) && is_integer(nest_type(ix.index, ix.line, ix.col, s))) {
       return (true, ix.array, t_array(want));
     }
   }
@@ -27298,15 +27334,6 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
 }
 
 // Whether `field`, which holds no ".", is the segment of `name` after its last ".".
-function last_segment_is(name: string, field: string): boolean {
-  let n = name.len();
-  let k = field.len();
-  if (n == k) {
-    return name == field;
-  }
-  return n > k && name[n - k - 1] == b'.' && name.ends_with(field);
-}
-
 function last_name_segment(name: string): string {
   if let Some(dot) = name.last_index_of(".") {
     return slice_unchecked(name, dot + 1, name.len()).to_owned();
@@ -31028,7 +31055,8 @@ struct LuFn { interp: boolean, checked_params: string[], ret_own: boolean, facts
 // the place of the let of each.
 // `seen` has each name that a statement of `stmts` mentions, in the order of
 // the statements, and `seen_at` has the statement of each. `leave_from[j]` is
-// the first statement at or after `j` that can leave the block.
+// the first statement at or after `j` that can leave the block. Both leave out
+// statement 0, because each query is about the statements after `idx`.
 struct LuFrame { stmts: ast.Stmt[], idx: i32, head: ast.Stmt, is_loop: boolean, label: string, lets: util.NameIndex, let_at: i32[], seen: util.NameIndex, seen_at: i32[], leave_from: i32[] }
 
 // A binding ends at scope. It is new on each iteration of the loops that
@@ -33466,22 +33494,16 @@ function lu_named_methods(lenders: OwnLenders, name: string): OwnLend[] {
 
 // The declared methods that a call of `field` can reach.
 function lu_methods_of(lenders: OwnLenders, field: ast.ExprFieldAccess): OwnLend[] {
-  let named = lu_named_methods(lenders, field.field);
-  if (named.len() == 0) {
-    return named;
-  }
   let receiver = ast.receiver_tag(field.obj);
   if (receiver.len() == 0) {
-    return named;
+    return lu_named_methods(lenders, field.field);
   }
-  let ns = ow_receiver_ns(receiver);
-  let out: OwnLend[] = [];
-  for method in named {
-    if (method.receiver == ns) {
-      out = out.append(method);
-    }
-  }
-  return out;
+  return lu_methods_on(lenders, field.field, ow_receiver_ns(receiver));
+}
+
+// The methods `name` that are declared on the receiver namespace `ns`.
+function lu_methods_on(lenders: OwnLenders, name: string, ns: string): OwnLend[] {
+  return lenders.method_keys.entries(taker_key(name, ns)).map((i: i32): OwnLend => lenders.methods[i]);
 }
 
 function lu_call_site_borrows(fx: LuFn, c: ast.ExprCall): boolean {
@@ -35610,6 +35632,10 @@ function lu_frame(stmts: ast.Stmt[], head: ast.Stmt, is_loop: boolean, label: st
     names = lu_var_names(stmts[j], names);
     while (at.len() < names.len()) {
       at = at.append(j);
+    }
+    // The first statement of an `else` can be the full rest of a chain.
+    if (j == 0) {
+      continue;
     }
     seen = lu_all_names(stmts[j], seen);
     while (seen_at.len() < seen.len()) {
@@ -41725,7 +41751,7 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // no `holds` has no body to read.
 struct OwnLend { name: string, receiver: string, lend: boolean[], holds: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
 
-struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, method_keys: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
 
 // The row `row`, or the part row `part_at` when it stands for row `part_of`.
 function ow_row(lenders: OwnLenders, row: i32): OwnLend {
@@ -41825,7 +41851,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       }
     }
   }
-  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
+  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), method_keys: util.name_index(methods.map((m: OwnLend): string => taker_key(m.name, m.receiver))), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
 }
 
 function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs): boolean {
@@ -42564,11 +42590,7 @@ function ow_reached_methods(lenders: BorrowContext, callee: ast.Expr): OwnLend[]
   let name = ow_ident_name(fa.obj);
   for param in lenders.typed {
     if (param.name == name) {
-      for method in lu_named_methods(lenders.lenders, fa.field) {
-        if (method.receiver == ow_receiver_ns(param.type_name)) {
-          out = out.append(method);
-        }
-      }
+      out = out.concat(lu_methods_on(lenders.lenders, fa.field, ow_receiver_ns(param.type_name)));
     }
   }
   return out;
@@ -48294,7 +48316,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let slc_names = util.name_index(slc_fn_names);
   let slc_changed_at = util.minus_ones(mod.funcs.len());
   let slc_walked = util.minus_ones(mod.funcs.len());
-  let slc_order = slc_callee_order(slc_calls, slc_names);
+  let slc_order = util.callee_order(slc_calls.map((c: util.NameIndex): string[] => c.names), slc_names);
   let slc_clock = 0;
   let slc_again = true;
   while (slc_again) {
@@ -54860,9 +54882,12 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     return (false, ids);
   };
   let tp = sig.ret_type_name;
-  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s) || !lit_bound_typevar(sig, c, tp, s)) {
+  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s)) {
     return (false, ids);
   }
+  let Some(groups) = lit_bound_groups(sig, c, tp, s) else {
+    return (false, ids);
+  };
   let out = ids;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_open_call_arg(c.args[k], s)) {
@@ -54877,7 +54902,7 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     } else if (lit_func_param(sig, k, tp)) {
       out = out.append(lit_func_group(c.args[k], s));
     } else {
-      let g = lit_part_group(sig, k, tp, c.args[k], s);
+      let g = groups[k];
       if (g.len() == 0 && lit_part_call(sig, k, tp, c.args[k], s)) {
         return (false, ids);
       }
@@ -58138,16 +58163,26 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
   return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
 }
 
+// lit_bound_typevar is true when literal arguments of c bind tp, and no other
+// argument does.
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): boolean {
+  return lit_bound_groups(sig, c, tp, s).is_some();
+}
+
+// lit_bound_groups gives the lit_part_group of each argument of c when
+// lit_bound_typevar holds.
+function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): Option[i32[][]] {
   let (wn, _) = written_type_bindings(sig, c, s);
   if (util.has_str(wn, tp)) {
-    return false;
+    return None;
   }
   let found = false;
+  let groups: i32[][] = [];
   for k in 0..sig.param_type_names.len() {
     if (k >= c.args.len()) {
       break;
     }
+    groups = groups.append([]);
     // An empty array in a part binds nothing, so tp stays open for any type.
     if (empty_array_literal(c.args[k]) && sig.param_type_names[k] != tp) {
       continue;
@@ -58157,20 +58192,28 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
         continue;
       }
       if (!lit_open_arg(c.args[k], s)) {
-        return false;
+        return None;
       }
       found = true;
     } else if (lit_func_param(sig, k, tp) && lit_func_group(c.args[k], s) >= 0) {
       found = true;
-    } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
-      found = true;
-    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
-      // A part that pins no type, such as `None`, or an array whose elements
-      // do not join, leaves tp open for any type.
-      return false;
+    } else {
+      let (whole, ids) = lit_part_walk(sig, k, tp, c.args[k], s);
+      if (whole) {
+        groups = groups.with(k, ids);
+      }
+      if (whole && ids.len() > 0 || lit_walked_literal(sig, k, tp, c.args[k], whole, ids, s) || lit_part_call(sig, k, tp, c.args[k], s)) {
+        found = true;
+        continue;
+      }
+      if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
+        // A part that pins no type, such as `None`, or an array whose elements
+        // do not join, leaves tp open for any type.
+        return None;
+      }
     }
   }
-  return found;
+  return if (found) { Some(groups) } else { None };
 }
 
 // lit_part_call is true when argument e of parameter k of sig is an open
@@ -58374,15 +58417,17 @@ function lit_part_typevar(sig: FuncSig, tp: string, s: Scope): boolean {
 // `(T, i32)`. It is empty when such a part is not a literal tree, or when no
 // part reads a literal local.
 function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): i32[] {
-  let none: i32[] = [];
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return if (whole) { ids } else { [] };
+}
+
+// lit_part_walk is lit_part_ids for the argument e of parameter k of sig. It
+// is false when the parameter is tp itself.
+function lit_part_walk(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): (boolean, i32[]) {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp) {
-    return none;
+    return (false, []);
   }
-  let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
-  if (!ok) {
-    return none;
-  }
-  return ids;
+  return lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
 }
 
 // lit_part_literal is true when argument e of parameter k of sig is a tuple,
@@ -58390,6 +58435,12 @@ function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope)
 // literals only, such as the `(2, 3)` of `first((2, 3))`. It is false when
 // no part binds tp, such as the `Ok(2)` of a parameter `Result[T, U]` for U.
 function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return lit_walked_literal(sig, k, tp, e, whole, ids, s);
+}
+
+// lit_walked_literal is lit_part_literal when lit_part_walk gave whole and ids.
+function lit_walked_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, whole: boolean, ids: i32[], s: Scope): boolean {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
     return false;
   }
@@ -58402,11 +58453,11 @@ function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scop
     return false;
   }
   if (parts.len() == 0) {
-    parts = [e];
+    return whole && lit_not_wide(ids).len() == 0;
   }
   for part in parts {
-    let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
-    if (!ok || lit_not_wide(ids).len() > 0) {
+    let (ok, part_ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
+    if (!ok || lit_not_wide(part_ids).len() > 0) {
       return false;
     }
   }

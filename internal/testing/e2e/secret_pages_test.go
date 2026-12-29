@@ -20,7 +20,8 @@ import (
 // The program prints the lock state of two pages, the VmLck line before their
 // last use and after their drop, the number of dontdump mappings they add, and
 // PR_GET_DUMPABLE after secret.disable_dumps.
-const secretPagesSrc = `import "core/cmp";
+const secretPagesSrc = `import "std/system";
+import "core/cmp";
 import "std/crypto/secret";
 import "std/result";
 import "std/string";
@@ -65,7 +66,7 @@ function main(): i32 {
   if (code != 0) { return code; }
   print("after=" + vm_lck());
   if (!secret.disable_dumps()) { return 7; }
-  print(f"dumpable={prctl_query(3)}");
+  print(f"dumpable={system.process_control(3)}");
   return 0;
 }
 `

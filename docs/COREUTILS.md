@@ -3660,7 +3660,8 @@ child, exec. `timeout` and `stdbuf` were listed as wanting it too and do not —
 environment.
 
 `stty` (#8382) needed the one primitive here that does NOT normalise what the
-kernel gave it:
+kernel gave it. A program calls it through `std/terminal`, as `attributes` and
+`set_attributes`:
 
     termios_get(fd)              TCGETS, as a 24-element i64[]
     termios_set(fd, when, words) TCSETS / TCSETSW / TCSETSF
@@ -3689,7 +3690,7 @@ TIOCSETA treats EXTPROC as read only, so `[-]extproc` there is GNU's TIOCEXT,
 through `r.set_extproc(on)`, and `sane` leaves the bit alone.
 
 The same utility's `rows N` and `cols N` needed the other half of
-`window_size`, which only ever read (#9360):
+`window_size`, which only ever read (#9360). It is `set_size` in `std/terminal`:
 
     set_window_size(fd, rows, cols)   TIOCGWINSZ, then TIOCSWINSZ
 

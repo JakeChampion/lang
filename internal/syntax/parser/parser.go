@@ -45,6 +45,7 @@ func ParseContext(ctx context.Context, src string) (*ast.Program, error) {
 	prog.Comments = comments
 	prog.BlankLines = blankLineNumbers(src)
 	prog.BraceCloses = braceCloses(tokens)
+	prog.LineColumns = lineColumns(tokens)
 	prog.TypeRefs = p.typeRefs
 	prog.TodoSites = p.todoSites
 	if ctx.Err() != nil {
@@ -142,6 +143,21 @@ func braceCloses(tokens []lexer.Token) map[ast.Position]int {
 		}
 	}
 	return closes
+}
+
+func lineColumns(tokens []lexer.Token) map[int]ast.LineColumns {
+	lines := map[int]ast.LineColumns{}
+	for _, t := range tokens {
+		line, seen := lines[t.Pos.Line]
+		if !seen {
+			line.Head = t.Pos.Col
+		}
+		if line.Comma == 0 && t.Kind == lexer.Punct && t.Text == "," {
+			line.Comma = t.Pos.Col
+		}
+		lines[t.Pos.Line] = line
+	}
+	return lines
 }
 
 func blankLineNumbers(src string) []int {

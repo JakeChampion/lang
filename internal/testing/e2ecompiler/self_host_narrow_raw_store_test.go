@@ -91,7 +91,8 @@ func narrowRawStoreProgram() string {
    for j in 0..4 { if ((__load_u8(p+j as usize) as i64)!=cases[at+14+j]) { return 11; } }
   }
  }
- return 0;
+ // A raw address holds no reference, so this use keeps the buffer.
+ return bytes.len()-40;
 }
 `)
 	return src.String()

@@ -182,6 +182,75 @@ function test_within(): test.TestOutcome {
   return all_of(outcomes);
 }
 
+// A mask that ends at each column gives the pixels of a wide mask. Each edge
+// is in the two masks, so the ends of their rows have the cells of an edge.
+function test_widths(): test.TestOutcome {
+  let outcomes: test.TestOutcome[] = [];
+  for w in 1..37 {
+    let right = w as f64 - 0.25;
+    let p = vector.path().move_to(right, 0.0).line_to(right - 0.5, 9.0).line_to(right * 0.5, 17.5).line_to(0.0, 11.0).line_to(right * 0.75, 6.0);
+    let wide = vector.path().rect(40.0, 0.0, 2.0, 1.0).with_path(p, vector.identity());
+    let within = vector.Region { left: 0, top: 0, width: w, height: 18 };
+    let whole = vector.fill(wide, vector.NonZero, vector.Region { left: 0, top: 0, width: 50, height: 18 });
+    outcomes = outcomes.append(test.assert_eq(cut_differs(whole, vector.fill(p, vector.NonZero, within), within, 1), ""));
+  }
+  return all_of(outcomes);
+}
+
+// The pixels of the row `y` of `m` at the columns `at`.
+function in_row(m: vector.Mask, y: i32, at: i32[]): string {
+  return at.map((x: i32): string => pixel(m, x, y).to_string()).join(" ");
+}
+
+// The marks of the changed cells are in words, so a row of many words has
+// the pixels of each of them.
+function test_wide(): test.TestOutcome {
+  let p = vector.path();
+  for x in [0.0, 253.5, 511.0, 16383.25, 16640.0] {
+    p = p.move_to(x, 0.0).line_to(x + 5.0, 0.0).line_to(x + 5.5, 2.0).line_to(x + 0.5, 2.0);
+  }
+  let m = vector.fill(p, vector.NonZero, vector.Region { left: 0, top: 0, width: 17000, height: 2 });
+  let level = vector.fill(vector.path().move_to(0.0, 0.0).line_to(17000.0, 0.0).line_to(0.0, 1.0), vector.NonZero, vector.Region { left: 0, top: 0, width: 17000, height: 1 });
+  return all_of([
+    test.assert_eq(place(m), "0 0 16646 2"),
+    test.assert_eq((area(m) - 50.0).abs() < 0.1, true),
+    test.assert_eq(in_row(m, 1, [256, 300, 513, 16385, 16642]), "255 0 255 255 255"),
+    test.assert_eq(in_row(level, 0, [0, 8500, 16999]), "255 127 0"),
+  ]);
+}
+
+// Rows whose edges all go straight down are copies of one row. The rows
+// before and after an edge starts or ends are not.
+function test_straight(): test.TestOutcome {
+  let p = vector.path().rect(1.5, 0.0, 6.0, 70.0).rect(3.0, 20.5, 2.0, 37.0).rect(9.0, 64.0, 3.0, 6.0);
+  let slanted = vector.path().move_to(20.0, 0.0).line_to(20.5, 70.0).line_to(21.0, 0.0).with_path(p, vector.identity());
+  let large = vector.Region { left: 0, top: 0, width: 13, height: 70 };
+  let m = vector.fill(p, vector.EvenOdd, large);
+  let whole = vector.fill(slanted, vector.EvenOdd, vector.Region { left: 0, top: 0, width: 24, height: 70 });
+  let column = (x: i32) => [15, 16, 20, 21, 47, 57, 58, 63, 64, 69].map((y: i32): string => pixel(m, x, y).to_string()).join(" ");
+  return all_of([
+    test.assert_eq(cut_differs(whole, m, large, 0), ""),
+    test.assert_eq(column(1), "128 128 128 128 128 128 128 128 128 128"),
+    test.assert_eq(column(4), "255 255 128 0 0 128 255 255 255 255"),
+    test.assert_eq(column(10), "0 0 0 0 0 0 0 0 255 255"),
+  ]);
+}
+
+// Many edges over one pixel keep the coverage of the pixels after them.
+function test_overlap(): test.TestOutcome {
+  let p = vector.path();
+  for _ in 0..3000 {
+    p = p.move_to(1.0, 0.0).line_to(5.0, 0.0).line_to(5.5, 3.0).line_to(1.25, 3.0).close();
+  }
+  let more = vector.path().rect(8.25, 0.0, 2.0, 3.0).with_path(p, vector.identity());
+  let m = vector.fill(more, vector.NonZero, ALL);
+  let odd = vector.fill(p, vector.EvenOdd, ALL);
+  return all_of([
+    test.assert_eq(in_row(m, 1, [3, 6, 8, 9, 10, 11]), "255 0 191 255 64 0"),
+    test.assert_eq(in_row(odd, 1, [3, 7]), "0 0"),
+  ]);
+}
+
 // The sum of the coverage of a mask, in pixels.
 function area(m: vector.Mask): f64 {
   let sum = 0;
@@ -769,6 +838,10 @@ function main(): i32 {
   r = r.it("the area of a pixel", test_area);
   r = r.it("the two rules", test_rules);
   r = r.it("a fill in a part of the pixels", test_within);
+  r = r.it("each width of a mask", test_widths);
+  r = r.it("a mask of many columns", test_wide);
+  r = r.it("rows that are the same", test_straight);
+  r = r.it("many edges over one pixel", test_overlap);
   r = r.it("curves", test_curves);
   r = r.it("transforms", test_matrix);
   r = r.it("the points of a path", test_paths);

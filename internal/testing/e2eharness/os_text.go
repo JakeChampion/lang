@@ -15,7 +15,8 @@ func MakeOSTextFixture(t *testing.T, dirMethods bool) OSTextFixture {
 	t.Helper()
 	dir := t.TempDir()
 	var source strings.Builder
-	source.WriteString(`function invalid[T](r: Result[T, IoError], path: string): boolean {
+	source.WriteString(`import "std/system";
+function invalid[T](r: Result[T, IoError], path: string): boolean {
   match (r) { Ok(_) => { return false; }, Err(e) => {
     match (e) { InvalidUtf8(p) => { return p == path; }, _ => { return false; } }
   } }
@@ -42,7 +43,7 @@ function main(): i32 {
 	}
 	check(`match (read_dir("valid")) { Err(_) => { return FAIL; }, Ok(ns) => { let found: i32 = 0; let ni: i32 = 0; while (ni < ns.len()) { let n: string = ns[ni]; if (n == "é-文件") { found = found + 1; } if (n == "¢€𐐀") { found = found + 1; } ni = ni + 1; } if (found != 2) { return FAIL; } } }`)
 	if dirMethods {
-		check(`if (hostname().len() < 0 || uname_field(-1) != "") { return FAIL; }`)
+		check(`if (system.host_name().len() < 0 || system.uname(-1) != "") { return FAIL; }`)
 		check(`match (getcwd()) { Err(_) => { return FAIL; }, Ok(p) => { if (p.len() == 0) { return FAIL; } } }`)
 		check(`match (mounts()) { Err(_) => { return FAIL; }, Ok(ms) => { let i: i32 = 0; while (i < ms.len()) { let m: MountEntry = ms[i]; if (m.source.len() < 0 || m.target.len() < 0 || m.fstype.len() < 0) { return FAIL; } i = i + 1; } } }`)
 	}

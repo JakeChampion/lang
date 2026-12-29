@@ -431,16 +431,16 @@ function main(): i32 {
     return 7;
 }
 `},
-	{name: "os_floor", src: `
+	{name: "os_floor", src: `import "std/system";
 import "std/i32";
 import "std/identity";
 function probe_ids(): i32 {
     let n: i32 = 0;
     if (identity.effective_user() < 1000000000) { n = n + 1; }
-    if (cpu_count() > 0) { n = n + 2; }
-    if (hostname().len() > 0) { n = n + 4; }
+    if (system.cpus() > 0) { n = n + 2; }
+    if (system.host_name().len() > 0) { n = n + 4; }
     match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 8; } }, Err(e) => {} }
-    if (uname_field(0).len() > 0) { n = n + 16; }
+    if (system.uname(0).len() > 0) { n = n + 16; }
     let old: i32 = umask(18);
     if (umask(old) == 18) { n = n + 32; }
     return n;
