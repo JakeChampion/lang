@@ -54921,9 +54921,12 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     return (false, ids);
   };
   let tp = sig.ret_type_name;
-  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s) || !lit_bound_typevar(sig, c, tp, s)) {
+  if (!util.has_str(sig.typevars, tp) && !lit_func_typevar(sig, tp) && !lit_part_typevar(sig, tp, s)) {
     return (false, ids);
   }
+  let Some(groups) = lit_bound_groups(sig, c, tp, s) else {
+    return (false, ids);
+  };
   let out = ids;
   for k in 0..sig.param_type_names.len().min(c.args.len()) {
     if (sig.param_type_names[k] == tp && lit_open_call_arg(c.args[k], s)) {
@@ -54938,7 +54941,7 @@ function lit_call_tree(c: ast.ExprCall, s: Scope, ids: i32[]): (boolean, i32[]) 
     } else if (lit_func_param(sig, k, tp)) {
       out = out.append(lit_func_group(c.args[k], s));
     } else {
-      let g = lit_part_group(sig, k, tp, c.args[k], s);
+      let g = groups[k];
       if (g.len() == 0 && lit_part_call(sig, k, tp, c.args[k], s)) {
         return (false, ids);
       }
@@ -58199,16 +58202,26 @@ function method_view_sig(msig: MethodSig, s: Scope): FuncSig {
   return FuncSig { receiver: "", name: msig.name, param_types: pts, param_own: callable_own_flags(msig.param_own, pts.len()), ret_own: msig.ret_own, ret_type: msig.ret_type, all_type_params: tps, type_params: tps, type_bounds: [], ret_type_name: msig.ret_type_name, param_type_names: ptn, param_names: [], is_const: false, typevars: tvs, module: msig.module, refs: generic_sig_refs(tps, ptn, msig.ret_type_name), is_unsafe: msig.is_unsafe, is_pub: msig.is_pub };
 }
 
+// lit_bound_typevar is true when literal arguments of c bind tp, and no other
+// argument does.
 function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): boolean {
+  return lit_bound_groups(sig, c, tp, s).is_some();
+}
+
+// lit_bound_groups gives the lit_part_group of each argument of c when
+// lit_bound_typevar holds.
+function lit_bound_groups(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope): Option[i32[][]] {
   let (wn, _) = written_type_bindings(sig, c, s);
   if (util.has_str(wn, tp)) {
-    return false;
+    return None;
   }
   let found = false;
+  let groups: i32[][] = [];
   for k in 0..sig.param_type_names.len() {
     if (k >= c.args.len()) {
       break;
     }
+    groups = groups.append([]);
     // An empty array in a part binds nothing, so tp stays open for any type.
     if (empty_array_literal(c.args[k]) && sig.param_type_names[k] != tp) {
       continue;
@@ -58218,20 +58231,28 @@ function lit_bound_typevar(sig: FuncSig, c: ast.ExprCall, tp: string, s: Scope):
         continue;
       }
       if (!lit_open_arg(c.args[k], s)) {
-        return false;
+        return None;
       }
       found = true;
     } else if (lit_func_param(sig, k, tp) && lit_func_group(c.args[k], s) >= 0) {
       found = true;
-    } else if (lit_part_group(sig, k, tp, c.args[k], s).len() > 0 || lit_part_literal(sig, k, tp, c.args[k], s) || lit_part_call(sig, k, tp, c.args[k], s)) {
-      found = true;
-    } else if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
-      // A part that pins no type, such as `None`, or an array whose elements
-      // do not join, leaves tp open for any type.
-      return false;
+    } else {
+      let (whole, ids) = lit_part_walk(sig, k, tp, c.args[k], s);
+      if (whole) {
+        groups = groups.with(k, ids);
+      }
+      if (whole && ids.len() > 0 || lit_walked_literal(sig, k, tp, c.args[k], whole, ids, s) || lit_part_call(sig, k, tp, c.args[k], s)) {
+        found = true;
+        continue;
+      }
+      if (type_ref_names_any(sig_param_ref(sig, k), [tp]) && !binds_nothing(c.args[k], s) && !leaves_open(c.args[k], sig_param_ref(sig, k), tp, s) && !join_failed_arg(sig, c, k, s)) {
+        // A part that pins no type, such as `None`, or an array whose elements
+        // do not join, leaves tp open for any type.
+        return None;
+      }
     }
   }
-  return found;
+  return if (found) { Some(groups) } else { None };
 }
 
 // lit_part_call is true when argument e of parameter k of sig is an open
@@ -58435,15 +58456,17 @@ function lit_part_typevar(sig: FuncSig, tp: string, s: Scope): boolean {
 // `(T, i32)`. It is empty when such a part is not a literal tree, or when no
 // part reads a literal local.
 function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): i32[] {
-  let none: i32[] = [];
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return if (whole) { ids } else { [] };
+}
+
+// lit_part_walk is lit_part_ids for the argument e of parameter k of sig. It
+// is false when the parameter is tp itself.
+function lit_part_walk(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): (boolean, i32[]) {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp) {
-    return none;
+    return (false, []);
   }
-  let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
-  if (!ok) {
-    return none;
-  }
-  return ids;
+  return lit_part_ids(sig_param_ref(sig, k), e, tp, s, []);
 }
 
 // lit_part_literal is true when argument e of parameter k of sig is a tuple,
@@ -58451,6 +58474,12 @@ function lit_part_group(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope)
 // literals only, such as the `(2, 3)` of `first((2, 3))`. It is false when
 // no part binds tp, such as the `Ok(2)` of a parameter `Result[T, U]` for U.
 function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scope): boolean {
+  let (whole, ids) = lit_part_walk(sig, k, tp, e, s);
+  return lit_walked_literal(sig, k, tp, e, whole, ids, s);
+}
+
+// lit_walked_literal is lit_part_literal when lit_part_walk gave whole and ids.
+function lit_walked_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, whole: boolean, ids: i32[], s: Scope): boolean {
   if (k >= sig.param_type_names.len() || sig.param_type_names[k] == tp || !type_ref_names_any(sig_param_ref(sig, k), [tp])) {
     return false;
   }
@@ -58463,11 +58492,11 @@ function lit_part_literal(sig: FuncSig, k: i32, tp: string, e: ast.Expr, s: Scop
     return false;
   }
   if (parts.len() == 0) {
-    parts = [e];
+    return whole && lit_not_wide(ids).len() == 0;
   }
   for part in parts {
-    let (ok, ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
-    if (!ok || lit_not_wide(ids).len() > 0) {
+    let (ok, part_ids) = lit_part_ids(sig_param_ref(sig, k), part, tp, s, []);
+    if (!ok || lit_not_wide(part_ids).len() > 0) {
       return false;
     }
   }
