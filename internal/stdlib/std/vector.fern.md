@@ -843,8 +843,8 @@ function left_of(lo: f64, hi: f64, j: i32, tall: i32, each: f64): i32 {
 }
 
 // Adds a part of an edge in the row `r` of a band, between the x `x0` and the
-// x `x1`, which are in the mask. `tall` is the height of the part in the units of the cells, and
-// `dir` is 1 or -1.
+// x `x1`, which are in the mask. `tall` is the height of the part in the
+// units of the cells, and `dir` is 1 or -1.
 @noinline
 function part(own acc: u8[], own bits: i64[], b: Band, r: i32, x0: f64, x1: f64, tall: i32, dir: i32): (u8[], i64[]) {
   let lo = lesser(x0, x1);

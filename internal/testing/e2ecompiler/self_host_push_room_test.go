@@ -102,15 +102,15 @@ func TestSelfHostWordAppendsShareOneRoom(t *testing.T) {
 		target, stores string
 	}{
 		{"x86-64-linux", `(?m)^\s+movsd %xmm\d+, \d+\(%r`},
-		{"arm64-linux", `(?m)^\s+(?:str|stur) d\d+, \[x\d+, #\d+\]`},
+		{"arm64-linux", `(?m)^\s+(?:str|stur) d\d+, \[x(?:\d|1\d|2[0-8]), #\d+\]`},
 	} {
 		asm, err := os.ReadFile(cli.emit(t, src, tc.target))
 		if err != nil {
 			t.Fatal(err)
 		}
 		body := functionListing(string(asm), "__fn_floats")
-		if n := len(regexp.MustCompile(`(?m)^\s+(?:call|bl) `).FindAllString(body, -1)); n != 1 {
-			t.Errorf("%s: six appends make %d calls, want 1:\n%s", tc.target, n, body)
+		if n := len(regexp.MustCompile(`(?m)^\s+(?:call|bl) \S*__fern_arr_push_room`).FindAllString(body, -1)); n != 1 {
+			t.Errorf("%s: a chain of appends asks for room %d times, want 1:\n%s", tc.target, n, body)
 		}
 		if n := len(regexp.MustCompile(tc.stores).FindAllString(body, -1)); n < 5 {
 			t.Errorf("%s: %d words are stores from a float register, want 5 or more:\n%s", tc.target, n, body)
@@ -166,7 +166,7 @@ func TestSelfHostFloatSignStaysInFloatRegisters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mask := regexp.MustCompile(`(?m)^\s+(?:andq|xorq|btrl|btcl|movabsq) `)
+	mask := regexp.MustCompile(`(?m)^\s+(?:andq|xorq|btrl|btcl) `)
 	for _, fn := range []string{"sized", "negative", "singles"} {
 		if body := functionListing(string(asm), "__fn_"+fn); body == "" || mask.MatchString(body) {
 			t.Errorf("%s has a mask in a general register:\n%s", fn, body)

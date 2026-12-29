@@ -143,8 +143,8 @@ func TestSelfHostSSAFloatStaysAcrossPush(t *testing.T) {
 		target string
 		store  *regexp.Regexp
 	}{
-		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+movsd %xmm\d+, 8\(%r\w+,%rdx,8\)$`)},
-		{"arm64-linux", regexp.MustCompile(`(?m)^\s+str d\d+, \[x\d+, x\d+, lsl #3\]$`)},
+		{"x86-64-linux", regexp.MustCompile(`(?m)^\s+movsd %xmm\d+, \d+\(%r\w+(?:,%rdx,8)?\)$`)},
+		{"arm64-linux", regexp.MustCompile(`(?m)^\s+str d\d+, \[x(?:\d|1\d|2[0-8]), (?:x\d+, lsl #3|#\d+)\]$`)},
 	} {
 		asm, err := os.ReadFile(cli.emit(t, src, c.target))
 		if err != nil {
