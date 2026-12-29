@@ -2367,7 +2367,8 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if (!s.ok) {
     return v;
   }
-  let from = s.values[v.id];
+  let whole = v.id;
+  let from = s.values[whole];
   let flayout = union_layout(s, typeinfo.union_name(from));
   let rlayout = union_layout(s, typeinfo.union_name(s.result));
   if (!try_layout(s, from, flayout)) {
@@ -2381,7 +2382,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if (fnames.len() == 1 && rnames.len() == 2 && fnames[0] == rnames[0]) {
     if let Some(only) = try_payloads(s, from, fnames[0], flayout) {
       if (only.types.len() == 1) {
-        return try_payload(s, v.id, fnames[0], only.types[0], flayout);
+        return try_payload(s, whole, fnames[0], only.types[0], flayout);
       }
     }
   }
@@ -2419,14 +2420,19 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   let good = s.next_block;
   let leave = good + 1;
   s = State { ...s, next_block: leave + 1 };
-  let test = define(s, ssasem.variant_is(), [v.id], 0, fnames[0], typeinfo.t_bool());
+  let test = define(s, ssasem.variant_is(), [whole], 0, fnames[0], typeinfo.t_bool());
   s = terminate(test.s, ssa.t_brif(test.id, good, leave));
 
-  let entry = s;
+  let cleanup = armed_cleanup(s);
+  let names = s.names;
+  let by_name = s.by_name;
+  let vals = s.vals;
+  let scope = s.scope;
+  let replaying = s.replaying;
   let gone = open(s, leave, [pred]);
   let args: i32[] = [];
   if (gone_shape.types.len() == 1) {
-    let carried = try_payload(gone, v.id, fnames[1], gone_shape.types[0], flayout);
+    let carried = try_payload(gone, whole, fnames[1], gone_shape.types[0], flayout);
     if (convert == "dyn") {
       carried = widen(carried, out_shape.types[0]);
     }
@@ -2443,18 +2449,18 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
     args = [carried.id];
   }
   // The conversion is part of the returned value, so it runs before the cleanup.
-  gone = stmts(armed_cleanup(s), State { ...gone, replaying: true });
+  gone = stmts(cleanup, State { ...gone, replaying: true });
   if (!gone.ok) {
     return Value { s: gone, id: 0 };
   }
-  let out = define(gone, if (rlayout == semrecords.MemberStructs) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
+  let out = define(gone, if (rlayout == semrecords.MemberStructs) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], gone.result);
   s = terminate(out.s, ssa.t_ret(out.id));
-  s = State { ...s, names: entry.names, by_name: entry.by_name, vals: entry.vals, scope: entry.scope, replaying: entry.replaying };
+  s = State { ...s, names: names, by_name: by_name, vals: vals, scope: scope, replaying: replaying };
 
   if (unit_good) {
     return define(open(s, good, [pred]), 1, [], 0, "", typeinfo.t_void());
   }
-  return try_payload(open(s, good, [pred]), v.id, fnames[0], good_shape.types[0], flayout);
+  return try_payload(open(s, good, [pred]), whole, fnames[0], good_shape.types[0], flayout);
 }
 
 // In a union layout the member box is the payload of its variant.
