@@ -3193,7 +3193,7 @@ pub function (s: SeenRecords) with(t: typeinfo.Type): SeenRecords {
 }
 
 // The name that indexes a struct or an environment. Empty for each other type.
-function seen_name(t: typeinfo.Type): string {
+pub function seen_name(t: typeinfo.Type): string {
   if let typeinfo.TypeStruct(r) = t {
     return r.name;
   }

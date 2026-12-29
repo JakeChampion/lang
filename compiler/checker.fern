@@ -2847,6 +2847,17 @@ function (ut: UnionTable) seen_from(fd: ast.FuncDecl): UnionTable {
   return UnionTable { ...ut, from_import: fd.module.len() > 0 };
 }
 
+function (ut: UnionTable) names_variant(name: string): boolean {
+  let e = ut.head[util.hash_bucket(name, 4093)];
+  while (e >= 0) {
+    if (ut.vnames[e] == name) {
+      return true;
+    }
+    e = ut.next[e];
+  }
+  return false;
+}
+
 function (ut: UnionTable) variant_chain_head(name: string): i32 {
   if (ut.from_import) {
     return ut.lib_head[util.hash_bucket(name, 4093)];
@@ -2861,8 +2872,6 @@ function (ut: UnionTable) variant_chain_next(e: i32): i32 {
   return ut.next[e];
 }
 
-// names indexes the full method names, simple the names without their receiver.
-// bases holds the base of each receiver spelling.
 // The impls of a module, with an index by the base of the receiver.
 pub struct ImplTable { list: parser.ImplInfo[], by_recv: util.NameIndex }
 
@@ -2874,11 +2883,17 @@ function impl_table(impls: parser.ImplInfo[]): ImplTable {
   return ImplTable { list: impls, by_recv: util.name_index(bases) };
 }
 
+// names indexes the full method names, simple the names without their receiver.
+// bases holds the base of each receiver spelling.
+// takers indexes the taker_key of each receiver spelling and of its base, and
+// taker_of holds the place of the method of each key.
 pub struct MethodTable {
   methods: MethodSig[],
   names: util.NameIndex,
   simple: util.NameIndex,
   bases: string[],
+  takers: util.NameIndex,
+  taker_of: i32[],
 }
 
 function method_table(methods: MethodSig[]): MethodTable {
@@ -2890,7 +2905,27 @@ function method_table(methods: MethodSig[]): MethodTable {
     simple = simple.append(last_name_segment(m.name));
     bases = bases.append(method_base(m.receiver_type));
   }
-  return MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases };
+  let takers: string[] = [];
+  let taker_of: i32[] = [];
+  for k in 0..methods.len() {
+    takers = takers.append(taker_key(simple[k], methods[k].receiver_type));
+    taker_of = taker_of.append(k);
+    if (bases[k] != methods[k].receiver_type) {
+      takers = takers.append(taker_key(simple[k], bases[k]));
+      taker_of = taker_of.append(k);
+    }
+  }
+  return MethodTable { methods: methods, names: util.name_index(names), simple: util.name_index(simple), bases: bases, takers: util.name_index(takers), taker_of: taker_of };
+}
+
+function taker_key(simple: string, receiver: string): string {
+  return simple + " " + receiver;
+}
+
+// The places, in order, of the methods with the last name segment `simple`
+// whose receiver spelling, or its base, is `receiver`.
+function (t: MethodTable) taking(simple: string, receiver: string): i32[] {
+  return t.takers.entries(taker_key(simple, receiver)).map((k: i32): i32 => t.taker_of[k]);
 }
 
 function method_base(receiver: string): string {
@@ -2903,13 +2938,11 @@ function method_base(receiver: string): string {
 
 function (s: Scope) trait_providers(name: string, recv_type: string): MethodSig[] {
   let out: MethodSig[] = [];
-  let i = s.methods.simple.chain(name);
-  while (i >= 0) {
+  for i in s.methods.taking(name, recv_type) {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() > 0 && last_name_segment(m.name) == name && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+    if (m.impl_trait.len() > 0) {
       out = out.append(m);
     }
-    i = s.methods.simple.next[i];
   }
   return out;
 }
@@ -4444,8 +4477,7 @@ function (s: Scope) receiver_accepted(method: MethodSig, obj: ast.Expr, recv: ty
 // on the struct or enum `ns` takes `recv`. None when one takes it, or none exists.
 function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, field: string, ns: string): Option[string] {
   let declared: Option[string] = None;
-  let i = s.methods.names.chain(field);
-  while (i >= 0) {
+  for i in s.methods.taking(last_name_segment(field), ns) {
     let method = s.methods.methods[i];
     if (method.name == field && s.methods.bases[i] == ns && s.method_visible(method)) {
       // A receiver spelled without type arguments takes each instance.
@@ -4456,7 +4488,6 @@ function (s: Scope) named_receiver_mismatch(obj: ast.Expr, recv: typeinfo.Type, 
         declared = Some(method.receiver_type);
       }
     }
-    i = s.methods.names.next[i];
   }
   return declared;
 }
@@ -5085,6 +5116,15 @@ function (s: Scope) names_variant_of(type_name: string, owner: string): boolean 
   return match (find_struct_sig(s.structs, type_name)) { Some(sig) => sig.enum_owner.len() > 0, None => true };
 }
 
+// The places, in order, of the methods with the last name segment `simple`
+// that `recv_type` receives. A variant also receives the methods of its enum.
+function (s: Scope) received(simple: string, recv_type: string): i32[] {
+  if (!s.unions.names_variant(recv_type)) {
+    return s.methods.taking(simple, recv_type);
+  }
+  return s.methods.simple.entries(simple).filter((i: i32): boolean => s.receives(i, recv_type));
+}
+
 function (s: Scope) lookup_method(name: string, recv_type: string): Option[MethodSig] {
   if (name == "iter" && recv_type == "Map") {
     if let Some(provider) = s.lookup_method("__iterator", recv_type) {
@@ -5095,16 +5135,10 @@ function (s: Scope) lookup_method(name: string, recv_type: string): Option[Metho
   if (near.len() > 0) {
     return Some(near[0]);
   }
-  let i = s.methods.names.chain(name);
-  while (i >= 0) {
-    if (s.methods.methods[i].name != name) {
-      i = s.methods.names.next[i];
-      continue;
-    }
-    if (s.receives(i, recv_type)) {
+  for i in s.received(last_name_segment(name), recv_type) {
+    if (s.methods.methods[i].name == name) {
       return Some(s.methods.methods[i]);
     }
-    i = s.methods.names.next[i];
   }
   let at = s.trait_spelled_method(name, recv_type);
   if (at >= 0) {
@@ -5124,13 +5158,12 @@ function (s: Scope) nearest_inherent(field: string, recv_type: string, view: i32
     return none;
   }
   let cands: MethodSig[] = [];
-  let i = s.methods.simple.chain(field);
-  while (i >= 0) {
+  let named = if (view >= 0) { s.methods.simple.entries(field) } else { s.received(field, recv_type) };
+  for i in named {
     let m = s.methods.methods[i];
-    if (m.impl_trait.len() == 0 && last_segment_is(m.name, field) && s.inherent_receives(i, recv_type, view)) {
+    if (m.impl_trait.len() == 0 && (view < 0 || array_receiver_matches(m.receiver_type, view == 1))) {
       cands = cands.append(m);
     }
-    i = s.methods.simple.next[i];
   }
   if (cands.len() < 2) {
     return none;
@@ -5169,13 +5202,6 @@ function (s: Scope) resolved_member(member: string, recv: typeinfo.Type): string
     return near[0].name;
   }
   return member;
-}
-
-function (s: Scope) inherent_receives(i: i32, recv_type: string, view: i32): boolean {
-  if (view >= 0) {
-    return array_receiver_matches(s.methods.methods[i].receiver_type, view == 1);
-  }
-  return s.receives(i, recv_type);
 }
 
 function sig_declared_after(a: MethodSig, b: MethodSig): boolean {
@@ -5220,34 +5246,19 @@ function (s: Scope) trait_spelled_method(name: string, recv_type: string): i32 {
   }
   let tname = last_name_segment(slice_unchecked(name, 0, dot).to_owned());
   let simple = slice_unchecked(name, dot + 1, name.len()).to_owned();
-  let i = s.methods.simple.chain(simple);
-  while (i >= 0) {
-    let m = s.methods.methods[i];
-    if (last_name_segment(m.impl_trait) == tname && last_name_segment(m.name) == simple && (m.receiver_type == recv_type || s.methods.bases[i] == recv_type)) {
+  for i in s.methods.taking(simple, recv_type) {
+    if (last_name_segment(s.methods.methods[i].impl_trait) == tname) {
       return i;
     }
-    i = s.methods.simple.next[i];
   }
   return -1;
 }
 
 function (s: Scope) has_method(name: string, recv_type: string): boolean {
-  let i = s.methods.names.chain(name);
-  while (i >= 0) {
-    if (s.methods.methods[i].name != name) {
-      i = s.methods.names.next[i];
-      continue;
-    }
-    if (s.methods.methods[i].receiver_type == recv_type) {
+  for i in s.received(last_name_segment(name), recv_type) {
+    if (s.methods.methods[i].name == name) {
       return true;
     }
-    if (s.methods.bases[i] == recv_type) {
-      return true;
-    }
-    if (s.names_variant_of(recv_type, s.methods.methods[i].receiver_type)) {
-      return true;
-    }
-    i = s.methods.names.next[i];
   }
   return s.trait_spelled_method(name, recv_type) >= 0;
 }
@@ -13215,52 +13226,6 @@ function slc_call_name_at(e: ast.Expr, own acc: string[]): string[] {
     }
   }
   return acc;
-}
-
-function slc_callees(calls: util.NameIndex, names: util.NameIndex): i32[] {
-  let out: i32[] = [];
-  for name in calls.names {
-    out = out.concat(names.entries(name));
-  }
-  return out;
-}
-
-// slc_callee_order puts each function after the functions its call names reach, except in a cycle.
-function slc_callee_order(calls: util.NameIndex[], names: util.NameIndex): i32[] {
-  let edges: i32[][] = [];
-  for c in calls {
-    edges = edges.append(slc_callees(c, names));
-  }
-  let order: i32[] = [];
-  let seen = __alloc_bool(calls.len());
-  let stack = __alloc_i32(calls.len());
-  let next = __alloc_i32(calls.len());
-  for r in 0..calls.len() {
-    if (!seen[r]) {
-      seen = seen.with(r, true);
-      stack = stack.with(0, r);
-      next = next.with(0, 0);
-      let depth = 1;
-      while (depth > 0) {
-        let v = stack[depth - 1];
-        let e = next[depth - 1];
-        if (e < edges[v].len()) {
-          next = next.with(depth - 1, e + 1);
-          let w = edges[v][e];
-          if (!seen[w]) {
-            seen = seen.with(w, true);
-            stack = stack.with(depth, w);
-            next = next.with(depth, 0);
-            depth += 1;
-          }
-        } else {
-          order = order.append(v);
-          depth -= 1;
-        }
-      }
-    }
-  }
-  return order;
 }
 
 // slc_stale says a callee name changed its summary after the walk at stamp `walked`.
@@ -27298,15 +27263,6 @@ function method_ambiguity_diags(mod: parser.Module): util.Diag[] {
 }
 
 // Whether `field`, which holds no ".", is the segment of `name` after its last ".".
-function last_segment_is(name: string, field: string): boolean {
-  let n = name.len();
-  let k = field.len();
-  if (n == k) {
-    return name == field;
-  }
-  return n > k && name[n - k - 1] == b'.' && name.ends_with(field);
-}
-
 function last_name_segment(name: string): string {
   if let Some(dot) = name.last_index_of(".") {
     return slice_unchecked(name, dot + 1, name.len()).to_owned();
@@ -33466,22 +33422,16 @@ function lu_named_methods(lenders: OwnLenders, name: string): OwnLend[] {
 
 // The declared methods that a call of `field` can reach.
 function lu_methods_of(lenders: OwnLenders, field: ast.ExprFieldAccess): OwnLend[] {
-  let named = lu_named_methods(lenders, field.field);
-  if (named.len() == 0) {
-    return named;
-  }
   let receiver = ast.receiver_tag(field.obj);
   if (receiver.len() == 0) {
-    return named;
+    return lu_named_methods(lenders, field.field);
   }
-  let ns = ow_receiver_ns(receiver);
-  let out: OwnLend[] = [];
-  for method in named {
-    if (method.receiver == ns) {
-      out = out.append(method);
-    }
-  }
-  return out;
+  return lu_methods_on(lenders, field.field, ow_receiver_ns(receiver));
+}
+
+// The methods `name` that are declared on the receiver namespace `ns`.
+function lu_methods_on(lenders: OwnLenders, name: string, ns: string): OwnLend[] {
+  return lenders.method_keys.entries(taker_key(name, ns)).map((i: i32): OwnLend => lenders.methods[i]);
 }
 
 function lu_call_site_borrows(fx: LuFn, c: ast.ExprCall): boolean {
@@ -41725,7 +41675,7 @@ function ow_handle_borrows(mod: parser.Module, borrows: util.NameIndex, dx: OwnD
 // no `holds` has no body to read.
 struct OwnLend { name: string, receiver: string, lend: boolean[], holds: boolean[], callbacks: boolean[], parts: string[], shared: boolean[] }
 
-struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
+struct OwnLenders { rows: OwnLend[], names: util.NameIndex, parts: OwnLend[], part_names: util.NameIndex, part_of: i32, part_at: i32, methods: OwnLend[], method_names: util.NameIndex, method_keys: util.NameIndex, fresh_methods: util.NameIndex, constructors: util.NameIndex, variants: OwnVariants, decls: OwnDecls }
 
 // The row `row`, or the part row `part_at` when it stands for row `part_of`.
 function ow_row(lenders: OwnLenders, row: i32): OwnLend {
@@ -41825,7 +41775,7 @@ function ow_lenders(mod: parser.Module, ofuncs: OwnFuncs, dx: OwnDecls, kinds: C
       }
     }
   }
-  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
+  return OwnLenders { rows: rows, names: util.name_index(names), parts: [], part_names: util.name_index([]), part_of: -1, part_at: -1, methods: methods, method_names: util.name_index(method_names), method_keys: util.name_index(methods.map((m: OwnLend): string => taker_key(m.name, m.receiver))), fresh_methods: util.name_index([]), constructors: util.name_index(constructors), variants: ow_variants(mod, dx), decls: dx };
 }
 
 function ow_decl_type_is_pointer(fn: ast.FuncDecl, tn: string, ofuncs: OwnFuncs): boolean {
@@ -42564,11 +42514,7 @@ function ow_reached_methods(lenders: BorrowContext, callee: ast.Expr): OwnLend[]
   let name = ow_ident_name(fa.obj);
   for param in lenders.typed {
     if (param.name == name) {
-      for method in lu_named_methods(lenders.lenders, fa.field) {
-        if (method.receiver == ow_receiver_ns(param.type_name)) {
-          out = out.append(method);
-        }
-      }
+      out = out.concat(lu_methods_on(lenders.lenders, fa.field, ow_receiver_ns(param.type_name)));
     }
   }
   return out;
@@ -48294,7 +48240,7 @@ function check_module_pass(mod: parser.Module, env: ModuleEnv, fda_diags: util.D
   let slc_names = util.name_index(slc_fn_names);
   let slc_changed_at = util.minus_ones(mod.funcs.len());
   let slc_walked = util.minus_ones(mod.funcs.len());
-  let slc_order = slc_callee_order(slc_calls, slc_names);
+  let slc_order = util.callee_order(slc_calls.map((c: util.NameIndex): string[] => c.names), slc_names);
   let slc_clock = 0;
   let slc_again = true;
   while (slc_again) {

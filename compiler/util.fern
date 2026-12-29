@@ -298,6 +298,62 @@ pub function (ix: NameIndex) added(name: string): NameIndex {
   return NameIndex { names: names, head: head, next: next };
 }
 
+// The places of `names` in an order that puts each function after the
+// functions that `calls`, its call names, reach, except in a cycle. One name
+// can stand for many functions.
+pub function callee_order(calls: string[][], names: NameIndex): i32[] {
+  let order: i32[] = [];
+  let seen = __alloc_bool(calls.len());
+  let stack = __alloc_i32(calls.len());
+  let edge = __alloc_i32(calls.len());
+  // At the first place of a name: the first of its places not yet followed.
+  let unread = __alloc_i32(calls.len());
+  for i in 0..calls.len() {
+    unread = unread.with(i, i);
+  }
+  for root in 0..calls.len() {
+    if (seen[root]) {
+      continue;
+    }
+    seen = seen.with(root, true);
+    stack = stack.with(0, root);
+    edge = edge.with(0, 0);
+    let depth = 1;
+    while (depth > 0) {
+      let v = stack[depth - 1];
+      let e = edge[depth - 1];
+      if (e >= calls[v].len()) {
+        order = order.append(v);
+        depth -= 1;
+        continue;
+      }
+      let first = names.find(calls[v][e]);
+      let w = if (first < 0) { -1 } else { unread[first] };
+      if (w < 0) {
+        edge = edge.with(depth - 1, e + 1);
+        continue;
+      }
+      unread = unread.with(first, names.after(w));
+      if (!seen[w]) {
+        seen = seen.with(w, true);
+        stack = stack.with(depth, w);
+        edge = edge.with(depth, 0);
+        depth += 1;
+      }
+    }
+  }
+  return order;
+}
+
+// The next place of the name at place `i`, or -1.
+function (ix: NameIndex) after(i: i32): i32 {
+  let k = ix.next[i];
+  while (k >= 0 && ix.names[k] != ix.names[i]) {
+    k = ix.next[k];
+  }
+  return k;
+}
+
 // `added` for a caller that gives up `ix`: the arrays grow in place.
 pub function grown(own ix: NameIndex, name: string): NameIndex {
   if (ix.names.len() >= ix.head.len()) {
