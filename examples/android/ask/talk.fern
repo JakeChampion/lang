@@ -33,8 +33,8 @@ pub const USES: i32 = 2;
 pub const LAST_USE: string = "You cannot call a function again. Answer the question now.";
 
 // How the model reads a conversation. With `tools`, the model thinks, and
-// it can call the functions of tools.fern: it gets a system message with
-// the date `date`.
+// it can call the functions of tools.fern. `context` has what it reads
+// about the day, the device and the person.
 // A model with a small context, such as the test checkpoint, has no tools.
 // `choice` has the options for the choice of each token. With `thinks`,
 // the model writes its thoughts before each answer. `summary` has the
@@ -85,6 +85,16 @@ pub function (f: Form) options(asks: i32, steps: i32): sample.Options {
 // does not read again.
 pub function (f: Form) with_summary(summary: string): Form {
   return Form { ...f, summary: summary };
+}
+
+// The start of each prompt of the form `f`: the functions and when to call
+// them. It has nothing about the day, the person or a conversation. A
+// model without tools has no such text.
+pub function fixed(f: Form): string {
+  if (!f.tools) {
+    return "";
+  }
+  return chat.qwen3(f.thinks).prompt_with(tools.list(f.memory), [chat.system(tools.system())], false);
 }
 
 // The start of the prompt of each next question after the turns `past`:
@@ -317,8 +327,10 @@ pub function fewer(turns: Turn[]): Turn[] {
 pub function prompt(f: Form, past: Turn[], question: string, steps: chat.Message[]): string {
   let messages: chat.Message[] = [];
   if (f.tools) {
+    // A second message has the text that changes. The functions go before
+    // it, and the model does not read them again after a change.
     let summary = if (f.summary == "") { "" } else { "\n\n" + SUMMARY_HEAD + f.summary };
-    messages = [chat.system(tools.system(f.context, f.memory) + summary)];
+    messages = [chat.system(tools.system()), chat.system((f.context + tools.when_to_remember(f.memory)).trim_end() + summary)];
   }
   for turn in past {
     messages = messages.append(chat.user(heard(turn.question, turn.attached)));
