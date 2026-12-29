@@ -32,11 +32,12 @@ func linuxRdev(major, minor uint64) uint64 {
 func mknodSource(dir string, withDev bool) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
 	src := fmt.Sprintf(`import "std/filemode";
+import "std/filesystem";
 function main(): i32 {
     // The mask is set here rather than inherited, so what it filters is
     // the same number on every runner.
     filemode.set_mask(0);
-    match (mknod(%[1]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filesystem.make_node(%[1]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 1; } }
     match (lstat(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 2; } }, Err(_) => { return 3; } }
     // ...and a FIFO is not a file: stat has to say so, or every later
     // check is about something else.
@@ -45,14 +46,14 @@ function main(): i32 {
     // The umask DOES apply, which is the whole difference from chmod:
     // this is a creation, and a mask is what filters one.
     filemode.set_mask(23);
-    match (mknod(%[3]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 7; } }
+    match (filesystem.make_node(%[3]q, %[2]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 7; } }
     match (lstat(%[3]q)) { Ok(st) => { if ((st.mode as i64) != (%[4]d as i64)) { return 8; } }, Err(_) => { return 9; } }
     filemode.set_mask(0);
 
     // An existing name is EEXIST and reaches the caller.
-    match (mknod(%[1]q, %[2]d, 0, 0)) { Ok(_) => { return 10; }, Err(_) => {} }
+    match (filesystem.make_node(%[1]q, %[2]d, 0, 0)) { Ok(_) => { return 10; }, Err(_) => {} }
     // ...and so is a missing parent directory.
-    match (mknod(%[5]q, %[2]d, 0, 0)) {
+    match (filesystem.make_node(%[5]q, %[2]d, 0, 0)) {
         Ok(_) => { return 11; },
         Err(e) => { match (e) { NotFound(_) => {}, _ => { return 12; } } }
     }
@@ -61,33 +62,33 @@ function main(): i32 {
 	if withDev {
 		src += fmt.Sprintf(`    // A character node, with a pair the legacy 8+8 dev_t layout also
     // fits — so on its own it proves nothing about the packing.
-    match (mknod(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 13; } }
+    match (filesystem.make_node(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 13; } }
     match (lstat(%[1]q)) { Ok(st) => { if ((st.mode as i64) != (%[2]d as i64)) { return 14; } }, Err(_) => { return 15; } }
     // A block node, which differs from the character one only in the
     // S_IFMT bits: a backend that masked the type away would make these
     // two the same entry.
-    match (mknod(%[5]q, %[6]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 16; } }
+    match (filesystem.make_node(%[5]q, %[6]d, %[3]d, %[4]d)) { Ok(_) => {}, Err(_) => { return 16; } }
     match (lstat(%[5]q)) { Ok(st) => { if ((st.mode as i64) != (%[6]d as i64)) { return 17; } }, Err(_) => { return 18; } }
     // The minor that does NOT fit in a byte. Linux splits it around the
     // major, so a legacy 8+8 packing lands a different node here and
     // every check above still passes.
-    match (mknod(%[7]q, %[2]d, %[8]d, %[9]d)) { Ok(_) => {}, Err(_) => { return 19; } }
+    match (filesystem.make_node(%[7]q, %[2]d, %[8]d, %[9]d)) { Ok(_) => {}, Err(_) => { return 19; } }
     // Every bit of both fields. The major's is twelve wide, and nothing
     // above says so: a major narrowed to a byte packs the same word for
     // every other pair here.
-    match (mknod(%[11]q, %[2]d, %[12]d, %[13]d)) { Ok(_) => {}, Err(_) => { return 22; } }
+    match (filesystem.make_node(%[11]q, %[2]d, %[12]d, %[13]d)) { Ok(_) => {}, Err(_) => { return 22; } }
     // Past the field widths the packing has room for. The kernel ignores
     // every bit of dev above 31, so an out-of-range pair has to be
     // refused here or it lands on a different, valid node.
-    match (mknod(%[10]q, %[2]d, 4096, 1)) { Ok(_) => { return 20; }, Err(_) => {} }
-    match (mknod(%[10]q, %[2]d, 1, 1048576)) { Ok(_) => { return 21; }, Err(_) => {} }
+    match (filesystem.make_node(%[10]q, %[2]d, 4096, 1)) { Ok(_) => { return 20; }, Err(_) => {} }
+    match (filesystem.make_node(%[10]q, %[2]d, 1, 1048576)) { Ok(_) => { return 21; }, Err(_) => {} }
 `, p("chr"), mknodChr0600, mknodChrMajor, mknodChrMinor,
 			p("blk"), mknodBlk0600, p("big"), mknodBigMajor, mknodBigMinor, p("toobig"),
 			p("wide"), mknodWideMajor, mknodWideMinor)
 	} else {
 		src += fmt.Sprintf(`    // This process may not create a device node, so what the probe can
     // show is the REFUSAL: an Err, and no entry left behind.
-    match (mknod(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => { return 13; }, Err(_) => {} }
+    match (filesystem.make_node(%[1]q, %[2]d, %[3]d, %[4]d)) { Ok(_) => { return 13; }, Err(_) => {} }
     match (lstat(%[1]q)) { Ok(_) => { return 14; }, Err(_) => {} }
 `, p("chr"), mknodChr0600, mknodChrMajor, mknodChrMinor)
 	}
@@ -204,8 +205,9 @@ func TestWASMMknodRefused(t *testing.T) {
 	dir := t.TempDir()
 	bin := buildFernCLI(t)
 	srcPath := filepath.Join(dir, "mk.fern")
-	src := `function main(): i32 {
-    match (mknod("p", 4096, 0, 0)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+	src := `import "std/filesystem";
+function main(): i32 {
+    match (filesystem.make_node("p", 4096, 0, 0)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
 }
 `
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -217,7 +219,7 @@ func TestWASMMknodRefused(t *testing.T) {
 	if err := emit.Run(); err == nil {
 		t.Fatalf("expected a refusal for mknod on wasm32-wasi, got success")
 	}
-	for _, want := range []string{"E066", "mknod", srcPath} {
+	for _, want := range []string{"E066", "mknod", `"make_node" from module "filesystem"`} {
 		if !bytes.Contains(eb.Bytes(), []byte(want)) {
 			t.Errorf("refusal missing %q:\n%s", want, eb.String())
 		}

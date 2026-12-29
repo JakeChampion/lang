@@ -114,6 +114,7 @@ struct State {
   packs: boolean,
   // The receiver of each `drop` of the module.
   finalized: string[],
+  derived_eq: util.NameIndex,
   // The values that this body read from a shared word.
   word_reads: WordRead[],
   tested: Tested[],
@@ -2174,6 +2175,10 @@ function comparison_verb(op: string): string {
 }
 
 function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State): Value {
+  if (word_equality(s, key, s.values[left])) {
+    let right = expr(b.right, s, s.values[left]);
+    return if (right.s.ok) { same_variant(right.s, left, right.id, b.code) } else { right };
+  }
   let contract = s.contracts.list[ssasem.find_contract(s.contracts, key)];
   if (contract.params.len() != 2) {
     return refused(s, "call arity");
@@ -2197,6 +2202,37 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
   }
   let zero = define(s, ssa.CONST_INT, [], 0, "", s.values[call.id]);
   return define_binary(zero.s, [call.id, zero.id], 0, b.code, typeinfo.t_bool());
+}
+
+// Reports that the method `key` is the derived `eq` of an enum whose value is
+// the index of its variant (ssasem.immediate_enum).
+function word_equality(s: State, key: string, t: typeinfo.Type): boolean {
+  let owner = typeinfo.union_name(t);
+  if (owner == "" || !s.derived_eq.has(key) || union_layout(s, owner) != semrecords.OwnVariants) {
+    return false;
+  }
+  for receiver in s.finalized {
+    if (parser.receiver_base(receiver) == owner) {
+      return false;
+    }
+  }
+  for v in declared_variants(s, t) {
+    if (v.fields.len() > 0) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// `a` compared with `b`, two values that word_equality accepts, by OP_EQ or
+// OP_NE. A comparison with a variant is the test of a pattern.
+function same_variant(s: State, a: i32, b: i32, op: i32): Value {
+  let n = s.cur.insts.len();
+  if (n == 0 || s.cur.insts[n - 1].result != b || s.cur.insts[n - 1].kind_tag != ssasem.variant_new()) {
+    return define_binary(s, [a, b], 0, op, typeinfo.t_bool());
+  }
+  let test = define(s, ssasem.variant_is(), [a], 0, s.cur.insts[n - 1].str, typeinfo.t_bool());
+  return if (op == ast.OP_EQ) { test } else { define(test.s, ssa.UNARY, [test.id], 0, "!", typeinfo.t_bool()) };
 }
 
 function shift_count(op: string, count: i32, s: State, value: typeinfo.Type): Value {
@@ -6528,19 +6564,26 @@ function refuse(why: string): Produced {
 // plain has the receivers of each `drop`, and the enums that a `dyn` value can
 // hold, as far as the build knows. dyn_met gets each enum outside plain that a
 // body found in a `dyn` type. unions and dyn_found keep the answers of
-// searches that each body can ask.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], range_proofs: boolean, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
+// searches that each body can ask. derived_eq holds the key of each `eq` that
+// a derive wrote.
+struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], derived_eq: util.NameIndex, range_proofs: boolean, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
 
-function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[]): Layout {
+function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[], funcs: ast.FuncDecl[]): Layout {
   let finalized: string[] = [];
   let plain = dyn_held;
   for row in finalizers {
     finalized = finalized.append(row.receiver);
     plain = plain.append(parser.receiver_base(row.receiver));
   }
+  let derived: string[] = [];
+  for fd in funcs {
+    if (fd.line == 0 && fd.name == "eq" && fd.impl_trait == "Eq" && !generic_decl(fd)) {
+      derived = derived.append(parser.decl_key(fd));
+    }
+  }
   let none: string[] = [];
   let unions = cell_new(UnionMemo { owners: util.name_index(none), facts: [], matched: util.name_index(none), types: [], names: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -6616,7 +6659,7 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
     names: [], by_name: util.no_last_index(), vals: [], scope: m.scope, result: result, loops: [], contracts: m.contracts, calls: ssasem.no_calls(),
     template: false, binding: binding, requests: [], foreign: [], handers: m.handers, shadows: m.shadows, views: m.views,
     name: name, modes: [], funcs: m.funcs, impls: m.impls, plain: m.layout.plain, try_cleanup: [], replaying: false, armed: 0, escaping: [], learned: [], learned_types: [],
-    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
+    narrowings: [], debug_lines: m.layout.debug_lines, dbg_vals: [], dbg_names: [], packs: m.layout.packs, finalized: m.layout.finalized, derived_eq: m.layout.derived_eq, word_reads: [], tested: [], range_proofs: m.layout.range_proofs, unions: m.layout.unions, dyn_met: m.layout.dyn_met, dyn_found: m.layout.dyn_found,
   };
 }
 
@@ -8269,7 +8312,12 @@ function build(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contrac
   }
   let body = lenelide.elide_len_bounded_body(fd.body);
   s = learn_body(fd, body, s);
-  s = stmts(body, prebind(parameters(fd, s)));
+  s = prebind(parameters(fd, s));
+  if (s.ok && s.values.len() == 2 && word_equality(s, parser.decl_key(fd), s.values[0])) {
+    let same = same_variant(s, 0, 1, ast.OP_EQ);
+    return complete(fd, terminate(same.s, ssa.t_ret(same.id)), name, memo, finalizers, envs);
+  }
+  s = stmts(body, s);
   return complete(fd, s, name, memo, finalizers, envs);
 }
 
@@ -10616,7 +10664,7 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
   let envs = env_contracts(table.envs);
   let handed_back = handers(mod);
   let shadows = shadowed_builtins(mod, builtins);
-  let layout = layout_of(opts, finalizers, dyn_held);
+  let layout = layout_of(opts, finalizers, dyn_held, mod.funcs);
   let views: string[] = [];
   if (scopes.len() > 0) {
     views = view_types(scopes[0], impls, envs);
