@@ -203,6 +203,22 @@ var unwrittenReads = []unwrittenCase{
 	{"written-by-vector", "__i64x2_store(p + 32, __i64x2_splat(3i64))", "__load_i64(p + 40)", "3"},
 	{"vector-past-the-written-part", "__store_i64(p + 40, 5)", "__i64x2_lane(__i64x2_load_ptr(p + 40), 0)", "5"},
 	{"written-with-the-pattern", "__store_i64(p + 40, 9146242183059077838i64)", "__load_i64(p + 40)", "9146242183059077838"},
+	{"copied", "__memcpy(q, p, 64)", "__load_u8(q + 40)", ""},
+	{"copied-from-the-middle-of-a-word", "__memcpy(q + 3, p + 3, 50)", "__load_u8(q + 40)", ""},
+	{"copied-part-of-a-word", "__memcpy(q, p, 44)", "__load_u8(q + 44)", "7"},
+	{"copied-written-word", "__store_u8(p + 40, 9);\n    __memcpy(q, p, 64)", "__load_u8(q + 40)", "9"},
+	{"copied-to-other-alignment", "__memcpy(q + 4, p, 60)", "__load_u8(q + 40)", "206"},
+	{"copied-then-written", "__memcpy(q, p, 64);\n    __store_u8(q + 40, 206)", "__load_u8(q + 40)", "206"},
+	{"element", "let a = __alloc_u8_uninit(64)", "a[40]", ""},
+	{"element-at-an-index", "let a = __alloc_u8_uninit(64)", "a[(q & 1) as i32 + 40]", ""},
+	{"element-by-address", "let a = __alloc_u8_uninit(64);\n    let r = a as usize", "__load_u8(r + 48) as i32 + a.len()", ""},
+	{"last-element", "let a = __alloc_u8_uninit(61)", "a[60]", ""},
+	{"copied-element", "let a = __alloc_u8_uninit(64);\n    __memcpy(q, a as usize + 8, 64)", "__load_u8(q + 40) as i32 + a.len()", ""},
+	{"written-element", "let a = __alloc_u8_uninit(64).with(40, 206u8)", "a[40]", "206"},
+	{"written-element-at-an-index", "let a = __alloc_u8_uninit(64).with((q & 1) as i32 + 40, 206u8)", "a[40]", "206"},
+	{"element-written-by-memset", "let a = __alloc_u8_uninit(64);\n    __memset(a as usize + 8, 7, 64)", "a[40]", "7"},
+	{"vector-element", "let a = __alloc_u8_uninit(64)", "__u8x16_lane(__u8x16_load(a, 40), 0)", ""},
+	{"element-written-by-vector", "let a = __u8x16_with(__alloc_u8_uninit(64), 32, __u8x16_splat(9u8))", "a[40]", "9"},
 }
 
 // The atomics of the native targets.
@@ -210,6 +226,29 @@ var unwrittenAtomics = []unwrittenCase{
 	{"atomic", "__store_u8(p, 7)", "__atomic_load_acquire(p + 40)", ""},
 	{"written-by-atomic", "__atomic_store_release(p + 40, 5i64)", "__atomic_load_acquire(p + 40)", "5"},
 }
+
+// A read of an element of an array after the release of the array.
+const releasedElementSrc = `@noinline
+function release(at: usize): void {
+  unsafe {
+    __fern_rc_dec(at);
+  }
+}
+
+function main(): i32 {
+  let k = args().len();
+  let a: ELEM[] = [];
+  for i in 0..16 {
+    a = a.append(i as ELEM);
+  }
+  unsafe {
+    release(a as usize);
+  }
+  let n = a[INDEX] as i32;
+  print(n.to_string());
+  return 0;
+}
+`
 
 // Each block is written and released, and the quarantine evicts it. The read
 // after the loop is of a block that is used again and that nothing wrote.
@@ -746,6 +785,18 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					r := quarantineBuild(t, cli, qemu, target, quarantineReuseReadSrc, flags)
 					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
 						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("element-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, elem := range []string{"u8", "i16", "i32", "i64", "f64"} {
+					for _, index := range []string{"9", "k + 9"} {
+						src := strings.NewReplacer("ELEM", elem, "INDEX", index).Replace(releasedElementSrc)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Errorf("%s[%s]: exit %d, want 124 with the report and no output\n%s%s", elem, index, r.code, r.stdout, r.stderr)
+						}
 					}
 				}
 			})

@@ -370,20 +370,26 @@ function san_probe(s: asmcore.EmitState, probe: string, at: string): asmcore.Emi
   return s.write("    pushq %rax\n    leaq " + at + ", %rax\n    call __fern_san_" + probe + "\n    popq %rax\n");
 }
 
-// A vector access of `bytes` bytes at the address in `base` checks the word of
-// its first byte, of its middle byte and of its last byte. A load can read past
-// the written part of a block, so only its first word must be written.
-function san_span(s: asmcore.EmitState, probe: string, base: string, bytes: i32): asmcore.EmitState {
-  s = san_probe(s, probe, "(" + base + ")");
+// A vector access of `bytes` bytes at `disp` past the address `at` checks the
+// word of its first byte, of its middle byte and of its last byte. A load can
+// read past the written part of a block, so only its first word must be written.
+function san_span(s: asmcore.EmitState, probe: string, disp: i32, at: string, bytes: i32): asmcore.EmitState {
+  s = san_probe(s, probe, util.i32_to_string(disp) + at);
   let rest = if (probe == "rd") { "held" } else { probe };
   if (bytes > 8) {
-    s = san_probe(s, rest, "8(" + base + ")");
+    s = san_probe(s, rest, util.i32_to_string(disp + 8) + at);
   }
-  return san_probe(s, rest, util.i32_to_string(bytes - 1) + "(" + base + ")");
+  return san_probe(s, rest, util.i32_to_string(disp + bytes - 1) + at);
 }
 
 function san_read(s: asmcore.EmitState, at: string): asmcore.EmitState {
   return san_probe(s, "rd", at);
+}
+
+// Under -sanitize the bounds check of an array first checks that the array at
+// `base` is not released, because a release overwrites the length.
+function san_length(s: asmcore.EmitState, base: string): asmcore.EmitState {
+  return san_probe(s, "held", "(" + base + ")");
 }
 
 function san_write(s: asmcore.EmitState, at: string): asmcore.EmitState {
@@ -423,7 +429,8 @@ function san_unwritten_check(): string {
 // reports too, and a store ends the fresh state of its word. __fern_san_held
 // is the load check with no report for a fresh word. __fern_san_rd_n and
 // __fern_san_wr_n make the checks of __fern_san_held and __fern_san_wr on the
-// %r10 bytes from %rax.
+// %r10 bytes from %rax. __fern_san_cp_n gives the fresh state of the words of
+// a copy to their destination.
 function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write("    .section .bss\n    .align 8\n__fern_san_shadow: .quad 0\n__fern_san_lo: .quad 0\n__fern_san_hi: .quad 0\n    .text\n");
   s = s.write("__fern_san_shadow_set:\n    pushq %rax\n    pushq %rcx\n    movq %rdi, %rax\n");
@@ -432,7 +439,7 @@ function emit_san_shadow(s: asmcore.EmitState): asmcore.EmitState {
   s = s.write(".Lsan_set_loop:\n    movb %dl, (%rax)\n    addq $1, %rax\n    subq $1, %rcx\n    jnz .Lsan_set_loop\n");
   s = s.write(".Lsan_set_ret:\n    popq %rcx\n    popq %rax\n    ret\n");
   s = s.write(san_probe_body("rd", "raf", san_unwritten_check()) + san_probe_body("held", "raf", "") + san_probe_body("wr", "waf", "    movb $0, (%rcx)\n"));
-  s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n"));
+  s = s.write(san_range_body("rd", "raf", "") + san_range_body("wr", "waf", "    movb $0, (%rax)\n") + san_copy_body());
   s = emit_san_text_abort(s, "unwritten", asmcore.san_unwritten_text());
   return emit_san_text_abort(s, "raf", asmcore.san_raf_text());
 }
@@ -449,6 +456,23 @@ function san_range_body(probe: string, abort: string, each: string): string {
   o += "    movq __fern_san_shadow(%rip), %r11\n    addq %r11, %rax\n    addq %r11, %r10\n";
   o += l + "_loop:\n    cmpb $" + util.i32_to_string(asmcore.SAN_RELEASED) + ", (%rax)\n    je " + l + "_released\n" + each + "    addq $1, %rax\n    cmpq %r10, %rax\n    jbe " + l + "_loop\n";
   return o + l + "_ret:\n    popq %r11\n    popq %r10\n    popfq\n    ret\n" + l + "_released:\n" + san_site_frame(24, abort);
+}
+
+// A copy of %rdx bytes from %rsi to %rdi: each whole word of the destination
+// whose source word is fresh becomes fresh. The two addresses must agree in
+// their low three bits, because the pattern moves by whole words only. It
+// keeps each register but the flags.
+function san_copy_body(): string {
+  let o = "__fern_san_cp_n:\n    pushq %rax\n    pushq %rcx\n    pushq %rdx\n    pushq %rsi\n    pushq %rdi\n";
+  o += "    movq %rdi, %rax\n    xorq %rsi, %rax\n    testq $7, %rax\n    jnz .Lsan_cp_ret\n";
+  o += "    xorl %eax, %eax\n    subq %rdi, %rax\n    andq $7, %rax\n    subq %rax, %rdx\n    jb .Lsan_cp_ret\n    shrq $3, %rdx\n    testq %rdx, %rdx\n    jz .Lsan_cp_ret\n    addq %rax, %rdi\n    addq %rax, %rsi\n";
+  o += "    movq __fern_san_hi(%rip), %rcx\n    cmpq %rcx, %rdi\n    jae .Lsan_cp_ret\n    cmpq %rcx, %rsi\n    jae .Lsan_cp_ret\n";
+  o += "    movq __fern_san_lo(%rip), %rax\n    subq %rax, %rcx\n    subq %rax, %rdi\n    jb .Lsan_cp_ret\n    subq %rax, %rsi\n    jb .Lsan_cp_ret\n";
+  o += "    movq __fern_san_shadow(%rip), %rax\n    shrq $3, %rcx\n    shrq $3, %rdi\n    shrq $3, %rsi\n    addq %rax, %rcx\n    addq %rax, %rdi\n    addq %rax, %rsi\n";
+  o += ".Lsan_cp_loop:\n    cmpq %rcx, %rdi\n    jae .Lsan_cp_ret\n    cmpq %rcx, %rsi\n    jae .Lsan_cp_ret\n";
+  o += "    cmpb $" + util.i32_to_string(asmcore.SAN_FRESH) + ", (%rsi)\n    jne .Lsan_cp_next\n    movb $" + util.i32_to_string(asmcore.SAN_FRESH) + ", (%rdi)\n";
+  o += ".Lsan_cp_next:\n    addq $1, %rdi\n    addq $1, %rsi\n    subq $1, %rdx\n    jnz .Lsan_cp_loop\n";
+  return o + ".Lsan_cp_ret:\n    popq %rdi\n    popq %rsi\n    popq %rdx\n    popq %rcx\n    popq %rax\n    ret\n";
 }
 
 // %rsi words to the words of their size class, as the allocator rounds them.
@@ -554,13 +578,14 @@ function san_census(s: asmcore.EmitState): asmcore.EmitState {
 }
 
 // The same fill for the elements of an array that an uninitialized
-// allocation makes. %rax is the box and %r12 the count of bytes. It uses %r12
-// and %r13, and its labels start with `l`.
+// allocation makes, and their words are fresh. %rax is the box and %r12 the
+// count of bytes. It uses %r12 and %r13, and its labels start with `l`.
 function san_uninit_fill(s: asmcore.EmitState, l: string): string {
   if (!s.sanitize) {
     return "";
   }
-  return "    addq $7, %r12\n    shrq $3, %r12\n    movabs $" + rc_poison64() + ", %r13\n" + l + "_fill:\n    testq %r12, %r12\n    jz " + l + "_filled\n"
+  let fresh = "    pushq %rdi\n    pushq %rsi\n    pushq %rdx\n    leaq 8(%rax), %rdi\n    movq %r12, %rsi\n    movl $" + util.i32_to_string(asmcore.SAN_FRESH) + ", %edx\n    call __fern_san_shadow_set\n    popq %rdx\n    popq %rsi\n    popq %rdi\n";
+  return "    addq $7, %r12\n    shrq $3, %r12\n" + fresh + "    movabs $" + rc_poison64() + ", %r13\n" + l + "_fill:\n    testq %r12, %r12\n    jz " + l + "_filled\n"
     + "    movq %r13, (%rax,%r12,8)\n    decq %r12\n    jmp " + l + "_fill\n" + l + "_filled:\n";
 }
 
@@ -10631,7 +10656,7 @@ function ssa_vload(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore
   s = ssa_read(reg_of, ins.args[0], "%rcx", s);
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
   let mnemonic = if (ins.ir_kind == ir.K_VLOAD_F32) { "cvtps2pd" } else { "movupd" };
-  s = san_span(s, "rd", ssa_src(reg_of, ins.args[0], "%rcx"), if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
+  s = san_span(s, "rd", 0, "(" + ssa_src(reg_of, ins.args[0], "%rcx") + ")", if (ins.ir_kind == ir.K_VLOAD_F32) { 8 } else { 16 });
   s = s.write("    " + mnemonic + " (" + ssa_src(reg_of, ins.args[0], "%rcx") + "), " + d + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
@@ -10642,7 +10667,7 @@ function ssa_vstore(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcor
   }
   s = ssa_read(reg_of, ins.args[0], "%rcx", s);
   s = ssa_fread(reg_of, ins.args[1], "%xmm1", s);
-  s = san_span(s, "wr", ssa_src(reg_of, ins.args[0], "%rcx"), 16);
+  s = san_span(s, "wr", 0, "(" + ssa_src(reg_of, ins.args[0], "%rcx") + ")", 16);
   return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[1], "%xmm1") + ", (" + ssa_src(reg_of, ins.args[0], "%rcx") + ")\n");
 }
 
@@ -10656,12 +10681,13 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
       s = s.need("heap");
       // The subtract borrows for an index above the length, and a negative
       // index is above each length.
-      s = s.write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
+      s = san_length(s, a).write("    movq (" + a + "), %rdx\n    subq " + b + ", %rdx\n");
       s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
       s = s.write("    cmpq $16, %rdx\n");
       s = ssa_trap_jump(s, "jb", "__fern_oob_abort");
     }
     let address = "8(" + a + "," + b + ")";
+    s = san_span(s, if (set) { "wr" } else { "rd" }, 8, "(" + a + "," + b + ")", 16);
     if (set) {
       s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
       return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + address + "\n");
@@ -10672,11 +10698,13 @@ function ssa_vgroup(ins: ssa.SInst, reg_of: i32[], set: boolean, s: asmcore.Emit
   }
   if (!ins.str.ends_with(":unchecked")) {
     s = s.need("heap");
-    s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
+    s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
     s = s.write("    leaq " + util.i32_to_string(128 / ins.imm - 1) + "(" + b + "), %rdx\n");
     s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, "%rdx", a), "jae", "__fern_oob_abort");
   }
-  let lo = "8(" + a + "," + b + "," + util.i32_to_string(ins.imm / 8) + ")";
+  let at = "(" + a + "," + b + "," + util.i32_to_string(ins.imm / 8) + ")";
+  let lo = "8" + at;
+  s = san_span(s, if (set) { "wr" } else { "rd" }, 8, at, 16);
   if (set) {
     s = ssa_fread(reg_of, ins.args[2], "%xmm1", s);
     return s.write("    movupd " + ssa_fsrc(reg_of, ins.args[2], "%xmm1") + ", " + lo + "\n");
@@ -11356,11 +11384,12 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   if (k == ssa.ARR_AT) {
     s = s.need("heap");
     if (ins.imm != 1) {
-      s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
+      s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
     }
     if (ins.imm == 2) {
       return s;
     }
+    s = san_read(s, ssa_mem_i(a, b, ssa_elem_bits(ins.str) / 8, 8));
     return ssa_store(reg_of, ins.result, d, ssa_elem_read(s, ins.str, d, a, b));
   }
   if (k == ssa.STR_AT) {
@@ -11378,9 +11407,10 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   s = ssa_load(reg_of, ins.args[2], c, s);
   s = s.need("heap");
   if (ins.imm != 1) {
-    s = ssa_trap_jump(ssa_alu_rm0(s, 7, 64, true, b, a), "jae", "__fern_oob_abort");
+    s = ssa_trap_jump(ssa_alu_rm0(san_length(s, a), 7, 64, true, b, a), "jae", "__fern_oob_abort");
   }
   let bits = ssa_elem_bits(ins.str);
+  s = san_write(s, ssa_mem_i(a, b, bits / 8, 8));
   return ssa_mov_rmi(s, bits, false, c, a, b, bits / 8, 8);
 }
 
@@ -11443,6 +11473,8 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     if (k == ssa.STR_AT) {
       len_at = 8;
       trap = "__fern_str_oob_abort";
+    } else {
+      s = san_length(s, a);
     }
     s = ssa_trap_jump(ssa_alu_im(s, 7, 64, c, a, len_at), "jbe", trap);
   }
@@ -11454,13 +11486,16 @@ function ssa_mem_at(ins: ssa.SInst, reg_of: i32[], c: i32, a: string, d: string,
     s = s.write("    movzbl " + util.i32_to_string(c) + "(%rdx), " + ssa_r32(d) + "\n");
     return ssa_store(reg_of, ins.result, d, s);
   }
+  let bits = ssa_elem_bits(ins.str);
+  let off = 8 + bits / 8 * c;
   if (k == ssa.ARR_AT) {
+    s = san_read(s, ssa_mem(a, off, false));
     return ssa_store(reg_of, ins.result, d, ssa_elem_read_at(s, ins.str, d, a, c));
   }
   let v = ssa_src(reg_of, ins.args[2], "%rdx");
   s = ssa_load(reg_of, ins.args[2], v, s);
-  let bits = ssa_elem_bits(ins.str);
-  return ssa_mov_rm(s, bits, false, v, a, 8 + bits / 8 * c);
+  s = san_write(s, ssa_mem(a, off, false));
+  return ssa_mov_rm(s, bits, false, v, a, off);
 }
 
 // A runtime function compiled from Fern has a `.r` entry that takes its
@@ -11909,7 +11944,7 @@ function ssa_host_call(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
 function ir_memcpy_asm(s: asmcore.EmitState): string {
   let check = "";
   if (san_redzone_on(s)) {
-    check = "    movq %rdi, %rax\n    movq %rdx, %r10\n    call __fern_san_wr_n\n    movq %rsi, %rax\n    call __fern_san_rd_n\n";
+    check = "    movq %rdi, %rax\n    movq %rdx, %r10\n    call __fern_san_wr_n\n    movq %rsi, %rax\n    call __fern_san_rd_n\n    call __fern_san_cp_n\n";
   }
   return check + "    call __fern_memcpy\n";
 }
@@ -17341,7 +17376,7 @@ function ssa_vstore_shuffle(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState)
     let r = asmcore.shuffle_mask(l.state, right_text);
     s = r.state.write("    movaps " + b + ", %xmm1\n    pshufb " + asmcore.shuffle_mask_label(r.state, l.idx) + "(%rip), %xmm0\n    pshufb " + asmcore.shuffle_mask_label(r.state, r.idx) + "(%rip), %xmm1\n    por %xmm1, %xmm0\n");
   }
-  s = san_span(s, "wr", at, ins.imm);
+  s = san_span(s, "wr", 0, "(" + at + ")", ins.imm);
   if (ins.imm == 16) {
     return s.write("    movdqu %xmm0, (" + at + ")\n");
   }

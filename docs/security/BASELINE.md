@@ -84,8 +84,8 @@ The shared object and the Android image carry no property note.
 See [HARDENING.md](../HARDENING.md).
 
 `-sanitize` provides RC over-release, quarantine-based UAF checks, and leak reports.
-Its shadow map finds a raw read of a block in the quarantine on x86-64 and arm64.
-It does not provide initialization, alignment, or race coverage, and wasm has no shadow map.
+Its shadow map finds a read or a write of a block in the quarantine, and a read of an unwritten word of a raw block, on x86-64, arm64 and wasm.
+It does not provide race coverage. Its alignment check covers only the atomics of the native targets.
 See [sanitizer limits](../SANITIZER.md).
 
 Package capability checks restrict call-graph reachability.
