@@ -197,9 +197,9 @@ here have repeatedly described work that was already done.
 ## Engineering bar (non-negotiable)
 
 - **Pick the gates that carry signal for what you touched** —
-  `docs/TEST-GATES.md` says which suite proves what, which ones look
-  authoritative and are not, what nothing gates at all, and the rc diagnostic
-  modes in the order you reach for them. The headline trap: the fixpoint is
+  "Start here" in `docs/TEST-GATES.md` maps a change to its gates. The rest of
+  that document is a reference: search it for a gate by name, and do
+  not read it in full. The headline trap: the fixpoint is
   SELF-REFERENTIAL — it proves the compiler reproduces itself and is structurally
   blind to a stable miscompile — so on lowering changes
   `internal/testing/e2ecompiler` is PRIMARY and the fixpoint secondary. #6018 passed the
