@@ -960,14 +960,13 @@ pub function (e: EnvRows) added_keyed(key: string, row: EnvRow): EnvRows {
   return EnvRows { rows: e.rows.append(row), by_env: e.by_env.added(key) };
 }
 
-// `e` with each row of `more` that it does not have. Two lists often have the
-// same rows in the same order, so the row after the last match comes first.
+// `e` with each row of `more` that it does not have. Two lists often start with
+// the same rows, so the row at the same place comes first.
 pub function (e: EnvRows) with_all(more: EnvRow[]): EnvRows {
   let out = e;
-  let next = 0;
-  for row in more {
-    if (next < out.rows.len() && semtypes.equal(out.rows[next].env_ty, row.env_ty) && semtypes.equal(out.rows[next].fn_ty, row.fn_ty)) {
-      next += 1;
+  for i in 0..more.len() {
+    let row = more[i];
+    if (i < e.rows.len() && semtypes.equal(e.rows[i].env_ty, row.env_ty) && semtypes.equal(e.rows[i].fn_ty, row.fn_ty)) {
       continue;
     }
     let key = env_key(row.env_ty);
