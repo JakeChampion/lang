@@ -645,8 +645,8 @@ function spelled_variables(t: typeinfo.Type, scope: checker.Scope, seen: string[
   return out;
 }
 
-function bound_type(s: State, name: string, scope: checker.Scope): typeinfo.Type {
-  return settled(resolved(checker.scope_type(scope, name), s.template, s.binding, scope));
+function bound_type(s: State, name: string): typeinfo.Type {
+  return settled(resolved(checker.scope_type(s.scope, name), s.template, s.binding, s.scope));
 }
 
 function settled(t: typeinfo.Type): typeinfo.Type {
@@ -4755,7 +4755,6 @@ function produce(e: ast.Expr, s: State, expected: typeinfo.Type): Value {
 function declare_tuple(v: ast.StmtVar, s: State): State {
   let bound = checker.destructure_whole(v, s.scope, checker.expr_type(v.init, s.scope));
   let ty = settled_in(bound, s);
-  let after = checker.bind_destructure_names(s.scope, v, bound);
   let whole = expr(v.init, s, ty);
   s = whole.s;
   if (!s.ok) {
@@ -4764,22 +4763,18 @@ function declare_tuple(v: ast.StmtVar, s: State): State {
   if (!semtypes.equal(s.values[whole.id], ty)) {
     return fail(s, mismatch("(" + ast.destr_text(v.destr) + ")", ty, s.values[whole.id]));
   }
+  s = State { ...s, scope: checker.bind_destructure_names(s.scope, v, bound) };
   if (v.destr.at.len() > 0) {
-    s = bind_projection(s, v.destr.at, whole.id, after);
+    s = bind_projection(s, v.destr.at, whole.id);
   }
   if (ast.record_destr(v.destr)) {
-    s = destructure_record(v.destr, whole.id, s, after);
-  } else {
-    s = destructure_tuple(v.destr, whole.id, s, after);
+    return destructure_record(v.destr, whole.id, s);
   }
-  if (!s.ok) {
-    return s;
-  }
-  return State { ...s, scope: after };
+  return destructure_tuple(v.destr, whole.id, s);
 }
 
-function bind_projection(s: State, name: string, id: i32, after: checker.Scope): State {
-  let want = bound_type(s, name, after);
+function bind_projection(s: State, name: string, id: i32): State {
+  let want = bound_type(s, name);
   if (!semtypes.concrete(want, true)) {
     return fail(s, "unresolved type of binding " + name + ": " + type_detail(want));
   }
@@ -4789,7 +4784,7 @@ function bind_projection(s: State, name: string, id: i32, after: checker.Scope):
   return bind_var(s, name, id);
 }
 
-function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
+function destructure_tuple(d: ast.Destr, whole: i32, s: State): State {
   let ty = s.values[whole];
   if (d.binds.len() == 0 || !has_tuple_arity(ty, d.binds.len())) {
     return fail(s, "unsupported destructuring declaration");
@@ -4802,9 +4797,9 @@ function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Sc
     let part = define(s, ssasem.tuple_get(), [whole], i, "", elem);
     s = part.s;
     if (d.binds[i].nested.len() > 0) {
-      s = destructure_tuple(d.binds[i].nested[0], part.id, s, after);
+      s = destructure_tuple(d.binds[i].nested[0], part.id, s);
     } else {
-      s = bind_projection(s, d.binds[i].name, part.id, after);
+      s = bind_projection(s, d.binds[i].name, part.id);
     }
     if (!s.ok) {
       return s;
@@ -4813,9 +4808,9 @@ function destructure_tuple(d: ast.Destr, whole: i32, s: State, after: checker.Sc
   return s;
 }
 
-function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
+function destructure_record(d: ast.Destr, whole: i32, s: State): State {
   if (semtypes.is_fd_handle(s.values[whole])) {
-    return destructure_handle(d, whole, s, after);
+    return destructure_handle(d, whole, s);
   }
   let Some(sig) = record_sig(s.values[whole], s) else {
     return fail(s, "unsupported destructuring declaration");
@@ -4829,7 +4824,7 @@ function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.S
       return fail(s, "record projection contract");
     }
     let part = field_read(s, whole, at, d.fields[i], sig.field_types[at]);
-    s = bind_projection(part.s, d.binds[i].name, part.id, after);
+    s = bind_projection(part.s, d.binds[i].name, part.id);
     if (!s.ok) {
       return s;
     }
@@ -4837,7 +4832,7 @@ function destructure_record(d: ast.Destr, whole: i32, s: State, after: checker.S
   return s;
 }
 
-function destructure_handle(d: ast.Destr, whole: i32, s: State, after: checker.Scope): State {
+function destructure_handle(d: ast.Destr, whole: i32, s: State): State {
   if (d.fields.len() != d.binds.len()) {
     return fail(s, "unsupported destructuring declaration");
   }
@@ -4846,7 +4841,7 @@ function destructure_handle(d: ast.Destr, whole: i32, s: State, after: checker.S
       return fail(s, "record projection contract");
     }
     let fd = handle_descriptor(Value { s: s, id: whole });
-    s = bind_projection(fd.s, d.binds[i].name, fd.id, after);
+    s = bind_projection(fd.s, d.binds[i].name, fd.id);
     if (!s.ok) {
       return s;
     }
@@ -5923,25 +5918,24 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
     read = ssasem.str_index();
   }
   let item = define(opened, read, [it, at], 1, "", elem);
-  let inner = checker.for_body_scope(fo, scope);
-  let body_state = item.s;
+  let body_state = State { ...item.s, scope: checker.for_body_scope(fo, scope) };
   if (fo.destr.binds.len() == 0) {
-    body_state = bind_var(item.s, fo.var_name, item.id);
+    body_state = bind_var(body_state, fo.var_name, item.id);
   }
   if (vals >= 0) {
     let binds = fo.destr.binds;
     if (binds.len() != 2) {
       return fail(body_state, "unsupported loop binding");
     }
-    let vitem = define(item.s, ssasem.array_get(), [vals, at], 1, "", vtype);
-    body_state = bind_position(bind_position(vitem.s, binds[0], item.id, inner), binds[1], vitem.id, inner);
+    let vitem = define(body_state, ssasem.array_get(), [vals, at], 1, "", vtype);
+    body_state = bind_position(bind_position(vitem.s, binds[0], item.id), binds[1], vitem.id);
   } else if (fo.destr.binds.len() > 0) {
-    body_state = destructure_tuple(fo.destr, item.id, item.s, inner);
+    body_state = destructure_tuple(fo.destr, item.id, body_state);
   }
   if (!body_state.ok) {
     return body_state;
   }
-  s = stmts(fo.body, State { ...body_state, scope: inner });
+  s = stmts(fo.body, body_state);
   if (!s.ok) {
     return s;
   }
@@ -5986,9 +5980,9 @@ function step_index(s: State, step_id: i32, header: i32, h: Header, continues: E
   return complete_header(s, header, h, [back]);
 }
 
-function bind_position(s: State, b: ast.DestrBind, id: i32, after: checker.Scope): State {
+function bind_position(s: State, b: ast.DestrBind, id: i32): State {
   if (b.nested.len() > 0) {
-    return destructure_tuple(b.nested[0], id, s, after);
+    return destructure_tuple(b.nested[0], id, s);
   }
   return bind_var(s, b.name, id);
 }
@@ -6535,7 +6529,7 @@ function env_type(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: 
 function parameters(fd: ast.FuncDecl, s: State): State {
   let names = decl_param_names(fd);
   for at in 0..names.len() {
-    let ty = bound_type(s, names[at], s.scope);
+    let ty = bound_type(s, names[at]);
     if (at == 0 && is_closure_body(fd)) {
       ty = env_type(fd, s.scope, s.template, s.binding, s.name);
     }
