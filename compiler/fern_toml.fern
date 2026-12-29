@@ -188,7 +188,7 @@ function with_entry(m: Manifest, section: string, line: string, at: i32, seen: s
     };
   }
   if (section == FILTER_SECTION) {
-    return match (with_row(m.intent_filters, FILTER_HEADER, key, val, [], [], FILTER_LISTS)) {
+    return match (with_row(m.intent_filters, FILTER_HEADER, key, val, FILTER_TEXT, [], FILTER_LISTS)) {
       Ok(rows) => Manifest { ...m, intent_filters: rows },
       Err(message) => failed(m, message),
     };
@@ -314,6 +314,8 @@ const ACTIVITY_SECTION: string = "android.activity";
 
 // The keys of an [[android.intent_filter]] table, which gives the first
 // activity of the app one more intent filter.
+const FILTER_TEXT: string[] = ["label"];
+
 const FILTER_LISTS: string[] = ["actions", "categories", "data"];
 
 const FILTER_HEADER: string = "[[android.intent_filter]]";

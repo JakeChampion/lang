@@ -37,7 +37,9 @@ An activity has one intent. When a second intent arrives before the app takes th
 
 `share` also sends an intent out. It asks Android to show the sheet for a share. With that sheet, a person gives a text to a different app, such as a mail app. The intent has the action `android.intent.action.SEND`, the type `text/plain`, and the text as the extra `android.intent.extra.TEXT`. The person chooses the app, or closes the sheet. `share` is false when Android cannot show the sheet.
 
-Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives a string extra of the intent of the activity in front.
+Two functions read one value and keep no `Intent`. `take_action` takes the intent and gives its action. `current_extra` gives the text of an extra of the intent of the activity in front.
+
+`extra` and `current_extra` read each `CharSequence` of Java. A text that a person selects in a different app can have styles, and `getStringExtra` gives nothing for it.
 
 ## Contracts
 
@@ -213,7 +215,7 @@ pub function take_action(ctx: usize): string {
   return name;
 }
 
-// The string extra `name` of the intent of the activity in front, or ""
+// The text of the extra `name` of the intent of the activity in front, or ""
 // when it has none.
 pub function current_extra(ctx: usize, name: string): string {
   let Some(i) = current(ctx) else {
@@ -260,10 +262,26 @@ pub function mime(ctx: usize, i: Intent): string {
   return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_type(e, x));
 }
 
-// The string extra `name` of the intent `i`, such as
-// "android.intent.extra.TEXT", or "" when it has no string with that name.
+// The text of the extra `name` of the intent `i`, such as
+// "android.intent.extra.TEXT", or "" when it has no text with that name.
 pub function extra(ctx: usize, i: Intent, name: string): string {
-  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => c.get_string_extra(e, x, name));
+  return text_of(ctx, i, (e: jni.Env, c: bindings.IntentClass, x: bindings.Intent): Result[string, jni.JavaError] => chars_text(e, c, x, name));
+}
+
+// A sender can give a text with styles, which is not a string of Java. Its
+// `toString` is the text with no styles.
+function chars_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
+  return shown_text(e, c.get_char_sequence_extra(e, x, name)?.ref);
+}
+
+// The `toString` of the object `got`, or "" for null.
+function shown_text(e: jni.Env, got: usize): Result[string, jni.JavaError] {
+  if (got == 0 as usize) {
+    return Ok("");
+  }
+  let text = jni.call_object(e, got, "toString", "()Ljava/lang/String;", []);
+  jni.check(e)?;
+  return Ok(jni.string_of(e, text.ref));
 }
 
 // The URI extra `name` of the intent `i` as text, such as the
@@ -274,13 +292,7 @@ pub function extra_uri(ctx: usize, i: Intent, name: string): string {
 }
 
 function uri_text(e: jni.Env, c: bindings.IntentClass, x: bindings.Intent, name: string): Result[string, jni.JavaError] {
-  let got = c.get_parcelable_extra(e, x, name)?;
-  if (got.is_null()) {
-    return Ok("");
-  }
-  let text = jni.call_object(e, got.ref, "toString", "()Ljava/lang/String;", []);
-  jni.check(e)?;
-  return Ok(jni.string_of(e, text.ref));
+  return shown_text(e, c.get_parcelable_extra(e, x, name)?.ref);
 }
 
 // The whole-number extra `name` of the intent `i`, or `otherwise` when it

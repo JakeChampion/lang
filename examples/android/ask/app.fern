@@ -52,6 +52,12 @@ const QUESTION: string = "dev.fern.ask.QUESTION";
 
 const SPEAK: string = "dev.fern.ask.SPEAK";
 
+// The action and the extra of a text that a person selected in a
+// different app.
+const SELECTED: string = "android.intent.action.PROCESS_TEXT";
+
+const SELECTED_TEXT: string = "android.intent.extra.PROCESS_TEXT";
+
 const NEW_QUESTION: string = "New question";
 
 const SPEAK_QUESTION: string = "Speak a question";
@@ -164,6 +170,11 @@ function given(ctx: usize): page.Msg {
     intents.release(ctx, i);
     log.info("ask: a new conversation from " + action);
     return page.New(action == SPEAK);
+  }
+  if (action == SELECTED) {
+    let text = intents.extra(ctx, i, SELECTED_TEXT);
+    intents.release(ctx, i);
+    return page.Picked(text);
   }
   let uri = intents.extra_uri(ctx, i, STREAM);
   if (uri == "") {

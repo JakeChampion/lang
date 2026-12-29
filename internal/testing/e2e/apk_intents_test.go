@@ -23,6 +23,7 @@ data = ["scheme:https", "host:example.com", "path_prefix:/books/"]
 
 [[android.intent_filter]]
 actions = ["android.intent.action.SEND"]
+label = "Read, now"
 categories = ["android.intent.category.DEFAULT"]
 data = ["mime:text/plain", "mime:image/*"]
 
@@ -60,7 +61,7 @@ func TestApkIntentFilters(t *testing.T) {
 	if n := xmlElements(t, "AndroidManifest.xml", man); n != before+21 {
 		t.Errorf("the manifest has %d elements, want %d", n, before+21)
 	}
-	for _, s := range []string{"scheme", "host", "path", "pathPrefix", "pathPattern", "mimeType", "https", "example.com", "/books/", "text/plain", "image/*", "fern", "open", "/a", "/b/.*", "android.intent.category.BROWSABLE"} {
+	for _, s := range []string{"scheme", "host", "path", "pathPrefix", "pathPattern", "mimeType", "https", "Read, now", "example.com", "/books/", "text/plain", "image/*", "fern", "open", "/a", "/b/.*", "android.intent.category.BROWSABLE"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}
@@ -85,7 +86,7 @@ func TestApkIntentFilters(t *testing.T) {
 			want []string
 		}{
 			{filters[2], 3, []string{`"android.intent.action.VIEW"`, `"android.intent.category.DEFAULT"`, `"android.intent.category.BROWSABLE"`, `A: android:scheme(0x01010027)="https"`, `A: android:host(0x01010028)="example.com"`, `A: android:pathPrefix(0x0101002b)="/books/"`}},
-			{filters[3], 2, []string{`"android.intent.action.SEND"`, `"android.intent.category.DEFAULT"`, `A: android:mimeType(0x01010026)="text/plain"`, `A: android:mimeType(0x01010026)="image/*"`}},
+			{filters[3], 2, []string{`A: android:label(0x01010001)="Read, now"`, `"android.intent.action.SEND"`, `"android.intent.category.DEFAULT"`, `A: android:mimeType(0x01010026)="text/plain"`, `A: android:mimeType(0x01010026)="image/*"`}},
 			{activities[2], 4, []string{`"dev.fern.reader.Open"`, `"android.intent.action.VIEW"`, `A: android:scheme(0x01010027)="fern"`, `A: android:host(0x01010028)="open"`, `A: android:path(0x0101002a)="/a"`, `A: android:pathPattern(0x0101002c)="/b/.*"`}},
 		} {
 			if n := strings.Count(tc.in, "E: data"); n != tc.data {
@@ -113,7 +114,7 @@ func TestApkIntentFilters(t *testing.T) {
 	if !wellFormedProto(man) {
 		t.Error("the manifest of the bundle is not a well-formed protocol buffer")
 	}
-	for _, s := range []string{"pathPrefix", "/books/", "mimeType", "image/*", "pathPattern", "/b/.*", "example.com"} {
+	for _, s := range []string{"pathPrefix", "/books/", "mimeType", "image/*", "pathPattern", "/b/.*", "example.com", "Read, now"} {
 		if !bytes.Contains(man, []byte(s)) {
 			t.Errorf("the manifest of the bundle has no %q", s)
 		}
@@ -148,8 +149,9 @@ func TestApkIntentFilterRefusals(t *testing.T) {
 	const view = "actions = [\"android.intent.action.VIEW\"]\n"
 	const activity = "[[android.activity]]\nname = \"dev.fern.two.More\"\nexported = true\n"
 	for _, tc := range []struct{ tables, want string }{
-		{filter + "name = \"dev.fern.two.More\"\n", "error[E088]: [[android.intent_filter]] name: unknown key (supported: actions, categories, data)"},
+		{filter + "name = \"dev.fern.two.More\"\n", "error[E088]: [[android.intent_filter]] name: unknown key (supported: label, actions, categories, data)"},
 		{filter + "data = \"scheme:https\"\n", "[[android.intent_filter]] data: expected an array"},
+		{filter + "label = [\"Read\"]\n", "[[android.intent_filter]] label: expected"},
 		{filter + view + view, `duplicate key "actions" in [[android.intent_filter]]`},
 		{filter, "[[android.intent_filter]] actions: an intent filter needs an action, and the table has none"},
 		{filter + "categories = [\"android.intent.category.DEFAULT\"]\n", "[[android.intent_filter]] categories: an intent filter needs an action, and the table has no actions"},

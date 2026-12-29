@@ -301,39 +301,8 @@ pub function forget_starts(root: string): void {
   }
 }
 
-// A download that the system has: the name of its model, the monotonic
-// time of its start in ns, and the numbers of its files.
-pub struct Coming { name: string, since: i64, wifi: boolean, ids: i64[] }
-
-function coming_path(root: string): string {
-  return shelf(root) + "/coming";
-}
-
-// Keeps the download `c`, so that the app finds it after a new start.
-pub function keep_coming(root: string, c: Coming): boolean {
-  if (create_dir_all(shelf(root)).is_err()) {
-    return false;
-  }
-  let lines = [c.name, c.since.to_string(), c.wifi.to_string()].concat(c.ids.map((id: i64): string => id.to_string()));
-  return write_file(coming_path(root), lines.join("\n")).is_ok();
-}
-
-pub function forget_coming(root: string): void {
-  let _ = remove_file(coming_path(root));
-}
-
-// The download that `keep_coming` kept, or None.
-pub function coming(root: string): Option[Coming] {
-  let lines = read_file(coming_path(root)).unwrap_or("").split("\n");
-  if (root == "" || lines.len() < 4) {
-    return None;
-  }
-  let ids: i64[] = [];
-  for line in lines.drop(3) {
-    let Ok(id) = line.parse[i64]() else {
-      return None;
-    };
-    ids = ids.append(id);
-  }
-  return Some(Coming { name: lines[0].to_owned(), since: lines[1].parse[i64]().unwrap_or(0i64), wifi: lines[2] == "true", ids: ids });
+// The file about the download that the system has, or "" for no
+// directory of models.
+pub function coming_path(root: string): string {
+  return if (root == "") { "" } else { shelf(root) + "/coming" };
 }

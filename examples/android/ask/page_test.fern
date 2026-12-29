@@ -21,8 +21,10 @@ import "std/test";
 import "std/worker";
 import "./assistants";
 import "./document";
+import "./fetch";
 import "./library";
 import "./page";
+import "./pictures";
 import "./actions";
 import "./store";
 import "./talk";
@@ -424,11 +426,7 @@ function test_use_a_different_model(): test.TestOutcome {
   let first = s.shell.app.loaded;
   s = sim.tap(settings(s, page.USE_LABEL + "Qwen3-0.6B"), page.USE_LABEL + "Qwen3-0.6B");
   s = until(s, page.READY);
-  if let Some(dir) = env("ASK_UI_PNG") {
-    let fr = sim.picture(s);
-    let saved = testkit.save_png(fr, dir + "/models.png");
-    draw.release(fr);
-  }
+  save_page(s, "models.png");
   let p = s.shell.app;
   let second = [p.loaded, p.prompt, p.have.join(","), p.setting.to_string(), sim.shows(s, page.USE_LABEL + "Qwen3-0.6B").to_string()];
   s = until(ask(sim.back(sim.back(s)), "Why?"), page.READY);
@@ -472,11 +470,46 @@ function test_download_a_second_model(): test.TestOutcome {
     steps += 1;
   }
   let p = s.shell.app;
-  let end = [p.phase.to_string(), p.loaded, p.note, p.have.join(","), stat(shared + "/config.json").is_ok().to_string(), library.coming(private).is_some().to_string()];
+  let end = [p.phase.to_string(), p.loaded, p.note, p.have.join(","), stat(shared + "/config.json").is_ok().to_string(), (fetch.coming(library.coming_path(private)).ids.len() > 0).to_string()];
   s = sim.event(s, android.Destroy);
   let ready = page.READY.to_string();
   let want = [ready + " true Qwen3-1.7B", "true", "Qwen3-1.7B 4", ready + "|Qwen3-0.6B|Qwen3-1.7B" + page.CAME + "|Qwen3-0.6B," + CHECKPOINT + "|false|false"];
   return test.assert_eq([shown.join(" "), answered.to_string(), kept, end.join("|")].join("\n"), want.join("\n"));
+}
+
+// The button on the first page stops the download of the first model, and
+// the button in the settings stops the download of a second model. The
+// files are gone, and a different download starts. The app does not find
+// the stopped download after a new start.
+function test_stop_a_download(): test.TestOutcome {
+  let shared = new_dir("shared");
+  let private = new_dir("private");
+  let dirs = page.Dirs { model: private, shared: shared, talks: "" };
+  let sys = page.system(downloads(shared, cell_new(-100000)));
+  let s = sim.after(started_on(dirs, sys), 30i64);
+  s = sim.tap(s, page.DOWNLOAD_LABEL);
+  let there = stat(shared + "/config.json").is_ok();
+  s = sim.after(sim.tap(s, page.STOP_LABEL), 30i64);
+  let first = [there.to_string(), s.shell.app.note, s.shell.app.phase.to_string(), stat(shared + "/config.json").is_ok().to_string(), fetch.coming(library.coming_path(private)).ids.len().to_string(), sim.shows(s, page.STOP_LABEL).to_string()];
+  s = sim.tap(s, page.DOWNLOAD_ANY_LABEL);
+  let again = s.shell.app.phase == page.DOWNLOADING;
+  s = sim.event(s, android.Destroy);
+  let mine = new_dir("private");
+  pretend(mine, library.small());
+  let base = sys.model;
+  let form = sys.form;
+  let two = page.System { ...sys, model: (dir: string): own session.Session => base(fixture_dir()), form: (dir: string, who: tools.Person): talk.Form => form(fixture_dir(), who) };
+  s = until(phone(page.Dirs { model: mine, shared: shared, talks: "" }, two, 16000000i64), page.READY);
+  s = sim.after(sim.send(sim.send(s, page.Settings), page.Get("Qwen3-1.7B", true)), 30i64);
+  save_page(s, "download.png");
+  s = sim.after(sim.tap(s, page.STOP_LABEL), 30i64);
+  let p = s.shell.app;
+  let second = [p.phase.to_string(), p.progress, p.coming, p.fetching.len().to_string(), stat(shared + "/config.json").is_ok().to_string()];
+  s = sim.after(sim.send(s, page.Get("Qwen3-4B", true)), 30i64);
+  let other = s.shell.app.coming;
+  s = sim.event(s, android.Destroy);
+  let want = ["true|" + page.NOTE_STOPPED + "|" + page.NO_MODEL.to_string() + "|false|0|false", "true", page.READY.to_string() + "|" + page.NOTE_STOPPED + "||0|false", "Qwen3-4B"];
+  return test.assert_eq([first.join("|"), again.to_string(), second.join("|"), other].join("\n"), want.join("\n"));
 }
 
 // A phone with too little free storage gets a note and no download. A
@@ -567,11 +600,7 @@ function test_the_conversation_shows(): test.TestOutcome {
   let second = "# Ferns\n\nA fern is a plant.\n\n1. Spores\n\n```\nlet a = 1;\n```";
   let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("What is the latest iPhone?", first)], prompt: "Tell me about ferns.", answer: second, sought: [page.Did { line: "Searched the web: what is a fern", change: None }], figures: "first token 1.1 s" };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
-  if let Some(dir) = env("ASK_UI_PNG") {
-    let fr = sim.picture(s);
-    let saved = testkit.save_png(fr, dir + "/conversation.png");
-    draw.release(fr);
-  }
+  save_page(s, "conversation.png");
   let order = [at(s, "What is the latest iPhone?"), at(s, "iPhone "), at(s, "Duo"), at(s, "One item"), at(s, "WIRED"), at(s, "Tell me about ferns."), at(s, "Searched the web: what is a fern"), at(s, "Ferns"), at(s, "A fern is a plant."), at(s, "1."), at(s, "let a = 1;"), at(s, "first token 1.1 s"), at(s, "A question")];
   let rises = true;
   for i in 1..order.len() {
@@ -603,11 +632,7 @@ function test_tables_and_code(): test.TestOutcome {
   let answer = "Compare:\n\n| Plant | Height | Light |\n|---|---|---|\n| **Fern** | 1 m | Shade |\n| Oak | 20 m | Sun |\n\n```python\nprint(1)\n```\n\n```\nplain\n```";
   let p = page.Page { ...page.start(page.Dirs { model: "", shared: "", talks: "" }), phase: page.READY, note: page.NOTE_READY, past: [talk.turn("Which plant?", answer)], hears: true, voice: page.VOICE_QUIET };
   let s = sim.frame(sim.start(p, ui.program(page.view, page.update), test_fonts(), 1080, 2400, 2.75));
-  if let Some(dir) = env("ASK_UI_PNG") {
-    let fr = sim.picture(s);
-    let saved = testkit.save_png(fr, dir + "/table.png");
-    draw.release(fr);
-  }
+  save_page(s, "table.png");
   let order = [at(s, "Compare:"), at(s, "Plant"), at(s, "Height"), at(s, "Light"), at(s, "Fern"), at(s, "1 m"), at(s, "Shade"), at(s, "Oak"), at(s, "20 m"), at(s, "Sun"), at(s, "python"), at(s, "print(1)"), at(s, page.CODE_LABEL), at(s, "plain")];
   let rises = true;
   for i in 1..order.len() {
@@ -822,6 +847,7 @@ function searches(hold: string): page.System {
     session.Line { has: talk.NOTES_HEAD, text: "<think>\nI read the notes.\n</think>\n\nA manual of a pump." },
     session.Line { has: "The notes say that ferns are old.<|im_end|>\n<|im_start|>user\nHow old?", text: "<think>\nThe file tells.\n</think>\n\nVery old." },
     session.Line { has: talk.FILE_HEAD + "notes.txt:\nFerns are very old.<|im_end|>", text: "<think>\nI read the file.\n</think>\n\nThe notes say that ferns are old." },
+    session.Line { has: "Explain this text in simple words.\n\n" + talk.FILE_HEAD + page.PICKED + ":\nFrond: see https://f.example/a<|im_end|>", text: "<think>\nI read the text.\n</think>\n\nA frond is a leaf." },
     session.Line { has: talk.NEXT_ASK, text: "1. What about tomorrow?\n2. Is it cold there?\n" },
     session.Line { has: actions.NO_APP, text: "<think>\nNo app.\n</think>\n\nThe phone has no clock app." },
     session.Line { has: "The phone shows it: Timer: 10 minutes", text: "<think>\nDone.\n</think>\n\nThe timer runs." },
@@ -992,7 +1018,7 @@ function test_assistants(): test.TestOutcome {
   let talks = new_dir("assistants");
   let had = store.keep_person(talks, tools.Person { ...tools.nobody(), notes: "Usual." });
   let s = ready_in(talks, overheard(heard));
-  s = sim.tap(settings(s, page.HIRE_LABEL), page.HIRE_LABEL);
+  s = down_to(sim.tap(settings(s, page.HIRE_LABEL), page.HIRE_LABEL), page.COACHED_LABEL);
   s = sim.type_in(sim.type_in(s, "assistant-name", "Gardener"), "assistant-notes", "Tell about plants.");
   s = sim.tap(sim.tap(s, page.thoughts_line(assistants.AsSet)), page.thoughts_line(assistants.On));
   let made = [sim.shows(s, page.thoughts_line(assistants.Off)).to_string()];
@@ -1267,6 +1293,50 @@ function test_a_shared_file(): test.TestOutcome {
   let got = [read.join("|"), next.join("|"), bad.join("|"), gone.join("|")];
   let want = [page.FILE_SUMMARY + "|The notes say that ferns are old.|" + text + "||true|false", "Very old.|2|" + text + "||true", document.NOT_TEXT + "|1", "|false|0"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// A text that the person selected in a different app starts a conversation
+// about it. The page shows the text and four buttons, and a tap asks the
+// question of the button. The app does not read a link in the text. The
+// text closes the screen for pictures, and it does not stop an answer.
+// The person can take the text away. With ASK_UI_PNG, the test saves two
+// pictures of the page in that directory.
+function test_a_selected_text(): test.TestOutcome {
+  let s = sim.send(ready_in(new_dir("picked-talks"), searches("")), page.Picture(pictures.Open));
+  s = sim.send(s, page.Picked(" Frond: see https://f.example/a\n"));
+  let p = s.shell.app;
+  let shown = [p.look.open.to_string(), p.prompt, p.eager.to_string(), sim.shows(s, page.PICKED).to_string(), sim.shows(s, page.EXAMPLES[0]).to_string(), sim.shows(s, "Frond: see https://f.example/a").to_string()];
+  let labels: string[] = [];
+  for (label, _) in page.QUICKS {
+    labels = labels.append(label + " " + sim.shows(s, label).to_string());
+  }
+  save_page(s, "selected.png");
+  s = until_asked(sim.tap(s, "Explain"));
+  save_page(s, "explained.png");
+  let q = s.shell.app;
+  let asked = [q.prompt, q.answer, q.attached, q.file + q.held, sim.shows(s, "Explain").to_string(), sim.shows(s, "Frond: see https://f.example/a").to_string(), q.sources.len().to_string()];
+  s = sim.send(s, page.Picked(" \n"));
+  let empty = s.shell.app.prompt == q.prompt;
+  s = sim.tap(sim.send(s, page.Picked("Other text.")), page.UNFILE_LABEL);
+  let gone = [empty.to_string(), s.shell.app.file + s.shell.app.held, s.shell.app.prompt, sim.shows(s, "Explain").to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [shown.join("|"), labels.join("|"), asked.join("|"), gone.join("|")];
+  let want = [
+    "false||false|true|false|true",
+    "Explain true|Rewrite true|Translate true|Reply true",
+    "Explain this text in simple words.|A frond is a leaf.|The text of the file Selected text:\nFrond: see https://f.example/a||false|true|0",
+    "true|||false",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
+// Saves the picture of the page in the directory ASK_UI_PNG.
+function save_page(s: sim.Sim[page.Page, page.Msg], name: string): void {
+  if let Some(dir) = env("ASK_UI_PNG") {
+    let fr = sim.picture(s);
+    let saved = testkit.save_png(fr, dir + "/" + name);
+    draw.release(fr);
+  }
 }
 
 // The model reads the parts of a long file that fit the question, and the
@@ -1642,6 +1712,7 @@ function main(): i32 {
   r = r.it("the model of an earlier build moves to its directory", test_the_model_of_an_earlier_build);
   r = r.it("the settings load a different model of the phone", test_use_a_different_model);
   r = r.it("a second model comes while the first one answers", test_download_a_second_model);
+  r = r.it("a button stops a download", test_stop_a_download);
   r = r.it("a second question reads the first turn", test_conversation);
   r = r.it("a conversation that is too long drops its earlier turns", test_a_long_conversation);
   r = r.it("the model searches the web and answers from the results", test_search);
@@ -1658,6 +1729,7 @@ function main(): i32 {
   r = r.it("the sources of an answer", test_sources);
   r = r.it("a link and a text from a different app", test_shared);
   r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
+  r = r.it("a text that the person selected in a different app", test_a_selected_text);
   r = r.it("the microphone", test_speech);
   r = r.it("a conversation by voice needs no tap for a turn", test_a_conversation_by_voice);
   r = r.it("a summary of the older turns", test_summary);
