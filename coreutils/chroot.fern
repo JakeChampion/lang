@@ -1,5 +1,6 @@
 import "std/errno";
 import "std/identity";
+import "std/workdir";
 import "./lib/gnu";
 import "./lib/owner";
 import "./lib/pwdb";
@@ -405,9 +406,9 @@ pub function main(): i32 {
 
   let c = outer_pass(s, is_oldroot);
 
-  must(chroot(newroot), "cannot change root directory to " + gnu.quotea(newroot));
+  must(workdir.change_root(newroot), "cannot change root directory to " + gnu.quotea(newroot));
   if (!s.skip_chdir) {
-    must(chdir("/"), "cannot chdir to root directory");
+    must(workdir.change("/"), "cannot chdir to root directory");
   }
 
   let argv = command_argv(rest);

@@ -10,6 +10,7 @@ import "./source";
 import "./text";
 import "./tty";
 import "std/signal";
+import "std/workdir";
 
 const NAME_BYTES: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._";
 
@@ -275,7 +276,7 @@ function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin:
       null.dup_onto(2);
     }
   }
-  chdir(temp_directory());
+  workdir.change(temp_directory());
   signal.default(SIGPIPE);
   let rc = proc_exec_as(path, argv, environ());
   let code = 0 - rc;

@@ -8,24 +8,22 @@ import "./util";
 import "./parser";
 import "./ast";
 import "./derive";
+import "core/cmp";
 
 // A struct with the layout of C: the type and the offset of each field, and
 // the size in bytes. `ok` is false for a type that is not such a struct.
 pub struct Agg { ok: boolean, types: string[], offs: i32[], size: i32 }
 
+// IntPiece is 8 bytes for an integer register, F64Piece is 8 bytes for a
+// vector register, and F32Piece is 4 bytes for a vector register.
+@derive(cmp.Eq)
+enum Piece { IntPiece, F64Piece, F32Piece }
+
 // How a struct travels. `memory` is true where the ABI gives it no
 // registers. Each other struct is a list of pieces, and piece `i` holds the
-// bytes at `offs[i]`: kind PIECE_INT is 8 bytes for an integer register,
-// PIECE_F64 is 8 bytes for a vector register, and PIECE_F32 is 4 bytes for
-// a vector register. `regs[i]` is the place of the piece among the
+// bytes at `offs[i]`. `regs[i]` is the place of the piece among the
 // registers of its kind.
-struct Passing { memory: boolean, kinds: i32[], offs: i32[], regs: i32[] }
-
-const PIECE_INT: i32 = 0;
-
-const PIECE_F64: i32 = 1;
-
-const PIECE_F32: i32 = 2;
+struct Passing { memory: boolean, kinds: Piece[], offs: i32[], regs: i32[] }
 
 // The stack words that __c_callv copies.
 const STACK_WORDS: i32 = 8;
@@ -93,16 +91,16 @@ function all_float(a: Agg, at: i32): boolean {
 // struct take a vector register when all their fields are floats, and an
 // integer register when not.
 function passing_sysv(a: Agg): Passing {
-  let kinds: i32[] = [];
+  let kinds: Piece[] = [];
   let offs: i32[] = [];
   let regs: i32[] = [];
   if (a.size > 16) {
     return Passing { memory: true, kinds: kinds, offs: offs, regs: regs };
   }
   for w in 0..words(a) {
-    let kind = PIECE_INT;
+    let kind = IntPiece;
     if (all_float(a, 8 * w)) {
-      kind = PIECE_F64;
+      kind = F64Piece;
     }
     let reg = 0;
     if (w == 1 && kinds[0] == kind) {
@@ -132,13 +130,13 @@ function homogeneous(a: Agg): boolean {
 // 8 bytes of another struct of 16 bytes or less take an integer register.
 // A larger struct is in memory.
 function passing_aapcs(a: Agg): Passing {
-  let kinds: i32[] = [];
+  let kinds: Piece[] = [];
   let offs: i32[] = [];
   let regs: i32[] = [];
   if (homogeneous(a)) {
-    let kind = PIECE_F64;
+    let kind = F64Piece;
     if (a.types[0] == "f32") {
-      kind = PIECE_F32;
+      kind = F32Piece;
     }
     for i in 0..a.types.len() {
       kinds = kinds.append(kind);
@@ -151,7 +149,7 @@ function passing_aapcs(a: Agg): Passing {
     return Passing { memory: true, kinds: kinds, offs: offs, regs: regs };
   }
   for w in 0..words(a) {
-    kinds = kinds.append(PIECE_INT);
+    kinds = kinds.append(IntPiece);
     offs = offs.append(8 * w);
     regs = regs.append(w);
   }
@@ -168,7 +166,7 @@ function passing(a: Agg, arm64: boolean): Passing {
 function int_pieces(p: Passing): i32 {
   let n = 0;
   for k in p.kinds {
-    if (k == PIECE_INT) {
+    if (k == IntPiece) {
       n += 1;
     }
   }
@@ -251,7 +249,7 @@ function to_float(c: Call, value: string, size: i32): Call {
 // The bits of piece `i` of the struct copy at `copy`, as an i64.
 function piece_bits(p: Passing, i: i32, copy: string): string {
   let at = copy + " + " + num(p.offs[i]) + " as usize";
-  if (p.kinds[i] == PIECE_F32) {
+  if (p.kinds[i] == F32Piece) {
     return "__load_i32(" + at + ") as i64";
   }
   return "__load_i64(" + at + ")";
@@ -259,7 +257,7 @@ function piece_bits(p: Passing, i: i32, copy: string): string {
 
 function pieces_to_regs(c: Call, p: Passing, copy: string): Call {
   for i in 0..p.kinds.len() {
-    if (p.kinds[i] == PIECE_INT) {
+    if (p.kinds[i] == IntPiece) {
       c = to_int(c, piece_bits(p, i, copy), 8);
     } else {
       c = to_float(c, piece_bits(p, i, copy), 8);
@@ -347,10 +345,10 @@ function result_copies(p: Passing): string {
   for i in 0..p.kinds.len() {
     let to = "__ret + " + num(p.offs[i]) + " as usize";
     let from = "__floats + " + num(16 + 8 * p.regs[i]) + " as usize";
-    if (p.kinds[i] == PIECE_INT) {
+    if (p.kinds[i] == IntPiece) {
       from = "__floats + " + num(8 * p.regs[i]) + " as usize";
     }
-    if (p.kinds[i] == PIECE_F32) {
+    if (p.kinds[i] == F32Piece) {
       out = out + "    __store_i32(" + to + ", __load_i32(" + from + "));\n";
     } else {
       out = out + "    __store_i64(" + to + ", __load_i64(" + from + "));\n";
@@ -517,7 +515,7 @@ function take_agg(t: Take, a: Agg, name: string, index: i32): Take {
     let bytes = num(8 * words(a));
     let lines = "    let " + copy + ": usize = __alloc(" + bytes + ");\n";
     for i in 0..p.kinds.len() {
-      let (bits, next) = take_scalar(t, p.kinds[i] != PIECE_INT, 8);
+      let (bits, next) = take_scalar(t, p.kinds[i] != IntPiece, 8);
       lines += store_piece(p, i, copy + " + " + num(p.offs[i]) + " as usize", bits);
       t = next;
     }
@@ -538,7 +536,7 @@ function take_agg(t: Take, a: Agg, name: string, index: i32): Take {
 
 // The statement that stores the bits of piece `i` at `to`.
 function store_piece(p: Passing, i: i32, to: string, bits: string): string {
-  if (p.kinds[i] == PIECE_F32) {
+  if (p.kinds[i] == F32Piece) {
     return "    __store_i32(" + to + ", (" + bits + ") as i32);\n";
   }
   return "    __store_i64(" + to + ", " + bits + ");\n";
@@ -566,7 +564,7 @@ function frame_result(call: string, ret: string, structs: ast.StructDecl[], arm6
   let bytes = num(8 * words(a));
   out += "    let __ret: usize = __alloc(" + bytes + ");\n    __out.c_store(__ret);\n";
   for i in 0..p.kinds.len() {
-    let block = if (p.kinds[i] == PIECE_INT) { 0 } else { 64 };
+    let block = if (p.kinds[i] == IntPiece) { 0 } else { 64 };
     out += "    __store_i64(" + frame_at(block + 8 * p.regs[i]) + ", " + piece_bits(p, i, "__ret") + ");\n";
   }
   return out + "    __free(__ret, " + bytes + ");\n";

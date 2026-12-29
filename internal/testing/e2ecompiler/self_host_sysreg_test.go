@@ -49,7 +49,7 @@ func sysregRows(t *testing.T) map[string]string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row := regexp.MustCompile(`Arm64Reg \{ name: "([a-z0-9_]+)",.* access: (READ|WRITE|BOTH) \}`)
+	row := regexp.MustCompile(`Arm64Reg \{ name: "([a-z0-9_]+)",.* permits: (ReadOnly|WriteOnly|ReadWrite) \}`)
 	rows := map[string]string{}
 	for _, m := range row.FindAllStringSubmatch(string(src), -1) {
 		rows[m[1]] = m[2]
@@ -62,11 +62,11 @@ func sysregRows(t *testing.T) map[string]string {
 
 func TestSelfHostSysregArm64RowsMatchGas(t *testing.T) {
 	var cases []string
-	for name, access := range sysregRows(t) {
-		if access != "WRITE" {
+	for name, permits := range sysregRows(t) {
+		if permits != "WriteOnly" {
 			cases = append(cases, "mrs x9, "+name)
 		}
-		if access != "READ" {
+		if permits != "ReadOnly" {
 			cases = append(cases, "msr "+name+", x9")
 		}
 	}

@@ -992,6 +992,7 @@ function splice_leaves(r: irtables.LowerResult, self: string, reg: irtables.SigR
     let li = at[irtables.sig_reg_index(reg, o.str)];
     let leaf = cache[li];
     if (o.i32_imm != leaf.n_params || leaf.ops.len() > budget) {
+      after_leaf = false;
       out = out.append(o);
       continue;
     }

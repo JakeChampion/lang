@@ -1,0 +1,124 @@
+import "std/option";
+
+struct Point { x: i32, name: string }
+
+enum Shape {
+  Dot(i32, string),
+  Empty,
+}
+
+function same(n: i32): i32 {
+  return n;
+}
+
+function maybe(n: i32): Option[i32] {
+  return if (n > 0) { Some(n) } else { None };
+}
+
+function locals(on: boolean): void {
+  if (on) {
+    let n = same(4);
+    defer print(f"inferred {n}");
+    let text = "a" + "b";
+    defer print(f"text {text}");
+    let list = [same(1), 2];
+    defer print(f"list {list.len()}");
+    list = list.append(3);
+    n = n + 1;
+  }
+  print("locals end");
+}
+
+function patterns(p: Point): void {
+  if (p.x > 0) {
+    let (a, (b, c)) = (same(1), (2, "c"));
+    defer print(f"tuple {a} {b} {c}");
+    let whole @ Point { x, name } = p;
+    defer print(f"record {x} {name} {whole.name}");
+    let Some(v) = maybe(p.x) else {
+      return;
+    };
+    defer print(f"let else {v}");
+  }
+  print("patterns end");
+}
+
+function arms(s: Shape, n: Option[i32]): void {
+  match (s) {
+    Dot(size, label) => {
+      defer print(f"arm {size} {label}");
+    },
+    Empty => {}
+  }
+  match (n) {
+    all @ Some(_) => {
+      defer print(f"whole {all.unwrap_or(0)}");
+    },
+    None => {}
+  }
+  if let Some(k) = n {
+    defer print(f"if let {k}");
+  }
+  print("arms end");
+}
+
+function functions(): void {
+  if (true) {
+    let base = 10;
+    let plus = (y: i32): i32 => y + base;
+    let twice = (y: i32): i32 => plus(plus(y));
+    defer print(f"function {plus(1)} {twice(1)}");
+    let count = 0;
+    let bump = (): void => { count = count + 1; };
+    defer print(f"count {count}");
+    bump();
+    bump();
+  }
+  print("functions end");
+}
+
+function values(n: i32): i32 {
+  let r = match (n) {
+    1 => {
+      let q = same(7);
+      let half = (y: i32): i32 => y / 2;
+      defer print(f"value {q} {half(q)}");
+      q
+    },
+    _ => 3,
+  };
+  return r + (if (n > 1) {
+    let t = "t" + n.to_string();
+    defer print(f"value {t}");
+    t.len()
+  } else {
+    0
+  });
+}
+
+function main(): i32 {
+  locals(true);
+  locals(false);
+  patterns(Point { x: 2, name: "p" });
+  patterns(Point { x: 0, name: "p" });
+  arms(Shape.Dot(5, "dot"), Some(6));
+  arms(Shape.Empty(), None);
+  functions();
+  print(f"{values(1)}");
+  print(f"{values(2)}");
+  let inner = (x: i32): i32 => {
+    if (x > 1) {
+      let y = x + 1;
+      defer print(f"lambda {y}");
+    }
+    return 9;
+  };
+  print(f"{inner(3)} {inner(1)}");
+  for i in 0..3 {
+    if (i > 0) {
+      let z = i * 10;
+      defer print(f"loop {z}");
+    }
+  }
+  return 0;
+}

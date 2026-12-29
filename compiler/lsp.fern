@@ -218,7 +218,26 @@ pub function semantic_token_types(): string[] {
   return ["function", "method", "struct", "enum", "enumMember", "parameter", "variable", "property", "type", "keyword", "namespace"];
 }
 
-pub struct SemanticToken { line: i32, start: i32, len: i32, kind: i32 }
+// The kinds of a semantic token. The number of a kind is its place in
+// `semantic_token_types`.
+pub enum TokenKind { FunctionToken, MethodToken, StructToken, EnumToken, EnumMemberToken, ParameterToken, VariableToken, PropertyToken, TypeToken, NamespaceToken }
+
+pub function token_number(k: TokenKind): i32 {
+  return match (k) {
+    FunctionToken => 0,
+    MethodToken => 1,
+    StructToken => 2,
+    EnumToken => 3,
+    EnumMemberToken => 4,
+    ParameterToken => 5,
+    VariableToken => 6,
+    PropertyToken => 7,
+    TypeToken => 8,
+    NamespaceToken => 10,
+  };
+}
+
+pub struct SemanticToken { line: i32, start: i32, len: i32, kind: TokenKind }
 
 pub function semantic_tokens(toks: SemanticToken[]): string {
   let out: string[] = [];
@@ -228,7 +247,7 @@ pub function semantic_tokens(toks: SemanticToken[]): string {
     if (t.line != line) {
       start = 0;
     }
-    out = out.append(util.i32_to_string(t.line - line) + "," + util.i32_to_string(t.start - start) + "," + util.i32_to_string(t.len) + "," + util.i32_to_string(t.kind) + ",0");
+    out = out.append(util.i32_to_string(t.line - line) + "," + util.i32_to_string(t.start - start) + "," + util.i32_to_string(t.len) + "," + util.i32_to_string(token_number(t.kind)) + ",0");
     line = t.line;
     start = t.start;
   }
@@ -280,8 +299,25 @@ pub function completion_list(items: string[]): string {
   return "{\"isIncomplete\":false,\"items\":" + json_array(items) + "}";
 }
 
-pub function completion_item(label: string, kind: i32, detail: string): string {
-  let out = "{\"label\":" + quote(label) + ",\"kind\":" + util.i32_to_string(kind);
+// The kinds of a completion item that the server sends.
+pub enum CompletionKind { MethodItem, FunctionItem, FieldItem, VariableItem, EnumItem, KeywordItem, EnumMemberItem, ConstantItem, StructItem }
+
+function completion_number(k: CompletionKind): i32 {
+  return match (k) {
+    MethodItem => 2,
+    FunctionItem => 3,
+    FieldItem => 5,
+    VariableItem => 6,
+    EnumItem => 13,
+    KeywordItem => 14,
+    EnumMemberItem => 20,
+    ConstantItem => 21,
+    StructItem => 22,
+  };
+}
+
+pub function completion_item(label: string, kind: CompletionKind, detail: string): string {
+  let out = "{\"label\":" + quote(label) + ",\"kind\":" + util.i32_to_string(completion_number(kind));
   if (detail.len() > 0) {
     out = out + ",\"detail\":" + quote(detail);
   }
@@ -300,12 +336,27 @@ pub function signature_help(label: string, starts: i32[], ends: i32[], active: i
   return "{\"signatures\":[" + sig + "}],\"activeSignature\":0,\"activeParameter\":" + util.i32_to_string(active) + "}";
 }
 
-pub function document_symbol(name: string, detail: string, kind: i32, range: string, selection: string, children: string[]): string {
+// The kinds of a document symbol that the server sends.
+pub enum SymbolKind { MethodSymbol, FieldSymbol, EnumSymbol, FunctionSymbol, ConstantSymbol, EnumMemberSymbol, StructSymbol }
+
+function symbol_number(k: SymbolKind): i32 {
+  return match (k) {
+    MethodSymbol => 6,
+    FieldSymbol => 8,
+    EnumSymbol => 10,
+    FunctionSymbol => 12,
+    ConstantSymbol => 14,
+    EnumMemberSymbol => 22,
+    StructSymbol => 23,
+  };
+}
+
+pub function document_symbol(name: string, detail: string, kind: SymbolKind, range: string, selection: string, children: string[]): string {
   let out = "{\"name\":" + quote(name);
   if (detail.len() > 0) {
     out = out + ",\"detail\":" + quote(detail);
   }
-  out = out + ",\"kind\":" + util.i32_to_string(kind) + ",\"range\":" + range + ",\"selectionRange\":" + selection;
+  out = out + ",\"kind\":" + util.i32_to_string(symbol_number(kind)) + ",\"range\":" + range + ",\"selectionRange\":" + selection;
   if (children.len() > 0) {
     out = out + ",\"children\":" + json_array(children);
   }

@@ -74,6 +74,9 @@ pub function do_finish(ctx: usize): i32 {
 pub function do_delete(ctx: usize, before: i32, after: i32): i32 {
   return flag(ime.delete(ctx, KEYS, before, after));
 }
+pub function do_replace(ctx: usize, before: i32, live: i32, composed: i32): i32 {
+  return flag(ime.replace(ctx, KEYS, before, live, "now\nyes", if (composed != 0) { " and" } else { "" }));
+}
 pub function do_ask(ctx: usize, n: i32): i32 {
   return flag(ime.ask_before(ctx, KEYS, n));
 }
@@ -158,7 +161,7 @@ void AAsset_close(void *asset) { fern_assets_open--; }
 #include <dlfcn.h>
 
 enum { SERVICE = 0x100, LOADER = 0x200, KEYS_CLASS = 0x300, BOARD_CLASS = 0x308, HANDLER_CLASS = 0x310, CALLBACK_CLASS = 0x320, IME_CLASS = 0x400, CONFIG = 0x410, DIALOG = 0x418, IME_WINDOW = 0x420, DECOR = 0x428, BARS = 0x430,
-       RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, SELECTED = 0x550, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
+       EXTRACT_CLASS = 0x440, EXTRACT = 0x448, EXTRACTED = 0x450, RESOURCES = 0x500, METRICS = 0x510, INFO = 0x520, CONNECTION = 0x530, SEQ = 0x540, SELECTED = 0x550, INSETS = 0x560, SURFACE = 0x700, MOTION = 0x800, HOLDER = 0x900,
        APP = 0x570, ASSETS = 0x580, AUDIO = 0x590, VIEW = 0x1000, HANDLER = 0x20000, MESSAGE = 0x50000 };
 struct point { int32_t id, tool; float x, y; int64_t ns; };
 struct note { int32_t flag, width, height; uintptr_t window; struct point *points; };
@@ -168,9 +171,11 @@ static int globals, next = 5000, nnames, nstrings, views, handlers, supers, conf
 static uintptr_t keys_field, board_field, made_with, handler_callback, sent_obj;
 // The text before the cursor of the editor, and its selected text or null.
 static const char *before = "Dear Sam,", *selected;
+// The cursor that the editor tells, or -1 when it tells none.
+static int32_t cursor = 30, selection_end = 30;
 static float dots = 2.75f;
 static int32_t sent_what, sent_arg, measured_width, measured_height, asked, inset_bottom, layouts;
-static const char *names[64];
+static const char *names[96];
 static struct { uintptr_t id; char text[96]; } strings[512];
 static char seen[4096], calls[1024];
 static uintptr_t ctx[40];
@@ -196,7 +201,7 @@ static int no_ctor;
 static uintptr_t member(uintptr_t e, uintptr_t cls, const char *name, const char *sig) {
   if (no_ctor && cls == BOARD_CLASS && !strcmp(name, "<init>")) return 0;
   for (int k = 0; k < nnames; k++) if (!strcmp(names[k], name)) return k + 1;
-  require(nnames < 64, "the names are full");
+  require(nnames < 96, "the names are full");
   names[nnames++] = strdup(name);
   return nnames;
 }
@@ -204,6 +209,7 @@ static int is(uintptr_t id, const char *name) { return !strcmp(names[id - 1], na
 static uintptr_t find_class(uintptr_t e, const char *name) {
   if (!strcmp(name, "android/os/Handler")) return HANDLER_CLASS;
   if (!strcmp(name, "android/os/Handler$Callback")) return CALLBACK_CLASS;
+  if (strstr(name, "ExtractedTextRequest")) return EXTRACT_CLASS;
   if (strstr(name, "WindowInsetsController") && old) return 0;
   return strstr(name, "InputMethodService") ? IME_CLASS : fresh();
 }
@@ -211,6 +217,7 @@ static uintptr_t instance(uintptr_t e, uintptr_t obj, uintptr_t cls) { require(o
 static uintptr_t get_class(uintptr_t e, uintptr_t obj) { return obj == SERVICE ? KEYS_CLASS : is_view(obj) ? BOARD_CLASS : fresh(); }
 static uintptr_t new_object(uintptr_t e, uintptr_t cls, uintptr_t ctor, const uint64_t *args) {
   if (cls == HANDLER_CLASS) { handler_callback = args[1]; return HANDLER + handlers++; }
+  if (cls == EXTRACT_CLASS) return EXTRACT;
   require(cls == BOARD_CLASS && is(ctor, "<init>"), "the constructor of the view class");
   made_with = args[0];
   return VIEW + views++;
@@ -241,6 +248,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   }
   if (is(id, "getCurrentInputConnection")) { require(obj == SERVICE, "the connection of the service"); return has_editor ? CONNECTION : 0; }
   if (is(id, "getTextBeforeCursor")) { require(obj == CONNECTION && args[1] == 0, "the text before the cursor"); asked = (int32_t)args[0]; return SEQ; }
+  if (is(id, "getExtractedText")) { require(obj == CONNECTION && args[0] == EXTRACT && args[1] == 0, "the place of the cursor"); return cursor < 0 ? 0 : EXTRACTED; }
   if (is(id, "getSelectedText")) { require(obj == CONNECTION && args[0] == 0, "the selected text"); return selected ? SELECTED : 0; }
   if (is(id, "toString")) { require(obj == SEQ || obj == SELECTED && selected, "the text of the CharSequence"); return text(obj == SEQ ? before : selected); }
   return fresh();
@@ -299,6 +307,8 @@ static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
   if (is(id, "finishComposingText")) snprintf(line, sizeof line, "finishComposingText();");
   else if (is(id, "performEditorAction")) snprintf(line, sizeof line, "performEditorAction(%d);", (int)(int32_t)args[0]);
   else if (is(id, "performContextMenuAction")) snprintf(line, sizeof line, "performContextMenuAction(%d);", (int)(int32_t)args[0]);
+  else if (is(id, "beginBatchEdit") || is(id, "endBatchEdit")) snprintf(line, sizeof line, "%s;", names[id - 1]);
+  else if (is(id, "setComposingRegion")) snprintf(line, sizeof line, "setComposingRegion(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
   else if (is(id, "deleteSurroundingText")) snprintf(line, sizeof line, "deleteSurroundingText(%d,%d);", (int)(int32_t)args[0], (int)(int32_t)args[1]);
   else { require(string_of(args[0]) != 0, "a Java string"); snprintf(line, sizeof line, "%s('%s',%d);", names[id - 1], string_of(args[0]), (int)(int32_t)args[1]); }
   strcat(calls, line);
@@ -306,6 +316,7 @@ static uintptr_t bcall(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t 
 }
 static uintptr_t int_field(uintptr_t e, uintptr_t obj, uintptr_t id) {
   if (obj == INFO) return is(id, "inputType") ? 131073 : is(id, "imeOptions") ? 6 : 0;
+  if (obj == EXTRACTED) return is(id, "startOffset") ? 10 : is(id, "selectionStart") ? cursor - 10 : is(id, "selectionEnd") ? selection_end - 10 : 0;
   require(obj == MESSAGE, "a field of the message");
   return is(id, "what") ? sent_what : is(id, "arg1") ? sent_arg : 0;
 }
@@ -399,6 +410,7 @@ int main(int argc, char **argv) {
   int32_t (*do_compose)(uintptr_t) = dlsym(lib, "do_compose");
   int32_t (*do_finish)(uintptr_t) = dlsym(lib, "do_finish");
   int32_t (*do_delete)(uintptr_t, int32_t, int32_t) = dlsym(lib, "do_delete");
+  int32_t (*do_replace)(uintptr_t, int32_t, int32_t, int32_t) = dlsym(lib, "do_replace");
   int32_t (*do_ask)(uintptr_t, int32_t) = dlsym(lib, "do_ask");
   int32_t (*do_hide)(uintptr_t) = dlsym(lib, "do_hide");
   int32_t (*asset_sum)(uintptr_t) = dlsym(lib, "asset_sum");
@@ -414,7 +426,7 @@ int main(int argc, char **argv) {
   int32_t (*do_edit)(uintptr_t, int32_t) = dlsym(lib, "do_edit");
   int32_t (*action_of)(int32_t) = dlsym(lib, "action_of");
   require(windows_held && make && on_start && on_finish && on_destroy && on_config && on_select && on_message && on_surface && on_size && on_gone && on_measure && on_insets && on_touch
-          && do_commit && do_compose && do_finish && do_delete && do_ask && do_hide && do_act && do_key && do_erase && do_tap && do_sound && do_bar && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
+          && do_commit && do_compose && do_finish && do_delete && do_replace && do_ask && do_hide && do_act && do_key && do_erase && do_tap && do_sound && do_bar && do_resize && do_edit && action_of && asset_sum && no_asset && assets_open, "the entries");
   static uintptr_t table[240];
   static uintptr_t env;
   table[6] = (uintptr_t)find_class;
@@ -536,6 +548,24 @@ int main(int argc, char **argv) {
   require(do_ask(c, 64) == 1 && sent_what == 5 && on_message(e, SERVICE, MESSAGE) == 1 && asked == 64, "ask_before");
   expect("79:'Dear Sam,';", "the text before the cursor comes as Before");
 
+  // replace changes the text in one step: the composing text does not go.
+  require(do_replace(c, 3, 4, 1) == 1 && sent_what == 19 && on_message(e, SERVICE, MESSAGE) == 1, "replace");
+  called("beginBatchEdit;setComposingRegion(23,30);setComposingText('now\nyes and',1);setComposingRegion(30,34);endBatchEdit;", "replace keeps the composing text on the screen");
+  require(do_replace(c, 3, 4, 0) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "replace with no composing text after it");
+  called("beginBatchEdit;setComposingRegion(23,30);setComposingText('now\nyes',1);finishComposingText();endBatchEdit;", "replace ends the composing text");
+  // An editor with no place of the cursor, with a selection, or with less
+  // text gets the change in steps.
+  cursor = -1;
+  require(do_replace(c, 3, 4, 1) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "replace with no place of the cursor");
+  called("beginBatchEdit;commitText('',1);deleteSurroundingText(3,0);commitText('now\nyes',1);setComposingText(' and',1);endBatchEdit;", "replace in steps");
+  cursor = 30, selection_end = 31;
+  require(do_replace(c, 3, 4, 1) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "replace with a selection");
+  called("beginBatchEdit;commitText('',1);deleteSurroundingText(3,0);commitText('now\nyes',1);setComposingText(' and',1);endBatchEdit;", "replace with a selection goes in steps");
+  selection_end = cursor = 12;
+  require(do_replace(c, 9, 4, 1) == 1 && on_message(e, SERVICE, MESSAGE) == 1, "replace of more than the text");
+  called("beginBatchEdit;commitText('',1);deleteSurroundingText(9,0);commitText('now\nyes',1);setComposingText(' and',1);endBatchEdit;", "replace of more than the text goes in steps");
+  selection_end = cursor = 30;
+
   // erase reads the editor and changes it in one command, so no key goes
   // to an editor that gives its text.
   key_sent = asked = 0;
@@ -594,7 +624,7 @@ int main(int argc, char **argv) {
   on_destroy(e, SERVICE);
   expect("77:f0 0x0 w10701 h1;80;0;", "onDestroy takes the window, sends Destroyed, and wakes the loop to read its holders");
   require(*held == 1 && supers == 1 && globals == 0 && *windows_held == 0, "onDestroy lets go the bit of the input method only, and each reference");
-  require(do_commit(c) == 0 && sends == 22, "no command after onDestroy");
+  require(do_commit(c) == 0 && sends == 27, "no command after onDestroy");
 
   // A service that is not a Handler.Callback takes no command.
   callbacks = 0;
@@ -616,5 +646,5 @@ int main(int argc, char **argv) {
   return 0;
 }
 `
-	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_select,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_ask,do_hide,do_act,do_key,do_erase,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
+	androidMockCheck(t, src, "make,on_start,on_finish,on_config,on_select,on_destroy,on_message,on_surface,on_size,on_gone,on_measure,on_insets,on_touch,do_commit,do_compose,do_finish,do_delete,do_replace,do_ask,do_hide,do_act,do_key,do_erase,do_tap,do_sound,do_bar,do_resize,do_edit,action_of,asset_sum,no_asset", check, android)
 }
