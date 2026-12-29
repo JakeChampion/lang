@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./typeref";
 import "./util";
 
 // Values stay separate from the source AST so diagnostics retain literal positions.
@@ -453,12 +454,12 @@ function unary(op: string, v: Value, ty: string): Value {
   return fail("unary operator \"" + op + "\" is not allowed in constant expressions");
 }
 
-function elements(elems: ast.Expr[], ty: parser.TypeRef, names: string[], values: Value[], tuple: boolean): Value {
+function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], values: Value[], tuple: boolean): Value {
   let out = empty();
   let total = 0;
-  let each = parser.parse_type_ref("");
+  let each = typeref.parse_type_ref("");
   if (!tuple && ty.array_depth > 0) {
-    each = parser.TypeRef { ...ty, array_depth: ty.array_depth - 1 };
+    each = typeref.TypeRef { ...ty, array_depth: ty.array_depth - 1 };
   }
   for i in 0..elems.len() {
     let elem = each;
@@ -480,7 +481,7 @@ function elements(elems: ast.Expr[], ty: parser.TypeRef, names: string[], values
   return Value { ...out, size: total };
 }
 
-function evaluate_unary(u: ast.ExprUnary, ty: parser.TypeRef, names: string[], values: Value[], width: string): Value {
+function evaluate_unary(u: ast.ExprUnary, ty: typeref.TypeRef, names: string[], values: Value[], width: string): Value {
   let operand = evaluate(u.operand, ty, names, values);
   // The literal range rule judges a negated literal.
   if (u.op == "-" && !is_number(u.operand)) {
@@ -491,7 +492,7 @@ function evaluate_unary(u: ast.ExprUnary, ty: parser.TypeRef, names: string[], v
   return unary(u.op, operand, width);
 }
 
-pub function evaluate(e: ast.Expr, ty: parser.TypeRef, names: string[], values: Value[]): Value {
+pub function evaluate(e: ast.Expr, ty: typeref.TypeRef, names: string[], values: Value[]): Value {
   let width = scalar_width(ty);
   match (e) {
     ast.ExprNumber(n) => {
@@ -519,7 +520,7 @@ pub function evaluate(e: ast.Expr, ty: parser.TypeRef, names: string[], values: 
       return elements(t.elements, ty, names, values, true);
     },
     ast.ExprStructLit(s) => {
-      return elements(s.field_values, parser.parse_type_ref(""), names, values, false);
+      return elements(s.field_values, typeref.parse_type_ref(""), names, values, false);
     },
     _ => {
       return empty();
@@ -567,7 +568,7 @@ function integer_type(ty: string): boolean {
   return ty == "i32" || ty == "i64" || ty == "u8" || ty == "u32" || ty == "u64" || ty == "usize";
 }
 
-function scalar_width(ty: parser.TypeRef): string {
+function scalar_width(ty: typeref.TypeRef): string {
   let width = "";
   if (ty.array_depth == 0 && !ty.is_tuple) {
     width = ty.base;
@@ -595,7 +596,7 @@ function earlier_value(name: string, names: string[], values: Value[]): Value {
   return refuse("\"" + name + "\" is not a constant (must reference an earlier `const` declaration)");
 }
 
-function evaluate_binary(b: ast.ExprBinary, ty: parser.TypeRef, names: string[], values: Value[]): Value {
+function evaluate_binary(b: ast.ExprBinary, ty: typeref.TypeRef, names: string[], values: Value[]): Value {
   let left = evaluate(b.left, ty, names, values);
   let right = evaluate(b.right, ty, names, values);
   if let FloatValue(_) = left.data {
@@ -609,7 +610,7 @@ function evaluate_binary(b: ast.ExprBinary, ty: parser.TypeRef, names: string[],
 // An integer-literal operand of a float is a float, as the checker settles it.
 function beside_float(e: ast.Expr, v: Value, names: string[], values: Value[]): Value {
   if (ast.is_unsettled_int_literal(e)) {
-    return evaluate(parser.settle_to_name(e, "f64"), parser.parse_type_ref("f64"), names, values);
+    return evaluate(parser.settle_to_name(e, "f64"), typeref.parse_type_ref("f64"), names, values);
   }
   return v;
 }

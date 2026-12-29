@@ -1,5 +1,6 @@
 import "./ast";
 import "./parser";
+import "./typeref";
 import "./astbuild";
 import "./typeinfo";
 import "./util";
@@ -75,18 +76,18 @@ pub function fn_param_decl(name: string, tys: string[], ret: string): ast.ParamD
 }
 
 pub function fn_param_from_spelling(name: string, sp: string): ast.ParamDecl {
-  let r = parser.parse_type_ref(sp);
-  if (!parser.ref_is_fn_value(r)) {
+  let r = typeref.parse_type_ref(sp);
+  if (!typeref.ref_is_fn_value(r)) {
     return declined(name);
   }
-  let f = parser.ref_ungroup(r);
+  let f = typeref.ref_ungroup(r);
   let params: string[] = [];
   let i = 0;
   while (i + 1 < f.args.len()) {
-    params = params.append(parser.render_type_ref(f.args[i]));
+    params = params.append(typeref.render_type_ref(f.args[i]));
     i += 1;
   }
-  return fn_param_decl(name, params, parser.render_type_ref(parser.ref_fn_result(r)));
+  return fn_param_decl(name, params, typeref.render_type_ref(typeref.ref_fn_result(r)));
 }
 
 pub function fn_param_from_type(name: string, t: typeinfo.Type): ast.ParamDecl {

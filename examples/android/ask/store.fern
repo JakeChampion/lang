@@ -6,6 +6,7 @@ import "std/json";
 import "std/number_parse";
 import "std/string";
 import "./assistants";
+import "./daily";
 import "./talk";
 import "./tools";
 
@@ -299,7 +300,23 @@ function person_in(value: json.JsonValue): Option[tools.Person] {
     Some(json.JBool(on)) => on,
     _ => true,
   };
-  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, assistants: assistants_in(o) });
+  return Some(tools.Person { name: text_in(o, "name"), notes: text_in(o, "notes"), facts: facts, memory: memory, suggests: suggests, assistants: assistants_in(o), daily: daily_in(o) });
+}
+
+// The summary of the day of a person. A file of an earlier build has none.
+function daily_in(o: json.JsonObject): daily.Daily {
+  let Some(json.JObject(d)) = o.get("daily") else {
+    return daily.off();
+  };
+  let on = match (d.get("on")) {
+    Some(json.JBool(yes)) => yes,
+    _ => false,
+  };
+  let at = match (d.get("at")) {
+    Some(json.JNumber(n)) => n.parse[i32]().unwrap_or(-1),
+    _ => -1,
+  };
+  return if (at < 0 || at >= 1440) { daily.off() } else { daily.Daily { on: on, at: at, city: text_in(d, "city") } };
 }
 
 // The assistants of a person. A file of an earlier build has none, and
@@ -326,7 +343,8 @@ function person_value(who: tools.Person): json.JsonValue {
   for a in who.assistants {
     all = all.append(json.JObject(json.object().insert("id", json.JString(a.id)).insert("name", json.JString(a.name)).insert("notes", json.JString(a.notes)).insert("thoughts", json.JString(assistants.thoughts_text(a.thoughts)))));
   }
-  return json.JObject(json.object().insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("assistants", json.JArray(all)));
+  let day = json.object().insert("on", json.JBool(who.daily.on)).insert("at", json.JNumber(who.daily.at.to_string())).insert("city", json.JString(who.daily.city));
+  return json.JObject(json.object().insert("daily", json.JObject(day)).insert("name", json.JString(who.name)).insert("notes", json.JString(who.notes)).insert("facts", json.JArray(facts)).insert("memory", json.JBool(who.memory)).insert("suggests", json.JBool(who.suggests)).insert("assistants", json.JArray(all)));
 }
 
 // Keeps `who` in its file in `dir`.
@@ -336,6 +354,16 @@ pub function keep_person(dir: string, who: tools.Person): boolean {
   }
   let part = dir + "/person.part";
   return write_file(part, json.encode(person_value(who))).is_ok() && rename(part, person_path(dir)).is_ok();
+}
+
+// Keeps `id` as the conversation of the last summary of the day.
+pub function keep_day(dir: string, id: i32): boolean {
+  return dir != "" && write_file(dir + "/day", id.to_string()).is_ok();
+}
+
+// The conversation of the last summary of the day, or 0.
+pub function day(dir: string): i32 {
+  return read_file(dir + "/day").unwrap_or("").parse[i32]().unwrap_or(0);
 }
 
 // Deletes all that the app keeps in `dir`: each conversation, and what

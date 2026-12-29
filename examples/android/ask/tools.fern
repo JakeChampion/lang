@@ -15,6 +15,7 @@ import "./assistants";
 import "./actions";
 import "./agenda";
 import "./calc";
+import "./daily";
 import "./weather";
 import "./news";
 import "./websearch";
@@ -161,6 +162,9 @@ pub function label(u: Use): string {
   if (u.name == agenda.READ) {
     return "Read the calendar: " + u.text;
   }
+  if (u.name == daily.READ) {
+    return "Read the weather, the calendar and the news";
+  }
   if (u.name == WEATHER) {
     return "Got the weather: " + u.text;
   }
@@ -210,12 +214,12 @@ pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
 // What a person told the app about them: a name, instructions for each
 // conversation, the facts that the model keeps, with the oldest first,
 // and the assistants. Without `memory`, the model reads no fact and keeps
-// none.
-pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, assistants: assistants.Assistant[] }
+// none. `daily` is the summary of the day.
+pub struct Person { name: string, notes: string, facts: string[], memory: boolean, suggests: boolean, assistants: assistants.Assistant[], daily: daily.Daily }
 
 // A person who told the app nothing.
 pub function nobody(): Person {
-  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, assistants: assistants.examples() };
+  return Person { name: "", notes: "", facts: [], memory: true, suggests: true, assistants: assistants.examples(), daily: daily.off() };
 }
 
 // `who` as the assistant `id` reads them: with the instructions of the
@@ -462,6 +466,15 @@ pub function noted(who: Person, u: Use): Option[Noted] {
   return Some(Noted { who: next, change: Some(Change { added: added, removed: [who.facts[at]], at: at }), line: line, told: if (u.name == CORRECT) { CORRECTED } else { FORGOTTEN } });
 }
 
+// The outcome of the use for the summary of the day. The first line of
+// `text` is the city, and the events come after it.
+function day_read(text: string): Outcome {
+  let (city, events) = text.split_once("\n").unwrap_or((text, ""));
+  let sky = if (city == "") { "" } else { weather.weather(city) };
+  let found = news.of_day(clock.now().to_datetime().date, websearch.page_at);
+  return Outcome { ...searched(Some(found)), text: daily.told(sky, events, found) };
+}
+
 // Does the work of the use `u` for a person who told the app nothing. A search, a page and the weather wait for
 // the network. A task of actions.fern starts nothing here: the result is
 // that of a phone with an app for the task. This computer has no
@@ -472,6 +485,9 @@ pub function run(u: Use): Outcome {
   }
   if (u.name == agenda.READ) {
     return only(agenda.read(u.text, tz.local_zone(), agenda.today(), (from: i64, to: i64): agenda.Reply => agenda.Failed));
+  }
+  if (u.name == daily.READ) {
+    return day_read(u.text);
   }
   if (u.name == SEARCH) {
     return searched(news.search(u.text));

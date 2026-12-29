@@ -1,6 +1,7 @@
 import "core/map";
 import "./ast";
 import "./parser";
+import "./typeref";
 import "./returninfer";
 import "./rtmodule";
 import "./util";
@@ -12477,25 +12478,25 @@ pub function extern_record_ret_direct(mod: parser.Module, t: string): boolean {
 }
 
 pub function extern_sum_param_supported(t: string): boolean {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   if (r.array_depth != 0) {
     return false;
   }
   if (r.base == "Option" && r.args.len() == 1) {
-    return extern_i32_payload(parser.render_type_ref(r.args[0]));
+    return extern_i32_payload(typeref.render_type_ref(r.args[0]));
   }
   if (r.base == "Result" && r.args.len() == 2) {
-    return extern_i32_payload(parser.render_type_ref(r.args[0])) && extern_i32_payload(parser.render_type_ref(r.args[1]));
+    return extern_i32_payload(typeref.render_type_ref(r.args[0])) && extern_i32_payload(typeref.render_type_ref(r.args[1]));
   }
   return false;
 }
 
 function extern_i32_payload(p: string): boolean {
-  return p == "i32" || p == "u32" || parser.spelling_is_own(p);
+  return p == "i32" || p == "u32" || typeref.spelling_is_own(p);
 }
 
 pub function extern_sum_param_is_option(t: string): boolean {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   return r.base == "Option" && (r.args.len() > 0 || r.array_depth > 0);
 }
 
@@ -12507,15 +12508,15 @@ pub function extern_sum_result_supported(t: string): boolean {
 }
 
 function extern_sum_wide_payload(t: string): boolean {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   if (r.array_depth != 0) {
     return false;
   }
   if (r.base == "Option" && r.args.len() == 1) {
-    return extern_i64_payload(parser.render_type_ref(r.args[0]));
+    return extern_i64_payload(typeref.render_type_ref(r.args[0]));
   }
   if (r.base == "Result" && r.args.len() == 2) {
-    return extern_i64_payload(parser.render_type_ref(r.args[0])) && extern_i64_payload(parser.render_type_ref(r.args[1]));
+    return extern_i64_payload(typeref.render_type_ref(r.args[0])) && extern_i64_payload(typeref.render_type_ref(r.args[1]));
   }
   return false;
 }
@@ -12525,16 +12526,16 @@ function extern_i64_payload(p: string): boolean {
 }
 
 pub function extern_sum_heap_payload(t: string): string {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   if (r.array_depth != 0) {
     return "";
   }
   let p = "";
   if (r.base == "Option" && r.args.len() == 1) {
-    p = parser.render_type_ref(r.args[0]);
+    p = typeref.render_type_ref(r.args[0]);
   } else if (r.base == "Result" && r.args.len() == 2) {
-    p = parser.render_type_ref(r.args[0]);
-    let er = parser.render_type_ref(r.args[1]);
+    p = typeref.render_type_ref(r.args[0]);
+    let er = typeref.render_type_ref(r.args[1]);
     if (er != "i32" && er != "u32") {
       return "";
     }
@@ -13843,14 +13844,14 @@ pub function xbox_new(bytes: i32): string {
 }
 
 pub function nth_tuple_type_elem(spelling: string, idx: i32): string {
-  let r = parser.parse_type_ref(spelling);
+  let r = typeref.parse_type_ref(spelling);
   if (r.array_depth != 0 || !r.is_tuple) {
     return "";
   }
   if (idx < 0 || idx >= r.args.len()) {
     return "";
   }
-  return parser.render_type_ref(r.args[idx]);
+  return typeref.render_type_ref(r.args[idx]);
 }
 
 // A copy of one element between an array and a canonical list, which share its layout.
@@ -13910,17 +13911,17 @@ pub function returns_value(ret_type: string): boolean {
 }
 
 pub function parse_result_err_payload(t: string): string {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   if (r.array_depth == 0 && r.base == "Result" && r.args.len() >= 2) {
-    return parser.render_type_ref(r.args[1]);
+    return typeref.render_type_ref(r.args[1]);
   }
   return "";
 }
 
 pub function parse_option_payload(t: string): string {
-  let r = parser.parse_type_ref(t);
+  let r = typeref.parse_type_ref(t);
   if (r.array_depth == 0 && (r.base == "Option" || r.base == "Result") && r.args.len() >= 1) {
-    return parser.render_type_ref(r.args[0]);
+    return typeref.render_type_ref(r.args[0]);
   }
   return "";
 }

@@ -31,6 +31,7 @@ import "./page";
 import "./pictures";
 import "./actions";
 import "./agenda";
+import "./daily";
 import "./store";
 import "./talk";
 import "./tools";
@@ -848,6 +849,7 @@ const PLANS: string = "<tool_call>\n{\"name\": \"get_events\", \"arguments\": {\
 // does not end.
 function searches(hold: string): page.System {
   let lines = [
+    session.Line { has: "Snow today: Leeds\nThe calendar has no events", text: "<think>\nI read it.\n</think>\n\nA dry day with a dentist." },
     session.Line { has: "Summary again?", text: "<think>\nI have the notes.\n</think>\n\nStill a manual." },
     session.Line { has: "The warranty of the pump ends after 18 months.", text: "<think>\nThe part tells.\n</think>\n\nAfter 18 months." },
     session.Line { has: "Write the main points of this section", text: "A pump and its parts." },
@@ -1159,6 +1161,56 @@ function test_calendar(): test.TestOutcome {
   let second = [p.answer, lines(p), asked.get()];
   s = sim.event(s, android.Destroy);
   return test.assert_eq(first + "\n" + second.join("|"), "Please allow it.\nThe dentist at ten.|Read the calendar: 2027-01-08|10 14");
+}
+
+// The settings give a time to the system. At that time the model reads the
+// weather, the events and the news in a conversation of its own, and the
+// system gets the answer. A draft of the person makes the summary wait. A
+// tap on the notification opens its conversation. With no model, the
+// system gets an empty text.
+function test_day(): test.TestOutcome {
+  let plans = cell_new("");
+  let briefs = cell_new("");
+  let given = cell_new("");
+  let base = searches("");
+  let sys = page.System {
+    ...base,
+    events: (from: i64, to: i64): agenda.Reply => agenda.Have([]),
+    plan: (d: daily.Daily): void => plans.set(plans.get() + d.on.to_string() + " " + daily.time_of(d) + ";"),
+    brief: (text: string): void => briefs.set(briefs.get() + "[" + text + "]"),
+    run: (u: tools.Use): own worker.Worker[tools.Outcome] => {
+      given.set(u.name + " " + u.text);
+      return base.run(u);
+    },
+  };
+  let talks = new_dir("day");
+  let s = until(ask(ready_in(talks, sys), "France?"), page.READY);
+  let old = s.shell.app.talk;
+  s = settings(s, page.DAILY_START);
+  s = sim.tap(sim.tap(s, page.DAILY_START), page.SOONER_LABEL);
+  let shown = save_page(s, "daily.png");
+  s = sim.after(sim.send(sim.send(s, page.Town("Leeds")), page.Close), 30i64);
+  s = sim.after(sim.send(sim.send(s, page.Draft("Wait")), page.Morning), 300i64);
+  let waits = s.shell.app.prompt;
+  s = sim.send(s, page.Draft(""));
+  let steps = 0;
+  while (s.shell.app.day != 0 && steps < 2000) {
+    clock.sleep_millis(10i64);
+    s = sim.after(s, 30i64);
+    steps += 1;
+  }
+  let p = s.shell.app;
+  let wrote = [p.answer, lines(p), (p.talk != old).to_string(), p.past.len().to_string(), given.get().replace("\n", " ").take(41)];
+  let id = p.talk;
+  s = sim.after(sim.send(sim.send(s, page.Open(old)), page.OpenDay), 30i64);
+  let opened = (s.shell.app.talk == id).to_string();
+  s = sim.event(s, android.Destroy);
+  let none = sim.after(started_on(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: talks }, sys), 30i64);
+  none = sim.after(sim.send(none, page.Morning), 100i64);
+  let kept = daily.time_of(none.shell.app.who.daily) + " " + none.shell.app.who.daily.city;
+  none = sim.event(none, android.Destroy);
+  let got = [plans.get(), waits, wrote.join("|"), opened, briefs.get(), kept];
+  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
 }
 
 // The page after the model wrote the next questions, or stopped.
@@ -1781,6 +1833,7 @@ function main(): i32 {
   r = r.it("a copy of all, and its restore in a second install", test_copy);
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the calendar of the phone", test_calendar);
+  r = r.it("the summary of the day", test_day);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);
   r = r.it("a change of the facts deletes the file of the reading", test_the_file_of_the_reading);

@@ -1,0 +1,23 @@
+struct Box[T] { v: T }
+
+struct Pair[A, B] { a: A, b: B }
+
+function boxed[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function first[T](b: Box[T[]]): T {
+  return b.v[0];
+}
+
+function main(): i32 {
+  let flags = boxed([boxed(true), boxed(false)]);
+  print(flags.v.len().to_string() + " " + flags.v[0].v.to_string());
+  let nested = boxed([[boxed("a")], [boxed("b"), boxed("c")]]);
+  print(nested.v[1][1].v);
+  let written = Box[Box[i64][]] { v: [Box[i64] { v: 7i64 }] };
+  print(first(written).v.to_string());
+  let pairs = boxed([Pair { a: "k", b: boxed([boxed(2.5)]) }]);
+  print(pairs.v[0].a + " " + pairs.v[0].b.v[0].v.to_string());
+  return 0;
+}
