@@ -157,96 +157,72 @@ pub function (e: XmlError) to_string(): string {
   return e.message();
 }
 
-const E_CHARACTER: i32 = 1;
+enum Fault {
+  BadCharacter,
+  NoEnd,
+  BadTag,
+  OtherName,
+  BadAttribute,
+  LessInValue,
+  SameAttribute,
+  BadReference,
+  NoEntity,
+  MarkupEntity,
+  ExternalEntity,
+  SectionEnd,
+  BadComment,
+  BadInstruction,
+  BadDeclaration,
+  BadDoctype,
+  NoRoot,
+  Outside,
+  TooDeep,
+  NoPrefix,
+  BadNamespace,
+  BadColon,
+  TooMuchWork,
+  TooMuchText,
+  BadMarkup,
+  NoEndTag,
+  NoEncoding,
+  BadBytes,
+  OtherEncoding,
+}
 
-const E_END: i32 = 2;
-
-const E_TAG: i32 = 3;
-
-const E_MATCH: i32 = 4;
-
-const E_ATTRIBUTE: i32 = 5;
-
-const E_LESS: i32 = 6;
-
-const E_TWICE: i32 = 7;
-
-const E_REFERENCE: i32 = 8;
-
-const E_ENTITY: i32 = 9;
-
-const E_ENTITY_MARKUP: i32 = 10;
-
-const E_ENTITY_EXTERNAL: i32 = 11;
-
-const E_SECTION_END: i32 = 12;
-
-const E_COMMENT: i32 = 13;
-
-const E_INSTRUCTION: i32 = 14;
-
-const E_DECLARATION: i32 = 15;
-
-const E_DOCTYPE: i32 = 16;
-
-const E_ROOT: i32 = 17;
-
-const E_OUTSIDE: i32 = 18;
-
-const E_DEPTH: i32 = 19;
-
-const E_PREFIX: i32 = 20;
-
-const E_NAMESPACE: i32 = 21;
-
-const E_COLON: i32 = 22;
-
-const E_WORK: i32 = 23;
-
-const E_GROWTH: i32 = 24;
-
-const E_MARKUP: i32 = 25;
-
-const E_OPEN: i32 = 26;
-
-const E_ENCODING: i32 = 27;
-
-const E_BYTES: i32 = 28;
-
-const E_MISMATCH: i32 = 29;
-
-const REASONS: string[] = [
-  "no error",
-  "a character that XML does not allow",
-  "the markup has no end",
-  "the tag is not correct",
-  "the end tag does not have the name of its start tag",
-  "the attribute is not correct",
-  "the value of an attribute has the character <",
-  "the element has two attributes with the same name",
-  "the reference is not correct",
-  "the entity has no declaration",
-  "the entity has markup or a reference in its value, and the module does not expand it",
-  "the entity is external, and the module does not read it",
-  "the text has the end of a CDATA section",
-  "the comment is not correct",
-  "the processing instruction is not correct",
-  "the XML declaration is not correct",
-  "the document type declaration is not correct",
-  "the document has no element",
-  "the document has text or a second element outside its element",
-  "the elements nest too deep",
-  "the prefix has no namespace",
-  "the namespace declaration is not correct",
-  "the name has a colon in a position that namespaces do not allow",
-  "the namespaces and the entities of the document take too much time",
-  "the entities of the document give too much text",
-  "the markup is not correct",
-  "an element has no end tag",
-  "the encoding of the document is not known",
-  "the bytes are not text in the encoding of the document",
-  "the bytes are not in the encoding that the XML declaration gives",
-];
+// fern-lint: allow cyclomatic-complexity
+function reason_of(fault: Fault): string {
+  return match (fault) {
+    BadCharacter => "a character that XML does not allow",
+    NoEnd => "the markup has no end",
+    BadTag => "the tag is not correct",
+    OtherName => "the end tag does not have the name of its start tag",
+    BadAttribute => "the attribute is not correct",
+    LessInValue => "the value of an attribute has the character <",
+    SameAttribute => "the element has two attributes with the same name",
+    BadReference => "the reference is not correct",
+    NoEntity => "the entity has no declaration",
+    MarkupEntity => "the entity has markup or a reference in its value, and the module does not expand it",
+    ExternalEntity => "the entity is external, and the module does not read it",
+    SectionEnd => "the text has the end of a CDATA section",
+    BadComment => "the comment is not correct",
+    BadInstruction => "the processing instruction is not correct",
+    BadDeclaration => "the XML declaration is not correct",
+    BadDoctype => "the document type declaration is not correct",
+    NoRoot => "the document has no element",
+    Outside => "the document has text or a second element outside its element",
+    TooDeep => "the elements nest too deep",
+    NoPrefix => "the prefix has no namespace",
+    BadNamespace => "the namespace declaration is not correct",
+    BadColon => "the name has a colon in a position that namespaces do not allow",
+    TooMuchWork => "the namespaces and the entities of the document take too much time",
+    TooMuchText => "the entities of the document give too much text",
+    BadMarkup => "the markup is not correct",
+    NoEndTag => "an element has no end tag",
+    NoEncoding => "the encoding of the document is not known",
+    BadBytes => "the bytes are not text in the encoding of the document",
+    OtherEncoding => "the bytes are not in the encoding that the XML declaration gives",
+  };
+}
 
 // The line and the column of the byte `offset` of `s`.
 function place(s: string, offset: i32): (i32, i32) {
@@ -265,9 +241,9 @@ function place(s: string, offset: i32): (i32, i32) {
   return (line, column);
 }
 
-function problem(s: string, offset: i32, code: i32): XmlError {
+function problem(s: string, offset: i32, fault: Fault): XmlError {
   let (line, column) = place(s, offset);
-  return XmlError { offset: offset, line: line, column: column, reason: REASONS[code] };
+  return XmlError { offset: offset, line: line, column: column, reason: reason_of(fault) };
 }
 ```
 
@@ -342,21 +318,17 @@ function high(w: u64): i32 {
 
 ### The state of a parse
 
-The functions of the parser take the state `P` and give the next state. The compiler changes the state in place, because each function owns it. A function that fails sets `fail` and `at`, and each caller gives that state back at once.
+The functions of the parser take the state `P` and give the next state. The compiler changes the state in place, because each function owns it. A function that fails sets `fault` and `at`, and each caller gives that state back at once.
 
 ```fern
 <<state>>=
+// The value of an entity. `PlainForm` is text, `MarkupForm` has markup or a
+// reference, and `ExternalForm` is outside the document.
+@derive(cmp.Eq)
+enum Form { PlainForm, MarkupForm, ExternalForm }
+
 // The entities that a document declares, and the forms of their values.
-struct Known { names: string[], values: string[], forms: i32[], html: boolean }
-
-// The value of the entity is text.
-const PLAIN: i32 = 0;
-
-// The value of the entity has markup or a reference.
-const MARKUP: i32 = 1;
-
-// The entity is external.
-const EXTERNAL: i32 = 2;
+struct Known { names: string[], values: string[], forms: Form[], html: boolean }
 
 // The namespace of the prefix `xml`, and the namespace of the declarations.
 pub const XML_NAMESPACE: string = "http://www.w3.org/XML/1998/namespace";
@@ -373,7 +345,7 @@ const XMLNS_ID: i32 = 2;
 // default namespace before its start tag. `scope` has the records of
 // `binds` that are in effect. A record of `binds` is the key of a prefix,
 // its start, its end, and the identifier of its namespace. `at` is the
-// position of the parser, or of the error when `fail` is not 0. `mark` is
+// position of the parser, or of the error `fault` when there is one. `mark` is
 // a second result of the last step.
 struct P {
   nodes: u64[],
@@ -384,11 +356,11 @@ struct P {
   uris: string[],
   names: string[],
   values: string[],
-  forms: i32[],
+  forms: Form[],
   html: boolean,
   top: i32,
   at: i32,
-  fail: i32,
+  fault: Option[Fault],
   mark: i32,
   work: i64,
   budget: i64,
@@ -402,8 +374,8 @@ struct P {
 }
 
 @noinline
-function failed(own p: P, at: i32, code: i32): P {
-  return P { ...p, at: at, fail: code };
+function failed(own p: P, at: i32, fault: Fault): P {
+  return P { ...p, at: at, fault: Some(fault) };
 }
 ```
 
@@ -1203,7 +1175,7 @@ A scan with `TEXT_STOP` finds the end of a run of text. The usual end is the `<`
 function charged(own p: P, steps: i32): P {
   let work = p.work + steps as i64;
   if (work > p.budget) {
-    return P { ...p, work: work, fail: E_WORK };
+    return P { ...p, work: work, fault: Some(TooMuchWork) };
   }
   return P { ...p, work: work };
 }
@@ -1214,13 +1186,13 @@ function found(s: string, a: i32, b: i32, set: u8[]): i32 {
 }
 
 // Fail for the name that `name_at` did not give at `i`: `end` is its
-// result. `code` is the error for no name.
+// result. `fault` is the error for no name.
 @noinline
-function name_failed(own p: P, end: i32, i: i32, code: i32): P {
+function name_failed(own p: P, end: i32, i: i32, fault: Fault): P {
   if (end < 0) {
-    return failed(p, -1 - end, E_COLON);
+    return failed(p, -1 - end, BadColon);
   }
-  return failed(p, i, code);
+  return failed(p, i, fault);
 }
 
 // Accept the reference to the entity `s[a:b]`, which is not an entity that
@@ -1231,15 +1203,20 @@ function read_entity(s: string, own p: P, a: i32, b: i32): P {
     if (p.html && html_index(s, a, b) >= 0) {
       return P { ...p, at: b + 1 };
     }
-    return failed(p, a - 1, E_ENTITY);
+    return failed(p, a - 1, NoEntity);
   }
-  let form = p.forms[index];
-  if (form != PLAIN) {
-    return failed(p, a - 1, if (form == MARKUP) { E_ENTITY_MARKUP } else { E_ENTITY_EXTERNAL });
+  match (p.forms[index]) {
+    PlainForm => {},
+    MarkupForm => {
+      return failed(p, a - 1, MarkupEntity);
+    },
+    ExternalForm => {
+      return failed(p, a - 1, ExternalEntity);
+    }
   }
   let grown = p.grown + p.values[index].len() as i64;
   if (grown > p.budget) {
-    return failed(p, a - 1, E_GROWTH);
+    return failed(p, a - 1, TooMuchText);
   }
   return charged(P { ...p, at: b + 1, grown: grown }, p.names.len());
 }
@@ -1250,13 +1227,13 @@ function read_reference(s: string, own p: P, i: i32): P {
   if (byte(s, i + 1) == 35) {
     let (end, _) = character(s, i + 2);
     if (end < 0) {
-      return failed(p, i, E_REFERENCE);
+      return failed(p, i, BadReference);
     }
     return P { ...p, at: end };
   }
   let end = bare_name(s, i + 1, p.spaces);
   if (end == i + 1 || byte(s, end) != 59) {
-    return failed(p, i, E_REFERENCE);
+    return failed(p, i, BadReference);
   }
   if (fixed(s, i + 1, end) != "") {
     return P { ...p, at: end + 1 };
@@ -1266,14 +1243,11 @@ function read_reference(s: string, own p: P, i: i32): P {
 
 // The error of the byte `b` at `at` in text, or 0. The byte is one of
 // `TEXT_STOP`, and it is not `<` and not `&`.
-function text_error(s: string, at: i32, b: i32): i32 {
-  if (b == 13) {
-    return 0;
+function text_error(s: string, at: i32, b: i32): Option[Fault] {
+  if (b == 13 || b == 93 && !starts(s, at, "]]>")) {
+    return None;
   }
-  if (b == 93) {
-    return if (starts(s, at, "]]>")) { E_SECTION_END } else { 0 };
-  }
-  return if (b < 0) { E_OPEN } else { E_CHARACTER };
+  return Some(if (b == 93) { SectionEnd } else if (b < 0) { NoEndTag } else { BadCharacter });
 }
 
 // Read on in text from `from`, where a byte of `TEXT_STOP` is. `at` is
@@ -1289,14 +1263,13 @@ function text_rest(s: string, own p: P, from: i32): P {
     }
     if (b == 38) {
       p = read_reference(s, p, at);
-      if (p.fail != 0) {
+      if (p.fault.is_some()) {
         return p;
       }
       at = p.at - 1;
     } else {
-      let code = text_error(s, at, b);
-      if (code != 0) {
-        return failed(p, at, code);
+      if let Some(fault) = text_error(s, at, b) {
+        return failed(p, at, fault);
       }
     }
     if (b != 93) {
@@ -1312,7 +1285,7 @@ function read_text(s: string, own p: P, i: i32): P {
   let flags = 0;
   if (byte(s, end) != 60) {
     p = text_rest(s, p, end);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
     end = p.at;
@@ -1324,10 +1297,12 @@ function read_text(s: string, own p: P, i: i32): P {
   return P { ...p, nodes: p.nodes.append(pair(TEXT | flags, i)).append(pair(end, 0)), at: end };
 }
 
-// The first position at or after `from` where `close` starts, and the
-// flags of the text before it. For an error, the first value is the code
-// of the error below 0, and the second value is its place.
-function until(s: string, from: i32, stops: u8[], close: string): (i32, i32) {
+// Where a text ends. `Closed` has the position of its end and the flags of
+// the text, and `Unclosed` has the place of an error.
+enum Close { Closed(i32, i32), Unclosed(i32, Fault) }
+
+// The first position at or after `from` where `close` starts.
+function until(s: string, from: i32, stops: u8[], close: string): Close {
   let at = __scan_set(s, from, stops);
   let flags = 0;
   let first = close[0] as i32;
@@ -1336,11 +1311,11 @@ function until(s: string, from: i32, stops: u8[], close: string): (i32, i32) {
     if (b == 13) {
       flags = CHANGED;
     } else if (b < 0) {
-      return (-E_END, from);
+      return Unclosed(from, NoEnd);
     } else if (b != first) {
-      return (-E_CHARACTER, at);
+      return Unclosed(at, BadCharacter);
     } else if (starts(s, at, close)) {
-      return (at, flags);
+      return Closed(at, flags);
     }
     at = __scan_set(s, at + 1, stops);
   }
@@ -1348,22 +1323,26 @@ function until(s: string, from: i32, stops: u8[], close: string): (i32, i32) {
 
 // Add the comment that starts at `i` with `<!--`.
 function read_comment(s: string, own p: P, i: i32): P {
-  let (end, flags) = until(s, i + 4, COMMENT_STOP, "--");
-  if (end < 0) {
-    return failed(p, flags, -end);
-  }
+  let (end, flags) = match (until(s, i + 4, COMMENT_STOP, "--")) {
+    Closed(at, seen) => (at, seen),
+    Unclosed(at, fault) => {
+      return failed(p, at, fault);
+    },
+  };
   if (byte(s, end + 2) != 62) {
-    return failed(p, end, E_COMMENT);
+    return failed(p, end, BadComment);
   }
   return P { ...p, nodes: p.nodes.append(pair(COMMENT | flags, i + 4)).append(pair(end, 0)), at: end + 3 };
 }
 
 // Add the CDATA section that starts at `i` with `<![CDATA[`.
 function read_section(s: string, own p: P, i: i32): P {
-  let (end, flags) = until(s, i + 9, CDATA_STOP, "]]>");
-  if (end < 0) {
-    return failed(p, flags, -end);
-  }
+  let (end, flags) = match (until(s, i + 9, CDATA_STOP, "]]>")) {
+    Closed(at, seen) => (at, seen),
+    Unclosed(at, fault) => {
+      return failed(p, at, fault);
+    },
+  };
   return P { ...p, nodes: p.nodes.append(pair(CDATA | flags, i + 9)).append(pair(end, 0)), at: end + 3 };
 }
 
@@ -1377,16 +1356,18 @@ function is_xml(s: string, a: i32, b: i32): boolean {
 function read_instruction(s: string, own p: P, i: i32): P {
   let end = bare_name(s, i + 2, p.spaces);
   if (end == i + 2 || is_xml(s, i + 2, end)) {
-    return failed(p, i, E_INSTRUCTION);
+    return failed(p, i, BadInstruction);
   }
   let data = blanks(s, end);
   if (data == end && !starts(s, end, "?>")) {
-    return failed(p, end, E_INSTRUCTION);
+    return failed(p, end, BadInstruction);
   }
-  let (close, flags) = until(s, data, INSTRUCTION_STOP, "?>");
-  if (close < 0) {
-    return failed(p, flags, -close);
-  }
+  let (close, flags) = match (until(s, data, INSTRUCTION_STOP, "?>")) {
+    Closed(at, seen) => (at, seen),
+    Unclosed(at, fault) => {
+      return failed(p, at, fault);
+    },
+  };
   return P { ...p, nodes: p.nodes.append(pair(INSTRUCTION | flags, i + 2)).append(pair(end, data)).append(pair(close, 0)), at: close + 2 };
 }
 ```
@@ -1418,11 +1399,11 @@ function quote_at(s: string, end: i32): i32 {
 
 // The error of the byte `b` in the value of an attribute. The byte is one
 // of the stops of the value, and it is not the quote and not `&`.
-function value_error(b: i32): i32 {
+function value_error(b: i32): Fault {
   if (b == 60) {
-    return E_LESS;
+    return LessInValue;
   }
-  return if (b < 0) { E_END } else { E_CHARACTER };
+  return if (b < 0) { NoEnd } else { BadCharacter };
 }
 
 // Read on in the value of an attribute from `from`, where a byte that
@@ -1437,7 +1418,7 @@ function value_rest(s: string, own p: P, from: i32, quote: i32): P {
     }
     if (b == 38) {
       p = read_reference(s, p, at);
-      if (p.fail != 0) {
+      if (p.fault.is_some()) {
         return p;
       }
       at = p.at;
@@ -1502,18 +1483,18 @@ function read_attribute(s: string, own p: P, i: i32): P {
 function wide_attribute(s: string, own p: P, i: i32): P {
   let (end, colon) = name_at(s, i, p.spaces);
   if (end <= i) {
-    return name_failed(p, end, i, E_ATTRIBUTE);
+    return name_failed(p, end, i, BadAttribute);
   }
   let q = quote_at(s, end);
   if (q < 0) {
-    return failed(p, -1 - q, E_ATTRIBUTE);
+    return failed(p, -1 - q, BadAttribute);
   }
   let quote = s[q] as i32;
   let stop = if (quote == 34) { __scan_set(s, q + 1, QUOT_STOP) } else { __scan_set(s, q + 1, APOS_STOP) };
   let flags = 0;
   if (byte(s, stop) != quote) {
     p = value_rest(s, p, stop, quote);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
     stop = p.at;
@@ -1535,10 +1516,10 @@ function read_attributes(s: string, own p: P, from: i32): P {
       return P { ...p, at: name };
     }
     if (name == i) {
-      return failed(p, i, if (b < 0) { E_END } else { E_TAG });
+      return failed(p, i, if (b < 0) { NoEnd } else { BadTag });
     }
     p = read_attribute(s, p, name);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
     i = p.at;
@@ -1646,7 +1627,7 @@ function lookup(s: string, own p: P, a: i32, b: i32): P {
   if (key == XML_KEY) {
     return charged(P { ...p, mark: XML_ID, hints: hinted(p.hints, key, XML_ID, 0) }, size);
   }
-  return charged(failed(p, a, E_PREFIX), size);
+  return charged(failed(p, a, NoPrefix), size);
 }
 
 // The identifier of the namespace `uri`, in `mark`.
@@ -1681,10 +1662,10 @@ function bind(s: string, own p: P, k: i32): P {
   let uri = span(known, s, low(p.attrs[k + 1]), high(p.attrs[k + 1]), flags, VALUE);
   let from = if (end == a + 5) { end } else { a + 6 };
   if (!bindable(s, from, end, uri)) {
-    return failed(p, a, E_NAMESPACE);
+    return failed(p, a, BadNamespace);
   }
   p = interned(p, uri);
-  if (p.fail != 0) {
+  if (p.fault.is_some()) {
     return p;
   }
   let id = p.mark;
@@ -1703,7 +1684,7 @@ function declarations(s: string, own p: P, first: i32, count: i32): P {
     let a = low(p.attrs[k]);
     if (s[a] == 120u8 && starts(s, a, "xmlns") && (high(p.attrs[k]) == a + 5 || high(p.attrs[k + 2]) == a + 6)) {
       p = bind(s, p, k);
-      if (p.fail != 0) {
+      if (p.fault.is_some()) {
         return p;
       }
     }
@@ -1776,7 +1757,7 @@ function distinct(s: string, own p: P, first: i32, count: i32): P {
   let twin = if (count <= PAIRS) { paired(s, p.attrs, first, count) } else { sorted(s, p.attrs, first, count) };
   if (twin >= 0) {
     let at = low(p.attrs[twin]);
-    return failed(p, at, E_TWICE);
+    return failed(p, at, SameAttribute);
   }
   return p;
 }
@@ -1794,7 +1775,7 @@ function attributed(s: string, own p: P, first: i32, count: i32): P {
       let id = cached(s, p, a, local - 1);
       if (id < 0) {
         p = lookup(s, p, a, local - 1);
-        if (p.fail != 0) {
+        if (p.fault.is_some()) {
           return p;
         }
         id = p.mark;
@@ -1813,7 +1794,7 @@ function attributed(s: string, own p: P, first: i32, count: i32): P {
 function spaced(s: string, own p: P, i: i32, colon: i32, first: i32, count: i32): P {
   if ((p.noted & DECLARED) != 0) {
     p = declarations(s, p, first, count);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
   }
@@ -1849,13 +1830,13 @@ const OPEN: i32 = 2;
 // namespace before the tag.
 function opened(s: string, own p: P, node: i32, close: i32, saved: i32, base: i32): P {
   if (p.stack.len() >= OPEN * p.depth) {
-    return failed(p, close, E_DEPTH);
+    return failed(p, close, TooDeep);
   }
   if (byte(s, close) == 62) {
     return P { ...p, stack: p.stack.append(pair(node, saved)).append(pair(base, 0)), at: close + 1 };
   }
   if (byte(s, close + 1) != 62) {
-    return failed(p, close, E_TAG);
+    return failed(p, close, BadTag);
   }
   if (saved != p.scope.len()) {
     return unbound(P { ...p, at: close + 2 }, saved, base);
@@ -1875,7 +1856,7 @@ function open_tag(s: string, own p: P, i: i32): P {
   }
   let (last, colon) = name_at(s, i, p.spaces);
   if (last <= i) {
-    return name_failed(p, last, i, E_TAG);
+    return name_failed(p, last, i, BadTag);
   }
   return tagged(s, p, i, colon, last);
 }
@@ -1888,15 +1869,15 @@ function tagged(s: string, own p: P, i: i32, colon: i32, end: i32): P {
   let base = p.base;
   p = read_attributes(s, p, end);
   let count = (p.attrs.len() - first) / ATTRIBUTE;
-  if (p.fail != 0 || count > MOST) {
-    return if (p.fail != 0) { p } else { failed(p, i, E_WORK) };
+  if (p.fault.is_some() || count > MOST) {
+    return if (p.fault.is_some()) { p } else { failed(p, i, TooMuchWork) };
   }
   let close = p.at;
   let noted = if (p.spaces) { p.noted } else { 0 };
   let space = p.base;
   if (noted != 0 || colon >= 0) {
     p = spaced(s, p, i, colon, first, count);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
     space = p.mark;
@@ -1908,7 +1889,7 @@ function tagged(s: string, own p: P, i: i32, colon: i32, end: i32): P {
   } else if (count > 1) {
     p = distinct(s, p, first, count);
   }
-  if (p.fail != 0) {
+  if (p.fault.is_some()) {
     return p;
   }
   return opened(s, p, node, close, saved, base);
@@ -1917,12 +1898,12 @@ function tagged(s: string, own p: P, i: i32, colon: i32, end: i32): P {
 // The error of an end tag at `at`, where a name or the `>` of the tag is
 // not: the tag has a different name, the tag is not correct, or the text
 // ends.
-function close_error(s: string, at: i32): i32 {
+function close_error(s: string, at: i32): Fault {
   let b = byte(s, at);
   if (b < 0) {
-    return E_END;
+    return NoEnd;
   }
-  return if (b < 128 && b != 58 && NAME_STOP[b] != 0u8) { E_TAG } else { E_MATCH };
+  return if (b < 128 && b != 58 && NAME_STOP[b] != 0u8) { BadTag } else { OtherName };
 }
 
 // End the open element at the end tag whose name starts at `i`.
@@ -1933,14 +1914,14 @@ function close_tag(s: string, own p: P, i: i32): P {
   let name_end = low(p.nodes[node + 1]);
   let end = i + name_end - a;
   if (end > s.len() || !twin(s, a, i, name_end - a)) {
-    return failed(p, i, if (NAME_START[byte(s, i) & 255] != 0u8) { E_MATCH } else { close_error(s, i) });
+    return failed(p, i, if (NAME_START[byte(s, i) & 255] != 0u8) { OtherName } else { close_error(s, i) });
   }
   let at = if (byte(s, end) == 62) { end } else { blanks(s, end) };
   if (byte(s, at) != 62) {
     if (at == end) {
       return failed(p, i, close_error(s, at));
     }
-    return failed(p, at, if (at < s.len()) { E_TAG } else { E_END });
+    return failed(p, at, if (at < s.len()) { BadTag } else { NoEnd });
   }
   let saved = high(p.stack[top]);
   let base = low(p.stack[top + 1]);
@@ -1960,7 +1941,7 @@ function read_bang(s: string, own p: P, i: i32): P {
   if (starts(s, i, "<![CDATA[")) {
     return read_section(s, p, i);
   }
-  return failed(p, i, E_MARKUP);
+  return failed(p, i, BadMarkup);
 }
 
 // Read one node or one end tag of the content of an element.
@@ -2039,68 +2020,73 @@ function external(s: string, i: i32): External {
 
 // Add the character reference of the value of an entity at `at` to `h`.
 // The result is the position after it and the form that it gives the
-// entity, or -1 for an error.
-function replaced_character(s: string, at: i32, to: i32, h: usize): (i32, i32) {
+// entity. None is an error.
+function replaced_character(s: string, at: i32, to: i32, h: usize): Option[(i32, Form)] {
   let (end, c) = character(s, at + 2);
   if (end < 0 || end > to) {
-    return (at + 1, -1);
+    return None;
   }
   push_character(h, c);
-  return (end, if (c == 60 || c == 38) { MARKUP } else { PLAIN });
+  return Some((end, if (c == 60 || c == 38) { MarkupForm } else { PlainForm }));
 }
 
 // Add the text of the byte of `ENTITY_STOP` at `at` to `h`, in the value
 // of an entity that ends at `to`. The result is the position after it and
-// the form that it gives the entity, or -1 for an error.
-function replaced(s: string, at: i32, to: i32, h: usize, spaces: boolean): (i32, i32) {
+// the form that it gives the entity. None is an error.
+function replaced(s: string, at: i32, to: i32, h: usize, spaces: boolean): Option[(i32, Form)] {
   let b = s[at] as i32;
   if (b == 60 || b == 13) {
     if (b == 60 || byte(s, at + 1) != 10) {
       buf_push_byte(h, if (b == 60) { 60 } else { 10 });
     }
-    return (at + 1, if (b == 60) { MARKUP } else { PLAIN });
+    return Some((at + 1, if (b == 60) { MarkupForm } else { PlainForm }));
   }
   if (b != 38) {
-    return (at + 1, -1);
+    return None;
   }
   if (byte(s, at + 1) == 35) {
     return replaced_character(s, at, to, h);
   }
   let end = bare_name(s, at + 1, spaces);
   if (end == at + 1 || end >= to || s[end] != 59u8) {
-    return (at + 1, -1);
+    return None;
   }
   buf_push_range(h, s, at, end + 1);
-  return (end + 1, MARKUP);
+  return Some((end + 1, MarkupForm));
 }
 
-// The replacement text of the entity value `s[a:b]`, and its form. The
-// form is -1 for a value that is not correct.
-function replacement(s: string, a: i32, b: i32, spaces: boolean): (string, i32) {
+// The replacement text of the entity value `s[a:b]`, and its form.
+// None is a value that is not correct.
+function replacement(s: string, a: i32, b: i32, spaces: boolean): Option[(string, Form)] {
   let view = s.as_bytes()[a:b];
   let size = b - a;
   let h = buf_new(size);
   let at = 0;
-  let form = PLAIN;
-  while (at < size && form >= 0) {
+  let form = PlainForm;
+  while (at < size) {
     let stop = __scan_set_bytes(view, at, ENTITY_STOP);
     buf_push_range(h, s, a + at, a + stop);
     at = stop;
     if (at < size) {
-      let (next, part) = replaced(s, a + at, b, h, spaces);
-      form = if (part < 0) { -1 } else { form | part };
+      let Some((next, part)) = replaced(s, a + at, b, h, spaces) else {
+        buf_free(h);
+        return None;
+      };
+      if (part != PlainForm) {
+        form = part;
+      }
       at = next - a;
     }
   }
   let out = buf_take(h);
   buf_free(h);
-  return (out, form);
+  return Some((out, form));
 }
 
 // Keep the entity `s[name:end]` with the text `text` and the form `form`.
 // The first declaration of a name is its declaration. The module keeps no
 // parameter entity, and no entity after a reference to a parameter entity.
-function recorded(own p: P, s: string, name: i32, end: i32, percent: i32, text: string, form: i32): P {
+function recorded(own p: P, s: string, name: i32, end: i32, percent: i32, text: string, form: Form): P {
   let steps = p.names.len();
   if (percent != 0 || p.partial || fixed(s, name, end) != "" || declared(p.names, s, name, end) >= 0) {
     return charged(p, steps);
@@ -2113,12 +2099,11 @@ function recorded(own p: P, s: string, name: i32, end: i32, percent: i32, text: 
 function entity_value(s: string, own p: P, q: i32, name: i32, end: i32, percent: i32): P {
   let close = __memchr(s, s[q] as i32, q + 1);
   if (close < 0) {
-    return failed(p, q, E_END);
+    return failed(p, q, NoEnd);
   }
-  let (text, form) = replacement(s, q + 1, close, p.spaces);
-  if (form < 0) {
-    return failed(p, q, E_DOCTYPE);
-  }
+  let Some((text, form)) = replacement(s, q + 1, close, p.spaces) else {
+    return failed(p, q, BadDoctype);
+  };
   return recorded(P { ...p, at: close + 1 }, s, name, end, percent, text, form);
 }
 
@@ -2127,7 +2112,7 @@ function entity_value(s: string, own p: P, q: i32, name: i32, end: i32, percent:
 function entity_external(s: string, own p: P, end: i32, name: i32, percent: i32): P {
   let x = external(s, end);
   if (x.at < 0 || x.at == end) {
-    return failed(p, end, E_DOCTYPE);
+    return failed(p, end, BadDoctype);
   }
   let at = x.at;
   let data = blanks(s, at);
@@ -2135,10 +2120,10 @@ function entity_external(s: string, own p: P, end: i32, name: i32, percent: i32)
     let notation = blanks(s, data + 5);
     at = bare_name(s, notation, p.spaces);
     if (notation == data + 5 || at == notation) {
-      return failed(p, data, E_DOCTYPE);
+      return failed(p, data, BadDoctype);
     }
   }
-  return recorded(P { ...p, at: at }, s, name, end, percent, "", EXTERNAL);
+  return recorded(P { ...p, at: at }, s, name, end, percent, "", ExternalForm);
 }
 
 // The name of the entity declaration at `i`: its start, its end, and 1
@@ -2159,17 +2144,17 @@ function entity_name(s: string, i: i32, spaces: boolean): (i32, i32, i32) {
 function entity_declaration(s: string, own p: P, i: i32): P {
   let (name, end, percent) = entity_name(s, i, p.spaces);
   if (name < 0) {
-    return failed(p, i, E_DOCTYPE);
+    return failed(p, i, BadDoctype);
   }
   let value = blanks(s, end);
   let quote = byte(s, value);
   p = if (quote == 34 || quote == 39) { entity_value(s, p, value, name, end, percent) } else { entity_external(s, p, end, name, percent) };
-  if (p.fail != 0) {
+  if (p.fault.is_some()) {
     return p;
   }
   let close = blanks(s, p.at);
   if (byte(s, close) != 62) {
-    return failed(p, close, E_DOCTYPE);
+    return failed(p, close, BadDoctype);
   }
   return P { ...p, at: close + 1 };
 }
@@ -2184,11 +2169,11 @@ function skipped(s: string, own p: P, i: i32): P {
       return P { ...p, at: at + 1 };
     }
     if (b != 34 && b != 39) {
-      return failed(p, at, if (b < 0) { E_END } else { E_DOCTYPE });
+      return failed(p, at, if (b < 0) { NoEnd } else { BadDoctype });
     }
     let end = __memchr(s, b, at + 1);
     if (end < 0) {
-      return failed(p, at, E_END);
+      return failed(p, at, NoEnd);
     }
     at = __scan_set(s, end + 1, LITERAL_STOP);
   }
@@ -2209,14 +2194,14 @@ function subset_part(s: string, own p: P, i: i32): P {
   if (starts(s, i, "<!ELEMENT") || starts(s, i, "<!ATTLIST") || starts(s, i, "<!NOTATION")) {
     return skipped(s, p, i);
   }
-  return failed(p, i, if (byte(s, i) < 0) { E_END } else { E_DOCTYPE });
+  return failed(p, i, if (byte(s, i) < 0) { NoEnd } else { BadDoctype });
 }
 
 // Read the reference to a parameter entity at `i` in the internal subset.
 function parameter(s: string, own p: P, i: i32): P {
   let end = bare_name(s, i + 1, p.spaces);
   if (end == i + 1 || byte(s, end) != 59) {
-    return failed(p, i, E_DOCTYPE);
+    return failed(p, i, BadDoctype);
   }
   return P { ...p, at: end + 1, partial: true };
 }
@@ -2224,7 +2209,7 @@ function parameter(s: string, own p: P, i: i32): P {
 // Read the internal subset from `i`. `at` is then after its `]`.
 function subset(s: string, own p: P, i: i32): P {
   p = P { ...p, at: i };
-  while (p.fail == 0) {
+  while (p.fault.is_none()) {
     let at = blanks(s, p.at);
     let b = byte(s, at);
     if (b == 93) {
@@ -2240,23 +2225,23 @@ function read_doctype(s: string, own p: P, i: i32): P {
   let name = blanks(s, i + 9);
   let (end, _) = name_at(s, name, p.spaces);
   if (name == i + 9 || end <= name) {
-    return failed(p, i, E_DOCTYPE);
+    return failed(p, i, BadDoctype);
   }
   let x = external(s, end);
   if (x.at < 0) {
-    return failed(p, end, E_DOCTYPE);
+    return failed(p, end, BadDoctype);
   }
   p = P { ...p, nodes: p.nodes.append(pair(DOCTYPE, name)).append(pair(end, 0)).append(pair(x.from, x.to)).append(pair(x.system_from, x.system_to)) };
   let at = blanks(s, x.at);
   if (byte(s, at) == 91) {
     p = subset(s, p, at + 1);
-    if (p.fail != 0) {
+    if (p.fault.is_some()) {
       return p;
     }
     at = blanks(s, p.at);
   }
   if (byte(s, at) != 62) {
-    return failed(p, at, E_DOCTYPE);
+    return failed(p, at, BadDoctype);
   }
   return P { ...p, at: at + 1 };
 }
@@ -2326,13 +2311,13 @@ function pseudo(s: string, i: i32, name: string): i32 {
 function xml_declaration(s: string, own p: P, i: i32): P {
   let version = pseudo(s, i + 5, "version");
   if (version <= i + 5) {
-    return failed(p, i, E_DECLARATION);
+    return failed(p, i, BadDeclaration);
   }
   let encoding = pseudo(s, version, "encoding");
   let standalone = if (encoding < 0) { -1 } else { pseudo(s, encoding, "standalone") };
   let at = if (standalone < 0) { -1 } else { blanks(s, standalone) };
   if (at < 0 || !starts(s, at, "?>")) {
-    return failed(p, i, E_DECLARATION);
+    return failed(p, i, BadDeclaration);
   }
   return P { ...p, at: at + 2 };
 }
@@ -2351,7 +2336,7 @@ function prolog(s: string, own p: P): P {
 // type declaration. `at` is then the first byte that is none of these.
 function misc(s: string, own p: P, doctype: boolean): P {
   let allowed = doctype;
-  while (p.fail == 0) {
+  while (p.fault.is_none()) {
     let at = blanks(s, p.at);
     if (starts(s, at, "<?")) {
       p = read_instruction(s, p, at);
@@ -2368,17 +2353,17 @@ function misc(s: string, own p: P, doctype: boolean): P {
 }
 
 // The error of a document whose element does not start at `at`.
-function no_element(s: string, at: i32): i32 {
+function no_element(s: string, at: i32): Fault {
   if (at >= s.len()) {
-    return E_ROOT;
+    return NoRoot;
   }
-  return if (s[at] == 60u8) { E_MARKUP } else { E_OUTSIDE };
+  return if (s[at] == 60u8) { BadMarkup } else { Outside };
 }
 
 // Read the document.
 function document(s: string, own p: P): P {
   p = misc(s, prolog(s, p), true);
-  if (p.fail != 0) {
+  if (p.fault.is_some()) {
     return p;
   }
   let at = p.at;
@@ -2386,16 +2371,16 @@ function document(s: string, own p: P): P {
     return failed(p, at, no_element(s, at));
   }
   p = open_tag(s, P { ...p, top: p.nodes.len() }, at + 1);
-  while (p.fail == 0 && p.stack.len() > 0) {
+  while (p.fault.is_none() && p.stack.len() > 0) {
     p = step(s, p);
   }
   p = misc(s, p, false);
-  if (p.fail != 0) {
+  if (p.fault.is_some()) {
     return p;
   }
   let end = p.at;
   if (end < s.len()) {
-    return failed(p, end, E_OUTSIDE);
+    return failed(p, end, Outside);
   }
   return P { ...p, nodes: p.nodes.with(1, pair(0, p.nodes.len())) };
 }
@@ -2459,7 +2444,7 @@ function start(s: string, o: Options): P {
     html: o.html_entities,
     top: 0,
     at: 0,
-    fail: 0,
+    fault: None,
     mark: 0,
     work: 0i64,
     budget: budget,
@@ -2481,12 +2466,12 @@ pub function parse(text: string): Result[Document, XmlError] {
 // The document of the XML text `text`, with the options `o`.
 pub function parse_with(text: string, o: Options): Result[Document, XmlError] {
   let p = document(text, start(text, o));
-  if (p.fail != 0) {
-    return Err(problem(text, p.at, p.fail));
+  if let Some(fault) = p.fault {
+    return Err(problem(text, p.at, fault));
   }
   let bad = stray(text);
   if (bad >= 0) {
-    return Err(problem(text, bad, E_CHARACTER));
+    return Err(problem(text, bad, BadCharacter));
   }
   let known = Known { names: p.names, values: p.values, forms: p.forms, html: p.html };
   return Ok(Document { text: text, nodes: p.nodes, attrs: p.attrs, uris: p.uris, known: known, element: p.top, spaces: p.spaces });
@@ -2968,7 +2953,7 @@ function encoding_of(b: [u8]): string {
 function parse_decoded(text: string, name: string, o: Options): Result[Document, XmlError] {
   let given = declared_encoding(text);
   if (is_utf16(name) && given != "" && !is_utf16(given)) {
-    return Err(problem(text, 0, E_MISMATCH));
+    return Err(problem(text, 0, OtherEncoding));
   }
   return parse_with(text, o);
 }
@@ -2982,7 +2967,7 @@ pub function parse_bytes(bytes: [u8]): Result[Document, XmlError] {
 pub function parse_bytes_with(bytes: [u8], o: Options): Result[Document, XmlError] {
   let name = encoding_of(bytes);
   if (name == "" || name == "?") {
-    return Err(problem("", 0, if (name == "") { E_ENCODING } else { E_MISMATCH }));
+    return Err(problem("", 0, if (name == "") { NoEncoding } else { OtherEncoding }));
   }
   if (name != "UTF-8") {
     return parse_decoded(encoding.decoder(name).decode_view(bytes), name, o);
@@ -2992,7 +2977,7 @@ pub function parse_bytes_with(bytes: [u8], o: Options): Result[Document, XmlErro
       return parse_with(text, o);
     },
     Err(e) => {
-      return Err(problem(utf8.from_bytes_lossy(bytes[0:e.offset]), e.offset, E_BYTES));
+      return Err(problem(utf8.from_bytes_lossy(bytes[0:e.offset]), e.offset, BadBytes));
     }
   }
 }
