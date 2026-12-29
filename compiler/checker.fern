@@ -2512,6 +2512,8 @@ const Q_HELD_OPEN_CALL: i32 = 4;
 
 const Q_LARGE: i32 = 5;
 
+const Q_VALUE: i32 = 6;
+
 function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
@@ -9557,6 +9559,51 @@ function array_too_large_diags(a: ast.ExprArray, t: typeinfo.Type, s: Scope, out
   return too_large_diags(t, a.elements, a.line, a.col, s, out);
 }
 
+// nests is true when e is not a leaf: it is or it holds a call, a literal
+// with parts, an index expression or a slice.
+function nests(e: ast.Expr): boolean {
+  return match (e) {
+    ast.ExprBinary(b) => nests(b.left) || nests(b.right),
+    ast.ExprUnary(u) => nests(u.operand),
+    ast.ExprFieldAccess(fa) => nests(fa.obj),
+    ast.ExprCall(_) | ast.ExprArray(_) | ast.ExprIndex(_) | ast.ExprSlice(_) | ast.ExprStructLit(_) | ast.ExprTuple(_) => true,
+    ast.ExprNumber(_) | ast.ExprBool(_) | ast.ExprString(_) | ast.ExprIdent(_) | ast.ExprBytes(_) | ast.ExprZero(_) => false,
+    ast.ExprLambda(_) | ast.ExprMapLit(_) | ast.ExprFString(_) | ast.ExprUnknown(_) => false,
+  };
+}
+
+// nest_type is the type of e, which it keeps in the memo when e nests. The
+// check of each level of nested literals asks for the types of its parts more
+// than one time, so without the memo the time is exponential in the depth.
+// The memo holds e as the callee of a call.
+function nest_type(e: ast.Expr, line: i32, col: i32, s: Scope): typeinfo.Type {
+  if (!nests(e)) {
+    return check_expr(e, s);
+  }
+  let key = ast.ExprCall { callee: e, args: [], line: line, col: col, type_args: [], ty: "" };
+  let none = t_unknown("no destination");
+  let (known, kept, _, _) = memo_read(s, Q_VALUE, key, none);
+  if (known) {
+    return kept;
+  }
+  let t = nest_type_once(e, s);
+  memo_keep(s, Q_VALUE, key, none, t, false, false);
+  return t;
+}
+
+function nest_type_once(e: ast.Expr, s: Scope): typeinfo.Type {
+  if let ast.ExprArray(a) = e {
+    return bounded_type(check_array_expr(a, s));
+  }
+  if let ast.ExprIndex(x) = e {
+    return check_index_expr(x, s);
+  }
+  if let ast.ExprStructLit(sl) = e {
+    return struct_lit_type(sl, t_unknown("no destination"), s);
+  }
+  return check_expr(e, s);
+}
+
 function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
   match (e) {
     ast.ExprNumber(n) => {
@@ -9592,18 +9639,27 @@ function check_expr(e: ast.Expr, s: Scope): typeinfo.Type {
       return whole_open_call(bounded_type(t_tuple(elems)));
     },
     ast.ExprArray(a) => {
+      if (a.elements.any(nests)) {
+        return nest_type(e, a.line, a.col, s);
+      }
       return bounded_type(check_array_expr(a, s));
     },
     ast.ExprBytes(_) => {
       return t_array(typeinfo.t_u8());
     },
     ast.ExprIndex(x) => {
+      if (nests(x.array) || nests(x.index)) {
+        return nest_type(e, x.line, x.col, s);
+      }
       return check_index_expr(x, s);
     },
     ast.ExprSlice(sl) => {
       return check_slice_expr(sl, s);
     },
     ast.ExprStructLit(sl) => {
+      if (sl.field_values.any(nests)) {
+        return nest_type(e, sl.line, sl.col, s);
+      }
       return struct_lit_type(sl, t_unknown("no destination"), s);
     },
     ast.ExprFieldAccess(fa) => {
@@ -24159,7 +24215,7 @@ function lit_read_root(e: ast.Expr): boolean {
 // is an index of an array literal or a field of a tuple or struct literal.
 function lit_read_base(e: ast.Expr, want: typeinfo.Type, s: Scope): (boolean, ast.Expr, typeinfo.Type) {
   if let ast.ExprIndex(ix) = e {
-    if (lit_read_root(ix.array) && is_integer(check_expr(ix.index, s))) {
+    if (lit_read_root(ix.array) && is_integer(nest_type(ix.index, ix.line, ix.col, s))) {
       return (true, ix.array, t_array(want));
     }
   }
