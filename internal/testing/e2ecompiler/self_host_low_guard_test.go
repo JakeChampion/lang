@@ -34,7 +34,7 @@ function main(): i32 {
 `
 
 var (
-	x86NullThenLow   = regexp.MustCompile(`testq (%r\w+), %r\w+\n\s+jz (\S+)\n(?:\s+testb \$1, %\w+\n\s+jnz \S+\n)?\s+cmpq \$0x10000, (%r\w+)\n\s+jb (\S+)\n`)
+	x86NullThenLow   = regexp.MustCompile(`testq (%r\w+), %r\w+\n\s+j[ez] (\S+)\n(?:\s+testb \$1, %\w+\n\s+jn[ez] \S+\n)?\s+cmpq \$0x10000, (%r\w+)\n\s+jb (\S+)\n`)
 	arm64NullThenLow = regexp.MustCompile(`cbz (x\d+), (\S+)\n(?:\s+tbnz x\d+, #0, \S+\n)?\s+(?:mov x9, #0x10000\n\s+cmp (x\d+), x9|cmp (x\d+), #16, lsl #12)\n\s+b\.?lo (\S+)\n`)
 )
 
