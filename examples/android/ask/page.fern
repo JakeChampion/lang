@@ -671,8 +671,6 @@ function figures_of(p: Page): string {
   return line + ", " + (tenths / 10).to_string() + "." + (tenths % 10).to_string() + " tokens for each second";
 }
 
-// The most resident memory of the worker of `m` as ", peak N MB". The text
-// is empty when the system does not tell it.
 // The tokens of the context of the model after its last answer.
 function used_of(m: Option[session.Session]): i32 {
   return match (m) {
@@ -681,14 +679,15 @@ function used_of(m: Option[session.Session]): i32 {
   };
 }
 
-function peak_of(m: Option[session.Session]): string {
-  let Some(s) = m else {
-    return "";
+// The end of a line of figures: the most resident memory of the worker,
+// when the system tells it, and the name of the model.
+function worker_of(p: Page): string {
+  let peak = match (p.model) {
+    Some(s) => s.peak_kb(),
+    None => 0,
   };
-  if (s.peak_kb() <= 0) {
-    return "";
-  }
-  return ", peak " + (s.peak_kb() / 1024).to_string() + " MB";
+  let memory = if (peak <= 0) { "" } else { ", peak " + (peak / 1024).to_string() + " MB" };
+  return memory + ", " + p.loaded;
 }
 
 // True while the model writes or waits for a search.
@@ -713,7 +712,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 x";
+pub const BUILD: string = "build 2026-12-29 y";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -2275,7 +2274,7 @@ function uses(p: Page): i32 {
 // use its results.
 function cancel(own p: Page): Page {
   if (p.phase == SEARCHING) {
-    return Page { ...p, phase: READY, note: NOTE_CANCELLED, mine: false, figures: figures_of(p) + peak_of(p.model) };
+    return Page { ...p, phase: READY, note: NOTE_CANCELLED, mine: false, figures: figures_of(p) + worker_of(p) };
   }
   return Page { ...p, model: helper.cancelled(p.model), halted: true };
 }
@@ -2513,7 +2512,7 @@ function finished(own p: Page, cause: session.Cause, rest: string): Page {
         session.Stopped(_) => true,
         _ => false,
       };
-      return Page { ...done, phase: READY, note: ended_note(cause), figures: figures_of(done) + peak_of(done.model), hint_due: due };
+      return Page { ...done, phase: READY, note: ended_note(cause), figures: figures_of(done) + worker_of(done), hint_due: due };
     }
   }
 }
@@ -2691,7 +2690,7 @@ function told_by(own p: Page, e: session.Event): (Page, boolean) {
       return (finished(p, cause, rest), false);
     },
     session.Loaded => {
-      return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) + peak_of(p.model) }, false);
+      return (Page { ...p, phase: READY, note: NOTE_READY, figures: "load " + seconds(clock.monotonic_nanos() - p.since) + worker_of(p) }, false);
     },
     session.Failed(why) => {
       return not_answered(p, why);
