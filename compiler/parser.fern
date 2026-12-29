@@ -15399,9 +15399,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
 }
 
 function irt_checked_integer(b: ast.ExprBinary, left: string, right: string): string {
-  let lc = ast.scalar_code(left);
-  let rc = ast.scalar_code(right);
-  if (lc <= ast.SC_USIZE || lc > ast.SC_LAST_INT || rc <= ast.SC_USIZE || rc > ast.SC_LAST_INT) {
+  if (!ast.is_sized_int(ast.scalar_of(left)) || !ast.is_sized_int(ast.scalar_of(right))) {
     return "";
   }
   if (left == right || ast.int_literal_tree(b.right) && !ast.int_literal_tree(b.left)) {

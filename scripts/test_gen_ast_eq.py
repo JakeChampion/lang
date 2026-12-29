@@ -102,6 +102,18 @@ class AstEqGeneratorTest(unittest.TestCase):
         self.assertIn("    ast.ExprCount(x) => {\n      if let ast.ExprCount(y) = b {\n"
                       "        if (x == y) {\n          return left;\n        }\n      }\n    }", out)
 
+    def test_an_enum_of_one_word_is_compared_with_the_scalars(self):
+        ast = AST.replace("line: i32,", "line: i32, kind: Kind,") + "@derive(cmp.Eq)\npub enum Kind { Even, Odd }\n"
+        text = render(ast)
+        self.assertIn(" || a.kind != b.kind", text)
+        self.assertNotIn("kind_left", text)
+
+    def test_an_enum_that_has_no_eq_has_its_own_comparison(self):
+        ast = AST.replace("line: i32,", "line: i32, kind: Kind,") + "pub enum Kind { Even, Odd }\n"
+        text = render(ast)
+        self.assertNotIn("a.kind != b.kind", text)
+        self.assertIn("if let ast.Odd = b", text)
+
     def test_a_written_arm_is_compared_without_its_body(self):
         out = render(ast=MATCH)
         self.assertIn("  left = match_arm_list_left(a.arms, b.arms, left - 1);\n  if (left < 0) {\n    return -1;\n  }\n"
