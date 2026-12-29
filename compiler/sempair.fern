@@ -874,7 +874,8 @@ function shaped(f: ssasem.Func): boolean {
     return true;
   }
   let at = semrecords.find_enum(f.enums, f.result);
-  if (at < 0) {
+  // An enum with no payload is one word already.
+  if (at < 0 || ssasem.immediate_enum(f, f.result)) {
     return false;
   }
   let e = f.enums[at];
