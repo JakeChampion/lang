@@ -250,43 +250,35 @@ function leave(s: State, count: i32, scope: checker.Scope): State {
 
 function merge_env(s: State, envs: i32[][], count: i32): State {
   let vals = prefix(envs[0], count);
-  if (envs.len() == 1) {
-    return State { ...s, vals: vals };
-  }
-  for at in 0..count {
-    let first = envs[0][at];
-    for env in envs {
-      if (env[at] != first) {
-        let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
-        s = phi.s;
-        s = note_binding(s, s.names[at], phi.id);
-        vals = vals.with(at, phi.id);
-        break;
-      }
-    }
+  let at = next_split(envs, 0, count);
+  while (at < count) {
+    let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[envs[0][at]]);
+    s = note_binding(phi.s, phi.s.names[at], phi.id);
+    vals = vals.with(at, phi.id);
+    at = next_split(envs, at + 1, count);
   }
   return State { ...s, vals: vals };
 }
 
-function same_envs(envs: i32[][]): boolean {
+// The first binding from `from` that has two values in `envs`, or `count`.
+function next_split(envs: i32[][], from: i32, count: i32): i32 {
+  let first = envs[0];
+  let at = count;
   for k in 1..envs.len() {
-    for at in 0..envs[0].len() {
-      if (envs[k][at] != envs[0][at]) {
-        return false;
-      }
+    let env = envs[k];
+    let i = from;
+    while (i < at && env[i] == first[i]) {
+      i += 1;
     }
+    at = i;
   }
-  return true;
+  return at;
 }
 
 // enter opens block `id` with the bindings that its edges bring. envs has the
 // bindings at the end of each block of preds.
 function enter(s: State, id: i32, preds: i32[], envs: i32[][]): State {
-  let opened = open(State { ...s, vals: envs[0] }, id, preds);
-  if (same_envs(envs)) {
-    return opened;
-  }
-  return merge_env(opened, envs, envs[0].len());
+  return merge_env(open(State { ...s, vals: envs[0] }, id, preds), envs, envs[0].len());
 }
 
 function generic_decl(fd: ast.FuncDecl): boolean {
