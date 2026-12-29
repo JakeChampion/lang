@@ -464,7 +464,7 @@ var stdlibModuleReach = map[string]string{
 	"std/platform":                            "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/pmap":                                "",
 	"std/png":                                 "",
-	"std/process":                             "cwd,env,fs,now,proc",
+	"std/process":                             "cwd,env,fs,now,proc,sched",
 	"std/protobuf":                            "",
 	"std/pty":                                 "cwd,env,fs,now,proc",
 	"std/pset":                                "",
