@@ -17,6 +17,7 @@ import "./semrecords";
 import "./ssa";
 import "./ssabounds";
 import "./ssaquotient";
+import "./ssaviewjoin";
 import "./ssasem";
 import "./ssadeps";
 import "./ssaunits";
@@ -3800,7 +3801,7 @@ function value_if(f: ast.StmtIf, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(el.s, ty);
   }
   s = merge_env(open(el.s, join, preds), envs, count);
-  return merge_arms(s, values, ty);
+  return define(s, ssa.PHI, values, 0, "", ty);
 }
 
 function is_slice_call(name: string, c: ast.ExprCall): boolean {
@@ -4872,37 +4873,6 @@ function fresh_view(v: Value): Value {
   return define(n.s, ssasem.slice(), [v.id, zero.id, n.id], 0, "", typeinfo.t_str());
 }
 
-// A phi of views lent from arm-local storage cannot keep that storage alive
-// past the join, so the owners merge first and one lend follows the phi.
-function merge_arms(s: State, values: i32[], ty: typeinfo.Type): Value {
-  let owners: i32[] = [];
-  for v in values {
-    let owner = lent_owner(s, v);
-    if (owner < 0 || owners.len() > 0 && !semtypes.equal(s.values[owner], s.values[owners[0]])) {
-      return define(s, ssa.PHI, values, 0, "", ty);
-    }
-    owners = owners.append(owner);
-  }
-  let owned = define(s, ssa.PHI, owners, 0, "", s.values[owners[0]]);
-  return define(owned.s, ssasem.array_lend(), [owned.id], 0, "", ty);
-}
-
-function lent_owner(s: State, id: i32): i32 {
-  for b in s.blocks {
-    for ins in b.insts {
-      if (ins.result == id) {
-        return if (ins.kind_tag == ssasem.array_lend()) { ins.args[0] } else { -1 };
-      }
-    }
-  }
-  for ins in s.cur.insts {
-    if (ins.result == id) {
-      return if (ins.kind_tag == ssasem.array_lend()) { ins.args[0] } else { -1 };
-    }
-  }
-  return -1;
-}
-
 function defining_kind(s: State, id: i32): i32 {
   for b in s.blocks {
     for ins in b.insts {
@@ -5648,7 +5618,7 @@ function value_match(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(s, ty);
   }
   s = merge_env(open(s, c.join, c.arms.preds), c.arms.envs, c.count);
-  return merge_arms(s, c.arms.values, ty);
+  return define(s, ssa.PHI, c.arms.values, 0, "", ty);
 }
 
 function current_loop(s: State): Loop {
@@ -8179,7 +8149,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
   }
   let graph = ssa.SFunc { ...f.graph, name: name, nparams: params.len() };
   f = ssasem.Func { ...f, graph: graph, params: params, result: s.result, records: semrecords.records_of(table.records), enums: table.enums, schema_checked: false, calls: s.calls, envs: closed.rows, dyns: closed.dyns, shadows: s.shadows, finalizers: finalizers, map_module: s.scope.module_imported("core/map") };
-  f = ssasem.tail_recursion(ssasem.rebuilt_variants(ssasem.boxed_enum_dyns(f)), entry.self_name);
+  f = ssasem.tail_recursion(ssasem.rebuilt_variants(ssasem.boxed_enum_dyns(ssaviewjoin.owned_joins(f))), entry.self_name);
   if (s.range_proofs) {
     f = range_rewrites(f);
   }

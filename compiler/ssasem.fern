@@ -6769,7 +6769,7 @@ pub function is_byte_array(t: typeinfo.Type): boolean {
   return false;
 }
 
-function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
+pub function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
   if (t.kind_tag == ssa.TERM_RET) {
     return ssa.STerm { ...t, value: mapped(map, t.value) };
   }
