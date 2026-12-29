@@ -75,6 +75,8 @@ var x86Aliases = func() map[string]string {
 	for _, pred := range []string{"eq", "lt", "le", "unord", "neq", "nlt", "nle", "ord"} {
 		m["cmp"+pred+"ps"] = "cmpps"
 		m["cmp"+pred+"pd"] = "cmppd"
+		m["vcmp"+pred+"ps"] = "vcmpps"
+		m["vcmp"+pred+"pd"] = "vcmppd"
 	}
 	return m
 }()

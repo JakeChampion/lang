@@ -2916,12 +2916,21 @@ function ssa_vbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.
   let va = ssa_varr(ssa_fsrc(reg_of, ins.args[0], "d1"), ins.imm);
   let vb = ssa_varr(ssa_fsrc(reg_of, ins.args[1], "d2"), ins.imm);
   if (b == ir.K_VMIN || b == ir.K_VMAX) {
-    if (b == ir.K_VMIN) {
-      s = s.write("    fcmgt " + vd + ", " + va + ", " + vb + "\n");
+    // The mask of the lanes that take the second operand. It cannot replace an
+    // operand, because the lanes that it selects come after it.
+    let x = ssa_vbytes(ssa_fsrc(reg_of, ins.args[0], "d1"));
+    let y = ssa_vbytes(ssa_fsrc(reg_of, ins.args[1], "d2"));
+    let to = ssa_vbytes(d);
+    let m = if (to == x || to == y) { "d0" } else { d };
+    let (more, less) = if (b == ir.K_VMIN) { (va, vb) } else { (vb, va) };
+    s = s.write("    fcmgt " + ssa_varr(m, ins.imm) + ", " + more + ", " + less + "\n");
+    if (to == x) {
+      s = s.write("    bit " + to + ", " + y + ", v0.16b\n");
+    } else if (to == y) {
+      s = s.write("    bif " + to + ", " + x + ", v0.16b\n");
     } else {
-      s = s.write("    fcmgt " + vd + ", " + vb + ", " + va + "\n");
+      s = s.write("    bsl " + to + ", " + y + ", " + x + "\n");
     }
-    s = s.write("    bsl " + ssa_vbytes(d) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[1], "d2")) + ", " + ssa_vbytes(ssa_fsrc(reg_of, ins.args[0], "d1")) + "\n");
   } else if (b == ir.K_VAND || b == ir.K_VOR || b == ir.K_VXOR || b == ir.K_VANDNOT) {
     let kinds: i32[] = [ir.K_VAND, ir.K_VOR, ir.K_VXOR, ir.K_VANDNOT];
     let mnems: string[] = ["and", "orr", "eor", "bic"];
