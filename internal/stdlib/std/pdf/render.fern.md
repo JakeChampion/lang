@@ -31,7 +31,10 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - `page` gives an error when a content stream of the page does not decode.
 - The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
-- A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours.
+- A colour of a `Lab` space has the sRGB colour that the eye sees as the same colour. The module changes the colour from the white point of the space to the white of sRGB with the Bradford method. A colour that sRGB does not have gets the nearest level for each of its red, its green and its blue.
+- A number of a `Lab` colour that is not in its range has the nearest number of the range. The range of L* is 0 to 100, and the `Range` entry gives that of a* and of b*. A pair of that entry that is not in order is -100 and 100.
+- A `Lab` space with no white point is not a space that the module reads. That is also a space with a white point that is not above 0.
+- A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours, or of `Lab` colours.
 - A `Separation` space with the ink `None` paints nothing.
 - A colour of a `Pattern` space names a pattern. A pattern with a shading or with tiles paints in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
 - A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
@@ -95,7 +98,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The glyphs of one string of each other text are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
 - `Do` paints an image XObject, and `BI` paints an inline image. The first row of the samples is at the top of the unit square. An image paints with the alpha `ca` of the graphics state, in the clip.
 - The samples of an image have 1, 2, 4, 8 or 16 bits for each number. A sample of 16 bits has the level of its high byte. The colour space of an image is one of the spaces that the module reads for a colour. An inline image can name a colour space of the resources.
-- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table.
+- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table. An image in a `Lab` space with no such array has the range of each number of the space.
 - A stencil is an image with `ImageMask`. It paints the colour of the fill where a sample is 0, or where a sample is 1 when its `Decode` array is `[1 0]`.
 - The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
 - An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
@@ -439,7 +442,9 @@ function narrowed(c: Clip, m: vector.Mask): Clip {
 
 A *space* tells how many numbers a colour has, and what they are. The module keeps the kind of the space. An `Indexed` space also keeps its table, and the kind of the space of the table.
 
-A `Separation` space and a `DeviceN` space have *inks*. A colour has one number for each ink, and the *tint function* of the space gives the same colour in a second space. The module keeps that function and the kind of the second space. An `Indexed` space with a table of inks keeps the table of the colours in the second space.
+A `Separation` space and a `DeviceN` space have *inks*. A colour has one number for each ink, and the *tint function* of the space gives the same colour in a second space. The module keeps that function and the kind of the second space. An `Indexed` space with a table of inks keeps the red, the green and the blue of each colour of the table.
+
+A `Lab` space has the numbers L*, a* and b* of the CIE 1976 colour space. They tell a colour as the eye sees it below a light, and the *white point* of the space is the colour of that light. The picture has sRGB colours, and the white of sRGB is the light D65. Thus the module keeps one matrix for the space. The matrix changes a colour for the white of sRGB, and it gives the red, the green and the blue in linear light. `encoded` then gives the level of sRGB for a part in linear light.
 
 ```fern
 <<colours>>=
@@ -460,15 +465,24 @@ const TINT: i32 = 7;
 // The space of an ink that paints nothing.
 const NO_INK: i32 = 8;
 
+const LAB: i32 = 9;
+
+// What a `Lab` space keeps. `range` has the least and the largest value
+// of a* and of b*. `light` is a matrix in rows. It gives the red, the
+// green and the blue in linear light for the three parts of the white
+// point that a colour has.
+struct Lab { range: f64[], light: f64[] }
+
 // A colour space. `base` and `table` are for the kind `INDEXED`: the kind
 // of the space of the table, and the numbers of its colours as bytes. A
 // space of the kind `TINT` has its tint function in `tint`. Its `base` is
-// the kind of the space of the outputs of that function.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[] }
+// the kind of the space of the outputs of that function. A space of the
+// kind `LAB`, and a space whose `base` is `LAB`, has one item in `lab`.
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -516,6 +530,50 @@ function device(kind: i32, n: f64[]): Color {
   return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
+// The level of the sRGB colour for the linear light `x`.
+function encoded(x: f64): i32 {
+  if (!(x > 0.0031308)) {
+    return level(12.92 * x);
+  }
+  return level(1.055 * x.pow(1.0 / 2.4) - 0.055);
+}
+
+// The part of the white point for the value `t` of a `Lab` colour.
+@inline
+function uncubed(t: f64): f64 {
+  return if (t >= 6.0 / 29.0) { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) };
+}
+
+// The number `x`, or the nearest number from `lo` to `hi`.
+@inline
+function held(x: f64, lo: f64, hi: f64): f64 {
+  return if (x > lo) { x.min(hi) } else { lo };
+}
+
+// The linear light of one of the red, the green and the blue: the row
+// of the matrix `t` that starts at `row`, for the parts `x`, `y` and `z`
+// of the white point.
+@inline
+function light_at(t: [f64], row: i32, x: f64, y: f64, z: f64): f64 {
+  return t[row] * x + t[row + 1] * y + t[row + 2] * z;
+}
+
+// The colour of the numbers `n` in the `Lab` space `s`.
+function lab_color(s: Lab, n: f64[]): Color {
+  let m = (held(part(n, 0), 0.0, 100.0) + 16.0) / 116.0;
+  let x = uncubed(m + held(part(n, 1), s.range[0], s.range[1]) / 500.0);
+  let y = uncubed(m);
+  let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
+  let t = s.light;
+  return Color { r: encoded(light_at(t, 0, x, y, z)), g: encoded(light_at(t, 3, x, y, z)), b: encoded(light_at(t, 6, x, y, z)), none: false };
+}
+
+// The colour of the numbers `n` in the space that the `base` of `s` is.
+@inline
+function based(s: Space, n: f64[]): Color {
+  return if (s.base == LAB) { lab_color(s.lab[0], n) } else { device(s.base, n) };
+}
+
 // The colour of the index `i` of the table of `s`.
 function indexed(s: Space, i: i32): Color {
   let size = s.base;
@@ -533,7 +591,10 @@ function indexed(s: Space, i: i32): Color {
 // The colour of the numbers `n` in the space `s`.
 function color_in(s: Space, n: f64[]): Color {
   if (s.kind == TINT) {
-    return device(s.base, s.tint[0].eval(n));
+    return based(s, s.tint[0].eval(n));
+  }
+  if (s.kind == LAB) {
+    return lab_color(s.lab[0], n);
   }
   if (s.kind != INDEXED) {
     return device(s.kind, n);
@@ -579,6 +640,72 @@ function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
 }
 
+// The Bradford matrix in rows. It gives the responses of the cones of
+// the eye for a CIE XYZ colour.
+const CONES: f64[] = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296];
+
+// The responses of the cones for the white of sRGB, which is D65.
+const WHITE: f64[] = [0.9414285, 1.0404175, 1.0895327];
+
+// A matrix in rows. It gives the linear light of sRGB for the responses
+// of the cones.
+const LIGHT: f64[] = [2.538044, -1.2932769, -0.0402366, -0.1460037, 1.1166483, -0.0223291, -0.0422986, -0.0716073, 1.0227527];
+
+// The `light` matrix of a `Lab` space with the white point `w`. The
+// Bradford method changes a colour for the white of sRGB. The result is
+// empty for a white point that has no such change.
+function light_of(w: f64[]): f64[] {
+  let seen: f64[] = [];
+  for k in 0..3 {
+    let cone = CONES[3 * k] * w[0] + CONES[3 * k + 1] * w[1] + CONES[3 * k + 2] * w[2];
+    if (!(cone > 0.0) || !cone.is_finite()) {
+      return [];
+    }
+    seen = seen.append(WHITE[k] / cone);
+  }
+  let out: f64[] = [];
+  for at in 0..9 {
+    let (i, j) = (at / 3, at % 3);
+    let sum = 0.0;
+    for k in 0..3 {
+      sum += LIGHT[3 * i + k] * seen[k] * CONES[3 * k + j];
+    }
+    out = out.append(sum * w[j]);
+  }
+  return out;
+}
+
+// The least and the largest value of a* and of b* from the `Range`
+// numbers `r` of a `Lab` space. A pair that is not there, or that is
+// not in order, is -100 and 100.
+function lab_range(r: f64[]): f64[] {
+  let out: f64[] = [];
+  for k in 0..2 {
+    let (lo, hi) = (part(r, 2 * k), part(r, 2 * k + 1));
+    let ok = r.len() >= 2 * k + 2 && lo <= hi;
+    out = out.append(if (ok) { lo } else { -100.0 }).append(if (ok) { hi } else { 100.0 });
+  }
+  return out;
+}
+
+// The space of a `Lab` family with the dictionary `o`, and the cost of
+// the read. A space with no white point above 0 is not a space that the
+// module reads.
+function lab_space(d: read.Document, o: pdf.Object): (Space, i64) {
+  let (dict, first) = d.resolved_with_cost(o);
+  let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
+  let (range, third) = numbers_of(d, read.get(dict, "Range"));
+  let cost = first + second + third + read.entry_count(dict);
+  if (white.len() < 3 || !(white[1] > 0.0)) {
+    return (plain(UNKNOWN), cost);
+  }
+  let light = light_of([white[0] / white[1], 1.0, white[2] / white[1]]);
+  if (light.len() == 0) {
+    return (plain(UNKNOWN), cost);
+  }
+  return (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost);
+}
+
 // The bytes of the table of an `Indexed` space, which is a string or a
 // stream, and the cost of the read.
 function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
@@ -613,7 +740,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
     return (plain(NO_INK), first);
   }
   let (other, second) = space_in(d, items[2], 2);
-  if (!is_device(other.kind)) {
+  if (!is_device(other.kind) && other.kind != LAB) {
     return (plain(UNKNOWN), first + second);
   }
   let budget = d.limit as i64;
@@ -622,27 +749,38 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let Some(tint) = found else {
     return (plain(UNKNOWN), cost);
   };
-  if (tint.outputs < other.kind) {
+  if (tint.outputs < parts_of(other)) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { kind: TINT, base: other.kind, table: [], tint: [tint], under: [] }, cost);
+  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab }, cost);
 }
 
-// The table of an `Indexed` space whose colours are in the space `s` of
-// the kind `TINT`: the numbers of each colour in the second space of `s`,
-// as bytes.
-function inked_table(s: Space, table: [u8]): u8[] {
-  let inks = s.tint[0].inputs;
+// The least and the largest number of the part `k` of a colour of `s`.
+function ends_of(s: Space, k: i32): (f64, f64) {
+  if (s.kind != LAB) {
+    return (0.0, 1.0);
+  }
+  if (k == 0) {
+    return (0.0, 100.0);
+  }
+  let r = s.lab[0].range;
+  return (r[2 * k - 2], r[2 * k - 1]);
+}
+
+// The table of an `Indexed` space whose colours are in the space `s`,
+// which has inks or is a `Lab` space: the red, the green and the blue of
+// each colour, as bytes.
+function color_table(s: Space, table: [u8]): u8[] {
+  let parts = parts_of(s);
   let out: u8[] = [];
-  for i in 0..(table.len() / inks).min(256) {
+  for i in 0..(table.len() / parts).min(256) {
     let n: f64[] = [];
-    for k in 0..inks {
-      n = n.append(table[i * inks + k] as f64 / 255.0);
+    for k in 0..parts {
+      let (lo, hi) = ends_of(s, k);
+      n = n.append(lo + (hi - lo) * (table[i * parts + k] as f64) / 255.0);
     }
-    let c = s.tint[0].eval(n);
-    for k in 0..s.base {
-      out = out.append(level(c[k]) as u8);
-    }
+    let c = color_in(s, n);
+    out = out.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
   return out;
 }
@@ -651,15 +789,16 @@ function inked_table(s: Space, table: [u8]): u8[] {
 // the read.
 function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (base, cost) = space_in(d, items[1], 1);
-  if (base.kind != TINT && !is_device(base.kind)) {
+  if (parts_of(base) == 0) {
     return (plain(UNKNOWN), cost);
   }
   let (table, more) = table_of(d, items[3]);
-  if (base.kind == TINT) {
-    return (Space { kind: INDEXED, base: base.base, table: inked_table(base, table), tint: [], under: [] }, cost + more + 256i64 * base.tint[0].steps());
+  if (!is_device(base.kind)) {
+    let work = if (base.kind == TINT) { 256i64 * base.tint[0].steps() } else { 0i64 };
+    return (Space { ...plain(INDEXED), base: RGB, table: color_table(base, table) }, cost + more + work);
   }
   let most = 256 * base.kind;
-  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table }, tint: [], under: [] }, cost + more);
+  return (Space { ...plain(INDEXED), base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } }, cost + more);
 }
 
 // The space of the array `items`, whose first item is the family `name`,
@@ -669,16 +808,25 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
     return (family(name), 0i64);
   }
   let (under, cost) = space_in(d, items[1], 1);
-  return (Space { kind: PATTERN, base: UNKNOWN, table: [], tint: [], under: [under] }, cost);
+  return (Space { ...plain(PATTERN), under: [under] }, cost);
 }
 
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
-  if (name == "ICCBased" && items.len() > 1) {
+  if (items.len() > 1 && name == "ICCBased") {
     return profiled(d, items[1]);
+  }
+  if (items.len() > 1 && name == "Lab") {
+    return lab_space(d, items[1]);
   }
   if (items.len() < 4) {
     return paired(d, items, name, depth);
   }
+  return of_four(d, items, name, depth);
+}
+
+// The space of the array `items` of four items or more, whose first item
+// is the family `name`, and the cost of the read.
+function of_four(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
   if ((name == "Indexed" || name == "I") && depth == 0) {
     return tabled(d, items);
   }
@@ -2620,6 +2768,9 @@ function parts_of(s: Space): i32 {
   if (s.kind == TINT) {
     return s.tint[0].inputs;
   }
+  if (s.kind == LAB) {
+    return 3;
+  }
   return if (is_device(s.kind)) { s.kind } else { 0 };
 }
 
@@ -2715,15 +2866,20 @@ function span(bits: i32): i32 {
 
 // The number of each value of the part `k` of a sample of `h`. The
 // `Decode` array gives the number of the least value and of the largest
-// value. They are 0 and `most` in an image with no such array.
-function numbers_in(h: Header, k: i32, most: f64): f64[] {
-  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (0.0, most) };
+// value. They are `least` and `most` in an image with no such array.
+function numbers_from(h: Header, k: i32, least: f64, most: f64): f64[] {
+  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (least, most) };
   let n = span(h.bits);
   let out: f64[] = [];
   for v in 0..n {
     out = out.append(lo + (hi - lo) * (v as f64) / ((n - 1) as f64));
   }
   return out;
+}
+
+@inline
+function numbers_in(h: Header, k: i32, most: f64): f64[] {
+  return numbers_from(h, k, 0.0, most);
 }
 
 // The level of each value of the part `k` of a sample of `h`.
@@ -2859,6 +3015,77 @@ function inked_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
+// The count of the steps of the table of `curve_of`.
+const CURVE: i32 = 4096;
+
+// The level of sRGB for linear light from 0 to 1 in `CURVE` equal steps.
+function curve_of(): u8[] {
+  let out = __alloc_u8(CURVE + 1);
+  for i in 0..CURVE + 1 {
+    out = out.with(i, encoded(i as f64 / (CURVE as f64)) as u8);
+  }
+  return out;
+}
+
+// The level that `encoded` gives for the linear light `x`, with the
+// table `curve` of `curve_of`. Each number between two entries with the
+// same level has that level, and it needs no power function.
+@inline
+function quick(curve: [u8], x: f64): u8 {
+  if (!(x > 0.0)) {
+    return 0u8;
+  }
+  if (x >= 1.0) {
+    return 255u8;
+  }
+  let i = (x * (CURVE as f64)) as i32;
+  return if (curve[i] == curve[i + 1]) { curve[i] } else { encoded(x) as u8 };
+}
+
+// What each value of a sample of an image in a `Lab` space gives. `m`
+// and `y` are for a value of L*: its part of each sum, and the part `y`
+// of the white point. `a` and `b` are for a value of a* and of b*: what
+// it adds to `m` and what it takes from `m`.
+struct Axes { m: f64[], y: f64[], a: f64[], b: f64[] }
+
+function axes_of(h: Header): Axes {
+  let range = h.space.lab[0].range;
+  let out = Axes { m: [], y: [], a: [], b: [] };
+  for v in numbers_from(h, 0, 0.0, 100.0) {
+    let m = (held(v, 0.0, 100.0) + 16.0) / 116.0;
+    out = Axes { ...out, m: out.m.append(m), y: out.y.append(uncubed(m)) };
+  }
+  for v in numbers_from(h, 1, range[0], range[1]) {
+    out = Axes { ...out, a: out.a.append(held(v, range[0], range[1]) / 500.0) };
+  }
+  for v in numbers_from(h, 2, range[2], range[3]) {
+    out = Axes { ...out, b: out.b.append(held(v, range[2], range[3]) / 200.0) };
+  }
+  return out;
+}
+
+// The colours of the image `h` with a `Lab` space and the bytes `b`.
+// Each colour is the colour that `lab_color` gives.
+function lab_samples(h: Header, b: [u8]): u8[] {
+  let axes = axes_of(h);
+  let t = h.space.lab[0].light;
+  let curve = curve_of();
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for row in 0..h.height {
+    for column in 0..h.width {
+      let value = part_at(b, row * stride, 3 * column, h.bits);
+      let m = axes.m[value];
+      let x = uncubed(m + axes.a[part_at(b, row * stride, 3 * column + 1, h.bits)]);
+      let y = axes.y[value];
+      let z = uncubed(m - axes.b[part_at(b, row * stride, 3 * column + 2, h.bits)]);
+      let at = 3 * (row * h.width + column);
+      out = out.with(at, quick(curve, light_at(t, 0, x, y, z))).with(at + 1, quick(curve, light_at(t, 3, x, y, z))).with(at + 2, quick(curve, light_at(t, 6, x, y, z)));
+    }
+  }
+  return out;
+}
+
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
@@ -2867,6 +3094,9 @@ function colors_of(h: Header, b: u8[]): u8[] {
   }
   if (h.space.kind == TINT) {
     return inked_samples(h, b);
+  }
+  if (h.space.kind == LAB) {
+    return lab_samples(h, b);
   }
   return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
 }

@@ -89,6 +89,13 @@ PDFium paints two files with a soft mask differently, and the cases
 have no such file. For a form that is not a transparency group, it
 applies the mask to each object of the form and then to the form. For
 a pattern of tiles, it also applies the mask to the content of a cell.
+
+PDFium paints three files with a `Lab` space differently, and the
+cases have no such file. It does not use the white point of the space.
+It does not hold a number of a colour in the range of the space. For
+an image with no `Decode` array, it reads a* and b* from -128 to 127.
+Thus each `Lab` space of the cases has the white point of sRGB and
+that range, and each colour is a colour that sRGB has.
 """
 import importlib.util
 import io
@@ -919,6 +926,35 @@ SOFT_TEXT_CASES = [
 
 
 
+LAB = '[/Lab << /WhitePoint [0.9505 1 1.089] /Range [-128 127 -128 127] >>]'
+LAB_COLOURS = [(50, 0, 0), (60, 40, -30), (75, -20, 60), (25, 10, -40), (90, 0, 0), (40, 30, 20), (70, -30, -10),
+               (100, 0, 0)]
+LAB_FILLS = ' '.join('%d %d %d sc %d 0 4 20 re f' % (c + (4 * k,)) for k, c in enumerate(LAB_COLOURS))
+LAB_STROKES = ' '.join('%d %d %d SC %d 20 m %d 32 l S' % (c + (4 + 8 * k, 4 + 8 * k))
+                       for k, c in enumerate(LAB_COLOURS[1:5]))
+TO_BROWN = '<< /FunctionType 2 /Domain [0 1] /C0 [100 0 0] /C1 [40 30 20] /N 1 >>'
+LAB_IMAGE = ('<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace %s /BitsPerComponent 8 %s'
+             '/Filter /ASCIIHexDecode /Length 28 >>\nstream\n808080 99A862 C06CB2 FF8080>\nendstream')
+LAB_CASES = [
+    ('fills and strokes in a Lab space', BOX, '/ColorSpace << /L %s >>' % LAB,
+     '/L cs %s /L CS 8 w %s' % (LAB_FILLS, LAB_STROKES), [], 6),
+    ('a Lab space below a table and below an ink', BOX,
+     '/ColorSpace << /I [/Indexed %s 3 <808080 99A862 C06CB2 404040>] /S [/Separation /Spot %s 5 0 R] >>' % (LAB, LAB),
+     '/I cs %s /S cs %s' % (' '.join('%d sc %d 0 8 16 re f' % (k, 8 * k) for k in range(4)),
+                           ' '.join('%s scn %d 16 8 16 re f' % (t, 8 * k) for k, t in enumerate(['0', '0.25', '0.5', '1']))),
+     [TO_BROWN], 5),
+    ('images in a Lab space', BOX, '/XObject << /I0 5 0 R /I1 6 0 R >>',
+     'q 32 0 0 16 0 0 cm /I0 Do Q q 32 0 0 16 0 16 cm /I1 Do Q',
+     [LAB_IMAGE % (LAB, ''), LAB_IMAGE % (LAB, '/Decode [100 0 -50 50 -50 50] ')], 4),
+]
+LAB_SHADE_CASES = [
+    ('an axial shading in a Lab space', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 0 32 0] /Extend [true true]',
+                                        '<< /FunctionType 2 /Domain [0 1] /C0 [30 20 -30] /C1 [90 -10 40] /N 1 >>', LAB),
+     '/Sh1 sh', [], 5),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case[:6]
@@ -968,7 +1004,7 @@ def picture(path, fine):
 def fine_of(case):
     """The count of the pixels of PDFium for each side of a pixel of a
     case."""
-    if case in SHADE_CASES + FINE_TILE_CASES:
+    if case in SHADE_CASES + FINE_TILE_CASES + LAB_SHADE_CASES:
         return SHADE_FINE
     if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES + SOFT_TEXT_CASES:
         return FINE
@@ -990,7 +1026,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
                      + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES + SOFT_CASES
-                     + SOFT_TEXT_CASES):
+                     + SOFT_TEXT_CASES + LAB_CASES + LAB_SHADE_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
