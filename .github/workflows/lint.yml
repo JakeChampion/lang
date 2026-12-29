@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-fern
         with:
-          compiler-cache: ${{ fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.fern || fromJSON(inputs.selection).lint.compiler || fromJSON(inputs.selection).lint.cache }}
+          compiler-cache: ${{ fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.fern || fromJSON(inputs.selection).lint.compiler }}
 
       - name: Install uv for generated-source checks
         if: ${{ fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.generators }}
@@ -45,9 +45,6 @@ jobs:
         env:
           FERN_CI_SELECTION: ${{ inputs.selection || '{"full":true}' }}
         run: node scripts/ci-format.mjs
-      - name: Check compiler sources
-        if: ${{ !cancelled() && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.compiler) }}
-        run: make check-sources
       - name: Check generated sources
         if: ${{ !cancelled() && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.generators) }}
         run: make -j"$(nproc)" -k digest-check log-table-check huffman-table-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check runtime-bundle-check
@@ -74,10 +71,30 @@ jobs:
           fi
           make bin/fern
           scripts/check-ratchets "$base"
-      - name: fern test cache
-        if: ${{ !cancelled() && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.cache) }}
-        run: make fern-test-cache
-
       - name: freeze preconditions
         if: ${{ !cancelled() && (fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.compiler) }}
         run: make freeze
+
+  # Each of these jobs takes minutes, so it does not run in line with the
+  # checks above. One that has no work does not start.
+  compiler-sources:
+    if: ${{ fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.compiler }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [check-library-sources, check-driver-sources]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-fern
+      - run: make ${{ matrix.target }}
+
+  test-cache:
+    if: ${{ fromJSON(inputs.selection || '{"full":true}').full || fromJSON(inputs.selection).lint.cache }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-fern
+      - run: make fern-test-cache

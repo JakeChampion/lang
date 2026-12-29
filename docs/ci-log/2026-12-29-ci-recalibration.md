@@ -48,3 +48,42 @@ for each test, the slower of the two hosts.
 A pull request started 23 `selfhost-stdtest` jobs and 4 `checker-stdlib` jobs
 that did only a checkout. In the runs created on 2026-12-28 from 16:00 to 21:00
 UTC, 62 such jobs waited a median of 31 minutes for a runner. A pull request does not start them now.
+
+## The second round
+
+Status: local tests pass. Live CI must confirm the job times.
+
+**The run of a closed pull request.** `cancel-on-merge.yml` joined the
+concurrency group of the pull request's CI run. GitHub cancels that run when
+the pull request closes, before a job gets a runner. The job used to wait for a
+runner first. Main no longer waits for a run in flight at an identical tree.
+None of the five merges examined had an identical tree. Main still takes the
+lanes of a complete run at an identical tree as proven.
+
+**Small shards.** The 23 x86-64, arm64 and wasm-sanitize shards of the stdlib
+suites had about one minute of tests each and 90 s of setup. There are eight
+now. Two runs had longer shards, and the shard count caused neither:
+
+- In run 51919068660, one `git fetch` took 619 s.
+- In run 51794733240, the oracle had no verdict for `ai_files`. The shard ran
+  the interpreter on it, which took 1,923 s.
+
+**Lint.** The checks of the compiler sources and of the test cache took 12 of
+the 16 minutes. They are separate jobs now, and a change that needs neither
+starts neither. In job 162449821788, the drivers took 293 s and the other source
+checks took about 270 s.
+
+**The Go interpreter.** A scope of the interpreter was a map, and each function
+and block used two or three deferred calls. The scope is a slice now, with one
+deferred call. The garbage collector runs at 400% growth, with a soft limit of
+4 GiB. The times are CPU seconds on one 4-core machine.
+
+| Suite | Before | Scope and calls | With the collector setting |
+| --- | ---: | ---: | ---: |
+| `opus_playback` | 113.3 | 73.0 | 49.9 |
+| `pdf_func` | 17.3 | 11.1 | 7.6 |
+
+`pdf_func` used 158 MB before and uses 300 MB now. The two interpreters printed
+the same output for 120 stdlib suites. One more suite prints times, and only
+those times differed. The other 37 suites of the sample passed the time limit
+of the comparison. No suite lost a case.
