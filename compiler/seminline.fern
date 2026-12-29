@@ -449,16 +449,16 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   }
   let shapes: OwnerShape[] = [];
   let seen = util.name_index([]);
-  let seen_records = ssasem.no_seen_records();
+  let seen_types = semtypes.no_types();
   for f in funcs {
     for r in f.records.list {
-      if (seen_records.has(r.ty)) {
+      if (seen_types.has(r.ty)) {
         continue;
       }
       let key = ssasem.type_key(r.ty);
       if (!seen.has(key)) {
         seen = util.grown(seen, key);
-        seen_records = seen_records.with(r.ty);
+        seen_types = semtypes.with_type(seen_types, r.ty);
         let fields: typeinfo.Type[] = [];
         let declared: semrecords.Field[] = if (r.declared.len() > 0) { r.declared } else { r.fields };
         for field in declared {
@@ -467,10 +467,14 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         shapes = shapes.append(OwnerShape { key: key, fields: fields });
       }
     }
-    for e in f.enums {
+    for e in f.enums.list {
+      if (seen_types.has(e.ty)) {
+        continue;
+      }
       let key = ssasem.type_key(e.ty);
       if (!seen.has(key)) {
         seen = util.grown(seen, key);
+        seen_types = semtypes.with_type(seen_types, e.ty);
         let fields: typeinfo.Type[] = [];
         for variant in e.variants {
           for field in variant.fields {
@@ -1903,7 +1907,7 @@ function leaf_word(f: ssasem.Func, t: typeinfo.Type): boolean {
 
 function member_read(f: ssasem.Func, ins: ssa.SInst): boolean {
   let e = semrecords.find_enum(f.enums, f.values[ins.args[0]]);
-  return e >= 0 && f.enums[e].layout == semrecords.MemberStructs;
+  return e >= 0 && f.enums.list[e].layout == semrecords.MemberStructs;
 }
 
 // A spliced callee reads a field of its parameter, and where the caller
@@ -2431,7 +2435,7 @@ struct Small {
   swap: i32[],
   calls: ssasem.Calls,
   records: semrecords.Records,
-  enums: semrecords.Enum[],
+  enums: semrecords.Enums,
   anchors: ssasem.Anchor[],
   envs: ssasem.EnvRows,
   dyns: ssasem.EnvRows,
@@ -2545,9 +2549,9 @@ function (own s: Small) with_schema(callee: ssasem.Func): Small {
       s = Small { ...s, records: semrecords.with_record(s.records, r) };
     }
   }
-  for e in callee.enums {
+  for e in callee.enums.list {
     if (semrecords.find_enum(s.enums, e.ty) < 0) {
-      s = Small { ...s, enums: s.enums.append(e) };
+      s = Small { ...s, enums: semrecords.with_enum(s.enums, e) };
     }
   }
   for a in callee.anchors {
@@ -2653,7 +2657,7 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
   }
   let envs = if (s.envs.rows.len() > 0) { s.envs.rows } else { f.envs };
   let dyns = if (s.dyns.rows.len() > 0) { s.dyns.rows } else { f.dyns };
-  let schema_checked = f.schema_checked && s.records.list.len() == f.records.list.len() && s.enums.len() == f.enums.len();
+  let schema_checked = f.schema_checked && s.records.list.len() == f.records.list.len() && s.enums.list.len() == f.enums.list.len();
   let out = ssasem.Func {
     ...f,
     graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: s.nvals },
@@ -3025,9 +3029,9 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
     table = semrecords.records_of(records);
   }
   let enums = f.enums;
-  for e in callee.enums {
+  for e in callee.enums.list {
     if (semrecords.find_enum(enums, e.ty) < 0) {
-      enums = enums.append(e);
+      enums = semrecords.with_enum(enums, e);
     }
   }
   let anchors = f.anchors;
@@ -3043,7 +3047,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
     dbg_names = dbg_names.append(callee.dbg_names[i]);
   }
   let dbg_pieces = util.append_all(f.dbg_pieces, ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))));
-  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.len() == f.enums.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
+  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {
@@ -3127,7 +3131,7 @@ struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
 // `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: BuiltTypes, chained: boolean[], carried: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -4119,20 +4123,6 @@ function result_swap(call: ssa.SInst, rets: i32[], ret_vals: i32[], first: typei
 
 // The types that the instructions of a function build, by the names of the
 // record types.
-struct BuiltTypes { names: util.NameIndex, types: typeinfo.Type[] }
-
-function (built: BuiltTypes) has(t: typeinfo.Type): boolean {
-  let name = ssasem.seen_name(t);
-  let i = built.names.chain(name);
-  while (i >= 0) {
-    if (built.names.names[i] == name && semtypes.equal(built.types[i], t)) {
-      return true;
-    }
-    i = built.names.next[i];
-  }
-  return false;
-}
-
 function callees_of(f: ssasem.Func, ix: util.NameIndex): i32[] {
   let out: i32[] = [];
   for b in f.graph.blocks {
@@ -4421,13 +4411,12 @@ function donor_root(defs: Defs, gone: boolean[], v: i32): i32 {
   return root;
 }
 
-function built_types(g: ssa.SFunc, f: ssasem.Func): BuiltTypes {
-  let built = BuiltTypes { names: util.name_index([]), types: [] };
+function built_types(g: ssa.SFunc, f: ssasem.Func): semtypes.TypeIndex {
+  let built = semtypes.no_types();
   for b in g.blocks {
     for ins in b.insts {
       if (builds(ins.kind_tag) && ins.result >= 0 && !built.has(f.values[ins.result])) {
-        let t = f.values[ins.result];
-        built = BuiltTypes { names: built.names.added(ssasem.seen_name(t)), types: built.types.append(t) };
+        built = semtypes.with_type(built, f.values[ins.result]);
       }
     }
   }

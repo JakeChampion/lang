@@ -71,7 +71,7 @@ function runtime(source: string): void {
   nominal(rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
   require(ircore.lowered_digest(irtables.lowered_results(lowered.bodies)) == ircore.lowered_digest(irtables.lowered_results(semlower.runtime_bodies(source))), 241);
   let other = semlower.runtime_lowering("enum List { Last(i32), Empty } function read(x: List): List { return x; }");
-  require(other.enums.len() > 0 && lowered.enums[0].variants[0].name == "Cons", 242);
+  require(other.enums.list.len() > 0 && lowered.enums.list[0].variants[0].name == "Cons", 242);
   nominal(physicalbody.collection(lowered).rows, typeinfo.TypeUnion(typeinfo.TypeUnion { name: "List", args: [] }));
 }
 

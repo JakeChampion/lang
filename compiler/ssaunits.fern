@@ -521,7 +521,7 @@ pub function heap_view(f: ssasem.Func): SchemaView {
 }
 
 pub function view_fits(v: SchemaView, f: ssasem.Func): boolean {
-  return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.len();
+  return v.rec_unit.len() == f.records.list.len() && v.enum_unit.len() == f.enums.list.len();
 }
 
 pub function record_unit(r: semrecords.Record, f: ssasem.Func): boolean {
@@ -562,12 +562,12 @@ function schema_fields_error(f: ssasem.Func, view: SchemaView): string {
     }
     i += 1;
   }
-  for i in 0..f.enums.len() {
+  for i in 0..f.enums.list.len() {
     let ok = false;
     if (fits) {
       ok = view.enum_unit[i];
     } else {
-      ok = enum_unit(f.enums[i], f);
+      ok = enum_unit(f.enums.list[i], f);
     }
     if (!ok) {
       return "unsupported counted variant field";
@@ -1352,13 +1352,13 @@ function option_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
     return "";
   }
   let e = semrecords.find_enum(f.enums, f.values[d.result]);
-  if (e < 0 || f.enums[e].layout != semrecords.BuiltinSum) {
+  if (e < 0 || f.enums.list[e].layout != semrecords.BuiltinSum) {
     return "";
   }
   if (ssasem.niche_option(f, f.values[d.result])) {
     return "0";
   }
-  return ir.const_option_ref(semrecords.find_variant(f.enums[e], d.str));
+  return ir.const_option_ref(semrecords.find_variant(f.enums.list[e], d.str));
 }
 
 function enum_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
@@ -1369,7 +1369,7 @@ function enum_word(f: ssasem.Func, defs: ssa.SInst[], v: i32): string {
   if (d.kind_tag != ssasem.variant_new() || d.result < 0 || !ssasem.immediate_enum(f, f.values[d.result])) {
     return "";
   }
-  return util.i32_to_string(semrecords.find_variant(f.enums[semrecords.find_enum(f.enums, f.values[d.result])], d.str));
+  return util.i32_to_string(semrecords.find_variant(f.enums.list[semrecords.find_enum(f.enums, f.values[d.result])], d.str));
 }
 
 function placed_box(f: ssasem.Func, defs: ssa.SInst[], raw: boolean[], v: i32): i32 {
@@ -1700,8 +1700,8 @@ function built_fields(f: ssasem.Func, ins: ssa.SInst): Construction {
   }
   if (ins.kind_tag == ssasem.variant_new()) {
     let e = semrecords.find_enum(f.enums, t);
-    if (e >= 0 && f.enums[e].layout == semrecords.OwnVariants) {
-      for v in f.enums[e].variants {
+    if (e >= 0 && f.enums.list[e].layout == semrecords.OwnVariants) {
+      for v in f.enums.list[e].variants {
         if (v.name == ins.str) {
           return Construction { ok: true, fields: v.fields };
         }
@@ -3047,7 +3047,7 @@ function option_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
   if (at < 0) {
     return true;
   }
-  return f.enums[at].layout == semrecords.BuiltinSum;
+  return f.enums.list[at].layout == semrecords.BuiltinSum;
 }
 
 function unknown_layout(f: ssasem.Func, t: typeinfo.Type): boolean {
@@ -3089,7 +3089,7 @@ function payload_takes(f: ssasem.Func, a: ssasem.Analysis, owned: boolean[], def
 
 function member_union(f: ssasem.Func, t: typeinfo.Type): boolean {
   let e = semrecords.find_enum(f.enums, t);
-  return e >= 0 && f.enums[e].layout == semrecords.MemberStructs;
+  return e >= 0 && f.enums.list[e].layout == semrecords.MemberStructs;
 }
 
 function likely_unique(f: ssasem.Func, defs: ssa.SInst[]): boolean[] {
@@ -5325,11 +5325,11 @@ function union_slots(t: typeinfo.Type, f: ssasem.Func): i32 {
   if (at < 0) {
     return -1;
   }
-  if (f.enums[at].layout == semrecords.BuiltinSum) {
+  if (f.enums.list[at].layout == semrecords.BuiltinSum) {
     return -1;
   }
   let n: i32 = -1;
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (n < 0) {
       n = v.fields.len();
     } else if (n != v.fields.len()) {
@@ -5344,14 +5344,14 @@ function union_slots(t: typeinfo.Type, f: ssasem.Func): i32 {
 
 function variant_slots(t: typeinfo.Type, name: string, f: ssasem.Func): i32 {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout == semrecords.BuiltinSum) {
+  if (at < 0 || f.enums.list[at].layout == semrecords.BuiltinSum) {
     return -1;
   }
-  let v = semrecords.find_variant(f.enums[at], name);
+  let v = semrecords.find_variant(f.enums.list[at], name);
   if (v < 0) {
     return -1;
   }
-  return f.enums[at].variants[v].fields.len() + shape_slots(f);
+  return f.enums.list[at].variants[v].fields.len() + shape_slots(f);
 }
 
 function donor_slots(f: ssasem.Func, vr: VariantReads, b: ssa.SBlock, d: i32): i32 {
@@ -5470,7 +5470,7 @@ function other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): string {
     return "";
   }
   let out = "";
-  for v in f.enums[e].variants {
+  for v in f.enums.list[e].variants {
     if (v.name != name && semrecords.inhabited(v)) {
       if (out != "") {
         return "";
@@ -5486,11 +5486,11 @@ function other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): string {
 // with an immortal count.
 pub function empty_variant(f: ssasem.Func, t: typeinfo.Type, name: string): boolean {
   let e = semrecords.find_enum(f.enums, t);
-  if (e < 0 || f.enums[e].layout != semrecords.OwnVariants || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t)) {
+  if (e < 0 || f.enums.list[e].layout != semrecords.OwnVariants || ssasem.has_finalizer(f, t) || ssasem.immediate_enum(f, t)) {
     return false;
   }
-  let v = semrecords.find_variant(f.enums[e], name);
-  return v >= 0 && f.enums[e].variants[v].fields.len() == 0;
+  let v = semrecords.find_variant(f.enums.list[e], name);
+  return v >= 0 && f.enums.list[e].variants[v].fields.len() == 0;
 }
 
 // Whether a variant test fixes d as a static box in block b.
@@ -6203,16 +6203,16 @@ function rebuilds(f: ssasem.Func, ins: ssa.SInst, donor: i32): boolean {
     return true;
   }
   let e = semrecords.find_enum(f.enums, f.values[donor]);
-  return ins.kind_tag == ssasem.variant_new() && e >= 0 && f.enums[e].layout == semrecords.OwnVariants;
+  return ins.kind_tag == ssasem.variant_new() && e >= 0 && f.enums.list[e].layout == semrecords.OwnVariants;
 }
 
 function member_of(f: ssasem.Func, ins: ssa.SInst, donor: i32): string {
   let e = semrecords.find_enum(f.enums, f.values[donor]);
-  if (e < 0 || f.enums[e].layout != semrecords.MemberStructs) {
+  if (e < 0 || f.enums.list[e].layout != semrecords.MemberStructs) {
     return "";
   }
   if let typeinfo.TypeStruct(r) = f.values[ins.result] {
-    if (r.args.len() == 0 && semrecords.find_variant(f.enums[e], r.name) >= 0) {
+    if (r.args.len() == 0 && semrecords.find_variant(f.enums.list[e], r.name) >= 0) {
       return r.name;
     }
   }
@@ -6686,7 +6686,7 @@ function classified_take(f: ssasem.Func, p: Plan, ins: ssa.SInst, d: i32): boole
     return semrecords.find(f.records, f.values[d]) >= 0;
   }
   let e = semrecords.find_enum(f.enums, f.values[d]);
-  return ins.kind_tag == ssasem.variant_get() && e >= 0 && f.enums[e].layout == semrecords.OwnVariants;
+  return ins.kind_tag == ssasem.variant_get() && e >= 0 && f.enums.list[e].layout == semrecords.OwnVariants;
 }
 
 function donor_fields(f: ssasem.Func, get: ssa.SInst, d: i32): i32 {
@@ -6697,11 +6697,11 @@ function donor_fields(f: ssasem.Func, get: ssa.SInst, d: i32): i32 {
   if (e < 0) {
     return -1;
   }
-  let v = semrecords.find_variant(f.enums[e], get.str);
+  let v = semrecords.find_variant(f.enums.list[e], get.str);
   if (v < 0) {
     return -1;
   }
-  return f.enums[e].variants[v].fields.len();
+  return f.enums.list[e].variants[v].fields.len();
 }
 
 function keep_overlaps(k: Keeps, from: i32, to: i32): boolean {
