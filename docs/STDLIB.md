@@ -241,9 +241,14 @@ The module does not have the predefined character maps of Chinese, Japanese and 
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
 
+`std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
+`eval(inputs)` gives the outputs of a function.
+`std/pdf/render` uses it for the tint function of a colour space.
+
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines.
 It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
 

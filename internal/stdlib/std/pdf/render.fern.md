@@ -23,7 +23,9 @@ This module paints paths, text and images. It paints the text of a font whose pr
 - `page` gives an error when a content stream of the page does not decode.
 - The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
-- A fill or a stroke with a colour of a `Pattern` space paints nothing. A colour of each other space that the module does not read is black.
+- A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours.
+- A `Separation` space with the ink `None` paints nothing.
+- A fill or a stroke with a colour of a `Pattern` space paints nothing. A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
 - A pen with the width 0 paints a line that is one pixel wide.
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
@@ -46,12 +48,12 @@ This module paints paths, text and images. It paints the text of a font whose pr
 - A stencil is an image with `ImageMask`. It paints the colour of the fill where a sample is 0, or where a sample is 1 when its `Decode` array is `[1 0]`.
 - The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
 - An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
-- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image.
+- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image. In a space with inks, such an image paints only when the space has one ink.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
 - The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `CCITTFaxDecode`, `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. The module does not read the stream of an image with more samples than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
@@ -105,6 +107,7 @@ import "std/jpeg";
 import "std/option";
 import "std/pdf";
 import "std/pdf/font";
+import "std/pdf/func";
 import "std/pdf/read";
 import "std/result";
 import "std/truetype";
@@ -343,6 +346,8 @@ function narrowed(c: Clip, m: vector.Mask): Clip {
 
 A *space* tells how many numbers a colour has, and what they are. The module keeps the kind of the space. An `Indexed` space also keeps its table, and the kind of the space of the table.
 
+A `Separation` space and a `DeviceN` space have *inks*. A colour has one number for each ink, and the *tint function* of the space gives the same colour in a second space. The module keeps that function and the kind of the second space. An `Indexed` space with a table of inks keeps the table of the colours in the second space.
+
 ```fern
 <<colours>>=
 const UNKNOWN: i32 = 0;
@@ -357,13 +362,20 @@ const INDEXED: i32 = 5;
 
 const PATTERN: i32 = 6;
 
+const TINT: i32 = 7;
+
+// The space of an ink that paints nothing.
+const NO_INK: i32 = 8;
+
 // A colour space. `base` and `table` are for the kind `INDEXED`: the kind
-// of the space of the table, and the numbers of its colours as bytes.
-struct Space { kind: i32, base: i32, table: u8[] }
+// of the space of the table, and the numbers of its colours as bytes. A
+// space of the kind `TINT` has its tint function in `tint`, and `base` is
+// the kind of the space of the outputs of that function.
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -408,7 +420,7 @@ function device(kind: i32, n: f64[]): Color {
     let k = part(n, 3);
     return Color { r: ink(part(n, 0), k), g: ink(part(n, 1), k), b: ink(part(n, 2), k), none: false };
   }
-  return Color { r: 0, g: 0, b: 0, none: kind == PATTERN };
+  return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
 // The colour of the index `i` of the table of `s`.
@@ -427,6 +439,9 @@ function indexed(s: Space, i: i32): Color {
 
 // The colour of the numbers `n` in the space `s`.
 function color_in(s: Space, n: f64[]): Color {
+  if (s.kind == TINT) {
+    return device(s.base, s.tint[0].eval(n));
+  }
   if (s.kind != INDEXED) {
     return device(s.kind, n);
   }
@@ -434,12 +449,19 @@ function color_in(s: Space, n: f64[]): Color {
   return indexed(s, if (i >= 0.0 && i < 256.0) { i as i32 } else { 0 });
 }
 
-// The colour that a space has before the content sets one.
+// The colour that a space has before the content sets one. A space with
+// inks has the number 1 for each ink.
 function first_in(s: Space): Color {
   if (s.kind == CMYK) {
     return black();
   }
-  return color_in(s, []);
+  let n: f64[] = [];
+  if (s.kind == TINT) {
+    for k in 0..s.tint[0].inputs {
+      n = n.append(1.0);
+    }
+  }
+  return color_in(s, n);
 }
 
 // The space of the family `name`, for a family that needs no more data.
@@ -484,21 +506,91 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
   return ([], cost + more);
 }
 
+@inline
+function is_device(kind: i32): boolean {
+  return kind == GRAY || kind == RGB || kind == CMYK;
+}
+
+// The space of the array `items` of a `Separation` or a `DeviceN` space,
+// and the cost of the read. The array has the family, the inks, the
+// second space and the tint function.
+function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
+  let (ink_name, first) = d.resolved_with_cost(items[1]);
+  if (read.name_of(ink_name) == "None") {
+    return (plain(NO_INK), first);
+  }
+  let (other, second) = space_in(d, items[2], 2);
+  if (!is_device(other.kind)) {
+    return (plain(UNKNOWN), first + second);
+  }
+  let budget = d.limit as i64;
+  let (found, left) = func.function_of(d, items[3], budget);
+  let cost = first + second + budget - left;
+  let Some(tint) = found else {
+    return (plain(UNKNOWN), cost);
+  };
+  if (tint.outputs < other.kind) {
+    return (plain(UNKNOWN), cost);
+  }
+  return (Space { kind: TINT, base: other.kind, table: [], tint: [tint] }, cost);
+}
+
+// The table of an `Indexed` space whose colours are in the space `s` of
+// the kind `TINT`: the numbers of each colour in the second space of `s`,
+// as bytes.
+function inked_table(s: Space, table: [u8]): u8[] {
+  let inks = s.tint[0].inputs;
+  let out: u8[] = [];
+  for i in 0..(table.len() / inks).min(256) {
+    let n: f64[] = [];
+    for k in 0..inks {
+      n = n.append(table[i * inks + k] as f64 / 255.0);
+    }
+    let c = s.tint[0].eval(n);
+    for k in 0..s.base {
+      out = out.append(level(c[k]) as u8);
+    }
+  }
+  return out;
+}
+
 // The space of the array `items` of an `Indexed` space, and the cost of
 // the read.
 function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (base, cost) = space_in(d, items[1], 1);
-  if (base.kind != GRAY && base.kind != RGB && base.kind != CMYK) {
+  if (base.kind != TINT && !is_device(base.kind)) {
     return (plain(UNKNOWN), cost);
   }
   let (table, more) = table_of(d, items[3]);
+  if (base.kind == TINT) {
+    return (Space { kind: INDEXED, base: base.base, table: inked_table(base, table), tint: [] }, cost + more + 256i64 * base.tint[0].steps());
+  }
   let most = 256 * base.kind;
-  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } }, cost + more);
+  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table }, tint: [] }, cost + more);
+}
+
+// The space of the array `items`, whose first item is the family `name`,
+// and the cost of the read.
+function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
+  if (name == "ICCBased" && items.len() > 1) {
+    return profiled(d, items[1]);
+  }
+  if (items.len() < 4) {
+    return (family(name), 0i64);
+  }
+  if ((name == "Indexed" || name == "I") && depth == 0) {
+    return tabled(d, items);
+  }
+  if ((name == "Separation" || name == "DeviceN") && depth < 2) {
+    return inked(d, items);
+  }
+  return (family(name), 0i64);
 }
 
 // The space of the object `o`, and the cost of the read. The object is a
 // name, or an array whose first item is the family. `depth` is 1 for the
-// base of an `Indexed` space, which cannot be an `Indexed` space.
+// base of an `Indexed` space, which cannot be an `Indexed` space. It is 2
+// for the second space of a space with inks, which cannot have inks.
 function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
   let (value, cost) = d.resolved_with_cost(o);
   if let pdf.Name(name) = value {
@@ -511,16 +603,8 @@ function space_in(d: read.Document, o: pdf.Object, depth: i32): (Space, i64) {
     return (plain(UNKNOWN), cost);
   }
   let (first, more) = d.resolved_with_cost(items[0]);
-  let name = read.name_of(first);
-  let inner = (plain(UNKNOWN), 0i64);
-  if (name == "ICCBased" && items.len() > 1) {
-    inner = profiled(d, items[1]);
-  } else if ((name == "Indexed" || name == "I") && items.len() > 3 && depth == 0) {
-    inner = tabled(d, items);
-  } else {
-    inner = (family(name), 0i64);
-  }
-  return (inner.0, cost + more + inner.1);
+  let (s, inside) = listed(d, items, read.name_of(first), depth);
+  return (s, cost + more + inside);
 }
 
 // The space that the content names `name`, with the `ColorSpace` part
@@ -1726,7 +1810,10 @@ function parts_of(s: Space): i32 {
   if (s.kind == INDEXED) {
     return 1;
   }
-  return if (s.kind == GRAY || s.kind == RGB || s.kind == CMYK) { s.kind } else { 0 };
+  if (s.kind == TINT) {
+    return s.tint[0].inputs;
+  }
+  return if (is_device(s.kind)) { s.kind } else { 0 };
 }
 
 function is_true(o: pdf.Object): boolean {
@@ -1773,6 +1860,17 @@ function header_of(d: read.Document, dict: pdf.Object, spaces: pdf.Object): (Hea
 @inline
 function (h: Header) stride(): i64 {
   return (h.width as i64 * (h.parts as i64) * (h.bits as i64) + 7i64) / 8i64;
+}
+
+// The part of the budget that the samples of the image `h` use: 1 for
+// each sample. A space with inks also uses the steps of its tint function
+// for each sample, or for 256 samples when it has one ink.
+function (h: Header) work(): i64 {
+  let count = h.width as i64 * (h.height as i64);
+  if (h.space.kind != TINT) {
+    return count;
+  }
+  return count + h.space.tint[0].steps() * (if (h.parts == 1) { 256i64 } else { count });
 }
 
 // Whether the module reads the samples of an image with the header `h`.
@@ -1882,13 +1980,10 @@ function cmyk_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
-// The colours of the image `h` with an `Indexed` space and the bytes `b`.
-function indexed_samples(h: Header, b: [u8]): u8[] {
-  let table: u8[] = [];
-  for x in numbers_in(h, 0, (span(h.bits) - 1) as f64) {
-    let c = indexed(h.space, if (x >= 0.0 && x < 256.0) { x as i32 } else { 0 });
-    table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
-  }
+// The colours of the image `h` with one part in each sample and the
+// bytes `b`. `table` has the three levels of the colour of each value of
+// a sample.
+function looked_up(h: Header, b: [u8], table: [u8]): u8[] {
   let stride = h.stride() as i32;
   let out = __alloc_u8(3 * h.width * h.height);
   for y in 0..h.height {
@@ -1901,11 +1996,70 @@ function indexed_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
+// The colours of the image `h` with an `Indexed` space and the bytes `b`.
+function indexed_samples(h: Header, b: [u8]): u8[] {
+  let table: u8[] = [];
+  for x in numbers_in(h, 0, (span(h.bits) - 1) as f64) {
+    let c = indexed(h.space, if (x >= 0.0 && x < 256.0) { x as i32 } else { 0 });
+    table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
+  }
+  return looked_up(h, b, table);
+}
+
+// The three levels of the colour of each of the numbers `numbers` of the
+// one ink of the space `s`.
+function ink_colors(s: Space, numbers: [f64]): u8[] {
+  let table: u8[] = [];
+  for x in numbers {
+    let c = color_in(s, [x]);
+    table = table.append(c.r as u8).append(c.g as u8).append(c.b as u8);
+  }
+  return table;
+}
+
+// The colours of the image `h` with a space of inks and the bytes `b`. A
+// sample with the values of the sample before it has the same colour, and
+// the module does not find that colour again.
+function inked_samples(h: Header, b: [u8]): u8[] {
+  if (h.parts == 1) {
+    return looked_up(h, b, ink_colors(h.space, numbers_in(h, 0, 1.0)));
+  }
+  let numbers: f64[][] = [];
+  for k in 0..h.parts {
+    numbers = numbers.append(numbers_in(h, k, 1.0));
+  }
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  let last = __alloc_i32(h.parts);
+  let n = __alloc_f64(h.parts);
+  let c = Color { r: 0, g: 0, b: 0, none: true };
+  for y in 0..h.height {
+    for x in 0..h.width {
+      let same = !c.none;
+      for k in 0..h.parts {
+        let v = part_at(b, y * stride, h.parts * x + k, h.bits);
+        same = same && v == last[k];
+        last = last.with(k, v);
+        n = n.with(k, numbers[k][v]);
+      }
+      if (!same) {
+        c = color_in(h.space, n);
+      }
+      let at = 3 * (y * h.width + x);
+      out = out.with(at, c.r as u8).with(at + 1, c.g as u8).with(at + 2, c.b as u8);
+    }
+  }
+  return out;
+}
+
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
   if (h.space.kind == RGB) {
     return rgb_samples(h, b);
+  }
+  if (h.space.kind == TINT) {
+    return inked_samples(h, b);
   }
   return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
 }
@@ -1982,11 +2136,39 @@ function jpeg_samples(b: [u8], parts: i32): Samples {
   return Samples { width: width, height: height, parts: parts, data: data, alpha: [] };
 }
 
+// The samples of the JPEG file `b` of an image with the space `s`, which
+// has one ink. The levels of the file are the numbers of the ink.
+function inked_jpeg(s: Space, b: [u8]): Samples {
+  let gray = jpeg_samples(b, 1);
+  if (gray.width == 0) {
+    return gray;
+  }
+  let numbers: f64[] = [];
+  for v in 0..256 {
+    numbers = numbers.append(v as f64 / 255.0);
+  }
+  let table = ink_colors(s, numbers);
+  let data = __alloc_u8(3 * gray.data.len());
+  for i in 0..gray.data.len() {
+    let v = 3 * (gray.data[i] as i32);
+    data = data.with(3 * i, table[v]).with(3 * i + 1, table[v + 1]).with(3 * i + 2, table[v + 2]);
+  }
+  return Samples { width: gray.width, height: gray.height, parts: 3, data: data, alpha: [] };
+}
+
+// The samples of the JPEG file `b` of an image with the header `h`.
+function jpeg_of(h: Header, b: [u8]): Samples {
+  if (h.space.kind != TINT) {
+    return jpeg_samples(b, if (h.space.kind == GRAY) { 1 } else { 3 });
+  }
+  return if (h.parts == 1) { inked_jpeg(h.space, b) } else { no_samples() };
+}
+
 // The samples of the data `data` of an image with the header `h`. Data
 // that stops early has samples of 0 after its end.
 function samples_of(h: Header, data: read.Data): Samples {
   if (data.codec == "DCTDecode") {
-    return jpeg_samples(data.bytes, if (h.space.kind == GRAY) { 1 } else { 3 });
+    return jpeg_of(h, data.bytes);
   }
   if (data.codec != "") {
     return no_samples();
@@ -2011,7 +2193,7 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
   if (!h.is_read()) {
     return (no_samples(), first);
   }
-  let work = h.width as i64 * (h.height as i64);
+  let work = h.work();
   if (first + work > budget) {
     return (no_samples(), budget + 1i64);
   }
@@ -2032,7 +2214,7 @@ function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.
   if (!h.is_read()) {
     return (no_samples(), first);
   }
-  let work = h.width as i64 * (h.height as i64);
+  let work = h.work();
   if (first + work > budget) {
     return (no_samples(), budget + 1i64);
   }

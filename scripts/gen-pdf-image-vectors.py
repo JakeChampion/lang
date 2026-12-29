@@ -82,6 +82,13 @@ def jpeg(picture):
     return data.getvalue()
 
 
+# The spaces with inks of the cases. Their tint function is object 6, or
+# it is in the space.
+SPOT = '[/Separation /Spot /DeviceRGB 6 0 R]'
+SPOT_PROGRAM = PAGES.calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')
+FADE = '[/Separation /Fade /DeviceRGB << /FunctionType 2 /Domain [0 1] /C0 [1 1 0.5] /C1 [0 0.2 0.6] /N 1 >>]'
+TWO_INKS = '[/DeviceN [/First /Second] /DeviceRGB 6 0 R]'
+TWO_PROGRAM = PAGES.calculator('/Domain [0 1 0 1] /Range [0 1 0 1 0 1]', '{ 2 copy mul }')
 PALETTE = ''.join('%02X%02X%02X' % (16 * k, 255 - 16 * k, (k * 67) % 256) for k in range(16))
 CASES = [
     ('an RGB image of 8 bits', BOX, IM1, SHOW, [PLAIN], 1),
@@ -99,6 +106,19 @@ CASES = [
      [image(size(4, 2, 4, '[/Indexed /DeviceRGB 15 <%s>]' % PALETTE), packed([[0, 3, 9, 15], [12, 7, 1, 5]], 4))], 1),
     ('an image with an Indexed space of 1 bit', BOX, IM1, SHOW,
      [image(size(2, 2, 1, '[/Indexed /DeviceRGB 1 <FF8000 0040C0>]'), packed([[0, 1], [1, 0]], 1))], 1),
+    ('an image with a Separation space of 8 bits', BOX, IM1, SHOW,
+     [image(size(4, 4, 8, SPOT), bytes(17 * k for k in range(16))), SPOT_PROGRAM], 1),
+    ('an image with a Separation space of 2 bits and a Decode array', BOX, IM1, 'q 24 0 0 16 4 8 cm /Im1 Do Q',
+     [image(size(3, 2, 2, FADE) + ' /Decode [1 0]', packed([[0, 1, 2], [3, 2, 1]], 2))], 1),
+    ('an image with a DeviceN space of two inks', BOX, IM1, SHOW,
+     [image(size(4, 4, 8, TWO_INKS), bytes(part for y in range(4) for x in range(4) for part in (85 * (x // 2 * 2), 85 * y))),
+      TWO_PROGRAM], 1),
+    ('an image with a DeviceN space of 4 bits and a Decode array', BOX, IM1, SHOW,
+     [image(size(2, 2, 4, TWO_INKS) + ' /Decode [0 1 1 0]', packed([[15, 0, 0, 15], [5, 5, 10, 3]], 4)), TWO_PROGRAM], 1),
+    ('an image with an Indexed space of Separation colours', BOX, IM1, 'q 32 0 0 16 0 8 cm /Im1 Do Q',
+     [image(size(4, 2, 4, '[/Indexed %s 3 <0055AAFF>]' % SPOT), packed([[0, 1, 2, 3], [3, 1, 0, 2]], 4)), SPOT_PROGRAM], 1),
+    ('a JPEG image with a Separation space', BOX, IM1, SHOW,
+     [image(size(16, 16, 8, SPOT), jpeg(SMOOTH.convert('L')), '[/ASCIIHexDecode /DCTDecode]'), SPOT_PROGRAM], 4),
     ('a gray image with a Decode array', BOX, IM1, SHOW,
      [image(size(2, 2, 8, '/DeviceGray') + ' /Decode [1 0]', bytes([0, 64, 128, 255]))], 1),
     ('an RGB image with a Decode array', BOX, IM1, SHOW,

@@ -451,6 +451,7 @@ var stdlibModuleReach = map[string]string{
 	"std/pcre/scriptdata":                     "",
 	"std/pdf":                                 "",
 	"std/pdf/font":                            "",
+	"std/pdf/func":                            "",
 	"std/pdf/read":                            "",
 	"std/pdf/render":                          "",
 	"std/pdf/text":                            "",

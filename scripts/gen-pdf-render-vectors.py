@@ -33,6 +33,9 @@ PDF standard tells:
 - A fill after `cs` with no `sc`. PDFium does not give the colour its
   first value in the new space.
 - A dash that ends near a corner, where PDFium leaves a hole.
+- A function of type 0 with two or more inputs and samples that are not
+  on a plane. PDFium does not use each corner of a cell of the table.
+  The table of the `DeviceN` case has its samples on a plane.
 
 tests/stdlib/pdf_render_test.fern and
 tests/stdlib/pdf_render_text_test.fern have tests of those parts.
@@ -63,6 +66,26 @@ def form(keys, content):
     """The object of a form with the keys `keys` and the content `content`."""
     return '<< /Type /XObject /Subtype /Form %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(content), content)
 
+
+def calculator(keys, text):
+    """The object of a function of type 4 with the program `text`."""
+    return '<< /FunctionType 4 %s /Length %d >>\nstream\n%s\nendstream' % (keys, len(text), text)
+
+
+def sampled(keys, digits):
+    """The object of a function of type 0. `digits` has two hexadecimal
+    digits for each byte of the samples."""
+    return ('<< /FunctionType 0 %s /Filter /ASCIIHexDecode /Length %d >>\nstream\n%s>\nendstream'
+            % (keys, len(digits) + 1, digits))
+
+
+# Four bars with the tints 0, 0.25, 0.5 and 1 of the space S1, and a line
+# with the tint 0.75.
+BARS = ('/S1 cs 0 scn 0 0 8 32 re f 0.25 scn 8 0 8 32 re f 0.5 sc 16 0 8 32 re f 1 scn 24 0 8 16 re f '
+        '/S1 CS 0.75 SCN 4 w 2 24 m 30 24 l S')
+# The red for the tints to 0.5, and the black for the tints after it.
+TO_RED = '<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 0 0] /N 1 >>'
+TO_BLACK = '<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [0 0 0] /N 2 >>'
 
 ORDER = ['.notdef', 'space', 'A', 'B', 'C', 'D']
 ADVANCES = {'.notdef': 500, 'space': 300, 'A': 650, 'B': 650, 'C': 500, 'D': 500}
@@ -292,6 +315,30 @@ CASES = [
      '0.7 G 20 4 m 28 4 l S /DeviceGray cs 0.6 sc 16 6 4 4 re f', [], 5),
     ('an indexed colour space', BOX, '/ColorSpace << /CS0 [/Indexed /DeviceRGB 2 <FF000000FF000000FF>] >>',
      '/CS0 cs 0 sc 2 2 8 28 re f 1 sc 12 2 8 28 re f 2 scn 22 2 8 28 re f', [], 4),
+    ('a Separation space with a program', BOX, '/ColorSpace << /S1 [/Separation /Spot /DeviceRGB 5 0 R] >>', BARS,
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')], 4),
+    ('a Separation space with a function of type 2 and a gray space', BOX,
+     '/ColorSpace << /S1 [/Separation /Black /DeviceGray << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0.1] /N 1.5 >>] >>',
+     BARS, [], 4),
+    ('a Separation space with a function of type 3', BOX, '/ColorSpace << /S1 [/Separation /All /DeviceRGB 5 0 R] >>',
+     BARS, ['<< /FunctionType 3 /Domain [0 1] /Functions [6 0 R 7 0 R] /Bounds [0.5] /Encode [0 1 0 1] >>',
+            TO_RED, TO_BLACK], 4),
+    ('a DeviceN space with a table', BOX, '/ColorSpace << /S1 [/DeviceN [/First /Second] /DeviceRGB 5 0 R] >>',
+     '/S1 cs 0 0 scn 0 0 8 16 re f 1 0 scn 8 0 8 16 re f 0 1 scn 16 0 8 16 re f 1 1 scn 24 0 8 16 re f '
+     '0.5 0.5 scn 0 16 16 16 re f 0.25 0.75 scn 16 16 16 16 re f /S1 CS 0.8 0.1 SCN 2 w 0 16 m 32 16 l S',
+     [sampled('/Domain [0 1 0 1] /Range [0 1 0 1 0 1] /Size [2 2] /BitsPerSample 8', 'ffffff00ff80ff00bf000040')], 4),
+    ('a DeviceN space with three inks and a program', BOX,
+     '/ColorSpace << /S1 [/DeviceN [/First /Second /Third] /DeviceRGB 5 0 R] >>',
+     '/S1 cs 0.2 0.5 0.9 scn 0 0 16 32 re f 1 0 0.3 scn 16 0 16 16 re f 0 1 1 scn 16 16 16 16 re f',
+     [calculator('/Domain [0 1 0 1 0 1] /Range [0 1 0 1 0 1]', '{ exch 3 -1 roll 2 index 0.5 gt { 0.5 mul } if }')], 4),
+    ('an indexed colour space of Separation colours', BOX,
+     '/ColorSpace << /S1 [/Indexed [/Separation /Spot /DeviceRGB 5 0 R] 2 <0080FF>] >>',
+     '/S1 cs 0 sc 2 2 8 28 re f 1 sc 12 2 8 28 re f 2 scn 22 2 8 28 re f',
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }')], 4),
+    ('a Separation space with the ink None', BOX,
+     '/ColorSpace << /S0 [/Separation /None /DeviceRGB 5 0 R] /S1 [/Separation /Spot /DeviceRGB 5 0 R] >>',
+     '1 0 0 rg 0 0 32 32 re f /S0 cs 0.5 scn 4 4 24 24 re f /S0 CS 1 SCN 4 w 0 16 m 32 16 l S /S1 cs 1 scn 12 12 8 8 re f',
+     [calculator('/Domain [0 1] /Range [0 1 0 1 0 1]', '{ pop 0 0 1 }')], 4),
     ('a form', BOX, '/XObject << /Fm0 5 0 R >>', 'q 2 0 0 1 4 4 cm /Fm0 Do Q q 0 1 -1 0 30 14 cm /Fm0 Do Q',
      [form('/BBox [0 0 10 10]', '0 0.5 1 rg -5 -5 30 12 re f 1 0.5 0 rg 5 5 m 20 5 l 5 20 l f')], 4),
     ('a form with a matrix and resources', BOX, '/XObject << /Fm0 5 0 R >> /ExtGState << /GS1 << /LW 5 >> >>',

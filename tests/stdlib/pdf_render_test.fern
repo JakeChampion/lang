@@ -164,6 +164,51 @@ function test_colours(): test.TestOutcome {
   ]);
 }
 
+// The object of a function of type 4 with the keys `keys` and the program
+// `text`.
+function calculator(keys: string, text: string): string {
+  return "<< /FunctionType 4 " + keys + " /Length " + text.len().to_string() + " >>\nstream\n" + text + "\nendstream";
+}
+
+// Spaces with inks: the first colour of a space, numbers outside the
+// domain, a table with samples that are not on a plane, and spaces that
+// the module does not read. PDFium does not draw the first colour and
+// such a table as the PDF standard tells.
+function test_inks(): test.TestOutcome {
+  let square = " 0 0 16 16 re f";
+  let spot = calculator("/Domain [0 1] /Range [0 1 0 1 0 1]", "{ dup 0.5 mul exch dup 1 exch sub exch 0.25 mul }");
+  let two = calculator("/Domain [0 1 0 1] /Range [0 1 0 1 0 1]", "{ 0.5 mul exch 0.25 mul exch 0 }");
+  let table = "<< /FunctionType 0 /Domain [0 1 0 1] /Range [0 1] /Size [2 2] /BitsPerSample 8 /Filter /ASCIIHexDecode /Length 9 >>\nstream\n00FFFF00>\nendstream";
+  let gray = "<< /FunctionType 2 /Domain [0 1] /N 1 >>";
+  let spaces = "/ColorSpace << /S1 [/Separation /Spot /DeviceRGB 5 0 R] /S2 [/DeviceN [/First /Second] /DeviceRGB 6 0 R] "
+    + "/S3 [/DeviceN [/First /Second] /DeviceGray 7 0 R] /S4 [/Separation /Spot /DeviceRGB 8 0 R] "
+    + "/S5 [/Separation /Spot [/Separation /Spot /DeviceRGB 5 0 R] 5 0 R] /S6 [/Separation /Spot /Pattern 5 0 R] "
+    + "/S7 [/Separation /Spot /DeviceRGB 9 0 R] /S8 [/Separation /Spot /DeviceCMYK 5 0 R] /S9 [/Indexed /S1 1 <00FF>] >>";
+  let in_space = (content: string) => pixel_of(spaces, content, [spot, two, table, gray, "<< /FunctionType 9 /Domain [0 1] >>"], 8, 8);
+  return all_of([
+    // The first colour of a space has the number 1 for each ink.
+    test.assert_eq(in_space("/S1 cs" + square), "128 0 64"),
+    test.assert_eq(in_space("/S1 CS 8 w 0 8 m 16 8 l S"), "128 0 64"),
+    test.assert_eq(in_space("/S2 cs" + square), "64 128 0"),
+    // An operator with one number for two inks gives 0 to the second ink.
+    test.assert_eq(in_space("/S2 cs 0.5 scn" + square), "32 0 0"),
+    test.assert_eq(in_space("/S1 cs 2 scn" + square), "128 0 64"),
+    test.assert_eq(in_space("/S1 cs -1 scn" + square), "0 255 0"),
+    test.assert_eq(in_space("/S3 cs 0.5 0.5 scn" + square), "128 128 128"),
+    test.assert_eq(in_space("/S3 cs 0.25 0.75 scn" + square), "159 159 159"),
+    test.assert_eq(in_space("/S3 cs 1 1 scn" + square), "0 0 0"),
+    // A function with one output for a space of three numbers.
+    test.assert_eq(in_space("1 0 0 rg /S4 cs 0.5 scn" + square), "0 0 0"),
+    test.assert_eq(in_space("1 0 0 rg /S5 cs 0.5 scn" + square), "0 0 0"),
+    test.assert_eq(in_space("1 0 0 rg /S6 cs 0.5 scn" + square), "0 0 0"),
+    test.assert_eq(in_space("1 0 0 rg /S7 cs 0.5 scn" + square), "0 0 0"),
+    // A function with three outputs for a space of four numbers.
+    test.assert_eq(in_space("1 0 0 rg /S8 cs 0.5 scn" + square), "0 0 0"),
+    // The base of an `Indexed` space is not a name of the resources.
+    test.assert_eq(in_space("1 0 0 rg /S9 cs 1 scn" + square), "0 0 0"),
+  ]);
+}
+
 // The pen of the content, and a pen with no width.
 function test_pens(): test.TestOutcome {
   let state = "/ExtGState << /Wide << /LW 6 /Type /ExtGState /Font [5 0 R 9] /CA 1.5 >> /Bad [1 2] >>";
@@ -426,6 +471,7 @@ function main(): i32 {
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the size of a picture", test_sizes);
   r = r.it("colour spaces", test_colours);
+  r = r.it("colour spaces with inks", test_inks);
   r = r.it("pens", test_pens);
   r = r.it("the graphics state", test_states);
   r = r.it("the steps of a paint", test_paint_steps);
