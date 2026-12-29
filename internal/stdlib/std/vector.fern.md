@@ -44,7 +44,7 @@ The *winding number* of a point counts the subpaths around it: a subpath that go
 
 `scripts/bench-vector` fills four shapes and strokes four shapes, and it compares the module with two Rust rasterizers. zeno keeps only the cells that an edge crosses, as FreeType does. ab_glyph_rasterizer has one number for each pixel, as font-rs does, and it has no stroke. The two use 32-bit floats. The module has 64-bit floats for the edges and 32-bit integers for the cells.
 
-The table has microseconds for one mask: the least time of 200 masks on one x86-64 host on 2026-12-29, with `-O`. A mask has one byte for each pixel, and the time has no part for the path.
+The table has microseconds for one mask: the least time of 200 masks, in several runs on one x86-64 host on 2026-12-29, with `-O`. A mask has one byte for each pixel, and the time has no part for the path.
 
 | Mask | `std/vector` | zeno 0.3.3 | ab_glyph_rasterizer 0.1.10 |
 |---|---|---|---|
@@ -52,12 +52,12 @@ The table has microseconds for one mask: the least time of 200 masks on one x86-
 | The fill of a circle with a radius of 290 pixels | 29 | 32 | 342 |
 | The fill of a circle with a radius of 10.5 pixels | 1.4 | 1.1 | 1.6 |
 | The fill of 200 lines that cross, in 600 by 600 pixels | 238 | 2626 | 534 |
-| The stroke of the large circle, 4 pixels, round | 58 | 64 | |
-| The stroke of the small circle, 1.5 pixels | 4.8 | 3.4 | |
-| The stroke of the 200 lines, 2 pixels | 474 | 7157 | |
-| The stroke of the large circle, 3 pixels, with dashes | 78 | 113 | |
+| The stroke of the large circle, 4 pixels, round | 52 | 64 | |
+| The stroke of the small circle, 1.5 pixels | 3.4 | 3.4 | |
+| The stroke of the 200 lines, 2 pixels | 468 | 7157 | |
+| The stroke of the large circle, 3 pixels, with dashes | 77 | 113 | |
 
-The module is the fastest for all the masks but the fill and the stroke of the small circle. zeno needs 84% of the time of the module for the fill, and 70% for the stroke. #21515 has the profile and the next steps.
+The module is the fastest for six of the masks. For the stroke of the small circle, the module and zeno need the same time. For the fill of the small circle, zeno needs 84% of the time of the module. #21515 has the profile and the next steps.
 
 ## Executable example
 
@@ -1422,7 +1422,7 @@ A *nib* has the numbers of one stroke: the transform without its translation, th
 
 A stroke is the sum of pieces: a piece for each line, a piece for each corner on its outer side, and a piece for each cap. Each piece goes around its points in one direction, so `NonZero` gives the pixels that one piece or more covers. Two pieces that touch have one edge in the two directions, and the two edges add nothing. Thus `band` and `corner` do not add an edge between two pieces, and the edges are the outline of the stroke.
 
-Some corners come to a point. The sides of the two lines then go to that point, and the corner has no piece. Almost all the corners in a curve are of this type. Thus a line of a curve has only two edges.
+Some corners come to a point. The sides of the two lines then go to that point, and the corner has no piece. Almost all the corners in a curve are of this type. Thus a line of a curve has only two edges. `smoothed` makes the edges of a run of such lines in one loop, with no `Seg` for each line.
 
 An arc is cubic curves, and `nib.arc` is the largest angle of one curve that stays within 1/32 of a pixel of the circle.
 
@@ -1543,15 +1543,25 @@ const POINTED: f64 = 3.0;
 // right. `side_b` and `in_b` are the same for `b`.
 struct Seg { a: Point, b: Point, u: Point, len: f64, in_a: Point, side_a: f64, in_b: Point, side_b: f64 }
 
+// The ends of the left side and of the right side of a line at its end `p`.
+// `o` is one half of the pen to the left of the line, and `v` and `side` are
+// `in_a` and `side_a` of a `Seg`, or `in_b` and `side_b`.
+@inline
+function ends_at(p: Point, o: Point, v: Point, side: f64): (Point, Point) {
+  let left = plus(p, if (side == 1.0 || side == POINTED) { v } else { o });
+  if (side == -1.0) {
+    return (left, plus(p, v));
+  }
+  return (left, minus(p, if (side == POINTED) { v } else { o }));
+}
+
 // Adds the piece of the line `s`: its two sides, and the edge of each end
 // that is `OPEN`. The inner corner at an end with a corner is the point
 // where the sides of the corner meet.
 function band(own edges: f64[], n: Nib, s: Seg): f64[] {
   let o = to_pixels(n, across(n, s.u));
-  let left_a = plus(s.a, if (s.side_a == 1.0 || s.side_a == POINTED) { s.in_a } else { o });
-  let right_a = if (s.side_a == -1.0) { plus(s.a, s.in_a) } else { minus(s.a, if (s.side_a == POINTED) { s.in_a } else { o }) };
-  let left_b = plus(s.b, if (s.side_b == 1.0 || s.side_b == POINTED) { s.in_b } else { o });
-  let right_b = if (s.side_b == -1.0) { plus(s.b, s.in_b) } else { minus(s.b, if (s.side_b == POINTED) { s.in_b } else { o }) };
+  let (left_a, right_a) = ends_at(s.a, o, s.in_a, s.side_a);
+  let (left_b, right_b) = ends_at(s.b, o, s.in_b, s.side_b);
   edges = side(side(edges, n, left_a, left_b), n, right_b, right_a);
   if (s.side_b == OPEN) {
     edges = side(edges, n, left_b, right_b);
@@ -1974,6 +1984,65 @@ function inked_line(own edges: f64[], n: Nib, c: Chain, to: Point, tag: f64): (f
   return (edges, next);
 }
 
+// Adds the pieces of the lines from `i` in `v` whose corners at their start
+// come to a point. It gives the place of the next line, and the run before
+// that line. `c` has a line that waits, and that line is not the first of its
+// subpath.
+@noinline
+function smoothed(own edges: f64[], n: Nib, c: Chain, v: f64[], i: i32, most: i32): (f64[], i32, Chain) {
+  let s = c.pend;
+  let (px, py) = (s.a.x, s.a.y);
+  let (ax, ay) = (c.at.x, c.at.y);
+  let (ux, uy, len) = (s.u.x, s.u.y, s.len);
+  let o = to_pixels(n, across(n, s.u));
+  let (left, right) = ends_at(s.a, o, s.in_a, s.side_a);
+  let (lx, ly, rx, ry) = (left.x, left.y, right.x, right.y);
+  let (ix, iy) = (0.0, 0.0);
+  let begin = i;
+  while (i + 2 < v.len() && edges.len() <= most) {
+    let (x, y, tag) = (v[i], v[i + 1], v[i + 2]);
+    if (tag != SHARP && tag != SMOOTH) {
+      break;
+    }
+    let (dx, dy) = (n.ia * (x - ax) + n.ic * (y - ay), n.ib * (x - ax) + n.id * (y - ay));
+    let next = (dx * dx + dy * dy).sqrt();
+    if (!(next > 0.0)) {
+      break;
+    }
+    let each = 1.0 / next;
+    let (wx, wy) = (dx * each, dy * each);
+    let cross = ux * wy - uy * wx;
+    let dot = ux * wx + uy * wy;
+    if (cross == 0.0 || !(1.0 + dot > 0.0) || n.half * cross.abs() > 0.5 * lesser(len, next) * (1.0 + dot) || !pointed(n, dot, tag == SMOOTH)) {
+      break;
+    }
+    let size = n.half / (1.0 + dot);
+    let (mx, my) = (0.0 - (uy + wy) * size, (ux + wx) * size);
+    ix = n.a * mx + n.c * my;
+    iy = n.b * mx + n.d * my;
+    edges = line_edge(edges, WIDE, n.h, lx, ly, ax + ix, ay + iy);
+    edges = line_edge(edges, WIDE, n.h, ax - ix, ay - iy, rx, ry);
+    lx = ax + ix;
+    ly = ay + iy;
+    rx = ax - ix;
+    ry = ay - iy;
+    px = ax;
+    py = ay;
+    ax = x;
+    ay = y;
+    ux = wx;
+    uy = wy;
+    len = next;
+    i += 3;
+  }
+  if (i == begin) {
+    return (edges, i, c);
+  }
+  let (a, b) = (Point { x: px, y: py }, Point { x: ax, y: ay });
+  let last = Seg { a: a, b: b, u: Point { x: ux, y: uy }, len: len, in_a: Point { x: ix, y: iy }, side_a: POINTED, in_b: b, side_b: OPEN };
+  return (edges, i, Chain { ...c, at: b, pend: last });
+}
+
 // The edges of the pieces of the lines `v`. The function stops after the
 // piece that makes more than `most` edges.
 function inked(v: f64[], n: Nib, most: i32): f64[] {
@@ -1981,6 +2050,15 @@ function inked(v: f64[], n: Nib, most: i32): f64[] {
   let c = chain_at(n, Point { x: 0.0, y: 0.0 });
   let i = 0;
   while (i + 2 < v.len() && edges.len() / EDGE <= most) {
+    if (c.has && !c.lead && c.pend.side_a != OPEN) {
+      let (e, k, next) = smoothed(edges, n, c, v, i, most * EDGE);
+      edges = e;
+      c = next;
+      if (k != i) {
+        i = k;
+        continue;
+      }
+    }
     let to = Point { x: v[i], y: v[i + 1] };
     let tag = v[i + 2];
     if (tag == START) {
