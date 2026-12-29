@@ -5036,17 +5036,17 @@ function call_host_sysctl(heap: interpheap.Heap, mib: i32[]): Value {
 function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   if (name == "mknod") {
-    return void_result_value(mknod(path, arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
+    return void_result_value(filesystem.make_node(path, arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
   }
   if (name == "sync") {
     filesystem.flush();
     return v_void();
   }
   if (name == "rename_noreplace") {
-    return void_result_value(rename_noreplace(path, arg_str(args, 1)));
+    return void_result_value(filesystem.rename_new(path, arg_str(args, 1)));
   }
   if (name == "rename_exchange") {
-    return void_result_value(rename_exchange(path, arg_str(args, 1)));
+    return void_result_value(filesystem.exchange(path, arg_str(args, 1)));
   }
   if (name == "chown_at") {
     return void_result_value(filemode.set_owner(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));

@@ -10,7 +10,8 @@ import (
 
 func openWithSource(dir string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     // Bit 0 creates, and a second open under it neither truncates nor
     // appends: the second write lands on the first byte.
     match (open_writer_with(%[1]q, 1)) { Ok(w) => { w.write("abc"); w.close(); }, Err(_) => { return 1; } }
@@ -29,7 +30,7 @@ func openWithSource(dir string) string {
     }
     // A FIFO with no peer. Bit 1 is what makes the reader's open return
     // at all, and what makes the writer's an ENXIO rather than a wait.
-    match (mknod(%[3]q, %[4]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
+    match (filesystem.make_node(%[3]q, %[4]d, 0, 0)) { Ok(_) => {}, Err(_) => { return 12; } }
     match (open_reader_with(%[3]q, 2)) { Ok(r) => { r.close(); }, Err(_) => { return 13; } }
     match (open_writer_with(%[3]q, 2)) { Ok(w) => { w.close(); return 14; }, Err(e) => { match (e) { NotFound(_) => { return 15; }, _ => {} } } }
     // Bit 2 with bit 0 is the exclusive create: a fresh name is created at
