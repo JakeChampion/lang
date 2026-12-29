@@ -32,18 +32,28 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 	wantNames := []string{"TypeI32", "TypeBool", "TypeString", "TypeFloat", "TypeLanes", "TypeArray", "TypeStruct", "TypeEnv", "TypeTuple", "TypeFunc", "TypeMap", "TypeUnion", "TypeDyn", "TypeHandle", "TypeDescriptor", "TypeVoid", "TypeUnknown", "TypeVar", "TypeUnbound", "TypePending", "TypeErased", "TypeNever", "TypeConst"}
 	wantFields := [][]string{
 		{"is_char:boolean", "width:i32", "unsigned:boolean", "polymorphic:boolean"},
-		{"tag:i32"}, {"tag:i32"}, {"width:i32", "polymorphic:boolean"}, {"width:i32", "kind:i32"}, {"elem:Type", "view:boolean"},
+		{"tag:i32"}, {"tag:i32"}, {"width:i32", "polymorphic:boolean"}, {"width:i32", "kind:LaneKind"}, {"elem:Type", "view:boolean"},
 		{"name:string", "args:Type[]"}, {"body:string", "takes:boolean", "captures:Type[]", "name:string"}, {"elements:Type[]"},
 		{"param_types:Type[]", "param_own:boolean[]", "ret_own:boolean", "ret_type:Type", "params_known:boolean", "once:boolean"},
 		{"key:Type", "value:Type"}, {"name:string", "args:Type[]"},
 		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"kind:i32", "id:i32", "name:string", "ids:i32[]"}, {"name:string"}, {"tag:i32"},
 		{"value:string"},
 	}
-	if len(p.Structs) != len(wantNames) || len(p.Enums) != 1 || p.Enums[0].Name != "Type" {
+	if len(p.Structs) != len(wantNames) || len(p.Enums) != 2 || p.Enums[0].Name != "LaneKind" || p.Enums[1].Name != "Type" {
 		t.Fatal("semantic type declarations changed; audit all semantic consumers")
 	}
-	var variants []string
+	var laneKinds []string
 	for _, v := range p.Enums[0].Variants {
+		if len(v.Payloads) != 0 {
+			t.Errorf("lane kind %s must carry no value", v.Name)
+		}
+		laneKinds = append(laneKinds, v.Name)
+	}
+	if want := []string{"FloatLane", "SignedLane", "UnsignedLane"}; !slices.Equal(laneKinds, want) {
+		t.Fatalf("lane kinds = %v, want %v", laneKinds, want)
+	}
+	var variants []string
+	for _, v := range p.Enums[1].Variants {
 		if len(v.Payloads) != 1 || len(v.FieldNames) != 0 || !ast.Equal(v.Payloads[0], ast.StructType{Name: v.Name}) {
 			t.Errorf("semantic variant %s must carry the struct %s", v.Name, v.Name)
 		}

@@ -3,6 +3,7 @@ package e2ecompiler
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	goparser "github.com/jakechampion/lang/internal/syntax/parser"
@@ -97,34 +98,89 @@ func TestSelfHostFmtLambdaListLayouts(t *testing.T) {
 		`function main(): i32 { return call((point @ P { x }: P): i32 => { let n = point.x; return n + x; }, 2); }`,
 	} {
 		t.Run(source, func(t *testing.T) {
-			written, err := goparser.Parse(source)
-			if err != nil {
-				t.Fatal(err)
-			}
-			want := goprinter.Format(written)
-			path := filepath.Join(t.TempDir(), "main.fern")
-			if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			for pass := 0; pass < 2; pass++ {
-				if out, err := runX86_64Bin(cli.runner, cli.bin, "-fmt", "-w", path).CombinedOutput(); err != nil {
-					t.Fatalf("format pass %d: %v\n%s", pass, err, out)
-				}
-				got, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if string(got) != want {
-					t.Fatalf("printer mismatch on pass %d\n--- Go ---\n%s\n--- Fern ---\n%s", pass, want, got)
-				}
-				back, err := goparser.Parse(string(got))
-				if err != nil {
-					t.Fatal(err)
-				}
-				if goprinter.ASTShape(written) != goprinter.ASTShape(back) {
-					t.Fatal(goprinter.FirstShapeDiff(goprinter.ASTShape(written), goprinter.ASTShape(back)))
-				}
-			}
+			checkFmtLayout(t, cli, source)
 		})
 	}
+}
+
+// checkFmtLayout holds two formats of source to the output of the Go printer.
+func checkFmtLayout(t *testing.T, cli *selfHostCLI, source string) {
+	t.Helper()
+	written, err := goparser.Parse(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := goprinter.Format(written)
+	path := filepath.Join(t.TempDir(), "main.fern")
+	if err := os.WriteFile(path, []byte(source), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for pass := 0; pass < 2; pass++ {
+		if out, err := runX86_64Bin(cli.runner, cli.bin, "-fmt", "-w", path).CombinedOutput(); err != nil {
+			t.Fatalf("format pass %d: %v\n%s", pass, err, out)
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != want {
+			t.Fatalf("printer mismatch on pass %d\n--- Go ---\n%s\n--- Fern ---\n%s", pass, want, got)
+		}
+		back, err := goparser.Parse(string(got))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if goprinter.ASTShape(written) != goprinter.ASTShape(back) {
+			t.Fatal(goprinter.FirstShapeDiff(goprinter.ASTShape(written), goprinter.ASTShape(back)))
+		}
+	}
+}
+
+// An element that the formatter writes on more than one line must not change
+// the groups of its list, or the breaks around an operator, in a second format.
+func TestSelfHostFmtBlockInsideAnElement(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	const lambda = `(x: i32): i32 => { h(); return x; }`
+	elements := []string{
+		`g(` + lambda + `)`,
+		`g(1, h(` + lambda + `))`,
+		`g(` + lambda + `) + 1`,
+		`1 + g(` + lambda + `)`,
+		`(` + lambda + `)(3)`,
+		`a.map(` + lambda + `).len()`,
+		`(y: i32): i32 => g(` + lambda + `)`,
+		`{ if (b) { h(); } 3 }`,
+		`if (a) { if (b) { h(); } 3 } else { 2 }`,
+		`if let Some(k) = o { if (b) { h(); } k } else { 2 }`,
+		`match (x) { 1 => { if (b) { h(); } 3 }, _ => 4 }`,
+	}
+	lists := []string{`[1, %s, 7]`, `f(%s, 7)`, `f(Q { a: %s, b: 7 })`, `(%s, 7)`, `q[f(%s, 1):f(%s, 2)]`, "f(%s,\n7)"}
+	statements := []string{
+		`let v = %s;`,
+		`if (%s == w) { h(); }`,
+		`while (%s == w) { h(); }`,
+		`for q in %s { h(); }`,
+		`for q in 0..%s { h(); }`,
+		`match (%s) { 1 => {}, _ => {} }`,
+		`if let Some(k) = %s { h(); }`,
+		`let Some(k) = %s else { return 1; };`,
+	}
+	for _, element := range elements {
+		t.Run(element, func(t *testing.T) {
+			var body strings.Builder
+			for _, statement := range statements {
+				for _, list := range lists {
+					body.WriteString(strings.ReplaceAll(statement, "%s", strings.ReplaceAll(list, "%s", element)) + "\n")
+				}
+			}
+			checkFmtLayout(t, cli, "function main(): i32 {\n"+body.String()+"return 0;\n}")
+		})
+	}
+	t.Run("a comment in the lambda of a header", func(t *testing.T) {
+		var body strings.Builder
+		for _, statement := range statements {
+			body.WriteString(strings.ReplaceAll(statement, "%s", "f((x: i32): i32 => {\n// in the header\nh();\nreturn x;\n})") + "\n// after\n")
+		}
+		checkFmtLayout(t, cli, "function main(): i32 {\n"+body.String()+"return 0;\n}")
+	})
 }
