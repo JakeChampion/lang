@@ -75,32 +75,33 @@ func measureChownIds(t *testing.T, dir string) chownIds {
 
 func chownAtSource(dir string, ids chownIds) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
-	src := fmt.Sprintf(`function main(): i32 {
+	src := fmt.Sprintf(`import "std/filemode";
+function main(): i32 {
     // A group-only change: the uid is -1, which must leave that half
     // alone. The Go side asserts the uid did not move.
-    match (chown_at(%[1]q, -1, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 1; } }
+    match (filemode.set_owner(%[1]q, -1, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 1; } }
     // Both halves -1 is a no-op and is NOT an error — that is fchownat's
     // own answer, and chown --from relies on it.
-    match (chown_at(%[1]q, -1, -1, true)) { Ok(_) => {}, Err(_) => { return 2; } }
+    match (filemode.set_owner(%[1]q, -1, -1, true)) { Ok(_) => {}, Err(_) => { return 2; } }
 
     // A symlink chowned WITHOUT following: the LINK moves and its target
     // does not. A backend that passed the follow flag through instead of
     // inverting it into AT_SYMLINK_NOFOLLOW would move the target here
     // and report exactly the same Ok.
-    match (chown_at(%[3]q, -1, %[2]d, false)) { Ok(_) => {}, Err(_) => { return 3; } }
+    match (filemode.set_owner(%[3]q, -1, %[2]d, false)) { Ok(_) => {}, Err(_) => { return 3; } }
     // ...and one chowned WITH following: the target moves and the link
     // does not. The two together pin the flag in both directions.
-    match (chown_at(%[4]q, -1, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 4; } }
+    match (filemode.set_owner(%[4]q, -1, %[2]d, true)) { Ok(_) => {}, Err(_) => { return 4; } }
 
     // A missing path names the kind rather than answering a silent Ok.
-    match (chown_at(%[5]q, -1, %[2]d, true)) {
+    match (filemode.set_owner(%[5]q, -1, %[2]d, true)) {
         Ok(_) => { return 5; },
         Err(e) => { match (e) { NotFound(_) => {}, _ => { return 6; } } }
     }
     // A dangling symlink, not followed: the LINK exists, so this
     // succeeds where the followed form below cannot resolve a target.
-    match (chown_at(%[6]q, -1, %[2]d, false)) { Ok(_) => {}, Err(_) => { return 7; } }
-    match (chown_at(%[6]q, -1, %[2]d, true)) {
+    match (filemode.set_owner(%[6]q, -1, %[2]d, false)) { Ok(_) => {}, Err(_) => { return 7; } }
+    match (filemode.set_owner(%[6]q, -1, %[2]d, true)) {
         Ok(_) => { return 8; },
         Err(e) => { match (e) { NotFound(_) => {}, _ => { return 9; } } }
     }
@@ -108,12 +109,12 @@ func chownAtSource(dir string, ids chownIds) string {
 
 	if ids.mayChown {
 		src += fmt.Sprintf(`    // An owner-only change: the gid is -1 and must be left alone.
-    match (chown_at(%[1]q, %[2]d, -1, true)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filemode.set_owner(%[1]q, %[2]d, -1, true)) { Ok(_) => {}, Err(_) => { return 10; } }
 `, p("owned"), ids.altUid)
 	} else {
 		src += fmt.Sprintf(`    // This process may not change an owner, so what the probe can show
     // is the refusal — and that the entry was left as it was.
-    match (chown_at(%[1]q, %[2]d, -1, true)) { Ok(_) => { return 10; }, Err(_) => {} }
+    match (filemode.set_owner(%[1]q, %[2]d, -1, true)) { Ok(_) => { return 10; }, Err(_) => {} }
 `, p("owned"), 65534)
 	}
 	src += `    return 0;
@@ -229,8 +230,9 @@ func TestWASMChownAtRefused(t *testing.T) {
 	dir := t.TempDir()
 	bin := buildFernCLI(t)
 	srcPath := filepath.Join(dir, "ch.fern")
-	src := `function main(): i32 {
-    match (chown_at("f", 0, 0, true)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
+	src := `import "std/filemode";
+function main(): i32 {
+    match (filemode.set_owner("f", 0, 0, true)) { Ok(_) => { return 0; }, Err(_) => { return 1; } }
 }
 `
 	if err := os.WriteFile(srcPath, []byte(src), 0o644); err != nil {
@@ -242,7 +244,7 @@ func TestWASMChownAtRefused(t *testing.T) {
 	if err := emit.Run(); err == nil {
 		t.Fatalf("expected a refusal for chown_at on wasm32-wasi, got success")
 	}
-	for _, want := range []string{"E066", "chown_at", srcPath} {
+	for _, want := range []string{"E066", "required by `chown_at` (reached via \"set_owner\" from module \"filemode\")"} {
 		if !bytes.Contains(eb.Bytes(), []byte(want)) {
 			t.Errorf("refusal missing %q:\n%s", want, eb.String())
 		}

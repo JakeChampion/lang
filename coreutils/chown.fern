@@ -1,4 +1,5 @@
 import "std/array";
+import "std/filemode";
 import "./lib/filetype";
 import "./lib/gnu";
 import "./lib/owner";
@@ -433,7 +434,7 @@ function ent_chown(e: Ent, uid: i32, gid: i32, follow: boolean): Result[void, Io
       return d.chown(e.name, uid, gid, follow);
     },
     None => {
-      return chown_at(e.path, uid, gid, follow);
+      return filemode.set_owner(e.path, uid, gid, follow);
     }
   }
 }

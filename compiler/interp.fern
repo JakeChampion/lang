@@ -27,6 +27,7 @@ import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
+import "std/filemode";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -4973,10 +4974,10 @@ function call_host_fsmode(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   return match (name) {
     "write_file_exec" => void_result_value(write_file_exec(path, arg_str(args, 1))),
-    "access" => void_result_value(access(path, arg_i32(args, 1))),
-    "umask" => v_int(umask(arg_i32(args, 0))),
-    "chmod" => void_result_value(chmod(path, arg_i32(args, 1))),
-    "chmod_at" => void_result_value(chmod_at(path, arg_i32(args, 1), arg_bool(args, 2))),
+    "access" => void_result_value(filemode.check_access(path, arg_i32(args, 1))),
+    "umask" => v_int(filemode.set_mask(arg_i32(args, 0))),
+    "chmod" => void_result_value(filemode.set(path, arg_i32(args, 1))),
+    "chmod_at" => void_result_value(filemode.set_at(path, arg_i32(args, 1), arg_bool(args, 2))),
     _ => v_err("undefined function: " + name),
   };
 }
@@ -5105,7 +5106,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return void_result_value(rename_exchange(path, arg_str(args, 1)));
   }
   if (name == "chown_at") {
-    return void_result_value(chown_at(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
+    return void_result_value(filemode.set_owner(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
   }
   if (name == "statfs") {
     return fs_stat_result_value(statfs(path));

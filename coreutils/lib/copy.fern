@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "std/errno";
+import "std/filemode";
 import "core/cmp";
 import "./gnu";
 import "./canon";
@@ -284,8 +285,7 @@ function create_mode(cfg: Cfg, src: Info): i32 {
 }
 
 function current_umask(): i32 {
-  let m = umask(0);
-  umask(m);
+  let m = filemode.mask();
   return m;
 }
 
@@ -712,7 +712,7 @@ function existing_mode(cfg: Cfg, src: Info): i32 {
 function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32): State {
   let st = s;
   if (cfg.attrs.ownership) {
-    match (chown_at(dest, src.uid as i32, src.gid as i32, false)) {
+    match (filemode.set_owner(dest, src.uid as i32, src.gid as i32, false)) {
       Ok(_) => {},
       Err(e) => {
         st = fail(st, "failed to preserve ownership for " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));
@@ -720,7 +720,7 @@ function apply_attrs(cfg: Cfg, s: State, src: Info, dest: string, want_mode: i32
     }
   }
   if (want_mode >= 0) {
-    match (chmod(dest, want_mode)) {
+    match (filemode.set(dest, want_mode)) {
       Ok(_) => {},
       Err(e2) => {
         st = fail(st, "cannot change permissions of " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2));
@@ -959,7 +959,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
         }
       }
       if (cfg.attrs.ownership) {
-        match (chown_at(dest, src.uid as i32, src.gid as i32, true)) {
+        match (filemode.set_owner(dest, src.uid as i32, src.gid as i32, true)) {
           Ok(_) => {},
           Err(_) => {}
         }

@@ -3,6 +3,7 @@ import "std/i32";
 import "std/i64";
 import "std/rand" as rand;
 import "std/errno";
+import "std/filemode";
 import "./lib/gnu";
 
 function opt_force(): i32 {
@@ -664,7 +665,7 @@ function open_for_shred(path: string, s: Settings): Result[Writer, IoError] {
           return first;
         }
       }
-      match (chmod(path, 128)) {
+      match (filemode.set(path, 128)) {
         Err(ce) => {
           return Err(ce);
         },

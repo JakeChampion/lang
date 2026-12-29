@@ -16,7 +16,7 @@ An *image* is a rectangle of samples that the content paints in the unit square 
 
 A *shading* gives a colour to each point of the page. The operator `sh` paints a shading. A *pattern* is the colour of a fill, of a stroke or of text. It has a shading, or it has *tiles*: one small picture that repeats across and down.
 
-This module paints paths, text, images, shadings and patterns. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It does not paint the text of each other font. It does not paint a shading that is a mesh: #21520 has that part.
+This module paints paths, text, images, shadings and patterns. It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program. It also paints the text of a Type 3 font, whose glyphs are content streams. It does not paint the text of each other font. It does not paint a shading that is a mesh: #21520 has that part.
 
 ## Contracts
 
@@ -47,12 +47,18 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
-- The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. Text of each other font paints nothing, and the widths of that font still move the text after it. The hints of a font program have no effect.
+- The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. Text of each other font paints nothing, and the widths of that font still move the text after it. The hints of a font program have no effect.
 - A simple font with TrueType outlines and the `Nonsymbolic` flag finds a glyph from the character of a code. So does one with the encoding `WinAnsiEncoding` or `MacRomanEncoding`. It uses the Unicode map of its program, or the Macintosh map of a program with no Unicode map. The module does not find a glyph from its name in the `post` table.
 - Each other simple font with TrueType outlines finds a glyph from the code. It uses the symbol map of its program first, then the Macintosh map, then the Unicode map. A program with no map has the code as the number of the glyph.
 - A simple font with CFF outlines finds a glyph from the name that its `Differences` array gives to a code. So does a simple font with a Type 1 program. A name with no glyph has the glyph of a name with the same code point. A code with no name has the glyph of its character when the font names a base encoding: `WinAnsiEncoding`, `MacRomanEncoding` or `StandardEncoding`. In each other font, such a code has the glyph that the encoding of the program gives to it.
 - A composite font paints text only when its encoding is `Identity-H` or `Identity-V`. The glyph of a code is the entry of the code in the `CIDToGIDMap` stream. A font with no such stream has the code as the number of the glyph. A CID-keyed CFF program has the character identifier of each glyph, and the module does not read a `CIDToGIDMap` stream for it. A composite font with a `FontFile` stream paints nothing.
 - A code with no glyph paints nothing, and the glyph 0 paints nothing.
+- A glyph of a Type 3 font has the name that the encoding of the font gives to its code. The `CharProcs` entry of that name is the content stream of the glyph: its *procedure*. The `FontMatrix` takes the units of a glyph to the units of the text. A font with no `FontMatrix` of six numbers has 1000 units of a glyph in one unit of the text.
+- A procedure that starts with `d1` has the colour of the text, and its colour operators do nothing. Such a procedure also does not paint an image that is not a stencil. A procedure that starts with `d0` has its own colours. In each procedure, a stroke starts with the colour of a fill. The module does not read the numbers of `d0` and `d1`: the `Widths` array of the font gives the width of a glyph.
+- The module keeps an *outline* of a procedure that has one paint after `d1`: a fill with the non-zero rule, or an inline stencil of 16384 samples at most. Such a procedure can also have `q`, `Q`, `cm` and `n`, and it has no clip. The glyph then paints as a glyph of a font program does, and the module stamps it. Each run of the samples of a stencil is a rectangle of the outline.
+- The module paints each other procedure from its content, each time that the text shows the glyph. The content has the resources of the font. A font with no resources has those of the content that shows the text.
+- Each text render mode other than 3 paints the glyphs of a Type 3 font as their procedures give them. Such text does not change the clip at `ET`.
+- Glyph procedures, patterns of tiles and forms are 16 deep at most together. Text of a Type 3 font in a glyph of that font paints nothing, and its widths still move the text.
 - A vertical font has the usual metrics only. Each glyph moves the text down by the font size. The origin of a glyph is at the middle of its width, and 0.88 of the font size above its baseline.
 - The text render modes 0, 1 and 2 fill the glyphs, stroke them, or do the two. The mode 3 paints nothing. The modes from 4 do the same, and `ET` then adds the glyphs of the text object to the clip. A text object with no such glyph does not change the clip.
 - The module *stamps* upright text that a fill paints with no alpha, when the em of the font is 64 pixels at most. It paints each glyph from a mask that it keeps. The origin of such a glyph goes to the nearest 1/8 of a pixel across and the nearest 1/4 of a pixel down.
@@ -78,6 +84,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
 - The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
+- The read of a glyph procedure uses the cost of its stream and the bytes of its content. It also uses 16 for each operator of a path, and the cost of an inline image with 1 more for each sample. A glyph that the module paints from its content uses that cost each time, with the cost of its paints.
 - Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. A glyph that the module stamps uses 1, and 1 more for each 16 pixels of its mask. It uses 16 for each verb of its outline only when the module makes its mask. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
@@ -155,6 +162,8 @@ import "std/vector";
 <<shadings>>
 
 <<tiles>>
+
+<<glyph procedures>>
 
 <<content>>
 
@@ -866,11 +875,30 @@ A code of a composite font is a character identifier. The `CIDToGIDMap` stream o
 
 ```fern
 <<fonts>>=
-// The font program of a font: no program, a program that `std/truetype`
-// reads, or a Type 1 program.
-enum Program { Absent, Tables(truetype.Font), Type1(type1.Font) }
+// The glyphs of a Type 3 font.
+struct Procedures {
+  // The object number of the content stream of each glyph. The glyph 0
+  // has no stream.
+  procs: i32[],
+  // What the module knows of each glyph: `UNREAD`, `OUTLINE` or `CONTENT`.
+  kinds: i32[],
+  // The outline of each glyph of the kind `OUTLINE`, in the units of the
+  // text.
+  outlines: vector.Path[],
+  // The count of the glyphs of the kind `CONTENT`.
+  contents: i32,
+  // The matrix from the units of a glyph to the units of the text.
+  matrix: vector.Matrix,
+  // The resources of the font, or an object that is not a dictionary.
+  resources: pdf.Object,
+}
 
-// The count of the units of `p` in one em, or 0 for no program.
+// The font program of a font: no program, a program that `std/truetype`
+// reads, a Type 1 program, or the glyph procedures of a Type 3 font.
+enum Program { Absent, Tables(truetype.Font), Type1(type1.Font), Drawn(Procedures) }
+
+// The count of the units of `p` in one em, or 0 for no program. The
+// outlines of a Type 3 font are in the units of the text.
 function (p: Program) units(): i32 {
   match (p) {
     Tables(f) => {
@@ -878,6 +906,9 @@ function (p: Program) units(): i32 {
     },
     Type1(f) => {
       return f.units_per_em;
+    },
+    Drawn(_) => {
+      return 1;
     },
     Absent => {
       return 0;
@@ -893,6 +924,9 @@ function (p: Program) path(g: i32): vector.Path {
     },
     Type1(f) => {
       return f.path(g);
+    },
+    Drawn(f) => {
+      return if (g < f.outlines.len()) { f.outlines[g] } else { vector.path() };
     },
     Absent => {
       return vector.path();
@@ -1168,6 +1202,34 @@ function composite_face(d: read.Document, dict: pdf.Object, own f: font.Font, bu
   return (Face { font: f, program: program, glyphs: [], map: map }, budget - first - second - third - fourth);
 }
 
+// The Type 3 font `f` of the dictionary `dict`, and `budget` less the cost
+// of the read. A glyph has the name of its entry in the `CharProcs`
+// dictionary. A font with no `FontMatrix` of six numbers has 1000 units
+// of a glyph in one unit of the text.
+function drawn_face(d: read.Document, dict: pdf.Object, own f: font.Font, budget: i64): (Face, i64) {
+  let (procs, first) = d.get_with_cost(dict, "CharProcs");
+  let (matrix, second) = d.get_with_cost(dict, "FontMatrix");
+  let (six, third) = numbers_of(d, matrix);
+  let (resources, fourth) = d.get_with_cost(dict, "Resources");
+  let left = budget - first - second - third - fourth;
+  let pdf.Dict(entries) = procs else {
+    return (no_program(f), left);
+  };
+  let names = [""];
+  let numbers = [-1];
+  let outlines = [vector.path()];
+  for e in entries {
+    if let pdf.Ref(number) = e.value {
+      names = names.append(e.key);
+      numbers = numbers.append(number);
+      outlines = outlines.append(vector.path());
+    }
+  }
+  let glyphs = named_glyphs(names, [], f);
+  let program = Drawn(Procedures { procs: numbers, kinds: __alloc_i32(numbers.len()), outlines: outlines, contents: 0, matrix: if (six.len() == 6) { matrix_of(six) } else { vector.scaling(0.001, 0.001) }, resources: resources });
+  return (Face { font: f, program: program, glyphs: glyphs, map: [] }, left - GLYPHS - entries.len() as i64);
+}
+
 // The font of the dictionary `dict`, and `budget` less the cost of the
 // read. A font that the budget does not have has no program.
 function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
@@ -1177,6 +1239,9 @@ function face_of(d: read.Document, dict: pdf.Object, budget: i64): (Face, i64) {
   }
   if (f.composite) {
     return composite_face(d, dict, f, left);
+  }
+  if (read.name_of(read.get(dict, "Subtype")) == "Type3") {
+    return drawn_face(d, dict, f, left);
   }
   let (descriptor, first) = d.get_with_cost(dict, "FontDescriptor");
   let (program, second) = program_of(d, descriptor);
@@ -1809,8 +1874,16 @@ function (r: Run) ink_of(c: Face, t: Style): (Ink, Strike, i32) {
 
 // `r` after it shows `items`: each string, and each number that moves
 // the text back by a part of 1000 of the font size.
-function (own r: Run) lettered(items: [pdf.Object]): Run {
+function (own r: Run) lettered(d: read.Document, items: [pdf.Object]): Run {
   let t = r.g.style;
+  if let Drawn(_) = r.known.faces[t.face].program {
+    return r.drawn_text(d, items);
+  }
+  return r.styled(items, t);
+}
+
+// `r` after it shows `items` with the text state `t`.
+function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
   let c = r.known.faces[t.face];
   let (ink, fresh, found) = r.ink_of(c, t);
   let pixels: u8[] = [];
@@ -1842,7 +1915,7 @@ function (own r: Run) lettered(items: [pdf.Object]): Run {
 }
 
 // `r` after an operator that shows text.
-function (own r: Run) written(op: read.Operation): Run {
+function (own r: Run) written(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
   if (name == "\"") {
     let style = r.g.style.with_number("Tw", operand(op, 0)).with_number("Tc", operand(op, 1));
@@ -1854,9 +1927,9 @@ function (own r: Run) written(op: read.Operation): Run {
   }
   let last = op.operands[op.operands.len() - 1];
   if let pdf.List(items) = last {
-    return r.lettered(items);
+    return r.lettered(d, items);
   }
-  return r.lettered([last]);
+  return r.lettered(d, [last]);
 }
 
 // `r` at the end of a text object. The glyphs of the clip modes go into
@@ -1885,7 +1958,7 @@ function is_text(name: string): boolean {
 function (own r: Run) typed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
   if (SHOWS.contains(name)) {
-    return r.written(op);
+    return r.written(d, op);
   }
   if (MOVES.contains(name)) {
     return r.placed(op);
@@ -4044,6 +4117,329 @@ function (own r: Run) with_pattern(m: vector.Mask, p: Pattern, alpha: i32): Run 
       return r.tiled(m, t, alpha);
     }
   }
+}
+```
+
+### Glyph procedures
+
+A glyph of a Type 3 font is a content stream: a *glyph procedure*. A procedure that starts with `d1` gives only a shape, and the text gives the colour. A procedure that starts with `d0` has its own colours.
+
+Most procedures give a shape with one fill of a path, or with one stencil. The module reads such a procedure one time and keeps the shape as an outline. The glyph then paints as a glyph of each other font does, and it has masks. The outline of a stencil has a rectangle for each run of its samples that paint.
+
+The module paints each other procedure from its content each time the text shows the glyph.
+
+```fern
+<<glyph procedures>>=
+// What the module knows of a glyph of a Type 3 font: nothing, an outline,
+// or that it paints the glyph from its content.
+const UNREAD: i32 = 0;
+
+const OUTLINE: i32 = 1;
+
+const CONTENT: i32 = 2;
+
+// The most samples of a stencil that becomes an outline.
+const STENCIL: i32 = 16384;
+
+// A glyph procedure while the module reads it as an outline. `path` has
+// the shape in the units of the glyph. `m` takes the units of the content
+// to the units of the glyph, and `saved` has the matrices that `q` saved.
+// `paints` is the count of the paints. `plain` is false after an operator
+// that an outline cannot have.
+struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector.Matrix[], paints: i32, plain: boolean, cost: i64 }
+
+// `cell` with a rectangle for each run of the samples that paint in the
+// row `y` of the stencil `s`.
+function row_runs(own cell: vector.Path, s: Samples, y: i32): vector.Path {
+  let start = -1;
+  for x in 0..s.width + 1 {
+    let on = x < s.width && s.alpha[y * s.width + x] != 0u8;
+    if (on && start < 0) {
+      start = x;
+    }
+    if (!on && start >= 0) {
+      cell = cell.rect(start as f64, y as f64, (x - start) as f64, 1.0);
+      start = -1;
+    }
+  }
+  return cell;
+}
+
+// `path` with the samples of the stencil `s` that paint. `m` takes the
+// unit square of the image to the units of the glyph.
+function stencil_path(own path: vector.Path, s: Samples, m: vector.Matrix): vector.Path {
+  let cell = vector.path();
+  for y in 0..s.height {
+    cell = row_runs(cell, s, y);
+  }
+  let unit = vector.Matrix { a: 1.0 / (s.width as f64), b: 0.0, c: 0.0, d: -1.0 / (s.height as f64), e: 0.0, f: 1.0 };
+  return path.with_path(cell, unit.then(m));
+}
+
+// `s` after the inline image of `op`. Only a small stencil is a part of
+// an outline. An image that the module does not read has no samples.
+function (own s: Sketch) with_stencil(d: read.Document, op: read.Operation, budget: i64): Sketch {
+  let Sketch { path, trace, m, saved, paints, plain, cost } = s;
+  let pdf.Text(bytes) = op.operands[1] else {
+    return Sketch { path: path, trace: trace, m: m, saved: saved, paints: paints, plain: false, cost: cost };
+  };
+  let (image, more) = inline_of(d, op.operands[0], bytes, pdf.Null, budget - cost);
+  let is_small = image.parts == 0 && image.alpha.len() <= STENCIL;
+  let next = if (is_small) { stencil_path(path, image, m) } else { path };
+  return Sketch { path: next, trace: trace, m: m, saved: saved, paints: paints + 1, plain: plain && is_small, cost: cost + more + image.alpha.len() as i64 };
+}
+
+// `s` after an operator that ends a path. Only a fill with the non-zero
+// rule is a part of an outline.
+function (own s: Sketch) ended(name: string): Sketch {
+  let Sketch { path, trace, m, saved, paints, plain, cost } = s;
+  let is_fill = name == "f" || name == "F";
+  let is_plain = plain && (is_fill || name == "n");
+  let next = if (is_fill) { path.with_path(trace.path, m) } else { path };
+  return Sketch { path: next, trace: no_trace(), m: m, saved: saved, paints: if (is_fill) { paints + 1 } else { paints }, plain: is_plain, cost: cost };
+}
+
+// `s` after `q`, `Q` or `cm`. An outline cannot have a `Q` with no `q`,
+// and it cannot have a `cm` in a path.
+function (own s: Sketch) moved(op: read.Operation): Sketch {
+  let Sketch { path, trace, m, saved, paints, plain, cost } = s;
+  if (op.operator == "q") {
+    return Sketch { path: path, trace: trace, m: m, saved: saved.append(m), paints: paints, plain: plain, cost: cost };
+  }
+  if (op.operator == "cm") {
+    let (six, _) = numbers(op);
+    return Sketch { path: path, trace: trace, m: matrix_of(six).then(m), saved: saved, paints: paints, plain: plain && trace.path.verbs.len() == 0, cost: cost };
+  }
+  let n = saved.len();
+  if (n == 0) {
+    return Sketch { path: path, trace: trace, m: m, saved: saved, paints: paints, plain: false, cost: cost };
+  }
+  let before: vector.Matrix[] = [];
+  return Sketch { path: path, trace: trace, m: saved[n - 1], saved: before.concat(saved[0:n - 1]), paints: paints, plain: plain, cost: cost };
+}
+
+// `s` after the operation `op` of a glyph procedure. The colour operators
+// do nothing in a procedure that starts with `d1`.
+function (own s: Sketch) sketched(d: read.Document, op: read.Operation, budget: i64): Sketch {
+  let name = op.operator;
+  if (makes_path(name)) {
+    let Sketch { path, trace, m, saved, paints, plain, cost } = s;
+    return Sketch { path: path, trace: trace.traced(op), m: m, saved: saved, paints: paints, plain: plain, cost: cost + EDGE };
+  }
+  if (ends_path(name)) {
+    return s.ended(name);
+  }
+  if (name == "q" || name == "Q" || name == "cm") {
+    return s.moved(op);
+  }
+  if (name == "BI") {
+    return s.with_stencil(d, op, budget);
+  }
+  if (name == "d1" || sets_color(name)) {
+    return s;
+  }
+  return Sketch { ...s, plain: false };
+}
+
+// The outline of the glyph procedure with the content `content`, in the
+// units of the glyph, and the cost of the read. The result is `None` for
+// a procedure that is not one fill or one stencil after `d1`. It is also
+// `None` when the cost is more than `budget`.
+function outline_of(d: read.Document, content: [u8], budget: i64): (Option[vector.Path], i64) {
+  let s = Sketch { path: vector.path(), trace: no_trace(), m: vector.identity(), saved: [], paints: 0, plain: true, cost: content.len() as i64 };
+  let at = 0;
+  let is_first = true;
+  while (s.plain && s.cost <= budget) {
+    let Some(before) = read.operation_at(content, at) else {
+      break;
+    };
+    at = before.next;
+    let op = trimmed(before);
+    if (is_first && op.operator != "d1") {
+      return (None, s.cost);
+    }
+    is_first = false;
+    if (op.operands.len() >= needs(op.operator)) {
+      s = s.sketched(d, op, budget);
+    }
+  }
+  if (s.plain && s.paints <= 1 && s.cost <= budget) {
+    return (Some(s.path), s.cost);
+  }
+  return (None, s.cost);
+}
+
+// The kind and the outline of the glyph procedure `number`, and the cost
+// of the read. `matrix` takes the units of the glyph to the units of the
+// text.
+function glyph_shape(d: read.Document, number: i32, matrix: vector.Matrix, budget: i64): (i32, vector.Path, i64) {
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  let Ok(data) = stream else {
+    return (CONTENT, vector.path(), cost);
+  };
+  if (data.codec != "") {
+    return (CONTENT, vector.path(), cost);
+  }
+  let (found, more) = outline_of(d, data.bytes, budget - cost);
+  if let Some(path) = found {
+    return (OUTLINE, path.transformed(matrix), cost + more);
+  }
+  return (CONTENT, vector.path(), cost + more);
+}
+
+// The glyphs of the kind `UNREAD` that `items` show in the font `c`,
+// which has the glyphs `p`.
+function unread(c: Face, p: Procedures, items: [pdf.Object]): i32[] {
+  let out: i32[] = [];
+  for item in items {
+    if let pdf.Text(b) = item {
+      for code in b {
+        let g = c.glyph(code as i64);
+        if (g > 0 && p.kinds[g] == UNREAD && !out.contains(g)) {
+          out = out.append(g);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// `r` after it reads the glyphs that `items` show in the Type 3 font at
+// `face`. A glyph stays `UNREAD` when the budget does not have its read.
+function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Object]): Run {
+  let c = r.known.faces[face];
+  let Drawn(p) = c.program else {
+    return r;
+  };
+  let missing = unread(c, p, items);
+  if (missing.len() == 0) {
+    return r;
+  }
+  let Procedures { procs, kinds, outlines, contents, matrix, resources } = p;
+  let budget = r.budget;
+  for g in missing {
+    if (budget < 0i64) {
+      break;
+    }
+    let (kind, path, cost) = glyph_shape(d, procs[g], matrix, budget);
+    budget -= cost;
+    if (budget >= 0i64) {
+      kinds = kinds.with(g, kind);
+      outlines = outlines.with(g, path);
+      contents = if (kind == CONTENT) { contents + 1 } else { contents };
+    }
+  }
+  let program = Drawn(Procedures { procs: procs, kinds: kinds, outlines: outlines, contents: contents, matrix: matrix, resources: resources });
+  let faces = r.known.faces.with(face, Face { ...c, program: program });
+  return Run { ...r, budget: budget, known: Fonts { ...r.known, faces: faces } };
+}
+
+// Whether one of the forms `forms` is a glyph procedure of `procs`.
+function shows_itself(forms: [i32], procs: [i32]): boolean {
+  for inside in forms {
+    for number in procs {
+      if (number == inside) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// `r` after the content of the glyph procedure `number`. `m` takes the
+// units of the glyph to pixels, and `scope` has the resources of the
+// font. A stroke of the glyph starts with the
+// colour of a fill. A procedure that starts with `d1` has the colour of
+// the text: its colour operators do nothing. The procedure cannot change
+// the text matrix of the content that shows it.
+function (own r: Run) glyphed(d: read.Document, number: i32, m: vector.Matrix, scope: Scope): Run {
+  if (r.forms.len() >= FORMS) {
+    return r;
+  }
+  let (stream, cost) = d.stream_with_cost(number, d.limit);
+  let spent = Run { ...r, budget: r.budget - cost };
+  let Ok(data) = stream else {
+    return spent;
+  };
+  if (data.codec != "") {
+    return spent;
+  }
+  let (g, trace, outer, depth, floor) = (spent.g, spent.trace, spent.scope, spent.depth, spent.floor);
+  let (text, line, letters) = (spent.text, spent.line, spent.letters);
+  let fixed = g.fixed;
+  if let Some(op) = read.operation_at(data.bytes, 0) {
+    fixed = fixed || op.operator == "d1";
+  }
+  let forms = spent.forms.append(number);
+  let inside = Graphics { ...g, matrix: m, fixed: fixed, stroke: g.fill, stroke_space: g.fill_space, stroke_pattern: g.fill_pattern, stroke_alpha: g.fill_alpha };
+  let start = Run { ...spent, g: inside, floor: depth, trace: no_trace(), scope: Scope { ...scope, base: m }, forms: forms };
+  let done = interpreted(d, start, data.bytes);
+  let before: i32[] = [];
+  return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]), text: text, line: line, letters: letters };
+}
+
+// `r` after the code `code` of the font `c`, whose glyph is of the kind
+// `CONTENT`. The glyph uses 1 of the budget, and the cost of its content.
+function (own r: Run) content_glyph(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, code: i32): Run {
+  if (t.mode != 3 && r.budget >= 0i64) {
+    let m = p.matrix.then(shape_of(c, t, 1, 0.0)).then(r.text).then(r.g.matrix);
+    r = r.glyphed(d, p.procs[c.glyph(code as i64)], m, scope);
+  }
+  let word = if (code == 32) { t.word } else { 0.0 };
+  return Run { ...r, text: advance_of(c, t, c.font.width(code), word).then(r.text), budget: r.budget - 1i64 };
+}
+
+// The string of the bytes of `b` from `from` to `to`.
+function part_of(b: [u8], from: i32, to: i32): pdf.Object {
+  let out: u8[] = [];
+  return pdf.Text(out.concat(b[from:to]));
+}
+
+// `r` after the string `b` in the font `c`, which has glyphs of the kind
+// `CONTENT`.
+function (own r: Run) mixed(d: read.Document, c: Face, p: Procedures, scope: Scope, t: Style, b: [u8]): Run {
+  let from = 0;
+  for k in 0..b.len() {
+    let g = c.glyph(b[k] as i64);
+    if (g > 0 && p.kinds[g] == CONTENT) {
+      r = r.styled([part_of(b, from, k)], t);
+      r = r.content_glyph(d, c, p, scope, t, b[k] as i32);
+      from = k + 1;
+    }
+  }
+  return r.styled([part_of(b, from, b.len())], t);
+}
+
+// `r` after it shows `items` in a Type 3 font. Each text render mode
+// other than 3 paints the glyphs as their procedures give them. Text in
+// a glyph of its own font paints nothing. A font with no resources has
+// those of the content.
+function (own r: Run) drawn_text(d: read.Document, items: [pdf.Object]): Run {
+  let face = r.g.style.face;
+  r = r.with_shapes(d, face, items);
+  let c = r.known.faces[face];
+  let Drawn(p) = c.program else {
+    return r;
+  };
+  let is_hidden = r.g.style.mode == 3 || shows_itself(r.forms, p.procs);
+  let t = Style { ...r.g.style, mode: if (is_hidden) { 3 } else { 0 } };
+  if (p.contents == 0) {
+    return r.styled(items, t);
+  }
+  let resources = r.scope.resources;
+  if let pdf.Dict(_) = p.resources {
+    resources = p.resources;
+  }
+  let (scope, cost) = scope_of(d, resources, vector.identity());
+  r = Run { ...r, budget: r.budget - cost };
+  for item in items {
+    if let pdf.Text(b) = item {
+      r = r.mixed(d, c, p, scope, t, b);
+    } else {
+      r = r.styled([item], t);
+    }
+  }
+  return r;
 }
 ```
 

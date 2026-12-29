@@ -271,8 +271,9 @@ func TestEnforceWasmInexpressibleBuiltins(t *testing.T) {
     }
     return 0;
 }`},
-		{"access", "fsmode", `function main(): i32 {
-    let r = access("/tmp/x", 4);
+		{"access", "fsmode", `import "std/filemode";
+function main(): i32 {
+    let r = filemode.check_access("/tmp/x", 4);
     return 0;
 }`},
 		{"geteuid", "userid", `import "std/identity";

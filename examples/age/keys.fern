@@ -2,6 +2,7 @@
 // the messages of age 1.3.2 for each malformed one.
 import "std/crypto/hpke";
 import "std/crypto/x25519";
+import "std/filemode";
 import "./bech32";
 import "./plugin";
 import "./ssh";
@@ -372,9 +373,8 @@ pub function create(path: string): Result[Writer, string] {
       return Err(f"failed to open output file {q(path)}: open {path}: {text.errno_text(e)}");
     },
   };
-  let mask = umask(63);
-  umask(mask);
-  if let Err(e) = chmod(path, 384 & ~mask) {
+  let mask = filemode.mask();
+  if let Err(e) = filemode.set(path, 384 & ~mask) {
     w.close();
     return Err(f"failed to open output file {q(path)}: chmod {path}: {text.errno_text(e)}");
   }

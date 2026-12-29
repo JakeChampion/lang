@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/errno";
+import "std/filemode";
 import "std/workdir";
 
 pub function existing(): i32 {
@@ -142,7 +143,7 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
     let ok = mode == missing();
     if (!ok) {
       if (suffix_needs_dir(rest)) {
-        match (access(rname + dir_suffix(), 0)) {
+        match (filemode.check_access(rname + dir_suffix(), 0)) {
           Ok(_) => {
             ok = true;
           },
@@ -155,7 +156,7 @@ pub function canonicalize_with_link_limit(name: string, mode: i32, logical: bool
       } else if (rest.len() > 0) {
         ok = true;
       } else {
-        match (access(rname, 0)) {
+        match (filemode.check_access(rname, 0)) {
           Ok(_) => {
             ok = true;
           },
