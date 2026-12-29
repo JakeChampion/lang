@@ -18,8 +18,8 @@ struct Rel { lo: i32, hi: i32, strict: boolean, nonnegative: boolean }
 // not negative. `under[v]` is the parameter whose length each caller gives
 // the parameter v a value below, or -1.
 // `lens[v]` is the fewest elements that each caller gives the parameter v,
-// or -1. `roots[v]` is the value whose length v has.
-struct Graph { defs: ssa.SInst[], roots: i32[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][], dom: ssadeps.Dom }
+// or -1.
+struct Graph { defs: ssa.SInst[], values: typeinfo.Type[], shadows: string[], home: i32[], i32s: boolean[], i64s: boolean[], unsigned_max: i64[], sure: boolean[], under: i32[], lens: i32[], elem_max: i64[], known: Known, widens: i32[], rels: Rel[], first: i32[], count: i32[], up: i32[], above: i32[], preds: i32[][], dom: ssadeps.Dom }
 
 pub struct SignTested { func: ssasem.Func, changed: boolean }
 
@@ -103,7 +103,7 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       let proof = proof_of(g, b, ins);
-      if (proof == Unproven && checked_write(ins) && accessed_before(g, seen, b, k, ins)) {
+      if (proof == Unproven && checked_write(f.values, ins) && accessed_before(g, seen, b, k, ins)) {
         proof = Unchecked;
       }
       if (proof == Unchecked) {
@@ -220,7 +220,7 @@ pub function sign_tested_reads_with(f: ssasem.Func, facts: ParamFacts): SignTest
     let insts: ssa.SInst[] = [];
     let marked = false;
     for ins in blk.insts {
-      if (checked_index(ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], ins.args[0], [], depth())) {
+      if (checked_index(f.values, ins) && g.i32s[ins.args[1]] && !is_const(g, ins.args[1]) && below(g, b, ins.args[1], ins.args[0], [], depth())) {
         insts = insts.append(ssa.SInst { ...ins, imm: ssasem.below_proven() });
         marked = true;
       } else {
@@ -252,7 +252,7 @@ function accesses(f: ssasem.Func, g: Graph): Seen {
     let insts = f.graph.blocks[b].insts;
     for k in 0..insts.len() {
       let ins = insts[k];
-      if (element_access(ins)) {
+      if (element_access(f.values, ins)) {
         let idx = s.keys[ins.args[1]];
         s = Seen { ...s, arr: s.arr.append(array_root(g, ins.args[0])), block: s.block.append(b), pos: s.pos.append(k), next: s.next.append(s.head[idx]), head: s.head.with(idx, s.arr.len()) };
       }
@@ -315,8 +315,8 @@ function key_into(g: Graph, own k: Keys, v: i32, depth: i32): Keys {
   return Keys { ...k, key: k.key.with(v, v), kids: k.kids.with(row, k.kids[row].append(v)) };
 }
 
-function element_access(ins: ssa.SInst): boolean {
-  let read = index_read(ins) && (ins.imm == 0 || ins.imm == 1);
+function element_access(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  let read = index_read(values, ins) && (ins.imm == 0 || ins.imm == 1);
   return read || ins.kind_tag == ssasem.with() && ins.args.len() == 3 && (ins.imm == 0 || ins.imm == 1);
 }
 
@@ -352,17 +352,18 @@ enum Proof { Unproven, Unchecked, Dropped, LaneSpan }
 
 // A checked access the facts prove becomes unchecked, and a proven group check goes.
 function proof_of(g: Graph, b: i32, ins: ssa.SInst): Proof {
-  if (byte_lane_read(ins) || byte_lane_write(ins)) {
+  if (checked_lanes(g.values, ins)) {
+    let span = ssasem.span_of(g.values, ins);
     let high = small_max(g, ins.args[1]);
-    if (high >= 0 && high <= 2147483631 && small_length(g, b, ins.args[0], high + 16)) {
+    if (high >= 0 && high <= 2147483647 - span && small_length(g, b, ins.args[0], high + span)) {
       return LaneSpan;
     }
-    if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0])) {
+    if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0], span)) {
       return LaneSpan;
     }
     return Unproven;
   }
-  if ((checked_index(ins) || checked_write(ins)) && g.i32s[ins.args[1]] && proven(g, b, ins.args[1], ins.args[0])) {
+  if ((checked_index(g.values, ins) || checked_write(g.values, ins)) && g.i32s[ins.args[1]] && proven(g, b, ins.args[1], ins.args[0])) {
     return Unchecked;
   }
   if (group_check(ins) && group_proven(g, b, ins.args[1], ins.args[0])) {
@@ -371,23 +372,21 @@ function proof_of(g: Graph, b: i32, ins: ssa.SInst): Proof {
   return Unproven;
 }
 
-function index_read(ins: ssa.SInst): boolean {
-  return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 && ins.str != "lane_bytes";
+function index_read(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return (ins.kind_tag == ssasem.array_get() || ins.kind_tag == ssasem.str_index()) && ins.args.len() == 2 && ssasem.span_of(values, ins) == 1;
 }
 
-function byte_lane_read(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.str == "lane_bytes" && ins.imm != ssasem.lane_span_proven();
+// A read or a write of a lane value that checks its elements.
+function checked_lanes(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  let access = ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 && ins.imm != ssasem.check_only() || ins.kind_tag == ssasem.with() && ins.args.len() == 3;
+  return access && ins.imm != ssasem.lane_span_proven() && ssasem.span_of(values, ins) > 1;
 }
 
-function byte_lane_write(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.str == "lane_bytes" && ins.imm != ssasem.lane_span_proven();
-}
-
-// The 16 bytes from `idx` are in `base` when a dominating fact bounds the
-// value that `idx` adds a constant to by the length minus more than that
-// constant and 15. A value `x - y` with `x` and `y` not negative has the
+// The `span` elements from `idx` are in `base` when a dominating fact bounds
+// the value that `idx` adds a constant to by the length minus the constant
+// and `span`. A value `x - y` with `x` and `y` not negative has the
 // bound of x.
-function lane_fits(g: Graph, b: i32, idx: i32, base: i32): boolean {
+function lane_fits(g: Graph, b: i32, idx: i32, base: i32, span: i32): boolean {
   if (b < 0) {
     return false;
   }
@@ -401,7 +400,7 @@ function lane_fits(g: Graph, b: i32, idx: i32, base: i32): boolean {
   while (c >= 0) {
     for i in g.first[c]..g.first[c] + g.count[c] {
       let r = g.rels[i];
-      if ((same(g, r.lo, o.root) || same(g, r.lo, root)) && length_minus(g, r.hi, base) - (if (r.strict) { 0 } else { 1 }) >= o.add + 15) {
+      if ((same(g, r.lo, o.root) || same(g, r.lo, root)) && length_minus(g, r.hi, base) - (if (r.strict) { 0 } else { 1 }) >= o.add + span - 1) {
         return true;
       }
     }
@@ -437,18 +436,18 @@ function at_most(g: Graph, b: i32, lo: i32, hi: i32): boolean {
   return false;
 }
 
-function checked_index(ins: ssa.SInst): boolean {
-  return index_read(ins) && ins.imm == 0;
+function checked_index(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return index_read(values, ins) && ins.imm == 0;
 }
 
-function checked_write(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.imm == 0 && ins.str != "lane_bytes";
+function checked_write(values: typeinfo.Type[], ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.imm == 0 && ssasem.span_of(values, ins) == 1;
 }
 
 function any_checked_index(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (checked_index(ins) || checked_write(ins) || group_check(ins) || byte_lane_read(ins) || byte_lane_write(ins)) {
+      if (checked_index(f.values, ins) || checked_write(f.values, ins) || group_check(ins) || checked_lanes(f.values, ins)) {
         return true;
       }
     }
@@ -504,7 +503,7 @@ function constant_offset(g: Graph, v: i32): Offset {
 function any_index_read(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     for ins in blk.insts {
-      if (index_read(ins)) {
+      if (index_read(f.values, ins)) {
         return true;
       }
     }
@@ -604,7 +603,7 @@ function graph_on(f: ssasem.Func, facts: ParamFacts, at: i32[], dom: ssadeps.Dom
       under = under.with(params[k], params[j]);
     }
   }
-  let g = with_length_roots(Graph { defs: defs, roots: [], values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at), dom: dom });
+  let g = Graph { defs: defs, values: f.values, shadows: f.shadows, home: home, i32s: i32s, i64s: i64s, unsigned_max: unsigned_max, sure: sure, under: under, lens: lens, elem_max: elem_max, known: facts.known, widens: widens, rels: [], first: [], count: [], up: [], above: [], preds: pred_positions(f.graph, at), dom: dom };
   for b in 0..nb {
     let before = g.rels.len();
     let p = entry_branch(f.graph, at, b);
@@ -911,150 +910,169 @@ function is_length(g: Graph, v: i32): boolean {
 
 function is_length_of(g: Graph, v: i32, base: i32): boolean {
   let d = def_of(g, v);
-  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, d.args[0], base) || same(g, d.args[0], length_root(g, base)))) {
+  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, before_writes(g, d.args[0]), before_writes(g, base)) || same(g, d.args[0], length_root(g, base)))) {
     return true;
   }
   let n = built_len(g, base);
   return n >= 0 && same(g, v, n);
 }
 
-// The array whose length `v` has: the array before a chain of writes, through
-// a phi whose inputs all have the length of one array. A phi of arrays from
-// different roots is its own root.
-function length_root(g: Graph, v: i32): i32 {
-  return if (v >= 0 && v < g.roots.len()) { g.roots[v] } else { v };
-}
-
-// The value that a copy or a write that keeps the length starts from, or -1.
-function write_source(d: ssa.SInst): i32 {
-  let keeps = d.kind_tag == ssa.COPY && d.args.len() == 1 || d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d);
-  return if (keeps) { d.args[0] } else { -1 };
-}
-
-// The value before the chain of writes that gives each value. Each value is on
-// one path, so a long chain takes linear time.
-function write_roots(defs: ssa.SInst[]): i32[] {
-  let out = util.minus_ones(defs.len());
-  for v in 0..defs.len() {
-    if (write_source(defs[v]) < 0) {
-      out = out.with(v, v);
-      continue;
+// The array before the chain of `with` writes that gives `v`. The writes keep
+// the length. A loop goes through a phi, so the chain has an end.
+function before_writes(g: Graph, v: i32): i32 {
+  v = ssa.copy_root(g.defs, v);
+  while (v >= 0 && v < g.defs.len()) {
+    let d = g.defs[v];
+    if (!(d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d))) {
+      break;
     }
-    let path: i32[] = [];
-    let at = v;
-    while (at < defs.len() && out[at] < 0 && path.len() <= defs.len()) {
-      path = path.append(at);
-      let from = write_source(defs[at]);
-      if (from < 0) {
-        break;
+    v = ssa.copy_root(g.defs, d.args[0]);
+  }
+  return v;
+}
+
+// The arrays that a phi or a call gives back with the same length. A call
+// counts only when `calls` holds.
+function same_length_inputs(g: Graph, v: i32, calls: boolean): i32[] {
+  let d = g.defs[v];
+  if (d.kind_tag == ssa.PHI) {
+    return d.args;
+  }
+  if (!calls || d.kind_tag != ssasem.call()) {
+    return [];
+  }
+  if (d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
+    return measured(g, d.args[0]);
+  }
+  let r = ret_of(g, d);
+  if let ParamLen(k) = r {
+    return if (k < d.args.len()) { [d.args[k]] } else { [] };
+  }
+  if let ParamValue(k) = r {
+    return if (k < d.args.len()) { measured(g, d.args[k]) } else { [] };
+  }
+  return [];
+}
+
+// The array whose length the count `v` reads, if there is one.
+function measured(g: Graph, v: i32): i32[] {
+  let d = def_of(g, v);
+  return if (d.kind_tag == ssasem.length() && d.args.len() == 1) { d.args } else { [] };
+}
+
+// The arrays that the length of `base` can come from, through phis and
+// writes. Each array and each phi is there one time. The list is empty when
+// an input has no value.
+function length_sources(g: Graph, base: i32, calls: boolean): i32[] {
+  let v = before_writes(g, base);
+  if (v < 0 || v >= g.defs.len()) {
+    return [];
+  }
+  let out = [v];
+  if (same_length_inputs(g, v, calls).len() == 0) {
+    return out;
+  }
+  let seen = __alloc_bool(g.defs.len()).with(v, true);
+  for i in 0..g.defs.len() {
+    if (i == out.len()) {
+      break;
+    }
+    for o in same_length_inputs(g, out[i], calls) {
+      let r = before_writes(g, o);
+      if (r < 0 || r >= g.defs.len()) {
+        return [];
       }
-      at = from;
-    }
-    let root = if (at < defs.len() && out[at] >= 0) { out[at] } else { at };
-    for p in path {
-      out = out.with(p, root);
+      if (!seen[r]) {
+        seen = seen.with(r, true);
+        out = out.append(r);
+      }
     }
   }
   return out;
 }
 
-// `g` with the length root of each value.
-function with_length_roots(g: Graph): Graph {
-  let writes = write_roots(g.defs);
-  let phis: i32[] = [];
-  for v in 0..g.defs.len() {
-    if (g.defs[v].kind_tag == ssa.PHI && !g.i32s[v]) {
-      phis = phis.append(v);
-    }
+// The array whose length `base` has: the array before a chain of `with`
+// writes, through a phi whose other inputs come back to it. A phi of arrays
+// from different roots is its own root.
+function length_root(g: Graph, base: i32): i32 {
+  base = before_writes(g, base);
+  let from = length_sources(g, base, false);
+  if (from.len() < 2) {
+    return base;
   }
-  if (phis.len() == 0) {
-    return Graph { ...g, roots: writes };
+  let own_root = __alloc_bool(g.defs.len());
+  let round = split_phi(g, from, own_root);
+  while (round.split >= 0) {
+    own_root = own_root.with(round.split, true);
+    round = split_phi(g, from, own_root);
   }
-  let merges = __alloc_bool(g.defs.len());
-  let roots = writes;
-  let settled = false;
-  while (!settled) {
-    let next = phi_roots(g, writes, phis, merges);
-    roots = next.roots;
-    merges = next.merges;
-    settled = !next.found;
-  }
-  return Graph { ...g, roots: writes.map((w: i32): i32 => if (w < roots.len() && roots[w] >= 0) { roots[w] } else { w }) };
+  return if (round.root < 0) { base } else { round.root };
 }
 
-struct PhiRoots { roots: i32[], merges: boolean[], found: boolean }
+// `split` is a phi that proved to be its own root after another phi used an
+// earlier root of it, or -1. `root` is the root of the first of the arrays.
+struct RootRound { split: i32, root: i32 }
 
-// One round of the search. A phi in `merges` is its own root. Each other phi
-// takes the root of its inputs, and an input with no root yet does not count,
-// so a loop phi has the root of the array that enters the loop. A phi whose
-// inputs have two roots is a merge in the next round. It keeps its first root
-// to the end of this round, because the phis after it can have the merge as
-// their one root.
-function phi_roots(g: Graph, writes: i32[], phis: i32[], merges: boolean[]): PhiRoots {
-  let n = writes.len();
-  let roots = writes;
-  for p in phis {
-    roots = roots.with(p, if (merges[p]) { p } else { -1 });
+// Gives each phi in `from` the one root of its inputs. A phi in `own_root`
+// is its own root. An input with no root yet does not count, because a loop
+// brings it back to the phi.
+function split_phi(g: Graph, from: i32[], own_root: boolean[]): RootRound {
+  let roots = util.minus_ones(g.defs.len());
+  for v in from {
+    if (own_root[v] || g.defs[v].kind_tag != ssa.PHI) {
+      roots = roots.with(v, v);
+    }
   }
-  let found = false;
   let changed = true;
   while (changed) {
     changed = false;
-    for p in phis {
-      if (merges[p]) {
+    for k in 0..from.len() {
+      let v = from[from.len() - 1 - k];
+      if (roots[v] == v) {
         continue;
       }
-      let root = roots[p];
-      let split = false;
-      for o in g.defs[p].args {
-        let w = if (o >= 0 && o < n) { writes[o] } else { -1 };
-        let from = if (w >= 0 && w < n) { roots[w] } else { w };
-        if (w < 0) {
-          split = true;
-        } else if (from >= 0 && root < 0) {
-          root = from;
-        } else if (from >= 0 && !same(g, root, from)) {
-          split = true;
-        }
+      let r = joined_root(g, v, roots);
+      if (r < 0 || roots[v] >= 0 && same(g, r, roots[v])) {
+        continue;
       }
-      if (split) {
-        merges = merges.with(p, true);
-        found = true;
+      if (roots[v] >= 0) {
+        return RootRound { split: v, root: -1 };
       }
-      if (root != roots[p]) {
-        roots = roots.with(p, root);
-        changed = true;
-      }
+      roots = roots.with(v, r);
+      changed = true;
     }
   }
-  return PhiRoots { roots: roots, merges: merges, found: found };
+  return RootRound { split: -1, root: roots[from[0]] };
 }
 
-// The element count of the allocation that gives `base`, when each path to
-// `base` has one with an equal count, or -1.
+// The one root of the inputs of the phi `v`, `v` when they have different
+// roots, or -1 when no input has a root yet.
+function joined_root(g: Graph, v: i32, roots: i32[]): i32 {
+  let root = -1;
+  for o in g.defs[v].args {
+    let r = roots[before_writes(g, o)];
+    if (r >= 0 && root >= 0 && !same(g, root, r)) {
+      return v;
+    }
+    if (root < 0) {
+      root = r;
+    }
+  }
+  return root;
+}
+
+// The value that each allocation behind `base` takes as its length, or -1.
 function built_len(g: Graph, base: i32): i32 {
-  let n: i32 = -1;
-  let seen: i32[] = [];
-  let todo = [base];
-  let at = 0;
-  while (at < todo.len()) {
-    let v = length_root(g, todo[at]);
-    at += 1;
-    if (v < 0 || v >= g.defs.len()) {
-      return -1;
-    }
+  let n = -1;
+  for v in length_sources(g, base, false) {
     let d = g.defs[v];
-    if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
-      if (n >= 0 && !same(g, n, d.args[0])) {
-        return -1;
-      }
-      n = d.args[0];
-    } else if (d.kind_tag != ssa.PHI) {
-      return -1;
-    } else if (!assumed(seen, v)) {
-      seen = seen.append(v);
-      todo = util.append_all(todo, d.args);
+    if (d.kind_tag == ssa.PHI) {
+      continue;
     }
+    if (d.kind_tag != ssasem.call() || d.args.len() != 1 || !ssasem.sized_alloc(d.str) || n >= 0 && !same(g, n, d.args[0])) {
+      return -1;
+    }
+    n = d.args[0];
   }
   return n;
 }
@@ -1132,72 +1150,34 @@ function known_len(g: Graph, base: i32): i32 {
 }
 
 // As `known_len`, and SAME_FIELD for a read of the field `slot` of a record
-// of type `ty`, which the other paths to `v` do not count.
+// of type `ty`, which a phi input does not count.
 function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
-  let least = SAME_FIELD;
-  let seen: i32[] = [];
-  let todo = [v];
-  let at = 0;
-  while (at < todo.len()) {
-    let root = length_root(g, todo[at]);
-    at += 1;
-    if (root < 0 || root >= g.defs.len()) {
-      return -1;
-    }
-    if (assumed(seen, root)) {
+  let from = length_sources(g, v, true);
+  if (from.len() == 0) {
+    return -1;
+  }
+  let n = SAME_FIELD;
+  for a in from {
+    if (same_length_inputs(g, a, true).len() > 0) {
       continue;
     }
-    seen = seen.append(root);
-    let from = length_sources(g, g.defs[root]);
-    if (from.len() > 0) {
-      todo = util.append_all(todo, from);
-      continue;
-    }
-    let n = own_len(g, root, ty, slot);
-    if (n == -1) {
+    let m = source_len(g, a, ty, slot);
+    if (m == -1) {
       return -1;
     }
-    if (n != SAME_FIELD && (least == SAME_FIELD || n < least)) {
-      least = n;
+    if (m != SAME_FIELD && (n == SAME_FIELD || m < n)) {
+      n = m;
     }
   }
-  return least;
+  return n;
 }
 
-// The arrays that give the length of what `d` makes.
-function length_sources(g: Graph, d: ssa.SInst): i32[] {
-  if (d.kind_tag == ssa.PHI) {
-    return d.args;
-  }
-  if (d.kind_tag != ssasem.call()) {
-    return [];
-  }
-  let count = -1;
-  if (d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
-    count = d.args[0];
-  } else {
-    let r = ret_of(g, d);
-    if let ParamLen(k) = r {
-      return if (k < d.args.len()) { [d.args[k]] } else { [] };
-    }
-    if let ParamValue(k) = r {
-      count = arg_at(d, k);
-    }
-  }
-  if (count >= 0) {
-    let c = ssa.copy_source(g.defs, count);
-    if (c.kind_tag == ssasem.length() && c.args.len() == 1) {
-      return c.args;
-    }
-  }
-  return [];
-}
-
-// The least length of the array `v`, which has no length_sources.
-function own_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
+// The fewest elements of the array `v`, which is not a phi, a write or a call
+// that keeps the length of an argument.
+function source_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
   let d = g.defs[v];
   if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
-    return const_count(g, d.args[0]);
+    return count_bound(g, d.args[0]);
   }
   if (d.kind_tag == ssasem.call()) {
     let r = ret_of(g, d);
@@ -1206,7 +1186,7 @@ function own_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
     }
     if let ParamValue(k) = r {
       if (k < d.args.len()) {
-        return const_count(g, d.args[k]);
+        return count_bound(g, d.args[k]);
       }
     }
   }
@@ -1223,15 +1203,6 @@ function own_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
   return literal_len(g, v);
 }
 
-// The element count `v` when it is a constant that is not negative, or -1.
-function const_count(g: Graph, v: i32): i32 {
-  if (v < 0 || v >= g.defs.len() || !is_const(g, v)) {
-    return -1;
-  }
-  let n = const_value(g, v);
-  return if (n >= 0) { n } else { -1 };
-}
-
 // The least value of the element count `v`: a constant, or the length of an
 // array.
 function count_bound(g: Graph, v: i32): i32 {
@@ -1239,11 +1210,15 @@ function count_bound(g: Graph, v: i32): i32 {
   if (v < 0 || v >= g.defs.len()) {
     return -1;
   }
+  if (is_const(g, v)) {
+    let n = const_value(g, v);
+    return if (n >= 0) { n } else { -1 };
+  }
   let d = g.defs[v];
   if (d.kind_tag == ssasem.length() && d.args.len() == 1) {
     return known_len(g, d.args[0]);
   }
-  return const_count(g, v);
+  return -1;
 }
 
 // What the function that `d` calls gives back.
@@ -1350,7 +1325,8 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
   }
   let c = g.up[b];
   while (c >= 0) {
-    for k in g.first[c]..g.first[c] + g.count[c] {
+    let k = g.first[c];
+    while (k < g.first[c] + g.count[c]) {
       let r = g.rels[k];
       if (same(g, r.lo, x)) {
         if (r.strict && is_length_of(g, r.hi, base)) {
@@ -1360,6 +1336,7 @@ function below(g: Graph, b: i32, x: i32, base: i32, assume: i32[], steps: i32): 
           return true;
         }
       }
+      k += 1;
     }
     c = g.above[c];
   }
@@ -1488,7 +1465,8 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
   }
   let c = g.up[b];
   while (c >= 0) {
-    for k in g.first[c]..g.first[c] + g.count[c] {
+    let k = g.first[c];
+    while (k < g.first[c] + g.count[c]) {
       let r = g.rels[k];
       if (r.nonnegative && same(g, r.lo, x)) {
         return true;
@@ -1503,6 +1481,7 @@ function nonneg(g: Graph, b: i32, x: i32, assume: i32[], steps: i32): boolean {
           return true;
         }
       }
+      k += 1;
     }
     c = g.above[c];
   }
@@ -1742,11 +1721,13 @@ function below_a_length(g: Graph, b: i32, y: i32): boolean {
   y = ssa.copy_root(g.defs, y);
   let c = g.up[b];
   while (c >= 0) {
-    for k in g.first[c]..g.first[c] + g.count[c] {
+    let k = g.first[c];
+    while (k < g.first[c] + g.count[c]) {
       let r = g.rels[k];
       if (r.strict && same(g, r.lo, y)) {
         return true;
       }
+      k += 1;
     }
     c = g.above[c];
   }
@@ -1843,7 +1824,8 @@ function at_least(g: Graph, b: i32, y: i32, n: i32): boolean {
   y = ssa.copy_root(g.defs, y);
   let c = g.up[b];
   while (c >= 0) {
-    for k in g.first[c]..g.first[c] + g.count[c] {
+    let k = g.first[c];
+    while (k < g.first[c] + g.count[c]) {
       let r = g.rels[k];
       if (same(g, r.hi, y) && is_const(g, r.lo)) {
         let low = const_value(g, r.lo);
@@ -1851,6 +1833,7 @@ function at_least(g: Graph, b: i32, y: i32, n: i32): boolean {
           return true;
         }
       }
+      k += 1;
     }
     c = g.above[c];
   }
@@ -2045,7 +2028,7 @@ function any_pair(f: ssasem.Func): boolean {
   for blk in f.graph.blocks {
     let one = false;
     for ins in blk.insts {
-      if (checked_index(ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
+      if (checked_index(f.values, ins) && element(f, ins.result) || scalar_write(f, ins) && ins.imm == 0) {
         if (one) {
           return true;
         }
@@ -2078,7 +2061,7 @@ function probes_in_run(f: ssasem.Func, defs: ssa.SInst[], insts: ssa.SInst[], st
   let bases: i32[] = [];
   for k in start..end {
     let ins = insts[k];
-    let read = checked_index(ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
+    let read = checked_index(f.values, ins) && element(f, ins.result) && !accessed_before(before.g, before.seen, b, k, ins);
     if ((read || scalar_write(f, ins) && ins.imm == 0) && ssasem.is_i32(f.values[ins.args[1]])) {
       reads = reads.append(k);
       roots = roots.append(written_root(f, defs, ins.args[0]));
@@ -2868,7 +2851,7 @@ function word_byte(f: ssasem.Func, defs: ssa.SInst[], v: i32, t: typeinfo.Type):
     return None;
   }
   let g = defs[d.args[0]];
-  if (!index_read(g) || !ssasem.is_u8(f.values[g.result])) {
+  if (!index_read(f.values, g) || !ssasem.is_u8(f.values[g.result])) {
     return None;
   }
   let x = g.args[1];
@@ -3284,7 +3267,7 @@ function defs_graph(f: ssasem.Func, known: Known): Graph {
       }
     }
   }
-  return with_length_roots(Graph { defs: defs, roots: [], values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [], dom: ssadeps.no_dom() });
+  return Graph { defs: defs, values: f.values, shadows: f.shadows, home: [], i32s: f.values.map((t: typeinfo.Type): boolean => ssasem.is_i32(t)), i64s: [], unsigned_max: [], sure: [], under: [], lens: [], elem_max: [], known: known, widens: [], rels: [], first: [], count: [], up: [], above: [], preds: [], dom: ssadeps.no_dom() };
 }
 
 function has_value(f: ssasem.Func, v: i32): boolean {

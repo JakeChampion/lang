@@ -27,6 +27,7 @@ import "std/identity";
 import "std/signal";
 import "std/net";
 import "std/errno";
+import "std/system";
 import "std/terminal";
 
 // half is HALF_U16 or HALF_I16 for a 16-bit value, which has the methods of
@@ -4453,7 +4454,7 @@ function call_host_process(heap: interpheap.Heap, name: string, vals: Value[]): 
     return string_array_value(heap, environ());
   }
   if (name == "hostname") {
-    return v_string(hostname());
+    return v_string(system.host_name());
   }
   if (name == "random_bytes") {
     if (arg_i32(vals, 0) < 0) {
@@ -5037,9 +5038,9 @@ function call_host_limits(name: string, args: Value[]): Value {
 
 function call_host_system(heap: interpheap.Heap, name: string, args: Value[]): Value {
   return match (name) {
-    "uname_field" => v_string(uname_field(arg_i32(args, 0))),
-    "cpu_count" => v_int(cpu_count()),
-    "prctl_query" => v_int64(prctl_query(arg_i32(args, 0))),
+    "uname_field" => v_string(system.uname(arg_i32(args, 0))),
+    "cpu_count" => v_int(system.cpus()),
+    "prctl_query" => v_int64(system.process_control(arg_i32(args, 0))),
     "getcwd" => string_result_value(getcwd()),
     "chdir" => void_result_value(chdir(arg_str(args, 0))),
     "unix_listen" => opened_socket(net.listen_unix(arg_str(args, 0), arg_i32(args, 1))),
@@ -5081,7 +5082,7 @@ function call_secret_pages(heap: interpheap.Heap, name: string, args: Value[]): 
 
 function call_host_sysctl(heap: interpheap.Heap, mib: i32[]): Value {
   if (target_os() == "darwin") {
-    return bytes_result_value(heap, sysctl(mib));
+    return bytes_result_value(heap, system.kernel_variable(mib));
   } else {
     return enosys_error("");
   }

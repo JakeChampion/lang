@@ -1523,52 +1523,8 @@ function sig_name(fn: ast.FuncDecl): string {
   return parser.decl_key(fn);
 }
 
-pub function gfns_visible_in(fd: ast.FuncDecl, gfns: string[], gset: SigReg): string[] {
-  let bound: string[] = [];
-  if (fd.receiver_name.len() > 0) {
-    bound = bound.append(fd.receiver_name);
-  }
-  for pi in 0..fd.params.len() {
-    bound = bound.append(fd.params[pi].name);
-  }
-  for b in 0..fd.body.len() {
-    bound = astwalk.collect_bound_stmt(fd.body[b], bound);
-  }
-  if (bound.len() == 0) {
-    return gfns;
-  }
-  let shadows = false;
-  let bi = 0;
-  while (bi < bound.len()) {
-    if (sig_reg_has_exact(gset, bound[bi])) {
-      shadows = true;
-      bi = bound.len();
-    } else {
-      bi += 1;
-    }
-  }
-  if (!shadows) {
-    return gfns;
-  }
-  let out: string[] = [];
-  for i in 0..gfns.len() {
-    if (util.index_of_str(bound, gfns[i]) < 0) {
-      out = out.append(gfns[i]);
-    }
-  }
-  return out;
-}
-
-pub function lambda_has_no_captures(lam: ast.ExprLambda, gfns: string[]): boolean {
-  let used = astwalk.collect_lambda_idents(lam, []);
-  for ui in 0..used.len() {
-    let u = used[ui];
-    if (util.index_of_str(gfns, u) < 0
-      && u != "None" && u != "true" && u != "false") {
-      return false;
-    }
-  }
-  return true;
+pub function lambda_has_no_captures(lam: ast.ExprLambda): boolean {
+  return lam.captures_known && lam.captures.len() == 0;
 }
 
 pub function body_assign_targets(stmts: ast.Stmt[]): string[] {

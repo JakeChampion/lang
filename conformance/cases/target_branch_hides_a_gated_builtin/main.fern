@@ -1,9 +1,11 @@
+import "std/system";
+
 
 
 
 function boot_word(): i32 {
     if (target_os() == "darwin") {
-        match (sysctl([1, 1])) {
+        match (system.kernel_variable([1, 1])) {
             Ok(bs) => { return bs.len(); },
             Err(_) => { return 0; }
         }

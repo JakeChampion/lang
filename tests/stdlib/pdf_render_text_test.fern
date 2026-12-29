@@ -345,6 +345,46 @@ function test_text_cff_cut(): test.TestOutcome {
   return test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false");
 }
 
+// A font with a Type 1 program finds the glyph of a code as a font with
+// a CFF program does. The two programs have the same glyphs.
+function test_text_type1(): test.TestOutcome {
+  let base = font_of("text of a font with a Type 1 program and differences");
+  let square = "BT /F1 20 Tf 1 2 Td (A) Tj ET";
+  let bar = "BT /F1 20 Tf 3 2 Td (C) Tj ET";
+  let above = "<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /Identity-H /DescendantFonts [6 0 R] >>";
+  let below = "<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Test /DW 500 /FontDescriptor 7 0 R >>";
+  return all_of([
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /A] >>")), "true false"),
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /uni0041] >>")), "true false"),
+    test.assert_eq(inked(square, encoded(base, "/Encoding << /Differences [65 /Aacute] >>")), "false false"),
+    test.assert_eq(inked(bar, encoded(base, "/Encoding /WinAnsiEncoding")), "false false"),
+    test.assert_eq(inked(bar, encoded(base, "")), "true false"),
+    // The module does not read a Type 1 program for a composite font.
+    // The glyph 1 of the program is the square.
+    test.assert_eq(inked("BT /F1 20 Tf 1 2 Td <0001> Tj ET", [above, below, base[1].replace("7 0 R", "8 0 R"), base[2]]), "false false"),
+  ]);
+}
+
+// A Type 1 font program that stops early gives a picture.
+function test_text_type1_cut(): test.TestOutcome {
+  let base = font_of("text of a font with a Type 1 program and differences");
+  let head = base[2].index_of("stream\n").unwrap_or(0);
+  let from = head + 7;
+  let to = base[2].index_of(">\nendstream").unwrap_or(0);
+  let digits = base[2][from:to].unwrap_or("");
+  let content = "BT /F1 20 Tf 1 2 Td (B) Tj ET";
+  let length = 0;
+  while (length < digits.len()) {
+    let part = digits[0:length].unwrap_or("");
+    let cut = [base[0], base[1], "<< /Length " + (part.len() + 1).to_string() + " /Filter /ASCIIHexDecode >>\nstream\n" + part + ">\nendstream"];
+    if (inked(content, cut) == "no picture") {
+      return test.fail("no picture at " + length.to_string());
+    }
+    length += 38;
+  }
+  return test.assert_eq(inked(content, [base[0], base[1], base[2]]), "true false");
+}
+
 function main(): i32 {
   let r = test.new("std/pdf/render text");
   r = r.it("text of fonts with no program", test_text_fonts);
@@ -357,5 +397,7 @@ function main(): i32 {
   r = r.it("a font program that stops early", test_text_cut);
   r = r.it("text of a font with a CFF program", test_text_cff);
   r = r.it("a CFF font program that stops early", test_text_cff_cut);
+  r = r.it("text of a font with a Type 1 program", test_text_type1);
+  r = r.it("a Type 1 font program that stops early", test_text_type1_cut);
   return r.finish();
 }

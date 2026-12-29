@@ -622,6 +622,22 @@ function test_delete_running(): test.TestOutcome {
   return test.assert_eq(got + l.closed.get().to_string() + " " + l.paths.get().join(" "), "false [] A,C true /data/library /data/A.gb /data/A.sav /data/A.state /data/C.gb");
 }
 
+// Another app gives a ROM before the window shows, and the ROM runs. A file
+// that is not a ROM then shows the list with a note, and the ROM that runs
+// keeps its place.
+function test_given(): test.TestOutcome {
+  let f = frame();
+  defer free_frame(f);
+  let l = new_log();
+  let s = at(control.new(fake(f, l), "/data"), android.Start);
+  s = at(control.imported(control.App { ...s, dirty: true }, "My Game (v2.1).gba", saving_rom()), android.Tick);
+  s = frames(at(s, android.WindowCreated(android.Window { ptr: 1 as usize })), 0, 3);
+  let got = s.page.to_string() + " " + s.name + " " + (l.posted.get() > 0).to_string() + " ";
+  s = at(control.refused(control.App { ...s, dirty: true }, "No."), android.Tick);
+  defer free_machine(s);
+  return test.assert_eq(got + s.page.to_string() + " " + s.note + " " + s.name + " " + l.quiet.get().to_string(), "1 MY-GAME-V2-1 true 0 No. MY-GAME-V2-1 1");
+}
+
 // The app with the page of the free games.
 function in_free(f: draw.Frame, l: Log): control.App {
   return tap_on(shown(f, l), ui.free_button(W, H));
@@ -743,6 +759,7 @@ function main(): i32 {
   r = r.it("a list that moves", test_list_moves);
   r = r.it("a ROM that the person deletes", test_delete);
   r = r.it("a ROM that runs when the person deletes it", test_delete_running);
+  r = r.it("a file from another app", test_given);
   r = r.it("a free game", test_free_game);
   r = r.it("a free game that comes while a game runs", test_free_behind_a_game);
   r = r.it("a download that stops", test_free_stops);

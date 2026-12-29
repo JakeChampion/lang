@@ -206,14 +206,15 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 		7)
 
 	runCase("sysctl",
-		`function main(): i32 {
-  match (sysctl([1, 1])) {
+		`import "std/system";
+function main(): i32 {
+  match (system.kernel_variable([1, 1])) {
     Ok(bs) => {
       if (bs.len() < 6 || bs[0] != 68 as u8 || bs[5] != 110 as u8) { return 1; }
     },
     Err(e) => { return 2; }
   }
-  match (sysctl([2, 2])) {
+  match (system.kernel_variable([2, 2])) {
     Ok(bs) => { if (bs.len() != 24) { return 3; } },
     Err(e) => { return 4; }
   }

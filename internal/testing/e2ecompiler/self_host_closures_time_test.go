@@ -254,6 +254,60 @@ func TestSelfHostRecordTypesOfOneFunctionCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N types with a method of the same name must grow with N,
+// not with the square of N. A call reads only the methods of its receiver.
+func TestSelfHostMethodsOfOneNameCompileInLinearTime(t *testing.T) {
+	for name, method := range map[string]string{
+		"trait":    "impl T for St%[1]d { function (self: Self) g(): i32 { return self.a + %[1]d; } }\n",
+		"inherent": "function (s: St%[1]d) g(): i32 { return s.a + %[1]d; }\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			program := func(types int) string {
+				var b strings.Builder
+				b.WriteString("trait T { function (self: Self) g(): i32; }\n")
+				for j := range types {
+					fmt.Fprintf(&b, "struct St%d { a: i32 }\n", j)
+					fmt.Fprintf(&b, method, j)
+				}
+				b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+				for j := range types {
+					fmt.Fprintf(&b, "  t += St%d { a: k }.g();\n", j)
+				}
+				b.WriteString("  print(t);\n  return 0;\n}\n")
+				return b.String()
+			}
+			const types = 1000
+			short, long := compileGrowth(t, program, types)
+			t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+			if long > 8*short {
+				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+			}
+		})
+	}
+}
+
+// The time to compile N structs, each of which holds the one before it, must
+// not grow with the cube of N. The drop helper of a type reads each type below
+// that type one time, so the square of N stays.
+func TestSelfHostNestedStructsDoNotCompileInCubedTime(t *testing.T) {
+	program := func(types int) string {
+		var b strings.Builder
+		b.WriteString("struct Nest0 { a: i32 }\n")
+		for j := 1; j <= types; j++ {
+			fmt.Fprintf(&b, "struct Nest%d { p: Nest%d, a: i32 }\n", j, j-1)
+		}
+		fmt.Fprintf(&b, "@noinline\nfunction size(xs: Nest%d[]): i32 { return xs.len(); }\n", types)
+		fmt.Fprintf(&b, "function main(): i32 {\n  let xs: Nest%d[] = [];\n  print(size(xs));\n  return 0;\n}\n", types)
+		return b.String()
+	}
+	const types = 750
+	short, long := compileGrowth(t, program, types)
+	t.Logf("%d types: %v, %d types: %v", types, short, 4*types, long)
+	if long > 24*short {
+		t.Errorf("%d types take %v and %d types take %v: the time grows with the cube of the count", types, short, 4*types, long)
+	}
+}
+
 // compileGrowth compiles the programs of no items, of n items and of 4*n
 // items. It gives the time that n items add and the time that 4*n items add.
 // The time to compile a nest of generic calls must not double with each level.
@@ -291,6 +345,47 @@ func TestSelfHostMethodChainCompilesInSquareTime(t *testing.T) {
 	}
 }
 
+// The time to compile a chain of N `else if` arms must not grow with the
+// square of N. The rest of the chain is one statement of each `else` block.
+func TestSelfHostElseIfChainCompilesInLinearTime(t *testing.T) {
+	program := func(arms int) string {
+		var b strings.Builder
+		b.WriteString("@noinline\nfunction f(k: i32): i32 {\n  let t = 0;\n  if (k == -1) { t = 1; }")
+		for i := range arms {
+			fmt.Fprintf(&b, " else if (k == %d) { t = %s%d; }", i*3, strings.Repeat("k ^ ", 30), i)
+		}
+		b.WriteString("\n  return t;\n}\nfunction main(): i32 { return f(args().len()) % 7; }\n")
+		return b.String()
+	}
+	const arms = 500
+	short, long := compileGrowth(t, program, arms)
+	if long > 8*short {
+		t.Errorf("%d arms take %v and %d arms take %v: the time grows faster than the count", arms, short, 4*arms, long)
+	}
+}
+
+// The time to compile nested literals must not multiply with each level. A
+// factor of 2 for each level takes more than 10 s at 20 levels.
+func TestSelfHostNestedLiteralsCompileInPolynomialTime(t *testing.T) {
+	for _, nest := range []struct{ name, open, inner, close string }{
+		{"array", "[k, ", "3", "].len()"},
+		{"struct", "B { v: ", "k", " }.v"},
+		{"index", "[1, 2, 3][(", "0", ") & 1]"},
+		{"constructor", "Some(", "3", ").unwrap_or(1)"},
+	} {
+		t.Run(nest.name, func(t *testing.T) {
+			_, long := compileGrowth(t, func(levels int) string {
+				return "import \"std/option\";\nstruct B[T] { v: T }\n@noinline\nfunction f(k: i32): i32 { return " +
+					strings.Repeat(nest.open, levels) + nest.inner + strings.Repeat(nest.close, levels) + "; }\n" +
+					"function main(): i32 { return f(args().len()) % 7; }\n"
+			}, 5)
+			if long > 2*time.Second {
+				t.Errorf("20 levels take %v", long)
+			}
+		})
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)
@@ -319,24 +414,4 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 	long := best[2] - best[0]
 	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
 	return short, long
-}
-
-// The time to compile a function with N conditional writes to one array must
-// grow with N. The proof of each access finds the array of the length test
-// through each join before it, and a walk of each path doubles at each join.
-func TestSelfHostConditionalArrayWritesCompileInLinearTime(t *testing.T) {
-	program := func(writes int) string {
-		var b strings.Builder
-		b.WriteString("@noinline\nfunction f(own w: i32[], n: i32): i32 {\n  if (w.len() < 64) { return 0; }\n")
-		for i := range writes {
-			fmt.Fprintf(&b, "  if (n > %d) { w = w.with(%d, n); }\n", i, i%64)
-		}
-		b.WriteString("  return w[3];\n}\nfunction main(): i32 { return f(__alloc_i32(64), args().len()) % 7; }\n")
-		return b.String()
-	}
-	const writes = 250
-	short, long := compileGrowth(t, program, writes)
-	if long > 8*short {
-		t.Errorf("%d writes take %v and %d writes take %v: the time grows faster than the count", writes, short, 4*writes, long)
-	}
 }

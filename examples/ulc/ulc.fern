@@ -2,6 +2,7 @@ import "std/number_parse";
 import "std/string";
 import "std/io";
 import "std/result";
+import "std/system";
 import "./audio";
 import "./file_decoder";
 import "./file_encoder";
@@ -23,7 +24,7 @@ function number(s: string): Result[f64, string] {
 function selected_threads(): Result[i32, string] {
   let threads = 1;
   if (target_os() == "linux") {
-    let available = cpu_count();
+    let available = system.cpus();
     threads = if (available >= 4) { 4 } else if (available >= 2) { 2 } else { 1 };
   }
   if let Some(value) = env("ULC_THREADS") {
