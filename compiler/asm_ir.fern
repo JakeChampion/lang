@@ -10555,31 +10555,6 @@ function ssa_vbin_form(b: i32): VBinForm {
 
 function ssa_vbin(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let form = ssa_vbin_form(ins.ir_kind);
-  if (form.pred < 0) {
-    return ssa_vbin_avx(ins, reg_of, form, s);
-  }
-  s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
-  s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
-  let a = ssa_fsrc(reg_of, ins.args[0], "%xmm1");
-  let b = ssa_fsrc(reg_of, ins.args[1], "%xmm2");
-  if (form.right) {
-    let t = a;
-    a = b;
-    b = t;
-  }
-  let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-  if (a != d) {
-    s = s.write("    movapd " + a + ", " + d + "\n");
-  }
-  let imm = "";
-  if (form.pred >= 0) {
-    imm = "$" + util.i32_to_string(form.pred) + ", ";
-  }
-  s = s.write("    " + form.mnem + ssa_lane_sfx(ins.imm) + " " + imm + b + ", " + d + "\n");
-  return ssa_fput(reg_of, ins.result, d, s);
-}
-
-function ssa_vbin_avx(ins: ssa.SInst, reg_of: i32[], form: VBinForm, s: asmcore.EmitState): asmcore.EmitState {
   let left = ins.args[0];
   let right = ins.args[1];
   if (form.right) {
@@ -10598,7 +10573,8 @@ function ssa_vbin_avx(ins: ssa.SInst, reg_of: i32[], form: VBinForm, s: asmcore.
     }
   }
   let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
-  s = s.write("    v" + form.mnem + ssa_lane_sfx(ins.imm) + " " + b + ", " + a + ", " + d + "\n");
+  let pred = if (form.pred < 0) { "" } else { "$" + util.i32_to_string(form.pred) + ", " };
+  s = s.write("    v" + form.mnem + ssa_lane_sfx(ins.imm) + " " + pred + b + ", " + a + ", " + d + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
