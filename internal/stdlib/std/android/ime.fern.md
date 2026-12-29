@@ -47,6 +47,7 @@ The loop changes the text of the editor with the functions of this list. Each on
 - `compose` makes text the composing text. That is provisional text, which the next `compose` or `commit` replaces.
 - `finish` makes the composing text stay as it is.
 - `delete` removes characters before and after the cursor. It counts UTF-16 code units.
+- `replace` changes the text before the composing text, and the composing text stays on the screen.
 - `erase` removes the selected text, or else the whole character before the cursor, also an emoji of some code points. It is the Delete key of a keyboard.
 - `act` does an action of the editor, such as the search or the send of its Enter key. The `action` of an `Editor` gives the action that the editor wants, or 0 when its Enter key makes a new line.
 - `key` sends the editor a press and a release of a key, such as a key that moves the cursor.
@@ -69,11 +70,13 @@ Call `event` one time for each `Posted` event, in the step that gets it. `event`
 
 The window is valid from its `SurfaceCreated` event until the step returns for its `SurfaceDestroyed` event. Detach a canvas from the window in that step.
 
-Call `commit`, `compose`, `finish`, `delete`, `erase`, `key`, `tap`, `sound`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
+Call `commit`, `compose`, `finish`, `delete`, `replace`, `erase`, `key`, `tap`, `sound`, `resize`, `light_bar`, `act`, `ask_before` and `hide` on the loop thread, in a step. Do not call them after the step of the `Destroyed` event returns. Each one is true when the command went to the main thread. A command does nothing while no editor has the focus, but `ask_before` then gives `Before("")`.
 
 `delete` takes at most 32767 characters on each side.
 
-The editor changes its text for `commit`, `compose`, `finish`, `delete` and `erase` before it answers a later `ask_before`. It handles the key of `key` at a later time. Thus an `ask_before` after `key` can give the text from before the key. A keyboard does not use `key` to change a text that it reads. When a key moves the cursor, the `Selected` event tells that the editor handled it.
+The editor changes its text for `commit`, `compose`, `finish`, `delete`, `replace` and `erase` before it answers a later `ask_before`. It handles the key of `key` at a later time. Thus an `ask_before` after `key` can give the text from before the key. A keyboard does not use `key` to change a text that it reads. When a key moves the cursor, the `Selected` event tells that the editor handled it.
+
+`replace` makes the old text and the composing text one composing region, and then it gives the region its new text. Thus the screen never shows the text without its composing part. An editor that does not tell the place of its cursor gets the change in four steps.
 
 `erase` removes one grapheme cluster of Unicode, of at most 64 UTF-16 code units. When the editor gives no text before the cursor, `erase` sends it the Delete key. Thus an editor with no text, such as a terminal, gets the key. An editor with the cursor at the start of its text also gets it.
 
@@ -725,7 +728,9 @@ pub function touched(e: jni.Env, view: usize, motion: usize): u8 {
 
 ### `the main thread`
 
-`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits. The number of `BEFORE` is the most characters to give. The object of `ITEMS` is the items of the tree for an accessibility service, as `tree_text` gives them. The number of `EDIT` is the id of a command of the menu of the editor, for `performContextMenuAction`. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
+`message` runs on the main thread, in the native `handleMessage` of the service. The object of `COMMIT` and of `COMPOSE` is the text as a Java string. The number of `DELETE` has two counts. The count before the cursor is in its high 16 bits, and the count after the cursor is in its low 16 bits.
+
+The number of `BEFORE` is the most characters to give. The object of `ITEMS` is the items of the tree for an accessibility service, as `tree_text` gives them. The object of `REPLACE` is a line of numbers, as `replace` makes it, and then the new text. The number of `EDIT` is the id of a command of the menu of the editor, for `performContextMenuAction`. The number of `KEY` is the key code, and the service sends that key with `sendDownUpKeyEvents`.
 
 The text of `commitText` and of `setComposingText` goes with the cursor position 1, which puts the cursor after the text.
 
@@ -766,6 +771,8 @@ const LAYOUT: i32 = 16;
 const ITEMS: i32 = 17;
 
 const ERASE: i32 = 18;
+
+const REPLACE: i32 = 19;
 
 // The most UTF-16 code units before the cursor that `erase` reads.
 const ERASE_UNITS: i32 = 64;
@@ -826,6 +833,11 @@ pub function last_units(text: string): i32 {
     start = at;
     at = unicode.grapheme_end(text, at).unwrap_or(at).max(at + 1);
   }
+  return units(text, start);
+}
+
+// The number of UTF-16 code units of `text` from the byte `start`.
+function units(text: string, start: i32): i32 {
   let b = text.as_bytes();
   let n = 0;
   for k in start..b.len() {
@@ -854,6 +866,64 @@ function erased_text(e: jni.Env, ic: usize): boolean {
   }
   let n = last_units(text_before(e, ic, ERASE_UNITS));
   return n > 0 && call_flag(e, ic, "deleteSurroundingText", "(II)Z", [n as usize, 0 as usize]);
+}
+
+// The cursor of the editor of `ic`, in UTF-16 code units from the start of
+// its text. It is -1 when the editor does not tell it or has a selection.
+function cursor_of(e: jni.Env, ic: usize): i32 {
+  let class = jni.find_class(e, "android/view/inputmethod/ExtractedTextRequest");
+  if (jni.check(e).is_err() || class.is_null()) {
+    return -1;
+  }
+  let none: usize = jni.jvalue_alloc(0);
+  let request = jni.new_object_a(e, class.borrow(), jni.get_method_id(e, class.borrow(), "<init>", "()V"), none);
+  jni.free_buffer(none);
+  if (jni.check(e).is_err() || request.is_null()) {
+    return -1;
+  }
+  let got = jni.call_object(e, ic, "getExtractedText", "(Landroid/view/inputmethod/ExtractedTextRequest;I)Landroid/view/inputmethod/ExtractedText;", [request.ref, 0 as usize]);
+  if (jni.check(e).is_err() || got.is_null()) {
+    return -1;
+  }
+  let of = jni.get_object_class(e, got.ref);
+  let place = (name: string): i32 => jni.get_int_field(e, got.ref, jni.get_field_id(e, of.borrow(), name, "I"));
+  let start = place("selectionStart");
+  let same = start == place("selectionEnd");
+  let from = place("startOffset");
+  return if (jni.check(e).is_ok() && same && start >= 0 && from >= 0) { from + start } else { -1 };
+}
+
+// Does the change `order` of `replace` in the editor of `ic`.
+function replace_text(e: jni.Env, ic: usize, order: string): void {
+  let Some(end) = order.index_of("\n") else {
+    return;
+  };
+  let (head, rest) = order.split_at(end);
+  let numbers = head.split(" ").map((s: string): i32 => s.parse[i32]().unwrap_or(0));
+  if (numbers.len() != 3) {
+    return;
+  }
+  let whole = rest.split_at(1).1;
+  let (stays, live) = whole.split_at(numbers[2]);
+  let begun = call_flag(e, ic, "beginBatchEdit", "()Z", []);
+  let at = cursor_of(e, ic) - numbers[0] - numbers[1];
+  if (at >= 0 && call_flag(e, ic, "setComposingRegion", "(II)Z", [at as usize, (at + numbers[0] + numbers[1]) as usize])) {
+    let put = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.new_string(e, whole).ref, 1 as usize]);
+    let mid = at + units(stays, 0);
+    if (live.len() > 0) {
+      let marked = call_flag(e, ic, "setComposingRegion", "(II)Z", [mid as usize, (mid + units(live, 0)) as usize]);
+    } else {
+      let kept = call_flag(e, ic, "finishComposingText", "()Z", []);
+    }
+  } else {
+    let cleared = call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, "").ref, 1 as usize]);
+    let gone = call_flag(e, ic, "deleteSurroundingText", "(II)Z", [numbers[0] as usize, 0 as usize]);
+    let put = call_flag(e, ic, "commitText", SET_TEXT, [jni.new_string(e, stays).ref, 1 as usize]);
+    if (live.len() > 0) {
+      let back = call_flag(e, ic, "setComposingText", SET_TEXT, [jni.new_string(e, live).ref, 1 as usize]);
+    }
+  }
+  let ended = call_flag(e, ic, "endBatchEdit", "()Z", []);
 }
 
 // The Window of `service`, or null.
@@ -988,6 +1058,10 @@ function run(e: jni.Env, service: usize, m: handler.Command): void {
     erase_one(e, service, ic);
     return;
   }
+  if (m.what == REPLACE && !ic.is_null() && !m.obj.is_null()) {
+    replace_text(e, ic.ref, jni.string_of(e, m.obj.ref));
+    return;
+  }
   if (!ic.is_null()) {
     change_field(e, ic.ref, m);
   }
@@ -1082,6 +1156,15 @@ pub function finish(ctx: usize, class_name: string): boolean {
 // after it.
 pub function delete(ctx: usize, class_name: string, before: i32, after: i32): boolean {
   return command(ctx, class_name, DELETE, before.max(0).min(MOST) << 16 | after.max(0).min(MOST), false, "");
+}
+
+// Removes the composing text of `live` characters and the `before`
+// characters before it. Then `text` goes in as text that stays, and
+// `composed` as the composing text after it. The counts are of UTF-16 code
+// units. The screen shows the change in one step.
+pub function replace(ctx: usize, class_name: string, before: i32, live: i32, text: string, composed: string): boolean {
+  let head = [before.max(0), live.max(0), text.len()].map((n: i32): string => n.to_string()).join(" ");
+  return command(ctx, class_name, REPLACE, 0, true, head + "\n" + text + composed);
 }
 
 // Removes the selection of the editor, or else the whole character before

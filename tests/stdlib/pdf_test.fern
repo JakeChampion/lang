@@ -1,6 +1,7 @@
 // Tests of std/pdf. `pdfinfo` and `pdfimages` of poppler read the files of
 // `document` and give the same pages and the same samples.
 import "std/deflate";
+import "std/fax";
 import "std/jpeg";
 import "std/option";
 import "std/pdf";
@@ -217,6 +218,38 @@ function stream_of(all: [u8], number: i32): u8[] {
   return out;
 }
 
+// A black-and-white image has fax data when they are smaller than its
+// data from std/deflate. A disc is small as fax data. Pixels with no
+// pattern are smaller from std/deflate.
+function test_mono_filter(): test.TestOutcome {
+  let disc: u8[] = [];
+  let noise: u8[] = [];
+  let seed = 7;
+  for i in 0..128 * 128 {
+    let dx = i % 128 - 64;
+    let dy = i / 128 - 64;
+    disc = disc.append(if (dx * dx + dy * dy < 2500) { 0u8 } else { 255u8 });
+    seed = seed * 1103515245 + 12345 & 2147483647;
+    noise = noise.append(if ((seed >> 16 & 1) == 1) { 0u8 } else { 255u8 });
+  }
+  let Some(round) = pdf.mono_image(128, 128, disc, 128) else {
+    return test.fail("no image");
+  };
+  let Some(random) = pdf.mono_image(128, 128, noise, 128) else {
+    return test.fail("no image");
+  };
+  let a = pdf.document([pdf.page(round, 72.0)]);
+  let b = pdf.document([pdf.page(random, 72.0)]);
+  let got = [
+    (find(a, "/BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 128 /Rows 128 >>", 0) > 0).to_string(),
+    same(fax.decode(stream_of(a, 5), fax.options(fax.TwoD, 128)).out, round.data).to_string(),
+    (find(b, "/BitsPerComponent 1 /Filter /FlateDecode /Length", 0) > 0).to_string(),
+    same(deflate.zlib_decode(stream_of(b, 5), 4000).unwrap_or([]), random.data).to_string(),
+    table_fault(a), table_fault(b),
+  ];
+  return test.assert_eq_array(got, ["true", "true", "true", "true", "", ""]);
+}
+
 function test_document(): test.TestOutcome {
   let four = [0u8, 85u8, 170u8, 255u8];
   let Some(gray) = pdf.gray_image(2, 2, four) else {
@@ -241,9 +274,9 @@ function test_document(): test.TestOutcome {
     (find(three, "<< /Type /Pages /Kids [3 0 R 6 0 R 9 0 R] /Count 3 >>", 0) > 0).to_string(),
     (find(three, "/MediaBox [0 0 1 1]", 0) > 0).to_string(), text(stream_of(three, 4)),
     (find(three, "/Width 2 /Height 1 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode", 0) > 0).to_string(),
-    (find(three, "/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /FlateDecode", 0) > 0).to_string(),
+    (find(three, "/Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 1 /Filter /CCITTFaxDecode /DecodeParms << /K -1 /Columns 2 /Rows 2 >>", 0) > 0).to_string(),
     text(stream_of(three, 10)),
-    deflate.zlib_decode(stream_of(three, 11), 100).unwrap_or([]).len().to_string(),
+    same(fax.decode(stream_of(three, 11), fax.options(fax.TwoD, 2)).out, [0x3fu8, 0xffu8]).to_string(),
     (find(three, "12 0 obj\n<< /Title (Two \\(2\\)) /Creator (Fern Scan) >>\nendobj\n", 0) > 0).to_string(),
     (find(three, "/Root 1 0 R /Info 12 0 R >>", 0) > 0).to_string(),
     same(one, pdf.document([pdf.page(gray, 72.0)])).to_string(),
@@ -255,7 +288,7 @@ function test_document(): test.TestOutcome {
     "true", "true", "q 1 0 0 1 0 0 cm /Im0 Do Q\n",
     "true", "true",
     "q 40 0 0 40 30 5 cm /Im0 Do Q\n",
-    "2", "true", "true", "true",
+    "true", "true", "true", "true",
   ]);
 }
 
@@ -317,6 +350,7 @@ function main(): i32 {
   r = r.it("the samples of the images", test_images);
   r = r.it("the size of a page and the place of its image", test_pages);
   r = r.it("the objects of a document", test_document);
+  r = r.it("the filter of a black-and-white image", test_mono_filter);
   r = r.it("a JPEG file stays as it is", test_jpeg);
   return r.finish();
 }

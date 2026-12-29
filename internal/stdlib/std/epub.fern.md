@@ -318,11 +318,10 @@ pub struct Metadata {
   modified: string,
 }
 
-// How a file of the book is encrypted. `kind` is `IDPF`, `ADOBE` or
-// `OTHER`. `method` and `size` are the compression of the file before the
-// encryption: `method` is 8 for DEFLATE, and `size` is the size after
+// How a file of the book is encrypted. `method` and `size` are the
+// compression of the file before the encryption: `method` is 8 for DEFLATE, and `size` is the size after
 // decompression, or -1.
-struct Lock { kind: i32, method: i32, size: i32 }
+struct Lock { kind: Cipher, method: i32, size: i32 }
 
 // The archive of a book. `names` has the index of the entry of each name.
 struct Source { bytes: u8[], archive: zip.Archive, names: ordmap.OrdMap[string, i32], limit: i32 }
@@ -762,20 +761,16 @@ The file `META-INF/encryption.xml` names each file that is encrypted, with the a
 <<encryption>>=
 const ENCRYPTION: string = "META-INF/encryption.xml";
 
-// The font obfuscation of the EPUB specification.
-const IDPF: i32 = 1;
+// `Idpf` is the font obfuscation of the EPUB specification, and `Adobe` is the
+// font obfuscation of Adobe. The module does not read `OtherCipher`.
+@derive(cmp.Eq)
+enum Cipher { Idpf, Adobe, OtherCipher }
 
-// The font obfuscation of Adobe.
-const ADOBE: i32 = 2;
-
-// An encryption that the module does not read.
-const OTHER: i32 = 3;
-
-function lock_kind(algorithm: string): i32 {
+function lock_kind(algorithm: string): Cipher {
   if (algorithm == "http://www.idpf.org/2008/embedding") {
-    return IDPF;
+    return Idpf;
   }
-  return if (algorithm == "http://ns.adobe.com/pdf/enc#RC") { ADOBE } else { OTHER };
+  return if (algorithm == "http://ns.adobe.com/pdf/enc#RC") { Adobe } else { OtherCipher };
 }
 
 // The decimal number `text`, or -1.
@@ -811,7 +806,7 @@ function compression(d: xml.Document, n: i32): Option[i32] {
 function lock_of(d: xml.Document, n: i32): (string, Lock) {
   let kind = match (kid(d, n, "EncryptionMethod")) {
     Some(m) => lock_kind(attr(d, m, "Algorithm")),
-    None => OTHER,
+    None => OtherCipher,
   };
   let uri = match (kid(d, n, "CipherData")) {
     Some(data) => match (kid(d, data, "CipherReference")) {
@@ -988,17 +983,18 @@ pub function (b: Book) find(path: string): Option[i32] {
 // not read?
 pub function (b: Book) locked(path: string): boolean {
   return match (b.locks.get(path)) {
-    Some(lock) => lock.kind == OTHER,
+    Some(lock) => lock.kind == OtherCipher,
     None => false,
   };
 }
 
 // The key of the lock `lock`, or no bytes when the book does not give one.
 function (b: Book) key(lock: Lock): u8[] {
-  if (lock.kind == IDPF) {
-    return idpf_key(b.metadata.identifier);
-  }
-  return if (lock.kind == ADOBE) { adobe_key(b.metadata.identifiers) } else { [] };
+  return match (lock.kind) {
+    Idpf => idpf_key(b.metadata.identifier),
+    Adobe => adobe_key(b.metadata.identifiers),
+    OtherCipher => [],
+  };
 }
 
 // The bytes `data` of the file `path` without the lock `lock`.
@@ -1007,7 +1003,7 @@ function (b: Book) unlocked(path: string, own data: u8[], lock: Lock): Result[u8
   if (key.len() == 0) {
     return Err(failed(path, "the file is encrypted"));
   }
-  let plain = unmasked(data, key, if (lock.kind == IDPF) { 1040 } else { 1024 });
+  let plain = unmasked(data, key, if (lock.kind == Idpf) { 1040 } else { 1024 });
   if (lock.method != 8) {
     return Ok(plain);
   }

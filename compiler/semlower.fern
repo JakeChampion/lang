@@ -539,25 +539,20 @@ function produced_rows(mod: parser.Module, structs: irtables.StructTab, opts: se
   return inf;
 }
 
+// The declarations come from the lists that the shared drop helpers read, so
+// each helper finds the shapes that it names.
 function instance_records(built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  let names: string[] = [];
-  for p in util.append_all(built.decls, built.instances) {
-    for rec in p.func.records.list {
-      if let typeinfo.TypeStruct(r) = rec.ty {
-        if (r.args.len() == 0) {
-          continue;
-        }
-        let name = ssasem.type_key(rec.ty);
-        if (util.index_of_str(names, name) < 0) {
-          names = names.append(name);
-          let fields: ast.StructFieldDecl[] = [];
-          for fl in rec.fields {
-            fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
-          }
-          out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
-        }
+  for rec in built.records.list {
+    if let typeinfo.TypeStruct(r) = rec.ty {
+      if (r.args.len() == 0) {
+        continue;
       }
+      let fields: ast.StructFieldDecl[] = [];
+      for fl in rec.fields {
+        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+      }
+      out = out.append(ast.StructDecl { name: ssasem.type_key(rec.ty), fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: "", must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }
   }
   return util.append_all(out, instance_variants(built));
@@ -584,31 +579,23 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
 // stand in for the module's own at the same index.
 function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  let seen = util.name_index([]);
-  for p in util.append_all(built.decls, built.instances) {
-    for e in p.func.enums {
-      if (e.layout != semrecords.OwnVariants) {
+  for e in built.enums {
+    if (e.layout != semrecords.OwnVariants) {
+      continue;
+    }
+    for v in e.variants {
+      if (!semsource.shares_word(v)) {
         continue;
       }
-      for v in e.variants {
-        if (!semsource.shares_word(v)) {
-          continue;
-        }
-        let shape = irtables.variant_shape(ssasem.type_key(e.ty), v.name);
-        if (seen.has(shape)) {
-          continue;
-        }
-        let at = irtables.shape_index(structs, shape);
-        if (at < 0) {
-          continue;
-        }
-        seen = util.grown(seen, shape);
-        let fields: ast.StructFieldDecl[] = [];
-        for fl in v.fields {
-          fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
-        }
-        out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
+      let at = irtables.shape_index(structs, irtables.variant_shape(ssasem.type_key(e.ty), v.name));
+      if (at < 0) {
+        continue;
       }
+      let fields: ast.StructFieldDecl[] = [];
+      for fl in v.fields {
+        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
+      }
+      out = out.append(ast.StructDecl { ...structs.decls[at], fields: fields });
     }
   }
   return out;
@@ -616,24 +603,20 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
 
 function instance_variants(built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  let names: string[] = [];
-  for p in util.append_all(built.decls, built.instances) {
-    for e in p.func.enums {
-      if (e.layout != semrecords.OwnVariants) {
+  for e in built.enums {
+    if (e.layout != semrecords.OwnVariants) {
+      continue;
+    }
+    for v in e.variants {
+      let name = ssasem.variant_key(e.ty, v.name);
+      if (name == v.name || !semrecords.inhabited(v)) {
         continue;
       }
-      for v in e.variants {
-        let name = ssasem.variant_key(e.ty, v.name);
-        if (name == v.name || !semrecords.inhabited(v) || util.index_of_str(names, name) >= 0) {
-          continue;
-        }
-        names = names.append(name);
-        let fields: ast.StructFieldDecl[] = [];
-        for fl in v.fields {
-          fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
-        }
-        out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
+      let fields: ast.StructFieldDecl[] = [];
+      for fl in v.fields {
+        fields = fields.append(parser.bare_field(fl.name, field_spelling(fl.ty)));
       }
+      out = out.append(ast.StructDecl { name: name, fields: fields, type_params: [], const_params: [], derives: [], line: 0, col: 0, enum_owner: ssasem.type_key(e.ty), must_consume: false, secret: false, value_type: false, variant_field_names: [], is_pub: false, is_package: false, opaque: false, module: "" });
     }
   }
   return out;

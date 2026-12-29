@@ -8,6 +8,7 @@ import "./lexical";
 import "./parser";
 import "./typeinfo";
 import "./util";
+import "core/cmp";
 import "std/string";
 
 pub struct Program { merged: parser.Module, entry: parser.Module, loaded: flatten.LoadedModule[], srcs: string[], view: Option[View] }
@@ -61,7 +62,7 @@ pub function hover_doc(p: Program, line: i32, col: i32): string {
 function names_a_parameter(p: Program, line: i32, col: i32): boolean {
   let q: Query = match (query(p, line, col)) { Some(value) => value, None => { return false; } };
   let f: Found = match (q.f) { Some(value) => value, None => { return false; } };
-  if (f.kind == K_QUALIFIED) {
+  if (f.kind == QualifiedSite) {
     return false;
   }
   if let ast.ExprIdent(_) = f.expr {
@@ -135,7 +136,7 @@ function constant_source_node(p: Program, v: checker.QueryView, site: Site, targ
     if let Some(_) = probe_all(fd.body, raw_site).node {
       if let Some(index) = source_function(v, fd) {
         let expr: ast.Expr = ast.ExprIdent(ast.ExprIdent { name: target, line: site.line, col: site.col, ty: "", builtin: false, slot: 0 });
-        return Some(Found { kind: if (site.qual.len() > 0) { K_QUALIFIED } else { K_IDENT }, expr: expr, fd: index });
+        return Some(Found { kind: if (site.qual.len() > 0) { QualifiedSite } else { IdentSite }, expr: expr, fd: index });
       }
     }
   }
@@ -261,19 +262,12 @@ function dot_ident_after(toks: Tok[], i: i32): boolean {
   return i + 2 < toks.len() && toks[i + 2].ident && punct_before(toks, i + 2, ".") && toks[i + 1].line == toks[i].line;
 }
 
-const K_NONE: i32 = 0;
+// The kinds of a node at a site. A later kind takes the place of an earlier
+// one.
+@derive(cmp.Eq, cmp.Ord)
+pub enum SiteKind { IdentSite, QualifiedSite, FieldSite, MethodSite, LiteralSite }
 
-pub const K_IDENT: i32 = 1;
-
-const K_QUALIFIED: i32 = 2;
-
-const K_FIELD: i32 = 3;
-
-const K_METHOD: i32 = 4;
-
-const K_STRUCT_LIT: i32 = 5;
-
-struct Node { kind: i32, expr: ast.Expr }
+struct Node { kind: SiteKind, expr: ast.Expr }
 
 struct Probe { site: Site, node: Option[Node] }
 
@@ -282,10 +276,11 @@ function probe(site: Site): Probe {
 }
 
 function probe_expr(e: ast.Expr, own p: Probe): Probe {
-  let k = node_kind(e, p.site);
-  let prior: i32 = match (p.node) { Some(node) => node.kind, None => K_NONE };
-  if (k > prior) {
-    return Probe { ...p, node: Some(Node { kind: k, expr: e }) };
+  if let Some(k) = node_kind(e, p.site) {
+    let first: boolean = match (p.node) { Some(node) => k > node.kind, None => true };
+    if (first) {
+      return Probe { ...p, node: Some(Node { kind: k, expr: e }) };
+    }
   }
   return p;
 }
@@ -294,47 +289,47 @@ function probe_stmt(st: ast.Stmt, own p: Probe): Probe {
   return p;
 }
 
-function node_kind(e: ast.Expr, site: Site): i32 {
+function node_kind(e: ast.Expr, site: Site): Option[SiteKind] {
   match (e) {
     ast.ExprIdent(id) => {
       return ident_kind(id, site);
     },
     ast.ExprFieldAccess(fa) => {
       if (after_dot(fa, site)) {
-        return K_FIELD;
+        return Some(FieldSite);
       }
     },
     ast.ExprCall(c) => {
       if let ast.ExprFieldAccess(fa) = c.callee {
         if (after_dot(fa, site)) {
-          return K_METHOD;
+          return Some(MethodSite);
         }
       }
     },
     ast.ExprStructLit(sl) => {
       if (sl.line == site.line && sl.col == site.col && (sl.type_name == site.target || names(sl.type_name, site.name))) {
-        return K_STRUCT_LIT;
+        return Some(LiteralSite);
       }
     },
     _ => {}
   }
-  return K_NONE;
+  return None;
 }
 
-function ident_kind(id: ast.ExprIdent, site: Site): i32 {
+function ident_kind(id: ast.ExprIdent, site: Site): Option[SiteKind] {
   if (id.line != site.line) {
-    return K_NONE;
+    return None;
   }
   if (site.qual.len() > 0) {
     if (id.col == site.col && id.name == site.target) {
-      return K_QUALIFIED;
+      return Some(QualifiedSite);
     }
-    return K_NONE;
+    return None;
   }
   if (id.col == site.name_col && names(id.name, site.name)) {
-    return K_IDENT;
+    return Some(IdentSite);
   }
-  return K_NONE;
+  return None;
 }
 
 function after_dot(fa: ast.ExprFieldAccess, site: Site): boolean {
@@ -346,7 +341,7 @@ function names(n: string, name: string): boolean {
   return s == name || util.has_mangled_tail(s, name);
 }
 
-pub struct Found { kind: i32, expr: ast.Expr, fd: i32 }
+pub struct Found { kind: SiteKind, expr: ast.Expr, fd: i32 }
 
 function locate(v: checker.QueryView, site: Site): Option[Found] {
   let m = util.pos_file_index(site.line);
@@ -396,7 +391,7 @@ pub function call_parts(v: checker.QueryView, site: Site): Option[Option[Parts]]
       let Some(sig) = checker.func_sig(s, id.name) else {
         return Some(None);
       };
-      if (local && f.kind == K_IDENT || sig.is_const || sig.name.len() == 0) {
+      if (local && f.kind == IdentSite || sig.is_const || sig.name.len() == 0) {
         return Some(None);
       }
       return Some(Some(func_parts(sig)));
@@ -559,7 +554,7 @@ pub function is_param(b: lexical.Binding, fd: ast.FuncDecl): boolean {
 function node_text(s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): string {
   match (f.expr) {
     ast.ExprIdent(id) => {
-      if (f.kind == K_QUALIFIED) {
+      if (f.kind == QualifiedSite) {
         return qualified_text(s, id.name, site);
       }
       return ident_text(s, fd, id.name, site);
@@ -862,7 +857,7 @@ function type_ref_text(s: checker.Scope, candidates: string[]): string {
 function node_def(p: Program, v: checker.QueryView, s: checker.Scope, fd: ast.FuncDecl, f: Found, site: Site): Option[SourceSpan] {
   match (f.expr) {
     ast.ExprIdent(id) => {
-      if (f.kind == K_IDENT) {
+      if (f.kind == IdentSite) {
         if let Some(b) = binding_of(fd, site) {
           return local_def(p, b, is_param(b, fd), site.name);
         }

@@ -1,3 +1,4 @@
+import "core/cmp";
 import "core/map";
 import "std/array";
 import "std/i64";
@@ -15,55 +16,43 @@ import "./util";
 // system or another program calls. docs/STACK-REPORT.md tells the rules.
 
 // The operations of the text that change the stack or the control flow.
-const LABEL: i32 = 0;
-
-// The stack grows by `n` bytes, or it shrinks for a number below 0.
-const GROW: i32 = 1;
-
-// The frame register gets the place `n` bytes above the stack pointer.
-const SAVE: i32 = 2;
-
-// The stack pointer goes `n` bytes below the frame register.
-const RESTORE: i32 = 3;
-
-// The stack pointer goes to a different stack.
-const SWITCH: i32 = 4;
-
-const CALL: i32 = 5;
-
-const CALL_POINTER: i32 = 6;
-
-const JUMP: i32 = 7;
-
-const JUMP_POINTER: i32 = 8;
-
-const BRANCH: i32 = 9;
-
-// The end of a function. `n` is 1 for the return of an interrupt handler.
-const RETURN: i32 = 10;
-
-// The code takes the address of the label.
-const ADDRESS: i32 = 11;
-
-// Another program can call the label.
-const GLOBAL: i32 = 12;
-
-// A register other than the frame register gets the stack pointer, and the
-// stack pointer gets it back from memory.
-const HOLD: i32 = 13;
-
-const RELEASE: i32 = 14;
-
-// A call of the system. The program ends with one.
-const SYSTEM: i32 = 15;
+@derive(cmp.Eq)
+enum Op {
+  LabelHere,
+  // The stack grows by `n` bytes, or it shrinks for a number below 0.
+  Grow,
+  // The frame register gets the place `n` bytes above the stack pointer.
+  Save,
+  // The stack pointer goes `n` bytes below the frame register.
+  Restore,
+  // The stack pointer goes to a different stack.
+  SwitchStack,
+  CallLabel,
+  CallPointer,
+  Jump,
+  JumpPointer,
+  Branch,
+  // The end of a function. `n` is 1 for the return of an interrupt handler.
+  ReturnCode,
+  // The code takes the address of the label.
+  TakeAddress,
+  // Another program can call the label.
+  ExportLabel,
+  // A register other than the frame register gets the stack pointer, and the
+  // stack pointer gets it back from memory.
+  Hold,
+  Release,
+  // A call of the system. The program ends with one.
+  SystemCall,
+}
 
 // The operation `k` has the kind `kind[k]`, the number `n[k]` and the label
 // `label[k]`, or -1. `at` has the operation of each label, or -1 for a name
 // with no code. `data` is true in a section with no
 // code. `error` has a line that the report cannot read.
-struct Code { arm: boolean, kind: i32[], n: i32[], label: i32[], names: util.NameIndex, at: i32[], numbered: i32[], data: boolean, error: string }
+struct Code { arm: boolean, kind: Op[], n: i32[], label: i32[], names: util.NameIndex, at: i32[], numbered: i32[], data: boolean, error: string }
 
-function (own c: Code) with(kind: i32, n: i32, label: i32): own Code {
+function (own c: Code) with(kind: Op, n: i32, label: i32): own Code {
   return Code { ...c, kind: c.kind.append(kind), n: c.n.append(n), label: c.label.append(label) };
 }
 
@@ -81,7 +70,7 @@ function (c: Code) id(name: string): i32 {
 
 // An operation on the label of the operand `name`. A number with `f` or `b`
 // is the next or the last label with that number.
-function (own c: Code) to(kind: i32, name: string): own Code {
+function (own c: Code) to(kind: Op, name: string): own Code {
   let full = c.numbered_name(name);
   c = c.named(full);
   let id = c.id(full);
@@ -119,7 +108,7 @@ function (own c: Code) labelled(name: string): own Code {
   c = c.named(name);
   let id = c.id(name);
   let here = c.kind.len();
-  return Code { ...c, at: c.at.with(id, here) }.with(LABEL, 0, id);
+  return Code { ...c, at: c.at.with(id, here) }.with(LabelHere, 0, id);
 }
 
 // The number of the text, which can start with `$` or `#` and be hex.
@@ -148,7 +137,7 @@ function number(text: string): Option[i32] {
 
 // An operation of the kind `kind` with the number of `text` times `sign`, or
 // a failure on `line`.
-function (own c: Code) numbered_op(kind: i32, text: string, sign: i32, line: string): own Code {
+function (own c: Code) numbered_op(kind: Op, text: string, sign: i32, line: string): own Code {
   return match (number(text)) {
     Some(v) => c.with(kind, v * sign, -1),
     None => c.failed(line),
@@ -197,29 +186,29 @@ function rip_symbol(operand: string): string {
 // The x86-64 instruction `name` whose last operand is the stack pointer.
 function x86_to_stack(own c: Code, name: string, from: string, line: string): own Code {
   if (name == "subq") {
-    return c.numbered_op(GROW, from, 1, line);
+    return c.numbered_op(Grow, from, 1, line);
   }
   if (name == "addq") {
-    return c.numbered_op(GROW, from, -1, line);
+    return c.numbered_op(Grow, from, -1, line);
   }
   if (name == "andq") {
     // The mask -16 can move the pointer down by 15 bytes.
-    return c.numbered_op(GROW, from, -1, line);
+    return c.numbered_op(Grow, from, -1, line);
   }
   if (name == "movq") {
     if (from == "(%rsp)") {
-      return c.with(RELEASE, 0, -1);
+      return c.with(Release, 0, -1);
     }
-    return if (from == "%rbp") { c.with(RESTORE, 0, -1) } else { c.with(SWITCH, 0, -1) };
+    return if (from == "%rbp") { c.with(Restore, 0, -1) } else { c.with(SwitchStack, 0, -1) };
   }
   if (name == "leaq") {
     if let Some(n) = displaced(from, "%rsp") {
-      return c.with(GROW, -n, -1);
+      return c.with(Grow, -n, -1);
     }
     if let Some(n) = displaced(from, "%rbp") {
-      return c.with(RESTORE, -n, -1);
+      return c.with(Restore, -n, -1);
     }
-    return c.with(SWITCH, 0, -1);
+    return c.with(SwitchStack, 0, -1);
   }
   return if (name.starts_with("cmp") || name.starts_with("test")) { c } else { c.failed(line) };
 }
@@ -227,31 +216,31 @@ function x86_to_stack(own c: Code, name: string, from: string, line: string): ow
 function x86(own c: Code, name: string, rest: string, line: string): own Code {
   if (name == "call" || name == "jmp") {
     if (rest.starts_with("*")) {
-      return c.with(if (name == "call") { CALL_POINTER } else { JUMP_POINTER }, 0, -1);
+      return c.with(if (name == "call") { CallPointer } else { JumpPointer }, 0, -1);
     }
-    return c.to(if (name == "call") { CALL } else { JUMP }, rest);
+    return c.to(if (name == "call") { CallLabel } else { Jump }, rest);
   }
   if (name.starts_with("j")) {
-    return c.to(BRANCH, rest);
+    return c.to(Branch, rest);
   }
   if (name.starts_with("push")) {
-    return c.with(GROW, 8, -1);
+    return c.with(Grow, 8, -1);
   }
   if (name.starts_with("popq") || name == "popfq") {
-    return if (rest == "%rsp") { c.failed(line) } else { c.with(GROW, -8, -1) };
+    return if (rest == "%rsp") { c.failed(line) } else { c.with(Grow, -8, -1) };
   }
   if (name == "ret" || name == "iretq" || name == "ud2" || name == "sysretq") {
-    return c.with(RETURN, if (name == "iretq") { 1 } else { 0 }, -1);
+    return c.with(ReturnCode, if (name == "iretq") { 1 } else { 0 }, -1);
   }
   if (name == "syscall") {
-    return c.with(SYSTEM, 0, -1);
+    return c.with(SystemCall, 0, -1);
   }
   if (name == "leave") {
-    return c.with(RESTORE, 0, -1).with(GROW, -8, -1);
+    return c.with(Restore, 0, -1).with(Grow, -8, -1);
   }
   let sym = rest.contains("(%rip)") && name == "leaq";
   if (name == "movq" && rest.starts_with("%rsp, %r") && !rest.ends_with("%rbp")) {
-    return c.with(HOLD, 0, -1);
+    return c.with(Hold, 0, -1);
   }
   if (!sym && !rest.ends_with("%rsp") && !rest.ends_with("%rbp")) {
     return c;
@@ -260,17 +249,17 @@ function x86(own c: Code, name: string, rest: string, line: string): own Code {
   let from = ops[0];
   let to = ops[ops.len() - 1];
   if (sym && rip_symbol(from) != "") {
-    return c.to(ADDRESS, rip_symbol(from));
+    return c.to(TakeAddress, rip_symbol(from));
   }
   if (to == "%rsp") {
     return x86_to_stack(c, name, from, line);
   }
   if (to == "%rbp" && name == "movq" && from == "%rsp") {
-    return c.with(SAVE, 0, -1);
+    return c.with(Save, 0, -1);
   }
   if (to == "%rbp" && name == "leaq") {
     if let Some(n) = displaced(from, "%rsp") {
-      return c.with(SAVE, n, -1);
+      return c.with(Save, n, -1);
     }
   }
   return c;
@@ -285,58 +274,58 @@ function arm_condition(name: string): boolean {
 function arm_memory(own c: Code, rest: string, line: string): own Code {
   if (rest.ends_with("]!")) {
     let from = util.index_of_sub(rest, "[sp,");
-    return if (from < 0) { c } else { c.numbered_op(GROW, slice_unchecked(rest, from + 4, rest.len() - 2).trim(), -1, line) };
+    return if (from < 0) { c } else { c.numbered_op(Grow, slice_unchecked(rest, from + 4, rest.len() - 2).trim(), -1, line) };
   }
   let after = util.index_of_sub(rest, "[sp],");
-  return if (after < 0) { c } else { c.numbered_op(GROW, slice_unchecked(rest, after + 5, rest.len()).trim(), -1, line) };
+  return if (after < 0) { c } else { c.numbered_op(Grow, slice_unchecked(rest, after + 5, rest.len()).trim(), -1, line) };
 }
 
 // The arm64 instruction `name` whose first operand is the stack pointer.
 function arm_to_stack(own c: Code, name: string, ops: string[], line: string): own Code {
   if (name == "mov") {
-    return c.with(if (ops[1] == "x29") { RESTORE } else { SWITCH }, 0, -1);
+    return c.with(if (ops[1] == "x29") { Restore } else { SwitchStack }, 0, -1);
   }
   if (name != "add" && name != "sub" || ops.len() < 3) {
     return c.failed(line);
   }
   let shift = if (ops.len() == 4 && ops[3] == "lsl #12") { 4096 } else { 1 };
   if (ops[1] == "sp") {
-    return c.numbered_op(GROW, ops[2], if (name == "sub") { shift } else { -shift }, line);
+    return c.numbered_op(Grow, ops[2], if (name == "sub") { shift } else { -shift }, line);
   }
   if (ops[1] == "x29") {
-    return c.numbered_op(RESTORE, ops[2], if (name == "sub") { shift } else { -shift }, line);
+    return c.numbered_op(Restore, ops[2], if (name == "sub") { shift } else { -shift }, line);
   }
-  return c.with(SWITCH, 0, -1);
+  return c.with(SwitchStack, 0, -1);
 }
 
 function arm64(own c: Code, name: string, rest: string, line: string): own Code {
   if (name == "bl" || name == "b") {
-    return c.to(if (name == "bl") { CALL } else { JUMP }, rest);
+    return c.to(if (name == "bl") { CallLabel } else { Jump }, rest);
   }
   if (name == "blr" || name == "br") {
-    return c.with(if (name == "blr") { CALL_POINTER } else { JUMP_POINTER }, 0, -1);
+    return c.with(if (name == "blr") { CallPointer } else { JumpPointer }, 0, -1);
   }
   if (arm_condition(name)) {
     let ops = operands(rest);
-    return c.to(BRANCH, ops[ops.len() - 1]);
+    return c.to(Branch, ops[ops.len() - 1]);
   }
   if (name.starts_with("ret") || name == "eret" || name == "udf") {
-    return c.with(RETURN, if (name == "eret") { 1 } else { 0 }, -1);
+    return c.with(ReturnCode, if (name == "eret") { 1 } else { 0 }, -1);
   }
   if (name == "svc") {
-    return c.with(SYSTEM, 0, -1);
+    return c.with(SystemCall, 0, -1);
   }
   if (name == "adr" || name == "adrp") {
-    return c.to(ADDRESS, operands(rest)[1]);
+    return c.to(TakeAddress, operands(rest)[1]);
   }
   if (rest.starts_with("sp,")) {
     return arm_to_stack(c, name, operands(rest), line);
   }
   if (rest == "x29, sp") {
-    return c.with(SAVE, 0, -1);
+    return c.with(Save, 0, -1);
   }
   if (rest.starts_with("x29, sp,") && name == "add") {
-    return c.numbered_op(SAVE, operands(rest)[2], 1, line);
+    return c.numbered_op(Save, operands(rest)[2], 1, line);
   }
   return if (rest.contains("[sp")) { arm_memory(c, rest, line) } else { c };
 }
@@ -386,12 +375,12 @@ function instruction(own c: Code, line: string): own Code {
   }
   if (name[0] == b'.') {
     if (name == ".globl" || name == ".global") {
-      return c.to(GLOBAL, rest);
+      return c.to(ExportLabel, rest);
     }
     if (name == ".text" || name == ".data" || name == ".bss" || name == ".section") {
       return Code { ...c, data: name != ".text" && !rest.starts_with(".text") && !rest.starts_with("__TEXT,__text") };
     }
-    return if (name == ".quad" && rest.len() > 0 && (rest[0] == b'_' || rest[0] == b'.')) { c.to(ADDRESS, rest) } else { c };
+    return if (name == ".quad" && rest.len() > 0 && (rest[0] == b'_' || rest[0] == b'.')) { c.to(TakeAddress, rest) } else { c };
   }
   return if (c.arm) { arm64(c, name, rest, line) } else { x86(c, name, rest, line) };
 }
@@ -437,8 +426,8 @@ function entries(c: Code): i32[] {
       continue;
     }
     let kind = c.kind[k];
-    let slot = kind == JUMP && k > 0 && (c.kind[k - 1] == JUMP || c.kind[k - 1] == RETURN);
-    if (kind == CALL || kind == GLOBAL || (kind == ADDRESS || slot) && is_symbol(c.names.names[l])) {
+    let slot = kind == Jump && k > 0 && (c.kind[k - 1] == Jump || c.kind[k - 1] == ReturnCode);
+    if (kind == CallLabel || kind == ExportLabel || (kind == TakeAddress || slot) && is_symbol(c.names.names[l])) {
       out = out.with(l, 1);
     }
   }
@@ -492,7 +481,7 @@ function pointer_targets(own g: Graph, c: Code, starts: i32[]): own Graph {
   g = Graph { ...g, own: g.own.with(any, 0).with(any + 1, 0) };
   for k in 0..c.kind.len() {
     let l = c.label[k];
-    if (c.kind[k] == ADDRESS && starts[l] == 1 && taken[l] == 0 && !(for_system(c.names.names[l]) || g.handler[l] == 1)) {
+    if (c.kind[k] == TakeAddress && starts[l] == 1 && taken[l] == 0 && !(for_system(c.names.names[l]) || g.handler[l] == 1)) {
       taken = taken.with(l, 1);
       g = g.edge(any, l, 0);
       if (c.names.names[l].starts_with(HELPER)) {
@@ -562,44 +551,44 @@ function followed(own w: Walk, c: Code, starts: i32[], own p: Path): own Walk {
     let kind = c.kind[p.at];
     let n = c.n[p.at];
     let l = c.label[p.at];
-    if (kind == LABEL) {
+    if (kind == LabelHere) {
       // The system does not return from the end of the program, and the code
       // of the first function follows.
-      if (c.kind[p.at - 1] == SYSTEM && c.names.names[l].starts_with("__fn_")) {
+      if (c.kind[p.at - 1] == SystemCall && c.names.names[l].starts_with("__fn_")) {
         return w;
       }
       return w.jumped(c, starts, p, l);
     }
-    if (kind == JUMP) {
+    if (kind == Jump) {
       return w.jumped(c, starts, p, l);
     }
-    if (kind == JUMP_POINTER) {
+    if (kind == JumpPointer) {
       return switched(w, c, starts, p);
     }
-    if (kind == RETURN) {
+    if (kind == ReturnCode) {
       return if (n == 1) { Walk { ...w, graph: Graph { ...w.graph, handler: w.graph.handler.with(w.entry, 1) } } } else { w };
     }
-    if (kind == BRANCH) {
+    if (kind == Branch) {
       w = w.jumped(c, starts, p, l);
-    } else if (kind == CALL) {
+    } else if (kind == CallLabel) {
       w = w.called(c, l, p.depth + return_size(c));
-    } else if (kind == CALL_POINTER) {
+    } else if (kind == CallPointer) {
       w = w.called_any(c, p.depth + return_size(c));
-    } else if (kind == GROW) {
+    } else if (kind == Grow) {
       p = Path { ...p, depth: p.depth + n };
       w = w.deep(p.depth);
-    } else if (kind == SAVE) {
+    } else if (kind == Save) {
       p = Path { ...p, frame: p.depth - n };
-    } else if (kind == RESTORE) {
+    } else if (kind == Restore) {
       p = Path { ...p, depth: p.frame + n };
       w = w.deep(p.depth);
-    } else if (kind == HOLD) {
+    } else if (kind == Hold) {
       p = Path { ...p, held: p.depth };
-    } else if (kind == RELEASE) {
+    } else if (kind == Release) {
       p = Path { ...p, depth: p.held };
-    } else if (kind == SWITCH) {
+    } else if (kind == SwitchStack) {
       p = Path { ...p, depth: 0 };
-    } else if (kind == ADDRESS && starts[l] == 0) {
+    } else if (kind == TakeAddress && starts[l] == 0) {
       p = Path { ...p, table: l };
     }
     p = Path { ...p, at: p.at + 1 };
@@ -619,11 +608,11 @@ function switched(own w: Walk, c: Code, starts: i32[], p: Path): own Walk {
     return w.called_any(c, p.depth);
   }
   let slots = c.at[p.table] + 1;
-  if (c.kind[slots] != JUMP) {
+  if (c.kind[slots] != Jump) {
     return w.jumped(c, starts, p, p.table);
   }
   for k in slots..c.kind.len() {
-    if (c.kind[k] != JUMP) {
+    if (c.kind[k] != Jump) {
       break;
     }
     w = w.jumped(c, starts, p, c.label[k]);
@@ -870,9 +859,9 @@ function roots(g: Graph, c: Code, d: Depths): Root[] {
       continue;
     }
     let name = c.names.names[l];
-    let open = c.kind[k] == GLOBAL && !name.starts_with("__fern_");
-    let entry = c.kind[k] == ADDRESS && called[l] == 0 && for_system(name);
-    let exported = c.kind[k] == LABEL && called[l] == 0 && name.starts_with(EXPORT);
+    let open = c.kind[k] == ExportLabel && !name.starts_with("__fern_");
+    let entry = c.kind[k] == TakeAddress && called[l] == 0 && for_system(name);
+    let exported = c.kind[k] == LabelHere && called[l] == 0 && name.starts_with(EXPORT);
     if (open || entry || exported) {
       root = root.with(l, 1);
     }

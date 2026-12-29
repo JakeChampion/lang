@@ -21,7 +21,7 @@ function applied(e: Editor, edits: transcript.Edit[]): Editor {
       transcript.Commit(s) => Editor { before: out.before + s, composing: "", log: out.log + "commit;" },
       transcript.Clear => Editor { ...out, composing: "", log: out.log + "clear;" },
       transcript.Keep => Editor { before: out.before + out.composing, composing: "", log: out.log + "keep;" },
-      transcript.Replace(n, s) => Editor { before: before_units(out.before, n) + s, composing: "", log: out.log + "replace;" },
+      transcript.Replace(n, live, s, composed) => Editor { before: before_units(out.before, n) + s, composing: if (live == transcript.units(out.composing)) { composed } else { "?" }, log: out.log + "replace;" },
     };
   }
   return out;

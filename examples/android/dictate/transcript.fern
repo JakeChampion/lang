@@ -9,8 +9,9 @@ import "./spoken";
 // `Compose` replaces the provisional text. `Commit` replaces it with text
 // that stays. `Clear` removes it. `Keep` makes it text that stays, as it is.
 // `Replace` removes the provisional text and a number of UTF-16 code
-// units before it, and puts in text that stays.
-pub enum Edit { Compose(string), Commit(string), Clear, Keep, Replace(i32, string) }
+// units before it, and puts in text that stays. Its second number is the
+// code units of the provisional text, and its last text is the new one.
+pub enum Edit { Compose(string), Commit(string), Clear, Keep, Replace(i32, i32, string, string) }
 
 // `provisional` is the composing text of the editor. `tail` is the text
 // before it, as far as it decides the space and the capital of the next
@@ -153,7 +154,7 @@ pub function (t: Transcript) final(text: string): (Transcript, Edit[]) {
   let tail = t.tail.split_at(t.tail.len() - cut).0.to_owned();
   let edits: Edit[] = [];
   if (cut > 0) {
-    edits = [Replace(units(t.tail.split_at(t.tail.len() - cut).1), words)];
+    edits = [Replace(units(t.tail.split_at(t.tail.len() - cut).1), units(t.provisional), words, "")];
   } else if (words.len() > 0) {
     edits = [Commit(words)];
   } else if (t.provisional.len() > 0) {
@@ -170,7 +171,7 @@ function (t: Transcript) removed(gone: i32, end: boolean): (Transcript, Edit[]) 
   let (tail, cut) = t.tail.split_at(t.tail.len() - gone);
   let edits: Edit[] = [];
   if (gone > 0) {
-    edits = [Replace(units(cut), "")];
+    edits = [Replace(units(cut), units(t.provisional), "", "")];
   } else if (t.provisional.len() > 0) {
     edits = [Clear];
   }
@@ -260,10 +261,7 @@ pub function (t: Transcript) checked(text: string): (Transcript, Edit[]) {
   let grown = words.len() - old.words.len();
   let put = words + after;
   let same = common(rest, put);
-  let edits = [Replace(units(rest.split_at(same).1), put.split_at(same).1.to_owned())];
-  if (t.provisional.len() > 0) {
-    edits = edits.append(Compose(t.provisional));
-  }
+  let edits = [Replace(units(rest.split_at(same).1), units(t.provisional), put.split_at(same).1.to_owned(), t.provisional)];
   let said = if (after.len() == 0 && t.said == old.words.len()) { words.len() } else { t.said };
   let spans = next.spans.map((s: Span): Span => Span { ...s, at: s.at + grown });
   return (Transcript { ...next, tail: head + put, said: said, spans: spans }, edits);

@@ -198,6 +198,25 @@ unit. An owned read of an array can have one use, an update (`with`,
 in the same cell. If no cell op and no call come between the read and the
 store, `semcell.take_cells` stores an empty array in the cell after the read.
 The read is then the one holder, so the update changes the array in place.
+
+A write copies its array while a later instruction reads that array.
+`semhoist.hoist` moves such a read above the write. The read and the write
+must be in one block, with no call and no division between them.
+
+`semhoist.forward` changes a read that cannot move. After `w = with(a, i, v)`,
+a read of `a` at an index that is not `i` reads `w`, because the two arrays
+have the same element there. No instruction moves, so each trap stays in its
+place. The two indexes are the same `i32` value plus two different small
+constants, or they are two different constants. A lane access has one index
+for each element of its span. A read of the length and a test of an index
+read `w` for each index.
+
+The read follows a chain of writes to the newest result that is defined
+before it on each path. The pass changes the reads of `a` only when `a` then
+has no use after its write. Each use of the new array that is not a read
+must come after the read. Thus no write copies an array that it did not copy
+before.
+
 The closure of those chains
 (`Closure.dependencies`) is what liveness is computed over (`ssalive`,
 validated by `ssadeps`): a container is live wherever a value anchored to it

@@ -4,6 +4,7 @@ import "./checker";
 import "./flatten";
 import "./lexer";
 import "./lexical";
+import "./lsp";
 import "./lspquery";
 import "./parser";
 import "./typeinfo";
@@ -12,25 +13,7 @@ import "std/option";
 import "std/string";
 import "./ferndoc";
 
-pub struct Item { label: string, kind: i32, detail: string }
-
-const CI_METHOD: i32 = 2;
-
-const CI_FUNCTION: i32 = 3;
-
-const CI_FIELD: i32 = 5;
-
-const CI_VARIABLE: i32 = 6;
-
-const CI_ENUM: i32 = 13;
-
-const CI_KEYWORD: i32 = 14;
-
-const CI_ENUM_MEMBER: i32 = 20;
-
-const CI_CONSTANT: i32 = 21;
-
-const CI_STRUCT: i32 = 22;
+pub struct Item { label: string, kind: lsp.CompletionKind, detail: string }
 
 pub function completion(p: lspquery.Program, line: i32, col: i32): Item[] {
   let v = lspquery.view_of(p);
@@ -46,7 +29,7 @@ pub function completion(p: lspquery.Program, line: i32, col: i32): Item[] {
   }
   items = global_items(checker.module_scope(v.types), v.types.mod, m, quals.own, items);
   for kw in lexer.keywords() {
-    items = items.append(Item { label: kw, kind: CI_KEYWORD, detail: "" });
+    items = items.append(Item { label: kw, kind: lsp.KeywordItem, detail: "" });
   }
   return sorted(written_items(quals, items));
 }
@@ -63,12 +46,12 @@ function bound_items(bs: Bound[]): Item[] {
   let out: Item[] = [];
   for b in bs {
     if (!b.param && visible(b.name)) {
-      out = out.append(Item { label: b.name, kind: CI_VARIABLE, detail: type_text(b.t) });
+      out = out.append(Item { label: b.name, kind: lsp.VariableItem, detail: type_text(b.t) });
     }
   }
   for b in bs {
     if (b.param && visible(b.name)) {
-      out = out.append(Item { label: b.name, kind: CI_VARIABLE, detail: "(parameter) " + type_text(b.t) });
+      out = out.append(Item { label: b.name, kind: lsp.VariableItem, detail: "(parameter) " + type_text(b.t) });
     }
   }
   return out;
@@ -108,25 +91,25 @@ function offered_struct(sd: ast.StructDecl): boolean {
 
 function struct_item(sd: ast.StructDecl, prefix: string): Item {
   let shown = util.unqualified(sd.name, prefix);
-  return Item { label: shown, kind: CI_STRUCT, detail: "struct " + shown + ferndoc.join_type_params(sd.type_params) };
+  return Item { label: shown, kind: lsp.StructItem, detail: "struct " + shown + ferndoc.join_type_params(sd.type_params) };
 }
 
 function func_item(s: checker.Scope, name: string, shown: string): Item {
   let Some(sig) = checker.func_sig(s, name) else {
-    return Item { label: shown, kind: CI_FUNCTION, detail: "function " + shown + "(): unknown" };
+    return Item { label: shown, kind: lsp.FunctionItem, detail: "function " + shown + "(): unknown" };
   };
   if (sig.is_const) {
-    return Item { label: shown, kind: CI_CONSTANT, detail: "(const) " + lspquery.label(sig.ret_type, sig.ret_type_name) };
+    return Item { label: shown, kind: lsp.ConstantItem, detail: "(const) " + lspquery.label(sig.ret_type, sig.ret_type_name) };
   }
-  return Item { label: shown, kind: CI_FUNCTION, detail: util.show_type_vars(lspquery.func_text(shown, sig)) };
+  return Item { label: shown, kind: lsp.FunctionItem, detail: util.show_type_vars(lspquery.func_text(shown, sig)) };
 }
 
 function enum_items(s: checker.Scope, name: string, variants: string[], own: string, own acc: Item[]): Item[] {
   let shown = util.unqualified(name, own);
   let module = checker.union_module(s, name);
-  acc = acc.append(Item { label: shown, kind: CI_ENUM, detail: "enum " + shown });
+  acc = acc.append(Item { label: shown, kind: lsp.EnumItem, detail: "enum " + shown });
   for vn in variants {
-    acc = acc.append(Item { label: util.unqualified(vn, module), kind: CI_ENUM_MEMBER, detail: lspquery.variant_text(s, vn, name) });
+    acc = acc.append(Item { label: util.unqualified(vn, module), kind: lsp.EnumMemberItem, detail: lspquery.variant_text(s, vn, name) });
   }
   return acc;
 }
@@ -201,7 +184,7 @@ function exported(is_pub: boolean, name: string, prefix: string): boolean {
 function variant_items(s: checker.Scope, u: checker.UnionSig): Item[] {
   let out: Item[] = [];
   for vn in u.variants {
-    out = out.append(Item { label: util.unqualified(vn, u.module), kind: CI_ENUM_MEMBER, detail: lspquery.variant_text(s, vn, u.name) });
+    out = out.append(Item { label: util.unqualified(vn, u.module), kind: lsp.EnumMemberItem, detail: lspquery.variant_text(s, vn, u.name) });
   }
   return out;
 }
@@ -254,7 +237,7 @@ function type_members(s: checker.Scope, t: typeinfo.Type): Item[] {
   if let typeinfo.TypeStruct(st) = checker.member_type(t) {
     if let Some(sig) = checker.struct_sig(s, st.name) {
       for i in 0..sig.field_names.len() {
-        out = out.append(Item { label: sig.field_names[i], kind: CI_FIELD, detail: lspquery.label(sig.field_types[i], sig.field_type_names[i]) });
+        out = out.append(Item { label: sig.field_names[i], kind: lsp.FieldItem, detail: lspquery.label(sig.field_types[i], sig.field_type_names[i]) });
       }
     }
   }
@@ -283,7 +266,7 @@ function array_members(s: checker.Scope, a: typeinfo.TypeArray, own out: Item[])
 
 function method_item(name: string, parts: Option[lspquery.Parts]): Item {
   let detail: string = match (parts) { Some(value) => lspquery.parts_text(name, value), None => "function " + name + "(): " };
-  return Item { label: name, kind: CI_METHOD, detail: util.show_type_vars(detail) };
+  return Item { label: name, kind: lsp.MethodItem, detail: util.show_type_vars(detail) };
 }
 
 struct Bound { name: string, t: typeinfo.Type, param: boolean, let_line: i32, let_col: i32, annotated: boolean }
@@ -491,21 +474,7 @@ function signature(name: string, parts: lspquery.Parts, commas: i32): Signature 
   return Signature { label: label + "): " + util.show_type_vars(parts.ret), starts: starts, ends: ends, active: active };
 }
 
-pub struct Symbol { name: string, detail: string, kind: i32, line: i32, col: i32, end_line: i32, end_col: i32, name_line: i32, name_col: i32, children: Symbol[] }
-
-pub const SK_METHOD: i32 = 6;
-
-pub const SK_FIELD: i32 = 8;
-
-pub const SK_ENUM: i32 = 10;
-
-pub const SK_FUNCTION: i32 = 12;
-
-pub const SK_CONSTANT: i32 = 14;
-
-pub const SK_ENUM_MEMBER: i32 = 22;
-
-pub const SK_STRUCT: i32 = 23;
+pub struct Symbol { name: string, detail: string, kind: lsp.SymbolKind, line: i32, col: i32, end_line: i32, end_col: i32, name_line: i32, name_col: i32, children: Symbol[] }
 
 pub function symbols(p: lspquery.Program, m: i32): Symbol[] {
   let mod = lspquery.parsed_module(p, m);
@@ -517,9 +486,9 @@ function func_symbols(mod: parser.Module, toks: lspquery.Tok[]): Symbol[] {
   let out: Symbol[] = [];
   for fd in mod.funcs {
     if (!fd.is_const && visible(fd.name)) {
-      let kind = SK_FUNCTION;
+      let kind = lsp.FunctionSymbol;
       if (fd.receiver_type.len() > 0) {
-        kind = SK_METHOD;
+        kind = lsp.MethodSymbol;
       }
       out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, decl_sig(fd), kind, false));
     }
@@ -540,13 +509,13 @@ function type_symbols(p: lspquery.Program, m: i32, mod: parser.Module, toks: lsp
   }
   for fd in mod.funcs {
     if (fd.is_const && visible(fd.name)) {
-      out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, const_type(p, m, fd), SK_CONSTANT, true));
+      out = out.append(decl_symbol(toks, fd.line, fd.col, fd.name, const_type(p, m, fd), lsp.ConstantSymbol, true));
     }
   }
   return out;
 }
 
-function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: i32, statement: boolean): Symbol {
+function decl_symbol(toks: lspquery.Tok[], line: i32, col: i32, name: string, detail: string, kind: lsp.SymbolKind, statement: boolean): Symbol {
   let start = lspquery.after(toks, line, col);
   if (start > 0 && toks[start - 1].text == "pub" && !toks[start - 1].ident) {
     start -= 1;
@@ -594,30 +563,30 @@ function statement_end(toks: lspquery.Tok[], from: i32): Option[i32] {
   return None;
 }
 
-function member_symbol(toks: lspquery.Tok[], i: i32, name: string, detail: string, kind: i32): Symbol {
+function member_symbol(toks: lspquery.Tok[], i: i32, name: string, detail: string, kind: lsp.SymbolKind): Symbol {
   let t = toks[i];
   return Symbol { name: name, detail: detail, kind: kind, line: t.line, col: t.col, end_line: t.line, end_col: t.col + name.len(), name_line: t.line, name_col: t.col, children: [] };
 }
 
 function struct_symbol(toks: lspquery.Tok[], sd: ast.StructDecl): Symbol {
-  let s = decl_symbol(toks, sd.line, sd.col, sd.name, "struct", SK_STRUCT, false);
+  let s = decl_symbol(toks, sd.line, sd.col, sd.name, "struct", lsp.StructSymbol, false);
   let open = lspquery.after(toks, s.name_line, s.name_col);
   let fields: Symbol[] = [];
   for f in sd.fields {
     if let Some(i) = lspquery.field_tok(toks, open, f.name) {
-      fields = fields.append(member_symbol(toks, i, f.name, util.show_type_vars(f.type_name), SK_FIELD));
+      fields = fields.append(member_symbol(toks, i, f.name, util.show_type_vars(f.type_name), lsp.FieldSymbol));
     }
   }
   return Symbol { ...s, children: fields };
 }
 
 function enum_symbol(toks: lspquery.Tok[], ed: parser.EnumDecl): Symbol {
-  let s = decl_symbol(toks, ed.line, ed.col, ed.name, "enum", SK_ENUM, false);
+  let s = decl_symbol(toks, ed.line, ed.col, ed.name, "enum", lsp.EnumSymbol, false);
   let from = lspquery.after(toks, s.name_line, s.name_col) + 1;
   let variants: Symbol[] = [];
   for vn in ed.variant_names {
     if let Some(i) = variant_tok(toks, from, vn) {
-      variants = variants.append(member_symbol(toks, i, vn, "", SK_ENUM_MEMBER));
+      variants = variants.append(member_symbol(toks, i, vn, "", lsp.EnumMemberSymbol));
     }
   }
   return Symbol { ...s, children: variants };

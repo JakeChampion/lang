@@ -124,6 +124,26 @@ function test_area(): test.TestOutcome {
   ]);
 }
 
+// An edge that is almost at the right side of a pixel, at the right side of
+// the mask and at its left side.
+function test_near_sides(): test.TestOutcome {
+  let slope = vector.path().move_to(0.0, 0.0).line_to(3.9994, 0.0).line_to(3.9996, 1.0).line_to(0.0, 1.0).close();
+  let hole = vector.path().rect(0.0, 0.0, 6.0, 1.0).move_to(3.9995, 0.0).line_to(3.9995, 1.0).line_to(5.0, 1.0).line_to(5.0, 0.0).close();
+  return all_of([
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 3.9995, 1.0), vector.NonZero, ALL)), "255 255 255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(1.5, 0.0, 2.4995, 2.0), vector.NonZero, ALL)), "128 255 255 / 128 255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 3.5, 1.0), vector.NonZero, ALL)), "255 255 255 128"),
+    test.assert_eq(levels(vector.fill(slope, vector.NonZero, ALL)), "255 255 255 255"),
+    test.assert_eq(levels(vector.fill(hole, vector.NonZero, ALL)), "255 255 255 255 0 255"),
+    // A region that ends where the path ends.
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 2.9995, 1.0), vector.NonZero, vector.Region { left: 1, top: 0, width: 2, height: 1 })), "255 255"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.0, 0.0, 9.0, 1.0), vector.NonZero, vector.Region { left: 1, top: 0, width: 2, height: 1 })), "255 255"),
+    // The left side.
+    test.assert_eq(levels(vector.fill(vector.path().rect(1.0005, 0.0, 2.0, 1.0), vector.NonZero, ALL)), "255 255 0"),
+    test.assert_eq(levels(vector.fill(vector.path().rect(0.9995, 0.0, 2.0, 1.0), vector.NonZero, ALL)), "0 255 255"),
+  ]);
+}
+
 // A rectangle in a rectangle is a hole with `EvenOdd`. With `NonZero` it is
 // a hole only when it goes the other way.
 function test_rules(): test.TestOutcome {
@@ -836,6 +856,7 @@ function main(): i32 {
   let r = test.new("std/vector");
   r = r.it("the coverage of the vectors", test_vectors);
   r = r.it("the area of a pixel", test_area);
+  r = r.it("an edge near the side of a pixel", test_near_sides);
   r = r.it("the two rules", test_rules);
   r = r.it("a fill in a part of the pixels", test_within);
   r = r.it("each width of a mask", test_widths);

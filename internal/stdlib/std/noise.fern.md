@@ -137,56 +137,47 @@ pub function (e: NoiseError) message(): string {
 
 ### `protocol names`
 
-A pattern is a list of tokens. `END` closes each message. A `psk0` modifier puts a `psk` token first in the first message. A `pskN` modifier puts one last in message N.
+A pattern is a list of tokens. `MessageEnd` closes each message. A `psk0` modifier puts a `psk` token first in the first message. A `pskN` modifier puts one last in message N.
 
 ```fern
 <<protocol names>>=
-const E: i32 = 0;
+// The two keys of a DH step. The first letter is the key of the initiator,
+// and the second letter is the key of the responder: E for ephemeral and S
+// for static.
+enum __Dh { EE, ES, SE, SS }
 
-const S: i32 = 1;
-
-const EE: i32 = 2;
-
-const ES: i32 = 3;
-
-const SE: i32 = 4;
-
-const SS: i32 = 5;
-
-const PSK: i32 = 6;
-
-const END: i32 = 7;
+enum __Token { Ephemeral, Static, Agree(__Dh), PreShared, MessageEnd }
 
 const MAX_MESSAGE: i32 = 65535;
 
 // The tokens of a pattern, and whether the initiator and the responder
 // each have a pre-message `s`.
-struct Pattern { tokens: i32[], pre_i: boolean, pre_r: boolean }
+struct Pattern { tokens: __Token[], pre_i: boolean, pre_r: boolean }
 
 function __pattern(name: string): Option[Pattern] {
   return match (name) {
-    "NN" => Some(Pattern { tokens: [E, END, E, EE, END], pre_i: false, pre_r: false }),
-    "NK" => Some(Pattern { tokens: [E, ES, END, E, EE, END], pre_i: false, pre_r: true }),
-    "XX" => Some(Pattern { tokens: [E, END, E, EE, S, ES, END, S, SE, END], pre_i: false, pre_r: false }),
-    "IK" => Some(Pattern { tokens: [E, ES, S, SS, END, E, EE, SE, END], pre_i: false, pre_r: true }),
-    "KK" => Some(Pattern { tokens: [E, ES, SS, END, E, EE, SE, END], pre_i: true, pre_r: true }),
+    "NN" => Some(Pattern { tokens: [Ephemeral, MessageEnd, Ephemeral, Agree(EE), MessageEnd], pre_i: false, pre_r: false }),
+    "NK" => Some(Pattern { tokens: [Ephemeral, Agree(ES), MessageEnd, Ephemeral, Agree(EE), MessageEnd], pre_i: false, pre_r: true }),
+    "XX" => Some(Pattern { tokens: [Ephemeral, MessageEnd, Ephemeral, Agree(EE), Static, Agree(ES), MessageEnd, Static, Agree(SE), MessageEnd], pre_i: false, pre_r: false }),
+    "IK" => Some(Pattern { tokens: [Ephemeral, Agree(ES), Static, Agree(SS), MessageEnd, Ephemeral, Agree(EE), Agree(SE), MessageEnd], pre_i: false, pre_r: true }),
+    "KK" => Some(Pattern { tokens: [Ephemeral, Agree(ES), Agree(SS), MessageEnd, Ephemeral, Agree(EE), Agree(SE), MessageEnd], pre_i: true, pre_r: true }),
     _ => None,
   };
 }
 
 // Puts a psk token first in the tokens when `at` is 0, else last in message `at`.
-function __insert_psk(tokens: i32[], at: i32): Option[i32[]] {
-  let out: i32[] = [];
+function __insert_psk(tokens: __Token[], at: i32): Option[__Token[]] {
+  let out: __Token[] = [];
   if (at == 0) {
-    out = out.append(PSK);
+    out = out.append(PreShared);
   }
   let ends = 0;
   let done = at == 0;
   for t in tokens {
-    if (t == END) {
+    if let MessageEnd = t {
       ends += 1;
       if (ends == at) {
-        out = out.append(PSK);
+        out = out.append(PreShared);
         done = true;
       }
     }
@@ -199,7 +190,7 @@ function __insert_psk(tokens: i32[], at: i32): Option[i32[]] {
 }
 
 // The tokens of a pattern with the modifiers that follow its name, such as `psk0+psk2`.
-function __with_modifiers(tokens: i32[], mods: string): Option[i32[]] {
+function __with_modifiers(tokens: __Token[], mods: string): Option[__Token[]] {
   if (mods.len() == 0) {
     return Some(tokens);
   }
@@ -306,13 +297,19 @@ function __writer(msg: i32): boolean {
 }
 
 // Whether this peer writes an `s` token.
-function __writes_s(tokens: [i32], initiator: boolean): boolean {
+function __writes_s(tokens: [__Token], initiator: boolean): boolean {
   let msg = 0;
   for t in tokens {
-    if (t == END) {
-      msg += 1;
-    } else if (t == S && __writer(msg) == initiator) {
-      return true;
+    match (t) {
+      MessageEnd => {
+        msg += 1;
+      },
+      Static => {
+        if (__writer(msg) == initiator) {
+          return true;
+        }
+      },
+      _ => {}
     }
   }
   return false;
@@ -329,10 +326,10 @@ function __key_use(needed: boolean, key: [u8], what: string): Result[void, Noise
   return Ok(());
 }
 
-function __count(tokens: [i32], token: i32): i32 {
+function __psk_tokens(tokens: [__Token]): i32 {
   let n = 0;
   for t in tokens {
-    if (t == token) {
+    if let PreShared = t {
       n += 1;
     }
   }
@@ -364,7 +361,7 @@ pub function (own c: Setup) start(): Result[Handshake, NoiseError] {
   let remote_pre = if (c.initiator) { p.pre_r } else { p.pre_i };
   __key_use(own_pre || __writes_s(p.tokens, c.initiator), c.s, "static private key")?;
   __key_use(remote_pre, c.rs, "remote static public key")?;
-  let want = __count(p.tokens, PSK);
+  let want = __psk_tokens(p.tokens);
   if (c.psks.len() / 32 != want) {
     return Err(PskCount(c.psks.len() / 32, want));
   }
@@ -466,7 +463,7 @@ function __decrypt_and_hash(own hs: Handshake, ciphertext: [u8]): Result[(u8[], 
 pub opaque struct Handshake {
   aes: boolean,
   initiator: boolean,
-  tokens: i32[],
+  tokens: __Token[],
   at: i32,
   msg: i32,
   psk_mode: boolean,
@@ -498,15 +495,12 @@ pub function (hs: Handshake) remote_static(): u8[] {
   return hs.rs;
 }
 
-function __dh(hs: Handshake, t: i32): Result[u8[], NoiseError] {
-  let pair = if (t == EE) {
-    (hs.e, hs.re)
-  } else if (t == SS) {
-    (hs.s, hs.rs)
-  } else if (hs.initiator == (t == ES)) {
-    (hs.e, hs.rs)
-  } else {
-    (hs.s, hs.re)
+function __dh(hs: Handshake, step: __Dh): Result[u8[], NoiseError] {
+  let pair = match (step) {
+    EE => (hs.e, hs.re),
+    SS => (hs.s, hs.rs),
+    ES => if (hs.initiator) { (hs.e, hs.rs) } else { (hs.s, hs.re) },
+    SE => if (hs.initiator) { (hs.s, hs.re) } else { (hs.e, hs.rs) },
   };
   let Ok(out) = x25519.x25519(pair.0, pair.1) else {
     return Err(LowOrder);
@@ -514,14 +508,14 @@ function __dh(hs: Handshake, t: i32): Result[u8[], NoiseError] {
   return Ok(out);
 }
 
-// The tokens that every message has: the DH tokens and `psk`.
-function __mix_token(own hs: Handshake, t: i32): Result[Handshake, NoiseError] {
-  if (t == PSK) {
-    let psk = hs.psks[hs.psk_at * 32:hs.psk_at * 32 + 32];
-    hs = __mix_key_and_hash(hs, psk);
-    return Ok(Handshake { ...hs, psk_at: hs.psk_at + 1 });
-  }
-  let shared = __dh(hs, t)?;
+function __mix_psk(own hs: Handshake): Handshake {
+  let psk = hs.psks[hs.psk_at * 32:hs.psk_at * 32 + 32];
+  hs = __mix_key_and_hash(hs, psk);
+  return Handshake { ...hs, psk_at: hs.psk_at + 1 };
+}
+
+function __mix_dh(own hs: Handshake, step: __Dh): Result[Handshake, NoiseError] {
+  let shared = __dh(hs, step)?;
   hs = __mix_key(hs, shared);
   crypto.erase(shared);
   return Ok(hs);
@@ -541,36 +535,65 @@ function __mix_ephemeral(own hs: Handshake, e_pub: [u8]): Handshake {
 }
 
 // The bytes that a token adds to a message that this peer writes.
-function __write_token(own hs: Handshake, t: i32): Result[(u8[], Handshake), NoiseError] {
-  if (t == E) {
-    let e = if (hs.e.len() == 32) { hs.e } else { rand.bytes(32) };
-    let Ok(e_pub) = x25519.public_key(e) else {
-      return Err(KeyLength("ephemeral private key", e.len()));
-    };
-    return Ok((e_pub, __mix_ephemeral(Handshake { ...hs, e: e, e_pub: e_pub }, e_pub)));
+function __write_token(own hs: Handshake, t: __Token): Result[(u8[], Handshake), NoiseError] {
+  match (t) {
+    Ephemeral => {
+      let e = if (hs.e.len() == 32) { hs.e } else { rand.bytes(32) };
+      let Ok(e_pub) = x25519.public_key(e) else {
+        return Err(KeyLength("ephemeral private key", e.len()));
+      };
+      return Ok((e_pub, __mix_ephemeral(Handshake { ...hs, e: e, e_pub: e_pub }, e_pub)));
+    },
+    Static => {
+      let s_pub = hs.s_pub;
+      return __encrypt_and_hash(hs, s_pub);
+    },
+    Agree(step) => {
+      return Ok(([], __mix_dh(hs, step)?));
+    },
+    PreShared => {
+      return Ok(([], __mix_psk(hs)));
+    },
+    MessageEnd => {
+      return Ok(([], hs));
+    }
   }
-  if (t == S) {
-    let s_pub = hs.s_pub;
-    return __encrypt_and_hash(hs, s_pub);
-  }
-  return Ok(([], __mix_token(hs, t)?));
 }
 
-// Reads the bytes of a token from `message` at `at`, and gives the index after them.
-function __read_token(own hs: Handshake, t: i32, message: [u8], at: i32): Result[(i32, Handshake), NoiseError] {
-  let n = if (t == E) { 32 } else if (t != S) { 0 } else if (hs.k.len() > 0) { 48 } else { 32 };
+// The `n` bytes of `message` at `at`.
+function __field(message: [u8], at: i32, n: i32): Result[[u8], NoiseError] {
   if (message.len() - at < n) {
     return Err(Short);
   }
-  if (t == E) {
-    let re = __copy(message[at:at + n]);
-    return Ok((at + n, __mix_ephemeral(Handshake { ...hs, re: re }, re)));
+  return Ok(message[at:at + n]);
+}
+
+// Reads the bytes of a token from `message` at `at`, and gives the index after them.
+function __read_token(own hs: Handshake, t: __Token, message: [u8], at: i32): Result[(i32, Handshake), NoiseError] {
+  match (t) {
+    Ephemeral => {
+      let re = __copy(__field(message, at, 32)?);
+      return Ok((at + 32, __mix_ephemeral(Handshake { ...hs, re: re }, re)));
+    },
+    Static => {
+      let n = if (hs.k.len() > 0) { 48 } else { 32 };
+      let (rs, next) = __decrypt_and_hash(hs, __field(message, at, n)?)?;
+      return Ok((at + n, Handshake { ...next, rs: rs }));
+    },
+    Agree(step) => {
+      return Ok((at, __mix_dh(hs, step)?));
+    },
+    PreShared => {
+      return Ok((at, __mix_psk(hs)));
+    },
+    MessageEnd => {
+      return Ok((at, hs));
+    }
   }
-  if (t == S) {
-    let (rs, next) = __decrypt_and_hash(hs, message[at:at + n])?;
-    return Ok((at + n, Handshake { ...next, rs: rs }));
-  }
-  return Ok((at, __mix_token(hs, t)?));
+}
+
+function __ends(t: __Token): boolean {
+  return match (t) { MessageEnd => true, _ => false };
 }
 
 pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Handshake), NoiseError] {
@@ -579,7 +602,7 @@ pub function (own hs: Handshake) write_message(payload: [u8]): Result[(u8[], Han
   }
   let out: u8[] = [];
   let i = hs.at;
-  while (hs.tokens[i] != END) {
+  while (!__ends(hs.tokens[i])) {
     let t = hs.tokens[i];
     let (bytes, next) = __write_token(hs, t)?;
     out = __cat(out, bytes);
@@ -603,7 +626,7 @@ pub function (own hs: Handshake) read_message(message: [u8]): Result[(u8[], Hand
   }
   let at = 0;
   let i = hs.at;
-  while (hs.tokens[i] != END) {
+  while (!__ends(hs.tokens[i])) {
     let t = hs.tokens[i];
     let (next_at, next) = __read_token(hs, t, message, at)?;
     at = next_at;
