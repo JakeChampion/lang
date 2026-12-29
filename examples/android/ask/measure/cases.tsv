@@ -29,3 +29,8 @@ Wake me up at 6:45 tomorrow.	set_alarm	-	-
 How do I get to the Leeds train station?	open_map	-	-
 Call 0113 555 0100.	dial_number	-	-
 Text 0113 555 0100 that I am running late.	send_text	-	-
+What is in my calendar today?	get_events	friday.txt	Maya|Dentist
+Am I free tomorrow?	get_events	saturday.txt	-
+When is my dentist appointment?	get_events	friday.txt	16:30
+Add lunch with Sam to my calendar for Friday at 12:30.	add_event	-	-
+Put a dentist appointment in my calendar tomorrow at 15:00.	add_event	-	-

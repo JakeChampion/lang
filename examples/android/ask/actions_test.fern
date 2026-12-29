@@ -2,14 +2,19 @@
 // its intent, the line for a person, and the text that the model reads.
 import "std/ai/chat";
 import "std/android/intents";
+import "std/i64";
 import "std/test";
+import "std/time";
+import "std/tz";
 import "./actions";
+import "./agenda";
 import "./tools";
 
 function extra(e: intents.Extra): string {
   return match (e) {
     intents.Text(name, value) => name + "=" + value,
     intents.Whole(name, value) => name + "=" + value.to_string(),
+    intents.Long(name, value) => name + "=" + value.to_string(),
     intents.Flag(name, value) => name + "=" + value.to_string(),
   };
 }
@@ -124,6 +129,33 @@ function test_numbers(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+// An event with a time is in the time zone of the device, and an event of
+// a whole day is in UTC.
+function test_event(): test.TestOutcome {
+  let begin = agenda.instant(tz.local_zone(), time.date_of(2027, 1, 8), 15, 0);
+  let got = [
+    intent(actions.EVENT, actions.event_text("Dentist", "2027-01-08", "15:00", "5 High Street")),
+    intent(actions.EVENT, actions.event_text("Birthday of Maya", "8 January 2027", "", "")),
+    intent(actions.EVENT, actions.event_text("Dentist", "someday", "15:00", "")),
+    intent(actions.EVENT, actions.event_text("Dentist", "2027-01-08", "late", "")),
+    used(actions.EVENT, "\"title\": \"Dentist\", \"day\": \"2027-01-08\", \"time\": \"3 pm\", \"place\": \"5 High Street\""),
+    used(actions.EVENT, "\"title\": \"Dentist\", \"day\": \"2027-01-08\""),
+    used(actions.EVENT, "\"title\": \"Dentist\""),
+    actions.done(actions.EVENT, actions.event_text("Dentist", "2027-01-08", "", ""), (a: actions.Action): boolean => true).contains("taps the save button").to_string(),
+  ];
+  let want = [
+    "INSERT [content://com.android.calendar/events] title=Dentist beginTime=" + begin.to_string() + " endTime=" + (begin + 3600000i64).to_string() + " allDay=false eventLocation=5 High Street",
+    "INSERT [content://com.android.calendar/events] title=Birthday of Maya beginTime=1799366400000 endTime=1799452800000 allDay=true",
+    "none",
+    "none",
+    "Dentist/2027-01-08/3 pm/5 High Street -> Event: Dentist, Friday, 8 January 2027, 15:00, at 5 High Street",
+    "Dentist/2027-01-08// -> Event: Dentist, Friday, 8 January 2027",
+    "no use",
+    "true",
+  ];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 function test_done(): test.TestOutcome {
   let yes = (a: actions.Action): boolean => true;
   let no = (a: actions.Action): boolean => false;
@@ -144,7 +176,7 @@ function test_done(): test.TestOutcome {
     "true",
     "true",
     "The phone shows it: Alarm: 07:30. Tell the person in a few words.",
-    "10",
+    "12",
     "true",
   ];
   return test.assert_eq(got.join("\n"), want.join("\n"));
@@ -156,6 +188,7 @@ function main(): i32 {
   r = r.it("an alarm has its hour and its minute, for each form of a time", test_alarm);
   r = r.it("a map has the place in its link", test_map);
   r = r.it("a call and a message take only a telephone number", test_numbers);
+  r = r.it("a new event", test_event);
   r = r.it("the model reads what the phone did, and what it could not do", test_done);
   return r.finish();
 }

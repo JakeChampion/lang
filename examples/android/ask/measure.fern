@@ -15,6 +15,7 @@ import "std/cli";
 import "std/number_parse";
 import "std/path";
 import "std/string";
+import "./agenda";
 import "./answer";
 import "./score";
 import "./talk";
@@ -46,7 +47,7 @@ function result_of(dir: string, c: score.Case, u: tools.Use): string {
   if (u.name == tools.TIME) {
     return CLOCK;
   }
-  if (u.name != tools.SEARCH && u.name != tools.WEATHER) {
+  if (u.name != tools.SEARCH && u.name != tools.WEATHER && u.name != agenda.READ) {
     return match (tools.noted(person_of(c), u)) {
       Some(n) => n.told,
       None => tools.run(u).text,

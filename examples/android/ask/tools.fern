@@ -13,6 +13,7 @@ import "std/time";
 import "std/tz";
 import "./assistants";
 import "./actions";
+import "./agenda";
 import "./calc";
 import "./weather";
 import "./news";
@@ -88,7 +89,7 @@ pub function list(memory: Memory): chat.Tool[] {
     one(CALCULATE, "Calculate arithmetic exactly.", "expression", "For example 17 * 23, 15% of 240, or sqrt(1764)"),
     chat.Tool { name: CONVERT, description: "Convert an amount from one unit to another unit: length, mass, volume, speed, time or temperature.", parameters: "{\"type\": \"object\", \"properties\": {\"amount\": {\"type\": \"number\"}, \"from\": {\"type\": \"string\", \"description\": \"The unit of the amount, for example miles, F or kg\"}, \"to\": {\"type\": \"string\", \"description\": \"The unit of the result, for example km, C or pounds\"}}, \"required\": [\"amount\", \"from\", \"to\"]}" },
     chat.Tool { name: TIME, description: "Get the current local time and date.", parameters: "{\"type\": \"object\", \"properties\": {}}" },
-  ].concat(memory_list(memory)).concat(actions.list());
+  ].concat(memory_list(memory)).concat(actions.list()).append(agenda.tool());
 }
 
 // The name of the argument of the function `name`, or "" for none.
@@ -129,6 +130,12 @@ pub function use_of(c: chat.Call): Option[Use] {
   if (c.name == actions.MESSAGE) {
     return Some(Use { name: c.name, text: actions.message_text(value_of(c, "number").unwrap_or(""), value_of(c, "text")?), about: "" });
   }
+  if (c.name == actions.EVENT) {
+    return Some(Use { name: c.name, text: actions.event_text(value_of(c, "title")?, value_of(c, "day")?, value_of(c, "time").unwrap_or(""), value_of(c, "place").unwrap_or("")), about: "" });
+  }
+  if (c.name == agenda.READ) {
+    return Some(Use { name: c.name, text: value_of(c, "day").unwrap_or("today"), about: "" });
+  }
   if let Some(argument) = actions.argument_of(c.name) {
     return Some(Use { name: c.name, text: value_of(c, argument)?, about: "" });
   }
@@ -150,6 +157,9 @@ pub function label(u: Use): string {
   }
   if (u.name == SEARCH) {
     return "Searched the web: " + u.text;
+  }
+  if (u.name == agenda.READ) {
+    return "Read the calendar: " + u.text;
   }
   if (u.name == WEATHER) {
     return "Got the weather: " + u.text;
@@ -175,11 +185,6 @@ pub function label(u: Use): string {
   return "Read the clock";
 }
 
-// The date `d` as a model reads it, such as Friday, 25 December 2026.
-pub function day(d: time.Date): string {
-  return d.weekday_name() + ", " + d.day.to_string() + " " + time.month_name(d.month) + " " + d.year.to_string();
-}
-
 function two(n: i32): string {
   return if (n < 10) { "0" + n.to_string() } else { n.to_string() };
 }
@@ -192,14 +197,14 @@ pub function offset(seconds: i32): string {
 
 // The date of the wall clock in the time zone of the device.
 pub function today(): string {
-  return day(tz.local_zone().at(clock.now()).to_datetime().date);
+  return agenda.day(agenda.today());
 }
 
 // The time and the date at `at` in the zone `zone`, as the model reads
 // them.
 pub function time_in(zone: tz.Zone, at: time.Timestamp): string {
   let local = zone.at(at).to_datetime();
-  return "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ").";
+  return "The local time is " + two(local.time.hour) + ":" + two(local.time.minute) + " on " + agenda.day(local.date) + ". The time zone is " + zone.abbrev_at(at) + " (" + offset(zone.offset_at(at)) + ").";
 }
 
 // What a person told the app about them: a name, instructions for each
@@ -358,7 +363,7 @@ pub const WHEN_TO_CORRECT: string = "When the person tells you something about t
 // docs/AI-RUNTIME.md has the measurement of this text. It has nothing
 // about the day or the person, so the model reads it one time.
 pub function system(): string {
-  return "You are a helpful assistant. You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN;
+  return "You are a helpful assistant. You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + " For the plans, the appointments or the free time of the person, call " + agenda.READ + ".";
 }
 
 // When to call the functions of the memory `memory`. The model calls them
@@ -459,10 +464,14 @@ pub function noted(who: Person, u: Use): Option[Noted] {
 
 // Does the work of the use `u` for a person who told the app nothing. A search, a page and the weather wait for
 // the network. A task of actions.fern starts nothing here: the result is
-// that of a phone with an app for the task.
+// that of a phone with an app for the task. This computer has no
+// calendar.
 pub function run(u: Use): Outcome {
   if (actions.has(u.name)) {
     return only(actions.done(u.name, u.text, (a: actions.Action): boolean => true));
+  }
+  if (u.name == agenda.READ) {
+    return only(agenda.read(u.text, tz.local_zone(), agenda.today(), (from: i64, to: i64): agenda.Reply => agenda.Failed));
   }
   if (u.name == SEARCH) {
     return searched(news.search(u.text));
