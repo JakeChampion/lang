@@ -1409,7 +1409,7 @@ function area_tested(f0: ssasem.Func, bi: i32, area: i32, sh: Shape, v: i32): ss
 
 // The call gives the callee an area. The caller reads the tag from word 0, and
 // each variant reads its payload in its own branch.
-function rebuild_area_enum(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, sh: Shape): ssasem.Func {
+function rebuild_area_enum(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape): ssasem.Func {
   let call = f0.graph.blocks[bi].insts[k];
   let f = f0;
   for i in 0..sh.payloads.len() {
@@ -1420,13 +1420,13 @@ function rebuild_area_enum(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func
   let a = semscalarreturn.area_new(f, [], semscalarreturn.area_enum_words(callee, sh.ty));
   let done = a.f.values.len();
   let l = semscalarreturn.area_read(with_value(a.f, typeinfo.t_void()), a.insts.append(ssa.SInst { ...call, result: done, args: call.args.append(a.value) }), a.value, 0, typeinfo.t_i32());
-  return branched_selects(dispatched(bi, k, sh, Captured { f: l.f, insts: l.insts, tag: l.value, w: -1, words: [], lanes: [], area: a.value }, callee));
+  return branched_selects(dispatched(at, bi, k, sh, Captured { f: l.f, insts: l.insts, tag: l.value, w: -1, words: [], lanes: [], area: a.value }, callee));
 }
 
 // The call of a tuple callee with an enum element in its area. The caller
 // reads each other part and the tag, and each variant reads its payload in
 // its own branch. The tuple is built at the join of the variants.
-function rebuild_area_tuple(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, sh: Shape): ssasem.Func {
+function rebuild_area_tuple(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, sh: Shape): ssasem.Func {
   let b = f0.graph.blocks[bi];
   let call = b.insts[k];
   let parts = semscalarreturn.area_tuple_parts(callee, callee.result);
@@ -1462,7 +1462,7 @@ function rebuild_area_tuple(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Fun
   let head = before(b.insts, k);
   let insts = util.append_all(util.append_all(head.append(ssa.SInst { ...call, result: element }), tuple), after(b.insts, k));
   let g = with_block(made.b.f, bi, ssa.SBlock { ...b, insts: insts });
-  return branched_selects(dispatched(bi, head.len(), sh, Captured { f: g, insts: l.insts, tag: tag, w: -1, words: [], lanes: [], area: a.value }, callee));
+  return branched_selects(dispatched(at, bi, head.len(), sh, Captured { f: g, insts: l.insts, tag: tag, w: -1, words: [], lanes: [], area: a.value }, callee));
 }
 
 // Each select that `semscalarreturn.area_part_build` makes of an Option, on its
@@ -1536,6 +1536,7 @@ function paired_call_at(f: ssasem.Func, b: ssa.SBlock, ix: Callees, paired: bool
 // again.
 function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: Pairing, areas: Option[Shape][]): ssasem.Func {
   let f = f0;
+  let places = ssa.block_positions(f.graph);
   let bi = 0;
   let from = 0;
   while (bi < f.graph.blocks.len()) {
@@ -1543,16 +1544,17 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
     if (k >= 0) {
       let at = paired_callee(f, f.graph.blocks[bi].insts[k], ix, pg.ok);
       let before = f.graph.blocks[bi].insts.len();
+      let nblocks = f.graph.blocks.len();
       if let Some(sh) = areas[at] {
         // The rest of the block moves to the join of the variants.
         if (sh.elem >= 0) {
-          f = rebuild_area_tuple(f, bi, k, funcs[at], sh);
+          f = rebuild_area_tuple(f, places, bi, k, funcs[at], sh);
         } else {
-          f = rebuild_area_enum(f, bi, k, funcs[at], sh);
+          f = rebuild_area_enum(f, places, bi, k, funcs[at], sh);
         }
         from = f.graph.blocks[bi].insts.len();
       } else {
-        f = rebuild_at(f, bi, k, funcs[at], pg.split[at], pg.wide[at]);
+        f = rebuild_at(f, places, bi, k, funcs[at], pg.split[at], pg.wide[at]);
         // A pair rebuild can move the rest of the block to new blocks.
         let grown = f.graph.blocks[bi].insts.len() - before;
         from = k + 1;
@@ -1560,6 +1562,7 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
           from += grown;
         }
       }
+      places = placed_from(places, f.graph, nblocks);
     } else {
       bi += 1;
       from = 0;
@@ -1568,7 +1571,7 @@ function rebuild_calls(f0: ssasem.Func, funcs: ssasem.Func[], ix: Callees, pg: P
   return f;
 }
 
-function rebuild_at(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, split: boolean, wide: boolean): ssasem.Func {
+function rebuild_at(f0: ssasem.Func, at: i32[], bi: i32, k: i32, callee: ssasem.Func, split: boolean, wide: boolean): ssasem.Func {
   if (wide) {
     return semscalarreturn.area_caller(f0, bi, k, callee);
   }
@@ -1585,7 +1588,7 @@ function rebuild_at(f0: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, split
   if (sh.pair) {
     return rebuild_pair(f, bi, k, sh);
   }
-  return dispatched(bi, k, sh, captured(f, call, sh), callee);
+  return dispatched(at, bi, k, sh, captured(f, call, sh), callee);
 }
 
 // lanes holds, per pair slot, the value its 64-bit lane is captured in, or -1.
@@ -1696,12 +1699,14 @@ function arm_payload(f: ssasem.Func, insts: ssa.SInst[], sh: Shape, i: i32, c: C
   return semscalarreturn.Lanes { f: with_value(g, sh.payloads[i]), insts: out.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: kind, result: v, args: parts, imm: 0, str: "", counted: false }), value: v };
 }
 
-function dispatched(bi: i32, k: i32, sh: Shape, c: Captured, callee: ssasem.Func): ssasem.Func {
+// `at` holds the block positions of the function, so its length is the next
+// free block id.
+function dispatched(at: i32[], bi: i32, k: i32, sh: Shape, c: Captured, callee: ssasem.Func): ssasem.Func {
   let f = c.f;
   let b = f.graph.blocks[bi];
   let call = b.insts[k];
   let n = sh.names.len();
-  let first = ssa.next_block_id(f.graph);
+  let first = at.len();
   let tests = test_ids(b.id, first + n, n);
   let join = first + n + tests.len() - 1;
   let head = util.append_all(before(b.insts, k), c.insts);
@@ -1723,7 +1728,7 @@ function dispatched(bi: i32, k: i32, sh: Shape, c: Captured, callee: ssasem.Func
   }
   let joined: ssa.SInst[] = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: call.result, args: built, imm: 0, str: "", counted: false }];
   f = with_new_block(f, ssa.SBlock { id: join, insts: util.append_all(joined, after(b.insts, k)), term: b.term, preds: arms });
-  f = repointed(f, ssa.term_targets(b.term), b.id, join);
+  f = repointed(f, at, ssa.term_targets(b.term), b.id, join);
   f = with_block(f, bi, ssa.SBlock { ...f.graph.blocks[bi], insts: head });
   f = tests_on(f, bi, tests, first, n, c.tag, sh);
   if (c.area >= 0) {
@@ -2067,24 +2072,34 @@ function with_new_block(f: ssasem.Func, b: ssa.SBlock): ssasem.Func {
   return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: f.graph.blocks.append(b) } };
 }
 
-function repointed(f: ssasem.Func, targets: i32[], from: i32, to: i32): ssasem.Func {
-  let blocks: ssa.SBlock[] = [];
-  for b in f.graph.blocks {
-    if (util.has_i32(targets, b.id)) {
-      let preds: i32[] = [];
-      for q in b.preds {
-        if (q == from) {
-          preds = preds.append(to);
-        } else {
-          preds = preds.append(q);
-        }
-      }
-      blocks = blocks.append(ssa.SBlock { ...b, preds: preds });
-    } else {
-      blocks = blocks.append(b);
+// `f` with `to` in place of `from` in the predecessors of each block of
+// `targets`. `at` holds the block positions of f.
+function repointed(own f: ssasem.Func, at: i32[], targets: i32[], from: i32, to: i32): ssasem.Func {
+  for id in targets {
+    let pos = ssa.position_of(at, id);
+    if (pos < 0) {
+      continue;
     }
+    let b = f.graph.blocks[pos];
+    let preds: i32[] = [];
+    for q in b.preds {
+      preds = preds.append(if (q == from) { to } else { q });
+    }
+    f = with_block(f, pos, ssa.SBlock { ...b, preds: preds });
   }
-  return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
+  return f;
+}
+
+// `at` with the positions of the blocks of g from position `from`.
+function placed_from(own at: i32[], g: ssa.SFunc, from: i32): i32[] {
+  for pos in from..g.blocks.len() {
+    let id = g.blocks[pos].id;
+    while (at.len() <= id) {
+      at = at.append(-1);
+    }
+    at = at.with(id, pos);
+  }
+  return at;
 }
 
 pub struct Scalarized { funcs: ssasem.Func[], modes: passing.Mode[][], changed: boolean[] }
@@ -3055,15 +3070,17 @@ function branch_position(f: ssasem.Func, defs: ssa.SInst[], site: Site, ins: ssa
 // payload and a block of zeros, both joining in a new block that holds the
 // site and the rest of the old block, and takes over its terminator.
 function branched_block(f0: ssasem.Func, bi: i32, b: ssa.SBlock, head: ssa.SInst[], branch: semscalarreturn.Branch, joined: ssa.SInst[], rest: i32): ssasem.Func {
-  let some_id = ssa.next_block_id(f0.graph);
+  let at = ssa.block_positions(f0.graph);
+  let some_id = at.len();
   let none_id = some_id + 1;
   let join_id = some_id + 2;
   let tail = joined;
   for k in rest..b.insts.len() {
     tail = tail.append(b.insts[k]);
   }
-  let f = repointed(f0, ssa.term_targets(b.term), b.id, join_id);
-  let start = ssa.SBlock { ...b, insts: head, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: branch.flag, target: 0, t: some_id, f: none_id, value: 0, targets: [] } };
+  let f = f0;
+  f = repointed(f, at, ssa.term_targets(b.term), b.id, join_id);
+  let start = ssa.SBlock { ...f.graph.blocks[bi], insts: head, term: ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: branch.flag, target: 0, t: some_id, f: none_id, value: 0, targets: [] } };
   f = with_block(f, bi, start);
   f = with_new_block(f, ssa.SBlock { id: some_id, insts: branch.some, term: ssa.t_br(join_id), preds: [b.id] });
   f = with_new_block(f, ssa.SBlock { id: none_id, insts: branch.none, term: ssa.t_br(join_id), preds: [b.id] });

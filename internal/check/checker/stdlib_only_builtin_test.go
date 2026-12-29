@@ -282,3 +282,27 @@ func TestXattrBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program reads the facts of a file system through std/filesystem.
+func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`statfs("/")`, `filesystem.info("/")`},
+		{`mounts()`, `filesystem.mounted()`},
+		{`sync()`, `filesystem.flush()`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/filesystem\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

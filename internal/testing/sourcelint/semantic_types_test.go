@@ -36,10 +36,12 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 		{"name:string", "args:Type[]"}, {"body:string", "takes:boolean", "captures:Type[]", "name:string"}, {"elements:Type[]"},
 		{"param_types:Type[]", "param_own:boolean[]", "ret_own:boolean", "ret_type:Type", "params_known:boolean", "once:boolean"},
 		{"key:Type", "value:Type"}, {"name:string", "args:Type[]"},
-		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"kind:i32", "id:i32", "name:string", "ids:i32[]"}, {"name:string"}, {"tag:i32"},
+		{"traits:string"}, {"resource:string", "borrowed:boolean"}, {"name:string"}, {"tag:i32"}, {"reason:string"}, {"name:string", "declared:boolean"}, {"param:string"}, {"what:Pending"}, {"name:string"}, {"tag:i32"},
 		{"value:string"},
 	}
-	if len(p.Structs) != len(wantNames) || len(p.Enums) != 2 || p.Enums[0].Name != "LaneKind" || p.Enums[1].Name != "Type" {
+	pendingNames := []string{"LitLocal", "LitStruct", "OpenLocal", "OpenArg"}
+	pendingFields := [][]string{{"id:i32"}, {"name:string", "ids:i32[]"}, {"id:i32", "name:string"}, {"id:i32", "index:i32"}}
+	if len(p.Structs) != len(wantNames)+len(pendingNames) || len(p.Enums) != 3 || p.Enums[0].Name != "LaneKind" || p.Enums[1].Name != "Pending" || p.Enums[2].Name != "Type" {
 		t.Fatal("semantic type declarations changed; audit all semantic consumers")
 	}
 	var laneKinds []string
@@ -52,34 +54,23 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 	if want := []string{"FloatLane", "SignedLane", "UnsignedLane"}; !slices.Equal(laneKinds, want) {
 		t.Fatalf("lane kinds = %v, want %v", laneKinds, want)
 	}
-	var variants []string
-	for _, v := range p.Enums[1].Variants {
-		if len(v.Payloads) != 1 || len(v.FieldNames) != 0 || !ast.Equal(v.Payloads[0], ast.StructType{Name: v.Name}) {
-			t.Errorf("semantic variant %s must carry the struct %s", v.Name, v.Name)
-		}
-		variants = append(variants, v.Name)
+	checkSemanticVariants(t, p.Enums[1], pendingNames)
+	checkSemanticVariants(t, p.Enums[2], wantNames)
+	declared := map[string]*ast.StructDecl{}
+	for _, d := range p.Structs {
+		declared[d.Name] = d
 	}
-	if !slices.Equal(variants, wantNames) {
-		t.Fatalf("semantic enum order = %v, want %v", variants, wantNames)
-	}
-	for i, d := range p.Structs {
-		var fields []string
-		for _, f := range d.Fields {
-			fields = append(fields, f.Name+":"+f.Type.String())
-		}
-		if d.Name != wantNames[i] || !d.Public || !slices.Equal(fields, wantFields[i]) {
-			t.Errorf("semantic declaration %s fields = %v, want public %s %v", d.Name, fields, wantNames[i], wantFields[i])
-		}
-	}
+	checkSemanticStructs(t, declared, pendingNames, pendingFields)
+	checkSemanticStructs(t, declared, wantNames, wantFields)
 	checker := parseSelfHostChecker(t)
 	for _, d := range checker.Structs {
-		if slices.Contains(wantNames, d.Name) {
+		if slices.Contains(wantNames, d.Name) || slices.Contains(pendingNames, d.Name) {
 			t.Errorf("checker duplicates shared semantic type %s", d.Name)
 		}
 	}
 	for _, d := range checker.Enums {
-		if d.Name == "Type" {
-			t.Error("checker duplicates the shared Type enum")
+		if d.Name == "Type" || d.Name == "Pending" {
+			t.Errorf("checker duplicates the shared %s enum", d.Name)
 		}
 	}
 	found := false
@@ -95,5 +86,39 @@ func TestSelfHostSemanticTypeBoundary(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("CheckResult must use the shared typeinfo.Type")
+	}
+}
+
+// checkSemanticVariants checks that each variant of the enum carries the
+// struct of its own name, in the order of names.
+func checkSemanticVariants(t *testing.T, enum *ast.EnumDecl, names []string) {
+	t.Helper()
+	var variants []string
+	for _, v := range enum.Variants {
+		if len(v.Payloads) != 1 || len(v.FieldNames) != 0 || !ast.Equal(v.Payloads[0], ast.StructType{Name: v.Name}) {
+			t.Errorf("semantic variant %s must carry the struct %s", v.Name, v.Name)
+		}
+		variants = append(variants, v.Name)
+	}
+	if !slices.Equal(variants, names) {
+		t.Fatalf("order of the enum %s = %v, want %v", enum.Name, variants, names)
+	}
+}
+
+func checkSemanticStructs(t *testing.T, declared map[string]*ast.StructDecl, names []string, want [][]string) {
+	t.Helper()
+	for i, name := range names {
+		d := declared[name]
+		if d == nil {
+			t.Errorf("the semantic declaration %s is missing", name)
+			continue
+		}
+		var fields []string
+		for _, f := range d.Fields {
+			fields = append(fields, f.Name+":"+f.Type.String())
+		}
+		if !d.Public || !slices.Equal(fields, want[i]) {
+			t.Errorf("semantic declaration %s fields = %v, want public %v", name, fields, want[i])
+		}
 	}
 }

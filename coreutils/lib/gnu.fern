@@ -5,6 +5,7 @@ import "std/array";
 import "std/io";
 import "std/io_buffered";
 import "std/errno";
+import "std/filesystem";
 import "std/u64";
 import "./locale";
 
@@ -2076,7 +2077,7 @@ function backup_for(dest: string, control: i32, suffix: string): BackupName {
   // or _POSIX_NAME_MAX (Linux). The query reserves a byte for the terminator.
   let minimum = if (target_os() == "darwin") { 255 } else { 14 };
   if (base.len() + ending.len() > minimum) {
-    if let Ok(fs) = statfs(dir) {
+    if let Ok(fs) = filesystem.info(dir) {
       let limit = fs.name_max - 1;
       if (limit > 0 && base.len() as i64 + ending.len() as i64 > limit) {
         let keep = if (base.len() as i64 < limit) { base.len() } else { (limit - 1) as i32 };

@@ -107,18 +107,18 @@ the same work on one thread.
 
 | Step | `std/vision/page` | OpenCV | The recipe of OpenCV |
 |---|---|---|---|
-| Find the page | 0.8 ms | 5.3 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
-| Find the page, with the chroma | 1.2 ms | | The recipe reads only the luma |
-| Make it flat | 0.8 ms | 0.6 ms | `warpPerspective` with `INTER_LINEAR` |
-| Make it clean | 0.5 ms | 0.7 ms | A closing, a box blur and a division |
+| Find the page | 1.0 ms | 6.6 ms | A smaller picture, a blur, Canny edges, and the largest contour with four corners |
+| Find the page, with the chroma | 1.4 ms | | The recipe reads only the luma |
+| Make it flat | 0.7 ms | 0.7 ms | `warpPerspective` with `INTER_LINEAR` |
+| Make it clean | 0.6 ms | 0.8 ms | A closing, a box blur and a division |
 | Make the colours from the luma and the chroma | 0.2 ms | 0.2 ms | `cvtColor` from YCrCb to RGB |
-| Make it clean in colour | 1.4 ms | 1.6 ms | The recipe of the clean step on three colours |
+| Make it clean in colour | 1.8 ms | 1.9 ms | The recipe of the clean step on three colours |
 
-A page of 1042 by 725 pixels takes 0.9 ms, and 1.3 ms with the chroma.
-Its other steps take 1.1 ms, 0.7 ms, 0.3 ms and 2.1 ms. OpenCV takes
-5.8 ms, 1.1 ms, 0.9 ms, 0.4 ms and 3.6 ms for its five recipes.
-OpenCV 5 is 1.4 times faster than `page.flatten` for the first page. For
-the second page, the two times are equal to within 5% (#21245). A page on
+A page of 1042 by 725 pixels takes 1.2 ms, and 1.6 ms with the chroma.
+Its other steps take 1.2 ms, 0.9 ms, 0.4 ms and 2.5 ms. OpenCV takes
+7.3 ms, 1.2 ms, 1.1 ms, 0.4 ms and 4.9 ms for its five recipes.
+OpenCV 5 is up to 1.1 times faster than `page.flatten` for the first page.
+For the second page, the two times are equal to within 7% (#21245). A page on
 its side takes 0.25 ms more for the first page.
 
 `scripts/bench-page` makes these measures again: `bench/vision/page.fern`
