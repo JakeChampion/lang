@@ -2749,7 +2749,7 @@ function ilc_expr_at(e: ast.Expr, acc: InlineCloAcc, fd: ast.FuncDecl, vars: Var
       return (e, acc, true);
     },
     ast.ExprSlice(_) => {
-      return (e, acc, true);
+      return (e, acc, false);
     },
     ast.ExprMapLit(_) => {
       return (e, acc, true);
@@ -3936,17 +3936,20 @@ function box_scan_stmts(stmts: ast.Stmt[], fd: ast.FuncDecl, otargets: string[],
         nested = box_nested_lambdas(e2.value, nested);
       },
       ast.StmtIf(f) => {
+        nested = box_nested_lambdas(f.cond, nested);
         let a1 = box_scan_stmts(f.then_body, fd, otargets, dvars, captureflow.following(writes, i), BoxScan { names: boxed, types: btypes });
         let a2 = box_scan_stmts(f.else_body, fd, otargets, dvars, captureflow.following(writes, i), a1);
         boxed = a2.names;
         btypes = a2.types;
       },
       ast.StmtWhile(w) => {
+        nested = box_nested_lambdas(w.cond, nested);
         let aw = box_scan_stmts(w.body, fd, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(w.body)), BoxScan { names: boxed, types: btypes });
         boxed = aw.names;
         btypes = aw.types;
       },
       ast.StmtFor(fo) => {
+        nested = box_nested_lambdas(fo.iter, nested);
         let af = box_scan_stmts(fo.body, fd, otargets, dvars, captureflow.loop_following(writes, i, body_var_decl_names(fo.body)), BoxScan { names: boxed, types: btypes });
         boxed = af.names;
         btypes = af.types;
@@ -4048,10 +4051,16 @@ function box_nested_lambdas(e: ast.Expr, acc: ast.ExprLambda[]): ast.ExprLambda[
     ast.ExprIndex(ix) => {
       return box_nested_lambdas(ix.index, box_nested_lambdas(ix.array, out));
     },
+    ast.ExprSlice(sl) => {
+      return box_nested_lambdas(sl.end, box_nested_lambdas(sl.start, box_nested_lambdas(sl.array, out)));
+    },
     ast.ExprFieldAccess(fa) => {
       return box_nested_lambdas(fa.obj, out);
     },
-    _ => {
+    ast.ExprNumber(_) | ast.ExprBool(_) | ast.ExprString(_) | ast.ExprBytes(_) | ast.ExprIdent(_) | ast.ExprZero(_) => {
+      return out;
+    },
+    ast.ExprMapLit(_) | ast.ExprFString(_) | ast.ExprUnknown(_) => {
       return out;
     }
   }
