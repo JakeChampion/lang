@@ -83,7 +83,8 @@ before it. That access is earlier in the same block, or in a block that
 dominates the write. Its array is `a`, or an array that a chain of `with`
 makes into `a`, because `with` does not change the length. Only a write uses
 this proof. `semhoist` can move a read above a write, but it does not move a
-write, and a read that it moves runs earlier.
+write, and a read that it moves runs earlier. It can also make a read after
+a write read the result of the write. That array has the same length.
 
 The index of the earlier access can be another value that computes the same
 thing: the same i32 constant, or the same operator on operands that compute

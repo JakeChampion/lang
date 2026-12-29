@@ -214,6 +214,7 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 
 `std/pdf.document(pages)` gives the bytes of a PDF file in which each page shows one image.
 `gray_image`, `rgb_image` and `mono_image` take the samples of an image, and `jpeg_image` keeps a JPEG file as it is.
+A black-and-white image has the fax data of Group 4 when they are smaller than its Flate data.
 `page(image, dpi)` makes a page of the size of the image, and `page_fit` puts the image in the centre of a sheet.
 `pdf.File` writes a file from the objects of PDF, with its cross-reference table.
 
@@ -221,7 +222,12 @@ It also reads a symbol that shows only one of its two patterns, and a compact sy
 It finds the objects by a search when the cross-reference data is bad.
 `Document.object(number)` gives an object, and `Document.stream(number)` gives the bytes of a stream after its filters.
 `Document.object_with_cost`, `resolved_with_cost`, `get_with_cost` and `stream_with_cost` also give the cost of the read, which a caller takes from its budget of work.
-The filters are Flate, LZW, ASCII85, ASCIIHex and run length, with the PNG and the TIFF predictors.
+The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with the PNG and the TIFF predictors.
+
+`std/fax.decode(data, options)` decodes the rows of a black-and-white picture from fax data: the codes of ITU-T T.4 (Group 3) and of ITU-T T.6 (Group 4).
+`fax.options(scheme, columns)` gives the options for one of the three schemes: `OneD`, `Mixed` and `TwoD`.
+The result has the rows before the first error, and the error.
+`fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
@@ -250,7 +256,7 @@ It paints the paths of the content: fills, strokes, clips, the alpha of a graphi
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
-It paints image XObjects and inline images: samples with no image filter and JPEG files, with stencils, soft masks and colour key masks.
+It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
 It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
 

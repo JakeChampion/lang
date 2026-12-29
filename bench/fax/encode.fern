@@ -1,0 +1,44 @@
+// Encodes rows with std/fax. `encode RUNS COLUMNS FILE` prints `ok`, the
+// count of the bytes of the fax data, and the least time in nanoseconds of
+// RUNS encodes. FILE has the rows, and a 1 bit is a white pixel.
+// scripts/bench-fax makes the file and runs libtiff on the same rows.
+import "std/clock";
+import "std/fax";
+
+function number_of(digits: string): i32 {
+  let n = 0;
+  for b in digits.as_bytes() {
+    if (b < 48u8 || b > 57u8) {
+      return 1;
+    }
+    n = n * 10 + (b - 48u8) as i32;
+  }
+  return n.max(1);
+}
+
+function main(): i32 {
+  let a = args();
+  if (a.len() != 4) {
+    eprint("usage: encode RUNS COLUMNS FILE");
+    return 2;
+  }
+  let Ok(rows) = read_file_bytes(a[3]) else {
+    eprint("encode: cannot read " + a[3]);
+    return 1;
+  };
+  let least = 0i64;
+  let bytes = 0;
+  for run in 0..number_of(a[1]) {
+    let start = clock.monotonic_nanos();
+    let data = fax.encode_group4(rows, number_of(a[2]));
+    let spent = clock.monotonic_nanos() - start;
+    least = if (run == 0) { spent } else { least.min(spent) };
+    let Ok(d) = data else {
+      eprint("encode: the rows have an error");
+      return 1;
+    };
+    bytes = d.len();
+  }
+  print("ok " + bytes.to_string() + " " + least.to_string());
+  return 0;
+}

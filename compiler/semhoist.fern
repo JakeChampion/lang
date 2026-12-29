@@ -1,5 +1,8 @@
+import "./ast";
 import "./ssa";
+import "./ssadeps";
 import "./ssasem";
+import "./typeinfo";
 import "./util";
 
 pub struct Hoisted { f: ssasem.Func, moved: i32 }
@@ -108,10 +111,8 @@ function passable(ins: ssa.SInst): boolean {
 
 function feeders(insts: ssa.SInst[], p: i32, q: i32): i32[] {
   let keep: boolean[] = [];
-  let i = 0;
-  while (i < insts.len()) {
+  for i in 0..insts.len() {
     keep = keep.append(i == q);
-    i += 1;
   }
   let at = q;
   while (at > p) {
@@ -147,19 +148,297 @@ function defined_at(insts: ssa.SInst[], p: i32, before: i32, v: i32): Option[i32
 
 function move_before(insts: ssa.SInst[], p: i32, lifted: i32[]): ssa.SInst[] {
   let out: ssa.SInst[] = [];
-  let i = 0;
-  while (i < p) {
+  for i in 0..p {
     out = out.append(insts[i]);
-    i += 1;
   }
   for at in lifted {
     out = out.append(insts[at]);
   }
-  while (i < insts.len()) {
+  for i in p..insts.len() {
     if (util.index_of_i32(lifted, i) < 0) {
       out = out.append(insts[i]);
     }
-    i += 1;
   }
   return out;
+}
+
+// One use of a value. `at` is the place of the instruction in its block. The
+// terminator is one place after the last instruction. A phi reads its
+// argument at the end of the predecessor, two places after the last
+// instruction.
+struct Use { value: i32, block: i32, at: i32, slot: i32, kind: i32 }
+
+// writer has, for each value, the result of the one write that takes it, -1
+// for no write, and -2 for more than one write.
+struct Chains { g: ssa.SFunc, values: typeinfo.Type[], writer: i32[], defs: ssa.SInst[], sites: ssa.DefSites, dom: ssadeps.Dom, uses: Use[] }
+
+// A read of an array after a write to it reads the result of the write, when
+// the write is at another index. No instruction moves. The array then has no
+// read after the write, so the write can change it in place.
+pub function forward(f: ssasem.Func): Hoisted {
+  let g = f.graph;
+  let writer = writers(f);
+  if (!read_after_write(g, writer)) {
+    return Hoisted { f: f, moved: 0 };
+  }
+  let sites = ssa.def_sites_of(g);
+  let c = Chains { g: g, values: f.values, writer: writer, defs: ssa.inst_defs(g), sites: sites, dom: ssadeps.dominates(g), uses: chain_uses(g, writer, sites.pos) };
+  let to = targets(c);
+  let moved = 0;
+  let blocks = g.blocks;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let n = 0;
+    for k in 0..insts.len() {
+      let t = to[insts[k].result.max(0)];
+      if (insts[k].result >= 0 && t >= 0) {
+        insts = insts.with(k, ssa.SInst { ...insts[k], args: insts[k].args.with(0, t) });
+        n += 1;
+      }
+    }
+    if (n > 0) {
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: insts });
+      moved += n;
+    }
+  }
+  if (moved == 0) {
+    return Hoisted { f: f, moved: 0 };
+  }
+  return Hoisted { f: ssasem.Func { ...f, graph: ssa.SFunc { ...g, blocks: blocks } }, moved: moved };
+}
+
+function element_write(f: ssasem.Func, ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssasem.with() && ins.args.len() == 3 && ins.result >= 0 && ins.args[0] >= 0 && typeinfo.is_array(f.values[ins.args[0]]);
+}
+
+function writers(f: ssasem.Func): i32[] {
+  let out = util.minus_ones(f.graph.nvals);
+  for b in f.graph.blocks {
+    for ins in b.insts {
+      if (element_write(f, ins)) {
+        out = out.with(ins.args[0], if (out[ins.args[0]] == -1) { ins.result } else { -2 });
+      }
+    }
+  }
+  return out;
+}
+
+// A read of an element, a test of an index, or a read of the length.
+function array_read(ins: ssa.SInst): boolean {
+  if (ins.result < 0 || ins.args.len() == 0 || ins.args[0] < 0) {
+    return false;
+  }
+  return ins.kind_tag == ssasem.array_get() && ins.args.len() == 2 || ins.kind_tag == ssasem.length() && ins.args.len() == 1;
+}
+
+function read_after_write(g: ssa.SFunc, writer: i32[]): boolean {
+  for b in g.blocks {
+    for ins in b.insts {
+      if (array_read(ins) && writer[ins.args[0]] >= 0) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// The uses of each value that a write takes or gives.
+function chain_uses(g: ssa.SFunc, writer: i32[], pos: i32[]): Use[] {
+  let wanted = __alloc_bool(g.nvals);
+  for v in 0..g.nvals {
+    if (writer[v] != -1) {
+      wanted = wanted.with(v, true);
+    }
+    if (writer[v] >= 0) {
+      wanted = wanted.with(writer[v], true);
+    }
+  }
+  let out: Use[] = [];
+  for bi in 0..g.blocks.len() {
+    let b = g.blocks[bi];
+    for k in 0..b.insts.len() {
+      out = inst_uses(out, b, bi, k, wanted, pos);
+    }
+    let v = ssa.term_operand(b.term);
+    if (v >= 0 && wanted[v]) {
+      out = out.append(Use { value: v, block: bi, at: b.insts.len(), slot: 0, kind: ssasem.term_use() });
+    }
+  }
+  return out;
+}
+
+function inst_uses(own out: Use[], b: ssa.SBlock, bi: i32, k: i32, wanted: boolean[], pos: i32[]): Use[] {
+  let ins = b.insts[k];
+  for slot in 0..ins.args.len() {
+    let v = ins.args[slot];
+    if (v >= 0 && v < wanted.len() && wanted[v]) {
+      if (ins.kind_tag == ssa.PHI) {
+        out = out.append(Use { value: v, block: if (slot < b.preds.len()) { pos[b.preds[slot]] } else { bi }, at: 1 << 30, slot: slot, kind: ssa.PHI });
+      } else {
+        out = out.append(Use { value: v, block: bi, at: k, slot: slot, kind: ins.kind_tag });
+      }
+    }
+  }
+  return out;
+}
+
+// For the result of each read, the value that it reads in place of its array,
+// or -1.
+function targets(c: Chains): i32[] {
+  let to = util.minus_ones(c.g.nvals);
+  for bi in 0..c.g.blocks.len() {
+    let insts = c.g.blocks[bi].insts;
+    for k in 0..insts.len() {
+      if (array_read(insts[k]) && c.writer[insts[k].args[0]] >= 0) {
+        to = to.with(insts[k].result, newest(c, insts[k], bi, k));
+      }
+    }
+  }
+  let tested = __alloc_bool(c.g.nvals);
+  for v in 0..c.g.nvals {
+    if (to[v] >= 0 && !tested[c.defs[v].args[0]]) {
+      let root = c.defs[v].args[0];
+      tested = tested.with(root, true);
+      if (!dead_after_write(c, root, to)) {
+        to = unread(c, to, root);
+      }
+    }
+  }
+  return to;
+}
+
+function unread(c: Chains, own to: i32[], root: i32): i32[] {
+  for v in 0..to.len() {
+    if (to[v] >= 0 && c.defs[v].args[0] == root) {
+      to = to.with(v, -1);
+    }
+  }
+  return to;
+}
+
+// True when the place (`bi`, `k`) is after the definition of `v` on each path.
+function after_def(c: Chains, v: i32, bi: i32, k: i32): boolean {
+  let at = c.sites.block[v];
+  if (at < 0) {
+    return false;
+  }
+  return if (at == bi) { c.sites.at[v] < k } else { ssadeps.dom_holds(c.dom, bi, at) };
+}
+
+// The newest result of a write that the read `ins` at (`bi`, `k`) can read,
+// or -1. Each write between the array and that result is at another index.
+// Each use of that result that is not a read comes after `ins`.
+function newest(c: Chains, ins: ssa.SInst, bi: i32, k: i32): i32 {
+  let cur = ins.args[0];
+  while (c.writer[cur] >= 0 && after_def(c, c.writer[cur], bi, k)) {
+    if (!apart(c, c.defs[c.writer[cur]], ins)) {
+      return -1;
+    }
+    cur = c.writer[cur];
+  }
+  if (cur == ins.args[0]) {
+    return -1;
+  }
+  for u in c.uses {
+    if (u.value == cur && !reads_array(u) && !follows(c, u, bi, k)) {
+      return -1;
+    }
+  }
+  return cur;
+}
+
+function reads_array(u: Use): boolean {
+  return u.slot == 0 && (u.kind == ssasem.array_get() || u.kind == ssasem.length());
+}
+
+// True when the use `u` comes after the place (`bi`, `k`) on each path.
+function follows(c: Chains, u: Use, bi: i32, k: i32): boolean {
+  return if (u.block == bi) { u.at > k } else { ssadeps.dom_holds(c.dom, u.block, bi) };
+}
+
+// The base of an i32 index and the constant that the index adds to it. The
+// base is -1 for a constant index. A constant that is not small is a base.
+function offset_of(c: Chains, v: i32): Option[(i32, i32)] {
+  if (v < 0 || !ssasem.is_i32(c.values[v])) {
+    return None;
+  }
+  let ins = c.defs[v];
+  if (small_constant(ins)) {
+    return Some((-1, ins.imm));
+  }
+  if (!sum(ins)) {
+    return Some((v, 0));
+  }
+  let (a, b) = (c.defs[ins.args[0]], c.defs[ins.args[1]]);
+  if (small_constant(b)) {
+    return Some((ins.args[0], if (ins.op == ast.OP_ADD) { b.imm } else { -b.imm }));
+  }
+  if (ins.op == ast.OP_ADD && small_constant(a)) {
+    return Some((ins.args[1], a.imm));
+  }
+  return Some((v, 0));
+}
+
+function sum(ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.OP_ADD || ins.op == ast.OP_SUB);
+}
+
+function small_constant(ins: ssa.SInst): boolean {
+  return ins.kind_tag == ssa.CONST_INT && ins.str == "" && ins.imm > -(1 << 20) && ins.imm < 1 << 20;
+}
+
+// True when the write and the read have no element in common. A test of an
+// index and a read of the length read no element.
+function apart(c: Chains, write: ssa.SInst, read: ssa.SInst): boolean {
+  if (read.kind_tag == ssasem.length() || read.imm == ssasem.check_only()) {
+    return true;
+  }
+  let Some((wb, wc)) = offset_of(c, write.args[1]) else {
+    return false;
+  };
+  let Some((rb, rc)) = offset_of(c, read.args[1]) else {
+    return false;
+  };
+  return wb == rb && (rc - wc >= ssasem.span_of(c.values, write) || wc - rc >= ssasem.span_of(c.values, read));
+}
+
+// The blocks that control can enter after the block `from`, on paths that
+// do not enter the block `stop`.
+function entered_after(g: ssa.SFunc, pos: i32[], from: i32, stop: i32): boolean[] {
+  let seen = __alloc_bool(g.blocks.len());
+  let work = [from];
+  while (work.len() > 0) {
+    let bi = work[work.len() - 1];
+    work = work.truncate(work.len() - 1);
+    for id in ssa.successors(g.blocks[bi].term) {
+      let next = pos[id];
+      if (next != stop && !seen[next]) {
+        seen = seen.with(next, true);
+        work = work.append(next);
+      }
+    }
+  }
+  return seen;
+}
+
+// True when no instruction reads `root` after the write that takes it,
+// other than the reads that `to` sends to a result of a write.
+function dead_after_write(c: Chains, root: i32, to: i32[]): boolean {
+  let w = c.writer[root];
+  let (bi, k) = (c.sites.block[w], c.sites.at[w]);
+  let entered = entered_after(c.g, c.sites.pos, bi, c.sites.block[root]);
+  for u in c.uses {
+    if (u.value == root && !forwarded(c, u, to) && (if (u.block == bi) { u.at > k || entered[bi] } else { entered[u.block] })) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function forwarded(c: Chains, u: Use, to: i32[]): boolean {
+  if (!reads_array(u)) {
+    return false;
+  }
+  let r = c.g.blocks[u.block].insts[u.at].result;
+  return r >= 0 && to[r] >= 0;
 }
