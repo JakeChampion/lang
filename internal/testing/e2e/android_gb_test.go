@@ -97,7 +97,7 @@ func TestAndroidGbApk(t *testing.T) {
 		}
 	}
 	man := readZipEntry(t, zr, "AndroidManifest.xml")
-	for _, s := range []string{"dev.fern.gb", "Fern GB", "dev.fern.gb.MainActivity"} {
+	for _, s := range []string{"dev.fern.gb", "Fern GB", "dev.fern.gb.MainActivity", "android.intent.action.VIEW", "android.intent.action.SEND"} {
 		if !bytes.Contains(man, utf16le(s)) {
 			t.Errorf("the manifest has no string %q", s)
 		}

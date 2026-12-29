@@ -29,6 +29,10 @@ run. Use only the ROM files that you have the right to use.
   delete the ROM and its saves, or tap the cross again to keep them.
 - Tap FREE GAMES to show the free games. Tap a game to get it.
 
+A different app, such as a file manager, can also give a ROM to Fern GB. Use
+the "open with" or the "share" of that app if the picker does not show the
+file.
+
 ## The free games
 
 The page of the free games has 28 games from the Homebrew Hub of

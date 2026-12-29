@@ -11,7 +11,8 @@ row, a tap on the row that starts the machine, 60 pictures of the machine,
 the display in the green shades, a finger on the pad and a tap on A that
 hold their buttons, the list after the back key with a row that goes back
 to the machine, and a back key that closes the app. It fails on a crash
-in logcat. It requires that the OPEN A ROM button starts the picker of
+in logcat. It requires a note for a file of another app that the app cannot
+read. It requires that the OPEN A ROM button starts the picker of
 documents, and it chooses no document there. OUT_DIR gets the frames and
 logcat.
 """
@@ -26,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tests" / "android"
 from emulator import adb, count, crashes, fail, failures, finish, logcat, save_log, screen, wait_for, wait_for_focus, wait_for_touch  # noqa: E402
 
 PACKAGE = "dev.fern.gb"
+ACTIVITY = PACKAGE + "/.MainActivity"
 # The colour of a row of the list, and the lightest of the green shades.
 SURFACE = (26, 26, 26)
 LIGHT_GREEN = (224, 248, 208)
@@ -63,6 +65,16 @@ def tap(x, y):
 
 def back():
     adb("shell", "input", "keyevent", "4")
+
+
+def close_picker():
+    """Whether the back key closes the picker. The picker starts in a
+    folder, so the first back key can go to the folder above it."""
+    for _ in range(3):
+        back()
+        if wait_for(r"gb: no file chosen", timeout=8):
+            return True
+    return False
 
 
 def held(pattern, bit, what):
@@ -136,8 +148,7 @@ def main(apk, out):
     if top not in PICKERS:
         fail(f"the button did not start the document picker: {top or 'no activity'} has the focus")
     else:
-        back()
-        if not wait_for(r"gb: no file chosen"):
+        if not close_picker():
             fail("the app did not get the empty result of the picker")
     # The activity result can arrive before the window regains input focus.
     top = wait_for_focus((PACKAGE,))
@@ -145,6 +156,14 @@ def main(apk, out):
         fail(f"Fern GB did not regain input focus: {top or 'no window'} has the focus")
     if not wait_for_touch(PACKAGE):
         fail("a different window gets the touches of Fern GB")
+
+    # Another app gives a file, and no app has the content of this URI.
+    adb("shell", "am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", "content://dev.fern.none/game.gba",
+        "-t", "application/octet-stream", "-n", ACTIVITY)
+    if not wait_for(r"gb: refused Fern GB could not read", timeout=30):
+        fail("the app did not tell that it cannot open the file of another app")
+    if not wait_for_touch(PACKAGE):
+        fail("a different window gets the touches of Fern GB after the file of another app")
 
     tap(width // 2, row)
     if not wait_for(r"gb: play DEMO"):

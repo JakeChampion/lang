@@ -269,7 +269,7 @@ function opened(own s: App, name: string): App {
       }
       log.info("gb: play " + shown_name(name));
       let state: u8[] = if (name.len() > 0) { t.dev.read_bytes(t.dir + "/" + name + ".state") } else { [] };
-      return App { ...t, page: ui.PLAY, machine: Some(m), name: name, note: "", fast: false, state: state, lit: 0, dirty: true };
+      return App { ...t, page: ui.PLAY, machine: Some(m), name: name, doomed: "", note: "", fast: false, state: state, lit: 0, dirty: true };
     }
   }
 }
@@ -459,11 +459,12 @@ function free_tap(own s: App, k: i32): App {
   return App { ...tracked(s, job, k), note: "" };
 }
 
-// The app cannot use the file that the person chose: `why` goes on the
-// list.
+// The app cannot use the file that the person chose or that another app
+// gave: `why` goes on the list.
 pub function refused(own s: App, why: string): App {
   log.info("gb: refused " + why);
-  return App { ...s, note: why, dirty: true };
+  let t = if (s.page == ui.PLAY) { listed(s) } else { s };
+  return App { ...t, note: why, dirty: true };
 }
 
 // The state after event `e`: the app handles it, keeps the screen on while
