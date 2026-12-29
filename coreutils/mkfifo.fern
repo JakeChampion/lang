@@ -1,5 +1,6 @@
 import "std/array";
 import "std/filemode";
+import "std/filesystem";
 import "./lib/gnu";
 import "./lib/mode";
 import "./lib/selinux";
@@ -93,7 +94,7 @@ function compile_mode(text: string): i32 {
 }
 
 function make(name: string, perm: i32, mode_given: boolean): boolean {
-  match (mknod(name, perm | s_ififo(), 0, 0)) {
+  match (filesystem.make_node(name, perm | s_ififo(), 0, 0)) {
     Ok(_) => {},
     Err(e) => {
       gnu.error("cannot create fifo " + gnu.quotea(name) + ": " + gnu.io_error_text(e));

@@ -11,20 +11,21 @@ import (
 
 func renameFlagsSource(dir string) string {
 	p := func(name string) string { return filepath.Join(dir, name) }
-	return fmt.Sprintf(`function main(): i32 {
+	return fmt.Sprintf(`import "std/filesystem";
+function main(): i32 {
     match (write_file(%[1]q, "A")) { Ok(_) => {}, Err(_) => { return 1; } }
     match (write_file(%[2]q, "B")) { Ok(_) => {}, Err(_) => { return 2; } }
     // An occupied destination is EEXIST, and neither name changes.
-    match (rename_noreplace(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
+    match (filesystem.rename_new(%[1]q, %[2]q)) { Ok(_) => { return 3; }, Err(AlreadyExists(_)) => {}, Err(_) => { return 4; } }
     // The exchange swaps what the two names point at.
-    match (rename_exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
+    match (filesystem.exchange(%[1]q, %[2]q)) { Ok(_) => {}, Err(_) => { return 5; } }
     match (read_file(%[1]q)) { Ok(s) => { if (s != "B") { return 6; } }, Err(_) => { return 7; } }
     match (read_file(%[2]q)) { Ok(s) => { if (s != "A") { return 8; } }, Err(_) => { return 9; } }
     // A free destination is an ordinary rename.
-    match (rename_noreplace(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filesystem.rename_new(%[1]q, %[3]q)) { Ok(_) => {}, Err(_) => { return 10; } }
     match (read_file(%[1]q)) { Ok(_) => { return 11; }, Err(_) => {} }
     // An exchange needs both names to exist.
-    match (rename_exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
+    match (filesystem.exchange(%[3]q, %[4]q)) { Ok(_) => { return 12; }, Err(NotFound(_)) => {}, Err(_) => { return 13; } }
     return 0;
 }
 `, p("a"), p("b"), p("c"), p("missing"))
@@ -83,11 +84,11 @@ func TestArm64DarwinRenameFlagsPrimitives(t *testing.T) {
 
 func TestWASMRenameFlagsRefused(t *testing.T) {
 	bin := buildFernCLI(t)
-	for _, name := range []string{"rename_noreplace", "rename_exchange"} {
+	for _, name := range []string{"rename_new", "exchange"} {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			src := filepath.Join(dir, "prog.fern")
-			prog := fmt.Sprintf("function main(): i32 {\n    match (%s(\"a\", \"b\")) { Ok(_) => { return 0; }, Err(_) => { return 1; } }\n}\n", name)
+			prog := fmt.Sprintf("import \"std/filesystem\";\nfunction main(): i32 {\n    match (filesystem.%s(\"a\", \"b\")) { Ok(_) => { return 0; }, Err(_) => { return 1; } }\n}\n", name)
 			if err := os.WriteFile(src, []byte(prog), 0o644); err != nil {
 				t.Fatal(err)
 			}

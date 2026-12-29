@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "std/errno";
+import "std/filesystem";
 import "./lib/gnu";
 import "./lib/canon";
 import "./lib/copy";
@@ -247,7 +248,7 @@ function do_move(cfg: Cfg, m0: Move, allow_into: boolean, created: copy.Entries,
   let rename_errnum = errno.EEXIST;
   let rename_err = "File exists";
   if (!present) {
-    match (rename_noreplace(m.raw_src, m.raw_dest)) {
+    match (filesystem.rename_new(m.raw_src, m.raw_dest)) {
       Ok(_) => {
         return verbose(cfg, m, "", w);
       },
@@ -496,7 +497,7 @@ function exchange_pair(cfg: Cfg, m: Move, o: io_buffered.BufWriter): MoveOut {
   if (same_file(cfg, m.src, m.dest, s, d)) {
     return MoveOut { status: 1, out: gnu.error_out(w, gnu.quotea(m.src) + " and " + gnu.quotea(m.dest) + " are the same file"), moved: false };
   }
-  match (rename_exchange(m.src, dest)) {
+  match (filesystem.exchange(m.src, dest)) {
     Ok(_) => {},
     Err(e) => {
       return MoveOut { status: 1, out: gnu.error_out(w, exchange_failure(m, gnu.io_error_text(e))), moved: false };

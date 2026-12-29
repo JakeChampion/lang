@@ -15163,6 +15163,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "set_priority") {
     return "process.set_niceness from \"std/process\"";
   }
+  if (name == "rename_noreplace") {
+    return "filesystem.rename_new from \"std/filesystem\"";
+  }
+  if (name == "rename_exchange") {
+    return "filesystem.exchange from \"std/filesystem\"";
+  }
+  if (name == "mknod") {
+    return "filesystem.make_node from \"std/filesystem\"";
+  }
   return "";
 }
 
