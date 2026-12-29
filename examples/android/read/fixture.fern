@@ -1,0 +1,59 @@
+// A PDF file for the tests of the app.
+import "std/string";
+
+// The text of an object with the number `n` and the body `body`.
+function object(n: i32, body: string): string {
+  return n.to_string() + " 0 obj\n" + body + "\nendobj\n";
+}
+
+// The text of a page with the parent 2, the box of `w` by `h` units, and
+// the content stream `content`.
+function leaf(w: i32, h: i32, content: i32): string {
+  return "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + w.to_string() + " " + h.to_string() + "] /Contents " + content.to_string() + " 0 R /Resources << /Font << /F1 15 0 R >> >> >>";
+}
+
+function stream(content: string): string {
+  return "<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream";
+}
+
+// The bodies of the objects 1 to 15 of the file. The file has four
+// pages. The first two are 200 by 300 units: red in the top half, and
+// green in the bottom half. The third is 200 by 900 units with no text,
+// blue in its last 100 units. The fourth is 400 by 300 units, all gray.
+// The outline has `One` for the first page. It has `Two` for the second
+// page, with `Tall` for the third page below it, and `Web` with no page.
+function bodies(): string[] {
+  return [
+    "<< /Type /Catalog /Pages 2 0 R /Outlines 11 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R 6 0 R] /Count 4 >>",
+    leaf(200, 300, 7),
+    leaf(200, 300, 8),
+    leaf(200, 900, 9),
+    leaf(400, 300, 10),
+    stream("1 0 0 rg 0 150 200 150 re f BT /F1 12 Tf 20 100 Td (The first page.) Tj 0 -14 Td (It has two lines.) Tj ET"),
+    stream("0 1 0 rg 0 0 200 150 re f BT /F1 12 Tf 20 250 Td (The second page.) Tj ET"),
+    stream("0 0 1 rg 0 0 200 100 re f"),
+    stream("0.5 g 0 0 400 300 re f BT /F1 12 Tf 20 250 Td (The last page.) Tj ET"),
+    "<< /Type /Outlines /First 12 0 R /Last 16 0 R >>",
+    "<< /Title (One) /Parent 11 0 R /Next 13 0 R /Dest [3 0 R /Fit] >>",
+    "<< /Title (Two) /Parent 11 0 R /Next 16 0 R /First 14 0 R /Dest [4 0 R /Fit] >>",
+    "<< /Title (Tall) /Parent 13 0 R /Dest [5 0 R /Fit] >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    "<< /Title (Web) /Parent 11 0 R /A << /S /URI /URI (https://example.com) >> >>",
+    "<< /Title (The fixture) >>",
+  ];
+}
+
+// The bytes of the file.
+pub function file(): u8[] {
+  let out = "%PDF-1.7\n";
+  let table = "0000000000 65535 f \n";
+  let all = bodies();
+  for k in 0..all.len() {
+    table += out.len().to_string_padded(10) + " 00000 n \n";
+    out += object(k + 1, all[k]);
+  }
+  let count = (all.len() + 1).to_string();
+  let at = out.len().to_string();
+  return (out + "xref\n0 " + count + "\n" + table + "trailer\n<< /Size " + count + " /Root 1 0 R /Info 17 0 R >>\nstartxref\n" + at + "\n%%EOF\n").bytes();
+}

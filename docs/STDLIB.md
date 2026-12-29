@@ -232,6 +232,7 @@ The result has the rows before the first error, and the error.
 `Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
+`Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.
 
 The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
 `open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.

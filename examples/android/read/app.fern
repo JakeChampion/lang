@@ -1,4 +1,5 @@
-// The Fern Read app: a NativeActivity that shows an EPUB book. control.fern
+// The Fern Read app: a NativeActivity that shows an EPUB book or a PDF
+// file. control.fern
 // holds its behaviour. This file gives it the device of the phone: the
 // window, the fonts of the system, the book that a different app sends,
 // and the files with that book and with the saved place. The app starts

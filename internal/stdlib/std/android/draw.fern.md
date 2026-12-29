@@ -346,15 +346,25 @@ function mask_row(to: usize, cov: [u8], from: i32, n: i32, color: i32): void {
 // Draws the `w` by `h` premultiplied RGBA pixels of `rgba` over the frame,
 // with their top left at (x, y).
 pub function (f: Frame) blend(x: i32, y: i32, w: i32, h: i32, rgba: [u8]): void {
+  f.blend_part(x, y, w, h, rgba, w, 0, 0);
+}
+
+// Draws a part of a picture over the frame, with its top left at (x, y).
+// `rgba` has the premultiplied RGBA pixels of the picture, with `across`
+// pixels in each row. The part has `w` by `h` pixels, and its top left is
+// the pixel (left, top) of the picture. A part that is not all in the
+// picture is not drawn.
+pub function (f: Frame) blend_part(x: i32, y: i32, w: i32, h: i32, rgba: [u8], across: i32, left: i32, top: i32): void {
   let x0 = clamp(x, 0, f.width);
   let x1 = clamp(x + w, 0, f.width);
   let y0 = clamp(y, 0, f.height);
   let y1 = clamp(y + h, 0, f.height);
-  if (x1 <= x0 || y1 <= y0 || rgba.len() < 4 * w * h) {
+  let inside = left >= 0 && top >= 0 && left + w <= across && (top + h) as i64 * (across as i64) * 4i64 <= rgba.len() as i64;
+  if (x1 <= x0 || y1 <= y0 || !inside) {
     return;
   }
   for row in y0..y1 {
-    blend_row(f.bits + ((row * f.stride + x0) * 4) as usize, rgba, 4 * ((row - y) * w + x0 - x), x1 - x0);
+    blend_row(f.bits + ((row * f.stride + x0) * 4) as usize, rgba, 4 * ((row - y + top) * across + x0 - x + left), x1 - x0);
   }
 }
 

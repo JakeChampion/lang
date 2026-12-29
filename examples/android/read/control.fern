@@ -12,6 +12,7 @@ import "std/option";
 import "std/result";
 import "std/string";
 import "./book";
+import "./doc";
 import "./paint";
 
 // The input and output of the app. `size` and `lock` take the pointer of a
@@ -82,9 +83,9 @@ const KEY_PAGE_UP: i32 = 92;
 
 const KEY_PAGE_DOWN: i32 = 93;
 
-// A finger on the screen: where it went down, the top of the list at that
-// time, and whether it moved more than `SLOP`.
-struct Finger { down: boolean, x: f32, y: f32, top: i32, moved: boolean }
+// A finger on the screen: where it went down, the top of the list and the
+// corner of the page at that time, and whether it moved more than `SLOP`.
+struct Finger { down: boolean, x: f32, y: f32, top: i32, corner: (i32, i32), moved: boolean }
 
 // The parts of the screen that show above the page.
 @derive(cmp.Eq)
@@ -116,7 +117,7 @@ pub struct App {
   // app sent them.
   waiting: Option[u8[]],
   sent: boolean,
-  reader: Option[book.Reading],
+  reader: Option[doc.Reading],
   // The places that the person left with a link, the last one at the end.
   trail: book.Mark[],
   // True when the device has a voice that can read.
@@ -162,7 +163,7 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     problem: "",
     layer: Page,
     scroll: 0,
-    finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, moved: false },
+    finger: Finger { down: false, x: 0.0f32, y: 0.0f32, top: 0, corner: (0, 0), moved: false },
     asked: false,
   };
 }
@@ -214,8 +215,7 @@ function kept(a: App): void {
     return;
   };
   let m = r.mark();
-  let id = r.book.metadata.identifier.replace("\n", " ");
-  a.dev.save(a.zoom.to_string() + " " + m.spine.to_string() + " " + m.place.block.to_string() + " " + m.place.at.to_string() + "\n" + id);
+  a.dev.save(a.zoom.to_string() + " " + m.spine.to_string() + " " + m.place.block.to_string() + " " + m.place.at.to_string() + "\n" + r.id());
 }
 
 // Asks the loop for a frame, one time for each `Vsync`.
@@ -235,26 +235,46 @@ function (a: App) column(): (i32, i32, i32, i32) {
   return (x, y, w - a.right - a.dp(SIDE) - x, h - a.bottom - a.dp(FOOT) - y);
 }
 
-// The size of a page of the book in CSS pixels, or None for a window
-// with no room.
-function (a: App) view(): Option[book.View] {
+// The column of the page as the room for a document.
+function (a: App) room(): doc.Room {
   let (_, _, w, h) = a.column();
-  let v = book.View { width: (w as f64 / a.scale()).floor(), height: (h as f64 / a.scale()).floor() };
-  return if (v.width < 40.0 || v.height < 40.0) { None } else { Some(v) };
+  return doc.Room { width: w, height: h, density: a.density, zoom: a.zoom };
+}
+
+// The app with the document that `change` gives for its document.
+function changed(own a: App, change: (own doc.Reading) => doc.Reading): App {
+  let reader = a.reader;
+  let rest = App { ...a, reader: None };
+  let Some(r) = reader else {
+    return rest;
+  };
+  return App { ...rest, reader: Some(change(r)) };
+}
+
+// The app with the document that `step` gives for its document, and
+// whether `step` moved the document.
+function stepped(own a: App, step: (own doc.Reading) => (doc.Reading, boolean)): (App, boolean) {
+  let reader = a.reader;
+  let rest = App { ...a, reader: None };
+  let Some(r) = reader else {
+    return (rest, false);
+  };
+  let (to, moved) = step(r);
+  return (App { ...rest, reader: Some(to) }, moved);
 }
 
 // The app with the book of `bytes` at its saved place, or with the
 // problem of bytes that are not a book.
-function opened(own a: App, v: book.View, bytes: u8[]): App {
+function opened(own a: App, m: doc.Room, bytes: u8[]): App {
   let sent = a.sent;
   a = silent(App { ...a, waiting: None, sent: false });
-  match (book.open(bytes, a.fonts, v)) {
+  match (doc.open(bytes, a.fonts, m)) {
     Ok(r) => {
       if (sent) {
         a.dev.keep(bytes);
       }
-      let at = saved_mark(a.dev.load(), r.book.metadata.identifier.replace("\n", " "));
-      let placed = if let Some(m) = at { r.at_mark(m) } else { r };
+      let at = saved_mark(a.dev.load(), r.id());
+      let placed = if let Some(mark) = at { r.at_mark(mark) } else { r };
       return App { ...a, reader: Some(placed), trail: [], problem: "", layer: Page, scroll: 0 };
     },
     Err(why) => {
@@ -291,16 +311,16 @@ function reading(own a: App, k: i32): App {
     let Some(r) = a.reader else {
       return App { ...a, aloud: -1 };
     };
-    let ps = r.passages();
+    let ps = r.passages(a.room());
     if (at < ps.len()) {
       a.dev.say(ps[at].text);
       return ask(App { ...a, aloud: at });
     }
-    let next = r.next();
-    if (next.chapter.spine == r.chapter.spine && next.page == r.page) {
-      return ask(App { ...a, aloud: -1 });
+    let (next, moved) = stepped(a, (own to: doc.Reading): (doc.Reading, boolean) => to.spoken_next());
+    if (!moved) {
+      return ask(App { ...next, aloud: -1 });
     }
-    a = turned(a, next);
+    a = turned(next);
     at = 0;
   }
   return ask(App { ...a, aloud: -1 });
@@ -326,40 +346,54 @@ function spoken(own a: App): App {
 
 // The app with pages of the size of its window.
 function laid_out(own a: App): App {
-  let Some(v) = a.view() else {
+  let m = a.room();
+  let v = m.view();
+  if (v.width < 40.0 || v.height < 40.0) {
     return a;
-  };
-  if let Some(bytes) = a.waiting {
-    return opened(a, v, bytes);
   }
-  let Some(r) = a.reader else {
-    return a;
-  };
-  return App { ...a, reader: Some(r.resized(v)) };
+  if let Some(bytes) = a.waiting {
+    return opened(a, m, bytes);
+  }
+  return changed(a, (own r: doc.Reading): doc.Reading => r.resized(m));
 }
 
-// The app with the reader `r` at a new page.
-function turned(own a: App, r: book.Reading): App {
-  a = App { ...a, reader: Some(r) };
+// The app after its document went to a new page.
+function turned(own a: App): App {
   kept(a);
   return ask(a);
 }
 
 // The app at the next page for `forward`, or at the page before.
 function moved(own a: App, forward: boolean): App {
-  let Some(r) = a.reader else {
+  if (a.reader.is_none()) {
     return a;
-  };
-  a = turned(a, if (forward) { r.next() } else { r.previous() });
+  }
+  a = turned(changed(a, (own r: doc.Reading): doc.Reading => if (forward) { r.next() } else { r.previous() }));
   return if (a.aloud >= 0) { reading(a, 0) } else { a };
 }
 
 // True for a book whose pages go from right to left.
 function (a: App) turns_left(): boolean {
   if let Some(r) = a.reader {
-    return r.book.direction == "rtl";
+    return r.turns_left();
   }
   return false;
+}
+
+// True for a page that is wider than the column.
+function (a: App) wide(): boolean {
+  if let Some(r) = a.reader {
+    return r.wide();
+  }
+  return false;
+}
+
+// The pixel of the page at the top left corner of the column.
+function (a: App) corner(): (i32, i32) {
+  if let Some(r) = a.reader {
+    return r.corner();
+  }
+  return (0, 0);
 }
 
 // The app with the next size of the text for `larger`, or with the size
@@ -395,7 +429,7 @@ function (a: App) shown_buttons(): i32 {
 
 function (a: App) title(): string {
   if let Some(r) = a.reader {
-    return r.book.metadata.title;
+    return r.title();
   }
   return "";
 }
@@ -406,9 +440,8 @@ function (a: App) footer(): string {
   let Some(r) = a.reader else {
     return "";
   };
-  let k = r.entry();
-  let name = if (k >= 0) { r.book.toc[k].title } else { r.book.metadata.title };
-  let pages = (r.page + 1).to_string() + " / " + r.count().to_string();
+  let name = r.part_title();
+  let pages = (r.page() + 1).to_string() + " / " + r.count().to_string();
   return if (name == "") { pages } else { name + " · " + pages };
 }
 
@@ -439,15 +472,14 @@ function (a: App) quiet(): i32 {
 
 // Draws the colour of the mark behind the passage that the voice reads.
 // (x, y) is the top left corner of the column.
-function (a: App) marked(f: draw.Frame, r: book.Reading, x: i32, y: i32): void {
-  let ps = r.passages();
+function (a: App) marked(f: draw.Frame, r: doc.Reading, x: i32, y: i32): void {
+  let ps = r.passages(a.room());
   if (a.aloud < 0 || a.aloud >= ps.len()) {
     return;
   }
   let p = ps[a.aloud];
-  let s = a.scale();
   let pad = a.dp(3);
-  f.fill(x + (p.x * s) as i32 - pad, y + (p.y * s) as i32, (p.width * s).ceil() as i32 + pad * 2, (p.height * s).ceil() as i32, a.theme.mark);
+  f.fill(x + p.x - pad, y + p.y, p.width + pad * 2, p.height, a.theme.mark);
 }
 
 // Draws the page of the reader, or the problem, and the line below it.
@@ -460,7 +492,7 @@ function with_page(own a: App, f: draw.Frame): App {
     return a.written(f, problem, 400, 16, x, base, w, ink);
   };
   a.marked(f, r, x, y);
-  a = App { ...a, painter: a.painter.page(f, r.chapter, r.page, x, y) };
+  a = App { ...a, painter: r.draw(f, a.painter, x, y) };
   let line = a.footer();
   let quiet = a.quiet();
   let base = y + h + a.dp(26);
@@ -491,7 +523,7 @@ function with_bar(own a: App, f: draw.Frame): App {
 // The height of the table of contents in pixels.
 function (a: App) list_height(): i32 {
   if let Some(r) = a.reader {
-    return r.book.toc.len() * a.dp(ENTRY);
+    return r.entry_count() * a.dp(ENTRY);
   }
   return 0;
 }
@@ -512,10 +544,10 @@ function with_contents(own a: App, f: draw.Frame): App {
   let here = r.entry();
   let ink = a.theme.ink;
   let x = a.left + a.dp(SIDE);
-  for k in 0..r.book.toc.len() {
+  for k in 0..r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top + row > a.list_top() && top < f.height) {
-      let p = r.book.toc[k];
+      let p = r.entry_at(k);
       let from = x + p.depth.min(4) * a.dp(16);
       let base = top + row / 2 + a.dp(6);
       let room = f.width - a.right - a.dp(SIDE) - from;
@@ -571,10 +603,9 @@ function (a: App) text_items(): android.AccessItem[] {
   let Some(r) = a.reader else {
     return if (a.problem == "") { [] } else { [item(ITEM_TEXT, x, y, w, a.dp(BAR), a.problem, 0)] };
   };
-  let s = a.scale();
   let out: android.AccessItem[] = [];
-  for p in r.passages() {
-    out = out.append(item(ITEM_TEXT + out.len(), x + (p.x * s) as i32, y + (p.y * s) as i32, (p.width * s).ceil() as i32, (p.height * s).ceil() as i32, p.text, 0));
+  for p in r.passages(a.room()) {
+    out = out.append(item(ITEM_TEXT + out.len(), x + p.x, y + p.y, p.width, p.height, p.text, 0));
   }
   return out;
 }
@@ -584,7 +615,7 @@ function (a: App) place(): string {
   let Some(r) = a.reader else {
     return "";
   };
-  let pages = "page " + (r.page + 1).to_string() + " of " + r.count().to_string();
+  let pages = "page " + (r.page() + 1).to_string() + " of " + r.count().to_string();
   let name = a.title();
   return if (name == "") { pages } else { name + ", " + pages };
 }
@@ -631,10 +662,10 @@ function (a: App) entry_items(): android.AccessItem[] {
   let Some(r) = a.reader else {
     return out;
   };
-  for k in 0..r.book.toc.len() {
+  for k in 0..r.entry_count() {
     let top = a.list_top() + k * row - a.scroll;
     if (top >= a.list_top() && top + row <= h) {
-      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, r.book.toc[k].title, android.ACCESS_CLICK));
+      out = out.append(item(ITEM_ENTRY + k, x, top, wide, row, r.entry_at(k).title, android.ACCESS_CLICK));
     }
   }
   return out;
@@ -692,7 +723,7 @@ function (a: App) link_under(x: i32, y: i32): string {
     return "";
   };
   let (left, top, _, _) = a.column();
-  return r.link_at((x - left) as f64 / a.scale(), (y - top) as f64 / a.scale());
+  return r.link_at(x - left, y - top, a.room());
 }
 
 // True for a link that a different app shows.
@@ -707,24 +738,26 @@ function linked(own a: App, href: string): App {
   let Some(r) = a.reader else {
     return a;
   };
-  let Some(to) = r.followed(href) else {
+  let from = r.mark();
+  let (to, went) = stepped(a, (own d: doc.Reading): (doc.Reading, boolean) => d.followed(href));
+  if (!went) {
     if (is_remote(href)) {
-      a.dev.browse(href);
+      to.dev.browse(href);
     }
-    return a;
-  };
-  let from = if (a.trail.len() >= TRAIL) { a.trail.drop(1) } else { a.trail };
-  return turned(App { ...a, trail: from.append(r.mark()) }, to);
+    return to;
+  }
+  let trail = if (to.trail.len() >= TRAIL) { to.trail.drop(1) } else { to.trail };
+  return turned(App { ...to, trail: trail.append(from) });
 }
 
 // The app at the place that the person left with the last link.
 function returned(own a: App): App {
-  let Some(r) = a.reader else {
+  if (a.reader.is_none()) {
     return a;
-  };
+  }
   let n = a.trail.len();
   let m = a.trail[n - 1];
-  return turned(App { ...a, trail: a.trail.take(n - 1) }, r.at_mark(m));
+  return turned(changed(App { ...a, trail: a.trail.take(n - 1) }, (own r: doc.Reading): doc.Reading => r.at_mark(m)));
 }
 
 // A touch of the page at (x, y). A link opens its target. The side of
@@ -756,10 +789,10 @@ function entered(own a: App, k: i32): App {
   let Some(r) = a.reader else {
     return a;
   };
-  if (k < 0 || k >= r.book.toc.len()) {
+  if (k < 0 || k >= r.entry_count()) {
     return ask(App { ...a, layer: Page });
   }
-  return turned(App { ...a, layer: Page }, r.at_entry(k));
+  return turned(changed(App { ...a, layer: Page }, (own to: doc.Reading): doc.Reading => to.at_entry(k)));
 }
 
 // A press of the button `id` of the bar.
@@ -799,9 +832,10 @@ function tapped(own a: App, x: i32, y: i32): App {
 }
 
 // A finger that moved by (dx, dy) and went up. On the page, a move to the
-// left turns to the next page of a book from left to right.
+// left turns to the next page of a book from left to right. A page that
+// is wider than the column does not turn.
 function swiped(own a: App, dx: f32, dy: f32): App {
-  if (a.layer != Page || dx.abs() < dy.abs()) {
+  if (a.layer != Page || dx.abs() < dy.abs() || a.wide()) {
     return a;
   }
   let forward = dx < 0.0f32 != a.turns_left();
@@ -815,9 +849,29 @@ function scrolled(own a: App, top: i32): App {
   return ask(App { ...a, scroll: top.max(0).min(most) });
 }
 
+// A finger that went down at `from` and moved by (dx, dy). The table of
+// contents moves with it. So does a page that is larger than the column.
+// A move to the side turns a page that is not wider than the column, so
+// it does not move that page.
+function dragged(own a: App, from: Finger, dx: i32, dy: i32): App {
+  if (a.layer == Contents) {
+    return scrolled(a, from.top - dy);
+  }
+  if (a.layer != Page) {
+    return a;
+  }
+  let (left, top) = from.corner;
+  let turns = !a.wide() && dx.abs() > dy.abs();
+  let (x, y) = a.corner();
+  a = changed(a, (own r: doc.Reading): doc.Reading => if (turns) { r.moved(left, top) } else { r.moved(left - dx, top - dy) });
+  let (to_x, to_y) = a.corner();
+  return if (to_x == x && to_y == y) { a } else { ask(a) };
+}
+
 function touch(own a: App, action: i32, x: f32, y: f32): App {
   if (action == 0) {
-    return App { ...a, finger: Finger { down: true, x: x, y: y, top: a.scroll, moved: false } };
+    let corner = a.corner();
+    return App { ...a, finger: Finger { down: true, x: x, y: y, top: a.scroll, corner: corner, moved: false } };
   }
   if (!a.finger.down || action > 2) {
     return App { ...a, finger: Finger { ...a.finger, down: false } };
@@ -828,7 +882,7 @@ function touch(own a: App, action: i32, x: f32, y: f32): App {
   let far = fg.moved || dx.abs().max(dy.abs()) > a.dp(SLOP) as f32;
   if (action == 2) {
     a = App { ...a, finger: Finger { ...fg, moved: far } };
-    return if (far && a.layer == Contents) { scrolled(a, fg.top - dy as i32) } else { a };
+    return if (far) { dragged(a, fg, dx as i32, dy as i32) } else { a };
   }
   a = App { ...a, finger: Finger { ...fg, down: false } };
   return if (far) { swiped(a, dx, dy) } else { tapped(a, x as i32, y as i32) };
@@ -975,12 +1029,13 @@ pub function zoom(a: App): i32 {
   return a.zoom;
 }
 
-// What the app shows: "page " with the document of the spine, the page
+// What the app shows: "page " with the part of the document, the page
 // and the count of the pages, or the problem, or "" before the first
-// window. The tests and the log of the app read it.
+// window. The part is the document of the spine of a book, and 0 for a
+// PDF file. The tests and the log of the app read it.
 pub function shows(a: App): string {
   if let Some(r) = a.reader {
-    return "page " + r.chapter.spine.to_string() + ":" + r.page.to_string() + "/" + r.count().to_string();
+    return "page " + r.part().to_string() + ":" + r.page().to_string() + "/" + r.count().to_string();
   }
   return a.problem;
 }
