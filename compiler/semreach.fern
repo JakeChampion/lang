@@ -452,16 +452,16 @@ function keys_of(funcs: ssasem.Func[], ix: util.NameIndex, usable: boolean[], u:
 }
 
 // The record type of each argument of a call, or -1.
-// The blocks that must walk again when a value changes, value by value:
-// blocks[first[v]] to blocks[first[v + 1] - 1] for value v. A block that
-// defines a value reads it again only in a phi, because its other uses come
-// after the definition.
-struct Users { first: i32[], blocks: i32[] }
+// by_value holds the blocks that must walk again when a value changes. A block
+// that defines a value reads it again only in a phi, because its other uses
+// come after the definition. order holds the reached blocks in reverse
+// postorder, and rank the place of each block in it.
+struct Users { by_value: util.Groups, order: i32[], rank: i32[] }
 
 function users_of(funcs: ssasem.Func[], usable: boolean[]): Users[] {
   let out: Users[] = [];
   for i in 0..funcs.len() {
-    let u = Users { first: [], blocks: [] };
+    let u = Users { by_value: util.Groups { first: [], items: [] }, order: [], rank: [] };
     if (usable[i]) {
       u = readers(funcs[i].graph);
     }
@@ -499,20 +499,12 @@ function readers(g: ssa.SFunc): Users {
       bs = bs.append(pos);
     }
   }
-  let first = __alloc_i32(g.nvals + 1);
-  for v in vs {
-    first = first.with(v + 1, first[v + 1] + 1);
+  let order = ssa.reverse_postorder(g, ssa.block_positions(g));
+  let rank = util.filled(g.blocks.len(), order.len());
+  for k in 0..order.len() {
+    rank = rank.with(order[k], k);
   }
-  for v in 0..g.nvals {
-    first = first.with(v + 1, first[v + 1] + first[v]);
-  }
-  let fill = first;
-  let blocks = __alloc_i32(vs.len());
-  for k in 0..vs.len() {
-    blocks = blocks.with(fill[vs[k]], bs[k]);
-    fill = fill.with(vs[k], fill[vs[k]] + 1);
-  }
-  return Users { first: first, blocks: blocks };
+  return Users { by_value: util.grouped(vs, bs, g.nvals), order: order, rank: rank };
 }
 
 function records_of(funcs: ssasem.Func[], usable: boolean[], u: Universe): i32[][] {
@@ -777,19 +769,20 @@ function resumed(ctx: Ctx, w: World, i: i32, before: Walk): Walk {
 }
 
 // `dirty` with each block that reads a value of `wk.touched`, and each
-// block of `wk.entered`. The flag is set when one of them is at or before
-// `pos`.
-function spread(users: Users, wk: Walk, dirty: boolean[], pos: i32): (Walk, boolean[], boolean) {
+// block of `wk.entered`. The flag is set when the rank of one of them is at
+// or before `r`.
+function spread(users: Users, wk: Walk, dirty: boolean[], r: i32): (Walk, boolean[], boolean) {
   let back = false;
   for v in wk.touched {
-    for k in users.first[v]..users.first[v + 1] {
-      dirty = dirty.with(users.blocks[k], true);
-      back = back || users.blocks[k] <= pos;
+    for k in users.by_value.first[v]..users.by_value.first[v + 1] {
+      let b = users.by_value.items[k];
+      dirty = dirty.with(b, true);
+      back = back || users.rank[b] <= r;
     }
   }
   for b in wk.entered {
     dirty = dirty.with(b, true);
-    back = back || b <= pos;
+    back = back || users.rank[b] <= r;
   }
   return (Walk { ...wk, touched: wk.touched.truncate(0), entered: wk.entered.truncate(0) }, dirty, back);
 }
@@ -797,12 +790,14 @@ function spread(users: Users, wk: Walk, dirty: boolean[], pos: i32): (Walk, bool
 // `wk` after each block of `dirty` has no input that changed.
 function settled(ctx: Ctx, w: World, i: i32, at: i32[], wk: Walk, dirty: boolean[]): Walk {
   let f = ctx.funcs[i];
-  // A pass reaches a dirty block after pos itself, so only a block at or
-  // before pos needs one more pass.
+  let order = ctx.users[i].order;
+  // A pass reaches a dirty block of a higher rank itself, so only a block at
+  // or before rank r needs one more pass.
   let busy = true;
   while (busy) {
     busy = false;
-    for pos in 0..f.graph.blocks.len() {
+    for r in 0..order.len() {
+      let pos = order[r];
       if (!dirty[pos]) {
         continue;
       }
@@ -814,7 +809,7 @@ function settled(ctx: Ctx, w: World, i: i32, at: i32[], wk: Walk, dirty: boolean
         wk = Walk { ...wk, again: wk.again.append(pos) };
       }
       wk = walked_block(ctx, w, f, at, wk, pos, 0);
-      let (next, marks, back) = spread(ctx.users[i], wk, dirty, pos);
+      let (next, marks, back) = spread(ctx.users[i], wk, dirty, r);
       wk = next;
       dirty = marks;
       busy = busy || back;

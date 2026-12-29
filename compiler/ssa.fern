@@ -7022,6 +7022,7 @@ pub function repeated_block_id(f: SFunc): i32 {
 
 pub function thread_forwarding(f: SFunc): Threading {
   let at = block_positions(f);
+  let ends = forward_ends(f, at);
   let konst = truth_constants(f);
   let nblocks: SBlock[] = [];
   let copying = false;
@@ -7035,14 +7036,14 @@ pub function thread_forwarding(f: SFunc): Threading {
       moved = true;
     }
     if (t.kind_tag == TERM_BR) {
-      let target = forwarded(f, at, t.target);
+      let target = forwarded(ends, t.target);
       if (target != t.target) {
         t = STerm { ...t, target: target };
         moved = true;
       }
     }
     if (t.kind_tag == TERM_BRIF) {
-      let nt = forwarded_branch(f, at, t);
+      let nt = forwarded_branch(f, at, ends, t);
       moved = nt.kind_tag != TERM_BRIF || nt.t != t.t || nt.f != t.f;
       t = nt;
     }
@@ -7553,32 +7554,61 @@ function switchable(f: SFunc, at: i32[], c: OrChain): boolean {
 }
 
 // A branch whose two targets meet in a block with no phi is a jump.
-function forwarded_branch(f: SFunc, at: i32[], t: STerm): STerm {
-  let tt = forwarded(f, at, t.t);
-  let tf = forwarded(f, at, t.f);
+function forwarded_branch(f: SFunc, at: i32[], ends: i32[], t: STerm): STerm {
+  let tt = forwarded(ends, t.t);
+  let tf = forwarded(ends, t.f);
   if (tt == tf && tt >= 0 && tt < at.len() && at[tt] >= 0 && !has_phi(f.blocks[at[tt]])) {
     return t_br(tt);
   }
   return STerm { ...t, t: tt, f: tf };
 }
 
-function forwarded(f: SFunc, at: i32[], id: i32): i32 {
-  let cur = id;
-  for steps in 0..=f.blocks.len() {
-    if (cur < 0 || cur >= at.len() || at[cur] < 0) {
-      return cur;
-    }
-    let b = f.blocks[at[cur]];
-    if (b.insts.len() != 0 || b.term.kind_tag != TERM_BR || b.term.target == cur) {
-      return cur;
-    }
-    let nt = b.term.target;
-    if (nt < 0 || nt >= at.len() || at[nt] < 0 || has_phi(f.blocks[at[nt]])) {
-      return cur;
-    }
-    cur = nt;
+function forwarded(ends: i32[], id: i32): i32 {
+  if (id < 0 || id >= ends.len() || ends[id] < 0) {
+    return id;
   }
-  return cur;
+  return ends[id];
+}
+
+// For each block id, the block that a jump to it reaches through blocks that
+// only jump, or -1 for an id with no block. A cycle of such blocks ends at the
+// block where the search enters it.
+function forward_ends(f: SFunc, at: i32[]): i32[] {
+  let ends = util.minus_ones(at.len());
+  for b in f.blocks {
+    if (ends[b.id] >= 0) {
+      continue;
+    }
+    let cur = jump_step(f, at, b.id);
+    ends = ends.with(b.id, b.id);
+    if (cur == b.id) {
+      continue;
+    }
+    let path: i32[] = [b.id];
+    while (ends[cur] < 0) {
+      ends = ends.with(cur, cur);
+      path = path.append(cur);
+      cur = jump_step(f, at, cur);
+    }
+    for id in path {
+      ends = ends.with(id, ends[cur]);
+    }
+  }
+  return ends;
+}
+
+// The target of the block `id` when the block only jumps to a block with no
+// phi, or `id`.
+function jump_step(f: SFunc, at: i32[], id: i32): i32 {
+  let b = f.blocks[at[id]];
+  if (b.insts.len() != 0 || b.term.kind_tag != TERM_BR) {
+    return id;
+  }
+  let next = position_of(at, b.term.target);
+  if (next < 0 || has_phi(f.blocks[next])) {
+    return id;
+  }
+  return b.term.target;
 }
 
 function has_phi(b: SBlock): boolean {

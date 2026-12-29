@@ -498,6 +498,8 @@ struct Walk {
   pair_tag: i32[],
   pair_mask: i32[],
   pair_words: i32[],
+  tag_tests: util.Groups,
+  pairs: util.Groups,
   uses: i32[],
   dom: ssadeps.Dom,
   regions: i32[][],
@@ -1593,7 +1595,8 @@ function origins(w: Walk, stores: Stores, regions: i32[][], openers: i32[][], ch
     }
     bi += 1;
   }
-  return Origins { origin: scalar_phis(w, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words };
+  let tagged = Walk { ...w, tag_tests: tag_tests_of(w, pair_words) };
+  return Origins { origin: scalar_phis(tagged, out, pair_tag, pair_mask), why: why, opened: opened, pair_tag: pair_tag, pair_mask: pair_mask, pair_words: pair_words };
 }
 
 struct Stores { base: i32[], key: i32[], block: i32[], at: i32[], zero: boolean[], by_base: i32[][] }
@@ -4337,9 +4340,11 @@ function settle_pair_words(own p: Progress, w: Walk, bi: i32, sid: i32): Progres
     return p;
   }
   let away = -1;
-  for v in w.pair_words {
+  let r = w.root[tg.word];
+  for j in w.pairs.first[r]..w.pairs.first[r + 1] {
+    let v = w.pairs.items[j];
     let k = w.idx[w.root[v]];
-    if (k < 0 || w.root[w.pair_tag[v]] != w.root[tg.word]) {
+    if (k < 0) {
       continue;
     }
     if (away < 0) {
@@ -4428,18 +4433,20 @@ function empty_on(w: Walk, tag: i32, mask: i32, bi: i32, sid: i32): boolean {
 
 function excluded_tags(w: Walk, bi: i32, word: i32): i32 {
   let out = 0;
-  for d in 0..w.f.blocks.len() {
-    let t = w.f.blocks[d].term;
-    if (d != bi && t.kind_tag == ssa.TERM_BRIF && t.t != t.f && ssadeps.dom_holds(w.dom, bi, d)) {
-      out = out | excluded_on(w, bi, d, t.t, word) | excluded_on(w, bi, d, t.f, word);
+  let r = w.root[word];
+  for k in w.tag_tests.first[r]..w.tag_tests.first[r + 1] {
+    let d = w.tag_tests.items[k];
+    if (d != bi && ssadeps.dom_holds(w.dom, bi, d)) {
+      let t = w.f.blocks[d].term;
+      out = out | excluded_on(w, bi, d, t.t) | excluded_on(w, bi, d, t.f);
     }
   }
   return out;
 }
 
-function excluded_on(w: Walk, bi: i32, d: i32, sid: i32, word: i32): i32 {
+function excluded_on(w: Walk, bi: i32, d: i32, sid: i32): i32 {
   let tg = tag_on_edge(w, d, sid);
-  if (tg.word < 0 || tg.equal || tg.c < 0 || tg.c >= 31 || w.root[tg.word] != w.root[word]) {
+  if (tg.equal || tg.c < 0 || tg.c >= 31) {
     return 0;
   }
   let si = w.at[sid];
@@ -4447,6 +4454,36 @@ function excluded_on(w: Walk, bi: i32, d: i32, sid: i32, word: i32): i32 {
     return 0;
   }
   return 1 << tg.c;
+}
+
+// The blocks that test a word, by the root of the word. No function without a
+// pair word reads them.
+function tag_tests_of(w: Walk, pair_words: i32[]): util.Groups {
+  let words: i32[] = [];
+  let blocks: i32[] = [];
+  if (pair_words.len() == 0) {
+    return util.Groups { first: [], items: [] };
+  }
+  for d in 0..w.f.blocks.len() {
+    let word = tag_on_edge(w, d, w.f.blocks[d].term.t).word;
+    if (word >= 0) {
+      words = words.append(w.root[word]);
+      blocks = blocks.append(d);
+    }
+  }
+  return util.grouped(words, blocks, w.f.nvals);
+}
+
+// The pair words, by the root of the tag of each one.
+function pairs_by_tag(w: Walk): util.Groups {
+  let tags: i32[] = [];
+  if (w.pair_words.len() == 0) {
+    return util.Groups { first: [], items: [] };
+  }
+  for v in w.pair_words {
+    tags = tags.append(w.root[w.pair_tag[v]]);
+  }
+  return util.grouped(tags, w.pair_words, w.f.nvals);
 }
 
 struct Fed { p: Progress, input: i32 }
@@ -5509,7 +5546,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
     three = returns_three_words(f, irops);
   }
   let insts = ssa.inst_defs(f);
-  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
+  let w = Walk { f: f, defs: defs, at: at, root: rt.root, origin: [], idx: [], tracked: 0, self_abi: self_abi, abis: abis, sigs: sigs, places: places, ops: ops, paired: paired, three: three, why: [], opened: [], irops: irops, derived: rt.derived, pair_tag: [], pair_mask: [], pair_words: [], tag_tests: util.Groups { first: [], items: [] }, pairs: util.Groups { first: [], items: [] }, uses: uses, dom: dom, regions: [], openers: [], held: hold.box, reused: hold.reused, rejoined: hold.rejoined, phis: phis_of(f), outer: outer_of(base), firsts: firsts_of(f, rt.root), carried: [], children: [], takes: no_takes(), params_at_entry: !base.on, debt: [], kept: [], splits: Splits { word: [], on_true: [], to: [], returns: [] }, edge_at: edge_offsets(f), insts: insts, token_loads: [], tokens: [], below: [], read_phis: [], lent: [], slots: slot_keys(insts, rt.root, sigs, places, f.nvals) };
   w = Walk { ...w, splits: splits_of(w) };
   w = Walk { ...w, carried: carried_of(w) };
   let rg = inherited_regions(unique_regions(w, dom, reach), f, reach, base);
@@ -5518,6 +5555,7 @@ function walk_started(f: ssa.SFunc, irops: ir.Op[], self_abi: Abi, abis: Abis, s
   let st = stores_of(w);
   let o = inherited_origins(origins(w, st, rg.roots, rg.openers, children, dom), f, defs, base, local);
   w = Walk { ...w, origin: o.origin, why: o.why, opened: o.opened, pair_tag: o.pair_tag, pair_mask: o.pair_mask, pair_words: o.pair_words, regions: rg.roots, openers: rg.openers, children: children };
+  w = Walk { ...w, tag_tests: tag_tests_of(w, w.pair_words), pairs: pairs_by_tag(w) };
   return Started { w: w, st: st, hold: hold, base: base };
 }
 

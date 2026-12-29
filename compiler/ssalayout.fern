@@ -152,11 +152,53 @@ function members_by_rep(l: Loops, list: i32[], reps: i32[]): Members {
   return Members { start: start, list: out };
 }
 
-struct Ready { pending: i32[], floor: i32 }
+// heap holds the index in `list` of each block that no edge waits for, with
+// the least index first. A block that is already placed can still be in it.
+struct Ready { pending: i32[], heap: i32[] }
+
+function ready_blocks(list: i32[], reps: i32[], pending: i32[]): Ready {
+  let heap: i32[] = [];
+  for i in 0..list.len() {
+    if (reps[list[i]] == list[i] && pending[list[i]] == 0) {
+      heap = heap.append(i);
+    }
+  }
+  return Ready { pending: pending, heap: heap };
+}
+
+function heap_pushed(own heap: i32[], v: i32): i32[] {
+  let i = heap.len();
+  heap = heap.append(v);
+  while (i > 0 && heap[(i - 1) / 2] > v) {
+    heap = heap.with(i, heap[(i - 1) / 2]);
+    i = (i - 1) / 2;
+  }
+  return heap.with(i, v);
+}
+
+function heap_popped(own heap: i32[]): i32[] {
+  let n = heap.len() - 1;
+  let v = heap[n];
+  heap = heap.truncate(n);
+  if (n == 0) {
+    return heap;
+  }
+  let i = 0;
+  while (2 * i + 1 < n) {
+    let l = 2 * i + 1;
+    let c = if (l + 1 < n && heap[l + 1] < heap[l]) { l + 1 } else { l };
+    if (heap[c] >= v) {
+      break;
+    }
+    heap = heap.with(i, heap[c]);
+    i = c;
+  }
+  return heap.with(i, v);
+}
 
 function release(l: Loops, region: boolean[], root: i32, chosen: i32, own ready: Ready, reps: i32[], members: Members, index: i32[]): Ready {
   let pending = ready.pending;
-  let floor = ready.floor;
+  let heap = ready.heap;
   let m = members.start[chosen];
   while (m < members.start[chosen + 1]) {
     let x = members.list[m];
@@ -168,30 +210,33 @@ function release(l: Loops, region: boolean[], root: i32, chosen: i32, own ready:
       if (ry != chosen) {
         let left = pending[ry] - 1;
         pending = pending.with(ry, left);
-        if (left == 0 && index[ry] < floor) {
-          floor = index[ry];
+        if (left == 0) {
+          heap = heap_pushed(heap, index[ry]);
         }
       }
     }
     m += 1;
   }
-  return Ready { pending: pending, floor: floor };
+  return Ready { pending: pending, heap: heap };
 }
 
-function next_ready(l: Loops, region: boolean[], list: i32[], ready: Ready, done: boolean[], reps: i32[], previous: i32): (i32, i32) {
+function next_ready(l: Loops, region: boolean[], list: i32[], own ready: Ready, done: boolean[], reps: i32[], previous: i32): (i32, Ready) {
   for successor in l.succ[previous] {
     let candidate = reps[successor];
     if (region[candidate] && !done[candidate] && ready.pending[candidate] == 0) {
-      return (candidate, ready.floor);
+      return (candidate, ready);
     }
   }
-  for i in ready.floor..list.len() {
-    let x = list[i];
-    if (!done[x] && reps[x] == x && ready.pending[x] == 0) {
-      return (x, i);
+  let pending = ready.pending;
+  let heap = ready.heap;
+  while (heap.len() > 0) {
+    let x = list[heap[0]];
+    heap = heap_popped(heap);
+    if (!done[x]) {
+      return (x, Ready { pending: pending, heap: heap });
     }
   }
-  return (-1, list.len());
+  return (-1, Ready { pending: pending, heap: heap });
 }
 
 function row(l: Loops, h: i32): boolean[] {
@@ -228,7 +273,7 @@ function region_order(l: Loops, region: boolean[], list: i32[], root: i32, out: 
   let reps = representatives(l, region, list, root);
   let members = members_by_rep(l, list, reps);
   let index = indexes_of(l, list);
-  let ready = Ready { pending: pending_edges(l, region, list, root, reps), floor: 0 };
+  let ready = ready_blocks(list, reps, pending_edges(l, region, list, root, reps));
   let done = __alloc_bool(l.n);
   let chosen = root;
   while (chosen >= 0) {
@@ -242,8 +287,8 @@ function region_order(l: Loops, region: boolean[], list: i32[], root: i32, out: 
       out = Layout { ok: true, order: out.order.append(chosen), loop_end: out.loop_end.append(-1) };
     }
     ready = release(l, region, root, chosen, ready, reps, members, index);
-    let (next, floor) = next_ready(l, region, list, ready, done, reps, chosen);
-    ready = Ready { ...ready, floor: floor };
+    let (next, left) = next_ready(l, region, list, ready, done, reps, chosen);
+    ready = left;
     chosen = next;
   }
   if (!complete(list, done, reps)) {
