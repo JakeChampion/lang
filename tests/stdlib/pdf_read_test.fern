@@ -818,6 +818,281 @@ function test_outline_limits(): Result[test.TestOutcome, test.TestOutcome] {
   ]));
 }
 
+// The annotations of the page `index` of a document: the kind, the
+// rectangle, the flags and the appearance of each.
+function notes_of(d: read.Document, index: i32): string {
+  let Some(p) = d.page(index) else {
+    return "no page";
+  };
+  let out: string[] = [];
+  for a in d.annotations(p) {
+    out = out.append(f"{a.kind} {a.box.left as i32},{a.box.bottom as i32},{a.box.right as i32},{a.box.top as i32} {a.flags} {a.appearance}");
+  }
+  return out.join("|");
+}
+
+// A file of three pages. The first page has the annotations `notes`, and
+// the third page has an `Annots` that is not an array.
+function noted(notes: string): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Annots " + notes + " >>").object(4, "<< /Type /Page /Parent 2 0 R >>");
+  return m.object(5, "<< /Type /Page /Parent 2 0 R /Annots 12 >>");
+}
+
+function test_annotations(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = noted("6 0 R").object(6, "[7 0 R << /Subtype /Text /Rect [1 2 3 4] >> 8 0 R 9 0 R 12 (text) 10 0 R 11 0 R 99 0 R]");
+  // An appearance that is a stream. The rectangle has its sides in order.
+  m = m.object(7, "<< /Type /Annot /Subtype /Link /Rect [30 40 10 20] /F 4 /AP << /N 20 0 R >> >>");
+  // An appearance for each state, with values that are references.
+  m = m.object(8, "<< /Subtype /Widget /Rect 21 0 R /F 22 0 R /AS /On /AP 23 0 R >>");
+  // A state whose appearance is not a stream, and a rectangle of three
+  // numbers.
+  m = m.object(9, "<< /Subtype /Widget /Rect [0 0 1] /AS /Off /AP << /N 25 0 R >> >>");
+  // An appearance that is a dictionary with no state, and an annotation
+  // with only an appearance for a pointer that is down.
+  m = m.object(10, "<< /Rect [0 0 2 2] /AP << /N 24 0 R >> >>");
+  m = m.object(11, "<< /Subtype /Popup /Rect [0 0 2 2] /AP << /D 20 0 R >> >>");
+  m = m.stream(20, "/Type /XObject /Subtype /Form /BBox [0 0 1 1]", "0 0 1 1 re f".bytes());
+  m = m.object(21, "[0 0 5 5]").object(22, "34").object(23, "<< /N << /On 20 0 R /Off 24 0 R >> >>");
+  m = m.object(24, "<< /Not /Stream >>").object(25, "<< /On 20 0 R /Off 24 0 R >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (all, cost) = d.annotations_with_cost(first);
+  return Ok(all_of([
+    test.assert_eq(notes_of(d, 0), "Link 10,20,30,40 4 20|Text 1,2,3,4 0 0|Widget 0,0,5,5 34 20|Widget 0,0,0,0 0 0| 0,0,2,2 0 0|Popup 0,0,2,2 0 0"),
+    test.assert_eq(notes_of(d, 1) + "|" + notes_of(d, 2), "|"),
+    test.assert_eq(all.len(), 6),
+    test.assert_gt(cost, 400i64),
+    test.assert_eq(read.HIDDEN | read.NO_VIEW, 34),
+  ]));
+}
+
+// 3000 annotations, each an object of 2000 bytes. The read of
+// the page costs 30000. With the limit 60000, the module reads no
+// annotation after its reads cost more than 60000.
+function test_annotation_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  let refs: string[] = [];
+  for k in 0..3000 {
+    refs = refs.append((10 + k).to_string() + " 0 R");
+  }
+  let m = noted("[" + refs.join(" ") + "]");
+  for k in 0..3000 {
+    m = m.object(10 + k, "<< /Subtype /Text /Rect [0 0 1 1] /Contents (" + "0123456789".repeat(200) + ") >>");
+  }
+  let file = m.table("/Root 1 0 R");
+  let d = opened(file)?;
+  let Ok(small) = read.open_with(file, read.Options { ...read.options(), limit: 60000 }) else {
+    return Ok(test.fail("the file did not open with a limit"));
+  };
+  let Some(p) = small.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (few, cost) = small.annotations_with_cost(p);
+  return Ok(all_of([
+    test.assert_eq(notes_of(d, 0).split("|").len(), 3000),
+    test.assert_eq(few.len(), 17),
+    test.assert_gt(cost, 60000i64),
+    test.assert_gt(70000i64, cost),
+  ]));
+}
+
+// The links of the page `index` of a document: the rectangle of each,
+// and where it goes.
+function links_of(d: read.Document, index: i32): string {
+  let Some(p) = d.page(index) else {
+    return "no page";
+  };
+  let out: string[] = [];
+  for l in d.links(p) {
+    let to = match (l.target) {
+      read.ToPage(k) => f"page {k}",
+      read.ToAddress(a) => a,
+    };
+    out = out.append(f"{l.box.left as i32},{l.box.bottom as i32},{l.box.right as i32},{l.box.top as i32} {to}");
+  }
+  return out.join("|");
+}
+
+// A file of three pages whose catalog has the keys `keys`. The first
+// page has the annotations `notes`.
+function linked(keys: string, notes: string): Made {
+  let m = made().object(1, "<< /Type /Catalog /Pages 2 0 R " + keys + " >>");
+  m = m.object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 /MediaBox [0 0 200 300] >>");
+  m = m.object(3, "<< /Type /Page /Parent 2 0 R /Annots " + notes + " >>").object(4, "<< /Type /Page /Parent 2 0 R >>");
+  return m.object(5, "<< /Type /Page /Parent 2 0 R /Annots [] >>");
+}
+
+function test_links(): Result[test.TestOutcome, test.TestOutcome] {
+  let m = linked("/Dests 30 0 R /Names << /Dests 31 0 R >>", "[6 0 R 7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 13 0 R 14 0 R 15 0 R 16 0 R 17 (text) 99 0 R]");
+  // A destination, and an action with a destination.
+  m = m.object(6, "<< /Type /Annot /Subtype /Link /Rect [30 40 10 20] /Dest [4 0 R /Fit] >>");
+  m = m.object(7, "<< /Subtype /Link /Rect [0 0 5 6] /A << /S /GoTo /D [5 0 R /XYZ 0 300 0] >> >>");
+  // A name of the dictionary of the catalog, and a key of the name tree.
+  m = m.object(8, "<< /Subtype /Link /Rect [1 1 2 2] /Dest /a >>");
+  m = m.object(9, "<< /Subtype /Link /Rect [2 2 3 3] /A << /S /GoTo /D (alpha) >> >>");
+  // An address, with values that are references.
+  m = m.object(10, "<< /Subtype 20 0 R /Rect 21 0 R /A 22 0 R >>");
+  // Links that go to no place: a different action, no action, a page
+  // that is not in the file, and an action with no address.
+  m = m.object(11, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /Launch /F (a.exe) /URI (x) >> >>");
+  m = m.object(12, "<< /Subtype /Link /Rect [0 0 1 1] >>");
+  m = m.object(13, "<< /Subtype /Link /Rect [0 0 1 1] /Dest [99 0 R /Fit] >>");
+  m = m.object(14, "<< /Subtype /Link /Rect [0 0 1 1] /A << /S /URI >> >>");
+  // An annotation that is not a link.
+  m = m.object(15, "<< /Subtype /Text /Rect [0 0 1 1] /Dest [3 0 R /Fit] >>");
+  // A rectangle of three numbers, and a page by its index.
+  m = m.object(16, "<< /Subtype /Link /Rect [0 0 1] /Dest [2 /Fit] >>");
+  m = m.object(20, "/Link").object(21, "[4 4 8 8]").object(22, "<< /S /URI /URI 23 0 R >>").object(23, "(https://example.com/a?b=1)");
+  m = m.object(30, "<< /a [4 0 R /Fit] >>").object(31, "<< /Names [(alpha) [3 0 R /Fit]] >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  let Some(first) = d.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (all, cost) = d.links_with_cost(first);
+  return Ok(all_of([
+    test.assert_eq(links_of(d, 0), "10,20,30,40 page 1|0,0,5,6 page 2|1,1,2,2 page 1|2,2,3,3 page 0|4,4,8,8 https://example.com/a?b=1|0,0,0,0 page 2"),
+    test.assert_eq(links_of(d, 1) + "|" + links_of(d, 2) + "|" + links_of(d, 3), "||no page"),
+    test.assert_eq(all.len(), 6),
+    test.assert_gt(cost, 300i64),
+  ]));
+}
+
+// 3000 links, each an object of 2000 bytes. With the limit 60000, the
+// module reads no link after its reads cost more than 60000.
+function test_link_limits(): Result[test.TestOutcome, test.TestOutcome] {
+  let refs: string[] = [];
+  for k in 0..3000 {
+    refs = refs.append((10 + k).to_string() + " 0 R");
+  }
+  let m = linked("", "[" + refs.join(" ") + "]");
+  for k in 0..3000 {
+    m = m.object(10 + k, "<< /Subtype /Link /Rect [0 0 1 1] /Dest [4 0 R /Fit] /Contents (" + "0123456789".repeat(200) + ") >>");
+  }
+  let file = m.table("/Root 1 0 R");
+  let d = opened(file)?;
+  let Ok(small) = read.open_with(file, read.Options { ...read.options(), limit: 60000 }) else {
+    return Ok(test.fail("the file did not open with a limit"));
+  };
+  let Some(p) = small.page(0) else {
+    return Ok(test.fail("the file has no page"));
+  };
+  let (few, cost) = small.links_with_cost(p);
+  return Ok(all_of([
+    test.assert_eq(links_of(d, 0).split("|").len(), 3000),
+    test.assert_eq(few.len(), 17),
+    test.assert_gt(cost, 60000i64),
+    test.assert_gt(70000i64, cost),
+  ]));
+}
+
+// "1" for each of the objects `numbers` whose content shows, and "0"
+// for each other one. An object is a group or a membership dictionary.
+function shown_of(d: read.Document, numbers: [i32]): string {
+  let l = d.layers();
+  let out = "";
+  for n in numbers {
+    out += if (d.shows(l, pdf.Ref(n))) { "1" } else { "0" };
+  }
+  return out;
+}
+
+// A file of one page with the groups 10 to 14, and the optional content
+// `properties` in its catalog.
+function layered(properties: string): Made {
+  let m = one_page().object(1, "<< /Type /Catalog /Pages 2 0 R /OCProperties " + properties + " >>");
+  for k in 10..15 {
+    m = m.object(k, "<< /Type /OCG /Name (group) >>");
+  }
+  return m;
+}
+
+function test_layers(): Result[test.TestOutcome, test.TestOutcome] {
+  let all = "/OCGs [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R]";
+  let groups = [10, 11, 12, 13, 14];
+  // Each group is on with no other key. `OFF` turns groups off.
+  let plain = opened(layered("<< " + all + " /D << >> >>").table("/Root 1 0 R"))?;
+  let off = opened(layered("<< " + all + " /D << /OFF [11 0 R 13 0 R 99 0 R 5] >> >>").table("/Root 1 0 R"))?;
+  // A base state of off, and then the `ON` and the `OFF` arrays. A
+  // group that is in the two arrays is off.
+  let base = opened(layered("<< " + all + " /D << /BaseState /OFF /ON [10 0 R 12 0 R] /OFF 20 0 R >> >>").object(20, "[12 0 R]").table("/Root 1 0 R"))?;
+  // A document with no optional content shows each object.
+  let none = opened(one_page().table("/Root 1 0 R"))?;
+  // A group that is off, with an intent that does not have `View`.
+  let m = layered("<< " + all + " /D << /OFF [10 0 R 11 0 R 12 0 R 13 0 R] >> >>");
+  m = m.object(10, "<< /Type /OCG /Intent /Design >>").object(11, "<< /Type /OCG /Intent [/Design /View] >>");
+  m = m.object(12, "<< /Type /OCG /Intent /All >>").object(13, "<< /Type /OCG /Intent 20 0 R >>").object(20, "[/Design]");
+  let intent = opened(m.table("/Root 1 0 R"))?;
+  return Ok(all_of([
+    test.assert_eq(shown_of(plain, groups), "11111"),
+    test.assert_eq(shown_of(off, groups), "10101"),
+    test.assert_eq(shown_of(base, groups), "10000"),
+    test.assert_eq(shown_of(none, groups) + " " + none.layers().hidden.len().to_string(), "11111 0"),
+    test.assert_eq(shown_of(intent, groups), "10011"),
+    // A value that is not a reference, and an object that is not in the
+    // file.
+    test.assert_eq(off.shows(off.layers(), pdf.Null).to_string() + " " + shown_of(off, [99, 0, -1]), "true 111"),
+  ]));
+}
+
+function test_layer_usage(): Result[test.TestOutcome, test.TestOutcome] {
+  let all = "/OCGs [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R]";
+  // The usage of the event `View` gives a group the `ViewState` of its
+  // `Usage`. A group with no such state keeps its state.
+  let usage = "/AS [<< /Event /View /Category [/View] /OCGs [10 0 R 11 0 R 12 0 R] >> << /Event /Print /Category [/Print] /OCGs [13 0 R] >> << /Event /View /Category [/Zoom] /OCGs [14 0 R] >>]";
+  let m = layered("<< " + all + " /D << /OFF [11 0 R 12 0 R] " + usage + " >> >>");
+  m = m.object(10, "<< /Type /OCG /Usage << /View << /ViewState /OFF >> >> >>");
+  m = m.object(11, "<< /Type /OCG /Usage << /View << /ViewState /ON >> >> >>");
+  m = m.object(12, "<< /Type /OCG /Usage << /Print << /PrintState /ON >> >> >>");
+  m = m.object(13, "<< /Type /OCG /Usage << /Print << /PrintState /OFF >> /View << /ViewState /OFF >> >> >>");
+  m = m.object(14, "<< /Type /OCG /Usage << /View << /ViewState /OFF >> >> >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  return Ok(test.assert_eq(shown_of(d, [10, 11, 12, 13, 14]), "01011"));
+}
+
+function test_layer_members(): Result[test.TestOutcome, test.TestOutcome] {
+  // The groups 11 and 13 are off.
+  let m = layered("<< /OCGs [10 0 R 11 0 R 12 0 R 13 0 R 14 0 R] /D << /OFF [11 0 R 13 0 R] >> >>");
+  // One group, and each policy for a group that is on and one that is off.
+  m = m.object(20, "<< /Type /OCMD /OCGs 11 0 R >>").object(21, "<< /Type /OCMD /OCGs 10 0 R >>");
+  m = m.object(22, "<< /Type /OCMD /OCGs [10 0 R 11 0 R] >>").object(23, "<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOn >>");
+  m = m.object(24, "<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AnyOff >>").object(25, "<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOff >>");
+  // Each policy for two groups that are off, and for two that are on.
+  m = m.object(26, "<< /Type /OCMD /OCGs [11 0 R 13 0 R] >>").object(27, "<< /Type /OCMD /OCGs [11 0 R 13 0 R] /P /AllOff >>");
+  m = m.object(28, "<< /Type /OCMD /OCGs [10 0 R 12 0 R] /P /AllOn >>").object(29, "<< /Type /OCMD /OCGs [10 0 R 12 0 R] /P /AnyOff >>");
+  // No group, and an array with no group. Then a policy for one group
+  // that is not in an array.
+  m = m.object(30, "<< /Type /OCMD >>").object(31, "<< /Type /OCMD /OCGs [null 7] /P /AllOff >>");
+  m = m.object(32, "<< /Type /OCMD /OCGs 11 0 R /P /AllOff >>");
+  // Expressions. An expression is before the groups of the dictionary.
+  m = m.object(40, "<< /Type /OCMD /OCGs 11 0 R /VE [/Not 11 0 R] >>");
+  m = m.object(41, "<< /Type /OCMD /VE [/And 10 0 R 12 0 R] >>").object(42, "<< /Type /OCMD /VE [/And 10 0 R 11 0 R 12 0 R] >>");
+  m = m.object(43, "<< /Type /OCMD /VE [/Or 11 0 R 13 0 R] >>").object(44, "<< /Type /OCMD /VE [/Or 11 0 R [/Not 13 0 R]] >>");
+  m = m.object(45, "<< /Type /OCMD /VE [/And [/Or 11 0 R 10 0 R] [/Not [/And 10 0 R 13 0 R]]] >>");
+  m = m.object(46, "<< /Type /OCMD /VE 50 0 R >>").object(50, "[/Not 51 0 R]").object(51, "[/Or 10 0 R]");
+  // An operator that the module does not read, and an array with no
+  // operand.
+  m = m.object(47, "<< /Type /OCMD /VE [/Xor 11 0 R 13 0 R] >>").object(48, "<< /Type /OCMD /VE [/Not] >>");
+  let d = opened(m.table("/Root 1 0 R"))?;
+  // An expression of 40 arrays, one in the other.
+  let deep = "[/Not ".repeat(40) + "11 0 R" + "]".repeat(40);
+  let far = opened(layered("<< /OCGs [11 0 R] /D << /OFF [11 0 R] >> >>").object(20, "<< /Type /OCMD /VE " + deep + " >>").table("/Root 1 0 R"))?;
+  // An expression that has itself as each of its two operands. The
+  // module stops at its limit of operands, and the content shows.
+  let m2 = layered("<< /OCGs [11 0 R] /D << /OFF [11 0 R] >> >>").object(20, "<< /Type /OCMD /VE 21 0 R >>");
+  let round = opened(m2.object(21, "[/And 21 0 R 21 0 R]").object(22, "<< /Type /OCMD /VE 23 0 R >>").object(23, "[/Or [/Not 23 0 R] [/Not 23 0 R]]").table("/Root 1 0 R"))?;
+  return Ok(all_of([
+    test.assert_eq(shown_of(d, [20, 21, 22, 23, 24, 25]), "011010"),
+    test.assert_eq(shown_of(d, [26, 27, 28, 29, 30, 31, 32]), "0110111"),
+    test.assert_eq(shown_of(d, [40, 41, 42, 43, 44, 45, 46]), "1100110"),
+    test.assert_eq(shown_of(d, [47, 48]), "11"),
+    test.assert_eq(shown_of(far, [20]), "1"),
+    test.assert_eq(shown_of(round, [20, 22]), "11"),
+  ]));
+}
+
 function test_refusals(): test.TestOutcome {
   let encrypted = one_page().object(5, "<< /Filter /Standard >>").table("/Root 1 0 R /Encrypt 5 0 R");
   let no_catalog = made().object(1, "(a string)").table("/Root 1 0 R");
@@ -988,9 +1263,25 @@ function test_inline_image(): test.TestOutcome {
 
 // Opens the bytes and reads each object, each stream and each page. A
 // file of any bytes must give a result.
+// The count of the objects of `d` whose optional content shows, and of
+// the annotations and the links of its pages.
+function marks_of(d: read.Document): i32 {
+  let total = 0;
+  let l = d.layers();
+  for n in 0..d.object_count().min(40) {
+    total += if (d.shows(l, pdf.Ref(n))) { 1 } else { 0 };
+  }
+  for k in 0..d.page_count().min(40) {
+    if let Some(p) = d.page(k) {
+      total += d.annotations(p).len() + d.links(p).len();
+    }
+  }
+  return total;
+}
+
 function check_open(bytes: u8[]): test.TestOutcome {
   if let Ok(d) = read.open(bytes) {
-    let total = 0;
+    let total = marks_of(d);
     for n in 0..d.object_count().min(40) {
       total += shown(d.resolved(d.object(n))).len();
       if let Ok(got) = d.stream_with_limit(n, 65536) {
@@ -1087,6 +1378,13 @@ function main(): i32 {
   r = r.it("the outline of a document", () => settled(test_outline()));
   r = r.it("named destinations of an outline", () => settled(test_named_destinations()));
   r = r.it("an outline with loops, with deep items and with much work", () => settled(test_outline_limits()));
+  r = r.it("the annotations of a page", () => settled(test_annotations()));
+  r = r.it("a page with many annotations", () => settled(test_annotation_limits()));
+  r = r.it("the links of a page", () => settled(test_links()));
+  r = r.it("a page with many links", () => settled(test_link_limits()));
+  r = r.it("the groups of optional content", () => settled(test_layers()));
+  r = r.it("the usage of optional content", () => settled(test_layer_usage()));
+  r = r.it("membership dictionaries", () => settled(test_layer_members()));
   r = r.it("open refuses", test_refusals);
   r = r.it("deep objects, a loop of sections and a short table", () => settled(test_limits()));
   r = r.it("a file that is made to cost much", () => settled(test_hostile()));
@@ -1094,7 +1392,9 @@ function main(): i32 {
   r = r.it("the operations of content", test_content);
   r = r.it("the dictionary and the data of an inline image", test_inline_image);
   r = r.it("each prefix of a file gives a result", test_each_prefix);
-  let seeds = [one_page().table("/Root 1 0 R"), packed_file(true), packed_file(false)];
+  let groups = layered("<< /OCGs [10 0 R 11 0 R 12 0 R] /D << /OFF [11 0 R] /AS [<< /Event /View /Category [/View] /OCGs [10 0 R] >>] >> >>");
+  let members = groups.object(10, "<< /Type /OCG /Usage << /View << /ViewState /OFF >> >> >>").object(13, "<< /Type /OCMD /OCGs [10 0 R 11 0 R] /P /AllOff >>").object(14, "<< /Type /OCMD /VE [/And 12 0 R [/Not 11 0 R]] >>");
+  let seeds = [one_page().table("/Root 1 0 R"), packed_file(true), packed_file(false), members.table("/Root 1 0 R")];
   r = r.fuzz("open gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_open);
   return r.finish();
 }

@@ -1,6 +1,7 @@
 // Tests of the images of std/pdf/render: pages that PDFium drew, CMYK
 // samples, images with more samples than pixels, the budget, and images
 // with damage.
+import "std/base64";
 import "std/hex";
 import "std/i32";
 import "std/jpeg";
@@ -11,6 +12,7 @@ import "std/result";
 import "std/string";
 import "std/test";
 import "./image_vectors";
+import "./jpeg_ink_vectors";
 import "./pdf_render_image_vectors";
 
 function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
@@ -252,14 +254,25 @@ function test_not_read(): test.TestOutcome {
   ]);
 }
 
+// The object of an image with the keys `keys`, whose bytes are the JPEG
+// file `file`.
+function jpeg_image(keys: string, file: [u8]): string {
+  let digits = hex.encode(file);
+  return "<< /Type /XObject /Subtype /Image " + keys + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /DCTDecode] >>\nstream\n" + digits + ">\nendstream";
+}
+
 // Paints the JPEG file `file` of 16 by 16 pixels on a page of 16 by 16
 // units, with the colour space `space`. The result is "" when the pixels
 // have the levels of `want`, or what is wrong. `want` has `parts` bytes
 // for each pixel, and a pixel with one byte is gray.
 function jpeg_page(file: [u8], space: string, want: [u8], parts: i32): string {
-  let digits = hex.encode(file);
-  let object = "<< /Type /XObject /Subtype /Image /Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace " + space + " /Length " + (digits.len() + 1).to_string() + " /Filter [/ASCIIHexDecode /DCTDecode] >>\nstream\n" + digits + ">\nendstream";
-  let Some(p) = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [object]), read.LIMIT) else {
+  return jpeg_drawn(file, space, [], want, parts);
+}
+
+// As `jpeg_page`, for a file with the objects `more` from object 6.
+function jpeg_drawn(file: [u8], space: string, more: string[], want: [u8], parts: i32): string {
+  let object = jpeg_image("/Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace " + space, file);
+  let Some(p) = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [object].concat(more)), read.LIMIT) else {
     return "no picture";
   };
   if (p.width != 16 || p.height != 16 || want.len() != 256 * parts) {
@@ -301,7 +314,7 @@ function test_jpeg_spaces(): test.TestOutcome {
   let got = [
     // The levels of the file are the numbers of the one ink of a space.
     jpeg_page(image_vectors.jpeg_gray(), "[/Separation /Spot /DeviceGray " + tint + "]", dark, 1),
-    // The module does not paint a JPEG file in a space with two inks.
+    // A file with one component has no samples for a space with two inks.
     jpeg_page(image_vectors.jpeg_gray(), "[/DeviceN [/First /Second] /DeviceGray << /FunctionType 2 /Domain [0 1 0 1] /N 1 >>]", none, 1),
     jpeg_page(image_vectors.jpeg_gray(), "/DeviceGray", gray.bytes, 1),
     jpeg_page(image_vectors.jpeg_gray(), "/DeviceRGB", gray.bytes, 1),
@@ -309,6 +322,89 @@ function test_jpeg_spaces(): test.TestOutcome {
     jpeg_page(image_vectors.jpeg_base444(), "/DeviceGray", reds, 1),
   ];
   return test.assert_eq(got.join("|") + f" {gray.channels} {colour.channels}", "||||| 1 3");
+}
+
+// The red, the green and the blue that the standard gives for the
+// levels `levels` of the four inks of each pixel. With `reversed`, a
+// level of 255 is no ink.
+function ink_colours(levels: [u8], reversed: boolean): u8[] {
+  let out: u8[] = [];
+  for i in 0..levels.len() / 4 {
+    let k = if (reversed) { 255 - levels[4 * i + 3] as i32 } else { levels[4 * i + 3] as i32 };
+    for c in 0..3 {
+      let ink = if (reversed) { 255 - levels[4 * i + c] as i32 } else { levels[4 * i + c] as i32 };
+      out = out.append((255 - (ink + k).min(255)) as u8);
+    }
+  }
+  return out;
+}
+
+// A JPEG file with four components gives the levels of the four inks of
+// a CMYK image. Adobe software writes a level of 255 for no ink, and the
+// `Decode` array of the image reverses the levels.
+function test_jpeg_inks(): test.TestOutcome {
+  let wrong = "";
+  for v in jpeg_ink_vectors.inks() {
+    let Ok(file) = base64.decode(v.file) else {
+      return test.fail("base64");
+    };
+    let Ok(p) = jpeg.decode_pixels(file, 256i64) else {
+      return test.fail("the file");
+    };
+    if (p.channels != 4) {
+      continue;
+    }
+    let found = [
+      jpeg_page(file, "/DeviceCMYK /Decode [1 0 1 0 1 0 1 0]", ink_colours(p.bytes, true), 3),
+      jpeg_page(file, "/DeviceCMYK", ink_colours(p.bytes, false), 3),
+      jpeg_drawn(file, "[/ICCBased 6 0 R]", ["<< /N 4 /Length 0 >>\nstream\n\nendstream"], ink_colours(p.bytes, false), 3),
+    ].join("");
+    if (found != "") {
+      wrong += f"{v.name}: {found}; ";
+    }
+  }
+  return test.assert_eq(wrong, "");
+}
+
+// A JPEG image has the numbers of its `Decode` array, the mask of its
+// colour key, and the colours of its space.
+function test_jpeg_keys(): test.TestOutcome {
+  let Ok(gray) = jpeg.decode_pixels(image_vectors.jpeg_gray(), 256i64) else {
+    return test.fail("the gray file");
+  };
+  let Ok(colour) = jpeg.decode_pixels(image_vectors.jpeg_base444(), 256i64) else {
+    return test.fail("the colour file");
+  };
+  let (dark, none, turned, table) = ([] as u8[], [] as u8[], [] as u8[], "");
+  for level in gray.bytes {
+    dark = dark.append(255u8 - level);
+    none = none.append(255u8);
+  }
+  for i in 0..256 {
+    turned = turned.append(colour.bytes[3 * i + 2]).append(colour.bytes[3 * i]).append(colour.bytes[3 * i + 1]);
+    table += hex.encode([(255 - i) as u8]);
+  }
+  // A function of three inks that gives the blue, the red and the green.
+  let program = "<< /FunctionType 4 /Domain [0 1 0 1 0 1] /Range [0 1 0 1 0 1] /Length 10 >>\nstream\n{ 3 1 roll }\nendstream";
+  let got = [
+    jpeg_page(image_vectors.jpeg_gray(), "/DeviceGray /Decode [1 0]", dark, 1),
+    jpeg_page(image_vectors.jpeg_gray(), "/DeviceGray /Mask [0 255]", none, 1),
+    jpeg_page(image_vectors.jpeg_gray(), "[/Indexed /DeviceGray 255 <" + table + ">]", dark, 1),
+    jpeg_drawn(image_vectors.jpeg_base444(), "[/DeviceN [/First /Second /Third] /DeviceRGB 6 0 R]", [program], turned, 3),
+  ];
+  return test.assert_eq(got.join("|"), "|||");
+}
+
+// A JPEG image uses the budget for the samples of its file. The keys of
+// the image can give a different size.
+function test_jpeg_budget(): test.TestOutcome {
+  let flat = __alloc_u8(3 * 1024 * 1024);
+  let Ok(file) = jpeg.encode_rgb8(1024, 1024, flat, jpeg.options()) else {
+    return test.fail("the file");
+  };
+  let small = jpeg_image("/Width 1 /Height 1 /BitsPerComponent 8 /ColorSpace /DeviceRGB", file);
+  // The file has 1048576 samples.
+  return test.assert_eq(f"{reaches(WHOLE, [small], 4000000)} {reaches(WHOLE, [small], 1000000)}", "true false");
 }
 
 // A file with an image and a soft mask gives a picture when each of its
@@ -342,6 +438,9 @@ function main(): i32 {
   r = r.it("an image in a space with inks", test_inks);
   r = r.it("images that the module does not read", test_not_read);
   r = r.it("a JPEG file in each colour space", test_jpeg_spaces);
+  r = r.it("a JPEG file with four components", test_jpeg_inks);
+  r = r.it("the keys of a JPEG image", test_jpeg_keys);
+  r = r.it("the budget of a JPEG image", test_jpeg_budget);
   r = r.it("a file with a changed byte", test_changed);
   return r.finish();
 }
