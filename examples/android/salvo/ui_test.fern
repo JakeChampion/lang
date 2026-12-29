@@ -1,0 +1,219 @@
+// The screens of Fern Salvo, drawn on a frame in memory. Each case checks
+// the colors at points of the screen. With SALVO_UI_PNG set to a directory,
+// the test also writes each screen there as a PNG file. With SALVO_ICON set
+// to a path, it writes the launcher icon there.
+import "std/android/draw";
+import "std/android/testkit";
+import "std/i32";
+import "std/string";
+import "std/test";
+import "../arcade";
+import "../look";
+import "./art";
+import "./salvo";
+import "./stages";
+import "./ui";
+
+const W: i32 = 2400;
+
+const H: i32 = 1080;
+
+function view(page: i32, g: salvo.Game): ui.View {
+  return ui.View { page: page, game: g, scores: [48200, 21350, 900], place: -1, sound: true, time: 1.0 };
+}
+
+// Draws `v` on a window of `w` by `h`, writes it as `name`.png when
+// SALVO_UI_PNG is set, and gives the colors at the points.
+function colours_at(name: string, w: i32, h: i32, v: ui.View, points: i32[][]): i32[] {
+  let f = draw.offscreen(w, h);
+  defer draw.release(f);
+  ui.render(f, v);
+  if let Some(dir) = env("SALVO_UI_PNG") {
+    let saved = testkit.save_png(f, dir + "/" + name + ".png");
+  }
+  let out: i32[] = [];
+  for p in points {
+    out = out.append(f.pixel(p[0], p[1]));
+  }
+  return out;
+}
+
+function same(a: i32, b: i32): string {
+  return (a == b).to_string();
+}
+
+// The point of the window in the pixel (`x`, `y`) of the picture.
+function at(x: i32, y: i32): i32[] {
+  let l = ui.layout(W, H);
+  return [l.x0 + x * l.scale + l.scale / 2, l.y0 + y * l.scale + l.scale / 2];
+}
+
+function foe(kind: i32, x: f64, y: f64, up: boolean): salvo.Foe {
+  return salvo.Foe { kind: kind, x: x, y: y, y0: y, w: 480.0, hp: 3, age: 6.0, fire: 1.0, shots: 0, up: up, lit: 0.0 };
+}
+
+function shot(kind: i32, x: f64, y: f64, vy: f64, power: i32): salvo.Shot {
+  return salvo.Shot { kind: kind, x: x, y: y, vx: 300.0, vy: vy, power: power, life: 1.0, dir: 1.0 };
+}
+
+// A game in play in the stage `stage`: each kind of foe, shot and item.
+function busy(stage: i32): salvo.Game {
+  let g = salvo.staged(salvo.new_game(480.0), stage, 0);
+  let foes = [foe(stages.DART, 300.0, 60.0, false), foe(stages.HOOK, 330.0, 90.0, false), foe(stages.MINE, 360.0, 70.0, false), foe(stages.TURRET, 250.0, 150.0, false), foe(stages.TURRET, 250.0, 40.0, true), foe(stages.WALKER, 290.0, 140.0, false), foe(stages.HATCH, 340.0, 150.0, false), foe(stages.GUNSHIP, 420.0, 90.0, false), foe(stages.CARRIER, 400.0, 130.0, false)];
+  let shots = [shot(salvo.PLAIN, 130.0, 60.0, 0.0, 1), shot(salvo.BEAM, 220.0, 100.0, 0.0, 20), shot(salvo.LANCE, 160.0, 110.0, 0.0, 5), shot(salvo.PRISM, 180.0, 70.0, 300.0, 2), shot(salvo.CREEPER, 200.0, 140.0, 300.0, 4), shot(salvo.MISSILE, 150.0, 80.0, 0.0, 3)];
+  let items: salvo.Item[] = [];
+  for k in 0..5 {
+    items = items.append(salvo.Item { kind: k, x: 100.0 + 26.0 * (k as f64), y: 160.0 });
+  }
+  return salvo.Game { ...g, cam: 560.0, clock: 9.0, safe: 0.0, x: 70.0, y: 100.0, px: 91.0, py: 100.0, pod: 3, guards: 2, charge: 2.0, foes: foes, shots: shots, items: items, bullets: [salvo.Bullet { x: 280.0, y: 110.0, vx: 0.0, vy: 0.0 }], bursts: [salvo.Burst { x: 380.0, y: 160.0, age: 0.12, size: 24.0 }], score: 12740 };
+}
+
+// The boss of the stage `stage` in front of the ship.
+function boss(stage: i32, age: f64): salvo.Game {
+  let e = salvo.Foe { ...foe(stages.boss(stage), 424.0, 100.0, false), age: age, hp: 90 };
+  return salvo.Game { ...busy(stage), cam: stages.LENGTH, fought: true, foes: [if (stage == 1) { salvo.Foe { ...e, x: 330.0, y: 90.0 } } else { e }], items: [], shots: [], bursts: [] };
+}
+
+function test_layout(): test.TestOutcome {
+  // The picture is on the whole of its window, in whole pixels.
+  let got = "";
+  for size in [[2400, 1080], [1920, 1080], [1280, 720], [3120, 1440], [320, 480]] {
+    let l = ui.layout(size[0], size[1]);
+    if (l.x0 < 0 || l.y0 < 0 || l.x0 + l.w * l.scale > size[0] || l.y0 + ui.HIGH * l.scale > size[1]) {
+      got += "out ";
+    }
+    got += l.scale.to_string() + ":" + l.w.to_string() + " ";
+  }
+  return test.assert_eq(got, "5:480 5:384 3:426 6:512 1:320 ");
+}
+
+function test_buttons(): test.TestOutcome {
+  // The two buttons are on the right half of each window, and no finger is
+  // on both.
+  let bad = "";
+  for size in [[2400, 1080], [1280, 720], [1920, 1200]] {
+    let a = ui.beam_button(size[0], size[1]);
+    let b = ui.pod_button(size[0], size[1]);
+    let gap = a.x - b.x;
+    if (a.x + a.r > size[0] || a.y + a.r > size[1] || b.x - b.r < size[0] / 2 || gap < a.r + b.r || !ui.on_button(a, a.x as f32, a.y as f32) || ui.on_button(b, a.x as f32, a.y as f32) || ui.on_button(a, b.x as f32, b.y as f32)) {
+      bad += " " + size[0].to_string();
+    }
+  }
+  return test.assert_eq(bad, "");
+}
+
+function test_pictures(): test.TestOutcome {
+  // The rows of each picture are not wider than it, and each color is in
+  // the palette.
+  let bad = "";
+  for rows in [art.SHIP, art.DART, art.GUNSHIP, art.CARRIER, art.TURRET, art.WALKER, art.WALKER_STEP, art.HATCH] {
+    for row in rows {
+      if (row.trim_start().len() == 0 || (row.len() - rows[rows.len() - 1].len()).abs() > 3) {
+        bad += " " + row;
+      }
+    }
+  }
+  return test.assert_eq(bad + art.foe_colors(art.rust()).len().to_string(), "9");
+}
+
+function test_title(): test.TestOutcome {
+  let r = ui.sound_button(W, H);
+  let c = colours_at("title", W, H, view(arcade.TITLE, salvo.new_game(480.0)), [at(4, 210), [r.x + r.h / 2, r.y]]);
+  return test.assert_eq(same(c[0], look.bg()) + " " + same(c[1], look.muted()), "true true");
+}
+
+function test_play(): test.TestOutcome {
+  // The three stages have different ground, and the bar is below it.
+  let got = "";
+  let last = 0;
+  for stage in 0..stages.COUNT {
+    let g = busy(stage);
+    let floor = stages.floor_y(g.ground, g.cam + 20.0) as i32;
+    let c = colours_at("stage-" + stage.to_string(), W, H, view(arcade.PLAYING, g), [at(20, floor), at(0, 200), at(280, 110)]);
+    got += (c[0] != last).to_string() + " " + same(c[1], art.steel()[2]) + " " + (c[2] == look.ink() || c[2] == art.ember()[3]).to_string() + ", ";
+    last = c[0];
+  }
+  return test.assert_eq(got, "true true true, true true true, true true true, ");
+}
+
+function test_bosses(): test.TestOutcome {
+  // The line at the top shows the strength of a boss.
+  let got = "";
+  for stage in 0..stages.COUNT {
+    let c = colours_at("boss-" + stage.to_string(), W, H, view(arcade.PLAYING, boss(stage, if (stage == 2) { 12.3 } else { 6.0 })), [at(184, 6)]);
+    got += same(c[0], art.ember()[2]) + " ";
+  }
+  return test.assert_eq(got, "true true true ");
+}
+
+function test_engine_laser(): test.TestOutcome {
+  // The laser goes from the engine to the left side of the view.
+  let c = colours_at("laser", W, H, view(arcade.PLAYING, boss(2, 12.3)), [at(2, 100)]);
+  return test.assert_eq(same(c[0], art.ember()[4]), "true");
+}
+
+function test_charge_shows(): test.TestOutcome {
+  let g = busy(0);
+  let none = colours_at("charge-0", W, H, view(arcade.PLAYING, salvo.Game { ...g, charge: 0.0 }), [at(172, 208)]);
+  let half = colours_at("charge-1", W, H, view(arcade.PLAYING, salvo.Game { ...g, charge: 1.0 }), [at(172, 208)]);
+  return test.assert_eq(same(none[0], look.bg()) + " " + same(half[0], art.ice()[2]), "true true");
+}
+
+function test_safe_ship_goes_on_and_off(): test.TestOutcome {
+  let g = salvo.Game { ...busy(0), foes: [], shots: [], guards: 0, pod: 0, charge: 0.0, safe: 1.0 };
+  let off = colours_at("safe-off", W, H, view(arcade.PLAYING, salvo.Game { ...g, time: 0.0 }), [at(70, 100)]);
+  let on = colours_at("safe-on", W, H, view(arcade.PLAYING, salvo.Game { ...g, time: 0.07 }), [at(70, 100)]);
+  return test.assert_eq(off[0] == on[0], false);
+}
+
+function test_pages(): test.TestOutcome {
+  // The pause and the last page make the field darker.
+  let g = busy(1);
+  let p = at(6, 150);
+  let play = colours_at("play", W, H, view(arcade.PLAYING, g), [p])[0];
+  let paused = colours_at("paused", W, H, view(arcade.PAUSED, g), [p])[0];
+  let over = colours_at("ended", W, H, ui.View { ...view(arcade.ENDED, g), place: 0 }, [p])[0];
+  let clear = colours_at("clear", W, H, view(arcade.PLAYING, salvo.Game { ...g, state: salvo.CLEAR, clock: 2.0 }), [p])[0];
+  let got = ((paused & 255) < (play & 255)).to_string() + " " + same(paused, over) + " " + same(play, clear);
+  return test.assert_eq(got, "true true true");
+}
+
+function test_small_and_wide_windows(): test.TestOutcome {
+  // Each page draws on a small window, a high window and a wide window.
+  let n = 0;
+  for size in [[200, 100], [320, 480], [1280, 720], [3120, 1440]] {
+    for page in [arcade.TITLE, arcade.PLAYING, arcade.PAUSED, arcade.ENDED] {
+      let c = colours_at("size-" + size[0].to_string() + "-" + page.to_string(), size[0], size[1], view(page, busy(0)), [[0, 0]]);
+      n += c.len();
+    }
+  }
+  return test.assert_eq(n, 16);
+}
+
+function test_icon(): test.TestOutcome {
+  let f = draw.offscreen(192, 192);
+  defer draw.release(f);
+  ui.icon(f);
+  if let Some(path) = env("SALVO_ICON") {
+    let saved = testkit.save_png(f, path);
+  }
+  // The corner is transparent, and the middle is not.
+  return test.assert_eq((f.pixel(2, 2) == 0).to_string() + " " + (f.pixel(96, 96) == 0).to_string(), "true false");
+}
+
+function main(): i32 {
+  let r = test.new("android salvo ui");
+  r = r.it("the layout", test_layout);
+  r = r.it("the buttons", test_buttons);
+  r = r.it("the pictures", test_pictures);
+  r = r.it("the title", test_title);
+  r = r.it("a game in play", test_play);
+  r = r.it("the bosses", test_bosses);
+  r = r.it("the laser of the engine", test_engine_laser);
+  r = r.it("the charge shows", test_charge_shows);
+  r = r.it("a safe ship goes on and off", test_safe_ship_goes_on_and_off);
+  r = r.it("the pause and the last page", test_pages);
+  r = r.it("small and wide windows", test_small_and_wide_windows);
+  r = r.it("the icon", test_icon);
+  return r.finish();
+}

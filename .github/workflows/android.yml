@@ -127,6 +127,9 @@ name: Android
 # title, requires the first wave, moves the ship with a finger until a foe
 # goes down, pauses the game with the back key, and requires the title
 # after the game ends.
+# examples/android/salvo is a game in landscape: its check starts a game
+# from the title, moves the ship with a finger until a foe goes down, pauses
+# the game with the back key, and requires the title after the game ends.
 # examples/android/gb is an emulator of a game console: its check starts
 # the ROM of the app, requires 60 pictures of the machine, holds the pad and
 # a button with a finger, and requires that the button of the list starts
@@ -301,6 +304,7 @@ jobs:
           ./bin/fern -apk build/android-stopwatch/fern-snake.apk examples/android/snake/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-blocks.apk examples/android/blocks/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-shooter.apk examples/android/shooter/app.fern
+          ./bin/fern -apk build/android-stopwatch/fern-salvo.apk examples/android/salvo/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-gb.apk examples/android/gb/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-scan.apk examples/android/scan/app.fern
           ./bin/fern -apk build/android-stopwatch/fern-read.apk examples/android/read/app.fern
@@ -412,6 +416,7 @@ jobs:
             build/android-stopwatch/fern-snake.apk
             build/android-stopwatch/fern-blocks.apk
             build/android-stopwatch/fern-shooter.apk
+            build/android-stopwatch/fern-salvo.apk
             build/android-stopwatch/fern-gb.apk
             build/android-stopwatch/fern-scan.apk
             build/android-stopwatch/fern-read.apk
@@ -562,6 +567,7 @@ jobs:
             python3 examples/android/snake/emulator_check.py build/android-stopwatch/fern-snake.apk build/android-stopwatch/emulator/snake || echo "examples/android/snake" >> build/android-stopwatch/emulator/failed
             python3 examples/android/blocks/emulator_check.py build/android-stopwatch/fern-blocks.apk build/android-stopwatch/emulator/blocks || echo "examples/android/blocks" >> build/android-stopwatch/emulator/failed
             python3 examples/android/shooter/emulator_check.py build/android-stopwatch/fern-shooter.apk build/android-stopwatch/emulator/shooter || echo "examples/android/shooter" >> build/android-stopwatch/emulator/failed
+            python3 examples/android/salvo/emulator_check.py build/android-stopwatch/fern-salvo.apk build/android-stopwatch/emulator/salvo || echo "examples/android/salvo" >> build/android-stopwatch/emulator/failed
             python3 examples/android/gb/emulator_check.py build/android-stopwatch/fern-gb.apk build/android-stopwatch/emulator/gb || echo "examples/android/gb" >> build/android-stopwatch/emulator/failed
             python3 examples/android/scan/emulator_check.py build/android-stopwatch/fern-scan.apk build/android-stopwatch/emulator/scan || echo "examples/android/scan" >> build/android-stopwatch/emulator/failed
             python3 examples/android/read/emulator_check.py build/android-stopwatch/fern-read.apk build/android-stopwatch/emulator/read || echo "examples/android/read" >> build/android-stopwatch/emulator/failed

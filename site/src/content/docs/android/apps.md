@@ -31,6 +31,7 @@ phones and on x86-64 emulators.
 | Snake | A game: a snake that eats, grows and becomes faster, with a chain multiplier, red foods and rocks | [`fern-snake.apk`][snake] | [`snake`][snake-src] |
 | Blocks | A game: pieces of 3 to 5 blocks fall into a well, a full row goes away, and a bomb takes the rows next to it | [`fern-blocks.apk`][blocks] | [`blocks`][blocks-src] |
 | Shooter | A game: a ship shoots waves of foes, with drops for its gun, shields, bombs, a chain multiplier and a boss | [`fern-shooter.apk`][shooter] | [`shooter`][shooter-src] |
+| Salvo | A game in 16-bit pixels: a ship flies through three stages with a beam that charges, a pod that it sends away, three lasers and a boss at each end | [`fern-salvo.apk`][salvo] | [`salvo`][salvo-src] |
 | GB | An emulator of the Game Boy, Game Boy Color and Game Boy Advance consoles: it runs a ROM file that the person chose, with sound, a pad and buttons for the fingers, and the files of cartridges with a battery | [`fern-gb.apk`][gb] | [`gb`][gb-src] |
 | Scan | A scanner of QR codes, Data Matrix symbols, Aztec Code symbols, PDF417 symbols, barcodes and the pages of a document with the camera | [`fern-scan.apk`][scan] | [`scan`][scan-src] |
 | Read | A reader of EPUB books and PDF files: pages with justified text and hyphens, the pages of a PDF file, the table of contents, and 8 sizes | [`fern-read.apk`][read] | [`read`][read-src] |
@@ -90,6 +91,7 @@ APKs.
 [snake]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-snake.apk
 [blocks]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-blocks.apk
 [shooter]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-shooter.apk
+[salvo]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-salvo.apk
 [gb]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-gb.apk
 [scan]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-scan.apk
 [read]: https://github.com/JakeChampion/lang/releases/download/nightly/fern-read.apk
@@ -117,6 +119,7 @@ APKs.
 [snake-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/snake
 [blocks-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/blocks
 [shooter-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/shooter
+[salvo-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/salvo
 [gb-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/gb
 [scan-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/scan
 [read-src]: https://github.com/JakeChampion/lang/tree/main/examples/android/read
