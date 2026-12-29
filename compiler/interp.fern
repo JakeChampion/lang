@@ -29,6 +29,7 @@ import "std/net";
 import "std/errno";
 import "std/filemode";
 import "std/filesystem";
+import "std/filetime";
 import "std/process";
 import "std/system";
 import "std/terminal";
@@ -4547,8 +4548,8 @@ function call_host_fs_write(name: string, args: Value[]): Value {
     "write_file" => void_result_value(write_file(path, arg_str(args, 1))),
     "write_file_bytes" => void_result_value(write_file_bytes(path, arg_bytes(args, 1))),
     "create_dir" => void_result_value(create_dir(path, arg_i32(args, 1))),
-    "truncate" => void_result_value(truncate(path, arg_i64(args, 1))),
-    _ => void_result_value(set_file_times(path, arg_i64(args, 1), arg_i64(args, 2), arg_i64(args, 3), arg_i64(args, 4), arg_i32(args, 5))),
+    "truncate" => void_result_value(filesystem.resize(path, arg_i64(args, 1))),
+    _ => void_result_value(filetime.set_with(path, arg_i64(args, 1), arg_i64(args, 2), arg_i64(args, 3), arg_i64(args, 4), arg_i32(args, 5))),
   };
 }
 
@@ -4916,7 +4917,7 @@ function call_host_native(heap: interpheap.Heap, name: string, cap: string, args
 function call_host_fsmode(name: string, args: Value[]): Value {
   let path = arg_str(args, 0);
   return match (name) {
-    "write_file_exec" => void_result_value(write_file_exec(path, arg_str(args, 1))),
+    "write_file_exec" => void_result_value(filesystem.write_program(path, arg_str(args, 1))),
     "access" => void_result_value(filemode.check_access(path, arg_i32(args, 1))),
     "umask" => v_int(filemode.set_mask(arg_i32(args, 0))),
     "chmod" => void_result_value(filemode.set(path, arg_i32(args, 1))),

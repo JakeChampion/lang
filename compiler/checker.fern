@@ -15204,6 +15204,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "clone_file") {
     return "filesystem.clone from \"std/filesystem\"";
   }
+  if (name == "truncate") {
+    return "filesystem.resize from \"std/filesystem\"";
+  }
+  if (name == "write_file_exec") {
+    return "filesystem.write_program from \"std/filesystem\"";
+  }
+  if (name == "set_file_times") {
+    return "filetime.set_with from \"std/filetime\"";
+  }
   return "";
 }
 

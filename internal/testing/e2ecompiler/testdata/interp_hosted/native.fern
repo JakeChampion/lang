@@ -54,7 +54,7 @@ function main(): i32 {
   let old: i32 = filemode.set_mask(18);
   print(f"mask: {filemode.mask()} {filemode.mask()}");
   print(f"umask: {filemode.set_mask(old)}");
-  done("write_file_exec", write_file_exec(d + "/run.sh", "#!/bin/sh\necho ran\n"));
+  done("write_file_exec", filesystem.write_program(d + "/run.sh", "#!/bin/sh\necho ran\n"));
   perm("exec stat", stat(d + "/run.sh"));
   done("access x", filemode.check_access(d + "/run.sh", 1));
   done("access missing", filemode.check_access(d + "/nope", 0));
