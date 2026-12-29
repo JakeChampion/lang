@@ -67,19 +67,10 @@ func localsCompileInLinearTime(t *testing.T, cli, stdlib string) {
 				}
 				paths = append(paths, path)
 			}
-			// Each round compiles the three programs in turn, so a period of
-			// load on the machine slows each of them and not only one.
-			best := make([]time.Duration, len(paths))
-			for range 3 {
-				for i, path := range paths {
-					if took := cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, path, stdlib); best[i] == 0 || took < best[i] {
-						best[i] = took
-					}
-				}
-			}
-			short := max(best[1]-best[0], time.Millisecond)
-			long := best[2] - best[0]
-			t.Logf("no locals: %v, %d locals: +%v, %d locals: +%v", best[0], locals, short, 4*locals, long)
+			base, short, long := growthTimes(func(i int) time.Duration {
+				return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+			})
+			t.Logf("no locals: %v, %d locals: +%v, %d locals: +%v", base, locals, short, 4*locals, long)
 			// Four times the count gives 4 for a linear time and 16 for a
 			// square law.
 			if long > 8*short {

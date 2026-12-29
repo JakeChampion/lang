@@ -143,6 +143,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true" # the CLI tests' `-target wasm32-wasi` sub-legs run wasmtime
@@ -242,6 +245,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
         with:
@@ -298,6 +304,9 @@ jobs:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/8"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -350,24 +359,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { leg: x86-64, shard: 0, count: 8 }
-          - { leg: x86-64, shard: 1, count: 8 }
-          - { leg: x86-64, shard: 2, count: 8 }
-          - { leg: x86-64, shard: 3, count: 8 }
-          - { leg: x86-64, shard: 4, count: 8 }
-          - { leg: x86-64, shard: 5, count: 8 }
-          - { leg: x86-64, shard: 6, count: 8 }
-          - { leg: x86-64, shard: 7, count: 8 }
-          - { leg: arm64, shard: 0, count: 8 }
-          - { leg: arm64, shard: 1, count: 8 }
-          - { leg: arm64, shard: 2, count: 8 }
-          - { leg: arm64, shard: 3, count: 8 }
+          - { leg: x86-64, shard: 0, count: 3 }
+          - { leg: x86-64, shard: 1, count: 3 }
+          - { leg: x86-64, shard: 2, count: 3 }
+          - { leg: arm64, shard: 0, count: 3 }
+          - { leg: arm64, shard: 1, count: 3 }
+          - { leg: arm64, shard: 2, count: 3 }
           # The full UAX #9 corpus needs its own QEMU worker (run 44806773506).
           - { leg: arm64-bidi, shard: 0, count: 1 }
-          - { leg: arm64, shard: 4, count: 8 }
-          - { leg: arm64, shard: 5, count: 8 }
-          - { leg: arm64, shard: 6, count: 8 }
-          - { leg: arm64, shard: 7, count: 8 }
           - { leg: interp, shard: 0, count: 4 }
           - { leg: interp, shard: 1, count: 4 }
           - { leg: interp, shard: 2, count: 4 }
@@ -375,19 +374,16 @@ jobs:
           - { leg: x86-64-tls, shard: 0, count: 1 }
           - { leg: arm64-tls, shard: 0, count: 1 }
           - { leg: crypto-wasm, shard: 0, count: 1 }
-          # Seven shards keep a run with no cached oracle verdicts under the 33-minute timeout.
-          - { leg: wasm-sanitize, shard: 0, count: 7 }
-          - { leg: wasm-sanitize, shard: 1, count: 7 }
-          - { leg: wasm-sanitize, shard: 2, count: 7 }
-          - { leg: wasm-sanitize, shard: 3, count: 7 }
-          - { leg: wasm-sanitize, shard: 4, count: 7 }
-          - { leg: wasm-sanitize, shard: 5, count: 7 }
-          - { leg: wasm-sanitize, shard: 6, count: 7 }
+          - { leg: wasm-sanitize, shard: 0, count: 2 }
+          - { leg: wasm-sanitize, shard: 1, count: 2 }
     # .github/stdtest-weights.txt sets which cases each shard runs.
     env:
       FERN_STDTEST_SHARD: "${{ matrix.shard }}/${{ matrix.count }}"
     steps: &stdtest-steps
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -589,6 +585,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: qemu-system-aarch64 and qemu-system-x86_64
@@ -1070,6 +1069,9 @@ jobs:
       FERN_CHECK_CORPUS_SHARD: "${{ matrix.shard }}/4"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - uses: ./.github/actions/oracle-verdict-cache
@@ -1110,6 +1112,9 @@ jobs:
       GOMAXPROCS: "4"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: compare checker mutations with the Go oracle
@@ -1133,6 +1138,9 @@ jobs:
           - { target: sanitize-arm64-wasm, qemu: "true", wasmtime: "true" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
@@ -1201,6 +1209,9 @@ jobs:
           - { leg: cpu-baseline, test: "TestCPUBaselineOfTheCompiler|TestCPUBaselineRefusesAnInstructionAboveIt|TestCPUBaselineRefusesTheMemoryTaggingOfAHardenedProgram|TestFernFixturesSelfHostArm64DarwinBaseline|TestSectionsFlagNamesTheCodeAndKeepsTheSegments", wasmtime: "false", qemu: "true" }
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
@@ -1250,7 +1261,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35 # Setup, residual tests and cleanup surround the unchanged 28-minute workers.
     steps:
-      - uses: actions/checkout@v7 # for the ../../examples + ../../internal/stdlib data files the tests read
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources # for the ../../examples + ../../internal/stdlib data files the tests read
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -1382,6 +1396,9 @@ jobs:
       FERN_CI_TOLERATE_VANISHED_SHARDS: "0"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:

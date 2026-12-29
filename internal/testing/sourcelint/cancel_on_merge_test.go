@@ -32,15 +32,12 @@ func TestCancelOnMergeReapsSafely(t *testing.T) {
 		}
 	}
 
-	for _, want := range []struct{ needle, why string }{
-		{"pr.merge_commit_sha", "the merge commit's tree is what decides whether the run tested what landed"},
-		{`run.path !== ".github/workflows/ci.yml"`, "only the CI run is main's evidence; the branch's other runs are reaped as before"},
-		{`j.name.startsWith("Full suite / ")`, "a run whose suite is still queued is reaped: main alone is faster than the queue"},
-		{"spared.has(run.id)", "the spared run has to be excluded from the cancel loop, not only logged"},
-	} {
-		if !strings.Contains(src, want.needle) {
-			t.Errorf("cancel-on-merge.yml no longer contains %q — %s", want.needle, want.why)
-		}
+	// GitHub cancels the pull request's CI run when a run joins its group.
+	conc, _ := topLevelBlock(src, "concurrency")
+	root, _ := topLevelBlock(workflowSource(t, ciFile), "concurrency")
+	const group = "github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number)"
+	if !strings.Contains(conc, group) || !strings.Contains(root, group) || !strings.Contains(conc, "cancel-in-progress: true") {
+		t.Errorf("cancel-on-merge.yml must join %s's group for the pull request and cancel what is in it: %q", ciFile, conc)
 	}
 
 	if !strings.Contains(src, `workflow_id: "pullfrog.yml"`) {

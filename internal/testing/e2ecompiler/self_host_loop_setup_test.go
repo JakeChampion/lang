@@ -117,6 +117,19 @@ function read(o: Option[i32[]], n: i32): i32 {
   return t;
 }
 
+@noinline
+function lanes(o: Option[u8[]], n: i32): i32 {
+  let t = 0;
+  for i in 0..n {
+    if let Some(a) = o {
+      t += __u8x16_lane(__u8x16_load(a, i & 7), 3) as i32;
+    } else {
+      t += 1;
+    }
+  }
+  return t;
+}
+
 // No call is in the loop, and the length bounds the two reads of a step.
 @noinline
 function folded(bs: u8[], k: i32): i32 {
@@ -166,6 +179,7 @@ function main(): i32 {
   eprint(moved.to_string());
   let a = [1, 2, 3, 4, 5, 6, 7, 8];
   eprint(masked(Some(a), 9).to_string() + " " + read(Some(a), 9).to_string() + " " + masked(None, 9).to_string() + " " + read(None, 9).to_string());
+  eprint(lanes(Some(bs), 9).to_string() + " " + lanes(None, 9).to_string());
   return 0;
 }
 `
@@ -190,6 +204,7 @@ const loopSetupWant = `358450312 1958159500 -802202940
 136035180 136035180 930536245
 1434005222
 58 42 9 9
+914 9
 `
 
 // A loop with no call does not make the count of a lane shift again, load

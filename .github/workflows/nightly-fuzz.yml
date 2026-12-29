@@ -118,6 +118,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -163,6 +166,9 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: go test (self-host, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/4)
@@ -222,6 +228,9 @@ jobs:
         shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: go test (self-host -sanitize, seeds ${{ needs.window.outputs.base }}+, shard ${{ matrix.shard }}/4)
@@ -278,6 +287,9 @@ jobs:
         shard: [0, 1]
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: aarch64 cross toolchain + qemu
@@ -311,6 +323,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -349,6 +364,9 @@ jobs:
         shard: [0, 1]
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: aarch64 cross toolchain + qemu
@@ -380,6 +398,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -494,6 +515,9 @@ jobs:
       READER_COVER: ${{ startsWith(matrix.target, 'FuzzSelfHostStd') || contains(fromJSON('["FuzzSelfHostManifest", "FuzzSelfHostToml", "FuzzSelfHostLock", "FuzzSelfHostIndex", "FuzzSelfHostArchive", "FuzzSelfHostTangle", "FuzzSelfHostWeave", "FuzzSelfHostIRVerify", "FuzzSelfHostX86Assembler", "FuzzSelfHostArm64Assembler", "FuzzSelfHostX86Image", "FuzzSelfHostArm64Image"]'), matrix.target) }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: ${{ matrix.wasmtime }}
@@ -595,6 +619,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
 
@@ -661,6 +688,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: scripts/fernsmith-mutant
@@ -676,6 +706,9 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       - name: go test (16 mutants from ${{ github.run_number }} x 16)
@@ -710,6 +743,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: "true"
@@ -739,6 +775,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       # Each differential leg's failed seeds, one JSON line apiece, grouped by
       # signature (scripts/nightly-findings.mjs). A night with no findings
       # uploads none, and the comment then goes out without the table.

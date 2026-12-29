@@ -57232,7 +57232,7 @@ function any_open_call_value(es: ast.Expr[], s: Scope): boolean {
 function open_values(es: ast.Expr[], s: Scope): (boolean, boolean) {
   let open = false;
   for e in es {
-    if (open_call_type(e, s).1 || holds_open_element(e, s) || holds_open_value(e, s)) {
+    if (open_call_type(e, s).1 || holds_open_operand(e, s)) {
       if (!direct_open_call(e, s)) {
         return (true, false);
       }
@@ -62938,6 +62938,17 @@ function holds_open_element(e: ast.Expr, s: Scope): boolean {
   };
   let (open, direct) = open_values(a.elements, s);
   return open && !(direct && lit_any_typed_value(a.elements, s));
+}
+
+// holds_open_operand is holds_open_element or holds_open_value. An array that
+// holds an open value has an open element, so one scan is sufficient for an
+// array with none.
+function holds_open_operand(e: ast.Expr, s: Scope): boolean {
+  let ast.ExprArray(a) = e else {
+    return holds_open_value(e, s);
+  };
+  let (open, direct) = open_values(a.elements, s);
+  return open && (!(direct && lit_any_typed_value(a.elements, s)) || holds_open_value(e, s));
 }
 
 // lit_sibling_type is the type that the element e of an array literal gives
