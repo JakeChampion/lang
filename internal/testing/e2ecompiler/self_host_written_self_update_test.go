@@ -98,3 +98,103 @@ func TestSelfHostWrittenSelfUpdateRefusals(t *testing.T) {
 		})
 	}
 }
+
+// valueArmSelfUpdateProgram assigns `value` to the `own` parameter `s`.
+// Shown can hold a part of Program, so the result of a call with a borrowed
+// Program can be a loan. main gives 0 when each call gave its outline.
+func valueArmSelfUpdateProgram(value string) string {
+	return fmt.Sprintf(`struct Path { verbs: u8[], points: f64[] }
+
+function path(): Path {
+  return Path { verbs: [], points: [] };
+}
+
+function (own p: Path) with_path(q: Path, k: f64): Path {
+  let verbs = p.verbs;
+  let points = p.points;
+  p = Path { verbs: [], points: [] };
+  for verb in q.verbs {
+    verbs = verbs.append(verb);
+  }
+  for x in q.points {
+    points = points.append(x * k);
+  }
+  return Path { verbs: verbs, points: points };
+}
+
+struct Outlines { outlines: Path[], n: i32 }
+
+enum Program { Absent, Drawn(Outlines) }
+
+function (p: Program) path(g: i32): Path {
+  match (p) {
+    Absent => {
+      return path();
+    },
+    Drawn(f) => {
+      return if (g < f.outlines.len()) { f.outlines[g] } else { path() };
+    }
+  }
+}
+
+struct Shown { path: Path, n: i32 }
+
+function (own s: Shown) with_outline(p: Program, g: i32): Shown {
+  let Shown { path, n } = s;
+  let outline = p.path(g);
+  return Shown { path: path.with_path(outline, 2.0), n: n + outline.verbs.len() };
+}
+
+struct Face { program: Program, k: i32 }
+
+function (own s: Shown) with_code(c: Face, g: i32, twice: boolean): Shown {
+  if (g >= 0) {
+    s = %s;
+  }
+  return s;
+}
+
+function main(): i32 {
+  let c = Face { program: Drawn(Outlines { outlines: [Path { verbs: [1u8], points: [1.0, 2.0] }, Path { verbs: [1u8, 2u8], points: [3.0, 4.0, 5.0, 6.0] }], n: 2 }), k: 0 };
+  let s = Shown { path: path(), n: 0 };
+  s = s.with_code(c, 0, false);
+  s = s.with_code(c, 0, true);
+  if (s.n != 3 || s.path.points.len() != 6 || s.path.points[5] != 12.0) {
+    return 1;
+  }
+  return 0;
+}
+`, value)
+}
+
+// A value `if` or `match` whose arms are each a self-update of the target is
+// a self-update, as each arm is when it is a statement (#21624).
+func TestSelfHostValueArmSelfUpdateRuns(t *testing.T) {
+	for _, value := range []string{
+		"s.with_outline(c.program, if (twice) { g + 1 } else { g })",
+		"if (twice) { s.with_outline(c.program, g + 1) } else { s.with_outline(c.program, g) }",
+		"match (twice) { true => s.with_outline(c.program, g + 1), false => s.with_outline(c.program, g) }",
+		"if (twice) { match (g) { 0 => s.with_outline(c.program, 1), _ => s } } else { s.with_outline(c.program, g) }",
+	} {
+		t.Run(value, func(t *testing.T) {
+			selfHostExitsZeroOnEveryTarget(t, valueArmSelfUpdateProgram(value))
+		})
+	}
+}
+
+// An arm that is not a self-update of the target keeps the diagnostic.
+func TestSelfHostValueArmSelfUpdateRefusals(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	for _, value := range []string{
+		"if (twice) { s.with_outline(c.program, g + 1) } else { Shown { path: c.program.path(g), n: 1 } }",
+		"match (twice) { true => Shown { path: c.program.path(g + 1), n: 2 }, false => s.with_outline(c.program, g) }",
+	} {
+		t.Run(value, func(t *testing.T) {
+			src := writeSelfHostProgram(t, valueArmSelfUpdateProgram(value))
+			out, err := cli.compileCmd("x86-64-linux", src+".s", src, "-emit", "asm").CombinedOutput()
+			if err == nil || !strings.Contains(string(out), "E051") {
+				t.Fatalf("want E051, got err=%v\n%s", err, out)
+			}
+		})
+	}
+}
