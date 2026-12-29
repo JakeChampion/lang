@@ -851,8 +851,8 @@ function crossings(edges: f64[], w: i32): i64 {
   let i = 0;
   while (i <= edges.len() - EDGE) {
     let x = __f64x2_min(__f64x2_max(__f64x2_load(edges, i), zero), wide);
-    rows = rows + __f64x2_floor(__f64x2_load(edges, i + 2) * signs);
-    columns = columns + __f64x2_abs(x - __f64x2_swap_halves(x));
+    rows += __f64x2_floor(__f64x2_load(edges, i + 2) * signs);
+    columns += __f64x2_abs(x - __f64x2_swap_halves(x));
     i += EDGE;
   }
   let crossed = 0.0 - (__f64x2_lane(rows, 0) + __f64x2_lane(rows, 1));
