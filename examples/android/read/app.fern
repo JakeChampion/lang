@@ -54,6 +54,10 @@ const PLACE: string = "/place.txt";
 
 const BOOK: string = "/book.epub";
 
+// The app waits this many milliseconds for the picture of a page of a
+// PDF file, and then it shows the page with no picture.
+const PATIENCE: i32 = 250;
+
 function window_size(window: usize): (i32, i32) {
   let w = android.Window { ptr: window };
   return (w.width(), w.height());
@@ -154,6 +158,7 @@ function device(ctx: usize, mouth: Option[voice.Voice]): control.Device {
     load: (): string => read_file(android.data_dir(ctx) + PLACE).unwrap_or(""),
     save: (text: string): void => saved(ctx, text),
     finish: (): void => android.finish(ctx),
+    patience: PATIENCE,
   };
 }
 
@@ -196,10 +201,11 @@ function app_main(ctx: usize): usize {
   let mouth = voice.new(ctx);
   let app = control.new(device(ctx, mouth), ui, book_fonts(ctx), density, first);
   log.info(f"read: text at {control.zoom(app)} percent");
-  let last = android.run(ctx, app, (own a: control.App, e: android.Event): control.App => stepped(a, e), (a: control.App): i32 => -1);
+  let last = android.run(ctx, app, (own a: control.App, e: android.Event): control.App => stepped(a, e), (a: control.App): i32 => control.wait(a));
   if let Some(v) = mouth {
     voice.close(ctx, v);
   }
   log.info("read: destroyed at " + control.shows(last));
+  control.closed(last);
   return 0 as usize;
 }

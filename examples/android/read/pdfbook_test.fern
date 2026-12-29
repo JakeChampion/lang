@@ -7,6 +7,7 @@ import "std/pdf/font";
 import "std/result";
 import "std/test";
 import "std/truetype";
+import "std/worker";
 import "./fixture";
 import "./pdfbook";
 
@@ -36,7 +37,7 @@ function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
 }
 
 function opened(zoom: i32): Result[pdfbook.Reading, string] {
-  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: W, height: H, zoom: zoom });
+  return pdfbook.open(fixture.file(), [], pdfbook.Room { width: W, height: H, zoom: zoom }, -1);
 }
 
 // The place of a reader: its page, the size of its picture, and the
@@ -103,7 +104,7 @@ function test_spares(): Result[test.TestOutcome, string] {
     return Err("the test font did not load");
   };
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
-  let with = pdfbook.open(fixture.file(), [pdfbook.Spare { family: font.Sans, bold: false, italic: false, program: program }], room)?;
+  let with = pdfbook.open(fixture.file(), [pdfbook.Spare { family: font.Sans, bold: false, italic: false, program: program }], room, -1)?;
   let without = opened(100)?;
   let line = inked(with, 370, 404);
   let above = inked(with, 300, 370);
@@ -214,18 +215,69 @@ function test_outline(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// The count of the fills of the page with much work.
+const SLOW: i32 = 1500;
+
 function test_voice(): Result[test.TestOutcome, string] {
-  // The third page has no text, so the voice goes from the second page
-  // to the last page.
+  // The next page for a voice is the top of the next page of the file.
+  // The third page has no text.
   let (second, moved) = opened(100)?.spoken_next();
   let first = place(second) + " " + second.passages.join("|") + " " + moved.to_string();
-  let (last, again) = second.spoken_next();
-  let then = place(last) + " " + last.passages.join("|") + " " + again.to_string();
+  let (third, on) = second.spoken_next();
+  let then = place(third) + " " + third.passages.len().to_string() + " " + on.to_string();
+  let (last, again) = third.spoken_next();
+  let fourth = place(last) + " " + last.passages.join("|") + " " + again.to_string();
   let (end, more) = last.spoken_next();
   return Ok(all_of([
     test.assert_eq(first, "1 400x600 0,0 The second page. true"),
-    test.assert_eq(then, "3 400x300 0,0 The last page. true"),
+    test.assert_eq(then, "2 400x1800 0,0 0 true"),
+    test.assert_eq(fourth, "3 400x300 0,0 The last page. true"),
     test.assert_eq(place(end) + " " + more.to_string(), "3 400x300 0,0 false"),
+  ]));
+}
+
+// The colour of the middle of the page of `r`.
+function middle(r: pdfbook.Reading): string {
+  let f = drawn(r);
+  let got = color(f, 210, 300);
+  draw.release(f);
+  return got;
+}
+
+// The picture and the text of a page come from a worker, so the reader
+// does not wait for a page with much work. The page is white, and it has
+// no text, before that time. A turn to a different page stops the
+// worker, and a new worker makes that page. An engine with no processes
+// makes each page at its request.
+function test_slow(): Result[test.TestOutcome, string] {
+  let r = pdfbook.open(fixture.slow(SLOW), [], pdfbook.Room { width: W, height: H, zoom: 100 }, 0)?;
+  let early = f"{place(r)} {r.width}x{r.height} {r.busy()} {middle(r)} {r.passages.join("|")}";
+  let second = r.next().settled(-1);
+  let green = f"{place(second)} {second.busy()} {middle(second)} {second.passages.join("|")}";
+  let back = second.previous().settled(-1);
+  let gray = f"{place(back)} {back.busy()} {middle(back)} {back.passages.join("|")}";
+  back.closed();
+  let first = if (worker.parallel()) { "0 0x0 0,0 400x600 true 255,255,255 " } else { "0 400x600 0,0 400x600 false 128,128,128 The slow page." };
+  return Ok(all_of([
+    test.assert_eq(early, first),
+    test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
+    test.assert_eq(gray, "0 400x600 0,0 false 128,128,128 The slow page."),
+  ]));
+}
+
+// The reader goes on after its worker ended. The open page keeps what
+// the worker gave before, and a new worker makes the next page.
+function test_gone(): Result[test.TestOutcome, string] {
+  let r = pdfbook.open(fixture.slow(SLOW), [], pdfbook.Room { width: W, height: H, zoom: 100 }, 0)?;
+  let (left, more) = r.heard(worker.Gone(9));
+  let after = f"{place(left)} {left.width}x{left.height} {left.busy()} {more} {middle(left)}";
+  let second = left.next().settled(-1);
+  let green = f"{place(second)} {second.busy()} {middle(second)} {second.passages.join("|")}";
+  second.closed();
+  let first = if (worker.parallel()) { "0 0x0 0,0 400x600 false false 255,255,255" } else { "0 400x600 0,0 400x600 false false 128,128,128" };
+  return Ok(all_of([
+    test.assert_eq(after, first),
+    test.assert_eq(green, "1 400x600 0,0 false 0,255,0 The quick page."),
   ]));
 }
 
@@ -233,8 +285,8 @@ function test_refusals(): test.TestOutcome {
   let room = pdfbook.Room { width: W, height: H, zoom: 100 };
   let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
   return all_of([
-    test.assert_eq(pdfbook.open("not a file".bytes(), [], room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
-    test.assert_eq(pdfbook.open(none.bytes(), [], room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
+    test.assert_eq(pdfbook.open("not a file".bytes(), [], room, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
+    test.assert_eq(pdfbook.open(none.bytes(), [], room, -1).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
   ]);
 }
 
@@ -246,6 +298,8 @@ function main(): i32 {
   r = r.it("the size of a page in the column", () => settled(test_fit()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
+  r = r.it("a page with much work", () => settled(test_slow()));
+  r = r.it("a worker that ended", () => settled(test_gone()));
   r = r.it("files that the reader refuses", test_refusals);
   r = r.it("the fonts of the reader for a file with no font program", () => settled(test_spares()));
   return r.finish();

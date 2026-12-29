@@ -22,7 +22,9 @@ import "./paint";
 // the items of the screen to an accessibility service. `say` reads a text
 // aloud, and `hush` stops the voice. `night` tells
 // that the system uses the dark theme. `load` gives the text that `save`
-// got last, or "".
+// got last, or "". `patience` is the time in milliseconds that the app
+// waits for the picture of a page of a PDF file. After that time the app
+// shows the page with no picture. A time below 0 has no limit.
 pub struct Device {
   size: (usize) => (i32, i32),
   lock: (usize) => draw.Frame,
@@ -38,6 +40,7 @@ pub struct Device {
   load: () => string,
   save: (string) => void,
   finish: () => void,
+  patience: i32,
 }
 
 // The sizes of the text that the person can set, in percent.
@@ -124,6 +127,11 @@ pub struct App {
   speaks: boolean,
   // The passage of the page that the voice reads, or -1.
   aloud: i32,
+  // True while the voice waits for the text of the page.
+  waits: boolean,
+  // The count of the pages with no text that the voice went over in
+  // sequence.
+  empty: i32,
   // Why the app shows no book, or "".
   problem: string,
   layer: Layer,
@@ -160,6 +168,8 @@ pub function new(own dev: Device, ui: text.Fonts, fonts: page.Fonts, density: f6
     trail: [],
     speaks: false,
     aloud: -1,
+    waits: false,
+    empty: 0,
     problem: "",
     layer: Page,
     scroll: 0,
@@ -263,12 +273,22 @@ function stepped(own a: App, step: (own doc.Reading) => (doc.Reading, boolean)):
   return (App { ...rest, reader: Some(to) }, moved);
 }
 
+// The app with no document. The worker of its document stops.
+function shut(own a: App): App {
+  let reader = a.reader;
+  let rest = App { ...a, reader: None };
+  if let Some(r) = reader {
+    r.closed();
+  }
+  return rest;
+}
+
 // The app with the book of `bytes` at its saved place, or with the
 // problem of bytes that are not a book.
 function opened(own a: App, m: doc.Room, bytes: u8[]): App {
   let sent = a.sent;
-  a = silent(App { ...a, waiting: None, sent: false });
-  match (doc.open(bytes, a.fonts, m)) {
+  a = shut(silent(App { ...a, waiting: None, sent: false }));
+  match (doc.open(bytes, a.fonts, m, a.dev.patience)) {
     Ok(r) => {
       if (sent) {
         a.dev.keep(bytes);
@@ -296,7 +316,7 @@ function silent(own a: App): App {
   if (a.aloud >= 0) {
     a.dev.hush();
   }
-  return App { ...a, aloud: -1 };
+  return App { ...a, aloud: -1, waits: false, empty: 0 };
 }
 
 // The most pages with no text that the voice goes over in sequence.
@@ -304,26 +324,31 @@ const EMPTY_PAGES: i32 = 64;
 
 // The app with the voice at the passage `k` of the page. After the last
 // passage of a page, the voice goes on with the next page. It stops at
-// the end of the book.
+// the end of the book. While a worker makes the text of the page, the
+// voice waits, and a `Tick` starts it.
 function reading(own a: App, k: i32): App {
   let at = k;
-  for _ in 0..EMPTY_PAGES {
+  while (a.empty < EMPTY_PAGES) {
     let Some(r) = a.reader else {
-      return App { ...a, aloud: -1 };
+      return App { ...a, aloud: -1, waits: false, empty: 0 };
     };
+    if (r.busy()) {
+      return ask(App { ...a, aloud: at, waits: true });
+    }
     let ps = r.passages(a.room());
     if (at < ps.len()) {
       a.dev.say(ps[at].text);
-      return ask(App { ...a, aloud: at });
+      return ask(App { ...a, aloud: at, waits: false, empty: 0 });
     }
     let (next, moved) = stepped(a, (own to: doc.Reading): (doc.Reading, boolean) => to.spoken_next());
     if (!moved) {
-      return ask(App { ...next, aloud: -1 });
+      return ask(App { ...next, aloud: -1, waits: false, empty: 0 });
     }
-    a = turned(next);
+    let passed = next.empty + 1;
+    a = turned(App { ...next, empty: passed });
     at = 0;
   }
-  return ask(App { ...a, aloud: -1 });
+  return ask(App { ...a, aloud: -1, waits: false, empty: 0 });
 }
 
 // The app after a message of the voice.
@@ -331,8 +356,8 @@ pub function voiced(own a: App, v: Voice): App {
   let next = a.aloud + 1;
   return match (v) {
     CanSpeak => ask(App { ...a, speaks: true }),
-    NoVoice => ask(App { ...a, speaks: false, aloud: -1 }),
-    Spoke => if (next > 0) { reading(a, next) } else { a },
+    NoVoice => ask(App { ...a, speaks: false, aloud: -1, waits: false, empty: 0 }),
+    Spoke => if (next > 0 && !a.waits) { reading(a, next) } else { a },
   };
 }
 
@@ -949,6 +974,43 @@ function received(own a: App): App {
   return ask(laid_out(App { ...a, waiting: Some(bytes), sent: true }));
 }
 
+// The time between two looks at the worker of a document, in
+// milliseconds.
+const LOOK: i32 = 30;
+
+// True while a worker makes the picture and the text of the page.
+function (a: App) busy(): boolean {
+  if let Some(r) = a.reader {
+    return r.busy();
+  }
+  return false;
+}
+
+// The time to the next `Tick` that the app needs, in milliseconds, or -1.
+pub function wait(a: App): i32 {
+  return if (a.waits || a.busy()) { LOOK } else { -1 };
+}
+
+// The app with the picture and the text of its page, when the worker
+// gave them. A voice that waited for the text starts. The app looks at
+// each event, because no `Tick` comes while other events come.
+function looked(own a: App): App {
+  if (wait(a) < 0) {
+    return a;
+  }
+  let after = changed(a, (own r: doc.Reading): doc.Reading => r.settled(0));
+  if (after.busy()) {
+    return after;
+  }
+  let at = after.aloud;
+  return if (after.waits) { reading(App { ...after, waits: false }, at) } else { ask(after) };
+}
+
+// Stops the worker of the document of the app.
+pub function closed(own a: App): void {
+  let _ = shut(a);
+}
+
 function input_step(own a: App, e: android.Event): App {
   match (e) {
     android.Touch(action, x, y) => {
@@ -977,7 +1039,8 @@ function input_step(own a: App, e: android.Event): App {
   return a;
 }
 
-pub function step(own a: App, e: android.Event): App {
+pub function step(own before: App, e: android.Event): App {
+  let a = looked(before);
   match (e) {
     android.WindowCreated(w) => {
       return drawn(laid_out(App { ...a, window: w.ptr }));
@@ -996,6 +1059,9 @@ pub function step(own a: App, e: android.Event): App {
     },
     android.Vsync(_) => {
       return drawn(App { ...a, asked: false });
+    },
+    android.Tick => {
+      return a;
     },
     _ => {
       return input_step(a, e);

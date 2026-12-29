@@ -95,13 +95,15 @@ function taken(sent: Cell[u8[]]): Option[u8[]] {
 }
 
 // An app with the book of `bytes` and the saved text `saved`, before it
-// has a window.
+// has a window. It waits for the picture of each page of a PDF file.
 function made(bytes: u8[], saved: string): Run {
-  return made_in(bytes, saved, false);
+  return made_in(bytes, saved, false, -1);
 }
 
-// Such an app on a system with the dark theme, for `night`.
-function made_in(bytes: u8[], saved: string, night: boolean): Run {
+// Such an app on a system with the dark theme, for `night`. It waits
+// `patience` milliseconds for the picture of a page of a PDF file, and a
+// time below 0 has no limit.
+function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run {
   let dark = cell_new(night);
   let tree: Cell[android.AccessItem[]] = cell_new([]);
   let log: Cell[string[]] = cell_new([]);
@@ -124,6 +126,7 @@ function made_in(bytes: u8[], saved: string, night: boolean): Run {
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
     finish: (): void => note(log, "finish"),
+    patience: patience,
   };
   let ui = ui_fonts();
   return Run { app: control.new(dev, ui, book_fonts(ui), 2.0, bytes), log: log, frame: f, window: window, saved: kept, sent: sent, dark: dark, tree: tree };
@@ -693,7 +696,7 @@ function test_aloud_ends(): test.TestOutcome {
 // after a change of the configuration.
 function test_night(): test.TestOutcome {
   let night = paint.night();
-  let r = on(made_in(sample.book(), "", true), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let r = on(made_in(sample.book(), "", true, -1), android.WindowCreated(android.Window { ptr: 1 as usize }));
   let dark = colored(r, night.paper, 0, H);
   let light = colored(r, night.ink, 0, H);
   r.dark.set(false);
@@ -787,6 +790,79 @@ function test_pdf_turns(): test.TestOutcome {
     test.assert_eq(asked, 1),
     test.assert_eq(swiped, "0:2/4 632x2844 0,1680"),
     test.assert_eq(where(r.app) + " " + corner(r.app), "0:3/4 632x474 0,0"),
+  ]);
+}
+
+// The count of the fills of the page with much work.
+const SLOW: i32 = 1500;
+
+// The app after each `Tick` that it asks for.
+function ticked(own r: Run): Run {
+  while (control.wait(r.app) >= 0) {
+    r = on(r, android.Tick);
+  }
+  return on(r, android.Vsync(0i64));
+}
+
+// The voice waits for the text of a page that a worker makes, and a
+// `Tick` starts it. An engine with no processes has the text at once.
+function test_pdf_aloud_waits(): test.TestOutcome {
+  let r = voice(on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize })), control.CanSpeak);
+  let parallel = control.wait(r.app) >= 0;
+  r = touched(touched(r, 360, 600), 216, 50);
+  let early = f"{says(r)} {control.aloud(r.app)} {control.wait(r.app)}";
+  // A message of the voice changes nothing while the voice waits.
+  if (parallel) {
+    r = voice(r, control.Spoke);
+  }
+  let still = f"{says(r)} {control.aloud(r.app)}";
+  r = ticked(r);
+  let first = f"{said(r)} {control.aloud(r.app)} {control.wait(r.app)}";
+  r = ticked(voice(r, control.Spoke));
+  let second = said(r) + " " + where(r.app);
+  r = ticked(voice(r, control.Spoke));
+  let end = f"{says(r)} {control.aloud(r.app)} {control.wait(r.app)}";
+  return done(r, [
+    test.assert_eq(early, if (parallel) { "0 0 30" } else { "1 0 -1" }),
+    test.assert_eq(still, if (parallel) { "0 0" } else { "1 0" }),
+    test.assert_eq(first, "The slow page. 0 -1"),
+    test.assert_eq(second, "The quick page. 0:1/2"),
+    test.assert_eq(end, "2 -1 -1"),
+  ]);
+}
+
+// A page with much work does not stop the app. The app shows the page
+// with no picture and asks for a `Tick`. When the worker gives the
+// picture, the app asks for a frame. An engine with no processes paints
+// the page at its request.
+function test_pdf_slow(): test.TestOutcome {
+  let r = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  let white = draw.rgb(255, 255, 255);
+  let gray = draw.rgb(128, 128, 128);
+  let early = f"{where(r.app)} {control.wait(r.app)} {r.frame.pixel(360, 600) == white}";
+  let frames = count(r.log, "frame");
+  while (control.wait(r.app) >= 0) {
+    r = on(r, android.Tick);
+  }
+  let asked = count(r.log, "frame") - frames;
+  r = on(on(r, android.Tick), android.Vsync(0i64));
+  let late = f"{corner(r.app)} {count(r.log, "frame") - frames} {r.frame.pixel(360, 600) == gray}";
+  // A turn to the next page while the worker paints stops that worker.
+  let again = on(made_in(fixture.slow(SLOW), "", false, 0), android.WindowCreated(android.Window { ptr: 1 as usize }));
+  again = tap(again, 650, 600);
+  while (control.wait(again.app) >= 0) {
+    again = on(again, android.Tick);
+  }
+  again = on(again, android.Vsync(0i64));
+  let turned = f"{where(again.app)} {again.frame.pixel(360, 600) == draw.rgb(0, 255, 0)}";
+  let app = again.app;
+  control.closed(app);
+  draw.release(again.frame);
+  let parallel = control.wait(made_in(fixture.slow(1), "", false, 0).app) < 0 && asked > 0;
+  return done(r, [
+    test.assert_eq(early, if (parallel) { "0:0/2 30 true" } else { "0:0/2 -1 false" }),
+    test.assert_eq(late, if (parallel) { "632x948 0,0 1 true" } else { "632x948 0,0 0 true" }),
+    test.assert_eq(turned, "0:1/2 true"),
   ]);
 }
 
@@ -899,6 +975,8 @@ function main(): i32 {
   r = r.it("the end of the book and a new book", test_aloud_ends);
   r = r.it("the first page of a PDF file", test_pdf);
   r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
+  r = r.it("a page of a PDF file with much work", test_pdf_slow);
+  r = r.it("a voice waits for the text of a PDF file", test_pdf_aloud_waits);
   r = r.it("the outline of a PDF file", test_pdf_contents);
   r = r.it("a page of a PDF file that is wider than the column", test_pdf_zoom);
   r = r.it("the saved page of a PDF file", test_pdf_saved);
