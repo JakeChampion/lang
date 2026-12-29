@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
 func TestSelfHostCapsRules(t *testing.T) {
@@ -367,6 +369,24 @@ func TestSelfHostCapsModuleBelowPackageRoot(t *testing.T) {
 					t.Errorf("refused without naming helper's fs reach:\n%s", out)
 				}
 			})
+		}
+	}
+}
+
+// A package needs no grant for a branch of a different target, and it needs
+// the grant when a build is for that target.
+func TestSelfHostCapsReadTheTarget(t *testing.T) {
+	proj := t.TempDir()
+	entry := writeCapsProject(t, proj, "helper = { path = \"../helper\", capabilities = [] }",
+		"pub function save(s: string): i32 {\n  if (target_os() == \"wasi\") {\n    write_file(\"/tmp/fern-caps-e2e.txt\", s);\n  }\n  return 0;\n}\n")
+	for _, tc := range []struct {
+		target string
+		code   int
+	}{{"x86-64-linux", 0}, {"wasm32-wasi", 1}} {
+		out, _ := exec.Command(e2eharness.SelfHostCLI(t), "-target", tc.target, "-check", entry, e2eharness.SelfHostStdlibRoot(t)).CombinedOutput()
+		refused := strings.Contains(string(out), "error[E070]")
+		if refused != (tc.code == 1) {
+			t.Errorf("-target %s: refused = %v\n%s", tc.target, refused, out)
 		}
 	}
 }

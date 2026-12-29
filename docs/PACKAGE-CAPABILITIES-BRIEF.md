@@ -82,7 +82,8 @@ Rules:
   builtin (directly or through a transitive callee in the same or a
   deeper package) without the grant is an error carrying the chain:
   `json_fast → helper.fetch_cached → tcp_connect_with: package
-  'json_fast' has no 'net' capability`.
+  'json_fast' has no 'net' capability`. The walk reads the program as the
+  target builds it, so a branch for a different target needs no grant.
 - **Closures and `dyn` values** count at their *definition* package,
   not their call site — a callback the root hands to a dependency
   doesn't need the dependency to hold the callback's capabilities.

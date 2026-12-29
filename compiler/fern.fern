@@ -3332,14 +3332,19 @@ function write_output(out_path: string, text: string, image: u8[], t: string, em
   return write_image_exec(out_path, image);
 }
 
+// `mod` as `target` builds it: with the names of the target, and with no
+// branch for a different target.
+function on_target(mod: parser.Module, target: string): parser.Module {
+  let desc = platforms.for_target(target);
+  return constfold.prune_literal_branches(constfold.fold_target_name(mod, desc.environment, desc.isa));
+}
+
 pub function capability_diags(merged: parser.Module, target: string): util.Diag[] {
   let out = util.append_diags(util.append_diags(util.append_diags(platforms.provider_diags(merged), norc.interrupt_target_diags(merged, target)), norc.early_target_diags(merged, target)), norc.secondary_target_diags(merged, target));
   if (out.len() > 0 || platforms.enforce(merged, target).len() == 0) {
     return out;
   }
-  let desc = platforms.for_target(target);
-  let built = constfold.prune_literal_branches(constfold.fold_target_name(merged, desc.environment, desc.isa));
-  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(built)), target) {
+  for v in platforms.enforce(treeshake.treeshake(checker.annotate_module(on_target(merged, target))), target) {
     out = out.append(platforms.violation_diag(v));
   }
   return out;
@@ -4681,7 +4686,7 @@ function check_bundle(b: Bundle, entry_path: string, target: string, target_give
   if (target_given) {
     bounds = errors_of(capability_diags(merged, target));
   }
-  bounds = util.append_all(bounds, package_findings(merged, b.pkgs));
+  bounds = util.append_all(bounds, package_findings(merged, b.pkgs, target));
   bounds = util.append_all(bounds, errors_of(annotated_diags(merged)));
   let fs = util.append_all(errors_of(mt.diags), bounds);
   if (mt.all_well_typed) {
@@ -4731,14 +4736,14 @@ function file_readable(path: string): boolean {
   }
 }
 
-function interp_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
-  return interp_findings_with_file(merged, pkgs, "");
+function interp_findings(merged: parser.Module, pkgs: caps.Pkg[], target: string): Finding[] {
+  return interp_findings_with_file(merged, pkgs, target, "");
 }
 
-function interp_findings_with_file(merged: parser.Module, pkgs: caps.Pkg[], entry_file: string): Finding[] {
+function interp_findings_with_file(merged: parser.Module, pkgs: caps.Pkg[], target: string, entry_file: string): Finding[] {
   let fs = errors_of(checker.build_gate_diags_with_file(merged, entry_file));
   if (!has_error(fs)) {
-    fs = with_findings(fs, package_findings(merged, pkgs));
+    fs = with_findings(fs, package_findings(merged, pkgs, target));
   }
   if (!has_error(fs)) {
     fs = with_findings(fs, errors_of(annotated_diags(merged)));
@@ -4906,7 +4911,7 @@ function run_doctest(path: string, tc: literate.Doctest, root: string, target: s
   let ld = load_checked(srcs, root, target, embed_dir);
   let fs = ld.refused;
   if (!has_error(fs)) {
-    fs = with_findings(fs, interp_findings(ld.b.merged, ld.b.pkgs));
+    fs = with_findings(fs, interp_findings(ld.b.merged, ld.b.pkgs, target));
   }
   if (has_error(fs)) {
     let text = "";
@@ -5888,12 +5893,12 @@ function root_pkg(man: fern_toml.Manifest, dir: string): caps.Pkg {
   return caps.Pkg { module: "", dir: dir, name: name, root: true, governed: false, grants: no_grants };
 }
 
-function package_findings(merged: parser.Module, pkgs: caps.Pkg[]): Finding[] {
+function package_findings(merged: parser.Module, pkgs: caps.Pkg[], target: string): Finding[] {
   let out: Finding[] = [];
   if (!caps.enforceable(merged, pkgs)) {
     return out;
   }
-  let vs = caps.enforce(caps.analyze(checker.annotate_module(merged), pkgs), pkgs);
+  let vs = caps.enforce(caps.analyze(checker.annotate_module(on_target(merged, target)), pkgs), pkgs);
   for v in vs {
     if (!v.governed) {
       out = out.append(Finding { diag: util.Diag { ...violation_diag(merged, v), code: "W002" }, warning: true, path: "" });
@@ -8283,7 +8288,7 @@ function interpret_bundle(st: DiagStyle, b: Bundle, entry_path: string, target: 
   if (eprint_findings(st, errors_of(flatten.handler_serve_diags(b.entry, target)), entry_path, b.files, b.maps)) {
     return 1;
   }
-  if (eprint_findings(st, interp_findings_with_file(merged, b.pkgs, util.path_base(entry_display(entry_path))), entry_path, b.files, b.maps)) {
+  if (eprint_findings(st, interp_findings_with_file(merged, b.pkgs, target, util.path_base(entry_display(entry_path))), entry_path, b.files, b.maps)) {
     return 1;
   }
   let argv: string[] = [entry_path];
@@ -9014,7 +9019,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   let pkgs = b.pkgs;
 
   if (mode_caps) {
-    write(caps.format_rows(caps.analyze(checker.annotate_module(merged), pkgs)));
+    write(caps.format_rows(caps.analyze(checker.annotate_module(on_target(merged, target)), pkgs)));
     return 0;
   }
 
@@ -9042,7 +9047,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
     return 1;
   }
 
-  let pkg_findings = package_findings(merged, pkgs);
+  let pkg_findings = package_findings(merged, pkgs, target);
   let (bound, jni, bind_bad) = native_bindings(merged, target, shared, apk_opts.jni_java);
   if (bind_bad.len() > 0) {
     eprint("fern: " + bind_bad);
@@ -9066,8 +9071,7 @@ function run_gated(av: string[], embedded_root: string, fetcher: Fetcher, gate: 
   }
 
   let desc = platforms.for_target(target);
-  merged = constfold.fold_target_name(merged, desc.environment, desc.isa);
-  merged = constfold.prune_literal_branches(merged);
+  merged = on_target(merged, target);
 
   let (exported_module, shared_roots, export_bad) = shared_exports(merged, shared || is_freestanding(target), export_list, jni);
   if (export_bad.len() > 0) {
