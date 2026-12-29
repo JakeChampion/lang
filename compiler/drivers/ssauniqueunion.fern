@@ -25,7 +25,7 @@ function check(row: ssaprepare.Emitted, expected: boolean): void {
 
 function schema(row: ssaprepare.Emitted, e: semrecords.Enum, expected: boolean): void {
   let m = selected.metadata(row);
-  check(metadata(row, physicalbody.Metadata { ...m, enums: [e] }), expected);
+  check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([e]) }), expected);
 }
 
 function variants(row: ssaprepare.Emitted, e: semrecords.Enum): void {
@@ -52,9 +52,9 @@ function variants(row: ssaprepare.Emitted, e: semrecords.Enum): void {
 
 function producers(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   let m = selected.metadata(row);
-  let empty = physicalbody.Metadata { ...m, enums: [] };
+  let empty = physicalbody.Metadata { ...m, enums: semrecords.enums_of([]) };
   check(metadata(row, empty), false);
-  check(metadata(row, physicalbody.Metadata { ...m, enums: [e, e] }), false);
+  check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([e, e]) }), false);
   let s = physicalbody.Selected { producers: [empty, m], origin: physicalbody.Origin { producer: 0, symbol: row.body.selected.origin.symbol, helper: None } };
   check(ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } }, false);
   let correct = physicalbody.Selected { ...s, origin: physicalbody.Origin { ...s.origin, producer: 1 } };
@@ -99,7 +99,7 @@ function member_records(row: ssaprepare.Emitted, e: semrecords.Enum): void {
   for t in [typeinfo.t_descriptor("Reader"), typeinfo.env_type("first", [], false)] {
     let record = semrecords.Record { flat: false, ty: t, fields: v.fields, views: false, nests_func: false, declared: [], secret: false, checked: false };
     let bad = semrecords.Enum { ...e, variants: [semrecords.Variant { ...v, name: ssasem.type_key(t) }] };
-    check(metadata(row, physicalbody.Metadata { ...m, enums: [bad], records: semrecords.records_of([record]) }), false);
+    check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([bad]), records: semrecords.records_of([record]) }), false);
   }
 }
 
@@ -107,7 +107,7 @@ pub function run(row: ssaprepare.Emitted): void {
   let cs = selected.contracts(row);
   if let typeinfo.TypeUnion(_) = cs[0].params[0] {
     let count = 0;
-    for e in selected.metadata(row).enums {
+    for e in selected.metadata(row).enums.list {
       if (semtypes.equal(e.ty, cs[0].params[0])) {
         count += 1;
         variants(row, e);

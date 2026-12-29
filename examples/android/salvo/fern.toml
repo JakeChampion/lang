@@ -1,0 +1,11 @@
+# The settings of `fern -apk` for Fern Salvo.
+[package]
+name = "salvo"
+lib = "app.fern"
+
+[android]
+package = "dev.fern.salvo"
+label = "Fern Salvo"
+icon = "icon.png"
+category = "game"
+min_sdk = 26

@@ -62,6 +62,11 @@ to it.
 come down in waves. The foes leave drops for the gun of the ship, shields
 and bombs, and each 5th wave has a boss.
 
+[Fern Salvo](salvo/README.md) is a game in landscape, with the pixels and
+the colors of a 16-bit console. A ship flies to the right through three
+stages. It charges a beam, and it has a pod that it sends away and calls
+back. A boss is at the end of each stage. Its music is Fern code also.
+
 [Fern GB](gb/README.md) is an emulator of the Game Boy, Game Boy Color
 and Game Boy Advance consoles. The processor, the display and the sound
 of each machine are Fern code. It runs a ROM file that the person

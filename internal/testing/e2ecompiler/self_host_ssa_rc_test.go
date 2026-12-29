@@ -99,7 +99,7 @@ function fixture(): ssasem.Func {
     let graph = ssa.SFunc { name: "produce", nparams: params.len(), nvals: types.len(), entry: 7,
         takes_env: false, blocks: [ssa.SBlock { id: 7, preds: [], insts: ops, term: ret(result) }] };
     if (blocks.len() > 0) { graph = ssa.SFunc { ...graph, blocks: blocks }; }
-    return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: row, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: graph, values: types, params: params, result: row, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
 }
 function main(): i32 {
     let f = fixture();
@@ -246,7 +246,7 @@ function binary_masks(op: string, t: typeinfo.Type, result: typeinfo.Type): stri
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
             ssa.semantic_binary(2, [0, 1], 0, ast.binary_code(op))], term: ret(2) }] };
     let f = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [t, t, result], params: [t, t], result: result,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let p = ssaunits.plan(f, [passing.Value, passing.Value], ssaunits.no_view());
     if (!p.ok) { return "plan:" + p.why; }
     return masks(legacy_lower(ssarc.lower(f, [passing.Value, passing.Value], p, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())));
@@ -256,14 +256,14 @@ function wide_binary(t: typeinfo.Type, result: typeinfo.Type, op: string): ssase
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
             ssa.semantic_binary(2, [0, 1], 0, ast.binary_code(op))], term: ret(2) }] };
     return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [t, t, result], params: [t, t], result: result,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
 }
 function cast_masks(from: typeinfo.Type, to: typeinfo.Type): string {
     let g = ssa.SFunc { name: "cast", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.cast(), result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let f = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [from, to], params: [from], result: to,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let p = ssaunits.plan(f, [passing.Value], ssaunits.no_view());
     if (!p.ok) { return "plan:" + p.why; }
     return masks(legacy_lower(ssarc.lower(f, [passing.Value], p, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())));
@@ -291,7 +291,7 @@ function main(): i32 {
     let wide: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.TypeI32(typeinfo.TypeI32 { width: 64, unsigned: false, is_char: false, polymorphic: false }), view: false });
     let g = ssa.SFunc { name: "unsupported", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
-    let typed = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [wide], params: [wide], result: wide, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let typed = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [wide], params: [wide], result: wide, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let plan = ssaunits.plan(typed, [passing.Borrow], ssaunits.no_view());
     if (!plan.ok) { eprint(plan.why); return 5; }
     if (!legacy_lower(ssarc.lower(typed, [passing.Borrow], plan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 6; }
@@ -303,7 +303,7 @@ function main(): i32 {
     let schema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result }], checked: false };
     let recordGraph = ssa.SFunc { name: "record", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
-    let genericFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, wideType], params: [f.result], result: wideType, records: semrecords.records_of([wideSchema]), enums: [], calls: ssasem.no_calls() };
+    let genericFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, wideType], params: [f.result], result: wideType, records: semrecords.records_of([wideSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let genericPlan = ssaunits.plan(genericFunc, [passing.Borrow], ssaunits.no_view());
     if (!genericPlan.ok) { eprint(genericPlan.why); return 7; }
     if (!legacy_lower(ssarc.lower(genericFunc, [passing.Borrow], genericPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 8; }
@@ -312,11 +312,11 @@ function main(): i32 {
     // own box released and nothing more.
     let wideField = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: recordType, fields: [semrecords.Field { name: "xs", ty: f.result },
         semrecords.Field { name: "ns", ty: wide }], checked: false };
-    let wideFieldFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [recordType], params: [recordType], result: recordType, records: semrecords.records_of([wideField]), enums: [], calls: ssasem.no_calls() };
+    let wideFieldFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [recordType], params: [recordType], result: recordType, records: semrecords.records_of([wideField]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideFieldPlan = ssaunits.plan(wideFieldFunc, [passing.Borrow], ssaunits.no_view());
     if (!wideFieldPlan.ok) { eprint(wideFieldPlan.why); return 9; }
     if (!legacy_lower(ssarc.lower(wideFieldFunc, [passing.Borrow], wideFieldPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 10; }
-    let recordFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, recordType], params: [f.result], result: recordType, records: semrecords.records_of([schema]), enums: [], calls: ssasem.no_calls() };
+    let recordFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: recordGraph, values: [f.result, recordType], params: [f.result], result: recordType, records: semrecords.records_of([schema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let recordPlan = ssaunits.plan(recordFunc, [passing.Borrow], ssaunits.no_view());
     if (!recordPlan.ok) { eprint(recordPlan.why); return 11; }
     if (!legacy_lower(ssarc.lower(recordFunc, [passing.Borrow], recordPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 12; }
@@ -328,16 +328,16 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let wideEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] },
         semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wideType }] }], layout: semrecords.OwnVariants, names: semrecords.no_names() };
-    let wideEnumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.records_of([wideSchema]), enums: [wideEnum], calls: ssasem.no_calls() };
+    let wideEnumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.records_of([wideSchema]), enums: semrecords.enums_of([wideEnum]), calls: ssasem.no_calls() };
     let wideEnumPlan = ssaunits.plan(wideEnumFunc, [passing.Borrow], ssaunits.no_view());
     if (!wideEnumPlan.ok) { eprint(wideEnumPlan.why); return 13; }
     if (!legacy_lower(ssarc.lower(wideEnumFunc, [passing.Borrow], wideEnumPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 14; }
     let walkableEnum = semrecords.Enum { ...wideEnum, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] },
         semrecords.Variant { name: "N", fields: [semrecords.Field { name: "__ev", ty: wide }] }] };
-    let walkableEnumFunc = ssasem.Func { ...wideEnumFunc, enums: [walkableEnum] };
+    let walkableEnumFunc = ssasem.Func { ...wideEnumFunc, enums: semrecords.enums_of([walkableEnum]) };
     if (!legacy_lower(ssarc.lower(walkableEnumFunc, [passing.Borrow], ssaunits.plan(walkableEnumFunc, [passing.Borrow], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 59; }
     let arrayEnum = semrecords.Enum { views: false, nests_func: false, ty: shapeType, variants: [semrecords.Variant { name: "W", fields: [semrecords.Field { name: "__ev", ty: f.result }] }], layout: semrecords.OwnVariants, names: semrecords.no_names() };
-    let enumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.no_records(), enums: [arrayEnum], calls: ssasem.no_calls() };
+    let enumFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: enumGraph, values: [f.result, shapeType], params: [f.result], result: shapeType, records: semrecords.no_records(), enums: semrecords.enums_of([arrayEnum]), calls: ssasem.no_calls() };
     let enumPlan = ssaunits.plan(enumFunc, [passing.Borrow], ssaunits.no_view());
     if (!enumPlan.ok) { eprint(enumPlan.why); return 15; }
     if (!legacy_lower(ssarc.lower(enumFunc, [passing.Borrow], enumPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ok) { return 16; }
@@ -349,7 +349,7 @@ function main(): i32 {
     let selfSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: selfType, fields: [semrecords.Field { name: "kid", ty: selfType }], checked: false };
     let selfGraph = ssa.SFunc { name: "cycle", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
-    let selfFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [selfType], params: [selfType], result: selfType, records: semrecords.records_of([selfSchema]), enums: [], calls: ssasem.no_calls() };
+    let selfFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [selfType], params: [selfType], result: selfType, records: semrecords.records_of([selfSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let selfPlan = ssaunits.plan(selfFunc, [passing.Borrow], ssaunits.no_view());
     if (!selfPlan.ok) { eprint(selfPlan.why); return 17; }
     let selfLowered = legacy_lower(ssarc.lower(selfFunc, [passing.Borrow], selfPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -380,7 +380,7 @@ function main(): i32 {
     // a body exists exactly when a call to it does.
     let flatType: typeinfo.Type = typeinfo.TypeStruct(typeinfo.TypeStruct { name: "Flat", args: [] });
     let flatSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: flatType, fields: [semrecords.Field { name: "n", ty: typeinfo.TypeI32(typeinfo.TypeI32 { width: 32, unsigned: false, is_char: false, polymorphic: false }) }], checked: false };
-    let flatFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [flatType], params: [flatType], result: flatType, records: semrecords.records_of([flatSchema]), enums: [], calls: ssasem.no_calls() };
+    let flatFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: selfGraph, values: [flatType], params: [flatType], result: flatType, records: semrecords.records_of([flatSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssarc.drop_helpers(flatFunc, ssasem.contracts_of([]), irtables.struct_tab_empty()).len() != 0) { return 24; }
     // Two functions that both name one type produce its helpers once: the
     // module's collection skips a symbol it already carries, and the merge
@@ -417,7 +417,7 @@ function main(): i32 {
     // is not a counted container this can read at all.
     let lenGraph = ssa.SFunc { name: "len", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(ssasem.length(), 1, [0], 0)], term: ret(1) }] };
-    let arrLen = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [f.result, i32ty], params: [f.result], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let arrLen = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [f.result, i32ty], params: [f.result], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let arrLenPlan = ssaunits.plan(arrLen, [passing.Borrow], ssaunits.no_view());
     if (!arrLenPlan.ok) { eprint(arrLenPlan.why); return 32; }
     let arrLenLowered = legacy_lower(ssarc.lower(arrLen, [passing.Borrow], arrLenPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -426,7 +426,7 @@ function main(): i32 {
     for o in arrLenLowered.ops { if (ir.render_op(o) == "arr_len") { sawArrLen = true; } }
     if (!sawArrLen) { return 34; }
     let strTy: typeinfo.Type = typeinfo.TypeString(typeinfo.TypeString { tag: 0 });
-    let strLen = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [strTy, i32ty], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let strLen = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [strTy, i32ty], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let strLenPlan = ssaunits.plan(strLen, [passing.Borrow], ssaunits.no_view());
     if (!strLenPlan.ok) { eprint(strLenPlan.why); return 35; }
     let strLenLowered = legacy_lower(ssarc.lower(strLen, [passing.Borrow], strLenPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -434,9 +434,9 @@ function main(): i32 {
     let sawStrLen: boolean = false;
     for o in strLenLowered.ops { if (ir.render_op(o) == "str_len") { sawStrLen = true; } }
     if (!sawStrLen) { return 37; }
-    let badRecv = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [boxOnly, i32ty], params: [boxOnly], result: i32ty, records: semrecords.records_of([boxOnlySchema]), enums: [], calls: ssasem.no_calls() };
+    let badRecv = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [boxOnly, i32ty], params: [boxOnly], result: i32ty, records: semrecords.records_of([boxOnlySchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(badRecv, [passing.Borrow], ssaunits.no_view()).why != "length container type") { return 38; }
-    let badResult = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [f.result, f.result], params: [f.result], result: f.result, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let badResult = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenGraph, values: [f.result, f.result], params: [f.result], result: f.result, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(badResult, [passing.Borrow], ssaunits.no_view()).why != "length result type") { return 39; }
     // An append takes the receiver's unit and hands one back. The runtime's push
     // gives the unit back only when the receiver's box is the only one its count
@@ -447,7 +447,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.append(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let appendFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: appendGraph, values: [f.result, i32ty, f.result],
-        params: [f.result, i32ty], result: f.result, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        params: [f.result, i32ty], result: f.result, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let appendPlan = ssaunits.plan(appendFunc, [passing.Counted, passing.Value], ssaunits.no_view());
     if (!appendPlan.ok) { eprint(appendPlan.why); return 40; }
     let appendLowered = legacy_lower(ssarc.lower(appendFunc, [passing.Counted, passing.Value], appendPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -503,7 +503,7 @@ function main(): i32 {
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
             inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
     let growFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: growGraph, values: [growType, i32ty, f.result, f.result, i32ty, growType],
-        params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: [], calls: ssasem.no_calls() };
+        params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let growPlan = ssaunits.plan(growFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!growPlan.ok) { eprint(growPlan.why); return 140; }
     if (growPlan.grows[3] != 0 || growPlan.grow_fields[3] != 0) { return 141; }
@@ -606,7 +606,7 @@ function main(): i32 {
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: 2, args: [0, 1], imm: 0, str: "grow", counted: false },
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 3, args: [0], imm: 1, str: "n", counted: false }], term: ret(3) }] };
     let callFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: callGraph, values: [growType, i32ty, growType, i32ty],
-        params: [growType, i32ty], result: i32ty, records: semrecords.records_of([growSchema]), enums: [],
+        params: [growType, i32ty], result: i32ty, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(),
         calls: ssasem.calls_of([ssasem.Contract { name: "grow", params: [growType, i32ty], modes: [passing.Borrow, passing.Value], result: growType }]) };
     let callPlan = ssaunits.plan(callFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!callPlan.ok) { eprint(callPlan.why); return 151; }
@@ -634,7 +634,7 @@ function main(): i32 {
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.record_get(), result: 4, args: [0], imm: 1, str: "n", counted: false },
             inst(ssasem.record_new(), 5, [3, 4], 0)], term: ret(5) }] };
     let viaFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: viaGraph, values: [growType, i32ty, f.result, f.result, i32ty, growType],
-        params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: [],
+        params: [growType, i32ty], result: growType, records: semrecords.records_of([growSchema]), enums: semrecords.no_enums(),
         calls: ssasem.calls_of([ssasem.Contract { name: "push", params: [f.result, i32ty], modes: [passing.Borrow, passing.Value], result: f.result }]) };
     let viaPlan = ssaunits.plan(viaFunc, [passing.Borrow, passing.Value], ssaunits.no_view());
     if (!viaPlan.ok) { eprint(viaPlan.why); return 155; }
@@ -668,7 +668,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.with(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
     let withFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: withGraph, values: [f.result, i32ty, i32ty, f.result],
-        params: [f.result, i32ty, i32ty], result: f.result, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        params: [f.result, i32ty, i32ty], result: f.result, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let withPlan = ssaunits.plan(withFunc, [passing.Counted, passing.Value, passing.Value], ssaunits.no_view());
     if (!withPlan.ok) { eprint(withPlan.why); return 121; }
     let withLowered = legacy_lower(ssarc.lower(withFunc, [passing.Counted, passing.Value, passing.Value], withPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -711,7 +711,7 @@ function main(): i32 {
     let badElem = ssasem.Func { ...appendFunc, values: [f.result, strTy, f.result], params: [f.result, strTy] };
     if (ssaunits.plan(badElem, [passing.Counted, passing.Borrow], ssaunits.no_view()).why != "append element type") { return 44; }
     let badRecvAppend = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: appendGraph, values: [strTy, i32ty, strTy],
-        params: [strTy, i32ty], result: strTy, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        params: [strTy, i32ty], result: strTy, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(badRecvAppend, [passing.Counted, passing.Value], ssaunits.no_view()).why != "append container type") { return 45; }
     // A slice is a VIEW: it owns its box and borrows the source's bytes, so it
     // is released by the view helper rather than the ordinary string free —
@@ -727,7 +727,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.slice(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(1) }] };
     let sliceFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: sliceGraph, values: [strTy, i32ty, i32ty, viewTy],
-        params: [strTy, i32ty, i32ty], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        params: [strTy, i32ty, i32ty], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let ownedSlice = ssasem.Func { ...sliceFunc, values: [strTy, i32ty, i32ty, strTy] };
     if (ssaunits.plan(ownedSlice, [passing.Borrow, passing.Value, passing.Value], ssaunits.no_view()).why != "slice container type") { return 103; }
     let slicePlan = ssaunits.plan(sliceFunc, [passing.Borrow, passing.Value, passing.Value], ssaunits.no_view());
@@ -751,7 +751,7 @@ function main(): i32 {
     let plainGraph = ssa.SFunc { name: "plain", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)], term: ret(0) }] };
     let plainFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: plainGraph, values: [strTy], params: [strTy], result: strTy,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let plainPlan = ssaunits.plan(plainFunc, [passing.Counted], ssaunits.no_view());
     if (!plainPlan.ok) { eprint(plainPlan.why); return 51; }
     for o in legacy_lower(ssarc.lower(plainFunc, [passing.Counted], plainPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches())).ops {
@@ -771,7 +771,7 @@ function main(): i32 {
     let wideRecSchema = semrecords.Record { flat: false, declared: [], secret: false, views: false, nests_func: false, ty: wideRec, fields: [semrecords.Field { name: "d", ty: f64ty },
         semrecords.Field { name: "s", ty: strTy }], checked: false };
     let wideFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropGraph, values: [wideRec, i32ty], params: [wideRec], result: i32ty,
-        records: semrecords.records_of([wideRecSchema]), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.records_of([wideRecSchema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let widePlan = ssaunits.plan(wideFunc, [passing.Counted], ssaunits.no_view());
     if (!widePlan.ok) { eprint(widePlan.why); return 54; }
     let wideLowered = legacy_lower(ssarc.lower(wideFunc, [passing.Counted], widePlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -792,7 +792,7 @@ function main(): i32 {
     // boundary withholds (declaration index -1). The narrower float occupies the
     // same slot, rounded to single precision where it is made.
     let wideVal = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropGraph, values: [f64ty, i32ty], params: [f64ty], result: i32ty,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideValPlan = ssaunits.plan(wideVal, [passing.Value], ssaunits.no_view());
     if (!wideValPlan.ok) { eprint(wideValPlan.why); return 58; }
     let wideValLowered = legacy_lower(ssarc.lower(wideVal, [passing.Value], wideValPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -805,7 +805,7 @@ function main(): i32 {
     if (narrowValLowered.f64_slots.len() != 1 || narrowValLowered.f64_slots[0] != 0) { return 111; }
     let floatElem = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nvals: 2, blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             inst(ssasem.array_new(), 1, [0], 0)], term: ret(1) }] },
-        values: [f64ty, typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false })], params: [f64ty], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false }), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        values: [f64ty, typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false })], params: [f64ty], result: typeinfo.TypeArray(typeinfo.TypeArray { elem: f64ty, view: false }), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     // An ARRAY element of that width does lower: every element op carries its
     // own slot width, so the construction stores eight bytes and wasm reads
     // back the float form. The i64 shares the stride and takes the integer
@@ -816,7 +816,7 @@ function main(): i32 {
     // A float constant carries its text, as a wide integer does.
     let floatK = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nparams: 0, nvals: 1,
             blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 0)], term: ret(0) }] },
-        values: [f64ty], params: [], result: f64ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        values: [f64ty], params: [], result: f64ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(floatK, [], ssaunits.no_view()).why != "float constant needs its literal text") { return 113; }
     // A string index reads its receiver and hands back a scalar. The source
     // DIES at the read here and the result is returned past it, which a
@@ -828,7 +828,7 @@ function main(): i32 {
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.str_index(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let u8ty: typeinfo.Type = typeinfo.TypeI32(typeinfo.TypeI32 { width: 8, unsigned: true, is_char: false, polymorphic: false });
     let idxFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: idxGraph, values: [strTy, i32ty, u8ty],
-        params: [strTy, i32ty], result: u8ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        params: [strTy, i32ty], result: u8ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let idxPlan = ssaunits.plan(idxFunc, [passing.Counted, passing.Value], ssaunits.no_view());
     if (!idxPlan.ok) { eprint(idxPlan.why); return 61; }
     let idxLowered = legacy_lower(ssarc.lower(idxFunc, [passing.Counted, passing.Value], idxPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -855,7 +855,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: 10, result: 1, args: [0], imm: 0, str: "-", counted: false }], term: ret(1) }] };
     let negFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: negGraph, values: [i32ty, i32ty], params: [i32ty], result: i32ty,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (masks(legacy_lower(ssarc.lower(negFunc, [passing.Value], ssaunits.plan(negFunc, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()))) != "i32") { return 70; }
     // The byte is the type the checker gives a string index, so it is not
     // negotiable either: an i32 result is a contract error, not a free widening.
@@ -888,7 +888,7 @@ function main(): i32 {
     let kGraph = ssa.SFunc { name: "k", nparams: 0, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 255)], term: ret(0) }] };
     let kFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: kGraph, values: [u8ty], params: [], result: u8ty,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (!ssaunits.plan(kFunc, [], ssaunits.no_view()).ok) { eprint(ssaunits.plan(kFunc, [], ssaunits.no_view()).why); return 83; }
     let kOver = ssasem.Func { ...kFunc, graph: ssa.SFunc { ...kGraph,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 256)], term: ret(0) }] } };
@@ -916,13 +916,13 @@ function main(): i32 {
     // it is one box like any other.
     let wideArr: typeinfo.Type = typeinfo.TypeArray(typeinfo.TypeArray { elem: i64ty, view: false });
     let wideArrFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [wideArr], params: [wideArr], result: wideArr,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideArrLowered = legacy_lower(ssarc.lower(wideArrFunc, [passing.Borrow], ssaunits.plan(wideArrFunc, [passing.Borrow], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideArrLowered.ok) { eprint(wideArrLowered.why); return 95; }
     if (wideArrLowered.arr_slots.len() != 1 || wideArrLowered.arr_slots[0] != 0) { return 134; }
     let wideElem = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: ssa.SFunc { ...dropGraph, nvals: 2, blocks: [ssa.SBlock { id: 7, preds: [],
             insts: [inst(6, 0, [], 0), inst(ssasem.array_new(), 1, [0], 0)], term: ret(1) }] },
-        values: [i64ty, wideArr], params: [i64ty], result: wideArr, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        values: [i64ty, wideArr], params: [i64ty], result: wideArr, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideElemLowered = legacy_lower(ssarc.lower(wideElem, [passing.Value], ssaunits.plan(wideElem, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideElemLowered.ok) { eprint(wideElemLowered.why); return 135; }
     if (!made_wide(wideElemLowered, true)) { return 136; }
@@ -934,7 +934,7 @@ function main(): i32 {
             inst(ssasem.tuple_new(), 1, [0, 0], 0)], term: ret(1) }] };
     let wideTup: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [i64ty, i64ty] });
     let buildFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: buildGraph, values: [i64ty, wideTup], params: [i64ty], result: wideTup,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wideTupLowered = legacy_lower(ssarc.lower(buildFunc, [passing.Value], ssaunits.plan(buildFunc, [passing.Value], ssaunits.no_view()), irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
     if (!wideTupLowered.ok) { eprint(wideTupLowered.why); return 96; }
     let sawWideTuple: boolean = false;
@@ -946,7 +946,7 @@ function main(): i32 {
     // with the declared element type.
     let narrowTup: typeinfo.Type = typeinfo.TypeTuple(typeinfo.TypeTuple { elements: [i32ty, i32ty] });
     let sneakFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: buildGraph, values: [i64ty, narrowTup], params: [i64ty], result: narrowTup,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(sneakFunc, [passing.Value], ssaunits.no_view()).ok) { return 97; }
     // A record's field width comes from its declaration, which construction
     // must resolve even though the drop walk never reads scalar fields.
@@ -956,7 +956,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             inst(ssasem.record_new(), 1, [0], 0)], term: ret(1) }] };
     let wide64Func = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wide64Graph, values: [i64ty, wide64Ty], params: [i64ty], result: wide64Ty,
-        records: semrecords.records_of([wide64Schema]), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.records_of([wide64Schema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let wide64Plan = ssaunits.plan(wide64Func, [passing.Value], ssaunits.no_view());
     if (!wide64Plan.ok) { eprint(wide64Plan.why); return 101; }
     // A wide field stores at the width its declaration names, which the
@@ -979,7 +979,7 @@ function main(): i32 {
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.variant_new(), result: 1, args: [0], imm: 0, str: "W", counted: false }], term: ret(1) }] };
     let spanFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: spanGraph, values: [i64ty, spanTy], params: [i64ty], result: spanTy,
-        records: semrecords.no_records(), enums: [spanEnum], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.enums_of([spanEnum]), calls: ssasem.no_calls() };
     let spanPlan = ssaunits.plan(spanFunc, [passing.Value], ssaunits.no_view());
     if (!spanPlan.ok) { eprint(spanPlan.why); return 117; }
     if (!refused(ssarc.lower(spanFunc, [passing.Value], spanPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()), "unsupported physical RC construction without declaration")) { return 118; }
@@ -993,13 +993,13 @@ function main(): i32 {
     let wideK = ssa.SFunc { name: "wk", nparams: 0, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [ssa.SInst { op: 0, ir_kind: 0, kind_tag: 1, result: 0, args: [], imm: 0, str: "4294967296", counted: false }], term: ret(0) }] };
     let wideKFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wideK, values: [i64ty], params: [], result: i64ty,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (!ssaunits.plan(wideKFunc, [], ssaunits.no_view()).ok) { eprint(ssaunits.plan(wideKFunc, [], ssaunits.no_view()).why); return 98; }
     let noText = ssasem.Func { ...wideKFunc, graph: ssa.SFunc { ...wideK,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(1, 0, [], 0)], term: ret(0) }] } };
     if (ssaunits.plan(noText, [], ssaunits.no_view()).why != "constant needs its literal text") { return 99; }
     let narrowText = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: wideK, values: [i32ty], params: [], result: i32ty,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     if (ssaunits.plan(narrowText, [], ssaunits.no_view()).why != "narrow constant carries text") { return 100; }
     // A u32 occupies the i32's slot but reaches past the immediate's sign bit, so
     // it takes the text form at every value rather than at some of them.
@@ -1014,7 +1014,7 @@ function main(): i32 {
     // supplies by retaining it.
     let mapTy: typeinfo.Type = typeinfo.TypeMap(typeinfo.TypeMap { key: strTy, value: i32ty });
     let mapFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [mapTy], params: [mapTy], result: mapTy,
-        records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+        records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let mapPlan = ssaunits.plan(mapFunc, [passing.Borrow], ssaunits.no_view());
     if (!mapPlan.ok) { eprint(mapPlan.why); return 137; }
     let mapLowered = legacy_lower(ssarc.lower(mapFunc, [passing.Borrow], mapPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1064,7 +1064,7 @@ function main(): i32 {
     if (!ssaunits.plan(intMapFunc, [passing.Counted], ssaunits.no_view()).ok) { eprint(ssaunits.plan(intMapFunc, [passing.Counted], ssaunits.no_view()).why); return 143; }
     let dropMapGraph = ssa.SFunc { name: "drop_map", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(1, 1, [], 7)], term: ret(1) }] };
-    let dropIntMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let dropIntMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: dropMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let dropIntPlan = ssaunits.plan(dropIntMap, [passing.Counted], ssaunits.no_view());
     if (!dropIntPlan.ok) { eprint(dropIntPlan.why); return 169; }
     let dropIntLowered = legacy_lower(ssarc.lower(dropIntMap, [passing.Counted], dropIntPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1105,7 +1105,7 @@ function main(): i32 {
     let arrInsertGraph = ssa.SFunc { name: "arr_insert", nparams: 3, nvals: 4, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_insert(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
-    let arrInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: arrInsertGraph, values: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false }), arrMapTy], params: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false })], result: arrMapTy, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let arrInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: arrInsertGraph, values: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false }), arrMapTy], params: [arrMapTy, strTy, typeinfo.TypeArray(typeinfo.TypeArray { elem: i32ty, view: false })], result: arrMapTy, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let arrInsertPlan = ssaunits.plan(arrInsert, [passing.Counted, passing.Counted, passing.Counted], ssaunits.no_view());
     if (!arrInsertPlan.ok) { eprint(arrInsertPlan.why); return 190; }
     let arrInsertLowered = legacy_lower(ssarc.lower(arrInsert, [passing.Counted, passing.Counted, passing.Counted], arrInsertPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1123,7 +1123,7 @@ function main(): i32 {
     let intInsertGraph = ssa.SFunc { name: "int_insert", nparams: 3, nvals: 4, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0), inst(6, 1, [], 1), inst(6, 2, [], 2),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_insert(), result: 3, args: [0, 1, 2], imm: 0, str: "", counted: false }], term: ret(3) }] };
-    let intInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: intInsertGraph, values: [intMapTy, i32ty, i32ty, intMapTy], params: [intMapTy, i32ty, i32ty], result: intMapTy, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let intInsert = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: intInsertGraph, values: [intMapTy, i32ty, i32ty, intMapTy], params: [intMapTy, i32ty, i32ty], result: intMapTy, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let intInsertPlan = ssaunits.plan(intInsert, [passing.Counted, passing.Value, passing.Value], ssaunits.no_view());
     if (!intInsertPlan.ok) { eprint(intInsertPlan.why); return 174; }
     let intInsertLowered = legacy_lower(ssarc.lower(intInsert, [passing.Counted, passing.Value, passing.Value], intInsertPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1144,7 +1144,7 @@ function main(): i32 {
     let lenMapGraph = ssa.SFunc { name: "map_len", nparams: 1, nvals: 2, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0),
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_len(), result: 1, args: [0], imm: 0, str: "", counted: false }], term: ret(1) }] };
-    let lenMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let lenMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: lenMapGraph, values: [intMapTy, i32ty], params: [intMapTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let lenMapPlan = ssaunits.plan(lenMap, [passing.Counted], ssaunits.no_view());
     if (!lenMapPlan.ok) { eprint(lenMapPlan.why); return 178; }
     let lenMapLowered = legacy_lower(ssarc.lower(lenMap, [passing.Counted], lenMapPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1163,7 +1163,7 @@ function main(): i32 {
     let endGraph = ssa.SFunc { name: "ends", nparams: 1, nvals: 1, entry: 7, takes_env: false,
         blocks: [ssa.SBlock { id: 7, preds: [], insts: [inst(6, 0, [], 0)],
             term: ssa.STerm { kind_tag: 4, value: 0, cond: 0, target: 0, t: 0, f: 0, targets: [] } }] };
-    let endFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: endGraph, values: [strTy], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: [], calls: ssasem.no_calls() };
+    let endFunc = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: endGraph, values: [strTy], params: [strTy], result: i32ty, records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
     let endPlan = ssaunits.plan(endFunc, [passing.Counted], ssaunits.no_view());
     if (!endPlan.ok) { eprint(endPlan.why); return 181; }
     let endLowered = legacy_lower(ssarc.lower(endFunc, [passing.Counted], endPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1184,7 +1184,7 @@ function main(): i32 {
             ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.map_get(), result: 2, args: [0, 1], imm: 0, str: "", counted: false }], term: ret(2) }] };
     let optEnum = semrecords.Enum { views: false, nests_func: false, ty: optI32Ty, variants: [semrecords.Variant { name: "Some", fields: [semrecords.Field { name: "__ev", ty: i32ty }] },
         semrecords.Variant { name: "None", fields: [] }], layout: semrecords.BuiltinSum, names: semrecords.no_names() };
-    let getMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: getGraph, values: [intMapTy, i32ty, optI32Ty], params: [intMapTy, i32ty], result: optI32Ty, records: semrecords.no_records(), enums: [optEnum], calls: ssasem.no_calls() };
+    let getMap = ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: getGraph, values: [intMapTy, i32ty, optI32Ty], params: [intMapTy, i32ty], result: optI32Ty, records: semrecords.no_records(), enums: semrecords.enums_of([optEnum]), calls: ssasem.no_calls() };
     let getPlan = ssaunits.plan(getMap, [passing.Counted, passing.Value], ssaunits.no_view());
     if (!getPlan.ok) { eprint(getPlan.why); return 184; }
     let getLowered = legacy_lower(ssarc.lower(getMap, [passing.Counted, passing.Value], getPlan, irtables.struct_tab_empty(), ssaunits.no_grows(), util.name_index([]), ssaunits.no_view(), suspend.none(), ssaunits.reuse_switches()));
@@ -1353,7 +1353,7 @@ function token_func(split: boolean): ssasem.Func {
             ssa.SBlock { id: 17, preds: [7], insts: [mk4, mk5], term: ret(5) }];
     }
     let g = ssa.SFunc { name: "tok", nparams: 1, nvals: 6, entry: 7, takes_env: false, blocks: blocks };
-    return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [i, t, i, i, t, t], params: [i], result: t, records: semrecords.records_of([schema]), enums: [], calls: ssasem.no_calls() };
+    return ssasem.Func { env_drops: ssasem.no_env_drops(), shape_slot: false, schema_checked: false, source_positions: sourcepos.no_source(),  envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: true, dbg_vals: [], dbg_names: [], dbg_pieces: [], graph: g, values: [i, t, i, i, t, t], params: [i], result: t, records: semrecords.records_of([schema]), enums: semrecords.no_enums(), calls: ssasem.no_calls() };
 }
 function token_refused(f: ssasem.Func, p: ssaunits.Plan, pairs: ssaunits.ReusePairs, why: string): boolean {
     let planted = ssaunits.Plan { ...p, reuse: ssaunits.Reuse { ...p.reuse, pairs: p.reuse.pairs.with(0, pairs) } };

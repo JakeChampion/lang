@@ -1,4 +1,5 @@
 import "./typeinfo";
+import "./util";
 import "std/string";
 
 pub function equal(a: typeinfo.Type, b: typeinfo.Type): boolean {
@@ -414,4 +415,128 @@ pub function needs_anchor(t: typeinfo.Type): boolean {
     return false;
   }
   return true;
+}
+
+// Equal types have equal hashes.
+function hash(t: typeinfo.Type, seed: i32): i32 {
+  match (t) {
+    typeinfo.TypeStruct(x) => {
+      return hash_all(x.args, __str_hash(x.name, seed));
+    },
+    typeinfo.TypeUnion(x) => {
+      return hash_all(x.args, __str_hash(x.name, seed + 1));
+    },
+    typeinfo.TypeEnv(x) => {
+      return hash_all(x.captures, __str_hash(x.body, seed + 2));
+    },
+    typeinfo.TypeArray(x) => {
+      return hash(x.elem, seed * 31 + 3);
+    },
+    typeinfo.TypeTuple(x) => {
+      return hash_all(x.elements, seed * 31 + 4);
+    },
+    typeinfo.TypeMap(x) => {
+      return hash(x.value, hash(x.key, seed * 31 + 5));
+    },
+    typeinfo.TypeFunc(x) => {
+      return hash(x.ret_type, hash_all(x.param_types, seed * 31 + 6));
+    },
+    typeinfo.TypeI32(x) => {
+      return seed * 31 + x.width + 7;
+    },
+    typeinfo.TypeString(x) => {
+      return seed * 31 + x.tag + 8;
+    },
+    typeinfo.TypeDyn(x) => {
+      return __str_hash(x.traits, seed);
+    },
+    typeinfo.TypeErased(x) => {
+      return __str_hash(x.name, seed);
+    },
+    typeinfo.TypeDescriptor(x) => {
+      return __str_hash(x.name, seed);
+    },
+    typeinfo.TypeHandle(x) => {
+      return __str_hash(x.resource, seed);
+    },
+    typeinfo.TypeConst(x) => {
+      return __str_hash(x.value, seed);
+    },
+    typeinfo.TypeFloat(x) => {
+      return seed * 31 + x.width + 9;
+    },
+    typeinfo.TypeLanes(x) => {
+      return seed * 31 + x.width + 10;
+    },
+    typeinfo.TypeBool(_) => {},
+    typeinfo.TypeVoid(_) => {},
+    typeinfo.TypeNever(_) => {},
+    typeinfo.TypeUnknown(_) => {},
+    typeinfo.TypeVar(_) => {},
+    typeinfo.TypeUnbound(_) => {},
+    typeinfo.TypePending(_) => {}
+  }
+  return seed * 31 + 11;
+}
+
+function hash_all(ts: typeinfo.Type[], seed: i32): i32 {
+  for t in ts {
+    seed = hash(t, seed);
+  }
+  return seed;
+}
+
+// A list of types with an index by their hashes. A short list has no index,
+// and `heads` is empty.
+pub struct TypeIndex { types: typeinfo.Type[], heads: i32[], next: i32[] }
+
+const TYPE_INDEX_FROM: i32 = 12;
+
+pub function no_types(): TypeIndex {
+  return TypeIndex { types: [], heads: [], next: [] };
+}
+
+pub function type_index(types: typeinfo.Type[]): TypeIndex {
+  if (types.len() < TYPE_INDEX_FROM) {
+    return TypeIndex { types: types, heads: [], next: [] };
+  }
+  let heads = util.minus_ones(util.bucket_count(types.len()));
+  let next = util.minus_ones(types.len());
+  for back in 0..types.len() {
+    let k = types.len() - 1 - back;
+    let b = hash(types[k], 0) & heads.len() - 1;
+    next = next.with(k, heads[b]);
+    heads = heads.with(b, k);
+  }
+  return TypeIndex { types: types, heads: heads, next: next };
+}
+
+// `ix` with `t`, which is not in it, at its end.
+pub function with_type(own ix: TypeIndex, t: typeinfo.Type): TypeIndex {
+  let k = ix.types.len();
+  if (k >= ix.heads.len()) {
+    return type_index(ix.types.append(t));
+  }
+  let b = hash(t, 0) & ix.heads.len() - 1;
+  return TypeIndex { types: ix.types.append(t), next: ix.next.append(ix.heads[b]), heads: ix.heads.with(b, k) };
+}
+
+pub function (ix: TypeIndex) find(t: typeinfo.Type): i32 {
+  if (ix.heads.len() == 0) {
+    for i in 0..ix.types.len() {
+      if (equal(ix.types[i], t)) {
+        return i;
+      }
+    }
+    return -1;
+  }
+  let i = ix.heads[hash(t, 0) & ix.heads.len() - 1];
+  while (i >= 0 && !equal(ix.types[i], t)) {
+    i = ix.next[i];
+  }
+  return i;
+}
+
+pub function (ix: TypeIndex) has(t: typeinfo.Type): boolean {
+  return ix.find(t) >= 0;
 }
