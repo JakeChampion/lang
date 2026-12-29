@@ -5861,7 +5861,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   let count = s.names.len();
   let scope = s.scope;
   s = terminate(s, ssa.t_br(header));
-  let at_header = written_at(s, count, loop_writes(fo.body, [index_name()]));
+  let at_header = written_at(s, count, loop_writes(fo.body, ast.append_for_names([index_name()], fo)));
   s = open_header(s, header, pred, at_header);
   let h = Header { at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
