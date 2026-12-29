@@ -1,0 +1,28 @@
+import "std/i32";
+import "std/option";
+
+enum Shape[T] {
+  Full(T),
+  Empty,
+}
+
+function (self: Shape[T]) size(): i32 {
+  return match (self) { Full(_) => 1, Empty => 0 };
+}
+
+function main(): i32 {
+  let k = args().len() * 0 + 4;
+  print(((x: i32): i32 => Some(x).unwrap_or(1))(5).to_string());
+  print(((x: i32): i32 => x + Some(x + k).unwrap_or(1))(5).to_string());
+  print(((x: i32): i32 => Shape.Full(x).size())(9).to_string());
+  print(((x: i32): i32 => match (Some(x)) { Some(y) => y, None => 1 })(7).to_string());
+  print(((x: string): string => Some(x).unwrap_or("none"))("ab" + "cd"));
+  print(((x: i32): i32 => x ^ Some(((y: i32): i32 => y ^ Some(3).unwrap_or(1))(1)).unwrap_or(1))(1).to_string());
+  print(((x: i32): Option[i32] => {
+    if (x > 2) {
+      return Some(x);
+    }
+    return None;
+  })(k).unwrap_or(0).to_string());
+  return 0;
+}
