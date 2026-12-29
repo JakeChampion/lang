@@ -11265,9 +11265,9 @@ const LANE_LIMIT_VALUES: i32 = 7;
 // A checked read or write of lanes loads the length and compares it two
 // times. In a loop that cannot change a length, the block before the loop
 // makes the limit of the index of an array one time, and each check is one
-// compare with the limit. The base must be defined before the loop. The limit
-// stays next to the innermost loop, because it holds a register in an outer
-// loop.
+// compare with the limit. The base must be defined before the loop, and it must
+// not be null there. The limit stays next to the innermost loop, because it
+// holds a register in an outer loop.
 pub function hoisted_lane_limits(f: SFunc): SFunc {
   if (f.blocks.len() < 3 || !f.blocks.any((b: SBlock): boolean => b.insts.any(lanes_checked))) {
     return f;
@@ -11277,6 +11277,7 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
   let def_pos = def_positions(f);
   let preds = position_preds(f, at);
   let inner = innermost_loops(latch);
+  let nulls = null_tests(f, inst_defs(f), at);
   let blocks = f.blocks;
   let nvals = f.nvals;
   for h in 0..latch.len() {
@@ -11299,7 +11300,7 @@ pub function hoisted_lane_limits(f: SFunc): SFunc {
       let insts: SInst[] = [];
       let changed = false;
       for ins in blocks[bi].insts {
-        if (!lanes_checked(ins) || !defined_before(f, def_pos, ins.args[0], h, last)) {
+        if (!lanes_checked(ins) || !defined_before(f, def_pos, ins.args[0], h, last) || !never_null_at(f, at, nulls, ins.args[0], pre)) {
           insts = insts.append(ins);
           continue;
         }
