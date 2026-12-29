@@ -383,7 +383,8 @@ does not search for each question that needs a search. The line tells a
 person that.
 
 The figures line starts with the time from the question to the start of
-the answer, when the model wrote thoughts first.
+the answer, when the model wrote thoughts first. It ends with the most
+memory of the worker and the name of the model.
 
 ## The conversations that the app keeps
 
