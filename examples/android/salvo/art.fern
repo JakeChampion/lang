@@ -1,0 +1,284 @@
+// The pixel pictures of Fern Salvo, and the pens that draw them on a frame
+// of small pixels. A picture is rows of characters: a dot has no pixel, and
+// a digit is a color of the palette of the picture.
+import "std/android/draw";
+import "std/f64";
+
+// The palettes. The colors of a ramp go from dark to light.
+pub function steel(): i32[] {
+  return [draw.rgb(18, 22, 38), draw.rgb(44, 54, 84), draw.rgb(82, 100, 138), draw.rgb(138, 160, 192), draw.rgb(212, 228, 240)];
+}
+
+pub function rust(): i32[] {
+  return [draw.rgb(34, 14, 18), draw.rgb(88, 34, 30), draw.rgb(150, 66, 40), draw.rgb(212, 118, 56), draw.rgb(252, 204, 120)];
+}
+
+pub function flesh(): i32[] {
+  return [draw.rgb(34, 10, 36), draw.rgb(88, 24, 66), draw.rgb(152, 48, 88), draw.rgb(212, 98, 112), draw.rgb(252, 184, 168)];
+}
+
+pub function moss(): i32[] {
+  return [draw.rgb(8, 28, 26), draw.rgb(18, 66, 50), draw.rgb(44, 116, 66), draw.rgb(110, 178, 84), draw.rgb(210, 240, 140)];
+}
+
+pub function brass(): i32[] {
+  return [draw.rgb(30, 22, 14), draw.rgb(76, 56, 30), draw.rgb(130, 102, 48), draw.rgb(190, 160, 80), draw.rgb(246, 230, 160)];
+}
+
+pub function ember(): i32[] {
+  return [draw.rgb(80, 10, 16), draw.rgb(168, 24, 24), draw.rgb(232, 76, 32), draw.rgb(252, 164, 56), draw.rgb(255, 244, 190)];
+}
+
+pub function ice(): i32[] {
+  return [draw.rgb(12, 24, 84), draw.rgb(24, 70, 168), draw.rgb(48, 140, 228), draw.rgb(120, 208, 252), draw.rgb(232, 252, 255)];
+}
+
+pub function gold(): i32[] {
+  return [draw.rgb(72, 44, 8), draw.rgb(152, 100, 12), draw.rgb(224, 168, 28), draw.rgb(252, 220, 84), draw.rgb(255, 252, 208)];
+}
+
+pub function violet(): i32[] {
+  return [draw.rgb(24, 14, 56), draw.rgb(60, 36, 116), draw.rgb(104, 72, 176), draw.rgb(162, 128, 224), draw.rgb(226, 208, 252)];
+}
+
+// The colors of the ship: its outline, its hull, its glass and its marks.
+pub function hull(): i32[] {
+  return [draw.rgb(16, 20, 44), draw.rgb(58, 72, 116), draw.rgb(118, 138, 178), draw.rgb(188, 204, 224), draw.rgb(248, 252, 255), draw.rgb(160, 60, 16), draw.rgb(248, 152, 40), draw.rgb(18, 122, 116), draw.rgb(60, 212, 184)];
+}
+
+// Each foe with a picture uses the ramp of its stage and these marks.
+pub function foe_colors(ramp: [i32]): i32[] {
+  let out: i32[] = [];
+  for c in ramp {
+    out = out.append(c);
+  }
+  return out.append(draw.rgb(120, 8, 20)).append(draw.rgb(236, 40, 44)).append(draw.rgb(255, 176, 120)).append(draw.rgb(255, 255, 255));
+}
+
+pub const SHIP: string[] = [
+  "......000.........................",
+  "......0880........................",
+  "......07880.......................",
+  ".......07880000000................",
+  "..0000..0333344440000.............",
+  "..02330033333333444665000.........",
+  "...012233333333333666666500.......",
+  "0777811222333333336655555330000...",
+  "...01122222222222222222233334444400",
+  "..0111111111222222222222200000000.",
+  "..0000..00111111111110000.........",
+  "........07770000000...............",
+  ".......07770......................",
+  ".......0000.......................",
+];
+
+// The upper half of a dart, and its middle row. The lower half is the
+// mirror of the upper half.
+pub const DART: string[] = [
+  ".........0000.",
+  "......000340..",
+  "....003320....",
+  "..00333220000.",
+  "0044332221130.",
+  "0676332221113.",
+];
+
+pub const GUNSHIP: string[] = [
+  "..............0000000.........",
+  "............003444430000......",
+  "..........0033333333332200....",
+  "....00000033322222222221100...",
+  "..003444400001111111111110....",
+  "..0000000...0012222222211000..",
+  "........0000034433322221113300",
+  ".....000333444333322222111122.",
+  "...0033344433332222222211110..",
+  "..0334443330000002222221111000",
+  ".03444333005566600222211113320",
+  "0333333330566667502222111122..",
+  "0222333330566677502222211110..",
+];
+
+pub const CARRIER: string[] = [
+  "......00000000......",
+  "...000344443330000..",
+  "..03444333333322210.",
+  ".0344333000033322110",
+  ".034333066660332211.",
+  "0333330667766033221.",
+];
+
+pub const TURRET: string[] = [
+  "......0000......",
+  "0000.034330.....",
+  "03330344333200..",
+  ".002234665332100",
+  "...0023563321110",
+  "..00222222211100",
+  ".0344333332221110",
+  "0333333322222111100",
+];
+
+pub const WALKER: string[] = [
+  "......00000.....",
+  "....003444300...",
+  "...03443333320..",
+  "0000333333332210",
+  "0433366633322110",
+  "0000367763322110",
+  "...033663322110.",
+  "....0333222110..",
+  ".....00221100...",
+  "....033000220...",
+  "...0330...0220..",
+  "..0330.....0220.",
+  "...0330...0220..",
+  "....0330.0220...",
+  "...03330.03220..",
+  "..034330034320..",
+  "..00000000000...",
+];
+
+pub const WALKER_STEP: string[] = [
+  "................",
+  "......00000.....",
+  "....003444300...",
+  "...03443333320..",
+  "0000333333332210",
+  "0433366633322110",
+  "0000367763322110",
+  "...033663322110.",
+  "....0333222110..",
+  ".....00221100...",
+  "....0330.0220...",
+  "...0330..0220...",
+  "...0330.0220....",
+  "....0330220.....",
+  "....03330220....",
+  "...0343034320...",
+  "...000000000....",
+];
+
+pub const HATCH: string[] = [
+  "....00000000000000....",
+  "..003444444433333200..",
+  ".03443333333333222210.",
+  ".03300000000000002210.",
+  "0333055555555555022110",
+  "0333056666666665022110",
+  "0333055555555555022110",
+  "0333300000000000222110",
+  "0333333322222221111110",
+  "0222222222111111111110",
+  "0000000000000000000000",
+];
+
+// Writes one pixel. A pixel outside the frame is not written.
+pub function put(f: draw.Frame, x: i32, y: i32, color: i32): void {
+  if (x < 0 || y < 0 || x >= f.width || y >= f.height) {
+    return;
+  }
+  unsafe {
+    __store_i32(f.bits + ((y * f.stride + x) * 4) as usize, color);
+  }
+}
+
+// How a picture goes on the frame: as it is, with its top at the bottom,
+// or with its lower half as the mirror of its rows.
+pub const PLAIN: i32 = 0;
+
+pub const FLIPPED: i32 = 1;
+
+pub const MIRRORED: i32 = 2;
+
+function row_of(k: i32, n: i32, how: i32): i32 {
+  if (how == FLIPPED) {
+    return n - 1 - k;
+  }
+  if (k >= n) {
+    return 2 * (n - 1) - k;
+  }
+  return k;
+}
+
+// Draws the picture `rows` with its middle at (cx, cy). `white` draws each
+// pixel white, for a foe that takes a hit.
+pub function picture(f: draw.Frame, cx: i32, cy: i32, rows: [string], colors: [i32], how: i32, white: boolean): void {
+  let n = rows.len();
+  let high = if (how == MIRRORED) { 2 * n - 1 } else { n };
+  let left = cx - rows[n - 1].len() / 2;
+  for k in 0..high {
+    let bytes: [u8] = rows[row_of(k, n, how)].as_bytes();
+    for x in 0..bytes.len() {
+      let c = bytes[x] as i32 - 48;
+      if (c >= 0) {
+        put(f, left + x, cy - high / 2 + k, if (white) { draw.rgb(255, 255, 255) } else { colors[c] });
+      }
+    }
+  }
+}
+
+// The order in which the pixels of a square of 4 by 4 take the next color.
+const BAYER: i32[] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+// The place of the light `v`, from 0 to 1, in `n` colors: the pixels
+// between two colors mix the two.
+pub function shade(v: f64, n: i32, x: i32, y: i32): i32 {
+  let at = v * (n as f64) + (BAYER[(y & 3) * 4 + (x & 3)] as f64 - 7.5) / 20.0;
+  if (at < 0.0) {
+    return 0;
+  }
+  if (at >= n as f64) {
+    return n - 1;
+  }
+  return at as i32;
+}
+
+// A ball with its light from the top left. `ramp` has its colors from dark
+// to light.
+pub function ball(f: draw.Frame, cx: i32, cy: i32, r: i32, ramp: [i32]): void {
+  let rr = (r * r + r) as f64;
+  for y in -r..r + 1 {
+    for x in -r..r + 1 {
+      let d = (x * x + y * y) as f64;
+      if (d <= rr) {
+        let z = (1.0 - d / rr).sqrt();
+        let v = 0.62 * z - (0.42 * (x as f64) + 0.58 * (y as f64)) / (r as f64 + 0.5) + 0.12;
+        put(f, cx + x, cy + y, ramp[shade(v, ramp.len(), cx + x, cy + y)]);
+      }
+    }
+  }
+}
+
+// A ball in one color.
+pub function disc(f: draw.Frame, cx: i32, cy: i32, r: i32, color: i32): void {
+  for y in -r..r + 1 {
+    for x in -r..r + 1 {
+      if (x * x + y * y <= r * r + r / 2) {
+        put(f, cx + x, cy + y, color);
+      }
+    }
+  }
+}
+
+// The circle of the radius `r`, `t` pixels wide.
+pub function ring(f: draw.Frame, cx: i32, cy: i32, r: i32, t: i32, color: i32): void {
+  let inner = (r - t) * (r - t) + (r - t) / 2;
+  for y in -r..r + 1 {
+    for x in -r..r + 1 {
+      let d = x * x + y * y;
+      if (d <= r * r + r / 2 && d > inner) {
+        put(f, cx + x, cy + y, color);
+      }
+    }
+  }
+}
+
+// A metal plate with a light edge at the top left and a dark edge at the
+// bottom right.
+pub function plate(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, ramp: [i32]): void {
+  f.store(x, y, w, h, ramp[0]);
+  f.store(x + 1, y + 1, w - 2, h - 2, ramp[1]);
+  f.store(x + 1, y + 1, w - 3, h - 3, ramp[3]);
+  f.store(x + 2, y + 2, w - 4, h - 4, ramp[2]);
+}

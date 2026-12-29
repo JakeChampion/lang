@@ -1,0 +1,1182 @@
+// The rules of Fern Salvo: a ship flies to the right through a stage and
+// shoots the foes that come. The view is `w` pixels wide, and the places of
+// all things are in pixels of the view. Every function is pure: a game and
+// a time give the next game, so the host runs each rule with no phone.
+import "std/f64";
+import "./stages";
+
+// The kinds of shot of the ship. A plain shot stops at the first foe. A
+// beam and a lance go through each foe that they destroy. A prism shot
+// turns back at the ground. A creeper goes along the ground. A missile
+// goes to a foe.
+pub const PLAIN: i32 = 0;
+
+pub const BEAM: i32 = 1;
+
+pub const LANCE: i32 = 2;
+
+pub const PRISM: i32 = 3;
+
+pub const CREEPER: i32 = 4;
+
+pub const MISSILE: i32 = 5;
+
+// The kinds of item. A crystal gives the ship a pod, or one more level for
+// the pod, and the laser of its color. A rocket gives missiles. A guard is
+// a small ball that stays near the ship and stops bullets.
+pub const RED: i32 = 0;
+
+pub const BLUE: i32 = 1;
+
+pub const GOLD: i32 = 2;
+
+pub const ROCKET: i32 = 3;
+
+pub const GUARD: i32 = 4;
+
+// The places of the pod: on the front of the ship, on its back, away from
+// it, or on the way back.
+pub const FRONT: i32 = 0;
+
+pub const BACK: i32 = 1;
+
+pub const AWAY: i32 = 2;
+
+pub const HOME: i32 = 3;
+
+pub const MAX_POD: i32 = 3;
+
+pub const MAX_GUARDS: i32 = 2;
+
+pub const MAX_LIVES: i32 = 5;
+
+// A beam starts after AIM_S seconds of charge and is full after FULL_S. A
+// charge of OVER_S seconds makes a blast in place of the beam.
+pub const AIM_S: f64 = 0.25;
+
+pub const FULL_S: f64 = 1.4;
+
+pub const OVER_S: f64 = 2.6;
+
+pub const FULL_POWER: i32 = 20;
+
+// The view moves by SCROLL pixels a second until the boss comes.
+pub const SCROLL: f64 = 36.0;
+
+const SHIP_SPEED: f64 = 260.0;
+
+// The ship slides over a step of the ground up to this height. A higher
+// wall destroys the ship when the view moves the wall into it.
+const SLIDE: f64 = 14.0;
+
+const SAFE_S: f64 = 2.5;
+
+pub const POD_R: f64 = 10.0;
+
+// The distance from the middle of the ship to a pod on it.
+pub const POD_AT: f64 = 21.0;
+
+pub const EXTRA_SHIP: i32 = 30000;
+
+// The states of a game. A ship that is lost burns for DYING_S seconds, and
+// a stage with no boss left ends after CLEAR_S seconds.
+pub const PLAY: i32 = 0;
+
+pub const DYING: i32 = 1;
+
+pub const CLEAR: i32 = 2;
+
+pub const OVER: i32 = 3;
+
+pub const DYING_S: f64 = 1.5;
+
+pub const CLEAR_S: f64 = 4.5;
+
+// The sounds of one step, one bit each.
+pub const S_HIT: i32 = 1;
+
+pub const S_CLINK: i32 = 2;
+
+pub const S_KILL: i32 = 4;
+
+pub const S_BEAM: i32 = 8;
+
+pub const S_BLAST: i32 = 16;
+
+pub const S_PICK: i32 = 32;
+
+pub const S_POD: i32 = 64;
+
+pub const S_BOOM: i32 = 128;
+
+pub const S_LASER: i32 = 256;
+
+pub const S_EXTRA: i32 = 512;
+
+pub const S_WARN: i32 = 1024;
+
+pub const S_HURT: i32 = 2048;
+
+// A foe at (`x`, `y`). `y0` is the height that it flies about, and `w` the
+// width of the view. `hp` is the power that destroys it. `fire` is the
+// seconds to its next shot, and `shots` counts its shots. `up` is that of
+// its wave. `lit` is the seconds that it shows a hit for.
+pub struct Foe { kind: i32, x: f64, y: f64, y0: f64, w: f64, hp: i32, age: f64, fire: f64, shots: i32, up: boolean, lit: f64 }
+
+// A round part of a foe. A shot that hits a part that is not weak does
+// nothing.
+pub struct Part { x: f64, y: f64, r: f64, weak: boolean }
+
+// A shot of the ship. A shot loses the power that a foe takes, and it is
+// gone with no power left. `life` is the seconds that it has. `dir` is 1
+// for a shot to the right and -1 for a shot to the left.
+pub struct Shot { kind: i32, x: f64, y: f64, vx: f64, vy: f64, power: i32, life: f64, dir: f64 }
+
+pub struct Bullet { x: f64, y: f64, vx: f64, vy: f64 }
+
+pub struct Item { kind: i32, x: f64, y: f64 }
+
+// An explosion of the radius `size` that starts after its age is 0.
+pub struct Burst { x: f64, y: f64, age: f64, size: f64 }
+
+// The view is at `cam` in the stage `stage`, and `lap` counts the times
+// that the person came to the end of the last stage. The ship is at (`x`,
+// `y`) and goes to (`tx`, `ty`). `charge` is the seconds of charge, and
+// `held` tells that the button of the beam is down. `pod` is the level of
+// the pod, 0 for none. `carried` counts the items of the carriers. `clock`
+// is the seconds of the state, and `time` those of the game.
+pub struct Game {
+  w: f64,
+  stage: i32,
+  lap: i32,
+  ground: stages.Ground,
+  waves: stages.Wave[],
+  cam: f64,
+  fought: boolean,
+  x: f64,
+  y: f64,
+  tx: f64,
+  ty: f64,
+  held: boolean,
+  charge: f64,
+  reload: f64,
+  rockets: boolean,
+  rocket_wait: f64,
+  guards: i32,
+  pod: i32,
+  color: i32,
+  pod_at: i32,
+  px: f64,
+  py: f64,
+  pvx: f64,
+  bite: f64,
+  shots: Shot[],
+  bullets: Bullet[],
+  foes: Foe[],
+  items: Item[],
+  bursts: Burst[],
+  carried: i32,
+  safe: f64,
+  lives: i32,
+  score: i32,
+  kills: i32,
+  state: i32,
+  clock: f64,
+  time: f64,
+  sounds: i32,
+}
+
+// The least and the most width of a view.
+pub const MIN_W: f64 = 320.0;
+
+pub const MAX_W: f64 = 512.0;
+
+const START_X: f64 = 70.0;
+
+// A new game in a view of the width `w0`.
+pub function new_game(w0: f64): Game {
+  return Game {
+    w: w0.clamp(MIN_W, MAX_W),
+    stage: 0,
+    lap: 0,
+    ground: stages.ground(0),
+    waves: stages.waves(0),
+    cam: 0.0,
+    fought: false,
+    x: START_X,
+    y: 100.0,
+    tx: START_X,
+    ty: 100.0,
+    held: false,
+    charge: 0.0,
+    reload: 0.3,
+    rockets: false,
+    rocket_wait: 0.0,
+    guards: 0,
+    pod: 0,
+    color: RED,
+    pod_at: FRONT,
+    px: 0.0,
+    py: 0.0,
+    pvx: 0.0,
+    bite: 0.0,
+    shots: [],
+    bullets: [],
+    foes: [],
+    items: [],
+    bursts: [],
+    carried: 0,
+    safe: 0.0,
+    lives: 3,
+    score: 0,
+    kills: 0,
+    state: PLAY,
+    clock: 0.0,
+    time: 0.0,
+    sounds: 0,
+  };
+}
+
+// The game at the start of the stage `stage` of the lap `lap`. The ship
+// keeps its weapons.
+pub function staged(g: Game, stage: i32, lap: i32): Game {
+  return placed(Game { ...g, stage: stage, lap: lap, ground: stages.ground(stage), waves: stages.waves(stage) }, 0.0);
+}
+
+// The y in the middle between the ceiling and the floor at `x` of the view.
+function middle(g: Game, x: f64): f64 {
+  return (stages.floor_y(g.ground, g.cam + x) + stages.ceil_y(g.ground, g.cam + x)) / 2.0;
+}
+
+// The game with the view at `cam`, the ship in its first place, and no foe.
+function placed(g: Game, cam: f64): Game {
+  let t = Game { ...g, cam: cam, fought: false, shots: [], bullets: [], foes: [], items: [], state: PLAY, clock: 0.0, charge: 0.0, safe: SAFE_S };
+  let y = middle(t, START_X);
+  return Game { ...t, x: START_X, y: y, tx: START_X, ty: y, px: START_X + POD_AT, py: y, pod_at: FRONT };
+}
+
+// The game with the ship on its way to (`x`, `y`).
+pub function aimed(g: Game, x: f64, y: f64): Game {
+  return Game { ...g, tx: x.clamp(14.0, g.w - 30.0), ty: y.clamp(8.0, stages.FIELD_H - 8.0) };
+}
+
+// The game after the button of the beam goes down or up.
+pub function charging(g: Game, down: boolean): Game {
+  return Game { ...g, held: down };
+}
+
+// The game after the button of the pod: a pod on the ship flies away, and a
+// pod that is away comes back.
+pub function pod_sent(g: Game): Game {
+  if (g.pod == 0 || g.pod_at == HOME || g.state != PLAY) {
+    return g;
+  }
+  let t = Game { ...g, sounds: g.sounds | S_POD };
+  if (g.pod_at == AWAY) {
+    return Game { ...t, pod_at: HOME };
+  }
+  return Game { ...t, pod_at: AWAY, pvx: if (g.pod_at == FRONT) { 330.0 } else { -330.0 } };
+}
+
+function near(x1: f64, y1: f64, x2: f64, y2: f64, d: f64): boolean {
+  let dx = x1 - x2;
+  let dy = y1 - y2;
+  return dx * dx + dy * dy < d * d;
+}
+
+// `v` after it went to `to` by `by` at most.
+function toward(v: f64, to: f64, by: f64): f64 {
+  if (to > v + by) {
+    return v + by;
+  }
+  if (to < v - by) {
+    return v - by;
+  }
+  return to;
+}
+
+function solid(g: Game, x: f64, y: f64): boolean {
+  return stages.solid(g.ground, g.cam + x, y);
+}
+
+// True when the ship at (`x`, `y`) touches the ground.
+function blocked(g: Game, x: f64, y: f64): boolean {
+  return solid(g, x - 10.0, y - 4.0) || solid(g, x + 11.0, y - 4.0) || solid(g, x - 10.0, y + 4.0) || solid(g, x + 11.0, y + 4.0);
+}
+
+// The ship moves to its target. The ground stops it.
+function ship_moved(g: Game, dt: f64): Game {
+  let by = SHIP_SPEED * dt;
+  let y = toward(g.y, g.ty, by);
+  if (blocked(g, g.x, y)) {
+    y = g.y;
+  }
+  let x = toward(g.x, g.tx, by);
+  if (blocked(g, x, y)) {
+    x = g.x;
+  }
+  return Game { ...g, x: x, y: y };
+}
+
+// The ship after the view moved the ground: it slides over a low step, and
+// a high wall destroys it.
+function pushed(g: Game): Game {
+  if (!blocked(g, g.x, g.y)) {
+    return g;
+  }
+  for k in 1..SLIDE as i32 + 1 {
+    for y in [g.y - k as f64, g.y + k as f64] {
+      if (!blocked(g, g.x, y)) {
+        return Game { ...g, y: y };
+      }
+    }
+  }
+  if (g.safe > 0.0) {
+    return Game { ...g, y: middle(g, g.x) };
+  }
+  return hurt(g);
+}
+
+// The speed of the view: it stops for the boss.
+pub function speed(g: Game): f64 {
+  if (g.cam >= stages.LENGTH) {
+    return 0.0;
+  }
+  return SCROLL;
+}
+
+function scrolled(g: Game, dt: f64): Game {
+  let cam = g.cam + speed(g) * dt;
+  if (cam > stages.LENGTH) {
+    cam = stages.LENGTH;
+  }
+  return arrived(pushed(Game { ...g, cam: cam }), g.cam);
+}
+
+// The strength of a foe of `kind` in the lap `lap`.
+pub function strength(kind: i32, lap: i32): i32 {
+  let hp = [1, 1, 3, 3, 5, 8, 16, 3, 110, 130, 170][kind];
+  return hp + hp * lap / 2;
+}
+
+pub function points(kind: i32): i32 {
+  return [100, 120, 150, 200, 300, 400, 800, 200, 10000, 15000, 30000][kind];
+}
+
+pub function is_boss(kind: i32): boolean {
+  return kind >= stages.WARDEN;
+}
+
+function on_ground(kind: i32): boolean {
+  return kind == stages.TURRET || kind == stages.WALKER || kind == stages.HATCH;
+}
+
+// The half of the height of a foe on the ground.
+function foot(kind: i32): f64 {
+  if (kind == stages.WALKER) {
+    return 10.0;
+  }
+  return 6.0;
+}
+
+// The y of a foe of `kind` that stands on the ground at `x`.
+function stand(g: Game, kind: i32, x: f64, up: boolean): f64 {
+  if (up) {
+    return stages.ceil_y(g.ground, g.cam + x) + foot(kind);
+  }
+  return stages.floor_y(g.ground, g.cam + x) - foot(kind);
+}
+
+// A dart of the first stage of the first lap does not shoot.
+function first_fire(g: Game, kind: i32): f64 {
+  if (kind == stages.DART && g.stage + g.lap == 0) {
+    return 1000.0;
+  }
+  return 1.2;
+}
+
+// A new foe of `kind` on the right side of the view of `g`.
+pub function new_foe(g: Game, kind: i32, y0: f64, up: boolean): Foe {
+  let x = g.w + 14.0;
+  let y = if (on_ground(kind)) { stand(g, kind, x, up) } else { y0 };
+  return Foe { kind: kind, x: x, y: y, y0: y, w: g.w, hp: strength(kind, g.lap), age: 0.0, fire: first_fire(g, kind), shots: 0, up: up, lit: 0.0 };
+}
+
+// The foes come whose place the view went past since it was at `from`, and
+// the boss at the end of the stage.
+function arrived(g: Game, from: f64): Game {
+  let foes = g.foes;
+  for v in g.waves {
+    for k in 0..v.n {
+      let at = v.at + v.gap * (k as f64);
+      if (at > from && at <= g.cam) {
+        foes = foes.append(new_foe(g, v.kind, v.y, v.up));
+      }
+    }
+  }
+  let t = Game { ...g, foes: foes };
+  if (t.fought || t.cam < stages.LENGTH) {
+    return t;
+  }
+  let b = new_foe(t, stages.boss(t.stage), 100.0, false);
+  return Game { ...t, fought: true, foes: foes.append(Foe { ...b, x: t.w + 70.0, fire: 3.5 }), sounds: t.sounds | S_WARN };
+}
+
+// The count of the balls in the body of the eel, less its head.
+pub const EEL_BODY: i32 = 11;
+
+// The place of the ball `k` of an eel of the age `age` in a view of the
+// width `w`. The ball 0 is the head.
+function eel_at(age0: f64, w: f64, k: i32): (f64, f64) {
+  let age = age0 - 0.13 * (k as f64);
+  let enter = (1.0 - age / 3.0).max(0.0) * 260.0;
+  return (w * 0.62 + w * 0.28 * (age * 0.8).cos() + enter, 100.0 + 74.0 * (age * 1.25).sin());
+}
+
+// The core of the warden is open for a part of the time.
+pub function core_open(f: Foe): boolean {
+  return f.age > 3.0 && f.age - (f.age / 4.0).floor() * 4.0 > 1.4;
+}
+
+// The laser of the engine: 0 for none, 1 for a line that tells where it
+// comes, and 2 for the laser.
+pub function laser(f: Foe): i32 {
+  if (f.kind != stages.ENGINE || f.age < 5.0) {
+    return 0;
+  }
+  let t = f.age - (f.age / 6.5).floor() * 6.5;
+  if (t > 5.5) {
+    return 2;
+  }
+  if (t > 4.3) {
+    return 1;
+  }
+  return 0;
+}
+
+// The balls that go round the engine.
+pub const ORBS: i32 = 4;
+
+function warden_parts(f: Foe): Part[] {
+  return [
+    Part { x: f.x - 20.0, y: f.y, r: 12.0, weak: core_open(f) },
+    Part { x: f.x + 8.0, y: f.y - 38.0, r: 26.0, weak: false },
+    Part { x: f.x + 8.0, y: f.y + 38.0, r: 26.0, weak: false },
+    Part { x: f.x + 16.0, y: f.y, r: 22.0, weak: false },
+  ];
+}
+
+function eel_parts(f: Foe): Part[] {
+  let out = [Part { x: f.x, y: f.y, r: 14.0, weak: true }];
+  for k in 1..EEL_BODY + 1 {
+    let (x, y) = eel_at(f.age, f.w, k);
+    out = out.append(Part { x: x, y: y, r: 11.0 - 0.5 * (k as f64), weak: false });
+  }
+  return out;
+}
+
+function engine_parts(f: Foe): Part[] {
+  let out = [Part { x: f.x - 28.0, y: f.y, r: 13.0, weak: true }, Part { x: f.x + 14.0, y: f.y, r: 40.0, weak: false }];
+  for k in 0..ORBS {
+    let a = f.age * 1.3 + 1.5707963 * (k as f64);
+    out = out.append(Part { x: f.x + 62.0 * a.cos(), y: f.y + 62.0 * a.sin(), r: 10.0, weak: false });
+  }
+  return out;
+}
+
+// The parts of the foe `f`. The first part is the weak one.
+pub function parts(f: Foe): Part[] {
+  if (f.kind == stages.WARDEN) {
+    return warden_parts(f);
+  }
+  if (f.kind == stages.EEL) {
+    return eel_parts(f);
+  }
+  if (f.kind == stages.ENGINE) {
+    return engine_parts(f);
+  }
+  return [Part { x: f.x, y: f.y, r: [7.0, 7.0, 8.0, 8.0, 10.0, 10.0, 15.0, 9.0][f.kind], weak: true }];
+}
+
+// A hook flies to the left, turns in a half circle, and flies to the right.
+function hook_moved(f: Foe, dt: f64): Foe {
+  let straight = (f.w - 90.0) / 150.0;
+  let a = ((f.age - straight) * 2.6).clamp(0.0, 3.1415926);
+  let side = if (f.up) { -1.0 } else { 1.0 };
+  return Foe { ...f, x: f.x - 150.0 * a.cos() * dt, y: f.y + side * 150.0 * a.sin() * dt };
+}
+
+// A gunship stays on the right for some seconds, and then it leaves.
+function gunship_moved(f: Foe, dt: f64): Foe {
+  let y = f.y0 + 26.0 * (f.age * 1.1).sin();
+  if (f.age > 10.0) {
+    return Foe { ...f, y: y, x: f.x - 90.0 * dt };
+  }
+  return Foe { ...f, y: y, x: toward(f.x, f.w - 70.0, 60.0 * dt) };
+}
+
+function boss_moved(f: Foe, g: Game, dt: f64): Foe {
+  if (f.kind == stages.EEL) {
+    let (x, y) = eel_at(f.age, f.w, 0);
+    return Foe { ...f, x: x, y: y };
+  }
+  let x = toward(f.x, f.w - 56.0, 45.0 * dt);
+  if (f.kind == stages.WARDEN) {
+    return Foe { ...f, x: x, y: 100.0 + 30.0 * (f.age * 0.7).sin() };
+  }
+  if (laser(f) > 0) {
+    return Foe { ...f, x: x };
+  }
+  return Foe { ...f, x: x, y: toward(f.y, g.y.clamp(60.0, 140.0), 30.0 * dt) };
+}
+
+// The foe after `dt` seconds.
+function foe_moved(f0: Foe, g: Game, dt: f64): Foe {
+  let f = Foe { ...f0, age: f0.age + dt, fire: f0.fire - dt, lit: (f0.lit - dt).max(0.0) };
+  if (is_boss(f.kind)) {
+    return boss_moved(f, g, dt);
+  }
+  if (f.kind == stages.HOOK) {
+    return hook_moved(f, dt);
+  }
+  if (f.kind == stages.GUNSHIP) {
+    return gunship_moved(f, dt);
+  }
+  if (on_ground(f.kind)) {
+    let walk = if (f.kind == stages.WALKER) { 14.0 } else { 0.0 };
+    let x = f.x - (speed(g) + walk) * dt;
+    return Foe { ...f, x: x, y: stand(g, f.kind, x, f.up) };
+  }
+  let swing = [26.0, 0.0, 14.0, 0.0, 0.0, 0.0, 0.0, 8.0][f.kind];
+  let fast = [115.0, 0.0, 52.0, 0.0, 0.0, 0.0, 0.0, 62.0][f.kind];
+  return Foe { ...f, x: f.x - fast * dt, y: f.y0 + swing * (f.age * 3.4).sin() };
+}
+
+function bullet_speed(g: Game): f64 {
+  return 88.0 + 10.0 * (g.stage as f64) + 16.0 * (g.lap as f64);
+}
+
+function bullet(x: f64, y: f64, a: f64, v: f64): Bullet {
+  return Bullet { x: x, y: y, vx: v * a.cos(), vy: v * a.sin() };
+}
+
+// `n` bullets from (`x`, `y`) about the angle `a`, `gap` apart.
+function fan(x: f64, y: f64, a: f64, n: i32, gap: f64, v: f64): Bullet[] {
+  let out: Bullet[] = [];
+  for k in 0..n {
+    out = out.append(bullet(x, y, a + gap * (k as f64 - (n - 1) as f64 / 2.0), v));
+  }
+  return out;
+}
+
+// The angle from (`x`, `y`) to the ship.
+function to_ship(g: Game, x: f64, y: f64): f64 {
+  return (g.y - y).atan2(g.x - x);
+}
+
+const TURN: f64 = 6.283185307179586;
+
+// The bullets of a boss, and the seconds to the next ones.
+function boss_bullets(f: Foe, g: Game): (Bullet[], f64) {
+  let v = bullet_speed(g);
+  if (f.kind == stages.WARDEN) {
+    if (core_open(f)) {
+      return (fan(f.x - 28.0, f.y, 3.1415926, 5, 0.26, v), 0.9);
+    }
+    let (top, low) = (f.y - 44.0, f.y + 44.0);
+    return ([bullet(f.x - 20.0, top, to_ship(g, f.x - 20.0, top), v), bullet(f.x - 20.0, low, to_ship(g, f.x - 20.0, low), v)], 0.7);
+  }
+  if (f.kind == stages.ENGINE && laser(f) > 0) {
+    return ([], 0.3);
+  }
+  if (f.shots % 4 == 3) {
+    return (fan(f.x, f.y, f.age, 12, TURN / 12.0, v * 0.8), 1.4);
+  }
+  return (fan(f.x - 10.0, f.y, to_ship(g, f.x - 10.0, f.y), 3, 0.24, v), 1.0);
+}
+
+// The bullets of a foe whose time to shoot is here, and the seconds to the
+// next ones.
+function foe_bullets(f: Foe, g: Game): (Bullet[], f64) {
+  if (is_boss(f.kind)) {
+    return boss_bullets(f, g);
+  }
+  let v = bullet_speed(g);
+  if (f.x > g.w || f.x < g.x + 20.0 && f.kind != stages.WALKER) {
+    return ([], 0.3);
+  }
+  if (f.kind == stages.GUNSHIP) {
+    return (fan(f.x - 12.0, f.y, to_ship(g, f.x - 12.0, f.y), 3, 0.3, v), 1.6);
+  }
+  if (f.kind == stages.TURRET || f.kind == stages.WALKER) {
+    return ([bullet(f.x, f.y, to_ship(g, f.x, f.y), v)], 2.2);
+  }
+  if (f.kind == stages.DART) {
+    return ([bullet(f.x, f.y, to_ship(g, f.x, f.y), v)], 1000.0);
+  }
+  return ([], 1000.0);
+}
+
+// True when `f` is out of the view.
+function gone(f: Foe): boolean {
+  return !is_boss(f.kind) && (f.x < -24.0 || f.x > f.w + 40.0 && f.age > 1.0);
+}
+
+// The dart that a hatch lets out.
+function hatched(f: Foe, g: Game): Foe {
+  let y = f.y.clamp(50.0, 150.0);
+  return Foe { ...new_foe(g, stages.DART, y, false), x: f.x, y: f.y };
+}
+
+// The foes move and shoot.
+function foes_moved(g: Game, dt: f64): Game {
+  let foes: Foe[] = [];
+  let bullets = g.bullets;
+  let sounds = g.sounds;
+  for f0 in g.foes {
+    let f = foe_moved(f0, g, dt);
+    if (gone(f)) {
+      continue;
+    }
+    if (laser(f) == 2 && laser(f0) != 2) {
+      sounds |= S_LASER;
+    }
+    if (f.fire <= 0.0) {
+      let (more, wait) = foe_bullets(f, g);
+      for b in more {
+        bullets = bullets.append(b);
+      }
+      if (f.kind == stages.HATCH && f.shots < 6) {
+        foes = foes.append(hatched(f, g));
+        wait = 0.9;
+      }
+      f = Foe { ...f, fire: wait, shots: f.shots + 1 };
+    }
+    foes = foes.append(f);
+  }
+  return Game { ...g, foes: foes, bullets: bullets, sounds: sounds };
+}
+
+function shot(kind: i32, x: f64, y: f64, vx: f64, vy: f64, power: i32): Shot {
+  return Shot { kind: kind, x: x, y: y, vx: vx, vy: vy, power: power, life: 2.5, dir: if (vx < 0.0) { -1.0 } else { 1.0 } };
+}
+
+// The radius of a shot.
+pub function shot_r(s: Shot): f64 {
+  if (s.kind == BEAM) {
+    return 3.0 + 0.55 * (s.power as f64);
+  }
+  return [3.0, 0.0, 6.0, 4.0, 5.0, 4.0][s.kind];
+}
+
+const SHOT_V: f64 = 430.0;
+
+// The shots of a laser from the pod. A pod of the level 3 has a stronger
+// laser. `dir` is 1 for a pod on the front and -1 for one on the back.
+function laser_shots(g: Game, dir: f64): Shot[] {
+  let x = g.px + 8.0 * dir;
+  let y = g.py;
+  let top = g.pod == MAX_POD;
+  if (g.color == RED) {
+    let p = if (top) { 5 } else { 3 };
+    return [shot(LANCE, x, y, 480.0 * dir, 0.0, p), shot(LANCE, x - 14.0 * dir, y, 480.0 * dir, 0.0, p)];
+  }
+  if (g.color == BLUE) {
+    let out = [shot(PRISM, x, y, 300.0 * dir, 300.0, 2), shot(PRISM, x, y, 300.0 * dir, -300.0, 2)];
+    return if (top) { out.append(shot(PRISM, x, y, 420.0 * dir, 0.0, 3)) } else { out };
+  }
+  let out = [Shot { ...shot(CREEPER, x, y, 0.0, 320.0, 4), dir: dir }, Shot { ...shot(CREEPER, x, y, 0.0, -320.0, 4), dir: dir }];
+  return if (top) { out.append(shot(PLAIN, x, y, SHOT_V * dir, 0.0, 2)) } else { out };
+}
+
+// The shots of a pod that is away from the ship: one more for each level.
+function pod_shots(g: Game): Shot[] {
+  let out = [shot(PLAIN, g.px + 8.0, g.py, SHOT_V, 0.0, 1)];
+  if (g.pod >= 2) {
+    out = out.append(shot(PLAIN, g.px, g.py, 300.0, 300.0, 1)).append(shot(PLAIN, g.px, g.py, 300.0, -300.0, 1));
+  }
+  if (g.pod >= 3) {
+    out = out.append(shot(PLAIN, g.px - 8.0, g.py, -SHOT_V, 0.0, 1));
+  }
+  return out;
+}
+
+// The shots of the ship and of its pod at one time.
+function volley(g: Game): Shot[] {
+  let nose = shot(PLAIN, g.x + 16.0, g.y, SHOT_V, 0.0, 1);
+  if (g.pod == 0 || g.pod_at == HOME) {
+    return [nose];
+  }
+  if (g.pod_at == AWAY) {
+    return pod_shots(g).append(nose);
+  }
+  let dir = if (g.pod_at == FRONT) { 1.0 } else { -1.0 };
+  if (g.pod == 1) {
+    return if (dir > 0.0) { [nose] } else { [nose, shot(PLAIN, g.px - 8.0, g.py, -SHOT_V, 0.0, 1)] };
+  }
+  let out = laser_shots(g, dir);
+  return if (dir > 0.0) { out } else { out.append(nose) };
+}
+
+// The power of a beam after `charge` seconds.
+pub function beam_power(charge: f64): i32 {
+  let part = (charge / FULL_S).min(1.0);
+  return 3 + ((FULL_POWER - 3) as f64 * part) as i32;
+}
+
+// The charge goes out: a beam, or a blast of 7 beams after a long charge.
+function released(g: Game): Game {
+  let t = Game { ...g, charge: 0.0, reload: 0.15 };
+  if (g.charge < AIM_S) {
+    return t;
+  }
+  let x = g.x + 20.0;
+  if (g.charge < OVER_S) {
+    return Game { ...t, shots: g.shots.append(shot(BEAM, x, g.y, 400.0, 0.0, beam_power(g.charge))), sounds: g.sounds | S_BEAM };
+  }
+  let shots = g.shots;
+  for k in -3..4 {
+    let a = 0.16 * (k as f64);
+    shots = shots.append(shot(BEAM, x, g.y, 380.0 * a.cos(), 380.0 * a.sin(), 9));
+  }
+  return Game { ...t, shots: shots, sounds: g.sounds | S_BLAST };
+}
+
+// The ship charges while the button is down, and shoots while it is not.
+function guns(g: Game, dt: f64): Game {
+  if (g.held) {
+    return Game { ...g, charge: g.charge + dt };
+  }
+  let t = if (g.charge > 0.0) { released(g) } else { g };
+  t = Game { ...t, reload: t.reload - dt, rocket_wait: t.rocket_wait - dt };
+  if (t.reload > 0.0) {
+    return t;
+  }
+  let shots = t.shots;
+  for s in volley(t) {
+    shots = shots.append(s);
+  }
+  let wait = t.rocket_wait;
+  if (t.rockets && wait <= 0.0) {
+    shots = shots.append(shot(MISSILE, t.x, t.y - 6.0, 150.0, -110.0, 3)).append(shot(MISSILE, t.x, t.y + 6.0, 150.0, 110.0, 3));
+    wait = 1.1;
+  }
+  let laser = t.pod >= 2 && t.pod_at <= BACK;
+  return Game { ...t, shots: shots, rocket_wait: wait, reload: if (laser) { 0.22 } else { 0.13 } };
+}
+
+// The y of the foe in front of (`x`, `y`) that is nearest, or `y`.
+function target(g: Game, x: f64, y: f64): f64 {
+  let best = 1.0e9;
+  let out = y;
+  for f in g.foes {
+    let d = (f.x - x) * (f.x - x) + (f.y - y) * (f.y - y);
+    if (f.x > x && f.x < g.w && d < best) {
+      best = d;
+      out = f.y;
+    }
+  }
+  return out;
+}
+
+// A creeper goes to the ground, and then along it. A high wall stops it.
+function creeper_moved(s: Shot, g: Game, dt: f64): Option[Shot] {
+  if (s.vx == 0.0) {
+    let y = s.y + s.vy * dt;
+    if (!solid(g, s.x, y + 3.0) && !solid(g, s.x, y - 3.0) && y > 3.0 && y < stages.FIELD_H - 3.0) {
+      return Some(Shot { ...s, y: y });
+    }
+    return Some(Shot { ...s, vx: 280.0 * s.dir });
+  }
+  let x = s.x + s.vx * dt;
+  let y = if (s.vy > 0.0) { stages.floor_y(g.ground, g.cam + x) - 4.0 } else { stages.ceil_y(g.ground, g.cam + x) + 4.0 };
+  if ((y - s.y).abs() > 18.0) {
+    return None;
+  }
+  return Some(Shot { ...s, x: x, y: y });
+}
+
+// The shot after `dt` seconds, or nothing when the ground stopped it.
+function shot_moved(s0: Shot, g: Game, dt: f64): Option[Shot] {
+  let s = Shot { ...s0, life: s0.life - dt };
+  if (s.kind == CREEPER) {
+    return creeper_moved(s, g, dt);
+  }
+  if (s.kind == MISSILE) {
+    let want = ((target(g, s.x, s.y) - s.y) * 5.0).clamp(-200.0, 200.0);
+    s = Shot { ...s, vy: toward(s.vy, want, 700.0 * dt), vx: toward(s.vx, 300.0, 300.0 * dt) };
+  }
+  let x = s.x + s.vx * dt;
+  let y = s.y + s.vy * dt;
+  let hit = solid(g, x, y) || y < 0.0 || y > stages.FIELD_H;
+  if (s.kind == PRISM && hit) {
+    return if (solid(g, x, s.y)) { None } else { Some(Shot { ...s, vy: -s.vy }) };
+  }
+  if (hit && s.kind != BEAM) {
+    return None;
+  }
+  return Some(Shot { ...s, x: x, y: y });
+}
+
+function shots_moved(g: Game, dt: f64): Game {
+  let out: Shot[] = [];
+  for s0 in g.shots {
+    if let Some(s) = shot_moved(s0, g, dt) {
+      if (s.life > 0.0 && s.x > -20.0 && s.x < g.w + 24.0) {
+        out = out.append(s);
+      }
+    }
+  }
+  return Game { ...g, shots: out };
+}
+
+function bullets_moved(g: Game, dt: f64): Game {
+  let out: Bullet[] = [];
+  for b in g.bullets {
+    let x = b.x + b.vx * dt;
+    let y = b.y + b.vy * dt;
+    if (x > -8.0 && x < g.w + 60.0 && y > -8.0 && y < stages.FIELD_H + 8.0 && !solid(g, x, y)) {
+      out = out.append(Bullet { ...b, x: x, y: y });
+    }
+  }
+  return Game { ...g, bullets: out };
+}
+
+// A pod that comes back stops on the side of the ship that it comes to.
+function pod_home(g: Game, dt: f64): Game {
+  let t = Game { ...g, px: toward(g.px, g.x, 360.0 * dt), py: toward(g.py, g.y, 260.0 * dt) };
+  if (!near(t.px, t.py, g.x, g.y, POD_AT)) {
+    return t;
+  }
+  return Game { ...t, pod_at: if (t.px >= g.x) { FRONT } else { BACK }, sounds: g.sounds | S_CLINK };
+}
+
+// A pod that is away flies until it comes to the ground or to a side of
+// the view. Then it goes slowly to the height of the ship.
+function pod_away(g: Game, dt: f64): Game {
+  if (g.pvx == 0.0) {
+    return Game { ...g, py: toward(g.py, g.y, 45.0 * dt) };
+  }
+  let px = g.px + g.pvx * dt;
+  if (px > g.w - 46.0 || px < 16.0 || solid(g, px, g.py)) {
+    return Game { ...g, pvx: 0.0 };
+  }
+  return Game { ...g, px: px };
+}
+
+// The pod goes with the ship, away from it, or back to it.
+function pod_moved(g: Game, dt: f64): Game {
+  if (g.pod == 0) {
+    return g;
+  }
+  if (g.pod_at <= BACK) {
+    return Game { ...g, px: g.x + (if (g.pod_at == FRONT) { POD_AT } else { -POD_AT }), py: g.y };
+  }
+  if (g.pod_at == HOME) {
+    return pod_home(g, dt);
+  }
+  return pod_away(g, dt);
+}
+
+// The place of the guard `k` of the ship.
+pub function guard_at(g: Game, k: i32): (f64, f64) {
+  return (g.x - 4.0, g.y + (if (k == 0) { -20.0 } else { 20.0 }));
+}
+
+// The power that the pod and the guards give to the foe `f` that they
+// touch.
+function bitten(g: Game, f: Foe): i32 {
+  let power = 0;
+  let p = parts(f)[0];
+  if (!p.weak) {
+    return 0;
+  }
+  if (g.pod > 0 && near(g.px, g.py, p.x, p.y, POD_R + p.r)) {
+    power += g.pod;
+  }
+  for k in 0..g.guards {
+    let (x, y) = guard_at(g, k);
+    if (near(x, y, p.x, p.y, 6.0 + p.r)) {
+      power += 1;
+    }
+  }
+  return power;
+}
+
+// The items that the carriers leave, one after the other.
+const CARGO: i32[] = [0, 3, 0, 1, 4, 1, 2, 4, 2, 3];
+
+// The score with `n` points more. Each EXTRA_SHIP points give a ship.
+function scored(g: Game, n: i32): Game {
+  let score = g.score + n;
+  let more = score / EXTRA_SHIP - g.score / EXTRA_SHIP;
+  if (more > 0 && g.lives < MAX_LIVES) {
+    return Game { ...g, score: score, lives: g.lives + 1, sounds: g.sounds | S_EXTRA };
+  }
+  return Game { ...g, score: score };
+}
+
+// The game after the boss `f` went down: a chain of bursts, no bullet, and
+// the end of the stage.
+function boss_downed(g: Game, f: Foe): Game {
+  let bursts = g.bursts;
+  for k in 0..16 {
+    let a = 2.4 * (k as f64);
+    let r = 3.5 * (k as f64);
+    bursts = bursts.append(Burst { x: f.x + r * a.cos(), y: f.y + r * a.sin(), age: -0.13 * (k as f64), size: 22.0 + (k % 3) as f64 * 8.0 });
+  }
+  return Game { ...g, bursts: bursts, bullets: [], state: CLEAR, clock: 0.0, held: false, charge: 0.0, sounds: g.sounds | S_BOOM };
+}
+
+// The game after the foe `f` went down.
+function downed(g: Game, f: Foe): Game {
+  let t = scored(Game { ...g, kills: g.kills + 1, sounds: g.sounds | S_KILL }, points(f.kind));
+  if (is_boss(f.kind)) {
+    return boss_downed(t, f);
+  }
+  t = Game { ...t, bursts: t.bursts.append(Burst { x: f.x, y: f.y, age: 0.0, size: 10.0 + parts(f)[0].r }) };
+  if (f.kind == stages.CARRIER) {
+    let kind = CARGO[t.carried % CARGO.len()];
+    return Game { ...t, carried: t.carried + 1, items: t.items.append(Item { kind: kind, x: f.x, y: f.y }) };
+  }
+  if (f.kind == stages.MINE) {
+    let bullets = t.bullets;
+    for b in fan(f.x, f.y, 0.7853981, 4, TURN / 4.0, 60.0) {
+      bullets = bullets.append(b);
+    }
+    return Game { ...t, bullets: bullets };
+  }
+  return t;
+}
+
+// The part of a foe that the shot `s` hits: 0 for none, 1 for a weak part
+// and 2 for a hard one.
+function hit_part(s: Shot, all: [Part]): i32 {
+  for p in all {
+    if (near(s.x, s.y, p.x, p.y, shot_r(s) + p.r)) {
+      return if (p.weak) { 1 } else { 2 };
+    }
+  }
+  return 0;
+}
+
+// The shots that are left after they hit the foe `f`, its strength, and
+// the sounds.
+function shot_at(f: Foe, shots: [Shot]): (Shot[], i32, i32) {
+  let left: Shot[] = [];
+  let hp = f.hp;
+  let sounds = 0;
+  let all = parts(f);
+  for s in shots {
+    let part = if (hp > 0 && f.x < f.w + 30.0) { hit_part(s, all) } else { 0 };
+    if (part == 0) {
+      left = left.append(s);
+    } else if (part == 2) {
+      sounds |= S_CLINK;
+    } else {
+      sounds |= S_HIT;
+      if (s.power > hp) {
+        left = left.append(Shot { ...s, power: s.power - hp });
+      }
+      hp -= s.power;
+    }
+  }
+  return (left, hp, sounds);
+}
+
+// The shots, the pod and the guards hit the foes.
+function struck(g: Game, dt: f64): Game {
+  let bites = g.bite <= dt;
+  let t = Game { ...g, foes: [], bite: if (bites) { 0.1 } else { g.bite - dt } };
+  let shots = g.shots;
+  for f in g.foes {
+    let (left, hp, sounds) = shot_at(f, shots);
+    shots = left;
+    if (bites) {
+      hp -= bitten(g, f);
+    }
+    t = Game { ...t, sounds: t.sounds | sounds };
+    if (hp <= 0) {
+      t = downed(t, f);
+    } else {
+      t = Game { ...t, foes: t.foes.append(Foe { ...f, hp: hp, lit: if (hp < f.hp) { 0.06 } else { f.lit } }) };
+    }
+  }
+  return Game { ...t, shots: shots };
+}
+
+// The ship is lost: it burns, and its weapons go.
+function hurt(g: Game): Game {
+  let bursts = g.bursts.append(Burst { x: g.x, y: g.y, age: 0.0, size: 26.0 }).append(Burst { x: g.x - 8.0, y: g.y + 5.0, age: -0.15, size: 18.0 }).append(Burst { x: g.x + 9.0, y: g.y - 4.0, age: -0.3, size: 20.0 });
+  return Game { ...g, lives: g.lives - 1, state: DYING, clock: 0.0, held: false, charge: 0.0, pod: 0, rockets: false, guards: 0, bursts: bursts, sounds: g.sounds | S_HURT };
+}
+
+// True when the pod or a guard stops the bullet `b`.
+function stopped(g: Game, b: Bullet): boolean {
+  if (g.pod > 0 && near(b.x, b.y, g.px, g.py, POD_R + 3.0)) {
+    return true;
+  }
+  for k in 0..g.guards {
+    let (x, y) = guard_at(g, k);
+    if (near(b.x, b.y, x, y, 8.0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// True when the foe `f` or its laser touches the ship.
+function touched(g: Game, f: Foe): boolean {
+  if (laser(f) == 2 && g.x < f.x && (g.y - f.y).abs() < 13.0) {
+    return true;
+  }
+  for p in parts(f) {
+    if (near(g.x, g.y, p.x, p.y, p.r + 4.0)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The bullets and the foes hit the ship. The pod and the guards stop
+// bullets.
+function ship_checked(g: Game): Game {
+  let bullets: Bullet[] = [];
+  let hit = false;
+  for b in g.bullets {
+    if (stopped(g, b)) {
+      continue;
+    }
+    hit = hit || near(b.x, b.y, g.x, g.y, 6.0);
+    bullets = bullets.append(b);
+  }
+  for f in g.foes {
+    hit = hit || touched(g, f);
+  }
+  let t = Game { ...g, bullets: bullets };
+  if (hit && g.safe <= 0.0 && g.state == PLAY) {
+    return hurt(t);
+  }
+  return t;
+}
+
+// The game after the ship took an item of `kind`.
+pub function taken(g: Game, kind: i32): Game {
+  let t = scored(Game { ...g, sounds: g.sounds | S_PICK }, 500);
+  if (kind == ROCKET) {
+    return Game { ...t, rockets: true };
+  }
+  if (kind == GUARD) {
+    return Game { ...t, guards: if (t.guards < MAX_GUARDS) { t.guards + 1 } else { MAX_GUARDS } };
+  }
+  if (t.pod == 0) {
+    return Game { ...t, pod: 1, color: kind, pod_at: HOME, px: -12.0, py: t.y };
+  }
+  return Game { ...t, pod: if (t.pod < MAX_POD) { t.pod + 1 } else { MAX_POD }, color: kind };
+}
+
+// The items move with the view, and the ship takes each one it touches.
+function items_moved(g: Game, dt: f64): Game {
+  let t = Game { ...g, items: [] };
+  for i in g.items {
+    let x = i.x - 20.0 * dt;
+    if (near(x, i.y, t.x, t.y, 19.0)) {
+      t = taken(t, i.kind);
+    } else if (x > -12.0) {
+      t = Game { ...t, items: t.items.append(Item { ...i, x: x }) };
+    }
+  }
+  return t;
+}
+
+// The seconds that an explosion shows for.
+pub const BURST_S: f64 = 0.5;
+
+function aged(g: Game, dt: f64): Game {
+  let bursts: Burst[] = [];
+  for b in g.bursts {
+    if (b.age + dt < BURST_S) {
+      bursts = bursts.append(Burst { ...b, age: b.age + dt });
+    }
+  }
+  return Game { ...g, bursts: bursts, safe: (g.safe - dt).max(0.0), clock: g.clock + dt, time: g.time + dt };
+}
+
+// The ship that comes after a lost one starts at the last checkpoint, with
+// a crystal in front of it.
+function restarted(g: Game): Game {
+  if (g.lives <= 0) {
+    return Game { ...g, state: OVER };
+  }
+  let t = placed(g, stages.checkpoint(g.cam));
+  return Game { ...t, items: [Item { kind: RED, x: 150.0, y: middle(t, 150.0) }] };
+}
+
+// The stage after the last one starts the stages again, with stronger foes.
+function next_stage(g: Game): Game {
+  let t = scored(g, 5000);
+  if (g.stage + 1 < stages.COUNT) {
+    return staged(t, g.stage + 1, g.lap);
+  }
+  return staged(t, 0, g.lap + 1);
+}
+
+function dying(g: Game, dt: f64): Game {
+  if (g.clock >= DYING_S) {
+    return restarted(g);
+  }
+  return aged(bullets_moved(foes_moved(g, dt), dt), dt);
+}
+
+// The ship leaves on the right side after a boss.
+function leaving(g: Game, dt: f64): Game {
+  if (g.clock >= CLEAR_S) {
+    return next_stage(g);
+  }
+  let t = aged(items_moved(shots_moved(g, dt), dt), dt);
+  if (g.clock < 2.4) {
+    return pod_moved(ship_moved(t, dt), dt);
+  }
+  return pod_moved(Game { ...t, x: t.x + 320.0 * (g.clock - 2.4) * dt }, dt);
+}
+
+// The game after one short time `dt`.
+function tick(g: Game, dt: f64): Game {
+  if (g.state == DYING) {
+    return dying(g, dt);
+  }
+  if (g.state == CLEAR) {
+    return leaving(g, dt);
+  }
+  let t = scrolled(ship_moved(g, dt), dt);
+  if (t.state != PLAY) {
+    return t;
+  }
+  t = foes_moved(guns(pod_moved(t, dt), dt), dt);
+  t = struck(bullets_moved(shots_moved(t, dt), dt), dt);
+  return aged(ship_checked(items_moved(t, dt)), dt);
+}
+
+// The longest time that one call of `step` moves the game, and the longest
+// time of one tick: a shot does not go through a foe in a tick.
+pub const MAX_STEP: f64 = 0.05;
+
+const TICK: f64 = 1.0 / 100.0;
+
+// The game after `dt0` seconds. Its sounds are those of this step and those
+// that a button made before it.
+pub function step(g: Game, dt0: f64): Game {
+  let left = dt0.min(MAX_STEP);
+  let t = g;
+  while (left > 0.0 && t.state != OVER) {
+    let dt = left.min(TICK);
+    t = tick(t, dt);
+    left -= dt;
+  }
+  return t;
+}
+
+// The game with no sound, after the app played those of the last step.
+pub function hushed(g: Game): Game {
+  return Game { ...g, sounds: 0 };
+}

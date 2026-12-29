@@ -1,0 +1,247 @@
+// The stages of Fern Salvo: the ground of each stage, and the foes that
+// come in it. A stage always gives the same foes at the same places, so a
+// person can learn it. Every function is pure.
+import "std/f64";
+
+// The height of the field, in pixels of the picture. The y goes down.
+pub const FIELD_H: f64 = 200.0;
+
+// The pixels that the view moves over before the boss of a stage comes.
+pub const LENGTH: f64 = 2600.0;
+
+pub const COUNT: i32 = 3;
+
+// The width of one column of the ground.
+pub const COL: f64 = 8.0;
+
+// The kinds of foe. A dart flies on a wave. A hook flies in, turns and
+// flies out. A mine moves slowly and leaves bullets. A turret stays on the
+// ground and a walker walks on it. A hatch lets darts out. A gunship stays
+// in front of the ship for some time. A carrier leaves an item.
+pub const DART: i32 = 0;
+
+pub const HOOK: i32 = 1;
+
+pub const MINE: i32 = 2;
+
+pub const TURRET: i32 = 3;
+
+pub const WALKER: i32 = 4;
+
+pub const HATCH: i32 = 5;
+
+pub const GUNSHIP: i32 = 6;
+
+pub const CARRIER: i32 = 7;
+
+// The boss of each stage.
+pub const WARDEN: i32 = 8;
+
+pub const EEL: i32 = 9;
+
+pub const ENGINE: i32 = 10;
+
+// The heights of the floor and of the ceiling in each column.
+pub struct Ground { floor: i32[], ceil: i32[] }
+
+// `n` foes of `kind`, the first when the view is at `at` and each other one
+// `gap` pixels later. They come at the height `y`, or on the ground. `up`
+// tells that they are on the ceiling, or that a hook turns up.
+pub struct Wave { at: f64, kind: i32, n: i32, gap: f64, y: f64, up: boolean }
+
+// Three numbers for each part of the ground: its columns, and the heights
+// of the floor and of the ceiling at its end. The heights change in a line
+// from the end of the part before it.
+const SHAPES: i32[][] = [
+  [50, 0, 0, 20, 24, 0, 30, 24, 0, 30, 40, 24, 20, 56, 40, 20, 56, 52, 20, 24, 24, 20, 0, 40, 25, 40, 0, 10, 64, 0, 20, 60, 56, 20, 32, 32, 30, 24, 24, 15, 0, 0],
+  [10, 24, 24, 20, 40, 16, 20, 16, 48, 25, 64, 32, 20, 28, 72, 25, 76, 28, 15, 48, 48, 20, 20, 20, 20, 20, 80, 20, 76, 24, 20, 56, 52, 25, 24, 72, 25, 72, 24, 20, 40, 40, 30, 20, 20, 15, 0, 0],
+  [30, 0, 0, 1, 32, 0, 25, 32, 0, 1, 56, 0, 20, 56, 0, 1, 56, 48, 25, 56, 48, 1, 16, 48, 20, 16, 48, 1, 16, 84, 22, 16, 84, 1, 40, 32, 25, 40, 32, 1, 80, 32, 22, 80, 32, 1, 24, 72, 28, 24, 72, 1, 48, 48, 30, 48, 48, 1, 24, 24, 45, 24, 24, 18, 0, 0],
+];
+
+// The height of the ground at `h` in the column `k`: a height that is not 0
+// has small steps.
+function rough(h: i32, k: i32, stage: i32): i32 {
+  if (h <= 0) {
+    return 0;
+  }
+  if (stage == 2) {
+    return h;
+  }
+  return h / 4 * 4 + (k / 2 * 7919 >> 3 & 1) * 4;
+}
+
+// The ground of the stage `stage`.
+pub function ground(stage: i32): Ground {
+  let shape = SHAPES[stage];
+  let floor: i32[] = [];
+  let ceil: i32[] = [];
+  let f0 = 0;
+  let c0 = 0;
+  for p in 0..shape.len() / 3 {
+    let n = shape[p * 3];
+    let f1 = shape[p * 3 + 1];
+    let c1 = shape[p * 3 + 2];
+    for k in 1..n + 1 {
+      floor = floor.append(rough(f0 + (f1 - f0) * k / n, floor.len(), stage));
+      ceil = ceil.append(rough(c0 + (c1 - c0) * k / n, ceil.len() + 5, stage));
+    }
+    f0 = f1;
+    c0 = c1;
+  }
+  return Ground { floor: floor, ceil: ceil };
+}
+
+function height(rows: [i32], x: f64): f64 {
+  let k = (x / COL).floor() as i32;
+  if (k < 0 || k >= rows.len()) {
+    return 0.0;
+  }
+  return rows[k] as f64;
+}
+
+// The y of the top of the floor at `x` of the stage.
+pub function floor_y(g: Ground, x: f64): f64 {
+  return FIELD_H - height(g.floor, x);
+}
+
+// The y of the bottom of the ceiling at `x` of the stage.
+pub function ceil_y(g: Ground, x: f64): f64 {
+  return height(g.ceil, x);
+}
+
+// True when the point at `x` of the stage and `y` is in the ground.
+pub function solid(g: Ground, x: f64, y: f64): boolean {
+  return y >= floor_y(g, x) || y < ceil_y(g, x);
+}
+
+function wave(at: i32, kind: i32, n: i32, gap: i32, y: i32, up: boolean): Wave {
+  return Wave { at: at as f64, kind: kind, n: n, gap: gap as f64, y: y as f64, up: up };
+}
+
+function first(): Wave[] {
+  return [
+    wave(50, DART, 5, 14, 70, false),
+    wave(130, CARRIER, 1, 0, 110, false),
+    wave(190, DART, 5, 14, 140, false),
+    wave(280, HOOK, 4, 14, 50, false),
+    wave(340, CARRIER, 1, 0, 80, false),
+    wave(400, TURRET, 3, 60, 0, false),
+    wave(440, DART, 6, 12, 90, false),
+    wave(560, HOOK, 4, 14, 130, true),
+    wave(640, WALKER, 2, 50, 0, false),
+    wave(700, CARRIER, 1, 0, 90, false),
+    wave(780, TURRET, 3, 50, 0, true),
+    wave(840, MINE, 3, 40, 100, false),
+    wave(980, CARRIER, 1, 0, 100, false),
+    wave(1020, DART, 8, 10, 100, false),
+    wave(1130, HATCH, 1, 0, 0, false),
+    wave(1250, GUNSHIP, 1, 0, 100, false),
+    wave(1420, HOOK, 5, 12, 100, true),
+    wave(1500, TURRET, 4, 40, 0, true),
+    wave(1560, CARRIER, 1, 0, 120, false),
+    wave(1640, WALKER, 3, 40, 0, false),
+    wave(1760, DART, 8, 10, 60, false),
+    wave(1900, CARRIER, 1, 0, 90, false),
+    wave(1950, MINE, 4, 36, 100, false),
+    wave(2060, TURRET, 3, 40, 0, false),
+    wave(2100, TURRET, 3, 40, 0, true),
+    wave(2220, GUNSHIP, 1, 0, 100, false),
+    wave(2320, DART, 6, 12, 100, false),
+  ];
+}
+
+function second(): Wave[] {
+  return [
+    wave(40, HOOK, 5, 12, 60, false),
+    wave(110, CARRIER, 1, 0, 100, false),
+    wave(160, HATCH, 2, 90, 0, true),
+    wave(230, MINE, 4, 30, 110, false),
+    wave(350, HATCH, 1, 0, 0, false),
+    wave(400, DART, 8, 10, 100, false),
+    wave(500, CARRIER, 1, 0, 90, false),
+    wave(560, WALKER, 3, 44, 0, false),
+    wave(640, HOOK, 6, 12, 70, false),
+    wave(740, TURRET, 4, 36, 0, true),
+    wave(860, GUNSHIP, 1, 0, 90, false),
+    wave(970, CARRIER, 1, 0, 100, false),
+    wave(1030, MINE, 5, 30, 100, false),
+    wave(1160, HATCH, 2, 70, 0, false),
+    wave(1200, HATCH, 2, 70, 0, true),
+    wave(1340, DART, 10, 9, 110, false),
+    wave(1460, CARRIER, 1, 0, 100, false),
+    wave(1520, WALKER, 3, 40, 0, false),
+    wave(1600, HOOK, 6, 11, 120, true),
+    wave(1720, GUNSHIP, 2, 60, 90, false),
+    wave(1880, CARRIER, 1, 0, 100, false),
+    wave(1940, TURRET, 4, 34, 0, false),
+    wave(2000, MINE, 5, 30, 90, false),
+    wave(2140, HATCH, 2, 60, 0, true),
+    wave(2240, DART, 10, 9, 90, false),
+    wave(2360, HOOK, 6, 11, 100, true),
+  ];
+}
+
+function third(): Wave[] {
+  return [
+    wave(40, DART, 8, 10, 60, false),
+    wave(120, CARRIER, 1, 0, 90, false),
+    wave(200, TURRET, 4, 40, 0, false),
+    wave(260, HOOK, 6, 11, 60, false),
+    wave(380, GUNSHIP, 1, 0, 70, false),
+    wave(450, TURRET, 3, 40, 0, true),
+    wave(480, CARRIER, 1, 0, 90, false),
+    wave(560, WALKER, 3, 44, 0, false),
+    wave(660, MINE, 5, 28, 120, false),
+    wave(780, HATCH, 2, 60, 0, false),
+    wave(860, DART, 10, 9, 130, false),
+    wave(970, CARRIER, 1, 0, 100, false),
+    wave(1010, TURRET, 3, 40, 0, false),
+    wave(1030, TURRET, 3, 40, 0, true),
+    wave(1160, GUNSHIP, 2, 70, 90, false),
+    wave(1320, HOOK, 8, 10, 60, false),
+    wave(1420, WALKER, 3, 36, 0, false),
+    wave(1520, CARRIER, 1, 0, 100, false),
+    wave(1580, HATCH, 2, 60, 0, true),
+    wave(1640, MINE, 5, 28, 120, false),
+    wave(1780, TURRET, 4, 32, 0, false),
+    wave(1800, TURRET, 4, 32, 0, true),
+    wave(1880, CARRIER, 1, 0, 100, false),
+    wave(1960, GUNSHIP, 2, 80, 100, false),
+    wave(2120, DART, 12, 8, 80, false),
+    wave(2240, HOOK, 8, 10, 130, true),
+    wave(2360, MINE, 4, 26, 100, false),
+  ];
+}
+
+// The foes of the stage `stage`.
+pub function waves(stage: i32): Wave[] {
+  if (stage == 0) {
+    return first();
+  }
+  if (stage == 1) {
+    return second();
+  }
+  return third();
+}
+
+pub function boss(stage: i32): i32 {
+  return WARDEN + stage;
+}
+
+pub function name(stage: i32): string {
+  return ["THE SCRAP REEF", "THE LIVING CAVE", "THE IRON FLEET"][stage];
+}
+
+// The places where a ship starts again.
+const CHECKPOINTS: f64[] = [0.0, 940.0, 1840.0, 2500.0];
+
+// The last checkpoint that a view at `cam` went past.
+pub function checkpoint(cam: f64): f64 {
+  let at = 0.0;
+  for c in CHECKPOINTS {
+    if (c <= cam) {
+      at = c;
+    }
+  }
+  return at;
+}
