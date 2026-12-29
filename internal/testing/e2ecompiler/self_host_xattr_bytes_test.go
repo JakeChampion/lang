@@ -102,9 +102,9 @@ func TestSelfHostArm64DarwinXattrBytes(t *testing.T) {
 		})
 	}
 	t.Run("WASI refusal", func(t *testing.T) {
-		for _, call := range []string{`getxattr_bytes("a", "user.x")`, `lgetxattr_bytes("a", "user.x")`, `setxattr_bytes("a", "user.x", [255 as u8])`, `lsetxattr_bytes("a", "user.x", [])`} {
+		for _, call := range []string{`xattr.get_bytes("a", "user.x", true)`, `xattr.set_bytes("a", "user.x", [255 as u8], true)`} {
 			src := filepath.Join(t.TempDir(), "refused.fern")
-			body := "function main(): i32 { match (" + call + ") { Ok(_) => { return 0; }, Err(_) => { return 1; } } }"
+			body := "import \"std/xattr\"; function main(): i32 { match (" + call + ") { Ok(_) => { return 0; }, Err(_) => { return 1; } } }"
 			if err := os.WriteFile(src, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
 			}

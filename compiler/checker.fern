@@ -15028,6 +15028,30 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "access") {
     return "filemode.check_access from \"std/filemode\"";
   }
+  if (name == "getxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "lgetxattr") {
+    return "xattr.get from \"std/xattr\"";
+  }
+  if (name == "getxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "lgetxattr_bytes") {
+    return "xattr.get_bytes from \"std/xattr\"";
+  }
+  if (name == "setxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "lsetxattr") {
+    return "xattr.set from \"std/xattr\"";
+  }
+  if (name == "setxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
+  if (name == "lsetxattr_bytes") {
+    return "xattr.set_bytes from \"std/xattr\"";
+  }
   return "";
 }
 
@@ -40376,17 +40400,6 @@ function ow_literal_self_update(target: string, sl: ast.ExprStructLit, borrowed:
   return true;
 }
 
-// Each arm of the value block body gives target or a self-update of target.
-function ow_arms_self_update(target: string, body: ast.Stmt[], borrowed: string[]): boolean {
-  let arms = mx_body_result_exprs(body);
-  for arm in arms {
-    if (ow_ident_name(arm) != target && !ow_self_update(target, arm, borrowed)) {
-      return false;
-    }
-  }
-  return arms.len() > 0;
-}
-
 // The call c has target as its receiver or as an argument.
 function ow_call_takes(target: string, c: ast.ExprCall): boolean {
   if let ast.ExprFieldAccess(fa) = c.callee {
@@ -40403,9 +40416,7 @@ function ow_call_takes(target: string, c: ast.ExprCall): boolean {
 }
 
 // value is a call with target as its receiver or as an argument, or a
-// literal with base target that sets no field to a borrowed name. It is
-// also a value `if`, `match` or block whose arms each give target or such
-// a value.
+// literal with base target that sets no field to a borrowed name.
 function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): boolean {
   if let ast.ExprUnary(u) = value {
     return u.op == "try_" && ow_self_update(target, u.operand, borrowed);
@@ -40416,9 +40427,6 @@ function ow_self_update(target: string, value: ast.Expr, borrowed: string[]): bo
   let ast.ExprCall(c) = value else {
     return false;
   };
-  if let ast.ExprLambda(lm) = c.callee {
-    return ow_value_block_call(c, lm) && ow_arms_self_update(target, lm.body, borrowed);
-  }
   return ow_call_takes(target, c);
 }
 
