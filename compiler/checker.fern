@@ -1437,10 +1437,7 @@ function sysreg_name_diags(name: string, c: ast.ExprCall): util.Diag[] {
   if (c.args.len() == 0 || !sysreg.intrinsic(name)) {
     return [];
   }
-  let access = sysreg.READ;
-  if (name == "__sysreg_write") {
-    access = sysreg.WRITE;
-  }
+  let access = if (name == "__sysreg_write") { sysreg.Write } else { sysreg.Read };
   if let ast.ExprString(lit) = c.args[0] {
     if (sysreg.known(lit.value, access)) {
       return [];
@@ -15007,6 +15004,15 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "sysctl") {
     return "system.kernel_variable from \"std/system\"";
   }
+  if (name == "getcwd") {
+    return "workdir.current from \"std/workdir\"";
+  }
+  if (name == "chdir") {
+    return "workdir.change from \"std/workdir\"";
+  }
+  if (name == "chroot") {
+    return "workdir.change_root from \"std/workdir\"";
+  }
   return "";
 }
 
@@ -21673,7 +21679,7 @@ function operand_diags_typed(e: ast.Expr, s: Scope): (util.Diag[], typeinfo.Type
 // True for a lane type whose elements are integers.
 function integer_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT;
+    return l.kind != typeinfo.FloatLane;
   }
   return false;
 }
@@ -21681,7 +21687,7 @@ function integer_lanes(t: typeinfo.Type): boolean {
 // Integer lanes of 8 and of 64 bits have no multiply.
 function unmultiplied_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind != typeinfo.LANE_FLOAT && (l.width == 8 || l.width == 64);
+    return l.kind != typeinfo.FloatLane && (l.width == 8 || l.width == 64);
   }
   return false;
 }
@@ -21695,7 +21701,7 @@ function lanes_bits(t: typeinfo.Type): i32 {
 
 function unsigned_lanes(t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
-    return l.kind == typeinfo.LANE_UNSIGNED;
+    return l.kind == typeinfo.UnsignedLane;
   }
   return false;
 }

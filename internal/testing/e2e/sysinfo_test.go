@@ -64,9 +64,10 @@ func TestArm64UnameField(t *testing.T) {
 	checkUnameFieldOutput(t, out, "aarch64")
 }
 
-const getcwdProbeSource = `function main(): i32 {
+const getcwdProbeSource = `import "std/workdir";
+function main(): i32 {
     let here: string = "";
-    match (getcwd()) {
+    match (workdir.current()) {
         Ok(p) => { here = p; },
         Err(e) => { return 1; }
     }
@@ -75,7 +76,7 @@ const getcwdProbeSource = `function main(): i32 {
         Ok(v) => {},
         Err(e) => { return 2; }
     }
-    match (getcwd()) {
+    match (workdir.current()) {
         Ok(p) => {
             print(p);
             return 3;
@@ -169,11 +170,12 @@ func TestArm64CPUCount(t *testing.T) {
 func TestInterpSysinfo(t *testing.T) {
 	want := hostUtsname(t)
 	src := fmt.Sprintf(`import "std/system";
+import "std/workdir";
 function main(): i32 {
     if (system.uname(0) != %q) { return 1; }
     if (system.uname(4) != %q) { return 2; }
     if (system.uname(5) != "") { return 3; }
-    match (getcwd()) {
+    match (workdir.current()) {
         Ok(wd) => { if (wd != %q) { return 4; } },
         Err(e) => { return 6; }
     }
@@ -192,10 +194,10 @@ func TestWasmSysinfoIsRefused(t *testing.T) {
 	for _, tc := range []struct{ name, call, capability string }{
 		{"uname_field", "let n: i32 = system.uname(0).len()", "sysinfo"},
 		{"cpu_count", "let n: i32 = system.cpus()", "sysinfo"},
-		{"getcwd", "let r: Result[string, IoError] = getcwd()", "cwd"},
+		{"getcwd", "let r: Result[string, IoError] = workdir.current()", "cwd"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			src := fmt.Sprintf("import \"std/system\";\nfunction main(): i32 {\n    %s;\n    return 0;\n}\n", tc.call)
+			src := fmt.Sprintf("import \"std/system\";\nimport \"std/workdir\";\nfunction main(): i32 {\n    %s;\n    return 0;\n}\n", tc.call)
 			path := filepath.Join(dir, tc.name+".fern")
 			if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 				t.Fatalf("write %s: %v", path, err)

@@ -9,12 +9,13 @@ import (
 )
 
 func TestArm64DarwinGetcwdValue(t *testing.T) {
-	const prog = `function main(): i32 {
+	const prog = `import "std/workdir";
+function main(): i32 {
   let a: string[] = args();
   if (a.len() < 2) { return 97; }
   let p: string = a[1];
   let cwd: string = "";
-  match (getcwd()) {
+  match (workdir.current()) {
     Ok(c) => { cwd = c; },
     Err(e) => { return 98; }
   }

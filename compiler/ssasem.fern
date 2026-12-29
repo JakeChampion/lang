@@ -1816,7 +1816,7 @@ function packed_lane_group(ins: ssa.SInst, elem: typeinfo.Type, t: typeinfo.Type
 pub function lane_group(elem: typeinfo.Type, t: typeinfo.Type): boolean {
   if let typeinfo.TypeLanes(l) = t {
     if let typeinfo.TypeFloat(e) = elem {
-      return l.kind == typeinfo.LANE_FLOAT && e.width == l.width;
+      return l.kind == typeinfo.FloatLane && e.width == l.width;
     }
   }
   return false;
@@ -6769,7 +6769,7 @@ pub function is_byte_array(t: typeinfo.Type): boolean {
   return false;
 }
 
-function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
+pub function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
   if (t.kind_tag == ssa.TERM_RET) {
     return ssa.STerm { ...t, value: mapped(map, t.value) };
   }

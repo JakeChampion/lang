@@ -279,7 +279,7 @@ aarch64/tokenize.dr	5160013
 aarch64/utf8_ingest_unchecked.dr	401682
 aarch64/utf8_ingest_validated.dr	698086
 aarch64/utf8_validate.dr	31626180
-aarch64/video_qtrle.dr	93828773
+aarch64/video_qtrle.dr	91826469
 x86_64/array_append.dr	1601176
 x86_64/array_index.dr	4040143
 x86_64/array_scale_f64.dr	4248333

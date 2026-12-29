@@ -17,6 +17,7 @@ import "./semrecords";
 import "./ssa";
 import "./ssabounds";
 import "./ssaquotient";
+import "./ssaviewjoin";
 import "./ssasem";
 import "./ssadeps";
 import "./ssaunits";
@@ -3800,7 +3801,7 @@ function value_if(f: ast.StmtIf, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(el.s, ty);
   }
   s = merge_env(open(el.s, join, preds), envs, count);
-  return merge_arms(s, values, ty);
+  return define(s, ssa.PHI, values, 0, "", ty);
 }
 
 function is_slice_call(name: string, c: ast.ExprCall): boolean {
@@ -4343,7 +4344,7 @@ function lane_memory(name: string, c: ast.ExprCall, s: State): Value {
     return refused(at.s, "lane index type");
   }
   // An integer lane type reads and writes 16 bytes of the array.
-  let marker = if (verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.LANE_FLOAT) { "lane_bytes" } else { "" };
+  let marker = if (verb == "load_bytes" || verb == "with_bytes" || typeinfo.lane_builtin_kind(name) != typeinfo.FloatLane) { "lane_bytes" } else { "" };
   if (verb == "load" || verb == "load_bytes" || verb == "load_view") {
     return define(at.s, ssasem.array_get(), [xs.id, at.id], 0, marker, typeinfo.lane_builtin_result(name));
   }
@@ -4872,37 +4873,6 @@ function fresh_view(v: Value): Value {
   return define(n.s, ssasem.slice(), [v.id, zero.id, n.id], 0, "", typeinfo.t_str());
 }
 
-// A phi of views lent from arm-local storage cannot keep that storage alive
-// past the join, so the owners merge first and one lend follows the phi.
-function merge_arms(s: State, values: i32[], ty: typeinfo.Type): Value {
-  let owners: i32[] = [];
-  for v in values {
-    let owner = lent_owner(s, v);
-    if (owner < 0 || owners.len() > 0 && !semtypes.equal(s.values[owner], s.values[owners[0]])) {
-      return define(s, ssa.PHI, values, 0, "", ty);
-    }
-    owners = owners.append(owner);
-  }
-  let owned = define(s, ssa.PHI, owners, 0, "", s.values[owners[0]]);
-  return define(owned.s, ssasem.array_lend(), [owned.id], 0, "", ty);
-}
-
-function lent_owner(s: State, id: i32): i32 {
-  for b in s.blocks {
-    for ins in b.insts {
-      if (ins.result == id) {
-        return if (ins.kind_tag == ssasem.array_lend()) { ins.args[0] } else { -1 };
-      }
-    }
-  }
-  for ins in s.cur.insts {
-    if (ins.result == id) {
-      return if (ins.kind_tag == ssasem.array_lend()) { ins.args[0] } else { -1 };
-    }
-  }
-  return -1;
-}
-
 function defining_kind(s: State, id: i32): i32 {
   for b in s.blocks {
     for ins in b.insts {
@@ -5162,7 +5132,7 @@ function at_bound(pv: ast.PatVariant, scrut: i32, s: State): State {
   if (pv.at_binding == "" || pv.at_binding == "_") {
     return s;
   }
-  return bind(s, pv.at_binding, scrut);
+  return bind_var(s, pv.at_binding, scrut);
 }
 
 function payloads(pv: ast.PatVariant, scrut: i32, fields: typeinfo.Type[], s: State, layout: semrecords.EnumLayout): State {
@@ -5648,7 +5618,7 @@ function value_match(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Value {
     return unreachable_value(s, ty);
   }
   s = merge_env(open(s, c.join, c.arms.preds), c.arms.envs, c.count);
-  return merge_arms(s, c.arms.values, ty);
+  return define(s, ssa.PHI, c.arms.values, 0, "", ty);
 }
 
 function current_loop(s: State): Loop {
@@ -6537,7 +6507,7 @@ function ref_dyn_sets(r: parser.TypeRef, own acc: string[]): string[] {
 
 function initial(fd: ast.FuncDecl, scope: checker.Scope, contracts: ssasem.Contracts, binding: ssasem.Binding, name: string, handers: Handers, shadows: string[], views: string[], funcs: ast.FuncDecl[], impls: parser.ImplInfo[], layout: Layout): State {
   let s = fresh(Module { scope: scope, contracts: contracts, handers: handers, shadows: shadows, views: views, funcs: funcs, impls: impls, layout: layout }, binding, name, result_type(fd, scope, binding, contracts.list));
-  return State { ...s, template: generic_decl(fd), try_cleanup: deferlower.try_cleanup(fd.body), escaping: escaping_bindings(fd.body) };
+  return State { ...s, template: generic_decl(fd), try_cleanup: deferlower.try_cleanup(fd.body).actions, escaping: escaping_bindings(fd.body) };
 }
 
 // What each body of a module reads.
@@ -6563,16 +6533,9 @@ function fresh(m: Module, binding: ssasem.Binding, name: string, result: typeinf
   };
 }
 
-function ident_uses(e: ast.Expr, own acc: string[]): string[] {
-  if let ast.ExprIdent(id) = e {
-    return acc.append(id.name);
-  }
-  return acc;
-}
-
 function uses_in(stmts: ast.Stmt[], own acc: string[]): string[] {
   for st in stmts {
-    acc = astwalk.fold_stmt_nodes(st, acc, astwalk.assign_target_of, ident_uses, astwalk.descend_all);
+    acc = astwalk.fold_stmt_nodes(st, acc, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
   }
   return acc;
 }
@@ -6580,24 +6543,22 @@ function uses_in(stmts: ast.Stmt[], own acc: string[]): string[] {
 function arm_local_uses(st: ast.Stmt, own acc: string[]): string[] {
   if let ast.StmtMatch(m) = st {
     for a in m.arms {
-      if let ast.PatVariant(pv) = a.pattern {
-        let local = uses_in(a.body, []);
-        if (a.has_guard) {
-          local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, ident_uses, astwalk.descend_all);
+      let names = astwalk.pattern_binders(a.pattern, []);
+      if (names.len() == 0) {
+        continue;
+      }
+      let local = uses_in(a.body, []);
+      if (a.has_guard) {
+        local = astwalk.fold_expr_nodes(a.guard, local, astwalk.assign_target_of, deferlower.ident_name, astwalk.descend_all);
+      }
+      for n in names {
+        if (n == "_") {
+          continue;
         }
-        let names: string[] = [pv.binding];
-        for n in pv.extra_bindings {
-          names = names.append(n);
-        }
-        for n in names {
-          if (n == "" || n == "_") {
-            continue;
-          }
-          acc = acc.append("=" + n);
-          for u in local {
-            if (u == n) {
-              acc = acc.append(n);
-            }
+        acc = acc.append("=" + n);
+        for u in local {
+          if (u == n) {
+            acc = acc.append(n);
           }
         }
       }
@@ -6651,8 +6612,9 @@ function list_var_uses(stmts: ast.Stmt[], own acc: string[]): string[] {
   let names: string[] = [];
   for st in stmts {
     if let ast.StmtVar(v) = st {
-      if (!ast.destructures(v)) {
-        names = names.append(v.name);
+      names = ast.append_var_names(names, v);
+      if (v.destr.at.len() > 0) {
+        names = names.append(v.destr.at);
       }
     }
   }
@@ -8187,7 +8149,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
   }
   let graph = ssa.SFunc { ...f.graph, name: name, nparams: params.len() };
   f = ssasem.Func { ...f, graph: graph, params: params, result: s.result, records: semrecords.records_of(table.records), enums: table.enums, schema_checked: false, calls: s.calls, envs: closed.rows, dyns: closed.dyns, shadows: s.shadows, finalizers: finalizers, map_module: s.scope.module_imported("core/map") };
-  f = ssasem.tail_recursion(ssasem.rebuilt_variants(ssasem.boxed_enum_dyns(f)), entry.self_name);
+  f = ssasem.tail_recursion(ssasem.rebuilt_variants(ssasem.boxed_enum_dyns(ssaviewjoin.owned_joins(f))), entry.self_name);
   if (s.range_proofs) {
     f = range_rewrites(f);
   }

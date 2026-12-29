@@ -16,6 +16,7 @@ func MakeOSTextFixture(t *testing.T, dirMethods bool) OSTextFixture {
 	dir := t.TempDir()
 	var source strings.Builder
 	source.WriteString(`import "std/system";
+import "std/workdir";
 function invalid[T](r: Result[T, IoError], path: string): boolean {
   match (r) { Ok(_) => { return false; }, Err(e) => {
     match (e) { InvalidUtf8(p) => { return p == path; }, _ => { return false; } }
@@ -44,7 +45,7 @@ function main(): i32 {
 	check(`match (read_dir("valid")) { Err(_) => { return FAIL; }, Ok(ns) => { let found: i32 = 0; let ni: i32 = 0; while (ni < ns.len()) { let n: string = ns[ni]; if (n == "é-文件") { found = found + 1; } if (n == "¢€𐐀") { found = found + 1; } ni = ni + 1; } if (found != 2) { return FAIL; } } }`)
 	if dirMethods {
 		check(`if (system.host_name().len() < 0 || system.uname(-1) != "") { return FAIL; }`)
-		check(`match (getcwd()) { Err(_) => { return FAIL; }, Ok(p) => { if (p.len() == 0) { return FAIL; } } }`)
+		check(`match (workdir.current()) { Err(_) => { return FAIL; }, Ok(p) => { if (p.len() == 0) { return FAIL; } } }`)
 		check(`match (mounts()) { Err(_) => { return FAIL; }, Ok(ms) => { let i: i32 = 0; while (i < ms.len()) { let m: MountEntry = ms[i]; if (m.source.len() < 0 || m.target.len() < 0 || m.fstype.len() < 0) { return FAIL; } i = i + 1; } } }`)
 	}
 	bad := []string{"\x80", "\xff", "\xc0\x80", "\xc2", "\xe0\x80\x80", "\xe2\x82", "\xed\xa0\x80", "\xf0\x80\x80\x80", "\xf0\x9f\x98", "\xf4\x90\x80\x80", "\xf5\x80\x80\x80", "\xc2A", strings.Repeat("a", 180) + "\xff"}
@@ -87,8 +88,9 @@ func MakeInvalidCwdFixture(t *testing.T) OSTextFixture {
 	if err := os.Mkdir(dir, 0o700); err != nil {
 		t.Skipf("host does not permit malformed directory names: %v", err)
 	}
-	return OSTextFixture{Dir: dir, Source: `function main(): i32 {
- match (getcwd()) { Err(InvalidUtf8(p)) => { if (p == "") {return 0;} }, _ => {} }
+	return OSTextFixture{Dir: dir, Source: `import "std/workdir";
+function main(): i32 {
+ match (workdir.current()) { Err(InvalidUtf8(p)) => { if (p == "") {return 0;} }, _ => {} }
  return 1;
 }
 `}

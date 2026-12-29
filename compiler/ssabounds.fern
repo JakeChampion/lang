@@ -10,6 +10,7 @@ import "./semtypes";
 import "./typeinfo";
 import "./util";
 import "./passing";
+import "core/cmp";
 
 struct Rel { lo: i32, hi: i32, strict: boolean, nonnegative: boolean }
 
@@ -43,21 +44,19 @@ pub struct ElemMax { max: i64, k: i32 }
 
 const ELEMS_NONE: i64 = -2i64;
 
-// The length of the array that a function gives back: at least `n` elements
-// (RET_CONST), the value of the parameter `k` (RET_PARAM), or the length of
-// the array parameter `k` (RET_LEN_OF).
-pub struct RetLen { kind: i32, k: i32, n: i32 }
-
-const RET_NONE: i32 = 0;
-
-const RET_CONST: i32 = 1;
-
-const RET_PARAM: i32 = 2;
-
-const RET_LEN_OF: i32 = 3;
-
-// A phi input that comes back to the phi.
-const RET_SAME: i32 = 4;
+// The length of the array that a function gives back.
+@derive(cmp.Eq)
+pub enum RetLen {
+  NoLen,
+  // At least this many elements.
+  AtLeast(i32),
+  // The value of the parameter with this index.
+  ParamValue(i32),
+  // The length of the array parameter with this index.
+  ParamLen(i32),
+  // A phi input that comes back to the phi.
+  SameLen,
+}
 
 pub function no_known(): Known {
   return Known { fields: [], rets: [], elem_rets: [], ix: util.name_index([]), bodies: [] };
@@ -104,17 +103,17 @@ pub function proven_indices_with(f: ssasem.Func, facts: ParamFacts): ssasem.Func
     for k in 0..blk.insts.len() {
       let ins = blk.insts[k];
       let proof = proof_of(g, b, ins);
-      if (proof == PROOF_NONE && checked_write(f.values, ins) && accessed_before(g, seen, b, k, ins)) {
-        proof = PROOF_UNCHECKED;
+      if (proof == Unproven && checked_write(f.values, ins) && accessed_before(g, seen, b, k, ins)) {
+        proof = Unchecked;
       }
-      if (proof == PROOF_UNCHECKED) {
+      if (proof == Unchecked) {
         insts = insts.append(ssa.SInst { ...ins, imm: 1 });
-      } else if (proof == PROOF_LANE_SPAN) {
+      } else if (proof == LaneSpan) {
         insts = insts.append(ssa.SInst { ...ins, imm: ssasem.lane_span_proven() });
-      } else if (proof == PROOF_NONE) {
+      } else if (proof == Unproven) {
         insts = insts.append(ins);
       }
-      marked = marked || proof != PROOF_NONE;
+      marked = marked || proof != Unproven;
     }
     if (marked) {
       blk = ssa.SBlock { ...blk, insts: insts };
@@ -181,14 +180,21 @@ function with_result_facts(own out: string[], f: ssasem.Func, ins: ssa.SInst, kn
     return out;
   }
   let r = known.rets[j];
-  out = with_fact(out, "len", v, if (r.kind == RET_CONST) { r.n as i64 } else { -1i64 });
-  if (r.k >= 0 && r.k < ins.args.len()) {
-    out = with_fact(out, "count", v, if (r.kind == RET_PARAM) { ins.args[r.k] as i64 } else { -1i64 });
-    out = with_fact(out, "like", v, if (r.kind == RET_LEN_OF) { ins.args[r.k] as i64 } else { -1i64 });
+  if let AtLeast(n) = r {
+    out = with_fact(out, "len", v, n as i64);
+  } else if let ParamValue(k) = r {
+    out = with_fact(out, "count", v, arg_at(ins, k) as i64);
+  } else if let ParamLen(k) = r {
+    out = with_fact(out, "like", v, arg_at(ins, k) as i64);
   }
   let e = known.elem_rets[j];
   let by = if (e.k >= 0 && e.k < ins.args.len()) { ins.args[e.k] as i64 } else { -1i64 };
   return with_fact(if (e.max == ELEMS_NONE) { out } else { with_fact(out, "elems", v, e.max) }, "elemsof", v, by);
+}
+
+// The argument `k` of `ins`, or -1.
+function arg_at(ins: ssa.SInst, k: i32): i32 {
+  return if (k >= 0 && k < ins.args.len()) { ins.args[k] } else { -1 };
 }
 
 function with_fact(own out: string[], kind: string, v: i32, x: i64): string[] {
@@ -340,34 +346,30 @@ function accessed_before(g: Graph, s: Seen, b: i32, k: i32, ins: ssa.SInst): boo
   return false;
 }
 
-const PROOF_NONE: i32 = 0;
-
-const PROOF_UNCHECKED: i32 = 1;
-
-const PROOF_DROPPED: i32 = 2;
-
-const PROOF_LANE_SPAN: i32 = 3;
+// What the facts prove of an access. A Dropped group check goes.
+@derive(cmp.Eq)
+enum Proof { Unproven, Unchecked, Dropped, LaneSpan }
 
 // A checked access the facts prove becomes unchecked, and a proven group check goes.
-function proof_of(g: Graph, b: i32, ins: ssa.SInst): i32 {
+function proof_of(g: Graph, b: i32, ins: ssa.SInst): Proof {
   if (checked_lanes(g.values, ins)) {
     let span = ssasem.span_of(g.values, ins);
     let high = small_max(g, ins.args[1]);
     if (high >= 0 && high <= 2147483647 - span && small_length(g, b, ins.args[0], high + span)) {
-      return PROOF_LANE_SPAN;
+      return LaneSpan;
     }
     if (g.i32s[ins.args[1]] && lane_nonneg(g, b, ins.args[1]) && lane_fits(g, b, ins.args[1], ins.args[0], span)) {
-      return PROOF_LANE_SPAN;
+      return LaneSpan;
     }
-    return PROOF_NONE;
+    return Unproven;
   }
   if ((checked_index(g.values, ins) || checked_write(g.values, ins)) && g.i32s[ins.args[1]] && proven(g, b, ins.args[1], ins.args[0])) {
-    return PROOF_UNCHECKED;
+    return Unchecked;
   }
   if (group_check(ins) && group_proven(g, b, ins.args[1], ins.args[0])) {
-    return PROOF_DROPPED;
+    return Dropped;
   }
-  return PROOF_NONE;
+  return Unproven;
 }
 
 function index_read(values: typeinfo.Type[], ins: ssa.SInst): boolean {
@@ -936,13 +938,26 @@ function same_length_inputs(g: Graph, v: i32, calls: boolean): i32[] {
   if (d.kind_tag == ssa.PHI) {
     return d.args;
   }
-  if (calls && d.kind_tag == ssasem.call()) {
-    let r = ret_of(g, d);
-    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
-      return [d.args[r.k]];
-    }
+  if (!calls || d.kind_tag != ssasem.call()) {
+    return [];
+  }
+  if (d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
+    return measured(g, d.args[0]);
+  }
+  let r = ret_of(g, d);
+  if let ParamLen(k) = r {
+    return if (k < d.args.len()) { [d.args[k]] } else { [] };
+  }
+  if let ParamValue(k) = r {
+    return if (k < d.args.len()) { measured(g, d.args[k]) } else { [] };
   }
   return [];
+}
+
+// The array whose length the count `v` reads, if there is one.
+function measured(g: Graph, v: i32): i32[] {
+  let d = def_of(g, v);
+  return if (d.kind_tag == ssasem.length() && d.args.len() == 1) { d.args } else { [] };
 }
 
 // The arrays that the length of `base` can come from, through phis and
@@ -1166,11 +1181,13 @@ function source_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
   }
   if (d.kind_tag == ssasem.call()) {
     let r = ret_of(g, d);
-    if (r.kind == RET_CONST) {
-      return r.n;
+    if let AtLeast(n) = r {
+      return n;
     }
-    if (r.kind == RET_PARAM && r.k < d.args.len()) {
-      return count_bound(g, d.args[r.k]);
+    if let ParamValue(k) = r {
+      if (k < d.args.len()) {
+        return count_bound(g, d.args[k]);
+      }
     }
   }
   if (d.kind_tag == ssa.PARAM) {
@@ -1208,13 +1225,9 @@ function count_bound(g: Graph, v: i32): i32 {
 function ret_of(g: Graph, d: ssa.SInst): RetLen {
   let j = if (util.has_str(g.shadows, d.str)) { -1 } else { g.known.ix.find(d.str) };
   if (j < 0 || j >= g.known.rets.len() || j >= g.known.bodies.len() || !g.known.bodies[j]) {
-    return no_ret();
+    return NoLen;
   }
   return g.known.rets[j];
-}
-
-function no_ret(): RetLen {
-  return RetLen { kind: RET_NONE, k: -1, n: -1 };
 }
 
 // A call that gives back its first argument, or a copy of it, with the same
@@ -2879,7 +2892,7 @@ function const_through_cast(defs: ssa.SInst[], v: i32): i32 {
 // when the program has the body of function j, and `host[j]` when the host
 // gives the parameters of function j.
 pub function known_facts(funcs: ssasem.Func[], ix: util.NameIndex, bodies: boolean[], host: boolean[]): Known {
-  let known = Known { fields: [], rets: funcs.map((f: ssasem.Func): RetLen => no_ret()), elem_rets: funcs.map((f: ssasem.Func): ElemMax => no_elems()), ix: ix, bodies: bodies };
+  let known = Known { fields: [], rets: funcs.map((f: ssasem.Func): RetLen => NoLen), elem_rets: funcs.map((f: ssasem.Func): ElemMax => no_elems()), ix: ix, bodies: bodies };
   for round in 0..4 {
     let rets = result_lens(funcs, known);
     let elem_rets = result_elems(funcs, known);
@@ -3060,17 +3073,17 @@ function result_lens(funcs: ssasem.Func[], known: Known): RetLen[] {
   for c in 0..funcs.len() {
     let f = funcs[c];
     if (!known.bodies[c] || !typeinfo.is_array(f.result)) {
-      out = out.append(no_ret());
+      out = out.append(NoLen);
       continue;
     }
     let g = defs_graph(f, known);
-    let r = RetLen { kind: RET_SAME, k: -1, n: -1 };
+    let r = SameLen;
     for blk in f.graph.blocks {
       if (blk.term.kind_tag == ssa.TERM_RET) {
         r = joined(r, sym_len(g, blk.term.value, [], 24));
       }
     }
-    out = out.append(if (r.kind == RET_SAME) { no_ret() } else { r });
+    out = out.append(if (r == SameLen) { NoLen } else { r });
   }
   return out;
 }
@@ -3079,7 +3092,7 @@ function result_lens(funcs: ssasem.Func[], known: Known): RetLen[] {
 function sym_len(g: Graph, v: i32, assume: i32[], steps: i32): RetLen {
   v = ssa.copy_root(g.defs, v);
   if (steps <= 0 || v < 0 || v >= g.defs.len()) {
-    return no_ret();
+    return NoLen;
   }
   let d = g.defs[v];
   if (d.kind_tag == ssasem.with() && d.args.len() == 3 || keeps_length(d)) {
@@ -3087,71 +3100,74 @@ function sym_len(g: Graph, v: i32, assume: i32[], steps: i32): RetLen {
   }
   if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
     if (assumed(assume, v)) {
-      return RetLen { kind: RET_SAME, k: -1, n: -1 };
+      return SameLen;
     }
     let inner = assume.append(v);
-    let r = RetLen { kind: RET_SAME, k: -1, n: -1 };
+    let r = SameLen;
     for o in d.args {
       r = joined(r, sym_len(g, o, inner, steps - 1));
     }
     return r;
   }
   if (d.kind_tag == ssa.PARAM && typeinfo.is_array(g.values[v])) {
-    return RetLen { kind: RET_LEN_OF, k: d.imm, n: -1 };
+    return ParamLen(d.imm);
   }
   if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
     return sym_count(g, d.args[0], steps - 1);
   }
   if (d.kind_tag == ssasem.call()) {
     let r = ret_of(g, d);
-    if (r.kind == RET_PARAM && r.k < d.args.len()) {
-      return sym_count(g, d.args[r.k], steps - 1);
+    if let ParamValue(k) = r {
+      if (k < d.args.len()) {
+        return sym_count(g, d.args[k], steps - 1);
+      }
     }
-    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
-      return sym_len(g, d.args[r.k], assume, steps - 1);
+    if let ParamLen(k) = r {
+      if (k < d.args.len()) {
+        return sym_len(g, d.args[k], assume, steps - 1);
+      }
     }
   }
   let n = known_len(g, v);
-  return if (n >= 0) { RetLen { kind: RET_CONST, k: -1, n: n } } else { no_ret() };
+  return if (n >= 0) { AtLeast(n) } else { NoLen };
 }
 
 // The element count `v` in terms of the parameters of its function.
 function sym_count(g: Graph, v: i32, steps: i32): RetLen {
   v = ssa.copy_root(g.defs, v);
   if (steps <= 0 || v < 0 || v >= g.defs.len()) {
-    return no_ret();
+    return NoLen;
   }
   let d = g.defs[v];
   if (d.kind_tag == ssa.PARAM && g.i32s[v]) {
-    return RetLen { kind: RET_PARAM, k: d.imm, n: -1 };
+    return ParamValue(d.imm);
   }
   if (d.kind_tag == ssasem.length() && d.args.len() == 1) {
     return sym_len(g, d.args[0], [], steps - 1);
   }
   let n = count_bound(g, v);
-  return if (n >= 0) { RetLen { kind: RET_CONST, k: -1, n: n } } else { no_ret() };
+  return if (n >= 0) { AtLeast(n) } else { NoLen };
 }
 
 // What holds on each of two paths.
 function joined(a: RetLen, b: RetLen): RetLen {
-  if (a.kind == RET_SAME) {
+  if (a == SameLen) {
     return b;
   }
-  if (b.kind == RET_SAME) {
+  if (b == SameLen) {
     return a;
   }
-  if (a.kind == RET_CONST && b.kind == RET_CONST) {
-    return if (a.n < b.n) { a } else { b };
+  if let AtLeast(m) = a {
+    if let AtLeast(n) = b {
+      return if (m < n) { a } else { b };
+    }
   }
-  if (a.kind != RET_NONE && a.kind == b.kind && a.k == b.k) {
-    return a;
-  }
-  return no_ret();
+  return if (a == b) { a } else { NoLen };
 }
 
 function same_rets(a: RetLen[], b: RetLen[]): boolean {
   for i in 0..a.len() {
-    if (a[i].kind != b[i].kind || a[i].k != b[i].k || a[i].n != b[i].n) {
+    if (a[i] != b[i]) {
       return false;
     }
   }
@@ -3225,7 +3241,7 @@ pub function uses_known(f: ssasem.Func, known: Known): boolean {
       }
       if (ins.kind_tag == ssasem.call() && !util.has_str(f.shadows, ins.str)) {
         let j = known.ix.find(ins.str);
-        if (j >= 0 && j < known.rets.len() && (known.rets[j].kind != RET_NONE || j < known.elem_rets.len() && known.elem_rets[j].max >= 0i64)) {
+        if (j >= 0 && j < known.rets.len() && (known.rets[j] != NoLen || j < known.elem_rets.len() && known.elem_rets[j].max >= 0i64)) {
           return true;
         }
       }

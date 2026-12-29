@@ -4001,13 +4001,13 @@ function ssa_str_marks(op: string, s: asmcore.EmitState): asmcore.EmitState {
 function ssa_sysreg(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
   let name = slice_unchecked(ins.str, util.index_of_sub(ins.str, ":") + 1, ins.str.len()).to_owned();
   if (ins.str.starts_with("dev_sysreg_read")) {
-    if (sysreg.arm64_encoding(name, sysreg.READ) < 0) {
+    if (sysreg.arm64_encoding(name, sysreg.Read) < 0) {
       ircore.sysreg_refuse(name, "arm64");
     }
     s = s.write("    mrs x0, " + name + "\n");
     return ssa_store(reg_of, ins.result, "x0", asmcore.ssa_x0_forget(s));
   }
-  if (sysreg.arm64_encoding(name, sysreg.WRITE) < 0) {
+  if (sysreg.arm64_encoding(name, sysreg.Write) < 0) {
     ircore.sysreg_refuse(name, "arm64");
   }
   s = ssa_load(reg_of, ins.args[0], "x9", s);

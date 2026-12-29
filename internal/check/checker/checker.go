@@ -10404,6 +10404,9 @@ var StdlibOnlyBuiltins = map[string]string{
 	"cpu_count":        "system.cpus from \"std/system\"",
 	"prctl_query":      "system.process_control from \"std/system\"",
 	"sysctl":           "system.kernel_variable from \"std/system\"",
+	"getcwd":           "workdir.current from \"std/workdir\"",
+	"chdir":            "workdir.change from \"std/workdir\"",
+	"chroot":           "workdir.change_root from \"std/workdir\"",
 }
 
 func (c *checker) bytesDataCall(n *ast.Call, s *scope) bool {

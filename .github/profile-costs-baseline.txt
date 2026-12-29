@@ -167,12 +167,12 @@ profile/x86-64-linux/int_loop.safe.bytes	2224
 profile/x86-64-linux/int_loop.safe.emit	298
 profile/x86-64-linux/int_loop.safe.ir	12000077
 profile/x86-64-linux/map_string.diagnostic.bytes	107968
-profile/x86-64-linux/map_string.diagnostic.emit	9712
+profile/x86-64-linux/map_string.diagnostic.emit	9856
 profile/x86-64-linux/map_string.diagnostic.ir	138691948	2
 profile/x86-64-linux/map_string.hardened.bytes	31936
 profile/x86-64-linux/map_string.hardened.emit	6937
 profile/x86-64-linux/map_string.hardened.ir	43966631	2
-profile/x86-64-linux/map_string.minimal.bytes	26448
+profile/x86-64-linux/map_string.minimal.bytes	26768
 profile/x86-64-linux/map_string.minimal.emit	6395
 profile/x86-64-linux/map_string.minimal.ir	44739068	2
 profile/x86-64-linux/map_string.safe.bytes	28000
