@@ -1,6 +1,6 @@
 # Child processes with pipes
 
-This module runs a program as a child process, and collects all of its standard output and its standard error. It also controls the group and the niceness of a process.
+This module runs a program as a child process, and collects all of its standard output and its standard error. It also controls a process: its group, its niceness, its limit of open files and its core dumps.
 
 ## Model
 
@@ -32,8 +32,8 @@ function main(): i32 {
 ```fern
 <<*>>=
 // This module runs a program as a child process, and collects all of its
-// standard output and its standard error. It also controls the group and
-// the niceness of a process.
+// standard output and its standard error. It also controls a process: its
+// group, its niceness, its limit of open files and its core dumps.
 import "std/string";
 import "std/errno";
 
@@ -416,6 +416,8 @@ A program reaches these builtins only through this module. They are reserved for
 
 A shell sends a signal to all processes of a group. A niceness is a number from -20 to 19. A process with a higher number gets less time from the processor.
 
+A core dump holds the memory of a process. `disable_dumps` calls `prctl(PR_SET_DUMPABLE, 0)` on Linux and Android, and sets the core size limit to zero on macOS.
+
 ```fern
 <<the control of a process>>=
 // A process with the id `pid` exists. The caller can have no permission to
@@ -439,5 +441,16 @@ pub function niceness(): i32 {
 // caller with privileges can decrease its niceness.
 pub function set_niceness(value: i32): Result[void, IoError] {
   return set_priority(value);
+}
+
+// The number of files that the caller can have open at the same time. A
+// process without a limit gets the largest `i64`.
+pub function max_open_files(): i64 {
+  return rlimit_nofile();
+}
+
+// Keeps the caller out of a core dump. True when the kernel accepts it.
+pub function disable_dumps(): boolean {
+  return disable_core_dumps();
 }
 ```

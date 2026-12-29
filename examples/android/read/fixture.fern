@@ -44,6 +44,20 @@ function bodies(): string[] {
   ];
 }
 
+// The bytes of a file with two pages of 200 by 300 units. The first page
+// has `fills` gray fills of the page, so its picture takes much time. The
+// second page is green. Each page has one line of text.
+pub function slow(fills: i32): u8[] {
+  let out = "%PDF-1.7\n" + object(1, "<< /Type /Catalog /Pages 2 0 R >>") + object(2, "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>");
+  for k in 0..2 {
+    out += object(3 + k, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 300] /Contents " + (5 + k).to_string() + " 0 R /Resources << /Font << /F1 7 0 R >> >> >>");
+  }
+  out += object(5, stream("0.5 g" + " 0 0 200 300 re f".repeat(fills) + " BT /F1 12 Tf 20 250 Td (The slow page.) Tj ET"));
+  out += object(6, stream("0 1 0 rg 0 0 200 300 re f BT /F1 12 Tf 20 250 Td (The quick page.) Tj ET"));
+  out += object(7, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+  return (out + "trailer\n<< /Root 1 0 R >>\n").bytes();
+}
+
 // The bytes of the file.
 pub function file(): u8[] {
   let out = "%PDF-1.7\n";

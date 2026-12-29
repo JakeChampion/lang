@@ -1240,6 +1240,9 @@ function emit_packed_arrays(s: asmcore.EmitState): asmcore.EmitState {
   if (s.has_need("arr_push_pair")) {
     s = s.write("__fern_arr_push_pair:\n    pushq %rdx\n    call __fern_arr_push_owned\n    popq %rsi\n    movq %rax, %rdi\n    jmp __fern_arr_push_owned\n");
   }
+  if (s.has_need("arr_push_room")) {
+    s = emit_arr_push_room(s);
+  }
   if (s.has_need("arr_pushn_u8")) {
     s = emit_arr_pushn_u8(s);
   }
@@ -1461,6 +1464,20 @@ function emit_arr_push_packed(s: asmcore.EmitState, sfx: string, shift: i32, own
     s = s.write("    leaq -16(%r12), %r8\n    leaq 0(,%rcx,8), %rsi\n    pushq %rax\n    call __fern_large_push\n    popq %rax\n    jmp " + own + "_ret\n");
   }
   return s;
+}
+
+// The array at %rdi with room for %esi words more: the slow path of
+// `ssa.push_room`. It appends zeros until the array has that room, and then
+// puts the length back. The first append makes the array one that no other
+// value holds.
+function emit_arr_push_room(s: asmcore.EmitState): asmcore.EmitState {
+  s = s.write("__fern_arr_push_room:\n");
+  s = s.write("    pushq %rbp\n    movq %rsp, %rbp\n    pushq %r12\n    pushq %r13\n");
+  s = s.write("    movq (%rdi), %r12\n    leaq (%r12,%rsi), %r13\n");
+  s = s.write(".Larr_push_room_loop:\n");
+  s = s.write("    xorl %esi, %esi\n    call __fern_arr_push_owned\n    movq %rax, %rdi\n");
+  s = s.write("    cmpq %r13, -16(%rax)\n    jl .Larr_push_room_loop\n    movq %r12, (%rax)\n");
+  return s.write("    popq %r13\n    popq %r12\n    leave\n    ret\n");
 }
 
 // The append of the %edx bytes packed in %esi, low byte first, to the byte
@@ -10380,8 +10397,12 @@ function ssa_lane_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.
   }
   if (b == ir.K_VPACK) {
     s = ssa_fread(reg_of, ins.args[0], "%xmm1", s);
-    s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
     let d = ssa_fsrc(reg_of, ins.result, "%xmm0");
+    if (ins.args[0] == ins.args[1]) {
+      s = s.write("    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", " + d + "\n    movlhps " + d + ", " + d + "\n");
+      return ssa_fput(reg_of, ins.result, d, s);
+    }
+    s = ssa_fread(reg_of, ins.args[1], "%xmm2", s);
     s = s.write("    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[1], "%xmm2") + ", %xmm2\n    cvtpd2ps " + ssa_fsrc(reg_of, ins.args[0], "%xmm1") + ", " + d + "\n    movlhps %xmm2, " + d + "\n");
     return ssa_fput(reg_of, ins.result, d, s);
   }
@@ -10798,6 +10819,20 @@ function ssa_fmath_op(k: i32): string {
     return "cvtss2sd";
   }
   return "";
+}
+
+// The size or the negative of a float whose two values are in float registers.
+function ssa_fsign_direct(ins: ssa.SInst, reg_of: i32[]): boolean {
+  let k = ins.ir_kind;
+  return (k == ir.K_FABS || k == ir.K_FNEG || k == ir.K_FS_ABS || k == ir.K_FS_NEG) && ssa_fhome(reg_of, ins.args[0]) != "" && ssa_fhome(reg_of, ins.result) != "";
+}
+
+function ssa_fsign(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmcore.EmitState {
+  let k = ins.ir_kind;
+  let neg = k == ir.K_FNEG || k == ir.K_FS_NEG;
+  let width = if (k == ir.K_FS_ABS || k == ir.K_FS_NEG) { 32 } else { 64 };
+  s = s.write("    pcmpeqd %xmm0, %xmm0\n" + ssa_lane_mask_shift(if (neg) { ir.K_VNEG } else { ir.K_VABS }, width, "%xmm0"));
+  return s.write("    " + (if (neg) { "vpxor " } else { "vandps " }) + ssa_fhome(reg_of, ins.args[0]) + ", %xmm0, " + ssa_fhome(reg_of, ins.result) + "\n");
 }
 
 // The bits of an f32 move between a general register and a float register.
@@ -11387,6 +11422,9 @@ function ssa_mem_inst(ins: ssa.SInst, reg_of: i32[], imm: ssa.Imms, s: asmcore.E
   }
   if (k == ssa.ST_AT && imm.is_imm[ins.args[1]]) {
     return ssa_mov_im(s, ssa_elem_bits(ins.str), imm.value[ins.args[1]], a, ins.imm);
+  }
+  if (k == ssa.ST_AT && ssa_fhome(reg_of, ins.args[1]) != "") {
+    return s.write("    movsd " + ssa_fhome(reg_of, ins.args[1]) + ", " + ssa_mem(a, ins.imm, false) + "\n");
   }
   let b = ssa_src(reg_of, ins.args[1], "%rcx");
   s = ssa_load(reg_of, ins.args[1], b, s);
@@ -12349,6 +12387,9 @@ function ssa_rt_call(ins: ssa.SInst, reg_of: i32[], lp: string, saves: SlowSaves
   if (ins.str == "arr_push_owned_i64" && ins.args.len() == 3) {
     return ssa_push_pair(ins, reg_of, lp + "apair" + util.i32_to_string(ins.result), saves, s);
   }
+  if (ssa.push_room(ins)) {
+    return ssa_push_room(ins, reg_of, lp + "aroom" + util.i32_to_string(ins.result), saves, s);
+  }
   if (ssa.fused_push(ins)) {
     return ssa_fused_push(ins, reg_of, lp + "apush" + util.i32_to_string(ins.result), saves, s);
   }
@@ -12401,6 +12442,34 @@ function ssa_push_pair(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSave
   }
   s = ssa_call_saving(s, "__fern_arr_push_pair", saves).lab_def(ls.end);
   return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+}
+
+// The room for more words (ssa.push_room). The fast path changes only %rcx
+// and %rdx.
+function ssa_push_room(ins: ssa.SInst, reg_of: i32[], l: string, saves: SlowSaves, s: asmcore.EmitState): asmcore.EmitState {
+  s = s.need("arr_push_room");
+  let n = util.i32_to_string(ins.imm >> 4);
+  let from = reg_of[ins.args[0]];
+  let ls = arr_push_labs(l, s);
+  s = ls.state;
+  if (s.rc_free_debug) {
+    s = ssa_parallel_moves([from], [ssa_rt_arg_reg(0)], s).write("    movl $" + n + ", %esi\n");
+    s = ssa_call_saving(s, "__fern_arr_push_room", saves).lab_def(ls.end);
+    return ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  }
+  let a = "%rdi";
+  if (ssa_in_x(reg_of, ins.args[0]) && push_keeps(from)) {
+    a = ssa_reg(from);
+  } else {
+    s = ssa_parallel_moves([from], [ssa_rt_arg_reg(0)], s);
+  }
+  s = s.write("    movq (" + a + "), %rdx\n    addq $" + n + ", %rdx\n    cmpq -16(" + a + "), %rdx\n");
+  s = push_count_test(a, (ins.imm & 1) == 1, ls, ssa_branch(s, J_JG, ls.slow)).lab_def(ls.store);
+  let c = ssa_slow_begin(ssa_store(reg_of, ins.result, a, s), ls.slow, ls.end);
+  s = if (a == "%rdi") { c.state } else { ssa_mov_rr(c.state, "%rdi", a) };
+  s = ssa_call_saving(s.write("    movl $" + n + ", %esi\n"), "__fern_arr_push_room", saves);
+  s = ssa_store(reg_of, ins.result, "%rax", asmcore.ssa_x0_forget(s));
+  return asmcore.ssa_x0_forget(ssa_slow_end(s, c.moved, ls.end));
 }
 
 // An append of 2 to 4 bytes (ssa.fused_push). The array goes to %rdi, and
@@ -13405,6 +13474,9 @@ function ssa_inst(ins: ssa.SInst, reg_of: i32[], lp: string, fr: SsaFrame, r: ir
   }
   if (k == ssa.UNARY && ssa_fmath_op(ins.ir_kind) != "") {
     return ssa_fmath(ins, reg_of, s);
+  }
+  if (k == ssa.UNARY && ssa_fsign_direct(ins, reg_of)) {
+    return ssa_fsign(ins, reg_of, s);
   }
   if (k == ssa.UNARY && ssa_single_bits_direct(ins, reg_of)) {
     return ssa_single_bits(ins, reg_of, s);

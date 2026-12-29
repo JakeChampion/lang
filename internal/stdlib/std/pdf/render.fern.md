@@ -8,6 +8,8 @@ The content of a page is a list of *operations*. Some operations make a *path* o
 
 `page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one unit of the page. One unit is 1/72 of an inch. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
 
+`size_of(p, scale)` gives the width and the height of that picture, and it paints nothing.
+
 The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of most pages.
 
 A *blend mode* is a function that gives a colour from the colour of a paint and the colour below it. A paint with a blend mode goes into a *layer* first: a second picture with no paint. The layer then goes over the page with the function of the mode. A *transparency group* is a form that paints as one object, and it also uses a layer.
@@ -5454,6 +5456,16 @@ function view_of(p: read.Page, scale: f64): Option[View] {
     return None;
   }
   return Some(View { matrix: turned(p.crop, scale, turn), width: w, height: h });
+}
+
+// The width and the height of the picture that `page` gives for the page
+// `p` at the scale `scale`. It is `None` for a picture that the module
+// cannot make.
+pub function size_of(p: read.Page, scale: f64): Option[(i32, i32)] {
+  let Some(view) = view_of(p, scale) else {
+    return None;
+  };
+  return Some((view.width, view.height));
 }
 
 // A picture of `w` by `h` white pixels with no paint.

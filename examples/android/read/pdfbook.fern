@@ -1,6 +1,7 @@
-// The reader of a PDF file. It makes the picture of one page for the size
-// of the column, and it keeps the place on the page.
+// The reader of a PDF file. A worker makes the picture of one page for
+// the size of the column, and the reader keeps the place on the page.
 import "std/android/draw";
+import "std/clock";
 import "std/hash/crc32";
 import "std/option";
 import "std/pdf/font";
@@ -10,6 +11,8 @@ import "std/pdf/text";
 import "std/result";
 import "std/string";
 import "std/truetype";
+import "std/utf8";
+import "std/worker";
 
 // The column of the window in pixels, and the size of a page in percent
 // of the size that fits the column.
@@ -28,22 +31,35 @@ function fresh(spares: [Spare]): render.Fonts {
   return out;
 }
 
-// A PDF file that a person reads: the picture of the open page, and the
-// pixel of the picture at the top left corner of the column. `passages`
-// has the text of the page for a voice. `id` identifies the file for the
-// saved place. `fonts` and `words` have the fonts that the pages before
-// used, and `spares` has the fonts of the reader.
+// What the worker of a reader keeps: the file, and the fonts that the
+// pages before used for their pictures and for their text.
+struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spares: Spare[] }
+
+// A PDF file that a person reads: the open page, and the pixel of its
+// picture at the top left corner of the column. `width` and `height` are
+// the size of the picture of the open page. The worker `painter` gives
+// the picture and the text of the open page. `picture` has no pixel
+// before that time, and for a page that the app cannot draw. `passages`
+// has the text of the page for a voice, and it is empty before that
+// time. `stage` is the count of the parts that the worker gave for the
+// open page. `wait` is the time in milliseconds that the reader waits
+// for the worker at a new page, and a time below 0 has no limit. `id`
+// identifies the file for the saved place. `spares` has the fonts of
+// the reader.
 pub struct Reading {
   file: read.Document,
   title: string,
   id: string,
   outline: read.Heading[],
   spares: Spare[],
-  fonts: render.Fonts,
-  words: text.Fonts,
   room: Room,
   page: i32,
+  width: i32,
+  height: i32,
   picture: render.Picture,
+  painter: worker.Service[Held],
+  stage: i32,
+  wait: i32,
   passages: string[],
   left: i32,
   top: i32,
@@ -95,13 +111,10 @@ function passages_of(words: string): string[] {
   return if (now == "") { out } else { out.append(now) };
 }
 
-// The passages of the page `k`, and the fonts `known` with the fonts of
-// that page.
-function (r: Reading) passages_at(k: i32, known: text.Fonts): (string[], text.Fonts) {
-  let Some(p) = r.file.page(k) else {
-    return ([], known);
-  };
-  match (text.page_with(r.file, p, text.Fonts { ...known })) {
+// The passages of the page `p` of `file`, and the fonts `known` with the
+// fonts of that page.
+function passages_at(file: read.Document, p: read.Page, own known: text.Fonts): (string[], text.Fonts) {
+  match (text.page_with(file, p, text.Fonts { ...known })) {
     Ok((words, after)) => {
       return (passages_of(words), after);
     },
@@ -111,22 +124,157 @@ function (r: Reading) passages_at(k: i32, known: text.Fonts): (string[], text.Fo
   }
 }
 
-// `r` with the picture of its page for its room. A page that the app
-// cannot draw has no picture.
-function (own r: Reading) pictured(): Reading {
-  let none = render.Picture { width: 0, height: 0, rgba: [] };
-  let Some(p) = r.file.page(r.page) else {
-    return Reading { ...r, picture: none };
-  };
-  let scale = scale_of(p, r.room);
-  match (render.page_with(r.file, p, scale, r.fonts)) {
+// The bytes of `passages` for the pipe of the worker: the length of each
+// passage in four bytes, and then its text.
+function packed(passages: string[]): u8[] {
+  let out: u8[] = [];
+  for passage in passages {
+    out = out.concat(word(passage.len())).concat(passage.bytes());
+  }
+  return out;
+}
+
+// The passages of the bytes that `packed` gave.
+function unpacked(bytes: [u8]): string[] {
+  let out: string[] = [];
+  let at = 0;
+  while (at + 4 <= bytes.len()) {
+    let n = word_at(bytes, at);
+    if (n < 0 || n > bytes.len() - at - 4) {
+      break;
+    }
+    out = out.append(utf8.from_bytes_lossy(bytes[at + 4:at + 4 + n]));
+    at += 4 + n;
+  }
+  return out;
+}
+
+function word(n: i32): u8[] {
+  return [(n & 255) as u8, (n >> 8 & 255) as u8, (n >> 16 & 255) as u8, (n >> 24 & 255) as u8];
+}
+
+function word_at(bytes: [u8], at: i32): i32 {
+  return bytes[at] as i32 | bytes[at + 1] as i32 << 8 | bytes[at + 2] as i32 << 16 | bytes[at + 3] as i32 << 24;
+}
+
+// The pixels of the picture of the page `p` of `file` for `room`, and
+// the fonts for the next page. A page that the worker cannot draw has no
+// pixel.
+function painted(file: read.Document, p: read.Page, room: Room, own fonts: render.Fonts, spares: Spare[]): (u8[], render.Fonts) {
+  match (render.page_with(file, p, scale_of(p, room), fonts)) {
     Ok((picture, after)) => {
-      return Reading { ...r, fonts: after, picture: picture };
+      return (picture.rgba, after);
     },
     Err(_) => {
-      return Reading { ...r, fonts: fresh(r.spares), picture: none };
+      return ([], fresh(spares));
     }
   }
+}
+
+// The worker gives two parts for the page of a request: the pixels of
+// its picture, and then its passages.
+function served(own h: Held, request: u8[], out: worker.Outbox): Held {
+  let Held { file, fonts, words, spares } = h;
+  let room = Room { width: word_at(request, 4), height: word_at(request, 8), zoom: word_at(request, 12) };
+  let Some(p) = file.page(word_at(request, 0)) else {
+    return Held { file: file, fonts: fonts, words: words, spares: spares };
+  };
+  let (rgba, after) = painted(file, p, room, fonts, spares);
+  if (!out.emit(rgba)) {
+    return Held { file: file, fonts: after, words: words, spares: spares };
+  }
+  let (passages, known) = passages_at(file, p, words);
+  let _ = out.emit(packed(passages));
+  return Held { file: file, fonts: after, words: known, spares: spares };
+}
+
+// A worker that gives the pictures and the text of the pages of `file`.
+function painter_of(file: read.Document, spares: Spare[]): worker.Service[Held] {
+  return worker.service((): Held => Held { file: file, fonts: fresh(spares), words: text.fonts(), spares: spares }, (own h: Held, request: u8[], out: worker.Outbox): Held => served(h, request, out));
+}
+
+// True while the worker makes the picture and the text of the open page.
+pub function (r: Reading) busy(): boolean {
+  return r.painter.busy();
+}
+
+// `r` with the part `bytes` of its worker: the pixels of the picture of
+// the open page, and then its passages.
+function (own r: Reading) given(bytes: u8[]): Reading {
+  let stage = r.stage + 1;
+  if (stage > 1) {
+    return Reading { ...r, passages: unpacked(bytes), stage: stage };
+  }
+  let (w, h) = (r.width, r.height);
+  if (w == 0 || bytes.len() != 4 * w * h) {
+    return Reading { ...r, stage: stage };
+  }
+  return Reading { ...r, picture: render.Picture { width: w, height: h, rgba: bytes }, stage: stage };
+}
+
+// `r` after the event `e` of its worker, and true when a later event can
+// follow at once. A worker that ended has a page with no picture and no
+// text, and a new worker is there for the next page.
+pub function (own r: Reading) heard(e: worker.Event): (Reading, boolean) {
+  match (e) {
+    worker.Part(bytes) => {
+      return (r.given(bytes), true);
+    },
+    worker.End => {
+      return (r, false);
+    },
+    worker.Gone(_) => {
+      let _ = r.painter.stop();
+      let again = painter_of(r.file, r.spares);
+      return (Reading { ...r, painter: again }, false);
+    },
+    worker.Nothing => {
+      return (r, false);
+    }
+  }
+}
+
+// `r` with the picture and the text of its page when the worker gave
+// them. The call waits `ms` milliseconds for the worker at most, and a
+// time below 0 has no limit.
+pub function (own r: Reading) settled(ms: i32): Reading {
+  let end = clock.monotonic_nanos() + ms as i64 * 1000000i64;
+  let more = r.busy();
+  while (more) {
+    let time = if (ms < 0) { -1 } else { ((end - clock.monotonic_nanos()) / 1000000i64).max(0i64) as i32 };
+    let (service, e) = if (time < 0) { r.painter.wait() } else { r.painter.wait_for(time) };
+    let (after, again) = Reading { ...r, painter: service }.heard(e);
+    r = after;
+    more = again;
+  }
+  return r;
+}
+
+// `r` with a worker at work on the picture and the text of its page for
+// its room. A worker that is at work on a page before is stopped. The
+// picture and the text are there when the worker gives them in the time
+// `wait`. They come with a later call of `settled` if not. A page that
+// the app cannot draw has no picture.
+function (own r: Reading) pictured(): Reading {
+  let none = render.Picture { width: 0, height: 0, rgba: [] };
+  if (r.painter.busy()) {
+    let _ = r.painter.stop();
+    let again = painter_of(r.file, r.spares);
+    r = Reading { ...r, painter: again };
+  }
+  let size = match (r.file.page(r.page)) {
+    Some(p) => render.size_of(p, scale_of(p, r.room)),
+    None => None,
+  };
+  let (w, h) = size.unwrap_or((0, 0));
+  let at_work = r.painter.request(word(r.page).concat(word(r.room.width)).concat(word(r.room.height)).concat(word(r.room.zoom)));
+  let wait = r.wait;
+  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0 }.settled(wait);
+}
+
+// Stops the worker of the reader.
+pub function (own r: Reading) closed(): void {
+  let _ = r.painter.stop();
 }
 
 // The reader at the top of the page `k`. A `k` that is no page of the
@@ -138,13 +286,14 @@ pub function (own r: Reading) at(k: i32): Reading {
   if (k == r.page) {
     return Reading { ...r, top: 0 };
   }
-  let (found, after) = r.passages_at(k, r.words);
-  return Reading { ...r, words: after, page: k, passages: found, left: 0, top: 0 }.pictured();
+  return Reading { ...r, page: k, passages: [], left: 0, top: 0 }.pictured();
 }
 
 // The reader of the bytes of a PDF file, at its first page. `spares`
-// has the fonts for the text of a font with no font program.
-pub function open(bytes: u8[], spares: Spare[], room: Room): Result[Reading, string] {
+// has the fonts for the text of a font with no font program. `wait` is
+// the time in milliseconds that the reader waits for the picture of a
+// new page, and a time below 0 has no limit.
+pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[Reading, string] {
   let id = "pdf " + bytes.len().to_string() + " " + crc32.of(bytes).to_string();
   let file = read.open(bytes).map_err((e: read.ReadError): string => if (e.password) { "the file needs a password" } else { e.message() })?;
   if (file.page_count() == 0) {
@@ -153,7 +302,8 @@ pub function open(bytes: u8[], spares: Spare[], room: Room): Result[Reading, str
   let title = file.info().title;
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
-  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, fonts: fresh(spares), words: text.fonts(), room: room, page: -1, picture: none, passages: [], left: 0, top: 0 };
+  let painter = painter_of(file, spares);
+  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], left: 0, top: 0 };
   return Ok(r.at(0));
 }
 
@@ -165,7 +315,7 @@ pub function (r: Reading) count(): i32 {
 // The most that `left` and `top` can be: the pixels of the picture that
 // do not fit in the column.
 function (r: Reading) most(): (i32, i32) {
-  return ((r.picture.width - r.room.width).max(0), (r.picture.height - r.room.height).max(0));
+  return ((r.width - r.room.width).max(0), (r.height - r.room.height).max(0));
 }
 
 // True for a page that is wider than the column.
@@ -212,22 +362,11 @@ pub function (own r: Reading) previous(): Reading {
   return before.moved(left, end);
 }
 
-// The most pages with no text that `spoken_next` goes over.
-const SILENT: i32 = 64;
-
-// The reader at the next page that has text for a voice, and true. The
-// reader stays, with false, when the next pages have no text, and at the
-// end of the file.
+// The reader at the next page for a voice, and true. The reader stays,
+// with false, at the end of the file.
 pub function (own r: Reading) spoken_next(): (Reading, boolean) {
-  let known = r.words;
-  for k in r.page + 1..(r.page + 1 + SILENT).min(r.count()) {
-    let (found, after) = r.passages_at(k, known);
-    known = after;
-    if (found.len() > 0) {
-      return (Reading { ...r, words: known, page: k, passages: found, left: 0, top: 0 }.pictured(), true);
-    }
-  }
-  return (r, false);
+  let k = r.page + 1;
+  return if (k < r.count()) { (r.at(k), true) } else { (r, false) };
 }
 
 // The reader in the room `room`, with the same part of the page at the
@@ -236,11 +375,11 @@ pub function (own r: Reading) resized(room: Room): Reading {
   if (room.width == r.room.width && room.height == r.room.height && room.zoom == r.room.zoom) {
     return r;
   }
-  let (w, h) = (r.picture.width.max(1) as i64, r.picture.height.max(1) as i64);
+  let (w, h) = (r.width.max(1) as i64, r.height.max(1) as i64);
   let (left, top) = (r.left as i64, r.top as i64);
   let to = Reading { ...r, room: room }.pictured();
-  let across = (left * (to.picture.width as i64) / w) as i32;
-  let down = (top * (to.picture.height as i64) / h) as i32;
+  let across = (left * (to.width as i64) / w) as i32;
+  let down = (top * (to.height as i64) / h) as i32;
   return to.moved(across, down);
 }
 
@@ -248,15 +387,19 @@ pub function (own r: Reading) resized(room: Room): Reading {
 // its width and its height in pixels. A page that is smaller than the
 // column is in the centre.
 pub function (r: Reading) bounds(): (i32, i32, i32, i32) {
-  let w = r.picture.width.min(r.room.width);
-  let h = r.picture.height.min(r.room.height);
+  let w = r.width.min(r.room.width);
+  let h = r.height.min(r.room.height);
   return ((r.room.width - w) / 2, (r.room.height - h) / 2, w, h);
 }
 
 // Draws the part of the page that shows. (x, y) is the top left corner
-// of the column.
+// of the column. A page with no picture is white.
 pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): void {
   let (left, top, w, h) = r.bounds();
+  if (r.picture.width == 0) {
+    f.store(x + left, y + top, w, h, draw.rgb(255, 255, 255));
+    return;
+  }
   f.blend_part(x + left, y + top, w, h, r.picture.rgba, r.picture.width, r.left, r.top);
 }
 
