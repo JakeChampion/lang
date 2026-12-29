@@ -229,7 +229,7 @@ The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with th
 The result has the rows before the first error, and the error.
 `fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
-`Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
+`Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
 `Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.

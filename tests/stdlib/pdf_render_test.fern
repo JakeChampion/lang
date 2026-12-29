@@ -154,12 +154,33 @@ function test_sizes(): test.TestOutcome {
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /Rotate 540", 2.0), "40 20"),
     test.assert_eq(size_of("/MediaBox [20 10 0 0]", 1.0), "20 10"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /CropBox [5 5 15 9]", 1.0), "10 4"),
+    // The unit of a page multiplies the scale.
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 2", 1.0), "40 20"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0.5 /Rotate 90", 3.0), "15 30"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit -2", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit /Two", 1.0), "20 10|20 10|20 10"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 1000000000", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit 0.0000001", 1.0), "none|1 1"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 0.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", -1.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", nan), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 1.0 / (BOX.len() as f64 - 21.0)), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 2000.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 0]", 1.0), "none"),
+  ]);
+}
+
+// A page whose unit is 2 points has, at the scale 1, the picture of the
+// same page with no unit at the scale 2.
+function test_unit(): test.TestOutcome {
+  let content = "1 0 0 rg 1 1 m 15 3 l 6 14 l h f 0 0 1 RG 2 w 2 12 m 14 12 l S";
+  let Some(one) = drawn(file_of(BOX + " /UserUnit 2", "", content, []), 1.0, read.LIMIT) else {
+    return test.fail("no picture with a unit");
+  };
+  let Some(two) = drawn(file_of(BOX, "", content, []), 2.0, read.LIMIT) else {
+    return test.fail("no picture with a scale");
+  };
+  return all_of([
+    test.assert_eq(f"{one.width} {one.height}", "32 32"),
+    test.assert_eq(hex.encode(one.rgba), hex.encode(two.rgba)),
   ]);
 }
 
@@ -1520,6 +1541,7 @@ function main(): i32 {
   let r = test.new("std/pdf/render");
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the size of a picture", test_sizes);
+  r = r.it("the unit of a page", test_unit);
   r = r.it("colour spaces", test_colours);
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);

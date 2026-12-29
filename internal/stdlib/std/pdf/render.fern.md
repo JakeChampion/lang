@@ -6,7 +6,7 @@ This module paints a page of a PDF file into pixels. `std/pdf/read` opens the fi
 
 The content of a page is a list of *operations*. Some operations make a *path* of lines and curves. A paint operation then fills the path, or it strokes the path with a pen, and the path ends. The other operations change the *graphics state*: the transform, the colours, the pen and the clip.
 
-`page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one unit of the page. One unit is 1/72 of an inch. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
+`page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one point, which is 1/72 of an inch. One unit of a page is one point, or the count of points that the `unit` of the page gives. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
 
 `size_of(p, scale)` gives the width and the height of that picture, and it paints nothing.
 
@@ -27,7 +27,7 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 ## Contracts
 
 - A file from another program is not trusted. No file makes the module read outside an array, recurse without a limit, or loop without an end.
-- The picture has `ceil(width * scale)` by `ceil(height * scale)` pixels for the width and the height of the crop box. A page with a rotation of 90 or 270 has the two sizes the other way. `page` gives an error for a picture with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a scale that is not a number above 0.
+- The picture has `ceil(width * scale)` by `ceil(height * scale)` pixels for the width and the height of the crop box in points. Each of the two is the size in the units of the page, multiplied by the `unit` of the page. A page with a rotation of 90 or 270 has the two sizes the other way. `page` gives an error for a picture with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a scale that is not a number above 0.
 - `page` gives an error when a content stream of the page does not decode.
 - The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
@@ -5654,19 +5654,21 @@ function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
 }
 
 // The view of the page `p` at the scale `scale`, or `None` for a picture
-// that the module cannot make.
+// that the module cannot make. `scale` is for one point, and the matrix
+// is for one unit of the page.
 function view_of(p: read.Page, scale: f64): Option[View] {
-  if (!(scale > 0.0) || !scale.is_finite()) {
+  let s = scale * p.unit;
+  if (!(s > 0.0) || !s.is_finite()) {
     return None;
   }
   let turn = (p.rotate / 90 % 4 + 4) % 4;
-  let across = (p.crop.right - p.crop.left).abs() * scale;
-  let up = (p.crop.top - p.crop.bottom).abs() * scale;
+  let across = (p.crop.right - p.crop.left).abs() * s;
+  let up = (p.crop.top - p.crop.bottom).abs() * s;
   let (w, h) = if (turn % 2 == 1) { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
   if (w == 0 || h == 0 || w as i64 * (h as i64) > MAX_PIXELS as i64) {
     return None;
   }
-  return Some(View { matrix: turned(p.crop, scale, turn), width: w, height: h });
+  return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
 }
 
 // The width and the height of the picture that `page` gives for the page

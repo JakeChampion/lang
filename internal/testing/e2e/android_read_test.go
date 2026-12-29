@@ -29,8 +29,9 @@ func TestAndroidReadPaint(t *testing.T) {
 
 // pdfbook_test.fern checks the reader of a PDF file: the picture of each
 // page for the size of the column, the turns of a page that is longer
-// than the column, a page that is wider than the column, the outline,
-// the next page for a voice, and bytes that are not a PDF file. It checks
+// than the column, a page that is wider than the column, a page with a
+// unit of two points, the outline, the next page for a voice, and bytes
+// that are not a PDF file. It checks
 // the worker of the reader also: a page with much work, and a worker
 // that ended.
 func TestAndroidReadPdfBook(t *testing.T) {

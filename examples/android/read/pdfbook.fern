@@ -69,12 +69,12 @@ pub struct Reading {
 // width of the column. A page that is longer has the width of the column.
 const WHOLE: f64 = 0.75;
 
-// The count of the pixels of one unit of the page `p` in `room`, or 0.0
+// The count of the pixels of one point of the page `p` in `room`, or 0.0
 // for a page with no size.
 function scale_of(p: read.Page, room: Room): f64 {
   let turned = p.rotate % 180 != 0;
-  let w = p.crop.right - p.crop.left;
-  let h = p.crop.top - p.crop.bottom;
+  let w = (p.crop.right - p.crop.left) * p.unit;
+  let h = (p.crop.top - p.crop.bottom) * p.unit;
   let (across, up) = if (turned) { (h, w) } else { (w, h) };
   if (!(across > 0.0) || !(up > 0.0)) {
     return 0.0;

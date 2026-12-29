@@ -197,6 +197,18 @@ function test_fit(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// A page whose unit is 2 points fits the column as a page of two times
+// its size in units.
+function test_unit(): Result[test.TestOutcome, string] {
+  let r = pdfbook.open(fixture.double(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1)?;
+  let p = r.picture;
+  let at = (x: i32) => f"{p.rgba[4 * x]},{p.rgba[4 * x + 1]},{p.rgba[4 * x + 2]}";
+  return Ok(all_of([
+    test.assert_eq(place(r), "0 400x600 0,0"),
+    test.assert_eq(at(199) + " " + at(200), "255,255,255 0,0,255"),
+  ]));
+}
+
 function test_outline(): Result[test.TestOutcome, string] {
   let r = opened(100)?;
   let names: string[] = [];
@@ -296,6 +308,7 @@ function main(): i32 {
   r = r.it("the turns of the pages", () => settled(test_turns()));
   r = r.it("a page that is wider than the column", () => settled(test_zoom()));
   r = r.it("the size of a page in the column", () => settled(test_fit()));
+  r = r.it("a page with a unit of two points", () => settled(test_unit()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("a page with much work", () => settled(test_slow()));

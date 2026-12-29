@@ -58,6 +58,15 @@ pub function slow(fills: i32): u8[] {
   return (out + "trailer\n<< /Root 1 0 R >>\n").bytes();
 }
 
+// The bytes of a file with one page of 100 by 150 units. One unit of the
+// page is 2 points. The right half of the page is blue.
+pub function double(): u8[] {
+  let out = "%PDF-1.7\n" + object(1, "<< /Type /Catalog /Pages 2 0 R >>") + object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  out += object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 150] /UserUnit 2 /Contents 4 0 R /Resources << >> >>");
+  out += object(4, stream("0 0 1 rg 50 0 50 150 re f"));
+  return (out + "trailer\n<< /Root 1 0 R >>\n").bytes();
+}
+
 // The bytes of the file.
 pub function file(): u8[] {
   let out = "%PDF-1.7\n";
