@@ -102,6 +102,11 @@ text. An accessibility service reads the same text, and each text has
 the rectangle of the page. A page of a PDF file has its own colours in
 the dark theme.
 
+Many PDF files do not hold the font programs of their fonts. The text of
+such a font shows in the serif, sans-serif and monospace fonts of the
+system. The widths of the glyphs are the widths that the file gives, or
+the widths of the 14 standard fonts of PDF.
+
 ## What it has
 
 | File | Contents |
@@ -145,12 +150,13 @@ page. One painter is for one document at one size.
 reader holds the fonts that `std/pdf/render` read for the pages before,
 with the masks of their glyphs. The renderer changes those fonts in
 place, so each function that makes a picture takes the reader as an
-`own` value.
+`own` value. `spares` has the fonts for the text of a font with no font
+program in the file. `doc.open` makes them from the fonts of a book.
 
 ```fern
 import "./pdfbook";
 
-let reader = pdfbook.open(bytes, pdfbook.Room { width: 632, height: 1164, zoom: 100 })?;
+let reader = pdfbook.open(bytes, spares, pdfbook.Room { width: 632, height: 1164, zoom: 100 })?;
 let after = reader.next();
 ```
 
@@ -187,8 +193,9 @@ documentation of `std/epub/page` has the time of each step.
 - Text from the top to the bottom, and the layout of fixed pages.
 - A mark for the sentence that the voice reads, and a voice in the
   language of the book.
-- For a PDF file: the text of a font that the file does not hold, the
-  links, a password, and the place of each text on its page. The parts of
-  PDF that `std/pdf/render` does not draw are in its documentation.
+- For a PDF file: the text of a composite font that the file does not
+  hold, the links, a password, and the place of each text on its page.
+  The parts of PDF that `std/pdf/render` does not draw are in its
+  documentation.
 - The picture of a page comes on the thread of the app, so a page with
   much work stops the app for that time.

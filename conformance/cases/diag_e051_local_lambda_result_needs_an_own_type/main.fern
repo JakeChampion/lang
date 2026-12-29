@@ -1,0 +1,19 @@
+// The result of a call of a local lambda is owned only when the lambda says
+// so. The diagnostic names the type to write.
+struct Box { items: i32[] }
+
+function (own b: Box) grown(): Box {
+  return Box { items: b.items.append(1) };
+}
+
+function count(own b: Box): i32 {
+  return b.items.len();
+}
+
+function main(): i32 {
+  let owned = (): own Box => Box { items: [] }.grown();
+  let make = (): Box => Box { items: [] }.grown();
+  let total = count(owned()) + count(make());
+  let kept = make();
+  return total + count(kept);
+}

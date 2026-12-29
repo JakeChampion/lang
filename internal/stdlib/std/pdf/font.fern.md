@@ -10,6 +10,8 @@ The content of a page shows *strings*. A string is a list of codes, and the font
 
 A string of a simple font has one code for each byte. `values` has the value of each code, and `width(code)` gives the width of its glyph. `encoded` has the value that the encoding alone gives to each code. A program that draws the glyphs finds a glyph from that value. `names` has the glyph name that the `Differences` array gives to each code, and `based` tells if the encoding names a base encoding. `name_point` gives the code point of a glyph name, or `UNKNOWN` for a name that is not one known code point.
 
+`look` tells the family of a font, and whether the font is bold or italic. A program that draws text with a font of its own uses it to find a font that is almost the same.
+
 A string of a composite font has codes of one to four bytes. `length_at(b, at)` gives the length of the code at one place of a string, and `code_of` gives the code of those bytes. `value(n, code)` gives the value of a code, and `wide(code)` gives the width of its glyph.
 
 ## Contracts
@@ -20,7 +22,10 @@ A string of a composite font has codes of one to four bytes. `length_at(b, at)` 
 - A composite font gets its text from its `ToUnicode` map. A font whose encoding is a `UCS2` or a `UTF16` character map has codes that are UTF-16 code units, and two surrogates are one code.
 - A character map that has a code with a different number of bytes gives the text of that code. The module does not have the predefined character maps of other encodings.
 - A code of a composite font has two bytes, unless the font has a character map that gives the lengths of its codes.
-- A font with no widths has the width of 0.5 of the font size for each glyph. A font whose name starts with `Courier` has 0.6.
+- A simple font with no `Widths` array and with the name of one of the 14 standard fonts has the widths of that font. A name that starts with `Arial`, `TimesNewRoman` or `CourierNew` is the name of the standard font with almost the same glyphs.
+- Each other glyph with no width has the width of 0.5 of the font size. In a font whose name starts with `Courier`, the width is 0.6.
+- The family of a font is from the start of its name: `Courier`, `Helvetica`, `Arial`, `Times`, `Symbol` or `ZapfDingbats`. A font with a different name has the family that the `Flags` of its font descriptor give: a font with fixed widths, or else a font with serifs, or else a font with no serifs.
+- A font is bold when its name has `Bold`, or when its `Flags` have the bit `ForceBold`. A font is italic when its name has `Italic` or `Oblique`, or when its `Flags` have the bit `Italic`. The case of the letters of a name makes no difference.
 - A width is in units of the font size.
 - `font_of` takes the cost of its work from the budget, and gives the budget that stays. Each read of an indirect object uses the cost that `std/pdf/read` gives for it. The bytes of a character map also use the budget. A font that starts with a budget below 0 has an empty character map.
 
@@ -64,6 +69,8 @@ import "std/utf8";
 <<glyph names>>
 
 <<character maps>>
+
+<<standard widths>>
 
 <<fonts>>
 ```
@@ -416,6 +423,173 @@ function mapped(maps: [Mapped], key: i64): i32 {
 }
 ```
 
+### The widths of the standard fonts
+
+A PDF file can use 14 *standard fonts* with no widths: the reader of the file has their widths. The tables below have those widths in units of 1/1000 of the font size. They are from the font metrics of those fonts.
+
+The four fonts with the name Courier have the width 600 for each glyph. An oblique font with the name Helvetica has the widths of the font that is not oblique. Thus eight tables give the widths of the 14 fonts.
+
+`LATIN` has the characters of the fonts with letters, and each of those fonts has a table of the widths of those characters. The tables of Symbol and of ZapfDingbats have the width of each code in the encoding of the font.
+
+```fern
+<<standard widths>>=
+// The code points of the characters of the standard Latin fonts, in order.
+const LATIN: i32[] = [0x0020, 0x0021, 0x0022, 0x0023, 0x0024, 0x0025, 0x0026, 0x0027, 0x0028, 0x0029, 0x002a, 0x002b, 0x002c, 0x002d, 0x002e, 0x002f, 0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0037, 0x0038, 0x0039, 0x003a, 0x003b, 0x003c, 0x003d, 0x003e, 0x003f, 0x0040, 0x0041, 0x0042, 0x0043, 0x0044, 0x0045, 0x0046, 0x0047, 0x0048, 0x0049, 0x004a, 0x004b, 0x004c, 0x004d, 0x004e, 0x004f, 0x0050, 0x0051, 0x0052, 0x0053, 0x0054, 0x0055, 0x0056, 0x0057, 0x0058, 0x0059, 0x005a, 0x005b, 0x005c, 0x005d, 0x005e, 0x005f, 0x0060, 0x0061, 0x0062, 0x0063, 0x0064, 0x0065, 0x0066, 0x0067, 0x0068, 0x0069, 0x006a, 0x006b, 0x006c, 0x006d, 0x006e, 0x006f, 0x0070, 0x0071, 0x0072, 0x0073, 0x0074, 0x0075, 0x0076, 0x0077, 0x0078, 0x0079, 0x007a, 0x007b, 0x007c, 0x007d, 0x007e, 0x00a0, 0x00a1, 0x00a2, 0x00a3, 0x00a4, 0x00a5, 0x00a6, 0x00a7, 0x00a8, 0x00a9, 0x00aa, 0x00ab, 0x00ac, 0x00ad, 0x00ae, 0x00af, 0x00b0, 0x00b1, 0x00b2, 0x00b3, 0x00b4, 0x00b5, 0x00b6, 0x00b7, 0x00b8, 0x00b9, 0x00ba, 0x00bb, 0x00bc, 0x00bd, 0x00be, 0x00bf, 0x00c0, 0x00c1, 0x00c2, 0x00c3, 0x00c4, 0x00c5, 0x00c6, 0x00c7, 0x00c8, 0x00c9, 0x00ca, 0x00cb, 0x00cc, 0x00cd, 0x00ce, 0x00cf, 0x00d0, 0x00d1, 0x00d2, 0x00d3, 0x00d4, 0x00d5, 0x00d6, 0x00d7, 0x00d8, 0x00d9, 0x00da, 0x00db, 0x00dc, 0x00dd, 0x00de, 0x00df, 0x00e0, 0x00e1, 0x00e2, 0x00e3, 0x00e4, 0x00e5, 0x00e6, 0x00e7, 0x00e8, 0x00e9, 0x00ea, 0x00eb, 0x00ec, 0x00ed, 0x00ee, 0x00ef, 0x00f0, 0x00f1, 0x00f2, 0x00f3, 0x00f4, 0x00f5, 0x00f6, 0x00f7, 0x00f8, 0x00f9, 0x00fa, 0x00fb, 0x00fc, 0x00fd, 0x00fe, 0x00ff, 0x0131, 0x0141, 0x0142, 0x0152, 0x0153, 0x0160, 0x0161, 0x0178, 0x017d, 0x017e, 0x0192, 0x02c6, 0x02c7, 0x02d8, 0x02d9, 0x02da, 0x02db, 0x02dc, 0x02dd, 0x2013, 0x2014, 0x2018, 0x2019, 0x201a, 0x201c, 0x201d, 0x201e, 0x2020, 0x2021, 0x2022, 0x2026, 0x2030, 0x2039, 0x203a, 0x2044, 0x20ac, 0x2122, 0x2212, 0xfb01, 0xfb02];
+
+// The width of each character of `LATIN` in Helvetica.
+const SANS_WIDE: i32[] = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584, 278, 333, 556, 556, 556, 556, 260, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 556, 537, 278, 333, 333, 365, 556, 834, 834, 834, 611, 667, 667, 667, 667, 667, 667, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 500, 556, 556, 556, 556, 278, 278, 278, 278, 556, 556, 556, 556, 556, 556, 556, 584, 611, 556, 556, 556, 556, 500, 556, 500, 278, 556, 222, 1000, 944, 667, 500, 667, 611, 500, 556, 333, 333, 333, 333, 333, 333, 333, 333, 556, 1000, 222, 222, 222, 333, 333, 333, 556, 556, 350, 1000, 1000, 333, 333, 167, 556, 1000, 584, 500, 500];
+
+// The width of each character of `LATIN` in Helvetica-Bold.
+const SANS_BOLD_WIDE: i32[] = [278, 333, 474, 556, 556, 889, 722, 238, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 333, 333, 584, 584, 584, 611, 975, 722, 722, 722, 722, 667, 611, 778, 722, 278, 556, 722, 611, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 333, 278, 333, 584, 556, 333, 556, 611, 556, 611, 556, 333, 611, 611, 278, 278, 556, 278, 889, 611, 611, 611, 611, 389, 556, 333, 611, 556, 778, 556, 556, 500, 389, 280, 389, 584, 278, 333, 556, 556, 556, 556, 280, 556, 333, 737, 370, 556, 584, 333, 737, 333, 400, 584, 333, 333, 333, 611, 556, 278, 333, 333, 365, 556, 834, 834, 834, 611, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 278, 278, 278, 278, 722, 722, 778, 778, 778, 778, 778, 584, 778, 722, 722, 722, 722, 667, 667, 611, 556, 556, 556, 556, 556, 556, 889, 556, 556, 556, 556, 556, 278, 278, 278, 278, 611, 611, 611, 611, 611, 611, 611, 584, 611, 611, 611, 611, 611, 556, 611, 556, 278, 611, 278, 1000, 944, 667, 556, 667, 611, 500, 556, 333, 333, 333, 333, 333, 333, 333, 333, 556, 1000, 278, 278, 278, 500, 500, 500, 556, 556, 350, 1000, 1000, 333, 333, 167, 556, 1000, 584, 611, 611];
+
+// The width of each character of `LATIN` in Times-Roman.
+const SERIF_WIDE: i32[] = [250, 333, 408, 500, 500, 833, 778, 180, 333, 333, 500, 564, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 564, 564, 564, 444, 921, 722, 667, 667, 722, 611, 556, 722, 722, 333, 389, 722, 611, 889, 722, 722, 556, 722, 667, 556, 611, 722, 722, 944, 722, 722, 611, 333, 278, 333, 469, 500, 333, 444, 500, 444, 500, 444, 333, 500, 500, 278, 278, 500, 278, 778, 500, 500, 500, 500, 333, 389, 278, 500, 500, 722, 500, 500, 444, 480, 200, 480, 541, 250, 333, 500, 500, 500, 500, 200, 500, 333, 760, 276, 500, 564, 333, 760, 333, 400, 564, 300, 300, 333, 500, 453, 250, 333, 300, 310, 500, 750, 750, 750, 444, 722, 722, 722, 722, 722, 722, 889, 667, 611, 611, 611, 611, 333, 333, 333, 333, 722, 722, 722, 722, 722, 722, 722, 564, 722, 722, 722, 722, 722, 722, 556, 500, 444, 444, 444, 444, 444, 444, 667, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 500, 500, 500, 500, 500, 500, 564, 500, 500, 500, 500, 500, 500, 500, 500, 278, 611, 278, 889, 722, 556, 389, 722, 611, 444, 500, 333, 333, 333, 333, 333, 333, 333, 333, 500, 1000, 333, 333, 333, 444, 444, 444, 500, 500, 350, 1000, 1000, 333, 333, 167, 500, 980, 564, 556, 556];
+
+// The width of each character of `LATIN` in Times-Bold.
+const SERIF_BOLD_WIDE: i32[] = [250, 333, 555, 500, 500, 1000, 833, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 930, 722, 667, 722, 722, 667, 611, 778, 778, 389, 500, 778, 667, 944, 722, 778, 611, 778, 722, 556, 667, 722, 722, 1000, 722, 722, 667, 333, 278, 333, 581, 500, 333, 500, 556, 444, 556, 444, 333, 500, 556, 278, 333, 556, 278, 833, 556, 500, 556, 556, 444, 389, 333, 556, 500, 722, 500, 500, 444, 394, 220, 394, 520, 250, 333, 500, 500, 500, 500, 220, 500, 333, 747, 300, 500, 570, 333, 747, 333, 400, 570, 300, 300, 333, 556, 540, 250, 333, 300, 330, 500, 750, 750, 750, 500, 722, 722, 722, 722, 722, 722, 1000, 722, 667, 667, 667, 667, 389, 389, 389, 389, 722, 722, 778, 778, 778, 778, 778, 570, 778, 722, 722, 722, 722, 722, 611, 556, 500, 500, 500, 500, 500, 500, 722, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 556, 500, 500, 500, 500, 500, 570, 500, 556, 556, 556, 556, 500, 556, 500, 278, 667, 278, 1000, 722, 556, 389, 722, 667, 444, 500, 333, 333, 333, 333, 333, 333, 333, 333, 500, 1000, 333, 333, 333, 500, 500, 500, 500, 500, 350, 1000, 1000, 333, 333, 167, 500, 1000, 570, 556, 556];
+
+// The width of each character of `LATIN` in Times-Italic.
+const SERIF_ITALIC_WIDE: i32[] = [250, 333, 420, 500, 500, 833, 778, 214, 333, 333, 500, 675, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 675, 675, 675, 500, 920, 611, 611, 667, 722, 611, 611, 722, 722, 333, 444, 667, 556, 833, 667, 722, 611, 722, 611, 500, 556, 722, 611, 833, 611, 556, 556, 389, 278, 389, 422, 500, 333, 500, 500, 444, 500, 444, 278, 500, 500, 278, 278, 444, 278, 722, 500, 500, 500, 500, 389, 389, 278, 500, 444, 667, 444, 444, 389, 400, 275, 400, 541, 250, 389, 500, 500, 500, 500, 275, 500, 333, 760, 276, 500, 675, 333, 760, 333, 400, 675, 300, 300, 333, 500, 523, 250, 333, 300, 310, 500, 750, 750, 750, 500, 611, 611, 611, 611, 611, 611, 889, 667, 611, 611, 611, 611, 333, 333, 333, 333, 722, 667, 722, 722, 722, 722, 722, 675, 722, 722, 722, 722, 722, 556, 611, 500, 500, 500, 500, 500, 500, 500, 667, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 500, 500, 500, 500, 500, 500, 675, 500, 500, 500, 500, 500, 444, 500, 444, 278, 556, 278, 944, 667, 500, 389, 556, 556, 389, 500, 333, 333, 333, 333, 333, 333, 333, 333, 500, 889, 333, 333, 333, 556, 556, 556, 500, 500, 350, 889, 1000, 333, 333, 167, 500, 980, 675, 500, 500];
+
+// The width of each character of `LATIN` in Times-BoldItalic.
+const SERIF_BOLD_ITALIC_WIDE: i32[] = [250, 389, 555, 500, 500, 833, 778, 278, 333, 333, 500, 570, 250, 333, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 333, 333, 570, 570, 570, 500, 832, 667, 667, 667, 722, 667, 667, 722, 778, 389, 500, 667, 611, 889, 722, 722, 611, 722, 667, 556, 611, 722, 667, 889, 667, 611, 611, 333, 278, 333, 570, 500, 333, 500, 500, 444, 500, 444, 333, 500, 556, 278, 278, 500, 278, 778, 556, 500, 500, 500, 389, 389, 278, 556, 444, 667, 500, 444, 389, 348, 220, 348, 570, 250, 389, 500, 500, 500, 500, 220, 500, 333, 747, 266, 500, 606, 333, 747, 333, 400, 570, 300, 300, 333, 576, 500, 250, 333, 300, 300, 500, 750, 750, 750, 500, 667, 667, 667, 667, 667, 667, 944, 667, 667, 667, 667, 667, 389, 389, 389, 389, 722, 722, 722, 722, 722, 722, 722, 570, 722, 722, 722, 722, 722, 611, 611, 500, 500, 500, 500, 500, 500, 500, 722, 444, 444, 444, 444, 444, 278, 278, 278, 278, 500, 556, 500, 500, 500, 500, 500, 570, 500, 556, 556, 556, 556, 444, 500, 444, 278, 611, 278, 944, 722, 556, 389, 611, 611, 389, 500, 333, 333, 333, 333, 333, 333, 333, 333, 500, 1000, 333, 333, 333, 500, 500, 500, 500, 500, 350, 1000, 1000, 333, 333, 167, 500, 1000, 606, 556, 556];
+
+// The width of each code of Symbol.
+const SYMBOL_WIDE: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 250, 333, 713, 500, 549, 833, 778, 439, 333, 333, 500, 549, 250, 549, 250, 278, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 278, 278, 549, 549, 549, 444, 549, 722, 667, 722, 612, 611, 763, 603, 722, 333, 631, 722, 686, 889, 722, 722, 768, 741, 556, 592, 611, 690, 439, 768, 645, 795, 611, 333, 863, 333, 658, 500, 500, 631, 549, 549, 494, 439, 521, 411, 603, 329, 603, 549, 549, 576, 521, 549, 549, 521, 549, 603, 439, 576, 713, 686, 493, 686, 494, 480, 200, 480, 549, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 750, 620, 247, 549, 167, 713, 500, 753, 753, 753, 753, 1042, 987, 603, 987, 603, 400, 549, 411, 549, 549, 713, 494, 460, 549, 549, 549, 549, 1000, 603, 1000, 658, 823, 686, 795, 987, 768, 768, 823, 768, 768, 713, 713, 713, 713, 713, 713, 713, 768, 713, 790, 790, 890, 823, 549, 250, 713, 603, 603, 1042, 987, 603, 987, 603, 494, 329, 790, 790, 786, 713, 384, 384, 384, 384, 384, 384, 494, 494, 494, 494, 0, 329, 274, 686, 686, 686, 384, 384, 384, 384, 384, 384, 494, 494, 494, 0];
+
+// The width of each code of ZapfDingbats.
+const DINGBATS_WIDE: i32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 278, 974, 961, 974, 980, 719, 789, 790, 791, 690, 960, 939, 549, 855, 911, 933, 911, 945, 974, 755, 846, 762, 761, 571, 677, 763, 760, 759, 754, 494, 552, 537, 577, 692, 786, 788, 788, 790, 793, 794, 816, 823, 789, 841, 823, 833, 816, 831, 923, 744, 723, 749, 790, 792, 695, 776, 768, 792, 759, 707, 708, 682, 701, 826, 815, 789, 789, 707, 687, 696, 689, 786, 787, 713, 791, 785, 791, 873, 761, 762, 762, 759, 759, 892, 892, 788, 784, 438, 138, 277, 415, 392, 392, 668, 668, 0, 390, 390, 317, 317, 276, 276, 509, 509, 410, 410, 234, 234, 334, 334, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 732, 544, 544, 910, 667, 760, 760, 776, 595, 694, 626, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 788, 894, 838, 1016, 458, 748, 924, 748, 918, 927, 928, 928, 834, 873, 828, 924, 924, 917, 930, 931, 463, 883, 836, 836, 867, 867, 696, 696, 874, 0, 874, 760, 946, 771, 865, 771, 888, 967, 888, 831, 873, 927, 970, 918, 0];
+
+// The family of a font.
+@derive(cmp.Eq)
+pub enum Family { Sans, Serif, Mono, Symbol, Dingbats }
+
+// The family of a font, and whether the font is bold or italic.
+pub struct Look { family: Family, bold: boolean, italic: boolean }
+
+// The family that the start of the font name `lower` tells. The name is
+// in lower case.
+function family_named(lower: string): Option[Family] {
+  if (lower.starts_with("courier")) {
+    return Some(Mono);
+  }
+  if (lower.starts_with("helvetica") || lower.starts_with("arial")) {
+    return Some(Sans);
+  }
+  if (lower.starts_with("times")) {
+    return Some(Serif);
+  }
+  if (lower.starts_with("symbol")) {
+    return Some(Symbol);
+  }
+  return if (lower.starts_with("zapfdingbats")) { Some(Dingbats) } else { None };
+}
+
+// The family that the flags `flags` of a font descriptor tell.
+function family_flagged(flags: i32): Family {
+  if ((flags & 1) != 0) {
+    return Mono;
+  }
+  return if ((flags & 2) != 0) { Serif } else { Sans };
+}
+
+// The look of the font with the name `base` and the flags `flags`.
+function look_of(base: string, flags: i32): Look {
+  let lower = base.to_ascii_lower();
+  return Look {
+    family: family_named(lower).unwrap_or(family_flagged(flags)),
+    bold: lower.contains("bold") || (flags & 262144) != 0,
+    italic: lower.contains("italic") || lower.contains("oblique") || (flags & 64) != 0,
+  };
+}
+
+// The index of `point` in `LATIN`, or -1.
+function latin_index(point: i32): i32 {
+  let low = 0;
+  let high = LATIN.len();
+  while (low < high) {
+    let mid = (low + high) / 2;
+    if (LATIN[mid] < point) {
+      low = mid + 1;
+    } else {
+      high = mid;
+    }
+  }
+  return if (low < LATIN.len() && LATIN[low] == point) { low } else { -1 };
+}
+
+// The width of the character `point` in `wide`, which has the width of
+// each character of `LATIN`. A character that is not there gives -1.
+function latin_width(wide: [i32], point: i32): i32 {
+  let k = latin_index(point);
+  return if (k < 0) { -1 } else { wide[k] };
+}
+
+// The width of the character `point` of the code `code`. `points` has
+// the character of each code of a font, and `wide` has the width of each
+// code. A character that the font does not have gives -1.
+function coded_width(points: [i32], wide: [i32], code: i32, point: i32): i32 {
+  if (point <= 0) {
+    return -1;
+  }
+  if (points[code] == point) {
+    return wide[code];
+  }
+  for other in 32..256 {
+    if (points[other] == point) {
+      return wide[other];
+    }
+  }
+  return -1;
+}
+
+// The table of the widths of the standard font of `l` with letters and
+// with widths that are not all the same.
+function (l: Look) latin(): i32[] {
+  if let Sans = l.family {
+    return if (l.bold) { SANS_BOLD_WIDE } else { SANS_WIDE };
+  }
+  if (l.bold) {
+    return if (l.italic) { SERIF_BOLD_ITALIC_WIDE } else { SERIF_BOLD_WIDE };
+  }
+  return if (l.italic) { SERIF_ITALIC_WIDE } else { SERIF_WIDE };
+}
+
+// The width of the character `point` of the code `code` in the standard
+// font of `l`, or -1.
+function (l: Look) standard_width(code: i32, point: i32): i32 {
+  match (l.family) {
+    Mono => {
+      return 600;
+    },
+    Symbol => {
+      return coded_width(SYMBOL, SYMBOL_WIDE, code, point);
+    },
+    Dingbats => {
+      return coded_width(DINGBATS, DINGBATS_WIDE, code, point);
+    },
+    Sans => {
+      return latin_width(l.latin(), point);
+    },
+    Serif => {
+      return latin_width(l.latin(), point);
+    }
+  }
+}
+
+// The width of each code of the standard font of `l`, in units of the
+// font size. `encoded` has the character of each code, and a code with
+// no width has `other`.
+function (l: Look) standard_widths(encoded: [i32], other: f64): f64[] {
+  let out: f64[] = [];
+  for code in 0..256 {
+    let w = l.standard_width(code, encoded[code]);
+    out = out.append(if (w < 0) { other } else { w as f64 * 0.001 });
+  }
+  return out;
+}
+```
+
 ### Fonts
 
 A *simple font* has codes of one byte. Its encoding gives a glyph name to each code, and a character map can give the text of a code directly. A *composite font* has codes of one to four bytes, and only a character map or the name of its encoding gives the text.
@@ -445,6 +619,7 @@ pub struct Font {
   names: string[],
   // Whether the encoding of a simple font names a base encoding.
   based: boolean,
+  look: Look,
   // The widths of the codes of a simple font from `first`, and the width
   // of each other code.
   first: i32,
@@ -651,11 +826,21 @@ function encoding_name(d: read.Document, encoding: pdf.Object): (string, i64) {
   return (read.name_of(base), cost);
 }
 
+// The name of the font `dict` with no subset tag, and its look. `holder`
+// is the dictionary with the font descriptor of the font. Also the cost
+// of the read.
+function look_in(d: read.Document, dict: pdf.Object, holder: pdf.Object): (string, Look, i64) {
+  let (name, first) = d.get_with_cost(dict, "BaseFont");
+  let (descriptor, second) = d.get_with_cost(holder, "FontDescriptor");
+  let (flags, third) = d.get_with_cost(descriptor, "Flags");
+  let base = family(read.name_of(name));
+  return (base, look_of(base, read.int_of(flags, 0)), first + second + third);
+}
+
 // The simple font `dict`, with the character map `chars`, and the cost of
 // the read.
 function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
-  let (name, first) = d.get_with_cost(dict, "BaseFont");
-  let base = family(read.name_of(name));
+  let (base, look, first) = look_in(d, dict, dict);
   let usual = if (read.name_of(read.get(dict, "Subtype")) == "TrueType") { WIN } else { STANDARD };
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let (named, third) = encoding_name(d, encoding);
@@ -664,8 +849,10 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
   let named_values = start.with_differences(differences);
   let encoded = named_values.values;
   let Values { values, texts } = named_values.with_maps(chars.maps);
-  let (widths, other, fifth) = widths_of(d, dict, base);
+  let (given, other, fifth) = widths_of(d, dict, base);
   let (first_code, sixth) = d.get_with_cost(dict, "FirstChar");
+  let standard = given.len() == 0 && family_named(base.to_ascii_lower()).is_some();
+  let widths = if (standard) { look.standard_widths(encoded, other) } else { given };
   let font = Font {
     composite: false,
     vertical: false,
@@ -674,7 +861,8 @@ function simple(d: read.Document, dict: pdf.Object, chars: Chars): (Font, i64) {
     encoded: encoded,
     names: names_of(differences),
     based: named == "WinAnsiEncoding" || named == "MacRomanEncoding" || named == "StandardEncoding",
-    first: read.int_of(first_code, 0).max(0).min(256),
+    look: look,
+    first: if (standard) { 0 } else { read.int_of(first_code, 0).max(0).min(256) },
     widths: widths,
     other: other,
     spaces: [],
@@ -789,6 +977,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
   let (spaces, third) = spaces_of(d, encoding, chars, budget);
   let (usual, fourth) = d.get_with_cost(below, "DW");
   let (wides, fifth) = d.get_with_cost(below, "W");
+  let (_, look, sixth) = look_in(d, dict, below);
   let font = Font {
     composite: true,
     vertical: name.ends_with("-V"),
@@ -797,6 +986,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     encoded: [],
     names: [],
     based: false,
+    look: look,
     first: 0,
     widths: [],
     other: usual_width(usual),
@@ -807,7 +997,7 @@ function composite(d: read.Document, dict: pdf.Object, chars: Chars, budget: i64
     identity: name.starts_with("Identity"),
     wides: wides_of(wides),
   };
-  return (font, first + second + third + fourth + fifth);
+  return (font, first + second + third + fourth + fifth + sixth);
 }
 
 // The font of the dictionary `dict`, and `budget` less the work.
@@ -827,6 +1017,7 @@ pub function plain(): Font {
     encoded: values_of(WIN),
     names: names_of(pdf.Null),
     based: true,
+    look: Look { family: Sans, bold: false, italic: false },
     first: 0,
     widths: [],
     other: 0.5,

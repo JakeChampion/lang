@@ -1,0 +1,2 @@
+main.fern:16:42: error[E051]: argument to owned parameter must be an owned value, and a call of "make" can return a value that it does not own: if each call returns a new value, give it the type () => own Box
+main.fern:18:24: error[E051]: argument to owned parameter must be an owned value, and a call of "make" can return a value that it does not own
