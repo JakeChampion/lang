@@ -726,3 +726,14 @@ wasm32/checker.unproved	30
 x86_64/checker.refuted	7892
 x86_64/checker.weakened	426
 x86_64/checker.missed	35
+
+# lane: bootstrap-x86-64-linux
+bootstrap/x86-64-linux/stage1.wall_s	73
+bootstrap/x86-64-linux/stage1.peak_rss_mb	2883
+bootstrap/x86-64-linux/stage1.size_bytes	25605328
+bootstrap/x86-64-linux/stage2.wall_s	62
+bootstrap/x86-64-linux/stage2.peak_rss_mb	2799
+bootstrap/x86-64-linux/stage2.size_bytes	25555792
+bootstrap/x86-64-linux/stage3.wall_s	62
+bootstrap/x86-64-linux/stage3.peak_rss_mb	2797
+bootstrap/x86-64-linux/stage3.size_bytes	25555792
