@@ -15,7 +15,7 @@ the errno. A process past its `RLIMIT_MEMLOCK` without `CAP_IPC_LOCK` gets
 `ENOMEM` or `EPERM` there.
 
 On macOS the pages are locked, but no per-page dump mark exists. Call
-`disable_dumps()` to keep the whole process out of a core dump. A target with
+`process.disable_dumps()` to keep the whole process out of a core dump. A target with
 no kernel beneath it, such as WASI, gets `Unsupported`, and `supported()` is
 `false` there.
 
@@ -33,10 +33,6 @@ the heap of the program.
 
 The two interpreters serve the pages from their own heap. They cannot lock the
 pages, so `locked()` is `false` and `lock_errno()` is 38, `ENOSYS`.
-
-`disable_dumps()` calls `prctl(PR_SET_DUMPABLE, 0)` on Linux and Android, and
-sets the core size limit to zero on macOS. It returns `true` when the kernel
-accepts the change.
 
 ```fern test name=crypto-secret-round-trip
 import "core/cmp";
@@ -215,10 +211,5 @@ pub function (p: Pages) wipe(): void {
       __store_u8(base + i as usize, 0);
     }
   }
-}
-
-// Keeps this process out of a core dump. True when the kernel accepts it.
-pub function disable_dumps(): boolean {
-  return disable_core_dumps();
 }
 ```

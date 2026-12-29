@@ -4842,7 +4842,8 @@ function main(): i32 {
 			"runtime __fern_env: produced", "runtime __fern_environ: produced",
 			"runtime __fern_getcwd: produced", "runtime __fern_hostname: produced",
 			"runtime __fern_uname_field: produced", "runtime __fern_rlimit_nofile: produced",
-		}, src: `import "std/system";
+		}, src: `import "std/process";
+import "std/system";
 import "std/workdir";
 function main(): i32 {
     let n: i32 = 0;
@@ -4851,7 +4852,7 @@ function main(): i32 {
     match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 1; } }, Err(e) => {} }
     if (system.host_name().len() > 0) { n = n + 1; }
     if (system.uname(0).len() > 0) { n = n + 1; }
-    if (rlimit_nofile() > 0) { n = n + 1; }
+    if (process.max_open_files() > 0) { n = n + 1; }
     return n % 256;
 }
 `},
