@@ -2448,7 +2448,7 @@ struct Queries {
   memo: Cell[Option[QueryMemo]],
   // The answers in the memo.
   size: Cell[i32],
-  // The last scope that lit_keyed made.
+  // The last number that keyed_id gave.
   keyed: Cell[KeyedScope],
 }
 
@@ -55272,17 +55272,23 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
 }
 
 // lit_keyed is s with the binding sites of st, so that a reader of a lambda
-// argument finds the literal groups of the locals of its body. The same scope
-// with the same sites keeps its number, so the memo has the answers of each
-// call of a chain for the next one.
+// argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
+  let id = keyed_id(s, st);
+  return Scope { ...s, lit_keys: st.keys, id: id };
+}
+
+// keyed_id is the number of the scope s with the binding sites of st. The last
+// pair of a scope and a list of sites keeps its number, so the memo has the
+// answers of one call of a chain for the next call.
+function keyed_id(s: Scope, st: LitInfer): i32 {
   let last = st.queries.keyed.get();
   if (last.from == s.id && last.keys == st.keys_id) {
-    return Scope { ...s, lit_keys: st.keys, id: last.made };
+    return last.made;
   }
   let id = s.next_id();
   st.queries.keyed.set(KeyedScope { from: s.id, keys: st.keys_id, made: id });
-  return Scope { ...s, lit_keys: st.keys, id: id };
+  return id;
 }
 
 function lit_call_result_site(e: ast.Expr): LitBindingSite {
