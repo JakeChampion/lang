@@ -4,38 +4,40 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 )
 
 func prioritySource() string {
-	return `function main(): i32 {
-    let orig: i32 = priority();
+	return `import "std/process";
+function main(): i32 {
+    let orig: i32 = process.niceness();
 
     // Raising is always permitted, whoever is running.
-    match (set_priority(19)) {
+    match (process.set_niceness(19)) {
         Ok(_) => {},
         Err(_) => { return 2; }
     }
-    if (priority() != 19) { return 3; }
+    if (process.niceness() != 19) { return 3; }
 
     // A value past the kernel's range is CLAMPED, not refused — to the
     // kernel's own ceiling, 19 on Linux and 20 on XNU.
-    match (set_priority(1000)) {
+    match (process.set_niceness(1000)) {
         Ok(_) => {},
         Err(_) => { return 4; }
     }
-    let top: i32 = priority();
+    let top: i32 = process.niceness();
     if (top < 19 || top > 20) { return 5; }
 
     // Going back down needs privilege. Both answers are right; what is not
     // right is a refusal that moved the value anyway.
-    match (set_priority(orig)) {
+    match (process.set_niceness(orig)) {
         Ok(_) => {
-            if (priority() != orig) { return 6; }
+            if (process.niceness() != orig) { return 6; }
         },
         Err(_) => {
-            if (priority() != top) { return 7; }
+            if (process.niceness() != top) { return 7; }
         }
     }
     return 0;
@@ -56,8 +58,9 @@ func TestArm64Priority(t *testing.T) {
 	}
 }
 
-const priorityAloneSource = `function main(): i32 {
-    let p: i32 = priority();
+const priorityAloneSource = `import "std/process";
+function main(): i32 {
+    let p: i32 = process.niceness();
     if (p < 0 - 20 || p > 20) { return 1; }
     return 0;
 }
@@ -84,16 +87,18 @@ func TestInterpPriority(t *testing.T) {
 
 func TestWASMPriorityRefused(t *testing.T) {
 	for _, tc := range []struct{ builtin, src string }{
-		{"priority", "function main(): i32 { return priority(); }\n"},
-		{"set_priority", "function main(): i32 { match (set_priority(5)) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }\n"},
+		{"priority", "import \"std/process\";\nfunction main(): i32 { return process.niceness(); }\n"},
+		{"set_priority", "import \"std/process\";\nfunction main(): i32 { match (process.set_niceness(5)) { Ok(_) => { return 0; }, Err(_) => { return 1; } } }\n"},
 	} {
-		prog, err := parser.Parse(tc.src)
+		prog, _, err := modload.LoadSource(tc.src)
 		if err != nil {
 			t.Fatalf("parse %s: %v", tc.builtin, err)
 		}
-		if _, err := checker.Check(prog); err != nil {
+		info, err := checker.Check(prog)
+		if err != nil {
 			t.Fatalf("check %s: %v", tc.builtin, err)
 		}
+		treeshake.Run(prog, info)
 		for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 			vs := platforms.Enforce(prog, target)
 			if len(vs) == 0 {

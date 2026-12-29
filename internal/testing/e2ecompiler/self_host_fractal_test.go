@@ -50,7 +50,7 @@ func TestSelfHostFractalNumerics(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	result := filepath.Join(t.TempDir(), "numerics.json")
-	cmd := exec.CommandContext(ctx, python, "../../../docs/benchmarks/fractal-delivery-2026-10-24/check_numerics.py", "--fern", cli.bin, "--output", result, "--check")
+	cmd := exec.CommandContext(ctx, python, "../../../examples/fractal/tests/check_numerics.py", "--fern", cli.bin, "--output", result, "--check")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("numerical regression: %v\n%s", err, out)
 	}

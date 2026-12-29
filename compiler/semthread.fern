@@ -297,7 +297,7 @@ function reached(f: ssasem.Func, g: ssa.SFunc, s: Seen, h: i32, id: i32): i32 {
         }
       }
     }
-    if (next < 0 || next == cur || next == g.entry || has_phi(g.blocks[s.at[next]])) {
+    if (next < 0 || next == cur || next == g.entry || ssa.has_phi(g.blocks[s.at[next]])) {
       return landed;
     }
     if (b.insts.len() > 0) {
@@ -742,16 +742,7 @@ function same_term(a: ssa.STerm, b: ssa.STerm): boolean {
 // Both the forwarding and the split change only a join that holds a phi.
 function graph_has_phi(g: ssa.SFunc): boolean {
   for b in g.blocks {
-    if (has_phi(b)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function has_phi(b: ssa.SBlock): boolean {
-  for ins in b.insts {
-    if (ins.kind_tag == ssa.PHI) {
+    if (ssa.has_phi(b)) {
       return true;
     }
   }
@@ -853,22 +844,29 @@ function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: boolean): Forwarded
   let g = g0;
   let changed = 0;
   let dom = ssadeps.no_dom();
-  let uses: i32[] = [];
   let at = ssa.block_positions(g);
   let before = -1;
   while (before != changed) {
     before = changed;
+    let uses: i32[] = [];
+    // The join that each block goes to, or -1. The graph changes at the end of
+    // the round, so a chain of joins becomes one join in one step.
+    let into = util.minus_ones(g.blocks.len());
     for yi in 0..g.blocks.len() {
-      if (!forwardable(g, at, yi, stack_phi_joins)) {
+      if (!forwardable(g, at, yi)) {
         continue;
       }
-      let xi = at[g.blocks[yi].term.target];
+      let ti = at[g.blocks[yi].term.target];
+      let xi = joined_into(into, ti);
+      if (xi == yi || !join_cost_allows(g, at, yi, xi, stack_phi_joins)) {
+        continue;
+      }
       // An empty block needs no proof about the uses.
       if (g.blocks[yi].insts.len() > 0) {
         if (uses.len() == 0) {
           uses = ssa.use_counts(g);
         }
-        if (!phis_read_on_edge(g.blocks[yi], g.blocks[xi], uses)) {
+        if (!phis_read_on_edge(g.blocks[yi], g.blocks[ti], uses)) {
           continue;
         }
         if (dom.pre.len() == 0) {
@@ -879,14 +877,14 @@ function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: boolean): Forwarded
           continue;
         }
       }
-      if (uses.len() > 0) {
-        uses = with_phi_reads(with_phi_reads(uses, g.blocks[yi], -1), g.blocks[xi], -1);
-      }
-      g = forward_block(g, at, yi, xi);
-      if (uses.len() > 0) {
-        uses = with_phi_reads(uses, g.blocks[xi], 1);
+      into = into.with(yi, xi);
+      if (ti != xi) {
+        into = into.with(ti, xi);
       }
       changed += 1;
+    }
+    if (changed > before) {
+      g = with_joins(g, at, into);
     }
   }
   if (changed == 0) {
@@ -896,21 +894,15 @@ function forward_empty_joins(g0: ssa.SFunc, stack_phi_joins: boolean): Forwarded
   return Forwarded { g: ssa.SFunc { ...kept, blocks: ssa.refreshed_preds(kept) }, changed: changed };
 }
 
-// `uses` with `by` more reads of each operand of a phi of b.
-function with_phi_reads(own uses: i32[], b: ssa.SBlock, by: i32): i32[] {
-  for ins in b.insts {
-    if (ins.kind_tag == ssa.PHI) {
-      for a in ins.args {
-        if (a >= 0 && a < uses.len()) {
-          uses = uses.with(a, uses[a] + by);
-        }
-      }
-    }
+// The block that takes the edges of the block at bi.
+function joined_into(into: i32[], bi: i32): i32 {
+  while (into[bi] >= 0) {
+    bi = into[bi];
   }
-  return uses;
+  return bi;
 }
 
-function forwardable(g: ssa.SFunc, at: i32[], yi: i32, stack_phi_joins: boolean): boolean {
+function forwardable(g: ssa.SFunc, at: i32[], yi: i32): boolean {
   let y = g.blocks[yi];
   if (y.term.kind_tag != ssa.TERM_BR || y.preds.len() == 0 || y.id == g.entry) {
     return false;
@@ -923,10 +915,7 @@ function forwardable(g: ssa.SFunc, at: i32[], yi: i32, stack_phi_joins: boolean)
   if (y.insts.len() > 0 && y.insts[0].kind_tag != ssa.PHI) {
     return false;
   }
-  if (!has_phi(xb) || util.index_of_i32(xb.preds, y.id) < 0) {
-    return false;
-  }
-  if (!join_cost_allows(g, at, yi, at[x], stack_phi_joins)) {
+  if (!ssa.has_phi(xb) || util.index_of_i32(xb.preds, y.id) < 0) {
     return false;
   }
   for q in y.preds {
@@ -934,7 +923,7 @@ function forwardable(g: ssa.SFunc, at: i32[], yi: i32, stack_phi_joins: boolean)
       return false;
     }
     let qb = g.blocks[at[q]];
-    if (qb.term.kind_tag != ssa.TERM_BR || qb.term.target != y.id || util.index_of_i32(xb.preds, q) >= 0) {
+    if (qb.term.kind_tag != ssa.TERM_BR || qb.term.target != y.id) {
       return false;
     }
   }
@@ -961,11 +950,11 @@ function ends_on_phi(g: ssa.SFunc, at: i32[], xi: i32): boolean {
 }
 
 // Every instruction of y is a phi that only the phis of x read, on the edge
-// from y. No phi of y reads another.
+// from y. Thus no phi of y reads another.
 function phis_read_on_edge(y: ssa.SBlock, xb: ssa.SBlock, uses: i32[]): boolean {
   let slot = util.index_of_i32(xb.preds, y.id);
   for p in y.insts {
-    if (p.kind_tag != ssa.PHI || p.args.len() != y.preds.len() || p.result < 0 || p.result >= uses.len() || reads_own_phi(y, p)) {
+    if (p.kind_tag != ssa.PHI || p.args.len() != y.preds.len() || p.result < 0 || p.result >= uses.len()) {
       return false;
     }
     if (edge_reads(xb, slot, p.result) != uses[p.result]) {
@@ -994,63 +983,110 @@ function edge_reads(xb: ssa.SBlock, slot: i32, v: i32): i32 {
   return reads;
 }
 
-function forward_block(own g: ssa.SFunc, at: i32[], yi: i32, xi: i32): ssa.SFunc {
-  let from = g.blocks[yi].preds;
-  let to = g.blocks[xi].id;
-  let joined = entered_past(g.blocks[xi], g.blocks[yi]);
-  let empty = emptied(g.blocks[yi]);
-  g = with_block(g, xi, joined);
-  for q in from {
-    g = with_jump(g, at[q], to);
+// The edges into a join and into each block that goes to it. Edge i comes from
+// block pred[i], at operand slot[i] of the phis of the block that it enters:
+// the join when up[i] is -1, or else the block that edge up[i] comes from. An
+// edge follows its `up` edge. `stay` has the edges that the join keeps, in
+// the order of its operands.
+struct Edges { pred: i32[], slot: i32[], up: i32[], stay: i32[] }
+
+function edges_into(g: ssa.SFunc, at: i32[], into: i32[], x: ssa.SBlock): Edges {
+  let pred: i32[] = [];
+  let slot: i32[] = [];
+  let up: i32[] = [];
+  // The edge that comes after each edge in the order of the operands.
+  let after: i32[] = [];
+  for k in 0..x.preds.len() {
+    pred = pred.append(x.preds[k]);
+    slot = slot.append(k);
+    up = up.append(-1);
+    after = after.append(if (k + 1 < x.preds.len()) { k + 1 } else { -1 });
   }
-  return with_block(g, yi, empty);
-}
-
-function emptied(b: ssa.SBlock): ssa.SBlock {
-  return ssa.SBlock { ...b, insts: [], preds: [] };
-}
-
-// The join xb with the predecessors of its predecessor y in the place of y.
-function entered_past(xb: ssa.SBlock, y: ssa.SBlock): ssa.SBlock {
-  let slot = util.index_of_i32(xb.preds, y.id);
-  let preds: i32[] = [];
-  for i in 0..xb.preds.len() {
-    if (i == slot) {
-      preds = util.append_all(preds, y.preds);
+  let stay: i32[] = [];
+  let i = 0;
+  while (i >= 0) {
+    let from = at[pred[i]];
+    if (into[from] < 0) {
+      stay = stay.append(i);
     } else {
-      preds = preds.append(xb.preds[i]);
-    }
-  }
-  let insts: ssa.SInst[] = [];
-  for ins in xb.insts {
-    if (ins.kind_tag == ssa.PHI) {
-      let args: i32[] = [];
-      for k in 0..ins.args.len() {
-        if (k == slot) {
-          let v = ins.args[k];
-          let phi = phi_of(y, v);
-          for qk in 0..y.preds.len() {
-            args = args.append(if (phi.kind_tag == ssa.PHI) { phi.args[qk] } else { v });
-          }
-        } else {
-          args = args.append(ins.args[k]);
-        }
+      let last = i;
+      for q in g.blocks[from].preds {
+        let e = pred.len();
+        pred = pred.append(q);
+        slot = slot.append(if (last == i) { 0 } else { slot[last] + 1 });
+        up = up.append(i);
+        after = after.append(after[last]).with(last, e);
+        last = e;
       }
-      insts = insts.append(ssa.SInst { ...ins, args: args });
-    } else {
-      insts = insts.append(ins);
+    }
+    i = after[i];
+  }
+  return Edges { pred: pred, slot: slot, up: up, stay: stay };
+}
+
+// g with the edges of each block that `into` names moved to its join.
+function with_joins(own g: ssa.SFunc, at: i32[], into: i32[]): ssa.SFunc {
+  let takes = __alloc_bool(into.len());
+  for bi in 0..into.len() {
+    if (into[bi] >= 0) {
+      takes = takes.with(joined_into(into, bi), true);
     }
   }
-  return ssa.SBlock { ...xb, insts: insts, preds: preds };
+  let blocks = g.blocks;
+  for xi in 0..into.len() {
+    if (!takes[xi]) {
+      continue;
+    }
+    let x = g.blocks[xi];
+    let e = edges_into(g, at, into, x);
+    let preds: i32[] = [];
+    for i in e.stay {
+      preds = preds.append(e.pred[i]);
+      if (e.up[i] >= 0) {
+        let qi = at[e.pred[i]];
+        blocks = blocks.with(qi, ssa.SBlock { ...blocks[qi], term: ssa.t_br(x.id) });
+      }
+    }
+    let insts: ssa.SInst[] = [];
+    for ins in x.insts {
+      if (ins.kind_tag == ssa.PHI) {
+        insts = insts.append(ssa.SInst { ...ins, args: edge_args(g, at, e, ins) });
+      } else {
+        insts = insts.append(ins);
+      }
+    }
+    blocks = blocks.with(xi, ssa.SBlock { ...blocks[xi], insts: insts, preds: preds });
+  }
+  for bi in 0..into.len() {
+    if (into[bi] >= 0) {
+      blocks = blocks.with(bi, ssa.SBlock { ...blocks[bi], insts: [], preds: [] });
+    }
+  }
+  return ssa.SFunc { ...g, blocks: blocks };
 }
 
-function with_jump(own g: ssa.SFunc, bi: i32, to: i32): ssa.SFunc {
-  let b = g.blocks[bi];
-  return with_block(g, bi, ssa.SBlock { ...b, term: ssa.t_br(to) });
-}
-
-function with_block(own g: ssa.SFunc, bi: i32, b: ssa.SBlock): ssa.SFunc {
-  return ssa.SFunc { ...g, blocks: g.blocks.with(bi, b) };
+// The operands of a phi of the join on the edges that stay. A phi of a block
+// that goes to the join gives its own operand.
+function edge_args(g: ssa.SFunc, at: i32[], e: Edges, ins: ssa.SInst): i32[] {
+  let vals: i32[] = [];
+  for i in 0..e.pred.len() {
+    let v = 0;
+    if (e.up[i] < 0) {
+      v = ins.args[e.slot[i]];
+    } else {
+      v = vals[e.up[i]];
+      let phi = phi_of(g.blocks[at[e.pred[e.up[i]]]], v);
+      if (phi.kind_tag == ssa.PHI) {
+        v = phi.args[e.slot[i]];
+      }
+    }
+    vals = vals.append(v);
+  }
+  let args: i32[] = [];
+  for i in e.stay {
+    args = args.append(vals[i]);
+  }
+  return args;
 }
 
 // A join that reaches the branch on its phi through empty blocks, each
@@ -1076,7 +1112,7 @@ function merge_branch_chains(g0: ssa.SFunc): Forwarded {
 
 function chained_branch(g: ssa.SFunc, at: i32[], ji: i32): i32 {
   let jb = g.blocks[ji];
-  if (jb.term.kind_tag != ssa.TERM_BR || !has_phi(jb)) {
+  if (jb.term.kind_tag != ssa.TERM_BR || !ssa.has_phi(jb)) {
     return -1;
   }
   let from = jb.id;
@@ -1251,7 +1287,7 @@ function split_round(f: ssasem.Func): Joined {
   let defs = ssa.inst_defs(g);
   let found: Join[] = [];
   for ji in 0..g.blocks.len() {
-    if (has_phi(g.blocks[ji])) {
+    if (ssa.has_phi(g.blocks[ji])) {
       let c = constant_join(g, at, uses, defs, ji);
       if (c.ok) {
         found = found.append(c);
@@ -1475,7 +1511,7 @@ function plain_arm(g: ssa.SFunc, ti: i32, from: i32, ji: i32, chain: i32[]): boo
     return false;
   }
   let tb = g.blocks[ti];
-  return tb.preds.len() == 1 && tb.preds[0] == from && !has_phi(tb);
+  return tb.preds.len() == 1 && tb.preds[0] == from && !ssa.has_phi(tb);
 }
 
 function phi_results(b: ssa.SBlock): i32[] {
@@ -1918,7 +1954,7 @@ function decided_land(f: ssasem.Func, g: ssa.SFunc, s: Seen, ji: i32, p: i32, ti
     return -1;
   }
   let next = if (d == 1) { tb.term.t } else { tb.term.f };
-  if (next == g.entry || has_phi(g.blocks[s.at[next]])) {
+  if (next == g.entry || ssa.has_phi(g.blocks[s.at[next]])) {
     return -1;
   }
   return reached(f, g, s, h, next);

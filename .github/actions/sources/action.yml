@@ -1,0 +1,21 @@
+name: Get the sources
+description: >
+  Get the files of the repository without docs/benchmarks, which holds 200 MB
+  of recorded data. Use it after an actions/checkout with the input
+  sparse-checkout .github/actions. actions/checkout does not get the files
+  itself, because it does not try again when that download fails.
+
+runs:
+  using: composite
+  steps:
+    - name: get the files
+      shell: bash
+      run: |
+        for wait in 10 20 0; do
+          if git sparse-checkout set --no-cone '/*' '!/docs/benchmarks/'; then
+            exit 0
+          fi
+          [ "$wait" = 0 ] || sleep "$wait"
+        done
+        echo "::error::The files of the repository did not arrive in three tries."
+        exit 1

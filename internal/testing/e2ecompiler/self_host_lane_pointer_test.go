@@ -173,7 +173,7 @@ func TestSelfHostLanePointerInstructions(t *testing.T) {
 		}, "32", 6, 2},
 		{"__fn_one:", nil, "16", 2, 0},
 		{"__fn_down:", nil, "-16", 2, 0},
-		{"__fn_pairs:", nil, "16", 1, 1},
+		{"__fn_pairs:", nil, "16", 2, 0},
 		{"__fn_find:", nil, "16", 1, 0},
 		{"__fn_again:", nil, "16", 0, 2},
 		{"__fn_squares:", []string{`lsl #2\n\s+ldr q\d+, \[x17, #8\]`}, "16", 0, 1},

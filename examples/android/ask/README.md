@@ -51,6 +51,8 @@ The program has these files:
   `Msg`, the `view`, the `update` and the `effects`.
 - `app.fern` is the NativeActivity. `std/android/ui/app` runs the program
   on the phone.
+- `library.fern` has the models of the app: the files of each model, its
+  directory on the phone, and the model that the person selected.
 - `talk.fern` has the conversation: the prompt of each question, and the
   step after each text of the model.
 
@@ -104,18 +106,26 @@ phone with less memory than a model needs does not show that model. The
 file of Qwen3-4B comes from `unsloth/Qwen3-4B-GGUF`, because the
 repository of Qwen has no file with weights of 4 bits of this type.
 
-The repository and the APK do not have the files of a model. `page.fern`
+The repository and the APK do not have the files of a model. `library.fern`
 has the size and the SHA-256 checksum of each file at the revisions that
 `examples/ai/checkpoints/manifest.tsv` pins. The four files are
 `config.json`, `generation_config.json`, `tokenizer.json` and `model.gguf`.
 
-The settings name the model of the phone. Their button "Delete the model
-and select a model" deletes its files after a second tap, and the page
-shows the two models again.
+The phone can keep more than one model. The settings show each model with
+its state and its buttons:
 
-An earlier build of this app had Qwen3-0.6B with weights of 16 bits, in a
-file of 1.5 GB. A phone with those files shows the models again. The copy
-of the new model deletes the old weights.
+- "Use" loads a model that is on the phone. The app needs no download, and
+  the conversation stays. The app loads the same model at its next start.
+- "Download" gets a model that is not on the phone. The model in use can
+  answer during the download and the copy. The app continues with the
+  download after a new start of the app.
+- "Delete" deletes the files of one model after a second tap. After the
+  model in use goes, the app loads a different model of the phone. With no
+  other model, the page shows the list of the models again.
+
+Each model has its own directory. An earlier build kept one model in a
+directory with no name of a model. The app moves that model to its own
+directory with no copy and no download.
 
 There are three ways to give the files to the app.
 
@@ -496,6 +506,10 @@ The model reads the picture one time. The next questions about it have
 the earlier turns before them, and the app drops the oldest turns when the
 context is full.
 
+The line below the last answer has the time to the first token, the speed
+and the memory of the worker. The first token includes the work on the
+picture.
+
 A new photo starts a new conversation. "Back" ends the
 worker of the model, which gives its memory back, and forgets the
 picture. The list of the conversations does not have this conversation.
@@ -760,8 +774,8 @@ Run it after a change of the prompt, of a function, or of the model.
 
 ## Limits
 
-- The screen for pictures did not run on a phone or on the emulator. Its
-  tests run on the host.
+- The screen for pictures ran on one phone, a OnePlus Open. The model
+  described a comic of eight panels as a comic of three panels.
 - The settings do not delete the model for pictures. The storage settings
   of Android do.
 - One phone ran an earlier build of this app, a OnePlus Open.

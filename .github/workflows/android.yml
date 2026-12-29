@@ -195,6 +195,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
         with:
           wasmtime: true
@@ -434,6 +437,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         with:
           name: fern-stopwatch-apk
@@ -585,6 +591,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         with:
           name: fern-stopwatch-apk
@@ -639,6 +648,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: actions/download-artifact@v8
         with:
           name: fern-stopwatch-apk
@@ -674,6 +686,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/apt-install
         with:
@@ -706,6 +721,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/selfhost-driver-cache
       # The filter depends only on the AOSP tag in the script, so a cache hit

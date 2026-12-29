@@ -165,6 +165,69 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile a match with N constant arms, or a function with N
+// defers, must grow with N, not with the square of N. The arms make a chain of
+// N joins, and the compiler makes one join of it.
+func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
+	const items = 2000
+	for _, c := range []struct {
+		name    string
+		program func(n int) string
+	}{
+		{"constant-arms", func(n int) string {
+			var b strings.Builder
+			b.WriteString("function main(): i32 {\n  let t = 0;\n  match (args().len()) {\n")
+			for i := range n {
+				fmt.Fprintf(&b, "    %d => { t = %d; },\n", i, 3*i)
+			}
+			b.WriteString("    _ => { t = 1; }\n  }\n  return t & 1;\n}\n")
+			return b.String()
+		}},
+		{"defers", func(n int) string {
+			return "function d(k: i32): i32 {\n  let a: i32[] = [k];\n" +
+				strings.Repeat("  defer print(a.len());\n", n) +
+				"  return a[0];\n}\nfunction main(): i32 { return d(args().len()) & 1; }\n"
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			short, long := compileGrowth(t, c.program, items)
+			// A square law gives 16. The live rows keep a small square part.
+			if long > 10*short {
+				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
+			}
+		})
+	}
+}
+
+// The time to compile a Map of N entries must grow less than the square of N.
+// A map literal is a chain of N calls, as is a written chain of `insert`, and
+// the receiver of each call is the rest of the chain. The time grew with the
+// fourth power of N when each query on a call read that chain again (#21646).
+func TestSelfHostMapEntriesCompileInLessThanSquareTime(t *testing.T) {
+	const entries = 100
+	for _, tc := range []struct{ name, head, entry, tail string }{
+		{"literal", "Map {\n    \"none\": 0,\n", "    \"key%d\": %d,\n", "  };\n"},
+		{"first entry open", "Map {\n    \"none\": None,\n", "    \"key%d\": Some(%d),\n", "  };\n"},
+		{"insert chain", "Map { \"none\": 0 }", "\n    .insert(\"key%d\", %d)", ";\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			program := func(entries int) string {
+				var b strings.Builder
+				b.WriteString("import \"core/map\";\nfunction main(): i32 {\n  let m = " + tc.head)
+				for i := range entries {
+					fmt.Fprintf(&b, tc.entry, i, i)
+				}
+				b.WriteString(tc.tail + "  return m.len();\n}\n")
+				return b.String()
+			}
+			short, long := compileGrowth(t, program, entries)
+			if long > 16*short {
+				t.Errorf("%d entries take %v and %d entries take %v: the time grows faster than the square of the count", entries, short, 4*entries, long)
+			}
+		})
+	}
+}
+
 // The time to compile a function that matches N results of a call must grow
 // with N, not with the square of N. The call is not inlined, so each match
 // gets blocks for the variants of its result, and a block that joins them.
@@ -532,18 +595,9 @@ func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration
 		}
 		paths = append(paths, path)
 	}
-	// Each round compiles the three programs in turn, so a period of load on
-	// the machine slows each of them and not only one.
-	best := make([]time.Duration, len(paths))
-	for range 3 {
-		for i, path := range paths {
-			if took := cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, path, stdlib); best[i] == 0 || took < best[i] {
-				best[i] = took
-			}
-		}
-	}
-	short := max(best[1]-best[0], time.Millisecond)
-	long := best[2] - best[0]
-	t.Logf("no items: %v, %d items: +%v, %d items: +%v", best[0], n, short, 4*n, long)
+	base, short, long := growthTimes(func(i int) time.Duration {
+		return cpuTime(t, cli, "-target", "x86-64-linux", "-o", out, paths[i], stdlib)
+	})
+	t.Logf("no items: %v, %d items: +%v, %d items: +%v", base, n, short, 4*n, long)
 	return short, long
 }

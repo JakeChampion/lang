@@ -241,6 +241,9 @@ function note_binding(s: State, name: string, value: i32): State {
 }
 
 function leave(s: State, count: i32, scope: checker.Scope): State {
+  if (s.names.len() == count) {
+    return State { ...s, scope: scope };
+  }
   return State { ...s, names: prefix_names(s.names, count), by_name: s.by_name.cut_to(s.names, count), vals: prefix(s.vals, count), scope: scope };
 }
 
@@ -251,7 +254,8 @@ function merge_env(s: State, envs: i32[][], count: i32): State {
     for env in envs {
       if (env[at] != first) {
         let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
-        s = note_binding(phi.s, s.names[at], phi.id);
+        s = phi.s;
+        s = note_binding(s, s.names[at], phi.id);
         vals = vals.with(at, phi.id);
         break;
       }
@@ -6729,14 +6733,15 @@ function escaping_bindings(body: ast.Stmt[]): string[] {
   if (local.len() == 0) {
     return [];
   }
-  let all = uses_in(body, []);
+  let all = util.name_index(uses_in(body, []));
+  let inside = util.name_index(local);
   let out: string[] = [];
-  for d in local {
+  for d in util.distinct(local) {
     if (d.len() < 2 || d[0] != b'=') {
       continue;
     }
     let n = slice_unchecked(d, 1, d.len()).to_owned();
-    if (util.index_of_str(out, n) < 0 && util.count_str(all, n) > util.count_str(local, n)) {
+    if (all.entries(n).len() > inside.entries(n).len()) {
       out = out.append(n);
     }
   }

@@ -390,11 +390,12 @@ function main(): i32 { clock.sleep_millis(5); return 7; }`,
 		7)
 
 	runCase("process_alive",
-		`function main(): i32 {
-  if (!process_alive(1)) { return 90; }
-  if (process_alive(4194304)) { return 91; }
-  if (process_alive(0)) { return 92; }
-  if (process_alive(0 - 1)) { return 93; }
+		`import "std/process";
+function main(): i32 {
+  if (!process.is_alive(1)) { return 90; }
+  if (process.is_alive(4194304)) { return 91; }
+  if (process.is_alive(0)) { return 92; }
+  if (process.is_alive(0 - 1)) { return 93; }
   return 7;
 }`,
 		7)

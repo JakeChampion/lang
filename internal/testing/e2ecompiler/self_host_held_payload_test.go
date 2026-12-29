@@ -155,6 +155,52 @@ function main(): i32 {
 }
 `
 
+// The result of a call replaces a record, and a field of the record is read
+// after the call. The caller holds that field and not the record.
+const heldFieldAfterCallProg = `import "std/i64";
+struct S { vals: i32[], names: string[], cur: i32[], a: i32, b: i32, c: i32 }
+struct V { s: S, id: i32 }
+
+@noinline function define(s: S, x: i32): V {
+  let id = s.vals.len();
+  return V { s: S { ...s, vals: s.vals.with(x % 64, id), cur: s.cur.with(x % 64, x) }, id: id };
+}
+
+@noinline function note(s: S, name: string, id: i32): S {
+  if (name.len() > 3) {
+    return S { ...s, a: s.a + id };
+  }
+  return s;
+}
+
+function run(s: S, k: i32): S {
+  for i in 0..k {
+    let v = define(s, i);
+    s = note(v.s, s.names[i % 64], v.id);
+  }
+  return s;
+}
+
+function main(): i32 {
+  let vals: i32[] = [];
+  let names: string[] = [];
+  for i in 0..64 {
+    vals = vals.append(i);
+    names = names.append(f"n{i}");
+  }
+  let s = run(S { vals: vals, names: names, cur: vals, a: 0, b: 0, c: args().len() }, 64);
+  let before: i64 = __heap_alloc_count();
+  s = run(s, 1000);
+  let allocs: i64 = __heap_alloc_count() - before;
+  if (s.vals[3] != 64 || s.cur[5] != 965 || s.names[7] != "n7") {
+    print(f"wrong {s.vals[3]} {s.cur[5]} {s.names[7]}");
+    return 1;
+  }
+  print(allocs.to_string());
+  return 0;
+}
+`
+
 func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	leak := regexp.MustCompile(`leakcheck: allocs=(\d+) frees=(\d+) live_bytes=0`)
@@ -168,6 +214,9 @@ func TestSelfHostHeldPayloadBesideMovedRoot(t *testing.T) {
 		{"conditional-update", heldConditionalUpdateProg, "x86-64-linux"},
 		{"conditional-update", heldConditionalUpdateProg, "arm64-linux"},
 		{"conditional-update", heldConditionalUpdateProg, "wasm32-wasi"},
+		{"field-after-call", heldFieldAfterCallProg, "x86-64-linux"},
+		{"field-after-call", heldFieldAfterCallProg, "arm64-linux"},
+		{"field-after-call", heldFieldAfterCallProg, "wasm32-wasi"},
 	} {
 		t.Run(tc.name+"/"+tc.target, func(t *testing.T) {
 			for _, sanitize := range []bool{false, true} {

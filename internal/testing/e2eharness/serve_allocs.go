@@ -20,7 +20,12 @@ const serveAllocsWarm = 2000
 
 const serveAllocsH2Drift = 8
 
-const serveAllocsSlackPerSecond = 40
+// serveAllocsSlack is the count of allocations that a steady serve loop may
+// make beyond a whole number per request: a few in each second, and one in
+// about 1,250 requests on an HTTP/2 connection.
+func serveAllocsSlack(rounds int, seconds int64) int64 {
+	return 40*seconds + int64(rounds)/500
+}
 
 func ServeAllocsServerSource(port, rounds int) string {
 	return serveAllocsSource(strconv.Itoa(port), rounds, "serve.config()")
@@ -71,7 +76,7 @@ func CheckServeAllocs(t *testing.T, addr string, want int64, rounds int) {
 	t.Helper()
 	total, seconds := serveAllocsRounds(t, KeepAliveGET(t, addr), rounds)
 	got := int64(math.Round(float64(total) / float64(rounds)))
-	if d := total - got*int64(rounds); d < -serveAllocsSlackPerSecond*seconds || d > serveAllocsSlackPerSecond*seconds {
+	if d := total - got*int64(rounds); d < -serveAllocsSlack(rounds, seconds) || d > serveAllocsSlack(rounds, seconds) {
 		t.Fatalf("%d allocations over %d requests is %d from a whole number per request", total, rounds, d)
 	}
 	if got != want {
@@ -158,7 +163,7 @@ func CheckServeAllocsH2(t *testing.T, addr string, ceiling int64, rounds int) {
 func checkAllocsCeiling(t *testing.T, what string, total, seconds int64, rounds int, ceiling int64) {
 	t.Helper()
 	mean := float64(total) / float64(rounds)
-	if total > ceiling*int64(rounds)+serveAllocsSlackPerSecond*seconds {
+	if total > ceiling*int64(rounds)+serveAllocsSlack(rounds, seconds) {
 		t.Errorf("the serve loop allocates %.2f times per %s request; the ceiling is %d. Above it is a regression.", mean, what, ceiling)
 	}
 	if total < (ceiling-serveAllocsH2Drift)*int64(rounds) {
@@ -525,7 +530,7 @@ func CheckServeAllocsH3(t *testing.T, addr string, client *exec.Cmd, ceiling int
 	}
 	mean := float64(total) / float64(rounds)
 	t.Logf("%d allocations over %d HTTP/3 requests in %d s: %.2f per request", total, rounds, seconds-2, mean)
-	if total > ceiling*int64(rounds)+serveAllocsSlackPerSecond*seconds {
+	if total > ceiling*int64(rounds)+serveAllocsSlack(rounds, seconds) {
 		t.Errorf("the serve loop allocates %.2f times per HTTP/3 hello request; the ceiling is %d. Above it is a regression.", mean, ceiling)
 	}
 	if total < (ceiling-serveAllocsH2Drift)*int64(rounds) {
@@ -550,7 +555,7 @@ func CheckServeAllocsH3Mux(t *testing.T, addr string, client *exec.Cmd, ceiling 
 	if peak < minPeak {
 		t.Fatalf("the client held at most %d requests in flight; want at least %d, else the measurement is the serial path", peak, minPeak)
 	}
-	if total > ceiling*int64(rounds)+serveAllocsSlackPerSecond*seconds {
+	if total > ceiling*int64(rounds)+serveAllocsSlack(rounds, seconds) {
 		t.Errorf("the serve loop allocates %.2f times per multiplexed HTTP/3 hello request; the ceiling is %d. Above it is a regression.", mean, ceiling)
 	}
 	if total < (ceiling-serveAllocsH2Drift)*int64(rounds) {
