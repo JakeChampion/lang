@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-const chrootCredsSource = `
+const chrootCredsSource = `import "std/workdir";
 import "std/identity";
 // Naming every variant forces each builtin's Err payload to BE the IoError
 // enum rather than a struct of that name — the shape chdir shipped with
@@ -38,7 +38,7 @@ function main(): i32 {
     // caller. Both are truthful, so what is asserted is that it failed and
     // named one of the two — ENOENT as NotFound, EPERM as Other, since
     // PermissionDenied is EACCES's variant and EPERM has none of its own.
-    match (chroot("/no-such-directory-at-all-9678")) {
+    match (workdir.change_root("/no-such-directory-at-all-9678")) {
         Ok(v) => { return 61; },
         Err(e) => {
             let c: i32 = code_of(e);
@@ -83,7 +83,7 @@ function main(): i32 {
             Ok(v) => { return 74; },
             Err(e) => {}
         }
-        match (chroot("/dev")) {
+        match (workdir.change_root("/dev")) {
             Ok(v) => {},
             Err(e) => { return 75; }
         }

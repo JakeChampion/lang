@@ -6,6 +6,7 @@ import "std/signal";
 import "std/net";
 import "std/system";
 import "std/terminal";
+import "std/workdir";
 
 function kind(e: IoError): string {
   match (e) {
@@ -144,16 +145,16 @@ function main(): i32 {
   print("uname: " + system.uname(0));
   print(f"cpu_count>0: {system.cpus() > 0}");
   print("hostname: " + system.host_name());
-  match (getcwd()) {
+  match (workdir.current()) {
     Ok(c) => { print(f"getcwd: {c.len() > 0}"); },
     Err(e) => { print("getcwd: " + kind(e)); }
   }
-  done("chdir", chdir(d));
-  match (getcwd()) {
+  done("chdir", workdir.change(d));
+  match (workdir.current()) {
     Ok(c) => { print(f"getcwd after: {c == d}"); },
     Err(e) => { print("getcwd after: " + kind(e)); }
   }
-  done("chroot missing", chroot(d + "/nope"));
+  done("chroot missing", workdir.change_root(d + "/nope"));
   print(f"rlimit_nofile>0: {rlimit_nofile() > 0i64}");
   print(f"disable_core_dumps: {disable_core_dumps()}");
   let pr: i32 = priority();

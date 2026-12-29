@@ -99,10 +99,14 @@ pub struct FunctionInlineHint { line: i32, col: i32, never: boolean }
 
 pub struct ParsedFmt { pmod: Module, ptraits: TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
 
+// close is the line of the brace that closes the arms of the `match` at line
+// and col.
+pub struct MatchSpan { line: i32, col: i32, close: i32 }
+
 // else_of[i] is the span whose `}` comes just before `else` and span i, or -1.
 // heads and commas give the column of the first token and of the first comma
 // on each line, or 0.
-pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[] }
+pub struct BlockSpans { opens: i32[], firsts: i32[], closes: i32[], else_of: i32[], heads: i32[], commas: i32[], matches: MatchSpan[] }
 
 function token_line(t: lexer.Token): i32 {
   let (line, _) = token_place(t);
@@ -177,9 +181,12 @@ function block_spans(toks: lexer.Token[]): BlockSpans {
   let sp = 0;
   let nest = 0;
   let skip_at = -1;
+  let head = 0;
+  let matches: MatchSpan[] = [];
   for i in 0..toks.len() {
     if (skip_at < 0 && opens_non_block(toks[i])) {
       skip_at = nest;
+      head = i;
     }
     if let lexer.TokPunct(x) = toks[i] {
       if (x.text == "(" || x.text == "[") {
@@ -192,6 +199,9 @@ function block_spans(toks: lexer.Token[]): BlockSpans {
         let at = -1;
         if (skip_at == nest) {
           skip_at = -1;
+          let (line, col) = token_place(toks[head]);
+          at = -2 - matches.len();
+          matches = matches.append(MatchSpan { line: line, col: col, close: 0 });
         } else if (!opens_literal(toks, i)) {
           at = opens.len();
           opens = opens.append(x.line);
@@ -209,13 +219,16 @@ function block_spans(toks: lexer.Token[]): BlockSpans {
         sp -= 1;
         if (stack[sp] >= 0) {
           closes = closes.with(stack[sp], x.line);
+        } else if (stack[sp] < -1) {
+          let k = -2 - stack[sp];
+          matches = matches.with(k, MatchSpan { ...matches[k], close: x.line });
         }
-        closed = stack[sp];
+        closed = if (stack[sp] < 0) { -1 } else { stack[sp] };
       }
     }
   }
   let (heads, commas) = line_columns(toks);
-  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas };
+  return BlockSpans { opens: opens, firsts: firsts, closes: closes, else_of: else_of, heads: heads, commas: commas, matches: matches };
 }
 
 function line_columns(toks: lexer.Token[]): (i32[], i32[]) {

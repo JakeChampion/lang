@@ -12,6 +12,7 @@ import "std/io";
 import "std/process";
 import "std/rand";
 import "std/string";
+import "std/workdir";
 import "core/cmp";
 import "core/map";
 import "./attr";
@@ -887,7 +888,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   let back = canon.current_dir().unwrap_or("");
   if let Some(r) = st.o.repo {
     if (r.top.len() > 0) {
-      let _ = chdir(r.top);
+      let _ = workdir.change(r.top);
     }
   }
   let files = [merge_file(base), merge_file(ours), merge_file(theirs)];
@@ -898,7 +899,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
         let _ = remove_file(f);
       }
     }
-    let _ = chdir(back);
+    let _ = workdir.change(back);
     return (State { ...st, fatal: "unable to write temp-file" }, failed);
   }
   let line = driver_command(command, files, marker, path, l);
@@ -928,7 +929,7 @@ function external_merge(st: State, command: string, path: string, marker: i32, b
   for f in files {
     let _ = remove_file(f);
   }
-  let _ = chdir(back);
+  let _ = workdir.change(back);
   let Ok(bytes) = result else {
     return (State { ...now, fatal: gap("a merge driver that removes its result") }, failed);
   };
@@ -1444,12 +1445,12 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   let back = canon.current_dir().unwrap_or("");
   if let Some(r) = repo {
     if (r.top.len() > 0) {
-      let _ = chdir(r.top);
+      let _ = workdir.change(r.top);
     }
   }
   let file = filter_input(bytes);
   if (file == "") {
-    let _ = chdir(back);
+    let _ = workdir.change(back);
     return (bytes, false, [], gap("a filter whose input the port cannot write"));
   }
   let direct = true;
@@ -1460,7 +1461,7 @@ function filter_bytes(repo: Option[refs.Repo], path: string, bytes: u8[], comman
   }
   let ran = if (direct) { process.run_with_signal(line, [], file) } else { process.run_with_signal("/bin/sh", ["-c", line, line], file) };
   let _ = remove_file(file);
-  let _ = chdir(back);
+  let _ = workdir.change(back);
   let failed = "error: external filter '" + cmd + "' failed\n";
   let (out, signal) = match (ran) {
     Ok(done) => done,

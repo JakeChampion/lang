@@ -21,6 +21,7 @@ import "./vercmp";
 import "std/clock";
 import "std/system";
 import "std/terminal";
+import "std/workdir";
 
 function op_all(): i32 {
   return 1;
@@ -1445,7 +1446,7 @@ function canonical(path: string): string {
       if (path.len() > 0 && path[0] as i32 == 47) {
         return path;
       }
-      match (getcwd()) {
+      match (workdir.current()) {
         Ok(wd) => {
           return gnu.join_path(wd, path);
         },

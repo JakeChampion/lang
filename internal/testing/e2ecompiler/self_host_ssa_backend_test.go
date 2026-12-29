@@ -434,12 +434,13 @@ function main(): i32 {
 	{name: "os_floor", src: `import "std/system";
 import "std/i32";
 import "std/identity";
+import "std/workdir";
 function probe_ids(): i32 {
     let n: i32 = 0;
     if (identity.effective_user() < 1000000000) { n = n + 1; }
     if (system.cpus() > 0) { n = n + 2; }
     if (system.host_name().len() > 0) { n = n + 4; }
-    match (getcwd()) { Ok(wd) => { if (wd.len() > 0) { n = n + 8; } }, Err(e) => {} }
+    match (workdir.current()) { Ok(wd) => { if (wd.len() > 0) { n = n + 8; } }, Err(e) => {} }
     if (system.uname(0).len() > 0) { n = n + 16; }
     let old: i32 = umask(18);
     if (umask(old) == 18) { n = n + 32; }

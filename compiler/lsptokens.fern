@@ -3,39 +3,20 @@ import "./astwalk";
 import "./checker";
 import "./flatten";
 import "./lexical";
+import "./lsp";
 import "./lspassist";
 import "./lspquery";
 import "./parser";
 import "./util";
 import "std/string";
 
-const T_FUNCTION: i32 = 0;
-
-const T_METHOD: i32 = 1;
-
-const T_STRUCT: i32 = 2;
-
-const T_ENUM: i32 = 3;
-
-const T_ENUM_MEMBER: i32 = 4;
-
-const T_PARAMETER: i32 = 5;
-
-const T_VARIABLE: i32 = 6;
-
-const T_PROPERTY: i32 = 7;
-
-const T_TYPE: i32 = 8;
-
-const T_NAMESPACE: i32 = 10;
-
-pub struct SemTok { line: i32, col: i32, len: i32, kind: i32 }
+pub struct SemTok { line: i32, col: i32, len: i32, kind: lsp.TokenKind }
 
 pub function semantic_tokens(p: lspquery.Program, m: i32): SemTok[] {
   let v = lspquery.view_of(p);
   let x = Ctx { toks: lspquery.module_toks(p, m), aliases: lspquery.quals_of(v, m).aliases };
-  // A separate presence byte keeps each assigned kind unboxed. Kind 0 is a function.
-  let kinds = __alloc_i32(x.toks.len());
+  // A kind has a meaning only where `present` is not 0.
+  let kinds = util.filled(x.toks.len(), lsp.FunctionToken);
   let present = __alloc_u8(x.toks.len());
   let body = body_classes(v.types, m, x);
   let (decl_kinds, decl_present) = applied(kinds, present, decl_classes(p, m, x, body));
@@ -52,9 +33,9 @@ pub function semantic_tokens(p: lspquery.Program, m: i32): SemTok[] {
 
 struct Ctx { toks: lspquery.Tok[], aliases: string[] }
 
-struct Mark { i: i32, kind: i32 }
+struct Mark { i: i32, kind: lsp.TokenKind }
 
-function applied(own kinds: i32[], own present: u8[], marks: Mark[]): (i32[], u8[]) {
+function applied(own kinds: lsp.TokenKind[], own present: u8[], marks: Mark[]): (lsp.TokenKind[], u8[]) {
   for mk in marks {
     if (present[mk.i] == 0u8) {
       kinds = kinds.with(mk.i, mk.kind);
@@ -64,27 +45,27 @@ function applied(own kinds: i32[], own present: u8[], marks: Mark[]): (i32[], u8
   return (kinds, present);
 }
 
-function marked(x: Ctx, i: i32, kind: i32, own acc: Mark[]): Mark[] {
+function marked(x: Ctx, i: i32, kind: lsp.TokenKind, own acc: Mark[]): Mark[] {
   if (i < 0 || i >= x.toks.len() || !x.toks[i].ident && !util.has_str(x.aliases, x.toks[i].text)) {
     return acc;
   }
   return acc.append(Mark { i: i, kind: kind });
 }
 
-function mark_known(x: Ctx, i: i32, kind: Option[i32], own acc: Mark[]): Mark[] {
+function mark_known(x: Ctx, i: i32, kind: Option[lsp.TokenKind], own acc: Mark[]): Mark[] {
   if let Some(k) = kind {
     return marked(x, i, k, acc);
   }
   return acc;
 }
 
-function node_at(x: Ctx, line: i32, col: i32, kind: Option[i32], own acc: Mark[]): Mark[] {
+function node_at(x: Ctx, line: i32, col: i32, kind: Option[lsp.TokenKind], own acc: Mark[]): Mark[] {
   let i: i32 = match (lspquery.tok_at(x.toks, line, col)) { Some(found) => found, None => { return acc; } };
   if (!x.toks[i].ident && x.toks[i].text == ".") {
     return mark_known(x, i + 1, kind, acc);
   }
   if (qualifies(x, i)) {
-    return mark_known(x, i + 2, kind, marked(x, i, T_NAMESPACE, acc));
+    return mark_known(x, i + 2, kind, marked(x, i, lsp.NamespaceToken, acc));
   }
   return mark_known(x, i, kind, acc);
 }
@@ -185,12 +166,12 @@ function pattern_class(x: Ctx, i: i32, own acc: Mark[]): Mark[] {
     return acc;
   }
   if (qualifies(x, i)) {
-    return marked(x, i + 2, T_ENUM_MEMBER, marked(x, i, T_NAMESPACE, acc));
+    return marked(x, i + 2, lsp.EnumMemberToken, marked(x, i, lsp.NamespaceToken, acc));
   }
   if (i + 2 < x.toks.len() && lspquery.punct_before(x.toks, i + 2, ".")) {
-    return marked(x, i + 2, T_ENUM_MEMBER, marked(x, i, T_ENUM, acc));
+    return marked(x, i + 2, lsp.EnumMemberToken, marked(x, i, lsp.EnumToken, acc));
   }
-  return marked(x, i, T_ENUM_MEMBER, acc);
+  return marked(x, i, lsp.EnumMemberToken, acc);
 }
 
 function expr_class(s: checker.Scope, x: Ctx, e: ast.Expr, params: string[], own acc: Mark[]): Mark[] {
@@ -200,16 +181,16 @@ function expr_class(s: checker.Scope, x: Ctx, e: ast.Expr, params: string[], own
     },
     ast.ExprCall(call) => {
       if let ast.ExprFieldAccess(fa) = call.callee {
-        return node_at(x, fa.line, fa.col, Some(member_kind(s, fa, T_METHOD)), acc);
+        return node_at(x, fa.line, fa.col, Some(member_kind(s, fa, lsp.MethodToken)), acc);
       }
     },
     ast.ExprFieldAccess(fa) => {
-      return node_at(x, fa.line, fa.col, Some(member_kind(s, fa, T_PROPERTY)), acc);
+      return node_at(x, fa.line, fa.col, Some(member_kind(s, fa, lsp.PropertyToken)), acc);
     },
     ast.ExprStructLit(sl) => {
-      acc = node_at(x, sl.line, sl.col, Some(T_STRUCT), acc);
+      acc = node_at(x, sl.line, sl.col, Some(lsp.StructToken), acc);
       for i in 0..sl.field_lines.len() {
-        acc = node_at(x, sl.field_lines[i], sl.field_cols[i], Some(T_PROPERTY), acc);
+        acc = node_at(x, sl.field_lines[i], sl.field_cols[i], Some(lsp.PropertyToken), acc);
       }
     },
     _ => {}
@@ -217,9 +198,9 @@ function expr_class(s: checker.Scope, x: Ctx, e: ast.Expr, params: string[], own
   return acc;
 }
 
-function member_kind(s: checker.Scope, fa: ast.ExprFieldAccess, kind: i32): i32 {
+function member_kind(s: checker.Scope, fa: ast.ExprFieldAccess, kind: lsp.TokenKind): lsp.TokenKind {
   if (lspquery.enum_qualifier(s, fa).len() > 0) {
-    return T_ENUM_MEMBER;
+    return lsp.EnumMemberToken;
   }
   return kind;
 }
@@ -228,42 +209,42 @@ function local(name: string): boolean {
   return name.starts_with("$binding$");
 }
 
-function local_kind(symbol: string, params: string[]): i32 {
+function local_kind(symbol: string, params: string[]): lsp.TokenKind {
   if (util.has_str(params, symbol)) {
-    return T_PARAMETER;
+    return lsp.ParameterToken;
   }
-  return T_VARIABLE;
+  return lsp.VariableToken;
 }
 
-function ident_kind(s: checker.Scope, name: string, params: string[]): Option[i32] {
+function ident_kind(s: checker.Scope, name: string, params: string[]): Option[lsp.TokenKind] {
   if (local(name)) {
     return Some(local_kind(name, params));
   }
   return global_kind(s, name);
 }
 
-function global_kind(s: checker.Scope, name: string): Option[i32] {
+function global_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
   if (checker.variant_enum(s, name).len() > 0) {
-    return Some(T_ENUM_MEMBER);
+    return Some(lsp.EnumMemberToken);
   }
   if let Some(sig) = checker.func_sig(s, name) {
     if (sig.is_const) {
-      return Some(T_VARIABLE);
+      return Some(lsp.VariableToken);
     }
-    return Some(T_FUNCTION);
+    return Some(lsp.FunctionToken);
   }
   if (parser.is_builtin_function(name)) {
-    return Some(T_FUNCTION);
+    return Some(lsp.FunctionToken);
   }
   return type_kind(s, name);
 }
 
-function type_kind(s: checker.Scope, name: string): Option[i32] {
+function type_kind(s: checker.Scope, name: string): Option[lsp.TokenKind] {
   if let Some(_) = checker.enum_sig(s, name) {
-    return Some(T_ENUM);
+    return Some(lsp.EnumToken);
   }
   if (s.has_struct(name)) {
-    return Some(T_STRUCT);
+    return Some(lsp.StructToken);
   }
   return None;
 }
@@ -285,26 +266,16 @@ function symbol_class(x: Ctx, sym: lspassist.Symbol, own acc: Mark[]): Mark[] {
   return acc;
 }
 
-function symbol_kind(kind: i32): i32 {
-  if (kind == lspassist.SK_FUNCTION) {
-    return T_FUNCTION;
-  }
-  if (kind == lspassist.SK_METHOD) {
-    return T_METHOD;
-  }
-  if (kind == lspassist.SK_STRUCT) {
-    return T_STRUCT;
-  }
-  if (kind == lspassist.SK_FIELD) {
-    return T_PROPERTY;
-  }
-  if (kind == lspassist.SK_ENUM) {
-    return T_ENUM;
-  }
-  if (kind == lspassist.SK_ENUM_MEMBER) {
-    return T_ENUM_MEMBER;
-  }
-  return T_VARIABLE;
+function symbol_kind(kind: lsp.SymbolKind): lsp.TokenKind {
+  return match (kind) {
+    lsp.FunctionSymbol => lsp.FunctionToken,
+    lsp.MethodSymbol => lsp.MethodToken,
+    lsp.StructSymbol => lsp.StructToken,
+    lsp.FieldSymbol => lsp.PropertyToken,
+    lsp.EnumSymbol => lsp.EnumToken,
+    lsp.EnumMemberSymbol => lsp.EnumMemberToken,
+    lsp.ConstantSymbol => lsp.VariableToken,
+  };
 }
 
 function type_classes(v: lspquery.View, tparams: string[], m: i32, x: Ctx, present: u8[]): Mark[] {
@@ -323,12 +294,12 @@ function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], 
   let t = x.toks[i];
   if (qualifies(x, i)) {
     let name = flatten.qualified_name(q, t.text, x.toks[i + 2].text);
-    return mark_known(x, i + 2, global_kind(s, name), marked(x, i, T_NAMESPACE, acc));
+    return mark_known(x, i + 2, global_kind(s, name), marked(x, i, lsp.NamespaceToken, acc));
   }
   if (!t.ident) {
     return acc;
   }
-  let kind: Option[i32] = None;
+  let kind: Option[lsp.TokenKind] = None;
   if (q.own.len() > 0) {
     kind = type_kind(s, util.mangled(q.own, t.text));
   }
@@ -336,7 +307,7 @@ function type_class(s: checker.Scope, q: flatten.Qualifiers, tparams: string[], 
     kind = type_kind(s, t.text);
   }
   if (kind.is_none() && util.has_str(tparams, "0_" + t.text)) {
-    kind = Some(T_TYPE);
+    kind = Some(lsp.TypeToken);
   }
   return mark_known(x, i, kind, acc);
 }

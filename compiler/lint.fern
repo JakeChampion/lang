@@ -6,6 +6,7 @@ import "./lexer";
 import "./parser";
 import "./printer";
 import "./util";
+import "core/cmp";
 import "std/string";
 
 pub const COMPLEXITY: string = "cyclomatic-complexity";
@@ -22,15 +23,12 @@ const DEFAULT_MAX: i32 = 10;
 
 const DEFAULT_RISK_MAX: i32 = 30;
 
-pub const ALLOW: i32 = 0;
-
-pub const WARN: i32 = 1;
-
-pub const DENY: i32 = 2;
+@derive(cmp.Eq)
+pub enum Severity { Allow, Warn, Deny }
 
 pub struct Finding {
   rule: string,
-  severity: i32,
+  severity: Severity,
   file: string,
   line: i32,
   col: i32,
@@ -40,40 +38,34 @@ pub struct Finding {
 }
 
 pub struct Config {
-  complexity: i32,
+  complexity: Severity,
   max: i32,
-  risk: i32,
+  risk: Severity,
   risk_max: i32,
   risk_configured: boolean,
-  modern: i32,
-  unreachable: i32,
+  modern: Severity,
+  unreachable: Severity,
 }
 
 pub function default_config(): Config {
-  return Config { complexity: WARN, max: DEFAULT_MAX, risk: WARN, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: ALLOW, unreachable: WARN };
+  return Config { complexity: Warn, max: DEFAULT_MAX, risk: Warn, risk_max: DEFAULT_RISK_MAX, risk_configured: false, modern: Allow, unreachable: Warn };
 }
 
 pub function known_rules(): string {
   return "known rules: " + COMPLEXITY + ", " + RISK + ", " + MODERN + ", " + UNREACHABLE;
 }
 
-function parse_severity(v: string): i32 {
+function parse_severity(v: string): Option[Severity] {
   return match (v) {
-    "allow" => ALLOW,
-    "warn" => WARN,
-    "deny" => DENY,
-    _ => -1,
+    "allow" => Some(Allow),
+    "warn" => Some(Warn),
+    "deny" => Some(Deny),
+    _ => None,
   };
 }
 
-function severity_name(sev: i32): string {
-  if (sev == DENY) {
-    return "deny";
-  }
-  if (sev == ALLOW) {
-    return "allow";
-  }
-  return "warn";
+function severity_name(sev: Severity): string {
+  return match (sev) { Allow => "allow", Warn => "warn", Deny => "deny" };
 }
 
 // Why `rule` takes no `<rule>.<key>` option, or "".
@@ -118,10 +110,12 @@ pub function set_pair(c: Config, key: string, value: string): (Config, string) {
   if (util.index_of_sub(key, ".") >= 0) {
     return set_option(c, key, value);
   }
-  let sev = parse_severity(value);
-  if (sev < 0) {
-    return (c, "lint rule " + key + ": unknown severity \"" + value + "\" (want allow, warn, or deny)");
-  }
+  let sev: Severity = match (parse_severity(value)) {
+    Some(found) => found,
+    None => {
+      return (c, "lint rule " + key + ": unknown severity \"" + value + "\" (want allow, warn, or deny)");
+    },
+  };
   if (key == RISK) {
     return (Config { ...c, risk: sev, risk_configured: true }, "");
   }
@@ -395,7 +389,7 @@ function target_line(lines: string[], comments: lexer.Comment[], c: lexer.Commen
 }
 
 function directive_finding(c: lexer.Comment, msg: string, help: string): Finding {
-  return Finding { rule: DIRECTIVE, severity: WARN, file: "", line: c.line, col: c.col, msg: msg, help: help, value: 0 };
+  return Finding { rule: DIRECTIVE, severity: Warn, file: "", line: c.line, col: c.col, msg: msg, help: help, value: 0 };
 }
 
 function comment_body(text: string): string {
@@ -577,17 +571,17 @@ pub function lint_file(c: Config, file: string, src: string, m: parser.Module, c
   for b in sup.bad {
     out = out.append(Finding { ...b, file: file });
   }
-  if (c.complexity != ALLOW) {
+  if (c.complexity != Allow) {
     out = complexity_findings(c, file, m, sup, out);
   }
-  if (c.modern != ALLOW) {
+  if (c.modern != Allow) {
     out = modern_findings(c, file, m, sup, out);
   }
-  if (c.unreachable != ALLOW) {
+  if (c.unreachable != Allow) {
     out = unreachable_findings(c, file, m, sup, out);
   }
   let cf = cover_of(cover, file);
-  if (c.risk != ALLOW && cf >= 0) {
+  if (c.risk != Allow && cf >= 0) {
     out = risk_findings(c, file, m, sup, cover[cf], out);
   }
   let i = 1;
@@ -812,7 +806,7 @@ function risk_findings(c: Config, file: string, m: parser.Module, sup: Suppressi
 
 pub function failed(fs: Finding[]): boolean {
   for f in fs {
-    if (f.severity == DENY) {
+    if (f.severity == Deny) {
       return true;
     }
   }
@@ -830,9 +824,9 @@ pub function summary(fs: Finding[]): string {
   let warns = 0;
   let denies = 0;
   for f in fs {
-    if (f.severity == DENY) {
+    if (f.severity == Deny) {
       denies += 1;
-    } else if (f.severity == WARN) {
+    } else if (f.severity == Warn) {
       warns += 1;
     }
   }

@@ -1437,10 +1437,7 @@ function sysreg_name_diags(name: string, c: ast.ExprCall): util.Diag[] {
   if (c.args.len() == 0 || !sysreg.intrinsic(name)) {
     return [];
   }
-  let access = sysreg.READ;
-  if (name == "__sysreg_write") {
-    access = sysreg.WRITE;
-  }
+  let access = if (name == "__sysreg_write") { sysreg.Write } else { sysreg.Read };
   if let ast.ExprString(lit) = c.args[0] {
     if (sysreg.known(lit.value, access)) {
       return [];
@@ -15006,6 +15003,15 @@ function stdlib_only_wrapper(name: string): string {
   }
   if (name == "sysctl") {
     return "system.kernel_variable from \"std/system\"";
+  }
+  if (name == "getcwd") {
+    return "workdir.current from \"std/workdir\"";
+  }
+  if (name == "chdir") {
+    return "workdir.change from \"std/workdir\"";
+  }
+  if (name == "chroot") {
+    return "workdir.change_root from \"std/workdir\"";
   }
   return "";
 }
