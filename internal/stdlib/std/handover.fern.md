@@ -148,7 +148,7 @@ pub function pop(ring: usize): Option[i64] {
 
 // Tells the producer that the consumer will wait. The result is false when
 // a word arrived in the meantime: then the consumer does not wait.
-pub function park(ring: usize): boolean {
+pub function park(ring: usize): bool {
   unsafe {
     let was = __atomic_cas(ring + PARKED_AT as usize, 0i64, 1i64);
     if (__load_i64(ring + READ_AT as usize) == __atomic_load_acquire(ring + WRITE_AT as usize)) {
@@ -166,7 +166,7 @@ pub function park(ring: usize): boolean {
 <<producer>>=
 // Puts `word` in `ring`. The result is false when the ring is full.
 @norc
-pub function push(ring: usize, word: i64): boolean {
+pub function push(ring: usize, word: i64): bool {
   unsafe {
     let write = __load_i64(ring + WRITE_AT as usize);
     let mask = __load_i64(ring + MASK_AT as usize);
@@ -182,7 +182,7 @@ pub function push(ring: usize, word: i64): boolean {
 // True one time after each `park` that returned true: the consumer waits,
 // and the producer must wake it.
 @norc
-pub function wanted(ring: usize): boolean {
+pub function wanted(ring: usize): bool {
   unsafe {
     return __atomic_cas(ring + PARKED_AT as usize, 1i64, 0i64) == 1i64;
   }
@@ -201,7 +201,7 @@ pub function signal(ring: usize): void {
 
 // `push`, then `signal` when the word is in the ring.
 @norc
-pub function send(ring: usize, word: i64): boolean {
+pub function send(ring: usize, word: i64): bool {
   if (!push(ring, word)) {
     return false;
   }

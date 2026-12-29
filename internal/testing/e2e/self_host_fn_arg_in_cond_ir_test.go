@@ -14,10 +14,10 @@ var fnArgInCondCases = []struct {
 	main string
 	want int
 }{
-	{"if-cond", `function apply(f: (i32) => boolean, x: i32): boolean { return f(x); }
-function main(): i32 { if (apply((x: i32): boolean => { return x < 10; }, 3)) { return 5; } return 0; }`, 5},
-	{"while-cond", `function apply(f: (i32) => boolean, x: i32): boolean { return f(x); }
-function main(): i32 { let i = 0; while (apply((x: i32): boolean => { return x < 3; }, i)) { i = i + 1; } return i; }`, 3},
+	{"if-cond", `function apply(f: (i32) => bool, x: i32): bool { return f(x); }
+function main(): i32 { if (apply((x: i32): bool => { return x < 10; }, 3)) { return 5; } return 0; }`, 5},
+	{"while-cond", `function apply(f: (i32) => bool, x: i32): bool { return f(x); }
+function main(): i32 { let i = 0; while (apply((x: i32): bool => { return x < 3; }, i)) { i = i + 1; } return i; }`, 3},
 	{"for-iter", `function pick(f: (i32) => i32): i32[] { let out: i32[] = []; let i = 0; while (i < 3) { out = out.append(f(i)); i = i + 1; } return out; }
 function main(): i32 { let s = 0; for x in pick((n: i32): i32 => { return n * 2; }) { s = s + x; } return s; }`, 6},
 }

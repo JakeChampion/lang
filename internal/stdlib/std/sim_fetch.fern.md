@@ -37,7 +37,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<9 pub function taped(req: fetch.Request, resp: HttpResponse): string>>
 
-<<10 function __wire_only(name: string): boolean>>
+<<10 function __wire_only(name: string): bool>>
 
 <<11 pub function send_taped[T: fetch.Transport](tr: T, tape: Cell[string], req: fetch.Request, policy: fetch.Po...>>
 
@@ -82,7 +82,7 @@ import "std/tls/identity";
 ```fern
 <<2 pub struct Answer>>=
 // `delay` passes before the first byte; `every` passes between chunks of `chunk` bytes.
-pub struct Answer { bytes: u8[], delay: time.Duration, every: time.Duration, chunk: i32, close: boolean }
+pub struct Answer { bytes: u8[], delay: time.Duration, every: time.Duration, chunk: i32, close: bool }
 ```
 
 ### `3 pub function reply(status: i32, body: string): Answer`
@@ -187,9 +187,9 @@ pub struct Endpoint { addr: string, port: i32, id: identity.Identity, handler: (
 // Peer is one datagram socket the client opened: the HTTP/3 server it
 // reaches when an endpoint listens there, and the datagrams on their way
 // back with the time each arrives.
-pub struct Peer { id: i32, endpoint: i32, server: Option[h3q.Parked], inbox: u8[][], due: i64[], open: boolean }
+pub struct Peer { id: i32, endpoint: i32, server: Option[h3q.Parked], inbox: u8[][], due: i64[], open: bool }
 
-pub struct Net { drv: sim.Sim, names: Name[], listeners: Listener[], routes: Route[], servers: Server[], flakes: Flake[], conns: Cell[string], hits: Cell[string], sent: Cell[string], made: Cell[string], next: Cell[i32], pool: fetch.Idle, endpoints: Endpoint[], peers: Cell[Peer[]], delay: time.Duration, loss: i32, carried: Cell[i32], h3_served: Cell[i32], h3_accepted: Cell[i32], h3_early: Cell[i32], too_early: boolean }
+pub struct Net { drv: sim.Sim, names: Name[], listeners: Listener[], routes: Route[], servers: Server[], flakes: Flake[], conns: Cell[string], hits: Cell[string], sent: Cell[string], made: Cell[string], next: Cell[i32], pool: fetch.Idle, endpoints: Endpoint[], peers: Cell[Peer[]], delay: time.Duration, loss: i32, carried: Cell[i32], h3_served: Cell[i32], h3_accepted: Cell[i32], h3_early: Cell[i32], too_early: bool }
 ```
 
 ### `7 pub function new(drv: sim.Sim): Net`
@@ -327,7 +327,7 @@ impl fetch.Transport for Net {
     }
     return out;
   }
-  function (self: Net) lookup(host: string, checked: boolean): Result[fetch.Lookup, dns.DnsError] {
+  function (self: Net) lookup(host: string, checked: bool): Result[fetch.Lookup, dns.DnsError] {
     let found = __addrs_of(self, host);
     if (found.len() == 0) {
       return Err(dns.NoSuchName);
@@ -515,7 +515,7 @@ impl fetch.Transport for Net {
   }
 }
 
-function __sim_advance(n: Net, to: i64): boolean {
+function __sim_advance(n: Net, to: i64): bool {
   if (to <= n.drv.clock_ns.get()) {
     return true;
   }
@@ -540,7 +540,7 @@ function __peer_set(n: Net, k: i32, p: Peer): void {
 }
 
 // __lost counts a datagram and says whether the loss schedule drops it.
-function __lost(n: Net): boolean {
+function __lost(n: Net): bool {
   let count = n.carried.get() + 1;
   n.carried.set(count);
   return n.loss > 0 && count % n.loss == 0;
@@ -665,7 +665,7 @@ function __h3_timer(p: Peer): i64 {
 
 // __h3_timer_first says whether the server's timer comes before `deadline`
 // and before the datagram at `next` in the inbox, if there is one.
-function __h3_timer_first(p: Peer, next: i32, deadline: i64): boolean {
+function __h3_timer_first(p: Peer, next: i32, deadline: i64): bool {
   let timer = __h3_timer(p);
   return timer >= 0 && timer <= deadline && (next < 0 || timer < p.due[next]);
 }
@@ -728,11 +728,11 @@ pub function taped(req: fetch.Request, resp: HttpResponse): string {
 }
 ```
 
-### `10 function __wire_only(name: string): boolean`
+### `10 function __wire_only(name: string): bool`
 
 ```fern
-<<10 function __wire_only(name: string): boolean>>=
-function __wire_only(name: string): boolean {
+<<10 function __wire_only(name: string): bool>>=
+function __wire_only(name: string): bool {
   return name == "content-length" || name == "content-encoding" || name == "transfer-encoding" || name == "connection";
 }
 ```
@@ -941,7 +941,7 @@ function __replay_addr(n: Net, host: string): string {
   return "93.184.216.255";
 }
 
-function __addr_named(n: Net, addr: string): boolean {
+function __addr_named(n: Net, addr: string): bool {
   for name in n.names {
     for a in name.addrs {
       if (a == addr) {
@@ -952,7 +952,7 @@ function __addr_named(n: Net, addr: string): boolean {
   return false;
 }
 
-function __busy(n: Net, row: string[]): boolean {
+function __busy(n: Net, row: string[]): bool {
   let route = __field(row, 3);
   if (route == -1) {
     return false;

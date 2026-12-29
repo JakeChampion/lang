@@ -34,11 +34,11 @@ pub struct State { harmonic: f32, tilt: f32 }
 pub struct Request {
   rate: i32,
   subframes: i32,
-  voiced: boolean,
+  voiced: bool,
   snr_db_q7: i32,
   activity_q8: i32,
   quality_q15: i32[],
-  constant_rate: boolean,
+  constant_rate: bool,
   correlation: f32,
   prediction_gain: f32,
   lags: i32[],
@@ -48,7 +48,7 @@ pub struct Request {
 // each subframe.
 pub struct Shape {
   state: State,
-  high_offset: boolean,
+  high_offset: bool,
   input_quality: f32,
   coding_quality: f32,
   gains: f32[],
@@ -147,7 +147,7 @@ function log2(x: f64): f32 {
 
 // If the energy of the residual changes little in the frame. Such a frame
 // uses the high quantization offset.
-function steady(residual: [f32], at: i32, rate: i32, subframes: i32): boolean {
+function steady(residual: [f32], at: i32, rate: i32, subframes: i32): bool {
   let count = 2 * rate;
   let segments = 5 * subframes / 2;
   let variation = 0.0f32;

@@ -319,7 +319,7 @@ function test_curves(): test.TestOutcome {
   ]);
 }
 
-function near(m: vector.Matrix, want: f64[]): boolean {
+function near(m: vector.Matrix, want: f64[]): bool {
   let got = [m.a, m.b, m.c, m.d, m.e, m.f];
   for i in 0..6 {
     if ((got[i] - want[i]).abs() > 0.000000001) {

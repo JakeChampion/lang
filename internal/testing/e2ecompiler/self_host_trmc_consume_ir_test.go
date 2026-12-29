@@ -24,7 +24,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let warm: List = inc_all(build(10));
     if (sum(warm) != 20) { return 97; }
@@ -44,7 +44,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(i, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let ys: List = inc_all(build(50));
     if (sum(ys) != 1275) { return 96; }
@@ -59,7 +59,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let keep: List = build(30);
     let ys: List = inc_all(keep);
@@ -77,7 +77,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let keep: List = build(20);
     let a: List = inc_all(keep);
@@ -95,7 +95,7 @@ function tag_all(xs: SList): SList {
         SNil => { return SNil; },
     }
 }
-function len_all(l: SList): i32 { let acc: i32 = 0; let cur: SList = l; let go: boolean = true; while (go) { match (cur) { SCons(h, t) => { acc = acc + h.len(); cur = t; }, SNil => { go = false; } } } return acc; }
+function len_all(l: SList): i32 { let acc: i32 = 0; let cur: SList = l; let go: bool = true; while (go) { match (cur) { SCons(h, t) => { acc = acc + h.len(); cur = t; }, SNil => { go = false; } } } return acc; }
 function main(): i32 {
     let xs: SList = SCons("ab", SCons("cde", SNil));
     let ys: SList = tag_all(xs);
@@ -113,7 +113,7 @@ function inc_all(xs: List): List {
 }
 function apply(f: (List) => List, l: List): List { return f(l); }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let keep: List = build(20);
     let ys: List = apply(inc_all, keep);
@@ -130,7 +130,7 @@ function inc_all(xs: List): List {
     }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     let ys: List = inc_all(build(300000));
     if (sum(ys) != 600000) { return 96; }

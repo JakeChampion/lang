@@ -147,7 +147,7 @@ function (own s: Shown) with_outline(p: Program, g: i32): Shown {
 
 struct Face { program: Program, k: i32 }
 
-function (own s: Shown) with_code(c: Face, g: i32, twice: boolean): Shown {
+function (own s: Shown) with_code(c: Face, g: i32, twice: bool): Shown {
   if (g >= 0) {
     s = %s;
   }

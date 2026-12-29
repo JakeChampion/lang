@@ -481,7 +481,7 @@ function test_percentiles(): test.TestOutcome {
   ]);
 }
 
-function framed(raw: string, method: string, eof: boolean): string {
+function framed(raw: string, method: string, eof: bool): string {
   match (report.frame(raw.bytes(), method, eof)) {
     report.Done(r) => {
       return f"done {r.status} {r.len} {r.keep_alive}";

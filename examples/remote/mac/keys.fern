@@ -73,7 +73,7 @@ pub function flags(modifiers: u8): u64 {
 
 // The position in points on a display of the size `format` for the
 // position `at` of the protocol, which goes from 0 to 65535.
-pub function point(format: frame.Format, at: u16, across: boolean): f64 {
+pub function point(format: frame.Format, at: u16, across: bool): f64 {
   let size = if (across) { format.width } else { format.height };
   return at as f64 * ((size - 1) as f64) / 65535.0;
 }

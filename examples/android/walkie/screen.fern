@@ -40,7 +40,7 @@ pub function talk_button(w: i32, h: i32): look.Rect {
 }
 
 // True when (x, y) is on the disc inside the square `r`.
-pub function in_circle(r: look.Rect, x: f32, y: f32): boolean {
+pub function in_circle(r: look.Rect, x: f32, y: f32): bool {
   let dx = x - (r.x + r.w / 2) as f32;
   let dy = y - (r.y + r.h / 2) as f32;
   let rad = (r.w / 2) as f32;

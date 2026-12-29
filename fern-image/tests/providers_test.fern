@@ -5,7 +5,7 @@ import "../packages/resize/resize";
 import "./fixtures/provider" as fixtures;
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -13,7 +13,7 @@ function graph(format: pixels.Format, access: pipeline.SourceAccess, mode: i32, 
   return pipeline.from_provider(4, 4, format, fixtures.spec(4, 4, format, access, mode, [0 as u8], counts), pipeline.default_limits());
 }
 
-function collect(input: pipeline.Graph, count: i32, limits: pipeline.Limits, cache: i32, fused: boolean): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
+function collect(input: pipeline.Graph, count: i32, limits: pipeline.Limits, cache: i32, fused: bool): Result[pipeline.RowFold[pixels.Image[]], pipeline.RowFailure[string]] {
   let seed: pixels.Image[] = [];
   let consume = (rows: pixels.Image[], row: pixels.Image): Result[pixels.Image[], string] => Ok(rows.append(row));
   if (fused) {
@@ -44,7 +44,7 @@ function fresh_sessions(): test.TestOutcome {
     && counts.opens.get() == 3 && counts.reads.get() == 4 && counts.backwards.get() == 0);
 }
 
-function golden(format: pixels.Format, fused: boolean): boolean {
+function golden(format: pixels.Format, fused: bool): bool {
   let counts = fixtures.counters();
   let limits = pipeline.default_limits();
   let Ok(input) = graph(format, pipeline.ForwardRows, 0, counts) else {
@@ -79,7 +79,7 @@ function coordinates(): test.TestOutcome {
   return test.assert_true(golden(pixels.RGB8, false) && golden(pixels.RGBA8, false) && golden(pixels.RGB8, true) && golden(pixels.RGBA8, true));
 }
 
-function mixed_format(format: pixels.Format, fused: boolean): boolean {
+function mixed_format(format: pixels.Format, fused: bool): bool {
   let counts = fixtures.counters();
   let limits = pipeline.default_limits();
   let Ok(input) = graph(format, pipeline.ForwardRows, 0, counts) else {
@@ -250,7 +250,7 @@ function cancellation(): test.TestOutcome {
     return test.fail("cache");
   };
   let polls = cell_new(0);
-  let control_cancel = (): boolean => {
+  let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -259,7 +259,7 @@ function cancellation(): test.TestOutcome {
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };
@@ -335,7 +335,7 @@ function unused(): test.TestOutcome {
     && dependency && min_cache && setup && counts.opens.get() == 0 && counts.reads.get() == 0);
 }
 
-function schedule_case(mask: i32, format: pixels.Format, fused: boolean): boolean {
+function schedule_case(mask: i32, format: pixels.Format, fused: bool): bool {
   let counts = fixtures.counters();
   let limits = pipeline.default_limits();
   let Ok(input) = graph(format, pipeline.ForwardRows, 0, counts) else {

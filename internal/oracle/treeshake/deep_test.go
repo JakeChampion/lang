@@ -48,8 +48,8 @@ function main(): i32 { return a() + b(); }`
 }
 
 func TestShakeMutualRecursionReachable(t *testing.T) {
-	src := `function isEven(n: i32): boolean { if (n == 0) { return true; } return isOdd(n - 1); }
-function isOdd(n: i32): boolean { if (n == 0) { return false; } return isEven(n - 1); }
+	src := `function isEven(n: i32): bool { if (n == 0) { return true; } return isOdd(n - 1); }
+function isOdd(n: i32): bool { if (n == 0) { return false; } return isEven(n - 1); }
 function main(): i32 { if (isEven(4)) { return 1; } return 0; }`
 	names := runShake(t, src)
 	for _, want := range []string{"isEven", "isOdd", "main"} {

@@ -4,14 +4,14 @@ import "./typeref";
 import "./util";
 
 // Values stay separate from the source AST so diagnostics retain literal positions.
-pub enum Scalar { IntValue(i64), FloatValue(f64), BoolValue(boolean), StringValue(string), Aggregate }
+pub enum Scalar { IntValue(i64), FloatValue(f64), BoolValue(bool), StringValue(string), Aggregate }
 
 // A definite error is reported at once. Any other error waits for the type
 // check, because an ill-typed initializer is a type error.
 // size is the number of scalars in the value: 1 for a scalar, and the sum of
 // the elements for an aggregate. code is the code of a definite error that is
 // not E093.
-pub struct Value { data: Scalar, error: string, definite: boolean, size: i32, code: string }
+pub struct Value { data: Scalar, error: string, definite: bool, size: i32, code: string }
 
 function empty(): Value {
   return Value { data: Aggregate, error: "", definite: false, size: 1, code: "" };
@@ -48,7 +48,7 @@ pub function held(v: Value): Value {
   return v;
 }
 
-pub function reads_deferred(v: Value): boolean {
+pub function reads_deferred(v: Value): bool {
   return v.error == DEFERRED;
 }
 
@@ -77,11 +77,11 @@ function floating(v: f64): Value {
   return Value { ...empty(), data: FloatValue(v) };
 }
 
-function logical(v: boolean): Value {
+function logical(v: bool): Value {
   return Value { ...empty(), data: BoolValue(v) };
 }
 
-function unsigned(ty: string): boolean {
+function unsigned(ty: string): bool {
   return ty == "u8" || ty == "u32" || ty == "u64";
 }
 
@@ -104,7 +104,7 @@ function width_bits(ty: string): i64 {
 }
 
 // True when the type holds v. A value of 64 bits is its bit pattern.
-function holds(v: i64, ty: string): boolean {
+function holds(v: i64, ty: string): bool {
   if (ty == "u8") {
     return v >= 0 && v <= 255;
   }
@@ -128,7 +128,7 @@ function shown(v: i64, ty: string): string {
 // True when the exact sum, difference, product, quotient or left shift of two
 // values of the type is outside the type. The operands of a narrow type are
 // in the type, so their result does not wrap in 64 bits.
-function step_leaves(op: string, a: i64, b: i64, ty: string): boolean {
+function step_leaves(op: string, a: i64, b: i64, ty: string): bool {
   if (ty == "u64") {
     return u64_step_leaves(op, a, b);
   }
@@ -148,7 +148,7 @@ function step_leaves(op: string, a: i64, b: i64, ty: string): boolean {
   };
 }
 
-function u64_step_leaves(op: string, a: i64, b: i64): boolean {
+function u64_step_leaves(op: string, a: i64, b: i64): bool {
   return match (op) {
     "+" => (a + b) as u64 < a as u64,
     "-" => a as u64 < b as u64,
@@ -158,7 +158,7 @@ function u64_step_leaves(op: string, a: i64, b: i64): boolean {
   };
 }
 
-function i64_step_leaves(op: string, a: i64, b: i64): boolean {
+function i64_step_leaves(op: string, a: i64, b: i64): bool {
   return match (op) {
     "+" => i64_add_leaves(a, b),
     "-" => i64_sub_leaves(a, b),
@@ -169,15 +169,15 @@ function i64_step_leaves(op: string, a: i64, b: i64): boolean {
   };
 }
 
-function i64_add_leaves(a: i64, b: i64): boolean {
+function i64_add_leaves(a: i64, b: i64): bool {
   return b > 0 && a > I64_MAX - b || b < 0 && a < I64_MIN - b;
 }
 
-function i64_sub_leaves(a: i64, b: i64): boolean {
+function i64_sub_leaves(a: i64, b: i64): bool {
   return b < 0 && a > I64_MAX + b || b > 0 && a < I64_MIN + b;
 }
 
-function i64_mul_leaves(a: i64, b: i64): boolean {
+function i64_mul_leaves(a: i64, b: i64): bool {
   if (a == 0 || b == 0) {
     return false;
   }
@@ -186,7 +186,7 @@ function i64_mul_leaves(a: i64, b: i64): boolean {
 
 // The E047 of a step that leaves the declared type, or None. An operand
 // outside the type is a literal that the literal range rule reports.
-function shift_out_of_range(op: string, b: i64, bits: i64): boolean {
+function shift_out_of_range(op: string, b: i64, bits: i64): bool {
   return (op == "<<" || op == ">>") && (b < 0 || b >= bits);
 }
 
@@ -327,7 +327,7 @@ function float_compare(op: string, a: f64, b: f64): Value {
   };
 }
 
-function bool_binary(op: string, a: boolean, b: boolean): Value {
+function bool_binary(op: string, a: bool, b: bool): Value {
   return match (op) {
     "&&" => logical(a && b),
     "||" => logical(a || b),
@@ -454,7 +454,7 @@ function unary(op: string, v: Value, ty: string): Value {
   return fail("unary operator \"" + op + "\" is not allowed in constant expressions");
 }
 
-function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], values: Value[], tuple: boolean): Value {
+function elements(elems: ast.Expr[], ty: typeref.TypeRef, names: string[], values: Value[], tuple: bool): Value {
   let out = empty();
   let total = 0;
   let each = typeref.parse_type_ref("");
@@ -528,7 +528,7 @@ pub function evaluate(e: ast.Expr, ty: typeref.TypeRef, names: string[], values:
   }
 }
 
-function is_number(e: ast.Expr): boolean {
+function is_number(e: ast.Expr): bool {
   if let ast.ExprNumber(_) = e {
     return true;
   }
@@ -564,7 +564,7 @@ pub function settle_folded(v: Value, ty: string): Value {
   return settle(v, ty);
 }
 
-function integer_type(ty: string): boolean {
+function integer_type(ty: string): bool {
   return ty == "i32" || ty == "i64" || ty == "u8" || ty == "u32" || ty == "u64" || ty == "usize";
 }
 

@@ -107,7 +107,7 @@ var commentAttachmentCorpus = []struct {
 }{
 	{"comment-only-blocks", `struct P { x: i32 }
 
-function f(a: boolean, b: boolean, o: Option[i32]): i32 {
+function f(a: bool, b: bool, o: Option[i32]): i32 {
   let n: i32 = 0;
   if (a) {} else if (b) {
     // Only b.
@@ -302,12 +302,12 @@ function main(): i32 { return 0; }
     Unclosed(i32),          // opener never closed
 }
 
-struct Report { ok: boolean }
+struct Report { ok: bool }
 
 function main(): i32 { return 0; }
 `},
 	{"struct-field-trailing-then-func", `struct Report {
-    ok: boolean,      // did it pass
+    ok: bool,      // did it pass
     n: i32,           // how many
 }
 

@@ -324,7 +324,7 @@ function test_writing_id3(): test.TestOutcome {
     return test.fail("no tag is written to an MP3 file with no tag");
   };
   let none = [tags.retagged(bytes_of("RIFF....WAVE"), fresh).is_none(), tags.retagged(id3(2u8, 0u8, []), fresh).is_none(), tags.retagged(id3(3u8, 128u8, []), fresh).is_none(), tags.retagged(bytes_of("not sound"), fresh).is_none()];
-  let got = [written(tags.read(out)), shown(tags.picture(out)), out[3].to_string(), tail(out, out.len() - 5), written(tags.read(bare)), bare[3].to_string(), tail(bare, bare.len() - 5), none.map((b: boolean): string => b.to_string()).join(",")];
+  let got = [written(tags.read(out)), shown(tags.picture(out)), out[3].to_string(), tail(out, out.len() - 5), written(tags.read(bare)), bare[3].to_string(), tail(bare, bare.len() - 5), none.map((b: bool): string => b.to_string()).join(",")];
   return test.assert_eq(got.join(" / "), "Café ☕|Fern|First Light||3|2026|Folk|Words|-300 / " + shown(image()) + " / 3 / 255,251,144,0,7 / New||||0|0|||0 / 4 / 255,251,144,0,7 / true,true,true,true");
 }
 
@@ -516,7 +516,7 @@ function mutation_fixtures(): u8[][] {
 // A field that a reader gives must come from the bytes of the input. A
 // Latin-1 byte or a UTF-16 unit becomes at most 3 bytes, and a genre number
 // becomes a name of at most 22 bytes.
-function bounded(t: tags.Tags, n: i32): boolean {
+function bounded(t: tags.Tags, n: i32): bool {
   let limit = 3 * n + 32;
   for text in [t.title, t.artist, t.album, t.album_artist, t.genre, t.lyrics] {
     if (text.len() > limit) {
@@ -613,7 +613,7 @@ function ogg_packets(file: [u8]): Result[u8[][], string] {
   return Ok(out);
 }
 
-function same_bytes(a: [u8], b: [u8]): boolean {
+function same_bytes(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -626,7 +626,7 @@ function same_bytes(a: [u8], b: [u8]): boolean {
 }
 
 // Each packet of `after` is that of `before`, but for the comment packet.
-function same_but_comments(before: u8[][], after: u8[][]): boolean {
+function same_but_comments(before: u8[][], after: u8[][]): bool {
   if (before.len() != after.len()) {
     return false;
   }

@@ -153,7 +153,7 @@ function counted_down(test: string): ssa.SFunc {
 // The low byte of the first parameter is the result. The function calls
 // `callee` with the first parameter plus one, wrapped to 32 bits. With
 // `wide`, the function also returns the first parameter.
-function stepped(callee: string, wide: boolean): ssa.SFunc {
+function stepped(callee: string, wide: bool): ssa.SFunc {
   let insts: ssa.SInst[] = [
     inst(ssa.PARAM, 0, [], ""), ssa.SInst { ...inst(ssa.PARAM, 1, [], ""), imm: 1 }, konst(2, 255), inst(ssa.BINARY, 3, [0, 2], "and"),
     konst(4, 1), inst(ssa.BINARY, 5, [0, 4], "add"), inst(ssa.UNARY, 6, [5], "int_cast:i32"),
@@ -213,7 +213,7 @@ function const_of(f: ssa.SFunc, v: i32): string {
   return "";
 }
 
-function has(f: ssa.SFunc, v: i32): boolean {
+function has(f: ssa.SFunc, v: i32): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.result == v) {
@@ -224,7 +224,7 @@ function has(f: ssa.SFunc, v: i32): boolean {
   return false;
 }
 
-function check(ok: boolean, what: string, failures: i32): i32 {
+function check(ok: bool, what: string, failures: i32): i32 {
   if (ok) {
     return failures;
   }

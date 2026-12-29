@@ -1,7 +1,7 @@
 import "../packages/codecs/jpeg/mcu_order" as order;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -87,7 +87,7 @@ function geometry(): test.TestOutcome {
 
 function malformed(): test.TestOutcome {
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -123,7 +123,7 @@ function cancellation(): test.TestOutcome {
   for stop in 1..15 {
     let polls = cell_new(0);
     let consumed = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() == stop;
     };

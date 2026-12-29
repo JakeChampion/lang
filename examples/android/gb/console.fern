@@ -66,7 +66,7 @@ pub function release(c: Console): void {
 }
 
 // The machine has the buttons L and R.
-pub function shoulders(c: Console): boolean {
+pub function shoulders(c: Console): bool {
   return match (c) {
     Classic(m) => false,
     Advance(m) => true,
@@ -157,7 +157,7 @@ pub function sound(c: Console): i32[] {
 
 // The program changed the memory of the cartridge after the last call of
 // `saved`.
-pub function unsaved(c: Console): boolean {
+pub function unsaved(c: Console): bool {
   return match (c) {
     Classic(m) => gb.unsaved(m),
     Advance(m) => gba.unsaved(m),
@@ -173,7 +173,7 @@ pub function saved(c: Console): u8[] {
 }
 
 // Puts the bytes of a file in the memory of the cartridge.
-pub function restore(c: Console, bytes: [u8]): boolean {
+pub function restore(c: Console, bytes: [u8]): bool {
   return match (c) {
     Classic(m) => gb.restore(m, bytes),
     Advance(m) => gba.restore(m, bytes),
@@ -198,7 +198,7 @@ pub function snapshot(c: Console): u8[] {
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of this machine with this ROM.
-pub function resume(c: Console, bytes: [u8]): boolean {
+pub function resume(c: Console, bytes: [u8]): bool {
   return match (c) {
     Classic(m) => gb.resume(m, bytes),
     Advance(m) => gba.resume(m, bytes),

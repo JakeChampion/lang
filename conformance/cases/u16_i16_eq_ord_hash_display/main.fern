@@ -4,7 +4,7 @@ import "core/map";
 @derive(cmp.Eq, cmp.Ord, cmp.Hash, cmp.Display, cmp.Debug, cmp.Default)
 struct Sample { ticks: u16, drift: i16 }
 
-function same[T: cmp.Eq](a: T, b: T): boolean {
+function same[T: cmp.Eq](a: T, b: T): bool {
   return a.eq(b);
 }
 
@@ -12,7 +12,7 @@ function shown[T: cmp.Display](a: T): string {
   return a.to_string();
 }
 
-function yes(b: boolean): string {
+function yes(b: bool): string {
   return if (b) { "yes" } else { "no" };
 }
 

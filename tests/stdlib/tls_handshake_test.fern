@@ -188,7 +188,7 @@ function signing(events: handshake.Event[]): handshake.Signing {
   return handshake.Signing { scheme: 0, signed: [] };
 }
 
-function trace_verifies(signed: u8[], signature: u8[]): boolean {
+function trace_verifies(signed: u8[], signature: u8[]): bool {
   match (rsa.public_key(__codec_bytes(hex.decode("b4bb498f8279303d980836399b36c6988c0c68de55e1bdb826d3901a2461eafd2de49a91d015abbc9a95137ace6c1af19eaa6af98c7ced43120998e187a80ee0ccb0524b1b018c3e0b63264d449a6d38e22a5fda430846748030530ef0461c8ca9d9efbfae8ea6d1d03e2bd193eff0ab9a8002c47428a6d35a8d88d79f7f1e3f")), __codec_bytes(hex.decode("010001")))) {
     Ok(k) => {
       return k.verify_pss(sha2.Sha256, signed, signature);
@@ -492,7 +492,7 @@ function refused_in_encrypted_extensions(extra: message.Extension): string {
 
 // The Verification of a handshake between cc and sc. With forget, the client
 // keeps no record that its ClientHello asked for a status.
-function verified_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig, forget: boolean): Result[handshake.Verification, handshake.HandshakeError] {
+function verified_between(cc: handshake.ClientConfig, sc: handshake.ServerConfig, forget: bool): Result[handshake.Verification, handshake.HandshakeError] {
   let start = handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)))?;
   let server = handshake.server_new(sc, pattern(2, handshake.server_entropy(sc)))?;
   let s1 = server.read(start.output)?;
@@ -632,7 +632,7 @@ function test_extensions_that_encrypted_extensions_cannot_hold(): test.TestOutco
 
 // The first record of `flight` in two records, with a change_cipher_spec
 // record between them when `between` is true.
-function split_first_record(flight: u8[], between: boolean): u8[] {
+function split_first_record(flight: u8[], between: bool): u8[] {
   let n = flight[3] as i32 << 8 | flight[4] as i32;
   let half = n / 2;
   let out: u8[] = [flight[0], flight[1], flight[2], (half >> 8) as u8, (half & 255) as u8];
@@ -649,7 +649,7 @@ function split_first_record(flight: u8[], between: boolean): u8[] {
   return out;
 }
 
-function reads_split_hello(between: boolean): string {
+function reads_split_hello(between: bool): string {
   let cc = handshake.client_config("example.com");
   let sc = handshake.server_config([ed_public()], [0x0807]);
   match (handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)))) {
@@ -1237,7 +1237,7 @@ function client_verification(events: handshake.Event[]): Option[handshake.Verifi
 
 struct Shown { pair: Pair, report: string }
 
-function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, accept: boolean): Result[Shown, handshake.HandshakeError] {
+function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, accept: bool): Result[Shown, handshake.HandshakeError] {
   let start = handshake.client_start(cc, pattern(1, handshake.client_entropy(cc)))?;
   let s1 = handshake.server_new(sc, pattern(2, handshake.server_entropy(sc)))?.read(start.output)?;
   let s2 = s1.server.signature(signed(signing(s1.events).signed))?;
@@ -1277,7 +1277,7 @@ function client_auth(cc: handshake.ClientConfig, sc: handshake.ServerConfig, acc
   return Ok(Shown { pair: Pair { client: c2.client, server: s4.server }, report: shown });
 }
 
-function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerConfig, accept: boolean): string {
+function client_auth_outcome(cc: handshake.ClientConfig, sc: handshake.ServerConfig, accept: bool): string {
   match (client_auth(cc, sc, accept)) {
     Ok(t) => {
       return t.report + " " + exchange(t.pair);
@@ -1344,7 +1344,7 @@ function crypto_at(events: handshake.Event[], level: i32): u8[] {
   return out;
 }
 
-function secret_at(events: handshake.Event[], level: i32, write: boolean): u8[] {
+function secret_at(events: handshake.Event[], level: i32, write: bool): u8[] {
   for e in events {
     match (e) {
       handshake.Secret(t) => {
@@ -1669,7 +1669,7 @@ function signed_with(key_seed: [u8], msg: [u8]): Result[u8[], ed25519.Ed25519Err
   return Ok(k.sign(msg));
 }
 
-function verified_by(public: [u8], msg: [u8], sig: [u8]): boolean {
+function verified_by(public: [u8], msg: [u8], sig: [u8]): bool {
   match (ed25519.public_key(public)) {
     Ok(k) => {
       return k.verify(msg, sig);

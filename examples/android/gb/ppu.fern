@@ -44,7 +44,7 @@ function colored(g: mem.Gb, palette: i32, index: i32): i32 {
 // The colour from 0 to 3 of the pixel at `x` and `y` of the tile `tile`
 // in the bank of the memory of the display at the offset `bank`. `low`
 // tells that the tiles from 0 to 127 are at 8000.
-function tile_pixel(g: mem.Gb, tile: i32, low: boolean, bank: i32, x: i32, y: i32): i32 {
+function tile_pixel(g: mem.Gb, tile: i32, low: bool, bank: i32, x: i32, y: i32): i32 {
   let at = mem.VRAM + bank + tile * 16 + y * 2;
   if (!low && tile < 128) {
     at += 0x1000;
@@ -57,7 +57,7 @@ function tile_pixel(g: mem.Gb, tile: i32, low: boolean, bank: i32, x: i32, y: i3
 // the colour model, the bits from 8 have the attributes of the tile, which
 // the bank 1 holds: its palette, its bank, its two turns, and the bit that
 // puts it above the objects.
-function map_pixel(g: mem.Gb, map: i32, low: boolean, x: i32, y: i32): i32 {
+function map_pixel(g: mem.Gb, map: i32, low: bool, x: i32, y: i32): i32 {
   let cell = mem.VRAM + map + y / 8 * 32 + x / 8;
   let tile = mem.peek(g, cell);
   if (mem.get(g, mem.COLOR) == 0) {
@@ -70,7 +70,7 @@ function map_pixel(g: mem.Gb, map: i32, low: boolean, x: i32, y: i32): i32 {
 }
 
 // The pixel of the display for the value `cell` of `map_pixel`.
-function map_color(g: mem.Gb, color: boolean, cell: i32): i32 {
+function map_color(g: mem.Gb, color: bool, cell: i32): i32 {
   if (color) {
     return colored(g, cell >> 8 & 7, cell & 3);
   }

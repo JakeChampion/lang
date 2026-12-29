@@ -46,19 +46,19 @@ struct Track { source: container.Track, configuration: Configuration }
 
 pub opaque struct Index { tracks: Track[], movie: time.Clock, bytes: i64 }
 
-pub struct Info { id: u32, enabled: boolean, format: pcm.Format, channel_mask: u32, frame_length: i32, packets: i32 }
+pub struct Info { id: u32, enabled: bool, format: pcm.Format, channel_mask: u32, frame_length: i32, packets: i32 }
 
 pub struct Decoded { format: pcm.Format, channel_mask: u32, track_id: u32, frames: i64, samples: i32[] }
 
 // One track that a player decodes one packet at a time. Packet numbers
 // follow the time of the track, and edits do not apply.
-pub opaque struct Stream { id: u32, enabled: boolean, decoder: codec.Decoder, configuration: Configuration, packets: tables.Packet[] }
+pub opaque struct Stream { id: u32, enabled: bool, decoder: codec.Decoder, configuration: Configuration, packets: tables.Packet[] }
 
 pub function default_limits(): container.Limits {
   return container.default_limits();
 }
 
-function equal(first: Configuration, second: Configuration): boolean {
+function equal(first: Configuration, second: Configuration): bool {
   if (first.mask != second.mask || first.raw.len() != second.raw.len()) {
     return false;
   }

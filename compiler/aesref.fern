@@ -38,7 +38,7 @@ function sbox_table(): i32[] {
   return t;
 }
 
-function sub_rot_word(w: u8[], at: i32, sb: i32[], rot: boolean, rcon: i32): u8[] {
+function sub_rot_word(w: u8[], at: i32, sb: i32[], rot: bool, rcon: i32): u8[] {
   let out = __alloc_u8(4);
   for k in 0..4 {
     let src = k;
@@ -88,7 +88,7 @@ function word_at(w: u8[], at: i32): u8[] {
   return out;
 }
 
-function cipher_round(st: u8[], rk: u8[], at: i32, sb: i32[], last: boolean): u8[] {
+function cipher_round(st: u8[], rk: u8[], at: i32, sb: i32[], last: bool): u8[] {
   let out = __alloc_u8(16);
   for c in 0..4 {
     let a0 = sb[st[4 * c] as i32];
@@ -143,7 +143,7 @@ function inverse_mix_column(a0: i32, a1: i32, a2: i32, a3: i32): i32[] {
   ];
 }
 
-function inverse_round(st: u8[], rk: u8[], at: i32, inv: i32[], last: boolean): u8[] {
+function inverse_round(st: u8[], rk: u8[], at: i32, inv: i32[], last: bool): u8[] {
   let out = __alloc_u8(16);
   for c in 0..4 {
     let a0 = inv[st[4 * c] as i32] ^ rk[at + 4 * c] as i32;
@@ -280,7 +280,7 @@ pub function ghash(h: u8[], y: u8[], data: u8[]): u8[] {
   return acc;
 }
 
-pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: boolean): u8[] {
+pub function gcm(rk: u8[], h: u8[], nonce: u8[], aad: u8[], data: u8[], seal: bool): u8[] {
   if (rk.len() < 176 || h.len() < 16 || nonce.len() != 12) {
     return __alloc_u8(0);
   }

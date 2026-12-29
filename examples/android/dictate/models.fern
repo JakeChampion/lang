@@ -7,7 +7,7 @@ import "../look";
 // files, and `used` that the keyboard uses it. `about` has the licence, the
 // language and the version. `note` has the lines about a download or a
 // test.
-pub struct Card { name: string, megabytes: i64, about: string, there: boolean, used: boolean, note: string }
+pub struct Card { name: string, megabytes: i64, about: string, there: bool, used: bool, note: string }
 
 // What a tap on the page does, with the number of the model.
 pub enum Tap { Nothing, Back, Use(i32), Get(i32), Remove(i32), Test(i32) }

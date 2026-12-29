@@ -181,7 +181,7 @@ func TestSelfHostAndChainCompilesInLinearTime(t *testing.T) {
 	program := func(tests int) string {
 		var b strings.Builder
 		for j := range 2 {
-			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): boolean {\n  return a != -1", j)
+			fmt.Fprintf(&b, "@noinline\nfunction f%d(a: i32): bool {\n  return a != -1", j)
 			for i := range tests {
 				fmt.Fprintf(&b, " && a != %d", i)
 			}
@@ -617,7 +617,7 @@ func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
 func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 	for _, nest := range []struct{ name, open, close string }{
 		{"map", "[1].map((x: i32): i32 => ", ")[0]"},
-		{"filter chain", "[1].filter((x: i32): boolean => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
+		{"filter chain", "[1].filter((x: i32): bool => x > 0).map((x: i32): i32 => ", " + 1)[0]"},
 		{"local", "ap((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic result", "gr((x: i32): i32 => { let y = ", "; return y; })"},
 		{"generic method", "B { v: 1 }.app((x: i32): i32 => { let y = ", "; return y; })"},

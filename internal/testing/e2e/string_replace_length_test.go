@@ -37,7 +37,7 @@ func stringReplaceLengthValidSource() string {
   let input = s.repeat(2);
   return input.replace_n(old, replacement, limit);
 }
-@noinline function check(s: string, old: string, replacement: string, limit: i32, want: string): boolean {
+@noinline function check(s: string, old: string, replacement: string, limit: i32, want: string): bool {
   let result = replaced(s, old, replacement, limit);
   let churn = "heap churn".repeat(32);
   return churn.len() == 320 && result == want;

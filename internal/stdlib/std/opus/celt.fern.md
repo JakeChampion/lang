@@ -137,13 +137,13 @@ pub function (e: CeltError) to_string(): string {
 pub struct Decoder {
   channels: i32,
   downsample: i32,
-  disable_inv: boolean,
+  disable_inv: bool,
   rng: u32,
-  error: boolean,
+  error: bool,
   last_pitch_index: i32,
   loss_duration: i32,
-  skip_plc: boolean,
-  fold_overlap: boolean,
+  skip_plc: bool,
+  fold_overlap: bool,
   postfilter_period: i32,
   postfilter_period_old: i32,
   postfilter_gain: f32,
@@ -235,7 +235,7 @@ pub const TF_SELECT: i32[] = [
   0, -2, 0, -3, 3, 0, 1, -1,
 ];
 
-struct Header { silence: boolean, pitch: i32, gain: f32, tapset: i32, transient: boolean, intra: boolean, tell: i32 }
+struct Header { silence: bool, pitch: i32, gain: f32, tapset: i32, transient: bool, intra: bool, tell: i32 }
 
 struct Postfilter { pitch: i32, gain: f32, tapset: i32 }
 
@@ -257,7 +257,7 @@ function postfilter(own d: range.Decoder, total_bits: i32): (range.Decoder, Post
   return (d4, Postfilter { pitch: (16 << o) + low as i32 - 1, gain: 0.09375f32 * ((qg as i32 + 1) as f32), tapset: tapset });
 }
 
-function silence_of(own d: range.Decoder, total_bits: i32): (range.Decoder, boolean) {
+function silence_of(own d: range.Decoder, total_bits: i32): (range.Decoder, bool) {
   let tell = d.tell();
   if (tell >= total_bits) {
     return (d, true);
@@ -299,14 +299,14 @@ function header(own d: range.Decoder, total_bits: i32, start: i32, lm: i32): (ra
   return (d2, Header { silence: silence, pitch: pf.pitch, gain: pf.gain, tapset: pf.tapset, transient: transient, intra: intra, tell: tell });
 }
 
-function flag(b: boolean): i32 {
+function flag(b: bool): i32 {
   if (b) {
     return 1;
   }
   return 0;
 }
 
-function tf_decode(own d: range.Decoder, start: i32, end: i32, transient: boolean, lm: i32): (range.Decoder, i32[]) {
+function tf_decode(own d: range.Decoder, start: i32, end: i32, transient: bool, lm: i32): (range.Decoder, i32[]) {
   let budget = d.storage * 8;
   let tell = d.tell();
   let logp = 4;
@@ -372,7 +372,7 @@ pub function exp2(x: f32): f32 {
 
 // The spectrum of one channel from its band shapes in `x` and its energies
 // from `log_e[e_at]`.
-function denormalise_bands(x: [f32], log_e: [f32], e_at: i32, start0: i32, end0: i32, m: i32, downsample: i32, silence: boolean): f32[] {
+function denormalise_bands(x: [f32], log_e: [f32], e_at: i32, start0: i32, end0: i32, m: i32, downsample: i32, silence: bool): f32[] {
   let n = m * modes.SHORT_MDCT_SIZE;
   let start = start0;
   let end = end0;
@@ -616,7 +616,7 @@ const VERY_SMALL: f32 = 1.0000000031710769e-30f32;
 
 const SIG_SCALE: f32 = 0.000030517578125f32;
 
-struct Synthesis { start: i32, end: i32, channels: i32, transient: boolean, lm: i32, silence: boolean }
+struct Synthesis { start: i32, end: i32, channels: i32, transient: bool, lm: i32, silence: bool }
 
 function inverse(freq: [f32], own mem: f32[], at: i32, s: Synthesis): f32[] {
   let blocks = 1;
@@ -1010,7 +1010,7 @@ function lm_of(frame_size: i32): i32 {
 
 // The band energies after the frame, for the next frame and for the loss
 // concealment.
-function keep_energy(own st: Decoder, channels: i32, transient: boolean, m: i32, start: i32, end: i32): Decoder {
+function keep_energy(own st: Decoder, channels: i32, transient: bool, m: i32, start: i32, end: i32): Decoder {
   let nb = modes.BANDS;
   let old = st.old_band_e;
   if (channels == 1) {
@@ -1087,7 +1087,7 @@ function age(own mem: f32[], channels: i32, n: i32): f32[] {
 
 struct Shapes { d: range.Decoder, st: Decoder, h: Header, x: f32[], y: f32[] }
 
-function recovery_energy(st: Decoder, own old: f32[], f: Frame, lm: i32, intra: boolean): f32[] {
+function recovery_energy(st: Decoder, own old: f32[], f: Frame, lm: i32, intra: bool): f32[] {
   if (intra || st.loss_duration == 0) {
     return old;
   }

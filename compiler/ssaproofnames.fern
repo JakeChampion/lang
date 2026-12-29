@@ -2,7 +2,7 @@ import "std/string";
 
 pub struct Names { names: string[], order: i32[], duplicate: i32 }
 
-function before(a: string, b: string): boolean {
+function before(a: string, b: string): bool {
   let i = 0;
   while (i < a.len() && i < b.len()) {
     if (a[i] != b[i]) {

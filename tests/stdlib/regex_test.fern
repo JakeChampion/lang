@@ -457,7 +457,7 @@ function test_inner_literal(): test.TestOutcome {
 
 // The first candidate of `pattern` in `text` and the end that `exact_end`
 // gives for it. With `longest`, the pattern has the leftmost-longest rule.
-function exact_of(pattern: string, text: string, longest: boolean): string {
+function exact_of(pattern: string, text: string, longest: bool): string {
   let Ok(compiled) = regex.compile(pattern) else {
     return "error";
   };
@@ -485,7 +485,7 @@ function plain_find(lit: string, text: string, from: i32): i32 {
 
 // Whether `next_candidate`, `find_at` and `is_match` of the literal `lit`
 // agree with `plain_find` from each offset of `text`.
-function starts_agree(lit: string, text: string): boolean {
+function starts_agree(lit: string, text: string): bool {
   let Ok(compiled) = regex.compile(lit) else {
     return false;
   };
@@ -708,7 +708,7 @@ function test_next_end(): test.TestOutcome {
 
 // Whether `next_end` over `text` finds the lines that a search of each line
 // finds, of which `least` or more have a match.
-function lines_agree(prog: regex.Regex, text: string, least: i32): boolean {
+function lines_agree(prog: regex.Regex, text: string, least: i32): bool {
   let want = lines_one_by_one(prog, text);
   return want.len() >= least && lines_at_once(prog, text) == want;
 }
@@ -798,7 +798,7 @@ function test_literal_prefix(): test.TestOutcome {
 
 // The span of the first match, and with `longest` the span of the
 // leftmost-longest match.
-function rule_span(pattern: string, text: string, longest: boolean): string {
+function rule_span(pattern: string, text: string, longest: bool): string {
   let Ok(compiled) = regex.compile(pattern) else {
     return "invalid regex";
   };
@@ -811,7 +811,7 @@ function rule_span(pattern: string, text: string, longest: boolean): string {
 
 // Each group of the first match as "start-end", with "unset" for a group that
 // did not take part.
-function rule_groups(pattern: string, text: string, longest: boolean): string {
+function rule_groups(pattern: string, text: string, longest: bool): string {
   let Ok(compiled) = regex.compile(pattern) else {
     return "invalid regex";
   };
@@ -886,7 +886,7 @@ function test_longest_captures(): test.TestOutcome {
 
 // find_all, find_at, replace_all, split and captures_all follow the rule of
 // the expression.
-function rule_methods(longest: boolean): string[] {
+function rule_methods(longest: bool): string[] {
   let Ok(compiled) = regex.compile("foo|foobar") else {
     return ["invalid regex"];
   };
@@ -901,7 +901,7 @@ function rule_methods(longest: boolean): string[] {
   return [all, at, replaced, parts].append(rule_group_methods(longest));
 }
 
-function rule_group_methods(longest: boolean): string {
+function rule_group_methods(longest: bool): string {
   let Ok(compiled) = regex.compile("(foo|foobar)") else {
     return "invalid regex";
   };
@@ -1103,7 +1103,7 @@ function require_regex_parts(result: Option[string[]]): string[] {
   return [];
 }
 
-function at(o: Option[i32], want: i32): boolean {
+function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

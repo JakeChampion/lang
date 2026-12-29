@@ -131,7 +131,7 @@ function slot_events(): test.TestOutcome {
     }
   }
   let other = android.Posted(27 | 1 << 8, 0 as usize);
-  return test.assert_eq([second.sent(prepared), first.sent(prepared), first.sent(android.Posted(20, 0 as usize)), second.sent(other), second.sent(android.Tick)].map((b: boolean): string => b.to_string()).join(" "), "true false true false false");
+  return test.assert_eq([second.sent(prepared), first.sent(prepared), first.sent(android.Posted(20, 0 as usize)), second.sent(other), second.sent(android.Tick)].map((b: bool): string => b.to_string()).join(" "), "true false true false false");
 }
 
 // `posted` gives the kind and the argument that `event` decodes again, and

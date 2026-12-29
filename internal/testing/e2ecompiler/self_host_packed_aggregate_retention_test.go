@@ -9,8 +9,8 @@ import (
 )
 
 const packedAggregateRetentionProgram = `import "std/string";
-enum Saved { Empty, Entry(u8, boolean, i32, string) }
-enum Getter { NoGetter, WithGetter(u8, boolean, i32, () => string) }
+enum Saved { Empty, Entry(u8, bool, i32, string) }
+enum Getter { NoGetter, WithGetter(u8, bool, i32, () => string) }
 struct Sink { save: (string, i32) => Getter }
 
 @noinline function fresh(unit: string): string { return unit.repeat(12); }
@@ -30,7 +30,7 @@ struct Sink { save: (string, i32) => Getter }
     Empty => Empty,
   };
 }
-@noinline function verify(v: Saved, want: string, number: i32, flag: boolean): i32 {
+@noinline function verify(v: Saved, want: string, number: i32, flag: bool): i32 {
   match (v) {
     Entry(tag, actualFlag, n, text) => {
       if (tag != 231u8 || actualFlag != flag) { return 41; }
@@ -127,7 +127,7 @@ func TestSelfHostPackedAggregateRetention(t *testing.T) {
 	}
 }
 
-const packedFunctionCellRefusalProgram = `enum Refused { None, Payload(u8, boolean, i32, () => string) }
+const packedFunctionCellRefusalProgram = `enum Refused { None, Payload(u8, bool, i32, () => string) }
 function main(): i32 {
   let value: Refused = None;
   let storage = cell_new(value);

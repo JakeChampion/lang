@@ -7,12 +7,12 @@ function (b: Box[T]) map[U](f: (T) => U): Box[U] { return Box { v: f(b.v) }; }
 function (b: Box[T]) get(): T { return b.v; }
 
 function dbl(x: i32): i32 { return x * 2; }
-function is_big(x: i32): boolean { return x > 100; }
+function is_big(x: i32): bool { return x > 100; }
 
 function main(): i32 {
     let b: Box[i32] = Box { v: 7 };
     let d: Box[i32] = b.map(dbl);
-    let big: Box[boolean] = b.map(is_big);
+    let big: Box[bool] = b.map(is_big);
     let r: i32 = d.get();
     if (!big.get()) { r = r + 100; }
     return r;

@@ -16,7 +16,7 @@ func TestWasmRouteProbe(t *testing.T) {
 	copySelfHostDriver(t, dir, "drivers/wasm_run.fern")
 	driverBin := buildSelfHostBin(t, gcc, dir, "drivers/wasm_run.fern", "wasm_run")
 
-	const passthrough = "function pick2[T](a: T, b: T, useA: boolean): T { if (useA) { return a; } return b; }\n" +
+	const passthrough = "function pick2[T](a: T, b: T, useA: bool): T { if (useA) { return a; } return b; }\n" +
 		"function main(): i32 {\n" +
 		"    let x: i64 = 5000000000;\n" +
 		"    let y: i64 = 7;\n" +
@@ -24,14 +24,14 @@ func TestWasmRouteProbe(t *testing.T) {
 		"    if (z == 7) { return 42; }\n" +
 		"    return 1;\n" +
 		"}\n"
-	const usesTypevar = "function eqf[T](a: T, b: T): boolean { return a == b; }\n" +
+	const usesTypevar = "function eqf[T](a: T, b: T): bool { return a == b; }\n" +
 		"function main(): i32 {\n" +
 		"    let x: i64 = 5000000000;\n" +
 		"    let y: i64 = 5000000000;\n" +
 		"    if (eqf(x, y)) { return 42; }\n" +
 		"    return 1;\n" +
 		"}\n"
-	const twoTypevars = "function both[T, U](a: T, b: U): boolean { return a == a && b == b; }\n" +
+	const twoTypevars = "function both[T, U](a: T, b: U): bool { return a == a && b == b; }\n" +
 		"function main(): i32 {\n" +
 		"    let x: i64 = 5000000000;\n" +
 		"    let y: i64 = 5000000000;\n" +

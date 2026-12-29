@@ -58,7 +58,7 @@ function text_with(m: Made, limit: i32): string {
       match (text.page(d, p)) {
         Ok(found) => {
           // The text with the places of the glyphs is the same text.
-          let same = text.placed(d, p).map((t: text.Placed): boolean => t.text == found).unwrap_or(false);
+          let same = text.placed(d, p).map((t: text.Placed): bool => t.text == found).unwrap_or(false);
           return if (same) { found } else { "the text with places is different from: " + found };
         },
         Err(e) => {

@@ -105,7 +105,7 @@ pub struct Grammar { rules: Map[string, Pattern], start: string }
 
 pub struct PegMatch { pos: i32, caps: Map[string, string] }
 
-pub struct PegError { furthest: i32, too_deep: boolean }
+pub struct PegError { furthest: i32, too_deep: bool }
 
 pub struct GrammarError { rule: string }
 ```

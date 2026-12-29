@@ -40,10 +40,10 @@ fip function scan(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): i32 {
 fip function scan_view(a: [u8], ao: i32, b: [u8], bo: i32, n: i32): i32 {
     return __mismatch_bytes(a, ao, b, bo, n);
 }
-function check_view(a: [u8], ao: i32, b: [u8], bo: i32, n: i32): boolean {
+function check_view(a: [u8], ao: i32, b: [u8], bo: i32, n: i32): bool {
     return scan_view(a, ao, b, bo, n) == slow(a, ao, b, bo, n);
 }
-function check(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): boolean {
+function check(a: u8[], ao: i32, b: u8[], bo: i32, n: i32): bool {
     return scan(a, ao, b, bo, n) == slow(a, ao, b, bo, n);
 }
 function main(): i32 {

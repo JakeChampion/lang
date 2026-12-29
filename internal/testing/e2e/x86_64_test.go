@@ -625,7 +625,7 @@ function main(): i32 {
 }
 
 func TestX86_64PointerPayloadPairForm(t *testing.T) {
-	src := `function pick(b: boolean): Option[string] {
+	src := `function pick(b: bool): Option[string] {
     if (b) { return Some("hello world"); }
     return None;
 }
@@ -1012,7 +1012,7 @@ func TestX86_64Generic(t *testing.T) {
 	}{
 		{"generic identity", `function id[T](x: T): T { return x; }
 function main(): i32 { return id(42); }`, 42},
-		{"generic with two type params", `function pick[A, B](a: A, b: B, take_first: boolean): A {
+		{"generic with two type params", `function pick[A, B](a: A, b: B, take_first: bool): A {
     return a;
 }
 function main(): i32 { return pick(7, "hi", true); }`, 7},
@@ -2063,12 +2063,12 @@ function main(): i32 {
     m = m.insert("a", 1);
     m = m.insert("b", 2);
     m = m.insert("c", 3);
-    let hadb: boolean = m.contains("b");
+    let hadb: bool = m.contains("b");
     let mb = m.remove("b");
     if (!hadb) { return 1; }
     m = mb;
     if (m.remove("z").len() != m.len())  { return 2; }
-    let ok: boolean = m.contains("a");
+    let ok: bool = m.contains("a");
     let m2 = m.remove("a");
     if (!ok) { return 3; }
     if (m2.contains("a")) { return 4; }
@@ -2127,7 +2127,7 @@ function main(): i32 {
     m1 = m1.insert("a", 1);
     m1 = m1.insert("b", 2);
     let m2 = m1;                       // alias → rc=2
-    let ok: boolean = m2.contains("a");
+    let ok: bool = m2.contains("a");
     let m3 = m2.remove("a");     // rc>1 → copy; m1/m2 intact
     if (!ok)            { return 1; }
     if (m1.len() != 2)  { return 2; }  // original keeps "a"

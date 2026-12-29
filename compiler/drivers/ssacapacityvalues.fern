@@ -1,13 +1,13 @@
 import "../ssacapacityvalue" as value;
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("capacity arithmetic controls failed: " + group);
     exit(179);
   }
 }
 
-function is_number(r: value.Interval, v: value.Value, n: i64): boolean {
+function is_number(r: value.Interval, v: value.Value, n: i64): bool {
   return value.valid(r, v) && v.factor == 0 && v.offset == n;
 }
 

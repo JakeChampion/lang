@@ -14,18 +14,18 @@ func TestSelfHostFmtLambdaListGroups(t *testing.T) {
 	cli := buildSelfHostCLI(t)
 	const source = `enum Status { Cancelled, Other }
 enum Fault[E] { Decode(Status), Consumer(E) }
-function produce(input: i32, limit: i32, cancel: () => boolean, state: i32, consume: (i32) => Result[i32, string]): Result[i32, Fault[string]] {
+function produce(input: i32, limit: i32, cancel: () => bool, state: i32, consume: (i32) => Result[i32, string]): Result[i32, Fault[string]] {
  if (cancel()) { return Err(Decode(Cancelled)); }
  return Ok(7);
 }
 function main(): i32 {
  for n in [0, 1] {
   let observed = cell_new(0);
-  let baseline = produce(n, 2, (): boolean => { observed.set(observed.get() + 1); return false; }, 0, (value: i32): Result[i32, string] => Ok(value));
+  let baseline = produce(n, 2, (): bool => { observed.set(observed.get() + 1); return false; }, 0, (value: i32): Result[i32, string] => Ok(value));
   match (baseline) { Ok(_) => {}, Err(_) => { return 1; } }
   for stop in 1..observed.get() + 1 {
    let polls = cell_new(0);
-   let result = produce(n, 2, (): boolean => { polls.set(polls.get() + 1); return polls.get() == stop; }, 0, (value: i32): Result[i32, string] => Ok(value));
+   let result = produce(n, 2, (): bool => { polls.set(polls.get() + 1); return polls.get() == stop; }, 0, (value: i32): Result[i32, string] => Ok(value));
    match (result) { Err(Decode(Status.Cancelled())) => {}, _ => { return 2; } }
   }
  }

@@ -28,7 +28,7 @@ function push(xs: List, n: i32): List {
 // The last use of the donor is in one arm, and a construction in that arm
 // follows it.
 @noinline
-function arm(own t: Tri, go_: boolean, k: i32): Tri {
+function arm(own t: Tri, go_: bool, k: i32): Tri {
   let acc: Tri = Leaf(0, 0, 0);
   if (go_) {
     let s: i32 = first(t);
@@ -40,7 +40,7 @@ function arm(own t: Tri, go_: boolean, k: i32): Tri {
 // The donor has its last use before the branch, and the construction is in
 // one arm.
 @noinline
-function later(own t: Tri, go_: boolean, k: i32): Tri {
+function later(own t: Tri, go_: bool, k: i32): Tri {
   let s: i32 = first(t);
   if (go_) {
     return Leaf(s, k, 1);

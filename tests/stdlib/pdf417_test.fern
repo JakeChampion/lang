@@ -12,7 +12,7 @@ import "std/test";
 // data in hexadecimal.
 // `exact` is true when the reference has the same codewords and the same
 // number of data columns as `encode`, thus `encode` gives the same symbol.
-struct Vector { name: string, width: i32, modules: string, data: string, exact: boolean }
+struct Vector { name: string, width: i32, modules: string, data: string, exact: bool }
 
 function vectors(): Vector[] {
   return [
@@ -38,9 +38,9 @@ function nibble(c: u8): i32 {
 }
 
 // The modules of a vector: the bits after the first bit that is 1.
-function modules_of(v: Vector): boolean[] {
+function modules_of(v: Vector): bool[] {
   let h = v.modules.as_bytes();
-  let out: boolean[] = [];
+  let out: bool[] = [];
   let started = false;
   for i in 0..h.len() {
     for b in 0..4 {
@@ -570,7 +570,7 @@ function test_control_block(): test.TestOutcome {
 
 // `c` with each module of the symbol character `col` of the row `row`
 // changed. The column 0 is the left row indicator.
-function changed(c: pdf417.Code, at: [(i32, i32)]): boolean[] {
+function changed(c: pdf417.Code, at: [(i32, i32)]): bool[] {
   let m = c.modules;
   for (row, col) in at {
     for i in 0..17 {
@@ -584,7 +584,7 @@ function changed(c: pdf417.Code, at: [(i32, i32)]): boolean[] {
 // `modules` of `c` with a different codeword at each symbol character of
 // `at`: that of the same column 3 rows after it, which has the same
 // cluster.
-function wrong(c: pdf417.Code, modules: boolean[], at: [(i32, i32)]): boolean[] {
+function wrong(c: pdf417.Code, modules: bool[], at: [(i32, i32)]): bool[] {
   let m = modules;
   for (row, col) in at {
     for i in 0..17 {
@@ -596,7 +596,7 @@ function wrong(c: pdf417.Code, modules: boolean[], at: [(i32, i32)]): boolean[] 
 }
 
 // The reading of `modules`, with its `corrected` and its `spare`.
-function repair_of(c: pdf417.Code, modules: boolean[]): string {
+function repair_of(c: pdf417.Code, modules: bool[]): string {
   return match (pdf417.decode(c.width, modules)) {
     Ok(r) => f"{hex.encode(r.bytes())} {r.corrected} {r.spare}",
     Err(e) => e.to_string(),
@@ -687,7 +687,7 @@ function test_bad_size(): test.TestOutcome {
   let Ok(c) = pdf417.encode("Fern".as_bytes()) else {
     return test.fail("no symbol");
   };
-  let none: boolean[] = [];
+  let none: bool[] = [];
   let got = [
     shown(pdf417.decode(85, __alloc_bool(850))),
     shown(pdf417.decode(87, __alloc_bool(870))),

@@ -102,7 +102,7 @@ func IOByteLineCases() []IOByteLineCase {
     let n: i32 = 0;
     while (true) {
         if (n % 2 == 1) {
-            let sk: (boolean, io.ByteLineReader) = (false, lr);
+            let sk: (bool, io.ByteLineReader) = (false, lr);
             match (lr.skip_line()) { Ok(skipped) => { sk = skipped; }, Err(_) => { return 3; } }
             lr = sk.1;
             if (!sk.0) { break; }
@@ -150,7 +150,7 @@ func IOByteLineReadErrorProgram(closed bool, chunk, length, value int) string {
 	}
 	return strings.NewReplacer("SETUP", setup, "CHUNK", strconv.Itoa(chunk), "LENGTH", strconv.Itoa(length),
 		"VALUE", strconv.Itoa(value), "CLOSE", closeAtEnd).Replace(`import "std/io_buffered" as io;
-function read_failed(r: Result[(Option[u8[]], io.ByteLineReader), IoError]): boolean {
+function read_failed(r: Result[(Option[u8[]], io.ByteLineReader), IoError]): bool {
     match (r) { Err(Other(_, _, _)) => { return true; }, _ => { return false; } }
     return false;
 }

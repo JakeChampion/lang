@@ -264,7 +264,7 @@ function hex_of(bytes: u8[]): string {
   return out;
 }
 
-function write(address: string, id: i32, offset: i32, ch: queue.Characteristic, descriptor: Option[uuid.Uuid], value: u8[], respond: boolean, prepared: boolean): simulator.Input {
+function write(address: string, id: i32, offset: i32, ch: queue.Characteristic, descriptor: Option[uuid.Uuid], value: u8[], respond: bool, prepared: bool): simulator.Input {
   return simulator.Radio(simulator.WriteAsked(simulator.Request { address: address, id: id, offset: offset, ch: ch, descriptor: descriptor }, value, respond, prepared));
 }
 
@@ -381,7 +381,7 @@ function test_two_centrals(): test.TestOutcome {
 
 // What the random test knows about a central: whether it has a
 // connection, and whether a notification to it is on its way.
-struct Peer { address: string, here: boolean, busy: boolean }
+struct Peer { address: string, here: bool, busy: bool }
 
 // The first notification in `commands` that its central cannot take, or
 // "". A central gets a notification only when it has a connection and no

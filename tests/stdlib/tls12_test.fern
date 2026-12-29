@@ -63,7 +63,7 @@ function master(): u8[] {
   return tls12.master_secret(keyschedule.Sha256, counting(32), false, [], client_random(), server_random());
 }
 
-function contains(hay: [u8], needle: [u8]): boolean {
+function contains(hay: [u8], needle: [u8]): bool {
   let i = 0;
   while (i + needle.len() <= hay.len()) {
     let j = 0;
@@ -290,7 +290,7 @@ function test_request_schemes(): test.TestOutcome {
   return test.pass();
 }
 
-function started(tls12_offered: boolean): handshake.ClientStep {
+function started(tls12_offered: bool): handshake.ClientStep {
   let cfg = handshake.ClientConfig { ...handshake.client_config("example.com"), tls12: tls12_offered };
   match (handshake.client_start(cfg, counting(handshake.client_entropy(cfg)))) {
     Ok(step) => {

@@ -8,8 +8,8 @@ function (own r: R) step(): (R, i32) {
 }
 
 @noinline
-function split(own r: R): (R, boolean) {
-  let big: boolean = r.n > 0;
+function split(own r: R): (R, bool) {
+  let big: bool = r.n > 0;
   return (r, big);
 }
 

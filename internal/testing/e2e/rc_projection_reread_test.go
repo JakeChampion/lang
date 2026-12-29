@@ -15,7 +15,7 @@ func projectionRereadSrc(rounds int, shared bool) string {
 	return fmt.Sprintf(`enum Color { Red, Black }
 enum Tree { Leaf, Node(Color, Tree, i32, Tree) }
 
-function is_leaf(t: Tree): boolean {
+function is_leaf(t: Tree): bool {
     match (t) {
         Leaf => { return true; },
         _ => { return false; }

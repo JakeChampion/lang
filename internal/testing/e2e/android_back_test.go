@@ -9,9 +9,9 @@ import "testing"
 func TestAndroidBackComesOncePerPress(t *testing.T) {
 	src := androidSource(t) + `
 pub function context_size(): i32 { return Context.c_size() as i32; }
-pub function from_callback(ctx: usize, ns: i64): boolean { return new_back(ctx, BACK_FROM_CALLBACK, ns); }
-pub function from_queue(ctx: usize, ns: i64): boolean { return new_back(ctx, BACK_FROM_QUEUE, ns); }
-pub function key(ctx: usize, action: i32, ns: i64): boolean { return queue_back(ctx, action, ns); }
+pub function from_callback(ctx: usize, ns: i64): bool { return new_back(ctx, BACK_FROM_CALLBACK, ns); }
+pub function from_queue(ctx: usize, ns: i64): bool { return new_back(ctx, BACK_FROM_QUEUE, ns); }
+pub function key(ctx: usize, action: i32, ns: i64): bool { return queue_back(ctx, action, ns); }
 pub function keyboard(ctx: usize, shows: i32): void { unsafe { Context.c_store_ime(ctx, shows); } }
 `
 	const check = `#include <stdint.h>

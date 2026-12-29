@@ -17,7 +17,7 @@ pub function child_path(dir: string, name: string): string {
   return dir + "/" + name;
 }
 
-pub function is_slash(s: string, i: i32): boolean {
+pub function is_slash(s: string, i: i32): bool {
   return s[i] as i32 == 47;
 }
 
@@ -37,7 +37,7 @@ pub function last_component_end(dir: string): i32 {
   return end;
 }
 
-pub function is_traversed(dir: string, start: i32, stop: i32): boolean {
+pub function is_traversed(dir: string, start: i32, stop: i32): bool {
   let n = stop - start;
   if (n == 0) {
     return true;

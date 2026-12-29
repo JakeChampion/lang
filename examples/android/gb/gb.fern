@@ -31,7 +31,7 @@ pub const FRAME_CYCLES: i32 = 70224;
 // A machine with a cartridge in it. `title` is the title in the header of
 // the ROM. `battery` tells that the memory of the cartridge stays when the
 // power is off, so the app keeps it in a file.
-pub struct Machine { g: mem.Gb, title: string, battery: boolean }
+pub struct Machine { g: mem.Gb, title: string, battery: bool }
 
 // The registers after the program of the console that starts a cartridge.
 function started(g: mem.Gb): void {
@@ -125,7 +125,7 @@ pub function pixel(m: Machine, x: i32, y: i32): i32 {
 }
 
 // The machine is the colour model.
-pub function color(m: Machine): boolean {
+pub function color(m: Machine): bool {
   return mem.get(m.g, mem.COLOR) == 1;
 }
 
@@ -146,7 +146,7 @@ pub function serial(m: Machine): string {
 }
 
 // The memory of the cartridge changed since the last `saved`.
-pub function unsaved(m: Machine): boolean {
+pub function unsaved(m: Machine): bool {
   return m.battery && mem.get(m.g, mem.RAM_DIRTY) == 1;
 }
 
@@ -163,7 +163,7 @@ pub function saved(m: Machine): u8[] {
 // Puts `bytes` from the file of the app in the memory of the cartridge and
 // in its clock. A file of another size is not of this cartridge. A file
 // can have no clock, or a clock with a time of 4 bytes.
-pub function restore(m: Machine, bytes: [u8]): boolean {
+pub function restore(m: Machine, bytes: [u8]): bool {
   let ram = mem.get(m.g, mem.RAM_BYTES);
   let more = bytes.len() - ram;
   if (!m.battery || more != 0 && more != cart.CLOCK_BYTES - 4 && more != cart.CLOCK_BYTES) {
@@ -192,7 +192,7 @@ pub function snapshot(m: Machine): u8[] {
 
 // The machine goes back to the state `bytes` of `snapshot`. The result is
 // false for bytes that are not a state of a ROM of this size.
-pub function resume(m: Machine, bytes: [u8]): boolean {
+pub function resume(m: Machine, bytes: [u8]): bool {
   if (bytes.len() != mem.ROM || word_of(bytes, FORM) != FORM_NOW || word_of(bytes, mem.ROM_BYTES) != mem.get(m.g, mem.ROM_BYTES)) {
     return false;
   }

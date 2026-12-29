@@ -85,7 +85,7 @@ function filled(n: i32, seed: i32): u8[] {
   return b;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -161,7 +161,7 @@ function filled(n: i32, seed: i32): u8[] {
   return b;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -297,7 +297,7 @@ function filled(seed: i32): u8[] {
   return b;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   let i: i32 = 0;
   while (i < 32) {
     if (a[i] != b[i]) {
@@ -439,7 +439,7 @@ function filled(n: i32, seed: i32): u8[] {
   return b;
 }
 
-function same(a: u8[], b: u8[]): boolean {
+function same(a: u8[], b: u8[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

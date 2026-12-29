@@ -146,7 +146,7 @@ pub struct Dep { historical: u8[], higher: u8[] }
 // The NDEF data of a tag: the type of the tag, such as
 // `org.nfcforum.ndef.type2`, the bytes that the tag can hold, and the
 // message that Android read. `message` has no bytes for an empty tag.
-pub struct Stored { kind: string, capacity: i32, writable: boolean, lockable: boolean, message: u8[] }
+pub struct Stored { kind: string, capacity: i32, writable: bool, lockable: bool, message: u8[] }
 
 // A tag that came near. `techs` has the name of each technology class of
 // the tag, such as `NfcA` and `MifareClassic`. `ultralight` is 0 for a tag
@@ -166,7 +166,7 @@ pub struct Seen {
 }
 
 // The tag has the technology `t`.
-pub function (s: Seen) has(t: Tech): boolean {
+pub function (s: Seen) has(t: Tech): bool {
   return s.techs.contains(t.name());
 }
 
@@ -228,7 +228,7 @@ function link_text(l: Link): string {
   return (l.held.ref as u64).to_string() + "\t" + code(l.tech).to_string();
 }
 
-function flag(on: boolean): string {
+function flag(on: bool): string {
   return if (on) { "1" } else { "0" };
 }
 
@@ -339,7 +339,7 @@ function held_of(s: string): Option[jni.Global] {
   return Some(jni.Global { ref: held });
 }
 
-function boolean_of(s: string): Option[boolean] {
+function boolean_of(s: string): Option[bool] {
   if (s == "1") {
     return Some(true);
   }
@@ -493,7 +493,7 @@ pub function event(e: android.Event): Option[Event] {
 }
 
 // Sends `ev` to the live loop. It is false when no loop took the event.
-function send(e: jni.Env, ev: Event): boolean {
+function send(e: jni.Env, ev: Event): bool {
   let (kind, text) = encode(ev);
   return android.tell_text(e, kind, text);
 }
@@ -574,7 +574,7 @@ pub function open(ctx: usize): Option[Adapter] {
 
 // Runs `call` with the classes of this module in a frame of local
 // references. It is false when `call` gives false or an error of Java.
-function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[boolean, jni.JavaError]): boolean {
+function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bool, jni.JavaError]): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -588,16 +588,16 @@ function with_classes(ctx: usize, call: (jni.Env, bindings.Classes) => Result[bo
 }
 
 // NFC is on in the settings of the phone.
-pub function enabled(ctx: usize, a: Adapter): boolean {
-  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => c.nfc_adapter.is_enabled(e, bindings.NfcAdapter { ref: a.adapter.ref }));
+pub function enabled(ctx: usize, a: Adapter): bool {
+  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => c.nfc_adapter.is_enabled(e, bindings.NfcAdapter { ref: a.adapter.ref }));
 }
 
 // Starts the reader mode for the tags of `flags`, which is the sum of
 // `READ_` constants, `SKIP_NDEF` and `NO_SOUND`. Each tag that comes near
 // then gives a `Found` event. It is false when Android refuses.
-pub function listen(ctx: usize, a: Adapter, flags: i32): boolean {
+pub function listen(ctx: usize, a: Adapter, flags: i32): bool {
   let activity = bindings.Activity { ref: android.activity_object(ctx) };
-  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
+  return with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.nfc_adapter.enable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter.ref }, activity, bindings.NfcAdapter_ReaderCallback { ref: a.on_tag.ref }, flags, bindings.Bundle { ref: 0 as usize })?;
     return Ok(true);
   });
@@ -606,7 +606,7 @@ pub function listen(ctx: usize, a: Adapter, flags: i32): boolean {
 // Stops the reader mode.
 pub function stop(ctx: usize, a: Adapter): void {
   let activity = bindings.Activity { ref: android.activity_object(ctx) };
-  let stopped = with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[boolean, jni.JavaError] => {
+  let stopped = with_classes(ctx, (e: jni.Env, c: bindings.Classes): Result[bool, jni.JavaError] => {
     c.nfc_adapter.disable_reader_mode(e, bindings.NfcAdapter { ref: a.adapter.ref }, activity)?;
     return Ok(true);
   });
@@ -741,7 +741,7 @@ function held_from(b: [u8]): jni.Global {
 // Sends the operation `op` of `l` with the number `arg` and the bytes
 // `data` to the thread of the module. It is false when the command did
 // not go.
-function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): boolean {
+function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 8)) {
     return false;
@@ -760,7 +760,7 @@ function post(ctx: usize, a: Adapter, op: i32, l: Link, arg: i32, data: [u8]): b
 }
 
 // The link is to a technology that exchanges bytes with the tag.
-function exchanges(l: Link): boolean {
+function exchanges(l: Link): bool {
   return match (l.tech) {
     Ndef => false,
     Formatable => false,
@@ -771,14 +771,14 @@ function exchanges(l: Link): boolean {
 // Sends `bytes` to the tag of `l`. The answer of the tag comes as an
 // `Answer` event. The first operation of a link connects it. It is false
 // for an `Ndef` link and a `Formatable` link, which exchange no bytes.
-pub function transceive(ctx: usize, a: Adapter, l: Link, bytes: [u8]): boolean {
+pub function transceive(ctx: usize, a: Adapter, l: Link, bytes: [u8]): bool {
   return exchanges(l) && post(ctx, a, OP_TRANSCEIVE, l, 0, bytes);
 }
 
 // Sets the time that an exchange of `l` waits for the tag, in
 // milliseconds. It is for an `IsoDep` link, and it is false for each
 // other link. A failure comes as a `Failed` event.
-pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): boolean {
+pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): bool {
   return match (l.tech) {
     IsoDep => post(ctx, a, OP_TIMEOUT, l, ms, []),
     _ => false,
@@ -789,14 +789,14 @@ pub function set_timeout(ctx: usize, a: Adapter, l: Link, ms: i32): boolean {
 // replaces the message of the tag, and a `Formatable` link formats the
 // tag with the message. `Done` comes with `Wrote` or `Formatted`. It is
 // false for each other link.
-pub function write(ctx: usize, a: Adapter, l: Link, message: [u8]): boolean {
+pub function write(ctx: usize, a: Adapter, l: Link, message: [u8]): bool {
   return !exchanges(l) && post(ctx, a, OP_WRITE, l, 0, message);
 }
 
 // Makes the tag of the `Ndef` link `l` read-only. No command of the tag
 // can change it back. `Done` comes with `Locked`. It is false for each
 // other link.
-pub function lock(ctx: usize, a: Adapter, l: Link): boolean {
+pub function lock(ctx: usize, a: Adapter, l: Link): bool {
   return match (l.tech) {
     Ndef => post(ctx, a, OP_LOCK, l, 0, []),
     _ => false,
@@ -925,7 +925,7 @@ function seen(e: jni.Env, c: bindings.Classes, t: Tag, tag: bindings.Tag): Resul
 
 // Sends the `Found` event of `tag`, with the global reference `held`. It
 // is false when the loop did not get the event.
-function found(e: jni.Env, held: jni.Global, tag: usize): boolean {
+function found(e: jni.Env, held: jni.Global, tag: usize): bool {
   let Ok(c) = bindings.classes(e) else {
     return false;
   };

@@ -50,9 +50,9 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<11 pub function (v: PVec[T]) iter(): iter.ArrayIter[T]>>
 
-<<12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): boolean>>
+<<12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool>>
 
-<<13 pub function (v: PVec[T]) is_valid(): boolean>>
+<<13 pub function (v: PVec[T]) is_valid(): bool>>
 ```
 
 ### `module introduction`
@@ -288,7 +288,7 @@ function __pv_for_each[T](node: VNode[T], f: (T) => void): void {
   }
 }
 
-function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): boolean {
+function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): bool {
   if (shift == 0 || kids.len() == 0 || kids.len() > 32) {
     return false;
   }
@@ -309,7 +309,7 @@ function __pv_valid_branch[T](kids: VNode[T][], shift: i32, count: i32): boolean
   return left == 0;
 }
 
-function __pv_valid[T](node: VNode[T], shift: i32, count: i32): boolean {
+function __pv_valid[T](node: VNode[T], shift: i32, count: i32): bool {
   match (node) {
     Empty => {
       return count == 0;
@@ -332,7 +332,7 @@ pub function (v: PVec[T]) len(): i32 {
   return v.len;
 }
 
-pub function (v: PVec[T]) is_empty(): boolean {
+pub function (v: PVec[T]) is_empty(): bool {
   return v.len == 0;
 }
 
@@ -556,7 +556,7 @@ pub function (v: PVec[T]) map[U](f: (T) => U): PVec[U] {
   return out;
 }
 
-pub function (v: PVec[T]) filter(pred: (T) => boolean): PVec[T] {
+pub function (v: PVec[T]) filter(pred: (T) => bool): PVec[T] {
   let out = new();
   let xs = v.to_array();
   let i = 0;
@@ -598,11 +598,11 @@ pub function (v: PVec[T]) slice(lo: i32, hi: i32): PVec[T] {
 }
 ```
 
-### `12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): boolean`
+### `12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool`
 
 ```fern
-<<12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): boolean>>=
-function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): boolean {
+<<12 function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool>>=
+function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): bool {
   match (root) {
     Empty => {
       return off == 0 && shift == 0;
@@ -617,11 +617,11 @@ function __pv_valid_root[T](root: VNode[T], shift: i32, off: i32): boolean {
 }
 ```
 
-### `13 pub function (v: PVec[T]) is_valid(): boolean`
+### `13 pub function (v: PVec[T]) is_valid(): bool`
 
 ```fern
-<<13 pub function (v: PVec[T]) is_valid(): boolean>>=
-pub function (v: PVec[T]) is_valid(): boolean {
+<<13 pub function (v: PVec[T]) is_valid(): bool>>=
+pub function (v: PVec[T]) is_valid(): bool {
   let off = __pv_tail_off(v.len);
   if (v.tail.len() != v.len - off) {
     return false;
@@ -633,7 +633,7 @@ pub function (v: PVec[T]) is_valid(): boolean {
 }
 
 impl[T: cmp.Eq] cmp.Eq for PVec[T] {
-  function (self: PVec[T]) eq(other: PVec[T]): boolean {
+  function (self: PVec[T]) eq(other: PVec[T]): bool {
     return self.len == other.len && self.to_array() == other.to_array();
   }
 }

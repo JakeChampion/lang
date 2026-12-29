@@ -189,7 +189,7 @@ impl platform.Platform for SimPlatform {
     return self.trace;
   }
 
-  function (self: SimPlatform) cancelled(): boolean {
+  function (self: SimPlatform) cancelled(): bool {
     self.mock.record("cancelled", "");
     return async.task_cancelled() || platform.passed(self.deadline, self.drv.now());
   }

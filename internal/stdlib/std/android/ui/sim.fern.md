@@ -77,7 +77,7 @@ pub function files(dir: string): Notes {
 
 // The program, its shell, the notes of the device, the size of the
 // window, and the time in ms.
-pub struct Sim[S, M] { p: ui.Program[S, M], shell: ui.Shell[S, M], notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64 }
+pub struct Sim[S, M] { p: ui.Program[S, M], shell: ui.Shell[S, M], notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl: bool, now: i64 }
 
 const FRAME_MS: i64 = 16i64;
 
@@ -90,12 +90,12 @@ function said(items: android.AccessItem[]): string {
 }
 
 // A device with a window of w by h pixels at the time `now` in ms.
-function device(notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, rtl: boolean, now: i64): ui.Device {
+function device(notes: Notes, w: i32, h: i32, d: f64, dark: bool, font: f64, rtl: bool, now: i64): ui.Device {
   return ui.Device {
-    stays: (): boolean => notes.get("kept") == "true",
+    stays: (): bool => notes.get("kept") == "true",
     size: (window: usize): (i32, i32) => (w, h),
     density: (): f64 => d,
-    dark: (): boolean => dark,
+    dark: (): bool => dark,
     font_scale: (): f64 => font,
     now: (): i64 => now * 1000000i64,
     request_frame: (): void => {},
@@ -105,12 +105,12 @@ function device(notes: Notes, w: i32, h: i32, d: f64, dark: boolean, font: f64, 
     close: (p: painter.Painter): painter.Painter => p,
     present: (own p: painter.Painter, window: usize, nodes: scene.Node[], background: i32): painter.Painter => p,
     publish: (items: android.AccessItem[]): void => notes.put("spoken", said(items)),
-    show_keyboard: (text: string, lines: boolean): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
+    show_keyboard: (text: string, lines: bool): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     set_keyboard: (text: string, caret: i32): void => notes.add("calls", "keyboard " + text.replace("\n", "↵")),
     hide_keyboard: (): void => notes.add("calls", "no keyboard"),
     state_file: (): string => notes.state,
     fallbacks: (weight: i32, cp: i32): fonts.Found[] => [],
-    rtl: (): boolean => rtl,
+    rtl: (): bool => rtl,
     pointers: (action: i32): ui.Pointer[] => pointers(notes, "pointers"),
   };
 }
@@ -169,14 +169,14 @@ pub function scaled[S, M](own s: Sim[S, M], font: f64): Sim[S, M] {
 
 // The simulator with the loop kept alive after a Destroy, as
 // `android.keep_alive` keeps it, or not.
-pub function kept[S, M](own s: Sim[S, M], on: boolean): Sim[S, M] {
+pub function kept[S, M](own s: Sim[S, M], on: bool): Sim[S, M] {
   s.notes.put("kept", on.to_string());
   return s;
 }
 
 // The simulator with a layout that is right to left, or left to right, as
 // a language of the person sets it.
-pub function directed[S, M](own s: Sim[S, M], rtl: boolean): Sim[S, M] {
+pub function directed[S, M](own s: Sim[S, M], rtl: bool): Sim[S, M] {
   return event(Sim { ...s, rtl: rtl }, android.WindowResized(android.Window { ptr: 1 as usize }));
 }
 
@@ -186,7 +186,7 @@ pub function resized[S, M](own s: Sim[S, M], w: i32, h: i32): Sim[S, M] {
 }
 
 // The simulator in the dark theme, or in the light theme.
-pub function themed[S, M](own s: Sim[S, M], dark: boolean): Sim[S, M] {
+pub function themed[S, M](own s: Sim[S, M], dark: bool): Sim[S, M] {
   return event(Sim { ...s, dark: dark }, android.WindowResized(android.Window { ptr: 1 as usize }));
 }
 ```
@@ -314,7 +314,7 @@ function touched[S, M](own s: Sim[S, M], action: i32, ps: ui.Pointer[]): Sim[S, 
 
 // The fingers that are down with the finger `id` at x and y, on the screen
 // or not, and the number of the other fingers.
-function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: boolean): (ui.Pointer[], i32) {
+function fingers_with[S, M](s: Sim[S, M], id: i32, x: i32, y: i32, down: bool): (ui.Pointer[], i32) {
   let out: ui.Pointer[] = [];
   let found = false;
   for p in pointers(s.notes, "fingers") {
@@ -362,7 +362,7 @@ pub function tap_at[S, M](own s: Sim[S, M], x: i32, y: i32): Sim[S, M] {
 
 // The node shows the text `label`, or an accessibility service reads
 // `label` for it.
-function labelled(n: scene.Node, label: string): boolean {
+function labelled(n: scene.Node, label: string): bool {
   if (n.say == label) {
     return true;
   }
@@ -539,18 +539,18 @@ pub function texts[S, M](s: Sim[S, M]): string[] {
 }
 
 // The screen shows the text `t`.
-pub function shows[S, M](s: Sim[S, M], t: string): boolean {
+pub function shows[S, M](s: Sim[S, M], t: string): bool {
   return texts(s).contains(t);
 }
 
 // The screen shows the text `label`, or an element says it, as a button
 // of icons does for an accessibility service.
-pub function says[S, M](s: Sim[S, M], label: string): boolean {
+pub function says[S, M](s: Sim[S, M], label: string): bool {
   return place_of(s, label, 0).is_some();
 }
 
 // The program closed the app.
-pub function finished[S, M](s: Sim[S, M]): boolean {
+pub function finished[S, M](s: Sim[S, M]): bool {
   return s.notes.get("calls").contains("finish");
 }
 

@@ -15,7 +15,7 @@ function build(n: i32): i64[] {
 	return xs;
 }
 
-function same(a: i64[], b: i64[]): boolean {
+function same(a: i64[], b: i64[]): bool {
 	if (a.len() != b.len()) { return false; }
 	let i: i32 = 0;
 	while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; }
@@ -40,17 +40,17 @@ function loop_fold(xs: i64[]): i64 {
 // Filters on both sides, and inner arrays that are sometimes empty.
 function via_filters_reduce(xs: i64[]): i64 {
 	let out: Option[i64] = xs
-		.filter((x: i64): boolean => x % (4 as i64) != (0 as i64))
+		.filter((x: i64): bool => x % (4 as i64) != (0 as i64))
 		.flat_map((x: i64): i64[] => {
 			if (x % (3 as i64) == (0 as i64)) { return []; }
 			return [x, x + (1 as i64), x + (2 as i64)];
 		})
-		.filter((y: i64): boolean => y % (5 as i64) != (0 as i64))
+		.filter((y: i64): bool => y % (5 as i64) != (0 as i64))
 		.reduce((a: i64, b: i64): i64 => a * (2 as i64) - b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (1 as i64); } }
 }
 function loop_filters_reduce(xs: i64[]): i64 {
-	let seen: boolean = false;
+	let seen: bool = false;
 	let acc: i64 = 0 as i64;
 	let i: i32 = 0;
 	while (i < xs.len()) {

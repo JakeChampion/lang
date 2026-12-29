@@ -8,7 +8,7 @@ import "std/utf8" as utf8;
 // The reference: the pre-rewrite implementation, a walk driven by
 // utf8_decode_at. Kept here rather than in the stdlib so the stdlib
 // carries one scanner and this test still pins the contract.
-function valid_ref(s: string): boolean {
+function valid_ref(s: string): bool {
     let n: i32 = s.len();
     let i: i32 = 0;
     while (i < n) {

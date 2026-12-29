@@ -37,7 +37,7 @@ function emit_name(own a: Asm, nm: string): Asm {
 }
 
 
-function emit_maybe(own a: Asm, v: i32, skip: boolean): Asm {
+function emit_maybe(own a: Asm, v: i32, skip: bool): Asm {
   if (skip) { return emit_byte(a, 7); }
   a = Asm { ...a, code: le32(a.code, v) };
   return Asm { ...a, n: a.n + 2 };

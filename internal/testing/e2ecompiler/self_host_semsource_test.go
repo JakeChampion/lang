@@ -38,7 +38,7 @@ function loop_phi(limit: i32): i32 {
     }
     return total;
 }
-function short_circuit(a: boolean, b: i32): boolean {
+function short_circuit(a: bool, b: i32): bool {
     return a && b > 0 || !a;
 }
 function nested(rows: i32[][]): (i32, i32[]) {
@@ -70,7 +70,7 @@ function unsigned_float(n: u32): f64 { return n as f64; }
 function wrapping_unsigned_negation(n: u32): u32 { return -n; }
 // String ordering is the runtime's byte compare against zero, and it reads a
 // view's bytes as readily as an owned string's.
-function sorted(a: string, b: string): boolean { return a < b; }
+function sorted(a: string, b: string): bool { return a < b; }
 function ordered(a: string, b: str): i32 {
     if (a <= b) { return 1; }
     if (a > b) { return 2; }
@@ -171,8 +171,8 @@ function offset(buf: usize): usize { return buf + 8; }
 function delta(a: usize, b: usize): usize { return a - b; }
 function masked(p: usize): usize { return p & 15; }
 function scaled(p: usize): usize { return p * 2; }
-function above(a: usize, b: usize): boolean { return a > b; }
-function same(a: usize, b: usize): boolean { return a == b; }
+function above(a: usize, b: usize): bool { return a > b; }
+function same(a: usize, b: usize): bool { return a == b; }
 function halved(p: usize): usize { return p / 2; }
 function shifted(p: usize): usize { return p >> 3; }
 // The checker widens the narrower side of a pointer-width operator instead of
@@ -185,8 +185,8 @@ function shifted(p: usize): usize { return p >> 3; }
 function at(buf: usize, off: u32): usize { return buf + off; }
 function at_rev(off: u32, buf: usize): usize { return off + buf; }
 function at_byte(buf: usize, off: u8): usize { return buf + off; }
-function before(buf: usize, n: u32): boolean { return buf < n; }
-function before_rev(n: u32, buf: usize): boolean { return n < buf; }
+function before(buf: usize, n: u32): bool { return buf < n; }
+function before_rev(n: u32, buf: usize): bool { return n < buf; }
 function span(buf: usize, hdr: u32, cap: u32): usize { return buf + hdr + cap * 4; }
 // A codepoint converts where an i32 does and compares only for equality. The
 // golden pins which conversion each direction is: into and out of the 32-bit
@@ -200,7 +200,7 @@ function wide_point(c: char): i64 { return c as i64; }
 function narrow_point(w: i64): char { return w as char; }
 function byte_point(c: char): u8 { return c as u8; }
 function point_byte(b: u8): char { return b as char; }
-function same_point(a: char, b: char): boolean { return a == b; }
+function same_point(a: char, b: char): bool { return a == b; }
 // A method whose receiver carries the type variable reaches the free generic
 // the registration passes fold it into, and the call instantiates that
 // template at the receiver's element. A method on a PRIMITIVE receiver needs
@@ -217,7 +217,7 @@ function (xs: T[]) second_or(d: T): T { if (xs.len() < 2) { return d; } return x
 function (h: Holder[T]) tagged[U](u: U): i32 { return 1; }
 // A method on a generic receiver is a template whose variables the receiver
 // spells; a call instantiates it through the receiver's type.
-function (o: Option[T]) has_it(): boolean { match (o) { Some(_) => { return true; }, None => { return false; } } }
+function (o: Option[T]) has_it(): bool { match (o) { Some(_) => { return true; }, None => { return false; } } }
 function (o: Option[T]) or_val(fallback: T): T { match (o) { Some(x) => { return x; }, None => { return fallback; } } }
 function opt_calls(n: i32): i32 { let o: Option[i32] = Some(n); if (o.has_it()) { return o.or_val(0); } return 0 - 1; }
 function (n: i32) doubled(): i32 { return n * 2; }
@@ -423,11 +423,11 @@ function view_of(s: string): i32 {
 }
 function copy_view(v: str): string { return v + ""; }
 function view_result(s: string): str { return slice_unchecked(s, 0, 1); }
-function view_of_either(a: string, b: string, c: boolean): str {
+function view_of_either(a: string, b: string, c: bool): str {
     if (c) { return a; }
     return b;
 }
-function option_of_either(a: string, b: string, c: boolean): Option[str] {
+function option_of_either(a: string, b: string, c: bool): Option[str] {
     if (c) { return a[0:1]; }
     return b[0:1];
 }
@@ -688,7 +688,7 @@ function seen_twice(a: string, b: string): i32 {
     return 0;
 }
 function flagged(ws: string[]): i32 {
-    let m: Map[string, boolean] = map_new(ws.len() + 1);
+    let m: Map[string, bool] = map_new(ws.len() + 1);
     for w in ws { m = m.insert(w, true); }
     let n: i32 = 0;
     for w in ws { if (m.contains(w)) { n = n + 1; } }
@@ -872,13 +872,13 @@ struct Tup { elements: Ty[] }
 struct Nm { name: string }
 enum Ty { Arr(Arr), Tup(Tup), Nm(Nm) }
 struct Holder { kept: Ty }
-function same(a: Ty, b: Ty): boolean {
+function same(a: Ty, b: Ty): bool {
     if let Arr(x) = a { if let Arr(y) = b { return same(x.elem, y.elem); } }
     if let Tup(x) = a { if let Tup(y) = b { return same_all(x.elements, y.elements); } }
     if let Nm(x) = a { if let Nm(y) = b { return x.name == y.name; } }
     return false;
 }
-function same_all(xs: Ty[], ys: Ty[]): boolean {
+function same_all(xs: Ty[], ys: Ty[]): bool {
     if (xs.len() != ys.len()) { return false; }
     let i: i32 = 0;
     while (i < xs.len()) {
@@ -895,7 +895,7 @@ function rebuild(xs: List, unchanged: Ty): List {
         Nil => { return Nil; },
     }
 }
-function empty(xs: List): boolean {
+function empty(xs: List): bool {
     match (xs) {
         Cons(_, t) => { return empty(t); },
         Nil => { return true; },
@@ -1043,7 +1043,7 @@ import "std/string";
     }
     return chosen;
 }
-@noinline function pair(n: i32, flag: boolean): i32[] {
+@noinline function pair(n: i32, flag: bool): i32[] {
     let xs: i32[] = [n, 0];
     let count: i32 = 0;
     let t: (i32, i32[]) = (n, xs);
@@ -1065,7 +1065,7 @@ import "std/string";
     if (c < 0) { let e: i32[] = []; return (0, e); }
     return t;
 }
-@noinline function boxed_carry(n: i32): (i32[], boolean) {
+@noinline function boxed_carry(n: i32): (i32[], bool) {
     let xs: i32[] = [n, n * 2];
     return (xs, n > 0);
 }
@@ -1082,7 +1082,7 @@ import "std/string";
 @noinline function count_even(limit: i32): i32 {
     let total: i32 = 0;
     let i: i32 = 0;
-    let odd: boolean = false;
+    let odd: bool = false;
     while (i < limit) {
         i = i + 1;
         odd = !odd;
@@ -1688,8 +1688,8 @@ struct Tagged { n: i32, tag: string }
 // it: the callee is handed a copy, so the record reads its text after the
 // local is released and its block reused (#9407). The negative case lends an
 // owned string, which needs no copy.
-struct Lit { text: string, neg: boolean }
-@noinline function lit_of(text: string, neg: boolean): Lit { return Lit { text: text, neg: neg }; }
+struct Lit { text: string, neg: bool }
+@noinline function lit_of(text: string, neg: bool): Lit { return Lit { text: text, neg: neg }; }
 @noinline function lit_int(n: i32): Lit {
     let s: string = "-" + grown(n);
     if (n < 0) { return lit_of(s, false); }
@@ -2688,7 +2688,7 @@ enum Out2 { Pr(In2, In2), Qn(i32) }
         None => { return 0; },
     }
 }
-@noinline function guarded_words(short: boolean, min: i32): i32 {
+@noinline function guarded_words(short: bool, min: i32): i32 {
     let ws: string[] = ["ab", "cdef", "g"];
     if (short) { ws = ["ab"]; }
     let total: i32 = 0;
@@ -2971,7 +2971,7 @@ struct Half { v: f32, n: i32 }
 }
 @noinline function map_words(a: string, b: string): i32 {
     let ws: string[] = [a, b, a + b, a];
-    let m: Map[string, boolean] = map_new(ws.len() + 1);
+    let m: Map[string, bool] = map_new(ws.len() + 1);
     for w in ws { m = m.insert(w, true); }
     let n: i32 = 0;
     for w in ws { if (m.contains(w + "")) { n = n + 1; } }
@@ -3015,7 +3015,7 @@ struct Half { v: f32, n: i32 }
 // A method on a generic receiver is a template the receiver's type
 // instantiates: once at i32, once at string, whose payload the instance
 // hands back retained.
-function (o: Option[T]) has_it(): boolean { match (o) { Some(_) => { return true; }, None => { return false; } } }
+function (o: Option[T]) has_it(): bool { match (o) { Some(_) => { return true; }, None => { return false; } } }
 function (o: Option[T]) or_val(fallback: T): T { match (o) { Some(x) => { return x; }, None => { return fallback; } } }
 @noinline function opt_has(n: i32): i32 {
     let o: Option[i32] = Some(n);
@@ -3262,7 +3262,7 @@ function (p: Pt2) show(): void { print(p.tag + "!"); }
 // plain i32 or boolean in one instance and a string[] further down; the AST
 // lowering keeps the one erased body for its own callers, main among them.
 @noinline function add_at(n: i32, a: i32): i32 { return a + n; }
-@noinline function or_over(n: i32, a: boolean): boolean { return a || n > 1; }
+@noinline function or_over(n: i32, a: bool): bool { return a || n > 1; }
 @noinline function fold_acc[T](a: T, visit: (i32, T) => T): T {
     let acc: T = visit(1, a);
     acc = visit(2, acc);
@@ -3640,7 +3640,7 @@ function main(): i32 {
     let m: (i32, i32[]) = boxed(4);
     print_int(m.1[1]); print("");
     let ml: (i32, i32[]) = boxed_local(5);
-    let mc: (i32[], boolean) = boxed_carry(6);
+    let mc: (i32[], bool) = boxed_carry(6);
     print_int(ml.1[0]); print(""); print_int(mc.0[1]); print("");
     boxed_local(1);
     boxed_carry(2);

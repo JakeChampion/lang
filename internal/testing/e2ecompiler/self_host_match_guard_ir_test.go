@@ -12,9 +12,9 @@ function main(): i32 { let a = pick(Has(7)); let b = pick(Has(2)); let c = pick(
 	{"variant-eq-guard", `enum Opt { Has(i32), Nil }
 function pick(o: Opt): i32 { match (o) { Has(n) when n == 0 => { return 7; }, Has(n) => { return n; }, Nil => { return 9; } } }
 function main(): i32 { let a = pick(Has(0)); let b = pick(Has(5)); let c = pick(Nil); return a + b + c; }`},
-	{"litmatch-guard", `function f(tag: i32, big: boolean): i32 { match (tag) { 0 when big => { return 100; }, 0 => { return 1; }, _ => { return 9; } } }
+	{"litmatch-guard", `function f(tag: i32, big: bool): i32 { match (tag) { 0 when big => { return 100; }, 0 => { return 1; }, _ => { return 9; } } }
 function main(): i32 { let a = f(0, true); let b = f(0, false); let c = f(5, false); return a + b + c; }`},
-	{"litmatch-guard-flag", `function f(tag: i32, flag: boolean): i32 { match (tag) { 1 when flag => { return 50; }, 1 => { return 5; }, _ => { return 9; } } }
+	{"litmatch-guard-flag", `function f(tag: i32, flag: bool): i32 { match (tag) { 1 when flag => { return 50; }, 1 => { return 5; }, _ => { return 9; } } }
 function main(): i32 { let a = f(1, true); let b = f(1, false); let c = f(2, true); return a + b + c; }`},
 }
 

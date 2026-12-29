@@ -2,7 +2,7 @@ package e2ecompiler
 
 import "testing"
 
-const formatSpecIRPrelude = `function fmt_is_align(c: i32): boolean {
+const formatSpecIRPrelude = `function fmt_is_align(c: i32): bool {
     return c == 60 || c == 62 || c == 94;
 }
 function fmt_align_code(c: i32): i32 {
@@ -30,10 +30,10 @@ function fmt_apply_spec(s: string, spec: string): string {
         align = fmt_align_code(spec[p] as i32);
         p = p + 1;
     }
-    let plus: boolean = false;
+    let plus: bool = false;
     if (p < m && spec[p] == 43) { plus = true; p = p + 1; }
     else if (p < m && spec[p] == 45) { p = p + 1; }
-    let zero: boolean = false;
+    let zero: bool = false;
     if (p < m && spec[p] == 48) { zero = true; p = p + 1; }
     let width: i32 = 0;
     while (p < m && spec[p] >= 48 && spec[p] <= 57) {
@@ -84,7 +84,7 @@ function fmt_format(fmt: string, args: string[]): string {
         } else if (fmt[i] == 123) {
             let j: i32 = i + 1;
             while (j < n && fmt[j] != 125) { j = j + 1; }
-            let isPlaceholder: boolean = false;
+            let isPlaceholder: bool = false;
             let spec: str = "";
             if (j < n) {
                 spec = slice_unchecked(fmt, i + 1, j);

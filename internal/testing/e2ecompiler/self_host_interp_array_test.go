@@ -10,7 +10,7 @@ var interpArrayRecvCases = []struct {
 	src  string
 }{
 	{"generic-receiver", "function (xs: T[]) second(): T { return xs[1]; }\nfunction main(): i32 {\n  let xs: i32[] = [3, 7, 2];\n  if (xs.second() != 7) { return 1; }\n  let ws: string[] = [\"a\", \"b\"];\n  if (ws.second() != \"b\") { return 2; }\n  return 7;\n}\n"},
-	{"receiver-with-closure-param", "function (xs: T[]) count_if(p: (T) => boolean): i32 {\n  let n: i32 = 0;\n  let i: i32 = 0;\n  while (i < xs.len()) {\n    if (p(xs[i])) { n = n + 1; }\n    i = i + 1;\n  }\n  return n;\n}\nfunction main(): i32 {\n  let xs: i32[] = [1, 5, 9];\n  return xs.count_if((v: i32): boolean => { return v > 2; }) + 5;\n}\n"},
+	{"receiver-with-closure-param", "function (xs: T[]) count_if(p: (T) => bool): i32 {\n  let n: i32 = 0;\n  let i: i32 = 0;\n  while (i < xs.len()) {\n    if (p(xs[i])) { n = n + 1; }\n    i = i + 1;\n  }\n  return n;\n}\nfunction main(): i32 {\n  let xs: i32[] = [1, 5, 9];\n  return xs.count_if((v: i32): bool => { return v > 2; }) + 5;\n}\n"},
 	{"pinned-receiver", "pub function (arr: i32[]) second(): i32 { return arr[1]; }\nfunction main(): i32 {\n  let xs: i32[] = [3, 7, 2];\n  if (xs.second() != 7) { return 1; }\n  return 7;\n}\n"},
 
 	{"builtins-alongside-method", "function (xs: T[]) head(): T { return xs[0]; }\nfunction main(): i32 {\n  let xs: i32[] = [1, 2, 3];\n  let ys: i32[] = xs.append(4).with(0, 5);\n  if (ys.len() != 4 || ys[0] != 5) { return 1; }\n  if (ys.head() != 5) { return 2; }\n  return 7;\n}\n"},

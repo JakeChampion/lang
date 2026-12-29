@@ -35,7 +35,7 @@ var noRCIntrinsics = map[string]bool{
 // same set.
 var noRCScalars = map[string]bool{
 	"i8": true, "i16": true, "i32": true, "i64": true, "u8": true, "u16": true, "u32": true, "u64": true,
-	"usize": true, "f32": true, "f64": true, "boolean": true, "char": true,
+	"usize": true, "f32": true, "f64": true, "bool": true, "char": true,
 }
 
 // noRCMaxResults is the most scalars that a function returns in registers.

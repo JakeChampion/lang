@@ -12,7 +12,7 @@ function test_days_in_month_feb(): test.TestOutcome {
 }
 
 function test_days_in_month_others(): test.TestOutcome {
-  let ok: boolean = time.days_in_month(2024, 1) == 31
+  let ok: bool = time.days_in_month(2024, 1) == 31
     && time.days_in_month(2024, 4) == 30
     && time.days_in_month(2024, 12) == 31;
   return test.assert_true(ok);

@@ -14,7 +14,7 @@ function read(v: i32): ssa.SInst {
   return ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.ARR_AT, result: v, args: [0, 1], imm: 0, str: "i32", counted: false };
 }
 
-function graph(side_entry: boolean): ssa.SFunc {
+function graph(side_entry: bool): ssa.SFunc {
   let zero = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
   let one = ssa.SInst { ...zero, result: 1, imm: 1 };
   let entry = if (side_entry) { ssa.t_brif(1, 1, 4) } else { ssa.t_br(1) };

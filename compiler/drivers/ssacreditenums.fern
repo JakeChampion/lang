@@ -9,7 +9,7 @@ import "../semrecords";
 import "../semtypes";
 import "../typeinfo";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }

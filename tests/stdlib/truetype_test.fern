@@ -394,7 +394,7 @@ function test_group_count_past_the_font(): test.TestOutcome {
 
 // A font with one cmap subtable: `sub`, of format 4, or of format 12 when
 // `wide`.
-function font_of_cmap(wide: boolean, sub: u8[]): Option[truetype.Font] {
+function font_of_cmap(wide: bool, sub: u8[]): Option[truetype.Font] {
   let glyf = triangle(100);
   let loca = be16(be16([], 0), glyf.len() / 2);
   let cmap = cat(be32(be16(be16(be16(be16([], 0), 1), 3), if (wide) { 10 } else { 1 }), 12), sub);

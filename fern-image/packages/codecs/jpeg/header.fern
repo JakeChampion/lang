@@ -99,7 +99,7 @@ function frame(input: [u8], at: i32, end: i32, limits: HeaderLimits): Result[Fra
   return Ok(FrameInfo { layout: layout, components: components });
 }
 
-function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTable][], cancelled: () => boolean): Result[Option[QuantTable][], JpegError] {
+function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTable][], cancelled: () => bool): Result[Option[QuantTable][], JpegError] {
   if (start == end) {
     return Err(JpegError.Table);
   }
@@ -130,7 +130,7 @@ function quantization(input: [u8], start: i32, end: i32, tables: Option[QuantTab
   return Ok(tables);
 }
 
-function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable][], cancelled: () => boolean): Result[Option[HuffmanTable][], JpegError] {
+function huffman(input: [u8], start: i32, end: i32, tables: Option[HuffmanTable][], cancelled: () => bool): Result[Option[HuffmanTable][], JpegError] {
   if (start == end) {
     return Err(JpegError.Table);
   }
@@ -230,7 +230,7 @@ function scan(input: [u8], at: i32, end: i32, info: FrameInfo, quant: Option[Qua
 }
 
 // Parse the first baseline scan header. Entropy data and EOI remain unvalidated.
-pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => boolean): Result[JpegHeader, JpegError] {
+pub function parse(input: [u8], limits: HeaderLimits, cancelled: () => bool): Result[JpegHeader, JpegError] {
   if (limits.max_input_bytes <= 0 || limits.max_header_bytes <= 0 || limits.max_segments <= 0
     || limits.image.max_pixels <= 0 || limits.image.max_bytes <= 0
     || input.len() > limits.max_input_bytes || input.len() > 16777216) {

@@ -9,14 +9,14 @@ struct Reference { low: i64, high: i64, index: i32, rounded: i64 }
 
 struct WordReference { number: i64, low: i64, high: i64 }
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     eprint("wide large-push arithmetic controls failed: " + group);
     exit(180);
   }
 }
 
-function constant(r: ranges.Interval, v: value.Value, n: i64): boolean {
+function constant(r: ranges.Interval, v: value.Value, n: i64): bool {
   return value.valid(r, v) && v.factor == 0 && v.offset == n;
 }
 
@@ -233,7 +233,7 @@ function scalar_fact(row: reference.Case, r: ranges.Interval, v: value.Value): i
   return 0 as i64;
 }
 
-function value_operation(op: i32): boolean {
+function value_operation(op: i32): bool {
   return op == 3 || op == 4 || op == 6 || op == 7 || op == 8 || op == 9 || op == 10 || op == 13;
 }
 

@@ -51,7 +51,7 @@ pub function sides(a: smb.Entry[], b: smb.Entry[]): Sides {
 // folder has. `differ` are the paths whose bytes are not the same. `same`
 // counts the files that are the same. `whole` is false when a folder holds
 // more than the app read.
-pub struct Diff { left: string[], right: string[], differ: string[], same: i32, whole: boolean }
+pub struct Diff { left: string[], right: string[], differ: string[], same: i32, whole: bool }
 
 pub function empty(): Diff {
   return Diff { left: [], right: [], differ: [], same: 0, whole: true };

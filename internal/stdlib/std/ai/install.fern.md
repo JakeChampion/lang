@@ -208,7 +208,7 @@ function without(lines: string[], files: File[]): string[] {
 
 // Writes the lines `lines` as the record of the directory `dir`. A
 // directory with no line has no record.
-function record(dir: string, lines: string[]): boolean {
+function record(dir: string, lines: string[]): bool {
   let path = path_of(dir, RECORD);
   if (lines.len() == 0) {
     return stat(path).is_err() || remove_file(path).is_ok();
@@ -222,7 +222,7 @@ function record(dir: string, lines: string[]): boolean {
 }
 
 // Writes the line of each file of `files` in the record of `dir`.
-function note(dir: string, files: File[]): boolean {
+function note(dir: string, files: File[]): bool {
   let lines = without(recorded(dir), files);
   for f in files {
     lines = lines.append(line_of(f));
@@ -231,7 +231,7 @@ function note(dir: string, files: File[]): boolean {
 }
 
 // True if the file `f` is in the directory `dir` with its size.
-function sized(dir: string, f: File): boolean {
+function sized(dir: string, f: File): bool {
   return match (stat(path_of(dir, f.name))) {
     Ok(st) => st.is_file && st.size == f.size,
     Err(_) => false,
@@ -240,7 +240,7 @@ function sized(dir: string, f: File): boolean {
 
 // True if each file of the manifest is in the directory `dir` with its
 // size and with its line in the record. No file of the model is read.
-pub function (m: Manifest) installed(dir: string): boolean {
+pub function (m: Manifest) installed(dir: string): bool {
   return dir != "" && m.missing(dir).len() == 0;
 }
 
@@ -310,7 +310,7 @@ pub function (m: Manifest) verify(dir: string): Result[void, Error] {
 // size and with no line in the record. It records the file when its sum
 // agrees, and it removes the file when its sum does not. True if each file
 // of the manifest is then installed.
-pub function (m: Manifest) adopt(dir: string): boolean {
+pub function (m: Manifest) adopt(dir: string): bool {
   if (dir == "") {
     return false;
   }

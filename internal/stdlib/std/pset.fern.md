@@ -87,7 +87,7 @@ pub function (s: PSet[T]) len(): i32 {
   return s.root.len();
 }
 
-pub function (s: PSet[T]) is_empty(): boolean {
+pub function (s: PSet[T]) is_empty(): bool {
   return s.root.is_empty();
 }
 
@@ -99,7 +99,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) remove(x: T): PSet[T] {
   return PSet { root: s.root.remove(x) };
 }
 
-pub function (s: PSet[T: cmp.Hash + cmp.Eq]) contains(x: T): boolean {
+pub function (s: PSet[T: cmp.Hash + cmp.Eq]) contains(x: T): bool {
   return s.root.contains(x);
 }
 
@@ -162,7 +162,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) difference(other: PSet[T]): PSet[T]
   return out;
 }
 
-pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): boolean {
+pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): bool {
   if (s.len() > other.len()) {
     return false;
   }
@@ -178,7 +178,7 @@ pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_subset(other: PSet[T]): boolean 
 }
 
 impl[T: cmp.Hash + cmp.Eq] cmp.Eq for PSet[T] {
-  function (self: PSet[T]) eq(other: PSet[T]): boolean {
+  function (self: PSet[T]) eq(other: PSet[T]): bool {
     return self.len() == other.len() && self.is_subset(other);
   }
 }
@@ -206,7 +206,7 @@ impl[T: cmp.Display] cmp.Display for PSet[T] {
   }
 }
 
-pub function (s: PSet[T: cmp.Hash + cmp.Eq]) filter(pred: (T) => boolean): PSet[T] {
+pub function (s: PSet[T: cmp.Hash + cmp.Eq]) filter(pred: (T) => bool): PSet[T] {
   let out = new();
   let xs = s.to_array();
   let i = 0;
@@ -227,15 +227,15 @@ pub function (s: PSet[T]) for_each(f: (T) => void): void {
   s.root.for_each((k: T, v: i32) => f(k));
 }
 
-pub function (s: PSet[T]) is_valid(): boolean {
+pub function (s: PSet[T]) is_valid(): bool {
   return s.root.is_valid();
 }
 
-pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_superset(other: PSet[T]): boolean {
+pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_superset(other: PSet[T]): bool {
   return other.is_subset(s);
 }
 
-pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_disjoint(other: PSet[T]): boolean {
+pub function (s: PSet[T: cmp.Hash + cmp.Eq]) is_disjoint(other: PSet[T]): bool {
   return s.intersection(other).is_empty();
 }
 

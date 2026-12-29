@@ -27,7 +27,7 @@ pub function format_problems(ps: Problem[], max: i32): string {
   return out;
 }
 
-function width_letter(c: u8): boolean {
+function width_letter(c: u8): bool {
   return c == b'w' || c == b'l' || c == b'd';
 }
 
@@ -123,7 +123,7 @@ pub function sig_index(sigs: FnSig[]): NameIndex {
   return chain_names(names, params, tags);
 }
 
-pub function index_has(ix: NameIndex, name: string): boolean {
+pub function index_has(ix: NameIndex, name: string): bool {
   return index_row(ix, name).is_some();
 }
 
@@ -148,14 +148,14 @@ pub function index_tag(ix: NameIndex, name: string): Option[string] {
   return None;
 }
 
-function elem_width_kind(kt: i32): boolean {
+function elem_width_kind(kt: i32): bool {
   return kt == ir.K_ARR_MAKE || kt == ir.K_ARR_GET || kt == ir.K_ARR_SET || kt == ir.K_ARR_SLICE
     || kt == ir.K_ARR_RESERVE || kt == ir.K_ALLOC_U8;
 }
 
 // The element widths that the backends read. Each other width is read as a word.
 // An alloc_u8 also gives 0 for the default and 1 for a boolean, both words.
-pub function elem_width_ok(kt: i32, w: i32): boolean {
+pub function elem_width_ok(kt: i32, w: i32): bool {
   if (w == 8 || w == 16 || w == 32 || w == 64 || w == ir.width_ptr()) {
     return true;
   }
@@ -207,7 +207,7 @@ function mem_width_refusal(kt: i32, w: i32): string {
 // group access of packed bytes read no width. The integer lane ops have 8, 16
 // and 32. Lanes of 64 bits have no saturating op, average, minimum, maximum,
 // absolute value or multiply.
-function lane_widths(kt: i32, packed: boolean): i32[] {
+function lane_widths(kt: i32, packed: bool): i32[] {
   if (kt == ir.K_VPACK || kt == ir.K_VFROMINT || kt == ir.K_VTOINT) {
     return [32];
   }
@@ -235,7 +235,7 @@ function lane_widths(kt: i32, packed: boolean): i32[] {
   return [32, 64];
 }
 
-function lane_width_refusal(kt: i32, w: i32, packed: boolean): string {
+function lane_width_refusal(kt: i32, w: i32, packed: bool): string {
   let ws = lane_widths(kt, packed);
   let text = "";
   for i in 0..ws.len() {
@@ -293,7 +293,7 @@ function capture_start(ops: ir.Op[], at: i32): i32 {
   return j;
 }
 
-function word_source(ops: ir.Op[], at: i32): boolean {
+function word_source(ops: ir.Op[], at: i32): bool {
   let k = if (at >= 0) { ops[at].kind_tag } else { -1 };
   return k == ir.K_CALL_DIRECT || k == ir.K_CALL_INDIRECT || k == ir.K_CALL_CLOSURE_DIRECT;
 }

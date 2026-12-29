@@ -270,7 +270,7 @@ function mutations(): test.TestOutcome {
   return test.pass();
 }
 
-function storage_matches(values: [i32], expected: [u8], capacity: i32): boolean {
+function storage_matches(values: [i32], expected: [u8], capacity: i32): bool {
   if (values.len() != capacity) {
     return false;
   }

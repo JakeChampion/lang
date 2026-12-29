@@ -16,7 +16,7 @@ import "std/audio/mp3/header";
 import "std/audio/mp3/bits";
 import "std/audio/mp3/tables";
 
-pub struct Granule { part: i32, big: i32, gain: i32, compress: i32, block: i32, mixed: boolean, long_bands: i32, short_bands: i32, row: i32, table0: i32, table1: i32, table2: i32, region0_end: i32, region1_end: i32, sub0: i32, sub1: i32, sub2: i32, pre: boolean, scale: i32, count1: i32, scfsi: i32 }
+pub struct Granule { part: i32, big: i32, gain: i32, compress: i32, block: i32, mixed: bool, long_bands: i32, short_bands: i32, row: i32, table0: i32, table1: i32, table2: i32, region0_end: i32, region1_end: i32, sub0: i32, sub1: i32, sub2: i32, pre: bool, scale: i32, count1: i32, scfsi: i32 }
 
 pub struct Side { begin: i32, granules: Granule[] }
 

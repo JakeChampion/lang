@@ -165,7 +165,7 @@ function made(ctx: usize, class: string, gain: i32, purpose: i32, kind: i32): Op
 }
 
 // Asks for the focus. It is false when Android refuses, as during a call.
-pub function request(ctx: usize, f: Focus): boolean {
+pub function request(ctx: usize, f: Focus): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 64)) {
     return false;

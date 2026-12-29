@@ -23,8 +23,8 @@ func TestSelfHostCheckOpenCallWholeArgAgreesWithGo(t *testing.T) {
 		"let a = idt([mk0()]);",
 		// A typed element gives the open call its type.
 		"let a = idt([mk0(), [u]]);",
-		"let a = idt([mk1(), Some(u)]); let g: boolean = a;",
-		"let a = two([[u]], [mk0(), [1]]); let g: boolean = a;",
+		"let a = idt([mk1(), Some(u)]); let g: bool = a;",
+		"let a = two([[u]], [mk0(), [1]]); let g: bool = a;",
 		// A destination gives the open call its type.
 		"let a: u8[][] = idt([mk0(), [1]]);",
 		// Literals only stay open for a later use.

@@ -12,7 +12,7 @@ const PUSH_FRAME: i32 = 19;
 
 const POP_FRAME: i32 = 20;
 
-function healthy(e: jni.Env, ref: usize): boolean {
+function healthy(e: jni.Env, ref: usize): bool {
   return jni.check(e).is_ok() && ref != 0 as usize;
 }
 
@@ -32,7 +32,7 @@ function made(e: jni.Env, class: string, sig: string, values: usize[]): jni.Loca
 }
 
 // Runs `body` in a frame of local references, which Android frees after it.
-function framed(e: jni.Env, refs: i32, body: () => boolean): boolean {
+function framed(e: jni.Env, refs: i32, body: () => bool): bool {
   unsafe {
     if (jni.call1(e, PUSH_FRAME, refs as usize) as i32 != 0) {
       jni.exception_clear(e);
@@ -67,7 +67,7 @@ pub const DOWNLOADS: string = "content://com.android.externalstorage.documents/d
 
 // Tells the picker of `intent` to start in the folder `folder`, a URI of a
 // document, or in its last folder for "".
-function start_in(e: jni.Env, intent: usize, folder: string): boolean {
+function start_in(e: jni.Env, intent: usize, folder: string): bool {
   if (folder.len() == 0) {
     return true;
   }
@@ -80,12 +80,12 @@ function start_in(e: jni.Env, intent: usize, folder: string): boolean {
 // Shows the picker of documents of Android for one file of the MIME type
 // `mime`. It starts in `folder`, as start_in tells. The result comes to onActivityResult of the activity with the
 // request code `request`, which gives it to `picked`.
-pub function pick(ctx: usize, mime: string, folder: string, request: i32): boolean {
+pub function pick(ctx: usize, mime: string, folder: string, request: i32): bool {
   if (android.detached(ctx)) {
     return false;
   }
   let e = android.env(ctx);
-  return framed(e, 16, (): boolean => {
+  return framed(e, 16, (): bool => {
     let intent = made(e, "android/content/Intent", "(Ljava/lang/String;)V", [jni.new_string(e, "android.intent.action.OPEN_DOCUMENT").ref]);
     if (intent.is_null()) {
       return false;
@@ -122,7 +122,7 @@ pub function read(ctx: usize, uri: usize, scratch: string, most: i64): Option[(s
   let e = android.env(ctx);
   defer jni.delete_global_ref(e, jni.Global { ref: uri });
   let name = cell_new("");
-  let copied = framed(e, 32, (): boolean => {
+  let copied = framed(e, 32, (): bool => {
     let resolver = jni.call_object(e, android.activity_object(ctx), "getContentResolver", "()Landroid/content/ContentResolver;", []);
     if (!healthy(e, resolver.ref)) {
       return false;
@@ -166,7 +166,7 @@ function display_name(e: jni.Env, resolver: usize, uri: usize): string {
 
 // Copies the Java InputStream `input` to the file `path`, in parts of 64 KB,
 // and stops after `most` bytes.
-function copy_to(e: jni.Env, input: usize, path: string, most: i64): boolean {
+function copy_to(e: jni.Env, input: usize, path: string, most: i64): bool {
   let buffer = jni.new_byte_array(e, 65536);
   let out = made(e, "java/io/FileOutputStream", "(Ljava/lang/String;)V", [jni.new_string(e, path).ref]);
   if (!healthy(e, buffer.ref) || out.is_null()) {

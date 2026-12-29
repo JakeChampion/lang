@@ -115,12 +115,12 @@ function take(m: Map[i32[], i32]): i32 { return 0; }
 function main(): i32 { return 0; }
 `, false},
 	{"nested-tuple-and-array-key", `import "core/map";
-function take(m: Map[(boolean, string[], (u8, char)), i32]): i32 { return 0; }
+function take(m: Map[(bool, string[], (u8, char)), i32]): i32 { return 0; }
 function main(): i32 { return 0; }
 `, false},
-	{"boolean-key", `import "core/map";
+	{"bool-key", `import "core/map";
 function main(): i32 {
-    let m: Map[boolean, i32] = map_new(8);
+    let m: Map[bool, i32] = map_new(8);
     m = m.insert(true, 5);
     return m.get_or(true, 0);
 }

@@ -5,7 +5,7 @@ import "std/option";
 // A android.app.Notification.
 pub struct Notification { ref: usize }
 
-pub function (x: Notification) is_null(): boolean {
+pub function (x: Notification) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -35,7 +35,7 @@ pub function (c: NotificationClass) release(e: jni.Env): void {
 // A android.app.Notification.Builder.
 pub struct Notification_Builder { ref: usize }
 
-pub function (x: Notification_Builder) is_null(): boolean {
+pub function (x: Notification_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -95,7 +95,7 @@ pub function (c: Notification_BuilderClass) new_context(e: jni.Env, a0: Context)
 }
 
 // False when the device does not have the member of `new_context_string`.
-pub function (c: Notification_BuilderClass) has_new_context_string(): boolean {
+pub function (c: Notification_BuilderClass) has_new_context_string(): bool {
   return c.id_new_context_string.is_some();
 }
 
@@ -125,7 +125,7 @@ pub function (c: Notification_BuilderClass) build(e: jni.Env, self: Notification
 }
 
 // android.app.Notification.Builder.setAutoCancel(Z)Landroid/app/Notification$Builder;
-pub function (c: Notification_BuilderClass) set_auto_cancel(e: jni.Env, self: Notification_Builder, a0: boolean): Result[Notification_Builder, jni.JavaError] {
+pub function (c: Notification_BuilderClass) set_auto_cancel(e: jni.Env, self: Notification_Builder, a0: bool): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_auto_cancel, args);
@@ -165,7 +165,7 @@ pub function (c: Notification_BuilderClass) set_content_title(e: jni.Env, self: 
 }
 
 // android.app.Notification.Builder.setOngoing(Z)Landroid/app/Notification$Builder;
-pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notification_Builder, a0: boolean): Result[Notification_Builder, jni.JavaError] {
+pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notification_Builder, a0: bool): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, jni.jbool(a0));
   let got = jni.invoke(e, 0, self.ref, c.id_set_ongoing, args);
@@ -175,7 +175,7 @@ pub function (c: Notification_BuilderClass) set_ongoing(e: jni.Env, self: Notifi
 }
 
 // android.app.Notification.Builder.setProgress(IIZ)Landroid/app/Notification$Builder;
-pub function (c: Notification_BuilderClass) set_progress(e: jni.Env, self: Notification_Builder, a0: i32, a1: i32, a2: boolean): Result[Notification_Builder, jni.JavaError] {
+pub function (c: Notification_BuilderClass) set_progress(e: jni.Env, self: Notification_Builder, a0: i32, a1: i32, a2: bool): Result[Notification_Builder, jni.JavaError] {
   let args = jni.jvalue_alloc(3);
   jni.jvalue_set_int(args, 0, a0 as usize);
   jni.jvalue_set_int(args, 1, a1 as usize);
@@ -209,7 +209,7 @@ pub function (c: Notification_BuilderClass) set_style(e: jni.Env, self: Notifica
 // A android.app.Notification.BigTextStyle.
 pub struct Notification_BigTextStyle { ref: usize }
 
-pub function (x: Notification_BigTextStyle) is_null(): boolean {
+pub function (x: Notification_BigTextStyle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -267,7 +267,7 @@ pub function (c: Notification_BigTextStyleClass) big_text(e: jni.Env, self: Noti
 // A android.app.Notification.Style.
 pub struct Notification_Style { ref: usize }
 
-pub function (x: Notification_Style) is_null(): boolean {
+pub function (x: Notification_Style) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -297,7 +297,7 @@ pub function (c: Notification_StyleClass) release(e: jni.Env): void {
 // A android.app.NotificationChannel.
 pub struct NotificationChannel { ref: usize }
 
-pub function (x: NotificationChannel) is_null(): boolean {
+pub function (x: NotificationChannel) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -344,7 +344,7 @@ pub function (c: NotificationChannelClass) new(e: jni.Env, a0: string, a1: jni.O
 // A android.app.NotificationManager.
 pub struct NotificationManager { ref: usize }
 
-pub function (x: NotificationManager) is_null(): boolean {
+pub function (x: NotificationManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -379,12 +379,12 @@ pub function (c: NotificationManagerClass) release(e: jni.Env): void {
 }
 
 // False when the device does not have the member of `are_notifications_enabled`.
-pub function (c: NotificationManagerClass) has_are_notifications_enabled(): boolean {
+pub function (c: NotificationManagerClass) has_are_notifications_enabled(): bool {
   return c.id_are_notifications_enabled.is_some();
 }
 
 // android.app.NotificationManager.areNotificationsEnabled()Z
-pub function (c: NotificationManagerClass) are_notifications_enabled(e: jni.Env, self: NotificationManager): Result[boolean, jni.JavaError] {
+pub function (c: NotificationManagerClass) are_notifications_enabled(e: jni.Env, self: NotificationManager): Result[bool, jni.JavaError] {
   let Some(id) = c.id_are_notifications_enabled else {
     return Err(jni.absent("android.app.NotificationManager.areNotificationsEnabled"));
   };
@@ -406,7 +406,7 @@ pub function (c: NotificationManagerClass) cancel(e: jni.Env, self: Notification
 }
 
 // False when the device does not have the member of `create_notification_channel`.
-pub function (c: NotificationManagerClass) has_create_notification_channel(): boolean {
+pub function (c: NotificationManagerClass) has_create_notification_channel(): bool {
   return c.id_create_notification_channel.is_some();
 }
 
@@ -437,7 +437,7 @@ pub function (c: NotificationManagerClass) notify(e: jni.Env, self: Notification
 // A android.app.PendingIntent.
 pub struct PendingIntent { ref: usize }
 
-pub function (x: PendingIntent) is_null(): boolean {
+pub function (x: PendingIntent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -483,7 +483,7 @@ pub function (c: PendingIntentClass) get_activity(e: jni.Env, a0: Context, a1: i
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -552,7 +552,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -597,7 +597,7 @@ pub function (c: IntentClass) set_action(e: jni.Env, self: Intent, a0: string): 
 // A android.content.pm.PackageManager.
 pub struct PackageManager { ref: usize }
 
-pub function (x: PackageManager) is_null(): boolean {
+pub function (x: PackageManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

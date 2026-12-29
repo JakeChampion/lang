@@ -135,10 +135,10 @@ func TestExternBoolArrayParamCustomProvider(t *testing.T) {
 	w := buildBoolArrayUserWorld(t, wasmtools, dir, iface)
 	const want = "ct-ok"
 	src := `@import("local:test/src@0.1.0", "count-true")
-function count_true(b: boolean[]): i32;
+function count_true(b: bool[]): i32;
 
 function main(): i32 {
-	let bs: boolean[] = [true, false, true];
+	let bs: bool[] = [true, false, true];
 	if (count_true(bs) == 2) { write("` + want + `"); } else { write("ct-bad"); }
 	return 0;
 }`

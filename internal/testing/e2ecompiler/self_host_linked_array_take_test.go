@@ -34,7 +34,7 @@ pub function without_last(body: Stmt[]): Stmt[] {
   return out;
 }
 
-pub function is_missing_tail(st: Stmt): boolean {
+pub function is_missing_tail(st: Stmt): bool {
   if let Stmt.Unknown(m) = st {
     return m.tail == 7;
   }
@@ -47,14 +47,14 @@ const linkedTakeMain = `import "./stmts";
 struct Func { body: stmts.Stmt[] }
 
 @noinline
-function never_returns(e: stmts.Expr, bound: boolean): boolean {
+function never_returns(e: stmts.Expr, bound: bool): bool {
   if let stmts.Expr.Name(n) = e {
     return bound && n == "exit";
   }
   return false;
 }
 
-function leaves(body: stmts.Stmt[], jumps: boolean, bound: boolean): boolean {
+function leaves(body: stmts.Stmt[], jumps: bool, bound: bool): bool {
   if (body.len() == 0) {
     return false;
   }
@@ -73,7 +73,7 @@ function leaves(body: stmts.Stmt[], jumps: boolean, bound: boolean): boolean {
 }
 
 @noinline
-function exits(f: Func): boolean {
+function exits(f: Func): bool {
   return leaves(f.body, false, true);
 }
 

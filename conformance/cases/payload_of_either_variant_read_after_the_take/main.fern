@@ -21,7 +21,7 @@ function (a: Ip) bytes(): u8[] {
   }
 }
 
-function (a: Ip) mapped(): boolean {
+function (a: Ip) mapped(): bool {
   match (a) {
     V4(b) => {
       return false;

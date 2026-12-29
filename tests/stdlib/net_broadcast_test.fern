@@ -29,7 +29,7 @@ function port_of(sock: Socket): i32 {
   return 0;
 }
 
-function sent(sock: Socket, port: i32): boolean {
+function sent(sock: Socket, port: i32): bool {
   let to = net.socket_addr(net.V4([127u8, 255u8, 255u8, 255u8]), port);
   match (net.send_to(sock, [104u8, 105u8], to)) {
     Ok(n) => {

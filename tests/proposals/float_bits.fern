@@ -226,7 +226,7 @@ function test_the_classifier_agrees_with_the_stdlib(): test.TestOutcome {
       return test.fail(ns[i] + ": bits say " + class_name(c)
         + ", std/f64 says is_inf=" + x.is_inf().to_string());
     }
-    let finite: boolean = c == CLASS_ZERO() || c == CLASS_SUBNORMAL()
+    let finite: bool = c == CLASS_ZERO() || c == CLASS_SUBNORMAL()
       || c == CLASS_NORMAL();
     if (finite != x.is_finite()) {
       return test.fail(ns[i] + ": bits say " + class_name(c)

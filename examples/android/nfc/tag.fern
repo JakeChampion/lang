@@ -24,13 +24,13 @@ pub enum Store {
   Unformatted,
   // `capacity` is the largest message in bytes. A tag that is `lockable`
   // can become read-only.
-  Formatted { capacity: i32, writable: boolean, lockable: boolean, message: u8[] },
+  Formatted { capacity: i32, writable: bool, lockable: bool, message: u8[] },
 }
 
 // A tag that came near. `held` is the reference of the tag on the phone.
 // `card` is true for a tag with ISO-DEP, which can be the card of a phone.
 // `lines` are the lines of the screen for the tag.
-pub struct Tag { held: jni.Global, card: boolean, lines: string[], store: Store }
+pub struct Tag { held: jni.Global, card: bool, lines: string[], store: Store }
 
 // The NDEF message of a tag that has the NDEF format.
 pub function (t: Tag) message(): Option[u8[]] {
@@ -59,18 +59,18 @@ pub enum Signal {
 pub struct Device {
   // Starts the reader mode. It gives false when the phone has no NFC, and
   // when NFC is off.
-  listen: () => boolean,
+  listen: () => bool,
   stop: () => void,
   link: (jni.Global, Tech) => Option[Link],
   // Sets the time that the phone waits for an answer of a link, in
   // milliseconds.
-  wait: (Link, i32) => boolean,
+  wait: (Link, i32) => bool,
   // Sends a command through a link. The answer comes as a signal.
-  send: (Link, u8[]) => boolean,
+  send: (Link, u8[]) => bool,
   // Writes an NDEF message through a link. The end comes as a signal.
-  write: (Link, u8[]) => boolean,
+  write: (Link, u8[]) => bool,
   // Makes the tag of a link read-only. The end comes as a signal.
-  lock: (Link) => boolean,
+  lock: (Link) => bool,
   close: (Link) => void,
   // Lets go of a tag that the app does not use.
   release: (jni.Global) => void,

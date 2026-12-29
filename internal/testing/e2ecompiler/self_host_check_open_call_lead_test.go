@@ -16,7 +16,7 @@ func TestSelfHostCheckOpenCallLeadKeepsE040AgreesWithGo(t *testing.T) {
 		"let a = mx([mk0(), 1]); let b: f64 = a;",
 		"let a = mx([mk0(), 1.5]); let b: f64 = a;",
 		"let a = mx([mk0(), 1]); let b: string = a;",
-		"let a = mx([mk0(), 1]); let g: boolean = a;",
+		"let a = mx([mk0(), 1]); let g: bool = a;",
 		"let a = mx([mk0(), 1]); let b = [a, u];",
 		"let a = mx([mk0(), 1]); let b: u8 = a + 1;",
 		"let a = mx([mk0(), mk0(), 1]); let b: u8 = a;",

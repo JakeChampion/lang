@@ -1,5 +1,5 @@
 // Generated from FFmpeg AVC and HEVC records.
-pub struct Vector { hevc: boolean, config: string, packet: string, argb: string }
+pub struct Vector { hevc: bool, config: string, packet: string, argb: string }
 
 pub function vectors(): Vector[] {
   return [

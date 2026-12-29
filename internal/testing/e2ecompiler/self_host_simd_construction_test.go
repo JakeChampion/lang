@@ -21,7 +21,7 @@ func simdConstructionProgram() string {
 @noinline function stack32(a: f32, b: f32, c: f32, d: f32, e: f32, f: f32, g: f32, h: f32, i: f32, j: f32, k: f32, l: f32): f32x4 {
   return __f32x4_of(j, l, a, b);
 }
-function check(v: f32x4, a: f32, b: f32, c: f32, d: f32): boolean {
+function check(v: f32x4, a: f32, b: f32, c: f32, d: f32): bool {
   return __f32x4_lane_bits(v, 0) == f32_bits(a) as u32
     && __f32x4_lane_bits(v, 1) == f32_bits(b) as u32
     && __f32x4_lane_bits(v, 2) == f32_bits(c) as u32

@@ -24,12 +24,12 @@ function required(tags: [envelope.Tag], signature: i64): Result[envelope.Tag, Mo
   return Err(ModelError.MissingTag);
 }
 
-function xyz(input: [u8], tags: [envelope.Tag], signature: i64, cancelled: () => boolean): Result[tag_data.XyzNumerators, ModelError] {
+function xyz(input: [u8], tags: [envelope.Tag], signature: i64, cancelled: () => bool): Result[tag_data.XyzNumerators, ModelError] {
   let tag = required(tags, signature)?;
   return match (tag_data.read_xyz_triplet(input[tag.offset:tag.offset + tag.size], cancelled)) { Ok(value) => Ok(value), Err(tag_data.TagError.Cancelled) => Err(ModelError.Cancelled), Err(error) => Err(ModelError.Tag(error)) };
 }
 
-function curve(input: [u8], tags: [envelope.Tag], signature: i64, limits: tag_data.CurveLimits, cancelled: () => boolean): Result[tag_data.CurveData, ModelError] {
+function curve(input: [u8], tags: [envelope.Tag], signature: i64, limits: tag_data.CurveLimits, cancelled: () => bool): Result[tag_data.CurveData, ModelError] {
   let tag = required(tags, signature)?;
   let value = match (tag_data.read_curve(input[tag.offset:tag.offset + tag.size], limits, cancelled)) { Ok(value) => value, Err(tag_data.TagError.Cancelled) => { return Err(ModelError.Cancelled); }, Err(error) => { return Err(ModelError.Tag(error)); } };
   // Existing evaluators check their entire declared coefficient domain before a result.
@@ -63,13 +63,13 @@ function curve(input: [u8], tags: [envelope.Tag], signature: i64, limits: tag_da
   return Ok(value);
 }
 
-function forward_lut(signature: i64): boolean {
+function forward_lut(signature: i64): bool {
   return signature == 0x41324230i64 || signature == 0x41324231i64 || signature == 0x41324232i64
     || signature == 0x44324230i64 || signature == 0x44324231i64 || signature == 0x44324232i64 || signature == 0x44324233i64;
 }
 
 // This selects bounded forward data, not complete profile conformance or transform eligibility.
-pub function read(input: [u8], requested: envelope.Intent, limits: ModelLimits, cancelled: () => boolean): Result[ForwardData, ModelError] {
+pub function read(input: [u8], requested: envelope.Intent, limits: ModelLimits, cancelled: () => bool): Result[ForwardData, ModelError] {
   if (limits.profile.max_bytes <= 0 || limits.profile.max_tags <= 0 || limits.curve.max_bytes <= 0 || limits.curve.max_samples <= 0) {
     return Err(ModelError.Limit);
   }

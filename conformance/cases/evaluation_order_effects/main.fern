@@ -6,7 +6,7 @@
 import "core/cmp";
 import "core/map";
 function mark(n: i32): i32 { print(n.to_string()); return n; }
-function yes(n: i32, value: boolean): boolean { print(n.to_string()); return value; }
+function yes(n: i32, value: bool): bool { print(n.to_string()); return value; }
 function combine(a: i32, b: i32): i32 { print("body"); return a + b; }
 function callable(): (i32, i32) => i32 { print("callee"); return combine; }
 enum Choice { Both(i32, i32), Empty }

@@ -11,7 +11,7 @@ import (
 // through a loop on the other. The loop carries the fields apart. The record
 // that probe and emit take is the parameter itself, so fill allocates nothing,
 // as its fip claim requires.
-const carriedRecordLentSrc = `struct Db { capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32, slots: i32, live: i32, out_count: i32, refused: boolean, used: i32[], hashes: i64[], keys: u8[], values: u8[], output: u8[] }
+const carriedRecordLentSrc = `struct Db { capacity: i32, key_bytes: i32, value_bytes: i32, batch: i32, slots: i32, live: i32, out_count: i32, refused: bool, used: i32[], hashes: i64[], keys: u8[], values: u8[], output: u8[] }
 @noinline fip function probe(db: Db, k: i32): i32 { return db.used[0] + k; }
 fip function emit(own db: Db, x: i32): Db {
   return Db { ...db, out_count: db.out_count + x };
@@ -43,7 +43,7 @@ function main(): i32 {
 // wire calls itself in tail position, so a loop carries its borrowed record.
 // A record built from the fields of a borrowed parameter has no box to reuse,
 // so the loop keeps the record whole and a call allocates nothing.
-const carriedRecordBorrowedSrc = `struct Resp { status: i32, headers: string[], body: string, trailers: string[], a: i32, b: i32, c: i32, d: i32, e: i64, f: i64, g: boolean, h: string }
+const carriedRecordBorrowedSrc = `struct Resp { status: i32, headers: string[], body: string, trailers: string[], a: i32, b: i32, c: i32, d: i32, e: i64, f: i64, g: bool, h: string }
 @noinline function sink(r: Resp): i32 { return r.status + r.headers.len() + r.body.len(); }
 @noinline function wire(r: Resp, tries: i32): i32 {
   if (r.status < 0 || r.trailers.len() > 2) {

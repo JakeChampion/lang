@@ -298,11 +298,11 @@ The width of a line is the difference between the sums at two items. TeX keeps t
 // the first item at each item or after it that a break does not discard.
 // `ordered` tells that no width and no stretch is negative, so a line that
 // starts later is not wider and cannot stretch more.
-struct Sums { width: i64[], stretch: i64[], shrink: i64[], fil: i32[], kept: i32[], ordered: boolean }
+struct Sums { width: i64[], stretch: i64[], shrink: i64[], fil: i32[], kept: i32[], ordered: bool }
 
 // A break does not discard a box or a hyphen.
 @inline
-function is_kept(kind: u8): boolean {
+function is_kept(kind: u8): bool {
   return kind == BOX || kind >= HYPHEN;
 }
 
@@ -403,7 +403,7 @@ function stretched(shortfall: i64, stretch: i64, fil: i32): i32 {
 // pass with the value `reach`. The function has no division. When it gives
 // false, the badness can also be more than the threshold.
 @inline
-function too_loose(reach: i64, shortfall: i64, stretch: i64): boolean {
+function too_loose(reach: i64, shortfall: i64, stretch: i64): bool {
   return reach >= 0i64 && shortfall <= 7230584i64 && stretch <= 0x7fffffffi64 && shortfall * 297i64 >= reach * stretch;
 }
 
@@ -449,7 +449,7 @@ struct Nodes { pos: i32[], start: i32[], line: i32[], fit: i32[], total: i64[], 
 
 // The values of a pass that do not change. `reach` is for `too_loose`: -1
 // when the pass permits each badness.
-struct Pass { widths: i32[], o: Options, threshold: i32, last: boolean, extra: i64, hyphens: boolean, reach: i64 }
+struct Pass { widths: i32[], o: Options, threshold: i32, last: bool, extra: i64, hyphens: bool, reach: i64 }
 
 const END: i32 = -1;
 
@@ -472,7 +472,7 @@ function width_of(p: Pass, l: i32): i64 {
 // The demerits of a line of the badness `b` that ends at a break of the
 // cost `pi`. `both` tells that the line and the line before it end at a
 // hyphen, and `apart` tells that their classes are not near.
-function demerits(o: Options, b: i32, pi: i32, both: boolean, at_end: boolean, apart: boolean): i64 {
+function demerits(o: Options, b: i32, pi: i32, both: bool, at_end: bool, apart: bool): i64 {
   let d = o.line_penalty as i64 + b as i64;
   d = if (d >= 10000i64 || d <= -10000i64) { 100000000i64 } else { d * d };
   let cost = pi as i64;
@@ -556,7 +556,7 @@ function recorded(own nd: Nodes, fit: i32, d: i64, r: i32): Nodes {
 // The values of one break that do not change while the nodes are tried:
 // the item, the cost, 4 for a break at a hyphen, the first item of the next
 // line, and the sums at the break. The width has the width of the hyphen.
-struct Break { at: i32, cost: i32, flag: i32, start: i32, width: i64, stretch: i64, shrink: i64, fil: i32, at_end: boolean }
+struct Break { at: i32, cost: i32, flag: i32, start: i32, width: i64, stretch: i64, shrink: i64, fil: i32, at_end: bool }
 
 function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Break {
   return Break { at: b, cost: if (pi <= -INFINITE) { EJECT } else { pi }, flag: flag, start: s.kept[if (flag != 0 && b < s.kept.len() - 1) { b + 1 } else { b }], width: s.width[b] + hyphen, stretch: s.stretch[b] + p.extra, shrink: s.shrink[b], fil: s.fil[b], at_end: b == s.kept.len() - 1 };
@@ -567,7 +567,7 @@ function break_at(s: Sums, p: Pass, b: i32, pi: i32, flag: i32, hyphen: i64): Br
 // result is `TOO_LOOSE` for a line that `too_loose` finds, when `open`
 // permits that result.
 @inline
-function line_fit(s: Sums, k: Break, from: i32, width: i64, open: boolean, reach: i64): i32 {
+function line_fit(s: Sums, k: Break, from: i32, width: i64, open: bool, reach: i64): i32 {
   let shortfall = width - (k.width - s.width[from]);
   if (shortfall > 0i64) {
     let stretch = k.stretch - s.stretch[from];

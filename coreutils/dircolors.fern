@@ -3,7 +3,7 @@ import "./lib/colordb";
 import "./lib/fnmatch";
 import "./lib/gnu";
 
-function eq_fold(a: u8[], lo: i32, hi: i32, b: string): boolean {
+function eq_fold(a: u8[], lo: i32, hi: i32, b: string): bool {
   if (hi - lo != b.len()) {
     return false;
   }
@@ -104,11 +104,11 @@ function lookup(kw: u8[], lo: i32, hi: i32): (i32, string) {
   return (0, "");
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c == 9 || c == 11 || c == 12 || c == 13;
 }
 
-struct Parse { body: u8[], ok: boolean }
+struct Parse { body: u8[], ok: bool }
 
 function st_global(): i32 {
   return 0;
@@ -126,7 +126,7 @@ function st_termyes(): i32 {
   return 3;
 }
 
-function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: boolean, code: string, arg_lo: i32, arg_hi: i32, ls: boolean): void {
+function entry_push(h: usize, text: u8[], item_lo: i32, item_hi: i32, star: bool, code: string, arg_lo: i32, arg_hi: i32, ls: bool): void {
   if (ls) {
     buf_push(h, "\x1b[");
     buf_push_bytes_range(h, text, arg_lo, arg_hi);
@@ -167,7 +167,7 @@ function unknown_keyword(name: string, lineno: i32, text: u8[], lo: i32, hi: i32
   stderr().write_bytes(message);
 }
 
-function parse(text: u8[], name: string, term: string, colorterm: string, ls: boolean): Parse {
+function parse(text: u8[], name: string, term: string, colorterm: string, ls: bool): Parse {
   let h = buf_new(text.len() + 16);
   let ok = true;
   let state = st_global();
@@ -307,7 +307,7 @@ function escape_push(h: usize, s: u8[], lo: i32, hi: i32): void {
   }
 }
 
-struct Input { bytes: u8[], ok: boolean }
+struct Input { bytes: u8[], ok: bool }
 
 function read_stream(own r: Reader, name: string): Input {
   let h = buf_new(0);
@@ -388,7 +388,7 @@ function help_text(): string {
   return out;
 }
 
-function shell_is_csh(shell: string): boolean {
+function shell_is_csh(shell: string): bool {
   let base = shell;
   if let Some(cut) = shell.last_index_of("/") {
     base = slice_unchecked(shell, cut + 1, shell.len()) + "";

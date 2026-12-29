@@ -128,7 +128,7 @@ pub function (b: Beacon) announce(): Result[void, string] {
 
 // Answers one query that waits. False when no query for the service waits.
 // The call does not block.
-pub function (b: Beacon) answer(): boolean {
+pub function (b: Beacon) answer(): bool {
   return mdns.answer_next(b.sock, b.service, b.group, time.duration_millis(0i64)).unwrap_or(false);
 }
 
@@ -139,7 +139,7 @@ pub function close(own b: Beacon): void {
 }
 
 // Asks `group` for the hosts.
-pub function ask(sock: Socket, group: net.SocketAddr): boolean {
+pub function ask(sock: Socket, group: net.SocketAddr): bool {
   return mdns.send(sock, mdns.browse_query(KIND), group).is_ok();
 }
 

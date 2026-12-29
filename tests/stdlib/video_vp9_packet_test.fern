@@ -23,7 +23,7 @@ function fixture(count: i32, width: i32, trailing: i32): u8[] {
   return bytes.append(marker);
 }
 
-function layout(count: i32, width: i32, trailing: i32): boolean {
+function layout(count: i32, width: i32, trailing: i32): bool {
   let bytes = fixture(count, width, trailing);
   let Ok(value) = vp9.split_packet(bytes, frame.default_limits()) else {
     return false;

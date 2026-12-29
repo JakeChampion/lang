@@ -21,7 +21,7 @@ function shown(p: params.Params): string {
   return "odcid " + cid(p.original_destination_connection_id) + " idle " + p.max_idle_timeout.to_string() + " token " + cid(p.stateless_reset_token) + " udp " + p.max_udp_payload_size.to_string() + " data " + p.initial_max_data.to_string() + " local " + p.initial_max_stream_data_bidi_local.to_string() + " remote " + p.initial_max_stream_data_bidi_remote.to_string() + " uni " + p.initial_max_stream_data_uni.to_string() + " streams " + p.initial_max_streams_bidi.to_string() + "/" + p.initial_max_streams_uni.to_string() + " ack " + p.ack_delay_exponent.to_string() + "/" + p.max_ack_delay.to_string() + " migration " + (!p.disable_active_migration).to_string() + " cids " + p.active_connection_id_limit.to_string() + " iscid " + cid(p.initial_source_connection_id) + " rscid " + cid(p.retry_source_connection_id);
 }
 
-function decoded(block: string, from_server: boolean): string {
+function decoded(block: string, from_server: bool): string {
   match (params.decode(__codec_bytes(hex.decode(block)), from_server)) {
     Ok(p) => {
       return shown(p);

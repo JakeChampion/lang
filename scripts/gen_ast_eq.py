@@ -35,7 +35,7 @@ OUTPUT = "compiler/asteq.fern"
 # The comparisons that the checker calls. Each other function is one that
 # these reach.
 ROOTS = (("ast", "ExprCall"), ("typeinfo", "Type"))
-SCALARS = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "boolean", "string"}
+SCALARS = {"i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64", "bool", "string"}
 # The nodes that one comparison reads at most.
 LIMIT = 65536
 # The fields that hold the written arms of a `match`. The node of each field
@@ -247,7 +247,7 @@ class Generator:
         module, name = key
         qualified = f"{module}.{name}"
         fn = snake(name)
-        return (f"pub function same_{fn}(a: {qualified}, b: {qualified}): boolean {{\n"
+        return (f"pub function same_{fn}(a: {qualified}, b: {qualified}): bool {{\n"
                 f"  return {fn}_left(a, b, LIMIT) >= 0;\n}}\n")
 
     def render(self):

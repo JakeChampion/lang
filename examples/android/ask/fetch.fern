@@ -29,11 +29,11 @@ pub const FETCH_FAILED: i32 = 2;
 // Wi-Fi only when its last argument is true. It returns the number of the
 // download, or -1. `state` gives the state of a download and the bytes
 // that came. `remove` deletes a download and its file.
-pub struct Fetch { start: (string, string, boolean) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
+pub struct Fetch { start: (string, string, bool) => i64, state: (i64) => (i32, i64), remove: (i64) => void }
 
 // A page that cannot download.
 pub function no_fetch(): Fetch {
-  return Fetch { start: (address: string, name: string, wifi: boolean): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
+  return Fetch { start: (address: string, name: string, wifi: bool): i64 => -1i64, state: (id: i64): (i32, i64) => (FETCH_FAILED, 0i64), remove: (id: i64): void => {} };
 }
 
 function megabytes(bytes: i64): string {
@@ -92,7 +92,7 @@ pub struct Item { address: string, name: string }
 // Wi-Fi only when `wifi` is true. A file with the same name there goes
 // first. `size` is the bytes of all the files. The result has the number
 // of each download, or the note for the person.
-pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: boolean): Result[i64[], string] {
+pub function begin(f: Fetch, shared: string, items: Item[], size: i64, wifi: bool): Result[i64[], string] {
   let short = room_note(free_at(shared), size);
   if (short != "") {
     return Err(short);
@@ -141,7 +141,7 @@ const STEADY_NS: i64 = 5000000000i64;
 // The line of the page for a download with `came` of `total` bytes after
 // `ns` nanoseconds. `waits` is true for a download on Wi-Fi only, which
 // waits when the phone has no Wi-Fi.
-pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): string {
+pub function progress_note(came: i64, total: i64, ns: i64, waits: bool): string {
   let part = NOTE_DOWNLOADING + ": " + (came * 100i64 / total.max(1i64)).to_string() + "% of " + megabytes(total) + " MB";
   if (came <= 0i64) {
     return part + (if (waits) { ". The download waits for Wi-Fi." } else { "." });
@@ -159,11 +159,11 @@ pub function progress_note(came: i64, total: i64, ns: i64, waits: boolean): stri
 
 // A download that the system has: the name of its model, the monotonic
 // time of its start in ns, and the numbers of its files.
-pub struct Coming { name: string, since: i64, wifi: boolean, ids: i64[] }
+pub struct Coming { name: string, since: i64, wifi: bool, ids: i64[] }
 
 // Keeps the download `c` in the file `file`, so that the app finds it
 // after a new start.
-pub function keep_coming(file: string, c: Coming): boolean {
+pub function keep_coming(file: string, c: Coming): bool {
   if (file == "" || create_dir_all(path.parent(file).unwrap_or(".")).is_err()) {
     return false;
   }

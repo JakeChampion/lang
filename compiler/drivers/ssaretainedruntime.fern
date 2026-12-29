@@ -7,13 +7,13 @@ import "../ssaruntimeunique" as unique;
 import "../util";
 import "std/string";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-function check(text: string, arm: boolean, ok: boolean): void {
+function check(text: string, arm: bool, ok: bool): void {
   let p = unique.check(text, if (arm) { "arm64" } else { "x86-64" });
   if (p.ok != ok || p.function_name != "__fn___fern_rc_is_unique" || p.message == "") {
     print(p.function_name + ": " + p.message);
@@ -49,7 +49,7 @@ function fragment(text: string): string {
   return "";
 }
 
-function instructions(text: string, arm: boolean): void {
+function instructions(text: string, arm: bool): void {
   let from = if (arm) { ["ldr x2, [sp]", "mov x0, #0", "mov x0, #1", "tbnz x2, #0,", "blo ", "and x2, x2, #0xfffffffffffffffd", "ldur w3, [x2, #-8]", "cmp w3, #1", "bne "] } else { ["movq 8(%rsp), %rcx", "movq $0, %rax", "movq $1, %rax", "jnz ", "jb ", "andq $-3, %rcx", "movl -8(%rcx), %edx", "cmpl $1, %edx", "jne "] };
   let to = if (arm) { ["ldr x2, [sp, #8]", "mov x0, #1", "mov x0, #0", "tbz x2, #0,", "b ", "", "ldur w3, [x2, #-4]", "cmp w3, #2", "beq "] } else { ["movq 16(%rsp), %rcx", "movq $1, %rax", "movq $0, %rax", "jz ", "jmp ", "", "movl -4(%rcx), %edx", "cmpl $2, %edx", "je "] };
   for i in 0..from.len() {
@@ -65,7 +65,7 @@ function instructions(text: string, arm: boolean): void {
   guards(text, arm);
 }
 
-function guards(text: string, arm: boolean): void {
+function guards(text: string, arm: bool): void {
   let tag = if (arm) { "tbnz x2, #0, .Lshuniq_ret\n" } else { "testb $1, %cl\njnz .Lshuniq_ret\n" };
   let low = if (arm) { "blo .Lshuniq_ret\n" } else { "jb .Lshuniq_ret\n" };
   let one = if (arm) { "cmp w3, #1\n" } else { "cmpl $1, %edx\n" };
@@ -75,7 +75,7 @@ function guards(text: string, arm: boolean): void {
   check(change(text, "ret\n", ""), arm, false);
 }
 
-function feasible_paths(text: string, arm: boolean): void {
+function feasible_paths(text: string, arm: bool): void {
   let jump = if (arm) { "b " } else { "jmp " };
   let entry = "__fn___fern_rc_is_unique:\n";
   let cycle = ".Lunreachable_a:\n" + jump + ".Lunreachable_b\n.Lunreachable_b:\n" + jump + ".Lunreachable_a\n";
@@ -86,7 +86,7 @@ function feasible_paths(text: string, arm: boolean): void {
   check(change(text, "ret\n", jump + ".Lunreachable_a\n") + cycle, arm, false);
 }
 
-function indexed_paths(text: string, arm: boolean): void {
+function indexed_paths(text: string, arm: bool): void {
   let jump = if (arm) { "b " } else { "jmp " };
   let entry = "__fn___fern_rc_is_unique:\n";
   let prefix = jump + ".Lindexed0\n";
@@ -109,7 +109,7 @@ function indexed_paths(text: string, arm: boolean): void {
   check(change(text, entry, entry + jump + "\n"), arm, false);
 }
 
-pub function run(output: string, arm: boolean): void {
+pub function run(output: string, arm: bool): void {
   check(output, arm, true);
   check(output, !arm, false);
   let text = fragment(output);
@@ -133,7 +133,7 @@ pub function run(output: string, arm: boolean): void {
   instructions(text, arm);
 }
 
-pub function debug(g: ircore.Gated, arm: boolean): void {
+pub function debug(g: ircore.Gated, arm: bool): void {
   let sw = asmcore.Switches { backtrace: false, sanitize: true, sandbox: false, cover: false, symbols: false, optimize: false, leak_check: false, rc_free_debug: false, rc_trace: false, rc_trace_deep: false, var_rows: false, shared: false, size: false, harden: false, heap_limit: 0i64, quarantine: asmcore.quarantine_default(), cpu_limit: 0i64, pie: false, profile: "", target: "", line_maps: [], ram_base: 0i64, ram_size: 0i64, interrupts: [], early: "", secondary: "", user_mode: false, jobs: 1, quick: false };
   if (arm) {
     let out = asm_arm64_ir.emit_module_ir_unit_arm64_prepared(g.im, true, false, "", ["heap"], g.im.funcs, g.stab, 0, -1, g.cache, g.physical, semlower.runtime_module_lowering, sw, true);

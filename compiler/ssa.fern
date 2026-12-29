@@ -12,13 +12,13 @@ import "std/string";
 // result a count, or a scalar lane call whose word holds a reference and its
 // count. `op` is the operator of a semantic binary instruction, and
 // `ast.NoOp` for each other instruction.
-pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: boolean, op: ast.Operator }
+pub struct SInst { kind_tag: i32, result: i32, args: i32[], imm: i32, str: string, ir_kind: i32, counted: bool, op: ast.Operator }
 
 pub struct STerm { kind_tag: TermKind, cond: i32, target: i32, t: i32, f: i32, value: i32, targets: i32[] }
 
 pub struct SBlock { id: i32, insts: SInst[], term: STerm, preds: i32[] }
 
-pub struct SFunc { name: string, nparams: i32, nvals: i32, blocks: SBlock[], entry: i32, takes_env: boolean }
+pub struct SFunc { name: string, nparams: i32, nvals: i32, blocks: SBlock[], entry: i32, takes_env: bool }
 
 // The kinds of SInst. Negative kinds describe semantic instructions.
 // NONE is the kind of no_inst().
@@ -228,12 +228,12 @@ pub function switch_hit(t: STerm): i32 {
 }
 
 // The block ends with a return, a jump or a two-way branch.
-pub function plain_end(t: STerm): boolean {
+pub function plain_end(t: STerm): bool {
   return t.kind_tag == RetTerm || t.kind_tag == BrTerm || t.kind_tag == BrIfTerm;
 }
 
 // The terminator reads cond: a two-way branch or a jump through a table.
-pub function tests(t: STerm): boolean {
+pub function tests(t: STerm): bool {
   return t.kind_tag == BrIfTerm || t.kind_tag == SwitchTerm;
 }
 
@@ -362,19 +362,19 @@ pub const SEM_MAP_SLOT: i32 = -62;
 
 pub const SEM_MAP_SLOT_GET: i32 = -63;
 
-function semantic_names_symbol(id: i32): boolean {
+function semantic_names_symbol(id: i32): bool {
   return id == SEM_CALL || id == SEM_VARIANT_NEW || id == SEM_VARIANT_IS || id == SEM_VARIANT_GET
     || id == SEM_VARIANT_UP || id == SEM_VARIANT_AS || id == SEM_CLOSURE_NEW;
 }
 
 // A count or a uniqueness test of a value with no tag in bit 1. The mark 8
 // adds that the value is never an odd address (ir.boxed_count).
-pub function aligned_count(ins: SInst): boolean {
+pub function aligned_count(ins: SInst): bool {
   return ins.imm == 4 || even_count(ins);
 }
 
 // A count of a value that is never an odd address.
-pub function even_count(ins: SInst): boolean {
+pub function even_count(ins: SInst): bool {
   return ins.imm == 8 || shared_dec(ins);
 }
 
@@ -385,19 +385,19 @@ pub function plain_imm(ins: SInst): i32 {
   return ins.imm;
 }
 
-function carries_imm(kind: i32): boolean {
+function carries_imm(kind: i32): bool {
   return kind == CONST_INT || kind == CONST_BOOL || kind == PARAM || kind == SEM_TUPLE_GET || kind == SEM_RECORD_GET || kind == SEM_VARIANT_GET || kind == SEM_HOLE_FILL;
 }
 
-function carries_str(kind: i32): boolean {
+function carries_str(kind: i32): bool {
   return kind == BINARY || kind == UNARY || kind == CALL || kind == LIT_EQ || semantic_names_symbol(kind);
 }
 
-function shows_imm(ins: SInst): boolean {
+function shows_imm(ins: SInst): bool {
   return carries_imm(ins.kind_tag) || (ins.kind_tag >= LD_AT && ins.kind_tag <= ARR_ST || ins.kind_tag == LD_SUM) && ins.imm != 0;
 }
 
-function shows_str(ins: SInst): boolean {
+function shows_str(ins: SInst): bool {
   return carries_str(ins.kind_tag) || ins.kind_tag >= LD_AT && ins.kind_tag <= LANE_STORE && (ins.str != "" || ins.counted);
 }
 
@@ -666,7 +666,7 @@ pub function kind_count(): i32 {
   return KIND_NAMES.len() - 1;
 }
 
-pub function kind_retired(id: i32): boolean {
+pub function kind_retired(id: i32): bool {
   return id > 0 && id < KIND_NAMES.len() && KIND_NAMES[id] == "";
 }
 
@@ -716,22 +716,22 @@ function rewrite_term(t: STerm, resolved: i32[]): STerm {
 
 // A call_word copies a word of the last call's result out of its register.
 // It calls nothing.
-pub function result_word(ins: SInst): boolean {
+pub function result_word(ins: SInst): bool {
   return ins.kind_tag == FLAT_OP && ins.str == "call_word";
 }
 
 // A ret_word puts a word of the function's result in its register.
-pub function return_word(ins: SInst): boolean {
+pub function return_word(ins: SInst): bool {
   return ins.kind_tag == FLAT_OP && ins.str == "ret_word";
 }
 
 // An area_set or area_get writes or reads one word of an area.
-pub function area_word(ins: SInst): boolean {
+pub function area_word(ins: SInst): bool {
   return ins.kind_tag == FLAT_OP && (ins.str == "area_set" || ins.str == "area_get");
 }
 
 // A flat op that moves one word. It calls nothing.
-pub function flat_word(ins: SInst): boolean {
+pub function flat_word(ins: SInst): bool {
   return result_word(ins) || return_word(ins) || area_word(ins);
 }
 
@@ -774,7 +774,7 @@ pub function result_word_masks(f: SFunc, ops: ir.Op[]): i32[] {
   return masks;
 }
 
-function inst_is_call(ins: SInst): boolean {
+function inst_is_call(ins: SInst): bool {
   if (flat_word(ins)) {
     return false;
   }
@@ -786,21 +786,21 @@ function inst_is_call(ins: SInst): boolean {
 }
 
 // A runtime abort exits the process, so no value has to survive it.
-pub function never_returns(ins: SInst): boolean {
+pub function never_returns(ins: SInst): bool {
   return inst_is_call(ins) && ins.args.len() == 0
     && (ins.str == "__fern_oob_abort" || ins.str == "__fern_str_oob_abort" || ins.str == "__fern_slice_abort" || ins.str == "__fern_alloc_size_abort");
 }
 
 // Whether a counted call of the kind `kind` clobbers the float registers. A
 // cold call saves the live ones, and an inline count changes none.
-pub function clobbers_floats(kind: i32): boolean {
+pub function clobbers_floats(kind: i32): bool {
   return kind != COLD_SLOW && kind != COLD_BRANCH && kind != COLD_INLINE;
 }
 
 // For each position, whether a counted call there clobbers the float
 // registers.
-pub function float_call_positions(f: SFunc, cold: i32[]): boolean[] {
-  let out: boolean[] = [];
+pub function float_call_positions(f: SFunc, cold: i32[]): bool[] {
+  let out: bool[] = [];
   for blk in f.blocks {
     for k in 0..blk.insts.len() {
       let pos = out.len();
@@ -811,16 +811,16 @@ pub function float_call_positions(f: SFunc, cold: i32[]): boolean[] {
   return out;
 }
 
-pub function cold_call(ins: SInst): boolean {
+pub function cold_call(ins: SInst): bool {
   return ins.kind_tag == RT_CALL && ins.result >= 0 && ins.str.starts_with("arr_push");
 }
 
 // A back-reference copy calls only when its inline copy cannot run.
-pub function back_copy_call(ins: SInst): boolean {
+pub function back_copy_call(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.result >= 0 && ins.str == "__fern_bytes_append_back";
 }
 
-pub function reuse_alloc_call(ins: SInst): boolean {
+pub function reuse_alloc_call(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.result >= 0 && ins.str == "__fern_alloc_reuse" && ins.args.len() == 2;
 }
 
@@ -832,38 +832,38 @@ pub const REUSE_NULL: i32 = 7;
 pub const REUSE_SPLIT: i32 = 8;
 
 // A reuse allocation that always allocates.
-pub function fresh_alloc_call(ins: SInst): boolean {
+pub function fresh_alloc_call(ins: SInst): bool {
   return reuse_alloc_call(ins) && ins.imm == REUSE_NULL;
 }
 
 // A reuse allocation that calls only when its token is null or has another
 // size.
-pub function inline_reuse_call(ins: SInst): boolean {
+pub function inline_reuse_call(ins: SInst): bool {
   return reuse_alloc_call(ins) && ins.imm != REUSE_NULL;
 }
 
 // A reuse allocation that tests its token inline. A build for size calls the
 // helper instead.
-pub function slow_reuse_call(ins: SInst, size: boolean): boolean {
+pub function slow_reuse_call(ins: SInst, size: bool): bool {
   return !size && inline_reuse_call(ins);
 }
 
 // A reuse allocation that the emitters expand inline.
-pub function alloc_inline(ins: SInst, size: boolean): boolean {
+pub function alloc_inline(ins: SInst, size: bool): bool {
   return fresh_alloc_call(ins) || slow_reuse_call(ins, size);
 }
 
 // A call that the allocator counts: it returns, and its result is not the
 // block's own return value.
-pub function counted_call(blk: SBlock, k: i32): boolean {
+pub function counted_call(blk: SBlock, k: i32): bool {
   let ins = blk.insts[k];
   return inst_is_call(ins) && !never_returns(ins) && !returns_call(blk, k);
 }
 
 // For each position, whether a counted call there clobbers the caller
 // registers: a cold call saves what it needs itself.
-pub function hard_call_positions(f: SFunc, cold: i32[]): boolean[] {
-  let out: boolean[] = [];
+pub function hard_call_positions(f: SFunc, cold: i32[]): bool[] {
+  let out: bool[] = [];
   for blk in f.blocks {
     for k in 0..blk.insts.len() {
       let pos = out.len();
@@ -877,7 +877,7 @@ pub function hard_call_positions(f: SFunc, cold: i32[]): boolean[] {
 // `early` has each block that runs before the function makes its frame, and
 // `sites` has each block that makes the frame when control enters it. The two
 // are empty when the frame is made at the entry.
-pub struct FrameSplit { early: boolean[], sites: boolean[] }
+pub struct FrameSplit { early: bool[], sites: bool[] }
 
 // The positions that the jumps of `t` reach. The emitter sends a jump to a
 // block that only passes it on to the end of that chain (`forward_target`),
@@ -907,7 +907,7 @@ function block_successors(at: i32[], fwd: i32[], t: STerm): i32[] {
 // are all early or all not early, so the frame is made one time on each path.
 // The split is empty unless an early block returns. It is empty also when a
 // chain is too long for one walk: a block can then fall through a site.
-pub function frame_split(f: SFunc, at: i32[], ok: boolean[], tied: i32[], fwd: i32[]): FrameSplit {
+pub function frame_split(f: SFunc, at: i32[], ok: bool[], tied: i32[], fwd: i32[]): FrameSplit {
   let none = FrameSplit { early: [], sites: [] };
   let n = f.blocks.len();
   if (n == 0 || f.blocks[0].id != f.entry || !ok[0]) {
@@ -999,7 +999,7 @@ pub function with_kernels(cold: i32[], clobbers: i32[]): i32[] {
 
 // `light` says the box routines of the build change only the result and
 // their arguments.
-pub function cold_positions(f: SFunc, size: boolean, back: boolean, light: boolean): i32[] {
+pub function cold_positions(f: SFunc, size: bool, back: bool, light: bool): i32[] {
   let cold = cold_blocks(f);
   let out: i32[] = [];
   for bi in 0..f.blocks.len() {
@@ -1014,7 +1014,7 @@ pub function cold_positions(f: SFunc, size: boolean, back: boolean, light: boole
 
 // The block of a record, a variant or a tuple, and the allocation for a null
 // token, which goes to the same routine.
-pub function light_call(ins: SInst): boolean {
+pub function light_call(ins: SInst): bool {
   return ins.kind_tag == ARR_BOX && ins.str == "box" || fresh_alloc_call(ins);
 }
 
@@ -1032,27 +1032,27 @@ pub const SHARED_DEC: i32 = 10;
 // The imm of the release of a static box (ir.static_release).
 pub const STATIC_RELEASE: i32 = 11;
 
-pub function static_release(ins: SInst): boolean {
+pub function static_release(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && ins.imm == STATIC_RELEASE;
 }
 
-pub function shared_dec(ins: SInst): boolean {
+pub function shared_dec(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && ins.imm == SHARED_DEC && ins.str.starts_with("__sem_release_");
 }
 
 // A release with no test of the count.
-pub function sole_release(ins: SInst): boolean {
+pub function sole_release(ins: SInst): bool {
   return ins.imm == SOLE || ins.imm == SOLE_BOX;
 }
 
 // A release that the emitters test inline: the count of a shared box goes
 // down by one, and only a unique box calls the routine. The helper release
 // of a record or a variant has the mark 7 (`ir.box_release`).
-pub function inline_release(ins: SInst): boolean {
+pub function inline_release(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && (ins.str == "__fern_rc_dec" && !sole_release(ins) && !static_release(ins) || ins.imm == 7 && ins.str.starts_with("__sem_release_"));
 }
 
-function cold_kind(blk: SBlock, k: i32, cold: boolean, size: boolean, back: boolean, light: boolean): i32 {
+function cold_kind(blk: SBlock, k: i32, cold: bool, size: bool, back: bool, light: bool): i32 {
   let ins = blk.insts[k];
   if (light && light_call(ins)) {
     return COLD_LIGHT;
@@ -1076,17 +1076,17 @@ function cold_kind(blk: SBlock, k: i32, cold: boolean, size: boolean, back: bool
 }
 
 // A call in a cold block, or an allocation for a null token.
-function cold_branch(blk: SBlock, k: i32, cold: boolean): boolean {
+function cold_branch(blk: SBlock, k: i32, cold: bool): bool {
   let ins = blk.insts[k];
   return (cold || fresh_alloc_call(ins)) && inst_is_call(ins) && !never_returns(ins) && !returns_call(blk, k);
 }
 
-pub function cold_blocks(f: SFunc): boolean[] {
+pub function cold_blocks(f: SFunc): bool[] {
   let at = block_positions(f);
   return cold_blocks_with_dominators(f, at, immediate_dominators(f, at));
 }
 
-function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): boolean[] {
+function cold_blocks_with_dominators(f: SFunc, at: i32[], idom: i32[]): bool[] {
   let n = f.blocks.len();
   let latch = __alloc_i32(n);
   let span = __alloc_i32(n);
@@ -1188,7 +1188,7 @@ pub function dominance(f: SFunc, at: i32[]): Dominance {
   return Dominance { idom: idom, postorder: order };
 }
 
-function retreats_dominated(f: SFunc, at: i32[], idom: i32[], po: i32[], order: i32[]): boolean {
+function retreats_dominated(f: SFunc, at: i32[], idom: i32[], po: i32[], order: i32[]): bool {
   for b in order {
     for pid in f.blocks[b].preds {
       let p = position_of(at, pid);
@@ -1263,7 +1263,7 @@ pub function reverse_postorder(f: SFunc, at: i32[]): i32[] {
   return out;
 }
 
-function dominates(idom: i32[], a: i32, b: i32): boolean {
+function dominates(idom: i32[], a: i32, b: i32): bool {
   if (idom[b] < 0) {
     return false;
   }
@@ -1277,12 +1277,12 @@ function dominates(idom: i32[], a: i32, b: i32): boolean {
   return true;
 }
 
-pub function returns_call(blk: SBlock, k: i32): boolean {
+pub function returns_call(blk: SBlock, k: i32): bool {
   let ins = blk.insts[k];
   return k == blk.insts.len() - 1 && blk.term.kind_tag == RetTerm && ins.result >= 0 && blk.term.value == ins.result;
 }
 
-pub function calls_out(f: SFunc): boolean {
+pub function calls_out(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (calls(ins)) {
@@ -1293,11 +1293,11 @@ pub function calls_out(f: SFunc): boolean {
   return false;
 }
 
-pub function calls(ins: SInst): boolean {
+pub function calls(ins: SInst): bool {
   return inst_is_call(ins) && !rc_inlined(ins) && !never_returns(ins);
 }
 
-pub function rc_inlined(ins: SInst): boolean {
+pub function rc_inlined(ins: SInst): bool {
   if (ins.kind_tag != CALL || ins.args.len() != 1) {
     return false;
   }
@@ -1316,7 +1316,7 @@ function calls_before(calls: i32[], total_pos: i32): i32[] {
   return cum;
 }
 
-function spans_call(cum: i32[], lo: i32, hi: i32): boolean {
+function spans_call(cum: i32[], lo: i32, hi: i32): bool {
   if (hi <= lo + 1) {
     return false;
   }
@@ -1333,17 +1333,17 @@ function spans_call(cum: i32[], lo: i32, hi: i32): boolean {
 
 // With no saved register left, saving a caller register around the cold
 // calls costs less than a spill that every iteration loads and stores.
-function cold_caller(saved_free: i32, cold_calls: boolean, pick: i32, cum: i32[], lo: i32, hi: i32): boolean {
+function cold_caller(saved_free: i32, cold_calls: bool, pick: i32, cum: i32[], lo: i32, hi: i32): bool {
   return saved_free == 0 && cold_calls && pick >= 0 && !spans_call(cum, lo, hi);
 }
 
 // The calls that clobber the registers of one class: the count of them before
 // each position, and the values that are live after one.
-struct Clobbering { cum: i32[], crossing: boolean[] }
+struct Clobbering { cum: i32[], crossing: bool[] }
 
 // A value spans a call when it is live after one. `crossing` gives that from
 // block liveness. Without it, any call inside the value's interval counts.
-function spans_clobber(c: Clobbering, lo: i32, hi: i32, v: i32): boolean {
+function spans_clobber(c: Clobbering, lo: i32, hi: i32, v: i32): bool {
   if (v < c.crossing.len()) {
     return c.crossing[v];
   }
@@ -1352,7 +1352,7 @@ function spans_clobber(c: Clobbering, lo: i32, hi: i32, v: i32): boolean {
 
 // Whether each value needs a home that a call keeps. `floats` marks the
 // values of the float class.
-function hard_spans(f: SFunc, bw: i32[], cold: i32[], lo: i32[], hi: i32[], weight: i32[], floats: boolean[], integer: Clobbering, floating: Clobbering): boolean[] {
+function hard_spans(f: SFunc, bw: i32[], cold: i32[], lo: i32[], hi: i32[], weight: i32[], floats: bool[], integer: Clobbering, floating: Clobbering): bool[] {
   let out = __alloc_bool(f.nvals);
   let cost = if (cold.len() == 0) { [] } else { cold_call_cost(f, cold, bw) };
   for v in 0..f.nvals {
@@ -1515,7 +1515,7 @@ function first_above(xs: i32[], v: i32): i32 {
 
 // The instruction at `ii` is `a * b` and the next one is the unsigned high half
 // of the same product, so one widening multiply can make both.
-pub function wide_product_at(blk: SBlock, ii: i32): boolean {
+pub function wide_product_at(blk: SBlock, ii: i32): bool {
   if (ii < 0 || ii + 1 >= blk.insts.len()) {
     return false;
   }
@@ -1530,11 +1530,11 @@ pub function wide_product_at(blk: SBlock, ii: i32): boolean {
   return lo.args[0] == hi.args[0] && lo.args[1] == hi.args[1] || lo.args[0] == hi.args[1] && lo.args[1] == hi.args[0];
 }
 
-pub function binary_fixes_abi(kind: i32): boolean {
+pub function binary_fixes_abi(kind: i32): bool {
   return kind >= ir.K_DIV_S && kind <= ir.K_REM_U || kind == ir.K_MULHI_U || kind == ir.K_MULHI_S;
 }
 
-function pick_caller_reg(free: i32[], abi_reg: i32, want_abi: boolean, abi_ok: boolean): i32 {
+function pick_caller_reg(free: i32[], abi_reg: i32, want_abi: bool, abi_ok: bool): i32 {
   if (free.len() == 0) {
     return -1;
   }
@@ -1561,7 +1561,7 @@ function pick_caller_reg(free: i32[], abi_reg: i32, want_abi: boolean, abi_ok: b
   return abi_reg;
 }
 
-function pick_fixed_reg(free: i32[], abi_reg: i32, want_abi: boolean, abi_ok: boolean, fixed: ssafixed.Table, lo: i32, hi: i32): i32 {
+function pick_fixed_reg(free: i32[], abi_reg: i32, want_abi: bool, abi_ok: bool, fixed: ssafixed.Table, lo: i32, hi: i32): i32 {
   if (ssafixed.empty(fixed)) {
     return pick_caller_reg(free, abi_reg, want_abi, abi_ok);
   }
@@ -1583,7 +1583,7 @@ function pick_fixed_reg(free: i32[], abi_reg: i32, want_abi: boolean, abi_ok: bo
   return -1;
 }
 
-function preferred_register_allowed(reg: i32, abi: i32, abi_ok: boolean, spans: boolean, lo: i32, hi: i32, fixed: ssafixed.Table): boolean {
+function preferred_register_allowed(reg: i32, abi: i32, abi_ok: bool, spans: bool, lo: i32, hi: i32, fixed: ssafixed.Table): bool {
   return reg >= 0 && !spans && (reg != abi || abi_ok) && ssafixed.allows(fixed, reg, lo, hi);
 }
 
@@ -1612,14 +1612,14 @@ function remove_reg(free: i32[], reg: i32): i32[] {
   return out;
 }
 
-function forbidden_abi(abi_reg: i32, allowed: boolean): i32 {
+function forbidden_abi(abi_reg: i32, allowed: bool): i32 {
   if (allowed) {
     return -1;
   }
   return abi_reg;
 }
 
-function cheapest_active(act_val: i32[], act_reg: i32[], act_hi: i32[], shared_with: i32[], lent: boolean[], weight: i32[], lo: i32[], hi: i32[], lens: i32[], now: i32, nregs: i32, need_saved: boolean, forbidden: i32, fixed: ssafixed.Table, until: i32): i32 {
+function cheapest_active(act_val: i32[], act_reg: i32[], act_hi: i32[], shared_with: i32[], lent: bool[], weight: i32[], lo: i32[], hi: i32[], lens: i32[], now: i32, nregs: i32, need_saved: bool, forbidden: i32, fixed: ssafixed.Table, until: i32): i32 {
   let best: i32 = -1;
   let best_w = 0;
   let best_len = 1;
@@ -1652,7 +1652,7 @@ function cmp_spill_cost(w1: i32, len1: i32, w2: i32, len2: i32): i32 {
 
 // The positions a chain's values are live at, or, with no live lengths, the
 // span from its first value's start to its end.
-function chain_len(v: i32, top: i32, shared_with: i32[], lent: boolean[], lo: i32[], hi: i32[], lens: i32[], now: i32): i32 {
+function chain_len(v: i32, top: i32, shared_with: i32[], lent: bool[], lo: i32[], hi: i32[], lens: i32[], now: i32): i32 {
   if (lens.len() == 0) {
     return top - chain_lo(v, shared_with, lo, hi, now) + 1;
   }
@@ -1695,11 +1695,11 @@ function chain_lo(v: i32, shared_with: i32[], lo: i32[], hi: i32[], now: i32): i
 // The first value of a chain counts: its mates are the same value at another
 // place. But a value that borrowed the register is not a mate, and it can end
 // before the value that lent it. It then counts no more.
-function heads(v: i32, lent: boolean[], hi: i32[], now: i32): boolean {
+function heads(v: i32, lent: bool[], hi: i32[], now: i32): bool {
   return v >= lent.len() || !lent[v] || still_holds(v, hi, now);
 }
 
-function chain_weight(v: i32, shared_with: i32[], lent: boolean[], weight: i32[], hi: i32[], now: i32): i32 {
+function chain_weight(v: i32, shared_with: i32[], lent: bool[], weight: i32[], hi: i32[], now: i32): i32 {
   let w = 0;
   if (heads(v, lent, hi, now)) {
     w = weight[v];
@@ -1714,7 +1714,7 @@ function chain_weight(v: i32, shared_with: i32[], lent: boolean[], weight: i32[]
   return w;
 }
 
-function any_below(xs: i32[], x: i32): boolean {
+function any_below(xs: i32[], x: i32): bool {
   for e in xs {
     if (e < x) {
       return true;
@@ -1723,7 +1723,7 @@ function any_below(xs: i32[], x: i32): boolean {
   return false;
 }
 
-function still_holds(ev: i32, hi: i32[], now: i32): boolean {
+function still_holds(ev: i32, hi: i32[], now: i32): bool {
   return hi[ev] >= now;
 }
 
@@ -1742,7 +1742,7 @@ function furthest_latches(f: SFunc, at: i32[]): i32[] {
 }
 
 // Whether a loop holds a block after its header.
-function has_loop_body(latch: i32[]): boolean {
+function has_loop_body(latch: i32[]): bool {
   for h in 0..latch.len() {
     if (latch[h] > h) {
       return true;
@@ -1789,12 +1789,12 @@ function drop_active_at(a: i32[], k: i32): i32[] {
 pub struct Alloc { reg_of: i32[], def_pos: i32[], lo: i32[], hi: i32[], cold: i32[] }
 
 // An integer add, subtract, bitwise op or compare. None of these can trap.
-pub function no_trap_int_binary(ins: SInst): boolean {
+pub function no_trap_int_binary(ins: SInst): bool {
   let k = ins.ir_kind;
   return ins.kind_tag == BINARY && (k == ir.K_ADD || k == ir.K_SUB || k == ir.K_AND || k == ir.K_OR || k == ir.K_XOR || ir.is_int_cmp_kind(k));
 }
 
-pub function lane_inst(ins: SInst): boolean {
+pub function lane_inst(ins: SInst): bool {
   let k = ins.kind_tag;
   return (k == BINARY || k == UNARY || k == TERNARY || k == LANE_STORE) && ir.is_lane_kind(ins.ir_kind);
 }
@@ -1803,7 +1803,7 @@ pub function lane_inst(ins: SInst): boolean {
 // one lane, the arithmetic, the bitwise operations, the compares, the shifts,
 // widen, narrow, swizzle and the conversions between signed lanes and float
 // lanes.
-pub function pure_lane(ins: SInst): boolean {
+pub function pure_lane(ins: SInst): bool {
   if (!lane_inst(ins) || ins.kind_tag == LANE_STORE || ins.result < 0) {
     return false;
   }
@@ -1813,7 +1813,7 @@ pub function pure_lane(ins: SInst): boolean {
     || k >= ir.K_VIWIDENLOS && k <= ir.K_VISWIZZLE || k == ir.K_VFROMINT || k == ir.K_VTOINT;
 }
 
-pub function lane_param(f: SFunc, p: i32): boolean {
+pub function lane_param(f: SFunc, p: i32): bool {
   if (f.blocks.len() == 0) {
     return false;
   }
@@ -1837,7 +1837,7 @@ pub function f32_param_mark(): string {
 
 // The mark of a lane load that reads at a fixed distance from an address
 // that other loads of its block share.
-pub function lane_shared(mark: string): boolean {
+pub function lane_shared(mark: string): bool {
   return mark.starts_with("@");
 }
 
@@ -1873,7 +1873,7 @@ function lane_index(defs: SInst[], v: i32): LaneIndex {
   return LaneIndex { root: x, plus: 0i64 };
 }
 
-pub function unchecked_lane_load(ins: SInst): boolean {
+pub function unchecked_lane_load(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.ir_kind == ir.K_VGET && ins.args.len() == 2 && ins.result >= 0 && (ins.str == ":unchecked" || ins.str == ":unchecked:bytes");
 }
 
@@ -1979,11 +1979,11 @@ pub function shared_lane_addresses(f: SFunc): SFunc {
   return prune_dead(SFunc { ...f, nvals: nvals, blocks: blocks });
 }
 
-pub function lane_memory(kind: i32): boolean {
+pub function lane_memory(kind: i32): bool {
   return kind >= ir.K_VLOAD && kind <= ir.K_VSET || kind == ir.K_VLOAD_F32;
 }
 
-pub function lane_result(ins: SInst): boolean {
+pub function lane_result(ins: SInst): bool {
   if (ins.kind_tag == PARAM && ins.str == lane_param_mark() || ins.kind_tag == CALL && ins.imm == 6) {
     return true;
   }
@@ -1994,7 +1994,7 @@ pub function lane_result(ins: SInst): boolean {
   return k != ir.K_VEXTRACT && k != ir.K_VEXTRACT_BITS && k != ir.K_VBITMASK && k != ir.K_VSTORE && k != ir.K_VSET && k != ir.K_VIEXTRACTS && k != ir.K_VIEXTRACTU && k != ir.K_VIBITMASK;
 }
 
-pub function lane_values(f: SFunc): boolean[] {
+pub function lane_values(f: SFunc): bool[] {
   let lanes = lane_results(f);
   if (lanes.len() == 0) {
     return [];
@@ -2002,8 +2002,8 @@ pub function lane_values(f: SFunc): boolean[] {
   return lane_carriers(f, lanes);
 }
 
-function lane_results(f: SFunc): boolean[] {
-  let lanes: boolean[] = [];
+function lane_results(f: SFunc): bool[] {
+  let lanes: bool[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
       let k = ins.kind_tag;
@@ -2019,7 +2019,7 @@ function lane_results(f: SFunc): boolean[] {
   return lanes;
 }
 
-function lane_carriers(f: SFunc, lanes: boolean[]): boolean[] {
+function lane_carriers(f: SFunc, lanes: bool[]): bool[] {
   let changed = true;
   while (changed) {
     changed = false;
@@ -2035,7 +2035,7 @@ function lane_carriers(f: SFunc, lanes: boolean[]): boolean[] {
   return lanes;
 }
 
-function phi_joins_lane(ins: SInst, lanes: boolean[]): boolean {
+function phi_joins_lane(ins: SInst, lanes: bool[]): bool {
   for a in ins.args {
     if (a >= 0 && a < lanes.len() && lanes[a]) {
       return true;
@@ -2044,11 +2044,11 @@ function phi_joins_lane(ins: SInst, lanes: boolean[]): boolean {
   return false;
 }
 
-pub function has_lanes(f: SFunc): boolean {
+pub function has_lanes(f: SFunc): bool {
   return lane_values(f).len() > 0;
 }
 
-pub function float_values(f: SFunc, fcalls: boolean[]): boolean[] {
+pub function float_values(f: SFunc, fcalls: bool[]): bool[] {
   let fl = __alloc_bool(f.nvals);
   let derived = __alloc_bool(f.nvals);
   let seeded = false;
@@ -2098,7 +2098,7 @@ pub function float_values(f: SFunc, fcalls: boolean[]): boolean[] {
   return with_lanes(f, fl);
 }
 
-function with_lanes(f: SFunc, fl: boolean[]): boolean[] {
+function with_lanes(f: SFunc, fl: bool[]): bool[] {
   let lanes = lane_values(f);
   for v in 0..lanes.len() {
     if (lanes[v]) {
@@ -2113,7 +2113,7 @@ function with_lanes(f: SFunc, fl: boolean[]): boolean[] {
   return [];
 }
 
-function float_strong(f: SFunc, fl: boolean[], derived: boolean[]): boolean[] {
+function float_strong(f: SFunc, fl: bool[], derived: bool[]): bool[] {
   let strong = __alloc_bool(f.nvals);
   let changed = true;
   while (changed) {
@@ -2143,7 +2143,7 @@ function float_strong(f: SFunc, fl: boolean[], derived: boolean[]): boolean[] {
 
 // Whether `ins` puts its argument `pos` in an array or a box as a whole word.
 // The word can come from a float register.
-function stores_word(ins: SInst, pos: i32): boolean {
+function stores_word(ins: SInst, pos: i32): bool {
   if (ins.kind_tag == ST_IDX) {
     return pos == 2;
   }
@@ -2154,15 +2154,15 @@ function stores_word(ins: SInst, pos: i32): boolean {
 }
 
 // An append of one or two words.
-function word_push(ins: SInst): boolean {
+function word_push(ins: SInst): bool {
   return cold_call(ins) && !ins.str.ends_with("_u8") && !ins.str.ends_with("_u16") && !ins.str.ends_with("_u32");
 }
 
-function float_tolerant(ins: SInst): boolean {
+function float_tolerant(ins: SInst): bool {
   return ins.kind_tag == CALL && !rc_inlined(ins);
 }
 
-function float_def(ins: SInst): boolean {
+function float_def(ins: SInst): bool {
   let k = ins.kind_tag;
   if (k == CONST_FLOAT || k == PARAM || k == PHI || float_load(ins)) {
     return true;
@@ -2176,7 +2176,7 @@ function float_def(ins: SInst): boolean {
   return k == TERNARY && float_fma(ins.ir_kind);
 }
 
-function float_load(ins: SInst): boolean {
+function float_load(ins: SInst): bool {
   return ins.kind_tag == LD_AT || ins.kind_tag == ARR_AT && mark_bits(ins.str) == 0 || ins.kind_tag == LD_IDX && ins.str == "array_word";
 }
 
@@ -2192,7 +2192,7 @@ pub function mark_bits(mark: string): i32 {
   return if (mark == "u32" || mark == "i32") { 32 } else { 0 };
 }
 
-function float_use(ins: SInst): boolean {
+function float_use(ins: SInst): bool {
   let k = ins.kind_tag;
   if (k == BINARY) {
     return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind) || ins.ir_kind == ir.K_VREPLACE;
@@ -2203,39 +2203,39 @@ function float_use(ins: SInst): boolean {
   return k == TERNARY && float_fma(ins.ir_kind);
 }
 
-pub function float_arith(kind: i32): boolean {
+pub function float_arith(kind: i32): bool {
   return kind >= ir.K_FADD && kind <= ir.K_FDIV;
 }
 
 // A float operation that a two-address target computes in the register of
 // its left operand.
-function float_in_place(kind: i32): boolean {
+function float_in_place(kind: i32): bool {
   return float_arith(kind) || single_arith(kind) || float_pick(kind);
 }
 
 // A float operation that gives the same value with its operands exchanged.
 // A pick does not: it gives its second operand for a NaN and for two zeros.
-pub function float_commutes(kind: i32): boolean {
+pub function float_commutes(kind: i32): bool {
   return kind == ir.K_FADD || kind == ir.K_FMUL || kind == ir.K_FS_ADD || kind == ir.K_FS_MUL;
 }
 
 // A pick of one of two floats by a compare of the two, in either precision.
-pub function float_pick(kind: i32): boolean {
+pub function float_pick(kind: i32): bool {
   return kind >= ir.K_FGT_PICK && kind <= ir.K_FS_LT_PICK;
 }
 
 // A pick of one of two f32 values that float registers hold as f32.
-pub function single_pick(kind: i32): boolean {
+pub function single_pick(kind: i32): bool {
   return kind == ir.K_FS_GT_PICK || kind == ir.K_FS_LT_PICK;
 }
 
 // A compare of two floats, in either precision.
-pub function float_cmp(kind: i32): boolean {
+pub function float_cmp(kind: i32): bool {
   return kind >= ir.K_FEQ && kind <= ir.K_FGE || single_cmp(kind);
 }
 
 // A compare of two f32 values that float registers hold as f32.
-pub function single_cmp(kind: i32): boolean {
+pub function single_cmp(kind: i32): bool {
   return kind >= ir.K_FS_EQ && kind <= ir.K_FS_GE;
 }
 
@@ -2250,30 +2250,30 @@ pub function cmp_like(kind: i32, like: i32): i32 {
   return if (single_cmp(like)) { kind - ir.K_FEQ + ir.K_FS_EQ } else { kind };
 }
 
-function float_fma(kind: i32): boolean {
+function float_fma(kind: i32): bool {
   return kind == ir.K_FFMA || kind == ir.K_FFMA32 || kind == ir.K_FS_FMA;
 }
 
 // int_extend or int_wrap, which resize an integer between 32 and 64 bits.
-function int_resize(kind: i32): boolean {
+function int_resize(kind: i32): bool {
   return kind == ir.K_INT_EXTEND || kind == ir.K_INT_WRAP;
 }
 
-function float_math(kind: i32): boolean {
+function float_math(kind: i32): bool {
   return kind >= ir.K_FNEG && kind <= ir.K_FROUND || kind == ir.K_F32_ROUND || kind == ir.K_FS_NARROW || kind == ir.K_FS_WIDEN || single_math(kind);
 }
 
 // Negate, absolute value or square root of an f32 held as an f32.
-pub function single_math(kind: i32): boolean {
+pub function single_math(kind: i32): bool {
   return kind >= ir.K_FS_NEG && kind <= ir.K_FS_SQRT;
 }
 
 // Add, sub, mul or div of two f32 values that float registers hold as f32.
-pub function single_arith(kind: i32): boolean {
+pub function single_arith(kind: i32): bool {
   return kind >= ir.K_FS_ADD && kind <= ir.K_FS_DIV;
 }
 
-function class_order(order: i32[], fl: boolean[]): i32[] {
+function class_order(order: i32[], fl: bool[]): i32[] {
   let out: i32[] = [];
   for v in order {
     if (!fl[v]) {
@@ -2288,7 +2288,7 @@ function class_order(order: i32[], fl: boolean[]): i32[] {
   return out;
 }
 
-function count_false(fl: boolean[]): i32 {
+function count_false(fl: bool[]): i32 {
   let n = 0;
   for x in fl {
     if (!x) {
@@ -2298,13 +2298,13 @@ function count_false(fl: boolean[]): i32 {
   return n;
 }
 
-pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32): Alloc {
+pub function regalloc_linear(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32): Alloc {
   return regalloc_linear_fixed(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, ssafixed.none(), [], []);
 }
 
 // The call or flat word still runs when its result has no reader. Its result
 // needs no register or spill slot, and cannot prevent another value from taking one.
-function unhomed_call_results(f: SFunc, uses: i32[], own no_home: boolean[]): boolean[] {
+function unhomed_call_results(f: SFunc, uses: i32[], own no_home: bool[]): bool[] {
   while (no_home.len() < f.nvals) {
     no_home = no_home.append(false);
   }
@@ -2318,7 +2318,7 @@ function unhomed_call_results(f: SFunc, uses: i32[], own no_home: boolean[]): bo
   return no_home;
 }
 
-pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[]): Alloc {
+pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: bool[]): Alloc {
   return regalloc_linear_fixed_costs(f, nregs, nsaved, abi_reg, abi_fixed_by_div, no_home, pref, fl, nf, nfs, fixed, cold, crossing, [], [], SpillCosts { fold_alu_rhs: false, two_address: false, spilled: [], stack_params: -1 });
 }
 
@@ -2332,7 +2332,7 @@ pub function regalloc_linear_fixed(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i
 // operand needs a scratch register and one more move.
 // The parameters from `stack_params` on arrive in the frame of the caller.
 // Their slot is that place, so the definition costs nothing. -1 names none.
-pub struct SpillCosts { fold_alu_rhs: boolean, two_address: boolean, spilled: boolean[], stack_params: i32 }
+pub struct SpillCosts { fold_alu_rhs: bool, two_address: bool, spilled: bool[], stack_params: i32 }
 
 function phi_count(insts: SInst[]): i32 {
   let count = 0;
@@ -2346,9 +2346,9 @@ function phi_count(insts: SInst[]): i32 {
 // reads them. A carry in the flags reads no register, and the second add of
 // `x + y + carry` reads x and y. A carry in the flags and the first add of
 // `x + y + carry` get no home.
-struct CarryReads { f: SFunc, no_home: boolean[] }
+struct CarryReads { f: SFunc, no_home: bool[] }
 
-function carry_reads(f: SFunc, uses: i32[], no_home: boolean[]): CarryReads {
+function carry_reads(f: SFunc, uses: i32[], no_home: bool[]): CarryReads {
   let roles = carry_roles(f, uses);
   if (roles.len() == 0) {
     return CarryReads { f: f, no_home: no_home };
@@ -2374,7 +2374,7 @@ function carry_reads(f: SFunc, uses: i32[], no_home: boolean[]): CarryReads {
   return CarryReads { f: SFunc { ...f, blocks: blocks }, no_home: no_home };
 }
 
-pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_float: boolean[], lens: i32[], costs: SpillCosts): Alloc {
+pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: bool, no_home: bool[], pref: i32[], fl: bool[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: bool[], crossing_float: bool[], lens: i32[], costs: SpillCosts): Alloc {
   let uses = use_counts(f);
   no_home = unhomed_call_results(f, uses, no_home);
   let reads = carry_reads(f, uses, no_home);
@@ -2568,8 +2568,8 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let sole = sole_readers(f);
 
   let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams };
-  let phi_only: boolean[] = [];
-  let lent_to: boolean[] = [];
+  let phi_only: bool[] = [];
+  let lent_to: bool[] = [];
   let wanted = MateStarts { start: [], lo: [] };
   let mate_lo = wanted;
   let reg_of = __alloc_i32(f.nvals);
@@ -2904,7 +2904,7 @@ struct GapFill { reg_of: i32[], sites: ReadSites, live: SpillLive }
 
 // Look for a saved register whose values are dead where the spill is live.
 // Use registers already in the frame so this adds no save or restore.
-function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: boolean[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): GapFill {
+function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i32[], hi: i32[], weight: i32[], fl: bool[], first: i32, count: i32, fixed: ssafixed.Table, sites: ReadSites): GapFill {
   if (count == 0 || f.blocks.len() < 2) {
     return GapFill { reg_of: reg_of, sites: sites, live: no_spill_live() };
   }
@@ -2953,7 +2953,7 @@ function fill_register_gaps(f: SFunc, own reg_of: i32[], shape: SlotShape, lo: i
   return GapFill { reg_of: reg_of, sites: sites, live: live };
 }
 
-function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: boolean[]): boolean {
+function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadSites, shape: SlotShape, lo: i32[], hi: i32[], phi: bool[]): bool {
   for h in holders {
     if (hi[h] < lo[v] || hi[v] < lo[h]) {
       continue;
@@ -2970,7 +2970,7 @@ function fits_register_gap(v: i32, holders: i32[], live: SpillLive, sites: ReadS
   return true;
 }
 
-function read_at(sites: ReadSites, v: i32, pos: i32): boolean {
+function read_at(sites: ReadSites, v: i32, pos: i32): bool {
   for i in sites.start[v]..sites.start[v + 1] {
     if (sites.pos[i] == pos) {
       return true;
@@ -3017,7 +3017,7 @@ pub function spilled_phi_cycles(f: SFunc, reg_of: i32[]): i32[] {
   return out;
 }
 
-function memory_phis(phis: i32[], reg_of: i32[]): boolean {
+function memory_phis(phis: i32[], reg_of: i32[]): bool {
   for h in phis {
     if (reg_of[h] != -1) {
       return false;
@@ -3028,7 +3028,7 @@ function memory_phis(phis: i32[], reg_of: i32[]): boolean {
 
 // A call keeps only the low half of a saved float register, so a lane value
 // that lives across a call cannot stay in one. A cold call saves all of it.
-function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, hard: boolean[]): i32[] {
+function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, hard: bool[]): i32[] {
   let lanes = lane_values(f);
   for v in 0..lanes.len() {
     if (lanes[v] && reg_of[v] >= saved_from && hard[v]) {
@@ -3038,11 +3038,11 @@ function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, hard: boolean
   return reg_of;
 }
 
-struct SlotHints { hint: i32[], take_over: boolean[] }
+struct SlotHints { hint: i32[], take_over: bool[] }
 
 function slot_hints(f: SFunc, sites: ReadSites, hi: i32[], def_blk: i32[], def_pos: i32[], reg_of: i32[], mates: Mates): SlotHints {
   let hint: i32[] = [];
-  let take_over: boolean[] = [];
+  let take_over: bool[] = [];
   for i in 0..f.nvals {
     let sh = mates.hint[i];
     if (reg_of[i] >= 0 || sh < 0 || reg_of[sh] >= 0) {
@@ -3058,7 +3058,7 @@ function slot_hints(f: SFunc, sites: ReadSites, hi: i32[], def_blk: i32[], def_p
   return SlotHints { hint: hint, take_over: take_over };
 }
 
-function spilled_mates(reg_of: i32[], def_pos: i32[], hint: i32[]): boolean {
+function spilled_mates(reg_of: i32[], def_pos: i32[], hint: i32[]): bool {
   for i in 0..reg_of.len() {
     let sh = hint[i];
     if (reg_of[i] < 0 && sh >= 0 && reg_of[sh] < 0 && def_pos[sh] >= 0) {
@@ -3182,16 +3182,16 @@ function spill_weights(f: SFunc, at: i32[], costs: SpillCosts, bw: i32[], uses: 
   return w;
 }
 
-function stack_param(costs: SpillCosts, f: SFunc, v: i32): boolean {
+function stack_param(costs: SpillCosts, f: SFunc, v: i32): bool {
   return costs.stack_params >= 0 && v >= costs.stack_params && v < f.nparams;
 }
 
-function in_slot(spilled: boolean[], v: i32): boolean {
+function in_slot(spilled: bool[], v: i32): bool {
   return v >= 0 && v < spilled.len() && spilled[v];
 }
 
 // The values that `reg_of` keeps in frame slots.
-pub function slotted_values(reg_of: i32[]): boolean[] {
+pub function slotted_values(reg_of: i32[]): bool[] {
   let out = __alloc_bool(reg_of.len());
   for v in 0..reg_of.len() {
     if (reg_of[v] <= -2) {
@@ -3203,7 +3203,7 @@ pub function slotted_values(reg_of: i32[]): boolean[] {
 
 // The folded reads of a right operand in a frame slot whose left operand is
 // in a frame slot too, so that the read needs a load after all.
-pub function unfolded_reads(f: SFunc, spilled: boolean[]): i32 {
+pub function unfolded_reads(f: SFunc, spilled: bool[]): i32 {
   let n = 0;
   for blk in f.blocks {
     for ins in blk.insts {
@@ -3215,11 +3215,11 @@ pub function unfolded_reads(f: SFunc, spilled: boolean[]): i32 {
   return n;
 }
 
-function folds_spill_rhs(kind: i32): boolean {
+function folds_spill_rhs(kind: i32): bool {
   return kind == ir.K_ADD || kind == ir.K_SUB || kind == ir.K_AND || kind == ir.K_OR || kind == ir.K_XOR;
 }
 
-function kept_for_mate(wanted_by: i32[], reg_of: i32[], holder: i32, v: i32): boolean {
+function kept_for_mate(wanted_by: i32[], reg_of: i32[], holder: i32, v: i32): bool {
   let w = wanted_by[holder];
   return w >= 0 && w != v && reg_of[w] == -1;
 }
@@ -3362,7 +3362,7 @@ pub struct LoopSplit { f: SFunc, cost: i32 }
 // block of the loop, the head and the last block of the inner loop, the
 // block after the inner loop that loads the value again, and whether the
 // loop reads the value before the inner loop.
-struct SplitPlan { v: i32, pre: i32, head: i32, last: i32, inner: i32, inner_last: i32, after: i32, early: boolean }
+struct SplitPlan { v: i32, pre: i32, head: i32, last: i32, inner: i32, inner_last: i32, after: i32, early: bool }
 
 // A value in a frame slot that a loop reads, and that an inner loop of it
 // carries with no read, can keep a register in the rest of the loop. One
@@ -3370,7 +3370,7 @@ struct SplitPlan { v: i32, pre: i32, head: i32, last: i32, inner: i32, inner_las
 // loop takes it back, and a phi at the head of the loop joins the two. The
 // allocator gives each value one interval, so none of these values is live
 // in the inner loop.
-pub function split_spilled(f: SFunc, reg_of: i32[], fl: boolean[]): LoopSplit {
+pub function split_spilled(f: SFunc, reg_of: i32[], fl: bool[]): LoopSplit {
   // A split needs a preheader, two loop headers, and two distinct latches.
   if (f.blocks.len() < 5 || !any_below(reg_of, -1)) {
     return LoopSplit { f: f, cost: 0 };
@@ -3400,9 +3400,9 @@ pub function split_spilled(f: SFunc, reg_of: i32[], fl: boolean[]): LoopSplit {
 // The values in frame slots that are not floats, with the blocks of their
 // reads that are not phi reads. For each value, the block of its definition
 // and whether a phi reads it. `cells` counts the frame cells of the function.
-struct SpilledReads { cands: i32[], uses: i32[][], def_at: i32[], in_phi: boolean[], cells: i32 }
+struct SpilledReads { cands: i32[], uses: i32[][], def_at: i32[], in_phi: bool[], cells: i32 }
 
-function spilled_reads(f: SFunc, reg_of: i32[], fl: boolean[]): SpilledReads {
+function spilled_reads(f: SFunc, reg_of: i32[], fl: bool[]): SpilledReads {
   let slot = util.minus_ones(f.nvals);
   let cands: i32[] = [];
   for v in 0..f.nvals {
@@ -3445,12 +3445,12 @@ function spilled_reads(f: SFunc, reg_of: i32[], fl: boolean[]): SpilledReads {
   return SpilledReads { cands: cands, uses: uses, def_at: def_at, in_phi: in_phi, cells: cells };
 }
 
-function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: boolean[], at: i32[], latch: i32[], loops: i32[]): LoopSplit {
+function split_spilled_in_loops(f: SFunc, reg_of: i32[], fl: bool[], at: i32[], latch: i32[], loops: i32[]): LoopSplit {
   let none = LoopSplit { f: f, cost: 0 };
   let sr = spilled_reads(f, reg_of, fl);
   let idom = immediate_dominators(f, at);
   let weights: i32[] = [];
-  let cold: boolean[] = [];
+  let cold: bool[] = [];
   let plans: SplitPlan[] = [];
   for c in 0..sr.cands.len() {
     if (sr.in_phi[c] || sr.def_at[c] < 0 || sr.uses[c].len() == 0) {
@@ -3493,7 +3493,7 @@ pub struct EntryHomes { f: SFunc, alloc: Alloc }
 // of `saved`, which the function saves already, when no value holds that
 // register across the loop. So the allocation stays as it is, and the copy
 // is added to it. The copies with the most weight take registers first.
-pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: boolean[]): EntryHomes {
+pub function entry_homes(f: SFunc, a: Alloc, saved: i32[], fl: bool[]): EntryHomes {
   let none = EntryHomes { f: f, alloc: a };
   if (saved.len() == 0 || f.blocks.len() < 3 || !any_below(a.reg_of, -1)) {
     return none;
@@ -3594,7 +3594,7 @@ function branch_tail(blk: SBlock, uses: i32[]): i32 {
 }
 
 // `ins` defines `v`, and `v` has one read.
-function only_read_by(ins: SInst, v: i32, uses: i32[]): boolean {
+function only_read_by(ins: SInst, v: i32, uses: i32[]): bool {
   return ins.kind_tag != PHI && ins.result >= 0 && ins.result == v && uses[v] == 1;
 }
 
@@ -3696,7 +3696,7 @@ function block_at(first: i32[], p: i32): i32 {
   return lo;
 }
 
-function spill_live_in(live: SpillLive, b: i32, k: i32): boolean {
+function spill_live_in(live: SpillLive, b: i32, k: i32): bool {
   return k >= 0 && (live.live_in[b * live.words + k / 64] >> (k % 64) as i64 & 1i64) != 0i64;
 }
 
@@ -3813,7 +3813,7 @@ function by_gain(plans: EntryPlan[]): i32[] {
 // block, so the reads must weigh more than it. A phi keeps its read of `v`,
 // so `in_phi` counts as a read outside the loop. A value can take a copy in
 // each of two loops when no block reads the two copies.
-function entry_plans(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], weights: i32[], v: i32, def: i32, uses: i32[], in_phi: boolean): EntryPlan[] {
+function entry_plans(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[], weights: i32[], v: i32, def: i32, uses: i32[], in_phi: bool): EntryPlan[] {
   let out: EntryPlan[] = [];
   for h in loops {
     let pre = entry_block(f, at, h);
@@ -3842,7 +3842,7 @@ function entry_plans(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[
 }
 
 // A copy of the value of `p` already serves a block of `p`.
-function copied_in(copies: EntryCopy[], p: EntryPlan): boolean {
+function copied_in(copies: EntryCopy[], p: EntryPlan): bool {
   for c in copies {
     if (c.plan.v == p.v) {
       for b in p.blocks {
@@ -3856,7 +3856,7 @@ function copied_in(copies: EntryCopy[], p: EntryPlan): boolean {
 }
 
 // The weight of the store and of the load that a split adds.
-function split_cost(p: SplitPlan, weights: i32[], cold: boolean[]): i32 {
+function split_cost(p: SplitPlan, weights: i32[], cold: bool[]): i32 {
   return weights[p.pre] + (if (cold[p.after]) { 1 } else { weights[p.after] });
 }
 
@@ -3892,14 +3892,14 @@ function split_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[]
   }
   for inner in loops {
     let inner_last = latch[inner];
-    if (inner <= head || inner_last >= last || uses.filter((u: i32): boolean => u >= inner && u <= inner_last).len() > 0) {
+    if (inner <= head || inner_last >= last || uses.filter((u: i32): bool => u >= inner && u <= inner_last).len() > 0) {
       continue;
     }
     // The load comes before each later read. When the loop reads the value
     // before the inner loop, a phi at the head joins it, so the load also
     // comes before each back edge after the inner loop.
-    let early = uses.filter((u: i32): boolean => u < inner).len() > 0;
-    let later = uses.filter((u: i32): boolean => u > inner_last);
+    let early = uses.filter((u: i32): bool => u < inner).len() > 0;
+    let later = uses.filter((u: i32): bool => u > inner_last);
     let joins = true;
     for p in f.blocks[head].preds {
       let pb = position_of(at, p);
@@ -3913,7 +3913,7 @@ function split_plan(f: SFunc, at: i32[], idom: i32[], latch: i32[], loops: i32[]
       continue;
     }
     for b in inner_last + 1..last + 1 {
-      if (later.filter((u: i32): boolean => u < b || !dominated_by(idom, u, b)).len() == 0) {
+      if (later.filter((u: i32): bool => u < b || !dominated_by(idom, u, b)).len() == 0) {
         return checked_split(idom, SplitPlan { v: v, pre: pre, head: head, last: last, inner: inner, inner_last: inner_last, after: b, early: early });
       }
     }
@@ -3939,7 +3939,7 @@ function checked_split(idom: i32[], p: SplitPlan): Option[SplitPlan] {
 }
 
 // Whether the block at position `d` dominates the block at position `b`.
-function dominated_by(idom: i32[], b: i32, d: i32): boolean {
+function dominated_by(idom: i32[], b: i32, d: i32): bool {
   let x = b;
   for step in 0..idom.len() {
     if (x == d) {
@@ -3953,7 +3953,7 @@ function dominated_by(idom: i32[], b: i32, d: i32): boolean {
   return false;
 }
 
-function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i32, weights: i32[], cold: boolean[]): LoopSplit {
+function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i32, weights: i32[], cold: bool[]): LoopSplit {
   let made: i32[] = [];
   let blocks = f.blocks;
   let cost = 0;
@@ -3993,8 +3993,8 @@ function split_by(f: SFunc, at: i32[], idom: i32[], plans: SplitPlan[], cells: i
       blocks = blocks.with(p.head, SBlock { ...h, insts: [SInst { op: ast.NoOp, ir_kind: 0, kind_tag: PHI, result: head_v, args: head_args, imm: 0, str: "", counted: false }].concat(h.insts) });
     }
     let e = blocks[exit];
-    let phis = e.insts.filter((ins: SInst): boolean => ins.kind_tag == PHI);
-    let rest = e.insts.filter((ins: SInst): boolean => ins.kind_tag != PHI);
+    let phis = e.insts.filter((ins: SInst): bool => ins.kind_tag == PHI);
+    let rest = e.insts.filter((ins: SInst): bool => ins.kind_tag != PHI);
     blocks = blocks.with(exit, SBlock { ...e, insts: phis.append(frame_cell(addr, cell, 0)).append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: LD_AT, result: back, args: [addr], imm: 0, str: "", counted: false }).concat(rest) });
     for b in p.head..p.last + 1 {
       if (cur[b] >= 0) {
@@ -4027,7 +4027,7 @@ function renamed_in(b: SBlock, from: i32, to: i32, keep: i32): SBlock {
 }
 
 // A block of `uses` is from `lo` to `hi`.
-function reads_in(uses: i32[], lo: i32, hi: i32): boolean {
+function reads_in(uses: i32[], lo: i32, hi: i32): bool {
   for u in uses {
     if (u >= lo && u <= hi) {
       return true;
@@ -4049,7 +4049,7 @@ function reads_renamed(b: SBlock, from: i32, to: i32): SBlock {
 // same value on every iteration, even if the loop writes its elements.
 pub struct LoopHome { head: i32, value: i32, reg: i32, first: i32, last: i32 }
 
-function array_loop_blocks(pre: SBlock, head: SBlock, body: SBlock, entry: i32): boolean {
+function array_loop_blocks(pre: SBlock, head: SBlock, body: SBlock, entry: i32): bool {
   return pre.term.target == head.id
     && head.id != entry && head.preds.len() == 2 && head.term.kind_tag == BrIfTerm
     && head.term.t == body.id && head.term.f != body.id
@@ -4323,19 +4323,19 @@ pub function spill_count(reg_of: i32[]): i32 {
 }
 
 // An integer binary op that cannot trap: no division and no remainder.
-function int_binary(ins: SInst): boolean {
+function int_binary(ins: SInst): bool {
   return ins.ir_kind >= ir.K_AND && ins.ir_kind <= ir.K_SHR_U || ir.is_int_cmp_kind(ins.ir_kind) || ins.ir_kind == ir.K_AND_NOT || ins.ir_kind == ir.K_LOW_BITS || int_arith(ins.ir_kind);
 }
 
-function int_arith(kind: i32): boolean {
+function int_arith(kind: i32): bool {
   return kind == ir.K_ADD || kind == ir.K_SUB || kind == ir.K_MUL;
 }
 
 // `bare` is an input of a phi that dies at the phi and comes through a block
 // with no instruction. A move on that edge costs a jump also.
-struct Mates { hint: i32[], carried: boolean[], alt: i32[], through: boolean[], bare: i32[] }
+struct Mates { hint: i32[], carried: bool[], alt: i32[], through: bool[], bare: i32[] }
 
-function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: boolean[]): Mates {
+function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool[]): Mates {
   let hint = util.minus_ones(f.nvals);
   let carried = __alloc_bool(f.nvals);
   let alt = hint;
@@ -4403,9 +4403,9 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
 
 // The registers that a call changes: those of `caller`, and the high half of
 // those of `saved`, which only the lane values of `lanes` use.
-pub struct Changes { caller: i64, saved: i64, lanes: boolean[] }
+pub struct Changes { caller: i64, saved: i64, lanes: bool[] }
 
-function register_changes(c: Changes, v: i32, r: i32): boolean {
+function register_changes(c: Changes, v: i32, r: i32): bool {
   if (r < 0 || r >= 64) {
     return false;
   }
@@ -4683,7 +4683,7 @@ pub function position_of(at: i32[], id: i32): i32 {
   return at[id];
 }
 
-pub function reads_value(ins: SInst, v: i32): boolean {
+pub function reads_value(ins: SInst, v: i32): bool {
   for a in ins.args {
     if (a == v) {
       return true;
@@ -4692,7 +4692,7 @@ pub function reads_value(ins: SInst, v: i32): boolean {
   return false;
 }
 
-pub function term_reads_value(t: STerm, v: i32): boolean {
+pub function term_reads_value(t: STerm, v: i32): bool {
   if (t.kind_tag == RetTerm) {
     return t.value == v;
   }
@@ -4711,18 +4711,18 @@ function index_of_reg(a: i32[], x: i32): i32 {
   return -1;
 }
 
-function marked(marks: boolean[], v: i32): boolean {
+function marked(marks: bool[], v: i32): bool {
   return v >= 0 && v < marks.len() && marks[v];
 }
 
-function unmarked_or_none(v: i32, marks: boolean[]): i32 {
+function unmarked_or_none(v: i32, marks: bool[]): i32 {
   if (marked(marks, v)) {
     return -1;
   }
   return v;
 }
 
-function unmarked(vs: i32[], marks: boolean[]): i32[] {
+function unmarked(vs: i32[], marks: bool[]): i32[] {
   if (marks.len() == 0) {
     return vs;
   }
@@ -5001,13 +5001,13 @@ function read_sites(f: SFunc, at: i32[], blk_start: i32[]): ReadSites {
 
 // keeps marks each phi. The copies of an edge write a phi before its block,
 // so a phi borrows no register.
-struct Lender { cbase: i32, sat: i32, cabi: i32, abi_ok: boolean, keeps: boolean[], wanted: MateStarts, first: boolean }
+struct Lender { cbase: i32, sat: i32, cabi: i32, abi_ok: bool, keeps: bool[], wanted: MateStarts, first: bool }
 
 // The operands of the definition of a borrower. The emitter lets the result
 // share the home of `a` or of `b`, so those two can lend.
 struct Reads { all: i32[], a: i32, b: i32 }
 
-function phi_results(f: SFunc): boolean[] {
+function phi_results(f: SFunc): bool[] {
   let out = __alloc_bool(f.nvals + 1);
   for b in f.blocks {
     for ins in b.insts {
@@ -5019,7 +5019,7 @@ function phi_results(f: SFunc): boolean[] {
   return out;
 }
 
-function phi_values(f: SFunc): boolean[] {
+function phi_values(f: SFunc): bool[] {
   let out = __alloc_bool(f.nvals + 1);
   for b in f.blocks {
     for ins in b.insts {
@@ -5085,7 +5085,7 @@ function mate_starts(mates: Mates, def_a: i32[], def_b: i32[], lo: i32[], hi: i3
 
 // A mate of a value of the chain starts after `from` and not after `to`. It
 // takes the register of the chain only when no other value holds it then.
-function chain_wanted(ms: MateStarts, holder: i32, shared_with: i32[], from: i32, to: i32): boolean {
+function chain_wanted(ms: MateStarts, holder: i32, shared_with: i32[], from: i32, to: i32): bool {
   if (ms.start.len() == 0) {
     return false;
   }
@@ -5101,7 +5101,7 @@ function chain_wanted(ms: MateStarts, holder: i32, shared_with: i32[], from: i32
   return false;
 }
 
-struct FreshPick { free: i32[], free_s: i32[], from_caller: boolean, pick: i32, keep_abi: boolean, cabi: i32 }
+struct FreshPick { free: i32[], free_s: i32[], from_caller: bool, pick: i32, keep_abi: bool, cabi: i32 }
 
 // The register for a value that no candidate places: the pick from the caller
 // registers, or else the last saved register. When a mate of the last holder
@@ -5142,7 +5142,7 @@ function unwanted_reg(regs: i32[], abi_reg: i32, fixed: ssafixed.Table, freed_by
 
 // A register from `first` to before `last` has values that hold it to `until`
 // or longer.
-function held_until(act_reg: i32[], act_hi: i32[], first: i32, last: i32, until: i32): boolean {
+function held_until(act_reg: i32[], act_hi: i32[], first: i32, last: i32, until: i32): bool {
   for ai in 0..act_reg.len() {
     if (act_reg[ai] >= first && act_reg[ai] < last && act_hi[ai] >= until) {
       return true;
@@ -5174,7 +5174,7 @@ function borrowable(sites: ReadSites, v: i32, act_val: i32[], act_reg: i32[], ac
   return Some(best);
 }
 
-function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
+function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[], reads: Reads, lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
   let m = holder;
   while (m >= 0) {
     if (hi[m] >= lo[v] && (m != reads.a && m != reads.b && util.index_of_i32(reads.all, m) >= 0 || live_at_def(sites, v, m, hi[v], def_blk, def_pos))) {
@@ -5185,7 +5185,7 @@ function dead_at_chain(sites: ReadSites, v: i32, holder: i32, shared_with: i32[]
   return true;
 }
 
-function chain_dead_at_def(sites: ReadSites, holder: i32, a: i32, shared_with: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): boolean {
+function chain_dead_at_def(sites: ReadSites, holder: i32, a: i32, shared_with: i32[], lo: i32[], hi: i32[], def_blk: i32[], def_pos: i32[]): bool {
   let m = holder;
   while (m >= 0) {
     if (hi[m] >= lo[a] && live_at_def(sites, m, a, hi[m], def_blk, def_pos)) {
@@ -5230,7 +5230,7 @@ function live_near(sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: i3
 // parameters are live at the definition of each other. No other value is
 // live at the entry. `last` is the last position of the interval of r, which
 // has each block that r is live in.
-function live_at_def(sites: ReadSites, r: i32, a: i32, last: i32, def_blk: i32[], def_pos: i32[]): boolean {
+function live_at_def(sites: ReadSites, r: i32, a: i32, last: i32, def_blk: i32[], def_pos: i32[]): bool {
   if (a >= 0 && a < sites.nparams) {
     return r < sites.nparams;
   }
@@ -5323,7 +5323,7 @@ function spill_bit(own rows: i64[], base: i32, k: i32): i64[] {
   return rows.with(w, rows[w] | 1i64 << (k % 64) as i64);
 }
 
-function spill_live_at(live: SpillLive, sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: i32[]): boolean {
+function spill_live_at(live: SpillLive, sites: ReadSites, r: i32, a: i32, def_blk: i32[], def_pos: i32[]): bool {
   let near = live_near(sites, r, a, def_blk, def_pos);
   if (near != 2) {
     return near == 1;
@@ -5366,7 +5366,7 @@ function mates_wanted(hi: i32[], reg_of: i32[], hint: i32[]): i32[] {
   return wanted_by;
 }
 
-function hinted_slot(slot_end: i32[], holder: i32[], reg_of: i32[], h: i32, from: i32, take_over: boolean): i32 {
+function hinted_slot(slot_end: i32[], holder: i32[], reg_of: i32[], h: i32, from: i32, take_over: bool): i32 {
   if (h < 0 || reg_of[h] >= -1) {
     return -1;
   }
@@ -5401,15 +5401,15 @@ function closed_pairs(slot_end: i32[], pairs: i32[]): i32[] {
   return slot_end;
 }
 
-function slot_free_at(slot_end: i32[], holder: i32[], wanted_by: i32[], reg_of: i32[], from: i32, v: i32, s: i32): boolean {
+function slot_free_at(slot_end: i32[], holder: i32[], wanted_by: i32[], reg_of: i32[], from: i32, v: i32, s: i32): bool {
   return slot_end[s] < from && !kept_for_mate(wanted_by, reg_of, holder[s], v);
 }
 
 // `nibble` marks each value whose lanes of 8 bits are all below 16. It is
 // empty when the function has no swizzle.
-pub struct Imms { is_imm: boolean[], konst: boolean[], value: i64[], sym_at: i32[], syms: string[], nibble: boolean[] }
+pub struct Imms { is_imm: bool[], konst: bool[], value: i64[], sym_at: i32[], syms: string[], nibble: bool[] }
 
-pub function lane_nibble(imm: Imms, v: i32): boolean {
+pub function lane_nibble(imm: Imms, v: i32): bool {
   return v >= 0 && v < imm.nibble.len() && imm.nibble[v];
 }
 
@@ -5439,7 +5439,7 @@ pub function with_sym(own imm: Imms, v: i32, sym: string): Imms {
 // With `flag_carries`, a carry that stays in the flags does not take its
 // operands out of the immediates, because it emits no instruction that reads them.
 // The 0 of a carry mask does not either.
-pub function imm_operands(f: SFunc, lo: i64, hi: i64, right: i32[], left: i32[], stores: boolean, zero_stores: boolean, flag_carries: boolean): Imms {
+pub function imm_operands(f: SFunc, lo: i64, hi: i64, right: i32[], left: i32[], stores: bool, zero_stores: bool, flag_carries: bool): Imms {
   let roles = carry_roles(f, use_counts(f));
   let is_imm = __alloc_bool(f.nvals);
   let konst = __alloc_bool(f.nvals);
@@ -5482,7 +5482,7 @@ pub function imm_operands(f: SFunc, lo: i64, hi: i64, right: i32[], left: i32[],
   return Imms { is_imm: is_imm, konst: konst, value: value, sym_at: __alloc_i32(f.nvals), syms: [], nibble: nibble };
 }
 
-function has_swizzle(f: SFunc): boolean {
+function has_swizzle(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == BINARY && ins.ir_kind == ir.K_VISWIZZLE) {
@@ -5493,7 +5493,7 @@ function has_swizzle(f: SFunc): boolean {
   return false;
 }
 
-function lane_nibbles(f: SFunc, konst: boolean[], value: i64[]): boolean[] {
+function lane_nibbles(f: SFunc, konst: bool[], value: i64[]): bool[] {
   if (!has_swizzle(f)) {
     return [];
   }
@@ -5524,7 +5524,7 @@ function lane_nibbles(f: SFunc, konst: boolean[], value: i64[]): boolean[] {
 // The width of the lanes of the result of `ins` when each lane is below
 // 16, and 0 when a lane can be 16 or more. `small` has that width for each
 // value. A value with small lanes of 16 bits has small lanes of 8 bits also.
-function small_width(ins: SInst, small: i32[], konst: boolean[], value: i64[]): i32 {
+function small_width(ins: SInst, small: i32[], konst: bool[], value: i64[]): i32 {
   let b = ins.ir_kind;
   let w = ins.imm;
   if (b == ir.K_VAND) {
@@ -5547,11 +5547,11 @@ function small_width(ins: SInst, small: i32[], konst: boolean[], value: i64[]): 
 }
 
 // Operand `a` is the value of a store of 4 or 8 bytes.
-pub function stored_value(ins: SInst, a: i32): boolean {
+pub function stored_value(ins: SInst, a: i32): bool {
   return ins.kind_tag == ST_AT && a == 1 && ins.str != "u8";
 }
 
-function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], left: i32[]): boolean {
+function imm_use(ins: SInst, a: i32, konst: bool[], c: i64, right: i32[], left: i32[]): bool {
   if (ins.kind_tag == FLAT_OP && ins.str == "str_hash" && a == 1) {
     return true;
   }
@@ -5587,7 +5587,7 @@ function imm_use(ins: SInst, a: i32, konst: boolean[], c: i64, right: i32[], lef
 // -1 for a value that is no literal.
 // `sized` marks each string compare whose operands a branch found to be of
 // equal length.
-pub struct Literals { text: string[], len: i32[], sized: boolean[] }
+pub struct Literals { text: string[], len: i32[], sized: bool[] }
 
 pub function literals(f: SFunc): Literals {
   let l = literal_texts(f);
@@ -5643,7 +5643,7 @@ pub function literal_eqs(f: SFunc): SFunc {
   return if (changed) { prune_dead(SFunc { ...f, blocks: blocks }) } else { f };
 }
 
-function has_call_eq(f: SFunc): boolean {
+function has_call_eq(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (call_eq(ins)) {
@@ -5657,7 +5657,7 @@ function has_call_eq(f: SFunc): boolean {
 // A compare is sized when its block has one predecessor, and that predecessor
 // enters it only when `str_len(x) == n` holds, with x the operand that is no
 // literal and n the length of the literal.
-function sized_eqs(f: SFunc, len: i32[]): boolean[] {
+function sized_eqs(f: SFunc, len: i32[]): bool[] {
   let sized = __alloc_bool(f.nvals);
   let at: i32[] = [];
   let defs: SInst[] = [];
@@ -5698,7 +5698,7 @@ function literal_side(len: i32[], ins: SInst): i32 {
 }
 
 // Whether `t` reaches block `id` only when `str_len(x) == n`.
-function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): boolean {
+function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): bool {
   if (t.kind_tag != BrIfTerm || t.t == t.f) {
     return false;
   }
@@ -5714,7 +5714,7 @@ function length_guard(defs: SInst[], t: STerm, id: i32, x: i32, n: i32): boolean
   return is_len_of(defs, c.args[0], x) && is_const(defs, c.args[1], wanted) || is_len_of(defs, c.args[1], x) && is_const(defs, c.args[0], wanted);
 }
 
-function is_len_of(defs: SInst[], v: i32, x: i32): boolean {
+function is_len_of(defs: SInst[], v: i32, x: i32): bool {
   let d = copy_source(defs, v);
   return d.kind_tag == LD_AT && d.imm == 8 && d.args.len() == 1 && copy_root(defs, d.args[0]) == copy_root(defs, x);
 }
@@ -5722,7 +5722,7 @@ function is_len_of(defs: SInst[], v: i32, x: i32): boolean {
 // A string compare with a literal operand. `other` is the position (0 or 1)
 // of the operand that is no literal, or -1 when neither operand is one.
 // `sized` is set when a branch has already tested the length of `other`.
-pub struct EqLiteral { other: i32, text: string, sized: boolean }
+pub struct EqLiteral { other: i32, text: string, sized: bool }
 
 pub function eq_literal(l: Literals, ins: SInst): EqLiteral {
   let sized = l.sized[ins.result];
@@ -5807,7 +5807,7 @@ pub function use_counts(f: SFunc): i32[] {
 // that defines it. Such a value is dead after that instruction. A carry that
 // takes the flags of the sum before it (`roles` from `carry_roles`) reads no
 // operand.
-pub function dies_where_defined(f: SFunc, uses: i32[], roles: i32[]): boolean[] {
+pub function dies_where_defined(f: SFunc, uses: i32[], roles: i32[]): bool[] {
   let def = __alloc_i32(f.nvals);
   let reads = uses;
   for bi in 0..f.blocks.len() {
@@ -5843,7 +5843,7 @@ pub function dies_where_defined(f: SFunc, uses: i32[], roles: i32[]): boolean[] 
 // For each value, whether the code right after the instruction that defines it
 // can read it: the next instruction that is not an immediate reads it, or no
 // such instruction follows in the block, so the terminator or a successor does.
-pub function read_by_next(f: SFunc, imm: Imms): boolean[] {
+pub function read_by_next(f: SFunc, imm: Imms): bool[] {
   let out = __alloc_bool(f.nvals);
   for blk in f.blocks {
     let n = blk.insts.len();
@@ -5869,12 +5869,12 @@ pub function read_by_next(f: SFunc, imm: Imms): boolean[] {
 }
 
 // `ins` is `0 - c` for a carry `c` in the flags, which is all ones when the flag is set.
-pub function carry_mask(roles: i32[], ins: SInst, konst: boolean[], value: i64[]): boolean {
+pub function carry_mask(roles: i32[], ins: SInst, konst: bool[], value: i64[]): bool {
   let z = if (ins.args.len() == 2) { ins.args[0] } else { -1 };
   return carry_role(roles, ins) == CARRY_READ && ins.ir_kind == ir.K_SUB && z >= 0 && z < konst.len() && konst[z] && value[z] == 0i64;
 }
 
-function flag_carry(roles: i32[], ins: SInst): boolean {
+function flag_carry(roles: i32[], ins: SInst): bool {
   let role = carry_role(roles, ins);
   return ins.kind_tag == CARRY && (role == CARRY_FLAG || role == CARRY_KEEP);
 }
@@ -5948,7 +5948,7 @@ function leaf_limit(): i32 {
   return 12;
 }
 
-function leaf_kind(k: i32): boolean {
+function leaf_kind(k: i32): bool {
   return k == CONST_INT || k == CONST_BOOL || k == CONST_I64 || k == PARAM || k == COPY || k == BINARY || k == UNARY;
 }
 
@@ -6067,7 +6067,7 @@ pub function inline_leaves(f: SFunc, leaves: Leaves): SFunc {
   return SFunc { ...f, nvals: nvals, blocks: blocks };
 }
 
-pub function calls_leaf(f: SFunc, leaves: Leaves): boolean {
+pub function calls_leaf(f: SFunc, leaves: Leaves): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (ins.kind_tag == CALL && leaf_index(leaves, ins.str, ins.args.len()) >= 0) {
@@ -6147,7 +6147,7 @@ function constant_phis(f: SFunc): SFunc {
   return SFunc { ...f, blocks: nblocks };
 }
 
-function any_phi(f: SFunc): boolean {
+function any_phi(f: SFunc): bool {
   for blk in f.blocks {
     if (has_phi(blk)) {
       return true;
@@ -6248,7 +6248,7 @@ function rewrite_through(f: SFunc, flat: i32[]): SFunc {
 // each block that dominates it. thread_forwarding and thread_bool_joins copy
 // a block and make only its phis again, so a merge across blocks runs after
 // them.
-pub function merge_duplicates(f: SFunc, across: boolean): Formed {
+pub function merge_duplicates(f: SFunc, across: bool): Formed {
   let canon = identity_repl(f.nvals);
   let n = 0;
   // Only a costly operation merges across blocks, so that needs two of them.
@@ -6276,7 +6276,7 @@ pub function merge_duplicates(f: SFunc, across: boolean): Formed {
   let merged: i32[] = [];
   let at = block_positions(f);
   let idom: i32[] = if (across) { immediate_dominators(f, at) } else { [] };
-  let single: boolean[] = if (across) { single_defs(f) } else { [] };
+  let single: bool[] = if (across) { single_defs(f) } else { [] };
   let order = if (across) { flow_order(f, at) } else { identity_repl(f.blocks.len()) };
   for bi in order {
     for ins in f.blocks[bi].insts {
@@ -6329,7 +6329,7 @@ pub function merge_duplicates(f: SFunc, across: boolean): Formed {
 
 // Whether each value is the result of one instruction. A copy on each path
 // into a join writes its value more than one time.
-function single_defs(f: SFunc): boolean[] {
+function single_defs(f: SFunc): bool[] {
   let count = __alloc_i32(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -6348,11 +6348,11 @@ function single_defs(f: SFunc): boolean[] {
 // A multiply, divide or remainder costs more to compute again than to keep
 // live. A cheaper operation that stays live across blocks takes a register in
 // each block between, and in a loop that is a spill and a reload.
-function costly_op(ins: SInst): boolean {
+function costly_op(ins: SInst): bool {
   return ins.kind_tag == BINARY && (ins.ir_kind == ir.K_MUL || binary_fixes_abi(ins.ir_kind));
 }
 
-function single_args(ins: SInst, single: boolean[]): boolean {
+function single_args(ins: SInst, single: bool[]): bool {
   for a in ins.args {
     if (a < 0 || a >= single.len() || !single[a]) {
       return false;
@@ -6466,7 +6466,7 @@ function shifted_products(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks, nvals: f.nvals + counts.len() };
 }
 
-function high_products(blk: SBlock): boolean {
+function high_products(blk: SBlock): bool {
   for ins in blk.insts {
     if (product_half(ins, ir.K_MULHI_U) || product_half(ins, ir.K_MULHI_S)) {
       return true;
@@ -6491,7 +6491,7 @@ function product_shift(ins: SInst, defs: SInst[]): ProductShift {
   return ProductShift { x: -1, by: 0 };
 }
 
-function constant_def_of(defs: SInst[], v: i32): boolean {
+function constant_def_of(defs: SInst[], v: i32): bool {
   return v >= 0 && v < defs.len() && constant_def(defs[v]);
 }
 
@@ -6506,15 +6506,15 @@ function power_shift(c: Option[i64], most: i32): i32 {
   return 0;
 }
 
-function product_half(ins: SInst, kind: i32): boolean {
+function product_half(ins: SInst, kind: i32): bool {
   return ins.kind_tag == BINARY && ins.ir_kind == kind && ins.args.len() == 2 && ins.result >= 0;
 }
 
-function same_operands(a: i32[], b: i32[], defs: SInst[]): boolean {
+function same_operands(a: i32[], b: i32[], defs: SInst[]): bool {
   return same_operand(a[0], b[0], defs) && same_operand(a[1], b[1], defs) || same_operand(a[0], b[1], defs) && same_operand(a[1], b[0], defs);
 }
 
-function same_operand(a: i32, b: i32, defs: SInst[]): boolean {
+function same_operand(a: i32, b: i32, defs: SInst[]): bool {
   if (a == b) {
     return true;
   }
@@ -6620,7 +6620,7 @@ function folded_value(ins: SInst, defs: SInst[]): Option[i64] {
   return None;
 }
 
-function compares_itself(ins: SInst): boolean {
+function compares_itself(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.args[0] == ins.args[1] && float_cmp(ins.ir_kind);
 }
 
@@ -6637,7 +6637,7 @@ function ordered_with_itself(kind: i32, defs: SInst[], v: i32): Option[i64] {
 // Whether the float `v` is not a NaN: an integer that became a float, a
 // constant, or a phi of such values. A value with more than one definition
 // has only copies for its definitions, and a copy is not followed.
-function is_number(defs: SInst[], v: i32, depth: i32): boolean {
+function is_number(defs: SInst[], v: i32, depth: i32): bool {
   let d = def_of(defs, v);
   if (d.kind_tag == UNARY) {
     return int_to_float(d.ir_kind);
@@ -6666,7 +6666,7 @@ function folded_f32_bits(defs: SInst[], v: i32): Option[i64] {
   return if (non_negative_i32(c)) { Some(c) } else { None };
 }
 
-function non_negative_i32(c: i64): boolean {
+function non_negative_i32(c: i64): bool {
   return c >= 0i64 && c <= 2147483647i64;
 }
 
@@ -6724,7 +6724,7 @@ function folded_cast(ins: SInst, a: i64): Option[i64] {
   return None;
 }
 
-function has_f32_reads(f: SFunc): boolean {
+function has_f32_reads(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == UNARY && (ins.ir_kind == ir.K_F32_BITS || ins.ir_kind == ir.K_VSPLAT)) {
@@ -6781,7 +6781,7 @@ function fold_f32_round_trips(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
-function f32_unary(d: SInst, kind: i32): boolean {
+function f32_unary(d: SInst, kind: i32): bool {
   return d.kind_tag == UNARY && d.ir_kind == kind && d.args.len() == 1;
 }
 
@@ -6822,7 +6822,7 @@ function zero_splats(f: SFunc): SFunc {
 }
 
 // An integer zero, or the float zero whose bits are all 0.
-function zero_bits(defs: SInst[], v: i32): boolean {
+function zero_bits(defs: SInst[], v: i32): bool {
   return v >= 0 && v < defs.len() && defs[v].kind_tag == CONST_FLOAT && defs[v].str == "0" || const_is(defs, v, 0i64);
 }
 
@@ -6961,7 +6961,7 @@ function fold_identities(f: SFunc): Formed {
 
 // A fold of a constant operation needs an operation whose operands are all
 // constants, or a float compare of a value with itself.
-function constant_operands(f: SFunc): boolean {
+function constant_operands(f: SFunc): bool {
   let konst = constant_values(f);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -6977,7 +6977,7 @@ function constant_operands(f: SFunc): boolean {
   return false;
 }
 
-function constant_values(f: SFunc): boolean[] {
+function constant_values(f: SFunc): bool[] {
   let konst = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -6991,7 +6991,7 @@ function constant_values(f: SFunc): boolean[] {
 
 // The operations that identity_operand can fold. An operand of -1, 0 or 1
 // has the code 1, 2 or 3 in units.
-function identity_candidates(f: SFunc): boolean {
+function identity_candidates(f: SFunc): bool {
   let units = unit_constants(f);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -7159,15 +7159,15 @@ function and_operand(ins: SInst, defs: SInst[]): i32 {
   return -1;
 }
 
-function left_identity(kind: i32): boolean {
+function left_identity(kind: i32): bool {
   return kind == ir.K_ADD || kind == ir.K_XOR || kind == ir.K_MUL;
 }
 
-function right_identity(kind: i32): boolean {
+function right_identity(kind: i32): bool {
   return left_identity(kind) || kind == ir.K_SUB || kind == ir.K_SHL || kind == ir.K_SHR_S || kind == ir.K_SHR_U;
 }
 
-function const_is(defs: SInst[], v: i32, n: i64): boolean {
+function const_is(defs: SInst[], v: i32, n: i64): bool {
   if (v < 0 || v >= defs.len()) {
     return false;
   }
@@ -7178,11 +7178,11 @@ function const_is(defs: SInst[], v: i32, n: i64): boolean {
   return d.kind_tag == CONST_I64 && d.str.len() > 0 && util.lit_to_i64(d.str) == n;
 }
 
-function is_constant(ins: SInst, nvals: i32): boolean {
+function is_constant(ins: SInst, nvals: i32): bool {
   return ins.kind_tag >= CONST_INT && ins.kind_tag <= CONST_I64 && ins.result >= 0 && ins.result < nvals;
 }
 
-function mergeable(ins: SInst): boolean {
+function mergeable(ins: SInst): bool {
   if (ins.result < 0) {
     return false;
   }
@@ -7217,7 +7217,7 @@ function inst_hash(ins: SInst, canon: i32[]): i32 {
   return h;
 }
 
-function same_operation(a: SInst, b: SInst, canon: i32[]): boolean {
+function same_operation(a: SInst, b: SInst, canon: i32[]): bool {
   if (a.kind_tag != b.kind_tag || a.ir_kind != b.ir_kind || a.op != b.op || a.imm != b.imm || a.args.len() != b.args.len() || a.str != b.str || a.counted != b.counted) {
     return false;
   }
@@ -7229,7 +7229,7 @@ function same_operation(a: SInst, b: SInst, canon: i32[]): boolean {
   return true;
 }
 
-function args_move(ins: SInst, resolved: i32[]): boolean {
+function args_move(ins: SInst, resolved: i32[]): bool {
   for a in ins.args {
     if (a >= 0 && resolved[a] != a) {
       return true;
@@ -7238,7 +7238,7 @@ function args_move(ins: SInst, resolved: i32[]): boolean {
   return false;
 }
 
-function term_moves(t: STerm, resolved: i32[]): boolean {
+function term_moves(t: STerm, resolved: i32[]): bool {
   if (t.kind_tag == RetTerm) {
     return t.value >= 0 && resolved[t.value] != t.value;
   }
@@ -7311,7 +7311,7 @@ pub function thread_forwarding(f: SFunc): Threading {
 
 // `g` without the blocks that its entry does not reach, with fresh
 // predecessors. `at` holds the positions of the blocks of g.
-function reachable_part(g: SFunc, at: i32[], changed: boolean): Threading {
+function reachable_part(g: SFunc, at: i32[], changed: bool): Threading {
   let live = __alloc_bool(g.blocks.len());
   let work: i32[] = [position_of(at, g.entry)];
   let next = 0;
@@ -7351,7 +7351,7 @@ function reachable_part(g: SFunc, at: i32[], changed: boolean): Threading {
 
 // A test of one value against a constant: `value == k` when `eq` is set,
 // and `value != k` when it is not. `value` is -1 for any other condition.
-struct KnownTest { value: i32, k: i64, eq: boolean, width: i32 }
+struct KnownTest { value: i32, k: i64, eq: bool, width: i32 }
 
 // What the paths along one edge say about a value: `holds` is 1 when
 // `value == k` is true there, 0 when it is false, and -1 when the paths say
@@ -7363,7 +7363,7 @@ function no_known_test(): KnownTest {
   return KnownTest { value: -1, k: 0i64, eq: false, width: 0 };
 }
 
-function plain_const(defs: SInst[], v: i32): boolean {
+function plain_const(defs: SInst[], v: i32): bool {
   return v >= 0 && v < defs.len() && (defs[v].kind_tag == CONST_INT && defs[v].str == "" || defs[v].kind_tag == CONST_I64);
 }
 
@@ -7391,7 +7391,7 @@ function known_test(defs: SInst[], t: STerm): KnownTest {
 
 // Whether block `b` holds nothing but its test and the constants that only
 // the test reads, so that an edge can go past it.
-function only_known_test(b: SBlock, defs: SInst[], uses: i32[]): boolean {
+function only_known_test(b: SBlock, defs: SInst[], uses: i32[]): bool {
   if (b.term.kind_tag != BrIfTerm || b.term.cond < 0 || uses[b.term.cond] != 1) {
     return false;
   }
@@ -7508,7 +7508,7 @@ function joined_jumps(f: SFunc, targets: i32[]): SFunc {
 }
 
 // The function after one round, and the targets of the jumps it moved.
-struct KnownRound { f: SFunc, changed: boolean, jumps: i32[] }
+struct KnownRound { f: SFunc, changed: bool, jumps: i32[] }
 
 // A join that lost a predecessor can be left with one value on every edge.
 pub function known_tests_threaded(f: SFunc): SFunc {
@@ -7569,7 +7569,7 @@ function known_test_round(f: SFunc): KnownRound {
 
 // A branch with a predecessor, in a block that holds only constants and the
 // compare that the branch reads. It costs no array.
-function test_shaped(b: SBlock): boolean {
+function test_shaped(b: SBlock): bool {
   if (b.term.kind_tag != BrIfTerm || b.preds.len() == 0) {
     return false;
   }
@@ -7581,7 +7581,7 @@ function test_shaped(b: SBlock): boolean {
   return true;
 }
 
-function any_marked(marks: boolean[], positions: i32[]): boolean {
+function any_marked(marks: bool[], positions: i32[]): bool {
   for p in positions {
     if (marks[p]) {
       return true;
@@ -7652,7 +7652,7 @@ pub function switch_or_chains(f: SFunc): Threading {
 // The constant that one edge of a switch gives. `join` is the block whose phi
 // takes it, or -1 when the edge returns it. The edge does more work when `ok`
 // is false.
-struct ArmConstant { ok: boolean, join: i32, value: i64 }
+struct ArmConstant { ok: bool, join: i32, value: i64 }
 
 function arm_constant(f: SFunc, at: i32[], defs: SInst[], head: i32, first: i32): ArmConstant {
   let none = ArmConstant { ok: false, join: -1, value: 0i64 };
@@ -7672,7 +7672,7 @@ function arm_constant(f: SFunc, at: i32[], defs: SInst[], head: i32, first: i32)
       }
       return ArmConstant { ok: true, join: id, value: whole_value(defs, v) };
     }
-    if (!b.insts.all((ins: SInst): boolean => ins.kind_tag == CONST_INT || ins.kind_tag == CONST_BOOL || ins.kind_tag == CONST_I64)) {
+    if (!b.insts.all((ins: SInst): bool => ins.kind_tag == CONST_INT || ins.kind_tag == CONST_BOOL || ins.kind_tag == CONST_I64)) {
       return none;
     }
     if (b.term.kind_tag == RetTerm && whole_const(defs, b.term.value)) {
@@ -7687,7 +7687,7 @@ function arm_constant(f: SFunc, at: i32[], defs: SInst[], head: i32, first: i32)
   return none;
 }
 
-function whole_const(defs: SInst[], v: i32): boolean {
+function whole_const(defs: SInst[], v: i32): bool {
   return plain_const(defs, v) || v >= 0 && v < defs.len() && defs[v].kind_tag == CONST_BOOL;
 }
 
@@ -7701,7 +7701,7 @@ function whole_value(defs: SInst[], v: i32): i64 {
 // static array.
 function table_block(id: i32, nvals: i32, index: i32, arms: ArmConstant[]): SBlock {
   let insts: SInst[] = [];
-  if (arms.len() <= 64 && arms.all((a: ArmConstant): boolean => a.value <= 1i64)) {
+  if (arms.len() <= 64 && arms.all((a: ArmConstant): bool => a.value <= 1i64)) {
     let bits = 0i64;
     for k in 0..arms.len() {
       bits |= arms[k].value << k as i64;
@@ -7726,7 +7726,7 @@ const SWITCH_CONSTANTS: i32 = 16;
 // table, without a jump. When a constant does not fit in a byte, the entries
 // that give the same constant go to one block.
 pub function constant_switches(f: SFunc): Threading {
-  if (!f.blocks.any((b: SBlock): boolean => b.term.kind_tag == SwitchTerm)) {
+  if (!f.blocks.any((b: SBlock): bool => b.term.kind_tag == SwitchTerm)) {
     return Threading { f: f, changed: false };
   }
   let defs = inst_defs(f);
@@ -7749,8 +7749,8 @@ pub function constant_switches(f: SFunc): Threading {
     let head = f.blocks[h].id;
     let arms = t.targets.map((to: i32): ArmConstant => arm_constant(f, at, defs, head, to));
     let one = arms[0];
-    let alike = arms.all((a: ArmConstant): boolean => a.ok && a.join == one.join);
-    if (alike && arms.any((a: ArmConstant): boolean => a.value != one.value) && arms.all((a: ArmConstant): boolean => a.value >= 0i64 && a.value < 256i64)) {
+    let alike = arms.all((a: ArmConstant): bool => a.ok && a.join == one.join);
+    if (alike && arms.any((a: ArmConstant): bool => a.value != one.value) && arms.all((a: ArmConstant): bool => a.value >= 0i64 && a.value < 256i64)) {
       let next_id = first_id + made.len();
       // A switch reads only the low half of its index.
       let index = nvals;
@@ -7819,7 +7819,7 @@ struct OrTest { value: i32, constant: i32, hit: i32, next: i32 }
 
 // Whether four blocks end in a branch on an i32 equality or inequality, so
 // that a chain can exist.
-function has_or_tests(f: SFunc): boolean {
+function has_or_tests(f: SFunc): bool {
   let n = 0;
   for blk in f.blocks {
     if (blk.term.kind_tag != BrIfTerm) {
@@ -7860,7 +7860,7 @@ function or_test(defs: SInst[], uses: i32[], b: SBlock): OrTest {
 
 // Whether block `b` holds only its test: the comparison and the constants that
 // only the comparison reads.
-function only_or_test(defs: SInst[], uses: i32[], b: SBlock): boolean {
+function only_or_test(defs: SInst[], uses: i32[], b: SBlock): bool {
   if (b.preds.len() != 1) {
     return false;
   }
@@ -7875,7 +7875,7 @@ function only_or_test(defs: SInst[], uses: i32[], b: SBlock): boolean {
 
 // Whether the block at position `p` extends a chain on `first.value` whose
 // last test is `prev`.
-function extends_or_test(f: SFunc, defs: SInst[], uses: i32[], first: OrTest, prev: OrTest, p: i32): boolean {
+function extends_or_test(f: SFunc, defs: SInst[], uses: i32[], first: OrTest, prev: OrTest, p: i32): bool {
   let b = f.blocks[p];
   if (prev.next != b.id || b.preds.len() != 1) {
     return false;
@@ -7886,7 +7886,7 @@ function extends_or_test(f: SFunc, defs: SInst[], uses: i32[], first: OrTest, pr
 
 // Whether the block at position `i` extends the chain of its one predecessor,
 // so that it is not the head of a chain.
-function continues_or_test(f: SFunc, at: i32[], defs: SInst[], uses: i32[], i: i32): boolean {
+function continues_or_test(f: SFunc, at: i32[], defs: SInst[], uses: i32[], i: i32): bool {
   let b = f.blocks[i];
   if (b.preds.len() != 1) {
     return false;
@@ -7927,7 +7927,7 @@ function or_chain(f: SFunc, at: i32[], defs: SInst[], uses: i32[], head: i32): O
 
 // A chain of four tests or more becomes a table of at most 64 entries. Each
 // phi of the true block takes one value on every edge of the chain.
-function switchable(f: SFunc, at: i32[], c: OrChain): boolean {
+function switchable(f: SFunc, at: i32[], c: OrChain): bool {
   if (c.members.len() < 4) {
     return false;
   }
@@ -8017,7 +8017,7 @@ function jump_step(f: SFunc, at: i32[], id: i32): i32 {
   return b.term.target;
 }
 
-pub function has_phi(b: SBlock): boolean {
+pub function has_phi(b: SBlock): bool {
   for ins in b.insts {
     if (ins.kind_tag == PHI) {
       return true;
@@ -8088,7 +8088,7 @@ pub function refreshed_preds(f: SFunc): SBlock[] {
   return out;
 }
 
-function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): boolean {
+function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): bool {
   for k in lo..hi {
     if (flat[k] == id) {
       return true;
@@ -8097,7 +8097,7 @@ function has_pred_in(flat: i32[], lo: i32, hi: i32, id: i32): boolean {
   return false;
 }
 
-function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
+function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): bool {
   // The two lists are the same in most blocks.
   for i in 0..ps.len() {
     if ((lo + i >= hi || flat[lo + i] != ps[i]) && !has_pred_in(flat, lo, hi, ps[i])) {
@@ -8107,7 +8107,7 @@ function every_pred_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
   return true;
 }
 
-function same_preds_in(ps: i32[], flat: i32[], lo: i32, hi: i32): boolean {
+function same_preds_in(ps: i32[], flat: i32[], lo: i32, hi: i32): bool {
   if (ps.len() != hi - lo) {
     return false;
   }
@@ -8128,7 +8128,7 @@ function pred_span(flat: i32[], lo: i32, hi: i32): i32[] {
 }
 
 function trim_phi_edges(b: SBlock, edges: i32[]): SBlock {
-  let keep: boolean[] = [];
+  let keep: bool[] = [];
   let npreds: i32[] = [];
   for p in b.preds {
     let k = has_pred(edges, p);
@@ -8157,7 +8157,7 @@ function trim_phi_edges(b: SBlock, edges: i32[]): SBlock {
   return SBlock { id: b.id, insts: ninsts, term: b.term, preds: npreds };
 }
 
-function has_pred(ps: i32[], id: i32): boolean {
+function has_pred(ps: i32[], id: i32): bool {
   for p in ps {
     if (p == id) {
       return true;
@@ -8166,11 +8166,11 @@ function has_pred(ps: i32[], id: i32): boolean {
   return false;
 }
 
-struct BoolJoin { ok: boolean, j: i32, k: i32, t: i32, f: i32 }
+struct BoolJoin { ok: bool, j: i32, k: i32, t: i32, f: i32 }
 
-pub struct Threading { f: SFunc, changed: boolean }
+pub struct Threading { f: SFunc, changed: bool }
 
-struct ThreadRound { blocks: SBlock[], busy: boolean[], gone: boolean[], changed: boolean }
+struct ThreadRound { blocks: SBlock[], busy: bool[], gone: bool[], changed: bool }
 
 pub function thread_bool_joins(f: SFunc): Threading {
   let g = f;
@@ -8251,7 +8251,7 @@ function bool_join_at(f: SFunc, at: i32[], uses: i32[], j: i32): BoolJoin {
   return BoolJoin { ok: true, j: j, k: k, t: br.t, f: br.f };
 }
 
-function entered_forward(f: SFunc, at: i32[], j: i32): boolean {
+function entered_forward(f: SFunc, at: i32[], j: i32): bool {
   let blk = f.blocks[j];
   if (blk.preds.len() == 0 || blk.insts[0].args.len() != blk.preds.len()) {
     return false;
@@ -8265,16 +8265,16 @@ function entered_forward(f: SFunc, at: i32[], j: i32): boolean {
   return true;
 }
 
-function branch_only(b: SBlock, from: i32): boolean {
+function branch_only(b: SBlock, from: i32): bool {
   return b.insts.len() == 0 && b.term.kind_tag == BrIfTerm && b.preds.len() == 1 && b.preds[0] == from;
 }
 
-function plain_target(f: SFunc, at: i32[], id: i32, last: i32): boolean {
+function plain_target(f: SFunc, at: i32[], id: i32, last: i32): bool {
   let p = position_of(at, id);
   return p > last && !has_phi(f.blocks[p]);
 }
 
-function join_busy(f: SFunc, at: i32[], busy: boolean[], jn: BoolJoin): boolean {
+function join_busy(f: SFunc, at: i32[], busy: bool[], jn: BoolJoin): bool {
   if (busy[jn.j] || jn.k >= 0 && busy[jn.k]) {
     return true;
   }
@@ -8362,11 +8362,11 @@ function return_round(f: SFunc): Selection {
 }
 
 // A block that holds one phi, with one value for each predecessor, that has one use.
-function value_join(b: SBlock, uses: i32[]): boolean {
+function value_join(b: SBlock, uses: i32[]): bool {
   return b.insts.len() == 1 && b.insts[0].kind_tag == PHI && b.insts[0].args.len() == b.preds.len() && b.preds.len() > 0 && uses[b.insts[0].result] == 1;
 }
 
-function return_join(b: SBlock, uses: i32[]): boolean {
+function return_join(b: SBlock, uses: i32[]): bool {
   return value_join(b, uses) && b.term.kind_tag == RetTerm && b.term.value == b.insts[0].result;
 }
 
@@ -8389,7 +8389,7 @@ function settled_return_joins(blocks: SBlock[], entry: i32): SBlock[] {
 
 // Whether b jumps to its join with v, and v is the result of a call that ends
 // b, or of a call that ends a block which reaches b through joins only.
-function yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, v: i32, fuel: i32): boolean {
+function yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, v: i32, fuel: i32): bool {
   if (b.term.kind_tag != BrTerm || b.insts.len() == 0 || v < 0 || uses[v] != 1) {
     return false;
   }
@@ -8400,7 +8400,7 @@ function yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, v: i32, fuel: 
   return calls(last) || fuel > 0 && value_join(b, uses) && join_yields_call(f, at, uses, b, fuel - 1);
 }
 
-function join_yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, fuel: i32): boolean {
+function join_yields_call(f: SFunc, at: i32[], uses: i32[], b: SBlock, fuel: i32): bool {
   for i in 0..b.preds.len() {
     let pp = position_of(at, b.preds[i]);
     if (pp >= 0 && yields_call(f, at, uses, f.blocks[pp], b.insts[0].args[i], fuel)) {
@@ -8448,7 +8448,7 @@ pub function fresh_boxes(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
-function has_reuse_alloc(f: SFunc): boolean {
+function has_reuse_alloc(f: SFunc): bool {
   for b in f.blocks {
     for ins in b.insts {
       if (reuse_alloc_call(ins)) {
@@ -8460,7 +8460,7 @@ function has_reuse_alloc(f: SFunc): boolean {
 }
 
 // The token is the constant, or the block is the null side of a test of it.
-function null_token(f: SFunc, at: i32[], defs: SInst[], b: SBlock, tok: i32): boolean {
+function null_token(f: SFunc, at: i32[], defs: SInst[], b: SBlock, tok: i32): bool {
   if (const_is(defs, tok, 0i64)) {
     return true;
   }
@@ -8567,19 +8567,19 @@ function token_box(mb: SBlock, tb: SBlock, zb: SBlock, defs: SInst[]): i32 {
 }
 
 // An arm of the uniqueness test: entered from the test alone, n instructions, then a jump.
-function token_arm(b: SBlock, from: i32, n: i32): boolean {
+function token_arm(b: SBlock, from: i32, n: i32): bool {
   return sole_pred(b, from) && b.insts.len() == n && b.term.kind_tag == BrTerm;
 }
 
 // A block that two blocks enter and that starts with its one phi.
-function token_phi_block(b: SBlock): boolean {
+function token_phi_block(b: SBlock): bool {
   if (b.preds.len() != 2 || b.insts.len() == 0 || b.insts[0].kind_tag != PHI || b.insts[0].args.len() != 2) {
     return false;
   }
   return b.insts.len() == 1 || b.insts[1].kind_tag != PHI;
 }
 
-function sole_pred(b: SBlock, id: i32): boolean {
+function sole_pred(b: SBlock, id: i32): bool {
   return b.preds.len() == 1 && b.preds[0] == id && !has_phi(b);
 }
 
@@ -8785,7 +8785,7 @@ function same_load(loads: SInst[], ins: SInst): i32 {
 
 // The compare of the decided token test of b, or the zero it compares with
 // when nothing else in b reads that zero.
-function token_test_part(b: SBlock, defs: SInst[], ins: SInst): boolean {
+function token_test_part(b: SBlock, defs: SInst[], ins: SInst): bool {
   if (b.term.kind_tag != BrIfTerm || ins.result < 0) {
     return false;
   }
@@ -8885,7 +8885,7 @@ function shared_base(phis: SInst[], v: i32, box: i32): i32 {
   return -1;
 }
 
-function stores_field(insts: SInst[], base: i32, offset: i32): boolean {
+function stores_field(insts: SInst[], base: i32, offset: i32): bool {
   for ins in insts {
     if (ins.kind_tag == ST_AT && ins.args.len() > 0 && ins.args[0] == base && ins.imm == offset) {
       return true;
@@ -8894,7 +8894,7 @@ function stores_field(insts: SInst[], base: i32, offset: i32): boolean {
   return false;
 }
 
-function writes_back(ins: SInst, box: i32, defs: SInst[]): boolean {
+function writes_back(ins: SInst, box: i32, defs: SInst[]): bool {
   let v = ins.args[1];
   if (v < 0 || v >= defs.len()) {
     return false;
@@ -8905,7 +8905,7 @@ function writes_back(ins: SInst, box: i32, defs: SInst[]): boolean {
 
 // The blocks the split replaces: the arms of the uniqueness test, each head
 // and each arm of a head.
-function token_region(f: SFunc, sp: TokenSplit): boolean[] {
+function token_region(f: SFunc, sp: TokenSplit): bool[] {
   let region = __alloc_bool(f.blocks.len());
   region = region.with(sp.t, true).with(sp.f, true);
   for k in 0..sp.heads.len() {
@@ -8923,7 +8923,7 @@ function token_region(f: SFunc, sp: TokenSplit): boolean[] {
 // The phis of the block after the split. Its own phis take the value of each
 // side. Each value both sides define, and a later block reads, gets a phi,
 // and map names it.
-function token_joined(f: SFunc, sp: TokenSplit, region: boolean[], fast: TokenCopy, slow: TokenCopy): TokenCopy {
+function token_joined(f: SFunc, sp: TokenSplit, region: bool[], fast: TokenCopy, slow: TokenCopy): TokenCopy {
   let eb = f.blocks[sp.e];
   let insts: SInst[] = [];
   for ins in eb.insts {
@@ -8945,7 +8945,7 @@ function token_joined(f: SFunc, sp: TokenSplit, region: boolean[], fast: TokenCo
 }
 
 // The block with its reads renamed by map. no_phis leaves its phis out.
-function token_renamed(b: SBlock, map: i32[], no_phis: boolean): SBlock {
+function token_renamed(b: SBlock, map: i32[], no_phis: bool): SBlock {
   if (!no_phis && !token_reads_mapped(b, map)) {
     return b;
   }
@@ -8971,7 +8971,7 @@ function token_renamed(b: SBlock, map: i32[], no_phis: boolean): SBlock {
 }
 
 // Whether the block reads a value that map renames.
-function token_reads_mapped(b: SBlock, map: i32[]): boolean {
+function token_reads_mapped(b: SBlock, map: i32[]): bool {
   for ins in b.insts {
     for a in ins.args {
       if (token_mapped(map, a) != a) {
@@ -8983,7 +8983,7 @@ function token_reads_mapped(b: SBlock, map: i32[]): boolean {
 }
 
 // The values that a block outside the copied ones reads.
-function token_read_outside(f: SFunc, region: boolean[], e: i32): boolean[] {
+function token_read_outside(f: SFunc, region: bool[], e: i32): bool[] {
   let read = __alloc_bool(f.nvals);
   for bi in 0..f.blocks.len() {
     if (region[bi]) {
@@ -9005,21 +9005,21 @@ function token_read_outside(f: SFunc, region: boolean[], e: i32): boolean[] {
   return read;
 }
 
-function marked_all(own marks: boolean[], values: i32[]): boolean[] {
+function marked_all(own marks: bool[], values: i32[]): bool[] {
   for v in values {
     marks = with_mark(marks, v);
   }
   return marks;
 }
 
-function with_mark(own marks: boolean[], v: i32): boolean[] {
+function with_mark(own marks: bool[], v: i32): bool[] {
   if (v >= 0 && v < marks.len()) {
     return marks.with(v, true);
   }
   return marks;
 }
 
-struct Diamond { ok: boolean, head: i32, t: i32, f: i32, join: i32 }
+struct Diamond { ok: bool, head: i32, t: i32, f: i32, join: i32 }
 
 pub function select_arm_limit(): i32 {
   return 3;
@@ -9044,7 +9044,7 @@ pub function select_branches(f: SFunc): Selection {
   return if (picked) { Selection { ...out, f: prune_dead(out.f) } } else { out };
 }
 
-struct SelectRound { s: Selection, changed: boolean, picked: boolean }
+struct SelectRound { s: Selection, changed: bool, picked: bool }
 
 function select_round(f: SFunc): SelectRound {
   let at = block_positions(f);
@@ -9072,9 +9072,9 @@ function select_round(f: SFunc): SelectRound {
 
 // joins holds a head position, then its join position, for each flattened
 // diamond. picked tells that a diamond became a pick of two floats.
-struct Flattening { blocks: SBlock[], busy: boolean[], gone: boolean[], nvals: i32, changed: boolean, picked: boolean, joins: i32[] }
+struct Flattening { blocks: SBlock[], busy: bool[], gone: bool[], nvals: i32, changed: bool, picked: bool, joins: i32[] }
 
-struct Merging { blocks: SBlock[], gone: boolean[], from: i32[], to: i32[] }
+struct Merging { blocks: SBlock[], gone: bool[], from: i32[], to: i32[] }
 
 // merge_joins folds each flattened join into its head, which now ends in a
 // jump to it. The diamonds of one round share no block, so no head is folded.
@@ -9187,7 +9187,7 @@ function picked(head: SBlock, result: i32, vt: i32, vf: i32): SInst {
   return SInst { op: ast.NoOp, ir_kind: 0, kind_tag: SELECT, result: result, args: [head.term.cond, vt, vf], imm: 0, str: "", counted: false };
 }
 
-function has_float_pick(insts: SInst[]): boolean {
+function has_float_pick(insts: SInst[]): bool {
   for ins in insts {
     if (ins.kind_tag == BINARY && float_pick(ins.ir_kind)) {
       return true;
@@ -9222,7 +9222,7 @@ function float_pick_kind(head: SBlock, vt: i32, vf: i32): i32 {
   return 0;
 }
 
-function compares(c: SInst, x: i32, y: i32): boolean {
+function compares(c: SInst, x: i32, y: i32): bool {
   return c.kind_tag == BINARY && c.args.len() == 2 && c.args[0] == x && c.args[1] == y;
 }
 
@@ -9274,14 +9274,14 @@ function arm_at(f: SFunc, p: i32, from: i32): i32 {
   return -1;
 }
 
-function arms_fit(f: SFunc, at_t: i32, at_f: i32): boolean {
+function arms_fit(f: SFunc, at_t: i32, at_f: i32): bool {
   if (at_t < 0 || at_f < 0) {
     return true;
   }
   return f.blocks[at_t].insts.len() + f.blocks[at_f].insts.len() <= select_arm_limit() + 1;
 }
 
-function returns_value(f: SFunc, a: i32): boolean {
+function returns_value(f: SFunc, a: i32): bool {
   if (a < 0) {
     return false;
   }
@@ -9291,7 +9291,7 @@ function returns_value(f: SFunc, a: i32): boolean {
 
 // `c ? vt : vf` has a form with no branch, for the condition `c` of the
 // branch of `head`: no operand is a float, or `c` compares the two floats.
-function selectable(sf: SelectFacts, head: SBlock, vt: i32, vf: i32): boolean {
+function selectable(sf: SelectFacts, head: SBlock, vt: i32, vf: i32): bool {
   if (!picks_float(sf.fl, vt) && !picks_float(sf.fl, vf)) {
     return true;
   }
@@ -9321,12 +9321,12 @@ function arm_exit(f: SFunc, at: i32[], p: i32, arm: i32): i32 {
   return position_of(at, t.target);
 }
 
-function two_way(head: SBlock): boolean {
+function two_way(head: SBlock): bool {
   let br = head.term;
   return br.kind_tag == BrIfTerm && br.t != br.f && !tested_by_call(head, br.cond);
 }
 
-function tested_by_call(head: SBlock, cond: i32): boolean {
+function tested_by_call(head: SBlock, cond: i32): bool {
   for ins in head.insts {
     if (ins.result == cond && ins.kind_tag == UNARY && ins.ir_kind == ir.K_NOT) {
       return tested_by_call(head, ins.args[0]);
@@ -9338,7 +9338,7 @@ function tested_by_call(head: SBlock, cond: i32): boolean {
   return false;
 }
 
-function select_arm(b: SBlock, from: i32): boolean {
+function select_arm(b: SBlock, from: i32): bool {
   if (b.preds.len() != 1 || b.preds[0] != from || b.insts.len() > select_arm_limit()) {
     return false;
   }
@@ -9353,7 +9353,7 @@ function select_arm(b: SBlock, from: i32): boolean {
   return true;
 }
 
-function speculable(ins: SInst): boolean {
+function speculable(ins: SInst): bool {
   let k = ins.kind_tag;
   if (k == CONST_INT || k == CONST_BOOL || k == CONST_I64 || k == COPY) {
     return true;
@@ -9367,13 +9367,13 @@ function speculable(ins: SInst): boolean {
   return false;
 }
 
-function int_unary(ins: SInst): boolean {
+function int_unary(ins: SInst): bool {
   let k = ins.ir_kind;
   return k == ir.K_NOT || int_resize(k) || k == ir.K_U32_WRAP || k == ir.K_INT_CAST
     || ir.is_bit_count_or_swap(k) || k == ir.K_ROTR;
 }
 
-function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: i32, from_f: i32): boolean {
+function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: i32, from_f: i32): bool {
   if (from_t == from_f || !has_pred(j.preds, from_t) || !has_pred(j.preds, from_f)) {
     return false;
   }
@@ -9405,7 +9405,7 @@ function select_join(sf: SelectFacts, jp: i32, j: SBlock, head: SBlock, from_t: 
 
 // A phi of a join that has another predecessor (`shared`) reads one value
 // from the two arms, or a pick of two floats.
-function join_pick(sf: SelectFacts, jp: i32, head: SBlock, phi: SInst, vt: i32, vf: i32, shared: boolean): boolean {
+function join_pick(sf: SelectFacts, jp: i32, head: SBlock, phi: SInst, vt: i32, vf: i32, shared: bool): bool {
   if (sets_carried(sf, jp, vt, vf)) {
     return false;
   }
@@ -9421,7 +9421,7 @@ function join_pick(sf: SelectFacts, jp: i32, head: SBlock, phi: SInst, vt: i32, 
 // What select_branches reads: the float values, the last latch of each
 // header, the header of each value that a header phi defines (or -1), and
 // the constants.
-struct SelectFacts { fl: boolean[], latch: i32[], carried: i32[], constant: boolean[] }
+struct SelectFacts { fl: bool[], latch: i32[], carried: i32[], constant: bool[] }
 
 function select_facts(f: SFunc, at: i32[]): SelectFacts {
   let latch = furthest_latches(f, at);
@@ -9448,11 +9448,11 @@ function select_facts(f: SFunc, at: i32[]): SelectFacts {
 // Whether a phi at join position jp picks a constant or the value that its
 // loop carries in, as `if (c) { flag = true; }` does. The branch is almost
 // never taken, and a select makes each pass wait on the one before.
-function sets_carried(sf: SelectFacts, jp: i32, a: i32, b: i32): boolean {
+function sets_carried(sf: SelectFacts, jp: i32, a: i32, b: i32): bool {
   return carried_into(sf, jp, a) && picks_constant(sf, b) || carried_into(sf, jp, b) && picks_constant(sf, a);
 }
 
-function carried_into(sf: SelectFacts, jp: i32, v: i32): boolean {
+function carried_into(sf: SelectFacts, jp: i32, v: i32): bool {
   if (v < 0 || v >= sf.carried.len()) {
     return false;
   }
@@ -9460,11 +9460,11 @@ function carried_into(sf: SelectFacts, jp: i32, v: i32): boolean {
   return h >= 0 && h < jp && jp <= sf.latch[h];
 }
 
-function picks_constant(sf: SelectFacts, v: i32): boolean {
+function picks_constant(sf: SelectFacts, v: i32): bool {
   return v >= 0 && v < sf.constant.len() && sf.constant[v];
 }
 
-function picks_float(fl: boolean[], v: i32): boolean {
+function picks_float(fl: bool[], v: i32): bool {
   return v >= 0 && v < fl.len() && fl[v];
 }
 
@@ -9482,7 +9482,7 @@ function arm_insts(f: SFunc, arm: i32): SInst[] {
   return f.blocks[arm].insts;
 }
 
-function diamond_busy(busy: boolean[], d: Diamond): boolean {
+function diamond_busy(busy: bool[], d: Diamond): bool {
   return busy[d.head] || d.t >= 0 && busy[d.t] || d.f >= 0 && busy[d.f] || d.join >= 0 && busy[d.join];
 }
 
@@ -9495,7 +9495,7 @@ function hoisted(head: SBlock, arms: SInst[]): SInst[] {
   return out.append(head.insts[n - 1]);
 }
 
-function arms_read(arms: SInst[], v: i32): boolean {
+function arms_read(arms: SInst[], v: i32): bool {
   for ins in arms {
     if (reads_value(ins, v)) {
       return true;
@@ -9635,19 +9635,19 @@ pub function unsigned_range_selects(f: SFunc): SFunc {
 // A signed test of `value` against `bound`. For a lower test, `kind` is 0.
 // For an upper test, `kind` is the unsigned compare that passes when the
 // value is in range. `pass` tells if the test passes on its true edge.
-struct RangeTest { value: i32, bound: i32, kind: i32, pass: boolean, width: i32 }
+struct RangeTest { value: i32, bound: i32, kind: i32, pass: bool, width: i32 }
 
 function no_range_test(): RangeTest {
   return RangeTest { value: -1, bound: -1, kind: 0, pass: false, width: 0 };
 }
 
-function signed_compare(ins: SInst): boolean {
+function signed_compare(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.ir_kind >= ir.K_LT_S && ins.ir_kind <= ir.K_GE_S && ins.args.len() == 2;
 }
 
 // Whether a block with one predecessor holds no more than a load or a
 // constant and the signed compare that its branch reads.
-function has_upper_blocks(f: SFunc): boolean {
+function has_upper_blocks(f: SFunc): bool {
   for t in f.blocks {
     let n = t.insts.len();
     if (n > 0 && n <= 2 && t.preds.len() == 1 && t.term.kind_tag == BrIfTerm && signed_compare(t.insts[n - 1]) && t.insts[n - 1].result == t.term.cond) {
@@ -9658,7 +9658,7 @@ function has_upper_blocks(f: SFunc): boolean {
 }
 
 // Whether a select in a block reads two signed compares of that block.
-function has_range_selects(f: SFunc): boolean {
+function has_range_selects(f: SFunc): bool {
   for blk in f.blocks {
     let compares: i32[] = [];
     for ins in blk.insts {
@@ -9676,7 +9676,7 @@ function has_range_selects(f: SFunc): boolean {
 
 // Whether an array read or write (`imm` 0), or a string read (`imm` 8), takes
 // `b` as its base.
-function indexed_at(f: SFunc, b: i32, imm: i32): boolean {
+function indexed_at(f: SFunc, b: i32, imm: i32): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.args.len() > 0 && ins.args[0] == b && (imm == 0 && (ins.kind_tag == ARR_AT || ins.kind_tag == ARR_ST) || imm == 8 && ins.kind_tag == STR_AT)) {
@@ -9689,7 +9689,7 @@ function indexed_at(f: SFunc, b: i32, imm: i32): boolean {
 
 // A constant that is not negative, or the length of an array or a string
 // that the function indexes.
-function not_negative(f: SFunc, defs: SInst[], v: i32): boolean {
+function not_negative(f: SFunc, defs: SInst[], v: i32): bool {
   let d = def_of(defs, v);
   if (d.kind_tag == CONST_INT) {
     return d.imm >= 0;
@@ -9779,7 +9779,7 @@ function ranged_selects(f: SFunc, defs: SInst[]): SFunc {
   return prune_dead(SFunc { ...f, blocks: blocks });
 }
 
-function bool_const(defs: SInst[], v: i32, want: boolean): boolean {
+function bool_const(defs: SInst[], v: i32, want: bool): bool {
   let d = copy_source(defs, v);
   if (d.kind_tag == CONST_BOOL) {
     return d.imm != 0 == want;
@@ -9870,7 +9870,7 @@ function ranged_branches(f: SFunc, defs: SInst[]): SFunc {
 
 // A block with the one predecessor `pred`, no phi, and no instruction but the
 // compare that its branch reads and a load or a constant.
-function upper_only(t: SBlock, pred: i32, defs: SInst[]): boolean {
+function upper_only(t: SBlock, pred: i32, defs: SInst[]): bool {
   if (t.preds.len() != 1 || t.preds[0] != pred || t.term.kind_tag != BrIfTerm || t.term.t == t.term.f || t.insts.len() > 2) {
     return false;
   }
@@ -9885,7 +9885,7 @@ function upper_only(t: SBlock, pred: i32, defs: SInst[]): boolean {
 
 // Whether each phi of `e` takes the same value on the edges from its
 // predecessors `x` and `y`.
-function same_edge_values(e: SBlock, x: i32, y: i32): boolean {
+function same_edge_values(e: SBlock, x: i32, y: i32): bool {
   if (!has_phi(e)) {
     return true;
   }
@@ -9935,7 +9935,7 @@ function narrow_field_loads(f: SFunc): SFunc {
   return if (n.joins) { rejoined_words(g, defs, n.parts) } else { g };
 }
 
-function narrows_in(n: Narrowed, blk: SBlock): boolean {
+function narrows_in(n: Narrowed, blk: SBlock): bool {
   for ins in blk.insts {
     if (ins.result >= 0 && (n.gone[ins.result] || ins.kind_tag == LD_AT && n.after[ins.result].len() > 0)) {
       return true;
@@ -9947,7 +9947,7 @@ function narrows_in(n: Narrowed, blk: SBlock): boolean {
 // `after[w]` has the narrow loads that follow the load of word w. `gone[v]`
 // says a narrow load gives value v in place of its instruction. `joins` says
 // a part is one that a constructor can join again.
-struct Narrowed { after: SInst[][], gone: boolean[], parts: Parts, found: boolean, joins: boolean }
+struct Narrowed { after: SInst[][], gone: bool[], parts: Parts, found: bool, joins: bool }
 
 function narrow_parts(f: SFunc, defs: SInst[]): Narrowed {
   let n = Narrowed { after: [], gone: [], parts: no_parts(0), found: false, joins: false };
@@ -10051,7 +10051,7 @@ function with_extended(own p: Parts, ins: SInst): Parts {
   return with_byte(p, ins.result, v);
 }
 
-function in_parts(p: Parts, v: i32): boolean {
+function in_parts(p: Parts, v: i32): bool {
   return v >= 0 && v < p.raw.len();
 }
 
@@ -10179,11 +10179,11 @@ function sink_loads(f: SFunc): SFunc {
   return g;
 }
 
-struct Sunk { f: SFunc, changed: boolean }
+struct Sunk { f: SFunc, changed: bool }
 
 // Only a load in the pure tail of a block that ends in a two-way branch can
 // move.
-function has_tail_load(f: SFunc): boolean {
+function has_tail_load(f: SFunc): bool {
   for blk in f.blocks {
     if (blk.term.kind_tag == BrIfTerm) {
       let k = blk.insts.len();
@@ -10198,7 +10198,7 @@ function has_tail_load(f: SFunc): boolean {
   return false;
 }
 
-struct Readers { blocks: i32[][], pinned: boolean[] }
+struct Readers { blocks: i32[][], pinned: bool[] }
 
 function sink_round(f: SFunc): Sunk {
   if (!has_tail_load(f)) {
@@ -10261,7 +10261,7 @@ struct Split { from: i32, to: i32, side: i32 }
 // takes a copy. Each is -1 for none.
 struct Sink { to: i32, other: i32 }
 
-function sink_of(ins: SInst, bi: i32, in_tail: boolean, fl: Flow, readers: Readers): Sink {
+function sink_of(ins: SInst, bi: i32, in_tail: bool, fl: Flow, readers: Readers): Sink {
   if (!in_tail) {
     return Sink { to: -1, other: -1 };
   }
@@ -10295,11 +10295,11 @@ function split_target(ins: SInst, bi: i32, fl: Flow, readers: Readers): i32 {
   return if (each_after_a_side(fl.idom, s0, s1, read)) { s1 } else { -1 };
 }
 
-function single_entry_sides(fl: Flow, bi: i32, s0: i32, s1: i32): boolean {
+function single_entry_sides(fl: Flow, bi: i32, s0: i32, s1: i32): bool {
   return s0 >= 0 && s1 >= 0 && s0 != bi && s1 != bi && fl.entries[s0] == 1 && fl.entries[s1] == 1;
 }
 
-function each_after_a_side(idom: i32[], s0: i32, s1: i32, read: i32[]): boolean {
+function each_after_a_side(idom: i32[], s0: i32, s1: i32, read: i32[]): bool {
   for b in read {
     if (!dominates(idom, s0, b) && !dominates(idom, s1, b)) {
       return false;
@@ -10361,11 +10361,11 @@ function sink_target(ins: SInst, bi: i32, fl: Flow, readers: Readers): i32 {
 }
 
 // Block `s` has one edge into it, and each block of `read` runs after it.
-function sole_reader(fl: Flow, bi: i32, s: i32, read: i32[]): boolean {
+function sole_reader(fl: Flow, bi: i32, s: i32, read: i32[]): bool {
   return s != bi && fl.entries[s] == 1 && dominates_each(fl.idom, s, read);
 }
 
-function dominates_each(idom: i32[], s: i32, blocks: i32[]): boolean {
+function dominates_each(idom: i32[], s: i32, blocks: i32[]): bool {
   for b in blocks {
     if (!dominates(idom, s, b)) {
       return false;
@@ -10384,7 +10384,7 @@ function pure_tail(blk: SBlock): i32 {
   return k;
 }
 
-function reads_only(ins: SInst): boolean {
+function reads_only(ins: SInst): bool {
   let k = ins.kind_tag;
   return k == LD_AT || k == CONST_INT || k == CONST_BOOL || k == CONST_I64 || k == SHAPE_ADDR || k == AGG_LIT || k == BINARY || k == UNARY || unique_test(ins);
 }
@@ -10457,7 +10457,7 @@ function with_insts(own out: SInst[], more: SInst[]): SInst[] {
 
 // A string or an aggregate literal, or a copy or a phi of only literals: a
 // static box with an immortal count.
-function literal_values(f: SFunc): boolean[] {
+function literal_values(f: SFunc): bool[] {
   let out = __alloc_bool(f.nvals);
   let joins: SInst[] = [];
   for b in f.blocks {
@@ -10541,11 +10541,11 @@ function literal_counts(f: SFunc): SFunc {
 }
 
 // A count call or a uniqueness test of a literal.
-function literal_count(ins: SInst, lit: boolean[]): boolean {
+function literal_count(ins: SInst, lit: bool[]): bool {
   return ins.args.len() > 0 && ins.args[0] >= 0 && lit[ins.args[0]] && (count_call(ins) || unique_test(ins));
 }
 
-function has_literal_count(b: SBlock, lit: boolean[]): boolean {
+function has_literal_count(b: SBlock, lit: bool[]): bool {
   for ins in b.insts {
     if (literal_count(ins, lit)) {
       return true;
@@ -10556,7 +10556,7 @@ function has_literal_count(b: SBlock, lit: boolean[]): boolean {
 
 // Whether the function holds a literal and a count call or a uniqueness
 // test. The common function pays one scan and no allocation.
-function has_literal_counts(f: SFunc): boolean {
+function has_literal_counts(f: SFunc): bool {
   let lit = false;
   let counts = false;
   for blk in f.blocks {
@@ -10598,7 +10598,7 @@ function drop_inert_counts(f: SFunc): SFunc {
 // counts is set when the function holds a zero constant and a count call, or
 // a frame view and a view release, so the common function pays one scan and
 // no allocation. tested is set when a null test can also make a count inert.
-struct InertScan { counts: boolean, tested: boolean }
+struct InertScan { counts: bool, tested: bool }
 
 function inert_count_scan(f: SFunc): InertScan {
   let zero = false;
@@ -10621,11 +10621,11 @@ function inert_count_scan(f: SFunc): InertScan {
   return InertScan { counts: zero && counts || frame && views || tested, tested: tested };
 }
 
-function helper_release(ins: SInst): boolean {
+function helper_release(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && ins.str.starts_with("__sem_release_");
 }
 
-function word_test(ins: SInst): boolean {
+function word_test(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.imm == 64 && ins.args.len() == 2 && (ins.ir_kind == ir.K_EQ || ins.ir_kind == ir.K_NE);
 }
 
@@ -10688,7 +10688,7 @@ function null_on_edge(defs: SInst[], t: STerm, id: i32): i32 {
   return -1;
 }
 
-function zero_constant(ins: SInst): boolean {
+function zero_constant(ins: SInst): bool {
   if (ins.result < 0) {
     return false;
   }
@@ -10711,30 +10711,30 @@ function without_inert_counts(blk: SBlock, defs: SInst[], uses: i32[], nulls: i3
   return SBlock { id: blk.id, insts: ninsts, term: blk.term, preds: blk.preds };
 }
 
-function count_call(ins: SInst): boolean {
+function count_call(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && (ins.str == "__fern_rc_dec" || ins.str == "__fern_rc_inc");
 }
 
-function view_release(ins: SInst): boolean {
+function view_release(ins: SInst): bool {
   return ins.kind_tag == CALL && ins.args.len() == 1 && (ins.str == "__fern_str_view_free" || tagged_view_release(ins.str));
 }
 
 // The releases of an array view, which take a descriptor tagged with bit 1.
-function tagged_view_release(name: string): boolean {
+function tagged_view_release(name: string): bool {
   return name == "__sem_view_release" || name.starts_with("__sem_release_$view$");
 }
 
 // A view in the frame of its function, which the register backends build
 // with an immortal count (`str_slice frame:N`, `raw_string frame:N`).
-function frame_view(ins: SInst): boolean {
+function frame_view(ins: SInst): bool {
   return ins.kind_tag == STR_VIEW && ins.imm >= 1;
 }
 
-function frame_view_at(defs: SInst[], v: i32): boolean {
+function frame_view_at(defs: SInst[], v: i32): bool {
   return v >= 0 && v < defs.len() && frame_view(defs[v]);
 }
 
-function tagged_frame_view(defs: SInst[], v: i32): boolean {
+function tagged_frame_view(defs: SInst[], v: i32): bool {
   if (v < 0 || v >= defs.len()) {
     return false;
   }
@@ -10745,20 +10745,20 @@ function tagged_frame_view(defs: SInst[], v: i32): boolean {
 // Which calls may be tail calls: none when `on` is false, and none that
 // reads a view in the frame, since a tail call ends the frame. `framed` is
 // indexed by the value of a call, and empty when the function has no frame view.
-pub struct Tails { on: boolean, framed: boolean[] }
+pub struct Tails { on: bool, framed: bool[] }
 
-pub function tails_of(f: SFunc, on: boolean): Tails {
+pub function tails_of(f: SFunc, on: bool): Tails {
   if (!on) {
     return Tails { on: false, framed: [] };
   }
   return Tails { on: true, framed: frame_view_calls(f) };
 }
 
-pub function may_tail(t: Tails, ins: SInst): boolean {
+pub function may_tail(t: Tails, ins: SInst): bool {
   return t.on && !(ins.result >= 0 && ins.result < t.framed.len() && t.framed[ins.result]);
 }
 
-function frame_view_calls(f: SFunc): boolean[] {
+function frame_view_calls(f: SFunc): bool[] {
   let frame = false;
   for blk in f.blocks {
     for ins in blk.insts {
@@ -10780,7 +10780,7 @@ function frame_view_calls(f: SFunc): boolean[] {
   return out;
 }
 
-function reads_frame_view(defs: SInst[], ins: SInst): boolean {
+function reads_frame_view(defs: SInst[], ins: SInst): bool {
   for a in ins.args {
     if (frame_view_at(defs, a) || tagged_frame_view(defs, a)) {
       return true;
@@ -10789,7 +10789,7 @@ function reads_frame_view(defs: SInst[], ins: SInst): boolean {
   return false;
 }
 
-function inert_count(ins: SInst, defs: SInst[], uses: i32[], nulls: i32[]): boolean {
+function inert_count(ins: SInst, defs: SInst[], uses: i32[], nulls: i32[]): bool {
   if (ins.result >= 0 && ins.result < uses.len() && uses[ins.result] > 0) {
     return false;
   }
@@ -10869,7 +10869,7 @@ function unextended(defs: SInst[], v: i32): i32 {
   return if (signed_extension(d)) { d.args[0] } else { v };
 }
 
-function has_check_only(f: SFunc): boolean {
+function has_check_only(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if ((ins.kind_tag == ARR_AT || ins.kind_tag == STR_AT) && ins.imm == 2) {
@@ -11078,7 +11078,7 @@ function without_lines(f: SFunc): SFunc {
 
 // A call that reads its target out of its own environment. The text is
 // "slot", or "slot:" and the contract of the call (ir.call_units).
-pub function slot_call(ins: SInst): boolean {
+pub function slot_call(ins: SInst): bool {
   return ins.kind_tag == CALL_IND && (ins.str == "slot" || ins.str.starts_with("slot:"));
 }
 
@@ -11117,7 +11117,7 @@ function slot_calls(f: SFunc): SFunc {
   return SFunc { ...f, blocks: out };
 }
 
-pub function has_kind(f: SFunc, k: i32): boolean {
+pub function has_kind(f: SFunc, k: i32): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == k) {
@@ -11128,7 +11128,7 @@ pub function has_kind(f: SFunc, k: i32): boolean {
   return false;
 }
 
-pub function has_binary(f: SFunc, ir_kind: i32): boolean {
+pub function has_binary(f: SFunc, ir_kind: i32): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == BINARY && ins.ir_kind == ir_kind) {
@@ -11159,7 +11159,7 @@ function slot_reads(f: SFunc): i32[] {
   return env_of;
 }
 
-function slot_block(blk: SBlock, env_of: i32[], uses: i32[], dropped: boolean[]): SBlock {
+function slot_block(blk: SBlock, env_of: i32[], uses: i32[], dropped: bool[]): SBlock {
   let edit = false;
   for ins in blk.insts {
     edit = edit || reads_own_slot(ins, env_of, uses) || ins.kind_tag == ARR_AT && dropped[ins.result];
@@ -11178,7 +11178,7 @@ function slot_block(blk: SBlock, env_of: i32[], uses: i32[], dropped: boolean[])
   return SBlock { ...blk, insts: insts };
 }
 
-function reads_own_slot(ins: SInst, env_of: i32[], uses: i32[]): boolean {
+function reads_own_slot(ins: SInst, env_of: i32[], uses: i32[]): bool {
   return ins.kind_tag == CALL_IND && ins.args.len() > 1 && env_of[ins.args[0]] == ins.args[1] && uses[ins.args[0]] == 1;
 }
 
@@ -11256,14 +11256,14 @@ pub const SUM_SCALED: i32 = 1;
 
 // The element marks that a load with a scaled register index takes on arm64:
 // 4-byte and 2-byte integers.
-function scaled_sum_mark(mark: string): boolean {
+function scaled_sum_mark(mark: string): bool {
   return mark == "i32" || mark == "u32" || mark == "i16" || mark == "u16";
 }
 
 // A narrow integer or a word read with a register index. With or
 // without its bounds check, a load with a scaled index can take it. A read
 // with a constant index is one instruction already.
-function scaled_read(ins: SInst, defs: SInst[], nvals: i32): boolean {
+function scaled_read(ins: SInst, defs: SInst[], nvals: i32): bool {
   if (ins.kind_tag != ARR_AT || ins.result < 0 || ins.imm > 1 || ins.args.len() < 2) {
     return false;
   }
@@ -11277,7 +11277,7 @@ function scaled_read(ins: SInst, defs: SInst[], nvals: i32): boolean {
 // A write of a byte, halfword, 4-byte or 8-byte element with an index in a
 // register. A store with a register index can take it. A store has no sign,
 // so a signed element of 2 bytes is in this set.
-function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
+function indexed_write(ins: SInst, defs: SInst[], nvals: i32): bool {
   if (ins.kind_tag != ARR_ST || ins.args.len() != 3 || ins.imm > 1) {
     return false;
   }
@@ -11289,7 +11289,7 @@ function indexed_write(ins: SInst, defs: SInst[], nvals: i32): boolean {
 // a read or a write that one instruction at the address of the elements can
 // take. That address holds a register for the loop, and each access gains
 // one instruction, so one access does not pay for it.
-function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32): boolean[] {
+function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i32): bool[] {
   let reads = __alloc_i32(nvals);
   for bi in h..=last {
     for ins in blocks[bi].insts {
@@ -11298,12 +11298,12 @@ function read_twice(blocks: SBlock[], defs: SInst[], h: i32, last: i32, nvals: i
       }
     }
   }
-  return reads.map((n: i32): boolean => n > 1);
+  return reads.map((n: i32): bool => n > 1);
 }
 
 // Whether an instruction from block `h` to block `last` stores a group of
 // lanes.
-function stores_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
+function stores_lanes(blocks: SBlock[], h: i32, last: i32): bool {
   for bi in h..=last {
     if (blocks[bi].insts.any(lane_group_store)) {
       return true;
@@ -11445,12 +11445,12 @@ pub function hoisted_lengths(f: SFunc): SFunc {
 }
 
 // A store of lanes into the elements of an array.
-function lane_group_store(ins: SInst): boolean {
+function lane_group_store(ins: SInst): bool {
   return ins.kind_tag == LANE_STORE && ins.ir_kind == ir.K_VSET && ins.args.len() == 3;
 }
 
 // A read or a write of the lanes of an array that checks its index.
-function lanes_checked(ins: SInst): boolean {
+function lanes_checked(ins: SInst): bool {
   if (ins.str.ends_with(":unchecked") || ins.str.ends_with(":unchecked:bytes")) {
     return false;
   }
@@ -11486,7 +11486,7 @@ const LANE_LIMIT_VALUES: i32 = 7;
 // not be null there. The limit stays next to the innermost loop, because it
 // holds a register in an outer loop.
 pub function hoisted_lane_limits(f: SFunc): SFunc {
-  if (f.blocks.len() < 3 || !f.blocks.any((b: SBlock): boolean => b.insts.any(lanes_checked))) {
+  if (f.blocks.len() < 3 || !f.blocks.any((b: SBlock): bool => b.insts.any(lanes_checked))) {
     return f;
   }
   let at = block_positions(f);
@@ -11594,7 +11594,7 @@ function position_preds(f: SFunc, at: i32[]): i32[][] {
 
 // A constant that a computation moved in front of a loop reads a copy of.
 // Only a splat reads a float constant there.
-function loop_constant(ins: SInst, nvals: i32): boolean {
+function loop_constant(ins: SInst, nvals: i32): bool {
   return is_constant(ins, nvals) || ins.kind_tag == CONST_FLOAT && ins.result >= 0 && ins.result < nvals;
 }
 
@@ -11623,7 +11623,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
   let made: i32[] = [];
   let changed = false;
   let merged = false;
-  let single: boolean[] = [];
+  let single: bool[] = [];
   let canon: i32[] = [];
   let h = latch.len() - 1;
   while (h >= 0) {
@@ -11680,7 +11680,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
       }
       if (moving.len() > 0) {
         if (single.len() == 0) {
-          single = single_defs(f).concat(made.map((v: i32): boolean => true));
+          single = single_defs(f).concat(made.map((v: i32): bool => true));
           canon = identity_repl(f.nvals + made.len());
         }
         let lifted: SInst[] = [];
@@ -11732,7 +11732,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
 // or when it is an operand of a multiplication, which takes no immediate.
 // Zero stays where it is: the certifier reads it next to the store that
 // empties a slot.
-function costly_constant(ins: SInst, multiplied: boolean, immediates: boolean): boolean {
+function costly_constant(ins: SInst, multiplied: bool, immediates: bool): bool {
   if (ins.kind_tag == CONST_FLOAT) {
     return true;
   }
@@ -11744,7 +11744,7 @@ function costly_constant(ins: SInst, multiplied: boolean, immediates: boolean): 
 }
 
 // The operands of the multiplications of the loop from `h` to `last`.
-function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): boolean[] {
+function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): bool[] {
   let out = __alloc_bool(nvals);
   for bi in h..=last {
     for ins in blocks[bi].insts {
@@ -11766,7 +11766,7 @@ function multiplied_values(blocks: SBlock[], h: i32, last: i32, nvals: i32): boo
 // does not keep can hold one there, so it goes to a frame slot and each read
 // makes it again. Inner loops go first. `immediates` is for a target that
 // takes each integer constant as an immediate.
-pub function hoisted_constants(f: SFunc, immediates: boolean): SFunc {
+pub function hoisted_constants(f: SFunc, immediates: bool): SFunc {
   if (f.blocks.len() < 3) {
     return f;
   }
@@ -11817,7 +11817,7 @@ pub function lane_count_mark(): string {
 // a negative count in each lane, as on arm64. The other form has the count in
 // the low 64 bits, as on x86-64, which has no such shift for bytes or for
 // signed lanes of 64 bits.
-pub function hoisted_lane_counts(f: SFunc, negated: boolean): SFunc {
+pub function hoisted_lane_counts(f: SFunc, negated: bool): SFunc {
   if (f.blocks.len() < 3 || !shifts_lanes(f)) {
     return f;
   }
@@ -11840,7 +11840,7 @@ pub function hoisted_lane_counts(f: SFunc, negated: boolean): SFunc {
     // The count, the width and the direction of each register made here.
     let counts: i32[] = [];
     let widths: i32[] = [];
-    let lefts: boolean[] = [];
+    let lefts: bool[] = [];
     let lanes: i32[] = [];
     let made: SInst[] = [];
     for bi in h..=last {
@@ -11894,11 +11894,11 @@ pub function hoisted_lane_counts(f: SFunc, negated: boolean): SFunc {
   return if (nvals == f.nvals) { f } else { SFunc { ...f, blocks: blocks, nvals: nvals } };
 }
 
-function lane_shift(ins: SInst): boolean {
+function lane_shift(ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.ir_kind >= ir.K_VISHL && ins.ir_kind <= ir.K_VISHRU && ins.args.len() == 2;
 }
 
-function shifts_lanes(f: SFunc): boolean {
+function shifts_lanes(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (lane_shift(ins)) {
@@ -11910,7 +11910,7 @@ function shifts_lanes(f: SFunc): boolean {
 }
 
 // A lane computation in the loop from `h` to `last`.
-function loop_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
+function loop_lanes(blocks: SBlock[], h: i32, last: i32): bool {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (pure_lane(ins)) {
@@ -11923,7 +11923,7 @@ function loop_lanes(blocks: SBlock[], h: i32, last: i32): boolean {
 
 // A call in the loop from `h` to `last`. No lane register is kept across a
 // call, so a lane value that moves in front of such a loop takes a frame slot.
-function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
+function loop_calls(blocks: SBlock[], h: i32, last: i32): bool {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       if (inst_is_call(ins) && !never_returns(ins)) {
@@ -11954,11 +11954,11 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // A load of a field of a record defined before the loop moves when the loop
 // head loads a word of that record at the same offset or further in, and the
 // loop stores to no field and to no address.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, innermost: boolean): boolean[] {
-  let inv: boolean[] = [];
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, innermost: bool): bool[] {
+  let inv: bool[] = [];
   // The head length that a value waits for, plus one, or 0.
   let waits: i32[] = [];
-  let moves: boolean[] = [];
+  let moves: bool[] = [];
   let waiting = false;
   if (!changes_lengths(blocks, h, last)) {
     for bi in h..=last {
@@ -12049,7 +12049,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
 }
 
 // `inv` with `v` marked, where an empty `inv` marks no value of the `n`.
-function with_move(own inv: boolean[], v: i32, n: i32): boolean[] {
+function with_move(own inv: bool[], v: i32, n: i32): bool[] {
   if (inv.len() == 0) {
     inv = __alloc_bool(n);
   }
@@ -12057,7 +12057,7 @@ function with_move(own inv: boolean[], v: i32, n: i32): boolean[] {
 }
 
 // Whether a value of `b` moves, where an empty `inv` moves none.
-function moves_from(b: SBlock, inv: boolean[]): boolean {
+function moves_from(b: SBlock, inv: bool[]): bool {
   if (inv.len() > 0) {
     for ins in b.insts {
       if (ins.result >= 0 && inv[ins.result]) {
@@ -12071,7 +12071,7 @@ function moves_from(b: SBlock, inv: boolean[]): boolean {
 // The values that a function tests for null, and the blocks that a value
 // other than null reaches: `value[k]` is not null at the end of `block[k]`.
 // An option of an array is the array, or null for `None`.
-struct NullTests { tested: boolean[], value: i32[], block: i32[] }
+struct NullTests { tested: bool[], value: i32[], block: i32[] }
 
 function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
   let tested = __alloc_bool(f.nvals);
@@ -12144,7 +12144,7 @@ function null_tested(ins: SInst, defs: SInst[]): i32 {
 }
 
 // Whether the array `v` cannot be null at the end of the block `b`.
-function never_null_at(f: SFunc, at: i32[], n: NullTests, v: i32, b: i32): boolean {
+function never_null_at(f: SFunc, at: i32[], n: NullTests, v: i32, b: i32): bool {
   if (v < 0 || v >= n.tested.len() || !n.tested[v]) {
     return true;
   }
@@ -12157,17 +12157,17 @@ function never_null_at(f: SFunc, at: i32[], n: NullTests, v: i32, b: i32): boole
 }
 
 // A load of the length of an array.
-function array_length(ins: SInst): boolean {
+function array_length(ins: SInst): bool {
   return ins.kind_tag == LD_AT && ins.ir_kind == ir.K_ARR_LEN && ins.args.len() == 1 && ins.imm == 0;
 }
 
 // A load of a field of a record or of a tuple.
-function field_load(ins: SInst): boolean {
+function field_load(ins: SInst): bool {
   return ins.kind_tag == LD_AT && (ins.ir_kind == ir.K_STRUCT_GET || ins.ir_kind == ir.K_TUPLE_GET) && ins.args.len() == 1 && ins.args[0] >= 0 && ins.imm >= 0 && ins.str == "" && ins.result >= 0;
 }
 
 // Whether the loop from `h` to `last` stores to a field or to an address.
-function changes_fields(blocks: SBlock[], h: i32, last: i32): boolean {
+function changes_fields(blocks: SBlock[], h: i32, last: i32): bool {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       let k = ins.kind_tag;
@@ -12181,7 +12181,7 @@ function changes_fields(blocks: SBlock[], h: i32, last: i32): boolean {
 
 // An instruction that has no effect and cannot trap wherever it runs. A
 // division needs a constant divisor other than 0 and -1.
-function hoistable(ins: SInst, defs: SInst[]): boolean {
+function hoistable(ins: SInst, defs: SInst[]): bool {
   if (ins.result < 0 || ins.args.len() == 0) {
     return false;
   }
@@ -12214,7 +12214,7 @@ function innermost_loops(latch: i32[]): i32[] {
 }
 
 // A loop inside the loop from `h` to `last`.
-function holds_loop(inner: i32[], h: i32, last: i32): boolean {
+function holds_loop(inner: i32[], h: i32, last: i32): bool {
   for bi in h..=last {
     if (inner[bi] != h) {
       return true;
@@ -12270,7 +12270,7 @@ function loop_entry(blocks: SBlock[], preds: i32[][], at: i32[], h: i32, last: i
 // Whether an instruction from block `h` to block `last` can change the
 // length of an array or a string. A read, a check and a write of an element
 // cannot.
-function changes_lengths(blocks: SBlock[], h: i32, last: i32): boolean {
+function changes_lengths(blocks: SBlock[], h: i32, last: i32): bool {
   for bi in h..=last {
     for ins in blocks[bi].insts {
       let k = ins.kind_tag;
@@ -12284,7 +12284,7 @@ function changes_lengths(blocks: SBlock[], h: i32, last: i32): boolean {
 
 // Whether `v` is a parameter, or is defined before the loop from `h` to
 // `last`.
-function defined_before(f: SFunc, def_pos: i32[], v: i32, h: i32, last: i32): boolean {
+function defined_before(f: SFunc, def_pos: i32[], v: i32, h: i32, last: i32): bool {
   if (v < 0 || v >= def_pos.len()) {
     return false;
   }
@@ -12300,7 +12300,7 @@ function defined_before(f: SFunc, def_pos: i32[], v: i32, h: i32, last: i32): bo
 // which positions are calls, as hard_call_positions gives them. A value that
 // lives across a call needs a register that the call keeps, so a call ends
 // the reach.
-pub function shared_static_boxes(f: SFunc, hard: boolean[]): SFunc {
+pub function shared_static_boxes(f: SFunc, hard: bool[]): SFunc {
   let keys: string[] = [];
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12436,7 +12436,7 @@ pub function hoisted_static_boxes(f: SFunc): SFunc {
 
 // The AGG_LIT of `key` that reaches the end of each block, -1 for none, and
 // -2 for a block that the walk did not reach.
-function box_reach(f: SFunc, at: i32[], first: i32[], hard: boolean[], key: string): i32[] {
+function box_reach(f: SFunc, at: i32[], first: i32[], hard: bool[], key: string): i32[] {
   let outs: i32[] = [];
   for blk in f.blocks {
     outs = outs.append(-2);
@@ -12492,7 +12492,7 @@ function box_reach_in(f: SFunc, at: i32[], outs: i32[], bi: i32): i32 {
 }
 
 // `used[v]` is true when an instruction or a terminator reads value v.
-function used_values(f: SFunc): boolean[] {
+function used_values(f: SFunc): bool[] {
   let used = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12524,9 +12524,9 @@ function term_use(t: STerm): i32 {
 // `of[k]` is the window of the checked access at k, or -1, and `count[w]`
 // the accesses of window w. A window holds the accesses of one array up to
 // a write that can change a length.
-struct Windows { of: i32[], count: i32[], shared: boolean }
+struct Windows { of: i32[], count: i32[], shared: bool }
 
-function length_windows(insts: SInst[], used: boolean[]): Windows {
+function length_windows(insts: SInst[], used: bool[]): Windows {
   let of: i32[] = [];
   let count: i32[] = [];
   let bases: i32[] = [];
@@ -12563,7 +12563,7 @@ function length_windows(insts: SInst[], used: boolean[]): Windows {
 // A read, a check alone whose result has no use, or a write of an array
 // that compares its index with the length in the array, or such a read of
 // a string.
-function length_checked(ins: SInst, used: boolean[]): boolean {
+function length_checked(ins: SInst, used: bool[]): bool {
   if (ins.kind_tag == ARR_AT || ins.kind_tag == STR_AT) {
     return ins.args.len() == 2 && (ins.imm == 0 || ins.imm == 2 && (ins.result < 0 || !used[ins.result]));
   }
@@ -12578,7 +12578,7 @@ function length_checked(ins: SInst, used: boolean[]): boolean {
 // `seen` has the last load of each word on the path, and `since` the last
 // write on the path when the load was seen: 0 for none, or the number of the
 // instruction that wrote. A block undoes its entries when the walk leaves it.
-function earlier_shapes(f: SFunc, stored: boolean[]): i32[] {
+function earlier_shapes(f: SFunc, stored: bool[]): i32[] {
   let at = block_positions(f);
   let n = f.blocks.len();
   let parent = util.minus_ones(n);
@@ -12660,13 +12660,13 @@ function earlier_shapes(f: SFunc, stored: boolean[]): i32[] {
   return repl;
 }
 
-function may_write(k: i32): boolean {
+function may_write(k: i32): bool {
   return inst_has_effect(k) && k != LINE && k != ARR_AT && k != STR_AT;
 }
 
 // A load of the first word of a block, or of the shape tag in the header of
 // a box.
-function shape_load(ins: SInst, nvals: i32): boolean {
+function shape_load(ins: SInst, nvals: i32): bool {
   if (ins.kind_tag != LD_AT || ins.args.len() != 1 || ins.args[0] < 0 || ins.args[0] >= nvals || ins.result < 0 || ins.result >= nvals) {
     return false;
   }
@@ -12675,7 +12675,7 @@ function shape_load(ins: SInst, nvals: i32): boolean {
 
 // A load of the sum of two values and a constant: `a + b + imm`. The text is
 // the element: "" for a byte, "u16", "i32" (with the sign), "u32" or "i64".
-struct SumRead { found: boolean, at: i32, imm: i32, str: string }
+struct SumRead { found: bool, at: i32, imm: i32, str: string }
 
 // The load `ins` as a read of a sum, before its address is known to be one.
 // `integer[v]` is 1 when an integer instruction reads v, and 2 when one of
@@ -12808,7 +12808,7 @@ pub function fold_sum_access(f: SFunc): Formed {
   return Formed { f: SFunc { ...f, blocks: nblocks }, repl: identity_repl(f.nvals) };
 }
 
-function constant_def(d: SInst): boolean {
+function constant_def(d: SInst): bool {
   return d.kind_tag == CONST_INT || d.kind_tag == CONST_I64;
 }
 
@@ -12859,7 +12859,7 @@ pub function shared_sum_offsets(f: SFunc): SFunc {
   return prune_dead(SFunc { ...f, blocks: nblocks });
 }
 
-function full_add(d: SInst): boolean {
+function full_add(d: SInst): bool {
   return d.kind_tag == BINARY && d.ir_kind == ir.K_ADD && d.imm == 64 && d.args.len() == 2;
 }
 
@@ -12877,7 +12877,7 @@ function sum_offset_of(c: i64, imm: i32): i32 {
   return (c + imm as i64) as i32;
 }
 
-function has_sum_access(f: SFunc): boolean {
+function has_sum_access(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == LD_SUM || ins.kind_tag == ST_BYTE || ins.kind_tag == LD_AT || is_unary_load(ins)) {
@@ -12946,11 +12946,11 @@ pub function signed_conversions(f: SFunc): SFunc {
   return SFunc { ...f, blocks: blocks };
 }
 
-function unsigned_conversion(ins: SInst): boolean {
+function unsigned_conversion(ins: SInst): bool {
   return ins.kind_tag == UNARY && ins.args.len() == 1 && ins.imm == 1 && op_width(ins) == 32 && (int_to_float(ins.ir_kind) || ins.ir_kind == ir.K_FS_FROM_INT);
 }
 
-function has_unsigned_conversion(f: SFunc): boolean {
+function has_unsigned_conversion(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (unsigned_conversion(ins)) {
@@ -12995,7 +12995,7 @@ pub function narrow_shifts(f: SFunc, imm: Imms): i32[] {
   return modes;
 }
 
-function narrow_shift_candidate(ins: SInst, imm: Imms): boolean {
+function narrow_shift_candidate(ins: SInst, imm: Imms): bool {
   return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.imm != 64
     && (ins.ir_kind == ir.K_SHL || ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
 }
@@ -13074,11 +13074,11 @@ function dropped_extensions(f: SFunc, facts: i32[]): i32[] {
   return repl;
 }
 
-function drops(f: SFunc, facts: i32[], ins: SInst): boolean {
+function drops(f: SFunc, facts: i32[], ins: SInst): bool {
   return ins.result >= 0 && ins.result < f.nvals && ins.args.len() == 1 && ins.args[0] >= 0 && ins.args[0] < f.nvals && holds_result(ins, facts[ins.args[0]]);
 }
 
-function has_extension(f: SFunc): boolean {
+function has_extension(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (signed_extension(ins) || unsigned_extension(ins) || ins.kind_tag == UNARY && (cast_target(ins) == "u8" || cast_target(ins) == "u16" || cast_target(ins) == "i16")) {
@@ -13089,18 +13089,18 @@ function has_extension(f: SFunc): boolean {
   return false;
 }
 
-function signed_extension(ins: SInst): boolean {
+function signed_extension(ins: SInst): bool {
   return ins.kind_tag == UNARY && ins.args.len() == 1 && ins.imm == 0 && (int_resize(ins.ir_kind) || cast_target(ins) == "i32");
 }
 
-function unsigned_extension(ins: SInst): boolean {
+function unsigned_extension(ins: SInst): bool {
   if (ins.kind_tag != UNARY || ins.args.len() != 1) {
     return false;
   }
   return ins.ir_kind == ir.K_U32_WRAP || cast_target(ins) == "u32" || ins.imm != 0 && int_resize(ins.ir_kind);
 }
 
-function holds_result(ins: SInst, held: i32): boolean {
+function holds_result(ins: SInst, held: i32): bool {
   if (signed_extension(ins)) {
     return (held & EXT_I32) != 0;
   }
@@ -13254,7 +13254,7 @@ function shifted_facts(f: SFunc, def_b: i32[], def_k: i32[], count: i32): i32 {
 
 // A unary that loads from its operand's address: a sign-extended i32
 // (`load_i32`), or a 16-bit word (`load`, which the lift makes unary only at width 16).
-pub function is_unary_load(ins: SInst): boolean {
+pub function is_unary_load(ins: SInst): bool {
   return ins.kind_tag == UNARY && (ins.ir_kind == ir.K_LOAD_I32 || ins.ir_kind == ir.K_LOAD);
 }
 
@@ -13325,11 +13325,11 @@ function elem_facts(ins: SInst): i32 {
   return if (ins.str == "u32") { EXT_U32 } else { 0 };
 }
 
-function const_zero(f: SFunc, def_b: i32[], def_k: i32[], v: i32): boolean {
+function const_zero(f: SFunc, def_b: i32[], def_k: i32[], v: i32): bool {
   return const_in(f, def_b, def_k, v, 0i64, 0i64);
 }
 
-function const_in(f: SFunc, def_b: i32[], def_k: i32[], v: i32, lo: i64, hi: i64): boolean {
+function const_in(f: SFunc, def_b: i32[], def_k: i32[], v: i32, lo: i64, hi: i64): bool {
   let d = def_at(f, def_b, def_k, v);
   if (d.kind_tag == CONST_INT) {
     return d.imm as i64 >= lo && d.imm as i64 <= hi;
@@ -13342,11 +13342,11 @@ function const_in(f: SFunc, def_b: i32[], def_k: i32[], v: i32, lo: i64, hi: i64
 }
 
 // Whether `ins` loads an i32 element with its sign.
-function signed_word_load(ins: SInst): boolean {
+function signed_word_load(ins: SInst): bool {
   return (ins.kind_tag == ARR_AT || ins.kind_tag == LD_AT || ins.kind_tag == LD_SUM) && ins.str == "i32" && ins.result >= 0;
 }
 
-function has_signed_word_load(f: SFunc): boolean {
+function has_signed_word_load(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (signed_word_load(ins)) {
@@ -13389,7 +13389,7 @@ function zero_extended_loads(f: SFunc): SFunc {
 // element.
 struct LowDemand { def_b: i32[], def_k: i32[], required: i32[], wraps: i32[] }
 
-function low_demand(f: SFunc, loads: boolean): LowDemand {
+function low_demand(f: SFunc, loads: bool): LowDemand {
   let def_b = __alloc_i32(f.nvals);
   let def_k = __alloc_i32(f.nvals);
   let required = __alloc_i32(f.nvals);
@@ -13529,7 +13529,7 @@ pub function drop_low_wraps(f: SFunc): Formed {
 
 // The demand of each value once the demand of each value in `work` reaches
 // its operands.
-function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], counts: boolean[], own required: i32[], own work: i32[]): i32[] {
+function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], counts: bool[], own required: i32[], own work: i32[]): i32[] {
   let wi = 0;
   while (wi < work.len()) {
     let v = work[wi];
@@ -13551,7 +13551,7 @@ function spread_demand(f: SFunc, def_b: i32[], def_k: i32[], counts: boolean[], 
 
 // A call of the function itself reads only the bits of an argument that the
 // uses of its parameter read.
-function self_call(f: SFunc, ins: SInst): boolean {
+function self_call(f: SFunc, ins: SInst): bool {
   return ins.kind_tag == CALL && ins.str == f.name && !f.takes_env && ins.args.len() == f.nparams;
 }
 
@@ -13575,7 +13575,7 @@ function self_call_demand(f: SFunc, params: i32[], required: i32[]): i32[] {
   return out;
 }
 
-function has_low_wrap(f: SFunc): boolean {
+function has_low_wrap(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (low_wrap(ins)) {
@@ -13586,7 +13586,7 @@ function has_low_wrap(f: SFunc): boolean {
   return false;
 }
 
-function block_reads_replaced(blk: SBlock, repl: i32[]): boolean {
+function block_reads_replaced(blk: SBlock, repl: i32[]): bool {
   for ins in blk.insts {
     if (ins.result >= 0 && ins.result < repl.len() && repl[ins.result] != ins.result) {
       return true;
@@ -13602,7 +13602,7 @@ function block_reads_replaced(blk: SBlock, repl: i32[]): boolean {
 }
 
 // x + k below a test that leaves k free above x, or x - 1 below a test that x is greater than an i32.
-function counter_step(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): boolean {
+function counter_step(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): bool {
   let st = def_at(f, def_b, def_k, a);
   if (st.kind_tag != BINARY || st.imm == 64 || st.args.len() != 2) {
     return false;
@@ -13643,7 +13643,7 @@ function length_less(f: SFunc, def_b: i32[], def_k: i32[], v: i32): i32 {
 // where `v` is below (or above) the other operand by `step` or more. The
 // other operand can be a length minus a constant, and the sum can then go up
 // to that length.
-function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: boolean, step: i32): boolean {
+function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: bool, step: i32): bool {
   if (v < 0 || v >= heads.first.len()) {
     return false;
   }
@@ -13705,7 +13705,7 @@ function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): CompareHead
   return CompareHeads { first: first, next: next, block: block };
 }
 
-function dominates_position(f: SFunc, at: i32[], b: i32, d: i32): boolean {
+function dominates_position(f: SFunc, at: i32[], b: i32, d: i32): bool {
   if (b == d) {
     return true;
   }
@@ -13740,14 +13740,14 @@ function dominates_position(f: SFunc, at: i32[], b: i32, d: i32): boolean {
   return true;
 }
 
-function compares_below(c: SInst, o: i32, first: i32, second: i32): boolean {
+function compares_below(c: SInst, o: i32, first: i32, second: i32): bool {
   if (c.kind_tag != BINARY || c.imm == 64 || c.args.len() != 2) {
     return false;
   }
   return c.ir_kind == first && c.args[0] == o || c.ir_kind == second && c.args[1] == o;
 }
 
-function const_one(f: SFunc, def_b: i32[], def_k: i32[], v: i32): boolean {
+function const_one(f: SFunc, def_b: i32[], def_k: i32[], v: i32): bool {
   let d = def_at(f, def_b, def_k, v);
   return d.kind_tag == CONST_INT && d.imm == 1;
 }
@@ -13759,15 +13759,15 @@ function def_at(f: SFunc, def_b: i32[], def_k: i32[], v: i32): SInst {
   return f.blocks[def_b[v]].insts[def_k[v]];
 }
 
-function low_wrap(ins: SInst): boolean {
+function low_wrap(ins: SInst): bool {
   return signed_extension(ins) || unsigned_extension(ins) || ins.kind_tag == UNARY && ins.args.len() == 1 && (cast_target(ins) == "u8" || cast_target(ins) == "u16" || cast_target(ins) == "i16");
 }
 
-function low_half_binary(kind: i32): boolean {
+function low_half_binary(kind: i32): bool {
   return kind == ir.K_ADD || kind == ir.K_SUB || kind == ir.K_MUL || kind == ir.K_AND || kind == ir.K_OR || kind == ir.K_XOR;
 }
 
-function demand_propagates(ins: SInst): boolean {
+function demand_propagates(ins: SInst): bool {
   if (ins.kind_tag == COPY || ins.kind_tag == PHI) {
     return true;
   }
@@ -13941,7 +13941,7 @@ pub function t_unreachable(): STerm {
 }
 
 // branches_to is true when t can branch to block id.
-pub function branches_to(t: STerm, id: i32): boolean {
+pub function branches_to(t: STerm, id: i32): bool {
   return edge_to(t, [], id) >= 0;
 }
 
@@ -13966,7 +13966,7 @@ pub function fold_offsets(f: SFunc): SFunc {
 }
 
 // offset_access folds only an access whose address is a 64-bit add.
-function offset_candidates(f: SFunc): boolean {
+function offset_candidates(f: SFunc): bool {
   let sums = __alloc_bool(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -14083,7 +14083,7 @@ function rewrite_insts(f: SFunc, defs: SInst[], rewrite: (SInst[], SInst) => SIn
   return Threading { f: SFunc { ...f, blocks: nblocks }, changed: true };
 }
 
-function has_or(f: SFunc): boolean {
+function has_or(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == BINARY && ins.args.len() == 2 && ins.ir_kind == ir.K_OR) {
@@ -14129,14 +14129,14 @@ pub const FUSED_PUSH_MAX: i32 = 4;
 pub const PUSH_PACKED: i32 = 2;
 
 // A byte append that is not fused.
-function byte_push(ins: SInst): boolean {
+function byte_push(ins: SInst): bool {
   return ins.kind_tag == RT_CALL && ins.result >= 0 && ins.args.len() == 2 && (ins.imm & PUSH_PACKED) == 0 && ins.str == "arr_push_owned_u8";
 }
 
 // An append of more than one byte, which `fuse_byte_pushes` makes. Operand 0
 // is the array. The other operands are the bytes in order, or one word that
 // holds them (PUSH_PACKED).
-pub function fused_push(ins: SInst): boolean {
+pub function fused_push(ins: SInst): bool {
   return ins.kind_tag == RT_CALL && ins.str == "arr_push_owned_u8" && (ins.args.len() > 2 || (ins.imm & PUSH_PACKED) != 0);
 }
 
@@ -14168,7 +14168,7 @@ pub function fuse_byte_pushes(f: SFunc): SFunc {
   return if (changed) { prune_dead(SFunc { ...f, blocks: nblocks }) } else { f };
 }
 
-function has_byte_push(f: SFunc): boolean {
+function has_byte_push(f: SFunc): bool {
   for blk in f.blocks {
     let seen = false;
     for ins in blk.insts {
@@ -14188,14 +14188,14 @@ function has_byte_push(f: SFunc): boolean {
 const ROOM_MAX: i32 = 8;
 
 // An append of one word that is not in a chain with a room.
-function word_append(ins: SInst): boolean {
+function word_append(ins: SInst): bool {
   return ins.args.len() == 2 && word_push(ins) && ins.str.starts_with("arr_push_owned");
 }
 
 // The room for more words of an array (`fuse_word_pushes`). Operand 0 is the
 // array, and the result is the array that has the room. The count of the
 // words is the imm shifted right by 4.
-pub function push_room(ins: SInst): boolean {
+pub function push_room(ins: SInst): bool {
   return ins.kind_tag == RT_CALL && ins.str == "arr_push_room";
 }
 
@@ -14269,9 +14269,9 @@ struct PushChain { first: SInst, args: i32[] }
 
 // The chains of a block. `at` has the number of the chain that ends at each
 // instruction, or -1. The appends that are in a chain are `gone`.
-struct PushChains { chains: PushChain[], at: i32[], gone: boolean[] }
+struct PushChains { chains: PushChain[], at: i32[], gone: bool[] }
 
-function chains_of(insts: SInst[], uses: i32[], most: i32, wanted: (SInst) => boolean): PushChains {
+function chains_of(insts: SInst[], uses: i32[], most: i32, wanted: (SInst) => bool): PushChains {
   let gone = __alloc_bool(insts.len());
   let at = __alloc_i32(insts.len());
   let chains: PushChain[] = [];
@@ -14361,7 +14361,7 @@ function low_byte_source(v: i32, defs: SInst[]): i32 {
   return v;
 }
 
-function low_byte_cast(ins: SInst): boolean {
+function low_byte_cast(ins: SInst): bool {
   let to = cast_target(ins);
   return int_resize(ins.ir_kind) || ins.ir_kind == ir.K_U32_WRAP || to == "u32" || to == "i32" || to == "u16" || to == "i16";
 }
@@ -14369,7 +14369,7 @@ function low_byte_cast(ins: SInst): boolean {
 // The position of the `wanted` append that reads the result of the append at
 // `k` as its only use, or -1. Nothing between them can be a call or read
 // `array`.
-function next_push(insts: SInst[], k: i32, array: i32, uses: i32[], wanted: (SInst) => boolean): i32 {
+function next_push(insts: SInst[], k: i32, array: i32, uses: i32[], wanted: (SInst) => bool): i32 {
   let v = insts[k].result;
   if (uses[v] != 1) {
     return -1;
@@ -14439,7 +14439,7 @@ function low_mask_count(defs: SInst[], v: i32): i32 {
   return copy_root(defs, one.args[1]);
 }
 
-function has_and_xor(f: SFunc): boolean {
+function has_and_xor(f: SFunc): bool {
   let has_and = false;
   let has_xor = false;
   for b in f.blocks {
@@ -14476,7 +14476,7 @@ function and_not_of(defs: SInst[], ins: SInst): SInst {
 }
 
 // The add, sub or mul at `ii` feeds only the zero-extension after it, so its 32-bit form makes the extended value.
-pub function low_word_pair(blk: SBlock, ii: i32, uses: i32[]): boolean {
+pub function low_word_pair(blk: SBlock, ii: i32, uses: i32[]): bool {
   if (ii < 0 || ii + 1 >= blk.insts.len()) {
     return false;
   }
@@ -14595,7 +14595,7 @@ pub function carry_role(roles: i32[], ins: SInst): i32 {
 }
 
 // The instruction at `ii` is a carry that reads the flags of the instruction before it.
-pub function carry_fed(roles: i32[], blk: SBlock, ii: i32): boolean {
+pub function carry_fed(roles: i32[], blk: SBlock, ii: i32): bool {
   if (ii >= blk.insts.len()) {
     return false;
   }
@@ -14603,7 +14603,7 @@ pub function carry_fed(roles: i32[], blk: SBlock, ii: i32): boolean {
   return role == CARRY_FLAG || role == CARRY_KEEP;
 }
 
-function has_carry(f: SFunc): boolean {
+function has_carry(f: SFunc): bool {
   for blk in f.blocks {
     if (block_has_carry(blk)) {
       return true;
@@ -14612,7 +14612,7 @@ function has_carry(f: SFunc): boolean {
   return false;
 }
 
-function block_has_carry(blk: SBlock): boolean {
+function block_has_carry(blk: SBlock): bool {
   for ins in blk.insts {
     if (ins.kind_tag == CARRY) {
       return true;
@@ -14665,12 +14665,12 @@ function carry_op(c: SInst): i32 {
   return if (c.imm == 1) { ir.K_SUB } else { ir.K_ADD };
 }
 
-function wide_op(ins: SInst, kind: i32): boolean {
+function wide_op(ins: SInst, kind: i32): bool {
   return ins.kind_tag == BINARY && ins.ir_kind == kind && ins.imm == 64 && ins.args.len() == 2;
 }
 
 // `ins` has the operands x and y, in that order for a subtract.
-function operands_are(ins: SInst, x: i32, y: i32): boolean {
+function operands_are(ins: SInst, x: i32, y: i32): bool {
   if (ins.args[0] == x && ins.args[1] == y) {
     return true;
   }
@@ -14678,12 +14678,12 @@ function operands_are(ins: SInst, x: i32, y: i32): boolean {
 }
 
 // `c` is the carry of the two operands of `sum`.
-function sum_of(sum: SInst, c: SInst): boolean {
+function sum_of(sum: SInst, c: SInst): bool {
   return c.kind_tag == CARRY && c.args.len() == 2 && wide_op(sum, carry_op(c)) && operands_are(sum, c.args[0], c.args[1]);
 }
 
 // `r` adds the carry `c` to one operand, or subtracts the borrow `c` from it.
-function reader_of(r: SInst, c: SInst): boolean {
+function reader_of(r: SInst, c: SInst): bool {
   return wide_op(r, carry_op(c)) && r.args[1 - carry_at(r, c)] != c.result && r.args[carry_at(r, c)] == c.result;
 }
 
@@ -14692,7 +14692,7 @@ function carry_at(r: SInst, c: SInst): i32 {
 }
 
 // `t` and `s` are the two adds of `x + y + c`, and only `s` reads `t`.
-function link_of(t: SInst, s: SInst, c: SInst, uses: i32[]): boolean {
+function link_of(t: SInst, s: SInst, c: SInst, uses: i32[]): bool {
   let op = carry_op(c);
   if (!wide_op(t, op) || !wide_op(s, op) || uses[t.result] != 1 || t.args[0] == c.result || t.args[1] == c.result) {
     return false;
@@ -14701,7 +14701,7 @@ function link_of(t: SInst, s: SInst, c: SInst, uses: i32[]): boolean {
 }
 
 // `out` is the carry of the operands of `t` and of the carry `c`.
-function carry_out_of(out: SInst, t: SInst, c: SInst): boolean {
+function carry_out_of(out: SInst, t: SInst, c: SInst): bool {
   return out.kind_tag == CARRY && out.args.len() == 3 && out.imm == c.imm && out.args[2] == c.result && operands_are(t, out.args[0], out.args[1]);
 }
 
@@ -14756,7 +14756,7 @@ function link_operands_up(a: SInst[], uses: i32[]): SInst[] {
   return a;
 }
 
-function raisable(a: SInst[], d: i32, p: i32): boolean {
+function raisable(a: SInst[], d: i32, p: i32): bool {
   let ins = a[d];
   if (ins.kind_tag != BINARY || ins.args.len() != 2 || ins.ir_kind != ir.K_AND && ins.ir_kind != ir.K_OR && ins.ir_kind != ir.K_XOR) {
     return false;
@@ -14892,11 +14892,11 @@ function first_reader(a: SInst[], from: i32, v: i32): i32 {
   return -1;
 }
 
-function is_const_inst(ins: SInst): boolean {
+function is_const_inst(ins: SInst): bool {
   return ins.kind_tag == CONST_INT || ins.kind_tag == CONST_I64;
 }
 
-function only_consts(a: SInst[], from: i32, to: i32): boolean {
+function only_consts(a: SInst[], from: i32, to: i32): bool {
   for k in from..to {
     if (!is_const_inst(a[k])) {
       return false;
@@ -14923,7 +14923,7 @@ function carry_inputs(a: SInst[]): i32[] {
   return out;
 }
 
-function reads_a_carry(carries: SInst[], ins: SInst): boolean {
+function reads_a_carry(carries: SInst[], ins: SInst): bool {
   if (ins.kind_tag != BINARY || ins.args.len() != 2) {
     return false;
   }
@@ -14935,7 +14935,7 @@ function reads_a_carry(carries: SInst[], ins: SInst): boolean {
   return false;
 }
 
-function chain_start(a: SInst[], roles: i32[], r: i32, lead: i32): boolean {
+function chain_start(a: SInst[], roles: i32[], r: i32, lead: i32): bool {
   if (is_const_inst(a[r])) {
     return false;
   }
@@ -14980,7 +14980,7 @@ function sum_before(a: SInst[], at: i32): i32 {
 
 // `moved` names instructions by result. `before` puts them before the
 // instruction `anchor`, and they go after it when `before` is not set.
-struct CarryMove { moved: i32[], anchor: i32, before: boolean }
+struct CarryMove { moved: i32[], anchor: i32, before: bool }
 
 function no_carry_move(): CarryMove {
   return CarryMove { moved: [], anchor: -1, before: false };
@@ -15024,7 +15024,7 @@ function made_at(a: SInst[], v: i32): i32 {
   return -1;
 }
 
-function listed(ids: i32[], v: i32): boolean {
+function listed(ids: i32[], v: i32): bool {
   for id in ids {
     if (id == v) {
       return true;
@@ -15033,7 +15033,7 @@ function listed(ids: i32[], v: i32): boolean {
   return false;
 }
 
-function arranged(a: SInst[], anchor: i32, moved: i32[], before: boolean): SInst[] {
+function arranged(a: SInst[], anchor: i32, moved: i32[], before: bool): SInst[] {
   let out: SInst[] = [];
   for ins in a {
     if (ins.result == anchor && before) {
@@ -15057,13 +15057,13 @@ function with_made(out: SInst[], a: SInst[], moved: i32[]): SInst[] {
 }
 
 // `v` has its value before the instruction at `p`.
-function made_before(a: SInst[], v: i32, p: i32): boolean {
+function made_before(a: SInst[], v: i32, p: i32): bool {
   let at = made_at(a, v);
   return at < p;
 }
 
 // The instruction at `i` reads the flags of a carry before it that is not `except`.
-function reads_flags(a: SInst[], i: i32, except: i32): boolean {
+function reads_flags(a: SInst[], i: i32, except: i32): bool {
   for back in 1..3 {
     if (i >= back && a[i - back].kind_tag == CARRY && a[i - back].result != except && listed(a[i].args, a[i - back].result)) {
       return true;
@@ -15123,7 +15123,7 @@ function reader_move(a: SInst[], p: i32, sunk: i32[]): CarryMove {
 }
 
 // An instruction between `p` and `q` reads the carry at `p` or the sum before it.
-function read_between(a: SInst[], p: i32, q: i32): boolean {
+function read_between(a: SInst[], p: i32, q: i32): bool {
   for k in p + 1..q {
     if (listed(a[k].args, a[p].result) || listed(a[k].args, a[p - 1].result)) {
       return true;
@@ -15132,7 +15132,7 @@ function read_between(a: SInst[], p: i32, q: i32): boolean {
   return false;
 }
 
-function has_carry_shift(f: SFunc): boolean {
+function has_carry_shift(f: SFunc): bool {
   for blk in f.blocks {
     for ins in blk.insts {
       if (ins.kind_tag == BINARY && ins.ir_kind == ir.K_SHR_U && ins.imm == 64) {
@@ -15143,11 +15143,11 @@ function has_carry_shift(f: SFunc): boolean {
   return false;
 }
 
-function is_top_bit(defs: SInst[], ins: SInst): boolean {
+function is_top_bit(defs: SInst[], ins: SInst): bool {
   return ins.kind_tag == BINARY && ins.ir_kind == ir.K_SHR_U && ins.imm == 64 && ins.args.len() == 2 && is_const(defs, ins.args[1], 63i64);
 }
 
-function is_const(defs: SInst[], v: i32, want: i64): boolean {
+function is_const(defs: SInst[], v: i32, want: i64): bool {
   let d = copy_source(defs, v);
   if (d.kind_tag == CONST_INT) {
     return d.imm as i64 == want;
@@ -15182,12 +15182,12 @@ function not_of(defs: SInst[], v: i32): i32 {
   return -1;
 }
 
-function same_pair(defs: SInst[], a: i32, b: i32, x: i32, y: i32): boolean {
+function same_pair(defs: SInst[], a: i32, b: i32, x: i32, y: i32): bool {
   return same_value(defs, a, x) && same_value(defs, b, y) || same_value(defs, a, y) && same_value(defs, b, x);
 }
 
 // Two constants of one value are separate instructions, so their roots differ.
-function same_value(defs: SInst[], a: i32, b: i32): boolean {
+function same_value(defs: SInst[], a: i32, b: i32): bool {
   let ra = copy_root(defs, a);
   let rb = copy_root(defs, b);
   if (ra == rb) {
@@ -15201,7 +15201,7 @@ function same_value(defs: SInst[], a: i32, b: i32): boolean {
   return da.kind_tag == CONST_INT && da.imm == db.imm || da.kind_tag == CONST_I64;
 }
 
-function zero_one(defs: SInst[], v: i32): boolean {
+function zero_one(defs: SInst[], v: i32): bool {
   let d = copy_source(defs, v);
   if (d.kind_tag == CARRY || is_top_bit(defs, d)) {
     return true;
@@ -15386,7 +15386,7 @@ function sub_borrow(defs: SInst[], shr: SInst, p: SInst, either: i32, diff: i32)
   return no_inst();
 }
 
-function inverted_or(defs: SInst[], v: i32, x: i32, y: i32): boolean {
+function inverted_or(defs: SInst[], v: i32, x: i32, y: i32): bool {
   let e = bin_of(defs, v, ir.K_OR);
   return e.kind_tag != NONE && (not_of(defs, e.args[0]) == x && same_value(defs, e.args[1], y) || not_of(defs, e.args[1]) == x && same_value(defs, e.args[0], y));
 }
@@ -15406,7 +15406,7 @@ function borrow_from(defs: SInst[], shr: SInst, diff: i32, x: i32, y: i32): SIns
   return no_inst();
 }
 
-function zero_extends_u32(ins: SInst): boolean {
+function zero_extends_u32(ins: SInst): bool {
   if (ins.kind_tag != UNARY || ins.args.len() != 1) {
     return false;
   }
@@ -15459,7 +15459,7 @@ function const_value(defs: SInst[], v: i32): i64 {
   return 0i64 - 1i64;
 }
 
-pub function int_to_float(kind: i32): boolean {
+pub function int_to_float(kind: i32): bool {
   return kind == ir.K_I32_TO_F64 || kind == ir.K_INT_TO_F32;
 }
 
@@ -15564,7 +15564,7 @@ function blocks_before(blocks: SBlock[], n: i32): SBlock[] {
   return out;
 }
 
-function inst_has_effect(k: i32): boolean {
+function inst_has_effect(k: i32): bool {
   if (k < PRINT) {
     return k == PARAM || k == CALL || k == CALL_INDIRECT || k == ALLOC || k == STORE_ELEM || k == CONCAT;
   }
@@ -15573,7 +15573,7 @@ function inst_has_effect(k: i32): boolean {
 
 // The values that an instruction with an effect, a return or a branch
 // reads, directly or through other values.
-function prune_marks(f: SFunc): boolean[] {
+function prune_marks(f: SFunc): bool[] {
   let live = __alloc_bool(f.nvals);
   let def_b = __alloc_i32(f.nvals);
   let def_k = __alloc_i32(f.nvals);
@@ -15634,7 +15634,7 @@ pub function pred_slot(blk: SBlock, prev: i32): i32 {
   return 0;
 }
 
-pub function only_phis(b: SBlock): boolean {
+pub function only_phis(b: SBlock): bool {
   for ins in b.insts {
     if (ins.kind_tag != PHI) {
       return false;
@@ -15653,7 +15653,7 @@ pub function block_index(blk_pos: i32[], id: i32): i32 {
 }
 
 // edge_moves is true when the edge from pred into block id needs a phi move.
-pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred: i32, id: i32): boolean {
+pub function edge_moves(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], pred: i32, id: i32): bool {
   let ti = block_index(blk_pos, id);
   if (ti < 0) {
     return false;
@@ -15702,7 +15702,7 @@ pub function forward_target(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], 
 // same_fallthrough is true when control that falls into next reaches to, or
 // the block that a jump to to reaches. The walk compares each block it
 // passes: in a chain of more than 8 blocks the two ends differ.
-pub function same_fallthrough(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], to: i32, next: i32): boolean {
+pub function same_fallthrough(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[], to: i32, next: i32): bool {
   if (to == next) {
     return true;
   }
@@ -15721,7 +15721,7 @@ pub function same_fallthrough(f: SFunc, blk_pos: i32[], imm: Imms, reg_of: i32[]
   return cur == goal;
 }
 
-pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
+pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): bool {
   let ti = block_index(blk_pos, id);
   if (ti < 0) {
     return false;
@@ -15734,13 +15734,13 @@ pub function has_phis(f: SFunc, blk_pos: i32[], id: i32): boolean {
   return false;
 }
 
-function area_bit(rows: i64[], base: i32, k: i32): boolean {
+function area_bit(rows: i64[], base: i32, k: i32): bool {
   return (rows[base + k / 64] >> (k % 64) as i64 & 1i64) != 0i64;
 }
 
 // A read of the address of an area that does not keep the address: the call
 // that writes the area, or a read of one of its parts.
-function reads_area_parts(ins: SInst): boolean {
+function reads_area_parts(ins: SInst): bool {
   return ins.kind_tag == CALL || ins.str == "area_get";
 }
 
@@ -15977,20 +15977,20 @@ pub function view_count(views: i32[]): i32 {
 }
 
 // A string equality, which the emitters compare inline or call the runtime for.
-pub function text_eq(ins: SInst): boolean {
+pub function text_eq(ins: SInst): bool {
   return ins.kind_tag == LIT_EQ || call_eq(ins);
 }
 
-function call_eq(ins: SInst): boolean {
+function call_eq(ins: SInst): bool {
   return ins.kind_tag == STR_CALL && ins.str == "str_eq" && ins.args.len() == 2;
 }
 
-pub function unique_test(ins: SInst): boolean {
+pub function unique_test(ins: SInst): bool {
   return rc_inlined(ins) && ins.str == "__fern_rc_is_unique";
 }
 
 // A select past the first instruction, which the select fusion can read.
-pub function select_at(blk: SBlock, ii: i32): boolean {
+pub function select_at(blk: SBlock, ii: i32): bool {
   return ii >= 1 && ii < blk.insts.len() && blk.insts[ii].kind_tag == SELECT;
 }
 
@@ -16021,7 +16021,7 @@ function byte_unknown(fuel: i32): ByteOrigin {
   return ByteOrigin { atom: -2, fuel: fuel };
 }
 
-function byte_constant(ins: SInst): boolean {
+function byte_constant(ins: SInst): bool {
   return ins.kind_tag == CONST_INT || ins.kind_tag == CONST_I64;
 }
 
@@ -16029,11 +16029,11 @@ function byte_constant_value(ins: SInst): i64 {
   return if (ins.kind_tag == CONST_INT) { ins.imm as i64 } else { util.lit_to_i64(ins.str) };
 }
 
-function byte_shift_op(kind: i32): boolean {
+function byte_shift_op(kind: i32): bool {
   return kind == ir.K_SHL || kind == ir.K_SHR_S || kind == ir.K_SHR_U;
 }
 
-function byte_wrap_op(ins: SInst): boolean {
+function byte_wrap_op(ins: SInst): bool {
   return low_wrap(ins) || int_resize(ins.ir_kind);
 }
 
@@ -16195,7 +16195,7 @@ function byte_store_address(defs: SInst[], ins: SInst): ByteAddress {
 
 // Only operations which cannot observe memory or trap may move between the
 // old stores and their replacement. A load, call or unknown opcode is a fence.
-function byte_store_transparent(ins: SInst): boolean {
+function byte_store_transparent(ins: SInst): bool {
   if (ins.kind_tag == CONST_INT || ins.kind_tag == CONST_I64 || ins.kind_tag == COPY) {
     return true;
   }

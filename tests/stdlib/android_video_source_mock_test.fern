@@ -65,11 +65,11 @@ function errors(e: jni.Env, ctx: usize): i32 {
   return 0;
 }
 
-function read_failure(src: source.Source, offset: i64, count: i32, expected: frame.VideoError): boolean {
+function read_failure(src: source.Source, offset: i64, count: i32, expected: frame.VideoError): bool {
   return match (src.read_at(offset, count)) { Err(error) => error == expected, _ => false };
 }
 
-function read_bounds(src: source.Source): boolean {
+function read_bounds(src: source.Source): bool {
   for (offset, count, error) in [(-1i64, 1, frame.Header), (0i64, -1, frame.Header), (src.length + 1i64, 1, frame.Truncated), (0i64, 1048577, frame.Limit)] {
     if (!read_failure(src, offset, count, error)) {
       return false;
@@ -83,7 +83,7 @@ function read_bounds(src: source.Source): boolean {
   return read_failure(source.Source { ...src, offset: 9223372036854775800i64, length: 16i64 }, 0i64, 1, frame.Limit);
 }
 
-function read_bytes(src: source.Source): boolean {
+function read_bytes(src: source.Source): bool {
   let Ok(bytes) = src.read_at(0i64, 1048576) else {
     return false;
   };
@@ -104,7 +104,7 @@ function read_bytes(src: source.Source): boolean {
   return true;
 }
 
-function read_empty(src: source.Source): boolean {
+function read_empty(src: source.Source): bool {
   let Ok(end) = src.read_at(src.length, 1) else {
     return false;
   };
@@ -114,11 +114,11 @@ function read_empty(src: source.Source): boolean {
   return end.len() == 0 && empty.len() == 0;
 }
 
-function read_checks(src: source.Source): boolean {
+function read_checks(src: source.Source): bool {
   return read_bytes(src) && read_bounds(src) && read_empty(src) && verify(src.fd, src.offset, src.length) == 1;
 }
 
-function opened(src: source.Source, before: i32): boolean {
+function opened(src: source.Source, before: i32): bool {
   return clean() == 1 && closed() == 1 && descriptors() == before + 1 && verify(src.fd, src.offset, src.length) == 1;
 }
 

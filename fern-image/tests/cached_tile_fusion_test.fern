@@ -5,7 +5,7 @@ import "../packages/color/color";
 import "../packages/resize/resize";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -26,7 +26,7 @@ function chain(image: pixels.Image, limits: pipeline.Limits): Result[pipeline.Gr
   return pipeline.nearest(graph, 2, 2, limits);
 }
 
-function golden(format: pixels.Format, cache: i32): boolean {
+function golden(format: pixels.Format, cache: i32): bool {
   let limits = pipeline.default_limits();
   let Ok(image) = source(format) else {
     return false;
@@ -91,7 +91,7 @@ function statistics(): test.TestOutcome {
     && fused.stats.rows == 2 && fused.stats.misses == 4 && fused.stats.peak_cache_bytes == 48);
 }
 
-function agrees(format: pixels.Format, cache: i32): boolean {
+function agrees(format: pixels.Format, cache: i32): bool {
   let Ok(image) = source(format) else {
     return false;
   };
@@ -137,9 +137,9 @@ function mixed(): test.TestOutcome {
   return test.assert_true(good);
 }
 
-function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, cache: i32, expected: pipeline.PipelineError): boolean {
+function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, cache: i32, expected: pipeline.PipelineError): bool {
   let polls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -177,7 +177,7 @@ function cancellation(): test.TestOutcome {
   graph = match (pipeline.nearest(graph, 128, 8, limits)) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
   let region = regions.Region { x: 0, y: 1, width: 128, height: 4 };
   let polls = cell_new(0);
-  let control_cancel = (): boolean => {
+  let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -185,7 +185,7 @@ function cancellation(): test.TestOutcome {
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

@@ -18,7 +18,7 @@ func TestSelfHostLexicalCaptureTypesX86_64(t *testing.T) {
 		{"generic callable value loop", `function f[T](xs: T[], callbacks: ((T) => i64[])[]): i32 { for x in xs { for y in callbacks[0](x) { let cb = (): i64 => y; } } return 0; }`, "y:i64;"},
 		{"map pair", `function f(m: Map[string, i64]): i32 { for (k, v) in m { let cb = (): i64 => { k.len(); return v; }; } return 0; }`, "k:string;v:i64;"},
 		{"tuple array loop", `function f(xs: (i64, string)[]): i32 { for (n, text) in xs { let cb = (): i64 => { text.len(); return n; }; } return 0; }`, "text:string;n:i64;"},
-		{"nested tuple loop", `function f(xs: ((i64, string), boolean)[]): i32 { for ((n, text), flag) in xs { let cb = (): i64 => { text.len(); flag; return n; }; } return 0; }`, "text:string;flag:boolean;n:i64;"},
+		{"nested tuple loop", `function f(xs: ((i64, string), bool)[]): i32 { for ((n, text), flag) in xs { let cb = (): i64 => { text.len(); flag; return n; }; } return 0; }`, "text:string;flag:bool;n:i64;"},
 		{"map loop shadows parameter", `function f(m: Map[string, i64], k: i32): i32 { for (k, v) in m { let cb = (): string => k; } return k; }`, "k:string;"},
 		{"pattern binder", `enum E { Full(i32), Empty } function f(e: E): i32 { match(e) { Full(n) => { let cb = (): i32 => n; }, Empty => {} } return 0; }`, "n:i32;"},
 		{"guarded binder", `enum E { Full(i32), Empty } function f(): i32 { match(E.Full(7)) { Full(n) when n == 7 => { let cb = (): i32 => n; }, _ => {} } return 0; }`, "n:i32;"},

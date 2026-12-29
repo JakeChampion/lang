@@ -67,7 +67,7 @@ function main(): i32 { return head2([], [7, 8]); }`,
 		},
 		{
 			name: "filter then count via len",
-			src: `function filter_arr[T](xs: T[], keep: (T) => boolean): T[] {
+			src: `function filter_arr[T](xs: T[], keep: (T) => bool): T[] {
     let out: T[] = [];
     for x in xs {
         if (keep(x)) { out = out.append(x); }
@@ -76,7 +76,7 @@ function main(): i32 { return head2([], [7, 8]); }`,
 }
 function main(): i32 {
     let xs: i32[] = [1, 2, 3, 4, 5, 6];
-    let evens: i32[] = filter_arr(xs, (n: i32): boolean => { return n % 2 == 0; });
+    let evens: i32[] = filter_arr(xs, (n: i32): bool => { return n % 2 == 0; });
     return evens.len() * 10 + evens[0] + evens[1] + evens[2];
 }`,
 			want: 42,
@@ -175,7 +175,7 @@ func TestStdArrayCombinators(t *testing.T) {
 function main(): i32 {
     let xs: i32[] = [1, 2, 3, 4, 5, 6];
     let doubled: i32[] = array.map(xs, (n: i32): i32 => { return n * 2; });
-    let evens: i32[] = array.filter(doubled, (n: i32): boolean => { return n % 4 == 0; });
+    let evens: i32[] = array.filter(doubled, (n: i32): bool => { return n % 4 == 0; });
     return array.fold(evens, 0, (a: i32, n: i32): i32 => { return a + n; });
 }`,
 			want: 24,
@@ -186,9 +186,9 @@ function main(): i32 {
 function main(): i32 {
     let xs: i32[] = [2, 4, 6, 8];
     let r: i32 = 0;
-    if (array.all(xs, (n: i32): boolean => { return n % 2 == 0; })) { r = r + 10; }
-    if (array.any(xs, (n: i32): boolean => { return n == 6; })) { r = r + 5; }
-    if (array.any(xs, (n: i32): boolean => { return n == 7; })) { r = r + 1; }
+    if (array.all(xs, (n: i32): bool => { return n % 2 == 0; })) { r = r + 10; }
+    if (array.any(xs, (n: i32): bool => { return n == 6; })) { r = r + 5; }
+    if (array.any(xs, (n: i32): bool => { return n == 7; })) { r = r + 1; }
     return r;
 }`,
 			want: 15,
@@ -199,12 +199,12 @@ function main(): i32 {
 function main(): i32 {
     let xs: i32[] = [5, 10, 15, 20];
     let hit: i32 = 0;
-    match (array.find(xs, (n: i32): boolean => { return n > 12; })) {
+    match (array.find(xs, (n: i32): bool => { return n > 12; })) {
         Some(v) => { hit = v; },
         None => { hit = 0 - 1; }
     }
     let miss: i32 = 0;
-    match (array.find(xs, (n: i32): boolean => { return n > 99; })) {
+    match (array.find(xs, (n: i32): bool => { return n > 99; })) {
         Some(v) => { miss = v; },
         None => { miss = 1; }
     }

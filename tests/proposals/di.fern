@@ -30,7 +30,7 @@ function cached(s: State, name: string): i32 {
   return -1;
 }
 
-function on_stack(s: State, name: string): boolean {
+function on_stack(s: State, name: string): bool {
   let i = 0;
   while (i < s.stack.len()) {
     if (s.stack[i] == name) {

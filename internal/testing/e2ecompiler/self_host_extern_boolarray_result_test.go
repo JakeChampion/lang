@@ -102,11 +102,11 @@ func TestSelfHostExternBoolArrayResultCustomProvider(t *testing.T) {
 
 	const want = "bits-ok"
 	prog := `@import("local:test/src@0.1.0", "bits")
-function bits(n: u32): boolean[];
+function bits(n: u32): bool[];
 @import("local:test/src@0.1.0", "first-two")
-function first_two(xs: boolean[]): boolean[];
+function first_two(xs: bool[]): bool[];
 function main(): i32 {
-    let xs: boolean[] = bits(4u32);
+    let xs: bool[] = bits(4u32);
     let prefix = first_two(xs);
     if (prefix.len() != 2 || !prefix[0] || prefix[1]) { write("first-two-bad"); return 1; }
     if (xs.len() == 4 && xs[0] && !xs[1] && xs[2] && !xs[3]) { write("` + want + `"); } else { write("bits-bad"); }

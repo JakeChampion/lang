@@ -5,7 +5,7 @@ import "std/option";
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
-pub function (x: Activity) is_null(): boolean {
+pub function (x: Activity) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -51,7 +51,7 @@ pub function (c: ActivityClass) get_component_name(e: jni.Env, self: Activity): 
 // A android.content.ComponentName.
 pub struct ComponentName { ref: usize }
 
-pub function (x: ComponentName) is_null(): boolean {
+pub function (x: ComponentName) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -81,7 +81,7 @@ pub function (c: ComponentNameClass) release(e: jni.Env): void {
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -126,7 +126,7 @@ pub function (c: ContextClass) get_system_service(e: jni.Env, self: Context, a0:
 // A android.content.Intent.
 pub struct Intent { ref: usize }
 
-pub function (x: Intent) is_null(): boolean {
+pub function (x: Intent) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -183,7 +183,7 @@ pub function (c: IntentClass) set_component(e: jni.Env, self: Intent, a0: Compon
 // A android.content.pm.ShortcutInfo.
 pub struct ShortcutInfo { ref: usize }
 
-pub function (x: ShortcutInfo) is_null(): boolean {
+pub function (x: ShortcutInfo) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -213,7 +213,7 @@ pub function (c: ShortcutInfoClass) release(e: jni.Env): void {
 // A android.content.pm.ShortcutInfo.Builder.
 pub struct ShortcutInfo_Builder { ref: usize }
 
-pub function (x: ShortcutInfo_Builder) is_null(): boolean {
+pub function (x: ShortcutInfo_Builder) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -294,7 +294,7 @@ pub function (c: ShortcutInfo_BuilderClass) set_short_label(e: jni.Env, self: Sh
 // A android.content.pm.ShortcutManager.
 pub struct ShortcutManager { ref: usize }
 
-pub function (x: ShortcutManager) is_null(): boolean {
+pub function (x: ShortcutManager) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -326,12 +326,12 @@ pub function (c: ShortcutManagerClass) release(e: jni.Env): void {
 }
 
 // False when the device does not have the member of `request_pin_shortcut`.
-pub function (c: ShortcutManagerClass) has_request_pin_shortcut(): boolean {
+pub function (c: ShortcutManagerClass) has_request_pin_shortcut(): bool {
   return c.id_request_pin_shortcut.is_some();
 }
 
 // android.content.pm.ShortcutManager.requestPinShortcut(Landroid/content/pm/ShortcutInfo;Landroid/content/IntentSender;)Z
-pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: ShortcutManager, a0: ShortcutInfo, a1: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: ShortcutManager, a0: ShortcutInfo, a1: jni.Object): Result[bool, jni.JavaError] {
   let Some(id) = c.id_request_pin_shortcut else {
     return Err(jni.absent("android.content.pm.ShortcutManager.requestPinShortcut"));
   };
@@ -345,7 +345,7 @@ pub function (c: ShortcutManagerClass) request_pin_shortcut(e: jni.Env, self: Sh
 }
 
 // android.content.pm.ShortcutManager.setDynamicShortcuts(Ljava/util/List;)Z
-pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: ShortcutManager, a0: List): Result[boolean, jni.JavaError] {
+pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: ShortcutManager, a0: List): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_set_dynamic_shortcuts, args);
@@ -357,7 +357,7 @@ pub function (c: ShortcutManagerClass) set_dynamic_shortcuts(e: jni.Env, self: S
 // A java.util.ArrayList.
 pub struct ArrayList { ref: usize }
 
-pub function (x: ArrayList) is_null(): boolean {
+pub function (x: ArrayList) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -403,7 +403,7 @@ pub function (c: ArrayListClass) new(e: jni.Env): Result[ArrayList, jni.JavaErro
 }
 
 // java.util.ArrayList.add(Ljava/lang/Object;)Z
-pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[boolean, jni.JavaError] {
+pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(1);
   jni.jvalue_set_int(args, 0, a0.ref);
   let got = jni.invoke(e, 1, self.ref, c.id_add, args);
@@ -415,7 +415,7 @@ pub function (c: ArrayListClass) add(e: jni.Env, self: ArrayList, a0: jni.Object
 // A java.util.List.
 pub struct List { ref: usize }
 
-pub function (x: List) is_null(): boolean {
+pub function (x: List) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

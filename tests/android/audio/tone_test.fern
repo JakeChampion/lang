@@ -1,7 +1,7 @@
 import "./tone";
 import "std/i32";
 
-function short_writes(frames: i32, channels: i32, half_period: i32): boolean {
+function short_writes(frames: i32, channels: i32, half_period: i32): bool {
   let pos = cell_new(0);
   let calls = cell_new(0);
   let send = (samples: [i32], ms: i32): i32 => {

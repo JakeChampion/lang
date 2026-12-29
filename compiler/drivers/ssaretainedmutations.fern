@@ -3,7 +3,7 @@ import "../ast";
 import "../ssa";
 import "../util";
 
-function effect(name: string, op: ssa.SInst): boolean {
+function effect(name: string, op: ssa.SInst): bool {
   if (name == "parent") {
     return op.kind_tag == ssa.ST_AT;
   }
@@ -16,7 +16,7 @@ function effect(name: string, op: ssa.SInst): boolean {
   return (name == "__sem_drop_Parent" || name == "__sem_release_Parent") && op.str == "__fern_rc_dec";
 }
 
-function wrapper_return(name: string, term: ssa.STerm): boolean {
+function wrapper_return(name: string, term: ssa.STerm): bool {
   return name == "handoff" && term.kind_tag == ssa.RetTerm;
 }
 

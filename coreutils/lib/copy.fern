@@ -10,7 +10,7 @@ import "./canon";
 import "./mode";
 import "./listing";
 
-pub struct Attrs { mode: boolean, ownership: boolean, timestamps: boolean, links: boolean, context: boolean, xattr: boolean, mode_declined: boolean }
+pub struct Attrs { mode: bool, ownership: bool, timestamps: bool, links: bool, context: bool, xattr: bool, mode_declined: bool }
 
 pub function attrs_none(): Attrs {
   return Attrs { mode: false, ownership: false, timestamps: false, links: false, context: false, xattr: false, mode_declined: false };
@@ -28,7 +28,7 @@ pub function attr_names(): string[] {
   return ["mode", "timestamps", "ownership", "links", "context", "xattr", "all"];
 }
 
-pub function attrs_set(a: Attrs, which: i32, on: boolean): Attrs {
+pub function attrs_set(a: Attrs, which: i32, on: bool): Attrs {
   if (which == 0) {
     return Attrs { ...a, mode: on, mode_declined: !on };
   } else if (which == 1) {
@@ -93,7 +93,7 @@ pub function update_values(): i32[] {
   return [update_all(), update_none(), update_none_fail(), update_older()];
 }
 
-pub function update_skips(u: i32): boolean {
+pub function update_skips(u: i32): bool {
   return u == update_none() || u == update_none_fail();
 }
 
@@ -137,14 +137,14 @@ pub function reflink_values(): i32[] {
   return [reflink_auto(), reflink_always(), reflink_never()];
 }
 
-pub struct Cfg { attrs: Attrs, recursive: boolean, deref: i32, hard_link: boolean, sym_link: boolean, force: boolean, ask: i32, update: i32, backups: boolean, control: i32, suffix: string, verbose: boolean, debug: boolean, one_fs: boolean, attributes_only: boolean, copy_contents: boolean, remove_destination: boolean, sparse: i32, reflink: i32, verbose_style: i32, announced_backup: string, forced_mode: i32 }
+pub struct Cfg { attrs: Attrs, recursive: bool, deref: i32, hard_link: bool, sym_link: bool, force: bool, ask: i32, update: i32, backups: bool, control: i32, suffix: string, verbose: bool, debug: bool, one_fs: bool, attributes_only: bool, copy_contents: bool, remove_destination: bool, sparse: i32, reflink: i32, verbose_style: i32, announced_backup: string, forced_mode: i32 }
 
 pub function cfg_new(): Cfg {
   return Cfg { attrs: attrs_none(), recursive: false, deref: deref_cmdline(), hard_link: false, sym_link: false, force: false, ask: ask_yes(), update: update_all(), backups: false, control: gnu.backup_existing(), suffix: "~", verbose: false, debug: false, one_fs: false, attributes_only: false, copy_contents: false, remove_destination: false, sparse: sparse_auto(), reflink: reflink_auto(), verbose_style: vstyle_copy(), announced_backup: "", forced_mode: 0 - 1 };
 }
 
 // sources, dirs and created hold the operands of one run.
-pub struct State { out: io_buffered.BufWriter, status: i32, link_dev: i64[], link_ino: i64[], link_dest: string[], root_dev: i64, made_dev: i64[], made_ino: i64[], top_src: string, top_dest: string, aborted: boolean, unclonable: i64[], sources: Entries, dirs: Entries, created: Entries }
+pub struct State { out: io_buffered.BufWriter, status: i32, link_dev: i64[], link_ino: i64[], link_dest: string[], root_dev: i64, made_dev: i64[], made_ino: i64[], top_src: string, top_dest: string, aborted: bool, unclonable: i64[], sources: Entries, dirs: Entries, created: Entries }
 
 pub function state_new(o: io_buffered.BufWriter): State {
   return State { out: o, status: 0, link_dev: [], link_ino: [], link_dest: [], root_dev: 0 - 1, made_dev: [], made_ino: [], top_src: "", top_dest: "", aborted: false, unclonable: [], sources: entries_new(), dirs: entries_new(), created: entries_new() };
@@ -161,7 +161,7 @@ pub function entries_add(e: Entries, dev: i64, ino: i64, name: string): Entries 
   return Entries { dev: e.dev.append(dev), ino: e.ino.append(ino), name: e.name.append(name) };
 }
 
-pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): boolean {
+pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): bool {
   let i = 0;
   while (i < e.dev.len()) {
     if (e.ino[i] == ino && e.dev[i] == dev && same_entry(e.name[i], name)) {
@@ -173,7 +173,7 @@ pub function entries_hold(e: Entries, dev: i64, ino: i64, name: string): boolean
 }
 
 // Two names are one directory entry when their last components are equal and their directories are one directory.
-pub function same_entry(a: string, b: string): boolean {
+pub function same_entry(a: string, b: string): bool {
   if (gnu.base_name(a) != gnu.base_name(b)) {
     return false;
   }
@@ -183,7 +183,7 @@ pub function same_entry(a: string, b: string): boolean {
 }
 
 // A numbered backup keeps the file that a run made, so then the run can replace it.
-pub function just_created(created: Entries, backups: boolean, control: i32, dev: i64, ino: i64, dest: string): boolean {
+pub function just_created(created: Entries, backups: bool, control: i32, dev: i64, ino: i64, dest: string): bool {
   if (backups && control == gnu.backup_numbered()) {
     return false;
   }
@@ -198,7 +198,7 @@ function fail(s: State, msg: string): State {
   return State { ...s, out: gnu.error_out(s.out, msg), status: 1 };
 }
 
-struct Info { ok: boolean, err: string, absent: boolean, is_dir: boolean, is_file: boolean, is_link: boolean, size: i64, mode: u32, nlink: u32, uid: u32, gid: u32, dev: i64, rdev: i64, ino: i64, blksize: i64, blocks: i64, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64 }
+struct Info { ok: bool, err: string, absent: bool, is_dir: bool, is_file: bool, is_link: bool, size: i64, mode: u32, nlink: u32, uid: u32, gid: u32, dev: i64, rdev: i64, ino: i64, blksize: i64, blocks: i64, atime: i64, atime_nsec: i64, mtime: i64, mtime_nsec: i64 }
 
 function no_info(e: IoError): Info {
   return Info { ok: false, err: gnu.io_error_text(e), absent: errno.of(e) == errno.ENOENT, is_dir: false, is_file: false, is_link: false, size: 0, mode: 0, nlink: 0, uid: 0, gid: 0, dev: 0, rdev: 0, ino: 0, blksize: 0, blocks: 0, atime: 0, atime_nsec: 0, mtime: 0, mtime_nsec: 0 };
@@ -208,27 +208,27 @@ function type_nibble(mode: u32): i32 {
   return (mode / 4096 % 16) as i32;
 }
 
-function is_link_mode(mode: u32): boolean {
+function is_link_mode(mode: u32): bool {
   return type_nibble(mode) == 10;
 }
 
-pub function is_fifo_mode(mode: u32): boolean {
+pub function is_fifo_mode(mode: u32): bool {
   return type_nibble(mode) == 1;
 }
 
-pub function is_chr_mode(mode: u32): boolean {
+pub function is_chr_mode(mode: u32): bool {
   return type_nibble(mode) == 2;
 }
 
-pub function is_blk_mode(mode: u32): boolean {
+pub function is_blk_mode(mode: u32): bool {
   return type_nibble(mode) == 6;
 }
 
-pub function is_sock_mode(mode: u32): boolean {
+pub function is_sock_mode(mode: u32): bool {
   return type_nibble(mode) == 12;
 }
 
-function info_of(st: FileStat, linkish: boolean): Info {
+function info_of(st: FileStat, linkish: bool): Info {
   return Info { ok: true, err: "", absent: false, is_dir: st.is_dir, is_file: st.is_file, is_link: linkish && is_link_mode(st.mode), size: st.size, mode: st.mode, nlink: st.nlink, uid: st.uid, gid: st.gid, dev: st.dev, rdev: st.rdev, ino: st.ino, blksize: st.blksize, blocks: st.blocks, atime: st.atime, atime_nsec: st.atime_nsec, mtime: st.mtime, mtime_nsec: st.mtime_nsec };
 }
 
@@ -254,7 +254,7 @@ function lstat_of(path: string): Info {
   }
 }
 
-function source_info(cfg: Cfg, path: string, top: boolean): Info {
+function source_info(cfg: Cfg, path: string, top: bool): Info {
   if (cfg.deref == deref_always()) {
     return stat_of(path);
   }
@@ -306,7 +306,7 @@ function vacated(): i32 {
   return 3;
 }
 
-function newer(src: Info, dst: Info): boolean {
+function newer(src: Info, dst: Info): bool {
   if (src.mtime != dst.mtime) {
     return src.mtime > dst.mtime;
   }
@@ -419,7 +419,7 @@ function offload_size(): i32 {
   return 2146435072;
 }
 
-function scans_extents(cfg: Cfg, src: Info): boolean {
+function scans_extents(cfg: Cfg, src: Info): bool {
   if (cfg.sparse == sparse_always()) {
     return true;
   }
@@ -434,7 +434,7 @@ function hole_block(src: Info): i32 {
   return bs;
 }
 
-struct Run { to: i32, zero: boolean }
+struct Run { to: i32, zero: bool }
 
 function next_run(data: u8[], from: i32, bs: i32, zeros: u8[]): Run {
   let zero = run_is_zero(data, from, bs, zeros);
@@ -452,7 +452,7 @@ function piece_len(data: u8[], from: i32, bs: i32): i32 {
   return bs;
 }
 
-function run_is_zero(data: u8[], from: i32, bs: i32, zeros: u8[]): boolean {
+function run_is_zero(data: u8[], from: i32, bs: i32, zeros: u8[]): bool {
   let n = piece_len(data, from, bs);
   return __mismatch_bytes(data, from, zeros, 0, n) == n;
 }
@@ -471,9 +471,9 @@ function write_all(w: Writer, data: u8[], from: i32, to: i32): string {
   return "";
 }
 
-struct Flow { ok: boolean, err: string, ended_in_hole: boolean, offload: boolean, offloaded: boolean }
+struct Flow { ok: bool, err: string, ended_in_hole: bool, offload: bool, offloaded: bool }
 
-function flow_new(offload: boolean): Flow {
+function flow_new(offload: bool): Flow {
   return Flow { ok: true, err: "", ended_in_hole: false, offload: offload, offloaded: false };
 }
 
@@ -481,7 +481,7 @@ function flow_fail(f: Flow, err: string): Flow {
   return Flow { ...f, ok: false, err: err };
 }
 
-function put_chunk(w: Writer, data: u8[], punch: boolean, bs: i32, zeros: u8[], f0: Flow): Flow {
+function put_chunk(w: Writer, data: u8[], punch: bool, bs: i32, zeros: u8[], f0: Flow): Flow {
   let f = f0;
   if (!punch) {
     let werr = write_all(w, data, 0, data.len());
@@ -514,7 +514,7 @@ function put_chunk(w: Writer, data: u8[], punch: boolean, bs: i32, zeros: u8[], 
   return f;
 }
 
-function put_stream(r: Reader, w: Writer, punch: boolean, bs: i32, zeros: u8[], limit: i64, f0: Flow): Flow {
+function put_stream(r: Reader, w: Writer, punch: bool, bs: i32, zeros: u8[], limit: i64, f0: Flow): Flow {
   let f = f0;
   let left = limit;
   while (limit < 0 as i64 || left > 0 as i64) {
@@ -586,7 +586,7 @@ function put_zeros(w: Writer, n: i64, zeros: u8[]): string {
   return "";
 }
 
-function put_extents(r: Reader, w: Writer, f0: Flow, fill: boolean, punch: boolean, total: i64, bs: i32, zeros: u8[]): Option[Flow] {
+function put_extents(r: Reader, w: Writer, f0: Flow, fill: bool, punch: bool, total: i64, bs: i32, zeros: u8[]): Option[Flow] {
   let seek_data = 3;
   let seek_hole = 4;
   let f = f0;
@@ -659,9 +659,9 @@ function put_extents(r: Reader, w: Writer, f0: Flow, fill: boolean, punch: boole
   return Some(f);
 }
 
-struct Bytes { ok: boolean, err: string, how: string, offloaded: boolean }
+struct Bytes { ok: bool, err: string, how: string, offloaded: bool }
 
-function write_data(r: Reader, w: Writer, scan: boolean, fill: boolean, punch: boolean, total: i64, bs: i32): Bytes {
+function write_data(r: Reader, w: Writer, scan: bool, fill: bool, punch: bool, total: i64, bs: i32): Bytes {
   let zeros: u8[] = [];
   if (fill) {
     zeros = __alloc_u8(chunk_size());
@@ -754,7 +754,7 @@ function link_record(s: State, src: Info, dest: string): State {
   return State { ...s, link_dev: s.link_dev.append(src.dev), link_ino: s.link_ino.append(src.ino), link_dest: s.link_dest.append(dest) };
 }
 
-function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean): State {
+function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool): State {
   let st = s;
   let want_mode = create_mode(cfg, src);
   if (existed && !cfg.attrs.mode) {
@@ -829,9 +829,9 @@ function copy_file(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
   }
 }
 
-struct Cloned { done: boolean, st: State }
+struct Cloned { done: bool, st: State }
 
-function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean, want_mode: i32): Cloned {
+function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, want_mode: i32): Cloned {
   if (cfg.reflink == reflink_never()) {
     return Cloned { done: false, st: s };
   }
@@ -868,7 +868,7 @@ function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
   return Cloned { done: true, st: st };
 }
 
-function has_dev(devs: i64[], dev: i64): boolean {
+function has_dev(devs: i64[], dev: i64): bool {
   for d in devs {
     if (d == dev) {
       return true;
@@ -884,7 +884,7 @@ function clone_refused(cfg: Cfg, s: State, src_path: string, dest: string, why: 
   return Cloned { done: true, st: fail(s, "failed to clone " + gnu.quotea(dest) + " from " + gnu.quotea(src_path) + ": " + why) };
 }
 
-function dangling_symlink(path: string): boolean {
+function dangling_symlink(path: string): bool {
   let l = lstat_of(path);
   if (!l.ok || !l.is_link) {
     return false;
@@ -898,7 +898,7 @@ function create_new(dest: string): Result[Writer, IoError] {
   return open_writer_with(dest, 5);
 }
 
-function open_existing_or_new(dest: string, existed: boolean): Result[Writer, IoError] {
+function open_existing_or_new(dest: string, existed: bool): Result[Writer, IoError] {
   if (existed) {
     return open_writer(dest);
   }
@@ -913,7 +913,7 @@ function create_error_text(dest: string, e: IoError): string {
   return gnu.io_error_text(e);
 }
 
-function open_dest(cfg: Cfg, dest: string, existed: boolean): DestOpen {
+function open_dest(cfg: Cfg, dest: string, existed: bool): DestOpen {
   match (open_existing_or_new(dest, existed)) {
     Ok(w) => {
       return DestOpen { w: Some(w), err: None };
@@ -940,7 +940,7 @@ function open_dest(cfg: Cfg, dest: string, existed: boolean): DestOpen {
   }
 }
 
-function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean): State {
+function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool): State {
   let st = s;
   match (canon.byte_link_target(src_path)) {
     Err(e) => {
@@ -976,7 +976,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
   }
 }
 
-function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: boolean): State {
+function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool): State {
   let st = s;
   if (existed) {
     match (remove_file(dest)) {
@@ -1015,7 +1015,7 @@ function walk_order(dir: string, entries: DirEntryBytes[]): DirEntry[] {
   return cmp.sort_by(es, dirent_cmp);
 }
 
-function made(st: State, dev: i64, ino: i64): boolean {
+function made(st: State, dev: i64, ino: i64): bool {
   let i = 0;
   while (i < st.made_ino.len()) {
     if (st.made_ino[i] == ino && st.made_dev[i] == dev) {
@@ -1026,7 +1026,7 @@ function made(st: State, dev: i64, ino: i64): boolean {
   return false;
 }
 
-function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean, top: boolean): State {
+function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, top: bool): State {
   let st = s;
   if (top) {
     st = State { ...st, made_dev: [], made_ino: [], top_src: src_path, top_dest: dest, aborted: false, unclonable: [] };
@@ -1071,7 +1071,7 @@ function copy_dir(cfg: Cfg, s: State, src_path: string, dest: string, src: Info,
   return apply_attrs(cfg, st, src, dest, want);
 }
 
-pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: boolean): State {
+pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: bool): State {
   let st = s;
   let src = source_info(cfg, src_path, top);
   if (!src.ok) {
@@ -1158,7 +1158,7 @@ pub function copy_one(cfg: Cfg, s: State, src_path: string, dest: string, top: b
   return placed;
 }
 
-function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: boolean, follower: string): State {
+function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, existed: bool, follower: string): State {
   let st = s;
   if (cfg.sym_link) {
     return make_symlink(st, src_path, dest, existed);
@@ -1184,14 +1184,14 @@ function place(cfg: Cfg, s: State, src_path: string, dest: string, src: Info, ex
   return copy_file(cfg, st, src_path, dest, src, existed);
 }
 
-function relative_link_ok(target: string, dest: string): boolean {
+function relative_link_ok(target: string, dest: string): bool {
   if (target.len() > 0 && target[0] as i32 == 47) {
     return true;
   }
   return gnu.dir_name(dest) == ".";
 }
 
-function make_symlink(s: State, target: string, dest: string, existed: boolean): State {
+function make_symlink(s: State, target: string, dest: string, existed: bool): State {
   let st = s;
   if (!relative_link_ok(target, dest)) {
     return fail(st, dest + ": can make relative symbolic links only in current directory");
@@ -1212,7 +1212,7 @@ function make_symlink(s: State, target: string, dest: string, existed: boolean):
   }
 }
 
-function make_hardlink(s: State, target: string, dest: string, existed: boolean, follow: boolean): State {
+function make_hardlink(s: State, target: string, dest: string, existed: bool, follow: bool): State {
   let st = s;
   if (existed) {
     match (remove_file(dest)) {

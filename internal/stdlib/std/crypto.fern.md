@@ -2519,7 +2519,7 @@ pub function blake2b_new(out_len: i32): Result[Blake2b, Blake2bError] {
 
 // __blake2b_blocks compresses `nblocks` blocks from byte `from`.
 // `t` counts bytes after the first block. `last` identifies the final block.
-function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64, last: boolean): Blake2b {
+function __blake2b_blocks(st: Blake2b, bs: [u8], from: i32, nblocks: i32, t: u64, last: bool): Blake2b {
   let h0 = st.h0;
   let h1 = st.h1;
   let h2 = st.h2;
@@ -3713,7 +3713,7 @@ function __hmac_len(k: HmacKey): i32 {
   }
 }
 
-pub function consteq(a: [u8], b: [u8]): boolean {
+pub function consteq(a: [u8], b: [u8]): bool {
   let la = a.len();
   let lb = b.len();
   let diff = la ^ lb;
@@ -3729,7 +3729,7 @@ pub function consteq(a: [u8], b: [u8]): boolean {
   return diff == 0;
 }
 
-pub function hmac_sha256_verify(key: [u8], msg: [u8], mac: [u8]): boolean {
+pub function hmac_sha256_verify(key: [u8], msg: [u8], mac: [u8]): bool {
   return consteq(hmac_sha256(key, msg), mac);
 }
 ```
@@ -3892,7 +3892,7 @@ pub function pbkdf2_sha256(password: [u8], salt: [u8], iterations: i32, dk_len: 
 }
 
 // Returns false for a stored hash shorter than 16 bytes or an iteration count below one.
-pub function pbkdf2_sha256_verify(password: [u8], salt: [u8], iterations: i32, expected: [u8]): boolean {
+pub function pbkdf2_sha256_verify(password: [u8], salt: [u8], iterations: i32, expected: [u8]): bool {
   if (expected.len() < 16) {
     return false;
   }

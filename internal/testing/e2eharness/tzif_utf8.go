@@ -89,7 +89,7 @@ func WriteTZifUTF8Fixture(t testing.TB) string {
 	source.WriteString(`import "std/tz";
 import "std/utf8";
 
-function valid(own data: u8[], name: string, rule: string): boolean {
+function valid(own data: u8[], name: string, rule: string): bool {
   let parsed: Result[tz.Zone, tz.ZoneError] = tz.parse_tzif(data);
   data = [];
   match (parsed) {
@@ -107,7 +107,7 @@ function valid(own data: u8[], name: string, rule: string): boolean {
   }
 }
 
-function rejected(data: u8[]): boolean {
+function rejected(data: u8[]): bool {
   match (tz.parse_tzif(data)) {
     Ok(_) => { return false; },
     Err(_) => { return true; }

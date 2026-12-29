@@ -13,7 +13,7 @@ struct Request {
 struct Resource {
   etag: string,
   last_modified: i32,
-  exists: boolean,
+  exists: bool,
 }
 
 function status_ok(): i32 {
@@ -32,7 +32,7 @@ function status_not_found(): i32 {
   return 404;
 }
 
-function is_weak(tag: string): boolean {
+function is_weak(tag: string): bool {
   return tag.starts_with("W/");
 }
 
@@ -47,11 +47,11 @@ function opaque_of(tag: string): string {
   return t;
 }
 
-function weak_eq(a: string, b: string): boolean {
+function weak_eq(a: string, b: string): bool {
   return opaque_of(a) == opaque_of(b);
 }
 
-function strong_eq(a: string, b: string): boolean {
+function strong_eq(a: string, b: string): bool {
   if (is_weak(a) || is_weak(b)) {
     return false;
   }
@@ -70,7 +70,7 @@ function parse_tag_list(h: string): string[] {
   return out;
 }
 
-function list_matches(h: string, etag: string, strong: boolean): boolean {
+function list_matches(h: string, etag: string, strong: bool): bool {
   if (h.trim() == "*") {
     return true;
   }
@@ -89,7 +89,7 @@ function list_matches(h: string, etag: string, strong: boolean): boolean {
   return false;
 }
 
-function is_safe(method: string): boolean {
+function is_safe(method: string): bool {
   return method == "GET" || method == "HEAD";
 }
 
@@ -127,8 +127,8 @@ function evaluate(req: Request, res: Resource): i32 {
 }
 
 struct CacheControl {
-  no_store: boolean,
-  no_cache: boolean,
+  no_store: bool,
+  no_cache: bool,
   max_age: i32,
   s_maxage: i32,
 }
@@ -137,7 +137,7 @@ function cc_none(): CacheControl {
   return CacheControl { no_store: false, no_cache: false, max_age: -1, s_maxage: -1 };
 }
 
-function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: boolean): i32 {
+function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: bool): i32 {
   if (shared && cc.s_maxage >= 0) {
     return cc.s_maxage;
   }
@@ -154,7 +154,7 @@ function freshness_lifetime(cc: CacheControl, expires: i32, date: i32, shared: b
   return 0;
 }
 
-function is_fresh(cc: CacheControl, expires: i32, date: i32, age: i32, shared: boolean): boolean {
+function is_fresh(cc: CacheControl, expires: i32, date: i32, age: i32, shared: bool): bool {
   if (cc.no_store || cc.no_cache) {
     return false;
   }

@@ -6,14 +6,14 @@ import "core/cmp";
 @derive(cmp.Debug, cmp.Eq)
 pub enum DepthError { Value, Input(bits.BitError) }
 
-pub struct Depth { floating: boolean, bits: u32, exponent: u32, next: i64 }
+pub struct Depth { floating: bool, bits: u32, exponent: u32, next: i64 }
 
-function choices(floating: boolean): u32_fields.Distribution[] {
+function choices(floating: bool): u32_fields.Distribution[] {
   let values = if (floating) { [32u32, 16u32, 24u32] } else { [8u32, 10u32, 12u32] };
   return [u32_fields.Distribution { width: 0, offset: values[0] }, u32_fields.Distribution { width: 0, offset: values[1] }, u32_fields.Distribution { width: 0, offset: values[2] }, u32_fields.Distribution { width: 6, offset: 1u32 }];
 }
 
-function admit(floating: boolean, precision: u32, exponent: u32): Result[void, DepthError] {
+function admit(floating: bool, precision: u32, exponent: u32): Result[void, DepthError] {
   if (!floating) {
     if (precision == 0u32 || precision > 31u32) {
       return Err(DepthError.Value);
@@ -57,7 +57,7 @@ pub function read(input: [u8], position: i64, extent: i64): Result[Depth, DepthE
   return Ok(Depth { floating: floating, bits: precision.value as u32, exponent: value, next: exponent.next });
 }
 
-pub function fields(floating: boolean, precision: u32, exponent: u32): Result[bits.Field[], DepthError] {
+pub function fields(floating: bool, precision: u32, exponent: u32): Result[bits.Field[], DepthError] {
   admit(floating, precision, exponent)?;
   let encoded = match (u32_fields.fields(precision, choices(floating))) {
     Ok(value) => value,

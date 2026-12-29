@@ -42,7 +42,7 @@ pub function plan(funcs: ssasem.Func[]): Plan {
 
 // A result that holds a view has its source in the anchors of the caller, so
 // such a call stays inline.
-function shared_call(f: ssasem.Func, ins: ssa.SInst): boolean {
+function shared_call(f: ssasem.Func, ins: ssa.SInst): bool {
   if (ins.kind_tag != ssasem.call() || ins.imm != 0 || !ssasem.is_dyn_call(ins.str)) {
     return false;
   }
@@ -50,7 +50,7 @@ function shared_call(f: ssasem.Func, ins: ssa.SInst): boolean {
   return at >= 0 && many_arms(ins.str) && !ssasem.holds_view(f, f.calls.list[at].result);
 }
 
-function many_arms(name: string): boolean {
+function many_arms(name: string): bool {
   let commas: i32[] = [];
   let i = name.len() - 1;
   while (i >= 0 && name[i] != b'|') {
@@ -87,7 +87,7 @@ pub function dispatcher(p: Plan, i: i32): ssasem.Func {
   };
 }
 
-pub struct Redirected { f: ssasem.Func, changed: boolean }
+pub struct Redirected { f: ssasem.Func, changed: bool }
 
 // `f` with each call that has a dispatcher as a call of it.
 pub function redirected(p: Plan, f: ssasem.Func): Redirected {
@@ -120,6 +120,6 @@ pub function redirected(p: Plan, f: ssasem.Func): Redirected {
   return Redirected { f: ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks }, calls: calls }, changed: true };
 }
 
-function same_signature(a: ssasem.Contract, b: ssasem.Contract): boolean {
+function same_signature(a: ssasem.Contract, b: ssasem.Contract): bool {
   return semtypes.equal_list(a.params, b.params) && semtypes.equal(a.result, b.result) && a.modes == b.modes;
 }

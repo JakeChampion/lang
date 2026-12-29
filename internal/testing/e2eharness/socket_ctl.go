@@ -10,7 +10,7 @@ function fail(n: i32): i32 {
 
 // lo4_at reads the sender record tcp_addr_into writes: family 4, then
 // 127.0.0.1 and twelve zero bytes, then the port.
-function lo4_at(rec: u8[], port: i32): boolean {
+function lo4_at(rec: u8[], port: i32): bool {
     if (rec.len() != 19 || rec[0] != 4u8 || rec[1] != 127u8 || rec[4] != 1u8) { return false; }
     let i: i32 = 2;
     while (i < 17) {
@@ -109,14 +109,14 @@ function fail(n: i32): i32 {
     return n;
 }
 
-function ok(r: Result[void, net.NetError]): boolean {
+function ok(r: Result[void, net.NetError]): bool {
     match (r) {
         Ok(u) => { return true; },
         Err(e) => { return false; },
     }
 }
 
-function unsupported(r: Result[void, net.NetError]): boolean {
+function unsupported(r: Result[void, net.NetError]): bool {
     match (r) {
         Ok(u) => { return false; },
         Err(e) => { return e.errno() == errno.ENOTSUP; },

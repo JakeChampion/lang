@@ -25,7 +25,7 @@ function ref_sort(xs: i32[]): i32[] {
     return a;
 }
 
-function eq_arr(x: i32[], y: i32[]): boolean {
+function eq_arr(x: i32[], y: i32[]): bool {
     if (x.len() != y.len()) { return false; }
     let i: i32 = 0;
     while (i < x.len()) {

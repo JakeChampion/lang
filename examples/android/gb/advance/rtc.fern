@@ -58,7 +58,7 @@ pub function time(g: state.Gba, now: i64): void {
 }
 
 // The address `a` is one of the pins, and the program can read them.
-pub function shown(g: state.Gba, a: i32): boolean {
+pub function shown(g: state.Gba, a: i32): bool {
   return (a & 0x01FFFFFE) >= 0xC4 && (a & 0x01FFFFFE) <= 0xC8 && state.get(g, READS) != 0;
 }
 

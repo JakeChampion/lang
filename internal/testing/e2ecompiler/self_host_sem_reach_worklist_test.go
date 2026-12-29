@@ -96,7 +96,7 @@ const semReachGoesOnMain = `@noinline function id(n: i32): i32 {
   return 7;
 }
 
-@noinline function pick(c: boolean): i32 {
+@noinline function pick(c: bool): i32 {
   let x = 0;
   if (c) {
     x = one();

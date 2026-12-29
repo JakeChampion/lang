@@ -38,7 +38,7 @@ var arrayReportCLICases = []struct {
 function run(xs: i64[]): i64 {
   let out: Option[i64] = xs
     .map((x: i64): i64 => x + (1 as i64))
-    .filter((x: i64): boolean => x > (0 as i64))
+    .filter((x: i64): bool => x > (0 as i64))
     .reduce((a: i64, b: i64): i64 => a + b);
   match (out) { Some(v) => { return v; }, None => { return 0 as i64; } }
 }

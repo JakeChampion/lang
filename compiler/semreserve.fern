@@ -10,12 +10,12 @@ import "./semarrayreport";
 import "./util";
 import "core/cmp";
 
-pub struct Reserved { f: ssasem.Func, changed: boolean, sites: semarrayreport.Site[] }
+pub struct Reserved { f: ssasem.Func, changed: bool, sites: semarrayreport.Site[] }
 
 // When length_of is present, bound is the length of that array, read in the loop
 // header, and the reservation reads the length again before the loop. `read`
 // is true when the loop reads the array, which rules out a zero fill.
-struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: Option[i32], before: i32, zero: i32, reason: Reason, read: boolean }
+struct Plan { counted: semunroll.Counted, phi: i32, bound: i32, length_of: Option[i32], before: i32, zero: i32, reason: Reason, read: bool }
 
 @derive(cmp.Eq)
 pub enum Reason {
@@ -52,7 +52,7 @@ function reason_tag(reason: Reason): string {
   };
 }
 
-pub function candidate(f: ssasem.Func): boolean {
+pub function candidate(f: ssasem.Func): bool {
   let header = false;
   let append = false;
   for b in f.graph.blocks {
@@ -64,7 +64,7 @@ pub function candidate(f: ssasem.Func): boolean {
   return header && append;
 }
 
-pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: boolean[], enabled: boolean, report: boolean, name: string): Reserved {
+pub function reserve(f: ssasem.Func, index: util.NameIndex, bad: bool[], enabled: bool, report: bool, name: string): Reserved {
   let out = f;
   let count = 0;
   let sites: semarrayreport.Site[] = [];
@@ -107,7 +107,7 @@ function site(name: string, p: Plan, reason: Reason): semarrayreport.Site {
   return semarrayreport.Site { owner: name, stage: "append phi v" + p.phi.to_string(), plan: "counted append capacity", reason: reason_tag(reason), storage: if (reason == ZeroFilled) { "zeroed" } else if (reason == ScalarFilled || reason == ReferenceFilled) { "filled" } else if (reason == Reason.Reserved) { "reserved" } else { "append" } };
 }
 
-function scalar_array(t: typeinfo.Type): boolean {
+function scalar_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return !a.view && (ssasem.is_integer(a.elem) || ssasem.is_float(a.elem) || ssasem.is_bool(a.elem) || ssasem.is_char(a.elem));
   }
@@ -116,7 +116,7 @@ function scalar_array(t: typeinfo.Type): boolean {
 
 // An array whose elements are scalars or counted references. A reservation
 // makes only the empty array, so the count of each element does not change.
-function reservable_array(t: typeinfo.Type): boolean {
+function reservable_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return scalar_array(t) || !a.view && ssasem.reference(a.elem);
   }
@@ -130,7 +130,7 @@ function definition(f: ssasem.Func, d: ssa.DefSites, value: i32): Option[ssa.SIn
   return Some(f.graph.blocks[d.block[value]].insts[d.at[value]]);
 }
 
-function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): boolean {
+function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): bool {
   if (depth > 8) {
     return false;
   }
@@ -143,11 +143,11 @@ function empty(f: ssasem.Func, d: ssa.DefSites, value: i32, depth: i32): boolean
   return false;
 }
 
-function array_phi(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): boolean {
+function array_phi(f: ssasem.Func, d: ssa.DefSites, ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.PHI && ins.args.len() == 2 && typeinfo.is_owned_array(f.values[ins.result]) && (empty(f, d, ins.args[0], 0) || empty(f, d, ins.args[1], 0));
 }
 
-function first(f: ssasem.Func, index: util.NameIndex, bad: boolean[]): Option[Plan] {
+function first(f: ssasem.Func, index: util.NameIndex, bad: bool[]): Option[Plan] {
   let d = ssa.def_sites_of(f.graph);
   let positions = ssa.block_positions(f.graph);
   for bi in 0..f.graph.blocks.len() {
@@ -166,7 +166,7 @@ function first(f: ssasem.Func, index: util.NameIndex, bad: boolean[]): Option[Pl
   return None;
 }
 
-function remaining(f: ssasem.Func, index: util.NameIndex, bad: boolean[], name: string, enabled: boolean, budget: boolean): semarrayreport.Site[] {
+function remaining(f: ssasem.Func, index: util.NameIndex, bad: bool[], name: string, enabled: bool, budget: bool): semarrayreport.Site[] {
   let sites: semarrayreport.Site[] = [];
   let d = ssa.def_sites_of(f.graph);
   let positions = ssa.block_positions(f.graph);
@@ -190,7 +190,7 @@ function remaining(f: ssasem.Func, index: util.NameIndex, bad: boolean[], name: 
   return sites;
 }
 
-function loop_header(g: ssa.SFunc, positions: i32[], at: i32): boolean {
+function loop_header(g: ssa.SFunc, positions: i32[], at: i32): bool {
   if (g.blocks[at].preds.len() != 2) {
     return false;
   }
@@ -202,7 +202,7 @@ function loop_header(g: ssa.SFunc, positions: i32[], at: i32): boolean {
   return false;
 }
 
-function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Plan {
+function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi: ssa.SInst, index: util.NameIndex, bad: bool[]): Plan {
   let c = semunroll.counted_region(f, d, hi);
   let p = Plan { counted: c, phi: phi.result, bound: -1, length_of: None, before: -1, zero: -1, reason: ShapeUnsupported, read: false };
   if (c.iv < 0 || c.start != 0 || c.step != 1 || c.offset != 0 || !empty(f, d, phi.args[c.entry], 0)) {
@@ -246,7 +246,7 @@ function checked(f: ssasem.Func, d: ssa.DefSites, positions: i32[], hi: i32, phi
 
 // A read of an element or of the length sees the same array with or without
 // the reserved capacity.
-function array_read(ins: ssa.SInst, array: i32, appended: i32): boolean {
+function array_read(ins: ssa.SInst, array: i32, appended: i32): bool {
   if (ins.kind_tag != ssasem.array_get() && ins.kind_tag != ssasem.length() || ins.args.len() == 0 || ins.args[0] != array && ins.args[0] != appended) {
     return false;
   }
@@ -258,7 +258,7 @@ function array_read(ins: ssa.SInst, array: i32, appended: i32): boolean {
   return true;
 }
 
-function reads_array(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): boolean {
+function reads_array(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): bool {
   let appended = phi.args[c.latch];
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in f.graph.blocks[bi].insts {
@@ -290,7 +290,7 @@ function header_length(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, be
 
 // A capacity of the loop count is the whole array only when nothing appends to
 // the array after the loop. A later append grows it and copies it again.
-function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): boolean {
+function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): bool {
   let inside = util.append_all(c.heads, c.bodies);
   let built = [phi.result];
   let grew = true;
@@ -319,7 +319,7 @@ function appended_after(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst): b
   return false;
 }
 
-function takes_any(ins: ssa.SInst, values: i32[]): boolean {
+function takes_any(ins: ssa.SInst, values: i32[]): bool {
   for a in ins.args {
     if (util.index_of_i32(values, a) >= 0) {
       return true;
@@ -328,18 +328,18 @@ function takes_any(ins: ssa.SInst, values: i32[]): boolean {
   return false;
 }
 
-function exact_append(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, phi: ssa.SInst): boolean {
+function exact_append(f: ssasem.Func, d: ssa.DefSites, c: semunroll.Counted, phi: ssa.SInst): bool {
   if let Some(ins) = definition(f, d, phi.args[c.latch]) {
     return ins.kind_tag == ssasem.append() && ins.args.len() == 2 && ins.args[0] == phi.result && util.index_of_i32(c.bodies, d.block[ins.result]) >= 0;
   }
   return false;
 }
 
-function safe_kind(k: i32): boolean {
+function safe_kind(k: i32): bool {
   return k >= ssa.CONST_INT && k <= ssa.UNARY || k == ssa.SELECT || k == ssasem.array_get() || k == ssasem.array_lend() || k == ssasem.arr_slice() || k == ssasem.length() || k == ssasem.cast() || k == ssasem.record_get() || k == ssasem.tuple_get() || k == ssasem.zero() || k == ssasem.append() || k == ssasem.array_new() || k == ssasem.bytes_new();
 }
 
-function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index: util.NameIndex, bad: boolean[]): Reason {
+function body_reason(f: ssasem.Func, c: semunroll.Counted, phi: ssa.SInst, index: util.NameIndex, bad: bool[]): Reason {
   let appended = phi.args[c.latch];
   for bi in util.append_all(c.heads, c.bodies) {
     for ins in f.graph.blocks[bi].insts {

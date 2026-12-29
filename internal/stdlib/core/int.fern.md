@@ -210,7 +210,7 @@ pub(package) function __radix_char(d: i32): i32 {
 
 ```fern
 <<numeric parser and format additions>>=
-pub(package) function _format_integer(magnitude: u64, negative: boolean, base: i32): string {
+pub(package) function _format_integer(magnitude: u64, negative: bool, base: i32): string {
   if (base < 2 || base > 36) {
     return "";
   }

@@ -1222,12 +1222,12 @@ function main(): i32 {
 const fernUDPSend = `import "std/net";
 import "std/string";
 
-function send_datagram(ip: net.IpAddr, port: i32, data: string): boolean {
+function send_datagram(ip: net.IpAddr, port: i32, data: string): bool {
     let sock: Socket = match (net.udp_socket(net.socket_addr(net.ipv4_unspecified(), 0))) {
         Ok(s) => s,
         Err(_) => { return false; },
     };
-    let sent: boolean = false;
+    let sent: bool = false;
     match (net.send_to(sock, data.bytes(), net.socket_addr(ip, port))) {
         Ok(n) => { sent = n > 0; },
         Err(_) => {},

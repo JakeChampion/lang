@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -91,7 +91,7 @@ pub function (c: ClassLoaderClass) load_class(e: jni.Env, self: ClassLoader, a0:
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -133,7 +133,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A android.speech.tts.TextToSpeech.
 pub struct TextToSpeech { ref: usize }
 
-pub function (x: TextToSpeech) is_null(): boolean {
+pub function (x: TextToSpeech) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -228,7 +228,7 @@ pub function (c: TextToSpeechClass) stop(e: jni.Env, self: TextToSpeech): Result
 // A android.speech.tts.TextToSpeech.OnInitListener.
 pub struct TextToSpeech_OnInitListener { ref: usize }
 
-pub function (x: TextToSpeech_OnInitListener) is_null(): boolean {
+pub function (x: TextToSpeech_OnInitListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -258,7 +258,7 @@ pub function (c: TextToSpeech_OnInitListenerClass) release(e: jni.Env): void {
 // A android.speech.tts.UtteranceProgressListener.
 pub struct UtteranceProgressListener { ref: usize }
 
-pub function (x: UtteranceProgressListener) is_null(): boolean {
+pub function (x: UtteranceProgressListener) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -288,7 +288,7 @@ pub function (c: UtteranceProgressListenerClass) release(e: jni.Env): void {
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
-pub function (x: Bundle) is_null(): boolean {
+pub function (x: Bundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -318,7 +318,7 @@ pub function (c: BundleClass) release(e: jni.Env): void {
 // A java.util.concurrent.atomic.AtomicReference.
 pub struct AtomicReference { ref: usize }
 
-pub function (x: AtomicReference) is_null(): boolean {
+pub function (x: AtomicReference) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

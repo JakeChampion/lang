@@ -274,7 +274,7 @@ pub function prepare(own state: Encoder, samples: [f64]): Result[Prepared, strin
   return Ok(Prepared { state: Encoder { ...state, pending: next, lap: all_lap, work: work, detector: detector, control: detector.control }, coefs: coefs, noise: noise, ranks: ranks, complexity: complexity, nonzero: nonzero, control: control });
 }
 
-function emit(p: Prepared, keep: i32, measure: boolean): bitstream.Encoded {
+function emit(p: Prepared, keep: i32, measure: bool): bitstream.Encoded {
   return bitstream.pass(p.coefs, p.noise, p.ranks, p.state.block_size, p.state.channels, p.control, keep, measure);
 }
 

@@ -14,7 +14,7 @@ import "std/string";
 
 // Primitive display implementations load as runtime dependencies, without
 // source import edges that expose unrelated library methods.
-function display_needs_body(e: ast.Expr): boolean {
+function display_needs_body(e: ast.Expr): bool {
   match (e) {
     ast.ExprString(_) => {
       return false;
@@ -28,7 +28,7 @@ function display_needs_body(e: ast.Expr): boolean {
   }
 }
 
-function display_args_need_body(args: ast.Expr[]): boolean {
+function display_args_need_body(args: ast.Expr[]): bool {
   for arg in args {
     if (display_needs_body(arg)) {
       return true;
@@ -37,7 +37,7 @@ function display_args_need_body(args: ast.Expr[]): boolean {
   return false;
 }
 
-function display_visit(e: ast.Expr, own found: boolean): boolean {
+function display_visit(e: ast.Expr, own found: bool): bool {
   if (found) {
     return true;
   }
@@ -56,7 +56,7 @@ function display_visit(e: ast.Expr, own found: boolean): boolean {
   return false;
 }
 
-pub function needs_primitive_display(mod: parser.Module): boolean {
+pub function needs_primitive_display(mod: parser.Module): bool {
   for fd in mod.funcs {
     for param in fd.params {
       if (param.has_default && astwalk.fold_expr(param.default_value, false, display_visit)) {
@@ -95,14 +95,14 @@ function rel_path(path: string): string {
   return util.without_fern_ext(path);
 }
 
-function unreadable(e: IoError): boolean {
+function unreadable(e: IoError): bool {
   if let NotFound(_) = e {
     return false;
   }
   return true;
 }
 
-pub struct Resolved { src: string, ok: boolean, err: string, err_path: string, shown: string, map: util.LineMap }
+pub struct Resolved { src: string, ok: bool, err: string, err_path: string, shown: string, map: util.LineMap }
 
 function res_none(): Resolved {
   return Resolved { src: "", ok: false, err: "", err_path: "", shown: "", map: util.no_line_map() };
@@ -174,13 +174,13 @@ function tangle_module(path: string, doc: string, src: string): Resolved {
   }
 }
 
-pub struct Overlay { paths: string[], srcs: string[], sealed: boolean, files: Buffers }
+pub struct Overlay { paths: string[], srcs: string[], sealed: bool, files: Buffers }
 
 pub function no_overlay(): Overlay {
   return Overlay { paths: [], srcs: [], sealed: false, files: no_buffers() };
 }
 
-pub function embedded_sources(assets: (string, string)[], sealed: boolean): Overlay {
+pub function embedded_sources(assets: (string, string)[], sealed: bool): Overlay {
   let paths: string[] = [];
   let srcs: string[] = [];
   let files = no_buffers();
@@ -393,7 +393,7 @@ pub function up_dir(dir: string): Option[string] {
   return Some(up);
 }
 
-function same_dir(a: string, b: string): boolean {
+function same_dir(a: string, b: string): bool {
   match (stat(a + ".")) {
     Ok(sa) => {
       match (stat(b + ".")) {
@@ -491,7 +491,7 @@ function locked_dir(dir: string, name: string, minimum: string): Result[string, 
 }
 
 // A lock below the manifest's demand is stale.
-function lock_below_minimum(locked: string, minimum: string): boolean {
+function lock_below_minimum(locked: string, minimum: string): bool {
   let want: pkgversion.Version = match (pkgversion.parse(minimum)) { Ok(v) => v, Err(_) => { return false; } };
   let have: pkgversion.Version = match (pkgversion.parse(locked)) { Ok(v) => v, Err(_) => { return false; } };
   return pkgversion.compare(have, want) < 0;
@@ -554,14 +554,14 @@ pub function unknown_stdlib_module(path: string): string {
   return "unknown stdlib module \"" + path + "\"";
 }
 
-pub function report_unresolved(missing: string[], driver: string): boolean {
+pub function report_unresolved(missing: string[], driver: string): bool {
   for m in missing {
     eprint(driver + ": " + m);
   }
   return missing.len() > 0;
 }
 
-function stdlib_not_given(ov: Overlay, dir: string, path: string): boolean {
+function stdlib_not_given(ov: Overlay, dir: string, path: string): bool {
   if (overlay_gives_stdlib(ov) || !util.is_stdlib_path(path)) {
     return false;
   }
@@ -608,7 +608,7 @@ function stamp_imports(ov: Overlay, mod: parser.Module, dir: string, root: strin
   return parser.Module { ...mod, imports: out };
 }
 
-function overlay_gives_stdlib(ov: Overlay): boolean {
+function overlay_gives_stdlib(ov: Overlay): bool {
   return ov.sealed || ov.paths.len() > 0;
 }
 
@@ -644,7 +644,7 @@ function missing_line(ov: Overlay, imp: parser.Import, base: string, r: Resolved
   return util.pos_str(entry_path, files, imp.line, imp.col) + ": error[E086]: " + msg;
 }
 
-struct GraphQueue { imports: parser.Import[], dirs: string[], display_queued: boolean }
+struct GraphQueue { imports: parser.Import[], dirs: string[], display_queued: bool }
 
 function graph_queue_module(q: GraphQueue, mod: parser.Module, dir: string): GraphQueue {
   let imps = q.imports;

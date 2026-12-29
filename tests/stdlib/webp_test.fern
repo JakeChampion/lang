@@ -218,7 +218,7 @@ function test_decode_animation(): test.TestOutcome {
   return test.assert_eq(got.join(" | "), "6x4 loops 3, 100ms 824791207, 50ms 877785062, 70ms 3762765311, 30ms 3671574189, 1000ms 632538914, 20ms 2754903820 | 4x4 loops 0, 40ms 676721024, 0ms 1746730032, 60ms 1606861834");
 }
 
-function same_animation(info: webp.AnimationInfo, all: webp.Animation): boolean {
+function same_animation(info: webp.AnimationInfo, all: webp.Animation): bool {
   return info.width == all.width && info.height == all.height && info.loop_count == all.loop_count && info.frame_count == all.frames.len();
 }
 

@@ -2,11 +2,11 @@ import "../packages/codecs/jxl/bits";
 import "../packages/codecs/jxl/headers";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function dimensions(width: i64, height: i64, preview: boolean, offset: i32): boolean {
+function dimensions(width: i64, height: i64, preview: bool, offset: i32): bool {
   let Ok(fields) = headers.dimension_fields(width, height, preview) else {
     return false;
   };

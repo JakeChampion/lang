@@ -27,9 +27,9 @@ pub function bare_field(name: string, type_name: string): ast.StructFieldDecl {
   return ast.StructFieldDecl { name: name, type_name: type_name, fn_ret: "", fn_param_types: [], line: 0, col: 0 };
 }
 
-pub struct Import { path: string, is_reexport: boolean, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
+pub struct Import { path: string, is_reexport: bool, reexport_names: string[], alias: string, line: i32, col: i32, resolved: string }
 
-pub function warn_unresolved_imports(mod: Module, driver: string): boolean {
+pub function warn_unresolved_imports(mod: Module, driver: string): bool {
   if (mod.imports.len() == 0) {
     return false;
   }
@@ -90,13 +90,13 @@ pub function with_stdlib_origin(mod: Module, path: string): Module {
 
 pub struct TraitReq { trait_name: string, type_params: string[], methods: string[], req_sigs: ast.FuncDecl[], supertraits: string[], assoc_sigs: ast.FuncDecl[], provided: string[], assoc_types: string[], module: string, default_sigs: ast.FuncDecl[], visible_from: string[] }
 
-pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: ast.FuncDecl[], line: i32, col: i32, is_pub: boolean, is_package: boolean, assoc_types: string[] }
+pub struct TraitDecl { name: string, type_params: string[], const_params: string[], supertraits: string[], methods: ast.FuncDecl[], line: i32, col: i32, is_pub: bool, is_package: bool, assoc_types: string[] }
 
 pub struct ImplDecl { trait_ref: string, type_ref: string, type_params: string[], bounds: string[], methods: ast.FuncDecl[], line: i32, col: i32, trait_line: i32, trait_col: i32, assoc_names: string[], assoc_values: string[] }
 
 pub struct FieldLines { name: string, decl_line: i32, lines: i32[] }
 
-pub struct FunctionInlineHint { line: i32, col: i32, never: boolean }
+pub struct FunctionInlineHint { line: i32, col: i32, never: bool }
 
 pub struct ParsedFmt { pmod: Module, ptraits: TraitDecl[], pimpls: ImplDecl[], pflines: FieldLines[], pinline: FunctionInlineHint[], pspans: BlockSpans }
 
@@ -143,7 +143,7 @@ function token_place(t: lexer.Token): (i32, i32) {
   }
 }
 
-function opens_non_block(t: lexer.Token): boolean {
+function opens_non_block(t: lexer.Token): bool {
   if let lexer.TokKeyword(k) = t {
     return k.name == "match" || k.name == "struct" || k.name == "enum" || k.name == "trait" || k.name == "impl";
   }
@@ -159,7 +159,7 @@ function token_text(toks: lexer.Token[], i: i32): string {
 
 // Whether the brace at `i` opens the fields of a struct literal: a spread, or
 // a name and a colon. A label also has a colon, and a loop follows it.
-function opens_literal(toks: lexer.Token[], i: i32): boolean {
+function opens_literal(toks: lexer.Token[], i: i32): bool {
   if (token_text(toks, i + 1) == "...") {
     return true;
   }
@@ -270,7 +270,7 @@ pub struct ResourceDecl { name: string, iface: string, wit: string, line: i32, c
 // A function that the image exports. @export names a wasm world export,
 // and -export a C symbol (c_abi). @jni names a JNI method: `iface` is the
 // Java class and `wit` the Java declaration.
-pub struct ExportBinding { func_name: string, iface: string, wit: string, c_abi: boolean, method: boolean, jni: boolean }
+pub struct ExportBinding { func_name: string, iface: string, wit: string, c_abi: bool, method: bool, jni: bool }
 
 // An attribute on a function that a later pass reads: `@provide("log")`, with
 // the capability as `arg`, or `@norc`.
@@ -278,7 +278,7 @@ pub struct FuncMark { attr: string, arg: string, func_name: string, line: i32, c
 
 // Whether code outside the program names the function: an export, or an
 // `@interrupt` handler, which the vector table calls.
-pub function named_outside(mod: Module, name: string): boolean {
+pub function named_outside(mod: Module, name: string): bool {
   for x in mod.exports {
     if (x.func_name == name) {
       return true;
@@ -296,7 +296,7 @@ pub function named_outside(mod: Module, name: string): boolean {
 // name that starts with "__" may be called by name from emitted text.
 pub const DIRECT_MARK: string = "direct";
 
-pub function reached_directly(mod: Module, name: string): boolean {
+pub function reached_directly(mod: Module, name: string): bool {
   for m in mod.marks {
     if (m.attr == DIRECT_MARK && m.func_name == name) {
       return true;
@@ -306,7 +306,7 @@ pub function reached_directly(mod: Module, name: string): boolean {
 }
 
 // An async export is named outside too: its lift wrapper calls it.
-pub function decl_named_outside(mod: Module, fd: ast.FuncDecl): boolean {
+pub function decl_named_outside(mod: Module, fd: ast.FuncDecl): bool {
   return fd.async && fd.import_iface == "" || named_outside(mod, fd.name);
 }
 
@@ -320,7 +320,7 @@ pub function marked(mod: Module, attr: string): FuncMark[] {
   return out;
 }
 
-pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: boolean, try_marker: boolean, is_pub: boolean, is_package: boolean, module: string, instance: string, visible_from: string[] }
+pub struct EnumDecl { name: string, variant_names: string[], type_params: string[], const_params: string[], line: i32, col: i32, must_consume: bool, try_marker: bool, is_pub: bool, is_package: bool, module: string, instance: string, visible_from: string[] }
 
 function enum_variant_names(variants: ast.StructDecl[]): string[] {
   let out: string[] = [];
@@ -353,11 +353,11 @@ pub function discard_name(name: string, line: i32, col: i32, nth: i32): string {
   return "__discard_" + util.i32_to_string(line) + "_" + util.i32_to_string(col) + "_" + util.i32_to_string(nth);
 }
 
-pub function is_quoted_literal(n: ast.ExprNumber): boolean {
+pub function is_quoted_literal(n: ast.ExprNumber): bool {
   return n.raw.len() > 0 && (n.raw[0] == b'\'' || n.raw.len() > 1 && n.raw[0] == b'b' && n.raw[1] == b'\'');
 }
 
-pub function is_cast_op(op: string): boolean {
+pub function is_cast_op(op: string): bool {
   return op == ast.CAST;
 }
 
@@ -374,30 +374,30 @@ pub const CALLBACK_IFACE: string = "fern:callback";
 
 // A C library that @import names: a shared object of an ELF target, or a
 // dylib or a framework of arm64-darwin.
-pub function is_c_library(iface: string): boolean {
+pub function is_c_library(iface: string): bool {
   return is_elf_library(iface) || is_darwin_library(iface);
 }
 
 // A shared object of an ELF target, such as libc.so.6.
-pub function is_elf_library(iface: string): boolean {
+pub function is_elf_library(iface: string): bool {
   return !iface.contains(":") && (iface.ends_with(".so") || iface.contains(".so."));
 }
 
 // A dylib or a framework of arm64-darwin, by its absolute install name.
-pub function is_darwin_library(iface: string): boolean {
+pub function is_darwin_library(iface: string): bool {
   return iface.starts_with("/") && (iface.ends_with(".dylib") || iface.contains(".framework/"));
 }
 
 pub const REPORTED: string = "reported";
 
-pub function bare_return(e: ast.Expr): boolean {
+pub function bare_return(e: ast.Expr): bool {
   if let ast.ExprUnknown(u) = e {
     return u.fault.mark == BARE_RETURN;
   }
   return is_unit_expr(e);
 }
 
-pub function is_unit_expr(e: ast.Expr): boolean {
+pub function is_unit_expr(e: ast.Expr): bool {
   match (e) {
     ast.ExprNumber(n) => {
       return ast.is_unit_literal(n);
@@ -427,11 +427,11 @@ function as_header(st: ast.Stmt): ast.Stmt {
   return st;
 }
 
-function record_pattern(record: string, binds: string[], fields: string[], at: string, rest_written: boolean): ast.Destr {
+function record_pattern(record: string, binds: string[], fields: string[], at: string, rest_written: bool): ast.Destr {
   return ast.Destr { ...ast.tuple_destr(binds), fields: fields, record: record, at: at, rest_written: rest_written };
 }
 
-function parse_destructure_names(p: Par): (ast.Destr, i32, boolean, Par) {
+function parse_destructure_names(p: Par): (ast.Destr, i32, bool, Par) {
   if (p.too_deep()) {
     return (ast.no_destr(), 0, false, p.bail());
   }
@@ -439,7 +439,7 @@ function parse_destructure_names(p: Par): (ast.Destr, i32, boolean, Par) {
   return (gd, g1, g2, gq.with_depth(p.depth));
 }
 
-function parse_destructure_names_nested(p: Par): (ast.Destr, i32, boolean, Par) {
+function parse_destructure_names_nested(p: Par): (ast.Destr, i32, bool, Par) {
   let open_line = p.peek_line();
   let open_col = p.peek_col();
   p = p.advance();
@@ -477,7 +477,7 @@ function parse_destructure_names_nested(p: Par): (ast.Destr, i32, boolean, Par) 
 }
 
 // Whether the token at `p` extends the name before it into a longer pattern.
-function continues_pattern(p: Par): boolean {
+function continues_pattern(p: Par): bool {
   let t = p.peek_punct();
   return t == "(" || t == "." || t == "{" || t == "|" || t == "@" || t == ".." || t == "..=";
 }
@@ -517,7 +517,7 @@ function refutable_tuple_message(tuple_start: Par, site: string): string {
   return refutable_binding_message(kind, site);
 }
 
-function parse_struct_pattern_fields(p: Par): (string[], string[], boolean, boolean, Par) {
+function parse_struct_pattern_fields(p: Par): (string[], string[], bool, bool, Par) {
   p = p.advance();
   let bindings: string[] = [];
   let fields: string[] = [];
@@ -646,7 +646,7 @@ function array_builder_elem(t: string): string {
   return slice_unchecked(t, pl, t.len() - 1).to_owned();
 }
 
-function is_builder_mutation(c: ast.ExprCall, b: string): boolean {
+function is_builder_mutation(c: ast.ExprCall, b: string): bool {
   match (c.callee) {
     ast.ExprFieldAccess(fa) => {
       if (fa.field != "append" && fa.field != "with" && fa.field != "swap" && fa.field != "insert") {
@@ -848,7 +848,7 @@ function maybe_desugar_map_build(base: ast.Expr): ast.Expr {
   }
 }
 
-function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: boolean): (ast.Pattern, ast.Expr, boolean) {
+function fold_lit_cond(pat: ast.Pattern, guard: ast.Expr, has_guard: bool): (ast.Pattern, ast.Expr, bool) {
   match (pat) {
     ast.PatVariant(pv) => {
       if (!pv.has_lit_cond) {
@@ -882,15 +882,15 @@ function sync_to_top_level(p: Par): Par {
   return q;
 }
 
-function at_top_level_decl(p: Par): boolean {
+function at_top_level_decl(p: Par): bool {
   return function_head(p) || util.has_str(["struct", "enum", "import", "const", "trait", "impl", "pub"], p.peek_keyword());
 }
 
-function unsafe_function_head(p: Par): boolean {
+function unsafe_function_head(p: Par): bool {
   return p.peek_ident() == "unsafe" && p.advance().peek_keyword() == "function";
 }
 
-function function_head(p: Par): boolean {
+function function_head(p: Par): bool {
   return p.peek_keyword() == "function" || unsafe_function_head(p);
 }
 
@@ -973,7 +973,7 @@ function skip_faulted_head(p: Par): Par {
 
 // open_body reads the "{" of a trait or impl body. When it is missing, it
 // records the fault and skips to a "{" or to the next declaration.
-function open_body(p: Par, bad: ast.Stmt[]): (boolean, ast.Stmt[], Par) {
+function open_body(p: Par, bad: ast.Stmt[]): (bool, ast.Stmt[], Par) {
   if (p.peek_punct() != "{") {
     bad = bad.append(decl_sentinel(p, "expected \"{\", got " + tok_desc(p.peek())));
     while (!p.at_end() && p.peek_punct() != "{" && !at_top_level_decl(p)) {
@@ -1026,7 +1026,7 @@ function decl_fault(message: string): ast.Fault {
 pub const PUNCT_FAULT: string = "punct";
 
 // Whether e is the fault of a punctuation token where an expression must be.
-function punct_at_fault(e: ast.Expr): boolean {
+function punct_at_fault(e: ast.Expr): bool {
   if let ast.ExprUnknown(u) = e {
     return u.fault.mark == PUNCT_FAULT;
   }
@@ -1287,7 +1287,7 @@ pub function resolve_labels_module(mod: Module): Module {
   return Module { ...mod, funcs: funcs };
 }
 
-pub function has_labeled_jump(stmts: ast.Stmt[]): boolean {
+pub function has_labeled_jump(stmts: ast.Stmt[]): bool {
   let found = false;
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, labeled_jump_at, astwalk.keep_flag, astwalk.descend_all);
@@ -1295,7 +1295,7 @@ pub function has_labeled_jump(stmts: ast.Stmt[]): boolean {
   return found;
 }
 
-function labeled_jump_at(st: ast.Stmt, own acc: boolean): boolean {
+function labeled_jump_at(st: ast.Stmt, own acc: bool): bool {
   if let ast.StmtBreak(b) = st {
     return acc || b.label.len() > 0;
   }
@@ -1318,11 +1318,11 @@ enum TailKind { NoTail, ValueTail, LambdaTail, VoidLambdaTail }
 // copying each table into its next state. `faulted` is true once the parse
 // of the stream makes a fault expression that can stop it. All states of the
 // stream share it, so a state that goes back to an earlier token keeps it.
-struct ParseTables { constnames: util.NameIndex, closers: i32[], faulted: Cell[boolean] }
+struct ParseTables { constnames: util.NameIndex, closers: i32[], faulted: Cell[bool] }
 
-struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: boolean, map_kind: i32, tables: ParseTables, verbatim: boolean, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: boolean[], strict_semi: boolean, tail_close: i32, tail_kind: TailKind }
+struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: bool, map_kind: i32, tables: ParseTables, verbatim: bool, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: bool[], strict_semi: bool, tail_close: i32, tail_kind: TailKind }
 
-function (p: Par) at_end(): boolean {
+function (p: Par) at_end(): bool {
   if (p.pos >= p.toks.len()) {
     return true;
   }
@@ -1424,7 +1424,7 @@ function at_wildcard_fault(): ast.Fault {
   return coded_fault("P001", "`@` bindings are not supported on a `_` pattern");
 }
 
-function at_float_type(p: Par, seg: string): boolean {
+function at_float_type(p: Par, seg: string): bool {
   if (seg != "float" || p.peek_punct_at(1) == ".") {
     return false;
   }
@@ -1436,15 +1436,6 @@ function at_float_type(p: Par, seg: string): boolean {
     return false;
   }
   return !util.has_str([".", "dyn", "+", "own", "borrow", "impl"], prev);
-}
-
-// `bool` names the boolean type. It stays an identifier, so `x.bool()` and a
-// module path `bool.x` keep their meaning.
-function type_word(p: Par, seg: string): string {
-  if (seg == "bool" && p.peek_punct_at(1) != ".") {
-    return "boolean";
-  }
-  return seg;
 }
 
 function float_type_message(): string {
@@ -1485,7 +1476,7 @@ function (p: Par) expect(t: string): Par {
 // arm_sep moves past the comma after a match arm and tells if another arm
 // follows. A token that can start a pattern is the next arm without its comma.
 // The missing comma is a fault, and the arms continue.
-function (p: Par) arm_sep(): (Par, boolean) {
+function (p: Par) arm_sep(): (Par, bool) {
   if (p.peek_punct() == ",") {
     return (p.advance(), true);
   }
@@ -1495,7 +1486,7 @@ function (p: Par) arm_sep(): (Par, boolean) {
   return (p.expect(","), true);
 }
 
-function (p: Par) reported_at(line: i32, col: i32): boolean {
+function (p: Par) reported_at(line: i32, col: i32): bool {
   if (p.type_errs.len() == 0) {
     return false;
   }
@@ -1519,7 +1510,7 @@ function missing_close(f: ast.Fault, closer: string, parts: ast.Expr[], p: Par):
   return (at, p);
 }
 
-function (p: Par) paren_then_in(): boolean {
+function (p: Par) paren_then_in(): bool {
   let depth = 0;
   while (!p.at_end()) {
     let pc = p.peek_punct();
@@ -1593,7 +1584,7 @@ function (p: Par) end_of(e: ast.Expr): Par {
   return p.expect_semi();
 }
 
-function (p: Par) with_no_struct(v: boolean): Par {
+function (p: Par) with_no_struct(v: bool): Par {
   return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: v, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: p.depth, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
@@ -1610,7 +1601,7 @@ pub const BLOCK_VALUE_REQUIRED_MESSAGE: string = "block-expression has no traili
 // if the statements before it end the path.
 pub const MISSING_TAIL: string = "value branch has no trailing expression";
 
-pub function is_missing_tail(st: ast.Stmt): boolean {
+pub function is_missing_tail(st: ast.Stmt): bool {
   if let ast.StmtUnknown(u) = st {
     return u.fault.mark == MISSING_TAIL;
   }
@@ -1623,11 +1614,11 @@ function (p: Par) with_depth(v: i32): Par {
   return Par { decl_count: p.decl_count, toks: p.toks, pos: p.pos, no_struct: p.no_struct, map_kind: p.map_kind, tables: p.tables, verbatim: p.verbatim, depth: v, type_errs: p.type_errs, todos: p.todos, tail_at: p.tail_at, tail_is: p.tail_is, strict_semi: p.strict_semi, tail_close: p.tail_close, tail_kind: p.tail_kind };
 }
 
-function (p: Par) too_deep(): boolean {
+function (p: Par) too_deep(): bool {
   return p.too_deep_by(1);
 }
 
-function (p: Par) too_deep_by(units: i32): boolean {
+function (p: Par) too_deep_by(units: i32): bool {
   return p.depth + units > MAX_NEST_DEPTH;
 }
 
@@ -1651,7 +1642,7 @@ function (p: Par) peek_punct(): string {
   }
 }
 
-function consume_pub_package(p: Par): (boolean, Par) {
+function consume_pub_package(p: Par): (bool, Par) {
   if (p.peek_punct() != "(") {
     return (false, p);
   }
@@ -1678,7 +1669,7 @@ function (p: Par) peek_keyword(): string {
   }
 }
 
-function (p: Par) more_elems(close: string): (boolean, Par) {
+function (p: Par) more_elems(close: string): (bool, Par) {
   if (p.peek_punct() != ",") {
     return (false, p);
   }
@@ -1771,7 +1762,7 @@ function (p: Par) peek_const_arg(): string {
   return "";
 }
 
-function (p: Par) peek_is_literal(): boolean {
+function (p: Par) peek_is_literal(): bool {
   let t = p.peek();
   match (t) {
     lexer.TokNumber(x) => {
@@ -1787,7 +1778,7 @@ function (p: Par) peek_is_literal(): boolean {
 }
 
 // A const name in a pattern is a literal of the value of the const.
-function (p: Par) peek_is_const_name(): boolean {
+function (p: Par) peek_is_const_name(): bool {
   let name = p.peek_ident();
   if (name.len() == 0 || !p.tables.constnames.has(name)) {
     return false;
@@ -1806,14 +1797,14 @@ function (p: Par) peek_binder(): string {
 
 // A literal at the head of a let. A const name before `:` or `=` is the
 // name of a new binding that hides the const.
-function (p: Par) peek_let_literal(): boolean {
+function (p: Par) peek_let_literal(): bool {
   if (p.peek_is_const_name() && (p.peek2_punct() == ":" || p.peek2_punct() == "=")) {
     return false;
   }
   return p.peek_is_pat_literal();
 }
 
-function (p: Par) peek_at_literal(): boolean {
+function (p: Par) peek_at_literal(): bool {
   if (p.peek_ident().len() == 0 || p.peek_ident() == "_" || p.peek2_punct() != "@") {
     return false;
   }
@@ -1836,7 +1827,7 @@ function take_tuple_at(p: Par): (string, Par) {
   return ("", p);
 }
 
-function (p: Par) peek_is_pat_literal(): boolean {
+function (p: Par) peek_is_pat_literal(): bool {
   if (p.peek_is_literal() || p.peek_is_const_name()) {
     return true;
   }
@@ -1905,7 +1896,7 @@ function (p: Par) keyword_at(idx: i32): string {
   }
 }
 
-function (p: Par) if_stmt_has_else(): boolean {
+function (p: Par) if_stmt_has_else(): bool {
   let i = p.pos + 1;
   if (p.keyword_at(i) == "let") {
     i += 1;
@@ -1965,7 +1956,7 @@ function (p: Par) head_body_open(i: i32): i32 {
 
 // The bracket `open` at `idx` has a close, and the token after that close
 // is `want_a` or `want_b`.
-function (p: Par) closer_followed_by(idx: i32, open: string, close: string, want_a: string, want_b: string): boolean {
+function (p: Par) closer_followed_by(idx: i32, open: string, close: string, want_a: string, want_b: string): bool {
   if (p.punct_at(idx) != open || p.tables.closers[idx] < 0) {
     return false;
   }
@@ -2031,7 +2022,7 @@ function scan_tables(toks: lexer.Token[]): ParseTables {
   return ParseTables { constnames: util.name_index(consts), closers: out, faulted: cell_new(false) };
 }
 
-function (p: Par) first_param_looks_typed(idx0: i32): boolean {
+function (p: Par) first_param_looks_typed(idx0: i32): bool {
   let idx = idx0;
   if (p.ident_at(idx).len() > 0 && p.punct_at(idx + 1) == "@") {
     idx += 2;
@@ -2049,7 +2040,7 @@ function (p: Par) first_param_looks_typed(idx0: i32): boolean {
   return p.ident_at(idx).len() > 0 && p.punct_at(idx + 1) == ":";
 }
 
-function (p: Par) arrow_lambda_at(): boolean {
+function (p: Par) arrow_lambda_at(): bool {
   let open = p.pos;
   if (p.punct_at(open + 1) == ")") {
     let after = p.punct_at(open + 2);
@@ -2061,7 +2052,7 @@ function (p: Par) arrow_lambda_at(): boolean {
   return p.closer_followed_by(open, "(", ")", "=>", ":");
 }
 
-function parse_arrow_lambda(p: Par, once: boolean): (ast.Expr, Par) {
+function parse_arrow_lambda(p: Par, once: bool): (ast.Expr, Par) {
   let lam_line = p.peek_line();
   let lam_col = p.peek_col();
   p = p.advance();
@@ -2382,7 +2373,7 @@ function written_type_arg_list(scanned: string[], count: i32): string[] {
   return out;
 }
 
-function type_shaped_bracket(p: Par): boolean {
+function type_shaped_bracket(p: Par): bool {
   let named = p.peek_ident().len() > 0 || p.peek_const_arg().len() > 0;
   if (!named && p.peek_punct() != "(") {
     return false;
@@ -2440,7 +2431,7 @@ function bracket_name_bit(p: Par, j: i32, depth: i32, bits: i32): i32 {
   return cleared;
 }
 
-function is_type_keyword_tok(p: Par, k: i32): boolean {
+function is_type_keyword_tok(p: Par, k: i32): bool {
   if (p.pos + k >= p.toks.len()) {
     return false;
   }
@@ -2451,14 +2442,14 @@ function is_type_keyword_tok(p: Par, k: i32): boolean {
 }
 
 // The keywords that spell a type. `typeKeywords` in the Go parser names the same set.
-function is_type_keyword(name: string): boolean {
+function is_type_keyword(name: string): bool {
   return name == "i32" || name == "i64" || name == "u8" || name == "u16" || name == "i16" || name == "u32" || name == "u64" || name == "usize"
     || name == "f32" || name == "f64" || typeinfo.lanes_width(name) > 0
-    || name == "string" || name == "boolean" || name == "void";
+    || name == "string" || name == "void";
 }
 
 // Whether a type can start with the keyword kw.
-function type_start_keyword(kw: string): boolean {
+function type_start_keyword(kw: string): bool {
   return kw == "dyn" || is_type_keyword(kw);
 }
 
@@ -2760,7 +2751,7 @@ function parse_postfix(p: Par, base: ast.Expr): (ast.Expr, Par) {
   return (base, p);
 }
 
-function parse_expr_from_text(p: Par, text: string, base_line: i32, base_col: i32): (ast.Expr, Par, boolean) {
+function parse_expr_from_text(p: Par, text: string, base_line: i32, base_col: i32): (ast.Expr, Par, bool) {
   let toks = lexer.rebase_tokens(lexer.tokenize(text), base_line, base_col);
   if let Some(le) = stream_lex_error(toks) {
     return (fault_expr(p.tables, lex_fault(le), le.line, le.col), p, true);
@@ -2794,23 +2785,23 @@ function close_group(p: Par, parts: ast.Expr[], e: ast.Expr): (ast.Expr, Par) {
   return parse_postfix(q, e);
 }
 
-pub function holds_sentinel(e: ast.Expr): boolean {
+pub function holds_sentinel(e: ast.Expr): bool {
   return astwalk.fold_expr_nodes(e, false, sentinel_scan_stmt, sentinel_scan_expr, astwalk.descend_all);
 }
 
 // Whether st holds a parse fault. A value block ends at its first one.
-function stmt_holds_sentinel(st: ast.Stmt): boolean {
+function stmt_holds_sentinel(st: ast.Stmt): bool {
   return astwalk.fold_stmt_nodes(st, false, sentinel_scan_stmt, sentinel_scan_expr, astwalk.descend_all);
 }
 
-function sentinel_scan_stmt(st: ast.Stmt, own hit: boolean): boolean {
+function sentinel_scan_stmt(st: ast.Stmt, own hit: bool): bool {
   if let ast.StmtUnknown(u) = st {
     return hit || u.fault.mark != MISSING_TAIL;
   }
   return hit;
 }
 
-function sentinel_scan_expr(e: ast.Expr, own hit: boolean): boolean {
+function sentinel_scan_expr(e: ast.Expr, own hit: bool): bool {
   if let ast.ExprUnknown(u) = e {
     return hit || u.fault.mark != BARE_RETURN;
   }
@@ -3002,7 +2993,7 @@ function parse_primary_nested(p: Par): (ast.Expr, Par) {
       if (p.verbatim) {
         let vlits: string[] = [];
         let vexprs: ast.Expr[] = [];
-        let vflags: boolean[] = [];
+        let vflags: bool[] = [];
         for vi in 0..f.parts.len() {
           let vpart = f.parts[vi];
           vflags = vflags.append(vpart.is_expr);
@@ -3124,7 +3115,7 @@ function parse_expr(p: Par): (ast.Expr, Par) {
   return parse_pipe(p);
 }
 
-pub struct IfChain { par: Par, stmt: ast.Stmt, rt: string, needs_default_return: boolean, value_local: string, scrut_bind: ast.Stmt[] }
+pub struct IfChain { par: Par, stmt: ast.Stmt, rt: string, needs_default_return: bool, value_local: string, scrut_bind: ast.Stmt[] }
 
 // arms_value_bodies stores the value of each arm in the local val. A value
 // match that lowers to a flag chain or that nests a tuple pattern needs one.
@@ -3164,7 +3155,7 @@ function zero_expr_for(rt: string): ast.Expr {
   if (rt == "string" || rt == "str") {
     return astbuild.e_string("");
   }
-  if (rt == "boolean") {
+  if (rt == "bool") {
     return astbuild.e_bool(false);
   }
   if (rt == "f32") {
@@ -3196,7 +3187,7 @@ function if_expr_rt(e: ast.Expr): string {
       return "string";
     },
     ast.ExprBool(_) => {
-      return "boolean";
+      return "bool";
     },
     ast.ExprNumber(n) => {
       return number_type_name(n);
@@ -3219,13 +3210,13 @@ function if_expr_rt(e: ast.Expr): string {
     },
     ast.ExprBinary(b) => {
       if (irt_is_cmp(b.op)) {
-        return "boolean";
+        return "bool";
       }
       return wider_rt(if_expr_rt(b.left), if_expr_rt(b.right));
     },
     ast.ExprUnary(u) => {
       if (u.op == "!") {
-        return "boolean";
+        return "bool";
       }
       if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
         return cast_result_name(u);
@@ -3251,7 +3242,7 @@ function wider_rt(a: string, b: string): string {
   return a;
 }
 
-function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, boolean, boolean, Par) {
+function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, bool, bool, Par) {
   let (lo_expr, lo_p) = parse_binary(p, pattern_min_prec());
   p = lo_p;
   let pk = p.peek_punct();
@@ -3265,7 +3256,7 @@ function parse_lit_or_range(p: Par): (ast.Expr, ast.Expr, boolean, boolean, Par)
 }
 
 // The alternatives of a literal pattern. ats has the `@` name of each one.
-struct LitAlts { lits: ast.Expr[], his: ast.Expr[], hrs: boolean[], incs: boolean[], ats: string[], par: Par }
+struct LitAlts { lits: ast.Expr[], his: ast.Expr[], hrs: bool[], incs: bool[], ats: string[], par: Par }
 
 function no_lit_alts(p: Par): LitAlts {
   return LitAlts { lits: [], his: [], hrs: [], incs: [], ats: [], par: p };
@@ -3274,8 +3265,8 @@ function no_lit_alts(p: Par): LitAlts {
 function parse_lit_alts(p: Par): LitAlts {
   let lits: ast.Expr[] = [];
   let his: ast.Expr[] = [];
-  let hrs: boolean[] = [];
-  let incs: boolean[] = [];
+  let hrs: bool[] = [];
+  let incs: bool[] = [];
   let ats: string[] = [];
   let more = true;
   while (more) {
@@ -3473,7 +3464,7 @@ pub function literal_scrut_local(line: i32, col: i32): string {
   return "__lm" + util.i32_to_string(line) + "_" + util.i32_to_string(col);
 }
 
-pub function is_literal_scrut_local(name: string): boolean {
+pub function is_literal_scrut_local(name: string): bool {
   return name.len() > 4 && name.starts_with("__lm");
 }
 
@@ -3489,7 +3480,7 @@ function with_written_scrut(st: ast.Stmt, written: ast.Expr): ast.Stmt {
 }
 
 // else_chained records that an if-let's else was written `else if`.
-function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: boolean): ast.Stmt {
+function with_sugar_origin(st: ast.Stmt, origin: string, else_chained: bool): ast.Stmt {
   match (st) {
     ast.StmtIf(i) => {
       return ast.StmtIf(ast.StmtIf { ...i, sugar: ast.MatchSugar { ...i.sugar, origin: origin, else_chained: else_chained } });
@@ -3590,7 +3581,7 @@ function parse_tuple_arm_pattern_nested(p: Par): (i32[], string[], ast.Expr[], a
 }
 
 // Whether the tuple pattern at p has a fault. The returned parser holds it.
-function bad_tuple_element(p: Par): (boolean, Par) {
+function bad_tuple_element(p: Par): (bool, Par) {
   let (_, _, _, _, after) = parse_tuple_arm_pattern(p);
   return (after.type_errs.len() > p.type_errs.len(), after);
 }
@@ -3682,7 +3673,7 @@ function build_tuple_match(scrut: ast.Expr, arms: ast.TupArm[], mkline: i32, mkc
 
 // The test of an arm of a match lowered to a chain of ifs: no earlier arm
 // set done. The first arm tests true, because done is false there.
-function done_flag_cond(done: string, first: boolean): ast.Expr {
+function done_flag_cond(done: string, first: bool): ast.Expr {
   if (first) {
     return astbuild.e_bool(true);
   }
@@ -3804,7 +3795,7 @@ pub function build_tuple_match_sized(scrut: ast.Expr, arms: ast.TupArm[], n_elem
   return astbuild.s_if_match(outer, ast.MatchSugar { ...astbuild.no_match_sugar(), scrut: scrut, tup: arms, line: mkline, col: mkcol });
 }
 
-pub struct StructArmPattern { binds: string[], fields: string[], kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], rest_written: boolean, ok: boolean }
+pub struct StructArmPattern { binds: string[], fields: string[], kinds: i32[], lits: ast.Expr[], pats: ast.Pattern[], rest_written: bool, ok: bool }
 
 function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
   let binds: string[] = [];
@@ -3888,7 +3879,7 @@ function parse_struct_arm_pattern(p: Par): (StructArmPattern, Par) {
   return (StructArmPattern { binds: binds, fields: fields, kinds: kinds, lits: lits, pats: pats, rest_written: rest_written, ok: ok }, p);
 }
 
-function nested_pattern_start(p: Par): boolean {
+function nested_pattern_start(p: Par): bool {
   let n = p.peek_ident();
   if (n.len() > 0 && n != "_") {
     let nx = p.peek_punct_at(1);
@@ -3988,12 +3979,12 @@ function wrap_struct_fields(path: ast.Stmt[], a: ast.StructArm, tmp: string): as
   return cur;
 }
 
-function is_compound_assign_op(op: string): boolean {
+function is_compound_assign_op(op: string): bool {
   return op == "+=" || op == "-=" || op == "*=" || op == "/=" || op == "%="
     || op == "&=" || op == "|=" || op == "^=" || op == "<<=" || op == ">>=";
 }
 
-function branch_stmt_start(p: Par): boolean {
+function branch_stmt_start(p: Par): bool {
   if (p.peek_punct() == "{") {
     return true;
   }
@@ -4016,18 +4007,18 @@ function branch_stmt_start(p: Par): boolean {
 // The statements end in a jump on every path: a return, a break, a continue or
 // a loop with no test. A call never counts, as only the scopes tell which
 // function a name calls.
-pub function branch_stmts_diverge(stmts: ast.Stmt[]): boolean {
+pub function branch_stmts_diverge(stmts: ast.Stmt[]): bool {
   return stmts_exit(stmts, true);
 }
 
-function stmts_exit(stmts: ast.Stmt[], loops: boolean): boolean {
+function stmts_exit(stmts: ast.Stmt[], loops: bool): bool {
   if (stmts.len() == 0) {
     return false;
   }
   return stmt_exits(stmts[stmts.len() - 1], loops);
 }
 
-function stmt_exits(st: ast.Stmt, loops: boolean): boolean {
+function stmt_exits(st: ast.Stmt, loops: bool): bool {
   match (st) {
     ast.StmtReturn(_) => {
       return true;
@@ -4080,7 +4071,7 @@ function exiting_if_tail(e: ast.Expr): Option[ast.Stmt] {
   return None;
 }
 
-pub function branch_exits_early(body: ast.Stmt[]): boolean {
+pub function branch_exits_early(body: ast.Stmt[]): bool {
   return body.len() >= 2 && stmt_exits(body[body.len() - 2], false);
 }
 
@@ -4115,7 +4106,7 @@ function branch_dead_tail(stmts: ast.Stmt[]): ast.Expr {
   }
 }
 
-function parse_block_items(p: Par): (ast.Stmt[], boolean, ast.Expr, boolean, Par) {
+function parse_block_items(p: Par): (ast.Stmt[], bool, ast.Expr, bool, Par) {
   let leading: ast.Stmt[] = [];
   let have_tail = false;
   let tail = astbuild.e_unknown("empty branch");
@@ -4133,7 +4124,7 @@ function parse_block_items(p: Par): (ast.Stmt[], boolean, ast.Expr, boolean, Par
 // The items of a value branch up to its close: the statements, and the
 // trailing expression if there is one. A let-else that runs to the close
 // gives the trailing expression.
-function parse_branch_items(p: Par): (ast.Stmt[], boolean, ast.Expr, Par) {
+function parse_branch_items(p: Par): (ast.Stmt[], bool, ast.Expr, Par) {
   let leading: ast.Stmt[] = [];
   let have_tail = false;
   let tail = astbuild.e_unknown("empty branch");
@@ -4221,7 +4212,7 @@ function past_brackets(p: Par, i: i32): i32 {
   return i + 1;
 }
 
-function item_is_stmt(p: Par): (boolean, Par) {
+function item_is_stmt(p: Par): (bool, Par) {
   if (!branch_stmt_start(p)) {
     return (false, p);
   }
@@ -4229,7 +4220,7 @@ function item_is_stmt(p: Par): (boolean, Par) {
   return (!tail, q);
 }
 
-function tail_item_at(p: Par, tail_value: boolean): (boolean, Par) {
+function tail_item_at(p: Par, tail_value: bool): (bool, Par) {
   if (!tail_value) {
     return (false, p);
   }
@@ -4239,7 +4230,7 @@ function tail_item_at(p: Par, tail_value: boolean): (boolean, Par) {
 
 // with_tail is `p` with the answers of `from`, a parse that starts at `p`, and
 // the answer of the item at `at`. The next parse of the same tokens reads them.
-function (p: Par) with_tail(from: Par, at: i32, value: boolean): Par {
+function (p: Par) with_tail(from: Par, at: i32, value: bool): Par {
   let known = util.index_of_i32(from.tail_at, at);
   if (known >= 0) {
     return Par { ...p, tail_at: from.tail_at, tail_is: from.tail_is.with(known, value) };
@@ -4247,7 +4238,7 @@ function (p: Par) with_tail(from: Par, at: i32, value: boolean): Par {
   return Par { ...p, tail_at: from.tail_at.append(at), tail_is: from.tail_is.append(value) };
 }
 
-function valueless_branch_tail(p: Par): (boolean, ast.Stmt, Par) {
+function valueless_branch_tail(p: Par): (bool, ast.Stmt, Par) {
   let kw = p.peek_keyword();
   let value = kw != "match" && kw != "if";
   if (!value) {
@@ -4274,12 +4265,12 @@ function valueless_branch_tail(p: Par): (boolean, ast.Stmt, Par) {
 
 // starts_next_item is true at a word that cannot continue an expression, so
 // the item before it is complete.
-function starts_next_item(p: Par): boolean {
+function starts_next_item(p: Par): bool {
   let word = p.peek_keyword();
   return word.len() > 0 && word != "as" || p.peek_ident().len() > 0;
 }
 
-function match_arms_braced(p: Par): (boolean, Par) {
+function match_arms_braced(p: Par): (bool, Par) {
   if (p.too_deep_by(BLOCK_NEST_UNITS)) {
     return (false, p);
   }
@@ -4321,7 +4312,7 @@ function bracket_step(t: string): i32 {
 }
 
 // A block, or an unsafe block, that ends in a value.
-function nested_block_tail(p: Par): (boolean, Par) {
+function nested_block_tail(p: Par): (bool, Par) {
   let open = p;
   if (p.peek_ident() == "unsafe") {
     open = p.advance();
@@ -4340,7 +4331,7 @@ function nested_block_tail(p: Par): (boolean, Par) {
 
 // The block that opens at `open` ends in a value. A let-else gives a value
 // only when the rest of its block does, and it records that at the close.
-function gives_value(p: Par, open: i32, have_tail: boolean): boolean {
+function gives_value(p: Par, open: i32, have_tail: bool): bool {
   if (!have_tail) {
     return false;
   }
@@ -4369,7 +4360,7 @@ function parse_branch_body(p: Par): (ast.Stmt[], string, Par) {
   return (body, rt, next);
 }
 
-function parse_branch_body_written(p: Par): (ast.Stmt[], string, boolean, Par) {
+function parse_branch_body_written(p: Par): (ast.Stmt[], string, bool, Par) {
   let open_line = p.peek_line();
   let open_col = p.peek_col();
   let (bi_leading, bi_have_tail, bi_tail, bi_ok, bi_p) = parse_block_items(p);
@@ -4386,7 +4377,7 @@ function parse_branch_body_written(p: Par): (ast.Stmt[], string, boolean, Par) {
 
 // The statements of a value branch, with its value as the last statement,
 // the value type, and whether the value is the dead tail of a jump.
-function finish_branch_body(leading: ast.Stmt[], have_tail: boolean, tail: ast.Expr, line: i32, col: i32): (ast.Stmt[], string, boolean) {
+function finish_branch_body(leading: ast.Stmt[], have_tail: bool, tail: ast.Expr, line: i32, col: i32): (ast.Stmt[], string, bool) {
   if (have_tail) {
     return (leading.append(astbuild.s_return(tail)), if_expr_rt(tail), false);
   }
@@ -4820,7 +4811,7 @@ function parse_match_expr_arms(p: Par, arms_open: i32, sr_expr: ast.Expr, mkline
   return IfChain { par: p, stmt: astbuild.s_match_sugared(sr_expr, arms, esugar, mkline, mkcol), rt: rt, needs_default_return: false, value_local: "", scrut_bind: [] };
 }
 
-function arms_have_tuple_subpattern(arms: ast.MatchArm[]): boolean {
+function arms_have_tuple_subpattern(arms: ast.MatchArm[]): bool {
   for i in 0..arms.len() {
     match (arms[i].pattern) {
       ast.PatVariant(pv) => {
@@ -4843,7 +4834,7 @@ function pipe_prepend(head: ast.Expr, tail: ast.Expr[]): ast.Expr[] {
   return out;
 }
 
-function pipe_is_hole(e: ast.Expr): boolean {
+function pipe_is_hole(e: ast.Expr): bool {
   match (named_marker_value(e)) {
     ast.ExprIdent(id) => {
       return id.name == "_";
@@ -5040,7 +5031,7 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     let local = "__il" + dl_itoa(line) + "_" + dl_itoa(col) + "_r";
     return LetElseTail { else_body: value_arm_body(else_body, local), rest: value_arm_body(rest, local), rt: wider_rt(rest_rt, else_rt), value_local: local, par: rp };
   }
-  let void_branches: Option[boolean] = match (kind) {
+  let void_branches: Option[bool] = match (kind) {
     LambdaTail => Some(false),
     VoidLambdaTail => Some(true),
     NoTail | ValueTail => None,
@@ -5085,11 +5076,11 @@ function parse_block(p: Par): (ast.Stmt[], Par) {
   return (r_body, p);
 }
 
-function parse_block_body(p: Par, tail_value: boolean): (ast.Stmt[], Par) {
+function parse_block_body(p: Par, tail_value: bool): (ast.Stmt[], Par) {
   return parse_block_body_mode(p, tail_value, false, false);
 }
 
-function parse_block_body_mode(p: Par, tail_value: boolean, discard_tail: boolean, void_branches: boolean): (ast.Stmt[], Par) {
+function parse_block_body_mode(p: Par, tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   if (p.too_deep_by(BLOCK_NEST_UNITS)) {
     return ([s_unknown_at(nest_fault(), p.peek_line(), p.peek_col())], p.bail());
   }
@@ -5097,7 +5088,7 @@ function parse_block_body_mode(p: Par, tail_value: boolean, discard_tail: boolea
   return (g0, gq.with_depth(p.depth));
 }
 
-function parse_lambda_body(p: Par, void_branches: boolean): (ast.Stmt[], Par) {
+function parse_lambda_body(p: Par, void_branches: bool): (ast.Stmt[], Par) {
   if (p.peek_punct() != "{") {
     return ([s_unknown(p, ast.fault_mark(REPORTED))], p.expect("{"));
   }
@@ -5170,7 +5161,7 @@ function parse_use_stmt(p: Par, body: ast.Stmt[]): (ast.Stmt[], Par) {
   return (body, p);
 }
 
-function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: boolean, void_branches: boolean): (ast.Stmt[], Par) {
+function parse_block_body_nested(p: Par, tail_value: bool, discard_tail: bool, void_branches: bool): (ast.Stmt[], Par) {
   let body: ast.Stmt[] = [];
   while (p.peek_punct() != "}" && !p.at_end()) {
     if (p.peek_keyword() == "use") {
@@ -5228,13 +5219,13 @@ function parse_block_body_nested(p: Par, tail_value: boolean, discard_tail: bool
 }
 
 // p past tok, and whether a missing tok there stops the parse.
-function (p: Par) expect_stops(tok: string): (Par, boolean) {
+function (p: Par) expect_stops(tok: string): (Par, bool) {
   let q = p.expect(tok);
   return (q, q.stuck_since(p.type_errs.len()));
 }
 
 // Whether the parse stopped at a fault that it recorded after the first errs.
-function (p: Par) stuck_since(errs: i32): boolean {
+function (p: Par) stuck_since(errs: i32): bool {
   return p.type_errs.len() > errs && p.reported_at(p.peek_line(), p.peek_col());
 }
 
@@ -5266,7 +5257,7 @@ function keep_faults(p: Par, stmts: ast.Stmt[]): Par {
 
 // Whether the body of a match arm, from open to p, ends the match at a fault.
 // A statement block recovers at each statement, so only its own close can.
-function arm_body_stopped(p: Par, errs: i32, open: Par, body: ast.Stmt[], value: boolean): boolean {
+function arm_body_stopped(p: Par, errs: i32, open: Par, body: ast.Stmt[], value: bool): bool {
   if (p.stuck_since(errs) || p.left_open(open)) {
     return true;
   }
@@ -5282,7 +5273,7 @@ function arm_body_stopped(p: Par, errs: i32, open: Par, body: ast.Stmt[], value:
 }
 
 // Whether a value block that opened at open ended at a fault, before its "}".
-function (p: Par) left_open(open: Par): boolean {
+function (p: Par) left_open(open: Par): bool {
   if (open.peek_punct() != "{") {
     return false;
   }
@@ -5304,7 +5295,7 @@ function past_closer(p: Par, open: i32): Par {
 
 // Whether the statement st, parsed from p to next, recorded a fault. A
 // statement that runs to the end of the input leaves a block open.
-function stmt_faulted(p: Par, st: ast.Stmt, next: Par): boolean {
+function stmt_faulted(p: Par, st: ast.Stmt, next: Par): bool {
   if (next.at_end()) {
     return true;
   }
@@ -5320,7 +5311,7 @@ function stmt_faulted(p: Par, st: ast.Stmt, next: Par): boolean {
 }
 
 // Whether a "{" at or after start is still open at next.
-function brace_open_since(start: i32, next: Par): boolean {
+function brace_open_since(start: i32, next: Par): bool {
   for i in start..next.pos {
     if (next.tables.closers[i] >= next.pos && next.punct_at(i) == "{") {
       return true;
@@ -5331,14 +5322,14 @@ function brace_open_since(start: i32, next: Par): boolean {
 
 // FaultScan looks for an expression fault at one position: the token where
 // the parse stopped.
-struct FaultScan { line: i32, col: i32, hit: boolean }
+struct FaultScan { line: i32, col: i32, hit: bool }
 
 function (p: Par) fault_scan(): FaultScan {
   return FaultScan { line: p.peek_line(), col: p.peek_col(), hit: false };
 }
 
 // Whether the parse of e stopped at p because of a fault in e.
-function (p: Par) stopped_in(e: ast.Expr): boolean {
+function (p: Par) stopped_in(e: ast.Expr): bool {
   if (!p.tables.faulted.get()) {
     return false;
   }
@@ -5346,7 +5337,7 @@ function (p: Par) stopped_in(e: ast.Expr): boolean {
 }
 
 // Whether st holds an expression fault at the token at p.
-function (p: Par) stopped_in_stmt(st: ast.Stmt): boolean {
+function (p: Par) stopped_in_stmt(st: ast.Stmt): bool {
   if (!p.tables.faulted.get()) {
     return false;
   }
@@ -5364,7 +5355,7 @@ function fault_expr(t: ParseTables, f: ast.Fault, line: i32, col: i32): ast.Expr
 
 // Whether a fault expression can stop a parse: it holds an error, or it
 // marks an error that is already reported.
-function stops_parse(f: ast.Fault): boolean {
+function stops_parse(f: ast.Fault): bool {
   return f.code.len() > 0 || f.mark == REPORTED;
 }
 
@@ -5382,7 +5373,7 @@ function scan_fault_at(e: ast.Expr, own scan: FaultScan): FaultScan {
 }
 
 // after_stmt_end is true when the token before p ends a statement.
-function (p: Par) after_stmt_end(): boolean {
+function (p: Par) after_stmt_end(): bool {
   if (p.pos == 0) {
     return false;
   }
@@ -5394,7 +5385,7 @@ function (p: Par) after_stmt_end(): boolean {
 // a fault: to the token after the next ";", or to the next "}". A braced block
 // in the bad statement is skipped as one unit. A block that opens before the
 // fault counts too. With may_have_ended, a ";" or "}" just before p ends it.
-function sync_to_stmt(p: Par, start: i32, may_have_ended: boolean): Par {
+function sync_to_stmt(p: Par, start: i32, may_have_ended: bool): Par {
   if (p.at_end()) {
     return p;
   }
@@ -5659,7 +5650,7 @@ function parse_record_variant_pattern(p: Par, name: string, at_binding: string):
   return (ast.PatVariant(ast.PatVariant { record_syntax: true, scalar_cells: [], scalar_binding: false, bare_name: false, type_name: name, binding: binding, extra_bindings: extra, nested: nested, at_binding: at_binding, field_names: sap.fields, lit_cond: lit_cond, has_lit_cond: has_lit_cond, tup_kinds: no_tup_kinds, tup_binds: no_tup_binds, tup_lits: no_tup_lits, tup_pats: no_tup_pats, rest_written: sap.rest_written }), sp);
 }
 
-function and_cond(acc: ast.Expr, has_acc: boolean, one: ast.Expr): ast.Expr {
+function and_cond(acc: ast.Expr, has_acc: bool, one: ast.Expr): ast.Expr {
   if (has_acc) {
     return astbuild.e_binary("&&", acc, one);
   }
@@ -5718,14 +5709,14 @@ function pv_name(pat: ast.Pattern): string {
   }
 }
 
-function pattern_is_wildcard(pat: ast.Pattern): boolean {
+function pattern_is_wildcard(pat: ast.Pattern): bool {
   if let ast.PatWildcard = pat {
     return true;
   }
   return false;
 }
 
-pub function pattern_needs_probe(pat: ast.Pattern): boolean {
+pub function pattern_needs_probe(pat: ast.Pattern): bool {
   if let ast.PatLiteral(_) = pat {
     return true;
   }
@@ -5735,7 +5726,7 @@ pub function pattern_needs_probe(pat: ast.Pattern): boolean {
   return false;
 }
 
-function arm_is_nested(arm: ast.MatchArm): boolean {
+function arm_is_nested(arm: ast.MatchArm): bool {
   match (arm.pattern) {
     ast.PatVariant(v) => {
       return v.nested.len() > 0 || v.tup_kinds.len() > 0;
@@ -5749,7 +5740,7 @@ function arm_is_nested(arm: ast.MatchArm): boolean {
   }
 }
 
-function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
+function arms_take_flag_chain(arms: ast.MatchArm[]): bool {
   let any_nested = false;
   let any_tuple = false;
   for i in 0..arms.len() {
@@ -5775,7 +5766,7 @@ function arms_take_flag_chain(arms: ast.MatchArm[]): boolean {
 }
 
 // The arm has no guard, and its payload pattern has only names.
-function arm_takes_each_payload(arm: ast.MatchArm): boolean {
+function arm_takes_each_payload(arm: ast.MatchArm): bool {
   if (arm.has_guard) {
     return false;
   }
@@ -5788,7 +5779,7 @@ function arm_takes_each_payload(arm: ast.MatchArm): boolean {
 // desugar_nested_arms sends a value that no arm of a group takes to the last
 // `_` arm. That is wrong when an arm between them can take the value: a later
 // arm of the same variant, or a `_` arm with a guard.
-function merged_arms_skip_an_arm(arms: ast.MatchArm[]): boolean {
+function merged_arms_skip_an_arm(arms: ast.MatchArm[]): bool {
   for i in 0..arms.len() {
     let vn = pv_name(arms[i].pattern);
     let starts = vn != "" && (i == 0 || pv_name(arms[i - 1].pattern) != vn);
@@ -5800,7 +5791,7 @@ function merged_arms_skip_an_arm(arms: ast.MatchArm[]): boolean {
 }
 
 // The group of vn that starts at lo can refuse a value that a later arm takes.
-function group_loses_a_value(arms: ast.MatchArm[], lo: i32, vn: string): boolean {
+function group_loses_a_value(arms: ast.MatchArm[], lo: i32, vn: string): bool {
   let nested = false;
   let covers = false;
   let in_group = true;
@@ -6127,7 +6118,7 @@ function desugar_nested_arms(arms: ast.MatchArm[], depth: i32, tag: string): ast
   return out;
 }
 
-function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): boolean {
+function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): bool {
   for i in lo..hi {
     match (arms[i].pattern) {
       ast.PatVariant(v) => {
@@ -6142,7 +6133,7 @@ function group_has_tuple(arms: ast.MatchArm[], lo: i32, hi: i32): boolean {
   return false;
 }
 
-function tuple_elems_irrefutable(kinds: i32[], pats: ast.Pattern[]): boolean {
+function tuple_elems_irrefutable(kinds: i32[], pats: ast.Pattern[]): bool {
   for i in 0..kinds.len() {
     if (kinds[i] == 2 || kinds[i] == 3) {
       return false;
@@ -6157,7 +6148,7 @@ function tuple_elems_irrefutable(kinds: i32[], pats: ast.Pattern[]): boolean {
   return true;
 }
 
-function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fall: ast.Stmt[], has_fall: boolean, depth: i32, tag: string): ast.MatchArm {
+function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fall: ast.Stmt[], has_fall: bool, depth: i32, tag: string): ast.MatchArm {
   let gp_line = arms[lo].line;
   let gp_col = arms[lo].col;
   let tmp = "__nest_" + util.i32_to_string(gp_line) + "_" + util.i32_to_string(gp_col) + "_" + util.i32_to_string(depth) + tag;
@@ -6237,7 +6228,7 @@ function build_merged_arm(vn: string, arms: ast.MatchArm[], lo: i32, hi: i32, fa
   return ast.MatchArm { pattern: merged_pat, body: body, line: gp_line, col: gp_col, guard: astbuild.e_bool(true), has_guard: false, alt_cont: false };
 }
 
-function stmts_have_parse_error(body: ast.Stmt[]): boolean {
+function stmts_have_parse_error(body: ast.Stmt[]): bool {
   let errors: string[] = [];
   for stmt in body {
     errors = astwalk.fold_stmt_spine(stmt, errors, collect_parse_error);
@@ -6507,7 +6498,7 @@ function parse_match_stmt(p: Par): (ast.Stmt, Par) {
   return (astbuild.s_match_sugared(sr_expr, arms, sugar, mkline, mkcol), p);
 }
 
-function arms_have_written_form(written: ast.MatchArm[]): boolean {
+function arms_have_written_form(written: ast.MatchArm[]): bool {
   for i in 0..written.len() {
     if (written[i].alt_cont) {
       return true;
@@ -6527,7 +6518,7 @@ function arms_have_written_form(written: ast.MatchArm[]): boolean {
   return false;
 }
 
-function mentions_name(e: ast.Expr, name: string, hit: boolean): boolean {
+function mentions_name(e: ast.Expr, name: string, hit: bool): bool {
   if (hit) {
     return true;
   }
@@ -6541,14 +6532,14 @@ function mentions_name(e: ast.Expr, name: string, hit: boolean): boolean {
   }
 }
 
-pub function stmt_mentions(st: ast.Stmt, name: string): boolean {
-  function visit(n: ast.Expr, own a: boolean): boolean {
+pub function stmt_mentions(st: ast.Stmt, name: string): bool {
+  function visit(n: ast.Expr, own a: bool): bool {
     return mentions_name(n, name, a);
   }
   return astwalk.fold_stmt(st, false, visit);
 }
 
-pub function stmts_mention(stmts: ast.Stmt[], name: string): boolean {
+pub function stmts_mention(stmts: ast.Stmt[], name: string): bool {
   for st in stmts {
     if (stmt_mentions(st, name)) {
       return true;
@@ -6742,7 +6733,7 @@ function pattern_head(p: Par): Par {
   return p;
 }
 
-function parse_let_pattern(p: Par, start: Par, qualified_record: boolean, vline: i32, vcol: i32): (ast.Stmt, Par) {
+function parse_let_pattern(p: Par, start: Par, qualified_record: bool, vline: i32, vcol: i32): (ast.Stmt, Par) {
   let lsp_errs = start.type_errs.len();
   let (lsp_pat, lsp_p) = parse_pattern(start);
   if (lsp_p.stuck_since(lsp_errs)) {
@@ -6922,9 +6913,9 @@ function parse_let_stmt(p: Par): (ast.Stmt, Par) {
   return parse_let_value(p, name, vline, vcol);
 }
 
-struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], rt: string, else_chained: boolean }
+struct PatternIfBranches { par: Par, yes: ast.Stmt[], no: ast.Stmt[], rt: string, else_chained: bool }
 
-function parse_pattern_if_branches(p: Par, value_form: boolean): PatternIfBranches {
+function parse_pattern_if_branches(p: Par, value_form: bool): PatternIfBranches {
   if (!value_form) {
     let (yes, next) = parse_branch_block(p);
     p = next;
@@ -6964,7 +6955,7 @@ function pattern_if_chain(stmt: ast.Stmt, p: Par, rt: string, value_local: strin
 }
 
 // parse_pattern_if shares pattern and branch rules between the two if-let forms.
-struct TupleAlternatives { pats: ast.TupArm[], ok: boolean, par: Par }
+struct TupleAlternatives { pats: ast.TupArm[], ok: bool, par: Par }
 
 // `name @ (…) | (…)`: the tuple patterns of an `if let` or a let-else.
 function parse_tuple_alternatives(p: Par): TupleAlternatives {
@@ -7002,7 +6993,7 @@ function tuple_alternative_arms(alts: TupleAlternatives, yes: ast.Stmt[], no: as
   return arms.append(ast.TupArm { is_wild: true, elem_kinds: wk, binds: wb, lits: wl, elem_pats: wp, at_binding: "", guard: astbuild.e_bool(true), has_guard: false, body: no, line: line, col: col, alt_cont: false });
 }
 
-function record_let_else_ahead(start: Par): boolean {
+function record_let_else_ahead(start: Par): bool {
   let (_, p) = parse_pattern(start);
   while (p.peek_punct() == "|") {
     let (_, next) = parse_pattern(p.advance());
@@ -7015,7 +7006,7 @@ function record_let_else_ahead(start: Par): boolean {
   return after.peek_keyword() == "else";
 }
 
-function let_else_ahead(start: Par): boolean {
+function let_else_ahead(start: Par): bool {
   let alts = parse_tuple_alternatives(start);
   if (!alts.ok || alts.par.peek_punct() != "=") {
     return false;
@@ -7043,7 +7034,7 @@ function parse_let_tuple_else(start: Par, vline: i32, vcol: i32): (ast.Stmt, Par
   return let_else_stmt(with_sugar_origin(build_tuple_match(scrut, arms, vline, vcol), "let_else", false), tail, vline, vcol);
 }
 
-function parse_pattern_if(p: Par, value_form: boolean): IfChain {
+function parse_pattern_if(p: Par, value_form: bool): IfChain {
   let rt = "i32";
   let value_local = "__il" + dl_itoa(p.peek_line()) + "_" + dl_itoa(p.peek_col()) + "_r";
   p = p.advance();
@@ -7562,12 +7553,12 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   return out;
 }
 
-function is_scalar_ret_name(n: string): boolean {
+function is_scalar_ret_name(n: string): bool {
   return n == "i32" || n == "i64" || n == "u8" || n == "u16" || n == "i16" || n == "u32" || n == "u64"
-    || n == "f32" || n == "f64" || n == "boolean";
+    || n == "f32" || n == "f64" || n == "bool";
 }
 
-pub function is_struct_ret_name(n: string): boolean {
+pub function is_struct_ret_name(n: string): bool {
   if (n.len() == 0) {
     return false;
   }
@@ -7578,14 +7569,14 @@ pub function is_struct_ret_name(n: string): boolean {
     }
   }
   if (n == "i32" || n == "i64" || n == "u8" || n == "u16" || n == "i16" || n == "u32" || n == "u64"
-    || n == "f32" || n == "f64" || n == "string" || n == "boolean" || n == "void"
+    || n == "f32" || n == "f64" || n == "string" || n == "bool" || n == "void"
     || n == "fn" || n == "unknown" || n == "any") {
     return false;
   }
   return true;
 }
 
-function is_nominal_ret_name(n: string): boolean {
+function is_nominal_ret_name(n: string): bool {
   if (n.len() == 0) {
     return false;
   }
@@ -7606,14 +7597,14 @@ function is_nominal_ret_name(n: string): boolean {
     return false;
   }
   if (base == "i32" || base == "i64" || base == "u8" || base == "u16" || base == "i16" || base == "u32" || base == "u64"
-    || base == "f32" || base == "f64" || base == "string" || base == "boolean" || base == "void"
+    || base == "f32" || base == "f64" || base == "string" || base == "bool" || base == "void"
     || base == "fn" || base == "unknown" || base == "any") {
     return false;
   }
   return true;
 }
 
-function ret_spelling_is_array(name: string): boolean {
+function ret_spelling_is_array(name: string): bool {
   return type_ends_arr(name) || typeref.spelling_is_view(name);
 }
 
@@ -7639,7 +7630,7 @@ function fn_ret_admitted(rr_name: string): string {
   return "";
 }
 
-function at_unit_type(p: Par): boolean {
+function at_unit_type(p: Par): bool {
   return p.peek_punct() == "(" && p.peek_punct_at(1) == ")" && p.peek_punct_at(2) != "=>";
 }
 
@@ -7679,7 +7670,7 @@ function parse_dyn_trait(p: Par): (string, string, Par) {
   if (base.len() == 0 || p.too_deep()) {
     return parse_type_name(p);
   }
-  let (name, fn_ret, end) = parse_trait_args(p.with_depth(p.depth + 1), type_word(p, base), true);
+  let (name, fn_ret, end) = parse_trait_args(p.with_depth(p.depth + 1), base, true);
   return (name, fn_ret, end.with_depth(p.depth));
 }
 
@@ -7696,7 +7687,7 @@ function parse_type_handle(p: Par, base: string): (string, string, Par) {
   return (base + " " + hinner_name, "", hinner_p);
 }
 
-function starts_misused_handle_type(p: Par): boolean {
+function starts_misused_handle_type(p: Par): bool {
   if (is_type_keyword_tok(p, 0) || p.peek_keyword() == "dyn" || p.peek_punct() == "(") {
     return true;
   }
@@ -7714,14 +7705,14 @@ function parse_type_name_reserving_arrow(p: Par): (string, string, Par) {
   return parse_type_paren_arrow(p, false);
 }
 
-function misused_handle_word(p: Par, word: string): boolean {
+function misused_handle_word(p: Par, word: string): bool {
   if (word != "own" && word != "borrow" || p.peek_ident_at(1).len() > 0) {
     return false;
   }
   return word == "borrow" || !own_prefix_position(p);
 }
 
-function own_prefix_position(p: Par): boolean {
+function own_prefix_position(p: Par): bool {
   let next = p.punct_at(p.pos + 1);
   let prev = p.punct_at(p.pos - 1);
   if (next == "," || next == ")") {
@@ -7756,7 +7747,7 @@ function enclosing_opener(p: Par, from: i32): i32 {
 }
 
 // Whether a type name may follow the word w with no separator.
-function type_prefix_word(w: string): boolean {
+function type_prefix_word(w: string): bool {
   return w == "dyn" || w == "own" || w == "borrow" || w == "once";
 }
 
@@ -7773,7 +7764,7 @@ function grouped_prefix_space(punct: string): string {
   return if (punct == "(" || punct == "[") { " " } else { "" };
 }
 
-function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Par) {
+function parse_type_paren_arrow(p: Par, top_arrow: bool): (string, string, Par) {
   if (at_unit_type(p) || !top_arrow && p.peek_punct() == "(" && p.peek_punct_at(1) == ")") {
     let up = p.advance().advance();
     return consume_array_suffix(up, "void");
@@ -7938,7 +7929,6 @@ function parse_type_paren_arrow(p: Par, top_arrow: boolean): (string, string, Pa
       p = p.refused_type(float_type_message());
       tseg = "f64";
     }
-    tseg = type_word(p, tseg);
     if (tprev_word && !tprev_prefix) {
       p = p.expect(type_closer(p));
       break;
@@ -8027,7 +8017,7 @@ function unwrap_grouping_parens(s: string): string {
   return t;
 }
 
-struct TypeGroup { close: i32, comma: boolean, arrow: boolean }
+struct TypeGroup { close: i32, comma: bool, arrow: bool }
 
 // Parentheses alone determine the closing character. Both parentheses and
 // brackets hide commas and arrows inside nested types.
@@ -8062,7 +8052,7 @@ function type_group(s: string, start: i32): Option[TypeGroup] {
   return None;
 }
 
-function rest_starts_with_arrow(s: string, from: i32): boolean {
+function rest_starts_with_arrow(s: string, from: i32): bool {
   let i = from;
   while (i < s.len() && s[i] == b' ') {
     i += 1;
@@ -8070,7 +8060,7 @@ function rest_starts_with_arrow(s: string, from: i32): boolean {
   return i + 1 < s.len() && s[i] == b'=' && s[i + 1] == b'>';
 }
 
-function rest_starts_with_array_suffix(s: string, from: i32): boolean {
+function rest_starts_with_array_suffix(s: string, from: i32): bool {
   return from + 1 < s.len() && s[from] == b'[' && s[from + 1] == b']';
 }
 
@@ -8107,7 +8097,7 @@ function parse_type_punct_led(p: Par): (string, string, Par) {
 // Whether the "=>" or "=" at p cannot continue the type arguments: a "=>"
 // follows the ")" of a function type's parameters, and a "=" binds an
 // associated type of a dyn trait.
-function misplaced_type_arrow(p: Par, elem_empty: boolean, assoc_ok: boolean): boolean {
+function misplaced_type_arrow(p: Par, elem_empty: bool, assoc_ok: bool): bool {
   if (elem_empty) {
     return true;
   }
@@ -8121,7 +8111,7 @@ function parse_type_ident_led(p: Par, base: string): (string, string, Par) {
   return parse_trait_args(p, base, false);
 }
 
-function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, string, Par) {
+function parse_trait_args(p: Par, base: string, dyn_head: bool): (string, string, Par) {
   let (name, suffix, q) = parse_name_args(p, base, dyn_head);
   if (!suffix) {
     return (name, "", q);
@@ -8131,7 +8121,7 @@ function parse_trait_args(p: Par, base: string, dyn_head: boolean): (string, str
 
 // A name with its qualifier and type arguments. The flag tells whether an
 // array suffix can follow.
-function parse_name_args(p: Par, base: string, dyn_head: boolean): (string, boolean, Par) {
+function parse_name_args(p: Par, base: string, dyn_head: bool): (string, bool, Par) {
   let qualifies = p.peek_ident().len() > 0;
   p = p.advance();
   while (qualifies && (p.peek_punct() == "." || p.peek_punct() == "::")) {
@@ -8308,7 +8298,6 @@ function parse_name_args(p: Par, base: string, dyn_head: boolean): (string, bool
       p = p.refused_type(float_type_message());
       seg = "f64";
     }
-    seg = type_word(p, seg);
     if (prev_ident && !type_prefix_word(last_word)) {
       p = p.expect(type_closer(p));
       break;
@@ -8429,10 +8418,10 @@ function parse_type_name_nested(p: Par): (string, string, Par) {
   if (at_float_type(p, base)) {
     return parse_type_ident_led(p.refused_type(float_type_message()), "f64");
   }
-  return parse_type_ident_led(p, type_word(p, base));
+  return parse_type_ident_led(p, base);
 }
 
-function at_pattern_head(p: Par): boolean {
+function at_pattern_head(p: Par): bool {
   let i = pattern_head_index(p);
   return p.punct_at(i) == "(" || record_pattern_brace_at(p, i) >= 0;
 }
@@ -8458,7 +8447,7 @@ function record_pattern_brace_at(p: Par, idx: i32): i32 {
   return -1;
 }
 
-function qualified_record_pattern_ahead(p: Par): boolean {
+function qualified_record_pattern_ahead(p: Par): bool {
   let i = pattern_head_index(p);
   return record_pattern_brace_at(p, i) > i + 1;
 }
@@ -8574,7 +8563,7 @@ function refused_variant_param(p: Par): (ast.ParamDecl, Par) {
 
 // A trait item and an arrow lambda take no default values, so with defaults
 // false a "=" ends the parameter.
-function parse_param(p: Par, nth: i32, defaults: boolean): (ast.ParamDecl, Par) {
+function parse_param(p: Par, nth: i32, defaults: bool): (ast.ParamDecl, Par) {
   if (p.peek_ident().len() > 0 && (p.peek_punct_at(1) == "(" || p.peek_punct_at(1) == ".")) {
     return refused_variant_param(p);
   }
@@ -8737,7 +8726,7 @@ function tparam_sep(p: Par): Par {
 
 pub const CONST_BOUND: string = "const";
 
-pub function is_const_bound(bound: string): boolean {
+pub function is_const_bound(bound: string): bool {
   return bound == CONST_BOUND;
 }
 
@@ -8767,7 +8756,7 @@ function refuse_const_tparams(p: Par, at: Par, tpl: TpList): Par {
   return p;
 }
 
-function receiver_clause(p: Par): boolean {
+function receiver_clause(p: Par): bool {
   if (p.peek_punct() != "(") {
     return false;
   }
@@ -8872,7 +8861,7 @@ function level_end(p: Par, from: i32, closers: string): i32 {
   return p.toks.len();
 }
 
-function recv_has_bound(p: Par, stop: i32): boolean {
+function recv_has_bound(p: Par, stop: i32): bool {
   for i in p.pos..stop {
     if (recv_slot_bound(p, i)) {
       return true;
@@ -8881,7 +8870,7 @@ function recv_has_bound(p: Par, stop: i32): boolean {
   return false;
 }
 
-function recv_slot_bound(p: Par, i: i32): boolean {
+function recv_slot_bound(p: Par, i: i32): bool {
   return p.ident_at(i).len() > 0 && p.punct_at(i + 1) == ":" && opens_recv_slot(p.punct_at(i - 1));
 }
 
@@ -8953,7 +8942,7 @@ function type_word_at(spelling: string, name: string): i32 {
   return -1;
 }
 
-function type_word_byte(c: u8): boolean {
+function type_word_byte(c: u8): bool {
   return c == b'_' || c >= b'0' && c <= b'9' || c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z';
 }
 
@@ -8973,7 +8962,7 @@ pub function spaced_bounds(bounds: string): string {
   return out;
 }
 
-function opens_recv_slot(punct: string): boolean {
+function opens_recv_slot(punct: string): bool {
   return punct == "[" || punct == "(" || punct == ",";
 }
 
@@ -9605,7 +9594,7 @@ function parse_const_decl(p: Par): (ast.FuncDecl, Par) {
   return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: ty, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
 }
 
-function parse_assoc_const_decl(p: Par, require_value: boolean): (ast.FuncDecl, Par) {
+function parse_assoc_const_decl(p: Par, require_value: bool): (ast.FuncDecl, Par) {
   let cline = p.peek_line();
   let ccol = p.peek_col();
   p = p.advance();
@@ -9635,7 +9624,7 @@ function parse_assoc_const_decl(p: Par, require_value: boolean): (ast.FuncDecl, 
   return (ast.FuncDecl { bound_modules: [], stdlib: "", no_inline: false, always_inline: false, name: name, receiver_name: "", receiver_type: "", receiver_own: false, type_params: notp, params: noparams, ret_own: false, ret_type: tr_name, body: body, line: cline, col: ccol, import_iface: "", import_wit: "", import_form: ast.plain_import(), all_type_params: [], bound_traits: [], fip: false, fbip: false, fip_allowance: 0, async: false, is_const: true, is_pub: false, ret_fn_ret: "", ret_fn_param_types: [], is_package: false, module: "", impl_trait: "", dyn_traits: [], streams: [], is_unsafe: false, receiver_line: 0, receiver_col: 0, instance: false }, p);
 }
 
-function struct_declared(structs: ast.StructDecl[], name: string): boolean {
+function struct_declared(structs: ast.StructDecl[], name: string): bool {
   for i in 0..structs.len() {
     if (structs[i].name == name) {
       return true;
@@ -9644,7 +9633,7 @@ function struct_declared(structs: ast.StructDecl[], name: string): boolean {
   return false;
 }
 
-function name_declared(structs: ast.StructDecl[], name: string): boolean {
+function name_declared(structs: ast.StructDecl[], name: string): bool {
   if (struct_declared(structs, name)) {
     return true;
   }
@@ -9737,7 +9726,7 @@ pub function builtin_function_names(): string[] {
   ];
 }
 
-pub function is_builtin_function(name: string): boolean {
+pub function is_builtin_function(name: string): bool {
   return util.index_of_str(builtin_function_names(), name) >= 0;
 }
 
@@ -9783,8 +9772,8 @@ pub function inject_builtin_enums(structs: ast.StructDecl[]): ast.StructDecl[] {
   structs = add_builtin_variant(structs, "StreamCancelled", none, "StreamFault");
   if (!name_declared(structs, "FileStat")) {
     let fsf: ast.StructFieldDecl[] = [];
-    fsf = fsf.append(bare_field("is_file", "boolean"));
-    fsf = fsf.append(bare_field("is_dir", "boolean"));
+    fsf = fsf.append(bare_field("is_file", "bool"));
+    fsf = fsf.append(bare_field("is_dir", "bool"));
     fsf = fsf.append(bare_field("size", "i64"));
     fsf = fsf.append(bare_field("mode", "u32"));
     fsf = fsf.append(bare_field("nlink", "u32"));
@@ -9967,7 +9956,7 @@ function inst_id(n: string, t: string): string {
   return n + " " + t;
 }
 
-pub function (a: Insts) ihas(n: string, t: string): boolean {
+pub function (a: Insts) ihas(n: string, t: string): bool {
   return a.index.has(inst_id(n, t));
 }
 
@@ -10008,7 +9997,7 @@ pub struct MFns {
   impls: ImplInfo[],
   // The impls that give an associated type.
   projecting: ImplInfo[],
-  keep_vars: boolean,
+  keep_vars: bool,
   on_call: string[],
   renamed: string[],
   lane_bounds: string[],
@@ -10206,7 +10195,7 @@ pub function elem_spelling(arr: string): string {
   return el;
 }
 
-pub function type_ends_arr(s: string): boolean {
+pub function type_ends_arr(s: string): bool {
   if (s.len() < 2) {
     return false;
   }
@@ -10251,12 +10240,12 @@ pub function module_qualifier(mod: Module, want: string): string {
   return "";
 }
 
-pub function library_path_is(path: string, want: string): boolean {
+pub function library_path_is(path: string, want: string): bool {
   let p = util.without_fern_ext(path);
   return p == want || p.len() > want.len() + 1 && p.ends_with(want) && p[p.len() - want.len() - 1] == b'/';
 }
 
-pub function is_serve_config_type(t: string, qual: string): boolean {
+pub function is_serve_config_type(t: string, qual: string): bool {
   let s = typeref.strip_type_spaces(t);
   return s == "serve__Config" || qual.len() > 0 && s == qual + ".Config";
 }
@@ -10293,7 +10282,7 @@ function try_payload_spelling(t: string): string {
 // type's count and element. A module that declares its own `Vec` keeps it.
 struct VecImpl { funcs: ast.FuncDecl[], info: ImplInfo }
 
-function generic_vec_impl(impl_type: string, tparams: string[]): boolean {
+function generic_vec_impl(impl_type: string, tparams: string[]): bool {
   let ref = typeref.parse_type_ref(impl_type);
   if (ref.base != "Vec" || ref.args.len() != 2 || ref.array_depth > 0) {
     return false;
@@ -10301,7 +10290,7 @@ function generic_vec_impl(impl_type: string, tparams: string[]): boolean {
   return tp_index(ref.args[0].base, tparams) >= 0 || tp_index(ref.args[1].base, tparams) >= 0;
 }
 
-pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: TraitDecl[]): boolean {
+pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: TraitDecl[]): bool {
   for sd in structs {
     if (sd.name == "Vec") {
       return true;
@@ -10320,7 +10309,7 @@ pub function declares_vec(structs: ast.StructDecl[], enums: EnumDecl[], traits: 
   return false;
 }
 
-function vec_impl_parts(v: VecImpl, own_vec: boolean): VecImpl[] {
+function vec_impl_parts(v: VecImpl, own_vec: bool): VecImpl[] {
   if (own_vec) {
     return [v];
   }
@@ -10359,7 +10348,7 @@ function vec_binding(args: typeref.TypeRef[], tparams: string[], parts: string[]
   return names;
 }
 
-function names_param(a: typeref.TypeRef, tparams: string[]): boolean {
+function names_param(a: typeref.TypeRef, tparams: string[]): bool {
   return a.args.len() == 0 && a.array_depth == 0 && tp_index(a.base, tparams) >= 0;
 }
 
@@ -10686,7 +10675,7 @@ pub function sanitize_plain_key(s: string): string {
   return out + slice_unchecked(s, run, s.len());
 }
 
-function spelling_mentions_tparam(name: string, tparams: string[]): boolean {
+function spelling_mentions_tparam(name: string, tparams: string[]): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -10704,12 +10693,12 @@ pub function bind_unify(pattern: string, concrete: string, tparams: string[], bi
 
 // open_enum_settles is true when have is a generic enum without arguments
 // (`Op`) and concrete is an instance of it (`Op[i32]`).
-function open_enum_settles(have: string, concrete: string, enums: EnumDecl[]): boolean {
+function open_enum_settles(have: string, concrete: string, enums: EnumDecl[]): bool {
   return generic_enum_name(have, enums) && strip_struct_base(concrete) == have && concrete != have;
 }
 
 // generic_enum_name is true when name is a generic enum, a built-in one too.
-function generic_enum_name(name: string, enums: EnumDecl[]): boolean {
+function generic_enum_name(name: string, enums: EnumDecl[]): bool {
   return genum_index(enums, name) >= 0 || reserved_enum_tparams(name).len() > 0;
 }
 
@@ -10746,7 +10735,7 @@ function settled_parts(have: string[], other: string[], enums: EnumDecl[]): stri
 }
 
 // has_open_part is true when t names a generic enum without its arguments.
-pub function has_open_part(t: string, enums: EnumDecl[]): boolean {
+pub function has_open_part(t: string, enums: EnumDecl[]): bool {
   if (generic_enum_name(t, enums)) {
     return true;
   }
@@ -10932,7 +10921,7 @@ pub function binds_to_key(tparams: string[], binds: MEnv): string {
   return key;
 }
 
-pub function tv_word_char(c: i32): boolean {
+pub function tv_word_char(c: i32): bool {
   return c >= 65 && c <= 90 || c >= 97 && c <= 122 || c >= 48 && c <= 57 || c == 95;
 }
 
@@ -11016,7 +11005,7 @@ function fn_value_spelling(e: ast.Expr, env: MEnv, funcs: MFns): string {
       }
       for fd in funcs.decls {
         if (fd.name == id.name && fd.receiver_type.len() == 0 && fd.ret_type == "fn" && fd.ret_fn_ret.len() > 0
-          && !spelling_mentions_tparam(fd.ret_fn_ret, fd.type_params) && !util.any_str(fd.ret_fn_param_types, (t: string): boolean => spelling_mentions_tparam(t, fd.type_params))) {
+          && !spelling_mentions_tparam(fd.ret_fn_ret, fd.type_params) && !util.any_str(fd.ret_fn_param_types, (t: string): bool => spelling_mentions_tparam(t, fd.type_params))) {
           return "(" + fd.ret_fn_param_types.join(",") + ") => " + fd.ret_fn_ret;
         }
       }
@@ -11168,21 +11157,21 @@ function fn_value_ret_binds(p: ast.ParamDecl, arg: ast.Expr, env: MEnv, funcs: M
 // int_literal_arg is true for an argument that binds a type parameter after
 // the typed arguments do: an integer literal, or a literal of a generic
 // struct with no written type argument whose fields are each such a value.
-function int_literal_arg(e: ast.Expr, funcs: MFns): boolean {
+function int_literal_arg(e: ast.Expr, funcs: MFns): bool {
   if let ast.ExprStructLit(sl) = e {
     let si = gstruct_index(funcs.structs, sl.type_name);
-    return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): boolean => int_literal_arg(v, funcs));
+    return si >= 0 && funcs.structs[si].type_params.len() > 0 && sl.written.len() == 0 && !sl.has_base && sl.field_values.len() > 0 && sl.field_values.all((v: ast.Expr): bool => int_literal_arg(v, funcs));
   }
   return ast.int_literal_tree(e);
 }
 
 // param_mentions is false when the type of p names none of vars. Then an
 // argument for p binds none of them.
-function param_mentions(p: ast.ParamDecl, vars: string[]): boolean {
-  return spelling_mentions_tparam(p.type_name, vars) || spelling_mentions_tparam(p.fn_ret, vars) || p.fn_param_types.any((t: string): boolean => spelling_mentions_tparam(t, vars));
+function param_mentions(p: ast.ParamDecl, vars: string[]): bool {
+  return spelling_mentions_tparam(p.type_name, vars) || spelling_mentions_tparam(p.fn_ret, vars) || p.fn_param_types.any((t: string): bool => spelling_mentions_tparam(t, vars));
 }
 
-function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: boolean): MEnv {
+function arg_binds(fd: ast.FuncDecl, args: ast.Expr[], env: MEnv, funcs: MFns, vars: string[], seed: MEnv, literals: bool): MEnv {
   let binds = seed;
   for i in 0..fd.params.len() {
     if (i < args.len() && param_mentions(fd.params[i], vars) && int_literal_arg(args[i], funcs) == literals) {
@@ -11385,7 +11374,7 @@ function assoc_ret_of(funcs: MFns, tyname: string, method: string): string {
   return "";
 }
 
-pub function number_literal_tree(e: ast.Expr): boolean {
+pub function number_literal_tree(e: ast.Expr): bool {
   return ast.int_literal_tree(e) || ast.float_literal_tree(e);
 }
 
@@ -11490,7 +11479,7 @@ function generic_base(t: string, funcs: MFns): string {
 }
 
 function stamped_type(tag: string): string {
-  if (util.has_str(["i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "string", "boolean"], tag)) {
+  if (util.has_str(["i32", "i64", "u8", "u16", "i16", "u32", "u64", "usize", "f32", "f64", "string", "bool"], tag)) {
     return tag;
   }
   let elem = array_method_element(tag);
@@ -11640,7 +11629,7 @@ function open_none_type(e: ast.Expr, funcs: MFns): string {
 }
 
 // A generic function's written result names its own type parameters, which are not this call's types.
-function uninferred_generic_ret(funcs: MFns, name: string): boolean {
+function uninferred_generic_ret(funcs: MFns, name: string): bool {
   let at = bg_find(funcs, name);
   if (at < 0) {
     at = funcs.free_at(name);
@@ -11653,7 +11642,7 @@ function uninferred_generic_ret(funcs: MFns, name: string): boolean {
 }
 
 // A type parameter of fd that is not cloned per instance: the typed lowering binds it at each call.
-function erased_type_param(fd: ast.FuncDecl, v: string): boolean {
+function erased_type_param(fd: ast.FuncDecl, v: string): bool {
   return util.has_str(fd.all_type_params, v) && !util.has_str(fd.type_params, v);
 }
 
@@ -11691,7 +11680,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
       return "string";
     },
     ast.ExprBool(_) => {
-      return "boolean";
+      return "bool";
     },
     ast.ExprArray(a) => {
       if (a.elements.len() == 0) {
@@ -11711,7 +11700,7 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
         for el in a.elements {
           if (!number_literal_tree(el)) {
             let st = mono_infer(el, env, funcs);
-            if (is_scalar_ret_name(st) && st != "boolean") {
+            if (is_scalar_ret_name(st) && st != "bool") {
               return st + "[]";
             }
           }
@@ -11763,13 +11752,13 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
     },
     ast.ExprBinary(b) => {
       if (b.op == "==" || b.op == "!=" || b.op == "<" || b.op == "<=" || b.op == ">" || b.op == ">=" || b.op == "&&" || b.op == "||") {
-        return "boolean";
+        return "bool";
       }
       return mono_infer(b.left, env, funcs);
     },
     ast.ExprUnary(u) => {
       if (u.op == "!") {
-        return "boolean";
+        return "bool";
       }
       if (u.op == ast.CAST || u.op == ast.CHECKED_CAST) {
         return cast_result_name(u);
@@ -11963,11 +11952,11 @@ pub function mono_infer(e: ast.Expr, env: MEnv, funcs: MFns): string {
   }
 }
 
-function hides_var(t: string, funcs: MFns): boolean {
+function hides_var(t: string, funcs: MFns): bool {
   return !funcs.keep_vars && mono_ty_mentions_var(t);
 }
 
-function hides_bare_var(t: string, funcs: MFns): boolean {
+function hides_bare_var(t: string, funcs: MFns): bool {
   return !funcs.keep_vars && looks_type_var(t);
 }
 
@@ -11987,7 +11976,7 @@ function inserted_map(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, fun
   return "Map[" + kt + ", " + vt + "]";
 }
 
-function map_literal_chain(e: ast.Expr): boolean {
+function map_literal_chain(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
       return id.name == "map_new" || id.name == "__map_new_i32";
@@ -12040,7 +12029,7 @@ function mapm_ret_of(cfa: ast.ExprFieldAccess, args: ast.Expr[], env: MEnv, func
   return subst_ty(funcs.decls[gi].ret_type, funcs.decls[gi].type_params, util.split_char(key, b';'));
 }
 
-pub function mono_ty_mentions_var(t: string): boolean {
+pub function mono_ty_mentions_var(t: string): bool {
   let none: string[] = [];
   return type_str_vars(t, none).len() > 0;
 }
@@ -12245,7 +12234,7 @@ pub function inst_struct(ot: string, funcs: MFns): InstStruct {
   return InstStruct { at: si, cts: cts };
 }
 
-function first_struct_named(funcs: MFns, name: string, generic: boolean): i32 {
+function first_struct_named(funcs: MFns, name: string, generic: bool): i32 {
   let i = funcs.snames.chain(name);
   while (i >= 0) {
     let sd = funcs.structs[i];
@@ -12642,7 +12631,7 @@ pub function split_plus_bounds(bound: string): string[] {
   return out;
 }
 
-struct BoundUse { env: MEnv, funcs: MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: boolean }
+struct BoundUse { env: MEnv, funcs: MFns, ord: string[], eq: string[], routed: string[], bases: string[], traits: string[][], by_trait: bool }
 
 pub function bound_use(fd: ast.FuncDecl, cts: string[], reqs: TraitReq[], funcs: MFns): BoundUse {
   let ord: string[] = [];
@@ -12687,7 +12676,7 @@ function bound_routes(fd: ast.FuncDecl, cts: string[], funcs: MFns): (string[], 
   return (routed, bases, traits);
 }
 
-function bound_method(ty: string, m: string, receiver: boolean, ctx: BoundUse): string {
+function bound_method(ty: string, m: string, receiver: bool, ctx: BoundUse): string {
   let k = util.index_of_str(ctx.routed, ty);
   if (k < 0) {
     return m;
@@ -12711,7 +12700,7 @@ function bound_field(fa: ast.ExprFieldAccess, ctx: BoundUse): string {
   return bound_method(mono_infer(fa.obj, ctx.env, ctx.funcs), fa.field, true, ctx);
 }
 
-function bound_supplies(reqs: TraitReq[], bound: string, method: string): boolean {
+function bound_supplies(reqs: TraitReq[], bound: string, method: string): bool {
   for entry in split_plus_bounds(bound) {
     for ri in trait_closure(reqs, derive_simple_name(util.base_type_name(entry)), "") {
       if (util.has_str(reqs[ri].methods, method) || util.has_str(reqs[ri].provided, method)) {
@@ -12722,12 +12711,12 @@ function bound_supplies(reqs: TraitReq[], bound: string, method: string): boolea
   return false;
 }
 
-function native_order_agrees(t: string): boolean {
+function native_order_agrees(t: string): bool {
   return util.has_str(["i32", "i64", "u32", "u64", "u8", "u16", "i16", "usize", "f32", "f64", "string"], t);
 }
 
-function native_eq_agrees(t: string): boolean {
-  return native_order_agrees(t) || t == "boolean" || t == "char";
+function native_eq_agrees(t: string): bool {
+  return native_order_agrees(t) || t == "bool" || t == "char";
 }
 
 pub function bc_body(stmts: ast.Stmt[], ctx: BoundUse): (ast.Stmt[], BoundUse) {
@@ -12746,7 +12735,7 @@ function bc_rewrite(e: ast.Expr, ctx: BoundUse): ast.Expr {
   return out;
 }
 
-function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
+function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, bool) {
   match (st) {
     ast.StmtVar(v) => {
       let ty = typeref.fn_tag_spelling(v.type_name, v.fn_ret, v.fn_param_types);
@@ -12794,7 +12783,7 @@ function bc_stmt(st: ast.Stmt, ctx: BoundUse): (ast.Stmt, BoundUse, boolean) {
   }
 }
 
-function bc_expr(e: ast.Expr, ctx: BoundUse): (ast.Expr, BoundUse, boolean) {
+function bc_expr(e: ast.Expr, ctx: BoundUse): (ast.Expr, BoundUse, bool) {
   match (e) {
     ast.ExprLambda(lm) => {
       let (lb, la) = bc_body(lm.body, BoundUse { ...ctx, env: bind_params(ctx.env, lm.params) });
@@ -12917,7 +12906,7 @@ pub function const_reads(fd: ast.FuncDecl, body: ast.Stmt[], tparams: string[], 
   return tv_obj_body(body, TvScope { vars: vars, cts: lits, values: values, lits: true });
 }
 
-pub function looks_type_var(s: str): boolean {
+pub function looks_type_var(s: str): bool {
   if (s.len() < 3 || s[0] != b'0' || s[1] != b'_' || s[2] >= b'0' && s[2] <= b'9') {
     return false;
   }
@@ -13011,7 +13000,7 @@ pub function array_method_symbol(fd: ast.FuncDecl): string {
   return "";
 }
 
-pub function is_concrete_array_fold(fd: ast.FuncDecl): boolean {
+pub function is_concrete_array_fold(fd: ast.FuncDecl): bool {
   return fd.receiver_name.len() == 0
     && (fd.name.starts_with("__carrm_") || fd.name.starts_with("__cviewm_"));
 }
@@ -13069,11 +13058,11 @@ pub function smm_name(base: string, method: string): string {
 
 // The name of a generic method, or of an instance of it. Only calls that the
 // program makes name it.
-pub function is_smm_name(name: string): boolean {
+pub function is_smm_name(name: string): bool {
   return name.starts_with(SMM_PREFIX);
 }
 
-pub function smm_any(fns: MFns, field: string): boolean {
+pub function smm_any(fns: MFns, field: string): bool {
   let sfx = "_" + field;
   for i in 0..fns.smm.len() {
     let n = fns.smm[i];
@@ -13092,7 +13081,7 @@ pub function declared_bound(fd: ast.FuncDecl, name: string): string {
   return fd.bound_traits[at];
 }
 
-pub function is_bg_template(fd: ast.FuncDecl): boolean {
+pub function is_bg_template(fd: ast.FuncDecl): bool {
   return fd.receiver_name.len() == 0 && fd.type_params.len() > 0;
 }
 
@@ -13101,7 +13090,7 @@ pub function template_name(fd: ast.FuncDecl): string {
   return if (fd.receiver_type.len() > 0) { fd.receiver_type + "." + fd.name } else { fd.name };
 }
 
-pub function is_free_bg_template(fd: ast.FuncDecl): boolean {
+pub function is_free_bg_template(fd: ast.FuncDecl): bool {
   return is_bg_template(fd) && fd.receiver_type.len() == 0;
 }
 
@@ -13223,7 +13212,7 @@ pub function mg_ty(ty: string, gstructs: ast.StructDecl[], ins: Insts): TyIns {
   return TyIns { ty: ty, mins: ins };
 }
 
-pub function is_clone_of(mangled: string, base: string): boolean {
+pub function is_clone_of(mangled: string, base: string): bool {
   return mangled.len() > base.len() + util.NAME_SEP.len() && util.has_mangled_head(mangled, base);
 }
 
@@ -13253,7 +13242,7 @@ pub function mfns_in(funcs: MFns, fd: ast.FuncDecl): MFns {
 }
 
 // An enum is visible from its own module and from each module that imports it.
-function enum_seen_from(ed: EnumDecl, from: Option[string]): boolean {
+function enum_seen_from(ed: EnumDecl, from: Option[string]): bool {
   let Some(m) = from else {
     return true;
   };
@@ -13297,7 +13286,7 @@ pub function genum_owner_of_ctor(funcs: MFns, callee: ast.Expr, vname: string): 
   return genum_owner_of_variant(funcs, vname);
 }
 
-pub function pk_is_fn_spelling(t: string): boolean {
+pub function pk_is_fn_spelling(t: string): bool {
   let n = t.len();
   if (n < 5) {
     return false;
@@ -13652,16 +13641,16 @@ function dl_itoa(n: i32): string {
 }
 
 // True for the local that holds the subject of a match on a struct pattern.
-pub function is_struct_match_subject(name: string): boolean {
+pub function is_struct_match_subject(name: string): bool {
   return name.len() > 6 && name.starts_with("__sm") && name.ends_with("_v");
 }
 
 // True for the local that holds one element of the subject of a tuple match.
-pub function is_tuple_elem_local(name: string): boolean {
+pub function is_tuple_elem_local(name: string): bool {
   return name.starts_with("__tm") && name.contains("_e");
 }
 
-pub function is_value_local_name(name: string): boolean {
+pub function is_value_local_name(name: string): bool {
   let n = name.len();
   if (n < 6 || !name.ends_with("_r")) {
     return false;
@@ -13670,7 +13659,7 @@ pub function is_value_local_name(name: string): boolean {
   return head == "__tm" || head == "__sm" || head == "__nt" || head == "__na" || head == "__il";
 }
 
-pub function is_value_block(c: ast.ExprCall): boolean {
+pub function is_value_block(c: ast.ExprCall): bool {
   if (c.args.len() != 0) {
     return false;
   }
@@ -13688,7 +13677,7 @@ pub function is_value_block(c: ast.ExprCall): boolean {
 }
 
 // The three send builtins take one argument and type it from the site.
-pub function is_send_builtin(name: string): boolean {
+pub function is_send_builtin(name: string): bool {
   return name == "__send_copy" || name == "__send_adopt" || name == "__send_root" || name == "__send_release";
 }
 
@@ -13702,7 +13691,7 @@ pub function lambda_name(index: i32): string {
   return LAMBDA_PREFIX + util.i32_to_string(index);
 }
 
-pub function is_lambda_name(name: string): boolean {
+pub function is_lambda_name(name: string): bool {
   return name.len() > LAMBDA_PREFIX.len() && name.starts_with(LAMBDA_PREFIX);
 }
 
@@ -13710,7 +13699,7 @@ pub function iife_name(owner: string, index: i32): string {
   return owner + IIFE_MARK + util.i32_to_string(index);
 }
 
-pub function is_iife_name(name: string): boolean {
+pub function is_iife_name(name: string): bool {
   return util.contains(name, IIFE_MARK);
 }
 
@@ -13719,7 +13708,7 @@ pub function mkclo_name(target: string): string {
   return MKCLO_PREFIX + target;
 }
 
-pub function is_mkclo_name(name: string): boolean {
+pub function is_mkclo_name(name: string): bool {
   return name.len() > MKCLO_PREFIX.len() && name.starts_with(MKCLO_PREFIX);
 }
 
@@ -13730,11 +13719,11 @@ pub function mkclo_body(name: string): string {
   return slice_unchecked(name, MKCLO_PREFIX.len(), name.len()).to_owned();
 }
 
-pub function is_written_lambda_origin(origin: string): boolean {
+pub function is_written_lambda_origin(origin: string): bool {
   return origin.len() == 0 || origin == ast.ORIGIN_NESTED_FN || origin == ORIGIN_USE;
 }
 
-pub function is_value_block_origin(origin: string): boolean {
+pub function is_value_block_origin(origin: string): bool {
   if (origin == ast.ORIGIN_BLOCK) {
     return true;
   }
@@ -13785,7 +13774,7 @@ pub function vb_body(c: ast.ExprCall): ast.Stmt[] {
   }
 }
 
-pub function is_reserved_enum_name(name: string): boolean {
+pub function is_reserved_enum_name(name: string): bool {
   return name == "Option" || name == "Result" || name == "IoError" || name == "Body" || name == "StreamFault";
 }
 
@@ -13812,7 +13801,7 @@ pub function reserved_generic_params(name: string): i32 {
   return 0;
 }
 
-pub function is_reserved_struct_name(name: string): boolean {
+pub function is_reserved_struct_name(name: string): bool {
   if (name.len() == 0 || name[0] < b'A' || name[0] > b'Z') {
     return false;
   }
@@ -13963,11 +13952,11 @@ function literal_variant_index(decls: VariantDecls, sl: ast.ExprStructLit): Opti
 // The variant declarations that a literal or a pattern can name.
 // `imports_unknown` is true for a module that is parsed alone and has imports:
 // their enums can declare the variant of a literal that names no enum.
-struct VariantDecls { structs: ast.StructDecl[], imports_unknown: boolean }
+struct VariantDecls { structs: ast.StructDecl[], imports_unknown: bool }
 
 // True when an enum of a different module declares a variant with the name
 // that `v` has in its module.
-function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): boolean {
+function other_module_declares(structs: ast.StructDecl[], v: ast.StructDecl): bool {
   let bare = util.unqualified(v.name, v.module);
   for sd in structs {
     if (sd.enum_owner.len() > 0 && sd.module != v.module && util.unqualified(sd.name, sd.module) == bare) {
@@ -14013,7 +14002,7 @@ pub function payload_field_names(v: ast.StructDecl, names: string[]): string[] {
   return out;
 }
 
-pub function same_names(a: string[], b: string[]): boolean {
+pub function same_names(a: string[], b: string[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -14025,16 +14014,16 @@ pub function same_names(a: string[], b: string[]): boolean {
   return true;
 }
 
-pub function is_record_pattern(pv: ast.PatVariant): boolean {
+pub function is_record_pattern(pv: ast.PatVariant): bool {
   return pv.record_syntax;
 }
 
 // A pattern that is a name and no more: it has no payload and no fields.
-pub function is_name_pattern(pv: ast.PatVariant): boolean {
+pub function is_name_pattern(pv: ast.PatVariant): bool {
   return pv.binding.len() == 0 && !pv.record_syntax && !pv.has_lit_cond && pv.tup_kinds.len() == 0;
 }
 
-pub function record_pattern_settles(decl_names: string[], pv: ast.PatVariant): boolean {
+pub function record_pattern_settles(decl_names: string[], pv: ast.PatVariant): bool {
   if (decl_names.len() == 0) {
     return false;
   }
@@ -14270,7 +14259,7 @@ function shared_variant_names(mod: Module): string[] {
   return out;
 }
 
-function owns_one_of(module: string, names: string[]): boolean {
+function owns_one_of(module: string, names: string[]): bool {
   for name in names {
     if (util.unqualified(name, module) != name) {
       return true;
@@ -14293,7 +14282,7 @@ function structs_without(structs: ast.StructDecl[], names: string[], module: str
   return out;
 }
 
-pub function is_named_marker(e: ast.Expr): boolean {
+pub function is_named_marker(e: ast.Expr): bool {
   match (e) {
     ast.ExprBinary(b) => {
       return b.op == "__named_arg";
@@ -14333,7 +14322,7 @@ pub function named_marker_value(e: ast.Expr): ast.Expr {
   }
 }
 
-pub function default_nonconst_reason(e: ast.Expr): (string, boolean) {
+pub function default_nonconst_reason(e: ast.Expr): (string, bool) {
   match (e) {
     ast.ExprBytes(_) => {
       return ("is an array literal", true);
@@ -14425,7 +14414,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   if (generics.len() == 0 && methods.len() == 0) {
     return mod;
   }
-  let sites: boolean[] = [];
+  let sites: bool[] = [];
   let any_site = false;
   for fd in mod.funcs {
     let site = rta_has_index_call(fd.body);
@@ -14479,7 +14468,7 @@ pub function retag_type_arg_indexes(mod: Module): Module {
   return Module { ...mod, funcs: funcs };
 }
 
-function rta_has_index_call(stmts: ast.Stmt[]): boolean {
+function rta_has_index_call(stmts: ast.Stmt[]): bool {
   let found = false;
   for st in stmts {
     found = astwalk.fold_stmt_nodes(st, found, rta_skip_stmt, rta_index_call_of, astwalk.descend_all);
@@ -14487,11 +14476,11 @@ function rta_has_index_call(stmts: ast.Stmt[]): boolean {
   return found;
 }
 
-function rta_skip_stmt(st: ast.Stmt, own acc: boolean): boolean {
+function rta_skip_stmt(st: ast.Stmt, own acc: bool): bool {
   return acc;
 }
 
-function rta_index_call_of(e: ast.Expr, own acc: boolean): boolean {
+function rta_index_call_of(e: ast.Expr, own acc: bool): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIndex(_) = c.callee {
       return true;
@@ -14549,12 +14538,12 @@ function const_first_generics(funcs: ast.FuncDecl[]): string[] {
   return out;
 }
 
-pub function is_const_tparam(fd: ast.FuncDecl, name: string): boolean {
+pub function is_const_tparam(fd: ast.FuncDecl, name: string): bool {
   let i = util.index_of_str(fd.type_params, name);
   return i >= 0 && i < fd.bound_traits.len() && is_const_bound(fd.bound_traits[i]);
 }
 
-pub function is_const_arg(spelling: string): boolean {
+pub function is_const_arg(spelling: string): bool {
   if (spelling.len() == 0) {
     return false;
   }
@@ -14584,7 +14573,7 @@ pub function const_arg_text(text: string): string {
   return util.i64_to_string(util.lit_to_i64(text));
 }
 
-pub function const_arg_fits(spelling: string): boolean {
+pub function const_arg_fits(spelling: string): bool {
   return spelling.len() <= 10 && util.lit_to_i64(spelling) <= 2147483647;
 }
 
@@ -14605,10 +14594,7 @@ function rta_type_spelling(e: ast.Expr, types: string[], shadow: string[]): stri
     if (util.has_str(shadow, id.name)) {
       return "";
     }
-    if (id.name == "bool") {
-      return "boolean";
-    }
-    if (util.has_str(types, id.name) || id.name == "char" || id.name == "str") {
+    if (util.has_str(types, id.name) || id.name == "bool" || id.name == "char" || id.name == "str") {
       return id.name;
     }
     return "";
@@ -14785,7 +14771,7 @@ function irt_method_ret(funcs: ast.FuncDecl[], recv_type: string, name: string):
   return generic_recv_ret_of(funcs, recv_type, name);
 }
 
-function irt_is_cmp(op: string): boolean {
+function irt_is_cmp(op: string): bool {
   return op == "<" || op == "<=" || op == ">" || op == ">="
     || op == "==" || op == "!=" || op == "&&" || op == "||";
 }
@@ -14799,14 +14785,14 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
       return "string";
     },
     ast.ExprBool(_) => {
-      return "boolean";
+      return "bool";
     },
     ast.ExprIdent(id) => {
       return irt_param_type(params, id.name);
     },
     ast.ExprBinary(b) => {
       if (irt_is_cmp(b.op)) {
-        return "boolean";
+        return "bool";
       }
       let left = irt_guess(b.left, params, funcs, structs, enums);
       if (b.op == "+" && left == "str") {
@@ -14898,7 +14884,7 @@ pub function irt_guess(e: ast.Expr, params: ast.ParamDecl[], funcs: ast.FuncDecl
         return try_payload_spelling(irt_guess(u.operand, params, funcs, structs, enums));
       }
       if (u.op == "!") {
-        return "boolean";
+        return "bool";
       }
       if (u.op == "-" || u.op == "+" || u.op == "~") {
         return irt_guess(u.operand, params, funcs, structs, enums);
@@ -15025,7 +15011,7 @@ pub function erase_view_spelling(ty: string): string {
   return fold_view_spelling(erase_str_names(ty));
 }
 
-function view_opens_at(ty: string, i: i32): boolean {
+function view_opens_at(ty: string, i: i32): bool {
   if (i + 1 < ty.len() && ty[i + 1] == b']') {
     return false;
   }
@@ -15119,7 +15105,7 @@ pub function receiver_namespace(receiver: string): string {
   return receiver_base(receiver);
 }
 
-pub function spells_view(ty: string): boolean {
+pub function spells_view(ty: string): bool {
   let i = 0;
   let n = ty.len();
   while (i < n) {
@@ -15159,7 +15145,7 @@ function tvar_spelling(name: string): string {
   return "0_" + name;
 }
 
-pub function desugar_trait_params(mod: Module, traits: string[], spelled: boolean): Module {
+pub function desugar_trait_params(mod: Module, traits: string[], spelled: bool): Module {
   if (traits.len() == 0) {
     return mod;
   }
@@ -15170,7 +15156,7 @@ pub function desugar_trait_params(mod: Module, traits: string[], spelled: boolea
   return Module { ...mod, funcs: funcs };
 }
 
-function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: boolean): ast.FuncDecl {
+function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bool): ast.FuncDecl {
   if (fd.impl_trait.len() > 0) {
     return fd;
   }
@@ -15193,7 +15179,7 @@ function desugar_fn_trait_params(fd: ast.FuncDecl, traits: string[], spelled: bo
   return ast.FuncDecl { ...fd, params: params, type_params: type_params, bound_traits: bound_traits, all_type_params: all_type_params };
 }
 
-pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): boolean {
+pub function is_platform_param(fd: ast.FuncDecl, i: i32, qual: string): bool {
   let t = fd.params[i].type_name;
   for name in ["Host", "Platform"] {
     if (t.ends_with(name)) {
@@ -15241,7 +15227,7 @@ pub function trait_decl_names(traits: TraitDecl[]): string[] {
   return out;
 }
 
-function fresh_trait_param(want: string, taken: string[], spelled: boolean): string {
+function fresh_trait_param(want: string, taken: string[], spelled: bool): string {
   let name = want;
   let n = 1;
   while (util.has_str(taken, name) || util.has_str(taken, "0_" + name)) {
@@ -15262,7 +15248,7 @@ pub function written_type_vars_module(mod: Module): Module {
   return respell_type_vars_module(mod, true);
 }
 
-function respell_type_vars_module(mod: Module, written: boolean): Module {
+function respell_type_vars_module(mod: Module, written: bool): Module {
   let mvals = module_value_names(mod);
   let types = type_names(mod);
   let funcs: ast.FuncDecl[] = [];
@@ -15312,7 +15298,7 @@ function module_value_names(mod: Module): string[] {
   return out;
 }
 
-function tvar_respellings(vars: string[], written: boolean): string[] {
+function tvar_respellings(vars: string[], written: bool): string[] {
   let out: string[] = [];
   for v in vars {
     if (written) {
@@ -15373,7 +15359,7 @@ pub function type_names(mod: Module): TypeNames {
   return TypeNames { structs: util.name_index(structs), enums: util.name_index(enums) };
 }
 
-pub function (t: TypeNames) has(name: string): boolean {
+pub function (t: TypeNames) has(name: string): bool {
   return t.structs.has(name) || t.enums.has(name);
 }
 
@@ -15387,7 +15373,7 @@ function type_vars(type_params: string[], const_params: string[]): string[] {
   return out;
 }
 
-function fn_type_vars(fd: ast.FuncDecl, mod: Module, types: TypeNames, respelled: boolean): string[] {
+function fn_type_vars(fd: ast.FuncDecl, mod: Module, types: TypeNames, respelled: bool): string[] {
   let none: string[] = [];
   let vars: string[] = [];
   for v in add_tvars(add_tvars(none, fd.all_type_params), fd.type_params) {
@@ -15602,7 +15588,7 @@ function rename_tv_expr(e: ast.Expr, vars: string[], cts: string[]): ast.Expr {
   }
 }
 
-struct TvScope { vars: string[], cts: string[], values: string[], lits: boolean }
+struct TvScope { vars: string[], cts: string[], values: string[], lits: bool }
 
 function tv_shadow(sc: TvScope, names: string[]): TvScope {
   let values = sc.values;
@@ -15643,7 +15629,7 @@ function tv_obj_ident(e: ast.Expr, sc: TvScope): ast.Expr {
   return e;
 }
 
-function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, boolean) {
+function tv_obj_expr(e: ast.Expr, sc: TvScope): (ast.Expr, TvScope, bool) {
   match (e) {
     ast.ExprIdent(_) => {
       if (sc.lits) {
@@ -15695,7 +15681,7 @@ function tv_obj_tuple(e: ast.Expr, sc: TvScope): ast.Expr {
   return tv_obj_in(e, sc);
 }
 
-function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, boolean) {
+function tv_obj_stmt(st: ast.Stmt, sc: TvScope): (ast.Stmt, TvScope, bool) {
   match (st) {
     ast.StmtIf(f) => {
       return (ast.StmtIf(ast.StmtIf { ...f, cond: tv_obj_in(f.cond, sc), then_body: tv_obj_body(f.then_body, sc), else_body: tv_obj_body(f.else_body, sc) }), sc, true);
@@ -15953,11 +15939,11 @@ pub function dyn_trait_set(ty: string): string[] {
   return out;
 }
 
-pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): boolean {
+pub function dyn_arm_matches(fd: ast.FuncDecl, traits: string[], method: string): bool {
   return fd.receiver_name.len() > 0 && answers_traits(fd, traits, method);
 }
 
-function answers_traits(fd: ast.FuncDecl, traits: string[], method: string): boolean {
+function answers_traits(fd: ast.FuncDecl, traits: string[], method: string): bool {
   if (traits.len() == 0) {
     return fd.name == method;
   }
@@ -15976,14 +15962,14 @@ pub function dyn_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits:
   return trait_provider_name(funcs, recv_type, traits, method, true);
 }
 
-function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: boolean): string {
+function trait_provider_name(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): string {
   let Some(at) = trait_provider_index(funcs, recv_type, traits, method, receiver) else {
     return method;
   };
   return funcs[at].name;
 }
 
-function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: boolean): Option[i32] {
+function trait_provider_index(funcs: ast.FuncDecl[], recv_type: string, traits: string[], method: string, receiver: bool): Option[i32] {
   if (recv_type.len() == 0) {
     return None;
   }
@@ -16015,7 +16001,7 @@ pub function route_inherited_defaults(mod: Module): Module {
   return Module { ...mod, funcs: funcs };
 }
 
-pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.FuncDecl): boolean {
+pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.FuncDecl): bool {
   let name = derive_simple_name(fd.name);
   if (!has_default_sig(reqs, fd.impl_trait, name)) {
     return false;
@@ -16029,7 +16015,7 @@ pub function is_inherited_default(impls: ImplInfo[], reqs: TraitReq[], fd: ast.F
   return false;
 }
 
-function has_default_sig(reqs: TraitReq[], trait_name: string, name: string): boolean {
+function has_default_sig(reqs: TraitReq[], trait_name: string, name: string): bool {
   for tr in reqs {
     if (tr.trait_name == trait_name) {
       for ds in tr.default_sigs {
@@ -16043,7 +16029,7 @@ function has_default_sig(reqs: TraitReq[], trait_name: string, name: string): bo
 }
 
 // The function is the `drop` of its receiver type.
-pub function drop_provider(fd: ast.FuncDecl): boolean {
+pub function drop_provider(fd: ast.FuncDecl): bool {
   let provider = fd.impl_trait == "Drop" || fd.impl_trait == "" && util.index_of_str(fd.dyn_traits, "Drop") >= 0;
   return provider && derive_simple_name(fd.name) == "drop" && fd.receiver_type != "";
 }
@@ -16062,7 +16048,7 @@ pub function derive_spelling(d: string): string {
 
 // Whether `mod` imports the qualifier of the derive `d`. A derive with no
 // qualifier needs no import.
-pub function derive_qualifier_imported(mod: Module, d: string): boolean {
+pub function derive_qualifier_imported(mod: Module, d: string): bool {
   let name = derive_simple_name(d);
   if (name.len() == d.len()) {
     return true;
@@ -16122,12 +16108,12 @@ function with_attr_export(exports: ExportBinding[], attr: DeclAttr, f: ast.FuncD
 
 // bodiless tells if the function declaration that ends before p ended with
 // `;` and so has no body.
-function bodiless(p: Par, f: ast.FuncDecl): boolean {
+function bodiless(p: Par, f: ast.FuncDecl): bool {
   return f.body.len() == 0 && p.pos > 0 && p.peek_punct_at(-1) == ";";
 }
 
 // The fault of a function whose body does not suit its attributes, or "".
-function body_attr_message(attrs: DeclAttr[], name: string, no_body: boolean): string {
+function body_attr_message(attrs: DeclAttr[], name: string, no_body: bool): string {
   for attr in attrs {
     if (attr.name == "import" || attr.name == "callback") {
       if (no_body) {
@@ -16212,7 +16198,7 @@ function attr_conflict(attrs: DeclAttr[], next_attr: DeclAttr): string {
 }
 
 // Whether the derive `d` makes a method that takes a value of the type without `own`.
-function derived_method_reads_value(d: string): boolean {
+function derived_method_reads_value(d: string): bool {
   let kind = derive_simple_name(d);
   return kind != "Default" && kind != "FromJson";
 }
@@ -16227,7 +16213,7 @@ function decl_attr_named(attrs: DeclAttr[], name: string): DeclAttr {
   return no_decl_attr();
 }
 
-function has_decl_attr(attrs: DeclAttr[], name: string): boolean {
+function has_decl_attr(attrs: DeclAttr[], name: string): bool {
   return decl_attr_named(attrs, name).name.len() > 0;
 }
 
@@ -16411,7 +16397,7 @@ function variadic_count(p: Par): (i32, Par) {
   return if (after.peek_punct() == ")") { (util.digits_to_i32(p.peek_number_text()), after.advance()) } else { (-1, after) };
 }
 
-function attr_fits(name: string, kind: string): boolean {
+function attr_fits(name: string, kind: string): bool {
   if (name == "value" || name == "secret") {
     return kind == "struct";
   }
@@ -16662,7 +16648,7 @@ function parse_impl_decl(p: Par): (ast.FuncDecl[], string, string, string[], str
   return (out, derive_simple_name(strip_struct_base(trait_name)), impl_type, impl_tps, impl_tbs, method_names, trait_spelling, ImplDecl { trait_ref: trait_name, type_ref: impl_type, type_params: impl_tpl.tnames, bounds: impl_tpl.tbounds, methods: out, line: iline, col: icol, trait_line: first_at.peek_line(), trait_col: first_at.peek_col(), assoc_names: assoc_names, assoc_values: assoc_values }, impl_bad, p);
 }
 
-function is_builtin_generic_base(b: string): boolean {
+function is_builtin_generic_base(b: string): bool {
   return b == "Option" || b == "Result" || b == "Map";
 }
 
@@ -16688,7 +16674,7 @@ function enclosing_bracket_base(ty: string, pos: i32): string {
   return "";
 }
 
-function feeds_user_parametric(ty: string, name: string): boolean {
+function feeds_user_parametric(ty: string, name: string): bool {
   let i = 0;
   let nl = name.len();
   if (nl == 0) {
@@ -16716,7 +16702,7 @@ function feeds_user_parametric(ty: string, name: string): boolean {
   return false;
 }
 
-function feeds_map_typearg(ty: string, name: string): boolean {
+function feeds_map_typearg(ty: string, name: string): bool {
   let i = 0;
   let nl = name.len();
   if (nl == 0) {
@@ -16743,7 +16729,7 @@ function feeds_map_typearg(ty: string, name: string): boolean {
   return false;
 }
 
-function feeds_wide_container(ty: string, name: string): boolean {
+function feeds_wide_container(ty: string, name: string): bool {
   let i = 0;
   let nl = name.len();
   if (nl == 0) {
@@ -16775,7 +16761,7 @@ function feeds_wide_container(ty: string, name: string): boolean {
   return false;
 }
 
-function all_bare_scalar_bound(params: ast.ParamDecl[], tps: string[]): boolean {
+function all_bare_scalar_bound(params: ast.ParamDecl[], tps: string[]): bool {
   for i in 0..tps.len() {
     if (!has_bare_scalar_param(params, tps[i])) {
       return false;
@@ -16784,7 +16770,7 @@ function all_bare_scalar_bound(params: ast.ParamDecl[], tps: string[]): boolean 
   return tps.len() > 0;
 }
 
-function signature_mentions_var(params: ast.ParamDecl[], ret: string, v: string): boolean {
+function signature_mentions_var(params: ast.ParamDecl[], ret: string, v: string): bool {
   for p in params {
     if (type_mentions_var(param_spelling(p), v)) {
       return true;
@@ -16793,7 +16779,7 @@ function signature_mentions_var(params: ast.ParamDecl[], ret: string, v: string)
   return type_mentions_var(ret, v);
 }
 
-function ret_mentions_any(ret_type: string, tps: string[]): boolean {
+function ret_mentions_any(ret_type: string, tps: string[]): bool {
   for i in 0..tps.len() {
     if (type_mentions_var(ret_type, tps[i])) {
       return true;
@@ -16802,7 +16788,7 @@ function ret_mentions_any(ret_type: string, tps: string[]): boolean {
   return false;
 }
 
-pub function type_mentions_var(ty: string, name: string): boolean {
+pub function type_mentions_var(ty: string, name: string): bool {
   let i = 0;
   let nl = name.len();
   if (nl == 0) {
@@ -16828,7 +16814,7 @@ pub function type_mentions_var(ty: string, name: string): boolean {
   return false;
 }
 
-function has_bare_array_param(params: ast.ParamDecl[], name: string): boolean {
+function has_bare_array_param(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
     if (params[i].type_name == name + "[]" || params[i].type_name == "[" + name + "]") {
       return true;
@@ -16837,7 +16823,7 @@ function has_bare_array_param(params: ast.ParamDecl[], name: string): boolean {
   return false;
 }
 
-function body_binds_bare_var(stmts: ast.Stmt[], params: ast.ParamDecl[], tps: string[], bounded: string[]): boolean {
+function body_binds_bare_var(stmts: ast.Stmt[], params: ast.ParamDecl[], tps: string[], bounded: string[]): bool {
   for st in stmts {
     match (st) {
       ast.StmtVar(v) => {
@@ -16900,9 +16886,9 @@ function erased_only(tps: string[], bounded: string[]): string[] {
   return out;
 }
 
-struct ParScan { vars: string[], hit: boolean }
+struct ParScan { vars: string[], hit: bool }
 
-function body_feeds_user_parametric(stmts: ast.Stmt[], vars: string[]): boolean {
+function body_feeds_user_parametric(stmts: ast.Stmt[], vars: string[]): bool {
   if (vars.len() == 0) {
     return false;
   }
@@ -16913,7 +16899,7 @@ function body_feeds_user_parametric(stmts: ast.Stmt[], vars: string[]): boolean 
   return scan.hit;
 }
 
-function spelled_feeds(t: string, vars: string[]): boolean {
+function spelled_feeds(t: string, vars: string[]): bool {
   for v in vars {
     if (feeds_user_parametric(t, v)) {
       return true;
@@ -16927,7 +16913,7 @@ function par_scan_stmt(st: ast.Stmt, own acc: ParScan): ParScan {
     return acc;
   }
   if let ast.StmtVar(v) = st {
-    if (spelled_feeds(v.type_name, acc.vars) || spelled_feeds(v.fn_ret, acc.vars) || util.any_str(v.fn_param_types, (t: string): boolean => spelled_feeds(t, acc.vars))) {
+    if (spelled_feeds(v.type_name, acc.vars) || spelled_feeds(v.fn_ret, acc.vars) || util.any_str(v.fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars))) {
       return ParScan { ...acc, hit: true };
     }
   }
@@ -16954,9 +16940,9 @@ function par_scan_expr(e: ast.Expr, own acc: ParScan): ParScan {
       }
     },
     ast.ExprLambda(lm) => {
-      hit = spelled_feeds(lm.ret_type, acc.vars) || spelled_feeds(lm.ret_fn_ret, acc.vars) || util.any_str(lm.ret_fn_param_types, (t: string): boolean => spelled_feeds(t, acc.vars));
+      hit = spelled_feeds(lm.ret_type, acc.vars) || spelled_feeds(lm.ret_fn_ret, acc.vars) || util.any_str(lm.ret_fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars));
       for lp in lm.params {
-        if (spelled_feeds(lp.type_name, acc.vars) || spelled_feeds(lp.fn_ret, acc.vars) || util.any_str(lp.fn_param_types, (t: string): boolean => spelled_feeds(t, acc.vars))) {
+        if (spelled_feeds(lp.type_name, acc.vars) || spelled_feeds(lp.fn_ret, acc.vars) || util.any_str(lp.fn_param_types, (t: string): bool => spelled_feeds(t, acc.vars))) {
           hit = true;
         }
       }
@@ -16969,7 +16955,7 @@ function par_scan_expr(e: ast.Expr, own acc: ParScan): ParScan {
   return acc;
 }
 
-function all_fn_param_bound(params: ast.ParamDecl[], tps: string[]): boolean {
+function all_fn_param_bound(params: ast.ParamDecl[], tps: string[]): bool {
   for i in 0..tps.len() {
     if (!has_fn_param_arg_var(params, tps[i]) && !has_fn_param_ret_var(params, tps[i])) {
       return false;
@@ -16978,21 +16964,21 @@ function all_fn_param_bound(params: ast.ParamDecl[], tps: string[]): boolean {
   return tps.len() > 0;
 }
 
-pub function feeds_specialized_type(ty: string, name: string): boolean {
+pub function feeds_specialized_type(ty: string, name: string): bool {
   return feeds_user_parametric(ty, name) || feeds_map_typearg(ty, name);
 }
 
-pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): boolean {
+pub function fn_param_feeds_nominal(params: ast.ParamDecl[], name: string): bool {
   for pd in params {
     if (typeref.is_fn_contract_tag(pd.type_name)
-      && (feeds_specialized_type(pd.fn_ret, name) || util.any_str(pd.fn_param_types, (t: string): boolean => feeds_specialized_type(t, name)))) {
+      && (feeds_specialized_type(pd.fn_ret, name) || util.any_str(pd.fn_param_types, (t: string): bool => feeds_specialized_type(t, name)))) {
       return true;
     }
   }
   return false;
 }
 
-pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): boolean {
+pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
     if (typeref.is_fn_contract_tag(params[i].type_name) && type_mentions_var(params[i].fn_ret, name)) {
       return true;
@@ -17001,7 +16987,7 @@ pub function has_fn_param_ret_var(params: ast.ParamDecl[], name: string): boolea
   return false;
 }
 
-pub function has_fn_param_arg_var(params: ast.ParamDecl[], name: string): boolean {
+pub function has_fn_param_arg_var(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
     if (typeref.is_fn_contract_tag(params[i].type_name)) {
       for seg in params[i].fn_param_types {
@@ -17014,7 +17000,7 @@ pub function has_fn_param_arg_var(params: ast.ParamDecl[], name: string): boolea
   return false;
 }
 
-function has_bare_scalar_param(params: ast.ParamDecl[], name: string): boolean {
+function has_bare_scalar_param(params: ast.ParamDecl[], name: string): bool {
   for i in 0..params.len() {
     if (params[i].type_name == name) {
       return true;
@@ -17023,7 +17009,7 @@ function has_bare_scalar_param(params: ast.ParamDecl[], name: string): boolean {
   return false;
 }
 
-function has_any_bare_scalar_param(params: ast.ParamDecl[], tps: string[]): boolean {
+function has_any_bare_scalar_param(params: ast.ParamDecl[], tps: string[]): bool {
   for i in 0..tps.len() {
     if (has_bare_scalar_param(params, tps[i])) {
       return true;
@@ -17032,7 +17018,7 @@ function has_any_bare_scalar_param(params: ast.ParamDecl[], tps: string[]): bool
   return false;
 }
 
-function result_two_bare_vars(ret_type: string, unbounded_tps: string[]): boolean {
+function result_two_bare_vars(ret_type: string, unbounded_tps: string[]): bool {
   if (unbounded_tps.len() != 2) {
     return false;
   }
@@ -17065,7 +17051,7 @@ function result_two_bare_vars(ret_type: string, unbounded_tps: string[]): boolea
   return a == t0 && b == t1 || a == t1 && b == t0;
 }
 
-pub function token_at_paren_depth0(ty: string, name: string): boolean {
+pub function token_at_paren_depth0(ty: string, name: string): bool {
   let pdepth = 0;
   let i = 0;
   let nl = name.len();
@@ -17102,7 +17088,7 @@ pub function token_at_paren_depth0(ty: string, name: string): boolean {
   return false;
 }
 
-pub function token_in_tuple_param(ty: string, name: string): boolean {
+pub function token_in_tuple_param(ty: string, name: string): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -17455,17 +17441,17 @@ function skip_decl_modifier(p: Par, name: string, before: string): Par {
   return probe;
 }
 
-pub function is_float_type_name(t: string): boolean {
+pub function is_float_type_name(t: string): bool {
   return t == "f64" || t == "f32";
 }
 
-pub function is_lanes_type_name(t: string): boolean {
+pub function is_lanes_type_name(t: string): bool {
   return typeinfo.lanes_width(t) > 0;
 }
 
 // The names of the types that a 64-bit integer slot holds. A Socket is one:
 // its descriptor number, and above it the close count of that number.
-pub function is_wide_int_type_name(t: string): boolean {
+pub function is_wide_int_type_name(t: string): bool {
   return t == "i64" || t == "u64" || t == "Socket";
 }
 
@@ -17516,7 +17502,7 @@ pub function settle_to_name(e: ast.Expr, type_name: string): ast.Expr {
   return settle_to_type(e, typeref.parse_type_ref(type_name));
 }
 
-function settleable(e: ast.Expr): boolean {
+function settleable(e: ast.Expr): bool {
   match (e) {
     ast.ExprArray(_) => {
       return true;
@@ -17643,7 +17629,7 @@ function (l: SettleLocals) with_var(v: ast.StmtVar, fns: SettleFns): SettleLocal
   return l.bound(v.name, v.type_name);
 }
 
-function (l: SettleLocals) has(name: string): boolean {
+function (l: SettleLocals) has(name: string): bool {
   if (l.by_name.find(l.names, name) >= 0) {
     return true;
   }
@@ -17902,7 +17888,7 @@ pub function rewrite_assoc_const_reads(mod: Module): Module {
     qualifiers = qualifiers.append(import_qualifier(imp));
   }
   let types: string[] = [];
-  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "boolean", "string", "str", "char"] {
+  for prim in ["Self", "i32", "i64", "u8", "u32", "u64", "usize", "f32", "f64", "bool", "string", "str", "char"] {
     if (!util.has_str(qualifiers, prim)) {
       types = types.append(prim);
     }
@@ -17952,7 +17938,7 @@ function substituted_const_names(funcs: ast.FuncDecl[]): string[] {
   return out;
 }
 
-function typed_literal_const(fd: ast.FuncDecl): boolean {
+function typed_literal_const(fd: ast.FuncDecl): bool {
   if (fd.body.len() != 1) {
     return false;
   }
@@ -17964,7 +17950,7 @@ function typed_literal_const(fd: ast.FuncDecl): boolean {
       return fd.ret_type == "i32" && n.suffix == "" && !n.is_float && !ast.is_unit_literal(n) && !is_quoted_literal(n);
     },
     ast.ExprBool(_) => {
-      return fd.ret_type == "boolean";
+      return fd.ret_type == "bool";
     },
     ast.ExprString(_) => {
       return fd.ret_type == "string";
@@ -18021,14 +18007,14 @@ function field_lines(fields: ast.StructFieldDecl[]): i32[] {
   return out;
 }
 
-function record_field_lines(acc: FieldLines[], verbatim: boolean, name: string, decl_line: i32, lines: i32[]): FieldLines[] {
+function record_field_lines(acc: FieldLines[], verbatim: bool, name: string, decl_line: i32, lines: i32[]): FieldLines[] {
   if (!verbatim) {
     return acc;
   }
   return acc.append(FieldLines { name: name, decl_line: decl_line, lines: lines });
 }
 
-function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
+function parse_module_flagged(toks: lexer.Token[], verbatim: bool): (Module, TraitDecl[], ImplDecl[], FieldLines[], FunctionInlineHint[]) {
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
@@ -18404,7 +18390,7 @@ function unclosed_opener(toks: lexer.Token[], closers: i32[]): Option[ast.StmtUn
   return None;
 }
 
-function is_opener(t: lexer.Token): boolean {
+function is_opener(t: lexer.Token): bool {
   if let lexer.TokPunct(x) = t {
     return x.text == "(" || x.text == "[" || x.text == "{";
   }
@@ -18415,7 +18401,7 @@ function is_opener(t: lexer.Token): boolean {
 // fault is the only one. The other faults there become marks.
 struct FaultAt { line: i32, col: i32 }
 
-function mute_stmt_at(st: ast.Stmt, at: FaultAt): (ast.Stmt, FaultAt, boolean) {
+function mute_stmt_at(st: ast.Stmt, at: FaultAt): (ast.Stmt, FaultAt, bool) {
   if let ast.StmtUnknown(u) = st {
     if (u.line == at.line && u.col == at.col && u.fault.code.len() > 0) {
       return (ast.StmtUnknown(ast.StmtUnknown { ...u, fault: ast.fault_mark(REPORTED) }), at, true);
@@ -18424,7 +18410,7 @@ function mute_stmt_at(st: ast.Stmt, at: FaultAt): (ast.Stmt, FaultAt, boolean) {
   return (st, at, false);
 }
 
-function mute_expr_at(e: ast.Expr, at: FaultAt): (ast.Expr, FaultAt, boolean) {
+function mute_expr_at(e: ast.Expr, at: FaultAt): (ast.Expr, FaultAt, bool) {
   if let ast.ExprUnknown(u) = e {
     if (u.line == at.line && u.col == at.col && u.fault.code.len() > 0) {
       return (ast.ExprUnknown(ast.ExprUnknown { ...u, fault: ast.fault_mark(REPORTED) }), at, true);
@@ -18433,7 +18419,7 @@ function mute_expr_at(e: ast.Expr, at: FaultAt): (ast.Expr, FaultAt, boolean) {
   return (e, at, false);
 }
 
-function take_stmt_fault(st: ast.Stmt, bad: ast.Stmt[]): (ast.Stmt, ast.Stmt[], boolean) {
+function take_stmt_fault(st: ast.Stmt, bad: ast.Stmt[]): (ast.Stmt, ast.Stmt[], bool) {
   if let ast.StmtUnknown(u) = st {
     if (u.fault.code.len() > 0) {
       return (ast.StmtUnknown(ast.StmtUnknown { ...u, fault: ast.fault_mark(REPORTED) }), bad.append(st), true);
@@ -18442,7 +18428,7 @@ function take_stmt_fault(st: ast.Stmt, bad: ast.Stmt[]): (ast.Stmt, ast.Stmt[], 
   return (st, bad, false);
 }
 
-function take_expr_fault(e: ast.Expr, bad: ast.Stmt[]): (ast.Expr, ast.Stmt[], boolean) {
+function take_expr_fault(e: ast.Expr, bad: ast.Stmt[]): (ast.Expr, ast.Stmt[], bool) {
   if let ast.ExprUnknown(u) = e {
     if (u.fault.code.len() > 0) {
       return (ast.ExprUnknown(ast.ExprUnknown { ...u, fault: ast.fault_mark(REPORTED) }), bad.append(s_unknown_at(u.fault, u.line, u.col)), true);
@@ -18467,7 +18453,7 @@ function take_fn_faults(fd: ast.FuncDecl, bad: ast.Stmt[]): (ast.FuncDecl, ast.S
   return (ast.FuncDecl { ...fd, body: body, params: params }, body_bad);
 }
 
-function is_unknown_expr(e: ast.Expr): boolean {
+function is_unknown_expr(e: ast.Expr): bool {
   if let ast.ExprUnknown(_) = e {
     return true;
   }

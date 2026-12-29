@@ -87,7 +87,7 @@ func TestValuelessBranchTail(t *testing.T) {
 	})
 
 	t.Run("a lambda in a guard does not count as an arm", func(t *testing.T) {
-		s := lastOf(t, `(n: i32): void => { match (n) { k when ((x: i32): boolean => x > 0)(k) => { print("a"); }, _ => { print("b"); } } }`)
+		s := lastOf(t, `(n: i32): void => { match (n) { k when ((x: i32): bool => x > 0)(k) => { print("a"); }, _ => { print("b"); } } }`)
 		if _, ok := s.(*ast.Match); !ok {
 			t.Errorf("want a match statement, got %T", s)
 		}

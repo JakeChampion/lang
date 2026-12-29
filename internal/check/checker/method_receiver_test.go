@@ -81,13 +81,13 @@ function mk(a: i32): P { return P { n: a }; }
 
 func TestMethodReceiverNamesACallerTypeParameter(t *testing.T) {
 	const pre = "struct Box[T] { v: T }\n" +
-		"function (self: Box[T]) has(): boolean { return true; }\n" +
+		"function (self: Box[T]) has(): bool { return true; }\n" +
 		"function (self: Box[T]) get(): T { return self.v; }\n" +
 		"function (self: Box[T]) put(v: T): Box[T] { return Box { v: v }; }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
-		{"method without a type parameter use", "function f[T](x: T): boolean { let b = Box { v: (1, x) }; return b.has(); }", ""},
+		{"method without a type parameter use", "function f[T](x: T): bool { let b = Box { v: (1, x) }; return b.has(); }", ""},
 		{"result names the type parameter", "function f[T](x: T): T { let b: Box[(i32, T)] = Box { v: (1, x) }; return b.get().1; }", ""},
 		{"argument names the type parameter", "function f[T](x: T): T { let b: Box[(i32, T)] = Box { v: (1, x) }; return b.put((2, x)).v.1; }", ""},
 		{"argument of the wrong type", "function f[T](x: T): T { let b: Box[(i32, T)] = Box { v: (1, x) }; return b.put(x).v.1; }", "E038"},
@@ -117,7 +117,7 @@ func TestMethodReceiverNestsATypeParameter(t *testing.T) {
 		{"struct receiver of a struct", "let b: Box[Box[i32]] = Box { v: Box { v: 5 } }; let x: i32 = b.inner().get();", ""},
 		{"enum receiver of an enum", "let o: Opt[Opt[i32]] = Opt.Some(Opt.Some(5)); let x: i32 = o.flat().or_else(1);", ""},
 		{"receiver with a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; let s: string = p.first();", ""},
-		{"own type parameter beside a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; let q = p.with_first(true); let f: boolean = q.first();", ""},
+		{"own type parameter beside a written argument", "let p: Pair[string, i32] = Pair { a: \"x\", b: 1 }; let q = p.with_first(true); let f: bool = q.first();", ""},
 		{"result of the wrong type", "let b: Box[Box[i32]] = Box { v: Box { v: 5 } }; let g: Box[Box[i32]] = b.inner();", "E003"},
 		{"receiver that does not fit", "let b: Box[i32] = Box { v: 5 }; let g = b.inner();", "E043"},
 	} {
@@ -161,19 +161,19 @@ func TestLiteralReceiverOfANestedReceiverFollowsTheCall(t *testing.T) {
 func TestTypedArgumentDecidesAnOpenLiteralReceiver(t *testing.T) {
 	const pre = "struct Box[T] { v: T }\n" +
 		"function (self: Box[T]) conv[U](f: (T) => U): U { return f(self.v); }\n" +
-		"function (self: Box[T]) same(o: T): boolean { return true; }\n" +
-		"function (xs: T[]) has(v: T): boolean { return xs.len() > 0; }\n" +
+		"function (self: Box[T]) same(o: T): bool { return true; }\n" +
+		"function (xs: T[]) has(v: T): bool { return xs.len() > 0; }\n" +
 		"function (xs: T[]) mapped[U](f: (T) => U): U[] { let out: U[] = []; for x in xs { out = out.append(f(x)); } return out; }\n"
 	for _, test := range []struct {
 		name, body, codes string
 	}{
 		{"typed argument of the element", "let xs = [250, 1]; let y: u8 = 1; let h = xs.has(y); let z: u8 = xs[0];", ""},
-		{"typed lambda parameter", "let xs = [250, 1]; let ys = xs.mapped((a: u8): boolean => a > 3); let z: u8 = xs[0];", ""},
-		{"function value", "let xs = [250, 1]; let g = (a: u8): boolean => a > 3; let ys = xs.mapped(g); let z: u8 = xs[0];", ""},
+		{"typed lambda parameter", "let xs = [250, 1]; let ys = xs.mapped((a: u8): bool => a > 3); let z: u8 = xs[0];", ""},
+		{"function value", "let xs = [250, 1]; let g = (a: u8): bool => a > 3; let ys = xs.mapped(g); let z: u8 = xs[0];", ""},
 		{"struct receiver and typed lambda", "let b = Box { v: 250 }; let r: u8 = b.conv((x: u8): u8 => x + 10); let z: u8 = b.v;", ""},
 		{"struct receiver and typed argument", "let b = Box { v: 250 }; let k: u8 = 3; let h = b.same(k); let z: u8 = b.v;", ""},
 		{"float receiver", "let fs = [2.5, 1.5]; let w: f32 = 0.5; let h = fs.has(w); let z: f32 = fs[0];", ""},
-		{"later argument of another type", "let xs = [250, 1]; let y: u8 = 1; let h = xs.has(y); let ys = xs.mapped((a: i64): boolean => a > 3);", "E038"},
+		{"later argument of another type", "let xs = [250, 1]; let y: u8 = 1; let h = xs.has(y); let ys = xs.mapped((a: i64): bool => a > 3);", "E038"},
 		{"literal that does not fit", "let xs = [300, 1]; let y: u8 = 1; let h = xs.has(y);", "E047"},
 		{"struct literal that does not fit", "let b = Box { v: 256 }; let k: u8 = 3; let h = b.same(k);", "E047"},
 	} {
@@ -192,9 +192,9 @@ func TestRefusedArgumentLeavesNoUninferredParameter(t *testing.T) {
 	for _, test := range []struct {
 		name, body, codes string
 	}{
-		{"free function in a let", "let y: u8 = 1; let r = ap(y, (a: i64): boolean => a > 3);", "E038"},
-		{"free function as an argument", "let y: u8 = 1; print(ap(y, (a: i64): boolean => a > 3));", "E038"},
-		{"method of a typed receiver", "let xs: u8[] = [250, 1]; let ys = xs.mapped((a: i64): boolean => a > 3);", "E038"},
+		{"free function in a let", "let y: u8 = 1; let r = ap(y, (a: i64): bool => a > 3);", "E038"},
+		{"free function as an argument", "let y: u8 = 1; print(ap(y, (a: i64): bool => a > 3));", "E038"},
+		{"method of a typed receiver", "let xs: u8[] = [250, 1]; let ys = xs.mapped((a: i64): bool => a > 3);", "E038"},
 		{"parameter that no argument binds", "let r = ap(1, 2);", "E038"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -6,11 +6,11 @@ import "../packages/codecs/jpeg/component_blocks" as blocks;
 import "../packages/codecs/jpeg/plane_coefficients";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
-function table(ac: boolean): header.HuffmanTable {
+function table(ac: bool): header.HuffmanTable {
   let symbols: u8[] = [];
   for value in 0..256 {
     if (!ac && value <= 11 || ac && ((value & 15) >= 1 && (value & 15) <= 10 || value == 0 || value == 240)) {
@@ -40,7 +40,7 @@ function values(count: i32): i32[] {
   return output;
 }
 
-function produced(input: [i32], restart: i32, limit: i32, cancelled: () => boolean): Result[u8[], writer.ProducerError[writer.EncodeError]] {
+function produced(input: [i32], restart: i32, limit: i32, cancelled: () => bool): Result[u8[], writer.ProducerError[writer.EncodeError]] {
   return writer.encode_produced(
     input, input.len() / 64, table(false), table(true), restart, limit, cancelled,
     (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
@@ -52,7 +52,7 @@ function produced(input: [i32], restart: i32, limit: i32, cancelled: () => boole
   );
 }
 
-function equal(a: [u8], b: [u8]): boolean {
+function equal(a: [u8], b: [u8]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -150,7 +150,7 @@ function failures(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   let input = values(3);
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -159,7 +159,7 @@ function cancellation(): test.TestOutcome {
   }
   for stop in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
@@ -172,7 +172,7 @@ function cancellation(): test.TestOutcome {
 
 function admission(): test.TestOutcome {
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };
@@ -218,7 +218,7 @@ function lifetime(): test.TestOutcome {
 function ignored_cancel(): test.TestOutcome {
   let input = values(1);
   let stopped = cell_new(false);
-  let cancel = (): boolean => stopped.get();
+  let cancel = (): bool => stopped.get();
   let result = writer.encode_produced(
     (), 1, table(false), table(true), 0, 8192, cancel,
     (context: void, emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, string] => {
@@ -232,7 +232,7 @@ function ignored_cancel(): test.TestOutcome {
   return test.assert_true(match (result) { Err(writer.ProducerEncode(writer.Cancelled)) => true, _ => false });
 }
 
-function produced_frame(input: [i32], tables: frame.Tables, options: frame.Options, cancelled: () => boolean): Result[u8[], frame.ProducedError[writer.EncodeError]] {
+function produced_frame(input: [i32], tables: frame.Tables, options: frame.Options, cancelled: () => bool): Result[u8[], frame.ProducedError[writer.EncodeError]] {
   return frame.encode_produced(
     input, tables, options, cancelled,
     (source: [i32], emit: ([i32]) => Result[void, writer.EncodeError]): Result[void, writer.EncodeError] => {
@@ -336,7 +336,7 @@ function plane_controls(): test.TestOutcome {
   let tables = frame.Tables { quantization: quantizers(), dc: table(false), ac: table(true) };
   let options = plane.Options { restart_interval: 1, max_blocks: 1, max_output_bytes: 8192 };
   let total = cell_new(0);
-  let count = (): boolean => {
+  let count = (): bool => {
     total.set(total.get() + 1);
     return false;
   };
@@ -345,7 +345,7 @@ function plane_controls(): test.TestOutcome {
   }
   for stop in 1..total.get() + 1 {
     let calls = cell_new(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() == stop;
     };
@@ -358,7 +358,7 @@ function plane_controls(): test.TestOutcome {
     }
   }
   let calls = cell_new(0);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     calls.set(calls.get() + 1);
     return true;
   };

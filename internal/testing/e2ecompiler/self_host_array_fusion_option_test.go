@@ -22,26 +22,26 @@ func scalarOptionSource() string {
 	}
 	source.WriteString(`
 @noinline function flags(xs: i32[]): i64 {
-  let out = xs.map((x: i32): boolean => x % 2 == 0)
-    .reduce((a: boolean, b: boolean): boolean => a != b);
+  let out = xs.map((x: i32): bool => x % 2 == 0)
+    .reduce((a: bool, b: bool): bool => a != b);
   match (out) {
     Some(v) => { if (v) { return 1i64; } return 0i64; },
     None => { return -99i64; }
   }
 }
 @noinline function selected(xs: i32[]): i64 {
-  let out = xs.filter((x: i32): boolean => x % 2 != 0)
+  let out = xs.filter((x: i32): bool => x % 2 != 0)
     .map((x: i32): i64 => x as i64)
     .reduce((a: i64, b: i64): i64 => a * 2i64 - b);
   match (out) { Some(v) => { return v; }, None => { return -99i64; } }
 }
 @noinline function rejected(xs: i32[]): i64 {
-  let out = xs.filter((x: i32): boolean => x < 0).reduce((a: i32, b: i32): i32 => a + b);
+  let out = xs.filter((x: i32): bool => x < 0).reduce((a: i32, b: i32): i32 => a + b);
   match (out) { Some(v) => { return v as i64; }, None => { return -99i64; } }
 }
 // A copy, a branch phi and a loop phi all join the same private component.
 // Repeated tests/reads must use the same scalar payload without taking it.
-@noinline function carried(xs: i32[], pick: boolean): i64 {
+@noinline function carried(xs: i32[], pick: bool): i64 {
   let out = xs.map((x: i32): i64 => x as i64 + 1i64).reduce((a: i64, b: i64): i64 => a + b);
   let saved = out;
   if (pick) { out = None; }
@@ -66,12 +66,12 @@ func scalarOptionSource() string {
   let out = xs.map((x: i32): i64 => x as i64 + 1i64).reduce((a: i64, b: i64): i64 => a + b);
   return take_box(out);
 }
-@noinline function external(xs: i32[], seed: Option[i64], use_seed: boolean): i64 {
+@noinline function external(xs: i32[], seed: Option[i64], use_seed: bool): i64 {
   let out = xs.map((x: i32): i64 => x as i64 + 1i64).reduce((a: i64, b: i64): i64 => a + b);
   if (use_seed) { out = seed; }
   match (out) { Some(v) => { return v; }, None => { return -99i64; } }
 }
-function check(xs: i32[], count: boolean): i32 {
+function check(xs: i32[], count: bool): i32 {
   let n = xs.len();
   let sum = (n as i64 * (n as i64 + 1i64)) / 2i64;
   let want = sum;

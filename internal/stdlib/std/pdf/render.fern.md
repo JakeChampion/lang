@@ -226,12 +226,12 @@ pub const MAX_PIXELS: i32 = 16777216;
 
 // A colour with three levels from 0 to 255. A paint with a colour whose
 // `none` is true changes no pixel.
-struct Color { r: i32, g: i32, b: i32, none: boolean }
+struct Color { r: i32, g: i32, b: i32, none: bool }
 
 // The pixels that a paint can change. `all` is true for each pixel of the
 // picture. If not, `mask` has the part of each pixel that a paint can
 // change, and a paint changes no pixel outside the mask.
-struct Clip { all: boolean, mask: vector.Mask }
+struct Clip { all: bool, mask: vector.Mask }
 
 // The clip that has each pixel of the picture.
 function no_clip(): Clip {
@@ -727,7 +727,7 @@ function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
 }
 
 @inline
-function is_device(kind: i32): boolean {
+function is_device(kind: i32): bool {
   return kind == GRAY || kind == RGB || kind == CMYK;
 }
 
@@ -896,7 +896,7 @@ struct Graphics {
   stroke_pattern: Pattern[],
   // True in the content of a cell of a pattern that has no colours of its
   // own. That content cannot change a colour.
-  fixed: boolean,
+  fixed: bool,
   fill_alpha: i32,
   stroke_alpha: i32,
   // The blend mode, as its index in `MODES`.
@@ -1229,7 +1229,7 @@ pub function fonts(): Fonts {
 
 // `f` with the substitute font `program` for the fonts of the family
 // `family`. `bold` and `italic` tell the look of `program`.
-pub function (own f: Fonts) with_substitute(family: font.Family, bold: boolean, italic: boolean, program: truetype.Font): Fonts {
+pub function (own f: Fonts) with_substitute(family: font.Family, bold: bool, italic: bool, program: truetype.Font): Fonts {
   let look = font.Look { family: family, bold: bold, italic: italic };
   return Fonts { ...f, substitutes: f.substitutes.append(Substitute { look: look, font: program }) };
 }
@@ -1315,7 +1315,7 @@ function substituted(own f: font.Font, all: [Substitute]): (Face, i64) {
 // or -1: a `FontFile2` stream, or else a `FontFile3` stream, or else a
 // `FontFile` stream. The second part tells that the stream is a
 // `FontFile` stream.
-function program_number(descriptor: pdf.Object): (i32, boolean) {
+function program_number(descriptor: pdf.Object): (i32, bool) {
   if let pdf.Ref(number) = read.get(descriptor, "FontFile2") {
     return (number, false);
   }
@@ -1342,7 +1342,7 @@ function tables_of(bytes: u8[]): Program {
 
 // The program of the bytes of a font program. The bytes of a `FontFile`
 // stream are a Type 1 program.
-function parsed_program(bytes: u8[], plain: boolean): Program {
+function parsed_program(bytes: u8[], plain: bool): Program {
   if (!plain) {
     return tables_of(bytes);
   }
@@ -1371,7 +1371,7 @@ function program_of(d: read.Document, descriptor: pdf.Object): (Program, i64) {
 
 // The character maps of a font program: a Unicode map, a Macintosh map
 // and a symbol map.
-struct Maps { unicode: boolean, mac: boolean, symbol: boolean }
+struct Maps { unicode: bool, mac: bool, symbol: bool }
 
 // The glyph of the code `code` in the symbol map of `p`, or 0. The codes
 // of such a map start at F000, at F100, at F200 or at 0.
@@ -1416,7 +1416,7 @@ function coded_glyph(p: truetype.Font, maps: Maps, code: i32): i32 {
 
 // The glyph of each code of the simple font `f` in its program `p`.
 // `named` tells if the font uses the characters of its encoding.
-function glyphs_of(p: truetype.Font, f: font.Font, named: boolean): i32[] {
+function glyphs_of(p: truetype.Font, f: font.Font, named: bool): i32[] {
   let maps = Maps { unicode: p.cmap >= 0, mac: p.has_map(1, 0), symbol: p.has_map(3, 0) };
   let out: i32[] = [];
   for code in 0..256 {
@@ -1517,7 +1517,7 @@ function cid_map(p: truetype.Font): u8[] {
 
 // Whether the simple font `dict` uses the characters of its encoding to
 // find its glyphs, and the cost of the read.
-function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (boolean, i64) {
+function is_named(d: read.Document, dict: pdf.Object, descriptor: pdf.Object): (bool, i64) {
   let (flags, first) = d.get_with_cost(descriptor, "Flags");
   let (encoding, second) = d.get_with_cost(dict, "Encoding");
   let name = read.name_of(encoding);
@@ -1981,11 +1981,11 @@ function fill_of(name: string): i32 {
   return if (name == "f*" || name == "B*" || name == "b*") { 2 } else { 0 };
 }
 
-function strokes(name: string): boolean {
+function strokes(name: string): bool {
   return name == "S" || name == "s" || name == "B" || name == "B*" || name == "b" || name == "b*";
 }
 
-function closes(name: string): boolean {
+function closes(name: string): bool {
   return name == "s" || name == "b" || name == "b*";
 }
 
@@ -2049,7 +2049,7 @@ function (m: Mark) with(left: i32, top: i32, width: i32, height: i32): Mark {
 
 // True when `m` has each pixel of the rectangle of `width` by `height`
 // pixels at (left, top).
-function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): boolean {
+function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): bool {
   return left >= m.left && top >= m.top && left + width <= m.right && top + height <= m.bottom;
 }
 
@@ -2280,7 +2280,7 @@ function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode:
 // the colour below the group, for a mask of the luminosity. `table` has
 // the value of the mask for each level of the alpha or of the
 // luminosity.
-struct Soft { luminosity: boolean, back: Color, table: u8[] }
+struct Soft { luminosity: bool, back: Color, table: u8[] }
 
 // The value of `s` for the pixel at `i` of the layer `layer`.
 function (s: Soft) at(layer: [u8], i: i32): u8 {
@@ -2458,7 +2458,7 @@ function (own r: Run) placed(op: read.Operation): Run {
 // true when the module paints each glyph from the masks of a strike.
 // `within` is the rectangle of `clip`, and `matrix` takes the units of
 // the content to pixels.
-struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
+struct Ink { stamps: bool, w: i32, within: vector.Region, clip: Clip, color: Color, matrix: vector.Matrix }
 
 // The glyphs of the strings of one operator: the text matrix after the
 // last glyph, and the part of the budget that they use. `path` has the
@@ -2706,7 +2706,7 @@ const MOVES: string[] = ["Td", "TD", "Tm", "T*"];
 const STYLES: string[] = ["Tc", "Tw", "Tz", "TL", "Ts", "Tr"];
 
 // Whether `name` is an operator of text.
-function is_text(name: string): boolean {
+function is_text(name: string): bool {
   return SHOWS.contains(name) || MOVES.contains(name) || STYLES.contains(name) || name == "BT" || name == "ET" || name == "Tf";
 }
 
@@ -2758,7 +2758,7 @@ function no_samples(): Samples {
 
 // What the dictionary of an image gives. `parts` is the count of the
 // numbers of a sample, and `key` has the ranges of a colour key mask.
-struct Header { width: i32, height: i32, bits: i32, stencil: boolean, space: Space, parts: i32, decode: f64[], key: f64[] }
+struct Header { width: i32, height: i32, bits: i32, stencil: bool, space: Space, parts: i32, decode: f64[], key: f64[] }
 
 // The count of the numbers of a colour in the space `s`, or 0.
 function parts_of(s: Space): i32 {
@@ -2774,7 +2774,7 @@ function parts_of(s: Space): i32 {
   return if (is_device(s.kind)) { s.kind } else { 0 };
 }
 
-function is_true(o: pdf.Object): boolean {
+function is_true(o: pdf.Object): bool {
   if let pdf.Bool(b) = o {
     return b;
   }
@@ -2832,7 +2832,7 @@ function (h: Header) work(): i64 {
 }
 
 // Whether the module reads the samples of an image with the header `h`.
-function (h: Header) is_read(): boolean {
+function (h: Header) is_read(): bool {
   let bits = h.bits;
   if (bits != 1 && bits != 2 && bits != 4 && bits != 8 && bits != 16) {
     return false;
@@ -3119,7 +3119,7 @@ function stencil_alpha(h: Header, b: [u8]): u8[] {
 
 // Whether each part of the sample `x` of the row at `row` is in its range
 // of the colour key of `h`.
-function is_keyed(h: Header, b: [u8], row: i32, x: i32): boolean {
+function is_keyed(h: Header, b: [u8], row: i32, x: i32): bool {
   let scale = if (h.bits == 16) { 256.0 } else { 1.0 };
   for k in 0..h.parts {
     let v = part_at(b, row, h.parts * x + k, h.bits) as f64;
@@ -3724,8 +3724,8 @@ struct Source {
   inner: vector.Matrix,
   outer: vector.Matrix,
   // Whether the colour of each end continues past that end.
-  before: boolean,
-  after: boolean,
+  before: bool,
+  after: bool,
   // No number, or the four numbers of the box of the shading.
   box: f64[],
   space: Space,
@@ -3741,7 +3741,7 @@ struct Source {
 
 // A shading that the content named `name`, and its last ramp. `pattern`
 // is true for the name of a pattern.
-struct Kept { pattern: boolean, name: string, source: Source, ramp: u8[] }
+struct Kept { pattern: bool, name: string, source: Source, ramp: u8[] }
 
 // A shading for a paint. The parts with no comment are those of its
 // source.
@@ -3755,8 +3755,8 @@ struct Shade {
   // The numbers of the source. But a line has the parameter at the pixel
   // (0, 0), then its change for one pixel across and for one pixel down.
   numbers: f64[],
-  before: boolean,
-  after: boolean,
+  before: bool,
+  after: bool,
   // 3 bytes for each colour of a line or of two circles, and the index
   // of the last colour. The ramp has that colour two times.
   ramp: u8[],
@@ -3822,7 +3822,7 @@ function functions_of(d: read.Document, o: pdf.Object, inputs: i32, outputs: i32
 }
 
 // The two flags of the `Extend` array `o`, and the cost of the read.
-function flags_of(d: read.Document, o: pdf.Object): (boolean, boolean, i64) {
+function flags_of(d: read.Document, o: pdf.Object): (bool, bool, i64) {
   let (value, cost) = d.resolved_with_cost(o);
   let flags = [false, false];
   if let pdf.List(items) = value {
@@ -3858,7 +3858,7 @@ struct Dye { space: Space, functions: func.Function[], ground: Color, from: f64,
 // pattern, which can have a background. `budget` is the most that the
 // read can use. The result is empty for colours that the module does not
 // read.
-function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: boolean, budget: i64): (Dye[], i64) {
+function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: bool, budget: i64): (Dye[], i64) {
   let (s, first) = space_in(d, read.get(o, "ColorSpace"), 0);
   let need = parts_of(s);
   if (need == 0 || s.kind == INDEXED) {
@@ -3879,7 +3879,7 @@ function dye_in(d: read.Document, o: pdf.Object, kind: i32, pattern: boolean, bu
 // read. `outer` is the matrix of its pattern. `pattern` and `budget` are
 // as in `dye_in`. The result is empty for a shading that the module does
 // not paint.
-function source_in(d: read.Document, o: pdf.Object, pattern: boolean, outer: vector.Matrix, budget: i64): (Source[], i64) {
+function source_in(d: read.Document, o: pdf.Object, pattern: bool, outer: vector.Matrix, budget: i64): (Source[], i64) {
   let (number, first) = d.get_with_cost(o, "ShadingType");
   let kind = read.int_of(number, 0);
   if (kind < PLANE || kind > RADIAL) {
@@ -4106,7 +4106,7 @@ function shaded_pixels(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
 
 // The mask `m` with only its part in the mask `box`, or with only its
 // part outside `box` when `inside` is false.
-function boxed(m: vector.Mask, box: vector.Mask, inside: boolean): vector.Mask {
+function boxed(m: vector.Mask, box: vector.Mask, inside: bool): vector.Mask {
   let out = __alloc_u8(m.width * m.height);
   for row in 0..m.height {
     let y = m.top + row - box.top;
@@ -4152,7 +4152,7 @@ function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
 
 // The index in `kept` of the shading that the content named `name`, or
 // -1.
-function kept_at(kept: [Kept], pattern: boolean, name: string): i32 {
+function kept_at(kept: [Kept], pattern: bool, name: string): i32 {
   for k in 0..kept.len() {
     if (kept[k].pattern == pattern && kept[k].name == name) {
       return k;
@@ -4176,7 +4176,7 @@ function keeping(kept: Kept[], at: i32, k: Kept): Kept[] {
 
 // The source of the shading that the content of `r` names `name`. Also
 // its index in the shadings that the scope keeps, or -1, and the cost.
-function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (Source[], i32, i64) {
+function (r: Run) source_of(d: read.Document, pattern: bool, name: string): (Source[], i32, i64) {
   let at = kept_at(r.scope.kept, pattern, name);
   if (at >= 0) {
     return ([r.scope.kept[at].source], at, 1i64);
@@ -4195,7 +4195,7 @@ function (r: Run) source_of(d: read.Document, pattern: boolean, name: string): (
 // the matrix of `r`. A pattern has its own matrix from the start of the
 // content. The result has no shading when the module does not paint the
 // shading, or when its ramp needs more than the budget.
-function (own r: Run) with_shade(d: read.Document, pattern: boolean, name: string): (Run, Shade[]) {
+function (own r: Run) with_shade(d: read.Document, pattern: bool, name: string): (Run, Shade[]) {
   let (sources, at, cost) = r.source_of(d, pattern, name);
   let spent = Run { ...r, budget: r.budget - cost };
   if (sources.len() == 0 || spent.budget < 0i64) {
@@ -4235,7 +4235,7 @@ function (own r: Run) with_shading(d: read.Document, name: string): Run {
 // `r` with the pattern that the content names `name` as the colour of a
 // fill, or of a stroke when `stroke` is true. `n` has the numbers of the
 // colour for a pattern that has no colours of its own.
-function (own r: Run) patterned(d: read.Document, stroke: boolean, name: string, n: f64[]): Run {
+function (own r: Run) patterned(d: read.Document, stroke: bool, name: string, n: f64[]): Run {
   let s = if (stroke) { r.g.stroke_space } else { r.g.fill_space };
   let g = r.g.colored(stroke, s, Color { r: 0, g: 0, b: 0, none: true });
   let plain = Run { ...r, g: g };
@@ -4274,7 +4274,7 @@ struct Cell {
   // The number of the stream of the content.
   number: i32,
   // Whether the content gives the colours.
-  colours: boolean,
+  colours: bool,
   // The least x, the least y, the largest x and the largest y of the box.
   box: f64[],
   // The step across and the step down. Each is above 0.
@@ -4298,16 +4298,16 @@ struct Tile {
   // The matrix from a point of the cell (0, 0) to a pixel of the picture.
   onto: vector.Matrix,
   // True when the picture has two pixels for each pixel of the page.
-  smooth: boolean,
+  smooth: bool,
   // True when the paint gives the colour `ink`.
-  stencil: boolean,
+  stencil: bool,
   ink: Color,
 }
 
 // The picture for the pattern that the content named `name`. `base` is
 // the base of the scope for which the module made the picture. `page` is
 // true for a picture of the page, which is good for that base only.
-struct Laid { name: string, tile: Tile, base: vector.Matrix, page: boolean }
+struct Laid { name: string, tile: Tile, base: vector.Matrix, page: bool }
 
 // The place of the cells in a picture of `width` by `height` pixels.
 struct Lay {
@@ -4320,9 +4320,9 @@ struct Lay {
   // Three parts of the tile.
   back: vector.Matrix,
   onto: vector.Matrix,
-  smooth: boolean,
+  smooth: bool,
   // True for a picture of the page.
-  page: boolean,
+  page: bool,
 }
 
 // The matrix that moves a point by (x, y).
@@ -4379,7 +4379,7 @@ function cell_named(d: read.Document, patterns: pdf.Object, name: string, outer:
 
 // The count of the pixels of a tile for a step of `length` pixels. The
 // result is also true when the step is that whole number of pixels.
-function pixels_for(length: f64): (f64, boolean) {
+function pixels_for(length: f64): (f64, bool) {
   let n = (length + 0.5).floor().max(1.0);
   return (n, (length - n).abs() < 0.004);
 }
@@ -4394,7 +4394,7 @@ function sign_of(v: f64): f64 {
 // pixels along the second step. A step that goes to the left or up on
 // the page goes that way in the tile. `quarter` is true when the first
 // step goes up or down on the page.
-function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: boolean): vector.Matrix {
+function onto_of(to: vector.Matrix, across: f64, down: f64, quarter: bool): vector.Matrix {
   if (quarter) {
     let (first, second) = (sign_of(to.b), sign_of(to.c));
     return vector.Matrix { a: 0.0, b: first * across, c: second * down, d: 0.0, e: (1.0 - second) / 2.0 * down, f: (1.0 - first) / 2.0 * across };
@@ -4667,7 +4667,7 @@ function wrapped(i: i32, n: i32): i32 {
 
 // The parts of a paint of a tile over the mask `m` that are the same for
 // each pixel. The picture has `w` pixels in a row.
-struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: boolean, ink: Color }
+struct Wash { w: i32, m: vector.Mask, clip: Clip, alpha: i32, stencil: bool, ink: Color }
 
 // The level `under` after a paint of the level `paint`. `through` is the
 // part of `under` that stays, and `part` is the part of the paint. Each
@@ -4766,7 +4766,7 @@ function tiled_span(own out: u8[], k: Wash, row: i32, col: i32, n: i32, src: [u8
 // from the pixel `first`: across when `across` is true, and down if not.
 // The tile has no turn. Thus the place across is the same in each row,
 // and the place down is the same in each column.
-function (t: Tile) places(first: i32, n: i32, across: boolean): f64[] {
+function (t: Tile) places(first: i32, n: i32, across: bool): f64[] {
   let out = __alloc_f64(n);
   for k in 0..n {
     let middle = (first + k) as f64 + 0.5;
@@ -4942,7 +4942,7 @@ function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
 
 // The count of the costs of its mask that the paint of the tile `t`
 // uses.
-function tile_costs(t: Tile, upright: boolean): i64 {
+function tile_costs(t: Tile, upright: bool): i64 {
   if (!upright) {
     return 4i64;
   }
@@ -5000,7 +5000,7 @@ const STENCIL: i32 = 16384;
 // to the units of the glyph, and `saved` has the matrices that `q` saved.
 // `paints` is the count of the paints. `plain` is false after an operator
 // that an outline cannot have.
-struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector.Matrix[], paints: i32, plain: boolean, cost: i64 }
+struct Sketch { path: vector.Path, trace: Trace, m: vector.Matrix, saved: vector.Matrix[], paints: i32, plain: bool, cost: i64 }
 
 // `cell` with a rectangle for each run of the samples that paint in the
 // row `y` of the stencil `s`.
@@ -5189,7 +5189,7 @@ function (own r: Run) with_shapes(d: read.Document, face: i32, items: [pdf.Objec
 }
 
 // Whether one of the forms `forms` is a glyph procedure of `procs`.
-function shows_itself(forms: [i32], procs: [i32]): boolean {
+function shows_itself(forms: [i32], procs: [i32]): bool {
   for inside in forms {
     for number in procs {
       if (number == inside) {
@@ -5317,7 +5317,7 @@ const PAINT: i64 = 1024i64;
 
 // The numbers of the operands of `op`, and true when an operand is a
 // name.
-function numbers(op: read.Operation): (f64[], boolean) {
+function numbers(op: read.Operation): (f64[], bool) {
   let out: f64[] = [];
   let named = false;
   for o in op.operands {
@@ -5331,7 +5331,7 @@ function numbers(op: read.Operation): (f64[], boolean) {
 }
 
 // `g` with the fill colour or the stroke colour `c` in the space `s`.
-function (g: Graphics) colored(stroke: boolean, s: Space, c: Color): Graphics {
+function (g: Graphics) colored(stroke: bool, s: Space, c: Color): Graphics {
   if (stroke) {
     return Graphics { ...g, stroke_space: s, stroke: c, stroke_pattern: [] };
   }
@@ -5671,17 +5671,17 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
 }
 
 // Whether `name` is an operator that makes a path.
-function makes_path(name: string): boolean {
+function makes_path(name: string): bool {
   return name == "m" || name == "l" || name == "c" || name == "v" || name == "y" || name == "h" || name == "re";
 }
 
 // Whether `name` is an operator that ends a path.
-function ends_path(name: string): boolean {
+function ends_path(name: string): bool {
   return name == "n" || fill_of(name) != 0 || strokes(name);
 }
 
 // Whether `name` is an operator that sets a colour.
-function sets_color(name: string): boolean {
+function sets_color(name: string): bool {
   return kind_of(name) != UNKNOWN || name == "cs" || name == "CS" || NUMBERS.contains(name);
 }
 
@@ -5728,7 +5728,7 @@ function trimmed(op: read.Operation): read.Operation {
 
 // Whether `op` starts optional content, in the scope `scope`: a
 // sequence with the tag `OC` in content that shows.
-function starts_optional(scope: Scope, op: read.Operation): boolean {
+function starts_optional(scope: Scope, op: read.Operation): bool {
   let n = op.operands.len();
   return scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC";
 }
@@ -5796,7 +5796,7 @@ function (own r: Run) done(d: read.Document, before: read.Operation): Run {
 
 // Whether `name` is an operator that paints. `Do` is not one of them: an
 // image and a transparency group get a layer when they paint.
-function paints(name: string): boolean {
+function paints(name: string): bool {
   return ends_path(name) && name != "n" || SHOWS.contains(name) || name == "sh" || name == "BI";
 }
 
@@ -6004,7 +6004,7 @@ function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vecto
 
 // Whether a reader shows the annotation `a` on a screen. A `Popup` shows
 // only when a person opens it.
-function shows(a: read.Annotation): boolean {
+function shows(a: read.Annotation): bool {
   return a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup";
 }
 

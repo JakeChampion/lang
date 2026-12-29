@@ -24,7 +24,7 @@ function build(n: i32): List {
 function sum(l: List): i32 {
     let acc: i32 = 0;
     let cur: List = l;
-    let go: boolean = true;
+    let go: bool = true;
     while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } }
     return acc;
 }
@@ -63,7 +63,7 @@ function inc_all(xs: List): List {
     match (xs) { Cons(h, t) => { return Cons(h + 1, inc_all(t)); }, Nil => { return Nil; } }
 }
 function build(n: i32): List { let acc: List = Nil; let i: i32 = 0; while (i < n) { acc = Cons(1, acc); i = i + 1; } return acc; }
-function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: boolean = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
+function sum(l: List): i32 { let acc: i32 = 0; let cur: List = l; let go: bool = true; while (go) { match (cur) { Cons(h, t) => { acc = acc + h; cur = t; }, Nil => { go = false; } } } return acc; }
 function main(): i32 {
     if (sum(inc_all(build(300000))) != 600000) { return 1; }   // 300k elems, 1 -> 2 each
     return 0;

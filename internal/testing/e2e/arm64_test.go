@@ -677,7 +677,7 @@ function tok_punct_ch(t: Token): i32 {
     match (t) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
 }
 
-function is_comp_op(op: i32): boolean {
+function is_comp_op(op: i32): bool {
     return op == 1001 || op == 1002 || op == 1003 ||
            op == 1004 || op == 1005 || op == 1006;
 }
@@ -754,7 +754,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -870,7 +870,7 @@ function parse_program(src: string): Program {
     return Program { fns: fns, main_stmts: main_stmts };
 }
 
-function bool_to_i32(b: boolean): i32 { if (b) { return 1; } return 0; }
+function bool_to_i32(b: bool): i32 { if (b) { return 1; } return 0; }
 
 function find_fn(fns: FnDef[], name: string): i32 {
     let i: i32 = 0;
@@ -945,7 +945,7 @@ function eval_expr(e: Expr, names: string[], values: i32[], fns: FnDef[]): i32 {
 struct StepState {
     names: string[],
     values: i32[],
-    done: boolean,
+    done: bool,
     result: i32,
 }
 
@@ -1159,7 +1159,7 @@ function tok_punct_ch(t: Token): i32 {
     match (t) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
 }
 
-function is_comp_op(op: i32): boolean {
+function is_comp_op(op: i32): bool {
     return op == 1001 || op == 1002 || op == 1003 ||
            op == 1004 || op == 1005 || op == 1006;
 }
@@ -1237,7 +1237,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -1342,7 +1342,7 @@ function parse_program(src: string): Program {
     return Program { fns: fns, main_stmts: main_stmts };
 }
 
-function bool_to_i32(b: boolean): i32 { if (b) { return 1; } return 0; }
+function bool_to_i32(b: bool): i32 { if (b) { return 1; } return 0; }
 
 function find_fn(fns: FnDef[], name: string): i32 {
     let i: i32 = 0;
@@ -1422,7 +1422,7 @@ function eval_expr(e: Expr, names: string[], values: i32[], fns: FnDef[]): i32 {
 struct StepState {
     names: string[],
     values: i32[],
-    done: boolean,
+    done: bool,
     result: i32,
 }
 
@@ -1628,7 +1628,7 @@ function tok_punct_ch(t: Token): i32 {
     match (t) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
 }
 
-function is_comp_op(op: i32): boolean {
+function is_comp_op(op: i32): bool {
     return op == 1001 || op == 1002 || op == 1003 ||
            op == 1004 || op == 1005 || op == 1006;
 }
@@ -1691,7 +1691,7 @@ function parse_expr(toks: Token[], cur: Cell[i32]): Expr {
     return BinOp(BinOp { op: op, left: lhs, right: rhs });
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -1745,7 +1745,7 @@ function parse_program(src: string): Stmt[] {
     return stmts;
 }
 
-function bool_to_i32(b: boolean): i32 { if (b) { return 1; } return 0; }
+function bool_to_i32(b: bool): i32 { if (b) { return 1; } return 0; }
 
 function eval_expr(e: Expr, names: string[], values: i32[]): i32 {
     match (e) {
@@ -1796,7 +1796,7 @@ function env_assign(names: string[], values: i32[], name: string, v: i32): i32[]
 struct StepState {
     names: string[],
     values: i32[],
-    done: boolean,
+    done: bool,
     result: i32,
 }
 
@@ -2012,7 +2012,7 @@ function parse_factor(toks: Token[], cur: Cell[i32]): Expr {
     return inner;
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -2108,7 +2108,7 @@ function env_assign(names: string[], values: i32[], name: string, v: i32): i32[]
 struct StepState {
     names: string[],
     values: i32[],
-    done: boolean,
+    done: bool,
     result: i32,
 }
 
@@ -2314,7 +2314,7 @@ function parse_src(src: string): Expr {
     return parse_arith(toks, cur);
 }
 
-function is_num(e: Expr): boolean {
+function is_num(e: Expr): bool {
     match (e) { Num(_) => { return true; }, _ => { return false; } }
 }
 function num_value(e: Expr): i32 {
@@ -2429,7 +2429,7 @@ function eval(e: Expr, names: string[], values: i32[]): i32 {
     }
 }
 
-function roundtrip(src: string, names: string[], values: i32[]): boolean {
+function roundtrip(src: string, names: string[], values: i32[]): bool {
     let e: Expr = parse_src(src);
     return execute(compile_top(e), names, values) == eval(e, names, values);
 }
@@ -2626,10 +2626,10 @@ function parse_src(src: string): Expr {
     return parse_arith(toks, cur);
 }
 
-function is_num_with(e: Expr, want: i32): boolean {
+function is_num_with(e: Expr, want: i32): bool {
     match (e) { Num(n) => { return n.value == want; }, _ => { return false; } }
 }
-function is_num(e: Expr): boolean {
+function is_num(e: Expr): bool {
     match (e) { Num(_) => { return true; }, _ => { return false; } }
 }
 function num_value(e: Expr): i32 {
@@ -2718,7 +2718,7 @@ function count_binop(e: Expr): i32 {
     }
 }
 
-function ast_eq(a: Expr, b: Expr): boolean {
+function ast_eq(a: Expr, b: Expr): bool {
     match (a) {
         Num(an) => {
             match (b) {
@@ -2954,7 +2954,7 @@ function print_expr(e: Expr): string {
     }
 }
 
-function ast_eq(a: Expr, b: Expr): boolean {
+function ast_eq(a: Expr, b: Expr): bool {
     match (a) {
         Num(an) => {
             match (b) {
@@ -2981,7 +2981,7 @@ function ast_eq(a: Expr, b: Expr): boolean {
     }
 }
 
-function is_num(e: Expr): boolean {
+function is_num(e: Expr): bool {
     match (e) { Num(_) => { return true; }, _ => { return false; } }
 }
 function num_value(e: Expr): i32 {
@@ -3008,7 +3008,7 @@ function fold(e: Expr): Expr {
     }
 }
 
-function roundtrip_ok(src: string): boolean {
+function roundtrip_ok(src: string): bool {
     let e1: Expr = parse_src(src);
     let s: string = print_expr(e1);
     let e2: Expr = parse_src(s);
@@ -3182,7 +3182,7 @@ function parse_src(src: string): Expr {
 // match arms stay tight; -1 would be a legitimate folded value
 // in some cases, but the only caller (fold's BinOp arm) guards
 // the check with is_num() first.
-function is_num(e: Expr): boolean {
+function is_num(e: Expr): bool {
     match (e) { Num(_) => { return true; }, _ => { return false; } }
 }
 function num_value(e: Expr): i32 {
@@ -3257,7 +3257,7 @@ function count_binop(e: Expr): i32 {
 // idempotence: fold(fold(e)) ≡ fold(e). The op field is i32
 // so equality is byte-exact; same for Num.value. Var compares
 // by name. BinOp recurses into children.
-function ast_eq(a: Expr, b: Expr): boolean {
+function ast_eq(a: Expr, b: Expr): bool {
     match (a) {
         Num(an) => {
             match (b) {
@@ -3408,7 +3408,7 @@ function tok_punct_ch(t: Token): i32 {
     match (t) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -3679,7 +3679,7 @@ function tok_punct_ch(t: Token): i32 {
     match (t) { TokPunct(p) => { return p.ch; }, _ => { return 0; } }
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -3974,7 +3974,7 @@ function eval(e: Expr, names: string[], values: i32[]): i32 {
     }
 }
 
-function expect_kw(toks: Token[], pos: i32, kw: string): boolean {
+function expect_kw(toks: Token[], pos: i32, kw: string): bool {
     return tok_kind(toks[pos]) == 1 && tok_ident_name(toks[pos]) == kw;
 }
 
@@ -4543,7 +4543,7 @@ function tokenize(src: string): Token[] {
     let i: i32 = 0;
     let numV: i32 = 0;
     let start: i32 = 0;
-    let isFloat: boolean = false;
+    let isFloat: bool = false;
     while (i < n) {
         let b: i32 = src[i] as i32;
         if (b == 47 && i + 1 < n && src[i + 1] == 47) {
@@ -4699,13 +4699,13 @@ struct TokEof   { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
     return name == "function" || name == "let" ||
            name == "if" || name == "else" || name == "while" ||
            name == "for" || name == "break" || name == "continue" ||
            name == "return" || name == "true" || name == "false" ||
            name == "match" || name == "struct" || name == "type" ||
-           name == "boolean" || name == "void" || name == "string" ||
+           name == "bool" || name == "void" || name == "string" ||
            name == "i32" || name == "i64" || name == "u8" ||
            name == "u32" || name == "u64" || name == "f32" ||
            name == "f64" || name == "usize";
@@ -4894,7 +4894,7 @@ struct TokEof   { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
     return name == "function" || name == "let" || name == "if";
 }
 
@@ -5037,7 +5037,7 @@ struct TokEof   { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
     return name == "function" || name == "let" || name == "if" ||
            name == "else" || name == "while" || name == "return" ||
            name == "true" || name == "false" || name == "match" ||
@@ -5150,7 +5150,7 @@ struct TokEof   { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
     return name == "function" || name == "let" || name == "if" ||
            name == "else" || name == "while" || name == "return" ||
            name == "true" || name == "false" || name == "match" ||
@@ -5177,7 +5177,7 @@ function tokenize(src: string): Token[] {
             while (i < n && src[i] != 10) { i = i + 1; }
         } else if (b == 47 && i + 1 < n && src[i + 1] == 42) {
             i = i + 2;
-            let closed: boolean = false;
+            let closed: bool = false;
             while (i + 1 < n) {
                 if (src[i] == 42 && src[i + 1] == 47) {
                     i = i + 2;
@@ -5291,16 +5291,16 @@ struct TokEof   { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokKw(TokKw), TokStr(TokStr), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_digit(b: i32): boolean { return b >= 48 && b <= 57; }
-function is_alpha(b: i32): boolean {
+function is_digit(b: i32): bool { return b >= 48 && b <= 57; }
+function is_alpha(b: i32): bool {
     return (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95;
 }
-function is_alphanumeric(b: i32): boolean { return is_digit(b) || is_alpha(b); }
-function is_ws(b: i32): boolean {
+function is_alphanumeric(b: i32): bool { return is_digit(b) || is_alpha(b); }
+function is_ws(b: i32): bool {
     return b == 32 || b == 9 || b == 10 || b == 13;
 }
 
-function is_keyword(name: string): boolean {
+function is_keyword(name: string): bool {
     return name == "function" || name == "let" || name == "if" ||
            name == "else" || name == "while" || name == "return" ||
            name == "true" || name == "false" || name == "match" ||
@@ -5479,11 +5479,11 @@ struct TokEof { _pad: i32 }
 
 enum Token { TokInt(TokInt), TokIdent(TokIdent), TokPunct(TokPunct), TokEof(TokEof) }
 
-function is_digit(b: i32): boolean { return b >= 48 && b <= 57; }
-function is_alpha(b: i32): boolean {
+function is_digit(b: i32): bool { return b >= 48 && b <= 57; }
+function is_alpha(b: i32): bool {
     return (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95;
 }
-function is_alphanumeric(b: i32): boolean { return is_digit(b) || is_alpha(b); }
+function is_alphanumeric(b: i32): bool { return is_digit(b) || is_alpha(b); }
 
 function tokenize(src: string): Token[] {
     let toks: Token[] = [];
@@ -6358,7 +6358,7 @@ function main(): i32 {
 func TestArm64StdlibBundle19(t *testing.T) {
 	src := `
 import "std/http";
-function is(o: Option[i32], want: i32): boolean {
+function is(o: Option[i32], want: i32): bool {
     if let Some(v) = o { return v == want; }
     return false;
 }
@@ -7445,7 +7445,7 @@ function main(): i32 {
 func TestArm64StringExtras(t *testing.T) {
 	src := `
 import "std/string";
-function bstr(b: boolean): string { if (b) { return "true"; } return "false"; }
+function bstr(b: bool): string { if (b) { return "true"; } return "false"; }
 
 function main(): i32 {
     // fields — runs of whitespace as separator, no empties.
@@ -7616,7 +7616,7 @@ function tokenize(s: string): string[] {
   while (i <= sLen) {
     let b: i32 = 0;
     if (i < sLen) { b = s[i] as i32; }
-    let is_break: boolean = i == sLen || b == 32;
+    let is_break: bool = i == sLen || b == 32;
     if (is_break) {
       if (i > start) { out = out.append(slice_unchecked(s, start, i).to_owned()); }
       start = i + 1;
@@ -7681,7 +7681,7 @@ func TestArm64NestedTupleFieldExprType(t *testing.T) {
 }
 
 func TestArm64ReturnTupleI64Settle(t *testing.T) {
-	src := `function pick(cond: boolean): (i64, i32) {
+	src := `function pick(cond: bool): (i64, i32) {
     if (cond) {
         return (1234567890123, 42);
     }
@@ -7820,7 +7820,7 @@ function main(): i32 {
 }
 
 func TestArm64SettleGenericCallArgs(t *testing.T) {
-	src := `function pick[T](cond: boolean, a: T, b: T): T {
+	src := `function pick[T](cond: bool, a: T, b: T): T {
     if (cond) { return a; }
     return b;
 }
@@ -7835,7 +7835,7 @@ function main(): i32 {
 }
 
 func TestArm64SettleGenericCallArgsFloat(t *testing.T) {
-	src := `function pick[T](cond: boolean, a: T, b: T): T {
+	src := `function pick[T](cond: bool, a: T, b: T): T {
     if (cond) { return a; }
     return b;
 }
@@ -7877,7 +7877,7 @@ func TestArm64SettleMapLitInCondArms(t *testing.T) {
 	src := `
 import "core/map";
 function main(): i32 {
-    let cond: boolean = true;
+    let cond: bool = true;
     let m: Map[string, i64] = if (cond) { Map { "a": 1234567890123 } } else { Map { "a": 0 } };
     let v: i64 = m.get_or("a", 0);
     if (v == 1234567890123) { return 0; }
@@ -7890,7 +7890,7 @@ function main(): i32 {
 
 func TestArm64FloatLitInTupleViaIfExpr(t *testing.T) {
 	src := `function main(): i32 {
-    let cond: boolean = true;
+    let cond: bool = true;
     let p: (f64, i32) = if (cond) { (3.14, 42) } else { (0.0, 0) };
     if (p.0 > 3.0 && p.0 < 4.0 && p.1 == 42) { return 0; }
     return 1;
@@ -7943,7 +7943,7 @@ function main(): i32 {
 
 func TestArm64UnifyIfArmsPolymorphicFloat(t *testing.T) {
 	src := `struct N { v: f64 }
-function get(n: N, cond: boolean): f64 {
+function get(n: N, cond: bool): f64 {
     return if (cond) { n.v } else { 0.0 };
 }
 function main(): i32 {
@@ -7958,7 +7958,7 @@ function main(): i32 {
 }
 
 func TestArm64IfExprI64BlockType(t *testing.T) {
-	src := `function pickOpt(cond: boolean, a: i64, b: i64): i64 {
+	src := `function pickOpt(cond: bool, a: i64, b: i64): i64 {
     return if (cond) { a } else { b };
 }
 function main(): i32 {
@@ -8006,7 +8006,7 @@ function main(): i32 {
 }
 
 func TestArm64UnifyIfArmsTupleElementWiden(t *testing.T) {
-	src := `function pick(b: boolean): (i64, f64) {
+	src := `function pick(b: bool): (i64, f64) {
     return if (b) { (1234567890123, 3.14) } else { (0 as i64, 0.0) };
 }
 function main(): i32 {
@@ -8481,7 +8481,7 @@ function main(): i32 {
 }
 
 func TestArm64PointerPayloadPairForm(t *testing.T) {
-	src := `function pick(b: boolean): Option[string] {
+	src := `function pick(b: bool): Option[string] {
     if (b) { return Some("hello world"); }
     return None;
 }
@@ -8857,7 +8857,7 @@ func TestArm64Generic(t *testing.T) {
 	}{
 		{"generic identity", `function id[T](x: T): T { return x; }
 function main(): i32 { return id(42); }`, 42},
-		{"generic with two type params", `function pick[A, B](a: A, b: B, take_first: boolean): A {
+		{"generic with two type params", `function pick[A, B](a: A, b: B, take_first: bool): A {
     return a;
 }
 function main(): i32 { return pick(7, "hi", true); }`, 7},
@@ -9921,7 +9921,7 @@ function main(): i32 {
     m1 = m1.insert("a", 1);
     m1 = m1.insert("b", 2);
     let m2 = m1;                       // alias → rc=2
-    let ok: boolean = m2.contains("a");
+    let ok: bool = m2.contains("a");
     let m3 = m2.remove("a");            // rc>1 → copy; m1/m2 intact
     if (!ok)            { return 1; }
     if (m1.len() != 2)  { return 2; }

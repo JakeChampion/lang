@@ -2,7 +2,7 @@ import "./ast";
 import "./astwalk";
 import "./util";
 
-struct LenLoopMatch { ok: boolean, idx: string, arr: string, root: string, bound: string }
+struct LenLoopMatch { ok: bool, idx: string, arr: string, root: string, bound: string }
 
 struct LenPath { path: string, root: string }
 
@@ -220,7 +220,7 @@ function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
   return LenPath { path: "", root: "" };
 }
 
-function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): boolean {
+function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): bool {
   let q = p - 1;
   while (q >= 0) {
     let st = stmts[q];
@@ -245,7 +245,7 @@ function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): boolean {
   return false;
 }
 
-function elb_is_nonneg_int(e: ast.Expr): boolean {
+function elb_is_nonneg_int(e: ast.Expr): bool {
   match (e) {
     ast.ExprNumber(n) => {
       if (n.is_float) {
@@ -263,8 +263,8 @@ function elb_is_nonneg_int(e: ast.Expr): boolean {
   }
 }
 
-function elb_assigns_stmt(st: ast.Stmt, name: string): boolean {
-  function vs(s: ast.Stmt, own hit: boolean): boolean {
+function elb_assigns_stmt(st: ast.Stmt, name: string): bool {
+  function vs(s: ast.Stmt, own hit: bool): bool {
     if (hit) {
       return true;
     }
@@ -280,7 +280,7 @@ function elb_assigns_stmt(st: ast.Stmt, name: string): boolean {
   return astwalk.fold_stmt_spine(st, false, vs);
 }
 
-function elb_assigns_stmts(stmts: ast.Stmt[], name: string): boolean {
+function elb_assigns_stmts(stmts: ast.Stmt[], name: string): bool {
   for st in stmts {
     if (elb_assigns_stmt(st, name)) {
       return true;
@@ -289,12 +289,12 @@ function elb_assigns_stmts(stmts: ast.Stmt[], name: string): boolean {
   return false;
 }
 
-function elb_binds_stmts(stmts: ast.Stmt[], name: string): boolean {
+function elb_binds_stmts(stmts: ast.Stmt[], name: string): bool {
   return util.has_str(astwalk.collect_bound_stmts(stmts, []), name);
 }
 
-function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): boolean {
-  function vs(s: ast.Stmt, own ok: boolean): boolean {
+function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): bool {
+  function vs(s: ast.Stmt, own ok: bool): bool {
     if (!ok) {
       return false;
     }
@@ -317,7 +317,7 @@ function elb_idx_monotonic_stmts(stmts: ast.Stmt[], idx: string): boolean {
   return ok;
 }
 
-function elb_is_monotonic_incr(v: ast.Expr, idx: string): boolean {
+function elb_is_monotonic_incr(v: ast.Expr, idx: string): bool {
   match (v) {
     ast.ExprBinary(b) => {
       if (b.op == "+") {
@@ -381,7 +381,7 @@ function elb_mark_stmt(st: ast.Stmt, idx: string, arr: string): ast.Stmt {
   }
 }
 
-struct CondMark { e: ast.Expr, past: boolean }
+struct CondMark { e: ast.Expr, past: bool }
 
 function elb_mark_cond(c: ast.Expr, m: LenLoopMatch, arr: string): CondMark {
   match (c) {

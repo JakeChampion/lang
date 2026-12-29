@@ -31,7 +31,7 @@ function emit(path: string): i32 {
     return 4;
   }
   let polls = cell_new(0);
-  let cancelled = (): boolean => {
+  let cancelled = (): bool => {
     polls.set(polls.get() + 1);
     return stop != 0 && polls.get() == stop;
   };

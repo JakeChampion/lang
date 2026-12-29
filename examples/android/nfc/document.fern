@@ -318,7 +318,7 @@ function entry[M](name: string, label: string, value: string, typed: (string) =>
 // The screen of the tab. `ready` is true while the reader mode of the
 // phone is on. `lift` makes the message of the app from a message of the
 // tab.
-pub function view[M](m: Model, ready: boolean, lift: (Msg) => M): ui.El[M] {
+pub function view[M](m: Model, ready: bool, lift: (Msg) => M): ui.El[M] {
   let rows: ui.El[M][] = [
     ui.text("Type three fields from the two lines of letters at the bottom of the photo page. They are the key to the chip.").colored(ui.MUTED).wrapped(),
     entry("document", "Document number", m.number, (text: string): M => lift(Number(text))),

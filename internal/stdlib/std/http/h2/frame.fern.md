@@ -158,7 +158,7 @@ pub function preface(): u8[] {
 
 ```fern
 <<5 pub struct Priority>>=
-pub struct Priority { exclusive: boolean, dependency: i32, weight: i32 }
+pub struct Priority { exclusive: bool, dependency: i32, weight: i32 }
 
 pub struct Setting { id: i32, value: i32 }
 
@@ -167,20 +167,20 @@ pub enum Frame {
   Headers(HeadersFrame),
   PriorityFrame(i32, Priority),
   RstStream(i32, i32),
-  Settings(boolean, Setting[]),
+  Settings(bool, Setting[]),
   PushPromise(PushPromiseFrame),
-  Ping(boolean, u8[]),
+  Ping(bool, u8[]),
   GoAway(GoAwayFrame),
   WindowUpdate(i32, i32),
-  Continuation(i32, boolean, u8[]),
+  Continuation(i32, bool, u8[]),
   Unknown(UnknownFrame),
 }
 
-pub struct DataFrame { stream: i32, end_stream: boolean, data: u8[], padding: i32 }
+pub struct DataFrame { stream: i32, end_stream: bool, data: u8[], padding: i32 }
 
-pub struct HeadersFrame { stream: i32, end_stream: boolean, end_headers: boolean, priority: Option[Priority], block: u8[], padding: i32 }
+pub struct HeadersFrame { stream: i32, end_stream: bool, end_headers: bool, priority: Option[Priority], block: u8[], padding: i32 }
 
-pub struct PushPromiseFrame { stream: i32, promised: i32, end_headers: boolean, block: u8[] }
+pub struct PushPromiseFrame { stream: i32, promised: i32, end_headers: bool, block: u8[] }
 
 pub struct GoAwayFrame { last_stream: i32, code: i32, debug: u8[] }
 
@@ -276,7 +276,7 @@ pub function stream_at(buf: u8[], from: i32): i32 {
   return __be32(buf, from + 5) & MAX_WINDOW;
 }
 
-pub function end_stream_at(buf: u8[], from: i32): boolean {
+pub function end_stream_at(buf: u8[], from: i32): bool {
   return (buf[from + 4] as i32 & 1) != 0;
 }
 ```
@@ -393,7 +393,7 @@ function __settings(flags: i32, stream: i32, payload: u8[]): Result[Frame, Frame
   if (stream != 0) {
     return Err(__connection(PROTOCOL_ERROR, "SETTINGS on stream " + stream.to_string()));
   }
-  let ack: boolean = (flags & 1) != 0;
+  let ack: bool = (flags & 1) != 0;
   if (ack && payload.len() != 0) {
     return Err(__connection(FRAME_SIZE_ERROR, "SETTINGS ACK with a payload"));
   }
@@ -552,7 +552,7 @@ function __encode_headers(h: HeadersFrame): u8[] {
   }
 }
 
-function __flag(on: boolean, bit: i32): i32 {
+function __flag(on: bool, bit: i32): i32 {
   if (on) {
     return bit;
   }
@@ -621,11 +621,11 @@ pub function headers_data(own out: u8[], stream: i32, data: [u8], n: i32): u8[] 
   return out;
 }
 
-pub function headers_bytes(stream: i32, end_stream: boolean, end_headers: boolean, block: u8[]): u8[] {
+pub function headers_bytes(stream: i32, end_stream: bool, end_headers: bool, block: u8[]): u8[] {
   return __framed(HEADERS, __flag(end_stream, 1) | __flag(end_headers, 4), stream, block);
 }
 
-pub function data_bytes(stream: i32, end_stream: boolean, data: u8[]): u8[] {
+pub function data_bytes(stream: i32, end_stream: bool, data: u8[]): u8[] {
   return __framed(DATA, __flag(end_stream, 1), stream, data);
 }
 ```

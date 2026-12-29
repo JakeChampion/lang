@@ -2,7 +2,7 @@ import "./ssalargearrayvalue" as array;
 import "./ssastringvalue" as strings;
 import "./ssalargepushwideranges" as current;
 
-function class_at(words: i64, extra: i64, small: boolean, bins: i64[]): i32 {
+function class_at(words: i64, extra: i64, small: bool, bins: i64[]): i32 {
   if (small && words <= 65535 as i64 - extra) {
     return -3;
   }
@@ -23,7 +23,7 @@ pub function array_class(r: array.Interval): i32 {
   return if (low == class_at(r.high, 3 as i64, false, bins)) { low } else { -1 };
 }
 
-pub function string_class(r: strings.Interval, fused: boolean): i32 {
+pub function string_class(r: strings.Interval, fused: bool): i32 {
   if (!strings.valid_interval(r)) {
     return -1;
   }
@@ -50,7 +50,7 @@ pub function array_intervals(): array.Interval[] {
   return result;
 }
 
-pub function string_intervals(fused: boolean): strings.Interval[] {
+pub function string_intervals(fused: bool): strings.Interval[] {
   let result: strings.Interval[] = [];
   let bins = current.capacities();
   let extra = if (fused) { 3 as i64 } else { 0 as i64 };

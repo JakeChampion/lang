@@ -38,7 +38,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
   return test.pass();
 }
 
-function near(a: f64, b: f64): boolean {
+function near(a: f64, b: f64): bool {
   return (a - b).abs() < 0.000001;
 }
 

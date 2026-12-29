@@ -216,7 +216,7 @@ pub function home(root: string, name: string): string {
 
 // Moves the model of `root` to its own directory. False when `root` does
 // not have each file of a model.
-function settled(root: string): boolean {
+function settled(root: string): bool {
   let Some(m) = weights_in(root) else {
     return false;
   };
@@ -235,7 +235,7 @@ pub function names(root: string): string[] {
   if (root == "") {
     return [];
   }
-  return known().filter((m: Model): boolean => m.files.installed(home(root, m.name))).map((m: Model): string => m.name);
+  return known().filter((m: Model): bool => m.files.installed(home(root, m.name))).map((m: Model): string => m.name);
 }
 
 function selection(root: string): string {
@@ -243,7 +243,7 @@ function selection(root: string): string {
 }
 
 // Keeps `name` as the model that the app loads.
-pub function select(root: string, name: string): boolean {
+pub function select(root: string, name: string): bool {
   let part = selection(root) + ".part";
   return write_file(part, name).is_ok() && rename(part, selection(root)).is_ok();
 }
@@ -270,7 +270,7 @@ pub function current(root: string): string {
 }
 
 // True when the directory `from` has the weights of a model.
-pub function offers(from: string): boolean {
+pub function offers(from: string): bool {
   return from != "" && weights_in(from).is_some();
 }
 
@@ -287,9 +287,9 @@ pub function copied(from: string, root: string): string {
 }
 
 // Deletes the files of the model `name`.
-pub function deleted(root: string, name: string): boolean {
+pub function deleted(root: string, name: string): bool {
   let dir = home(root, name);
-  return root != "" && known().any((m: Model): boolean => m.name == name) && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
+  return root != "" && known().any((m: Model): bool => m.name == name) && (remove_dir_all(dir).is_ok() || stat(dir).is_err());
 }
 
 // Deletes what the models read before the first question of a

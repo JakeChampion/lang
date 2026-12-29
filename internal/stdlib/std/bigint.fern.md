@@ -64,7 +64,7 @@ import "std/number_parse";
 ```fern
 <<2 pub struct BigInt>>=
 pub struct BigInt {
-  neg: boolean,
+  neg: bool,
   mag: u64[],
 }
 ```
@@ -102,11 +102,11 @@ function __bi_trim(a: u64[]): u64[] {
   return out;
 }
 
-function __bi_is_zero_mag(a: u64[]): boolean {
+function __bi_is_zero_mag(a: u64[]): bool {
   return a.len() == 1 && a[0] == 0 as u64;
 }
 
-function __bi_make(neg: boolean, mag: u64[]): BigInt {
+function __bi_make(neg: bool, mag: u64[]): BigInt {
   let m = __bi_trim(mag);
   if (__bi_is_zero_mag(m)) {
     return BigInt { neg: false, mag: m };
@@ -353,11 +353,11 @@ pub function parse(s: string): Result[BigInt, number_parse.ParseNumberError] {
   return Ok(__bi_make(neg, mag));
 }
 
-pub function (a: BigInt) is_zero(): boolean {
+pub function (a: BigInt) is_zero(): bool {
   return __bi_is_zero_mag(a.mag);
 }
 
-pub function (a: BigInt) is_negative(): boolean {
+pub function (a: BigInt) is_negative(): bool {
   return a.neg;
 }
 
@@ -389,7 +389,7 @@ pub function (a: BigInt) cmp(b: BigInt): i32 {
   return c;
 }
 
-pub function (a: BigInt) eq(b: BigInt): boolean {
+pub function (a: BigInt) eq(b: BigInt): bool {
   return a.cmp(b) == 0;
 }
 
@@ -542,7 +542,7 @@ pub function (a: BigInt) word64(i: i32): u64 {
   return v;
 }
 
-pub function (a: BigInt) has_low_bits(k: i32): boolean {
+pub function (a: BigInt) has_low_bits(k: i32): bool {
   if (k <= 0) {
     return false;
   }
@@ -561,7 +561,7 @@ pub function (a: BigInt) has_low_bits(k: i32): boolean {
   return (a.mag[limbs] & mask) != 0 as u64;
 }
 
-pub function (a: BigInt) bit(i: i32): boolean {
+pub function (a: BigInt) bit(i: i32): bool {
   if (i < 0) {
     return false;
   }
@@ -715,7 +715,7 @@ function __bi_divmod_mag(a: u64[], b: u64[]): (u64[], u64[]) {
   return (__bi_trim(q), __bi_shr_limbs(__bi_trim(rem), s));
 }
 
-function __bi_shl_limbs(a: u64[], s: i32, extend: boolean): u64[] {
+function __bi_shl_limbs(a: u64[], s: i32, extend: bool): u64[] {
   let mask = __bi_mask();
   let sh = __bi_sh32();
   let bs = s as u64;

@@ -7,7 +7,7 @@ import "../semrecords";
 import "../semtypes";
 import "../typeinfo";
 
-function require(ok: boolean): void {
+function require(ok: bool): void {
   if (!ok) {
     exit(196);
   }
@@ -18,12 +18,12 @@ function metadata(row: ssaprepare.Emitted, m: physicalbody.Metadata): ssaprepare
   return ssaprepare.Emitted { ...row, body: ssaprepare.Body { ...row.body, selected: s } };
 }
 
-function check(row: ssaprepare.Emitted, expected: boolean): void {
+function check(row: ssaprepare.Emitted, expected: bool): void {
   let p = caller.check_selected([row], row.label_name, row.context.architecture);
   require(p.ok == expected && p.function_name == row.label_name);
 }
 
-function schema(row: ssaprepare.Emitted, e: semrecords.Enum, expected: boolean): void {
+function schema(row: ssaprepare.Emitted, e: semrecords.Enum, expected: bool): void {
   let m = selected.metadata(row);
   check(metadata(row, physicalbody.Metadata { ...m, enums: semrecords.enums_of([e]) }), expected);
 }

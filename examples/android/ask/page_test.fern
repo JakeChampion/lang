@@ -56,7 +56,7 @@ function test_fonts(): text.Fonts {
     found = found.append(fonts.find_in(font_dir(), "Roboto", w));
   }
   let italic_ws = [400, 700];
-  let italics: Option[(fonts.Found, boolean)][] = [];
+  let italics: Option[(fonts.Found, bool)][] = [];
   for w in italic_ws {
     italics = italics.append(fonts.find_italic_in(font_dir(), "Roboto", w));
   }
@@ -97,13 +97,13 @@ function held(hold: string): page.System {
   return page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
-      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => {
+      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): bool => {
         let sent = out.emit(part);
         if let session.Token(_, _) = session.event_of(part) {
           wait_at(hold, out);
         }
         return sent;
-      }, (): boolean => !out.cancelled())),
+      }, (): bool => !out.cancelled())),
       peak: 0,
       context: 0,
     },
@@ -272,7 +272,7 @@ function test_a_wrong_file(): test.TestOutcome {
 // The file `.asked` gets each address.
 function downloads(shared: string, looks: Cell[i32]): page.Fetch {
   return page.Fetch {
-    start: (address: string, name: string, wifi: boolean): i64 => {
+    start: (address: string, name: string, wifi: bool): i64 => {
       if (!address.starts_with("https://huggingface.co/Qwen/") && !address.starts_with("https://huggingface.co/unsloth/Qwen3-")) {
         return -1i64;
       }
@@ -658,7 +658,7 @@ function test_tables_and_code(): test.TestOutcome {
 function test_the_list_of_conversations(): test.TestOutcome {
   let talks = new_dir("listed");
   let offer = new_dir("offer") + "/text";
-  let sys = page.System { ...searches(""), share: (text: string): boolean => write_file(offer, text).is_ok() };
+  let sys = page.System { ...searches(""), share: (text: string): bool => write_file(offer, text).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
   s = until(ask(sim.tap(s, page.CLEAR_LABEL), "I am vegetarian."), page.READY);
   s = sim.tap(s, page.TALKS_LABEL);
@@ -714,7 +714,7 @@ function test_the_hint_shows(): test.TestOutcome {
 function test_copy_again_and_edit(): test.TestOutcome {
   let clip = new_dir("clip") + "/text";
   let offer = new_dir("offer") + "/text";
-  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): boolean => write_file(clip, text).is_ok(), share: (text: string): boolean => write_file(offer, text).is_ok() };
+  let sys = page.System { ...searches(new_dir("held") + "/hold"), copy: (text: string): bool => write_file(clip, text).is_ok(), share: (text: string): bool => write_file(offer, text).is_ok() };
   let question = "What is the capital of France?";
   let s = until(ask(ready_on(sys), question), page.READY);
   s = sim.frame(sim.tap(s, page.COPY_LABEL));
@@ -1099,7 +1099,7 @@ function test_corrections(): test.TestOutcome {
 function test_copy(): test.TestOutcome {
   let talks = new_dir("copy from");
   let file = new_dir("copy file") + "/copy";
-  let sys = page.System { ...searches(""), keep: (name: string, text: string): boolean => name.starts_with(store.COPY_NAME) && write_file(file, text).is_ok() };
+  let sys = page.System { ...searches(""), keep: (name: string, text: string): bool => name.starts_with(store.COPY_NAME) && write_file(file, text).is_ok() };
   let s = until(ask(ready_in(talks, sys), "I am vegetarian."), page.READY);
   s = sim.frame(sim.tap(settings(s, page.SAVE_COPY_LABEL), page.SAVE_COPY_LABEL));
   let kept = sim.shows(s, page.NOTE_KEPT).to_string();
@@ -1125,7 +1125,7 @@ function test_copy(): test.TestOutcome {
 // the task tells the model so.
 function test_actions(): test.TestOutcome {
   let asked = new_dir("asked") + "/action";
-  let sys = page.System { ...searches(""), act: (a: actions.Action): boolean => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
+  let sys = page.System { ...searches(""), act: (a: actions.Action): bool => write_file(asked, a.action + " " + a.extras.len().to_string()).is_ok() };
   let s = until(ask(ready_in(new_dir("actions"), sys), "Set a timer for ten minutes."), page.READY);
   let p = s.shell.app;
   let done = [p.answer, lines(p), read_file(asked).unwrap_or(""), sim.shows(s, "Timer: 10 minutes").to_string()];
@@ -1229,7 +1229,7 @@ function settled(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, page.M
 // and gets its answer. With the setting off, the model writes none.
 function test_nexts(): test.TestOutcome {
   let talks = new_dir("nexts");
-  let sys = page.System { ...searches(""), spare: (): boolean => true };
+  let sys = page.System { ...searches(""), spare: (): bool => true };
   let s = until(ask(ready_in(talks, sys), "What is the capital of France?"), page.READY);
   let early = [s.shell.app.answer, (s.shell.app.hinting || s.shell.app.hint_due).to_string(), sim.shows(s, "What about tomorrow?").to_string()];
   s = settled(s);
@@ -1268,7 +1268,7 @@ function read_ahead(own s: sim.Sim[page.Page, page.Msg]): sim.Sim[page.Page, pag
 // it does not read the conversation before the question.
 function test_read_ahead(): test.TestOutcome {
   let none: chat.Message[] = [];
-  let sys = page.System { ...searches(""), spare: (): boolean => true };
+  let sys = page.System { ...searches(""), spare: (): bool => true };
   let s = ready_in(new_dir("ahead"), sys);
   let during = s.shell.app.priming.to_string();
   s = read_ahead(s);
@@ -1315,7 +1315,7 @@ function test_sources(): test.TestOutcome {
   let talks = new_dir("sources");
   let opened = new_dir("opened") + "/link";
   let calls = cell_new(0);
-  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): boolean => write_file(opened, link).is_ok() };
+  let sys = page.System { ...recorded(searches(""), calls), browse: (link: string): bool => write_file(opened, link).is_ok() };
   let s = until(ask(ready_in(talks, sys), "What is the weather in Boston?"), page.SEARCHING);
   let during = sim.shows(s, page.SOURCES_LABEL).to_string();
   s = until(until(s, page.WRITING), page.READY);
@@ -1476,11 +1476,11 @@ function test_stop_the_notes(): test.TestOutcome {
 // A system whose model waits before it reads a prompt, while the file
 // `hold` has text and the page asks for no stop. With `late`, the model
 // does not obey the stop, and it ends its text itself.
-function waits_first(hold: string, late: boolean): page.System {
+function waits_first(hold: string, late: bool): page.System {
   return page.System {
     ...page.system(page.no_fetch()),
     model: (dir: string): own session.Session => session.Session {
-      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): boolean => out.emit(part) || late, (): boolean => {
+      service: worker.service((): session.Held => session.held(dir), (own h: session.Held, request: u8[], out: worker.Outbox): session.Held => session.answer(h, request, (part: u8[]): bool => out.emit(part) || late, (): bool => {
         wait_at(hold, out);
         return late || !out.cancelled();
       })),
@@ -1490,7 +1490,7 @@ function waits_first(hold: string, late: boolean): page.System {
   };
 }
 
-function stopped_notes(late: boolean): string {
+function stopped_notes(late: bool): string {
   let hold = new_dir("held-notes") + "/hold";
   let s = ready_on(waits_first(hold, late));
   let holds = write_file(hold, "1");
@@ -1518,11 +1518,11 @@ function stopped_notes(late: boolean): string {
 // `sys` with a `working` that writes each call to `calls` as a digit: 1
 // for the start of the work and 2 for its end.
 function recorded(sys: page.System, calls: Cell[i32]): page.System {
-  return page.System { ...sys, working: (on: boolean): void => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
+  return page.System { ...sys, working: (on: bool): void => calls.set(calls.get() * 10 + (if (on) { 1 } else { 2 })) };
 }
 
 // True when the digits of `calls` are pairs of a start and an end.
-function paired(calls: i32): boolean {
+function paired(calls: i32): bool {
   let n = calls;
   while (n > 0) {
     if (n % 100 != 12) {
@@ -1584,8 +1584,8 @@ function test_voice(): test.TestOutcome {
   let log = new_dir("voice") + "/log";
   let sys = page.System {
     ...page.system(page.no_fetch()),
-    say: (text: string): boolean => write_file(log, "say " + text).is_ok(),
-    hush: (): boolean => write_file(log, "hush").is_ok(),
+    say: (text: string): bool => write_file(log, "say " + text).is_ok(),
+    hush: (): bool => write_file(log, "hush").is_ok(),
   };
   let s = until(ask(ready_on(sys), "What is a fern?"), page.READY);
   let none = sim.shows(s, page.READ_LABEL).to_string();
@@ -1608,7 +1608,7 @@ function test_voice(): test.TestOutcome {
 }
 
 // Adds `line` to the file `log`.
-function logged(log: string, line: string): boolean {
+function logged(log: string, line: string): bool {
   return write_file(log, read_file(log).unwrap_or("") + line + "\n").is_ok();
 }
 
@@ -1632,9 +1632,9 @@ function test_a_conversation_by_voice(): test.TestOutcome {
     ...searches(""),
     hears: true,
     listen: (): i32 => if (logged(log, "listen")) { page.LISTEN_STARTED } else { page.LISTEN_FAILED },
-    deafen: (): boolean => logged(log, "deafen"),
-    say: (text: string): boolean => logged(log, "say " + text),
-    hush: (): boolean => logged(log, "hush"),
+    deafen: (): bool => logged(log, "deafen"),
+    say: (text: string): bool => logged(log, "say " + text),
+    hush: (): bool => logged(log, "hush"),
   };
   let question = "What is the capital of France?";
   let s = stepped(sim.send(ready_on(sys), page.CanSpeak), 2);
@@ -1691,7 +1691,7 @@ function test_speech(): test.TestOutcome {
     ...page.system(page.no_fetch()),
     hears: true,
     listen: (): i32 => read_file(answer).unwrap_or("").parse[i32]().unwrap_or(page.LISTEN_STARTED),
-    deafen: (): boolean => write_file(log, "stop").is_ok(),
+    deafen: (): bool => write_file(log, "stop").is_ok(),
   };
   let s = sim.after(sim.type_in(ready_on(sys), "prompt", "What is"), 30i64);
   let shown = sim.shows(s, page.SPEAK_LABEL).to_string();
@@ -1732,7 +1732,7 @@ function state_of(s: sim.Sim[page.Page, page.Msg]): string {
 function test_entries(): test.TestOutcome {
   let talks = new_dir("entry-talks");
   let hold = new_dir("entry") + "/hold";
-  let sys = page.System { ...held(hold), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): boolean => true };
+  let sys = page.System { ...held(hold), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): bool => true };
   let s = started_on(page.Dirs { model: new_dir("private"), shared: fixture_dir(), talks: talks }, sys);
   // The page has no model yet, and the field has the focus.
   s = sim.send(s, page.New(false));
@@ -1773,7 +1773,7 @@ function test_an_entry_with_no_microphone(): test.TestOutcome {
 // A shortcut ends a conversation by voice. The microphone stays on for a
 // spoken question, and it stops for a written one.
 function test_an_entry_ends_a_conversation_by_voice(): test.TestOutcome {
-  let sys = page.System { ...searches(""), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): boolean => true, say: (_text: string): boolean => true, hush: (): boolean => true };
+  let sys = page.System { ...searches(""), hears: true, listen: (): i32 => page.LISTEN_STARTED, deafen: (): bool => true, say: (_text: string): bool => true, hush: (): bool => true };
   let got: string[] = [];
   for speak in [true, false] {
     let s = stepped(sim.send(ready_on(sys), page.CanSpeak), 2);

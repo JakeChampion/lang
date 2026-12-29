@@ -162,7 +162,7 @@ function main(): i32 { let t: i32 = 0; let r: i32 = 0; while (r < 100) { t = t +
 		},
 		{
 			name: "rebind_under_branch",
-			src: `function round(c: boolean): i32 {
+			src: `function round(c: bool): i32 {
     let p: (i32, i32) = (0, 0);
     if (c) { p = (1, 2); }
     p = (3, 4);

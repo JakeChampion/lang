@@ -7,7 +7,7 @@ import "./fixtures/jpeg_entropy" as streams;
 import "./fixtures/jpeg_planes" as expected;
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -24,11 +24,11 @@ function marker_at(input: [u8], wanted: i32): Option[i32] {
   return None;
 }
 
-function rejected(input: [u8], limits: planes.PlaneLimits, error: planes.PlaneError): boolean {
+function rejected(input: [u8], limits: planes.PlaneLimits, error: planes.PlaneError): bool {
   return match (planes.decode(input, limits, never)) { Err(e) => e == error, Ok(_) => false };
 }
 
-function reference(input: [u8], values: (i32) => u8[]): boolean {
+function reference(input: [u8], values: (i32) => u8[]): bool {
   let Ok(image) = planes.decode(input, planes.default_limits(), never) else {
     return false;
   };
@@ -218,7 +218,7 @@ function ownership(): test.TestOutcome {
   backing = backing.append(8);
   let view = backing[1:backing.len() - 1];
   let shared = cell_new(backing);
-  let first = match (planes.decode(view, planes.default_limits(), (): boolean => {
+  let first = match (planes.decode(view, planes.default_limits(), (): bool => {
     shared.set(shared.get().with(1, 0));
     return false;
   })) { Ok(v) => v, _ => { return test.fail("input window"); } };
@@ -237,7 +237,7 @@ function ownership(): test.TestOutcome {
 function cancellation(): test.TestOutcome {
   for input in [zero_stream(), streams.fractional_sampling()] {
     let polls = cell_new(0);
-    let count = (): boolean => {
+    let count = (): bool => {
       polls.set(polls.get() + 1);
       return false;
     };
@@ -253,7 +253,7 @@ function cancellation(): test.TestOutcome {
     }
     for stop in 1..=total {
       let seen = cell_new(0);
-      let cancel = (): boolean => {
+      let cancel = (): bool => {
         seen.set(seen.get() + 1);
         return seen.get() == stop;
       };

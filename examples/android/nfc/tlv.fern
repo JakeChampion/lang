@@ -40,7 +40,7 @@ pub function (e: Error) to_string(): string {
 const MAX_DEPTH: i32 = 16;
 
 // True for a tag whose value is data objects.
-pub function is_constructed(tag: u32): boolean {
+pub function is_constructed(tag: u32): bool {
   let first = tag;
   while (first > 0xff) {
     first >>= 8;

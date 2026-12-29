@@ -1,11 +1,11 @@
 import "./ssainlineuniqueisa" as isa;
 import "std/string";
 
-pub struct State { regs: i32[], slot: i32, zero: i32, below: i32, ok: boolean }
+pub struct State { regs: i32[], slot: i32, zero: i32, below: i32, ok: bool }
 
-pub struct Case { tagged: boolean, view: boolean, low: boolean, one: boolean }
+pub struct Case { tagged: bool, view: bool, low: bool, one: bool }
 
-pub struct Boundary { arm: boolean, input: string, result: string, flags: boolean }
+pub struct Boundary { arm: bool, input: string, result: string, flags: bool }
 
 pub function initial(b: Boundary): State {
   let regs: i32[] = [];
@@ -46,7 +46,7 @@ function value(s: State, name: string, b: Boundary, width: i32): i32 {
   return slot_value(s, name, b, width);
 }
 
-function writable(r: i32, b: Boundary): boolean {
+function writable(r: i32, b: Boundary): bool {
   if (isa.reg(b.result, b.arm, 64) == r && r >= 0) {
     return true;
   }
@@ -73,7 +73,7 @@ function pointer(s: State, name: string, b: Boundary, width: i32): i32 {
   return if (v == 1 || v == 2) { v } else { 0 };
 }
 
-function header(s: State, address: string, b: Boundary, c: Case): boolean {
+function header(s: State, address: string, b: Boundary, c: Case): bool {
   if (c.tagged || c.low) {
     return false;
   }
@@ -146,7 +146,7 @@ pub function branch(s: State, op: isa.Op, b: Boundary, c: Case): i32 {
   return -1;
 }
 
-pub function result(s: State, b: Boundary, c: Case): boolean {
+pub function result(s: State, b: Boundary, c: Case): bool {
   let expected = !c.tagged && !c.low && c.one;
   if (b.flags) {
     return s.zero == (if (expected) { 1 } else { 0 });

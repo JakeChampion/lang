@@ -2,11 +2,11 @@ import "./shapes";
 
 struct Pt { x: i32, y: i32 }
 
-struct Flag { bit: boolean }
+struct Flag { bit: bool }
 
 struct Box[T] { value: T }
 
-enum Generic { Pack(Box[boolean]) }
+enum Generic { Pack(Box[bool]) }
 
 enum H { S(Pt), N(i32) }
 
@@ -74,7 +74,7 @@ function main(): i32 {
   if (imported(Hidden(shapes.secret())) != 7) {
     return 6;
   }
-  if (generic(Pack(Box[boolean] { value: true })) != 1 || generic(Pack(Box[boolean] { value: false })) != 0) {
+  if (generic(Pack(Box[bool] { value: true })) != 1 || generic(Pack(Box[bool] { value: false })) != 0) {
     return 7;
   }
   return 0;

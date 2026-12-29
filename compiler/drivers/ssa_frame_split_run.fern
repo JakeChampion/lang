@@ -21,7 +21,7 @@ function graph(terms: ssa.STerm[]): ssa.SFunc {
   return ssa.SFunc { name: "split", nparams: 0, nvals: 0, blocks: blocks, entry: 0, takes_env: false };
 }
 
-function same(a: boolean[], b: boolean[]): boolean {
+function same(a: bool[], b: bool[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -33,12 +33,12 @@ function same(a: boolean[], b: boolean[]): boolean {
   return true;
 }
 
-function split(terms: ssa.STerm[], ok: boolean[], tied: i32[], fwd: i32[]): ssa.FrameSplit {
+function split(terms: ssa.STerm[], ok: bool[], tied: i32[], fwd: i32[]): ssa.FrameSplit {
   let f = graph(terms);
   return ssa.frame_split(f, ssa.block_positions(f), ok, tied, fwd);
 }
 
-function check(cond: boolean, what: string, failures: i32): i32 {
+function check(cond: bool, what: string, failures: i32): i32 {
   if (cond) {
     return failures;
   }

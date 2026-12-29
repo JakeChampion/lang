@@ -73,7 +73,7 @@ function entropy(seed: i32, n: i32): u8[] {
   return out;
 }
 
-struct Ends { client: h3q.Conn, server: Option[h3q.Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: boolean, requests: HttpRequest[], ids: i64[], responses: string, window: i64, raw: boolean, tickets: boolean, wall: i64 }
+struct Ends { client: h3q.Conn, server: Option[h3q.Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: bool, requests: HttpRequest[], ids: i64[], responses: string, window: i64, raw: bool, tickets: bool, wall: i64 }
 
 function begin(): Result[Ends, string] {
   return begin_at(client_config(), false, WALL_MS);
@@ -81,7 +81,7 @@ function begin(): Result[Ends, string] {
 
 // begin_at starts a connection at wall time `wall`. With `tickets` the
 // server issues tickets and takes 0-RTT.
-function begin_at(cc: conn.Config, tickets: boolean, wall: i64): Result[Ends, string] {
+function begin_at(cc: conn.Config, tickets: bool, wall: i64): Result[Ends, string] {
   let q = conn.client(cc, entropy(1, conn.client_entropy(cc)), START, time.timestamp_from_unix_millis(wall))?;
   return Ok(Ends { client: h3q.client(q, h3.config()), server: None, now: 0 as i64, log: "", lose_every: 0, carried: 0, reorder: false, requests: [], ids: [], responses: "", window: 0 as i64, raw: false, tickets: tickets, wall: wall });
 }
@@ -109,7 +109,7 @@ function to_server(e: Ends, d: u8[]): Ends {
   return Ends { ...e, server: Some(h3q.server(q, h3.config()).receive(d, at_ns(e.now))) };
 }
 
-function carried(e: Ends): (Ends, boolean) {
+function carried(e: Ends): (Ends, bool) {
   let n = e.carried + 1;
   return (Ends { ...e, carried: n }, e.lose_every > 0 && n % e.lose_every == 0);
 }
@@ -127,7 +127,7 @@ function ordered(e: Ends, out: u8[][]): u8[][] {
   return back;
 }
 
-function round(e: Ends): (Ends, boolean) {
+function round(e: Ends): (Ends, bool) {
   let c = e.client.transmit(at_ns(e.now));
   let out = c.datagrams();
   c = c.sent();

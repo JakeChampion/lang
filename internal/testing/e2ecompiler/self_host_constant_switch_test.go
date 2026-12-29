@@ -17,7 +17,7 @@ enum Op { A0, A1, A2, A3, A4, B0, B1, B2, B3, B4, C0, C1, C2, C3, C4, D0, D1, D2
     return match (op) { A0 | A1 | A2 | A3 | A4 => 0, B0 | B1 | B2 | B3 | B4 => 1, C0 | C1 | C2 | C3 | C4 => 2, D0 | D1 | D2 | D3 | D4 => 255 };
 }
 
-@noinline function odd(op: Op): boolean {
+@noinline function odd(op: Op): bool {
     return match (op) { A1 | A3 | B1 | B3 | C1 | C3 | D1 | D3 => true, A0 | A2 | A4 | B0 | B2 | B4 | C0 | C2 | C4 | D0 | D2 | D4 => false };
 }
 
@@ -50,12 +50,12 @@ enum Op { A0, A1, A2, A3, A4, B0, B1, B2, B3, B4, C0, C1, C2, C3, C4, D0, D1, D2
     return s;
 }
 
-@noinline function chosen(k: i32): boolean {
+@noinline function chosen(k: i32): bool {
     return k == -3 || k == -1 || k == 2 || k == 4 || k == 60;
 }
 
 // The low half of k is the value of the test, and its high half is not zero.
-@noinline function narrowed(k: i64): boolean {
+@noinline function narrowed(k: i64): bool {
     let n = k as i32;
     return n == 0 || n == 1 || n == 2 || n == 4 || n == 9;
 }

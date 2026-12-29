@@ -41,7 +41,7 @@ function demo(f: Files): string[] {
 // The stream of the page. `written` and `played` count frames. `played`
 // is the count at the time `since`, in ns, and it grows from then while
 // `playing` is true.
-struct Stream { rate: Cell[i32], written: Cell[i64], played: Cell[i64], since: Cell[i64], playing: Cell[boolean], heard: Cell[i32[]] }
+struct Stream { rate: Cell[i32], written: Cell[i64], played: Cell[i64], since: Cell[i64], playing: Cell[bool], heard: Cell[i32[]] }
 
 // The frames that the page holds for at most: a part of a second.
 const HELD_PARTS: i32 = 4;
@@ -56,7 +56,7 @@ function played(st: Stream): i64 {
 }
 
 // Starts or stops the count of the frames that the page plays.
-function turned(st: Stream, on: boolean): void {
+function turned(st: Stream, on: bool): void {
   st.played.set(played(st));
   st.since.set(clock.monotonic_nanos());
   st.playing.set(on);
@@ -104,7 +104,7 @@ function device(): player.Device {
     grant: (): void => {},
     roots: ["music"],
     names: (at: string): string[] => [],
-    is_dir: (path: string): boolean => false,
+    is_dir: (path: string): bool => false,
     demo: (): string[] => demo(f),
     now: (): i64 => clock.monotonic_nanos(),
     dirs: (at: string): string[] => [],
@@ -114,11 +114,11 @@ function device(): player.Device {
     keep_lists: (text: string): void => {},
     keep_prefs: (text: string): void => {},
     keep_place: (text: string): void => {},
-    write_bytes: (path: string, bytes: u8[]): boolean => false,
-    ask_write: (path: string): boolean => false,
+    write_bytes: (path: string, bytes: u8[]): bool => false,
+    ask_write: (path: string): bool => false,
     to_back: (): void => {},
     asked: (): tune.Msg[] => [],
-    write_text: (path: string, text: string): boolean => false,
+    write_text: (path: string, text: string): bool => false,
     kept: (name: string): u8[] => [],
     put: (name: string, bytes: u8[]): void => {},
     show: (now: tune.Now): void => {},

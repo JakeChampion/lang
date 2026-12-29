@@ -16,7 +16,7 @@ function mix(n: i32, a: f64x2, k: f64, b: f32x4, s: string, c: f64x2): f64x2 {
   return a * c + __f64x2_splat(t);
 }
 
-function pick(flag: boolean, a: f64x2, b: f64x2): f64x2 {
+function pick(flag: bool, a: f64x2, b: f64x2): f64x2 {
   if (flag) {
     return a + b;
   }

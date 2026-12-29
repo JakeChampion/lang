@@ -4,7 +4,7 @@ import "../ssaprepare";
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     eprint("small caller instruction controls failed: " + group);
     exit(180);
@@ -70,11 +70,11 @@ function refusals(): void {
   }
 }
 
-function same(a: isa.Op, b: isa.Op): boolean {
+function same(a: isa.Op, b: isa.Op): bool {
   return a.kind == b.kind && a.width == b.width && a.source == b.source && a.destination == b.destination && address_same(a, b) && a.immediate == b.immediate && a.condition == b.condition && a.target == b.target && a.symbol == b.symbol;
 }
 
-function address_same(a: isa.Op, b: isa.Op): boolean {
+function address_same(a: isa.Op, b: isa.Op): bool {
   return a.base == b.base && a.index == b.index && a.scale == b.scale && a.offset == b.offset;
 }
 

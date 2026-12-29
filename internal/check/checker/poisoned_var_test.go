@@ -448,9 +448,9 @@ func TestEachUnknownNameInATupleHasAnError(t *testing.T) {
 		body  string
 		codes string
 	}{
-		{`let q: boolean = (zz, zz);`, "E001,E001"},
+		{`let q: bool = (zz, zz);`, "E001,E001"},
 		{`let q = (zz, yy);`, "E001,E001"},
-		{`let q: (boolean, boolean) = (zz, zz);`, "E001,E001"},
+		{`let q: (bool, bool) = (zz, zz);`, "E001,E001"},
 		{`let q = (zz, 1 + true);`, "E001,E009"},
 	} {
 		err := checkSource(t, `function main(): i32 { `+tc.body+` return 0; }`)

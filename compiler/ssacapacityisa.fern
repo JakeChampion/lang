@@ -55,7 +55,7 @@ function address_parts(parts: string[], displacement: string): Address {
   return Address { base: base, index: index, scale: util.digits_to_i32(scale), offset: if (displacement == "") { 0 } else { util.digits_to_i32(displacement) } };
 }
 
-function valid_scale(scale: string): boolean {
+function valid_scale(scale: string): bool {
   return scale == "1" || scale == "2" || scale == "4" || scale == "8";
 }
 
@@ -194,7 +194,7 @@ function unary(name: string, rest: string): Op {
   return empty(0);
 }
 
-function branch(name: string): boolean {
+function branch(name: string): bool {
   for candidate in ["jmp", "je", "jz", "jne", "jnz", "js", "jns", "jb", "jc", "jnae", "jae", "jnb", "jnc", "jbe", "jna", "ja", "jnbe", "jl", "jnge", "jge", "jnl", "jg", "jnle", "jle", "jng", "jo", "jno"] {
     if (name == candidate) {
       return true;
@@ -405,7 +405,7 @@ function allocator_heap(name: string, a: string, b: string): Op {
   return allocator_heap_read(name, from, dst, w, move);
 }
 
-function allocator_heap_read(name: string, from: string, dst: i32, w: i32, move: boolean): Op {
+function allocator_heap_read(name: string, from: string, dst: i32, w: i32, move: bool): Op {
   if (from == "" || dst < 0 || w == 0) {
     return empty(0);
   }
@@ -467,7 +467,7 @@ function array_box_operands(name: string, a: string, b: string): Op {
   return index_only_lea(name, a, b);
 }
 
-function constructor_symbol(s: string): boolean {
+function constructor_symbol(s: string): bool {
   if (s == "" || s[0] >= b'0' && s[0] <= b'9') {
     return false;
   }
@@ -504,7 +504,7 @@ function constructor_decode(line: string): Op {
 
 // __fern_rec_box_N for a box of N words, 1 to 255, with N in decimal and no
 // leading zero.
-function sized_box_routine(name: string): boolean {
+function sized_box_routine(name: string): bool {
   if (!name.starts_with("__fern_rec_box_") || name.len() > 18) {
     return false;
   }
@@ -613,7 +613,7 @@ function heap_operand(name: string, a: string, b: string): Op {
   return if (name == "cmpq" || name == "cmpl") { Op { ...empty(30), width: w, source: reg, symbol: symbol } } else { empty(0) };
 }
 
-function array_dependency(name: string): boolean {
+function array_dependency(name: string): bool {
   return name == "__fern_capw" || name == "__fern_large_push";
 }
 

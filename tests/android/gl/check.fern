@@ -20,7 +20,7 @@ function gl_active_texture(unit: i32): void;
 function gl_blend_func(source: i32, dest: i32): void;
 
 // The two pixels differ by at most 2 in each channel.
-function near(a: i32, b: i32): boolean {
+function near(a: i32, b: i32): bool {
   for shift in [0, 8, 16, 24] {
     if (((a >> shift & 255) - (b >> shift & 255)).abs() > 2) {
       return false;
@@ -31,7 +31,7 @@ function near(a: i32, b: i32): boolean {
 
 // True when a clear keeps the alpha of its colour, with the colour
 // premultiplied: white at half alpha, and then no colour.
-function clears(c: gl.Canvas): boolean {
+function clears(c: gl.Canvas): bool {
   c.clear(draw.rgba(255, 255, 255, 128));
   let half = c.read();
   c.clear(0);

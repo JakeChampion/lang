@@ -43,7 +43,7 @@ function frame(): vision.Gray {
 }
 
 // True when `v` is from `low` to before `high`.
-function within(v: i32, low: i32, high: i32): boolean {
+function within(v: i32, low: i32, high: i32): bool {
   return v >= low && v < high;
 }
 
@@ -78,7 +78,7 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // The chroma of the frame: the mark on the page is red, and the light on
 // the page is warm. The chroma has half the size of the luma.
 function chroma(): document.Chroma {
-  let red = (x: i32, y: i32): boolean => within(x, 35, 50) && within(y, 25, 40);
+  let red = (x: i32, y: i32): bool => within(x, 35, 50) && within(y, 25, 40);
   return document.Chroma {
     cb: gray(160, 120, (x: i32, y: i32): i32 => if (red(x, y)) {
       100

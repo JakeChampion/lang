@@ -315,7 +315,7 @@ function large(): u8[] {
   return out;
 }
 
-function settings(level: i32, strategy: i32, block: i32, rsync: boolean, setdict: boolean): layout.Settings {
+function settings(level: i32, strategy: i32, block: i32, rsync: bool, setdict: bool): layout.Settings {
   let zopts = zopfli.Options { iterations: 15, blocksplitting: true, maxblocks: 15 };
   return layout.Settings { level: level, strategy: strategy, block: block * 1024, rsync: rsync, setdict: setdict, zopts: zopts };
 }
@@ -372,7 +372,7 @@ function zopfli_input(): u8[] {
   return out;
 }
 
-function zopfli_summary(o: zopfli.Options, data: u8[], instart: i32, final: boolean): string {
+function zopfli_summary(o: zopfli.Options, data: u8[], instart: i32, final: bool): string {
   let (out, bits) = zopfli.deflate_part(o, data, instart, data.len(), final);
   return summary(out) + " " + bits.to_string();
 }

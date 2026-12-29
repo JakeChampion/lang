@@ -34,7 +34,7 @@ pub function set(path: string, mode: i32): Result[void, IoError] {
   return chmod(path, mode);
 }
 
-pub function set_at(path: string, mode: i32, follow: boolean): Result[void, IoError] {
+pub function set_at(path: string, mode: i32, follow: bool): Result[void, IoError] {
   return chmod_at(path, mode, follow);
 }
 ```
@@ -44,7 +44,7 @@ pub function set_at(path: string, mode: i32, follow: boolean): Result[void, IoEr
 ```fern
 <<the owner>>=
 // Gives the file to a user and a group. An id of -1 keeps the present one.
-pub function set_owner(path: string, user: i32, group: i32, follow: boolean): Result[void, IoError] {
+pub function set_owner(path: string, user: i32, group: i32, follow: bool): Result[void, IoError] {
   return chown_at(path, user, group, follow);
 }
 ```

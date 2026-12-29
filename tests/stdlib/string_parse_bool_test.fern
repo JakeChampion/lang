@@ -3,7 +3,7 @@ import "core/error";
 import "std/string";
 import "core/cmp";
 
-function equal_error[E: cmp.Eq](a: E, b: E): boolean {
+function equal_error[E: cmp.Eq](a: E, b: E): bool {
   return a == b;
 }
 
@@ -31,7 +31,7 @@ function test_canonical_spellings(): test.TestOutcome {
 }
 
 function test_empty_input(): test.TestOutcome {
-  return test.assert_eq(parsed(""), "error: boolean input is empty");
+  return test.assert_eq(parsed(""), "error: bool input is empty");
 }
 
 function test_invalid_text(): test.TestOutcome {

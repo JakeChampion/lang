@@ -1,4 +1,4 @@
-function __fern_dir_chmod(dirfd: i32, path: string, mode: i32, follow: boolean): Result[void, IoError] {
+function __fern_dir_chmod(dirfd: i32, path: string, mode: i32, follow: bool): Result[void, IoError] {
   if (__count_byte(path, 0) > 0) {
     return Err(__fern_io_error(22, __fern_path_copy(path, path.len())));
   }

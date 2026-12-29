@@ -15,7 +15,7 @@ function probe(nregs: i32, nsaved: i32): ssa.Alloc {
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.BINARY, 8, [5, 1], "add"), inst(ssa.BINARY, 9, [6, 1], "add")], term: ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: 1, t: 0, f: 0, value: 0, targets: [] }, preds: [1] };
   let b3 = ssa.SBlock { id: 3, insts: [inst(ssa.BINARY, 10, [5, 0], "add"), inst(ssa.BINARY, 11, [10, 6], "add")], term: ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: 11, targets: [] }, preds: [1] };
   let f = ssa.SFunc { name: "phi_mate", nparams: 0, nvals: 12, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3] };
-  let no_home: boolean[] = [];
+  let no_home: bool[] = [];
   for _ in 0..12 {
     no_home = no_home.append(false);
   }
@@ -24,7 +24,7 @@ function probe(nregs: i32, nsaved: i32): ssa.Alloc {
 
 // The two paths alternate in block order. Only the second path can use
 // v2. When both paths use v1, v1 and v2 must have different homes.
-function gap(interference: boolean, deny: i64): ssa.Alloc {
+function gap(interference: bool, deny: i64): ssa.Alloc {
   let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 1, [], "")], term: ssa.t_brif(0, 1, 2), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [], term: ssa.t_br(3), preds: [0] };
   let b2 = ssa.SBlock { id: 2, insts: [inst(ssa.CONST_INT, 2, [], "")], term: ssa.t_br(4), preds: [0] };
@@ -49,7 +49,7 @@ function gap(interference: boolean, deny: i64): ssa.Alloc {
 // v6 takes the free register of v2. With `brief`, no call comes after the
 // phi. A caller register can then hold v6, so v6 does not take the saved
 // register of v2: v6 takes the register of v4 as before.
-function join(bare: boolean, brief: boolean): ssa.Alloc {
+function join(bare: bool, brief: bool): ssa.Alloc {
   let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.CONST_INT, 0, [], ""), inst(ssa.CONST_INT, 1, [], ""), inst(ssa.BINARY, 2, [0, 0], "add")], term: ssa.t_brif(0, 1, 5), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.CALL, 3, [2], "g")], term: ssa.t_brif(3, 2, 3), preds: [0] };
   let work: ssa.SInst[] = [];
@@ -65,7 +65,7 @@ function join(bare: boolean, brief: boolean): ssa.Alloc {
   let b4 = ssa.SBlock { id: 4, insts: after, term: ssa.t_ret(7), preds: [2, 3] };
   let b5 = ssa.SBlock { id: 5, insts: [inst(ssa.BINARY, 9, [1, 1], "add")], term: ssa.t_ret(9), preds: [0] };
   let f = ssa.SFunc { name: "join", nparams: 0, nvals: 11, entry: 0, takes_env: false, blocks: [b0, b1, b2, b3, b4, b5] };
-  let no_home: boolean[] = [];
+  let no_home: bool[] = [];
   for _ in 0..11 {
     no_home = no_home.append(false);
   }

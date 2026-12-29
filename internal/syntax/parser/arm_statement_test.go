@@ -9,7 +9,7 @@ import (
 // An unbraced statement arm that starts with `if` or `match` is that
 // statement, the same as the braced arm, and not an expression statement.
 func TestUnbracedArmIfOrMatchIsAStatement(t *testing.T) {
-	src := `function f(n: i32, raw: boolean): void {
+	src := `function f(n: i32, raw: bool): void {
   match (n) {
     1 => if (raw) { print(1); } else { print(2); },
     2 => match (raw) { true => print(3), false => print(4) },

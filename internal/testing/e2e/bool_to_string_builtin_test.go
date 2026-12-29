@@ -10,7 +10,7 @@ import (
 )
 
 const boolToStringProg = `
-function flag(n: i32): boolean {
+function flag(n: i32): bool {
     return n > 2;
 }
 
@@ -28,7 +28,7 @@ function main(): i32 {
 const boolToStringWant = "<true>\nfalse|true\nfalse\ntrue\n"
 
 const boolToStringDeclaredProg = `
-function (b: boolean) to_string(): string {
+function (b: bool) to_string(): string {
     if (b) {
         return "yes";
     }

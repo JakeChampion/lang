@@ -5,7 +5,7 @@ import (
 )
 
 const dgArmShapeRuntimeSrc = `struct Holder { id: i32, items: i32[] }
-function run(go_: boolean): i32 {
+function run(go_: bool): i32 {
     let a: Holder = Holder { id: 1, items: [7, 8] };
     let acc: i32 = 0;
     if (go_) {

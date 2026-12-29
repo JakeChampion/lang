@@ -57,7 +57,7 @@ import "std/string";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: boolean, idle: boolean }
+pub struct Produced { ok: bool, why: string, func: ssasem.Func, modes: passing.Mode[], template: bool, key: string, requests: Request[], bodyless: bool, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: bool, idle: bool }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -73,11 +73,11 @@ struct Exit { block: i32, env: i32[] }
 struct Loop { label: string, header: i32, next: i32, exit: i32, entry_count: i32, breaks: Exit[], continues: Exit[] }
 
 struct State {
-  ok: boolean,
+  ok: bool,
   why: string,
   blocks: ssa.SBlock[],
   cur: ssa.SBlock,
-  live: boolean,
+  live: bool,
   next_block: i32,
   values: typeinfo.Type[],
   names: string[],
@@ -88,7 +88,7 @@ struct State {
   loops: Loop[],
   contracts: ssasem.Contracts,
   calls: ssasem.Calls,
-  template: boolean,
+  template: bool,
   binding: ssasem.Binding,
   requests: Request[],
   foreign: i32[],
@@ -102,24 +102,24 @@ struct State {
   // The enums whose box must have a tag of its own: see `Layout`.
   plain: util.NameIndex,
   try_cleanup: ast.Stmt[],
-  replaying: boolean,
+  replaying: bool,
   armed: i32,
   escaping: string[],
   learned: string[],
   learned_types: typeinfo.Type[],
-  debug_lines: boolean,
+  debug_lines: bool,
   narrowings: Narrowing[],
   dbg_vals: i32[],
   dbg_names: string[],
   // The narrow fields of a variant share one word of its box.
-  packs: boolean,
+  packs: bool,
   // The receiver of each `drop` of the module.
   finalized: string[],
   derived_eq: util.NameIndex,
   // The values that this body read from a shared word.
   word_reads: WordRead[],
   tested: Tested[],
-  range_proofs: boolean,
+  range_proofs: bool,
   unions: Cell[UnionMemo],
   dyn_met: Cell[string[]],
   dyn_found: Cell[DynMemo],
@@ -135,11 +135,11 @@ struct Value { s: State, id: i32 }
 
 struct Narrowing { id: i32, scrut: i32, member: string }
 
-function is_i32(t: typeinfo.Type): boolean {
+function is_i32(t: typeinfo.Type): bool {
   return semtypes.equal(t, typeinfo.t_i32());
 }
 
-function is_bool(t: typeinfo.Type): boolean {
+function is_bool(t: typeinfo.Type): bool {
   return semtypes.equal(t, typeinfo.t_bool());
 }
 
@@ -282,22 +282,22 @@ function enter(s: State, id: i32, preds: i32[], envs: i32[][]): State {
   return merge_env(open(State { ...s, vals: envs[0] }, id, preds), envs, envs[0].len());
 }
 
-function generic_decl(fd: ast.FuncDecl): boolean {
+function generic_decl(fd: ast.FuncDecl): bool {
   if (fd.type_params.len() > 0 || fd.all_type_params.len() > 0) {
     return true;
   }
-  if (spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || util.any_str(fd.ret_fn_param_types, (t: string): boolean => spelled_typevar(t))) {
+  if (spelled_typevar(fd.ret_type) || spelled_typevar(fd.ret_fn_ret) || util.any_str(fd.ret_fn_param_types, (t: string): bool => spelled_typevar(t))) {
     return true;
   }
   for p in fd.params {
-    if (spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || util.any_str(p.fn_param_types, (t: string): boolean => spelled_typevar(t))) {
+    if (spelled_typevar(p.type_name) || spelled_typevar(p.fn_ret) || util.any_str(p.fn_param_types, (t: string): bool => spelled_typevar(t))) {
       return true;
     }
   }
   return spelled_typevar(fd.receiver_type);
 }
 
-function spelled_typevar(spelling: string): boolean {
+function spelled_typevar(spelling: string): bool {
   let i = 0;
   while (i < spelling.len()) {
     let start = i;
@@ -335,11 +335,11 @@ function dyn_set_end(spelling: string, i: i32): i32 {
   }
 }
 
-function resolved(t: typeinfo.Type, template: boolean, b: ssasem.Binding, scope: checker.Scope): typeinfo.Type {
+function resolved(t: typeinfo.Type, template: bool, b: ssasem.Binding, scope: checker.Scope): typeinfo.Type {
   return argued(resolved_checked(t, template, b, scope), scope);
 }
 
-function resolved_checked(t: typeinfo.Type, template: boolean, b: ssasem.Binding, scope: checker.Scope): typeinfo.Type {
+function resolved_checked(t: typeinfo.Type, template: bool, b: ssasem.Binding, scope: checker.Scope): typeinfo.Type {
   if (!template) {
     return runtime_callable_type(t);
   }
@@ -382,7 +382,7 @@ function runtime_callable_type(t: typeinfo.Type): typeinfo.Type {
   return t;
 }
 
-function runtime_callable_changes(t: typeinfo.Type): boolean {
+function runtime_callable_changes(t: typeinfo.Type): bool {
   match (t) {
     typeinfo.TypeFunc(f) => {
       return f.ret_own || runtime_callable_flags_change(f) || runtime_callable_list_changes(f.param_types) || runtime_callable_changes(f.ret_type);
@@ -408,7 +408,7 @@ function runtime_callable_changes(t: typeinfo.Type): boolean {
   }
 }
 
-function runtime_callable_flags_change(f: typeinfo.TypeFunc): boolean {
+function runtime_callable_flags_change(f: typeinfo.TypeFunc): bool {
   for i in 0..f.param_types.len() {
     if (typeinfo.fn_own_at(f, i) && !typeinfo.ownable(f.param_types[i])) {
       return true;
@@ -417,7 +417,7 @@ function runtime_callable_flags_change(f: typeinfo.TypeFunc): boolean {
   return false;
 }
 
-function runtime_callable_list_changes(ts: typeinfo.Type[]): boolean {
+function runtime_callable_list_changes(ts: typeinfo.Type[]): bool {
   for t in ts {
     if (runtime_callable_changes(t)) {
       return true;
@@ -539,7 +539,7 @@ function argued_list(ts: typeinfo.Type[], scope: checker.Scope): typeinfo.Type[]
 
 // names_argless_enum is true when t names an enum without its arguments, as
 // `Option`, or with an unbound argument, as `Result[u8, $unbound]`.
-function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
+function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): bool {
   match (t) {
     typeinfo.TypeUnbound(_) => {
       return true;
@@ -571,7 +571,7 @@ function names_argless_enum(t: typeinfo.Type, scope: checker.Scope): boolean {
   }
 }
 
-function any_names_argless_enum(ts: typeinfo.Type[], scope: checker.Scope): boolean {
+function any_names_argless_enum(ts: typeinfo.Type[], scope: checker.Scope): bool {
   for t in ts {
     if (names_argless_enum(t, scope)) {
       return true;
@@ -705,7 +705,7 @@ function settled_in(t: typeinfo.Type, s: State): typeinfo.Type {
   return settled(resolved(t, s.template, s.binding, s.scope));
 }
 
-function integer_literal(text: string): boolean {
+function integer_literal(text: string): bool {
   if (text.len() > 2 && text[0] == b'0' && (text[1] == b'x' || text[1] == b'X')) {
     return util.hex_digits(text, 2);
   }
@@ -978,7 +978,7 @@ function payload_variant(name: string, ty: typeinfo.Type): semrecords.Variant {
   return semrecords.Variant { name: name, fields: [semrecords.Field { name: parser.VARIANT_PAYLOAD_PREFIX, ty: ty }] };
 }
 
-struct Payloads { types: typeinfo.Type[], unit: boolean }
+struct Payloads { types: typeinfo.Type[], unit: bool }
 
 function builtin_payloads(whole: typeinfo.Type, name: string): Option[Payloads] {
   for v in builtin_variants(whole) {
@@ -1044,7 +1044,7 @@ function literal_union(e: ast.Expr, s: State, expected: typeinfo.Type): typeinfo
   return ty;
 }
 
-function union_unsettled(t: typeinfo.Type): boolean {
+function union_unsettled(t: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(u) = t {
     if (u.args.len() == 0) {
       return true;
@@ -1058,7 +1058,7 @@ function union_unsettled(t: typeinfo.Type): boolean {
   return false;
 }
 
-function names_variant(s: State, whole: typeinfo.Type, name: string): boolean {
+function names_variant(s: State, whole: typeinfo.Type, name: string): bool {
   let owner = typeinfo.union_name(whole);
   if (owner == "") {
     return false;
@@ -1139,7 +1139,7 @@ function constant_byte_element(e: ast.Expr): Option[u8] {
   return None;
 }
 
-function constant_byte_elements(elements: ast.Expr[]): (u8[], boolean) {
+function constant_byte_elements(elements: ast.Expr[]): (u8[], bool) {
   let bytes: u8[] = [];
   for e in elements {
     let Some(value) = constant_byte_element(e) else {
@@ -1460,7 +1460,7 @@ function record_declaration(name: string, s: State): Option[checker.StructSig] {
   return Some(sig);
 }
 
-function has_record_schema(name: string, s: State): boolean {
+function has_record_schema(name: string, s: State): bool {
   return match (record_declaration(name, s)) { Some(_) => true, None => false };
 }
 
@@ -1725,14 +1725,14 @@ function variant_record(sl: ast.ExprStructLit, whole: typeinfo.Type, s: State): 
   return variant_built(s, placed, shape.types, name, whole, layout);
 }
 
-function width_bearing(e: ast.Expr): boolean {
+function width_bearing(e: ast.Expr): bool {
   if let ast.ExprNumber(n) = e {
     return n.suffix != "";
   }
   return !ast.int_literal_tree(e);
 }
 
-function operand_type(t: typeinfo.Type): boolean {
+function operand_type(t: typeinfo.Type): bool {
   return ssasem.is_integer(t) || ssasem.is_float(t);
 }
 
@@ -1817,7 +1817,7 @@ function operand_types(types: checker.OperatorTypes, at: i32): checker.OperatorT
 }
 
 // An array of integer literals compared with an array takes its element type.
-function int_array_literal(e: ast.Expr): boolean {
+function int_array_literal(e: ast.Expr): bool {
   if let ast.ExprArray(al) = e {
     if (al.elem_ty.len() > 0 || al.elements.len() == 0) {
       return false;
@@ -1945,7 +1945,7 @@ function arithmetic(b: ast.ExprBinary, left: i32, right: i32, s: State): Value {
 }
 
 // An i32 or i64 operation on constants that the block just defined, folded.
-function folded_value(s: State, op: ast.Operator, left: i32, right: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
+function folded_value(s: State, op: ast.Operator, left: i32, right: i32, ty: typeinfo.Type, literal: bool): Option[Value] {
   if let Some(v) = folded_constants(s, op, left, right, ty) {
     return Some(folded(s, v, ty, [left, right], literal));
   }
@@ -2018,7 +2018,7 @@ function folded_i64(op: ast.Operator, a: i64, b: i64): Option[i64] {
   return None;
 }
 
-function wide_fits(op: ast.Operator, a: i64, b: i64): boolean {
+function wide_fits(op: ast.Operator, a: i64, b: i64): bool {
   let most = 9223372036854775807i64;
   let least = -most - 1i64;
   if (op == ast.AddOp) {
@@ -2027,7 +2027,7 @@ function wide_fits(op: ast.Operator, a: i64, b: i64): boolean {
   return !(b < 0 && a > most + b || b > 0 && a < least + b);
 }
 
-function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal: boolean): Value {
+function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal: bool): Value {
   if (literal) {
     return define(without_temporaries(s, temps), 1, [], 0, util.i64_to_string(v), ty);
   }
@@ -2037,7 +2037,7 @@ function folded_text(s: State, v: i64, ty: typeinfo.Type, temps: i32[], literal:
 // The constant v in place of an operation on constants. The constants of a
 // literal operand are only that operation's, so they leave with it and the
 // constant takes the first of their ids: `-1` and `0 - 1` give one graph.
-function folded(s: State, v: i32, ty: typeinfo.Type, operands: i32[], literal: boolean): Value {
+function folded(s: State, v: i32, ty: typeinfo.Type, operands: i32[], literal: bool): Value {
   if (literal) {
     return define(without_temporaries(s, operands), 1, [], v, "", ty);
   }
@@ -2092,7 +2092,7 @@ function recent_constant(s: State, v: i32): Option[i32] {
   return None;
 }
 
-function wide_literal(e: ast.Expr): boolean {
+function wide_literal(e: ast.Expr): bool {
   if let ast.ExprNumber(n) = e {
     return !n.is_float && n.suffix == "" && ast.literal_is_i64(n.text);
   }
@@ -2206,7 +2206,7 @@ function composite_compare(b: ast.ExprBinary, left: i32, key: string, s: State):
 
 // Reports that the method `key` is the derived `eq` of an enum whose value is
 // the index of its variant (ssasem.immediate_enum).
-function word_equality(s: State, key: string, t: typeinfo.Type): boolean {
+function word_equality(s: State, key: string, t: typeinfo.Type): bool {
   let owner = typeinfo.union_name(t);
   if (owner == "" || !s.derived_eq.has(key) || union_layout(s, owner) != semrecords.OwnVariants) {
     return false;
@@ -2312,7 +2312,7 @@ function bitwise_not(s: State, operand: i32): Value {
 }
 
 // A negation of an i32 constant that the block just defined is that constant.
-function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal: boolean): Value {
+function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal: bool): Value {
   if (op == "-" && ssasem.is_i32(ty)) {
     if let Some(a) = recent_constant(s, operand) {
       if let Some(v) = semunroll.folded_i32(ast.SubOp, 0, a) {
@@ -2332,7 +2332,7 @@ function unary_op(s: State, op: string, operand: i32, ty: typeinfo.Type, literal
 }
 
 // The negation of an i16 literal, which is the literal 32768 for the least i16.
-function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
+function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: bool): Option[Value] {
   if (!ssasem.is_i16(ty) || s.cur.insts.len() == 0) {
     return None;
   }
@@ -2343,7 +2343,7 @@ function negated_half(s: State, operand: i32, ty: typeinfo.Type, literal: boolea
   return Some(folded(s, -ins.imm, ty, [operand], literal));
 }
 
-function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: boolean): Option[Value] {
+function negated_wide(s: State, operand: i32, ty: typeinfo.Type, literal: bool): Option[Value] {
   if (!ssasem.is_i64(ty)) {
     return None;
   }
@@ -2648,7 +2648,7 @@ function checked_char_cast(v: Value, target: typeinfo.Type, s: State): Value {
   return define(open(s, join, [hit_end, miss_end]), 8, [yes.id, no.id], 0, "", whole);
 }
 
-function try_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): boolean {
+function try_layout(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout): bool {
   return layout == semrecords.BuiltinSum || layout == semrecords.OwnVariants
     || layout == semrecords.MemberStructs && carried(s, typeinfo.union_name(whole)).structs.names.len() > 0;
 }
@@ -2681,7 +2681,7 @@ function cast(e: ast.Expr, u: ast.ExprUnary, s: State): Value {
   return define(s, ssasem.cast(), [operand.id], 0, "", ty);
 }
 
-function cast_ascribes(u: ast.ExprUnary, ty: typeinfo.Type): boolean {
+function cast_ascribes(u: ast.ExprUnary, ty: typeinfo.Type): bool {
   if (!semtypes.concrete(ty, false)) {
     return false;
   }
@@ -2885,7 +2885,7 @@ function builtin_truncate(c: ast.ExprCall, recv: i32, s: State): Value {
   return define(n.s, ssasem.truncate(), [recv, n.id], 0, "", t);
 }
 
-function is_string_array(t: typeinfo.Type): boolean {
+function is_string_array(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(a) = t {
     return ssasem.is_string(a.elem);
   }
@@ -2893,7 +2893,7 @@ function is_string_array(t: typeinfo.Type): boolean {
 }
 
 // The concat method of std/array: `xs.concat(b)`.
-function concat_kernel(name: string, c: ast.ExprCall, s: State): boolean {
+function concat_kernel(name: string, c: ast.ExprCall, s: State): bool {
   if (c.args.len() != 2 || !name.starts_with("__arrm_concat__")) {
     return false;
   }
@@ -2923,7 +2923,7 @@ function builtin_concat(c: ast.ExprCall, s: State): Value {
   return define(s, ssasem.arr_concat(), [a.id, b.id], 0, "", t);
 }
 
-function join_kernel(name: string, c: ast.ExprCall, s: State): boolean {
+function join_kernel(name: string, c: ast.ExprCall, s: State): bool {
   if (c.args.len() != 2 || name != parser.concrete_array_method_name("string[]", "join") || !is_string_array(checked(c.args[0], s))) {
     return false;
   }
@@ -2950,7 +2950,7 @@ function builtin_join(c: ast.ExprCall, recv: i32, s: State): Value {
   return define(s, ssasem.arr_join(), [recv, sep.id], 0, "", typeinfo.t_string());
 }
 
-function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
+function cell_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let elem = typeinfo.cell_elem(s.values[recv]);
   if (fa.field == "get" && c.args.len() == 0) {
     return define(s, ssasem.cell_get(), [recv], 0, "", elem);
@@ -3034,7 +3034,7 @@ function map_column(s: State, recv: i32, kind: i32, elem: typeinfo.Type): Value 
   return define(s, kind, [recv], 0, "", typeinfo.TypeArray(typeinfo.TypeArray { elem: elem, view: false }));
 }
 
-function map_key_value(e: ast.Expr, s: State, t: typeinfo.Type, stored: boolean): Value {
+function map_key_value(e: ast.Expr, s: State, t: typeinfo.Type, stored: bool): Value {
   let column = ssasem.map_key(t);
   let k = expr(e, s, column);
   if (!k.s.ok) {
@@ -3120,7 +3120,7 @@ function array_method_contract(receiver: typeinfo.Type, field: string, contracts
   return at;
 }
 
-function folded_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
+function folded_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   if (c.type_args.len() > 0) {
     return refused(s, "unsupported call target");
   }
@@ -3162,7 +3162,7 @@ function primitive_contract(c: ast.ExprCall, fa: ast.ExprFieldAccess, owner: str
   return at;
 }
 
-function missing_string_display(at: i32, owner: string, c: ast.ExprCall, fa: ast.ExprFieldAccess): boolean {
+function missing_string_display(at: i32, owner: string, c: ast.ExprCall, fa: ast.ExprFieldAccess): bool {
   return at < 0 && owner == "string" && fa.field == "to_string" && c.args.len() == 0;
 }
 
@@ -3176,7 +3176,7 @@ function primitive_text_fallback(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv:
   return refused(s, "unsupported call target");
 }
 
-function primitive_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
+function primitive_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let owner = parser.receiver_base(typeinfo.spelling(s.values[recv]));
   if (owner == "str") {
     owner = "string";
@@ -3217,7 +3217,7 @@ function boolean_text(recv: i32, s: State): Value {
   return define(open(s, join, [yes, no]), 8, [t.id, f.id], 0, "", typeinfo.t_string());
 }
 
-function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
+function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   if (c.type_args.len() > 0) {
     return refused(s, "unsupported call target");
   }
@@ -3254,7 +3254,7 @@ function builtin_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: St
   return refused(s, "unsupported call target: " + typeinfo.spelling(s.values[recv]) + "." + fa.field);
 }
 
-function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, statement: bool, expected: typeinfo.Type): Value {
   let want = typeinfo.unchecked();
   if (fa.field == "insert" || fa.field == "set") {
     if (ssasem.is_map(expected)) {
@@ -3356,7 +3356,7 @@ function method_call(c: ast.ExprCall, fa: ast.ExprFieldAccess, s: State, stateme
   return define(s, ssasem.call(), ids, 0, key, contract.result);
 }
 
-function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: boolean): Value {
+function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: State, statement: bool): Value {
   let receiver = s.values[recv];
   let traits = parser.dyn_trait_set(typeinfo.spelling(receiver));
   let arms = dyn_arms(s.funcs, s.impls, fa.field, traits);
@@ -3424,7 +3424,7 @@ function dyn_method(c: ast.ExprCall, fa: ast.ExprFieldAccess, recv: i32, s: Stat
   return define(s, ssasem.call(), run, 0, contract.name, contract.result);
 }
 
-function counts_an_operand(c: ssasem.Contract): boolean {
+function counts_an_operand(c: ssasem.Contract): bool {
   for m in c.modes {
     if (m == passing.Counted) {
       return true;
@@ -3617,7 +3617,7 @@ function builtin_slice(e: ast.Expr, s: State): Option[ast.ExprCall] {
   return None;
 }
 
-function lend(v: Value, param: typeinfo.Type, m: passing.Mode, kept: boolean): Value {
+function lend(v: Value, param: typeinfo.Type, m: passing.Mode, kept: bool): Value {
   let s = v.s;
   if (!s.ok || m != passing.Borrow) {
     return v;
@@ -3633,7 +3633,7 @@ function lend(v: Value, param: typeinfo.Type, m: passing.Mode, kept: boolean): V
 }
 
 // True if the callee can hand back its parameter `at` in its result, or stores it.
-function keeps(s: State, contract: ssasem.Contract, at: i32): boolean {
+function keeps(s: State, contract: ssasem.Contract, at: i32): bool {
   // A scalar result cannot contain a borrowed string. Method names alone
   // can mark an unrelated scalar reader as a function that returns a borrow.
   if ((s.handers.stored(contract.name) & param_bit(at)) != 0) {
@@ -3646,7 +3646,7 @@ function keeps(s: State, contract: ssasem.Contract, at: i32): boolean {
   return (s.handers.mask(contract.name) & param_bit(at)) != 0;
 }
 
-function indirect_call(c: ast.ExprCall, callee: i32, s: State, statement: boolean): Value {
+function indirect_call(c: ast.ExprCall, callee: i32, s: State, statement: bool): Value {
   let params = ssasem.func_params(s.values[callee]);
   let result = ssasem.func_result(s.values[callee]);
   if (c.args.len() != params.len()) {
@@ -3670,7 +3670,7 @@ function indirect_call(c: ast.ExprCall, callee: i32, s: State, statement: boolea
   return define(s, ssasem.call_value(), ids, 0, "", result);
 }
 
-function bound_call(c: ast.ExprCall, bound: i32, s: State, statement: boolean): Value {
+function bound_call(c: ast.ExprCall, bound: i32, s: State, statement: bool): Value {
   if (ssasem.is_func(s.values[bound])) {
     return indirect_call(c, bound, s, statement);
   }
@@ -3775,7 +3775,7 @@ function block_stmt_kind(st: ast.Stmt): string {
   }
 }
 
-struct VArm { s: State, live: boolean, end: i32, env: i32[], value: i32 }
+struct VArm { s: State, live: bool, end: i32, env: i32[], value: i32 }
 
 function arm_value(st: ast.Stmt, s: State, ty: typeinfo.Type): Value {
   if let ast.StmtIf(f) = st {
@@ -3891,7 +3891,7 @@ function value_if(f: ast.StmtIf, s: State, ty: typeinfo.Type): Value {
   return define(s, ssa.PHI, values, 0, "", ty);
 }
 
-function is_slice_call(name: string, c: ast.ExprCall): boolean {
+function is_slice_call(name: string, c: ast.ExprCall): bool {
   return name == "slice_unchecked" && c.args.len() == 3 && c.type_args.len() == 0;
 }
 
@@ -3956,7 +3956,7 @@ function variant_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, expe
   return refused(s, "call target has no semantic contract: " + name);
 }
 
-function names_member(s: State, whole: typeinfo.Type, name: string): boolean {
+function names_member(s: State, whole: typeinfo.Type, name: string): bool {
   let owner = typeinfo.union_name(whole);
   if (owner == "" || union_layout(s, owner) != semrecords.MemberStructs) {
     return false;
@@ -4002,7 +4002,7 @@ function settled_union(whole: typeinfo.Type, name: string, args: ast.Expr[], s: 
   return ssasem.substitute(pattern, b);
 }
 
-function direct_call(c: ast.ExprCall, contract: ssasem.Contract, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function direct_call(c: ast.ExprCall, contract: ssasem.Contract, s: State, statement: bool, expected: typeinfo.Type): Value {
   if (c.args.len() != contract.params.len()) {
     return refused(s, "call arity");
   }
@@ -4041,7 +4041,7 @@ function destination_binding(contract: ssasem.Contract, expected: typeinfo.Type)
   return b;
 }
 
-function call(e: ast.Expr, c: ast.ExprCall, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function call(e: ast.Expr, c: ast.ExprCall, s: State, statement: bool, expected: typeinfo.Type): Value {
   if (!statement && typeinfo.is_void(checked(e, s))) {
     let done = discard(e, s);
     if (!done.ok) {
@@ -4120,7 +4120,7 @@ function declared_type_head(name: string, s: State): string {
   return "";
 }
 
-function literal_owner(s: State, whole: typeinfo.Type, head: string): boolean {
+function literal_owner(s: State, whole: typeinfo.Type, head: string): bool {
   return typeinfo.union_name(whole) == head || typeinfo.union_name(enum_origin(whole, s)) == head;
 }
 
@@ -4132,7 +4132,7 @@ function qualified_variant(e: ast.Expr, head: string, name: string, args: ast.Ex
   return variant(name, whole, args, s);
 }
 
-function qualified_call(e: ast.Expr, head: string, name: string, c: ast.ExprCall, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function qualified_call(e: ast.Expr, head: string, name: string, c: ast.ExprCall, s: State, statement: bool, expected: typeinfo.Type): Value {
   let whole = settled_union(settled(literal_union(e, s, expected)), name, c.args, s);
   if (literal_owner(s, whole, head) && names_variant(s, whole, name)) {
     return variant(name, whole, c.args, s);
@@ -4177,7 +4177,7 @@ function qualified_binding(c: ast.ExprCall, contract: ssasem.Contract, head: str
   return binding;
 }
 
-function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, statement: bool, expected: typeinfo.Type): Value {
   if (is_slice_call(name, c)) {
     return string_slice(c, s);
   }
@@ -4215,7 +4215,7 @@ function free_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, stateme
   return declared_call(e, name, c, s, statement, expected);
 }
 
-function from_stdlib(name: string, module: string, s: State): boolean {
+function from_stdlib(name: string, module: string, s: State): bool {
   for fd in s.funcs {
     if (fd.name == name) {
       return fd.stdlib == module;
@@ -4224,7 +4224,7 @@ function from_stdlib(name: string, module: string, s: State): boolean {
   return false;
 }
 
-function declared_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, statement: boolean, expected: typeinfo.Type): Value {
+function declared_call(e: ast.Expr, name: string, c: ast.ExprCall, s: State, statement: bool, expected: typeinfo.Type): Value {
   if ((name == "array__storage_bytes" || util.has_mangled_head(name, "array__storage_bytes")) && from_stdlib(name, "std/array", s) && c.args.len() == 1) {
     let xs = expr(c.args[0], s, checked(c.args[0], s));
     if (!xs.s.ok) {
@@ -4409,7 +4409,7 @@ function exiting(name: string, v: Value): Value {
   return Value { s: terminate(v.s, ssa.t_unreachable()), id: v.id };
 }
 
-function lane_memory_call(name: string, c: ast.ExprCall): boolean {
+function lane_memory_call(name: string, c: ast.ExprCall): bool {
   let verb = typeinfo.lane_builtin_verb(name);
   return (verb == "load" || verb == "load_bytes" || verb == "load_view") && c.args.len() == 2 || (verb == "with" || verb == "with_bytes") && c.args.len() == 3;
 }
@@ -4549,7 +4549,7 @@ function enum_origin(t: typeinfo.Type, s: State): typeinfo.Type {
   return t;
 }
 
-function completes_enum(from: typeinfo.Type, to: typeinfo.Type): boolean {
+function completes_enum(from: typeinfo.Type, to: typeinfo.Type): bool {
   if let typeinfo.TypeUnion(a) = from {
     if let typeinfo.TypeUnion(b) = to {
       if (a.name != b.name || a.args.len() != b.args.len() || !semtypes.concrete(to, false)) {
@@ -4587,7 +4587,7 @@ function completing_variant(from: typeinfo.Type, to: typeinfo.Type, s: State): i
   return chosen;
 }
 
-function completable_payloads(a: semrecords.Field[], b: semrecords.Field[]): boolean {
+function completable_payloads(a: semrecords.Field[], b: semrecords.Field[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -4859,7 +4859,7 @@ function destructure_handle(d: ast.Destr, whole: i32, s: State): State {
   return s;
 }
 
-function has_tuple_arity(t: typeinfo.Type, arity: i32): boolean {
+function has_tuple_arity(t: typeinfo.Type, arity: i32): bool {
   if let typeinfo.TypeTuple(tup) = t {
     return tup.elements.len() == arity;
   }
@@ -4971,7 +4971,7 @@ function defining_kind(s: State, id: i32): i32 {
   return 0;
 }
 
-function value_local_placeholder(v: ast.StmtVar): boolean {
+function value_local_placeholder(v: ast.StmtVar): bool {
   if (!parser.is_value_local_name(lexical.source_name(v.name))) {
     return false;
   }
@@ -5043,7 +5043,7 @@ function ret(r: ast.StmtReturn, s: State): State {
   return terminate(value.s, ssa.t_ret(value.id));
 }
 
-struct Arm { s: State, live: boolean, end: i32, env: i32[], value: i32 }
+struct Arm { s: State, live: bool, end: i32, env: i32[], value: i32 }
 
 function arm(body: ast.Stmt[], s: State, envs: i32[][], id: i32, preds: i32[], join: i32, count: i32, scope: checker.Scope): Arm {
   return finish_arm(body, enter(s, id, preds, envs), join, count, scope);
@@ -5139,7 +5139,7 @@ function collect(g: Gathered, done: Arm): Arms {
   return Arms { s: done.s, preds: g.preds.append(done.end), envs: g.envs.append(done.env), values: g.values.append(done.value) };
 }
 
-function qualified(name: string): boolean {
+function qualified(name: string): bool {
   for i in 0..name.len() {
     if (name[i] == b'.') {
       return true;
@@ -5280,7 +5280,7 @@ function unqualified(pv: ast.PatVariant, owner: string): ast.PatVariant {
   return ast.PatVariant { ...pv, type_name: slice_unchecked(pv.type_name, dot + 1, pv.type_name.len()).to_owned() };
 }
 
-function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
+function variant_arm(a: ast.MatchArm, pv: ast.PatVariant, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: bool, ty: typeinfo.Type): Arms {
   let g = parts(arms);
   let s = arms.s;
   pv = unqualified(pv, owner);
@@ -5350,7 +5350,7 @@ function wildcard_arm(a: ast.MatchArm, arms: Arms, entry: i32[], join: i32, coun
   return collect(g, done);
 }
 
-function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
+function match_arm(a: ast.MatchArm, scrut: i32, owner: string, layout: semrecords.EnumLayout, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: bool, ty: typeinfo.Type): Arms {
   match (a.pattern) {
     ast.PatLiteral(literal) => {
       return scalar_arm(a, scrut, arms, entry, join, count, scope, closing, ty);
@@ -5419,7 +5419,7 @@ function bind_scalar_pattern(a: ast.MatchArm, scrut: i32, s: State): State {
   return s;
 }
 
-function scalar_arm(a: ast.MatchArm, scrut: i32, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: boolean, ty: typeinfo.Type): Arms {
+function scalar_arm(a: ast.MatchArm, scrut: i32, arms: Arms, entry: i32[], join: i32, count: i32, scope: checker.Scope, closing: bool, ty: typeinfo.Type): Arms {
   let g = parts(arms);
   let s = arms.s;
   let pred = s.cur.id;
@@ -5471,7 +5471,7 @@ function arm_variant_name(a: ast.MatchArm, owner: string, c: CarriedStructs): st
   return "";
 }
 
-function all_named(named: boolean[]): boolean {
+function all_named(named: bool[]): bool {
   for yes in named {
     if (!yes) {
       return false;
@@ -5480,7 +5480,7 @@ function all_named(named: boolean[]): boolean {
   return true;
 }
 
-function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): boolean {
+function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): bool {
   if (declared.names.len() == 0 || m.arms.len() == 0 || m.arms[m.arms.len() - 1].has_guard) {
     return false;
   }
@@ -5501,7 +5501,7 @@ function total_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.Name
 // A guard that tests only the literals of a payload. The parser folds a
 // pattern such as Ok(true) into Ok(slot) with the guard slot == true. The
 // checker reads such a guard as a pattern when it proves a match exhaustive.
-function literal_guard(e: ast.Expr): boolean {
+function literal_guard(e: ast.Expr): bool {
   if let ast.ExprBinary(b) = e {
     if (b.op == "&&") {
       return literal_guard(b.left) && literal_guard(b.right);
@@ -5516,7 +5516,7 @@ function literal_guard(e: ast.Expr): boolean {
 // Each variant has an arm with no guard, or with a guard of payload
 // literals only, as Ok(true) and Ok(false) cover Ok together. The checker
 // proves such a match exhaustive, so no value falls past its last arm.
-function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): boolean {
+function covered_match(m: ast.StmtMatch, whole: typeinfo.Type, declared: util.NameIndex, c: CarriedStructs): bool {
   if (declared.names.len() == 0) {
     return false;
   }
@@ -5552,7 +5552,7 @@ function match_stmt(m: ast.StmtMatch, s: State): State {
   return merge_env(open(s, c.join, arms.preds), arms.envs, c.count);
 }
 
-struct Chain { arms: Arms, join: i32, count: i32, covered: boolean }
+struct Chain { arms: Arms, join: i32, count: i32, covered: bool }
 
 function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner: string, layout: semrecords.EnumLayout): State {
   if (s.escaping.len() == s.learned.len()) {
@@ -5580,7 +5580,7 @@ function learn_escaping(m: ast.StmtMatch, s: State, whole: typeinfo.Type, owner:
   return s;
 }
 
-function only_wildcards(m: ast.StmtMatch): boolean {
+function only_wildcards(m: ast.StmtMatch): bool {
   for a in m.arms {
     if let ast.PatWildcard = a.pattern {} else {
       return false;
@@ -5593,11 +5593,11 @@ function no_chain(s: State): Chain {
   return Chain { arms: Arms { s: s, preds: [], envs: [], values: [] }, join: 0, count: 0, covered: false };
 }
 
-function scalar_match_type(t: typeinfo.Type): boolean {
+function scalar_match_type(t: typeinfo.Type): bool {
   return ssasem.is_integer(t) || ssasem.is_float(t) || ssasem.is_bool(t) || ssasem.is_char(t) || ssasem.is_string(t);
 }
 
-function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: semrecords.EnumLayout, scalar: boolean): boolean {
+function supported_match_scrutinee(m: ast.StmtMatch, owner: string, layout: semrecords.EnumLayout, scalar: bool): bool {
   return owner != "" && layout != semrecords.NoLayout || scalar || only_wildcards(m);
 }
 
@@ -5639,7 +5639,7 @@ function match_chain(m: ast.StmtMatch, s: State, ty: typeinfo.Type): Chain {
   return Chain { arms: arms, join: join, count: count, covered: covered_match(m, whole, names.inhabited, c) };
 }
 
-function scalar_boolean_total(m: ast.StmtMatch): boolean {
+function scalar_boolean_total(m: ast.StmtMatch): bool {
   let yes = false;
   let no = false;
   for a in m.arms {
@@ -5695,7 +5695,7 @@ function current_loop(s: State): Loop {
   return s.loops[s.loops.len() - 1];
 }
 
-function leave_loop(s: State, label: string, is_break: boolean): State {
+function leave_loop(s: State, label: string, is_break: bool): State {
   if (s.loops.len() == 0) {
     return fail(s, "loop exit outside a loop");
   }
@@ -5771,7 +5771,7 @@ function open_header(s: State, header: i32, pred: i32, at: i32[]): State {
 }
 
 // Whether `env` changes only the bindings of `h` that have a phi.
-function kept_bindings(h: Header, env: i32[]): boolean {
+function kept_bindings(h: Header, env: i32[]): bool {
   let k = 0;
   for i in 0..env.len() {
     if (env[i] != h.vals[i]) {
@@ -6171,7 +6171,7 @@ function mapped_term(t: ssa.STerm, map: i32[]): ssa.STerm {
   return t;
 }
 
-function reached(blocks: ssa.SBlock[], at: i32[]): boolean[] {
+function reached(blocks: ssa.SBlock[], at: i32[]): bool[] {
   let seen = __alloc_bool(at.len());
   seen = seen.with(blocks[0].id, true);
   let work: i32[] = [blocks[0].id];
@@ -6193,7 +6193,7 @@ function reached(blocks: ssa.SBlock[], at: i32[]): boolean[] {
   return seen;
 }
 
-function live_edges(b: ssa.SBlock, seen: boolean[]): ssa.SBlock {
+function live_edges(b: ssa.SBlock, seen: bool[]): ssa.SBlock {
   let keep: i32[] = [];
   for k in 0..b.preds.len() {
     if (seen[b.preds[k]]) {
@@ -6276,7 +6276,7 @@ function external_entry(): Produced {
   return Produced { ...refuse("external declaration"), bodyless: true };
 }
 
-function reference(t: typeinfo.Type): boolean {
+function reference(t: typeinfo.Type): bool {
   return semtypes.needs_anchor(t);
 }
 
@@ -6290,7 +6290,7 @@ function mode(p: ast.ParamDecl, t: typeinfo.Type): passing.Mode {
   return passing.Borrow;
 }
 
-pub function has_receiver(fd: ast.FuncDecl): boolean {
+pub function has_receiver(fd: ast.FuncDecl): bool {
   return fd.receiver_name.len() > 0;
 }
 
@@ -6321,7 +6321,7 @@ function decl_param_mode(fd: ast.FuncDecl, at: i32, t: typeinfo.Type): passing.M
   return passing.Borrow;
 }
 
-function coarse_fn_tag_without_contract(fd: ast.FuncDecl): boolean {
+function coarse_fn_tag_without_contract(fd: ast.FuncDecl): bool {
   return fd.ret_fn_ret.len() == 0 && typeref.is_coarse_fn_tag(fd.ret_type);
 }
 
@@ -6404,7 +6404,7 @@ function slot_init(body: ast.Stmt[], name: string): ast.Expr {
   return astbuild.e_unknown("no such slot");
 }
 
-function calls_synthesised(e: ast.Expr): boolean {
+function calls_synthesised(e: ast.Expr): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(id) = c.callee {
       return synthesised_name(id.name) && parser.mkclo_body(id.name).len() == 0;
@@ -6425,18 +6425,18 @@ function called_synthesised_result(e: ast.Expr, contracts: ssasem.Contract[], b:
   return typeinfo.unchecked();
 }
 
-function literal_adapts(returned: ast.Expr, declared: typeinfo.Type): boolean {
+function literal_adapts(returned: ast.Expr, declared: typeinfo.Type): bool {
   if let ast.ExprNumber(_) = returned {
     return ssasem.is_integer(declared) || ssasem.is_float(declared);
   }
   return false;
 }
 
-function synthesised(fd: ast.FuncDecl): boolean {
+function synthesised(fd: ast.FuncDecl): bool {
   return synthesised_name(fd.name);
 }
 
-function synthesised_name(name: string): boolean {
+function synthesised_name(name: string): bool {
   return parser.is_lambda_name(name) || parser.is_iife_name(name);
 }
 
@@ -6465,11 +6465,11 @@ function result_type(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, 
   return declared;
 }
 
-function is_closure_body(fd: ast.FuncDecl): boolean {
+function is_closure_body(fd: ast.FuncDecl): bool {
   return !has_receiver(fd) && fd.params.len() > 0 && fd.params[0].name == "__env";
 }
 
-function reads_env_slot(e: ast.Expr, slot: i32): boolean {
+function reads_env_slot(e: ast.Expr, slot: i32): bool {
   if let ast.ExprIndex(ix) = e {
     return env_slot_is(ix.array, ix.index, slot);
   }
@@ -6477,7 +6477,7 @@ function reads_env_slot(e: ast.Expr, slot: i32): boolean {
 }
 
 // `__env_take(__env, k)`: the prelude of a `once` body, which owns slot k.
-function takes_env_slot(e: ast.Expr, slot: i32): boolean {
+function takes_env_slot(e: ast.Expr, slot: i32): bool {
   if let ast.ExprCall(c) = e {
     if let ast.ExprIdent(callee) = c.callee {
       return callee.name == "__env_take" && c.args.len() == 2 && env_slot_is(c.args[0], c.args[1], slot);
@@ -6486,7 +6486,7 @@ function takes_env_slot(e: ast.Expr, slot: i32): boolean {
   return false;
 }
 
-function env_slot_is(env: ast.Expr, index: ast.Expr, slot: i32): boolean {
+function env_slot_is(env: ast.Expr, index: ast.Expr, slot: i32): bool {
   if let ast.ExprIdent(id) = env {
     if let ast.ExprNumber(n) = index {
       return id.name == "__env" && n.text == util.i32_to_string(slot);
@@ -6496,7 +6496,7 @@ function env_slot_is(env: ast.Expr, index: ast.Expr, slot: i32): boolean {
 }
 
 // A `once` body takes its captures, so its prelude starts with a take.
-function takes_env(fd: ast.FuncDecl): boolean {
+function takes_env(fd: ast.FuncDecl): bool {
   for st in fd.body {
     if let ast.StmtVar(v) = st {
       return takes_env_slot(v.init, 1);
@@ -6506,7 +6506,7 @@ function takes_env(fd: ast.FuncDecl): boolean {
   return false;
 }
 
-function env_captures(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding): typeinfo.Type[] {
+function env_captures(fd: ast.FuncDecl, scope: checker.Scope, template: bool, b: ssasem.Binding): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   let at = scope;
   for st in fd.body {
@@ -6525,7 +6525,7 @@ function env_captures(fd: ast.FuncDecl, scope: checker.Scope, template: boolean,
   return out;
 }
 
-function env_type(fd: ast.FuncDecl, scope: checker.Scope, template: boolean, b: ssasem.Binding, name: string): typeinfo.Type {
+function env_type(fd: ast.FuncDecl, scope: checker.Scope, template: bool, b: ssasem.Binding, name: string): typeinfo.Type {
   let caps = env_captures(fd, scope, template, b);
   if (caps.len() == 0) {
     return typeinfo.TypeArray(typeinfo.TypeArray { elem: typeinfo.t_i32(), view: false });
@@ -6567,7 +6567,7 @@ function refuse(why: string): Produced {
 // body found in a `dyn` type. unions and dyn_found keep the answers of
 // searches that each body can ask. derived_eq holds the key of each `eq` that
 // a derive wrote.
-struct Layout { debug_lines: boolean, packs: boolean, finalized: string[], derived_eq: util.NameIndex, range_proofs: boolean, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
+struct Layout { debug_lines: bool, packs: bool, finalized: string[], derived_eq: util.NameIndex, range_proofs: bool, plain: util.NameIndex, unions: Cell[UnionMemo], dyn_met: Cell[string[]], dyn_found: Cell[DynMemo] }
 
 function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: string[], funcs: ast.FuncDecl[]): Layout {
   let finalized: string[] = [];
@@ -6802,7 +6802,7 @@ function escaping_bindings(body: ast.Stmt[]): string[] {
   return out;
 }
 
-function defer_lowered(body: ast.Stmt[]): boolean {
+function defer_lowered(body: ast.Stmt[]): bool {
   let found = false;
   for st in body {
     found = astwalk.fold_stmt_nodes(st, found, tryall_decl, astwalk.keep_flag, astwalk.descend_all);
@@ -6810,7 +6810,7 @@ function defer_lowered(body: ast.Stmt[]): boolean {
   return found;
 }
 
-function tryall_decl(st: ast.Stmt, own acc: boolean): boolean {
+function tryall_decl(st: ast.Stmt, own acc: bool): bool {
   if let ast.StmtVar(v) = st {
     return acc || v.name == parser.DFA_TRYALL;
   }
@@ -6868,7 +6868,7 @@ function func_view_key(t: typeinfo.Type): string {
   return "fn " + ssasem.type_key(t);
 }
 
-function fields_nest_func(fields: semrecords.Field[]): boolean {
+function fields_nest_func(fields: semrecords.Field[]): bool {
   for fl in fields {
     if (ssasem.nests_func(fl.ty)) {
       return true;
@@ -6877,7 +6877,7 @@ function fields_nest_func(fields: semrecords.Field[]): boolean {
   return false;
 }
 
-function variants_nest_func(variants: semrecords.Variant[]): boolean {
+function variants_nest_func(variants: semrecords.Variant[]): bool {
   for v in variants {
     if (fields_nest_func(v.fields)) {
       return true;
@@ -6886,7 +6886,7 @@ function variants_nest_func(variants: semrecords.Variant[]): boolean {
   return false;
 }
 
-function fields_hold_view(fields: semrecords.Field[], views: string[], impls: Impls): boolean {
+function fields_hold_view(fields: semrecords.Field[], views: string[], impls: Impls): bool {
   for fl in fields {
     if (type_holds_view(fl.ty, views, impls)) {
       return true;
@@ -6895,7 +6895,7 @@ function fields_hold_view(fields: semrecords.Field[], views: string[], impls: Im
   return false;
 }
 
-function types_hold_view(ts: typeinfo.Type[], views: string[], impls: Impls): boolean {
+function types_hold_view(ts: typeinfo.Type[], views: string[], impls: Impls): bool {
   for t in ts {
     if (type_holds_view(t, views, impls)) {
       return true;
@@ -6904,7 +6904,7 @@ function types_hold_view(ts: typeinfo.Type[], views: string[], impls: Impls): bo
   return false;
 }
 
-function type_holds_view(t: typeinfo.Type, views: string[], impls: Impls): boolean {
+function type_holds_view(t: typeinfo.Type, views: string[], impls: Impls): bool {
   if let typeinfo.TypeString(st) = t {
     return st.tag == 1;
   }
@@ -6954,10 +6954,10 @@ function no_memo(): SchemaMemo {
 
 // `seen_r[k]` holds when the table has the record at `k` of the memo, and
 // `seen_e[k]` when it has the enum at `k`. The memo can have more entries.
-struct Schemas { ok: boolean, why: string, records: semrecords.Records, enums: semrecords.Enums, memo: SchemaMemo, seen_r: boolean[], seen_e: boolean[] }
+struct Schemas { ok: bool, why: string, records: semrecords.Records, enums: semrecords.Enums, memo: SchemaMemo, seen_r: bool[], seen_e: bool[] }
 
 // `seen` with the entry `at` marked.
-function marked(own seen: boolean[], at: i32): boolean[] {
+function marked(own seen: bool[], at: i32): bool[] {
   while (seen.len() <= at) {
     seen = seen.append(false);
   }
@@ -7023,7 +7023,7 @@ function with_distinct_root(roots: TypeSet, t: typeinfo.Type): TypeSet {
   return roots.added_type(key, t);
 }
 
-function names_schema(t: typeinfo.Type): boolean {
+function names_schema(t: typeinfo.Type): bool {
   if let typeinfo.TypeArray(_) = t {
     return true;
   }
@@ -7135,7 +7135,7 @@ function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
   return out;
 }
 
-function fields_resolved(sig: checker.StructSig): boolean {
+function fields_resolved(sig: checker.StructSig): bool {
   for t in sig.field_types {
     if (!semtypes.concrete(t, false)) {
       return false;
@@ -7379,7 +7379,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
 
 // Each variant but the last has a test. The values of the arms meet at a phi,
 // or each arm returns its value.
-function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[], returns: boolean): Value {
+function rebuilt_variants(v: Value, expected: typeinfo.Type, layout: semrecords.EnumLayout, seen: string[], returns: bool): Value {
   let s = v.s;
   let source = declared_variants(s, s.values[v.id]);
   let dest = declared_variants(s, expected);
@@ -7460,7 +7460,7 @@ function packing(s: State, types: typeinfo.Type[], layout: semrecords.EnumLayout
   return held_places(bits, shift);
 }
 
-function two_narrow(bits: i32[]): boolean {
+function two_narrow(bits: i32[]): bool {
   let one = false;
   for b in bits {
     if (b > 0 && one) {
@@ -7530,7 +7530,7 @@ function narrow_bits(s: State, t: typeinfo.Type): i32 {
 
 // A value of the enum is the index of its variant, and the index fits a
 // byte: no variant holds a field, and the enum has no `drop`.
-function index_enum(s: State, t: typeinfo.Type): boolean {
+function index_enum(s: State, t: typeinfo.Type): bool {
   let name = typeinfo.union_name(t);
   if (name == "" || typeinfo.spelling(t) != name || util.index_of_str(s.finalized, name) >= 0) {
     return false;
@@ -7555,7 +7555,7 @@ function packed_name(): string {
 }
 
 // The narrow fields of the variant share one word of its box.
-pub function shares_word(v: semrecords.Variant): boolean {
+pub function shares_word(v: semrecords.Variant): bool {
   for fl in v.fields {
     if (fl.name == packed_name()) {
       return true;
@@ -7645,7 +7645,7 @@ function field_mask(bits: i32): i64 {
 // set when an open arm tested the word for that constant (`tested_place`).
 // `mask` has each bit of the word but the bits of the other narrow fields, so
 // it is a small constant when those are bytes.
-struct KeptBits { word: i32, mask: i64, fields: boolean[], all: boolean }
+struct KeptBits { word: i32, mask: i64, fields: bool[], all: bool }
 
 // A tested constant takes the place of a constant only when the constructor
 // masks a word in any case, or when it keeps all of the word.
@@ -7653,7 +7653,7 @@ function chosen_bits(plain: KeptBits, tested: KeptBits): KeptBits {
   return if (tested.word >= 0 && (tested.all || plain.word >= 0)) { tested } else { plain };
 }
 
-function kept_bits(s: State, ids: i32[], types: typeinfo.Type[], p: Packing, tested: boolean): KeptBits {
+function kept_bits(s: State, ids: i32[], types: typeinfo.Type[], p: Packing, tested: bool): KeptBits {
   let out = KeptBits { word: -1, mask: 0i64, fields: __alloc_bool(ids.len()), all: true };
   for i in 0..ids.len() {
     if (p.bits[i] == 0) {
@@ -7702,7 +7702,7 @@ function tested_place(s: State, id: i32, ty: typeinfo.Type, shift: i32, bits: i3
   return -1;
 }
 
-function same_word(s: State, a: i32, b: i32): boolean {
+function same_word(s: State, a: i32, b: i32): bool {
   if (a == b) {
     return true;
   }
@@ -7937,7 +7937,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
 
 // `c` with the types `named`, and each type that they reach. The concrete types
 // of a `dyn` type are a part of the closure when `concretes` is set.
-function closed_with(own c: Closed, named: typeinfo.Type[], s: State, envs: EnvContract[], concretes: boolean): Closed {
+function closed_with(own c: Closed, named: typeinfo.Type[], s: State, envs: EnvContract[], concretes: bool): Closed {
   let rows = c.rows;
   let reached = c.reached;
   let dyns = c.dyns;
@@ -8008,7 +8008,7 @@ function table_reach(table: Schemas, nr: i32, ne: i32, named: typeinfo.Type[], o
   return r;
 }
 
-function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
+function reach_in(t: typeinfo.Type, own r: Reach, fns: bool): Reach {
   if (fns && ssasem.is_func(t)) {
     return Reach { ...r, fns: r.fns.intern(t) };
   }
@@ -8147,7 +8147,7 @@ function cell_writing_finalizers(all: Produced[], names: string[], rows: ssasem.
     return rows;
   }
   let funcs: ssasem.Func[] = [];
-  let ok: boolean[] = [];
+  let ok: bool[] = [];
   for p in all {
     funcs = funcs.append(p.func);
     ok = ok.append(p.ok && !p.template);
@@ -8207,14 +8207,14 @@ function shadowed_builtins(mod: parser.Module, builtins: Builtins): string[] {
   return out;
 }
 
-function any_implementer(impls: Impls, traits: string[]): boolean {
+function any_implementer(impls: Impls, traits: string[]): bool {
   if (traits.len() == 0) {
     return impls.list.len() > 0;
   }
   return trait_set_implementers(traits, impls).names.len() > 0;
 }
 
-function implements_trait(imp: parser.ImplInfo, tr: string): boolean {
+function implements_trait(imp: parser.ImplInfo, tr: string): bool {
   if (parser.impl_trait_key(imp) != util.base_type_name(tr)) {
     return false;
   }
@@ -8242,7 +8242,7 @@ function implements_trait(imp: parser.ImplInfo, tr: string): boolean {
   return true;
 }
 
-function pins_assoc(imp: parser.ImplInfo, name: string, value: string): boolean {
+function pins_assoc(imp: parser.ImplInfo, name: string, value: string): bool {
   let i = util.index_of_str(imp.assoc_names, name);
   return i >= 0 && same_modulo_spaces(imp.assoc_values[i], value);
 }
@@ -8256,7 +8256,7 @@ function bracket_entries(t: string): string[] {
   return typeref.split_top_commas(slice_unchecked(t, lb + 1, t.len() - 1).to_owned());
 }
 
-function same_modulo_spaces(a: string, b: string): boolean {
+function same_modulo_spaces(a: string, b: string): bool {
   let i = 0;
   let j = 0;
   while (true) {
@@ -8277,7 +8277,7 @@ function same_modulo_spaces(a: string, b: string): boolean {
   }
 }
 
-function has_type(ts: typeinfo.Type[], t: typeinfo.Type): boolean {
+function has_type(ts: typeinfo.Type[], t: typeinfo.Type): bool {
   for u in ts {
     if (semtypes.equal(u, t)) {
       return true;
@@ -8673,7 +8673,7 @@ function reach_args(args: ast.Expr[], kept: i64, c: Carried, known: Handers): i6
   return out;
 }
 
-function stores_argument(name: string): boolean {
+function stores_argument(name: string): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -8775,7 +8775,7 @@ function stored_params(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 // The parts of a body that the analysis reads: the names of the parameters,
 // each binding, each returned value and each call.
 // `values` names each parameter and each local that the body binds.
-struct FlowBody { key: string, names: string[], binds: Bound[], outs: ast.Expr[], calls: ast.ExprCall[], receiver: boolean, values: util.NameIndex }
+struct FlowBody { key: string, names: string[], binds: Bound[], outs: ast.Expr[], calls: ast.ExprCall[], receiver: bool, values: util.NameIndex }
 
 function body_of(fd: ast.FuncDecl): FlowBody {
   let binds: Bound[] = [];
@@ -8907,7 +8907,7 @@ function handers(mod: parser.Module): Handers {
   return found;
 }
 
-struct HandRound { found: Handers, changed: boolean }
+struct HandRound { found: Handers, changed: bool }
 
 // `found` with what `body` hands back and stores.
 function handed(own found: Handers, body: FlowBody): HandRound {
@@ -9012,7 +9012,7 @@ function contract_names(cs: ssasem.Contract[]): string[] {
   return out;
 }
 
-function shared_keys(keys: string[]): boolean[] {
+function shared_keys(keys: string[]): bool[] {
   let ix = util.name_index(keys);
   let out = __alloc_bool(keys.len());
   for i in 0..keys.len() {
@@ -9483,9 +9483,9 @@ function without_norc_boxes(all: Produced[], mod: parser.Module): Produced[] {
   return all;
 }
 
-function builds_tuple(f: ssasem.Func): boolean {
-  let tuple = (ins: ssa.SInst): boolean => ins.kind_tag == ssasem.tuple_new();
-  return f.graph.blocks.any((b: ssa.SBlock): boolean => b.insts.any(tuple));
+function builds_tuple(f: ssasem.Func): bool {
+  let tuple = (ins: ssa.SInst): bool => ins.kind_tag == ssasem.tuple_new();
+  return f.graph.blocks.any((b: ssa.SBlock): bool => b.insts.any(tuple));
 }
 
 // The rewrites that a proof of an index range permits: one check for a group
@@ -9996,7 +9996,7 @@ function with_params(held: i32[], more: i32[]): i32[] {
 // the storage of the view. `view_store` has the position.
 const VIEW_STORED: i32 = 3;
 
-function anchor_module(all: Produced[], names: string[], verify: boolean): Anchored {
+function anchor_module(all: Produced[], names: string[], verify: bool): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
   while (copied) {
@@ -10186,7 +10186,7 @@ function own_phi_views(f: ssasem.Func): ssasem.Func {
   return ssasem.Func { ...f, values: values, graph: ssa.SFunc { ...f.graph, blocks: blocks, nvals: values.len() } };
 }
 
-function template_entry(key: string, ok: boolean, why: string, bodyless: boolean): Produced {
+function template_entry(key: string, ok: bool, why: string, bodyless: bool): Produced {
   return Produced { ...refuse(why), ok: ok, template: true, key: key, bodyless: bodyless };
 }
 
@@ -10224,8 +10224,8 @@ function instance_limit(): i32 {
 struct Inferred { all: Produced[], table: ssasem.Contracts }
 
 // A row's bit is the parameter's final mode, so a caller counts an argument only where the callee will.
-function mode_bits(p: Produced, escapes: boolean[]): boolean[] {
-  let out: boolean[] = [];
+function mode_bits(p: Produced, escapes: bool[]): bool[] {
+  let out: bool[] = [];
   for i in 0..p.func.params.len() {
     let consumed = i >= escapes.len() || escapes[i];
     if (i < p.modes.len()) {
@@ -10237,7 +10237,7 @@ function mode_bits(p: Produced, escapes: boolean[]): boolean[] {
   return out;
 }
 
-function same_bits(a: boolean[], b: boolean[]): boolean {
+function same_bits(a: bool[], b: bool[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -10249,7 +10249,7 @@ function same_bits(a: boolean[], b: boolean[]): boolean {
   return true;
 }
 
-function inferred_mode(old: passing.Mode, t: typeinfo.Type, consumed: boolean): passing.Mode {
+function inferred_mode(old: passing.Mode, t: typeinfo.Type, consumed: bool): passing.Mode {
   if (!reference(t)) {
     return old;
   }
@@ -10302,7 +10302,7 @@ function inferred_produced(p: Produced, name: string, rows: ownership.Escapes[],
   return Produced { ...p, modes: modes, func: ssasem.Func { ...p.func, calls: ssasem.calls_of(calls0) } };
 }
 
-function closure_body_produced(p: Produced): boolean {
+function closure_body_produced(p: Produced): bool {
   if (p.func.params.len() == 0) {
     return false;
   }
@@ -10310,7 +10310,7 @@ function closure_body_produced(p: Produced): boolean {
 }
 
 function builtin_row(c: ssasem.Contract): ownership.Escapes {
-  let bits: boolean[] = [];
+  let bits: bool[] = [];
   for m in c.modes {
     bits = bits.append(m == passing.Counted);
   }
@@ -10324,7 +10324,7 @@ const VIEWLESS_BUILTIN_TYPES: string[] = ["IoError", "FileStat", "DirEntry", "Di
 // other reference in it is counted. A function, a type the contract does not
 // spell out, and a named record or enum that is not in VIEWLESS_BUILTIN_TYPES
 // may hold a view.
-function may_hold_view(t: typeinfo.Type): boolean {
+function may_hold_view(t: typeinfo.Type): bool {
   if (!reference(t)) {
     return false;
   }
@@ -10394,7 +10394,7 @@ function row_analysis(p: Produced): ssasem.Analysis {
 
 function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[]): ownership.Escapes[] {
   let quiet = __alloc_bool(rows.len());
-  let slots: boolean[][] = [];
+  let slots: bool[][] = [];
   let succ: i32[][] = [];
   let i = 0;
   while (i < rows.len()) {
@@ -10439,15 +10439,15 @@ function quiet_cycles(rows: ownership.Escapes[], ix: ownership.Index, all: Produ
   return out_rows;
 }
 
-function quiet_slots(f: ssasem.Func): boolean[] {
-  let out: boolean[] = [];
+function quiet_slots(f: ssasem.Func): bool[] {
+  let out: bool[] = [];
   for t in f.params {
     out = out.append(reference(t));
   }
   return out;
 }
 
-function inferred_modes_change(p: Produced): boolean {
+function inferred_modes_change(p: Produced): bool {
   for i in 0..p.func.params.len() {
     if (i >= p.modes.len() || inferred_mode(p.modes[i], p.func.params[i], true) != inferred_mode(p.modes[i], p.func.params[i], false)) {
       return true;
@@ -10458,17 +10458,17 @@ function inferred_modes_change(p: Produced): boolean {
 
 // A call to a builtin's name runs its kernel unless the module shadows the
 // name, so that name keeps its declared modes.
-function kernel_named(p: Produced, name: string, lowered: util.NameIndex): boolean {
+function kernel_named(p: Produced, name: string, lowered: util.NameIndex): bool {
   return lowered.has(name) && !util.has_str(p.func.shadows, name);
 }
 
 // Whether a direct call of the row named `name` runs its graph, and not an
 // extern or the kernel of a builtin with that name.
-pub function body_runs(p: Produced, name: string, lowered: util.NameIndex): boolean {
+pub function body_runs(p: Produced, name: string, lowered: util.NameIndex): bool {
   return p.ok && !p.template && !p.bodyless && p.func.graph.blocks.len() > 0 && !kernel_named(p, name, lowered);
 }
 
-function row_bits(p: Produced, escapes: boolean[], kernel: boolean): boolean[] {
+function row_bits(p: Produced, escapes: bool[], kernel: bool): bool[] {
   if (kernel) {
     return mode_bits(p, __alloc_bool(p.func.params.len()));
   }
@@ -10487,8 +10487,8 @@ function infer_rows(all: Produced[], names: string[], pinned: string[], builtins
   let rows: ownership.Escapes[] = [];
   let analyses: ssasem.Analysis[] = [];
   let defs: ssa.SInst[][] = [];
-  let modes_change: boolean[] = [];
-  let kernel: boolean[] = [];
+  let modes_change: bool[] = [];
+  let kernel: bool[] = [];
   let i = 0;
   while (i < all.len() && i < names.len()) {
     modes_change = modes_change.append(inferred_modes_change(all[i]));
@@ -10532,7 +10532,7 @@ function infer_rows(all: Produced[], names: string[], pinned: string[], builtins
   return rows;
 }
 
-function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[], analyses: ssasem.Analysis[], defs: ssa.SInst[][], own_row: i32[], row_owner: i32[], dependents: i32[][], modes_change: boolean[], kernel: boolean[], settled: boolean): ownership.Escapes[] {
+function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Produced[], names: string[], analyses: ssasem.Analysis[], defs: ssa.SInst[][], own_row: i32[], row_owner: i32[], dependents: i32[][], modes_change: bool[], kernel: bool[], settled: bool): ownership.Escapes[] {
   let work: i32[] = [];
   let queued = __alloc_bool(own_row.len());
   let i = 0;
@@ -10580,7 +10580,7 @@ function rows_pass(own rows: ownership.Escapes[], ix: ownership.Index, all: Prod
   return rows;
 }
 
-struct Worklist { work: i32[], queued: boolean[] }
+struct Worklist { work: i32[], queued: bool[] }
 
 function with_queued(own q: Worklist, more: i32[]): Worklist {
   for j in more {
@@ -10657,7 +10657,7 @@ function infer_ownership(all: Produced[], names: string[], table: ssasem.Contrac
 // once, where the build options are made.
 // range_proofs covers each rewrite that a proof of a range permits: a check
 // that is removed or grouped, a word load, a loop version, a quotient.
-pub struct PassSwitches { reach: boolean, inline: boolean, scale_kernel: boolean, product_kernel: boolean, fusion: boolean, range_proofs: boolean, flat_arrays: boolean }
+pub struct PassSwitches { reach: bool, inline: bool, scale_kernel: bool, product_kernel: bool, fusion: bool, range_proofs: bool, flat_arrays: bool }
 
 pub function env_passes(): PassSwitches {
   let inline = true;
@@ -10686,7 +10686,7 @@ pub function quick_passes(): PassSwitches {
 
 // shape_slot says a record of the target keeps its shape in a slot of its box.
 // pack_fields says the narrow fields of a variant share one word of its box.
-pub struct BuildOpts { debug_lines: boolean, size: boolean, whole: boolean, array_report: semarrayreport.Sink, stack_phi_joins: boolean, shape_slot: boolean, pack_fields: boolean, passes: PassSwitches }
+pub struct BuildOpts { debug_lines: bool, size: bool, whole: bool, array_report: semarrayreport.Sink, stack_phi_joins: bool, shape_slot: bool, pack_fields: bool, passes: PassSwitches }
 
 pub function plain_build(): BuildOpts {
   return BuildOpts { debug_lines: false, size: false, whole: false, array_report: semarrayreport.Off, stack_phi_joins: false, shape_slot: false, pack_fields: false, passes: env_passes() };
@@ -10700,7 +10700,7 @@ pub function build_module_with(mod: parser.Module, opts: BuildOpts): Built {
   return produce_module(mod, true, opts);
 }
 
-function stores_view(all: Produced[]): boolean {
+function stores_view(all: Produced[]): bool {
   for p in all {
     if (p.view_escape == VIEW_STORED) {
       return true;
@@ -10718,7 +10718,7 @@ pub function check_views(mod: parser.Module): util.Diag[] {
   return view_escape_diags(mod, built);
 }
 
-function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
+function produce_module(mod: parser.Module, verify: bool, opts: BuildOpts): Built {
   let impls = impls_of(parser.impls_with_derives(mod));
   return produce_with(mod, verify, opts, impls, declared_dyn_implementers(mod, impls));
 }
@@ -10726,7 +10726,7 @@ function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): B
 // `dyn_held` has the enums that a `dyn` value can hold. A body can find one
 // more in a `dyn` type that only a body names, and then the module is
 // produced again.
-function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impls: Impls, dyn_held: string[]): Built {
+function produce_with(mod: parser.Module, verify: bool, opts: BuildOpts, impls: Impls, dyn_held: string[]): Built {
   let finalizers = finalized_types(mod);
   let scopes = checker.module_scopes(mod);
   let builtins = module_builtins();
@@ -10986,7 +10986,7 @@ function dyn_dispatchers(own all: Produced[], own names: string[], own contracts
   return Dispatched { all: all, names: names, contracts: contracts };
 }
 
-struct Spliced { all: Produced[], spliced: boolean[], laid: semrecords.Record[] }
+struct Spliced { all: Produced[], spliced: bool[], laid: semrecords.Record[] }
 
 // A callee that takes a record parameter as its fields declares the fields.
 struct Flattened { all: Produced[], table: ssasem.Contracts, plan: semflat.Plan }
@@ -10998,8 +10998,8 @@ function flat_arrays(all: Produced[], names: string[], table: ssasem.Contracts, 
     return Flattened { all: all, table: table, plan: semflat.no_plan() };
   }
   let funcs: ssasem.Func[] = [];
-  let live: boolean[] = [];
-  let closed: boolean[] = [];
+  let live: bool[] = [];
+  let closed: bool[] = [];
   for p in all {
     funcs = funcs.append(p.func);
     live = live.append(p.ok && !p.template && !p.bodyless);
@@ -11053,7 +11053,7 @@ function split_contracts(table: ssasem.Contracts, all: Produced[], names: string
   return ssasem.Contracts { ...table, list: list };
 }
 
-function same_types(a: typeinfo.Type[], b: typeinfo.Type[]): boolean {
+function same_types(a: typeinfo.Type[], b: typeinfo.Type[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -11082,7 +11082,7 @@ function unique_loops(all: Produced[]): Produced[] {
 }
 
 // A build for size keeps one version of each loop.
-function version_loops(all: Produced[], one: boolean): Produced[] {
+function version_loops(all: Produced[], one: bool): Produced[] {
   if (one) {
     return all;
   }
@@ -11107,9 +11107,9 @@ function version_loops(all: Produced[], one: boolean): Produced[] {
 // the length of the array that a call gives back.
 function caller_ranges(all: Produced[], names: string[], mod: parser.Module): Produced[] {
   let funcs: ssasem.Func[] = [];
-  let direct: boolean[] = [];
-  let bodies: boolean[] = [];
-  let host: boolean[] = [];
+  let direct: bool[] = [];
+  let bodies: bool[] = [];
+  let host: bool[] = [];
   for i in 0..all.len() {
     let p = all[i];
     funcs = funcs.append(p.func);
@@ -11230,8 +11230,8 @@ function with_flat_records(funcs: ssasem.Func[], all: Produced[], names: string[
   if (!passes.flat_arrays) {
     return funcs;
   }
-  let live: boolean[] = [];
-  let closed: boolean[] = [];
+  let live: bool[] = [];
+  let closed: bool[] = [];
   for p in all {
     live = live.append(p.ok && !p.template && !p.bodyless);
     closed = closed.append(!p.template && !p.dropped && (!p.ok || p.bodyless));
@@ -11259,11 +11259,11 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   }
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];
-  let inlinable: boolean[] = [];
-  let rewrite: boolean[] = [];
-  let unnamed: boolean[] = [];
-  let always: boolean[] = [];
-  let idle: boolean[] = [];
+  let inlinable: bool[] = [];
+  let rewrite: bool[] = [];
+  let unnamed: bool[] = [];
+  let always: bool[] = [];
+  let idle: bool[] = [];
   let late = util.name_index(late_named(all));
   let keys = decl_keys(mod.funcs);
   let sw = optbisect.switches();
@@ -11296,7 +11296,7 @@ function inline_leaves(all: Produced[], names: string[], mod: parser.Module, opt
   return Spliced { all: result, spliced: out.spliced, laid: out.laid };
 }
 
-function without_unnamed(all: Produced[], names: string[], spliced: boolean[], mod: parser.Module): Produced[] {
+function without_unnamed(all: Produced[], names: string[], spliced: bool[], mod: parser.Module): Produced[] {
   let gone = unnamed(all, names, spliced, mod);
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -11309,14 +11309,14 @@ function without_unnamed(all: Produced[], names: string[], spliced: boolean[], m
   return out;
 }
 
-function reach_module(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, prune: boolean): Produced[] {
+function reach_module(all: Produced[], names: string[], mod: parser.Module, opts: BuildOpts, prune: bool): Produced[] {
   if (!opts.whole || !opts.passes.reach) {
     return all;
   }
   let funcs: ssasem.Func[] = [];
-  let usable: boolean[] = [];
-  let blocked: boolean[] = [];
-  let entries: boolean[] = [];
+  let usable: bool[] = [];
+  let blocked: bool[] = [];
+  let entries: bool[] = [];
   for i in 0..all.len() {
     let p = all[i];
     funcs = funcs.append(p.func);
@@ -11347,7 +11347,7 @@ function with_reach_facts(all: Produced[], r: semreach.Reached): Produced[] {
   return out;
 }
 
-function with_reached(all: Produced[], usable: boolean[], r: semreach.Reached): Produced[] {
+function with_reached(all: Produced[], usable: bool[], r: semreach.Reached): Produced[] {
   let gone = util.name_index(dropped_envs(all, usable, r.live));
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -11379,9 +11379,9 @@ pub function late_roots(mod: parser.Module, names: string[], opts: BuildOpts): s
   return out;
 }
 
-function reach_roots(all: Produced[], names: string[], entries: boolean[], mod: parser.Module): boolean[] {
+function reach_roots(all: Produced[], names: string[], entries: bool[], mod: parser.Module): bool[] {
   let named = util.name_index(outside_names(all, mod));
-  let roots: boolean[] = [];
+  let roots: bool[] = [];
   let templates: string[] = [];
   let drops = drop_methods(mod);
   let i = 0;
@@ -11403,7 +11403,7 @@ function reach_roots(all: Produced[], names: string[], entries: boolean[], mod: 
   return roots;
 }
 
-function dropped_envs(all: Produced[], usable: boolean[], live: boolean[]): string[] {
+function dropped_envs(all: Produced[], usable: bool[], live: bool[]): string[] {
   let out: string[] = [];
   for i in 0..all.len() {
     if (usable[i] && !live[i]) {
@@ -11443,12 +11443,12 @@ function outside_names(all: Produced[], mod: parser.Module): string[] {
   return out;
 }
 
-function entry_decl(fd: ast.FuncDecl, mod: parser.Module): boolean {
+function entry_decl(fd: ast.FuncDecl, mod: parser.Module): bool {
   return parser.decl_named_outside(mod, fd) || fd.import_iface != "";
 }
 
 // A Drop finalizer: the release glue calls it, and no body names it.
-function rooted_method(fd: ast.FuncDecl, drops: util.NameIndex): boolean {
+function rooted_method(fd: ast.FuncDecl, drops: util.NameIndex): bool {
   return fd.receiver_type != "" && drops.has(fd.name);
 }
 
@@ -11465,10 +11465,10 @@ function drop_methods(mod: parser.Module): util.NameIndex {
   return util.name_index(names);
 }
 
-function unnamed(all: Produced[], names: string[], spliced: boolean[], mod: parser.Module): boolean[] {
+function unnamed(all: Produced[], names: string[], spliced: bool[], mod: parser.Module): bool[] {
   let candidates: string[] = [];
   let at: i32[] = [];
-  let out: boolean[] = [];
+  let out: bool[] = [];
   let late = util.name_index(late_named(all));
   let drops = drop_methods(mod);
   for i in 0..all.len() {
@@ -11513,11 +11513,11 @@ function decl_keys(decls: ast.FuncDecl[]): util.NameIndex {
   return util.name_index(out);
 }
 
-function inlinable_decl(fd: ast.FuncDecl): boolean {
+function inlinable_decl(fd: ast.FuncDecl): bool {
   return !fd.no_inline && !fd.fip && !fd.fbip;
 }
 
-function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module): boolean {
+function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module): bool {
   if (p.template || p.bodyless || !p.ok || name == "main" || util.is_reserved_name(name) && !parser.reached_directly(mod, name) || util.contains(name, ".")) {
     return false;
   }
@@ -11527,7 +11527,7 @@ function outside_unnamed(p: Produced, name: string, i: i32, mod: parser.Module):
 // A body that only direct calls reach: a private free function, or a method or
 // an instance of a generic method that no export, interface, dyn arm, map key closure, derive or Drop names.
 // Such a body may be spliced into its one caller and dropped.
-function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex, drops: util.NameIndex): boolean {
+function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module, late: util.NameIndex, drops: util.NameIndex): bool {
   if (outside_unnamed(p, name, i, mod)) {
     return true;
   }
@@ -11544,7 +11544,7 @@ function outside_uncalled(p: Produced, name: string, i: i32, mod: parser.Module,
   return fd.receiver_type.len() > 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd) && !rooted_method(fd, drops);
 }
 
-function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): boolean {
+function decl_unnamed(fd: ast.FuncDecl, mod: parser.Module): bool {
   return fd.receiver_type.len() == 0 && fd.import_iface == "" && !parser.decl_named_outside(mod, fd);
 }
 
@@ -11557,7 +11557,7 @@ function specialize_calls(all: Produced[], names: string[], table: ssasem.Contra
   }
   let funcs: ssasem.Func[] = [];
   let modes: passing.Mode[][] = [];
-  let usable: boolean[] = [];
+  let usable: bool[] = [];
   let sw = optbisect.switches();
   for i in 0..all.len() {
     let p = all[i];
@@ -11570,8 +11570,8 @@ function specialize_calls(all: Produced[], names: string[], table: ssasem.Contra
     return Specialised { all: all, names: names, table: table, roots: seminline.own_roots(all.len()) };
   }
   let keys = decl_keys(mod.funcs);
-  let inlinable: boolean[] = [];
-  let clone: boolean[] = [];
+  let inlinable: bool[] = [];
+  let clone: bool[] = [];
   for i in 0..sp.funcs.len() {
     let root = sp.from[i];
     let d = decl_of(all[root], root, mod.funcs.len(), keys);
@@ -11618,7 +11618,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
     return all;
   }
   let funcs: ssasem.Func[] = [];
-  let usable: boolean[] = [];
+  let usable: bool[] = [];
   for p in all {
     funcs = funcs.append(p.func);
     usable = usable.append(p.ok && !p.template && !p.bodyless);
@@ -11626,7 +11626,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
   let out = semfuse.fuse_pipelines(funcs, names, usable, stdlib_names(all, names, decls, "std/array"), stdlib_names(all, names, decls, "core/iter"), enabled, report);
   let sw = optbisect.switches();
   if (passes.inline) {
-    let inlinable: boolean[] = [];
+    let inlinable: bool[] = [];
     let modes: passing.Mode[][] = [];
     let keys = decl_keys(decls);
     for at in 0..all.len() {
@@ -11655,7 +11655,7 @@ function fuse_pipelines(all: Produced[], names: string[], decls: ast.FuncDecl[],
 
 // An unrolled loop is straight-line code, so its accesses get the range
 // rewrites that the loop did not.
-function unroll_loops(all: Produced[], names: string[], range_proofs: boolean): Produced[] {
+function unroll_loops(all: Produced[], names: string[], range_proofs: bool): Produced[] {
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for i in 0..all.len() {
@@ -11671,7 +11671,7 @@ function unroll_loops(all: Produced[], names: string[], range_proofs: boolean): 
   return out;
 }
 
-function unroll_bounded_loops(all: Produced[], range_proofs: boolean): Produced[] {
+function unroll_bounded_loops(all: Produced[], range_proofs: bool): Produced[] {
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for old in all {
@@ -11687,7 +11687,7 @@ function unroll_bounded_loops(all: Produced[], range_proofs: boolean): Produced[
   return out;
 }
 
-function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Produced[] {
+function prune_dead_constructions(all: Produced[], stack_phi_joins: bool): Produced[] {
   let sw = optbisect.switches();
   let out: Produced[] = [];
   for old in all {
@@ -11753,7 +11753,7 @@ function prune_dead_constructions(all: Produced[], stack_phi_joins: boolean): Pr
   return out;
 }
 
-function ndarray_kernels_needed(names: string[], enabled: boolean, products: boolean, report: boolean): boolean {
+function ndarray_kernels_needed(names: string[], enabled: bool, products: bool, report: bool): bool {
   if (!enabled && !products && !report) {
     return false;
   }
@@ -11768,7 +11768,7 @@ function scale_ndarray_maps(all: Produced[], names: string[], mod: parser.Module
     return all;
   }
   let funcs: ssasem.Func[] = [];
-  let usable: boolean[] = [];
+  let usable: bool[] = [];
   let sw = optbisect.switches();
   for at in 0..all.len() {
     let p = all[at];
@@ -11810,7 +11810,7 @@ function stdlib_names(all: Produced[], names: string[], decls: ast.FuncDecl[], l
   return trusted;
 }
 
-function ndarray_open(all: Produced[], names: string[], mod: parser.Module, funcs: ssasem.Func[]): boolean[] {
+function ndarray_open(all: Produced[], names: string[], mod: parser.Module, funcs: ssasem.Func[]): bool[] {
   let roots: string[] = ["main"];
   for fd in mod.funcs {
     if (fd.receiver_type != "") {
@@ -11824,7 +11824,7 @@ function ndarray_open(all: Produced[], names: string[], mod: parser.Module, func
     roots = ownership.address_taken(f, roots);
   }
   let root_index = util.name_index(roots);
-  let open: boolean[] = [];
+  let open: bool[] = [];
   for j in 0..all.len() {
     open = open.append(root_index.find(names[j]) >= 0 || root_index.find(all[j].key) >= 0 || closure_body_produced(all[j]));
   }
@@ -11928,13 +11928,13 @@ pub function with_inferred_modes(b: Built): Built {
   return Built { ...b, decls: decls, instances: instances, contracts: inferred.table };
 }
 
-pub struct Resunk { built: Built, moved: boolean[] }
+pub struct Resunk { built: Built, moved: bool[] }
 
 // with_lent_rereads re-reads projections below the calls that, with the
 // inferred modes, only borrow them (semsink.sink_past_lent). moved marks
 // each row whose graph changed, decls then instances.
 pub function with_lent_rereads(b: Built): Resunk {
-  let moved: boolean[] = [];
+  let moved: bool[] = [];
   let decls = b.decls;
   for i in 0..decls.len() {
     let sk = lent_rereads(decls[i]);
@@ -11968,8 +11968,8 @@ function lent_rereads(p: Produced): semsink.Sunk {
   }
 }
 
-pub function changed_rows(a: Built, b: Built): boolean[] {
-  let out: boolean[] = [];
+pub function changed_rows(a: Built, b: Built): bool[] {
+  let out: bool[] = [];
   let i = 0;
   while (i < a.decls.len() && i < b.decls.len()) {
     out = out.append(produced_moved(a.decls[i], b.decls[i]));
@@ -11983,7 +11983,7 @@ pub function changed_rows(a: Built, b: Built): boolean[] {
   return out;
 }
 
-pub function any_row_changed(changed: boolean[]): boolean {
+pub function any_row_changed(changed: bool[]): bool {
   for c in changed {
     if (c) {
       return true;
@@ -11992,14 +11992,14 @@ pub function any_row_changed(changed: boolean[]): boolean {
   return false;
 }
 
-function produced_moved(a: Produced, b: Produced): boolean {
+function produced_moved(a: Produced, b: Produced): bool {
   if (a.modes != b.modes) {
     return true;
   }
   return !same_call_modes(a.func.calls.list, b.func.calls.list);
 }
 
-function same_call_modes(a: ssasem.Contract[], b: ssasem.Contract[]): boolean {
+function same_call_modes(a: ssasem.Contract[], b: ssasem.Contract[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

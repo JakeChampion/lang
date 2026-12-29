@@ -63,31 +63,31 @@ struct Inst { op: i32, a: i32, b: i32, c: i32 }
 
 // A set of code points: pairs of the first and the last code point of each
 // range, and whether the set is the complement of those ranges.
-struct Set { ranges: i32[], negated: boolean, fold: boolean }
+struct Set { ranges: i32[], negated: bool, fold: bool }
 
 // The tree of a pattern.
 enum Node {
-  NChar(i32, boolean),
-  NAny(boolean),
+  NChar(i32, bool),
+  NAny(bool),
   NSet(i32),
   NSeq(Node[]),
   NAlt(Node[]),
   NGroup(i32, Node),
-  NRepeat(Node, i32, i32, boolean, boolean),
+  NRepeat(Node, i32, i32, bool, bool),
   NAssert(i32),
-  NLook(boolean, boolean, Node),
+  NLook(bool, bool, Node),
   NAtomic(Node),
-  NBackref(i32[], boolean),
+  NBackref(i32[], bool),
   NEmpty,
 }
 
 // A compiled pattern. `progs` holds the main program first, and then the
 // program of each lookaround and atomic group. `names` holds the name of
 // each group, or "".
-pub struct Regex { progs: Inst[][], sets: Set[], groups: i32, names: string[], marks: i32, longest: boolean, not_empty: boolean }
+pub struct Regex { progs: Inst[][], sets: Set[], groups: i32, names: string[], marks: i32, longest: bool, not_empty: bool }
 
 // The flags of the parser in a group.
-struct Flags { icase: boolean, extended: boolean, dotall: boolean, lines: boolean }
+struct Flags { icase: bool, extended: bool, dotall: bool, lines: bool }
 
 struct Parser { p: i32[], at: i32, flags: Flags, groups: i32, names: string[], sets: Set[], error: string, refs: string[] }
 
@@ -374,13 +374,13 @@ function (ps: Parser) with_set(s: Set): (i32, Parser) {
   return (id, Parser { ...ps, sets: ps.sets.append(s) });
 }
 
-function set_node(ps: Parser, ranges: i32[], negated: boolean): (Node, Parser) {
+function set_node(ps: Parser, ranges: i32[], negated: bool): (Node, Parser) {
   let (id, q) = ps.with_set(Set { ranges: ranges, negated: negated, fold: ps.flags.icase });
   return (NSet(id), q);
 }
 
 // The ranges of a class escape, or [] with `known` false.
-function class_ranges(c: i32): (i32[], boolean, boolean) {
+function class_ranges(c: i32): (i32[], bool, bool) {
   return match (c) {
     100 => (prop("Nd"), false, true),
     68 => (prop("Nd"), true, true),
@@ -525,7 +525,7 @@ function parse_escape(ps: Parser): (Node, Parser) {
 }
 
 // `{Name}`, `{^Name}` or one letter after `\p` or `\P`.
-function parse_property(negated: boolean, ps: Parser): (Node, Parser) {
+function parse_property(negated: bool, ps: Parser): (Node, Parser) {
   let name = "";
   let q = ps;
   let neg = negated;
@@ -675,7 +675,7 @@ function close_group(n: Node, ps: Parser): (Node, Parser) {
   return (n, Parser { ...ps, at: ps.at + 1 });
 }
 
-function is_name_char(c: i32): boolean {
+function is_name_char(c: i32): bool {
   return c >= 97 && c <= 122 || c >= 65 && c <= 90 || c >= 48 && c <= 57 || c == 95 || c >= 128;
 }
 
@@ -847,7 +847,7 @@ function sort_ranges(r: i32[]): i32[] {
 }
 
 // One item of a class: a code point, or the ranges of an escape.
-function class_atom(ps: Parser): (i32, boolean, i32[], Parser) {
+function class_atom(ps: Parser): (i32, bool, i32[], Parser) {
   let c = ps.peek();
   let q = Parser { ...ps, at: ps.at + 1 };
   if (c != 92) {
@@ -1033,7 +1033,7 @@ function (c: Compiler) emit_alt(prog: i32, alts: Node[], at: i32): Compiler {
 
 // `inner{lo,hi}`: `lo` copies, then optional copies up to `hi`, or a loop.
 // A loop body that matched no text does not loop again.
-function (c: Compiler) emit_repeat(prog: i32, inner: Node, lo: i32, hi: i32, greedy: boolean): Compiler {
+function (c: Compiler) emit_repeat(prog: i32, inner: Node, lo: i32, hi: i32, greedy: bool): Compiler {
   let d = c;
   for i in 0..lo {
     d = d.emit_node(prog, inner);
@@ -1067,7 +1067,7 @@ function (c: Compiler) emit_repeat(prog: i32, inner: Node, lo: i32, hi: i32, gre
 // The state of one run: the slots of the groups and the marks of the loops.
 struct Run { slots: i32[], marks: i32[] }
 
-function is_word_at(s: string, i: i32): boolean {
+function is_word_at(s: string, i: i32): bool {
   if (i < 0 || i >= s.len()) {
     return false;
   }
@@ -1075,7 +1075,7 @@ function is_word_at(s: string, i: i32): boolean {
   return in_ranges(unicode.word_ranges(), cp);
 }
 
-function in_ranges(r: i32[], cp: i32): boolean {
+function in_ranges(r: i32[], cp: i32): bool {
   let i = 0;
   while (i + 1 < r.len()) {
     if (cp >= r[i] && cp <= r[i + 1]) {
@@ -1086,7 +1086,7 @@ function in_ranges(r: i32[], cp: i32): boolean {
   return false;
 }
 
-function fold_eq(a: i32, b: i32): boolean {
+function fold_eq(a: i32, b: i32): bool {
   if (a == b) {
     return true;
   }
@@ -1100,7 +1100,7 @@ function fold_eq(a: i32, b: i32): boolean {
   return false;
 }
 
-function in_set(s: Set, cp: i32): boolean {
+function in_set(s: Set, cp: i32): bool {
   let found = in_ranges(s.ranges, cp);
   if (!found && s.fold) {
     let c = unicode.simple_fold(cp as char) as i32;
@@ -1112,11 +1112,11 @@ function in_set(s: Set, cp: i32): boolean {
   return found != s.negated;
 }
 
-function word_before(s: string, i: i32): boolean {
+function word_before(s: string, i: i32): bool {
   return i > 0 && is_word_at(s, prev_start(s, i));
 }
 
-function assertion(kind: i32, s: string, i: i32, start: i32): boolean {
+function assertion(kind: i32, s: string, i: i32, start: i32): bool {
   let n = s.len();
   return match (kind) {
     0 => i == 0,
@@ -1135,7 +1135,7 @@ function assertion(kind: i32, s: string, i: i32, start: i32): boolean {
 // The end of a match of the program `prog` at `i`, with the slots and the
 // marks of `r`, or -1. With `longest`, the run tries each path and gives the
 // longest end. With `not_empty`, an empty match does not count.
-function exec(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, longest: boolean, not_empty: boolean): (i32, Run) {
+function exec(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, longest: bool, not_empty: bool): (i32, Run) {
   let code = re.progs[prog];
   // The stack holds the place, the position and the length of the undo log
   // for each choice.
@@ -1277,7 +1277,7 @@ function exec(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, longe
 }
 
 // A match of the group `g` at `i`: the end after it, and whether it matched.
-function backref(s: string, i: i32, slots: i32[], g: i32, icase: boolean): (i32, boolean) {
+function backref(s: string, i: i32, slots: i32[], g: i32, icase: bool): (i32, bool) {
   let from = slots[2 * g];
   let to = slots[2 * g + 1];
   if (from < 0 || to < 0) {
@@ -1302,7 +1302,7 @@ function backref(s: string, i: i32, slots: i32[], g: i32, icase: boolean): (i32,
 
 // A lookahead matches at `i`. A lookbehind matches when a match of its
 // program that starts at or before `i` ends at `i`.
-function look(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, ahead: boolean): (boolean, Run) {
+function look(re: Regex, prog: i32, s: string, i: i32, start: i32, r: Run, ahead: bool): (bool, Run) {
   if (ahead) {
     let (end, after) = exec(re, prog, s, i, start, r, false, false);
     return (end >= 0, after);

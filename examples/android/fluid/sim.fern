@@ -184,7 +184,7 @@ function no_program(): Program {
 }
 
 // The program of `source`, and `ok` when each program so far compiled.
-function built(vertex: i32, source: string, ok: boolean): (Program, boolean) {
+function built(vertex: i32, source: string, ok: bool): (Program, bool) {
   if let Some(p) = program_of(vertex, source) {
     return (p, ok);
   }
@@ -245,7 +245,7 @@ function free_programs(p: Programs): void {
 
 // A new target of `width` by `height`, cleared, and whether the GPU can
 // draw into its format.
-function target(width: i32, height: i32, inner: i32, format: i32, kind: i32, filter: i32): (Target, boolean) {
+function target(width: i32, height: i32, inner: i32, format: i32, kind: i32, filter: i32): (Target, bool) {
   let texture = gles.texture(width, height, inner, format, kind, filter, gles.CLAMP_TO_EDGE, 0 as usize);
   let (fbo, complete) = gles.framebuffer(texture);
   if (complete) {
@@ -266,7 +266,7 @@ function float_pair(width: i32, height: i32, f: Format, filter: i32): Pair {
 }
 
 // The GPU can draw into a half-float texture of the format.
-function renders(inner: i32, format: i32): boolean {
+function renders(inner: i32, format: i32): bool {
   let (t, complete) = target(4, 4, inner, format, gles.HALF_FLOAT, gles.NEAREST);
   free_target(t);
   return complete;
@@ -619,7 +619,7 @@ pub function (f: Fluid) step(cfg: config.Config, dt: f64): Fluid {
 // bloom and the sun rays from the dye first. Without it, it uses the ones
 // of the draw before, which is correct for a part of a second: they are
 // soft pictures of the dye.
-pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: boolean): void {
+pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: bool): void {
   f.begin();
   let t = f.targets;
   if (effects && cfg.bloom) {
@@ -658,7 +658,7 @@ pub function (f: Fluid) render(cfg: config.Config, to: Target, effects: boolean)
 // Draws the fluid on the window. A window with more pixels than the fluid
 // draws gets the picture of `view`, made larger. `effects` is as for
 // `render`.
-pub function (f: Fluid) show(cfg: config.Config, effects: boolean): void {
+pub function (f: Fluid) show(cfg: config.Config, effects: bool): void {
   f.show_on(cfg, f.window(), effects);
 }
 
@@ -666,7 +666,7 @@ pub function (f: Fluid) show(cfg: config.Config, effects: boolean): void {
 // The part can be larger than that window, which then shows a part of the
 // fluid. Thus one fluid shows on each window of an app, of each size.
 // `effects` is as for `render`.
-pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: boolean): void {
+pub function (f: Fluid) show_on(cfg: config.Config, to: Target, effects: bool): void {
   if (f.view.texture == 0) {
     f.render(cfg, to, effects);
     return;

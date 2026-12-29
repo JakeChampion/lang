@@ -33,7 +33,7 @@ pub const URL_FILE: i32 = 2;
 pub struct ConnectTo { from_host: string, from_port: i32, to_host: string, to_port: i32 }
 
 // The URL of a request: the scheme, the host, the port and the target.
-pub struct Origin { scheme: string, tls: boolean, host: string, port: i32, target: string }
+pub struct Origin { scheme: string, tls: bool, host: string, port: i32, target: string }
 
 // The AWS SigV4 signature of --aws-sigv4, with the keys of -a.
 pub struct Aws { access: string, secret: string, session: Option[string], region: string, service: string }
@@ -48,7 +48,7 @@ pub struct Options {
   // The URL of the first request. A generated URL can differ for each
   // request.
   scheme: string,
-  tls: boolean,
+  tls: bool,
   host: string,
   port: i32,
   target: string,
@@ -60,13 +60,13 @@ pub struct Options {
   burst_delay: Option[time.Duration],
   burst: i64,
   // The latency of a request of -q starts when it is due.
-  correct: boolean,
+  correct: bool,
   connections: i32,
   // -p: the requests in flight on each HTTP/2 connection.
   parallel: i32,
   // --worker-threads, or 0 for the default.
   threads: i32,
-  wait: boolean,
+  wait: bool,
   method: string,
   // The fields of -H, in the order given.
   headers: fields.Field[],
@@ -93,11 +93,11 @@ pub struct Options {
   unit: string,
   timeout: Option[time.Duration],
   connect_timeout: time.Duration,
-  keep_alive: boolean,
+  keep_alive: bool,
   // Without --no-pre-lookup, the hosts are looked up before the run.
-  pre_lookup: boolean,
+  pre_lookup: bool,
   redirects: i32,
-  insecure: boolean,
+  insecure: bool,
   cacert: string,
   // --cert and --key: the client certificate and its key.
   cert: string,
@@ -107,7 +107,7 @@ pub struct Options {
   // --connect-to: the connections to `from_host:from_port` go to
   // `to_host:to_port`. A random entry applies when several match.
   connect_to: ConnectTo[],
-  compression: boolean,
+  compression: bool,
   // The HTTP version of the requests, and of a connection to the proxy.
   http: i32,
   proxy: Option[Origin],
@@ -119,12 +119,12 @@ pub struct Options {
   vsock_cid: i64,
   vsock_port: i64,
   db_url: string,
-  debug: boolean,
-  breakdown: boolean,
+  debug: bool,
+  breakdown: bool,
   // The live display, unless --no-tui.
-  tui: boolean,
+  tui: bool,
   fps: i32,
-  color: boolean,
+  color: bool,
   // The options on the command line, for the rules on repeats and
   // conflicts. --http2, --http-version and their proxy peers wait here
   // until the check of the run.
@@ -270,7 +270,7 @@ pub function parse(args: string[]): Parsed {
   }
 }
 
-function given(o: Options, name: string): boolean {
+function given(o: Options, name: string): bool {
   return o.given.contains(name);
 }
 
@@ -564,7 +564,7 @@ pub function first_url(raw: string): Result[Origin, string] {
 }
 
 // --http2 and --http-version, or their proxy peers.
-function version_of(http2: boolean, version: string): Result[i32, string] {
+function version_of(http2: bool, version: string): Result[i32, string] {
   if (http2 && version.len() > 0) {
     return Err("give --http2 or --http-version, not both");
   }
@@ -605,7 +605,7 @@ function aws_of(o: Options): Result[Option[Aws], string] {
 
 // Whether `v` is a valid value of a header field: no control character
 // except the tab.
-function value_ok(v: string): boolean {
+function value_ok(v: string): bool {
   for c in v.bytes() {
     if (c < 32 as u8 && c != 9 as u8 || c == 127 as u8) {
       return false;
@@ -766,7 +766,7 @@ pub function field(option: string, raw: string): Result[fields.Field, string] {
 }
 
 // Whether `s` is an HTTP token (RFC 9110 section 5.6.2).
-pub function token(s: string): boolean {
+pub function token(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -779,7 +779,7 @@ pub function token(s: string): boolean {
   return true;
 }
 
-function symbol(c: u8): boolean {
+function symbol(c: u8): bool {
   for s in "!#$%&'*+-.^_`|~".bytes() {
     if (s == c) {
       return true;
@@ -894,7 +894,7 @@ pub function (o: Options) origin(): Origin {
 
 // Whether a request to `at` goes to the proxy as an absolute URL: a proxy
 // and a URL that is not https.
-pub function (o: Options) absolute_form(at: Origin): boolean {
+pub function (o: Options) absolute_form(at: Origin): bool {
   return o.proxy.is_some() && !at.tls;
 }
 

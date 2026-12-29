@@ -15,7 +15,7 @@ function ref_rfind(s: string, needle: string): i32 {
     let i: i32 = n - m;
     while (i >= 0) {
         let k: i32 = 0;
-        let ok: boolean = true;
+        let ok: bool = true;
         while (k < m) {
             if (s[i + k] != needle[k]) { ok = false; k = m; } else { k = k + 1; }
         }
@@ -32,7 +32,7 @@ function rep(c: string, n: i32): string {
     return out;
 }
 
-function chk(s: string, needle: string): boolean {
+function chk(s: string, needle: string): bool {
     match (s.last_index_of(needle)) {
         Some(i) => { return i == ref_rfind(s, needle); },
         None => { return ref_rfind(s, needle) == 0 - 1; }

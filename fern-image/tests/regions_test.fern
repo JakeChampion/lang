@@ -5,7 +5,7 @@ import "../packages/color/color";
 import "../packages/resize/resize";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -41,7 +41,7 @@ function source_image(format: pixels.Format): Result[pixels.Image, pixels.ImageE
   return Ok(image);
 }
 
-function agrees(format: pixels.Format): boolean {
+function agrees(format: pixels.Format): bool {
   let Ok(source) = source_image(format) else {
     return false;
   };
@@ -103,7 +103,7 @@ function dependencies(): test.TestOutcome {
   return test.assert_true(source && nearest && middle && edge && at && row);
 }
 
-function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, error: pipeline.PipelineError): boolean {
+function rejected(graph: pipeline.Graph, region: regions.Region, limits: pipeline.Limits, error: pipeline.PipelineError): bool {
   return match (regions.render_tile(graph, region, limits, never_cancel)) { Err(e) => e == error, Ok(_) => false };
 }
 
@@ -150,7 +150,7 @@ function cancellation(): test.TestOutcome {
   let good = true;
   for stop in [3, 10, 16, 18] {
     let calls = cell_new(0);
-    let cancelled = (): boolean => {
+    let cancelled = (): bool => {
       calls.set(calls.get() + 1);
       return calls.get() >= stop;
     };

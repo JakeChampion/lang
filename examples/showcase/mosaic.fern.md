@@ -77,7 +77,7 @@ pub function room(state: State, name: string): Result[Room, http.HttpError] {
   if (!common.room_name(name)) {
     return Err(http.fail(400, "room names use 1 to 32 lowercase letters, numbers, dashes, or underscores"));
   }
-  if let Some(index) = array.position(state.rooms.get(), (found: Board): boolean => found.name == name) {
+  if let Some(index) = array.position(state.rooms.get(), (found: Board): bool => found.name == name) {
     return Ok(Room { state: state, at: index });
   }
   if (state.rooms.get().len() >= 32) {

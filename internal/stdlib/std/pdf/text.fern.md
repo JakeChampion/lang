@@ -132,12 +132,12 @@ pub struct Cell { x: f64, y: f64, ax: f64, ay: f64, bx: f64, by: f64 }
 // has the six numbers of the `Cell` of each glyph. `wanted` is false
 // for a caller that reads the text only, and the module then keeps no
 // place.
-struct Marks { wanted: boolean, starts: i32[], cells: f64[] }
+struct Marks { wanted: bool, starts: i32[], cells: f64[] }
 
 // The text of a page while the module writes it. `open` is true when the
 // line has a glyph. `blank` is true after a space. `gap` is true when a
 // space is necessary before the next glyph.
-struct Out { bytes: u8[], pen: Pen, open: boolean, blank: boolean, gap: boolean, marks: Marks }
+struct Out { bytes: u8[], pen: Pen, open: bool, blank: bool, gap: bool, marks: Marks }
 
 // Where an operator shows its glyphs. The glyph at the advance `t` is at
 // the origin and `t` times the axis. `pen` has the direction and the
@@ -194,7 +194,7 @@ function with_point(own out: u8[], point: i32): u8[] {
 }
 
 // Whether the code point `point` is a space.
-function is_blank(point: i32): boolean {
+function is_blank(point: i32): bool {
   return point > 0 && point <= 32 || point == 160;
 }
 
@@ -217,7 +217,7 @@ function with_value(own out: u8[], value: i32, texts: [string]): u8[] {
 // with text of its own before its value `value`. A glyph with no text,
 // and a glyph that is a space, get no space before them.
 @inline
-function needs_space(gap: boolean, blank: boolean, texted: boolean, value: i32): boolean {
+function needs_space(gap: bool, blank: bool, texted: bool, value: i32): bool {
   return gap && !blank && (texted || value != 0 && !is_blank(value));
 }
 ```
@@ -682,7 +682,7 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 // The module after the content of the page `p` of `d`. `known` has the
 // fonts of the pages of `d` that the module read before. `wanted` is
 // true for a caller that needs the place of each glyph.
-function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: boolean): Result[Run, read.ReadError] {
+function read_page(d: read.Document, p: read.Page, own known: Fonts, wanted: bool): Result[Run, read.ReadError] {
   let content = d.contents(p)?;
   let style = Style { font: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0 };
   let (scope, cost) = scope_of(d, p.resources);

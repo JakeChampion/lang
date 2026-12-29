@@ -79,7 +79,7 @@ the final source; they are not assertions of semantic-IR enum execution.
 The same parse-and-check benchmark source ran against parent `bbdfedb88` and this
 change on Darwin ARM64, Apple M3 Pro, Go 1.26.0, five 100 ms samples per case.
 Each enum fixture size constructs that many pairs of `Option[i64]` and
-`Result[string, boolean]`. Median measurements:
+`Result[string, bool]`. Median measurements:
 
 | Constructor pairs | Parent allocations | New allocations | Parent B/op | New B/op | Parent ns/op | New ns/op |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

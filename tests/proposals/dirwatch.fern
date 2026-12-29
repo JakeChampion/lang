@@ -37,7 +37,7 @@ function names_of(es: Entry[]): string[] {
   return out;
 }
 
-function contains_name(xs: string[], n: string): boolean {
+function contains_name(xs: string[], n: string): bool {
   for i in 0..xs.len() {
     if (xs[i] == n) {
       return true;
@@ -141,7 +141,7 @@ function sort_entries(es: Entry[]): Entry[] {
   return out;
 }
 
-function write_at(dir: string, name: string, body: string): boolean {
+function write_at(dir: string, name: string, body: string): bool {
   match (write_file(dir + "/" + name, body)) {
     Err(e) => {
       return false;

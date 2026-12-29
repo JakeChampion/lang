@@ -32,7 +32,7 @@ function loop_map_fold(xs: i64[]): i64 {
 }
 
 function via_filter_map_fold(xs: i64[]): i64 {
-	return xs.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+	return xs.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 	         .map((x: i64): i64 => x + (10 as i64))
 	         .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
@@ -81,12 +81,12 @@ function loop_order_sensitive(xs: i64[]): i64 {
 // accumulator, and it is not the array's first.
 function via_filter_reduce(xs: i64[]): i64 {
 	let out: Option[i64] = xs
-		.filter((x: i64): boolean => x % (3 as i64) != (1 as i64))
+		.filter((x: i64): bool => x % (3 as i64) != (1 as i64))
 		.reduce((a: i64, b: i64): i64 => a * (2 as i64) - b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (1 as i64); } }
 }
 function loop_filter_reduce(xs: i64[]): i64 {
-	let seen: boolean = false;
+	let seen: bool = false;
 	let acc: i64 = 0 as i64;
 	let i: i32 = 0;
 	while (i < xs.len()) {
@@ -101,7 +101,7 @@ function loop_filter_reduce(xs: i64[]): i64 {
 
 function via_all_filtered(xs: i64[]): i64 {
 	let out: Option[i64] = xs
-		.filter((x: i64): boolean => x < (0 as i64))
+		.filter((x: i64): bool => x < (0 as i64))
 		.reduce((a: i64, b: i64): i64 => a + b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (7 as i64); } }
 }
@@ -109,7 +109,7 @@ function via_all_filtered(xs: i64[]): i64 {
 function via_two_chains(xs: i64[]): i64 {
 	let a: i64 = xs.map((x: i64): i64 => x + (1 as i64))
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
-	let b: i64 = xs.filter((y: i64): boolean => y > (2 as i64))
+	let b: i64 = xs.filter((y: i64): bool => y > (2 as i64))
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
 	return a + b;
 }
@@ -195,7 +195,7 @@ function via_named_once(xs: i64[]): i64 {
 function via_capture(xs: i64[], k: i64): i64 {
 	let m: i64 = k * (3 as i64);
 	return xs.map((x: i64): i64 => x * m)
-	         .filter((x: i64): boolean => x > k)
+	         .filter((x: i64): bool => x > k)
 	         .fold(k, (a: i64, b: i64): i64 => a + b);
 }
 function loop_capture(xs: i64[], k: i64): i64 {
@@ -212,7 +212,7 @@ function loop_capture(xs: i64[], k: i64): i64 {
 // A map that changes the element type, and a fold over the narrower one.
 function via_narrowing(xs: i64[]): i32 {
 	return xs.map((x: i64): i32 => (x as i32) * 5)
-	         .filter((y: i32): boolean => y % 2 == 1)
+	         .filter((y: i32): bool => y % 2 == 1)
 	         .fold(1, (a: i32, b: i32): i32 => a * 3 + b);
 }
 function loop_narrowing(xs: i64[]): i32 {
@@ -263,13 +263,13 @@ function loop_map_take_fold(xs: i64[], k: i32): i64 {
 
 function via_filter_take_reduce(xs: i64[], k: i32): i64 {
 	let out: Option[i64] = xs
-		.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+		.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 		.take(k)
 		.reduce((a: i64, b: i64): i64 => a * (2 as i64) - b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (1 as i64); } }
 }
 function loop_filter_take_reduce(xs: i64[], k: i32): i64 {
-	let seen: boolean = false;
+	let seen: bool = false;
 	let acc: i64 = 0 as i64;
 	let taken: i32 = 0;
 	let i: i32 = 0;
@@ -286,7 +286,7 @@ function loop_filter_take_reduce(xs: i64[], k: i32): i64 {
 
 function via_take_filter_scan(xs: i64[], k: i32): i64[] {
 	return xs.take(k)
-	         .filter((x: i64): boolean => x > (2 as i64))
+	         .filter((x: i64): bool => x > (2 as i64))
 	         .scan(1 as i64, (a: i64, b: i64): i64 => a * (3 as i64) - b);
 }
 function loop_take_filter_scan(xs: i64[], k: i32): i64[] {
@@ -315,8 +315,8 @@ function loop_two_takes(xs: i64[], k: i32): i64 {
 
 function via_map_take_while_fold(xs: i64[], k: i32): i64 {
 	let limit: i64 = (k as i64) * (3 as i64);
-	return array.take_while(xs.map((x: i64): i64 => x * (3 as i64)), (x: i64): boolean => x <= limit)
-	         .filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+	return array.take_while(xs.map((x: i64): i64 => x * (3 as i64)), (x: i64): bool => x <= limit)
+	         .filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 	         .fold(0 as i64, (a: i64, b: i64): i64 => a * (2 as i64) + b);
 }
 function loop_map_take_while_fold(xs: i64[], k: i32): i64 {
@@ -332,7 +332,7 @@ function loop_map_take_while_fold(xs: i64[], k: i32): i64 {
 }
 
 function via_take_while_reduce(xs: i64[], k: i32): i64 {
-	let out: Option[i64] = array.take_while(xs, (x: i64): boolean => x < (k as i64))
+	let out: Option[i64] = array.take_while(xs, (x: i64): bool => x < (k as i64))
 		.reduce((a: i64, b: i64): i64 => a * (2 as i64) - b);
 	match (out) { Some(v) => { return v; }, None => { return 0 as i64 - (1 as i64); } }
 }
@@ -344,7 +344,7 @@ function loop_take_while_reduce(xs: i64[], k: i32): i64 {
 	return acc;
 }
 
-function same(a: i64[], b: i64[]): boolean {
+function same(a: i64[], b: i64[]): bool {
 	if (a.len() != b.len()) { return false; }
 	let i: i32 = 0;
 	while (i < a.len()) { if (a[i] != b[i]) { return false; } i = i + 1; }
@@ -411,7 +411,7 @@ function build(n: i32): i64[] {
 function dbl(x: i64): i64 { return x * (2 as i64); }
 
 function filter_map_fold(xs: i64[]): i64 {
-	return xs.filter((x: i64): boolean => x % (2 as i64) == (0 as i64))
+	return xs.filter((x: i64): bool => x % (2 as i64) == (0 as i64))
 	         .map((x: i64): i64 => x + (10 as i64))
 	         .fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
@@ -428,7 +428,7 @@ function free_spelling(xs: i64[]): i64 {
 }
 
 function named_once(xs: i64[]): i64 {
-	let ys: i64[] = xs.filter((x: i64): boolean => x > (5 as i64));
+	let ys: i64[] = xs.filter((x: i64): bool => x > (5 as i64));
 	return ys.fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 
@@ -450,7 +450,7 @@ function taken(xs: i64[]): i64 {
 }
 
 function taken_while(xs: i64[]): i64 {
-	return array.take_while(xs, (x: i64): boolean => x < (1500 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
+	return array.take_while(xs, (x: i64): bool => x < (1500 as i64)).fold(0 as i64, (a: i64, b: i64): i64 => a + b);
 }
 
 function flattened(xs: i64[]): i64 {
@@ -543,7 +543,7 @@ function main(): i32 {
 	let xs: i64[] = [1 as i64, 2 as i64, 3 as i64];
 	let a: i64 = xs.map((x: i64): i64 => { print("m"); return x; })
 	               .fold(0 as i64, (p: i64, q: i64): i64 => { print("f"); return p + q; });
-	let b: i64 = xs.filter((x: i64): boolean => { print("p"); return true; })
+	let b: i64 = xs.filter((x: i64): bool => { print("p"); return true; })
 	               .map((x: i64): i64 => { print("m"); return x; })
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
 	let o: Option[i64] = xs.map((x: i64): i64 => noisy(x))
@@ -553,7 +553,7 @@ function main(): i32 {
 	let d: i64 = xs.map((x: i64): i64 => { print("t"); return x; })
 	               .take(1)
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
-	let e: i64 = array.take_while(xs, (x: i64): boolean => { print("w"); return x < (2 as i64); })
+	let e: i64 = array.take_while(xs, (x: i64): bool => { print("w"); return x < (2 as i64); })
 	               .fold(0 as i64, (p: i64, q: i64): i64 => p + q);
 	if (a != 6 as i64 || b != 6 as i64 || c != 6 as i64 || d != 1 as i64 || e != 1 as i64) { return 1; }
 	return 0;

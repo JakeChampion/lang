@@ -4,7 +4,7 @@ import "std/jni";
 // A android.content.Context.
 pub struct Context { ref: usize }
 
-pub function (x: Context) is_null(): boolean {
+pub function (x: Context) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -46,7 +46,7 @@ pub function (c: ContextClass) get_class_loader(e: jni.Env, self: Context): Resu
 // A android.app.Activity.
 pub struct Activity { ref: usize }
 
-pub function (x: Activity) is_null(): boolean {
+pub function (x: Activity) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -80,7 +80,7 @@ pub function (c: ActivityClass) release(e: jni.Env): void {
 // A android.os.Bundle.
 pub struct Bundle { ref: usize }
 
-pub function (x: Bundle) is_null(): boolean {
+pub function (x: Bundle) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -110,7 +110,7 @@ pub function (c: BundleClass) release(e: jni.Env): void {
 // A android.nfc.NfcAdapter.
 pub struct NfcAdapter { ref: usize }
 
-pub function (x: NfcAdapter) is_null(): boolean {
+pub function (x: NfcAdapter) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -180,7 +180,7 @@ pub function (c: NfcAdapterClass) get_default_adapter(e: jni.Env, a0: Context): 
 }
 
 // android.nfc.NfcAdapter.isEnabled()Z
-pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Result[boolean, jni.JavaError] {
+pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_enabled, args);
   jni.free_buffer(args);
@@ -191,7 +191,7 @@ pub function (c: NfcAdapterClass) is_enabled(e: jni.Env, self: NfcAdapter): Resu
 // A android.nfc.NfcAdapter.ReaderCallback.
 pub struct NfcAdapter_ReaderCallback { ref: usize }
 
-pub function (x: NfcAdapter_ReaderCallback) is_null(): boolean {
+pub function (x: NfcAdapter_ReaderCallback) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -221,7 +221,7 @@ pub function (c: NfcAdapter_ReaderCallbackClass) release(e: jni.Env): void {
 // A android.nfc.Tag.
 pub struct Tag { ref: usize }
 
-pub function (x: Tag) is_null(): boolean {
+pub function (x: Tag) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -274,7 +274,7 @@ pub function (c: TagClass) get_tech_list(e: jni.Env, self: Tag): Result[jni.Obje
 // A android.nfc.tech.TagTechnology.
 pub struct TagTechnology { ref: usize }
 
-pub function (x: TagTechnology) is_null(): boolean {
+pub function (x: TagTechnology) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -327,7 +327,7 @@ pub function (c: TagTechnologyClass) connect(e: jni.Env, self: TagTechnology): R
 }
 
 // android.nfc.tech.TagTechnology.isConnected()Z
-pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnology): Result[boolean, jni.JavaError] {
+pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnology): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_connected, args);
   jni.free_buffer(args);
@@ -338,7 +338,7 @@ pub function (c: TagTechnologyClass) is_connected(e: jni.Env, self: TagTechnolog
 // A android.nfc.tech.IsoDep.
 pub struct IsoDep { ref: usize }
 
-pub function (x: IsoDep) is_null(): boolean {
+pub function (x: IsoDep) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -431,7 +431,7 @@ pub function (c: IsoDepClass) transceive(e: jni.Env, self: IsoDep, a0: jni.Objec
 // A android.nfc.tech.NfcA.
 pub struct NfcA { ref: usize }
 
-pub function (x: NfcA) is_null(): boolean {
+pub function (x: NfcA) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -512,7 +512,7 @@ pub function (c: NfcAClass) transceive(e: jni.Env, self: NfcA, a0: jni.Object): 
 // A android.nfc.tech.NfcB.
 pub struct NfcB { ref: usize }
 
-pub function (x: NfcB) is_null(): boolean {
+pub function (x: NfcB) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -593,7 +593,7 @@ pub function (c: NfcBClass) transceive(e: jni.Env, self: NfcB, a0: jni.Object): 
 // A android.nfc.tech.NfcF.
 pub struct NfcF { ref: usize }
 
-pub function (x: NfcF) is_null(): boolean {
+pub function (x: NfcF) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -674,7 +674,7 @@ pub function (c: NfcFClass) transceive(e: jni.Env, self: NfcF, a0: jni.Object): 
 // A android.nfc.tech.NfcV.
 pub struct NfcV { ref: usize }
 
-pub function (x: NfcV) is_null(): boolean {
+pub function (x: NfcV) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -755,7 +755,7 @@ pub function (c: NfcVClass) transceive(e: jni.Env, self: NfcV, a0: jni.Object): 
 // A android.nfc.tech.MifareUltralight.
 pub struct MifareUltralight { ref: usize }
 
-pub function (x: MifareUltralight) is_null(): boolean {
+pub function (x: MifareUltralight) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -825,7 +825,7 @@ pub function (c: MifareUltralightClass) transceive(e: jni.Env, self: MifareUltra
 // A android.nfc.tech.Ndef.
 pub struct Ndef { ref: usize }
 
-pub function (x: Ndef) is_null(): boolean {
+pub function (x: Ndef) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -874,7 +874,7 @@ pub function (c: NdefClass) release(e: jni.Env): void {
 }
 
 // android.nfc.tech.Ndef.canMakeReadOnly()Z
-pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) can_make_read_only(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_can_make_read_only, args);
   jni.free_buffer(args);
@@ -922,7 +922,7 @@ pub function (c: NdefClass) get_type(e: jni.Env, self: Ndef): Result[string, jni
 }
 
 // android.nfc.tech.Ndef.isWritable()Z
-pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_is_writable, args);
   jni.free_buffer(args);
@@ -931,7 +931,7 @@ pub function (c: NdefClass) is_writable(e: jni.Env, self: Ndef): Result[boolean,
 }
 
 // android.nfc.tech.Ndef.makeReadOnly()Z
-pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[boolean, jni.JavaError] {
+pub function (c: NdefClass) make_read_only(e: jni.Env, self: Ndef): Result[bool, jni.JavaError] {
   let args = jni.jvalue_alloc(0);
   let got = jni.invoke(e, 1, self.ref, c.id_make_read_only, args);
   jni.free_buffer(args);
@@ -952,7 +952,7 @@ pub function (c: NdefClass) write_ndef_message(e: jni.Env, self: Ndef, a0: NdefM
 // A android.nfc.tech.NdefFormatable.
 pub struct NdefFormatable { ref: usize }
 
-pub function (x: NdefFormatable) is_null(): boolean {
+pub function (x: NdefFormatable) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1011,7 +1011,7 @@ pub function (c: NdefFormatableClass) get(e: jni.Env, a0: Tag): Result[NdefForma
 // A android.nfc.NdefMessage.
 pub struct NdefMessage { ref: usize }
 
-pub function (x: NdefMessage) is_null(): boolean {
+pub function (x: NdefMessage) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1065,7 +1065,7 @@ pub function (c: NdefMessageClass) to_byte_array(e: jni.Env, self: NdefMessage):
 // A java.lang.Class.
 pub struct Class { ref: usize }
 
-pub function (x: Class) is_null(): boolean {
+pub function (x: Class) is_null(): bool {
   return x.ref == 0 as usize;
 }
 
@@ -1107,7 +1107,7 @@ pub function (c: ClassClass) new_instance(e: jni.Env, self: Class): Result[jni.O
 // A java.lang.ClassLoader.
 pub struct ClassLoader { ref: usize }
 
-pub function (x: ClassLoader) is_null(): boolean {
+pub function (x: ClassLoader) is_null(): bool {
   return x.ref == 0 as usize;
 }
 

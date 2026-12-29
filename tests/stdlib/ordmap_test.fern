@@ -235,7 +235,7 @@ function lcg(x: i32): i32 {
 }
 
 // The entries that present holds, in key order, as the map should hold them.
-function present_matches(m: ordmap.OrdMap[i32, i32], present: i32[]): boolean {
+function present_matches(m: ordmap.OrdMap[i32, i32], present: i32[]): bool {
   let at = 0;
   let count = 0;
   for e in m.iter() {
@@ -257,7 +257,7 @@ function present_matches(m: ordmap.OrdMap[i32, i32], present: i32[]): boolean {
   return count == m.len();
 }
 
-function rank_matches(m: ordmap.OrdMap[i32, i32], present: i32[], probe: i32): boolean {
+function rank_matches(m: ordmap.OrdMap[i32, i32], present: i32[], probe: i32): bool {
   let below = 0;
   let k = 0;
   while (k < probe) {
@@ -346,7 +346,7 @@ function url(i: i32): string {
   return "https://example.com/items/" + i.to_string();
 }
 
-function strings_match(m: ordmap.OrdMap[string, i32], want: string[]): boolean {
+function strings_match(m: ordmap.OrdMap[string, i32], want: string[]): bool {
   let ks = m.keys();
   if (ks.len() != want.len() || m.len() != want.len()) {
     return false;
@@ -505,7 +505,7 @@ function filled(from: i32, to: i32, v: i32): ordmap.OrdMap[i32, i32] {
   return m;
 }
 
-function algebra_ok(a: ordmap.OrdMap[i32, i32], b: ordmap.OrdMap[i32, i32]): boolean {
+function algebra_ok(a: ordmap.OrdMap[i32, i32], b: ordmap.OrdMap[i32, i32]): bool {
   let u = a.merge(b);
   let x = a.intersection(b);
   let d = a.difference(b);

@@ -85,7 +85,7 @@ pub function suite(code: i32): Option[keyschedule.CipherSuite] {
 
 // The authentication algorithm for ServerKeyExchange follows the negotiated
 // suite (RFC 8422 section 5.4). ECDHE_ECDSA also permits EdDSA.
-pub function allows_signature(code: i32, scheme: i32): boolean {
+pub function allows_signature(code: i32, scheme: i32): bool {
   return match (code) {
     0xc02f | 0xc030 | 0xcca8 => [0x0401, 0x0501, 0x0601, 0x0804, 0x0805, 0x0806].contains(scheme),
     0xc02b | 0xc02c | 0xcca9 => [0x0403, 0x0503, 0x0603, 0x0807].contains(scheme),
@@ -99,7 +99,7 @@ pub function hello_extensions(): message.Extension[] {
 }
 
 // True when the last 8 bytes of a TLS 1.2 server random are the sentinel of a server that speaks TLS 1.3 (RFC 8446 §4.1.3).
-pub function downgraded(server_random: [u8]): boolean {
+pub function downgraded(server_random: [u8]): bool {
   let sentinel: u8[] = [0x44 as u8, 0x4f as u8, 0x57 as u8, 0x4e as u8, 0x47 as u8, 0x52 as u8, 0x44 as u8, 0x01 as u8];
   if (server_random.len() != 32) {
     return false;
@@ -145,7 +145,7 @@ pub function prf(h: keyschedule.Hash, secret: [u8], label: string, seed: [u8], l
 }
 
 // The 48-byte master secret: extended over the session hash, or over the two randoms.
-pub function master_secret(h: keyschedule.Hash, pre_master: [u8], extended: boolean, session_hash: [u8], client_random: [u8], server_random: [u8]): u8[] {
+pub function master_secret(h: keyschedule.Hash, pre_master: [u8], extended: bool, session_hash: [u8], client_random: [u8], server_random: [u8]): u8[] {
   if (extended) {
     return prf(h, pre_master, "extended master secret", session_hash, 48);
   }
@@ -385,7 +385,7 @@ pub function finished(raw: [u8]): Result[u8[], message.MsgError] {
 }
 
 // True when a handshake message has an empty body, as a ServerHelloDone and a HelloRequest have.
-pub function empty(raw: [u8]): boolean {
+pub function empty(raw: [u8]): bool {
   return raw.len() == 4 && __u24(raw, 1) == 0;
 }
 

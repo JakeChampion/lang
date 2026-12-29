@@ -16,7 +16,7 @@ import "./objects";
 // One entry. `line` is the line of the file where its value ends, from 1.
 // `bare` is true for a key with no `=`: its value is "true", and git
 // refuses it where it needs a text.
-pub struct Entry { name: string, value: string, line: i32, bare: boolean }
+pub struct Entry { name: string, value: string, line: i32, bare: bool }
 
 // `file` is the name of the file as git writes it in a message.
 pub struct Config { entries: Entry[], file: string, bad_line: i32 }
@@ -267,7 +267,7 @@ pub function (e: Entry) maybe_bool(): i32 {
 }
 
 // Git validates every core.ignoreCase assignment as it reads the config.
-pub function (c: Config) ignore_case(): Result[boolean, string] {
+pub function (c: Config) ignore_case(): Result[bool, string] {
   let ignore = false;
   for e in c.entries {
     if (e.name == "core.ignorecase") {
@@ -282,7 +282,7 @@ pub function (c: Config) ignore_case(): Result[boolean, string] {
 }
 
 // Read the final value of a boolean setting and diagnose an invalid value.
-pub function (c: Config) checked_flag(name: string, fallback: boolean): Result[boolean, string] {
+pub function (c: Config) checked_flag(name: string, fallback: bool): Result[bool, string] {
   let i = c.entries.len();
   while (i > 0) {
     i -= 1;
@@ -299,19 +299,19 @@ pub function (c: Config) checked_flag(name: string, fallback: boolean): Result[b
 }
 
 // The value of `name` as a boolean, or `otherwise` when it is not set.
-pub function (c: Config) flag(name: string, otherwise: boolean): boolean {
+pub function (c: Config) flag(name: string, otherwise: bool): bool {
   return c.checked_flag(name, otherwise).unwrap_or(true);
 }
 
-function is_space(b: u8): boolean {
+function is_space(b: u8): bool {
   return b == b' ' || b == b'\t' || b == b'\r';
 }
 
-function is_letter(b: u8): boolean {
+function is_letter(b: u8): bool {
   return b >= b'a' && b <= b'z' || b >= b'A' && b <= b'Z';
 }
 
-function is_key_byte(b: u8): boolean {
+function is_key_byte(b: u8): bool {
   return is_letter(b) || b >= b'0' && b <= b'9' || b == b'-';
 }
 

@@ -377,7 +377,7 @@ pub function read_rows(data: u8[]): Result[Row[], string] {
   return Ok(out);
 }
 
-function is_text(v: Value, want: string): boolean {
+function is_text(v: Value, want: string): bool {
   match (v) {
     VText(s) => {
       return s == want;

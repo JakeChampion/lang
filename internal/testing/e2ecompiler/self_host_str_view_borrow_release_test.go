@@ -50,8 +50,8 @@ var strViewBorrowReleaseCases = []struct {
 	{"str-view-borrow-all-positions-live", viewBorrowPrelude + `function round(pre: string): i32 {
     let base: string = w(pre);
     let n: i32 = slice_unchecked(base, 4, base.len()).len();
-    let eq: boolean = slice_unchecked(base, 4, base.len()) == "nope";
-    let lt: boolean = slice_unchecked(base, 4, base.len()) < "zzzz";
+    let eq: bool = slice_unchecked(base, 4, base.len()) == "nope";
+    let lt: bool = slice_unchecked(base, 4, base.len()) < "zzzz";
     let cat: string = slice_unchecked(base, 4, base.len()) + "-tail";
     let ch: i32 = (slice_unchecked(base, 4, base.len())[0] as i32);
     let sub: string = own2(slice_unchecked(slice_unchecked(base, 4, base.len()), 1, 5));

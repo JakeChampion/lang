@@ -3,7 +3,7 @@ import "std/binary";
 import "../../pixels/pixels";
 import "./vp8l";
 
-function tag(input: [u8], at: i32, name: string): boolean {
+function tag(input: [u8], at: i32, name: string): bool {
   for i in 0..4 {
     if (input[at + i] != name[i]) {
       return false;
@@ -12,7 +12,7 @@ function tag(input: [u8], at: i32, name: string): boolean {
   return true;
 }
 
-pub function decode_simple(input: [u8], max_input_bytes: i32, limits: pixels.Limits, cancelled: () => boolean): Result[pixels.Image, vp8l.DecodeError] {
+pub function decode_simple(input: [u8], max_input_bytes: i32, limits: pixels.Limits, cancelled: () => bool): Result[pixels.Image, vp8l.DecodeError] {
   if (input.len() > max_input_bytes) {
     return Err(vp8l.Limit);
   }

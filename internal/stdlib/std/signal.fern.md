@@ -90,7 +90,7 @@ pub function send(pid: i32, sig: i32): Result[void, IoError] {
   return signal_send(pid, sig);
 }
 
-pub function taken(sig: i32): boolean {
+pub function taken(sig: i32): bool {
   return signal_taken(sig);
 }
 

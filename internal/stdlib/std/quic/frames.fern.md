@@ -50,13 +50,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<17 function __put_rest(own out: u8[], f: Frame): u8[]>>
 
-<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: boolean): u8[]>>
+<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]>>
 
 <<19 function __put_ack(own out: u8[], a: Ack): u8[]>>
 
-<<20 pub function (f: Frame) ack_eliciting(): boolean>>
+<<20 pub function (f: Frame) ack_eliciting(): bool>>
 
-<<21 function __zero_rtt_ok(f: Frame): boolean>>
+<<21 function __zero_rtt_ok(f: Frame): bool>>
 ```
 
 ### `module introduction`
@@ -271,11 +271,11 @@ pub struct Ack { delay: i64, ranges: AckRange[], ecn: Option[Ecn] }
 
 pub struct ResetStream { stream: i64, code: i64, final_size: i64 }
 
-pub struct StreamData { stream: i64, offset: i64, data: u8[], fin: boolean }
+pub struct StreamData { stream: i64, offset: i64, data: u8[], fin: bool }
 
 pub struct NewConnectionId { sequence: i64, retire_prior_to: i64, id: u8[], reset_token: u8[] }
 
-pub struct ConnectionClose { code: i64, frame_type: i64, reason: string, app: boolean }
+pub struct ConnectionClose { code: i64, frame_type: i64, reason: string, app: bool }
 
 pub enum Frame {
   Padding(i32),
@@ -288,10 +288,10 @@ pub enum Frame {
   StreamFrame(StreamData),
   MaxData(i64),
   MaxStreamData(i64, i64),
-  MaxStreams(boolean, i64),
+  MaxStreams(bool, i64),
   DataBlocked(i64),
   StreamDataBlocked(i64, i64),
-  StreamsBlocked(boolean, i64),
+  StreamsBlocked(bool, i64),
   NewConnectionIdFrame(NewConnectionId),
   RetireConnectionId(i64),
   PathChallenge(u8[]),
@@ -359,10 +359,10 @@ pub struct Reader {
   offset: i64,
   from: i32,
   to: i32,
-  fin: boolean,
+  fin: bool,
   ack: Ack,
-  elicited: boolean,
-  ok: boolean,
+  elicited: bool,
+  ok: bool,
   failed: Option[FrameError],
 }
 ```
@@ -383,7 +383,7 @@ pub function (r: Reader) started(payload: u8[]): Reader {
   return Reader { ...r, buf: payload, at: 0, kind: 0, elicited: false, ok: true, failed: None };
 }
 
-pub function (r: Reader) more(): boolean {
+pub function (r: Reader) more(): bool {
   return r.ok && r.at < r.buf.len();
 }
 
@@ -397,11 +397,11 @@ pub function (r: Reader) done(): Reader {
   return Reader { ...r, buf: [], bytes: [], frame: Ping };
 }
 
-pub function (r: Reader) is_stream(): boolean {
+pub function (r: Reader) is_stream(): bool {
   return r.ok && r.kind >= STREAM && r.kind <= 15;
 }
 
-pub function (r: Reader) is_ack(): boolean {
+pub function (r: Reader) is_ack(): bool {
   return r.ok && (r.kind == ACK || r.kind == ACK_ECN);
 }
 
@@ -416,7 +416,7 @@ pub function (r: Reader) frame_read(): Frame {
   return r.frame;
 }
 
-pub function (r: Reader) eliciting(): boolean {
+pub function (r: Reader) eliciting(): bool {
   if (r.is_stream()) {
     return true;
   }
@@ -426,7 +426,7 @@ pub function (r: Reader) eliciting(): boolean {
   return r.frame.ack_eliciting();
 }
 
-pub function (r: Reader) permitted(space: i32): boolean {
+pub function (r: Reader) permitted(space: i32): bool {
   if (r.is_stream()) {
     return space == IN_ONE_RTT || space == IN_ZERO_RTT;
   }
@@ -952,11 +952,11 @@ function __put_ids(own out: u8[], f: Frame): u8[] {
 }
 ```
 
-### `18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: boolean): u8[]`
+### `18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]`
 
 ```fern
-<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: boolean): u8[]>>=
-pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: boolean): u8[] {
+<<18 pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[]>>=
+pub function put_stream_head(own out: u8[], stream: i64, offset: i64, len: i32, fin: bool): u8[] {
   let kind = STREAM | 2;
   if (offset > 0) {
     kind |= 4;
@@ -1001,10 +1001,10 @@ function __put_ack(own out: u8[], a: Ack): u8[] {
 }
 ```
 
-### `20 pub function (f: Frame) ack_eliciting(): boolean`
+### `20 pub function (f: Frame) ack_eliciting(): bool`
 
 ```fern
-<<20 pub function (f: Frame) ack_eliciting(): boolean>>=
+<<20 pub function (f: Frame) ack_eliciting(): bool>>=
 // put_ack writes an ACK frame without ECN counts, as put would write
 // AckFrame(Ack { delay: delay, ranges: ranges, ecn: None }).
 pub function put_ack(own out: u8[], delay: i64, ranges: AckRange[]): u8[] {
@@ -1029,7 +1029,7 @@ function __put_ack_ranges(own out: u8[], kind: i64, delay: i64, ranges: AckRange
   return out;
 }
 
-pub function (f: Frame) ack_eliciting(): boolean {
+pub function (f: Frame) ack_eliciting(): bool {
   match (f) {
     AckFrame(_) => {
       return false;
@@ -1046,7 +1046,7 @@ pub function (f: Frame) ack_eliciting(): boolean {
   }
 }
 
-pub function (f: Frame) permitted(space: i32): boolean {
+pub function (f: Frame) permitted(space: i32): bool {
   if (space == IN_ONE_RTT) {
     return true;
   }
@@ -1073,11 +1073,11 @@ pub function (f: Frame) permitted(space: i32): boolean {
 }
 ```
 
-### `21 function __zero_rtt_ok(f: Frame): boolean`
+### `21 function __zero_rtt_ok(f: Frame): bool`
 
 ```fern
-<<21 function __zero_rtt_ok(f: Frame): boolean>>=
-function __zero_rtt_ok(f: Frame): boolean {
+<<21 function __zero_rtt_ok(f: Frame): bool>>=
+function __zero_rtt_ok(f: Frame): bool {
   match (f) {
     HandshakeDone => {
       return false;
@@ -1097,7 +1097,7 @@ function __zero_rtt_ok(f: Frame): boolean {
   }
 }
 
-function __pick(cond: boolean, a: i64, b: i64): i64 {
+function __pick(cond: bool, a: i64, b: i64): i64 {
   if (cond) {
     return a;
   }

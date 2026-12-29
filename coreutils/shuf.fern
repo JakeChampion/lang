@@ -69,7 +69,7 @@ function count_cap(): u64 {
   return 9223372036854775807 as u64;
 }
 
-struct Rand { r: Reader, name: string, open: boolean, buf: u8[], pos: i32, num: u64, max: u64, dead: boolean, why: string }
+struct Rand { r: Reader, name: string, open: bool, buf: u8[], pos: i32, num: u64, max: u64, dead: bool, why: string }
 
 function rand_closed(): Rand {
   return Rand { r: stdin(), name: "", open: false, buf: [], pos: 0, num: 0 as u64, max: 0 as u64, dead: false, why: "" };
@@ -141,7 +141,7 @@ function dense_limit(): u64 {
   return 2147483647 as u64;
 }
 
-function use_dense(n: u64, h: u64): boolean {
+function use_dense(n: u64, h: u64): bool {
   if (n > dense_limit()) {
     return false;
   }
@@ -241,15 +241,15 @@ function permutation(rs0: Rand, n: u64, h: u64, items: u64[]): (u64[], Rand) {
   return (out, rs);
 }
 
-function is_digit(c: i32): boolean {
+function is_digit(c: i32): bool {
   return c >= 48 && c <= 57;
 }
 
-function is_space(c: i32): boolean {
+function is_space(c: i32): bool {
   return c == 32 || c >= 9 && c <= 13;
 }
 
-struct Scan { value: u64, at: i32, digits: boolean, over: boolean }
+struct Scan { value: u64, at: i32, digits: bool, over: bool }
 
 function scan_u64(text: string, from: i32): Scan {
   let i = from;
@@ -286,7 +286,7 @@ function scan_u64(text: string, from: i32): Scan {
   return Scan { value: value, at: i, digits: true, over: over };
 }
 
-function range_fatal(text: string, over: boolean): void {
+function range_fatal(text: string, over: bool): void {
   let msg = "invalid input range: " + diagnostic.quote(text);
   if (over) {
     msg = msg + ": " + gnu.eoverflow_text();
@@ -449,7 +449,7 @@ function push_record(h: usize, line: u8[], term: i32): void {
   push_bytes(h, line, 0, end);
 }
 
-function open_output(file: string, have: boolean): io_buffered.BufWriter {
+function open_output(file: string, have: bool): io_buffered.BufWriter {
   if (!have) {
     return gnu.out_new();
   }
@@ -465,7 +465,7 @@ function open_output(file: string, have: boolean): io_buffered.BufWriter {
   return gnu.out_new();
 }
 
-struct Args { echo: boolean, range: boolean, lo: u64, hi: u64, count: u64, outfile: string, have_out: boolean, source: string, have_source: boolean, repeat: boolean, term: i32 }
+struct Args { echo: bool, range: bool, lo: u64, hi: u64, count: u64, outfile: string, have_out: bool, source: string, have_source: bool, repeat: bool, term: i32 }
 
 function parse_args(argv: string[]): (Args, string[]) {
   let opts: gnu.Opt[] = [];
@@ -532,7 +532,7 @@ function source_for(a: Args): Rand {
   return rand_open(default_source());
 }
 
-struct Lines { bytes: u8[], spans: u64[], held: u8[][], echo: string[], n: u64, boxed: boolean }
+struct Lines { bytes: u8[], spans: u64[], held: u8[][], echo: string[], n: u64, boxed: bool }
 
 function lines_empty(): Lines {
   let spans: u64[] = [];
@@ -578,7 +578,7 @@ function reservoir_sample(rs0: Rand, own r: Reader, term: i32, k: i32): (u8[][],
         }
       }
     } else {
-      let sk: (boolean, io_buffered.ByteLineReader) = (false, lr);
+      let sk: (bool, io_buffered.ByteLineReader) = (false, lr);
       match (lr.skip_line()) {
         Ok(skipped) => {
           sk = skipped;

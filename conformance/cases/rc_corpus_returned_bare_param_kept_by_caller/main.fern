@@ -8,7 +8,7 @@
 @noinline
 function w(i: i32): string { let t: string = "x"; if (i % 2 == 0) { t = "yy"; } return "a-wide-payload-past-any-inline-threshold-" + t; }
 @noinline
-function visible(gfns: string[], keep: boolean): string[] {
+function visible(gfns: string[], keep: bool): string[] {
     if (keep) { return gfns; }
     let out: string[] = [];
     return out;

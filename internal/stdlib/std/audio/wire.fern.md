@@ -37,7 +37,7 @@ pub function put_le(own out: u8[], value: u64, bytes: i32): u8[] {
   return out;
 }
 
-pub function tag(input: [u8], at: i32, text: string): boolean {
+pub function tag(input: [u8], at: i32, text: string): bool {
   if (at < 0 || at > input.len() || text.len() > input.len() - at) {
     return false;
   }

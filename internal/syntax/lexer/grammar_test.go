@@ -74,7 +74,7 @@ func TestFernLexerKeywordTableMatchesItsList(t *testing.T) {
 	}
 	m := fernIsKeywordBody.FindSubmatch(src)
 	if m == nil {
-		t.Fatal("compiler/lexer.fern: no `function is_keyword(name: string): boolean { ... }`")
+		t.Fatal("compiler/lexer.fern: no `function is_keyword(name: string): bool { ... }`")
 	}
 	var got []string
 	for _, lit := range fernNameCompare.FindAllSubmatch(m[1], -1) {
@@ -88,7 +88,7 @@ func TestFernLexerKeywordTableMatchesItsList(t *testing.T) {
 
 var (
 	fernKeywordsBody  = regexp.MustCompile(`pub function keywords\(\): string\[\] \{\s*return \[([^\]]*)\];`)
-	fernIsKeywordBody = regexp.MustCompile(`(?s)\nfunction is_keyword\(name: string\): boolean \{\n(.*?)\n\}\n`)
+	fernIsKeywordBody = regexp.MustCompile(`(?s)\nfunction is_keyword\(name: string\): bool \{\n(.*?)\n\}\n`)
 	fernNameCompare   = regexp.MustCompile(`name == "([a-z0-9]+)"`)
 )
 

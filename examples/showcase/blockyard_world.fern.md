@@ -46,7 +46,7 @@ pub struct Player {
   y: f64,
   z: f64,
   vy: f64,
-  grounded: boolean,
+  grounded: bool,
   mx: f64,
   mz: f64,
   up: f64,
@@ -177,7 +177,7 @@ pub function reserve(world: World, now: i64): Result[Seat, string] {
   return Ok(Seat { at: at, key: lease });
 }
 
-pub function owns(world: World, seat: Seat): boolean {
+pub function owns(world: World, seat: Seat): bool {
   let players = world.players.get();
   return seat.at >= 0 && seat.at < players.len() && players[seat.at].key == seat.key;
 }
@@ -444,7 +444,7 @@ function index_change(world: World, change: Change, revision: i64): void {
   let chunks = world.chunks.get();
   world.chunks.set(map_new(32));
   let entries = chunks.get(chunk).unwrap_or([] as (i32, i32)[]);
-  let next = entries |> array.filter((entry: (i32, i32)): boolean => entry.0 != local);
+  let next = entries |> array.filter((entry: (i32, i32)): bool => entry.0 != local);
   if (change.material != voxel.terrain(change.x, change.y, change.z)) {
     next = next.append((local, change.material));
   }
@@ -597,9 +597,9 @@ pub function event_start(history: Event[], cursor: i64): i32 {
 }
 
 @derive(json.Json)
-struct Delta { kind: string, cursor: i64, revision: i64, reset: boolean, blocks: Change[] }
+struct Delta { kind: string, cursor: i64, revision: i64, reset: bool, blocks: Change[] }
 
-pub function visible(change: Change, cell: i32): boolean {
+pub function visible(change: Change, cell: i32): bool {
   return (change.x / 32 - cell % 16).abs() <= 1 && (change.z / 32 - cell / 16).abs() <= 1;
 }
 

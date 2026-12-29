@@ -26,7 +26,7 @@ function read_at(buf: u8[], from: i32, max_frame: i32): string {
   return "";
 }
 
-function flag(on: boolean, name: string): string {
+function flag(on: bool, name: string): string {
   if (on) {
     return " " + name;
   }

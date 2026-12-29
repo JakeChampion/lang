@@ -25,9 +25,9 @@ pub struct Setup { kind: i32, begin: i32, end: i32, partition: i32, classificati
 
 pub struct Lists { selected: i32[], classes: i32[] }
 
-pub struct Work { reader: bits.Reader, output: f32[], lists: Lists, eof: boolean }
+pub struct Work { reader: bits.Reader, output: f32[], lists: Lists, eof: bool }
 
-struct Pass { reader: bits.Reader, output: f32[], eof: boolean }
+struct Pass { reader: bits.Reader, output: f32[], eof: bool }
 
 pub function lists(): Lists {
   return Lists { selected: [], classes: [] };

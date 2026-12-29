@@ -1,22 +1,22 @@
 import "core/cmp";
 import "std/string";
 
-pub struct TypeI32 { is_char: boolean, width: i32, unsigned: boolean, polymorphic: boolean }
+pub struct TypeI32 { is_char: bool, width: i32, unsigned: bool, polymorphic: bool }
 
 pub function width_ptr(): i32 {
   return -1;
 }
 
 // The names of the builtin types. `primitiveTypeNames` in the Go checker names the same set.
-pub function is_primitive_type_name(t: string): boolean {
+pub function is_primitive_type_name(t: string): bool {
   return t == "i32" || t == "i64" || t == "u8" || t == "u16" || t == "i16" || t == "u32" || t == "u64" || t == "usize"
     || t == "f32" || t == "f64" || lanes_width(t) > 0
-    || t == "boolean" || t == "bool"
+    || t == "bool"
     || t == "string" || t == "str" || t == "char" || t == "void";
 }
 
-// The name of an integer type, a float type, `boolean` or `char`.
-pub function is_scalar_type_name(t: str): boolean {
+// The name of an integer type, a float type, `bool` or `char`.
+pub function is_scalar_type_name(t: str): bool {
   let n = t.len();
   if (n < 2 || n > 7) {
     return false;
@@ -31,14 +31,14 @@ pub function is_scalar_type_name(t: str): boolean {
   if (c == b'f') {
     return t == "f32" || t == "f64";
   }
-  return t == "boolean" || t == "char";
+  return t == "bool" || t == "char";
 }
 
 pub struct TypeBool { tag: i32 }
 
 pub struct TypeString { tag: i32 }
 
-pub struct TypeFloat { width: i32, polymorphic: boolean }
+pub struct TypeFloat { width: i32, polymorphic: bool }
 
 // The kind of an element of a lane type.
 @derive(cmp.Eq)
@@ -47,7 +47,7 @@ pub enum LaneKind { FloatLane, SignedLane, UnsignedLane }
 // Two lane types with one width and two kinds are two types.
 pub struct TypeLanes { width: i32, kind: LaneKind }
 
-pub struct TypeArray { elem: Type, view: boolean }
+pub struct TypeArray { elem: Type, view: bool }
 
 pub struct TypeStruct { name: string, args: Type[] }
 
@@ -56,20 +56,20 @@ pub struct TypeStruct { name: string, args: Type[] }
 // of a `once` closure, which its body consumes. `name` is the name of its
 // schema, which `env_type` makes from `body` and `takes`. No source text can
 // name it.
-pub struct TypeEnv { body: string, takes: boolean, captures: Type[], name: string }
+pub struct TypeEnv { body: string, takes: bool, captures: Type[], name: string }
 
 pub struct TypeTuple { elements: Type[] }
 
-pub struct TypeFunc { param_types: Type[], param_own: boolean[], ret_own: boolean, ret_type: Type, params_known: boolean, once: boolean }
+pub struct TypeFunc { param_types: Type[], param_own: bool[], ret_own: bool, ret_type: Type, params_known: bool, once: bool }
 
-pub function fn_own_at(f: TypeFunc, i: i32): boolean {
+pub function fn_own_at(f: TypeFunc, i: i32): bool {
   if (i < 0 || i >= f.param_own.len()) {
     return false;
   }
   return f.param_own[i];
 }
 
-pub function ownable(t: Type): boolean {
+pub function ownable(t: Type): bool {
   if let TypeI32(_) = t {
     return false;
   }
@@ -88,8 +88,8 @@ pub function ownable(t: Type): boolean {
   return true;
 }
 
-pub function own_flags(flags: boolean[], params: Type[]): boolean[] {
-  let kept: boolean[] = [];
+pub function own_flags(flags: bool[], params: Type[]): bool[] {
+  let kept: bool[] = [];
   let any = false;
   for i in 0..params.len() {
     let on = i < flags.len() && flags[i] && ownable(params[i]);
@@ -110,7 +110,7 @@ pub struct TypeUnion { name: string, args: Type[] }
 
 pub struct TypeDyn { traits: string }
 
-pub struct TypeHandle { resource: string, borrowed: boolean }
+pub struct TypeHandle { resource: string, borrowed: bool }
 
 // TypeDescriptor is a built-in type that owns a descriptor: `Reader`,
 // `Writer`, `Dir` or `Socket`. Its value is a number, not the address of a box.
@@ -122,7 +122,7 @@ pub struct TypeUnknown { reason: string }
 
 // TypeVar is a type variable: a type parameter when `declared`, and a type
 // name that no declaration resolves when not.
-pub struct TypeVar { name: string, declared: boolean }
+pub struct TypeVar { name: string, declared: bool }
 
 // TypeUnbound is an argument of a generic enum that inference did not bind,
 // such as the argument of `Option.None`. `param` names the type parameter,
@@ -269,7 +269,7 @@ pub function t_void(): Type {
 // Whether p holds for a type directly inside t: the element of an array, an
 // element of a tuple, an argument of a struct or a union, the key or the value
 // of a map, or a parameter or the result of a function.
-pub function any_child(t: Type, p: (Type) => boolean): boolean {
+pub function any_child(t: Type, p: (Type) => bool): bool {
   match (t) {
     TypeArray(a) => {
       return p(a.elem);
@@ -298,7 +298,7 @@ pub function any_child(t: Type, p: (Type) => boolean): boolean {
   }
 }
 
-function any_of(ts: Type[], p: (Type) => boolean): boolean {
+function any_of(ts: Type[], p: (Type) => bool): bool {
   for t in ts {
     if (p(t)) {
       return true;
@@ -394,7 +394,7 @@ pub function unchecked(): Type {
   return TypeUnknown(TypeUnknown { reason: "not yet checked" });
 }
 
-pub function is_array(t: Type): boolean {
+pub function is_array(t: Type): bool {
   if let TypeArray(_) = t {
     return true;
   }
@@ -409,35 +409,35 @@ pub function array_elem(t: Type): Type {
   return unchecked();
 }
 
-pub function is_array_view(t: Type): boolean {
+pub function is_array_view(t: Type): bool {
   if let TypeArray(a) = t {
     return a.view;
   }
   return false;
 }
 
-pub function is_lanes(t: Type): boolean {
+pub function is_lanes(t: Type): bool {
   if let TypeLanes(_) = t {
     return true;
   }
   return false;
 }
 
-pub function is_dyn(t: Type): boolean {
+pub function is_dyn(t: Type): bool {
   if let TypeDyn(_) = t {
     return true;
   }
   return false;
 }
 
-pub function is_record(t: Type): boolean {
+pub function is_record(t: Type): bool {
   if let TypeStruct(_) = t {
     return true;
   }
   return false;
 }
 
-pub function is_env(t: Type): boolean {
+pub function is_env(t: Type): bool {
   if let TypeEnv(_) = t {
     return true;
   }
@@ -446,13 +446,13 @@ pub function is_env(t: Type): boolean {
 
 // Whether a value of t is a box whose fields a record schema gives: a struct
 // or a closure environment.
-pub function has_fields(t: Type): boolean {
+pub function has_fields(t: Type): bool {
   return is_record(t) || is_env(t);
 }
 
 // The environment of the function `body`. No declaration can have the name
 // of its schema, because `$` is not a character of an identifier.
-pub function env_type(body: string, captures: Type[], takes: boolean): Type {
+pub function env_type(body: string, captures: Type[], takes: bool): Type {
   let name = if (takes) { "__env$$" + body } else { "__env$" + body };
   return TypeEnv(TypeEnv { body: body, takes: takes, captures: captures, name: name });
 }
@@ -467,7 +467,7 @@ pub function t_cell(elem: Type): Type {
   return TypeStruct(TypeStruct { name: "Cell", args: [elem] });
 }
 
-pub function is_cell(t: Type): boolean {
+pub function is_cell(t: Type): bool {
   if let TypeStruct(s) = t {
     return s.name == "Cell";
   }
@@ -483,7 +483,7 @@ pub function cell_elem(t: Type): Type {
   return unchecked();
 }
 
-pub function is_tuple(t: Type): boolean {
+pub function is_tuple(t: Type): bool {
   if let TypeTuple(_) = t {
     return true;
   }
@@ -498,7 +498,7 @@ pub function tuple_elements(t: Type): Type[] {
 }
 
 // is_exact_i32 is true for a signed 32-bit integer that is not a char or an untyped literal.
-pub function is_exact_i32(t: Type): boolean {
+pub function is_exact_i32(t: Type): bool {
   if let TypeI32(n) = t {
     return n.width == 32 && !n.unsigned && !n.is_char && !n.polymorphic;
   }
@@ -506,21 +506,21 @@ pub function is_exact_i32(t: Type): boolean {
 }
 
 // A `string` or a `str`.
-pub function is_text(t: Type): boolean {
+pub function is_text(t: Type): bool {
   if let TypeString(_) = t {
     return true;
   }
   return false;
 }
 
-pub function is_owned_array(t: Type): boolean {
+pub function is_owned_array(t: Type): bool {
   if let TypeArray(a) = t {
     return !a.view;
   }
   return false;
 }
 
-pub function is_void(t: Type): boolean {
+pub function is_void(t: Type): bool {
   if let TypeVoid(_) = t {
     return true;
   }
@@ -586,7 +586,7 @@ function integer_spelling(i: TypeI32): string {
 
 // The built-in types that own a descriptor. Only the call that opens one
 // makes it, and its close consumes it.
-pub function is_descriptor_name(name: string): boolean {
+pub function is_descriptor_name(name: string): bool {
   return name == "Reader" || name == "Writer" || name == "Dir" || name == "Socket";
 }
 
@@ -848,7 +848,7 @@ pub function lane_builtin_names(): string[] {
   ];
 }
 
-pub function is_lane_builtin(name: string): boolean {
+pub function is_lane_builtin(name: string): bool {
   if (lane_builtin_width(name) == 0) {
     return false;
   }
@@ -970,7 +970,7 @@ pub function spelling(t: Type): string {
       return integer_spelling(i);
     },
     TypeBool(_) => {
-      return "boolean";
+      return "bool";
     },
     TypeString(s) => {
       if (s.tag == 0) {
@@ -1135,7 +1135,7 @@ function nominal_spelling(name: string, args: Type[]): string {
 
 // A scalar conversion is implicit only when it preserves every source value.
 // Pointer widths retain their separate address arithmetic rules.
-pub function lossless_widen(from: Type, to: Type): boolean {
+pub function lossless_widen(from: Type, to: Type): bool {
   if let TypeI32(a) = from {
     if let TypeI32(b) = to {
       return integer_widens(a, b);
@@ -1166,7 +1166,7 @@ pub function mixed_integer_join(left: Type, right: Type): Type {
   return TypeUnknown(TypeUnknown { reason: "integer operands have no lossless common type" });
 }
 
-function fixed_integer(t: TypeI32): boolean {
+function fixed_integer(t: TypeI32): bool {
   return !t.is_char && !t.polymorphic && t.width > 0;
 }
 
@@ -1177,11 +1177,11 @@ function signed_join_width(a: TypeI32, b: TypeI32): i32 {
   return 32;
 }
 
-function fits_signed_join(t: TypeI32, from: Type, width: i32, target: Type): boolean {
+function fits_signed_join(t: TypeI32, from: Type, width: i32, target: Type): bool {
   return !t.unsigned && t.width == width || lossless_widen(from, target);
 }
 
-function integer_widens(a: TypeI32, b: TypeI32): boolean {
+function integer_widens(a: TypeI32, b: TypeI32): bool {
   if (!fixed_integer(a) || !fixed_integer(b)) {
     return false;
   }

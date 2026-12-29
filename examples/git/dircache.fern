@@ -263,7 +263,7 @@ pub function first_of(ix: Index, path: u8[]): i32 {
 }
 
 // True if the entry at `i` has the path `path`.
-pub function has_path(ix: Index, i: i32, path: u8[]): boolean {
+pub function has_path(ix: Index, i: i32, path: u8[]): bool {
   return i < ix.entries.len() && compare(ix.entries[i].path, path) == 0;
 }
 

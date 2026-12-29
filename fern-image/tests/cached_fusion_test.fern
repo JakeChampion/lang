@@ -4,7 +4,7 @@ import "../packages/resize/resize";
 import "../packages/color/color";
 import "std/test";
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -33,7 +33,7 @@ function collect(graph: pipeline.Graph, count: i32, limits: pipeline.Limits, cac
   );
 }
 
-function golden(format: pixels.Format, cache: i32): boolean {
+function golden(format: pixels.Format, cache: i32): bool {
   let limits = pipeline.default_limits();
   let Ok(input) = source(format) else {
     return false;
@@ -100,7 +100,7 @@ function cache_hits(): test.TestOutcome {
     && again.stats.misses == fused.stats.misses && again.stats.hits == fused.stats.hits);
 }
 
-function mixed_format(format: pixels.Format): boolean {
+function mixed_format(format: pixels.Format): bool {
   let Ok(input) = source(format) else {
     return false;
   };
@@ -213,7 +213,7 @@ function cancellation(): test.TestOutcome {
   graph = match (pipeline.nearest(graph, 256, 1, limits)) { Ok(v) => v, Err(_) => { return test.fail("middle"); } };
   graph = match (pipeline.nearest(graph, 128, 2, limits)) { Ok(v) => v, Err(_) => { return test.fail("output"); } };
   let polls = cell_new(0);
-  let control_cancel = (): boolean => {
+  let control_cancel = (): bool => {
     polls.set(polls.get() + 1);
     return false;
   };
@@ -222,7 +222,7 @@ function cancellation(): test.TestOutcome {
   let total = polls.get();
   for stop in 1..=total {
     polls.set(0);
-    let cancel = (): boolean => {
+    let cancel = (): bool => {
       polls.set(polls.get() + 1);
       return polls.get() >= stop;
     };

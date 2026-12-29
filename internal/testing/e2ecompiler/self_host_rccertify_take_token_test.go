@@ -17,13 +17,13 @@ function (q: Quic) receive(d: u8[], now: i64): Quic {
   return Quic { ...q, n: q.n + d.len() as i64 + now };
 }
 
-struct Conn { quic: Quic, tags: string[], started: boolean, stopping: boolean, max_body: i64, parts: i64[], next: i64, parked: i64[], events: string[], date: string, date_line: u8[] }
+struct Conn { quic: Quic, tags: string[], started: bool, stopping: bool, max_body: i64, parts: i64[], next: i64, parked: i64[], events: string[], date: string, date_line: u8[] }
 
 function (c: Conn) receive(d: u8[], now: i64): Conn {
   return Conn { ...c, quic: c.quic.receive(d, now) };
 }
 
-struct Ends { client: Conn, server: Option[Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: boolean, requests: string[], ids: i64[], responses: string, window: i64, raw: boolean, tickets: boolean, wall: i64 }
+struct Ends { client: Conn, server: Option[Conn], now: i64, log: string, lose_every: i32, carried: i32, reorder: bool, requests: string[], ids: i64[], responses: string, window: i64, raw: bool, tickets: bool, wall: i64 }
 
 @noinline
 function client_received(e: Ends, d: u8[]): Conn {

@@ -3,7 +3,7 @@ import "../packages/codecs/icc/envelope";
 import "../packages/codecs/icc/tag_data";
 import "std/test";
 
-function never(): boolean {
+function never(): bool {
   return false;
 }
 
@@ -47,7 +47,7 @@ function read(input: [u8]): Result[matrix_model.ForwardData, matrix_model.ModelE
   return matrix_model.read(input, envelope.Intent.Relative, matrix_model.default_limits(), never);
 }
 
-function rejects(input: [u8], error: matrix_model.ModelError): boolean {
+function rejects(input: [u8], error: matrix_model.ModelError): bool {
   return match (read(input)) { Err(actual) => actual == error, _ => false };
 }
 
@@ -96,7 +96,7 @@ function para(kind: i32, values: [i32]): u8[] {
   return data;
 }
 
-function same(a: [i32], b: [i32]): boolean {
+function same(a: [i32], b: [i32]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -127,7 +127,7 @@ function profiles(): test.TestOutcome {
 function admission(): test.TestOutcome {
   for intent in [envelope.Intent.Perceptual, envelope.Intent.Saturation, envelope.Intent.Absolute] {
     let polls = cell_new(0);
-    let result = matrix_model.read([], intent, matrix_model.default_limits(), (): boolean => {
+    let result = matrix_model.read([], intent, matrix_model.default_limits(), (): bool => {
       polls.set(polls.get() + 1);
       return false;
     });
@@ -194,7 +194,7 @@ function curves(): test.TestOutcome {
 function every_cancel(): test.TestOutcome {
   let input = frozen();
   let polls = cell_new(0);
-  if (match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): boolean => {
+  if (match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
     polls.set(polls.get() + 1);
     return false;
   })) { Ok(_) => false, _ => true }) {
@@ -206,7 +206,7 @@ function every_cancel(): test.TestOutcome {
   }
   for stop in 1..=total {
     let count = cell_new(0);
-    let result = matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): boolean => {
+    let result = matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
       count.set(count.get() + 1);
       return count.get() == stop;
     });
@@ -220,7 +220,7 @@ function every_cancel(): test.TestOutcome {
 function ownership(): test.TestOutcome {
   let input = frozen();
   let shared = cell_new(input);
-  let data = match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): boolean => {
+  let data = match (matrix_model.read(input[:], envelope.Intent.Relative, matrix_model.default_limits(), (): bool => {
     shared.set(shared.get().with(36, 0));
     return false;
   })) { Ok(value) => value, _ => { return test.fail("input alias COW during callbacks"); } };

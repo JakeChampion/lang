@@ -1,15 +1,15 @@
 import "core/cmp";
 struct Box[T] { v: T }
 impl[T: cmp.Eq] cmp.Eq for Box[T] {
-  function (self: Box[T]) eq(o: Box[T]): boolean { return self.v == o.v; }
+  function (self: Box[T]) eq(o: Box[T]): bool { return self.v == o.v; }
 }
 @derive(cmp.Eq, cmp.Ord)
 struct P { x: i32 }
-function same[T: cmp.Eq](a: T, b: T): boolean { return a == b; }
-function differ[T: cmp.Eq](a: T, b: T): boolean { return a != b; }
-function lt[T: cmp.Ord](a: T, b: T): boolean { return a < b; }
-function ge[T: cmp.Ord](a: T, b: T): boolean { return a >= b; }
-function outer[U: cmp.Ord + cmp.Eq](a: U, b: U): boolean { return lt(a, b) && same(a, a); }
+function same[T: cmp.Eq](a: T, b: T): bool { return a == b; }
+function differ[T: cmp.Eq](a: T, b: T): bool { return a != b; }
+function lt[T: cmp.Ord](a: T, b: T): bool { return a < b; }
+function ge[T: cmp.Ord](a: T, b: T): bool { return a >= b; }
+function outer[U: cmp.Ord + cmp.Eq](a: U, b: U): bool { return lt(a, b) && same(a, a); }
 function main(): void {
   print(same(1, 1).to_string());
   print(differ(1.5, 2.5).to_string());

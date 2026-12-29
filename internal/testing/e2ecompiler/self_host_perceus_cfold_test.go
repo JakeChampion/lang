@@ -44,7 +44,7 @@ func TestSelfHostPerceusConstantFold(t *testing.T) {
 	}
 	var src strings.Builder
 	src.WriteString(`import "./cfold";
-function same(a: cfold.Expr, b: cfold.Expr): boolean {
+function same(a: cfold.Expr, b: cfold.Expr): bool {
   match (a) {
     cfold.Var(x) => { match (b) { cfold.Var(y) => { return x == y; }, _ => { return false; } } },
     cfold.Val(x) => { match (b) { cfold.Val(y) => { return x == y; }, _ => { return false; } } },
@@ -60,7 +60,7 @@ function eval_at(e: cfold.Expr, x: i64): i64 {
     cfold.Mul(l, r) => { return eval_at(l, x) * eval_at(r, x); }
   }
 }
-function generated(depth: i32, initial: i64, constant: i64, variables: i64): boolean {
+function generated(depth: i32, initial: i64, constant: i64, variables: i64): bool {
   let original: cfold.Expr = cfold.mk_expr(depth, initial);
   let saved: cfold.Expr = original;
   let rearranged: cfold.Expr = cfold.reassoc(original);

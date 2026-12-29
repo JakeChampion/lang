@@ -21,7 +21,7 @@ Each lookup of `intent_class` and of `classes` can fail, so each one is a branch
 
 The members of a class are in the order of their names, so the module does not change with the order of the JAR. A function has the name of its Java member in snake case. A constructor has the name `new`. Two methods of a request can have one name. Each function then also has the types of its parameters, as in `put_extra_string_int`.
 
-The primitive types change as follows. A Java `boolean` is a `boolean`. A `byte`, a `short`, a `char` and an `int` are each an `i32`. A `long` is an `i64`, a `float` is an `f32` and a `double` is an `f64`.
+The primitive types change as follows. A Java `bool` is a `bool`. A `byte`, a `short`, a `char` and an `int` are each an `i32`. A `long` is an `i64`, a `float` is an `f32` and a `double` is an `f64`.
 
 A `String` is a `string`. A class that has a request is its struct. Each other class and each array is a `jni.Object`.
 
@@ -84,11 +84,11 @@ pub struct Request { class: string, members: string[] }
 <<names>>=
 const KEYWORDS: string[] = ["as", "boolean", "break", "const", "continue", "defer", "dyn", "else", "enum", "errdefer", "f32", "f32x4", "f64", "f64x2", "false", "for", "function", "i16x8", "i32", "i32x4", "i64", "i64x2", "i8x16", "if", "impl", "import", "let", "loop", "match", "pub", "return", "string", "struct", "trait", "true", "type", "u16x8", "u32", "u32x4", "u64", "u64x2", "u8", "u8x16", "use", "usize", "void", "when", "while"];
 
-function is_upper(c: u8): boolean {
+function is_upper(c: u8): bool {
   return c >= 65 as u8 && c <= 90 as u8;
 }
 
-function is_lower_or_digit(c: u8): boolean {
+function is_lower_or_digit(c: u8): bool {
   return c >= 97 as u8 && c <= 122 as u8 || c >= 48 as u8 && c <= 57 as u8;
 }
 
@@ -138,7 +138,7 @@ function java_name(class: string): string {
   return class.replace("/", ".").replace("$", ".");
 }
 
-function has(list: string[], s: string): boolean {
+function has(list: string[], s: string): bool {
   for x in list {
     if (x == s) {
       return true;
@@ -164,11 +164,11 @@ function free_name(name: string, used: string[]): string {
 
 ```fern
 <<types>>=
-function is_string(t: classfile.Type): boolean {
+function is_string(t: classfile.Type): bool {
   return t.dims == 0 && t.class == "java/lang/String";
 }
 
-function is_bound(t: classfile.Type, bound: string[]): boolean {
+function is_bound(t: classfile.Type, bound: string[]): bool {
   return t.dims == 0 && t.base == "L" && has(bound, t.class);
 }
 
@@ -185,7 +185,7 @@ function fern_type(t: classfile.Type, bound: string[]): string {
   }
   return match (t.base) {
     "V" => "void",
-    "Z" => "boolean",
+    "Z" => "bool",
     "J" => "i64",
     "F" => "f32",
     "D" => "f64",
@@ -243,7 +243,7 @@ function find(classes: classfile.Class[], name: string): Option[classfile.Class]
 // name and the descriptor, with no mark. `optional` is the mark of a
 // member that a device can lack. `nullable` has the places of the String
 // parameters that can be null.
-struct Want { text: string, optional: boolean, nullable: i32[] }
+struct Want { text: string, optional: bool, nullable: i32[] }
 
 // The number of parameters of the start `head` of a descriptor, which
 // ends where a parameter starts. None when `head` is not such a start.
@@ -308,11 +308,11 @@ function want_for(wants: Want[], name: string, descriptor: string): Option[Want]
 
 // True when the members `wants` of a request ask for the member `name`
 // with the descriptor `descriptor`. No member asks for each one.
-function wanted(wants: Want[], name: string, descriptor: string): boolean {
+function wanted(wants: Want[], name: string, descriptor: string): bool {
   return wants.len() == 0 || want_for(wants, name, descriptor).is_some();
 }
 
-function is_public(access: i32): boolean {
+function is_public(access: i32): bool {
   return classfile.has(access, classfile.PUBLIC) && !classfile.has(access, classfile.SYNTHETIC);
 }
 
@@ -370,7 +370,7 @@ function fields_of(c: classfile.Class, r: Want[]): classfile.Field[] {
 
 // True when `c` has a public member that the text `want` of a request
 // names.
-function has_member(c: classfile.Class, want: string): boolean {
+function has_member(c: classfile.Class, want: string): bool {
   for m in c.methods {
     if (is_public(m.access) && (m.name == want || m.name + m.descriptor == want)) {
       return true;
@@ -422,9 +422,9 @@ function ancestors(classes: classfile.Class[], c: classfile.Class): string[] {
 // `has` is the name of the function that tests for the member, or ""
 // for a member that each device has. `nullable` has the places of the
 // String parameters that can be null.
-struct Bound { name: string, java: string, descriptor: string, is_static: boolean, is_field: boolean, setter: string, has: string, nullable: i32[] }
+struct Bound { name: string, java: string, descriptor: string, is_static: bool, is_field: bool, setter: string, has: string, nullable: i32[] }
 
-function is_static(access: i32): boolean {
+function is_static(access: i32): bool {
   return classfile.has(access, classfile.STATIC);
 }
 
@@ -440,7 +440,7 @@ function count_named(methods: classfile.Method[], name: string): i32 {
 
 // The name of the function of the method `m`. `overloaded` adds the
 // types of the parameters.
-function method_name(m: classfile.Method, overloaded: boolean): string {
+function method_name(m: classfile.Method, overloaded: bool): string {
   let name = snake(m.name);
   if (m.name == "<init>") {
     name = "new";
@@ -457,7 +457,7 @@ function method_name(m: classfile.Method, overloaded: boolean): string {
 }
 
 // True for a field whose value is a constant of the module.
-function is_constant(f: classfile.Field): boolean {
+function is_constant(f: classfile.Field): bool {
   return match (f.constant) {
     Some(v) => is_static(f.access) && classfile.has(f.access, classfile.FINAL),
     None => false,
@@ -540,7 +540,7 @@ function constant_line(owner: string, f: classfile.Field): string {
 
 // The formatter gives the shortest round-trip decimal. Spell whole numbers
 // as floats so that the parser never treats a large significand as an integer.
-function float_constant(name: string, kind: string, text: string, negative: boolean): string {
+function float_constant(name: string, kind: string, text: string, negative: bool): string {
   let value = match (text) {
     "NaN" => "0.0 / 0.0",
     "Inf" => "1.0 / 0.0",
@@ -553,7 +553,7 @@ function float_constant(name: string, kind: string, text: string, negative: bool
 
 function int_constant(name: string, descriptor: string, n: i32): string {
   if (descriptor == "Z") {
-    return "pub const " + name + ": boolean = " + (n != 0).to_string() + ";\n\n";
+    return "pub const " + name + ": bool = " + (n != 0).to_string() + ";\n\n";
   }
   return "pub const " + name + ": i32 = " + n.to_string() + ";\n\n";
 }
@@ -562,7 +562,7 @@ function int_constant(name: string, descriptor: string, n: i32): string {
 function object_struct(classes: classfile.Class[], c: classfile.Class, bound: string[]): string {
   let t = type_name(c.name);
   let out = "// A " + java_name(c.name) + ".\npub struct " + t + " { ref: usize }\n\n";
-  out += "pub function (x: " + t + ") is_null(): boolean {\n  return x.ref == 0 as usize;\n}\n\n";
+  out += "pub function (x: " + t + ") is_null(): bool {\n  return x.ref == 0 as usize;\n}\n\n";
   out += "pub function (x: " + t + ") object(): jni.Object {\n  return jni.Object { ref: x.ref };\n}\n\n";
   out += "pub function (x: " + t + ") local(): jni.Local {\n  return jni.Local { ref: x.ref };\n}\n\n";
   for a in ancestors(classes, c) {
@@ -618,7 +618,7 @@ function has_function(t: string, m: Bound): string {
   if (m.has.len() == 0) {
     return "";
   }
-  return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): boolean {\n  return c.id_" + m.name + ".is_some();\n}\n\n";
+  return "// False when the device does not have the member of `" + m.name + "`.\npub function (c: " + t + "Class) " + m.has + "(): bool {\n  return c.id_" + m.name + ".is_some();\n}\n\n";
 }
 
 function absent_lines(c: classfile.Class, m: Bound): string {
@@ -656,7 +656,7 @@ A function puts its arguments in a jvalue array. It calls the entry of the JNI t
 <<members>>=
 // Make the string before allocating the jvalue array. Each earlier
 // reference is released if a later argument fails.
-function string_argument(i: i32, nullable: boolean): string {
+function string_argument(i: i32, nullable: bool): string {
   let n = i.to_string();
   let release = "  defer jni.delete_local_ref(e, s" + n + ");\n";
   if (nullable) {
@@ -737,7 +737,7 @@ function target(m: Bound): string {
   return "self.ref";
 }
 
-function has_place(places: i32[], i: i32): boolean {
+function has_place(places: i32[], i: i32): bool {
   for p in places {
     if (p == i) {
       return true;

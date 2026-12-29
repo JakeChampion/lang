@@ -12,7 +12,7 @@ import (
 func TestSelfHostUtilStrEqAtComparesBytes(t *testing.T) {
 	src := `import "./util";
 
-function shown(b: boolean): string {
+function shown(b: bool): string {
   if (b) {
     return "1";
   }

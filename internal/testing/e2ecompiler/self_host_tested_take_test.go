@@ -12,9 +12,9 @@ import (
 // the nested update: an early return of the original Env can introduce a
 // separate uniqueness check when it is moved into the result area.
 const testedTakeSrc = `
-struct St { id: i64, closed: boolean, buf: u8[] }
+struct St { id: i64, closed: bool, buf: u8[] }
 
-struct Tab { list: St[], closed: i64[], limits: i64[], dirty: boolean[], name: string, retired: i32 }
+struct Tab { list: St[], closed: i64[], limits: i64[], dirty: bool[], name: string, retired: i32 }
 
 @noinline
 function retire(s: Tab, i: i32): Tab {
@@ -37,7 +37,7 @@ struct Idx { names: string[], head: i32[], next: i32[] }
 
 struct Sig { name: string, arity: i32 }
 
-struct Sigs { sigs: Sig[], index: Idx, raw: Sig[], raw_allowed: boolean }
+struct Sigs { sigs: Sig[], index: Idx, raw: Sig[], raw_allowed: bool }
 
 struct Env { sigs: Sigs, structs: string[], unions: string[], methods: Sig[], imports: string[], impls: i64[], reqs: string[] }
 

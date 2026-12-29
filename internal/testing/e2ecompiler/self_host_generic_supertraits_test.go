@@ -70,8 +70,8 @@ function main(): i32 { return run(Marker {}); }`, ""},
 function main(): i32 { if (values.pick("hello", true) != 16) { return 1; } return 0; }`, ""},
 		{"imported-default-value-namespace", `import "./values" as values;
 struct Marker {}
-impl values.Default[string, boolean] for Marker {}
-function run[T: values.Default[string, boolean]](witness: T): i32 { return T.value("hello", true); }
+impl values.Default[string, bool] for Marker {}
+function run[T: values.Default[string, bool]](witness: T): i32 { return T.value("hello", true); }
 function main(): i32 { if (run(Marker {}) != 16) { return 1; } return 0; }`, ""},
 		{"imported-shadow", `import "./api" as api;
 struct Marker {}

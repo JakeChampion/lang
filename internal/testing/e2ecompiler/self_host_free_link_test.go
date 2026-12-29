@@ -54,7 +54,7 @@ func freeLinkRoundTripSrc(size string) string {
       again = again.append((__alloc(` + size + `) << 8 >> 8) as i64);
       i = i + 1;
     }
-    let ok: boolean = true;
+    let ok: bool = true;
     i = 0;
     while (i < 12) {
       let found: i32 = 0;

@@ -207,11 +207,11 @@ function test_pool_refs(): test.TestOutcome {
     }
   }
   let misses = [c.ref_at(first).is_none(), c.class_at(target).is_none(), c.class_at(0).is_none(), c.class_at(c.pool.len()).is_none(), c.ref_at(-1).is_none()];
-  let got = method + " | " + has_text(classes, "dev/fern/Flow").to_string() + " | " + misses.map((m: boolean): string => m.to_string()).join(",");
+  let got = method + " | " + has_text(classes, "dev/fern/Flow").to_string() + " | " + misses.map((m: bool): string => m.to_string()).join(",");
   return test.assert_eq(got, "dev/fern/Flow.lambda$later$0(I)I | true | true,true,true,true,true");
 }
 
-function has_text(xs: string[], x: string): boolean {
+function has_text(xs: string[], x: string): bool {
   for y in xs {
     if (y == x) {
       return true;

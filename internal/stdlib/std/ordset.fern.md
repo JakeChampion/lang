@@ -83,7 +83,7 @@ pub function (s: OrdSet[T]) len(): i32 {
   return s.root.len();
 }
 
-pub function (s: OrdSet[T]) is_empty(): boolean {
+pub function (s: OrdSet[T]) is_empty(): bool {
   return s.root.is_empty();
 }
 
@@ -95,7 +95,7 @@ pub function (s: OrdSet[T: cmp.Ord]) remove(x: T): OrdSet[T] {
   return OrdSet { root: s.root.remove(x) };
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) contains(x: T): boolean {
+pub function (s: OrdSet[T: cmp.Ord]) contains(x: T): bool {
   return s.root.contains(x);
 }
 
@@ -135,7 +135,7 @@ pub function (s: OrdSet[T: cmp.Ord]) difference(other: OrdSet[T]): OrdSet[T] {
   return OrdSet { root: s.root.difference(other.root) };
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): boolean {
+pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): bool {
   if (s.len() > other.len()) {
     return false;
   }
@@ -143,7 +143,7 @@ pub function (s: OrdSet[T: cmp.Ord]) is_subset(other: OrdSet[T]): boolean {
 }
 
 impl[T: cmp.Ord] cmp.Eq for OrdSet[T] {
-  function (self: OrdSet[T]) eq(other: OrdSet[T]): boolean {
+  function (self: OrdSet[T]) eq(other: OrdSet[T]): bool {
     return self.len() == other.len() && self.cmp(other) == 0;
   }
 }
@@ -187,7 +187,7 @@ impl[T: cmp.Display] cmp.Display for OrdSet[T] {
   }
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) filter(pred: (T) => boolean): OrdSet[T] {
+pub function (s: OrdSet[T: cmp.Ord]) filter(pred: (T) => bool): OrdSet[T] {
   return OrdSet { root: s.root.filter((k: T, v: i32) => pred(k)) };
 }
 
@@ -199,15 +199,15 @@ pub function (s: OrdSet[T]) for_each(f: (T) => void): void {
   s.root.for_each((k: T, v: i32) => f(k));
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) is_valid(): boolean {
+pub function (s: OrdSet[T: cmp.Ord]) is_valid(): bool {
   return s.root.is_valid();
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) is_superset(other: OrdSet[T]): boolean {
+pub function (s: OrdSet[T: cmp.Ord]) is_superset(other: OrdSet[T]): bool {
   return other.is_subset(s);
 }
 
-pub function (s: OrdSet[T: cmp.Ord]) is_disjoint(other: OrdSet[T]): boolean {
+pub function (s: OrdSet[T: cmp.Ord]) is_disjoint(other: OrdSet[T]): bool {
   return s.intersection(other).is_empty();
 }
 

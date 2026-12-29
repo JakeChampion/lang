@@ -1,6 +1,6 @@
 import "std/crypto";
 
-function rejects(r: Result[u8[], crypto.HkdfError], want: i32): boolean {
+function rejects(r: Result[u8[], crypto.HkdfError], want: i32): bool {
   let Err(e) = r else {
     return false;
   };

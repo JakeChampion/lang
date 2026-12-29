@@ -4,7 +4,7 @@ function g(): Undef {
   return 1;
 }
 
-function h(flag: boolean): Undef {
+function h(flag: bool): Undef {
   if (flag) {
     return;
   }

@@ -66,10 +66,10 @@ struct Groups {
   y: i32[],
   block: i32[],
   index: i32[],
-  has_div: boolean[],
-  has_rem: boolean[],
+  has_div: bool[],
+  has_rem: bool[],
   member: i32[][],
-  any: boolean,
+  any: bool,
 }
 
 function grouped(f: ssasem.Func, divisor: Divisors): Groups {
@@ -129,7 +129,7 @@ function grouped(f: ssasem.Func, divisor: Divisors): Groups {
   return Groups { ...gs, member: member };
 }
 
-struct Divisors { constant: boolean[], shared: boolean[], value: i64[], any: boolean }
+struct Divisors { constant: bool[], shared: bool[], value: i64[], any: bool }
 
 function shared_divisors(f: ssasem.Func): Divisors {
   let known = __alloc_bool(f.values.len());
@@ -175,12 +175,12 @@ function shared_divisors(f: ssasem.Func): Divisors {
   return out;
 }
 
-function divides(f: ssasem.Func, divisor: Divisors, ins: ssa.SInst): boolean {
+function divides(f: ssasem.Func, divisor: Divisors, ins: ssa.SInst): bool {
   return ins.kind_tag == ssa.BINARY && (ins.op == ast.DivOp || ins.op == ast.RemOp) && ins.args.len() == 2 && ins.result >= 0
     && ssasem.is_integer(f.values[ins.result]) && (divisor.shared[ins.args[1]] || !divisor.constant[ins.args[1]]);
 }
 
-function same_divisor(divisor: Divisors, a: i32, b: i32): boolean {
+function same_divisor(divisor: Divisors, a: i32, b: i32): bool {
   if (divisor.shared[a] && divisor.shared[b]) {
     return divisor.value[a] == divisor.value[b];
   }

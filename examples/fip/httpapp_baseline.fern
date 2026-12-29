@@ -43,8 +43,8 @@ struct Decision {
   kind: i32,
   text: string,
   key: string,
-  create: boolean,
-  bump: boolean,
+  create: bool,
+  bump: bool,
 }
 
 function decision(status: i32): Decision {
@@ -243,7 +243,7 @@ fip function corruption(n: i64): i32 {
   return (n / 17i64 % 6i64) as i32;
 }
 
-fip function extra_headers(n: i64): boolean {
+fip function extra_headers(n: i64): bool {
   return n % 23i64 == 0i64;
 }
 

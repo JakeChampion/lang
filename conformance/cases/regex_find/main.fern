@@ -40,7 +40,7 @@ function main(): i32 {
   return r;
 }
 
-function at(o: Option[i32], want: i32): boolean {
+function at(o: Option[i32], want: i32): bool {
   if let Some(v) = o {
     return v == want;
   }

@@ -8,7 +8,7 @@ These functions are implementation details of `std/audio/mp3`.
 <<*>>=
 // Bounded MP3 bit fields and zero-padded Huffman lookahead.
 
-pub struct Bits { pos: i32, limit: i32, bad: boolean }
+pub struct Bits { pos: i32, limit: i32, bad: bool }
 
 pub function new(limit: i32): Bits {
   return Bits { pos: 0, limit: limit, bad: false };

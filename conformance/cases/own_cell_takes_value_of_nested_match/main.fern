@@ -11,13 +11,13 @@ function read(n: i32): Result[i32, Fault] {
   return Err(Fault.Access);
 }
 
-function show(c: Cell[boolean]): boolean {
+function show(c: Cell[bool]): bool {
   return c.get();
 }
 
-function in_lambda(): boolean {
+function in_lambda(): bool {
   let denied = cell_new(false);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     denied.set(match (read(0)) { Err(Fault.Access) => true, _ => false });
     return false;
   };
@@ -25,15 +25,15 @@ function in_lambda(): boolean {
   return denied.get();
 }
 
-function as_argument(n: i32): boolean {
+function as_argument(n: i32): bool {
   let denied = cell_new(false);
   denied.set(match (read(n)) { Err(Fault.Access) => true, _ => false });
   return show(denied);
 }
 
-function from_local(): boolean {
+function from_local(): bool {
   let denied = cell_new(false);
-  let cancel = (): boolean => {
+  let cancel = (): bool => {
     let found = match (read(0)) { Err(Fault.Closed) => true, _ => false };
     denied.set(found);
     return false;

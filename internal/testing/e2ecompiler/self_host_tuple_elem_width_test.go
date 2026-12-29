@@ -22,7 +22,7 @@ const tupleElemWidthPrelude = `function dig(n: i64): string {
 }
 function d64(v: i64): string {
 	if (v == 0) { return "0"; }
-	let neg: boolean = v < 0;
+	let neg: bool = v < 0;
 	let m: i64 = v;
 	if (neg) { m = 0 - v; }
 	let s: string = "";

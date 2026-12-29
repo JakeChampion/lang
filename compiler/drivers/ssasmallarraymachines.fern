@@ -2,7 +2,7 @@ import "../ssasmallarraymachine" as machine;
 import "../ssainlineuniqueisa" as registers;
 import "std/string";
 
-function require(ok: boolean, group: string): void {
+function require(ok: bool, group: string): void {
   if (!ok) {
     print("small-array machine controls failed: " + group);
     exit(180);
@@ -19,7 +19,7 @@ function change(s: string, from: string, to: string): string {
   return outer[0] + "__fn___fern_arr_dec:\n" + parts.join(to) + "__fn___fern_str_free:\n" + next[1];
 }
 
-function mutation(s: string, from: string, to: string, expected: boolean): void {
+function mutation(s: string, from: string, to: string, expected: bool): void {
   require(machine.check(change(s, from, to)) == expected, from + " -> " + to);
 }
 

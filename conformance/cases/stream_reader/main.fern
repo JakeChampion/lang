@@ -6,7 +6,7 @@ function main(): i32 {
   let s: ByteStream = stream.from_string("ab\r\ncd\nef");
   print(s.len().to_string());
   let cur: ByteStream = s;
-  let done: boolean = false;
+  let done: bool = false;
   while (!done) {
     let (line, next) = cur.read_line();
     match (line) {

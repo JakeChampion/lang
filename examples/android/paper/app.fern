@@ -38,7 +38,7 @@ const OWN_PACKAGE: string = "dev.fern.paper";
 
 // --- small JNI helpers
 
-function failed(e: jni.Env): boolean {
+function failed(e: jni.Env): bool {
   if (!jni.exception_occurred(e).is_null()) {
     let cleared: usize = jni.exception_clear(e);
     return true;
@@ -68,7 +68,7 @@ function value_or[T](r: Result[T, jni.JavaError], d: T): T {
 }
 
 // True when the Java code of a call with no result did not throw.
-function done(r: Result[void, jni.JavaError]): boolean {
+function done(r: Result[void, jni.JavaError]): bool {
   match (r) {
     Ok(_) => {
       return true;
@@ -131,7 +131,7 @@ function activity_of(e: jni.Env, j: bindings.Classes, ri: bindings.ResolveInfo):
 }
 
 // Each launchable activity, Paper included, with its label when `labels`.
-function query_apps(ctx: usize, labels: boolean): paper.Entry[] {
+function query_apps(ctx: usize, labels: bool): paper.Entry[] {
   let e = android.env(ctx);
   let out: paper.Entry[] = [];
   let Ok(j) = bindings.classes(e) else {
@@ -178,7 +178,7 @@ function app_keys(ctx: usize): string[] {
 
 // Starts the activity of `intent` in a new task, and deletes the
 // references to `intent` and `options`.
-function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindings.Intent, options: bindings.Bundle): boolean {
+function start_intent(ctx: usize, e: jni.Env, j: bindings.Classes, intent: bindings.Intent, options: bindings.Bundle): bool {
   if (intent.is_null()) {
     return false;
   }
@@ -242,7 +242,7 @@ function reveal(ctx: usize, e: jni.Env, j: bindings.Classes, x: i32, y: i32, w: 
   return bundle;
 }
 
-function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): boolean {
+function launch(ctx: usize, key: string, x: i32, y: i32, w: i32, h: i32): bool {
   log.info("paper: launch " + key);
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
@@ -298,7 +298,7 @@ function intent_for(ctx: usize, e: jni.Env, j: bindings.Classes, what: string, a
   return no_intent();
 }
 
-function open(ctx: usize, what: string, arg: string): boolean {
+function open(ctx: usize, what: string, arg: string): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -452,7 +452,7 @@ function fetch_weather(url: string): worker.Worker[string] {
 
 // --- locale
 
-function is_24h(ctx: usize): boolean {
+function is_24h(ctx: usize): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -482,7 +482,7 @@ function country(ctx: usize): string {
 // The component of the listener, as Android lists the enabled listeners.
 const LISTENER: string = "dev.fern.paper/dev.fern.paper.Filter";
 
-function listener_on(ctx: usize): boolean {
+function listener_on(ctx: usize): bool {
   let e = android.env(ctx);
   let Ok(j) = bindings.classes(e) else {
     return false;
@@ -712,7 +712,7 @@ function open_held(ctx: usize, pkg: string, key: string): void {
 
 // Sends the intent that the process keeps for the held notification with
 // the key `key`. False when the process has no such intent.
-function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): boolean {
+function send_held(ctx: usize, e: jni.Env, j: bindings.Classes, key: string): bool {
   let act = android.activity_object(ctx);
   let class = jni.load_class(e, act, "dev.fern.paper.Filter");
   if (failed(e) || class.is_null()) {
@@ -781,7 +781,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
     mono_ms: (): i64 => clock.monotonic_nanos() / 1000000i64,
     wall_ms: (): i64 => clock.unix_millis(),
     utc_offset_ms: (unix_ms: i64): i32 => android.utc_offset_ms(ctx, unix_ms),
-    is_24h: (): boolean => is_24h(ctx),
+    is_24h: (): bool => is_24h(ctx),
     country: (): string => country(ctx),
     read: (path: string): string => read_text(path),
     write: (path: string, text: string): void => write_text(path, text),
@@ -789,20 +789,20 @@ function device(ctx: usize, wall: u8[]): control.Device {
     wallpaper: (w: i32): worker.Worker[draw.Image] => worker.spawn((): draw.Image => ui.wallpaper(wall, w)),
     apps: (): paper.Entry[] => query_apps(ctx, true),
     app_keys: (): string[] => app_keys(ctx),
-    launch: (key: string, x: i32, y: i32, w: i32, h: i32): boolean => launch(ctx, key, x, y, w, h),
-    open: (what: string, arg: string): boolean => open(ctx, what, arg),
-    translucent: (on: boolean): void => translucent(ctx, on),
+    launch: (key: string, x: i32, y: i32, w: i32, h: i32): bool => launch(ctx, key, x, y, w, h),
+    open: (what: string, arg: string): bool => open(ctx, what, arg),
+    translucent: (on: bool): void => translucent(ctx, on),
     notifications: (): void => expand_notifications(ctx),
     show_field: (text: string, action: i32): void => keyboard.show(ctx, text, android.INPUT_TEXT, action),
     set_field: (text: string): void => keyboard.set_text(ctx, text),
     hide_field: (): void => keyboard.hide(ctx),
     access: (items: android.AccessItem[]): void => access.publish(ctx, items),
     bars: (): void => set_bars(ctx),
-    has_location: (): boolean => android.has_permission(ctx, LOCATION),
+    has_location: (): bool => android.has_permission(ctx, LOCATION),
     ask_location: (): void => android.request_permissions(ctx, [LOCATION]),
     location: (): Option[(f64, f64)] => last_location(ctx),
     fetch: (url: string): worker.Worker[string] => fetch_weather(url),
-    listener_on: (): boolean => listener_on(ctx),
+    listener_on: (): bool => listener_on(ctx),
     default_allowed: (): string[] => default_allowed(ctx),
     open_held: (pkg: string, key: string): void => open_held(ctx, pkg, key),
     request_frame: (): void => android.request_frame(ctx),
@@ -814,7 +814,7 @@ function device(ctx: usize, wall: u8[]): control.Device {
   };
 }
 
-function translucent(ctx: usize, on: boolean): void {
+function translucent(ctx: usize, on: bool): void {
   log.info("paper: translucent " + on.to_string());
   android.translucent(ctx, on);
 }

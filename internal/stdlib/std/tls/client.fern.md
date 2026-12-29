@@ -64,7 +64,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<18 pub function (c: Connection) write(data: [u8]): Result[Connection, tls.TlsError]>>
 
-<<19 function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received>>
+<<19 function __received(c: Connection, s: Session, data: u8[], ended: bool): Received>>
 
 <<20 struct Kerneled>>
 
@@ -115,7 +115,7 @@ import "std/result";
 <<3 pub struct Config>>=
 // verify is false when the session accepts any certificate chain.
 // revocation selects the check of a stapled OCSP response.
-pub struct Config { server_name: string, alpn: string[], roots: verify.Roots, resume: Option[Ticket], identity: Option[identity.Identity], verify: boolean, tls12: boolean, revocation: ocsp.Policy }
+pub struct Config { server_name: string, alpn: string[], roots: verify.Roots, resume: Option[Ticket], identity: Option[identity.Identity], verify: bool, tls12: bool, revocation: ocsp.Policy }
 
 // verified_chain is empty if the issuing session did not verify its peer.
 // max_early is the most early data the ticket allows, 0 when it allows none.
@@ -175,9 +175,9 @@ pub function (c: Config) with_revocation(p: ocsp.Policy): Config {
 
 ```fern
 <<5 pub opaque struct Session>>=
-pub opaque struct Session { client: handshake.Client, name: string, roots: verify.Roots, identity: Option[identity.Identity], held: u8[], verify: boolean, prior_ticket: Option[Ticket], revocation: ocsp.Policy }
+pub opaque struct Session { client: handshake.Client, name: string, roots: verify.Roots, identity: Option[identity.Identity], held: u8[], verify: bool, prior_ticket: Option[Ticket], revocation: ocsp.Policy }
 
-pub struct Step { session: Session, output: u8[], data: u8[], closed: boolean, tickets: Ticket[], rekeyed: handshake.KernelKeys }
+pub struct Step { session: Session, output: u8[], data: u8[], closed: bool, tickets: Ticket[], rekeyed: handshake.KernelKeys }
 ```
 
 ### `6 pub function start(config: Config, entropy: [u8], now: time.Timestamp): Result[Step, tls.TlsError]`
@@ -232,7 +232,7 @@ function __offer(config: Config, now: time.Timestamp): Option[handshake.Resumpti
 }
 
 // Recheck the original peer chain before sending a PSK identity or early data.
-pub function offered_for(t: Ticket, server_name: string, now: time.Timestamp, roots: verify.Roots, verify_peer: boolean): Option[handshake.Resumption] {
+pub function offered_for(t: Ticket, server_name: string, now: time.Timestamp, roots: verify.Roots, verify_peer: bool): Option[handshake.Resumption] {
   let resume = offered(t, server_name, now);
   if (resume.is_some() && verify_peer && verify.server(t.verified_chain, roots, server_name, now).is_err()) {
     return None;
@@ -324,7 +324,7 @@ pub function (s: Session) close(): Result[Step, tls.TlsError] {
   return Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: __no_keys() });
 }
 
-pub function (s: Session) update_keys(request: boolean): Result[Step, tls.TlsError] {
+pub function (s: Session) update_keys(request: bool): Result[Step, tls.TlsError] {
   let step = __step(s.client.update_keys(request))?;
   return Ok(Step { session: Session { ...s, client: step.client }, output: step.output, data: [], closed: false, tickets: [], rekeyed: handshake.rekeyed(step.client.cipher_suite(), step.events) });
 }
@@ -354,15 +354,15 @@ pub function (s: Session) offload(): Option[Offloaded] {
   return None;
 }
 
-pub(package) function (s: Session) has_pending_record_bytes(): boolean {
+pub(package) function (s: Session) has_pending_record_bytes(): bool {
   return s.held.len() > 0;
 }
 
-pub function (s: Session) connected(): boolean {
+pub function (s: Session) connected(): bool {
   return s.client.connected();
 }
 
-pub function (s: Session) offloaded(): boolean {
+pub function (s: Session) offloaded(): bool {
   return s.client.offloaded();
 }
 
@@ -370,7 +370,7 @@ pub function (s: Session) alpn(): string {
   return s.client.alpn();
 }
 
-pub function (s: Session) resumed(): boolean {
+pub function (s: Session) resumed(): bool {
   return s.client.resumed();
 }
 
@@ -502,7 +502,7 @@ function __max_early(t: message.NewSessionTicket): u32 {
 
 // A resumed handshake inherits its authenticated chain. A full handshake
 // provides a new chain even if the client offered a ticket.
-pub(package) function ticket_from_peer(c: handshake.Client, t: message.NewSessionTicket, server_name: string, now: time.Timestamp, verify_peer: boolean, prior_ticket: Option[Ticket]): Option[Ticket] {
+pub(package) function ticket_from_peer(c: handshake.Client, t: message.NewSessionTicket, server_name: string, now: time.Timestamp, verify_peer: bool, prior_ticket: Option[Ticket]): Option[Ticket] {
   let chain: u8[][] = [];
   if (verify_peer) {
     if (c.resumed()) {
@@ -597,7 +597,7 @@ function __trusted(s: Session, v: handshake.Verification, now: time.Timestamp): 
   }
 }
 
-function __checks(p: ocsp.Policy): boolean {
+function __checks(p: ocsp.Policy): bool {
   match (p) {
     ocsp.NoCheck => {
       return false;
@@ -668,11 +668,11 @@ function __leaf(s: Session, v: handshake.Verification, now: time.Timestamp): Res
 <<15 pub struct Connection>>=
 // pending is the data that came with the last flight of the handshake.
 // ended is true after the close_notify of the peer.
-pub struct Connection { sock: Socket, session: Session, tickets: Ticket[], pending: u8[], ended: boolean, open: Cell[boolean] }
+pub struct Connection { sock: Socket, session: Session, tickets: Ticket[], pending: u8[], ended: bool, open: Cell[bool] }
 
 // ended is true after the close_notify of the peer. A stream that ends
 // with no close_notify gives the error Truncated.
-pub struct Received { conn: Connection, data: u8[], ended: boolean }
+pub struct Received { conn: Connection, data: u8[], ended: bool }
 ```
 
 ### `16 pub function connect(host: string, port: i32, config: Config, timeout: time.Duration): Result[Connection, tls.Tl...`
@@ -721,7 +721,7 @@ function __handshake_by(own sock: Socket, config: Config, deadline: i64): Result
   }
 }
 
-struct Shook { session: Session, tickets: Ticket[], pending: u8[], ended: boolean }
+struct Shook { session: Session, tickets: Ticket[], pending: u8[], ended: bool }
 
 function __handshake_on(sock: Socket, config: Config, deadline: i64): Result[Shook, tls.TlsError] {
   let step = start(config, random_bytes(entropy(config)), clock.now())?;
@@ -804,11 +804,11 @@ pub function (c: Connection) offload(): Result[Connection, tls.TlsError] {
   return Ok(c);
 }
 
-pub function (c: Connection) offloaded(): boolean {
+pub function (c: Connection) offloaded(): bool {
   return c.session.offloaded();
 }
 
-pub function (c: Connection) update_keys(request: boolean): Result[Connection, tls.TlsError] {
+pub function (c: Connection) update_keys(request: bool): Result[Connection, tls.TlsError] {
   if (!c.open.get()) {
     return Err(tls.NetFailed(net.ConnectionAborted));
   }
@@ -863,11 +863,11 @@ function __read_until(c: Connection, deadline: i64): Result[Received, tls.TlsErr
 }
 ```
 
-### `19 function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received`
+### `19 function __received(c: Connection, s: Session, data: u8[], ended: bool): Received`
 
 ```fern
-<<19 function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received>>=
-function __received(c: Connection, s: Session, data: u8[], ended: boolean): Received {
+<<19 function __received(c: Connection, s: Session, data: u8[], ended: bool): Received>>=
+function __received(c: Connection, s: Session, data: u8[], ended: bool): Received {
   return Received { conn: Connection { ...c, session: s, ended: ended }, data: data, ended: ended };
 }
 
@@ -892,7 +892,7 @@ function __read_kernel(c: Connection, deadline: i64): Result[Received, tls.TlsEr
 
 ```fern
 <<20 struct Kerneled>>=
-struct Kerneled { session: Session, data: u8[], ended: boolean, tickets: Ticket[], done: boolean }
+struct Kerneled { session: Session, data: u8[], ended: bool, tickets: Ticket[], done: bool }
 ```
 
 ### `21 function __kernel_next(c: Connection, read: ktls.Read): Result[Kerneled, tls.TlsError]`

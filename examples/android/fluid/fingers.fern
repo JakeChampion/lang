@@ -23,7 +23,7 @@ import "./trail";
 // is on the screen, and `moved` tells that its path has a place that no
 // frame reached yet. `waited_ns` is the longest time that the newest place
 // was old at a frame, since that place came.
-pub struct Finger { id: i32, down: boolean, moved: boolean, x: f64, y: f64, at_ns: i64, waited_ns: i64, color: config.Rgb, path: trail.Trail }
+pub struct Finger { id: i32, down: bool, moved: bool, x: f64, y: f64, at_ns: i64, waited_ns: i64, color: config.Rgb, path: trail.Trail }
 
 // The id of the mouse that moves with no button down.
 pub const HOVER: i32 = -2;
@@ -59,7 +59,7 @@ pub const MOST_AHEAD_NS: i64 = 60000000i64;
 // at a frame, while the finger moved. `recent_ns` is the longest such time
 // since `turned_ns`, and `before_ns` is that of the part before it. `grew`
 // tells that the lag got longer since the last frame.
-pub struct Fingers { all: Finger[], lag_ns: i64, recent_ns: i64, before_ns: i64, turned_ns: i64, grew: boolean }
+pub struct Fingers { all: Finger[], lag_ns: i64, recent_ns: i64, before_ns: i64, turned_ns: i64, grew: bool }
 
 pub function none(): Fingers {
   return Fingers { all: [], lag_ns: FIRST_LAG_NS, recent_ns: 0i64, before_ns: 0i64, turned_ns: 0i64, grew: false };
@@ -69,7 +69,7 @@ pub function none(): Fingers {
 // of the finger since the frame before it, each from 0 to 1 with y up.
 pub struct Push { x: f64, y: f64, dx: f64, dy: f64, color: config.Rgb }
 
-pub function (f: Fingers) has(id: i32): boolean {
+pub function (f: Fingers) has(id: i32): bool {
   for one in f.all {
     if (one.id == id) {
       return true;
@@ -79,7 +79,7 @@ pub function (f: Fingers) has(id: i32): boolean {
 }
 
 // A finger has a place that no frame reached yet.
-pub function (f: Fingers) pending(): boolean {
+pub function (f: Fingers) pending(): bool {
   for one in f.all {
     if (one.moved) {
       return true;
@@ -173,7 +173,7 @@ pub function (f: Fingers) recolored(rng: i64): (Fingers, i64) {
 // the way, from the place that the frame took to the place of the finger
 // at that time, that the push goes: 0 for none, 1 for all of it. The
 // boolean tells that the lag got longer since the frame before it.
-pub function (f: Fingers) frame(now_ns: i64, dt: f64, ahead_ns: i64, prediction: f64): (Fingers, Push[], boolean) {
+pub function (f: Fingers) frame(now_ns: i64, dt: f64, ahead_ns: i64, prediction: f64): (Fingers, Push[], bool) {
   let recent = f.recent_ns;
   let before = f.before_ns;
   let turned = f.turned_ns;

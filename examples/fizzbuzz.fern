@@ -1,4 +1,4 @@
-function divisible(n: i32, by: i32): boolean {
+function divisible(n: i32, by: i32): bool {
   return n % by == 0;
 }
 

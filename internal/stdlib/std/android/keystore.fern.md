@@ -91,14 +91,14 @@ function lookup(e: jni.Env, c: bindings.Classes, alias: string): Result[jni.Obje
 ```fern
 <<key provision>>=
 // Look up an alias without provisioning a replacement.
-pub function has_key(e: jni.Env, alias: string): Result[boolean, jni.JavaError] {
+pub function has_key(e: jni.Env, alias: string): Result[bool, jni.JavaError] {
   let c = session(e, alias)?;
   defer close(e, c);
   let existing = lookup(e, c, alias)?;
   return Ok(!existing.is_null());
 }
 
-pub struct KeyOptions { unlocked_device_required: boolean, user_authentication_required: boolean, strongbox_required: boolean }
+pub struct KeyOptions { unlocked_device_required: bool, user_authentication_required: bool, strongbox_required: bool }
 
 pub function key_options(): KeyOptions {
   return KeyOptions { unlocked_device_required: false, user_authentication_required: false, strongbox_required: false };

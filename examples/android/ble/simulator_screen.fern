@@ -14,7 +14,7 @@ pub struct Model { sim: simulator.Simulator, todo: simulator.Command[] }
 
 pub enum Msg {
   // The person turns the sensor on, or off.
-  Switch(boolean),
+  Switch(bool),
   // The person changes the heart rate by this number of beats.
   Faster(i32),
   // The person changes the battery level by this number of percent.
@@ -51,7 +51,7 @@ const ROUNDS: i32 = 8;
 // them. `serve` is false for a command that Android refuses. That command
 // goes back to the simulator as an event, so that the simulator does not
 // wait for an answer that does not come.
-pub function effects(own m: Model, now: i64, serve: (simulator.Command) => boolean): Model {
+pub function effects(own m: Model, now: i64, serve: (simulator.Command) => bool): Model {
   for _ in 0..ROUNDS {
     if (m.todo.len() == 0) {
       break;

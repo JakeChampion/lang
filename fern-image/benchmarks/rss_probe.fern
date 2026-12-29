@@ -31,7 +31,7 @@ function update(image: pixels.Image, count: i32): Result[pixels.Image, i32] {
   return Ok(output);
 }
 
-function pixel_is(image: pixels.Image, x: i32, y: i32, red: u8, alpha: u8): boolean {
+function pixel_is(image: pixels.Image, x: i32, y: i32, red: u8, alpha: u8): bool {
   return match (pixels.read_pixel(image, x, y)) { Ok(v) => v.r == red && v.a == alpha, Err(_) => false };
 }
 
@@ -81,7 +81,7 @@ function retained(count: i32): Result[Observation, i32] {
 }
 
 @noinline
-function eager(count: i32, retain: boolean): Result[Observation, i32] {
+function eager(count: i32, retain: bool): Result[Observation, i32] {
   let input = source()?;
   let kept: pixels.Image[] = [];
   let i = 0;
@@ -110,7 +110,7 @@ function eager(count: i32, retain: boolean): Result[Observation, i32] {
 }
 
 @noinline
-function png_decodes(count: i32, retain: boolean): Result[Observation, i32] {
+function png_decodes(count: i32, retain: bool): Result[Observation, i32] {
   let limits = pixels.default_limits();
   let Ok(blank) = pixels.create(128, 128, 512, pixels.RGBA8, limits) else {
     return Err(33);
@@ -146,7 +146,7 @@ function png_decodes(count: i32, retain: boolean): Result[Observation, i32] {
   return Ok(observed);
 }
 
-function never_cancel(): boolean {
+function never_cancel(): bool {
   return false;
 }
 
@@ -159,7 +159,7 @@ function graph(): Result[pipeline.Graph, i32] {
 }
 
 @noinline
-function rows(count: i32, retain: boolean): Result[Observation, i32] {
+function rows(count: i32, retain: bool): Result[Observation, i32] {
   let input = graph()?;
   let seed: pixels.Image[] = [];
   let consume = (kept: pixels.Image[], row: pixels.Image): Result[pixels.Image[], i32] => {
@@ -191,7 +191,7 @@ function rows(count: i32, retain: boolean): Result[Observation, i32] {
 function cancelled_rows(count: i32): Result[Observation, i32] {
   let input = graph()?;
   let delivered = cell_new(0);
-  let cancelled = (): boolean => delivered.get() == count;
+  let cancelled = (): bool => delivered.get() == count;
   let consume = (kept: pixels.Image[], row: pixels.Image): Result[pixels.Image[], i32] => {
     if (!pixel_is(row, 511, 0, 17, 128) || row.data.len() != 2048) {
       return Err(31);
@@ -211,7 +211,7 @@ function cancelled_rows(count: i32): Result[Observation, i32] {
 }
 
 @noinline
-function tiles(count: i32, retain: boolean): Result[Observation, i32] {
+function tiles(count: i32, retain: bool): Result[Observation, i32] {
   let input = graph()?;
   let kept: pixels.Image[] = [];
   let i = 0;

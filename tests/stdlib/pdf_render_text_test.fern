@@ -69,7 +69,7 @@ function pixel_of(resources: string, content: string, extra: string[], x: i32, y
 
 // The content `content`, then a fill of the page. The result is true when
 // the budget `limit` permits the fill.
-function reaches(resources: string, content: string, extra: string[], limit: i32): boolean {
+function reaches(resources: string, content: string, extra: string[], limit: i32): bool {
   let Some(p) = drawn(file_of(BOX, resources, content + " 0 0 1 rg 0 0 16 16 re f", extra), 1.0, limit) else {
     return false;
   };
@@ -891,7 +891,7 @@ function zigzag(n: i32): string {
 
 // The fonts after the first page of the file `file`, and whether the
 // page reached its last fill. `limit` is the limit of the document.
-function fonts_after(file: string, limit: i32, own known: render.Fonts): Option[(render.Fonts, boolean)] {
+function fonts_after(file: string, limit: i32, own known: render.Fonts): Option[(render.Fonts, bool)] {
   let Ok(d) = read.open_with(file.bytes(), read.Options { ...read.options(), limit: limit }) else {
     return None;
   };

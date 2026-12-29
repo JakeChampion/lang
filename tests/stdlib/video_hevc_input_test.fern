@@ -6,7 +6,7 @@ import "std/hex";
 import "std/test";
 import "./video_hevc_input_vectors" as vectors;
 
-struct Summary { offsets: i64[], irap: boolean[], idr: boolean[], packets: string[] }
+struct Summary { offsets: i64[], irap: bool[], idr: bool[], packets: string[] }
 
 function limits(chunk: i32): input.Limits {
   let base = input.default_limits();
@@ -17,7 +17,7 @@ function no_read(_: i32): Result[u8[], IoError] {
   return Err(IoError.Interrupted);
 }
 
-function end_stable(own stream: input.Stream): boolean {
+function end_stable(own stream: input.Stream): bool {
   return match (stream.step_with(no_read)) {
     Ok(step) => match (step.event) { input.End => true, _ => false },
     Err(_) => false,
@@ -74,7 +74,7 @@ function collect(own bytes: u8[], configured: input.Limits): Result[Summary, str
   return Err("access-unit step bound exceeded");
 }
 
-function same(summary: Summary, vector: vectors.Vector): boolean {
+function same(summary: Summary, vector: vectors.Vector): bool {
   return summary.offsets == vector.offsets && summary.irap == vector.irap && summary.idr == vector.idr && summary.packets == vector.packets;
 }
 

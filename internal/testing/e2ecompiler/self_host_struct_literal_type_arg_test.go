@@ -10,14 +10,14 @@ func TestSelfHostStructLiteralTypeArgAgreesWithGo(t *testing.T) {
 		"function main(): i32 {\n  let xs = [1, 2, 3];\n  let i = 0;\n  "
 	linesAgreeWithGo(t, before, "\n  return 0;\n}\n", []string{
 		"let q = Box[(f64, i32)] { v: (2, 1) };",
-		"let q = Box[(f64, i32)] { v: (2, 1) }; let g: boolean = q;",
-		"let q = Box[(f64, i32)[]] { v: [(2, 1)] }; let g: boolean = q;",
-		"let q = Box[((f64, i32), u8)] { v: ((2, 1), 3) }; let g: boolean = q;",
+		"let q = Box[(f64, i32)] { v: (2, 1) }; let g: bool = q;",
+		"let q = Box[(f64, i32)[]] { v: [(2, 1)] }; let g: bool = q;",
+		"let q = Box[((f64, i32), u8)] { v: ((2, 1), 3) }; let g: bool = q;",
 		"let q = Box[(f64, i32)] { v: (2, true) };",
-		"let q = Box[(i32) => i32] { v: (x: i32) => x + 1 }; let n: boolean = q.v(2);",
+		"let q = Box[(i32) => i32] { v: (x: i32) => x + 1 }; let n: bool = q.v(2);",
 		"let q = Box[(i32) => i32] { v: (x: string) => 1 };",
-		"let q = Box[((i32) => i32)[]] { v: [(x: i32) => x + 1] }; let n: boolean = q.v.len();",
-		"let q = Two[(i32, i32), (u8) => u8] { a: (1, 2), b: (x: u8) => x }; let g: boolean = q.a;",
+		"let q = Box[((i32) => i32)[]] { v: [(x: i32) => x + 1] }; let n: bool = q.v.len();",
+		"let q = Two[(i32, i32), (u8) => u8] { a: (1, 2), b: (x: u8) => x }; let g: bool = q.a;",
 		// An index in parentheses is not a type argument.
 		"if (xs[(i + 1)] > 1) { print(\"a\"); }",
 		"match xs[(i, 1).0] { 1 => { print(\"a\"); }, _ => { print(\"b\"); } }",

@@ -18,7 +18,7 @@ function hash(sample: f32, previous: u32): u32 {
 }
 
 // Consume the first sample of each returned block, as in the reference driver.
-function decode(input: [u8], frames: boolean, previous: u32): Result[(u32, i64), pcm.AudioError] {
+function decode(input: [u8], frames: bool, previous: u32): Result[(u32, i64), pcm.AudioError] {
   if (!frames) {
     let audio = mp1.decode_raw(input, pcm.default_limits())?;
     return Ok((hash(audio.samples[0], previous), audio.samples.len() as i64));

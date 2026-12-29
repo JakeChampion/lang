@@ -78,7 +78,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<20 pub function (r: TestRunner) bench(name: string, iterations: i32, fn: ()>>
 
-<<21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): boolean>>
+<<21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool>>
 
 <<22 pub function assert_matches_golden(path: string, actual: string): TestOutcome>>
 
@@ -90,7 +90,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<26 pub function assert_array_disjoint[T: cmp.Eq + cmp.Display](a: T[], b: T[]): TestOutcome>>
 
-<<27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): boolean>>
+<<27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool>>
 
 <<28 pub function assert_array_contains_subseq[T: cmp.Eq + cmp.Display](arr: T[], needle: T[]): TestOutcome>>
 
@@ -131,14 +131,14 @@ pub struct TestRunner {
   skipped: i32,
   failures: string[],
   skip_reasons: string[],
-  verbose: boolean,
+  verbose: bool,
   prefix: string,
   emitted: Cell[i32],
   emitted_failed: Cell[i32],
   cleanup_paths: string[],
   filter: string,
-  fail_fast: boolean,
-  quiet: boolean,
+  fail_fast: bool,
+  quiet: bool,
 }
 
 pub enum TestOutcome {
@@ -201,7 +201,7 @@ pub function (r: TestRunner) with_fail_fast(): TestRunner {
   return TestRunner { ...r, fail_fast: true };
 }
 
-pub function parse_fail_fast_from_args(argv: string[]): boolean {
+pub function parse_fail_fast_from_args(argv: string[]): bool {
   let i = 0;
   while (i < argv.len()) {
     if (argv[i] == "--fail-fast") {
@@ -221,7 +221,7 @@ pub function (r: TestRunner) with_quiet(): TestRunner {
   return TestRunner { ...r, quiet: true };
 }
 
-pub function parse_quiet_from_args(argv: string[]): boolean {
+pub function parse_quiet_from_args(argv: string[]): bool {
   let i = 0;
   while (i < argv.len()) {
     if (argv[i] == "--quiet") {
@@ -277,7 +277,7 @@ pub function (r: TestRunner) skip(name: string, reason: string): TestRunner {
   return TestRunner { ...r, skipped: r.skipped + 1, skip_reasons: sr };
 }
 
-pub function (r: TestRunner) skip_if(cond: boolean, name: string, reason: string, body: () => TestOutcome): TestRunner {
+pub function (r: TestRunner) skip_if(cond: bool, name: string, reason: string, body: () => TestOutcome): TestRunner {
   if (cond) {
     return r.skip(name, reason);
   }
@@ -424,14 +424,14 @@ pub function unreachable(label: string): TestOutcome {
   return Fail("unreachable: " + label);
 }
 
-pub function assert_true(cond: boolean): TestOutcome {
+pub function assert_true(cond: bool): TestOutcome {
   if (cond) {
     return Pass;
   }
   return Fail("assert_true: condition was false");
 }
 
-pub function assert_false(cond: boolean): TestOutcome {
+pub function assert_false(cond: bool): TestOutcome {
   if (!cond) {
     return Pass;
   }
@@ -746,7 +746,7 @@ pub function assert_unique[T: cmp.Eq + cmp.Display](arr: T[]): TestOutcome {
 }
 
 pub function assert_subset[T: cmp.Eq + cmp.Display](superset: T[], subset: T[]): TestOutcome {
-  let used: boolean[] = [];
+  let used: bool[] = [];
   let sn = superset.len();
   let i = 0;
   while (i < sn) {
@@ -780,7 +780,7 @@ pub function assert_set_eq[T: cmp.Eq + cmp.Display](actual: T[], expected: T[]):
     return Fail("assert_set_eq: length differs - expected "
       + en.to_string() + ", got " + an.to_string());
   }
-  let used: boolean[] = [];
+  let used: bool[] = [];
   let i = 0;
   while (i < en) {
     used = used.append(false);
@@ -1410,7 +1410,7 @@ pub function must_temp_dir(r: TestRunner, prefix: string): (string, TestRunner) 
 <<19 function __bench_sort_us(samples: i64[]): i64[]>>=
 function __bench_sort_us(samples: i64[]): i64[] {
   let n = samples.len();
-  let taken: boolean[] = [];
+  let taken: bool[] = [];
   let i = 0;
   while (i < n) {
     taken = taken.append(false);
@@ -1431,7 +1431,7 @@ function __bench_sort_us(samples: i64[]): i64[] {
     }
     out = out.append(samples[best]);
     taken = taken.append(true);
-    let t2: boolean[] = [];
+    let t2: bool[] = [];
     let k = 0;
     while (k < n) {
       if (k == best) {
@@ -1537,11 +1537,11 @@ pub function assert_close_to_now(actual: time.Timestamp, max_skew: time.Duration
 }
 ```
 
-### `21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): boolean`
+### `21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool`
 
 ```fern
-<<21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): boolean>>=
-function __json_value_eq(a: json.JsonValue, b: json.JsonValue): boolean {
+<<21 function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool>>=
+function __json_value_eq(a: json.JsonValue, b: json.JsonValue): bool {
   match (a) {
     JNull => {
       match (b) {
@@ -1784,7 +1784,7 @@ pub function assert_eq_map[K: cmp.Eq + cmp.Display, V: cmp.Eq + cmp.Display](act
   return Pass;
 }
 
-pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => boolean): TestOutcome {
+pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => bool): TestOutcome {
   for i in 0..arr.len() {
     if (!pred(arr[i])) {
       return Fail("assert_all: predicate failed at index "
@@ -1794,7 +1794,7 @@ pub function assert_all[T: cmp.Display](arr: T[], pred: (T) => boolean): TestOut
   return Pass;
 }
 
-pub function assert_any[T](arr: T[], pred: (T) => boolean): TestOutcome {
+pub function assert_any[T](arr: T[], pred: (T) => bool): TestOutcome {
   for x in arr {
     if (pred(x)) {
       return Pass;
@@ -1804,7 +1804,7 @@ pub function assert_any[T](arr: T[], pred: (T) => boolean): TestOutcome {
     + arr.len().to_string() + " matched");
 }
 
-pub function assert_count[T](arr: T[], pred: (T) => boolean, expected_count: i32): TestOutcome {
+pub function assert_count[T](arr: T[], pred: (T) => bool, expected_count: i32): TestOutcome {
   let hits = 0;
   for x in arr {
     if (pred(x)) {
@@ -1994,11 +1994,11 @@ pub function assert_array_ends_with[T: cmp.Eq + cmp.Display](arr: T[], suffix: T
 }
 ```
 
-### `27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): boolean`
+### `27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool`
 
 ```fern
-<<27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): boolean>>=
-function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): boolean {
+<<27 function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool>>=
+function __match_subseq[T: cmp.Eq](arr: T[], needle: T[]): bool {
   let nn = needle.len();
   if (nn == 0) {
     return true;

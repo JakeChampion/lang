@@ -1,7 +1,7 @@
 import "../ir";
 import "../util";
 
-function b2s(b: boolean): string {
+function b2s(b: bool): string {
   if (b) {
     return "1";
   }

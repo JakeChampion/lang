@@ -28,7 +28,7 @@ function block(id: i32, preds: i32[], term: ssa.STerm): ssa.SBlock {
 function graph(blocks: ssa.SBlock[]): ssa.SFunc {
   return ssa.SFunc { name: "layout", nparams: 1, nvals: 1, entry: 0, takes_env: false, blocks: blocks };
 }
-function matches(g: ssa.SFunc, want: i32[], ends: i32[]): boolean {
+function matches(g: ssa.SFunc, want: i32[], ends: i32[]): bool {
   let layout = ssalayout.compute(g, ssadeps.dominates(g));
   if (!layout.ok || layout.order.len() != want.len() || layout.loop_end.len() != ends.len()) { return false; }
   let i: i32 = 0;

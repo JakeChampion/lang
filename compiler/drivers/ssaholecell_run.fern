@@ -50,7 +50,7 @@ function store_side(at: i32, join: i32, h: i32, v: i32, result: i32): ssa.SBlock
 // returns. Value 0 is the parameter, 3 the hole and 4 the carrier of the
 // result. `leak` gives the result of the first fill to a call. `early`
 // returns the carrier with no fill.
-function loop_of(leak: boolean, early: boolean): ssa.SFunc {
+function loop_of(leak: bool, early: bool): ssa.SFunc {
   let b0 = block(0, [], [inst(ssa.PARAM, 0, [], 0, ""), zero(1), zero(2)], ssa.t_br(1));
   let b1 = block(1, [0, 5], [phi(3, [1, 8]), phi(4, [2, 10])], branch(0, 2, 6));
   let b2 = fill_test(2, [1], [call(8, "make", [])], 3, 5);
@@ -109,7 +109,7 @@ function last(b: ssa.SBlock): ssa.SInst {
   return b.insts[b.insts.len() - 1];
 }
 
-function check(cond: boolean, what: string, failures: i32): i32 {
+function check(cond: bool, what: string, failures: i32): i32 {
   if (cond) {
     return failures;
   }

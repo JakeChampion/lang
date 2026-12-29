@@ -20,10 +20,10 @@ function main(): i32 { let v: u32 = M >> 1u32; return (v % 100u32) as i32; }`},
 function main(): i32 { return ((M >> 4u32) % 100u32) as i32; }`},
 
 	{"const_bool_to_json_true", `import "std/json";
-const B: boolean = true;
+const B: bool = true;
 function main(): i32 { return B.to_json().len() as i32; }`},
 	{"const_bool_to_json_false", `import "std/json";
-const B: boolean = false;
+const B: bool = false;
 function main(): i32 { return B.to_json().len() as i32; }`},
 
 	{"local_u32_shift", `function main(): i32 {

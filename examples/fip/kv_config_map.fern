@@ -8,7 +8,7 @@ pub struct Db {
   key_bytes: i32,
   value_bytes: i32,
   batch: i32,
-  refused: boolean,
+  refused: bool,
   entries: Map[string, string],
   output: u8[],
 }

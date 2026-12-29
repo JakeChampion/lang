@@ -22,7 +22,7 @@ func TestSelfHostDeclarationSpellingContracts(t *testing.T) {
 		{"grouped array of functions", "(((str) => i32)[])", "||"},
 		{"function parameter", "((str) => f32, Map[str, i64]) => (u8, str)", "fn|(str) => f32,Map[str, i64]|(u8, str)"},
 		{"return function", "(str) => () => i64[]", "fn|str|() => i64[]"},
-		{"dyn parameters", "(dyn A, i64, dyn B + C) => boolean", "fn|dyn A,i64,dyn B + C|boolean"},
+		{"dyn parameters", "(dyn A, i64, dyn B + C) => bool", "fn|dyn A,i64,dyn B + C|bool"},
 		{"tuple is not callable", "(i32, str)", "||"},
 		{"opaque is not signature", "fn", "||"},
 		{"missing result", "() => ", "||"},

@@ -47,7 +47,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<4 pub function (arr: string[]) join(sep: string): string>>
 
-<<5 pub function (arr: string[]) all_starts_with(prefix: string): boolean>>
+<<5 pub function (arr: string[]) all_starts_with(prefix: string): bool>>
 
 <<6 pub function (arr: f64[]) stddev(): Option[f64]>>
 
@@ -63,7 +63,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 pub function (a: (T: cmp.Eq)[]) difference(b: T[]): T[]>>
 
-<<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): boolean>>
+<<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool>>
 
 <<14 pub function (xs: (T: cmp.Eq)[]) distinct(): T[]>>
 ```
@@ -136,7 +136,7 @@ pub function (arr: i32[]) min_max(): Option[(i32, i32)] {
   return Some((lo, hi));
 }
 
-pub function (arr: i32[]) every_positive(): boolean {
+pub function (arr: i32[]) every_positive(): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -295,7 +295,7 @@ pub function (arr: string[]) sum_lens(): i32 {
   return s;
 }
 
-pub function (arr: string[]) all_non_empty(): boolean {
+pub function (arr: string[]) all_non_empty(): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -307,7 +307,7 @@ pub function (arr: string[]) all_non_empty(): boolean {
   return true;
 }
 
-pub function (arr: string[]) any_contains(needle: string): boolean {
+pub function (arr: string[]) any_contains(needle: string): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -320,11 +320,11 @@ pub function (arr: string[]) any_contains(needle: string): boolean {
 }
 ```
 
-### `5 pub function (arr: string[]) all_starts_with(prefix: string): boolean`
+### `5 pub function (arr: string[]) all_starts_with(prefix: string): bool`
 
 ```fern
-<<5 pub function (arr: string[]) all_starts_with(prefix: string): boolean>>=
-pub function (arr: string[]) all_starts_with(prefix: string): boolean {
+<<5 pub function (arr: string[]) all_starts_with(prefix: string): bool>>=
+pub function (arr: string[]) all_starts_with(prefix: string): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -336,7 +336,7 @@ pub function (arr: string[]) all_starts_with(prefix: string): boolean {
   return true;
 }
 
-pub function (arr: string[]) all_ends_with(suffix: string): boolean {
+pub function (arr: string[]) all_ends_with(suffix: string): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -411,7 +411,7 @@ pub function (arr: i32[]) sum_abs(): i32 {
   return s;
 }
 
-pub function (arr: i32[]) all_zero(): boolean {
+pub function (arr: i32[]) all_zero(): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -423,7 +423,7 @@ pub function (arr: i32[]) all_zero(): boolean {
   return true;
 }
 
-pub function (arr: string[]) all_eq_str(target: string): boolean {
+pub function (arr: string[]) all_eq_str(target: string): bool {
   let n = arr.len();
   let i = 0;
   while (i < n) {
@@ -505,7 +505,7 @@ pub function (a: f64[]) inner_mul_add(b: f64[], rows: i32, extent: i32, columns:
   return __inner_mul_add_f64(a, b, rows, extent, columns, init);
 }
 
-pub function (xs: T[]) is_empty(): boolean {
+pub function (xs: T[]) is_empty(): bool {
   return xs.len() == 0;
 }
 ```
@@ -545,7 +545,7 @@ pub function (xs: T[]) map[U](f: (T) => U): U[] {
   return out;
 }
 
-pub function (xs: T[]) filter(keep: (T) => boolean): T[] {
+pub function (xs: T[]) filter(keep: (T) => bool): T[] {
   let out: T[] = [];
   for x in xs {
     if (keep(x)) {
@@ -563,7 +563,7 @@ pub function (xs: T[]) fold[A](init: A, f: (A, T) => A): A {
   return acc;
 }
 
-pub function (xs: T[]) any(pred: (T) => boolean): boolean {
+pub function (xs: T[]) any(pred: (T) => bool): bool {
   for x in xs {
     if (pred(x)) {
       return true;
@@ -572,7 +572,7 @@ pub function (xs: T[]) any(pred: (T) => boolean): boolean {
   return false;
 }
 
-pub function (xs: T[]) all(pred: (T) => boolean): boolean {
+pub function (xs: T[]) all(pred: (T) => bool): bool {
   for x in xs {
     if (!pred(x)) {
       return false;
@@ -581,7 +581,7 @@ pub function (xs: T[]) all(pred: (T) => boolean): boolean {
   return true;
 }
 
-pub function (xs: T[]) none(pred: (T) => boolean): boolean {
+pub function (xs: T[]) none(pred: (T) => bool): bool {
   for x in xs {
     if (pred(x)) {
       return false;
@@ -590,7 +590,7 @@ pub function (xs: T[]) none(pred: (T) => boolean): boolean {
   return true;
 }
 
-pub function (xs: T[]) find(pred: (T) => boolean): Option[T] {
+pub function (xs: T[]) find(pred: (T) => bool): Option[T] {
   for x in xs {
     if (pred(x)) {
       return Some(x);
@@ -599,7 +599,7 @@ pub function (xs: T[]) find(pred: (T) => boolean): Option[T] {
   return None;
 }
 
-pub function (xs: T[]) find_last(pred: (T) => boolean): Option[T] {
+pub function (xs: T[]) find_last(pred: (T) => bool): Option[T] {
   let i = xs.len() - 1;
   while (i >= 0) {
     if (pred(xs[i])) {
@@ -757,7 +757,7 @@ pub function (xs: T[]) min_by(cmp: (T, T) => i32): Option[T] {
   return Some(best);
 }
 
-pub function (xs: T[]) position(pred: (T) => boolean): Option[i32] {
+pub function (xs: T[]) position(pred: (T) => bool): Option[i32] {
   let i = 0;
   while (i < xs.len()) {
     if (pred(xs[i])) {
@@ -768,7 +768,7 @@ pub function (xs: T[]) position(pred: (T) => boolean): Option[i32] {
   return None;
 }
 
-pub function (xs: T[]) find_indices(pred: (T) => boolean): i32[] {
+pub function (xs: T[]) find_indices(pred: (T) => bool): i32[] {
   let out: i32[] = [];
   let i = 0;
   while (i < xs.len()) {
@@ -785,7 +785,7 @@ pub function (xs: T[]) find_indices(pred: (T) => boolean): i32[] {
 
 ```fern
 <<9 pub function (xs: T[]) rposition(pred: (T)>>=
-pub function (xs: T[]) rposition(pred: (T) => boolean): Option[i32] {
+pub function (xs: T[]) rposition(pred: (T) => bool): Option[i32] {
   let i = xs.len() - 1;
   while (i >= 0) {
     if (pred(xs[i])) {
@@ -796,7 +796,7 @@ pub function (xs: T[]) rposition(pred: (T) => boolean): Option[i32] {
   return None;
 }
 
-pub function (xs: T[]) count_where(pred: (T) => boolean): i32 {
+pub function (xs: T[]) count_where(pred: (T) => bool): i32 {
   let c = 0;
   let i = 0;
   while (i < xs.len()) {
@@ -818,7 +818,7 @@ pub function (xs: T[]) sum_by(key: (T) => i32): i32 {
   return total;
 }
 
-pub function (xs: T[]) take_while(pred: (T) => boolean): T[] {
+pub function (xs: T[]) take_while(pred: (T) => bool): T[] {
   let out: T[] = [];
   let i = 0;
   while (i < xs.len() && pred(xs[i])) {
@@ -828,7 +828,7 @@ pub function (xs: T[]) take_while(pred: (T) => boolean): T[] {
   return out;
 }
 
-pub function (xs: T[]) drop_while(pred: (T) => boolean): T[] {
+pub function (xs: T[]) drop_while(pred: (T) => bool): T[] {
   let i = 0;
   while (i < xs.len() && pred(xs[i])) {
     i += 1;
@@ -1078,7 +1078,7 @@ pub function (xss: T[][]) flatten(): T[] {
   return out;
 }
 
-pub function (xs: T[]) partition(pred: (T) => boolean): (T[], T[]) {
+pub function (xs: T[]) partition(pred: (T) => bool): (T[], T[]) {
   let kept: T[] = [];
   let rejected: T[] = [];
   for x in xs {
@@ -1164,7 +1164,7 @@ pub function (xs: (T: cmp.Ord)[]) binary_search(target: T): Option[i32] {
   return None;
 }
 
-pub function (xs: (T: cmp.Eq)[]) all_equal(): boolean {
+pub function (xs: (T: cmp.Eq)[]) all_equal(): bool {
   let n = xs.len();
   if (n < 2) {
     return true;
@@ -1252,7 +1252,7 @@ pub function (xs: (T: cmp.Eq)[]) index_of_last(target: T): Option[i32] {
   return None;
 }
 
-pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): boolean {
+pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): bool {
   if (prefix.len() > xs.len()) {
     return false;
   }
@@ -1266,7 +1266,7 @@ pub function (xs: (T: cmp.Eq)[]) starts_with(prefix: T[]): boolean {
   return true;
 }
 
-pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): boolean {
+pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): bool {
   let n = xs.len();
   let m = suffix.len();
   if (m > n) {
@@ -1283,11 +1283,11 @@ pub function (xs: (T: cmp.Eq)[]) ends_with(suffix: T[]): boolean {
 }
 ```
 
-### `13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): boolean`
+### `13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool`
 
 ```fern
-<<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): boolean>>=
-pub function (xs: (T: cmp.Ord)[]) is_sorted(): boolean {
+<<13 pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool>>=
+pub function (xs: (T: cmp.Ord)[]) is_sorted(): bool {
   return cmp.is_sorted(xs);
 }
 
@@ -1295,7 +1295,7 @@ pub function (xs: (T: cmp.Eq)[]) index_of(target: T): Option[i32] {
   return cmp.index_of(xs, target);
 }
 
-pub function (xs: (T: cmp.Eq)[]) contains(target: T): boolean {
+pub function (xs: (T: cmp.Eq)[]) contains(target: T): bool {
   return cmp.contains(xs, target);
 }
 

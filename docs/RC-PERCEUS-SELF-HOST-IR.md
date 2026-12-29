@@ -100,7 +100,7 @@ pub function compute_precise_drops(fn: ast.FuncDecl, s: EmitState): DropTable {
             _ => {}
         }
         let last: i32 = 0 - 1;
-        let unsafe: boolean = false;
+        let unsafe: bool = false;
         let j: i32 = di + 1;
         while (j < stmts.length) {
             if (stmt_references(stmts[j], name)) {

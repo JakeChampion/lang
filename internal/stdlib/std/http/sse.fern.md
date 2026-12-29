@@ -174,7 +174,7 @@ function __lines(s: string): string[] {
 
 ```fern
 <<6 pub struct Decoder>>=
-pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, retry: Option[time.Duration], started: boolean }
+pub struct Decoder { buf: u8[], data: string, name: string, last_id: string, retry: Option[time.Duration], started: bool }
 ```
 
 ### `7 pub function decoder(): Decoder`
@@ -292,7 +292,7 @@ function __field(d: Decoder, field: string, value: string): Decoder {
   return d;
 }
 
-function __has_nul(s: string): boolean {
+function __has_nul(s: string): bool {
   for b in s.bytes() {
     if (b == 0) {
       return true;

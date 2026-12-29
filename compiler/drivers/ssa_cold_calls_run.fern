@@ -70,7 +70,7 @@ function boxes(): ssa.SFunc {
 
 // v2 is a loop phi in memory and v4 the phi of a join in the loop. v4 is
 // v2 or a new v3, and only v2 reads v4. With `read`, a return reads v4.
-function rooted(read: boolean): ssa.SFunc {
+function rooted(read: bool): ssa.SFunc {
   let b0 = ssa.SBlock { id: 0, insts: [inst(ssa.PARAM, 0, [], ""), inst(ssa.CONST_INT, 1, [], "")], term: jump(1), preds: [] };
   let b1 = ssa.SBlock { id: 1, insts: [inst(ssa.PHI, 2, [1, 4], ""), inst(ssa.BINARY, 3, [0, 2], "add")], term: branch(3, 2, 3), preds: [0, 4] };
   let b2 = ssa.SBlock { id: 2, insts: [], term: jump(4), preds: [1] };
@@ -80,7 +80,7 @@ function rooted(read: boolean): ssa.SFunc {
   return ssa.SFunc { name: "rooted", nparams: 1, nvals: 5, blocks: [b0, b1, b2, b3, b4, b5], entry: 0, takes_env: false };
 }
 
-function check(ok: boolean, what: string, failures: i32): i32 {
+function check(ok: bool, what: string, failures: i32): i32 {
   if (ok) {
     return failures;
   }

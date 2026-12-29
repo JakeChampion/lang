@@ -34,7 +34,7 @@ function imported_enums(imports: LoadedModule[], pfxs: string[]): ImportedEnum[]
   return out;
 }
 
-pub function is_runtime_helper_name(name: string): boolean {
+pub function is_runtime_helper_name(name: string): bool {
   if (name.starts_with("__primitive_")) {
     return true;
   }
@@ -89,7 +89,7 @@ function lookup_value(key: string, ctx: RewriteCtx): string {
 
 // The module of `key` re-exports two enums that declare the variant, or it
 // re-exports one and declares one.
-function reaches_two_variants(key: string, ctx: RewriteCtx): boolean {
+function reaches_two_variants(key: string, ctx: RewriteCtx): bool {
   let first = "";
   for i in 0..ctx.reexport_keys.len() {
     if (ctx.reexport_keys[i] == key && ctx.reexport_targets[i] != first) {
@@ -122,7 +122,7 @@ function rewrite_literal_name(tn: string, ctx: RewriteCtx): string {
   return rewrite_type_name(tn, ctx);
 }
 
-struct IvarMatch { mangled: string, ambiguous: boolean }
+struct IvarMatch { mangled: string, ambiguous: bool }
 
 // The variants of the imported enums: each name, and its name in the bundle.
 pub struct ImportedVariants { names: util.NameIndex, mangled: string[] }
@@ -160,7 +160,7 @@ function match_ivar(name: string, ctx: RewriteCtx): IvarMatch {
   return IvarMatch { mangled: first, ambiguous: first.len() > 0 && parser.builtin_enum_of(name).len() > 0 };
 }
 
-function ivar_visible(mangled: string, name: string, ctx: RewriteCtx): boolean {
+function ivar_visible(mangled: string, name: string, ctx: RewriteCtx): bool {
   return util.has_str(ctx.variant_scope, slice_unchecked(mangled, 0, mangled.len() - name.len() - 2).to_owned());
 }
 
@@ -201,7 +201,7 @@ function importers_of(target: i32, imports: LoadedModule[], g: ImportGraph, pfxs
   return out;
 }
 
-function is_stdlib_ident(ident: string): boolean {
+function is_stdlib_ident(ident: string): bool {
   return ident.starts_with("std/") || ident.starts_with("core/") || util.index_of_sub(ident, "/std/") >= 0 || util.index_of_sub(ident, "/core/") >= 0;
 }
 
@@ -248,7 +248,7 @@ function cycle_from(k: i32, w: CycleWalk, state: i32[]): (i32, i32, i32[]) {
   return (-1, -1, st.with(k, 2));
 }
 
-pub function under_root(ident: string, root: string): boolean {
+pub function under_root(ident: string, root: string): bool {
   return root.len() > 0 && ident.len() > root.len() && ident.starts_with(root) && ident[root.len()] == b'/';
 }
 
@@ -265,7 +265,7 @@ function prefixes_at(ks: i32[], pfxs: string[]): string[] {
 }
 
 function import_closure(mod: parser.Module, g: ImportGraph, ids: string[], pfxs: string[]): i32[] {
-  let seen: boolean[] = [];
+  let seen: bool[] = [];
   while (seen.len() < pfxs.len()) {
     seen = seen.append(false);
   }
@@ -330,7 +330,7 @@ function with_enum_viewers(mod: parser.Module, viewers: string[]): parser.Module
 }
 
 // `ix` with each of `names`.
-function is_in(name: string, list: string[]): boolean {
+function is_in(name: string, list: string[]): bool {
   for i in 0..list.len() {
     if (list[i] == name) {
       return true;
@@ -543,7 +543,7 @@ pub function with_result_handler(entry: parser.Module, error_pfx: string, http_p
   return parser.Module { ...entry, funcs: funcs.append(wrapper) };
 }
 
-function result_err_is_dyn_error(error_pfx: string, result: string): boolean {
+function result_err_is_dyn_error(error_pfx: string, result: string): bool {
   if (error_pfx.len() == 0) {
     return false;
   }
@@ -563,11 +563,11 @@ function loaded_prefix(imports: LoadedModule[], pfxs: string[], path: string): s
   return "";
 }
 
-function path_is(p: string, want: string): boolean {
+function path_is(p: string, want: string): bool {
   return p == want || p.len() > want.len() + 1 && p.ends_with(want) && p[p.len() - want.len() - 1] == b'/';
 }
 
-function result_of_response(t: string): boolean {
+function result_of_response(t: string): bool {
   let s = typeref.strip_type_spaces(t);
   return s.len() > 20 && s.starts_with("Result[HttpResponse,");
 }
@@ -642,7 +642,7 @@ pub function assign_prefixes(imports: LoadedModule[]): string[] {
   return pfxs;
 }
 
-function prefix_before(a: LoadedModule, b: LoadedModule): boolean {
+function prefix_before(a: LoadedModule, b: LoadedModule): bool {
   let ak = a.ident;
   let bk = b.ident;
   if (ak.len() == 0) {
@@ -684,7 +684,7 @@ function mangle_bare_value(name: string, ctx: RewriteCtx): string {
   return resolve_bare(name, ctx, true);
 }
 
-function resolve_bare(name: string, ctx: RewriteCtx, as_value: boolean): string {
+function resolve_bare(name: string, ctx: RewriteCtx, as_value: bool): string {
   if (util.has_str(ctx.type_params, name)) {
     return name;
   }
@@ -854,7 +854,7 @@ function rewrite_variant_name(tn: string, ctx: RewriteCtx): string {
 
 // A pattern `m.NAME` with no payload is a literal of the constant NAME of the
 // imported module m. The parser cannot tell such a name from a variant.
-function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): boolean {
+function names_imported_const(pv: ast.PatVariant, ctx: RewriteCtx): bool {
   let dot = util.index_of_byte(pv.type_name, b'.', 0);
   if (dot <= 0 || !parser.is_name_pattern(pv)) {
     return false;
@@ -1845,7 +1845,7 @@ pub struct ReexportTable { keys: string[], targets: string[] }
 
 // A call `m.f(a, …)` is the method call `a.f(…)` when module m has a public
 // method f and no other member f. Then `xs |> m.f()` reaches a method.
-pub function is_method_path(mod: parser.Module, name: string): boolean {
+pub function is_method_path(mod: parser.Module, name: string): bool {
   let method = false;
   for fd in mod.funcs {
     if (fd.name == name) {
@@ -1962,7 +1962,7 @@ function mangled_tail(mangled: string): string {
   return slice_unchecked(mangled, at, mangled.len()).to_owned();
 }
 
-pub struct PerModule { ns: string, ident: string, mod: parser.Module, is_entry: boolean }
+pub struct PerModule { ns: string, ident: string, mod: parser.Module, is_entry: bool }
 
 pub function bundle_per_module(entry0: parser.Module, imports0: LoadedModule[], target: string): PerModule[] {
   let (entry, imports) = desugar_imported_trait_params(with_handler_main(entry0, target), imports0);

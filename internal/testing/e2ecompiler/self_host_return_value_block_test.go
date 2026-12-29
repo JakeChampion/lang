@@ -15,11 +15,11 @@ enum Tree {
   Leaf,
 }
 
-@noinline function is_red_expr(t: Tree): boolean {
+@noinline function is_red_expr(t: Tree): bool {
   return match (t) { Node(Red(), _, _, _) => true, _ => false };
 }
 
-@noinline function is_red_stmt(t: Tree): boolean {
+@noinline function is_red_stmt(t: Tree): bool {
   match (t) {
     Node(Red(), _, _, _) => {
       return true;

@@ -50,7 +50,7 @@ func TestSelfHostSSASavedRegisterLends(t *testing.T) {
 // The entry of a function writes each parameter. `w` is read after `base` is
 // masked, and its instruction comes after the mask in the block. The mask
 // took the register of `w`, and the select then read the mask in its place.
-const paramLiveProg = `@noinline function word(buf: i64, base: i64, rd: i64, rn: i64, rm: i64, w: boolean): i64 {
+const paramLiveProg = `@noinline function word(buf: i64, base: i64, rd: i64, rn: i64, rm: i64, w: bool): i64 {
     let b = base;
     if (w) {
         b = base & 0x7fffffffi64;

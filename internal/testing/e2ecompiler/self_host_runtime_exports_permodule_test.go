@@ -18,7 +18,7 @@ func TestSelfHostRuntimeExportsPerModule(t *testing.T) {
 	for name, source := range map[string]string{
 		"main.fern": "import \"./host\"; function main(): i32 { return host.run(); }",
 		"host.fern": `pub function run(): i32 {
-  let tty: boolean = isatty(99);
+  let tty: bool = isatty(99);
   if (tty) { return 1; }
   match (getcwd()) {
     Ok(d) => { if (d.len() == 0) { return 2; } },

@@ -27,11 +27,11 @@ const threeReferenceForwarding = `import "core/mem";
 struct ForwardDropCell { p: usize }
 impl mem.Drop for ForwardDropCell {function (self: Self) drop(): void {unsafe {__store_i64(self.p,__load_i64(self.p)+1i64);}}}
 struct ForwardBox { xs: string[], cell: ForwardDropCell }
-@noinline function forward(t: (ForwardBox,ForwardBox,ForwardBox),same: boolean): (ForwardBox,ForwardBox,ForwardBox) {
+@noinline function forward(t: (ForwardBox,ForwardBox,ForwardBox),same: bool): (ForwardBox,ForwardBox,ForwardBox) {
  if (same) {return t;}
  return (t.2,t.0,t.1);
 }
-@noinline function arrays(t: (i64[],i64[],i64[]),same: boolean): (i64[],i64[],i64[]) {
+@noinline function arrays(t: (i64[],i64[],i64[]),same: bool): (i64[],i64[],i64[]) {
  if (same) {return t;}
  return (t.2,t.0,t.1);
 }

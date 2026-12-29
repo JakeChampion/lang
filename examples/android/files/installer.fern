@@ -61,7 +61,7 @@ function own_intent(e: jni.Env, context: usize, action: string): jni.Local {
 
 // Registers the receiver one time for the process. Call it on the loop
 // thread.
-pub function start(ctx: usize): boolean {
+pub function start(ctx: usize): bool {
   let e = android.env(ctx);
   if (!jni.push_local_frame(e, 32)) {
     return false;
@@ -96,7 +96,7 @@ pub function start(ctx: usize): boolean {
 // Asks the receiver to install the APKs of the folder `PARTS`. The loop
 // gets a `Posted` event of the kind `bundle.DONE` with the result. It is false
 // when Android does not send the request.
-pub function install(ctx: usize): boolean {
+pub function install(ctx: usize): bool {
   let e = android.env(ctx);
   if (!start(ctx) || !jni.push_local_frame(e, 16)) {
     return false;
@@ -116,7 +116,7 @@ function int_of(e: jni.Env, obj: usize, name: string, sig: string, values: usize
 }
 
 // Copies the file `path` to the session as the part `name`.
-function wrote(e: jni.Env, session: usize, path: string, name: string, size: i64): boolean {
+function wrote(e: jni.Env, session: usize, path: string, name: string, size: i64): bool {
   let out = jni.call_object(e, session, "openWrite", "(Ljava/lang/String;JJ)Ljava/io/OutputStream;", [jni.new_string(e, name).ref, 0 as usize, size as usize]);
   if (jni.check(e).is_err() || out.is_null()) {
     return false;
@@ -137,7 +137,7 @@ function wrote(e: jni.Env, session: usize, path: string, name: string, size: i64
 
 // Asks Android to install the session `id`, with an intent that brings
 // the result to the receiver.
-function sent(e: jni.Env, context: usize, session: usize, id: i32): boolean {
+function sent(e: jni.Env, context: usize, session: usize, id: i32): bool {
   let pending_class = jni.find_class(e, "android/app/PendingIntent");
   let sig = "(Landroid/content/Context;ILandroid/content/Intent;I)Landroid/app/PendingIntent;";
   // 0x02000000 is FLAG_MUTABLE: Android adds the result to the intent.
@@ -156,13 +156,13 @@ function sent(e: jni.Env, context: usize, session: usize, id: i32): boolean {
 // Makes one session with each APK of the folder of the parts, and asks
 // Android to install it. Android sends the result with the action
 // `STATUS`.
-function committed(e: jni.Env, context: usize): boolean {
+function committed(e: jni.Env, context: usize): bool {
   let cache = jni.call_object(e, context, "getCacheDir", "()Ljava/io/File;", []);
   let dir = jni.string_of(e, jni.call_object(e, cache.ref, "getPath", "()Ljava/lang/String;", []).ref) + "/" + PARTS;
   let Ok(listed) = store.list(store.Local, dir) else {
     return false;
   };
-  let parts = listed.filter((p: smb.Entry): boolean => !p.dir && p.name.ends_with(".apk"));
+  let parts = listed.filter((p: smb.Entry): bool => !p.dir && p.name.ends_with(".apk"));
   let manager = jni.call_object(e, context, "getPackageManager", "()Landroid/content/pm/PackageManager;", []);
   let installer = jni.call_object(e, manager.ref, "getPackageInstaller", "()Landroid/content/pm/PackageInstaller;", []);
   // 1 is MODE_FULL_INSTALL.
@@ -194,7 +194,7 @@ function committed(e: jni.Env, context: usize): boolean {
 
 // Starts the screen of Android that asks the person, which the result
 // `intent` holds.
-function asked(e: jni.Env, context: usize, intent: usize): boolean {
+function asked(e: jni.Env, context: usize, intent: usize): bool {
   let ask = jni.call_object(e, intent, "getParcelableExtra", "(Ljava/lang/String;)Landroid/os/Parcelable;", [jni.new_string(e, "android.intent.extra.INTENT").ref]);
   if (jni.check(e).is_err() || ask.is_null()) {
     return false;

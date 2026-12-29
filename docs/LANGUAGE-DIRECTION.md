@@ -1256,7 +1256,7 @@ tests.
     is ignored. `+` is left alone — callers handling form-
     encoded data should pre-process.
   - **`json.encode(v)` shipped.** Auto-injected `JsonValue`
-    enum (variants `JNull`, `JBool(boolean)`,
+    enum (variants `JNull`, `JBool(bool)`,
     `JNumber(string)`, `JString(string)`,
     `JArray(JsonValue[])`, `JObject(Map[string,
     JsonValue])`) plus the encoder. Numbers carry their

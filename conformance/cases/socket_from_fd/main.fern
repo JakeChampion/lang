@@ -4,7 +4,7 @@
 function main(): i32 {
   let opened: Socket = tcp_listen(0);
   let n: i32 = opened.fd;
-  let same: boolean = false;
+  let same: bool = false;
   let closed: i32 = 0 - 1;
   unsafe {
     let s: Socket = __socket_from_fd(n);

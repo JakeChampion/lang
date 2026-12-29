@@ -49,7 +49,7 @@ pub function int_attr(name: string, id: i32, kind: i32, data: i32): Attr {
   return Attr { name: name, id: id, kind: kind, data: data, text: "" };
 }
 
-pub function bool_attr(name: string, id: i32, on: boolean): Attr {
+pub function bool_attr(name: string, id: i32, on: bool): Attr {
   return int_attr(name, id, BOOLEAN, if (on) { -1 } else { 0 });
 }
 
@@ -314,7 +314,7 @@ function proto_attr(a: Attr): u8[] {
   return util.append_bytes(out, message(6, item(a)));
 }
 
-function proto_element(e: Element, root: boolean): u8[] {
+function proto_element(e: Element, root: bool): u8[] {
   let out: u8[] = [];
   if (root) {
     out = message(1, util.append_bytes(protobuf.string_field(1, "android"), protobuf.string_field(2, ANDROID_URI)));

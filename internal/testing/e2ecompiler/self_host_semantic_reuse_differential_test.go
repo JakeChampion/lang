@@ -286,7 +286,7 @@ function main(): i32 {
     return t % 101;
 }`, 46, 1, 28, 32, false, false},
 
-	{"update-keeps-scalar-fields", `struct Acc { names: string[], n: i32, on: boolean, big: i64, w: f64 }
+	{"update-keeps-scalar-fields", `struct Acc { names: string[], n: i32, on: bool, big: i64, w: f64 }
 @noinline function ids(s: string): string { return s; }
 function add(own a: Acc, s: string): Acc {
     a = Acc { ...a, names: a.names.append(s), n: a.n + 1 };
@@ -304,7 +304,7 @@ function main(): i32 {
     return r;
 }`, 74, 1, 5, 11, false, false},
 
-	{"update-keeps-scalars-shared-base", `struct Acc { names: string[], n: i32, on: boolean, big: i64, w: f64 }
+	{"update-keeps-scalars-shared-base", `struct Acc { names: string[], n: i32, on: bool, big: i64, w: f64 }
 @noinline function ids(s: string): string { return s; }
 function add(own a: Acc, s: string): Acc {
     a = Acc { ...a, names: a.names.append(s), n: a.n + 1 };
@@ -349,7 +349,7 @@ function main(): i32 {
     return p.x * 10 + p.y + p.z as i32;
 }`, 69, 1, 1, 6, false, false},
 
-	{"degenerate-self-donor", `struct S0 { f0: i32, f1: i64, f2: boolean }
+	{"degenerate-self-donor", `struct S0 { f0: i32, f1: i64, f2: bool }
 @noinline function hold(v: S0): i32 { return 0; }
 @noinline function seed(): i32 { return 687i32; }
 function main(): i32 {

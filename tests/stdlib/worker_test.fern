@@ -270,7 +270,7 @@ function test_wait_any_returns_the_first_to_finish(): test.TestOutcome {
 // A pool gives each input a ticket, and the output of each input comes back
 // with its ticket. The inputs are larger than the buffer of a pipe, and the
 // pool has fewer workers than inputs.
-function pool_output_ok(out: u8[], n: i32, mark: u8): boolean {
+function pool_output_ok(out: u8[], n: i32, mark: u8): bool {
   if (out.len() != n + 1 || out[n] != mark) {
     return false;
   }

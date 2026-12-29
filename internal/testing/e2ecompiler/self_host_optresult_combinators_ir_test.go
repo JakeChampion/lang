@@ -34,10 +34,10 @@ function main(): i32 {
     return n.or(Some(40)).unwrap_or(0) + a.and(Some(2)).unwrap_or(0);   // 40 + 2 = 42
 }`},
 	{"opt-is_some_and", `
-pub function (o: Option[T]) is_some_and(pred: (T) => boolean): boolean {
+pub function (o: Option[T]) is_some_and(pred: (T) => bool): bool {
     match (o) { Some(x) => { return pred(x); }, None => { return false; } }
 }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 function main(): i32 {
     let a: Option[i32] = Some(7);
     let n: Option[i32] = None;
@@ -64,13 +64,13 @@ function main(): i32 {
     return ok.map_or(0, inc) + er.or(f).r_unwrap_or(0);   // 21 + 5 = 26
 }`},
 	{"res-is_ok_and-is_err_and", `
-pub function (r: Result[T, E]) is_ok_and(pred: (T) => boolean): boolean {
+pub function (r: Result[T, E]) is_ok_and(pred: (T) => bool): bool {
     match (r) { Ok(x) => { return pred(x); }, Err(e) => { return false; } }
 }
-pub function (r: Result[T, E]) is_err_and(pred: (E) => boolean): boolean {
+pub function (r: Result[T, E]) is_err_and(pred: (E) => bool): bool {
     match (r) { Ok(x) => { return false; }, Err(e) => { return pred(e); } }
 }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 function main(): i32 {
     let ok: Result[i32, i32] = Ok(8);
     let er: Result[i32, i32] = Err(9);
@@ -80,10 +80,10 @@ function main(): i32 {
     return r;                                  // 15
 }`},
 	{"opt-is_none_or", `
-pub function (o: Option[T]) is_none_or(pred: (T) => boolean): boolean {
+pub function (o: Option[T]) is_none_or(pred: (T) => bool): bool {
     match (o) { Some(x) => { return pred(x); }, None => { return true; } }
 }
-function pos(x: i32): boolean { return x > 0; }
+function pos(x: i32): bool { return x > 0; }
 function main(): i32 {
     let a: Option[i32] = Some(7);
     let n: Option[i32] = None;

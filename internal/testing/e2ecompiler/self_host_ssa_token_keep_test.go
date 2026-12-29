@@ -10,7 +10,7 @@ import (
 
 const ssaTokenKeepProg = `enum Tree { Node(Tree, i32, Tree), Leaf }
 
-@noinline function is_leaf(t: Tree): boolean {
+@noinline function is_leaf(t: Tree): bool {
   return match (t) { Leaf => true, _ => false };
 }
 
@@ -49,7 +49,7 @@ const ssaTokenKeepProg = `enum Tree { Node(Tree, i32, Tree), Leaf }
 
 enum Wood { Fork(Wood, i32, Wood), Stub(i32, i32, i32), Tip(i32, i32, i32) }
 
-@noinline function is_tip(t: Wood): boolean {
+@noinline function is_tip(t: Wood): bool {
   return match (t) { Fork(l, x, r) => false, _ => true };
 }
 

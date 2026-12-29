@@ -43,7 +43,7 @@ function stroke(f: draw.Frame, x0: i32, y0: i32, x1: i32, y1: i32, t: i32, color
 
 // A triangle in the box at x, y of w by h, with its point to the right, or
 // to the left when `left` is set.
-function triangle(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, left: boolean, color: i32): void {
+function triangle(f: draw.Frame, x: i32, y: i32, w: i32, h: i32, left: bool, color: i32): void {
   let half = (h / 2).max(1);
   for row in 0..h {
     let len = w * (half - (row - half).abs()) / half;
@@ -80,7 +80,7 @@ pub function pause(color: i32): (draw.Frame, i32, i32, i32, i32) => void {
 
 // The button of the track before: a bar and a triangle to the left. The
 // button of the next track is the same to the right.
-pub function skip(color: i32, back: boolean): (draw.Frame, i32, i32, i32, i32) => void {
+pub function skip(color: i32, back: bool): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let (s, l, t) = square(x, y, w, h, 40);
     let bar = (s / 6).max(2);
@@ -113,7 +113,7 @@ pub function shuffle(color: i32): (draw.Frame, i32, i32, i32, i32) => void {
 }
 
 // A loop of two arrows. The repeat of one track has a 1 in the middle.
-pub function repeat(color: i32, one: boolean): (draw.Frame, i32, i32, i32, i32) => void {
+pub function repeat(color: i32, one: bool): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let (s, l, t) = square(x, y, w, h, 50);
     let lw = line_width(s);
@@ -152,7 +152,7 @@ function heart_shape(f: draw.Frame, l: i32, t: i32, s: i32, color: i32): void {
 }
 
 // A filled heart for a favorite, or the edge of a heart on `bg`.
-pub function heart(color: i32, filled: boolean, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
+pub function heart(color: i32, filled: bool, bg: i32): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let (s, l, t) = square(x, y, w, h, 50);
     heart_shape(f, l, t, s, color);
@@ -164,7 +164,7 @@ pub function heart(color: i32, filled: boolean, bg: i32): (draw.Frame, i32, i32,
 }
 
 // Three dots in a row, or in a column when `down` is set.
-pub function dots(color: i32, down: boolean): (draw.Frame, i32, i32, i32, i32) => void {
+pub function dots(color: i32, down: bool): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let (s, l, t) = square(x, y, w, h, 46);
     let r = (s / 10).max(2);
@@ -249,7 +249,7 @@ pub function search(color: i32): (draw.Frame, i32, i32, i32, i32) => void {
 }
 
 // An arrow head down, or to the left when `left` is set.
-pub function chevron(color: i32, left: boolean): (draw.Frame, i32, i32, i32, i32) => void {
+pub function chevron(color: i32, left: bool): (draw.Frame, i32, i32, i32, i32) => void {
   return (f: draw.Frame, x: i32, y: i32, w: i32, h: i32): void => {
     let (s, l, t) = square(x, y, w, h, 36);
     let lw = line_width(s) * 3 / 2;

@@ -20,7 +20,7 @@ function build(n: i32): ndarray.NdArray[f64] {
   return ndarray.from_flat(xs, [n]);
 }
 
-function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): boolean {
+function correct(a: ndarray.NdArray[f64], n: i32, factor: f64): bool {
   if (a.len() != n || a.shape()[0] != n || !a.is_packed()) {
     return false;
   }

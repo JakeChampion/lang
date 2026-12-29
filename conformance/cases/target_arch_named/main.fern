@@ -9,7 +9,7 @@ import "core/int";
 
 function main(): i32 {
     let arch: string = target_arch();
-    let named: boolean = arch == "arm64" || arch == "x86-64" || arch == "wasm32";
+    let named: bool = arch == "arm64" || arch == "x86-64" || arch == "wasm32";
     if (named) {
         print("named");
     } else {

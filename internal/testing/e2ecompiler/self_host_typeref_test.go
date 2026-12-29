@@ -37,7 +37,7 @@ func TestSelfHostTypeRef(t *testing.T) {
 		"ok   (ast.Expr, T) => T\n" +
 		"ok   (() => T) => U\n" +
 		"ok   (i32) => (string, i32)\n" +
-		"ok   Vec[(T) => boolean]\n" +
+		"ok   Vec[(T) => bool]\n" +
 		"ok   ((T) => U)[]\n" +
 		"ok   (T) => U[][]\n" +
 		"ok   (T) => () => U[]\n" +
@@ -63,7 +63,7 @@ func TestSelfHostTypeRef(t *testing.T) {
 		"struct fnarrret fn=1 depth=0 retdepth=2\n" +
 		"struct arrfn fn=0 depth=1 elemfn=1\n" +
 		"struct groupedfn fn=1 params=T ret=U\n" +
-		"tag fn=(T) => boolean\n" +
+		"tag fn=(T) => bool\n" +
 		"tag fn0=() => U\n" +
 		"tag fn2=(T, Map[string, U]) => (string, i32)\n" +
 		"tag fnarr=((T) => U)[]\n" +

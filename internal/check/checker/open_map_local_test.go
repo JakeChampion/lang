@@ -28,7 +28,7 @@ func TestOpenMapLocalTakesTheTypeOfItsUse(t *testing.T) {
 		{"match arm beside a typed map", "import \"core/map\";\nfunction main(): i32 { let b = true; let m = match (b) { true => Map { }, _ => Map { 1: 2 } }; return m.len(); }\n"},
 		{"array element beside a typed map", "import \"core/map\";\nfunction main(): i32 { let ms = [Map { }, Map { 1: 2 }]; return ms[0].len(); }\n"},
 		{"empty first if arm", "import \"core/map\";\nfunction main(): i32 { let m = if (false) { Map { } } else { Map { 1: 2 } }; return m.len(); }\n"},
-		{"empty if arm in a return", "import \"core/map\";\nfunction f(b: boolean): Map[string, i32] { return if (b) { Map { } } else { Map { \"a\": 1 } }; }\nfunction main(): i32 { return f(true).len(); }\n"},
+		{"empty if arm in a return", "import \"core/map\";\nfunction f(b: bool): Map[string, i32] { return if (b) { Map { } } else { Map { \"a\": 1 } }; }\nfunction main(): i32 { return f(true).len(); }\n"},
 	}
 	for _, c := range good {
 		if err := checkSource(t, c.src); err != nil {
@@ -37,7 +37,7 @@ func TestOpenMapLocalTakesTheTypeOfItsUse(t *testing.T) {
 	}
 	bad := []struct{ name, src, binding string }{
 		{"unused map survives another local recheck", "import \"core/map\";\nfunction main(): i32 { let unused = map_new(8); let m = Map { }; let n = m.len(); m = m.insert(1, 2); return n; }\n", "unused"},
-		{"shadowed map survives another function recheck", "import \"core/map\";\nfunction nope(): boolean { return false; }\nfunction fresh(): Map[i32, string] { let m = map_new(8); if (nope()) { let m = map_new(8); } return m; }\nfunction main(): i32 { let g = Map { }; let n = g.len(); g = g.insert(1, 2); return n + fresh().len(); }\n", "m"},
+		{"shadowed map survives another function recheck", "import \"core/map\";\nfunction nope(): bool { return false; }\nfunction fresh(): Map[i32, string] { let m = map_new(8); if (nope()) { let m = map_new(8); } return m; }\nfunction main(): i32 { let g = Map { }; let n = g.len(); g = g.insert(1, 2); return n + fresh().len(); }\n", "m"},
 		{"no use gives the types", "import \"core/map\";\nfunction main(): i32 { let m = Map { }; return m.len(); }\n", "m"},
 		{"no use", "import \"core/map\";\nfunction main(): i32 { let m = map_new(8); return 0; }\n", "m"},
 		{"no use through a generic call", ident + "function main(): i32 { let m = id(Map { }); return 0; }\n", "m"},

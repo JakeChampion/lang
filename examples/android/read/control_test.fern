@@ -81,7 +81,7 @@ struct Run {
   window: Cell[Size],
   saved: Cell[string],
   sent: Cell[u8[]],
-  dark: Cell[boolean],
+  dark: Cell[bool],
   tree: Cell[android.AccessItem[]],
 }
 
@@ -103,7 +103,7 @@ function made(bytes: u8[], saved: string): Run {
 // Such an app on a system with the dark theme, for `night`. It waits
 // `patience` milliseconds for the picture of a page of a PDF file, and a
 // time below 0 has no limit.
-function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run {
+function made_in(bytes: u8[], saved: string, night: bool, patience: i32): Run {
   let dark = cell_new(night);
   let tree: Cell[android.AccessItem[]] = cell_new([]);
   let log: Cell[string[]] = cell_new([]);
@@ -122,7 +122,7 @@ function made_in(bytes: u8[], saved: string, night: boolean, patience: i32): Run
     access: (items: android.AccessItem[]): void => tree.set(items),
     say: (words: string): void => note(log, "say " + words),
     hush: (): void => note(log, "hush"),
-    night: (): boolean => dark.get(),
+    night: (): bool => dark.get(),
     load: (): string => kept.get(),
     save: (s: string): void => kept.set(s),
     finish: (): void => note(log, "finish"),
@@ -375,7 +375,7 @@ function test_given(): test.TestOutcome {
   r.sent.set(book);
   r = on(r, android.Resume);
   let opened = where(r.app);
-  let kept = r.log.get().filter((call: string): boolean => call.starts_with("keep"));
+  let kept = r.log.get().filter((call: string): bool => call.starts_with("keep"));
   r = tap(r, 650, 600);
   let right = where(r.app);
   r = key(r, 22);
@@ -524,7 +524,7 @@ function click(own r: Run, text: string): Run {
 }
 
 // True when each item of the tree is in the window and has a size.
-function in_window(r: Run): boolean {
+function in_window(r: Run): bool {
   for it in r.tree.get() {
     if (it.x < 0 || it.y < 0 || it.w <= 0 || it.h <= 0 || it.x + it.w > W || it.y + it.h > H) {
       return false;
@@ -575,7 +575,7 @@ function test_access(): test.TestOutcome {
 
 // The count of the texts that the app gave to the voice.
 function says(r: Run): i32 {
-  return r.log.get().filter((c: string): boolean => c.starts_with("say ")).len();
+  return r.log.get().filter((c: string): bool => c.starts_with("say ")).len();
 }
 
 // The last text that the app gave to the voice, or "".
@@ -743,7 +743,7 @@ function test_pdf(): test.TestOutcome {
   draw.release(archive.frame);
   return done(r, [
     test.assert_eq(where(r.app) + " " + corner(r.app), "0:0/4 632x948 0,0"),
-    test.assert_eq(edges.map((ok: boolean): string => if (ok) { "y" } else { "n" }).join(""), "yyyyyyyy"),
+    test.assert_eq(edges.map((ok: bool): string => if (ok) { "y" } else { "n" }).join(""), "yyyyyyyy"),
     test.assert_eq(f.pixel(360, 700) == white, true),
     // The file has no font program for its red text. The text has the
     // glyphs of a font of the app, 38 pixels high above the row 776.

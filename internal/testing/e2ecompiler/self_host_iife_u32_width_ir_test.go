@@ -27,40 +27,40 @@ function main(): i32 { return ((gen_f0(5u32) >> 16u32) as i32) & 63i32; }`, 5},
 }`, 5},
 
 	{"issue-6400-repro", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: u32 = (match ((2147484129u32) -? (if (true) { 2147484571u32 } else { 250u32 })) { Some(c) => c, None => (if (b) { 5u32 } else { 687u32 }) });
     return (w as i32) & 63i32;
 }`, 5},
 	{"u32-payload-none-arm-taken", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: u32 = (match ((100u32) -? (200u32)) { Some(c) => c, None => (if (b) { 5u32 } else { 687u32 }) });
     return (w as i32) & 63i32;
 }`, 5},
 	{"u32-payload-some-arm-taken", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: u32 = (match ((4000000000u32) -? (3999999995u32)) { Some(c) => c, None => (if (b) { 9u32 } else { 7u32 }) });
     return (w as i32) & 63i32;
 }`, 5},
 	{"u32-payload-above-i32max", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: u32 = (match ((4294967290u32) -? (2u32)) { Some(c) => c, None => (if (b) { 9u32 } else { 7u32 }) });
     return (w as i32) & 63i32;
 }`, 56},
 	{"u32-result-compares-unsigned", `function f(): Option[u32] { return Some(4294967290u32); }
 function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: u32 = (match (f()) { Some(c) => c, None => (if (b) { 9u32 } else { 7u32 }) });
     if (w > 2147483648u32) { return 1i32; }
     return 2i32;
 }`, 1},
 	{"optu32-local-scrutinee", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let o: Option[u32] = None;
     let w: u32 = (match (o) { Some(c) => c, None => (if (b) { 9u32 } else { 7u32 }) });
     return (w as i32) & 63i32;
 }`, 9},
 	{"i32-spelling-control", `function main(): i32 {
-    let b: boolean = true;
+    let b: bool = true;
     let w: i32 = (match ((100i32) -? (200i32)) { Some(c) => c, None => (if (b) { 5i32 } else { 687i32 }) });
     return w & 63i32;
 }`, 28},

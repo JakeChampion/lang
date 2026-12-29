@@ -11,11 +11,11 @@ import "./typeinfo";
 
 const LIMIT: i32 = 65536;
 
-pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): boolean {
+pub function same_expr_call(a: ast.ExprCall, b: ast.ExprCall): bool {
   return expr_call_left(a, b, LIMIT) >= 0;
 }
 
-pub function same_type(a: typeinfo.Type, b: typeinfo.Type): boolean {
+pub function same_type(a: typeinfo.Type, b: typeinfo.Type): bool {
   return type_left(a, b, LIMIT) >= 0;
 }
 

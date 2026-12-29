@@ -5,11 +5,11 @@ import "std/option";
 // Each operation of std/array is a method. The module-qualified call and the
 // pipe reach the same method.
 
-function lt4(x: i32): boolean {
+function lt4(x: i32): bool {
   return x < 4;
 }
 
-function even(x: i32): boolean {
+function even(x: i32): bool {
   return x % 2 == 0;
 }
 
@@ -20,7 +20,7 @@ function half(x: i32): Option[i32] {
   return None;
 }
 
-function same(a: i32[], b: i32[]): boolean {
+function same(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }

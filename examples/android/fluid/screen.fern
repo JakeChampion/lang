@@ -95,7 +95,7 @@ pub function paint_sheet(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.
 // Draws the controls of the model `m` on the canvas, over the fluid, at
 // `ms`, and gives the pictures that it made. `unfit` tells that the GPU
 // cannot run the simulation: the canvas then shows the text that says so.
-pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metrics, m: fluid.Model, ms: i64, unfit: boolean): Art {
+pub function paint(before: Art, c: gl.Canvas, fs: text.Fonts, mt: overlay.Metrics, m: fluid.Model, ms: i64, unfit: bool): Art {
   let l = m.layout;
   let art = before;
   let size = mt.width.to_string() + "x" + mt.height.to_string() + "@" + mt.font.to_string();

@@ -40,7 +40,7 @@ const DIR_SUPPORTS_CREATE: i64 = 8;
 
 // What an app can do with the document at `path`. The top of a share is
 // not deleted.
-pub function document_flags(path: string, dir: boolean): i64 {
+pub function document_flags(path: string, dir: bool): i64 {
   if (dir) {
     return if (path.len() == 0) { DIR_SUPPORTS_CREATE } else { DIR_SUPPORTS_CREATE | SUPPORTS_DELETE };
   }
@@ -56,7 +56,7 @@ pub function created_path(parent: string, taken: string[], name: string): string
 // How a mode of openDocument writes: None for a read, Some(true) when the
 // file keeps what it holds, and Some(false) when it starts empty. An
 // unknown mode is an error.
-pub function write_mode(mode: string): Result[Option[boolean], string] {
+pub function write_mode(mode: string): Result[Option[bool], string] {
   return match (mode) {
     "r" => Ok(None),
     "w" | "wt" | "rwt" => Ok(Some(false)),
@@ -246,7 +246,7 @@ pub function document(e: jni.Env, provider: usize, id: usize, projection: usize)
   let Ok(beside) = store.list(store.Remote(saved.link), store.parent(path)) else {
     return missing(e, "The server did not give the folder of this document.");
   };
-  let Some(entry) = beside.find((x: smb.Entry): boolean => x.name == store.base(path)) else {
+  let Some(entry) = beside.find((x: smb.Entry): bool => x.name == store.base(path)) else {
     return missing(e, "The server has no such document.");
   };
   return cursor(e, names, [names.map((column: string): Value => document_value(column, at, path, entry))]);
@@ -301,7 +301,7 @@ pub function opened(e: jni.Env, provider: usize, id: usize, mode: usize): jni.Lo
 
 // Copies the file `path` of the server `server` to `copy`. With `new_ok`,
 // a file that the server does not have gives an empty copy.
-function fetched(link: store.Link, path: string, copy: string, new_ok: boolean): Result[void, string] {
+function fetched(link: store.Link, path: string, copy: string, new_ok: bool): Result[void, string] {
   let step = store.Step { from: path, to: copy, size: 0i64, dir: false };
   let offset = 0i64;
   while (true) {
@@ -458,7 +458,7 @@ pub function delete(e: jni.Env, provider: usize, id: usize): void {
     let none = missing(e, "The server did not give the folder of this document.");
     return;
   };
-  let Some(entry) = beside.find((x: smb.Entry): boolean => x.name == store.base(path)) else {
+  let Some(entry) = beside.find((x: smb.Entry): bool => x.name == store.base(path)) else {
     let none = missing(e, "The server has no such document.");
     return;
   };

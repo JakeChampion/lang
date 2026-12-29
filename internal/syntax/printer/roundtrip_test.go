@@ -36,7 +36,7 @@ func TestRoundtripArithmetic(t *testing.T) {
 }
 
 func TestRoundtripBooleans(t *testing.T) {
-	roundTrip(t, `function f(): boolean { return true && (false || true); }`)
+	roundTrip(t, `function f(): bool { return true && (false || true); }`)
 }
 
 func TestRoundtripIfElse(t *testing.T) {
@@ -272,7 +272,7 @@ func zeroExpr(e ast.Expr) {
 }
 
 func TestRoundtripIfExpr(t *testing.T) {
-	roundTrip(t, `function f(b: boolean): i32 { return if (b) { 1 } else { 2 }; }`)
+	roundTrip(t, `function f(b: bool): i32 { return if (b) { 1 } else { 2 }; }`)
 }
 
 func TestRoundtripCompoundAssign(t *testing.T) {

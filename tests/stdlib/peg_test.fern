@@ -276,7 +276,7 @@ function main(): i32 {
   return r.finish();
 }
 
-function ok(r: Result[peg.PegMatch, peg.PegError]): boolean {
+function ok(r: Result[peg.PegMatch, peg.PegError]): bool {
   if let Ok(_) = r {
     return true;
   }

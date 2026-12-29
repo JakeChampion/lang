@@ -42,7 +42,7 @@ function hash(xs: [f32]): u32 {
   return h;
 }
 
-function flag(b: boolean): string {
+function flag(b: bool): string {
   if (b) {
     return "1";
   }
@@ -268,7 +268,7 @@ function test_tf_tie_takes_flag_one(): test.TestOutcome {
   return test.assert_eq(t.select.to_string() + " |" + ints(t.res, 0), "0 | 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1");
 }
 
-function bit(own g: Gen): (Gen, boolean) {
+function bit(own g: Gen): (Gen, bool) {
   let (g1, v) = rnd(g);
   return (g1, v % 2 == 1);
 }

@@ -391,7 +391,7 @@ pub function finished_verify_data(h: Hash, base_key: [u8], transcript_hash: [u8]
   }
 }
 
-pub function verify_finished(h: Hash, base_key: [u8], transcript_hash: [u8], verify_data: u8[]): boolean {
+pub function verify_finished(h: Hash, base_key: [u8], transcript_hash: [u8], verify_data: u8[]): bool {
   return crypto.consteq(finished_verify_data(h, base_key, transcript_hash), verify_data);
 }
 

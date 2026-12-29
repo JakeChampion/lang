@@ -302,7 +302,7 @@ pub function delete_texture(id: i32): void {
 
 // A framebuffer that draws into `texture`, bound, and whether the GPU can
 // draw into the format of the texture.
-pub function framebuffer(texture: i32): (i32, boolean) {
+pub function framebuffer(texture: i32): (i32, bool) {
   let id = 0;
   unsafe {
     let out: usize = __alloc(8);

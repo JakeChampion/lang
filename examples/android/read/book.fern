@@ -61,7 +61,7 @@ function head_of(d: xml.Document): Option[i32] {
 }
 
 // True for a `link` element of a style sheet that is not an alternative.
-function links_sheet(d: xml.Document, n: i32): boolean {
+function links_sheet(d: xml.Document, n: i32): bool {
   let rel = " " + d.attribute(n, "rel").unwrap_or("").to_lower() + " ";
   return d.has_local(n, "link") && rel.contains(" stylesheet ") && !rel.contains(" alternate ");
 }
@@ -114,7 +114,7 @@ function loaded_face(b: epub.Book, file: string, face: css.FontFace): Option[tru
   return None;
 }
 
-function has_face(fonts: page.Fonts, family: string, weight: i32, italic: boolean): boolean {
+function has_face(fonts: page.Fonts, family: string, weight: i32, italic: bool): bool {
   let name = family.trim().to_lower();
   for k in 0..fonts.families.len() {
     if (fonts.families[k] == name && fonts.weights[k] == weight && fonts.italics[k] == italic) {
@@ -135,7 +135,7 @@ function weight_of(face: css.FontFace): i32 {
 function with_faces(b: epub.Book, own fonts: page.Fonts, sheets: css.Stylesheet[], files: string[], v: View): page.Fonts {
   let media = css.screen(v.width, v.height);
   for k in 0..sheets.len() {
-    for r in sheets[k].active(media, (name: string, value: string): boolean => false) {
+    for r in sheets[k].active(media, (name: string, value: string): bool => false) {
       if let Some(face) = sheets[k].font_face(r) {
         let weight = weight_of(face);
         if (!has_face(fonts, face.family, weight, face.italic)) {
@@ -376,7 +376,7 @@ pub struct Passage { text: string, x: f64, y: f64, width: f64, height: f64 }
 
 // `to` with the row `row` of `c`, whose text is `words`. A row of the
 // block of the last passage goes into that passage.
-function with_row(to: Passage[], c: Chapter, row: i32, words: string, joined: boolean): Passage[] {
+function with_row(to: Passage[], c: Chapter, row: i32, words: string, joined: bool): Passage[] {
   let at = c.pages.row(row);
   let (x, y, w, h) = (at.x as f64 / 64.0, at.y as f64 / 64.0, at.width as f64 / 64.0, at.height as f64 / 64.0);
   let n = to.len();

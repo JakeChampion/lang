@@ -38,13 +38,13 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<*>>=
 <<dependencies 1>>
 
-<<2 pub function (s: string) is_empty(): boolean>>
+<<2 pub function (s: string) is_empty(): bool>>
 
-<<3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): boolean>>
+<<3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool>>
 
 <<4 function __str_find_short(s: string, sLen: i32, needle: string, nLen: i32, from: i32): i32>>
 
-<<5 pub function (s: string) contains(needle: string): boolean>>
+<<5 pub function (s: string) contains(needle: string): bool>>
 
 <<6 function __str_index(s: string, needle: string): i32>>
 
@@ -60,24 +60,24 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<12 pub function (s: string) camel_case(): string>>
 
-<<13 function __case_join(s: string, upper_first: boolean): string>>
+<<13 function __case_join(s: string, upper_first: bool): string>>
 
 <<14 pub function (s: string) slugify(): string>>
 
 <<15 pub function (s: string) common_prefix(other: string): string>>
 
-<<16 pub function (s: string) is_kebab_case(): boolean>>
+<<16 pub function (s: string) is_kebab_case(): bool>>
 
-<<17 function __is_medial_caps(s: string, upper_first: boolean): boolean>>
+<<17 function __is_medial_caps(s: string, upper_first: bool): bool>>
 
 <<18 pub function (s: string) shift_byte(delta: i32): u8[]>>
 
-<<19 function __char_in_set(cp: i32, set: string): boolean>>
+<<19 function __char_in_set(cp: i32, set: string): bool>>
 
 <<20 pub function (s: string) without_chars(set: string): string>>
 <<21 pub function (s: string) lines_non_empty(): string[]>>
 
-<<22 pub function (s: string) is_blank(): boolean>>
+<<22 pub function (s: string) is_blank(): bool>>
 
 <<23 pub function (s: string) trim_start(): string>>
 
@@ -93,7 +93,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 
 <<29 pub function (s: string) take(n: i32): string>>
 
-<<30 pub function (s: string) eq_ignore_ascii_case(other: string): boolean>>
+<<30 pub function (s: string) eq_ignore_ascii_case(other: string): bool>>
 
 <<31 function __fill_lead_len(b: i32): i32>>
 
@@ -109,7 +109,7 @@ The root chunk preserves the declaration order. The chunks below contain the com
 <<41 pub function (s: string) reverse_bytes(): u8[]>>
 
 <<42 pub function (s: string) between(start: string, end: string): Option[string]>>
-<<43 pub function (s: string) parse_bool(): Result[boolean, ParseBoolError]>>
+<<43 pub function (s: string) parse_bool(): Result[bool, ParseBoolError]>>
 
 
 
@@ -132,11 +132,11 @@ import "core/utf8_scalar";
 import "std/array";
 import "std/u8";
 ```
-### `2 pub function (s: string) is_empty(): boolean`
+### `2 pub function (s: string) is_empty(): bool`
 
 ```fern
-<<2 pub function (s: string) is_empty(): boolean>>=
-pub function (s: string) is_empty(): boolean {
+<<2 pub function (s: string) is_empty(): bool>>=
+pub function (s: string) is_empty(): bool {
   return s.len() == 0;
 }
 
@@ -161,7 +161,7 @@ pub function (s: string) repeat(n: i32): string {
 }
 
 // starts_with returns true when the string starts with `prefix`.
-pub function (s: string) starts_with(prefix: string): boolean {
+pub function (s: string) starts_with(prefix: string): bool {
   let pLen = prefix.len();
   if (pLen > s.len()) {
     return false;
@@ -169,7 +169,7 @@ pub function (s: string) starts_with(prefix: string): boolean {
   return __mismatch(s, 0, prefix, 0, pLen) == pLen;
 }
 
-pub function (s: string) ends_with(suffix: string): boolean {
+pub function (s: string) ends_with(suffix: string): bool {
   let sufLen = suffix.len();
   if (sufLen > s.len()) {
     return false;
@@ -177,11 +177,11 @@ pub function (s: string) ends_with(suffix: string): boolean {
   return __mismatch(s, s.len() - sufLen, suffix, 0, sufLen) == sufLen;
 }
 ```
-### `3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): boolean`
+### `3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool`
 
 ```fern
-<<3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): boolean>>=
-function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): boolean {
+<<3 function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool>>=
+function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): bool {
   let i = 0;
   while (i < nLen) {
     if (s[offset + i] != needle[i]) {
@@ -192,7 +192,7 @@ function __substr_eq(s: string, offset: i32, needle: string, nLen: i32): boolean
   return true;
 }
 
-function __str_maxsuf(x: string, m: i32, invert: boolean, origin: i32, step: i32): (i32, i32) {
+function __str_maxsuf(x: string, m: i32, invert: bool, origin: i32, step: i32): (i32, i32) {
   let ms = -1;
   let j = 0;
   let k = 1;
@@ -238,7 +238,7 @@ function __str_critical_factorization(needle: string, m: i32, origin: i32, step:
   return (rev.0 + 1, rev.1);
 }
 
-function __str_is_periodic(needle: string, origin: i32, crit: i32, period: i32, step: i32): boolean {
+function __str_is_periodic(needle: string, origin: i32, crit: i32, period: i32, step: i32): bool {
   let i = 0;
   while (i < crit) {
     if (needle[origin + step * (period + i)] != needle[origin + step * i]) {
@@ -358,11 +358,11 @@ function __str_find_from(s: string, sLen: i32, needle: string, nLen: i32, start:
   return __str_two_way(s, sLen, needle, nLen, from, 0, 0, 1);
 }
 ```
-### `5 pub function (s: string) contains(needle: string): boolean`
+### `5 pub function (s: string) contains(needle: string): bool`
 
 ```fern
-<<5 pub function (s: string) contains(needle: string): boolean>>=
-pub function (s: string) contains(needle: string): boolean {
+<<5 pub function (s: string) contains(needle: string): bool>>=
+pub function (s: string) contains(needle: string): bool {
   let nLen = needle.len();
   if (nLen == 0) {
     return true;
@@ -694,11 +694,11 @@ pub function (s: string) pascal_case(): string {
   return __case_join(s, true);
 }
 ```
-### `13 function __case_join(s: string, upper_first: boolean): string`
+### `13 function __case_join(s: string, upper_first: bool): string`
 
 ```fern
-<<13 function __case_join(s: string, upper_first: boolean): string>>=
-function __case_join(s: string, upper_first: boolean): string {
+<<13 function __case_join(s: string, upper_first: bool): string>>=
+function __case_join(s: string, upper_first: bool): string {
   let n = s.len();
   let total = 0;
   let i = 0;
@@ -770,7 +770,7 @@ pub function (s: string) slugify(): string {
   }
 }
 
-pub function (s: string) is_valid_identifier(): boolean {
+pub function (s: string) is_valid_identifier(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -830,7 +830,7 @@ pub function (s: string) common_suffix(other: string): string {
   return s.drop(n - cap);
 }
 
-pub function (s: string) starts_with_any(prefixes: string[]): boolean {
+pub function (s: string) starts_with_any(prefixes: string[]): bool {
   let n = prefixes.len();
   let i = 0;
   while (i < n) {
@@ -842,7 +842,7 @@ pub function (s: string) starts_with_any(prefixes: string[]): boolean {
   return false;
 }
 
-pub function (s: string) ends_with_any(suffixes: string[]): boolean {
+pub function (s: string) ends_with_any(suffixes: string[]): bool {
   let n = suffixes.len();
   let i = 0;
   while (i < n) {
@@ -900,7 +900,7 @@ pub function (s: string) longest_word(): Option[string] {
   return Some(best);
 }
 
-pub function (s: string) is_quoted(): boolean {
+pub function (s: string) is_quoted(): bool {
   let n = s.len();
   if (n < 2) {
     return false;
@@ -916,11 +916,11 @@ pub function (s: string) is_quoted(): boolean {
   return false;
 }
 ```
-### `16 pub function (s: string) is_kebab_case(): boolean`
+### `16 pub function (s: string) is_kebab_case(): bool`
 
 ```fern
-<<16 pub function (s: string) is_kebab_case(): boolean>>=
-pub function (s: string) is_kebab_case(): boolean {
+<<16 pub function (s: string) is_kebab_case(): bool>>=
+pub function (s: string) is_kebab_case(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -947,7 +947,7 @@ pub function (s: string) is_kebab_case(): boolean {
   return true;
 }
 
-pub function (s: string) is_snake_case(): boolean {
+pub function (s: string) is_snake_case(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -974,19 +974,19 @@ pub function (s: string) is_snake_case(): boolean {
   return true;
 }
 
-pub function (s: string) is_camel_case(): boolean {
+pub function (s: string) is_camel_case(): bool {
   return __is_medial_caps(s, false);
 }
 
-pub function (s: string) is_pascal_case(): boolean {
+pub function (s: string) is_pascal_case(): bool {
   return __is_medial_caps(s, true);
 }
 ```
-### `17 function __is_medial_caps(s: string, upper_first: boolean): boolean`
+### `17 function __is_medial_caps(s: string, upper_first: bool): bool`
 
 ```fern
-<<17 function __is_medial_caps(s: string, upper_first: boolean): boolean>>=
-function __is_medial_caps(s: string, upper_first: boolean): boolean {
+<<17 function __is_medial_caps(s: string, upper_first: bool): bool>>=
+function __is_medial_caps(s: string, upper_first: bool): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -1030,11 +1030,11 @@ pub function (s: string) shift_byte(delta: i32): u8[] {
   return buf;
 }
 ```
-### `19 function __char_in_set(cp: i32, set: string): boolean`
+### `19 function __char_in_set(cp: i32, set: string): bool`
 
 ```fern
-<<19 function __char_in_set(cp: i32, set: string): boolean>>=
-function __char_in_set(cp: i32, set: string): boolean {
+<<19 function __char_in_set(cp: i32, set: string): bool>>=
+function __char_in_set(cp: i32, set: string): bool {
   let j = 0;
   let setLen = set.len();
   while (j < setLen) {
@@ -1085,7 +1085,7 @@ pub function (s: string) without_chars(set: string): string {
   }
 }
 
-pub function (s: string) contains_only(set: string): boolean {
+pub function (s: string) contains_only(set: string): bool {
   let n = s.len();
   if (n == 0) {
     return true;
@@ -1200,7 +1200,7 @@ pub function (s: string) lines_non_empty(): string[] {
   return out;
 }
 
-pub function (s: string) is_ascii_only(): boolean {
+pub function (s: string) is_ascii_only(): bool {
   let n = s.len();
   let i = 0;
   while (i < n) {
@@ -1212,7 +1212,7 @@ pub function (s: string) is_ascii_only(): boolean {
   return true;
 }
 
-pub function (s: string) is_ascii_digits(): boolean {
+pub function (s: string) is_ascii_digits(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -1227,7 +1227,7 @@ pub function (s: string) is_ascii_digits(): boolean {
   return true;
 }
 
-pub function (s: string) is_ascii_letters(): boolean {
+pub function (s: string) is_ascii_letters(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -1242,7 +1242,7 @@ pub function (s: string) is_ascii_letters(): boolean {
   return true;
 }
 
-pub function (s: string) is_ascii_alphanumeric(): boolean {
+pub function (s: string) is_ascii_alphanumeric(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -1257,7 +1257,7 @@ pub function (s: string) is_ascii_alphanumeric(): boolean {
   return true;
 }
 
-pub function (s: string) is_int(): boolean {
+pub function (s: string) is_int(): bool {
   match (i32.from_text(s)) {
     Ok(_) => {
       return true;
@@ -1268,7 +1268,7 @@ pub function (s: string) is_int(): boolean {
   }
 }
 
-pub function (s: string) is_float(): boolean {
+pub function (s: string) is_float(): bool {
   let (_, code) = number_parse._float64(s);
   return code == number_parse.SUCCESS;
 }
@@ -1277,11 +1277,11 @@ pub function (s: string) surround(prefix: string, suffix: string): string {
   return prefix + s + suffix;
 }
 ```
-### `22 pub function (s: string) is_blank(): boolean`
+### `22 pub function (s: string) is_blank(): bool`
 
 ```fern
-<<22 pub function (s: string) is_blank(): boolean>>=
-pub function (s: string) is_blank(): boolean {
+<<22 pub function (s: string) is_blank(): bool>>=
+pub function (s: string) is_blank(): bool {
   let n = s.len();
   let i = 0;
   while (i < n) {
@@ -1293,7 +1293,7 @@ pub function (s: string) is_blank(): boolean {
   return true;
 }
 
-pub function (s: string) is_hex_string(): boolean {
+pub function (s: string) is_hex_string(): bool {
   let n = s.len();
   if (n == 0) {
     return false;
@@ -1515,7 +1515,7 @@ pub function (s: string) trim_end_chars(chars: string): string {
   return slice_unchecked(s, 0, end) + "";
 }
 
-pub function (s: string) starts_with_ci(prefix: string): boolean {
+pub function (s: string) starts_with_ci(prefix: string): bool {
   let sLen = s.len();
   let pLen = prefix.len();
   if (pLen > sLen) {
@@ -1531,7 +1531,7 @@ pub function (s: string) starts_with_ci(prefix: string): boolean {
   return true;
 }
 
-pub function (s: string) ends_with_ci(suffix: string): boolean {
+pub function (s: string) ends_with_ci(suffix: string): bool {
   let sLen = s.len();
   let uLen = suffix.len();
   if (uLen > sLen) {
@@ -1895,11 +1895,11 @@ pub function (s: string) fields(): string[] {
   return out;
 }
 ```
-### `30 pub function (s: string) eq_ignore_ascii_case(other: string): boolean`
+### `30 pub function (s: string) eq_ignore_ascii_case(other: string): bool`
 
 ```fern
-<<30 pub function (s: string) eq_ignore_ascii_case(other: string): boolean>>=
-pub function (s: string) eq_ignore_ascii_case(other: string): boolean {
+<<30 pub function (s: string) eq_ignore_ascii_case(other: string): bool>>=
+pub function (s: string) eq_ignore_ascii_case(other: string): bool {
   let n = s.len();
   if (n != other.len()) {
     return false;
@@ -2203,7 +2203,7 @@ pub function (s: string) trim_end_matches(sub: string): string {
   return slice_unchecked(s, 0, end) + "";
 }
 
-pub function (s: string) contains_ci(needle: string): boolean {
+pub function (s: string) contains_ci(needle: string): bool {
   return __str_index_ci(s, needle) >= 0;
 }
 
@@ -2559,11 +2559,11 @@ pub function (s: string) replace(old: string, new: string): string {
   return s.replace_n(old, new, 2147483647);
 }
 ```
-### `43 pub function (s: string) parse_bool(): Result[boolean, ParseBoolError]`
+### `43 pub function (s: string) parse_bool(): Result[bool, ParseBoolError]`
 
 ```fern
-<<43 pub function (s: string) parse_bool(): Result[boolean, ParseBoolError]>>=
-pub function (s: string) parse_bool(): Result[boolean, ParseBoolError] {
+<<43 pub function (s: string) parse_bool(): Result[bool, ParseBoolError]>>=
+pub function (s: string) parse_bool(): Result[bool, ParseBoolError] {
   if (s == "true" || s == "1") {
     return Ok(true);
   }
@@ -2581,7 +2581,7 @@ pub enum ParseBoolError {
   InvalidBool,
 }
 
-pub function (e: ParseBoolError) eq(other: ParseBoolError): boolean {
+pub function (e: ParseBoolError) eq(other: ParseBoolError): bool {
   match (e) {
     EmptyBool => {
       if let EmptyBool = other {
@@ -2631,7 +2631,7 @@ pub function repeat_char(ch: char, n: i32): string {
   return utf8_scalar.from_codepoint(ch).repeat(n);
 }
 
-pub(package) function __is_ascii_ws(b: i32): boolean {
+pub(package) function __is_ascii_ws(b: i32): bool {
   return b == 32 || b >= 9 && b <= 13;
 }
 

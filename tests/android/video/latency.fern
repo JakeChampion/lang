@@ -29,7 +29,7 @@ function release(encoder: video.Encoder, buffer: video.OutputBuffer): void {
   let _ = encoder.release(buffer);
 }
 
-struct Stream { packets: video.Packet[], ended: boolean }
+struct Stream { packets: video.Packet[], ended: bool }
 
 function take_packet(encoder: video.Encoder, own stream: Stream, buffer: video.OutputBuffer): Result[Stream, frame.VideoError] {
   defer release(encoder, buffer);
@@ -101,7 +101,7 @@ function encode(env: jni.Env, api: i32, format: frame.Format): Result[video.Pack
 }
 
 // True when the decoder gives a frame in 50 ms.
-function frame_ready(decoder: video.Decoder): Result[boolean, frame.VideoError] {
+function frame_ready(decoder: video.Decoder): Result[bool, frame.VideoError] {
   let started = clock.monotonic_nanos();
   while (clock.monotonic_nanos() - started < 50000000i64) {
     match (decoder.output(5000i64)?) {
@@ -130,11 +130,11 @@ function submit(decoder: video.Decoder, packet: video.Packet): Result[void, fram
   return Err(frame.Platform);
 }
 
-pub struct Measurement { name: string, feature: boolean, inputs: i32, held_all: boolean }
+pub struct Measurement { name: string, feature: bool, inputs: i32, held_all: bool }
 
 // The number of access units that the decoder takes before its first frame.
 // `held_all` is true when the decoder gives no frame for the whole stream.
-function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.Packet], low: boolean): Result[Measurement, frame.VideoError] {
+function measure(env: jni.Env, api: i32, format: frame.Format, packets: [video.Packet], low: bool): Result[Measurement, frame.VideoError] {
   let base = video.default_config(video.H264, format, [], []);
   let config = video.Config { ...base, low_latency: low, realtime: low };
   let selected = match (video.open_preferred(env, api, config, 0 as usize, frame.default_limits())) {

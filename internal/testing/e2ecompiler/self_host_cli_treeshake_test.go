@@ -160,11 +160,11 @@ struct Sku { code: i32 }
 enum Tag { A(i32), B }
 
 struct Hand { code: i32 }
-impl cmp.Eq for Hand { function (self: Self) eq(o: Self): boolean { return self.code == o.code; } }
+impl cmp.Eq for Hand { function (self: Self) eq(o: Self): bool { return self.code == o.code; } }
 impl cmp.Hash for Hand { function (self: Self) hash(): i32 { return self.code; } }
 
 enum Mode { On(i32), Off }
-impl cmp.Eq for Mode { function (self: Self) eq(o: Self): boolean { return true; } }
+impl cmp.Eq for Mode { function (self: Self) eq(o: Self): bool { return true; } }
 impl cmp.Hash for Mode { function (self: Self) hash(): i32 { return 0; } }
 
 function main(): i32 {
@@ -336,7 +336,7 @@ function main(): i32 {
 	for _, dead := range []string{
 		"__fn_i32__to_string",
 		"__fn_i64__to_string",
-		"__fn_boolean__to_string",
+		"__fn_bool__to_string",
 		"__fn_bigint__BigInt__to_string",
 	} {
 		if strings.Contains(asm, "\n"+dead+":") {
@@ -604,7 +604,7 @@ function words(): string[] {
 
 function main(): i32 {
     let xs: i32[] = [1, 2, 3];
-    let ys = xs.filter((x: i32): boolean => x > 1);
+    let ys = xs.filter((x: i32): bool => x > 1);
     if (words().join("-") != "a-b") { return 2; }
     return ys.len() - 2;
 }

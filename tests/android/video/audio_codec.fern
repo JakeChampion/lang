@@ -19,7 +19,7 @@ const CHANNELS: i32 = 2;
 
 const DEADLINE_NS: i64 = 10000000000i64;
 
-struct Pcm { samples: i32[], format: Option[codec.Format], ended: boolean }
+struct Pcm { samples: i32[], format: Option[codec.Format], ended: bool }
 
 function release(decoder: codec.Decoder, buffer: shared.OutputBuffer): void {
   let _ = decoder.release(buffer);

@@ -24,13 +24,13 @@ import "std/audio/pcm";
 
 pub const MAX_SEQUENCE_BYTES: i32 = 512;
 
-pub struct Header { profile: i32, maximum: frame.Format, bit_depth: i32, monochrome: boolean, subsampling_x: i32, subsampling_y: i32, chroma_sample_position: i32, color_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, full_range: boolean, still_picture: boolean, reduced_still_picture: boolean, operating_points: i32, frame_id_bits: i32, order_hint_bits: i32, use_128x128_superblock: boolean, enable_superres: boolean, enable_cdef: boolean, enable_restoration: boolean, film_grain: boolean }
+pub struct Header { profile: i32, maximum: frame.Format, bit_depth: i32, monochrome: bool, subsampling_x: i32, subsampling_y: i32, chroma_sample_position: i32, color_primaries: i32, transfer_characteristics: i32, matrix_coefficients: i32, full_range: bool, still_picture: bool, reduced_still_picture: bool, operating_points: i32, frame_id_bits: i32, order_hint_bits: i32, use_128x128_superblock: bool, enable_superres: bool, enable_cdef: bool, enable_restoration: bool, film_grain: bool }
 
-struct Prefix { at: i64, profile: i32, still: boolean, reduced: boolean, points: i32 }
+struct Prefix { at: i64, profile: i32, still: bool, reduced: bool, points: i32 }
 
-struct Tools { at: i64, frame_ids: i32, order: i32, large: boolean, superres: boolean, cdef: boolean, restoration: boolean }
+struct Tools { at: i64, frame_ids: i32, order: i32, large: bool, superres: bool, cdef: bool, restoration: bool }
 
-struct Color { at: i64, depth: i32, mono: boolean, primaries: i32, transfer: i32, matrix: i32, full: boolean, x: i32, y: i32, position: i32 }
+struct Color { at: i64, depth: i32, mono: bool, primaries: i32, transfer: i32, matrix: i32, full: bool, x: i32, y: i32, position: i32 }
 
 function read(input: [u8], at: i64, width: i32): Result[(i64, u32), frame.VideoError] {
   return match (bits.read(input, at, width)) { Ok(value) => Ok(value), Err(pcm.Truncated) => Err(frame.Truncated), _ => Err(frame.Header) };
@@ -86,7 +86,7 @@ function optional_skip(input: [u8], at: i64, count: i64): Result[i64, frame.Vide
   return if (present == 0u32) { Ok(next) } else { skip(input, next, count) };
 }
 
-function level_matches(level: u32, expected: Option[(i32, i32)]): boolean {
+function level_matches(level: u32, expected: Option[(i32, i32)]): bool {
   return match (expected) {
     Some((wanted, tier)) => level as i32 == wanted && (level > 7u32 || tier == 0),
     None => true,
@@ -101,7 +101,7 @@ function tier(input: [u8], at: i64, expected: Option[(i32, i32)]): Result[i64, f
   return if (value as i32 == wanted) { Ok(next) } else { Err(frame.Header) };
 }
 
-function point(input: [u8], at: i64, width: i32, display: boolean, expected: Option[(i32, i32)]): Result[i64, frame.VideoError] {
+function point(input: [u8], at: i64, width: i32, display: bool, expected: Option[(i32, i32)]): Result[i64, frame.VideoError] {
   at = skip(input, at, 12i64)?;
   let (next0, level) = read(input, at, 5)?;
   at = next0;
@@ -131,7 +131,7 @@ function reduced_point(input: [u8], at: i64, expected: Option[(i32, i32)]): Resu
   return Ok((next, 1));
 }
 
-function operating(input: [u8], at: i64, reduced: boolean, expected: Option[(i32, i32)]): Result[(i64, i32), frame.VideoError] {
+function operating(input: [u8], at: i64, reduced: bool, expected: Option[(i32, i32)]): Result[(i64, i32), frame.VideoError] {
   if (reduced) {
     return reduced_point(input, at, expected);
   }
@@ -167,7 +167,7 @@ function dimensions(input: [u8], at: i64): Result[(i64, frame.Format), frame.Vid
   return Ok((next3, frame.Format { width: width as i32 + 1, height: height as i32 + 1 }));
 }
 
-function frame_ids(input: [u8], at: i64, reduced: boolean): Result[(i64, i32), frame.VideoError] {
+function frame_ids(input: [u8], at: i64, reduced: bool): Result[(i64, i32), frame.VideoError] {
   if (reduced) {
     return Ok((at, 0));
   }
@@ -203,7 +203,7 @@ function screen_tools(input: [u8], at: i64): Result[i64, frame.VideoError] {
   return Ok(at);
 }
 
-function inter_tools(input: [u8], at: i64, reduced: boolean): Result[(i64, i32), frame.VideoError] {
+function inter_tools(input: [u8], at: i64, reduced: bool): Result[(i64, i32), frame.VideoError] {
   if (reduced) {
     return Ok((at, 0));
   }
@@ -221,7 +221,7 @@ function inter_tools(input: [u8], at: i64, reduced: boolean): Result[(i64, i32),
   return Ok((next1, width as i32 + 1));
 }
 
-function tools(input: [u8], at: i64, reduced: boolean): Result[Tools, frame.VideoError] {
+function tools(input: [u8], at: i64, reduced: bool): Result[Tools, frame.VideoError] {
   let (next0, ids) = frame_ids(input, at, reduced)?;
   let (next1, large) = read(input, next0, 1)?;
   let next2 = skip(input, next1, 2i64)?;

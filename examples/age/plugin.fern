@@ -15,7 +15,7 @@ import "std/workdir";
 const NAME_BYTES: string = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-._";
 
 // age's validPluginName.
-pub function valid_name(name: string): boolean {
+pub function valid_name(name: string): bool {
   if (name.len() == 0) {
     return false;
   }
@@ -148,7 +148,7 @@ function __hex(v: u64): string {
 
 // One side of a conversation with a plugin: where stanzas go, and the
 // stanzas that come back.
-pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: i32, name: string, debug: boolean }
+pub struct Conn { w: Writer, src: source.Src, fd: i32, pid: i32, name: string, debug: bool }
 
 pub function conn_of(r: Reader, w: Writer, name: string): Conn {
   return Conn { w: w, src: source.plain(source.open_raw(r, "|0")), fd: r.fd, pid: 0, name: name, debug: false };
@@ -231,7 +231,7 @@ function receive_waiting(own c: Conn): (Conn, Result[format.Stanza, string]) {
 
 // The failure to start a plugin. A plugin that is not on the PATH gets
 // age's hints.
-pub struct StartFailure { msg: string, missing: boolean }
+pub struct StartFailure { msg: string, missing: bool }
 
 const SIGINT: i32 = 2;
 
@@ -268,7 +268,7 @@ function temp_directory(): string {
 // The child side of a start: the pipes on fds 0 and 1, fd 2 on /dev/null
 // unless AGEDEBUG asks for it, and the temporary directory. An exec that
 // fails writes its errno to the status pipe.
-function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin: Pipe, status: Pipe, debug: boolean): void {
+function exec_plugin(path: string, argv: string[], to_plugin: Pipe, from_plugin: Pipe, status: Pipe, debug: bool): void {
   to_plugin.r.dup_onto(0);
   from_plugin.w.dup_onto(1);
   if (!debug) {
@@ -372,7 +372,7 @@ pub struct Wrapped { stanzas: format.Stanza[], labels: Option[string[]] }
 
 // The answer of the client to a stanza that is not part of the state
 // machine: true when the client handled it.
-function handled(c: Conn, st: format.Stanza): Result[boolean, string] {
+function handled(c: Conn, st: format.Stanza): Result[bool, string] {
   if (st.kind == "msg") {
     let line = f"age: {c.name} plugin: {text.ascii(st.body)}";
     stderr().write(if (line.ends_with("\n")) { line } else { line + "\n" });
@@ -394,7 +394,7 @@ function handled(c: Conn, st: format.Stanza): Result[boolean, string] {
   return Ok(false);
 }
 
-function written(f: Option[string]): Result[boolean, string] {
+function written(f: Option[string]): Result[bool, string] {
   return match (f) {
     Some(why) => Err(why),
     None => Ok(true),
@@ -402,7 +402,7 @@ function written(f: Option[string]): Result[boolean, string] {
 }
 
 // age's TerminalUI.Confirm.
-function confirm(c: Conn, st: format.Stanza): Result[boolean, string] {
+function confirm(c: Conn, st: format.Stanza): Result[bool, string] {
   if (st.args.len() != 1 && st.args.len() != 2) {
     return Err("malformed confirm stanza: unexpected number of arguments");
   }
@@ -430,7 +430,7 @@ function confirm(c: Conn, st: format.Stanza): Result[boolean, string] {
   };
 }
 
-function choose(name: string, prompt: string, yes: string, no: string): Result[boolean, string] {
+function choose(name: string, prompt: string, yes: string, no: string): Result[bool, string] {
   if (no.len() == 0) {
     tty.read_secret(prompt + f" (press enter for {q(yes)})")?;
     return Ok(true);
@@ -559,7 +559,7 @@ function unwrap_step(c: Conn, st: format.Stanza, m: Machine): Step {
 }
 
 // The stanzas of the plugin, up to done or a failure.
-function converse(own c: Conn, wrapping: boolean): (Conn, Machine, Option[string]) {
+function converse(own c: Conn, wrapping: bool): (Conn, Machine, Option[string]) {
   let m = Machine { stanzas: [], labels: None, key: None };
   loop {
     let (c2, got) = receive_waiting(c);
@@ -584,7 +584,7 @@ function converse(own c: Conn, wrapping: boolean): (Conn, Machine, Option[string
 
 // age's plugin Recipient.WrapWithLabels. identity is true for the recipient
 // of a plugin identity, which the plugin gets as add-identity.
-pub function wrap(name: string, encoding: string, identity: boolean, file_key: [u8]): Result[Wrapped, Failure] {
+pub function wrap(name: string, encoding: string, identity: bool, file_key: [u8]): Result[Wrapped, Failure] {
   let c = match (start(name, "recipient-v1")) {
     Ok(c) => c,
     Err(f) => {

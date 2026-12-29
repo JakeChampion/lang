@@ -3,7 +3,7 @@
 import "std/option";
 import "std/vision";
 
-function is_space(c: u8): boolean {
+function is_space(c: u8): bool {
   return c == 32 || c == 10 || c == 13 || c == 9;
 }
 

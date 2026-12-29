@@ -13,7 +13,7 @@ const groupCoveredReadProgram = `function order(a: i32, b: i32): i32 {
   if (a > b) { return 1; }
   return 0;
 }
-function insertion(own a: i32[], lo: i32, hi: i32, desc: boolean): i32[] {
+function insertion(own a: i32[], lo: i32, hi: i32, desc: bool): i32[] {
   let i = lo + 1;
   while (i < hi) {
     let v = a[i];
@@ -37,7 +37,7 @@ function insertion(own a: i32[], lo: i32, hi: i32, desc: boolean): i32[] {
   }
   return a;
 }
-@noinline function sorted(n: i32, desc: boolean): i32[] {
+@noinline function sorted(n: i32, desc: bool): i32[] {
   let xs: i32[] = [];
   let seed = 7;
   for _ in 0..n {

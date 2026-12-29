@@ -50,7 +50,7 @@ enum Op {
 // `label[k]`, or -1. `at` has the operation of each label, or -1 for a name
 // with no code. `data` is true in a section with no
 // code. `error` has a line that the report cannot read.
-struct Code { arm: boolean, kind: Op[], n: i32[], label: i32[], names: util.NameIndex, at: i32[], numbered: i32[], data: boolean, error: string }
+struct Code { arm: bool, kind: Op[], n: i32[], label: i32[], names: util.NameIndex, at: i32[], numbered: i32[], data: bool, error: string }
 
 function (own c: Code) with(kind: Op, n: i32, label: i32): own Code {
   return Code { ...c, kind: c.kind.append(kind), n: c.n.append(n), label: c.label.append(label) };
@@ -266,7 +266,7 @@ function x86(own c: Code, name: string, rest: string, line: string): own Code {
 }
 
 // The branches of arm64 that a condition can stop.
-function arm_condition(name: string): boolean {
+function arm_condition(name: string): bool {
   return name.starts_with("b.") || util.has_str(["beq", "bne", "bge", "bgt", "ble", "blt", "bhs", "blo", "bhi", "bls", "bcs", "bcc", "bmi", "bpl", "bvs", "bvc", "cbz", "cbnz", "tbz", "tbnz"], name);
 }
 
@@ -342,7 +342,7 @@ function label_end(line: string): i32 {
 
 // The code of the assembly `text`. A word of data that names a label takes
 // its address, as a table of functions does.
-function read(text: string, arm: boolean): Code {
+function read(text: string, arm: bool): Code {
   let c = Code { arm: arm, kind: [], n: [], label: [], names: util.name_index([]), at: [], numbered: util.filled(10, 0), data: false, error: "" };
   let start = 0;
   while (start < text.len()) {
@@ -410,7 +410,7 @@ function (own g: Graph) edge(from: i32, to: i32, cost: i32): own Graph {
 
 // True for a label of the runtime or of a function. The other labels are
 // in a function.
-function is_symbol(name: string): boolean {
+function is_symbol(name: string): bool {
   return !name.starts_with(".") && !name.contains(".l");
 }
 
@@ -469,7 +469,7 @@ const HELPER: string = "__fn___sem_";
 
 // True for a routine whose address the runtime gives to the system. No code
 // of the program calls it.
-function for_system(name: string): boolean {
+function for_system(name: string): bool {
   return util.has_str(["__fern_segv", "__fern_segv_trampoline", "__fern_vectors", "__fern_secondary_start", "__fern_user_syscall"], name);
 }
 
@@ -710,7 +710,7 @@ pub struct Bound { calls: i32, names: string[] }
 pub function bounds(text: string): Result[Bound[], string] {
   let out: Bound[] = [];
   for line in text.split("\n") {
-    let words = line.split("#")[0].split(" ").filter((w: string): boolean => w.trim() != "").map((w: string): string => w.trim().to_owned());
+    let words = line.split("#")[0].split(" ").filter((w: string): bool => w.trim() != "").map((w: string): string => w.trim().to_owned());
     if (words.len() == 0) {
       continue;
     }
@@ -763,7 +763,7 @@ function helper_bound(d: Depths, c: Code, k: i32): i32 {
 function bound_of(d: Depths, c: Code, k: i32, given: Bound[]): i32 {
   let names = members(d, c, k);
   for b in given {
-    if (names.all((n: string): boolean => util.has_str(b.names, n))) {
+    if (names.all((n: string): bool => util.has_str(b.names, n))) {
       return b.calls;
     }
   }
@@ -841,7 +841,7 @@ function interrupt_size(c: Code): i32 {
 // check.
 pub struct Report { text: string, failures: string[] }
 
-struct Root { label: i32, bytes: i64, handler: boolean }
+struct Root { label: i32, bytes: i64, handler: bool }
 
 // The roots of the program: the start, each symbol of the program that other
 // code can call, each interrupt handler, and each routine of the runtime that
@@ -902,7 +902,7 @@ function chain(g: Graph, c: Code, d: Depths, label: i32): string {
 
 // The report for the assembly `text` of a program. `limit` is the size of
 // the stack, or 0 for no check.
-pub function report(text: string, arm: boolean, given: Bound[], limit: i64): Result[Report, string] {
+pub function report(text: string, arm: bool, given: Bound[], limit: i64): Result[Report, string] {
   let c = read(text, arm);
   if (c.error != "") {
     return Err("cannot read this instruction: " + c.error);

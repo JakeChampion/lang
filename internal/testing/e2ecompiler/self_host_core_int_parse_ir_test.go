@@ -12,14 +12,14 @@ function parse_int_radix(s: string, base: i32): Option[i32] {
     if (base < 2 || base > 36) { return None; }
     let n: i32 = s.len();
     if (n == 0) { return None; }
-    let neg: boolean = false;
+    let neg: bool = false;
     let i: i32 = 0;
     if (s[0] == 45) { neg = true; i = 1; }
     else if (s[0] == 43) { i = 1; }
     if (i >= n) { return None; }
     return __radix_value(s, i, base, neg);
 }
-function __radix_value(s: string, from: i32, base: i32, neg: boolean): Option[i32] {
+function __radix_value(s: string, from: i32, base: i32, neg: bool): Option[i32] {
     let limit: i64 = 2147483647 as i64;
     if (neg) { limit = limit + 1 as i64; }
     let v: i64 = 0 as i64;

@@ -6,7 +6,7 @@ import (
 )
 
 const strElemHandoffSrc = `struct Sc { names: string[], types: i32[] }
-struct FB { scope: Sc, valid: boolean }
+struct FB { scope: Sc, valid: bool }
 
 @noinline function (s: Sc) bind(name: string, t: i32): Sc {
   let ns: string[] = s.names.append(name);

@@ -11,7 +11,7 @@ import "./passing";
 pub struct Sunk { f: ssasem.Func, reread: i32 }
 
 // `strict` holds the spends of each argument when `lent`. It is built at its first use.
-struct Reads { dom: ssadeps.Dom, par: i32[], at: i32[], flow: ssalive.Flow, pos: i32[], spent: i32[][], lent: boolean, strict: Cell[Option[i32[][]]], src: ssasem.Func, parent: boolean[], kids: i32[][], grown: i32[][], updated: i32[][], first: i32[], field: i32[], types: typeinfo.Type[] }
+struct Reads { dom: ssadeps.Dom, par: i32[], at: i32[], flow: ssalive.Flow, pos: i32[], spent: i32[][], lent: bool, strict: Cell[Option[i32[][]]], src: ssasem.Func, parent: bool[], kids: i32[][], grown: i32[][], updated: i32[][], first: i32[], field: i32[], types: typeinfo.Type[] }
 
 struct PhiEdit { block: i32, phi: i32, slot: i32, value: i32 }
 
@@ -50,11 +50,11 @@ pub function sink_to_uses(f: ssasem.Func): Sunk {
 }
 
 // A counted record or tuple field read, which sink_to_uses can move.
-function sinkable(ins: ssa.SInst, values: typeinfo.Type[]): boolean {
+function sinkable(ins: ssa.SInst, values: typeinfo.Type[]): bool {
   return (ins.kind_tag == ssasem.record_get() || ins.kind_tag == ssasem.tuple_get()) && counted_projection(ins, values);
 }
 
-function any_sinkable(f: ssasem.Func): boolean {
+function any_sinkable(f: ssasem.Func): bool {
   for b in f.graph.blocks {
     for ins in b.insts {
       if (sinkable(ins, f.values)) {
@@ -84,7 +84,7 @@ function sink_to_uses_once(f: ssasem.Func, pos: i32[], dom: ssadeps.Dom): Sunk {
   for bi in 0..g.blocks.len() {
     if (dom.pre[bi] >= 0) {
       let insts = g.blocks[bi].insts;
-      let kept: boolean[] = [];
+      let kept: bool[] = [];
       for k in 0..insts.len() {
         kept = kept.append(true);
       }
@@ -155,7 +155,7 @@ function leading(insts: ssa.SInst[]): i32 {
 
 // The values whose uses sink_to_uses_once reads: the result and the source
 // of each sinkable projection.
-function asked_uses(f: ssasem.Func): boolean[] {
+function asked_uses(f: ssasem.Func): bool[] {
   let asked = __alloc_bool(f.values.len());
   for b in f.graph.blocks {
     for ins in b.insts {
@@ -173,7 +173,7 @@ function asked_uses(f: ssasem.Func): boolean[] {
 
 // use_blocks is, per value that `asked` names, the block of each of its uses.
 // A phi uses its operand at the end of the predecessor that its slot names.
-function use_blocks(g: ssa.SFunc, pos: i32[], n: i32, asked: boolean[]): i32[][] {
+function use_blocks(g: ssa.SFunc, pos: i32[], n: i32, asked: bool[]): i32[][] {
   let uses: i32[][] = [];
   while (uses.len() < n) {
     uses = uses.append([]);
@@ -223,7 +223,7 @@ function common_dominator(dom: ssadeps.Dom, at: i32[]): i32 {
 
 // single_chain says each block on the dominator path below from, down to
 // to, has one predecessor.
-function single_chain(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, from: i32, to: i32): boolean {
+function single_chain(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, from: i32, to: i32): bool {
   let c = to;
   while (c != from) {
     if (c < 0 || g.blocks[c].preds.len() != 1 || pos[g.blocks[c].preds[0]] != dom.idom[c]) {
@@ -262,7 +262,7 @@ function read_def(b: ssa.SBlock, v: i32): ssa.SInst {
 
 // spent_on_way says an instruction after i in from, or in a block of the
 // chain above to, spends a value in up.
-function spent_on_way(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, insts: ssa.SInst[], kept: boolean[], i: i32, from: i32, to: i32, up: i32[]): boolean {
+function spent_on_way(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, insts: ssa.SInst[], kept: bool[], i: i32, from: i32, to: i32, up: i32[]): bool {
   for k in i + 1..insts.len() {
     if (kept[k] && spends_any(insts[k], up)) {
       return true;
@@ -280,7 +280,7 @@ function spent_on_way(g: ssa.SFunc, pos: i32[], dom: ssadeps.Dom, insts: ssa.SIn
   return false;
 }
 
-function spends_any(ins: ssa.SInst, up: i32[]): boolean {
+function spends_any(ins: ssa.SInst, up: i32[]): bool {
   return spends(ins) && touches(ins.args, up) || util.index_of_i32(up, ssasem.update_base(ins)) >= 0;
 }
 
@@ -435,7 +435,7 @@ function raised_reads(f: ssasem.Func, insts: ssa.SInst[], record: i32): ssa.SIns
 }
 
 // The call consumes the record at one parameter and gets it at no other.
-function takes_once(f: ssasem.Func, call: ssa.SInst, record: i32): boolean {
+function takes_once(f: ssasem.Func, call: ssa.SInst, record: i32): bool {
   let modes = ssasem.callee_modes(f, call);
   let taken = false;
   for k in 0..call.args.len() {
@@ -522,7 +522,7 @@ function parents_of(insts: ssa.SInst[], i: i32): i32[] {
   return up;
 }
 
-function touches(args: i32[], up: i32[]): boolean {
+function touches(args: i32[], up: i32[]): bool {
   for a in args {
     if (util.index_of_i32(up, a) >= 0) {
       return true;
@@ -532,7 +532,7 @@ function touches(args: i32[], up: i32[]): boolean {
 }
 
 // lends_only says the call borrows each of its arguments that is in up.
-function lends_only(f: ssasem.Func, call: ssa.SInst, up: i32[]): boolean {
+function lends_only(f: ssasem.Func, call: ssa.SInst, up: i32[]): bool {
   let modes = ssasem.callee_modes(f, call);
   for k in 0..call.args.len() {
     if (util.index_of_i32(up, call.args[k]) >= 0 && !lent_to(f, modes, call.args, k)) {
@@ -558,7 +558,7 @@ function moved_down(insts: ssa.SInst[], i: i32, to: i32): ssa.SInst[] {
 // `reads` holds the reads of `f` where reuse found them and did not change `f`.
 struct Reused { f: ssasem.Func, reread: i32, reads: Option[Reads] }
 
-function reuse(f: ssasem.Func, inferred: boolean, facts: ssadeps.Facts): Reused {
+function reuse(f: ssasem.Func, inferred: bool, facts: ssadeps.Facts): Reused {
   let g = f.graph;
   let at = projection_blocks(g, f.values);
   if (at.len() == 0 || !repeated_across(g, f.values, at)) {
@@ -598,7 +598,7 @@ function counted_reads(g: ssa.SFunc, values: typeinfo.Type[]): ssa.SInst[] {
   return reads;
 }
 
-function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa.SInst, bi: i32, same: i32[], values: typeinfo.Type[], inferred: boolean): i32 {
+function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa.SInst, bi: i32, same: i32[], values: typeinfo.Type[], inferred: bool): i32 {
   let i = slots.first(r);
   while (i >= 0) {
     let u = reads[i];
@@ -614,12 +614,12 @@ function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa
 
 // The plan takes such a read past the live children of its twin only when it
 // owns their parent (`ssaunits.twin_holds`), and it never owns a read.
-function field_kept_apart(rd: Reads, r: ssa.SInst, bi: i32): boolean {
+function field_kept_apart(rd: Reads, r: ssa.SInst, bi: i32): bool {
   return r.kind_tag == ssasem.record_get() && rd.field[r.args[0]] < 0 && !ssalive.live_out_has(rd.flow, bi, r.result);
 }
 
 // `known` holds the reads of `f` with the same `lent` and `facts`, or none.
-function sink_rereads(f: ssasem.Func, lent: boolean, facts: ssadeps.Facts, known: Option[Reads]): Sunk {
+function sink_rereads(f: ssasem.Func, lent: bool, facts: ssadeps.Facts, known: Option[Reads]): Sunk {
   let g = f.graph;
   let at = crossing_projections(g, f.values);
   if (at.len() == 0) {
@@ -661,16 +661,16 @@ function sink_rereads(f: ssasem.Func, lent: boolean, facts: ssadeps.Facts, known
   return Sunk { f: ssasem.Func { ...f, graph: graph, values: values }, reread: reread };
 }
 
-function projection(kind: i32): boolean {
+function projection(kind: i32): bool {
   return kind == ssasem.variant_get() || kind == ssasem.record_get() || kind == ssasem.tuple_get() || kind == ssasem.array_get();
 }
 
-struct Tree { par: i32[], parent: boolean[], kids: i32[][], first: i32[], field: i32[] }
+struct Tree { par: i32[], parent: bool[], kids: i32[][], first: i32[], field: i32[] }
 
 // reads_of with lent leaves a call's record or variant argument unspent
 // when its callee's contract borrows it, and keeps the spends of every
 // argument in strict.
-function reads_of(f: ssasem.Func, at: i32[], lent: boolean, facts: ssadeps.Facts): Reads {
+function reads_of(f: ssasem.Func, at: i32[], lent: bool, facts: ssadeps.Facts): Reads {
   let g = f.graph;
   let deps = empty_lists(f.values.len());
   let t = projection_tree(g, f.values, deps);
@@ -750,7 +750,7 @@ function updated_by(g: ssa.SFunc, deps: i32[][], first: i32[]): i32[][] {
   return updated;
 }
 
-function spent_by(f: ssasem.Func, lent: boolean, parent: boolean[], deps: i32[][], pos: i32[]): i32[][] {
+function spent_by(f: ssasem.Func, lent: bool, parent: bool[], deps: i32[][], pos: i32[]): i32[][] {
   let g = f.graph;
   let spent = deps;
   let bi = 0;
@@ -781,17 +781,17 @@ function spent_by(f: ssasem.Func, lent: boolean, parent: boolean[], deps: i32[][
 // lent_to says argument k is a record, a variant, an array or a map the
 // callee borrows. Inference counts a string only where the callee grows it, so
 // a borrowed string may still be one the callee keeps.
-function lent_to(f: ssasem.Func, modes: passing.Mode[], args: i32[], k: i32): boolean {
+function lent_to(f: ssasem.Func, modes: passing.Mode[], args: i32[], k: i32): bool {
   return k < modes.len() && modes[k] == passing.Borrow && args[k] >= 0 && ssasem.owned_shape(f.values[args[k]]) && !ssasem.is_string(f.values[args[k]]);
 }
 
 // A comparison only reads its operands, strings included.
-function spends(ins: ssa.SInst): boolean {
+function spends(ins: ssa.SInst): bool {
   let k = ins.kind_tag;
   return !projection(k) && k != ssasem.variant_is() && k != ssasem.length() && k != ssa.PHI && !(k == ssa.BINARY && ssasem.comparison(ins.op));
 }
 
-function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[][], parent: boolean[], bi: i32): i32[][] {
+function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[][], parent: bool[], bi: i32): i32[][] {
   let spent = spent0;
   for which in 0..ssa.successor_count(b.term) {
     let sid = ssa.nth_successor(b.term, which);
@@ -806,18 +806,18 @@ function spend_phi_inputs(g: ssa.SFunc, pos: i32[], b: ssa.SBlock, spent0: i32[]
   return spent;
 }
 
-function grows(kind: i32): boolean {
+function grows(kind: i32): bool {
   return kind == ssasem.append() || kind == ssasem.with() || kind == ssasem.arr_concat() || kind == ssasem.truncate() || kind == ssasem.arr_swap();
 }
 
-function spend(own spent: i32[][], parent: boolean[], v: i32, bi: i32): i32[][] {
+function spend(own spent: i32[][], parent: bool[], v: i32, bi: i32): i32[][] {
   if (v < 0 || v >= spent.len() || !parent[v] || util.index_of_i32(spent[v], bi) >= 0) {
     return spent;
   }
   return spent.with(v, spent[v].append(bi));
 }
 
-function counted_projection(ins: ssa.SInst, values: typeinfo.Type[]): boolean {
+function counted_projection(ins: ssa.SInst, values: typeinfo.Type[]): bool {
   return projection(ins.kind_tag) && ins.args.len() == read_arity(ins.kind_tag) && ins.result >= 0 && ins.result < values.len()
     && ssasem.reference(values[ins.result]);
 }
@@ -849,7 +849,7 @@ function crossing_projections(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
   return [];
 }
 
-function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): boolean {
+function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): bool {
   let slot = 0;
   for a in ins.args {
     if (a >= 0 && a < at.len() && at[a] >= 0) {
@@ -866,7 +866,7 @@ function reads_across(g: ssa.SFunc, b: ssa.SBlock, ins: ssa.SInst, at: i32[]): b
   return false;
 }
 
-function returns_across(b: ssa.SBlock, at: i32[], bi: i32): boolean {
+function returns_across(b: ssa.SBlock, at: i32[], bi: i32): bool {
   let v = b.term.value;
   return b.term.kind_tag == ssa.RetTerm && v >= 0 && v < at.len() && at[v] >= 0 && at[v] != bi;
 }
@@ -893,7 +893,7 @@ function projection_blocks(g: ssa.SFunc, values: typeinfo.Type[]): i32[] {
   return at;
 }
 
-function repeated_across(g: ssa.SFunc, values: typeinfo.Type[], at: i32[]): boolean {
+function repeated_across(g: ssa.SFunc, values: typeinfo.Type[], at: i32[]): bool {
   let by: i32[][] = [];
   while (by.len() < values.len()) {
     by = by.append([]);
@@ -913,7 +913,7 @@ function repeated_across(g: ssa.SFunc, values: typeinfo.Type[], at: i32[]): bool
   return false;
 }
 
-function repeats_one(reads: ssa.SInst[], seen: i32[], ins: ssa.SInst, at: i32[]): boolean {
+function repeats_one(reads: ssa.SInst[], seen: i32[], ins: ssa.SInst, at: i32[]): bool {
   for k in seen {
     let r = reads[k];
     if (r.kind_tag == ins.kind_tag && r.imm == ins.imm && r.str == ins.str && at[r.result] != at[ins.result]) {
@@ -923,7 +923,7 @@ function repeats_one(reads: ssa.SInst[], seen: i32[], ins: ssa.SInst, at: i32[])
   return false;
 }
 
-function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): boolean {
+function rereads_any(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock): bool {
   for ins in b.insts {
     if (ins.kind_tag != ssa.PARAM && ins.kind_tag != ssa.PHI && used_through(rd, bi, ins)) {
       for a in ins.args {
@@ -1022,11 +1022,11 @@ function sink_block(rd: Reads, g: ssa.SFunc, bi: i32, b: ssa.SBlock, values: typ
 // used_through says the plan can take what bi reads through ins: ins is not
 // a counted projection, or its result or a read off it in bi is spent in bi
 // or lives out of bi. A read that bi only measures needs no re-read.
-function used_through(rd: Reads, bi: i32, ins: ssa.SInst): boolean {
+function used_through(rd: Reads, bi: i32, ins: ssa.SInst): bool {
   return !counted_projection(ins, rd.types) || taken_in(rd, bi, ins.result, 0);
 }
 
-function taken_in(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
+function taken_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
   if (depth > 8 || util.index_of_i32(rd.spent[v], bi) >= 0 || ssalive.live_out_has(rd.flow, bi, v)) {
     return true;
   }
@@ -1040,7 +1040,7 @@ function taken_in(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
 
 // read_above says v can be read again in bi. With strict spends it says so
 // only where a lent argument is what allows it.
-function read_above(rd: Reads, bi: i32, v: i32): boolean {
+function read_above(rd: Reads, bi: i32, v: i32): bool {
   if (!read_above_for(rd, rd.spent, bi, v, v) || child_used_above(rd, rd.grown, bi, v, 0) || child_held_out(rd, bi, v, 0)) {
     return false;
   }
@@ -1074,7 +1074,7 @@ function empty_lists(n: i32): i32[][] {
 // reads. That block can take the read only when no block reads its slot
 // again. An array keeps its re-reads: each `with` stores back into the
 // array that its own block reads.
-function updated_elsewhere(rd: Reads, bi: i32, v: i32): boolean {
+function updated_elsewhere(rd: Reads, bi: i32, v: i32): bool {
   let x = rd.first[v];
   if (typeinfo.has_fields(rd.types[x])) {
     for u in rd.updated[x] {
@@ -1089,7 +1089,7 @@ function updated_elsewhere(rd: Reads, bi: i32, v: i32): boolean {
 // child_kept_across says a read off the first read of v is live into bi and
 // is not read again there. A new read of v in bi is then a second read of
 // the slot that child came from, and the plan holds the child across it.
-function child_kept_across(rd: Reads, bi: i32, v: i32): boolean {
+function child_kept_across(rd: Reads, bi: i32, v: i32): bool {
   for c in rd.kids[rd.first[v]] {
     if (rd.at[c] != bi && ssalive.live_in_has(rd.flow, bi, c) && !read_above(rd, bi, c)) {
       return true;
@@ -1101,7 +1101,7 @@ function child_kept_across(rd: Reads, bi: i32, v: i32): boolean {
 // twin_kept_across says another block's read of the field slot that v or
 // one of its ancestors reads is live into bi. A new read in bi is then a
 // second holder of that slot, and the plan cannot take the twin out of it.
-function twin_kept_across(rd: Reads, bi: i32, v: i32): boolean {
+function twin_kept_across(rd: Reads, bi: i32, v: i32): bool {
   let a = v;
   for depth in 0..9 {
     if (a < 0 || a >= rd.at.len() || rd.at[a] < 0) {
@@ -1126,7 +1126,7 @@ function twin_kept_across(rd: Reads, bi: i32, v: i32): boolean {
 // costs nothing to keep the first read when no block between it and the
 // re-read spends its parent. A spend in a block the first read does not
 // dominate is on no path between them.
-function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
+function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): bool {
   if (depth > 8) {
     return false;
   }
@@ -1148,7 +1148,7 @@ function child_grown_in(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
 }
 
 // The update block reads the field of x that c reads.
-function field_read_in(rd: Reads, bi: i32, x: i32, c: i32): boolean {
+function field_read_in(rd: Reads, bi: i32, x: i32, c: i32): bool {
   for k in rd.kids[rd.first[x]] {
     if (rd.at[k] == bi && rd.field[k] == rd.field[c]) {
       return true;
@@ -1157,7 +1157,7 @@ function field_read_in(rd: Reads, bi: i32, x: i32, c: i32): boolean {
   return false;
 }
 
-function read_in(rd: Reads, bi: i32, x: i32): boolean {
+function read_in(rd: Reads, bi: i32, x: i32): bool {
   for c in rd.kids[x] {
     if (rd.at[c] == bi) {
       return true;
@@ -1168,14 +1168,14 @@ function read_in(rd: Reads, bi: i32, x: i32): boolean {
 
 // A descendant of the first read is spent in a block the first read
 // dominates, and is not live into bi.
-function child_spent_between(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
+function child_spent_between(rd: Reads, bi: i32, v: i32, depth: i32): bool {
   return child_spent_between_for(rd, bi, v, depth, false);
 }
 
 // A path that leaves between the spend in `from` and bi still reads the
 // value that v is read out of. The plan then cannot take a child of v at the
 // spend, because the slot of that child must stay good on the other path.
-function kept_beside(rd: Reads, bi: i32, v: i32, from: i32): boolean {
+function kept_beside(rd: Reads, bi: i32, v: i32, from: i32): bool {
   let g = rd.src.graph;
   if (!ssadeps.dom_holds(rd.dom, bi, from) || !single_chain(g, rd.pos, rd.dom, from, bi)) {
     return false;
@@ -1201,7 +1201,7 @@ function kept_beside(rd: Reads, bi: i32, v: i32, from: i32): boolean {
 // update block reads again: a field lent to a call before the update is
 // taken afresh there, not kept. A deeper descendant, such as an element of
 // a field that a call borrows, says nothing about the record's box.
-function child_spent_between_for(rd: Reads, bi: i32, v: i32, depth: i32, donors: boolean): boolean {
+function child_spent_between_for(rd: Reads, bi: i32, v: i32, depth: i32, donors: bool): bool {
   if (depth > 8) {
     return false;
   }
@@ -1220,7 +1220,7 @@ function child_spent_between_for(rd: Reads, bi: i32, v: i32, depth: i32, donors:
   return false;
 }
 
-function child_used_above(rd: Reads, by: i32[][], bi: i32, v: i32, depth: i32): boolean {
+function child_used_above(rd: Reads, by: i32[][], bi: i32, v: i32, depth: i32): bool {
   if (depth > 8) {
     return true;
   }
@@ -1237,7 +1237,7 @@ function child_used_above(rd: Reads, by: i32[][], bi: i32, v: i32, depth: i32): 
   return false;
 }
 
-function child_live_out(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
+function child_live_out(rd: Reads, bi: i32, v: i32, depth: i32): bool {
   if (depth > 8) {
     return false;
   }
@@ -1251,7 +1251,7 @@ function child_live_out(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
 
 // A child that lives out of bi and that a block below bi spends is taken
 // there, so it does not need the first read to stay.
-function child_held_out(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
+function child_held_out(rd: Reads, bi: i32, v: i32, depth: i32): bool {
   if (depth > 8) {
     return false;
   }
@@ -1263,7 +1263,7 @@ function child_held_out(rd: Reads, bi: i32, v: i32, depth: i32): boolean {
   return false;
 }
 
-function spent_below(rd: Reads, bi: i32, c: i32): boolean {
+function spent_below(rd: Reads, bi: i32, c: i32): bool {
   for s in rd.spent[c] {
     if (s != bi && ssadeps.dom_holds(rd.dom, s, bi)) {
       return true;
@@ -1272,7 +1272,7 @@ function spent_below(rd: Reads, bi: i32, c: i32): boolean {
   return false;
 }
 
-function read_above_for(rd: Reads, spent: i32[][], bi: i32, v: i32, leaf: i32): boolean {
+function read_above_for(rd: Reads, spent: i32[][], bi: i32, v: i32, leaf: i32): bool {
   if (v < 0 || v >= rd.at.len() || rd.at[v] < 0 || rd.at[v] == bi) {
     return false;
   }
@@ -1297,7 +1297,7 @@ function read_above_for(rd: Reads, spent: i32[][], bi: i32, v: i32, leaf: i32): 
 
 // An ancestor of p is spent while leaf is live and p is not. A re-read of
 // leaf from p keeps p past that spend, and the plan must then hold p.
-function ancestor_spent_past(rd: Reads, spent: i32[][], p: i32, leaf: i32): boolean {
+function ancestor_spent_past(rd: Reads, spent: i32[][], p: i32, leaf: i32): bool {
   let a = p;
   let depth = 0;
   while (depth <= 8 && rd.at[a] >= 0) {

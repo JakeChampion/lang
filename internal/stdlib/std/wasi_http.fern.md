@@ -231,7 +231,7 @@ pub function serve(request: i32, response_out: i32, handle: (HttpRequest, platfo
   req_drop(request);
 }
 
-function declared_past(h: HeaderMap, cap: i32): boolean {
+function declared_past(h: HeaderMap, cap: i32): bool {
   match (h.get("content-length")) {
     Some(v) => {
       match (v.parse[i64]()) {
@@ -258,7 +258,7 @@ function incoming_body(input: i32, cap: i32): ByteStream {
   return stream.from_source(BodySource { next: (): Option[u8[]] => next_chunk(input, room, ended, fault), fault: fault, send: (bytes: u8[]): i32 => 0 - 1 });
 }
 
-function next_chunk(input: i32, room: Cell[i32], ended: Cell[boolean], fault: Cell[Option[StreamFault]]): Option[u8[]] {
+function next_chunk(input: i32, room: Cell[i32], ended: Cell[bool], fault: Cell[Option[StreamFault]]): Option[u8[]] {
   while (!ended.get()) {
     match (stream_read(input, WRITE_CHUNK as i64)) {
       Ok(chunk) => {
@@ -377,7 +377,7 @@ function read_stream(stream: i32, cap: Option[i32]): (u8[], Ended) {
   }
 }
 
-function past(n: i32, cap: Option[i32]): boolean {
+function past(n: i32, cap: Option[i32]): bool {
   match (cap) {
     Some(c) => {
       return n > c;
@@ -512,7 +512,7 @@ function finish_body(body: i32, trailers: HeaderMap): void {
   }
 }
 
-function write_all(stream: i32, body: u8[]): boolean {
+function write_all(stream: i32, body: u8[]): bool {
   let off = 0;
   let n = body.len();
   if (n == 0) {

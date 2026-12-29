@@ -13,7 +13,7 @@ pub function default_limits(): OrientLimits {
   return OrientLimits { output: pixels.default_limits(), max_planned_bytes: 67108864 };
 }
 
-function swaps_axes(value: exif.Orientation): boolean {
+function swaps_axes(value: exif.Orientation): bool {
   return match (value) { exif.LeftTop | exif.RightTop | exif.RightBottom | exif.LeftBottom => true, _ => false };
 }
 
@@ -76,7 +76,7 @@ function source_row(value: exif.Orientation, y: i32, l: pixels.Layout, channels:
 }
 
 // Copy channel bytes without resampling, color conversion, or alpha arithmetic.
-pub function apply(source: pixels.Image, value: exif.Orientation, limits: OrientLimits, cancelled: () => boolean): Result[pixels.Image, OrientError] {
+pub function apply(source: pixels.Image, value: exif.Orientation, limits: OrientLimits, cancelled: () => bool): Result[pixels.Image, OrientError] {
   let plan = inspect(source, value, limits)?;
   if (cancelled()) {
     return Err(OrientError.Cancelled);

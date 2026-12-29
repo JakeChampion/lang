@@ -63,7 +63,7 @@ pub function roll_words(d: i64, xs: i32[]): i64 {
   return out;
 }
 
-pub function roll_flag(d: i64, x: boolean): i64 {
+pub function roll_flag(d: i64, x: bool): i64 {
   if (x) {
     return roll(d, 1);
   }
@@ -160,12 +160,12 @@ pub function last_index_for(n: i32): LastIndex {
   return LastIndex { heads: minus_ones(bucket_count(n)), prior: [] };
 }
 
-pub function (ix: LastIndex) on(): boolean {
+pub function (ix: LastIndex) on(): bool {
   return ix.heads.len() > 0;
 }
 
 // The index has room for entry `k`.
-pub function (ix: LastIndex) room(k: i32): boolean {
+pub function (ix: LastIndex) room(k: i32): bool {
   return 2 * k < ix.heads.len();
 }
 
@@ -281,7 +281,7 @@ pub function (ix: NameIndex) find(name: string): i32 {
   return -1;
 }
 
-pub function (ix: NameIndex) has(name: string): boolean {
+pub function (ix: NameIndex) has(name: string): bool {
   return ix.find(name) >= 0;
 }
 
@@ -456,7 +456,7 @@ pub function name_layers(names: string[]): NameLayers {
   return NameLayers { below: [], top: name_index(names) };
 }
 
-pub function (l: NameLayers) has(name: string): boolean {
+pub function (l: NameLayers) has(name: string): bool {
   if (l.top.has(name)) {
     return true;
   }
@@ -626,15 +626,15 @@ pub function digits_to_i32(s: string): i32 {
   return acc;
 }
 
-pub function is_decimal_i32(s: string): boolean {
+pub function is_decimal_i32(s: string): bool {
   return decimal_within(s, "2147483647", "2147483648");
 }
 
-pub function is_decimal_i64(s: string): boolean {
+pub function is_decimal_i64(s: string): bool {
   return decimal_within(s, "9223372036854775807", "9223372036854775808");
 }
 
-function decimal_within(s: string, pos: string, neg: string): boolean {
+function decimal_within(s: string, pos: string, neg: string): bool {
   let start = 0;
   if (s.len() > 0 && s[0] == b'-') {
     start = 1;
@@ -695,7 +695,7 @@ pub function digits_to_i64(s: string): i64 {
   return acc;
 }
 
-pub function is_all_digits(s: string): boolean {
+pub function is_all_digits(s: string): bool {
   if (s.len() == 0) {
     return false;
   }
@@ -708,7 +708,7 @@ pub function is_all_digits(s: string): boolean {
   return true;
 }
 
-pub function has_str(xs: string[], s: string): boolean {
+pub function has_str(xs: string[], s: string): bool {
   for i in 0..xs.len() {
     if (xs[i] == s) {
       return true;
@@ -717,7 +717,7 @@ pub function has_str(xs: string[], s: string): boolean {
   return false;
 }
 
-pub function any_str(xs: string[], pred: (string) => boolean): boolean {
+pub function any_str(xs: string[], pred: (string) => bool): bool {
   for x in xs {
     if (pred(x)) {
       return true;
@@ -734,7 +734,7 @@ pub function base_type_name(t: string): string {
   return t;
 }
 
-pub function is_tuple_type_name(t: string): boolean {
+pub function is_tuple_type_name(t: string): bool {
   return t.len() >= 2 && t.starts_with("(");
 }
 
@@ -761,7 +761,7 @@ pub function mangled_name(name: string): string {
 }
 
 // Whether `name` is in `xs`, whose names are in byte order.
-pub function sorted_has(xs: string[], name: string): boolean {
+pub function sorted_has(xs: string[], name: string): bool {
   let lo = 0;
   let hi = xs.len();
   while (lo < hi) {
@@ -775,7 +775,7 @@ pub function sorted_has(xs: string[], name: string): boolean {
   return lo < xs.len() && xs[lo] == name;
 }
 
-pub function str_less(a: string, b: string): boolean {
+pub function str_less(a: string, b: string): bool {
   let n = a.len();
   if (b.len() < n) {
     n = b.len();
@@ -789,11 +789,11 @@ pub function str_less(a: string, b: string): boolean {
 }
 
 pub function sorted_strings(xs: string[]): string[] {
-  return sorted_by(xs, (a: string, b: string): boolean => str_less(b, a));
+  return sorted_by(xs, (a: string, b: string): bool => str_less(b, a));
 }
 
 // True when the bytes of `t` are in `s` at byte offset `at`.
-pub function str_eq_at(s: string, at: i32, t: string): boolean {
+pub function str_eq_at(s: string, at: i32, t: string): bool {
   let n = t.len();
   if (at < 0 || at > s.len() - n) {
     return false;
@@ -802,7 +802,7 @@ pub function str_eq_at(s: string, at: i32, t: string): boolean {
 }
 
 // True when the byte range `lo..hi` of `s` is equal to `t`.
-pub function str_range_eq(s: string, lo: i32, hi: i32, t: string): boolean {
+pub function str_range_eq(s: string, lo: i32, hi: i32, t: string): bool {
   return hi - lo == t.len() && str_eq_at(s, lo, t);
 }
 
@@ -824,7 +824,7 @@ pub function index_of_i32(xs: i32[], n: i32): i32 {
   return -1;
 }
 
-pub function has_i32(xs: i32[], n: i32): boolean {
+pub function has_i32(xs: i32[], n: i32): bool {
   return index_of_i32(xs, n) >= 0;
 }
 
@@ -838,7 +838,7 @@ pub function count_str(xs: string[], s: string): i32 {
   return n;
 }
 
-pub function any_true(xs: boolean[]): boolean {
+pub function any_true(xs: bool[]): bool {
   for x in xs {
     if (x) {
       return true;
@@ -863,7 +863,7 @@ pub function empty_i32_lists(n: i32): i32[][] {
   return out;
 }
 
-pub function bool_i32(b: boolean): i32 {
+pub function bool_i32(b: bool): i32 {
   if (b) {
     return 1;
   }
@@ -875,7 +875,7 @@ pub function quoted(s: string): string {
 }
 
 // is_symbol_byte is true for a byte an assembler symbol name may hold.
-pub function is_symbol_byte(c: u8): boolean {
+pub function is_symbol_byte(c: u8): bool {
   return c >= b'a' && c <= b'z' || c >= b'A' && c <= b'Z' || c >= b'0' && c <= b'9' || c == b'_' || c == b'.' || c == b'$';
 }
 
@@ -927,7 +927,7 @@ pub function hex_value(c: u8): i32 {
 }
 
 // hex_digits reports whether text has one or more bytes from `from` and each is a hex digit.
-pub function hex_digits(text: string, from: i32): boolean {
+pub function hex_digits(text: string, from: i32): bool {
   if (from >= text.len()) {
     return false;
   }
@@ -947,7 +947,7 @@ pub function path_base(path: string): string {
   return path;
 }
 
-pub function same_i32s(a: i32[], b: i32[]): boolean {
+pub function same_i32s(a: i32[], b: i32[]): bool {
   if (a.len() != b.len()) {
     return false;
   }
@@ -987,7 +987,7 @@ pub function stack_pop(own s: i32[], count: i32): i32[] {
   return s.with(0, s[0] - count);
 }
 
-pub function contains(haystack: string, needle: string): boolean {
+pub function contains(haystack: string, needle: string): bool {
   return index_of_sub(haystack, needle) >= 0;
 }
 
@@ -1041,7 +1041,7 @@ pub function parse_f64_bits(s: string): i64 {
   }
 }
 
-pub function f64_lit_out_of_range(s: string): boolean {
+pub function f64_lit_out_of_range(s: string): bool {
   if (!f64_lit_reaches_1e309(s)) {
     return false;
   }
@@ -1049,7 +1049,7 @@ pub function f64_lit_out_of_range(s: string): boolean {
   return (parse_f64_bits(s) >> 52 & expmask) == expmask;
 }
 
-function f64_lit_reaches_1e309(s: string): boolean {
+function f64_lit_reaches_1e309(s: string): bool {
   let i = 0;
   if (i < s.len() && (s[i] == b'-' || s[i] == b'+')) {
     i += 1;
@@ -1107,27 +1107,27 @@ pub function debug_env(name: string, legacy: string): Option[string] {
   return match (env(name)) { Some(value) => Some(value), None => env(legacy) };
 }
 
-pub function debug_flag(name: string, legacy: string): boolean {
+pub function debug_flag(name: string, legacy: string): bool {
   return match (debug_env(name, legacy)) { Some(value) => envflag.value_on(value), None => false };
 }
 
 // FERN_QUICK is the default for -quick.
-pub function quick_on(): boolean {
+pub function quick_on(): bool {
   return envflag.on("FERN_QUICK");
 }
 
 // Whether a build of the mode `quick` runs the IR verifier and the certifier of
 // reference counts. They find defects of the compiler and not of the program,
 // so a quick build runs them only when a debug variable names one.
-pub function checks_on(quick: boolean): boolean {
+pub function checks_on(quick: bool): bool {
   return !quick || debug_env_set("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY") || debug_env_set("FERN_DEBUG_RC_CERTIFY", "FERN_RC_CERTIFY");
 }
 
-function debug_env_set(name: string, legacy: string): boolean {
+function debug_env_set(name: string, legacy: string): bool {
   return match (debug_env(name, legacy)) { Some(_) => true, None => false };
 }
 
-pub function verify_on(): boolean {
+pub function verify_on(): bool {
   match (debug_env("FERN_DEBUG_IR_VERIFY", "FERN_IR_VERIFY")) {
     Some(v) => {
       return envflag.value_on(v);
@@ -1197,7 +1197,7 @@ pub function violation_diag(code: string, msg: string, fn_module: string, line: 
   return Diag { related: [], length: 0, code: code, message: msg, line: line, col: col, fix: None };
 }
 
-pub function is_diagnostic_code(code: string): boolean {
+pub function is_diagnostic_code(code: string): bool {
   if (code.len() != 4) {
     return false;
   }
@@ -1313,7 +1313,7 @@ pub function format_diags(diags: Diag[]): string {
   return out;
 }
 
-pub function diag_after(a: Diag, b: Diag): boolean {
+pub function diag_after(a: Diag, b: Diag): bool {
   if (b.line <= 0) {
     return a.line > 0;
   }
@@ -1327,7 +1327,7 @@ pub function diag_after(a: Diag, b: Diag): boolean {
 }
 
 // A stable bottom-up merge sort: `after(a, b)` says that a sorts after b.
-pub function sorted_by[T](xs: T[], after: (T, T) => boolean): T[] {
+pub function sorted_by[T](xs: T[], after: (T, T) => bool): T[] {
   let ordered = true;
   for i in 1..xs.len() {
     if (after(xs[i - 1], xs[i])) {
@@ -1394,15 +1394,15 @@ pub function mangled(head: string, tail: string): string {
   return head + NAME_SEP + tail;
 }
 
-pub function is_mangled(name: string): boolean {
+pub function is_mangled(name: string): bool {
   return contains(name, NAME_SEP);
 }
 
-pub function has_mangled_head(name: string, head: string): boolean {
+pub function has_mangled_head(name: string, head: string): bool {
   return name.starts_with(head) && str_eq_at(name, head.len(), NAME_SEP);
 }
 
-pub function has_mangled_tail(name: string, tail: string): boolean {
+pub function has_mangled_tail(name: string, tail: string): bool {
   return name.ends_with(tail) && str_eq_at(name, name.len() - tail.len() - NAME_SEP.len(), NAME_SEP);
 }
 
@@ -1428,7 +1428,7 @@ pub function reserved_name(rest: string): string {
   return RESERVED_PREFIX + rest;
 }
 
-pub function is_reserved_name(name: string): boolean {
+pub function is_reserved_name(name: string): bool {
   return name.starts_with(RESERVED_PREFIX);
 }
 
@@ -1467,15 +1467,15 @@ pub function ident_from(line: string, col: i32, name: string): i32 {
   return 0;
 }
 
-function ident_byte_at(s: string, i: i32): boolean {
+function ident_byte_at(s: string, i: i32): bool {
   return i >= 0 && i < s.len() && (ident_start_byte(s[i]) || s[i] >= b'0' && s[i] <= b'9');
 }
 
-function ident_start_byte(c: u8): boolean {
+function ident_start_byte(c: u8): bool {
   return c >= b'A' && c <= b'Z' || c >= b'a' && c <= b'z' || c == b'_';
 }
 
-pub function is_ident(s: string): boolean {
+pub function is_ident(s: string): bool {
   if (s.len() == 0 || !ident_start_byte(s[0])) {
     return false;
   }
@@ -1497,7 +1497,7 @@ pub const ARM64_ARCH: string = ".arch armv8.2-a+crypto+fp16+dotprod";
 // run only where the process has a tag check mode.
 pub const ARM64_ARCH_MEMTAG: string = ".arch armv8.2-a+crypto+fp16+dotprod+memtag";
 
-pub function arm64_arch_line(line: string): boolean {
+pub function arm64_arch_line(line: string): bool {
   return line == ARM64_ARCH || line == ARM64_ARCH_MEMTAG;
 }
 
@@ -1642,7 +1642,7 @@ pub function mangle_prefix(name: string): string {
   return out;
 }
 
-pub function is_local(import_path: string): boolean {
+pub function is_local(import_path: string): bool {
   if (import_path.len() == 0) {
     return false;
   }
@@ -1696,7 +1696,7 @@ pub function module_path_join(dir: string, name: string): string {
   return dir + "/" + name + ".fern";
 }
 
-pub function should_load(import_path: string, root: string, deps: string[]): boolean {
+pub function should_load(import_path: string, root: string, deps: string[]): bool {
   if (is_local(import_path)) {
     return true;
   }
@@ -1709,11 +1709,11 @@ pub function should_load(import_path: string, root: string, deps: string[]): boo
   return true;
 }
 
-pub function is_stdlib_path(import_path: string): boolean {
+pub function is_stdlib_path(import_path: string): bool {
   return import_path.starts_with("std/") || import_path.starts_with("core/");
 }
 
-pub function is_dir(path: string): boolean {
+pub function is_dir(path: string): bool {
   match (read_dir(path)) {
     Ok(names) => {
       return true;
@@ -1810,7 +1810,7 @@ pub function le32(buf: i32[], v: i32): i32[] {
 }
 
 // is_inner_label is true for an assembler label that stays out of the symbol table.
-pub function is_inner_label(s: string): boolean {
+pub function is_inner_label(s: string): bool {
   for i in 0..s.len() {
     if (s[i] == b'.' || s[i] == b'#') {
       return true;

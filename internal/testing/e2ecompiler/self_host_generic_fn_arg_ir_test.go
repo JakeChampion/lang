@@ -35,7 +35,7 @@ function gen(p: i32): i32 {
 }
 function main(): i32 { return gen(6i32) & 255i32; }`, 2},
 	{"through-generic-of-pick", `function id[T](x: T): T { return x; }
-function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }
+function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }
 function gen(p: i32): i32 {
     let v: (i32) => i32 = id(pick(false, ((a: i32) => 40i32), ((b: i32) => (b + p))));
     return v(1i32);

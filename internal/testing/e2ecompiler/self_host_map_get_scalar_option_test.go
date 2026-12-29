@@ -23,7 +23,7 @@ struct Row { name: string, n: i32 }
   return Some(n + 1);
 }
 @noinline function escaped(m: Map[i32, i32], k: i32): Option[i32] { return m.get(k); }
-@noinline function inspect(o: Option[i32], want: i32): boolean {
+@noinline function inspect(o: Option[i32], want: i32): bool {
   match (o) { Some(v) => { return v == want; }, None => { return want == -1; } }
 }
 // The value of the first read stays after the map changes.
@@ -51,7 +51,7 @@ function main(): i32 {
   wide_vals = wide_vals.insert(1, 0i64).insert(2, -9000000000i64);
   let text: Map[string, i32] = Map {};
   text = text.insert("alpha-long-key", 7).insert("beta", 0);
-  let flags: Map[i32, boolean] = Map {};
+  let flags: Map[i32, bool] = Map {};
   flags = flags.insert(1, false).insert(2, true);
   let bytes: Map[i32, u8] = Map {};
   bytes = bytes.insert(1, 0u8).insert(2, 255u8);

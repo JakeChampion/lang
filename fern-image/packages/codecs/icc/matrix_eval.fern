@@ -92,12 +92,12 @@ function dot(a: i32, b: i32, c: i32, input: LinearRGB): f64 {
   return if (value == 0.0) { 0.0 } else { value };
 }
 
-function admitted(value: f64): boolean {
+function admitted(value: f64): bool {
   return value.is_finite() && value >= 0.0 && value <= 1.0;
 }
 
 // Coefficients are raw signed s15Fixed16 values in row order.
-pub function evaluate(coefficients: [i32], input: LinearRGB, cancelled: () => boolean): Result[XYZ, MatrixError] {
+pub function evaluate(coefficients: [i32], input: LinearRGB, cancelled: () => bool): Result[XYZ, MatrixError] {
   if (coefficients.len() != 9) {
     return Err(MatrixError.Shape);
   }

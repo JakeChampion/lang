@@ -60,7 +60,7 @@ function b32_opt(o: Result[u8[], codec.DecodeError], fb: string): string {
   }
 }
 
-function b32_is_err(o: Result[u8[], codec.DecodeError]): boolean {
+function b32_is_err(o: Result[u8[], codec.DecodeError]): bool {
   match (o) {
     Ok(v) => {
       return false;

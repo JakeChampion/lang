@@ -136,7 +136,7 @@ function test_malformed_lines_are_not_entries(): test.TestOutcome {
   return test.assert_true(is_none_user(pwdb.user_by_name_in(passwd_fixture(), "")));
 }
 
-function is_none_user(u: Option[pwdb.User]): boolean {
+function is_none_user(u: Option[pwdb.User]): bool {
   match (u) {
     Some(_) => {
       return false;
@@ -234,7 +234,7 @@ function test_parse_id(): test.TestOutcome {
   }
 }
 
-function is_none_id(v: Option[i64]): boolean {
+function is_none_id(v: Option[i64]): bool {
   match (v) {
     Some(_) => {
       return false;
@@ -330,7 +330,7 @@ function put_field(bs: u8[], s: string, width: i32): u8[] {
   return out;
 }
 
-function write_utmp_fixture(): boolean {
+function write_utmp_fixture(): bool {
   match (write_file(utmp_fixture_path(), unsafe { string_from_bytes_unchecked(utmp_fixture_bytes()) })) {
     Ok(_) => {
       return true;

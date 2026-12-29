@@ -260,13 +260,13 @@ function test_other_declarations(): test.TestOutcome {
 }
 
 // Is `b` a byte of the white space of CSS?
-function blank(b: u8): boolean {
+function blank(b: u8): bool {
   return b == 32u8 || b == 9u8 || b == 10u8 || b == 12u8 || b == 13u8;
 }
 
 // Does `part` have a byte that opens a block, a function, a string or an
 // escape?
-function opens(part: string): boolean {
+function opens(part: string): bool {
   for b in part.bytes() {
     if (b == 40u8 || b == 91u8 || b == 123u8 || b == 34u8 || b == 39u8 || b == 92u8) {
       return true;
@@ -277,7 +277,7 @@ function opens(part: string): boolean {
 
 // Is `part` empty, or a part with white space at an end? A block, a
 // function, a string and an escape can have white space at their ends.
-function loose(part: string): boolean {
+function loose(part: string): bool {
   if (part.len() == 0) {
     return true;
   }
@@ -295,7 +295,7 @@ function ink(text: string): i64 {
 // Is the result of `color` and of `length` the same for `text` after a
 // comment? The comment makes the module read the tokens of the text, and
 // not its bytes.
-function steady(text: string): boolean {
+function steady(text: string): bool {
   let late = "/**/" + text;
   if (ink(text) != ink(late)) {
     return false;
@@ -355,7 +355,7 @@ function check_value(input: u8[]): test.TestOutcome {
 // rule, gives a face that is not correct. A correct face has weights
 // from 1 to 1000 in order. Each of its sources has a URL or a local
 // name, and not the two.
-function wrong_face(text: string): boolean {
+function wrong_face(text: string): bool {
   let sheet = css.parse("@font-face { font-family: a; font-weight: " + text + "; src: " + text + " }");
   for r in sheet.rules() {
     let Some(f) = sheet.font_face(r) else {

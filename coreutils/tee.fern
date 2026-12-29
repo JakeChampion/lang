@@ -37,11 +37,11 @@ function mode_names(): string[] {
   return ["warn", "warn-nopipe", "exit", "exit-nopipe"];
 }
 
-function mode_exits(mode: i32): boolean {
+function mode_exits(mode: i32): bool {
   return mode == mode_exit() || mode == mode_exit_nopipe();
 }
 
-function mode_quiet_on_pipe(mode: i32): boolean {
+function mode_quiet_on_pipe(mode: i32): bool {
   return mode == mode_warn_nopipe() || mode == mode_exit_nopipe();
 }
 
@@ -70,9 +70,9 @@ function help_text(): string {
   return out;
 }
 
-struct Out { w: Writer, name: string, live: boolean, is_file: boolean }
+struct Out { w: Writer, name: string, live: bool, is_file: bool }
 
-struct Copy { outs: Out[], mode: i32, live: i32, ok: boolean }
+struct Copy { outs: Out[], mode: i32, live: i32, ok: bool }
 
 function read_size(): i32 {
   return 65536;
@@ -119,14 +119,14 @@ function close_files(own c: Copy): void {
   }
 }
 
-function open_out(name: string, append: boolean): Result[Writer, IoError] {
+function open_out(name: string, append: bool): Result[Writer, IoError] {
   if (append) {
     return open_appender(name);
   }
   return open_writer(name);
 }
 
-function open_outs(files: string[], append: boolean, mode: i32): Copy {
+function open_outs(files: string[], append: bool, mode: i32): Copy {
   let outs: Out[] = [];
   outs = outs.append(Out { w: stdout(), name: "standard output", live: true, is_file: false });
   let c = Copy { outs: outs, mode: mode, live: 1, ok: true };

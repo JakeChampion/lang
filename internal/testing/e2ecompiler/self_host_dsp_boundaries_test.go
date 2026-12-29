@@ -9,11 +9,11 @@ import (
 )
 
 const dspBoundaryHelpers = `
-function near(a: f64, b: f64): boolean { let d: f64 = a - b; return d >= -0.000000000001 && d <= 0.000000000001; }
-function same(a: f64[], b: f64[]): boolean { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (!near(a[i], b[i])) { return false; } i = i + 1; } return true; }
+function near(a: f64, b: f64): bool { let d: f64 = a - b; return d >= -0.000000000001 && d <= 0.000000000001; }
+function same(a: f64[], b: f64[]): bool { if (a.len() != b.len()) { return false; } let i: i32 = 0; while (i < a.len()) { if (!near(a[i], b[i])) { return false; } i = i + 1; } return true; }
 function graph(n: i32, delay: i32): dsp_core.Graph { match (dsp_core.new_graph(n, delay)) { Some(g) => { return g; }, None => { exit(90); return dsp_core.Graph { capacity: 0, work: [], output: [], delay: [], cursor: 0, previous: 0.0, previous2: 0.0, samples: 0i64, output_count: 0, refused: true }; } } }
 function snapshot(g: dsp_core.Graph): dsp_core.Graph { return g; }
-function unchanged(a: dsp_core.Graph, b: dsp_core.Graph): boolean { return a.capacity == b.capacity && same(a.work, b.work) && same(a.output, b.output) && same(a.delay, b.delay) && a.cursor == b.cursor && a.samples == b.samples && near(a.previous, b.previous) && near(a.previous2, b.previous2); }
+function unchanged(a: dsp_core.Graph, b: dsp_core.Graph): bool { return a.capacity == b.capacity && same(a.work, b.work) && same(a.output, b.output) && same(a.delay, b.delay) && a.cursor == b.cursor && a.samples == b.samples && near(a.previous, b.previous) && near(a.previous2, b.previous2); }
 `
 
 func TestSelfHostDSPBoundaries(t *testing.T) {

@@ -282,12 +282,12 @@ var allTypes = [numTypes]gtype{
 var gtypeNames = [numTypes]string{
 	tI32:         "i32",
 	tI64:         "i64",
-	tBool:        "boolean",
+	tBool:        "bool",
 	tF32:         "f32",
 	tString:      "string",
 	tArrI32:      "i32[]",
 	tArrI64:      "i64[]",
-	tArrBool:     "boolean[]",
+	tArrBool:     "bool[]",
 	tPair:        "Pair",
 	tColor:       "Color",
 	tOptI32:      "Option[i32]",
@@ -701,13 +701,13 @@ func (g *Generator) preludeDecls(b *strings.Builder) {
 	b.WriteString("import \"core/int\";\n")
 	b.WriteString("import \"core/map\";\n")
 	b.WriteString("struct Pair { fst: i32, snd: i32 }\n")
-	b.WriteString("struct Xyz { n: i32, valid: boolean }\n")
+	b.WriteString("struct Xyz { n: i32, valid: bool }\n")
 	b.WriteString("enum Color { Red, Green, Blue }\n")
 	b.WriteString("enum Status { Active, Inactive, Pending }\n")
 	b.WriteString("function (p: Pair) sum(): i32 { return (p.fst + p.snd); }\n")
 	b.WriteString("function (p: Pair) swap(): Pair { return (Pair { fst: p.snd, snd: p.fst }); }\n")
 	b.WriteString("function id[T](x: T): T { return x; }\n")
-	b.WriteString("function pick[T](cond: boolean, a: T, b: T): T { return if (cond) { a } else { b }; }\n")
+	b.WriteString("function pick[T](cond: bool, a: T, b: T): T { return if (cond) { a } else { b }; }\n")
 	if g.profile.floatsAllowed() {
 		b.WriteString("struct Vec2 { x: f32, y: f32 }\n")
 		b.WriteString("enum FShape { FNone, FTwo(f32, f32), FWide(f64, f64) }\n")

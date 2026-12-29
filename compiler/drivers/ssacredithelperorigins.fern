@@ -8,13 +8,13 @@ import "../ssarc";
 import "../semtypes";
 import "../typeinfo";
 
-function require(ok: boolean, code: i32): void {
+function require(ok: bool, code: i32): void {
   if (!ok) {
     exit(code);
   }
 }
 
-pub function same(a: physicalbody.Origin, b: physicalbody.Origin): boolean {
+pub function same(a: physicalbody.Origin, b: physicalbody.Origin): bool {
   if (a.producer != b.producer || a.symbol != b.symbol) {
     return false;
   }
@@ -30,7 +30,7 @@ pub function same(a: physicalbody.Origin, b: physicalbody.Origin): boolean {
   return true;
 }
 
-function unknown(origin: physicalbody.Origin): boolean {
+function unknown(origin: physicalbody.Origin): bool {
   if let Some(_) = origin.helper {
     return false;
   }

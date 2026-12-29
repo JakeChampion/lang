@@ -19,7 +19,7 @@ func TestSelfHostArrayWithIndexDiagnostics(t *testing.T) {
 		{"i64", `let k: i64 = 1; let xs = [4, 5].with(k, 9);`, "i64"},
 		{"u32", `let k: u32 = 1u32; let xs = [4, 5].with(k, 9);`, "u32"},
 		{"u64", `let k: u64 = 1u64; let xs = [4, 5].with(k, 9);`, "u64"},
-		{"boolean", `let xs = [4, 5].with(true, 9);`, "boolean"},
+		{"bool", `let xs = [4, 5].with(true, 9);`, "bool"},
 		{"string", `let xs = [4, 5].with("1", 9);`, "string"},
 		{"inferred-wide-sum", `let b = 0; let v: i64 = 8; let n = v >> b; let off: i32 = 0; let xs = [4, 5].with(off + b, 9);`, "i64"},
 	}
