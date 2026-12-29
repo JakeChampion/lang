@@ -615,6 +615,29 @@ it was 19 of 28. For the other 20 questions of `measure/cases.tsv` and the
 seed 1, the first text gave 18 correct functions and 11 of 14 answers. The
 third text gave 17 and 13.
 
+A sixth record is for `get_events` and `add_event`, the two functions of
+the calendar (#21718). `measure/cases.tsv` has five new questions for
+them. Each row is Qwen3-0.6B with Q8_0 weights on 2026-12-29. "Before" is
+the build without the two functions, with its 27 questions.
+
+| Build | Seed | Correct function | Answer with its facts |
+| --- | --- | --- | --- |
+| Before | 1 | 24 of 27 | 13 of 14 |
+| Before | 2 | 22 of 27 | 11 of 14 |
+| With the calendar | 1 | 29 of 32 | 14 of 16 |
+| With the calendar | 2 | 26 of 32 | 11 of 16 |
+
+For the 27 earlier questions, the count of correct functions was 46 of 54
+before and 48 of 54 after. The count of correct answers was 24 of 28
+before and 23 of 28 after. The change is not larger than the change
+between two seeds.
+
+Qwen3-0.6B chose the correct function for 7 of 10 new questions. With the
+two seeds it did not look at the calendar for "When is my dentist
+appointment?". One time it wrote a date that it did not read. One run had
+Qwen3-1.7B with Q4_0 weights and the seed 1. It chose the correct function
+for the five new questions, and for 8 of 9 earlier ones.
+
 ## Weights of 8 bits
 
 A larger model needs smaller weights (#21222). A phone reads each weight of

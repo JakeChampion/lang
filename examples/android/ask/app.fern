@@ -3,9 +3,11 @@
 // ANativeActivity_onCreate, and std/android/ui/app runs the program of
 // page.fern. README.md tells when the app reaches the network.
 import "std/android";
+import "std/android/calendar";
 import "std/android/clipboard";
 import "std/android/download";
 import "std/android/intents";
+import "std/android/job";
 import "std/android/thermal";
 import "std/android/launch";
 import "std/android/media";
@@ -17,9 +19,13 @@ import "std/android/tile";
 import "std/android/ui/app";
 import "std/android/voice";
 import "std/android/widget";
+import "std/clock";
 import "std/jni";
 import "std/log";
+import "std/tz";
 import "./actions";
+import "./agenda";
+import "./daily";
 import "./document";
 import "./page";
 import "./photo";
@@ -91,6 +97,94 @@ pub function answering_command(env: jni.Env, thiz: usize, intent: usize, flags: 
   return service.command(env, thiz, intent, service.Notice { channel: "work", channel_name: "The model at work", title: "Fern Ask", text: "The model writes an answer.", action: "", stop: "", unlock: false });
 }
 
+const DAY: string = "dev.fern.ask.Day";
+
+// The job of the summary of the day. Android can start the process for it,
+// with no window.
+@jni("dev.fern.ask.Day extends android.app.job.JobService", "boolean onStartJob(android.app.job.JobParameters)")
+pub function day_start(env: jni.Env, thiz: usize, params: usize): u8 {
+  return job.started(env, thiz, params, app_main_entry());
+}
+
+@jni("dev.fern.ask.Day", "boolean onStopJob(android.app.job.JobParameters)")
+pub function day_stop(env: jni.Env, thiz: usize, params: usize): u8 {
+  return job.stopped(env);
+}
+
+@jni("dev.fern.ask.Day", "void onDestroy()")
+pub function day_destroy(env: jni.Env, thiz: usize): void {
+  job.destroyed(env, thiz);
+}
+
+// The action of a tap on the summary of the day, and its channel and its
+// notification.
+const OPEN_DAY: string = "dev.fern.ask.DAY";
+
+const DAYS: string = "days";
+
+const SUMMARY: i32 = 3;
+
+// The numbers of the jobs. A new job stops a job with its number that
+// runs, so the job that runs and the next one have different numbers.
+const JOBS: i32[] = [1, 2];
+
+const HOUR_MS: i64 = 3600000i64;
+
+// Asks Android for the next job of `d`, in the place of the job that waits.
+// While the job `runs` is at work, its next one is on a later day.
+function planned(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
+  let busy = match (runs) {
+    Some(j) => job.id(ctx, j),
+    None => 0,
+  };
+  let free = JOBS.filter((id: i32): boolean => id != busy);
+  for id in free {
+    job.cancel(ctx, id);
+  }
+  if (!d.on) {
+    return;
+  }
+  let wait = daily.delay(tz.local_zone(), clock.now(), d, if (runs.is_some()) { HOUR_MS } else { 0i64 });
+  let taken = job.schedule(ctx, job.Plan { class: DAY, id: free[0], delay_ms: wait, network: true, persists: true });
+  log.info("ask: the next summary in " + (wait / 60000i64).to_string() + " minutes, scheduled: " + taken.to_string());
+}
+
+// Changes the summary of the day to `d`. The system asks the person for the
+// notifications and the calendar, which the summary needs.
+function changed(ctx: usize, d: daily.Daily, runs: Option[job.Job]): void {
+  if (d.on && !(notify.allowed(ctx) && calendar.allowed(ctx))) {
+    android.request_permissions(ctx, [notify.PERMISSION, calendar.PERMISSION]);
+  }
+  planned(ctx, d, runs);
+}
+
+// Shows the summary `text`, and ends its job.
+function brief(ctx: usize, day: Cell[Option[job.Job]], text: string): void {
+  if (text != "") {
+    let posted = notify.post(ctx, notify.Note { ...notify.note(SUMMARY, DAYS, "Your day", text), action: OPEN_DAY });
+  }
+  if let Some(j) = day.get() {
+    job.finish(ctx, j);
+    day.set(None);
+  }
+}
+
+// The message of an event of the job of the summary.
+function daily_event(ctx: usize, day: Cell[Option[job.Job]], e: job.Event): page.Msg {
+  if let Some(j) = day.get() {
+    job.drop(ctx, j);
+    day.set(None);
+  }
+  return match (e) {
+    job.Started(j) => {
+      day.set(Some(j));
+      planned(ctx, store.person(dirs(ctx).talks).daily, Some(j));
+      page.Morning
+    },
+    job.Stopped => page.Evening,
+  };
+}
+
 const ANSWERING: string = "dev.fern.ask.Answering";
 
 // The channel and the ID of the notification of a complete answer.
@@ -100,8 +194,9 @@ const COMPLETE: i32 = 2;
 
 // The work of the model, as the system knows it: the service runs, the
 // lock that keeps the CPU awake or 0, the app asked for the permission to
-// notify, and the window of the app is away.
-struct Work { running: Cell[boolean], lock: Cell[jni.Global], asked: Cell[boolean], away: Cell[boolean] }
+// notify, the window of the app is away, and the job of the summary of the
+// day that runs.
+struct Work { running: Cell[boolean], lock: Cell[jni.Global], asked: Cell[boolean], away: Cell[boolean], day: Cell[Option[job.Job]] }
 
 // Lets the system stop the app again: stops the service and releases the
 // lock.
@@ -121,12 +216,12 @@ function rest(ctx: usize, w: Work): void {
 function working(ctx: usize, w: Work, on: boolean): void {
   if (!on) {
     rest(ctx, w);
-    if (w.away.get()) {
+    if (w.away.get() && w.day.get().is_none()) {
       let posted = notify.post(ctx, notify.note(COMPLETE, ANSWERS, "Fern Ask", "The answer is complete."));
     }
     return;
   }
-  if (!w.asked.get()) {
+  if (!w.asked.get() && !android.detached(ctx)) {
     notify.ask(ctx);
     w.asked.set(true);
   }
@@ -170,6 +265,10 @@ function given(ctx: usize): page.Msg {
     intents.release(ctx, i);
     log.info("ask: a new conversation from " + action);
     return page.New(action == SPEAK);
+  }
+  if (action == OPEN_DAY) {
+    intents.release(ctx, i);
+    return page.OpenDay;
   }
   if (action == SELECTED) {
     let text = intents.extra(ctx, i, SELECTED_TEXT);
@@ -220,6 +319,19 @@ function spoken(c: speech.Change): Option[page.Msg] {
   };
 }
 
+// The events between the times `from` and `to`. Without the permission to
+// read the calendar, the system asks the person for it.
+function events(ctx: usize, from: i64, to: i64): agenda.Reply {
+  if (!calendar.allowed(ctx)) {
+    calendar.ask(ctx);
+    return agenda.Asked;
+  }
+  return match (calendar.events(ctx, from, to)) {
+    Some(all) => agenda.Have(all),
+    None => agenda.Failed,
+  };
+}
+
 // Starts the recognizer `ears`. Without the permission to record, the
 // system asks the person for it.
 function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
@@ -236,7 +348,10 @@ function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
 // The message of an event of the system: the words of a person, a file or
 // a text from another app, or a new look for the model when the app comes
 // back.
-function system(ctx: usize, e: android.Event): Option[page.Msg] {
+function system(ctx: usize, day: Cell[Option[job.Job]], e: android.Event): Option[page.Msg] {
+  if let Some(c) = job.event(e) {
+    return Some(daily_event(ctx, day, c));
+  }
   if let Some(c) = speech.event(e) {
     return spoken(c);
   }
@@ -302,7 +417,8 @@ function app_main(ctx: usize): usize {
   // The recognizer does all its work on the phone.
   let ears = speech.new_on_device(ctx);
   let mouth = voice.new(ctx);
-  let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false) };
+  let work = Work { running: cell_new(false), lock: cell_new(jni.Global { ref: 0 as usize }), asked: cell_new(false), away: cell_new(false), day: cell_new(None) };
+  notify.channel(ctx, notify.Channel { id: DAYS, name: "Summary of the day", importance: notify.DEFAULT });
   notify.channel(ctx, notify.Channel { id: ANSWERS, name: "Answers", importance: notify.DEFAULT });
   let listed = shortcuts.set(ctx, [shortcuts.Shortcut { id: "question", label: NEW_QUESTION, action: QUESTION }, shortcuts.Shortcut { id: "speak", label: SPEAK_QUESTION, action: SPEAK }]);
   if (!listed) {
@@ -316,6 +432,9 @@ function app_main(ctx: usize): usize {
     spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,
     browse: (link: string): boolean => intents.browse(ctx, link),
     act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
+    events: (from: i64, to: i64): agenda.Reply => events(ctx, from, to),
+    plan: (d: daily.Daily): void => changed(ctx, d, work.day.get()),
+    brief: (text: string): void => brief(ctx, work.day, text),
     share: (text: string): boolean => intents.share(ctx, text),
     keep: (name: string, text: string): boolean => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
     hears: ears.is_some(),
@@ -336,7 +455,7 @@ function app_main(ctx: usize): usize {
   };
   let program = page.program(sys).with_effects((own p: page.Page): own page.Page => effects(p, sys)).with_system((e: android.Event): Option[page.Msg] => {
     seen(ctx, work, e);
-    return system(ctx, e);
+    return system(ctx, work.day, e);
   }).with_close((own p: page.Page): own page.Page => {
     rest(ctx, work);
     return page.closed(p);

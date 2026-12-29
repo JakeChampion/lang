@@ -91,10 +91,10 @@ function candidates(f: ssasem.Func, options: ScalarOption[]): boolean[] {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && member(active, b.term.value)) {
+    if (b.term.kind_tag == ssa.RetTerm && member(active, b.term.value)) {
       bad = bad.with(b.term.value, true);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF && member(active, b.term.cond)) {
+    if (b.term.kind_tag == ssa.BrIfTerm && member(active, b.term.cond)) {
       bad = bad.with(b.term.cond, true);
     }
   }

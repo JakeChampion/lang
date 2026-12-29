@@ -247,6 +247,49 @@ function test_colours(): test.TestOutcome {
   ]);
 }
 
+// The colour of a fill of a page with the content `content` and `Lab`
+// spaces. `L` and `Day` have a range from -128 to 127. The white point
+// of `Day` is D65, and that of the other spaces is D50.
+function lab_pixel(content: string): string {
+  let d50 = "/WhitePoint [0.9642 1 0.8249]";
+  let wide = " /Range [-128 127 -128 127]";
+  let lab = "[/Lab << " + d50 + wide + " >>]";
+  let read = "/L " + lab + " /Day [/Lab << /WhitePoint [0.9505 1 1.089]" + wide + " >>] /Short [/Lab << " + d50 + " /Range [-20 20 30 10] >>] /Plain [/Lab << " + d50 + " >>]";
+  let not_read = " /None [/Lab << >>] /Dark [/Lab << /WhitePoint [0.9 0 0.8] >>] /Odd [/Lab << /WhitePoint [0.1 1 9] >>] /Few [/Lab << /WhitePoint [0.9 1] >>]";
+  let more = " /Table [/Indexed " + lab + " 1 <FF8080 88D0C6>] /Spot [/Separation /Gold " + lab + " 5 0 R] /Thin [/Separation /Gold " + lab + " 6 0 R]";
+  let to_red = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0 0] /C1 [54.29 80.81 69.89] /N 1 >>";
+  let two = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0] /C1 [50 0] /N 1 >>";
+  return pixel_of("/ColorSpace << " + read + not_read + more + " >>", content + " 0 0 16 16 re f", [to_red, two], 3, 3);
+}
+
+// A `Lab` space. With the white point D50, the published `Lab` values of
+// the primary colours of sRGB give those colours. The white point
+// changes a colour. A number that is not in its range has the nearest
+// number of the range. PDFium does not use the white point, and it does
+// not hold a number in its range.
+function test_lab(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(lab_pixel("/L cs 54.29 80.81 69.89 sc") + ", " + lab_pixel("/L cs 87.82 -79.29 80.99 sc") + ", " + lab_pixel("/L cs 29.57 68.3 -112.03 sc"), "255 0 0, 0 255 0, 0 0 255"),
+    test.assert_eq(lab_pixel("/L cs 100 0 0 sc") + ", " + lab_pixel("/L cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /L cs"), "255 255 255, 119 119 119, 0 0 0"),
+    test.assert_eq(lab_pixel("/L cs 25 10 -40 sc") + ", " + lab_pixel("/Day cs 25 10 -40 sc"), "36 56 121, 2 58 120"),
+    // The colour of a stroke. The clip keeps the fill off the pixel.
+    test.assert_eq(lab_pixel("/L CS 25 10 -40 SC 8 w 0 12 m 16 12 l S 0 0 1 1 re W n"), "36 56 121"),
+    // The numbers of the range.
+    test.assert_eq(lab_pixel("/L cs 150 0 0 sc") + ", " + lab_pixel("/L cs -20 0 0 sc"), "255 255 255, 0 0 0"),
+    test.assert_eq(lab_pixel("/Plain cs 50 200 0 sc") + ", " + lab_pixel("/Plain cs 50 100 0 sc"), "255 0 124, 255 0 124"),
+    // The pair of b* is not in order, and thus it is -100 and 100.
+    test.assert_eq(lab_pixel("/Short cs 50 40 0 sc") + ", " + lab_pixel("/Short cs 50 0 60 sc"), "151 106 120, 137 118 0"),
+    // The table of an `Indexed` space, and the second space of an ink.
+    test.assert_eq(lab_pixel("/Table cs") + ", " + lab_pixel("/Table cs 1 sc"), "255 255 255, 251 0 0"),
+    test.assert_eq(lab_pixel("/Spot cs") + ", " + lab_pixel("/Spot cs 0.5 sc") + ", " + lab_pixel("/Spot cs 0 sc"), "255 0 0, 255 159 128, 255 255 255"),
+    // Spaces that the module does not read: no white point, a white
+    // point that is not above 0, a white point that the eye cannot see,
+    // and a tint function with two outputs.
+    test.assert_eq(lab_pixel("1 0 0 rg /None cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Dark cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Odd cs 50 0 0 sc"), "0 0 0, 0 0 0, 0 0 0"),
+    test.assert_eq(lab_pixel("1 0 0 rg /Few cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Thin cs 0.5 sc"), "0 0 0, 0 0 0"),
+  ]);
+}
+
 // The object of a function of type 4 with the keys `keys` and the program
 // `text`.
 function calculator(keys: string, text: string): string {
@@ -1579,6 +1622,7 @@ function main(): i32 {
   r = r.it("the unit of a page", test_unit);
   r = r.it("the matrix of a page", test_matrix);
   r = r.it("colour spaces", test_colours);
+  r = r.it("a Lab space", test_lab);
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);
   r = r.it("shadings between two circles", test_radial_shadings);

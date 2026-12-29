@@ -750,7 +750,8 @@ function test_pdf(): test.TestOutcome {
     test.assert_gt(colored(r, red, 740, 790), 50),
     test.assert_gt(ink(r, 1200, 1270), 50),
     test.assert_eq(read(r), "The first page. It has two lines.|Page before*|The fixture, page 1 of 4*|Next page*|"),
-    test.assert_eq(f"{words.x},{words.y} {words.w}x{words.h}", "44,144 632x948"),
+    // The item of the passage has the rectangle of its two lines.
+    test.assert_eq(f"{words.x},{words.y} {words.w}x{words.h}", "107,745 262x83"),
     test.assert_starts_with(problem, "The app cannot open this book: pdf: "),
     test.assert_starts_with(other, "The app cannot open this book: "),
     test.assert_false(other.contains("pdf: ")),
@@ -964,16 +965,28 @@ function test_pdf_saved(): test.TestOutcome {
 
 // The voice reads the text of each page of a PDF file. It goes over the
 // third page, which has no text, and it stops at the end of the file.
+// The lines of the passage that it reads have the colour of the mark
+// over the white of the page. The first page has two such lines, each
+// 39 pixels high, and no pixel outside them has that colour. No pixel
+// at the sides of the page has the colour of the mark of a book.
 function test_pdf_aloud(): test.TestOutcome {
+  let tint = draw.over(draw.with_alpha(paint.day().mark, 112), draw.rgb(255, 255, 255));
   let r = voice(shown(fixture.file(), ""), control.CanSpeak);
+  let before = colored(r, tint, 0, H);
   r = touched(touched(r, 360, 600), 216, 50);
   let first = said(r);
+  let lines = [colored(r, tint, 0, 745), colored(r, tint, 745, 784), colored(r, tint, 784, 789), colored(r, tint, 789, 828), colored(r, tint, 828, H)];
+  let beside = colored(r, paint.day().mark, 0, H);
   r = voice(r, control.Spoke);
   let second = said(r) + " " + where(r.app);
   r = voice(r, control.Spoke);
   let last = said(r) + " " + where(r.app);
   r = voice(r, control.Spoke);
   return done(r, [
+    test.assert_eq(before, 0),
+    test.assert_eq(beside, 0),
+    test.assert_eq(lines.map((n: i32): string => if (n > 5000) { "much" } else { n.to_string() }).join(" "), "0 much 0 much 0"),
+    test.assert_eq(colored(r, tint, 0, H), 0),
     test.assert_eq(first, "The first page. It has two lines."),
     test.assert_eq(second, "The second page. 0:1/4"),
     test.assert_eq(last, "The last page. 0:3/4"),

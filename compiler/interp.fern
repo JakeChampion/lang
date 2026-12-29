@@ -4,6 +4,7 @@ import "./literals";
 import "./lexer";
 import "./lexical";
 import "./parser";
+import "./typeref";
 import "./localfuncs";
 import "./rangeloops";
 import "./defaultargs";
@@ -257,7 +258,7 @@ function box_i64(n: i64): Value {
 }
 
 function zero_value_of(heap: interpheap.Heap, type_name: string): Value {
-  if (parser.spelling_is_view(type_name)) {
+  if (typeref.spelling_is_view(type_name)) {
     return v_view_of(heap, [], parser.array_method_element(type_name));
   }
   if (type_name.ends_with("[]")) {
@@ -366,7 +367,7 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
         if (!a.view && type_name.ends_with("[]")) {
           return val;
         }
-        if (parser.spelling_is_view(type_name)) {
+        if (typeref.spelling_is_view(type_name)) {
           return if (a.view) { val } else { arr_view(a, 0, arr_len(a)) };
         }
       }
@@ -377,7 +378,7 @@ function coerce_to_declared(val: Value, type_name: string, types: TypeTable): Va
       }
       let elem = a.elem;
       if (elem.len() == 0) {
-        let declared = if (is_view) { parser.render_type_ref(ty.args[0]) } else { parser.elem_spelling(type_name) };
+        let declared = if (is_view) { typeref.render_type_ref(ty.args[0]) } else { parser.elem_spelling(type_name) };
         if (parser.type_str_vars(declared, []).len() == 0) {
           elem = declared;
         }
@@ -412,7 +413,7 @@ function holds_scalar(val: Value, k: ast.Scalar): boolean {
 }
 
 // Reports a tuple whose parts each have the width of `ty` already.
-function tuple_holds(t: VTuple, ty: parser.TypeRef): boolean {
+function tuple_holds(t: VTuple, ty: typeref.TypeRef): boolean {
   for i in 0..t.elements.len() {
     let part = ty.args[i];
     if (part.is_tuple && part.array_depth == 0) {
@@ -429,12 +430,12 @@ function tuple_holds(t: VTuple, ty: parser.TypeRef): boolean {
   return true;
 }
 
-function plain_part(part: parser.TypeRef): boolean {
+function plain_part(part: typeref.TypeRef): boolean {
   return part.args.len() == 0 && part.array_depth == 0 && !part.is_tuple && !part.is_fn && !part.is_view;
 }
 
 // A tuple from a value block takes each part of its declared result type.
-function coerce_tuple_parts(val: Value, ty: parser.TypeRef): Value {
+function coerce_tuple_parts(val: Value, ty: typeref.TypeRef): Value {
   if let VTuple(t) = val {
     if (ty.is_tuple && ty.array_depth == 0 && ty.args.len() == t.elements.len()) {
       if (tuple_holds(t, ty)) {
@@ -447,7 +448,7 @@ function coerce_tuple_parts(val: Value, ty: parser.TypeRef): Value {
         if (part.is_tuple && part.array_depth == 0) {
           parts = parts.append(coerce_tuple_parts(item, part));
         } else {
-          parts = parts.append(coerce_int_width(item, parser.render_type_ref(part)));
+          parts = parts.append(coerce_int_width(item, typeref.render_type_ref(part)));
         }
       }
       return v_tuple(parts);
@@ -1166,9 +1167,9 @@ function (t: TypeDecls) named_from(name: string, start: i32): i32 {
 // `sname`, with the type's arguments put in when it applies a generic struct
 // (`Pair[3]`).
 function struct_field_type(types: TypeDecls, parsed: TypeTable, sname: string, field: string): string {
-  let args: parser.TypeRef[] = [];
+  let args: typeref.TypeRef[] = [];
   let at = types.first(sname);
-  if (at < 0 && !parser.plain_type_spelling(sname)) {
+  if (at < 0 && !typeref.plain_type_spelling(sname)) {
     let r = parsed.ref_of(sname);
     if (r.args.len() > 0) {
       args = r.args;
@@ -1189,13 +1190,13 @@ function struct_field_type(types: TypeDecls, parsed: TypeTable, sname: string, f
 
 // applied_spelling is `spelling` with each of `vars` replaced by the matching
 // argument, or `spelling` unchanged when the counts differ.
-function applied_spelling(spelling: string, vars: string[], args: parser.TypeRef[]): string {
+function applied_spelling(spelling: string, vars: string[], args: typeref.TypeRef[]): string {
   if (vars.len() == 0 || vars.len() != args.len()) {
     return spelling;
   }
   let cts: string[] = [];
   for a in args {
-    cts = cts.append(parser.render_type_ref(a));
+    cts = cts.append(typeref.render_type_ref(a));
   }
   return parser.subst_ty(spelling, vars, cts);
 }
@@ -1316,7 +1317,7 @@ pub struct CallParams { names: string[], types: string[], scalars: ast.Scalar[],
 // `method_results` holds each result of method_ret_type, `field_types` each
 // result of field_type_of, and `parsed` each spelling that a run parses
 // because `types` does not hold it.
-pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: parser.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
+pub struct Funcs { params: CallParams[], decls: ast.FuncDecl[], runtime_names: util.NameIndex, qualifiers: util.NameIndex, iterator_decls: i32[], receivers: string[], receiver_args: string[][], receiver_refs: typeref.TypeRef[], captures: string[][][], cleanups: deferlower.Cleanup[], plain: boolean[], uses: Option[checker.InterpLastUses], moves: Cell[Option[interpheap.MoveKeys]][], bodies: Cell[Option[ast.Stmt[]]][], tables: Option[Value][], types: TypeTable, ret_instances: RetInstance[][], method_results: Cell[SpellingMemo], field_types: Cell[SpellingMemo], parsed: Cell[ParsedRefs], impls: parser.ImplInfo[] }
 
 // The last-use keys of declaration i, computed at the first request.
 function (f: Funcs) moves_of(i: i32): interpheap.MoveKeys {
@@ -1414,7 +1415,7 @@ function (f: Funcs) constant_of(i: i32, heap: interpheap.Heap, owners: VariantOw
 // A memo of type spellings: `rets[i]` is the result for the key `keys.names[i]`.
 struct SpellingMemo { keys: util.NameIndex, rets: string[] }
 
-struct ParsedRefs { index: util.NameIndex, refs: parser.TypeRef[] }
+struct ParsedRefs { index: util.NameIndex, refs: typeref.TypeRef[] }
 
 function no_spellings(): SpellingMemo {
   return SpellingMemo { keys: util.name_index([]), rets: [] };
@@ -1439,7 +1440,7 @@ struct RetInstance { type_args: string[], ret: string }
 // has the spelling of each type argument. `substitutable` is true when
 // subst_ref on the parsed type gives what parser.subst_ty gives for the
 // spelling, for type arguments that are plain names.
-pub struct TypeTable { index: util.NameIndex, refs: parser.TypeRef[], bound: string[], targs: string[][], substitutable: boolean[] }
+pub struct TypeTable { index: util.NameIndex, refs: typeref.TypeRef[], bound: string[], targs: string[][], substitutable: boolean[] }
 
 function no_types(): TypeTable {
   return TypeTable { index: util.name_index([]), refs: [], bound: [], targs: [], substitutable: [] };
@@ -1448,7 +1449,7 @@ function no_types(): TypeTable {
 // False for each shape that parser.subst_ty spells in a different way from
 // render_type_ref: a function type, a `Vec`, a qualified name, an `own`
 // prefix, and an array of tuples.
-function ref_substitutable(ref: parser.TypeRef): boolean {
+function ref_substitutable(ref: typeref.TypeRef): boolean {
   if (ref.is_fn || ref.is_once || ref.base == "Vec" || util.contains(ref.base, ":") || util.contains(ref.base, " ") || ref.is_tuple && ref.array_depth > 0) {
     return false;
   }
@@ -1460,22 +1461,22 @@ function ref_substitutable(ref: parser.TypeRef): boolean {
   return true;
 }
 
-function subst_ref(ref: parser.TypeRef, vars: string[], cts: string[]): parser.TypeRef {
+function subst_ref(ref: typeref.TypeRef, vars: string[], cts: string[]): typeref.TypeRef {
   if (ref.args.len() == 0) {
     if (!ref.is_tuple && !ref.is_view) {
       for k in 0..vars.len() {
         if (vars[k] == ref.base) {
-          return parser.TypeRef { ...ref, base: cts[k] };
+          return typeref.TypeRef { ...ref, base: cts[k] };
         }
       }
     }
     return ref;
   }
-  let args: parser.TypeRef[] = [];
+  let args: typeref.TypeRef[] = [];
   for a in ref.args {
     args = args.append(subst_ref(a, vars, cts));
   }
-  return parser.TypeRef { ...ref, args: args };
+  return typeref.TypeRef { ...ref, args: args };
 }
 
 // parser.subst_ty(spelling, vars, cts), done on the parsed type when the
@@ -1486,33 +1487,33 @@ function (t: TypeTable) subst(spelling: string, vars: string[], cts: string[]): 
     return parser.subst_ty(spelling, vars, cts);
   }
   for c in cts {
-    if (!parser.plain_type_spelling(c)) {
+    if (!typeref.plain_type_spelling(c)) {
       return parser.subst_ty(spelling, vars, cts);
     }
   }
-  return parser.render_type_ref(subst_ref(t.refs[at], vars, cts));
+  return typeref.render_type_ref(subst_ref(t.refs[at], vars, cts));
 }
 
-function arg_spellings(ref: parser.TypeRef): string[] {
+function arg_spellings(ref: typeref.TypeRef): string[] {
   let out: string[] = [];
   for a in ref.args {
-    out = out.append(parser.render_type_ref(a));
+    out = out.append(typeref.render_type_ref(a));
   }
   return out;
 }
 
-function (t: TypeTable) ref_of(spelling: string): parser.TypeRef {
-  if (parser.plain_type_spelling(spelling)) {
-    return parser.parse_type_ref(spelling);
+function (t: TypeTable) ref_of(spelling: string): typeref.TypeRef {
+  if (typeref.plain_type_spelling(spelling)) {
+    return typeref.parse_type_ref(spelling);
   }
   let i = t.index.find(spelling);
-  return if (i >= 0) { t.refs[i] } else { parser.parse_type_ref(spelling) };
+  return if (i >= 0) { t.refs[i] } else { typeref.parse_type_ref(spelling) };
 }
 
 // A plain name needs no entry: no reader parses it. An array spelling also
 // adds the spelling of its element, which an index read coerces to.
 function with_spelling(own acc: util.NameIndex, spelling: string): util.NameIndex {
-  if (spelling.len() == 0 || parser.plain_type_spelling(spelling) || acc.has(spelling)) {
+  if (spelling.len() == 0 || typeref.plain_type_spelling(spelling) || acc.has(spelling)) {
     return acc;
   }
   let grown = util.grown(acc, spelling);
@@ -1580,7 +1581,7 @@ function func_spellings(fd: ast.FuncDecl, generic: boolean, own acc: Spellings):
 }
 
 // False when bound_ref_spelling can read a constant for a part of `ref`.
-function closed_ref(ref: parser.TypeRef, runtime_names: util.NameIndex): boolean {
+function closed_ref(ref: typeref.TypeRef, runtime_names: util.NameIndex): boolean {
   if (runtime_names.chain(ref.base) >= 0) {
     return false;
   }
@@ -1593,11 +1594,11 @@ function closed_ref(ref: parser.TypeRef, runtime_names: util.NameIndex): boolean
 }
 
 // The result of bound_ref_spelling for a closed `ref`.
-function closed_spelling_of(ref: parser.TypeRef, original: string): string {
+function closed_spelling_of(ref: typeref.TypeRef, original: string): string {
   if (ref.args.len() == 0 && original.len() > 0) {
     return original;
   }
-  return parser.render_type_ref(ref);
+  return typeref.render_type_ref(ref);
 }
 
 function type_table(index: util.NameIndex, runtime_names: util.NameIndex): TypeTable {
@@ -1612,10 +1613,10 @@ function table_entries(own t: TypeTable, runtime_names: util.NameIndex): TypeTab
   let substitutable = t.substitutable;
   for i in refs.len()..t.index.names.len() {
     let spelling = t.index.names[i];
-    let ref = parser.parse_type_ref(spelling);
+    let ref = typeref.parse_type_ref(spelling);
     bound = bound.append(if (closed_ref(ref, runtime_names)) { closed_spelling_of(ref, spelling) } else { "" });
     targs = targs.append(arg_spellings(ref));
-    substitutable = substitutable.append(ref_substitutable(ref) && parser.render_type_ref(ref) == spelling);
+    substitutable = substitutable.append(ref_substitutable(ref) && typeref.render_type_ref(ref) == spelling);
     refs = refs.append(ref);
   }
   return TypeTable { index: t.index, refs: refs, bound: bound, targs: targs, substitutable: substitutable };
@@ -1676,11 +1677,11 @@ function derived_types(own funcs: Funcs, seeds: util.NameIndex, structs: ast.Str
 
 // The levels of nesting in `ref`: one for each array suffix and one for each
 // list of type arguments.
-function ref_depth(ref: parser.TypeRef): i32 {
+function ref_depth(ref: typeref.TypeRef): i32 {
   return ref.array_depth + (if (ref.args.len() == 0) { 0 } else { deepest_ref(ref.args) + 1 });
 }
 
-function deepest_ref(refs: parser.TypeRef[]): i32 {
+function deepest_ref(refs: typeref.TypeRef[]): i32 {
   let deepest = 0;
   for r in refs {
     let d = ref_depth(r);
@@ -1691,7 +1692,7 @@ function deepest_ref(refs: parser.TypeRef[]): i32 {
   return deepest;
 }
 
-function derived_spellings(own acc: util.NameIndex, spelling: string, ref: parser.TypeRef, funcs: Funcs, methods: i32[], structs: ast.StructDecl[], types: TypeTable): util.NameIndex {
+function derived_spellings(own acc: util.NameIndex, spelling: string, ref: typeref.TypeRef, funcs: Funcs, methods: i32[], structs: ast.StructDecl[], types: TypeTable): util.NameIndex {
   if (spelling.ends_with("[]")) {
     return with_spelling(acc, slice_unchecked(spelling, 0, spelling.len() - 2).to_owned());
   }
@@ -1738,7 +1739,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let iterator_decls: i32[] = [];
   let receivers: string[] = [];
   let receiver_args: string[][] = [];
-  let receiver_refs: parser.TypeRef[] = [];
+  let receiver_refs: typeref.TypeRef[] = [];
   let cleanups: deferlower.Cleanup[] = [];
   let captures: string[][][] = [];
   let plain: boolean[] = [];
@@ -1746,7 +1747,7 @@ function funcs_of(decls: ast.FuncDecl[], uses: Option[checker.InterpLastUses], s
   let spellings = Spellings { index: util.name_index([]), calls: [], seeds: util.name_index([]), generic: false };
   for fd in decls {
     params = params.append(param_layout(fd));
-    let receiver_ref = parser.parse_type_ref(fd.receiver_type);
+    let receiver_ref = typeref.parse_type_ref(fd.receiver_type);
     spellings = func_spellings(fd, fd.type_params.len() > 0 || fd.all_type_params.len() > 0 || receiver_ref.args.len() > 0, spellings);
     let qualifier = name_qualifier(fd.name);
     if (qualifier.len() > 0 && fd.receiver_type.len() == 0 && !qualifiers.has(qualifier)) {
@@ -2027,7 +2028,7 @@ function method_ret_type(funcs: Funcs, recv_ty: string, name: string): string {
 // The declared type of `field` in the struct type `sname`, as struct_field_type gives it.
 @noinline
 function field_type_of(e: Env, sname: string, field: string): string {
-  if (parser.plain_type_spelling(sname)) {
+  if (typeref.plain_type_spelling(sname)) {
     return struct_field_type(e.type_decls, e.funcs.types, sname, field);
   }
   return applied_field_type(e, sname, field);
@@ -2052,13 +2053,13 @@ function memo_key(spelling: string, name: string): string {
 
 // The parsed type of a spelling that `funcs.types` does not hold.
 @noinline
-function run_time_ref(funcs: Funcs, spelling: string): parser.TypeRef {
+function run_time_ref(funcs: Funcs, spelling: string): typeref.TypeRef {
   let known = funcs.parsed.get();
   let at = known.index.find(spelling);
   if (at >= 0) {
     return known.refs[at];
   }
-  let ref = parser.parse_type_ref(spelling);
+  let ref = typeref.parse_type_ref(spelling);
   funcs.parsed.set(ParsedRefs { index: util.name_index([]), refs: [] });
   funcs.parsed.set(ParsedRefs { index: util.grown(known.index, spelling), refs: known.refs.append(ref) });
   return ref;
@@ -2086,7 +2087,7 @@ function matched_method_ret_type(funcs: Funcs, recv_ty: string, name: string): s
 
 // Match the static receiver and substitute its arguments into the result
 // using the same parsed types. An empty result can itself be a match.
-function matched_method_result(fd: ast.FuncDecl, d: parser.TypeRef, recv_ty: string, types: TypeTable): Option[string] {
+function matched_method_result(fd: ast.FuncDecl, d: typeref.TypeRef, recv_ty: string, types: TypeTable): Option[string] {
   if (d.args.len() == 0) {
     return if (fd.receiver_type == recv_ty) { Some(fd.ret_type) } else { None };
   }
@@ -2094,7 +2095,7 @@ function matched_method_result(fd: ast.FuncDecl, d: parser.TypeRef, recv_ty: str
     return None;
   }
   let at = types.index.find(recv_ty);
-  let r = if (at >= 0) { types.refs[at] } else { parser.parse_type_ref(recv_ty) };
+  let r = if (at >= 0) { types.refs[at] } else { typeref.parse_type_ref(recv_ty) };
   if (d.base != r.base || d.args.len() != r.args.len()) {
     return None;
   }
@@ -2144,8 +2145,8 @@ function func_ret_type(funcs: Funcs, name: string, targs: string[]): string {
 function substituted_ret_type(funcs: Funcs, fd: ast.FuncDecl, targs: string[]): string {
   let concrete = targs;
   for i in 0..targs.len() {
-    if (!parser.plain_type_spelling(targs[i])) {
-      concrete = concrete.with(i, parser.render_type_ref(funcs.types.ref_of(targs[i])));
+    if (!typeref.plain_type_spelling(targs[i])) {
+      concrete = concrete.with(i, typeref.render_type_ref(funcs.types.ref_of(targs[i])));
     }
   }
   return funcs.types.subst(fd.ret_type, fd.all_type_params, concrete);
@@ -2449,11 +2450,11 @@ function cell_kind_of(elem: string): string {
 // its initial value, so `cell_new(2)` is an i32 cell until the declaration
 // settles it, as the literal itself settles. Only a numeric cell changes
 // kind; the cell comes back unchanged when the kinds agree.
-function cell_as_declared(c: VCell, ref: parser.TypeRef): Value {
+function cell_as_declared(c: VCell, ref: typeref.TypeRef): Value {
   if (ref.base != "Cell" || ref.args.len() != 1) {
     return VCell(VCell { ...c });
   }
-  let want = cell_kind_of(parser.render_type_ref(ref.args[0]));
+  let want = cell_kind_of(typeref.render_type_ref(ref.args[0]));
   if (want == c.kind || !cell_kind_numeric(want) || !cell_kind_numeric(c.kind)) {
     return VCell(VCell { ...c });
   }
@@ -6543,7 +6544,7 @@ function converted_residual(r: Value, env: Env): Value {
   if (ret.base != "Result" || ret.args.len() != 2) {
     return r;
   }
-  let target = parser.render_type_ref(ret.args[1]);
+  let target = typeref.render_type_ref(ret.args[1]);
   let e = sv.field_values[0];
   let source = value_base_name(e);
   let to = checker.receiver_namespace(util.base_type_name(target));
@@ -7556,10 +7557,10 @@ function type_binding(name: string, env: Env): Value {
 // Reports a spelling that names no constant of the module: a plain name that
 // no function has, or an array of a plain name.
 function closed_spelling(spelling: string, funcs: Funcs): boolean {
-  if (parser.plain_type_spelling(spelling)) {
+  if (typeref.plain_type_spelling(spelling)) {
     return funcs.runtime_names.chain(spelling) < 0;
   }
-  return parser.array_of_plain_spelling(spelling);
+  return typeref.array_of_plain_spelling(spelling);
 }
 
 function bound_type_spelling(spelling: string, env: Env): string {
@@ -7579,17 +7580,17 @@ function bound_type_spelling(spelling: string, env: Env): string {
 
 // Children already have a parsed type. Keep the original spelling at the
 // outermost level, where the caller can observe its spelling directly.
-function bound_ref_spelling(ref: parser.TypeRef, original: string, env: Env): string {
+function bound_ref_spelling(ref: typeref.TypeRef, original: string, env: Env): string {
   let base = bound_base(ref, env);
   if (ref.args.len() == 0 && base == ref.base) {
-    return if (original.len() > 0) { original } else { parser.render_type_ref(ref) };
+    return if (original.len() > 0) { original } else { typeref.render_type_ref(ref) };
   }
-  return parser.render_type_ref(parser.TypeRef { ...ref, base: base, args: bound_args(ref.args, env) });
+  return typeref.render_type_ref(typeref.TypeRef { ...ref, base: base, args: bound_args(ref.args, env) });
 }
 
 // What `ref.base` names in `env`: the bound type, the value of a constant
 // that a bare name binds, or the base itself.
-function bound_base(ref: parser.TypeRef, env: Env): string {
+function bound_base(ref: typeref.TypeRef, env: Env): string {
   match (type_binding(ref.base, env)) {
     VType(tv) => {
       return tv.name;
@@ -7606,13 +7607,13 @@ function bound_base(ref: parser.TypeRef, env: Env): string {
 
 // The type arguments `args` with the names that `env` binds replaced, as
 // parsed types that render as bound_ref_spelling spells them.
-function bound_args(args: parser.TypeRef[], env: Env): parser.TypeRef[] {
-  let out: parser.TypeRef[] = [];
+function bound_args(args: typeref.TypeRef[], env: Env): typeref.TypeRef[] {
+  let out: typeref.TypeRef[] = [];
   for a in args {
     if (!env.tynames && a.args.len() == 0 && (a.array_depth > 0 || env.funcs.runtime_names.chain(a.base) < 0)) {
       out = out.append(a);
     } else {
-      out = out.append(parser.TypeRef { ...a, base: bound_base(a, env), args: bound_args(a.args, env) });
+      out = out.append(typeref.TypeRef { ...a, base: bound_base(a, env), args: bound_args(a.args, env) });
     }
   }
   return out;
@@ -8193,12 +8194,12 @@ function eval_var_init(v: ast.StmtVar, own env: Env): ExprResult {
 
 function (types: TypeTable) written_args(type_name: string): string[] {
   let i = types.index.find(type_name);
-  return if (i >= 0) { types.targs[i] } else { arg_spellings(parser.parse_type_ref(type_name)) };
+  return if (i >= 0) { types.targs[i] } else { arg_spellings(typeref.parse_type_ref(type_name)) };
 }
 
 function struct_targs(type_name: string, env: Env): string[] {
   let out: string[] = [];
-  if (!parser.plain_type_spelling(type_name)) {
+  if (!typeref.plain_type_spelling(type_name)) {
     let written = env.funcs.types.written_args(type_name);
     if (written.len() > 0) {
       return written;
@@ -8426,9 +8427,9 @@ function applied_type_in(t: string, base: string, types: TypeTable): string {
   return applied_in_ref(types.ref_of(t), base);
 }
 
-function applied_in_ref(r: parser.TypeRef, base: string): string {
+function applied_in_ref(r: typeref.TypeRef, base: string): string {
   if (r.base == base) {
-    return parser.render_type_ref(r);
+    return typeref.render_type_ref(r);
   }
   for a in r.args {
     let hit = applied_in_ref(a, base);
@@ -8469,7 +8470,7 @@ function call_assoc_at(heap: interpheap.Heap, ai: i32, type_name: string, name: 
   let captures = funcs.captures[ai];
   let env = Env { ...new_module_env(heap, funcs, owners, type_decls), ret: fd.ret_type, try_cleanup: funcs.cleanups[ai], cells: captures.len() > 0, moves: funcs.moves_of(ai) };
   env = bind_tyargs(env, fd, false, v_absent(), args, type_args, expect);
-  if (!parser.plain_type_spelling(type_name)) {
+  if (!typeref.plain_type_spelling(type_name)) {
     let targs = funcs.types.written_args(type_name);
     // finalize_impl_method appends the impl parameters after the method's own.
     let tps: string[] = [];
@@ -8540,12 +8541,12 @@ function tyarg_of_value(v: Value): string {
   }
 }
 
-function tyarg_match_refs(dref: parser.TypeRef, tp: string, aref: parser.TypeRef): string {
+function tyarg_match_refs(dref: typeref.TypeRef, tp: string, aref: typeref.TypeRef): string {
   if (dref.base == tp && dref.args.len() == 0 && aref.array_depth >= dref.array_depth) {
     if (dref.array_depth == 0) {
-      return parser.render_type_ref(aref);
+      return typeref.render_type_ref(aref);
     }
-    return parser.render_type_ref(parser.TypeRef { ...aref, array_depth: aref.array_depth - dref.array_depth });
+    return typeref.render_type_ref(typeref.TypeRef { ...aref, array_depth: aref.array_depth - dref.array_depth });
   }
   if (dref.array_depth != aref.array_depth || dref.base != aref.base || dref.args.len() != aref.args.len()
     || dref.is_tuple != aref.is_tuple || dref.is_fn != aref.is_fn || dref.is_view != aref.is_view) {
@@ -8583,7 +8584,7 @@ function tyarg_match(funcs: Funcs, decl: string, tp: string, v: Value): string {
 }
 
 // Reuse both declared and instantiated generic spellings across calls.
-function call_type_ref(funcs: Funcs, spelling: string): parser.TypeRef {
+function call_type_ref(funcs: Funcs, spelling: string): typeref.TypeRef {
   let at = funcs.types.index.find(spelling);
   return if (at >= 0) { funcs.types.refs[at] } else { run_time_ref(funcs, spelling) };
 }
@@ -8592,7 +8593,7 @@ function match_call_spelling(funcs: Funcs, decl: string, tp: string, actual: str
   if (decl == tp) {
     return actual;
   }
-  if (parser.plain_type_spelling(decl) || parser.plain_type_spelling(actual)) {
+  if (typeref.plain_type_spelling(decl) || typeref.plain_type_spelling(actual)) {
     return "";
   }
   return tyarg_match_refs(call_type_ref(funcs, decl), tp, call_type_ref(funcs, actual));
@@ -8640,7 +8641,7 @@ function bind_tyargs(env: Env, fd: ast.FuncDecl, has_recv: boolean, recv: Value,
 }
 
 // A receiver method can bind its simple type arguments to constants at a call.
-function receiver_arg_names(fd: ast.FuncDecl, receiver: parser.TypeRef): string[] {
+function receiver_arg_names(fd: ast.FuncDecl, receiver: typeref.TypeRef): string[] {
   let names: string[] = [];
   if (fd.receiver_name.len() > 0) {
     for a in receiver.args {
@@ -8657,7 +8658,7 @@ function receiver_arg_names(fd: ast.FuncDecl, receiver: parser.TypeRef): string[
 function has_const_token(spelling: string): boolean {
   for i in 0..spelling.len() {
     let ch = spelling[i];
-    if (ch >= b'0' && ch <= b'9' && (i == 0 || !parser.ident_byte(spelling[i - 1] as i32))) {
+    if (ch >= b'0' && ch <= b'9' && (i == 0 || !typeref.ident_byte(spelling[i - 1] as i32))) {
       return true;
     }
   }
@@ -8668,7 +8669,7 @@ function has_const_token(spelling: string): boolean {
 // receiver's static type fills with a const argument: N in
 // `function (r: Ring[N, T]) cap()` called on a `Ring[4, string]`. A struct
 // value does not carry its type arguments, so the call site gives the type.
-function bind_receiver_consts(env: Env, receiver: parser.TypeRef, recv_type: string, names: string[]): Env {
+function bind_receiver_consts(env: Env, receiver: typeref.TypeRef, recv_type: string, names: string[]): Env {
   let e = env;
   if (!has_const_token(recv_type)) {
     return e;
@@ -8752,7 +8753,7 @@ function receiver_method_index(funcs: Funcs, name: string, recv_type: string): i
 }
 
 function runtime_receiver_name(spelling: string): string {
-  if (parser.spelling_is_view(spelling)) {
+  if (typeref.spelling_is_view(spelling)) {
     return "ArrayView";
   }
   if (is_array_recv_type(spelling)) {
@@ -12581,7 +12582,7 @@ function eval_match_stmt(m: ast.StmtMatch, own env: Env): StepResult {
 // `vname`, with the arguments of the scrutinee's static type put in:
 // `Ring[4, string]` for the payload `Ring[N, T]` of `Full` in a
 // `Slot[4, string]`.
-function payload_decl_type(env: Env, owner: string, vname: string, k: i32, r: parser.TypeRef): string {
+function payload_decl_type(env: Env, owner: string, vname: string, k: i32, r: typeref.TypeRef): string {
   let only: i32 = -1;
   let many = false;
   let i = env.type_decls.first(vname);

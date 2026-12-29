@@ -1,6 +1,6 @@
 // Tests of std/pdf/text: the lines and the spaces of a page, the encodings
-// and the character maps of fonts, the graphics state, forms, and content
-// that is made to cost much.
+// and the character maps of fonts, the graphics state, forms, the place
+// of each glyph, and content that is made to cost much.
 import "std/deflate";
 import "std/fuzz";
 import "std/hex";
@@ -57,7 +57,9 @@ function text_with(m: Made, limit: i32): string {
       };
       match (text.page(d, p)) {
         Ok(found) => {
-          return found;
+          // The text with the places of the glyphs is the same text.
+          let same = text.placed(d, p).map((t: text.Placed): boolean => t.text == found).unwrap_or(false);
+          return if (same) { found } else { "the text with places is different from: " + found };
         },
         Err(e) => {
           return "page: " + e.message();
@@ -72,7 +74,7 @@ function text_of(m: Made): string {
 }
 
 // The text of a page with the content `content` and the font `F1`, which
-// is Helvetica with no widths. Each glyph of that font is 0.5 of the size.
+// is Helvetica with the widths of the standard font.
 function plain(content: string): string {
   return text_of(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA));
 }
@@ -215,6 +217,119 @@ function test_graphics(): test.TestOutcome {
   ]);
 }
 
+// The first page of `m` with the place of each glyph.
+function placed_of(m: Made): Option[text.Placed] {
+  let Ok(d) = read.open((m.text + "trailer\n<< /Root 1 0 R >>\n").bytes()) else {
+    return None;
+  };
+  let Some(p) = d.page(0) else {
+    return None;
+  };
+  return text.placed(d, p).ok();
+}
+
+// The number `x` with two decimal places at most.
+function num(x: f64): string {
+  let r = (x * 100.0).round() / 100.0;
+  return if (r == 0.0) { "0" } else { r.to_string() };
+}
+
+function cell_text(c: text.Cell): string {
+  return [num(c.x), num(c.y), num(c.ax), num(c.ay), num(c.bx), num(c.by)].join(" ");
+}
+
+// The text of the first page of `m`, the bytes where the text of each
+// glyph starts, and the cells of the glyphs `which`.
+function places(m: Made, which: [i32]): string {
+  let Some(t) = placed_of(m) else {
+    return "no text";
+  };
+  let out = [t.text, t.starts.map((s: i32): string => s.to_string()).join(" ")];
+  for k in which {
+    out = out.append(cell_text(t.cell(k)));
+  }
+  return out.join(" | ");
+}
+
+// As `places`, for a page with the content `content` in Helvetica.
+function plain_places(content: string, which: [i32]): string {
+  return places(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA), which);
+}
+
+// The cell of a glyph has its corner below the baseline by the descent
+// of the font. Its side along the text is the width of the glyph, and
+// its side across the text is from the descent to the ascent. PDFium
+// gives the same origin and the same width to each glyph of these pages.
+function test_places(): test.TestOutcome {
+  let tall = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf 20 250 Td (a) Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Garamond /FontDescriptor 6 0 R >>").object(6, "<< /Type /FontDescriptor /Ascent 900 /Descent -300 >>");
+  let joined = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf 20 250 Td (AB) Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Garamond /Encoding << /Type /Encoding /Differences [65 /uni00410042 /ffi] >> >>");
+  let widths = one_page("/Font << /F1 5 0 R >>", "BT /F1 10 Tf 20 250 Td <0102> Tj ET").object(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Garamond /FirstChar 1 /Widths [300 700] /ToUnicode 6 0 R >>").stream(6, "", map("<00> <FF>", "2 beginbfchar <01> <0041> <02> <00660066> endbfchar"));
+  let letters = map("<0000> <FFFF>", "1 beginbfrange <0001> <0005> <0048> endbfrange");
+  let down = composite("BT /F1 10 Tf 100 700 Td <00010002> Tj ET", "/Encoding /Identity-V", "", letters);
+  let form = one_page("/Font << /F1 5 0 R >> /XObject << /X1 6 0 R >>", "/X1 Do").object(5, HELVETICA).stream(6, "/Subtype /Form /Matrix [2 0 0 2 0 -50]", "BT /F1 10 Tf 10 100 Td (a) Tj ET");
+  return all_of([
+    // Helvetica has no font descriptor here: 0.2 of the size is below
+    // the baseline, and 0.8 is above it. The space is a glyph.
+    test.assert_eq(plain_places("BT /F1 12 Tf 20 250 Td (Hello World) Tj ET", [0, 5]), "Hello World | 0 1 2 3 4 5 6 7 8 9 10 | 20 247.6 8.66 0 0 12 | 47.34 247.6 3.34 0 0 12"),
+    // The space that the module writes for a gap is not a glyph.
+    test.assert_eq(plain_places("BT /F1 10 Tf 20 250 Td [(AV) -500 (AV)] TJ ET", [2]), "AV AV | 0 1 3 4 | 38.34 248 6.67 0 0 10"),
+    test.assert_eq(plain_places("BT /F1 10 Tf 12 TL 20 250 Td (a) Tj T* (b) Tj ET", [1]), "a\nb | 0 2 | 20 236 5.56 0 0 10"),
+    // Text that goes up the page, a scale of the matrix, the horizontal
+    // scale, and the rise.
+    test.assert_eq(plain_places("BT /F1 10 Tf 0 1 -1 0 100 50 Tm (Up) Tj ET", [0, 1]), "Up | 0 1 | 102 50 0 7.22 -10 0 | 102 57.22 0 5.56 -10 0"),
+    test.assert_eq(plain_places("q 2 0 0 3 10 20 cm BT /F1 10 Tf 5 60 Td (B) Tj ET Q", [0]), "B | 0 | 20 194 13.34 0 0 30"),
+    test.assert_eq(plain_places("BT /F1 10 Tf 150 Tz 20 250 Td (W) Tj ET", [0]), "W | 0 | 20 248 14.16 0 0 10"),
+    test.assert_eq(plain_places("BT /F1 10 Tf 20 250 Td 4 Ts (b) Tj ET", [0]), "b | 0 | 20 252 5.56 0 0 10"),
+    // The ascent and the descent of a font descriptor.
+    test.assert_eq(places(tall, [0]), "a | 0 | 20 247 5 0 0 12"),
+    // A glyph with a text of two characters, and a glyph whose
+    // character is three bytes.
+    test.assert_eq(places(joined, [0, 1]), "ABﬃ | 0 2 | 20 248 5 0 0 10 | 25 248 5 0 0 10"),
+    test.assert_eq(places(widths, [0, 1]), "Aff | 0 1 | 20 248 3 0 0 10 | 23 248 7 0 0 10"),
+    // A glyph of a vertical font has its origin at the middle of its
+    // top, and the next glyph is below it.
+    test.assert_eq(places(down, [0, 1]), "HI | 0 1 | 95 700 0 -10 10 0 | 95 690 0 -10 10 0"),
+    // The matrix of a form.
+    test.assert_eq(places(form, [0]), "a | 0 | 20 146 11.12 0 0 20"),
+    test.assert_eq(plain_places("", []), " | "),
+  ]);
+}
+
+// The cells of the bytes `from` to `to` of the text of a page with the
+// content `content` in Helvetica.
+function runs(content: string, from: i32, to: i32): string {
+  let Some(t) = placed_of(one_page("/Font << /F1 5 0 R >>", content).object(5, HELVETICA)) else {
+    return "no text";
+  };
+  return t.cells_of(from, to).map((c: text.Cell): string => cell_text(c)).join(" | ");
+}
+
+// The cells of a part of the text: one cell for the glyphs that continue
+// on one line.
+function test_cells_of(): test.TestOutcome {
+  let hello = "BT /F1 12 Tf 20 250 Td (Hello World) Tj ET";
+  let lines = "BT /F1 10 Tf 12 TL 20 250 Td (one) Tj T* (two) Tj ET";
+  let columns = "BT /F1 10 Tf 20 250 Td (a) Tj 100 0 Td (b) Tj ET";
+  return all_of([
+    test.assert_eq(runs(hello, 0, 5), "20 247.6 27.34 0 0 12"),
+    test.assert_eq(runs(hello, 6, 11), "50.67 247.6 31.33 0 0 12"),
+    test.assert_eq(runs(hello, 0, 11), "20 247.6 62 0 0 12"),
+    test.assert_eq(runs(hello, 1, 3), "28.66 247.6 9.34 0 0 12"),
+    test.assert_eq(runs(hello, -5, 1), "20 247.6 8.66 0 0 12"),
+    test.assert_eq(runs(hello, 5, 5) + "|" + runs(hello, 40, 50) + "|" + runs(hello, 8, 2), "||"),
+    // A cell for each line, and a cell for each column of one line.
+    test.assert_eq(runs(lines, 0, 7), "20 248 16.68 0 0 10 | 20 236 15.56 0 0 10"),
+    test.assert_eq(runs(columns, 0, 3), "20 248 5.56 0 0 10 | 120 248 5.56 0 0 10"),
+    // A string that starts a small distance after the last glyph, or
+    // before its end, continues the cell.
+    test.assert_eq(runs("BT /F1 10 Tf 20 250 Td [(AV) -500 (AV) 100 (A)] TJ ET", 0, 6), "20 248 37.35 0 0 10"),
+    // Text that goes up the page.
+    test.assert_eq(runs("BT /F1 10 Tf 0 1 -1 0 100 50 Tm (Up) Tj ET", 0, 2), "102 50 0 12.78 -10 0"),
+    // Glyphs of two sizes on one line are two cells.
+    test.assert_eq(runs("BT /F1 10 Tf 20 250 Td (a) Tj /F1 20 Tf (b) Tj ET", 0, 2), "20 248 5.56 0 0 10 | 25.56 246 11.12 0 0 20"),
+  ]);
+}
+
 function test_forms(): test.TestOutcome {
   let m = one_page("/Font << /F1 5 0 R >> /XObject << /X1 7 0 R /X2 9 0 R /X3 4 0 R /X4 5 0 R >>", "BT /F1 10 Tf 10 100 Td (a) Tj ET /X1 Do /X2 Do /X3 Do /X4 Do /X5 Do BT (a) Tj ET");
   m = m.object(5, HELVETICA).object(6, "<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>");
@@ -336,13 +451,33 @@ function test_many_references(): test.TestOutcome {
 
 // Opens the bytes and reads the text of its first pages. A file of any
 // bytes must give a result.
+// What is wrong with the places of `t`, or "". Each glyph has six
+// numbers. The starts of the glyphs are in the text and in sequence.
+function wrong_places(t: text.Placed): string {
+  if (t.cells.len() != 6 * t.count()) {
+    return "the count of the numbers of the cells is wrong";
+  }
+  let last = 0;
+  for start in t.starts {
+    if (start < last || start >= t.text.len()) {
+      return "the start of a glyph is not in sequence in the text";
+    }
+    last = start;
+  }
+  return if (t.cells_of(0, t.text.len()).len() > t.count()) { "more cells than glyphs" } else { "" };
+}
+
 function check_text(bytes: u8[]): test.TestOutcome {
   if let Ok(d) = read.open_with(bytes, read.Options { ...read.options(), limit: 65536 }) {
     let known = text.fonts();
     for k in 0..d.page_count().min(8) {
       if let Some(p) = d.page(k) {
-        if let Ok((_, fonts)) = text.page_with(d, p, known) {
+        if let Ok((found, fonts)) = text.placed_with(d, p, known) {
           known = fonts;
+          let wrong = wrong_places(found);
+          if (wrong != "") {
+            return test.fail(wrong);
+          }
         } else {
           known = text.fonts();
         }
@@ -384,6 +519,8 @@ function main(): i32 {
   r = r.it("character maps", test_character_maps);
   r = r.it("composite fonts", test_composite_fonts);
   r = r.it("the graphics state", test_graphics);
+  r = r.it("the place of each glyph", test_places);
+  r = r.it("the cells of a part of the text", test_cells_of);
   r = r.it("forms", test_forms);
   r = r.it("an inline image", test_inline_image);
   r = r.it("content that is made to cost much", test_hostile);

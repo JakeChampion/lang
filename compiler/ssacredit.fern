@@ -215,7 +215,7 @@ function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
     if (b.id < 0 || positions.find(b.id) != bi) {
       return verdict(f, 3, bi, "invalid or duplicate block ID");
     }
-    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_BRIF) {
+    if (!ssa.plain_end(b.term)) {
       return verdict(f, 2, bi, "unsupported terminator");
     }
     let pi = 0;
@@ -229,8 +229,9 @@ function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
       }
       pi += 1;
     }
+    let table = ssa.edge_table(b.term);
     for which in 0..ssa.edge_count(b.term) {
-      let id = ssa.distinct_successor(b.term, which);
+      let id = ssa.distinct_successor(b.term, table, which);
       if (id < 0) {
         continue;
       }
@@ -306,10 +307,10 @@ function dense(f: ssa.SFunc, positions: BlockPositions): ssa.SFunc {
       preds = preds.append(positions.find(p));
     }
     let term = b.term;
-    if (term.kind_tag == ssa.TERM_BR) {
+    if (term.kind_tag == ssa.BrTerm) {
       term = ssa.STerm { ...term, target: positions.find(term.target) };
     }
-    if (term.kind_tag == ssa.TERM_BRIF) {
+    if (term.kind_tag == ssa.BrIfTerm) {
       term = ssa.STerm { ...term, t: positions.find(term.t), f: positions.find(term.f) };
     }
     blocks = blocks.append(ssa.SBlock { ...b, id: i, preds: preds, term: term });
@@ -322,8 +323,9 @@ function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
   let members = filled(f.blocks.len(), 0);
   let from = 0;
   for b in f.blocks {
+    let table = ssa.edge_table(b.term);
     for which in 0..ssa.edge_count(b.term) {
-      let header = ssa.distinct_successor(b.term, which);
+      let header = ssa.distinct_successor(b.term, table, which);
       if (header < 0) {
         continue;
       }
@@ -434,20 +436,21 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
     if (run.result.status != 0) {
       return run.result;
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       let done = finish(f, boundary, b.term.value, run.accounts, b.id);
       if (done.status != 0) {
         return done;
       }
     } else {
-      if (b.term.kind_tag == ssa.TERM_BRIF) {
+      if (b.term.kind_tag == ssa.BrIfTerm) {
         let v = b.term.cond;
         if (v < 0 || v >= f.nvals || run.accounts.roots[v] != -1) {
           return verdict(f, 3, b.id, "condition lacks available scalar provenance");
         }
       }
+      let table = ssa.edge_table(cfg.blocks[bi].term);
       for which in 0..ssa.edge_count(b.term) {
-        let pos = ssa.distinct_successor(cfg.blocks[bi].term, which);
+        let pos = ssa.distinct_successor(cfg.blocks[bi].term, table, which);
         if (pos < 0) {
           continue;
         }

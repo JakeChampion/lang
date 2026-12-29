@@ -1,0 +1,79 @@
+// The summary of the day: when it comes, and what the model reads for it.
+// Android starts the app at the time of the person, and the model writes
+// about the weather, the events and the news.
+import "std/i32";
+import "std/i64";
+import "std/string";
+import "std/time";
+import "std/tz";
+import "./agenda";
+import "./websearch";
+
+// The name of the use that reads the services. The model does not call it.
+pub const READ: string = "read_day";
+
+pub const QUESTION: string = "Give me a short summary of my day.";
+
+// What the person chose: if the summary comes, its time in minutes after
+// midnight, and the city for the weather or "".
+pub struct Daily { on: boolean, at: i32, city: string }
+
+const DAY_MINUTES: i32 = 1440;
+
+// No summary, with the time 07:30 for the first start.
+pub function off(): Daily {
+  return Daily { on: false, at: 450, city: "" };
+}
+
+// `d` with its time `minutes` later. The time stays in one day.
+pub function moved(d: Daily, minutes: i32): Daily {
+  return Daily { ...d, at: (d.at + minutes + DAY_MINUTES) % DAY_MINUTES };
+}
+
+// The time of `d` such as 07:30.
+pub function time_of(d: Daily): string {
+  return agenda.hours(d.at / 60, d.at % 60);
+}
+
+// The milliseconds from the time `now` in the zone `zone` to the next
+// summary of `d` that starts more than `gap` milliseconds later.
+pub function delay(zone: tz.Zone, now: time.Timestamp, d: Daily, gap: i64): i64 {
+  let day = zone.at(now).to_datetime().date;
+  let wait = agenda.instant(zone, day, d.at / 60, d.at % 60) - now.unix_millis();
+  while (wait <= gap) {
+    day = day.add_days(1);
+    wait = agenda.instant(zone, day, d.at / 60, d.at % 60) - now.unix_millis();
+  }
+  return wait;
+}
+
+// The weather of today in the text `weather`, whose lines have the weather
+// now, and then each day.
+function today_of(weather: string): string {
+  let lines = weather.split("\n");
+  return lines.slice(0, lines.len().min(2)).join("\n");
+}
+
+// The text that the model reads: the weather, the events and the news. A
+// part with no text is not there, and no instruction names it, because a
+// small model invents a part that has no text.
+pub function told(weather: string, events: string, news: websearch.Found[]): string {
+  let wants: string[] = [];
+  let parts: string[] = [];
+  if (weather != "") {
+    wants = wants.append("Write one short sentence about the weather today.");
+    parts = parts.append(today_of(weather));
+  }
+  if (events != "") {
+    wants = wants.append("Write a list with each event and its time on a line of its own.");
+    parts = parts.append(events);
+  }
+  if (news.len() > 0) {
+    wants = wants.append("Write one sentence about the two most important news.");
+    parts = parts.append("The news of today:\n" + websearch.told(news));
+  }
+  if (parts.len() == 0) {
+    return "The app could not read the weather, the calendar or the news. Tell the person that there is no summary today.";
+  }
+  return ["The app read the texts below for the summary. Do not call a function. " + wants.join(" ") + " Write about nothing else."].concat(parts).join("\n\n");
+}

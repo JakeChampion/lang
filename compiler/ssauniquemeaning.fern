@@ -118,7 +118,7 @@ function operation(op: ssa.SInst, b: ssa.SBlock, entry: i32): boolean {
 }
 
 function edges(f: ssa.SFunc, b: ssa.SBlock, g: Graph): boolean {
-  if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_BRIF || b.term.kind_tag == ssa.TERM_BRIF && b.term.t == b.term.f) {
+  if (!ssa.plain_end(b.term) || b.term.kind_tag == ssa.BrIfTerm && b.term.t == b.term.f) {
     return false;
   }
   for pred in b.preds {
@@ -248,7 +248,7 @@ function incoming_row(blocks: IdIndex, b: ssa.SBlock, rows: boolean[][], empty: 
 }
 
 function term_readable(t: ssa.STerm, row: boolean[], ids: IdIndex): boolean {
-  return !(t.kind_tag == ssa.TERM_RET && !readable(row, ids, t.value) || t.kind_tag == ssa.TERM_BRIF && !readable(row, ids, t.cond));
+  return !(t.kind_tag == ssa.RetTerm && !readable(row, ids, t.value) || t.kind_tag == ssa.BrIfTerm && !readable(row, ids, t.cond));
 }
 
 function available(f: ssa.SFunc, g: Graph): Graph {
@@ -327,7 +327,7 @@ function path_marks(f: ssa.SFunc): boolean[] {
 }
 
 function successor(t: ssa.STerm, values: i32[], ids: IdIndex): i32 {
-  if (t.kind_tag == ssa.TERM_BR) {
+  if (t.kind_tag == ssa.BrTerm) {
     return t.target;
   }
   let v = values[position(ids, t.cond)];
@@ -361,7 +361,7 @@ function run(f: ssa.SFunc, g: Graph, unique: boolean): i32 {
       }
       values = values.with(position(g.slots, op.result), v);
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       return values[position(g.slots, b.term.value)];
     }
     pred = current;

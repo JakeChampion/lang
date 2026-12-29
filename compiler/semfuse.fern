@@ -484,7 +484,7 @@ function fused_site(f: ssasem.Func, c: Chain, name: string): semarrayreport.Site
 
 function escapes(f: ssasem.Func, value: i32): boolean {
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == value) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == value) {
       return true;
     }
   }

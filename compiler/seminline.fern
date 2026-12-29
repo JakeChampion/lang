@@ -26,7 +26,7 @@ function max_leaf_blocks(): i32 {
 function code_blocks(g: ssa.SFunc): i32 {
   let n = 0;
   for b in g.blocks {
-    if (b.term.kind_tag != ssa.TERM_BR || !only_constants(b.insts)) {
+    if (b.term.kind_tag != ssa.BrTerm || !only_constants(b.insts)) {
       n += 1;
     }
   }
@@ -181,7 +181,7 @@ function unrollable(f: ssasem.Func): boolean {
     return false;
   }
   let entry = f.graph.blocks[f.graph.entry];
-  if (entry.term.kind_tag != ssa.TERM_BRIF) {
+  if (entry.term.kind_tag != ssa.BrIfTerm) {
     return false;
   }
   return returns_without_call(f.graph, entry.term.t) || returns_without_call(f.graph, entry.term.f);
@@ -196,10 +196,10 @@ function returns_without_call(g: ssa.SFunc, id: i32): boolean {
     if (at < 0 || calls_any(g.blocks[at])) {
       return false;
     }
-    if (g.blocks[at].term.kind_tag == ssa.TERM_RET) {
+    if (g.blocks[at].term.kind_tag == ssa.RetTerm) {
       return true;
     }
-    if (g.blocks[at].term.kind_tag != ssa.TERM_BR) {
+    if (g.blocks[at].term.kind_tag != ssa.BrTerm) {
       return false;
     }
     cur = g.blocks[at].term.target;
@@ -266,7 +266,7 @@ function dump_func(f: ssasem.Func): void {
       }
       eprint("  v" + util.i32_to_string(ins.result) + " = k" + util.i32_to_string(ins.kind_tag) + " [" + args + "] imm=" + util.i32_to_string(ins.imm) + " " + ins.str);
     }
-    eprint("  TERM k" + util.i32_to_string(b.term.kind_tag) + " cond=" + util.i32_to_string(b.term.cond) + " target=" + util.i32_to_string(b.term.target) + " t=" + util.i32_to_string(b.term.t) + " f=" + util.i32_to_string(b.term.f) + " value=" + util.i32_to_string(b.term.value));
+    eprint("  TERM " + ssa.term_name(b.term.kind_tag) + " cond=" + util.i32_to_string(b.term.cond) + " target=" + util.i32_to_string(b.term.target) + " t=" + util.i32_to_string(b.term.t) + " f=" + util.i32_to_string(b.term.f) + " value=" + util.i32_to_string(b.term.value));
   }
 }
 
@@ -450,8 +450,10 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
   let shapes: OwnerShape[] = [];
   let seen = util.name_index([]);
   let seen_types = semtypes.no_types();
+  let read: i32[] = [];
   for f in funcs {
-    for r in f.records.list {
+    for i in semrecords.unread_from(read, f.records.start)..f.records.list.len() {
+      let r = f.records.list[i];
       if (seen_types.has(r.ty)) {
         continue;
       }
@@ -467,7 +469,8 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         shapes = shapes.append(OwnerShape { key: key, fields: fields });
       }
     }
-    for e in f.enums.list {
+    for i in semrecords.unread_from(read, f.enums.start)..f.enums.list.len() {
+      let e = f.enums.list[i];
       if (seen_types.has(e.ty)) {
         continue;
       }
@@ -484,19 +487,23 @@ function resource_owners(funcs: ssasem.Func[]): ResourceOwners {
         shapes = shapes.append(OwnerShape { key: key, fields: fields });
       }
     }
+    read = semrecords.with_read(read, f.records, f.enums);
   }
   let environments = util.name_index([]);
+  let dyns: ssasem.DynType[] = [];
   for f in funcs {
-    for rows in [f.envs, f.dyns] {
-      for row in rows {
-        let key = ssasem.type_key(row.fn_ty);
-        let edge = key + "=" + ssasem.type_key(row.env_ty);
-        if (!environments.has(edge)) {
-          environments = util.grown(environments, edge);
-          shapes = shapes.append(OwnerShape { key: key, fields: [row.env_ty] });
-        }
+    for row in f.envs {
+      let key = ssasem.type_key(row.fn_ty);
+      let edge = key + "=" + ssasem.type_key(row.env_ty);
+      if (!environments.has(edge)) {
+        environments = util.grown(environments, edge);
+        shapes = shapes.append(OwnerShape { key: key, fields: [row.env_ty] });
       }
     }
+    dyns = ssasem.with_dyn_types(dyns, f.dyns);
+  }
+  for d in dyns {
+    shapes = shapes.append(OwnerShape { key: ssasem.type_key(d.ty), fields: d.concretes });
   }
   let more = true;
   while (more) {
@@ -807,7 +814,7 @@ function returns_word(f: ssasem.Func, funcs: ssasem.Func[], ix: util.NameIndex, 
     return false;
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0 && (read[b.term.value] & 2u8) != 0u8) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0 && (read[b.term.value] & 2u8) != 0u8) {
       return true;
     }
     for ins in b.insts {
@@ -1086,7 +1093,7 @@ function only_taken_apart(g: ssa.SFunc, v: i32): boolean {
           return false;
         }
       }
-      if (b.term.kind_tag == ssa.TERM_RET && marked(held, b.term.value) || b.term.kind_tag == ssa.TERM_BRIF && marked(held, b.term.cond)) {
+      if (b.term.kind_tag == ssa.RetTerm && marked(held, b.term.value) || b.term.kind_tag == ssa.BrIfTerm && marked(held, b.term.cond)) {
         return false;
       }
     }
@@ -1111,9 +1118,9 @@ function taken_apart_values(g: ssa.SFunc): boolean[] {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       kept = with_mark(kept, b.term.value);
-    } else if (b.term.kind_tag == ssa.TERM_BRIF) {
+    } else if (b.term.kind_tag == ssa.BrIfTerm) {
       kept = with_mark(kept, b.term.cond);
     }
   }
@@ -1231,7 +1238,7 @@ function returns_boxes(f: ssasem.Func): boolean {
   let defs = defs_of(f.graph);
   let boxed = false;
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       let r = returned(defs, b.term.value, 0);
       if (!r.ok) {
         return false;
@@ -1737,10 +1744,10 @@ function spliceable(f: ssasem.Func, limit: i32): boolean {
   }
   let returns = false;
   for b in f.graph.blocks {
-    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_UNREACHABLE) {
+    if (b.term.kind_tag == ssa.NoTerm || b.term.kind_tag == ssa.SwitchTerm) {
       return false;
     }
-    returns = returns || b.term.kind_tag == ssa.TERM_RET;
+    returns = returns || b.term.kind_tag == ssa.RetTerm;
   }
   return returns && count_insts(f.graph) <= limit;
 }
@@ -1859,7 +1866,7 @@ function reads(g: ssa.SFunc, value: i32): boolean {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == value || b.term.kind_tag == ssa.TERM_BRIF && b.term.cond == value) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == value || b.term.kind_tag == ssa.BrIfTerm && b.term.cond == value) {
       return true;
     }
   }
@@ -2040,7 +2047,7 @@ function measured_field(f: ssasem.Func, ins: ssa.SInst): boolean {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value == v || ssa.tests(b.term) && b.term.cond == v) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value == v || ssa.tests(b.term) && b.term.cond == v) {
       return false;
     }
   }
@@ -2108,7 +2115,7 @@ function read_view_param(f: ssasem.Func, ins: ssa.SInst): boolean {
 }
 
 function term_reads(t: ssa.STerm, v: i32): boolean {
-  return t.value == v && t.kind_tag == ssa.TERM_RET || t.cond == v && t.kind_tag == ssa.TERM_BRIF;
+  return t.value == v && t.kind_tag == ssa.RetTerm || t.cond == v && t.kind_tag == ssa.BrIfTerm;
 }
 
 // Scalar fields carry no ownership units. Keep finalizers out of this rule.
@@ -2226,12 +2233,12 @@ function constructor_body(f: ssasem.Func): boolean {
   let returned: i32 = -1;
   let n = 0;
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       if (returned >= 0 || b.term.value < 0) {
         return false;
       }
       returned = b.term.value;
-    } else if (b.term.kind_tag != ssa.TERM_BR) {
+    } else if (b.term.kind_tag != ssa.BrTerm) {
       return false;
     }
     if (b.id != f.graph.blocks[f.graph.entry].id && b.preds.len() != 1) {
@@ -2354,10 +2361,10 @@ function leaf_body_limit(f: ssasem.Func, ignored: i32, limit: i32): boolean {
   let n = 0;
   let returns = false;
   for b in f.graph.blocks {
-    if (b.term.kind_tag < ssa.TERM_RET || b.term.kind_tag > ssa.TERM_UNREACHABLE) {
+    if (b.term.kind_tag == ssa.NoTerm || b.term.kind_tag == ssa.SwitchTerm) {
       return false;
     }
-    returns = returns || b.term.kind_tag == ssa.TERM_RET;
+    returns = returns || b.term.kind_tag == ssa.RetTerm;
     for ins in b.insts {
       if (!leaf_kind(ins.kind_tag) && !leaf_array_op(f, ins) && !leaf_record_build(f, ins) && !leaf_record_call(f, ins) && !leaf_call(f, ins) && !lent_to_kernels(f, ins)) {
         return false;
@@ -2438,7 +2445,7 @@ struct Small {
   enums: semrecords.Enums,
   anchors: ssasem.Anchor[],
   envs: ssasem.EnvRows,
-  dyns: ssasem.EnvRows,
+  dyns: ssasem.DynType[],
   merged: util.NameIndex,
   dbg_vals: i32[],
   dbg_names: string[],
@@ -2515,7 +2522,7 @@ function small_of(f: ssasem.Func): Small {
     enums: f.enums,
     anchors: f.anchors,
     envs: ssasem.no_env_rows(),
-    dyns: ssasem.no_env_rows(),
+    dyns: f.dyns,
     merged: util.name_index([]),
     dbg_vals: f.dbg_vals,
     dbg_names: f.dbg_names,
@@ -2544,12 +2551,14 @@ function (own s: Small) with_contracts(callee: ssasem.Func): Small {
 }
 
 function (own s: Small) with_schema(callee: ssasem.Func): Small {
-  for r in callee.records.list {
+  for i in semrecords.unread_from([s.records.start.id], callee.records.start)..callee.records.list.len() {
+    let r = callee.records.list[i];
     if (semrecords.find(s.records, r.ty) < 0) {
       s = Small { ...s, records: semrecords.with_record(s.records, r) };
     }
   }
-  for e in callee.enums.list {
+  for i in semrecords.unread_from([s.enums.start.id], callee.enums.start)..callee.enums.list.len() {
+    let e = callee.enums.list[i];
     if (semrecords.find_enum(s.enums, e.ty) < 0) {
       s = Small { ...s, enums: semrecords.with_enum(s.enums, e) };
     }
@@ -2600,7 +2609,7 @@ function (own s: Small) spliced(p: SmallPlan, f: ssasem.Func, call: ssa.SInst, c
   }
   if (!s.merged.has(call.str)) {
     s = s.with_contracts(callee).with_schema(callee);
-    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: env_rows(s.dyns, f.dyns, callee.dyns), merged: s.merged.added(call.str) };
+    s = Small { ...s, envs: env_rows(s.envs, f.envs, callee.envs), dyns: ssasem.with_dyn_types(s.dyns, callee.dyns), merged: s.merged.added(call.str) };
   }
   let site = call_site(s.source, call, s.insts, s.insts.len());
   s = s.with_debug(callee, call.str, site, vmap, base);
@@ -2656,7 +2665,6 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
     return Rewrite { f: f, changed: false };
   }
   let envs = if (s.envs.rows.len() > 0) { s.envs.rows } else { f.envs };
-  let dyns = if (s.dyns.rows.len() > 0) { s.dyns.rows } else { f.dyns };
   let schema_checked = f.schema_checked && s.records.list.len() == f.records.list.len() && s.enums.list.len() == f.enums.list.len();
   let out = ssasem.Func {
     ...f,
@@ -2668,7 +2676,7 @@ function splice_small(f: ssasem.Func, p: SmallPlan): Rewrite {
     schema_checked: schema_checked,
     envs: envs,
     anchors: s.anchors,
-    dyns: dyns,
+    dyns: s.dyns,
     dbg_vals: s.dbg_vals,
     dbg_names: s.dbg_names,
     dbg_pieces: s.dbg_pieces,
@@ -2759,9 +2767,9 @@ function returned_only(f: ssasem.Func, v: i32): boolean {
     }
   }
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && util.index_of_i32(names, b.term.value) >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && util.index_of_i32(names, b.term.value) >= 0) {
       returned = true;
-    } else if (b.term.kind_tag == ssa.TERM_BRIF && util.index_of_i32(names, b.term.cond) >= 0) {
+    } else if (b.term.kind_tag == ssa.BrIfTerm && util.index_of_i32(names, b.term.cond) >= 0) {
       return false;
     }
   }
@@ -2873,15 +2881,15 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
       preds = [b.id];
     }
     let t = cb.term;
-    if (t.kind_tag == ssa.TERM_RET) {
+    if (t.kind_tag == ssa.RetTerm) {
       rets = rets.append(first + j);
       if (t.value >= 0) {
         ret_vals = ret_vals.append(vmap[t.value]);
       }
       t = ssa.t_br(cont);
-    } else if (t.kind_tag == ssa.TERM_BR) {
+    } else if (t.kind_tag == ssa.BrTerm) {
       t = ssa.t_br(first + ssa.position_of(pos, t.target));
-    } else if (t.kind_tag == ssa.TERM_BRIF) {
+    } else if (t.kind_tag == ssa.BrIfTerm) {
       t = ssa.STerm { ...t, cond: mapped(vmap, t.cond), t: first + ssa.position_of(pos, t.t), f: first + ssa.position_of(pos, t.f) };
     }
     copied = copied.append(ssa.SBlock { id: first + j, insts: insts, term: t, preds: preds });
@@ -2933,7 +2941,7 @@ function splice(own f: ssasem.Func, bi: i32, k: i32, callee: ssasem.Func, name: 
 }
 
 function straight(f: ssasem.Func): boolean {
-  return f.graph.blocks.len() == 1 && f.graph.blocks[0].term.kind_tag == ssa.TERM_RET;
+  return f.graph.blocks.len() == 1 && f.graph.blocks[0].term.kind_tag == ssa.RetTerm;
 }
 
 struct InPlace { f: ssasem.Func, from: i32, to: i32 }
@@ -3014,22 +3022,16 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
   for c in callee.calls.list {
     calls = calls.with_contract(c);
   }
-  let fresh: semrecords.Record[] = [];
-  for r in callee.records.list {
-    if (semrecords.find(f.records, r.ty) < 0) {
-      fresh = fresh.append(r);
-    }
-  }
   let table = f.records;
-  if (fresh.len() > 0) {
-    let records = f.records.list;
-    for r in fresh {
-      records = records.append(r);
+  for i in semrecords.unread_from([table.start.id], callee.records.start)..callee.records.list.len() {
+    let r = callee.records.list[i];
+    if (semrecords.find(table, r.ty) < 0) {
+      table = semrecords.with_record(table, r);
     }
-    table = semrecords.records_of(records);
   }
   let enums = f.enums;
-  for e in callee.enums.list {
+  for i in semrecords.unread_from([enums.start.id], callee.enums.start)..callee.enums.list.len() {
+    let e = callee.enums.list[i];
     if (semrecords.find_enum(enums, e.ty) < 0) {
       enums = semrecords.with_enum(enums, e);
     }
@@ -3040,6 +3042,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
       anchors = anchors.append(a);
     }
   }
+  let dyns = f.dyns;
   let dbg_vals = f.dbg_vals;
   let dbg_names = f.dbg_names;
   for i in 0..callee.dbg_vals.len() {
@@ -3047,7 +3050,7 @@ function with_tables(f: ssasem.Func, callee: ssasem.Func, name: string, call: so
     dbg_names = dbg_names.append(callee.dbg_names[i]);
   }
   let dbg_pieces = util.append_all(f.dbg_pieces, ssasem.repieced(callee.dbg_pieces, ssasem.mapped_list(vmap, ssasem.piece_values(callee.dbg_pieces))));
-  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && fresh.len() == 0 && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: with_rows(f.dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
+  return ssasem.Func { ...f, calls: calls, records: table, enums: enums, schema_checked: f.schema_checked && table.list.len() == f.records.list.len() && enums.list.len() == f.enums.list.len(), envs: with_rows(f.envs, callee.envs), anchors: anchors, dyns: ssasem.with_dyn_types(dyns, callee.dyns), dbg_vals: dbg_vals, dbg_names: dbg_names, dbg_pieces: dbg_pieces, source_positions: sourcepos.spliced(f.source_positions, callee.source_positions, name, call, vmap, base) };
 }
 
 function with_rows(rows: ssasem.EnvRow[], more: ssasem.EnvRow[]): ssasem.EnvRow[] {
@@ -3125,13 +3128,14 @@ function part(built: ssa.SInst, read: ssa.SInst): Part {
   return Part { ok: true, value: built.args[read.imm], flag: -1, filler: false };
 }
 
-struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst }
+// `before` is the head of the same value that came before this one, or -1.
+struct Head { block: i32, ins: ssa.SInst, of: i32, read: ssa.SInst, before: i32 }
 
 // `uses` and `keep` count the reads of each value in the function as the edits
 // leave it. `uses` counts each read. `keep` counts the reads that need the
 // value whole. The counts of a swapped read are on the value that replaces it.
 // `built` holds the types that the function builds.
-struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
+struct Edits { defs: Defs, base: i32, added: typeinfo.Type[], swap: i32[], entry: ssa.SInst[], heads: Head[], last_head: i32[], uses: i32[], keep: i32[], built: semtypes.TypeIndex, chained: boolean[], carried: boolean[] }
 
 function value_type(e: Edits, v: i32): typeinfo.Type {
   return e.added[v - e.base];
@@ -3344,10 +3348,10 @@ function carried_field(f: ssasem.Func, read: ssa.SInst): boolean {
 }
 
 function term_values(t: ssa.STerm): i32[] {
-  if (t.kind_tag == ssa.TERM_RET) {
+  if (t.kind_tag == ssa.RetTerm) {
     return [t.value];
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     return [t.cond];
   }
   return [];
@@ -3496,7 +3500,7 @@ function rebuilt_whole(f: ssasem.Func, w: Webs): ssasem.Func {
       }
     }
     let t = b.term;
-    if (t.kind_tag == ssa.TERM_RET && split_away(w, t.value)) {
+    if (t.kind_tag == ssa.RetTerm && split_away(w, t.value)) {
       let r = rebuilt_record(f, values, insts, t.value);
       values = r.values;
       insts = r.insts;
@@ -3547,7 +3551,7 @@ function split_round(f: ssasem.Func, modes: passing.Mode[], carried: boolean[]):
     swap = swap.append(-1);
   }
   let chained = chained_rebuilds(f, defs, modes);
-  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
+  let e = Edits { defs: defs, base: f.values.len(), added: [], swap: swap, entry: [], heads: [], last_head: util.minus_ones(f.values.len()), uses: ssa.use_counts(f.graph), keep: keep_counts(f.graph), built: built_types(f.graph, f), chained: chained, carried: carried };
   let any = false;
   let tried = __alloc_bool(f.graph.nvals);
   for b in f.graph.blocks {
@@ -3655,10 +3659,10 @@ function keep_counts(g: ssa.SFunc): i32[] {
         }
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       keep = counted(keep, b.term.value);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
+    if (b.term.kind_tag == ssa.BrIfTerm) {
       keep = counted(keep, b.term.cond);
     }
   }
@@ -3707,10 +3711,10 @@ function used_whole(g: ssa.SFunc): boolean[] {
         kept = all_kept(kept, ins.args);
       }
     }
-    if (b.term.kind_tag == ssa.TERM_RET) {
+    if (b.term.kind_tag == ssa.RetTerm) {
       kept = all_kept(kept, [b.term.value]);
     }
-    if (b.term.kind_tag == ssa.TERM_BRIF) {
+    if (b.term.kind_tag == ssa.BrIfTerm) {
       kept = all_kept(kept, [b.term.cond]);
     }
   }
@@ -3922,7 +3926,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let nv = e0.base + e0.added.len();
   let pb = d0.blocks[x];
   let cur = Walk {
-    e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty) },
+    e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ssa.no_inst()), blocks: d0.blocks.append(pb) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1) },
     value: -1, phis: w.phis.append(x), parts: w.parts.append(nv),
   };
   let args: i32[] = [];
@@ -3933,7 +3937,7 @@ function part_of(f: ssasem.Func, own w: Walk, read: ssa.SInst, v: i32, depth: i3
   let ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: nv, args: args, imm: 0, str: "", counted: false };
   let e1 = cur.e;
   let d1 = e1.defs;
-  return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read }) }, value: nv };
+  return Walk { ...cur, e: Edits { ...e1, defs: Defs { ...d1, insts: d1.insts.with(nv, ins) }, heads: e1.heads.append(Head { block: pb, ins: ins, of: x, read: read, before: e1.last_head[x] }), last_head: e1.last_head.with(x, e1.heads.len()) }, value: nv };
 }
 
 // A phi can reach a record parameter. Its field is read once at entry.
@@ -3951,15 +3955,18 @@ function param_part(own w: Walk, x: i32, read: ssa.SInst, ty: typeinfo.Type): Wa
   let d0 = e0.defs;
   let nv = e0.base + e0.added.len();
   let ins = ssa.SInst { ...read, result: nv, args: [x] };
-  let head = Head { block: -1, ins: ins, of: x, read: read };
-  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
+  let head = Head { block: -1, ins: ins, of: x, read: read, before: e0.last_head[x] };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1).with(x, e0.heads.len()), entry: e0.entry.append(ins), heads: e0.heads.append(head) }, value: nv };
 }
 
 function made_part(e: Edits, x: i32, read: ssa.SInst, ty: typeinfo.Type): i32 {
-  for h in e.heads {
-    if (h.of == x && h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
+  let i = e.last_head[x];
+  while (i >= 0) {
+    let h = e.heads[i];
+    if (h.read.kind_tag == read.kind_tag && h.read.imm == read.imm && h.read.str == read.str && semtypes.equal(value_type(e, h.ins.result), ty)) {
       return h.ins.result;
     }
+    i = h.before;
   }
   return -1;
 }
@@ -4021,7 +4028,7 @@ function part_value(own w: Walk, p: Part, ty: typeinfo.Type): Walk {
   if (p.filler) {
     ins = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.zero(), result: nv, args: [], imm: 0, str: "", counted: false };
   }
-  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), entry: e0.entry.append(ins) }, value: nv };
+  return Walk { ...w, e: Edits { ...e0, defs: Defs { insts: d0.insts.append(ins), blocks: d0.blocks.append(-1) }, added: e0.added.append(ty), last_head: e0.last_head.append(-1), entry: e0.entry.append(ins) }, value: nv };
 }
 
 function applied(f: ssasem.Func, e: Edits): ssasem.Func {

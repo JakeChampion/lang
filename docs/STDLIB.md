@@ -246,6 +246,8 @@ The module reads a file that the standard security handler encrypts: RC4, AES wi
 It finds the characters of each string from the font: from its `ToUnicode` map, from its encoding, or from the names of its glyphs.
 It writes a space or a line feed where the place of a string shows one.
 `page_with` also gives the fonts that the module read, and a caller gives them back for the next page.
+
+`placed(document, page)` gives the text with the place of each glyph, and `cells_of(from, to)` gives the cells of the lines of a part of that text.
 The module does not have the predefined character maps of Chinese, Japanese and Korean fonts, and it does not sort the text by its place.
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
@@ -262,7 +264,7 @@ The `look` of a font tells its family, and whether it is bold or italic.
 `render.page_matrix(page, scale)` gives the matrix from a point of the page to its pixel in that picture.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
-It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints the text of a Type 3 font from the content streams of its glyphs.

@@ -442,8 +442,8 @@ function sent(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, uri:
 }
 
 // A value with a name that an intent carries to the activity that it
-// starts: a text, a whole number or a boolean.
-pub enum Extra { Text(string, string), Whole(string, i32), Flag(string, boolean) }
+// starts: a text, a whole number of 32 bits or of 64 bits, or a boolean.
+pub enum Extra { Text(string, string), Whole(string, i32), Long(string, i64), Flag(string, boolean) }
 
 // Asks Android to start the activity of a different app that takes the
 // action `action`, such as "android.intent.action.DIAL". `uri` is the data
@@ -476,6 +476,7 @@ function asked(e: jni.Env, c: bindings.Classes, activity: bindings.Activity, act
     let filled = match (extra) {
       Text(name, value) => c.intent.put_extra_string_string(e, intent, name, value)?,
       Whole(name, value) => c.intent.put_extra_string_int(e, intent, name, value)?,
+      Long(name, value) => c.intent.put_extra_string_long(e, intent, name, value)?,
       Flag(name, value) => c.intent.put_extra_string_boolean(e, intent, name, value)?,
     };
   }

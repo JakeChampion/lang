@@ -84,7 +84,7 @@ pub struct Func {
   calls: Calls,
   envs: EnvRow[],
   anchors: Anchor[],
-  dyns: EnvRow[],
+  dyns: DynType[],
   shadows: string[],
   finalizers: Finalizer[],
   map_module: boolean,
@@ -97,6 +97,35 @@ pub struct Func {
   // targets keep the shape in the header, and wasm keeps it in the first slot.
   shape_slot: boolean,
   env_drops: EnvDrops,
+}
+
+// A `dyn` type with all the concrete types that the module makes a value of it
+// from. `views` holds when one of them holds a view. `drops` has those with a
+// child to drop, and is None until the lowering finds them.
+pub struct DynType { ty: typeinfo.Type, concretes: typeinfo.Type[], views: boolean, drops: Option[typeinfo.Type[]] }
+
+// `rows` with each entry of `more` whose type it does not have.
+pub function with_dyn_types(own rows: DynType[], more: DynType[]): DynType[] {
+  for d in more {
+    if (dyn_type_at(rows, d.ty) < 0) {
+      rows = rows.append(d);
+    }
+  }
+  return rows;
+}
+
+pub function dyn_type_at(rows: DynType[], t: typeinfo.Type): i32 {
+  for i in 0..rows.len() {
+    if (semtypes.equal(rows[i].ty, t)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+pub function dyn_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
+  let at = dyn_type_at(f.dyns, t);
+  return if (at < 0) { [] } else { f.dyns[at].concretes };
 }
 
 // The function types of a function that have an environment with a child to
@@ -926,10 +955,6 @@ pub function no_env_rows(): EnvRows {
   return EnvRows { rows: [], by_env: util.name_index(none) };
 }
 
-pub function (e: EnvRows) has(fn_ty: typeinfo.Type, env_ty: typeinfo.Type): boolean {
-  return e.has_keyed(env_key(env_ty), fn_ty, env_ty);
-}
-
 // The key of the index: the body of an environment, and the spelling of each
 // other type. Two equal types have one key.
 pub function env_key(env_ty: typeinfo.Type): string {
@@ -949,10 +974,6 @@ pub function (e: EnvRows) has_keyed(key: string, fn_ty: typeinfo.Type, env_ty: t
     i = e.by_env.next[i];
   }
   return false;
-}
-
-pub function (e: EnvRows) added(row: EnvRow): EnvRows {
-  return e.added_keyed(env_key(row.env_ty), row);
 }
 
 // `key` is `env_key(row.env_ty)`.
@@ -4001,7 +4022,7 @@ function contracts_error(calls: Calls): string {
 }
 
 function terminator_error(b: ssa.SBlock, f: Func): string {
-  if (b.term.kind_tag == ssa.TERM_RET) {
+  if (b.term.kind_tag == ssa.RetTerm) {
     if (b.term.value < 0) {
       if (!typeinfo.is_void(f.result)) {
         return "missing return value";
@@ -4010,7 +4031,7 @@ function terminator_error(b: ssa.SBlock, f: Func): string {
       return "return type";
     }
   }
-  if (b.term.kind_tag == ssa.TERM_BRIF && !is_bool(f.values[b.term.cond])) {
+  if (b.term.kind_tag == ssa.BrIfTerm && !is_bool(f.values[b.term.cond])) {
     return "condition type";
   }
   return "";
@@ -4141,7 +4162,7 @@ pub function result_anchor(f: Func, anchors: Anchor[], names: string[]): ResultA
   let seen = __alloc_bool(defs.len());
   let acc = ViewSources { params: [], escapes: false, pending: false, seen: seen, escape_kind: 0 };
   for b in f.graph.blocks {
-    if (b.term.kind_tag == ssa.TERM_RET && b.term.value >= 0) {
+    if (b.term.kind_tag == ssa.RetTerm && b.term.value >= 0) {
       acc = view_sources(f, defs, anchors, names, b.term.value, 0, acc);
     }
   }
@@ -4257,7 +4278,7 @@ function edge_known(f: Func, value: i32, g: Guards, pi: i32, known: Known, targe
 }
 
 function value_test(g: Guards, term: ssa.STerm, value: i32): i32 {
-  if (term.kind_tag != ssa.TERM_BRIF || term.t == term.f || term.cond < 0 || term.cond >= g.defs.len()) {
+  if (term.kind_tag != ssa.BrIfTerm || term.t == term.f || term.cond < 0 || term.cond >= g.defs.len()) {
     return -1;
   }
   let test = g.defs[term.cond];
@@ -4358,7 +4379,7 @@ function guards_of(f: Func, facts: ssadeps.Facts): Guards {
   let tested: i32[] = [];
   for pi in 0..f.graph.blocks.len() {
     let b = f.graph.blocks[pi];
-    if (b.term.kind_tag == ssa.TERM_BRIF && b.term.t != b.term.f && b.term.cond >= 0 && b.term.cond < defs.len()) {
+    if (b.term.kind_tag == ssa.BrIfTerm && b.term.t != b.term.f && b.term.cond >= 0 && b.term.cond < defs.len()) {
       let k = defs[b.term.cond].kind_tag;
       if (k == variant_is() || k == dyn_is()) {
         blocks = blocks.append(pi);
@@ -4389,6 +4410,9 @@ function has_guarded_projection(f: Func): boolean {
 }
 
 function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+  if (!settled_viewless(ins) && held_above(f, ins, bi, g)) {
+    return true;
+  }
   if (guarded_by(f, ins, settled(f, ins.args[0], bi, g))) {
     return true;
   }
@@ -4397,6 +4421,35 @@ function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
   }
   let joined = joined_ways(f, ins.args[0], g, 3);
   return joined.len() > 0 && guarded_by(f, ins, joined[bi]);
+}
+
+// A block that dominates the block at `bi`, or that block, is entered only
+// when a test found the variant of `ins`. The search takes as many steps as
+// the value has tests, because the search that follows reads each test.
+function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+  if (g.tests.items.len() == 0) {
+    return false;
+  }
+  let twin = twin_of(g, ins.args[0]);
+  let at = bi;
+  for _ in g.tests.first[twin]..g.tests.first[twin + 1] {
+    let b = f.graph.blocks[at];
+    if (b.preds.len() == 1) {
+      let t = f.graph.blocks[g.at[b.preds[0]]].term;
+      if (t.kind_tag == ssa.BrIfTerm && t.t == b.id && t.f != b.id && t.cond >= 0 && t.cond < g.defs.len()) {
+        let test = g.defs[t.cond];
+        if ((test.kind_tag == variant_is() || test.kind_tag == dyn_is()) && test.str == ins.str && twin_of(g, test.args[0]) == twin) {
+          return true;
+        }
+      }
+    }
+    let up = g.dom.idom[at];
+    if (up < 0 || up == at) {
+      return false;
+    }
+    at = up;
+  }
+  return false;
 }
 
 // A value read through a phi holds a variant when, on each edge into the
@@ -4559,8 +4612,16 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
   if (at < 0) {
     return false;
   }
+  let others = 0;
   for v in f.enums.list[at].variants {
-    if (semrecords.inhabited(v) && v.name != ins.str && !util.has_str(known.gone, v.name)) {
+    others += if (semrecords.inhabited(v) && v.name != ins.str) { 1 } else { 0 };
+  }
+  if (others > known.gone.len()) {
+    return false;
+  }
+  let gone = util.name_index(known.gone);
+  for v in f.enums.list[at].variants {
+    if (semrecords.inhabited(v) && v.name != ins.str && !gone.has(v.name)) {
       return false;
     }
   }
@@ -5687,36 +5748,18 @@ function dyn_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   return "";
 }
 
-// Whether a concrete type of the `dyn` type `t` holds a view. A concrete type
-// is a string, a record or an enum, and only the last two can hold one.
 function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
-  for r in f.records.list {
-    if (r.views && dyn_has(f, t, r.ty)) {
-      return true;
-    }
-  }
-  for e in f.enums.list {
-    if (e.views && dyn_has(f, t, e.ty)) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function dyn_has(f: Func, t: typeinfo.Type, c: typeinfo.Type): boolean {
-  for row in f.dyns {
-    if (semtypes.equal(row.env_ty, c) && semtypes.equal(row.fn_ty, t)) {
-      return true;
-    }
-  }
-  return false;
+  let at = dyn_type_at(f.dyns, t);
+  return at >= 0 && f.dyns[at].views;
 }
 
 function dyn_view_concretes(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
-  for row in f.dyns {
-    if (semtypes.equal(row.fn_ty, t) && !semtypes.equal(row.env_ty, t) && holds_view(f, row.env_ty)) {
-      out = out.append(row.env_ty);
+  if (dyn_holds_view(f, t)) {
+    for c in dyn_concretes(f, t) {
+      if (holds_view(f, c)) {
+        out = out.append(c);
+      }
     }
   }
   return out;
@@ -5963,7 +6006,7 @@ pub function copy_helper_func(f: Func, t: typeinfo.Type): Func {
   let param = ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PARAM, result: 0, args: [], imm: 0, str: "", counted: false };
   let s = CopySplice { values: [t], done: [], id: 0, preds: [], insts: [param], next_block: 1, unfold: true, helpers: [] };
   let c = deep_copy(f, s, 0);
-  s = sp_close(c.s, ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
+  s = sp_close(c.s, ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: c.value, targets: [] });
   let graph = ssa.SFunc { name: copy_helper(t), nparams: 1, nvals: s.values.len(), blocks: s.done, entry: 0, takes_env: false };
   return Func { ...f, graph: graph, values: s.values, params: [t], result: t, calls: with_copy_contracts(no_calls(), s.helpers), envs: [] };
 }
@@ -6397,7 +6440,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
   let changed = false;
   for ji in 0..blocks.len() {
     let join = blocks[ji];
-    if (join.term.kind_tag != ssa.TERM_RET || join.insts.len() != 1 || join.insts[0].kind_tag != ssa.PHI || join.insts[0].result != join.term.value) {
+    if (join.term.kind_tag != ssa.RetTerm || join.insts.len() != 1 || join.insts[0].kind_tag != ssa.PHI || join.insts[0].result != join.term.value) {
       continue;
     }
     let args: i32[] = [];
@@ -6419,7 +6462,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
     }
     for pi in gone {
       let last = blocks[pi].insts[blocks[pi].insts.len() - 1];
-      blocks = blocks.with(pi, ssa.SBlock { ...blocks[pi], term: ssa.STerm { ...blocks[pi].term, kind_tag: ssa.TERM_RET, target: 0, value: last.result } });
+      blocks = blocks.with(pi, ssa.SBlock { ...blocks[pi], term: ssa.STerm { ...blocks[pi].term, kind_tag: ssa.RetTerm, target: 0, value: last.result } });
     }
     blocks = blocks.with(ji, ssa.SBlock { ...join, insts: [ssa.SInst { ...join.insts[0], args: args }], preds: preds });
     changed = true;
@@ -6432,7 +6475,7 @@ function returned_self_calls(own f: Func, name: string, nparams: i32): Func {
 
 // The block ends in a call of `name` whose one use is the phi of `join`.
 function returns_self_call(b: ssa.SBlock, join: i32, name: string, nparams: i32, arg: i32, uses: i32[]): boolean {
-  if (b.term.kind_tag != ssa.TERM_BR || b.term.target != join || b.insts.len() == 0) {
+  if (b.term.kind_tag != ssa.BrTerm || b.term.target != join || b.insts.len() == 0) {
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
@@ -6587,7 +6630,7 @@ function args_cross(f: Func, args: i32[], parents: i32[][], defs: ssa.SInst[]): 
 }
 
 function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): boolean {
-  if (b.term.kind_tag != ssa.TERM_RET || b.insts.len() == 0) {
+  if (b.term.kind_tag != ssa.RetTerm || b.insts.len() == 0) {
     return false;
   }
   let last = b.insts[b.insts.len() - 1];
@@ -6610,7 +6653,7 @@ function is_self_tail(f: Func, b: ssa.SBlock, name: string, nparams: i32, parent
 // variant with no field.
 function cons_call(f: Func, b: ssa.SBlock, name: string, nparams: i32, parents: i32[][], defs: ssa.SInst[]): i32 {
   let n = b.insts.len();
-  if (b.term.kind_tag != ssa.TERM_RET || n < 2) {
+  if (b.term.kind_tag != ssa.RetTerm || n < 2) {
     return -1;
   }
   let cons = b.insts[n - 1];
@@ -6801,10 +6844,10 @@ pub function is_byte_array(t: typeinfo.Type): boolean {
 }
 
 pub function mapped_ret_term(map: i32[], t: ssa.STerm): ssa.STerm {
-  if (t.kind_tag == ssa.TERM_RET) {
+  if (t.kind_tag == ssa.RetTerm) {
     return ssa.STerm { ...t, value: mapped(map, t.value) };
   }
-  if (t.kind_tag == ssa.TERM_BRIF) {
+  if (t.kind_tag == ssa.BrIfTerm) {
     return ssa.STerm { ...t, cond: mapped(map, t.cond) };
   }
   return t;
@@ -6923,7 +6966,7 @@ function sliced_on_back_edge(f: Func, rows: i32[][], p: i32): boolean {
 }
 
 function branch_to(header: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BR, cond: 0, target: header, t: 0, f: 0, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrTerm, cond: 0, target: header, t: 0, f: 0, value: 0, targets: [] };
 }
 
 function rewrite_block(own s: Splice, f: Func, b: ssa.SBlock, kind: i32, map: i32[], header: i32, hole: i32, ch: Chain): Splice {
@@ -6949,7 +6992,7 @@ function rewrite_block(own s: Splice, f: Func, b: ssa.SBlock, kind: i32, map: i3
   }
   let insts = rewritten(map, b.insts);
   let term = mapped_ret_term(map, b.term);
-  if (chained && term.kind_tag == ssa.TERM_RET && term.value >= 0) {
+  if (chained && term.kind_tag == ssa.RetTerm && term.value >= 0) {
     let filled = s.values.len();
     insts = insts.append(fill(ch, filled, term.value));
     term = ssa.STerm { ...term, value: filled };

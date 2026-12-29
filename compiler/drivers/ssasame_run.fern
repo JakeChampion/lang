@@ -31,11 +31,11 @@ function jump(to: i32): ssa.STerm {
 }
 
 function branch(cond: i32, t: i32, f: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_BRIF, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
+  return ssa.STerm { kind_tag: ssa.BrIfTerm, cond: cond, target: 0, t: t, f: f, value: 0, targets: [] };
 }
 
 function back(v: i32): ssa.STerm {
-  return ssa.STerm { kind_tag: ssa.TERM_RET, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
+  return ssa.STerm { kind_tag: ssa.RetTerm, cond: 0, target: 0, t: 0, f: 0, value: v, targets: [] };
 }
 
 function block(id: i32, preds: i32[], insts: ssa.SInst[], term: ssa.STerm): ssa.SBlock {
@@ -57,11 +57,11 @@ function find(f: ssa.SFunc, id: i32): ssa.SBlock {
 
 function jumps_to(f: ssa.SFunc, id: i32, to: i32): boolean {
   let b = find(f, id);
-  return b.id == id && b.term.kind_tag == ssa.TERM_BR && b.term.target == to;
+  return b.id == id && b.term.kind_tag == ssa.BrTerm && b.term.target == to;
 }
 
 function branches(f: ssa.SFunc, id: i32): boolean {
-  return find(f, id).term.kind_tag == ssa.TERM_BRIF;
+  return find(f, id).term.kind_tag == ssa.BrIfTerm;
 }
 
 function gone(f: ssa.SFunc, id: i32): boolean {

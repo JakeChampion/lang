@@ -43,7 +43,8 @@ struct Held { file: read.Document, fonts: render.Fonts, words: text.Fonts, spare
 // the picture and the text of the open page. `picture` has no pixel
 // before that time, and for a page that the app cannot draw. `passages`
 // has the text of the page for a voice, and it is empty before that
-// time. `stage` is the count of the parts that the worker gave for the
+// time. `lines` has the rectangles of the lines of the passages in the
+// picture. `stage` is the count of the parts that the worker gave for the
 // open page. `wait` is the time in milliseconds that the reader waits
 // for the worker at a new page, and a time below 0 has no limit. `id`
 // identifies the file for the saved place. `spares` has the fonts of
@@ -63,9 +64,14 @@ pub struct Reading {
   stage: i32,
   wait: i32,
   passages: string[],
+  lines: Line[],
   left: i32,
   top: i32,
 }
+
+// The rectangle of one line of the passage `passage` of a page, in
+// pixels.
+pub struct Line { passage: i32, x: i32, y: i32, width: i32, height: i32 }
 
 // A page shows whole when that makes it no smaller than this part of the
 // width of the column. A page that is longer has the width of the column.
@@ -97,28 +103,87 @@ function ends_sentence(word: string): boolean {
   return word.ends_with(".") || word.ends_with("!") || word.ends_with("?") || word.ends_with(":");
 }
 
+// A passage of the text of a page. `words` has its words with one space
+// between them. They are in the bytes `from` to `to` of the text.
+struct Passage { words: string, from: i32, to: i32 }
+
+// True for a passage that ends with the word `word`.
+function is_full(now: string, word: string): boolean {
+  return now.len() >= PASSAGE && ends_sentence(word) || now.len() >= PASSAGE * 4;
+}
+
 // The text of a page in passages for a voice.
-function passages_of(words: string): string[] {
-  let out: string[] = [];
+function passages_of(words: string): Passage[] {
+  let out: Passage[] = [];
   let now = "";
+  let from = 0;
+  let at = 0;
   for word in words.replace("\n", " ").split(" ") {
     if (word != "") {
+      from = if (now == "") { at } else { from };
       now = if (now == "") { word } else { now + " " + word };
-      if (now.len() >= PASSAGE && ends_sentence(word) || now.len() >= PASSAGE * 4) {
-        out = out.append(now);
+      if (is_full(now, word)) {
+        out = out.append(Passage { words: now, from: from, to: at + word.len() });
         now = "";
       }
     }
+    at += word.len() + 1;
   }
-  return if (now == "") { out } else { out.append(now) };
+  return if (now == "") { out } else { out.append(Passage { words: now, from: from, to: words.len() }) };
 }
 
-// The passages of the page `p` of `file`, and the fonts `known` with the
-// fonts of that page.
-function passages_at(file: read.Document, p: read.Page, own known: text.Fonts): (string[], text.Fonts) {
-  match (text.page_with(file, p, text.Fonts { ...known })) {
-    Ok((words, after)) => {
-      return (passages_of(words), after);
+// The pixel of the place `x` on a picture of `most` pixels: from 0 to
+// `most`.
+function pixel_of(x: f64, most: i32): i32 {
+  if (!(x > 0.0)) {
+    return 0;
+  }
+  return if (x < most as f64) { x as i32 } else { most };
+}
+
+// The rectangle that has the cell `c` of a page, in a picture of `w` by
+// `h` pixels with the matrix `m`. The rectangle has no width or no
+// height for a cell that is not in the picture.
+function line_of(passage: i32, c: text.Cell, m: vector.Matrix, w: i32, h: i32): Line {
+  let (ax, ay) = m.apply(c.x, c.y);
+  let (bx, by) = m.apply(c.x + c.ax, c.y + c.ay);
+  let (cx, cy) = m.apply(c.x + c.bx, c.y + c.by);
+  let (dx, dy) = m.apply(c.x + c.ax + c.bx, c.y + c.ay + c.by);
+  let left = pixel_of(ax.min(bx).min(cx).min(dx).floor(), w);
+  let top = pixel_of(ay.min(by).min(cy).min(dy).floor(), h);
+  let right = pixel_of(ax.max(bx).max(cx).max(dx).ceil(), w);
+  let bottom = pixel_of(ay.max(by).max(cy).max(dy).ceil(), h);
+  return Line { passage: passage, x: left, y: top, width: right - left, height: bottom - top };
+}
+
+// The rectangles of the lines of `passages` in the picture of the page
+// `p` for `room`. `placed` has the place of each glyph of the page.
+function lines_in(p: read.Page, room: Room, placed: text.Placed, passages: [Passage]): Line[] {
+  let scale = scale_of(p, room);
+  let Some(m) = render.page_matrix(p, scale) else {
+    return [];
+  };
+  let (w, h) = render.size_of(p, scale).unwrap_or((0, 0));
+  let out: Line[] = [];
+  for k in 0..passages.len() {
+    for c in placed.cells_of(passages[k].from, passages[k].to) {
+      let line = line_of(k, c, m, w, h);
+      if (line.width > 0 && line.height > 0) {
+        out = out.append(line);
+      }
+    }
+  }
+  return out;
+}
+
+// The bytes for the pipe of the worker of the passages of the page `p`
+// of `file` and of their lines for `room`. Also the fonts `known` with
+// the fonts of that page.
+function words_at(file: read.Document, p: read.Page, room: Room, own known: text.Fonts): (u8[], text.Fonts) {
+  match (text.placed_with(file, p, text.Fonts { ...known })) {
+    Ok((placed, after)) => {
+      let passages = passages_of(placed.text);
+      return (packed(passages, lines_in(p, room, placed, passages)), after);
     },
     Err(_) => {
       return ([], known);
@@ -126,29 +191,43 @@ function passages_at(file: read.Document, p: read.Page, own known: text.Fonts): 
   }
 }
 
-// The bytes of `passages` for the pipe of the worker: the length of each
-// passage in four bytes, and then its text.
-function packed(passages: string[]): u8[] {
-  let out: u8[] = [];
+// The bytes of `passages` and of `lines` for the pipe of the worker. The
+// count of the passages is in four bytes. Each passage has its length in
+// four bytes, and then its text. Each line has five numbers of four
+// bytes.
+function packed(passages: [Passage], lines: [Line]): u8[] {
+  let out = word(passages.len());
   for passage in passages {
-    out = out.concat(word(passage.len())).concat(passage.bytes());
+    out = out.concat(word(passage.words.len())).concat(passage.words.bytes());
+  }
+  for l in lines {
+    out = out.concat(word(l.passage)).concat(word(l.x)).concat(word(l.y)).concat(word(l.width)).concat(word(l.height));
   }
   return out;
 }
 
-// The passages of the bytes that `packed` gave.
-function unpacked(bytes: [u8]): string[] {
-  let out: string[] = [];
-  let at = 0;
-  while (at + 4 <= bytes.len()) {
+// The passages and the lines of the bytes that `packed` gave.
+function unpacked(bytes: [u8]): (string[], Line[]) {
+  let passages: string[] = [];
+  let lines: Line[] = [];
+  if (bytes.len() < 4) {
+    return (passages, lines);
+  }
+  let count = word_at(bytes, 0);
+  let at = 4;
+  while (passages.len() < count && at + 4 <= bytes.len()) {
     let n = word_at(bytes, at);
     if (n < 0 || n > bytes.len() - at - 4) {
-      break;
+      return (passages, lines);
     }
-    out = out.append(utf8.from_bytes_lossy(bytes[at + 4:at + 4 + n]));
+    passages = passages.append(utf8.from_bytes_lossy(bytes[at + 4:at + 4 + n]));
     at += 4 + n;
   }
-  return out;
+  while (at + 20 <= bytes.len()) {
+    lines = lines.append(Line { passage: word_at(bytes, at), x: word_at(bytes, at + 4), y: word_at(bytes, at + 8), width: word_at(bytes, at + 12), height: word_at(bytes, at + 16) });
+    at += 20;
+  }
+  return (passages, lines);
 }
 
 function word(n: i32): u8[] {
@@ -174,7 +253,7 @@ function painted(file: read.Document, p: read.Page, room: Room, own fonts: rende
 }
 
 // The worker gives two parts for the page of a request: the pixels of
-// its picture, and then its passages.
+// its picture, and then its passages with their lines.
 function served(own h: Held, request: u8[], out: worker.Outbox): Held {
   let Held { file, fonts, words, spares } = h;
   let room = Room { width: word_at(request, 4), height: word_at(request, 8), zoom: word_at(request, 12) };
@@ -185,8 +264,8 @@ function served(own h: Held, request: u8[], out: worker.Outbox): Held {
   if (!out.emit(rgba)) {
     return Held { file: file, fonts: after, words: words, spares: spares };
   }
-  let (passages, known) = passages_at(file, p, words);
-  let _ = out.emit(packed(passages));
+  let (passages, known) = words_at(file, p, room, words);
+  let _ = out.emit(passages);
   return Held { file: file, fonts: after, words: known, spares: spares };
 }
 
@@ -201,11 +280,12 @@ pub function (r: Reading) busy(): boolean {
 }
 
 // `r` with the part `bytes` of its worker: the pixels of the picture of
-// the open page, and then its passages.
+// the open page, and then its passages with their lines.
 function (own r: Reading) given(bytes: u8[]): Reading {
   let stage = r.stage + 1;
   if (stage > 1) {
-    return Reading { ...r, passages: unpacked(bytes), stage: stage };
+    let (passages, lines) = unpacked(bytes);
+    return Reading { ...r, passages: passages, lines: lines, stage: stage };
   }
   let (w, h) = (r.width, r.height);
   if (w == 0 || bytes.len() != 4 * w * h) {
@@ -271,7 +351,7 @@ function (own r: Reading) pictured(): Reading {
   let (w, h) = size.unwrap_or((0, 0));
   let at_work = r.painter.request(word(r.page).concat(word(r.room.width)).concat(word(r.room.height)).concat(word(r.room.zoom)));
   let wait = r.wait;
-  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0 }.settled(wait);
+  return Reading { ...r, width: w, height: h, picture: none, painter: at_work, stage: 0, lines: [] }.settled(wait);
 }
 
 // Stops the worker of the reader.
@@ -305,7 +385,7 @@ pub function open(bytes: u8[], spares: Spare[], room: Room, wait: i32): Result[R
   let outline = file.outline();
   let none = render.Picture { width: 0, height: 0, rgba: [] };
   let painter = painter_of(file, spares);
-  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], left: 0, top: 0 };
+  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, room: room, page: -1, width: 0, height: 0, picture: none, painter: painter, stage: 0, wait: wait, passages: [], lines: [], left: 0, top: 0 };
   return Ok(r.at(0));
 }
 
@@ -445,6 +525,58 @@ pub function (r: Reading) bounds(): (i32, i32, i32, i32) {
   let w = r.width.min(r.room.width);
   let h = r.height.min(r.room.height);
   return ((r.room.width - w) / 2, (r.room.height - h) / 2, w, h);
+}
+
+// The part of the line `l` of the picture that shows, as a rectangle of
+// the column. A line that does not show has no width or no height.
+function (r: Reading) shown(l: Line): Line {
+  let (left, top, w, h) = r.bounds();
+  let x = (left + l.x - r.left).max(left);
+  let y = (top + l.y - r.top).max(top);
+  let right = (left + l.x + l.width - r.left).min(left + w);
+  let bottom = (top + l.y + l.height - r.top).min(top + h);
+  return Line { passage: l.passage, x: x, y: y, width: right - x, height: bottom - y };
+}
+
+// The lines of the passage `k` that show, as rectangles of the column.
+pub function (r: Reading) lines_of(k: i32): Line[] {
+  let out: Line[] = [];
+  for l in r.lines {
+    if (l.passage == k) {
+      let part = r.shown(l);
+      if (part.width > 0 && part.height > 0) {
+        out = out.append(part);
+      }
+    }
+  }
+  return out;
+}
+
+// `a` with the rectangle `b` in it. A rectangle with no width is empty.
+function united(a: Line, b: Line): Line {
+  if (a.width <= 0) {
+    return b;
+  }
+  let x = a.x.min(b.x);
+  let y = a.y.min(b.y);
+  return Line { passage: a.passage, x: x, y: y, width: (a.x + a.width).max(b.x + b.width) - x, height: (a.y + a.height).max(b.y + b.height) - y };
+}
+
+// For each passage, the rectangle of the column that has its lines that
+// show. A passage with no such line has the rectangle of the page.
+pub function (r: Reading) frames(): Line[] {
+  let (left, top, w, h) = r.bounds();
+  let out: Line[] = [];
+  for k in 0..r.passages.len() {
+    out = out.append(Line { passage: k, x: 0, y: 0, width: 0, height: 0 });
+  }
+  for l in r.lines {
+    let part = r.shown(l);
+    if (l.passage >= 0 && l.passage < out.len() && part.width > 0 && part.height > 0) {
+      out = out.with(l.passage, united(out[l.passage], part));
+    }
+  }
+  return out.map((l: Line): Line => if (l.width > 0) { l } else { Line { passage: l.passage, x: left, y: top, width: w, height: h } });
 }
 
 // Draws the part of the page that shows. (x, y) is the top left corner

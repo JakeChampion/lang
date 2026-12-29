@@ -68,6 +68,38 @@ func TestSelfHostConcreteTypesOfOneDynTraitCompileInLinearTime(t *testing.T) {
 	}
 }
 
+// The time to compile N functions that each reach a `dyn` type of N concrete
+// types must grow with N, not with the square of N. The functions share one
+// table of the concrete types (#21262).
+func TestSelfHostFunctionsOfOneDynTypeCompileInLinearTime(t *testing.T) {
+	for _, c := range []struct{ name, field, size, decl, result, value, use string }{
+		{"result", "string[]", "self.v.len()", "", "dyn Sized", "S%[1]d { v: args() }", "mk%d()"},
+		{"nothing to drop", "i32", "self.v", "", "dyn Sized", "S%[1]d { v: args().len() }", "mk%d()"},
+		{"field of one record", "string[]", "self.v.len()", "", "World", "World { item: S%[1]d { v: args() }, name: \"a\" }", "mk%d().item"},
+		{"field of own record", "string[]", "self.v.len()", "struct X%[1]d { a: string[], item: dyn Sized }\n", "X%[1]d", "X%[1]d { a: args(), item: S%[1]d { v: args() } }", "mk%d().item"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			program := func(types int) string {
+				var b, calls strings.Builder
+				b.WriteString("trait Sized { function (self: Self) size(): i32; }\nstruct World { item: dyn Sized, name: string }\n")
+				one := "struct S%[1]d { v: " + c.field + " }\nimpl Sized for S%[1]d { function (self: Self) size(): i32 { return " + c.size + " + %[1]d; } }\n" +
+					c.decl + "@noinline\nfunction mk%[1]d(): " + c.result + " { return " + c.value + "; }\n"
+				for i := range types {
+					fmt.Fprintf(&b, one, i)
+					fmt.Fprintf(&calls, "  t += take("+c.use+");\n", i)
+				}
+				return b.String() + "@noinline\nfunction take(d: dyn Sized): i32 { return d.size(); }\nfunction main(): i32 {\n  let t = 0;\n" +
+					calls.String() + "  return t % 7;\n}\n"
+			}
+			const types = 800
+			short, long := compileGrowth(t, program, types)
+			if long > 9*short {
+				t.Errorf("%d types take %v and %d types take %v: the time grows faster than the count", types, short, 4*types, long)
+			}
+		})
+	}
+}
+
 // The time to compile a function that gives away N owned locals must grow
 // with N, not with the square of N. The check of each gift reads only the
 // later statements that mention the local.
@@ -192,7 +224,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			short, long := compileGrowth(t, c.program, items)
 			// A square law gives 16. The live rows keep a small square part.
-			if long > 10*short {
+			if long > 7*short {
 				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
 			}
 		})
@@ -354,9 +386,9 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 	}
 }
 
-// The time to compile an enum of N variants and a match of N arms must not
-// grow faster than the square of N.
-func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
+// The time to compile an enum of N variants and a match of N arms must grow
+// with N, not with the square of N.
+func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 	program := func(variants int) string {
 		var names, arms strings.Builder
 		for i := range variants {
@@ -367,10 +399,10 @@ func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
 			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
 			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 	}
-	const variants = 250
+	const variants = 1000
 	short, long := compileGrowth(t, program, variants)
-	if long > 16*short {
-		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the square of the count", variants, short, 4*variants, long)
+	if long > 7*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
 
@@ -554,21 +586,29 @@ func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
 // square of N. A loop can change only the locals that it writes, so its header
 // has no phi for the other locals of the function.
 func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
-	program := func(loops int) string {
-		var b strings.Builder
-		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
-		for i := range loops {
-			fmt.Fprintf(&b, "  let w%d = 0;\n  while (w%d < k) { t = t ^ w%d; w%d = w%d + 1; }\n", i, i, i, i, i)
-		}
-		b.WriteString("  return t % 7;\n}\n")
-		return b.String()
-	}
-	const loops = 1000
-	short, long := compileGrowth(t, program, loops)
-	// The bit sets of the liveness passes still have one bit for each block and
-	// value. A phi for each local at each loop gives 13.
-	if long > 10*short {
-		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	for _, c := range []struct{ name, loop string }{
+		{"while", "  let w%[1]d = 0;\n  while (w%[1]d < k) { t = t ^ w%[1]d; w%[1]d = w%[1]d + 1; }\n"},
+		{"for", "  for w%[1]d in 0..k { t = t ^ w%[1]d; }\n"},
+		{"one array and its length", "  let w%[1]d = 0;\n  while (w%[1]d < k) { t = t ^ xs[w%[1]d].len(); w%[1]d = w%[1]d + 1; }\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			program := func(loops int) string {
+				var b strings.Builder
+				b.WriteString("function main(): i32 {\n  let xs = args();\n  let k = xs.len();\n  let t = 0;\n")
+				for i := range loops {
+					fmt.Fprintf(&b, c.loop, i)
+				}
+				b.WriteString("  return t % 7;\n}\n")
+				return b.String()
+			}
+			const loops = 1000
+			short, long := compileGrowth(t, program, loops)
+			// The bit sets of the liveness passes still have one bit for each block
+			// and value. A phi for each local at each loop gives 13.
+			if long > 7*short {
+				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+			}
+		})
 	}
 }
 
@@ -664,5 +704,28 @@ func TestSelfHostDestructuredResultsCompileInLinearTime(t *testing.T) {
 	short, long := compileGrowth(t, program, calls)
 	if long > 8*short {
 		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
+	}
+}
+
+// The time to compile N enums that have variants with the same names must
+// grow with N, not with the square of N. A lookup of a variant reads the
+// variants of its own enum only.
+func TestSelfHostEnumsThatShareVariantNamesCompileInLinearTime(t *testing.T) {
+	program := func(enums int) string {
+		var b strings.Builder
+		for i := range enums {
+			fmt.Fprintf(&b, "enum E%d { A(i32), B }\nfunction h%d(e: E%d): i32 {\n  match (e) { E%d.A(x) => { return x; }, E%d.B => { return %d; } }\n}\n", i, i, i, i, i, i%60)
+		}
+		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range enums {
+			fmt.Fprintf(&b, "  t = t ^ h%d(E%d.A(t));\n", i, i)
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const enums = 1200
+	short, long := compileGrowth(t, program, enums)
+	if long > 8*short {
+		t.Errorf("%d enums take %v and %d enums take %v: the time grows faster than the count", enums, short, 4*enums, long)
 	}
 }

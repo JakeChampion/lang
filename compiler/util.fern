@@ -285,6 +285,52 @@ pub function (ix: NameIndex) has(name: string): boolean {
   return ix.find(name) >= 0;
 }
 
+// An index by two names, such as an enum and its variant. Entry `i` has the
+// names `owners[i]` and `names[i]`.
+pub struct PairIndex { owners: string[], names: string[], head: i32[], next: i32[] }
+
+pub function pair_index(owners: string[], names: string[]): PairIndex {
+  let nb = bucket_count(names.len());
+  let head = minus_ones(nb);
+  let next = __alloc_i32(names.len());
+  let k = names.len() - 1;
+  while (k >= 0) {
+    let b = pair_bucket(owners[k], names[k], nb - 1);
+    next = next.with(k, head[b]);
+    head = head.with(b, k);
+    k -= 1;
+  }
+  return PairIndex { owners: owners, names: names, head: head, next: next };
+}
+
+function pair_bucket(owner: string, name: string, mask: i32): i32 {
+  return __str_hash(name, __str_hash(owner, 0)) & mask;
+}
+
+// The first entry with the two names, or -1.
+pub function (ix: PairIndex) find(owner: string, name: string): i32 {
+  return ix.skip(ix.head[pair_bucket(owner, name, ix.head.len() - 1)], owner, name);
+}
+
+function (ix: PairIndex) skip(from: i32, owner: string, name: string): i32 {
+  let i = from;
+  while (i >= 0 && !(ix.names[i] == name && ix.owners[i] == owner)) {
+    i = ix.next[i];
+  }
+  return i;
+}
+
+// The places of the two names in the lists, in order.
+pub function (ix: PairIndex) entries(owner: string, name: string): i32[] {
+  let out: i32[] = [];
+  let i = ix.find(owner, name);
+  while (i >= 0) {
+    out = out.append(i);
+    i = ix.skip(ix.next[i], owner, name);
+  }
+  return out;
+}
+
 // The places of `name` in the list, in order.
 pub function (ix: NameIndex) entries(name: string): i32[] {
   let out: i32[] = [];

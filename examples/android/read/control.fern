@@ -495,18 +495,6 @@ function (a: App) quiet(): i32 {
   return draw.with_alpha(a.theme.ink, 150);
 }
 
-// Draws the colour of the mark behind the passage that the voice reads.
-// (x, y) is the top left corner of the column.
-function (a: App) marked(f: draw.Frame, r: doc.Reading, x: i32, y: i32): void {
-  let ps = r.passages(a.room());
-  if (a.aloud < 0 || a.aloud >= ps.len()) {
-    return;
-  }
-  let p = ps[a.aloud];
-  let pad = a.dp(3);
-  f.fill(x + p.x - pad, y + p.y, p.width + pad * 2, p.height, a.theme.mark);
-}
-
 // Draws the page of the reader, or the problem, and the line below it.
 function with_page(own a: App, f: draw.Frame): App {
   let (x, y, w, h) = a.column();
@@ -516,8 +504,8 @@ function with_page(own a: App, f: draw.Frame): App {
     let base = y + a.dp(40);
     return a.written(f, problem, 400, 16, x, base, w, ink);
   };
-  a.marked(f, r, x, y);
-  a = App { ...a, painter: r.draw(f, a.painter, x, y) };
+  let mark = doc.Mark { passage: a.aloud, pad: a.dp(3), color: a.theme.mark };
+  a = App { ...a, painter: r.draw(f, a.painter, x, y, a.room(), mark) };
   let line = a.footer();
   let quiet = a.quiet();
   let base = y + h + a.dp(26);

@@ -549,7 +549,7 @@ The larger alternative remains what this file argues for: **stop coarsening.**
 the parenthesised grouping and the top-level `(T,…) => R` form would let
 `parse_type_ref` answer everywhere and would DELETE the sidecars rather than add
 to them. The cost is the 117 sites matching the coarse `"fn"` / `"fn[]"`
-spelling today, each of which has to ask `parser.ref_is_fn_value` instead. That
+spelling today, each of which has to ask `typeref.ref_is_fn_value` instead. That
 is its own project, and a big-bang one against a byte-identity gate.
 
 ### A generic struct's fn field has no stamp to inherit

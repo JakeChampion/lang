@@ -77,7 +77,7 @@ pub function browsed(ctx: usize, which: i32): i32 {
 }
 pub function asks(ctx: usize, which: i32): i32 {
   if (which == 0) {
-    return bit(intents.start(ctx, "android.intent.action.SET_TIMER", "", [intents.Whole("length", 600), intents.Text("message", "Tea"), intents.Flag("skip", true)]), 1);
+    return bit(intents.start(ctx, "android.intent.action.SET_TIMER", "", [intents.Whole("length", 600), intents.Long("begin", 1798816500000i64), intents.Text("message", "Tea"), intents.Flag("skip", true)]), 1);
   }
   let uri = if (which == 1) { "tel:5550100" } else if (which == 2) { "nobody://x" } else { "not a link" };
   return bit(intents.start(ctx, if (which == 4) { "" } else { "android.intent.action.DIAL" }, uri, []), 1);
@@ -177,6 +177,7 @@ static uintptr_t object(uintptr_t e, uintptr_t obj, uintptr_t id, const uint64_t
   if (obj == ASKED && is(id, "putExtra")) {
     char one[48];
     if (string_of(args[1])) snprintf(one, sizeof one, "%s=%s;", string_of(args[0]), string_of(args[1]));
+    else if (!strcmp(string_of(args[0]), "begin")) snprintf(one, sizeof one, "%s=%lld;", string_of(args[0]), (long long)args[1]);
     else snprintf(one, sizeof one, "%s=%d;", string_of(args[0]), (int)args[1]);
     strcat(extras, one);
     return obj;
@@ -357,7 +358,7 @@ int main(int argc, char **argv) {
   require(browsed(c, 3) == 0 && started == 1, "an empty link gives false");
 
   // start starts one activity for an action, with its data and extras.
-  require(asks(c, 0) == 1 && asked == 1 && !strcmp(extras, "length=600;message=Tea;skip=1;"), "start gives each extra to the intent and starts it");
+  require(asks(c, 0) == 1 && asked == 1 && !strcmp(extras, "length=600;begin=1798816500000;message=Tea;skip=1;"), "start gives each extra to the intent and starts it");
   require(asks(c, 1) == 1 && asked == 2 && globals == 0 && frames == 0, "start gives the parsed data, and keeps no reference");
   require(asks(c, 2) == 0 && !pending && asked == 2 && frames == 0, "an intent that no activity takes gives false, and no exception stays");
   require(asks(c, 3) == 0 && asks(c, 4) == 0 && asked == 2, "data that Uri.parse does not take, and no action, give false");

@@ -1,0 +1,20 @@
+struct Box[T] { v: T }
+
+function boxed[T](v: T): Box[T] {
+  return Box { v: v };
+}
+
+function first(): boolean {
+  return args().len() >= 0;
+}
+
+function main(): i32 {
+  print(boxed(if (first()) { (1, 16.5).1 } else { 2.5 }).v.to_string());
+  print(boxed(if (first()) { [16.5][0] } else { 2.5 }).v.to_string());
+  print(boxed(match (first()) { true => boxed(16.5).v, false => 2.5 }).v.to_string());
+  let made = Box { v: if (first()) { (1, 4.5).1 } else { (2, 2.5).1 } };
+  print(made.v.to_string());
+  let sum = boxed((if (first()) { (1, 16.5).1 } else { 2.5 }) + 1.0);
+  print(sum.v.to_string());
+  return 0;
+}

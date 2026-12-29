@@ -6,7 +6,9 @@ This module shows the notifications of an app in the status bar and in the notif
 
 A notification goes to a channel. The person sets the sound, the vibration and the importance of each channel in the settings of the app. `channel` makes a channel, or changes its name, with the importance that the app suggests. Make each channel before the first notification on it.
 
-`post` shows the notification `n`, or changes the notification with the same ID. A tap on it opens the app, unless `open` is false. `progress` from 0 to 100 shows a progress bar, and -1 shows none. An `ongoing` notification stays until the app cancels it. `cancel` takes the notification with an ID away.
+`post` shows the notification `n`, or changes the notification with the same ID. A tap on it opens the app, unless `open` is false. With an `action`, the intent of the tap has that action, which the app reads with `std/android/intents`.
+
+The person can open the notification to read a long text. `progress` from 0 to 100 shows a progress bar, and -1 shows none. An `ongoing` notification stays until the app cancels it. `cancel` takes the notification with an ID away.
 
 From Android 13 an app shows notifications only with the permission `POST_NOTIFICATIONS`. Declare it with `-apk-permission POST_NOTIFICATIONS` or in the `[android]` table. `allowed` tells whether the app can show notifications now, and `ask` shows the dialog of that permission.
 
@@ -53,19 +55,20 @@ pub const HIGH: i32 = 4;
 pub struct Channel { id: string, name: string, importance: i32 }
 
 // A notification. `icon` is the resource ID of a drawable for the status
-// bar, or 0 for the icon of information of the system.
-pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: boolean, open: boolean, icon: i32 }
+// bar, or 0 for the icon of information of the system. `action` is the
+// action of the intent of a tap, or "" for the usual start of the app.
+pub struct Note { id: i32, channel: string, title: string, text: string, progress: i32, ongoing: boolean, open: boolean, action: string, icon: i32 }
 
 // A notification on `channel` with no progress bar. A tap on it opens the
 // app, and the person can take it away.
 pub function note(id: i32, channel: string, title: string, text: string): Note {
-  return Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, icon: 0 };
+  return Note { id: id, channel: channel, title: title, text: text, progress: -1, ongoing: false, open: true, action: "", icon: 0 };
 }
 
 // android.R.drawable.ic_dialog_info.
 const INFO_ICON: i32 = 17301659;
 
-const PERMISSION: string = "android.permission.POST_NOTIFICATIONS";
+pub const PERMISSION: string = "android.permission.POST_NOTIFICATIONS";
 ```
 
 ### `calls`
@@ -135,7 +138,7 @@ pub function ask(ctx: usize): void {
   }
 }
 
-function open_intent(e: jni.Env, obj: bindings.Context): Result[bindings.PendingIntent, jni.JavaError] {
+function open_intent(e: jni.Env, obj: bindings.Context, action: string): Result[bindings.PendingIntent, jni.JavaError] {
   let c = bindings.context_class(e)?;
   defer c.release(e);
   let packages = c.get_package_manager(e, obj)?;
@@ -148,6 +151,11 @@ function open_intent(e: jni.Env, obj: bindings.Context): Result[bindings.Pending
   let launch = pm.get_launch_intent_for_package(e, packages, name)?;
   if (launch.is_null()) {
     return Ok(bindings.PendingIntent { ref: 0 as usize });
+  }
+  if (action != "") {
+    let intents = bindings.intent_class(e)?;
+    defer intents.release(e);
+    intents.set_action(e, launch, action)?;
   }
   let pending = bindings.pending_intent_class(e)?;
   defer pending.release(e);
@@ -162,6 +170,10 @@ function set_content(e: jni.Env, c: bindings.Notification_BuilderClass, builder:
   c.set_content_title(e, builder, jni.Object { ref: title.ref })?;
   let text = jni.checked_string(e, n.text)?;
   c.set_content_text(e, builder, jni.Object { ref: text.ref })?;
+  let styles = bindings.notification_big_text_style_class(e)?;
+  defer styles.release(e);
+  let style = styles.big_text(e, styles.new(e)?, jni.Object { ref: text.ref })?;
+  c.set_style(e, builder, style.as_notification_style())?;
   c.set_ongoing(e, builder, n.ongoing)?;
   c.set_auto_cancel(e, builder, !n.ongoing)?;
   return Ok(());
@@ -177,7 +189,7 @@ function built(ctx: usize, e: jni.Env, obj: bindings.Context, n: Note): Result[b
     c.set_progress(e, builder, 100, n.progress.min(100), false)?;
   }
   if (n.open) {
-    let pending = open_intent(e, obj)?;
+    let pending = open_intent(e, obj, n.action)?;
     c.set_content_intent(e, builder, pending)?;
   }
   return c.build(e, builder);
