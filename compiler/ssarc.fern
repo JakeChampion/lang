@@ -294,7 +294,7 @@ function record_name(t: typeinfo.Type): string {
 }
 
 function variants_of(t: typeinfo.Type, f: ssasem.Func): semrecords.Variant[] {
-  return f.enums[semrecords.find_enum(f.enums, t)].variants;
+  return f.enums.list[semrecords.find_enum(f.enums, t)].variants;
 }
 
 // The record of the member type that a variant of a `type A | B` union holds,
@@ -988,7 +988,7 @@ function drop_dyn(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scrat
 // variant with a child is tested first.
 function drop_dyn_enum(own r: irtables.LowerState, slot: i32, c: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
   let tested = false;
-  for v in f.enums[semrecords.find_enum(f.enums, c)].variants {
+  for v in f.enums.list[semrecords.find_enum(f.enums, c)].variants {
     if (semrecords.inhabited(v) && fields_have_children(v.fields, f)) {
       r = emit(r, ir.op_load_local(slot));
       r = emit(r, ir.op_variant_is(member_shape(f, c, v.name)));
@@ -1204,7 +1204,7 @@ function recursive(t: typeinfo.Type, f: ssasem.Func): boolean {
     return false;
   }
   let records = __alloc_bool(f.records.list.len());
-  let enums = __alloc_bool(f.enums.len());
+  let enums = __alloc_bool(f.enums.list.len());
   let work = held_types(t, f, []);
   let next = 0;
   while (next < work.len()) {
@@ -1258,7 +1258,7 @@ function held_types(t: typeinfo.Type, f: ssasem.Func, own out: typeinfo.Type[]):
   }
   let sum = semrecords.find_enum(f.enums, t);
   if (sum >= 0) {
-    for v in f.enums[sum].variants {
+    for v in f.enums.list[sum].variants {
       for i in 0..v.fields.len() {
         if (!in_chain_loop(v, i, t, f)) {
           parts = parts.append(v.fields[i].ty);
@@ -1531,7 +1531,7 @@ function drop_payload(own r: irtables.LowerState, slot: i32, e: semrecords.Enum,
 }
 
 function drop_variant_fields(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, structs: irtables.StructTab): irtables.LowerState {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   if (e.layout == semrecords.BuiltinSum) {
     return drop_payload(r, slot, e, scratch, f);
   }
@@ -1585,7 +1585,7 @@ function table_members(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Varian
 function member_order(f: ssasem.Func, t: typeinfo.Type, structs: irtables.StructTab): Bound[] {
   let none: Bound[] = [];
   let all: Bound[] = [];
-  for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+  for v in f.enums.list[semrecords.find_enum(f.enums, t)].variants {
     if (semrecords.inhabited(v)) {
       let shape = member_shape(f, t, v.name);
       all = all.append(Bound { shape: shape, index: irtables.shape_index(structs, shape), arm: -1 });
@@ -1650,7 +1650,7 @@ function tag_bounds(f: ssasem.Func, t: typeinfo.Type, arms: semrecords.Variant[]
     return none;
   }
   let members: Bound[] = [];
-  for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+  for v in f.enums.list[semrecords.find_enum(f.enums, t)].variants {
     if (!semrecords.inhabited(v)) {
       continue;
     }
@@ -1753,7 +1753,7 @@ function self_tail_field(v: semrecords.Variant, t: typeinfo.Type): i32 {
 // The loop of the chain drop does not call the finalizer of each next node,
 // so an enum with a `drop` takes the drop of each field.
 function self_tail_enum(t: typeinfo.Type, f: ssasem.Func): boolean {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   if (e.layout == semrecords.BuiltinSum || ssasem.has_finalizer(f, t)) {
     return false;
   }
@@ -1810,7 +1810,7 @@ function holds(xs: i32[], x: i32): boolean {
 }
 
 function chain_waits(t: typeinfo.Type, f: ssasem.Func): boolean {
-  for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+  for v in f.enums.list[semrecords.find_enum(f.enums, t)].variants {
     if (waiting_fields(v, t).len() > 0) {
       return true;
     }
@@ -2147,7 +2147,7 @@ function cell_fields(own r: irtables.LowerState, v: semrecords.Variant, open: i3
 // is not the node of the call is freed. A cell and its child each have one count, and the tests prove it to
 // the certifier. When a test fails, the shared box gives back its count.
 function popped(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   let same = one_cell_shape(e, t);
   r = emit(r, ir.op_loop(0));
   r = emit(r, ir.op_load_local(CHAIN_PENDING));
@@ -2219,7 +2219,7 @@ function chain_arm(own r: irtables.LowerState, d: i32, v: semrecords.Variant, t:
 // A `@secret` chain (`secret`) also takes each node that holds only scalars,
 // and zeroes the scalars of each node before it frees the node.
 function drop_variant_chain(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func, secret: boolean, structs: irtables.StructTab): irtables.LowerState {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   let stack = chain_waits(t, f);
   r = reserve(r, CHAIN_CELL + 1);
   r = emit(r, ir.op_load_local(0));
@@ -2479,7 +2479,7 @@ function wiped_type(f: ssasem.Func, name: string): Option[typeinfo.Type] {
       return Some(rec.ty);
     }
   }
-  for e in f.enums {
+  for e in f.enums.list {
     if (wipe_helper_name(e.ty) == name || wipe_drop_name(e.ty) == name) {
       return Some(e.ty);
     }
@@ -2591,7 +2591,7 @@ function drop_secret_tuple(own r: irtables.LowerState, slot: i32, elems: typeinf
 // The member of a `type A | B` union runs its own finalizer first, as in
 // `drop_member_fields`.
 function drop_secret_variants(own r: irtables.LowerState, slot: i32, t: typeinfo.Type, scratch: i32, f: ssasem.Func, path: typeinfo.Type[]): irtables.LowerState {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   if (e.layout == semrecords.BuiltinSum) {
     return drop_secret_payload(r, slot, e, scratch, f, path);
   }
@@ -2796,14 +2796,14 @@ function known_fields(f: ssasem.Func, p: ssaunits.Plan, b: ssa.SBlock, d: i32): 
     return None;
   }
   let e = semrecords.find_enum(f.enums, f.values[d]);
-  if (e < 0 || f.enums[e].layout == semrecords.BuiltinSum) {
+  if (e < 0 || f.enums.list[e].layout == semrecords.BuiltinSum) {
     return None;
   }
-  let v = semrecords.find_variant(f.enums[e], name);
-  if (v < 0 || walked_rest(f.enums[e].variants[v].fields, [], f) > max_inline_rest()) {
+  let v = semrecords.find_variant(f.enums.list[e], name);
+  if (v < 0 || walked_rest(f.enums.list[e].variants[v].fields, [], f) > max_inline_rest()) {
     return None;
   }
-  return Some(f.enums[e].variants[v].fields);
+  return Some(f.enums.list[e].variants[v].fields);
 }
 
 function drop_known(own r: irtables.LowerState, value: i32, links: i32[], f: ssasem.Func, k: Option[semrecords.Field[]]): irtables.LowerState {
@@ -3011,7 +3011,7 @@ function donor_fields(f: ssasem.Func, get: ssa.SInst, donor: i32): semrecords.Fi
   if (get.kind_tag == ssasem.record_get()) {
     return ssasem.record_fields(f.values[donor], f);
   }
-  let owner = f.enums[semrecords.find_enum(f.enums, f.values[donor])];
+  let owner = f.enums.list[semrecords.find_enum(f.enums, f.values[donor])];
   return owner.variants[semrecords.find_variant(owner, get.str)].fields;
 }
 
@@ -3036,7 +3036,7 @@ function reuse_construct(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SI
   let fields: semrecords.Field[] = [];
   let shape = ins.str;
   if (ins.kind_tag == ssasem.variant_new()) {
-    let owner = f.enums[semrecords.find_enum(f.enums, f.values[ins.result])];
+    let owner = f.enums.list[semrecords.find_enum(f.enums, f.values[ins.result])];
     fields = owner.variants[variant_tag(f, f.values[ins.result], ins.str)].fields;
     shape = member_shape(f, variant_union(f, ins), ins.str);
   } else {
@@ -3268,12 +3268,12 @@ function schema_types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
       return "unsupported physical RC record field type";
     }
   }
-  for i in 0..f.enums.len() {
+  for i in 0..f.enums.list.len() {
     let ok = false;
     if (fits) {
       ok = view.enum_walk[i];
     } else {
-      ok = enum_walk(f.enums[i], f);
+      ok = enum_walk(f.enums.list[i], f);
     }
     if (!ok) {
       return "unsupported physical RC variant field type";
@@ -3283,12 +3283,10 @@ function schema_types_error(f: ssasem.Func, view: ssaunits.SchemaView): string {
 }
 
 struct SchemaSeen {
-  recs: semrecords.Record[],
-  rec_names: util.NameIndex,
+  recs: semtypes.TypeIndex,
   rec_unit: boolean[],
   rec_walk: boolean[],
-  enums: semrecords.Enum[],
-  enum_names: util.NameIndex,
+  enums: semtypes.TypeIndex,
   enum_unit: boolean[],
   enum_walk: boolean[],
 }
@@ -3296,8 +3294,7 @@ struct SchemaSeen {
 struct ViewStep { seen: SchemaSeen, view: ssaunits.SchemaView }
 
 pub function schema_views(keys: string[], funcs: ssasem.Func[], writes: ssaunits.WriteRows, loans: ssaunits.LoanRows): ssaunits.SchemaView[] {
-  let none: string[] = [];
-  let seen = SchemaSeen { recs: [], rec_names: util.name_index(none), rec_unit: [], rec_walk: [], enums: [], enum_names: util.name_index(none), enum_unit: [], enum_walk: [] };
+  let seen = SchemaSeen { recs: semtypes.no_types(), rec_unit: [], rec_walk: [], enums: semtypes.no_types(), enum_unit: [], enum_walk: [] };
   let out: ssaunits.SchemaView[] = [];
   for i in 0..funcs.len() {
     let step = view_of(funcs[i], seen);
@@ -3315,35 +3312,22 @@ pub function schema_views(keys: string[], funcs: ssasem.Func[], writes: ssaunits
 function view_of(f: ssasem.Func, own seen: SchemaSeen): ViewStep {
   let view = ssaunits.no_view();
   for r in f.records.list {
-    let name = semrecords.record_name(r);
-    let k = semrecords.find_named(seen.recs, seen.rec_names, name, r.ty);
+    let k = seen.recs.find(r.ty);
     if (k < 0) {
-      k = seen.recs.len();
-      seen = SchemaSeen { ...seen, recs: seen.recs.append(r), rec_names: util.grown(seen.rec_names, name), rec_unit: seen.rec_unit.append(ssaunits.record_unit(r, f)), rec_walk: seen.rec_walk.append(record_walk(r, f)) };
+      k = seen.recs.types.len();
+      seen = SchemaSeen { ...seen, recs: semtypes.with_type(seen.recs, r.ty), rec_unit: seen.rec_unit.append(ssaunits.record_unit(r, f)), rec_walk: seen.rec_walk.append(record_walk(r, f)) };
     }
     view = ssaunits.SchemaView { ...view, rec_unit: view.rec_unit.append(seen.rec_unit[k]), rec_walk: view.rec_walk.append(seen.rec_walk[k]) };
   }
-  for e in f.enums {
-    let name = typeinfo.union_name(e.ty);
-    let k = enum_seen(seen, name, e.ty);
+  for e in f.enums.list {
+    let k = seen.enums.find(e.ty);
     if (k < 0) {
-      k = seen.enums.len();
-      seen = SchemaSeen { ...seen, enums: seen.enums.append(e), enum_names: util.grown(seen.enum_names, name), enum_unit: seen.enum_unit.append(ssaunits.enum_unit(e, f)), enum_walk: seen.enum_walk.append(enum_walk(e, f)) };
+      k = seen.enums.types.len();
+      seen = SchemaSeen { ...seen, enums: semtypes.with_type(seen.enums, e.ty), enum_unit: seen.enum_unit.append(ssaunits.enum_unit(e, f)), enum_walk: seen.enum_walk.append(enum_walk(e, f)) };
     }
     view = ssaunits.SchemaView { ...view, enum_unit: view.enum_unit.append(seen.enum_unit[k]), enum_walk: view.enum_walk.append(seen.enum_walk[k]) };
   }
   return ViewStep { seen: seen, view: view };
-}
-
-function enum_seen(seen: SchemaSeen, name: string, ty: typeinfo.Type): i32 {
-  let i = seen.enum_names.chain(name);
-  while (i >= 0) {
-    if (seen.enum_names.names[i] == name && semtypes.equal(seen.enums[i].ty, ty)) {
-      return i;
-    }
-    i = seen.enum_names.next[i];
-  }
-  return -1;
 }
 
 function named(t: typeinfo.Type): string {
@@ -3447,7 +3431,7 @@ function schema_scan(f: ssasem.Func): SchemaScan {
       sc = scan_schema_type(sc, field.ty, f);
     }
   }
-  for e in f.enums {
+  for e in f.enums.list {
     for v in e.variants {
       for field in v.fields {
         sc = scan_schema_type(sc, field.ty, f);
@@ -3765,7 +3749,7 @@ function helpers_not_in(f: ssasem.Func, done: util.NameIndex, seen: util.NameInd
       grown = util.grown(grown, k);
     }
   }
-  for e in f.enums {
+  for e in f.enums.list {
     let k = ssasem.type_key(e.ty);
     if (!seen.has(k)) {
       out = append_helpers(out, e.ty, f, done, structs);
@@ -4431,7 +4415,7 @@ function send_record(own r: irtables.LowerState, fields: semrecords.Field[], sha
 }
 
 function send_option(own r: irtables.LowerState, t: typeinfo.Type, f: ssasem.Func): irtables.LowerState {
-  let e = f.enums[semrecords.find_enum(f.enums, t)];
+  let e = f.enums.list[semrecords.find_enum(f.enums, t)];
   let out = 2;
   let tag = 3;
   r = reserve(r, tag + 1);
@@ -4808,7 +4792,7 @@ function dbg_enum(f: ssasem.Func, t: typeinfo.Type, s: string): string {
     return "";
   }
   let out = "";
-  let variants = f.enums[semrecords.find_enum(f.enums, t)].variants;
+  let variants = f.enums.list[semrecords.find_enum(f.enums, t)].variants;
   for i in 0..variants.len() {
     if (i > 0) {
       out += ",";
@@ -5945,7 +5929,7 @@ function sole_other_variant(f: ssasem.Func, t: typeinfo.Type, name: string): str
     return "";
   }
   let other = "";
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (v.name == name || !semrecords.inhabited(v)) {
       continue;
     }
@@ -5972,11 +5956,11 @@ function dyn_test(own r: irtables.LowerState, f: ssasem.Func, ins: ssa.SInst): i
     return emit(r, ir.op_variant_is(ins.str));
   }
   let first = true;
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (!first) {
       r = emit(r, ir.op_load_local(ins.args[0]));
     }
-    r = emit(r, ir.op_variant_is(member_shape(f, f.enums[at].ty, v.name)));
+    r = emit(r, ir.op_variant_is(member_shape(f, f.enums.list[at].ty, v.name)));
     if (!first) {
       r = emit(r, ir.op_bin("or", 0, false));
     }
@@ -5997,7 +5981,7 @@ function enum_layout(f: ssasem.Func, t: typeinfo.Type): semrecords.EnumLayout {
   if (at < 0) {
     return semrecords.NoLayout;
   }
-  return f.enums[at].layout;
+  return f.enums.list[at].layout;
 }
 
 // The box of an immediate enum has the tag of the first variant, and the
@@ -6006,7 +5990,7 @@ function dyn_box_shape(f: ssasem.Func, from: typeinfo.Type, spelling: string): s
   if (!ssasem.immediate_enum(f, from)) {
     return spelling;
   }
-  return member_shape(f, from, f.enums[semrecords.find_enum(f.enums, from)].variants[0].name);
+  return member_shape(f, from, f.enums.list[semrecords.find_enum(f.enums, from)].variants[0].name);
 }
 
 function member_shape(f: ssasem.Func, whole: typeinfo.Type, name: string): string {
@@ -6017,7 +6001,7 @@ function member_shape(f: ssasem.Func, whole: typeinfo.Type, name: string): strin
 }
 
 function variant_tag(f: ssasem.Func, t: typeinfo.Type, name: string): i32 {
-  return semrecords.find_variant(f.enums[semrecords.find_enum(f.enums, t)], name);
+  return semrecords.find_variant(f.enums.list[semrecords.find_enum(f.enums, t)], name);
 }
 
 function wide_or_float(t: typeinfo.Type): boolean {
@@ -9847,7 +9831,7 @@ function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at:
   let tested = names;
   let first = 0;
   if (immediate) {
-    for v in f.enums[semrecords.find_enum(f.enums, t)].variants {
+    for v in f.enums.list[semrecords.find_enum(f.enums, t)].variants {
       keys = keys.append(v.name);
     }
   } else {

@@ -517,6 +517,34 @@ function test_a_service_gives_a_part_and_takes_a_cancel(): test.TestOutcome {
   return test.assert_eq(seen.join(", ") + " | " + at_work.to_string() + " | " + next, "part 1/100, nothing, end | true | part 2/101, end");
 }
 
+// `wait_for` gives `Nothing` when its time ends before the handler gives a
+// part, and it gives the next event when one comes in its time.
+function test_a_service_waits_for_a_time(): test.TestOutcome {
+  if (!worker.parallel()) {
+    return test.pass();
+  }
+  let s = worker.service((): i32 => 0, (own state: i32, input: u8[], out: worker.Outbox): i32 => {
+    while (!out.cancelled()) {}
+    let _ = out.emit([7 as u8]);
+    return state;
+  });
+  let (s0, idle) = s.wait_for(1000);
+  let (s1, early) = s0.request([1 as u8]).wait_for(20);
+  let (s2, part) = s1.cancel().wait_for(60000);
+  let (s3, end) = s2.wait_for(60000);
+  let _ = s3.close();
+  let seen: string[] = [];
+  for event in [idle, early, part, end] {
+    seen = seen.append(match (event) {
+      worker.Part(bytes) => "part " + bytes[0].to_string(),
+      worker.End => "end",
+      worker.Nothing => "nothing",
+      worker.Gone(status) => "gone " + status.to_string(),
+    });
+  }
+  return test.assert_eq(seen.join(", "), "nothing, nothing, part 7, end");
+}
+
 // A worker that ends during a request gives `Gone` with its status. The
 // program does not end, and each later call is safe.
 function test_a_service_whose_worker_ends_is_gone(): test.TestOutcome {
@@ -678,6 +706,7 @@ function main(): i32 {
   r = r.it("a service keeps a pool in its state", test_a_service_keeps_a_pool_in_its_state);
   r = r.it("a service carries large messages", test_a_service_carries_large_messages);
   r = r.it("a service gives a part and takes a cancel", test_a_service_gives_a_part_and_takes_a_cancel);
+  r = r.it("a service waits for an event for a time", test_a_service_waits_for_a_time);
   r = r.it("a service whose worker ends is gone", test_a_service_whose_worker_ends_is_gone);
   r = r.it("stop ends a service that does not answer", test_stop_ends_a_service_that_does_not_answer);
   r = r.it("a service tells the process of its worker", test_a_service_tells_its_process);

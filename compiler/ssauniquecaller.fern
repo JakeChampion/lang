@@ -362,7 +362,7 @@ function union_parameter(row: ssaprepare.Emitted, t: typeinfo.Type): boolean {
   if let typeinfo.TypeUnion(_) = t {
     let count = 0;
     let valid = false;
-    for e in selected.metadata(row).enums {
+    for e in selected.metadata(row).enums.list {
       if (semtypes.equal(e.ty, t)) {
         count += 1;
         valid = enum_schema(row, e);

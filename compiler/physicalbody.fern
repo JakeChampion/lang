@@ -9,7 +9,7 @@ import "./sempair";
 import "./passing";
 
 // lent names the functions that lend their result (`ssaunits.lend_rows`).
-pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], lent: string[] }
+pub struct Metadata { contracts: ssasem.Contract[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], lent: string[] }
 
 pub struct Helper { ty: typeinfo.Type, children_only: boolean }
 
@@ -66,13 +66,13 @@ pub struct Lowered {
   helper_types: Option[Helper][],
   contracts: ssasem.Contract[],
   records: semrecords.Records,
-  enums: semrecords.Enum[],
+  enums: semrecords.Enums,
   finalizers: ssasem.Finalizer[],
   lent: string[],
 }
 
 pub function empty(): Lowered {
-  return Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: [], finalizers: [], lent: [] };
+  return Lowered { bodies: [], declarations: [], helper_types: [], contracts: [], records: semrecords.no_records(), enums: semrecords.no_enums(), finalizers: [], lent: [] };
 }
 
 pub function metadata(lowered: Lowered): Metadata {
@@ -134,10 +134,10 @@ function split_word(m: Metadata, t: typeinfo.Type, slot: i32): i32 {
     return -1;
   }
   let at = semrecords.find_enum(m.enums, t);
-  if (at < 0 || semscalarreturn.variant_in_lanes(m.enums[at])) {
+  if (at < 0 || semscalarreturn.variant_in_lanes(m.enums.list[at])) {
     return 0;
   }
-  let variants = m.enums[at].variants;
+  let variants = m.enums.list[at].variants;
   let mask = 0;
   for tag in 0..variants.len() {
     let v = variants[tag];
@@ -187,12 +187,12 @@ function pair_second(m: Metadata, t: typeinfo.Type): i32 {
   if (at < 0) {
     return -2;
   }
-  if (semscalarreturn.variant_in_lanes(m.enums[at])) {
+  if (semscalarreturn.variant_in_lanes(m.enums.list[at])) {
     return 0;
   }
   let mask = 0;
   let tag = 0;
-  for v in m.enums[at].variants {
+  for v in m.enums.list[at].variants {
     if (v.fields.len() == 1 && ssasem.counted_in(m.enums, m.finalizers, v.fields[0].ty)) {
       if (tag >= 31) {
         return -2;

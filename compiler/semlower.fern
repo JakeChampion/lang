@@ -579,7 +579,7 @@ function laid_decls(structs: irtables.StructTab, built: semsource.Built): ast.St
 // stand in for the module's own at the same index.
 function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  for e in built.enums {
+  for e in built.enums.list {
     if (e.layout != semrecords.OwnVariants) {
       continue;
     }
@@ -603,7 +603,7 @@ function packed_decls(structs: irtables.StructTab, built: semsource.Built): ast.
 
 function instance_variants(built: semsource.Built): ast.StructDecl[] {
   let out: ast.StructDecl[] = [];
-  for e in built.enums {
+  for e in built.enums.list {
     if (e.layout != semrecords.OwnVariants) {
       continue;
     }
@@ -792,7 +792,7 @@ function scalar_result(f: ssasem.Func, original: typeinfo.Type): boolean {
     return true;
   }
   let at = semrecords.find_enum(f.enums, original);
-  return at >= 0 && semscalarreturn.variant_in_lanes(f.enums[at]);
+  return at >= 0 && semscalarreturn.variant_in_lanes(f.enums.list[at]);
 }
 
 struct SelectedHelpers { rows: Result[irtables.Lowered, irtables.LowerState][], origins: physicalbody.Origin[], producers: physicalbody.Metadata[] }

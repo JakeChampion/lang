@@ -487,8 +487,9 @@ function test_work(): test.TestOutcome {
     test.assert_eq(unlike(same, paint(square), 0) + " " + needed.to_string(), " 22"),
     test.assert_eq(none.coverage.len().to_string() + " " + over.to_string(), "0 22"),
     test.assert_eq(work_of(slant), 42i64),
-    // The curve becomes 21 lines.
-    test.assert_eq(work_of(curve), 102i64),
+    // The curve becomes 21 lines. Two of them are flat, and a flat line is
+    // two edges.
+    test.assert_eq(work_of(curve), 104i64),
     // A curve of the largest size counts lines only where it is near the
     // pixels.
     test.assert_eq(work_of(large) < 4000i64, true),
@@ -726,7 +727,7 @@ function test_edge_limits(): test.TestOutcome {
   let (solid, few, _) = limited(line, short, 36);
   let (none, wasted, _) = limited(line, short, 3);
   let (capped, caps, _) = limited(line, round, 64);
-  let (corners, most, _) = limited(bent, vector.pen(2.0), 8);
+  let (corners, most, _) = limited(bent, vector.pen(2.0), 5);
   return all_of([
     // Eight dashes with four edges each.
     test.assert_eq(unlike(all, ink(line, short), 0) + " " + count.to_string(), " 32"),
@@ -740,7 +741,7 @@ function test_edge_limits(): test.TestOutcome {
     test.assert_eq(unlike(capped, ink(line, pen_of(2.0, vector.RoundCap, vector.Miter)), 0), ""),
     test.assert_eq(caps > 64 && caps < 128, true),
     // The pen stops after the piece that goes over the limit.
-    test.assert_eq(corners.coverage.len().to_string() + " " + most.to_string(), "0 9"),
+    test.assert_eq(corners.coverage.len().to_string() + " " + most.to_string(), "0 6"),
     test.assert_eq(limited(line, short, 0).0.coverage.len() + limited(line, short, -5).0.coverage.len(), 0),
   ]);
 }

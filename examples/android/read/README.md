@@ -102,6 +102,13 @@ text. An accessibility service reads the same text, and each text has
 the rectangle of the page. A page of a PDF file has its own colours in
 the dark theme.
 
+A worker process makes the picture and the text of each page, so a page
+with much work does not stop the app. The app waits 250 milliseconds for
+the worker. After that time it shows a white page of the correct size,
+and the picture comes when the worker gives it. A turn to a different
+page stops the work on the page before. The voice waits for the text of
+its page.
+
 Many PDF files do not hold the font programs of their fonts. The text of
 such a font shows in the serif, sans-serif and monospace fonts of the
 system. The widths of the glyphs are the widths that the file gives, or
@@ -112,13 +119,13 @@ the widths of the 14 standard fonts of PDF.
 | File | Contents |
 |---|---|
 | `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
-| `pdfbook.fern` | The reader of a PDF file. It makes the picture of one page for the size of the column, and it keeps the place on the page. |
+| `pdfbook.fern` | The reader of a PDF file. Its worker makes the picture of one page for the size of the column, and the text of that page. It keeps the place on the page. |
 | `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
-| `fixture.fern` | A PDF file of four pages with an outline, for the tests. |
+| `fixture.fern` | A PDF file of four pages with an outline, and a file with a page of much work, for the tests. |
 
 `book.fern` reads one document of the spine at a time. `book.open` gives
 a `Reading` at the first page. `next` and `previous` turn the page. At the
@@ -147,17 +154,27 @@ of a pixel of the pen. It keeps also each picture at the size of the
 page. One painter is for one document at one size.
 
 `pdfbook.open` gives a `Reading` at the first page of a PDF file. The
-reader holds the fonts that `std/pdf/render` read for the pages before,
-with the masks of their glyphs. The renderer changes those fonts in
-place, so each function that makes a picture takes the reader as an
-`own` value. `spares` has the fonts for the text of a font with no font
-program in the file. `doc.open` makes them from the fonts of a book.
+reader has a service of `std/worker`. The worker holds the file, and the
+fonts that `std/pdf/render` and `std/pdf/text` read for the pages before.
+For each page, the reader sends the page and the size of the column. The
+worker gives the pixels of the picture, and then the passages of the
+text.
+
+`spares` has the fonts for the text of a font with no font program in
+the file. `doc.open` makes them from the fonts of a book.
+
+The last argument of `pdfbook.open` is the time in milliseconds that
+each turn waits for the worker. `busy` is true while the worker is at
+work on the open page, and `settled` takes what the worker gave. The app
+calls `settled` at each `Tick` of `android.run` while the reader is
+busy. `closed` stops the worker. An engine with no processes makes each
+page at its request.
 
 ```fern
 import "./pdfbook";
 
-let reader = pdfbook.open(bytes, spares, pdfbook.Room { width: 632, height: 1164, zoom: 100 })?;
-let after = reader.next();
+let reader = pdfbook.open(bytes, spares, pdfbook.Room { width: 632, height: 1164, zoom: 100 }, 250)?;
+let after = reader.next().settled(-1);
 ```
 
 `control.fern` holds a `doc.Reading`. A function of the app that changes
@@ -197,5 +214,3 @@ documentation of `std/epub/page` has the time of each step.
   hold, the links, a password, and the place of each text on its page.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.
-- The picture of a page comes on the thread of the app, so a page with
-  much work stops the app for that time.

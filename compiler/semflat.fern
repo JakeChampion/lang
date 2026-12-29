@@ -71,9 +71,8 @@ function slot_of(r: semrecords.Record): typeinfo.Type {
   return typeinfo.t_i32();
 }
 
-// `seen` and `seen_enums` hold the record and enum types whose fields a scan
-// already read. A second read of them marks nothing new.
-struct Scan { keys: string[], recs: semrecords.Record[], bad: boolean[], why: string[], index: util.NameIndex, seen: semrecords.Records, seen_enums: semrecords.Enum[], seen_enum_names: util.NameIndex }
+// `seen` holds the record and enum types whose fields a scan already read. A second read of them marks nothing new.
+struct Scan { keys: string[], recs: semrecords.Record[], bad: boolean[], why: string[], index: util.NameIndex, seen: semtypes.TypeIndex }
 
 // Only the first refusal for a candidate is recorded.
 function unmarked(s: Scan, t: typeinfo.Type): Option[i32] {
@@ -185,21 +184,19 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
     s = nested(s, c.result, true, why);
   }
   for r in f.records.list {
-    let name = semrecords.record_name(r);
-    if (semrecords.find_named(s.seen.list, s.seen.names, name, r.ty) >= 0) {
+    if (s.seen.has(r.ty)) {
       continue;
     }
-    s = Scan { ...s, seen: semrecords.Records { list: s.seen.list.append(r), names: s.seen.names.added(name) } };
+    s = Scan { ...s, seen: semtypes.with_type(s.seen, r.ty) };
     for fl in r.fields {
       s = nested(s, fl.ty, false, why);
     }
   }
-  for e in f.enums {
-    let name = enum_name(e);
-    if (semrecords.find_named_enum(s.seen_enums, s.seen_enum_names, name, e.ty) >= 0) {
+  for e in f.enums.list {
+    if (s.seen.has(e.ty)) {
       continue;
     }
-    s = Scan { ...s, seen_enums: s.seen_enums.append(e), seen_enum_names: util.grown(s.seen_enum_names, name) };
+    s = Scan { ...s, seen: semtypes.with_type(s.seen, e.ty) };
     for v in e.variants {
       for fl in v.fields {
         s = nested(s, fl.ty, false, why);
@@ -213,13 +210,6 @@ function scan_types(own s: Scan, f: ssasem.Func, open: boolean): Scan {
     s = nested(nested(s, row.fn_ty, false, why), row.env_ty, false, why);
   }
   return s;
-}
-
-function enum_name(e: semrecords.Enum): string {
-  if let typeinfo.TypeUnion(u) = e.ty {
-    return u.name;
-  }
-  return "";
 }
 
 function scan_body(own s: Scan, f: ssasem.Func, calls: util.NameIndex): Scan {
@@ -256,8 +246,7 @@ pub function plan(funcs: ssasem.Func[], live: boolean[], closed: boolean[], name
   let no_keys: string[] = [];
   let no_recs: semrecords.Record[] = [];
   let no_bad: boolean[] = [];
-  let no_enums: semrecords.Enum[] = [];
-  let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semrecords.no_records(), seen_enums: no_enums, seen_enum_names: util.name_index(no_keys) };
+  let s = Scan { keys: no_keys, recs: no_recs, bad: no_bad, why: no_keys, index: util.name_index(no_keys), seen: semtypes.no_types() };
   let rewritten: string[] = [];
   for i in 0..funcs.len() {
     let f = funcs[i];

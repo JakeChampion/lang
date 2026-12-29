@@ -4973,8 +4973,8 @@ function call_host_proc(name: string, args: Value[]): Value {
 
 function call_host_limits(name: string, args: Value[]): Value {
   return match (name) {
-    "rlimit_nofile" => v_int64(rlimit_nofile()),
-    "disable_core_dumps" => v_bool(disable_core_dumps()),
+    "rlimit_nofile" => v_int64(process.max_open_files()),
+    "disable_core_dumps" => v_bool(process.disable_dumps()),
     "priority" => v_int(process.niceness()),
     "set_priority" => void_result_value(process.set_niceness(arg_i32(args, 0))),
     _ => v_err("undefined function: " + name),

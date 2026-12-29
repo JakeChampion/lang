@@ -176,17 +176,18 @@ function matched(block: ir.Op[], after: ir.Op[], left: i32[], start: i32): i32 {
   return block.len();
 }
 
-// A pass over an op list keeps the effects of each basic block, in their order,
-// or it leaves out the whole block. The first block always runs, so a pass
-// keeps it. The result is empty, or it names the first effect that breaks the
-// rule. `at` holds each count of effects of `after` that some choice of blocks
-// to leave out can reach.
-pub function problem(before: ir.Op[], after: ir.Op[]): string {
-  if (kept_all(before, after)) {
-    return "";
-  }
-  let left = pinned_ops(after);
+// What the effects of a body can repeat: whether some choice of blocks to leave
+// out gives all of them, and the most of them that a choice gives.
+struct Reach { whole: boolean, far: i32 }
+
+// The effects `left` of `after` against the blocks of `before`. `at` holds each
+// count of effects that some choice of blocks can reach, and `held` has a flag
+// for each of them. `prune` leaves out a count that is too small for the
+// effects of `before` that remain, so `far` can then be too small.
+function reach(before: ir.Op[], after: ir.Op[], left: i32[], prune: boolean): Reach {
   let at: i32[] = [0];
+  let held = __alloc_bool(left.len() + 1).with(0, true);
+  let rest = if (prune) { pinned_ops(before).len() } else { left.len() };
   let far = 0;
   let from = 0;
   while (from < before.len()) {
@@ -198,21 +199,46 @@ pub function problem(before: ir.Op[], after: ir.Op[]): string {
       i = next_pinned(before, i + 1);
     }
     if (block.len() > 0) {
-      let reached: i32[] = if (from == 0) { [] } else { at };
+      let reached: i32[] = [];
+      for start in at {
+        if (from > 0 && left.len() - start <= rest) {
+          reached = reached.append(start);
+        }
+      }
+      if (from == 0) {
+        held = held.with(0, false);
+      }
       for start in at {
         let n = matched(block, after, left, start);
-        far = if (start + n > far) { start + n } else { far };
-        if (n == block.len() && util.index_of_i32(reached, start + n) < 0) {
+        far = far.max(start + n);
+        if (n == block.len() && !held[start + n]) {
+          held = held.with(start + n, true);
           reached = reached.append(start + n);
         }
       }
       at = reached;
+      if (prune) {
+        rest -= block.len();
+      }
     }
     from = end;
   }
-  if (util.index_of_i32(at, left.len()) >= 0) {
+  return Reach { whole: held[left.len()], far: far };
+}
+
+// A pass over an op list keeps the effects of each basic block, in their order,
+// or it leaves out the whole block. The first block always runs, so a pass
+// keeps it. The result is empty, or it names the first effect that breaks the
+// rule.
+pub function problem(before: ir.Op[], after: ir.Op[]): string {
+  if (kept_all(before, after)) {
     return "";
   }
+  let left = pinned_ops(after);
+  if (reach(before, after, left, true).whole) {
+    return "";
+  }
+  let far = reach(before, after, left, false).far;
   if (far < left.len()) {
     let op = left[far];
     return "op " + util.i32_to_string(op) + " (" + ir.kind_name(after[op].kind_tag) + "): the passes add, repeat or move this effect, or drop one before it";

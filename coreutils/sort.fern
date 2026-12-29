@@ -4,6 +4,7 @@ import "std/array";
 import "std/io_buffered";
 import "std/crypto";
 import "std/filemode";
+import "std/process";
 import "./lib/gnu";
 import "./lib/vercmp";
 import "./lib/ld";
@@ -2567,7 +2568,7 @@ function valid_batch_size(v: string): boolean {
   // GNU uses OPEN_MAX (20 when unavailable) and reserves the three standard descriptors.
   let limit = 20i64;
   if (target_os() == "linux" || target_os() == "darwin" || target_os() == "android") {
-    limit = rlimit_nofile();
+    limit = process.max_open_files();
   }
   let maximum = (limit - 3) as u32;
   if (count.1 != 0 || count.0 > maximum as u64) {

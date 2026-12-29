@@ -159,8 +159,8 @@ function main(): i32 {
     Err(e) => { print("getcwd after: " + kind(e)); }
   }
   done("chroot missing", workdir.change_root(d + "/nope"));
-  print(f"rlimit_nofile>0: {rlimit_nofile() > 0i64}");
-  print(f"disable_core_dumps: {disable_core_dumps()}");
+  print(f"rlimit_nofile>0: {process.max_open_files() > 0i64}");
+  print(f"disable_core_dumps: {process.disable_dumps()}");
   let pr: i32 = process.niceness();
   done("set_priority", process.set_niceness(pr));
   print(f"process_alive(1): {process.is_alive(1)}");

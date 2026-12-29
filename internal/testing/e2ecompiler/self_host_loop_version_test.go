@@ -346,8 +346,8 @@ func TestSelfHostLoopVersioning(t *testing.T) {
 					t.Errorf("%s has %d element reads and %d checks, want %d and %d: two versions of the loop\n%s", c.name, got, checks, c.reads, c.checks, body)
 				}
 			}
-			// One check against the limit of the index covers all the lanes of a
-			// read, and only the version with the checks has it.
+			// Each lane read has one check, against the limit in front of the
+			// loop, and only the version with the checks has it.
 			for _, name := range []string{"lanes", "bytes"} {
 				body := asmFunction(string(asm), "__fn_"+name+":")
 				if got, checks := len(laneLoads[target].FindAllString(body, -1)), strings.Count(body, "oob_abort"); got != 2 || checks != 1 {

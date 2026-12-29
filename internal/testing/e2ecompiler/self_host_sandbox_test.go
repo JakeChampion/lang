@@ -28,13 +28,14 @@ const sandboxSocketProg = `function main(): i32 {
 // and setsockopt through tcp_listen, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, and clone
 // through proc_fork on arm64. It is compiled, never run.
-const sandboxRuleProg = `import "std/terminal";
+const sandboxRuleProg = `import "std/process";
+import "std/terminal";
 function main(): i32 {
     let fd: Socket = tcp_listen(0);
     if (fd.fd < 0) { return 1; }
     tcp_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
-    if (!disable_core_dumps()) { return 3; }
+    if (!process.disable_dumps()) { return 3; }
     let Ok(q) = pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     q.r.close();

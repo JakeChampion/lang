@@ -401,8 +401,9 @@ function main(): i32 {
 		7)
 
 	runCase("rlimit_nofile",
-		`function main(): i32 {
-  let n: i64 = rlimit_nofile();
+		`import "std/process";
+function main(): i32 {
+  let n: i64 = process.max_open_files();
   if (n < (4 as i64)) { return 90; }
   if (n > (2147483647 as i64)) { return 91; }
   return 7;

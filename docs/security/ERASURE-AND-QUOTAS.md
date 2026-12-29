@@ -83,7 +83,7 @@ Its erase path must read none.
 `erase` covers one array.
 It does not erase a copy that the program made before the call.
 It does not erase a register or a spill slot that held a word of the secret, or a kernel buffer that carried it.
-A process that must not leave a secret in a core dump calls `disable_core_dumps`, or `secret.disable_dumps` from `std/crypto/secret`.
+A process that must not leave a secret in a core dump calls `process.disable_dumps` from `std/process`.
 
 ### Secret pages
 
@@ -94,7 +94,7 @@ Then `new` locks the pages with `mlock`, so the kernel does not write them to sw
 
 When the kernel refuses the lock, the pages stay usable, `locked()` is `false`, and `lock_errno()` gives the errno.
 A process past its `RLIMIT_MEMLOCK` without `CAP_IPC_LOCK` gets this result.
-On macOS the pages are locked but have no dump mark, so a process calls `secret.disable_dumps` as well.
+On macOS the pages are locked but have no dump mark, so a process calls `process.disable_dumps` as well.
 
 The drop of the last holder writes zeroes over the bytes and unmaps the pages.
 `read` copies bytes into the heap, and the caller must erase that copy.
@@ -160,7 +160,7 @@ It reads a block that the bump hands out again after `__heap_release_to`. The re
 - `TestSelfHostHeapLimit` also checks the refusals. They cover `0`, `512K`, `32G`, a 20-digit size, `64MB`, a bare `M`, `8G` and `512K` on wasm32-wasi, and a freestanding target. A wasm module with 1.2 MB of static data must refuse `-heap-limit 1M`. Accepted sizes cover both ends of each range in bytes and with suffixes, and `fern -manifest` must print the wasm value.
 - `TestSelfHostCPULimit` compiles a program that prints one line and then spins, for x86-64-linux and arm64-linux, with `-cpu-limit 1`. The kernel must kill it with `SIGKILL` after the line. A control program with the same flag must end with its own status 7, and `fern -manifest` must print `cpu_limit: 1`. Six refusals cover `0`, `2s`, a value above the range, a 20-digit value, `wasm32-wasi` and `arm64-darwin`.
 - `TestSelfHostSecretPages` compiles one program for x86-64-linux and arm64-linux. It maps 8192 secret bytes, writes and reads them, and must see the pages locked. On the native host it must see one more mapping with the `dd` flag of `/proc/self/smaps` and 8 kB more `VmLck`.
-After the drop, `VmLck` must fall by 8 kB. After `secret.disable_dumps`, `PR_GET_DUMPABLE` must answer 0. 
+After the drop, `VmLck` must fall by 8 kB. After `process.disable_dumps`, `PR_GET_DUMPABLE` must answer 0. 
 - Under `prlimit --memlock=0:0` without `CAP_IPC_LOCK`, the same program must keep the pages usable and report `EPERM` or `ENOMEM`. `TestInterpSecretPages` and `TestSelfHostInterpSecretPages` run the module under the Go oracle and the self-host interpreter.
 `TestSecretPagesRefusedOffNativeHosts` checks the E066 refusal on the wasm and freestanding targets.
 - The `std/crypto` suite calls `erase` on a digest, on an empty array, on a literal, and on `u32[]`, `i64[]`, `u64[]` and `f64[]` arrays. It passes natively on x86-64, on arm64 under QEMU, on wasm32-wasi, under the self-host interpreter, and under the Go oracle.

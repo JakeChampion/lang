@@ -102,10 +102,13 @@ func TestSelfHostMatchBranchesOnATable(t *testing.T) {
 			}
 			return b
 		}
-		for _, name := range []string{"cost", "step", "turn"} {
+		for _, name := range []string{"cost", "step"} {
 			if b := body(name); !strings.Contains(b, jump) {
 				t.Errorf("%s: the match of %s has no table on the tag:\n%s", target, name, b)
 			}
+		}
+		if b := body("turn"); strings.Contains(b, jump) {
+			t.Errorf("%s: turn gives one constant for each variant, and it has a jump through a table:\n%s", target, b)
 		}
 		if b := body("small"); strings.Contains(b, jump) {
 			t.Errorf("%s: the match of small on four variants has a table:\n%s", target, b)

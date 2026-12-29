@@ -93,6 +93,10 @@ lowered function it:
    backend emits a switch of two targets and at most 64 entries as one test
    of a bit in a 64-bit mask (x86-64 `bt`, arm64 `lsr` and `tst`), not as a
    jump through a table; then
+   replaces a switch where each entry only gives a constant to a return or to
+   one phi (`ssa.constant_switches`). Entries of 0 and 1 are the bits of one
+   word, and entries of one byte are a static array. For larger constants the
+   switch stays, and the entries with the same constant go to one block; then
    maps a multiply, divide or remainder onto the same operation in a block
    that dominates it (`ssa.merge_duplicates` with `across`). A cheaper
    operation stays, because it costs less to compute again than to keep live
@@ -113,7 +117,9 @@ lowered function it:
    reads it, when nothing in the loop can change a length. Another
    block of the loop can also load the length of an array. That load moves
    only when the array cannot be null in front of the loop
-   (`ssa.never_null_at`). `None` of an option of an array is null. A load of a
+   (`ssa.never_null_at`), and only out of a loop with no loop in it. `None`
+   of an option of an array is null. An array is not null after a test for
+   null, or after a load through it. A load of a
    field of a record or of a tuple can move too, when the record comes from
    before the loop. The loop head must also load a word of that record at
    the same offset or further in. The head runs each time the block before
@@ -214,7 +220,12 @@ lowered function it:
    A fused append checks the room one time, stores the bytes with one move
    and adds their count to the length. When the bytes are the low bytes of
    one value in order, it stores that value. The slow path is one call to
-   `__fern_arr_pushn_owned_u8`, which appends the bytes one at a time;
+   `__fern_arr_pushn_owned_u8`, which appends the bytes one at a time.
+   A chain of word appends becomes one check of the room, a store for each
+   word and one store of the length (`ssa.fuse_word_pushes`). A chain has up
+   to 8 words, which live until the last append. The slow path is one call to
+   `__fern_arr_push_room`. The words are stores, so a float goes to the array
+   from its float register;
 5. allocates registers with `ssa.regalloc_linear` over two pools: the
    caller-saved registers (x0 and x9 to x15 on arm64; rax, rsi, rdi and r8
    to r10 on x86-64) and, for a value live across a call, the callee-saved

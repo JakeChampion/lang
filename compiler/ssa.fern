@@ -2160,6 +2160,9 @@ function stores_word(ins: SInst, pos: i32): boolean {
   if (ins.kind_tag == ST_IDX) {
     return pos == 2;
   }
+  if (ins.kind_tag == ST_AT) {
+    return pos == 1 && ins.str == "";
+  }
   return pos > 0 && word_push(ins);
 }
 
@@ -7612,6 +7615,166 @@ pub function switch_or_chains(f: SFunc): Threading {
   return Threading { f: prune_dead(SFunc { ...g, blocks: refreshed_preds(g) }), changed: true };
 }
 
+// The constant that one edge of a switch gives. `join` is the block whose phi
+// takes it, or -1 when the edge returns it. The edge does more work when `ok`
+// is false.
+struct ArmConstant { ok: boolean, join: i32, value: i64 }
+
+function arm_constant(f: SFunc, at: i32[], defs: SInst[], head: i32, first: i32): ArmConstant {
+  let none = ArmConstant { ok: false, join: -1, value: 0i64 };
+  let prev = head;
+  let id = first;
+  for _ in 0..8 {
+    let p = position_of(at, id);
+    if (p < 0) {
+      return none;
+    }
+    let b = f.blocks[p];
+    if (has_phi(b)) {
+      let phi = b.insts[0];
+      let v = phi.args[pred_slot(b, prev)];
+      if (b.insts.len() > 1 && b.insts[1].kind_tag == PHI || !whole_const(defs, v)) {
+        return none;
+      }
+      return ArmConstant { ok: true, join: id, value: whole_value(defs, v) };
+    }
+    if (!b.insts.all((ins: SInst): boolean => ins.kind_tag == CONST_INT || ins.kind_tag == CONST_BOOL || ins.kind_tag == CONST_I64)) {
+      return none;
+    }
+    if (b.term.kind_tag == TERM_RET && whole_const(defs, b.term.value)) {
+      return ArmConstant { ok: true, join: -1, value: whole_value(defs, b.term.value) };
+    }
+    if (b.term.kind_tag != TERM_BR) {
+      return none;
+    }
+    prev = id;
+    id = b.term.target;
+  }
+  return none;
+}
+
+function whole_const(defs: SInst[], v: i32): boolean {
+  return plain_const(defs, v) || v >= 0 && v < defs.len() && defs[v].kind_tag == CONST_BOOL;
+}
+
+function whole_value(defs: SInst[], v: i32): i64 {
+  return if (defs[v].kind_tag == CONST_BOOL) { defs[v].imm as i64 } else { plain_const_value(defs, v) };
+}
+
+// The new block `id`, which gives the value of entry `index` of a switch as
+// value `nvals + 3`. The index is in the table, and its high half is zero.
+// Entries of 0 and 1 are the bits of one word, and entries of one byte are a
+// static array.
+function table_block(id: i32, nvals: i32, index: i32, arms: ArmConstant[]): SBlock {
+  let insts: SInst[] = [];
+  if (arms.len() <= 64 && arms.all((a: ArmConstant): boolean => a.value <= 1i64)) {
+    let bits = 0i64;
+    for k in 0..arms.len() {
+      bits |= arms[k].value << k as i64;
+    }
+    insts = insts.append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: CONST_I64, result: nvals, args: [], imm: 0, str: util.i64_to_string(bits), counted: false });
+    insts = insts.append(binary_inst(nvals + 1, [nvals, index], 64, ir.K_SHR_U));
+    insts = insts.append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: CONST_INT, result: nvals + 2, args: [], imm: 1, str: "", counted: false });
+    insts = insts.append(binary_inst(nvals + 3, [nvals + 1, nvals + 2], 0, ir.K_AND));
+  } else {
+    let bytes = arms.map((a: ArmConstant): string => util.i64_to_string(a.value)).join(",");
+    insts = insts.append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: AGG_LIT, result: nvals, args: [], imm: 0, str: ir.op_const_struct("&bytes", 0, bytes).str, counted: false });
+    insts = insts.append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ARR_AT, result: nvals + 3, args: [nvals, index], imm: 1, str: "u8", counted: false });
+  }
+  let join = arms[0].join;
+  return SBlock { id: id, insts: insts, term: if (join < 0) { t_ret(nvals + 3) } else { t_br(join) }, preds: [] };
+}
+
+// The number of constants that constant_switches keeps to join equal entries.
+const SWITCH_CONSTANTS: i32 = 16;
+
+// A switch where each entry only gives a constant reads the constant from a
+// table, without a jump. When a constant does not fit in a byte, the entries
+// that give the same constant go to one block.
+pub function constant_switches(f: SFunc): Threading {
+  if (!f.blocks.any((b: SBlock): boolean => b.term.kind_tag == TERM_SWITCH)) {
+    return Threading { f: f, changed: false };
+  }
+  let defs = inst_defs(f);
+  let at = block_positions(f);
+  let first_id = f.blocks.len();
+  for b in f.blocks {
+    first_id = if (b.id >= first_id) { b.id + 1 } else { first_id };
+  }
+  let nvals = f.nvals;
+  let blocks = f.blocks;
+  // The new blocks. The block for the switch at position h is made[slot[h] - 1].
+  let made: SBlock[] = [];
+  let slot = __alloc_i32(f.blocks.len());
+  let changed = false;
+  for h in 0..f.blocks.len() {
+    let t = f.blocks[h].term;
+    if (t.kind_tag != TERM_SWITCH || t.targets.len() == 0) {
+      continue;
+    }
+    let head = f.blocks[h].id;
+    let arms = t.targets.map((to: i32): ArmConstant => arm_constant(f, at, defs, head, to));
+    let one = arms[0];
+    let alike = arms.all((a: ArmConstant): boolean => a.ok && a.join == one.join);
+    if (alike && arms.any((a: ArmConstant): boolean => a.value != one.value) && arms.all((a: ArmConstant): boolean => a.value >= 0i64 && a.value < 256i64)) {
+      let next_id = first_id + made.len();
+      // A switch reads only the low half of its index.
+      let index = nvals;
+      let test = nvals + 2;
+      let insts = blocks[h].insts.append(SInst { op: ast.NoOp, ir_kind: ir.K_U32_WRAP, kind_tag: UNARY, result: index, args: [t.cond], imm: 0, str: "u32_wrap", counted: false });
+      insts = insts.append(SInst { op: ast.NoOp, ir_kind: 0, kind_tag: CONST_INT, result: nvals + 1, args: [], imm: arms.len(), str: "", counted: false });
+      insts = insts.append(binary_inst(test, [index, nvals + 1], 0, ir.K_LT_U));
+      made = made.append(table_block(next_id, nvals + 3, index, arms));
+      slot = slot.with(h, made.len());
+      blocks = blocks.with(h, SBlock { ...blocks[h], insts: insts, term: t_brif(test, next_id, t.f) });
+      if (one.join >= 0) {
+        let jp = at[one.join];
+        let j = blocks[jp];
+        let phi = j.insts[0];
+        blocks = blocks.with(jp, SBlock { ...j, insts: j.insts.with(0, SInst { ...phi, args: phi.args.append(nvals + 6) }), preds: j.preds.append(next_id) });
+      }
+      nvals += 7;
+      changed = true;
+      continue;
+    }
+    let targets = t.targets;
+    // The first entry of each of the first constants. The count has a limit,
+    // so that a long switch does not take quadratic time.
+    let firsts: i32[] = [];
+    for k in 0..arms.len() {
+      if (!arms[k].ok) {
+        continue;
+      }
+      let same = -1;
+      for j in firsts {
+        if (arms[j].join == arms[k].join && arms[j].value == arms[k].value) {
+          same = j;
+          break;
+        }
+      }
+      if (same >= 0) {
+        changed = changed || targets[k] != targets[same];
+        targets = targets.with(k, targets[same]);
+      } else if (firsts.len() < SWITCH_CONSTANTS) {
+        firsts = firsts.append(k);
+      }
+    }
+    blocks = blocks.with(h, SBlock { ...blocks[h], term: STerm { ...t, targets: targets } });
+  }
+  if (!changed) {
+    return Threading { f: f, changed: false };
+  }
+  let placed: SBlock[] = [];
+  for i in 0..blocks.len() {
+    placed = placed.append(blocks[i]);
+    if (slot[i] > 0) {
+      placed = placed.append(made[slot[i] - 1]);
+    }
+  }
+  let g = SFunc { ...f, blocks: placed, nvals: nvals };
+  return Threading { f: prune_dead(reachable_part(g, block_positions(g), true).f), changed: true };
+}
+
 // The blocks of an or chain, by position, with the constant each one tests.
 struct OrChain { members: i32[], constants: i32[], low: i32, high: i32, value: i32, hit: i32, miss: i32 }
 
@@ -9408,7 +9571,7 @@ pub function form(f: SFunc): Formed {
     g = pruned.f;
     trimmed = pruned.repl;
   }
-  g = switch_or_chains(g).f;
+  g = constant_switches(switch_or_chains(g).f).f;
   let dominated = merge_duplicates(fold_lane_shuffles(zero_splats(g)), true);
   // An unsigned group check reads only the low half of its first index.
   let grouped = drop_low_wraps(zero_extended_loads(zero_extended_indices(unsigned_group_checks(drop_inert_counts(dominated.f)))));
@@ -11433,7 +11596,7 @@ pub function hoisted_invariants(f: SFunc): Formed {
     if (pre >= 0) {
       let nvals = f.nvals + made.len();
       let reads = if (loop_lanes(blocks, h, last) && loop_calls(blocks, h, last)) { loop_reads(blocks, def_pos, inner, h, last, nvals) } else { [] };
-      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre);
+      let inv = invariant_values(blocks, SFunc { ...f, blocks: blocks, nvals: nvals }, defs, def_pos, h, last, reads, at, nulls, pre, !holds_loop(inner, h, last));
       let moving: SInst[] = [];
       let originals: i32[] = [];
       let copies: i32[] = [];
@@ -11744,16 +11907,18 @@ function loop_calls(blocks: SBlock[], h: i32, last: i32): boolean {
 // with more than one count in `reads` stays. The result is empty when no
 // value moves.
 //
-// The length of an array that is not null in front of the loop, or a length
-// that the loop head loads, moves when a binary computation that
+// A length that the loop head loads moves when a binary computation that
 // moves reads it, directly or through casts, as the division in the `len()`
 // of a flat array does. A length that only a compare reads stays, where a
-// target can compare with the word in memory.
+// target can compare with the word in memory. An `innermost` loop also moves
+// a length that another of its blocks loads, when the array is not null in
+// front of the loop. In an outer loop, that length would hold a register
+// through the inner loops.
 //
 // A load of a field of a record defined before the loop moves when the loop
 // head loads a word of that record at the same offset or further in, and the
 // loop stores to no field and to no address.
-function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32): boolean[] {
+function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i32[], h: i32, last: i32, reads: i32[], at: i32[], nulls: NullTests, pre: i32, innermost: boolean): boolean[] {
   let inv: boolean[] = [];
   // The head length that a value waits for, plus one, or 0.
   let waits: i32[] = [];
@@ -11762,7 +11927,7 @@ function invariant_values(blocks: SBlock[], f: SFunc, defs: SInst[], def_pos: i3
   if (!changes_lengths(blocks, h, last)) {
     for bi in h..=last {
       for ins in blocks[bi].insts {
-        if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre))) {
+        if (ins.kind_tag == LD_AT && ins.imm == 0 && ins.str == "" && ins.result >= 0 && ins.result < f.nvals && defined_before(f, def_pos, ins.args[0], h, last) && (bi == h || innermost && array_length(ins) && never_null_at(f, at, nulls, ins.args[0], pre))) {
           if (!waiting) {
             waits = __alloc_i32(f.nvals);
             moves = __alloc_bool(f.nvals);
@@ -11868,7 +12033,7 @@ function moves_from(b: SBlock, inv: boolean[]): boolean {
 }
 
 // The values that a function tests for null, and the blocks that a value
-// other than null reaches: `block[k]` runs only when `value[k]` is not null.
+// other than null reaches: `value[k]` is not null at the end of `block[k]`.
 // An option of an array is the array, or null for `None`.
 struct NullTests { tested: boolean[], value: i32[], block: i32[] }
 
@@ -11911,6 +12076,17 @@ function null_tests(f: SFunc, defs: SInst[], at: i32[]): NullTests {
           tested = tested.with(ins.result, true);
           changed = true;
         }
+      }
+    }
+  }
+  // A load through a null value stops the program.
+  for bi in 0..f.blocks.len() {
+    let loaded: i32[] = [];
+    for ins in f.blocks[bi].insts {
+      if (ins.kind_tag == LD_AT && ins.args.len() == 1 && ins.args[0] >= 0 && ins.args[0] < f.nvals && tested[ins.args[0]] && !listed(loaded, ins.args[0])) {
+        loaded = loaded.append(ins.args[0]);
+        value = value.append(ins.args[0]);
+        block = block.append(bi);
       }
     }
   }
@@ -11999,6 +12175,16 @@ function innermost_loops(latch: i32[]): i32[] {
     }
   }
   return out;
+}
+
+// A loop inside the loop from `h` to `last`.
+function holds_loop(inner: i32[], h: i32, last: i32): boolean {
+  for bi in h..=last {
+    if (inner[bi] != h) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // The number of reads of each value of the loop from `h` to `last`, and 2 for
@@ -13960,41 +14146,135 @@ function has_byte_push(f: SFunc): boolean {
   return false;
 }
 
-function fuse_block_pushes(insts: SInst[], uses: i32[], defs: SInst[]): SInst[] {
-  let out: SInst[] = [];
+// The most words that one room takes. The words live until the last append of
+// their chain, so a long chain would need too many registers.
+const ROOM_MAX: i32 = 8;
+
+// An append of one word that is not in a chain with a room.
+function word_append(ins: SInst): boolean {
+  return ins.args.len() == 2 && word_push(ins) && ins.str.starts_with("arr_push_owned");
+}
+
+// The room for more words of an array (`fuse_word_pushes`). Operand 0 is the
+// array, and the result is the array that has the room. The count of the
+// words is the imm shifted right by 4.
+pub function push_room(ins: SInst): boolean {
+  return ins.kind_tag == RT_CALL && ins.str == "arr_push_room";
+}
+
+// Each chain of word appends in a block, where each result is read only by
+// the next append, becomes a room for all its words, one store for each word
+// and one store of the length. These take the place of the last append of the
+// chain, with the conditions of `fuse_byte_pushes`.
+pub function fuse_word_pushes(f: SFunc): SFunc {
+  let uses: i32[] = [];
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let some = false;
+    for ins in insts {
+      if (word_append(ins)) {
+        some = true;
+        break;
+      }
+    }
+    if (!some) {
+      continue;
+    }
+    if (uses.len() == 0) {
+      uses = use_counts(f);
+    }
+    let c = chains_of(insts, uses, ROOM_MAX, word_append);
+    if (c.chains.len() == 0) {
+      continue;
+    }
+    let out: SInst[] = [];
+    for i in 0..insts.len() {
+      if (c.at[i] >= 0) {
+        let (made, next) = roomed(out, insts[i], c.chains[c.at[i]], nvals);
+        out = made;
+        nvals = next;
+      } else if (!c.gone[i]) {
+        out = out.append(insts[i]);
+      }
+    }
+    blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: out });
+    changed = true;
+  }
+  return if (changed) { SFunc { ...f, blocks: blocks, nvals: nvals } } else { f };
+}
+
+// The room and the stores of the chain `c`, which ends at the append `last`.
+function roomed(own out: SInst[], last: SInst, c: PushChain, id: i32): (SInst[], i32) {
+  let none = SInst { op: ast.NoOp, ir_kind: 0, kind_tag: CONST_INT, result: id, args: [], imm: 0, str: "", counted: false };
+  let words = c.args.len() - 1;
+  let array = last.result;
+  out = out.append(SInst { ...last, args: [c.args[0]], imm: words << 4 | c.first.imm & 1, str: "arr_push_room" });
+  out = out.append(SInst { ...none, kind_tag: LD_AT, args: [array] });
+  out = out.append(SInst { ...none, result: id + 1, imm: 3 });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_SHL, result: id + 2, args: [id, id + 1], imm: 64 });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_ADD, result: id + 3, args: [array, id + 2], imm: 64 });
+  for k in 1..c.args.len() {
+    out = out.append(SInst { ...none, kind_tag: ST_AT, result: id + 3 + k, args: [id + 3, c.args[k]], imm: 8 * k });
+  }
+  let next = id + 4 + words;
+  out = out.append(SInst { ...none, result: next, imm: words });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_ADD, result: next + 1, args: [id, next], imm: 64 });
+  out = out.append(SInst { ...none, kind_tag: ST_AT, result: next + 2, args: [array, next + 1] });
+  return (out, next + 3);
+}
+
+// A chain of appends. The first of `args` is the array of the append `first`,
+// and the others are the elements.
+struct PushChain { first: SInst, args: i32[] }
+
+// The chains of a block. `at` has the number of the chain that ends at each
+// instruction, or -1. The appends that are in a chain are `gone`.
+struct PushChains { chains: PushChain[], at: i32[], gone: boolean[] }
+
+function chains_of(insts: SInst[], uses: i32[], most: i32, wanted: (SInst) => boolean): PushChains {
   let gone = __alloc_bool(insts.len());
   let at = __alloc_i32(insts.len());
-  let fused: SInst[] = [];
+  let chains: PushChain[] = [];
   for i in 0..insts.len() {
     at = at.with(i, -1);
   }
   for i in 0..insts.len() {
-    if (gone[i] || !byte_push(insts[i])) {
+    if (gone[i] || !wanted(insts[i])) {
       continue;
     }
     let first = insts[i];
     let args: i32[] = [first.args[0], first.args[1]];
     let last = i;
-    let j = next_push(insts, last, first.args[0], uses);
-    while (j >= 0 && args.len() <= FUSED_PUSH_MAX) {
+    let j = next_push(insts, last, first.args[0], uses, wanted);
+    while (j >= 0 && args.len() <= most) {
       args = args.append(insts[j].args[1]);
       gone = gone.with(last, true);
       last = j;
-      j = next_push(insts, last, first.args[0], uses);
+      j = next_push(insts, last, first.args[0], uses, wanted);
     }
     if (last != i) {
       gone = gone.with(last, true);
-      at = at.with(last, fused.len());
-      fused = fused.append(fused_of(insts[last], args, first, defs));
+      at = at.with(last, chains.len());
+      chains = chains.append(PushChain { first: first, args: args });
     }
   }
-  if (fused.len() == 0) {
+  return PushChains { chains: chains, at: at, gone: gone };
+}
+
+function fuse_block_pushes(insts: SInst[], uses: i32[], defs: SInst[]): SInst[] {
+  let c = chains_of(insts, uses, FUSED_PUSH_MAX, byte_push);
+  if (c.chains.len() == 0) {
     return insts;
   }
+  let out: SInst[] = [];
   for i in 0..insts.len() {
-    if (at[i] >= 0) {
-      out = out.append(fused[at[i]]);
-    } else if (!gone[i]) {
+    if (c.at[i] >= 0) {
+      let chain = c.chains[c.at[i]];
+      out = out.append(fused_of(insts[i], chain.args, chain.first, defs));
+    } else if (!c.gone[i]) {
       out = out.append(insts[i]);
     }
   }
@@ -14049,17 +14329,17 @@ function low_byte_cast(ins: SInst): boolean {
   return int_resize(ins.ir_kind) || ins.ir_kind == ir.K_U32_WRAP || to == "u32" || to == "i32" || to == "u16" || to == "i16";
 }
 
-// The position of the byte append that reads the result of the append at
+// The position of the `wanted` append that reads the result of the append at
 // `k` as its only use, or -1. Nothing between them can be a call or read
 // `array`.
-function next_push(insts: SInst[], k: i32, array: i32, uses: i32[]): i32 {
+function next_push(insts: SInst[], k: i32, array: i32, uses: i32[], wanted: (SInst) => boolean): i32 {
   let v = insts[k].result;
   if (uses[v] != 1) {
     return -1;
   }
   for j in k + 1..insts.len() {
     let ins = insts[j];
-    if (byte_push(ins) && ins.args[0] == v) {
+    if (wanted(ins) && ins.args[0] == v) {
       return j;
     }
     if (inst_is_call(ins) || ins.args.contains(array)) {
