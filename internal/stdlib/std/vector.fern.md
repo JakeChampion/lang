@@ -1537,7 +1537,9 @@ pub function fill_with(p: Path, rule: Rule, within: Region, most: i64): (Mask, i
   if (lines > MAX_EDGES as f64 || 2.0 * lines > most as f64) {
     return (none, 2i64 * (lines as i64));
   }
-  let edges = traced([], r.width, r.height, p, o);
+  // The first lines of a small path then need no larger array.
+  let room = __alloc_f64(2 * EDGE * (lesser(lines, 64.0) as i32)).truncate(0);
+  let edges = traced(room, r.width, r.height, p, o);
   let work = 2i64 * (lines as i64) + crossings(edges, r.width);
   if (work > most) {
     return (none, work);
