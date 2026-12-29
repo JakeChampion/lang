@@ -214,7 +214,12 @@ lowered function it:
    A fused append checks the room one time, stores the bytes with one move
    and adds their count to the length. When the bytes are the low bytes of
    one value in order, it stores that value. The slow path is one call to
-   `__fern_arr_pushn_owned_u8`, which appends the bytes one at a time;
+   `__fern_arr_pushn_owned_u8`, which appends the bytes one at a time.
+   A chain of word appends becomes one check of the room, a store for each
+   word and one store of the length (`ssa.fuse_word_pushes`). A chain has up
+   to 8 words, which live until the last append. The slow path is one call to
+   `__fern_arr_push_room`. The words are stores, so a float goes to the array
+   from its float register;
 5. allocates registers with `ssa.regalloc_linear` over two pools: the
    caller-saved registers (x0 and x9 to x15 on arm64; rax, rsi, rdi and r8
    to r10 on x86-64) and, for a value live across a call, the callee-saved

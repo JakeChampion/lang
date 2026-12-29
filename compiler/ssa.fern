@@ -2153,6 +2153,9 @@ function stores_word(ins: SInst, pos: i32): boolean {
   if (ins.kind_tag == ST_IDX) {
     return pos == 2;
   }
+  if (ins.kind_tag == ST_AT) {
+    return pos == 1 && ins.str == "";
+  }
   return pos > 0 && word_push(ins);
 }
 
@@ -13824,41 +13827,134 @@ function has_byte_push(f: SFunc): boolean {
   return false;
 }
 
-function fuse_block_pushes(insts: SInst[], uses: i32[], defs: SInst[]): SInst[] {
-  let out: SInst[] = [];
+// The most words that one room takes. The words live until the last append of
+// their chain, so a long chain would need too many registers.
+const ROOM_MAX: i32 = 8;
+
+// An append of one word that is not in a chain with a room.
+function word_append(ins: SInst): boolean {
+  return ins.args.len() == 2 && word_push(ins) && ins.str.starts_with("arr_push_owned");
+}
+
+// The room for more words of an array (`fuse_word_pushes`). Operand 0 is the
+// array, and the result is the array that has the room. The count of the
+// words is the imm shifted right by 4.
+pub function push_room(ins: SInst): boolean {
+  return ins.kind_tag == RT_CALL && ins.str == "arr_push_room";
+}
+
+// Each chain of word appends in a block, where each result is read only by
+// the next append, becomes a room for all its words, one store for each word
+// and one store of the length. These take the place of the last append of the
+// chain, with the conditions of `fuse_byte_pushes`.
+pub function fuse_word_pushes(f: SFunc): SFunc {
+  let uses: i32[] = [];
+  let blocks = f.blocks;
+  let nvals = f.nvals;
+  let changed = false;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let count = 0;
+    for ins in insts {
+      if (word_append(ins)) {
+        count += 1;
+      }
+    }
+    if (count < 2) {
+      continue;
+    }
+    if (uses.len() == 0) {
+      uses = use_counts(f);
+    }
+    let c = chains_of(insts, uses, ROOM_MAX, word_append);
+    if (c.chains.len() == 0) {
+      continue;
+    }
+    let out: SInst[] = [];
+    for i in 0..insts.len() {
+      if (c.at[i] >= 0) {
+        let (made, next) = roomed(out, insts[i], c.chains[c.at[i]], nvals);
+        out = made;
+        nvals = next;
+      } else if (!c.gone[i]) {
+        out = out.append(insts[i]);
+      }
+    }
+    blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: out });
+    changed = true;
+  }
+  return if (changed) { SFunc { ...f, blocks: blocks, nvals: nvals } } else { f };
+}
+
+// The room and the stores of the chain `c`, which ends at the append `last`.
+function roomed(own out: SInst[], last: SInst, c: PushChain, id: i32): (SInst[], i32) {
+  let none = SInst { op: 0, ir_kind: 0, kind_tag: CONST_INT, result: id, args: [], imm: 0, str: "", counted: false };
+  let words = c.args.len() - 1;
+  let array = last.result;
+  out = out.append(SInst { ...last, args: [c.args[0]], imm: words << 4 | c.first.imm & 1, str: "arr_push_room" });
+  out = out.append(SInst { ...none, kind_tag: LD_AT, args: [array] });
+  out = out.append(SInst { ...none, result: id + 1, imm: 3 });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_SHL, result: id + 2, args: [id, id + 1], imm: 64 });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_ADD, result: id + 3, args: [array, id + 2], imm: 64 });
+  for k in 1..c.args.len() {
+    out = out.append(SInst { ...none, kind_tag: ST_AT, result: id + 3 + k, args: [id + 3, c.args[k]], imm: 8 * k });
+  }
+  let next = id + 4 + words;
+  out = out.append(SInst { ...none, result: next, imm: words });
+  out = out.append(SInst { ...none, kind_tag: BINARY, ir_kind: ir.K_ADD, result: next + 1, args: [id, next], imm: 64 });
+  out = out.append(SInst { ...none, kind_tag: ST_AT, result: next + 2, args: [array, next + 1] });
+  return (out, next + 3);
+}
+
+// A chain of appends. The first of `args` is the array of the append `first`,
+// and the others are the elements.
+struct PushChain { first: SInst, args: i32[] }
+
+// The chains of a block. `at` has the number of the chain that ends at each
+// instruction, or -1. The appends that are in a chain are `gone`.
+struct PushChains { chains: PushChain[], at: i32[], gone: boolean[] }
+
+function chains_of(insts: SInst[], uses: i32[], most: i32, wanted: (SInst) => boolean): PushChains {
   let gone = __alloc_bool(insts.len());
   let at = __alloc_i32(insts.len());
-  let fused: SInst[] = [];
+  let chains: PushChain[] = [];
   for i in 0..insts.len() {
     at = at.with(i, -1);
   }
   for i in 0..insts.len() {
-    if (gone[i] || !byte_push(insts[i])) {
+    if (gone[i] || !wanted(insts[i])) {
       continue;
     }
     let first = insts[i];
     let args: i32[] = [first.args[0], first.args[1]];
     let last = i;
-    let j = next_push(insts, last, first.args[0], uses);
-    while (j >= 0 && args.len() <= FUSED_PUSH_MAX) {
+    let j = next_push(insts, last, first.args[0], uses, wanted);
+    while (j >= 0 && args.len() <= most) {
       args = args.append(insts[j].args[1]);
       gone = gone.with(last, true);
       last = j;
-      j = next_push(insts, last, first.args[0], uses);
+      j = next_push(insts, last, first.args[0], uses, wanted);
     }
     if (last != i) {
       gone = gone.with(last, true);
-      at = at.with(last, fused.len());
-      fused = fused.append(fused_of(insts[last], args, first, defs));
+      at = at.with(last, chains.len());
+      chains = chains.append(PushChain { first: first, args: args });
     }
   }
-  if (fused.len() == 0) {
+  return PushChains { chains: chains, at: at, gone: gone };
+}
+
+function fuse_block_pushes(insts: SInst[], uses: i32[], defs: SInst[]): SInst[] {
+  let c = chains_of(insts, uses, FUSED_PUSH_MAX, byte_push);
+  if (c.chains.len() == 0) {
     return insts;
   }
+  let out: SInst[] = [];
   for i in 0..insts.len() {
-    if (at[i] >= 0) {
-      out = out.append(fused[at[i]]);
-    } else if (!gone[i]) {
+    if (c.at[i] >= 0) {
+      let chain = c.chains[c.at[i]];
+      out = out.append(fused_of(insts[i], chain.args, chain.first, defs));
+    } else if (!c.gone[i]) {
       out = out.append(insts[i]);
     }
   }
@@ -13913,17 +14009,17 @@ function low_byte_cast(ins: SInst): boolean {
   return int_resize(ins.ir_kind) || ins.ir_kind == ir.K_U32_WRAP || to == "u32" || to == "i32" || to == "u16" || to == "i16";
 }
 
-// The position of the byte append that reads the result of the append at
+// The position of the `wanted` append that reads the result of the append at
 // `k` as its only use, or -1. Nothing between them can be a call or read
 // `array`.
-function next_push(insts: SInst[], k: i32, array: i32, uses: i32[]): i32 {
+function next_push(insts: SInst[], k: i32, array: i32, uses: i32[], wanted: (SInst) => boolean): i32 {
   let v = insts[k].result;
   if (uses[v] != 1) {
     return -1;
   }
   for j in k + 1..insts.len() {
     let ins = insts[j];
-    if (byte_push(ins) && ins.args[0] == v) {
+    if (wanted(ins) && ins.args[0] == v) {
       return j;
     }
     if (inst_is_call(ins) || ins.args.contains(array)) {
