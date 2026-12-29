@@ -37,7 +37,7 @@ func solve(t *testing.T, src string) (*Graph, *Solution) {
 		}
 		_, ok := table[n]
 		return ok
-	})
+	}, "")
 	return g, Solve(g, table)
 }
 
@@ -165,3 +165,30 @@ func TestVocabularyIsSortedAndDeterministic(t *testing.T) {
 }
 
 var _ ast.Node = (*ast.Call)(nil)
+
+func TestBuildLeavesOutBranchesOfOtherTargets(t *testing.T) {
+	prog, err := parser.Parse(`
+function other(): i32 { if (target_os() == "wasi") { return tcp_close(1); } else { write_file("a", "x"); } return 0; }
+function mine(): i32 { if (target_os() == "wasi" || target_os() == "linux") { return tcp_close(1); } return 0; }
+function not_mine(n: i32): i32 { if (n > 1 && !(target_os() == "linux")) { return tcp_close(1); } return 0; }
+function unknown(n: i32): i32 { if (n > 1 && target_os() != "wasi") { return tcp_close(1); } return 0; }
+function lambda(): i32 { let f = (): i32 => { if (target_os() != "linux") { return tcp_close(1); } return 0; }; return f(); }`)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	isBuiltin := func(n string) bool { _, ok := table[n]; return ok }
+	for _, tc := range []struct{ fn, linux, all string }{
+		{"other", "fs", "fs,net"},
+		{"mine", "net", "net"},
+		{"not_mine", "", "net"},
+		{"unknown", "net", "net"},
+		{"lambda", "", "net"},
+	} {
+		if got := names(t, Solve(Build(prog, isBuiltin, "linux"), table), tc.fn); got != tc.linux {
+			t.Errorf("%s on linux: %q, want %q", tc.fn, got, tc.linux)
+		}
+		if got := names(t, Solve(Build(prog, isBuiltin, ""), table), tc.fn); got != tc.all {
+			t.Errorf("%s on each target: %q, want %q", tc.fn, got, tc.all)
+		}
+	}
+}

@@ -75,7 +75,7 @@ func Enforce(prog *ast.Program) []Violation {
 	g := effects.Build(prog, func(name string) bool {
 		_, gated := table[name]
 		return gated
-	})
+	}, "")
 	for name, fn := range g.Funcs {
 		if IsBagMethod(fn) {
 			delete(g.Edges, name)

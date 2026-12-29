@@ -2,6 +2,7 @@ package caps
 
 import (
 	"fmt"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -26,7 +27,7 @@ func Analyze(prog *ast.Program, pkgOf func(module string) string) []Row {
 			return true
 		}
 		return DirectPrivileged[name] || Ungated[name]
-	})
+	}, runtime.GOOS)
 
 	pkgRoots := map[string][]string{}
 	floor := map[string]bool{}
