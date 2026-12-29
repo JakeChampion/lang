@@ -40262,10 +40262,69 @@ function ow_borrowed_replacement(a: ast.StmtAssign, ctx: OwnCtx): boolean {
   if (ow_target_update_borrows(a, ctx)) {
     return true;
   }
-  if (ow_self_update(a.target, a.value, ctx.borrowed) || ow_bound_from_self_update(a.target, a.value, ctx)) {
+  let Some(value) = ow_other_results(a.target, a.value, ctx.borrowed) else {
+    return false;
+  };
+  if (ow_bound_from_self_update(a.target, a.value, ctx)) {
     return false;
   }
-  return !ow_is_owned_expr(a.value, ctx) && ow_result_loan(a.value, ctx);
+  return !ow_is_owned_expr(value, ctx) && ow_result_loan(value, ctx);
+}
+
+// value without the results that are target or a self-update of target: an
+// arm of a value block with such a result leaves the block instead. None
+// means that value has no other result.
+function ow_other_results(target: string, value: ast.Expr, borrowed: string[]): Option[ast.Expr] {
+  if (ow_self_update(target, value, borrowed)) {
+    return None;
+  }
+  let ast.ExprCall(c) = value else {
+    return Some(value);
+  };
+  let ast.ExprLambda(lm) = c.callee else {
+    return Some(value);
+  };
+  if (!ow_value_block_call(c, lm)) {
+    return Some(value);
+  }
+  let body = ow_other_arms(target, lm.body, borrowed);
+  let results: ast.Expr[] = [];
+  results = slc_returned_values(body, results);
+  if (results.len() == 0) {
+    return None;
+  }
+  return Some(ast.ExprCall(ast.ExprCall { ...c, callee: ast.ExprLambda(ast.ExprLambda { ...lm, body: body }) }));
+}
+
+function ow_other_arms(target: string, stmts: ast.Stmt[], borrowed: string[]): ast.Stmt[] {
+  let out: ast.Stmt[] = [];
+  for st in stmts {
+    if let ast.StmtReturn(r) = st {
+      let other = if (ow_ident_name(r.value) == target) { None } else { ow_other_results(target, r.value, borrowed) };
+      let Some(value) = other else {
+        return [ast.StmtBreak(ast.StmtBreak { tag: 0, line: r.line, col: r.col, label: "" })];
+      };
+      st = ast.StmtReturn(ast.StmtReturn { ...r, value: value });
+    } else if let ast.StmtIf(f) = st {
+      let lits: ast.LitArm[] = [];
+      for arm in f.sugar.lits {
+        lits = lits.append(ast.LitArm { ...arm, body: ow_other_arms(target, arm.body, borrowed) });
+      }
+      st = ast.StmtIf(ast.StmtIf { ...f, then_body: ow_other_arms(target, f.then_body, borrowed), else_body: ow_other_arms(target, f.else_body, borrowed), sugar: ast.MatchSugar { ...f.sugar, lits: lits } });
+    } else if let ast.StmtMatch(m) = st {
+      st = ast.StmtMatch(ast.StmtMatch { ...m, arms: ow_other_match_arms(target, m.arms, borrowed), sugar: ow_other_match_arms(target, m.sugar, borrowed) });
+    }
+    out = out.append(st);
+  }
+  return out;
+}
+
+function ow_other_match_arms(target: string, arms: ast.MatchArm[], borrowed: string[]): ast.MatchArm[] {
+  let out: ast.MatchArm[] = [];
+  for arm in arms {
+    out = out.append(ast.MatchArm { ...arm, body: ow_other_arms(target, arm.body, borrowed) });
+  }
+  return out;
 }
 
 // The root of value is a name that a let, a destructure or a match pattern
@@ -40281,7 +40340,7 @@ function ow_bound_from_self_update(target: string, value: ast.Expr, ctx: OwnCtx)
   }
   for group in [facts.vars, facts.unpacked, facts.matched] {
     for v in group {
-      if (v.name == root && ow_self_update(target, v.init, ctx.borrowed)) {
+      if (v.name == root && ow_other_results(target, v.init, ctx.borrowed).is_none()) {
         return true;
       }
     }

@@ -247,14 +247,21 @@ The module does not have the predefined character maps of Chinese, Japanese and 
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
 
+`std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.
+`eval(inputs)` gives the outputs of a function.
+`std/pdf/render` uses it for the tint function of a colour space and for the colours of a shading.
+
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
 It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
+It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
+It paints a pattern of tiles, with its own colours or with the colour of the paint.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
-It does not paint the text of each other font, and it does not paint shadings or patterns.
+It does not paint the text of each other font or a shading that is a mesh.
 
 `std/xml.parse(text)` reads an XML 1.0 document into a tree, and `xml.parse_bytes(bytes)` finds the encoding of the bytes first.
 A node of the `Document` is a number.
