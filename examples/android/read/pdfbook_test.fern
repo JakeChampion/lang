@@ -1,0 +1,206 @@
+// Checks the reader of a PDF file on the host: the picture of each page
+// for the size of the column, the turns, and the outline.
+import "std/android/draw";
+import "std/option";
+import "std/result";
+import "std/test";
+import "./fixture";
+import "./pdfbook";
+
+// The column of the tests in pixels.
+const W: i32 = 400;
+
+const H: i32 = 700;
+
+function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
+  for outcome in outcomes {
+    if let test.Fail(_) = outcome {
+      return outcome;
+    }
+  }
+  return test.pass();
+}
+
+function settled(outcome: Result[test.TestOutcome, string]): test.TestOutcome {
+  match (outcome) {
+    Ok(o) => {
+      return o;
+    },
+    Err(why) => {
+      return test.fail(why);
+    }
+  }
+}
+
+function opened(zoom: i32): Result[pdfbook.Reading, string] {
+  return pdfbook.open(fixture.file(), pdfbook.Room { width: W, height: H, zoom: zoom });
+}
+
+// The place of a reader: its page, the size of its picture, and the
+// pixel at the top left corner of the column.
+function place(r: pdfbook.Reading): string {
+  return f"{r.page} {r.picture.width}x{r.picture.height} {r.left},{r.top}";
+}
+
+// The red, the green and the blue of a pixel of a frame.
+function color(f: draw.Frame, x: i32, y: i32): string {
+  let p = f.pixel(x, y);
+  return f"{p & 255},{p >> 8 & 255},{p >> 16 & 255}";
+}
+
+// A frame of the column and 10 pixels at each side, with the page of `r`.
+function drawn(r: pdfbook.Reading): draw.Frame {
+  let f = draw.offscreen(W + 20, H + 20);
+  f.store(0, 0, W + 20, H + 20, draw.rgb(1, 2, 3));
+  r.draw(f, 10, 10);
+  return f;
+}
+
+function test_open(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  let f = drawn(r);
+  // The page of 200 by 300 units has the width of the column, in the
+  // centre of its height. The frame around the column stays.
+  let got = [color(f, 210, 59), color(f, 210, 60), color(f, 210, 300), color(f, 210, 500), color(f, 210, 659), color(f, 210, 660), color(f, 9, 300), color(f, 410, 300)];
+  draw.release(f);
+  return Ok(all_of([
+    test.assert_eq(r.title + "|" + r.id.starts_with("pdf ").to_string() + "|" + r.count().to_string(), "The fixture|true|4"),
+    test.assert_eq(place(r), "0 400x600 0,0"),
+    test.assert_eq(r.bounds().1.to_string() + " " + r.wide().to_string(), "50 false"),
+    test.assert_eq(got.join(" "), "1,2,3 255,0,0 255,0,0 255,255,255 255,255,255 1,2,3 1,2,3 1,2,3"),
+    test.assert_eq(r.passages.join("|"), "The first page. It has two lines."),
+  ]));
+}
+
+// The places of a reader after each of `turns`: `n` for the next page,
+// `p` for the page before, and a digit for the page with that index.
+function walk(own r: pdfbook.Reading, turns: string): string {
+  let out: string[] = [];
+  for turn in turns.split(" ") {
+    if (turn == "n") {
+      r = r.next();
+    } else if (turn == "p") {
+      r = r.previous();
+    } else {
+      r = r.at(turn.parse[i32]().unwrap_or(-1));
+    }
+    out = out.append(place(r));
+  }
+  return out.join("|");
+}
+
+function test_turns(): Result[test.TestOutcome, string] {
+  // The third page is longer than the column: 1800 pixels in a column
+  // of 700. A turn moves it by 630 pixels, and the last turn stops at
+  // its end. The page before a page shows its end.
+  let forward = walk(opened(100)?, "n n n n n n");
+  let back = walk(opened(100)?.at(3), "p p p p p p");
+  let end = opened(100)?.at(2).next().next();
+  let f = drawn(end);
+  let blue = [color(f, 210, 509), color(f, 210, 510), color(f, 210, 709)];
+  draw.release(f);
+  return Ok(all_of([
+    test.assert_eq(forward, "1 400x600 0,0|2 400x1800 0,0|2 400x1800 0,630|2 400x1800 0,1100|3 400x300 0,0|3 400x300 0,0"),
+    test.assert_eq(back, "2 400x1800 0,1100|2 400x1800 0,470|2 400x1800 0,0|1 400x600 0,0|0 400x600 0,0|0 400x600 0,0"),
+    test.assert_eq(blue.join(" "), "255,255,255 0,0,255 0,0,255"),
+    test.assert_eq(walk(opened(100)?, "3 4 -1 2 n 2"), "3 400x300 0,0|3 400x300 0,0|3 400x300 0,0|2 400x1800 0,0|2 400x1800 0,630|2 400x1800 0,0"),
+  ]));
+}
+
+// A reader at 200 percent, with the pixel (150, 500) of its picture at
+// the corner of the column.
+function zoomed(): Result[pdfbook.Reading, string] {
+  return Ok(opened(200)?.moved(150, 900));
+}
+
+function test_zoom(): Result[test.TestOutcome, string] {
+  // At 200 percent, the page is two times as wide as the column.
+  let r = opened(200)?;
+  let first = place(r) + " " + r.wide().to_string();
+  let moved = zoomed()?;
+  let f = drawn(moved);
+  // The corner of the column is red. The picture is white from its row
+  // 600.
+  let got = [color(f, 10, 10), color(f, 10, 109), color(f, 10, 110), color(f, 409, 709), color(f, 410, 709)];
+  draw.release(f);
+  // A new room keeps the part of the page at the corner of the column.
+  let smaller = zoomed()?.resized(pdfbook.Room { width: W, height: H, zoom: 100 });
+  let same = zoomed()?.resized(pdfbook.Room { width: W, height: H, zoom: 200 });
+  let half = zoomed()?.resized(pdfbook.Room { width: W / 2, height: H, zoom: 200 });
+  return Ok(all_of([
+    test.assert_eq(first, "0 800x1200 0,0 true"),
+    test.assert_eq(place(moved) + "|" + place(opened(200)?.moved(-5, 9000)) + "|" + place(opened(200)?.moved(9000, -5)), "0 800x1200 150,500|0 800x1200 0,500|0 800x1200 400,0"),
+    test.assert_eq(got.join(" "), "255,0,0 255,0,0 255,255,255 255,255,255 1,2,3"),
+    test.assert_eq(place(smaller) + "|" + place(same) + "|" + place(half), "0 400x600 0,0|0 800x1200 150,500|0 400x600 75,0"),
+    test.assert_eq(walk(zoomed()?, "n p"), "1 800x1200 150,0|0 800x1200 150,500"),
+  ]));
+}
+
+function test_fit(): Result[test.TestOutcome, string] {
+  // A page of 400 by 300 units has the width of a column of 400 by 700
+  // pixels. In a column of 400 by 250 pixels, the page shows whole: that
+  // is five sixths of the width. In a column of 400 by 150 pixels, the
+  // page has the width of the column.
+  let r = opened(100)?.at(3);
+  let whole = opened(100)?.at(3).resized(pdfbook.Room { width: W, height: 250, zoom: 100 });
+  let across = opened(100)?.at(3).resized(pdfbook.Room { width: W, height: 150, zoom: 100 });
+  return Ok(all_of([
+    test.assert_eq(place(r) + " " + r.bounds().1.to_string(), "3 400x300 0,0 200"),
+    test.assert_eq(place(whole) + " " + whole.bounds().0.to_string(), "3 334x250 0,0 33"),
+    test.assert_eq(place(across), "3 400x300 0,0"),
+  ]));
+}
+
+function test_outline(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  let names: string[] = [];
+  for h in r.outline {
+    names = names.append(f"{h.depth} {h.title} {h.page}");
+  }
+  let entries: string[] = [];
+  for k in 0..4 {
+    r = r.at(k);
+    entries = entries.append(r.entry().to_string());
+  }
+  return Ok(all_of([
+    test.assert_eq(names.join(", "), "0 One 0, 0 Two 1, 1 Tall 2, 0 Web -1"),
+    test.assert_eq(entries.join(" "), "0 1 2 2"),
+    test.assert_eq(place(opened(100)?.at_entry(2)) + "|" + place(opened(100)?.at_entry(3)) + "|" + place(opened(100)?.at_entry(9)), "2 400x1800 0,0|0 400x600 0,0|0 400x600 0,0"),
+  ]));
+}
+
+function test_voice(): Result[test.TestOutcome, string] {
+  // The third page has no text, so the voice goes from the second page
+  // to the last page.
+  let (second, moved) = opened(100)?.spoken_next();
+  let first = place(second) + " " + second.passages.join("|") + " " + moved.to_string();
+  let (last, again) = second.spoken_next();
+  let then = place(last) + " " + last.passages.join("|") + " " + again.to_string();
+  let (end, more) = last.spoken_next();
+  return Ok(all_of([
+    test.assert_eq(first, "1 400x600 0,0 The second page. true"),
+    test.assert_eq(then, "3 400x300 0,0 The last page. true"),
+    test.assert_eq(place(end) + " " + more.to_string(), "3 400x300 0,0 false"),
+  ]));
+}
+
+function test_refusals(): test.TestOutcome {
+  let room = pdfbook.Room { width: W, height: H, zoom: 100 };
+  let none = "%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n";
+  return all_of([
+    test.assert_eq(pdfbook.open("not a file".bytes(), room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why).starts_with("pdf: "), true),
+    test.assert_eq(pdfbook.open(none.bytes(), room).map((r: pdfbook.Reading): string => "open").unwrap_or_else((why: string): string => why), "the file has no page"),
+  ]);
+}
+
+function main(): i32 {
+  let r = test.new("examples/android/read/pdfbook");
+  r = r.it("the first page of a file", () => settled(test_open()));
+  r = r.it("the turns of the pages", () => settled(test_turns()));
+  r = r.it("a page that is wider than the column", () => settled(test_zoom()));
+  r = r.it("the size of a page in the column", () => settled(test_fit()));
+  r = r.it("the outline", () => settled(test_outline()));
+  r = r.it("the next page for a voice", () => settled(test_voice()));
+  r = r.it("files that the reader refuses", test_refusals);
+  return r.finish();
+}
