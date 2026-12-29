@@ -19,6 +19,8 @@ call:
 - A place on the map app.
 - A telephone number in the phone app, and a text message in the
   messages app. The person starts the call or sends the message there.
+- The events of the calendar, and a new event in the calendar app. The
+  person saves the event there.
 
 The model runs on the phone, so the conversation stays there. The app
 reaches the network for four things only, and no other text goes to a
@@ -67,7 +69,9 @@ The conversation uses these modules:
   model.
 - `calc.fern` is the calculator.
 - `actions.fern` has the tasks that a different app of the phone does: a
-  timer, an alarm, a map, a call and a message.
+  timer, an alarm, a map, a call, a message and a new event.
+- `agenda.fern` has the calendar: the days that a word names, and the text
+  of the events for the model.
 - `document.fern` gives the start of the text of a shared file.
 - `markdown.fern` reads the Markdown of an answer: its blocks, and the
   spans of each line.
@@ -641,7 +645,7 @@ this computer.
 
 ## The tasks of other apps
 
-Five functions give a task to a different app of the phone
+Six functions give a task to a different app of the phone
 (`actions.fern`). Each one is an Android intent, which
 `intents.start` of `std/android/intents` sends.
 
@@ -652,20 +656,38 @@ Five functions give a task to a different app of the phone
 | `open_map` | `VIEW` of a `geo:` link | The place as the query |
 | `dial_number` | `DIAL` of a `tel:` link | The number |
 | `send_text` | `SENDTO` of an `smsto:` link | The number, and the message as `sms_body` |
+| `add_event` | `INSERT` of an event | The title, the start, the end and the place |
 
 The other app shows the task. This app never calls a number and never
 sends a message: `DIAL` and `SENDTO` only fill the page of the other
 app, and the person taps the button there. A call and a message take
 only a telephone number, because the app does not read the contacts.
 
+A new event has the length of one hour. Without a time, it has the length
+of the whole day. The calendar app shows it, and the person saves it there.
+Thus this app needs no permission to write in the calendar.
+
 The model reads what the phone did. When the argument is not correct,
 or when no app of the phone takes the intent, the model reads that and
 tells the person.
 
+## The calendar
+
+`get_events` reads the calendar with `std/android/calendar`. The model gives
+a day, and the app finds its date: `today`, `tomorrow`, a day of the week,
+`this week`, `next week`, `weekend`, or a date. The model then reads the
+events of those days: the date, the hours, the title and the place. It
+reads 20 events at most.
+
+The first use shows the dialog of the permission `READ_CALENDAR`, and the
+model tells the person to ask again after that. The events stay on the
+phone. But the model can put a word of an event into a search of the web,
+when a question asks for the two things.
+
 ## The functions of the model
 
 The first message of each prompt tells the model when to call each
-function. It also has the description of the eleven functions:
+function. It also has the description of the functions:
 
 | Function | Parameter | Result |
 | --- | --- | --- |
@@ -682,6 +704,8 @@ function. It also has the description of the eleven functions:
 | `open_map` | `place` | The map app shows the place. |
 | `dial_number` | `number` | The phone app shows the number. |
 | `send_text` | `number`, `text` | The messages app shows the message. |
+| `add_event` | `title`, `day`, `time`, `place` | The calendar app shows a new event. |
+| `get_events` | `day` | The events of the days from the calendar. |
 
 The model writes its thoughts first. Then it writes an answer, or a call
 of a function. For a call, the page starts a worker that does the work,
@@ -847,7 +871,9 @@ instructions in each prompt, and the next conversation has the usual
 ones. A deleted assistant leaves its conversation with the usual ones.
 
 One case is for a timer: the system gets the intent, and a phone
-with no app for it tells the model.
+with no app for it tells the model. One case is for the calendar: the
+first look asks for the permission, and the second one gives the events of
+the day to the model.
 
 One case is for the next questions:
 the page shows two, a tap asks one, a question stops the pass, and the
@@ -869,7 +895,7 @@ The other three checks are these:
 - `TestAndroidAskTool` runs `talk_tool.fern` with the small checkpoint.
 - `TestAndroidAskMeasure` runs `measure.fern` with the small checkpoint
   and two questions.
-- `TestAndroidAskApk` builds the APK and checks its manifest: the seven
+- `TestAndroidAskApk` builds the APK and checks its manifest: the eight
   permissions of `fern.toml` and no other one, the foreground service,
   the query for the recognition service, and no weights in the APK.
 
@@ -880,7 +906,8 @@ The other three checks are these:
 | `passages_test.fern` | The parts of a text, the part that fits a question, a question that fits no part, parts that the model has, and the sections for a summary. |
 | `markdown_test.fern` | The blocks of a text, the spans of a line, text that is not complete, tables, and the words for a voice. |
 | `score_test.fern` | A line of a file of cases, the score of a function, and the score of an answer. |
-| `actions_test.fern` | The arguments of a timer, an alarm, a map, a call and a message, the intent of each one, and the text that the model reads. |
+| `actions_test.fern` | The arguments of a timer, an alarm, a map, a call, a message and a new event, the intent of each one, and the text that the model reads. |
+| `agenda_test.fern` | The days that a word names, the range of a day, the text of the events, and an answer with no events. |
 | `pictures_test.fern` | Two questions about a photo, a new photo, a file that is not a picture, "Back", the picker, the download of the model, and a download that fails. |
 | `store_test.fern` | A save, the list, a load, a delete, files that are not conversations, the titles, the settings, a title and a pin, the search, the Markdown of a conversation, and the file that a conversation is about. |
 | `tools_test.fern` | The summary of the older turns, the next questions in a text of the model, the words of a conversation by voice, the use that a call asks for, the sources of a search, the link of a question, the date and the clock, the prompt, and the step after each text of the model. |

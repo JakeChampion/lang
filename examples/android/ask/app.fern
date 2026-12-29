@@ -3,6 +3,7 @@
 // ANativeActivity_onCreate, and std/android/ui/app runs the program of
 // page.fern. README.md tells when the app reaches the network.
 import "std/android";
+import "std/android/calendar";
 import "std/android/clipboard";
 import "std/android/download";
 import "std/android/intents";
@@ -20,6 +21,7 @@ import "std/android/widget";
 import "std/jni";
 import "std/log";
 import "./actions";
+import "./agenda";
 import "./document";
 import "./page";
 import "./photo";
@@ -220,6 +222,19 @@ function spoken(c: speech.Change): Option[page.Msg] {
   };
 }
 
+// The events between the times `from` and `to`. Without the permission to
+// read the calendar, the system asks the person for it.
+function events(ctx: usize, from: i64, to: i64): agenda.Reply {
+  if (!calendar.allowed(ctx)) {
+    calendar.ask(ctx);
+    return agenda.Asked;
+  }
+  return match (calendar.events(ctx, from, to)) {
+    Some(all) => agenda.Have(all),
+    None => agenda.Failed,
+  };
+}
+
 // Starts the recognizer `ears`. Without the permission to record, the
 // system asks the person for it.
 function listen(ctx: usize, ears: Option[speech.Recognizer]): i32 {
@@ -316,6 +331,7 @@ function app_main(ctx: usize): usize {
     spare: (): boolean => thermal.status(ctx) < thermal.MODERATE,
     browse: (link: string): boolean => intents.browse(ctx, link),
     act: (a: actions.Action): boolean => intents.start(ctx, a.action, a.uri, a.extras),
+    events: (from: i64, to: i64): agenda.Reply => events(ctx, from, to),
     share: (text: string): boolean => intents.share(ctx, text),
     keep: (name: string, text: string): boolean => media.share(ctx, name, "application/json", "Download/Fern Ask/", text.bytes()),
     hears: ears.is_some(),

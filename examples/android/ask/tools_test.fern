@@ -7,6 +7,7 @@ import "std/time";
 import "std/tz";
 import "./actions";
 import "./talk";
+import "./agenda";
 import "./tools";
 import "./websearch";
 
@@ -82,7 +83,7 @@ function test_run(): test.TestOutcome {
 
 function test_the_date_and_the_clock(): test.TestOutcome {
   let at = time.timestamp_from_unix_millis(1798218300000i64);
-  let got = [tools.day(time.date_of(2026, 12, 5)), tools.time_in(tz.utc_zone(), at), tools.time_in(tz.fixed_zone(19800, "IST"), at), tools.offset(-12600), tools.offset(0)];
+  let got = [agenda.day(time.date_of(2026, 12, 5)), tools.time_in(tz.utc_zone(), at), tools.time_in(tz.fixed_zone(19800, "IST"), at), tools.offset(-12600), tools.offset(0)];
   let want = ["Saturday, 5 December 2026", "The local time is 17:05 on Friday, 25 December 2026. The time zone is UTC (UTC+00:00).", "The local time is 22:35 on Friday, 25 December 2026. The time zone is IST (UTC+05:30).", "UTC-03:30", "UTC+00:00"];
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
@@ -95,7 +96,7 @@ function test_the_prompt(): test.TestOutcome {
   for part in ["</tools>", "<|im_end|>\n<|im_start|>system\nToday is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.<|im_end|>\n<|im_start|>user\nQ?", "You are a helpful assistant. You do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off).len().to_string(), "true true true true true true true true true true 10");
+  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off).len().to_string(), "true true true true true true true true true true 12");
 }
 
 // The start that each prompt has: a new day, a name, a fact more and a
@@ -142,7 +143,7 @@ function test_memory(): test.TestOutcome {
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(tools.Empty).len().to_string(),
   ];
-  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|11");
+  return test.assert_eq(got.join("|"), "24|Fact 0|Fact 23|200|Lives in Leeds|2|true|true|true|false|false|Remembered: Is vegetarian|true|13");
 }
 
 function noted_as(who: tools.Person, u: tools.Use): string {

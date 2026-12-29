@@ -12,9 +12,11 @@ import "std/android/draw";
 import "std/android/ui";
 import "std/clock";
 import "std/number_parse";
+import "std/tz";
 import "std/worker";
 import "./markdown";
 import "./actions";
+import "./agenda";
 import "./assistants";
 import "./fetch";
 import "./helper";
@@ -142,7 +144,7 @@ function ended_note(cause: session.Cause): string {
 // listen no more. `working` tells the system that the model starts the
 // work for an answer, or that the work ended. The system can then keep
 // the app at work while its window is away.
-pub struct System { fetch: fetch.Fetch, pictures: pictures.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, browse: (string) => boolean, share: (string) => boolean, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
+pub struct System { fetch: fetch.Fetch, pictures: pictures.System, model: (string) => own session.Session, form: (string, tools.Person) => talk.Form, run: (tools.Use) => own worker.Worker[tools.Outcome], spare: () => boolean, copy: (string) => boolean, act: (actions.Action) => boolean, events: (i64, i64) => agenda.Reply, browse: (string) => boolean, share: (string) => boolean, keep: (string, string) => boolean, hears: boolean, listen: () => i32, deafen: () => boolean, say: (string) => boolean, hush: () => boolean, working: (boolean) => void }
 
 // The system listens.
 pub const LISTEN_STARTED: i32 = 0;
@@ -156,7 +158,7 @@ pub const LISTEN_FAILED: i32 = 2;
 // functions of tools.fern, no spare work, no clipboard, no browser, no share, no
 // microphone and no voice.
 pub function system(f: fetch.Fetch): System {
-  return System { fetch: f, pictures: pictures.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, share: (text: string): boolean => false, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
+  return System { fetch: f, pictures: pictures.system(f), model: (dir: string): own session.Session => session.start(dir), form: form_in, run: (u: tools.Use): own worker.Worker[tools.Outcome] => worker.spawn((): tools.Outcome => tools.run(u)), spare: (): boolean => false, browse: (link: string): boolean => false, act: (a: actions.Action): boolean => false, events: (from: i64, to: i64): agenda.Reply => agenda.Failed, share: (text: string): boolean => false, keep: (name: string, text: string): boolean => false, copy: (text: string): boolean => false, hears: false, listen: (): i32 => LISTEN_FAILED, deafen: (): boolean => false, say: (text: string): boolean => false, hush: (): boolean => false, working: (on: boolean): void => {} };
 }
 
 // The most tokens of one text of the model: its thoughts, and then a call
@@ -516,7 +518,7 @@ function wait_ms(p: Page): i32 {
 
 // The build of the app, on the page so that a picture of the page tells
 // it.
-pub const BUILD: string = "build 2026-12-29 zb";
+pub const BUILD: string = "build 2026-12-29 zc";
 
 // The label of the button that starts a new conversation.
 pub const CLEAR_LABEL: string = "New";
@@ -2795,6 +2797,10 @@ function take_search(own p: Page, sys: System): Page {
   if (at.phase == SEARCHING && at.search.is_none() && actions.has(at.using.name)) {
     let did = actions.done(at.using.name, at.using.text, sys.act);
     return resumed(at, tools.only(did));
+  }
+  if (at.phase == SEARCHING && at.search.is_none() && at.using.name == agenda.READ) {
+    let got = agenda.read(at.using.text, tz.local_zone(), agenda.today(), sys.events);
+    return resumed(at, tools.only(got));
   }
   if (at.phase == SEARCHING && at.search.is_none()) {
     if let Some(n) = tools.noted(at.who, at.using) {
