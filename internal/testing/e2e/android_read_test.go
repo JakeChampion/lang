@@ -30,7 +30,9 @@ func TestAndroidReadPaint(t *testing.T) {
 // pdfbook_test.fern checks the reader of a PDF file: the picture of each
 // page for the size of the column, the turns of a page that is longer
 // than the column, a page that is wider than the column, the outline,
-// the next page for a voice, and bytes that are not a PDF file.
+// the next page for a voice, and bytes that are not a PDF file. It checks
+// the worker of the reader also: a page with much work, and a worker
+// that ended.
 func TestAndroidReadPdfBook(t *testing.T) {
 	runAppSuite(t, readApp, "pdfbook_test.fern")
 }
@@ -41,7 +43,8 @@ func TestAndroidReadPdfBook(t *testing.T) {
 // new size of the window, the links, the night theme, the items for an
 // accessibility service, and the voice that reads the book. It runs the
 // app on a PDF file also: its pages, its outline, a page that is larger
-// than the column, its saved page, and the voice.
+// than the column, its saved page, and the voice. A page with much work
+// does not stop the app, and the voice waits for the text of such a page.
 func TestAndroidReadControl(t *testing.T) {
 	runAppSuite(t, readApp, "control_test.fern")
 }

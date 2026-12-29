@@ -70,10 +70,11 @@ function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
 
 // The document of the bytes of a file, at its first page. `fonts` has
 // the fonts for the text of a book. A PDF file uses them for the text of
-// a font with no font program.
-pub function open(bytes: u8[], fonts: page.Fonts, m: Room): Result[Reading, string] {
+// a font with no font program. A worker makes the picture of a page of
+// a PDF file, and the document waits `wait` milliseconds for it.
+pub function open(bytes: u8[], fonts: page.Fonts, m: Room, wait: i32): Result[Reading, string] {
   if (is_pdf(bytes)) {
-    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels())?));
+    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels(), wait)?));
   }
   return Ok(Epub(book.open(bytes, fonts, m.view())?));
 }
@@ -195,6 +196,33 @@ pub function (own d: Reading) spoken_next(): (Reading, boolean) {
     Pdf(r) => {
       let (to, moved) = r.spoken_next();
       return (Pdf(to), moved);
+    }
+  }
+}
+
+// True while a worker makes the picture of the open page.
+pub function (d: Reading) busy(): boolean {
+  return match (d) {
+    Epub(_) => false,
+    Pdf(r) => r.busy(),
+  };
+}
+
+// The document with the picture of its page when the worker gave it. The
+// call waits `ms` milliseconds for the worker at most.
+pub function (own d: Reading) settled(ms: i32): Reading {
+  return match (d) {
+    Epub(r) => Epub(r),
+    Pdf(r) => Pdf(r.settled(ms)),
+  };
+}
+
+// Stops the worker of the document.
+pub function (own d: Reading) closed(): void {
+  match (d) {
+    Epub(_) => {},
+    Pdf(r) => {
+      r.closed();
     }
   }
 }

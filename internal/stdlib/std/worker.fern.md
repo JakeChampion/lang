@@ -29,7 +29,7 @@ A `Worker` is `@must_consume`: a program joins every worker it spawns (E067).
 `wait_any` takes a list of workers and waits until one of them finishes. It returns the index of that worker in the list, its result, and the other workers in their order. A process worker wakes the call when it ends, so the call does not poll. The list must not be empty.
 `pool` starts a set of workers that run one handler from bytes to bytes. Each worker of a pool is a process that stays up between inputs, so an input costs a copy through a pipe and not a fork. `submit` gives an input to an idle worker and returns a ticket, `wait_pool` returns the ticket and the output of the next input that finished, and `close` ends the workers, and a worker of a pool also ends with the program. On an engine with no processes, `submit` runs the handler before it returns.
 `divide` divides the work items `0..count` between workers and the caller, and returns the result of each of them. Each item goes to the next worker that is free, so an item can take more time than another. A worker with a large item gives a part of it to a worker that is free with `offer`, and a worker without items takes such a part with `take`. On an engine with no processes, the caller does each item.
-`service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll` or `wait` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the status of the process, and the program goes on.
+`service` starts one worker that keeps a state between requests. Its handler gives parts to the parent with `emit`, and the parent reads them with `poll`, `wait` or `wait_for` before the request ends. `cancel` asks the handler to stop, and `stop` ends the process. A service whose worker ends gives `Gone` with the status of the process, and the program goes on.
 A worker that exits with a signal or without a result stops the program with exit 134. A call of `exit` in a worker body is such a worker. A body on the `Inline` scheduler runs in the process of the program, and the program stops the same way: `exit_status` gives each `exit` the status 134 while such a body runs. A native program takes that path when the kernel refuses the fork.
 A process worker ends when its parent ends: it gets SIGTERM. On Linux and Android the kernel sends it. macOS has no such signal, so a watchdog process sends it. The watchdog waits for the exit of the parent or of the worker, with kqueue.
 
@@ -1136,6 +1136,12 @@ pub function (own s: Service[S]) poll(): (Service[S], Event) {
 /// not busy has no event to wait for, and the call returns `Nothing`.
 pub function (own s: Service[S]) wait(): (Service[S], Event) {
   return __service_event(s, -1);
+}
+
+/// The next event of the service. The call waits `ms` milliseconds for it
+/// at most, and then returns `Nothing`. A signal can end the wait early.
+pub function (own s: Service[S]) wait_for(ms: i32): (Service[S], Event) {
+  return __service_event(s, ms.max(0));
 }
 
 // True when the pipe `fd` has a message or is at its end. A timeout below
