@@ -105,7 +105,7 @@ x86_64/tokenize.text	1215
 x86_64/tokenize.ir	27500112
 x86_64/utf8_ingest_unchecked.text	9757
 x86_64/utf8_ingest_unchecked.ir	1446537
-x86_64/utf8_ingest_validated.text	10536
+x86_64/utf8_ingest_validated.text	10430
 x86_64/utf8_ingest_validated.ir	2888941
 # aarch64, the arch this project defaults to. The `.ir` half comes from the
 # Perf workflow's own perf-aarch64 job, because no aarch64 host is available to
@@ -136,7 +136,7 @@ aarch64/call_overhead.text	457
 aarch64/call_overhead.ir	7275522
 aarch64/closure_call.text	1373
 aarch64/closure_call.ir	38814191
-aarch64/deflate_decode.ir	22327812
+aarch64/deflate_decode.ir	22640756
 aarch64/deflate_decode.text	14419
 aarch64/deflate_encode.ir	35811384
 aarch64/deflate_encode.text	7548
