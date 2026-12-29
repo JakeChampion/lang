@@ -130,7 +130,14 @@ pub struct State {
   fetching: i64[],
   fetched: i64[],
   wifi: boolean,
+  // The start of the download or of the question, and the times of the
+  // first token and of the last one, in ns.
   since: i64,
+  first: i64,
+  last: i64,
+  tokens: i32,
+  // The line about the speed of the last answer, or "".
+  figures: string,
 }
 
 // `Show` has the bytes of the file of a picture. `Unread` has the reason
@@ -140,7 +147,7 @@ pub enum Msg { Open, Show(u8[]), Unread(string), Draft(string), Ask, Stop, Load,
 // The screen of a phone with the private directory `dir`, or "", and the
 // directory of the downloads `shared`.
 pub function start(dir: string, shared: string): State {
-  return State { open: false, phase: NO_MODEL, note: "", dir: dir, shared: shared, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64 };
+  return State { open: false, phase: NO_MODEL, note: "", dir: dir, shared: shared, file: [], number: 0, shape: None, drawing: None, draft: "", turns: [], skip: 0, question: "", answer: "", want: NOTHING, model: None, setup: None, fetching: [], fetched: [], wifi: true, since: 0i64, first: 0i64, last: 0i64, tokens: 0, figures: "" };
 }
 
 function file(name: string, size: i64, sha256: string): install.File {
@@ -206,7 +213,7 @@ function ready_note(s: State): string {
 // before it stops.
 function shown(own s: State, bytes: u8[]): State {
   let want = if (s.phase == WRITING) { CANCEL } else { FIND };
-  let next = State { ...s, open: true, file: bytes, number: s.number + 1, shape: None, drawing: Some(worker.spawn((): u8[] => drawn(bytes))), turns: [], skip: 0, question: "", answer: "", want: want };
+  let next = State { ...s, open: true, file: bytes, number: s.number + 1, shape: None, drawing: Some(worker.spawn((): u8[] => drawn(bytes))), turns: [], skip: 0, question: "", answer: "", figures: "", want: want };
   return if (next.phase == READY) { State { ...next, note: NOTE_READY } } else { next };
 }
 
@@ -365,7 +372,7 @@ function ask(own s: State): State {
     Some(m) => Some(m.look(s.file, prompt, LIMIT, sample.greedy())),
     None => None,
   };
-  return State { ...s, model: model, phase: WRITING, note: NOTE_LOOKING, answer: "" };
+  return State { ...s, model: model, phase: WRITING, note: NOTE_LOOKING, answer: "", tokens: 0, figures: "", since: clock.monotonic_nanos() };
 }
 
 // Does what `update` asked for.
@@ -398,7 +405,7 @@ function left(own s: State): State {
   let phase = if (s.phase == DOWNLOADING || s.phase == COPYING) { s.phase } else { NO_MODEL };
   let note = s.note;
   let at = without_model(s, phase, if (phase == NO_MODEL) { "" } else { note });
-  return State { ...at, file: [], shape: None, turns: [], skip: 0, question: "", answer: "", draft: "" };
+  return State { ...at, file: [], shape: None, turns: [], skip: 0, question: "", answer: "", figures: "", draft: "" };
 }
 
 // The state after a failure of the model with the message `why`. When the
@@ -416,13 +423,26 @@ function not_answered(own s: State, why: string): (State, boolean) {
   return (State { ...s, phase: READY, note: note, question: "", answer: "" }, false);
 }
 
+// The figures of the answer: the time to the first token, which includes the
+// work on the picture, the speed after it, and the memory of the worker.
+function figures_of(s: State): string {
+  if (s.tokens < 2) {
+    return "";
+  }
+  return "first token " + helper.seconds(s.first - s.since) + ", " + s.tokens.to_string() + " tokens, " + helper.speed(s.tokens - 1, s.last - s.first) + helper.peak(s.model);
+}
+
 // The state after the event `e` of the model, and true when the model can
 // have more events now.
 function heard(own s: State, e: session.Event): (State, boolean) {
   match (e) {
     session.Token(_, text) => {
       // No question is on the screen after a new picture came.
-      return (if (s.question == "") { s } else { State { ...s, answer: s.answer + text, note: NOTE_WRITING } }, true);
+      if (s.question == "") {
+        return (s, true);
+      }
+      let now = clock.monotonic_nanos();
+      return (State { ...s, answer: s.answer + text, note: NOTE_WRITING, first: if (s.tokens == 0) { now } else { s.first }, last: now, tokens: s.tokens + 1 }, true);
     },
     session.Ended(cause, rest) => {
       let note = match (cause) {
@@ -433,7 +453,7 @@ function heard(own s: State, e: session.Event): (State, boolean) {
         return (State { ...s, phase: READY, note: ready_note(s) }, false);
       }
       let turn = picture.Turn { question: s.question, answer: (s.answer + rest).trim() };
-      return (State { ...s, phase: READY, note: note, turns: s.turns.append(turn), question: "", answer: "" }, false);
+      return (State { ...s, phase: READY, note: note, figures: figures_of(s), turns: s.turns.append(turn), question: "", answer: "" }, false);
     },
     session.Loaded => {
       return (State { ...s, phase: READY, note: ready_note(s) }, false);
@@ -520,6 +540,9 @@ pub function view[M](s: State, screen: ui.Screen, say: (Msg) => M): ui.El[M] {
   }
   if (s.question != "") {
     rows = rows.concat(said_el[M](s.question, s.answer));
+  }
+  if (s.figures != "") {
+    rows = rows.append(ui.text(s.figures).sized(11.0).colored(ui.MUTED).wrapped());
   }
   return ui.column(
     [
