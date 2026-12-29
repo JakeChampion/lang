@@ -382,8 +382,9 @@ builtins (`hostname`, `uname_field`, `cpu_count`, `prctl_query`, `sysctl`), the
 directory builtins (`getcwd`, `chdir`, `chroot`), the file mode builtins
 (`umask`, `chmod`, `chmod_at`, `chown_at`, `access`), the extended attribute
 builtins (`getxattr`, `setxattr` and their forms), the file system builtins
-(`statfs`, `mounts`, `sync`), and the process control builtins (`process_alive`,
-`set_process_group`, `priority`, `set_priority`). A program that calls one
+(`statfs`, `mounts`, `sync`, `rename_noreplace`, `rename_exchange`, `mknod`), and
+the process control builtins (`process_alive`, `set_process_group`, `priority`,
+`set_priority`). A program that calls one
 gets E097, which names the stdlib function to call. #14400 moves the other
 effectful builtins behind modules the same way. Then `import` is the only way to reach the host.
 

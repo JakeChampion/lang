@@ -253,6 +253,10 @@ bin/fern -sanitize -target x86-64-linux -o prog prog.fern
 
 The compiler itself is the long-running, allocation-heavy program that the
 mode is for.
+The `sanitized-compiler` job of `nightly-fuzz.yml` builds the compiler with
+`-sanitize`, and that compiler compiles itself with two workers.
+`TestSelfHostSanitizedCompilerCompilesItself` fails when it reports, leaks, or
+gives an image that differs from the image of the plain compiler.
 
 ## A kernel image: the census through the board
 

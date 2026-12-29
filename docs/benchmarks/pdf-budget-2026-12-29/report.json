@@ -1,0 +1,268 @@
+{
+  "main": {
+    "build_flags": [
+      "-O",
+      "-stdlib",
+      "internal/stdlib",
+      "-target",
+      "x86-64-linux"
+    ],
+    "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "compiler_sha256": "95074d3376c56ff4832c99091694dc29f5b38e3f4334f4ea9ffb08e54c1d61e6",
+    "pixels_for_100_units": 200,
+    "most_seconds": 72.82,
+    "scope": "one run on each file, on one thread: the open and the paint of the page at the default budget",
+    "files": {
+      "fills": {
+        "bytes": 12770,
+        "seconds": 9.01,
+        "ink": 1483194240
+      },
+      "opaque": {
+        "bytes": 12731,
+        "seconds": 8.55,
+        "ink": 1483194240
+      },
+      "zigzag": {
+        "bytes": 238525,
+        "seconds": null
+      },
+      "thin": {
+        "bytes": 629402,
+        "seconds": null
+      },
+      "curves": {
+        "bytes": 529484,
+        "seconds": null
+      },
+      "clip": {
+        "bytes": 240649,
+        "seconds": null
+      },
+      "stroke": {
+        "bytes": 238546,
+        "seconds": null
+      },
+      "wide": {
+        "bytes": 3346,
+        "seconds": 9.63,
+        "ink": 1483194240
+      },
+      "dashes": {
+        "bytes": 1250,
+        "seconds": 1.69,
+        "ink": 3324444
+      },
+      "forms": {
+        "bytes": 3039,
+        "seconds": 18.5,
+        "ink": 1483194240
+      },
+      "tiles": {
+        "bytes": 1862,
+        "seconds": 7.04,
+        "ink": 1483194240
+      },
+      "turned": {
+        "bytes": 1869,
+        "seconds": 18.82,
+        "ink": 400459140
+      },
+      "smooth": {
+        "bytes": 1866,
+        "seconds": 13.7,
+        "ink": 620616564
+      },
+      "axial": {
+        "bytes": 705,
+        "seconds": 72.82,
+        "ink": 988793563
+      },
+      "radial": {
+        "bytes": 715,
+        "seconds": null
+      },
+      "boxed": {
+        "bytes": 747,
+        "seconds": 18.59,
+        "ink": 926769523
+      },
+      "pattern": {
+        "bytes": 1822,
+        "seconds": 60.52,
+        "ink": 988793563
+      },
+      "program": {
+        "bytes": 1316,
+        "seconds": 45.99,
+        "ink": 741594783
+      },
+      "image": {
+        "bytes": 2680,
+        "seconds": 42.3,
+        "ink": 1483194240
+      },
+      "tilted": {
+        "bytes": 3715,
+        "seconds": 56.33,
+        "ink": 919155336
+      },
+      "inline": {
+        "bytes": 5720,
+        "seconds": 49.88,
+        "ink": 741597120
+      },
+      "stencil": {
+        "bytes": 2672,
+        "seconds": 33.76,
+        "ink": 1483194240
+      },
+      "states": {
+        "bytes": 78110,
+        "seconds": 14.36,
+        "ink": 0
+      },
+      "matrices": {
+        "bytes": 175063,
+        "seconds": 5.49,
+        "ink": 0
+      }
+    }
+  },
+  "change": {
+    "build_flags": [
+      "-O",
+      "-stdlib",
+      "internal/stdlib",
+      "-target",
+      "x86-64-linux"
+    ],
+    "machine": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+    "compiler_sha256": "53acc574aa6d79cef1651e9b9ef403e0469f77e2fb4711c0202162a505260b28",
+    "pixels_for_100_units": 200,
+    "most_seconds": 11.35,
+    "scope": "one run on each file, on one thread: the open and the paint of the page at the default budget",
+    "files": {
+      "fills": {
+        "bytes": 12770,
+        "seconds": 8.91,
+        "ink": 1483194240
+      },
+      "opaque": {
+        "bytes": 12731,
+        "seconds": 9.75,
+        "ink": 1483194240
+      },
+      "zigzag": {
+        "bytes": 238525,
+        "seconds": 4.22,
+        "ink": 0
+      },
+      "thin": {
+        "bytes": 629402,
+        "seconds": 0.42,
+        "ink": 0
+      },
+      "curves": {
+        "bytes": 529484,
+        "seconds": 1.84,
+        "ink": 1467
+      },
+      "clip": {
+        "bytes": 240649,
+        "seconds": 3.34,
+        "ink": 0
+      },
+      "stroke": {
+        "bytes": 238546,
+        "seconds": 3.39,
+        "ink": 2421990
+      },
+      "wide": {
+        "bytes": 3346,
+        "seconds": 8.65,
+        "ink": 1483194240
+      },
+      "dashes": {
+        "bytes": 1250,
+        "seconds": 1.43,
+        "ink": 3237612
+      },
+      "forms": {
+        "bytes": 3039,
+        "seconds": 11.35,
+        "ink": 1483194240
+      },
+      "tiles": {
+        "bytes": 1862,
+        "seconds": 4.27,
+        "ink": 1483194240
+      },
+      "turned": {
+        "bytes": 1869,
+        "seconds": 8.12,
+        "ink": 400459140
+      },
+      "smooth": {
+        "bytes": 1866,
+        "seconds": 10.05,
+        "ink": 620616564
+      },
+      "axial": {
+        "bytes": 705,
+        "seconds": 7.86,
+        "ink": 988793563
+      },
+      "radial": {
+        "bytes": 715,
+        "seconds": 10.66,
+        "ink": 988794476
+      },
+      "boxed": {
+        "bytes": 747,
+        "seconds": 5.25,
+        "ink": 926769523
+      },
+      "pattern": {
+        "bytes": 1822,
+        "seconds": 8.84,
+        "ink": 988793563
+      },
+      "program": {
+        "bytes": 1316,
+        "seconds": 5.2,
+        "ink": 741594783
+      },
+      "image": {
+        "bytes": 2680,
+        "seconds": 4.86,
+        "ink": 1483194240
+      },
+      "tilted": {
+        "bytes": 3715,
+        "seconds": 5.38,
+        "ink": 919155336
+      },
+      "inline": {
+        "bytes": 5720,
+        "seconds": 7.23,
+        "ink": 741597120
+      },
+      "stencil": {
+        "bytes": 2672,
+        "seconds": 5.79,
+        "ink": 1483194240
+      },
+      "states": {
+        "bytes": 78110,
+        "seconds": 4.7,
+        "ink": 0
+      },
+      "matrices": {
+        "bytes": 175063,
+        "seconds": 3.72,
+        "ink": 0
+      }
+    }
+  }
+}

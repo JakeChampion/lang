@@ -9969,29 +9969,32 @@ pub function (e: MEnv) elook(n: string): string {
   return "";
 }
 
-pub struct Insts { inames: string[], itypes: string[], iargs: string[] }
+// Instances of generic declarations: the name, the key and the type argument
+// of each. `index` has the inst_id of each one.
+pub struct Insts { inames: string[], itypes: string[], iargs: string[], index: util.NameIndex }
+
+pub function no_insts(): Insts {
+  return Insts { inames: [], itypes: [], iargs: [], index: util.name_index([]) };
+}
+
+function inst_id(n: string, t: string): string {
+  return n + " " + t;
+}
 
 pub function (a: Insts) ihas(n: string, t: string): boolean {
-  for i in 0..a.inames.len() {
-    if (a.inames[i] == n && a.itypes[i] == t) {
-      return true;
-    }
-  }
-  return false;
+  return a.index.has(inst_id(n, t));
 }
 
 pub function (a: Insts) iadd(n: string, t: string): Insts {
-  if (a.ihas(n, t)) {
-    return a;
-  }
-  return Insts { inames: a.inames.append(n), itypes: a.itypes.append(t), iargs: a.iargs.append(t) };
+  return a.iadd_arg(n, t, t);
 }
 
 pub function (a: Insts) iadd_arg(n: string, t: string, arg: string): Insts {
-  if (a.ihas(n, t)) {
+  let id = inst_id(n, t);
+  if (a.index.has(id)) {
     return a;
   }
-  return Insts { inames: a.inames.append(n), itypes: a.itypes.append(t), iargs: a.iargs.append(arg) };
+  return Insts { inames: a.inames.append(n), itypes: a.itypes.append(t), iargs: a.iargs.append(arg), index: a.index.added(id) };
 }
 
 pub struct MFns {
@@ -10017,6 +10020,8 @@ pub struct MFns {
   vix: util.NameIndex,
   vat: i32[],
   impls: ImplInfo[],
+  // The impls that give an associated type.
+  projecting: ImplInfo[],
   keep_vars: boolean,
   on_call: string[],
   renamed: string[],
@@ -10107,7 +10112,13 @@ pub function mfns_of(decls: ast.FuncDecl[], structs: ast.StructDecl[], enums: En
     ghead = ghead.with(bk, k);
     k -= 1;
   }
-  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "" };
+  let projecting: ImplInfo[] = [];
+  for im in impls {
+    if (im.assoc_names.len() > 0) {
+      projecting = projecting.append(im);
+    }
+  }
+  return MFns { decls: decls, ghead: ghead, gnext: gnext, gname: gname, gat: gat, pix: util.name_index(pnames), pat: pat, mix: util.name_index(mnames), mat: mat, rix: util.name_index(rnames), rat: rat, smm: smm, array_concrete: array_concrete, structs: structs, snames: util.name_index(struct_names(structs)), enums: enums, eix: util.name_index(enames), eat: eat, vix: util.name_index(vnames), vat: vat, impls: impls, projecting: projecting, keep_vars: false, on_call: [], renamed: renamed_receivers(decls), lane_bounds: [], from: None, returns: "" };
 }
 
 function renamed_receivers(decls: ast.FuncDecl[]): string[] {
@@ -11902,7 +11913,7 @@ function clone_recv_ret_of(funcs: MFns, tyname: string, method: string): string 
       if (ret.len() == 0) {
         return "";
       }
-      return mg_ty(ret, generic, Insts { inames: [], itypes: [], iargs: [] }).ty;
+      return mg_ty(ret, generic, no_insts()).ty;
     }
   }
   return "";
@@ -13289,6 +13300,8 @@ function bc_call(c: ast.ExprCall, ctx: BoundUse): ast.Expr {
   return ast.ExprCall(ast.ExprCall { ...c, callee: bc_rewrite(c.callee, ctx), args: args });
 }
 
+// instantiate_func is the instance of fd at the type arguments cts. impls has
+// each impl that gives an associated type.
 pub function instantiate_func(fd: ast.FuncDecl, name: string, tparams: string[], cts: string[], impls: ImplInfo[]): ast.FuncDecl {
   let (pvars, pvals) = projection_args(tparams, cts, impls);
   let nparams: ast.ParamDecl[] = [];

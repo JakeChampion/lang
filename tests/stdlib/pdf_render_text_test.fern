@@ -343,9 +343,43 @@ function test_text_known(): test.TestOutcome {
   ]);
 }
 
+// A glyph whose mask needs more than the budget of a page gets no mask,
+// and the next page makes the mask. The page uses 7407 of the budget, and
+// the limits go across the place where the budget ends at the glyph.
+function test_text_unmade(): test.TestOutcome {
+  let file = file_of(BOX, F1, "BT /F1 20 Tf 1 2 Td (C) Tj ET", font_of("text of a font with a Unicode map"));
+  let Some(whole) = drawn(file, 1.0, read.LIMIT) else {
+    return test.fail("the page has no picture");
+  };
+  let Ok(d) = read.open(file.bytes()) else {
+    return test.fail("the file did not open");
+  };
+  let Some(p) = d.page(0) else {
+    return test.fail("the file has no page");
+  };
+  let (stopped, same) = (0, 0);
+  for step in 0..140 {
+    let Some((known, _)) = fonts_after(file, 6800 + 5 * step, render.fonts()) else {
+      continue;
+    };
+    stopped += 1;
+    let Ok((second, _)) = render.page_with(d, p, 1.0, known) else {
+      return test.fail("the page has no picture with its fonts");
+    };
+    if (second.rgba == whole.rgba) {
+      same += 1;
+    }
+  }
+  return all_of([
+    test.assert_eq(whole.rgba[4 * (8 * 16 + 5)], 0u8),
+    test.assert_eq(stopped.to_string() + " " + same.to_string(), "140 140"),
+  ]);
+}
+
 // Each glyph uses the budget: 1, and 16 for each verb of its outline.
-// The glyph "A" has 8 verbs. A glyph that the module stamps from a mask
-// uses 1, and 1 for each 16 pixels of its mask.
+// A glyph that gets a mask also uses the work of the mask. The glyph "A"
+// has 8 verbs. A glyph that the module stamps from a mask uses 1, and 1
+// for each 16 pixels of its mask.
 function test_text_budget(): test.TestOutcome {
   let win = font_of("text of a font with a Unicode map");
   let many = "BT /F1 20 Tf 0.8 0.6 -0.6 0.8 1 2 Tm (" + "A".repeat(200) + ") Tj ET";
@@ -359,7 +393,7 @@ function test_text_budget(): test.TestOutcome {
     test.assert_eq(reaches(F1, long, win, 50000), false),
     // A font program uses the bytes of its stream each time that the
     // module reads it. Text with a font that the module read does not.
-    test.assert_eq(reached(F1, "BT /F1 20 Tf (C) Tj ET " + "BT /F1 9 Tf ET ".repeat(200), win, 100000, 20000), "true true"),
+    test.assert_eq(reached(F1, "BT /F1 20 Tf (C) Tj ET " + "BT /F1 9 Tf ET ".repeat(200), win, 100000, 37500), "true true"),
   ]);
 }
 
@@ -833,7 +867,7 @@ function test_type3_budget(): test.TestOutcome {
     // The read of a glyph with a stencil of 16384 samples.
     test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, "1000 0 0 0 800 800 d1 800 0 0 800 0 0 cm BI /IM true /W 128 /H 128 /BPC 1 /F /AHx ID " + "0".repeat(4096) + "> EI", SQUARE), 100000, 30000), "true false"),
     // The read of a glyph with a path of 3000 lines.
-    test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, zigzag(1500), SQUARE), 160000, 120000), "true false"),
+    test.assert_eq(reached(F1, "BT /F1 10 Tf 1 2 Td (A) Tj ET", type3_at(5, PROCS, zigzag(1500), SQUARE), 181000, 136000), "true false"),
     // Each glyph that the module paints from its content uses 1, also
     // when the text does not show.
     test.assert_eq(reached(F1, "BT /F1 10 Tf 3 Tr 1 2 Td (" + "A".repeat(30000) + ") Tj ET", type3_at(5, PROCS, "1000 0 0 0 800 800 d1 0 0 800 800 re f*", SQUARE), 70000, 50000), "true false"),
@@ -921,6 +955,7 @@ function main(): i32 {
   r = r.it("the substitute fonts stay for the next page", test_substitute_known);
   r = r.it("the fonts of a page stay for the next page", test_text_known);
   r = r.it("the budget of a glyph", test_text_budget);
+  r = r.it("a mask that the budget does not permit", test_text_unmade);
   r = r.it("text from the masks of its glyphs", test_text_masks);
   r = r.it("the steps of the paint of a glyph", test_text_steps);
   r = r.it("a strike with no more room", test_text_full_strike);
