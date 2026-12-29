@@ -77,6 +77,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/ime/access":                  "atomics,cabi,now",
 	"std/android/intents":                     "atomics,cabi,now",
 	"std/android/intents/bindings":            "cabi",
+	"std/android/job":                         "atomics,cabi,log,now",
+	"std/android/job/bindings":                "cabi",
 	"std/android/keyboard":                    "atomics,cabi,now",
 	"std/android/keystore":                    "cabi",
 	"std/android/keystore/bindings":           "cabi",

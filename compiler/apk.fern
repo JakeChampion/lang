@@ -182,6 +182,7 @@ pub function service_kinds(): ServiceKind[] {
     ServiceKind { superclass: "android.service.quicksettings.TileService", foreground: false, permission: "android.permission.BIND_QUICK_SETTINGS_TILE", action: "android.service.quicksettings.action.QS_TILE", exported: true, meta: "", xml: "", root: "", icon: TILE_ICON },
     ServiceKind { superclass: "android.inputmethodservice.InputMethodService", foreground: false, permission: "android.permission.BIND_INPUT_METHOD", action: "android.view.InputMethod", exported: true, meta: "android.view.im", xml: "method", root: "input-method", icon: "" },
     ServiceKind { superclass: CARD_SERVICE, foreground: false, permission: "android.permission.BIND_NFC_SERVICE", action: "android.nfc.cardemulation.action.HOST_APDU_SERVICE", exported: true, meta: "android.nfc.cardemulation.host_apdu_service", xml: CARD_XML, root: "host-apdu-service", icon: "" },
+    ServiceKind { superclass: "android.app.job.JobService", foreground: false, permission: "android.permission.BIND_JOB_SERVICE", action: "", exported: false, meta: "", xml: "", root: "", icon: "" },
   ];
 }
 

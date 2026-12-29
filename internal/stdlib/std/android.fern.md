@@ -1032,6 +1032,8 @@ pub(package) const HOLDER_IME: i32 = 8;
 
 pub(package) const HOLDER_CARD: i32 = 16;
 
+pub(package) const HOLDER_JOB: i32 = 32;
+
 // Starts a loop with no activity at `thread_main`, for the service
 // `service` of the app, such as the media browser that Android Auto binds
 // while no activity runs. The loop holds the Application of the service. A
