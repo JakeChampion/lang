@@ -2539,6 +2539,10 @@ function ssa_vint(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s: asmco
     return ssa_vint_bin(ins, b, reg_of, s);
   }
   if (b == ir.K_VISPLAT) {
+    if (imm.is_imm[ins.args[0]]) {
+      let zero = ssa_fdst(reg_of, ins.result);
+      return ssa_fput(reg_of, ins.result, zero, s.write("    movi " + ssa_vbytes(zero) + ", #0\n"));
+    }
     s = ssa_load(reg_of, ins.args[0], "x16", s);
     let d = ssa_fdst(reg_of, ins.result);
     s = s.write("    dup " + ssa_viarr(d, w) + ", " + ssa_vi_scalar(w) + "\n");
@@ -2661,12 +2665,18 @@ function ssa_vint_shift(ins: ssa.SInst, b: i32, reg_of: i32[], imm: ssa.Imms, s:
     }
     return ssa_fput(reg_of, ins.result, d, s);
   }
+  let by_lanes = if (b == ir.K_VISHRS) { "sshl " } else { "ushl " };
+  if (ins.str == ssa.lane_count_mark()) {
+    s = ssa_fread(reg_of, ins.args[1], "d2", s);
+    s = s.write("    " + by_lanes + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr(ssa_fsrc(reg_of, ins.args[1], "d2"), w) + "\n");
+    return ssa_fput(reg_of, ins.result, d, s);
+  }
   s = ssa_load(reg_of, ins.args[1], "x16", s);
   s = s.write("    and w16, w16, #" + util.i32_to_string(w - 1) + "\n");
   if (b != ir.K_VISHL) {
     s = s.write("    neg w16, w16\n");
   }
-  s = s.write("    dup " + ssa_viarr("d2", w) + ", " + ssa_vi_scalar(w) + "\n    " + (if (b == ir.K_VISHRS) { "sshl " } else { "ushl " }) + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr("d2", w) + "\n");
+  s = s.write("    dup " + ssa_viarr("d2", w) + ", " + ssa_vi_scalar(w) + "\n    " + by_lanes + ssa_viarr(d, w) + ", " + ssa_viarr(a, w) + ", " + ssa_viarr("d2", w) + "\n");
   return ssa_fput(reg_of, ins.result, d, s);
 }
 
@@ -2824,7 +2834,9 @@ function ssa_vpermute(ins: ssa.SInst, reg_of: i32[], s: asmcore.EmitState): asmc
   let d = ssa_fdst(reg_of, ins.result);
   let vd = "v" + slice_unchecked(d, 1, d.len());
   let mode = asmcore.ssa_lane_index(ins.str);
-  if (mode == 0 || mode == 3) {
+  if (mode >= 8) {
+    s = s.write("    dup " + vd + ".4s, " + a + ".s[" + util.i32_to_string(mode - 8) + "]\n");
+  } else if (mode == 0 || mode == 3) {
     if (ins.imm == 32 && mode == 0) {
       s = s.write("    rev64 " + vd + ".4s, " + a + ".4s\n");
       s = s.write("    ext " + vd + ".16b, " + vd + ".16b, " + vd + ".16b, #8\n");
@@ -6372,7 +6384,7 @@ function emit_ssa_allocated_arm64(prepared: ssaprepare.Body, label_name: string,
   let seen_slots = prepared.seen_slots;
   s = asmcore.EmitState { ...s, dw_first: true, dw_pos: 0 };
   let formed = prepared.formed;
-  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(formed.f)), false))));
+  let f = ssa.hoisted_static_boxes(ssa.shared_lengths(ssa.hoisted_lengths(ssa.hoisted_constants(ssastride.pointers(ssa.shared_lane_addresses(ssa.hoisted_lane_counts(formed.f, true))), false))));
   f = ssa.shared_static_boxes(f, ssa.hard_call_positions(f, ssa.cold_positions(f, s.size, asmcore.ssa_inline_back(s), false)));
   let picked = ssa_allocated(f, r, s);
   let tried = ssa.split_spilled(f, picked.alloc.reg_of, picked.floats);
