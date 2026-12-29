@@ -1054,7 +1054,7 @@ function parted(own parts: f32[], b: Band, edges: f64[], active: i32[], i: i32, 
     let evens = __f32x4_zip_lo(lines, lines);
     let slopes = __f32x4_zip_lo(evens, evens) * units;
     let dirs = __f32x4_zip_hi(evens, evens);
-    let at = below + __u32x4_splat(__f64x2_lane(r * wide + left, 0) as i32 as u32);
+    let at = below + __u32x4_splat((__f64x2_lane(r * wide + left, 0) as i32) as u32);
     while (n >= 0 && n <= parts.len() - (3 * ROOM + 4)) {
       let from_y = __f32x4_min(__f32x4_max(rows, first), last);
       let to_y = __f32x4_min(rows + row, last);
