@@ -209,6 +209,8 @@ var unwrittenReads = []unwrittenCase{
 	{"array-from-a-copy", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64)", "a[(p & 1) as i32 + 5]", ""},
 	{"written-array", "let a: u8[] = __alloc_u8_uninit(64); a = a.with((p & 1) as i32 + 40, 9u8)", "a[(p & 1) as i32 + 40]", "9"},
 	{"written-array-with-the-pattern", "let a: i64[] = __alloc_i64(8); __memcpy(a as usize + 8, p, 64); a = a.with((p & 1) as i32 + 5, 9146242183059077838i64)", "a[(p & 1) as i32 + 5]", "9146242183059077838"},
+	{"vector-element", "let a: u8[] = __alloc_u8_uninit(64)", "__u8x16_lane(__u8x16_load(a, 40), 0)", ""},
+	{"element-written-by-vector", "let a: u8[] = __u8x16_with(__alloc_u8_uninit(64), 32, __u8x16_splat(9u8))", "a[40]", "9"},
 	{"written-u8", "__store_u8(p + 40, 7)", "__load_u8(p + 40)", "7"},
 	{"written-i64", "__store_i64(p + 40, 7)", "__load_i64(p + 40)", "7"},
 	{"written-by-memset", "__memset(p, 0, 48)", "__load_i64(p + 40)", "0"},
@@ -223,6 +225,29 @@ var unwrittenAtomics = []unwrittenCase{
 	{"atomic", "__store_u8(p, 7)", "__atomic_load_acquire(p + 40)", ""},
 	{"written-by-atomic", "__atomic_store_release(p + 40, 5i64)", "__atomic_load_acquire(p + 40)", "5"},
 }
+
+// A read of an element of an array after the release of the array.
+const releasedElementSrc = `@noinline
+function release(at: usize): void {
+  unsafe {
+    __fern_rc_dec(at);
+  }
+}
+
+function main(): i32 {
+  let k = args().len();
+  let a: ELEM[] = [];
+  for i in 0..16 {
+    a = a.append(i as ELEM);
+  }
+  unsafe {
+    release(a as usize);
+  }
+  let n = a[INDEX] as i32;
+  print(n.to_string());
+  return 0;
+}
+`
 
 // Each block is written and released, and the quarantine evicts it. The read
 // after the loop is of a block that is used again and that nothing wrote.
@@ -759,6 +784,18 @@ func TestSelfHostQuarantinePolicy(t *testing.T) {
 					r := quarantineBuild(t, cli, qemu, target, quarantineReuseReadSrc, flags)
 					if r.code != 0 || strings.TrimSpace(r.stdout) != "280000" || strings.Contains(r.stderr, "fern-sanitizer") {
 						t.Fatalf("%v, reads of blocks used again: exit %d, want a clean run that prints 280000\n%s%s", flags, r.code, r.stdout, r.stderr)
+					}
+				}
+			})
+			t.Run("element-after-free", func(t *testing.T) {
+				const report = "fern-sanitizer: use-after-free (a released block was read)"
+				for _, elem := range []string{"u8", "i16", "i32", "i64", "f64"} {
+					for _, index := range []string{"9", "k + 9"} {
+						src := strings.NewReplacer("ELEM", elem, "INDEX", index).Replace(releasedElementSrc)
+						r := quarantineBuild(t, cli, qemu, target, src, []string{"-sanitize"})
+						if r.code != 124 || !strings.Contains(r.stderr, report) || r.stdout != "" {
+							t.Errorf("%s[%s]: exit %d, want 124 with the report and no output\n%s%s", elem, index, r.code, r.stdout, r.stderr)
+						}
 					}
 				}
 			})

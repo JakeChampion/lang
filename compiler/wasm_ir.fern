@@ -4473,8 +4473,8 @@ pub function fn_support_section_units(nss: string[], all_fns: string[], counts: 
   return util.str_join_chunks(parts);
 }
 
-function wasm_arr_bounds_check(base_local: i32, idx_local: i32, cause: string): string {
-  let s = wasm_arr_index_trap(base_local, idx_local, cause);
+function wasm_arr_bounds_check(base_local: i32, idx_local: i32, cause: string, san: boolean): string {
+  let s = wasm_arr_index_trap(base_local, idx_local, cause, san);
   s = s + "    local.get " + util.i32_to_string(base_local) + "\n";
   s = s + "    local.get " + util.i32_to_string(idx_local) + "\n";
   return s;
@@ -4485,13 +4485,15 @@ function wasm_index_sign_trap(idx_local: i32, cause: string): string {
   return "    drop\n    local.get " + util.i32_to_string(idx_local) + "\n    i32.const 0\n    i32.lt_s\n    if\n      call $__fern_abort_" + cause + "\n      unreachable\n    end\n";
 }
 
-function wasm_arr_index_trap(base_local: i32, idx_local: i32, cause: string): string {
+// Under -sanitize the check of an array first checks that the array is not
+// released, because a release overwrites the length.
+function wasm_arr_index_trap(base_local: i32, idx_local: i32, cause: string, san: boolean): string {
   let s = "";
   s = s + "    local.tee " + util.i32_to_string(base_local) + "\n";
   if (cause == "str") {
     s += str_len_stack();
   } else {
-    s += "    i32.load\n";
+    s += (if (san) { "    call $__fern_san_held\n" } else { "" }) + "    i32.load\n";
   }
   s = s + "    local.get " + util.i32_to_string(idx_local) + "\n";
   s += "    i32.le_u\n";
@@ -4892,12 +4894,13 @@ function emit_wasm_lane(o: ir.Op, cx: WasmOpCtx): string {
     return emit_wasm_lane_round(o.width, sh, vtmp);
   }
   if (util.has_str(["vget", "vset"], k)) {
-    return emit_wasm_lane_group(o.width, cx.base, k == "vset", o.unsigned, o.i32_imm == 1);
+    return emit_wasm_lane_group(cx, o.width, k == "vset", o.unsigned, o.i32_imm == 1);
   }
   return "    " + wasm_lane_verb(k, sh) + "\n";
 }
 
-function emit_wasm_lane_group(width: i32, base: i32, set: boolean, packed: boolean, unchecked: boolean): string {
+function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: boolean, packed: boolean, unchecked: boolean): string {
+  let base = cx.base;
   let arr = util.i32_to_string(base);
   let at = "    local.get " + util.i32_to_string(base + 4) + "\n";
   let v = "    local.get " + util.i32_to_string(base + 5) + "\n";
@@ -4907,7 +4910,7 @@ function emit_wasm_lane_group(width: i32, base: i32, set: boolean, packed: boole
   }
   out = out + "    local.set " + util.i32_to_string(base + 4) + "\n";
   if (!unchecked) {
-    out += wasm_arr_index_trap(base, base + 4, "arr");
+    out += wasm_arr_index_trap(base, base + 4, "arr", cx.san);
   } else {
     out += "    local.set " + arr + "\n";
   }
@@ -4917,18 +4920,18 @@ function emit_wasm_lane_group(width: i32, base: i32, set: boolean, packed: boole
     }
     out = out + "    local.get " + arr + "\n" + at + "    i32.add\n    i32.const 8\n    i32.add\n";
     if (set) {
-      return out + v + "    v128.store\n";
+      return out + v + san_span(cx, 16, true) + "    v128.store\n";
     }
-    return out + "    v128.load\n";
+    return out + san_span(cx, 16, false) + "    v128.load\n";
   }
   if (!unchecked) {
     out = out + "    local.get " + arr + "\n    i32.load\n" + at + "    i32.const " + util.i32_to_string(128 / width - 1) + "\n    i32.add\n    i32.le_u\n    if\n      call $__fern_abort_arr\n      unreachable\n    end\n";
   }
   out = out + "    local.get " + arr + "\n" + at + "    i32.const " + util.i32_to_string(width / 8) + "\n    i32.mul\n    i32.add\n    i32.const 8\n    i32.add\n    local.set " + util.i32_to_string(base + 4) + "\n";
   if (set) {
-    return out + at + v + "    v128.store\n";
+    return out + at + v + san_span(cx, 16, true) + "    v128.store\n";
   }
-  return out + at + "    v128.load\n";
+  return out + at + san_span(cx, 16, false) + "    v128.load\n";
 }
 
 function wasm_lane_verb(k: string, sh: string): string {
@@ -11177,7 +11180,7 @@ pub function emit_ir_module_units(units: WasmUnit[], mod: parser.Module, needs: 
     parts = parts.append(heap_alloc_helpers(heap));
     parts = parts.append(rc_runtime_helpers(heap.base, san));
   } else if (san) {
-    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
+    parts = parts.append("  (func $__fern_san_rd (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_held (param $p i32) (result i32) (local.get $p))\n  (func $__fern_san_wr (param $p i32) (result i32) (local.get $p))\n");
     parts = parts.append("  (func $__fern_san_rd_n (param $p i32) (param $n i32))\n  (func $__fern_san_wr_n (param $p i32) (param $n i32))\n  (func $__fern_san_copy (param $p i32) (param $q i32) (param $n i32))\n");
   }
   if (need(needs, "@calls_set_args")) {
@@ -14304,7 +14307,7 @@ function emit_wasm_arr_make(arrtmp: i32, eltmp: i32, f64tmp: i32, i64tmp: i32, o
 function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], san: boolean): string[] {
   parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
   if (o.i32_imm == 2 || o.i32_imm == 3) {
-    parts = parts.append(if (o.i32_imm == 3) { wasm_index_sign_trap(bctmp, "arr") } else { wasm_arr_index_trap(arrtmp, bctmp, "arr") });
+    parts = parts.append(if (o.i32_imm == 3) { wasm_index_sign_trap(bctmp, "arr") } else { wasm_arr_index_trap(arrtmp, bctmp, "arr", san) });
     if (o.width == 64 && o.unsigned) {
       return parts.append("    i64.const 0\n");
     }
@@ -14316,7 +14319,7 @@ function emit_wasm_arr_get(arrtmp: i32, bctmp: i32, o: ir.Op, parts: string[], s
   if (o.i32_imm == 1) {
     parts = parts.append("    local.get " + util.i32_to_string(bctmp) + "\n");
   } else {
-    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
+    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
   }
   if (o.width == 64 && o.unsigned) {
     parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_rd(san) + "    i64.load\n");
@@ -14336,9 +14339,9 @@ function emit_wasm_str_index(arrtmp: i32, bctmp: i32, check: i32, parts: string[
     return parts.append(wasm_index_sign_trap(bctmp, "str")).append("    i32.const 0\n");
   }
   if (check == 2) {
-    return parts.append(wasm_arr_index_trap(arrtmp, bctmp, "str")).append("    i32.const 0\n");
+    return parts.append(wasm_arr_index_trap(arrtmp, bctmp, "str", false)).append("    i32.const 0\n");
   }
-  parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "str"));
+  parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "str", false));
   parts = parts.append(str_index_stack(bctmp));
   return parts;
 }
@@ -14347,18 +14350,18 @@ function emit_wasm_arr_set(arrtmp: i32, bctmp: i32, eltmp: i32, f64tmp: i32, i64
   if (o.width == 64 && o.unsigned) {
     parts = parts.append("    local.set " + util.i32_to_string(i64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
-    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
+    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
     parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(i64tmp) + "\n    i64.store\n");
   } else if (o.width == 64) {
     parts = parts.append("    local.set " + util.i32_to_string(f64tmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
-    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
+    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
     parts = parts.append("    i32.const 8\n    i32.mul\n    i32.const 8\n    i32.add\n    i32.add\n" + san_wr_top(san) + "    local.get " + util.i32_to_string(f64tmp) + "\n    f64.store\n");
   } else {
     let el = narrow_elem(o);
     parts = parts.append("    local.set " + util.i32_to_string(eltmp) + "\n");
     parts = parts.append("    local.set " + util.i32_to_string(bctmp) + "\n");
-    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr"));
+    parts = parts.append(wasm_arr_bounds_check(arrtmp, bctmp, "arr", san));
     parts = parts.append(elem_offset(el.size) + san_wr_top(san) + "    local.get " + util.i32_to_string(eltmp) + "\n    " + el.store + "\n");
   }
 
