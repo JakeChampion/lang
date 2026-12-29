@@ -6,17 +6,37 @@ struct LenLoopMatch { ok: boolean, idx: string, arr: string, root: string, bound
 
 struct LenPath { path: string, root: string }
 
+// The local `name` has the length `path`, and no statement before `clear`
+// changes that. The path is empty when it has no such length.
+struct LenLocal { name: string, path: LenPath, clear: i32 }
+
 pub function elide_len_bounded_body(stmts: ast.Stmt[]): ast.Stmt[] {
   let lowered: ast.Stmt[] = [];
   for i in 0..stmts.len() {
     lowered = lowered.append(elb_recurse_stmt(stmts[i]));
   }
   let out: ast.Stmt[] = [];
+  let names: string[] = [];
+  let at: i32[] = [];
+  let lets = util.no_last_index();
+  let bound = LenLocal { name: "", path: LenPath { path: "", root: "" }, clear: 0 };
   for p in 0..lowered.len() {
     let st = lowered[p];
     match (st) {
+      ast.StmtVar(v) => {
+        names = names.append(v.name);
+        at = at.append(p);
+        lets = lets.with_last_of(names);
+      },
       ast.StmtWhile(w) => {
-        st = elb_try_while(w, lowered, p);
+        let m = elb_loop_match(w.cond);
+        if (m.ok) {
+          if (m.bound != "") {
+            let k = lets.find(names, m.bound);
+            bound = elb_len_local(bound, lowered, if (k < 0) { -1 } else { at[k] }, p, m.bound);
+          }
+          st = elb_try_while(w, lowered, p, m, bound.path);
+        }
       },
       _ => {}
     }
@@ -53,15 +73,11 @@ function elb_recurse_stmt(st: ast.Stmt): ast.Stmt {
   }
 }
 
-function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32): ast.Stmt {
-  let same: ast.Stmt = ast.StmtWhile(ast.StmtWhile { cond: w.cond, body: w.body, label: w.label, line: w.line, is_loop: w.is_loop });
-  let m = elb_loop_match(w.cond);
-  if (!m.ok) {
-    return same;
-  }
+function elb_try_while(w: ast.StmtWhile, stmts: ast.Stmt[], p: i32, m: LenLoopMatch, local: LenPath): ast.Stmt {
+  let same = ast.StmtWhile(w);
   let lp = LenPath { path: m.arr, root: m.root };
   if (m.bound != "") {
-    lp = elb_len_local(stmts, p, m.bound);
+    lp = local;
     if (lp.path == "" || elb_assigns_stmts(w.body, m.bound) || elb_binds_stmts(w.body, m.bound)) {
       return same;
     }
@@ -177,30 +193,31 @@ function elb_path_root(e: ast.Expr): string {
   return "";
 }
 
-function elb_len_local(stmts: ast.Stmt[], p: i32, n: string): LenPath {
-  let none = LenPath { path: "", root: "" };
-  let q = p - 1;
-  while (q >= 0) {
-    match (stmts[q]) {
-      ast.StmtVar(v) => {
-        if (v.name == n) {
-          let lp = elb_len_path(v.init);
-          if (lp.path == "") {
-            return none;
-          }
-          for k in q + 1..p {
-            if (elb_assigns_stmt(stmts[k], n) || elb_assigns_stmt(stmts[k], lp.root) || elb_binds_stmts([stmts[k]], lp.root)) {
-              return none;
-            }
-          }
-          return lp;
-        }
-      },
-      _ => {}
-    }
-    q -= 1;
+// The local `n` at statement `p`. Statement `q` declares it, or -1. `before`
+// is the local that the last loop asked for.
+function elb_len_local(own before: LenLocal, stmts: ast.Stmt[], q: i32, p: i32, n: string): LenLocal {
+  let l = before;
+  if (l.name != n || l.clear <= q) {
+    l = LenLocal { name: n, path: elb_let_length(stmts, q), clear: q + 1 };
   }
-  return none;
+  while (l.clear < p && l.path.path != "") {
+    let st = stmts[l.clear];
+    let root = l.path.root;
+    if (elb_assigns_stmt(st, n) || elb_assigns_stmt(st, root) || elb_binds_stmts([st], root)) {
+      return LenLocal { ...l, path: LenPath { path: "", root: "" } };
+    }
+    l = LenLocal { ...l, clear: l.clear + 1 };
+  }
+  return l;
+}
+
+function elb_let_length(stmts: ast.Stmt[], q: i32): LenPath {
+  if (q >= 0) {
+    if let ast.StmtVar(v) = stmts[q] {
+      return elb_len_path(v.init);
+    }
+  }
+  return LenPath { path: "", root: "" };
 }
 
 function elb_starts_nonneg(stmts: ast.Stmt[], p: i32, idx: string): boolean {

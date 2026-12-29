@@ -4389,6 +4389,9 @@ function has_guarded_projection(f: Func): boolean {
 }
 
 function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+  if (!settled_viewless(ins) && held_above(f, ins, bi, g)) {
+    return true;
+  }
   if (guarded_by(f, ins, settled(f, ins.args[0], bi, g))) {
     return true;
   }
@@ -4397,6 +4400,35 @@ function guarded(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
   }
   let joined = joined_ways(f, ins.args[0], g, 3);
   return joined.len() > 0 && guarded_by(f, ins, joined[bi]);
+}
+
+// A block that dominates the block at `bi`, or that block, is entered only
+// when a test found the variant of `ins`. The search takes as many steps as
+// the value has tests, because the search that follows reads each test.
+function held_above(f: Func, ins: ssa.SInst, bi: i32, g: Guards): boolean {
+  if (g.tests.items.len() == 0) {
+    return false;
+  }
+  let twin = twin_of(g, ins.args[0]);
+  let at = bi;
+  for _ in g.tests.first[twin]..g.tests.first[twin + 1] {
+    let b = f.graph.blocks[at];
+    if (b.preds.len() == 1) {
+      let t = f.graph.blocks[g.at[b.preds[0]]].term;
+      if (t.kind_tag == ssa.TERM_BRIF && t.t == b.id && t.f != b.id && t.cond >= 0 && t.cond < g.defs.len()) {
+        let test = g.defs[t.cond];
+        if ((test.kind_tag == variant_is() || test.kind_tag == dyn_is()) && test.str == ins.str && twin_of(g, test.args[0]) == twin) {
+          return true;
+        }
+      }
+    }
+    let up = g.dom.idom[at];
+    if (up < 0 || up == at) {
+      return false;
+    }
+    at = up;
+  }
+  return false;
 }
 
 // A value read through a phi holds a variant when, on each edge into the
@@ -4559,8 +4591,16 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
   if (at < 0) {
     return false;
   }
+  let others = 0;
   for v in f.enums.list[at].variants {
-    if (semrecords.inhabited(v) && v.name != ins.str && !util.has_str(known.gone, v.name)) {
+    others += if (semrecords.inhabited(v) && v.name != ins.str) { 1 } else { 0 };
+  }
+  if (others > known.gone.len()) {
+    return false;
+  }
+  let gone = util.name_index(known.gone);
+  for v in f.enums.list[at].variants {
+    if (semrecords.inhabited(v) && v.name != ins.str && !gone.has(v.name)) {
       return false;
     }
   }

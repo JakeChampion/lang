@@ -132,8 +132,9 @@ function flow(c: Ctx): string {
 
 function with_successors(c: Ctx, own marks: boolean[], bi: i32): boolean[] {
   let t = c.f.blocks[bi].term;
+  let table = ssa.edge_table(t);
   for e in 0..ssa.edge_count(t) {
-    let to = block_at(c, ssa.distinct_successor(t, e));
+    let to = block_at(c, ssa.distinct_successor(t, table, e));
     if (to >= 0) {
       marks = marks.with(to, true);
     }
@@ -319,8 +320,9 @@ function unread_at_end(c: Ctx, st: i32[], bi: i32): i32 {
   if (bad >= 0) {
     return bad;
   }
+  let table = ssa.edge_table(blk.term);
   for e in 0..ssa.edge_count(blk.term) {
-    let to = block_at(c, ssa.distinct_successor(blk.term, e));
+    let to = block_at(c, ssa.distinct_successor(blk.term, table, e));
     if (to >= 0) {
       bad = unread_on_edge(c, st, bi, c.f.blocks[to]);
     }
@@ -409,8 +411,9 @@ function reaches(c: Ctx, from: i32, to: i32, avoid: i32): boolean {
 
 function with_targets(c: Ctx, own work: i32[], b: i32): i32[] {
   let t = c.f.blocks[b].term;
+  let table = ssa.edge_table(t);
   for e in 0..ssa.edge_count(t) {
-    let to = block_at(c, ssa.distinct_successor(t, e));
+    let to = block_at(c, ssa.distinct_successor(t, table, e));
     if (to >= 0) {
       work = work.append(to);
     }

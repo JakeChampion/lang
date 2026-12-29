@@ -569,7 +569,7 @@ function reuse(f: ssasem.Func, inferred: boolean, facts: ssadeps.Facts): Reused 
     return Reused { f: f, reread: 0, reads: Some(rd) };
   }
   let reads = counted_reads(g, f.values);
-  let slots = semcse.read_slots(reads);
+  let slots = semcse.read_slots(reads, semcse.identity(f.values.len()));
   let same = semcse.identity(f.values.len());
   let n = 0;
   for r in reads {
@@ -599,7 +599,7 @@ function counted_reads(g: ssa.SFunc, values: typeinfo.Type[]): ssa.SInst[] {
 }
 
 function earlier_read(rd: Reads, reads: ssa.SInst[], slots: semcse.Slots, r: ssa.SInst, bi: i32, same: i32[], values: typeinfo.Type[], inferred: boolean): i32 {
-  let i = slots.head[semcse.slot_hash(r) & slots.head.len() - 1];
+  let i = slots.first(r);
   while (i >= 0) {
     let u = reads[i];
     let ub = rd.at[u.result];

@@ -1391,7 +1391,6 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
     } else if (tag == t_br || tag == t_brif || tag == ir.K_BR_TABLE) {
       let depths = if (tag == ir.K_BR_TABLE) { ir.table_depths(op) } else { [op.i32_imm] };
       let targets: i32[] = [];
-      let seen: i32[] = [];
       let obid = cur_id;
       for depth in depths {
         let pos = sc_n - 1 - depth;
@@ -1399,8 +1398,10 @@ function lift_impl(kt: KindTable, name: string, nparams: i32, nslots: i32, ops: 
           ok = false;
         } else {
           targets = targets.append(sc_target[pos]);
-          if (!util.has_i32(seen, pos)) {
-            seen = seen.append(pos);
+          // The last edge to this place is from this block when an earlier
+          // target of the same jump reached it.
+          let last = sc_edge_last[pos];
+          if (last < 0 || edge_block[last] != obid) {
             edge_link = edge_link.append(sc_edge_last[pos]);
             sc_edge_last = sc_edge_last.with(pos, edge_link.len() - 1);
             edge_block = edge_block.append(obid);

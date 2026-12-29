@@ -250,40 +250,35 @@ function leave(s: State, count: i32, scope: checker.Scope): State {
 
 function merge_env(s: State, envs: i32[][], count: i32): State {
   let vals = prefix(envs[0], count);
-  for at in 0..count {
-    let first = envs[0][at];
-    for env in envs {
-      if (env[at] != first) {
-        let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[first]);
-        s = phi.s;
-        s = note_binding(s, s.names[at], phi.id);
-        vals = vals.with(at, phi.id);
-        break;
-      }
-    }
+  let at = next_split(envs, 0, count);
+  while (at < count) {
+    let phi = define(s, ssa.PHI, envs.map((e: i32[]): i32 => e[at]), 0, "", s.values[envs[0][at]]);
+    s = note_binding(phi.s, phi.s.names[at], phi.id);
+    vals = vals.with(at, phi.id);
+    at = next_split(envs, at + 1, count);
   }
   return State { ...s, vals: vals };
 }
 
-function same_envs(envs: i32[][]): boolean {
+// The first binding from `from` that has two values in `envs`, or `count`.
+function next_split(envs: i32[][], from: i32, count: i32): i32 {
+  let first = envs[0];
+  let at = count;
   for k in 1..envs.len() {
-    for at in 0..envs[0].len() {
-      if (envs[k][at] != envs[0][at]) {
-        return false;
-      }
+    let env = envs[k];
+    let i = from;
+    while (i < at && env[i] == first[i]) {
+      i += 1;
     }
+    at = i;
   }
-  return true;
+  return at;
 }
 
 // enter opens block `id` with the bindings that its edges bring. envs has the
 // bindings at the end of each block of preds.
 function enter(s: State, id: i32, preds: i32[], envs: i32[][]): State {
-  let opened = open(State { ...s, vals: envs[0] }, id, preds);
-  if (same_envs(envs)) {
-    return opened;
-  }
-  return merge_env(opened, envs, envs[0].len());
+  return merge_env(open(State { ...s, vals: envs[0] }, id, preds), envs, envs[0].len());
 }
 
 function generic_decl(fd: ast.FuncDecl): boolean {
@@ -2372,7 +2367,8 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if (!s.ok) {
     return v;
   }
-  let from = s.values[v.id];
+  let whole = v.id;
+  let from = s.values[whole];
   let flayout = union_layout(s, typeinfo.union_name(from));
   let rlayout = union_layout(s, typeinfo.union_name(s.result));
   if (!try_layout(s, from, flayout)) {
@@ -2386,7 +2382,7 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   if (fnames.len() == 1 && rnames.len() == 2 && fnames[0] == rnames[0]) {
     if let Some(only) = try_payloads(s, from, fnames[0], flayout) {
       if (only.types.len() == 1) {
-        return try_payload(s, v.id, fnames[0], only.types[0], flayout);
+        return try_payload(s, whole, fnames[0], only.types[0], flayout);
       }
     }
   }
@@ -2424,14 +2420,19 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
   let good = s.next_block;
   let leave = good + 1;
   s = State { ...s, next_block: leave + 1 };
-  let test = define(s, ssasem.variant_is(), [v.id], 0, fnames[0], typeinfo.t_bool());
+  let test = define(s, ssasem.variant_is(), [whole], 0, fnames[0], typeinfo.t_bool());
   s = terminate(test.s, ssa.t_brif(test.id, good, leave));
 
-  let entry = s;
+  let cleanup = armed_cleanup(s);
+  let names = s.names;
+  let by_name = s.by_name;
+  let vals = s.vals;
+  let scope = s.scope;
+  let replaying = s.replaying;
   let gone = open(s, leave, [pred]);
   let args: i32[] = [];
   if (gone_shape.types.len() == 1) {
-    let carried = try_payload(gone, v.id, fnames[1], gone_shape.types[0], flayout);
+    let carried = try_payload(gone, whole, fnames[1], gone_shape.types[0], flayout);
     if (convert == "dyn") {
       carried = widen(carried, out_shape.types[0]);
     }
@@ -2448,18 +2449,18 @@ function try_expr(u: ast.ExprUnary, s: State, expected: typeinfo.Type): Value {
     args = [carried.id];
   }
   // The conversion is part of the returned value, so it runs before the cleanup.
-  gone = stmts(armed_cleanup(s), State { ...gone, replaying: true });
+  gone = stmts(cleanup, State { ...gone, replaying: true });
   if (!gone.ok) {
     return Value { s: gone, id: 0 };
   }
-  let out = define(gone, if (rlayout == semrecords.MemberStructs) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], s.result);
+  let out = define(gone, if (rlayout == semrecords.MemberStructs) { ssasem.variant_up() } else { ssasem.variant_new() }, args, 0, rnames[1], gone.result);
   s = terminate(out.s, ssa.t_ret(out.id));
-  s = State { ...s, names: entry.names, by_name: entry.by_name, vals: entry.vals, scope: entry.scope, replaying: entry.replaying };
+  s = State { ...s, names: names, by_name: by_name, vals: vals, scope: scope, replaying: replaying };
 
   if (unit_good) {
     return define(open(s, good, [pred]), 1, [], 0, "", typeinfo.t_void());
   }
-  return try_payload(open(s, good, [pred]), v.id, fnames[0], good_shape.types[0], flayout);
+  return try_payload(open(s, good, [pred]), whole, fnames[0], good_shape.types[0], flayout);
 }
 
 // In a union layout the member box is the payload of its variant.
@@ -5717,7 +5718,7 @@ function with_loop_at(s: State, at: i32, l: Loop): State {
 
 // The bindings of a loop at its header. The phis of the header are, in order,
 // the bindings at the positions `at`.
-struct Header { at: i32[], vals: i32[] }
+struct Header { block: i32, at: i32[], vals: i32[] }
 
 // Each name that the statements of a loop can give a new value.
 function loop_writes(body: ast.Stmt[], own acc: string[]): string[] {
@@ -5776,15 +5777,11 @@ function kept_bindings(h: Header, env: i32[]): boolean {
   return true;
 }
 
-function complete_header(s: State, header: i32, h: Header, exits: Exit[]): State {
-  let i = 0;
-  while (i < s.blocks.len() && s.blocks[i].id != header) {
-    i += 1;
-  }
-  if (i == s.blocks.len()) {
+function complete_header(s: State, h: Header, exits: Exit[]): State {
+  if (h.block == s.blocks.len()) {
     return fail(s, "loop header is still open");
   }
-  let b = s.blocks[i];
+  let b = s.blocks[h.block];
   let preds = b.preds;
   let insts = b.insts;
   for e in exits {
@@ -5797,7 +5794,7 @@ function complete_header(s: State, header: i32, h: Header, exits: Exit[]): State
       insts = insts.with(k, ssa.SInst { ...phi, args: phi.args.append(e.env[h.at[k]]) });
     }
   }
-  return State { ...s, blocks: s.blocks.with(i, ssa.SBlock { ...b, preds: preds, insts: insts }) };
+  return State { ...s, blocks: s.blocks.with(h.block, ssa.SBlock { ...b, preds: preds, insts: insts }) };
 }
 
 function iterate(w: ast.StmtWhile, s: State): State {
@@ -5811,7 +5808,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   s = terminate(s, ssa.t_br(header));
   let at_header = written_at(s, count, loop_writes(w.body, astwalk.fold_expr_nodes(w.cond, [], write_of, astwalk.keep_names, astwalk.descend_all)));
   s = open_header(s, header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: w.label, header: header, next: header, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
   let c = cond(w.cond, s, body, exit_id);
   s = c.s;
@@ -5829,7 +5826,7 @@ function iterate(w: ast.StmtWhile, s: State): State {
   if (latch.live) {
     back = back.append(Exit { block: latch.end, env: latch.env });
   }
-  s = complete_header(s, header, h, back);
+  s = complete_header(s, h, back);
   let preds = c.no;
   let envs = c.no_envs;
   for e in l.breaks {
@@ -5898,7 +5895,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   s = terminate(s, ssa.t_br(header));
   let at_header = written_at(s, count, loop_writes(fo.body, ast.append_for_names([index_name()], fo)));
   s = open_header(s, header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
 
   let at = lookup(s, index_name());
@@ -5977,7 +5974,7 @@ function step_index(s: State, step_id: i32, header: i32, h: Header, continues: E
   s = replace(step.s, index_name(), step.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
   s = terminate(s, ssa.t_br(header));
-  return complete_header(s, header, h, [back]);
+  return complete_header(s, h, [back]);
 }
 
 function bind_position(s: State, b: ast.DestrBind, id: i32): State {
@@ -6171,8 +6168,9 @@ function reached(blocks: ssa.SBlock[], at: i32[]): boolean[] {
   let work: i32[] = [blocks[0].id];
   let head = 0;
   while (head < work.len()) {
+    let table = ssa.edge_table(blocks[at[work[head]]].term);
     for which in 0..ssa.edge_count(blocks[at[work[head]]].term) {
-      let next = ssa.distinct_successor(blocks[at[work[head]]].term, which);
+      let next = ssa.distinct_successor(blocks[at[work[head]]].term, table, which);
       if (next < 0) {
         continue;
       }
@@ -7321,7 +7319,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let count = s.names.len();
   let at_header = written_at(s, count, [lent_index_name(), lent_array_name()]);
   s = open_header(terminate(s, ssa.t_br(header)), header, pred, at_header);
-  let h = Header { at: at_header, vals: s.vals };
+  let h = Header { block: s.blocks.len(), at: at_header, vals: s.vals };
   let at = lookup(s, lent_index_name());
   let n = define(s, ssasem.length(), [v.id], 0, "", typeinfo.t_i32());
   let test = define_binary(n.s, [at, n.id], 0, ast.LtOp, typeinfo.t_bool());
@@ -7340,7 +7338,7 @@ function rebuilt_array(v: Value, from: typeinfo.Type, to: typeinfo.Type, expecte
   let step = define_binary(one.s, [at, one.id], 0, ast.AddOp, typeinfo.t_i32());
   s = replace(replace(step.s, lent_index_name(), step.id), lent_array_name(), grown.id);
   let back = Exit { block: s.cur.id, env: prefix(s.vals, count) };
-  s = complete_header(terminate(s, ssa.t_br(header)), header, h, [back]);
+  s = complete_header(terminate(s, ssa.t_br(header)), h, [back]);
   s = merge_env(open(s, exit_id, [cond_end]), [held], count);
   return Value { s: leave(s, before, scope), id: lookup(s, lent_array_name()) };
 }

@@ -9782,21 +9782,34 @@ function quiet_step(s: ssaunits.Step): boolean {
   return s.supplies.len() == 0 && s.drops.len() == 0 && s.hand_roots.len() == 0 && s.hand_fields.len() == 0;
 }
 
-// Whether the plan does nothing in the block `id` and on the edge into it
-// from `pred`, so that a jump past the block keeps every count. The table
-// takes each edge out of the block, with its steps.
-function quiet_block(p: ssaunits.Plan, carry: ssaunits.Carry, pred: i32, id: i32): boolean {
+// Marks each block with one edge into it where the plan has a step that the
+// table cannot skip, in the block or on that edge. The table takes each edge
+// out of the block, with its steps.
+function loud_blocks(f: ssasem.Func, p: ssaunits.Plan, at: i32[]): boolean[] {
+  let loud = __alloc_bool(at.len());
   for s in p.steps {
-    let inside = s.block == id && s.point != ssaunits.edge_point();
-    if ((inside || s.block == pred && s.target == id) && !quiet_step(s)) {
-      return false;
+    if (quiet_step(s)) {
+      continue;
+    }
+    if (s.point != ssaunits.edge_point()) {
+      loud = loud.with(s.block, true);
+    }
+    if (s.target >= 0 && s.target < at.len() && at[s.target] >= 0) {
+      let preds = f.graph.blocks[at[s.target]].preds;
+      if (preds.len() == 1 && preds[0] == s.block) {
+        loud = loud.with(s.target, true);
+      }
     }
   }
+  return loud;
+}
+
+function quiet_edge(carry: ssaunits.Carry, pred: i32, id: i32): boolean {
   return ssaunits.carry_exits(carry, pred, id).len() == 0 && ssaunits.carry_nulls(carry, pred, id).len() == 0 && ssaunits.carry_held_edge(carry, pred, id) < 0;
 }
 
 // The chain from the head `b`, or a chain with no entries.
-function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
+function chain_from(f: ssasem.Func, loud: boolean[], carry: ssaunits.Carry, at: i32[], b: ssa.SBlock, structs: irtables.StructTab): Chain {
   let none = Chain { head: b.id, box: -1, immediate: false, shapes: [], first: -1, from: [], to: [], after: [] };
   let test = block_test(b);
   if (test.box < 0) {
@@ -9814,7 +9827,7 @@ function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at:
   while (true) {
     let next = f.graph.blocks[at[cur.term.f]];
     let t = block_test(next);
-    if (t.box != test.box || next.insts.len() != 1 || next.preds.len() != 1 || !quiet_block(p, carry, cur.id, next.id)) {
+    if (t.box != test.box || next.insts.len() != 1 || next.preds.len() != 1 || loud[next.id] || !quiet_edge(carry, cur.id, next.id)) {
       break;
     }
     froms = froms.append(next.id);
@@ -9852,8 +9865,9 @@ function chain_from(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at:
   if (!immediate) {
     c = Chain { ...c, shapes: keys };
   }
+  let entries = util.name_index(tested);
   for key in keys {
-    let k = util.index_of_str(tested, key);
+    let k = entries.find(key);
     let from = if (k >= 0) { froms[k] } else { cur.id };
     let to = if (k >= 0) { tos[k] } else { cur.term.f };
     c = Chain { ...c, from: c.from.append(from), to: c.to.append(to) };
@@ -9868,12 +9882,13 @@ function chains_of(f: ssasem.Func, p: ssaunits.Plan, carry: ssaunits.Carry, at: 
   if (suspends) {
     return out;
   }
+  let loud = loud_blocks(f, p, at);
   for bi in order {
     let b = f.graph.blocks[bi];
     if (out.skip[b.id]) {
       continue;
     }
-    let c = chain_from(f, p, carry, at, b, structs);
+    let c = chain_from(f, loud, carry, at, b, structs);
     if (c.box < 0) {
       continue;
     }
@@ -9891,14 +9906,18 @@ function chain_table(own e: Emit, f: ssasem.Func, p: ssaunits.Plan, position: i3
   let froms: i32[] = [];
   let tos: i32[] = [];
   let stub: i32[] = [];
+  // The last stub of each block, and the stub before each stub of its block.
+  let last = util.minus_ones(e.chains.of.len());
+  let before: i32[] = [];
   for k in 0..c.from.len() {
-    let at = froms.len();
-    for s in 0..froms.len() {
-      if (at == froms.len() && froms[s] == c.from[k] && tos[s] == c.to[k]) {
-        at = s;
-      }
+    let at = last[c.from[k]];
+    while (at >= 0 && tos[at] != c.to[k]) {
+      at = before[at];
     }
-    if (at == froms.len()) {
+    if (at < 0) {
+      at = froms.len();
+      before = before.append(last[c.from[k]]);
+      last = last.with(c.from[k], at);
       froms = froms.append(c.from[k]);
       tos = tos.append(c.to[k]);
     }

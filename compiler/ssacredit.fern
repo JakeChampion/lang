@@ -229,8 +229,9 @@ function structure(f: ssa.SFunc, positions: BlockPositions): Verdict {
       }
       pi += 1;
     }
+    let table = ssa.edge_table(b.term);
     for which in 0..ssa.edge_count(b.term) {
-      let id = ssa.distinct_successor(b.term, which);
+      let id = ssa.distinct_successor(b.term, table, which);
       if (id < 0) {
         continue;
       }
@@ -322,8 +323,9 @@ function loop_members(f: ssa.SFunc, dom: ssadeps.Dom): i32[] {
   let members = filled(f.blocks.len(), 0);
   let from = 0;
   for b in f.blocks {
+    let table = ssa.edge_table(b.term);
     for which in 0..ssa.edge_count(b.term) {
-      let header = ssa.distinct_successor(b.term, which);
+      let header = ssa.distinct_successor(b.term, table, which);
       if (header < 0) {
         continue;
       }
@@ -446,8 +448,9 @@ pub function check(f: ssa.SFunc, boundary: Boundary): Verdict {
           return verdict(f, 3, b.id, "condition lacks available scalar provenance");
         }
       }
+      let table = ssa.edge_table(cfg.blocks[bi].term);
       for which in 0..ssa.edge_count(b.term) {
-        let pos = ssa.distinct_successor(cfg.blocks[bi].term, which);
+        let pos = ssa.distinct_successor(cfg.blocks[bi].term, table, which);
         if (pos < 0) {
           continue;
         }

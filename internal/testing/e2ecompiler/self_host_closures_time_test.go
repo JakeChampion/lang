@@ -192,7 +192,7 @@ func TestSelfHostConstantArmsAndDefersCompileInLinearTime(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			short, long := compileGrowth(t, c.program, items)
 			// A square law gives 16. The live rows keep a small square part.
-			if long > 10*short {
+			if long > 7*short {
 				t.Errorf("%d items take %v and %d items take %v: the time grows faster than the count", items, short, 4*items, long)
 			}
 		})
@@ -354,9 +354,9 @@ func TestSelfHostErrorReturnsCompileInSquareTime(t *testing.T) {
 	}
 }
 
-// The time to compile an enum of N variants and a match of N arms must not
-// grow faster than the square of N.
-func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
+// The time to compile an enum of N variants and a match of N arms must grow
+// with N, not with the square of N.
+func TestSelfHostEnumVariantsCompileInLinearTime(t *testing.T) {
 	program := func(variants int) string {
 		var names, arms strings.Builder
 		for i := range variants {
@@ -367,10 +367,10 @@ func TestSelfHostEnumVariantsCompileInSquareTime(t *testing.T) {
 			"@noinline\nfunction pick(e: E): i32 {\n  return match (e) {\n" + arms.String() + "    E.Last(x) => x,\n  };\n}\n" +
 			"function main(): i32 {\n  return pick(E.Last(args().len())) % 7;\n}\n"
 	}
-	const variants = 250
+	const variants = 1000
 	short, long := compileGrowth(t, program, variants)
-	if long > 16*short {
-		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the square of the count", variants, short, 4*variants, long)
+	if long > 7*short {
+		t.Errorf("%d variants take %v and %d variants take %v: the time grows faster than the count", variants, short, 4*variants, long)
 	}
 }
 
@@ -554,21 +554,29 @@ func TestSelfHostVariantTestsCompileInLinearTime(t *testing.T) {
 // square of N. A loop can change only the locals that it writes, so its header
 // has no phi for the other locals of the function.
 func TestSelfHostLoopsOfOneFunctionCompileInLinearTime(t *testing.T) {
-	program := func(loops int) string {
-		var b strings.Builder
-		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
-		for i := range loops {
-			fmt.Fprintf(&b, "  let w%d = 0;\n  while (w%d < k) { t = t ^ w%d; w%d = w%d + 1; }\n", i, i, i, i, i)
-		}
-		b.WriteString("  return t % 7;\n}\n")
-		return b.String()
-	}
-	const loops = 1000
-	short, long := compileGrowth(t, program, loops)
-	// The bit sets of the liveness passes still have one bit for each block and
-	// value. A phi for each local at each loop gives 13.
-	if long > 10*short {
-		t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+	for _, c := range []struct{ name, loop string }{
+		{"while", "  let w%[1]d = 0;\n  while (w%[1]d < k) { t = t ^ w%[1]d; w%[1]d = w%[1]d + 1; }\n"},
+		{"for", "  for w%[1]d in 0..k { t = t ^ w%[1]d; }\n"},
+		{"one array and its length", "  let w%[1]d = 0;\n  while (w%[1]d < k) { t = t ^ xs[w%[1]d].len(); w%[1]d = w%[1]d + 1; }\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			program := func(loops int) string {
+				var b strings.Builder
+				b.WriteString("function main(): i32 {\n  let xs = args();\n  let k = xs.len();\n  let t = 0;\n")
+				for i := range loops {
+					fmt.Fprintf(&b, c.loop, i)
+				}
+				b.WriteString("  return t % 7;\n}\n")
+				return b.String()
+			}
+			const loops = 1000
+			short, long := compileGrowth(t, program, loops)
+			// The bit sets of the liveness passes still have one bit for each block
+			// and value. A phi for each local at each loop gives 13.
+			if long > 7*short {
+				t.Errorf("%d loops take %v and %d loops take %v: the time grows faster than the count", loops, short, 4*loops, long)
+			}
+		})
 	}
 }
 
