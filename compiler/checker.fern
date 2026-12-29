@@ -2448,10 +2448,16 @@ struct Queries {
   memo: Cell[Option[QueryMemo]],
   // The answers in the memo.
   size: Cell[i32],
+  // The last number that keyed_id gave.
+  keyed: Cell[KeyedScope],
 }
 
+// The scope `made` is the scope `from` with the binding sites `keys`, each by
+// its number.
+struct KeyedScope { from: i32, keys: i32, made: i32 }
+
 function new_queries(): Queries {
-  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0) };
+  return Queries { ids: cell_new(0), memo: cell_new(None), size: cell_new(0), keyed: cell_new(KeyedScope { from: 0, keys: 0, made: 0 }) };
 }
 
 function next_scope_id(q: Queries): i32 {
@@ -2520,8 +2526,18 @@ function empty_query_memo(): QueryMemo {
   return QueryMemo { head: [], next: [], hashes: [], queries: [], scopes: [], calls: [], dests: [], types: [], found: [], held: [] };
 }
 
+// The position that the memo keeps for c. A call that the parser makes, such
+// as an entry of a map literal, has no position, so its first argument gives it.
+function memo_place(c: ast.ExprCall): (i32, i32) {
+  if (c.line == 0 && c.args.len() > 0) {
+    return (ast.expr_line(c.args[0]), ast.expr_col(c.args[0]));
+  }
+  return (c.line, c.col);
+}
+
 function memo_hash(q: MemoQuery, c: ast.ExprCall, scope: i32): i32 {
-  return (c.line & 65535) * 31 + (c.col & 4095) * 7 + (scope & 65535) * 131 + memo_query_hash(q);
+  let (line, col) = memo_place(c);
+  return (line & 65535) * 31 + (col & 4095) * 7 + (scope & 65535) * 131 + memo_query_hash(q);
 }
 
 // memo_holds_position is true when m has an entry of the query q in the
@@ -2531,10 +2547,11 @@ function memo_holds_position(m: QueryMemo, q: MemoQuery, scope: i32, c: ast.Expr
     return false;
   }
   let h = memo_hash(q, c, scope);
+  let place = memo_place(c);
   let mask = m.head.len() - 1;
   let i = m.head[h & mask] - 1;
   while (i >= 0) {
-    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == scope && m.calls[i].line == c.line && m.calls[i].col == c.col) {
+    if (m.hashes[i] == h && m.queries[i] == q && m.scopes[i] == scope && memo_place(m.calls[i]) == place) {
       return true;
     }
     i = m.next[i];
@@ -4036,6 +4053,53 @@ function mlit_is_desugared(e: ast.Expr): boolean {
 
 function literal_insert(c: ast.ExprCall): boolean {
   return c.line == 0 && c.col == 0 && mlit_is_desugared(ast.ExprCall(c));
+}
+
+// at_first_entry is what read gives for the call of the first entry of the map
+// literal whose last entry is e. It is None when e is that call, or when e is
+// not a map literal.
+function at_first_entry[T](e: ast.Expr, read: (ast.Expr) => T): Option[T] {
+  let ast.ExprCall(c) = e else {
+    return None;
+  };
+  if (c.line != 0 || c.col != 0) {
+    return None;
+  }
+  let ast.ExprFieldAccess(fa) = c.callee else {
+    return None;
+  };
+  if (fa.field != "insert") {
+    return None;
+  }
+  if (first_entry(fa.obj)) {
+    return Some(read(fa.obj));
+  }
+  return at_first_entry(fa.obj, read);
+}
+
+// first_entry is true when e is the call of the first entry of a map literal.
+function first_entry(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprFieldAccess(fa) = c.callee {
+      return c.line == 0 && c.col == 0 && fa.field == "insert" && mlit_is_base(fa.obj);
+    }
+  }
+  return false;
+}
+
+// literal_type is the type of the map literal whose last entry is c, when the
+// first entry gives a type with no open part. Each later entry keeps it.
+function literal_type(c: ast.ExprCall, s: Scope): Option[typeinfo.Type] {
+  if (c.line != 0) {
+    return None;
+  }
+  let t = at_first_entry(ast.ExprCall(c), (first: ast.Expr): typeinfo.Type => check_expr(first, s))?;
+  if let typeinfo.TypeMap(_) = t {
+    if (!type_contains_unknown(t) && !open_call(t) && !open_value(t) && !mentions_foreign_type_variable(t, s)) {
+      return Some(t);
+    }
+  }
+  return None;
 }
 
 function e045_map_key_msgs(t: typeinfo.Type, s: Scope): string[] {
@@ -7195,6 +7259,9 @@ function callee_too_large(c: ast.ExprCall, s: Scope): boolean {
 }
 
 function call_result_type(c: ast.ExprCall, dest: typeinfo.Type, s: Scope): typeinfo.Type {
+  if let Some(literal) = literal_type(c, s) {
+    return literal;
+  }
   let (known, kept, _, _) = memo_read(s, AskResult, c, dest);
   if (known) {
     return kept;
@@ -24636,6 +24703,12 @@ function receiver_dest(c: ast.ExprCall, mfa: ast.ExprFieldAccess, receiver: type
   let ast.ExprCall(_) = mfa.obj else {
     return none;
   };
+  if let typeinfo.TypeMap(_) = receiver {
+    return none;
+  }
+  if (typeinfo.is_array(receiver)) {
+    return none;
+  }
   let owner = "";
   if let typeinfo.TypeStruct(found) = member_type(receiver) {
     owner = found.name;
@@ -53170,7 +53243,9 @@ function (ix: LitExprIndex) find_from(wanted: LitExprSite, start: i32): i32 {
 // destination of the generic call gave it.
 struct LitDemanded { call: ast.ExprCall, want: typeinfo.Type }
 
-struct LitInfer { parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
+// keys_id is the number of the list keys. A list with one more site has a new
+// number.
+struct LitInfer { queries: Queries, parent: i32[], width: i32[], width_types: typeinfo.Type[], keys: LitBindingSite[], keys_id: i32, cargs: LitExprSite[], ctags: string[], fkeys: LitExprSite[], fwants: typeinfo.Type[], pend: ast.Expr[], pend_id: i32[], pend_scope: Scope[], skeys: LitBindingSite[], snames: string[], sfirst: i32[], sargs: string[], sids: i32[], wkeys: LitBindingSite[], wtags: string[], eargs: LitExprSite[], eids: i32[], tkeys: LitBindingSite[], ttypes: typeinfo.Type[], pargs: LitExprSite[], ptypes: typeinfo.Type[], okeys: LitBindingSite[], otypes: typeinfo.Type[], ofills: typeinfo.Type[], oparts: typeinfo.Type[], omarks: typeinfo.Type[], oinits: ast.Expr[], oscopes: Scope[], ostores: ast.Expr[], ostore_of: i32[], ostore_scopes: Scope[], ospent: i32[], otyped: i32[], xkeys: LitExprSite[], xexprs: ast.Expr[], rkeys: LitExprSite[], rexprs: ast.Expr[], rhaves: typeinfo.Type[], rwants: typeinfo.Type[], rscopes: Scope[], lambdas: i64[], open_wide: boolean, wide_seen: boolean, wides: i32[], walks: i64[], walk_first: i32[], tails: i64[], tail_scopes: Scope[], sib_open: boolean, sib_tails: ast.Expr[], sib_scopes: Scope[], leads: i64[], lead_names: string[], now: i64, fixed_at: i64[], ofilled_at: i64[], demanded: LitDemanded[] }
 
 struct LitRewrite { has_exprs: boolean, keys: LitBindingIndex, tags: string[], untils: i64[][], cargs: LitExprIndex, ctags: string[], fkeys: LitExprIndex, ftags: string[], pargs: LitExprIndex, ptypes: typeinfo.Type[], xkeys: LitExprIndex, xexprs: ast.Expr[], leads: i64[], lead_names: string[] }
 
@@ -53361,6 +53436,10 @@ function open_call_type_with(e: ast.Expr, s: Scope, open_args_bind: boolean): (t
   let ast.ExprCall(c) = e else {
     return (none, false);
   };
+  // An entry on a receiver that is not open is not open.
+  if (!at_first_entry(e, (first: ast.Expr): boolean => open_call_type_with(first, s, open_args_bind).1).unwrap_or(true)) {
+    return (none, false);
+  }
   let q = if (open_args_bind) { AskOpenCall } else { AskHeldOpenCall };
   let (known, kept, kept_found, _) = memo_read(s, q, c, none);
   if (known) {
@@ -55195,7 +55274,21 @@ function lit_func_group(e: ast.Expr, s: Scope): i32 {
 // lit_keyed is s with the binding sites of st, so that a reader of a lambda
 // argument finds the literal groups of the locals of its body.
 function lit_keyed(s: Scope, st: LitInfer): Scope {
-  return Scope { ...s, lit_keys: st.keys, id: s.next_id() };
+  let id = keyed_id(s, st);
+  return Scope { ...s, lit_keys: st.keys, id: id };
+}
+
+// keyed_id is the number of the scope s with the binding sites of st. The last
+// pair of a scope and a list of sites keeps its number, so the memo has the
+// answers of one call of a chain for the next call.
+function keyed_id(s: Scope, st: LitInfer): i32 {
+  let last = st.queries.keyed.get();
+  if (last.from == s.id && last.keys == st.keys_id) {
+    return last.made;
+  }
+  let id = s.next_id();
+  st.queries.keyed.set(KeyedScope { from: s.id, keys: st.keys_id, made: id });
+  return id;
 }
 
 function lit_call_result_site(e: ast.Expr): LitBindingSite {
@@ -56348,7 +56441,7 @@ function lit_find(st: LitInfer, k: i32): i32 {
 }
 
 function lit_new(st: LitInfer, key: LitBindingSite): LitInfer {
-  return LitInfer { ...st, parent: st.parent.append(st.parent.len()), width: st.width.append(LIT_OPEN_WIDTH), keys: st.keys.append(key), fixed_at: st.fixed_at.append(-1i64) };
+  return LitInfer { ...st, parent: st.parent.append(st.parent.len()), width: st.width.append(LIT_OPEN_WIDTH), keys: st.keys.append(key), keys_id: next_scope_id(st.queries), fixed_at: st.fixed_at.append(-1i64) };
 }
 
 // A width or a fill that the walk gives after the body is a default. No use
@@ -58261,6 +58354,13 @@ function gcall_method(fa: ast.ExprFieldAccess, s: Scope): Option[MethodSig] {
   }
   if let typeinfo.TypeArray(a) = t {
     return array_method_sig(s, fa.field, a.view);
+  }
+  if let typeinfo.TypeMap(_) = t {
+    // The receiver of an entry of a map literal is the chain of the entries
+    // before it, so a method that no Map has does not read that chain.
+    if (s.lookup_method(fa.field, "Map").is_none()) {
+      return None;
+    }
   }
   let (name, _) = lit_struct_of(t);
   if (name.len() == 0) {
@@ -65202,7 +65302,7 @@ function lit_resolve_pending(st: LitInfer): LitInfer {
 }
 
 function settle_lit_body(stmts: ast.Stmt[], s: Scope, types: typeinfo.Type[]): (ast.Stmt[], typeinfo.Type[]) {
-  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
+  let st = lit_open_defaults(lit_resolve_pending(lit_wide_parts(lit_walk_done(lit_stmts(stmts, s, LitInfer { queries: s.unions.queries, parent: [LIT_WIDE], width: [LIT_I64_WIDTH], width_types: types, keys: [lit_no_binding()], keys_id: s.next_id(), cargs: [], ctags: [], fkeys: [], fwants: [], pend: [], pend_id: [], pend_scope: [], skeys: [], snames: [], sfirst: [], sargs: [], sids: [], wkeys: [], wtags: [], eargs: [], eids: [], tkeys: [], ttypes: [], pargs: [], ptypes: [], okeys: [], otypes: [], ofills: [], oparts: [], omarks: [], oinits: [], oscopes: [], ostores: [], ostore_of: [], ostore_scopes: [], ospent: [], otyped: [], xkeys: [], xexprs: [], rkeys: [], rexprs: [], rhaves: [], rwants: [], rscopes: [], lambdas: [], open_wide: false, wide_seen: false, wides: [], walks: [], walk_first: [], tails: [], tail_scopes: [], sib_open: false, sib_tails: [], sib_scopes: [], leads: [], lead_names: [], now: 0, fixed_at: [-1i64], ofilled_at: [], demanded: [] })))));
   let rw = lit_rewrites(st);
   if (rw.keys.sites.len() == 0 && !rw.has_exprs) {
     return (stmts, st.width_types);
