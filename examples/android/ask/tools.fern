@@ -349,21 +349,26 @@ pub function context_now(who: Person): string {
   return context(today(), place(), who);
 }
 
-pub const WHEN_TO_REMEMBER: string = " When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
+pub const WHEN_TO_REMEMBER: string = "When the person tells you something about themselves, such as their name, home, family, work, food or likes, or asks you to remember something, always call " + REMEMBER + " first with that fact.";
 
 // The model reads this in place of WHEN_TO_REMEMBER when it knows facts.
-pub const WHEN_TO_CORRECT: string = " When the person tells you something about themselves, compare it with the facts that you know. If it changes one of them, such as a new home, a new job or a different diet, call " + CORRECT + " with the old fact and the new fact. If it is about something else, or the person asks you to remember something, call " + REMEMBER + ". When the person asks you to forget something, call " + FORGET + " with that fact.";
+pub const WHEN_TO_CORRECT: string = "When the person tells you something about themselves, compare it with the facts that you know. If it changes one of them, such as a new home, a new job or a different diet, call " + CORRECT + " with the old fact and the new fact. If it is about something else, or the person asks you to remember something, call " + REMEMBER + ". When the person asks you to forget something, call " + FORGET + " with that fact.";
 
-// The system message that tells the model the context `context` and when
-// to call each function. docs/AI-RUNTIME.md has the measurement of this
-// text.
-pub function system(context: string, memory: Memory): string {
-  let facts = match (memory) {
+// The system message that tells the model when to call each function.
+// docs/AI-RUNTIME.md has the measurement of this text. It has nothing
+// about the day or the person, so the model reads it one time.
+pub function system(): string {
+  return "You are a helpful assistant. You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN;
+}
+
+// When to call the functions of the memory `memory`. The model calls them
+// more frequently when this text is near the question.
+pub function when_to_remember(memory: Memory): string {
+  return match (memory) {
     Off => "",
     Empty => WHEN_TO_REMEMBER,
     Known => WHEN_TO_CORRECT,
   };
-  return "You are a helpful assistant. " + context + "You do not know anything after 2024. For news, sports results, prices, or any recent or current fact, call the " + SEARCH + " function first. For the weather, call " + WEATHER + ". For any arithmetic or percentage, always call " + CALCULATE + ": do not calculate it yourself. To convert units, always call " + CONVERT + ". For the time, call " + TIME + ". Answer other simple questions directly." + actions.WHEN + facts;
 }
 
 // A page that an answer comes from: its title, and its address.

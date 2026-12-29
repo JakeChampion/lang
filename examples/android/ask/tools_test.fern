@@ -92,10 +92,31 @@ function test_the_prompt(): test.TestOutcome {
   let none: chat.Message[] = [];
   let prompt = talk.prompt(talk.form(true, tools.context("Saturday, 5 December 2026", "The time zone is GMT (UTC+00:00). ", tools.Person { ...tools.nobody(), name: " Ada ", notes: "Answer in short sentences." }), 0i64), [], "Q?", none);
   let got: string[] = [];
-  for part in ["You are a helpful assistant. Today is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.\nYou do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
+  for part in ["</tools>", "<|im_end|>\n<|im_start|>system\nToday is Saturday, 5 December 2026. The time zone is GMT (UTC+00:00). The name of the person is Ada. The person gave these instructions: Answer in short sentences.<|im_end|>\n<|im_start|>user\nQ?", "You are a helpful assistant. You do not know anything after 2024.", "\"name\": \"web_search\"", "\"name\": \"get_weather\"", "\"name\": \"calculate\"", "\"name\": \"convert_units\"", "\"name\": \"get_time\"", "call the web_search function first", "For the weather, call get_weather."] {
     got = got.append(prompt.contains(part).to_string());
   }
-  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off).len().to_string(), "true true true true true true true true 10");
+  return test.assert_eq(got.join(" ") + " " + tools.list(tools.Off).len().to_string(), "true true true true true true true true true true 10");
+}
+
+// The start that each prompt has: a new day, a name, a fact more and a
+// summary do not change it, so the model reads it one time.
+function test_the_fixed_start(): test.TestOutcome {
+  let none: chat.Message[] = [];
+  let who = tools.learned(tools.nobody(), "Has a dog");
+  let more = tools.learned(tools.Person { ...who, name: "Ada", notes: "Be brief." }, "Lives in Leeds");
+  let one = talk.form(true, tools.context("Monday", "", who), 0i64).remembering(tools.memory_of(who));
+  let two = talk.form(true, tools.context("Tuesday", "", more), 1i64).remembering(tools.memory_of(more)).with_summary("S");
+  let start = talk.fixed(one);
+  let got = [(start == talk.fixed(two)).to_string(), start.contains("</tools>").to_string()];
+  for f in [one, one.thinking(false), two] {
+    got = got.append(talk.prompt(f, [talk.turn("A?", "B.")], "Q?", none).starts_with(start).to_string());
+    got = got.append(talk.before(f, []).starts_with(start).to_string());
+  }
+  for part in ["Monday", "Has a dog"] {
+    got = got.append(start.contains(part).to_string());
+  }
+  got = got.append(talk.fixed(talk.form(false, "", 0i64)).len().to_string());
+  return test.assert_eq(got.join(" "), "true true true true true true true true false false 0");
 }
 
 // The memory: a fact goes in one time, the oldest fact goes when there
@@ -117,7 +138,7 @@ function test_memory(): test.TestOutcome {
   let got = [
     who.facts.len().to_string(), who.facts[0], who.facts[tools.MOST_FACTS - 1], long.len().to_string(),
     tools.unlearned(two, 0).facts.join(";"), tools.unlearned(two, 5).facts.len().to_string(),
-    on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\nYou do not know").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_CORRECT).to_string(),
+    on.contains("earlier conversations:\n- Is vegetarian\n- Lives in Leeds\n" + tools.WHEN_TO_CORRECT + "<|im_end|>").to_string(), on.contains("\"name\": \"save_fact\"").to_string(), on.contains(tools.WHEN_TO_CORRECT).to_string(),
     off.contains("Is vegetarian").to_string(), off.contains("save_fact").to_string(),
     tools.label(u), (tools.run(u).text == tools.REMEMBERED).to_string(), tools.list(tools.Empty).len().to_string(),
   ];
@@ -235,7 +256,7 @@ function test_summary(): test.TestOutcome {
     ask.contains("\nEarlier: The person likes plants.\n\nPerson: What is a fern?\nAssistant: A plant.\n<|im_end|>").to_string(),
     ask.contains("Where?").to_string(),
     ask.ends_with("<|im_start|>assistant\n<think>\n\n</think>\n\n").to_string(),
-    with.contains("Answer other simple questions directly." + actions.WHEN + "\n\n" + talk.SUMMARY_HEAD + "The person asked about ferns.").to_string(),
+    with.contains("Today is 5 December 2026.\n\n" + talk.SUMMARY_HEAD + "The person asked about ferns.").to_string(),
     with.contains("What is a fern?").to_string(),
     without.contains(talk.SUMMARY_HEAD).to_string(),
     talk.estimate(turns, "123456").to_string(),
@@ -279,6 +300,7 @@ function main(): i32 {
   r = r.it("the memory of facts about the person", test_memory);
   r = r.it("a fact that the model changes or deletes", test_corrections);
   r = r.it("what follows a text of the model", test_answer);
+  r = r.it("the start that each prompt has", test_the_fixed_start);
   r = r.it("the summary of the older turns", test_summary);
   r = r.it("the next questions in a text of the model", test_nexts);
   r = r.it("the words of a conversation by voice", test_voice_words);
