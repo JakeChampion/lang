@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Measure the time that std/pdf/render gives to a hostile page.
 
-Usage: scripts/bench-pdf-budget
+Usage: scripts/bench-pdf-budget [PAGE...]
 
 The budget of a page is a limit on its work, and thus on its time. The
 script makes pages that cost much time for few bytes, one page for each
 kind of work. Each page repeats one operation more times than the
 default budget permits, so its time is the time of the full budget.
 
-bench/pdf/render.fern paints each page one time. A picture has 2 pixels
+bench/pdf/render.fern paints each page one time, or only each PAGE that
+the command names. A picture has 2 pixels
 for each unit of a US Letter page: 1224 by 1584 pixels. The report has
 the bytes of each file and the time of its run. One run is the open of
 the file and the paint of the page. A page that takes more than 120
@@ -27,6 +28,11 @@ have a turn, and those of `smooth` have a scale of 0.37. `axial` and
 has a `BBox`, and `pattern` is a fill with a shading. `program` has a
 function of 60000 operators.
 
+`lattice` is a mesh of 262088 triangles across the page. `specks` has
+262144 triangles of 2 pixels each, and `slivers` has triangles that are
+1 pixel wide and as high as the page. `folds` has patches with points
+at three corners of the page in turn.
+
 `image` paints 16 samples over the page, and `tilted` turns them.
 `inline` has its 4 samples in the content, and `stencil` is a mask of
 64 samples. `states` and `matrices` are operators that paint nothing.
@@ -39,7 +45,9 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import time
 import zlib
@@ -74,6 +82,21 @@ def shading(keys, content=b'/S sh ' * 20000, extra=()):
     return pdf(content, '/Shading << /S << /ColorSpace /DeviceRGB /Extend [true true] %s >> >>' % keys, extra)
 
 
+def mesh(kind, keys, data):
+    """A page that paints a gray mesh of the type `kind` 2000 times. A
+    coordinate has 16 bits, and 65535 is the width or the height of the
+    page."""
+    bits = '/ColorSpace /DeviceGray /BitsPerCoordinate 16 /BitsPerComponent 8 /Decode [0 612 0 792 0 1]'
+    keys = '/ShadingType %d %s %s' % (kind, bits, keys)
+    return pdf(b'/S sh ' * 2000, '/Shading << /S 5 0 R >>', [stream(keys, data)])
+
+
+def corners(points):
+    """The data of the triangles with the corners `points`, three for
+    each triangle."""
+    return b''.join(struct.pack('>BHHB', 0, x, y, (x + y) & 255) for x, y in points)
+
+
 def tiled(matrix, steps='/BBox [0 0 10 10] /XStep 10 /YStep 10'):
     """A page that fills with a pattern of tiles with the matrix `matrix`."""
     tile = stream('/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 %s /Matrix [%s] /Resources << >>' % (steps, matrix),
@@ -94,6 +117,12 @@ def pages():
                     b'/F Do ' * 50) for k in range(14)]
     forms.append(stream('/Type /XObject /Subtype /Form /BBox [0 0 612 792]', PAGE + b'f'))
     program = stream('/FunctionType 4 /Domain [0 1] /Range [0 1 0 1 0 1]', b'{ ' + b'dup mul sqrt ' * 20000 + b' dup dup }')
+    lattice = b''.join(struct.pack('>HHB', 65535 * i // 362, 65535 * j // 362, (i + j) & 255)
+                       for j in range(363) for i in range(363))
+    specks = [point for j in range(512) for i in range(512)
+              for point in ((128 * i, 128 * j), (128 * i + 107, 128 * j), (128 * i, 128 * j + 83))]
+    slivers = [point for i in range(262144) for point in ((i % 65000, 0), (i % 65000 + 54, 0), (i % 65000, 65535))]
+    fold = struct.pack('>B24H4B', 0, *([0, 0, 65535, 65535, 65535, 0] * 4), 0, 85, 255, 170)
     whole = b'q 612 0 0 792 0 0 cm /I Do Q '
     return {
         'fills': pdf(b'/G gs ' + (PAGE + b'f ') * 300000, '/ExtGState << /G << /ca 0.5 >> >>'),
@@ -115,6 +144,10 @@ def pages():
         'pattern': pdf(b'/Pattern cs /P scn ' + (PAGE + b'f ') * 30000,
                        '/Pattern << /P << /PatternType 2 /Shading << /ColorSpace /DeviceRGB /Extend [true true] %s >> >> >>' % along),
         'program': shading('/ShadingType 2 /Coords [0 0 612 792] /Function 5 0 R', extra=[program]),
+        'lattice': mesh(5, '/VerticesPerRow 363', lattice),
+        'specks': mesh(4, '/BitsPerFlag 8', corners(specks)),
+        'slivers': mesh(4, '/BitsPerFlag 8', corners(slivers)),
+        'folds': mesh(6, '/BitsPerFlag 8', fold * 65536),
         'image': image(whole),
         'tilted': image(b'q 500 300 -300 500 300 0 cm /I Do Q '),
         'inline': pdf(b'q 612 0 0 792 0 0 cm BI /W 2 /H 2 /BPC 8 /CS /G ID \x00\xff\xff\x00 EI Q ' * 30000),
@@ -136,6 +169,8 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run([compiler, *build_flags, '-o', str(tmp / 'render'), 'bench/pdf/render.fern'], check=True)
     files = {}
     for name, data in pages().items():
+        if sys.argv[1:] and name not in sys.argv[1:]:
+            continue
         path = tmp / (name + '.pdf')
         path.write_bytes(data)
         row = {'bytes': len(data), 'seconds': None}
