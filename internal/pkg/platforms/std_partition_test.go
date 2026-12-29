@@ -64,6 +64,8 @@ var stdlibModuleReach = map[string]string{
 	"std/android/exoplayer/bindings":          "cabi",
 	"std/android/focus":                       "atomics,cabi,now",
 	"std/android/focus/bindings":              "cabi",
+	"std/android/folder":                      "atomics,cabi,log,now",
+	"std/android/folder/bindings":             "cabi",
 	"std/android/font":                        "",
 	"std/android/fonts":                       "atomics,cabi,fs,now",
 	"std/android/gl":                          "atomics,cabi,now",
