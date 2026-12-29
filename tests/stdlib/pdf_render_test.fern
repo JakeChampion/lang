@@ -824,31 +824,30 @@ function test_tile_budget(): test.TestOutcome {
     tiling("/PaintType 1 " + FOUR, long),
   ];
   return all_of([
-    // The module paints the cell two times for a tile with colours, and
-    // one time for a tile with no colours.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 10600, 8200), "true false"),
+    // The module paints the cell one time for each kind of tile.
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 6100, 4400), "true false"),
     test.assert_eq(reached(rgb, "/Rgb cs 0 1 0 /P1 scn", shape, 6100, 4400), "true false"),
     // A scope keeps the tile of a pattern that its content names again.
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 10700), true),
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 10700), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 6100), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 6100), true),
     test.assert_eq(reaches(rgb, "/Rgb cs 0 1 0 /P1 scn 1 0 0 /P1 scn", shape, 6100), true),
     // A scope keeps 16 tiles. The first of 17 patterns has a new tile
     // after the others.
-    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 162000), true),
-    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 172000, 162000), "true false"),
+    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 91000), true),
+    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 96000, 91000), "true false"),
     // The tiles of a scope have two times the pixels of the page at
     // most.
-    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 22500), true),
-    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 40800, 32600), "true false"),
+    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 11500), true),
+    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 22500, 16500), "true false"),
     // A tile has each cell that touches it.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 70400, 54800), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 35000, 27500), "true false"),
     // A paint of a tile uses the budget for the pixels of its mask.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 35000, 22500), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 26000, 17000), "true false"),
     // The cells of a tile make the tile of a pattern in them one time.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 37800, 27700), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 17500, 12000), "true false"),
     // A tile that needs more than the budget paints nothing.
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 4500), "0 0 255"),
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "255 0 0"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "0 0 255"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 1300), "255 0 0"),
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 /BBox [0 0 400 400] /XStep 1 /YStep 1", "0 0 1 rg 0 0 400 400 re f")], 100000), "255 0 0"),
   ]);
 }
@@ -1119,6 +1118,75 @@ function test_layer_budget(): test.TestOutcome {
   return test.assert_eq(layer_pixel("", "", many + "/OC /Each BDC 1 0 0 rg 0 0 16 16 re f EMC", round, 4, 8), "255 0 0");
 }
 
+// The resources with the graphics state `G0`, which has the keys `keys`.
+function state(keys: string): string {
+  return "/ExtGState << /G0 << " + keys + " >> >>";
+}
+
+function test_blends(): test.TestOutcome {
+  let gray = "0.5 g 0 0 16 16 re f /G0 gs 1 0 0 rg 0 0 16 16 re f";
+  let at = (keys: string) => pixel_of(state(keys), gray, [], 8, 8);
+  // The second paint has a rectangle that has the first paint in it, and
+  // it does not paint there. The first paint goes over the page one time.
+  let twice = "1 g 0 0 16 16 re f /G0 gs 1 0 0 rg 10 2 4 4 re f 0 0 m 16 16 l S";
+  let clip = "0.5 g 0 0 16 16 re f q 0 0 8 16 re W n /G0 gs 1 0 0 rg 0 0 16 16 re f Q";
+  let cell = [tiling("/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Resources << " + state("/BM /Multiply") + " >>", "0 0 1 rg 0 0 8 8 re f /G0 gs 1 1 0 rg 0 0 8 8 re f")];
+  return all_of([
+    test.assert_eq(at("/BM /Multiply") + "|" + at("/BM /Normal") + "|" + at("/BM /Compatible"), "128 0 0|255 0 0|255 0 0"),
+    // An array gives its first name that the module reads. A name that
+    // it does not read gives `Normal`.
+    test.assert_eq(at("/BM [/None /Multiply /Screen]") + "|" + at("/BM /None") + "|" + at("/BM [/None]") + "|" + at("/BM 4"), "128 0 0|255 0 0|255 0 0|255 0 0"),
+    // A mode on a page with no paint gives the colour of the paint.
+    test.assert_eq(pixel_of(state("/BM /Difference"), "/G0 gs 1 0 0 rg 0 0 16 16 re f", [], 8, 8), "255 0 0"),
+    test.assert_eq(pixel_of(state("/BM /Difference"), twice, [], 12, 12) + "|" + pixel_of(state("/BM /Difference"), twice, [], 4, 12), "0 255 255|255 255 255"),
+    test.assert_eq(pixel_of(state("/BM /Multiply"), clip, [], 4, 8) + "|" + pixel_of(state("/BM /Multiply"), clip, [], 12, 8), "128 0 0|128 128 128"),
+    // A saved state has its mode again.
+    test.assert_eq(pixel_of(state("/BM /Multiply"), "0.5 g 0 0 16 16 re f q /G0 gs Q 1 0 0 rg 0 0 16 16 re f", [], 8, 8), "255 0 0"),
+    // A mode in the cell of a pattern.
+    test.assert_eq(pixel_of("/Pattern << /P1 5 0 R >>", "/Pattern cs /P1 scn 0 0 16 16 re f", cell, 8, 8), "0 0 0"),
+    // A paint that does not show has no layer.
+    test.assert_eq(layer_pixel("", state("/BM /Multiply"), "0.5 g 0 0 16 16 re f /G0 gs /OC /Off BDC 1 0 0 rg 0 0 16 16 re f EMC", [], 8, 8), "128 128 128"),
+  ]);
+}
+
+// A form is a transparency group only with the `S` value `Transparency`.
+// The two squares of the form are one over the other at the pixel.
+function test_groups(): test.TestOutcome {
+  let squares = "1 0 0 rg 0 0 16 16 re f 0 0 1 rg 0 0 16 16 re f";
+  let at = (keys: string) => pixel_of(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] " + keys, squares)], 8, 8);
+  // The stroke alpha is not the alpha of a group.
+  let stroke = pixel_of(state("/CA 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] /Group << /S /Transparency >>", squares)], 8, 8);
+  return all_of([
+    test.assert_eq(at("/Group << /S /Transparency >>") + "|" + at("") + "|" + at("/Group << /S /Other >>") + "|" + at("/Group 7"), "127 127 255|127 63 191|127 63 191|127 63 191"),
+    test.assert_eq(stroke, "0 0 255"),
+  ]);
+}
+
+// The appearance of a highlight has the mode `Multiply`: the text below
+// it shows.
+function test_highlight(): test.TestOutcome {
+  let page = "0 g 0 0 8 16 re f 1 g 8 0 8 16 re f ";
+  let mark = form("/BBox [0 0 4 4] /Resources << " + state("/BM /Multiply") + " >>", "/G0 gs 1 1 0 rg 0 0 4 4 re f");
+  let notes = ["<< /Subtype /Highlight /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
+  return test.assert_eq(note_pixel(page, notes, [mark], 4, 8) + "|" + note_pixel(page, notes, [mark], 12, 8), "0 0 0|255 255 0");
+}
+
+// A layer uses 16 times the cost of the rectangle that its paint can
+// change: 65536 for the page of 256 by 256 pixels. Each of these pages
+// has 10 paints in a layer.
+function test_layer_rates(): test.TestOutcome {
+  let page = " 0 0 256 256 re ";
+  let group = [form("/BBox [0 0 256 256] /Group << /S /Transparency >>", "0 0 256 256 re f")];
+  return all_of([
+    // A fill in a layer uses 1 time the cost of its mask, and the layer.
+    test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + (page + "f").repeat(10) + " Q", [], 800000, 600000), "true false"),
+    // A small paint in a layer uses the rectangle of that paint only.
+    test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + " 0 0 16 16 re f".repeat(10) + " Q", [], 40000, 6000), "true false"),
+    // A group also uses the budget of a form, which has a clip.
+    test.assert_eq(reached_large(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+  ]);
+}
+
 function test_annotation_budget(): test.TestOutcome {
   let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
   let square = ["<< /Subtype /Square /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
@@ -1342,6 +1410,10 @@ function main(): i32 {
   r = r.it("optional content", test_layers);
   r = r.it("optional content of an annotation", test_layer_annotations);
   r = r.it("optional content with an expression that has no end", test_layer_budget);
+  r = r.it("blend modes", test_blends);
+  r = r.it("transparency groups", test_groups);
+  r = r.it("the appearance of a highlight", test_highlight);
+  r = r.it("the budget of a layer", test_layer_rates);
   r = r.it("the budget of the lines of a path", test_line_budget);
   r = r.it("the budget of each kind of paint", test_paint_rates);
   r = r.it("the budget of a resource", test_lookup_budget);

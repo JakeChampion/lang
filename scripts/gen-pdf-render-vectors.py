@@ -69,16 +69,21 @@ tests/stdlib/pdf_render_text_test.fern have tests of those parts.
 A case has the keys of its page, the keys of its resources and its
 content. `extra` has the objects after the content, and the first of
 them is object 5. A case of optional content also has keys of the
-catalog.
+catalog. `rgb` has two hexadecimal digits for the red, the green and
+the blue of each pixel, row after row. The test and this script make
+the same objects from a case.
 
 PDFium and the two modules read optional content differently in four
 conditions, and the cases have no such file. PDFium gives a group the
 `ViewState` of its `Usage` when the configuration has no `AS` array.
 It does not use the policy of a membership dictionary with one group.
 It hides the content of an expression that it cannot read. It paints
-an annotation whose optional content is off. `rgb` has two hexadecimal digits for the red, the
-green and the blue of each pixel, row after row. The test and this
-script make the same objects from a case.
+an annotation whose optional content is off.
+
+PDFium also paints two files with a blend mode differently, and the
+cases have no such file. It gives the mode `Normal` to an array of
+blend modes. In a transparency group that is not isolated, it gives a
+blend mode the colour of the pixels below the group.
 """
 import importlib.util
 import io
@@ -777,6 +782,63 @@ LAYER_TEXT_CASES = [
 ]
 
 
+MODES = ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight',
+         'SoftLight', 'Difference', 'Exclusion', 'Hue', 'Saturation', 'Color', 'Luminosity']
+
+
+def states(*bodies):
+    """The resources with the graphics states `bodies`, with the names `G0`,
+    `G1` and so on."""
+    return '/ExtGState << %s >>' % ' '.join('/G%d << %s >>' % pair for pair in enumerate(bodies))
+
+
+def quarter(k, ox, oy):
+    """A square with the graphics state `k` in a quarter of the page. The
+    square goes over two colours and over a part of the page with no
+    paint."""
+    return ('q 0.2 0.6 0.4 rg %d %d 6 16 re f 0.9 0.8 0.1 rg %d %d 5 16 re f /G%d gs 0.8 0.3 0.5 rg %d %d 14 12 re f Q'
+            % (ox, oy, ox + 6, oy, k, ox + 1, oy + 2))
+
+
+QUARTERS = ' '.join(quarter(k, 16 * (k % 2), 16 * (k // 2)) for k in range(4))
+STRIPES = '0.2 0.6 0.4 rg 0 0 12 32 re f 0.9 0.8 0.1 rg 12 0 10 32 re f '
+TWO_SQUARES = '1 0 0 rg 2 4 8 16 re f 0 0 1 rg 6 12 8 16 re f'
+GROUP = form('/BBox [0 0 16 32] /Group << /S /Transparency >>', TWO_SQUARES)
+NO_GROUP = form('/BBox [0 0 16 32]', TWO_SQUARES)
+SIDE_BY_SIDE = GRAY_PAGE + '/G0 gs /F0 Do 1 0 0 1 16 0 cm /F1 Do'
+FOUR_PIXELS = ('<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 '
+               '/Filter /ASCIIHexDecode /Length 25 >>\nstream\nFF0000 00FF00 0000FF 808080>\nendstream')
+BLEND_CASES = [
+    ('the blend modes %s, %s, %s and %s' % tuple(MODES[at:at + 4]), BOX,
+     states(*('/BM /%s' % mode for mode in MODES[at:at + 4])), QUARTERS, [], 3)
+    for at in range(0, 16, 4)
+] + [
+    ('a blend mode with an alpha', BOX, states('/BM /Multiply /ca 0.5', '/BM /Screen /CA 0.5'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg 2 18 28 12 re f /G1 gs 0 0 1 RG 5 w 3 3 m 16 14 l 29 3 l S', [], 6),
+    ('a blend mode in a saved state', BOX, states('/BM /Difference'),
+     STRIPES + 'q /G0 gs 0.8 0.3 0.5 rg 2 18 28 12 re f Q 0.8 0.3 0.5 rg 2 2 28 12 re f', [], 3),
+    ('an image with a blend mode', BOX, states('/BM /Multiply') + ' /XObject << /I0 5 0 R >>',
+     STRIPES + '/G0 gs q 24 0 0 24 4 4 cm /I0 Do Q', [FOUR_PIXELS], 3),
+    ('tiles with a blend mode', BOX, states('/BM /Multiply') + ' /Pattern << /P1 5 0 R >>',
+     STRIPES + '/G0 gs /Pattern cs /P1 scn 2 2 28 28 re f',
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 3),
+    ('a transparency group and a form with an alpha', BOX, states('/ca 0.5') + ' /XObject << /F0 5 0 R /F1 6 0 R >>',
+     SIDE_BY_SIDE, [GROUP, NO_GROUP], 3),
+    ('a transparency group and a form with a blend mode', BOX,
+     states('/BM /Multiply') + ' /XObject << /F0 5 0 R /F1 6 0 R >>', SIDE_BY_SIDE, [GROUP, NO_GROUP], 3),
+    ('a transparency group in an isolated transparency group', BOX, states('/ca 0.5') + ' /XObject << /F0 5 0 R >>',
+     GRAY_PAGE + '/G0 gs /F0 Do',
+     [form('/BBox [0 0 32 32] /Group << /S /Transparency /I true >> /Resources << %s /XObject << /F1 6 0 R >> >>'
+           % states('/BM /Multiply /ca 0.5'), '0 0.6 0 rg 4 4 24 24 re f /G0 gs /F1 Do'),
+      form('/BBox [0 0 32 32] /Group << /S /Transparency >>', '1 0 0 rg 0 12 32 8 re f 0 0 1 rg 12 0 8 32 re f')], 3),
+]
+# The text of this case is at four times its size.
+BLEND_TEXT_CASES = [
+    ('text with a blend mode', BOX, F1 + ' ' + states('/BM /Multiply'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg BT /F1 24 Tf 2 6 Td (AB) Tj ET', WIN, 13),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
     _, page, resources, content, extra, _ = case[:6]
@@ -828,7 +890,7 @@ def fine_of(case):
     case."""
     if case in SHADE_CASES + FINE_TILE_CASES:
         return SHADE_FINE
-    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES:
+    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES:
         return FINE
     return CFF_FINE if case in CFF_CASES + T1_CASES else 1
 
@@ -847,7 +909,7 @@ def main():
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
         for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
-                     + LAYER_CASES + LAYER_TEXT_CASES):
+                     + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
