@@ -1,3 +1,4 @@
+import "./ast";
 import "./ir";
 import "./util";
 import "./ssa";
@@ -236,16 +237,7 @@ function walked(f: ssa.SFunc, at: i32[], start: i32, stop: i32, down: boolean): 
 }
 
 function neighbours(b: ssa.SBlock, down: boolean): i32[] {
-  if (!down) {
-    return b.preds;
-  }
-  if (b.term.kind_tag == ssa.TERM_BR) {
-    return [b.term.target];
-  }
-  if (b.term.kind_tag == ssa.TERM_BRIF) {
-    return [b.term.t, b.term.f];
-  }
-  return [];
+  return if (down) { ssa.successors(b.term) } else { b.preds };
 }
 
 // Whether a block above p proved that box has `shape`: the block ends in a
@@ -462,8 +454,8 @@ function alloc_preds(site: Site, head: i32, n: Names): i32[] {
 
 function shape_test(site: Site, n: Names): ssa.SInst[] {
   return [
-    ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.LD_AT, result: n.word, args: [site.tok], imm: ssa.tag_offset(), str: "u32", counted: false },
-    ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.want, args: [], imm: 0, str: site.shape, counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.LD_AT, result: n.word, args: [site.tok], imm: ssa.tag_offset(), str: "u32", counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.want, args: [], imm: 0, str: site.shape, counted: false },
     ssa.binary_inst(n.same, [n.word, n.want], 64, ir.K_EQ),
   ];
 }
@@ -482,15 +474,15 @@ function split_insts(f: ssa.SFunc, site: Site, n: Names): Parts {
   for k in 0..site.k {
     head = head.append(b.insts[k]);
   }
-  head = head.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: n.zero, args: [], imm: 0, str: "", counted: false });
+  head = head.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: n.zero, args: [], imm: 0, str: "", counted: false });
   head = head.append(ssa.binary_inst(n.null, [site.tok, n.zero], 64, ir.K_EQ));
   let mark = if (site.tested) { ssa.REUSE_NULL } else { ssa.REUSE_SPLIT };
   let alloc: ssa.SInst[] = [
     ssa.SInst { ...defs[ins.args[1]], result: n.size },
     ssa.SInst { ...ins, result: n.made, args: [site.tok, n.size], imm: mark },
-    ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.shape, args: [], imm: 0, str: site.shape, counted: false },
+    ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.SHAPE_ADDR, result: n.shape, args: [], imm: 0, str: site.shape, counted: false },
   ];
-  let rest: ssa.SInst[] = [ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "", counted: false }];
+  let rest: ssa.SInst[] = [ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: ins.result, args: [site.tok, n.made], imm: 0, str: "", counted: false }];
   for k in site.k + 1..b.insts.len() {
     if (redundant(f, at, site, defs, def_at, b, k)) {
       alloc = alloc.append(on_fresh(b.insts[k], n));
@@ -633,7 +625,7 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
   let out = LoadUses { loads: [], blocks: [], insts: [] };
   for bi in 0..f.blocks.len() {
     let b = f.blocks[bi];
-    let t = term_read(b.term);
+    let t = ssa.term_read(b.term);
     if (t >= 0 && t < f.nvals && load_of[t] > 0) {
       out = with_load_use(out, load_of[t] - 1, bi, -1);
     }
@@ -652,17 +644,6 @@ function load_uses(f: ssa.SFunc, loads: ssa.SInst[]): LoadUses {
 
 function with_load_use(own u: LoadUses, c: i32, bi: i32, k: i32): LoadUses {
   return LoadUses { loads: u.loads.append(c), blocks: u.blocks.append(bi), insts: u.insts.append(k) };
-}
-
-// The value that the branch or the return of the block reads, or -1.
-function term_read(t: ssa.STerm): i32 {
-  if (t.kind_tag == ssa.TERM_RET) {
-    return t.value;
-  }
-  if (t.kind_tag == ssa.TERM_BRIF) {
-    return t.cond;
-  }
-  return -1;
 }
 
 // The move with the use ins of the block at bi. The use is in a shared arm
@@ -749,7 +730,7 @@ function moved(f: ssa.SFunc, move: Move): ssa.SFunc {
         insts = insts.append(ssa.SInst { ...load, result: f.nvals + 2 * j });
       }
       if (bi == move.meets[j]) {
-        insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 2 * j + 1, args: arm_values(b, f.blocks[move.arms[j]].id, f.nvals + 2 * j, load.args[0]), imm: 0, str: "", counted: false });
+        insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.PHI, result: f.nvals + 2 * j + 1, args: arm_values(b, f.blocks[move.arms[j]].id, f.nvals + 2 * j, load.args[0]), imm: 0, str: "", counted: false });
       }
     }
     let now = value_in(f, move, bi);

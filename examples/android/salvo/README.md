@@ -31,9 +31,17 @@ A bullet or a foe that touches the ship destroys it. The ship slides over
 low steps of the ground, but a high wall destroys it. The next ship starts
 at the last of the 4 checkpoints of the stage, with a crystal in front of
 it and no weapons. A game has 3 ships, and each 30000 points give one more,
-up to 5. After the third stage, the stages start again with stronger foes.
+up to 5. After the fifth stage, the stages start again with stronger foes.
 
 A stage has the same foes at the same places each time.
+
+| Stage | Name | Its boss |
+|---|---|---|
+| 1 | The Scrap Reef | Warden |
+| 2 | The Living Cave | Eel |
+| 3 | The Iron Fleet | Engine |
+| 4 | The Glass Deep | Twins |
+| 5 | The Ember Forge | Press |
 
 ## The pod
 
@@ -69,6 +77,8 @@ A carrier, which is gold, leaves an item.
 | Warden | The boss of the stage 1. Its core opens and shuts, and only an open core takes damage. | 10000 |
 | Eel | The boss of the stage 2. Only its head takes damage. | 15000 |
 | Engine | The boss of the stage 3. Balls go round it, and a thin line tells where its laser comes. | 30000 |
+| Twins | The boss of the stage 4. Two bodies go round each other. Only the twin with the open eye takes damage, and the twins change each 4 seconds. | 35000 |
+| Press | The boss of the stage 5. It follows the ship, and two thin lines tell where its rams come. The way between the rams is free. Its eye is open from the lines until the rams go back. | 50000 |
 
 ## The settings and the best scores
 

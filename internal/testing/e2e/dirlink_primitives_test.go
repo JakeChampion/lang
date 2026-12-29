@@ -15,6 +15,7 @@ func dirLinkSource(prefix string, withUmask bool) string {
 		return filepath.Join(prefix, name)
 	}
 	src := fmt.Sprintf(`import "std/filemode";
+import "std/filesystem";
 function main(): i32 {
     // create_dir makes ONE directory and reports EEXIST rather than folding
     // it away, which is the whole difference from create_dir_all.
@@ -27,26 +28,26 @@ function main(): i32 {
 
     // A hard link: the new name reaches the same inode, so reading it back
     // sees the content written through the old one.
-    match (create_link(%[3]q, %[4]q)) { Ok(_) => {}, Err(_) => { return 5; } }
+    match (filesystem.hard_link(%[3]q, %[4]q)) { Ok(_) => {}, Err(_) => { return 5; } }
     match (read_file(%[4]q)) {
         Ok(s) => { if (s != "hello\n") { return 6; } },
         Err(_) => { return 7; }
     }
     // An existing name is EEXIST, and a missing target ENOENT.
-    match (create_link(%[3]q, %[4]q)) { Ok(_) => { return 8; }, Err(_) => {} }
-    match (create_link(%[5]q, %[6]q)) { Ok(_) => { return 9; }, Err(_) => {} }
+    match (filesystem.hard_link(%[3]q, %[4]q)) { Ok(_) => { return 8; }, Err(_) => {} }
+    match (filesystem.hard_link(%[5]q, %[6]q)) { Ok(_) => { return 9; }, Err(_) => {} }
 
     // A symlink stores its target verbatim and never resolves it, so a
     // dangling one is created without complaint and reads back as written.
-    match (create_symlink("dangling-target", %[7]q)) { Ok(_) => {}, Err(_) => { return 10; } }
-    match (read_link(%[7]q)) {
+    match (filesystem.symlink("dangling-target", %[7]q)) { Ok(_) => {}, Err(_) => { return 10; } }
+    match (filesystem.link_target(%[7]q)) {
         Ok(target) => { if (target != "dangling-target") { return 11; } },
         Err(_) => { return 12; }
     }
     // read_link asks about the PATH, not what it points at: a regular file
     // is EINVAL rather than an empty answer.
-    match (read_link(%[3]q)) { Ok(_) => { return 13; }, Err(_) => {} }
-    match (read_link(%[5]q)) { Ok(_) => { return 14; }, Err(_) => {} }
+    match (filesystem.link_target(%[3]q)) { Ok(_) => { return 13; }, Err(_) => {} }
+    match (filesystem.link_target(%[5]q)) { Ok(_) => { return 14; }, Err(_) => {} }
 
     // remove_dir is rmdir(2): a directory with something in it is
     // ENOTEMPTY, and only the emptied one goes.

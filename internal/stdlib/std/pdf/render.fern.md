@@ -6,11 +6,13 @@ This module paints a page of a PDF file into pixels. `std/pdf/read` opens the fi
 
 The content of a page is a list of *operations*. Some operations make a *path* of lines and curves. A paint operation then fills the path, or it strokes the path with a pen, and the path ends. The other operations change the *graphics state*: the transform, the colours, the pen and the clip.
 
-`page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one unit of the page. One unit is 1/72 of an inch. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
+`page(d, p, scale)` gives a `Picture` of the crop box of the page. `scale` is the number of pixels for one point, which is 1/72 of an inch. One unit of a page is one point, or the count of points that the `unit` of the page gives. The picture has four bytes for each pixel: red, green, blue and alpha. The page is white before the content paints it, and each pixel has the alpha 255.
 
-`size_of(p, scale)` gives the width and the height of that picture, and it paints nothing.
+`size_of(p, scale)` gives the width and the height of that picture, and it paints nothing. `page_matrix(p, scale)` gives the matrix that takes a point of the page to its place in that picture. A reader uses it for the rectangle of a link.
 
-The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of the module.
+The module follows the content from its start to its end. A paint operation changes the pixels at once, so the picture is the only large memory of most pages.
+
+A *blend mode* is a function that gives a colour from the colour of a paint and the colour below it. A paint with a blend mode goes into a *layer* first: a second picture with no paint. The layer then goes over the page with the function of the mode. A *transparency group* is a form that paints as one object, and it also uses a layer. A *soft mask* makes each paint more or less transparent at each pixel, and its values come from a group that paints in a layer.
 
 `page_with(d, p, scale, known)` also gives the fonts that the module read, with the masks of the glyphs that it painted. A caller gives them back for the next page. The module then does not read a font again, and it does not fill the outline of a glyph again.
 
@@ -25,11 +27,14 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 ## Contracts
 
 - A file from another program is not trusted. No file makes the module read outside an array, recurse without a limit, or loop without an end.
-- The picture has `ceil(width * scale)` by `ceil(height * scale)` pixels for the width and the height of the crop box. A page with a rotation of 90 or 270 has the two sizes the other way. `page` gives an error for a picture with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a scale that is not a number above 0.
+- The picture has `ceil(width * scale)` by `ceil(height * scale)` pixels for the width and the height of the crop box in points. Each of the two is the size in the units of the page, multiplied by the `unit` of the page. A page with a rotation of 90 or 270 has the two sizes the other way. `page` gives an error for a picture with no pixels or with more than `MAX_PIXELS` pixels. It also gives an error for a scale that is not a number above 0.
 - `page` gives an error when a content stream of the page does not decode.
 - The colour spaces are `DeviceGray`, `DeviceRGB` and `DeviceCMYK`, and the spaces that the module reads as one of them: `CalGray`, `CalRGB` and `ICCBased` with 1, 3 or 4 numbers. An `Indexed` space with one of those bases gives the colours of its table. The module does not change the colours for the profile of a space.
 - A CMYK colour has the red `1 - min(1, c + k)`, and the green and the blue the same way from `m` and `y`.
-- A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours.
+- A colour of a `Lab` space has the sRGB colour that the eye sees as the same colour. The module changes the colour from the white point of the space to the white of sRGB with the Bradford method. A colour that sRGB does not have gets the nearest level for each of its red, its green and its blue.
+- A number of a `Lab` colour that is not in its range has the nearest number of the range. The range of L* is 0 to 100, and the `Range` entry gives that of a* and of b*. A pair of that entry that is not in order is -100 and 100.
+- A `Lab` space with no white point is not a space that the module reads. That is also a space with a white point that is not above 0.
+- A colour of a `Separation` or a `DeviceN` space has a number for each ink. The tint function of the space gives the numbers of the colour in the second space of the space. The module reads the function with `std/pdf/func`, and the second space must be one of the spaces above. An `Indexed` space can have a table of such colours, or of `Lab` colours.
 - A `Separation` space with the ink `None` paints nothing.
 - A colour of a `Pattern` space names a pattern. A pattern with a shading or with tiles paints in a fill, in a stroke and in text. Each other pattern paints nothing. A stencil paints nothing when the colour of the fill is a pattern.
 - A colour of each other space that the module does not read is black. That is also a space with a tint function that the module does not read.
@@ -48,9 +53,27 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - Patterns of tiles and forms are 16 deep at most together. A pattern that is in its own cell paints nothing there.
 - A scope keeps the pictures of the last 16 patterns of tiles that its content named. Those pictures have two times the pixels of the page at most.
 - A pen with the width 0 paints a line that is one pixel wide.
-- The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha. The module does not read the blend mode and the soft mask of a graphics state.
+- The alpha of a fill is the `ca` of the graphics state, and the alpha of a stroke is its `CA`. A paint goes over the pixels below it with that alpha.
+- The blend mode is the `BM` of the graphics state. The module reads the 16 modes of the PDF specification, and `Compatible` is `Normal`. An array gives its first name that the module reads. A value with no such name gives `Normal`.
+- A paint with a blend mode uses the colour of the pixels below it only where they have paint. Where the page has no paint, the colour of the paint goes on the page as it is. A fill and a stroke of one operator are one paint.
+- A form with a `Group` whose `S` is `Transparency` is a transparency group. Its content starts with the alpha 1 and the blend mode `Normal`. The `ca` and the blend mode of the graphics state apply to the group one time, when it goes over the page.
+- A blend mode in a layer uses only the pixels of that layer. Thus a group that is not isolated has the result of an isolated group. The module does not read the `K` of a group.
+- The soft mask is the `SMask` of the graphics state. A dictionary gives a new soft mask, and each other value removes the soft mask. `Q` gives back the soft mask that `q` saved.
+- The `G` of a soft mask is a reference to its group, which is a form. The group paints in a layer when the content sets the graphics state. The matrix of the content at that time, with the `Matrix` of the form, places the group. The group starts with the graphics state of a page.
+- A mask whose `S` is `Alpha` has the alpha of each pixel of its group as its value. Each other mask has the luminosity of the group over the colour `BC`: 0.30 of the red, 0.59 of the green and 0.11 of the blue. `BC` is in the `CS` of the group, or in the device space with its count of numbers. A mask with no `BC` has black.
+- The `TR` of a soft mask is a function with one input, and it changes each value of the mask. Each other object changes no value.
+- The value of the soft mask at a pixel multiplies the alpha of each paint there. For a transparency group, the value applies to the group one time, and the content of the group has no soft mask. The content of a cell of a pattern and of an annotation has no soft mask.
+- A soft mask has no effect when it has no `G`, or when its `G` is not a stream that the module reads. A group that is in itself has no paint, and so does a group that is more than 16 deep with the forms.
+- A soft mask uses 1 of the budget for each pixel of the rectangle of the clip, and the cost of its group. The group paints only in that rectangle.
+- A layer has the size of the page. The module keeps one spare layer for each depth of groups. A new layer uses the cost of a mask of the page. Each paint in a layer uses 16 times the cost of the rectangle of that paint.
 - A clip is the coverage of its path in each pixel. The coverage of two clips is the product of the two.
 - The module paints the content of a form that the content paints, and of the forms in that form, 16 deep at most. It does not paint a form that is in itself. A form clips to its `BBox`.
+- The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
+- An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. An annotation with no appearance stream does not paint: the module makes no appearance from the other keys of an annotation. The flags `NoZoom` and `NoRotate` have no effect.
+- The read of the annotations uses the cost that `std/pdf/read` gives for it. Each appearance uses 1024, and the budget of a form.
+- Content in a marked-content sequence with the tag `OC` paints only when its optional content shows. The `Properties` resources of the content name its group or its membership dictionary. An image, a form and an annotation with an `OC` key paint in the same condition. `Document.layers` and `Document.shows` of `std/pdf/read` tell the state: that of the start of the document, for a page on a screen.
+- Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
+- A sequence ends at its `EMC`, or at the end of its content stream. The read of a group or of a membership dictionary uses the cost that `std/pdf/read` gives for it.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
 - A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
 - A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
@@ -75,17 +98,19 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The glyphs of one string of each other text are one path with the non-zero rule. Thus a paint does not go two times over the pixels where two glyphs of a string overlap.
 - `Do` paints an image XObject, and `BI` paints an inline image. The first row of the samples is at the top of the unit square. An image paints with the alpha `ca` of the graphics state, in the clip.
 - The samples of an image have 1, 2, 4, 8 or 16 bits for each number. A sample of 16 bits has the level of its high byte. The colour space of an image is one of the spaces that the module reads for a colour. An inline image can name a colour space of the resources.
-- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table.
+- The `Decode` array of an image gives the number of the least value and of the largest value of each part of a sample. In an `Indexed` image it gives the entry of the table. An image in a `Lab` space with no such array has the range of each number of the space.
 - A stencil is an image with `ImageMask`. It paints the colour of the fill where a sample is 0, or where a sample is 1 when its `Decode` array is `[1 0]`.
 - The `SMask` image of an image gives the alpha of each sample: the gray level of the sample of the mask. An image with no `SMask` reads its `Mask`. A `Mask` stencil paints the sample where the stencil paints. A `Mask` array is a colour key: a sample paints nothing when each of its values is in the range of the array.
 - An image and its mask can have different sizes. The module then gives the two the larger count of columns and the larger count of rows, each from its nearest sample. That work uses 1 of the budget for each sample of the result. The page stops there when the result has more than 67108864 samples.
 - An image with the filter `CCITTFaxDecode` has the rows that `std/pdf/read` gives for its fax data.
-- An image with the filter `DCTDecode` is a JPEG file with one or three components. The file gives the count of its columns and of its rows. The module does not read the `Decode` array and the colour key of such an image. In a space with inks, such an image paints only when the space has one ink.
+- An image with the filter `DCTDecode` is a JPEG file. The file gives the count of its columns and of its rows, and each level of a component is a sample of 8 bits. The `Decode` array, the colour key and the colour space apply to those samples.
+- A JPEG file with four components has the four numbers of a CMYK colour. Adobe software writes a level of 255 for no ink, and the `Decode` array of such an image is `[1 0 1 0 1 0 1 0]`.
+- A JPEG file with three components gives its reds to a space with one number. A file with one component gives its level to each of the three numbers of a space. A file with a different count of components than the numbers of the space paints nothing.
 - A pixel has the sample at its middle. When the unit square has two or more samples for each pixel across, each sample is first the mean of a block of samples. The count of the samples in a block is a power of two, and the same applies down. When the square then still has more samples than pixels, a pixel has the mean of the samples at four places in it. A sample with more alpha has more of each mean.
 - The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
-- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
+- An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `JBIG2Decode` and `JPXDecode`. A JPEG file with damage also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. A JPEG image uses the budget for the samples of its file, and its keys can give a different size. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
 - The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
@@ -165,6 +190,8 @@ import "std/vector";
 
 <<paints>>
 
+<<layers>>
+
 <<text>>
 
 <<images>>
@@ -206,6 +233,21 @@ struct Color { r: i32, g: i32, b: i32, none: boolean }
 // change, and a paint changes no pixel outside the mask.
 struct Clip { all: boolean, mask: vector.Mask }
 
+// The clip that has each pixel of the picture.
+function no_clip(): Clip {
+  return Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } };
+}
+
+// The clip that has each pixel of the rectangle `box` and no other
+// pixel.
+function clip_of(box: vector.Region): Clip {
+  let coverage = __alloc_u8(box.width * box.height);
+  for i in 0..coverage.len() {
+    coverage = coverage.with(i, 255u8);
+  }
+  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+}
+
 // The rectangle of the clip `c` in a picture of `w` by `h` pixels.
 function region_of(c: Clip, w: i32, h: i32): vector.Region {
   if (c.all) {
@@ -229,14 +271,15 @@ function mixed(under: u8, over: i32, a: i32): u8 {
   return ((under as i32 * (255 - a) + over * a + 127) / 255) as u8;
 }
 
-// `out` with the colour `c` over the pixel whose bytes start at `i`.
+// `out` with the colour `c` over the pixel whose bytes start at `i`. The
+// fourth byte of a pixel is the part of it that has paint.
 @inline
 function over(own out: u8[], i: i32, c: Color, a: i32): u8[] {
   if (a == 255) {
-    return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8);
+    return out.with(i, c.r as u8).with(i + 1, c.g as u8).with(i + 2, c.b as u8).with(i + 3, 255u8);
   }
   let (r, g, b) = (mixed(out[i], c.r, a), mixed(out[i + 1], c.g, a), mixed(out[i + 2], c.b, a));
-  return out.with(i, r).with(i + 1, g).with(i + 2, b);
+  return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, mixed(out[i + 3], 255, a));
 }
 
 // Each lane of `x` divided by 255, for a lane from 0 to 65152.
@@ -257,11 +300,11 @@ function mixed_lanes(under: u16x8, cover: u16x8, part: u16x8, alpha: u16x8): u16
 
 // `out` with a colour over the 4 pixels whose bytes start at `i`. The
 // first 4 lanes of `cover` have the coverage of the pixels. `part` has the
-// three levels of the colour two times, each with 0 after them. The
-// fourth byte of a pixel thus gets the coverage 0 and does not change.
+// three levels of the colour two times, each with 255 after them. The
+// fourth byte of a pixel thus gets the part of the pixel that has paint.
 @inline
 function over_four(own out: u8[], i: i32, cover: u8x16, part: u16x8, alpha: u16x8): u8[] {
-  let a = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 16u8, 1u8, 1u8, 1u8, 16u8, 2u8, 2u8, 2u8, 16u8, 3u8, 3u8, 3u8, 16u8));
+  let a = __u8x16_swizzle(cover, __u8x16_of(0u8, 0u8, 0u8, 0u8, 1u8, 1u8, 1u8, 1u8, 2u8, 2u8, 2u8, 2u8, 3u8, 3u8, 3u8, 3u8));
   let d = __u8x16_load_view(out, i);
   let lo = mixed_lanes(__u8x16_widen_lo(d), __u8x16_widen_lo(a), part, alpha);
   let hi = mixed_lanes(__u8x16_widen_hi(d), __u8x16_widen_hi(a), part, alpha);
@@ -319,7 +362,7 @@ function painted_ends(own out: u8[], to: i32, cov: [u8], from: i32, x: i32, n: i
 // coverage are one step. Only the last 3 pixels of `out`, and a mask with
 // less than 16 pixels, use `painted_pixels`.
 function painted_fours(own out: u8[], w: i32, m: vector.Mask, p: Part, clip: Clip, c: Color, alpha: i32): u8[] {
-  let part = __u16x8_of(c.r, c.g, c.b, 0, c.r, c.g, c.b, 0);
+  let part = __u16x8_of(c.r, c.g, c.b, 255, c.r, c.g, c.b, 255);
   let weight = __u16x8_splat(alpha);
   let n = p.cols - p.col;
   for row in p.row..p.rows {
@@ -368,6 +411,15 @@ function painted(own out: u8[], w: i32, m: vector.Mask, clip: Clip, c: Color, al
   return painted_part(out, w, m, p, clip, c, alpha);
 }
 
+// The soft mask `veil` after a clip to the mask `m`.
+function shaped(veil: [Veil], m: vector.Mask): Veil[] {
+  let out: Veil[] = [];
+  for v in veil {
+    out = out.append(Veil { shape: narrowed(v.shape, m), values: v.values });
+  }
+  return out;
+}
+
 // The clip `c` with only the part of each pixel that is also in the mask
 // `m`. The mask is in the rectangle of `c`.
 function narrowed(c: Clip, m: vector.Mask): Clip {
@@ -390,7 +442,9 @@ function narrowed(c: Clip, m: vector.Mask): Clip {
 
 A *space* tells how many numbers a colour has, and what they are. The module keeps the kind of the space. An `Indexed` space also keeps its table, and the kind of the space of the table.
 
-A `Separation` space and a `DeviceN` space have *inks*. A colour has one number for each ink, and the *tint function* of the space gives the same colour in a second space. The module keeps that function and the kind of the second space. An `Indexed` space with a table of inks keeps the table of the colours in the second space.
+A `Separation` space and a `DeviceN` space have *inks*. A colour has one number for each ink, and the *tint function* of the space gives the same colour in a second space. The module keeps that function and the kind of the second space. An `Indexed` space with a table of inks keeps the red, the green and the blue of each colour of the table.
+
+A `Lab` space has the numbers L*, a* and b* of the CIE 1976 colour space. They tell a colour as the eye sees it below a light, and the *white point* of the space is the colour of that light. The picture has sRGB colours, and the white of sRGB is the light D65. Thus the module keeps one matrix for the space. The matrix changes a colour for the white of sRGB, and it gives the red, the green and the blue in linear light. `encoded` then gives the level of sRGB for a part in linear light.
 
 ```fern
 <<colours>>=
@@ -411,15 +465,24 @@ const TINT: i32 = 7;
 // The space of an ink that paints nothing.
 const NO_INK: i32 = 8;
 
+const LAB: i32 = 9;
+
+// What a `Lab` space keeps. `range` has the least and the largest value
+// of a* and of b*. `light` is a matrix in rows. It gives the red, the
+// green and the blue in linear light for the three parts of the white
+// point that a colour has.
+struct Lab { range: f64[], light: f64[] }
+
 // A colour space. `base` and `table` are for the kind `INDEXED`: the kind
 // of the space of the table, and the numbers of its colours as bytes. A
 // space of the kind `TINT` has its tint function in `tint`. Its `base` is
-// the kind of the space of the outputs of that function.
-struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[] }
+// the kind of the space of the outputs of that function. A space of the
+// kind `LAB`, and a space whose `base` is `LAB`, has one item in `lab`.
+struct Space { kind: i32, base: i32, table: u8[], tint: func.Function[], under: Space[], lab: Lab[] }
 
 @inline
 function plain(kind: i32): Space {
-  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [] };
+  return Space { kind: kind, base: UNKNOWN, table: [], tint: [], under: [], lab: [] };
 }
 
 // The level from 0 to 255 of a number from 0 to 1.
@@ -467,6 +530,50 @@ function device(kind: i32, n: f64[]): Color {
   return Color { r: 0, g: 0, b: 0, none: kind == PATTERN || kind == NO_INK };
 }
 
+// The level of the sRGB colour for the linear light `x`.
+function encoded(x: f64): i32 {
+  if (!(x > 0.0031308)) {
+    return level(12.92 * x);
+  }
+  return level(1.055 * x.pow(1.0 / 2.4) - 0.055);
+}
+
+// The part of the white point for the value `t` of a `Lab` colour.
+@inline
+function uncubed(t: f64): f64 {
+  return if (t >= 6.0 / 29.0) { t * t * t } else { 108.0 / 841.0 * (t - 4.0 / 29.0) };
+}
+
+// The number `x`, or the nearest number from `lo` to `hi`.
+@inline
+function held(x: f64, lo: f64, hi: f64): f64 {
+  return if (x > lo) { x.min(hi) } else { lo };
+}
+
+// The linear light of one of the red, the green and the blue: the row
+// of the matrix `t` that starts at `row`, for the parts `x`, `y` and `z`
+// of the white point.
+@inline
+function light_at(t: [f64], row: i32, x: f64, y: f64, z: f64): f64 {
+  return t[row] * x + t[row + 1] * y + t[row + 2] * z;
+}
+
+// The colour of the numbers `n` in the `Lab` space `s`.
+function lab_color(s: Lab, n: f64[]): Color {
+  let m = (held(part(n, 0), 0.0, 100.0) + 16.0) / 116.0;
+  let x = uncubed(m + held(part(n, 1), s.range[0], s.range[1]) / 500.0);
+  let y = uncubed(m);
+  let z = uncubed(m - held(part(n, 2), s.range[2], s.range[3]) / 200.0);
+  let t = s.light;
+  return Color { r: encoded(light_at(t, 0, x, y, z)), g: encoded(light_at(t, 3, x, y, z)), b: encoded(light_at(t, 6, x, y, z)), none: false };
+}
+
+// The colour of the numbers `n` in the space that the `base` of `s` is.
+@inline
+function based(s: Space, n: f64[]): Color {
+  return if (s.base == LAB) { lab_color(s.lab[0], n) } else { device(s.base, n) };
+}
+
 // The colour of the index `i` of the table of `s`.
 function indexed(s: Space, i: i32): Color {
   let size = s.base;
@@ -484,7 +591,10 @@ function indexed(s: Space, i: i32): Color {
 // The colour of the numbers `n` in the space `s`.
 function color_in(s: Space, n: f64[]): Color {
   if (s.kind == TINT) {
-    return device(s.base, s.tint[0].eval(n));
+    return based(s, s.tint[0].eval(n));
+  }
+  if (s.kind == LAB) {
+    return lab_color(s.lab[0], n);
   }
   if (s.kind != INDEXED) {
     return device(s.kind, n);
@@ -530,6 +640,72 @@ function profiled(d: read.Document, stream: pdf.Object): (Space, i64) {
   return (plain(if (n == GRAY || n == RGB || n == CMYK) { n } else { UNKNOWN }), cost);
 }
 
+// The Bradford matrix in rows. It gives the responses of the cones of
+// the eye for a CIE XYZ colour.
+const CONES: f64[] = [0.8951, 0.2664, -0.1614, -0.7502, 1.7135, 0.0367, 0.0389, -0.0685, 1.0296];
+
+// The responses of the cones for the white of sRGB, which is D65.
+const WHITE: f64[] = [0.9414285, 1.0404175, 1.0895327];
+
+// A matrix in rows. It gives the linear light of sRGB for the responses
+// of the cones.
+const LIGHT: f64[] = [2.538044, -1.2932769, -0.0402366, -0.1460037, 1.1166483, -0.0223291, -0.0422986, -0.0716073, 1.0227527];
+
+// The `light` matrix of a `Lab` space with the white point `w`. The
+// Bradford method changes a colour for the white of sRGB. The result is
+// empty for a white point that has no such change.
+function light_of(w: f64[]): f64[] {
+  let seen: f64[] = [];
+  for k in 0..3 {
+    let cone = CONES[3 * k] * w[0] + CONES[3 * k + 1] * w[1] + CONES[3 * k + 2] * w[2];
+    if (!(cone > 0.0) || !cone.is_finite()) {
+      return [];
+    }
+    seen = seen.append(WHITE[k] / cone);
+  }
+  let out: f64[] = [];
+  for at in 0..9 {
+    let (i, j) = (at / 3, at % 3);
+    let sum = 0.0;
+    for k in 0..3 {
+      sum += LIGHT[3 * i + k] * seen[k] * CONES[3 * k + j];
+    }
+    out = out.append(sum * w[j]);
+  }
+  return out;
+}
+
+// The least and the largest value of a* and of b* from the `Range`
+// numbers `r` of a `Lab` space. A pair that is not there, or that is
+// not in order, is -100 and 100.
+function lab_range(r: f64[]): f64[] {
+  let out: f64[] = [];
+  for k in 0..2 {
+    let (lo, hi) = (part(r, 2 * k), part(r, 2 * k + 1));
+    let ok = r.len() >= 2 * k + 2 && lo <= hi;
+    out = out.append(if (ok) { lo } else { -100.0 }).append(if (ok) { hi } else { 100.0 });
+  }
+  return out;
+}
+
+// The space of a `Lab` family with the dictionary `o`, and the cost of
+// the read. A space with no white point above 0 is not a space that the
+// module reads.
+function lab_space(d: read.Document, o: pdf.Object): (Space, i64) {
+  let (dict, first) = d.resolved_with_cost(o);
+  let (white, second) = numbers_of(d, read.get(dict, "WhitePoint"));
+  let (range, third) = numbers_of(d, read.get(dict, "Range"));
+  let cost = first + second + third + read.entry_count(dict);
+  if (white.len() < 3 || !(white[1] > 0.0)) {
+    return (plain(UNKNOWN), cost);
+  }
+  let light = light_of([white[0] / white[1], 1.0, white[2] / white[1]]);
+  if (light.len() == 0) {
+    return (plain(UNKNOWN), cost);
+  }
+  return (Space { ...plain(LAB), lab: [Lab { range: lab_range(range), light: light }] }, cost);
+}
+
 // The bytes of the table of an `Indexed` space, which is a string or a
 // stream, and the cost of the read.
 function table_of(d: read.Document, o: pdf.Object): (u8[], i64) {
@@ -564,7 +740,7 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
     return (plain(NO_INK), first);
   }
   let (other, second) = space_in(d, items[2], 2);
-  if (!is_device(other.kind)) {
+  if (!is_device(other.kind) && other.kind != LAB) {
     return (plain(UNKNOWN), first + second);
   }
   let budget = d.limit as i64;
@@ -573,27 +749,38 @@ function inked(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let Some(tint) = found else {
     return (plain(UNKNOWN), cost);
   };
-  if (tint.outputs < other.kind) {
+  if (tint.outputs < parts_of(other)) {
     return (plain(UNKNOWN), cost);
   }
-  return (Space { kind: TINT, base: other.kind, table: [], tint: [tint], under: [] }, cost);
+  return (Space { ...plain(TINT), base: other.kind, tint: [tint], lab: other.lab }, cost);
 }
 
-// The table of an `Indexed` space whose colours are in the space `s` of
-// the kind `TINT`: the numbers of each colour in the second space of `s`,
-// as bytes.
-function inked_table(s: Space, table: [u8]): u8[] {
-  let inks = s.tint[0].inputs;
+// The least and the largest number of the part `k` of a colour of `s`.
+function ends_of(s: Space, k: i32): (f64, f64) {
+  if (s.kind != LAB) {
+    return (0.0, 1.0);
+  }
+  if (k == 0) {
+    return (0.0, 100.0);
+  }
+  let r = s.lab[0].range;
+  return (r[2 * k - 2], r[2 * k - 1]);
+}
+
+// The table of an `Indexed` space whose colours are in the space `s`,
+// which has inks or is a `Lab` space: the red, the green and the blue of
+// each colour, as bytes.
+function color_table(s: Space, table: [u8]): u8[] {
+  let parts = parts_of(s);
   let out: u8[] = [];
-  for i in 0..(table.len() / inks).min(256) {
+  for i in 0..(table.len() / parts).min(256) {
     let n: f64[] = [];
-    for k in 0..inks {
-      n = n.append(table[i * inks + k] as f64 / 255.0);
+    for k in 0..parts {
+      let (lo, hi) = ends_of(s, k);
+      n = n.append(lo + (hi - lo) * (table[i * parts + k] as f64) / 255.0);
     }
-    let c = s.tint[0].eval(n);
-    for k in 0..s.base {
-      out = out.append(level(c[k]) as u8);
-    }
+    let c = color_in(s, n);
+    out = out.append(c.r as u8).append(c.g as u8).append(c.b as u8);
   }
   return out;
 }
@@ -602,15 +789,16 @@ function inked_table(s: Space, table: [u8]): u8[] {
 // the read.
 function tabled(d: read.Document, items: [pdf.Object]): (Space, i64) {
   let (base, cost) = space_in(d, items[1], 1);
-  if (base.kind != TINT && !is_device(base.kind)) {
+  if (parts_of(base) == 0) {
     return (plain(UNKNOWN), cost);
   }
   let (table, more) = table_of(d, items[3]);
-  if (base.kind == TINT) {
-    return (Space { kind: INDEXED, base: base.base, table: inked_table(base, table), tint: [], under: [] }, cost + more + 256i64 * base.tint[0].steps());
+  if (!is_device(base.kind)) {
+    let work = if (base.kind == TINT) { 256i64 * base.tint[0].steps() } else { 0i64 };
+    return (Space { ...plain(INDEXED), base: RGB, table: color_table(base, table) }, cost + more + work);
   }
   let most = 256 * base.kind;
-  return (Space { kind: INDEXED, base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table }, tint: [], under: [] }, cost + more);
+  return (Space { ...plain(INDEXED), base: base.kind, table: if (table.len() > most) { table.truncate(most) } else { table } }, cost + more);
 }
 
 // The space of the array `items`, whose first item is the family `name`,
@@ -620,16 +808,25 @@ function paired(d: read.Document, items: [pdf.Object], name: string, depth: i32)
     return (family(name), 0i64);
   }
   let (under, cost) = space_in(d, items[1], 1);
-  return (Space { kind: PATTERN, base: UNKNOWN, table: [], tint: [], under: [under] }, cost);
+  return (Space { ...plain(PATTERN), under: [under] }, cost);
 }
 
 function listed(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
-  if (name == "ICCBased" && items.len() > 1) {
+  if (items.len() > 1 && name == "ICCBased") {
     return profiled(d, items[1]);
+  }
+  if (items.len() > 1 && name == "Lab") {
+    return lab_space(d, items[1]);
   }
   if (items.len() < 4) {
     return paired(d, items, name, depth);
   }
+  return of_four(d, items, name, depth);
+}
+
+// The space of the array `items` of four items or more, whose first item
+// is the family `name`, and the cost of the read.
+function of_four(d: read.Document, items: [pdf.Object], name: string, depth: i32): (Space, i64) {
   if ((name == "Indexed" || name == "I") && depth == 0) {
     return tabled(d, items);
   }
@@ -680,6 +877,11 @@ function space_named(d: read.Document, spaces: pdf.Object, name: string): (Space
 // mode.
 struct Style { face: i32, size: f64, spacing: f64, word: f64, scale: f64, leading: f64, rise: f64, mode: i32 }
 
+// The soft mask of a graphics state. `shape` is the clip with no soft
+// mask. `values` has the value of the mask, from 0 to 255, for each
+// pixel of the rectangle of `shape`.
+struct Veil { shape: Clip, values: Clip }
+
 // What `q` saves and `Q` gives back. `matrix` takes the units of the
 // content to pixels. The two alphas are from 0 to 255.
 struct Graphics {
@@ -697,9 +899,22 @@ struct Graphics {
   fixed: boolean,
   fill_alpha: i32,
   stroke_alpha: i32,
+  // The blend mode, as its index in `MODES`.
+  blend: i32,
   pen: vector.Pen,
+  // The pixels that a paint can change, with the soft mask in them.
   clip: Clip,
+  // The soft mask: no item, or one item.
+  veil: Veil[],
   style: Style,
+}
+
+// `g` with no soft mask.
+function (g: Graphics) unveiled(): Graphics {
+  if (g.veil.len() == 0) {
+    return g;
+  }
+  return Graphics { ...g, clip: g.veil[0].shape, veil: [] };
 }
 
 function cap_of(n: f64): vector.Cap {
@@ -761,6 +976,27 @@ function (g: Graphics) with_number(key: string, n: f64): Graphics {
   return g;
 }
 
+// The blend modes that the module reads. `Normal` is the first.
+const MODES: string[] = ["Normal", "Multiply", "Screen", "Overlay", "Darken", "Lighten", "ColorDodge", "ColorBurn", "HardLight", "SoftLight", "Difference", "Exclusion", "Hue", "Saturation", "Color", "Luminosity"];
+
+// The index in `MODES` of the blend mode `value`, and the cost of the
+// read. An array of names gives the first name that the module reads. A
+// value with no such name gives `Normal`.
+function mode_of(d: read.Document, value: pdf.Object): (i32, i64) {
+  let pdf.List(items) = value else {
+    return (MODES.index_of(read.name_of(value)).unwrap_or(0), 0i64);
+  };
+  let cost = 0i64;
+  for item in items {
+    let (name, more) = d.resolved_within(item, cost);
+    cost += more + 1i64;
+    if let Some(at) = MODES.index_of(read.name_of(name)) {
+      return (at, cost);
+    }
+  }
+  return (0, cost);
+}
+
 // `g` with the key `key` of a graphics state dictionary, which has the
 // value `value`, and the cost of the read.
 function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Object): (Graphics, i64) {
@@ -774,11 +1010,15 @@ function (g: Graphics) with_entry(d: read.Document, key: string, value: pdf.Obje
     }
     return (g, 0i64);
   }
+  if (key == "BM") {
+    let (mode, cost) = mode_of(d, value);
+    return (Graphics { ...g, blend: mode }, cost);
+  }
   return (g.with_number(key, read.real(value)), 0i64);
 }
 
 // The keys of a graphics state dictionary that the module reads.
-const STATE_KEYS: string[] = ["LW", "LC", "LJ", "ML", "CA", "ca", "D"];
+const STATE_KEYS: string[] = ["LW", "LC", "LJ", "ML", "CA", "ca", "D", "BM"];
 
 // `g` with each key of the graphics state dictionary `dict` that the
 // module reads, and the cost of the read.
@@ -1568,7 +1808,10 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 // The parts of the resources that the content names. `base` is the
 // matrix at the start of the content, which takes the space of a pattern
 // to pixels. `kept` has the shadings that the content named, and `tiles`
-// has the pictures of the patterns of tiles that it named.
+// has the pictures of the patterns of tiles that it named. `marks` is
+// the count of the marked-content sequences that are open. `hidden` is
+// that count at the start of the sequence that hides the content, or 0
+// for content that shows.
 struct Scope {
   resources: pdf.Object,
   objects: pdf.Object,
@@ -1580,6 +1823,9 @@ struct Scope {
   base: vector.Matrix,
   kept: Kept[],
   tiles: Laid[],
+  properties: pdf.Object,
+  marks: i32,
+  hidden: i32,
 }
 
 // The scope of the resources `resources` for content that starts with the
@@ -1591,8 +1837,23 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
   let (fonts, fourth) = d.get_with_cost(resources, "Font");
   let (patterns, fifth) = d.get_with_cost(resources, "Pattern");
   let (shadings, sixth) = d.get_with_cost(resources, "Shading");
-  let scope = Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts, patterns: patterns, shadings: shadings, base: base, kept: [], tiles: [] };
-  return (scope, first + second + third + fourth + fifth + sixth);
+  let (properties, seventh) = d.get_with_cost(resources, "Properties");
+  let scope = Scope {
+    resources: resources,
+    objects: objects,
+    spaces: spaces,
+    states: states,
+    fonts: fonts,
+    patterns: patterns,
+    shadings: shadings,
+    base: base,
+    kept: [],
+    tiles: [],
+    properties: properties,
+    marks: 0,
+    hidden: 0,
+  };
+  return (scope, first + second + third + fourth + fifth + sixth + seventh);
 }
 
 // The state of the module while it paints the content of one page.
@@ -1618,6 +1879,10 @@ struct Run {
   // points are pixels.
   letters: vector.Path,
   known: Fonts,
+  // The state of the optional content of the document.
+  layers: read.Layers,
+  // The rectangle of the paint in the pixels, and a spare layer.
+  layer: Layer,
 }
 
 // The part of the budget that the mask `m` uses: 1 for each 16 pixels of
@@ -1648,16 +1913,16 @@ const AROUND: i64 = 16i64;
 
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
-  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer });
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
 function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let cost = cost_of(m);
   let next = painted(out, w, m, g.clip, c, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // `r` after a fill of `path` with the rule `rule`.
@@ -1701,8 +1966,9 @@ function (own r: Run) stroked(path: vector.Path): Run {
 // pixels.
 function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
   let (m, work) = vector.fill_with(path, rule, region_of(r.g.clip, r.w, r.h), r.budget);
-  let cost = work + CLIP * cost_of(m);
-  let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m) };
+  let veil = r.g.veil;
+  let cost = work + CLIP * cost_of(m) * ((1 + veil.len()) as i64);
+  let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m), veil: shaped(veil, m) };
   return Run { ...r, g: g, budget: r.budget - cost };
 }
 
@@ -1746,6 +2012,349 @@ function (own r: Run) shown(name: string): Run {
     r = r.clipped(path.transformed(m), rule_of(clip));
   }
   return r;
+}
+```
+
+### Layers
+
+A *layer* has the pixels of a paint that does not go over the page directly. The pixels of a layer start with no paint. Each paint function keeps the part of a pixel that has paint in the fourth byte of the pixel. A layer thus has the alpha of each of its pixels, and its three levels have that alpha as a factor.
+
+A blend mode other than `Normal` needs a layer. The module paints the object in the layer, and then the layer goes over the page. For each pixel, the colour of the layer and the colour of the page give a third colour by the function of the blend mode. A pixel of the page with no paint has no colour for that function: the colour of the layer goes there as it is.
+
+A *transparency group* is a form that paints as one object. When the graphics state has an alpha or a blend mode, the content of the group paints in a layer. The alpha then applies to the layer one time.
+
+A *soft mask* has a value from 0 to 1 for each pixel, and that value multiplies the alpha of a paint. The values come from a group, which paints in a layer one time, when the content sets the graphics state. The module then keeps the values as a part of the clip: each paint function has the clip already. The graphics state also keeps the clip with no soft mask, for the state that removes the mask.
+
+```fern
+<<layers>>=
+// A rectangle of pixels that paint changed: the columns from `left` to
+// before `right`, and the rows from `top` to before `bottom`. It has no
+// pixel when `right` is not more than `left`.
+struct Mark { left: i32, top: i32, right: i32, bottom: i32 }
+
+function no_mark(): Mark {
+  return Mark { left: 0, top: 0, right: 0, bottom: 0 };
+}
+
+// `m` with the rectangle of `width` by `height` pixels at (left, top).
+function (m: Mark) with(left: i32, top: i32, width: i32, height: i32): Mark {
+  if (width <= 0 || height <= 0) {
+    return m;
+  }
+  if (m.right <= m.left) {
+    return Mark { left: left, top: top, right: left + width, bottom: top + height };
+  }
+  return Mark { left: m.left.min(left), top: m.top.min(top), right: m.right.max(left + width), bottom: m.bottom.max(top + height) };
+}
+
+// True when `m` has each pixel of the rectangle of `width` by `height`
+// pixels at (left, top).
+function (m: Mark) has(left: i32, top: i32, width: i32, height: i32): boolean {
+  return left >= m.left && top >= m.top && left + width <= m.right && top + height <= m.bottom;
+}
+
+// The part of `m` in a picture of `w` by `h` pixels.
+function (m: Mark) region(w: i32, h: i32): vector.Region {
+  let (left, top) = (m.left.max(0), m.top.max(0));
+  let (right, bottom) = (m.right.min(w), m.bottom.min(h));
+  if (right <= left || bottom <= top) {
+    return vector.Region { left: 0, top: 0, width: 0, height: 0 };
+  }
+  return vector.Region { left: left, top: top, width: right - left, height: bottom - top };
+}
+
+// The state of the layers of a run. `mark` is the rectangle of the paint
+// in the pixels of the run. `spare` is a layer with no paint for the
+// next paint that needs one, or no bytes.
+struct Layer { spare: u8[], mark: Mark }
+
+function no_layer(): Layer {
+  return Layer { spare: [], mark: no_mark() };
+}
+
+function (own l: Layer) with_mark(m: Mark): Layer {
+  let Layer { spare, mark } = l;
+  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.right - m.left, m.bottom - m.top) };
+}
+
+function (own l: Layer) with_mask(m: vector.Mask): Layer {
+  if (l.mark.has(m.left, m.top, m.width, m.height)) {
+    return l;
+  }
+  let Layer { spare, mark } = l;
+  return Layer { spare: spare, mark: mark.with(m.left, m.top, m.width, m.height) };
+}
+
+// The level of a channel of a layer with no alpha as a factor. `level`
+// has the alpha `a` as a factor.
+@inline
+function bare(level: u8, a: i32): i32 {
+  return ((level as i32 * 255 + a / 2) / a).min(255);
+}
+
+// The level of a channel of the page with no part of the white paper.
+// The pixel has paint in the part `a` of 255.
+@inline
+function unpapered(level: u8, a: i32): i32 {
+  return (((level as i32 + a - 255).max(0) * 255 + a / 2) / a).min(255);
+}
+
+@inline
+function multiplied(b: i32, s: i32): i32 {
+  return (b * s + 127) / 255;
+}
+
+@inline
+function screened(b: i32, s: i32): i32 {
+  return b + s - multiplied(b, s);
+}
+
+// `HardLight` for the level `s` over the level `b`.
+@inline
+function hard(b: i32, s: i32): i32 {
+  return if (s < 128) { multiplied(b, 2 * s) } else { screened(b, 2 * s - 255) };
+}
+
+// `SoftLight` for the level `s` over the level `b`.
+function soft(b: i32, s: i32): i32 {
+  let (cb, cs) = (b as f64 / 255.0, s as f64 / 255.0);
+  if (cs <= 0.5) {
+    return ((cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)) * 255.0 + 0.5) as i32;
+  }
+  let d = if (cb <= 0.25) { ((16.0 * cb - 12.0) * cb + 4.0) * cb } else { cb.sqrt() };
+  return ((cb + (2.0 * cs - 1.0) * (d - cb)) * 255.0 + 0.5) as i32;
+}
+
+// `ColorDodge` and `ColorBurn` for the level `s` over the level `b`.
+function dodged(b: i32, s: i32): i32 {
+  if (b == 0) {
+    return 0;
+  }
+  return if (s == 255) { 255 } else { (b * 255 / (255 - s)).min(255) };
+}
+
+function burned(b: i32, s: i32): i32 {
+  if (b == 255) {
+    return 255;
+  }
+  return if (s == 0) { 0 } else { 255 - ((255 - b) * 255 / s).min(255) };
+}
+
+// The level `s` over the level `b` with the blend mode `mode`, for the
+// modes that have a contrast: from `Overlay` to `SoftLight` without
+// `Darken` and `Lighten`.
+function contrasted(mode: i32, b: i32, s: i32): i32 {
+  if (mode == 3) {
+    return hard(s, b);
+  }
+  if (mode == 6) {
+    return dodged(b, s);
+  }
+  if (mode == 7) {
+    return burned(b, s);
+  }
+  return if (mode == 8) { hard(b, s) } else { soft(b, s) };
+}
+
+// The level `s` over the level `b` with the blend mode `mode`, which
+// uses each channel alone: a mode from `Multiply` to `Exclusion`.
+function blend_level(mode: i32, b: i32, s: i32): i32 {
+  if (mode == 1) {
+    return multiplied(b, s);
+  }
+  if (mode == 2) {
+    return screened(b, s);
+  }
+  if (mode == 4 || mode == 5) {
+    return if (mode == 4) { b.min(s) } else { b.max(s) };
+  }
+  if (mode == 10) {
+    return (b - s).abs();
+  }
+  if (mode == 11) {
+    return b + s - (2 * b * s + 127) / 255;
+  }
+  return contrasted(mode, b, s);
+}
+
+// The lightness of a colour, and the range of its levels.
+function lightness(r: f64, g: f64, b: f64): f64 {
+  return 0.3 * r + 0.59 * g + 0.11 * b;
+}
+
+function range_of(c: Color): f64 {
+  return (c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b)) as f64;
+}
+
+// The level `v` of a colour with the lightness `l`, moved to the range
+// from 0 to 255. `low` and `high` are the least and the greatest level
+// of the colour.
+function fitted_level(v: f64, l: f64, low: f64, high: f64): i32 {
+  let out = v;
+  if (low < 0.0) {
+    out = l + (out - l) * l / (l - low);
+  }
+  if (high > 255.0) {
+    out = l + (out - l) * (255.0 - l) / (high - l);
+  }
+  return (out + 0.5).max(0.0).min(255.0) as i32;
+}
+
+// The colour (r, g, b) with the lightness `l`.
+function lit(r: f64, g: f64, b: f64, l: f64): Color {
+  let d = l - lightness(r, g, b);
+  let (x, y, z) = (r + d, g + d, b + d);
+  let (low, high) = (x.min(y).min(z), x.max(y).max(z));
+  return Color { r: fitted_level(x, l, low, high), g: fitted_level(y, l, low, high), b: fitted_level(z, l, low, high), none: false };
+}
+
+// The colour `c` with the range `range` of its levels and the lightness
+// `l`.
+function ranged(c: Color, range: f64, l: f64): Color {
+  let low = c.r.min(c.g).min(c.b) as f64;
+  let wide = range_of(c);
+  if (wide <= 0.0) {
+    return lit(0.0, 0.0, 0.0, l);
+  }
+  let k = range / wide;
+  return lit((c.r as f64 - low) * k, (c.g as f64 - low) * k, (c.b as f64 - low) * k, l);
+}
+
+// The colour `s` over the colour `b` with the blend mode `mode`, which
+// uses the three channels together: a mode from `Hue` to `Luminosity`.
+function toned(mode: i32, b: Color, s: Color): Color {
+  let below = lightness(b.r as f64, b.g as f64, b.b as f64);
+  if (mode == 12) {
+    return ranged(s, range_of(b), below);
+  }
+  if (mode == 13) {
+    return ranged(b, range_of(s), below);
+  }
+  if (mode == 14) {
+    return lit(s.r as f64, s.g as f64, s.b as f64, below);
+  }
+  return lit(b.r as f64, b.g as f64, b.b as f64, lightness(s.r as f64, s.g as f64, s.b as f64));
+}
+
+// The colour `s` over the colour `b` with the blend mode `mode`.
+function blend_of(mode: i32, b: Color, s: Color): Color {
+  if (mode >= 12) {
+    return toned(mode, b, s);
+  }
+  return Color { r: blend_level(mode, b.r, s.r), g: blend_level(mode, b.g, s.g), b: blend_level(mode, b.b, s.b), none: false };
+}
+
+// `page` with the pixel at `i` of the layer `layer` over its pixel at
+// `i`. The pixel of the layer has paint. `alpha` is the alpha of the
+// layer, and `mode` is its blend mode.
+function blended_pixel(own page: u8[], layer: [u8], i: i32, mode: i32, alpha: i32): u8[] {
+  let cover = layer[i + 3] as i32;
+  let s = Color { r: bare(layer[i], cover), g: bare(layer[i + 1], cover), b: bare(layer[i + 2], cover), none: false };
+  let below = page[i + 3] as i32;
+  let a = (cover * alpha + 127) / 255;
+  if (mode == 0 || below == 0) {
+    return over(page, i, s, a);
+  }
+  let c = blend_of(mode, Color { r: unpapered(page[i], below), g: unpapered(page[i + 1], below), b: unpapered(page[i + 2], below), none: false }, s);
+  let none = 255 - below;
+  let both = Color { r: (none * s.r + below * c.r + 127) / 255, g: (none * s.g + below * c.g + 127) / 255, b: (none * s.b + below * c.b + 127) / 255, none: false };
+  return over(page, i, both, a);
+}
+
+// `page` with the pixels of the layer `layer` over it, in the rectangle
+// `box`. The two have `w` pixels in a row. `values` has the value of a
+// soft mask for each pixel of the layer that has paint.
+function composed(own page: u8[], layer: [u8], w: i32, box: vector.Region, mode: i32, alpha: i32, values: Clip): u8[] {
+  for y in box.top..box.top + box.height {
+    for x in box.left..box.left + box.width {
+      let i = 4 * (y * w + x);
+      if (layer[i + 3] != 0u8) {
+        page = blended_pixel(page, layer, i, mode, (alpha * clip_at(values, x, y) + 127) / 255);
+      }
+    }
+  }
+  return page;
+}
+
+// How a soft mask gets its values from the layer of its group. `back` is
+// the colour below the group, for a mask of the luminosity. `table` has
+// the value of the mask for each level of the alpha or of the
+// luminosity.
+struct Soft { luminosity: boolean, back: Color, table: u8[] }
+
+// The value of `s` for the pixel at `i` of the layer `layer`.
+function (s: Soft) at(layer: [u8], i: i32): u8 {
+  let cover = layer[i + 3] as i32;
+  if (!s.luminosity) {
+    return s.table[cover];
+  }
+  let none = 255 - cover;
+  let r = layer[i] as i32 + (none * s.back.r + 127) / 255;
+  let g = layer[i + 1] as i32 + (none * s.back.g + 127) / 255;
+  let b = layer[i + 2] as i32 + (none * s.back.b + 127) / 255;
+  return s.table[((30 * r + 59 * g + 11 * b) / 100).min(255)];
+}
+
+// The values of `s` for the pixels of the rectangle `box` of the layer
+// `layer`, which has `w` pixels in a row.
+function (s: Soft) values(layer: [u8], w: i32, box: vector.Region): Clip {
+  let coverage = __alloc_u8(box.width * box.height);
+  for y in 0..box.height {
+    let row = 4 * ((box.top + y) * w + box.left);
+    for x in 0..box.width {
+      coverage = coverage.with(y * box.width + x, s.at(layer, row + 4 * x));
+    }
+  }
+  return Clip { all: false, mask: vector.Mask { left: box.left, top: box.top, width: box.width, height: box.height, coverage: coverage } };
+}
+
+// `layer` with no paint in the rectangle `box`.
+function cleared(own layer: u8[], w: i32, box: vector.Region): u8[] {
+  for y in box.top..box.top + box.height {
+    for i in 4 * (y * w + box.left)..4 * (y * w + box.left + box.width) {
+      layer = layer.with(i, 0u8);
+    }
+  }
+  return layer;
+}
+
+// The pixels below a new layer and the rectangle of their paint, and `r`
+// with that layer for its paint. The paint in the layer has the blend
+// mode `Normal`.
+function (own r: Run) lifted(): (u8[], Mark, Run) {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let Layer { spare, mark } = layer;
+  let made = spare.len() != 4 * w * h;
+  let top = if (made) { __alloc_u8(4 * w * h) } else { spare };
+  let cost = if (made) { (w * h / 16 + 1) as i64 } else { 0i64 };
+  let plain = Graphics { ...g, blend: 0 };
+  return (out, mark, Run { out: top, w: w, h: h, g: plain, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: no_layer() });
+}
+
+// `r` with its layer over the pixels `page`, which become its pixels
+// again. `under` is the rectangle of the paint in `page`. `mode` is the
+// blend mode of the layer and of `r` after it, and `alpha` is the alpha
+// of the layer. `values` has the values of a soft mask for the layer.
+function (own r: Run) settled(own page: u8[], under: Mark, mode: i32, alpha: i32, values: Clip): Run {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let box = layer.mark.region(w, h);
+  let next = composed(page, out, w, box, mode, alpha, values);
+  let spare = cleared(out, w, box);
+  let cost = box.width as i64 * (box.height as i64);
+  let after = Graphics { ...g, blend: mode };
+  let both = Layer { spare: spare, mark: under.with(box.left, box.top, box.width, box.height) };
+  return Run { out: next, w: w, h: h, g: after, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: both };
+}
+
+// The values of the soft mask `soft` in the rectangle `box`, from the
+// layer of `r`. Also `r` with the pixels `page` again, as they were
+// before `lifted`. Each pixel of `box` uses 1 of the budget.
+function (own r: Run) lowered(own page: u8[], under: Mark, soft: Soft, box: vector.Region): (Clip, Run) {
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
+  let values = soft.values(out, w, box);
+  let spare = cleared(out, w, layer.mark.region(w, h));
+  let cost = box.width as i64 * (box.height as i64);
+  return (values, Run { out: page, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: Layer { spare: spare, mark: under } });
 }
 ```
 
@@ -1855,8 +2464,9 @@ struct Ink { stamps: boolean, w: i32, within: vector.Region, clip: Clip, color: 
 // last glyph, and the part of the budget that they use. `path` has the
 // glyphs in the units of the content, for text that the module does not
 // stamp. `out` has the pixels of the picture and `strike` has the masks,
-// for text that it stamps.
-struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike }
+// for text that it stamps. `mark` is the rectangle of the pixels that the
+// stamps changed.
+struct Shown { path: vector.Path, text: vector.Matrix, cost: i64, out: u8[], strike: Strike, mark: Mark }
 
 // The part of an em from the origin of a glyph of a vertical font down to
 // its baseline.
@@ -1884,9 +2494,9 @@ function advance_of(c: Face, t: Style, w: f64, word: f64): vector.Matrix {
 // `s` with the outline of the glyph `g` of `p` in its path. `m` takes the
 // units of the program to the units of the content.
 function (own s: Shown) with_outline(p: Program, g: i32, m: vector.Matrix): Shown {
-  let Shown { path, text, cost, out, strike } = s;
+  let Shown { path, text, cost, out, strike, mark } = s;
   let outline = p.path(g);
-  return Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike };
+  return Shown { path: path.with_path(outline, m), text: text, cost: cost + outline.verbs.len() as i64 * EDGE, out: out, strike: strike, mark: mark };
 }
 
 // The most pixels from the picture to the origin of a glyph that the
@@ -1901,7 +2511,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
   if (!(m.e.abs() < FAR && m.f.abs() < FAR)) {
     return s;
   }
-  let Shown { path, text, cost, out, strike } = s;
+  let Shown { path, text, cost, out, strike, mark } = s;
   let (x, px) = split((m.e * (ACROSS as f64)).round() as i32, ACROSS);
   let (y, py) = split((m.f * (DOWN as f64)).round() as i32, DOWN);
   let key = g * (ACROSS * DOWN) + py * ACROSS + px;
@@ -1910,7 +2520,7 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
     let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py, most - cost);
     cost += more;
     if (cost > most) {
-      return Shown { path: path, text: text, cost: cost, out: out, strike: strike };
+      return Shown { path: path, text: text, cost: cost, out: out, strike: strike, mark: mark };
     }
     if let Some(mask) = made {
       strike = strike.with_mask(key, mask);
@@ -1919,14 +2529,16 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
       let (whole, work) = vector.fill_with(p.path(g).transformed(m), vector.NonZero, ink.within, most - cost);
       cost += work + cost_of(whole);
       out = painted(out, ink.w, whole, ink.clip, ink.color, 255);
+      mark = mark.with(whole.left, whole.top, whole.width, whole.height);
     }
   }
   if (k >= 0) {
     let mask = strike.masks[k];
     cost += mask.coverage.len() as i64 / 16i64;
     out = stamped(out, ink.w, mask, x, y, ink.within, ink.clip, ink.color);
+    mark = mark.with(mask.left + x, mask.top + y, mask.width, mask.height);
   }
-  return Shown { path: path, text: text, cost: cost, out: out, strike: strike };
+  return Shown { path: path, text: text, cost: cost, out: out, strike: strike, mark: mark };
 }
 
 // `s` after the code `code` of `n` bytes in the font `c`. Each glyph
@@ -1942,8 +2554,8 @@ function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64
     s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
   }
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
-  let Shown { path, text, cost, out, strike } = s;
-  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike };
+  let Shown { path, text, cost, out, strike, mark } = s;
+  return Shown { path: path, text: advance_of(c, t, w, word).then(text), cost: cost + 1i64, out: out, strike: strike, mark: mark };
 }
 
 // `s` after the string `b` in the font `c`. The string stops when its
@@ -1982,18 +2594,18 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
 // that has no pixel and no mask in that strike. Also the index of the
 // strike in the fonts of `r`. `k` and `fresh` are as in `lent_strike`.
 function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let (strike, rest, at) = lent_strike(known, k, fresh);
-  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest }, at);
+  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer }, at);
 }
 
 // `r` with the pixels `out`, and with the strike `s` at the index `k` of
 // its strikes.
-function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32): Run {
-  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32, mark: Mark): Run {
+  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let Fonts { numbers, faces, strikes, turn, substitutes } = known;
   let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
-  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest };
+  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers, layer: layer.with_mark(mark) };
 }
 
 // How `r` paints text of the font `c` in the text state `t`. The module
@@ -2040,7 +2652,7 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
     r = rest;
     index = at;
   }
-  let s = Shown { path: vector.path(), text: r.text, cost: 0i64, out: pixels, strike: masks };
+  let s = Shown { path: vector.path(), text: r.text, cost: 0i64, out: pixels, strike: masks, mark: no_mark() };
   for item in items {
     if let pdf.Text(b) = item {
       s = s.with_string(c, t, ink, b, r.budget);
@@ -2050,10 +2662,10 @@ function (own r: Run) styled(items: [pdf.Object], t: Style): Run {
       s = Shown { ...s, text: move.then(s.text) };
     }
   }
-  let Shown { path, text, cost, out, strike: after } = s;
+  let Shown { path, text, cost, out, strike: after, mark } = s;
   r = Run { ...r, text: text, budget: r.budget - cost };
   if (ink.stamps) {
-    return r.with_stamps(out, after, index);
+    return r.with_stamps(out, after, index, mark);
   }
   return r.inked(path, t.mode);
 }
@@ -2156,6 +2768,9 @@ function parts_of(s: Space): i32 {
   if (s.kind == TINT) {
     return s.tint[0].inputs;
   }
+  if (s.kind == LAB) {
+    return 3;
+  }
   return if (is_device(s.kind)) { s.kind } else { 0 };
 }
 
@@ -2251,15 +2866,20 @@ function span(bits: i32): i32 {
 
 // The number of each value of the part `k` of a sample of `h`. The
 // `Decode` array gives the number of the least value and of the largest
-// value. They are 0 and `most` in an image with no such array.
-function numbers_in(h: Header, k: i32, most: f64): f64[] {
-  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (0.0, most) };
+// value. They are `least` and `most` in an image with no such array.
+function numbers_from(h: Header, k: i32, least: f64, most: f64): f64[] {
+  let (lo, hi) = if (h.decode.len() >= 2 * k + 2) { (h.decode[2 * k], h.decode[2 * k + 1]) } else { (least, most) };
   let n = span(h.bits);
   let out: f64[] = [];
   for v in 0..n {
     out = out.append(lo + (hi - lo) * (v as f64) / ((n - 1) as f64));
   }
   return out;
+}
+
+@inline
+function numbers_in(h: Header, k: i32, most: f64): f64[] {
+  return numbers_from(h, k, 0.0, most);
 }
 
 // The level of each value of the part `k` of a sample of `h`.
@@ -2395,6 +3015,77 @@ function inked_samples(h: Header, b: [u8]): u8[] {
   return out;
 }
 
+// The count of the steps of the table of `curve_of`.
+const CURVE: i32 = 4096;
+
+// The level of sRGB for linear light from 0 to 1 in `CURVE` equal steps.
+function curve_of(): u8[] {
+  let out = __alloc_u8(CURVE + 1);
+  for i in 0..CURVE + 1 {
+    out = out.with(i, encoded(i as f64 / (CURVE as f64)) as u8);
+  }
+  return out;
+}
+
+// The level that `encoded` gives for the linear light `x`, with the
+// table `curve` of `curve_of`. Each number between two entries with the
+// same level has that level, and it needs no power function.
+@inline
+function quick(curve: [u8], x: f64): u8 {
+  if (!(x > 0.0)) {
+    return 0u8;
+  }
+  if (x >= 1.0) {
+    return 255u8;
+  }
+  let i = (x * (CURVE as f64)) as i32;
+  return if (curve[i] == curve[i + 1]) { curve[i] } else { encoded(x) as u8 };
+}
+
+// What each value of a sample of an image in a `Lab` space gives. `m`
+// and `y` are for a value of L*: its part of each sum, and the part `y`
+// of the white point. `a` and `b` are for a value of a* and of b*: what
+// it adds to `m` and what it takes from `m`.
+struct Axes { m: f64[], y: f64[], a: f64[], b: f64[] }
+
+function axes_of(h: Header): Axes {
+  let range = h.space.lab[0].range;
+  let out = Axes { m: [], y: [], a: [], b: [] };
+  for v in numbers_from(h, 0, 0.0, 100.0) {
+    let m = (held(v, 0.0, 100.0) + 16.0) / 116.0;
+    out = Axes { ...out, m: out.m.append(m), y: out.y.append(uncubed(m)) };
+  }
+  for v in numbers_from(h, 1, range[0], range[1]) {
+    out = Axes { ...out, a: out.a.append(held(v, range[0], range[1]) / 500.0) };
+  }
+  for v in numbers_from(h, 2, range[2], range[3]) {
+    out = Axes { ...out, b: out.b.append(held(v, range[2], range[3]) / 200.0) };
+  }
+  return out;
+}
+
+// The colours of the image `h` with a `Lab` space and the bytes `b`.
+// Each colour is the colour that `lab_color` gives.
+function lab_samples(h: Header, b: [u8]): u8[] {
+  let axes = axes_of(h);
+  let t = h.space.lab[0].light;
+  let curve = curve_of();
+  let stride = h.stride() as i32;
+  let out = __alloc_u8(3 * h.width * h.height);
+  for row in 0..h.height {
+    for column in 0..h.width {
+      let value = part_at(b, row * stride, 3 * column, h.bits);
+      let m = axes.m[value];
+      let x = uncubed(m + axes.a[part_at(b, row * stride, 3 * column + 1, h.bits)]);
+      let y = axes.y[value];
+      let z = uncubed(m - axes.b[part_at(b, row * stride, 3 * column + 2, h.bits)]);
+      let at = 3 * (row * h.width + column);
+      out = out.with(at, quick(curve, light_at(t, 0, x, y, z))).with(at + 1, quick(curve, light_at(t, 3, x, y, z))).with(at + 2, quick(curve, light_at(t, 6, x, y, z)));
+    }
+  }
+  return out;
+}
+
 // The colours of the image `h` with the bytes `b`: three bytes for each
 // sample.
 function colors_of(h: Header, b: u8[]): u8[] {
@@ -2403,6 +3094,9 @@ function colors_of(h: Header, b: u8[]): u8[] {
   }
   if (h.space.kind == TINT) {
     return inked_samples(h, b);
+  }
+  if (h.space.kind == LAB) {
+    return lab_samples(h, b);
   }
   return if (h.space.kind == CMYK) { cmyk_samples(h, b) } else { indexed_samples(h, b) };
 }
@@ -2455,56 +3149,64 @@ function key_alpha(h: Header, b: [u8]): u8[] {
   return out;
 }
 
-// The samples of the JPEG file `b`, with `parts` bytes for each sample.
-// A file with three components gives its reds to a gray image.
-function jpeg_samples(b: [u8], parts: i32): Samples {
+// The levels of `count` samples with `parts` levels each, from the bytes
+// of a JPEG file with `channels` levels for each pixel. A file with three
+// components gives its reds to a sample with one level. A gray file gives
+// its level to each level of a sample with three. Each other difference
+// gives no levels.
+function refitted(bytes: u8[], channels: i32, parts: i32, count: i32): u8[] {
+  if (channels == parts) {
+    return bytes;
+  }
+  if (channels == 3 && parts == 1) {
+    let reds = __alloc_u8(count);
+    for i in 0..count {
+      reds = reds.with(i, bytes[3 * i]);
+    }
+    return reds;
+  }
+  if (channels != 1 || parts != 3) {
+    return [];
+  }
+  let grays = __alloc_u8(3 * count);
+  for i in 0..count {
+    grays = grays.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
+  }
+  return grays;
+}
+
+// The header of the image `h` with the data `data`. A JPEG file gives
+// the size of its frame, and its samples have 8 bits. Data that is not a
+// JPEG file gives a header with no size.
+function framed(h: Header, data: read.Data): Header {
+  if (data.codec != "DCTDecode") {
+    return h;
+  }
+  let (width, height) = jpeg.size_of(data.bytes).unwrap_or((0, 0));
+  return Header { ...h, width: width, height: height, bits: 8 };
+}
+
+// The samples of the JPEG file `b` of an image with the header `h`, which
+// has the size of the frame of the file.
+function jpeg_of(h: Header, b: [u8]): Samples {
   let Ok(pixels) = jpeg.decode_pixels(b, SAMPLES) else {
     return no_samples();
   };
   let jpeg.Pixels { width, height, channels, bytes } = pixels;
-  if (channels == parts) {
-    return Samples { width: width, height: height, parts: parts, data: bytes, alpha: [] };
+  let levels = refitted(bytes, channels, h.parts, width * height);
+  if (width != h.width || height != h.height || levels.len() == 0) {
+    return no_samples();
   }
-  let count = width * height;
-  let data = __alloc_u8(parts * count);
-  if (parts == 1) {
-    for i in 0..count {
-      data = data.with(i, bytes[3 * i]);
-    }
-  } else {
-    for i in 0..count {
-      data = data.with(3 * i, bytes[i]).with(3 * i + 1, bytes[i]).with(3 * i + 2, bytes[i]);
-    }
-  }
-  return Samples { width: width, height: height, parts: parts, data: data, alpha: [] };
+  return coloured(h, levels);
 }
 
-// The samples of the JPEG file `b` of an image with the space `s`, which
-// has one ink. The levels of the file are the numbers of the ink.
-function inked_jpeg(s: Space, b: [u8]): Samples {
-  let gray = jpeg_samples(b, 1);
-  if (gray.width == 0) {
-    return gray;
+// The samples of the image `h` from the bytes `b` of its rows.
+function coloured(h: Header, b: u8[]): Samples {
+  let alpha = key_alpha(h, b);
+  if (h.space.kind == GRAY) {
+    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
   }
-  let numbers: f64[] = [];
-  for v in 0..256 {
-    numbers = numbers.append(v as f64 / 255.0);
-  }
-  let table = ink_colors(s, numbers);
-  let data = __alloc_u8(3 * gray.data.len());
-  for i in 0..gray.data.len() {
-    let v = 3 * (gray.data[i] as i32);
-    data = data.with(3 * i, table[v]).with(3 * i + 1, table[v + 1]).with(3 * i + 2, table[v + 2]);
-  }
-  return Samples { width: gray.width, height: gray.height, parts: 3, data: data, alpha: [] };
-}
-
-// The samples of the JPEG file `b` of an image with the header `h`.
-function jpeg_of(h: Header, b: [u8]): Samples {
-  if (h.space.kind != TINT) {
-    return jpeg_samples(b, if (h.space.kind == GRAY) { 1 } else { 3 });
-  }
-  return if (h.parts == 1) { inked_jpeg(h.space, b) } else { no_samples() };
+  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
 }
 
 // The samples of the data `data` of an image with the header `h`. Data
@@ -2521,11 +3223,23 @@ function samples_of(h: Header, data: read.Data): Samples {
   if (h.stencil) {
     return Samples { width: h.width, height: h.height, parts: 0, data: [], alpha: stencil_alpha(h, b) };
   }
-  let alpha = key_alpha(h, b);
-  if (h.space.kind == GRAY) {
-    return Samples { width: h.width, height: h.height, parts: 1, data: gray_levels(h, b), alpha: alpha };
+  return coloured(h, b);
+}
+
+// The samples of the data `data` of an image with the header `h`, and
+// the part of the budget that they use. `left` is the budget that
+// remains. An image that needs more has no samples, and a cost of more
+// than `left`.
+function read_samples(h: Header, data: read.Data, left: i64): (Samples, i64) {
+  let real = framed(h, data);
+  if (!real.is_read()) {
+    return (no_samples(), h.work());
   }
-  return Samples { width: h.width, height: h.height, parts: 3, data: colors_of(h, b), alpha: alpha };
+  let work = real.work();
+  if (work > left) {
+    return (no_samples(), left + 1i64);
+  }
+  return (samples_of(real, data), work);
 }
 
 // The samples of the image stream `number` with the dictionary `dict`,
@@ -2544,7 +3258,8 @@ function image_of(d: read.Document, number: i32, dict: pdf.Object, budget: i64):
   let Ok(data) = stream else {
     return (no_samples(), first + second);
   };
-  return (samples_of(h, data), first + second + work);
+  let (samples, used) = read_samples(h, data, budget - first - second);
+  return (samples, first + second + used);
 }
 
 // The samples of the inline image with the keys `keys` and the bytes
@@ -2565,7 +3280,8 @@ function inline_of(d: read.Document, keys: pdf.Object, bytes: [u8], spaces: pdf.
   let Ok(data) = stream else {
     return (no_samples(), first + second);
   };
-  return (samples_of(h, data), first + second + work);
+  let (samples, used) = read_samples(h, data, budget - first - second);
+  return (samples, first + second + used);
 }
 
 // The plane `plane` of `w` by `h` samples of `n` bytes, as a plane of
@@ -2938,9 +3654,9 @@ function (own r: Run) imaged(own s: Samples): Run {
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
   let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
   let cost = cost_of(m) * PICTURE;
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // `r` after a paint of the inline image of the operation `op`.
@@ -3429,9 +4145,9 @@ function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   if (cost > r.budget) {
     return Run { ...r, budget: r.budget - cost };
   }
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let next = shaded_in_box(out, w, m, g.clip, s, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // The index in `kept` of the shading that the content named `name`, or
@@ -3541,7 +4257,7 @@ The module makes a *tile* before the paint: one picture of the cells for one ste
 
 For each other pattern, the tile has two pixels for each pixel of the page across and down. A pixel of the paint then has the mean colour of the part of the tile that it covers. The module keeps such a tile with the mean of each square of two by two pixels. Thus a paint reads fewer pixels. For a pattern with a turn, a pixel of the paint is the nearest of those squares.
 
-A tile has an alpha for each pixel. The module paints the cells two times, on white and on black, and the difference of the two pictures gives the alpha. A pattern with no colours of its own needs one paint, in black on white.
+A tile has an alpha for each pixel. The module paints the cells in a picture with no paint, and each paint function keeps the alpha of a pixel. The levels of a pixel then have that alpha as a factor. A pattern with no colours of its own keeps only the alpha.
 
 When a tile has more pixels than the page, the picture is the page: the module paints each cell that the page shows.
 
@@ -3754,24 +4470,13 @@ function (own r: Run) with_cells(d: read.Document, c: Cell, lay: Lay, content: [
   return r;
 }
 
-// The pixels of a tile from the picture `light` of the cells on white
-// and the picture `dark` of the cells on black.
-function tile_of(light: [u8], dark: [u8]): u8[] {
-  let out = __alloc_u8(light.len());
-  for p in 0..light.len() / 4 {
-    let i = 4 * p;
-    let through = (light[i] as i32 - dark[i] as i32 + light[i + 1] as i32 - dark[i + 1] as i32 + light[i + 2] as i32 - dark[i + 2] as i32 + 1) / 3;
-    out = out.with(i, dark[i]).with(i + 1, dark[i + 1]).with(i + 2, dark[i + 2]).with(i + 3, (255 - through) as u8);
-  }
-  return out;
-}
-
 // The pixels of a tile with no colours of its own, from the picture
-// `light` of the cells in black on white.
-function stenciled(light: [u8]): u8[] {
-  let out = __alloc_u8(light.len());
-  for p in 0..light.len() / 4 {
-    let cover = 255u8 - light[4 * p];
+// `cells` of its cells. Each byte of a pixel gets the part of the pixel
+// that has paint.
+function stenciled(cells: [u8]): u8[] {
+  let out = __alloc_u8(cells.len());
+  for p in 0..cells.len() / 4 {
+    let cover = cells[4 * p + 3];
     out = out.with(4 * p, cover).with(4 * p + 1, cover).with(4 * p + 2, cover).with(4 * p + 3, cover);
   }
   return out;
@@ -3804,16 +4509,11 @@ function finished(own p: u8[], lay: Lay): u8[] {
 }
 
 // The pixels of the tile of `c` that the run `r` paints, with the budget
-// and the fonts of `r` after the paint. The picture of `r` is white.
+// and the fonts of `r` after the paint. The picture of `r` has no paint.
 function tile_pixels(d: read.Document, c: Cell, lay: Lay, content: [u8], own r: Run): (u8[], i64, Fonts) {
-  let first = r.with_cells(d, c, lay, content);
-  if (!c.colours) {
-    return (finished(stenciled(first.out), lay), first.budget, first.known);
-  }
-  let light = first.out;
-  let again = Run { ...first, out: __alloc_u8(4 * lay.width * lay.height) };
-  let second = again.with_cells(d, c, lay, content);
-  return (finished(tile_of(light, second.out), lay), second.budget, second.known);
+  let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget, text: _, line: _, letters: _, known, layers: _, layer: _ } = r.with_cells(d, c, lay, content);
+  let pixels = if (c.colours) { out } else { stenciled(out) };
+  return (finished(pixels, lay), budget, known);
 }
 
 // `r` after it makes the tile of the pattern `c`, and that tile. There
@@ -3834,11 +4534,11 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
   if (data.codec != "") {
     return (spent, []);
   }
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = spent;
-  let inside = Run { out: white(lay.width, lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known };
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = spent;
+  let inside = Run { out: __alloc_u8(4 * lay.width * lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known, layers: layers, layer: no_layer() };
   let (pixels, left, fonts) = tile_pixels(d, c, lay, data.bytes, inside);
   let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: black() };
-  let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts };
+  let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts, layers: layers, layer: layer };
   return (after, [Laid { name: name, tile: tile, base: base, page: lay.page }]);
 }
 
@@ -3985,7 +4685,7 @@ function tiled_level(under: u8, paint: i32, through: i32, part: i32): u8 {
 function tiled_over(own out: u8[], i: i32, c: Color, a: i32, part: i32): u8[] {
   let through = 255 - (a * part + 127) / 255;
   let (r, g, b) = (tiled_level(out[i], c.r, through, part), tiled_level(out[i + 1], c.g, through, part), tiled_level(out[i + 2], c.b, through, part));
-  return out.with(i, r).with(i + 1, g).with(i + 2, b);
+  return out.with(i, r).with(i + 1, g).with(i + 2, b).with(i + 3, tiled_level(out[i + 3], a, through, part));
 }
 
 // The levels of the colour `c` times the alpha `a`.
@@ -4254,10 +4954,10 @@ function tile_costs(t: Tile, upright: boolean): i64 {
 function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
   let upright = t.back.b == 0.0 && t.back.c == 0.0 || t.back.a == 0.0 && t.back.d == 0.0;
   let cost = cost_of(m) * tile_costs(t, upright);
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
   let next = if (!upright) { tiled_turned(out, k, t) } else { if (t.smooth) { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer.with_mask(m) };
 }
 
 // `r` after a paint of the pattern `p` over the mask `m` with the alpha
@@ -4739,9 +5439,147 @@ function (own r: Run) formed(d: read.Document, number: i32, dict: pdf.Object): R
   if let Some(box) = form.box {
     start = start.clipped(box.transformed(m), vector.NonZero);
   }
-  let done = interpreted(d, start, data.bytes);
+  let done = start.grouped(d, dict, data.bytes);
   let before: i32[] = [];
   return Run { ...done, g: g, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(done.forms[0:done.forms.len() - 1]) };
+}
+
+// `r` after a paint of the image `number` with a blend mode that is not
+// `Normal`.
+function (own r: Run) blended_image(d: read.Document, number: i32, dict: pdf.Object): Run {
+  let mode = r.g.blend;
+  let (page, under, top) = r.lifted();
+  return top.with_image(d, number, dict).settled(page, under, mode, 255, no_clip());
+}
+
+// `r` after the content `content` of a form with the dictionary `dict`.
+// A transparency group paints in a layer when the graphics state has an
+// alpha, a blend mode or a soft mask. The content of the group starts
+// with no alpha, with the blend mode `Normal` and with no soft mask.
+function (own r: Run) grouped(d: read.Document, dict: pdf.Object, content: [u8]): Run {
+  let (mode, alpha, veil) = (r.g.blend, r.g.fill_alpha, r.g.veil);
+  let plain = mode == 0 && alpha == 255 && veil.len() == 0;
+  if (plain || read.name_of(d.get(d.get(dict, "Group"), "S")) != "Transparency") {
+    return interpreted(d, r, content);
+  }
+  let values = if (veil.len() == 0) { no_clip() } else { veil[0].values };
+  let (page, under, top) = r.lifted();
+  let bare = top.g.unveiled();
+  let inside = Run { ...top, g: Graphics { ...bare, fill_alpha: 255, stroke_alpha: 255 } };
+  return interpreted(d, inside, content).settled(page, under, mode, alpha, values);
+}
+
+// The table of a soft mask with the transfer function `o`, and the cost
+// of the read. An object that is not a function with one input gives each
+// level as it is.
+function transfer_of(d: read.Document, o: pdf.Object): (u8[], i64) {
+  let table = __alloc_u8(256);
+  for k in 0..256 {
+    table = table.with(k, k as u8);
+  }
+  let budget = d.limit as i64;
+  let (found, left) = func.function_of(d, o, budget);
+  let Some(f) = found else {
+    return (table, budget - left);
+  };
+  if (f.inputs != 1 || f.outputs < 1) {
+    return (table, budget - left);
+  }
+  for k in 0..256 {
+    table = table.with(k, level(f.eval([k as f64 / 255.0])[0]) as u8);
+  }
+  return (table, budget - left + 256i64 * f.steps());
+}
+
+// The colour below the group of a soft mask, and the cost of the read:
+// the `BC` of the mask `mask` in the `CS` of the group `group`. A mask
+// with no `BC` has black. A group with no `CS` that the module reads
+// has the device space with the count of the numbers.
+function back_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Color, i64) {
+  let (array, first) = d.get_with_cost(mask, "BC");
+  let (n, second) = numbers_of(d, array);
+  let (about, third) = d.get_with_cost(group, "Group");
+  let (named, fourth) = space_in(d, read.get(about, "CS"), 0);
+  let cost = first + second + third + fourth + read.entry_count(about);
+  let s = if (named.kind == UNKNOWN) { plain(n.len()) } else { named };
+  if (n.len() == 0 || s.kind == UNKNOWN || s.kind == 2 || s.kind > CMYK && named.kind == UNKNOWN) {
+    return (black(), cost);
+  }
+  return (color_in(s, n), cost);
+}
+
+// How the soft mask `mask` gets its values, and the cost of the read.
+// `group` is the dictionary of its group. A mask whose `S` is not `Alpha`
+// is a mask of the luminosity.
+function soft_of(d: read.Document, mask: pdf.Object, group: pdf.Object): (Soft, i64) {
+  let (kind, first) = d.get_with_cost(mask, "S");
+  let (table, second) = transfer_of(d, read.get(mask, "TR"));
+  if (read.name_of(kind) == "Alpha") {
+    return (Soft { luminosity: false, back: black(), table: table }, first + second);
+  }
+  let (back, third) = back_of(d, mask, group);
+  return (Soft { luminosity: true, back: back, table: table }, first + second + third);
+}
+
+// `r` with the soft mask `soft`, whose group is the form `number` with
+// the dictionary `dict` and the content `content`. The matrix of the
+// group goes on the matrix of `r`, and the group starts with the graphics
+// state of a page. The group paints only in the rectangle of the clip of
+// `r`, because the mask has no values for the other pixels.
+function (own r: Run) veiled(d: read.Document, number: i32, dict: pdf.Object, content: [u8], soft: Soft): Run {
+  let (g, trace, outer, depth, floor) = (r.g, r.trace, r.scope, r.depth, r.floor);
+  let form = form_of(d, dict, outer.resources);
+  let m = form.matrix.then(g.matrix);
+  let forms = r.forms.append(number);
+  let whole = region_of(g.clip, r.w, r.h);
+  let (page, under, top) = r.lifted();
+  let inner = Graphics { ...first_state(m), clip: if (g.clip.all) { no_clip() } else { clip_of(whole) } };
+  let start = Run { ...top, g: inner, floor: depth, trace: no_trace(), scope: Scope { ...form.scope, base: m }, forms: forms, budget: top.budget - form.cost };
+  if let Some(box) = form.box {
+    start = start.clipped(box.transformed(m), vector.NonZero);
+  }
+  let done = interpreted(d, start, content);
+  let (values, back) = done.lowered(page, under, soft, whole);
+  let masked = Graphics { ...g, clip: narrowed(g.clip, values.mask), veil: [Veil { shape: g.clip, values: values }] };
+  let before: i32[] = [];
+  return Run { ...back, g: masked, depth: depth, floor: floor, trace: trace, scope: outer, forms: before.concat(back.forms[0:back.forms.len() - 1]), budget: back.budget - CLIP * cost_of(values.mask) };
+}
+
+// `r` with the soft mask of the dictionary `mask`. A mask has no effect
+// when its group is not a stream that the module can read. A group that
+// is in itself, or that is too deep, has no paint.
+function (own r: Run) with_veil(d: read.Document, mask: pdf.Object): Run {
+  let pdf.Ref(number) = read.get(mask, "G") else {
+    return r;
+  };
+  let (dict, first) = d.object_with_cost(number);
+  let (stream, second) = d.stream_with_cost(number, d.limit);
+  let spent = Run { ...r, budget: r.budget - PAINT - first - second };
+  let Ok(data) = stream else {
+    return spent;
+  };
+  if (data.codec != "") {
+    return spent;
+  }
+  let (soft, cost) = soft_of(d, mask, dict);
+  let ready = Run { ...spent, budget: spent.budget - cost };
+  let shut = ready.forms.len() >= FORMS || ready.forms.contains(number);
+  return ready.veiled(d, number, dict, data.bytes[0:if (shut) { 0 } else { data.bytes.len() }], soft);
+}
+
+// `r` after the `SMask` of the graphics state dictionary `state`. A
+// dictionary gives a new soft mask. Each other value removes the soft
+// mask.
+function (own r: Run) softened(d: read.Document, state: pdf.Object): Run {
+  let (value, cost) = d.get_with_cost(state, "SMask");
+  if let pdf.Null = value {
+    return Run { ...r, budget: r.budget - cost };
+  }
+  let bare = Run { ...r, g: r.g.unveiled(), budget: r.budget - cost };
+  if let pdf.Dict(_) = value {
+    return bare.with_veil(d, value);
+  }
+  return bare;
 }
 
 // `r` after `Do` paints the external object `name`.
@@ -4750,10 +5588,14 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
     return Run { ...r, budget: r.budget - read.entry_count(r.scope.objects) };
   };
   let (dict, cost) = d.object_with_cost(number);
-  let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
+  let (seen, more) = d.shows_with_cost(r.layers, read.get(dict, "OC"), 0i64);
+  let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost - more };
   let subtype = read.name_of(read.get(dict, "Subtype"));
+  if (!seen) {
+    return spent;
+  }
   if (subtype == "Image") {
-    return spent.with_image(d, number, dict);
+    return if (spent.g.blend == 0) { spent.with_image(d, number, dict) } else { spent.blended_image(d, number, dict) };
   }
   if (subtype != "Form" || spent.forms.len() >= FORMS) {
     return spent;
@@ -4768,9 +5610,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers, layer } = r;
   let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known };
+  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers, layer: layer };
 }
 
 // `r` after an operator of the pen.
@@ -4813,7 +5655,8 @@ function (own r: Run) drawn(d: read.Document, op: read.Operation): Run {
   if (name == "gs") {
     let (dict, cost) = d.get_with_cost(r.scope.states, read.name_of(op.operands[0]));
     let (g, more) = r.g.with_state(d, dict);
-    return Run { ...r, g: g, budget: r.budget - cost - more };
+    let next = Run { ...r, g: g, budget: r.budget - cost - more };
+    return next.softened(d, dict);
   }
   if (name == "Do") {
     return r.painted_object(d, read.name_of(op.operands[0]));
@@ -4883,13 +5726,93 @@ function trimmed(op: read.Operation): read.Operation {
   return read.Operation { operator: op.operator, operands: kept.concat(op.operands[extra:op.operands.len()]), next: op.next };
 }
 
-// `r` after the operation `before`.
-function (own r: Run) done(d: read.Document, before: read.Operation): Run {
-  let op = trimmed(before);
+// Whether `op` starts optional content, in the scope `scope`: a
+// sequence with the tag `OC` in content that shows.
+function starts_optional(scope: Scope, op: read.Operation): boolean {
+  let n = op.operands.len();
+  return scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC";
+}
+
+// `r` after the operator `op` of marked content: `BMC`, `BDC` or `EMC`.
+// A sequence of optional content hides its content when its group or its
+// membership dictionary does not show.
+function (own r: Run) marked(d: read.Document, op: read.Operation): Run {
+  let scope = r.scope;
+  if (op.operator == "EMC") {
+    let marks = (scope.marks - 1).max(0);
+    return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: if (scope.hidden > marks) { 0 } else { scope.hidden } } };
+  }
+  let marks = scope.marks + 1;
+  if (!starts_optional(scope, op)) {
+    return Run { ...r, scope: Scope { ...scope, marks: marks } };
+  }
+  let name = read.name_of(op.operands[op.operands.len() - 1]);
+  let (seen, cost) = d.shows_with_cost(r.layers, read.get(scope.properties, name), 0i64);
+  let hidden = if (seen) { 0 } else { marks };
+  return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: hidden }, budget: r.budget - cost - read.entry_count(scope.properties) };
+}
+
+// `r` after the operation `op` in content that does not show. The
+// operation changes the graphics state and the text state, and it
+// paints nothing. A string moves the text, and it adds its glyphs to
+// the clip in a text render mode that does so.
+function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (op.operands.len() < needs(name)) {
+  if (ends_path(name)) {
+    return r.shown("n");
+  }
+  if (name == "Do" || name == "sh" || name == "BI") {
     return r;
   }
+  if (!SHOWS.contains(name)) {
+    return r.acted(d, op);
+  }
+  let mode = r.g.style.mode;
+  let clips = mode >= 4;
+  if let Drawn(_) = r.known.faces[r.g.style.face].program {
+    clips = false;
+  }
+  let unseen = Style { ...r.g.style, mode: if (clips) { 7 } else { 3 } };
+  let after = r.with_style(unseen).acted(d, op);
+  let style = Style { ...after.g.style, mode: mode };
+  return after.with_style(style);
+}
+
+// `r` after the operation `before`.
+function (own r: Run) done(d: read.Document, before: read.Operation): Run {
+  let mark = before.operator;
+  if (mark == "BMC" || mark == "BDC" || mark == "EMC") {
+    return r.marked(d, before);
+  }
+  let op = trimmed(before);
+  if (op.operands.len() < needs(op.operator)) {
+    return r;
+  }
+  if (r.scope.hidden > 0) {
+    return r.passed(d, op);
+  }
+  return if (r.g.blend != 0 && paints(op.operator)) { r.blended(d, op) } else { r.acted(d, op) };
+}
+
+// Whether `name` is an operator that paints. `Do` is not one of them: an
+// image and a transparency group get a layer when they paint.
+function paints(name: string): boolean {
+  return ends_path(name) && name != "n" || SHOWS.contains(name) || name == "sh" || name == "BI";
+}
+
+// `r` after the operation `op`, which paints with a blend mode that is
+// not `Normal`. The paint goes into a layer, and the layer goes over the
+// page with the blend mode.
+function (own r: Run) blended(d: read.Document, op: read.Operation): Run {
+  let mode = r.g.blend;
+  let (page, under, top) = r.lifted();
+  return top.acted(d, op).settled(page, under, mode, 255, no_clip());
+}
+
+// `r` after the operation `op`, which has the operands that its operator
+// needs.
+function (own r: Run) acted(d: read.Document, op: read.Operation): Run {
+  let name = op.operator;
   if (makes_path(name)) {
     let (trace, rest) = r.taken();
     return Run { ...rest, trace: trace.traced(op) };
@@ -4928,6 +5851,8 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
 
 The *view* of a page is the size of the picture, and the transform from the units of the page to its pixels. The y of a page goes up, and the rows of a picture go down. A rotation of the page turns the picture to the right by that angle.
 
+An annotation with an appearance paints after the content of the page. The appearance is a form. A matrix moves its box, after the matrix of the form, to the rectangle of the annotation.
+
 ```fern
 <<pub function page>>=
 // The transform from the units of a page to pixels, and the size of the
@@ -4959,19 +5884,32 @@ function turned(b: read.Box, s: f64, turn: i32): vector.Matrix {
 }
 
 // The view of the page `p` at the scale `scale`, or `None` for a picture
-// that the module cannot make.
+// that the module cannot make. `scale` is for one point, and the matrix
+// is for one unit of the page.
 function view_of(p: read.Page, scale: f64): Option[View] {
-  if (!(scale > 0.0) || !scale.is_finite()) {
+  let s = scale * p.unit;
+  if (!(s > 0.0) || !s.is_finite()) {
     return None;
   }
   let turn = (p.rotate / 90 % 4 + 4) % 4;
-  let across = (p.crop.right - p.crop.left).abs() * scale;
-  let up = (p.crop.top - p.crop.bottom).abs() * scale;
+  let across = (p.crop.right - p.crop.left).abs() * s;
+  let up = (p.crop.top - p.crop.bottom).abs() * s;
   let (w, h) = if (turn % 2 == 1) { (pixels_of(up), pixels_of(across)) } else { (pixels_of(across), pixels_of(up)) };
   if (w == 0 || h == 0 || w as i64 * (h as i64) > MAX_PIXELS as i64) {
     return None;
   }
-  return Some(View { matrix: turned(p.crop, scale, turn), width: w, height: h });
+  return Some(View { matrix: turned(p.crop, s, turn), width: w, height: h });
+}
+
+// The matrix that takes a point of the page `p`, in the units of the
+// page, to its place in the picture that `page` gives at the scale
+// `scale`. The place is in pixels from the top left corner of the
+// picture. It is `None` for a picture that the module cannot make.
+pub function page_matrix(p: read.Page, scale: f64): Option[vector.Matrix] {
+  let Some(view) = view_of(p, scale) else {
+    return None;
+  };
+  return Some(view.matrix);
 }
 
 // The width and the height of the picture that `page` gives for the page
@@ -4984,11 +5922,33 @@ pub function size_of(p: read.Page, scale: f64): Option[(i32, i32)] {
   return Some((view.width, view.height));
 }
 
-// A picture of `w` by `h` white pixels.
-function white(w: i32, h: i32): u8[] {
+// A picture of `w` by `h` white pixels with no paint.
+function paper(w: i32, h: i32): u8[] {
   let out = __alloc_u8(4 * w * h);
-  for i in 0..4 * w * h {
-    out = out.with(i, 255u8);
+  let four = __u8x16_of(255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8, 255u8, 255u8, 255u8, 0u8);
+  let i = 0;
+  while (i + 16 <= out.len()) {
+    out = __u8x16_with(out, i, four);
+    i += 16;
+  }
+  while (i < out.len()) {
+    out = out.with(i, 255u8).with(i + 1, 255u8).with(i + 2, 255u8);
+    i += 4;
+  }
+  return out;
+}
+
+// The pixels `out` of a page as a picture has them: each is opaque.
+function opaque(own out: u8[]): u8[] {
+  let four = __u8x16_of(0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8, 0u8, 0u8, 0u8, 255u8);
+  let i = 0;
+  while (i + 16 <= out.len()) {
+    out = __u8x16_with(out, i, __u8x16_or(__u8x16_load_view(out, i), four));
+    i += 16;
+  }
+  while (i < out.len()) {
+    out = out.with(i + 3, 255u8);
+    i += 4;
   }
   return out;
 }
@@ -5007,10 +5967,83 @@ function first_state(m: vector.Matrix): Graphics {
     fixed: false,
     fill_alpha: 255,
     stroke_alpha: 255,
+    blend: 0,
     pen: vector.pen(1.0),
-    clip: Clip { all: true, mask: vector.Mask { left: 0, top: 0, width: 0, height: 0, coverage: [] } },
+    clip: no_clip(),
+    veil: [],
     style: Style { face: 0, size: 0.0, spacing: 0.0, word: 0.0, scale: 1.0, leading: 0.0, rise: 0.0, mode: 0 },
   };
+}
+
+// The matrix that moves the appearance `dict` to the rectangle `to` of
+// its annotation, and the cost of the read. The box of the appearance,
+// after the matrix of the appearance, gets the place and the size of the
+// rectangle. `None` for a box or a rectangle with no area.
+function fitted(d: read.Document, dict: pdf.Object, to: read.Box): (Option[vector.Matrix], i64) {
+  let (matrix, first) = d.get_with_cost(dict, "Matrix");
+  let (six, second) = numbers_of(d, matrix);
+  let (box, third) = d.get_with_cost(dict, "BBox");
+  let (four, fourth) = numbers_of(d, box);
+  let cost = first + second + third + fourth;
+  if (four.len() != 4) {
+    return (None, cost);
+  }
+  let m = matrix_of(six);
+  let (x0, y0) = m.apply(four[0], four[1]);
+  let (x1, y1) = m.apply(four[2], four[1]);
+  let (x2, y2) = m.apply(four[2], four[3]);
+  let (x3, y3) = m.apply(four[0], four[3]);
+  let (left, bottom) = (x0.min(x1).min(x2).min(x3), y0.min(y1).min(y2).min(y3));
+  let (w, h) = (x0.max(x1).max(x2).max(x3) - left, y0.max(y1).max(y2).max(y3) - bottom);
+  if (!(w > 0.0) || !(h > 0.0) || !(to.right > to.left) || !(to.top > to.bottom)) {
+    return (None, cost);
+  }
+  let (sx, sy) = ((to.right - to.left) / w, (to.top - to.bottom) / h);
+  return (Some(vector.Matrix { a: sx, b: 0.0, c: 0.0, d: sy, e: to.left - left * sx, f: to.bottom - bottom * sy }), cost);
+}
+
+// Whether a reader shows the annotation `a` on a screen. A `Popup` shows
+// only when a person opens it.
+function shows(a: read.Annotation): boolean {
+  return a.appearance > 0 && (a.flags & (read.HIDDEN | read.NO_VIEW)) == 0 && a.kind != "Popup";
+}
+
+// `r` after the appearance of the annotation `a` of a page whose view
+// has the matrix `view`. The appearance starts with the graphics state
+// of the start of a page.
+function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.Matrix): Run {
+  if (!shows(a)) {
+    return r;
+  }
+  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
+  let (dict, cost) = d.object_with_cost(a.appearance);
+  let (place, more) = fitted(d, dict, a.box);
+  let spent = Run { ...r, budget: r.budget - PAINT - first - cost - more };
+  let Some(m) = place else {
+    return spent;
+  };
+  if (!seen) {
+    return spent;
+  }
+  let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
+  return start.formed(d, a.appearance, dict);
+}
+
+// `r` after the appearances of the annotations of the page `p`, in the
+// order of the page.
+function (own r: Run) annotated(d: read.Document, p: read.Page, view: vector.Matrix): Run {
+  if (r.budget < 0i64) {
+    return r;
+  }
+  let (all, cost) = d.annotations_with_cost(p);
+  r = Run { ...r, budget: r.budget - cost };
+  for a in all {
+    if (r.budget < 0i64) {
+      break;
+    }
+    r = r.noted(d, a, view);
+  }
+  return r;
 }
 
 // The picture of the page `p` of `d`, with `scale` pixels for each unit
@@ -5029,7 +6062,7 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
   };
   let (scope, cost) = scope_of(d, p.resources, view.matrix);
   let start = Run {
-    out: white(view.width, view.height),
+    out: paper(view.width, view.height),
     w: view.width,
     h: view.height,
     g: first_state(view.matrix),
@@ -5044,9 +6077,12 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
     line: vector.identity(),
     letters: vector.path(),
     known: known,
+    layers: d.layers(),
+    layer: no_layer(),
   };
-  let done = interpreted(d, start, content);
-  return Ok((Picture { width: view.width, height: view.height, rgba: done.out }, done.known));
+  let done = interpreted(d, start, content).annotated(d, p, view.matrix);
+  let Run { out, w: _, h: _, g: _, saved: _, depth: _, floor: _, trace: _, scope: _, forms: _, budget: _, text: _, line: _, letters: _, known: fonts, layers: _, layer: _ } = done;
+  return Ok((Picture { width: view.width, height: view.height, rgba: opaque(out) }, fonts));
 }
 ```
 

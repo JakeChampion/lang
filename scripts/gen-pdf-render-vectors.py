@@ -54,6 +54,10 @@ PDF standard tells:
   does not use that alpha.
 - A glyph of a Type 3 font with two fills that have a side between two
   pixels. PDFium paints the glyph as one bitmap.
+- An annotation of the kind `Widget`. PDFium draws a field of a form
+  only for a caller that has a form environment.
+- An annotation with no appearance stream. PDFium makes an appearance
+  for some kinds, and std/pdf/render paints none.
 
 The cases with a Type 3 font are also at four times their size. The
 stencil of a glyph has its samples with no filter. PDFium did not read
@@ -64,9 +68,34 @@ tests/stdlib/pdf_render_text_test.fern have tests of those parts.
 
 A case has the keys of its page, the keys of its resources and its
 content. `extra` has the objects after the content, and the first of
-them is object 5. `rgb` has two hexadecimal digits for the red, the
-green and the blue of each pixel, row after row. The test and this
-script make the same objects from a case.
+them is object 5. A case of optional content also has keys of the
+catalog. `rgb` has two hexadecimal digits for the red, the green and
+the blue of each pixel, row after row. The test and this script make
+the same objects from a case.
+
+PDFium and the two modules read optional content differently in four
+conditions, and the cases have no such file. PDFium gives a group the
+`ViewState` of its `Usage` when the configuration has no `AS` array.
+It does not use the policy of a membership dictionary with one group.
+It hides the content of an expression that it cannot read. It paints
+an annotation whose optional content is off.
+
+PDFium also paints two files with a blend mode differently, and the
+cases have no such file. It gives the mode `Normal` to an array of
+blend modes. In a transparency group that is not isolated, it gives a
+blend mode the colour of the pixels below the group.
+
+PDFium paints two files with a soft mask differently, and the cases
+have no such file. For a form that is not a transparency group, it
+applies the mask to each object of the form and then to the form. For
+a pattern of tiles, it also applies the mask to the content of a cell.
+
+PDFium paints three files with a `Lab` space differently, and the
+cases have no such file. It does not use the white point of the space.
+It does not hold a number of a colour in the range of the space. For
+an image with no `Decode` array, it reads a* and b* from -128 to 127.
+Thus each `Lab` space of the cases has the white point of sRGB and
+that range, and each colour is a colour that sRGB has.
 """
 import importlib.util
 import io
@@ -356,6 +385,10 @@ def plain(keys, flags, parts):
 
 # Each case: its name, the keys of its page, the keys of its resources,
 # its content, its objects after the content, and its slack.
+# The appearance of an annotation: a red half, a blue half and a line.
+FLAG_CONTENT = '1 0 0 rg 0 0 6 8 re f 0 0 1 rg 6 0 6 8 re f 0 g 1 w 2 2 m 10 6 l S'
+FLAG = form('/BBox [0 0 12 8]', FLAG_CONTENT)
+
 CASES = [
     ('fills', BOX, '', '1 0 0 rg 4 4 12 10 re f 0 0.5 0 rg 16.5 6 m 28 9.25 l 20 27.5 l f', [], 5),
     ('the even-odd rule', BOX, '', '0 0 1 rg 4 4 24 24 re 10.5 10.5 11 11 re f* 0.5 g 13 13 m 19 13 l 19 19 l 13 19 l f', [], 5),
@@ -415,6 +448,28 @@ CASES = [
      '1 0 0 rg 2 2 12 6 re f 0 0 1 rg 20 12 8 10 re f', [], 4),
     ('a crop box', '/MediaBox [0 0 32 32] /CropBox [4 8 28 30]', '',
      '0 0.5 0 rg 0 0 16 16 re f 0.5 0 0.5 rg 16.5 16.5 m 36 16.5 l 36 36 l 20.5 36 l f', [], 6),
+    ('an annotation', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [4 6 28 22] /AP << /N 6 0 R >> >>', FLAG], 4),
+    ('an annotation with a matrix', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [8 4 16 28] /AP << /N 6 0 R >> >>',
+      form('/BBox [0 0 12 8] /Matrix [0 1 -1 0 3 5]', FLAG_CONTENT)], 5),
+    ('an annotation with a turn', BOX + ' /Annots [5 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 30 30] /AP << /N 6 0 R >> >>',
+      form('/BBox [0 0 12 8] /Matrix [0.866 0.5 -0.5 0.866 0 0]', FLAG_CONTENT)], 7),
+    ('the state of an annotation', BOX + ' /Annots [5 0 R 6 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 14 10] /AS /Off /AP << /N << /On 7 0 R /Off 8 0 R >> >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [16 16 28 24] /AS /On /AP << /N << /On 7 0 R /Off 8 0 R >> >> >>',
+      FLAG, form('/BBox [0 0 12 8]', '0 0.5 0 rg 0 0 12 8 re f')], 5),
+    ('the flags of an annotation', BOX + ' /Annots [5 0 R 6 0 R 7 0 R 8 0 R]', '', '0.9 g 0 0 32 32 re f',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [2 2 14 10] /F 2 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [16 2 28 10] /F 32 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [2 16 14 24] /F 4 /AP << /N 9 0 R >> >>',
+      '<< /Type /Annot /Subtype /Popup /Rect [16 16 28 24] /AP << /N 9 0 R >> >>', FLAG], 5),
+    ('annotations after content that leaves a state', BOX + ' /Annots [5 0 R 6 0 R]', '',
+     '0.9 g 0 0 32 32 re f q 0 0 8 8 re W n 0 0 1 rg 3 w',
+     ['<< /Type /Annot /Subtype /Stamp /Rect [4 4 28 20] /AP << /N 7 0 R >> >>',
+      '<< /Type /Annot /Subtype /Stamp /Rect [10 12 22 28] /AP << /N 8 0 R >> >>',
+      form('/BBox [0 0 12 8]', '0 0 12 8 re f'), form('/BBox [0 0 6 8]', '1 0 0 rg 0 0 6 8 re f 0 0 m 6 8 l S')], 6),
 ]
 
 # The cases with text. PDFium draws each of them at `FINE` pixels for each
@@ -686,10 +741,224 @@ T3_CASES = [
 ]
 
 
+# Two groups of optional content after `count` other objects: the first
+# is off and the second is on. `LAYERS` has the keys of the catalog, and
+# `NAMED` has the resources that name the groups `Off` and `On`.
+def layers(count):
+    return '/OCProperties << /OCGs [%d 0 R %d 0 R] /D << /OFF [%d 0 R] >> >>' % (5 + count, 6 + count, 5 + count)
+
+
+def named(count):
+    return '/Properties << /Off %d 0 R /On %d 0 R >>' % (5 + count, 6 + count)
+
+
+GROUPS = ['<< /Type /OCG /Name (off) >>', '<< /Type /OCG /Name (on) >>']
+GRAY_PAGE = '0.9 g 0 0 32 32 re f '
+SQUARES = ['2 2 12 12 re f', '18 2 12 12 re f', '2 18 12 12 re f', '18 18 12 12 re f']
+MEMBERS = ['<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOn >>', '<< /Type /OCMD /OCGs [5 0 R 6 0 R] >>',
+           '<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOff >>', '<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AnyOff >>']
+EXPRESSIONS = ['<< /Type /OCMD /VE [/Not 5 0 R] >>', '<< /Type /OCMD /VE [/And 6 0 R [/Not 6 0 R]] >>',
+               '<< /Type /OCMD /OCGs 5 0 R /VE [/Or 5 0 R 6 0 R] >>', '<< /Type /OCMD /VE [/And 6 0 R 5 0 R] >>']
+FOUR = ' '.join('/OC /M%d BDC %s EMC' % (k, square) for k, square in enumerate(SQUARES))
+FOUR_NAMES = '/Properties << /M0 7 0 R /M1 8 0 R /M2 9 0 R /M3 10 0 R >>'
+LAYER_CASES = [
+    ('optional content', BOX, named(0),
+     GRAY_PAGE + '/OC /Off BDC 1 0 0 rg 2 2 12 12 re f EMC /OC /On BDC 0 0 1 rg 18 2 12 12 re f EMC '
+     '0 0.5 0 rg 2 18 12 12 re f /OC /None BDC 18 18 12 12 re f EMC', GROUPS, 3, layers(0)),
+    ('the state after optional content', BOX, named(0),
+     GRAY_PAGE + '/OC /Off BDC 0 0 1 rg 4 w 1 0 0 1 4 4 cm 0 0 20 20 re W n /Span BMC 0 0 32 32 re f EMC '
+     '2 2 m 30 30 l S EMC 0 0 16 30 re f 1 0 0 RG 0 10 m 30 10 l S', GROUPS, 5, layers(0)),
+    ('optional content in optional content', BOX, named(0),
+     GRAY_PAGE + '0 0 1 rg /OC /On BDC 2 2 12 12 re f /OC /Off BDC 18 2 12 12 re f /OC /On BDC 2 18 12 12 re f '
+     'EMC 4 20 8 8 re f EMC 18 18 12 12 re f EMC', GROUPS, 3, layers(0)),
+    ('membership dictionaries with a policy', BOX, FOUR_NAMES, GRAY_PAGE + '0 0 1 rg ' + FOUR, GROUPS + MEMBERS, 3,
+     layers(0)),
+    ('membership dictionaries with an expression', BOX, FOUR_NAMES, GRAY_PAGE + '0 0 1 rg ' + FOUR,
+     GROUPS + EXPRESSIONS, 3, layers(0)),
+    ('objects with optional content', BOX, '/XObject << /F0 7 0 R /F1 8 0 R /I0 9 0 R /I1 10 0 R >>',
+     GRAY_PAGE + 'q 1 0 0 1 2 2 cm /F0 Do Q q 1 0 0 1 18 2 cm /F1 Do Q q 12 0 0 12 2 18 cm /I0 Do Q '
+     'q 12 0 0 12 18 18 cm /I1 Do Q',
+     GROUPS + [form('/BBox [0 0 12 12] /OC 5 0 R', '1 0 0 rg 0 0 12 12 re f'),
+               form('/BBox [0 0 12 12] /OC 6 0 R', '0 0 1 rg 0 0 12 12 re f')]
+     + ['<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 '
+        '/OC %d 0 R /Length 1 >>\nstream\n@\nendstream' % group for group in (5, 6)], 3, layers(0)),
+]
+# The text of these cases is at four times its size.
+LAYER_TEXT_CASES = [
+    ('text in optional content', BOX, F1 + ' ' + named(len(WIN)),
+     'BT /F1 10 Tf 2 20 Td (A) Tj /OC /Off BDC (B) Tj 0 -12 Td 0 0.6 0 rg EMC (C) Tj /OC /On BDC (A) Tj EMC ET',
+     WIN + GROUPS, 13, layers(len(WIN))),
+    ('text with a clip mode in optional content', BOX, F1 + ' ' + named(len(WIN)),
+     'BT /F1 28 Tf 7 Tr 2 4 Td /OC /Off BDC (A) Tj EMC ET 0 0 1 rg 0 0 32 14 re f', WIN + GROUPS, 13,
+     layers(len(WIN))),
+]
+
+
+MODES = ['Normal', 'Multiply', 'Screen', 'Overlay', 'Darken', 'Lighten', 'ColorDodge', 'ColorBurn', 'HardLight',
+         'SoftLight', 'Difference', 'Exclusion', 'Hue', 'Saturation', 'Color', 'Luminosity']
+
+
+def states(*bodies):
+    """The resources with the graphics states `bodies`, with the names `G0`,
+    `G1` and so on."""
+    return '/ExtGState << %s >>' % ' '.join('/G%d << %s >>' % pair for pair in enumerate(bodies))
+
+
+def quarter(k, ox, oy):
+    """A square with the graphics state `k` in a quarter of the page. The
+    square goes over two colours and over a part of the page with no
+    paint."""
+    return ('q 0.2 0.6 0.4 rg %d %d 6 16 re f 0.9 0.8 0.1 rg %d %d 5 16 re f /G%d gs 0.8 0.3 0.5 rg %d %d 14 12 re f Q'
+            % (ox, oy, ox + 6, oy, k, ox + 1, oy + 2))
+
+
+QUARTERS = ' '.join(quarter(k, 16 * (k % 2), 16 * (k // 2)) for k in range(4))
+STRIPES = '0.2 0.6 0.4 rg 0 0 12 32 re f 0.9 0.8 0.1 rg 12 0 10 32 re f '
+TWO_SQUARES = '1 0 0 rg 2 4 8 16 re f 0 0 1 rg 6 12 8 16 re f'
+GROUP = form('/BBox [0 0 16 32] /Group << /S /Transparency >>', TWO_SQUARES)
+NO_GROUP = form('/BBox [0 0 16 32]', TWO_SQUARES)
+SIDE_BY_SIDE = GRAY_PAGE + '/G0 gs /F0 Do 1 0 0 1 16 0 cm /F1 Do'
+FOUR_PIXELS = ('<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceRGB /BitsPerComponent 8 '
+               '/Filter /ASCIIHexDecode /Length 25 >>\nstream\nFF0000 00FF00 0000FF 808080>\nendstream')
+BLEND_CASES = [
+    ('the blend modes %s, %s, %s and %s' % tuple(MODES[at:at + 4]), BOX,
+     states(*('/BM /%s' % mode for mode in MODES[at:at + 4])), QUARTERS, [], 3)
+    for at in range(0, 16, 4)
+] + [
+    ('a blend mode with an alpha', BOX, states('/BM /Multiply /ca 0.5', '/BM /Screen /CA 0.5'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg 2 18 28 12 re f /G1 gs 0 0 1 RG 5 w 3 3 m 16 14 l 29 3 l S', [], 6),
+    ('a blend mode in a saved state', BOX, states('/BM /Difference'),
+     STRIPES + 'q /G0 gs 0.8 0.3 0.5 rg 2 18 28 12 re f Q 0.8 0.3 0.5 rg 2 2 28 12 re f', [], 3),
+    ('an image with a blend mode', BOX, states('/BM /Multiply') + ' /XObject << /I0 5 0 R >>',
+     STRIPES + '/G0 gs q 24 0 0 24 4 4 cm /I0 Do Q', [FOUR_PIXELS], 3),
+    ('tiles with a blend mode', BOX, states('/BM /Multiply') + ' /Pattern << /P1 5 0 R >>',
+     STRIPES + '/G0 gs /Pattern cs /P1 scn 2 2 28 28 re f',
+     [tiles('/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8', CHECK)], 3),
+    ('a transparency group and a form with an alpha', BOX, states('/ca 0.5') + ' /XObject << /F0 5 0 R /F1 6 0 R >>',
+     SIDE_BY_SIDE, [GROUP, NO_GROUP], 3),
+    ('a transparency group and a form with a blend mode', BOX,
+     states('/BM /Multiply') + ' /XObject << /F0 5 0 R /F1 6 0 R >>', SIDE_BY_SIDE, [GROUP, NO_GROUP], 3),
+    ('a transparency group in an isolated transparency group', BOX, states('/ca 0.5') + ' /XObject << /F0 5 0 R >>',
+     GRAY_PAGE + '/G0 gs /F0 Do',
+     [form('/BBox [0 0 32 32] /Group << /S /Transparency /I true >> /Resources << %s /XObject << /F1 6 0 R >> >>'
+           % states('/BM /Multiply /ca 0.5'), '0 0.6 0 rg 4 4 24 24 re f /G0 gs /F1 Do'),
+      form('/BBox [0 0 32 32] /Group << /S /Transparency >>', '1 0 0 rg 0 12 32 8 re f 0 0 1 rg 12 0 8 32 re f')], 3),
+]
+# The text of this case is at four times its size.
+BLEND_TEXT_CASES = [
+    ('text with a blend mode', BOX, F1 + ' ' + states('/BM /Multiply'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg BT /F1 24 Tf 2 6 Td (AB) Tj ET', WIN, 13),
+]
+
+
+def soft(kind, number=5, more=''):
+    """The keys of a graphics state with a soft mask of the kind `kind`.
+    The group of the mask is the object `number`."""
+    return '/SMask << /Type /Mask /S /%s /G %d 0 R %s >>' % (kind, number, more)
+
+
+GRAY_GROUP = '/BBox [0 0 32 32] /Group << /S /Transparency /CS /DeviceGray >>'
+HALVES = '/Resources << %s >>' % states('/ca 0.5', '/ca 1')
+# Three bars of grays, and a part of the page above them with no paint.
+BARS = form(GRAY_GROUP, '0.25 g 0 0 12 24 re f 0.6 g 12 0 10 24 re f 1 g 22 0 10 24 re f')
+# A bar with an alpha and a bar with none.
+ALPHAS = form(GRAY_GROUP + ' ' + HALVES, '/G0 gs 0 g 0 0 12 24 re f /G1 gs 12 0 10 24 re f')
+INVERSE = '/TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>'
+RED_PAGE = '1 0 0 rg 0 0 32 32 re f'
+SOFT_CASES = [
+    ('a soft mask of the luminosity', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE, [BARS], 3),
+    ('a soft mask of the alpha', BOX, states(soft('Alpha')), GRAY_PAGE + '/G0 gs ' + RED_PAGE, [ALPHAS], 3),
+    ('a soft mask of the luminosity whose group has an alpha', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' ' + HALVES, '/G0 gs 1 g 0 0 16 24 re f /G1 gs 16 0 16 12 re f')], 3),
+    ('a soft mask with a backdrop colour', BOX, states(soft('Luminosity', 5, '/BC [0.5]')),
+     GRAY_PAGE + '/G0 gs ' + RED_PAGE, [BARS], 3),
+    ('a soft mask of colours with a backdrop colour', BOX, states(soft('Luminosity', 5, '/BC [0 0 1]')),
+     GRAY_PAGE + '/G0 gs 0 g 0 0 32 32 re f',
+     [form('/BBox [0 0 32 32] /Group << /S /Transparency /CS /DeviceRGB >>',
+           '1 0 0 rg 0 0 10 24 re f 0 1 0 rg 10 0 10 24 re f 1 1 0 rg 20 0 6 24 re f')], 3),
+    ('soft masks with a transfer function', BOX,
+     states(soft('Luminosity', 5, INVERSE), soft('Alpha', 6, INVERSE), soft('Luminosity', 5, '/TR /Identity')),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 10 re f /G1 gs 0 0 1 rg 0 10 32 10 re f /G2 gs 0 0.6 0 rg 0 20 32 12 re f',
+     [BARS, ALPHAS], 3),
+    ('no soft mask after the name None and after Q', BOX, states(soft('Luminosity'), '/SMask /None'),
+     GRAY_PAGE + 'q /G0 gs 1 0 0 rg 0 0 32 10 re f Q 0 0.6 0 rg 0 10 32 6 re f '
+     '/G0 gs 0 0 1 rg 0 16 32 8 re f /G1 gs 0 24 32 8 re f', [BARS], 3),
+    ('a soft mask with a matrix before it', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '0.5 0 0 0.5 8 8 cm /G0 gs 1 0 0 rg 0 0 64 64 re f', [BARS], 3),
+    ('a soft mask with a matrix after it', BOX, states(soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs 0.5 0 0 0.5 8 8 cm 1 0 0 rg 0 0 64 64 re f', [BARS], 3),
+    ('a soft mask whose group has a matrix', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Matrix [0.5 0 0 0.5 8 8]', '0.25 g 0 0 12 24 re f 1 g 12 0 20 24 re f')], 3),
+    ('a clip before a soft mask and after it', BOX, states(soft('Luminosity'), '/SMask /None'),
+     GRAY_PAGE + '2 2 m 30 4 l 16 30 l h W n /G0 gs 1 0 0 rg 0 0 32 32 re f 0 0 16 16 re W n '
+     '0 0 1 rg 0 0 32 32 re f /G1 gs 0 0.6 0 rg 0 0 32 8 re f',
+     [form(GRAY_GROUP, '1 g 0 0 m 32 0 l 0 32 l h f 0.5 g 32 0 m 32 32 l 0 32 l h f')], 3),
+    ('a transparency group and a clip with a soft mask', BOX, states(soft('Luminosity')) + ' /XObject << /F0 6 0 R >>',
+     GRAY_PAGE + '2 2 m 30 4 l 16 30 l h W n /G0 gs /F0 Do',
+     [form(GRAY_GROUP, '0.5 g 0 0 32 32 re f'),
+      form('/BBox [0 0 32 32] /Group << /S /Transparency >>', '1 0 0 rg 4 4 16 16 re f 0 0 1 rg 12 12 16 16 re f')], 3),
+    ('a soft mask with a blend mode and with an alpha', BOX,
+     states(soft('Luminosity') + ' /BM /Multiply', soft('Luminosity') + ' /BM /Normal /ca 0.5'),
+     STRIPES + '/G0 gs 0.8 0.3 0.5 rg 0 0 32 16 re f /G1 gs 0 16 32 16 re f', [BARS], 3),
+    ('a stroke with a soft mask whose group has a slope', BOX, states(soft('Alpha')),
+     GRAY_PAGE + '/G0 gs 1 0 0 RG 6 w 2 2 m 30 30 l S 0 0 1 rg 20 2 10 10 re f',
+     [form(GRAY_GROUP, '0 g 2 2 m 30 6 l 30 30 l 12 30 l h f')], 3),
+    ('a soft mask after a soft mask', BOX, states(soft('Luminosity'), soft('Luminosity', 6)),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 32 re f /G1 gs 0 0 1 rg 0 0 32 32 re f',
+     [BARS, form(GRAY_GROUP, '1 g 0 16 32 16 re f')], 3),
+    ('a soft mask in the group of a soft mask', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Resources << %s >>' % states(soft('Luminosity', 6)), '/G0 gs 1 g 0 0 32 32 re f'), BARS],
+     3),
+    ('a soft mask whose group is in itself', BOX, states(soft('Luminosity')), GRAY_PAGE + '/G0 gs ' + RED_PAGE,
+     [form(GRAY_GROUP + ' /Resources << %s >>' % states(soft('Luminosity')), '/G0 gs 1 g 0 0 32 32 re f')], 3),
+    ('a soft mask with no group', BOX, states('/SMask << /S /Luminosity >>', soft('Luminosity')),
+     GRAY_PAGE + '/G0 gs 1 0 0 rg 0 0 32 16 re f /G1 gs 0 16 32 16 re f', ['<< /A 1 >>'], 3),
+    ('an image with a soft mask', BOX, states(soft('Luminosity', 6)) + ' /XObject << /I0 5 0 R >>',
+     GRAY_PAGE + '/G0 gs q 32 0 0 32 0 0 cm /I0 Do Q',
+     [FOUR_PIXELS, form(GRAY_GROUP, '0.3 g 0 0 32 12 re f 1 g 0 12 20 12 re f')], 3),
+]
+# The text of this case is at four times its size.
+SOFT_TEXT_CASES = [
+    ('text with a soft mask', BOX, F1 + ' ' + states(soft('Luminosity', 5 + len(WIN))),
+     GRAY_PAGE + '/G0 gs 0.8 0 0 rg BT /F1 24 Tf 2 6 Td (AB) Tj ET', WIN + [BARS], 13),
+]
+
+
+
+LAB = '[/Lab << /WhitePoint [0.9505 1 1.089] /Range [-128 127 -128 127] >>]'
+LAB_COLOURS = [(50, 0, 0), (60, 40, -30), (75, -20, 60), (25, 10, -40), (90, 0, 0), (40, 30, 20), (70, -30, -10),
+               (100, 0, 0)]
+LAB_FILLS = ' '.join('%d %d %d sc %d 0 4 20 re f' % (c + (4 * k,)) for k, c in enumerate(LAB_COLOURS))
+LAB_STROKES = ' '.join('%d %d %d SC %d 20 m %d 32 l S' % (c + (4 + 8 * k, 4 + 8 * k))
+                       for k, c in enumerate(LAB_COLOURS[1:5]))
+TO_BROWN = '<< /FunctionType 2 /Domain [0 1] /C0 [100 0 0] /C1 [40 30 20] /N 1 >>'
+LAB_IMAGE = ('<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace %s /BitsPerComponent 8 %s'
+             '/Filter /ASCIIHexDecode /Length 28 >>\nstream\n808080 99A862 C06CB2 FF8080>\nendstream')
+LAB_CASES = [
+    ('fills and strokes in a Lab space', BOX, '/ColorSpace << /L %s >>' % LAB,
+     '/L cs %s /L CS 8 w %s' % (LAB_FILLS, LAB_STROKES), [], 6),
+    ('a Lab space below a table and below an ink', BOX,
+     '/ColorSpace << /I [/Indexed %s 3 <808080 99A862 C06CB2 404040>] /S [/Separation /Spot %s 5 0 R] >>' % (LAB, LAB),
+     '/I cs %s /S cs %s' % (' '.join('%d sc %d 0 8 16 re f' % (k, 8 * k) for k in range(4)),
+                           ' '.join('%s scn %d 16 8 16 re f' % (t, 8 * k) for k, t in enumerate(['0', '0.25', '0.5', '1']))),
+     [TO_BROWN], 5),
+    ('images in a Lab space', BOX, '/XObject << /I0 5 0 R /I1 6 0 R >>',
+     'q 32 0 0 16 0 0 cm /I0 Do Q q 32 0 0 16 0 16 cm /I1 Do Q',
+     [LAB_IMAGE % (LAB, ''), LAB_IMAGE % (LAB, '/Decode [100 0 -50 50 -50 50] ')], 4),
+]
+LAB_SHADE_CASES = [
+    ('an axial shading in a Lab space', BOX,
+     '/Shading << /Sh1 %s >>' % shading(2, '/Coords [0 0 32 0] /Extend [true true]',
+                                        '<< /FunctionType 2 /Domain [0 1] /C0 [30 20 -30] /C1 [90 -10 40] /N 1 >>', LAB),
+     '/Sh1 sh', [], 5),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
-    _, page, resources, content, extra, _ = case
-    return ['<< /Type /Catalog /Pages 2 0 R >>',
+    _, page, resources, content, extra, _ = case[:6]
+    return ['<< /Type /Catalog /Pages 2 0 R %s>>' % ''.join(key + ' ' for key in case[6:]),
             '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
             '<< /Type /Page /Parent 2 0 R %s /Contents 4 0 R /Resources << %s >> >>' % (page, resources),
             '<< /Length %d >>\nstream\n%s\nendstream' % (len(content), content)] + extra
@@ -735,9 +1004,9 @@ def picture(path, fine):
 def fine_of(case):
     """The count of the pixels of PDFium for each side of a pixel of a
     case."""
-    if case in SHADE_CASES + FINE_TILE_CASES:
+    if case in SHADE_CASES + FINE_TILE_CASES + LAB_SHADE_CASES:
         return SHADE_FINE
-    if case in TEXT_CASES + T3_CASES:
+    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES + BLEND_TEXT_CASES + SOFT_TEXT_CASES:
         return FINE
     return CFF_FINE if case in CFF_CASES + T1_CASES else 1
 
@@ -751,19 +1020,21 @@ def main():
     lines = ['// Generated by scripts/gen-pdf-render-vectors.py -- do not edit by hand.',
              '// Pages of PDF files and the colours of their pixels. The script tells',
              '// the form of a case.', '',
-             'pub struct Case { name: string, page: string, resources: string, content: string, extra: string[], '
-             'slack: i32, width: i32, height: i32, rgb: string }', '',
+             'pub struct Case { name: string, catalog: string, page: string, resources: string, content: string, '
+             'extra: string[], slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES:
+        for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
+                     + LAYER_CASES + LAYER_TEXT_CASES + BLEND_CASES + BLEND_TEXT_CASES + SOFT_CASES
+                     + SOFT_TEXT_CASES + LAB_CASES + LAB_SHADE_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
             width, height, rgb = picture(path, fine_of(case))
-            name, page, resources, content, extra, slack = case
-            lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
-                         'height: %d, rgb: %s },'
-                         % (quoted(name), quoted(page), quoted(resources), quoted(content),
+            name, page, resources, content, extra, slack = case[:6]
+            lines.append('    Case { name: %s, catalog: %s, page: %s, resources: %s, content: %s, extra: [%s], '
+                         'slack: %d, width: %d, height: %d, rgb: %s },'
+                         % (quoted(name), quoted(''.join(case[6:])), quoted(page), quoted(resources), quoted(content),
                             ', '.join(quoted(body) for body in extra), slack, width, height, quoted(rgb)))
     lines += ['  ];', '}', '',
               '// The objects of a composite font with 80 glyphs after the glyph 0. The',

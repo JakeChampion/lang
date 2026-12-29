@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/string";
 import "std/workdir";
 
@@ -30,7 +31,7 @@ pub function canonical(path: string): string {
       continue;
     }
     links += 1;
-    let Ok(bytes) = read_link_bytes(candidate) else {
+    let Ok(bytes) = filesystem.link_target_bytes(candidate) else {
       return "";
     };
     if (links > 40) {

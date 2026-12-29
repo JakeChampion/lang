@@ -844,7 +844,7 @@ function try_clone(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
       return clone_refused(cfg, s, src_path, dest, "Operation not supported");
     }
   }
-  match (clone_file(src_path, dest)) {
+  match (filesystem.clone(src_path, dest)) {
     Err(e) => {
       return clone_refused(cfg, State { ...s, unclonable: s.unclonable.append(src.dev) }, src_path, dest, gnu.io_error_text(e));
     },
@@ -953,7 +953,7 @@ function copy_link(cfg: Cfg, s: State, src_path: string, dest: string, src: Info
           Err(_) => {}
         }
       }
-      match (create_symlink(target, dest)) {
+      match (filesystem.symlink(target, dest)) {
         Ok(_) => {},
         Err(e2) => {
           return fail(st, "cannot create symbolic link " + gnu.quotea(dest) + ": " + gnu.io_error_text(e2));
@@ -1202,7 +1202,7 @@ function make_symlink(s: State, target: string, dest: string, existed: boolean):
       Err(_) => {}
     }
   }
-  match (create_symlink(target, dest)) {
+  match (filesystem.symlink(target, dest)) {
     Ok(_) => {
       return st;
     },
@@ -1223,7 +1223,7 @@ function make_hardlink(s: State, target: string, dest: string, existed: boolean,
   if let Some(e) = gnu.link_slash_refusal(target, dest, follow) {
     return fail(st, "cannot create hard link " + gnu.quotea(dest) + " to " + gnu.quotea(target) + ": " + gnu.io_error_text(e));
   }
-  match (create_link(target, dest)) {
+  match (filesystem.hard_link(target, dest)) {
     Ok(_) => {
       return st;
     },

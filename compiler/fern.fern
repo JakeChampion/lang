@@ -7595,7 +7595,7 @@ function apk_filter_data(items: string[]): (apk.Data[], string) {
 // error. The second value is the error when the keys make no valid filter.
 function apk_filter(t: fern_toml.Table, header: string, who: string): (apk.IntentFilter, string) {
   let (data, data_bad) = apk_filter_data(toml_list(fern_toml.table_get(t, "data")));
-  let f = apk.IntentFilter { actions: toml_list(fern_toml.table_get(t, "actions")), categories: toml_list(fern_toml.table_get(t, "categories")), data: data };
+  let f = apk.IntentFilter { label: "", actions: toml_list(fern_toml.table_get(t, "actions")), categories: toml_list(fern_toml.table_get(t, "categories")), data: data };
   if (data_bad.len() > 0) {
     return (f, "fern: " + header + " data: " + data_bad);
   }
@@ -7621,7 +7621,7 @@ function apk_filter_rows(rows: fern_toml.Table[]): (apk.IntentFilter[], string) 
     if (f.actions.len() == 0) {
       return (out, "fern: [[android.intent_filter]] actions: an intent filter needs an action, and the table has none");
     }
-    out = out.append(f);
+    out = out.append(apk.IntentFilter { ...f, label: fern_toml.table_get(t, "label") });
   }
   return (out, "");
 }

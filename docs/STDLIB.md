@@ -229,10 +229,14 @@ The filters are Flate, LZW, ASCII85, ASCIIHex, run length and CCITT fax, with th
 The result has the rows before the first error, and the error.
 `fax.encode_group4(rows, columns)` gives the fax data of rows in the scheme of Group 4.
 
-`Document.page(index)` gives the boxes, the rotation, the resources and the content streams of a page, with the values that the page tree gives it.
+`Document.page(index)` gives the boxes, the rotation, the unit, the resources and the content streams of a page, with the values that the page tree gives it.
 `open_with(bytes, options)` sets the limit of the bytes that a stream can give, and `read.text` decodes a text string.
 `read.operation_at(content, at)` reads one operation of the content of a page: its operator and its operands.
 `Document.outline()` gives the items of the outline: the title, the depth and the page of each, with the destinations that have names.
+
+`Document.annotations(page)` gives the annotations of a page: the kind, the rectangle, the flags and the appearance stream of each.
+`Document.links(page)` gives the links of a page: the rectangle of each, and the page of the document or the address that it goes to.
+`Document.layers()` gives the state of the optional content of a document, and `Document.shows(layers, value)` tells whether content with an `OC` value shows.
 
 The module reads a file that the standard security handler encrypts: RC4, AES with a key of 128 bits and AES with a key of 256 bits.
 `open` tries the empty password, and the `password` of the options of `open_with` is the user password or the owner password.
@@ -255,14 +259,17 @@ The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/render` uses it for the tint function of a colour space and for the colours of a shading.
 
 `std/pdf/render.page(document, page, scale)` gives the picture of a page as RGBA pixels, and `render.size_of(page, scale)` gives the size of that picture.
+`render.page_matrix(page, scale)` gives the matrix from a point of the page to its pixel in that picture.
 It paints the paths of the content: fills, strokes, clips, the alpha of a graphics state and form XObjects.
-It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces and `Indexed` spaces.
+It applies the blend mode and the soft mask of a graphics state, and it paints a transparency group as one object.
+It reads the device colour spaces, the calibrated spaces, `ICCBased` spaces, `Lab` spaces and `Indexed` spaces.
 It reads a `Separation` and a `DeviceN` space through the tint function of the space.
 It paints the text of a font whose program has TrueType outlines or CFF outlines, and of a font with a Type 1 program.
 It paints the text of a Type 3 font from the content streams of its glyphs.
 It paints image XObjects and inline images: samples with no image filter, fax data and JPEG files, with stencils, soft masks and colour key masks.
 It paints the shadings of the types 1, 2 and 3 for the operator `sh` and for a pattern with a shading.
 It paints a pattern of tiles, with its own colours or with the colour of the paint.
+It paints the appearance stream of each annotation of the page, after the content.
 
 `page_with` keeps the fonts and the masks of their glyphs for the next page.
 `fonts().with_substitute(family, bold, italic, program)` gives a substitute font for the simple fonts of a file that have no font program.

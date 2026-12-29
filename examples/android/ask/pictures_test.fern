@@ -168,6 +168,54 @@ function test_no_download(): test.TestOutcome {
   return test.assert_eq(sim.shows(failed, fetch.NOTE_NO_DOWNLOAD).to_string() + " " + sim.shows(failed, "Download on Wi-Fi").to_string(), "true true");
 }
 
+// A download that does not end: `gone` gets the number of downloads that
+// the page deleted.
+function endless(gone: Cell[i32]): fetch.Fetch {
+  return fetch.Fetch {
+    start: (address: string, name: string, wifi: boolean): i64 => 5i64,
+    state: (id: i64): (i32, i64) => (fetch.FETCH_RUNNING, 10i64),
+    remove: (id: i64): void => gone.set(gone.get() + 1),
+  };
+}
+
+// The app finds the download again after a new start. The button of the
+// screen stops it, and a new download can start. The button of the
+// settings also stops it.
+function test_stop_the_download(): test.TestOutcome {
+  let gone = cell_new(0);
+  let private = new_dir("stopped");
+  let system = endless(gone);
+  let first = sim.tap(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), "Any network");
+  let s = sim.after(show(started(private, new_dir("shared"), system, cell_new(0)), photo()), 600i64);
+  let found = s.shell.app.look.phase == pictures.DOWNLOADING && !s.shell.app.look.wifi;
+  s = sim.after(sim.tap(s, fetch.STOP_LABEL), 30i64);
+  let stopped = [s.shell.app.look.note, gone.get().to_string(), sim.shows(s, "Download on Wi-Fi").to_string()];
+  s = sim.after(sim.tap(s, "Download on Wi-Fi"), 30i64);
+  let again = s.shell.app.look.phase == pictures.DOWNLOADING;
+  s = sim.send(sim.back(s), page.Settings);
+  s = sim.after(sim.tap(s, fetch.STOP_LABEL), 30i64);
+  let later = started(private, new_dir("shared"), system, cell_new(0)).shell.app.look.phase == pictures.NO_MODEL;
+  let got = [found.to_string(), stopped.join(" "), again.to_string(), gone.get().to_string(), later.to_string()];
+  return test.assert_eq(got.join("|"), "true|" + fetch.NOTE_STOPPED + " 4 true|true|8|true");
+}
+
+// The settings delete the model for pictures after a second tap. The
+// screen for pictures then shows its download button.
+function test_delete(): test.TestOutcome {
+  let label = page.DROP_LABEL + pictures.MODEL;
+  let private = new_dir("deleted");
+  let copied = pictures.fixture().copy(args()[1], private + "-pictures");
+  let s = sim.after(sim.send(started(private, new_dir("shared"), fetch.no_fetch(), cell_new(0)), page.Settings), 30i64);
+  let there = sim.shows(s, label);
+  s = sim.tap(s, label);
+  let once = stat(private + "-pictures").is_ok();
+  s = sim.after(sim.tap(s, page.DROP_SURE), 30i64);
+  let after = [stat(private + "-pictures").is_ok(), sim.shows(s, label), sim.shows(s, page.GET_LABEL + pictures.MODEL)];
+  s = sim.after(show(sim.back(s), photo()), 30i64);
+  let got = [there, once].concat(after).append(sim.shows(s, "Download on Wi-Fi"));
+  return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true false false true true");
+}
+
 function test_wanted(): test.TestOutcome {
   let got = [pictures.wanted("a.bin", "image/jpeg"), pictures.wanted("A.JPG", ""), pictures.wanted("a.png", "application/octet-stream"), pictures.wanted("a.txt", "text/plain"), pictures.wanted("model.gguf", "")];
   return test.assert_eq(got.map((b: boolean): string => b.to_string()).join(" "), "true true true false false");
@@ -180,6 +228,8 @@ function main(): i32 {
   r = r.it("back, and the picker", test_back);
   r = r.it("the download of the model", test_download);
   r = r.it("a download that fails", test_no_download);
+  r = r.it("a button stops the download", test_stop_the_download);
+  r = r.it("the settings delete the model", test_delete);
   r = r.it("the files that the screen reads", test_wanted);
   return r.finish();
 }

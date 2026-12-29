@@ -96,6 +96,8 @@ the page in the file.
   moves a page that is wider than the column in each direction. Such a
   page turns with a touch of its sides and with the keys.
 - The app saves the page and the size, as it does for a book.
+- A touch of a link goes to its page, and the back key comes back. A
+  browser shows a link to a web page.
 
 The voice reads the text of each page, and it goes over a page with no
 text. An accessibility service reads the same text, and each text has
@@ -125,7 +127,7 @@ the widths of the 14 standard fonts of PDF.
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
-| `fixture.fern` | A PDF file of four pages with an outline, and a file with a page of much work, for the tests. |
+| `fixture.fern` | A PDF file of four pages with an outline and links, a file with a page of much work, and a file whose page has a unit of two points, for the tests. |
 
 `book.fern` reads one document of the spine at a time. `book.open` gives
 a `Reading` at the first page. `next` and `previous` turn the page. At the
@@ -211,6 +213,6 @@ documentation of `std/epub/page` has the time of each step.
 - A mark for the sentence that the voice reads, and a voice in the
   language of the book.
 - For a PDF file: the text of a composite font that the file does not
-  hold, the links, a password, and the place of each text on its page.
+  hold, a password, and the place of each text on its page.
   The parts of PDF that `std/pdf/render` does not draw are in its
   documentation.

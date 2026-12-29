@@ -45,7 +45,7 @@ function member(active: boolean[], v: i32): boolean {
 
 function local_origin(ins: ssa.SInst): boolean {
   return ins.kind_tag == ssasem.variant_new() || ins.kind_tag == ssa.COPY || ins.kind_tag == ssa.PHI
-    || ins.kind_tag == ssa.BINARY && ast.is_checked_code(ins.op) || ins.kind_tag == ssasem.map_get();
+    || ins.kind_tag == ssa.BINARY && ast.is_checked(ins.op) || ins.kind_tag == ssasem.map_get();
 }
 
 function local_read(ins: ssa.SInst, active: boolean[]): boolean {
@@ -122,7 +122,7 @@ function candidates(f: ssasem.Func, options: ScalarOption[]): boolean[] {
 function pair(ins: ssa.SInst, payloads: i32[]): ssa.SInst[] {
   let tag = ins;
   let payload = ssa.SInst { ...ins, result: payloads[ins.result] };
-  if (ins.kind_tag == ssa.BINARY && ast.is_checked_code(ins.op)) {
+  if (ins.kind_tag == ssa.BINARY && ast.is_checked(ins.op)) {
     tag = ssa.SInst { ...tag, kind_tag: ssasem.checked_present() };
     payload = ssa.SInst { ...payload, kind_tag: ssasem.checked_value(), args: ins.args.append(ins.result) };
   } else if (ins.kind_tag == ssasem.variant_new()) {
@@ -152,7 +152,7 @@ function slot_pair(ins: ssa.SInst, slot: i32, payload: i32): ssa.SInst[] {
   return [
     ssa.SInst { ...ins, kind_tag: ssasem.map_slot(), result: slot },
     ssa.SInst { ...ins, kind_tag: ssa.CONST_INT, result: slot + 1, args: [], str: "0" },
-    ssa.semantic_binary(ins.result, [slot, slot + 1], 0, ast.OP_NE),
+    ssa.semantic_binary(ins.result, [slot, slot + 1], 0, ast.NeOp),
     ssa.SInst { ...ins, kind_tag: ssasem.map_slot_get(), result: payload, args: [ins.args[0], slot] },
   ];
 }

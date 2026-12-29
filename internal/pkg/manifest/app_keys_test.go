@@ -21,7 +21,7 @@ func TestAppKeysMatchCompiler(t *testing.T) {
 		"ANDROID_TEXT": androidKeys.text, "ANDROID_SWITCHES": androidKeys.switches, "ANDROID_LISTS": androidKeys.lists, "ANDROID_NUMBERS": androidKeys.numbers,
 		"MACOS_TEXT": macosKeys.text, "MACOS_SWITCHES": macosKeys.switches, "MACOS_LISTS": macosKeys.lists,
 		"ACTIVITY_TEXT": activityKeys.text, "ACTIVITY_SWITCHES": activityKeys.switches, "ACTIVITY_LISTS": activityKeys.lists,
-		"FILTER_LISTS": filterKeys.lists,
+		"FILTER_TEXT": filterKeys.text, "FILTER_LISTS": filterKeys.lists,
 	}
 	for name, want := range lists {
 		m := regexp.MustCompile(`const ` + name + `: string\[\] = \[([^\]]*)\];`).FindSubmatch(raw)
@@ -95,13 +95,13 @@ func TestActivityTables(t *testing.T) {
 // key. A key that the table does not have, a key of the wrong form and a key
 // that comes twice in one table are refused.
 func TestIntentFilterTables(t *testing.T) {
-	m, err := Parse("[package]\nname = \"hi\"\n\n[[android.intent_filter]]\nactions = [\"android.intent.action.VIEW\"]\ncategories = [\"android.intent.category.DEFAULT\"]\ndata = [\"scheme:https\", \"host:example.com\"]\n\n[[android.activity]]\nname = \"dev.fern.hi.Share\"\ndata = [\"mime:text/plain\"]\n\n[[android.intent_filter]]\nactions = [\"android.intent.action.SEND\"]\n")
+	m, err := Parse("[package]\nname = \"hi\"\n\n[[android.intent_filter]]\nactions = [\"android.intent.action.VIEW\"]\ncategories = [\"android.intent.category.DEFAULT\"]\ndata = [\"scheme:https\", \"host:example.com\"]\n\n[[android.activity]]\nname = \"dev.fern.hi.Share\"\ndata = [\"mime:text/plain\"]\n\n[[android.intent_filter]]\nlabel = \"Ask, now\"\nactions = [\"android.intent.action.SEND\"]\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []map[string]string{
 		{"actions": "android.intent.action.VIEW", "categories": "android.intent.category.DEFAULT", "data": "scheme:https,host:example.com"},
-		{"actions": "android.intent.action.SEND"},
+		{"label": "Ask, now", "actions": "android.intent.action.SEND"},
 	}
 	if len(m.IntentFilters) != len(want) {
 		t.Fatalf("got %d intent filters, want %d", len(m.IntentFilters), len(want))
@@ -120,7 +120,7 @@ func TestIntentFilterTables(t *testing.T) {
 		t.Errorf("the activity table lost its data: %v", m.Activities)
 	}
 	for _, tc := range []struct{ body, want string }{
-		{"name = \"a.B\"\n", "[[android.intent_filter]] name: unknown key (supported: actions, categories, data)"},
+		{"name = \"a.B\"\n", "[[android.intent_filter]] name: unknown key (supported: label, actions, categories, data)"},
 		{"data = \"scheme:https\"\n", "[[android.intent_filter]] data: expected an array"},
 		{"actions = [\"a\"]\nactions = [\"b\"]\n", "duplicate key \"actions\" in [[android.intent_filter]]"},
 	} {

@@ -3,6 +3,7 @@
 import "std/android/draw";
 import "std/clock";
 import "std/hash/crc32";
+import "std/number_parse";
 import "std/option";
 import "std/pdf/font";
 import "std/pdf/read";
@@ -12,6 +13,7 @@ import "std/result";
 import "std/string";
 import "std/truetype";
 import "std/utf8";
+import "std/vector";
 import "std/worker";
 
 // The column of the window in pixels, and the size of a page in percent
@@ -69,12 +71,12 @@ pub struct Reading {
 // width of the column. A page that is longer has the width of the column.
 const WHOLE: f64 = 0.75;
 
-// The count of the pixels of one unit of the page `p` in `room`, or 0.0
+// The count of the pixels of one point of the page `p` in `room`, or 0.0
 // for a page with no size.
 function scale_of(p: read.Page, room: Room): f64 {
   let turned = p.rotate % 180 != 0;
-  let w = p.crop.right - p.crop.left;
-  let h = p.crop.top - p.crop.bottom;
+  let w = (p.crop.right - p.crop.left) * p.unit;
+  let h = (p.crop.top - p.crop.bottom) * p.unit;
   let (across, up) = if (turned) { (h, w) } else { (w, h) };
   if (!(across > 0.0) || !(up > 0.0)) {
     return 0.0;
@@ -381,6 +383,59 @@ pub function (own r: Reading) resized(room: Room): Reading {
   let across = (left * (to.width as i64) / w) as i32;
   let down = (top * (to.height as i64) / h) as i32;
   return to.moved(across, down);
+}
+
+// The target of a link as the app has it: an address, or `#page=` and
+// the number of a page of the file, from 1.
+function href_of(t: read.Target): string {
+  return match (t) {
+    read.ToPage(k) => f"#page={k + 1}",
+    read.ToAddress(address) => address,
+  };
+}
+
+// True when the rectangle `b` of a page, with the matrix `m` of the
+// picture of the page, has the place (x, y) of the picture.
+function has_place(m: vector.Matrix, b: read.Box, x: f64, y: f64): boolean {
+  let (ax, ay) = m.apply(b.left, b.bottom);
+  let (bx, by) = m.apply(b.right, b.top);
+  return x >= ax.min(bx) && x < ax.max(bx) && y >= ay.min(by) && y < ay.max(by);
+}
+
+// The target of the link at the pixel (x, y) of the column, or "". The
+// last link of the page that has the pixel is the link on top.
+pub function (r: Reading) link_at(x: i32, y: i32): string {
+  let (left, top, w, h) = r.bounds();
+  if (x < left || y < top || x >= left + w || y >= top + h) {
+    return "";
+  }
+  let Some(p) = r.file.page(r.page) else {
+    return "";
+  };
+  let Some(m) = render.page_matrix(p, scale_of(p, r.room)) else {
+    return "";
+  };
+  let (px, py) = ((x - left + r.left) as f64 + 0.5, (y - top + r.top) as f64 + 0.5);
+  let links = r.file.links(p);
+  for k in 0..links.len() {
+    let link = links[links.len() - 1 - k];
+    if (has_place(m, link.box, px, py)) {
+      return href_of(link.target);
+    }
+  }
+  return "";
+}
+
+// The index of the page of the target `href` of a link, or -1 for a
+// target that is not a page of a file.
+pub function page_of(href: string): i32 {
+  if (!href.starts_with("#page=")) {
+    return -1;
+  }
+  let Ok(number) = href.drop(6).parse[i32]() else {
+    return -1;
+  };
+  return number - 1;
 }
 
 // The part of the column that the page covers: its left edge, its top,

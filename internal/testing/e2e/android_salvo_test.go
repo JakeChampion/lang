@@ -13,7 +13,7 @@ import (
 const salvoApp = "examples/android/salvo"
 
 // salvo_test.fern checks the rules of the game: the ground of each stage,
-// the ship, its beam, its pod and its lasers, each kind of foe, the three
+// the ship, its beam, its pod and its lasers, each kind of foe, the
 // bosses, the items, the checkpoints, and the hits that end the game.
 func TestAndroidSalvoRules(t *testing.T) {
 	runAppSuite(t, salvoApp, "salvo_test.fern")

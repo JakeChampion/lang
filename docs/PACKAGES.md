@@ -134,7 +134,7 @@ categories = ["android.intent.category.DEFAULT"]
 data = ["mime:text/plain", "mime:image/*"]
 ```
 
-Each `[[android.intent_filter]]` table gives the first activity of the app one more intent filter, after its launcher filter. No `-apk-` flag gives an intent filter. The keys are `actions`, `categories` and `data` (arrays of strings), and each table must have `actions`. A table that is not valid is an error, and `fern -apk` writes no APK.
+Each `[[android.intent_filter]]` table gives the first activity of the app one more intent filter, after its launcher filter. No `-apk-` flag gives an intent filter. The keys are `actions`, `categories` and `data` (arrays of strings) and `label` (a string), and each table must have `actions`. A menu of Android, such as the menu of a selected text, shows the `label` for the filter. Without the key, it shows the label of the activity. A table that is not valid is an error, and `fern -apk` writes no APK.
 
 Each item of `data` is `KIND:VALUE`, and it gives the filter one `data` element with one attribute. The same items are valid in the `data` key of an `[[android.activity]]` table.
 

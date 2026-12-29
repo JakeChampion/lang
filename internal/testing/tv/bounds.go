@@ -12,10 +12,10 @@ import (
 // Inst is one instruction of a bounds dump. A claim is an element access that
 // a pass left with no check, or with a part of its check.
 type Inst struct {
-	Kind, Result, Op, Imm int
-	Type, Str             string
-	Args                  []int
-	Claim                 bool
+	Kind, Result, Imm int
+	Type, Op, Str     string
+	Args              []int
+	Claim             bool
 }
 
 type Block struct {
@@ -105,7 +105,7 @@ func (f *BoundsFunc) add(w []string) error {
 		f.last().Term = Term{Kind: p.one(w[1]), Cond: p.one(w[2]), Target: p.one(w[3]), Then: p.one(w[4]), Else: p.one(w[5]), Value: p.one(w[6]), Targets: p.list(w[7])}
 	case len(w) == 8 && (w[0] == "!" || w[0] == "."):
 		b := f.last()
-		b.Insts = append(b.Insts, Inst{Claim: w[0] == "!", Kind: p.one(w[1]), Result: p.one(w[2]), Type: w[3], Op: p.one(w[4]), Imm: p.one(w[5]), Args: p.list(w[6]), Str: w[7]})
+		b.Insts = append(b.Insts, Inst{Claim: w[0] == "!", Kind: p.one(w[1]), Result: p.one(w[2]), Type: w[3], Op: w[4], Imm: p.one(w[5]), Args: p.list(w[6]), Str: w[7]})
 	default:
 		return fmt.Errorf("unknown line")
 	}
@@ -204,25 +204,6 @@ const (
 	termBr   = 2
 	termBrIf = 3
 	termSw   = 5
-
-	opAdd  = 1
-	opSub  = 2
-	opMul  = 3
-	opDiv  = 4
-	opRem  = 5
-	opAnd  = 6
-	opOr   = 7
-	opXor  = 8
-	opShl  = 9
-	opShr  = 10
-	opLt   = 11
-	opLe   = 12
-	opGt   = 13
-	opGe   = 14
-	opEq   = 15
-	opNe   = 16
-	opLand = 17
-	opLor  = 18
 
 	accessChecked = 0
 	accessGroup   = 2
@@ -1280,13 +1261,13 @@ func (p *prover) constant(v int) (int64, bool) {
 	return n, err == nil
 }
 
-var comparisons = map[int]string{opLt: "(< %s %s)", opLe: "(<= %s %s)", opGt: "(> %s %s)", opGe: "(>= %s %s)", opEq: "(= %s %s)", opNe: "(not (= %s %s))", opLand: "(and %s %s)", opLor: "(or %s %s)"}
+var comparisons = map[string]string{"<": "(< %s %s)", "<=": "(<= %s %s)", ">": "(> %s %s)", ">=": "(>= %s %s)", "==": "(= %s %s)", "!=": "(not (= %s %s))", "&&": "(and %s %s)", "||": "(or %s %s)"}
 
 // binary gives the meaning of docs/INTEGER-SEMANTICS.md: arithmetic wraps,
 // `x / 0` is 0 and `x % 0` is x.
 func (p *prover) binary(r string, d Inst, a, b string) []string {
 	if form, ok := comparisons[d.Op]; ok {
-		if d.Op <= opGe && p.types[d.Args[0]] == "b" {
+		if (d.Op[0] == '<' || d.Op[0] == '>') && p.types[d.Args[0]] == "b" {
 			return nil
 		}
 		return []string{"(= " + r + " " + fmt.Sprintf(form, a, b) + ")"}
@@ -1298,10 +1279,9 @@ func (p *prover) binary(r string, d Inst, a, b string) []string {
 	c, isConst := p.constant(d.Args[1])
 	signs := "(<= 0 " + a + ") (<= 0 " + b + ")"
 	switch d.Op {
-	case opAdd, opSub:
-		op := map[int]string{opAdd: "+", opSub: "-"}[d.Op]
-		return p.wrapped(r, "("+op+" "+a+" "+b+")", t)
-	case opMul:
+	case "+", "-":
+		return p.wrapped(r, "("+d.Op+" "+a+" "+b+")", t)
+	case "*":
 		if n, ok := p.constant(d.Args[0]); ok {
 			return p.cast(r, fmt.Sprintf("(* %s %s)", number(strconv.FormatInt(n, 10)), b), t)
 		}
@@ -1309,17 +1289,17 @@ func (p *prover) binary(r string, d Inst, a, b string) []string {
 			return p.cast(r, fmt.Sprintf("(* %s %s)", number(strconv.FormatInt(c, 10)), a), t)
 		}
 		return nil
-	case opShl:
+	case "<<":
 		if isConst && c >= 0 && c < 31 {
 			return p.cast(r, fmt.Sprintf("(* %d %s)", int64(1)<<c, a), t)
 		}
 		return nil
-	case opShr:
+	case ">>":
 		if isConst && c >= 0 && c < 63 && (c < 32 || strings.HasSuffix(t, "64")) {
 			return floored(r, a, int64(1)<<c)
 		}
 		return []string{"(=> (<= 0 " + a + ") (and (<= 0 " + r + ") (<= " + r + " " + a + ")))"}
-	case opDiv:
+	case "/":
 		if isConst && c > 0 {
 			return []string{
 				"(=> (<= 0 " + a + ") (and " + strings.Join(floored(r, a, c), " ") + "))",
@@ -1327,14 +1307,14 @@ func (p *prover) binary(r string, d Inst, a, b string) []string {
 			}
 		}
 		return []string{"(=> (and " + signs + ") (and (<= 0 " + r + ") (<= " + r + " " + a + ")))"}
-	case opRem:
+	case "%":
 		if isConst && c > 0 {
 			return []string{fmt.Sprintf("(< (- %d) %s %d)", c, r, c),
 				"(=> (<= 0 " + a + ") (and (<= 0 " + r + ") (<= " + r + " " + a + ")))",
 				fmt.Sprintf("(=> (< (- %d) %s %d) (= %s %s))", c, a, c, r, a)}
 		}
 		return []string{"(=> (and " + signs + ") (and (<= 0 " + r + ") (<= " + r + " " + a + ") (=> (< 0 " + b + ") (< " + r + " " + b + "))))"}
-	case opAnd:
+	case "&":
 		if isConst && c >= 0 && c&(c+1) == 0 && c < 1<<62 {
 			return []string{fmt.Sprintf("(<= 0 %s %d)", r, c),
 				"(=> (<= 0 " + a + ") (<= " + r + " " + a + "))",
@@ -1344,14 +1324,14 @@ func (p *prover) binary(r string, d Inst, a, b string) []string {
 			"(=> (<= 0 " + a + ") (and (<= 0 " + r + ") (<= " + r + " " + a + ")))",
 			"(=> (<= 0 " + b + ") (and (<= 0 " + r + ") (<= " + r + " " + b + ")))",
 		}
-	case opOr:
+	case "|":
 		return []string{
 			"(=> (= " + b + " 0) (= " + r + " " + a + "))",
 			"(=> (= " + a + " 0) (= " + r + " " + b + "))",
 			"(= (< " + r + " 0) (or (< " + a + " 0) (< " + b + " 0)))",
 			"(=> (and " + signs + ") (and (<= " + a + " " + r + ") (<= " + b + " " + r + ") (<= " + r + " (+ " + a + " " + b + "))))",
 		}
-	case opXor:
+	case "^":
 		return []string{"(=> (and " + signs + ") (and (<= 0 " + r + ") (<= " + r + " (+ " + a + " " + b + "))))"}
 	}
 	return nil

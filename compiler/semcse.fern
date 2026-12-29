@@ -25,7 +25,7 @@ pub function merge(f0: ssasem.Func): Merged {
   let lent = lent_reads(f0);
   let f = lent.f;
   let same = Same { of: lent.of, merged: lent.merged, index: index_keys(f, lent.of.len()) };
-  let across = scalar_reads(f.graph, f.values);
+  let across = scalar_reads(f.graph, f.values, same);
   let before: i32 = -1;
   while (same.merged != before) {
     before = same.merged;
@@ -126,11 +126,11 @@ struct Word { insts: ssa.SInst[], values: typeinfo.Type[] }
 function owned_word(own insts: ssa.SInst[], own values: typeinfo.Type[], ins: ssa.SInst, arr: i32): Word {
   let v = values.len();
   let addr = typeinfo.t_usize();
-  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr", counted: false });
-  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.OP_ADD, ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false });
-  insts = insts.append(ssa.SInst { op: ast.OP_ADD, ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: v, args: [arr], imm: 0, str: "__raw_arr_ptr", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.CONST_INT, result: v + 1, args: [], imm: 8, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: v + 2, args: [v, v + 1], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.cast(), result: v + 3, args: [ins.args[1]], imm: 0, str: "", counted: false });
+  insts = insts.append(ssa.SInst { op: ast.AddOp, ir_kind: 0, kind_tag: ssa.BINARY, result: v + 4, args: [v + 2, v + 3], imm: 0, str: "", counted: false });
   insts = insts.append(ssa.SInst { ...ins, args: [v + 4], str: ssabounds.word_loader(ssabytes.word_bytes(ins.str)) });
   return Word { insts: insts, values: values.append(addr).append(addr).append(addr).append(addr).append(addr) };
 }
@@ -159,7 +159,7 @@ pub function replaced(f: ssasem.Func, same: i32[]): ssasem.Func {
   return ssasem.Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
 }
 
-function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[]): Across {
+function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[], same: Same): Across {
   let reads: ssa.SInst[] = [];
   let at: i32[] = [];
   let first: i32 = -1;
@@ -177,9 +177,23 @@ function scalar_reads(g: ssa.SFunc, values: typeinfo.Type[]): Across {
     }
   }
   if (!spread) {
-    return Across { reads: [], at: [], slots: Slots { head: [], next: [] }, dom: ssadeps.no_dom() };
+    return Across { reads: [], at: [], slots: Slots { head: [], next: [], steady: [] }, dom: ssadeps.no_dom() };
   }
-  return Across { reads: reads, at: at, slots: read_slots(reads), dom: ssadeps.dominates(g) };
+  return Across { reads: reads, at: at, slots: read_slots(reads, steady_values(g, same)), dom: ssadeps.dominates(g) };
+}
+
+// Each value as `keyed` gives it now, or -1 for the result of a read, which a
+// merge can still change.
+function steady_values(g: ssa.SFunc, same: Same): i32[] {
+  let steady = keyed(identity(same.of.len()), same);
+  for b in g.blocks {
+    for ins in b.insts {
+      if (read(ins.kind_tag) && ins.result >= 0 && ins.result < steady.len()) {
+        steady = steady.with(ins.result, -1);
+      }
+    }
+  }
+  return steady;
 }
 
 function index_keys(f: ssasem.Func, n: i32): i32[] {
@@ -271,7 +285,7 @@ function merge_dominated(a: Across, values: typeinfo.Type[], own same: Same): Sa
 
 function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Option[i32] {
   let r = a.reads[k];
-  let i = a.slots.head[slot_hash(r) & a.slots.head.len() - 1];
+  let i = a.slots.first(r);
   while (i >= 0) {
     if (a.at[i] != a.at[k] && ssadeps.dom_holds(a.dom, a.at[k], a.at[i]) && same_read(a.reads[i], r, same, values)) {
       return Some(stand_in(same.of, a.reads[i].result));
@@ -281,24 +295,44 @@ function dominating(a: Across, k: i32, same: Same, values: typeinfo.Type[]): Opt
   return None;
 }
 
-pub struct Slots { head: i32[], next: i32[] }
+// The reads by kind, slot and arguments. `steady` has the value that an
+// argument has in each comparison, or -1 when a merge can change it.
+pub struct Slots { head: i32[], next: i32[], steady: i32[] }
 
-pub function slot_hash(u: ssa.SInst): i32 {
-  return ((u.kind_tag & 1023) * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535) + u.op;
+// The first read that can be the same as `u`, or -1.
+pub function (s: Slots) first(u: ssa.SInst): i32 {
+  return s.head[steady_hash(u, s.steady) & s.head.len() - 1];
 }
 
-pub function read_slots(reads: ssa.SInst[]): Slots {
+function steady_hash(u: ssa.SInst, steady: i32[]): i32 {
+  let h = slot_hash(u);
+  for a in u.args {
+    let v = if (a >= 0 && a < steady.len()) { steady[a] } else { a };
+    h = (h & 1048575) * 31 + (v & 1048575);
+  }
+  return h;
+}
+
+function slot_hash(u: ssa.SInst): i32 {
+  return ((u.kind_tag & 1023) * 31 + (u.imm & 65535)) * 31 + (__str_hash(u.str, 0) & 65535);
+}
+
+// The results of `reads` are the values that a merge can change.
+pub function read_slots(reads: ssa.SInst[], own steady: i32[]): Slots {
+  for r in reads {
+    steady = steady.with(r.result, -1);
+  }
   let nb = buckets(reads.len());
   let head = util.minus_ones(nb);
   let next = util.minus_ones(reads.len());
   let k = reads.len() - 1;
   while (k >= 0) {
-    let b = slot_hash(reads[k]) & nb - 1;
+    let b = steady_hash(reads[k], steady) & nb - 1;
     next = next.with(k, head[b]);
     head = head.with(b, k);
     k -= 1;
   }
-  return Slots { head: head, next: next };
+  return Slots { head: head, next: next, steady: steady };
 }
 
 function buckets(n: i32): i32 {

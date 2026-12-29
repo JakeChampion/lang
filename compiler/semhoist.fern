@@ -371,16 +371,16 @@ function offset_of(c: Chains, v: i32): Option[(i32, i32)] {
   }
   let (a, b) = (c.defs[ins.args[0]], c.defs[ins.args[1]]);
   if (small_constant(b)) {
-    return Some((ins.args[0], if (ins.op == ast.OP_ADD) { b.imm } else { -b.imm }));
+    return Some((ins.args[0], if (ins.op == ast.AddOp) { b.imm } else { -b.imm }));
   }
-  if (ins.op == ast.OP_ADD && small_constant(a)) {
+  if (ins.op == ast.AddOp && small_constant(a)) {
     return Some((ins.args[1], a.imm));
   }
   return Some((v, 0));
 }
 
 function sum(ins: ssa.SInst): boolean {
-  return ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.OP_ADD || ins.op == ast.OP_SUB);
+  return ins.kind_tag == ssa.BINARY && ins.args.len() == 2 && (ins.op == ast.AddOp || ins.op == ast.SubOp);
 }
 
 function small_constant(ins: ssa.SInst): boolean {

@@ -16,15 +16,15 @@ import (
 // builtins. A program of a user gets E097 for them and calls std/xattr.
 const (
 	xattrBuiltinCalls = `function read_file_attr(p: string, n: string): Result[string, IoError] { return getxattr(p, n); }
-function read_link(p: string, n: string): Result[string, IoError] { return lgetxattr(p, n); }
+function read_link_attr(p: string, n: string): Result[string, IoError] { return lgetxattr(p, n); }
 function write_file_attr(p: string, n: string, v: string): Result[void, IoError] { return setxattr(p, n, v); }
-function write_link(p: string, n: string, v: string): Result[void, IoError] { return lsetxattr(p, n, v); }
+function write_link_attr(p: string, n: string, v: string): Result[void, IoError] { return lsetxattr(p, n, v); }
 `
 	xattrStdCalls = `import "std/xattr";
 function read_file_attr(p: string, n: string): Result[string, IoError] { return xattr.get(p, n, true); }
-function read_link(p: string, n: string): Result[string, IoError] { return xattr.get(p, n, false); }
+function read_link_attr(p: string, n: string): Result[string, IoError] { return xattr.get(p, n, false); }
 function write_file_attr(p: string, n: string, v: string): Result[void, IoError] { return xattr.set(p, n, v, true); }
-function write_link(p: string, n: string, v: string): Result[void, IoError] { return xattr.set(p, n, v, false); }
+function write_link_attr(p: string, n: string, v: string): Result[void, IoError] { return xattr.set(p, n, v, false); }
 `
 )
 
@@ -48,14 +48,14 @@ func selfHostXattrSource(t *testing.T, dir, calls string) string {
         Err(_) => { return 3; }
     }
     match (read_file_attr(%[2]q, "user.fern")) { Ok(v) => { if (v.len() != 11) { return 4; } }, Err(_) => { return 5; } }
-    match (read_link(%[2]q, "user.fern")) { Ok(_) => { return 6; }, Err(_) => {} }
+    match (read_link_attr(%[2]q, "user.fern")) { Ok(_) => { return 6; }, Err(_) => {} }
     match (read_file_attr(%[1]q, "user.absent")) { Ok(_) => { return 7; }, Err(Other(_, m, _)) => { if (m != %[4]q) { return 8; } }, Err(_) => { return 9; } }
-    match (read_link(%[3]q, "user.fern")) { Ok(_) => { return 10; }, Err(NotFound(_)) => {}, Err(_) => { return 11; } }
+    match (read_link_attr(%[3]q, "user.fern")) { Ok(_) => { return 10; }, Err(NotFound(_)) => {}, Err(_) => { return 11; } }
     match (write_file_attr(%[1]q, "user.set", "a" + "\x00" + "b")) { Ok(_) => {}, Err(_) => { return 12; } }
     match (read_file_attr(%[1]q, "user.set")) { Ok(v) => { if (v.len() != 3 || v[1] != 0 as u8) { return 13; } }, Err(_) => { return 14; } }
     match (write_file_attr(%[2]q, "user.via", "v")) { Ok(_) => {}, Err(_) => { return 15; } }
     match (read_file_attr(%[1]q, "user.via")) { Ok(v) => { if (v != "v") { return 16; } }, Err(_) => { return 17; } }
-    match (write_link(%[2]q, "user.link", "v")) { Ok(_) => {}, Err(_) => {} }
+    match (write_link_attr(%[2]q, "user.link", "v")) { Ok(_) => {}, Err(_) => {} }
     match (read_file_attr(%[1]q, "user.link")) { Ok(_) => { return 18; }, Err(_) => {} }
     match (write_file_attr(%[3]q, "user.set", "v")) { Ok(_) => { return 19; }, Err(NotFound(_)) => {}, Err(_) => { return 20; } }
     return 0;

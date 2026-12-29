@@ -621,9 +621,9 @@ var (
 		switches: []string{"exported", "wallpaper_settings"},
 		lists:    []string{"actions", "categories", "data"},
 	}
-	// The keys of an [[android.intent_filter]] table, as FILTER_LISTS gives
-	// them.
-	filterKeys = appKeys{lists: []string{"actions", "categories", "data"}}
+	// The keys of an [[android.intent_filter]] table, as the FILTER_ lists
+	// give them.
+	filterKeys = appKeys{text: []string{"label"}, lists: []string{"actions", "categories", "data"}}
 )
 
 const (

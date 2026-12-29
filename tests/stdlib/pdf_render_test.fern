@@ -26,7 +26,13 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // and `resources` is the text of the keys of its resources. The file has
 // no cross-reference data: `read.open` finds its objects.
 function file_of(page: string, resources: string, content: string, extra: string[]): string {
-  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  return file_with("", page, resources, content, extra);
+}
+
+// As `file_of`, with the keys `catalog` in the catalog.
+function file_with(catalog: string, page: string, resources: string, content: string, extra: string[]): string {
+  let keys = if (catalog == "") { "" } else { catalog + " " };
+  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R " + keys + ">>\nendobj\n";
   out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
   out += "3 0 obj\n<< /Type /Page /Parent 2 0 R " + page + " /Contents 4 0 R /Resources << " + resources + " >> >>\nendobj\n";
   out += "4 0 obj\n<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream\nendobj\n";
@@ -89,7 +95,7 @@ function error_of(p: render.Picture, want: [u8]): (i32, i32) {
 // The pages of the vectors are near the pictures of PDFium.
 function test_vectors(): test.TestOutcome {
   for c in pdf_render_vectors.cases() {
-    let Some(p) = drawn(file_of(c.page, c.resources, c.content, c.extra), 1.0, read.LIMIT) else {
+    let Some(p) = drawn(file_with(c.catalog, c.page, c.resources, c.content, c.extra), 1.0, read.LIMIT) else {
       return test.fail(c.name + ": no picture");
     };
     let Ok(want) = hex.decode(c.rgb) else {
@@ -148,12 +154,68 @@ function test_sizes(): test.TestOutcome {
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /Rotate 540", 2.0), "40 20"),
     test.assert_eq(size_of("/MediaBox [20 10 0 0]", 1.0), "20 10"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10] /CropBox [5 5 15 9]", 1.0), "10 4"),
+    // The unit of a page multiplies the scale.
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 2", 1.0), "40 20"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0.5 /Rotate 90", 3.0), "15 30"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 0", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit -2", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit /Two", 1.0), "20 10|20 10|20 10"),
+    test.assert_eq(size_of("/MediaBox [0 0 20 10] /UserUnit 1000000000", 1.0) + "|" + size_of("/MediaBox [0 0 20 10] /UserUnit 0.0000001", 1.0), "none|1 1"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 0.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", -1.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", nan), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 1.0 / (BOX.len() as f64 - 21.0)), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 10]", 2000.0), "none"),
     test.assert_eq(size_of("/MediaBox [0 0 20 0]", 1.0), "none"),
+  ]);
+}
+
+// The pixel of a picture at the place that `render.page_matrix` gives for
+// the point (4, 4) of a page. The page has the keys `keys`, and a red
+// rectangle from (3, 3) to (5, 5).
+function placed(keys: string, scale: f64): string {
+  let Ok(d) = read.open(file_of(keys, "", "1 0 0 rg 3 3 2 2 re f", []).bytes()) else {
+    return "no file";
+  };
+  let Some(p) = d.page(0) else {
+    return "no page";
+  };
+  let Some(m) = render.page_matrix(p, scale) else {
+    return "none";
+  };
+  let Ok(picture) = render.page(d, p, scale) else {
+    return "no picture";
+  };
+  let (x, y) = m.apply(4.0, 4.0);
+  let at = 4 * (y as i32 * picture.width + x as i32);
+  let (ax, ay) = m.apply(3.0, 3.0);
+  return f"{x},{y} {ax},{ay} {picture.rgba[at]} {picture.rgba[at + 1]}";
+}
+
+// The matrix of a page is the matrix of its picture, for each rotation,
+// with a crop box and with a unit.
+function test_matrix(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(placed("/MediaBox [0 0 20 10]", 1.0), "4,6 3,7 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 90", 1.0), "4,4 3,3 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 180", 2.0), "32,8 34,6 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /Rotate 270", 1.0), "6,16 7,17 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10] /CropBox [2 1 18 9] /UserUnit 2", 1.5), "6,15 3,18 255 0"),
+    test.assert_eq(placed("/MediaBox [0 0 20 10]", 0.0), "none"),
+  ]);
+}
+
+// A page whose unit is 2 points has, at the scale 1, the picture of the
+// same page with no unit at the scale 2.
+function test_unit(): test.TestOutcome {
+  let content = "1 0 0 rg 1 1 m 15 3 l 6 14 l h f 0 0 1 RG 2 w 2 12 m 14 12 l S";
+  let Some(one) = drawn(file_of(BOX + " /UserUnit 2", "", content, []), 1.0, read.LIMIT) else {
+    return test.fail("no picture with a unit");
+  };
+  let Some(two) = drawn(file_of(BOX, "", content, []), 2.0, read.LIMIT) else {
+    return test.fail("no picture with a scale");
+  };
+  return all_of([
+    test.assert_eq(f"{one.width} {one.height}", "32 32"),
+    test.assert_eq(hex.encode(one.rgba), hex.encode(two.rgba)),
   ]);
 }
 
@@ -182,6 +244,49 @@ function test_colours(): test.TestOutcome {
     // The colour of a stroke is not the colour of a fill.
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 4 w 0 8 m 16 8 l S", 3, 8), "0 0 255"),
     test.assert_eq(pixel("0 0 1 RG 1 0 0 rg 0 0 1 rg 0.5 G" + square, 3, 3), "0 0 255"),
+  ]);
+}
+
+// The colour of a fill of a page with the content `content` and `Lab`
+// spaces. `L` and `Day` have a range from -128 to 127. The white point
+// of `Day` is D65, and that of the other spaces is D50.
+function lab_pixel(content: string): string {
+  let d50 = "/WhitePoint [0.9642 1 0.8249]";
+  let wide = " /Range [-128 127 -128 127]";
+  let lab = "[/Lab << " + d50 + wide + " >>]";
+  let read = "/L " + lab + " /Day [/Lab << /WhitePoint [0.9505 1 1.089]" + wide + " >>] /Short [/Lab << " + d50 + " /Range [-20 20 30 10] >>] /Plain [/Lab << " + d50 + " >>]";
+  let not_read = " /None [/Lab << >>] /Dark [/Lab << /WhitePoint [0.9 0 0.8] >>] /Odd [/Lab << /WhitePoint [0.1 1 9] >>] /Few [/Lab << /WhitePoint [0.9 1] >>]";
+  let more = " /Table [/Indexed " + lab + " 1 <FF8080 88D0C6>] /Spot [/Separation /Gold " + lab + " 5 0 R] /Thin [/Separation /Gold " + lab + " 6 0 R]";
+  let to_red = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0 0] /C1 [54.29 80.81 69.89] /N 1 >>";
+  let two = "<< /FunctionType 2 /Domain [0 1] /C0 [100 0] /C1 [50 0] /N 1 >>";
+  return pixel_of("/ColorSpace << " + read + not_read + more + " >>", content + " 0 0 16 16 re f", [to_red, two], 3, 3);
+}
+
+// A `Lab` space. With the white point D50, the published `Lab` values of
+// the primary colours of sRGB give those colours. The white point
+// changes a colour. A number that is not in its range has the nearest
+// number of the range. PDFium does not use the white point, and it does
+// not hold a number in its range.
+function test_lab(): test.TestOutcome {
+  return all_of([
+    test.assert_eq(lab_pixel("/L cs 54.29 80.81 69.89 sc") + ", " + lab_pixel("/L cs 87.82 -79.29 80.99 sc") + ", " + lab_pixel("/L cs 29.57 68.3 -112.03 sc"), "255 0 0, 0 255 0, 0 0 255"),
+    test.assert_eq(lab_pixel("/L cs 100 0 0 sc") + ", " + lab_pixel("/L cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /L cs"), "255 255 255, 119 119 119, 0 0 0"),
+    test.assert_eq(lab_pixel("/L cs 25 10 -40 sc") + ", " + lab_pixel("/Day cs 25 10 -40 sc"), "36 56 121, 2 58 120"),
+    // The colour of a stroke. The clip keeps the fill off the pixel.
+    test.assert_eq(lab_pixel("/L CS 25 10 -40 SC 8 w 0 12 m 16 12 l S 0 0 1 1 re W n"), "36 56 121"),
+    // The numbers of the range.
+    test.assert_eq(lab_pixel("/L cs 150 0 0 sc") + ", " + lab_pixel("/L cs -20 0 0 sc"), "255 255 255, 0 0 0"),
+    test.assert_eq(lab_pixel("/Plain cs 50 200 0 sc") + ", " + lab_pixel("/Plain cs 50 100 0 sc"), "255 0 124, 255 0 124"),
+    // The pair of b* is not in order, and thus it is -100 and 100.
+    test.assert_eq(lab_pixel("/Short cs 50 40 0 sc") + ", " + lab_pixel("/Short cs 50 0 60 sc"), "151 106 120, 137 118 0"),
+    // The table of an `Indexed` space, and the second space of an ink.
+    test.assert_eq(lab_pixel("/Table cs") + ", " + lab_pixel("/Table cs 1 sc"), "255 255 255, 251 0 0"),
+    test.assert_eq(lab_pixel("/Spot cs") + ", " + lab_pixel("/Spot cs 0.5 sc") + ", " + lab_pixel("/Spot cs 0 sc"), "255 0 0, 255 159 128, 255 255 255"),
+    // Spaces that the module does not read: no white point, a white
+    // point that is not above 0, a white point that the eye cannot see,
+    // and a tint function with two outputs.
+    test.assert_eq(lab_pixel("1 0 0 rg /None cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Dark cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Odd cs 50 0 0 sc"), "0 0 0, 0 0 0, 0 0 0"),
+    test.assert_eq(lab_pixel("1 0 0 rg /Few cs 50 0 0 sc") + ", " + lab_pixel("1 0 0 rg /Thin cs 0.5 sc"), "0 0 0, 0 0 0"),
   ]);
 }
 
@@ -839,31 +944,30 @@ function test_tile_budget(): test.TestOutcome {
     tiling("/PaintType 1 " + FOUR, long),
   ];
   return all_of([
-    // The module paints the cell two times for a tile with colours, and
-    // one time for a tile with no colours.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 10600, 8200), "true false"),
+    // The module paints the cell one time for each kind of tile.
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", own, 6100, 4400), "true false"),
     test.assert_eq(reached(rgb, "/Rgb cs 0 1 0 /P1 scn", shape, 6100, 4400), "true false"),
     // A scope keeps the tile of a pattern that its content names again.
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 10700), true),
-    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 10700), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL + "/P1 scn" + PAGE_FILL, own, 6100), true),
+    test.assert_eq(reaches(P1, "/Pattern cs /P1 scn q 1 0 0 1 3 0 cm /P1 scn Q /Pattern CS /P1 SCN", own, 6100), true),
     test.assert_eq(reaches(rgb, "/Rgb cs 0 1 0 /P1 scn 1 0 0 /P1 scn", shape, 6100), true),
     // A scope keeps 16 tiles. The first of 17 patterns has a new tile
     // after the others.
-    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 162000), true),
-    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 172000, 162000), "true false"),
+    test.assert_eq(reaches(many + " >>", each + "/T1 scn", own, 91000), true),
+    test.assert_eq(reached(many + " >>", each + "/T0 scn", own, 96000, 91000), "true false"),
     // The tiles of a scope have two times the pixels of the page at
     // most.
-    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 22500), true),
-    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 40800, 32600), "true false"),
+    test.assert_eq(reaches(three, "/Pattern cs /A scn /B scn /A scn", large, 11500), true),
+    test.assert_eq(reached(three, "/Pattern cs /A scn /B scn /C scn /A scn", large, 22500, 16500), "true false"),
     // A tile has each cell that touches it.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 70400, 54800), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", [tiling("/PaintType 1 /BBox [0 0 12 12] /XStep 4 /YStep 4", long)], 35000, 27500), "true false"),
     // A paint of a tile uses the budget for the pixels of its mask.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 35000, 22500), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn" + PAGE_FILL.repeat(200), own, 26000, 17000), "true false"),
     // The cells of a tile make the tile of a pattern in them one time.
-    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 37800, 27700), "true false"),
+    test.assert_eq(reached(P1, "/Pattern cs /P1 scn", nest, 17500, 12000), "true false"),
     // A tile that needs more than the budget paints nothing.
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 4500), "0 0 255"),
-    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "255 0 0"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 2300), "0 0 255"),
+    test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 " + FOUR, "0 0 1 rg 0 0 4 4 re f")], 1300), "255 0 0"),
     test.assert_eq(pixel_with(P1, RED_PAGE + "/Pattern cs /P1 scn" + PAGE_FILL, [tiling("/PaintType 1 /BBox [0 0 400 400] /XStep 1 /YStep 1", "0 0 1 rg 0 0 400 400 re f")], 100000), "255 0 0"),
   ]);
 }
@@ -1003,6 +1107,333 @@ function test_forms(): test.TestOutcome {
     // the paints before that point.
     test.assert_eq(budget(fills, read.LIMIT) + " " + budget(fills, 300), "0 0 255 255 0 0"),
     test.assert_eq(budget(wide_forms(), 40000) + " " + budget(wide_forms(), 4000), "255 0 0 255 255 255"),
+  ]);
+}
+
+// The picture of a page of 16 by 16 units with the content `content` and
+// the annotations `notes`. The annotations are the objects from 5, and
+// the objects `forms` come after them.
+function with_notes(content: string, notes: string[], forms: string[], limit: i32): Option[render.Picture] {
+  let refs: string[] = [];
+  for k in 0..notes.len() {
+    refs = refs.append((5 + k).to_string() + " 0 R");
+  }
+  return drawn(file_of(BOX + " /Annots [" + refs.join(" ") + "]", "", content, notes.concat(forms)), 1.0, limit);
+}
+
+// The pixel (x, y) of such a page.
+function note_pixel(content: string, notes: string[], forms: string[], x: i32, y: i32): string {
+  let Some(p) = with_notes(content, notes, forms, read.LIMIT) else {
+    return "no picture";
+  };
+  let at = 4 * (y * p.width + x);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+// The pixel (12, 4) of a red page with one annotation that has the keys
+// `keys`. Its rectangle is the top right quarter of the page. The object
+// 6 fills the box of 4 by 4 units with green, and the object 7 fills it
+// with blue.
+function one_note(keys: string): string {
+  let forms = [form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f"), form("/BBox [0 0 4 4]", "0 0 1 rg 0 0 4 4 re f")];
+  return note_pixel(RED_PAGE, ["<< /Subtype /Square /Rect [8 8 16 16] " + keys + " >>"], forms, 12, 4);
+}
+
+function test_annotations(): test.TestOutcome {
+  let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
+  let square = ["<< /Subtype /Square /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"];
+  let at = (x: i32, y: i32) => note_pixel(RED_PAGE, square, [green], x, y);
+  // The matrix of this appearance turns its box of 4 by 2 units. The box
+  // then is 2 by 4 units, and it gets the left half of the page. The
+  // content fills one half of the box.
+  let turned = [form("/BBox [0 0 4 2] /Matrix [0 1 -1 0 0 0]", "0 0 1 rg 0 0 2 2 re f")];
+  let half = ["<< /Subtype /Stamp /Rect [0 0 8 16] /AP << /N 6 0 R >> >>"];
+  // The content of the page leaves a clip, a saved state and a colour.
+  let left = "q 0 0 4 4 re W n 0 0 1 rg";
+  let black = [form("/BBox [0 0 4 4]", "0 0 4 4 re f")];
+  let wide = [form("/BBox [0 0 4 4]", "0 1 0 rg -100 -100 300 300 re f")];
+  let two = ["<< /Rect [8 8 16 16] /AP << /N 7 0 R >> >>", "<< /Rect [8 0 16 16] /AP << /N 8 0 R >> >>"];
+  let both = [green, form("/BBox [0 0 1 1]", "0 0 1 rg 0 0 1 1 re f")];
+  return all_of([
+    // An appearance paints in the rectangle of its annotation.
+    test.assert_eq(at(12, 4) + "|" + at(4, 4) + "|" + at(12, 12), "0 255 0|255 0 0|255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, half, turned, 4, 12) + "|" + note_pixel(RED_PAGE, half, turned, 4, 4) + "|" + note_pixel(RED_PAGE, half, turned, 12, 12), "0 0 255|255 0 0|255 0 0"),
+    // An appearance for each state: `AS` names the state that paints.
+    test.assert_eq(one_note("/AS /On /AP << /N << /On 6 0 R /Off 7 0 R >> >>") + "|" + one_note("/AS /Off /AP << /N << /On 6 0 R /Off 7 0 R >> >>") + "|" + one_note("/AS /No /AP << /N << /On 6 0 R /Off 7 0 R >> >>"), "0 255 0|0 0 255|255 0 0"),
+    // The flags `Hidden` and `NoView` stop the paint, and `Print` does
+    // not. A `Popup` does not paint.
+    test.assert_eq(one_note("/F 2 /AP << /N 6 0 R >>") + "|" + one_note("/F 32 /AP << /N 6 0 R >>") + "|" + one_note("/F 4 /AP << /N 6 0 R >>"), "255 0 0|255 0 0|0 255 0"),
+    test.assert_eq(note_pixel(RED_PAGE, ["<< /Subtype /Popup /Rect [8 8 16 16] /AP << /N 6 0 R >> >>"], [green], 12, 4), "255 0 0"),
+    // An appearance starts with the graphics state of the start of a
+    // page, and it clips to its box.
+    test.assert_eq(note_pixel(left, square, black, 12, 4) + "|" + note_pixel(left, square, black, 4, 4), "0 0 0|255 255 255"),
+    test.assert_eq(note_pixel(RED_PAGE, square, wide, 12, 4) + "|" + note_pixel(RED_PAGE, square, wide, 4, 4), "0 255 0|255 0 0"),
+    // The annotations paint in their order.
+    test.assert_eq(note_pixel(RED_PAGE, two, both, 12, 4) + "|" + note_pixel(RED_PAGE, two, both, 12, 12), "0 0 255|0 0 255"),
+    // No appearance, an appearance with no box, and a rectangle with no
+    // area.
+    test.assert_eq(one_note("") + "|" + one_note("/AP << /N 99 0 R >>"), "255 0 0|255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, square, [form("", "0 1 0 rg 0 0 4 4 re f")], 12, 4), "255 0 0"),
+    test.assert_eq(note_pixel(RED_PAGE, ["<< /Rect [8 8 8 16] /AP << /N 6 0 R >> >>"], [green], 12, 4), "255 0 0"),
+  ]);
+}
+
+// The budget of a small document stops the annotations, and the picture
+// has the content of the page.
+// The keys of a catalog with the groups of optional content 5 and 6. The
+// group 5 is off.
+const LAYERS: string = "/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [5 0 R] >> >>";
+
+// The pixel (x, y) of a page with those groups, which the content names
+// `Off` and `On`. `page` has more keys of the page, and `extra` has the
+// objects from the object 7.
+function layer_pixel(page: string, resources: string, content: string, extra: string[], x: i32, y: i32): string {
+  let groups = ["<< /Type /OCG >>", "<< /Type /OCG >>"];
+  let named = "/Properties << /Off 5 0 R /On 6 0 R /Each 7 0 R >> " + resources;
+  let Some(p) = drawn(file_with(LAYERS, BOX + page, named, content, groups.concat(extra)), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let at = 4 * (y * p.width + x);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+function test_layers(): test.TestOutcome {
+  let at = (content: string) => layer_pixel("", "", content, [], 4, 8);
+  let red = "1 0 0 rg 0 0 16 16 re f ";
+  let image = "q 16 0 0 16 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID @ EI Q ";
+  // The form 7 starts a sequence that is off, and it does not end it.
+  let open = [form("/BBox [0 0 16 16] /Resources << /Properties << /Off 5 0 R >> >>", "/OC /Off BDC " + red)];
+  let filled = [form("/BBox [0 0 16 16]", red)];
+  let forms = "/XObject << /Fm 7 0 R >> /Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>";
+  return all_of([
+    test.assert_eq(at("/OC /Off BDC " + red + "EMC") + "|" + at("/OC /On BDC " + red + "EMC"), "255 255 255|255 0 0"),
+    // A tag that is not `OC`, a name that the resources do not have, and
+    // a dictionary in the content.
+    test.assert_eq(at("/Span /Off BDC " + red + "EMC") + "|" + at("/OC /No BDC " + red + "EMC") + "|" + at("/OC << /Type /OCG >> BDC " + red + "EMC"), "255 0 0|255 0 0|255 0 0"),
+    // An end with no start does nothing. A sequence with no end hides the
+    // rest of the content.
+    test.assert_eq(at("EMC EMC /OC /Off BDC " + red + "EMC 0 0 1 rg 0 0 16 16 re f") + "|" + at("/OC /Off BDC " + red + "/Span BMC EMC " + red), "0 0 255|255 255 255"),
+    // An image in the content, a form and a shading paint nothing.
+    test.assert_eq(at("/OC /On BDC " + image + "EMC") + "|" + at("/OC /Off BDC " + image + "EMC 0 1 0 rg 0 0 16 16 re f"), "64 64 64|0 255 0"),
+    test.assert_eq(layer_pixel("", forms, "/OC /On BDC /Fm Do EMC", filled, 4, 8) + "|" + layer_pixel("", forms, "/OC /Off BDC /Fm Do /Sh sh EMC", filled, 4, 8) + "|" + layer_pixel("", forms, "/OC /On BDC /Sh sh EMC", filled, 4, 8), "255 0 0|255 255 255|255 0 0"),
+    // A sequence of a form ends with the form.
+    test.assert_eq(layer_pixel("", forms, "/Fm Do 0 1 0 rg 0 0 16 16 re f", open, 4, 8) + "|" + layer_pixel("", forms, "/Fm Do", open, 4, 8), "0 255 0|255 255 255"),
+    // A document with no optional content shows each sequence.
+    test.assert_eq(pixel_of("/Properties << /Off 5 0 R >>", "/OC /Off BDC " + red + "EMC", ["<< /Type /OCG >>"], 4, 8), "255 0 0"),
+  ]);
+}
+
+// An annotation paints when its optional content shows.
+function test_layer_annotations(): test.TestOutcome {
+  let notes = ["<< /Subtype /Square /Rect [0 0 8 16] /OC 5 0 R /AP << /N 9 0 R >> >>", "<< /Subtype /Square /Rect [8 0 16 16] /OC 6 0 R /AP << /N 9 0 R >> >>", form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f")];
+  let at = (x: i32) => layer_pixel(" /Annots [7 0 R 8 0 R]", "", RED_PAGE, notes, x, 8);
+  return test.assert_eq(at(4) + "|" + at(12), "255 0 0|0 255 0");
+}
+
+// An expression that has itself as each of its operands. The page has a
+// picture, and the content of the sequence shows.
+function test_layer_budget(): test.TestOutcome {
+  let round = ["<< /Type /OCMD /VE 8 0 R >>", "[/And 8 0 R 8 0 R]"];
+  let many = "/OC /Each BDC EMC ".repeat(200);
+  return test.assert_eq(layer_pixel("", "", many + "/OC /Each BDC 1 0 0 rg 0 0 16 16 re f EMC", round, 4, 8), "255 0 0");
+}
+
+// The resources with the graphics state `G0`, which has the keys `keys`.
+function state(keys: string): string {
+  return "/ExtGState << /G0 << " + keys + " >> >>";
+}
+
+function test_blends(): test.TestOutcome {
+  let gray = "0.5 g 0 0 16 16 re f /G0 gs 1 0 0 rg 0 0 16 16 re f";
+  let at = (keys: string) => pixel_of(state(keys), gray, [], 8, 8);
+  // The second paint has a rectangle that has the first paint in it, and
+  // it does not paint there. The first paint goes over the page one time.
+  let twice = "1 g 0 0 16 16 re f /G0 gs 1 0 0 rg 10 2 4 4 re f 0 0 m 16 16 l S";
+  let clip = "0.5 g 0 0 16 16 re f q 0 0 8 16 re W n /G0 gs 1 0 0 rg 0 0 16 16 re f Q";
+  let cell = [tiling("/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8 /Resources << " + state("/BM /Multiply") + " >>", "0 0 1 rg 0 0 8 8 re f /G0 gs 1 1 0 rg 0 0 8 8 re f")];
+  return all_of([
+    test.assert_eq(at("/BM /Multiply") + "|" + at("/BM /Normal") + "|" + at("/BM /Compatible"), "128 0 0|255 0 0|255 0 0"),
+    // An array gives its first name that the module reads. A name that
+    // it does not read gives `Normal`.
+    test.assert_eq(at("/BM [/None /Multiply /Screen]") + "|" + at("/BM /None") + "|" + at("/BM [/None]") + "|" + at("/BM 4"), "128 0 0|255 0 0|255 0 0|255 0 0"),
+    // A mode on a page with no paint gives the colour of the paint.
+    test.assert_eq(pixel_of(state("/BM /Difference"), "/G0 gs 1 0 0 rg 0 0 16 16 re f", [], 8, 8), "255 0 0"),
+    test.assert_eq(pixel_of(state("/BM /Difference"), twice, [], 12, 12) + "|" + pixel_of(state("/BM /Difference"), twice, [], 4, 12), "0 255 255|255 255 255"),
+    test.assert_eq(pixel_of(state("/BM /Multiply"), clip, [], 4, 8) + "|" + pixel_of(state("/BM /Multiply"), clip, [], 12, 8), "128 0 0|128 128 128"),
+    // A saved state has its mode again.
+    test.assert_eq(pixel_of(state("/BM /Multiply"), "0.5 g 0 0 16 16 re f q /G0 gs Q 1 0 0 rg 0 0 16 16 re f", [], 8, 8), "255 0 0"),
+    // A mode in the cell of a pattern.
+    test.assert_eq(pixel_of("/Pattern << /P1 5 0 R >>", "/Pattern cs /P1 scn 0 0 16 16 re f", cell, 8, 8), "0 0 0"),
+    // A paint that does not show has no layer.
+    test.assert_eq(layer_pixel("", state("/BM /Multiply"), "0.5 g 0 0 16 16 re f /G0 gs /OC /Off BDC 1 0 0 rg 0 0 16 16 re f EMC", [], 8, 8), "128 128 128"),
+  ]);
+}
+
+// A form is a transparency group only with the `S` value `Transparency`.
+// The two squares of the form are one over the other at the pixel.
+function test_groups(): test.TestOutcome {
+  let squares = "1 0 0 rg 0 0 16 16 re f 0 0 1 rg 0 0 16 16 re f";
+  let at = (keys: string) => pixel_of(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] " + keys, squares)], 8, 8);
+  // The stroke alpha is not the alpha of a group.
+  let stroke = pixel_of(state("/CA 0.5") + " /XObject << /F0 5 0 R >>", "/G0 gs /F0 Do", [form("/BBox [0 0 16 16] /Group << /S /Transparency >>", squares)], 8, 8);
+  return all_of([
+    test.assert_eq(at("/Group << /S /Transparency >>") + "|" + at("") + "|" + at("/Group << /S /Other >>") + "|" + at("/Group 7"), "127 127 255|127 63 191|127 63 191|127 63 191"),
+    test.assert_eq(stroke, "0 0 255"),
+  ]);
+}
+
+// The appearance of a highlight has the mode `Multiply`: the text below
+// it shows.
+function test_highlight(): test.TestOutcome {
+  let page = "0 g 0 0 8 16 re f 1 g 8 0 8 16 re f ";
+  let mark = form("/BBox [0 0 4 4] /Resources << " + state("/BM /Multiply") + " >>", "/G0 gs 1 1 0 rg 0 0 4 4 re f");
+  let notes = ["<< /Subtype /Highlight /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
+  return test.assert_eq(note_pixel(page, notes, [mark], 4, 8) + "|" + note_pixel(page, notes, [mark], 12, 8), "0 0 0|255 255 0");
+}
+
+// A layer uses 16 times the cost of the rectangle that its paint can
+// change: 65536 for the page of 256 by 256 pixels. Each of these pages
+// has 10 paints in a layer.
+function test_layer_rates(): test.TestOutcome {
+  let page = " 0 0 256 256 re ";
+  let group = [form("/BBox [0 0 256 256] /Group << /S /Transparency >>", "0 0 256 256 re f")];
+  return all_of([
+    // A fill in a layer uses 1 time the cost of its mask, and the layer.
+    test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + (page + "f").repeat(10) + " Q", [], 800000, 600000), "true false"),
+    // A small paint in a layer uses the rectangle of that paint only.
+    test.assert_eq(reached_large(state("/BM /Multiply"), "q /G0 gs" + " 0 0 16 16 re f".repeat(10) + " Q", [], 40000, 6000), "true false"),
+    // A group also uses the budget of a form, which has a clip.
+    test.assert_eq(reached_large(state("/ca 0.5") + " /XObject << /F0 5 0 R >>", "q /G0 gs" + " /F0 Do".repeat(10) + " Q", group, 900000, 700000), "true false"),
+  ]);
+}
+
+// The resources with the graphics state `G0`, whose soft mask has the
+// keys `keys`, and with the state `G1`, whose `SMask` is `other`.
+function veiled(keys: string, other: string): string {
+  return "/ExtGState << /G0 << /SMask << " + keys + " >> >> /G1 << /SMask " + other + " >> >>";
+}
+
+const GROUP: string = "/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceGray >>";
+
+// A group for a soft mask. Its left half is a gray and its right half is
+// white. The top quarter has no paint.
+const HALVES: string = "0.5 g 0 0 8 12 re f 1 g 8 0 8 12 re f";
+
+const RED: string = "/G0 gs 1 0 0 rg 0 0 16 16 re f";
+
+// A pixel of the left half, a pixel of the right half and a pixel of the
+// top quarter of a page.
+function three(resources: string, content: string, extra: string[]): string {
+  return pixel_of(resources, content, extra, 4, 8) + "|" + pixel_of(resources, content, extra, 12, 8) + "|" + pixel_of(resources, content, extra, 8, 1);
+}
+
+function test_soft_masks(): test.TestOutcome {
+  let halves = [form(GROUP, HALVES)];
+  let inverse = " /TR << /FunctionType 2 /Domain [0 1] /C0 [1] /C1 [0] /N 1 >>";
+  let with = (keys: string) => three(veiled(keys + " /G 5 0 R", "/None"), RED, halves);
+  let bare = [form("/BBox [0 0 16 16] /Group << /S /Transparency >>", HALVES)];
+  let top = (keys: string, group: string[]) => pixel_of(veiled(keys + " /G 5 0 R", "/None"), RED, group, 8, 1);
+  return all_of([
+    test.assert_eq(with("/S /Luminosity"), "255 127 127|255 0 0|255 255 255"),
+    test.assert_eq(with("/S /Alpha"), "255 0 0|255 0 0|255 255 255"),
+    // A mask with no `S` that is `Alpha` is a mask of the luminosity.
+    test.assert_eq(with("/S /Other") + " " + with(""), "255 127 127|255 0 0|255 255 255 255 127 127|255 0 0|255 255 255"),
+    test.assert_eq(with("/S /Luminosity /BC [1]"), "255 127 127|255 0 0|255 0 0"),
+    test.assert_eq(with("/S /Luminosity" + inverse), "255 128 128|255 255 255|255 0 0"),
+    test.assert_eq(with("/S /Alpha" + inverse), "255 255 255|255 255 255|255 0 0"),
+    // An object that is not a function changes no value.
+    test.assert_eq(with("/S /Luminosity /TR /Identity") + " " + with("/S /Luminosity /TR 5"), "255 127 127|255 0 0|255 255 255 255 127 127|255 0 0|255 255 255"),
+    // The backdrop colour is in the colour space of the group. A group
+    // with no colour space has a device space.
+    test.assert_eq(top("/S /Luminosity /BC [1 0 0]", [form("/BBox [0 0 16 16] /Group << /S /Transparency /CS /DeviceRGB >>", HALVES)]), "255 179 179"),
+    test.assert_eq(top("/S /Luminosity /BC [0 1 0]", bare) + "|" + top("/S /Luminosity /BC [1]", bare) + "|" + top("/S /Luminosity /BC [0 0 0 0]", bare), "255 105 105|255 0 0|255 0 0"),
+    test.assert_eq(top("/S /Luminosity /BC [1 1]", bare) + "|" + top("/S /Luminosity /BC 1", bare), "255 255 255|255 255 255"),
+  ]);
+}
+
+// The states that remove a soft mask, and the masks that have no effect.
+function test_soft_mask_ends(): test.TestOutcome {
+  let halves = [form(GROUP, HALVES)];
+  let lum = "/S /Luminosity /G 5 0 R";
+  let after = (other: string) => three(veiled(lum, other), "/G0 gs /G1 gs 1 0 0 rg 0 0 16 16 re f", halves);
+  let all = "255 0 0|255 0 0|255 0 0";
+  let none = "255 255 255|255 255 255|255 255 255";
+  let inside = form(GROUP + " /Resources << " + veiled(lum, "/None") + " >>", "/G0 gs 1 g 0 0 16 16 re f");
+  return all_of([
+    test.assert_eq(after("/None"), all),
+    test.assert_eq(after("7") + " " + after("/Other") + " " + after("[1]"), all + " " + all + " " + all),
+    // A state with no `SMask` keeps the soft mask.
+    test.assert_eq(three("/ExtGState << /G0 << /SMask << " + lum + " >> >> /G1 << /LW 2 >> >>", "/G0 gs /G1 gs 1 0 0 rg 0 0 16 16 re f", halves), "255 127 127|255 0 0|255 255 255"),
+    test.assert_eq(three(veiled(lum, "/None"), "q /G0 gs Q 1 0 0 rg 0 0 16 16 re f", halves), all),
+    // A clip that the content makes with a soft mask stays without it.
+    test.assert_eq(three(veiled(lum, "/None"), "/G0 gs 0 4 16 12 re W n /G1 gs 1 0 0 rg 0 0 16 16 re f", halves), all),
+    test.assert_eq(pixel_of(veiled(lum, "/None"), "/G0 gs 0 4 16 12 re W n /G1 gs 1 0 0 rg 0 0 16 16 re f", halves, 8, 14), "255 255 255"),
+    // A mask with no group, or with a group that is not a stream, has no
+    // effect.
+    test.assert_eq(three(veiled("/S /Luminosity", "/None"), RED, halves) + " " + three(veiled(lum, "/None"), RED, ["<< /A 1 >>"]), all + " " + all),
+    // A group that is in itself has no paint.
+    test.assert_eq(three(veiled(lum, "/None"), RED, [inside]), none),
+  ]);
+}
+
+// The groups of soft masks, each in the soft mask of the group before
+// it. The last of the `count` groups is white.
+function mask_chain(count: i32): string[] {
+  let out: string[] = [];
+  for k in 0..count - 1 {
+    out = out.append(form(GROUP + " /Resources << " + veiled("/S /Luminosity /G " + (6 + k).to_string() + " 0 R", "/None") + " >>", "/G0 gs 1 g 0 0 16 16 re f"));
+  }
+  return out.append(form(GROUP, "1 g 0 0 16 16 re f"));
+}
+
+// A soft mask with the objects that are not single paints.
+function test_soft_mask_objects(): test.TestOutcome {
+  let lum = veiled("/S /Luminosity /G 5 0 R", "/None");
+  let halves = form(GROUP, HALVES);
+  let gray = form(GROUP, "0.5 g 0 0 16 16 re f");
+  let squares = "1 0 0 rg 0 0 16 16 re f 0 0 1 rg 0 0 16 16 re f";
+  let done = (keys: string) => pixel_of(lum + " /XObject << /F0 6 0 R >>", "/G0 gs /F0 Do", [gray, form("/BBox [0 0 16 16] " + keys, squares)], 8, 8);
+  let cell = tiling("/PaintType 1 /BBox [0 0 8 8] /XStep 8 /YStep 8", "0 0 1 rg 0 0 8 8 re f");
+  return all_of([
+    // The mask applies one time to a transparency group, and to each
+    // object of a form that is not a group.
+    test.assert_eq(done("/Group << /S /Transparency >>") + "|" + done(""), "127 127 255|127 63 191"),
+    // The content of a cell of a pattern has no soft mask.
+    test.assert_eq(three(lum + " /Pattern << /P1 6 0 R >>", "/G0 gs /Pattern cs /P1 scn 0 0 16 16 re f", [halves, cell]), "127 127 255|0 0 255|255 255 255"),
+    // Soft masks and forms are 16 deep at most together. A deeper group
+    // has no paint.
+    test.assert_eq(three(lum, RED, mask_chain(16)) + " " + three(lum, RED, mask_chain(17)), "255 0 0|255 0 0|255 0 0 255 255 255|255 255 255|255 255 255"),
+  ]);
+}
+
+// The budget of a soft mask. Each of these pages of 256 by 256 pixels
+// sets a soft mask 10 times.
+function test_soft_mask_budget(): test.TestOutcome {
+  let lum = veiled("/S /Luminosity /G 5 0 R", "/None");
+  let whole = [form("/BBox [0 0 256 256] /Group << /S /Transparency /CS /DeviceGray >>", "1 g 0 0 256 256 re f")];
+  let small = [form("/BBox [0 0 256 256] /Group << /S /Transparency /CS /DeviceGray >>", "1 g 0 0 16 16 re f")];
+  return all_of([
+    // A soft mask uses 1 for each pixel of the rectangle of the clip,
+    // for a group of each size.
+    test.assert_eq(reached_large(lum, "/G0 gs ".repeat(10) + "/G1 gs", whole, 950000, 700000), "true false"),
+    test.assert_eq(reached_large(lum, "/G0 gs ".repeat(10) + "/G1 gs", small, 900000, 680000), "true false"),
+    // With a clip, the group paints only in the rectangle of the clip.
+    test.assert_eq(reached_large(lum, "q 0 0 16 16 re W n " + "/G0 gs ".repeat(10) + "Q", whole, 26000, 18000), "true false"),
+  ]);
+}
+
+function test_annotation_budget(): test.TestOutcome {
+  let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
+  let square = ["<< /Subtype /Square /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
+  let corner = (limit: i32) => {
+    let Some(p) = with_notes(RED_PAGE, square, [green], limit) else {
+      return "no picture";
+    };
+    return p.rgba[0].to_string() + " " + p.rgba[1].to_string() + " " + p.rgba[2].to_string();
+  };
+  return all_of([
+    test.assert_eq(corner(read.LIMIT), "0 255 0"),
+    test.assert_eq(corner(2000) + " " + corner(1560), "0 255 0 255 0 0"),
   ]);
 }
 
@@ -1188,7 +1619,10 @@ function main(): i32 {
   let r = test.new("std/pdf/render");
   r = r.it("the pages of the vectors", test_vectors);
   r = r.it("the size of a picture", test_sizes);
+  r = r.it("the unit of a page", test_unit);
+  r = r.it("the matrix of a page", test_matrix);
   r = r.it("colour spaces", test_colours);
+  r = r.it("a Lab space", test_lab);
   r = r.it("colour spaces with inks", test_inks);
   r = r.it("shadings along a line", test_axial_shadings);
   r = r.it("shadings between two circles", test_radial_shadings);
@@ -1208,7 +1642,20 @@ function main(): i32 {
   r = r.it("the graphics state", test_states);
   r = r.it("the steps of a paint", test_paint_steps);
   r = r.it("forms", test_forms);
+  r = r.it("the appearances of annotations", test_annotations);
+  r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);
+  r = r.it("optional content", test_layers);
+  r = r.it("optional content of an annotation", test_layer_annotations);
+  r = r.it("optional content with an expression that has no end", test_layer_budget);
+  r = r.it("blend modes", test_blends);
+  r = r.it("transparency groups", test_groups);
+  r = r.it("the appearance of a highlight", test_highlight);
+  r = r.it("the budget of a layer", test_layer_rates);
+  r = r.it("soft masks", test_soft_masks);
+  r = r.it("the end of a soft mask", test_soft_mask_ends);
+  r = r.it("soft masks with forms and patterns", test_soft_mask_objects);
+  r = r.it("the budget of a soft mask", test_soft_mask_budget);
   r = r.it("the budget of the lines of a path", test_line_budget);
   r = r.it("the budget of each kind of paint", test_paint_rates);
   r = r.it("the budget of a resource", test_lookup_budget);
@@ -1219,7 +1666,7 @@ function main(): i32 {
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
     if (c.extra.len() < 3 || fonts.contains(c.name)) {
-      seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+      seeds = seeds.append(file_with(c.catalog, c.page, c.resources, c.content, c.extra).bytes());
     }
   }
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_page);

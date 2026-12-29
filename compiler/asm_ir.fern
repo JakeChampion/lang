@@ -8304,7 +8304,7 @@ function ssa_kernel_clobbers(f: ssa.SFunc, ops: ir.Op[], s: asmcore.EmitState): 
 // 0 when the text of the kernel is not safe to live across.
 function ssa_kernel_mask(o: ir.Op, s: asmcore.EmitState): i32 {
   let h = buf_new(256);
-  let _ = emit_str_op(o, Flat { ins: ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.FLAT_OP, result: -1, args: [], imm: 0, str: "", counted: false }, reg_of: [], probe: true }, asmcore.EmitState { ...s, capture: h });
+  let _ = emit_str_op(o, Flat { ins: ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.FLAT_OP, result: -1, args: [], imm: 0, str: "", counted: false }, reg_of: [], probe: true }, asmcore.EmitState { ...s, capture: h });
   let arm = buf_take(h);
   buf_free(h);
   let mask = ssa_text_clobbers(arm);
@@ -13824,15 +13824,10 @@ function ssa_switch(f: ssa.SFunc, fr: SsaFrame, blk: ssa.SBlock, reg_of: i32[], 
   let r = ssa_r32(ssa_src(reg_of, t.cond, "%r11"));
   let labs: asmcore.Lab[] = [];
   let stubs: i32[] = [];
+  let table = ssa.edge_table(t);
   for k in 0..n + 1 {
     let to = ssa.successor_id(t, k);
-    let first = k;
-    for j in 0..k {
-      if (ssa.successor_id(t, j) == to) {
-        first = j;
-        break;
-      }
-    }
+    let first = ssa.edge_to(t, table, to);
     if (first < k) {
       labs = labs.append(labs[first]);
     } else if (ssa.edge_moves(f, fr.blk_pos, fr.imm, reg_of, blk.id, to)) {

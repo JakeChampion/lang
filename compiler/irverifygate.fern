@@ -1,3 +1,4 @@
+import "./ast";
 import "./ir";
 import "./irtables";
 import "./util";
@@ -433,7 +434,7 @@ function mutant(f: ssa.SFunc, g: Gate, kind: Fault): ssa.SFunc {
       insts = insts.append(b.insts[j]);
     } else if (kind == LoseRetain && ins.result >= 0) {
       // A retain's result names its operand, so the copy keeps each later read.
-      insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
+      insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssa.COPY, result: ins.result, args: [ins.args[0]], imm: 0, str: "", counted: false });
     } else if (kind == DoubleRelease) {
       insts = insts.append(ins);
       insts = insts.append(ssa.SInst { ...ins, result: -1 });

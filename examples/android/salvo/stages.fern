@@ -9,7 +9,7 @@ pub const FIELD_H: f64 = 200.0;
 // The pixels that the view moves over before the boss of a stage comes.
 pub const LENGTH: f64 = 2600.0;
 
-pub const COUNT: i32 = 3;
+pub const COUNT: i32 = 5;
 
 // The width of one column of the ground.
 pub const COL: f64 = 8.0;
@@ -41,6 +41,10 @@ pub const EEL: i32 = 9;
 
 pub const ENGINE: i32 = 10;
 
+pub const TWINS: i32 = 11;
+
+pub const PRESS: i32 = 12;
+
 // The heights of the floor and of the ceiling in each column.
 pub struct Ground { floor: i32[], ceil: i32[] }
 
@@ -56,6 +60,8 @@ const SHAPES: i32[][] = [
   [50, 0, 0, 20, 24, 0, 30, 24, 0, 30, 40, 24, 20, 56, 40, 20, 56, 52, 20, 24, 24, 20, 0, 40, 25, 40, 0, 10, 64, 0, 20, 60, 56, 20, 32, 32, 30, 24, 24, 15, 0, 0],
   [10, 24, 24, 20, 40, 16, 20, 16, 48, 25, 64, 32, 20, 28, 72, 25, 76, 28, 15, 48, 48, 20, 20, 20, 20, 20, 80, 20, 76, 24, 20, 56, 52, 25, 24, 72, 25, 72, 24, 20, 40, 40, 30, 20, 20, 15, 0, 0],
   [30, 0, 0, 1, 32, 0, 25, 32, 0, 1, 56, 0, 20, 56, 0, 1, 56, 48, 25, 56, 48, 1, 16, 48, 20, 16, 48, 1, 16, 84, 22, 16, 84, 1, 40, 32, 25, 40, 32, 1, 80, 32, 22, 80, 32, 1, 24, 72, 28, 24, 72, 1, 48, 48, 30, 48, 48, 1, 24, 24, 45, 24, 24, 18, 0, 0],
+  [20, 0, 0, 15, 30, 20, 20, 60, 10, 15, 20, 60, 20, 50, 50, 15, 90, 10, 20, 30, 30, 15, 10, 96, 20, 64, 40, 20, 40, 80, 15, 84, 24, 20, 30, 70, 20, 70, 50, 20, 20, 20, 15, 50, 80, 20, 90, 30, 20, 40, 40, 15, 0, 0],
+  [25, 0, 0, 1, 40, 0, 20, 40, 0, 1, 40, 40, 20, 40, 40, 1, 0, 64, 18, 0, 64, 1, 72, 24, 22, 72, 24, 1, 24, 24, 16, 24, 24, 1, 24, 90, 20, 24, 90, 1, 60, 60, 22, 60, 60, 1, 96, 0, 20, 96, 0, 1, 30, 60, 24, 30, 60, 1, 64, 20, 20, 64, 20, 1, 20, 90, 22, 20, 90, 1, 56, 56, 24, 56, 56, 1, 24, 24, 22, 24, 24, 18, 0, 0],
 ];
 
 // The height of the ground at `h` in the column `k`: a height that is not 0
@@ -64,7 +70,7 @@ function rough(h: i32, k: i32, stage: i32): i32 {
   if (h <= 0) {
     return 0;
   }
-  if (stage == 2) {
+  if (stage == 2 || stage == 4) {
     return h;
   }
   return h / 4 * 4 + (k / 2 * 7919 >> 3 & 1) * 4;
@@ -213,6 +219,69 @@ function third(): Wave[] {
   ];
 }
 
+function fourth(): Wave[] {
+  return [
+    wave(40, HOOK, 6, 11, 70, false),
+    wave(110, CARRIER, 1, 0, 100, false),
+    wave(170, TURRET, 3, 44, 0, true),
+    wave(250, MINE, 5, 26, 90, false),
+    wave(360, DART, 10, 9, 80, false),
+    wave(440, WALKER, 3, 40, 0, false),
+    wave(500, CARRIER, 1, 0, 90, false),
+    wave(560, GUNSHIP, 1, 0, 80, false),
+    wave(660, HATCH, 2, 70, 0, true),
+    wave(720, HOOK, 8, 10, 120, true),
+    wave(840, TURRET, 4, 34, 0, false),
+    wave(880, TURRET, 3, 40, 0, true),
+    wave(970, CARRIER, 1, 0, 100, false),
+    wave(1040, MINE, 6, 24, 100, false),
+    wave(1180, GUNSHIP, 2, 70, 90, false),
+    wave(1330, DART, 12, 8, 110, false),
+    wave(1440, HATCH, 2, 60, 0, false),
+    wave(1520, CARRIER, 1, 0, 100, false),
+    wave(1580, WALKER, 4, 34, 0, false),
+    wave(1680, HOOK, 8, 10, 60, false),
+    wave(1790, TURRET, 4, 30, 0, true),
+    wave(1880, CARRIER, 1, 0, 100, false),
+    wave(1950, GUNSHIP, 2, 60, 100, false),
+    wave(2090, MINE, 6, 24, 110, false),
+    wave(2230, DART, 12, 8, 90, false),
+    wave(2340, HOOK, 8, 10, 100, true),
+  ];
+}
+
+function fifth(): Wave[] {
+  return [
+    wave(40, DART, 10, 9, 100, false),
+    wave(120, CARRIER, 1, 0, 80, false),
+    wave(200, TURRET, 4, 36, 0, false),
+    wave(240, GUNSHIP, 1, 0, 70, false),
+    wave(380, HOOK, 8, 10, 60, false),
+    wave(450, HATCH, 2, 60, 0, false),
+    wave(500, CARRIER, 1, 0, 100, false),
+    wave(570, TURRET, 4, 32, 0, true),
+    wave(640, MINE, 6, 24, 120, false),
+    wave(780, WALKER, 4, 34, 0, false),
+    wave(840, GUNSHIP, 2, 60, 60, false),
+    wave(970, CARRIER, 1, 0, 90, false),
+    wave(1030, DART, 12, 8, 60, false),
+    wave(1130, HATCH, 2, 50, 0, true),
+    wave(1190, TURRET, 4, 32, 0, false),
+    wave(1300, HOOK, 10, 9, 110, true),
+    wave(1400, GUNSHIP, 2, 70, 100, false),
+    wave(1520, CARRIER, 1, 0, 100, false),
+    wave(1580, MINE, 6, 22, 100, false),
+    wave(1700, WALKER, 4, 30, 0, false),
+    wave(1730, TURRET, 4, 30, 0, true),
+    wave(1880, CARRIER, 1, 0, 100, false),
+    wave(1940, GUNSHIP, 3, 60, 100, false),
+    wave(2110, DART, 14, 7, 100, false),
+    wave(2220, HATCH, 2, 50, 0, false),
+    wave(2300, HOOK, 10, 9, 100, false),
+    wave(2420, MINE, 5, 22, 100, false),
+  ];
+}
+
 // The foes of the stage `stage`.
 pub function waves(stage: i32): Wave[] {
   if (stage == 0) {
@@ -221,7 +290,13 @@ pub function waves(stage: i32): Wave[] {
   if (stage == 1) {
     return second();
   }
-  return third();
+  if (stage == 2) {
+    return third();
+  }
+  if (stage == 3) {
+    return fourth();
+  }
+  return fifth();
 }
 
 pub function boss(stage: i32): i32 {
@@ -229,7 +304,7 @@ pub function boss(stage: i32): i32 {
 }
 
 pub function name(stage: i32): string {
-  return ["THE SCRAP REEF", "THE LIVING CAVE", "THE IRON FLEET"][stage];
+  return ["THE SCRAP REEF", "THE LIVING CAVE", "THE IRON FLEET", "THE GLASS DEEP", "THE EMBER FORGE"][stage];
 }
 
 // The places where a ship starts again.

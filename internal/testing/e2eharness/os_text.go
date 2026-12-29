@@ -72,12 +72,12 @@ function main(): i32 {
 		if err := os.Symlink(name, filepath.Join(dir, link)); err != nil {
 			t.Fatal(err)
 		}
-		check(fmt.Sprintf(`if (!invalid(read_link(%q), %q)) { return FAIL; }`, link, link))
+		check(fmt.Sprintf(`if (!invalid(filesystem.link_target(%q), %q)) { return FAIL; }`, link, link))
 	}
 	if err := os.Symlink("é-文件", filepath.Join(dir, "valid-link")); err != nil {
 		t.Fatal(err)
 	}
-	check(`match (read_link("valid-link")) { Err(_) => { return FAIL; }, Ok(s) => { if (s != "é-文件") { return FAIL; } } }`)
+	check(`match (filesystem.link_target("valid-link")) { Err(_) => { return FAIL; }, Ok(s) => { if (s != "é-文件") { return FAIL; } } }`)
 	check(`match (read_dir("absent")) { Err(NotFound(p)) => { if (p != "absent") { return FAIL; } }, _ => { return FAIL; } }`)
 	source.WriteString("  return 0;\n}\n")
 	return OSTextFixture{Source: source.String(), Dir: dir}
@@ -108,9 +108,9 @@ func MakeOSBytesFixture(t *testing.T, handles bool, malformed bool) OSTextFixtur
 		t.Fatal("OS text fixture has no success return")
 	}
 	var extra strings.Builder
-	extra.WriteString(`match (read_link_bytes("valid-link")) { Ok(b) => { if (unsafe { string_from_bytes_unchecked(b) } != "é-文件") { return 200; } }, Err(_) => { return 201; } }
+	extra.WriteString(`match (filesystem.link_target_bytes("valid-link")) { Ok(b) => { if (unsafe { string_from_bytes_unchecked(b) } != "é-文件") { return 200; } }, Err(_) => { return 201; } }
 match (read_dir_bytes("valid")) { Ok(names) => { if (names.len() != 3) { return 202; } let found: boolean = false; for n in names { if (unsafe { string_from_bytes_unchecked(n) } == "é-文件") { found = true; } } if (!found) { return 203; } }, Err(_) => { return 204; } }
-match (read_link_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 205; } }
+match (filesystem.link_target_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 205; } }
 match (read_dir_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 206; } }
 `)
 	if malformed {
@@ -123,7 +123,7 @@ match (read_dir_bytes("absent")) { Err(NotFound(_)) => {}, _ => { return 206; } 
 			return "[" + strings.Join(parts, ", ") + "]"
 		}
 		for i, name := range bad {
-			fmt.Fprintf(&extra, `match (read_link_bytes("link%d")) { Ok(b) => { if (!same_bytes(b, %s)) { return 210; } }, Err(_) => { return 211; } }
+			fmt.Fprintf(&extra, `match (filesystem.link_target_bytes("link%d")) { Ok(b) => { if (!same_bytes(b, %s)) { return 210; } }, Err(_) => { return 211; } }
 match (read_dir_bytes("bad%d")) { Ok(names) => { let found: boolean = false; for n in names { if (same_bytes(n, %s)) { found = true; } } if (names.len() != 2 || !found) { return 212; } }, Err(_) => { return 213; } }
 `, i, bytesLiteral(name), i, bytesLiteral("bad_"+name))
 			if handles {

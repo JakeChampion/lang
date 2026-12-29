@@ -17,7 +17,7 @@ function loudest(samples: [i32]): i32 {
 function test_songs(): test.TestOutcome {
   // Each song sounds in each second of its first 8, and none is too loud.
   let bad = "";
-  for song in 0..5 {
+  for song in 0..music.BOSS + 1 {
     let p = music.with_song(music.silent(), song);
     for second in 0..8 {
       let (samples, next) = music.played(p, 8000, 8000);

@@ -1,3 +1,4 @@
+import "./ast";
 import "./ssa";
 import "./sourcepos";
 import "./ssasem";
@@ -73,11 +74,11 @@ pub function dispatcher(p: Plan, i: i32): ssasem.Func {
   let insts: ssa.SInst[] = [];
   let args: i32[] = [];
   for k in 0..c.params.len() {
-    insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.param(), result: k, args: [], imm: k, str: "", counted: false });
+    insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.param(), result: k, args: [], imm: k, str: "", counted: false });
     args = args.append(k);
   }
   let result = c.params.len();
-  insts = insts.append(ssa.SInst { op: 0, ir_kind: 0, kind_tag: ssasem.call(), result: result, args: args, imm: 0, str: c.name, counted: false });
+  insts = insts.append(ssa.SInst { op: ast.NoOp, ir_kind: 0, kind_tag: ssasem.call(), result: result, args: args, imm: 0, str: c.name, counted: false });
   let ret = ssa.t_ret(if (typeinfo.is_void(c.result)) { -1 } else { result });
   let graph = ssa.SFunc { name: p.names[i], nparams: c.params.len(), nvals: result + 1, blocks: [ssa.SBlock { id: 0, insts: insts, term: ret, preds: [] }], entry: 0, takes_env: false };
   return ssasem.Func {

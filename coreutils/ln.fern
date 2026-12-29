@@ -2,6 +2,7 @@ import "std/string";
 import "std/array";
 import "std/io_buffered";
 import "std/errno";
+import "std/filesystem";
 import "./lib/gnu";
 import "./lib/canon";
 
@@ -166,7 +167,7 @@ function create_failure(cfg: Cfg, dest: string, shown_target: string, e: IoError
 
 function make_link(cfg: Cfg, src: string, text: string, path: string): Option[IoError] {
   if (cfg.symbolic) {
-    match (create_symlink(text, path)) {
+    match (filesystem.symlink(text, path)) {
       Ok(_) => {
         return None;
       },
@@ -181,7 +182,7 @@ function make_link(cfg: Cfg, src: string, text: string, path: string): Option[Io
     },
     None => {}
   }
-  match (create_link(src, path)) {
+  match (filesystem.hard_link(src, path)) {
     Ok(_) => {
       return None;
     },

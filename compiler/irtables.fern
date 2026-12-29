@@ -573,7 +573,7 @@ function unsigned_kind(kind: string): boolean {
   return kind == "u8" || kind == "u16" || kind == "u32" || kind == "u64";
 }
 
-pub function sat_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
+pub function sat_binary_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
   let uns = unsigned_kind(kind);
   let w = 0;
   if (wide) {
@@ -581,7 +581,7 @@ pub function sat_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rs
   }
   let ops: ir.Op[] = [];
 
-  if (op == ast.OP_SAT_SHL) {
+  if (op == ast.SatShlOp) {
     ops = shl_lost(kind, uns, w, lslot, rslot, ops);
     ops = ops.append(ir.op_if(0));
     ops = sat_load(lslot, ops);
@@ -616,7 +616,7 @@ pub function sat_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rs
   }
 
   if (uns) {
-    if (op == ast.OP_SAT_ADD) {
+    if (op == ast.SatAddOp) {
       ops = sat_load(lslot, ops);
       ops = sat_const(kind, "max", ops);
       ops = sat_load(rslot, ops);
@@ -634,7 +634,7 @@ pub function sat_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rs
       ops = sat_load(oslot, ops);
       return ops;
     }
-    if (op == ast.OP_SAT_SUB) {
+    if (op == ast.SatSubOp) {
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
       ops = ops.append(ir.op_bin("lt_u", w, false));
@@ -664,9 +664,9 @@ pub function sat_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rs
     return ops;
   }
 
-  if (op == ast.OP_SAT_ADD || op == ast.OP_SAT_SUB) {
+  if (op == ast.SatAddOp || op == ast.SatSubOp) {
     let act = "add";
-    if (op == ast.OP_SAT_SUB) {
+    if (op == ast.SatSubOp) {
       act = "sub";
     }
     ops = add_lost(act, kind, w, lslot, rslot, ops);
@@ -821,14 +821,14 @@ function shl_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, ow
   return ops.append(ir.op_bin("or", 0, false));
 }
 
-function chk_overflow(op: i32, kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
-  if (op == ast.OP_CHECKED_SHL) {
+function chk_overflow(op: ast.Operator, kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, own ops: ir.Op[]): ir.Op[] {
+  if (op == ast.CheckedShlOp) {
     return shl_lost(kind, uns, w, lslot, rslot, ops);
   }
-  if (op == ast.OP_CHECKED_SHR) {
+  if (op == ast.CheckedShrOp) {
     return shift_count_oor(kind, uns, w, rslot, ops);
   }
-  if (op == ast.OP_CHECKED_DIV || op == ast.OP_CHECKED_REM) {
+  if (op == ast.CheckedDivOp || op == ast.CheckedRemOp) {
     ops = sat_load(rslot, ops);
     ops = sat_const(kind, "zero", ops);
     ops = ops.append(ir.op_bin("eq", w, false));
@@ -845,24 +845,24 @@ function chk_overflow(op: i32, kind: string, uns: boolean, w: i32, lslot: i32, r
     return ops.append(ir.op_bin("or", 0, false));
   }
   if (uns) {
-    if (op == ast.OP_CHECKED_ADD) {
+    if (op == ast.CheckedAddOp) {
       ops = sat_load(lslot, ops);
       ops = sat_const(kind, "max", ops);
       ops = sat_load(rslot, ops);
       ops = sat_arith("sub", kind, w, ops);
       return ops.append(ir.op_bin("gt_u", w, false));
     }
-    if (op == ast.OP_CHECKED_SUB) {
+    if (op == ast.CheckedSubOp) {
       ops = sat_load(lslot, ops);
       ops = sat_load(rslot, ops);
       return ops.append(ir.op_bin("lt_u", w, false));
     }
     return mul_lost(kind, true, w, lslot, rslot, ops);
   }
-  if (op == ast.OP_CHECKED_SUB) {
+  if (op == ast.CheckedSubOp) {
     return add_lost("sub", kind, w, lslot, rslot, ops);
   }
-  if (op == ast.OP_CHECKED_ADD) {
+  if (op == ast.CheckedAddOp) {
     return add_lost("add", kind, w, lslot, rslot, ops);
   }
   return mul_lost(kind, false, w, lslot, rslot, ops);
@@ -934,32 +934,32 @@ function mul_lost(kind: string, uns: boolean, w: i32, lslot: i32, rslot: i32, ow
   return ops.append(ir.op_bin("and", 0, false));
 }
 
-function chk_base(op: i32, uns: boolean): string {
+function chk_base(op: ast.Operator, uns: boolean): string {
   let basek = "add";
-  if (op == ast.OP_CHECKED_SUB) {
+  if (op == ast.CheckedSubOp) {
     basek = "sub";
   }
-  if (op == ast.OP_CHECKED_MUL) {
+  if (op == ast.CheckedMulOp) {
     basek = "mul";
   }
-  if (op == ast.OP_CHECKED_DIV) {
+  if (op == ast.CheckedDivOp) {
     if (uns) {
       basek = "div_u";
     } else {
       basek = "div_s";
     }
   }
-  if (op == ast.OP_CHECKED_REM) {
+  if (op == ast.CheckedRemOp) {
     if (uns) {
       basek = "rem_u";
     } else {
       basek = "rem_s";
     }
   }
-  if (op == ast.OP_CHECKED_SHL) {
+  if (op == ast.CheckedShlOp) {
     basek = "shl";
   }
-  if (op == ast.OP_CHECKED_SHR) {
+  if (op == ast.CheckedShrOp) {
     if (uns) {
       basek = "shr_u";
     } else {
@@ -969,7 +969,7 @@ function chk_base(op: i32, uns: boolean): string {
   return basek;
 }
 
-pub function chk_present_ops(op: i32, kind: string, wide: boolean, lslot: i32, rslot: i32): ir.Op[] {
+pub function chk_present_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32): ir.Op[] {
   let w = 0;
   if (wide) {
     w = 64;
@@ -980,7 +980,7 @@ pub function chk_present_ops(op: i32, kind: string, wide: boolean, lslot: i32, r
 }
 
 // A false presence flag produces a scalar zero without division or shifts.
-pub function chk_value_ops(op: i32, kind: string, wide: boolean, lslot: i32, rslot: i32, present: i32, oslot: i32): ir.Op[] {
+pub function chk_value_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, present: i32, oslot: i32): ir.Op[] {
   let w = 0;
   if (wide) {
     w = 64;
@@ -996,7 +996,7 @@ pub function chk_value_ops(op: i32, kind: string, wide: boolean, lslot: i32, rsl
   return sat_load(oslot, ops);
 }
 
-pub function chk_binary_ops(op: i32, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
+pub function chk_binary_ops(op: ast.Operator, kind: string, wide: boolean, lslot: i32, rslot: i32, oslot: i32): ir.Op[] {
   let uns = unsigned_kind(kind);
   let w = 0;
   if (wide) {
@@ -1032,11 +1032,21 @@ pub function to_unsigned_kind(kind: string): string {
   };
 }
 
-// The float IR kind of each operator code from `ast.OP_ADD` to `ast.OP_NE`.
-const FLOAT_KINDS: string[] = ["", "fadd", "fsub", "fmul", "fdiv", "", "", "", "", "", "", "flt", "fle", "fgt", "fge", "feq", "fne"];
-
-pub function map_fbinop(op: i32): string {
-  return if (op >= ast.OP_ADD && op <= ast.OP_NE) { FLOAT_KINDS[op] } else { "" };
+// The float IR kind of the operator, or "" when it has none.
+pub function map_fbinop(op: ast.Operator): string {
+  return match (op) {
+    ast.AddOp => "fadd",
+    ast.SubOp => "fsub",
+    ast.MulOp => "fmul",
+    ast.DivOp => "fdiv",
+    ast.LtOp => "flt",
+    ast.LeOp => "fle",
+    ast.GtOp => "fgt",
+    ast.GeOp => "fge",
+    ast.EqOp => "feq",
+    ast.NeOp => "fne",
+    ast.RemOp | ast.BitAndOp | ast.BitOrOp | ast.BitXorOp | ast.ShlOp | ast.ShrOp | ast.NoOp | ast.AndOp | ast.OrOp | ast.SatAddOp | ast.SatSubOp | ast.SatMulOp | ast.SatShlOp | ast.CheckedAddOp | ast.CheckedSubOp | ast.CheckedMulOp | ast.CheckedDivOp | ast.CheckedRemOp | ast.CheckedShlOp | ast.CheckedShrOp => "",
+  };
 }
 
 pub function f64_math_builtin_kind(name: string): string {
@@ -1298,27 +1308,27 @@ pub function lane_shape_builtin_op(verb: string, signed: boolean): string {
 }
 
 // The IR op of an operator on integer lanes.
-pub function lane_int_operator(unary: boolean, op: i32): string {
+pub function lane_int_operator(unary: boolean, op: ast.Operator): string {
   if (unary) {
     return "vineg";
   }
-  if (op == ast.OP_MUL) {
+  if (op == ast.MulOp) {
     return "vimul";
   }
-  return if (op == ast.OP_ADD) { "viadd" } else { "visub" };
+  return if (op == ast.AddOp) { "viadd" } else { "visub" };
 }
 
-pub function lane_operator(kind: i32, op: i32): string {
+pub function lane_operator(kind: i32, op: ast.Operator): string {
   if (kind == 10) {
     return "vneg";
   }
-  if (op == ast.OP_ADD) {
+  if (op == ast.AddOp) {
     return "vadd";
   }
-  if (op == ast.OP_SUB) {
+  if (op == ast.SubOp) {
     return "vsub";
   }
-  return if (op == ast.OP_MUL) { "vmul" } else { "vdiv" };
+  return if (op == ast.MulOp) { "vmul" } else { "vdiv" };
 }
 
 pub function local_decl_count(stmts: ast.Stmt[], name: string): i32 {

@@ -197,6 +197,39 @@ function test_fit(): Result[test.TestOutcome, string] {
   ]));
 }
 
+// A page whose unit is 2 points fits the column as a page of two times
+// its size in units.
+function test_unit(): Result[test.TestOutcome, string] {
+  let r = pdfbook.open(fixture.double(), [], pdfbook.Room { width: W, height: H, zoom: 100 }, -1)?;
+  let p = r.picture;
+  let at = (x: i32) => f"{p.rgba[4 * x]},{p.rgba[4 * x + 1]},{p.rgba[4 * x + 2]}";
+  return Ok(all_of([
+    test.assert_eq(place(r), "0 400x600 0,0"),
+    test.assert_eq(at(199) + " " + at(200), "255,255,255 0,0,255"),
+  ]));
+}
+
+// The picture of the first page is 400 by 600 pixels from the row 50 of
+// the column, with 2 pixels for each unit. The first link is from the
+// row 426 to the row 458, and the second link ends at the row 486.
+function test_links(): Result[test.TestOutcome, string] {
+  let r = opened(100)?;
+  // At 200 percent, the pixel (150, 500) of the page is at the top left
+  // corner of the column. The first link is from the row 252 to the row
+  // 316 of the column, and the second link ends at the row 372.
+  let moved = zoomed()?;
+  let last = opened(100)?.at(3);
+  return Ok(all_of([
+    test.assert_eq(r.link_at(100, 440) + "|" + r.link_at(100, 470) + "|" + r.link_at(390, 640), "#page=4|https://example.com/pdf|javascript:run()"),
+    test.assert_eq(r.link_at(100, 425) + "|" + r.link_at(39, 440) + "|" + r.link_at(240, 440) + "|" + r.link_at(100, 486), "|||"),
+    test.assert_eq(r.link_at(100, 20) + "|" + r.link_at(-5, 440) + "|" + r.link_at(100, 5000), "||"),
+    test.assert_eq(f"{moved.left},{moved.top}", "150,500"),
+    test.assert_eq(moved.link_at(10, 260) + "|" + moved.link_at(10, 330) + "|" + moved.link_at(10, 240) + "|" + moved.link_at(340, 260), "#page=4|https://example.com/pdf||"),
+    test.assert_eq(last.link_at(100, 440), ""),
+    test.assert_eq(f"{pdfbook.page_of("#page=4")} {pdfbook.page_of("#page=0")} {pdfbook.page_of("#page=x")} {pdfbook.page_of("https://example.com/#page=2")} {pdfbook.page_of("")}", "3 -1 -1 -1 -1"),
+  ]));
+}
+
 function test_outline(): Result[test.TestOutcome, string] {
   let r = opened(100)?;
   let names: string[] = [];
@@ -296,6 +329,8 @@ function main(): i32 {
   r = r.it("the turns of the pages", () => settled(test_turns()));
   r = r.it("a page that is wider than the column", () => settled(test_zoom()));
   r = r.it("the size of a page in the column", () => settled(test_fit()));
+  r = r.it("a page with a unit of two points", () => settled(test_unit()));
+  r = r.it("the links of a page", () => settled(test_links()));
   r = r.it("the outline", () => settled(test_outline()));
   r = r.it("the next page for a voice", () => settled(test_voice()));
   r = r.it("a page with much work", () => settled(test_slow()));

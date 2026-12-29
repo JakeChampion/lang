@@ -3344,17 +3344,24 @@ pub function destructure_whole(v: ast.StmtVar, s: Scope, t: typeinfo.Type): type
 }
 
 pub function bind_destructure_names(s: Scope, v: ast.StmtVar, whole: typeinfo.Type): Scope {
+  // The last read of s is before the binds, so that they grow it in place.
+  let types: typeinfo.Type[] = if (ast.record_destr(v.destr)) { struct_destr_types(v, whole, s) } else { [] };
   let out = s;
   if (v.destr.at.len() > 0) {
     out = out.bind(v.destr.at, whole);
   }
-  if (ast.record_destr(v.destr)) {
-    return bind_struct_destr_fields(out, v, whole, s);
+  if (!ast.record_destr(v.destr)) {
+    return bind_tuple_destr(out, v.destr, whole);
   }
-  return bind_tuple_destr(out, v.destr, whole);
+  for i in 0..types.len() {
+    out = out.bind(v.destr.binds[i].name, types[i]);
+  }
+  return out;
 }
 
-function bind_struct_destr_fields(out: Scope, v: ast.StmtVar, whole: typeinfo.Type, s: Scope): Scope {
+// struct_destr_types has the type of each bind of a record pattern.
+function struct_destr_types(v: ast.StmtVar, whole: typeinfo.Type, s: Scope): typeinfo.Type[] {
+  let out: typeinfo.Type[] = [];
   let fields = v.destr.fields;
   let en = qual_enum_name(v.init, s);
   for i in 0..v.destr.binds.len() {
@@ -3363,7 +3370,7 @@ function bind_struct_destr_fields(out: Scope, v: ast.StmtVar, whole: typeinfo.Ty
       let field = fields[i];
       ft = if (en.len() > 0 && qual_variant_exists(en, field, s)) { t_union(en) } else { field_access_result_type(field, whole, s) };
     }
-    out = out.bind(v.destr.binds[i].name, ft);
+    out = out.append(ft);
   }
   return out;
 }
@@ -6974,7 +6981,7 @@ function untyped_int_tree(e: ast.Expr, s: Scope): boolean {
     return (u.op == "-" || u.op == "+") && untyped_int_tree(u.operand, s);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_code(b.code) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
+    return ast.gives_integer(b.operator) && untyped_int_tree(b.right, s) && untyped_int_tree(b.left, s);
   }
   if let ast.ExprCall(c) = e {
     return number_call_value(c, s);
@@ -15182,6 +15189,21 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "disable_core_dumps") {
     return "process.disable_dumps from \"std/process\"";
   }
+  if (name == "create_link") {
+    return "filesystem.hard_link from \"std/filesystem\"";
+  }
+  if (name == "create_symlink") {
+    return "filesystem.symlink from \"std/filesystem\"";
+  }
+  if (name == "read_link") {
+    return "filesystem.link_target from \"std/filesystem\"";
+  }
+  if (name == "read_link_bytes") {
+    return "filesystem.link_target_bytes from \"std/filesystem\"";
+  }
+  if (name == "clone_file") {
+    return "filesystem.clone from \"std/filesystem\"";
+  }
   return "";
 }
 
@@ -15570,7 +15592,7 @@ function unsettled_tree(e: ast.Expr, lits: util.NameIndex): boolean {
       return (u.op == "-" || u.op == "+") && unsettled_tree(u.operand, lits);
     },
     ast.ExprBinary(b) => {
-      return ast.int_literal_code(b.code) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
+      return ast.gives_integer(b.operator) && unsettled_tree(b.right, lits) && unsettled_tree(b.left, lits);
     },
     ast.ExprCall(c) => {
       return unsettled_value_block(c, [], 0, lits);
@@ -18889,7 +18911,7 @@ pub function numeric_literal_kind(e: ast.Expr): i32 {
     return 0;
   }
   if let ast.ExprBinary(b) = e {
-    if (!ast.int_literal_code(b.code)) {
+    if (!ast.gives_integer(b.operator)) {
       return 0;
     }
     return arms_literal_kind([b.right, b.left]);
@@ -19113,7 +19135,7 @@ function join_literal_kind(e: ast.Expr, gives: boolean, s: Scope): i32 {
 // for arithmetic on such a call and number literals.
 function open_literal_call(e: ast.Expr, s: Scope): boolean {
   if let ast.ExprBinary(b) = e {
-    if (!ast.int_literal_code(b.code)) {
+    if (!ast.gives_integer(b.operator)) {
       return false;
     }
     let l = open_literal_call(b.left, s);
@@ -19163,7 +19185,7 @@ function float_read_int_tree(e: ast.Expr): boolean {
     return (u.op == "-" || u.op == "+") && float_read_int_tree(u.operand);
   }
   if let ast.ExprBinary(b) = e {
-    return ast.int_literal_code(b.code) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
+    return ast.gives_integer(b.operator) && float_read_int_tree(b.left) && float_read_int_tree(b.right);
   }
   return false;
 }
@@ -33723,7 +33745,7 @@ function lu_call_borrows_beside(fx: LuFn, c: ast.ExprCall, except: string): bool
   let callee: string = ow_ident_name(c.callee);
   let row: i32 = fx.lenders.names.find(callee);
   for i in 0..c.args.len() {
-    if (lu_arg_borrows_beside(fx, c.args[i], except) && (row < 0 || lu_lends(lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, part), i))) {
+    if ((row < 0 || lu_lends(lu_part_row(fx.lenders, ow_row(fx.lenders, row), callee, part), i)) && lu_arg_borrows_beside(fx, c.args[i], except)) {
       return true;
     }
   }
@@ -34299,7 +34321,7 @@ function lu_arg_may_borrow(fx: LuFn, e: ast.Expr): boolean {
       if let Some(_) = lu_variant_row(fx, e) {
         return false;
       }
-      return !lu_given_name(fx, e);
+      return !lu_scalar_type(ast.expr_ty(e)) && !lu_given_name(fx, e);
     }
   }
 }
@@ -50883,19 +50905,24 @@ function annotate_block(body: ast.Stmt[], s: Scope): ast.Stmt[] {
   return out;
 }
 
-// annotate_bound annotates stmt in s and binds what it declares. A plain local
+// annotate_bound annotates stmt in s and binds what it declares. A declaration
 // is annotated before the bind, so that the bind is the last use of s.
 function annotate_bound(stmt: ast.Stmt, s: Scope): (ast.Stmt, Scope) {
-  if let ast.StmtVar(v) = stmt {
-    if (!ast.destructures(v)) {
-      let init = annotate_var_init(v, s);
-      let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(v.init, init.ty, s) } else { var_bind_type(v, s) };
-      let annotated = annotate_var(v, init.e, s, t);
-      return (annotated, bind_var(v, s, t));
-    }
+  if let ast.StmtDefer(d) = stmt {
+    let (action, next) = annotate_bound(d.action, s);
+    return (ast.StmtDefer(ast.StmtDefer { action: action, on_error: d.on_error, line: d.line }), next);
   }
-  let next = bind_stmt(stmt, s);
-  return (annotate_stmt(stmt, s, next), next);
+  if let ast.StmtVar(v) = stmt {
+    let init = annotate_var_init(v, s);
+    if (ast.destructures(v)) {
+      let annotated = annotate_var(v, init.e, s, s.lookup(v.name));
+      return (annotated, bind_stmt(stmt, s));
+    }
+    let t = if (init.known && v.type_name.len() == 0) { inferred_local_type(v.init, init.ty, s) } else { var_bind_type(v, s) };
+    let annotated = annotate_var(v, init.e, s, t);
+    return (annotated, bind_var(v, s, t));
+  }
+  return (annotate_stmt(stmt, s), s);
 }
 
 struct ForBinding { scope: Scope, valid: boolean }
@@ -51094,11 +51121,9 @@ function annotate_var(v: ast.StmtVar, init: ast.Expr, s: Scope, t: typeinfo.Type
   return ast.StmtVar(ast.StmtVar { ...v, init: init });
 }
 
-function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
+// annotate_stmt annotates a statement that declares no local.
+function annotate_stmt(st: ast.Stmt, s: Scope): ast.Stmt {
   match (st) {
-    ast.StmtVar(v) => {
-      return annotate_var(v, annotate_var_init(v, s).e, s, after.lookup(v.name));
-    },
     ast.StmtReturn(r) => {
       return ast.StmtReturn(ast.StmtReturn { value: settle_at(annotate_expr(settle_before_annotate(r.value, s.ret_type, s), s), s.ret_type, s), line: r.line, col: r.col });
     },
@@ -51132,12 +51157,9 @@ function annotate_stmt(st: ast.Stmt, s: Scope, after: Scope): ast.Stmt {
       }
       let it = check_expr(fr.iter, s);
       if let Some(lowered) = iterator_lowering(fr, it, s) {
-        return annotate_stmt(lowered, s, after);
+        return annotate_bound(lowered, s).0;
       }
       return ast.StmtFor(ast.StmtFor { ...fr, iter: annotate_expr(fr.iter, s), body: annotate_block(fr.body, iterable_binding(fr, it, s).scope) });
-    },
-    ast.StmtDefer(d) => {
-      return ast.StmtDefer(ast.StmtDefer { action: annotate_stmt(d.action, s, after), on_error: d.on_error, line: d.line });
     },
     _ => {
       return st;
