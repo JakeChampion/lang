@@ -691,6 +691,9 @@ type Interp struct {
 	// assignMoves holds the result of moveOfAssign for each assignment that
 	// ran, and assignWalks counts the assignments in it.
 	assignMoves map[*ast.Assign]assignMove
+	// hoistRoots is the memo of hoistRoot, and pureFuncs that of pureFunc.
+	hoistRoots  map[*ast.Call]string
+	pureFuncs   map[*ast.FuncDecl]bool
 	assignWalks int
 
 	// lastUse and fieldLastUse hold the reads that move their local or a
@@ -8294,12 +8297,30 @@ func (i *Interp) evalCallOn(c *ast.Call, receiver Value, env *env) (Value, error
 		srcView = i.bytesDataArgument(c.Args[1], env)
 	}
 	args := make([]Value, len(c.Args))
+	var early []Value
+	var earlyErr error
+	hoisted := false
+	if len(c.Args) > 1 {
+		if root := i.hoistRoot(c, env); root != "" {
+			hoisted = true
+			early, earlyErr = i.hoistArgs(c, root, env)
+		}
+	}
 	held := 0
 	for k, a := range c.Args {
 		if k == 1 && srcView != nil {
 			a = srcView
 		}
-		v, err := i.evalExpr(a, env)
+		var v Value
+		var err error
+		switch {
+		case !hoisted || k == 0:
+			v, err = i.evalExpr(a, env)
+		case k <= len(early):
+			v = early[k-1]
+		default:
+			err = earlyErr
+		}
 		if err != nil {
 			disownAll(args[:held])
 			return nil, err
@@ -8811,7 +8832,7 @@ func (i *Interp) assignIdent(a *ast.Assign, name string, env *env) (Value, error
 	// An array moves at the read of its last use (lastUses). Only the root of
 	// an update chain moves first, because its other reads need the slot.
 	_, isArray := old.(Array)
-	m := i.moveOfAssign(a, name)
+	m := i.moveOfAssign(a, name, env)
 	move := m.first && (!isArray || m.chain)
 	if move {
 		arrDisown(old)
@@ -8843,20 +8864,21 @@ type assignMove struct{ first, chain bool }
 
 // moveOfAssign gives the assignMove of the assignment a to name. It walks the
 // right side one time for each assignment, not one time for each run of it.
-func (i *Interp) moveOfAssign(a *ast.Assign, name string) assignMove {
+func (i *Interp) moveOfAssign(a *ast.Assign, name string, e *env) assignMove {
 	if m, ok := i.assignMoves[a]; ok {
 		return m
 	}
 	if i.assignMoves == nil {
 		i.assignMoves = map[*ast.Assign]assignMove{}
 	}
-	m := assignMove{first: movesFirst(a.Value, name), chain: updateChain(a.Value, name)}
+	chain := updateChain(a.Value, name, func(c *ast.Call) bool { return i.hoistRoot(c, e) != "" })
+	m := assignMove{first: movesFirst(a.Value, name, chain), chain: chain}
 	i.assignMoves[a] = m
 	i.assignWalks++
 	return m
 }
 
-func movesFirst(rhs ast.Expr, name string) bool {
+func movesFirst(rhs ast.Expr, name string, chain bool) bool {
 	reads := 0
 	ast.Walk(rhs, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok && id.Name == name {
@@ -8864,13 +8886,13 @@ func movesFirst(rhs ast.Expr, name string) bool {
 		}
 		return true
 	})
-	return reads <= 1 || updateChain(rhs, name)
+	return reads <= 1 || chain
 }
 
 // updateChain reports whether rhs is a chain of updates rooted at name, whose
-// other reads of name are in the arguments of the root link. They run before
-// the root link writes.
-func updateChain(rhs ast.Expr, name string) bool {
+// other reads of name are in the arguments of the root link or of a link that
+// hoists its arguments. They run before the root link writes.
+func updateChain(rhs ast.Expr, name string, hoists func(*ast.Call) bool) bool {
 	e := rhs
 	for {
 		if fa, ok := e.(*ast.FieldAccess); ok {
@@ -8882,6 +8904,10 @@ func updateChain(rhs ast.Expr, name string) bool {
 		}
 		if id, ok := c.Args[0].(*ast.Ident); ok && id.Name == name {
 			return true
+		}
+		if hoists(c) {
+			e = c.Args[0]
+			continue
 		}
 		for _, arg := range c.Args[1:] {
 			mentioned := false
@@ -8926,10 +8952,10 @@ func isUpdateCall(c *ast.Call) bool {
 		return false
 	}
 	switch id.Name {
-	case "__method_Array_set", "__method_Array_swap", "__method_Map_set", "__method_Map_remove", "__method_Map_clear":
+	case "__method_Map_set", "__method_Map_remove", "__method_Map_clear":
 		return true
 	}
-	return false
+	return isArrayUpdate(c)
 }
 
 func asBool(v Value) bool {
