@@ -4494,6 +4494,9 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
       maps = maps.append(rm.map);
       srcs = srcs.append(rm.src);
       m = flatten.resolve_imports(m, mdir, root);
+      if let Some((second, first)) = flatten.import_clash(m) {
+        return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_clash_message(second, first), second.line, second.col)] };
+      }
       loaded = loaded.append(flatten.LoadedModule { name: util.module_name(ipath), ident: flatten.module_ident(mpath), mod: m });
       // Most modules share a few directories, so each one is searched once.
       let gi = util.index_of_str(gov_dirs, mdir);
@@ -4521,6 +4524,9 @@ function load_bundle(s: Sources, entry_mod: parser.Module, root: string, target:
     return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("", "fern: import \"" + q.unrooted + "\" needs the stdlib root: pass its directory after the entry file", 0, 0)] };
   }
   let entry_r = flatten.resolve_imports(entry_mod, dir_slash, root);
+  if let Some((second, first)) = flatten.import_clash(entry_r) {
+    return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_clash_message(second, first), second.line, second.col)] };
+  }
   if let Some(imp) = flatten.import_cycle(entry_r, entry_ident, loaded, root) {
     return Bundle { entry: entry_mod, entry_ident: "", root: root, loaded: no_mods, merged: entry_mod, pkgs: pkgs, package_roots: package_roots, files: files, maps: maps, srcs: srcs, errs: [load_diag("E086", modloader.import_cycle_message(imp.path), imp.line, imp.col)] };
   }

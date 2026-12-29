@@ -363,6 +363,19 @@ pub function mod_names(mod: parser.Module): string[] {
   return out;
 }
 
+// The first import of `mod` whose name an earlier import gives to a
+// different module, and that earlier import. The imports are resolved.
+pub function import_clash(mod: parser.Module): Option[(parser.Import, parser.Import)] {
+  let names = mod_names(mod);
+  for i in 0..names.len() {
+    let first = util.index_of_str(names, names[i]);
+    if (first < i && !mod.imports[i].is_reexport && !mod.imports[first].is_reexport && mod.imports[first].resolved != mod.imports[i].resolved) {
+      return Some((mod.imports[i], mod.imports[first]));
+    }
+  }
+  return None;
+}
+
 pub function module_ident(mpath: string): string {
   if (mpath.len() > 5) {
     if (mpath.ends_with(".fern")) {

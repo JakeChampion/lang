@@ -550,6 +550,11 @@ pub function import_cycle_message(path: string): string {
   return "import \"" + path + "\" closes an import cycle";
 }
 
+pub function import_clash_message(second: parser.Import, first: parser.Import): string {
+  let name = if (second.alias.len() > 0) { second.alias } else { util.import_qualifier(second.path) };
+  return "import \"" + second.path + "\" takes the name \"" + name + "\", which import \"" + first.path + "\" has: give one of them a different name with `as`";
+}
+
 pub function unknown_stdlib_module(path: string): string {
   return "unknown stdlib module \"" + path + "\"";
 }
