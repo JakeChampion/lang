@@ -226,6 +226,44 @@ function test_inks(): test.TestOutcome {
   ]);
 }
 
+// An image in a `Lab` space. With no `Decode` array, the least and the
+// largest value of a sample are 0 and 100 for L*, and the numbers of the
+// range of the space for a* and b*. PDFium always has -128 and 127.
+function test_lab(): test.TestOutcome {
+  let space = "/ColorSpace [/Lab << /WhitePoint [0.9642 1 0.8249] >>]";
+  let plain = image("/Width 2 /Height 1 /BitsPerComponent 8 " + space, "80FF40 C060A0");
+  let decoded = image("/Width 2 /Height 1 /BitsPerComponent 8 /Decode [100 0 -50 50 0 20] " + space, "80FF40 C060A0");
+  let small = image("/Width 2 /Height 1 /BitsPerComponent 4 " + space, "8F4 8F4");
+  let table = image("/Width 2 /Height 1 /BitsPerComponent 8 /ColorSpace [/Indexed [/Lab << /WhitePoint [0.9642 1 0.8249] /Range [-128 127 -128 127] >>] 1 <FF8080 88D0C6>]", "00 01");
+  // 256 colours, many of them dark. An image of the page size has the
+  // three bytes of each colour as a sample. A second image has the
+  // colours in the table of an `Indexed` space. The first image uses a
+  // table for the levels of sRGB, and the second does not.
+  let wide = "[/Lab << /WhitePoint [0.9642 1 0.8249] /Range [-128 127 -128 127] >>]";
+  let digits = "";
+  let indexes = "";
+  let seed = 7;
+  for k in 0..256 {
+    seed = seed * 1103515245 + 12345 & 0x7fffffff;
+    let light = if (k % 2 == 0) { (seed >> 8) % 40 } else { (seed >> 8) % 256 };
+    digits += hex.encode([light as u8, (96 + (seed >> 16) % 64) as u8, (96 + (seed >> 22) % 64) as u8]);
+    indexes += hex.encode([k as u8]);
+  }
+  let direct = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [image("/Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace " + wide, digits)]), read.LIMIT);
+  let listed = drawn(file_of("/MediaBox [0 0 16 16]", IM1, "q 16 0 0 16 0 0 cm /Im1 Do Q", [image("/Width 16 /Height 16 /BitsPerComponent 8 /ColorSpace [/Indexed " + wide + " 255 <" + digits + ">]", indexes)]), read.LIMIT);
+  let same = match ((direct, listed)) {
+    (Some(p), Some(q)) => if (hex.encode(p.rgba) == hex.encode(q.rgba)) { "same" } else { hex.encode(p.rgba) + " and " + hex.encode(q.rgba) },
+    (_, _) => "no picture",
+  };
+  return all_of([
+    test.assert_eq(same, "same"),
+    test.assert_eq(pixels(WHOLE, [plain], [1, 4, 6, 4]), "239 0 208, 151 198 137"),
+    test.assert_eq(pixels(WHOLE, [decoded], [6, 4]), "44 64 39"),
+    test.assert_eq(pixels(WHOLE, [small], [1, 4, 6, 4]), "250 0 211, 250 0 211"),
+    test.assert_eq(pixels(WHOLE, [table], [1, 4, 6, 4]), "255 255 255, 251 0 0"),
+  ]);
+}
+
 // An image that the module does not read paints nothing. Data that stops
 // early has samples of 0 after its end.
 function test_not_read(): test.TestOutcome {
@@ -436,6 +474,7 @@ function main(): i32 {
   r = r.it("an image with more samples than pixels", test_smaller);
   r = r.it("the budget of an image", test_budget);
   r = r.it("an image in a space with inks", test_inks);
+  r = r.it("an image in a Lab space", test_lab);
   r = r.it("images that the module does not read", test_not_read);
   r = r.it("a JPEG file in each colour space", test_jpeg_spaces);
   r = r.it("a JPEG file with four components", test_jpeg_inks);
