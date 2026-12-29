@@ -37,11 +37,11 @@ profile/arm64-linux/closure_call.safe.emit	1373
 profile/arm64-linux/deflate_decode.diagnostic.bytes	159200
 profile/arm64-linux/deflate_decode.diagnostic.emit	24363
 profile/arm64-linux/deflate_decode.hardened.bytes	66408
-profile/arm64-linux/deflate_decode.hardened.emit	15757
+profile/arm64-linux/deflate_decode.hardened.emit	15596
 profile/arm64-linux/deflate_decode.minimal.bytes	50440
 profile/arm64-linux/deflate_decode.minimal.emit	11753
-profile/arm64-linux/deflate_decode.safe.bytes	61640
-profile/arm64-linux/deflate_decode.safe.emit	14580
+profile/arm64-linux/deflate_decode.safe.bytes	61000
+profile/arm64-linux/deflate_decode.safe.emit	14419
 profile/arm64-linux/enum_match.diagnostic.bytes	20648
 profile/arm64-linux/enum_match.diagnostic.emit	2818
 profile/arm64-linux/enum_match.hardened.bytes	8504
