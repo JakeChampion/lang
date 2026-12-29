@@ -50852,7 +50852,10 @@ function inferred_lambda_result(lm: ast.ExprLambda, body_scope: Scope, need_whol
   }
   if let typeinfo.TypeFloat(f) = t {
     if (f.polymorphic) {
-      return lm;
+      if (lm.ret_type.len() == 0 || lm.ret_type == "f32") {
+        return lm;
+      }
+      return ast.ExprLambda { ...lm, ret_type: "f64" };
     }
   }
   if (is_unknown(t)) {
@@ -55921,6 +55924,9 @@ function lit_seed_tree(e: ast.Expr, s: Scope, ids: i32[]): (boolean, i32[]) {
     return (true, ids);
   }
   if let ast.ExprCall(c) = e {
+    if (parser.is_value_block(c)) {
+      return lit_tree(e, s, ids);
+    }
     return lit_call_tree(c, s, ids);
   }
   if (!holds_seed_leaf(e)) {
