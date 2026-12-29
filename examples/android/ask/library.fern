@@ -230,12 +230,17 @@ function settled(root: string): boolean {
   return rename(root, to).is_ok();
 }
 
-// The names of the models on the phone.
+// The names of the models on the phone, the smallest first.
 pub function names(root: string): string[] {
   if (root == "") {
     return [];
   }
   return known().filter((m: Model): boolean => m.files.installed(home(root, m.name))).map((m: Model): string => m.name);
+}
+
+// The strongest model of `have`, which has the names of `names`, or "".
+pub function strongest(have: string[]): string {
+  return if (have.len() == 0) { "" } else { have[have.len() - 1] };
 }
 
 function selection(root: string): string {

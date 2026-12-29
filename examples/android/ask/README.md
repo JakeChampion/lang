@@ -384,6 +384,9 @@ Four buttons are below the last answer:
 - "Ask again" asks the last question again, and the model can then write
   a different answer.
 - "Edit" puts the last question back in the field.
+- "Ask again with" and the name of a model loads the strongest model on the
+  phone, and asks it the last question. The button is there when a weaker
+  model gave the answer. The stronger model then stays in use.
 
 ## Thoughts
 

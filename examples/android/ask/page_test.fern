@@ -447,6 +447,25 @@ function test_use_a_different_model(): test.TestOutcome {
   return test.assert_eq([first, second.join(" "), answered.to_string(), again, last].join("|"), CHECKPOINT + "|Qwen3-0.6B What is a fern? Qwen3-0.6B," + CHECKPOINT + " true false|true|Qwen3-0.6B|" + CHECKPOINT);
 }
 
+// Below an answer of the small model, a button asks the stronger model of
+// the phone the same question. The answer of that model has no such button.
+function test_stronger(): test.TestOutcome {
+  let private = new_dir("private");
+  pretend(private, library.small());
+  pretend(private, library.large());
+  let _ = library.select(private, "Qwen3-0.6B");
+  let sys = page.System { ...searches(""), model: (dir: string): own session.Session => session.scripted([session.Line { has: "France", text: if (dir.contains("1.7B")) { "<think>\n</think>\n\nThe city of Paris." } else { "<think>\n</think>\n\nParis." } }]) };
+  let s = until(started_on(page.Dirs { model: private, shared: "", talks: new_dir("stronger") }, sys), page.READY);
+  let label = page.STRONGER_LABEL + "Qwen3-1.7B";
+  s = until(ask(s, "France?"), page.READY);
+  let first = [s.shell.app.answer, s.shell.app.loaded, sim.shows(s, label).to_string()];
+  s = until_asked(sim.tap(s, label));
+  let p = s.shell.app;
+  let second = [p.answer, p.loaded, sim.shows(s, label).to_string(), p.prompt, p.draft, p.past.len().to_string(), library.current(private)];
+  s = sim.event(s, android.Destroy);
+  return test.assert_eq(first.join("|") + "\n" + second.join("|"), "Paris.|Qwen3-0.6B|true\nThe city of Paris.|Qwen3-1.7B|false|France?||0|Qwen3-1.7B");
+}
+
 // A model answers while the system downloads a different one. The app finds
 // the download again after a new start. After the copy, the settings show
 // the new model, and the model in use stays.
@@ -1205,12 +1224,17 @@ function test_day(): test.TestOutcome {
   s = sim.after(sim.send(sim.send(s, page.Open(old)), page.OpenDay), 30i64);
   let opened = (s.shell.app.talk == id).to_string();
   s = sim.event(s, android.Destroy);
+  let before = plans.get();
   let none = sim.after(started_on(page.Dirs { model: new_dir("private"), shared: new_dir("shared"), talks: talks }, sys), 30i64);
   none = sim.after(sim.send(none, page.Morning), 100i64);
   let kept = daily.time_of(none.shell.app.who.daily) + " " + none.shell.app.who.daily.city;
+  // "Delete all" also takes the job of the summary back.
+  none = settings(none, page.FORGET_LABEL);
+  none = sim.after(sim.tap(sim.tap(none, page.FORGET_LABEL), page.SURE_LABEL), 30i64);
+  let stopped = plans.get().drop(before.len());
   none = sim.event(none, android.Destroy);
-  let got = [plans.get(), waits, wrote.join("|"), opened, briefs.get(), kept];
-  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
+  let got = [before, stopped, waits, wrote.join("|"), opened, briefs.get(), kept];
+  return test.assert_eq(got.join("\n"), "true 07:30;true 07:00;\nfalse 07:30;\nFrance?\nA dry day with a dentist.|Read the weather, the calendar and the news|true|0|read_day Leeds The calendar has no events\ntrue\n[A dry day with a dentist.][]\n07:00 Leeds");
 }
 
 // The page after the model wrote the next questions, or stopped.
@@ -1834,6 +1858,7 @@ function main(): i32 {
   r = r.it("the model starts a timer with the clock app, and reads when the phone has none", test_actions);
   r = r.it("the calendar of the phone", test_calendar);
   r = r.it("the summary of the day", test_day);
+  r = r.it("the same question to a stronger model", test_stronger);
   r = r.it("the next questions after an answer, and a question that stops them", test_nexts);
   r = r.it("the model reads the start of the next prompt", test_read_ahead);
   r = r.it("a change of the facts deletes the file of the reading", test_the_file_of_the_reading);

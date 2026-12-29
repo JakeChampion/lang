@@ -409,7 +409,7 @@ pub struct Page {
 // `Listen` starts and stops the microphone. `Hearing` has the words that
 // the device hears while the person speaks, `Heard` has the words after
 // the person stops, and `Deaf` comes when the device heard no words.
-pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
+pub enum Msg { Draft(string), Ask, Try(string), Stop, Tick, Look, Given(i32), Download(boolean), Clear, New(boolean), Talks, Close, Open(i32), Delete(i32), Find(string), More(i32), Pin(i32), Rename(i32), Title(string), Retitle, Export(i32), Copy(i32), Clip(string), Again, Edit, Fast, Thoughts(i32), Settings, Name(string), Notes(string), Unlearn(i32), Undo(i32), Remembering, Suggesting, Daily, Sooner(i32), Town(string), Morning, Evening, OpenDay, Choose(string), Coach(string), Hire, Dismiss(string), Called(string), Taught(string), Ponder, Forget, Browse(string), SaveCopy, Incoming(string), AddCopy, DropCopy, Shared(string), Picked(string), Quick(string), Filed(string, string), Unfiled(string), Unfile, Share(i32), Stronger, Pick(string), Use(string), Get(string, boolean), Drop(string), Halt, CanSpeak, Read(i32), Spoken, Listen, Hands, Hearing(string), Heard(string), Deaf, Picture(pictures.Msg) }
 
 const DOOR_CLOSED: i32 = 0;
 
@@ -810,6 +810,10 @@ function current(p: Page): ui.El[Msg][] {
   }
   if (p.phase == READY) {
     out = out.append(ui.row([ui.text_button(COPY_LABEL, Copy(p.past.len())), ui.text_button(SHARE_LABEL, Share(p.past.len())), ui.text_button(AGAIN_LABEL, Again), ui.text_button(EDIT_LABEL, Edit)]).spaced(4.0)).concat(read_el(p, p.past.len()));
+    let strong = library.strongest(p.have);
+    if (strong != "" && strong != p.loaded) {
+      out = out.append(ui.row([ui.text_button(STRONGER_LABEL + strong, Stronger)]));
+    }
     if (p.nexts_for == moment(p)) {
       for q in p.nexts {
         out = out.append(ui.row([ui.text(q).sized(TEXT_SP).wrapped().grow(1.0)]).aligned(ui.CENTER).padding(12.0).rounded(12.0).border(ui.OUTLINE, 1.0).on_tap(Try(q)));
@@ -818,6 +822,10 @@ function current(p: Page): ui.El[Msg][] {
   }
   return out;
 }
+
+// The start of the button that asks the last question again, with the
+// strongest model on the phone.
+pub const STRONGER_LABEL: string = "Ask again with ";
 
 // The line for a page with a model and no conversation.
 pub const HINT: string = "Ask a question. The model can search the web, get the weather, calculate, convert units, set a timer or an alarm, show a place on the map, and remember what you tell it.";
@@ -1430,9 +1438,10 @@ function forgotten(own p: Page): Page {
     return Page { ...p, sure: !answers(p) };
   }
   let gone = store.delete_all(p.dirs.talks);
+  let planned = p.who.daily.on;
   // The file of an earlier version of the app has the name of the person.
   library.forget_starts(p.dirs.model);
-  return Page { ...cleared(p), setting: true, who: tools.nobody(), list: [], sure: false };
+  return Page { ...cleared(p), setting: true, who: tools.nobody(), list: [], sure: false, replan: planned };
 }
 
 pub const SUMMARY: string = "Give a summary of this page: ";
@@ -1846,6 +1855,14 @@ function on_model(own p: Page, msg: Msg): own Page {
   return on_models(p, msg);
 }
 
+// The page with the model `name` in use, when the phone has it.
+function used(own p: Page, name: string): Page {
+  if (answers(p) || name == p.loaded || !p.have.contains(name) || !library.select(p.dirs.model, name)) {
+    return p;
+  }
+  return Page { ...without_model(p, NO_MODEL, NOTE_LOADING), loaded: "", dropping: "", want: LOOK };
+}
+
 // The page after a message about the models of the phone.
 function on_models(own p: Page, msg: Msg): own Page {
   match (msg) {
@@ -1853,10 +1870,16 @@ function on_models(own p: Page, msg: Msg): own Page {
       return if (p.phase == NO_MODEL) { Page { ...p, choice: name } } else { p };
     },
     Use(name) => {
-      if (answers(p) || name == p.loaded || !p.have.contains(name) || !library.select(p.dirs.model, name)) {
+      return used(p, name);
+    },
+    // The page asks the draft when the model is ready.
+    Stronger => {
+      if (answers(p) || p.prompt == "") {
         return p;
       }
-      return Page { ...without_model(p, NO_MODEL, NOTE_LOADING), loaded: "", dropping: "", want: LOOK };
+      let strong = library.strongest(p.have);
+      let at = used(p, strong);
+      return if (at.want == LOOK) { Page { ...edited(at), eager: true } } else { at };
     },
     Get(name, wifi) => {
       return asking(p.coming == "", Page { ...p, choice: name, wifi: wifi, dropping: "" }, DOWNLOAD);
@@ -2242,7 +2265,7 @@ function find(own p: Page, sys: System): Page {
     let model = sys.model;
     let form = sys.form;
     let dir = library.home(root, name);
-    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: name, since: clock.monotonic_nanos(), model: Some(model(dir).check()), form: form(dir, tools.guided(p.who, p.assistant)).thinking(!p.fast) };
+    return Page { ...p, phase: LOADING, note: NOTE_LOADING, loaded: name, have: library.names(root), since: clock.monotonic_nanos(), model: Some(model(dir).check()), form: form(dir, tools.guided(p.who, p.assistant)).thinking(!p.fast) };
   }
   // A copy or a download brings the model.
   if (p.setup.is_some() || p.coming != "") {
