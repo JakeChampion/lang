@@ -53,6 +53,9 @@ jobs:
       extras: ${{ steps.filter.outputs.extras }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-ci-planner
       - id: planner
         name: Build the dependency planner

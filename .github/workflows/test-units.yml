@@ -94,6 +94,9 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       # THE REPO'S ONE Go-BUILD-CACHE PRODUCER. Every other job in every
       # other workflow restores this cache and never writes one (see the
       # restore step in .github/actions/setup-fern). This lane is the
@@ -267,6 +270,9 @@ jobs:
       GOMAXPROCS: "4"
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - uses: ./.github/actions/oracle-verdict-cache
         with:

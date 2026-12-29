@@ -1,10 +1,11 @@
 EXAMPLES := $(basename $(notdir $(wildcard examples/*.fern examples/tests/*.fern)))
 BINS     := $(addprefix build/,$(EXAMPLES))
 # Every tracked .fern source but the conformance fixtures, whose expected
-# diagnostics pin line and column, and testdata inputs kept as written.
+# diagnostics pin line and column, testdata inputs kept as written, and the
+# recorded sources of docs/benchmarks, which a CI checkout does not have.
 # The list goes to the formatter through xargs: one shell command that holds
 # every name passes the limit of 128 KiB for one argument.
-FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '/testdata/'
+FERN_SRC_FILTER = grep -z -v -e '^conformance/' -e '^docs/benchmarks/' -e '/testdata/'
 FERN_SRC_LIST = git ls-files -z '*.fern' '*.fern.md' | $(FERN_SRC_FILTER)
 
 .PHONY: all build test vet deadcode actionlint hooks testnames freeze check-sources selfhost-cli bootstrap distcheck clean examples run-% fmt fmt-check gofmt gofmt-check lint-all ci-selftest fern-test-cache digest-check log-table-check huffman-table-check ast-eq-check ast-eq-check net-bench-rows-check deflate-bench-rows-check perf-history-check walkie-emulator-check native-emulator-check fluid-emulator-check

@@ -15025,8 +15025,8 @@ function emit_ir_op_heap_mark(f: Flat, s: asmcore.EmitState): asmcore.EmitState 
   return s;
 }
 
-// The cursor and the end move into [start, end), and both free lists are
-// zeroed so no block outside the region is handed out again.
+// The cursor and the end move into [start, end). Both free lists and the
+// quarantine become empty, so no block outside the region is handed out again.
 function emit_ir_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitState {
   s = s.need("heap");
   s = s.need("heap_adopt");
@@ -15051,6 +15051,9 @@ function emit_ir_op_heap_adopt(f: Flat, s: asmcore.EmitState): asmcore.EmitState
   s = s.write("    movq %rax, __fern_heap_ptr(%rip)\n");
   s = s.write("    movq %rdx, __fern_heap_end(%rip)\n");
   s = s.write("    movq $0, __fern_fork_mark(%rip)\n");
+  if (s.rc_free_debug) {
+    s = s.write("    movq $0, __fern_quar_head(%rip)\n    movq $0, __fern_quar_tail(%rip)\n    movq $0, __fern_quar_bytes(%rip)\n");
+  }
   s = s.write("    pushq %rcx\n    pushq %rdi\n");
   s = zero_freelist(s);
   s = s.write("    xorl %eax, %eax\n");
