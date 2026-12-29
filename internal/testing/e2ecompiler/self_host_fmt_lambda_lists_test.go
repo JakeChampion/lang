@@ -184,3 +184,47 @@ func TestSelfHostFmtBlockInsideAnElement(t *testing.T) {
 		checkFmtLayout(t, cli, "function main(): i32 {\n"+body.String()+"return 0;\n}")
 	})
 }
+
+// A comment at the end of a line is after all the code of the line. The block
+// or the statement before that code must not take it.
+func TestSelfHostFmtCommentAfterMoreCode(t *testing.T) {
+	cli := buildSelfHostCLI(t)
+	blocks := []string{
+		`if (b) { h(); }`,
+		`if (b) { h(); } else { h(); }`,
+		`while (b) { h(); }`,
+		`match (x) { 1 => { h(); }, _ => {} }`,
+		`let q = { if (b) { h(); } 3 };`,
+		`let Some(k) = o else { return 1; };`,
+	}
+	values := []string{
+		`{ %s 3 }`,
+		`(): i32 => { %s return 3; }`,
+		`if (b) { 1 } else { %s 2 }`,
+		`match (x) { 1 => { %s 4 }, _ => 3 }`,
+	}
+	statements := []string{
+		"let r = %s; // c",
+		"let r = f(%s, // c\n7);",
+		"let r = f(%s, 7); // c",
+		"let r = [\n7, %s, // c\n];",
+		"let r = S { a: %s, // c\nb: 7 };",
+		"let r = 1 + %s; // c",
+	}
+	for _, block := range blocks {
+		t.Run(block, func(t *testing.T) {
+			sources := []string{block + " h(); // c", "let w = 3; " + block + " // c", "if (b) {\n" + block + " h(); // c\n}"}
+			for _, value := range values {
+				for _, statement := range statements {
+					sources = append(sources, strings.ReplaceAll(statement, "%s", strings.ReplaceAll(value, "%s", block)))
+				}
+			}
+			for _, source := range sources {
+				checkFmtLayout(t, cli, "function main(): i32 {\n"+source+"\nreturn 0;\n}")
+			}
+		})
+	}
+	t.Run("a field in parentheses with its own name", func(t *testing.T) {
+		checkFmtLayout(t, cli, "function main(): i32 {\nlet q = Q { a: (a), b: ((b)), c: (c + 1) };\nreturn 0;\n}")
+	})
+}

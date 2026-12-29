@@ -42,7 +42,7 @@ check permits these differences and no others.
 | The separators `,` `;` `(` `)` `{` `}` | A comma after the last element. A block around a match arm | The syntax trees must be the same |
 | `return` | `(x) => { return x; }` becomes `(x) => x` | The syntax trees must be the same |
 | The two spellings of a type | `bool` becomes `boolean`. `()` becomes `void` | The parser reads the two spellings as one type |
-| The short form of a field | `P { x: x }` in a pattern becomes `P { x }` | The syntax trees must be the same |
+| The short form of a field | `P { x: x }` in a pattern becomes `P { x }`, and `P { x: (x) }` in a literal becomes `P { x: x }` | The syntax trees must be the same |
 | A pipe to a call with no arguments | `x \|> f()` becomes `x \|> f` | The two forms are the same call |
 
 A comment must stay between the same two tokens. The separators above are not

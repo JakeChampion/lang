@@ -215,7 +215,7 @@ function items(lx: lexer.LexResult): Item[] {
 }
 
 // A field `x: x` of a pattern or of a literal has the short form `x`. Both
-// forms become the short one.
+// forms become the short one, as does `x: (x)`.
 function without_shorthand(xs: Item[]): Item[] {
   let out: Item[] = [];
   let next = 0;
@@ -225,8 +225,15 @@ function without_shorthand(xs: Item[]): Item[] {
     }
     out = out.append(xs[i]);
     next = i + 1;
-    if (i + 2 < xs.len() && xs[i].key[0] == b'w' && xs[i + 1].key == "p:" && xs[i + 2].key == xs[i].key) {
-      next = i + 3;
+    if (i + 2 < xs.len() && xs[i].key[0] == b'w' && xs[i + 1].key == "p:") {
+      for at in i + 2..xs.len() {
+        if (xs[at].key == xs[i].key) {
+          next = at + 1;
+        }
+        if (xs[at].key != "p(") {
+          break;
+        }
+      }
     }
   }
   return out;
