@@ -1,0 +1,184 @@
+// Tests of ears.fern on the host, with the tiny checkpoint of Fern Dictate
+// and a microphone that plays a recording.
+import "std/ai/install";
+import "std/clock";
+import "std/crypto";
+import "std/f64";
+import "std/hex";
+import "std/i64";
+import "std/test";
+import "dictate/moonshine/engine";
+import "./ears";
+import "./fetch";
+import "./parcel";
+
+const TINY: string = "../dictate/parakeet/testdata/tiny.gguf";
+
+const WORDS: string = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
+
+function new_dir(name: string): string {
+  let dir = "/tmp/fern-ask-ears-" + clock.unix_nanos().to_string() + "-" + name;
+  let _ = create_dir_all(dir);
+  return dir;
+}
+
+function file(name: string, bytes: u8[]): install.File {
+  return install.File { name: name, size: bytes.len() as i64, sha256: hex.encode(crypto.sha256(bytes)) };
+}
+
+// The files of the tiny checkpoint.
+function files(): install.Manifest {
+  return install.Manifest { model: "tiny/speech", revision: "1", licence: "", files: [file(engine.TOKENIZER, WORDS.bytes()), file(engine.BLOCKS, read_file_bytes(TINY).unwrap_or([]))] };
+}
+
+// `ms` milliseconds of a sound with the amplitude `loud`.
+function sound(ms: i32, loud: f64): i32[] {
+  let out: i32[] = [];
+  for i in 0..ms * 16 {
+    let x = i as f64;
+    out = out.append((loud * ((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin() + 0.2 * (x * x / 90000.0).sin())) as i32);
+  }
+  return out;
+}
+
+// A microphone that plays `all` in steps of 100 milliseconds, and quiet
+// after that.
+function mic(all: i32[], log: Cell[string]): ears.Mic {
+  let at = cell_new(0);
+  return ears.Mic {
+    open: (): i32 => {
+      log.set(log.get() + "open ");
+      return engine.RATE;
+    },
+    read: (): Option[i32[]] => {
+      let from = at.get();
+      at.set(from + 1600);
+      return Some(if (from >= all.len()) { sound(100, 0.0) } else { all.slice(from, (from + 1600).min(all.len())) });
+    },
+    close: (): void => log.set(log.get() + "close "),
+  };
+}
+
+function told(s: ears.Said): string {
+  return match (s) {
+    ears.Hearing(words) => "hearing " + words,
+    ears.Heard(words) => "heard " + words,
+    ears.Deaf => "deaf",
+  };
+}
+
+// The steps of `s` until the last text.
+function all_of(own s: ears.State, sys: ears.System, stay: boolean): (ears.State, string[]) {
+  let out: string[] = [];
+  for i in 0..3000 {
+    let (after, said) = ears.step(s, sys, stay);
+    s = after;
+    if let Some(w) = said {
+      out = out.append(told(w));
+    }
+    if (!s.at_work()) {
+      break;
+    }
+    clock.sleep_millis(5i64);
+  }
+  return (s, out);
+}
+
+function ready_dir(): string {
+  let dir = new_dir("model");
+  let _ = write_file_bytes(dir + "/" + engine.BLOCKS, read_file_bytes(TINY).unwrap_or([]));
+  let _ = write_file(dir + "/" + engine.TOKENIZER, WORDS);
+  return dir;
+}
+
+function started(own s: ears.State, sys: ears.System): ears.State {
+  let (first, _) = ears.step(s, sys, false);
+  let (after, code) = ears.listen(first, sys);
+  return if (code == ears.STARTED) { after } else { ears.closed(after, sys) };
+}
+
+// Two phrases with a pause give two parts, and the text of the first one
+// comes while the person speaks. The words are those that the engine gives
+// for the same sound.
+function test_words(): test.TestOutcome {
+  let log = cell_new("");
+  let dir = ready_dir();
+  let speech = sound(400, 0.0).concat(sound(4200, 9000.0)).concat(sound(900, 0.0)).concat(sound(1500, 9000.0));
+  let sys = ears.System { fetch: fetch.no_fetch(), files: files(), mic: mic(speech, log) };
+  let s = started(ears.start(dir, ""), sys);
+  let ready = s.ready();
+  let (after, said) = all_of(s, sys, false);
+  let first = if (said.len() > 1) { said[0].drop(8) } else { "?" };
+  let last = if (said.len() > 0) { said[said.len() - 1] } else { "?" };
+  let one = engine.transcribe(dir, engine.Parakeet, engine.sound(speech.slice(0, 5100 * 16), engine.RATE)).unwrap_or("?");
+  let got = [ready.to_string(), (first == one.trim() && first != "").to_string(), (last.starts_with("heard " + first + " ") && last.len() > 7 + first.len()).to_string(), after.model.is_none().to_string(), log.get()];
+  return test.assert_eq(got.join("|"), "true|true|true|true|open close ");
+}
+
+// A quiet person gives no words, and the worker stays for a conversation
+// by voice. A phone with no microphone gives a failure.
+function test_quiet(): test.TestOutcome {
+  let log = cell_new("");
+  let sys = ears.System { fetch: fetch.no_fetch(), files: files(), mic: mic([], log) };
+  let (after, said) = all_of(started(ears.start(ready_dir(), ""), sys), sys, true);
+  let stays = after.model.is_some();
+  let s = ears.closed(after, sys);
+  let deaf = ears.System { ...sys, mic: ears.no_mic() };
+  let (again, code) = ears.listen(s, deaf);
+  let _ = ears.closed(again, deaf);
+  return test.assert_eq([said.join(","), stays.to_string(), (code == ears.FAILED).to_string(), log.get()].join("|"), "deaf|true|true|open close ");
+}
+
+// A tap on the button before the end of the speech gives the words up to
+// the tap.
+function test_stop(): test.TestOutcome {
+  let log = cell_new("");
+  let sys = ears.System { fetch: fetch.no_fetch(), files: files(), mic: mic(sound(400, 0.0).concat(sound(60000, 9000.0)), log) };
+  let s = started(ears.start(ready_dir(), ""), sys);
+  for i in 0..20 {
+    let (after, _) = ears.step(s, sys, false);
+    s = after;
+  }
+  let (after, said) = all_of(ears.stopped(s, sys), sys, false);
+  return test.assert_eq([said.len().to_string(), said.join("").starts_with("heard ").to_string(), after.at_work().to_string(), log.get()].join("|"), "1|true|false|open close ");
+}
+
+// The download puts the files in the directory of the model, and "Delete"
+// takes them away.
+function test_download(): test.TestOutcome {
+  let shared = new_dir("shared");
+  let asked = cell_new("");
+  let f = fetch.Fetch {
+    start: (address: string, name: string, wifi: boolean): i64 => {
+      asked.set(asked.get() + address + " " + wifi.to_string() + "\n");
+      let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { WORDS.bytes() } else { read_file_bytes(TINY).unwrap_or([]) });
+      return 5i64;
+    },
+    state: (id: i64): (i32, i64) => (fetch.FETCH_DONE, 10i64),
+    remove: (id: i64): void => {},
+  };
+  let sys = ears.System { fetch: f, files: files(), mic: ears.no_mic() };
+  let (s, _) = ears.step(ears.start(new_dir("new"), shared), sys, false);
+  let before = s.ready();
+  s = ears.update(s, ears.Download(true));
+  for i in 0..1000 {
+    let (after, _) = ears.step(s, sys, false);
+    s = after;
+    if (s.ready()) {
+      break;
+    }
+    clock.sleep_millis(5i64);
+  }
+  let came = s.ready();
+  let (gone, _) = ears.step(ears.dropped(s), sys, false);
+  return test.assert_eq([before.to_string(), came.to_string(), gone.ready().to_string(), asked.get()].join("|"), "false|true|false|https://huggingface.co/tiny/speech/resolve/1/tokenizer.json true\nhttps://huggingface.co/tiny/speech/resolve/1/" + engine.BLOCKS + " true\n");
+}
+
+function main(): i32 {
+  let r = test.new("fern ask, the speech model");
+  r = r.it("the words of two phrases", test_words);
+  r = r.it("no words", test_quiet);
+  r = r.it("a tap before the end of the speech", test_stop);
+  r = r.it("the download of the model", test_download);
+  return r.finish();
+}

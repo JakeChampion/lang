@@ -6,6 +6,7 @@
 // DIR is the directory of that checkpoint.
 import "std/ai/chat";
 import "std/ai/files";
+import "std/ai/install";
 import "std/ai/session";
 import "std/android";
 import "std/android/calendar";
@@ -17,6 +18,9 @@ import "std/android/text";
 import "std/android/ui";
 import "std/android/ui/sim";
 import "std/clock";
+import "std/crypto";
+import "std/f64";
+import "std/hex";
 import "std/i64";
 import "std/number_parse";
 import "std/result";
@@ -24,9 +28,11 @@ import "std/test";
 import "std/time";
 import "std/tz";
 import "std/worker";
+import "dictate/moonshine/engine";
 import "./archive";
 import "./assistants";
 import "./document";
+import "./ears";
 import "./fetch";
 import "./library";
 import "./page";
@@ -1086,6 +1092,7 @@ function test_settings(): test.TestOutcome {
   let s = until(ask(ready_in(talks, searches("")), "What is the capital of France?"), page.READY);
   let before = s.shell.app.answer;
   s = sim.tap(sim.tap(s, page.TALKS_LABEL), page.SETTINGS_LABEL);
+  s = down_to(s, "Your name");
   s = sim.type_in(sim.type_in(s, "name", "Ada"), "notes", "Be brief.");
   let who = store.person(talks);
   s = down_to(s, page.FORGET_LABEL);
@@ -1847,6 +1854,87 @@ function test_speech(): test.TestOutcome {
   return test.assert_eq(got.join("\n"), want.join("\n"));
 }
 
+const SPEECH_WORDS: string = "{\"model\":{\"vocab\":{\"<unk>\":0,\"▁a\":1,\"b\":2,\"c\":3,\"d\":4,\"e\":5,\"f\":6,\"g\":7,\"h\":8,\"i\":9,\"j\":10,\"k\":11}}}";
+
+function speech_file(name: string, bytes: u8[]): install.File {
+  return install.File { name: name, size: bytes.len() as i64, sha256: hex.encode(crypto.sha256(bytes)) };
+}
+
+// `ms` milliseconds of a sound with the amplitude `loud`.
+function sound(ms: i32, loud: f64): i32[] {
+  let out: i32[] = [];
+  for i in 0..ms * 16 {
+    let x = i as f64;
+    out = out.append((loud * ((i * 37 % 201 - 100) as f64 / 250.0 * (x / 900.0).sin())) as i32);
+  }
+  return out;
+}
+
+// The person downloads the speech model in the settings. The phone has no
+// recognizer of its own, and the button "Speak" shows after the download.
+// The words of a recording then go to the field of the question. "Delete"
+// takes the model away.
+function test_speech_model(): test.TestOutcome {
+  let shared = new_dir("speech-shared");
+  let tiny = read_file_bytes("../dictate/parakeet/testdata/tiny.gguf").unwrap_or([]);
+  let f = page.Fetch {
+    start: (address: string, name: string, wifi: boolean): i64 => {
+      let put = write_file_bytes(shared + "/" + name, if (name.ends_with(engine.TOKENIZER)) { SPEECH_WORDS.bytes() } else { tiny });
+      return 7i64;
+    },
+    state: (id: i64): (i32, i64) => (page.FETCH_DONE, 10i64),
+    remove: (id: i64): void => {},
+  };
+  let speech = sound(400, 0.0).concat(sound(2000, 9000.0));
+  let at = cell_new(0);
+  let closes = cell_new(0);
+  let mic = ears.Mic {
+    open: (): i32 => engine.RATE,
+    read: (): Option[i32[]] => {
+      let from = at.get();
+      at.set(from + 1600);
+      return Some(if (from >= speech.len()) { sound(100, 0.0) } else { speech.slice(from, (from + 1600).min(speech.len())) });
+    },
+    close: (): void => closes.set(closes.get() + 1),
+  };
+  let files = install.Manifest { model: "tiny/speech", revision: "1", licence: "", files: [speech_file(engine.TOKENIZER, SPEECH_WORDS.bytes()), speech_file(engine.BLOCKS, tiny)] };
+  let sys = page.System { ...page.system(f), ears: ears.System { fetch: f, files: files, mic: mic } };
+  let private = new_dir("speech-private");
+  let first = sim.event(until(started_on(page.Dirs { model: private, shared: fixture_dir(), talks: "" }, sys), page.READY), android.Destroy);
+  let s = until(started_on(page.Dirs { model: private, shared: shared, talks: "" }, sys), page.READY);
+  let before = sim.shows(s, page.SPEAK_LABEL).to_string();
+  s = sim.send(s, page.Speech(ears.Download(true)));
+  for _ in 0..500 {
+    if (sim.shows(s, page.SPEAK_LABEL)) {
+      break;
+    }
+    s = sim.after(s, 30i64);
+    clock.sleep_millis(5i64);
+  }
+  let came = sim.shows(s, page.SPEAK_LABEL).to_string();
+  s = sim.after(sim.tap(s, page.SPEAK_LABEL), 30i64);
+  let listens = s.shell.app.note;
+  for _ in 0..500 {
+    if (s.shell.app.ear == page.EAR_QUIET) {
+      break;
+    }
+    s = sim.after(s, 60i64);
+    clock.sleep_millis(5i64);
+  }
+  let heard = [s.shell.app.note, (s.shell.app.draft.len() > 0).to_string(), closes.get().to_string(), s.shell.app.ears.model.is_none().to_string()];
+  s = sim.after(sim.send(s, page.Drop(ears.MODEL)), 30i64);
+  let one = s.shell.app.ears.ready().to_string();
+  s = sim.after(sim.send(s, page.Drop(ears.MODEL)), 30i64);
+  s = settings(s, ears.MODEL);
+  save_page(s, "speech.png");
+  s = sim.tap(sim.tap(s, page.CLOSE_LABEL), page.CLOSE_LABEL);
+  let gone = [one, s.shell.app.ears.ready().to_string(), sim.shows(s, page.SPEAK_LABEL).to_string()];
+  s = sim.event(s, android.Destroy);
+  let got = [before, came, listens, heard.join("|"), gone.join("|")];
+  let want = ["false", "true", page.NOTE_LISTENING, page.NOTE_HEARD + "|true|1|true", "true|false|false"];
+  return test.assert_eq(got.join("\n"), want.join("\n"));
+}
+
 // The state of the page after a shortcut: the focus and the caret of the
 // field, the microphone, and the conversation.
 function state_of(s: sim.Sim[page.Page, page.Msg]): string {
@@ -1947,6 +2035,7 @@ function main(): i32 {
   r = r.it("a file from a different app starts a conversation about it", test_a_shared_file);
   r = r.it("a text that the person selected in a different app", test_a_selected_text);
   r = r.it("the microphone", test_speech);
+  r = r.it("the speech model of the app", test_speech_model);
   r = r.it("a conversation by voice needs no tap for a turn", test_a_conversation_by_voice);
   r = r.it("a summary of the older turns", test_summary);
   r = r.it("the example questions of an empty conversation", test_examples);

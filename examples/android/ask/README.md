@@ -36,8 +36,8 @@ service:
 - The summary of the day, when a person starts it: the app gets the
   weather and a page of Wikipedia with the news of the day.
 
-The microphone button uses a recognition service that does all its work
-on the phone. The audio does not go to a server.
+The microphone button uses a recognition service or a speech model that
+does all its work on the phone. The audio does not go to a server.
 
 A new conversation starts from three places outside the app:
 
@@ -317,6 +317,23 @@ version 12, and not each phone has one.
 
 The app does not ask for the permission before the first tap on "Speak".
 
+### The speech model of the app
+
+The settings offer Parakeet of NVIDIA, a speech model for 25 languages.
+With this model, "Speak" also works on a phone with no recognition service.
+The model then does the work of the service on each phone. The download
+has 0.7 GB, and it comes from Hugging Face at a pinned revision. The
+licence is CC BY 4.0.
+
+`ears.fern` has the microphone and the parts of the speech. The engine is
+that of Fern Dictate, which is a dependency of this app in `fern.toml`. A
+part ends at a pause, and its words go into the field. The model loads
+while the person speaks. After the last words, the app stops the worker of
+the model, and its memory goes back to the system. In a conversation by
+voice, the worker stays until the conversation ends.
+
+`parcel.fern` has the download of this model and of the model for photos.
+
 ## An answer read aloud
 
 On a phone with a speech engine, each answer has a "Read aloud" button
@@ -349,6 +366,10 @@ stop the voice, and the app asks them as the next question. If the
 model still writes, the app stops that answer first. The microphone
 also hears the voice of the phone, so the app ignores words that are in
 sequence in the text that the voice says.
+
+With the speech model of the app, the microphone listens only after the
+answer. That microphone does not remove the voice of the phone from the
+sound. A tap on "Stop" stops an answer.
 
 A tap on "End" ends the conversation. The word "stop" or "goodbye" also
 ends it. It also ends when the app waits for a question and hears no
@@ -984,6 +1005,9 @@ recognizer of speech.
 Two cases are for the conversations that the app keeps. One keeps two
 conversations, opens one from the list and deletes them. The other starts
 the app again after the system stopped the process.
+
+One case is for the speech model: the download, the words of a recording,
+and "Delete".
 
 The other three checks are these:
 
