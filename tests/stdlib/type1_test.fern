@@ -1,0 +1,184 @@
+// Tests of std/type1: Type 1 font programs of each form, against what
+// fontTools reads, and programs that a correct font does not have.
+import "std/base64";
+import "std/test";
+import "std/type1";
+import "std/vector";
+import "./type1_vectors";
+
+function bytes(data: string): u8[] {
+  if let Ok(b) = base64.decode(data) {
+    return b;
+  }
+  return [];
+}
+
+function whole(x: f64): string {
+  return (x.round() as i32).to_string();
+}
+
+function numbers(ns: [i32]): string {
+  let out: string[] = [];
+  for n in ns {
+    out = out.append(n.to_string());
+  }
+  return out.join(" ");
+}
+
+// The outline `p` as text: a letter for each verb, and its points.
+function shape(p: vector.Path): string {
+  let out: string[] = [];
+  let at = 0;
+  for v in p.verbs {
+    let (letter, points) = if (v == vector.MOVE) { ("M", 1) } else if (v == vector.LINE) { ("L", 1) } else if (v == vector.CUBIC) { ("C", 3) } else if (v == vector.CLOSE) { ("Z", 0) } else { ("Q", 2) };
+    out = out.append(letter);
+    for k in 0..2 * points {
+      out = out.append(whole(p.points[at + k]));
+    }
+    at += 2 * points;
+  }
+  return out.join(" ");
+}
+
+// The name, the width and the outline of the glyph `g`. An outline of
+// more than 1000 verbs is "many".
+function glyph_of(f: type1.Font, g: i32): string {
+  let p = f.path(g);
+  let drawn = if (p.verbs.len() > 1000) { "many" } else { shape(p) };
+  let head = f.names[g] + " " + whole(f.advance(g));
+  return if (drawn == "") { head } else { head + " " + drawn };
+}
+
+// Each code of the encoding that has a glyph, with the glyph.
+function codes_of(f: type1.Font): string {
+  let out: string[] = [];
+  for code in 0..f.encoding.len() {
+    if (f.encoding[code] != 0) {
+      out = out.append(code.to_string() + ":" + f.encoding[code].to_string());
+    }
+  }
+  return out.join(" ");
+}
+
+// The first glyph of `f` that is not as `want` has it, or "".
+function difference(f: type1.Font, want: [string]): string {
+  if (f.glyphs != want.len()) {
+    return f.glyphs.to_string() + " glyphs, want " + want.len().to_string();
+  }
+  for g in 0..f.glyphs {
+    let got = glyph_of(f, g);
+    if (got != want[g]) {
+      return "got " + got + ", want " + want[g];
+    }
+  }
+  return "";
+}
+
+function test_programs(): test.TestOutcome {
+  for c in type1_vectors.cases() {
+    let Some(f) = type1.parse(bytes(c.data)) else {
+      return test.fail(c.name + ": the program does not parse");
+    };
+    let got = [f.units_per_em.to_string(), f.names.join(" "), codes_of(f)].join(" | ");
+    let want = [c.units.to_string(), type1_vectors.names().join(" "), c.codes].join(" | ");
+    if (got != want) {
+      return test.fail(c.name + ": got " + got + ", want " + want);
+    }
+    let wrong = difference(f, type1_vectors.outlines());
+    if (wrong != "") {
+      return test.fail(c.name + ": " + wrong);
+    }
+  }
+  return test.pass();
+}
+
+// A glyph by its name, and a glyph that the program does not have.
+function test_glyphs(): test.TestOutcome {
+  let Some(f) = type1.parse(bytes(type1_vectors.cases()[0].data)) else {
+    return test.fail("the program does not parse");
+  };
+  let got = [f.glyph("space"), f.glyph("aacute"), f.glyph(".notdef"), f.glyph("missing"), f.glyph("")];
+  let none = [f.path(-1).verbs.len(), f.path(f.glyphs).verbs.len(), f.advance(-1) as i32, f.advance(f.glyphs) as i32];
+  return test.assert_eq(numbers(got) + " | " + numbers(none), "1 10 0 0 0 | 0 0 0 0");
+}
+
+// A charstring that a correct program does not have stops at a limit, or
+// draws what the contracts give.
+function test_hostile(): test.TestOutcome {
+  let Some(f) = type1.parse(bytes(type1_vectors.hostile())) else {
+    return test.fail("the program does not parse");
+  };
+  let many = f.path(f.glyph("many")).verbs.len();
+  if (many < 1000 || many > 65536) {
+    return test.fail("the glyph with many lines has " + many.to_string() + " verbs");
+  }
+  return test.assert_eq(difference(f, type1_vectors.hostile_outlines()), "");
+}
+
+function test_not_a_program(): test.TestOutcome {
+  let texts = ["", "eexec", "eexec ", "%!PS-AdobeFont-1.0\ncurrentfile eexec\n", "currentfile eexec\n0000", "currentfile eexec\nABCDEFGH /CharStrings"];
+  for text in texts {
+    if (type1.parse(text.bytes()).is_some()) {
+      return test.fail("a font from the text \"" + text + "\"");
+    }
+  }
+  return test.assert_eq(type1.parse([128u8, 1u8, 255u8, 255u8, 255u8, 255u8, 1u8]).is_some(), false);
+}
+
+// The count of the verbs of each glyph of the font of `data`, or -1 for
+// bytes that are not a program.
+function verbs_of(data: u8[]): i32 {
+  let Some(f) = type1.parse(data) else {
+    return -1;
+  };
+  let n = 0;
+  for g in 0..f.glyphs {
+    n += f.path(g).verbs.len() + f.advance(g) as i32 * 0;
+  }
+  return n;
+}
+
+// A program that stops early is not a font, or it is a font with fewer
+// glyphs. No length makes the module stop.
+function test_cut(): test.TestOutcome {
+  for c in type1_vectors.cases() {
+    let data = bytes(c.data);
+    let whole = verbs_of(data);
+    let n = 0;
+    while (n < data.len()) {
+      if (verbs_of(data.take(n)) > whole) {
+        return test.fail(c.name + ": more outline in the first " + n.to_string() + " bytes");
+      }
+      n += 61;
+    }
+  }
+  return test.pass();
+}
+
+// A changed byte of the text or of the encrypted part does not make the
+// module stop.
+function test_changed(): test.TestOutcome {
+  let data = bytes(type1_vectors.cases()[0].data);
+  let fonts = 0;
+  let at = 3;
+  while (at < data.len()) {
+    for bit in [1, 128] {
+      if (verbs_of(data.with(at, (data[at] as i32 ^ bit) as u8)) >= 0) {
+        fonts += 1;
+      }
+    }
+    at += 37;
+  }
+  return test.assert_gt(fonts, 10);
+}
+
+function main(): i32 {
+  let r = test.new("std/type1");
+  r = r.it("the programs of the vectors", test_programs);
+  r = r.it("a glyph by its name", test_glyphs);
+  r = r.it("charstrings that a correct program does not have", test_hostile);
+  r = r.it("bytes that are not a program", test_not_a_program);
+  r = r.it("a program that stops early", test_cut);
+  r = r.it("a program with a changed byte", test_changed);
+  return r.finish();
+}
