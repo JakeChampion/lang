@@ -12811,7 +12811,7 @@ function block_reads_replaced(blk: SBlock, repl: i32[]): boolean {
 }
 
 // x + 1 below a test that x is less than an i32, or x - 1 below a test that x is greater.
-function counter_step(f: SFunc, at: i32[], heads: i32[], def_b: i32[], def_k: i32[], a: i32): boolean {
+function counter_step(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], a: i32): boolean {
   let st = def_at(f, def_b, def_k, a);
   if (st.kind_tag != BINARY || st.imm == 64 || st.args.len() != 2) {
     return false;
@@ -12829,9 +12829,14 @@ function counter_step(f: SFunc, at: i32[], heads: i32[], def_b: i32[], def_k: i3
 }
 
 // Some branch on a signed compare of `v` reaches block `d` only on the edge where `v` is below (or above) the other operand.
-function tested(f: SFunc, at: i32[], heads: i32[], def_b: i32[], def_k: i32[], v: i32, d: i32, below: boolean): boolean {
-  for hi in heads {
-    let h = f.blocks[hi];
+function tested(f: SFunc, at: i32[], heads: CompareHeads, def_b: i32[], def_k: i32[], v: i32, d: i32, below: boolean): boolean {
+  if (v < 0 || v >= heads.first.len()) {
+    return false;
+  }
+  let row = heads.first[v];
+  while (row >= 0) {
+    let h = f.blocks[heads.block[row]];
+    row = heads.next[row];
     let t = h.term;
     let c = def_at(f, def_b, def_k, t.cond);
     let pass: i32 = -1;
@@ -12848,19 +12853,30 @@ function tested(f: SFunc, at: i32[], heads: i32[], def_b: i32[], def_k: i32[], v
   return false;
 }
 
-// signed_compare_heads lists, in block order, the blocks whose two-way branch tests a signed compare.
-function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): i32[] {
-  let out: i32[] = [];
+// The blocks whose two-way branch tests a signed compare, by operand. first[v]
+// is the first row of value v, or -1, and next[row] is the row after it.
+struct CompareHeads { first: i32[], next: i32[], block: i32[] }
+
+function signed_compare_heads(f: SFunc, def_b: i32[], def_k: i32[]): CompareHeads {
+  let first = util.minus_ones(f.nvals);
+  let next: i32[] = [];
+  let block: i32[] = [];
   for hi in 0..f.blocks.len() {
     let t = f.blocks[hi].term;
     if (t.kind_tag == TERM_BRIF && t.t != t.f) {
       let c = def_at(f, def_b, def_k, t.cond);
       if (c.kind_tag == BINARY && c.imm != 64 && c.args.len() == 2 && (c.ir_kind == ir.K_LT_S || c.ir_kind == ir.K_GT_S || c.ir_kind == ir.K_GE_S || c.ir_kind == ir.K_LE_S)) {
-        out = out.append(hi);
+        for v in c.args {
+          if (v >= 0 && v < f.nvals) {
+            next = next.append(first[v]);
+            first = first.with(v, block.len());
+            block = block.append(hi);
+          }
+        }
       }
     }
   }
-  return out;
+  return CompareHeads { first: first, next: next, block: block };
 }
 
 function dominates_position(f: SFunc, at: i32[], b: i32, d: i32): boolean {
