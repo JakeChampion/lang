@@ -355,12 +355,12 @@ function scrolled(g: Game, dt: f64): Game {
 
 // The strength of a foe of `kind` in the lap `lap`.
 pub function strength(kind: i32, lap: i32): i32 {
-  let hp = [1, 1, 3, 3, 5, 8, 16, 3, 110, 130, 170][kind];
+  let hp = [1, 1, 3, 3, 5, 8, 16, 3, 110, 130, 170, 180, 200][kind];
   return hp + hp * lap / 2;
 }
 
 pub function points(kind: i32): i32 {
-  return [100, 120, 150, 200, 300, 400, 800, 200, 10000, 15000, 30000][kind];
+  return [100, 120, 150, 200, 300, 400, 800, 200, 10000, 15000, 30000, 35000, 50000][kind];
 }
 
 pub function is_boss(kind: i32): boolean {
@@ -454,6 +454,60 @@ pub function laser(f: Foe): i32 {
   return 0;
 }
 
+// One of the twins takes damage for SWAP_S seconds, and then the other.
+pub const SWAP_S: f64 = 4.0;
+
+// The twin that takes damage: 0 or 1.
+pub function weak_twin(f: Foe): i32 {
+  return (f.age / SWAP_S).floor() as i32 % 2;
+}
+
+// The place of the twin `k`. The twins go round the place of their foe.
+function twin_at(f: Foe, k: i32): (f64, f64) {
+  let a = f.age * 1.1 + 3.1415926 * (k as f64);
+  return (f.x + 34.0 * a.cos(), f.y + 52.0 * a.sin());
+}
+
+// The rams of the press start RAM_X pixels to the left of its middle, and
+// RAM_Y pixels above and below it.
+pub const RAM_X: f64 = 30.0;
+
+pub const RAM_Y: f64 = 32.0;
+
+const RAM_S: f64 = 6.0;
+
+// The seconds of the press in its cycle, or -1 before the first cycle.
+function ram_time(f: Foe): f64 {
+  let t = f.age - 3.0;
+  if (f.kind != stages.PRESS || t < 0.0) {
+    return -1.0;
+  }
+  return t - (t / RAM_S).floor() * RAM_S;
+}
+
+// The rams of the press: 0 for none, 1 for the lines that tell where they
+// come, and 2 for the rams.
+pub function ram_mode(f: Foe): i32 {
+  let t = ram_time(f);
+  if (t > 2.8) {
+    return 2;
+  }
+  if (t > 2.0) {
+    return 1;
+  }
+  return 0;
+}
+
+// The length of the rams of the press. They come out fast, as far as the
+// left side of the view, and they go back slowly.
+pub function ram_reach(f: Foe): f64 {
+  let t = ram_time(f);
+  if (t <= 2.8) {
+    return 0.0;
+  }
+  return f.x * ((t - 2.8) / 0.3).min((RAM_S - t) / 0.9).min(1.0);
+}
+
 // The balls that go round the engine.
 pub const ORBS: i32 = 4;
 
@@ -484,6 +538,22 @@ function engine_parts(f: Foe): Part[] {
   return out;
 }
 
+function twins_parts(f: Foe): Part[] {
+  let k = weak_twin(f);
+  let (x, y) = twin_at(f, k);
+  let (ox, oy) = twin_at(f, 1 - k);
+  return [Part { x: x, y: y, r: 16.0, weak: f.age > 3.0 }, Part { x: ox, y: oy, r: 16.0, weak: false }];
+}
+
+function press_parts(f: Foe): Part[] {
+  return [
+    Part { x: f.x - 26.0, y: f.y, r: 13.0, weak: ram_mode(f) > 0 },
+    Part { x: f.x + 14.0, y: f.y, r: 30.0, weak: false },
+    Part { x: f.x - 8.0, y: f.y - RAM_Y, r: 13.0, weak: false },
+    Part { x: f.x - 8.0, y: f.y + RAM_Y, r: 13.0, weak: false },
+  ];
+}
+
 // The parts of the foe `f`. The first part is the weak one.
 pub function parts(f: Foe): Part[] {
   if (f.kind == stages.WARDEN) {
@@ -494,6 +564,12 @@ pub function parts(f: Foe): Part[] {
   }
   if (f.kind == stages.ENGINE) {
     return engine_parts(f);
+  }
+  if (f.kind == stages.TWINS) {
+    return twins_parts(f);
+  }
+  if (f.kind == stages.PRESS) {
+    return press_parts(f);
   }
   return [Part { x: f.x, y: f.y, r: [7.0, 7.0, 8.0, 8.0, 10.0, 10.0, 15.0, 9.0][f.kind], weak: true }];
 }
@@ -520,11 +596,14 @@ function boss_moved(f: Foe, g: Game, dt: f64): Foe {
     let (x, y) = eel_at(f.age, f.w, 0);
     return Foe { ...f, x: x, y: y };
   }
+  if (f.kind == stages.TWINS) {
+    return Foe { ...f, x: toward(f.x, f.w - 84.0, 45.0 * dt), y: 100.0 + 22.0 * (f.age * 0.5).sin() };
+  }
   let x = toward(f.x, f.w - 56.0, 45.0 * dt);
   if (f.kind == stages.WARDEN) {
     return Foe { ...f, x: x, y: 100.0 + 30.0 * (f.age * 0.7).sin() };
   }
-  if (laser(f) > 0) {
+  if (laser(f) > 0 || ram_mode(f) > 0) {
     return Foe { ...f, x: x };
   }
   return Foe { ...f, x: x, y: toward(f.y, g.y.clamp(60.0, 140.0), 30.0 * dt) };
@@ -589,6 +668,21 @@ function boss_bullets(f: Foe, g: Game): (Bullet[], f64) {
   if (f.kind == stages.ENGINE && laser(f) > 0) {
     return ([], 0.3);
   }
+  if (f.kind == stages.TWINS) {
+    let k = weak_twin(f);
+    if (f.shots % 3 == 2) {
+      let (x, y) = twin_at(f, k);
+      return (fan(x, y, f.age, 10, TURN / 10.0, v * 0.75), 1.1);
+    }
+    let (x, y) = twin_at(f, 1 - k);
+    return (fan(x, y, to_ship(g, x, y), 2, 0.3, v), 0.8);
+  }
+  if (f.kind == stages.PRESS) {
+    if (ram_mode(f) == 2) {
+      return ([bullet(f.x - 36.0, f.y, to_ship(g, f.x - 36.0, f.y), v)], 0.75);
+    }
+    return (fan(f.x - 36.0, f.y, to_ship(g, f.x - 36.0, f.y), 5, 0.3, v), 1.2);
+  }
   if (f.shots % 4 == 3) {
     return (fan(f.x, f.y, f.age, 12, TURN / 12.0, v * 0.8), 1.4);
   }
@@ -638,7 +732,7 @@ function foes_moved(g: Game, dt: f64): Game {
     if (gone(f)) {
       continue;
     }
-    if (laser(f) == 2 && laser(f0) != 2) {
+    if (laser(f) == 2 && laser(f0) != 2 || ram_mode(f) == 2 && ram_mode(f0) != 2) {
       sounds |= S_LASER;
     }
     if (f.fire <= 0.0) {
@@ -1025,9 +1119,16 @@ function stopped(g: Game, b: Bullet): boolean {
   return false;
 }
 
-// True when the foe `f` or its laser touches the ship.
+// True when a ram of the press `f` is on the ship.
+function rammed(g: Game, f: Foe): boolean {
+  let reach = ram_reach(f);
+  let left = f.x - RAM_X - reach;
+  return reach > 0.0 && g.x > left - 16.0 && g.x < f.x - RAM_X + 10.0 && ((g.y - f.y).abs() - RAM_Y).abs() < 12.0;
+}
+
+// True when the foe `f`, its laser or its rams touch the ship.
 function touched(g: Game, f: Foe): boolean {
-  if (laser(f) == 2 && g.x < f.x && (g.y - f.y).abs() < 13.0) {
+  if (laser(f) == 2 && g.x < f.x && (g.y - f.y).abs() < 13.0 || rammed(g, f)) {
     return true;
   }
   for p in parts(f) {
