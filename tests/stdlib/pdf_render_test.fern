@@ -26,7 +26,13 @@ function all_of(outcomes: test.TestOutcome[]): test.TestOutcome {
 // and `resources` is the text of the keys of its resources. The file has
 // no cross-reference data: `read.open` finds its objects.
 function file_of(page: string, resources: string, content: string, extra: string[]): string {
-  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n";
+  return file_with("", page, resources, content, extra);
+}
+
+// As `file_of`, with the keys `catalog` in the catalog.
+function file_with(catalog: string, page: string, resources: string, content: string, extra: string[]): string {
+  let keys = if (catalog == "") { "" } else { catalog + " " };
+  let out = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R " + keys + ">>\nendobj\n";
   out += "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n";
   out += "3 0 obj\n<< /Type /Page /Parent 2 0 R " + page + " /Contents 4 0 R /Resources << " + resources + " >> >>\nendobj\n";
   out += "4 0 obj\n<< /Length " + content.len().to_string() + " >>\nstream\n" + content + "\nendstream\nendobj\n";
@@ -89,7 +95,7 @@ function error_of(p: render.Picture, want: [u8]): (i32, i32) {
 // The pages of the vectors are near the pictures of PDFium.
 function test_vectors(): test.TestOutcome {
   for c in pdf_render_vectors.cases() {
-    let Some(p) = drawn(file_of(c.page, c.resources, c.content, c.extra), 1.0, read.LIMIT) else {
+    let Some(p) = drawn(file_with(c.catalog, c.page, c.resources, c.content, c.extra), 1.0, read.LIMIT) else {
       return test.fail(c.name + ": no picture");
     };
     let Ok(want) = hex.decode(c.rgb) else {
@@ -1055,6 +1061,64 @@ function test_annotations(): test.TestOutcome {
 
 // The budget of a small document stops the annotations, and the picture
 // has the content of the page.
+// The keys of a catalog with the groups of optional content 5 and 6. The
+// group 5 is off.
+const LAYERS: string = "/OCProperties << /OCGs [5 0 R 6 0 R] /D << /OFF [5 0 R] >> >>";
+
+// The pixel (x, y) of a page with those groups, which the content names
+// `Off` and `On`. `page` has more keys of the page, and `extra` has the
+// objects from the object 7.
+function layer_pixel(page: string, resources: string, content: string, extra: string[], x: i32, y: i32): string {
+  let groups = ["<< /Type /OCG >>", "<< /Type /OCG >>"];
+  let named = "/Properties << /Off 5 0 R /On 6 0 R /Each 7 0 R >> " + resources;
+  let Some(p) = drawn(file_with(LAYERS, BOX + page, named, content, groups.concat(extra)), 1.0, read.LIMIT) else {
+    return "no picture";
+  };
+  let at = 4 * (y * p.width + x);
+  return p.rgba[at].to_string() + " " + p.rgba[at + 1].to_string() + " " + p.rgba[at + 2].to_string();
+}
+
+function test_layers(): test.TestOutcome {
+  let at = (content: string) => layer_pixel("", "", content, [], 4, 8);
+  let red = "1 0 0 rg 0 0 16 16 re f ";
+  let image = "q 16 0 0 16 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID @ EI Q ";
+  // The form 7 starts a sequence that is off, and it does not end it.
+  let open = [form("/BBox [0 0 16 16] /Resources << /Properties << /Off 5 0 R >> >>", "/OC /Off BDC " + red)];
+  let filled = [form("/BBox [0 0 16 16]", red)];
+  let forms = "/XObject << /Fm 7 0 R >> /Shading << /Sh << /ShadingType 2 /ColorSpace /DeviceRGB /Coords [0 0 16 0] /Function << /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >> >> >>";
+  return all_of([
+    test.assert_eq(at("/OC /Off BDC " + red + "EMC") + "|" + at("/OC /On BDC " + red + "EMC"), "255 255 255|255 0 0"),
+    // A tag that is not `OC`, a name that the resources do not have, and
+    // a dictionary in the content.
+    test.assert_eq(at("/Span /Off BDC " + red + "EMC") + "|" + at("/OC /No BDC " + red + "EMC") + "|" + at("/OC << /Type /OCG >> BDC " + red + "EMC"), "255 0 0|255 0 0|255 0 0"),
+    // An end with no start does nothing. A sequence with no end hides the
+    // rest of the content.
+    test.assert_eq(at("EMC EMC /OC /Off BDC " + red + "EMC 0 0 1 rg 0 0 16 16 re f") + "|" + at("/OC /Off BDC " + red + "/Span BMC EMC " + red), "0 0 255|255 255 255"),
+    // An image in the content, a form and a shading paint nothing.
+    test.assert_eq(at("/OC /On BDC " + image + "EMC") + "|" + at("/OC /Off BDC " + image + "EMC 0 1 0 rg 0 0 16 16 re f"), "64 64 64|0 255 0"),
+    test.assert_eq(layer_pixel("", forms, "/OC /On BDC /Fm Do EMC", filled, 4, 8) + "|" + layer_pixel("", forms, "/OC /Off BDC /Fm Do /Sh sh EMC", filled, 4, 8) + "|" + layer_pixel("", forms, "/OC /On BDC /Sh sh EMC", filled, 4, 8), "255 0 0|255 255 255|255 0 0"),
+    // A sequence of a form ends with the form.
+    test.assert_eq(layer_pixel("", forms, "/Fm Do 0 1 0 rg 0 0 16 16 re f", open, 4, 8) + "|" + layer_pixel("", forms, "/Fm Do", open, 4, 8), "0 255 0|255 255 255"),
+    // A document with no optional content shows each sequence.
+    test.assert_eq(pixel_of("/Properties << /Off 5 0 R >>", "/OC /Off BDC " + red + "EMC", ["<< /Type /OCG >>"], 4, 8), "255 0 0"),
+  ]);
+}
+
+// An annotation paints when its optional content shows.
+function test_layer_annotations(): test.TestOutcome {
+  let notes = ["<< /Subtype /Square /Rect [0 0 8 16] /OC 5 0 R /AP << /N 9 0 R >> >>", "<< /Subtype /Square /Rect [8 0 16 16] /OC 6 0 R /AP << /N 9 0 R >> >>", form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f")];
+  let at = (x: i32) => layer_pixel(" /Annots [7 0 R 8 0 R]", "", RED_PAGE, notes, x, 8);
+  return test.assert_eq(at(4) + "|" + at(12), "255 0 0|0 255 0");
+}
+
+// An expression that has itself as each of its operands. The page has a
+// picture, and the content of the sequence shows.
+function test_layer_budget(): test.TestOutcome {
+  let round = ["<< /Type /OCMD /VE 8 0 R >>", "[/And 8 0 R 8 0 R]"];
+  let many = "/OC /Each BDC EMC ".repeat(200);
+  return test.assert_eq(layer_pixel("", "", many + "/OC /Each BDC 1 0 0 rg 0 0 16 16 re f EMC", round, 4, 8), "255 0 0");
+}
+
 function test_annotation_budget(): test.TestOutcome {
   let green = form("/BBox [0 0 4 4]", "0 1 0 rg 0 0 4 4 re f");
   let square = ["<< /Subtype /Square /Rect [0 0 16 16] /AP << /N 6 0 R >> >>"];
@@ -1275,6 +1339,9 @@ function main(): i32 {
   r = r.it("the appearances of annotations", test_annotations);
   r = r.it("the budget of the annotations", test_annotation_budget);
   r = r.it("the budget of a stroke", test_stroke_budget);
+  r = r.it("optional content", test_layers);
+  r = r.it("optional content of an annotation", test_layer_annotations);
+  r = r.it("optional content with an expression that has no end", test_layer_budget);
   r = r.it("the budget of the lines of a path", test_line_budget);
   r = r.it("the budget of each kind of paint", test_paint_rates);
   r = r.it("the budget of a resource", test_lookup_budget);
@@ -1285,7 +1352,7 @@ function main(): i32 {
   let seeds: u8[][] = [];
   for c in pdf_render_vectors.cases() {
     if (c.extra.len() < 3 || fonts.contains(c.name)) {
-      seeds = seeds.append(file_of(c.page, c.resources, c.content, c.extra).bytes());
+      seeds = seeds.append(file_with(c.catalog, c.page, c.resources, c.content, c.extra).bytes());
     }
   }
   r = r.fuzz("a page gives a result for any bytes", seeds, fuzz.DEFAULT_ITERATIONS, check_page);

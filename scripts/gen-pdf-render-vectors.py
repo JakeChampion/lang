@@ -68,7 +68,15 @@ tests/stdlib/pdf_render_text_test.fern have tests of those parts.
 
 A case has the keys of its page, the keys of its resources and its
 content. `extra` has the objects after the content, and the first of
-them is object 5. `rgb` has two hexadecimal digits for the red, the
+them is object 5. A case of optional content also has keys of the
+catalog.
+
+PDFium and the two modules read optional content differently in four
+conditions, and the cases have no such file. PDFium gives a group the
+`ViewState` of its `Usage` when the configuration has no `AS` array.
+It does not use the policy of a membership dictionary with one group.
+It hides the content of an expression that it cannot read. It paints
+an annotation whose optional content is off. `rgb` has two hexadecimal digits for the red, the
 green and the blue of each pixel, row after row. The test and this
 script make the same objects from a case.
 """
@@ -716,10 +724,63 @@ T3_CASES = [
 ]
 
 
+# Two groups of optional content after `count` other objects: the first
+# is off and the second is on. `LAYERS` has the keys of the catalog, and
+# `NAMED` has the resources that name the groups `Off` and `On`.
+def layers(count):
+    return '/OCProperties << /OCGs [%d 0 R %d 0 R] /D << /OFF [%d 0 R] >> >>' % (5 + count, 6 + count, 5 + count)
+
+
+def named(count):
+    return '/Properties << /Off %d 0 R /On %d 0 R >>' % (5 + count, 6 + count)
+
+
+GROUPS = ['<< /Type /OCG /Name (off) >>', '<< /Type /OCG /Name (on) >>']
+GRAY_PAGE = '0.9 g 0 0 32 32 re f '
+SQUARES = ['2 2 12 12 re f', '18 2 12 12 re f', '2 18 12 12 re f', '18 18 12 12 re f']
+MEMBERS = ['<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOn >>', '<< /Type /OCMD /OCGs [5 0 R 6 0 R] >>',
+           '<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AllOff >>', '<< /Type /OCMD /OCGs [5 0 R 6 0 R] /P /AnyOff >>']
+EXPRESSIONS = ['<< /Type /OCMD /VE [/Not 5 0 R] >>', '<< /Type /OCMD /VE [/And 6 0 R [/Not 6 0 R]] >>',
+               '<< /Type /OCMD /OCGs 5 0 R /VE [/Or 5 0 R 6 0 R] >>', '<< /Type /OCMD /VE [/And 6 0 R 5 0 R] >>']
+FOUR = ' '.join('/OC /M%d BDC %s EMC' % (k, square) for k, square in enumerate(SQUARES))
+FOUR_NAMES = '/Properties << /M0 7 0 R /M1 8 0 R /M2 9 0 R /M3 10 0 R >>'
+LAYER_CASES = [
+    ('optional content', BOX, named(0),
+     GRAY_PAGE + '/OC /Off BDC 1 0 0 rg 2 2 12 12 re f EMC /OC /On BDC 0 0 1 rg 18 2 12 12 re f EMC '
+     '0 0.5 0 rg 2 18 12 12 re f /OC /None BDC 18 18 12 12 re f EMC', GROUPS, 3, layers(0)),
+    ('the state after optional content', BOX, named(0),
+     GRAY_PAGE + '/OC /Off BDC 0 0 1 rg 4 w 1 0 0 1 4 4 cm 0 0 20 20 re W n /Span BMC 0 0 32 32 re f EMC '
+     '2 2 m 30 30 l S EMC 0 0 16 30 re f 1 0 0 RG 0 10 m 30 10 l S', GROUPS, 5, layers(0)),
+    ('optional content in optional content', BOX, named(0),
+     GRAY_PAGE + '0 0 1 rg /OC /On BDC 2 2 12 12 re f /OC /Off BDC 18 2 12 12 re f /OC /On BDC 2 18 12 12 re f '
+     'EMC 4 20 8 8 re f EMC 18 18 12 12 re f EMC', GROUPS, 3, layers(0)),
+    ('membership dictionaries with a policy', BOX, FOUR_NAMES, GRAY_PAGE + '0 0 1 rg ' + FOUR, GROUPS + MEMBERS, 3,
+     layers(0)),
+    ('membership dictionaries with an expression', BOX, FOUR_NAMES, GRAY_PAGE + '0 0 1 rg ' + FOUR,
+     GROUPS + EXPRESSIONS, 3, layers(0)),
+    ('objects with optional content', BOX, '/XObject << /F0 7 0 R /F1 8 0 R /I0 9 0 R /I1 10 0 R >>',
+     GRAY_PAGE + 'q 1 0 0 1 2 2 cm /F0 Do Q q 1 0 0 1 18 2 cm /F1 Do Q q 12 0 0 12 2 18 cm /I0 Do Q '
+     'q 12 0 0 12 18 18 cm /I1 Do Q',
+     GROUPS + [form('/BBox [0 0 12 12] /OC 5 0 R', '1 0 0 rg 0 0 12 12 re f'),
+               form('/BBox [0 0 12 12] /OC 6 0 R', '0 0 1 rg 0 0 12 12 re f')]
+     + ['<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 '
+        '/OC %d 0 R /Length 1 >>\nstream\n@\nendstream' % group for group in (5, 6)], 3, layers(0)),
+]
+# The text of these cases is at four times its size.
+LAYER_TEXT_CASES = [
+    ('text in optional content', BOX, F1 + ' ' + named(len(WIN)),
+     'BT /F1 10 Tf 2 20 Td (A) Tj /OC /Off BDC (B) Tj 0 -12 Td 0 0.6 0 rg EMC (C) Tj /OC /On BDC (A) Tj EMC ET',
+     WIN + GROUPS, 13, layers(len(WIN))),
+    ('text with a clip mode in optional content', BOX, F1 + ' ' + named(len(WIN)),
+     'BT /F1 28 Tf 7 Tr 2 4 Td /OC /Off BDC (A) Tj EMC ET 0 0 1 rg 0 0 32 14 re f', WIN + GROUPS, 13,
+     layers(len(WIN))),
+]
+
+
 def objects(case):
     """The objects of the file of a case, from object 1."""
-    _, page, resources, content, extra, _ = case
-    return ['<< /Type /Catalog /Pages 2 0 R >>',
+    _, page, resources, content, extra, _ = case[:6]
+    return ['<< /Type /Catalog /Pages 2 0 R %s>>' % ''.join(key + ' ' for key in case[6:]),
             '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
             '<< /Type /Page /Parent 2 0 R %s /Contents 4 0 R /Resources << %s >> >>' % (page, resources),
             '<< /Length %d >>\nstream\n%s\nendstream' % (len(content), content)] + extra
@@ -767,7 +828,7 @@ def fine_of(case):
     case."""
     if case in SHADE_CASES + FINE_TILE_CASES:
         return SHADE_FINE
-    if case in TEXT_CASES + T3_CASES:
+    if case in TEXT_CASES + T3_CASES + LAYER_TEXT_CASES:
         return FINE
     return CFF_FINE if case in CFF_CASES + T1_CASES else 1
 
@@ -781,19 +842,20 @@ def main():
     lines = ['// Generated by scripts/gen-pdf-render-vectors.py -- do not edit by hand.',
              '// Pages of PDF files and the colours of their pixels. The script tells',
              '// the form of a case.', '',
-             'pub struct Case { name: string, page: string, resources: string, content: string, extra: string[], '
-             'slack: i32, width: i32, height: i32, rgb: string }', '',
+             'pub struct Case { name: string, catalog: string, page: string, resources: string, content: string, '
+             'extra: string[], slack: i32, width: i32, height: i32, rgb: string }', '',
              'pub function cases(): Case[] {', '  return [']
     with tempfile.TemporaryDirectory() as tmp:
-        for case in CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES:
+        for case in (CASES + SHADE_CASES + TILE_CASES + FINE_TILE_CASES + TEXT_CASES + CFF_CASES + T1_CASES + T3_CASES
+                     + LAYER_CASES + LAYER_TEXT_CASES):
             path = os.path.join(tmp, 'page.pdf')
             with open(path, 'wb') as out:
                 out.write(document(case))
             width, height, rgb = picture(path, fine_of(case))
-            name, page, resources, content, extra, slack = case
-            lines.append('    Case { name: %s, page: %s, resources: %s, content: %s, extra: [%s], slack: %d, width: %d, '
-                         'height: %d, rgb: %s },'
-                         % (quoted(name), quoted(page), quoted(resources), quoted(content),
+            name, page, resources, content, extra, slack = case[:6]
+            lines.append('    Case { name: %s, catalog: %s, page: %s, resources: %s, content: %s, extra: [%s], '
+                         'slack: %d, width: %d, height: %d, rgb: %s },'
+                         % (quoted(name), quoted(''.join(case[6:])), quoted(page), quoted(resources), quoted(content),
                             ', '.join(quoted(body) for body in extra), slack, width, height, quoted(rgb)))
     lines += ['  ];', '}', '',
               '// The objects of a composite font with 80 glyphs after the glyph 0. The',

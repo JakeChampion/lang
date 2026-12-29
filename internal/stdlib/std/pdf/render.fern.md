@@ -52,6 +52,9 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The module paints the normal appearance of each annotation of the page, after the content, in the order of the `Annots` array. The appearance gets the place and the size of the rectangle of the annotation. It starts with the graphics state of the start of a page.
 - An annotation with the flag `Hidden` or `NoView` does not paint, and a `Popup` does not paint. An annotation with no appearance stream does not paint: the module makes no appearance from the other keys of an annotation. The flags `NoZoom` and `NoRotate` have no effect.
 - The read of the annotations uses the cost that `std/pdf/read` gives for it. Each appearance uses 1024, and the budget of a form.
+- Content in a marked-content sequence with the tag `OC` paints only when its optional content shows. The `Properties` resources of the content name its group or its membership dictionary. An image, a form and an annotation with an `OC` key paint in the same condition. `Document.layers` and `Document.shows` of `std/pdf/read` tell the state: that of the start of the document, for a page on a screen.
+- Content that does not show changes the graphics state and the text state. Its clip applies to the content after it, and its text moves the text after it. Its text also goes into the clip in a text render mode that clips.
+- A sequence ends at its `EMC`, or at the end of its content stream. The read of a group or of a membership dictionary uses the cost that `std/pdf/read` gives for it.
 - The module paints the text of a font with a `FontFile2` stream, a `FontFile3` stream or a `FontFile` stream. The first stream is a font program with TrueType outlines. The second stream is a CFF font program, or a font with tables and CFF outlines. The third stream is a Type 1 font program, which `std/type1` reads. It also paints the text of a Type 3 font. The hints of a font program have no effect.
 - A simple font with no font program that the module reads has the glyphs of a substitute font. The module uses the substitute font with the family of the font. Of those, it uses one that is bold as the font is, and then one that is italic as the font is. With no substitute font of that family, a substitute font of a different family shows the text. `std/pdf/font` tells the family of a font, and whether it is bold or italic.
 - A code of such a font has the glyph of the character that the encoding of the font gives to it. A code with no character there has the glyph of its text, when that text is one character. A character that the substitute font does not have paints nothing.
@@ -1571,7 +1574,10 @@ A *run* is the state of the module while it paints one page. `paint` gives the p
 // The parts of the resources that the content names. `base` is the
 // matrix at the start of the content, which takes the space of a pattern
 // to pixels. `kept` has the shadings that the content named, and `tiles`
-// has the pictures of the patterns of tiles that it named.
+// has the pictures of the patterns of tiles that it named. `marks` is
+// the count of the marked-content sequences that are open. `hidden` is
+// that count at the start of the sequence that hides the content, or 0
+// for content that shows.
 struct Scope {
   resources: pdf.Object,
   objects: pdf.Object,
@@ -1583,6 +1589,9 @@ struct Scope {
   base: vector.Matrix,
   kept: Kept[],
   tiles: Laid[],
+  properties: pdf.Object,
+  marks: i32,
+  hidden: i32,
 }
 
 // The scope of the resources `resources` for content that starts with the
@@ -1594,8 +1603,23 @@ function scope_of(d: read.Document, resources: pdf.Object, base: vector.Matrix):
   let (fonts, fourth) = d.get_with_cost(resources, "Font");
   let (patterns, fifth) = d.get_with_cost(resources, "Pattern");
   let (shadings, sixth) = d.get_with_cost(resources, "Shading");
-  let scope = Scope { resources: resources, objects: objects, spaces: spaces, states: states, fonts: fonts, patterns: patterns, shadings: shadings, base: base, kept: [], tiles: [] };
-  return (scope, first + second + third + fourth + fifth + sixth);
+  let (properties, seventh) = d.get_with_cost(resources, "Properties");
+  let scope = Scope {
+    resources: resources,
+    objects: objects,
+    spaces: spaces,
+    states: states,
+    fonts: fonts,
+    patterns: patterns,
+    shadings: shadings,
+    base: base,
+    kept: [],
+    tiles: [],
+    properties: properties,
+    marks: 0,
+    hidden: 0,
+  };
+  return (scope, first + second + third + fourth + fifth + sixth + seventh);
 }
 
 // The state of the module while it paints the content of one page.
@@ -1621,6 +1645,8 @@ struct Run {
   // points are pixels.
   letters: vector.Path,
   known: Fonts,
+  // The state of the optional content of the document.
+  layers: read.Layers,
 }
 
 // The part of the budget that the mask `m` uses: 1 for each 16 pixels of
@@ -1651,16 +1677,16 @@ const AROUND: i64 = 16i64;
 
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
-  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known });
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
+  return (trace, Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: no_trace(), scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers });
 }
 
 // `r` with the colour `c` over the pixels of the mask `m`.
 function (own r: Run) paint(m: vector.Mask, c: Color, alpha: i32): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let cost = cost_of(m);
   let next = painted(out, w, m, g.clip, c, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers };
 }
 
 // `r` after a fill of `path` with the rule `rule`.
@@ -1985,18 +2011,18 @@ function (own r: Run) inked(path: vector.Path, mode: i32): Run {
 // that has no pixel and no mask in that strike. Also the index of the
 // strike in the fonts of `r`. `k` and `fresh` are as in `lent_strike`.
 function (own r: Run) lent(k: i32, fresh: Strike): (u8[], Strike, Run, i32) {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let (strike, rest, at) = lent_strike(known, k, fresh);
-  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest }, at);
+  return (out, strike, Run { out: [], w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers }, at);
 }
 
 // `r` with the pixels `out`, and with the strike `s` at the index `k` of
 // its strikes.
 function (own r: Run) with_stamps(own out: u8[], s: Strike, k: i32): Run {
-  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out: _, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let Fonts { numbers, faces, strikes, turn, substitutes } = known;
   let rest = Fonts { numbers: numbers, faces: faces, strikes: strikes.with(k, s), turn: turn, substitutes: substitutes };
-  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest };
+  return Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: rest, layers: layers };
 }
 
 // How `r` paints text of the font `c` in the text state `t`. The module
@@ -2963,9 +2989,9 @@ function (own r: Run) imaged(own s: Samples): Run {
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
   let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
   let cost = cost_of(m) * PICTURE;
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers };
 }
 
 // `r` after a paint of the inline image of the operation `op`.
@@ -3454,9 +3480,9 @@ function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   if (cost > r.budget) {
     return Run { ...r, budget: r.budget - cost };
   }
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let next = shaded_in_box(out, w, m, g.clip, s, alpha);
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers };
 }
 
 // The index in `kept` of the shading that the content named `name`, or
@@ -3859,11 +3885,11 @@ function (own r: Run) laid(d: read.Document, c: Cell, name: string): (Run, Laid[
   if (data.codec != "") {
     return (spent, []);
   }
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = spent;
-  let inside = Run { out: white(lay.width, lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known };
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = spent;
+  let inside = Run { out: white(lay.width, lay.height), w: lay.width, h: lay.height, g: g, saved: [], depth: 0, floor: 0, trace: no_trace(), scope: inner, forms: forms.append(c.number), budget: budget, text: text, line: line, letters: vector.path(), known: known, layers: layers };
   let (pixels, left, fonts) = tile_pixels(d, c, lay, data.bytes, inside);
   let tile = Tile { pixels: pixels, width: lay.width, height: lay.height, back: lay.back, onto: lay.onto, smooth: lay.smooth, stencil: !c.colours, ink: black() };
-  let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts };
+  let after = Run { out: out, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: left, text: text, line: line, letters: letters, known: fonts, layers: layers };
   return (after, [Laid { name: name, tile: tile, base: base, page: lay.page }]);
 }
 
@@ -4279,10 +4305,10 @@ function tile_costs(t: Tile, upright: boolean): i64 {
 function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
   let upright = t.back.b == 0.0 && t.back.c == 0.0 || t.back.a == 0.0 && t.back.d == 0.0;
   let cost = cost_of(m) * tile_costs(t, upright);
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
   let next = if (!upright) { tiled_turned(out, k, t) } else { if (t.smooth) { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
-  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
+  return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known, layers: layers };
 }
 
 // `r` after a paint of the pattern `p` over the mask `m` with the alpha
@@ -4775,8 +4801,12 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
     return Run { ...r, budget: r.budget - read.entry_count(r.scope.objects) };
   };
   let (dict, cost) = d.object_with_cost(number);
-  let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost };
+  let (seen, more) = d.shows_with_cost(r.layers, read.get(dict, "OC"), 0i64);
+  let spent = Run { ...r, budget: r.budget - PAINT - read.entry_count(r.scope.objects) - cost - more };
   let subtype = read.name_of(read.get(dict, "Subtype"));
+  if (!seen) {
+    return spent;
+  }
   if (subtype == "Image") {
     return spent.with_image(d, number, dict);
   }
@@ -4793,9 +4823,9 @@ function (own r: Run) painted_object(d: read.Document, name: string): Run {
 
 // `r` with its graphics state saved.
 function (own r: Run) kept(): Run {
-  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
+  let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known, layers } = r;
   let more = if (depth < saved.len()) { saved.with(depth, g) } else { saved.append(g) };
-  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known };
+  return Run { out: out, w: w, h: h, g: g, saved: more, depth: depth + 1, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget, text: text, line: line, letters: letters, known: known, layers: layers };
 }
 
 // `r` after an operator of the pen.
@@ -4908,13 +4938,75 @@ function trimmed(op: read.Operation): read.Operation {
   return read.Operation { operator: op.operator, operands: kept.concat(op.operands[extra:op.operands.len()]), next: op.next };
 }
 
-// `r` after the operation `before`.
-function (own r: Run) done(d: read.Document, before: read.Operation): Run {
-  let op = trimmed(before);
+// Whether `op` starts optional content, in the scope `scope`: a
+// sequence with the tag `OC` in content that shows.
+function starts_optional(scope: Scope, op: read.Operation): boolean {
+  let n = op.operands.len();
+  return scope.hidden == 0 && op.operator == "BDC" && n >= 2 && read.name_of(op.operands[n - 2]) == "OC";
+}
+
+// `r` after the operator `op` of marked content: `BMC`, `BDC` or `EMC`.
+// A sequence of optional content hides its content when its group or its
+// membership dictionary does not show.
+function (own r: Run) marked(d: read.Document, op: read.Operation): Run {
+  let scope = r.scope;
+  if (op.operator == "EMC") {
+    let marks = (scope.marks - 1).max(0);
+    return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: if (scope.hidden > marks) { 0 } else { scope.hidden } } };
+  }
+  let marks = scope.marks + 1;
+  if (!starts_optional(scope, op)) {
+    return Run { ...r, scope: Scope { ...scope, marks: marks } };
+  }
+  let name = read.name_of(op.operands[op.operands.len() - 1]);
+  let (seen, cost) = d.shows_with_cost(r.layers, read.get(scope.properties, name), 0i64);
+  let hidden = if (seen) { 0 } else { marks };
+  return Run { ...r, scope: Scope { ...scope, marks: marks, hidden: hidden }, budget: r.budget - cost - read.entry_count(scope.properties) };
+}
+
+// `r` after the operation `op` in content that does not show. The
+// operation changes the graphics state and the text state, and it
+// paints nothing. A string moves the text, and it adds its glyphs to
+// the clip in a text render mode that does so.
+function (own r: Run) passed(d: read.Document, op: read.Operation): Run {
   let name = op.operator;
-  if (op.operands.len() < needs(name)) {
+  if (ends_path(name)) {
+    return r.shown("n");
+  }
+  if (name == "Do" || name == "sh" || name == "BI") {
     return r;
   }
+  if (!SHOWS.contains(name)) {
+    return r.acted(d, op);
+  }
+  let mode = r.g.style.mode;
+  let clips = mode >= 4;
+  if let Drawn(_) = r.known.faces[r.g.style.face].program {
+    clips = false;
+  }
+  let unseen = Style { ...r.g.style, mode: if (clips) { 7 } else { 3 } };
+  let after = r.with_style(unseen).acted(d, op);
+  let style = Style { ...after.g.style, mode: mode };
+  return after.with_style(style);
+}
+
+// `r` after the operation `before`.
+function (own r: Run) done(d: read.Document, before: read.Operation): Run {
+  let mark = before.operator;
+  if (mark == "BMC" || mark == "BDC" || mark == "EMC") {
+    return r.marked(d, before);
+  }
+  let op = trimmed(before);
+  if (op.operands.len() < needs(op.operator)) {
+    return r;
+  }
+  return if (r.scope.hidden > 0) { r.passed(d, op) } else { r.acted(d, op) };
+}
+
+// `r` after the operation `op`, which has the operands that its operator
+// needs.
+function (own r: Run) acted(d: read.Document, op: read.Operation): Run {
+  let name = op.operator;
   if (makes_path(name)) {
     let (trace, rest) = r.taken();
     return Run { ...rest, trace: trace.traced(op) };
@@ -5070,12 +5162,16 @@ function (own r: Run) noted(d: read.Document, a: read.Annotation, view: vector.M
   if (!shows(a)) {
     return r;
   }
+  let (seen, first) = d.shows_with_cost(r.layers, a.layer, 0i64);
   let (dict, cost) = d.object_with_cost(a.appearance);
   let (place, more) = fitted(d, dict, a.box);
-  let spent = Run { ...r, budget: r.budget - PAINT - cost - more };
+  let spent = Run { ...r, budget: r.budget - PAINT - first - cost - more };
   let Some(m) = place else {
     return spent;
   };
+  if (!seen) {
+    return spent;
+  }
   let start = Run { ...spent, g: first_state(m.then(view)), saved: [], depth: 0, floor: 0, trace: no_trace(), forms: [] };
   return start.formed(d, a.appearance, dict);
 }
@@ -5128,6 +5224,7 @@ pub function page_with(d: read.Document, p: read.Page, scale: f64, own known: Fo
     line: vector.identity(),
     letters: vector.path(),
     known: known,
+    layers: d.layers(),
   };
   let done = interpreted(d, start, content).annotated(d, p, view.matrix);
   return Ok((Picture { width: view.width, height: view.height, rgba: done.out }, done.known));
