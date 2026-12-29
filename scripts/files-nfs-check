@@ -17,7 +17,13 @@ work=$(mktemp -d)
 bind=""
 packaged=""
 stop() {
-  [ -f "$work/ganesha.pid" ] && kill "$(cat "$work/ganesha.pid")" 2>/dev/null || true
+  # The server is a daemon that writes to its log until it ends.
+  if [ -f "$work/ganesha.pid" ]; then
+    server=$(cat "$work/ganesha.pid")
+    kill "$server" 2>/dev/null || true
+    for _ in $(seq 200); do kill -0 "$server" 2>/dev/null || break; sleep 0.1; done
+    kill -9 "$server" 2>/dev/null || true
+  fi
   # A port that stays in rpcbind makes the next run see a server too soon.
   rpcinfo -d 100005 3 2>/dev/null || true
   rpcinfo -d 100003 3 2>/dev/null || true
