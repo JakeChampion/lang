@@ -3,6 +3,7 @@ import "std/array";
 import "std/io_buffered";
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "core/cmp";
 import "./gnu";
 import "./canon";
@@ -985,7 +986,7 @@ function copy_special(cfg: Cfg, s: State, dest: string, src: Info, existed: bool
   }
   let major = listing.dev_major(src.rdev as u64) as i32;
   let minor = listing.dev_minor(src.rdev as u64) as i32;
-  match (mknod(dest, src.mode as i32, major, minor)) {
+  match (filesystem.make_node(dest, src.mode as i32, major, minor)) {
     Ok(_) => {},
     Err(e) => {
       return fail(st, "cannot create special file " + gnu.quotea(dest) + ": " + gnu.io_error_text(e));

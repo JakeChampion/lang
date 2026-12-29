@@ -83,15 +83,17 @@ This module paints paths, text, images, shadings and patterns. It paints the tex
 - The module does not read the `Interpolate` entry: an image with fewer samples than pixels has the nearest sample.
 - An image paints nothing when the module does not read it. That is an image with a different count of bits, with no size, or with more than 67108864 samples. It is also an image with more than `read.LIMIT` bytes of samples. It is also an image with a colour space that the module does not read, or with one of the filters `JBIG2Decode` and `JPXDecode`. A JPEG file with damage or with four components also paints nothing.
 - Data that stops before the end of an image has samples of 0 after its end.
-- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 1 for each 16 pixels of its mask, or 4 when a pixel has the mean of four places.
-- The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading uses 1 for each 16 pixels of its mask, or 4 with a `BBox`. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
+- An image uses 1 of the budget for each sample, and the cost that `std/pdf/read` gives for its stream. An image in a space with two or more inks also uses the steps of the tint function for each sample. The module does not read the stream of an image that needs more than the remaining budget. A mask uses the budget the same way. The paint of an image uses 8 times the cost of its mask.
+- The read of a shading uses the cost of its objects, and the cost that `std/pdf/func` gives for its functions. A ramp uses the steps of the functions for each of its colours. The paint of a shading along an axis uses 8 times the cost of its mask, and each other shading uses 16 times that cost. A shading with a `BBox` uses 2 times its count. A shading of type 1 also uses the steps of its functions for each pixel of the rectangle of the mask. The page stops at a shading that needs more than the remaining budget, and that shading paints nothing.
 - A *scope* is the content of a page or of a form. A scope keeps the last 16 shadings that its content named, each with its ramp. A shading that the scope keeps uses 1 of the budget for its read. It has a new ramp only for a different count of colours.
 - An operator with fewer operands than it needs does nothing. An operator with more operands than it needs uses the last of them.
 - `q` saves 256 graphics states at most. A form does not take off a state that the content before it saved.
 - The module stops at the end of a budget of work for each page. The budget is the limit of the document, which is `read.LIMIT` unless the options of `read.open_with` gave a different limit. The picture then has the paints before that point.
-- The bytes of the content and of each form use the budget. Each paint and each clip uses 1 for each 16 pixels of the rectangle of its mask. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
+- The bytes of the content and of each form use the budget, and each operator uses 16. Each `Do` uses 1024. Each read of an indirect object uses the cost that `std/pdf/read` gives for it, which is the count of its bytes. A read of a named resource also uses the count of the entries of its dictionary.
+- The *cost* of a mask is 1 for each 16 pixels of its rectangle, and 1 more. A fill uses the cost of its mask, and a clip uses 2 times that cost. A paint with a pattern of tiles uses the cost of its mask. It uses 2 times that cost when a pixel of a tile has the mean of four places. A tile with a turn uses 4 times the cost.
+- Each fill, each stroke and each clip also uses the work that `std/vector` gives for its mask: 2 for each line, 1 for each row of pixels that an edge crosses, and 1 for each 8 columns. The page stops at a path that needs more work than the remaining budget, and that path paints nothing.
 - The read of a glyph procedure uses the cost of its stream and the bytes of its content. It also uses 16 for each operator of a path, and the cost of an inline image with 1 more for each sample. A glyph that the module paints from its content uses that cost each time, with the cost of its paints.
-- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. A glyph that the module stamps uses 1, and 1 more for each 16 pixels of its mask. It uses 16 for each verb of its outline only when the module makes its mask. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
+- Each glyph of a string uses 1 of the budget, and 16 more for each verb of its outline. A glyph that the module stamps uses 1, and 1 more for each 16 pixels of its mask. It uses 16 for each verb of its outline, and the work of its mask, only when the module makes its mask. A glyph whose mask needs more than the remaining budget has no mask, and the page stops there. The read of a font uses the cost that `std/pdf/font` gives for it, and the cost of the read of its font program. A simple font with a program also uses 4096.
 - Each edge of the pieces of a stroke uses 16 of the budget, and a stroke makes only the edges that the budget has. Thus a stroke can lose its dashes, or all its pixels, near the end of the budget. A stroke also uses 1 for each length of its pattern of dashes.
 
 ## Executable example
@@ -1511,8 +1513,10 @@ function lent_strike(own known: Fonts, k: i32, fresh: Strike): (Strike, Fonts, i
 // The mask of the glyph `g` of `p` in a strike with the scales `a` and
 // `d`. The origin of the glyph is at the place (px, py) of a pixel. A
 // glyph that is more than `REACH` pixels from its origin gives `None`.
-// Also the part of the budget that the outline uses.
-function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32): (Option[vector.Mask], i64) {
+// Also the part of the budget that the outline and the mask use. A mask
+// that needs more than `most` has no pixel, and the cost is then more
+// than `most`.
+function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32, most: i64): (Option[vector.Mask], i64) {
   let outline = p.path(g);
   let cost = outline.verbs.len() as i64 * EDGE;
   let placed = outline.transformed(vector.Matrix { a: a, b: 0.0, c: 0.0, d: d, e: px as f64 / (ACROSS as f64), f: py as f64 / (DOWN as f64) });
@@ -1521,8 +1525,8 @@ function glyph_mask(p: Program, g: i32, a: f64, d: f64, px: i32, py: i32): (Opti
   };
   let reach = REACH as f64;
   if (b.left >= -reach && b.top >= -reach && b.right <= reach && b.bottom <= reach) {
-    let m = vector.fill(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH });
-    return (Some(m), cost);
+    let (m, work) = vector.fill_with(placed, vector.NonZero, vector.Region { left: -REACH, top: -REACH, width: 2 * REACH, height: 2 * REACH }, most - cost);
+    return (Some(m), cost + work);
   }
   return (None, cost);
 }
@@ -1555,7 +1559,7 @@ function split(q: i32, parts: i32): (i32, i32) {
 
 ### Paints
 
-A *run* is the state of the module while it paints one page. `paint` gives the pixels of a mask their colour, and it takes the cost of the mask from the budget. The cost is in proportion to the rectangle of the mask, because `painted` looks at each pixel of that rectangle.
+A *run* is the state of the module while it paints one page. `paint` gives the pixels of a mask their colour, and it takes the cost of the mask from the budget. The cost is in proportion to the rectangle of the mask, because `painted` looks at each pixel of that rectangle. A kind of paint that does more work for each pixel uses a count of that cost. The counts keep the time of one unit of the budget near that of a fill. Thus the budget of a page is also a limit on its time.
 
 ```fern
 <<paints>>=
@@ -1624,6 +1628,22 @@ function cost_of(m: vector.Mask): i64 {
 // The part of the budget that each edge of a stroke uses.
 const EDGE: i64 = 16i64;
 
+// The part of the budget that each operator of the content uses.
+const OPERATOR: i64 = 16i64;
+
+// The count of the costs of a mask that a clip uses.
+const CLIP: i64 = 2i64;
+
+// The count of the costs of its mask that the paint of an image uses.
+const PICTURE: i64 = 8i64;
+
+// The count of the costs of its mask that a shading along an axis uses,
+// and the count for each other kind of shading. A shading with a `BBox`
+// uses 2 times the count.
+const ALONG: i64 = 8i64;
+
+const AROUND: i64 = 16i64;
+
 // The trace of `r`, and `r` with no path.
 function (own r: Run) taken(): (Trace, Run) {
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
@@ -1643,13 +1663,17 @@ function (own r: Run) filled(path: vector.Path, rule: vector.Rule): Run {
   if (r.g.fill_alpha == 0 || r.g.fill.none && r.g.fill_pattern.len() == 0) {
     return r;
   }
-  let m = vector.fill(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h));
-  let (c, alpha) = (r.g.fill, r.g.fill_alpha);
-  if (r.g.fill_pattern.len() > 0) {
-    let p = r.g.fill_pattern[0];
-    return r.with_pattern(m, p, alpha);
+  let (m, work) = vector.fill_with(path.transformed(r.g.matrix), rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  let spent = Run { ...r, budget: r.budget - work };
+  if (spent.budget < 0i64) {
+    return spent;
   }
-  return r.paint(m, c, alpha);
+  let (c, alpha) = (spent.g.fill, spent.g.fill_alpha);
+  if (spent.g.fill_pattern.len() > 0) {
+    let p = spent.g.fill_pattern[0];
+    return spent.with_pattern(m, p, alpha);
+  }
+  return spent.paint(m, c, alpha);
 }
 
 // `r` after a stroke of `path`.
@@ -1658,9 +1682,12 @@ function (own r: Run) stroked(path: vector.Path): Run {
     return r;
   }
   let most = if (r.budget / EDGE < vector.MAX_EDGES as i64) { (r.budget / EDGE) as i32 } else { vector.MAX_EDGES };
-  let (m, made) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most);
+  let (m, made, work) = vector.stroke_with(path, r.g.nib(), r.g.matrix, region_of(r.g.clip, r.w, r.h), most, r.budget);
   let (c, alpha) = (r.g.stroke, r.g.stroke_alpha);
-  let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 };
+  let spent = Run { ...r, budget: r.budget - made as i64 * EDGE - r.g.pen.dashes.len() as i64 - work };
+  if (spent.budget < 0i64) {
+    return spent;
+  }
   if (spent.g.stroke_pattern.len() > 0) {
     let p = spent.g.stroke_pattern[0];
     return spent.with_pattern(m, p, alpha);
@@ -1671,8 +1698,8 @@ function (own r: Run) stroked(path: vector.Path): Run {
 // `r` with a clip that has only the pixels in `path`, whose points are
 // pixels.
 function (own r: Run) clipped(path: vector.Path, rule: vector.Rule): Run {
-  let m = vector.fill(path, rule, region_of(r.g.clip, r.w, r.h));
-  let cost = cost_of(m);
+  let (m, work) = vector.fill_with(path, rule, region_of(r.g.clip, r.w, r.h), r.budget);
+  let cost = work + CLIP * cost_of(m);
   let g = Graphics { ...r.g, clip: narrowed(r.g.clip, m) };
   return Run { ...r, g: g, budget: r.budget - cost };
 }
@@ -1866,8 +1893,9 @@ const FAR: f64 = 1000000.0;
 
 // `s` after a stamp of the glyph `g` of `p`. `m` takes the units of the
 // program to pixels. A glyph with no mask in the strike gets one. A glyph
-// that is too large for a mask is a fill of its outline.
-function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: Ink): Shown {
+// that is too large for a mask is a fill of its outline. A glyph that
+// needs more than `most` gets no mask and no pixel.
+function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: Ink, most: i64): Shown {
   if (!(m.e.abs() < FAR && m.f.abs() < FAR)) {
     return s;
   }
@@ -1877,14 +1905,17 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
   let key = g * (ACROSS * DOWN) + py * ACROSS + px;
   let k = strike.find(key);
   if (k < 0) {
-    let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py);
+    let (made, more) = glyph_mask(p, g, strike.a, strike.d, px, py, most - cost);
     cost += more;
+    if (cost > most) {
+      return Shown { path: path, text: text, cost: cost, out: out, strike: strike };
+    }
     if let Some(mask) = made {
       strike = strike.with_mask(key, mask);
       k = strike.keys.len() - 1;
     } else {
-      let whole = vector.fill(p.path(g).transformed(m), vector.NonZero, ink.within);
-      cost += cost_of(whole);
+      let (whole, work) = vector.fill_with(p.path(g).transformed(m), vector.NonZero, ink.within, most - cost);
+      cost += work + cost_of(whole);
       out = painted(out, ink.w, whole, ink.clip, ink.color, 255);
     }
   }
@@ -1897,15 +1928,16 @@ function (own s: Shown) with_stamp(p: Program, g: i32, m: vector.Matrix, ink: In
 }
 
 // `s` after the code `code` of `n` bytes in the font `c`. Each glyph
-// uses 1 of the budget. A new outline uses 16 more for each of its verbs,
-// and a stamp uses 1 more for each 16 pixels of its mask.
-function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64): Shown {
+// uses 1 of the budget. A new outline uses 16 more for each of its verbs
+// and the work of its mask. A stamp uses 1 more for each 16 pixels of its
+// mask. `most` is the budget of the string.
+function (own s: Shown) with_code(c: Face, t: Style, ink: Ink, n: i32, code: i64, most: i64): Shown {
   let w = if (c.font.composite) { c.font.wide(code) } else { c.font.width(code as i32) };
   let g = c.glyph(code);
   let upem = c.program.units();
   if (upem > 0 && g > 0 && t.mode != 3) {
     let shape = shape_of(c, t, upem, w).then(s.text);
-    s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink) } else { s.with_outline(c.program, g, shape) };
+    s = if (ink.stamps) { s.with_stamp(c.program, g, shape.then(ink.matrix), ink, most) } else { s.with_outline(c.program, g, shape) };
   }
   let word = if (n == 1 && code == 32i64) { t.word } else { 0.0 };
   let Shown { path, text, cost, out, strike } = s;
@@ -1918,7 +1950,7 @@ function (own s: Shown) with_string(c: Face, t: Style, ink: Ink, b: [u8], most: 
   let at = 0;
   while (at < b.len() && s.cost <= most) {
     let n = if (c.font.composite) { c.font.length_at(b, at) } else { 1 };
-    s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]));
+    s = s.with_code(c, t, ink, n, font.code_of(b[at:at + n]), most);
     at += n;
   }
   return s;
@@ -2903,7 +2935,7 @@ function (own r: Run) imaged(own s: Samples): Run {
   let fine = across * sw > width as f64 || down * sh > height as f64;
   let m = vector.fill(vector.path().rect(0.0, 0.0, 1.0, 1.0).transformed(r.g.matrix), vector.NonZero, region_of(r.g.clip, r.w, r.h));
   let l = Lookup { s: small, to: to, flat: r.g.fill, taps: if (fine) { 2 } else { 1 } };
-  let cost = cost_of(m) * (if (fine) { 4i64 } else { 1i64 });
+  let cost = cost_of(m) * PICTURE;
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let next = if (to.b == 0.0 && to.c == 0.0) { pictured_upright(out, w, m, g.clip, l, g.fill_alpha) } else { pictured(out, w, m, g.clip, l, g.fill_alpha) };
   return Run { out: next, w: w, h: h, g: g, saved: saved, depth: depth, floor: floor, trace: trace, scope: scope, forms: forms, budget: budget - cost, text: text, line: line, letters: letters, known: known };
@@ -3390,7 +3422,8 @@ function shaded_in_box(own out: u8[], w: i32, m: vector.Mask, clip: Clip, s: Sha
 // `alpha`. A shading that needs more than the budget paints nothing.
 function (own r: Run) shaded(m: vector.Mask, s: Shade, alpha: i32): Run {
   let area = m.width as i64 * (m.height as i64);
-  let cost = cost_of(m) * (if (s.box.len() == 0) { 1i64 } else { 4i64 }) + s.work * area;
+  let each = if (s.kind == AXIAL) { ALONG } else { AROUND };
+  let cost = cost_of(m) * each * (if (s.box.len() == 0) { 1i64 } else { 2i64 }) + s.work * area;
   if (cost > r.budget) {
     return Run { ...r, budget: r.budget - cost };
   }
@@ -4205,11 +4238,20 @@ function tiled_turned(own out: u8[], k: Wash, t: Tile): u8[] {
   return out;
 }
 
+// The count of the costs of its mask that the paint of the tile `t`
+// uses.
+function tile_costs(t: Tile, upright: boolean): i64 {
+  if (!upright) {
+    return 4i64;
+  }
+  return if (t.smooth) { 2i64 } else { 1i64 };
+}
+
 // `r` after a paint of the tile `t` over the mask `m` with the alpha
 // `alpha`.
 function (own r: Run) tiled(m: vector.Mask, t: Tile, alpha: i32): Run {
-  let cost = cost_of(m);
   let upright = t.back.b == 0.0 && t.back.c == 0.0 || t.back.a == 0.0 && t.back.d == 0.0;
+  let cost = cost_of(m) * tile_costs(t, upright);
   let Run { out, w, h, g, saved, depth, floor, trace, scope, forms, budget, text, line, letters, known } = r;
   let k = Wash { w: w, m: m, clip: g.clip, alpha: alpha, stencil: t.stencil, ink: t.ink };
   let next = if (!upright) { tiled_turned(out, k, t) } else { if (t.smooth) { tiled_smooth(out, k, t) } else { tiled_crisp(out, k, t) } };
@@ -4874,7 +4916,7 @@ function interpreted(d: read.Document, own r: Run, content: [u8]): Run {
       break;
     };
     at = op.next;
-    r = r.done(d, op);
+    r = Run { ...r, budget: r.budget - OPERATOR }.done(d, op);
   }
   return r;
 }

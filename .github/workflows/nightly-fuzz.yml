@@ -735,6 +735,30 @@ jobs:
           retention-days: 90
           if-no-files-found: ignore
 
+  # The compiler built under -sanitize compiles itself with workers
+  # (docs/SANITIZER.md).
+  sanitized-compiler:
+    if: github.repository == 'JakeChampion/lang'
+    name: nightly-sanitized-compiler
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+      - uses: ./.github/actions/setup-fern
+      - uses: ./.github/actions/selfhost-driver-cache
+      - name: go test (the sanitized compiler compiles itself)
+        env:
+          FERN_SANITIZED_COMPILER: "1"
+        run: |
+          gotestsum --format standard-verbose -- -timeout=40m \
+            -run '^TestSelfHostSanitizedCompilerCompilesItself$' ./internal/testing/e2ecompiler/
+      - name: name the failed tests as annotations
+        if: failure()
+        run: scripts/ci-annotate-failures "$GOTESTSUM_JSONFILE"
+
   # The bounds guard sweep (docs/security/BOUNDS-AUDIT.md) with 400 new seeds
   # each night. Each pull request runs 32 fixed seeds of it.
   bounds-guard-sweep:
@@ -770,7 +794,7 @@ jobs:
   # land on one long-lived issue rather than a fresh one per night, so a
   # week of the same break is a thread and not eight duplicates.
   report:
-    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, bounds-guard-sweep]
+    needs: [window, differential, differential-selfhost, differential-selfhost-sanitize, differential-selfhost-arm64, differential-selfhost-wasm, differential-selfhost-sanitize-arm64, differential-selfhost-sanitize-wasm, fuzz, fuzz-selfhost-coverage, fernsmith-mutant, sanitized-compiler, bounds-guard-sweep]
     if: failure() && github.event_name == 'schedule'
     runs-on: ubuntu-24.04
     timeout-minutes: 15

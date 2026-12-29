@@ -1,3 +1,4 @@
+import "std/filesystem";
 import "std/i32";
 import "std/i64";
 import "std/io";
@@ -96,8 +97,8 @@ function main(): i32 {
   done("create_link", create_link(d + "/a.txt", d + "/hard"));
   show_stat("stat hard", stat(d + "/hard"));
   done("rename", rename(d + "/hard", d + "/hard2"));
-  done("rename_noreplace", rename_noreplace(d + "/hard2", d + "/a.txt"));
-  done("rename_exchange", rename_exchange(d + "/b.bin", d + "/hard2"));
+  done("rename_noreplace", filesystem.rename_new(d + "/hard2", d + "/a.txt"));
+  done("rename_exchange", filesystem.exchange(d + "/b.bin", d + "/hard2"));
   show_stat("stat exchanged", stat(d + "/b.bin"));
   done("clone_file", clone_file(d + "/a.txt", d + "/cloned"));
   done("write clone", write_file(d + "/clone", "hello world"));
