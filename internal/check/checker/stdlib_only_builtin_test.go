@@ -318,6 +318,8 @@ func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
 		{`set_process_group(0, 0)`, `process.set_group(0, 0)`},
 		{`priority()`, `process.niceness()`},
 		{`set_priority(5)`, `process.set_niceness(5)`},
+		{`rlimit_nofile()`, `process.max_open_files()`},
+		{`disable_core_dumps()`, `process.disable_dumps()`},
 	} {
 		builtin, _, _ := strings.Cut(tc.call, "(")
 		t.Run(builtin, func(t *testing.T) {

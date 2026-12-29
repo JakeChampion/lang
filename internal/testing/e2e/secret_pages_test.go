@@ -19,10 +19,11 @@ import (
 
 // The program prints the lock state of two pages, the VmLck line before their
 // last use and after their drop, the number of dontdump mappings they add, and
-// PR_GET_DUMPABLE after secret.disable_dumps.
+// PR_GET_DUMPABLE after process.disable_dumps.
 const secretPagesSrc = `import "std/system";
 import "core/cmp";
 import "std/crypto/secret";
+import "std/process";
 import "std/result";
 import "std/string";
 
@@ -65,7 +66,7 @@ function main(): i32 {
   let code = hold();
   if (code != 0) { return code; }
   print("after=" + vm_lck());
-  if (!secret.disable_dumps()) { return 7; }
+  if (!process.disable_dumps()) { return 7; }
   print(f"dumpable={system.process_control(3)}");
   return 0;
 }
@@ -184,6 +185,7 @@ func TestSecretPagesRefusedOffNativeHosts(t *testing.T) {
 func TestInterpSecretPages(t *testing.T) {
 	src := `import "core/cmp";
 import "std/crypto/secret";
+import "std/process";
 import "std/result";
 
 function main(): i32 {

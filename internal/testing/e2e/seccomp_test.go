@@ -351,13 +351,14 @@ func injectSyscall(nr int, args ...uint64) func(string) string {
 // and setsockopt through tcp_listen, ioctl through isatty, prctl through
 // disable_core_dumps, fcntl through a pipe's non-blocking flag, openat through
 // read_file, and clone through proc_fork.
-const sandboxArgProg = `import "std/terminal";
+const sandboxArgProg = `import "std/process";
+import "std/terminal";
 function main(): i32 {
     let fd: Socket = tcp_listen(0);
     if (fd.fd < 0) { return 1; }
     tcp_close(fd);
     if (terminal.is_terminal(0)) { return 2; }
-    if (!disable_core_dumps()) { return 3; }
+    if (!process.disable_dumps()) { return 3; }
     let Ok(q) = pipe() else { return 4; };
     let Ok(_) = q.w.set_nonblocking(true) else { return 5; };
     q.r.close();

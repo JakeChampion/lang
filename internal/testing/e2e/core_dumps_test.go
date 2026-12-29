@@ -10,12 +10,14 @@ import (
 	"testing"
 
 	"github.com/jakechampion/lang/internal/check/checker"
+	"github.com/jakechampion/lang/internal/oracle/treeshake"
+	"github.com/jakechampion/lang/internal/pkg/modload"
 	"github.com/jakechampion/lang/internal/pkg/platforms"
-	"github.com/jakechampion/lang/internal/syntax/parser"
 	"github.com/jakechampion/lang/internal/testing/e2eharness"
 )
 
-const coreDumpsSource = `import "std/signal";
+const coreDumpsSource = `import "std/process";
+import "std/signal";
 function main(): i32 {
     let a: i32 = proc_fork();
     if (a < 0) { return 2; }
@@ -28,7 +30,7 @@ function main(): i32 {
     }
     if (proc_waitpid_status(b) != 15) { return 4; }
     if (proc_waitpid_status(a) != 0 - 10) { return 5; }
-    if (!disable_core_dumps()) { return 6; }
+    if (!process.disable_dumps()) { return 6; }
     if (args().len() > 1) { return 0; }
     signal.raise(3);
     return 7;
@@ -88,9 +90,10 @@ func TestArm64DarwinCoreDumps(t *testing.T) {
 }
 
 func TestInterpCoreDumps(t *testing.T) {
-	src := `function main(): i32 {
+	src := `import "std/process";
+function main(): i32 {
     if (proc_waitpid_status(0 - 1) != 0 - 10) { return 2; }
-    if (!disable_core_dumps()) { return 3; }
+    if (!process.disable_dumps()) { return 3; }
     return 0;
 }
 `
@@ -103,16 +106,19 @@ func TestInterpCoreDumps(t *testing.T) {
 
 func TestWASMCoreDumpsRefused(t *testing.T) {
 	for _, tc := range []struct{ builtin, capability, src string }{
-		{"disable_core_dumps", "rlimit", `function main(): i32 { if (disable_core_dumps()) { return 0; } return 1; }`},
+		{"disable_core_dumps", "rlimit", `import "std/process";
+function main(): i32 { if (process.disable_dumps()) { return 0; } return 1; }`},
 		{"proc_waitpid_status", "proc", `function main(): i32 { return proc_waitpid_status(1); }`},
 	} {
-		prog, err := parser.Parse(tc.src)
+		prog, _, err := modload.LoadSource(tc.src)
 		if err != nil {
 			t.Fatalf("parse: %v", err)
 		}
-		if _, err := checker.Check(prog); err != nil {
+		info, err := checker.Check(prog)
+		if err != nil {
 			t.Fatalf("check: %v", err)
 		}
+		treeshake.Run(prog, info)
 		for _, target := range []string{"wasm32-wasi", "wasm32-wasi-http"} {
 			vs := platforms.Enforce(prog, target)
 			if len(vs) == 0 {

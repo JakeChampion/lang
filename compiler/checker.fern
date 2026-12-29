@@ -15176,6 +15176,12 @@ function stdlib_only_wrapper(name: string): string {
   if (name == "mknod") {
     return "filesystem.make_node from \"std/filesystem\"";
   }
+  if (name == "rlimit_nofile") {
+    return "process.max_open_files from \"std/process\"";
+  }
+  if (name == "disable_core_dumps") {
+    return "process.disable_dumps from \"std/process\"";
+  }
   return "";
 }
 

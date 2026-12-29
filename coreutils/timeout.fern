@@ -401,7 +401,7 @@ function finish(cfg: Cfg, w: Watch, status: i32): i32 {
   if ((status & 128) != 0) {
     gnu.error("the monitored command dumped core");
   }
-  if (!w.timed_out && disable_core_dumps()) {
+  if (!w.timed_out && process.disable_dumps()) {
     signals.die_of(sig);
   }
   if (w.timed_out && !cfg.preserve && sig != sig_kill()) {
