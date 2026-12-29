@@ -3142,10 +3142,7 @@ function edge(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan, idx:
   let step = at(p, idx, from, ssaunits.edge_point(), target);
   let dest = f.graph.blocks[dest_at];
   r = supplies(r, f, p, owed_on_entry(step, dest, links), false, [], [], token_slot(f));
-  let pi = 0;
-  while (dest.preds[pi] != from) {
-    pi += 1;
-  }
+  let pi = if (ssa.has_phi(dest)) { util.index_of_i32(dest.preds, from) } else { -1 };
   for ins in dest.insts {
     if (ins.kind_tag == ssa.PHI) {
       r = emit(r, ir.op_load_local(ins.args[pi]));
@@ -9628,13 +9625,19 @@ function block_body(own r: irtables.LowerState, f: ssasem.Func, p: ssaunits.Plan
   return r;
 }
 
-struct Emit { r: irtables.LowerState, labels: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: boolean, maps: boolean[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
+// `labels` has the rank of the block of each open label, or -1. `opened` has
+// the place in `labels` where the last label of each rank opened. The place is
+// out of date after that label closes.
+struct Emit { r: irtables.LowerState, labels: i32[], opened: i32[], depth: i32, why: string, steps: i32[][], links: i32[], no_reuse: boolean, maps: boolean[], carry: ssaunits.Carry, at: i32[], ranks: i32[], tokens: ssakeepregion.Bound, chains: Chains }
 
 function label_if(): i32 {
   return -1;
 }
 
 function push(own e: Emit, op: ir.Op, label: i32): Emit {
+  if (label >= 0) {
+    e = Emit { ...e, opened: e.opened.with(label, e.depth) };
+  }
   if (e.depth < e.labels.len()) {
     return Emit { ...e, r: emit(e.r, op), labels: e.labels.with(e.depth, label), depth: e.depth + 1 };
   }
@@ -9646,6 +9649,13 @@ function pop(own e: Emit): Emit {
 }
 
 function depth(e: Emit, target: i32): i32 {
+  if (target < 0) {
+    return -1;
+  }
+  let last = e.opened[target];
+  if (last >= 0 && last < e.depth && e.labels[last] == target) {
+    return e.depth - 1 - last;
+  }
   let i = e.depth - 1;
   while (i >= 0 && e.labels[i] != target) {
     i -= 1;
@@ -10051,7 +10061,7 @@ function build_lower(f: ssasem.Func, modes: passing.Mode[], p: ssaunits.Plan, st
   let framed = frame(f);
   framed = irtables.LowerState { ...framed, scratch_start: tokens.region.scratch_start + p.reuse.verdicts.count };
   let chains = chains_of(f, p, p.reuse.carry, at, layout.order, structs, susp.on && susp.rows.has(f.graph.name));
-  let e = region(Emit { r: framed, labels: [], depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
+  let e = region(Emit { r: framed, labels: [], opened: util.minus_ones(layout.order.len()), depth: 0, why: "", steps: steps, links: links, no_reuse: no_reuse, maps: maps, carry: p.reuse.carry, at: at, ranks: ranks, tokens: tokens, chains: chains }, f, p, layout, 0, layout.order.len() - 1, false, structs, grows);
   if (e.why != "") {
     return empty(e.why);
   }

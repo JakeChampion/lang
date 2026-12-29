@@ -1140,14 +1140,14 @@ function return_supplies(f: ssasem.Func, b: ssa.SBlock, lent: boolean): Supply[]
 
 function edge_supplies(f: ssasem.Func, b: ssa.SBlock, si: i32, owned: boolean[]): Supply[] {
   let succ = f.graph.blocks[si];
-  let pi = 0;
-  while (succ.preds[pi] != b.id) {
-    pi += 1;
-  }
+  let pi = -1;
   let out: Supply[] = [];
   let i = 0;
   for ins in succ.insts {
     if (ins.kind_tag == ssa.PHI && owned[ins.result]) {
+      if (pi < 0) {
+        pi = util.index_of_i32(succ.preds, b.id);
+      }
       out = out.append(Supply { value: ins.args[pi], slot: i, mode: Undecided });
     }
     i += 1;
@@ -4577,10 +4577,10 @@ function fresh_array(ins: ssa.SInst, consts: string[], fresh: FreshRows): boolea
 
 function entry_kept_of(f: ssasem.Func, a: ssasem.Analysis, b: ssa.SBlock, si: i32, own out: boolean[]): boolean[] {
   let succ = f.graph.blocks[si];
-  let pi = 0;
-  while (succ.preds[pi] != b.id) {
-    pi += 1;
+  if (!ssa.has_phi(succ)) {
+    return out;
   }
+  let pi = util.index_of_i32(succ.preds, b.id);
   for ins in succ.insts {
     if (ins.kind_tag != ssa.PHI) {
       continue;

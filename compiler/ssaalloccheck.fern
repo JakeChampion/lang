@@ -335,16 +335,18 @@ function unread_at_end(c: Ctx, st: i32[], bi: i32): i32 {
 // and that its home does not hold, or -1.
 function unread_on_edge(c: Ctx, st: i32[], bi: i32, next: ssa.SBlock): i32 {
   let from = c.f.blocks[bi];
-  for slot in 0..next.preds.len() {
-    if (next.preds[slot] != from.id) {
-      continue;
-    }
-    for ins in next.insts {
-      if (ins.kind_tag == ssa.PHI && slot < ins.args.len()) {
-        let bad = unread(c, st, [ins.args[slot]], bi, from.insts.len());
-        if (bad >= 0) {
-          return bad;
-        }
+  if (!ssa.has_phi(next)) {
+    return -1;
+  }
+  let slot = util.index_of_i32(next.preds, from.id);
+  if (slot < 0) {
+    return -1;
+  }
+  for ins in next.insts {
+    if (ins.kind_tag == ssa.PHI && slot < ins.args.len()) {
+      let bad = unread(c, st, [ins.args[slot]], bi, from.insts.len());
+      if (bad >= 0) {
+        return bad;
       }
     }
   }
