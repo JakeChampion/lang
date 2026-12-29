@@ -909,10 +909,10 @@ function is_length(g: Graph, v: i32): boolean {
 
 function is_length_of(g: Graph, v: i32, base: i32): boolean {
   let d = def_of(g, v);
-  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, d.args[0], base) || same(g, d.args[0], length_root(g, base, [], 24)))) {
+  if (d.kind_tag == ssasem.length() && d.args.len() == 1 && (same(g, d.args[0], base) || same(g, d.args[0], length_root(g, base)))) {
     return true;
   }
-  let n = built_len(g, base, [], 24);
+  let n = built_len(g, base);
   return n >= 0 && same(g, v, n);
 }
 
@@ -930,79 +930,135 @@ function before_writes(g: Graph, v: i32): i32 {
   return v;
 }
 
-// The array whose length `base` has: the array before a chain of `with`
-// writes, through a loop phi whose other inputs come back to it. A phi of
-// arrays from different roots is its own root, and -2 is the phi that the
-// search is in.
-function length_root(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
-  base = before_writes(g, base);
-  if (steps <= 0 || base < 0 || base >= g.defs.len()) {
-    return base;
+// The arrays that a phi or a call gives back with the same length. A call
+// counts only when `calls` holds.
+function same_length_inputs(g: Graph, v: i32, calls: boolean): i32[] {
+  let d = g.defs[v];
+  if (d.kind_tag == ssa.PHI) {
+    return d.args;
   }
-  let d = g.defs[base];
-  if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
-    return base;
-  }
-  if (assumed(assume, base)) {
-    return -2;
-  }
-  let inner = assume.append(base);
-  let root = -1;
-  let back = false;
-  for o in d.args {
-    let r = length_root(g, o, inner, steps - 1);
-    if (r == -2) {
-      back = true;
-    } else if (r < 0 || root >= 0 && !same(g, root, r)) {
-      return base;
-    } else {
-      root = r;
+  if (calls && d.kind_tag == ssasem.call()) {
+    let r = ret_of(g, d);
+    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
+      return [d.args[r.k]];
     }
   }
-  if (root < 0 && back && assume.len() > 0) {
-    return -2;
+  return [];
+}
+
+// The arrays that the length of `base` can come from, through phis and
+// writes. Each array and each phi is there one time. The list is empty when
+// an input has no value.
+function length_sources(g: Graph, base: i32, calls: boolean): i32[] {
+  let v = before_writes(g, base);
+  if (v < 0 || v >= g.defs.len()) {
+    return [];
   }
-  if (root < 0) {
+  let out = [v];
+  if (same_length_inputs(g, v, calls).len() == 0) {
+    return out;
+  }
+  let seen = __alloc_bool(g.defs.len()).with(v, true);
+  for i in 0..g.defs.len() {
+    if (i == out.len()) {
+      break;
+    }
+    for o in same_length_inputs(g, out[i], calls) {
+      let r = before_writes(g, o);
+      if (r < 0 || r >= g.defs.len()) {
+        return [];
+      }
+      if (!seen[r]) {
+        seen = seen.with(r, true);
+        out = out.append(r);
+      }
+    }
+  }
+  return out;
+}
+
+// The array whose length `base` has: the array before a chain of `with`
+// writes, through a phi whose other inputs come back to it. A phi of arrays
+// from different roots is its own root.
+function length_root(g: Graph, base: i32): i32 {
+  base = before_writes(g, base);
+  let from = length_sources(g, base, false);
+  if (from.len() < 2) {
     return base;
+  }
+  let own_root = __alloc_bool(g.defs.len());
+  let round = split_phi(g, from, own_root);
+  while (round.split >= 0) {
+    own_root = own_root.with(round.split, true);
+    round = split_phi(g, from, own_root);
+  }
+  return if (round.root < 0) { base } else { round.root };
+}
+
+// `split` is a phi that proved to be its own root after another phi used an
+// earlier root of it, or -1. `root` is the root of the first of the arrays.
+struct RootRound { split: i32, root: i32 }
+
+// Gives each phi in `from` the one root of its inputs. A phi in `own_root`
+// is its own root. An input with no root yet does not count, because a loop
+// brings it back to the phi.
+function split_phi(g: Graph, from: i32[], own_root: boolean[]): RootRound {
+  let roots = util.minus_ones(g.defs.len());
+  for v in from {
+    if (own_root[v] || g.defs[v].kind_tag != ssa.PHI) {
+      roots = roots.with(v, v);
+    }
+  }
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for k in 0..from.len() {
+      let v = from[from.len() - 1 - k];
+      if (roots[v] == v) {
+        continue;
+      }
+      let r = joined_root(g, v, roots);
+      if (r < 0 || roots[v] >= 0 && same(g, r, roots[v])) {
+        continue;
+      }
+      if (roots[v] >= 0) {
+        return RootRound { split: v, root: -1 };
+      }
+      roots = roots.with(v, r);
+      changed = true;
+    }
+  }
+  return RootRound { split: -1, root: roots[from[0]] };
+}
+
+// The one root of the inputs of the phi `v`, `v` when they have different
+// roots, or -1 when no input has a root yet.
+function joined_root(g: Graph, v: i32, roots: i32[]): i32 {
+  let root = -1;
+  for o in g.defs[v].args {
+    let r = roots[before_writes(g, o)];
+    if (r >= 0 && root >= 0 && !same(g, root, r)) {
+      return v;
+    }
+    if (root < 0) {
+      root = r;
+    }
   }
   return root;
 }
 
-function built_len(g: Graph, base: i32, assume: i32[], steps: i32): i32 {
-  if (steps <= 0) {
-    return -1;
-  }
-  base = before_writes(g, base);
-  if (base < 0 || base >= g.defs.len()) {
-    return -1;
-  }
-  let d = g.defs[base];
-  if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
-    return d.args[0];
-  }
-  if (d.kind_tag != ssa.PHI || d.args.len() == 0) {
-    return -1;
-  }
-  if (assumed(assume, base)) {
-    return -2;
-  }
-  let inner = assume.append(base);
-  let n: i32 = -1;
-  let back = false;
-  for o in d.args {
-    let m = built_len(g, o, inner, steps - 1);
-    if (m == -2) {
-      back = true;
-    } else if (m < 0) {
-      return -1;
-    } else if (n < 0) {
-      n = m;
-    } else if (!same(g, n, m)) {
+// The value that each allocation behind `base` takes as its length, or -1.
+function built_len(g: Graph, base: i32): i32 {
+  let n = -1;
+  for v in length_sources(g, base, false) {
+    let d = g.defs[v];
+    if (d.kind_tag == ssa.PHI) {
+      continue;
+    }
+    if (d.kind_tag != ssasem.call() || d.args.len() != 1 || !ssasem.sized_alloc(d.str) || n >= 0 && !same(g, n, d.args[0])) {
       return -1;
     }
-  }
-  if (n < 0 && back && assume.len() > 0) {
-    return -2;
+    n = d.args[0];
   }
   return n;
 }
@@ -1075,35 +1131,37 @@ function literal_len(g: Graph, base: i32): i32 {
 // that each record fills with a known length, through `with` writes, the
 // kernels that keep the length, and the inputs of a phi.
 function known_len(g: Graph, base: i32): i32 {
-  let n = len_bound(g, base, typeinfo.unchecked(), -1, [], 24);
+  let n = len_bound(g, base, typeinfo.unchecked(), -1);
   return if (n >= 0) { n } else { -1 };
 }
 
 // As `known_len`, and SAME_FIELD for a read of the field `slot` of a record
 // of type `ty`, which a phi input does not count.
-function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[], steps: i32): i32 {
-  v = before_writes(g, v);
-  if (steps <= 0 || v < 0 || v >= g.defs.len()) {
+function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
+  let from = length_sources(g, v, true);
+  if (from.len() == 0) {
     return -1;
   }
-  let d = g.defs[v];
-  if (d.kind_tag == ssa.PHI && d.args.len() > 0) {
-    if (assumed(assume, v)) {
-      return SAME_FIELD;
+  let n = SAME_FIELD;
+  for a in from {
+    if (same_length_inputs(g, a, true).len() > 0) {
+      continue;
     }
-    let inner = assume.append(v);
-    let n = SAME_FIELD;
-    for o in d.args {
-      let m = len_bound(g, o, ty, slot, inner, steps - 1);
-      if (m == -1) {
-        return -1;
-      }
-      if (m != SAME_FIELD && (n == SAME_FIELD || m < n)) {
-        n = m;
-      }
+    let m = source_len(g, a, ty, slot);
+    if (m == -1) {
+      return -1;
     }
-    return n;
+    if (m != SAME_FIELD && (n == SAME_FIELD || m < n)) {
+      n = m;
+    }
   }
+  return n;
+}
+
+// The fewest elements of the array `v`, which is not a phi, a write or a call
+// that keeps the length of an argument.
+function source_len(g: Graph, v: i32, ty: typeinfo.Type, slot: i32): i32 {
+  let d = g.defs[v];
   if (d.kind_tag == ssasem.call() && d.args.len() == 1 && ssasem.sized_alloc(d.str)) {
     return count_bound(g, d.args[0]);
   }
@@ -1114,9 +1172,6 @@ function len_bound(g: Graph, v: i32, ty: typeinfo.Type, slot: i32, assume: i32[]
     }
     if (r.kind == RET_PARAM && r.k < d.args.len()) {
       return count_bound(g, d.args[r.k]);
-    }
-    if (r.kind == RET_LEN_OF && r.k < d.args.len()) {
-      return len_bound(g, d.args[r.k], ty, slot, assume, steps - 1);
     }
   }
   if (d.kind_tag == ssa.PARAM) {
@@ -3144,7 +3199,7 @@ function field_lens(funcs: ssasem.Func[], known: Known, host: boolean[]): FieldL
               }
               if let Some(g) = ranged {
                 let had = rows.len();
-                rows = stored(rows, by_name, t, k, len_bound(g, ins.args[k], t, k, [], 24), elems(g, ins.args[k], t, k, [], 24, true));
+                rows = stored(rows, by_name, t, k, len_bound(g, ins.args[k], t, k), elems(g, ins.args[k], t, k, [], 24, true));
                 if (rows.len() > had) {
                   by_name = util.grown(by_name, semrecords.name_of(t));
                 }
