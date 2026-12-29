@@ -338,7 +338,7 @@ x86_64/draw_fill.dr	4671730
 x86_64/draw_mask.text	2299
 x86_64/draw_mask.ir	112871652
 x86_64/draw_mask.dr	8106710
-x86_64/draw_rgba.text	2399
+x86_64/draw_rgba.text	2452
 x86_64/draw_rgba.ir	117834512
 x86_64/draw_rgba.dr	11668870
 x86_64/jpeg_decode.text	24441
@@ -350,7 +350,7 @@ aarch64/draw_fill.dr	4032493
 aarch64/draw_mask.text	2480
 aarch64/draw_mask.ir	100080764
 aarch64/draw_mask.dr	4708685
-aarch64/draw_rgba.text	2533
+aarch64/draw_rgba.text	2596
 aarch64/draw_rgba.ir	98902311
 aarch64/draw_rgba.dr	6867517
 aarch64/jpeg_decode.text	26084

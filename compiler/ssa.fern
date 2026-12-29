@@ -797,6 +797,26 @@ pub function never_returns(ins: SInst): boolean {
     && (ins.str == "__fern_oob_abort" || ins.str == "__fern_str_oob_abort" || ins.str == "__fern_slice_abort" || ins.str == "__fern_alloc_size_abort");
 }
 
+// Whether a counted call of the kind `kind` clobbers the float registers. A
+// cold call saves the live ones, and an inline count changes none.
+pub function clobbers_floats(kind: i32): boolean {
+  return kind != COLD_SLOW && kind != COLD_BRANCH && kind != COLD_INLINE;
+}
+
+// For each position, whether a counted call there clobbers the float
+// registers.
+pub function float_call_positions(f: SFunc, cold: i32[]): boolean[] {
+  let out: boolean[] = [];
+  for blk in f.blocks {
+    for k in 0..blk.insts.len() {
+      let pos = out.len();
+      out = out.append(counted_call(blk, k) && (cold.len() == 0 || clobbers_floats(cold[pos])));
+    }
+    out = out.append(false);
+  }
+  return out;
+}
+
 pub function cold_call(ins: SInst): boolean {
   return ins.kind_tag == RT_CALL && ins.result >= 0 && ins.str.starts_with("arr_push");
 }
@@ -1313,24 +1333,30 @@ function spans_call(cum: i32[], lo: i32, hi: i32): boolean {
 
 // With no saved register left, saving a caller register around the cold
 // calls costs less than a spill that every iteration loads and stores.
-function cold_caller(saved_free: i32, cold_integer: boolean, pick: i32, cum: i32[], lo: i32, hi: i32): boolean {
-  return saved_free == 0 && cold_integer && pick >= 0 && !spans_call(cum, lo, hi);
+function cold_caller(saved_free: i32, cold_calls: boolean, pick: i32, cum: i32[], lo: i32, hi: i32): boolean {
+  return saved_free == 0 && cold_calls && pick >= 0 && !spans_call(cum, lo, hi);
 }
+
+// The calls that clobber the registers of one class: the count of them before
+// each position, and the values that are live after one.
+struct Clobbering { cum: i32[], crossing: boolean[] }
 
 // A value spans a call when it is live after one. `crossing` gives that from
 // block liveness. Without it, any call inside the value's interval counts.
-function hard_spans(f: SFunc, bw: i32[], cum: i32[], cold: i32[], lo: i32[], hi: i32[], weight: i32[], crossing: boolean[]): boolean[] {
-  let out = __alloc_bool(f.nvals);
-  let exact = crossing.len() == f.nvals;
-  if (cold.len() == 0) {
-    for v in 0..f.nvals {
-      out = out.with(v, if (exact) { crossing[v] } else { spans_call(cum, lo[v], hi[v]) });
-    }
-    return out;
+function spans_clobber(c: Clobbering, lo: i32, hi: i32, v: i32): boolean {
+  if (v < c.crossing.len()) {
+    return c.crossing[v];
   }
-  let cost = cold_call_cost(f, cold, bw);
+  return spans_call(c.cum, lo, hi);
+}
+
+// Whether each value needs a home that a call keeps. `floats` marks the
+// values of the float class.
+function hard_spans(f: SFunc, bw: i32[], cold: i32[], lo: i32[], hi: i32[], weight: i32[], floats: boolean[], integer: Clobbering, floating: Clobbering): boolean[] {
+  let out = __alloc_bool(f.nvals);
+  let cost = if (cold.len() == 0) { [] } else { cold_call_cost(f, cold, bw) };
   for v in 0..f.nvals {
-    let h: boolean = if (exact) { crossing[v] } else { spans_call(cum, lo[v], hi[v]) };
+    let h = spans_clobber(if (v < floats.len() && floats[v]) { floating } else { integer }, lo[v], hi[v], v);
     if (!h && hi[v] > lo[v] + 1 && lo[v] + 1 < cost.len()) {
       let b = hi[v];
       if (b >= cost.len()) {
@@ -1357,18 +1383,6 @@ function cold_call_cost(f: SFunc, cold: i32[], bw: i32[]): i32[] {
     }
   }
   return out;
-}
-
-// The emitter saves no float register around a cold call, so a float value
-// counts each call it is live after.
-function spans_hard(hard: boolean[], crossing_all: boolean[], integer: boolean, cum: i32[], lo: i32, hi: i32, v: i32): boolean {
-  if (integer) {
-    return hard[v];
-  }
-  if (v < crossing_all.len()) {
-    return crossing_all[v];
-  }
-  return spans_call(cum, lo, hi);
 }
 
 function order_by_lo(n: i32, lo: i32[]): i32[] {
@@ -2040,7 +2054,7 @@ pub function has_lanes(f: SFunc): boolean {
   return lane_values(f).len() > 0;
 }
 
-pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boolean[] {
+pub function float_values(f: SFunc, fcalls: boolean[]): boolean[] {
   let fl = __alloc_bool(f.nvals);
   let derived = __alloc_bool(f.nvals);
   let seeded = false;
@@ -2048,7 +2062,7 @@ pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boole
     for ins in blk.insts {
       let fcall = ins.kind_tag == CALL && ins.result >= 0 && ins.result < fcalls.len() && fcalls[ins.result];
       if (ins.result >= 0 && ins.result < f.nvals && (float_def(ins) || fcall)) {
-        let d = ins.kind_tag == PARAM || ins.kind_tag == PHI || ins.kind_tag == CALL || float_load(ins);
+        let d = ins.kind_tag == PARAM || ins.kind_tag == PHI || ins.kind_tag == CALL || ins.kind_tag == CONST_FLOAT || float_load(ins);
         fl = fl.with(ins.result, true);
         derived = derived.with(ins.result, d);
         seeded = seeded || !d;
@@ -2065,11 +2079,10 @@ pub function float_values(f: SFunc, fcalls: boolean[], tolerant: boolean): boole
     let strong = float_strong(f, fl, derived);
     for blk in f.blocks {
       for ins in blk.insts {
-        let keeps = float_use(ins) || ins.kind_tag == PHI && fl[ins.result] || tolerant && float_tolerant(ins);
+        let keeps = float_use(ins) || ins.kind_tag == PHI && fl[ins.result] || float_tolerant(ins);
         for pos in 0..ins.args.len() {
           let a = ins.args[pos];
-          let stored_word = tolerant && ins.kind_tag == ST_IDX && pos == 2;
-          if (!keeps && !stored_word && a >= 0 && a < f.nvals && fl[a]) {
+          if (!keeps && !stores_word(ins, pos) && a >= 0 && a < f.nvals && fl[a]) {
             fl = fl.with(a, false);
             changed = true;
           }
@@ -2134,6 +2147,20 @@ function float_strong(f: SFunc, fl: boolean[], derived: boolean[]): boolean[] {
   return strong;
 }
 
+// Whether `ins` puts its argument `pos` in an array or a box as a whole word.
+// The word can come from a float register.
+function stores_word(ins: SInst, pos: i32): boolean {
+  if (ins.kind_tag == ST_IDX) {
+    return pos == 2;
+  }
+  return pos > 0 && word_push(ins);
+}
+
+// An append of one or two words.
+function word_push(ins: SInst): boolean {
+  return cold_call(ins) && !ins.str.ends_with("_u8") && !ins.str.ends_with("_u16") && !ins.str.ends_with("_u32");
+}
+
 function float_tolerant(ins: SInst): boolean {
   return ins.kind_tag == CALL && !rc_inlined(ins);
 }
@@ -2171,7 +2198,7 @@ pub function mark_bits(mark: string): i32 {
 function float_use(ins: SInst): boolean {
   let k = ins.kind_tag;
   if (k == BINARY) {
-    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind);
+    return float_arith(ins.ir_kind) || float_cmp(ins.ir_kind) || single_arith(ins.ir_kind) || float_pick(ins.ir_kind) || ins.ir_kind == ir.K_VREPLACE;
   }
   if (k == UNARY) {
     return float_math(ins.ir_kind) || ins.ir_kind == ir.K_F64_TO_I32 || ins.ir_kind == ir.K_F64_TO_I64 || ins.ir_kind == ir.K_F64_BITS || ins.ir_kind == ir.K_VSPLAT || ins.ir_kind == ir.K_FS_BITS;
@@ -2350,7 +2377,7 @@ function carry_reads(f: SFunc, uses: i32[], no_home: boolean[]): CarryReads {
   return CarryReads { f: SFunc { ...f, blocks: blocks }, no_home: no_home };
 }
 
-pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_all: boolean[], lens: i32[], costs: SpillCosts): Alloc {
+pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_reg: i32, abi_fixed_by_div: boolean, no_home: boolean[], pref: i32[], fl: boolean[], nf: i32, nfs: i32, fixed: ssafixed.Table, cold: i32[], crossing: boolean[], crossing_float: boolean[], lens: i32[], costs: SpillCosts): Alloc {
   let uses = use_counts(f);
   no_home = unhomed_call_results(f, uses, no_home);
   let reads = carry_reads(f, uses, no_home);
@@ -2367,6 +2394,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   }
   let calls: i32[] = [];
   let all_calls: i32[] = [];
+  let float_calls: i32[] = [];
   let soft_calls: i32[] = [];
   let abi_cl: i32[] = [];
 
@@ -2454,6 +2482,9 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
           } else if (kind == COLD_BRANCH) {
             soft_calls = soft_calls.append(pos);
           }
+          if (clobbers_floats(kind)) {
+            float_calls = float_calls.append(pos);
+          }
         }
         if (ins.result >= 0 && ins.result < call_def.len()) {
           call_def = call_def.with(ins.result, 1);
@@ -2527,14 +2558,16 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let cum = calls_before(calls, total_pos);
   let cum_abi = calls_before(abi_cl, total_pos);
   let cum_all = cum;
+  let cum_float = cum;
   let cum_soft = calls_before(soft_calls, total_pos);
   if (cold_calls) {
     cum_all = calls_before(all_calls, total_pos);
+    cum_float = calls_before(float_calls, total_pos);
   }
   let mates = phi_mates(f, at, def_pos, hi, no_home);
   let bw = weights_from_latches(furthest_latches(f, at));
   let weight = spill_weights(f, at, costs, bw, []);
-  let hard = hard_spans(f, bw, cum, cold, lo, hi, weight, crossing);
+  let hard = hard_spans(f, bw, cold, lo, hi, weight, fl, Clobbering { cum: cum, crossing: crossing }, Clobbering { cum: cum_float, crossing: crossing_float });
   let sole = sole_readers(f);
 
   let sites = ReadSites { start: [], blk: [], pos: [], succ_at: [], succ: [], phi_end: [], first: [], nparams: f.nparams };
@@ -2583,7 +2616,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
   let oi = 0;
   while (oi < order.len()) {
     if (oi == split) {
-      cum = cum_all;
+      cum = cum_float;
       cbase = nregs + nsaved;
       sat = cbase + nf;
       cabi = -1;
@@ -2657,11 +2690,11 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       }
     }
     let abi_ok = !spans_call(cum_abi, lo[v], hi[v]);
-    let soft = cold_calls && oi < split && spans_call(cum_soft, lo[v], hi[v]) && free_s.len() > 0;
-    let keep_caller = spans_hard(hard, crossing_all, oi < split, cum, lo[v], hi[v], v) || soft;
+    let soft = cold_calls && spans_call(cum_soft, lo[v], hi[v]) && free_s.len() > 0;
+    let keep_caller = hard[v] || soft;
     let pick = pick_fixed_reg(free, cabi, call_def[v] == 1 && abi_ok, abi_ok, fixed, lo[v], hi[v]);
-    let from_caller = !spans_hard(hard, crossing_all, oi < split, cum, lo[v], hi[v], v) && pick >= 0 && !soft;
-    from_caller = from_caller || cold_caller(free_s.len(), cold_calls && oi < split, pick, cum, lo[v], hi[v]);
+    let from_caller = !hard[v] && pick >= 0 && !soft;
+    from_caller = from_caller || cold_caller(free_s.len(), cold_calls, pick, cum, lo[v], hi[v]);
     // A subtract shares the register of its right operand only when no register is free.
     let right: i32 = -1;
     if (right_of.len() > 0 && (from_caller || free_s.len() > 0)) {
@@ -2807,8 +2840,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
       }
     }
     if (!from_caller && free_s.len() == 0) {
-      let need_saved = spans_hard(hard, crossing_all, oi < split, cum, lo[v], hi[v], v);
-      let fa = cheapest_active(act_val, act_reg, act_hi, shared_with, lent_to, weight, lo, hi, lens, lo[v], sat, need_saved, forbidden_abi(cabi, abi_ok), fixed, hi[v]);
+      let fa = cheapest_active(act_val, act_reg, act_hi, shared_with, lent_to, weight, lo, hi, lens, lo[v], sat, hard[v], forbidden_abi(cabi, abi_ok), fixed, hi[v]);
       let cmp = 0;
       if (fa >= 0) {
         let fw = chain_weight(act_val[fa], shared_with, lent_to, weight, hi, lo[v]);
@@ -2856,7 +2888,7 @@ pub function regalloc_linear_fixed_costs(f: SFunc, nregs: i32, nsaved: i32, abi_
     oi += 1;
   }
   if (nfs > 0) {
-    reg_of = lanes_off_saved(f, reg_of, nregs + nsaved + nf, crossing_all, cum_all, lo, hi);
+    reg_of = lanes_off_saved(f, reg_of, nregs + nsaved + nf, hard);
   }
   reg_of = spilled_phi_cycles(f, reg_of);
   let shape = SlotShape { at: at, blk_start: blk_start, def_blk: def_blk, def_pos: def_pos, def_a: def_a, def_b: def_b };
@@ -2998,11 +3030,11 @@ function memory_phis(phis: i32[], reg_of: i32[]): boolean {
 }
 
 // A call keeps only the low half of a saved float register, so a lane value
-// that lives across a call cannot stay in one.
-function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, crossing_all: boolean[], cum_all: i32[], lo: i32[], hi: i32[]): i32[] {
+// that lives across a call cannot stay in one. A cold call saves all of it.
+function lanes_off_saved(f: SFunc, reg_of: i32[], saved_from: i32, hard: boolean[]): i32[] {
   let lanes = lane_values(f);
   for v in 0..lanes.len() {
-    if (lanes[v] && reg_of[v] >= saved_from && spans_hard([], crossing_all, false, cum_all, lo[v], hi[v], v)) {
+    if (lanes[v] && reg_of[v] >= saved_from && hard[v]) {
       reg_of = reg_of.with(v, -1);
     }
   }
@@ -4372,12 +4404,29 @@ function phi_mates(f: SFunc, at: i32[], def_pos: i32[], hi: i32[], no_home: bool
   return Mates { hint: hint, carried: carried, alt: alt, through: fell, bare: bare };
 }
 
+// The registers that a call changes: those of `caller`, and the high half of
+// those of `saved`, which only the lane values of `lanes` use.
+pub struct Changes { caller: i64, saved: i64, lanes: boolean[] }
+
+function register_changes(c: Changes, v: i32, r: i32): boolean {
+  if (r < 0 || r >= 64) {
+    return false;
+  }
+  let bit = 1i64 << r as i64;
+  return (c.caller & bit) != 0i64 || (c.saved & bit) != 0i64 && v < c.lanes.len() && c.lanes[v];
+}
+
+// The mask of the registers from `first` to before `end`.
+pub function register_range(first: i32, end: i32): i64 {
+  return (1i64 << end as i64) - (1i64 << first as i64);
+}
+
 // live_masks gives, for each position of `at` in ascending order, the
-// registers below `nregs` that hold a value live across it. The mask at
-// `at[k]` leaves out the register of the value `skip[k]`: the instruction
-// writes that register, so no other value in it lives across.
-pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[] {
-  let masks = __alloc_i32(at.len());
+// registers that a call changes and that hold a value live across it. The
+// mask at `at[k]` leaves out the register of the value `skip[k]`: the
+// instruction writes that register, so no other value in it lives across.
+pub function live_masks(alloc: Alloc, c: Changes, at: i32[], skip: i32[]): i64[] {
+  let masks = __alloc_i64(at.len());
   if (at.len() == 0) {
     return masks;
   }
@@ -4390,26 +4439,26 @@ pub function live_masks(alloc: Alloc, nregs: i32, at: i32[], skip: i32[]): i32[]
     while (next < order.len() && alloc.lo[order[next]] < p) {
       let v = order[next];
       let r = alloc.reg_of[v];
-      if (r >= 0 && r < nregs) {
+      if (register_changes(c, v, r)) {
         active = active.with(na, v);
         na += 1;
       }
       next += 1;
     }
-    let mask = 0;
+    let mask = 0i64;
     let kept = 0;
     for j in 0..na {
       let v = active[j];
       if (alloc.hi[v] > p) {
         active = active.with(kept, v);
         kept += 1;
-        mask |= 1 << alloc.reg_of[v];
+        mask |= 1i64 << alloc.reg_of[v] as i64;
       }
     }
     na = kept;
     let written = if (skip[k] >= 0 && skip[k] < alloc.reg_of.len()) { alloc.reg_of[skip[k]] } else { -1 };
-    if (written >= 0 && written < nregs) {
-      mask -= mask & 1 << written;
+    if (written >= 0 && written < 64) {
+      mask &= ~(1i64 << written as i64);
     }
     masks = masks.with(k, mask);
   }
@@ -6688,6 +6737,36 @@ function fold_f32_round_trips(f: SFunc): SFunc {
 
 function f32_unary(d: SInst, kind: i32): boolean {
   return d.kind_tag == UNARY && d.ir_kind == kind && d.args.len() == 1;
+}
+
+// A replace of lane 1 of two f64 lanes reads only lane 0 of its first operand.
+// A float register holds a scalar in lane 0, so the splat of a scalar gives
+// the scalar itself.
+function drop_replaced_splats(f: SFunc): SFunc {
+  let defs: SInst[] = [];
+  let blocks = f.blocks;
+  for bi in 0..blocks.len() {
+    let insts = blocks[bi].insts;
+    let edited = false;
+    for k in 0..insts.len() {
+      let ins = insts[k];
+      if (ins.kind_tag != BINARY || ins.ir_kind != ir.K_VREPLACE || ins.imm != 64 || !ins.str.ends_with("1")) {
+        continue;
+      }
+      if (defs.len() == 0) {
+        defs = inst_defs(f);
+      }
+      let v = ins.args[0];
+      if (v >= 0 && v < defs.len() && f32_unary(defs[v], ir.K_VSPLAT)) {
+        insts = insts.with(k, SInst { ...ins, args: [defs[v].args[0], ins.args[1]] });
+        edited = true;
+      }
+    }
+    if (edited) {
+      blocks = blocks.with(bi, SBlock { ...blocks[bi], insts: insts });
+    }
+  }
+  return SFunc { ...f, blocks: blocks };
 }
 
 // x + 0, x - 0, x | 0, x ^ 0, x & -1, x shifted by 0 and x * 1 are x.
@@ -9034,7 +9113,7 @@ function select_facts(f: SFunc, at: i32[]): SelectFacts {
       }
     }
   }
-  return SelectFacts { fl: float_values(f, [], false), latch: latch, carried: carried, constant: constant };
+  return SelectFacts { fl: float_values(f, []), latch: latch, carried: carried, constant: constant };
 }
 
 // Whether a phi at join position jp picks a constant or the value that its
@@ -9175,7 +9254,7 @@ function compose_repl(a: i32[], b: i32[]): i32[] {
 pub function form(f: SFunc): Formed {
   let folded = prune_trivial_phis(literal_counts(slot_calls(without_lines(f))));
   let merged = merge_duplicates(constant_phis(folded.f), false);
-  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(fold_f32_round_trips(merged.f)))));
+  let plain = fold_identities(shifted_products(share_product_operands(fold_constant_operations(drop_replaced_splats(fold_f32_round_trips(merged.f))))));
   let shared = share_shape_loads(plain.f);
   let unwrapped = drop_low_wraps(prune_dead(fold_offsets(fuse_rotates(fold_lane_identities(narrow_field_loads(shared.f))))));
   let extended = fold_extensions(unwrapped.f);
@@ -12204,10 +12283,11 @@ function has_unsigned_conversion(f: SFunc): boolean {
   return false;
 }
 
-// Native 32-bit right shifts preserve a proven narrow source. Mode 1 needs
-// sign extension afterwards; mode 2 already has a zero-extended result.
-// Other shifts retain their full-width physical IR semantics.
-pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
+// A native 32-bit shift reads only five bits of its count. Mode 1 needs sign
+// extension afterwards, and mode 2 has its result. A right shift needs a source
+// that is proven narrow, and a left shift needs uses that read only the low 32
+// bits. Mode 0 keeps the full-width shift.
+pub function narrow_shifts(f: SFunc, imm: Imms): i32[] {
   let any = false;
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12218,9 +12298,7 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
     return [];
   }
   let facts = ext_facts(f, def_sites_of(f));
-  if (facts.len() == 0) {
-    return [];
-  }
+  let required = low_demand(f, false).required;
   let modes = __alloc_i32(f.nvals);
   for blk in f.blocks {
     for ins in blk.insts {
@@ -12229,6 +12307,8 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
         if (ins.ir_kind == ir.K_SHR_S && (held & EXT_I32) != 0) {
           modes = modes.with(ins.result, if ((held & EXT_U32) != 0) { 2 } else { 1 });
         } else if (ins.ir_kind == ir.K_SHR_U && (held & EXT_U32) != 0) {
+          modes = modes.with(ins.result, 2);
+        } else if (ins.ir_kind == ir.K_SHL && required[ins.result] <= 32) {
           modes = modes.with(ins.result, 2);
         }
       }
@@ -12239,7 +12319,7 @@ pub function narrow_right_shifts(f: SFunc, imm: Imms): i32[] {
 
 function narrow_shift_candidate(ins: SInst, imm: Imms): boolean {
   return ins.kind_tag == BINARY && ins.args.len() == 2 && ins.imm != 64
-    && (ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
+    && (ins.ir_kind == ir.K_SHL || ins.ir_kind == ir.K_SHR_S || ins.ir_kind == ir.K_SHR_U) && !imm.is_imm[ins.args[1]];
 }
 
 // The block position and the index of the definition of each value, and the
@@ -12521,6 +12601,9 @@ function unary_facts(ins: SInst, held: i32): i32 {
   }
   if (cast_target(ins) == "u16") {
     return EXT_U16;
+  }
+  if (ins.ir_kind == ir.K_F64_TO_I32 && ins.imm != 1) {
+    return EXT_I32;
   }
   return if (cast_target(ins) == "i16") { EXT_I32 } else { 0 };
 }

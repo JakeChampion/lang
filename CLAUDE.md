@@ -56,48 +56,29 @@ Unscheduled; it constrains design choices today, it is not work in flight.
 
 ## Targets
 
-- **ARM64 / aarch64 Linux** — the primary target. qemu-aarch64 under test; real
-  hardware is AWS Graviton 2+, Android, Apple Silicon via Linux containers.
-  Baseline: **ARMv8.2-A with the cryptographic extensions, FEAT_FP16 and
-  FEAT_DotProd**, so Advanced SIMD, `crc32`, LSE atomics, `pmull`/`aes`,
-  arithmetic on half-precision lanes and `sdot` are all assumable. Raspberry Pi is NOT
-  a target: Broadcom omits the crypto extensions on the Pi 4 and 5, and that is
-  the whole of what the baseline drops.
-- **ARM64 / aarch64 Darwin** — Mach-O for native Apple Silicon
-  (`-target arm64-darwin`), no Linux container needed. Verified end-to-end on the
-  `macos-15` CI runner; CI pins that label rather than floating `macos-latest`,
-  so a runner-image roll cannot break the build without a visible commit. Only
-  the latest macOS is supported.
-- **WASI / WebAssembly** — exercised via wasmtime. `wasm32-wasi` is a
-  component; `wasm32-wasi-http` is a `wasi:http` proxy component.
-- **x86-64 / amd64 Linux ELF** — System V AMD64 ABI. Baseline is
-  **x86-64-v3 plus AES-NI and the SHA extensions** (Intel Ice Lake 2019, AMD
-  Zen 2017), so `popcnt` / `lzcnt` / `tzcnt`, `pshufb`, `pclmulqdq`, AES-NI,
-  `sha256rnds2` / `sha1rnds4` and **AVX2** are all assumable — the byte-scan
-  kernels emit 32-byte AVX2 loops with no cpuid check. Binaries are static with no runtime dispatch, so a
-  selected instruction is a hard requirement, not a fast path. Note LZCNT/TZCNT fail
-  **silently** below the baseline (same opcodes as bsr/bsf plus an F3 the older
-  CPU ignores) where POPCNT faults. No Darwin x86-64.
-- **Also shipped:** `arm64-android` / `x86-64-android`, and `arm64-freestanding` /
-  `x86-64-freestanding` for code with no OS beneath it
-  (`docs/FREESTANDING-CORE.md`).
+- **ARM64 Linux**: the primary target. Tests use qemu-aarch64. Baseline:
+  **ARMv8.2-A with the cryptographic extensions, FEAT_FP16 and FEAT_DotProd**.
+  Raspberry Pi is not a target.
+- **ARM64 Darwin** (`-target arm64-darwin`): native Mach-O. Only the latest
+  macOS is supported.
+- **WASI / WebAssembly**: `wasm32-wasi` is a component. `wasm32-wasi-http` is a
+  `wasi:http` proxy component. Tests use wasmtime.
+- **x86-64 Linux ELF**: baseline **x86-64-v3 plus AES-NI and the SHA
+  extensions**. There is no Darwin x86-64.
+- **Also shipped:** `arm64-android`, `x86-64-android`, `arm64-freestanding` and
+  `x86-64-freestanding` (`docs/FREESTANDING-CORE.md`).
 
-Raising either CPU baseline is a project decision, not a codegen one, and the
-standing direction is to **target modern hardware and raise the baseline rather
-than carry an old part**. Broader reach, if it is ever wanted, arrives as an
-opt-in `-march`-style flag — not as runtime dispatch, which stays off the table.
-Per-backend support table, version-support stance, and known limitations:
-`docs/BACKEND-PARITY.md`.
+A selected instruction is a hard requirement: there is no runtime dispatch and
+no CPU check. To raise a baseline is a project decision, not a codegen one. The
+standing direction is to raise it rather than carry an old part.
+`docs/BACKEND-PARITY.md` has the instructions each baseline permits, the
+support table and the known limits.
 
-The compiler's IR (`compiler/ir.fern` and the passes over it) is target-agnostic;
-**new optimisations belong there** so all backends benefit.
+The compiler's IR (`compiler/ir.fern` and the passes over it) is target-agnostic.
+**New optimisations belong there** so that all backends benefit.
 
-**ARM32 was retired.** The codebase shipped an arm32 backend through early 2026
-— it was the original target — but cross-backend parity work became untenable
-and the hardware story (Pi 2/3 embedded) was poorly matched to the language's
-direction. The backend, its e2e tests, and the cross-compiler / qemu wiring are
-gone. **Do not add arm32-specific code back.** A comment still saying "on arm32"
-or "same as arm32" is a TODO to clean up.
+**ARM32 is retired. Do not add arm32-specific code.** A comment that still says
+"on arm32" is a TODO to clean up.
 
 ## Autonomy — always proceed, never ask permission
 
@@ -152,156 +133,66 @@ compaction summaries), and the two places this repo overrides that guidance.
 
 ## Working with PRs
 
-**Every push of completed work gets a PR — no exceptions, never ask first.**
-This includes small follow-ups, doc-only fixes, and comment corrections. Opening
-it IS the expected action. The loop is:
+**Every push of completed work gets a PR. Never ask first.** This includes small
+follow-ups, doc-only fixes and comment corrections. The loop is:
 
 > branch → commit → push → PR → auto-merge → subscribe → watch CI **and
 > mergeability** → it merges → next task
 
-**Never merge a red PR, and never push to main.** Turn on auto-merge for the
-PR when you open it: GitHub merges it when its `CI verdict` is green. There is
-no merge queue, so the run of main is the only test of the merged tree. Open a
-PR that must not merge yet as a draft.
+- **Never merge a red PR, and never push to main.** Turn on auto-merge when you
+  open the PR. Open a PR that must not merge yet as a draft.
+- **Open the PR early.** Open it when the *targeted* suites for your change are
+  green. CI is faster than this 4-core container. Say in the PR body which
+  suites you ran and which are still in flight.
+- **"Green" means `CI verdict`.** Subscribe to the PR (`subscribe_pr_activity`)
+  instead of polling. If CI fails, push fixes on the same branch until it is
+  green.
+- **One red lane cancels the rest**, so a `cancelled` check is not a second bug.
+  Read the PR comment from `pr-ci-report.yml` first.
+- **Push a fix as soon as it is ready**, even if a run is in flight. Send all the
+  fixes you have in one push.
+- **Read `mergeable_state` on every wake-up.** Resolve a conflict without being
+  asked. Ask only when both sides changed the same logic and one choice loses
+  behaviour.
+- **Re-bank a baseline that your PR moves, in that PR, without asking**
+  (`scripts/rebank FILE`). Put the reason in the commit message, never in the
+  file. Do not pin a row that your change does not move.
+- **A red main is the next task for whoever sees it.** Look for a claim on its
+  issue, and claim it before you start.
+- **Each PR merges with a merge commit**, so write each commit message to be
+  read. Start follow-up work from a fresh `origin/main`.
+- **If `--force-with-lease` fails with `stale info`, fetch and read what landed
+  before you retry.** The push can overwrite the commit of another person.
+- **Do not put bracketed placeholders in a PR body or comment.** GitHub deletes
+  them silently. Read the body back after you post it.
 
-Do not stop at "pushed to the branch", do not wait after opening the PR, and do
-not ask whether to merge it. If CI fails, diagnose and push fixes on the same
-branch until green. Subscribe to PR activity (`subscribe_pr_activity`)
-without being asked — the user prefers that to manual CI polling. Pause only for
-a genuine fork (an ambiguous review comment, an architectural decision).
-
-**Every pull request runs the full suite**, less the main-only variants
-("Main-only variants" in `docs/TEST-GATES.md`: the fuzz lane and six stdlib
-suite legs, which the `ci-full` label adds). The lane table in
-`.github/workflows/ci.yml` skips only the lanes a change cannot reach. "Green"
-on a PR means `CI verdict`: Lint and every lane the change reaches
-(`docs/TEST-GATES.md`). Main runs the same suite after the merge, and
-`main-red.yml` opens an issue per red lane. **A red main is the next task for
-whoever sees it**, ahead of new work: look for a claim on its issue, and claim
-it before you start.
-
-**Open the PR EARLY.** CI is faster than this dev machine: this is a 4-core
-container where `internal/testing/e2e` runs 45+ minutes in one process, while CI shards
-the same work across machines. So the moment the *targeted* suites for what you
-touched are green, push and open the PR, and let any long sweep you started keep
-running alongside it. Say in the PR body which suites you ran and which are still
-in flight — that is the honest report, and it beats a 45-minute stall before
-anyone can see the diff. This does not weaken the engineering bar; it says the PR
-is the place to wait, not your terminal.
-
-**Two pull requests run their suites at a time.** `ci-suite.yml` puts a PR in
-the `pr-ci-even` or the `pr-ci-odd` queue by its number. Each queue is first in,
-first out, and main runs outside both. A push to a PR cancels its older run the
-moment it lands.
-
-**Push as soon as a fix is ready.** Do not hold a validated commit back to let
-an in-flight run finish: the push cancels the older run, and that is accepted.
-Fixes you already have in hand, review nits included, go out in one push rather
-than one each.
-
-**A baseline a PR moves is re-banked in that PR, without asking.** The perf,
-cliff, emitted-size and allocation lanes each pin one (`.github/*-baseline.txt`).
-When a lane reports a row moved, in either direction, pin the lane's measured
-value (`scripts/rebank FILE` takes the rows of the job summary) and push. The reason goes in the commit message, never in the file: a
-note per move makes each open PR conflict. The owner has said so. Do not ask
-again. A row that your change does not move belongs to main: the `rebank-main`
-job of the Perf lane sets it after the merge (a rise of 5% a row at most), so bring main
-in and do not pin it. The certifier's `refuted` and `weakened` rows also belong
-to main, unless the PR changes the certifier.
-
-**One red lane cancels the rest.** When a lane concludes `failure` the rest of
-the run is cancelled to hand the lock to the next PR — so a red PR shows one
-`failure` among a wall of `cancelled`, and a `cancelled` check is not a second
-bug to chase. One comment on the PR (`pr-ci-report.yml`) names each failed
-job and test, with the lines of the log that show it: read it first. Push the
-fix and the next round starts clean. Label the PR
-`ci-full` when you need every failure of one round at once: it also makes
-the PR run every lane.
-
-**Check mergeability on every wake-up, not just CI.** A PR can be green and
-unmergeable, and webhooks do not reliably announce the transition — main moves
-under you. Read `mergeable_state` alongside the checks and resolve a conflict the
-same way you would a red build: without being asked.
-
-- `dirty` = conflicts. Fix them yourself; only ask when both sides genuinely
-  changed the same logic and picking one loses behaviour.
-- `behind` / stale base = bring main in. Merging main into the branch and
-  rebasing onto it are **both fine** — a merge commit blocks nothing here.
-  Prefer the merge on a branch that is already pushed: it rewrites no SHAs, so
-  it cannot clobber a push you have not seen.
-- `unstable` = mergeable, checks still running or non-required ones failing.
-  Keep waiting.
-
-**Each PR merges with a merge commit**, so each commit message of
-the branch reaches main as it is — write them to be read. After any PR merges,
-start follow-up work from a fresh base:
-
-```
-git fetch origin main && git checkout -B <branch> origin/main
-```
-
-`--force-with-lease` failing with `stale info` has two causes, and they want
-opposite responses. GitHub deleting the head branch on merge leaves a stale
-`origin/<branch>` ref — `git remote prune origin` and push. **Someone pushing to
-your branch gives the identical message, and there the lease is doing its job:
-fetch and read what landed before deciding.** Refreshing the ref and retrying
-overwrites their commit sight-unseen.
-
-**GitHub can silently delete a span from a PR body or comment.** Anything that
-reads as an HTML tag is stripped along with everything up to the next `>`,
-inside backticks and fenced code blocks alike, leaving an unterminated clause
-and nothing marking the loss. Two shapes have cost real content already: naming
-both checked shifts on one line, and a bracketed placeholder standing for
-"something goes here" — a lambda, an fd, an iife. A lone `<` came through
-escaped and intact, so the trigger is narrower than any angle bracket, but do
-not go hunting for the boundary: write placeholders without brackets, split the
-two shift operators across lines, and read the body back after posting. A
-posted comment cannot be edited; only a follow-up can correct it.
+`docs/PR-WORKFLOW.md` has the detail: the CI queues, the `ci-full` label, whose
+baseline row is whose, each `mergeable_state`, and the two causes of `stale info`.
 
 ## Project goal / roadmap (what "the next task" means)
 
-1. **DONE — full IR implementation for the entire language in the self-hosted
-   compiler.** All three legacy AST→asm emitters are deleted (`asm.fern` +
-   `asm_arm64.fern` #5972, `wasm.fern` #3457). Every backend routes IR-or-error,
-   so a module outside the IR subset is a diagnostic naming the bail site
-   (`FERN_STRICT_IR=1`), not a silent fall-through. There is no AST fallback left
-   to widen the subset *against* — a construct that does not lower is now a plain
-   bug report. Record: `docs/SELFHOST-AST-RETIREMENT.md`.
-2. **DONE by its criterion (2026-09-28) — the native Perceus implementation
-   ported to the self-hosted compiler.** `make distcheck` is green: the
-   self-built compiler recompiles the compiler at 5.7 GB and reproduces itself
-   byte for byte, in CI on all three hosts (`docs/BOOTSTRAP.md`). The AST
-   lowering is deleted ("Retiring the AST lowering" in
-   `docs/SELFHOST-SEMANTIC-SOURCE.md`); the typed lowering produces every body. The live list and the traps this area sets: `docs/rc-log/` (newest
-   file) — its §9
-   predecessor in `docs/RC-PERCEUS-SELF-HOST-PORT.md` holds everything before
-   2026-08-20 — and `docs/SELFHOST-PERCEUS-REUSE.md`.
-3. **DONE (2026-10-05) — the native backends retired.** `internal/codegen`,
-   `internal/native` and `internal/fernrt` are deleted, and `cmd/fern` execs the
-   compiler for every `-target` compile. Go keeps the parser, checker and
-   interpreter, the oracle. Record: `docs/NATIVE-RETIREMENT.md`.
-
 When a PR merges with no more specific instruction, the default next task is the
-next compiler leak in `docs/rc-log/`.
+next compiler leak in `docs/rc-log/` (newest file).
 
-**Fix slow code in the compiler, not at the call site.** Where a program is slow
-because of what the compiler emits for it, fix the compiler, so every caller
-gains on every target instead of one caller gaining on one.
+The three roadmap goals are done, and their records are
+`docs/SELFHOST-AST-RETIREMENT.md`, `docs/RC-PERCEUS-SELF-HOST-PORT.md` and
+`docs/NATIVE-RETIREMENT.md`. What they leave in force:
 
-**Verify tracker state against the code before picking anything up.** Issues here
-have repeatedly lagged reality — #4451 / #4363 / #4346 all described work that
-was already done. Check the code, not the issue.
+- **There is no AST fallback.** A construct that does not lower is a plain bug
+  report. `FERN_STRICT_IR=1` names the bail site.
+- **There is no native compiler.** Go keeps the parser, checker and interpreter
+  (the oracle), plus `-fmt` and the package and literate tools. That code accepts
+  bugfixes, oracle needs, and what those tools need to read the language.
+- **A language feature lands in `compiler/` first.** The Go front end learns it
+  so that the differentials can check it, never as a feature of its own.
+- **The compiler's own sources may use a construct only once a published stage0
+  can compile it** (`docs/BOOTSTRAP.md`).
 
-**There is no native compiler.** It froze on 2026-09-28 and its backends were
-deleted by 2026-10-05; the tracker that governed both (#4451) is closed. What
-Go keeps in `internal/` — the parser, checker and interpreter the oracle needs,
-plus `-fmt` and the package and literate tools — accepts bugfixes,
-oracle needs, and what those tools need to read the language. A language
-feature lands in `compiler/` first; the Go front end and interpreter
-learn it so the differentials can check it, never as a feature of their own.
-The bootstrap's "Go 1.4 rule" now binds the pin: the compiler's own sources may
-use a construct only once a published stage0 can compile it
-(`docs/BOOTSTRAP.md`).
+**Fix slow code in the compiler, not at the call site**, so that every caller
+gains on every target.
+
+**Verify tracker state against the code before you pick anything up.** Issues
+here have repeatedly described work that was already done.
 
 ## Engineering bar (non-negotiable)
 
@@ -315,10 +206,8 @@ use a construct only once a published stage0 can compile it
   per-module fixpoint AND all 335 fixtures AND the native suite while segfaulting
   the driver.
 - **Run the targeted suites before you push; leave whole-package sweeps to CI.**
-  A sweep is worth *starting*, but it is not a gate you hold the PR behind. What
-  must be green before the push is the set that carries signal for your change —
-  including the WASM e2e tests. **A SKIP is a missing dependency to fix, not a
-  green light**, and `ok` in 0.3 s is a SKIP.
+  The targeted set includes the WASM e2e tests. **A SKIP is a missing dependency
+  to fix, not a green light**, and `ok` in 0.3 s is a SKIP.
 - **Never regress.** When a change lands, it must not break anything outside its
   targeted set either — that is what CI on the PR is for, and driving the PR to
   green once CI reports is part of the change, not a follow-up.
@@ -375,20 +264,9 @@ Do not:
 - **Leave "previously we did X, now we do Y" notes.**
 - **Write an essay reconstructing the investigation** that led to a line of code.
 
-That last one is the most common failure. Six lines on one field, walking through
-the alternative that was not taken and what would have gone wrong otherwise:
-
-```go
-// FlushInterval is how often buffered records are written to disk.
-//
-// It has to be set by the caller. The zero value is not treated as "use the
-// default": it disables flushing entirely, so records accumulate in memory
-// until the process exits and are then lost. Nothing reports an error when
-// that happens, and the buffer looks healthy right up to the point the data
-// is gone.
-```
-
-The reader needs one fact, not the debugging session:
+That last one is the most common failure. The reader needs one fact, not the
+debugging session. This is the whole comment, where a paragraph on the
+alternatives is not:
 
 ```go
 // Zero disables flushing rather than selecting the default.
@@ -431,7 +309,7 @@ it.
   `compiler/literate.fern` and `compiler/weave.fern`. When extending the chunk grammar or the remap, add cases
   at the layer you touched; the **diagnostic remap (generated line → document
   line) is the most regression-prone surface**.
-- **Test runner** — `internal/stdlib/std/test.fern`, the pure-Fern TAP-13 runner
+- **Test runner** — `internal/stdlib/std/test.fern.md`, the pure-Fern TAP-13 runner
   the project migrates to once Go-side `*_test.go` files retire. Programs
   `import "std/test";` and call qualified (`test.new`, `test.assert_eq`,
   `test.fail`, …) with the type written `test.TestRunner`; receiver methods

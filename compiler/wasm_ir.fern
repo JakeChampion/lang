@@ -4485,19 +4485,24 @@ function wasm_index_sign_trap(idx_local: i32, cause: string): string {
   return "    drop\n    local.get " + util.i32_to_string(idx_local) + "\n    i32.const 0\n    i32.lt_s\n    if\n      call $__fern_abort_" + cause + "\n      unreachable\n    end\n";
 }
 
-// Under -sanitize the check of an array first checks that the array is not
-// released, because a release overwrites the length.
+// Under -sanitize an index that is out of range first checks that the array is
+// not released, because a release overwrites the length. The check of the
+// element finds the release for an index in range.
+function san_outside(base_local: i32, san: boolean): string {
+  return if (san) { "      local.get " + util.i32_to_string(base_local) + "\n      call $__fern_san_held\n      drop\n" } else { "" };
+}
+
 function wasm_arr_index_trap(base_local: i32, idx_local: i32, cause: string, san: boolean): string {
   let s = "";
   s = s + "    local.tee " + util.i32_to_string(base_local) + "\n";
   if (cause == "str") {
     s += str_len_stack();
   } else {
-    s += (if (san) { "    call $__fern_san_held\n" } else { "" }) + "    i32.load\n";
+    s += "    i32.load\n";
   }
   s = s + "    local.get " + util.i32_to_string(idx_local) + "\n";
   s += "    i32.le_u\n";
-  return s + "    if\n      call $__fern_abort_" + cause + "\n      unreachable\n    end\n";
+  return s + "    if\n" + san_outside(base_local, san) + "      call $__fern_abort_" + cause + "\n      unreachable\n    end\n";
 }
 
 function emit_map_hash_seed_wat(): string {
@@ -4916,7 +4921,7 @@ function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: boolean, packed: b
   }
   if (packed) {
     if (!unchecked) {
-      out = out + "    local.get " + arr + "\n    i32.load\n" + at + "    i32.sub\n    i32.const 16\n    i32.lt_u\n    if\n      call $__fern_abort_arr\n      unreachable\n    end\n";
+      out = out + "    local.get " + arr + "\n    i32.load\n" + at + "    i32.sub\n    i32.const 16\n    i32.lt_u\n    if\n" + san_outside(base, cx.san) + "      call $__fern_abort_arr\n      unreachable\n    end\n";
     }
     out = out + "    local.get " + arr + "\n" + at + "    i32.add\n    i32.const 8\n    i32.add\n";
     if (set) {
@@ -4925,7 +4930,7 @@ function emit_wasm_lane_group(cx: WasmOpCtx, width: i32, set: boolean, packed: b
     return out + san_span(cx, 16, false) + "    v128.load\n";
   }
   if (!unchecked) {
-    out = out + "    local.get " + arr + "\n    i32.load\n" + at + "    i32.const " + util.i32_to_string(128 / width - 1) + "\n    i32.add\n    i32.le_u\n    if\n      call $__fern_abort_arr\n      unreachable\n    end\n";
+    out = out + "    local.get " + arr + "\n    i32.load\n" + at + "    i32.const " + util.i32_to_string(128 / width - 1) + "\n    i32.add\n    i32.le_u\n    if\n" + san_outside(base, cx.san) + "      call $__fern_abort_arr\n      unreachable\n    end\n";
   }
   out = out + "    local.get " + arr + "\n" + at + "    i32.const " + util.i32_to_string(width / 8) + "\n    i32.mul\n    i32.add\n    i32.const 8\n    i32.add\n    local.set " + util.i32_to_string(base + 4) + "\n";
   if (set) {

@@ -453,9 +453,9 @@ reads (`units_of`):
   counts as in hand. A payload lent beside the root it was read from is
   therefore held, and the root moves. Without the hold, `lent_owners` pins
   the root with a retain around the call, and the callee's updates find it
-  shared. A hold takes an array, record or tuple read, or a payload read
-  whose member has its own box (`retainable_read`). A member union's payload
-  shares the union's box, so it is not held. The holds are found twice. The second pass counts a
+  shared. A hold takes an array, record, tuple or payload read, or a member
+  of a union of structs (`retainable_read`). Such a member is the box of the
+  union, so its hold counts that box. The holds are found twice. The second pass counts a
   read in hand only through its own uses. It also counts the reads anchored
   to it that the first pass did not hold. Thus a list read only to reach a held
   element is not held itself. A read that is a take already has its unit and is
@@ -578,6 +578,9 @@ The sink pass preserves an earlier record projection when a later record
 update replaces a consumed descendant. A read of another sibling does not
 force a second projection after a loop. The existing descendant-spend and
 dominance checks still apply. Array updates retain their separate read guard.
+A read stays for the element that is taken out of it only when the element
+can be taken. It cannot be taken when a path beside the update still reads the
+record (`kept_beside`). The update then reads the list again.
 
 Once a plan is final, it decides where a construction builds in a dying
 box, and those decisions are tables of its own (`Plan.reuse`, `Plan.links`,

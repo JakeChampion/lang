@@ -123,7 +123,7 @@ function main(): i32 {
   failures = check(kept.reg_of[1] >= 0, "cold calls leave the hot phi a register", failures);
   failures = check(spilled.reg_of[1] < 0, "calls spill the hot phi", failures);
   let sp = split_paths();
-  let crossing = ssalive.lives(sp, ssa.hard_call_positions(sp, [])).crossing;
+  let crossing = ssalive.lives(sp, ssa.hard_call_positions(sp, []), []).crossing;
   failures = check(crossing.len() == sp.nvals, "the crossing set covers every value", failures);
   failures = check(!crossing[0] && !crossing[1] && !crossing[3], "a value dead after a call does not cross it", failures);
   failures = check(crossing[5] && !crossing[6], "a value live across a call in its own block crosses it", failures);
@@ -147,7 +147,7 @@ function main(): i32 {
   let one_box = ssa.SFunc { ...bx, blocks: [ssa.SBlock { ...bx.blocks[0], insts: [bx.blocks[0].insts[0], bx.blocks[0].insts[1], bx.blocks[0].insts[6]] }] };
   let kinds_box = ssa.cold_positions(one_box, false, false, true);
   let around = ssafixed.with_clobbers(ssafixed.none(), 0, 3, [0, 1, 0, 0]);
-  let kept_reg = ssa.regalloc_linear_fixed(one_box, 3, 0, -1, false, [], [], [], 0, 0, around, kinds_box, ssalive.lives(one_box, ssa.hard_call_positions(one_box, kinds_box)).crossing);
+  let kept_reg = ssa.regalloc_linear_fixed(one_box, 3, 0, -1, false, [], [], [], 0, 0, around, kinds_box, ssalive.lives(one_box, ssa.hard_call_positions(one_box, kinds_box), []).crossing);
   let as_call = ssa.regalloc_linear_fixed(one_box, 3, 0, -1, false, [], [], [], 0, 0, ssafixed.none(), [], []);
   failures = check(kept_reg.reg_of[0] >= 1, "a value across a light call keeps a register it does not change", failures);
   failures = check(as_call.reg_of[0] < 0, "a value across a call spills", failures);

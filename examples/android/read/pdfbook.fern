@@ -1,0 +1,286 @@
+// The reader of a PDF file. It makes the picture of one page for the size
+// of the column, and it keeps the place on the page.
+import "std/android/draw";
+import "std/hash/crc32";
+import "std/option";
+import "std/pdf/font";
+import "std/pdf/read";
+import "std/pdf/render";
+import "std/pdf/text";
+import "std/result";
+import "std/string";
+import "std/truetype";
+
+// The column of the window in pixels, and the size of a page in percent
+// of the size that fits the column.
+pub struct Room { width: i32, height: i32, zoom: i32 }
+
+// A font of the reader for the text of a font with no font program in
+// the file: its family, and whether it is bold or italic.
+pub struct Spare { family: font.Family, bold: boolean, italic: boolean, program: truetype.Font }
+
+// The fonts of no page, with `spares` as the substitute fonts.
+function fresh(spares: [Spare]): render.Fonts {
+  let out = render.fonts();
+  for s in spares {
+    out = out.with_substitute(s.family, s.bold, s.italic, s.program);
+  }
+  return out;
+}
+
+// A PDF file that a person reads: the picture of the open page, and the
+// pixel of the picture at the top left corner of the column. `passages`
+// has the text of the page for a voice. `id` identifies the file for the
+// saved place. `fonts` and `words` have the fonts that the pages before
+// used, and `spares` has the fonts of the reader.
+pub struct Reading {
+  file: read.Document,
+  title: string,
+  id: string,
+  outline: read.Heading[],
+  spares: Spare[],
+  fonts: render.Fonts,
+  words: text.Fonts,
+  room: Room,
+  page: i32,
+  picture: render.Picture,
+  passages: string[],
+  left: i32,
+  top: i32,
+}
+
+// A page shows whole when that makes it no smaller than this part of the
+// width of the column. A page that is longer has the width of the column.
+const WHOLE: f64 = 0.75;
+
+// The count of the pixels of one unit of the page `p` in `room`, or 0.0
+// for a page with no size.
+function scale_of(p: read.Page, room: Room): f64 {
+  let turned = p.rotate % 180 != 0;
+  let w = p.crop.right - p.crop.left;
+  let h = p.crop.top - p.crop.bottom;
+  let (across, up) = if (turned) { (h, w) } else { (w, h) };
+  if (!(across > 0.0) || !(up > 0.0)) {
+    return 0.0;
+  }
+  let wide = room.width as f64 / across;
+  let whole = wide.min(room.height as f64 / up);
+  let fit = if (whole >= wide * WHOLE) { whole } else { wide };
+  let most = (render.MAX_PIXELS as f64 / (across * up)).sqrt() * 0.99;
+  return (fit * (room.zoom as f64) / 100.0).min(most);
+}
+
+// A passage for a voice has this many bytes or more when the page has
+// them, and it ends at the end of a sentence. A passage with no such end
+// has four times as many bytes at most.
+const PASSAGE: i32 = 200;
+
+function ends_sentence(word: string): boolean {
+  return word.ends_with(".") || word.ends_with("!") || word.ends_with("?") || word.ends_with(":");
+}
+
+// The text of a page in passages for a voice.
+function passages_of(words: string): string[] {
+  let out: string[] = [];
+  let now = "";
+  for word in words.replace("\n", " ").split(" ") {
+    if (word != "") {
+      now = if (now == "") { word } else { now + " " + word };
+      if (now.len() >= PASSAGE && ends_sentence(word) || now.len() >= PASSAGE * 4) {
+        out = out.append(now);
+        now = "";
+      }
+    }
+  }
+  return if (now == "") { out } else { out.append(now) };
+}
+
+// The passages of the page `k`, and the fonts `known` with the fonts of
+// that page.
+function (r: Reading) passages_at(k: i32, known: text.Fonts): (string[], text.Fonts) {
+  let Some(p) = r.file.page(k) else {
+    return ([], known);
+  };
+  match (text.page_with(r.file, p, text.Fonts { ...known })) {
+    Ok((words, after)) => {
+      return (passages_of(words), after);
+    },
+    Err(_) => {
+      return ([], known);
+    }
+  }
+}
+
+// `r` with the picture of its page for its room. A page that the app
+// cannot draw has no picture.
+function (own r: Reading) pictured(): Reading {
+  let none = render.Picture { width: 0, height: 0, rgba: [] };
+  let Some(p) = r.file.page(r.page) else {
+    return Reading { ...r, picture: none };
+  };
+  let scale = scale_of(p, r.room);
+  match (render.page_with(r.file, p, scale, r.fonts)) {
+    Ok((picture, after)) => {
+      return Reading { ...r, fonts: after, picture: picture };
+    },
+    Err(_) => {
+      return Reading { ...r, fonts: fresh(r.spares), picture: none };
+    }
+  }
+}
+
+// The reader at the top of the page `k`. A `k` that is no page of the
+// file changes nothing.
+pub function (own r: Reading) at(k: i32): Reading {
+  if (k < 0 || k >= r.count()) {
+    return r;
+  }
+  if (k == r.page) {
+    return Reading { ...r, top: 0 };
+  }
+  let (found, after) = r.passages_at(k, r.words);
+  return Reading { ...r, words: after, page: k, passages: found, left: 0, top: 0 }.pictured();
+}
+
+// The reader of the bytes of a PDF file, at its first page. `spares`
+// has the fonts for the text of a font with no font program.
+pub function open(bytes: u8[], spares: Spare[], room: Room): Result[Reading, string] {
+  let id = "pdf " + bytes.len().to_string() + " " + crc32.of(bytes).to_string();
+  let file = read.open(bytes).map_err((e: read.ReadError): string => if (e.password) { "the file needs a password" } else { e.message() })?;
+  if (file.page_count() == 0) {
+    return Err("the file has no page");
+  }
+  let title = file.info().title;
+  let outline = file.outline();
+  let none = render.Picture { width: 0, height: 0, rgba: [] };
+  let r = Reading { file: file, title: title, id: id, outline: outline, spares: spares, fonts: fresh(spares), words: text.fonts(), room: room, page: -1, picture: none, passages: [], left: 0, top: 0 };
+  return Ok(r.at(0));
+}
+
+// The count of the pages of the file.
+pub function (r: Reading) count(): i32 {
+  return r.file.page_count();
+}
+
+// The most that `left` and `top` can be: the pixels of the picture that
+// do not fit in the column.
+function (r: Reading) most(): (i32, i32) {
+  return ((r.picture.width - r.room.width).max(0), (r.picture.height - r.room.height).max(0));
+}
+
+// True for a page that is wider than the column.
+pub function (r: Reading) wide(): boolean {
+  return r.most().0 > 0;
+}
+
+// The reader with the pixel (left, top) of the picture at the top left
+// corner of the column, or with the nearest pixel that keeps the column
+// full.
+pub function (own r: Reading) moved(left: i32, top: i32): Reading {
+  let (across, down) = r.most();
+  return Reading { ...r, left: left.max(0).min(across), top: top.max(0).min(down) };
+}
+
+// The pixels that one turn moves a page that is longer than the column.
+function (r: Reading) step(): i32 {
+  return (r.room.height * 9 / 10).max(1);
+}
+
+// The reader at the next part of a page that is longer than the column,
+// and then at the top of the next page. The end of the last page stays.
+pub function (own r: Reading) next(): Reading {
+  let left = r.left;
+  let k = r.page + 1;
+  if (r.top < r.most().1 || k >= r.count()) {
+    let down = r.top + r.step();
+    return r.moved(left, down);
+  }
+  return r.at(k).moved(left, 0);
+}
+
+// The reader at the part before of a page that is longer than the column,
+// and then at the end of the page before.
+pub function (own r: Reading) previous(): Reading {
+  let left = r.left;
+  let k = r.page - 1;
+  if (r.top > 0 || k < 0) {
+    let up = r.top - r.step();
+    return r.moved(left, up);
+  }
+  let before = r.at(k);
+  let end = before.most().1;
+  return before.moved(left, end);
+}
+
+// The most pages with no text that `spoken_next` goes over.
+const SILENT: i32 = 64;
+
+// The reader at the next page that has text for a voice, and true. The
+// reader stays, with false, when the next pages have no text, and at the
+// end of the file.
+pub function (own r: Reading) spoken_next(): (Reading, boolean) {
+  let known = r.words;
+  for k in r.page + 1..(r.page + 1 + SILENT).min(r.count()) {
+    let (found, after) = r.passages_at(k, known);
+    known = after;
+    if (found.len() > 0) {
+      return (Reading { ...r, words: known, page: k, passages: found, left: 0, top: 0 }.pictured(), true);
+    }
+  }
+  return (r, false);
+}
+
+// The reader in the room `room`, with the same part of the page at the
+// top left corner of the column.
+pub function (own r: Reading) resized(room: Room): Reading {
+  if (room.width == r.room.width && room.height == r.room.height && room.zoom == r.room.zoom) {
+    return r;
+  }
+  let (w, h) = (r.picture.width.max(1) as i64, r.picture.height.max(1) as i64);
+  let (left, top) = (r.left as i64, r.top as i64);
+  let to = Reading { ...r, room: room }.pictured();
+  let across = (left * (to.picture.width as i64) / w) as i32;
+  let down = (top * (to.picture.height as i64) / h) as i32;
+  return to.moved(across, down);
+}
+
+// The part of the column that the page covers: its left edge, its top,
+// its width and its height in pixels. A page that is smaller than the
+// column is in the centre.
+pub function (r: Reading) bounds(): (i32, i32, i32, i32) {
+  let w = r.picture.width.min(r.room.width);
+  let h = r.picture.height.min(r.room.height);
+  return ((r.room.width - w) / 2, (r.room.height - h) / 2, w, h);
+}
+
+// Draws the part of the page that shows. (x, y) is the top left corner
+// of the column.
+pub function (r: Reading) draw(f: draw.Frame, x: i32, y: i32): void {
+  let (left, top, w, h) = r.bounds();
+  f.blend_part(x + left, y + top, w, h, r.picture.rgba, r.picture.width, r.left, r.top);
+}
+
+// The item of the outline that the open page is in, or -1: the last of
+// the items with the nearest page at the open page or before it.
+pub function (r: Reading) entry(): i32 {
+  let found = -1;
+  let nearest = 0;
+  for k in 0..r.outline.len() {
+    let at = r.outline[k].page;
+    if (at >= nearest && at <= r.page) {
+      found = k;
+      nearest = at;
+    }
+  }
+  return found;
+}
+
+// The reader at the page of the item `k` of the outline. An item with no
+// page changes nothing.
+pub function (own r: Reading) at_entry(k: i32): Reading {
+  if (k < 0 || k >= r.outline.len()) {
+    return r;
+  }
+  let to = r.outline[k].page;
+  return r.at(to);
+}

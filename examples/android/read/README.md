@@ -1,9 +1,10 @@
 # Fern Read
 
-Fern Read is a reader of EPUB books for Android (#20880). It is a
-NativeActivity. All of the work on a book is Fern code: the archive, the
-XML, the style sheets, the line breaker, the fonts and the pictures. The
-app uses no WebView.
+Fern Read is a reader of EPUB books and of PDF files for Android
+(#20880). It is a NativeActivity. All of the work on a book is Fern code:
+the archive, the XML, the style sheets, the line breaker, the fonts and
+the pictures. All of the work on a PDF file is Fern code also. The app
+uses no WebView.
 
 | Step | Module |
 |---|---|
@@ -15,6 +16,9 @@ app uses no WebView.
 | The hyphens | `std/hyphen` |
 | The glyphs | `std/truetype` |
 | The pictures | `std/png` and `std/jpeg` |
+| The objects, the pages and the outline of a PDF file | `std/pdf/read` |
+| The picture of a page of a PDF file | `std/pdf/render` |
+| The text of a page of a PDF file, for a voice | `std/pdf/text` |
 
 [What it does not have](#what-it-does-not-have) lists the parts that come
 later.
@@ -31,9 +35,9 @@ The app needs Android 8 or later, and no permission.
 ## Use it
 
 The app starts with a short book that `sample.fern` makes. To read a
-different book, open an EPUB file in a file manager and select Fern Read.
-The app keeps the last book that it got, and it starts with that book the
-next time.
+different book, open an EPUB file or a PDF file in a file manager and
+select Fern Read. The app keeps the last file that it got, and it starts
+with that file the next time.
 
 - Touch the right side of the page for the next page, and the left side
   for the page before.
@@ -78,15 +82,43 @@ The app breaks a word at the end of a line with a hyphen, for text in
 English. The language of a document that gives none is the language of
 the book. The style of a book can stop the hyphens.
 
+### A PDF file
+
+A page of a PDF file has the width of the column. A page that then is up
+to one third longer than the column shows whole. The outline of the file is
+the table of contents, and the line below the page shows the number of
+the page in the file.
+
+- A turn of a page that is longer than the column shows its next part,
+  and then the next page. A finger that moves up or down moves the page
+  also.
+- `A-` and `A+` change the size of the page, from 80% to 200%. A finger
+  moves a page that is wider than the column in each direction. Such a
+  page turns with a touch of its sides and with the keys.
+- The app saves the page and the size, as it does for a book.
+
+The voice reads the text of each page, and it goes over a page with no
+text. An accessibility service reads the same text, and each text has
+the rectangle of the page. A page of a PDF file has its own colours in
+the dark theme.
+
+Many PDF files do not hold the font programs of their fonts. The text of
+such a font shows in the serif, sans-serif and monospace fonts of the
+system. The widths of the glyphs are the widths that the file gives, or
+the widths of the 14 standard fonts of PDF.
+
 ## What it has
 
 | File | Contents |
 |---|---|
 | `book.fern` | The reader of a book. It makes the pages of one document of the spine for a size of the page, and it keeps the place. |
+| `pdfbook.fern` | The reader of a PDF file. It makes the picture of one page for the size of the column, and it keeps the place on the page. |
+| `doc.fern` | The document that the app shows: a book or a PDF file. The first bytes of a file tell which it is. |
 | `paint.fern` | The painter. It draws the glyphs, the lines, the rules and the pictures of a page on a frame. |
 | `control.fern` | The behaviour of the app on its events, with each call of the device in a `Device`. |
 | `app.fern` | The activity. It gives `control.fern` the device of the phone: the window, the fonts of the system, the intent and the files. |
 | `sample.fern` | The book that the app starts with: three chapters, a style sheet, a table of contents and a picture. |
+| `fixture.fern` | A PDF file of four pages with an outline, for the tests. |
 
 `book.fern` reads one document of the spine at a time. `book.open` gives
 a `Reading` at the first page. `next` and `previous` turn the page. At the
@@ -113,6 +145,23 @@ let after = reader.next();
 The painter keeps the bitmap of each glyph that it drew, for each quarter
 of a pixel of the pen. It keeps also each picture at the size of the
 page. One painter is for one document at one size.
+
+`pdfbook.open` gives a `Reading` at the first page of a PDF file. The
+reader holds the fonts that `std/pdf/render` read for the pages before,
+with the masks of their glyphs. The renderer changes those fonts in
+place, so each function that makes a picture takes the reader as an
+`own` value. `spares` has the fonts for the text of a font with no font
+program in the file. `doc.open` makes them from the fonts of a book.
+
+```fern
+import "./pdfbook";
+
+let reader = pdfbook.open(bytes, spares, pdfbook.Room { width: 632, height: 1164, zoom: 100 })?;
+let after = reader.next();
+```
+
+`control.fern` holds a `doc.Reading`. A function of the app that changes
+the document moves it out of the app, and puts the new document in.
 
 The tests of each part run on the host. `control_test.fern` runs the app
 on a device with a frame in memory. `emulator_check.py` runs the APK on
@@ -144,4 +193,9 @@ documentation of `std/epub/page` has the time of each step.
 - Text from the top to the bottom, and the layout of fixed pages.
 - A mark for the sentence that the voice reads, and a voice in the
   language of the book.
-- PDF files.
+- For a PDF file: the text of a composite font that the file does not
+  hold, the links, a password, and the place of each text on its page.
+  The parts of PDF that `std/pdf/render` does not draw are in its
+  documentation.
+- The picture of a page comes on the thread of the app, so a page with
+  much work stops the app for that time.

@@ -18,6 +18,8 @@ The *content* of a page is a list of operations. An operation is its operands an
 
 `text(bytes)` gives the text of a text string, for example a title. `Document.info()` gives the title, the author and the creator.
 
+The *outline* of a document is the list of its parts, which a reader shows as bookmarks. `Document.outline()` gives its items as a list of `Heading`: the title of each, its depth, and the index of its page.
+
 An *encrypted* file has strings and streams that a cipher changed, and the key of the cipher comes from a password. Many encrypted files have the empty password: `open` reads them. `open_with(bytes, options)` takes a password in its `Options`. `Document.object` then gives strings that are decrypted, and `Document.stream` decrypts a stream before its filters.
 
 ## Contracts
@@ -55,6 +57,13 @@ An *encrypted* file has strings and streams that a cipher changed, and the key o
 - An inline image is the operation `BI`. Its operands are the dictionary of the image and the bytes of the image. The bytes go to the first `EI` that has white space before it and after it.
 - `image_dict(keys)` gives the dictionary of an inline image with the long name of each short key, for example `Width` for `W`. `Document.image_data(dict, bytes, limit)` gives the bytes of the image after the filters of that dictionary, and the cost of the work.
 - `text` reads UTF-16 with a byte order mark, UTF-8 with a byte order mark, and PDFDocEncoding.
+- `Document.outline` gives the items in the order of a reader: an item, then the items below it, then the item after it. The depth of an item at the top is 0.
+- The page of an item comes from its `Dest`, or from the `D` of its action when the action has the type `GoTo`. The first value of a destination is a reference to a page, or the index of a page.
+- A destination can be a name or a string. The module finds it in the `Dests` name tree of the catalog, and then in the `Dests` dictionary of the catalog. The value there is the destination, or a dictionary with the destination as its `D`.
+- An item with a different action, with no destination, or with a destination that is not a page of the document has the page -1.
+- The keys of a node of a name tree are in order, and the module finds a key by halves. A key that is not in order can be a key that the module does not find. A key is 32 nodes below the root at most.
+- An object is one item of the outline at most, so an outline with a loop ends. `Document.outline` gives 65536 items at most, and it does not read the items below the depth of 63.
+- `Document.outline` stops when its reads cost more than two times the limit of the document and 65536 more. It then gives the items before that.
 
 ## Executable example
 
@@ -116,6 +125,8 @@ function main(): i32 {
 <<open>>
 
 <<text>>
+
+<<outline>>
 ```
 
 ### Errors
@@ -2881,12 +2892,12 @@ function (own t: Tree) with_leaf(number: i32, group: i32): Tree {
   return Tree { leaves: t.leaves.append(number), groups: t.groups.append(group), aboves: t.aboves, seen: t.seen.with(number, 1u8) };
 }
 
-// Whether the walk can take the object of the reference `o`: its number,
+// Whether a walk can take the object of the reference `o`: its number,
 // or 0 for an object that is not a reference, that is not in the file,
-// or that is in the tree.
-function (t: Tree) fresh(o: pdf.Object): i32 {
+// or that has 1 in `seen`.
+function fresh(seen: [u8], o: pdf.Object): i32 {
   if let pdf.Ref(n) = o {
-    if (n > 0 && n < t.seen.len() && t.seen[n] == 0u8) {
+    if (n > 0 && n < seen.len() && seen[n] == 0u8) {
       return n;
     }
   }
@@ -2912,7 +2923,7 @@ function (d: Document) below(own t: Tree, number: i32, group: i32, depth: i32): 
   // it, so the walk does not read them.
   let only_pages = int_of(d.get(node, "Count"), -1) == kids.len();
   for kid in kids {
-    let n = t.fresh(kid);
+    let n = fresh(t.seen, kid);
     if (n > 0) {
       if (only_pages) {
         t = t.with_leaf(n, here);
@@ -2928,7 +2939,7 @@ function (d: Document) below(own t: Tree, number: i32, group: i32, depth: i32): 
 function (own d: Document) paged(): Document {
   let none = Above { resources: pdf.Null, media: pdf.Null, crop: pdf.Null, rotate: pdf.Null };
   let t = Tree { leaves: [], groups: [], aboves: [none], seen: __alloc_u8(d.places.len()) };
-  let root = t.fresh(get(d.catalog(), "Pages"));
+  let root = fresh(t.seen, get(d.catalog(), "Pages"));
   if (root > 0) {
     t = d.below(t, root, 0, 0);
   }
@@ -3290,5 +3301,255 @@ function (d: Document) info_text(key: string): string {
 // file does not have gives the empty text.
 pub function (d: Document) info(): pdf.Info {
   return pdf.Info { title: d.info_text("Title"), author: d.info_text("Author"), creator: d.info_text("Creator") };
+}
+```
+
+### The outline
+
+The catalog names the outline with `Outlines`. An item of the outline has a `Title`. `First` names the first item below it, and `Next` names the item after it.
+
+An item names its place with a *destination*: an array whose first value is a page. A destination can also be a name or a string, which is a key. The catalog has a `Dests` dictionary for such keys. Its `Names` dictionary has a `Dests` *name tree*.
+
+A node of a name tree has `Kids`, each with the `Limits` of its keys, or it has `Names`. `Names` has a key and then its value, for each key in order.
+
+```fern
+<<outline>>=
+// One item of the outline: its title, its depth from 0, and the index of
+// its page. The page is -1 for an item with no page of the document.
+pub struct Heading { title: string, depth: i32, page: i32 }
+
+// The most items that `outline` gives.
+const HEADINGS: i32 = 65536;
+
+// The depth of the outline at which the walk reads no item.
+const LEVELS: i32 = 64;
+
+// The most nodes between the root of a name tree and a key.
+const BRANCHES: i32 = 32;
+
+// Where the destinations of a document are. `pages` has the index of each
+// page and 1 more, at the number of the object of the page. `tree` is
+// the root of the name tree, and `dict` is the dictionary of the catalog.
+struct Places { pages: i32[], count: i32, tree: pdf.Object, dict: pdf.Object }
+
+// The walk of the outline. `seen` has 1 for each object that is an item.
+// `spent` is the cost of the reads.
+struct Walk { out: Heading[], seen: u8[], spent: i64 }
+
+// -1, 0 or 1 for bytes `a` that are before, equal to or after `b`.
+function ordered(a: [u8], b: [u8]): i32 {
+  for k in 0..a.len().min(b.len()) {
+    if (a[k] != b[k]) {
+      return if (a[k] < b[k]) { -1 } else { 1 };
+    }
+  }
+  return (a.len() - b.len()).signum();
+}
+
+// The bytes of a key: those of a string, or those of a name.
+function key_of(o: pdf.Object): Option[u8[]] {
+  if let pdf.Text(bytes) = o {
+    return Some(bytes);
+  }
+  if let pdf.Name(name) = o {
+    return Some(name.bytes());
+  }
+  return None;
+}
+
+// `ordered` of the key `key` and the key that `o` is or refers to, and
+// the cost of the read. An `o` that is no key is before each key.
+function (d: Document) key_order(key: [u8], o: pdf.Object, spent: i64): (i32, i64) {
+  let (found, cost) = d.resolved_within(o, spent);
+  if let Some(bytes) = key_of(found) {
+    return (ordered(key, bytes), cost + 1i64);
+  }
+  return (1, cost + 1i64);
+}
+
+// The value of the key `key` in `names`, and the cost of the search.
+// `names` has the keys and the values of a node of a name tree.
+function (d: Document) leaf_value(names: pdf.Object[], key: [u8], spent: i64): (pdf.Object, i64) {
+  let low = 0;
+  let high = names.len() / 2;
+  let cost = 0i64;
+  while (low < high) {
+    let mid = (low + high) / 2;
+    let (order, more) = d.key_order(key, names[2 * mid], spent + cost);
+    cost += more;
+    if (order == 0) {
+      return (names[2 * mid + 1], cost);
+    }
+    if (order < 0) {
+      high = mid;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return (pdf.Null, cost);
+}
+
+// Where the key `key` is for the `Limits` of the node `kid`: -1 before
+// them, 0 in them and 1 after them. The cost of the reads is with it. A
+// node with no limits has each key.
+function (d: Document) limits_order(key: [u8], kid: pdf.Object, spent: i64): (i32, i64) {
+  let (node, cost) = d.resolved_within(kid, spent);
+  let (limits, more) = d.resolved_within(get(node, "Limits"), spent + cost);
+  cost += more + entry_count(node);
+  let pdf.List(ends) = limits else {
+    return (0, cost);
+  };
+  if (ends.len() != 2) {
+    return (0, cost);
+  }
+  let (least, first) = d.key_order(key, ends[0], spent + cost);
+  let (most, second) = d.key_order(key, ends[1], spent + cost + first);
+  return (if (least < 0) { -1 } else if (most > 0) { 1 } else { 0 }, cost + first + second);
+}
+
+// The node of `kids` whose limits have the key `key`, or `Null`, and the
+// cost of the search.
+function (d: Document) kid_with(kids: pdf.Object[], key: [u8], spent: i64): (pdf.Object, i64) {
+  let low = 0;
+  let high = kids.len();
+  let cost = 0i64;
+  while (low < high) {
+    let mid = (low + high) / 2;
+    let (order, more) = d.limits_order(key, kids[mid], spent + cost);
+    cost += more;
+    if (order == 0) {
+      return (kids[mid], cost);
+    }
+    if (order < 0) {
+      high = mid;
+    } else {
+      low = mid + 1;
+    }
+  }
+  return (pdf.Null, cost);
+}
+
+// The value of the key `key` in the name tree with the root `root`, or
+// `Null`, and the cost of the search.
+function (d: Document) tree_value(root: pdf.Object, key: [u8], spent: i64): (pdf.Object, i64) {
+  let node = root;
+  let cost = 0i64;
+  for _ in 0..BRANCHES {
+    let (dict, first) = d.resolved_within(node, spent + cost);
+    let (names, second) = d.resolved_within(get(dict, "Names"), spent + cost + first);
+    cost += first + second + entry_count(dict);
+    if let pdf.List(pairs) = names {
+      let (found, more) = d.leaf_value(pairs, key, spent + cost);
+      return (found, cost + more);
+    }
+    let (kids, third) = d.resolved_within(get(dict, "Kids"), spent + cost);
+    let pdf.List(items) = kids else {
+      return (pdf.Null, cost + third);
+    };
+    let (kid, more) = d.kid_with(items, key, spent + cost + third);
+    cost += third + more;
+    node = kid;
+  }
+  return (pdf.Null, cost);
+}
+
+// The destination with the key `key`: from the name tree, and then from
+// the dictionary of the catalog. The cost of the search is with it.
+function (d: Document) named(p: Places, key: [u8], spent: i64): (pdf.Object, i64) {
+  let (found, cost) = d.tree_value(p.tree, key, spent);
+  let (value, more) = d.resolved_within(found, spent + cost);
+  cost += more;
+  if let pdf.Null = value {
+    let (old, last) = d.resolved_within(get(p.dict, utf8.from_bytes_lossy(key)), spent + cost);
+    return (old, cost + last + entry_count(p.dict));
+  }
+  return (value, cost);
+}
+
+// The index of the page that the first value `o` of a destination names,
+// or -1.
+function (p: Places) index_of(o: pdf.Object): i32 {
+  if let pdf.Ref(n) = o {
+    return if (n > 0 && n < p.pages.len()) { p.pages[n] - 1 } else { -1 };
+  }
+  if let pdf.Int(k) = o {
+    return if (k >= 0i64 && k < p.count as i64) { k as i32 } else { -1 };
+  }
+  return -1;
+}
+
+// The index of the page of the destination `dest`, or -1, and the cost
+// of the reads. `dest` is an array, a key, or a dictionary with its `D`.
+function (d: Document) page_at(p: Places, dest: pdf.Object, spent: i64): (i32, i64) {
+  let (value, cost) = d.resolved_within(dest, spent);
+  if let Some(key) = key_of(value) {
+    let (found, more) = d.named(p, key, spent + cost);
+    value = found;
+    cost += more;
+  }
+  if let pdf.Dict(_) = value {
+    let (inner, more) = d.resolved_within(get(value, "D"), spent + cost);
+    value = inner;
+    cost += more;
+  }
+  if let pdf.List(items) = value {
+    return (if (items.len() > 0) { p.index_of(items[0]) } else { -1 }, cost);
+  }
+  return (-1, cost);
+}
+
+// The destination of the item `item`: its `Dest`, or the `D` of its
+// action of the type `GoTo`. The cost of the reads is with it.
+function (d: Document) dest_of(item: pdf.Object, spent: i64): (pdf.Object, i64) {
+  let dest = get(item, "Dest");
+  if let pdf.Null = dest {
+    let (action, cost) = d.resolved_within(get(item, "A"), spent);
+    let (kind, more) = d.resolved_within(get(action, "S"), spent + cost);
+    return (if (name_of(kind) == "GoTo") { get(action, "D") } else { pdf.Null }, cost + more + entry_count(action));
+  }
+  return (dest, 0i64);
+}
+
+// The heading of the item `item` at the depth `depth`, and the cost of
+// the reads.
+function (d: Document) heading_of(p: Places, item: pdf.Object, depth: i32, spent: i64): (Heading, i64) {
+  let (name, first) = d.resolved_within(get(item, "Title"), spent);
+  let (dest, second) = d.dest_of(item, spent + first);
+  let (page, third) = d.page_at(p, dest, spent + first + second);
+  let title = if let pdf.Text(bytes) = name { text(bytes) } else { "" };
+  return (Heading { title: title, depth: depth, page: page }, first + second + third + entry_count(item));
+}
+
+// `w` with the item that `first` refers to, the items below it and the
+// items after it. `depth` is the depth of these items.
+function (d: Document) headings(own w: Walk, p: Places, first: pdf.Object, depth: i32): Walk {
+  let at = first;
+  for _ in 0..HEADINGS {
+    let n = fresh(w.seen, at);
+    if (n == 0 || w.out.len() >= HEADINGS || w.spent > budget(d.limit)) {
+      return w;
+    }
+    let (item, cost) = d.object_with_cost(n);
+    let (heading, more) = d.heading_of(p, item, depth, w.spent + cost);
+    w = Walk { out: w.out.append(heading), seen: w.seen.with(n, 1u8), spent: w.spent + cost + more };
+    if (depth + 1 < LEVELS) {
+      w = d.headings(w, p, get(item, "First"), depth + 1);
+    }
+    at = get(item, "Next");
+  }
+  return w;
+}
+
+// The items of the outline of the document, or an empty list for a
+// document with no outline.
+pub function (d: Document) outline(): Heading[] {
+  let catalog = d.catalog();
+  let pages = __alloc_i32(d.places.len());
+  for k in 0..d.leaves.len() {
+    pages = pages.with(d.leaves[k], k + 1);
+  }
+  let p = Places { pages: pages, count: d.leaves.len(), tree: d.get(d.get(catalog, "Names"), "Dests"), dict: d.get(catalog, "Dests") };
+  let root = d.get(catalog, "Outlines");
+  return d.headings(Walk { out: [], seen: __alloc_u8(d.places.len()), spent: 0i64 }, p, get(root, "First"), 0).out;
 }
 ```

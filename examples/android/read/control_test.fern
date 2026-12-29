@@ -10,6 +10,8 @@ import "std/result";
 import "std/test";
 import "std/zip";
 import "./control";
+import "./doc";
+import "./fixture";
 import "./paint";
 import "./sample";
 
@@ -432,7 +434,7 @@ function test_sizes(): test.TestOutcome {
 // window, or (-1, -1). The column starts at (44, 36), and a CSS pixel is 2
 // pixels.
 function first_link(a: control.App): (i32, i32) {
-  let Some(r) = a.reader else {
+  let Some(doc.Epub(r)) = a.reader else {
     return (-1, -1);
   };
   let c = r.chapter;
@@ -598,7 +600,8 @@ function voice(own r: Run, v: control.Voice): Run {
 // The count of the passages of the page that shows.
 function passages(a: control.App): i32 {
   return match (a.reader) {
-    Some(r) => r.passages().len(),
+    Some(doc.Epub(r)) => r.passages().len(),
+    Some(doc.Pdf(r)) => r.passages.len(),
     None => 0,
   };
 }
@@ -707,6 +710,179 @@ function test_night(): test.TestOutcome {
   ]);
 }
 
+// The place of the page of a PDF file: the size of its picture, and the
+// pixel of the picture at the top left corner of the column.
+function corner(a: control.App): string {
+  if let Some(doc.Pdf(r)) = a.reader {
+    return f"{r.picture.width}x{r.picture.height} {r.left},{r.top}";
+  }
+  return "";
+}
+
+// The app shows the first page of a PDF file. The column of the window
+// is 632 by 1164 pixels from (44, 36). The page of 200 by 300 units has
+// the width of the column, so its picture is 632 by 948 pixels from the
+// row 144. Its top half is red.
+function test_pdf(): test.TestOutcome {
+  let r = shown(fixture.file(), "");
+  let paper = paint.day().paper;
+  let red = draw.rgb(255, 0, 0);
+  let white = draw.rgb(255, 255, 255);
+  let f = r.frame;
+  let edges = [f.pixel(360, 143) == paper, f.pixel(360, 144) == red, f.pixel(360, 1091) == white, f.pixel(360, 1092) == paper, f.pixel(43, 600) == paper, f.pixel(44, 600) == red, f.pixel(675, 600) == red, f.pixel(676, 600) == paper];
+  let words = r.tree.get()[0];
+  let broken = shown("%PDF-1.7 and no object".bytes(), "");
+  let problem = control.shows(broken.app);
+  draw.release(broken.frame);
+  // A ZIP archive with `%PDF` in its first bytes is not a PDF file.
+  let archive = shown("PK and %PDF-1.7".bytes(), "");
+  let other = control.shows(archive.app);
+  draw.release(archive.frame);
+  return done(r, [
+    test.assert_eq(where(r.app) + " " + corner(r.app), "0:0/4 632x948 0,0"),
+    test.assert_eq(edges.map((ok: boolean): string => if (ok) { "y" } else { "n" }).join(""), "yyyyyyyy"),
+    test.assert_eq(f.pixel(360, 700) == white, true),
+    // The file has no font program for its red text. The text has the
+    // glyphs of a font of the app, 38 pixels high above the row 776.
+    test.assert_gt(colored(r, red, 740, 790), 50),
+    test.assert_gt(ink(r, 1200, 1270), 50),
+    test.assert_eq(read(r), "The first page. It has two lines.|Page before*|The fixture, page 1 of 4*|Next page*|"),
+    test.assert_eq(f"{words.x},{words.y} {words.w}x{words.h}", "44,144 632x948"),
+    test.assert_starts_with(problem, "The app cannot open this book: pdf: "),
+    test.assert_starts_with(other, "The app cannot open this book: "),
+    test.assert_false(other.contains("pdf: ")),
+  ]);
+}
+
+// The third page of the file is 2844 pixels long in a column of 1164. A
+// turn moves it by 1047 pixels, and then goes to the next page. A finger
+// that moves up or down moves such a page also. A finger that moves to
+// the left turns it as a touch does.
+function test_pdf_turns(): test.TestOutcome {
+  let r = shown(fixture.file(), "");
+  let forward: string[] = [];
+  for _ in 0..6 {
+    r = tap(r, 650, 600);
+    forward = forward.append(where(r.app) + " " + corner(r.app));
+  }
+  let saved = r.saved.get();
+  r = key(r, 92);
+  let before = where(r.app) + " " + corner(r.app);
+  r = on(tap(r, 60, 600), android.Vsync(0i64));
+  let up = corner(r.app);
+  let frames = count(r.log, "frame");
+  r = finger(r, 300, 600, 0, -200);
+  let pulled = where(r.app) + " " + corner(r.app);
+  let asked = count(r.log, "frame") - frames;
+  r = on(r, android.Vsync(0i64));
+  r = finger(r, 500, 600, -200, 10);
+  let swiped = where(r.app) + " " + corner(r.app);
+  r = finger(r, 500, 600, -200, 10);
+  return done(r, [
+    test.assert_eq(forward.join("|"), "0:1/4 632x948 0,0|0:2/4 632x2844 0,0|0:2/4 632x2844 0,1047|0:2/4 632x2844 0,1680|0:3/4 632x474 0,0|0:3/4 632x474 0,0"),
+    test.assert_starts_with(saved, "100 3 0 0\npdf "),
+    test.assert_eq(before, "0:2/4 632x2844 0,1680"),
+    test.assert_eq(up, "632x2844 0,633"),
+    test.assert_eq(pulled, "0:2/4 632x2844 0,833"),
+    test.assert_eq(asked, 1),
+    test.assert_eq(swiped, "0:2/4 632x2844 0,1680"),
+    test.assert_eq(where(r.app) + " " + corner(r.app), "0:3/4 632x474 0,0"),
+  ]);
+}
+
+// The outline of the file is the table of contents. An entry with no
+// page changes nothing. The line below the page has the title of the
+// entry of the page.
+function test_pdf_contents(): test.TestOutcome {
+  let r = tap(tap(shown(fixture.file(), ""), 360, 600), 720 - 112, 50);
+  r = on(r, android.Vsync(0i64));
+  let list = ink(r, 112, 112 + 4 * 96);
+  let below = ink(r, 112 + 4 * 96, 1280);
+  let entries = read(r);
+  r = tap(r, 300, 112 + 2 * 96 + 40);
+  let tall = where(r.app);
+  r = tap(tap(r, 360, 600), 720 - 112, 50);
+  r = tap(r, 300, 112 + 3 * 96 + 40);
+  let web = where(r.app);
+  r = click(tap(tap(r, 360, 600), 720 - 112, 50), "Two");
+  return done(r, [
+    test.assert_gt(list, 1000),
+    test.assert_eq(below, 0),
+    test.assert_eq(entries, "Contents|One*|Two*|Tall*|Web*|"),
+    test.assert_eq(tall, "0:2/4"),
+    test.assert_eq(web, "0:2/4"),
+    test.assert_eq(where(r.app), "0:1/4"),
+  ]);
+}
+
+// At 115 percent, the page is wider than the column. A finger moves the
+// page, and it does not turn the page. The next page has the same part
+// at the left edge of the column. The app saves the size. At 90 percent,
+// the page is in the centre of the column.
+function test_pdf_zoom(): test.TestOutcome {
+  let r = tap(tap(shown(fixture.file(), ""), 360, 600), 720 - 112 * 3 + 20, 50);
+  let larger = corner(r.app);
+  let saved = r.saved.get();
+  r = tap(r, 360, 600);
+  r = finger(r, 400, 600, -50, 30);
+  let moved = where(r.app) + " " + corner(r.app);
+  r = finger(r, 400, 600, -500, 0);
+  let most = where(r.app) + " " + corner(r.app);
+  r = on(r, android.Vsync(0i64));
+  let paper = paint.day().paper;
+  let inside = r.frame.pixel(43, 600) == paper && r.frame.pixel(676, 600) == paper && r.frame.pixel(44, 600) == draw.rgb(255, 0, 0);
+  r = tap(r, 650, 600);
+  let next = where(r.app) + " " + corner(r.app);
+  r = tap(tap(tap(r, 360, 600), 720 - 112 * 4 + 20, 50), 720 - 112 * 4 + 20, 50);
+  return done(r, [
+    test.assert_eq(larger, "727x1091 0,0"),
+    test.assert_starts_with(saved, "115 0 0 0\npdf "),
+    test.assert_eq(moved, "0:0/4 727x1091 50,0"),
+    test.assert_eq(most, "0:0/4 727x1091 95,0"),
+    test.assert_true(inside),
+    test.assert_eq(next, "0:1/4 727x1091 95,0"),
+    test.assert_eq(corner(r.app), "569x854 0,0"),
+  ]);
+}
+
+// The app opens a PDF file at its saved page. The place of a different
+// file is not used.
+function test_pdf_saved(): test.TestOutcome {
+  let first = tap(tap(shown(fixture.file(), ""), 650, 600), 650, 600);
+  let saved = first.saved.get();
+  draw.release(first.frame);
+  let other = shown(fixture.file(), "100 2 0 0\npdf 1 2");
+  let fresh = where(other.app);
+  draw.release(other.frame);
+  let again = shown(fixture.file(), saved);
+  return done(again, [
+    test.assert_starts_with(saved, "100 2 0 0\npdf "),
+    test.assert_eq(fresh, "0:0/4"),
+    test.assert_eq(where(again.app), "0:2/4"),
+  ]);
+}
+
+// The voice reads the text of each page of a PDF file. It goes over the
+// third page, which has no text, and it stops at the end of the file.
+function test_pdf_aloud(): test.TestOutcome {
+  let r = voice(shown(fixture.file(), ""), control.CanSpeak);
+  r = touched(touched(r, 360, 600), 216, 50);
+  let first = said(r);
+  r = voice(r, control.Spoke);
+  let second = said(r) + " " + where(r.app);
+  r = voice(r, control.Spoke);
+  let last = said(r) + " " + where(r.app);
+  r = voice(r, control.Spoke);
+  return done(r, [
+    test.assert_eq(first, "The first page. It has two lines."),
+    test.assert_eq(second, "The second page. 0:1/4"),
+    test.assert_eq(last, "The last page. 0:3/4"),
+    test.assert_eq(control.aloud(r.app), -1),
+    test.assert_eq(says(r), 3),
+    test.assert_eq(where(r.app), "0:3/4"),
+  ]);
+}
+
 function main(): i32 {
   let r = test.new("examples/android/read control");
   r = r.it("the first page", test_start);
@@ -721,5 +897,11 @@ function main(): i32 {
   r = r.it("an accessibility service", test_access);
   r = r.it("a voice reads the book", test_aloud);
   r = r.it("the end of the book and a new book", test_aloud_ends);
+  r = r.it("the first page of a PDF file", test_pdf);
+  r = r.it("the turns of the pages of a PDF file", test_pdf_turns);
+  r = r.it("the outline of a PDF file", test_pdf_contents);
+  r = r.it("a page of a PDF file that is wider than the column", test_pdf_zoom);
+  r = r.it("the saved page of a PDF file", test_pdf_saved);
+  r = r.it("a voice reads a PDF file", test_pdf_aloud);
   return r.finish();
 }

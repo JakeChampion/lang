@@ -1,0 +1,312 @@
+// A document that the app shows: an EPUB book on pages that the app makes
+// for the column, or a PDF file with its own pages.
+import "std/android/draw";
+import "std/epub/page";
+import "std/option";
+import "std/pdf/font";
+import "std/result";
+import "std/string";
+import "./book";
+import "./paint";
+import "./pdfbook";
+
+// The column of the window in pixels. `density` is the count of the
+// pixels of one density-independent pixel. `zoom` is the size that the
+// person set, in percent.
+pub struct Room { width: i32, height: i32, density: f64, zoom: i32 }
+
+// The count of the pixels of one CSS pixel of a book.
+pub function (m: Room) scale(): f64 {
+  return m.density * (m.zoom as f64) / 100.0;
+}
+
+// The size of a page of a book in CSS pixels.
+pub function (m: Room) view(): book.View {
+  return book.View { width: (m.width as f64 / m.scale()).floor(), height: (m.height as f64 / m.scale()).floor() };
+}
+
+function (m: Room) pixels(): pdfbook.Room {
+  return pdfbook.Room { width: m.width, height: m.height, zoom: m.zoom };
+}
+
+pub enum Reading {
+  Epub(book.Reading),
+  Pdf(pdfbook.Reading),
+}
+
+// One entry of the table of contents: its title, and its depth from 0.
+pub struct Entry { title: string, depth: i32 }
+
+// A text of the page for a voice, and the rectangle that it is in. The
+// lengths are in pixels from the top left corner of the column.
+pub struct Passage { text: string, x: i32, y: i32, width: i32, height: i32 }
+
+// True for the bytes of a PDF file: `%PDF` is in the first 1024 bytes,
+// and the bytes do not start as a ZIP archive does.
+function is_pdf(bytes: [u8]): boolean {
+  if (bytes.len() >= 2 && bytes[0] == b'P' && bytes[1] == b'K') {
+    return false;
+  }
+  for at in 0..(bytes.len() - 3).min(1024) {
+    if (bytes[at] == b'%' && bytes[at + 1] == b'P' && bytes[at + 2] == b'D' && bytes[at + 3] == b'F') {
+      return true;
+    }
+  }
+  return false;
+}
+
+// The fonts `fonts` of a book as the fonts for a PDF file. The families
+// `serif` and `monospace` are the families of CSS, and each other family
+// has no serifs. A font with a weight from 600 is bold.
+function spares_of(fonts: page.Fonts): pdfbook.Spare[] {
+  let out: pdfbook.Spare[] = [];
+  for k in 0..fonts.fonts.len() {
+    let name = fonts.families[k];
+    let family = if (name == "serif") { font.Serif } else if (name == "monospace") { font.Mono } else { font.Sans };
+    out = out.append(pdfbook.Spare { family: family, bold: fonts.weights[k] >= 600, italic: fonts.italics[k], program: fonts.fonts[k] });
+  }
+  return out;
+}
+
+// The document of the bytes of a file, at its first page. `fonts` has
+// the fonts for the text of a book. A PDF file uses them for the text of
+// a font with no font program.
+pub function open(bytes: u8[], fonts: page.Fonts, m: Room): Result[Reading, string] {
+  if (is_pdf(bytes)) {
+    return Ok(Pdf(pdfbook.open(bytes, spares_of(fonts), m.pixels())?));
+  }
+  return Ok(Epub(book.open(bytes, fonts, m.view())?));
+}
+
+pub function (d: Reading) title(): string {
+  return match (d) {
+    Epub(r) => r.book.metadata.title,
+    Pdf(r) => r.title,
+  };
+}
+
+// The text that identifies the document for the saved place.
+pub function (d: Reading) id(): string {
+  return match (d) {
+    Epub(r) => r.book.metadata.identifier.replace("\n", " "),
+    Pdf(r) => r.id,
+  };
+}
+
+// True for a document whose pages go from right to left.
+pub function (d: Reading) turns_left(): boolean {
+  return match (d) {
+    Epub(r) => r.book.direction == "rtl",
+    Pdf(_) => false,
+  };
+}
+
+// The part of the document that is open: the document of the spine of a
+// book. A PDF file is one part.
+pub function (d: Reading) part(): i32 {
+  return match (d) {
+    Epub(r) => r.chapter.spine,
+    Pdf(_) => 0,
+  };
+}
+
+// The index of the open page in its part.
+pub function (d: Reading) page(): i32 {
+  return match (d) {
+    Epub(r) => r.page,
+    Pdf(r) => r.page,
+  };
+}
+
+// The count of the pages of the open part.
+pub function (d: Reading) count(): i32 {
+  return match (d) {
+    Epub(r) => r.count(),
+    Pdf(r) => r.count(),
+  };
+}
+
+// The count of the entries of the table of contents.
+pub function (d: Reading) entry_count(): i32 {
+  return match (d) {
+    Epub(r) => r.book.toc.len(),
+    Pdf(r) => r.outline.len(),
+  };
+}
+
+// The entry `k` of the table of contents.
+pub function (d: Reading) entry_at(k: i32): Entry {
+  return match (d) {
+    Epub(r) => Entry { title: r.book.toc[k].title, depth: r.book.toc[k].depth },
+    Pdf(r) => Entry { title: r.outline[k].title, depth: r.outline[k].depth },
+  };
+}
+
+// The entry of the table of contents that the open page is in, or -1.
+pub function (d: Reading) entry(): i32 {
+  return match (d) {
+    Epub(r) => r.entry(),
+    Pdf(r) => r.entry(),
+  };
+}
+
+// The title of the part of the document that the open page is in: the
+// title of its entry of the table of contents, or the title of the
+// document.
+pub function (d: Reading) part_title(): string {
+  let k = d.entry();
+  return if (k >= 0) { d.entry_at(k).title } else { d.title() };
+}
+
+// The document at the entry `k` of the table of contents.
+pub function (own d: Reading) at_entry(k: i32): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.at_entry(k)),
+    Pdf(r) => Pdf(r.at_entry(k)),
+  };
+}
+
+// The document at the next page. The last page stays.
+pub function (own d: Reading) next(): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.next()),
+    Pdf(r) => Pdf(r.next()),
+  };
+}
+
+// The document at the page before. The first page stays.
+pub function (own d: Reading) previous(): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.previous()),
+    Pdf(r) => Pdf(r.previous()),
+  };
+}
+
+// The document at the next page for a voice, and true. The document
+// stays, with false, at its end. A PDF file goes to its next page that
+// has text.
+pub function (own d: Reading) spoken_next(): (Reading, boolean) {
+  match (d) {
+    Epub(r) => {
+      let to = r.next();
+      let moved = to.chapter.spine != r.chapter.spine || to.page != r.page;
+      return (Epub(to), moved);
+    },
+    Pdf(r) => {
+      let (to, moved) = r.spoken_next();
+      return (Pdf(to), moved);
+    }
+  }
+}
+
+// The document for the column `m`, at the place that it has.
+pub function (own d: Reading) resized(m: Room): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.resized(m.view())),
+    Pdf(r) => Pdf(r.resized(m.pixels())),
+  };
+}
+
+// The place of the document. For a PDF file, the document of the spine
+// is the index of the page.
+pub function (d: Reading) mark(): book.Mark {
+  return match (d) {
+    Epub(r) => r.mark(),
+    Pdf(r) => book.Mark { spine: r.page, place: page.Place { block: 0, at: 0 } },
+  };
+}
+
+// The document at the place `m`. A place that the document does not
+// have changes nothing.
+pub function (own d: Reading) at_mark(m: book.Mark): Reading {
+  return match (d) {
+    Epub(r) => Epub(r.at_mark(m)),
+    Pdf(r) => Pdf(r.at(m.spine)),
+  };
+}
+
+// The target of the link at the pixel (x, y) of the column, or "".
+pub function (d: Reading) link_at(x: i32, y: i32, m: Room): string {
+  return match (d) {
+    Epub(r) => r.link_at(x as f64 / m.scale(), y as f64 / m.scale()),
+    Pdf(_) => "",
+  };
+}
+
+// The document at the target of the link `href`, and true. The document
+// stays, with false, for a target that is not in it.
+pub function (own d: Reading) followed(href: string): (Reading, boolean) {
+  match (d) {
+    Epub(r) => {
+      if let Some(to) = r.followed(href) {
+        return (Epub(to), true);
+      }
+      return (Epub(r), false);
+    },
+    Pdf(r) => {
+      return (Pdf(r), false);
+    }
+  }
+}
+
+// The pixel of the page at the top left corner of the column. It is not
+// (0, 0) for a page of a PDF file that is larger than the column, after
+// the person moved it.
+pub function (d: Reading) corner(): (i32, i32) {
+  return match (d) {
+    Epub(_) => (0, 0),
+    Pdf(r) => (r.left, r.top),
+  };
+}
+
+// The document with the pixel (left, top) of its page at the top left
+// corner of the column, or with the nearest pixel that the page has.
+pub function (own d: Reading) moved(left: i32, top: i32): Reading {
+  return match (d) {
+    Epub(r) => Epub(r),
+    Pdf(r) => Pdf(r.moved(left, top)),
+  };
+}
+
+// True for a page that is wider than the column.
+pub function (d: Reading) wide(): boolean {
+  return match (d) {
+    Epub(_) => false,
+    Pdf(r) => r.wide(),
+  };
+}
+
+// The passages of the open page. The text of a page of a PDF file has no
+// place, so each of its passages has the rectangle of the page.
+pub function (d: Reading) passages(m: Room): Passage[] {
+  let out: Passage[] = [];
+  match (d) {
+    Epub(r) => {
+      let s = m.scale();
+      for p in r.passages() {
+        out = out.append(Passage { text: p.text, x: (p.x * s) as i32, y: (p.y * s) as i32, width: (p.width * s).ceil() as i32, height: (p.height * s).ceil() as i32 });
+      }
+    },
+    Pdf(r) => {
+      let (x, y, w, h) = r.bounds();
+      for words in r.passages {
+        out = out.append(Passage { text: words, x: x, y: y, width: w, height: h });
+      }
+    }
+  }
+  return out;
+}
+
+// Draws the open page with the top left corner of the column at (x, y).
+// `painter` draws the page of a book.
+pub function (d: Reading) draw(f: draw.Frame, own painter: paint.Painter, x: i32, y: i32): paint.Painter {
+  match (d) {
+    Epub(r) => {
+      return painter.page(f, r.chapter, r.page, x, y);
+    },
+    Pdf(r) => {
+      r.draw(f, x, y);
+      return painter;
+    }
+  }
+}

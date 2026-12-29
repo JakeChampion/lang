@@ -3837,6 +3837,10 @@ function arm64_gas_bad_lane(mnem: string, ops: string[], lm: Arm64Mem): string {
     if (ops.len() != 2) {
       return mnem + ":arity";
     }
+    if (arm64_gas_is_scalar_fp(ops[0])) {
+      let same = arm64_gas_lane_size(ops[1]) == arm64_gas_fp_ldst_size(ops[0]) && arm64_gas_lane_index(ops[1]) >= 0;
+      return if (same) { "" } else { mnem + ":src" };
+    }
     let dc = arm64_gas_vreg_arrof(ops[0]);
     if (arm64_gas_vreg_any(ops[0]) < 0) {
       return arm64_gas_trim(ops[0]);
@@ -3908,7 +3912,8 @@ function arm64_gas_bad_vec_token(mnem: string, ops: string[], lm: Arm64Mem): str
   if (arm64_gas_routes_vec(mnem, ops)) {
     return arm64_gas_bad_vecgen(mnem, ops);
   }
-  return "";
+  // The baseline has no scalar form of cnt.
+  return if (mnem == "cnt" && ops.len() > 0) { ops[0] } else { "" };
 }
 
 function arm64_gas_bad_across(mnem: string, ops: string[]): string {
@@ -8083,6 +8088,11 @@ function arm64_gas_emit_vecmov(own a: Arm64Asm, mnem: string, ops: string[]): Ar
     if (ops.len() != 2) {
       return a;
     }
+    if (arm64_gas_is_scalar_fp(ops[0])) {
+      let imm5 = arm64_vec_imm5(arm64_gas_lane_size(ops[1]), arm64_gas_lane_index(ops[1]));
+      util.push_bytes(a.code, arm64_veccopy([], 0x5e000400, arm64_gas_reg(ops[0]), arm64_gas_lane_reg(ops[1]), imm5, false));
+      return a;
+    }
     let dc = arm64_gas_vreg_arrof(ops[0]);
     let dsz = arm64_gas_arr_size(dc);
     if (arm64_gas_lane_size(ops[1]) >= 0) {
@@ -9219,6 +9229,73 @@ function arm64_gas_min_ops(mnem: string): i32 {
   return 0;
 }
 
+// Whether `tok` is a float register: b, h, s, d or q and a number.
+function arm64_gas_is_scalar_fp(tok: string): boolean {
+  let t = arm64_gas_trim(tok);
+  if (t.len() < 2 || t[0] != b'd' && t[0] != b's' && t[0] != b'q' && t[0] != b'h' && t[0] != b'b') {
+    return false;
+  }
+  return arm64_gas_field_number(t, 1, t.len(), 31) >= 0;
+}
+
+// Whether the address `op` has a float register as its base or its offset.
+function arm64_gas_address_has_fp(op: string): boolean {
+  let start = util.index_of_sub(op, "[") + 1;
+  for i in start..op.len() {
+    if (op[i] == b',' || op[i] == b']') {
+      if (arm64_gas_is_scalar_fp(slice_unchecked(op, start, i).to_owned())) {
+        return true;
+      }
+      start = i + 1;
+    }
+  }
+  return false;
+}
+
+// The first operand of `mnem` from which each register is an integer register,
+// or -1.
+function arm64_gas_integer_from(mnem: string, ops: string[]): i32 {
+  let fam = arm64_gas_family(mnem);
+  if (fam == arm64_fam_movwide() || fam == arm64_fam_addsub() || fam == arm64_fam_extend() || fam == arm64_fam_ldst_narrow() || mnem == "umov" || mnem == "smov") {
+    return 0;
+  }
+  let one = (mnem == "dup" || mnem == "ins") && arm64_gas_is_vecarr(ops[0]);
+  return if (one) { 1 } else { -1 };
+}
+
+// The operand of a conversion or an fmov that has the wrong register class.
+function arm64_gas_bad_convert_token(mnem: string, ops: string[]): string {
+  if (ops.len() < 2 || arm64_gas_is_vecarr(ops[0])) {
+    return "";
+  }
+  let fam = arm64_gas_family(mnem);
+  let (to, from) = (arm64_gas_data_gp(ops[0]), arm64_gas_data_gp(ops[1]));
+  if (fam == arm64_fam_fcvtz() && from || fam == arm64_fam_cvtf() && to) {
+    return if (from) { ops[1] } else { ops[0] };
+  }
+  if (fam != arm64_fam_fmov()) {
+    return "";
+  }
+  let mixed = arm64_gas_is_scalar_fp(ops[0]) && arm64_gas_is_scalar_fp(ops[1]) && arm64_gas_fp_ldst_size(ops[0]) != arm64_gas_fp_ldst_size(ops[1]);
+  return if (to && from || mixed) { ops[1] } else { "" };
+}
+
+// The first operand that names a register of the wrong class, or "".
+function arm64_gas_bad_class_token(mnem: string, ops: string[], lmem: Arm64Mem): string {
+  if (lmem.at >= 0 && arm64_gas_address_has_fp(ops[lmem.at])) {
+    return ops[lmem.at];
+  }
+  let at = arm64_gas_integer_from(mnem, ops);
+  if (at >= 0) {
+    for k in at..ops.len() {
+      if (k != lmem.at && arm64_gas_is_scalar_fp(ops[k])) {
+        return ops[k];
+      }
+    }
+  }
+  return arm64_gas_bad_convert_token(mnem, ops);
+}
+
 function arm64_gas_token_faults(mnem: string, ops: string[], lmem: Arm64Mem): string[] {
   let out: string[] = [];
   let badreg = arm64_gas_bad_reg_token(ops);
@@ -9232,6 +9309,10 @@ function arm64_gas_token_faults(mnem: string, ops: string[], lmem: Arm64Mem): st
   let badvec = arm64_gas_bad_vec_token(mnem, ops, lmem);
   if (badvec.len() > 0) {
     out = out.append(mnem + ":" + badvec);
+  }
+  let badclass = arm64_gas_bad_class_token(mnem, ops, lmem);
+  if (badclass.len() > 0) {
+    out = out.append(mnem + ":" + badclass);
   }
   let badext = arm64_gas_bad_ext_token(mnem, ops, lmem);
   if (badext.len() > 0) {
@@ -9569,6 +9650,9 @@ function arm64_gas_program_pass(src: string, words: u8[], origin: i32, relax: bo
       rest = arm64_gas_trim(slice_unchecked(line, sp + 1, line.len()));
     }
     let ops = arm64_gas_operands(rest);
+    if (mnem == "mov" && ops.len() == 2 && arm64_gas_is_scalar_fp(ops[0]) && arm64_gas_lane_size(ops[1]) >= 0) {
+      mnem = "dup";
+    }
     if (mnem == "mov" && arm64_gas_routes_vec(mnem, ops)) {
       if (ops.len() == 2 && arm64_gas_is_vecarr(ops[1])) {
         mnem = "orr";

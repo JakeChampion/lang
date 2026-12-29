@@ -530,6 +530,23 @@ func TestSelfHostNestedLambdasCompileInPolynomialTime(t *testing.T) {
 	}
 }
 
+// The ownership checks ask when the loan of each lambda ends, and the lift
+// replaces one binding at a time.
+func TestSelfHostLocalLambdasCompileInLinearTime(t *testing.T) {
+	short, long := compileGrowth(t, func(lambdas int) string {
+		var b strings.Builder
+		b.WriteString("function main(): i32 {\n  let k = args().len();\n  let t = 0;\n")
+		for i := range lambdas {
+			fmt.Fprintf(&b, "  let g%d = (x: i32): i32 => x + k + %d;\n  t = t ^ g%d(k);\n", i, i, i)
+		}
+		b.WriteString("  return t % 7;\n}\n")
+		return b.String()
+	}, 1000)
+	if long > 12*short {
+		t.Errorf("4000 lambdas take %v, more than 12 times the %v that 1000 take", long, short)
+	}
+}
+
 func compileGrowth(t *testing.T, program func(int) string, n int) (time.Duration, time.Duration) {
 	t.Helper()
 	cli := e2eharness.SelfHostCLI(t)

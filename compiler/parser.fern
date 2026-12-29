@@ -1305,14 +1305,9 @@ function labeled_jump_at(st: ast.Stmt, own acc: boolean): boolean {
 }
 
 // The kinds of body that can end in a tail: a value branch, whose tail is its
-// value, and a lambda body, whose tail is its return value.
-const TAIL_NONE: i32 = 0;
-
-const TAIL_VALUE_BRANCH: i32 = 1;
-
-const TAIL_LAMBDA: i32 = 2;
-
-const TAIL_LAMBDA_VOID_BRANCHES: i32 = 3;
+// value, and a lambda body, whose tail is its return value. In a body of
+// VoidLambdaTail, the branches of the tail can give no value.
+enum TailKind { NoTail, ValueTail, LambdaTail, VoidLambdaTail }
 
 // `closers` has, for each open bracket of `toks`, the index of the token
 // that closes it, or -1. `tail_close` is the index of the close of the
@@ -1324,7 +1319,7 @@ const TAIL_LAMBDA_VOID_BRANCHES: i32 = 3;
 // stream share it, so a state that goes back to an earlier token keeps it.
 struct ParseTables { constnames: util.NameIndex, closers: i32[], faulted: Cell[boolean] }
 
-struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: boolean, map_kind: i32, tables: ParseTables, verbatim: boolean, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: boolean[], strict_semi: boolean, tail_close: i32, tail_kind: i32 }
+struct Par { decl_count: i32, toks: lexer.Token[], pos: i32, no_struct: boolean, map_kind: i32, tables: ParseTables, verbatim: boolean, depth: i32, type_errs: ast.Stmt[], todos: TodoSite[], tail_at: i32[], tail_is: boolean[], strict_semi: boolean, tail_close: i32, tail_kind: TailKind }
 
 function (p: Par) at_end(): boolean {
   if (p.pos >= p.toks.len()) {
@@ -2769,7 +2764,7 @@ function parse_expr_from_text(p: Par, text: string, base_line: i32, base_col: i3
   if let Some(le) = stream_lex_error(toks) {
     return (fault_expr(p.tables, lex_fault(le), le.line, le.col), p, true);
   }
-  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { ...scan_tables(toks), constnames: p.tables.constnames, faulted: p.tables.faulted }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let sub = Par { decl_count: p.decl_count, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: ParseTables { ...scan_tables(toks), constnames: p.tables.constnames, faulted: p.tables.faulted }, verbatim: p.verbatim, depth: 0, type_errs: p.type_errs, todos: p.todos, tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let (r_expr, r_p) = parse_expr(sub);
   let outer = Par { ...p, decl_count: r_p.decl_count, type_errs: r_p.type_errs, todos: r_p.todos };
   let faulted = r_p.type_errs.len() > p.type_errs.len() || holds_sentinel(r_expr);
@@ -4126,7 +4121,7 @@ function parse_block_items(p: Par): (ast.Stmt[], boolean, ast.Expr, boolean, Par
   if (p.peek_punct() != "{") {
     return (leading, have_tail, tail, false, p);
   }
-  let (items, items_tail, items_value, q) = parse_branch_items(Par { ...p.advance(), tail_close: p.tables.closers[p.pos], tail_kind: TAIL_VALUE_BRANCH });
+  let (items, items_tail, items_value, q) = parse_branch_items(Par { ...p.advance(), tail_close: p.tables.closers[p.pos], tail_kind: ValueTail });
   q = Par { ...q, tail_close: p.tail_close, tail_kind: p.tail_kind };
   if (q.peek_punct() == "}") {
     q = q.advance();
@@ -5004,11 +4999,14 @@ function block_after_head(head: Par, after: Par): Par {
 struct LetElseTail { else_body: ast.Stmt[], rest: ast.Stmt[], rt: string, value_local: string, par: Par }
 
 function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
-  let kind = TAIL_NONE;
+  let kind = NoTail;
   if (p.tail_close >= 0 && enclosing_close(p) == p.tail_close) {
     kind = p.tail_kind;
   }
-  let value = kind == TAIL_VALUE_BRANCH;
+  let value = match (kind) {
+    ValueTail => true,
+    NoTail | LambdaTail | VoidLambdaTail => false,
+  };
   let else_body: ast.Stmt[] = [];
   let else_rt = "i32";
   let written = p.peek_keyword() == "else";
@@ -5041,8 +5039,13 @@ function parse_let_else_tail(p: Par, line: i32, col: i32): LetElseTail {
     let local = "__il" + dl_itoa(line) + "_" + dl_itoa(col) + "_r";
     return LetElseTail { else_body: value_arm_body(else_body, local), rest: value_arm_body(rest, local), rt: wider_rt(rest_rt, else_rt), value_local: local, par: rp };
   }
-  if (kind == TAIL_LAMBDA || kind == TAIL_LAMBDA_VOID_BRANCHES) {
-    let (body, bp) = parse_block_body_mode(p, true, false, kind == TAIL_LAMBDA_VOID_BRANCHES);
+  let void_branches: Option[boolean] = match (kind) {
+    LambdaTail => Some(false),
+    VoidLambdaTail => Some(true),
+    NoTail | ValueTail => None,
+  };
+  if let Some(void_tail) = void_branches {
+    let (body, bp) = parse_block_body_mode(p, true, false, void_tail);
     return LetElseTail { else_body: else_body, rest: body, rt: "", value_local: "", par: bp };
   }
   let rest: ast.Stmt[] = [];
@@ -5097,9 +5100,9 @@ function parse_lambda_body(p: Par, void_branches: boolean): (ast.Stmt[], Par) {
   if (p.peek_punct() != "{") {
     return ([s_unknown(p, ast.fault_mark(REPORTED))], p.expect("{"));
   }
-  let kind = TAIL_LAMBDA;
+  let kind = LambdaTail;
   if (void_branches) {
-    kind = TAIL_LAMBDA_VOID_BRANCHES;
+    kind = VoidLambdaTail;
   }
   let (lb_body, lb_p) = parse_block_body_mode(Par { ...p.advance(), tail_close: p.tables.closers[p.pos], tail_kind: kind }, true, false, void_branches);
   p = Par { ...lb_p, tail_close: p.tail_close, tail_kind: p.tail_kind };
@@ -7548,7 +7551,7 @@ pub function parse_program(toks: lexer.Token[]): ast.Stmt[] {
   if let Some(le) = stream_lex_error(toks) {
     return [s_unknown_at(lex_fault(le), le.line, le.col)];
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: false, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let out: ast.Stmt[] = [];
   while (!p.at_end()) {
     let (r_stmt, r_p) = parse_stmt(p);
@@ -18474,7 +18477,7 @@ function parse_module_flagged(toks: lexer.Token[], verbatim: boolean): (Module, 
   if let Some(le) = stream_lex_error(toks) {
     return lex_error_module(le);
   }
-  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: TAIL_NONE };
+  let p = Par { decl_count: 0, toks: toks, pos: 0, no_struct: false, map_kind: -1, tables: scan_tables(toks), verbatim: verbatim, depth: 0, type_errs: [], todos: [], tail_at: [], tail_is: [], strict_semi: false, tail_close: -1, tail_kind: NoTail };
   let funcs: ast.FuncDecl[] = [];
   let trait_defaults: TraitDefault[] = [];
   let trait_reqs: TraitReq[] = [];

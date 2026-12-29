@@ -50,12 +50,13 @@ import "./semreach";
 import "./flatten";
 import "./treeshake";
 import "./passing";
+import "core/cmp";
 import "std/envflag";
 import "std/string";
 
 // idle: the calls that start at the roots did not reach the function. A later
 // pass can still make a call to it.
-pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, dropped: boolean, idle: boolean }
+pub struct Produced { ok: boolean, why: string, func: ssasem.Func, modes: passing.Mode[], template: boolean, key: string, requests: Request[], bodyless: boolean, analysis: Option[ssasem.Analysis], view_escape: i32, view_store: sourcepos.SourcePos, dropped: boolean, idle: boolean }
 
 pub struct Request { key: string, name: string, binding: ssasem.Binding }
 
@@ -5860,7 +5861,7 @@ function iterate_array(fo: ast.StmtFor, s: State): State {
   let count = s.names.len();
   let scope = s.scope;
   s = terminate(s, ssa.t_br(header));
-  let at_header = written_at(s, count, loop_writes(fo.body, [index_name()]));
+  let at_header = written_at(s, count, loop_writes(fo.body, ast.append_for_names([index_name()], fo)));
   s = open_header(s, header, pred, at_header);
   let h = Header { at: at_header, vals: s.vals };
   s = State { ...s, loops: s.loops.append(Loop { label: fo.label, header: header, next: step_id, exit: exit_id, entry_count: count, breaks: [], continues: [] }) };
@@ -6516,7 +6517,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false };
 }
 
 // What a body takes from the options of the build and from the module.
@@ -6535,7 +6536,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
   }
   let none: string[] = [];
   let unions = cell_new(UnionMemo { owners: util.name_index(none), facts: [], matched: util.name_index(none), types: [], names: [] });
-  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), concretes: [] }) };
+  return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
 }
 
 // The types that implement the traits of a `dyn` type which a declaration of
@@ -7828,7 +7829,7 @@ function (ts: TypeSet) added_type(key: string, t: typeinfo.Type): TypeSet {
 
 function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, envs: EnvContract[]): Closed {
   let rows = ssasem.no_env_rows();
-  let drows = ssasem.no_env_rows();
+  let drows: ssasem.EnvRow[] = [];
   let requests: Request[] = [];
   let table = schemas(named, s, memo);
   let no_names: string[] = [];
@@ -7858,12 +7859,9 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     for id in first_dyn..reached.dyns.types.len() {
       let t = reached.dyns.types[id];
-      for c in dyn_concretes(t, s) {
-        if (drows.has(t, c)) {
-          continue;
-        }
-        drows = drows.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
-        named = named.append(c);
+      for row in dyn_rows(t, s) {
+        drows = drows.append(row);
+        named = named.append(row.env_ty);
         grown = true;
       }
     }
@@ -7872,7 +7870,7 @@ function env_rows_closed(named: typeinfo.Type[], s: State, memo: SchemaMemo, env
     }
     table = schemas(named, s, table.memo);
   }
-  return Closed { rows: rows.rows, dyns: drows.rows, table: table, requests: requests };
+  return Closed { rows: rows.rows, dyns: drows, table: table, requests: requests };
 }
 
 struct Reach { fns: TypeSet, dyns: TypeSet }
@@ -7930,20 +7928,25 @@ function reach_in(t: typeinfo.Type, own r: Reach, fns: boolean): Reach {
   return r;
 }
 
-// The concrete types of each `dyn` type that a body of the module met, by its
-// spelling.
-struct DynMemo { types: util.NameIndex, concretes: typeinfo.Type[][] }
+// The rows of each `dyn` type that a body of the module met, by its spelling.
+struct DynMemo { types: util.NameIndex, rows: ssasem.EnvRow[][] }
 
-function dyn_concretes(t: typeinfo.Type, s: State): typeinfo.Type[] {
+// A row for each concrete type of the `dyn` type `t`.
+function dyn_rows(t: typeinfo.Type, s: State): ssasem.EnvRow[] {
   let key = typeinfo.spelling(t);
   let memo = s.dyn_found.get();
   let at = memo.types.find(key);
   if (at >= 0) {
-    return memo.concretes[at];
+    return memo.rows[at];
   }
-  let found = dyn_concretes_of(t, s);
-  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), concretes: memo.concretes.append(found) });
-  return found;
+  let found = ssasem.no_env_rows();
+  for c in dyn_concretes_of(t, s) {
+    if (!found.has(t, c)) {
+      found = found.added(ssasem.EnvRow { fn_ty: t, env_ty: c });
+    }
+  }
+  s.dyn_found.set(DynMemo { types: util.grown(memo.types, key), rows: memo.rows.append(found.rows) });
+  return found.rows;
 }
 
 function dyn_concretes_of(t: typeinfo.Type, s: State): typeinfo.Type[] {
@@ -7975,7 +7978,7 @@ function note_dyn_enums(s: State): void {
     seen = reach_in(t, seen, false);
   }
   for t in seen.dyns.types {
-    let ignored = dyn_concretes(t, s);
+    let ignored = dyn_rows(t, s);
   }
 }
 
@@ -8238,7 +8241,7 @@ function finished(entry: Entry, s: State, name: string, memo: SchemaMemo, finali
     f = range_rewrites(f);
   }
   f = ssaquotient.shared_quotients(f);
-  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, dropped: false, idle: false }, memo: table.memo };
+  return Made { p: Produced { ok: true, why: "", func: f, modes: modes, template: false, key: "", requests: util.append_all(s.requests, closed.requests), bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false }, memo: table.memo };
 }
 
 function unresolved_result_spelling(fd: ast.FuncDecl, s: State): string {
@@ -8493,25 +8496,22 @@ function reach_call(call: ast.ExprCall, c: Carried, known: Handers): i64 {
 // of a type, as `Finder.make(a)`, gets its first argument as parameter 0.
 // A name that the body does not bind can be a type that a key does not
 // show, so such a call takes both readings.
-const CALL_METHOD: i32 = 0;
+@derive(cmp.Eq)
+enum FieldCall { MethodCall, StaticCall, EitherCall }
 
-const CALL_STATIC: i32 = 1;
-
-const CALL_EITHER: i32 = 2;
-
-function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): i32 {
+function field_call(fa: ast.ExprFieldAccess, c: Carried, known: Handers): FieldCall {
   if let ast.ExprIdent(id) = fa.obj {
     if (c.values.has(id.name)) {
-      return CALL_METHOD;
+      return MethodCall;
     }
     if (known.statics.has(id.name + "." + fa.field)) {
-      return CALL_STATIC;
+      return StaticCall;
     }
     if (known.static_names.has(fa.field)) {
-      return CALL_EITHER;
+      return EitherCall;
     }
   }
-  return CALL_METHOD;
+  return MethodCall;
 }
 
 // The parameters that the arguments in the positions `kept` can hold.
@@ -8522,14 +8522,14 @@ function reach_positions(call: ast.ExprCall, kept: i64, c: Carried, known: Hande
   let out: i64 = 0;
   if let ast.ExprFieldAccess(fa) = call.callee {
     let how = field_call(fa, c, known);
-    if (how == CALL_STATIC) {
+    if (how == StaticCall) {
       return reach_args(call.args, kept, c, known);
     }
     if ((kept & param_bit(0)) != 0) {
       out = reach(fa.obj, c, known);
     }
     for i in 0..call.args.len() {
-      let bits = if (how == CALL_EITHER) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
+      let bits = if (how == EitherCall) { param_bit(i) | param_bit(i + 1) } else { param_bit(i + 1) };
       if ((kept & bits) != 0) {
         out |= reach(call.args[i], c, known);
       }
@@ -8593,7 +8593,7 @@ function static_bits(fa: ast.ExprFieldAccess, known: Handers, keyed: i64[]): i64
 // A call of a field of a function type can keep each of its arguments.
 function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods: i64[], statics: i64[], keyed: i64[]): i64 {
   let how = field_call(fa, c, known);
-  if (how == CALL_STATIC) {
+  if (how == StaticCall) {
     return static_bits(fa, known, keyed);
   }
   if (known.closure_fields.has(fa.field) && !known.method_names.has(fa.field)) {
@@ -8605,7 +8605,7 @@ function field_bits(fa: ast.ExprFieldAccess, c: Carried, known: Handers, methods
     out = methods[mat];
   }
   let sat = known.static_names.find(fa.field);
-  if (how == CALL_EITHER && sat >= 0) {
+  if (how == EitherCall && sat >= 0) {
     out |= statics[sat];
   }
   return out;
@@ -9870,6 +9870,10 @@ function with_params(held: i32[], more: i32[]): i32[] {
   return held;
 }
 
+// The `view_escape` of a body that stores a view in a variable that outlives
+// the storage of the view. `view_store` has the position.
+const VIEW_STORED: i32 = 3;
+
 function anchor_module(all: Produced[], names: string[], verify: boolean): Anchored {
   let anchors: ssasem.Anchor[] = [];
   let copied = true;
@@ -9915,9 +9919,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
       let source = ssasem.result_anchor(p.func, anchors, names);
       p = Produced { ...refuse("view result escapes its source"), key: p.key, view_escape: source.escape_kind };
     }
-    if (verify && p.ok && !p.template) {
+    if (p.ok && !p.template) {
       p = Produced { ...p, func: ssasem.Func { ...p.func, anchors: anchors } };
       let plan = ssasem.merge_copies(p.func);
+      if (!verify && plan.lent < 0) {
+        out = out.append(p);
+        continue;
+      }
       if (plan.why != "") {
         p = Produced { ...refuse(plan.why), key: p.key };
       } else {
@@ -9929,7 +9937,13 @@ function anchor_module(all: Produced[], names: string[], verify: boolean): Ancho
         }
         let analysis = ssasem.analyze(p.func);
         if (!analysis.ok) {
-          p = Produced { ...refuse("produced graph fails semantic verification: " + analysis.why), key: p.key };
+          let why = "produced graph fails semantic verification: " + analysis.why;
+          if (plan.lent >= 0) {
+            let stored = sourcepos.outermost(p.func.source_positions, sourcepos.at(p.func.source_positions.values, plan.lent));
+            p = Produced { ...refuse(why), key: p.key, view_escape: VIEW_STORED, view_store: stored };
+          } else {
+            p = Produced { ...refuse(why), key: p.key };
+          }
         } else {
           p = Produced { ...p, func: ssasem.checked_schema(p.func, analysis), analysis: Some(analysis) };
         }
@@ -10564,8 +10578,22 @@ pub function build_module_with(mod: parser.Module, opts: BuildOpts): Built {
   return produce_module(mod, true, opts);
 }
 
+function stores_view(all: Produced[]): boolean {
+  for p in all {
+    if (p.view_escape == VIEW_STORED) {
+      return true;
+    }
+  }
+  return false;
+}
+
 pub function check_views(mod: parser.Module): util.Diag[] {
-  return view_escape_diags(mod, produce_module(mod, false, plain_build()));
+  let built = produce_module(mod, false, plain_build());
+  if (stores_view(built.decls) || stores_view(built.instances)) {
+    // Only a build with debug lines has the position of the store.
+    built = produce_module(mod, false, BuildOpts { ...plain_build(), debug_lines: true });
+  }
+  return view_escape_diags(mod, built);
 }
 
 function produce_module(mod: parser.Module, verify: boolean, opts: BuildOpts): Built {
@@ -10734,10 +10762,12 @@ function laid_records(records: semrecords.Records, laid: semrecords.Record[]): s
 
 pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
   let kinds: i32[] = [];
+  let stored: sourcepos.SourcePos[] = [];
   let names: string[] = [];
   let i = 0;
   while (i < mod.funcs.len()) {
     kinds = kinds.append(built.decls[i].view_escape);
+    stored = stored.append(built.decls[i].view_store);
     names = names.append(parser.decl_key(mod.funcs[i]));
     i += 1;
   }
@@ -10746,11 +10776,12 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
     let at = decl_index.find(p.key);
     if (p.view_escape > 0 && at >= 0 && kinds[at] == 0) {
       kinds = kinds.with(at, p.view_escape);
+      stored = stored.with(at, p.view_store);
     }
   }
   let out: util.Diag[] = [];
   for i in 0..kinds.len() {
-    if (kinds[i] > 0) {
+    if (kinds[i] > 0 && kinds[i] != VIEW_STORED) {
       let code = "E063";
       if (kinds[i] == 2) {
         code = "E065";
@@ -10773,6 +10804,30 @@ pub function view_escape_diags(mod: parser.Module, built: Built): util.Diag[] {
         });
       }
     }
+  }
+  let reported = util.name_index([]);
+  for i in 0..kinds.len() {
+    if (kinds[i] != VIEW_STORED) {
+      continue;
+    }
+    let fd = mod.funcs[i];
+    let at = stored[i];
+    if (at.line <= 0) {
+      at = sourcepos.SourcePos { line: fd.line, col: util.i32_to_string(fd.col), scope: 0 };
+    }
+    let key = util.i32_to_string(at.line) + ":" + at.col;
+    if (reported.has(key)) {
+      continue;
+    }
+    reported = reported.added(key);
+    out = out.append(util.Diag {
+      length: 0,
+      related: [],
+      code: "E063",
+      message: "a `[T]` slice is stored in a variable that outlives the block of its storage: store an owned array (`T[]`), or declare the storage in the block of the variable",
+      line: at.line, col: util.digits_to_i32(at.col),
+      fix: None,
+    });
   }
   return out;
 }
