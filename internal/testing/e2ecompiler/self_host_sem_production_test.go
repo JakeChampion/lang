@@ -2945,6 +2945,7 @@ function main(): i32 {
 }
 `},
 	{name: "os-floor-signals-and-process", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
+import "std/process";
 import "std/signal";
 import "std/workdir";
 
@@ -2955,14 +2956,14 @@ function signals(): i32 {
     if (signal.default(2) >= 0) { n = n + 1; }
     let was: i64 = signal.block(0i64);
     if (was >= 0i64) { n = n + 1; }
-    if (priority() > -21) { n = n + 1; }
+    if (process.niceness() > -21) { n = n + 1; }
     let gs: i64[] = identity.groups();
     if (gs.len() >= 0) { n = n + 1; }
     match (identity.set_groups(gs)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    match (set_process_group(0, 0)) {
+    match (process.set_group(0, 0)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -2979,6 +2980,7 @@ function main(): i32 { return signals(); }
 `},
 	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/filesystem";
 import "std/identity";
+import "std/process";
 function sockets(): i32 {
     let n: i32 = 0;
     let listener: Socket = tcp_listen(0);
@@ -3006,7 +3008,7 @@ function sockets(): i32 {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
-    match (set_priority(priority())) {
+    match (process.set_niceness(process.niceness())) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
     }
@@ -4726,6 +4728,7 @@ import "std/terminal";
 import "std/clock";
 import "std/filemode";
 import "std/filesystem";
+import "std/process";
 
 import "std/rand";
 function main(): i32 {
@@ -4735,8 +4738,8 @@ function main(): i32 {
     let bs: u8[] = rand.bytes(8);
     let n: i32 = system.cpus();
     let tty: boolean = terminal.is_terminal(99);
-    let alive: boolean = process_alive(1);
-    let pr: i32 = priority();
+    let alive: boolean = process.is_alive(1);
+    let pr: i32 = process.niceness();
     let old: i32 = filemode.set_mask(18);
     filesystem.flush();
     let score: i32 = bs.len();
@@ -4754,11 +4757,12 @@ function main(): i32 {
 		"runtime __fern_priority: produced",
 	}, src: `import "std/filemode";
 import "std/filesystem";
+import "std/process";
 function mk(p: string): IoError { return NotFound(p + "!"); }
 function main(): i32 {
     let old: i32 = filemode.set_mask(18);
     filesystem.flush();
-    let pr: i32 = priority();
+    let pr: i32 = process.niceness();
     let back: i32 = filemode.set_mask(old);
     let n: i32 = 0;
     match (mk("path")) {
@@ -4787,6 +4791,7 @@ function main(): i32 {
 		"runtime __fern_remove_file: produced", "runtime __fern_remove_dir: produced",
 		"runtime __fern_set_priority: produced", "runtime __fern_truncate: produced",
 	}, src: `import "std/filemode";
+import "std/process";
 function ok(r: Result[void, IoError]): i32 {
     match (r) { Ok(_) => { return 1; }, Err(_) => { return 0; } }
 }
@@ -4804,7 +4809,7 @@ function main(): i32 {
     n = n + ok(rename(d + "/s", d + "/t"));
     n = n + ok(remove_file(d + "/t"));
     n = n + ok(remove_dir(d));
-    n = n + ok(set_priority(priority()));
+    n = n + ok(process.set_niceness(process.niceness()));
     n = n + missing(truncate(d + "/gone", 2 as i64));
     n = n + missing(remove_file(d + "/gone"));
     return n;

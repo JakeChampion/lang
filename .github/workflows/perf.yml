@@ -66,6 +66,10 @@ on:
         description: "Baseline ref for an optional native MP2 comparison on x86-64 and ARM64"
         type: string
         default: ""
+      page:
+        description: "Compare std/vision/page with OpenCV on x86-64 and ARM64"
+        type: boolean
+        default: false
 
 env:
   # git stops a fetch that gets less than 1 MB a second for a minute,
@@ -75,7 +79,7 @@ env:
 
 jobs:
   bench:
-    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.native_baseline == '' && inputs.audio_baseline == '') }}
+    if: ${{ github.event_name != 'workflow_dispatch' || (inputs.native_baseline == '' && inputs.audio_baseline == '' && !inputs.page) }}
     strategy:
       fail-fast: false
       matrix:
@@ -459,6 +463,44 @@ jobs:
             candidate/build/audio-pair/*.json
             candidate/build/audio-convenience/results.json
             candidate/build/mp3-pair/*/results.json
+          if-no-files-found: error
+
+  page-pair:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.page }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04, host: x86_64 }
+          - { runner: ubuntu-24.04-arm, host: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
+      - name: Install OpenCV
+        run: |
+          python3 -m venv "$RUNNER_TEMP/opencv"
+          "$RUNNER_TEMP/opencv/bin/pip" install --require-hashes -r bench/vision/requirements-opencv.txt
+      - name: Build the compiler
+        run: bash bootstrap/bootstrap.sh build
+      - name: Compare with OpenCV
+        run: |
+          mkdir -p build/page-pair
+          for run in 1 2 3 4 5 6 7 8; do
+            FERN="$PWD/bin/fern-selfhost" "$RUNNER_TEMP/opencv/bin/python" scripts/bench-page > "build/page-pair/$run.json"
+            cat "build/page-pair/$run.json"
+          done
+      - name: Upload every timing
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: page-pair-${{ matrix.host }}
+          path: build/page-pair/*.json
           if-no-files-found: error
 
   native-pair:

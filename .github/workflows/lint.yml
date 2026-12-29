@@ -90,6 +90,9 @@ jobs:
         target: [check-library-sources, check-driver-sources]
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - run: make ${{ matrix.target }}
 
@@ -99,5 +102,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+      - uses: ./.github/actions/sources
       - uses: ./.github/actions/setup-fern
       - run: make fern-test-cache

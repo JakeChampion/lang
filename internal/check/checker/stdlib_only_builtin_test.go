@@ -306,3 +306,28 @@ func TestFilesystemBuiltinsAreStdlibOnly(t *testing.T) {
 		})
 	}
 }
+
+// A program controls a process through std/process.
+func TestProcessControlBuiltinsAreStdlibOnly(t *testing.T) {
+	for _, tc := range []struct{ call, wrapper string }{
+		{`process_alive(1)`, `process.is_alive(1)`},
+		{`set_process_group(0, 0)`, `process.set_group(0, 0)`},
+		{`priority()`, `process.niceness()`},
+		{`set_priority(5)`, `process.set_niceness(5)`},
+	} {
+		builtin, _, _ := strings.Cut(tc.call, "(")
+		t.Run(builtin, func(t *testing.T) {
+			err := checkSource(t, "function main(): i32 { let _ = "+tc.call+"; return 0; }")
+			if err == nil || !hasCode(err, "E097") || !strings.Contains(err.Error(), StdlibOnlyBuiltins[builtin]) {
+				t.Fatalf("want E097 naming %s, got %v", StdlibOnlyBuiltins[builtin], err)
+			}
+			prog, _, err := modload.LoadSource("import \"std/process\";\nfunction main(): i32 { let _ = " + tc.wrapper + "; return 0; }")
+			if err == nil {
+				_, err = Check(prog)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v", tc.wrapper, err)
+			}
+		})
+	}
+}

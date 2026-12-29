@@ -3,6 +3,7 @@
 // recording that the app gives it. It keeps the rows of the encoder for
 // the current part of the speech.
 
+import "std/process";
 import "std/utf8";
 import "std/worker";
 import "./engine";
@@ -26,7 +27,7 @@ pub struct Listener { service: worker.Service[Held], answer: Option[Done] }
 
 function held(dir: string, kind: engine.Kind, nice: i32): Held {
   if (nice > 0) {
-    let set = set_priority(nice);
+    let set = process.set_niceness(nice);
   }
   return match (engine.load(dir, kind)) {
     Ok(l) => {

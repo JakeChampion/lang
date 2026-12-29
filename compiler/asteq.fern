@@ -23,11 +23,11 @@ function expr_call_left(a: ast.ExprCall, b: ast.ExprCall, left: i32): i32 {
   if (left <= 0 || a.line != b.line || a.col != b.col || a.ty != b.ty || a.type_args != b.type_args) {
     return -1;
   }
-  left = expr_left(a.callee, b.callee, left - 1);
+  left = expr_list_left(a.args, b.args, left - 1);
   if (left < 0) {
     return -1;
   }
-  return expr_list_left(a.args, b.args, left);
+  return expr_left(a.callee, b.callee, left);
 }
 
 function expr_left(a: ast.Expr, b: ast.Expr, left: i32): i32 {

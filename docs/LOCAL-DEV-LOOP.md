@@ -164,6 +164,11 @@ branch with `native_baseline` set to the baseline commit. That optional mode
 builds both fixpoints sequentially on one `macos-15` runner and uploads the
 paired timings. An empty `native_baseline` runs the ordinary Perf jobs.
 
+To compare `std/vision/page` with OpenCV, dispatch the Perf workflow with
+`page` set to true. Its `page-pair` job runs `scripts/bench-page` eight times
+on one x86-64 runner and on one ARM64 runner. Compare the least time of each
+step, because one run on a shared machine has noise in it.
+
 ## `make bootstrap`: the Go-less build, and `make distcheck`
 
 `make bootstrap` (pinned stage0 compiling the whole compiler, then the smoke
