@@ -294,10 +294,7 @@ function header_needs_parens(e: ast.Expr): boolean {
       return header_needs_parens(b.left) || header_needs_parens(b.right);
     },
     ast.ExprCall(c) => {
-      if let ast.ExprLambda(l) = c.callee {
-        return l.origin == ast.ORIGIN_BLOCK;
-      }
-      return header_needs_parens(c.callee);
+      return is_block_value(e) || header_needs_parens(c.callee);
     },
     _ => {
       return false;
@@ -385,12 +382,32 @@ function print_return_only_c(body: ast.Stmt[], depth: i32, f: Fmt): (string, Fmt
       if (expr_is_missing(r.value) || match (as_use(r.value)) { Some(_) => true, None => false }) {
         return ("", f);
       }
-      return print_expr_c(r.value, prec_lowest(), depth, f);
+      return print_leading_c(r.value, false, depth, f);
     },
     _ => {
       return ("", f);
     }
   }
+}
+
+// print_leading_c prints a value in a place where a first `{` opens a body. A
+// value that starts with a block has parentheses. With block_fits, a value
+// that is only a block has none.
+function print_leading_c(e: ast.Expr, block_fits: boolean, depth: i32, f: Fmt): (string, Fmt) {
+  let (text, g) = print_expr_c(e, prec_lowest(), depth, f);
+  if (text.starts_with("{") && !(block_fits && is_block_value(e))) {
+    return ("(" + text + ")", g);
+  }
+  return (text, g);
+}
+
+function is_block_value(e: ast.Expr): boolean {
+  if let ast.ExprCall(c) = e {
+    if let ast.ExprLambda(l) = c.callee {
+      return l.origin == ast.ORIGIN_BLOCK;
+    }
+  }
+  return false;
 }
 
 // The state after the braces of a lambda on `line` whose body is one return
@@ -896,7 +913,7 @@ function arm_expr_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32, 
     return ("", f);
   }
   if (bare && body.len() == 1 && !is_value_let_else(tail_expr(last)) && !holds_comment(f, first_line(tail_expr(last)))) {
-    return print_expr_c(tail_expr(last), prec_lowest(), depth, f);
+    return print_leading_c(tail_expr(last), false, depth, f);
   }
   return print_value_block(body, tail_expr(last), true, depth, f);
 }
@@ -911,7 +928,7 @@ function local_arm_value(body: ast.Stmt[], v: string, bare: boolean, depth: i32,
         return ("", f);
       }
       if (bare && body.len() == 1 && !is_value_let_else(set.value) && !holds_comment(f, ast.stmt_line(last))) {
-        return print_expr_c(set.value, prec_lowest(), depth, f);
+        return print_leading_c(set.value, false, depth, f);
       }
       return print_value_block(body, set.value, true, depth, f);
     }
@@ -952,7 +969,7 @@ function print_value_block(body: ast.Stmt[], tail: ast.Expr, show_tail: boolean,
     h = h1;
   }
   if (show_tail) {
-    let (tv, h2) = print_expr_c(tail, prec_lowest(), depth, h);
+    let (tv, h2) = print_leading_c(tail, true, depth, h);
     out = out + tv + " ";
     h = h2;
   }
@@ -1090,7 +1107,7 @@ function print_value_tail(tail: ast.Expr, after_stmt: boolean, depth: i32, f: Fm
     out = "\n";
   }
   let (lead, g) = drain_leading(f, ln, depth);
-  let (tv, g1) = print_expr_c(tail, prec_lowest(), depth, g);
+  let (tv, g1) = print_leading_c(tail, true, depth, g);
   let (tr, g2) = emit_trailing(g1, ln);
   let (tr2, g3) = emit_trailing(g2, last_line(tail, g2.spans));
   return (out + lead + indent_str(depth) + tv + tr + tr2 + "\n", g3);
