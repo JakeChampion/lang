@@ -3,6 +3,7 @@ import "./ast";
 import "./capturebox";
 import "./astwalk";
 import "./parser";
+import "./typeref";
 import "./astbuild";
 import "./lexer";
 import "./lenelide";
@@ -6313,7 +6314,7 @@ function decl_param_mode(fd: ast.FuncDecl, at: i32, t: typeinfo.Type): passing.M
 }
 
 function coarse_fn_tag_without_contract(fd: ast.FuncDecl): boolean {
-  return fd.ret_fn_ret.len() == 0 && parser.is_coarse_fn_tag(fd.ret_type);
+  return fd.ret_fn_ret.len() == 0 && typeref.is_coarse_fn_tag(fd.ret_type);
 }
 
 function inferred_result(fd: ast.FuncDecl, scope: checker.Scope, b: ssasem.Binding, contracts: ssasem.Contract[]): typeinfo.Type {
@@ -6614,10 +6615,10 @@ function spelled_dyn_sets(spelling: string, own acc: string[]): string[] {
   if (util.index_of_sub(spelling, "dyn ") < 0) {
     return acc;
   }
-  return ref_dyn_sets(parser.parse_type_ref(spelling), acc);
+  return ref_dyn_sets(typeref.parse_type_ref(spelling), acc);
 }
 
-function ref_dyn_sets(r: parser.TypeRef, own acc: string[]): string[] {
+function ref_dyn_sets(r: typeref.TypeRef, own acc: string[]): string[] {
   if (r.base.starts_with("dyn ") && !util.has_str(acc, r.base)) {
     acc = acc.append(r.base);
   }
@@ -8175,7 +8176,7 @@ function bracket_entries(t: string): string[] {
   if (lb < 0 || t[t.len() - 1] != b']') {
     return none;
   }
-  return parser.split_top_commas(slice_unchecked(t, lb + 1, t.len() - 1).to_owned());
+  return typeref.split_top_commas(slice_unchecked(t, lb + 1, t.len() - 1).to_owned());
 }
 
 function same_modulo_spaces(a: string, b: string): boolean {

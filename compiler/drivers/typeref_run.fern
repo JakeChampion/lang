@@ -1,5 +1,5 @@
 import "../ast";
-import "../parser";
+import "../typeref";
 import "../util";
 
 function b2s(b: boolean): string {
@@ -12,7 +12,7 @@ function b2s(b: boolean): string {
 struct CheckResult { bad: i32, line: string }
 
 function check(s: string): CheckResult {
-  let r = parser.render_type_ref(parser.parse_type_ref(s));
+  let r = typeref.render_type_ref(typeref.parse_type_ref(s));
   if (r == s) {
     return CheckResult { bad: 0, line: "ok   " + s + "\n" };
   }
@@ -21,7 +21,7 @@ function check(s: string): CheckResult {
 
 // 1 when spelling_is_fn_value disagrees with the parse of `s`.
 function fn_value_mismatch(s: string): i32 {
-  if (parser.spelling_is_fn_value(s) != parser.ref_is_fn_value(parser.parse_type_ref(s))) {
+  if (typeref.spelling_is_fn_value(s) != typeref.ref_is_fn_value(typeref.parse_type_ref(s))) {
     return 1;
   }
   return 0;
@@ -52,7 +52,7 @@ function main(): i32 {
     out += cr.line;
   }
 
-  let mp = parser.parse_type_ref("Map[string, Option[i32]]");
+  let mp = typeref.parse_type_ref("Map[string, Option[i32]]");
   out = out + "struct Map base=" + mp.base
     + " args=" + util.i32_to_string(mp.args.len())
     + " depth=" + util.i32_to_string(mp.array_depth)
@@ -61,13 +61,13 @@ function main(): i32 {
   out = out + "struct Map.arg1 base=" + inner1.base
     + " args=" + util.i32_to_string(inner1.args.len()) + "\n";
 
-  let tp = parser.parse_type_ref("(i32, string)[]");
+  let tp = typeref.parse_type_ref("(i32, string)[]");
   out = out + "struct tuparr base=" + tp.base
     + " args=" + util.i32_to_string(tp.args.len())
     + " depth=" + util.i32_to_string(tp.array_depth)
     + " tuple=" + b2s(tp.is_tuple) + "\n";
 
-  let ar = parser.parse_type_ref("Foo[][][]");
+  let ar = typeref.parse_type_ref("Foo[][][]");
   out = out + "struct arr3 base=" + ar.base
     + " args=" + util.i32_to_string(ar.args.len())
     + " depth=" + util.i32_to_string(ar.array_depth) + "\n";
@@ -85,105 +85,105 @@ function main(): i32 {
   }
 
   for view in ["[u8]", "[[i32]]", "[u8[]]", "[(T) => U]"] {
-    if (!parser.spelling_is_view(view)) {
+    if (!typeref.spelling_is_view(view)) {
       bad += 1;
     }
   }
   for other in ["", "[]", "[u8][]", "[u8][i32]", "Map[T, U]", "() => [u8]"] {
-    if (parser.spelling_is_view(other)) {
+    if (typeref.spelling_is_view(other)) {
       bad += 1;
     }
   }
-  let vw = parser.parse_type_ref("[u8][]");
+  let vw = typeref.parse_type_ref("[u8][]");
   out = out + "struct viewarr view=" + b2s(vw.is_view)
     + " depth=" + util.i32_to_string(vw.array_depth)
-    + " elemview=" + b2s(parser.elem_type_ref(vw).is_view)
-    + " elem=" + parser.render_type_ref(parser.elem_type_ref(vw).args[0]) + "\n";
+    + " elemview=" + b2s(typeref.elem_type_ref(vw).is_view)
+    + " elem=" + typeref.render_type_ref(typeref.elem_type_ref(vw).args[0]) + "\n";
 
-  let f2: parser.TypeRef = parser.parse_type_ref("(T, T) => i32");
+  let f2: typeref.TypeRef = typeref.parse_type_ref("(T, T) => i32");
   out = out + "struct fn2 base=" + f2.base
     + " args=" + util.i32_to_string(f2.args.len())
     + " depth=" + util.i32_to_string(f2.array_depth)
     + " tuple=" + b2s(f2.is_tuple)
     + " fn=" + b2s(f2.is_fn)
-    + " ret=" + parser.render_type_ref(f2.args[f2.args.len() - 1]) + "\n";
+    + " ret=" + typeref.render_type_ref(f2.args[f2.args.len() - 1]) + "\n";
 
-  let f0: parser.TypeRef = parser.parse_type_ref("() => P");
+  let f0: typeref.TypeRef = typeref.parse_type_ref("() => P");
   out = out + "struct fn0 args=" + util.i32_to_string(f0.args.len())
     + " fn=" + b2s(f0.is_fn)
-    + " ret=" + parser.render_type_ref(f0.args[0]) + "\n";
+    + " ret=" + typeref.render_type_ref(f0.args[0]) + "\n";
 
-  let fh: parser.TypeRef = parser.parse_type_ref("(() => T) => U");
+  let fh: typeref.TypeRef = typeref.parse_type_ref("(() => T) => U");
   out = out + "struct fnho args=" + util.i32_to_string(fh.args.len())
     + " fn=" + b2s(fh.is_fn)
     + " p0fn=" + b2s(fh.args[0].is_fn)
-    + " ret=" + parser.render_type_ref(fh.args[1]) + "\n";
+    + " ret=" + typeref.render_type_ref(fh.args[1]) + "\n";
 
-  let fr: parser.TypeRef = parser.parse_type_ref("(T) => U[][]");
-  out = out + "struct fnarrret fn=" + b2s(parser.ref_is_fn_value(fr))
+  let fr: typeref.TypeRef = typeref.parse_type_ref("(T) => U[][]");
+  out = out + "struct fnarrret fn=" + b2s(typeref.ref_is_fn_value(fr))
     + " depth=" + util.i32_to_string(fr.array_depth)
-    + " retdepth=" + util.i32_to_string(parser.ref_fn_result(fr).array_depth) + "\n";
-  let fa: parser.TypeRef = parser.parse_type_ref("((T) => U)[]");
-  out = out + "struct arrfn fn=" + b2s(parser.ref_is_fn_value(fa))
+    + " retdepth=" + util.i32_to_string(typeref.ref_fn_result(fr).array_depth) + "\n";
+  let fa: typeref.TypeRef = typeref.parse_type_ref("((T) => U)[]");
+  out = out + "struct arrfn fn=" + b2s(typeref.ref_is_fn_value(fa))
     + " depth=" + util.i32_to_string(fa.array_depth)
-    + " elemfn=" + b2s(parser.ref_is_fn_value(parser.elem_type_ref(fa))) + "\n";
-  let fg: parser.TypeRef = parser.parse_type_ref("((((T) => U)))");
-  out = out + "struct groupedfn fn=" + b2s(parser.ref_is_fn_value(fg))
-    + " params=" + parser.ref_fn_param_spellings(fg).join(",")
-    + " ret=" + parser.render_type_ref(parser.ref_fn_result(fg)) + "\n";
+    + " elemfn=" + b2s(typeref.ref_is_fn_value(typeref.elem_type_ref(fa))) + "\n";
+  let fg: typeref.TypeRef = typeref.parse_type_ref("((((T) => U)))");
+  out = out + "struct groupedfn fn=" + b2s(typeref.ref_is_fn_value(fg))
+    + " params=" + typeref.ref_fn_param_spellings(fg).join(",")
+    + " ret=" + typeref.render_type_ref(typeref.ref_fn_result(fg)) + "\n";
 
-  if (parser.ref_is_fn_value(parser.parse_type_ref("((() => U)[])"))) {
+  if (typeref.ref_is_fn_value(typeref.parse_type_ref("((() => U)[])"))) {
     bad += 1;
   }
-  if (parser.ref_is_fn_value(parser.parse_type_ref("(((T) => U)[][])"))) {
+  if (typeref.ref_is_fn_value(typeref.parse_type_ref("(((T) => U)[][])"))) {
     bad += 1;
   }
-  if (parser.ref_is_fn_value(parser.parse_type_ref("(() => T, () => U)"))) {
+  if (typeref.ref_is_fn_value(typeref.parse_type_ref("(() => T, () => U)"))) {
     bad += 1;
   }
-  if (parser.ref_is_fn_value(parser.parse_type_ref("fn"))) {
+  if (typeref.ref_is_fn_value(typeref.parse_type_ref("fn"))) {
     bad += 1;
   }
-  let chain: parser.TypeRef = parser.parse_type_ref("(T) => () => U[]");
-  let inner_fn = parser.ref_fn_result(chain);
-  if (!parser.ref_is_fn_value(inner_fn)) {
+  let chain: typeref.TypeRef = typeref.parse_type_ref("(T) => () => U[]");
+  let inner_fn = typeref.ref_fn_result(chain);
+  if (!typeref.ref_is_fn_value(inner_fn)) {
     bad += 1;
   }
-  if (parser.ref_fn_result(inner_fn).array_depth != 1) {
+  if (typeref.ref_fn_result(inner_fn).array_depth != 1) {
     bad += 1;
   }
-  let array_result: parser.TypeRef = parser.ref_fn_result(parser.parse_type_ref("() => (() => U[])[]"));
-  if (array_result.array_depth != 1 || parser.ref_is_fn_value(array_result)) {
+  let array_result: typeref.TypeRef = typeref.ref_fn_result(typeref.parse_type_ref("() => (() => U[])[]"));
+  if (array_result.array_depth != 1 || typeref.ref_is_fn_value(array_result)) {
     bad += 1;
   }
-  let element_fn = parser.elem_type_ref(array_result);
-  if (!parser.ref_is_fn_value(element_fn)) {
+  let element_fn = typeref.elem_type_ref(array_result);
+  if (!typeref.ref_is_fn_value(element_fn)) {
     bad += 1;
   }
-  if (parser.ref_fn_result(element_fn).array_depth != 1) {
+  if (typeref.ref_fn_result(element_fn).array_depth != 1) {
     bad += 1;
   }
 
-  out = out + "tag fn=" + parser.fn_tag_spelling("fn", "boolean", ["T"]) + "\n";
-  out = out + "tag fn0=" + parser.fn_tag_spelling("fn", "U", []) + "\n";
-  out = out + "tag fn2=" + parser.fn_tag_spelling("fn", "(string, i32)", ["T", "Map[string, U]"]) + "\n";
-  out = out + "tag fnarr=" + parser.fn_tag_spelling("fn[]", "U", ["T"]) + "\n";
-  out = out + "tag fnview=" + parser.fn_tag_spelling("[fn]", "U", ["T"]) + "\n";
-  out = out + "tag opaque=" + parser.fn_tag_spelling("fn", "", []) + "\n";
-  out = out + "tag plain=" + parser.fn_tag_spelling("i32[]", "", []) + "\n";
-  let tagged = parser.parse_type_ref(parser.fn_tag_spelling("fn", "boolean", ["T"]));
-  if (!parser.ref_is_fn_value(tagged) || parser.ref_ungroup(tagged).args[0].base != "T") {
+  out = out + "tag fn=" + typeref.fn_tag_spelling("fn", "boolean", ["T"]) + "\n";
+  out = out + "tag fn0=" + typeref.fn_tag_spelling("fn", "U", []) + "\n";
+  out = out + "tag fn2=" + typeref.fn_tag_spelling("fn", "(string, i32)", ["T", "Map[string, U]"]) + "\n";
+  out = out + "tag fnarr=" + typeref.fn_tag_spelling("fn[]", "U", ["T"]) + "\n";
+  out = out + "tag fnview=" + typeref.fn_tag_spelling("[fn]", "U", ["T"]) + "\n";
+  out = out + "tag opaque=" + typeref.fn_tag_spelling("fn", "", []) + "\n";
+  out = out + "tag plain=" + typeref.fn_tag_spelling("i32[]", "", []) + "\n";
+  let tagged = typeref.parse_type_ref(typeref.fn_tag_spelling("fn", "boolean", ["T"]));
+  if (!typeref.ref_is_fn_value(tagged) || typeref.ref_ungroup(tagged).args[0].base != "T") {
     bad += 1;
   }
-  let tagarr = parser.parse_type_ref(parser.fn_tag_spelling("fn[]", "U", ["T"]));
-  if (parser.ref_is_fn_value(tagarr) || tagarr.array_depth != 1) {
+  let tagarr = typeref.parse_type_ref(typeref.fn_tag_spelling("fn[]", "U", ["T"]));
+  if (typeref.ref_is_fn_value(tagarr) || tagarr.array_depth != 1) {
     bad += 1;
   }
-  if (!parser.ref_is_fn_value(parser.elem_type_ref(tagarr))) {
+  if (!typeref.ref_is_fn_value(typeref.elem_type_ref(tagarr))) {
     bad += 1;
   }
-  let tagview = parser.parse_type_ref(parser.fn_tag_spelling("[fn]", "U", ["T"]));
-  if (!tagview.is_view || !parser.ref_is_fn_value(tagview.args[0])) {
+  let tagview = typeref.parse_type_ref(typeref.fn_tag_spelling("[fn]", "U", ["T"]));
+  if (!tagview.is_view || !typeref.ref_is_fn_value(tagview.args[0])) {
     bad += 1;
   }
 
