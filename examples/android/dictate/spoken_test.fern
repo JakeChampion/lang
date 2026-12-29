@@ -29,7 +29,7 @@ function text_of(edits: transcript.Edit[]): string {
     out += match (e) {
       transcript.Commit(s) => "[" + s + "]",
       transcript.Compose(s) => "(" + s + ")",
-      transcript.Replace(n, s) => "{" + n.to_string() + s + "}",
+      transcript.Replace(n, _, s, _) => "{" + n.to_string() + s + "}",
       _ => "-",
     };
   }
