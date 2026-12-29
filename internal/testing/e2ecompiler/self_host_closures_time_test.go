@@ -674,3 +674,26 @@ func TestSelfHostDestructuredResultsCompileInLinearTime(t *testing.T) {
 		t.Errorf("%d calls take %v and %d calls take %v: the time grows faster than the count", calls, short, 4*calls, long)
 	}
 }
+
+// The time to compile N enums that have variants with the same names must
+// grow with N, not with the square of N. A lookup of a variant reads the
+// variants of its own enum only.
+func TestSelfHostEnumsThatShareVariantNamesCompileInLinearTime(t *testing.T) {
+	program := func(enums int) string {
+		var b strings.Builder
+		for i := range enums {
+			fmt.Fprintf(&b, "enum E%d { A(i32), B }\nfunction h%d(e: E%d): i32 {\n  match (e) { E%d.A(x) => { return x; }, E%d.B => { return %d; } }\n}\n", i, i, i, i, i, i%60)
+		}
+		b.WriteString("function main(): i32 {\n  let t = args().len() as i32;\n")
+		for i := range enums {
+			fmt.Fprintf(&b, "  t = t ^ h%d(E%d.A(t));\n", i, i)
+		}
+		b.WriteString("  return t & 63;\n}\n")
+		return b.String()
+	}
+	const enums = 1200
+	short, long := compileGrowth(t, program, enums)
+	if long > 8*short {
+		t.Errorf("%d enums take %v and %d enums take %v: the time grows faster than the count", enums, short, 4*enums, long)
+	}
+}

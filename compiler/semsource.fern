@@ -846,6 +846,10 @@ struct ArmNames { inhabited: util.NameIndex, absent: util.NameIndex }
 // each type.
 struct UnionMemo { owners: util.NameIndex, facts: UnionFacts[], matched: util.NameIndex, types: typeinfo.Type[], names: ArmNames[] }
 
+function no_unions(): UnionMemo {
+  return UnionMemo { owners: util.name_index([]), facts: [], matched: util.name_index([]), types: [], names: [] };
+}
+
 function union_facts(s: State, owner: string): UnionFacts {
   let at = s.unions.get().owners.find(owner);
   if (at >= 0) {
@@ -853,7 +857,7 @@ function union_facts(s: State, owner: string): UnionFacts {
   }
   let held = carried_structs(s, owner);
   let found = UnionFacts { carried: held, layout: found_layout(s, owner, held) };
-  let memo = s.unions.get();
+  let memo = s.unions.replace(no_unions());
   s.unions.set(UnionMemo { ...memo, owners: util.grown(memo.owners, owner), facts: memo.facts.append(found) });
   return found;
 }
@@ -876,7 +880,7 @@ function arm_names(s: State, whole: typeinfo.Type, layout: semrecords.EnumLayout
     at = kept.matched.next[at];
   }
   let found = names_of(declared_layout(s, whole, layout));
-  let memo = s.unions.get();
+  let memo = s.unions.replace(no_unions());
   s.unions.set(UnionMemo { ...memo, matched: util.grown(memo.matched, owner), types: memo.types.append(whole), names: memo.names.append(found) });
   return found;
 }
@@ -3693,21 +3697,25 @@ function value_block(e: ast.Expr, c: ast.ExprCall, s: State, expected: typeinfo.
     let z = unreachable_value(s, ty);
     return Value { s: leave(z.s, count, scope), id: z.id };
   }
-  let last = body[body.len() - 1];
-  let v = refused(s, "unsupported value block: " + block_stmt_kind(last));
-  if let ast.StmtIf(_) = last {
-    v = arm_value(last, s, ty);
-  }
-  if let ast.StmtMatch(m) = last {
-    v = value_match(m, s, ty);
-  }
-  if let ast.StmtReturn(_) = last {
-    v = arm_value(last, s, ty);
-  }
+  let v = last_value(body[body.len() - 1], s, ty);
   if (!v.s.ok) {
     return v;
   }
   return Value { s: leave(v.s, count, scope), id: v.id };
+}
+
+// The value of the last statement of a value block.
+function last_value(last: ast.Stmt, s: State, ty: typeinfo.Type): Value {
+  if let ast.StmtIf(_) = last {
+    return arm_value(last, s, ty);
+  }
+  if let ast.StmtMatch(m) = last {
+    return value_match(m, s, ty);
+  }
+  if let ast.StmtReturn(_) = last {
+    return arm_value(last, s, ty);
+  }
+  return refused(s, "unsupported value block: " + block_stmt_kind(last));
 }
 
 function unreachable_value(s: State, ty: typeinfo.Type): Value {
@@ -6574,7 +6582,7 @@ function layout_of(opts: BuildOpts, finalizers: ssasem.Finalizer[], dyn_held: st
     }
   }
   let none: string[] = [];
-  let unions = cell_new(UnionMemo { owners: util.name_index(none), facts: [], matched: util.name_index(none), types: [], names: [] });
+  let unions = cell_new(no_unions());
   return Layout { debug_lines: opts.debug_lines, packs: opts.pack_fields, finalized: finalized, derived_eq: util.name_index(derived), range_proofs: opts.passes.range_proofs, plain: util.name_index(plain), unions: unions, dyn_met: cell_new(none), dyn_found: cell_new(DynMemo { types: util.name_index(none), rows: [] }) };
 }
 
