@@ -246,6 +246,8 @@ The module does not have the predefined character maps of Chinese, Japanese and 
 
 `std/pdf/font.font_of(document, dict, budget)` reads a font dictionary.
 A `Font` gives the length of each code of a string, the text of each code, and the width of each glyph.
+A font with no widths and the name of one of the 14 standard fonts has the widths of that font.
+The `look` of a font tells its family, and whether it is bold or italic.
 `std/pdf/text` and `std/pdf/render` read their fonts with it.
 
 `std/pdf/func.function_of(document, object, budget)` reads a function of the types 0, 2, 3 and 4.

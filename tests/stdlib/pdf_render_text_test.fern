@@ -113,8 +113,8 @@ function test_text_fonts(): test.TestOutcome {
   let other = ["<< /Type /Font /Subtype /Type0 /BaseFont /Test /Encoding /UniJIS-UTF16-H /DescendantFonts [6 0 R] >>", composite[1], composite[2], composite[3]];
   return all_of([
     test.assert_eq(inked("BT /F1 20 Tf 1 2 Td (C) Tj ET", win), "true false"),
-    // Helvetica has no program. Its glyph is 10 units wide.
-    test.assert_eq(inked("BT /F2 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", plain), "false true"),
+    // Helvetica has no program. Its glyph "J" is 10 units wide.
+    test.assert_eq(inked("BT /F2 20 Tf 1 2 Td (J) Tj /F1 20 Tf (C) Tj ET", plain), "false true"),
     // A name with no font is the font of no text, with the same width.
     test.assert_eq(inked("BT /F9 20 Tf 1 2 Td (C) Tj /F1 20 Tf (C) Tj ET", win), "false true"),
     // The code "Z" has no glyph, and its width is 0.
