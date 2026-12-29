@@ -4,11 +4,10 @@
 import "./util";
 import "std/string";
 
-pub const READ: i32 = 1;
+pub enum Access { Read, Write }
 
-pub const WRITE: i32 = 2;
-
-const BOTH: i32 = 3;
+// The accesses that a register permits.
+enum Permits { ReadOnly, WriteOnly, ReadWrite }
 
 // __sysreg_read(name) and __sysreg_write(name, value), where the name is a
 // string literal.
@@ -16,55 +15,55 @@ pub function intrinsic(name: string): boolean {
   return name == "__sysreg_read" || name == "__sysreg_write";
 }
 
-struct Arm64Reg { name: string, op0: i32, op1: i32, crn: i32, crm: i32, op2: i32, access: i32 }
+struct Arm64Reg { name: string, op0: i32, op1: i32, crn: i32, crm: i32, op2: i32, permits: Permits }
 
 function arm64_regs(): Arm64Reg[] {
   return [
-    Arm64Reg { name: "midr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 0, access: READ },
-    Arm64Reg { name: "mpidr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 5, access: READ },
-    Arm64Reg { name: "id_aa64pfr0_el1", op0: 3, op1: 0, crn: 0, crm: 4, op2: 0, access: READ },
-    Arm64Reg { name: "id_aa64isar0_el1", op0: 3, op1: 0, crn: 0, crm: 6, op2: 0, access: READ },
-    Arm64Reg { name: "id_aa64mmfr0_el1", op0: 3, op1: 0, crn: 0, crm: 7, op2: 0, access: READ },
-    Arm64Reg { name: "sctlr_el1", op0: 3, op1: 0, crn: 1, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "cpacr_el1", op0: 3, op1: 0, crn: 1, crm: 0, op2: 2, access: BOTH },
-    Arm64Reg { name: "ttbr0_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "ttbr1_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 1, access: BOTH },
-    Arm64Reg { name: "tcr_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 2, access: BOTH },
-    Arm64Reg { name: "spsr_el1", op0: 3, op1: 0, crn: 4, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "elr_el1", op0: 3, op1: 0, crn: 4, crm: 0, op2: 1, access: BOTH },
-    Arm64Reg { name: "sp_el0", op0: 3, op1: 0, crn: 4, crm: 1, op2: 0, access: BOTH },
-    Arm64Reg { name: "spsel", op0: 3, op1: 0, crn: 4, crm: 2, op2: 0, access: BOTH },
-    Arm64Reg { name: "currentel", op0: 3, op1: 0, crn: 4, crm: 2, op2: 2, access: READ },
-    Arm64Reg { name: "icc_pmr_el1", op0: 3, op1: 0, crn: 4, crm: 6, op2: 0, access: BOTH },
-    Arm64Reg { name: "esr_el1", op0: 3, op1: 0, crn: 5, crm: 2, op2: 0, access: BOTH },
-    Arm64Reg { name: "far_el1", op0: 3, op1: 0, crn: 6, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "par_el1", op0: 3, op1: 0, crn: 7, crm: 4, op2: 0, access: BOTH },
-    Arm64Reg { name: "mair_el1", op0: 3, op1: 0, crn: 10, crm: 2, op2: 0, access: BOTH },
-    Arm64Reg { name: "vbar_el1", op0: 3, op1: 0, crn: 12, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "icc_iar1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 0, access: READ },
-    Arm64Reg { name: "icc_eoir1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 1, access: WRITE },
-    Arm64Reg { name: "icc_sre_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 5, access: BOTH },
-    Arm64Reg { name: "icc_igrpen1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 7, access: BOTH },
-    Arm64Reg { name: "contextidr_el1", op0: 3, op1: 0, crn: 13, crm: 0, op2: 1, access: BOTH },
-    Arm64Reg { name: "tpidr_el1", op0: 3, op1: 0, crn: 13, crm: 0, op2: 4, access: BOTH },
-    Arm64Reg { name: "cntkctl_el1", op0: 3, op1: 0, crn: 14, crm: 1, op2: 0, access: BOTH },
-    Arm64Reg { name: "dczid_el0", op0: 3, op1: 3, crn: 0, crm: 0, op2: 7, access: READ },
-    Arm64Reg { name: "nzcv", op0: 3, op1: 3, crn: 4, crm: 2, op2: 0, access: BOTH },
-    Arm64Reg { name: "daif", op0: 3, op1: 3, crn: 4, crm: 2, op2: 1, access: BOTH },
-    Arm64Reg { name: "fpcr", op0: 3, op1: 3, crn: 4, crm: 4, op2: 0, access: BOTH },
-    Arm64Reg { name: "fpsr", op0: 3, op1: 3, crn: 4, crm: 4, op2: 1, access: BOTH },
-    Arm64Reg { name: "tpidr_el0", op0: 3, op1: 3, crn: 13, crm: 0, op2: 2, access: BOTH },
-    Arm64Reg { name: "tpidrro_el0", op0: 3, op1: 3, crn: 13, crm: 0, op2: 3, access: BOTH },
-    Arm64Reg { name: "cntfrq_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 0, access: BOTH },
-    Arm64Reg { name: "cntpct_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 1, access: READ },
-    Arm64Reg { name: "cntvct_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 2, access: READ },
-    Arm64Reg { name: "cntp_tval_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 0, access: BOTH },
-    Arm64Reg { name: "cntp_ctl_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 1, access: BOTH },
-    Arm64Reg { name: "cntp_cval_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 2, access: BOTH },
-    Arm64Reg { name: "cntv_tval_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 0, access: BOTH },
-    Arm64Reg { name: "cntv_ctl_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 1, access: BOTH },
-    Arm64Reg { name: "cntv_cval_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 2, access: BOTH },
-    Arm64Reg { name: "mdscr_el1", op0: 2, op1: 0, crn: 0, crm: 2, op2: 2, access: BOTH },
+    Arm64Reg { name: "midr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 0, permits: ReadOnly },
+    Arm64Reg { name: "mpidr_el1", op0: 3, op1: 0, crn: 0, crm: 0, op2: 5, permits: ReadOnly },
+    Arm64Reg { name: "id_aa64pfr0_el1", op0: 3, op1: 0, crn: 0, crm: 4, op2: 0, permits: ReadOnly },
+    Arm64Reg { name: "id_aa64isar0_el1", op0: 3, op1: 0, crn: 0, crm: 6, op2: 0, permits: ReadOnly },
+    Arm64Reg { name: "id_aa64mmfr0_el1", op0: 3, op1: 0, crn: 0, crm: 7, op2: 0, permits: ReadOnly },
+    Arm64Reg { name: "sctlr_el1", op0: 3, op1: 0, crn: 1, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "cpacr_el1", op0: 3, op1: 0, crn: 1, crm: 0, op2: 2, permits: ReadWrite },
+    Arm64Reg { name: "ttbr0_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "ttbr1_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "tcr_el1", op0: 3, op1: 0, crn: 2, crm: 0, op2: 2, permits: ReadWrite },
+    Arm64Reg { name: "spsr_el1", op0: 3, op1: 0, crn: 4, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "elr_el1", op0: 3, op1: 0, crn: 4, crm: 0, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "sp_el0", op0: 3, op1: 0, crn: 4, crm: 1, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "spsel", op0: 3, op1: 0, crn: 4, crm: 2, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "currentel", op0: 3, op1: 0, crn: 4, crm: 2, op2: 2, permits: ReadOnly },
+    Arm64Reg { name: "icc_pmr_el1", op0: 3, op1: 0, crn: 4, crm: 6, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "esr_el1", op0: 3, op1: 0, crn: 5, crm: 2, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "far_el1", op0: 3, op1: 0, crn: 6, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "par_el1", op0: 3, op1: 0, crn: 7, crm: 4, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "mair_el1", op0: 3, op1: 0, crn: 10, crm: 2, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "vbar_el1", op0: 3, op1: 0, crn: 12, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "icc_iar1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 0, permits: ReadOnly },
+    Arm64Reg { name: "icc_eoir1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 1, permits: WriteOnly },
+    Arm64Reg { name: "icc_sre_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 5, permits: ReadWrite },
+    Arm64Reg { name: "icc_igrpen1_el1", op0: 3, op1: 0, crn: 12, crm: 12, op2: 7, permits: ReadWrite },
+    Arm64Reg { name: "contextidr_el1", op0: 3, op1: 0, crn: 13, crm: 0, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "tpidr_el1", op0: 3, op1: 0, crn: 13, crm: 0, op2: 4, permits: ReadWrite },
+    Arm64Reg { name: "cntkctl_el1", op0: 3, op1: 0, crn: 14, crm: 1, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "dczid_el0", op0: 3, op1: 3, crn: 0, crm: 0, op2: 7, permits: ReadOnly },
+    Arm64Reg { name: "nzcv", op0: 3, op1: 3, crn: 4, crm: 2, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "daif", op0: 3, op1: 3, crn: 4, crm: 2, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "fpcr", op0: 3, op1: 3, crn: 4, crm: 4, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "fpsr", op0: 3, op1: 3, crn: 4, crm: 4, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "tpidr_el0", op0: 3, op1: 3, crn: 13, crm: 0, op2: 2, permits: ReadWrite },
+    Arm64Reg { name: "tpidrro_el0", op0: 3, op1: 3, crn: 13, crm: 0, op2: 3, permits: ReadWrite },
+    Arm64Reg { name: "cntfrq_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "cntpct_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 1, permits: ReadOnly },
+    Arm64Reg { name: "cntvct_el0", op0: 3, op1: 3, crn: 14, crm: 0, op2: 2, permits: ReadOnly },
+    Arm64Reg { name: "cntp_tval_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "cntp_ctl_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "cntp_cval_el0", op0: 3, op1: 3, crn: 14, crm: 2, op2: 2, permits: ReadWrite },
+    Arm64Reg { name: "cntv_tval_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 0, permits: ReadWrite },
+    Arm64Reg { name: "cntv_ctl_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 1, permits: ReadWrite },
+    Arm64Reg { name: "cntv_cval_el0", op0: 3, op1: 3, crn: 14, crm: 3, op2: 2, permits: ReadWrite },
+    Arm64Reg { name: "mdscr_el1", op0: 2, op1: 0, crn: 0, crm: 2, op2: 2, permits: ReadWrite },
   ];
 }
 
@@ -74,16 +73,26 @@ function arm64_pack(r: Arm64Reg): i32 {
 
 // The 15-bit field that mrs and msr put at bit 5, for a register that permits
 // `access`, or -1. A name of the form s3_0_c12_c0_0 gives the fields directly.
-pub function arm64_encoding(name: string, access: i32): i32 {
+pub function arm64_encoding(name: string, access: Access): i32 {
   for r in arm64_regs() {
     if (r.name == name) {
-      if ((r.access & access) == 0) {
-        return -1;
-      }
-      return arm64_pack(r);
+      return if (permitted(r.permits, access)) { arm64_pack(r) } else { -1 };
     }
   }
   return arm64_generic(name);
+}
+
+function permitted(p: Permits, access: Access): boolean {
+  return match (p) {
+    ReadOnly => match (access) { Read => true, Write => false },
+    WriteOnly => match (access) { Read => false, Write => true },
+    ReadWrite => true,
+  };
+}
+
+// Whether `name` is an arm64 system register.
+pub function arm64_register(name: string): boolean {
+  return arm64_encoding(name, Read) >= 0 || arm64_encoding(name, Write) >= 0;
 }
 
 function arm64_generic(name: string): i32 {
@@ -91,7 +100,7 @@ function arm64_generic(name: string): i32 {
   if (parts.len() != 5 || !field(parts[0], "s", 2, 3) || !field(parts[1], "", 0, 7) || !field(parts[2], "c", 0, 15) || !field(parts[3], "c", 0, 15) || !field(parts[4], "", 0, 7)) {
     return -1;
   }
-  return arm64_pack(Arm64Reg { name: name, op0: number(parts[0], 1), op1: number(parts[1], 0), crn: number(parts[2], 1), crm: number(parts[3], 1), op2: number(parts[4], 0), access: BOTH });
+  return arm64_pack(Arm64Reg { name: name, op0: number(parts[0], 1), op1: number(parts[1], 0), crn: number(parts[2], 1), crm: number(parts[3], 1), op2: number(parts[4], 0), permits: ReadWrite });
 }
 
 // Whether `part` is `prefix` and then a decimal number from lo to hi.
@@ -175,6 +184,6 @@ function hex_digit(b: u8): i32 {
 
 // Whether `name` is a system register of any ISA that permits `access`. The
 // backend of an ISA refuses a register of another ISA.
-pub function known(name: string, access: i32): boolean {
+pub function known(name: string, access: Access): boolean {
   return arm64_encoding(name, access) >= 0 || x86_control(name) >= 0 || x86_msr(name) >= 0i64;
 }
