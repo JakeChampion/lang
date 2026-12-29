@@ -317,6 +317,7 @@ var stdlibModuleReach = map[string]string{
 	"std/errno":                               "",
 	"std/f32":                                 "",
 	"std/f64":                                 "",
+	"std/fax":                                 "",
 	"std/fdt":                                 "",
 	"std/fetch":                               "config,env,fs,host,ktls,log,mmio,mmsg,multicast,namelookup,now,pollable,privileged,random,reactor,tcp,unix,uring,userid,vsock",
 	"std/ffi":                                 "",
