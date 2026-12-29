@@ -6,14 +6,12 @@ name: Full suite
 # main has its own outer latest-pending lock, and reacquiring that lock here
 # would deadlock.
 #
-# TWO lanes, not one, and not three. The account's standard-runner ceiling is
-# ~37 concurrent Ubuntu jobs; one suite is ~330 job-minutes over ~21 minutes,
-# peaking at 36-38 jobs but averaging only ~20, so a single suite leaves half
-# the pool idle across its ramp and tail while the next PR waits. Measurements,
-# including the two-suite overlap that pinned the pool flat at 36-37, are in
-# docs/ci-log/2026-09-15-performance.md. Two suites fill that slack: the pair completes in
-# ~25 minutes against ~41 serialized. A third lane adds no throughput once the
-# ceiling is the binding constraint — it only stretches every suite's tail.
+# TWO lanes. The account runs at most about 39 standard Ubuntu jobs at a time.
+# A full pull request suite is about 1,000 job-minutes and a full main suite is
+# about 1,300, so two pull requests and main fill the pool and jobs wait for a
+# runner. A third lane adds no throughput: it only makes each suite longer.
+# Remove work from the suite to make a pull request faster. Measurements:
+# docs/ci-log/2026-12-29-ci-recalibration.md.
 on:
   workflow_call:
     inputs:
