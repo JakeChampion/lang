@@ -28,6 +28,7 @@ import "std/signal";
 import "std/net";
 import "std/errno";
 import "std/filemode";
+import "std/filesystem";
 import "std/system";
 import "std/terminal";
 import "std/workdir";
@@ -5079,7 +5080,7 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return void_result_value(mknod(path, arg_i32(args, 1), arg_i32(args, 2), arg_i32(args, 3)));
   }
   if (name == "sync") {
-    sync();
+    filesystem.flush();
     return v_void();
   }
   if (name == "rename_noreplace") {
@@ -5092,10 +5093,10 @@ function call_host_fs_native(heap: interpheap.Heap, name: string, args: Value[])
     return void_result_value(filemode.set_owner(path, arg_i32(args, 1), arg_i32(args, 2), arg_bool(args, 3)));
   }
   if (name == "statfs") {
-    return fs_stat_result_value(statfs(path));
+    return fs_stat_result_value(filesystem.info(path));
   }
   if (name == "mounts") {
-    return mounts_result_value(heap, mounts());
+    return mounts_result_value(heap, filesystem.mounted());
   }
   if (name == "open_dir") {
     return dir_result_value(open_dir(path));

@@ -182,8 +182,9 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
 		99)
 
 	runCase("statfs",
-		`function main(): i32 {
-  match (statfs("`+dir+`")) {
+		`import "std/filesystem";
+function main(): i32 {
+  match (filesystem.info("`+dir+`")) {
     Ok(fs) => {
       if (fs.block_size <= (0 as i64)) { return 1; }
       if (fs.block_size > (1048576 as i64)) { return 2; }
@@ -197,7 +198,7 @@ function main(): i32 { let e: Expr = Add(Add { l: 40, r: 2 }); return eval(e); }
       // Darwin has no f_frsize; the fundamental block size is f_bsize.
       if (fs.frag_size != fs.block_size) { return 13; }
       if (fs.fs_type <= (0 as i64)) { return 14; }
-      match (statfs("`+filepath.Join(dir, "no_such_statfs_zzz", "x")+`")) { Ok(g) => { return 11; }, Err(e) => {} }
+      match (filesystem.info("`+filepath.Join(dir, "no_such_statfs_zzz", "x")+`")) { Ok(g) => { return 11; }, Err(e) => {} }
       return 7;
     },
     Err(e) => { return 12; }
@@ -223,10 +224,11 @@ function main(): i32 {
 		7)
 
 	runCase("mounts",
-		`function main(): i32 {
+		`import "std/filesystem";
+function main(): i32 {
   let root: i64 = 0 as i64;
   match (stat("/")) { Ok(st) => { root = st.dev; }, Err(e) => { return 1; } }
-  match (mounts()) {
+  match (filesystem.mounted()) {
     Ok(ms) => {
       if (ms.len() == 0) { return 2; }
       for m in ms {

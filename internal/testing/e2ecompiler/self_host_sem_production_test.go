@@ -2839,6 +2839,7 @@ function handles(path: string): i32 {
 function main(): i32 { return handles("/dev/null") % 256; }
 `},
 	{name: "os-floor-files", atLeast: 2, want: "255|", nativeOnly: true, src: `import "std/filemode";
+import "std/filesystem";
 function files(dir: string): i32 {
     let n: i32 = 0;
     let sub: string = dir + "/d";
@@ -2848,7 +2849,7 @@ function files(dir: string): i32 {
     match (create_symlink(dir + "/e", dir + "/l")) { Ok(u) => { n = n + 8; }, Err(e) => { n = n + 8000; } }
     match (read_link(dir + "/l")) { Ok(t) => { if (t.len() > 0) { n = n + 16; } }, Err(e) => { n = n + 16000; } }
     match (filemode.set(dir + "/e", 493)) { Ok(u) => { n = n + 32; }, Err(e) => { n = n + 32000; } }
-    match (statfs(dir)) { Ok(fs) => { n = n + 64; }, Err(e) => { n = n + 64000; } }
+    match (filesystem.info(dir)) { Ok(fs) => { n = n + 64; }, Err(e) => { n = n + 64000; } }
     match (remove_file(dir + "/l")) { Ok(u) => { n = n + 128; }, Err(e) => { n = n + 128000; } }
     match (remove_dir(dir + "/e")) { Ok(u) => { n = n + 256; }, Err(e) => { n = n + 256000; } }
     return n;
@@ -2976,7 +2977,8 @@ function signals(): i32 {
 }
 function main(): i32 { return signals(); }
 `},
-	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/identity";
+	{name: "os-floor-sockets-and-ids", atLeast: 2, want: "9|", nativeOnly: true, src: `import "std/filesystem";
+import "std/identity";
 function sockets(): i32 {
     let n: i32 = 0;
     let listener: Socket = tcp_listen(0);
@@ -2995,7 +2997,7 @@ function sockets(): i32 {
         }
         if (tcp_close(listener) >= 0) { n = n + 1; }
     }
-    sync();
+    filesystem.flush();
     match (identity.set_user(0i64)) {
         Ok(_) => { n = n + 1; },
         Err(_) => { n = n + 1; }
@@ -4723,6 +4725,7 @@ function main(): i32 {
 import "std/terminal";
 import "std/clock";
 import "std/filemode";
+import "std/filesystem";
 
 import "std/rand";
 function main(): i32 {
@@ -4735,7 +4738,7 @@ function main(): i32 {
     let alive: boolean = process_alive(1);
     let pr: i32 = priority();
     let old: i32 = filemode.set_mask(18);
-    sync();
+    filesystem.flush();
     let score: i32 = bs.len();
     if (n > 0) { score = score + 10; }
     if (!tty) { score = score + 100; }
@@ -4750,10 +4753,11 @@ function main(): i32 {
 		"runtime __fern_sync: produced", "runtime __fern_umask: produced",
 		"runtime __fern_priority: produced",
 	}, src: `import "std/filemode";
+import "std/filesystem";
 function mk(p: string): IoError { return NotFound(p + "!"); }
 function main(): i32 {
     let old: i32 = filemode.set_mask(18);
-    sync();
+    filesystem.flush();
     let pr: i32 = priority();
     let back: i32 = filemode.set_mask(old);
     let n: i32 = 0;

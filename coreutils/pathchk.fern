@@ -1,6 +1,7 @@
 import "std/string";
 import "std/array";
 import "std/errno";
+import "std/filesystem";
 import "./lib/gnu";
 import "std/utf8";
 import "./lib/locale";
@@ -159,7 +160,7 @@ function check_filesystem_lengths(name: string): boolean {
       if (start > 0) {
         dir = slice_unchecked(name, 0, start) + "";
       }
-      match (statfs(dir)) {
+      match (filesystem.info(dir)) {
         Ok(fs) => {
           limit = fs.name_max;
         },
