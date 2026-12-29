@@ -80,7 +80,7 @@ pub struct Func {
   params: typeinfo.Type[],
   result: typeinfo.Type,
   records: semrecords.Records,
-  enums: semrecords.Enum[],
+  enums: semrecords.Enums,
   calls: Calls,
   envs: EnvRow[],
   anchors: Anchor[],
@@ -1110,18 +1110,18 @@ pub function immediate_enum(f: Func, t: typeinfo.Type): boolean {
 // and null is `None` (docs/RC-DESIGN.md, "The runtime contract").
 pub function niche_option(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout != semrecords.BuiltinSum || f.enums[at].variants.len() != 2) {
+  if (at < 0 || f.enums.list[at].layout != semrecords.BuiltinSum || f.enums.list[at].variants.len() != 2) {
     return false;
   }
-  let some = f.enums[at].variants[0];
-  let none = f.enums[at].variants[1];
+  let some = f.enums.list[at].variants[0];
+  let none = f.enums.list[at].variants[1];
   return some.name == "Some" && none.name == "None" && some.fields.len() == 1 && none.fields.len() == 0
     && never_null(f, some.fields[0].ty);
 }
 
 // The payload type of a `niche_option` type.
 pub function niche_payload(f: Func, t: typeinfo.Type): typeinfo.Type {
-  return f.enums[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty;
+  return f.enums.list[semrecords.find_enum(f.enums, t)].variants[0].fields[0].ty;
 }
 
 function never_null(f: Func, t: typeinfo.Type): boolean {
@@ -1144,10 +1144,10 @@ function boxed_enum(f: Func, t: typeinfo.Type): boolean {
   if (at < 0 || immediate_enum(f, t)) {
     return false;
   }
-  if (f.enums[at].layout == semrecords.BuiltinSum) {
+  if (f.enums.list[at].layout == semrecords.BuiltinSum) {
     return !niche_option(f, t);
   }
-  return f.enums[at].layout == semrecords.OwnVariants || f.enums[at].layout == semrecords.MemberStructs;
+  return f.enums.list[at].layout == semrecords.OwnVariants || f.enums.list[at].layout == semrecords.MemberStructs;
 }
 
 // A dyn value is a box that holds a tag. A value of an immediate enum has
@@ -1167,19 +1167,19 @@ pub function boxed_enum_dyns(f: Func): Func {
   return Func { ...f, graph: ssa.SFunc { ...f.graph, blocks: blocks } };
 }
 
-pub function counted_in(enums: semrecords.Enum[], finalizers: Finalizer[], t: typeinfo.Type): boolean {
+pub function counted_in(enums: semrecords.Enums, finalizers: Finalizer[], t: typeinfo.Type): boolean {
   if let typeinfo.TypeUnion(u) = t {
     return !static_enum(enums, finalizers, u, t);
   }
   return reference(t);
 }
 
-function static_enum(enums: semrecords.Enum[], finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): boolean {
+function static_enum(enums: semrecords.Enums, finalizers: Finalizer[], u: typeinfo.TypeUnion, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(enums, t);
-  if (at < 0 || enums[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some()) {
+  if (at < 0 || enums.list[at].layout != semrecords.OwnVariants || finalizer_index(finalizers, u.name).is_some()) {
     return false;
   }
-  for v in enums[at].variants {
+  for v in enums.list[at].variants {
     if (v.fields.len() > 0) {
       return false;
     }
@@ -1304,7 +1304,7 @@ pub function can_hold(f: Func, outer: typeinfo.Type, inner: typeinfo.Type): bool
         if (at < 0) {
           return true;
         }
-        for v in f.enums[at].variants {
+        for v in f.enums.list[at].variants {
           if (util.index_of_str(names, v.name) >= 0) {
             return true;
           }
@@ -1346,7 +1346,7 @@ function box_names(f: Func, t: typeinfo.Type): string[] {
     out = out.append(u.name);
     let at = semrecords.find_enum(f.enums, t);
     if (at >= 0) {
-      for v in f.enums[at].variants {
+      for v in f.enums.list[at].variants {
         out = out.append(v.name);
       }
     }
@@ -1356,7 +1356,7 @@ function box_names(f: Func, t: typeinfo.Type): string[] {
   }
   if let typeinfo.TypeStruct(r) = t {
     out = out.append(r.name);
-    for e in f.enums {
+    for e in f.enums.list {
       for v in e.variants {
         if (v.name == r.name) {
           if let typeinfo.TypeUnion(u) = e.ty {
@@ -1953,11 +1953,11 @@ function variant_fields(f: Func, t: typeinfo.Type, name: string): semrecords.Fie
   if (at < 0) {
     return [];
   }
-  let v = semrecords.find_variant(f.enums[at], name);
+  let v = semrecords.find_variant(f.enums.list[at], name);
   if (v < 0) {
     return [];
   }
-  return f.enums[at].variants[v].fields;
+  return f.enums.list[at].variants[v].fields;
 }
 
 function variant_known(f: Func, t: typeinfo.Type, name: string): string {
@@ -1965,7 +1965,7 @@ function variant_known(f: Func, t: typeinfo.Type, name: string): string {
   if (at < 0) {
     return "missing variant schema";
   }
-  if (semrecords.find_variant(f.enums[at], name) < 0) {
+  if (semrecords.find_variant(f.enums.list[at], name) < 0) {
     return "unknown variant";
   }
   return "";
@@ -2018,7 +2018,7 @@ function variant_projection_error(ins: ssa.SInst, f: Func, result: typeinfo.Type
 
 function member_layout(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums[at].layout == semrecords.MemberStructs;
+  return at >= 0 && f.enums.list[at].layout == semrecords.MemberStructs;
 }
 
 function member_named(t: typeinfo.Type, name: string): boolean {
@@ -2174,10 +2174,10 @@ function retag_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
 
 function option_variants(f: Func, t: typeinfo.Type): semrecords.Variant[] {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout != semrecords.BuiltinSum) {
+  if (at < 0 || f.enums.list[at].layout != semrecords.BuiltinSum) {
     return [];
   }
-  return f.enums[at].variants;
+  return f.enums.list[at].variants;
 }
 
 function closure_error(ins: ssa.SInst, f: Func, result: typeinfo.Type): string {
@@ -3170,57 +3170,6 @@ pub function is_root_helper(name: string): boolean {
   return name.starts_with("__sem_root_");
 }
 
-// Record types by their names, for a test of membership that makes no key.
-// Types that are equal have the same `type_key`.
-pub struct SeenRecords { by_name: util.NameIndex, types: typeinfo.Type[] }
-
-pub function no_seen_records(): SeenRecords {
-  let none: string[] = [];
-  return SeenRecords { by_name: util.name_index(none), types: [] };
-}
-
-// `t` is a record type that equals one of the newest 4 entries of its name.
-// A miss says nothing: the caller then decides by the key.
-pub function (s: SeenRecords) has(t: typeinfo.Type): boolean {
-  let name = seen_name(t);
-  if (name.len() == 0) {
-    return false;
-  }
-  let i = s.by_name.chain(name);
-  for _ in 0..4 {
-    while (i >= 0 && s.by_name.names[i] != name) {
-      i = s.by_name.next[i];
-    }
-    if (i < 0) {
-      return false;
-    }
-    if (semtypes.equal(s.types[i], t)) {
-      return true;
-    }
-    i = s.by_name.next[i];
-  }
-  return false;
-}
-
-pub function (s: SeenRecords) with(t: typeinfo.Type): SeenRecords {
-  let name = seen_name(t);
-  if (name.len() == 0) {
-    return s;
-  }
-  return SeenRecords { by_name: s.by_name.added(name), types: s.types.append(t) };
-}
-
-// The name that indexes a struct or an environment. Empty for each other type.
-pub function seen_name(t: typeinfo.Type): string {
-  if let typeinfo.TypeStruct(r) = t {
-    return r.name;
-  }
-  if let typeinfo.TypeEnv(env) = t {
-    return env.body;
-  }
-  return "";
-}
-
 pub function type_key(t: typeinfo.Type): string {
   if let typeinfo.TypeDescriptor(d) = t {
     return d.name;
@@ -3804,7 +3753,7 @@ function hole_fill_typed(ins: ssa.SInst, f: Func, result: typeinfo.Type): boolea
 
 function record_laid(f: Func, t: typeinfo.Type): boolean {
   let at = semrecords.find_enum(f.enums, t);
-  return at >= 0 && f.enums[at].layout == semrecords.OwnVariants;
+  return at >= 0 && f.enums.list[at].layout == semrecords.OwnVariants;
 }
 
 function holds_own_type(f: Func, t: typeinfo.Type, index: i32): boolean {
@@ -3812,7 +3761,7 @@ function holds_own_type(f: Func, t: typeinfo.Type, index: i32): boolean {
   if (at < 0 || index < 0) {
     return false;
   }
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (index < v.fields.len() && semtypes.equal(v.fields[index].ty, t)) {
       return true;
     }
@@ -3929,7 +3878,7 @@ function field_placement_error(f: Func): string {
       return "function value is not a field";
     }
   }
-  for e in f.enums {
+  for e in f.enums.list {
     if (e.nests_func) {
       return "function value is not a field";
     }
@@ -4605,7 +4554,7 @@ function guarded_by(f: Func, ins: ssa.SInst, known: Known): boolean {
   if (at < 0) {
     return false;
   }
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     if (semrecords.inhabited(v) && v.name != ins.str && !util.has_str(known.gone, v.name)) {
       return false;
     }
@@ -5633,7 +5582,7 @@ pub function holds_view(f: Func, t: typeinfo.Type): boolean {
   }
   let e = semrecords.find_enum(f.enums, t);
   if (e >= 0) {
-    return f.enums[e].views;
+    return f.enums.list[e].views;
   }
   if let typeinfo.TypeUnion(u) = t {
     for a in u.args {
@@ -5699,10 +5648,10 @@ function all_copyable(f: Func, ts: typeinfo.Type[], open: typeinfo.Type[]): stri
 
 function enum_refusal(f: Func, t: typeinfo.Type, open: typeinfo.Type[]): string {
   let at = semrecords.find_enum(f.enums, t);
-  if (at < 0 || f.enums[at].layout == semrecords.MemberStructs) {
+  if (at < 0 || f.enums.list[at].layout == semrecords.MemberStructs) {
     return typeinfo.spelling(t) + " has no variant tests to rebuild it by";
   }
-  for v in f.enums[at].variants {
+  for v in f.enums.list[at].variants {
     for fl in v.fields {
       let why = copy_refusal(f, fl.ty, open);
       if (why != "") {
@@ -5741,7 +5690,7 @@ function dyn_holds_view(f: Func, t: typeinfo.Type): boolean {
       return true;
     }
   }
-  for e in f.enums {
+  for e in f.enums.list {
     if (e.views && dyn_has(f, t, e.ty)) {
       return true;
     }
@@ -5776,7 +5725,7 @@ function shape_name(f: Func, c: typeinfo.Type): string {
   }
   if let typeinfo.TypeUnion(u) = c {
     let at = semrecords.find_enum(f.enums, c);
-    if (u.args.len() == 0 && at >= 0 && f.enums[at].layout == semrecords.OwnVariants) {
+    if (u.args.len() == 0 && at >= 0 && f.enums.list[at].layout == semrecords.OwnVariants) {
       return u.name;
     }
   }
@@ -5922,7 +5871,7 @@ function inserted(blocks: ssa.SBlock[], at: i32, b: ssa.SBlock): ssa.SBlock[] {
 }
 
 function copy_enum(f: Func, s: CopySplice, v: i32, t: typeinfo.Type): Copied {
-  let variants = f.enums[semrecords.find_enum(f.enums, t)].variants;
+  let variants = f.enums.list[semrecords.find_enum(f.enums, t)].variants;
   let join = s.next_block;
   s = sp_blocks(s, 1);
   let froms: i32[] = [];
@@ -6160,7 +6109,7 @@ function variant_parts(f: Func, t: typeinfo.Type): typeinfo.Type[] {
   let out: typeinfo.Type[] = [];
   let at = semrecords.find_enum(f.enums, t);
   if (at >= 0) {
-    for v in f.enums[at].variants {
+    for v in f.enums.list[at].variants {
       for fl in v.fields {
         out = out.append(fl.ty);
       }

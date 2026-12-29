@@ -508,7 +508,7 @@ pub struct Sub {
   contracts: string[],
   physical_contracts: ssasem.Contract[],
   physical_records: semrecords.Records,
-  physical_enums: semrecords.Enum[],
+  physical_enums: semrecords.Enums,
   physical_finalizers: ssasem.Finalizer[],
   physical_lent: string[],
   physical_origins: physicalbody.Origins,
@@ -523,7 +523,7 @@ pub struct Sub {
 
 pub function no_sub(): Sub {
   let none = parser.Module { funcs: [], structs: [], imports: [], faults: [], enums: [], resources: [], exports: [], marks: [], impls: [], trait_reqs: [], trait_decls: [], substituted_consts: [], todo_sites: [], sights: [] };
-  return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: [], physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
+  return Sub { bodies: [], extra: [], contracts: [], physical_contracts: [], physical_records: semrecords.no_records(), physical_enums: semrecords.no_enums(), physical_finalizers: [], physical_lent: [], physical_origins: physicalbody.no_origins(), rt_lower: asmcore.no_rt_lower, lifted: none, has_lifted: false, records: [], checked: false, switches: asmcore.env_switches(), refused: [] };
 }
 
 pub function sub_lifted(sub: Sub, annotated: parser.Module): parser.Module {

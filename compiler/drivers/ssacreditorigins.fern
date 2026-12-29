@@ -22,7 +22,7 @@ function validate(sub: ircore.Sub): void {
   let app = origins.producers[0];
   require(
     app.contracts.len() == sub.physical_contracts.len() && app.records.list.len() == sub.physical_records.list.len()
-      && app.enums.len() == sub.physical_enums.len() && app.finalizers.len() == sub.physical_finalizers.len(),
+      && app.enums.list.len() == sub.physical_enums.list.len() && app.finalizers.len() == sub.physical_finalizers.len(),
     153,
   );
   for origin in origins.declarations {

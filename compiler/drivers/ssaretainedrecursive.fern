@@ -115,7 +115,7 @@ function refusals(out: ssaprepare.Output, name: string): void {
     }
   }
   require(described == 2, 217);
-  require(selected.metadata(drop).enums.len() > 0 && selected.contracts(drop).len() == 0, 206);
+  require(selected.metadata(drop).enums.list.len() > 0 && selected.contracts(drop).len() == 0, 206);
   require(bound.resolve(out.bodies, drop.label_name, arch).error == "", 207);
   loaded_link(drop);
   require(!meaning.check(drop.body.formed.f).ok, 208);

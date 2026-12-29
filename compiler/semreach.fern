@@ -4,6 +4,7 @@ import "./ssadeps";
 import "./ssasem";
 import "./semrecords";
 import "./sempair";
+import "./semtypes";
 import "./semthread";
 import "./typeinfo";
 import "./util";
@@ -101,7 +102,7 @@ function tracked(t: typeinfo.Type): boolean {
 
 // A variant key's siblings are the keys from variant_first to variant_last,
 // its own included.
-struct Universe { fields: util.NameIndex, field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, rec_seen: ssasem.SeenRecords, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enums: semrecords.Enum[] }
+struct Universe { fields: util.NameIndex, field_owner: string[], variants: util.NameIndex, variant_owner: string[], variant_first: i32[], variant_last: i32[], rec_ix: util.NameIndex, rec_seen: semtypes.TypeIndex, recs: semrecords.Record[], rec_fields: i32[][], enum_ix: util.NameIndex, enum_seen: semtypes.TypeIndex, enums: semrecords.Enum[] }
 
 function field_key(t: typeinfo.Type, k: i32): string {
   return ssasem.type_key(t) + "#" + util.i32_to_string(k);
@@ -112,13 +113,13 @@ function variant_key(t: typeinfo.Type, name: string): string {
 }
 
 function universe(funcs: ssasem.Func[], usable: boolean[]): Universe {
-  let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: ssasem.no_seen_records(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enums: [] };
+  let u = Universe { fields: util.name_index([]), field_owner: [], variants: util.name_index([]), variant_owner: [], variant_first: [], variant_last: [], rec_ix: util.name_index([]), rec_seen: semtypes.no_types(), recs: [], rec_fields: [], enum_ix: util.name_index([]), enum_seen: semtypes.no_types(), enums: [] };
   for i in 0..funcs.len() {
     if (usable[i]) {
       for r in funcs[i].records.list {
         u = with_record(u, r);
       }
-      for e in funcs[i].enums {
+      for e in funcs[i].enums.list {
         u = with_enum(u, e);
       }
     }
@@ -126,7 +127,7 @@ function universe(funcs: ssasem.Func[], usable: boolean[]): Universe {
   return u;
 }
 
-function with_record(u: Universe, r: semrecords.Record): Universe {
+function with_record(own u: Universe, r: semrecords.Record): Universe {
   if (u.rec_seen.has(r.ty)) {
     return u;
   }
@@ -134,7 +135,7 @@ function with_record(u: Universe, r: semrecords.Record): Universe {
   if (u.rec_ix.has(owner)) {
     return u;
   }
-  u = Universe { ...u, rec_ix: u.rec_ix.added(owner), rec_seen: u.rec_seen.with(r.ty), recs: u.recs.append(r) };
+  u = Universe { ...u, rec_ix: u.rec_ix.added(owner), rec_seen: semtypes.with_type(u.rec_seen, r.ty), recs: u.recs.append(r) };
   let at: i32[] = [];
   for k in 0..r.fields.len() {
     if (tracked(r.fields[k].ty)) {
@@ -147,12 +148,15 @@ function with_record(u: Universe, r: semrecords.Record): Universe {
   return Universe { ...u, rec_fields: u.rec_fields.append(at) };
 }
 
-function with_enum(u: Universe, e: semrecords.Enum): Universe {
+function with_enum(own u: Universe, e: semrecords.Enum): Universe {
+  if (u.enum_seen.has(e.ty)) {
+    return u;
+  }
   let owner = ssasem.type_key(e.ty);
   if (u.enum_ix.has(owner)) {
     return u;
   }
-  u = Universe { ...u, enum_ix: u.enum_ix.added(owner), enums: u.enums.append(e) };
+  u = Universe { ...u, enum_ix: u.enum_ix.added(owner), enum_seen: semtypes.with_type(u.enum_seen, e.ty), enums: u.enums.append(e) };
   if (e.layout != semrecords.OwnVariants && e.layout != semrecords.BuiltinSum && e.layout != semrecords.MemberStructs) {
     return u;
   }

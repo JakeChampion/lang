@@ -64,7 +64,7 @@ pub struct Request { key: string, name: string, binding: ssasem.Binding }
 // out as their parts, as `records` now has them.
 // instance_contracts: each instance's contract, its declaration's with the
 // request's binding. The table holds the declarations only.
-pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enum[], finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[], builtins: Builtins }
+pub struct Built { decls: Produced[], instances: Produced[], contracts: ssasem.Contracts, names: string[], dyn_arms: string[], records: semrecords.Records, enums: semrecords.Enums, finalizers: ssasem.Finalizer[], laid: semrecords.Record[], instance_contracts: ssasem.Contract[], builtins: Builtins }
 
 struct Exit { block: i32, env: i32[] }
 
@@ -6218,7 +6218,7 @@ function renumber(blocks: ssa.SBlock[], map: i32[], values: typeinfo.Type[], dbg
     out = out.append(renumber_block(b, map, ids));
   }
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: kept.len(), blocks: out, entry: 0, takes_env: false };
-  let f = ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: kept, params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() };
+  let f = ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: kept, params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() };
   if (has_lines) {
     f = ssasem.Func { ...f, source_positions: renumber_source(blocks, map, ids, kept.len()) };
   }
@@ -6521,7 +6521,7 @@ function parameters(fd: ast.FuncDecl, s: State): State {
 
 function refuse(why: string): Produced {
   let graph = ssa.SFunc { name: "", nparams: 0, nvals: 0, blocks: [], entry: 0, takes_env: false };
-  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: [], calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false };
+  return Produced { ok: false, why: why, func: ssasem.Func { source_positions: sourcepos.no_source(), graph: graph, values: [], params: [], result: typeinfo.t_void(), records: semrecords.no_records(), enums: semrecords.no_enums(), calls: ssasem.no_calls(), envs: [], anchors: [], dyns: [], shadows: [], finalizers: [], map_module: false, dbg_vals: [], dbg_names: [], dbg_pieces: [], schema_checked: false, shape_slot: false, env_drops: ssasem.no_env_drops() }, modes: [], template: false, key: "", requests: [], bodyless: false, analysis: None, view_escape: 0, view_store: sourcepos.nowhere(), dropped: false, idle: false };
 }
 
 // What a body takes from the options of the build and from the module.
@@ -6890,27 +6890,27 @@ function type_holds_view(t: typeinfo.Type, views: string[], impls: parser.ImplIn
   return false;
 }
 
-struct SchemaMemo { records: semrecords.Record[], record_names: util.NameIndex, enums: semrecords.Enum[], enum_names: util.NameIndex }
+struct SchemaMemo { records: semrecords.Records, enums: semrecords.Enums }
 
 function no_memo(): SchemaMemo {
   let none: string[] = [];
-  return SchemaMemo { records: [], record_names: util.name_index(none), enums: [], enum_names: util.name_index(none) };
+  return SchemaMemo { records: semrecords.no_records(), enums: semrecords.no_enums() };
 }
 
-struct Schemas { ok: boolean, why: string, records: semrecords.Record[], enums: semrecords.Enum[], memo: SchemaMemo, seen_r: boolean[], seen_e: boolean[] }
+struct Schemas { ok: boolean, why: string, records: semrecords.Record[], enums: semrecords.Enums, memo: SchemaMemo, seen_r: boolean[], seen_e: boolean[] }
 
 function schemas(types: typeinfo.Type[], s: State, memo: SchemaMemo): Schemas {
-  let out = Schemas { ok: true, why: "", records: [], enums: [], memo: memo, seen_r: __alloc_bool(memo.records.len()), seen_e: __alloc_bool(memo.enums.len()) };
+  let out = Schemas { ok: true, why: "", records: [], enums: semrecords.no_enums(), memo: memo, seen_r: __alloc_bool(memo.records.list.len()), seen_e: __alloc_bool(memo.enums.list.len()) };
   let pending = types;
   let i = 0;
   while (i < pending.len()) {
     let nr = out.records.len();
-    let ne = out.enums.len();
+    let ne = out.enums.list.len();
     out = schema_of(pending[i], s, out);
     if (!out.ok) {
       return out;
     }
-    if (out.records.len() > nr || out.enums.len() > ne) {
+    if (out.records.len() > nr || out.enums.list.len() > ne) {
       pending = named_by_schemas(out, nr, ne, pending);
     }
     i += 1;
@@ -6927,8 +6927,8 @@ function named_by_schemas(out: Schemas, nr: i32, ne: i32, pending: typeinfo.Type
     }
     nr += 1;
   }
-  while (ne < out.enums.len()) {
-    for v in out.enums[ne].variants {
+  while (ne < out.enums.list.len()) {
+    for v in out.enums.list[ne].variants {
       for field in v.fields {
         if (names_schema(field.ty)) {
           pending = pending.append(field.ty);
@@ -6976,7 +6976,7 @@ function names_schema(t: typeinfo.Type): boolean {
   return false;
 }
 
-function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
+function schema_of(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   if let typeinfo.TypeArray(a) = t {
     return schema_of(a.elem, s, out);
   }
@@ -7010,7 +7010,7 @@ function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
     return schema_of(fn.ret_type, s, out);
   }
   if (typeinfo.has_fields(t)) {
-    let mr = semrecords.find_named(out.memo.records, out.memo.record_names, semrecords.name_of(t), t);
+    let mr = semrecords.find(out.memo.records, t);
     if (mr >= 0) {
       if (out.seen_r[mr]) {
         return out;
@@ -7023,38 +7023,37 @@ function schema_of(t: typeinfo.Type, s: State, out: Schemas): Schemas {
     return record_entry(t, s, out);
   }
   if let typeinfo.TypeUnion(u) = t {
-    let me = semrecords.find_named_enum(out.memo.enums, out.memo.enum_names, u.name, t);
+    let me = semrecords.find_enum(out.memo.enums, t);
     if (me >= 0) {
       if (out.seen_e[me]) {
         return out;
       }
-      return enum_members(out.memo.enums[me], s, with_known_enum(out, me));
+      return enum_members(out.memo.enums.list[me], s, with_known_enum(out, me));
     }
     return enum_entry(t, u, s, out);
   }
   return out;
 }
 
-function with_known_record(out: Schemas, at: i32): Schemas {
-  return Schemas { ...out, records: out.records.append(out.memo.records[at]), seen_r: out.seen_r.with(at, true) };
+function with_known_record(own out: Schemas, at: i32): Schemas {
+  return Schemas { ...out, records: out.records.append(out.memo.records.list[at]), seen_r: out.seen_r.with(at, true) };
 }
 
-function with_new_record(out: Schemas, rec: semrecords.Record): Schemas {
+function with_new_record(own out: Schemas, rec: semrecords.Record): Schemas {
   rec = semrecords.own_checked(rec);
-  let name = semrecords.name_of(rec.ty);
-  return Schemas { ...out, records: out.records.append(rec), seen_r: out.seen_r.append(true), memo: SchemaMemo { ...out.memo, records: out.memo.records.append(rec), record_names: out.memo.record_names.added(name) } };
+  return Schemas { ...out, records: out.records.append(rec), seen_r: out.seen_r.append(true), memo: SchemaMemo { ...out.memo, records: semrecords.with_record(out.memo.records, rec) } };
 }
 
-function with_known_enum(out: Schemas, at: i32): Schemas {
-  return Schemas { ...out, enums: out.enums.append(out.memo.enums[at]), seen_e: out.seen_e.with(at, true) };
+function with_known_enum(own out: Schemas, at: i32): Schemas {
+  return Schemas { ...out, enums: semrecords.with_enum(out.enums, out.memo.enums.list[at]), seen_e: out.seen_e.with(at, true) };
 }
 
-function with_new_enum(out: Schemas, e: semrecords.Enum): Schemas {
+function with_new_enum(own out: Schemas, e: semrecords.Enum): Schemas {
   e = semrecords.own_checked_enum(e);
-  return Schemas { ...out, enums: out.enums.append(e), seen_e: out.seen_e.append(true), memo: SchemaMemo { ...out.memo, enums: out.memo.enums.append(e), enum_names: out.memo.enum_names.added(typeinfo.union_name(e.ty)) } };
+  return Schemas { ...out, enums: semrecords.with_enum(out.enums, e), seen_e: out.seen_e.append(true), memo: SchemaMemo { ...out.memo, enums: semrecords.with_enum(out.memo.enums, e) } };
 }
 
-function enum_members(e: semrecords.Enum, s: State, out: Schemas): Schemas {
+function enum_members(e: semrecords.Enum, s: State, own out: Schemas): Schemas {
   if (e.layout != semrecords.MemberStructs) {
     return out;
   }
@@ -7084,7 +7083,7 @@ function fields_of(sig: checker.StructSig, scope: checker.Scope): semrecords.Fie
   return fields;
 }
 
-function env_entry(t: typeinfo.Type, views: string[], impls: parser.ImplInfo[], out: Schemas): Schemas {
+function env_entry(t: typeinfo.Type, views: string[], impls: parser.ImplInfo[], own out: Schemas): Schemas {
   let fields: semrecords.Field[] = [semrecords.Field { name: "code", ty: typeinfo.t_i32() }];
   let i = 0;
   for cap in semtypes.env_captures(t) {
@@ -7094,7 +7093,7 @@ function env_entry(t: typeinfo.Type, views: string[], impls: parser.ImplInfo[], 
   return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: fields_hold_view(fields, views, impls), nests_func: fields_nest_func(fields), declared: [], secret: false, flat: false, checked: false });
 }
 
-function record_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
+function record_entry(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   let Some(sig) = record_sig(t, s) else {
     return Schemas { ...out, ok: false, why: "unsupported record type " + typeinfo.spelling(t) };
   };
@@ -7105,7 +7104,7 @@ function record_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
   return with_new_record(out, semrecords.Record { ty: t, fields: fields, views: type_holds_view(t, s.views, s.impls), nests_func: fields_nest_func(fields), declared: [], secret: sig.secret, flat: false, checked: false });
 }
 
-function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, out: Schemas): Schemas {
+function enum_entry(t: typeinfo.Type, u: typeinfo.TypeUnion, s: State, own out: Schemas): Schemas {
   let layout = union_layout(s, u.name);
   if (layout == semrecords.BuiltinSum) {
     return builtin_enum_entry(t, s, out);
@@ -7743,7 +7742,7 @@ function declared_layout(s: State, whole: typeinfo.Type, layout: semrecords.Enum
   return variants;
 }
 
-function builtin_enum_entry(t: typeinfo.Type, s: State, out: Schemas): Schemas {
+function builtin_enum_entry(t: typeinfo.Type, s: State, own out: Schemas): Schemas {
   let variants = builtin_variants(t);
   if (variants.len() == 0) {
     return Schemas { ...out, ok: false, why: "unsupported enum type" };
@@ -7891,7 +7890,7 @@ function table_reach(table: Schemas, named: typeinfo.Type[], own r: Reach): Reac
       }
     }
   }
-  for e in table.enums {
+  for e in table.enums.list {
     for v in e.variants {
       for field in v.fields {
         if (names_schema(field.ty)) {
@@ -10738,7 +10737,7 @@ function produce_with(mod: parser.Module, verify: boolean, opts: BuildOpts, impl
     }
     i += 1;
   }
-  let records = laid_records(semrecords.Records { list: memo.records, names: memo.record_names }, laid);
+  let records = laid_records(memo.records, laid);
   return Built { decls: decls, instances: instances, contracts: table, names: names, dyn_arms: dispatched_arms(util.append_all(decls, instances)), records: records, enums: memo.enums, finalizers: finalizers, laid: laid, instance_contracts: instance_contracts, builtins: builtins };
 }
 
